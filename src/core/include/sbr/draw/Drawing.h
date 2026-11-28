@@ -134,6 +134,9 @@ struct ViewSpec {
   // the walls counted, thick, with their mark, ratio and effective length, and the side parts of
   // the quarter division, dashed, with what they need and have. Empty: none.
   std::string bracingFloor;
+  // docs/360: with bracingFloor, the 柱頭柱脚金物算定平面図: the joint (い)-(ぬ) of the N value calculation written by
+  // each numbered column (柱頭 / 柱脚 when they differ, a through column's continuous end left out).
+  bool columnJoints = false;
   // docs/216: plans: the walls with insulation given drawn with the insulation mark (a zigzag along
   // the middle of the wall), and a legend of the insulations and of the floors' and roofs'.
   bool insulation = false;

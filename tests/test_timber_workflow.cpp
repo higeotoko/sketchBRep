@@ -330,6 +330,24 @@ TEST_F(TimberWorkflow, ColumnNValuesFollowTheManualsFormula) {
         }
     }
     EXPECT_EQ(compared, 2);  // the two columns at the brace
+    // docs/360: each column's joints are the frame's column_connection parts at it.
+    int linked = 0;
+    for (const auto& col : numbered["columns"])
+      for (const char* end : {"head_hardware", "foot_hardware"}) {
+        if (!col.contains(end)) continue;
+        const auto* part = m.document().find(col[end].get<std::string>());
+        ASSERT_NE(part, nullptr);
+        EXPECT_EQ(part->attributes.at("kind"), "column_connection");
+        ++linked;
+      }
+    EXPECT_GE(linked, 2);
+    // docs/360: the 柱頭柱脚金物算定平面図 writes the corner column's joint by it.
+    bracing.columnJoints = true;
+    const auto joints = draw::makeView(m.document(), bracing);
+    ASSERT_TRUE(joints) << joints.error();
+    bool written = false;
+    for (const auto& mark : joints->bracingMarks) written = written || mark.text.find("(は)") != std::string::npos;
+    EXPECT_TRUE(written);
   }
   // The 柱頭柱脚金物算定表: a row per column and direction, in the drawing set after 存在壁量の算定.
   const draw::Table table = doc::scheduleTable(m.document(), 15);
@@ -340,4 +358,5 @@ TEST_F(TimberWorkflow, ColumnNValuesFollowTheManualsFormula) {
   const auto set = doc::drawingSet(m.document(), {});
   ASSERT_TRUE(set) << set.error();
   EXPECT_NE(std::find(set->names.begin(), set->names.end(), std::string("柱頭柱脚金物算定表")), set->names.end());
+  EXPECT_NE(std::find(set->names.begin(), set->names.end(), std::string("柱頭柱脚金物算定平面図（2階）")), set->names.end());  // docs/360
 }

@@ -143,11 +143,12 @@ Result<std::string> columnNValues(const doc::Document& d) {
     if (floors.empty() || floors.size() > 2) return fail("階が1〜2の壁量の計算に限ります");
     std::map<std::string, int> floorIndex;  // id -> 1, 2 (in the order given, the lowest first)
     std::map<int, std::array<double, 4>> plan;  // x0, x1, y0, y1
-    std::map<int, std::string> floorName;
+    std::map<int, std::string> floorName, floorId;
     for (std::size_t k = 0; k < floors.size(); ++k) {
       const int f = static_cast<int>(k) + 1;
       floorIndex[floors[k].at("id").get<std::string>()] = f;
       floorName[f] = floors[k].value("name", floors[k].at("id").get<std::string>());
+      floorId[f] = floors[k].at("id").get<std::string>();
       if (floors[k].contains("plan")) {
         const auto& p = floors[k].at("plan");
         plan[f] = {p.at("x").at(0).get<double>(), p.at("x").at(1).get<double>(), p.at("y").at(0).get<double>(),
@@ -195,8 +196,14 @@ Result<std::string> columnNValues(const doc::Document& d) {
     // The frame's columns (plan points per storey) and braces.
     std::map<int, std::vector<std::pair<gp_Pnt2d, std::string>>> columns;
     std::vector<Brace> braces;
+    // docs/360: the frame's column joints (column_connection) by their frame keys: a first-storey column column/i/j/1
+    // has column/i/j/foot and column/i/j/head (a through column's head at the eaves), a second-storey one
+    // column/i/j/2/foot and column/i/j/2/head (ConstructionFrame verticals()).
+    std::map<std::string, std::string> hardware;  // frame key -> object id
     for (const doc::Object& o : d.objects()) {
       const auto kind = o.attributes.find("kind");
+      if (kind != o.attributes.end() && kind->second == "column_connection" && o.attributes.count("frame_key"))
+        hardware[o.attributes.at("frame_key")] = o.id;
       if (kind == o.attributes.end() || o.shape.IsNull()) continue;
       if (kind->second == "column" || kind->second == "through_column") {
         const Bnd_Box b = d.worldBounds(o);
@@ -305,8 +312,32 @@ Result<std::string> columnNValues(const doc::Document& d) {
       for (std::size_t index = 0; index < unique.size(); ++index) {
         const gp_Pnt2d& p = unique[index].first;
         const std::string& key = unique[index].second;
-        json row{{"floor", floorName[f]}, {"number", index + 1}, {"at", {p.X(), p.Y()}}, {"column", key},
-                 {"directions", json::object()}, {"reasons", json::array()}};
+        json row{{"floor", floorName[f]}, {"floor_id", floorId[f]}, {"number", index + 1}, {"at", {p.X(), p.Y()}},
+                 {"column", key}, {"directions", json::object()}, {"reasons", json::array()}};
+        {
+          // docs/360: the joints' hardware of this column, by the frame keys; a through column has its foot on the
+          // first storey and its head on the second (its continuous ends have none).
+          const bool through = key.find("通し柱") != std::string::npos;
+          const std::string member = key.substr(0, key.find("（"));
+          const std::string base = member.rfind('/') == std::string::npos ? member : member.substr(0, member.rfind('/'));
+          const auto find = [&](const std::string& k) -> std::optional<std::string> {
+            const auto it = hardware.find(k);
+            return it == hardware.end() ? std::nullopt : std::optional<std::string>(it->second);
+          };
+          std::optional<std::string> foot, head;
+          if (through) {
+            if (f == 1) foot = find(base + "/foot");
+            if (f == storeys) head = find(base + "/head");
+          } else if (f == 1) {
+            foot = find(base + "/foot");
+            head = find(base + "/head");
+          } else {
+            foot = find(base + "/2/foot");
+            head = find(base + "/2/head");
+          }
+          if (foot) row["foot_hardware"] = *foot;
+          if (head) row["head_hardware"] = *head;
+        }
         const bool upper = f == 1 && storeys == 2 && inside(2, p);
         const auto isCorner = corner(f, p);
         const auto upperCorner = upper ? corner(2, p) : std::optional<bool>(false);

@@ -6169,6 +6169,23 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       planned.push_back({view.title, view, std::nullopt, {}});
       ++n;
     }
+    // docs/360: and, when the N value calculation has columns, the 柱頭柱脚金物算定平面図 of each storey (the bracing
+    // plan with each numbered column's joint).
+    const auto nv = construction::columnNValues(document);
+    const nlohmann::json nj = nv ? nlohmann::json::parse(*nv, nullptr, false) : nlohmann::json();
+    if (nj.is_object() && !nj.value("columns", nlohmann::json::array()).empty()) {
+      std::vector<Planned> joints;
+      for (const Planned& p : planned)
+        if (p.view && !p.view->bracingFloor.empty() && !p.view->columnJoints) {
+          Planned q = p;
+          q.view->columnJoints = true;
+          const std::string name = q.view->title.substr(q.view->title.find("（"));
+          q.view->title = "柱頭柱脚金物算定平面図" + name;
+          q.name = q.view->title;
+          joints.push_back(std::move(q));
+        }
+      for (auto& q : joints) planned.push_back(std::move(q));
+    }
   }
   // docs/216: a plan of the insulation for each storey whose walls have some given; docs/217: a
   // section of it for each cut.

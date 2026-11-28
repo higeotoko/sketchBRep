@@ -1605,6 +1605,30 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         const long long ly = std::llround(l.at.Y()), ry = std::llround(r.at.Y());
         return ly != ry ? ly > ry : l.at.X() < r.at.X();
       });
+      // docs/360: the 柱頭柱脚金物算定平面図: each numbered column's joint from the N value calculation, beside it
+      // (placed clear on the sheet, a leader back to it), as the MLIT manual's 柱頭柱脚金物算定平面図 (10-2..10-4).
+      if (spec.columnJoints) {
+        const auto made = construction::columnNValues(document);
+        const nlohmann::json n = made ? nlohmann::json::parse(*made, nullptr, false) : nlohmann::json();
+        int written = 0;
+        for (const auto& c : n.is_object() ? n.value("columns", nlohmann::json::array()) : nlohmann::json::array()) {
+          if (c.value("floor_id", std::string()) != spec.bracingFloor || !c.contains("at")) continue;
+          const gp_Pnt2d at = proj.uv(gp_Pnt(c.at("at").at(0).get<double>(), c.at("at").at(1).get<double>(), z));
+          std::string text;
+          if (c.value("status", std::string()) != "evaluated") {
+            text = "未評価";
+          } else {
+            const std::string head = c.value("head", std::string()), foot = c.value("foot", std::string());
+            const bool headThrough = head.find("通し柱") != std::string::npos, footThrough = foot.find("通し柱") != std::string::npos;
+            text = headThrough ? "柱脚" + foot : footThrough ? "柱頭" + head : head == foot ? head : "柱頭" + head + "・柱脚" + foot;
+          }
+          view.bracingMarks.push_back({gp_Pnt2d(at.X() - 1.5 * paperScale, at.Y() + 2.0 * paperScale), text, 2.0});
+          ++written;
+        }
+        view.calculationNotes.push_back(
+            written > 0 ? "柱の横の（い）〜（ぬ）：N値計算による柱頭・柱脚の接合方法（告示1460号 表三）。番号と値は柱頭柱脚金物算定表による。"
+                        : "N値計算の結果がありません（柱頭柱脚金物算定表を参照）");
+      }
       for (std::size_t i = 0; i < columns.size(); ++i) {
         const std::string number = std::to_string(i + 1);
         const double half = std::max(1.2, 0.5 * static_cast<double>(number.size()) + 0.4) * paperScale;
