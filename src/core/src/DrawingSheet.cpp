@@ -758,8 +758,18 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     bool found = false, clear = false;
     // docs/364: as far as the eighth ring (the leader grows) before writing over lines: a mark (the ● of a bolt) cannot
     // be cut back for the words as a line can.
+    // The leader too: it must not cross other words (a far place drew it through the grid bubbles' names).
+    std::vector<const Item*> written;
+    for (const Item& i : items)
+      if (i.kind == Item::Kind::Text) written.push_back(&i);
+    const auto leaderClear = [&] {
+      const gp_Pnt2d corner(right ? at.X() : at.X() + width, above ? at.Y() : at.Y() + height * s);
+      const auto parts = clearOfText(mark.at, corner, written, s, kLabelGap);
+      return parts.size() == 1 && parts.front().first.Distance(mark.at) < 1e-6 && parts.front().second.Distance(corner) < 1e-6;
+    };
     for (int attempt = 0; attempt < 32 && !found; ++attempt)
-      found = clear = place(attempt) && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap);
+      found = clear = place(attempt) && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap) &&
+                      leaderClear();
     // Where it is that crowded, as before (clear of the other labels only), and the lines under it stop at its
     // box, as if it were written on white (docs/333's blanks).
     for (int attempt = 0; attempt < 32 && !found; ++attempt) found = place(attempt);
