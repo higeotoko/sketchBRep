@@ -372,6 +372,7 @@ class GuiPhase1 : public QObject {
   void timberInteriorSillsFromDialog();
   void drawingWordDraggedOnPreview();
   void structureInputsFromTheScreen();
+  void devicesPutWithTheirTool();
   void structureDiagnosticsOverlayIsReadOnlyAndClearsOnEdit();
   void planLevelCutsAboveAndSillToolDrawsOnSillTop();
   void toolsMenuIsGroupedAndProposalBarIsReadable();
@@ -12930,6 +12931,54 @@ void GuiPhase1::foundationMatDialogMakesSlabAndPassage() {
 // (one undo step) and drawn where it was put; right-click... and Ctrl+Z put it back.
 // docs/367 (U1): the structural and material inputs given on the screen (they were the AI's only): a structural
 // material row, the ground survey and the specifications, each tab one undo step.
+// docs/367 (U1): the devices the plans show put with their tool (they were the AI's only): a detector with a click
+// (at FL+2300), an exhaust fan pressed and dragged the way its air goes (a click alone is refused), a cooking
+// appliance with its note.
+void GuiPhase1::devicesPutWithTheirTool() {
+  Fixture f;
+  QVERIFY(f.setUp(3000, 2000));
+  auto& m = f.window.modeler();
+  QVERIFY(f.window.findChild<QToolButton*>(QStringLiteral("architectureDevice")));
+  QVERIFY(f.window.findChild<QAction*>(QStringLiteral("deviceKind_smoke_detector")));
+  f.vp->syncNow();
+  f.window.chooseDevice("smoke_detector");
+  click(f.vp, f.vp->toWidget(gp_Pnt(1000, 1000, 0)));
+  auto devices = doc::Modeler::devicesIn(m.document());
+  QCOMPARE(devices.size(), std::size_t(1));
+  QCOMPARE(devices[0].kind, std::string("smoke_detector"));
+  QVERIFY(std::abs(devices[0].position.Z() - 2300) < 1e-6);
+  // A fan: a click alone is refused (its air's way is needed), a drag puts it.
+  f.window.chooseDevice("exhaust_fan");
+  f.window.clearLastError();
+  click(f.vp, f.vp->toWidget(gp_Pnt(2000, 1000, 0)));
+  QVERIFY(!f.window.lastError().isEmpty());
+  QCOMPARE(doc::Modeler::devicesIn(m.document()).size(), std::size_t(1));
+  const QPoint from = f.vp->toWidget(gp_Pnt(2000, 1000, 0)), to = f.vp->toWidget(gp_Pnt(2000, 2000, 0));
+  move(f.vp, from);
+  send(f.vp, QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+  send(f.vp, QEvent::MouseMove, (from + to) / 2, Qt::NoButton, Qt::LeftButton);
+  send(f.vp, QEvent::MouseMove, to, Qt::NoButton, Qt::LeftButton);
+  send(f.vp, QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton);
+  QTest::qWait(20);
+  devices = doc::Modeler::devicesIn(m.document());
+  QCOMPARE(devices.size(), std::size_t(2));
+  const auto fan = std::find_if(devices.begin(), devices.end(), [](const auto& d) { return d.kind == "exhaust_fan"; });
+  QVERIFY(fan != devices.end() && fan->airflow);
+  QVERIFY2(fan->airflow->Y() > 0.99, qPrintable(QString::number(fan->airflow->Y())));
+  QVERIFY(std::abs(fan->position.Z() - 2100) < 1e-6);
+  // A cooking appliance with its kind and heat output.
+  f.window.chooseDevice("cooking_appliance", "ガスこんろ 都市ガス 10.78kW");
+  click(f.vp, f.vp->toWidget(gp_Pnt(3000, 1500, 0)));
+  devices = doc::Modeler::devicesIn(m.document());
+  QCOMPARE(devices.size(), std::size_t(3));
+  QVERIFY(std::any_of(devices.begin(), devices.end(), [](const auto& d) {
+    return d.kind == "cooking_appliance" && d.note == "ガスこんろ 都市ガス 10.78kW";
+  }));
+  // Each one undo step.
+  QVERIFY(m.undo());
+  QCOMPARE(doc::Modeler::devicesIn(m.document()).size(), std::size_t(2));
+}
+
 void GuiPhase1::structureInputsFromTheScreen() {
   Fixture f;
   QVERIFY(f.setUp());

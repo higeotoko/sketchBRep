@@ -2621,6 +2621,111 @@ void RoomTool::applyMeasurement(const QString& text) {
   if (!s) host_.reportError(QString::fromStdString(s.message()));
 }
 
+// --- Device (docs/367) --------------------------------------------------------------
+
+namespace {
+QString deviceLabel(const std::string& kind) {
+  for (const auto& [key, label] : doc::Modeler::deviceKinds())
+    if (key == kind) return QString::fromStdString(label);
+  return QString::fromStdString(kind);
+}
+}  // namespace
+
+QString DeviceTool::name() const { return QObject::tr("機器"); }
+QCursor DeviceTool::cursor() const { return toolCursor(CursorKind::Text); }
+
+bool DeviceTool::flows(const std::string& kind) {
+  return kind == "exhaust_fan" || kind == "range_hood" || kind == "supply_vent" || kind == "undercut";
+}
+
+double DeviceTool::heightFor(const std::string& kind) {
+  if (kind == "exhaust_fan" || kind == "range_hood" || kind == "supply_vent") return 2100.0;
+  if (kind == "smoke_detector" || kind == "heat_detector") return 2300.0;
+  if (kind == "cooking_appliance") return 850.0;
+  return 0.0;
+}
+
+void DeviceTool::activate() {
+  resetTracking();
+  resetLock();
+  pressed_.reset();
+  host_.viewport().setPickMode(PickMode::None);
+  host_.viewport().clearPreview();
+  host_.setStatus(flows(kind_) ? QObject::tr("%1: 置く所で押して、空気の向きへドラッグ（作業面の階の床、FL+%2）")
+                                     .arg(deviceLabel(kind_)).arg(heightFor(kind_))
+                               : QObject::tr("%1: 置く所をクリック（作業面の階の床、FL+%2）").arg(deviceLabel(kind_)).arg(heightFor(kind_)));
+}
+
+void DeviceTool::cancel() {
+  pressed_.reset();
+  host_.viewport().clearPreview();
+  host_.viewport().hideSnap();
+}
+
+std::optional<gp_Pnt> DeviceTool::floorPoint(const ToolEvent& e) {
+  const double floor = host_.viewport().workOffset();
+  const snap::Ray ray = host_.viewport().rayAt(e.pos);
+  if (std::abs(ray.direction.Z()) < 1e-6) return std::nullopt;
+  const double t = (floor - ray.origin.Z()) / ray.direction.Z();
+  return gp_Pnt(ray.origin.X() + ray.direction.X() * t, ray.origin.Y() + ray.direction.Y() * t, floor);
+}
+
+void DeviceTool::place(const gp_Pnt& at, const std::optional<gp_Dir>& airflow) {
+  doc::Modeler& m = host_.modeler();
+  const gp_Pnt position(at.X(), at.Y(), at.Z() + heightFor(kind_));
+  const auto id = m.placeDevice(kind_, position, airflow, note_);
+  host_.viewport().clearPreview();
+  if (!id) {
+    host_.reportError(QString::fromStdString(id.error()));
+    return;
+  }
+  host_.setSelection({id.value()});
+  host_.setStatus(QObject::tr("%1 を置きました（FL+%2。平面図に記号が出ます。Ctrl+Z で戻せます）")
+                      .arg(deviceLabel(kind_)).arg(heightFor(kind_)));
+}
+
+void DeviceTool::mousePress(const ToolEvent& e) {
+  const auto p = floorPoint(e);
+  if (!p) return;
+  if (!flows(kind_)) {
+    place(*p, std::nullopt);
+    return;
+  }
+  pressed_ = p;
+}
+
+void DeviceTool::mouseMove(const ToolEvent& e) {
+  if (!pressed_) return;
+  const auto p = floorPoint(e);
+  if (!p || p->Distance(*pressed_) < 1.0) return;
+  // The arrow: from where it is, the way the air goes, with a head.
+  const gp_Vec along(*pressed_, *p);
+  const gp_Dir d(along);
+  const gp_Dir side(-d.Y(), d.X(), 0);
+  const double length = std::max(300.0, along.Magnitude());
+  const gp_Pnt tip = pressed_->Translated(gp_Vec(d) * length);
+  BRep_Builder builder;
+  TopoDS_Compound arrow;
+  builder.MakeCompound(arrow);
+  builder.Add(arrow, BRepBuilderAPI_MakeEdge(*pressed_, tip).Edge());
+  builder.Add(arrow, BRepBuilderAPI_MakeEdge(tip, tip.Translated(gp_Vec(d) * -120 + gp_Vec(side) * 60)).Edge());
+  builder.Add(arrow, BRepBuilderAPI_MakeEdge(tip, tip.Translated(gp_Vec(d) * -120 - gp_Vec(side) * 60)).Edge());
+  host_.viewport().setPreview(arrow);
+  host_.setStatus(QObject::tr("離すと、この向きに空気が流れる %1 を置きます").arg(deviceLabel(kind_)));
+}
+
+void DeviceTool::mouseRelease(const ToolEvent& e) {
+  if (!pressed_) return;
+  const gp_Pnt from = *std::exchange(pressed_, std::nullopt);
+  const auto p = floorPoint(e);
+  if (!p || std::hypot(p->X() - from.X(), p->Y() - from.Y()) < 50.0) {
+    host_.viewport().clearPreview();
+    host_.reportError(QObject::tr("%1 は、置く所から空気の向きへドラッグしてください").arg(deviceLabel(kind_)));
+    return;
+  }
+  place(from, gp_Dir(p->X() - from.X(), p->Y() - from.Y(), 0));
+}
+
 // --- Section ----------------------------------------------------------------------
 
 QString SectionTool::name() const { return QObject::tr("断面"); }

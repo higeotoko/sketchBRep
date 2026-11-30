@@ -210,6 +210,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   dimensionTool_ = std::make_unique<DimensionTool>(*this);
   textTool_ = std::make_unique<TextTool>(*this);
   roomTool_ = std::make_unique<RoomTool>(*this);
+  deviceTool_ = std::make_unique<DeviceTool>(*this);  // docs/367
   roofTool_ = std::make_unique<RoofTool>(*this);
   stairTool_ = std::make_unique<StairTool>(*this);
   sectionTool_ = std::make_unique<SectionTool>(*this);
@@ -2437,6 +2438,30 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     button->setMenu(options);
     bar->addWidget(button);
   }
+  {
+    // docs/367 (U1): the devices the plans show (給気口・換気扇・感知器…), chosen from the button's menu and put with a
+    // click (or a drag the way the air goes). The button itself puts the last kind chosen.
+    auto* device = new QAction(tr("機器"), this);
+    device->setObjectName(QStringLiteral("architectureDeviceAction"));
+    device->setCheckable(true);
+    connect(device, &QAction::triggered, this, [this] { activateTool(ToolId::Device); });
+    toolGroup_->addAction(device);
+    toolActions_[static_cast<int>(ToolId::Device)] = device;
+    auto* button = new QToolButton(bar);
+    button->setObjectName(QStringLiteral("architectureDevice"));
+    button->setDefaultAction(device);
+    button->setPopupMode(QToolButton::MenuButtonPopup);
+    button->setToolTip(tr("機器: 給気口・換気扇・レンジフード・感知器・こんろなど（右の矢印で種類）。"
+                          "クリックで置く。空気の向きがある物は、押して空気の向きへドラッグ"));
+    auto* kinds = new QMenu(button);
+    for (const auto& [key, label] : doc::Modeler::deviceKinds()) {
+      const std::string kind = key;
+      kinds->addAction(QString::fromStdString(label), this, [this, kind] { chooseDevice(kind); })
+          ->setObjectName(QStringLiteral("deviceKind_") + QString::fromStdString(kind));
+    }
+    button->setMenu(kinds);
+    bar->addWidget(button);
+  }
   for (const char* entry : {"sill", "column", "beam"}) {
     auto* button = new QToolButton(bar);
     button->setObjectName(QStringLiteral("architectureMember_") + QLatin1String(entry));
@@ -3034,7 +3059,7 @@ void MainWindow::buildAiBridge() {
         {"dimension", ToolId::Dimension}, {"text", ToolId::Text}, {"section", ToolId::Section}, {"polygon", ToolId::Polygon},
         {"scale", ToolId::Scale}, {"wall", ToolId::Wall}, {"slab", ToolId::Slab}, {"opening", ToolId::Opening},
         {"member", ToolId::Member}, {"room", ToolId::Room}, {"roof", ToolId::Roof}, {"stair", ToolId::Stair},
-        {"door_swing", ToolId::DoorSwing}, {"site_north", ToolId::SiteNorth}};
+        {"door_swing", ToolId::DoorSwing}, {"site_north", ToolId::SiteNorth}, {"device", ToolId::Device}};
     const std::string name = a.value("tool", std::string());
     const auto it = tools.find(name);
     if (it == tools.end()) {
@@ -3492,6 +3517,7 @@ void MainWindow::activateTool(ToolId id) {
     case ToolId::Opening: active_ = openingTool_.get(); break;
     case ToolId::DoorSwing: active_ = doorSwingTool_.get(); break;
     case ToolId::Room: active_ = roomTool_.get(); break;
+    case ToolId::Device: active_ = deviceTool_.get(); break;  // docs/367
     case ToolId::Roof: active_ = roofTool_.get(); break;
     case ToolId::Stair: active_ = stairTool_.get(); break;
     case ToolId::Count: return;
@@ -9956,6 +9982,19 @@ void MainWindow::showInsulationDialog() {
 }
 
 // docs/215: one opening's heat transmittance, glass and source (docs/210).
+void MainWindow::chooseDevice(const std::string& kind, const std::string& note) {
+  std::string given = note;
+  if (kind == "cooking_appliance" && given.empty()) {
+    bool ok = false;
+    const QString text = QInputDialog::getText(this, tr("こんろ等"), tr("種別と発熱量（平面図の凡例に出ます）"), QLineEdit::Normal,
+                                               tr("ガスこんろ 都市ガス 10.78kW"), &ok);
+    if (!ok || text.trimmed().isEmpty()) return;
+    given = text.trimmed().toStdString();
+  }
+  deviceTool_->setKind(kind, given);
+  activateTool(ToolId::Device);
+}
+
 void MainWindow::showOpeningFireDialog(const doc::ObjectId& host, int index) {
   if (index < 1) return;
   const doc::OpeningSchedule schedule = doc::openingSchedule(modeler_.document());

@@ -714,6 +714,35 @@ class RoomTool : public DrawingTool {
   std::optional<doc::ObjectId> lastCreated_;
 };
 
+// docs/367 (U1): a device the plans show (給気口・換気扇・レンジフード・感知器・こんろ…, docs/334), put on the floor
+// being drawn on: a click for most; for the ones the air goes through (fans, supply vents, range hoods, undercuts)
+// pressed where it is and dragged the way the air goes (an arrow shows it). Its height is the usual one for its kind
+// (FL+2100 for fans and vents, FL+2300 for detectors, FL+850 for a cooking appliance, else the floor).
+class DeviceTool : public DrawingTool {
+ public:
+  using DrawingTool::DrawingTool;
+  void setKind(const std::string& kind, const std::string& note) {
+    kind_ = kind;
+    note_ = note;
+  }
+  const std::string& kind() const { return kind_; }
+  QString name() const override;
+  QCursor cursor() const override;
+  void activate() override;
+  void cancel() override;
+  void mousePress(const ToolEvent& e) override;
+  void mouseMove(const ToolEvent& e) override;
+  void mouseRelease(const ToolEvent& e) override;
+  static double heightFor(const std::string& kind);
+  static bool flows(const std::string& kind);
+
+ private:
+  std::optional<gp_Pnt> floorPoint(const ToolEvent& e);
+  void place(const gp_Pnt& at, const std::optional<gp_Dir>& airflow);
+  std::string kind_ = "supply_vent", note_;
+  std::optional<gp_Pnt> pressed_;
+};
+
 // Section plane: click a face, then move inwards (or type the depth). The
 // model is shown cut there, the side the face looks at removed.
 class SectionTool : public Tool {

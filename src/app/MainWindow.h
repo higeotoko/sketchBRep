@@ -72,7 +72,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Used by tests and the command line.
   bool openFile(const QString& path);
   bool saveFile(const QString& path);
-  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Count };
+  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, Count };
   void activateTool(ToolId id);
   // Component placement commands on the instances among `ids`: "unique",
   // "reset", "mirror0".."mirror2" (red / green / blue) or "axes" (tool).
@@ -320,6 +320,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   // docs/367 (U1): the structural and material inputs the permit drawings use (tabs: 0 使用構造材料, 1 内装材の区分,
   // 2 基礎・地盤, 3 構造の仕様), each tab changed one undo step.
   void showStructureInputsDialog(int tab = 0);
+  // docs/367 (U1): the device tool with that kind (doc::Modeler::deviceKinds); a cooking appliance asks for its kind and
+  // heat output (its note) first, unless `note` gives it.
+  void chooseDevice(const std::string& kind, const std::string& note = {});
   bool saveScheduleCsv(int table, const QString& path);
   // The table on a sheet of its own, as PDF, DXF or JWW by the path's extension (docs/113).
   bool saveScheduleDrawing(int table, const QString& path);
@@ -456,6 +459,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::unique_ptr<DimensionTool> dimensionTool_;
   std::unique_ptr<TextTool> textTool_;
   std::unique_ptr<RoomTool> roomTool_;
+  std::unique_ptr<DeviceTool> deviceTool_;  // docs/367
   std::unique_ptr<RoofTool> roofTool_;
   std::unique_ptr<StairTool> stairTool_;
   std::unique_ptr<SectionTool> sectionTool_;
