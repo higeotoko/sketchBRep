@@ -659,6 +659,89 @@ struct Plan {
     for (int j = a.y0; j < a.y1; ++j)
       for (int i : {a.x0, a.x1}) span(i, j, i, j + 1);
   }
+
+  // docs/362: the sills as runs along a grid line (the perimeter from corner to corner, an interior run as far as its
+  // bays go on), cut at joints into pieces no longer than the stock (stock_length, the preset 4000 the other
+  // members use: a usual market length, not a law value), each joint sill_joint_offset_mm (default 150) past a column, so no column stands on a
+  // joint (it bears on one piece, docs/348). The anchor bolts as the MLIT manual 本編 p.122 (図3-41) sets them: on the
+  // upper piece (上木) of each joint, 200 mm from it; 200 mm from both end columns of a first-storey bearing wall (its
+  // braces); and no more than 2,700 mm apart; here also 200 mm from each end of a run, and never under a column.
+  struct SillRun {
+    bool alongX;
+    int line, a, b;
+    std::string prefix;
+  };
+  void sillRuns(const std::vector<SillRun>& runs) {
+    const double offset = num(inputs, "sill_joint_offset_mm", 150.0);
+    need(offset >= 0 && offset <= 600, "sill_joint_offset_mm must be 0..600");
+    std::set<std::tuple<bool, int, int>> braced;  // first-storey brace bays: along X?, line, first index
+    for (const auto& brace : inputs.value("braces", json::array())) {
+      if (integer(brace, "storey", 1, 1, storeys) != 1) continue;
+      const json f = brace.at("from"), t = brace.at("to");
+      const int i = f[0], j = f[1], u = t[0], v = t[1];
+      const bool alongX = j == v;
+      const int line = alongX ? j : i, lo = alongX ? std::min(i, u) : std::min(j, v), hi = alongX ? std::max(i, u) : std::max(j, v);
+      for (int k = lo; k < hi; ++k) braced.insert({alongX, line, k});
+    }
+    const double z = height("sill_top");
+    for (const SillRun& r : runs) {
+      const auto pos = [&](int k) { return r.alongX ? x(k) : y(k); };
+      const auto point = [&](double t) { return r.alongX ? gp_Pnt(t, y(r.line), z) : gp_Pnt(x(r.line), t, z); };
+      std::vector<double> columns;
+      for (int k = r.a; k <= r.b; ++k) columns.push_back(pos(k));
+      const double first = columns.front(), last = columns.back();
+      std::vector<double> joints;
+      for (double start = first; last - start > stock + 1e-6;) {
+        double joint = -1;
+        for (std::size_t k = 1; k + 1 < columns.size(); ++k) {
+          const double at = columns[k] + offset;
+          if (columns[k] > start + 1e-6 && at - start <= stock + 1e-6 && at < columns[k + 1] - 1e-6) joint = std::max(joint, at);
+        }
+        if (joint < 0) joint = start + stock;  // a bay longer than the stock: the joint inside it
+        joints.push_back(joint);
+        start = joint;
+      }
+      std::vector<double> cuts{first};
+      cuts.insert(cuts.end(), joints.begin(), joints.end());
+      cuts.push_back(last);
+      for (std::size_t n = 0; n + 1 < cuts.size(); ++n)
+        member("sill", r.prefix + "/" + std::to_string(n), point(cuts[n]), point(cuts[n + 1]), "sill_top", "sill_top", "基礎・土台");
+      for (std::size_t n = 0; n < joints.size(); ++n)
+        hardware("joint", r.prefix + "/joint/" + std::to_string(n), point(joints[n]), "sill_top", "基礎・土台");
+      // The bolts.
+      std::vector<double> bolts{first + 200, last - 200};
+      for (const double j : joints) bolts.push_back(j + 200 <= last ? j + 200 : j - 200);  // the later piece is the 上木
+      for (int k = r.a; k < r.b; ++k)
+        if (braced.count({r.alongX, r.line, k})) {
+          bolts.push_back(pos(k) + 200);
+          bolts.push_back(pos(k + 1) - 200);
+        }
+      const auto clearOfColumns = [&](double t, double lo, double hi) {
+        for (const double c : columns)
+          if (std::abs(t - c) < 120) {
+            const double away = t < c ? c - 200 : c + 200;
+            const double other = t < c ? c + 200 : c - 200;
+            t = away > lo && away < hi ? away : other > lo && other < hi ? other : t;
+          }
+        return t;
+      };
+      std::sort(bolts.begin(), bolts.end());
+      std::vector<double> kept;
+      for (const double t : bolts)
+        if (t >= first - 1e-6 && t <= last + 1e-6 && (kept.empty() || t - kept.back() > 100)) kept.push_back(t);
+      for (bool more = true; more;) {
+        more = false;
+        for (std::size_t n = 0; n + 1 < kept.size(); ++n)
+          if (kept[n + 1] - kept[n] > 2700 + 1e-6) {
+            kept.insert(kept.begin() + static_cast<long>(n) + 1, clearOfColumns((kept[n] + kept[n + 1]) / 2, kept[n], kept[n + 1]));
+            more = true;
+            break;
+          }
+      }
+      for (std::size_t n = 0; n < kept.size(); ++n)
+        hardware("anchor_bolt", r.prefix + "/bolt/" + std::to_string(n), point(kept[n]), "sill_top", "基礎・土台");
+    }
+  }
   // Interior sills: explicit grid runs, and (when asked) the runs under first-storey braces
   // on interior grid lines, so a bearing wall inside the house sits on a sill (and a
   // foundation can follow it). Each bay is one member, like the perimeter ring.
@@ -700,16 +783,32 @@ struct Plan {
     if (missing)
       warnings.push_back("1階の内部の筋かい壁 " + std::to_string(missing) +
                          " か所の下に土台がありません。sills_under_braces か interior_sills で土台を入れると基礎計画の対象になります。");
+    // docs/362: the interior bays as runs (consecutive bays on one line), cut at joints like the perimeter.
+    std::map<std::pair<bool, int>, std::set<int>> lines;  // along X?, line -> first index of each bay
     for (const auto& bay : innerSills) {
-      const std::string id = "sill/inner/" + std::to_string(bay[0]) + "," + std::to_string(bay[1]) + "-" +
-                             std::to_string(bay[2]) + "," + std::to_string(bay[3]);
-      member("sill", id, at(bay[0], bay[1], height("sill_top")), at(bay[2], bay[3], height("sill_top")), "sill_top",
-             "sill_top", "基礎・土台");
-      hardware("anchor_bolt", id + "/hardware", at(bay[0], bay[1], height("sill_top")), "sill_top", "基礎・土台");
+      const bool alongX = bay[1] == bay[3];
+      lines[{alongX, alongX ? bay[1] : bay[0]}].insert(alongX ? bay[0] : bay[1]);
     }
+    std::vector<SillRun> runs;
+    for (const auto& [key, bays] : lines)
+      for (const int k : bays) {
+        if (!runs.empty() && runs.back().alongX == key.first && runs.back().line == key.second && runs.back().b == k) {
+          runs.back().b = k + 1;
+          continue;
+        }
+        runs.push_back({key.first, key.second, k, k + 1, ""});
+      }
+    for (SillRun& r : runs)
+      r.prefix = std::string("sill/inner/") + (r.alongX ? "y" : "x") + std::to_string(r.line) + "/" + std::to_string(r.a) + "-" +
+                 std::to_string(r.b);
+    sillRuns(runs);
   }
   void floors() {
-    ring(full, "sill", "sill_top", height("sill_top"), "基礎・土台", "sill", true);
+    // docs/362: the perimeter's four sides, corner to corner.
+    sillRuns({{true, full.y0, full.x0, full.x1, "sill/y" + std::to_string(full.y0)},
+              {true, full.y1, full.x0, full.x1, "sill/y" + std::to_string(full.y1)},
+              {false, full.x0, full.y0, full.y1, "sill/x" + std::to_string(full.x0)},
+              {false, full.x1, full.y0, full.y1, "sill/x" + std::to_string(full.x1)}});
     interiorSills();
     const double ply =
         data.at("sections")

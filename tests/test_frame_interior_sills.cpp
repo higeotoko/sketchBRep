@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <map>
 #include <nlohmann/json.hpp>
 
@@ -56,14 +57,16 @@ struct FrameInteriorSills : testing::Test {
 };
 }  // namespace
 
-TEST_F(FrameInteriorSills, ExplicitRunAddsOneSillPerBayWithBolts) {
+// docs/362: a run within the stock (4 bays = 3,640 < 4,000) is one sill, no longer one per bay.
+TEST_F(FrameInteriorSills, ExplicitRunIsOneSillWithinTheStock) {
   const auto plain = frame(json::object());
   const auto sillsBefore = centres("sill").size();
   ASSERT_TRUE(m.undo());
   const auto made = frame({{"interior_sills", {{{"from", {0, 2}}, {"to", {4, 2}}}}}});
   const auto sills = centres("sill");
-  EXPECT_EQ(sills.size(), sillsBefore + 4);
-  EXPECT_EQ(countAtY(sills, 1820), 4);
+  EXPECT_EQ(sillsBefore, 4u);  // the perimeter's four sides
+  EXPECT_EQ(sills.size(), sillsBefore + 1);
+  EXPECT_EQ(countAtY(sills, 1820), 3);  // the run, and the two perimeter sides along Y (centred there too)
   EXPECT_FALSE(warned(made, "筋かい"));
   (void)plain;
 }
@@ -80,7 +83,7 @@ TEST_F(FrameInteriorSills, GirderOnTheSameLineGivesWayAndLosesItsPostsThere) {
   for (const auto& g : girders) if (std::abs(g.Y() - 910) < 1) EXPECT_NEAR(g.X(), 2730, 1);
   // Posts at x=0 and 1820 touch the sill bays; x=3640 still carries the girder.
   EXPECT_EQ(countAtY(centres("floor_post"), 910), 1);
-  EXPECT_EQ(countAtY(centres("sill"), 910), 2);
+  EXPECT_EQ(countAtY(centres("sill"), 910), 1);  // docs/362: the two bays as one piece
 }
 
 TEST_F(FrameInteriorSills, BracesOnInteriorLinesWarnOrGetSills) {
@@ -225,4 +228,51 @@ TEST_F(FrameInteriorSills, FirstFloorBoardOnJoistsIsSelectable) {
     if (l.name.size() >= 3 && l.name.substr(l.name.size() - 3) == "1FL") { level = true; EXPECT_NEAR(l.elevation, joistTop + 12, 1e-6); }
   EXPECT_TRUE(level);
   EXPECT_FALSE(call("generate_frame", {{"inputs", {{"x_bays", 4}, {"y_bays", 4}, {"first_floor_board", 80}}}}).value("ok", true));
+}
+
+// docs/362: a perimeter longer than the stock is cut at joints beside (not under) a column, and the anchor bolts
+// follow the MLIT manual 本編 p.122 (図3-41): 200 from a joint on its upper piece, 200 from each end column of a
+// first-storey brace wall, no more than 2,700 apart, and never under a column. 8 bays of 910 = 7,280 > 4,000.
+TEST_F(FrameInteriorSills, LongRunsAreJointedBesideColumnsAndBoltedAsTheManualSets) {
+  const json braces = {{{"storey", 1}, {"from", {0, 0}}, {"to", {1, 0}}}};
+  frame({{"x_bays", 8}, {"braces", braces}});
+  struct Span { double lo, hi; };
+  std::vector<Span> south;  // the sills along y = 0
+  std::vector<double> joints, bolts;
+  for (const auto& o : m.document().objects()) {
+    if (!o.attributes.count("kind")) continue;
+    const auto& kind = o.attributes.at("kind");
+    const auto b = m.document().worldBounds(o);
+    if (b.IsVoid()) continue;
+    const double cx = (b.CornerMin().X() + b.CornerMax().X()) / 2, cy = (b.CornerMin().Y() + b.CornerMax().Y()) / 2;
+    if (std::abs(cy) > 1) continue;
+    if (kind == "sill" && b.CornerMax().X() - b.CornerMin().X() > 1000) south.push_back({b.CornerMin().X(), b.CornerMax().X()});
+    const bool sillKey = o.attributes.count("frame_key") && o.attributes.at("frame_key").rfind("sill/", 0) == 0;
+    if (kind == "joint" && sillKey) joints.push_back(cx);  // not the beams' joints above
+    if (kind == "anchor_bolt") bolts.push_back(cx);
+  }
+  ASSERT_EQ(south.size(), 2u);
+  for (const auto& s : south) EXPECT_LE(s.hi - s.lo, 4000 + 200);  // the stock, plus the section past the corner
+  ASSERT_EQ(joints.size(), 1u);
+  EXPECT_NEAR(joints[0], 3640 + 150, 1);  // the last column within the stock, 150 past it
+  for (int k = 0; k <= 8; ++k) EXPECT_GT(std::abs(joints[0] - k * 910.0), 100) << "a column on the joint";
+  std::sort(bolts.begin(), bolts.end());
+  ASSERT_GE(bolts.size(), 4u);
+  auto has = [&](double t) { return std::any_of(bolts.begin(), bolts.end(), [&](double b) { return std::abs(b - t) < 1; }); };
+  EXPECT_TRUE(has(200));             // the corner end
+  EXPECT_TRUE(has(7280 - 200));      // the other end
+  EXPECT_TRUE(has(910 - 200));       // the brace wall's other end column
+  EXPECT_TRUE(has(joints[0] + 200)); // the joint's upper piece
+  for (std::size_t n = 0; n + 1 < bolts.size(); ++n) EXPECT_LE(bolts[n + 1] - bolts[n], 2700 + 1e-6);
+  for (const double t : bolts)
+    for (int k = 0; k <= 8; ++k) EXPECT_GT(std::abs(t - k * 910.0), 100) << "a bolt under the column at " << k * 910;
+  // A shorter stock cuts more often; the offset is checked.
+  ASSERT_TRUE(m.undo());
+  frame({{"x_bays", 8}, {"stock_length", 3000}});
+  int short3000 = 0;
+  for (const auto& o : m.document().objects())
+    short3000 += o.attributes.count("kind") && o.attributes.at("kind") == "joint" && o.attributes.count("frame_key") &&
+                 o.attributes.at("frame_key").rfind("sill/y0/", 0) == 0;
+  EXPECT_EQ(short3000, 2);  // 2,880 and 5,610
+  EXPECT_NE(refused({{"sill_joint_offset_mm", 700}}).find("sill_joint_offset_mm"), std::string::npos);
 }
