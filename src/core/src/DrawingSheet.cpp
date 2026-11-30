@@ -11,6 +11,7 @@
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
 
 namespace sbr::draw {
 namespace {
@@ -761,7 +762,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const double width = mark + 0.8 * s + std::max(textWidth(l.name, 3.5), textWidth(h, 2.5)) * s;
     // docs/357: with dimensions on the left, the name ends short of them (it is written rightwards from `at`): a
     // long one ("平均地盤面・GL") ran into the height dimensions' lines.
-    const double u0 = leftmost < model.x0 ? std::min(leftmost - 3 * margin, leftmost - width - 2.0 * s) : leftmost - 3 * margin;
+    // docs/369: without dimensions too: a long name (a frame's own level, "木造架構 1 基礎天端") ran into the drawing.
+    const double u0 = std::min(leftmost - 3 * margin, leftmost - width - 2.0 * s);
     const double u1 = model.x1 + margin;
     double at = u0;
     if (l.v - previousV < 7.5 * s) at = std::min(u0, previousLeft - width - 2.0 * s);
@@ -771,8 +773,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       triangle.pen = Pen::Level;
       triangle.points = {gp_Pnt2d(at, l.v + 0.9 * mark), gp_Pnt2d(at + mark, l.v + 0.9 * mark),
                          gp_Pnt2d(at + mark / 2, l.v)};
-      const bool ground = l.name == "GL" || l.name.find("地盤面") != std::string::npos ||
-                          (l.name.size() > 3 && l.name.compare(l.name.size() - 3, 3, " GL") == 0);
+      const bool ground = doc::isGroundLevelName(l.name) || l.name.find("地盤面") != std::string::npos;
       triangle.kind = ground ? Item::Kind::Fill : Item::Kind::Polyline;
       triangle.closed = true;
       items.push_back(std::move(triangle));

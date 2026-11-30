@@ -3802,6 +3802,22 @@ const std::vector<CommandDef>& commands() {
          if (const auto done = m.setFoundationGround(g); !done) throw ApiError(done.message());
          return json{{"ok", true}};
        }},
+      {"set_site_drainage",
+       "docs/369 (A8-4): what the site plan (配置図) shows of the site's drainage and safety, as the person gives it (all "
+       "replaced; {} takes it away): 'points' [{kind sewage_basin 汚水ます / rain_basin 雨水ます / public_basin 公共ます / "
+       "manhole, at [x, y] mm, name, note}], 'routes' [{kind sewage / rain / combined, points [[x, y], ...] from upstream to "
+       "downstream, pipe (e.g. VUφ100), slope (e.g. 1/100)}], 'sewers' [{points, label}] the public sewer main in the "
+       "road, 'retaining_walls' [{points, height_mm, structure, existing, note}] or 'no_retaining_wall': true, and "
+       "'source' (下水道台帳・現況測量図など, required with anything). 規則第1条の3 表一 配置図 (擁壁・下水管・ためます・"
+       "排出経路) and 表五（三）(法31条: 排水ますと公共下水道の位置). Drawn on the site plan; not a judgement of the "
+       "drainage design. One undo step.",
+       SCHEMA({"type": "object", "properties": {"points": {"type": "array"}, "routes": {"type": "array"},
+               "sewers": {"type": "array"}, "retaining_walls": {"type": "array"}, "no_retaining_wall": {"type": "boolean"},
+               "source": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         if (const auto done = m.setSiteDrainage(a.dump()); !done) throw ApiError(done.message());
+         return json::parse(m.document().settings().siteDrainage);
+       }},
       {"foundation_ground_table",
        "docs/308: 基礎・地盤説明書: the ground survey's results given with set_foundation_ground and the model's "
        "foundation plans (kind, stem, slab or footing, depth under GL) beside the figures of 平成12年建設省告示第1347号, "
@@ -4531,20 +4547,23 @@ const std::vector<CommandDef>& commands() {
       {"set_site_road",
        "Attach road facts to one outer edge of the assigned site boundary. Edge endpoints are model points "
        "in mm; width_m and frontage_m are confirmed measurements in metres and may be omitted. "
-       "Pass clear:true to remove the assignment. One undo step.",
+       "docs/369: a corner site (角地) has more than one road: 'another': true adds the road on its own edge (a road "
+       "already on that edge is replaced) and keeps the first; without it the first road is set. "
+       "Pass clear:true to remove the roads (with start/end: only the road on that edge). One undo step.",
        SCHEMA({"type": "object", "properties": {"start": {"type": "array"}, "end": {"type": "array"},
                "kind": {"type": "string"}, "source": {"type": "string"}, "width_m": {"type": "number"},
-               "frontage_m": {"type": "number"}, "clear": {"type": "boolean"}}}),
+               "frontage_m": {"type": "number"}, "clear": {"type": "boolean"}, "another": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {
          if (a.value("clear", false)) {
-           m.clearSiteRoad();
+           if (a.contains("start") || a.contains("end")) must(m.clearSiteRoadAt({point(a, "start"), point(a, "end")}));
+           else m.clearSiteRoad();
          } else {
            doc::SiteRoad road;
            road.kind = textOr(a, "kind", {});
            road.source = text(a, "source");
            road.widthMm = numberOr(a, "width_m", 0.0) * 1000.0;
            road.frontageMm = numberOr(a, "frontage_m", 0.0) * 1000.0;
-           must(m.setSiteRoad({point(a, "start"), point(a, "end")}, std::move(road)));
+           must(m.setSiteRoad({point(a, "start"), point(a, "end")}, std::move(road), a.value("another", false)));
          }
          return json::object();
        }},

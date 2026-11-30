@@ -13,6 +13,7 @@
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/doc/Modeler.h"
@@ -21,6 +22,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
+#include <tuple>
 #include <cstdio>
 #include <map>
 
@@ -250,6 +253,30 @@ void layerLinesUnderTops(const TopoDS_Shape& world, const gp_Pln& plane, const s
 constexpr double kOnPlane = 1e-4;  // mm: an edge / face on the cut plane
 
 // Where the view puts world points: (u, v) on the sheet, w towards the viewer.
+// docs/369: the road an elevation or section sees across (its edge running towards the viewer), out of every road of the
+// site (a corner site has more than one); without one such, the first road with a width (the callers check the angle).
+struct SeenRoad {
+  std::optional<doc::SiteBoundaryGeometry> boundary;
+  std::optional<std::array<gp_Pnt, 2>> edge;
+  doc::SiteRoad road;
+  bool first = false;
+};
+std::optional<SeenRoad> roadSeenAcross(const doc::Document& document, const ViewSpec& spec) {
+  const auto& site = document.settings().siteBoundary;
+  if (!site) return std::nullopt;
+  const auto boundary = document.siteBoundaryGeometry(site->outline);
+  if (!boundary) return std::nullopt;
+  std::optional<SeenRoad> fallback;
+  for (const auto& r : document.siteRoadEdges(*boundary)) {
+    if (!(r.road->widthMm > 0)) continue;
+    SeenRoad seen{*boundary, r.edge, *r.road, r.first};
+    const gp_Vec along(r.edge[0], r.edge[1]);
+    if (along.Magnitude() > 1.0 && std::abs(along.Normalized().Dot(gp_Vec(spec.frame.Direction()))) > 0.9) return seen;
+    if (!fallback) fallback = std::move(seen);
+  }
+  return fallback;
+}
+
 bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec) {
   if (!spec.includeHidden && !d.isVisible(o.id)) return false;
   if (!spec.within.empty() && o.id != spec.within && !d.isAncestor(spec.within, o.id)) return false;
@@ -731,12 +758,18 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     std::snprintf(area, sizeof area, "%.3f", boundary->areaMm2 / 1e6);
     view.calculationNotes.push_back(std::string("敷地面積（指定輪郭） ") + area + " m²");
     view.calculationNotes.push_back("一点鎖線：敷地境界　実線：建物の上面投影（参考）");
-    if (const auto edge = document.siteRoadEdge(*boundary)) {
-      roadEdge = std::array<gp_Pnt2d, 2>{proj.uv((*edge)[0]), proj.uv((*edge)[1])};
-      view.items.push_back(line(Pen::Cut, (*roadEdge)[0], (*roadEdge)[1]));
-      const auto& road = *source->road;
+    // docs/369: every road of the site (a corner site has more than one); the first one is the one the clearance is
+    // measured to.
+    const auto roads = document.siteRoadEdges(*boundary);
+    for (const auto& roadOnEdge : roads) {
+      const auto* edge = &roadOnEdge.edge;
+      const auto edge2d = std::array<gp_Pnt2d, 2>{proj.uv((*edge)[0]), proj.uv((*edge)[1])};
+      if (roadOnEdge.first) roadEdge = edge2d;
+      view.items.push_back(line(Pen::Cut, edge2d[0], edge2d[1]));
+      const auto& road = *roadOnEdge.road;
       const auto entered = [](double mm) { return mm > 0 ? metres(mm) : std::string("未入力"); };
-      view.calculationNotes.push_back("太実線：道路側境界　道路種別 " +
+      const std::string which = roads.size() > 1 ? "道路 " + std::to_string(&roadOnEdge - roads.data() + 1) + "　" : "";
+      view.calculationNotes.push_back("太実線：道路側境界　" + which + "道路種別 " +
           (road.kind.empty() ? std::string("未入力") : road.kind) + "　幅員 " + entered(road.widthMm) +
           "　接道長（入力） " + entered(road.frontageMm));
       view.calculationNotes.push_back("道路情報の根拠：" + road.source);
@@ -759,12 +792,24 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           const auto at = [&](const gp_Pnt& p, double across, double past) {
             return gp_Pnt(p.X() + out.X() * across + along.X() * past, p.Y() + out.Y() * across + along.Y() * past, p.Z());
           };
-          const gp_Pnt farA = at(a, road.widthMm, -run), farB = at(b, road.widthMm, run);
-          const gp_Pnt midA = at(a, road.widthMm / 2, -run), midB = at(b, road.widthMm / 2, run);
+          // docs/369: at a corner shared with another road (角地) the lines run on across that road (its width), and
+          // the site's other side is that road, not a boundary going on.
+          const auto cornerRoad = [&](const gp_Pnt& p) -> const doc::SiteRoad* {
+            for (const auto& other : roads)
+              if (&other != &roadOnEdge && (other.edge[0].Distance(p) < 1.0 || other.edge[1].Distance(p) < 1.0))
+                return other.road;
+            return nullptr;
+          };
+          const auto* cornerA = cornerRoad(a);
+          const auto* cornerB = cornerRoad(b);
+          const double runA = cornerA ? std::max(cornerA->widthMm, 0.0) : run;
+          const double runB = cornerB ? std::max(cornerB->widthMm, 0.0) : run;
+          const gp_Pnt farA = at(a, road.widthMm, -runA), farB = at(b, road.widthMm, runB);
+          const gp_Pnt midA = at(a, road.widthMm / 2, -runA), midB = at(b, road.widthMm / 2, runB);
           for (const gp_Pnt& p : {farA, farB}) all.Add(p);
           view.items.push_back(line(Pen::Visible, proj.uv(farA), proj.uv(farB)));
-          view.items.push_back(line(Pen::Visible, proj.uv(at(a, 0, -run)), proj.uv(a)));
-          view.items.push_back(line(Pen::Visible, proj.uv(b), proj.uv(at(b, 0, run))));
+          if (!cornerA) view.items.push_back(line(Pen::Visible, proj.uv(at(a, 0, -run)), proj.uv(a)));
+          if (!cornerB) view.items.push_back(line(Pen::Visible, proj.uv(b), proj.uv(at(b, 0, run))));
           view.items.push_back(line(Pen::Grid, proj.uv(midA), proj.uv(midB)));
           DimensionMark width;
           width.a = proj.uv(at(mid, 0, 0));
@@ -808,10 +853,145 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           }
         }
       }
-    } else if (source->road) {
+    }
+    if (!document.siteRoadsOnOutline(*boundary)) {
       view.calculationNotes.push_back("道路側境界を再指定してください（境界の辺が変わりました）");
-    } else {
+    } else if (roads.empty()) {
       view.calculationNotes.push_back("道路側境界・道路情報は未入力");
+    }
+    // docs/369 (A8-4): the drainage (basins, pipes and the way the water goes, the public sewer) and the retaining walls,
+    // as given (set_site_drainage): 規則第1条の3 表一 配置図 and 表五（三）.
+    if (const auto drainage = doc::siteDrainageOf(document); !drainage.empty()) {
+      const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
+      const double z = boundary->vertices.front().Z();
+      const auto uv = [&](const std::array<double, 2>& p) {
+        all.Add(gp_Pnt(p[0], p[1], z));
+        return proj.uv(gp_Pnt(p[0], p[1], z));
+      };
+      const auto words = [&](const gp_Pnt2d& at, const std::string& text, double height, int hAlign, int vAlign,
+                             double angle) {
+        Item t;
+        t.kind = Item::Kind::Text;
+        t.pen = Pen::Text;
+        t.text = text;
+        t.height = height;
+        t.hAlign = hAlign;
+        t.vAlign = vAlign;
+        t.angle = angle;
+        t.points = {at};
+        view.items.push_back(std::move(t));
+      };
+      const auto polyline = [&](const std::vector<std::array<double, 2>>& points, Pen pen) {
+        Item l;
+        l.kind = Item::Kind::Polyline;
+        l.pen = pen;
+        for (const auto& p : points) l.points.push_back(uv(p));
+        view.items.push_back(l);
+        return l.points;
+      };
+      // The longest piece of a line: its middle, the way along it (an angle kept upright) and the left normal.
+      const auto middle = [](const std::vector<gp_Pnt2d>& pts) {
+        std::size_t best = 0;
+        for (std::size_t i = 1; i + 1 < pts.size(); ++i)
+          if (pts[i].Distance(pts[i + 1]) > pts[best].Distance(pts[best + 1])) best = i;
+        const gp_Pnt2d a = pts[best], b = pts[best + 1];
+        gp_Vec2d along(a, b);
+        if (along.Magnitude() > 1e-9) along.Normalize();
+        else along = gp_Vec2d(1, 0);
+        double angle = std::atan2(along.Y(), along.X());
+        if (angle > M_PI / 2 + 1e-9) angle -= M_PI;
+        if (angle < -M_PI / 2 - 1e-9) angle += M_PI;
+        const gp_Vec2d left(-std::sin(angle), std::cos(angle));
+        return std::tuple<gp_Pnt2d, double, gp_Vec2d>{gp_Pnt2d((a.XY() + b.XY()) / 2), angle, left};
+      };
+      const auto grouped = [](double v) {
+        char buf[32];
+        std::snprintf(buf, sizeof buf, "%.0f", v);
+        std::string d = buf;
+        for (int i = static_cast<int>(d.size()) - 3; i > 0; i -= 3) d.insert(static_cast<std::size_t>(i), ",");
+        return d;
+      };
+      for (const auto& wall : drainage.walls) {
+        const auto pts = polyline(wall.points, Pen::Cut);
+        // ticks on the left of the line (the side it holds up), as retaining walls are drawn
+        for (std::size_t i = 0; i + 1 < pts.size(); ++i) {
+          gp_Vec2d along(pts[i], pts[i + 1]);
+          const double length = along.Magnitude();
+          if (length < 1e-6) continue;
+          along /= length;
+          const gp_Vec2d left(-along.Y(), along.X());
+          for (double d = 1.0 * sp; d < length; d += 2.0 * sp) {
+            const gp_Pnt2d p = pts[i].Translated(along * d);
+            view.items.push_back(line(Pen::Visible, p, p.Translated(left * (1.2 * sp) - along * (0.6 * sp))));
+          }
+        }
+        const auto [at, angle, left] = middle(pts);
+        std::string text = std::string("擁壁（") + (wall.existing ? "既存" : "新設") +
+                           (wall.structure.empty() ? std::string() : "・" + wall.structure) +
+                           (wall.heightMm > 0 ? "・H=" + grouped(wall.heightMm) : std::string()) + "）";
+        if (!wall.note.empty()) text += wall.note;
+        words(at.Translated(-left * (1.5 * sp)), text, 2.5, 1, 2, angle);
+      }
+      for (const auto& sewer : drainage.sewers) {
+        const auto pts = polyline(sewer.points, Pen::Grid);
+        const auto [at, angle, left] = middle(pts);
+        words(at.Translated(left * (1.0 * sp)), sewer.label.empty() ? std::string("公共下水道") : sewer.label, 2.5, 1, 0, angle);
+      }
+      for (const auto& route : drainage.routes) {
+        const auto pts = polyline(route.points, Pen::Visible);
+        // the way the water goes: an arrowhead at the downstream end
+        const gp_Pnt2d tip = pts.back(), from = pts[pts.size() - 2];
+        gp_Vec2d back(tip, from);
+        if (back.Magnitude() > 1e-6) {
+          back.Normalize();
+          const gp_Vec2d side(-back.Y(), back.X());
+          for (double s : {1.0, -1.0})
+            view.items.push_back(line(Pen::Visible, tip, tip.Translated(back * (2.0 * sp) + side * (s * 0.7 * sp))));
+        }
+        const auto [at, angle, left] = middle(pts);
+        std::string text = doc::drainageRouteName(route.kind);
+        if (!route.pipe.empty()) text += " " + route.pipe;
+        if (!route.slope.empty()) text += " i=" + route.slope;
+        words(at.Translated(left * (0.8 * sp)), text, 2.0, 1, 0, angle);
+      }
+      for (const auto& point : drainage.points) {
+        const gp_Pnt2d c = uv(point.at);
+        const double r = 1.6 * sp;
+        Item circle;
+        circle.kind = Item::Kind::Arc;
+        circle.pen = Pen::Visible;
+        circle.centre = c;
+        circle.radius = r;
+        circle.start = 0;
+        circle.sweep = 2 * M_PI;
+        view.items.push_back(circle);
+        if (point.kind == "public_basin") {  // a double circle
+          circle.radius = r * 1.35;
+          view.items.push_back(circle);
+        }
+        const std::string mark = point.kind == "sewage_basin" ? "汚" : point.kind == "rain_basin" ? "雨" :
+                                 point.kind == "public_basin" ? "公" : "M";
+        words(c, mark, 2.0, 1, 1, 0);
+        std::string text = point.name;
+        if (point.kind == "public_basin" || point.kind == "manhole")
+          text = doc::drainagePointName(point.kind) + (point.name.empty() ? std::string() : " " + point.name);
+        if (!point.note.empty()) text += (text.empty() ? "" : " ") + point.note;
+        if (!text.empty()) words(c.Translated(gp_Vec2d(r * 1.5, r * 0.4)), text, 2.0, 0, 0, 0);
+      }
+      std::string legend = "排水：";
+      std::set<std::string> kinds;
+      for (const auto& p : drainage.points) kinds.insert(p.kind);
+      for (const char* k : {"sewage_basin", "rain_basin", "public_basin", "manhole"})
+        if (kinds.count(k))
+          legend += std::string(legend.size() > 9 ? "　" : "") +
+                    (std::string(k) == "sewage_basin" ? "○汚 " : std::string(k) == "rain_basin" ? "○雨 " :
+                     std::string(k) == "public_basin" ? "◎公 " : "○M ") + doc::drainagePointName(k);
+      if (!drainage.routes.empty()) legend += "　実線と矢印：排水管と流れる向き";
+      if (!drainage.sewers.empty()) legend += "　一点鎖線：公共下水道";
+      if (legend != "排水：") view.calculationNotes.push_back(legend);
+      if (!drainage.walls.empty()) view.calculationNotes.push_back("太線とひげ：擁壁（ひげの側が高い）");
+      else if (drainage.noRetainingWall) view.calculationNotes.push_back("擁壁：なし");
+      view.calculationNotes.push_back("排水・擁壁の根拠：" + drainage.source);
     }
     if (source->ground) {
       const auto& ground = *source->ground;
@@ -1518,7 +1698,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         if (!basis.road) continue;
         const auto a = proj.uv(basis.visibleLine[0]), b = proj.uv(basis.visibleLine[1]);
         view.items.push_back(line(Pen::Level, a, b));
-        addFireLabel(gp_Pnt2d((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2), Pen::Level, "道路中心線（延焼の基準）");
+        // docs/369: a quarter along: the road's width is written at the middle and its name three quarters along.
+        addFireLabel(gp_Pnt2d(a.X() + (b.X() - a.X()) / 4, a.Y() + (b.Y() - a.Y()) / 4), Pen::Level, "道路中心線（延焼の基準）");
       }
     }
     if (sitePlan || threshold == 3) addContour(fire.limits3, Pen::FireLimit3, "延焼ライン 1階 3 m");
@@ -1964,9 +2145,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     // the road's edge, docs/305), the height dimensions go on the left: on the right they ran through the road's
     // boundaries, its name and the road slant.
     bool roadRight = false;
-    if (const auto& site = document.settings().siteBoundary; site && site->road && site->road->widthMm > 0 && right > leftEdge) {
-      const auto boundary = document.siteBoundaryGeometry(site->outline);
-      const auto edge = boundary ? document.siteRoadEdge(*boundary) : std::nullopt;
+    if (const auto seen = roadSeenAcross(document, spec); seen && right > leftEdge) {
+      const auto& edge = seen->edge;
       const gp_Vec along = edge ? gp_Vec((*edge)[0], (*edge)[1]) : gp_Vec();
       if (edge && along.Magnitude() > 1.0 && std::abs(along.Normalized().Dot(gp_Vec(spec.frame.Direction()))) > 0.9) {
         const gp_Pnt mid(((*edge)[0].XYZ() + (*edge)[1].XYZ()) / 2);
@@ -2094,12 +2274,12 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         // docs/305: the road in front, when this view sees it across (the road runs towards the viewer):
         // its boundary, the far side and, for a narrow 2項 road, the setback lines, upright from the ground,
         // with the road's width under the ground, as the submitted elevations show 前面道路.
-        if (const auto& site = document.settings().siteBoundary; site && site->road && site->road->widthMm > 0) {
-          const auto boundary = document.siteBoundaryGeometry(site->outline);
-          const auto edge = boundary ? document.siteRoadEdge(*boundary) : std::nullopt;
+        if (const auto seen = roadSeenAcross(document, spec)) {
+          const auto& boundary = seen->boundary;
+          const auto& edge = seen->edge;
           const gp_Vec along = edge ? gp_Vec((*edge)[0], (*edge)[1]) : gp_Vec();
           if (edge && along.Magnitude() > 1.0 && std::abs(along.Normalized().Dot(gp_Vec(spec.frame.Direction()))) > 0.9) {
-            const doc::SiteRoad& road = *site->road;
+            const doc::SiteRoad& road = seen->road;
             gp_Vec out(-along.Y(), along.X(), 0);
             out.Normalize();
             gp_XYZ centre(0, 0, 0);
@@ -2150,8 +2330,9 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
               const double sa = uAt(road.widthMm / 2 - 2000.0), sb = uAt(road.widthMm / 2 + 2000.0);
               view.dimensions.push_back({gp_Pnt2d(std::min(sa, sb), v), gp_Pnt2d(std::max(sa, sb), v), gp_Vec2d(0, -14.0 * sp), "4,000"});
             }
-            // docs/317: the road slant of the person's height study, up to a little above the building.
-            if (spec.roadSlant && spec.roadSlant->slope > 0 && spec.roadSlant->applicationMm > 0) {
+            // docs/317: the road slant of the person's height study, up to a little above the building. docs/369: the
+            // study is the first road's; another road of a corner site (seen here instead) gets no slant of it.
+            if (seen->first && spec.roadSlant && spec.roadSlant->slope > 0 && spec.roadSlant->applicationMm > 0) {
               const auto& s = *spec.roadSlant;
               const double start = road.widthMm + s.setbackMm;  // across, from the site-side boundary outwards
               double run = s.applicationMm;

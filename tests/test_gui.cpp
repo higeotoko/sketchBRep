@@ -108,6 +108,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/ChangeSummary.h"
@@ -254,6 +255,7 @@ class GuiPhase1 : public QObject {
   void aiReadsKeepDrawingInProgress();
   void siteNorthFromTwoPlanPoints();
   void sitePlanFromASelectedBoundary();
+  void cornerSiteRoadAndDrainageOnTheScreen();  // docs/369
   void permitWorkflowTracksSiteInputsAndStaleGround();
   void permitWorkflowShowsRoomAndOpeningInputs();
   void permitWorkflowShowsGridAndPlanChecks();
@@ -719,6 +721,76 @@ void GuiPhase1::sitePlanFromASelectedBoundary() {
   ground->trigger();
   QVERIFY(prompted);
   QVERIFY(modeler.document().checkSiteGroundPlacement(*modeler.document().settings().siteBoundary->ground));
+}
+
+// docs/369: a corner site's second road from the road dialog (the first stays), and the site plan's drainage from the
+// drainage dialog (a pipe from a drawn line, "no retaining wall").
+void GuiPhase1::cornerSiteRoadAndDrainageOnTheScreen() {
+  Fixture f;
+  QVERIFY(f.setUp(5000, 6000));
+  auto& modeler = f.window.modeler();
+  const auto boundary = modeler.createRectangle(geom::SketchPlane::ground(), 10000, 12000);
+  QVERIFY(boundary);
+  QVERIFY(modeler.setSiteBoundary(doc::SiteBoundary{*boundary, "架空の測量図"}));
+  doc::SiteRoad south;
+  south.kind = "法42条1項1号道路";
+  south.source = "架空の道路台帳";
+  south.widthMm = 6000;
+  QVERIFY(modeler.setSiteRoad({gp_Pnt(0, 0, 0), gp_Pnt(10000, 0, 0)}, south));
+
+  f.window.activateTool(MainWindow::ToolId::Select);
+  f.vp->syncNow();
+  f.vp->setStandardView(Viewport::StandardView::Top);
+  click(f.vp, f.vp->toWidget(gp_Pnt(10000, 6000, 0)));
+  auto* road = f.window.findChild<QAction*>(QStringLiteral("siteRoadAction"));
+  QVERIFY(road);
+  bool offered = false;
+  QTimer::singleShot(0, &f.window, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    auto* another = dialog->findChild<QCheckBox*>(QStringLiteral("siteRoadAnother"));
+    auto* source = dialog->findChild<QLineEdit*>(QStringLiteral("siteRoadSource"));
+    if (!another || !source) return dialog->reject();
+    offered = another->isEnabled() && another->isChecked();
+    source->setText(QStringLiteral("架空の道路台帳（東）"));
+    dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteRoadWidth"))->setValue(4.5);
+    dialog->accept();
+  });
+  road->trigger();
+  QVERIFY(offered);
+  const auto& site = modeler.document().settings().siteBoundary;
+  QVERIFY2(site->road, qPrintable(f.window.lastError()));
+  QCOMPARE(site->road->widthMm, 6000.0);
+  QCOMPARE(site->otherRoads.size(), std::size_t(1));
+  QCOMPARE(site->otherRoads.front().widthMm, 4500.0);
+
+  const auto pipe = modeler.createPolyline({gp_Pnt(2000, 11000, 0), gp_Pnt(9000, 11000, 0), gp_Pnt(9000, 1000, 0)});
+  QVERIFY(pipe);
+  f.window.setSelection({*pipe});
+  auto* drainage = f.window.findChild<QAction*>(QStringLiteral("siteDrainageAction"));
+  QVERIFY(drainage);
+  QTimer::singleShot(0, &f.window, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    auto* fromLines = dialog->findChild<QPushButton*>(QStringLiteral("siteDrainageRoutesFromLines"));
+    auto* noWall = dialog->findChild<QCheckBox*>(QStringLiteral("siteDrainageNoWall"));
+    auto* source = dialog->findChild<QLineEdit*>(QStringLiteral("siteDrainageSource"));
+    auto* buttons = dialog->findChild<QDialogButtonBox*>();
+    if (!fromLines || !noWall || !source || !buttons) return dialog->reject();
+    fromLines->click();
+    noWall->setChecked(true);
+    source->setText(QStringLiteral("架空の下水道台帳"));
+    buttons->button(QDialogButtonBox::Ok)->click();
+    if (dialog->isVisible()) dialog->reject();
+  });
+  drainage->trigger();
+  const auto given = doc::siteDrainageOf(modeler.document());
+  QCOMPARE(given.routes.size(), std::size_t(1));
+  QCOMPARE(given.routes.front().points.size(), std::size_t(3));
+  QVERIFY(given.noRetainingWall);
+  QCOMPARE(QString::fromStdString(given.source), QStringLiteral("架空の下水道台帳"));
+  QVERIFY(modeler.undo());
+  QVERIFY(doc::siteDrainageOf(modeler.document()).empty());
 }
 
 void GuiPhase1::permitWorkflowTracksSiteInputsAndStaleGround() {

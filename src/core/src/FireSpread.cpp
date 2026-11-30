@@ -40,13 +40,28 @@ std::string attr(const Object& object, const char* name) {
 
 gp_Pnt flat(const gp_Pnt& p) { return gp_Pnt(p.X(), p.Y(), 0); }
 
+std::optional<std::size_t> roadIndex(const SiteBoundaryGeometry& geometry, const std::optional<Line>& road);
+
 Json basisRecord(const SiteBoundary& site, const SiteBoundaryGeometry& geometry) {
   Json perimeter = Json::array();
   for (const auto& p : geometry.vertices) perimeter.push_back({p.X(), p.Y(), p.Z()});
   Json road;
   if (site.road) road = {{"edge", site.road->localEdge}, {"width", site.road->widthMm},
                         {"kind", site.road->kind}, {"source", site.road->source}};
-  return {{"vertices", perimeter}, {"site_source", site.source}, {"road", road}};
+  Json out = {{"vertices", perimeter}, {"site_source", site.source}, {"road", road}};
+  // docs/369: a corner site's other roads (only when there are some, so a record kept before stays the same).
+  for (const auto& other : site.otherRoads)
+    out["other_roads"].push_back({{"edge", other.localEdge}, {"width", other.widthMm}, {"kind", other.kind},
+                                  {"source", other.source}});
+  return out;
+}
+
+// docs/369: the outline's edge numbers of every road (the first road first) with its width.
+std::vector<std::pair<std::size_t, double>> roadIndices(const Document& document, const SiteBoundaryGeometry& geometry) {
+  std::vector<std::pair<std::size_t, double>> out;
+  for (const auto& r : document.siteRoadEdges(geometry))
+    if (const auto i = roadIndex(geometry, r.edge)) out.emplace_back(*i, r.road->widthMm);
+  return out;
 }
 
 std::optional<std::size_t> roadIndex(const SiteBoundaryGeometry& geometry, const std::optional<Line>& road) {
@@ -133,10 +148,12 @@ std::vector<FireSpreadStudy::Floor> floorsIn(const Document& document) {
   std::vector<FireSpreadStudy::Floor> floors;
   const auto& levels = document.settings().levels;
   for (const auto& level : levels) {
-    const auto& name = level.name;
+    // docs/369: a frame's own floor levels too ("木造架構 1 2FL"): the storey is the last word.
+    const auto space = level.name.find_last_of(' ');
+    const std::string name = space == std::string::npos ? level.name : level.name.substr(space + 1);
     const auto digitsEnd = name.find_first_not_of("0123456789");
     if (digitsEnd == std::string::npos || digitsEnd == 0 || name.front() == '0' || name.substr(digitsEnd) != "FL") continue;
-    floors.push_back({level.id, name, level.elevation, name == "1FL" ? 3 : 5});
+    floors.push_back({level.id, level.name, level.elevation, name == "1FL" ? 3 : 5});
   }
   std::sort(floors.begin(), floors.end(), [](const auto& a, const auto& b) { return a.z < b.z; });
   if (!floors.empty() && (floors.front().metres != 3 ||
@@ -219,14 +236,18 @@ sbr::Status Modeler::setFireSpreadConditions(const FireSpreadConditions& conditi
   const auto geometry = document_.siteBoundaryGeometry(site->outline);
   if (!geometry) return Status::failure(geometry.error());
   const bool clear = conditions.neighbors.empty() && !conditions.parallelRoad;
-  const auto road = roadIndex(*geometry, document_.siteRoadEdge(*geometry));
+  const auto roads = roadIndices(document_, *geometry);  // docs/369: every road of the site
   auto neighbors = conditions.neighbors;
   std::sort(neighbors.begin(), neighbors.end());
+  const bool onRoad = std::any_of(roads.begin(), roads.end(), [&](const auto& r) {
+    return std::binary_search(neighbors.begin(), neighbors.end(), r.first);
+  });
   if (std::adjacent_find(neighbors.begin(), neighbors.end()) != neighbors.end() ||
-      (!neighbors.empty() && neighbors.back() >= geometry->vertices.size()) ||
-      (road && std::binary_search(neighbors.begin(), neighbors.end(), *road)))
+      (!neighbors.empty() && neighbors.back() >= geometry->vertices.size()) || onRoad)
     return Status::failure("道路と重ならない隣地境界を選んでください");
-  if (conditions.parallelRoad && (!road || !site->road || !(site->road->widthMm > 0)))
+  if (conditions.parallelRoad &&
+      (roads.empty() || !document_.siteRoadsOnOutline(*geometry) ||
+       std::any_of(roads.begin(), roads.end(), [](const auto& r) { return !(r.second > 0); })))
     return Status::failure("道路境界と確認した幅員を先に登録してください");
   if (!clear && (conditions.source.size() > 300 || conditions.source.find_first_not_of(" \t") == std::string::npos ||
                  conditions.source.find_first_of("\r\n") != std::string::npos))
@@ -259,15 +280,20 @@ FireSpreadStudy fireSpreadStudy(const Document& document, bool contours, bool op
     if (!out.changed) {
       const auto neighbors = saved.at("neighbors").get<std::vector<std::size_t>>();
       const bool useRoad = saved.at("road").get<bool>();
-      const auto road = roadIndex(*geometry, document.siteRoadEdge(*geometry));
+      const auto roads = roadIndices(document, *geometry);  // docs/369: every road of the site
       for (const auto i : neighbors) {
-        if (i >= geometry->vertices.size() || i == road) throw std::out_of_range("invalid fire boundary");
+        if (i >= geometry->vertices.size() ||
+            std::any_of(roads.begin(), roads.end(), [&](const auto& r) { return r.first == i; }))
+          throw std::out_of_range("invalid fire boundary");
         const auto edge = perimeterLine(*geometry, i);
         out.bases.push_back({edge, false, edge});
       }
       if (useRoad) {
-        if (!road || !site->road || !(site->road->widthMm > 0)) throw std::out_of_range("invalid fire road");
-        out.bases.push_back(roadCenter(*geometry, *road, site->road->widthMm));
+        if (roads.empty()) throw std::out_of_range("invalid fire road");
+        for (const auto& [i, width] : roads) {
+          if (!(width > 0)) throw std::out_of_range("invalid fire road");
+          out.bases.push_back(roadCenter(*geometry, i, width));
+        }
       }
       out.conditions = {neighbors, useRoad, saved.at("source").get<std::string>()};
     }

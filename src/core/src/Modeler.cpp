@@ -4252,6 +4252,14 @@ Status Modeler::setEquipment(const std::vector<EquipmentItem>& items) {
   return Status::success();
 }
 
+Status Modeler::setSiteDrainage(const std::string& json) {
+  const auto normalized = normalizeSiteDrainage(json);
+  if (!normalized) return Status::failure(normalized.error());
+  if (*normalized == document_.settings().siteDrainage) return Status::success();
+  editSettings(document_, history_, "Site Drainage", [&](PersistentSettings& s) { s.siteDrainage = *normalized; });
+  return Status::success();
+}
+
 Status Modeler::setFoundationGround(const FoundationGround& g) {
   for (const std::string* text : {&g.surveyMethod, &g.surveyDate, &g.soil, &g.basis, &g.improvement, &g.source})
     if (!oneLine(*text, 300)) return Status::failure("地盤の欄は1行、100 字までです");
@@ -4466,6 +4474,7 @@ Status Modeler::setSiteBoundary(const std::optional<SiteBoundary>& boundary) {
     if (next) {
       const bool sameOutline = s.siteBoundary && s.siteBoundary->outline == next->outline;
       next->road = sameOutline ? s.siteBoundary->road : std::nullopt;
+      next->otherRoads = sameOutline ? s.siteBoundary->otherRoads : std::vector<SiteRoad>{};
       next->ground = sameOutline ? s.siteBoundary->ground : std::nullopt;
     }
     s.siteBoundary = std::move(next);
@@ -4473,7 +4482,7 @@ Status Modeler::setSiteBoundary(const std::optional<SiteBoundary>& boundary) {
   return Status::success();
 }
 
-Status Modeler::setSiteRoad(const std::array<gp_Pnt, 2>& edge, SiteRoad road) {
+Status Modeler::setSiteRoad(const std::array<gp_Pnt, 2>& edge, SiteRoad road, bool another) {
   if (road.source.empty() || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
       road.widthMm < 0 || road.frontageMm < 0)
     return Status::failure("道路の根拠と、確認できた寸法を入力してください");
@@ -4488,13 +4497,60 @@ Status Modeler::setSiteRoad(const std::array<gp_Pnt, 2>& edge, SiteRoad road) {
     const gp_Pnt p = (*match)[i].Transformed(toLocal);
     road.localEdge[i] = {p.X(), p.Y(), p.Z()};
   }
-  editSettings(document_, history_, "Site Road", [&](PersistentSettings& s) { s.siteBoundary->road = road; });
+  const auto sameEdge = [&](const SiteRoad& other) {
+    const auto near = [](const std::array<double, 3>& p, const std::array<double, 3>& q) {
+      return std::hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= tolerance::kLinear;
+    };
+    const auto& a = other.localEdge;
+    const auto& b = road.localEdge;
+    return (near(a[0], b[0]) && near(a[1], b[1])) || (near(a[0], b[1]) && near(a[1], b[0]));
+  };
+  editSettings(document_, history_, "Site Road", [&](PersistentSettings& s) {
+    auto& site = *s.siteBoundary;
+    // A road is on one edge only: the one given replaces whatever other road was on its edge.
+    site.otherRoads.erase(std::remove_if(site.otherRoads.begin(), site.otherRoads.end(), sameEdge), site.otherRoads.end());
+    if (another && site.road && !sameEdge(*site.road)) site.otherRoads.push_back(road);
+    else site.road = road;
+  });
   return Status::success();
 }
 
 void Modeler::clearSiteRoad() {
-  if (!document_.settings().siteBoundary || !document_.settings().siteBoundary->road) return;
-  editSettings(document_, history_, "Clear Site Road", [](PersistentSettings& s) { s.siteBoundary->road.reset(); });
+  const auto& site = document_.settings().siteBoundary;
+  if (!site || (!site->road && site->otherRoads.empty())) return;
+  editSettings(document_, history_, "Clear Site Road", [](PersistentSettings& s) {
+    s.siteBoundary->road.reset();
+    s.siteBoundary->otherRoads.clear();
+  });
+}
+
+Status Modeler::clearSiteRoadAt(const std::array<gp_Pnt, 2>& edge) {
+  const auto& boundary = document_.settings().siteBoundary;
+  if (!boundary) return Status::failure("先に敷地境界を指定してください");
+  const auto geometry = document_.siteBoundaryGeometry(boundary->outline);
+  if (!geometry) return Status::failure(geometry.error());
+  const auto match = geometry->matchEdge(edge[0], edge[1]);
+  if (!match) return Status::failure("敷地境界の外周の辺を1本選んでください");
+  const auto roads = document_.siteRoadEdges(*geometry);
+  const auto found = std::find_if(roads.begin(), roads.end(), [&](const SiteRoadEdge& r) {
+    return r.edge[0].Distance((*match)[0]) <= tolerance::kLinear && r.edge[1].Distance((*match)[1]) <= tolerance::kLinear;
+  });
+  if (found == roads.end()) return Status::failure("その辺に道路はありません");
+  const bool first = found->first;
+  const auto index = first ? std::size_t{0} : static_cast<std::size_t>(found->road - boundary->otherRoads.data());
+  editSettings(document_, history_, "Clear Site Road", [&](PersistentSettings& s) {
+    auto& site = *s.siteBoundary;
+    if (first) {
+      site.road.reset();
+      if (!site.otherRoads.empty()) {
+        site.road = site.otherRoads.front();
+        site.otherRoads.erase(site.otherRoads.begin());
+      }
+    } else if (index < site.otherRoads.size()) {
+      site.otherRoads.erase(site.otherRoads.begin() + static_cast<std::ptrdiff_t>(index));
+    }
+  });
+  return Status::success();
 }
 
 Status Modeler::setSiteGround(SiteGround ground, ObjectId building, bool confirmedPlacement) {

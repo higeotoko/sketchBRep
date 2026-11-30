@@ -131,11 +131,21 @@ struct SiteGroundReport {
 struct SiteBoundary {
   ObjectId outline;
   std::string source;
-  std::optional<SiteRoad> road = std::nullopt;
+  std::optional<SiteRoad> road = std::nullopt;  // the first road (前面道路)
   std::optional<SiteGround> ground = std::nullopt;
+  // docs/369: the other roads of a site that touches more than one (角地), each on an edge of its own.
+  std::vector<SiteRoad> otherRoads;
   bool operator==(const SiteBoundary& other) const {
-    return outline == other.outline && source == other.source && road == other.road && ground == other.ground;
+    return outline == other.outline && source == other.source && road == other.road && ground == other.ground &&
+           otherRoads == other.otherRoads;
   }
+};
+
+// docs/369: a road of the site with the boundary edge it is on (world points, in the outline's order).
+struct SiteRoadEdge {
+  std::array<gp_Pnt, 2> edge;
+  const SiteRoad* road = nullptr;
+  bool first = false;  // the first road (SiteBoundary::road)
 };
 
 struct SiteBoundaryGeometry {
@@ -188,6 +198,9 @@ struct DocumentSettings {
   // docs/365: the drawings' words the person moved by hand (U4): label key (draw::labelKey) -> where it is from the
   // point it names, in paper mm: {"基礎・土台伏図|member|B01 120×120|9100,0": [12.5, -8.0], ...}.
   std::string labelPlacements = "{}";
+  // docs/369 (A8-4): the site plan's drainage (basins, pipes, the public sewer) and retaining walls, as given
+  // (SiteDrainage.h): {"points": [...], "routes": [...], "sewers": [...], "retaining_walls": [...], "source": ...}.
+  std::string siteDrainage = "{}";
 };
 
 // The part of the settings that belongs to the model's state (saved, undone
@@ -214,12 +227,13 @@ struct PersistentSettings {
   std::string structuralSpecs = "{}";
   std::string heightStudy = "{}";
   std::string labelPlacements = "{}";  // docs/365
+  std::string siteDrainage = "{}";     // docs/369
 
   static PersistentSettings of(const DocumentSettings& s) {
     return {s.scenes,         s.sections, s.sectionDisplay, s.hiddenTags, s.levels, s.constructionOverrides,
             s.wallCalculation, s.sun,     s.elementTypes, s.siteNorth, s.siteBoundary, s.permitConfirmations,
             s.projectOutline, s.equipment, s.vicinityMap, s.structuralMaterials, s.interiorMaterials,
-            s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements};
+            s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -243,6 +257,7 @@ struct PersistentSettings {
     s.structuralSpecs = structuralSpecs;
     s.heightStudy = heightStudy;
     s.labelPlacements = labelPlacements;
+    s.siteDrainage = siteDrainage;
   }
   bool operator==(const PersistentSettings& o) const {
     return scenes == o.scenes && sections == o.sections && sectionDisplay == o.sectionDisplay &&
@@ -253,7 +268,7 @@ struct PersistentSettings {
            projectOutline == o.projectOutline && equipment == o.equipment && vicinityMap == o.vicinityMap &&
            structuralMaterials == o.structuralMaterials && interiorMaterials == o.interiorMaterials &&
            foundationGround == o.foundationGround && structuralSpecs == o.structuralSpecs &&
-           heightStudy == o.heightStudy && labelPlacements == o.labelPlacements;
+           heightStudy == o.heightStudy && labelPlacements == o.labelPlacements && siteDrainage == o.siteDrainage;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
 };
@@ -314,6 +329,10 @@ class Document {
   TopoDS_Shape worldShape(const ObjectId& id) const;
   Result<SiteBoundaryGeometry> siteBoundaryGeometry(const ObjectId& id) const;
   std::optional<std::array<gp_Pnt, 2>> siteRoadEdge(const SiteBoundaryGeometry& geometry) const;
+  // docs/369: every road of the site whose edge is still on the outline, the first road first.
+  std::vector<SiteRoadEdge> siteRoadEdges(const SiteBoundaryGeometry& geometry) const;
+  // docs/369: true when every road given (the first and the others) is still on an edge of the outline.
+  bool siteRoadsOnOutline(const SiteBoundaryGeometry& geometry) const;
   Result<SiteGroundReport> siteGroundReport(const SiteGround& ground) const;
   Result<SiteGroundPlacement> siteGroundBuildingPlacement(const ObjectId& outline, const ObjectId& building) const;
   Status checkSiteGroundPlacement(const SiteGround& ground) const;

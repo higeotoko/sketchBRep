@@ -26,7 +26,9 @@ class PermitWorkflowPanel : public QWidget {
                       EnergyRoute, Equipment, HeightConditions, RoadHeightPlane, NeighborHeight, NorthHeight, HeightDistrict, CombinedHeight, FireSpread, FireCompartment, AreaEvidence, WordForms, Submission,
                       // docs/367 (U2): the screens U1 made: the structure inputs' tab (`target` its number) and the device
                       // tool (`target` the kind).
-                      StructureInputs, Device };
+                      StructureInputs, Device,
+                      // docs/369 (A8-4): the site plan's drainage and retaining walls.
+                      SiteDrainage };
   // ConfirmStage / ClearConfirmation (docs/212): `target` holds the stage number 1-12.
   PermitWorkflowPanel(doc::Document& document, std::function<void(Action, const QString&)> open,
                       QWidget* parent = nullptr);

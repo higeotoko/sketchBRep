@@ -21,6 +21,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/Modeler.h"
@@ -169,18 +170,26 @@ void PermitWorkflowPanel::readSiteChecks() {
     const auto roadHelp = translated("道路側にある敷地外周の辺を1本選び、確認資料と寸法を入力します。");
     if (!road) {
       rows_.push_back({roadLabel, missing, roadHelp, roadEdit, Action::Road, true});
-    } else if (!document_.siteRoadEdge(*geometry)) {
+    } else if (!document_.siteRoadsOnOutline(*geometry)) {
       rows_.push_back({roadLabel, review, translated("道路側の辺が変わりました。") + roadHelp,
                        roadEdit, Action::Road, true});
     } else {
-      const auto kind = road->kind.empty() ? missing : QString::fromStdString(road->kind);
-      const auto width = road->widthMm > 0 ? metres(road->widthMm) : missing;
-      const auto frontage = road->frontageMm > 0 ? metres(road->frontageMm) : missing;
-      const bool partial = road->kind.empty() || road->widthMm <= 0 || road->frontageMm <= 0;
-      rows_.push_back({roadLabel, partial ? translated("入力不足") : entered,
-          translated("種別 %1\n幅員 %2　接道長 %3\n確認資料 %4")
-              .arg(kind, width, frontage, QString::fromStdString(road->source)),
-          roadEdit, Action::SavedRoad, partial});
+      // docs/369: every road of the site (a corner site has more than one).
+      QStringList lines;
+      bool partial = false;
+      const auto roads = document_.siteRoadEdges(*geometry);
+      for (const auto& r : roads) {
+        const auto& one = *r.road;
+        const auto kind = one.kind.empty() ? missing : QString::fromStdString(one.kind);
+        const auto width = one.widthMm > 0 ? metres(one.widthMm) : missing;
+        const auto frontage = one.frontageMm > 0 ? metres(one.frontageMm) : missing;
+        partial = partial || one.kind.empty() || one.widthMm <= 0 || one.frontageMm <= 0;
+        lines << (roads.size() > 1 ? translated("道路 %1：").arg(lines.size() + 1) : QString()) +
+                     translated("種別 %1\n幅員 %2　接道長 %3\n確認資料 %4")
+                         .arg(kind, width, frontage, QString::fromStdString(one.source));
+      }
+      rows_.push_back({roadLabel, partial ? translated("入力不足") : entered, lines.join(QStringLiteral("\n")),
+                       roadEdit, Action::SavedRoad, partial});
     }
 
     const auto& ground = site->ground;
@@ -232,6 +241,17 @@ void PermitWorkflowPanel::readSiteChecks() {
     }
   }
 
+  // docs/369 (A8-4): the site plan's drainage and retaining walls.
+  {
+    const auto label = translated("配置図の排水・擁壁");
+    if (!canPreview_) {
+      rows_.push_back({label, translated("敷地境界待ち"), translated("敷地境界を登録すると入力できます。"), {}});
+    } else {
+      const auto drainage = doc::siteDrainageCheck(document_);
+      rows_.push_back({label, QString::fromStdString(drainage.state), QString::fromStdString(drainage.details),
+                       translated("排水・擁壁を入力"), Action::SiteDrainage, drainage.attention});
+    }
+  }
   // docs/214: the project's items that are not in the model.
   {
     const auto checks = doc::permitSiteChecks(document_);

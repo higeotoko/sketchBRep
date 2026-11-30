@@ -128,6 +128,30 @@ std::optional<std::array<gp_Pnt, 2>> Document::siteRoadEdge(const SiteBoundaryGe
   return geometry.matchEdge(point(0), point(1));
 }
 
+std::vector<SiteRoadEdge> Document::siteRoadEdges(const SiteBoundaryGeometry& geometry) const {
+  std::vector<SiteRoadEdge> out;
+  const auto& boundary = settings().siteBoundary;
+  if (!boundary) return out;
+  const Object* outline = find(boundary->outline);
+  if (!outline) return out;
+  const gp_Trsf toWorld = worldTransform(*outline);
+  const auto add = [&](const SiteRoad& road, bool first) {
+    const auto point = [&](std::size_t i) {
+      return gp_Pnt(road.localEdge[i][0], road.localEdge[i][1], road.localEdge[i][2]).Transformed(toWorld);
+    };
+    if (const auto edge = geometry.matchEdge(point(0), point(1))) out.push_back({*edge, &road, first});
+  };
+  if (boundary->road) add(*boundary->road, true);
+  for (const SiteRoad& road : boundary->otherRoads) add(road, false);
+  return out;
+}
+
+bool Document::siteRoadsOnOutline(const SiteBoundaryGeometry& geometry) const {
+  const auto& boundary = settings().siteBoundary;
+  if (!boundary) return true;
+  return siteRoadEdges(geometry).size() == (boundary->road ? 1u : 0u) + boundary->otherRoads.size();
+}
+
 Result<SiteGroundPlacement> Document::siteGroundBuildingPlacement(const ObjectId& outline, const ObjectId& building) const {
   using R = Result<SiteGroundPlacement>;
   const auto* object = find(building);

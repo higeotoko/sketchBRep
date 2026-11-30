@@ -17,6 +17,7 @@
 #include "sbr/doc/CommandStack.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/VicinityMap.h"
 #include "sbr/geom/Roof.h"
@@ -229,7 +230,9 @@ class Modeler {
   Status setSiteNorthFromPoints(const gp_Pnt& tail, const gp_Pnt& tip, const std::string& source,
                                 const std::string& checkedOn);
   Status setSiteBoundary(const std::optional<SiteBoundary>& boundary);
-  Status setSiteRoad(const std::array<gp_Pnt, 2>& edge, SiteRoad road);
+  // docs/369: 'another' true gives a site more than one road (角地): a road on an edge of its own is added (the one
+  // already on that edge is replaced); false (as before) sets the first road, the other roads staying.
+  Status setSiteRoad(const std::array<gp_Pnt, 2>& edge, SiteRoad road, bool another = false);
   // docs/205: the group of use zones the site is in, for the daylight factor (令 20 条 2 項 1-3 号):
   // residential / industrial / commercial ("" takes it away), with the document it was read from,
   // as attributes "use_zone" / "use_zone_source" on the site outline. One undo step.
@@ -291,6 +294,8 @@ class Modeler {
   Status setInteriorMaterials(const std::vector<InteriorMaterial>& items);
   // docs/308: the ground survey's results (FoundationGround.h); an empty one takes them away. One undo step.
   Status setFoundationGround(const FoundationGround& ground);
+  // docs/369 (A8-4): the site plan's drainage and retaining walls (SiteDrainage.h), as JSON; "{}" takes them away.
+  Status setSiteDrainage(const std::string& json);
   // docs/311: the structural specifications for the 構造詳細図 (ColumnCheck.h); empty takes them away.
   Status setStructuralSpecs(const StructuralSpecs& specs);
   // docs/318: the height study as stored text (doc::heightStudyText; "{}" takes it away). One undo step.
@@ -329,6 +334,8 @@ class Modeler {
   Status setOpeningFireEquipment(const ObjectId& host, const std::vector<std::size_t>& indices, const std::string& spec,
                                  const std::string& certification, const std::string& source);
   void clearSiteRoad();
+  // docs/369: takes away the road on 'edge' (the first or another); the next one becomes the first.
+  Status clearSiteRoadAt(const std::array<gp_Pnt, 2>& edge);
   Status setSiteGround(SiteGround ground, ObjectId building = {}, bool confirmedPlacement = false);
   void clearSiteGround();
   // The description of a grid group (null: not a grid).

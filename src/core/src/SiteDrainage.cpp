@@ -1,0 +1,201 @@
+#include "sbr/doc/SiteDrainage.h"
+
+#include <cmath>
+#include <set>
+
+#include <nlohmann/json.hpp>
+
+#include "sbr/doc/Document.h"
+
+namespace sbr::doc {
+namespace {
+using nlohmann::json;
+
+const std::set<std::string>& pointKinds() {
+  static const std::set<std::string> kinds{"sewage_basin", "rain_basin", "public_basin", "manhole"};
+  return kinds;
+}
+const std::set<std::string>& routeKinds() {
+  static const std::set<std::string> kinds{"sewage", "rain", "combined"};
+  return kinds;
+}
+
+bool oneLine(const json& j, const char* key, std::size_t max = 300) {
+  if (!j.contains(key)) return true;
+  if (!j.at(key).is_string()) return false;
+  const auto s = j.at(key).get<std::string>();
+  return s.size() <= max && s.find_first_of("\r\n") == std::string::npos;
+}
+
+std::optional<std::array<double, 2>> xy(const json& p) {
+  if (!p.is_array() || p.size() < 2 || !p[0].is_number() || !p[1].is_number()) return std::nullopt;
+  const double x = p[0].get<double>(), y = p[1].get<double>();
+  if (!std::isfinite(x) || !std::isfinite(y)) return std::nullopt;
+  return std::array<double, 2>{x, y};
+}
+
+std::optional<std::vector<std::array<double, 2>>> line(const json& j) {
+  if (!j.is_array() || j.size() < 2) return std::nullopt;
+  std::vector<std::array<double, 2>> out;
+  for (const auto& p : j) {
+    const auto q = xy(p);
+    if (!q) return std::nullopt;
+    if (!out.empty() && std::hypot(out.back()[0] - (*q)[0], out.back()[1] - (*q)[1]) < 1.0) continue;
+    out.push_back(*q);
+  }
+  if (out.size() < 2) return std::nullopt;
+  return out;
+}
+
+json points(const std::vector<std::array<double, 2>>& line) {
+  json out = json::array();
+  for (const auto& p : line) out.push_back({p[0], p[1]});
+  return out;
+}
+}  // namespace
+
+std::string drainagePointName(const std::string& kind) {
+  if (kind == "sewage_basin") return "汚水ます";
+  if (kind == "rain_basin") return "雨水ます";
+  if (kind == "public_basin") return "公共ます";
+  if (kind == "manhole") return "マンホール";
+  return kind;
+}
+
+std::string drainageRouteName(const std::string& kind) {
+  if (kind == "sewage") return "汚水管";
+  if (kind == "rain") return "雨水管";
+  if (kind == "combined") return "排水管（合流）";
+  return kind;
+}
+
+SiteDrainageCheck siteDrainageCheck(const Document& document) {
+  const SiteDrainage d = siteDrainageOf(document);
+  const std::string law = "（規則第1条の3 表一 配置図・表五（三）法第31条）";
+  if (d.empty())
+    return {"未入力",
+            "配置図に、排水ます・下水管と流れる向き・公共下水道の位置と、擁壁（無い時は「擁壁なし」）を入れます" + law + "。",
+            true};
+  int sewage = 0, publicBasin = 0;
+  for (const auto& p : d.points) {
+    if (p.kind == "sewage_basin") ++sewage;
+    if (p.kind == "public_basin") ++publicBasin;
+  }
+  std::vector<std::string> missing;
+  if (d.points.empty()) missing.push_back("ます");
+  if (d.routes.empty()) missing.push_back("排水管の経路");
+  if (d.sewers.empty() && publicBasin == 0) missing.push_back("公共下水道（本管または公共ます）");
+  if (d.walls.empty() && !d.noRetainingWall) missing.push_back("擁壁（無い時は「擁壁なし」）");
+  std::string details = "ます " + std::to_string(d.points.size()) + "（汚水ます " + std::to_string(sewage) + "・公共ます " +
+                        std::to_string(publicBasin) + "）、排水管 " + std::to_string(d.routes.size()) + "、公共下水道の本管 " +
+                        std::to_string(d.sewers.size()) + "、擁壁 " +
+                        (d.walls.empty() ? std::string(d.noRetainingWall ? "なし" : "未入力") : std::to_string(d.walls.size())) +
+                        "\n確認資料 " + d.source;
+  if (!missing.empty()) {
+    details += "\n足りない物：";
+    for (std::size_t i = 0; i < missing.size(); ++i) details += (i ? "・" : "") + missing[i];
+    return {"入力不足", details + law, true};
+  }
+  return {"入力済み", details + "\n配置図に描きます" + law + "。排水の設計（管径・勾配・放流先の可否）の判定ではありません。", false};
+}
+
+SiteDrainage siteDrainageOf(const Document& document) {
+  SiteDrainage d;
+  const json j = json::parse(document.settings().siteDrainage, nullptr, false);
+  if (!j.is_object()) return d;
+  for (const auto& p : j.value("points", json::array())) {
+    const auto at = xy(p.value("at", json()));
+    if (!at) continue;
+    d.points.push_back({p.value("kind", std::string()), *at, p.value("name", std::string()), p.value("note", std::string())});
+  }
+  for (const auto& r : j.value("routes", json::array()))
+    if (const auto l = line(r.value("points", json())))
+      d.routes.push_back({r.value("kind", std::string()), *l, r.value("pipe", std::string()), r.value("slope", std::string())});
+  for (const auto& s : j.value("sewers", json::array()))
+    if (const auto l = line(s.value("points", json()))) d.sewers.push_back({*l, s.value("label", std::string())});
+  for (const auto& w : j.value("retaining_walls", json::array()))
+    if (const auto l = line(w.value("points", json())))
+      d.walls.push_back({*l, w.value("height_mm", 0.0), w.value("structure", std::string()), w.value("existing", false),
+                         w.value("note", std::string())});
+  d.noRetainingWall = j.value("no_retaining_wall", false);
+  d.source = j.value("source", std::string());
+  return d;
+}
+
+Result<std::string> normalizeSiteDrainage(const std::string& text) {
+  using R = Result<std::string>;
+  const json j = json::parse(text, nullptr, false);
+  if (!j.is_object()) return R::failure("排水・擁壁の入力は {points, routes, sewers, retaining_walls, no_retaining_wall, source} の形で入れます");
+  json out = json::object();
+  if (j.contains("points")) {
+    if (!j.at("points").is_array()) return R::failure("points は配列で入れます");
+    for (const auto& p : j.at("points")) {
+      if (!p.is_object()) return R::failure("points の各行は {kind, at, name, note} です");
+      const auto kind = p.value("kind", std::string());
+      if (!pointKinds().count(kind))
+        return R::failure("ますの種類は sewage_basin（汚水ます）・rain_basin（雨水ます）・public_basin（公共ます）・manhole（マンホール）です");
+      const auto at = xy(p.value("at", json()));
+      if (!at) return R::failure("ますの位置 at は [x, y]（mm）で入れます");
+      if (!oneLine(p, "name", 60) || !oneLine(p, "note")) return R::failure("ますの名前・注記は1行で入れます");
+      json row = {{"kind", kind}, {"at", {(*at)[0], (*at)[1]}}};
+      if (!p.value("name", std::string()).empty()) row["name"] = p.at("name");
+      if (!p.value("note", std::string()).empty()) row["note"] = p.at("note");
+      out["points"].push_back(row);
+    }
+  }
+  if (j.contains("routes")) {
+    if (!j.at("routes").is_array()) return R::failure("routes は配列で入れます");
+    for (const auto& r : j.at("routes")) {
+      if (!r.is_object()) return R::failure("routes の各行は {kind, points, pipe, slope} です");
+      const auto kind = r.value("kind", std::string());
+      if (!routeKinds().count(kind)) return R::failure("排水管の種類は sewage（汚水）・rain（雨水）・combined（合流）です");
+      const auto l = line(r.value("points", json()));
+      if (!l) return R::failure("排水管の経路は、上流から下流へ 2 点以上の [x, y]（mm）で入れます");
+      if (!oneLine(r, "pipe", 60) || !oneLine(r, "slope", 30)) return R::failure("管の種類・勾配は1行で入れます");
+      json row = {{"kind", kind}, {"points", points(*l)}};
+      if (!r.value("pipe", std::string()).empty()) row["pipe"] = r.at("pipe");
+      if (!r.value("slope", std::string()).empty()) row["slope"] = r.at("slope");
+      out["routes"].push_back(row);
+    }
+  }
+  if (j.contains("sewers")) {
+    if (!j.at("sewers").is_array()) return R::failure("sewers は配列で入れます");
+    for (const auto& s : j.at("sewers")) {
+      if (!s.is_object()) return R::failure("sewers の各行は {points, label} です");
+      const auto l = line(s.value("points", json()));
+      if (!l) return R::failure("公共下水道の本管は 2 点以上の [x, y]（mm）で入れます");
+      if (!oneLine(s, "label", 100)) return R::failure("公共下水道の名前は1行で入れます");
+      json row = {{"points", points(*l)}};
+      if (!s.value("label", std::string()).empty()) row["label"] = s.at("label");
+      out["sewers"].push_back(row);
+    }
+  }
+  if (j.contains("retaining_walls")) {
+    if (!j.at("retaining_walls").is_array()) return R::failure("retaining_walls は配列で入れます");
+    for (const auto& w : j.at("retaining_walls")) {
+      if (!w.is_object()) return R::failure("retaining_walls の各行は {points, height_mm, structure, existing, note} です");
+      const auto l = line(w.value("points", json()));
+      if (!l) return R::failure("擁壁は 2 点以上の [x, y]（mm）で入れます");
+      const double h = w.contains("height_mm") && w.at("height_mm").is_number() ? w.at("height_mm").get<double>() : 0.0;
+      if (!std::isfinite(h) || h < 0 || h > 20000) return R::failure("擁壁の高さは 0〜20,000 mm で入れます");
+      if (!oneLine(w, "structure", 100) || !oneLine(w, "note")) return R::failure("擁壁の構造・注記は1行で入れます");
+      json row = {{"points", points(*l)}, {"existing", w.value("existing", false)}};
+      if (h > 0) row["height_mm"] = h;
+      if (!w.value("structure", std::string()).empty()) row["structure"] = w.at("structure");
+      if (!w.value("note", std::string()).empty()) row["note"] = w.at("note");
+      out["retaining_walls"].push_back(row);
+    }
+  }
+  if (j.value("no_retaining_wall", false)) {
+    if (out.contains("retaining_walls")) return R::failure("擁壁を入れた時は「擁壁なし」にしません");
+    out["no_retaining_wall"] = true;
+  }
+  if (!oneLine(j, "source")) return R::failure("確認資料は1行で入れます");
+  const auto source = j.value("source", std::string());
+  if (!out.empty() && source.find_first_not_of(" \t") == std::string::npos)
+    return R::failure("確認資料（下水道台帳・現況測量図など）が要ります");
+  if (!out.empty()) out["source"] = source;
+  return out.dump();
+}
+
+}  // namespace sbr::doc

@@ -1157,6 +1157,7 @@ std::string serializeDocument(const Document& document) {
       {"heightStudy", s.heightStudy},  // docs/318
       {"vicinityMap", s.vicinityMap},  // docs/233
       {"labelPlacements", s.labelPlacements},  // docs/365
+      {"siteDrainage", s.siteDrainage},  // docs/369
       {"sun",
        {{"month", s.sun.month},
         {"day", s.sun.day},
@@ -1182,6 +1183,10 @@ std::string serializeDocument(const Document& document) {
       root["siteBoundary"]["road"] = {{"edge", road->localEdge}, {"kind", road->kind},
                                       {"source", road->source}, {"widthMm", road->widthMm},
                                       {"frontageMm", road->frontageMm}};
+    // docs/369: the other roads of a corner site (written only when there are some: other files stay as they were).
+    for (const auto& road : s.siteBoundary->otherRoads)
+      root["siteBoundary"]["otherRoads"].push_back({{"edge", road.localEdge}, {"kind", road.kind}, {"source", road.source},
+                                                    {"widthMm", road.widthMm}, {"frontageMm", road.frontageMm}});
     if (const auto& ground = s.siteBoundary->ground) {
       root["siteBoundary"]["ground"] = {{"outline", ground->outline}, {"datum", ground->datum},
                                         {"source", ground->source}, {"samples", ground->samples}};
@@ -1266,6 +1271,22 @@ Status deserializeDocument(const std::string& text, Document& document,
       const json& j = root.at("siteBoundary");
       SiteBoundary boundary{j.at("outline").get<ObjectId>(), j.at("source").get<std::string>()};
       if (boundary.outline.empty() || boundary.source.empty()) throw std::runtime_error("Invalid site boundary");
+      if (j.contains("otherRoads")) {  // docs/369
+        for (const auto& r : j.at("otherRoads")) {
+          SiteRoad road;
+          road.localEdge = r.at("edge").get<decltype(road.localEdge)>();
+          road.kind = r.value("kind", std::string());
+          road.source = r.at("source").get<std::string>();
+          road.widthMm = r.value("widthMm", 0.0);
+          road.frontageMm = r.value("frontageMm", 0.0);
+          for (const auto& p : road.localEdge)
+            for (double x : p)
+              if (!std::isfinite(x)) throw std::runtime_error("Invalid site road edge");
+          if (road.source.empty() || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
+              road.widthMm < 0 || road.frontageMm < 0) throw std::runtime_error("Invalid site road data");
+          boundary.otherRoads.push_back(std::move(road));
+        }
+      }
       if (j.contains("road")) {
         const auto& r = j.at("road");
         SiteRoad road;
@@ -1358,6 +1379,11 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("equipment").get<std::string>();
       if (!json::parse(value, nullptr, false).is_array()) throw std::runtime_error("equipment: not an array");
       s.equipment = value;
+    }
+    if (root.contains("siteDrainage")) {  // docs/369
+      const auto value = root.at("siteDrainage").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("siteDrainage: not an object");
+      s.siteDrainage = value;
     }
     if (root.contains("labelPlacements")) {  // docs/365
       const auto value = root.at("labelPlacements").get<std::string>();

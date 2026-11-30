@@ -1,6 +1,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/ArchitectCheck.h"
 #include "sbr/doc/FireSpread.h"
@@ -645,8 +646,9 @@ std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& docu
   if (site)
     if (const Object* outlineObject = document.find(site->outline)) zone = attribute(*outlineObject, "use_zone");
   const auto geometry = site ? document.siteBoundaryGeometry(site->outline) : Result<SiteBoundaryGeometry>::failure("");
-  std::optional<std::array<gp_Pnt, 2>> road;
-  if (geometry && site->road) road = document.siteRoadEdge(*geometry);
+  // docs/369: every road of the site (an opening of a corner site faces one or the other).
+  std::vector<SiteRoadEdge> roads;
+  if (geometry) roads = document.siteRoadEdges(*geometry);
   std::vector<PartShape> parts;
   for (const Object& o : document.objects()) {
     if (o.shape.IsNull() || !buildingPart(o) || !document.isVisible(o.id)) continue;
@@ -703,19 +705,22 @@ std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& docu
       continue;
     }
     double reach = hit->first;
-    if (road) {
+    const SiteRoad* facing = nullptr;
+    {
       const gp_Pnt& a = geometry->vertices[hit->second];
       const gp_Pnt& b = geometry->vertices[(hit->second + 1) % geometry->vertices.size()];
       const auto same = [](const gp_Pnt& p, const gp_Pnt& q) { return std::hypot(p.X() - q.X(), p.Y() - q.Y()) < 1.0; };
-      e.facesRoad = (same(a, (*road)[0]) && same(b, (*road)[1])) || (same(a, (*road)[1]) && same(b, (*road)[0]));
+      for (const auto& r : roads)
+        if ((same(a, r.edge[0]) && same(b, r.edge[1])) || (same(a, r.edge[1]) && same(b, r.edge[0]))) facing = r.road;
+      e.facesRoad = facing != nullptr;
     }
     if (e.facesRoad) {
-      if (site->road->widthMm <= 0) {
+      if (facing->widthMm <= 0) {
         e.problem = "道路に面しますが、道路の幅員が未入力です（反対側の境界線まで測れません）";
         out.push_back(e);
         continue;
       }
-      reach += site->road->widthMm;  // to the far side of the road (令 20 条 2 項 1 号)
+      reach += facing->widthMm;  // to the far side of the road (令 20 条 2 項 1 号)
     }
     // Over the opening's width (its ends and middle), every 100 from the face out: the part of the
     // building highest above the opening's centre, and the smallest horizontal / vertical.
@@ -2257,9 +2262,10 @@ Result<NeighborHeightField> neighborHeightField(
     const auto matched = geometry->matchEdge(edge[0], edge[1]);
     if (!matched) return R::failure("採用する隣地境界は、登録した敷地輪郭の辺を指定してください");
     // matchEdge returns both matches in the outline's order.
-    if (road && (*matched)[0].Distance((*road)[0]) <= tolerance::kLinear &&
-        (*matched)[1].Distance((*road)[1]) <= tolerance::kLinear)
-      return R::failure("前面道路として登録した辺は隣地境界に指定できません");
+    // docs/369: every road of the site (a corner site's other roads too).
+    for (const auto& r : document.siteRoadEdges(*geometry))
+      if ((*matched)[0].Distance(r.edge[0]) <= tolerance::kLinear && (*matched)[1].Distance(r.edge[1]) <= tolerance::kLinear)
+        return R::failure("前面道路として登録した辺は隣地境界に指定できません");
     boundaries.push_back(*matched);
   }
 
@@ -2628,6 +2634,12 @@ Result<NorthHeightField> northHeightField(
   if (road) setKind(*road, kinds, NorthBoundaryKind::Road);
   for (const auto& edge : confirmedNeighbors) {
     const auto matched = geometry->matchEdge(edge[0], edge[1]);
+    // docs/369: a corner site's other road is not a neighbour boundary; left unconfirmed, a point whose line north
+    // leaves over it is not worked out (the width there is that road's, not the first road's).
+    for (const auto& r : document.siteRoadEdges(*geometry))
+      if (!r.first && matched && (*matched)[0].Distance(r.edge[0]) <= tolerance::kLinear &&
+          (*matched)[1].Distance(r.edge[1]) <= tolerance::kLinear)
+        return R::failure("確認した隣地境界には、道路以外の敷地輪郭の辺を指定してください");
     if (!matched || !setKind(*matched, kinds, NorthBoundaryKind::Neighbor))
       return R::failure("確認した隣地境界には、前面道路以外の敷地輪郭の辺を指定してください");
   }
@@ -3656,10 +3668,11 @@ Result<HeightLimitEvidence> heightLimitEvidence(
 
     std::optional<double> ground;
     if (study.neighbor || study.northRiseMm || study.district) ground = study.groundZMm;
-    else for (const auto& level : document.settings().levels) if (level.name == "GL") ground = level.elevation;
+    else for (const auto& level : document.settings().levels)
+      if (isGroundLevelName(level.name) && level.name.find("平均") == std::string::npos) ground = level.elevation;  // docs/369
     const double datum = ground.value_or(info->vertices.front().Z());
     section.levels.erase(std::remove_if(section.levels.begin(), section.levels.end(),
-        [&](const auto& mark) { return mark.name == "GL" || std::abs(mark.elevation - datum) < 20; }), section.levels.end());
+        [&](const auto& mark) { return isGroundLevelName(mark.name) || std::abs(mark.elevation - datum) < 20; }), section.levels.end());
     const auto zText = [](double z) { return number(z / 1000, 3); };
     std::optional<double> roadU, roadFar;
     double roadWidth = 0;
@@ -3851,9 +3864,10 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
       out.push_back({"横浜市の最高限高度地区", "基準値", std::move(details), {}});
     }
   }
+  // docs/369: a frame's own ground level too ("木造架構 1 GL"), as everywhere else (isGroundLevelName).
   const FloorLevel* gl = nullptr;
   for (const FloorLevel& l : settings.levels)
-    if (l.name == "GL") gl = &l;
+    if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) gl = &l;
   if (gl)
     out.push_back({"地盤（GL）", "入力済み", "レベル GL　" + number(gl->elevation, 0) + " mm（立面・断面の地盤の線と、高さの基準）", {}});
   else
@@ -3979,6 +3993,21 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
                  "。天空率・緩和・複数の道路などは見ていません。断面図の高さ制限の線と合わせて確かめます。";
       out.push_back({"高さ制限との照合", over > 0 ? "超過" : review > 0 ? "要確認" : "参考値内", details, targets, over > 0 || review > 0});
     }
+  }
+  // docs/369: a corner site (角地): the height study and its road slant are the first road's. The road slant of a site
+  // on two or more roads (令第132条) is not worked out: said, with the other roads, until its text is read.
+  if (const auto& site = document.settings().siteBoundary; site && !site->otherRoads.empty()) {
+    std::string others;
+    for (const auto& road : site->otherRoads)
+      others += "\n・" + (road.kind.empty() ? std::string("種別未入力") : road.kind) + "　幅員 " +
+                (road.widthMm > 0 ? number(road.widthMm / 1000, 2) + " m" : std::string("未入力"));
+    out.push_back({"2本目からの道路の道路斜線", "未評価",
+                   "この敷地は道路 " + std::to_string(site->otherRoads.size() + 1) +
+                       " 本に接します（角地など）。高さの検討の道路斜線は、最初の道路（" +
+                       (site->road && !site->road->kind.empty() ? site->road->kind : std::string("前面道路")) +
+                       "）だけで照らしています。2以上の前面道路がある場合の道路斜線（令第132条）は、本文を読んでから入れます。"
+                       "\nほかの道路：" + others,
+                   {}, true});
   }
   out.push_back({"まだ確かめていない事", "未評価",
                  study ? "高さの検討の外の条件（天空率、緩和、複数の道路・高低差）、法の高さ・軒の高さの測り方、平面・立面・断面の寸法の突合せ。申請先と申請時点の法令で確かめます。"
@@ -4291,16 +4320,23 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
   }
   if (!site->road) {
     out.push_back({"道路・接道", "未入力", "道路側の辺と確認資料・寸法を入力します。", {}, true});
-  } else if (!document.siteRoadEdge(*geometry)) {
+  } else if (!document.siteRoadsOnOutline(*geometry)) {
     out.push_back({"道路・接道", "要再照合", "道路側の辺が変わりました。", {}, true});
   } else {
-    const auto& road = *site->road;
-    const bool partial = road.kind.empty() || road.widthMm <= 0 || road.frontageMm <= 0;
-    out.push_back({"道路・接道", partial ? "入力不足" : "入力済み",
-                   "種別 " + (road.kind.empty() ? std::string("未入力") : road.kind) + "\n幅員 " +
-                       (road.widthMm > 0 ? metres(road.widthMm) : std::string("未入力")) + "　接道長 " +
-                       (road.frontageMm > 0 ? metres(road.frontageMm) : std::string("未入力")) + "\n確認資料 " + road.source,
-                   {}, partial});
+    // docs/369: every road of the site (a corner site has more than one).
+    const auto roads = document.siteRoadEdges(*geometry);
+    bool partial = false;
+    std::string details;
+    int n = 0;
+    for (const auto& r : roads) {
+      const auto& road = *r.road;
+      partial = partial || road.kind.empty() || road.widthMm <= 0 || road.frontageMm <= 0;
+      details += std::string(details.empty() ? "" : "\n") + (roads.size() > 1 ? "道路 " + std::to_string(++n) + "：" : "") +
+                 "種別 " + (road.kind.empty() ? std::string("未入力") : road.kind) + "\n幅員 " +
+                 (road.widthMm > 0 ? metres(road.widthMm) : std::string("未入力")) + "　接道長 " +
+                 (road.frontageMm > 0 ? metres(road.frontageMm) : std::string("未入力")) + "\n確認資料 " + road.source;
+    }
+    out.push_back({"道路・接道", partial ? "入力不足" : "入力済み", details, {}, partial});
   }
   if (!site->ground) {
     out.push_back({"接地外周・高さ", "未入力", "建物の接地外周を選び、基準点と測点の高さを入力します。", {}, true});
@@ -4329,6 +4365,11 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
   } else {
     const std::string name = zone == "residential" ? "住居系" : zone == "industrial" ? "工業系" : "商業系・指定なし";
     out.push_back({"用途地域の区分", "入力済み", name + "\n確認資料 " + value("use_zone_source"), {}});
+  }
+  // docs/369 (A8-4): the site plan's drainage and retaining walls.
+  {
+    const auto drainage = siteDrainageCheck(document);
+    out.push_back({"配置図の排水・擁壁", drainage.state, drainage.details, {}, drainage.attention});
   }
   out.push_back(projectOutlineCheck(document));
   return out;
@@ -4503,9 +4544,10 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
 
 PermitCheck permitFloorHeightCheck(const Document& document) {
   const auto floors = floorLevels(document);
+  // docs/369: a frame's own ground level too ("木造架構 1 GL"), as everywhere else (isGroundLevelName).
   const FloorLevel* gl = nullptr;
   for (const FloorLevel& l : document.settings().levels)
-    if (l.name == "GL") gl = &l;
+    if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) gl = &l;
   bool slab = false;
   for (const Object& o : document.objects())
     if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "foundation_slab") slab = true;

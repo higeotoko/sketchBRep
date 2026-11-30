@@ -11,6 +11,7 @@ add_library(sbr_ui STATIC
   TimberFrameDialog.cpp
   StructureInputsDialog.cpp
   FoundationDialog.cpp
+  SiteDrainageDialog.cpp
   FoundationSupportsDialog.cpp FoundationSupportsDialog.h
   FrameCheckPanel.cpp FrameCheckPanel.h
   StructureDiagnosticsPanel.cpp StructureDiagnosticsPanel.h

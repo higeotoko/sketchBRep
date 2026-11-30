@@ -100,6 +100,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // docs/367 (U1): an opening's 防火設備 (spec, certification, source); an empty spec takes it away. One undo step.
   void showOpeningFireDialog(const doc::ObjectId& host, int index);
   void showSiteRoadDialog();
+  void showSiteDrainageDialog();  // docs/369 (A8-4)
   void showSiteHeightConditionsDialog();
   void showFireSpreadReview();
   void showFireCompartmentReview();

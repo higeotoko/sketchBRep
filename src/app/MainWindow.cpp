@@ -1320,6 +1320,9 @@ void MainWindow::buildMenus() {
   // docs/233: where the vicinity map is centred (国土地理院 tiles when the drawing set is written).
   site->addAction(tr("付近見取図の位置..."), this, &MainWindow::showVicinityMapDialog)
       ->setObjectName(QStringLiteral("vicinityMapAction"));
+  // docs/369 (A8-4): the site plan's drainage and retaining walls.
+  site->addAction(tr("配置図の排水・擁壁..."), this, &MainWindow::showSiteDrainageDialog)
+      ->setObjectName(QStringLiteral("siteDrainageAction"));
   site->addAction(tr("道路情報の指定を解除"), this, [this] {
     modeler_.clearSiteRoad();
     setStatus(tr("道路情報の指定を解除しました"));
@@ -2853,6 +2856,7 @@ void MainWindow::buildAiBridge() {
         {"rooms", [this] { showRoomsDialog(); }},
         {"levels", [this] { showLevelsDialog(); }},
         {"site_road", [this] { showSiteRoadDialog(); }},
+        {"site_drainage", [this] { showSiteDrainageDialog(); }},
         {"site_height_conditions", [this] { showSiteHeightConditionsDialog(); }},
         {"site_ground", [this] { showSiteGroundDialog(); }},
         {"opening_performance", [this, a] {
@@ -7660,14 +7664,26 @@ void MainWindow::showSiteRoadDialog() {
     reportError(tr("敷地の外周にある道路側の辺を1本クリックして選んでください"));
     return;
   }
+  // docs/369: the road already on the chosen edge (the first road or another road of a corner site).
   doc::SiteRoad road;
-  if (current && (*current)[0].Distance((*edge)[0]) <= tolerance::kLinear &&
-      (*current)[1].Distance((*edge)[1]) <= tolerance::kLinear) road = *boundary->road;
+  bool onEdge = false;
+  for (const auto& r : doc.siteRoadEdges(*geometry))
+    if (r.edge[0].Distance((*edge)[0]) <= tolerance::kLinear && r.edge[1].Distance((*edge)[1]) <= tolerance::kLinear) {
+      road = *r.road;
+      onEdge = true;
+    }
   QDialog dialog(this);
   dialog.setWindowTitle(tr("道路・接道情報"));
   auto* form = new QFormLayout(&dialog);
   form->addRow(new QLabel(tr("選んだ境界辺 %1 m。接道長は確認した値を入力してください。")
                              .arg((*edge)[0].Distance((*edge)[1]) / 1000.0, 0, 'f', 3)));
+  // docs/369: a corner site (角地) has a road on more than one edge. With a road on another edge already, the new one is
+  // added beside it (checked) or takes the first road's place (unchecked, as before).
+  auto* another = new QCheckBox(tr("角地：今の道路を残し、別の道路として足す"));
+  another->setObjectName(QStringLiteral("siteRoadAnother"));
+  another->setChecked(current && !onEdge);
+  another->setEnabled(current && !onEdge);
+  form->addRow(another);
   auto* kind = new QLineEdit(QString::fromStdString(road.kind));
   kind->setObjectName(QStringLiteral("siteRoadKind"));
   auto* source = new QLineEdit(QString::fromStdString(road.source));
@@ -7693,15 +7709,30 @@ void MainWindow::showSiteRoadDialog() {
   connect(source, &QLineEdit::textChanged, &dialog, [submit](const QString& text) {
     submit->setEnabled(!text.trimmed().isEmpty());
   });
+  // docs/369: take the road on this edge away (the next road, if any, becomes the first).
+  bool remove = false;
+  if (onEdge) {
+    auto* removeButton = buttons->addButton(tr("この辺の道路を外す"), QDialogButtonBox::DestructiveRole);
+    removeButton->setObjectName(QStringLiteral("siteRoadRemove"));
+    connect(removeButton, &QPushButton::clicked, &dialog, [&dialog, &remove] {
+      remove = true;
+      dialog.accept();
+    });
+  }
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   form->addRow(buttons);
   if (dialog.exec() != QDialog::Accepted) return;
+  if (remove) {
+    if (report(modeler_.clearSiteRoadAt(*edge))) setStatus(tr("道路を外しました"));
+    return;
+  }
   road.kind = kind->text().trimmed().toStdString();
   road.source = source->text().trimmed().toStdString();
   road.widthMm = width->value() * 1000.0;
   road.frontageMm = frontage->value() * 1000.0;
-  if (report(modeler_.setSiteRoad(*edge, std::move(road)))) setStatus(tr("道路・接道情報を設定しました"));
+  if (report(modeler_.setSiteRoad(*edge, std::move(road), another->isChecked())))
+    setStatus(tr("道路・接道情報を設定しました"));
 }
 
 void MainWindow::showSiteGroundDialog() {
@@ -7994,6 +8025,7 @@ void MainWindow::showPermitWorkflow() {
           setSelection({site->ground->outline});
         [[fallthrough]];
       case Action::Ground: showSiteGroundDialog(); break;
+      case Action::SiteDrainage: showSiteDrainageDialog(); break;  // docs/369
       case Action::Preview: trigger("showSitePlanAction"); break;
       case Action::Rooms: showRoomsDialog(); break;
       case Action::AreaEvidence: showAreaEvidence(); break;
