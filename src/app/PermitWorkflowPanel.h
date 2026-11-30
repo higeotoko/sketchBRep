@@ -28,7 +28,10 @@ class PermitWorkflowPanel : public QWidget {
                       // tool (`target` the kind).
                       StructureInputs, Device,
                       // docs/369 (A8-4): the site plan's drainage and retaining walls.
-                      SiteDrainage };
+                      SiteDrainage,
+                      // docs/371 (U2): a summary row (stages 11 and 12) shows its stage (`target` the number 1-12);
+                      // the panel does it itself.
+                      GoToStage };
   // ConfirmStage / ClearConfirmation (docs/212): `target` holds the stage number 1-12.
   PermitWorkflowPanel(doc::Document& document, std::function<void(Action, const QString&)> open,
                       QWidget* parent = nullptr);

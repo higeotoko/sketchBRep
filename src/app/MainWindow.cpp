@@ -8026,6 +8026,7 @@ void MainWindow::showPermitWorkflow() {
         [[fallthrough]];
       case Action::Ground: showSiteGroundDialog(); break;
       case Action::SiteDrainage: showSiteDrainageDialog(); break;  // docs/369
+      case Action::GoToStage: break;  // docs/371: the panel shows the stage itself
       case Action::Preview: trigger("showSitePlanAction"); break;
       case Action::Rooms: showRoomsDialog(); break;
       case Action::AreaEvidence: showAreaEvidence(); break;

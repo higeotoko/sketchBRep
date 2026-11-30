@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iterator>
 #include <set>
+#include <vector>
 #include <utility>
 
 #include <QCoreApplication>
@@ -13,6 +14,7 @@
 #include <QListWidget>
 #include <QPointer>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSignalBlocker>
 #include <QStringList>
 #include <QTimer>
@@ -101,7 +103,14 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   connect(checks_, &QTreeWidget::currentItemChanged, this, [this] { showSelectedCheck(); });
   connect(edit_, &QPushButton::clicked, this, [this, open] {
     const int index = checks_->indexOfTopLevelItem(checks_->currentItem());
-    if (index >= 0 && rows_[index].action != Action::None) open(rows_[index].action, rows_[index].target);
+    if (index < 0 || rows_[index].action == Action::None) return;
+    // docs/371 (U2): a summary row shows the stage that has the rows left.
+    if (rows_[index].action == Action::GoToStage) {
+      const int stage = rows_[index].target.toInt();
+      if (stage >= 1 && stage <= phases_->count()) phases_->setCurrentRow(stage - 1);
+      return;
+    }
+    open(rows_[index].action, rows_[index].target);
   });
   connect(confirm_, &QPushButton::clicked, this, [this, open] {
     const int phase = phases_->currentRow();
@@ -277,6 +286,13 @@ void PermitWorkflowPanel::readRoomOpeningChecks() {
   const auto unevaluated = translated("未評価");
   int daylightOff = 0, daylightOpen = 0, ventilationOff = 0, ventilationOpen = 0;  // docs/203
   int mechanicalOff = 0, mechanicalOpen = 0;                                        // docs/211
+  // docs/371 (U2): what the summary rows select: the walls of the openings with no factor (no area)
+  // given, or the room when all its openings have one; for the mechanical ventilation the rooms.
+  QStringList daylightTargets, ventilationTargets, mechanicalTargets;
+  const auto add = [](QStringList& list, const std::string& id) {
+    const auto q = QString::fromStdString(id);
+    if (!q.isEmpty() && !list.contains(q)) list << q;
+  };
   if (data.rooms.empty()) {
     rows_.push_back({translated("室"), missing, translated("平面で閉じた壁の内側に室を置き、用途・天井高を設定します。"),
                      translated("室の一覧を開く"), Action::Rooms, true});
@@ -311,6 +327,21 @@ void PermitWorkflowPanel::readRoomOpeningChecks() {
     else if (check.daylightState != "参考値内" && check.daylightState != "対象外") ++daylightOpen;
     if (check.ventilationState == "参考値を外れる") ++ventilationOff;
     else if (check.ventilationState != "参考値内" && check.ventilationState != "対象外") ++ventilationOpen;
+    const auto targetsFor = [&](QStringList& list, const std::string& state, bool daylight) {
+      if (state == "参考値内" || state == "対象外") return;
+      bool wall = false;
+      for (const std::size_t i : entry.openingIndices) {
+        const auto& opening = data.openings[i];
+        if ((daylight ? opening.daylightFactor : opening.ventilationM2) < 0) {
+          add(list, opening.host);
+          wall = true;
+        }
+      }
+      if (!wall) add(list, room.id);
+    };
+    targetsFor(daylightTargets, check.daylightState, true);
+    targetsFor(ventilationTargets, check.ventilationState, false);
+    if (check.mechanicalState != "参考値内" && check.mechanicalState != "対象外") add(mechanicalTargets, room.id);
     QString name = QString::fromStdString(room.name);
     if (!room.level.empty()) name = QString::fromStdString(room.level) + QStringLiteral("　") + name;
     const bool incomplete = !room.counted || !room.innerKnown || room.use.empty() || room.ceilingHeight <= 0;
@@ -322,18 +353,27 @@ void PermitWorkflowPanel::readRoomOpeningChecks() {
           .arg(data.openings.size()).arg(data.unmatched.size()),
       translated("建具表を開く"), Action::Openings, true});
   // docs/203: the rooms' comparisons summed up; the factors and areas are given per opening.
+  const auto selectButton = [](const QStringList& ids) {
+    return ids.isEmpty() ? QString() : translated("モデルで %1 個を選択").arg(ids.size());
+  };
   const auto summary = [&](int off, int open) {
     return off > 0 ? translated("要確認") : open > 0 ? unevaluated : data.rooms.empty() ? missing : translated("参考値内");
   };
-  const auto basis = translated("\n開口ごとの採光補正係数・換気に有効な面積は AI の set_opening_daylight、室の区分は set_room_daylight で入れます。"
+  const auto basis = translated("\n開口ごとの採光補正係数・換気に有効な面積は、壁を選んでプロパティの開口の「採光係数」「換気」で入れます"
+                                "（AI では set_opening_daylight）。室の区分は室のプロパティの「居室の区分」（AI では set_room_daylight）。"
+                                "ボタンで、入力の無い開口の壁（どの開口にも入っている時は室）を選びます。"
                                 "\n根拠：建築基準法 第 28 条 1・2・4 項、施行令 第 19 条 3 項（表（三）住宅の居住のための居室 1/7）・第 20 条"
                                 "（e-Gov、2026-11-20 確認）。合否の判定ではありません。");
   rows_.push_back({translated("採光"), summary(daylightOff, daylightOpen),
       translated("参考値を外れる室 %1、未入力・未評価の室 %2。採光補正係数そのもの（隣地境界線などまでの距離÷高さ）は、まだモデルから求めていません。")
-              .arg(daylightOff).arg(daylightOpen) + basis, {}, Action::None, daylightOff + daylightOpen > 0});
+              .arg(daylightOff).arg(daylightOpen) + basis, selectButton(daylightTargets),
+      daylightTargets.isEmpty() ? Action::None : Action::SelectObjects, daylightOff + daylightOpen > 0,
+      daylightTargets.join(QLatin1Char('\n'))});
   rows_.push_back({translated("自然換気"), summary(ventilationOff, ventilationOpen),
       translated("参考値を外れる室 %1、未入力・未評価の室 %2。ふすま・障子などで仕切った二室を一室とみなす扱い（法 28 条 4 項）は、まだ見ていません。")
-              .arg(ventilationOff).arg(ventilationOpen) + basis, {}, Action::None, ventilationOff + ventilationOpen > 0});
+              .arg(ventilationOff).arg(ventilationOpen) + basis, selectButton(ventilationTargets),
+      ventilationTargets.isEmpty() ? Action::None : Action::SelectObjects, ventilationOff + ventilationOpen > 0,
+      ventilationTargets.join(QLatin1Char('\n'))});
   {
     // docs/205: the daylight factors worked out from the site and the building (令 20 条 2 項).
     const auto estimates = doc::daylightFactorEstimates(document_);
@@ -366,9 +406,11 @@ void PermitWorkflowPanel::readRoomOpeningChecks() {
   }
   rows_.push_back({translated("機械換気"), summary(mechanicalOff, mechanicalOpen),
       translated("参考値を外れる室 %1、未入力・未評価の室 %2。室ごとに 回数（住宅等の居室 0.5、その他 0.3）×床面積×天井高 を、"
-                 "入れた有効換気量（AI の set_room_ventilation）と比べます（施行令 第 20 条の 8、e-Gov 2026-11-21 確認）。"
-                 "給排気の経路、1台で複数の室をまかなう時の合計、機器の資料は見ていません。")
-          .arg(mechanicalOff).arg(mechanicalOpen), {}, Action::None, mechanicalOff + mechanicalOpen > 0});
+                 "入れた有効換気量（室のプロパティの「機械換気の量」、AI では set_room_ventilation）と比べます（施行令 第 20 条の 8、e-Gov 2026-11-21 確認）。"
+                 "給排気の経路、1台で複数の室をまかなう時の合計、機器の資料は見ていません。ボタンで、照らせていない室を選びます。")
+          .arg(mechanicalOff).arg(mechanicalOpen), selectButton(mechanicalTargets),
+      mechanicalTargets.isEmpty() ? Action::None : Action::SelectObjects, mechanicalOff + mechanicalOpen > 0,
+      mechanicalTargets.join(QLatin1Char('\n'))});
   // docs/368 (A7): the Order's rows for the rooms (令21条 天井の高さ、内装制限、令117条 避難施設の規定).
   for (const doc::PermitCheck& c : doc::permitRoomLawChecks(document_)) {
     QStringList ids;
@@ -452,6 +494,27 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("機器を置く"), Action::Device, c.attention, kind});
       continue;
+    }
+    // docs/371 (U2): stage 11's line per stage and stage 12's held output and marks show the stage
+    // with the rows left (the first one).
+    if (c.attention && (stage == 11 || stage == 12)) {
+      int to = 0;
+      const QString item = QString::fromStdString(c.item);
+      if (stage == 11) {
+        const auto m = QRegularExpression(QStringLiteral("^(\\d+) ")).match(item);
+        if (m.hasMatch()) to = m.captured(1).toInt();
+      } else if (c.item == "人の確認") {
+        for (int s = 1; s <= 11 && to == 0; ++s)
+          if (doc::permitConfirmation(document_, s).state != "確認済み") to = s;
+      } else {
+        const auto m = QRegularExpression(QStringLiteral("・(\\d+) ")).match(QString::fromStdString(c.details));
+        if (m.hasMatch()) to = m.captured(1).toInt();
+      }
+      if (to >= 1 && to <= 12 && to != stage) {
+        rows_.push_back({item, QString::fromStdString(c.state), QString::fromStdString(c.details),
+                         translated("工程 %1 を開く").arg(to), Action::GoToStage, c.attention, QString::number(to)});
+        continue;
+      }
     }
     if (stage == 9 && c.item == "適用ルート・地域") {  // docs/215: opens its dialog
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),

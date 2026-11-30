@@ -946,6 +946,21 @@ void GuiPhase1::permitWorkflowShowsRoomAndOpeningInputs() {
   QCOMPARE(checks->topLevelItem(2)->text(1), QStringLiteral("未評価"));
   QCOMPARE(checks->topLevelItem(3)->text(1), QStringLiteral("未評価"));
   QCOMPARE(checks->topLevelItem(4)->text(1), QStringLiteral("未評価"));
+  // docs/371 (U2): the summary rows select what needs the input: the wall of the opening with no
+  // factor given; for the mechanical ventilation the room.
+  QCOMPARE(checks->topLevelItem(2)->text(0), QStringLiteral("採光"));
+  checks->setCurrentItem(checks->topLevelItem(2));
+  QVERIFY(!edit->isHidden());
+  edit->click();
+  QCOMPARE(f.window.selection(), std::vector<doc::ObjectId>{south});
+  checks->setCurrentItem(checks->topLevelItem(3));
+  edit->click();
+  QCOMPARE(f.window.selection(), std::vector<doc::ObjectId>{south});
+  QCOMPARE(checks->topLevelItem(5)->text(0), QStringLiteral("機械換気"));
+  checks->setCurrentItem(checks->topLevelItem(5));
+  QVERIFY(!edit->isHidden());
+  edit->click();
+  QCOMPARE(f.window.selection(), std::vector<doc::ObjectId>{*room});
   QVERIFY(modeler.setOpeningSize(south, {1}, 1700, 1200));
   QTRY_VERIFY(details->text().contains(QStringLiteral("1700 × 1200 mm")));
   QVERIFY(details->text().contains(QStringLiteral("2.400 m")));
@@ -956,6 +971,32 @@ void GuiPhase1::permitWorkflowShowsRoomAndOpeningInputs() {
   QTRY_VERIFY(details->text().contains(QStringLiteral("採光：参考値を外れる")));
   QVERIFY(details->text().contains(QStringLiteral("換気：参考値を外れる")));
   QCOMPARE(checks->topLevelItem(2)->text(1), QStringLiteral("要確認"));
+  // docs/371: every opening has its factor now: the row selects the room.
+  checks->setCurrentItem(checks->topLevelItem(2));
+  edit->click();
+  QCOMPARE(f.window.selection(), std::vector<doc::ObjectId>{*room});
+  // docs/371 (U2): stage 11's line of a stage with rows left shows that stage; stage 12's 人の確認
+  // shows the first stage without the mark.
+  phases->setCurrentRow(10);
+  int left = -1;
+  for (int i = 0; i < checks->topLevelItemCount() && left < 0; ++i)
+    if (checks->topLevelItem(i)->text(1).startsWith(QStringLiteral("残り "))) left = i;
+  QVERIFY(left >= 0);
+  const int leftStage = checks->topLevelItem(left)->text(0).section(QLatin1Char(' '), 0, 0).toInt();
+  QVERIFY(leftStage >= 1 && leftStage <= 10);
+  checks->setCurrentItem(checks->topLevelItem(left));
+  QCOMPARE(edit->text(), QStringLiteral("工程 %1 を開く").arg(leftStage));
+  edit->click();
+  QCOMPARE(phases->currentRow(), leftStage - 1);
+  phases->setCurrentRow(11);
+  int mark = -1;
+  for (int i = 0; i < checks->topLevelItemCount(); ++i)
+    if (checks->topLevelItem(i)->text(0) == QStringLiteral("人の確認")) mark = i;
+  QVERIFY(mark >= 0);
+  checks->setCurrentItem(checks->topLevelItem(mark));
+  edit->click();
+  QCOMPARE(phases->currentRow(), 0);
+  phases->setCurrentRow(3);
   const auto capture = qEnvironmentVariable("SBR_ROOM_OPENING_INPUT_CAPTURE");
   if (!capture.isEmpty()) QVERIFY(dock->grab().save(capture));
 }
