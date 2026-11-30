@@ -1336,6 +1336,8 @@ void MainWindow::buildMenus() {
   })->setObjectName(QStringLiteral("showSitePlanAction"));
   file->addAction(tr("申請図の工程..."), this, &MainWindow::showPermitWorkflow)
       ->setObjectName(QStringLiteral("permitWorkflowAction"));
+  file->addAction(tr("構造・材料の入力（使用構造材料・内装材・地盤・構造の仕様）..."), this, [this] { showStructureInputsDialog(); })
+      ->setObjectName(QStringLiteral("structureInputsAction"));  // docs/367
   file->addAction(tr("図面一式を書き出す（図番つき、1 つの PDF）..."), this, [this] {
     const QString path = QFileDialog::getSaveFileName(this, tr("図面一式を書き出す"), tr("図面一式.pdf"), tr("PDF (*.pdf)"));
     if (!path.isEmpty()) saveDrawingSet(path);

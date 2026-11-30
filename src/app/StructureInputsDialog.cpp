@@ -1,0 +1,283 @@
+// docs/367 (U1): the inputs of the permit drawings that had no place on the screen (only the AI could give them):
+// the structural timber's materials (使用構造材料一覧表), the interior materials' formaldehyde class (使用建築材料表),
+// the ground survey (基礎・地盤説明書) and the structural specifications (構造詳細図（仕様）), on one dialog's tabs.
+// Each tab changed is one undo step when OK is pressed. Only what the person writes: nothing is guessed.
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QTabWidget>
+#include <QTableWidget>
+#include <QVBoxLayout>
+#include <cmath>
+#include <nlohmann/json.hpp>
+#include <set>
+
+#include "MainWindow.h"
+#include "Messages.h"
+#include "sbr/ConstructionGuide.h"
+#include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/Schedules.h"
+
+namespace sbr::app {
+namespace {
+QString q(const std::string& s) { return QString::fromStdString(s); }
+std::string s(const QString& t) { return t.trimmed().toStdString(); }
+std::string cell(QTableWidget* t, int row, int column) {
+  if (auto* combo = qobject_cast<QComboBox*>(t->cellWidget(row, column)))
+    return combo->currentData().isValid() ? combo->currentData().toString().toStdString() : s(combo->currentText());
+  const auto* item = t->item(row, column);
+  return item ? s(item->text()) : std::string();
+}
+}  // namespace
+
+void MainWindow::showStructureInputsDialog(int tab) {
+  const doc::Document& document = modeler_.document();
+  QDialog dialog(this);
+  dialog.setObjectName(QStringLiteral("structureInputsDialog"));
+  dialog.setWindowTitle(tr("構造・材料の入力"));
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* tabs = new QTabWidget(&dialog);
+  tabs->setObjectName(QStringLiteral("structureInputsTabs"));
+  layout->addWidget(tabs);
+  const auto note = [](const QString& text) {
+    auto* label = new QLabel(text);
+    label->setWordWrap(true);
+    return label;
+  };
+
+  // 1. 使用構造材料: per member role (or 'default' for every role not given), the species and grade.
+  std::vector<std::pair<std::string, QString>> roles{{"default", tr("（ほかの部材すべて）")}};
+  {
+    const auto guide = nlohmann::json::parse(construction::guideData("timber"), nullptr, false);
+    if (guide.is_object() && guide.contains("roles") && guide["roles"].contains("entries"))
+      for (const char* role : {"sill", "floor_girder", "floor_post", "joist", "floor_sheathing", "through_column", "column",
+                               "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "horizontal_brace", "brace",
+                               "roof_post", "purlin", "ridge", "rafter", "lintel", "window_sill"})
+        if (guide["roles"]["entries"].contains(role))
+          roles.push_back({role, q(guide["roles"]["entries"][role].value("name", std::string(role)))});
+  }
+  auto* materials = new QTableWidget(0, 4);
+  materials->setObjectName(QStringLiteral("structuralMaterialsTable"));
+  materials->setHorizontalHeaderLabels({tr("部材"), tr("材料（樹種等）"), tr("等級・規格"), tr("資料")});
+  materials->horizontalHeader()->setStretchLastSection(true);
+  const auto addMaterial = [&](const doc::Modeler::StructuralMaterial& m) {
+    const int row = materials->rowCount();
+    materials->insertRow(row);
+    auto* role = new QComboBox;
+    for (const auto& [key, name] : roles) role->addItem(name, q(key));
+    if (const int at = role->findData(q(m.role)); at >= 0) role->setCurrentIndex(at);
+    materials->setCellWidget(row, 0, role);
+    materials->setItem(row, 1, new QTableWidgetItem(q(m.material)));
+    materials->setItem(row, 2, new QTableWidgetItem(q(m.grade)));
+    materials->setItem(row, 3, new QTableWidgetItem(q(m.source)));
+  };
+  for (const auto& m : doc::Modeler::structuralMaterialsOf(document)) addMaterial(m);
+  {
+    auto* page = new QWidget;
+    auto* box = new QVBoxLayout(page);
+    box->addWidget(note(tr("部材ごとの樹種と等級・規格（使用構造材料一覧表）。分からない物は入れないでください。")));
+    box->addWidget(materials, 1);
+    auto* add = new QPushButton(tr("行を足す"));
+    add->setObjectName(QStringLiteral("structuralMaterialsAdd"));
+    auto* remove = new QPushButton(tr("選んだ行を消す"));
+    QObject::connect(add, &QPushButton::clicked, &dialog, [&] { addMaterial({"default", "", "", ""}); });
+    QObject::connect(remove, &QPushButton::clicked, &dialog, [&] { materials->removeRow(materials->currentRow()); });
+    auto* row = new QHBoxLayout;
+    row->addWidget(add);
+    row->addWidget(remove);
+    row->addStretch();
+    box->addLayout(row);
+    tabs->addTab(page, tr("使用構造材料"));
+  }
+
+  // 2. 内装材の区分: one row per finish written on the rooms (and per one given before), its class and mark.
+  auto* interior = new QTableWidget(0, 4);
+  interior->setObjectName(QStringLiteral("interiorMaterialsTable"));
+  interior->setHorizontalHeaderLabels({tr("仕上げの材料（室の仕上げのとおり）"), tr("ホルムアルデヒドの区分"), tr("表示"), tr("資料")});
+  interior->horizontalHeader()->setStretchLastSection(true);
+  {
+    std::vector<std::string> names;
+    std::set<std::string> seen;
+    for (const auto& r : doc::roomSchedule(document).rows)
+      for (const std::string* f : {&r.floor, &r.wall, &r.ceiling})
+        if (!f->empty() && seen.insert(*f).second) names.push_back(*f);
+    const auto given = doc::Modeler::interiorMaterialsOf(document);
+    for (const auto& g : given)
+      if (seen.insert(g.name).second) names.push_back(g.name);
+    for (const std::string& name : names) {
+      const doc::Modeler::InteriorMaterial* m = nullptr;
+      for (const auto& g : given)
+        if (g.name == name) m = &g;
+      const int row = interior->rowCount();
+      interior->insertRow(row);
+      auto* nameItem = new QTableWidgetItem(q(name));
+      nameItem->setFlags(nameItem->flags() & ~Qt::ItemIsEditable);
+      interior->setItem(row, 0, nameItem);
+      auto* cls = new QComboBox;
+      cls->addItem(tr("未入力"), QString());
+      cls->addItem(tr("規制対象外（F☆☆☆☆など）"), QStringLiteral("exempt"));
+      cls->addItem(tr("第三種"), QStringLiteral("third"));
+      cls->addItem(tr("第二種"), QStringLiteral("second"));
+      cls->addItem(tr("第一種"), QStringLiteral("first"));
+      if (m) cls->setCurrentIndex(std::max(0, cls->findData(q(m->cls))));
+      interior->setCellWidget(row, 1, cls);
+      interior->setItem(row, 2, new QTableWidgetItem(m ? q(m->mark) : QString()));
+      interior->setItem(row, 3, new QTableWidgetItem(m ? q(m->source) : QString()));
+    }
+    auto* page = new QWidget;
+    auto* box = new QVBoxLayout(page);
+    box->addWidget(note(tr("室の仕上げに書いた材料ごとの、ホルムアルデヒド発散建築材料の区分（令20条の7）。"
+                           "製品の表示・資料で確かめた物だけを入れてください。")));
+    box->addWidget(interior, 1);
+    tabs->addTab(page, tr("内装材の区分"));
+  }
+
+  // 3. 基礎・地盤
+  const doc::FoundationGround ground = doc::foundationGroundOf(document);
+  auto* surveyMethod = new QLineEdit(q(ground.surveyMethod));
+  surveyMethod->setObjectName(QStringLiteral("groundSurveyMethod"));
+  auto* surveyDate = new QLineEdit(q(ground.surveyDate));
+  auto* soil = new QLineEdit(q(ground.soil));
+  auto* allowable = new QLineEdit(ground.allowableKNm2 ? QString::number(*ground.allowableKNm2) : QString());
+  allowable->setObjectName(QStringLiteral("groundAllowable"));
+  auto* basis = new QLineEdit(q(ground.basis));
+  auto* improvement = new QLineEdit(q(ground.improvement));
+  auto* frost = new QLineEdit(ground.frostDepthMm ? QString::number(*ground.frostDepthMm) : QString());
+  auto* groundSource = new QLineEdit(q(ground.source));
+  groundSource->setObjectName(QStringLiteral("groundSource"));
+  groundSource->setPlaceholderText(tr("何か入れた時は必須（地盤調査報告書の名前など）"));
+  {
+    auto* page = new QWidget;
+    auto* form = new QFormLayout(page);
+    form->addRow(note(tr("地盤調査の結果（基礎・地盤説明書）。調査の報告書のとおりに入れてください。")));
+    form->addRow(tr("調査の方法"), surveyMethod);
+    form->addRow(tr("調査の日"), surveyDate);
+    form->addRow(tr("土質・地盤の種類"), soil);
+    form->addRow(tr("長期許容応力度（kN/m²）"), allowable);
+    form->addRow(tr("その求め方"), basis);
+    form->addRow(tr("地盤改良（なし／方法）"), improvement);
+    form->addRow(tr("凍結深度（mm）"), frost);
+    form->addRow(tr("資料（報告書）"), groundSource);
+    tabs->addTab(page, tr("基礎・地盤"));
+  }
+
+  // 4. 構造の仕様
+  const doc::StructuralSpecs specs = doc::structuralSpecsOf(document);
+  auto* roofing = new QLineEdit(q(specs.roofing));
+  roofing->setObjectName(QStringLiteral("specRoofing"));
+  auto* frameMethod = new QLineEdit(q(specs.frameMethod));
+  auto* joints = new QLineEdit(q(specs.joints));
+  auto* wallBase = new QLineEdit(q(specs.wallBase));
+  auto* decay = new QLineEdit(q(specs.decay));
+  auto* specSource = new QLineEdit(q(specs.source));
+  specSource->setObjectName(QStringLiteral("specSource"));
+  specSource->setPlaceholderText(tr("何か入れた時は必須（仕様書・設計図書の名前など）"));
+  {
+    auto* page = new QWidget;
+    auto* form = new QFormLayout(page);
+    form->addRow(note(tr("構造詳細図（仕様）に書く事。設計で決めた事だけを入れてください。")));
+    form->addRow(tr("屋根ふき材の種別（令39条）"), roofing);
+    form->addRow(tr("軸組等の構造方法（令46条）"), frameMethod);
+    form->addRow(tr("継手・仕口の構造方法（令47条）"), joints);
+    form->addRow(tr("腐りやすい外壁の下地（令49条1項）"), wallBase);
+    form->addRow(tr("地面から1 m以内の防腐・防蟻（令49条2項）"), decay);
+    form->addRow(tr("資料"), specSource);
+    tabs->addTab(page, tr("構造の仕様"));
+  }
+
+  if (tab >= 0 && tab < tabs->count()) tabs->setCurrentIndex(tab);
+  auto* message = new QLabel;
+  message->setObjectName(QStringLiteral("structureInputsMessage"));
+  message->setWordWrap(true);
+  layout->addWidget(message);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  layout->addWidget(buttons);
+  QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+    std::vector<doc::Modeler::StructuralMaterial> givenMaterials;
+    for (int r = 0; r < materials->rowCount(); ++r) {
+      doc::Modeler::StructuralMaterial m{cell(materials, r, 0), cell(materials, r, 1), cell(materials, r, 2), cell(materials, r, 3)};
+      if (m.material.empty() && m.grade.empty() && m.source.empty()) continue;  // an empty row is left out
+      givenMaterials.push_back(m);
+    }
+    std::vector<doc::Modeler::InteriorMaterial> givenInterior;
+    for (int r = 0; r < interior->rowCount(); ++r) {
+      doc::Modeler::InteriorMaterial m{cell(interior, r, 0), cell(interior, r, 1), cell(interior, r, 2), cell(interior, r, 3)};
+      if (m.cls.empty()) continue;  // 未入力
+      givenInterior.push_back(m);
+    }
+    doc::FoundationGround g;
+    g.surveyMethod = s(surveyMethod->text());
+    g.surveyDate = s(surveyDate->text());
+    g.soil = s(soil->text());
+    g.basis = s(basis->text());
+    g.improvement = s(improvement->text());
+    g.source = s(groundSource->text());
+    bool ok = true;
+    const auto number = [&](QLineEdit* field, const QString& what) -> std::optional<double> {
+      const QString t = field->text().trimmed();
+      if (t.isEmpty()) return std::nullopt;
+      bool good = false;
+      const double v = t.toDouble(&good);
+      if (!good || !std::isfinite(v)) {
+        message->setText(tr("%1 は数で入れてください").arg(what));
+        ok = false;
+      }
+      return good ? std::optional<double>(v) : std::nullopt;
+    };
+    g.allowableKNm2 = number(allowable, tr("長期許容応力度"));
+    g.frostDepthMm = number(frost, tr("凍結深度"));
+    if (!ok) return;
+    doc::StructuralSpecs sp{s(roofing->text()), s(frameMethod->text()), s(joints->text()), s(wallBase->text()),
+                            s(decay->text()), s(specSource->text())};
+    // Each tab that changed: one undo step each; the first refusal stops (the dialog stays open with the reason).
+    const auto sameMaterials = [&] {
+      const auto before = doc::Modeler::structuralMaterialsOf(modeler_.document());
+      if (before.size() != givenMaterials.size()) return false;
+      for (std::size_t k = 0; k < before.size(); ++k)
+        if (before[k].role != givenMaterials[k].role || before[k].material != givenMaterials[k].material ||
+            before[k].grade != givenMaterials[k].grade || before[k].source != givenMaterials[k].source)
+          return false;
+      return true;
+    };
+    const auto sameInterior = [&] {
+      const auto before = doc::Modeler::interiorMaterialsOf(modeler_.document());
+      if (before.size() != givenInterior.size()) return false;
+      for (std::size_t k = 0; k < before.size(); ++k)
+        if (before[k].name != givenInterior[k].name || before[k].cls != givenInterior[k].cls ||
+            before[k].mark != givenInterior[k].mark || before[k].source != givenInterior[k].source)
+          return false;
+      return true;
+    };
+    const doc::FoundationGround groundBefore = doc::foundationGroundOf(modeler_.document());
+    const doc::StructuralSpecs specsBefore = doc::structuralSpecsOf(modeler_.document());
+    const bool groundSame = groundBefore.surveyMethod == g.surveyMethod && groundBefore.surveyDate == g.surveyDate &&
+                            groundBefore.soil == g.soil && groundBefore.allowableKNm2 == g.allowableKNm2 &&
+                            groundBefore.basis == g.basis && groundBefore.improvement == g.improvement &&
+                            groundBefore.frostDepthMm == g.frostDepthMm && groundBefore.source == g.source;
+    const bool specsSame = specsBefore.roofing == sp.roofing && specsBefore.frameMethod == sp.frameMethod &&
+                           specsBefore.joints == sp.joints && specsBefore.wallBase == sp.wallBase &&
+                           specsBefore.decay == sp.decay && specsBefore.source == sp.source;
+    Status status = Status::success();
+    if (status && !sameMaterials()) status = modeler_.setStructuralMaterials(givenMaterials);
+    if (status && !sameInterior()) status = modeler_.setInteriorMaterials(givenInterior);
+    if (status && !groundSame) status = modeler_.setFoundationGround(g);
+    if (status && !specsSame) status = modeler_.setStructuralSpecs(sp);
+    if (!status) {
+      message->setText(userMessage(q(status.message())));
+      return;
+    }
+    dialog.accept();
+  });
+  dialog.resize(820, 560);
+  if (dialog.exec() == QDialog::Accepted) setStatus(tr("構造・材料の入力を反映しました"));
+}
+
+}  // namespace sbr::app

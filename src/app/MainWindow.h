@@ -315,6 +315,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   void exportIfcFile(const QString& path);
   // The tables read from the model (docs/104) as CSV: 0 doors and windows, 1 rooms, 2 areas.
   QString scheduleCsv(int table) const;
+  // docs/367 (U1): the structural and material inputs the permit drawings use (tabs: 0 使用構造材料, 1 内装材の区分,
+  // 2 基礎・地盤, 3 構造の仕様), each tab changed one undo step.
+  void showStructureInputsDialog(int tab = 0);
   bool saveScheduleCsv(int table, const QString& path);
   // The table on a sheet of its own, as PDF, DXF or JWW by the path's extension (docs/113).
   bool saveScheduleDrawing(int table, const QString& path);

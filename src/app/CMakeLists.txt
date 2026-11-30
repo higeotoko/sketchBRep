@@ -9,6 +9,7 @@ add_library(sbr_ui STATIC
   VicinityMapFetcher.cpp VicinityMapFetcher.h
   UiDriver.cpp UiDriver.h
   TimberFrameDialog.cpp
+  StructureInputsDialog.cpp
   FoundationDialog.cpp
   FoundationSupportsDialog.cpp FoundationSupportsDialog.h
   FrameCheckPanel.cpp FrameCheckPanel.h

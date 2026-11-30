@@ -108,6 +108,8 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/ChangeSummary.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
@@ -369,6 +371,7 @@ class GuiPhase1 : public QObject {
   void foundationMatDialogMakesSlabAndPassage();
   void timberInteriorSillsFromDialog();
   void drawingWordDraggedOnPreview();
+  void structureInputsFromTheScreen();
   void structureDiagnosticsOverlayIsReadOnlyAndClearsOnEdit();
   void planLevelCutsAboveAndSillToolDrawsOnSillTop();
   void toolsMenuIsGroupedAndProposalBarIsReadable();
@@ -12893,6 +12896,66 @@ void GuiPhase1::foundationMatDialogMakesSlabAndPassage() {
 // regenerated in place; the stored inputs and the sill count follow.
 // docs/365 (U4): a member's mark on the drawing dialog's preview dragged with the mouse is kept with the project
 // (one undo step) and drawn where it was put; right-click... and Ctrl+Z put it back.
+// docs/367 (U1): the structural and material inputs given on the screen (they were the AI's only): a structural
+// material row, the ground survey and the specifications, each tab one undo step.
+void GuiPhase1::structureInputsFromTheScreen() {
+  Fixture f;
+  QVERIFY(f.setUp());
+  auto& m = f.window.modeler();
+  QVERIFY(f.window.findChild<QAction*>(QStringLiteral("structureInputsAction")));
+  bool seen = false;
+  QTimer::singleShot(100, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("structuralMaterialsTable"));
+    auto* add = dialog->findChild<QPushButton*>(QStringLiteral("structuralMaterialsAdd"));
+    auto* method = dialog->findChild<QLineEdit*>(QStringLiteral("groundSurveyMethod"));
+    auto* allowable = dialog->findChild<QLineEdit*>(QStringLiteral("groundAllowable"));
+    auto* roofing = dialog->findChild<QLineEdit*>(QStringLiteral("specRoofing"));
+    auto* buttons = dialog->findChild<QDialogButtonBox*>();
+    if (!table || !add || !method || !allowable || !roofing || !buttons) { dialog->reject(); return; }
+    add->click();
+    auto* role = qobject_cast<QComboBox*>(table->cellWidget(0, 0));
+    if (!role) { dialog->reject(); return; }
+    role->setCurrentIndex(role->findData(QStringLiteral("column")));
+    table->setItem(0, 1, new QTableWidgetItem(QStringLiteral("すぎ")));
+    table->setItem(0, 2, new QTableWidgetItem(QStringLiteral("E70 機械等級区分")));
+    method->setText(QStringLiteral("スクリューウエイト貫入試験"));
+    allowable->setText(QStringLiteral("abc"));  // not a number: refused, the dialog stays
+    buttons->button(QDialogButtonBox::Ok)->click();
+    auto* message = dialog->findChild<QLabel*>(QStringLiteral("structureInputsMessage"));
+    seen = dialog->isVisible() && message && message->text().contains(QStringLiteral("数"));
+    allowable->setText(QStringLiteral("30"));
+    roofing->setText(QStringLiteral("化粧スレート"));
+    // The ground survey and the specifications need their source when anything is given.
+    if (auto* g = dialog->findChild<QLineEdit*>(QStringLiteral("groundSource"))) g->setText(QStringLiteral("架空の地盤調査報告書"));
+    if (auto* sp = dialog->findChild<QLineEdit*>(QStringLiteral("specSource"))) sp->setText(QStringLiteral("架空の仕様書"));
+    buttons->button(QDialogButtonBox::Ok)->click();
+    if (dialog->isVisible()) {  // refused: say why and do not wait
+      if (message) qWarning() << message->text();
+      seen = false;
+      dialog->reject();
+    }
+  });
+  f.window.showStructureInputsDialog();
+  QVERIFY(seen);
+  const auto materials = doc::Modeler::structuralMaterialsOf(m.document());
+  QCOMPARE(materials.size(), std::size_t(1));
+  QCOMPARE(materials[0].role, std::string("column"));
+  QCOMPARE(materials[0].material, std::string("すぎ"));
+  const auto ground = doc::foundationGroundOf(m.document());
+  QCOMPARE(ground.surveyMethod, std::string("スクリューウエイト貫入試験"));
+  QVERIFY(ground.allowableKNm2 && *ground.allowableKNm2 == 30.0);
+  QCOMPARE(doc::structuralSpecsOf(m.document()).roofing, std::string("化粧スレート"));
+  // Three tabs changed: three undo steps.
+  QVERIFY(m.undo());
+  QVERIFY(doc::structuralSpecsOf(m.document()).empty());
+  QVERIFY(m.undo());
+  QVERIFY(doc::foundationGroundOf(m.document()).empty());
+  QVERIFY(m.undo());
+  QVERIFY(doc::Modeler::structuralMaterialsOf(m.document()).empty());
+}
+
 void GuiPhase1::drawingWordDraggedOnPreview() {
   Fixture f;
   QVERIFY(f.setUp(1820, 1820));
