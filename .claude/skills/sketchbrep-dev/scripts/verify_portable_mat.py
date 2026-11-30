@@ -141,7 +141,7 @@ reply = cli(['--save', inner_file], {'command': 'batch', 'args': {'commands': [
 assert reply['ok'], reply
 inner_plan = reply['result']['results'][-1]['result']['plans'][0]
 assert inner_plan['status'] == 'current' and inner_plan['quantities']['foundation_stem']['solids'] == 1, inner_plan
-assert len(inner_plan['sources']) == 16 + 4, len(inner_plan['sources'])
+assert len(inner_plan['sources']) == 4 + 1, len(inner_plan['sources'])  # docs/362: one sill per run within the stock
 beam = inner_plan['quantities'].get('foundation_ground_beam')
 assert beam and beam['solids'] == 1 and beam['volume_m3'] > 0, inner_plan
 
