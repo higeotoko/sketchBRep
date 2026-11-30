@@ -441,6 +441,9 @@ struct ProjectOutlineField {
 const std::vector<ProjectOutlineField>& projectOutlineFields();
 // key -> value as given (only keys of projectOutlineFields()).
 std::map<std::string, std::string> projectOutline(const Document& document);
+// docs/363: the designer as the drawings name them (規則1条の3 第1項第1号：正本に添える図書は設計者の氏名を
+// 記載した物), from the outline's 代表設計者: "一級建築士（大臣登録）第123456号　氏名". Empty when no name is given.
+std::string designerOnDrawings(const Document& document);
 // The label of a value of a field with choices (the value itself otherwise).
 std::string projectOutlineText(const std::string& key, const std::string& value);
 

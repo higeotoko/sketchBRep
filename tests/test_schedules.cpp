@@ -5230,6 +5230,7 @@ TEST(PermitIntake, KindsOfDocumentsAndTheFee) {
   EXPECT_EQ(row("様式1-2", "2面以上の断面図")["state"], "図面あり");
   EXPECT_EQ(row("様式1-2", "地盤面算出表")["state"], "図面一式にない");
   EXPECT_EQ(row("様式1-2", "基礎伏図")["need"], "特定木造建築物を除き必要");
+  EXPECT_EQ(row("様式1-2", "構造詳細図")["need"], "必要");  // docs/363: 規則1条の3 第1項第1号イ(2) は構造詳細図を外さない
   EXPECT_EQ(row("様式1-2", "日影に関する図書")["state"], "該当時に確認");
   EXPECT_EQ(row("様式1-2", "電気設備関係図書")["state"], "該当時に確認");
   ASSERT_EQ(row("様式1-2", "図面リスト")["sheets"].size(), 1u);
@@ -5237,6 +5238,28 @@ TEST(PermitIntake, KindsOfDocumentsAndTheFee) {
   EXPECT_EQ(row("様式2", "2面以上の軸組図")["state"], "図面一式にない");
   EXPECT_FALSE(row("様式2", "各階平面図").is_null());
   EXPECT_NE(r["source"].get<std::string>().find("2026-10-29"), std::string::npos);
+
+  // docs/363: the designer (規則1条の3 第1項第1号：設計者の氏名) from the outline, on the list and on every title block.
+  EXPECT_EQ(sbr::doc::designerOnDrawings(modeler.document()), "");
+  ok("set_project_outline", {{"items", {{"form_designer_name", "試験 設計子"}, {"form_designer_grade", "first"},
+                                        {"form_designer_authority", "国土交通大臣"}, {"form_designer_number", "123456"}}}});
+  const std::string designer = "一級建築士（国土交通大臣登録）第123456号　試験 設計子";
+  EXPECT_EQ(sbr::doc::designerOnDrawings(modeler.document()), designer);
+  r = ok("permit_intake_review", json::object());
+  EXPECT_NE(r["drawing_list_csv"].get<std::string>().find(designer), std::string::npos);
+  sbr::doc::DrawingSetSpec given;
+  given.title.author = "パソコンの設定の名前";  // the case's designer wins
+  const auto set = sbr::doc::drawingSet(modeler.document(), given);
+  ASSERT_TRUE(set) << set.error();
+  ASSERT_FALSE(set->sheets.empty());
+  for (const auto& sheet : set->sheets) {
+    bool named = false, label = false;
+    for (const auto& item : sheet.items) {
+      named = named || item.text == designer;
+      label = label || item.text == "設計者";
+    }
+    EXPECT_TRUE(named && label) << sheet.title;
+  }
   // The fee: not asked for; then the work kind not given; then a new building of 96 ㎡.
   EXPECT_EQ(r["fee"]["state"], "未選択");
   EXPECT_FALSE(r["fee"].contains("fee_yen"));

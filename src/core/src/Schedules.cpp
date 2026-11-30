@@ -5097,6 +5097,7 @@ Result<std::vector<draw::Sheet>> areaEvidenceSheets(const Document& document, do
   spec.scale = scale;
   const auto project = projectOutline(document);
   if (const auto name = project.find("project_name"); name != project.end()) spec.title.project = name->second;
+  spec.title.author = designerOnDrawings(document);  // docs/363
   const auto advance = [&](const std::string& title) {
     spec.title.drawing = title;
     const auto number = sheets.size() + 1;
@@ -6003,6 +6004,24 @@ const std::vector<std::string>& planExcludedTags() {
   return tags;
 }
 
+std::string designerOnDrawings(const Document& document) {
+  const auto outline = projectOutline(document);
+  const auto value = [&](const char* key) {
+    const auto it = outline.find(key);
+    return it == outline.end() ? std::string() : it->second;
+  };
+  const std::string name = value("form_designer_name");
+  if (name.empty()) return {};
+  const std::string grade = value("form_designer_grade");
+  std::string out = grade == "first" ? "一級建築士" : grade == "second" ? "二級建築士" : grade == "wood" ? "木造建築士" : "";
+  if (!out.empty()) {
+    if (const auto authority = value("form_designer_authority"); !authority.empty()) out += "（" + authority + "登録）";
+    if (const auto number = value("form_designer_number"); !number.empty()) out += "第" + number + "号";
+    out += "　";
+  }
+  return out + name;
+}
+
 Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& given) {
   // docs/214: the project's name from its outline when the title block has none.
   DrawingSetSpec spec = given;
@@ -6010,6 +6029,9 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     const auto outline = projectOutline(document);
     if (const auto it = outline.find("project_name"); it != outline.end()) spec.title.project = it->second;
   }
+  // docs/363: the designer from the outline (the case's own, which the permit drawings must name) before the
+  // one the title block was given (a setting of the computer).
+  if (const auto designer = designerOnDrawings(document); !designer.empty()) spec.title.author = designer;
   using R = Result<DrawingSet>;
   struct Planned {
     std::string name;

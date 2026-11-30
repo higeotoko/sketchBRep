@@ -52,7 +52,10 @@ std::vector<Rule> rules() {
        "木造架構（基礎・土台）を作ると図面一式に入る（docs/289）。基礎の配筋・断面の図は別"},
       {"様式1-2", "表1（は）", "各階床伏図", Need::ExceptSpecifiedTimber, {"床伏図"}, {}, 1, ""},
       {"様式1-2", "表1（は）", "小屋伏図", Need::ExceptSpecifiedTimber, {"小屋伏図"}, {}, 1, ""},
-      {"様式1-2", "表1（は）", "構造詳細図", Need::ExceptSpecifiedTimber, {"構造詳細図"}, {}, 1, ""},
+      // docs/363: 規則1条の3 第1項第1号イ(2) が特定木造建築物から外すのは、表一（は）項のうち基礎伏図・各階床伏図・
+      // 小屋伏図だけ。構造詳細図は外れない（e-Gov の現行の本文で 2026-11-30 に確かめた）。
+      {"様式1-2", "表1（は）", "構造詳細図", Need::Required, {"構造詳細図"}, {}, 1,
+       "規則1条の3 第1項第1号イ(2)：特定木造建築物で省けるのは基礎伏図・各階床伏図・小屋伏図だけ"},
       {"様式1-2", "表2・表3", "法第20条（構造規定）構造図・構造計算書等", Need::ByRoute,
        {"耐力壁配置図", "壁量計算表"}, {}, 1, "様式2 構造受付チェックシートで図書ごとに確認"},
       {"様式1-2", "表1", "耐火構造等の構造詳細図", Need::WhenApplicable, {"耐火構造", "防火構造"}, {}, 1, ""},
@@ -137,7 +140,7 @@ draw::Table intakeDrawingList(const IntakeReview& review) {
   for (const auto& d : review.drawingList) {
     std::string kinds;
     for (const auto& k : d.kinds) kinds += (kinds.empty() ? "" : "・") + k;
-    t.rows.push_back({d.number, d.name, kinds, ""});
+    t.rows.push_back({d.number, d.name, kinds, review.designer});  // docs/363
   }
   return t;
 }
@@ -161,6 +164,7 @@ int yokohamaConfirmationFee(double squareMetres, std::string* bracket) {
 IntakeReview yokohamaIntakeReview(const Document& document, const DrawingSet* set, const std::string& setError,
                                   bool wholeFloorForFee) {
   IntakeReview out;
+  out.designer = designerOnDrawings(document);  // docs/363
   if (!set) out.drawingError = setError.empty() ? "図面一式を作れません" : setError;
   std::vector<std::vector<std::string>> kindsOf(set ? set->names.size() : 0);
   for (const Rule& r : rules()) {

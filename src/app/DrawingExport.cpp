@@ -434,12 +434,14 @@ DrawingDialog::DrawingDialog(const doc::Document& document, QWidget* parent, boo
   drawingName_ = new QLineEdit;
   drawingName_->setObjectName(QStringLiteral("drawingName"));
   number_ = new QLineEdit;
-  author_ = new QLineEdit(settings.value("drawing/author").toString());
+  // docs/363: the case's designer (計画概要) first, else the computer's setting.
+  const auto designer = QString::fromStdString(doc::designerOnDrawings(document_));
+  author_ = new QLineEdit(designer.isEmpty() ? settings.value("drawing/author").toString() : designer);
   date_ = new QLineEdit(QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")));
   titleForm->addRow(tr("工事名"), project_);
   titleForm->addRow(tr("図面名"), drawingName_);
   titleForm->addRow(tr("図番"), number_);
-  titleForm->addRow(tr("作成者"), author_);
+  titleForm->addRow(tr("設計者"), author_);  // docs/363: 空なら計画概要の代表設計者
   titleForm->addRow(tr("日付"), date_);
   left->addWidget(titleBox);
   left->addStretch();
@@ -609,6 +611,7 @@ draw::SheetSpec DrawingDialog::sheetSpec() const {
   s.title.drawing = drawingName_->text().toStdString();
   s.title.number = number_->text().toStdString();
   s.title.author = author_->text().toStdString();
+  if (s.title.author.empty()) s.title.author = doc::designerOnDrawings(document_);  // docs/363
   s.title.date = date_->text().toStdString();
   return s;
 }

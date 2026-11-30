@@ -303,7 +303,7 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
     const Cell cells[] = {
         {tx0, ty0 + 3 * row, "工事名", spec.title.project}, {tx0, ty0 + 2 * row, "図面名", title},
         {tx0, ty0 + 1 * row, "縮尺", scaleRow},             {xMidLabel, ty0 + 1 * row, "日付", spec.title.date},
-        {tx0, ty0, "図番", spec.title.number},              {xMidLabel, ty0, "作成者", spec.title.author},
+        {tx0, ty0, "図番", spec.title.number},              {xMidLabel, ty0, "設計者", spec.title.author},  // docs/363: 規則1条の3 第1項第1号
     };
     for (const Cell& c : cells) {
       items.push_back(text(Pen::TitleBlock, P(c.x + label / 2, c.y + row / 2), c.label, 2.5, 1, 1));

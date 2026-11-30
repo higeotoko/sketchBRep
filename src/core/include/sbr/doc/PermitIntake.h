@@ -49,6 +49,7 @@ struct IntakeReview {
   std::vector<IntakeDrawing> drawingList;  // 様式1-2 別紙 図面リストの記載例
   IntakeFee fee;
   std::string drawingError;  // when the drawing set could not be made
+  std::string designer;      // docs/363: as the drawings name them (designerOnDrawings), for the list's 設計者
   std::string source = kYokohamaIntakeVersion;
 };
 
@@ -61,7 +62,7 @@ IntakeReview yokohamaIntakeReview(const Document& document, const DrawingSet* se
 // The fee for the application area on 様式3 (新築・増築・改築: the area itself). 0 when area <= 0.
 int yokohamaConfirmationFee(double squareMetres, std::string* bracket = nullptr);
 
-// The drawing list in the form of 様式1-2's 別紙 (図面番号, 図面名, 図書の種類, 設計者 left blank).
+// The drawing list in the form of 様式1-2's 別紙 (図面番号, 図面名, 図書の種類, 設計者 from the outline, docs/363).
 draw::Table intakeDrawingList(const IntakeReview& review);
 
 // Whether the area table gives the application floor area (each storey read, no walls left unread).
