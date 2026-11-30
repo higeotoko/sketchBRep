@@ -5253,12 +5253,19 @@ TEST(PermitIntake, KindsOfDocumentsAndTheFee) {
   ASSERT_TRUE(set) << set.error();
   ASSERT_FALSE(set->sheets.empty());
   for (const auto& sheet : set->sheets) {
-    bool named = false, label = false;
+    std::string written;
+    bool label = false;
     for (const auto& item : sheet.items) {
-      named = named || item.text == designer;
+      if (item.pen == sbr::draw::Pen::TitleBlock) written += item.text;
       label = label || item.text == "設計者";
     }
-    EXPECT_TRUE(named && label) << sheet.title;
+    // Long, it is broken into two lines after "）" (and still fits its cell: nothing off the paper or over a line).
+    EXPECT_NE(written.find("一級建築士（国土交通大臣登録）"), std::string::npos) << sheet.title;
+    EXPECT_NE(written.find("第123456号"), std::string::npos) << sheet.title;
+    EXPECT_NE(written.find("試験 設計子"), std::string::npos) << sheet.title;
+    EXPECT_TRUE(label) << sheet.title;
+    for (const auto& f : sbr::draw::checkSheet(sheet))
+      EXPECT_TRUE(f.kind != "off_paper" && f.kind != "line_through_text") << sheet.title << ": " << f.kind << " " << f.text;
   }
   // The fee: not asked for; then the work kind not given; then a new building of 96 ㎡.
   EXPECT_EQ(r["fee"]["state"], "未選択");

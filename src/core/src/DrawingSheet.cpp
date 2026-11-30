@@ -299,15 +299,43 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
       double x, y;
       const char* label;
       std::string value;
+      double width;  // the value's room, paper mm
     };
+    const double wide = kTitleW - label - 4, narrow = half - 4;
     const Cell cells[] = {
-        {tx0, ty0 + 3 * row, "工事名", spec.title.project}, {tx0, ty0 + 2 * row, "図面名", title},
-        {tx0, ty0 + 1 * row, "縮尺", scaleRow},             {xMidLabel, ty0 + 1 * row, "日付", spec.title.date},
-        {tx0, ty0, "図番", spec.title.number},              {xMidLabel, ty0, "設計者", spec.title.author},  // docs/363: 規則1条の3 第1項第1号
+        {tx0, ty0 + 3 * row, "工事名", spec.title.project, wide}, {tx0, ty0 + 2 * row, "図面名", title, wide},
+        {tx0, ty0 + 1 * row, "縮尺", scaleRow, narrow},           {xMidLabel, ty0 + 1 * row, "日付", spec.title.date, narrow},
+        {tx0, ty0, "図番", spec.title.number, narrow},            {xMidLabel, ty0, "設計者", spec.title.author, narrow},  // docs/363: 規則1条の3 第1項第1号
     };
+    // docs/363: a value fits its cell: 3.5 mm, smaller down to 2.0 mm, then two lines broken where they come out most
+    // even (after "）", or at a space), each as large as both fit.
+    constexpr double kLargest = 3.5, kSmallest = 2.0;
     for (const Cell& c : cells) {
       items.push_back(text(Pen::TitleBlock, P(c.x + label / 2, c.y + row / 2), c.label, 2.5, 1, 1));
-      if (!c.value.empty()) items.push_back(text(Pen::TitleBlock, P(c.x + label + 2, c.y + row / 2), c.value, 3.5, 0, 1));
+      if (c.value.empty()) continue;
+      const double one = textWidth(c.value, 1.0);
+      if (one * kSmallest <= c.width) {
+        items.push_back(text(Pen::TitleBlock, P(c.x + label + 2, c.y + row / 2), c.value, std::min(kLargest, c.width / one), 0, 1));
+        continue;
+      }
+      std::size_t best = std::string::npos;
+      double bestWidth = 1e300;
+      for (const char* mark : {"）", "　", " "})
+        for (std::size_t at = c.value.find(mark); at != std::string::npos; at = c.value.find(mark, at + 1)) {
+          const std::size_t cut = std::string(mark) == "）" ? at + std::string(mark).size() : at;
+          const double w = std::max(textWidth(c.value.substr(0, cut), 1.0), textWidth(c.value.substr(cut), 1.0));
+          if (cut > 0 && cut < c.value.size() && w < bestWidth) { bestWidth = w; best = cut; }
+        }
+      if (best == std::string::npos) {
+        items.push_back(text(Pen::TitleBlock, P(c.x + label + 2, c.y + row / 2), c.value, kSmallest, 0, 1));
+        continue;
+      }
+      std::string first = c.value.substr(0, best), second = c.value.substr(best);
+      for (const char* space : {"　", " "})
+        if (second.rfind(space, 0) == 0) second = second.substr(std::string(space).size());
+      const double height = std::clamp(c.width / bestWidth, kSmallest, std::min(kLargest, row / 2 - 0.5));
+      items.push_back(text(Pen::TitleBlock, P(c.x + label + 2, c.y + row * 3 / 4), first, height, 0, 1));
+      items.push_back(text(Pen::TitleBlock, P(c.x + label + 2, c.y + row / 4), second, height, 0, 1));
     }
   }
 
