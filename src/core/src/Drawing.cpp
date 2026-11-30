@@ -2661,7 +2661,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       view.symbols.insert("through_column");
     }
   }
-  // docs/364: the 基礎・土台伏図 marks the anchor bolts (●, 1 mm on paper) and the sills' joints (▽ beside the sill) the
+  // docs/364: the 基礎・土台伏図 marks the anchor bolts (●, 0.8 mm radius on paper) and the sills' joints (▽ beside the sill) the
   // frame generator placed (docs/362: MLIT manual 本編 p.122 図3-41). The bolts are drawn as the sheet shows them,
   // not as their small model (a 12 mm cylinder under the sill would be lost at 1:50).
   if (spec.kind == ViewKind::Plan && spec.framingPreset == "foundation") {
@@ -2683,7 +2683,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       mark.kind = Item::Kind::Fill;
       mark.pen = Pen::Visible;
       if (bolt) {
-        const double r = 1.0 * paper;
+        const double r = 0.8 * paper;
         for (int k = 0; k < 16; ++k)
           mark.points.push_back(c.Translated(gp_Vec2d(r * std::cos(k * M_PI / 8), r * std::sin(k * M_PI / 8))));
         view.symbols.insert("anchor_bolt");

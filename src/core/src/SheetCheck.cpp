@@ -107,9 +107,10 @@ bool overlap(const TextBox& a, const TextBox& b) {
 
 std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> segmentsOf(const Item& item) {
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> out;
-  if (item.kind == Item::Kind::Line || item.kind == Item::Kind::Polyline) {
+  if (item.kind == Item::Kind::Line || item.kind == Item::Kind::Polyline || item.kind == Item::Kind::Fill) {
+    // docs/364: a fill's outline too (a ● under a word hides it as a line does); its holes are inside it.
     for (std::size_t i = 0; i + 1 < item.points.size(); ++i) out.emplace_back(item.points[i], item.points[i + 1]);
-    if (item.closed && item.points.size() > 2) out.emplace_back(item.points.back(), item.points.front());
+    if ((item.closed || item.kind == Item::Kind::Fill) && item.points.size() > 2) out.emplace_back(item.points.back(), item.points.front());
   } else if (item.kind == Item::Kind::Arc && item.radius > 0) {
     const int n = std::max(8, static_cast<int>(std::abs(item.sweep) / (3.14159265358979323846 / 16)));
     gp_Pnt2d last(item.centre.X() + item.radius * std::cos(item.start), item.centre.Y() + item.radius * std::sin(item.start));
@@ -204,7 +205,9 @@ std::vector<SheetFinding> checkSheet(const Sheet& sheet, std::size_t limit) {
     int crossings = 0;
     std::string pen;
     for (const Item& item : sheet.items) {
-      if (item.kind != Item::Kind::Line && item.kind != Item::Kind::Polyline && item.kind != Item::Kind::Arc) continue;
+      if (item.kind != Item::Kind::Line && item.kind != Item::Kind::Polyline && item.kind != Item::Kind::Arc &&
+          item.kind != Item::Kind::Fill)
+        continue;
       for (const auto& [p, q] : segmentsOf(item))
         if (through(t, p, q)) {
           if (crossings++ == 0) pen = penName(item.pen);
