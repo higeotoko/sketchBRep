@@ -80,7 +80,9 @@ GUI の申請の工程（段階4）にも同じ 3 行が出る。室を挙げた
     - 床高：GL から 600 mm で要確認、300 mm で規定外。
     - 段階4・8 の permit_checks に出る。
   - `TimberWorkflow.NValueCornersFollowTheWalls`。
-  - コア全部・GUI 全部の結果は検証記録に書く。
+  - コア全部：908 本（パス 900、スキップ 8）。
+  - GUI 全部：パス 269、スキップ 9、失敗 1。失敗は手元の 175% 表示だけで落ちる lineToolCrossingLinesMakeFace。
+  - verify：ok。
 - **GUI テスト**：申請の工程の段階4 の行数と並びを直した。
 - **Windows 実機**：まだ。
 
