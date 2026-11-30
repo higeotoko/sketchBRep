@@ -105,10 +105,22 @@ bool overlap(const TextBox& a, const TextBox& b) {
   return !separated(a, cb) && !separated(b, ca);
 }
 
-std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> segmentsOf(const Item& item) {
+// docs/364: a fill as small as a mark (● of an anchor bolt: within 5 mm on paper). The large fills (cut areas) are
+// left out as before: their outlines are drawn as lines anyway, and counting their many points made placing the
+// labels of a drawing set take minutes.
+bool markFill(const Item& item, double scale) {
+  if (item.kind != Item::Kind::Fill || item.points.size() < 3) return false;
+  double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+  for (const auto& p : item.points) {
+    x0 = std::min(x0, p.X()); y0 = std::min(y0, p.Y()); x1 = std::max(x1, p.X()); y1 = std::max(y1, p.Y());
+  }
+  return std::max(x1 - x0, y1 - y0) <= 5.0 * scale;
+}
+
+std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> segmentsOf(const Item& item, double scale) {
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> out;
-  if (item.kind == Item::Kind::Line || item.kind == Item::Kind::Polyline || item.kind == Item::Kind::Fill) {
-    // docs/364: a fill's outline too (a ● under a word hides it as a line does); its holes are inside it.
+  if (item.kind == Item::Kind::Line || item.kind == Item::Kind::Polyline || markFill(item, scale)) {
+    // docs/364: a mark's fill too (a ● under a word hides it as a line does).
     for (std::size_t i = 0; i + 1 < item.points.size(); ++i) out.emplace_back(item.points[i], item.points[i + 1]);
     if ((item.closed || item.kind == Item::Kind::Fill) && item.points.size() > 2) out.emplace_back(item.points.back(), item.points.front());
   } else if (item.kind == Item::Kind::Arc && item.radius > 0) {
@@ -134,7 +146,7 @@ bool textIsClear(const Item& label, const std::vector<Item>& items, double scale
     if (item.kind == Item::Kind::Text && !item.text.empty() && !item.points.empty() &&
         overlap(area, boxOf(item, scale, false)))
       return false;
-    for (const auto& [a, b] : segmentsOf(item))
+    for (const auto& [a, b] : segmentsOf(item, scale))
       if (through(area, a, b)) return false;
   }
   return true;
@@ -208,7 +220,7 @@ std::vector<SheetFinding> checkSheet(const Sheet& sheet, std::size_t limit) {
       if (item.kind != Item::Kind::Line && item.kind != Item::Kind::Polyline && item.kind != Item::Kind::Arc &&
           item.kind != Item::Kind::Fill)
         continue;
-      for (const auto& [p, q] : segmentsOf(item))
+      for (const auto& [p, q] : segmentsOf(item, scale))
         if (through(t, p, q)) {
           if (crossings++ == 0) pen = penName(item.pen);
           break;
