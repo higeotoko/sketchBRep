@@ -4441,11 +4441,38 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
     const auto floors = floorLevels(document);
     const double total = areaTable(document).legalTotal / 1e6;
     const bool house = isHouse(document);
-    std::string windowless;
-    for (const RoomOpeningInput& entry : roomOpeningInputs(document).rooms) {
-      if (!habitable(entry.room)) continue;
-      const RoomDaylightCheck c = roomDaylightCheck(entry);
-      if (c.daylightState != "参考値内") windowless += (windowless.empty() ? "" : "、") + entry.room.name;
+    // 令116条の2第1項第1号: a 居室 whose windows' daylight area (令20条) is under 1/20 of its floor. The factors given on
+    // the openings, else the ones worked out from the model (daylightFactorEstimates); a room whose windows reach
+    // 1/20 even so is not one; one that cannot be told is named.
+    std::string windowless, unknown;
+    {
+      const RoomOpeningInputs inputs = roomOpeningInputs(document);
+      std::map<std::string, double> estimated;
+      for (const DaylightFactorEstimate& e : daylightFactorEstimates(document))
+        if (e.factor >= 0) estimated[e.openingId] = e.factor;
+      for (const RoomOpeningInput& entry : inputs.rooms) {
+        if (!habitable(entry.room)) continue;
+        const double floor = entry.room.innerArea > 0 ? entry.room.innerArea : entry.room.centreArea;
+        double area = 0;
+        bool missing = false;
+        for (const std::size_t i : entry.openingIndices) {
+          if (i >= inputs.openings.size()) continue;
+          const OpeningRow& o = inputs.openings[i];
+          double f = o.daylightFactor;
+          if (f < 0) {
+            const auto it = estimated.find(o.openingId);
+            if (it == estimated.end()) {
+              missing = true;
+              continue;
+            }
+            f = it->second;
+          }
+          area += o.width * o.height * std::min(f, 3.0);
+        }
+        if (floor > 0 && area >= floor / 20 - 1e-6) continue;
+        (missing || floor <= 0 ? unknown : windowless) += std::string((missing || floor <= 0 ? unknown : windowless).empty() ? "" : "、") +
+                                                          entry.room.name;
+      }
     }
     std::vector<std::string> reasons;
     if (!house) reasons.push_back("主要用途が住宅でない（特殊建築物かを確かめる）");
@@ -4453,17 +4480,18 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
     if (total > 1000) reasons.push_back("延べ面積 1,000 m² 超");
     char area[64];
     std::snprintf(area, sizeof area, "%.2f", total);
-    if (reasons.empty() && windowless.empty()) {
+    if (!windowless.empty()) reasons.push_back("採光に有効な窓が床面積の1/20未満の居室：" + windowless);
+    if (reasons.empty() && unknown.empty()) {
       out.push_back({"避難施設の規定（令第5章第2節）", "対象外",
                      "住宅・階数 " + std::to_string(floors.size()) + "・延べ面積 " + area +
-                         " m²・どの居室も採光が参考値内（床面積の1/20以上の窓あり）なので、令第117条により第5章第2節（廊下・階段・"
+                         " m²・どの居室も採光に有効な窓が床面積の1/20以上（係数は入れた値、無い所はモデルから求めた値）なので、令第117条により第5章第2節（廊下・階段・"
                          "屋上広場等の手すり 令第126条など）は当たりません（e-Gov 2026-11-30 確認）。",
                      {}});
     } else {
       std::string why;
       for (const auto& r : reasons) why += (why.empty() ? "" : "、") + r;
-      if (!windowless.empty())
-        why += std::string(why.empty() ? "" : "、") + "採光が参考値内でない居室（床面積の1/20以上の窓があるかを確かめる）：" + windowless;
+      if (!unknown.empty())
+        why += std::string(why.empty() ? "" : "、") + "採光補正係数が分からず、窓が床面積の1/20以上かを決められない居室：" + unknown;
       out.push_back({"避難施設の規定（令第5章第2節）", "要確認",
                      "令第117条で当たるかもしれません：" + why +
                          "。当たる時は、2階以上のバルコニー等の周りに高さ 1.1 m 以上の手すり壁・さく・金網（令第126条）などを照らします。",
