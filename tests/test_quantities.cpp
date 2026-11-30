@@ -16,6 +16,7 @@
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FoundationGround.h"
 #include <algorithm>
+#include <set>
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
 #include "sbr/geom/Dxf.h"
@@ -736,4 +737,43 @@ TEST_F(Quantities, FoundationDetailNamesKeepOffTheDimensions) {
     }
     EXPECT_EQ(names, 2);  // 底盤 and 立上り
   }
+}
+
+// docs/372 (A8-5): the 仕様表 (規則第1条の3 表二（一）) gathers the foundation, the members (joints included) and the
+// openings from the model and what was given; it is a sheet of the drawing set, which the intake review finds.
+TEST_F(Quantities, SpecificationTableGathersFoundationMembersAndOpenings) {
+  frame();
+  sbr::api::CommandApi api(m);
+  const auto call = [&](const std::string& command, const json& args) {
+    return json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+  };
+  auto table = call("specification_table", json::object());
+  ASSERT_TRUE(table["ok"]) << table.dump();
+  std::set<std::string> groups;
+  for (const auto& row : table["result"]["rows"]) groups.insert(row[0].get<std::string>());
+  for (const char* g : {"基礎の構造方法・寸法・材料", "部材の寸法・構造方法・材料", "接合部の構造方法", "開口部の形状・寸法"})
+    EXPECT_TRUE(groups.count(g)) << g << " " << table.dump();
+  const auto column = [&] {
+    for (const auto& row : table["result"]["rows"])
+      if (row[0] == "部材の寸法・構造方法・材料" && row[1] == "通し柱") return row;
+    return json();
+  };
+  ASSERT_FALSE(column().is_null()) << table.dump();
+  EXPECT_EQ(column()[3], "未入力");
+  ASSERT_TRUE(call("set_structural_materials", {{"items", {{{"role", "default"}, {"material", "すぎ"}, {"grade", "E70"}}}}})["ok"]);
+  table = call("specification_table", json::object());
+  EXPECT_EQ(column()[3], "入力済み");
+  EXPECT_NE(column()[2].get<std::string>().find("すぎ　E70"), std::string::npos) << column().dump();
+  const auto set = doc::drawingSet(m.document(), {});
+  ASSERT_TRUE(set) << set.error();
+  EXPECT_NE(std::find(set->names.begin(), set->names.end(), std::string("仕様表")), set->names.end());
+  const auto r = call("permit_intake_review", json::object());
+  ASSERT_TRUE(r["ok"]);
+  bool found = false;
+  for (const auto& row : r["result"]["rows"])
+    if (row["form"] == "様式2" && row["kind"] == "仕様表") {
+      found = true;
+      EXPECT_EQ(row["state"], "図面あり") << row.dump();
+    }
+  EXPECT_TRUE(found);
 }

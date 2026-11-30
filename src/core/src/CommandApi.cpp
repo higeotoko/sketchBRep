@@ -3939,6 +3939,15 @@ const std::vector<CommandDef>& commands() {
          return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}, {"given", given},
                      {"csv", doc::tableCsv(t)}};
        }},
+      {"specification_table",
+       "docs/372 (A8-5): 仕様表 (規則第1条の3 表二（一）, 特定木造建築物): the foundation's structure, sizes and material, the "
+       "members' (joints included) sizes, structure and material, and the openings' shape and size, gathered from the "
+       "model and what was given (the same as the drawing set's 仕様表 sheet). Rows, notes and CSV. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) {
+         const auto t = doc::specificationTable(m.document());
+         return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}, {"csv", doc::tableCsv(t)}};
+       }},
       {"set_interior_materials",
        "docs/292: the formaldehyde class (令 20 条の 7, read on e-Gov 2026-11-26) of the interior finish materials, per "
        "material name written exactly as on the rooms' finishes (set_room_finish), as the person gives them (the whole "
@@ -5436,7 +5445,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       name == "preview" || name == "query_objects" || name == "aggregate" || name == "get_changes" ||
       name == "list_openings" || name == "list_materials" || name == "material_at" ||
       name == "placement_parameters" || name == "list_sections" || name == "get_construction_guide" ||
-      name == "get_sun" || name == "get_site_ground_status" || name == "room_opening_inputs" || name == "permit_checks" || name == "permit_intake_review" || name == "ground_level_table" || name == "structural_material_table" || name == "foundation_ground_table" || name == "column_table" || name == "height_study" || name == "interior_area_table" || name == "structural_spec_table" || name == "interior_material_table" || name == "check_drawing_set" || name == "project_outline" || name == "daylight_factor_estimates" ||
+      name == "get_sun" || name == "get_site_ground_status" || name == "room_opening_inputs" || name == "permit_checks" || name == "permit_intake_review" || name == "ground_level_table" || name == "structural_material_table" || name == "foundation_ground_table" || name == "column_table" || name == "height_study" || name == "interior_area_table" || name == "structural_spec_table" || name == "specification_table" || name == "interior_material_table" || name == "check_drawing_set" || name == "project_outline" || name == "daylight_factor_estimates" ||
       name == "fire_compartment_review" || name == "fire_spread_review" || name == "site_height_conditions" || name == "yokohama_height_district_at" || name == "compare_yokohama_height_district" ||
       name == "neighbor_height_at" || name == "north_height_at" || name == "compare_north_height" || name == "compare_neighbor_height" || name == "road_height_datum" || name == "road_height_table_values" || name == "measure_road_building_setback" || name == "compare_road_height_plane" || name == "check_frame" || name == "take_off" || name == "check_wall_quantity" || name == "list_wall_bays" || name == "check_foundation" || name == "check_foundation_supports" || name == "check_structure" || name == "structure_assist") {
     return E::Read;

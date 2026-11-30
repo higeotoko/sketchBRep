@@ -6644,6 +6644,9 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     const auto table = structuralSpecTable(document);
     planned.push_back({table.title, std::nullopt, table, {}});
   }
+  // docs/372 (A8-5): the 仕様表 of a 特定木造建築物, when there is a timber frame or a foundation plan.
+  if (const auto table = specificationTable(document); !table.rows.empty())
+    planned.push_back({table.title, std::nullopt, table, {}});
   if (const auto columns = columnRows(document); !columns.empty()) {
     const auto table = columnTable(columns);
     planned.push_back({table.title, std::nullopt, table, {}});
@@ -6893,6 +6896,86 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
 }
 
 draw::Table structuralMaterialTable(const Document& document) { return materialTableOf(document); }
+
+draw::Table specificationTable(const Document& document) {
+  draw::Table t;
+  t.title = "仕様表";
+  t.headers = {"区分", "事項", "内容", "状態", "詳しくは"};
+  const auto materials = materialTableOf(document);
+  const auto study = foundationGroundStudy(document);
+  bool foundation = false;
+  for (const FoundationRow& r : study.rows)
+    foundation |= r.part != "地盤";
+  if (materials.rows.empty() && !foundation) return t;
+  // 1. The foundation: its rows of the 基礎・地盤説明書 (the ground's own rows stay there).
+  const std::string base = "基礎の構造方法・寸法・材料";
+  if (!foundation)
+    t.rows.push_back({base, "種類", "モデルに基礎の計画がありません（generate_foundation）", "未入力", "基礎・地盤説明書"});
+  for (const FoundationRow& r : study.rows) {
+    if (r.part == "地盤") continue;
+    t.rows.push_back({base, r.part + "　" + r.item, r.value, r.result, "基礎・地盤説明書・基礎断面詳細図"});
+  }
+  // 2. The members: role, section, count, material and grade.
+  const std::string members = "部材の寸法・構造方法・材料";
+  if (materials.rows.empty())
+    t.rows.push_back({members, "木造の部材", "モデルに木造架構の部材がありません", "未入力", "使用構造材料一覧表"});
+  for (const auto& r : materials.rows) {
+    if (r.size() < 5) continue;
+    std::string text = r[1] + " mm　" + r[2] + " 本　" + r[3];
+    if (r[4] != "未入力") text += "　" + r[4];
+    t.rows.push_back({members, r[0], text, r[3] == "未入力" ? "未入力" : "入力済み", "使用構造材料一覧表"});
+  }
+  const StructuralSpecs specs = structuralSpecsOf(document);
+  t.rows.push_back({members, "軸組等の構造方法（令第46条）", specs.frameMethod.empty() ? "未入力" : specs.frameMethod,
+                    specs.frameMethod.empty() ? "未入力" : "入力済み", "構造詳細図（仕様）・耐力壁仕様一覧"});
+  // 3. The joints: as given, and the column hardware from the N-value calculation.
+  const std::string joints = "接合部の構造方法";
+  t.rows.push_back({joints, "継手・仕口の構造方法（令第47条）", specs.joints.empty() ? "未入力" : specs.joints,
+                    specs.joints.empty() ? "未入力" : "入力済み", "構造詳細図（仕様）"});
+  if (!materials.rows.empty()) {
+    std::map<std::string, int> heads, feet;
+    int evaluated = 0, open = 0;
+    if (const auto made = construction::columnNValues(document)) {
+      const nlohmann::json n = nlohmann::json::parse(*made, nullptr, false);
+      if (n.is_object())
+        for (const auto& c : n.value("columns", nlohmann::json::array())) {
+          if (c.value("status", std::string()) != "evaluated") {
+            ++open;
+            continue;
+          }
+          ++evaluated;
+          ++heads[c.value("head", std::string("?"))];
+          ++feet[c.value("foot", std::string("?"))];
+        }
+    }
+    const auto list = [](const std::map<std::string, int>& counts) {
+      std::string s;
+      for (const auto& [mark, n] : counts) s += (s.empty() ? "" : "、") + mark + " " + std::to_string(n);
+      return s.empty() ? std::string("なし") : s;
+    };
+    std::string text = evaluated == 0 ? std::string("求めた柱がありません")
+                                      : "柱頭：" + list(heads) + "／柱脚：" + list(feet) + "（柱 " + std::to_string(evaluated) + " 本）";
+    if (open > 0) text += "。求められない柱 " + std::to_string(open) + " 本";
+    t.rows.push_back({joints, "柱頭・柱脚の接合方法（N値計算）", text,
+                      open > 0 || evaluated == 0 ? "要確認" : "計算値", "柱頭柱脚金物算定表"});
+  }
+  // 4. The openings: one row per mark of the 建具表.
+  const std::string openings = "開口部の形状・寸法";
+  const OpeningSchedule schedule = openingSchedule(document);
+  if (schedule.types.empty()) t.rows.push_back({openings, "開口", "モデルに開口がありません", "", "建具表"});
+  for (const OpeningTypeRow& r : schedule.types) {
+    std::string text = kindName(r.kind) + (r.fitting.empty() ? std::string() : "　" + r.fitting) + "　幅 " + number(r.width, 0) +
+                       " × 高さ " + number(r.height, 0) + " mm　" + std::to_string(r.count) + " か所";
+    t.rows.push_back({openings, r.mark, text, r.mixed ? "要確認" : "", "建具表"});
+  }
+  t.notes = {
+      "建築基準法施行規則 第1条の3 表二（一）の「仕様表」（特定木造建築物）に明示すべき事項（基礎の構造方法・寸法・材料の種別、"
+      "部材（接合部を含む）の寸法・構造方法・材料の種別、開口部の形状・寸法）を、同じモデルから集めた表です"
+      "（https://laws.e-gov.go.jp/law/325M50004000040 、2026-11-30 確認）。",
+      "「詳しくは」の図書に、同じ値とその根拠があります。材料・構造方法は入力した値で、品質や製品の確認はしていません。",
+  };
+  return t;
+}
 
 bool isFloorLevelName(const std::string& name) { return name.size() >= 2 && name.compare(name.size() - 2, 2, "FL") == 0; }
 

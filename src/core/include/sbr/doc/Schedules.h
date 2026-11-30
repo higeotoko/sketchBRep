@@ -626,6 +626,14 @@ draw::View vicinityView(const Document& document, const VicinityMap& map,
 // model has no timber members.
 draw::Table structuralMaterialTable(const Document& document);
 
+// docs/372 (A8-5): 仕様表 (規則第1条の3 表二（一）, 特定木造建築物; e-Gov 2026-11-30, docs/363): the three things it
+// shows (the foundation's structure, sizes and material; the members' (joints included) sizes, structure and
+// material; the openings' shape and size), gathered from the model and what was given: the 基礎・地盤説明書's
+// foundation rows, the 使用構造材料一覧表, the 構造詳細図（仕様）'s 軸組・継手仕口, the 柱頭柱脚金物算定表's hardware and
+// the 建具表. Headers 区分・事項・内容・状態・詳しくは. Empty rows when the model has neither a timber frame nor a
+// foundation plan.
+draw::Table specificationTable(const Document& document);
+
 // docs/292: 使用建築材料表: per 居室 (rooms not marked as not a 居室), the floor, wall and ceiling finishes with
 // the formaldehyde class given per material (Modeler::setInteriorMaterials) and what 令 20 条の 7 says of it.
 // Empty rows when no room has a finish.
