@@ -666,6 +666,9 @@ struct Plan {
   // joint (it bears on one piece, docs/348). The anchor bolts as the MLIT manual 本編 p.122 (図3-41) sets them: on the
   // upper piece (上木) of each joint, 200 mm from it; 200 mm from both end columns of a first-storey bearing wall (its
   // braces); and no more than 2,700 mm apart; here also 200 mm from each end of a run, and never under a column.
+  // The ends: a run ending on a sill that goes on (a T) stops at its face (突き付け); where two runs end together (an
+  // L, the perimeter's corners) the one along X goes through to the outer face and the other stops at it; a free end
+  // goes on half the sill's width, so the end column stands wholly on the sill, not on the grid line's half.
   struct SillRun {
     bool alongX;
     int line, a, b;
@@ -683,15 +686,31 @@ struct Plan {
       const int line = alongX ? j : i, lo = alongX ? std::min(i, u) : std::min(j, v), hi = alongX ? std::max(i, u) : std::max(j, v);
       for (int k = lo; k < hi; ++k) braced.insert({alongX, line, k});
     }
-    const double z = height("sill_top");
+    const double z = height("sill_top"), half = section("sill").width / 2;
+    // How far each end goes past its grid point: +half (through / free), -half (stops at the face of a sill there).
+    const auto endBeyond = [&](const SillRun& r, int k) {
+      const int i = r.alongX ? k : r.line, j = r.alongX ? r.line : k;
+      bool passes = false, ends = false;
+      for (const SillRun& o : runs) {
+        if (o.alongX == r.alongX) continue;
+        const int along = o.alongX ? i : j, across = o.alongX ? j : i;
+        if (across != o.line || along < o.a || along > o.b) continue;
+        if (along > o.a && along < o.b) passes = true;
+        else ends = true;
+      }
+      if (passes) return -half;
+      if (ends) return r.alongX ? half : -half;
+      return half;
+    };
     for (const SillRun& r : runs) {
       const auto pos = [&](int k) { return r.alongX ? x(k) : y(k); };
       const auto point = [&](double t) { return r.alongX ? gp_Pnt(t, y(r.line), z) : gp_Pnt(x(r.line), t, z); };
       std::vector<double> columns;
       for (int k = r.a; k <= r.b; ++k) columns.push_back(pos(k));
       const double first = columns.front(), last = columns.back();
+      const double from = first - endBeyond(r, r.a), to = last + endBeyond(r, r.b);
       std::vector<double> joints;
-      for (double start = first; last - start > stock + 1e-6;) {
+      for (double start = from; to - start > stock + 1e-6;) {
         double joint = -1;
         for (std::size_t k = 1; k + 1 < columns.size(); ++k) {
           const double at = columns[k] + offset;
@@ -701,9 +720,9 @@ struct Plan {
         joints.push_back(joint);
         start = joint;
       }
-      std::vector<double> cuts{first};
+      std::vector<double> cuts{from};
       cuts.insert(cuts.end(), joints.begin(), joints.end());
-      cuts.push_back(last);
+      cuts.push_back(to);
       for (std::size_t n = 0; n + 1 < cuts.size(); ++n)
         member("sill", r.prefix + "/" + std::to_string(n), point(cuts[n]), point(cuts[n + 1]), "sill_top", "sill_top", "基礎・土台");
       for (std::size_t n = 0; n < joints.size(); ++n)
@@ -801,14 +820,14 @@ struct Plan {
     for (SillRun& r : runs)
       r.prefix = std::string("sill/inner/") + (r.alongX ? "y" : "x") + std::to_string(r.line) + "/" + std::to_string(r.a) + "-" +
                  std::to_string(r.b);
+    // docs/362: the perimeter's four sides, corner to corner, with the interior runs, so each end sees the others.
+    runs.push_back({true, full.y0, full.x0, full.x1, "sill/y" + std::to_string(full.y0)});
+    runs.push_back({true, full.y1, full.x0, full.x1, "sill/y" + std::to_string(full.y1)});
+    runs.push_back({false, full.x0, full.y0, full.y1, "sill/x" + std::to_string(full.x0)});
+    runs.push_back({false, full.x1, full.y0, full.y1, "sill/x" + std::to_string(full.x1)});
     sillRuns(runs);
   }
   void floors() {
-    // docs/362: the perimeter's four sides, corner to corner.
-    sillRuns({{true, full.y0, full.x0, full.x1, "sill/y" + std::to_string(full.y0)},
-              {true, full.y1, full.x0, full.x1, "sill/y" + std::to_string(full.y1)},
-              {false, full.x0, full.y0, full.y1, "sill/x" + std::to_string(full.x0)},
-              {false, full.x1, full.y0, full.y1, "sill/x" + std::to_string(full.x1)}});
     interiorSills();
     const double ply =
         data.at("sections")

@@ -51,7 +51,7 @@ std::string attr(const Object& o, const Document& d, const std::string& key) {
   }
   return {};
 }
-struct Sill { ObjectId id; gp_Pnt a, b; double bottom; };
+struct Sill { ObjectId id; gp_Pnt a, b; double bottom; double width = 0; };  // width: the sill's own (docs/362)
 struct PadSite { ObjectId id; gp_Pnt center; double bottom; };
 // An opening through an interior stem of a mat foundation (人通口).
 struct Passage { double x=0, y=0, width=600, height=330; };
@@ -149,7 +149,7 @@ struct Sources {
       need(!bounds.IsVoid(), "土台の形状がありません");
       const double bottom = std::round(bounds.CornerMin().Z()*1e6)/1e6;
       lowest = std::min(lowest, bottom); highest = std::max(highest, bottom);
-      lines.push_back({id, a, b, bottom});
+      lines.push_back({id, a, b, bottom, member->section.width});
       rows.push_back({{"id", id}, {"name", original->name}, {"start", point(a)}, {"end", point(b)},
                      {"sill_bottom_z", bottom}, {"stamp", construction::frameFingerprint(own)}});
     }
@@ -220,24 +220,51 @@ double overlapVolume(const TopoDS_Shape& a,const TopoDS_Shape& b) {
   BRepAlgoAPI_Common common;common.SetArguments(arguments);common.SetTools(tools);common.SetNonDestructive(true);common.Build();
   need(common.IsDone(),"基礎どうしの重なりを確認できません");return std::abs(geom::volume(common.Shape()));
 }
-// A straight run of the given width along a sill axis, its ends extended by half the width.
-Recipe band(const Sill& line, double width, double base, double height) {
+// docs/362: how far a band of the given width goes past one end of its sill. A sill end at (or near) another sill
+// across it, a corner or a T, wherever along that sill's axis it ends (at the axis, at its face, or through to its
+// outer face), takes the band to the far face of that sill's band, so the bands meet flush at the corner and nothing
+// sticks out; a free end (or a joint, end to end with the next piece) takes it past the sill's end by the half of
+// how much wider the band is than the sill. `all` is every sill of the plan, so a subset (the outer runs) still
+// sees the others.
+double reach(const Sill& line, bool atEnd, const std::vector<Sill>& all, double width) {
+  const gp_Vec u(line.a, line.b);
+  if (u.Magnitude() < 1e-9) return width/2;
+  const gp_Dir along(u);
+  const gp_Pnt p = atEnd ? line.b : line.a;
+  const gp_Vec out = gp_Vec(along) * (atEnd ? 1.0 : -1.0);
+  double best = 1e300, beyond = 0;
+  for (const auto& other : all) {
+    if (other.id == line.id) continue;  // itself (a subset holds copies)
+    const gp_Vec v(other.a, other.b); const double length = v.Magnitude();
+    if (length < 1e-9 || std::abs(gp_Vec(along).Dot(v / length)) > 1e-6) continue;
+    const gp_Vec rel(other.a, gp_Pnt(p.X(), p.Y(), other.a.Z()));
+    const double d = rel.Dot(out), t = rel.Dot(v / length);
+    const double reachOf = std::max(line.width, other.width) / 2 + 1;
+    if (std::abs(d) > reachOf || t < -other.width/2 - 1 || t > length + other.width/2 + 1) continue;
+    if (std::abs(d) < best) { best = std::abs(d); beyond = d; }
+  }
+  if (best < 1e299) return width/2 - beyond;
+  return std::max(width - line.width, 0.0) / 2;
+}
+// A straight run of the given width along a sill axis, its ends extended as reach() says.
+Recipe band(const Sill& line, double width, double base, double height, const std::vector<Sill>& all) {
   const gp_Dir along(gp_Vec(line.a, line.b)), normal = gp::DZ().Crossed(along);
-  auto origin = line.a.Translated(-gp_Vec(along)*(width/2)-gp_Vec(normal)*(width/2)); origin.SetZ(base);
+  const double before = reach(line, false, all, width), after = reach(line, true, all, width);
+  auto origin = line.a.Translated(-gp_Vec(along)*before-gp_Vec(normal)*(width/2)); origin.SetZ(base);
   geom::SketchPlane plane; plane.origin=origin; plane.normal=gp::DZ(); plane.xDir=along;
-  Recipe recipe; recipe.base=RectangleProfile{plane, line.a.Distance(line.b)+width, width};
+  Recipe recipe; recipe.base=RectangleProfile{plane, line.a.Distance(line.b)+before+after, width};
   recipe.modifiers.push_back(ExtrudeOp{height});
   return recipe;
 }
 BooleanOperand operand(Recipe recipe) {
   BooleanOperand o; o.recipe=std::make_shared<Recipe>(std::move(recipe)); return o;
 }
-Recipe unionOf(const std::vector<Sill>& lines, double width, double base, double height) {
+Recipe unionOf(const std::vector<Sill>& lines, double width, double base, double height, const std::vector<Sill>& all) {
   BooleanFeature unioned; unioned.kind = BooleanKind::Union;
-  for (const auto& line : lines) unioned.operands.push_back(operand(band(line, width, base, height)));
+  for (const auto& line : lines) unioned.operands.push_back(operand(band(line, width, base, height, all)));
   return unioned.operands.size()==1 ? *unioned.operands[0].recipe : Recipe{unioned,{}};
 }
-Recipe unionOf(const Sources& plan, double width, double base, double height) { return unionOf(plan.lines, width, base, height); }
+Recipe unionOf(const Sources& plan, double width, double base, double height) { return unionOf(plan.lines, width, base, height, plan.lines); }
 double stemBase(const Sources& plan) { return plan.top-plan.stemHeight; }
 Object part(const Document& d, const ObjectId& root, const std::string& kind, const std::string& name, Recipe recipe) {
   Object o; o.id=generateObjectId(); o.parent=root; o.layer="基礎・土台"; o.name=name;
@@ -321,7 +348,7 @@ std::optional<Object> edges(const Document& d, const Sources& plan, const Object
   need(!outer.empty(), "外周の立上りを読み取れません");
   const double base = stemBase(plan)-plan.slabThickness-plan.edgeDepth;
   return part(d, root, "foundation_edge_footing", "べた基礎 外周の根入れ部（計画）",
-              unionOf(outer, plan.edgeWidth, base, plan.edgeDepth));
+              unionOf(outer, plan.edgeWidth, base, plan.edgeDepth, plan.lines));
 }
 // 地中梁 (ground beams): a band under each interior stem below the slab bottom. It is
 // clipped to the slab outline (nothing sticks out of the house) and the outer edge
@@ -333,7 +360,7 @@ std::optional<Object> groundBeams(const Document& d, const Sources& plan, const 
   if (inner.empty()) return std::nullopt;
   const double slabBottom = stemBase(plan)-plan.slabThickness, base = slabBottom-plan.innerDepth;
   BooleanFeature clipped; clipped.kind=BooleanKind::Intersect;
-  clipped.operands.push_back(operand(unionOf(inner, plan.innerWidth, base, plan.innerDepth)));
+  clipped.operands.push_back(operand(unionOf(inner, plan.innerWidth, base, plan.innerDepth, plan.lines)));
   {
     std::vector<gp_Pnt> points; for (auto p : loop) { p.SetZ(base); points.push_back(p); }
     Recipe prism; prism.base=PolygonProfile{points}; prism.modifiers.push_back(ExtrudeOp{plan.innerDepth});
@@ -343,7 +370,7 @@ std::optional<Object> groundBeams(const Document& d, const Sources& plan, const 
   if (plan.edgeDepth > 0) {
     BooleanFeature cut; cut.kind=BooleanKind::Subtract;
     cut.operands.push_back(operand(std::move(beams)));
-    cut.operands.push_back(operand(unionOf(outer, plan.edgeWidth, slabBottom-plan.edgeDepth, plan.edgeDepth)));
+    cut.operands.push_back(operand(unionOf(outer, plan.edgeWidth, slabBottom-plan.edgeDepth, plan.edgeDepth, plan.lines)));
     beams=Recipe{cut,{}};
   }
   return part(d, root, "foundation_ground_beam", "べた基礎 内部の地中梁（計画）", std::move(beams));
@@ -385,7 +412,7 @@ Object matStems(const Document& d, const Sources& plan, const ObjectId& root, co
       const bool collinear=other.IsParallel(gp_Vec(best->a,best->b),1e-9) &&
                            gp_Vec(best->a,line.a).Crossed(gp_Vec(along)).Magnitude()<1e-6;
       if (collinear) continue;
-      Object crossing; crossing.recipe=band(line, plan.stemWidth, stemBase(plan), plan.stemHeight);
+      Object crossing; crossing.recipe=band(line, plan.stemWidth, stemBase(plan), plan.stemHeight, plan.lines);
       const auto made=rebuild(crossing,d.regenContext()); need(made.ok(),made.message());
       need(overlapVolume(probe.shape,crossing.shape)<=.001,"人通口が立上りの交差部にかかります。位置か幅を変えてください");
     }

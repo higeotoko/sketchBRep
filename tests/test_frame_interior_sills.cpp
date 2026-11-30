@@ -276,3 +276,23 @@ TEST_F(FrameInteriorSills, LongRunsAreJointedBesideColumnsAndBoltedAsTheManualSe
   EXPECT_EQ(short3000, 2);  // 2,880 and 5,610
   EXPECT_NE(refused({{"sill_joint_offset_mm", 700}}).find("sill_joint_offset_mm"), std::string::npos);
 }
+
+// docs/362: at the corners (L), at a T and at a free end every column stands wholly on one sill, and the foundation
+// bands meet flush (a 2-storey frame, its through columns on the corners; an interior run ending on the perimeter).
+TEST_F(FrameInteriorSills, CornerTeeAndFreeEndColumnsStandWhollyOnOneSill) {
+  const auto made = frame({{"x_bays", 8}, {"storeys", 2}, {"interior_sills", {{{"from", {0, 2}}, {"to", {6, 2}}}}}});
+  const std::string id = made["frame"];
+  ASSERT_TRUE(m.generateFoundation(json{{"inputs", {{"frame", id}}}}.dump()));
+  const auto r = construction::foundationSupports(m.document());
+  ASSERT_TRUE(r) << r.error();
+  const json report = json::parse(*r);
+  int columns = 0;
+  for (const auto& row : report.at("rows")) {
+    const std::string role = row.value("role", std::string());
+    if (role != "column" && role != "through_column") continue;
+    if (row["bottom_z"].is_null() || !row.value("reason", std::string()).empty()) continue;  // upper-floor columns
+    ++columns;
+    EXPECT_EQ(row["status"], "detected") << row.value("name", std::string());
+  }
+  EXPECT_GT(columns, 20);
+}
