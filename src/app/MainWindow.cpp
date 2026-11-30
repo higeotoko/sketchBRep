@@ -7983,6 +7983,8 @@ void MainWindow::showPermitWorkflow() {
       case Action::FireSpread: showFireSpreadReview(); break;
       case Action::FireCompartment: showFireCompartmentReview(); break;
       case Action::Equipment: trigger("equipmentAction"); break;      // docs/226
+      case Action::StructureInputs: showStructureInputsDialog(target.toInt()); break;  // docs/367
+      case Action::Device: chooseDevice(target.toStdString()); break;               // docs/367
       case Action::SavedRoad:
         setSelection({});
         [[fallthrough]];

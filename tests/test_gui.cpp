@@ -845,7 +845,21 @@ void GuiPhase1::permitWorkflowShowsRoomAndOpeningInputs() {
   auto* edit = dock->findChild<QPushButton*>(QStringLiteral("permitWorkflowEdit"));
   QVERIFY(phases && checks && details && edit);
   phases->setCurrentRow(3);
-  QCOMPARE(checks->topLevelItemCount(), 6);  // docs/205: and the daylight factors worked out
+  QCOMPARE(checks->topLevelItemCount(), 7);  // docs/205: and the daylight factors worked out; docs/367: the interior materials
+  // docs/367 (U2): the interior materials' row opens the structure inputs on its tab.
+  QCOMPARE(checks->topLevelItem(6)->text(0), QStringLiteral("内装材のホルムアルデヒドの区分"));
+  QCOMPARE(checks->topLevelItem(6)->text(1), QStringLiteral("未入力"));
+  checks->setCurrentItem(checks->topLevelItem(6));
+  int openedTab = -1;
+  QTimer::singleShot(100, &f.window, [&openedTab] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    if (auto* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("structureInputsTabs"))) openedTab = tabs->currentIndex();
+    dialog->reject();
+  });
+  edit->click();
+  QTRY_COMPARE(openedTab, 1);
+  checks->setCurrentItem(checks->topLevelItem(0));
   QCOMPARE(checks->topLevelItem(0)->text(1), QStringLiteral("入力不足"));
   QVERIFY(details->text().contains(QStringLiteral("開口候補 1件")));
   QVERIFY(details->text().contains(QStringLiteral("1600 × 1200 mm")));

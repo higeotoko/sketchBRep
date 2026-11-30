@@ -21,6 +21,9 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/Modeler.h"
 
 namespace sbr::app {
 namespace {
@@ -346,6 +349,14 @@ void PermitWorkflowPanel::readRoomOpeningChecks() {
                  "入れた有効換気量（AI の set_room_ventilation）と比べます（施行令 第 20 条の 8、e-Gov 2026-11-21 確認）。"
                  "給排気の経路、1台で複数の室をまかなう時の合計、機器の資料は見ていません。")
           .arg(mechanicalOff).arg(mechanicalOpen), {}, Action::None, mechanicalOff + mechanicalOpen > 0});
+  {
+    // docs/367 (U2): the interior materials' formaldehyde class (令20条の7), given on the structure inputs' tab.
+    const auto given = doc::Modeler::interiorMaterialsOf(document_);
+    rows_.push_back({translated("内装材のホルムアルデヒドの区分"), given.empty() ? translated("未入力") : translated("入力済み"),
+                     given.empty() ? translated("室の仕上げに書いた材料ごとに、第一種〜第三種・規制対象外を入れます（使用建築材料表）。")
+                                   : translated("区分を入れた材料 %1。使用建築材料表に出ます。").arg(given.size()),
+                     translated("内装材の区分を入力"), Action::StructureInputs, given.empty(), QStringLiteral("1")});
+  }
 }
 
 // docs/194, 197-201: stages 2 (通り芯), 3 (平面), 5 (階段), 6 (屋根・庇・バルコニー), 7 (耐力壁), 8 (基礎), 9 (省エネ・設備) and 10 (立面・断面) from the model (doc::permit*Checks).
@@ -405,6 +416,15 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
                        needsNorth ? Action::North : Action::HeightDistrict});
       continue;
     }
+    // docs/367 (U2): the devices' rows put the device tool in hand, with their kind.
+    if (stage == 3 && (c.item == "住宅用防災機器" || c.item == "給気口・排気機の位置" || c.item == "火を使用する設備器具")) {
+      const QString kind = c.item == "住宅用防災機器"       ? QStringLiteral("smoke_detector")
+                           : c.item == "給気口・排気機の位置" ? QStringLiteral("supply_vent")
+                                                                : QStringLiteral("cooking_appliance");
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("機器を置く"), Action::Device, c.attention, kind});
+      continue;
+    }
     if (stage == 9 && c.item == "適用ルート・地域") {  // docs/215: opens its dialog
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("適用ルート・地域を入力"), Action::EnergyRoute, c.attention});
@@ -418,6 +438,24 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
     rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                      select ? translated("モデルで %1 個を選択").arg(ids.size()) : QString(),
                      select ? Action::SelectObjects : Action::None, c.attention, ids.join(QLatin1Char('\n'))});
+  }
+  // docs/367 (U2): the structure's inputs on the screen: materials and specifications at stage 7, the ground at 8.
+  if (stage == 7) {
+    const auto materials = doc::Modeler::structuralMaterialsOf(document_);
+    const auto specs = doc::structuralSpecsOf(document_);
+    rows_.push_back({translated("使用構造材料"), materials.empty() ? translated("未入力") : translated("入力済み"),
+                     translated("部材ごとの樹種・等級・規格（使用構造材料一覧表）。"), translated("使用構造材料を入力"),
+                     Action::StructureInputs, materials.empty(), QStringLiteral("0")});
+    rows_.push_back({translated("構造の仕様（屋根ふき材・軸組・継手仕口・防腐防蟻）"),
+                     specs.empty() ? translated("未入力") : translated("入力済み"),
+                     translated("構造詳細図（仕様）に書く事（令39・46・47・49条）。"), translated("構造の仕様を入力"),
+                     Action::StructureInputs, specs.empty(), QStringLiteral("3")});
+  }
+  if (stage == 8) {
+    const auto ground = doc::foundationGroundOf(document_);
+    rows_.push_back({translated("地盤調査の結果"), ground.empty() ? translated("未入力") : translated("入力済み"),
+                     translated("調査の方法・長期許容応力度・地盤改良など（基礎・地盤説明書）。"), translated("地盤の資料を入力"),
+                     Action::StructureInputs, ground.empty(), QStringLiteral("2")});
   }
   if (stage == 10 && std::none_of(checks.begin(), checks.end(), [](const auto& c) { return c.item == "延焼ライン・外壁開口部"; }))
     rows_.push_back({translated("延焼ライン・外壁開口部"), translated("確認"),
