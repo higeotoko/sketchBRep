@@ -12921,7 +12921,7 @@ void GuiPhase1::timberInteriorSillsFromDialog() {
   const auto inputs=json::parse(group.constructionFrame).at("inputs");
   QCOMPARE(inputs.at("interior_sills").size(),std::size_t(1));
   QVERIFY(inputs.at("sills_under_braces").get<bool>());
-  QCOMPARE(sills(),before+4+1);  // the run (4 bays) and the bay under the interior brace
+  QCOMPARE(sills(),before+1+1);  // docs/362: the run (4 bays, one piece within the stock) and the one under the interior brace
   // Reopening shows the stored run and the option.
   seen=false;
   QTimer::singleShot(100,[&] {
