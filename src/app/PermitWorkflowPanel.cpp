@@ -349,6 +349,14 @@ void PermitWorkflowPanel::readRoomOpeningChecks() {
                  "入れた有効換気量（AI の set_room_ventilation）と比べます（施行令 第 20 条の 8、e-Gov 2026-11-21 確認）。"
                  "給排気の経路、1台で複数の室をまかなう時の合計、機器の資料は見ていません。")
           .arg(mechanicalOff).arg(mechanicalOpen), {}, Action::None, mechanicalOff + mechanicalOpen > 0});
+  // docs/368 (A7): the Order's rows for the rooms (令21条 天井の高さ、内装制限、令117条 避難施設の規定).
+  for (const doc::PermitCheck& c : doc::permitRoomLawChecks(document_)) {
+    QStringList ids;
+    for (const auto& id : c.targets) ids << QString::fromStdString(id);
+    rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                     ids.isEmpty() ? QString() : translated("モデルで %1 室を選択").arg(ids.size()),
+                     ids.isEmpty() ? Action::None : Action::SelectObjects, c.attention, ids.join(QLatin1Char('\n'))});
+  }
   {
     // docs/367 (U2): the interior materials' formaldehyde class (令20条の7), given on the structure inputs' tab.
     const auto given = doc::Modeler::interiorMaterialsOf(document_);

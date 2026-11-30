@@ -1351,6 +1351,7 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
       addOpen(report.value("unassessed_supports", nlohmann::json::array()));
     }
   }
+  out.push_back(permitFloorHeightCheck(document));  // docs/368
   std::string list;
   for (const auto& u : open) list += (list.empty() ? "" : "、") + u;
   out.push_back({"まだ確かめていない事", "未評価",
@@ -4350,7 +4351,150 @@ std::vector<PermitCheck> permitRoomChecks(const Document& document) {
   if (data.rooms.empty()) out.push_back({"居室", "未入力", "室がありません。", {}, true});
   if (!data.unmatched.empty())
     out.push_back({"室に入らない開口", "要確認", std::to_string(data.unmatched.size()) + " 個の開口が、どの室にも入りません。", {}, true});
+  for (auto& c : permitRoomLawChecks(document)) out.push_back(std::move(c));  // docs/368
   return out;
+}
+
+namespace {
+// The storeys' floor levels ("1FL", "2FL" ...), low to high.
+std::vector<FloorLevel> floorLevels(const Document& document) {
+  std::vector<FloorLevel> out;
+  for (const FloorLevel& l : document.settings().levels)
+    if (l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0) out.push_back(l);
+  std::sort(out.begin(), out.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
+  return out;
+}
+bool isHouse(const Document& document) {
+  const auto outline = projectOutline(document);
+  const auto use = outline.find("main_use");
+  return use != outline.end() && use->second.find("住宅") != std::string::npos;
+}
+}  // namespace
+
+std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
+  std::vector<PermitCheck> out;
+  const auto rooms = roomSchedule(document).rows;
+  const auto habitable = [](const RoomRow& r) { return r.daylightKind == "dwelling" || r.daylightKind == "other"; };
+  // 令21条: 2.1 m or more, from the floor (the average where it differs).
+  {
+    std::string low, missing;
+    std::vector<ObjectId> ids;
+    int count = 0;
+    for (const RoomRow& r : rooms) {
+      if (!habitable(r)) continue;
+      ++count;
+      if (r.ceilingHeight <= 0) {
+        missing += (missing.empty() ? "" : "、") + r.name;
+        ids.push_back(r.id);
+      } else if (r.ceilingHeight < 2100 - 1e-6) {
+        low += (low.empty() ? "" : "、") + r.name + "（" + std::to_string(std::llround(r.ceilingHeight)) + " mm）";
+        ids.push_back(r.id);
+      }
+    }
+    const std::string state = count == 0 ? "未入力" : !low.empty() ? "規定外" : !missing.empty() ? "未入力" : "参考値内";
+    std::string details = count == 0 ? "居室（採光の区分を住宅等の居室・その他の居室にした室）がありません。"
+                                     : "居室 " + std::to_string(count) + " 室の天井の高さを 2.1 m 以上と照らしました。";
+    if (!low.empty()) details += "\n2.1 m 未満：" + low;
+    if (!missing.empty()) details += "\n天井高の入力が無い室：" + missing;
+    details += "\n一室で天井の高さが違う所（勾配天井など）は平均の高さによります。ここでは室に入れた天井高を使っています（令第21条、e-Gov 2026-11-30 確認）。";
+    out.push_back({"居室の天井の高さ", state, details, ids, state != "参考値内"});
+  }
+  // 令128条の4第4項・第128条の5第6項: a house of 2 or more storeys: a room with fire (こんろ…) below its top floor.
+  {
+    const auto floors = floorLevels(document);
+    const bool house = isHouse(document);
+    std::string list;
+    std::vector<ObjectId> ids;
+    if (house && floors.size() >= 2) {
+      const std::string top = floors.back().name;
+      for (const VentilationPathRow& v : ventilationPaths(document)) {
+        if (!v.cooking || v.level == top) continue;
+        ids.push_back(v.room);
+        std::string finishes;
+        for (const RoomRow& r : rooms)
+          if (r.id == v.room) finishes = "壁 " + (r.wall.empty() ? std::string("未入力") : r.wall) + "／天井 " +
+                                         (r.ceiling.empty() ? std::string("未入力") : r.ceiling);
+        list += "\n・" + v.level + " " + v.name + "：" + finishes;
+      }
+    }
+    if (!house) {
+      out.push_back({"内装制限（火を使用する室）", "未評価",
+                     "主要用途が住宅でない時は、令第128条の4第1〜4項の用途・規模で決まります。ここでは住宅だけを照らします。", {}, true});
+    } else if (floors.size() < 2) {
+      out.push_back({"内装制限（火を使用する室）", "対象外", "階数が1の住宅は、令第128条の4第4項の対象になりません。", {}});
+    } else if (ids.empty()) {
+      out.push_back({"内装制限（火を使用する室）", "対象外",
+                     "最上階以外の階に、こんろ等（火を使用する設備器具）を置いた室がありません（令第128条の4第4項）。", {}});
+    } else {
+      out.push_back({"内装制限（火を使用する室）", "要確認",
+                     "階数が2以上の住宅の最上階以外の階にある、火を使用する室：" + list +
+                         "\n壁と天井の室内に面する部分を準不燃材料にします（令第128条の5第6項・第1項第2号）。仕上げの材料が準不燃材料かは、"
+                         "材料の防火の性能の入力が無いので照らしていません。特定主要構造部を耐火構造とした建築物の除外、第7項の大臣の定めによる"
+                         "緩和も見ていません（e-Gov 2026-11-30 確認）。",
+                     ids, true});
+    }
+  }
+  // 令117条: the evacuation section (令126条 the handrails of balconies on the 2nd floor or above ...) applies only to
+  // 法別表第1 (い)(1)-(4) buildings, 3 storeys or more, a floor with a 居室 without windows of 1/20 for daylight
+  // (令116条の2第1項第1号), or over 1,000 m².
+  {
+    const auto floors = floorLevels(document);
+    const double total = areaTable(document).legalTotal / 1e6;
+    const bool house = isHouse(document);
+    std::string windowless;
+    for (const RoomOpeningInput& entry : roomOpeningInputs(document).rooms) {
+      if (!habitable(entry.room)) continue;
+      const RoomDaylightCheck c = roomDaylightCheck(entry);
+      if (c.daylightState != "参考値内") windowless += (windowless.empty() ? "" : "、") + entry.room.name;
+    }
+    std::vector<std::string> reasons;
+    if (!house) reasons.push_back("主要用途が住宅でない（特殊建築物かを確かめる）");
+    if (floors.size() >= 3) reasons.push_back("階数 " + std::to_string(floors.size()));
+    if (total > 1000) reasons.push_back("延べ面積 1,000 m² 超");
+    char area[64];
+    std::snprintf(area, sizeof area, "%.2f", total);
+    if (reasons.empty() && windowless.empty()) {
+      out.push_back({"避難施設の規定（令第5章第2節）", "対象外",
+                     "住宅・階数 " + std::to_string(floors.size()) + "・延べ面積 " + area +
+                         " m²・どの居室も採光が参考値内（床面積の1/20以上の窓あり）なので、令第117条により第5章第2節（廊下・階段・"
+                         "屋上広場等の手すり 令第126条など）は当たりません（e-Gov 2026-11-30 確認）。",
+                     {}});
+    } else {
+      std::string why;
+      for (const auto& r : reasons) why += (why.empty() ? "" : "、") + r;
+      if (!windowless.empty())
+        why += std::string(why.empty() ? "" : "、") + "採光が参考値内でない居室（床面積の1/20以上の窓があるかを確かめる）：" + windowless;
+      out.push_back({"避難施設の規定（令第5章第2節）", "要確認",
+                     "令第117条で当たるかもしれません：" + why +
+                         "。当たる時は、2階以上のバルコニー等の周りに高さ 1.1 m 以上の手すり壁・さく・金網（令第126条）などを照らします。",
+                     {}, true});
+    }
+  }
+  return out;
+}
+
+PermitCheck permitFloorHeightCheck(const Document& document) {
+  const auto floors = floorLevels(document);
+  const FloorLevel* gl = nullptr;
+  for (const FloorLevel& l : document.settings().levels)
+    if (l.name == "GL") gl = &l;
+  bool slab = false;
+  for (const Object& o : document.objects())
+    if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "foundation_slab") slab = true;
+  const std::string law = "（令第22条、e-Gov 2026-11-30 確認）";
+  if (slab)
+    return {"最下階の居室の床の高さ・防湿", "対象外",
+            "床下をコンクリートで覆うべた基礎なので、床の高さ 45 cm・換気孔の規定は当たりません" + law + "。", {}};
+  if (floors.empty() || !gl)
+    return {"最下階の居室の床の高さ・防湿", "未入力", "レベル「GL」と「1FL」から床の高さを照らします" + law + "。", {}, true};
+  const double height = floors.front().elevation - gl->elevation;
+  const bool ok = height >= 450 - 1e-6;
+  return {"最下階の居室の床の高さ・防湿", ok ? "要確認" : "規定外",
+          "木造の床：" + floors.front().name + " は GL から " + std::to_string(std::llround(height)) + " mm（直下の地面から床の上面まで " +
+              (ok ? "45 cm 以上" : "45 cm 未満") +
+              "。直下の地面は GL として照らしました）。\n外壁の床下部分の換気孔（壁の長さ 5 m 以下ごとに 300 cm² 以上、ねずみの侵入を防ぐ"
+              "設備）は、モデルに無いので照らしていません。基礎の図・仕様（換気孔または基礎パッキン）で確かめます" + law + "。",
+          {}, true};
 }
 
 std::vector<PermitCheck> permitChecks(const Document& document, int stage) {

@@ -414,6 +414,12 @@ std::vector<PermitCheck> permitOutputChecks(const Document& document);
 // form, and every stage 1-12 through one door.
 std::vector<PermitCheck> permitSiteChecks(const Document& document);
 std::vector<PermitCheck> permitRoomChecks(const Document& document);
+// docs/368 (A7): the rooms' rows of the Order read on e-Gov 2026-11-30: the 居室's ceiling height (令21条), the
+// interior finish of a room using fire below the top floor of a house (令128条の4第4項・第128条の5第6項), and
+// whether the evacuation section (第5章第2節: 令126条 the handrails...) applies at all (令117条). Stage 4.
+std::vector<PermitCheck> permitRoomLawChecks(const Document& document);
+// docs/368 (A7-2): the lowest 居室's wooden floor: its height over the ground and the vents under it (令22条). Stage 8.
+PermitCheck permitFloorHeightCheck(const Document& document);
 std::vector<PermitCheck> permitChecks(const Document& document, int stage);
 // docs/212: what a person's mark on a stage means now. The mark keeps a fingerprint of the rows
 // they saw (item, state, details, targets); when the rows read from the model differ, the stage

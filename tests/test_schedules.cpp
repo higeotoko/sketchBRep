@@ -5964,3 +5964,62 @@ TEST_F(Schedules, RoadSlantGivenAtTheRoadsLevelIsAskedAbout) {
   ok("set_height_study", {{"ground_z", 0}, {"road", {{"edge_z", 7500}, {"slope", 1.25}, {"width_m", 6}, {"distance_m", 20}, {"setback_m", 0}}}});
   EXPECT_TRUE(asked().is_null());
 }
+
+// docs/368 (A7): the Order's rows read on e-Gov 2026-11-30. A house of two storeys with a 居室 on the first floor:
+// its ceiling height (令21条: 2.1 m), the fire-using room below the top floor (令128条の4第4項: interior finish),
+// the evacuation section not applying (令117条) and the lowest wooden floor's height over GL (令22条).
+TEST_F(Schedules, OrderRowsForRoomsAndTheLowestFloor) {
+  const auto row = [](const std::vector<sbr::doc::PermitCheck>& rows, const std::string& item) {
+    for (const auto& r : rows)
+      if (r.item == item) return r;
+    return sbr::doc::PermitCheck{};
+  };
+  ASSERT_TRUE(modeler.setProjectOutline({{"main_use", "一戸建ての住宅"}}));
+  ASSERT_TRUE(modeler.setLevels({{"", "GL", -600}, {"", "1FL", 0}, {"", "2FL", 3000}}));
+  ok("set_room_daylight", {{"id", room}, {"kind", "dwelling"}});
+  auto rows = sbr::doc::permitRoomLawChecks(modeler.document());
+  EXPECT_EQ(row(rows, "居室の天井の高さ").state, "未入力");
+  sbr::doc::RoomFinish finish;
+  finish.use = "居間";
+  finish.ceilingHeight = 2000;
+  finish.wall = "ビニルクロス";
+  finish.ceiling = "ビニルクロス";
+  ASSERT_TRUE(modeler.setRoomFinish(room, finish));
+  rows = sbr::doc::permitRoomLawChecks(modeler.document());
+  EXPECT_EQ(row(rows, "居室の天井の高さ").state, "規定外");
+  EXPECT_NE(row(rows, "居室の天井の高さ").details.find("2000 mm"), std::string::npos);
+  finish.ceilingHeight = 2400;
+  ASSERT_TRUE(modeler.setRoomFinish(room, finish));
+  rows = sbr::doc::permitRoomLawChecks(modeler.document());
+  EXPECT_EQ(row(rows, "居室の天井の高さ").state, "参考値内");
+  // No cooking appliance yet: not concerned; one in the 1st-floor room: its wall and ceiling to be 準不燃材料.
+  EXPECT_EQ(row(rows, "内装制限（火を使用する室）").state, "対象外");
+  ASSERT_TRUE(modeler.placeDevice("cooking_appliance", gp_Pnt(2000, 3000, 850), std::nullopt, "ガスこんろ 都市ガス 10.78kW"));
+  rows = sbr::doc::permitRoomLawChecks(modeler.document());
+  const auto fire = row(rows, "内装制限（火を使用する室）");
+  EXPECT_EQ(fire.state, "要確認");
+  EXPECT_NE(fire.details.find("準不燃材料"), std::string::npos);
+  EXPECT_NE(fire.details.find("ビニルクロス"), std::string::npos);
+  // A one-storey house: not concerned.
+  ASSERT_TRUE(modeler.setLevels({{"", "GL", -600}, {"", "1FL", 0}}));
+  EXPECT_EQ(row(sbr::doc::permitRoomLawChecks(modeler.document()), "内装制限（火を使用する室）").state, "対象外");
+  ASSERT_TRUE(modeler.setLevels({{"", "GL", -600}, {"", "1FL", 0}, {"", "2FL", 3000}}));
+  // 令117条: the evacuation section applies to none of it here (or asks why when a 居室's daylight is not settled).
+  const auto evacuation = row(sbr::doc::permitRoomLawChecks(modeler.document()), "避難施設の規定（令第5章第2節）");
+  EXPECT_TRUE(evacuation.state == "対象外" || evacuation.state == "要確認") << evacuation.state;
+  // 令22条: 600 mm over GL (no mat foundation): over 45 cm, the vents left to be checked; 300 mm: under.
+  auto floor = sbr::doc::permitFloorHeightCheck(modeler.document());
+  EXPECT_EQ(floor.state, "要確認");
+  EXPECT_NE(floor.details.find("600 mm"), std::string::npos);
+  ASSERT_TRUE(modeler.setLevels({{"", "GL", -300}, {"", "1FL", 0}, {"", "2FL", 3000}}));
+  EXPECT_EQ(sbr::doc::permitFloorHeightCheck(modeler.document()).state, "規定外");
+  // In stage 4 and 8 of permit_checks.
+  bool inStage4 = false;
+  const json stage4 = ok("permit_checks", {{"stage", 4}});
+  for (const auto& r : stage4["rows"]) inStage4 = inStage4 || r["item"] == "居室の天井の高さ";
+  EXPECT_TRUE(inStage4);
+  bool inStage8 = false;
+  const json stage8 = ok("permit_checks", {{"stage", 8}});
+  for (const auto& r : stage8["rows"]) inStage8 = inStage8 || r["item"] == "最下階の居室の床の高さ・防湿";
+  EXPECT_TRUE(inStage8);
+}
