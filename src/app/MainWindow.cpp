@@ -1125,6 +1125,9 @@ void MainWindow::buildUi() {
   connect(panel_, &PropertiesPanel::openingPerformanceRequested, this, [this](const doc::ObjectId& id, int index) {
     QTimer::singleShot(0, this, [this, id, index] { showOpeningPerformanceDialog(id, index); });
   });
+  connect(panel_, &PropertiesPanel::openingFireRequested, this, [this](const doc::ObjectId& id, int index) {
+    QTimer::singleShot(0, this, [this, id, index] { showOpeningFireDialog(id, index); });  // docs/367
+  });
   connect(panel_, &PropertiesPanel::openingVerandaEdited, this, [this](const doc::ObjectId& id, int index, bool veranda) {
     QTimer::singleShot(0, this, [this, id, index, veranda] {
       if (index < 1) return;
@@ -9953,6 +9956,60 @@ void MainWindow::showInsulationDialog() {
 }
 
 // docs/215: one opening's heat transmittance, glass and source (docs/210).
+void MainWindow::showOpeningFireDialog(const doc::ObjectId& host, int index) {
+  if (index < 1) return;
+  const doc::OpeningSchedule schedule = doc::openingSchedule(modeler_.document());
+  const doc::OpeningRow* row = nullptr;
+  for (const auto& r : schedule.rows)
+    if (r.host == host && static_cast<int>(r.index) == index) row = &r;
+  QDialog dialog(this);
+  dialog.setObjectName(QStringLiteral("openingFireDialog"));
+  dialog.setWindowTitle(tr("防火設備（開口 %1）").arg(index));
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* explain = new QLabel(tr("延焼のおそれのある部分の開口などを防火設備にする時に入れます。製品の仕様と、認定番号（または従う告示）、"
+                                "資料（カタログ・認定書）。要るかどうか・認定が正しいかは、ここでは判断しません。仕様を空にすると外します。"));
+  explain->setWordWrap(true);
+  layout->addWidget(explain);
+  auto* form = new QFormLayout;
+  layout->addLayout(form);
+  auto* spec = new QLineEdit(row ? QString::fromStdString(row->fireSpec) : QString());
+  spec->setObjectName(QStringLiteral("openingFireSpec"));
+  spec->setMaxLength(180);
+  spec->setPlaceholderText(tr("例：アルミサッシ＋複層ガラス A12（網入厚6.8含）"));
+  auto* certification = new QLineEdit(row ? QString::fromStdString(row->fireCertification) : QString());
+  certification->setObjectName(QStringLiteral("openingFireCertification"));
+  certification->setMaxLength(120);
+  certification->setPlaceholderText(tr("認定番号、または従う告示"));
+  auto* source = new QLineEdit(row ? QString::fromStdString(row->fireSource) : QString());
+  source->setObjectName(QStringLiteral("openingFireSource"));
+  source->setMaxLength(300);
+  source->setPlaceholderText(tr("カタログ・認定書など（仕様を入れた時は必須）"));
+  form->addRow(tr("仕様"), spec);
+  form->addRow(tr("認定番号・告示"), certification);
+  form->addRow(tr("資料"), source);
+  auto* message = new QLabel;
+  message->setObjectName(QStringLiteral("openingFireMessage"));
+  message->setWordWrap(true);
+  layout->addWidget(message);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  layout->addWidget(buttons);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+    const Status s = modeler_.setOpeningFireEquipment(host, {static_cast<std::size_t>(index)}, spec->text().trimmed().toStdString(),
+                                                      certification->text().trimmed().toStdString(),
+                                                      source->text().trimmed().toStdString());
+    if (!s) {
+      message->setText(userMessage(QString::fromStdString(s.message())));
+      return;
+    }
+    dialog.accept();
+  });
+  if (dialog.exec() != QDialog::Accepted) return;
+  setStatus(spec->text().trimmed().isEmpty() ? tr("開口 %1 の防火設備を外しました（Ctrl+Z で戻せます）").arg(index)
+                                             : tr("開口 %1 を防火設備にしました（Ctrl+Z で戻せます）").arg(index));
+  refreshPanels();
+}
+
 void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int index) {
   if (index < 1) return;
   const doc::OpeningRow* row = nullptr;

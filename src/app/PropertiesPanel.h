@@ -85,6 +85,7 @@ class PropertiesPanel : public QWidget {
   // asked for in their dialogs.
   void insulationRequested();
   void openingPerformanceRequested(const doc::ObjectId& id, int index);
+  void openingFireRequested(const doc::ObjectId& id, int index);  // docs/367
   // The room's ceiling board made (again) at its ceiling height (docs/123).
   void roomCeilingRequested(const doc::ObjectId& id);
   // One opening put at `offset` from the wall's left end (seen from the side it was cut from)

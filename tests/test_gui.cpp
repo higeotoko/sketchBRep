@@ -1609,6 +1609,38 @@ void GuiPhase1::energyInputsInTheirDialogs() {
   QApplication::processEvents();
   QTRY_COMPARE(f.window.findChild<QPushButton*>(QStringLiteral("openingPerformance1"))->text(), QStringLiteral("U 2.33"));
 
+  // docs/367 (U1): its 防火設備 from the row's button (it was the AI's only); a spec without a source is refused
+  // (the dialog stays with the reason), then given with one.
+  auto* fire = f.window.findChild<QPushButton*>(QStringLiteral("openingFire1"));
+  QVERIFY(fire);
+  QCOMPARE(fire->text(), QStringLiteral("防火..."));
+  steps = modeler.history().undoCount();
+  bool refused = false;
+  fire->click();
+  QTimer::singleShot(0, &f.window, [&refused] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    auto* spec = dialog->findChild<QLineEdit*>(QStringLiteral("openingFireSpec"));
+    auto* source = dialog->findChild<QLineEdit*>(QStringLiteral("openingFireSource"));
+    auto* buttons = dialog->findChild<QDialogButtonBox*>();
+    if (!spec || !source || !buttons) return dialog->reject();
+    spec->setText(QStringLiteral("アルミサッシ＋網入りガラス"));
+    buttons->button(QDialogButtonBox::Ok)->click();
+    refused = dialog->isVisible();
+    source->setText(QStringLiteral("架空のカタログ"));
+    buttons->button(QDialogButtonBox::Ok)->click();
+    if (dialog->isVisible()) dialog->reject();
+  });
+  QTRY_COMPARE(modeler.history().undoCount(), steps + 1);
+  QVERIFY(refused);
+  QCOMPARE(QString::fromStdString(doc::openingSchedule(modeler.document()).rows[0].fireSpec), QStringLiteral("アルミサッシ＋網入りガラス"));
+  f.window.setSelection({});
+  QApplication::processEvents();
+  f.window.setSelection({south});
+  QApplication::processEvents();
+  QTRY_COMPARE(f.window.findChild<QPushButton*>(QStringLiteral("openingFire1"))->text(), QStringLiteral("防"));
+  QVERIFY(modeler.undo());
+
   // Stage 9: the route row opens its dialog.
   f.window.findChild<QAction*>(QStringLiteral("permitWorkflowAction"))->trigger();
   auto* dock = f.window.findChild<QDockWidget*>(QStringLiteral("permitWorkflowDock"));

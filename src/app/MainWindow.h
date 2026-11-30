@@ -97,6 +97,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showVicinityMapDialog();  // docs/233
   void showInsulationDialog();
   void showOpeningPerformanceDialog(const doc::ObjectId& host, int index);
+  // docs/367 (U1): an opening's 防火設備 (spec, certification, source); an empty spec takes it away. One undo step.
+  void showOpeningFireDialog(const doc::ObjectId& host, int index);
   void showSiteRoadDialog();
   void showSiteHeightConditionsDialog();
   void showFireSpreadReview();

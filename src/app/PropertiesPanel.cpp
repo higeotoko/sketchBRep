@@ -1724,6 +1724,15 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       performance->setToolTip(tr("建具の熱貫流率・ガラス・資料（省エネの仕様の表に出ます）"));
       connect(performance, &QPushButton::clicked, this, [this, id, index] { emit openingPerformanceRequested(id, index); });
       lh->addWidget(performance);
+      // docs/367 (U1): 防火設備 (docs/335), given on the screen: "防" when it is one, else "防火...".
+      auto* fire = new QPushButton(scheduled && !scheduled->fireSpec.empty() ? tr("防") : tr("防火..."));
+      fire->setObjectName(QStringLiteral("openingFire%1").arg(index));
+      fire->setEnabled(markEdit->isEnabled());
+      fire->setToolTip(scheduled && !scheduled->fireSpec.empty()
+                           ? tr("防火設備：%1").arg(QString::fromStdString(scheduled->fireSpec))
+                           : tr("防火設備にする（仕様・認定番号・資料）。平面図に「防」が付き、防火の照合に入ります"));
+      connect(fire, &QPushButton::clicked, this, [this, id, index] { emit openingFireRequested(id, index); });
+      lh->addWidget(fire);
       light->setObjectName(QStringLiteral("openingDaylight%1").arg(index));
       const auto lit = [this, id, index, factor, basis, ventArea, f0, b0, v0] {
         const double f = factor->value() < 0 ? -1.0 : factor->value(), v = ventArea->value() < 0 ? -1.0 : ventArea->value();
