@@ -12963,7 +12963,14 @@ void GuiPhase1::timberInteriorSillsFromDialog() {
     add->click();seen=seen && table->rowCount()==1;
     const int values[]={0,2,4,2};
     for(int c=0;c<4;++c) qobject_cast<QSpinBox*>(table->cellWidget(0,c))->setValue(values[c]);
-    braces->setChecked(true);preview->click();
+    braces->setChecked(true);
+    // docs/366 (U3): the stock and the sills' joint offset.
+    auto* stock=dialog->findChild<QComboBox*>(QStringLiteral("timberStockLength"));
+    auto* offset=dialog->findChild<QSpinBox*>(QStringLiteral("timberSillJointOffset"));
+    seen=seen && stock && offset && offset->value()==150 && stock->currentData().toInt()==4000;
+    if(stock) stock->setCurrentIndex(stock->findData(6000));  // longer than every run here: the counts below stay
+    if(offset) offset->setValue(200);
+    preview->click();
   });
   action->trigger();QVERIFY(seen);
   QVERIFY2(f.window.hasPendingProposal(),qPrintable(f.window.lastError()));
@@ -12972,6 +12979,8 @@ void GuiPhase1::timberInteriorSillsFromDialog() {
   const auto inputs=json::parse(group.constructionFrame).at("inputs");
   QCOMPARE(inputs.at("interior_sills").size(),std::size_t(1));
   QVERIFY(inputs.at("sills_under_braces").get<bool>());
+  QCOMPARE(inputs.at("stock_length").get<int>(),6000);  // docs/366
+  QCOMPARE(inputs.at("sill_joint_offset_mm").get<int>(),200);
   QCOMPARE(sills(),before+1+1);  // docs/362: the run (4 bays, one piece within the stock) and the one under the interior brace
   // Reopening shows the stored run and the option.
   seen=false;

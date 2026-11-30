@@ -302,6 +302,23 @@ void MainWindow::showTimberFrameDialog() {
   underBraces->setObjectName(QStringLiteral("timberSillsUnderBraces"));
   underBraces->setChecked(initial.value("sills_under_braces", false));
   form->addRow(underBraces);
+  // docs/366 (U3): the stock the sills (and beams) are cut from, and how far past a column a sill's joint goes
+  // (docs/362: no column stands on a joint; the bolts follow the MLIT manual 図3-41).
+  auto* stock = new QComboBox(settings);
+  stock->setObjectName(QStringLiteral("timberStockLength"));
+  for (const int mm : {3000, 4000, 6000}) stock->addItem(tr("%1 mm").arg(mm), mm);
+  const int stockGiven = static_cast<int>(initial.value("stock_length", 4000.0));
+  if (stock->findData(stockGiven) < 0) stock->addItem(tr("%1 mm").arg(stockGiven), stockGiven);
+  stock->setCurrentIndex(stock->findData(stockGiven));
+  form->addRow(tr("定尺（材の長さ）"), stock);
+  auto* jointOffset = new QSpinBox(settings);
+  jointOffset->setObjectName(QStringLiteral("timberSillJointOffset"));
+  jointOffset->setRange(0, 600);
+  jointOffset->setSingleStep(10);
+  jointOffset->setSuffix(tr(" mm"));
+  jointOffset->setValue(static_cast<int>(initial.value("sill_joint_offset_mm", 150.0)));
+  jointOffset->setToolTip(tr("土台の継手を、柱の芯からどれだけ先に置くか。柱が継手の上に乗らないようにします。"));
+  form->addRow(tr("土台の継手（柱の芯から）"), jointOffset);
   auto* innerNotice =
       new QLabel(tr("内部の耐力壁の下に土台を置くと、基礎計画（布基礎・べた基礎）がその下にも立上りを作ります。\n"
                     "同じ通りの大引はその区間を外し、土台が床を受けます。外周には既に土台があるので指定できません。"),
@@ -376,6 +393,8 @@ void MainWindow::showTimberFrameDialog() {
     inputs["interior_sills"].push_back({{"from", {v[0], v[1]}}, {"to", {v[2], v[3]}}});
   }
   inputs["sills_under_braces"] = underBraces->isChecked();
+  inputs["stock_length"] = stock->currentData().toInt();          // docs/366
+  inputs["sill_joint_offset_mm"] = jointOffset->value();
   const std::string replace = replacing->isChecked() ? frame : std::string();
   if (previewTimberFrame(inputs.dump(), replace)) return;
   if (lastError_.contains(QStringLiteral("コンテナー"))) {
