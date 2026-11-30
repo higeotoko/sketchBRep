@@ -2520,6 +2520,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         auto& outline = inside[room.id];
         for (const gp_Pnt& corner : room.inner) outline.push_back(proj.uv(corner));
       }
+      for (const auto& [id, outline] : inside)
+        if (outline.size() >= 3) view.roomAreas.push_back(outline);  // docs/366
       for (const TagBlock& b : tagBlocks) {
         const auto outline = inside.find(b.room);
         if (outline == inside.end() || outline->second.size() < 3) continue;

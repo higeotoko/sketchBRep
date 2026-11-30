@@ -5927,6 +5927,22 @@ TEST_F(Schedules, RoomTagsTooBigForTheirRoomGoOutWithALeader) {
   int written = 0;
   for (const auto& i : sheet->items) written += i.kind == sbr::draw::Item::Kind::Text && i.text.rfind("WC (", 0) == 0;
   EXPECT_EQ(written, 1);
+  // docs/366 (A6-1): written outside every room's floor (not on the 居間's): the plan keeps the floors, and the words'
+  // place, taken back to the view (by its anchor, the room's marker), is in none of them.
+  ASSERT_GE(view->roomAreas.size(), 2u);
+  for (const auto& i : sheet->items)
+    if (i.kind == sbr::draw::Item::Kind::Text && i.text.rfind("WC (", 0) == 0) {
+      const gp_Vec2d back(i.labelAnchor, gp_Pnt2d(6455, 4455));
+      const gp_Pnt2d c = i.points.front().Translated(back);
+      for (const auto& area : view->roomAreas) {
+        bool in = false;
+        for (std::size_t k = 0, j = area.size() - 1; k < area.size(); j = k++)
+          if ((area[k].Y() > c.Y()) != (area[j].Y() > c.Y()) &&
+              c.X() < (area[j].X() - area[k].X()) * (c.Y() - area[k].Y()) / (area[j].Y() - area[k].Y()) + area[k].X())
+            in = !in;
+        EXPECT_FALSE(in) << c.X() << "," << c.Y();
+      }
+    }
 }
 
 // docs/355: a road slant whose height at the site-side road boundary is given at or under the site's ground (the

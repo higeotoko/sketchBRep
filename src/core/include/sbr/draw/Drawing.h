@@ -227,6 +227,9 @@ struct View {
   std::vector<BracingMark> bracingMarks;
   struct RoomTag { std::size_t item; std::vector<gp_Pnt2d> outline; };
   std::vector<RoomTag> roomTags;  // room tags movable within their room on a bracing plan
+  // docs/366 (A6-1): the rooms' floors (inner outlines) on a plan, so a room's name written outside its room is not
+  // put on another room's floor.
+  std::vector<std::vector<gp_Pnt2d>> roomAreas;
   double minU = 0, minV = 0, maxU = 0, maxV = 0;  // extent of the model's lines
   ViewSpec spec;
   int objects = 0;            // objects drawn

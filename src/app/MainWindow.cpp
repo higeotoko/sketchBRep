@@ -6343,7 +6343,11 @@ void MainWindow::showSchedulesDialog() {
                                          std::tuple<int, const char*, QString>{10, "summaryTable", tr("計画概要")},
                                          std::tuple<int, const char*, QString>{11, "energyTable", tr("省エネ仕様")},
                                          std::tuple<int, const char*, QString>{12, "bracingSpecTable", tr("耐力壁仕様")},  // docs/332
-                                         std::tuple<int, const char*, QString>{13, "existingWallTable", tr("存在壁量")}}) {
+                                         std::tuple<int, const char*, QString>{13, "existingWallTable", tr("存在壁量")},
+                                         // docs/366 (A6-5): the air's way (docs/338) and the N値 table (docs/358) too; the tab's
+                                         // place is the table's number (the CSV and drawing buttons take it), so both go in.
+                                         std::tuple<int, const char*, QString>{14, "airPathTable", tr("換気経路")},
+                                         std::tuple<int, const char*, QString>{15, "columnJointTable", tr("柱頭柱脚金物")}}) {
     const draw::Table form = doc::scheduleTable(document, which);
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
@@ -6356,6 +6360,8 @@ void MainWindow::showSchedulesDialog() {
     table->resizeColumnsToContents();
     QString text = !form.rows.empty() ? QString()
                    : which == 11      ? tr("断熱・建具の性能がまだ入っていません（AI の set_insulation・set_opening_performance）。\n")
+                   : which == 14      ? tr("給気口・換気扇がまだ置かれていません（AI の place_device）。\n")
+                   : which == 15      ? tr("N値の計算の結果がありません（木造架構と、壁量の計算の入力）。\n")
                                       : tr("壁量の計算の入力がありません（AI の set_wall_calculation、構造の入力）。\n");
     for (const std::string& n : form.notes) text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + QString::fromStdString(n);
     box->addWidget(table, 1);

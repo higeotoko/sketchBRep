@@ -249,8 +249,20 @@ void placeRoomTags(std::vector<Item>& items, const std::vector<View::RoomTag>& t
   }
 }
 
+// Whether a point is inside a polygon (even-odd).
+bool insidePolygon(const gp_Pnt2d& p, const std::vector<gp_Pnt2d>& polygon) {
+  bool in = false;
+  for (std::size_t i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
+    const gp_Pnt2d& a = polygon[i];
+    const gp_Pnt2d& b = polygon[j];
+    if ((a.Y() > p.Y()) != (b.Y() > p.Y()) && p.X() < (b.X() - a.X()) * (p.Y() - a.Y()) / (b.Y() - a.Y()) + a.X()) in = !in;
+  }
+  return in;
+}
+
 void placeBracingMarks(std::vector<Item>& items, const std::vector<View::BracingMark>& marks, double scale,
-                       const std::string& drawing, const std::map<std::string, gp_Vec2d>& placed) {
+                       const std::string& drawing, const std::map<std::string, gp_Vec2d>& placed,
+                       const std::vector<std::vector<gp_Pnt2d>>& roomAreas = {}) {
   if (marks.empty()) return;
   Box occupied;
   for (const Item& item : items) extentOf(item, scale, occupied);
@@ -275,10 +287,23 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     if (overGrid)
       for (const Item& i : items)  // docs/357: a room's name written outside does not step aside for dashed lines either
         if (i.pen != Pen::Grid && !(mark.room && i.pen == Pen::Hidden)) notGrid.push_back(i);
-    const auto isClear = [&](const Item& candidate) {
-      return textIsClear(candidate, overGrid ? notGrid : items, scale, gap);
+    // docs/366 (A6-1): a room's name written outside its room: not on another room's floor either (it read as that
+    // room's), so the search goes on out of the building (further than for the other marks).
+    const auto offTheFloors = [&](const Item& candidate) {
+      if (!mark.room || roomAreas.empty()) return true;
+      const double w = textWidth(candidate.text, candidate.height) * scale / 2, h = candidate.height * scale / 2;
+      const gp_Pnt2d c = candidate.points.front();
+      for (const gp_Pnt2d& p : {c, gp_Pnt2d(c.X() - w, c.Y() - h), gp_Pnt2d(c.X() + w, c.Y() - h), gp_Pnt2d(c.X() - w, c.Y() + h),
+                                gp_Pnt2d(c.X() + w, c.Y() + h)})
+        for (const auto& area : roomAreas)
+          if (insidePolygon(p, area)) return false;
+      return true;
     };
-    const bool clear = isClear(label) || findNearbyPosition(label, scale, mark.opening ? 4 : 12, isClear);
+    const auto isClear = [&](const Item& candidate) {
+      return textIsClear(candidate, overGrid ? notGrid : items, scale, gap) && offTheFloors(candidate);
+    };
+    const bool clear =
+        isClear(label) || findNearbyPosition(label, scale, mark.opening ? 4 : mark.room && !roomAreas.empty() ? 32 : 12, isClear);
     // When the plan is dense, reserve another line above the drawing. The paper-fit calculation
     // below includes it, just like the other annotations. An opening's mark stays by its opening.
     if (!clear && !mark.opening) label.points.front().SetY(occupied.y1 + (mark.height / 2 + 2 * kLabelGap) * scale);
@@ -902,7 +927,13 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     }
     items = std::move(kept);
   }
-  placeBracingMarks(items, marks, s, view.spec.title, spec.labelPlacements);
+  {
+    // docs/366: the rooms' floors a room's name written outside keeps off (a plan's rooms, a bracing plan's tags).
+    std::vector<std::vector<gp_Pnt2d>> floors = view.roomAreas;
+    for (const auto& tag : view.roomTags)
+      if (tag.outline.size() >= 3) floors.push_back(tag.outline);
+    placeBracingMarks(items, marks, s, view.spec.title, spec.labelPlacements, floors);
+  }
   // docs/352, docs/353: the grid lines stop short of the words on the drawing (as the section cuts do, docs/250): with
   // an even number of bays the middle grid line ran through the whole length's value ("9,100"); on plans they ran
   // through the room names, the opening marks, the 防 of fire doors and the detectors' symbols. The bubbles' own
