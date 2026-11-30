@@ -785,17 +785,28 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     previousLeft = at;
   }
   // docs/369: a dimension's value that runs through a line drawn before it (a short overhang's "450" over the wall of the
-  // storey above, example F's lean-to) goes under its line, or beyond one of its ends, where that is clear; otherwise it
-  // stays. Lines of dimensions are not counted (a chain's values sit on their neighbours' extension lines).
+  // storey above, example F's lean-to) goes under its line, or beyond one of its ends, where that is clear (of the other
+  // dimensions too); otherwise it stays. Not counted as in the way: the lines that stop short of words further on
+  // (grid, level, hidden, leader, fire spread and height limit lines) and the dimensions' own lines (a chain's values
+  // sit on their neighbours' extension lines).
+  const auto stopsAtWords = [](Pen pen) {
+    return pen == Pen::Grid || pen == Pen::Level || pen == Pen::Hidden || pen == Pen::Text || pen == Pen::FireLimit3 ||
+           pen == Pen::FireLimit5 || pen == Pen::HeightLimit || pen == Pen::HeightReview;
+  };
   for (const DimensionMark& d : view.dimensions) {
     const std::size_t first = items.size();
     dimension(items, d.a, d.b, d.offset, d.text, s);
     if (items.size() == first || items.back().kind != Item::Kind::Text || items.back().points.empty()) continue;
-    std::vector<Item> others;
-    for (std::size_t i = 0; i < first; ++i)
-      if (items[i].pen != Pen::Dimension) others.push_back(items[i]);
+    std::vector<Item> others, dimensions;
+    for (std::size_t i = 0; i < first; ++i) {
+      if (items[i].kind == Item::Kind::Text) others.push_back(items[i]);
+      else if (items[i].pen == Pen::Dimension) dimensions.push_back(items[i]);
+      else if (!stopsAtWords(items[i].pen)) others.push_back(items[i]);
+    }
+    for (std::size_t i = first; i + 1 < items.size(); ++i) dimensions.push_back(items[i]);  // its own, for the candidates
     Item& value = items.back();
     if (textIsClear(value, others, s, 0.3)) continue;
+    others.insert(others.end(), dimensions.begin(), dimensions.end());
     const gp_Pnt2d da(d.a.XY() + d.offset.XY()), db(d.b.XY() + d.offset.XY());
     const double length = da.Distance(db);
     if (length < 1e-9) continue;
@@ -1002,7 +1013,10 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         continue;
       }
       // docs/356: and the leaders (notes' lines): one ran through another member's label on the framing elevations.
-      if (item.kind != Item::Kind::Line || (item.pen != Pen::Grid && item.pen != Pen::Level && item.pen != Pen::Text) ||
+      // docs/369: and the fire spread lines (延焼ライン): one ran through a smoke detector's 煙 on a plan.
+      if (item.kind != Item::Kind::Line ||
+          (item.pen != Pen::Grid && item.pen != Pen::Level && item.pen != Pen::Text && item.pen != Pen::FireLimit3 &&
+           item.pen != Pen::FireLimit5) ||
           item.points.size() != 2 ||
           words.empty()) {
         kept.push_back(std::move(item));

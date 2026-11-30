@@ -2388,6 +2388,26 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
             name.hAlign = 1;
             name.vAlign = 0;
             name.points = {gp_Pnt2d((ua + ub) / 2, v + 1.5 * sp)};
+            // docs/369: a name wider than the road (a narrow road, a long kind) ran across its boundaries: the kind
+            // goes on a second line, smaller as far as 2 mm when it is still too wide.
+            const auto paperWidth = [](const std::string& s, double height) {
+              double n = 0;
+              for (std::size_t i = 0; i < s.size(); ++i) {
+                const unsigned char c = static_cast<unsigned char>(s[i]);
+                if ((c & 0xC0) == 0x80) continue;
+                n += c >= 0xE0 ? 1.0 : 0.6;
+              }
+              return n * height;
+            };
+            const double room = std::abs(ub - ua) / sp - 1.0;  // paper mm between the boundaries, a little clear
+            if (!road.kind.empty() && paperWidth(name.text, name.height) > room) {
+              Item kind = name;
+              kind.text = "（" + road.kind + "）";
+              kind.height = std::clamp(room / std::max(paperWidth(kind.text, 1.0), 1e-9), 2.0, 3.0);
+              name.text = "前面道路";
+              name.points = {gp_Pnt2d((ua + ub) / 2, v + (1.5 + kind.height + 1.0) * sp)};
+              view.items.push_back(std::move(kind));
+            }
             view.items.push_back(std::move(name));
           }
         }
