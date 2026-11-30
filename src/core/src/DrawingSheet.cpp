@@ -301,7 +301,7 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
       std::string value;
       double width;  // the value's room, paper mm
     };
-    const double wide = kTitleW - label - 4, narrow = half - 4;
+    const double wide = kTitleW - label - 5, narrow = half - 5;  // 2 mm before the value, 3 after
     const Cell cells[] = {
         {tx0, ty0 + 3 * row, "工事名", spec.title.project, wide}, {tx0, ty0 + 2 * row, "図面名", title, wide},
         {tx0, ty0 + 1 * row, "縮尺", scaleRow, narrow},           {xMidLabel, ty0 + 1 * row, "日付", spec.title.date, narrow},
