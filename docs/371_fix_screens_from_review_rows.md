@@ -56,4 +56,6 @@
 
 - 手元（1 倍表示、`sbr.py test gui --match . --scale1x`）：268 パス、3 失敗、9 スキップ。
   - 失敗の 3 本は docs/370 と同じ顔ぶれで、今回の変更と関わらない手元だけの物（クリップボードの 2 本と lineToolCrossingLinesMakeFace）。
-- Linux CI：（下に書く）
+- Linux CI
+  - 最初（run 46520922854、2a134aa）：1 本落ちた。permitWorkflowTracksSiteInputsAndStaleGround が「段階12 の申請用出力の行にボタンが無い」ことを確かめていた。今回、この行にボタンを付けたので、テストを直した（176e9bb）。手元では、ドックが画面に出ていないので isVisible が偽になり、落ちなかった。
+  - 直した後（run 46523544611、176e9bb）：927 本全部パス。
