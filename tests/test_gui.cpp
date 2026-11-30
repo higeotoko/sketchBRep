@@ -877,7 +877,9 @@ void GuiPhase1::permitWorkflowTracksSiteInputsAndStaleGround() {
   QTRY_COMPARE(state(3), QStringLiteral("参考値あり"));
   phases->setCurrentRow(11);
   QCOMPARE(state(0), QStringLiteral("保留"));  // docs/202: the permit output on hold
-  QVERIFY(!edit->isVisible());
+  // docs/371 (U2): it opens the first stage with rows left.
+  QVERIFY(!edit->isHidden());
+  QVERIFY(edit->text().startsWith(QStringLiteral("工程 ")));
   QVERIFY(!preview->isVisible());
   phases->setCurrentRow(0);
   QCOMPARE(state(3), QStringLiteral("参考値あり"));
