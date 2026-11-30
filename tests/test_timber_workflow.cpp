@@ -360,3 +360,36 @@ TEST_F(TimberWorkflow, ColumnNValuesFollowTheManualsFormula) {
   EXPECT_NE(std::find(set->names.begin(), set->names.end(), std::string("柱頭柱脚金物算定表")), set->names.end());
   EXPECT_NE(std::find(set->names.begin(), set->names.end(), std::string("柱頭柱脚金物算定平面図（2階）")), set->names.end());  // docs/360
 }
+
+// docs/368 (A1-4): 出隅 from the walls, not only the plan's rectangle: an L-shaped first floor (the north-east quarter
+// cut away) makes the column at (3640, 910) an 出隅 (on the rectangle's side before). (Only the columns of the
+// calculation's walls are given their corner.)
+TEST_F(TimberWorkflow, NValueCornersFollowTheWalls) {
+  make({{"x_bays", 4}, {"y_bays", 2}, {"braces", json::array({{{"storey", 1}, {"from", {4, 0}}, {"to", {4, 1}}}})}});
+  const auto floor = [](std::string id, double weight) {
+    return json{{"id", id}, {"name", id + "階"}, {"area_m2", 6.6}, {"weight_kn", weight}, {"wind_x_m2", 10},
+                {"wind_y_m2", 10}, {"walls_complete", true}, {"plan", {{"x", {0, 3640}}, {"y", {0, 1820}}}}};
+  };
+  const json in{{"height_m", 6}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50},
+                {"input_basis", "計算テストの仮想入力（実建物ではない）"},
+                {"floors", {floor("1", 60), floor("2", 30)}},
+                {"walls", {{{"id", "w"}, {"floor", "1"}, {"direction", "Y"}, {"spec", "brace_45x90"}, {"start", {3640, 0}},
+                            {"end", {3640, 910}}, {"height_mm", 2700}, {"verified", true}}}}};
+  ASSERT_TRUE(m.setWallCalculation(in.dump()));
+  const auto cornerAt = [&](double x, double y) {
+    const json r = json::parse(*construction::columnNValues(m.document()));
+    for (const auto& c : r["columns"])
+      if (c["floor"] == "1階" && std::abs(c["at"][0].get<double>() - x) < 1 && std::abs(c["at"][1].get<double>() - y) < 1)
+        return c["corner"];
+    return json();
+  };
+  EXPECT_EQ(cornerAt(3640, 910), json(false));  // the rectangle's side
+  double fl = 0;
+  for (const auto& l : m.document().settings().levels)
+    if (l.name == "1FL") fl = l.elevation;
+  const auto walls = m.createWalls({gp_Pnt(0, 0, fl), gp_Pnt(3640, 0, fl), gp_Pnt(3640, 910, fl), gp_Pnt(1820, 910, fl),
+                                    gp_Pnt(1820, 1820, fl), gp_Pnt(0, 1820, fl), gp_Pnt(0, 0, fl)},
+                                   120, 2700, fl);
+  ASSERT_TRUE(walls) << walls.error();
+  EXPECT_EQ(cornerAt(3640, 910), json(true));   // the L's 出隅
+}

@@ -3,6 +3,7 @@
 // it on pp.100-102 (図3-19, 表3-14), with its 正誤表 (2024-11-27: the formulas on p.101).
 #include "sbr/ConstructionWall.h"
 #include "sbr/ConstructionFrame.h"
+#include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 
 #include <algorithm>
@@ -277,7 +278,37 @@ Result<std::string> columnNValues(const doc::Document& d) {
       }
       return r;
     };
+    // docs/368 (A1-4): 出隅 from the walls of the storey (any plan, L-shaped too): looking a little (300 mm) into the four
+    // diagonal quarters round the column, a column with only one of them inside what the walls enclose is on an 出隅
+    // (two: on a side; three: an 入隅; four: inside). Where the walls enclose nothing round it, the plan's rectangle
+    // (the wall quantity's range) as before.
+    std::map<int, std::vector<std::vector<gp_Pnt>>> enclosed;
+    {
+      std::vector<double> fl;
+      for (const doc::FloorLevel& l : d.settings().levels)
+        if (l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0) fl.push_back(l.elevation);
+      std::sort(fl.begin(), fl.end());
+      for (int f = 1; f <= static_cast<int>(fl.size()); ++f)
+        enclosed[f] = doc::Modeler::enclosedOutlines(d, fl[static_cast<std::size_t>(f - 1)]);
+    }
+    const auto insideWalls = [&](int f, double x, double y) {
+      const auto it = enclosed.find(f);
+      if (it == enclosed.end()) return false;
+      for (const auto& poly : it->second) {
+        bool in = false;
+        for (std::size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++)
+          if ((poly[i].Y() > y) != (poly[j].Y() > y) &&
+              x < (poly[j].X() - poly[i].X()) * (y - poly[i].Y()) / (poly[j].Y() - poly[i].Y()) + poly[i].X())
+            in = !in;
+        if (in) return true;
+      }
+      return false;
+    };
     const auto corner = [&](int f, const gp_Pnt2d& p) -> std::optional<bool> {
+      int quarters = 0;
+      for (const double sx : {-300.0, 300.0})
+        for (const double sy : {-300.0, 300.0}) quarters += insideWalls(f, p.X() + sx, p.Y() + sy);
+      if (quarters > 0) return quarters == 1;
       if (!plan.count(f)) return std::nullopt;
       const auto& q = plan.at(f);
       const bool onX = std::abs(p.X() - q[0]) < 1.0 || std::abs(p.X() - q[1]) < 1.0;
@@ -413,7 +444,7 @@ Result<std::string> columnNValues(const doc::Document& d) {
     out["notes"] = {"一つの柱で X・Y 両方向の N値を求め、大きい方で接合方法を選ぶ（マニュアル図3-19）。",
                     "壁倍率は壁量の計算の仕様の倍率（高さによる低減の前）。準耐力壁等は倍率 1.5 以下を 0 とする（同 p.101 ※）。",
                     "H は壁量の計算の壁の横架材の上端間の高さ（3.2 m 以下は 2.7 m）。",
-                    "出隅は壁量の計算の各階の平面の範囲（長方形）の角。長方形でない平面の出隅は判定していない。",
+                    "出隅は各階の壁で囲まれた範囲から判定（柱のまわり4方向のうち内側が1方向だけの柱。L字などの平面も）。壁で囲まれていない所は壁量の計算の平面の範囲（長方形）の角。",
                     "金物の製品は選んでいない。告示1460号 表三の接合方法と同等以上の金物（Zマーク金物・同等認定金物等）を使う。"};
     return R(out.dump());
   } catch (const std::exception& e) {
