@@ -3,6 +3,7 @@
 // scale, paper, frame and title block, with a preview), and the PDF writer.
 // The preview and the PDF are painted by the same code.
 
+#include <functional>
 #include <future>
 #include <memory>
 #include <optional>
@@ -12,6 +13,8 @@
 #include <gp_Pnt.hxx>
 
 #include <QDialog>
+#include <QPixmap>
+#include <QPointF>
 #include <QRectF>
 #include <QString>
 
@@ -65,6 +68,15 @@ class DrawingDialog : public QDialog {
   // Recalculates and waits for it (normally done in the background after
   // a short pause in the changes).
   void refreshNow();
+  // docs/365 (U4): how a word dragged on the preview is kept (the main window: Modeler::setLabelPlacement, one undo
+  // step); nullopt puts it back to the automatic place. Without it the words cannot be moved here.
+  using LabelMover = std::function<Status(const std::string& key, std::optional<std::pair<double, double>> offsetMm)>;
+  void setLabelMover(LabelMover mover) { labelMover_ = std::move(mover); }
+  // For checks: the preview's point (widget pixels) where a movable word with this key is, if it is on the sheet.
+  std::optional<QPointF> labelOnPreview(const std::string& key) const;
+
+ protected:
+  bool eventFilter(QObject* watched, QEvent* event) override;
 
  private:
   void viewChanged();
@@ -131,6 +143,19 @@ class DrawingDialog : public QDialog {
   std::optional<draw::View> view_;
   std::optional<draw::Sheet> sheet_;
   QString error_;
+  // docs/365: dragging a word on the preview.
+  LabelMover labelMover_;
+  struct PreviewMap {
+    double k = 1, ox = 0, oy = 0;
+  };
+  PreviewMap previewMap() const;
+  QPointF toPaper(const QPointF& widget) const;
+  const draw::Item* labelAt(const QPointF& widget) const;
+  std::string dragKey_;
+  QPointF dragFrom_;       // paper mm
+  QPointF dragOffset_;     // the word's offset from its point when the drag began, paper mm
+  QRectF dragBox_;         // the word's box on the preview when the drag began (widget pixels)
+  QPixmap dragBase_;
 };
 
 }  // namespace sbr::app

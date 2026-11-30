@@ -1328,6 +1328,9 @@ void MainWindow::buildMenus() {
   });
   site->addAction(tr("配置図をプレビュー..."), this, [this] {
     DrawingDialog dialog(modeler_.document(), this, true);
+    dialog.setLabelMover([this](const std::string& key, std::optional<std::pair<double, double>> offset) {
+      return modeler_.setLabelPlacement(key, offset);  // docs/365
+    });
     dialog.resize(1100, 720);
     dialog.exec();
   })->setObjectName(QStringLiteral("showSitePlanAction"));
@@ -9997,6 +10000,9 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
 void MainWindow::showDrawingDialog() {
   noteActivity(QStringLiteral("drawing dialog"));
   DrawingDialog dialog(modeler_.document(), this);
+  dialog.setLabelMover([this](const std::string& key, std::optional<std::pair<double, double>> offset) {
+    return modeler_.setLabelPlacement(key, offset);  // docs/365
+  });
   dialog.resize(1100, 720);
   dialog.exec();
 }

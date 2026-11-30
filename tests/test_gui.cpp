@@ -368,6 +368,7 @@ class GuiPhase1 : public QObject {
   void foundationDialogCreatesAndRegeneratesPlan();
   void foundationMatDialogMakesSlabAndPassage();
   void timberInteriorSillsFromDialog();
+  void drawingWordDraggedOnPreview();
   void structureDiagnosticsOverlayIsReadOnlyAndClearsOnEdit();
   void planLevelCutsAboveAndSillToolDrawsOnSillTop();
   void toolsMenuIsGroupedAndProposalBarIsReadable();
@@ -12890,6 +12891,56 @@ void GuiPhase1::foundationMatDialogMakesSlabAndPassage() {
 
 // Interior sills from the timber dialog: a grid run and "under interior braces",
 // regenerated in place; the stored inputs and the sill count follow.
+// docs/365 (U4): a member's mark on the drawing dialog's preview dragged with the mouse is kept with the project
+// (one undo step) and drawn where it was put; right-click... and Ctrl+Z put it back.
+void GuiPhase1::drawingWordDraggedOnPreview() {
+  Fixture f;
+  QVERIFY(f.setUp(1820, 1820));
+  auto& m = f.window.modeler();
+  const auto made = m.generateFrame(R"({"inputs":{"x_bays":4,"y_bays":4,"storeys":1}})");
+  QVERIFY2(made, made.error().c_str());
+  DrawingDialog dialog(m.document(), &f.window);
+  dialog.setLabelMover([&](const std::string& key, std::optional<std::pair<double, double>> offset) {
+    return m.setLabelPlacement(key, offset);
+  });
+  dialog.resize(1100, 720);
+  dialog.show();
+  QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+  auto* kind = dialog.findChild<QComboBox*>(QStringLiteral("drawingKind"));
+  const int foundation = kind->findText(QStringLiteral("基礎・土台伏図"));
+  QVERIFY(foundation >= 0);
+  kind->setCurrentIndex(foundation);
+  dialog.refreshNow();
+  QVERIFY2(dialog.sheet().has_value(), qPrintable(dialog.lastError()));
+  std::string key;
+  gp_Pnt2d before;
+  for (const draw::Item& i : dialog.sheet()->items)
+    if (i.labelKey.find("|member|") != std::string::npos) {
+      key = i.labelKey;
+      before = i.points.front();
+      break;
+    }
+  QVERIFY(!key.empty());
+  auto* preview = dialog.findChild<QLabel*>(QStringLiteral("drawingPreview"));
+  const auto at = dialog.labelOnPreview(key);
+  QVERIFY(at.has_value());
+  const QPoint from = at->toPoint(), to = from + QPoint(40, -30);
+  QTest::mousePress(preview, Qt::LeftButton, {}, from);
+  QTest::mouseMove(preview, from + QPoint(20, -15));
+  QTest::mouseMove(preview, to);
+  QTest::mouseRelease(preview, Qt::LeftButton, {}, to);
+  const auto placed = doc::labelPlacementsOf(m.document());
+  QVERIFY(placed.count(key));
+  gp_Pnt2d after;
+  for (const draw::Item& i : dialog.sheet()->items)
+    if (i.labelKey == key) after = i.points.front();
+  QVERIFY(after.X() > before.X() + 1);  // to the right and up, as dragged
+  QVERIFY(after.Y() > before.Y() + 1);
+  // One undo step takes it back.
+  QVERIFY(m.undo());
+  QVERIFY(doc::labelPlacementsOf(m.document()).empty());
+}
+
 void GuiPhase1::timberInteriorSillsFromDialog() {
   using nlohmann::json;
   Fixture f;QVERIFY(f.setUp(1820,1820));auto& m=f.window.modeler();

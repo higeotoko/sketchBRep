@@ -2,6 +2,8 @@
 #include "sbr/ConstructionQuantity.h"
 #include <nlohmann/json.hpp>
 #include <QListWidget>
+#include <QMenu>
+#include <QMouseEvent>
 #include <QScrollArea>
 #include <QSaveFile>
 #include <QSignalBlocker>
@@ -453,6 +455,9 @@ DrawingDialog::DrawingDialog(const doc::Document& document, QWidget* parent, boo
   preview_->setMinimumSize(560, 400);
   preview_->setAlignment(Qt::AlignCenter);
   preview_->setStyleSheet(QStringLiteral("QLabel { background: #8a8f96; }"));
+  // docs/365: the words on the preview (members' marks, bracing marks, rooms' names) can be dragged where wanted.
+  preview_->setMouseTracking(true);
+  preview_->installEventFilter(this);
   right->addWidget(preview_, 1);
   notes_ = new QLabel;
   notes_->setObjectName(QStringLiteral("drawingNotes"));
@@ -743,6 +748,132 @@ void DrawingDialog::refreshNow() {
   showPreview();
 }
 
+DrawingDialog::PreviewMap DrawingDialog::previewMap() const {
+  PreviewMap m;
+  if (!sheet_) return m;
+  const QRectF target(QPointF(8, 8), QSizeF(preview_->size()) - QSizeF(16, 16));
+  m.k = std::min(target.width() / sheet_->paperWidth, target.height() / sheet_->paperHeight);
+  m.ox = target.left() + (target.width() - sheet_->paperWidth * m.k) / 2;
+  m.oy = target.top() + (target.height() - sheet_->paperHeight * m.k) / 2;
+  return m;
+}
+
+QPointF DrawingDialog::toPaper(const QPointF& widget) const {
+  const auto m = previewMap();
+  if (!sheet_ || m.k <= 0) return {};
+  return {(widget.x() - m.ox) / m.k, sheet_->paperHeight - (widget.y() - m.oy) / m.k};
+}
+
+namespace {
+// A word's box on the paper (mm), as it is drawn (its height, about a character's width each, its alignment).
+QRectF paperBoxOf(const draw::Item& item, double scale) {
+  double n = 0;
+  for (std::size_t i = 0; i < item.text.size(); ++i) {
+    const unsigned char c = static_cast<unsigned char>(item.text[i]);
+    if ((c & 0xC0) == 0x80) continue;
+    n += c >= 0xE0 ? 1.0 : 0.6;
+  }
+  const double w = n * item.height, h = item.height;
+  const double x = item.points.front().X() / scale - (item.hAlign == 1 ? w / 2 : item.hAlign == 2 ? w : 0);
+  const double y = item.points.front().Y() / scale - (item.vAlign == 1 ? h / 2 : item.vAlign == 2 ? h : 0);
+  return QRectF(x, y, w, h);
+}
+}  // namespace
+
+const draw::Item* DrawingDialog::labelAt(const QPointF& widget) const {
+  if (!sheet_) return nullptr;
+  const QPointF at = toPaper(widget);
+  const double s = sheet_->scale > 0 ? sheet_->scale : 1.0;
+  for (auto it = sheet_->items.rbegin(); it != sheet_->items.rend(); ++it)
+    if (!it->labelKey.empty() && !it->points.empty() && !it->text.empty() &&
+        paperBoxOf(*it, s).adjusted(-1, -1, 1, 1).contains(at))
+      return &*it;
+  return nullptr;
+}
+
+std::optional<QPointF> DrawingDialog::labelOnPreview(const std::string& key) const {
+  if (!sheet_) return std::nullopt;
+  const auto m = previewMap();
+  const double s = sheet_->scale > 0 ? sheet_->scale : 1.0;
+  for (const auto& item : sheet_->items)
+    if (item.labelKey == key && !item.points.empty()) {
+      const QRectF box = paperBoxOf(item, s);
+      return QPointF(m.ox + box.center().x() * m.k, m.oy + (sheet_->paperHeight - box.center().y()) * m.k);
+    }
+  return std::nullopt;
+}
+
+bool DrawingDialog::eventFilter(QObject* watched, QEvent* event) {
+  if (watched != preview_ || !sheet_ || !labelMover_) return QDialog::eventFilter(watched, event);
+  const double s = sheet_->scale > 0 ? sheet_->scale : 1.0;
+  const auto m = previewMap();
+  switch (event->type()) {
+    case QEvent::MouseButtonPress: {
+      auto* e = static_cast<QMouseEvent*>(event);
+      const draw::Item* word = labelAt(e->position());
+      if (!word) break;
+      if (e->button() == Qt::RightButton) {
+        QMenu menu(this);
+        const std::string key = word->labelKey;
+        menu.addAction(tr("自動の位置に戻す"), this, [this, key] {
+          if (const Status ok = labelMover_(key, std::nullopt); !ok) error_ = QString::fromStdString(ok.message());
+          layOut();
+          showPreview();
+        });
+        menu.exec(e->globalPosition().toPoint());
+        return true;
+      }
+      if (e->button() != Qt::LeftButton) break;
+      dragKey_ = word->labelKey;
+      dragFrom_ = toPaper(e->position());
+      dragOffset_ = QPointF((word->points.front().X() - word->labelAnchor.X()) / s,
+                            (word->points.front().Y() - word->labelAnchor.Y()) / s);
+      const QRectF box = paperBoxOf(*word, s);
+      dragBox_ = QRectF(QPointF(m.ox + box.left() * m.k, m.oy + (sheet_->paperHeight - box.bottom()) * m.k),
+                        QSizeF(box.width() * m.k, box.height() * m.k));
+      dragBase_ = preview_->pixmap();
+      preview_->setCursor(Qt::ClosedHandCursor);
+      return true;
+    }
+    case QEvent::MouseMove: {
+      auto* e = static_cast<QMouseEvent*>(event);
+      if (dragKey_.empty()) {
+        preview_->setCursor(labelAt(e->position()) ? Qt::OpenHandCursor : Qt::ArrowCursor);
+        break;
+      }
+      // While dragging: the word's box where it would go, over the picture as it was.
+      const QPointF by = toPaper(e->position()) - dragFrom_;
+      QPixmap shown = dragBase_;
+      QPainter p(&shown);
+      p.setPen(QPen(QColor(0, 120, 215), 1.5, Qt::DashLine));
+      p.drawRect(dragBox_.translated(by.x() * m.k, -by.y() * m.k));
+      p.end();
+      preview_->setPixmap(shown);
+      return true;
+    }
+    case QEvent::MouseButtonRelease: {
+      auto* e = static_cast<QMouseEvent*>(event);
+      if (dragKey_.empty() || e->button() != Qt::LeftButton) break;
+      const QPointF by = toPaper(e->position()) - dragFrom_;
+      const std::string key = std::exchange(dragKey_, std::string());
+      preview_->setCursor(Qt::OpenHandCursor);
+      if (std::hypot(by.x(), by.y()) < 0.3) {  // a click, not a drag
+        showPreview();
+        return true;
+      }
+      const QPointF offset = dragOffset_ + by;
+      if (const Status ok = labelMover_(key, std::make_pair(offset.x(), offset.y())); !ok)
+        error_ = QString::fromStdString(ok.message());
+      layOut();
+      showPreview();
+      return true;
+    }
+    default:
+      break;
+  }
+  return QDialog::eventFilter(watched, event);
+}
+
 void DrawingDialog::showPreview() {
   QStringList notes;
   if (computing()) notes << tr("図を計算しています…（その間も設定を変えられます）");
@@ -753,6 +884,9 @@ void DrawingDialog::showPreview() {
   if (sheet_) {
     for (const std::string& n : sheet_->notes) notes << QString::fromStdString(n);
     notes.prepend(tr("%1 横・1:%2").arg(QString::fromStdString(sheet_->paper)).arg(sheet_->scale));
+    // docs/365: say so when there are words that can be moved.
+    if (labelMover_ && std::any_of(sheet_->items.begin(), sheet_->items.end(), [](const draw::Item& i) { return !i.labelKey.empty(); }))
+      notes << tr("符号や室名などの字は、ドラッグで動かせます（右クリックで自動の位置に戻す）");
   }
   notes_->setText(notes.join(QStringLiteral("\n")));
   QImage image(preview_->size() * devicePixelRatioF(), QImage::Format_RGB32);
