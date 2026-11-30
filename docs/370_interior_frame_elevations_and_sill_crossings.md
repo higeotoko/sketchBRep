@@ -55,3 +55,4 @@
     - クリップボードの 2 本（chatGptConnectionDialogControlsBridge・helpWindowAndCrashLog）は、ほかのアプリがクリップボードを使っていると落ちる。
     - lineToolCrossingLinesMakeFace は、前から手元でだけ落ちる（今回は 1 倍表示でも落ちた）。CI では通る。
   - docs/369 の時と同じ顔ぶれ。決めるのは CI。
+- Linux CI（run 46478110040、a3aea80）：927 本全部パス。
