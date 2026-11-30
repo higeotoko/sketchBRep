@@ -216,6 +216,10 @@ TEST_F(TimberWorkflow, UpperPlanShowsTheStairThroughTheStairwellOnly) {
   ASSERT_TRUE(plan) << plan.error();
   int underFloor = 0, inWell = 0;
   bool down = false, up = false;
+  for (const auto& mark : plan->bracingMarks) {  // docs/369: placed where clear on the sheet
+    down = down || mark.text == "下";
+    up = up || mark.text == "上";
+  }
   for (const auto& i : plan->items) {
     down = down || (i.kind == draw::Item::Kind::Text && i.text == "下");
     up = up || (i.kind == draw::Item::Kind::Text && i.text == "上");

@@ -451,13 +451,16 @@ TEST_F(Stairs, APlanDrawingCarriesTheStairMarks) {
   auto count = [&](double cut) {
     const auto view = sbr::draw::makeView(modeler.document(), sbr::draw::planView(cut));
     int up = 0, slanted = 0;
-    if (view)
+    if (view) {
+      // docs/369: the stair's words are placed where clear on the sheet (bracing marks)
+      for (const auto& mark : view->bracingMarks) up += mark.text == "上";
       for (const auto& item : view->items) {
         if (item.kind == sbr::draw::Item::Kind::Text && item.text == "上") ++up;
         if (item.kind == sbr::draw::Item::Kind::Line && item.points.size() == 2 &&
             std::abs(item.points[0].X() - item.points[1].X()) > 1e-6 && std::abs(item.points[0].Y() - item.points[1].Y()) > 1e-6)
           ++slanted;  // arrow strokes and the break line
       }
+    }
     return std::make_pair(up, slanted);
   };
   const auto low = count(1100);
@@ -788,6 +791,10 @@ TEST_F(Stairs, UpperPlanShowsTheStairThroughTheSlabOpeningOnly) {
   ASSERT_TRUE(plan) << plan.error();
   int underSlab = 0, inOpening = 0;
   bool down = false, up = false;
+  for (const auto& mark : plan->bracingMarks) {  // docs/369: placed where clear on the sheet
+    down = down || mark.text == "下";
+    up = up || mark.text == "上";
+  }
   for (const auto& i : plan->items) {
     down = down || (i.kind == sbr::draw::Item::Kind::Text && i.text == "下");
     up = up || (i.kind == sbr::draw::Item::Kind::Text && i.text == "上");

@@ -46,7 +46,9 @@ struct CornerSite {
 
 bool hasText(const draw::View& view, const std::string& text) {
   return std::any_of(view.dimensions.begin(), view.dimensions.end(), [&](const auto& d) { return d.text == text; }) ||
-         std::any_of(view.items.begin(), view.items.end(), [&](const auto& i) { return i.text.find(text) != std::string::npos; });
+         std::any_of(view.items.begin(), view.items.end(), [&](const auto& i) { return i.text.find(text) != std::string::npos; }) ||
+         std::any_of(view.bracingMarks.begin(), view.bracingMarks.end(),
+                     [&](const auto& m) { return m.text.find(text) != std::string::npos; });
 }
 
 const doc::PermitCheck* row(const std::vector<doc::PermitCheck>& rows, const std::string& item) {

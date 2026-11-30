@@ -175,7 +175,7 @@ DRAINAGE = {
         {"kind": "sewage_basin", "at": [5460, 8600], "name": "No.3"},
         {"kind": "sewage_basin", "at": [12500, 8600], "name": "No.4"},
         {"kind": "sewage_basin", "at": [12500, 5460], "name": "No.5"},
-        {"kind": "public_basin", "at": [14400, 5460], "note": "φ200 深さ 900（架空）"},
+        {"kind": "public_basin", "at": [14400, 5460], "note": "φ200（架空）"},
         {"kind": "rain_basin", "at": [12500, -1500], "name": "R1"},
     ],
     "routes": [
@@ -183,7 +183,7 @@ DRAINAGE = {
                                       [14400, 5460]], "pipe": "VUφ100", "slope": "1/100"},
         {"kind": "rain", "points": [[11400, -300], [12500, -1500]], "pipe": "VUφ100", "slope": "1/100"},
     ],
-    "sewers": [{"points": [[17250, -6500], [17250, 13000]], "label": "公共下水道（分流式・汚水）φ200（架空）"}],
+    "sewers": [{"points": [[16300, -6500], [16300, 13000]], "label": "公共下水道（分流式・汚水）φ200（架空）"}],
     "retaining_walls": [{"points": [[-3000, 10500], [-3000, -3500]], "height_mm": 1000, "structure": "RC造",
                          "existing": True, "note": "（隣地側が低い）"}],
     "source": "架空の下水道台帳・現況測量図（例題F）",

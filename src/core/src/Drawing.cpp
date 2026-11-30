@@ -828,6 +828,15 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           name.hAlign = 1;
           name.vAlign = 1;
           name.points = {proj.uv(at(mid, road.widthMm * 0.75, (b.Distance(a)) / 4))};
+          // docs/369: along the road (kept upright): a road running up the sheet (a corner site's other road) had its
+          // name written across it, through its boundaries.
+          {
+            const gp_Vec2d run(proj.uv(a), proj.uv(b));
+            double angle = std::atan2(run.Y(), run.X());
+            if (angle > M_PI / 2 + 1e-9) angle -= M_PI;
+            if (angle < -M_PI / 2 + 1e-9) angle += M_PI;
+            name.angle = angle;
+          }
           view.items.push_back(std::move(name));
           // docs/304: a road under 4 m entered as a 法42条2項 road: the setback line (道路後退線), 2 m from
           // the centre line on the site's side, in the boundary's pen (it becomes the road's boundary), with
@@ -930,12 +939,15 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
                            (wall.structure.empty() ? std::string() : "・" + wall.structure) +
                            (wall.heightMm > 0 ? "・H=" + grouped(wall.heightMm) : std::string()) + "）";
         if (!wall.note.empty()) text += wall.note;
-        words(at.Translated(-left * (1.5 * sp)), text, 2.5, 1, 2, angle);
+        (void)angle;
+        // where it is clear (a leader back to the wall when moved), as the other words of a drawing
+        view.bracingMarks.push_back({at.Translated(-left * (2.0 * sp)), text, 2.5});
       }
       for (const auto& sewer : drainage.sewers) {
         const auto pts = polyline(sewer.points, Pen::Grid);
         const auto [at, angle, left] = middle(pts);
-        words(at.Translated(left * (1.0 * sp)), sewer.label.empty() ? std::string("公共下水道") : sewer.label, 2.5, 1, 0, angle);
+        (void)angle;
+        view.bracingMarks.push_back({at.Translated(left * (2.0 * sp)), sewer.label.empty() ? std::string("公共下水道") : sewer.label, 2.5});
       }
       for (const auto& route : drainage.routes) {
         const auto pts = polyline(route.points, Pen::Visible);
@@ -949,10 +961,11 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
             view.items.push_back(line(Pen::Visible, tip, tip.Translated(back * (2.0 * sp) + side * (s * 0.7 * sp))));
         }
         const auto [at, angle, left] = middle(pts);
+        (void)angle;
         std::string text = doc::drainageRouteName(route.kind);
         if (!route.pipe.empty()) text += " " + route.pipe;
         if (!route.slope.empty()) text += " i=" + route.slope;
-        words(at.Translated(left * (0.8 * sp)), text, 2.0, 1, 0, angle);
+        view.bracingMarks.push_back({at.Translated(left * (2.0 * sp)), text, 2.0});
       }
       for (const auto& point : drainage.points) {
         const gp_Pnt2d c = uv(point.at);
@@ -969,14 +982,14 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           circle.radius = r * 1.35;
           view.items.push_back(circle);
         }
+        // its kind and name beside it, where clear (the pipes run through the basins' centres)
         const std::string mark = point.kind == "sewage_basin" ? "汚" : point.kind == "rain_basin" ? "雨" :
                                  point.kind == "public_basin" ? "公" : "M";
-        words(c, mark, 2.0, 1, 1, 0);
-        std::string text = point.name;
+        std::string text = mark + (point.name.empty() ? std::string() : " " + point.name);
         if (point.kind == "public_basin" || point.kind == "manhole")
           text = doc::drainagePointName(point.kind) + (point.name.empty() ? std::string() : " " + point.name);
-        if (!point.note.empty()) text += (text.empty() ? "" : " ") + point.note;
-        if (!text.empty()) words(c.Translated(gp_Vec2d(r * 1.5, r * 0.4)), text, 2.0, 0, 0, 0);
+        if (!point.note.empty()) text += " " + point.note;
+        view.bracingMarks.push_back({c.Translated(gp_Vec2d(r * 2.5, r * 1.5)), text, 2.0});
       }
       std::string legend = "排水：";
       std::set<std::string> kinds;
@@ -989,6 +1002,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       if (!drainage.routes.empty()) legend += "　実線と矢印：排水管と流れる向き";
       if (!drainage.sewers.empty()) legend += "　一点鎖線：公共下水道";
       if (legend != "排水：") view.calculationNotes.push_back(legend);
+      (void)words;
       if (!drainage.walls.empty()) view.calculationNotes.push_back("太線とひげ：擁壁（ひげの側が高い）");
       else if (drainage.noRetainingWall) view.calculationNotes.push_back("擁壁：なし");
       view.calculationNotes.push_back("排水・擁壁の根拠：" + drainage.source);
@@ -1594,11 +1608,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
             const gp_Vec2d side = up.Magnitude() > 1e-9 ? gp_Vec2d(-up.Y(), up.X()).Normalized() : gp_Vec2d(1, 0);
             const gp_Vec2d back = up.Magnitude() > 1e-9 ? up.Normalized().Reversed() : gp_Vec2d(0, 0);
             word.points = {gp_Pnt2d(uv(top).XY() + back.XY() * (3.0 * paper) + side.XY() * (2.0 * paper))};
-            word.text = "下";
-            word.height = 2.5;
-            word.hAlign = 1;
-            word.vAlign = 1;
-            view.items.push_back(word);
+            // docs/369: close by where clear (over the treads it ran through their lines), as an opening's mark
+            view.bracingMarks.push_back({word.points.front(), "下", 2.5, true});
           }
         }
         continue;
@@ -1613,11 +1624,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         up.kind = Item::Kind::Text;
         up.pen = Pen::Text;
         up.points = {uv(marks->label)};
-        up.text = "上";
-        up.height = 2.5;
-        up.hAlign = 1;
-        up.vAlign = 1;
-        view.items.push_back(up);
+        // docs/369: close by where clear (over the treads it ran through their lines), as an opening's mark
+        view.bracingMarks.push_back({up.points.front(), "上", 2.5, true});
       }
     }
     // Their marks, the same as in the door and window schedule (docs/104), beside the
@@ -1654,16 +1662,13 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         threshold = floor.metres;
       }
     }
+    // docs/369: the words of the fire spread lines are placed where they are clear (a leader back to the line when
+    // moved), as the other words of a drawing: on plans they were written over the 防 of fire doors, the detectors and
+    // the walls, and on a site plan across a road's centre line.
     const auto addFireLabel = [&](gp_Pnt2d at, Pen pen, const char* label) {
-      Item text;
-      text.kind = Item::Kind::Text;
-      text.pen = pen;
+      (void)pen;
       at.SetY(at.Y() + 0.9 * (spec.paperScale > 0 ? spec.paperScale : 100.0));
-      text.points = {at};
-      text.text = label;
-      text.height = 2.5;
-      text.hAlign = 1;
-      view.items.push_back(std::move(text));
+      view.bracingMarks.push_back({at, label, 2.5});
     };
     const auto addContour = [&](const TopoDS_Shape& shape, Pen pen, const char* label) {
       if (shape.IsNull()) return;

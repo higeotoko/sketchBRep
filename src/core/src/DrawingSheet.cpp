@@ -784,7 +784,36 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     previousV = l.v;
     previousLeft = at;
   }
-  for (const DimensionMark& d : view.dimensions) dimension(items, d.a, d.b, d.offset, d.text, s);
+  // docs/369: a dimension's value that runs through a line drawn before it (a short overhang's "450" over the wall of the
+  // storey above, example F's lean-to) goes under its line, or beyond one of its ends, where that is clear; otherwise it
+  // stays. Lines of dimensions are not counted (a chain's values sit on their neighbours' extension lines).
+  for (const DimensionMark& d : view.dimensions) {
+    const std::size_t first = items.size();
+    dimension(items, d.a, d.b, d.offset, d.text, s);
+    if (items.size() == first || items.back().kind != Item::Kind::Text || items.back().points.empty()) continue;
+    std::vector<Item> others;
+    for (std::size_t i = 0; i < first; ++i)
+      if (items[i].pen != Pen::Dimension) others.push_back(items[i]);
+    Item& value = items.back();
+    if (textIsClear(value, others, s, 0.3)) continue;
+    const gp_Pnt2d da(d.a.XY() + d.offset.XY()), db(d.b.XY() + d.offset.XY());
+    const double length = da.Distance(db);
+    if (length < 1e-9) continue;
+    const gp_Vec2d along = gp_Vec2d(da, db) / length;
+    const gp_Vec2d up(-std::sin(value.angle), std::cos(value.angle));
+    const gp_Pnt2d original = value.points.front();
+    const double halfText = textWidth(value.text, value.height) * s / 2;
+    const gp_Pnt2d mid((da.XY() + db.XY()) / 2);
+    const std::array<gp_Pnt2d, 3> candidates{
+        gp_Pnt2d(mid.XY() - up.XY() * ((1.0 + value.height + 0.6) * s)),  // under the line
+        gp_Pnt2d(original.XY() + along.XY() * (length / 2 + halfText + 1.5 * s)),
+        gp_Pnt2d(original.XY() - along.XY() * (length / 2 + halfText + 1.5 * s))};
+    for (const gp_Pnt2d& at : candidates) {
+      value.points.front() = at;
+      if (textIsClear(value, others, s, 0.3)) break;
+      value.points.front() = original;
+    }
+  }
 
   // Keep labels legible in paper units. Try alternate leader positions
   // before accepting a crowded position; never move the model itself.
