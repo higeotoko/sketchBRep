@@ -472,6 +472,14 @@ TEST(Drawing, SiteGroundWeightsTheMeasuredPerimeterAndDetectsStalePoints) {
   const auto view = makeView(m.document(), sitePlanView());
   ASSERT_TRUE(view && view->siteGroundTable);
   EXPECT_EQ(view->members.size(), 5u);
+  // docs/366 (A4-2): each point's height from the datum beside its name, in metres ("P2 +0.600").
+  int withHeights = 0;
+  for (const auto& mark : view->members) {
+    withHeights += mark.text.rfind("P", 0) == 0 && (mark.text.find(" +0.600") != std::string::npos ||
+                                                     mark.text.find(" ±0.000") != std::string::npos ||
+                                                     mark.text.find(" -0.100") != std::string::npos);
+  }
+  EXPECT_EQ(withHeights, 5);
   EXPECT_EQ(view->siteGroundTable->rows.front()[2], "0.000");
   EXPECT_EQ(view->siteGroundTable->rows.front()[3], "0.600");
   EXPECT_EQ(view->siteGroundTable->rows.back()[4], "0.900");

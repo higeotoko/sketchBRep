@@ -2952,7 +2952,7 @@ TEST_F(Schedules, CombinedHeightEvidenceKeepsSectionStationsAndDrawingSetInSync)
     return item.text == "前面道路（路面高未入力）";
   }));
   EXPECT_FALSE(std::any_of(evidence->section.items.begin(), evidence->section.items.end(), [](const auto& item) {
-    return item.text == "P1";
+    return item.text.rfind("P1", 0) == 0;  // docs/366: "P1 ±0.000"
   }));
   ASSERT_EQ(evidence->section.dimensions.size(), 1);
   EXPECT_NEAR(evidence->section.dimensions.front().a.Distance(evidence->section.dimensions.front().b), 6000, 0.01);

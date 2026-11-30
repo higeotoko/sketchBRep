@@ -838,7 +838,13 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           const auto& vertex = report->vertices[i];
           all.Add(vertex);
           contact.points.push_back(proj.uv(vertex));
-          view.members.push_back({contact.points.back(), label(i)});
+          // docs/366 (A4-2): each point's height from the datum beside its name (規則1条の3 表一: 配置図に土地の高低).
+          {
+            const long long h = std::llround(report->heightsMm[i]);
+            char height[32];
+            std::snprintf(height, sizeof height, "%s%.3f", h > 0 ? "+" : h < 0 ? "-" : "±", std::llabs(h) / 1000.0);
+            view.members.push_back({contact.points.back(), label(i) + " " + height});
+          }
           const double a = report->heightsMm[i] / 1000;
           const double b = report->heightsMm[j] / 1000;
           const double length = report->lengthsMm[i] / 1000;
@@ -846,7 +852,11 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
                                    decimal(length * (a / 2 + b / 2))});
         }
         view.items.push_back(std::move(contact));
-        view.calculationNotes.push_back("破線・P番号：建物の接地外周と測点");
+        view.calculationNotes.push_back("破線・P番号：建物の接地外周と測点（" + ground.datum + "からの高さ m）");
+        // docs/366 (A4-2): the 地盤面 itself, when the 地盤面算出表 has it.
+        if (const auto study = doc::groundLevelStudy(document); study.state == "算出")
+          view.calculationNotes.push_back("地盤面 " + ground.datum + (study.levelMm >= 0 ? "+" : "") + metres(study.levelMm) +
+                                          "（地盤面算出表）");
         evidence.rows.push_back({"合計", decimal(report->lengthMm / 1000), "", "", decimal(report->weightedSumMm2 / 1e6)});
         evidence.notes = {"参考平均（辺内を線形補間、長さで重み付け） " + metres(report->averageMm()),
                           "合計・参考平均は表示丸め前の値で計算",
