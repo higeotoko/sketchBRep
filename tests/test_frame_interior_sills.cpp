@@ -7,6 +7,8 @@
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/NativeFormat.h"
+#include "sbr/doc/Schedules.h"
 #include "sbr/draw/Drawing.h"
 #include "sbr/geom/Measure.h"
 
@@ -332,4 +334,59 @@ TEST_F(FrameInteriorSills, FoundationPlanMarksTheBoltsAndJoints) {
   bool legend = false;
   for (const auto& item : sheet->items) legend = legend || item.text.rfind("アンカーボルト M12", 0) == 0;
   EXPECT_TRUE(legend);
+}
+
+// docs/365 (U4): a member's mark moved by hand goes where it was put (offset from the member, paper mm), with its
+// leader; it is kept with the project (one undo step, saved and read again) and given back to the automatic place.
+TEST_F(FrameInteriorSills, MemberMarkMovedByHandStaysWhereItWasPut) {
+  frame({{"x_bays", 8}});
+  const auto made = draw::framingView(m.document(), "foundation", "", false, {});
+  ASSERT_TRUE(made) << made.error();
+  draw::ViewSpec spec = *made;
+  spec.paperScale = 50;
+  const auto view = draw::makeView(m.document(), spec);
+  ASSERT_TRUE(view) << view.error();
+  draw::SheetSpec sheetSpec;
+  sheetSpec.scale = 50;
+  const auto first = draw::layoutSheet(*view, sheetSpec);
+  ASSERT_TRUE(first) << first.error();
+  const draw::Item* word = nullptr;
+  for (const auto& item : first->items)
+    if (!item.labelKey.empty() && item.labelKey.find("|member|") != std::string::npos) { word = &item; break; }
+  ASSERT_NE(word, nullptr);
+  const std::string key = word->labelKey;
+  const gp_Pnt2d anchor = word->labelAnchor;
+
+  ASSERT_TRUE(m.setLabelPlacement(key, std::make_pair(-30.0, 25.0)));
+  sheetSpec.labelPlacements = doc::labelPlacementsOf(m.document());
+  const auto moved = draw::layoutSheet(*view, sheetSpec);
+  ASSERT_TRUE(moved);
+  bool there = false, leader = false;
+  const gp_Pnt2d expected = anchor.Translated(gp_Vec2d(-30.0 * 50, 25.0 * 50));
+  for (const auto& item : moved->items) {
+    if (item.labelKey == key) there = item.points.front().Distance(expected) < 1e-6;
+    // The leader to the words' nearest corner: left of the member and above it, so the lower right corner.
+    // (it stops a little short of the words, kept clear of them)
+    if (item.kind == draw::Item::Kind::Line && item.pen == draw::Pen::Text && item.points.size() == 2 &&
+        item.points[0].Distance(anchor) < 1e-6)
+      leader = leader || (item.points[1].X() < anchor.X() && item.points[1].Y() > anchor.Y() &&
+                          item.points[1].Y() <= expected.Y() + 1e-6);
+  }
+  EXPECT_TRUE(there);
+  EXPECT_TRUE(leader);
+
+  // Saved and read again.
+  doc::Document again;
+  ASSERT_TRUE(doc::deserializeDocument(doc::serializeDocument(m.document()), again));
+  EXPECT_EQ(doc::labelPlacementsOf(again).count(key), 1u);
+  // One undo step; then by the command, and back to the automatic place.
+  ASSERT_TRUE(m.undo());
+  EXPECT_TRUE(doc::labelPlacementsOf(m.document()).empty());
+  auto r = call("set_label_position", {{"key", key}, {"offset", {10, 10}}});
+  ASSERT_TRUE(r.value("ok", false)) << r.dump();
+  EXPECT_EQ(doc::labelPlacementsOf(m.document()).at(key).X(), 10.0);
+  r = call("set_label_position", {{"key", key}, {"auto", true}});
+  ASSERT_TRUE(r.value("ok", false)) << r.dump();
+  EXPECT_TRUE(doc::labelPlacementsOf(m.document()).empty());
+  EXPECT_FALSE(call("set_label_position", {{"key", key}, {"offset", {1e6, 0}}}).value("ok", true));
 }

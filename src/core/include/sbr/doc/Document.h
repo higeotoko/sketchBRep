@@ -185,6 +185,9 @@ struct DocumentSettings {
   std::string heightStudy = "{}";
   // docs/233: where the vicinity map is centred and how: {"lat": .., "lon": .., "zoom": 16, "layer": "std"}.
   std::string vicinityMap = "{}";
+  // docs/365: the drawings' words the person moved by hand (U4): label key (draw::labelKey) -> where it is from the
+  // point it names, in paper mm: {"基礎・土台伏図|member|B01 120×120|9100,0": [12.5, -8.0], ...}.
+  std::string labelPlacements = "{}";
 };
 
 // The part of the settings that belongs to the model's state (saved, undone
@@ -210,12 +213,13 @@ struct PersistentSettings {
   std::string foundationGround = "{}";
   std::string structuralSpecs = "{}";
   std::string heightStudy = "{}";
+  std::string labelPlacements = "{}";  // docs/365
 
   static PersistentSettings of(const DocumentSettings& s) {
     return {s.scenes,         s.sections, s.sectionDisplay, s.hiddenTags, s.levels, s.constructionOverrides,
             s.wallCalculation, s.sun,     s.elementTypes, s.siteNorth, s.siteBoundary, s.permitConfirmations,
             s.projectOutline, s.equipment, s.vicinityMap, s.structuralMaterials, s.interiorMaterials,
-            s.foundationGround, s.structuralSpecs, s.heightStudy};
+            s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -238,6 +242,7 @@ struct PersistentSettings {
     s.foundationGround = foundationGround;
     s.structuralSpecs = structuralSpecs;
     s.heightStudy = heightStudy;
+    s.labelPlacements = labelPlacements;
   }
   bool operator==(const PersistentSettings& o) const {
     return scenes == o.scenes && sections == o.sections && sectionDisplay == o.sectionDisplay &&
@@ -248,7 +253,7 @@ struct PersistentSettings {
            projectOutline == o.projectOutline && equipment == o.equipment && vicinityMap == o.vicinityMap &&
            structuralMaterials == o.structuralMaterials && interiorMaterials == o.interiorMaterials &&
            foundationGround == o.foundationGround && structuralSpecs == o.structuralSpecs &&
-           heightStudy == o.heightStudy;
+           heightStudy == o.heightStudy && labelPlacements == o.labelPlacements;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
 };

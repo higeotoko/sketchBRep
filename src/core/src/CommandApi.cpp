@@ -5097,6 +5097,7 @@ const std::vector<CommandDef>& commands() {
          sheetSpec.scale = numberOr(a, "scale", 100.0);
          sheetSpec.paper = textOr(a, "paper", "auto");
          sheetSpec.frame = a.value("frame", true);
+         sheetSpec.labelPlacements = doc::labelPlacementsOf(m.document());  // docs/365
          sheetSpec.title = {textOr(a, "project", {}), spec.title, textOr(a, "number", {}), textOr(a, "author", {}),
                             textOr(a, "date", {})};
          std::vector<draw::Table> tables;
@@ -5186,6 +5187,88 @@ const std::vector<CommandDef>& commands() {
          }
          if (!wanted.empty() && sheets.empty()) throw ApiError("no sheet '" + wanted + "' in the set");
          return json{{"sheets", sheets}, {"total", total}};
+       }},
+      {"drawing_labels",
+       "docs/365 (U4): the words on the drawing set that can be moved by hand (members' marks, bracing and opening "
+       "marks, the N値 joints' marks, rooms' names on bracing plans), per sheet: 'key' (for set_label_position), the "
+       "words, where they are and the point they name (paper mm from the lower left), 'offset' (where they are from that "
+       "point, paper mm) and 'moved' (true: placed by hand, false: placed automatically). 'sheet': only that one (number "
+       "such as A-35, 1-based index, or name). Read only.",
+       SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "scale": {"type": "number"}}}),
+       [](doc::Modeler& m, const json& a) {
+         doc::DrawingSetSpec setSpec;
+         setSpec.scale = numberOr(a, "scale", 100.0);
+         const auto set = doc::drawingSet(m.document(), setSpec);
+         if (!set) throw ApiError(set.error());
+         const auto placed = doc::labelPlacementsOf(m.document());
+         std::string wanted;
+         if (a.contains("sheet")) wanted = a["sheet"].is_number() ? std::to_string(a["sheet"].get<int>()) : a["sheet"].get<std::string>();
+         const auto mm = [](double v) { return std::round(v * 10) / 10; };
+         json sheets = json::array();
+         for (std::size_t i = 0; i < set->sheets.size(); ++i) {
+           if (!wanted.empty() && wanted != set->numbers[i] && wanted != std::to_string(i + 1) && wanted != set->names[i]) continue;
+           const auto& sheet = set->sheets[i];
+           const double s = sheet.scale > 0 ? sheet.scale : 1.0;
+           json labels = json::array();
+           for (const auto& item : sheet.items) {
+             if (item.labelKey.empty() || item.points.empty() || item.text.empty()) continue;
+             const gp_Pnt2d at = item.points.front();
+             labels.push_back({{"key", item.labelKey}, {"text", item.text},
+                               {"at", {mm(at.X() / s), mm(at.Y() / s)}},
+                               {"names", {mm(item.labelAnchor.X() / s), mm(item.labelAnchor.Y() / s)}},
+                               {"offset", {mm((at.X() - item.labelAnchor.X()) / s), mm((at.Y() - item.labelAnchor.Y()) / s)}},
+                               {"moved", placed.count(item.labelKey) > 0}});
+           }
+           sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->names[i]}, {"labels", labels}});
+         }
+         if (!wanted.empty() && sheets.empty()) throw ApiError("no sheet '" + wanted + "' in the set");
+         return json{{"sheets", sheets}};
+       }},
+      {"set_label_position",
+       "docs/365 (U4): put a drawing's word (a 'key' from drawing_labels) where the person wants it: 'offset' [dx, dy] "
+       "paper mm from the point it names (as drawing_labels gives it), or 'by' [dx, dy] paper mm from where it is now; "
+       "'auto' true puts it back to the automatic place. 'all' true puts every moved word back (or only those whose key "
+       "starts with 'prefix', e.g. a drawing's title). The place is kept with the project (saved, one undo step) and used "
+       "whenever the drawings are made again.",
+       SCHEMA({"type": "object", "properties": {"key": {"type": "string"}, "offset": {"type": "array", "items": {"type": "number"}},
+               "by": {"type": "array", "items": {"type": "number"}}, "auto": {"type": "boolean"}, "all": {"type": "boolean"},
+               "prefix": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         if (a.value("all", false)) {
+           must(m.clearLabelPlacements(textOr(a, "prefix", {})));
+           return json{{"cleared", true}};
+         }
+         const std::string key = text(a, "key");
+         if (a.value("auto", false)) {
+           must(m.setLabelPlacement(key, std::nullopt));
+           return json{{"key", key}, {"moved", false}};
+         }
+         std::pair<double, double> offset;
+         if (a.contains("offset")) {
+           const auto& o = a.at("offset");
+           if (!o.is_array() || o.size() != 2) throw ApiError("'offset': [dx, dy] in paper mm");
+           offset = {o[0].get<double>(), o[1].get<double>()};
+         } else if (a.contains("by")) {
+           const auto& by = a.at("by");
+           if (!by.is_array() || by.size() != 2) throw ApiError("'by': [dx, dy] in paper mm");
+           // From where it is now: the drawing set made to find the word's present offset.
+           const auto set = doc::drawingSet(m.document(), doc::DrawingSetSpec{});
+           if (!set) throw ApiError(set.error());
+           bool found = false;
+           for (const auto& sheet : set->sheets)
+             for (const auto& item : sheet.items)
+               if (!found && item.labelKey == key && !item.points.empty()) {
+                 const double s = sheet.scale > 0 ? sheet.scale : 1.0;
+                 offset = {(item.points.front().X() - item.labelAnchor.X()) / s + by[0].get<double>(),
+                           (item.points.front().Y() - item.labelAnchor.Y()) / s + by[1].get<double>()};
+                 found = true;
+               }
+           if (!found) throw ApiError("no word with that key on the drawing set (drawing_labels lists them)");
+         } else {
+           throw ApiError("give 'offset', 'by', 'auto' or 'all'");
+         }
+         must(m.setLabelPlacement(key, offset));
+         return json{{"key", key}, {"offset", {offset.first, offset.second}}, {"moved", true}};
        }},
       {"export_drawing_set",
        "A set of drawings with sheet numbers (docs/125) as DXF or JWW files in 'folder' (which must exist): a "

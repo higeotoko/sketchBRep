@@ -1156,6 +1156,7 @@ std::string serializeDocument(const Document& document) {
       {"structuralSpecs", s.structuralSpecs},  // docs/311
       {"heightStudy", s.heightStudy},  // docs/318
       {"vicinityMap", s.vicinityMap},  // docs/233
+      {"labelPlacements", s.labelPlacements},  // docs/365
       {"sun",
        {{"month", s.sun.month},
         {"day", s.sun.day},
@@ -1357,6 +1358,15 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("equipment").get<std::string>();
       if (!json::parse(value, nullptr, false).is_array()) throw std::runtime_error("equipment: not an array");
       s.equipment = value;
+    }
+    if (root.contains("labelPlacements")) {  // docs/365
+      const auto value = root.at("labelPlacements").get<std::string>();
+      const auto parsed = json::parse(value, nullptr, false);
+      if (!parsed.is_object()) throw std::runtime_error("labelPlacements: not an object");
+      for (const auto& [key, at] : parsed.items())
+        if (!at.is_array() || at.size() != 2 || !at[0].is_number() || !at[1].is_number())
+          throw std::runtime_error("labelPlacements: " + key + " is not [dx, dy]");
+      s.labelPlacements = value;
     }
     if (root.contains("vicinityMap")) {  // docs/233
       const auto value = root.at("vicinityMap").get<std::string>();

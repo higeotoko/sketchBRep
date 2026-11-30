@@ -300,6 +300,11 @@ class Modeler {
   Status setVicinityMap(double lat, double lon, int zoom, const std::string& layer,
                         const std::vector<VicinityMark>& marks = {});  // docs/235: landmarks
   Status clearVicinityMap();
+  // docs/365 (U4): a drawing's word moved by hand: where it is from the point it names, in paper mm; nullopt puts it
+  // back to the automatic place. One undo step. `key` as draw::labelKey gives it (the sheets list their keys).
+  Status setLabelPlacement(const std::string& key, std::optional<std::pair<double, double>> offsetMm);
+  // All of them back to the automatic places (or those whose key starts with `prefix`, e.g. one drawing's title).
+  Status clearLabelPlacements(const std::string& prefix = {});
   Status setPermitConfirmation(int stage, bool confirmed, const std::string& by = {}, const std::string& note = {},
                                const std::string& on = {});
   // docs/210: energy inputs. The route the energy documents follow (spec: 仕様基準 / performance:

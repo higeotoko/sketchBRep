@@ -109,6 +109,15 @@ double textWidth(const std::string& s, double height) {
   return n * height;
 }
 
+}  // namespace
+
+std::string labelKey(const std::string& drawing, const std::string& kind, const std::string& text, const gp_Pnt2d& anchor) {
+  return drawing + "|" + kind + "|" + text + "|" + std::to_string(std::llround(anchor.X())) + "," +
+         std::to_string(std::llround(anchor.Y()));
+}
+
+namespace {
+
 void extentOf(const Item& i, double scale, Box& box) {
   switch (i.kind) {
     case Item::Kind::Arc:
@@ -133,6 +142,7 @@ void translate(Item& i, double dx, double dy) {
     for (gp_Pnt2d& p : hole) p.SetCoord(p.X() + dx, p.Y() + dy);
   }
   i.centre.SetCoord(i.centre.X() + dx, i.centre.Y() + dy);
+  i.labelAnchor.SetCoord(i.labelAnchor.X() + dx, i.labelAnchor.Y() + dy);  // docs/365
 }
 
 // A dimension: extension lines, the dimension line with ticks, the value.
@@ -183,10 +193,19 @@ bool findNearbyPosition(Item& label, double scale, int maxSteps, IsClear isClear
 }
 
 void placeRoomTags(std::vector<Item>& items, const std::vector<View::RoomTag>& tags, double scale,
-                   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>>& blanks, std::vector<View::BracingMark>& outside) {
+                   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>>& blanks, std::vector<View::BracingMark>& outside,
+                   const std::string& drawing, const std::map<std::string, gp_Vec2d>& placed) {
   for (const auto& tag : tags) {
     Item& slot = items[tag.item];
     Item label = std::exchange(slot, Item{});
+    // docs/365: where the person put it, if they did (the words then go where they were put, as they are).
+    label.labelAnchor = label.points.front();
+    label.labelKey = labelKey(drawing, "room", label.text, label.labelAnchor);
+    if (const auto it = placed.find(label.labelKey); it != placed.end()) {
+      label.points.front() = label.labelAnchor.Translated(it->second * scale);
+      slot = std::move(label);
+      continue;
+    }
     // docs/356: the grid lines are not in the way (they stop at the words afterwards, docs/353), and as far as 16
     // steps (the bracing plans' rooms have the side parts' dashed boxes and the walls across).
     std::vector<Item> notGrid;
@@ -230,13 +249,24 @@ void placeRoomTags(std::vector<Item>& items, const std::vector<View::RoomTag>& t
   }
 }
 
-void placeBracingMarks(std::vector<Item>& items, const std::vector<View::BracingMark>& marks, double scale) {
+void placeBracingMarks(std::vector<Item>& items, const std::vector<View::BracingMark>& marks, double scale,
+                       const std::string& drawing, const std::map<std::string, gp_Vec2d>& placed) {
   if (marks.empty()) return;
   Box occupied;
   for (const Item& item : items) extentOf(item, scale, occupied);
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> leaders;
   for (const View::BracingMark& mark : marks) {
     Item label = text(mark.opening || mark.room ? Pen::Text : Pen::Visible, mark.at, mark.text, mark.height, 1, 1);
+    // docs/365: where the person put it, if they did (a leader back to the point when it is away from it).
+    label.labelAnchor = mark.at;
+    label.labelKey = labelKey(drawing, mark.room ? "room" : mark.opening ? "opening" : "mark", mark.text, mark.at);
+    if (const auto it = placed.find(label.labelKey); it != placed.end()) {
+      label.points.front() = mark.at.Translated(it->second * scale);
+      if (it->second.Magnitude() > 3.0) leaders.emplace_back(mark.at, label.points.front());
+      extentOf(label, scale, occupied);
+      items.push_back(std::move(label));
+      continue;
+    }
     const double gap = mark.opening ? 0.2 : kLabelGap;
     // An opening's mark or a room's tag does not step aside for a grid line: the grid lines stop at the words
     // (docs/353, docs/354).
@@ -634,7 +664,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   }
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> roomBlanks;  // docs/356
   std::vector<View::BracingMark> marks = view.bracingMarks;  // docs/357: and the room names written outside
-  placeRoomTags(items, view.roomTags, s, roomBlanks, marks);
+  placeRoomTags(items, view.roomTags, s, roomBlanks, marks, view.spec.title, spec.labelPlacements);
   // Section cuts (docs/132): a line across the drawing, at each end an arrow the way the section
   // looks, the label and (under it) the sheet it is on.
   for (const View::CutLine& c : view.cuts) {
@@ -741,6 +771,22 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     gp_Pnt2d at;
     Box box;
     bool right = true, above = true;
+    // docs/365: where the person put it, if they did: the words' lower left there, the leader to its nearest corner.
+    const std::string key = labelKey(view.spec.title, "member", mark.text, mark.at);
+    if (const auto it = spec.labelPlacements.find(key); it != spec.labelPlacements.end()) {
+      at = mark.at.Translated(it->second * s);
+      right = at.X() >= mark.at.X();
+      above = at.Y() >= mark.at.Y();
+      box = {at.X() - s, at.Y() - s, at.X() + width + s, at.Y() + height * s + s};
+      labels.push_back(box);
+      const gp_Pnt2d corner(right ? at.X() : at.X() + width, above ? at.Y() : at.Y() + height * s);
+      items.push_back(line(Pen::Text, mark.at, corner));
+      Item words = text(Pen::Text, at, mark.text, height, 0, 0);
+      words.labelKey = key;
+      words.labelAnchor = mark.at;
+      items.push_back(std::move(words));
+      continue;
+    }
     const auto place = [&](int attempt) {
       const int ring = attempt / 4;
       const double dy = (3 + ring * 4) * s;
@@ -781,7 +827,10 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     // below its top): to the far corner it ran along under the label's own words.
     const gp_Pnt2d corner(right ? at.X() : at.X() + width, above ? at.Y() : at.Y() + height * s);
     items.push_back(line(Pen::Text, mark.at, corner));
-    items.push_back(text(Pen::Text, at, mark.text, height, 0, 0));
+    Item words = text(Pen::Text, at, mark.text, height, 0, 0);
+    words.labelKey = key;  // docs/365
+    words.labelAnchor = mark.at;
+    items.push_back(std::move(words));
   }
   // docs/333: lines stop at the view's blank boxes (as if the marks there were drawn on white). A polyline is
   // broken into its sides; a side along a box's edge (the mark's own outline) is kept.
@@ -853,7 +902,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     }
     items = std::move(kept);
   }
-  placeBracingMarks(items, marks, s);
+  placeBracingMarks(items, marks, s, view.spec.title, spec.labelPlacements);
   // docs/352, docs/353: the grid lines stop short of the words on the drawing (as the section cuts do, docs/250): with
   // an even number of bays the middle grid line ran through the whole length's value ("9,100"); on plans they ran
   // through the room names, the opening marks, the 防 of fire doors and the detectors' symbols. The bubbles' own

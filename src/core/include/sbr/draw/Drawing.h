@@ -16,6 +16,7 @@
 // paper (mm), as drawings and Jw_cad count them.
 
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -83,7 +84,15 @@ struct Item {
   // leave it out.
   int imageWidth = 0, imageHeight = 0;
   std::shared_ptr<const std::vector<unsigned char>> rgba;
+  // docs/365 (U4): a word the person may move by hand: its key (labelKey) and the point it names (sheet units), so
+  // the place it is moved to is kept as an offset from that point.
+  std::string labelKey;
+  gp_Pnt2d labelAnchor;
 };
+
+// docs/365: the key of a movable word: the drawing's title, the kind of word (member, mark, room), the words and the
+// point it names (model mm in the view, rounded), so it is the same word when the drawing is made again.
+std::string labelKey(const std::string& drawing, const std::string& kind, const std::string& text, const gp_Pnt2d& anchor);
 
 enum class ViewKind { Plan, Section, Elevation, SitePlan };
 
@@ -254,6 +263,8 @@ struct SheetSpec {
   TitleBlock title;
   bool north = true;          // north mark on plans
   bool compactDiagram = false;  // embedded plan: north beside the drawing and a graphic scale
+  // docs/365 (U4): words moved by hand: labelKey -> offset from the point they name, in paper mm.
+  std::map<std::string, gp_Vec2d> labelPlacements;
 };
 
 struct Sheet {

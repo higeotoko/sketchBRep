@@ -4385,6 +4385,31 @@ Status Modeler::setVicinityMap(double lat, double lon, int zoom, const std::stri
   return Status::success();
 }
 
+Status Modeler::setLabelPlacement(const std::string& key, std::optional<std::pair<double, double>> offsetMm) {
+  if (key.empty()) return Status::failure("文字の鍵がありません");
+  if (offsetMm && (!std::isfinite(offsetMm->first) || !std::isfinite(offsetMm->second) ||
+                   std::abs(offsetMm->first) > 2000 || std::abs(offsetMm->second) > 2000))
+    return Status::failure("文字の位置は紙の上で ±2000 mm までの数で指定してください");
+  auto j = nlohmann::json::parse(document_.settings().labelPlacements, nullptr, false);
+  if (!j.is_object()) j = nlohmann::json::object();
+  if (offsetMm) j[key] = {offsetMm->first, offsetMm->second};
+  else j.erase(key);
+  const std::string text = j.dump();
+  editSettings(document_, history_, "Label Position", [&](PersistentSettings& s) { s.labelPlacements = text; });
+  return Status::success();
+}
+
+Status Modeler::clearLabelPlacements(const std::string& prefix) {
+  auto j = nlohmann::json::parse(document_.settings().labelPlacements, nullptr, false);
+  if (!j.is_object()) j = nlohmann::json::object();
+  nlohmann::json kept = nlohmann::json::object();
+  for (const auto& [key, at] : j.items())
+    if (!prefix.empty() && key.rfind(prefix, 0) != 0) kept[key] = at;
+  const std::string text = kept.dump();
+  editSettings(document_, history_, "Label Positions", [&](PersistentSettings& s) { s.labelPlacements = text; });
+  return Status::success();
+}
+
 Status Modeler::clearVicinityMap() {
   if (document_.settings().vicinityMap == "{}") return Status::success();
   editSettings(document_, history_, "Vicinity Map", [&](PersistentSettings& s) { s.vicinityMap = "{}"; });

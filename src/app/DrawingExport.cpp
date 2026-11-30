@@ -612,6 +612,7 @@ draw::SheetSpec DrawingDialog::sheetSpec() const {
   s.title.number = number_->text().toStdString();
   s.title.author = author_->text().toStdString();
   if (s.title.author.empty()) s.title.author = doc::designerOnDrawings(document_);  // docs/363
+  s.labelPlacements = doc::labelPlacementsOf(document_);  // docs/365
   s.title.date = date_->text().toStdString();
   return s;
 }

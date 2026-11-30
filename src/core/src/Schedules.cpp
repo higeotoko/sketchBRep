@@ -6022,7 +6022,18 @@ std::string designerOnDrawings(const Document& document) {
   return out + name;
 }
 
+std::map<std::string, gp_Vec2d> labelPlacementsOf(const Document& document) {
+  std::map<std::string, gp_Vec2d> out;
+  const auto j = nlohmann::json::parse(document.settings().labelPlacements, nullptr, false);
+  if (!j.is_object()) return out;
+  for (const auto& [key, at] : j.items())
+    if (at.is_array() && at.size() == 2 && at[0].is_number() && at[1].is_number())
+      out[key] = gp_Vec2d(at[0].get<double>(), at[1].get<double>());
+  return out;
+}
+
 Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& given) {
+  const auto placements = labelPlacementsOf(document);  // docs/365
   // docs/214: the project's name from its outline when the title block has none.
   DrawingSetSpec spec = given;
   if (spec.title.project.empty()) {
@@ -6407,6 +6418,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     sheetSpec.scale = spec.scale;
     sheetSpec.paper = spec.paper;
     sheetSpec.title = spec.title;
+    sheetSpec.labelPlacements = placements;  // docs/365
     sheetSpec.title.drawing = p.name;
     if (p.made) {  // docs/233
       sheetSpec.scale = p.scale;
@@ -6488,6 +6500,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     sheetSpec.scale = spec.scale;
     sheetSpec.paper = p && p->table ? "auto" : spec.paper;
     sheetSpec.title = spec.title;
+    sheetSpec.labelPlacements = placements;  // docs/365
     sheetSpec.title.drawing = names[i];
     sheetSpec.title.number = number(sheetOf[i] + 2);
     if (groupOf(i) != 0) {  // laid out without its frame here, put on the shared sheet below
@@ -6582,6 +6595,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       sheetSpec.scale = spec.scale;
       sheetSpec.paper = spec.paper;
       sheetSpec.title = spec.title;
+      sheetSpec.labelPlacements = placements;  // docs/365
       sheetSpec.title.drawing = name;
       sheetSpec.title.number = number(sheetOf[i] + 2);
       sheetSpec.north = groupOf(i) == 1;
