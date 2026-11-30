@@ -674,7 +674,34 @@ struct Plan {
     int line, a, b;
     std::string prefix;
   };
-  void sillRuns(const std::vector<SillRun>& runs) {
+  void sillRuns(const std::vector<SillRun>& given) {
+    // docs/370 (A1-14): where two sills cross (each passing through the other's grid point), the one along X runs
+    // through and the one along Y is cut there and butts against it, as at a T: two sills passing through each
+    // other overlapped, and the post on the crossing stood on both (its support "ambiguous", example F's X9/Y5).
+    std::vector<SillRun> runs;
+    for (const SillRun& r : given) {
+      std::vector<int> cuts;
+      if (!r.alongX)
+        for (int k = r.a + 1; k < r.b; ++k)
+          for (const SillRun& o : given)
+            if (o.alongX && o.line == k && r.line > o.a && r.line < o.b) {
+              cuts.push_back(k);
+              break;
+            }
+      if (cuts.empty()) {
+        runs.push_back(r);
+        continue;
+      }
+      // The pieces keep the run's prefix with their own bays (an interior run's prefix ends in its bays).
+      const std::string stem = r.prefix.rfind("sill/inner/", 0) == 0 ? r.prefix.substr(0, r.prefix.rfind('/') + 1)
+                                                                     : r.prefix + "/";
+      int start = r.a;
+      cuts.push_back(r.b);
+      for (const int k : cuts) {
+        runs.push_back({r.alongX, r.line, start, k, stem + std::to_string(start) + "-" + std::to_string(k)});
+        start = k;
+      }
+    }
     const double offset = num(inputs, "sill_joint_offset_mm", 150.0);
     need(offset >= 0 && offset <= 600, "sill_joint_offset_mm must be 0..600");
     std::set<std::tuple<bool, int, int>> braced;  // first-storey brace bays: along X?, line, first index

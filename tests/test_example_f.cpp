@@ -2,6 +2,9 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <vector>
+
+#include <Bnd_Box.hxx>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -200,4 +203,67 @@ TEST(ExampleF, SiteDrainageIsCheckedKeptAndDrawn) {
   EXPECT_EQ(row(doc::permitChecks(s.m.document(), 1), "配置図の排水・擁壁")->state, "入力不足");
   ASSERT_TRUE(s.m.setSiteDrainage("{}"));
   EXPECT_EQ(s.m.document().settings().siteDrainage, "{}");
+}
+
+// docs/370 (A1-10): an interior grid line with a brace along it has its own 軸組図 in the drawing set; one without
+// braces has none (example F's X5, X9 and Y5).
+TEST(ExampleF, InteriorLineWithBracesHasItsFrameElevation) {
+  doc::Modeler m;
+  ASSERT_TRUE(m.generateFrame(R"({"inputs":{"x_bays":2,"y_bays":2}})"));
+  const auto elevations = [&] {
+    std::vector<std::string> out;
+    const auto set = doc::drawingSet(m.document(), {});
+    EXPECT_TRUE(set) << set.error();
+    if (set)
+      for (const auto& name : set->names)
+        if (name.find("通り軸組図") != std::string::npos) out.push_back(name);
+    return out;
+  };
+  ASSERT_EQ(elevations().size(), 4u);
+  const doc::Object* gridObject = nullptr;
+  for (const doc::Object& o : m.document().objects()) {
+    const auto* node = std::get_if<doc::GroupNode>(&o.recipe.base);
+    if (node && node->grid && node->grid->x.size() == 3) gridObject = &o;
+  }
+  ASSERT_TRUE(gridObject);
+  const auto middle = std::get<doc::GroupNode>(gridObject->recipe.base).grid->x[1];
+  const gp_Pnt at = gp_Pnt(middle.offset, 0, 0).Transformed(m.document().worldTransform(*gridObject));
+  api::CommandApi api(m);
+  const auto box = nlohmann::json::parse(api.execute(
+      nlohmann::json{{"command", "create_box"},
+                     {"args", {{"origin", {at.X() - 22.5, at.Y() + 100, 600}}, {"width", 45}, {"depth", 1700}, {"height", 2500}}}}
+          .dump()));
+  ASSERT_TRUE(box.value("ok", false)) << box.dump();
+  const std::string id = box["result"].value("id", std::string());
+  const auto set = nlohmann::json::parse(api.execute(
+      nlohmann::json{{"command", "set_attribute"}, {"args", {{"ids", {id}}, {"key", "kind"}, {"value", "brace"}}}}.dump()));
+  ASSERT_TRUE(set.value("ok", false)) << set.dump();
+  const auto with = elevations();
+  EXPECT_EQ(with.size(), 5u);
+  EXPECT_NE(std::find(with.begin(), with.end(), middle.name + "通り軸組図"), with.end()) << middle.name;
+}
+
+// docs/370 (A1-14): two interior sills that cross: the one along X runs through and the one along Y butts against
+// it, so no two sills overlap (they used to pass through each other, and the post on the crossing stood on both).
+TEST(ExampleF, CrossingInteriorSillsDoNotOverlap) {
+  doc::Modeler m;
+  ASSERT_TRUE(m.generateFrame(
+      R"({"inputs":{"x_bays":4,"y_bays":4,"interior_sills":[{"from":[0,2],"to":[4,2]},{"from":[2,0],"to":[2,4]}]}})"));
+  std::vector<Bnd_Box> sills;
+  for (const doc::Object& o : m.document().objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind != o.attributes.end() && kind->second == "sill" && !o.shape.IsNull()) sills.push_back(m.document().worldBounds(o));
+  }
+  ASSERT_GE(sills.size(), 6u);
+  int overlapping = 0;
+  for (std::size_t i = 0; i < sills.size(); ++i)
+    for (std::size_t j = i + 1; j < sills.size(); ++j) {
+      double a[6], b[6];
+      sills[i].Get(a[0], a[1], a[2], a[3], a[4], a[5]);
+      sills[j].Get(b[0], b[1], b[2], b[3], b[4], b[5]);
+      bool inside = true;
+      for (int k = 0; k < 3; ++k) inside = inside && std::min(a[k + 3], b[k + 3]) - std::max(a[k], b[k]) > 1.0;
+      overlapping += inside;
+    }
+  EXPECT_EQ(overlapping, 0);
 }

@@ -6578,6 +6578,45 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
         add(grid.y.front(), 1, -1);
         add(grid.y.back(), 1, 1);
       }
+      // docs/370 (A1-10): an interior grid line with bearing walls along it (the wall calculation's walls, or brace
+      // members) has its own 軸組図 too, seen from -X / -Y as the first lines are. Example F's X5, X9 and Y5.
+      std::vector<std::pair<gp_Pnt, gp_Pnt>> bearing;
+      if (document.settings().wallCalculation != "{}")
+        if (const auto made = construction::checkWallQuantity(document)) {
+          const nlohmann::json report = nlohmann::json::parse(*made, nullptr, false);
+          if (report.is_object())
+            for (const auto& wl : report.value("walls", nlohmann::json::array())) {
+              if (!wl.is_object() || !wl.contains("start") || !wl.contains("end")) continue;
+              const auto& a = wl.at("start");
+              const auto& b = wl.at("end");
+              if (!a.is_array() || !b.is_array() || a.size() < 2 || b.size() < 2) continue;
+              bearing.push_back({gp_Pnt(a.at(0).get<double>(), a.at(1).get<double>(), 0),
+                                 gp_Pnt(b.at(0).get<double>(), b.at(1).get<double>(), 0)});
+            }
+        }
+      for (const doc::Object& o : document.objects()) {
+        const auto kind = o.attributes.find("kind");
+        if (kind == o.attributes.end() || kind->second != "brace" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+        const Bnd_Box box = document.worldBounds(o);
+        if (box.IsVoid()) continue;
+        double x0, y0, z0, x1, y1, z1;
+        box.Get(x0, y0, z0, x1, y1, z1);
+        bearing.push_back({gp_Pnt(x0, y0, 0), gp_Pnt(x1, y1, 0)});
+      }
+      const auto along = [&](const GridAxis& axis, int family) {
+        const gp_Pnt on = (family == 0 ? gp_Pnt(axis.offset, 0, 0) : gp_Pnt(0, axis.offset, 0)).Transformed(w);
+        const gp_Dir across = (family == 0 ? gp_Dir(1, 0, 0) : gp_Dir(0, 1, 0)).Transformed(w);
+        const gp_Dir run = (family == 0 ? gp_Dir(0, 1, 0) : gp_Dir(1, 0, 0)).Transformed(w);
+        return std::any_of(bearing.begin(), bearing.end(), [&](const auto& e) {
+          const gp_Vec a(gp_Pnt(on.X(), on.Y(), 0), e.first), b(gp_Pnt(on.X(), on.Y(), 0), e.second);
+          const gp_Vec n(across.X(), across.Y(), 0), r(run.X(), run.Y(), 0);
+          return std::abs(a.Dot(n)) <= kHalf && std::abs(b.Dot(n)) <= kHalf && std::abs((b - a).Dot(r)) >= 300.0;
+        });
+      };
+      for (std::size_t i = 1; i + 1 < grid.x.size(); ++i)
+        if (along(grid.x[i], 0)) add(grid.x[i], 0, -1);
+      for (std::size_t i = 1; i + 1 < grid.y.size(); ++i)
+        if (along(grid.y[i], 1)) add(grid.y[i], 1, -1);
     }
   }
   // docs/292: the interior materials (使用建築材料表) when rooms have finishes.
