@@ -756,7 +756,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     // docs/352: first a place near the member (the first three rings) clear of the other labels and of every line
     // and word already drawn: framing plans and 軸組図 put "S02 30×105" over the studs and braces beside it.
     bool found = false, clear = false;
-    for (int attempt = 0; attempt < 12 && !found; ++attempt)
+    // docs/364: as far as the eighth ring (the leader grows) before writing over lines: a mark (the ● of a bolt) cannot
+    // be cut back for the words as a line can.
+    for (int attempt = 0; attempt < 32 && !found; ++attempt)
       found = clear = place(attempt) && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap);
     // Where it is that crowded, as before (clear of the other labels only), and the lines under it stop at its
     // box, as if it were written on white (docs/333's blanks).
