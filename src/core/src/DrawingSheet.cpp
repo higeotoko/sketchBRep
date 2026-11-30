@@ -343,7 +343,7 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
 // sheet uses: a short sample in the pen itself (so it follows the pen table) and its name, in the
 // strip left of the title block (it takes no room from the drawing).
 void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const std::set<int>& hatchPatterns = {},
-                  const std::set<std::string>& symbols = {}) {
+                  const std::set<std::string>& symbols = {}, bool pens = true) {
   auto P = [&](double x, double y) { return gp_Pnt2d(x * s, y * s); };
   static constexpr std::pair<Pen, const char*> kLegend[] = {
       {Pen::Hidden, "隠れ線"},          {Pen::Grid, "通り芯・中心線"},   {Pen::Boundary, "敷地境界線"},
@@ -355,7 +355,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
     if (i.kind == Item::Kind::Line || i.kind == Item::Kind::Polyline || i.kind == Item::Kind::Arc) used[static_cast<int>(i.pen)] = true;
   std::vector<std::pair<Pen, const char*>> rows;
   for (const auto& row : kLegend)
-    if (used[static_cast<int>(row.first)]) rows.push_back(row);
+    if (pens && used[static_cast<int>(row.first)]) rows.push_back(row);
   // docs/326: the cut layers' hatching drawn on the sheet: a small cut box hatched the same way, after the lines.
   std::vector<std::pair<int, std::string>> hatches;
   if (hatchPatterns.count(2)) hatches.push_back({2, "構造用の木材の切り口（柱・間柱・土台など）"});
@@ -381,6 +381,9 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("bearing_wall")) hatches.push_back({8, "耐力壁"});
   if (symbols.count("column_box")) hatches.push_back({9, "柱"});
   if (symbols.count("through_column_box")) hatches.push_back({10, "通し柱"});
+  // docs/364: the 基礎・土台伏図's marks.
+  if (symbols.count("anchor_bolt")) hatches.push_back({15, "アンカーボルト M12（継手の上木側・耐力壁の両端・間隔2.7 m以下）"});
+  if (symbols.count("sill_joint")) hatches.push_back({16, "土台の継手"});
   // docs/331: the MLIT manual's legend words for the brace marks.
   if (symbols.count("brace_double")) hatches.push_back({5, "筋かいダブル"});
   if (symbols.count("brace")) hatches.push_back({4, "筋かいシングル"});
@@ -431,6 +434,22 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       const std::size_t k = rows.size() + h;
       const auto [x, y] = at(k);
       const double y0 = y - 1.4, y1 = y + 1.4;
+      if (hatches[h].first == 15 || hatches[h].first == 16) {  // docs/364: ● the anchor bolt, ▽ the sill's joint
+        const double cx = x + sample / 2;
+        Item mark;
+        if (hatches[h].first == 15) {
+          mark.kind = Item::Kind::Fill;
+          for (int k = 0; k < 16; ++k) mark.points.push_back(P(cx + std::cos(k * M_PI / 8), y + std::sin(k * M_PI / 8)));
+        } else {
+          mark.kind = Item::Kind::Polyline;
+          mark.closed = true;
+          mark.points = {P(cx, y - 1.2), P(cx - 1.2, y + 1.2), P(cx + 1.2, y + 1.2)};
+        }
+        mark.pen = Pen::Visible;
+        items.push_back(std::move(mark));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
       if (hatches[h].first == 13 || hatches[h].first == 14) {  // docs/340: 管柱 ×, 間柱 ／ in their cut
         const double cx = x + sample / 2;
         const double hw = hatches[h].first == 13 ? 1.4 : 0.7, hh = 1.4;  // larger than the cut at 1:100, to be read
@@ -1005,6 +1024,10 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   sheet.symbols = view.symbols;              // docs/327
   if (frame && !spec.compactDiagram && view.spec.framingPreset.empty())
     appendLegend(items, paper, s, view.hatchPatterns, view.symbols);
+  // docs/364: a framing plan names only its marks (the bolts and joints of the 基礎・土台伏図), above its notes.
+  if (frame && !spec.compactDiagram && !view.spec.framingPreset.empty() &&
+      (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint")))
+    appendLegend(items, paper, s, {}, view.symbols, false);
   if (frame) frameAndTitle(items, paper, spec, title, s);
   if (!view.spec.framingPreset.empty()) {
     items.push_back(
@@ -1319,6 +1342,8 @@ Result<Sheet> layoutSheetWithTables(const View& view, const std::vector<Table>& 
   sheet.hatchPatterns = view.hatchPatterns;  // docs/326
   sheet.symbols = view.symbols;              // docs/327
   if (spec.frame && view.spec.framingPreset.empty()) appendLegend(items, paper, s, view.hatchPatterns, view.symbols);
+  if (spec.frame && !view.spec.framingPreset.empty() && (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint")))
+    appendLegend(items, paper, s, {}, view.symbols, false);  // docs/364
   if (spec.frame) frameAndTitle(items, paper, spec, sheetName, s);
   sheet.items = std::move(items);
   return sheet;

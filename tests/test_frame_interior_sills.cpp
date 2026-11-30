@@ -7,6 +7,7 @@
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/draw/Drawing.h"
 #include "sbr/geom/Measure.h"
 
 using namespace sbr;
@@ -295,4 +296,40 @@ TEST_F(FrameInteriorSills, CornerTeeAndFreeEndColumnsStandWhollyOnOneSill) {
     EXPECT_EQ(row["status"], "detected") << row.value("name", std::string());
   }
   EXPECT_GT(columns, 20);
+}
+
+// docs/364: the 基礎・土台伏図 marks every anchor bolt (●) and every sill joint (▽), with their legend.
+TEST_F(FrameInteriorSills, FoundationPlanMarksTheBoltsAndJoints) {
+  frame({{"x_bays", 8}});
+  int bolts = 0, joints = 0;
+  for (const auto& o : m.document().objects()) {
+    if (!o.attributes.count("kind")) continue;
+    bolts += o.attributes.at("kind") == "anchor_bolt";
+    joints += o.attributes.at("kind") == "joint" && o.attributes.count("frame_key") &&
+              o.attributes.at("frame_key").rfind("sill/", 0) == 0;
+  }
+  ASSERT_GT(bolts, 8);
+  ASSERT_EQ(joints, 2);  // the two long sides
+  const auto made = draw::framingView(m.document(), "foundation", "", false, {});
+  ASSERT_TRUE(made) << made.error();
+  draw::ViewSpec spec = *made;
+  spec.paperScale = 50;
+  const auto view = draw::makeView(m.document(), spec);
+  ASSERT_TRUE(view) << view.error();
+  int dots = 0, triangles = 0;
+  for (const auto& item : view->items) {
+    dots += item.kind == draw::Item::Kind::Fill && item.points.size() == 16;
+    triangles += item.kind == draw::Item::Kind::Polyline && item.closed && item.points.size() == 3;
+  }
+  EXPECT_EQ(dots, bolts);
+  EXPECT_EQ(triangles, joints);
+  EXPECT_TRUE(view->symbols.count("anchor_bolt"));
+  EXPECT_TRUE(view->symbols.count("sill_joint"));
+  draw::SheetSpec sheetSpec;
+  sheetSpec.scale = 50;
+  const auto sheet = draw::layoutSheet(*view, sheetSpec);
+  ASSERT_TRUE(sheet) << sheet.error();
+  bool legend = false;
+  for (const auto& item : sheet->items) legend = legend || item.text.rfind("アンカーボルト M12", 0) == 0;
+  EXPECT_TRUE(legend);
 }

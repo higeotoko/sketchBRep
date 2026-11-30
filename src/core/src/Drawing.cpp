@@ -2661,6 +2661,47 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       view.symbols.insert("through_column");
     }
   }
+  // docs/364: the 基礎・土台伏図 marks the anchor bolts (●, 1 mm on paper) and the sills' joints (▽ beside the sill) the
+  // frame generator placed (docs/362: MLIT manual 本編 p.122 図3-41). The bolts are drawn as the sheet shows them,
+  // not as their small model (a 12 mm cylinder under the sill would be lost at 1:50).
+  if (spec.kind == ViewKind::Plan && spec.framingPreset == "foundation") {
+    const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
+    for (const doc::Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+      const auto key = o.attributes.find("frame_key");
+      const bool bolt = kind->second == "anchor_bolt";
+      const bool joint = kind->second == "joint" && key != o.attributes.end() && key->second.rfind("sill/", 0) == 0;
+      if (!bolt && !joint) continue;
+      if (!spec.within.empty() && o.id != spec.within && !document.isAncestor(spec.within, o.id)) continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      double x0, y0, z0, x1, y1, z1;
+      b.Get(x0, y0, z0, x1, y1, z1);
+      const gp_Pnt2d c = proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z1));
+      Item mark;
+      mark.kind = Item::Kind::Fill;
+      mark.pen = Pen::Visible;
+      if (bolt) {
+        const double r = 1.0 * paper;
+        for (int k = 0; k < 16; ++k)
+          mark.points.push_back(c.Translated(gp_Vec2d(r * std::cos(k * M_PI / 8), r * std::sin(k * M_PI / 8))));
+        view.symbols.insert("anchor_bolt");
+      } else {
+        // Beside the sill (outward of its centre line by its half width and a little), pointing at the joint.
+        const bool alongX = key->second.rfind("sill/y", 0) == 0 || key->second.rfind("sill/inner/y", 0) == 0;
+        const gp_Vec2d side = alongX ? gp_Vec2d(0, 1) : gp_Vec2d(-1, 0);
+        const double s = 1.2 * paper, gap = 0.5 * std::max(x1 - x0, y1 - y0) + 60;
+        const gp_Pnt2d tip = c.Translated(side * gap), back = tip.Translated(side * (2 * s));
+        const gp_Vec2d across(side.Y(), -side.X());
+        mark.kind = Item::Kind::Polyline;
+        mark.closed = true;
+        mark.points = {tip, back.Translated(across * s), back.Translated(-across * s)};
+        view.symbols.insert("sill_joint");
+      }
+      view.items.push_back(std::move(mark));
+    }
+  }
   // docs/335: openings given as 防火設備: 防 in a small box just outside the wall by the opening, as the MLIT manual's
   // plan marks them, on the plan of the storey whose walls the cut passes; the legend names their specification.
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation) {
