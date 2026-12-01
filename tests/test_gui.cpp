@@ -108,6 +108,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/ColumnCheck.h"
@@ -279,6 +280,7 @@ class GuiPhase1 : public QObject {
   void vicinityMapFetchedOnline();
   void insulationPlanIsDrawnOnItsSheet();
   void groundLevelSheetIsDrawn();
+  void groundZonesFromTheDialog();
   void reviewDrawingSetOfAModel();
   void proposalShowsRotationAndHide();
   void benchViewportSync();
@@ -1092,6 +1094,67 @@ void GuiPhase1::reviewDrawingSetOfAModel() {
 }
 
 // docs/288: the ground level sheet (地盤面算出表) after the site plan. SBR_GROUND_PNG: where to save it.
+// A4-1 (docs/lanes/ground-zones.md): the parts of a building on a slope over 3 m, entered in the dialog of the
+// contact perimeter: refused while they leave a gap, then each part's ground level in the 地盤面算出表.
+void GuiPhase1::groundZonesFromTheDialog() {
+  Fixture f;
+  QVERIFY(f.setUp(4000, 3000));
+  auto& modeler = f.window.modeler();
+  const auto site = modeler.createPolyline({gp_Pnt(0, 0, 0), gp_Pnt(14000, 0, 0), gp_Pnt(14000, 10000, 0),
+      gp_Pnt(0, 10000, 0), gp_Pnt(0, 0, 0)});
+  QVERIFY(site);
+  QVERIFY(modeler.setSiteBoundary(doc::SiteBoundary{*site, "架空の測量図"}));
+  const auto contact = modeler.createPolyline({gp_Pnt(1000, 1000, 0), gp_Pnt(11000, 1000, 0), gp_Pnt(11000, 7000, 0),
+      gp_Pnt(1000, 7000, 0), gp_Pnt(1000, 1000, 0)});
+  QVERIFY(contact);
+  QVERIFY(modeler.setSiteGround(doc::SiteGround{*contact, "KBM（架空）", "架空の測量図",
+      {{1000, 1000, 0}, {11000, 1000, 0}, {11000, 7000, 5000}, {1000, 7000, 5000}}}));
+  QCOMPARE(doc::groundLevelStudy(modeler.document()).state, std::string("区分が必要"));
+  f.window.setSelection({});
+  auto* action = f.window.findChild<QAction*>(QStringLiteral("siteGroundAction"));
+  QVERIFY(action);
+  QString refused;
+  bool found = false;
+  QTimer::singleShot(0, &f.window, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    auto* zones = dialog->findChild<QPlainTextEdit*>(QStringLiteral("siteGroundZones"));
+    auto* message = dialog->findChild<QLabel*>(QStringLiteral("siteGroundMessage"));
+    auto* buttons = dialog->findChild<QDialogButtonBox*>();
+    if (!zones || !message || !buttons) return dialog->reject();
+    found = true;
+    // A gap between P2+3000 and P3: refused, the dialog stays open with the reason.
+    zones->setPlainText(QStringLiteral("南: P4+3000 > P2+3000\n北: P3 > P4+3000"));
+    buttons->button(QDialogButtonBox::Ok)->click();
+    if (!dialog->isVisible()) return;
+    refused = message->text();
+    zones->setPlainText(QStringLiteral("南: P4+3000 > P2+3000\n北: (11000, 4000) > (1000, 4000)"));
+    buttons->button(QDialogButtonBox::Ok)->click();
+    if (dialog->isVisible()) dialog->reject();
+  });
+  action->trigger();
+  QVERIFY(found);
+  QVERIFY2(refused.contains(QStringLiteral("区分")), qPrintable(refused));
+  const auto study = doc::groundLevelStudy(modeler.document());
+  QCOMPARE(study.state, std::string("区分ごとに算出"));
+  QCOMPARE(study.zones.size(), std::size_t(2));
+  QCOMPARE(study.zones[0].name, std::string("南"));
+  QVERIFY(std::abs(study.zones[0].levelMm() - 468.75) < 1e-6);
+  QVERIFY(std::abs(study.zones[1].levelMm() - 4531.25) < 1e-6);
+  // Opened again: the saved parts read back in the same words.
+  QString shown;
+  QTimer::singleShot(0, &f.window, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    if (auto* zones = dialog->findChild<QPlainTextEdit*>(QStringLiteral("siteGroundZones"))) shown = zones->toPlainText();
+    dialog->reject();
+  });
+  action->trigger();
+  QCOMPARE(shown, QStringLiteral("南: P4+3000 > P2+3000\n北: P2+3000 > P4+3000"));
+  QVERIFY(modeler.undo());
+  QCOMPARE(doc::groundLevelStudy(modeler.document()).state, std::string("区分が必要"));
+}
+
 void GuiPhase1::groundLevelSheetIsDrawn() {
   Fixture f;
   QVERIFY(f.setUp(4000, 3000));

@@ -103,6 +103,15 @@ struct SiteGroundPlacement {
   }
 };
 
+// A4-1 (docs/lanes/ground-zones.md): a part of the building for the ground level where the contact positions
+// differ by more than 3 m (令 2 条 2 項). The division is the designer's: the part's spans of the contact perimeter,
+// each [from X, from Y, to X, to Y] (world mm, on the perimeter), running in the measured points' order.
+struct SiteGroundZone {
+  std::string name;
+  std::vector<std::array<double, 4>> spans;
+  bool operator==(const SiteGroundZone& other) const { return name == other.name && spans == other.spans; }
+};
+
 struct SiteGround {
   ObjectId outline;
   std::string datum;
@@ -113,9 +122,10 @@ struct SiteGround {
   // docs/293: the datum's height in the model (Z, mm), when the person gives it: the ground level then has a
   // model height to compare with the level named GL and the height studies.
   std::optional<double> datumZ = std::nullopt;
+  std::vector<SiteGroundZone> zones = {};  // A4-1: the designer's parts (empty: none)
   bool operator==(const SiteGround& other) const {
     return outline == other.outline && datum == other.datum && source == other.source &&
-           samples == other.samples && placement == other.placement && datumZ == other.datumZ;
+           samples == other.samples && placement == other.placement && datumZ == other.datumZ && zones == other.zones;
   }
 };
 

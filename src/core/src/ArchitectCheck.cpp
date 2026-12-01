@@ -94,6 +94,8 @@ ArchitectCheck architectCheck(const Document& document) {
                 aboveGround, height ? (std::to_string(static_cast<long long>(std::llround(*height))) + " mm（" + groundName + "から）").c_str() : "未評価",
                 structure.empty() ? "未入力" : structure.c_str(), use.empty() ? "未入力" : use.c_str());
   out.basis = basis;
+  if (study.zoned())  // A4-1
+    out.basis += "。区分ごとの地盤面（令2条2項）からの高さは未評価（使い方が未定）";
   if (!missing.empty()) {
     for (const auto& m : missing) out.problem += (out.problem.empty() ? "" : "・") + m;
     out.problem += " が未入力です";

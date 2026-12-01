@@ -7897,6 +7897,14 @@ void MainWindow::showSiteGroundDialog() {
   }
   table->setVerticalHeaderLabels(names);
   form->addRow(table);
+  // A4-1: the parts within 3 m (the designer's), one a line; checked against the perimeter on OK.
+  auto* zones = new QPlainTextEdit(QString::fromStdString(doc::groundZonesText(vertices, input.zones)));
+  zones->setObjectName(QStringLiteral("siteGroundZones"));
+  zones->setPlaceholderText(tr("高低差が 3 m を超える時の区分（1 行に 1 区分。接地外周を測点の順に 1 周、重ならずに覆う）\n"
+                               "例）南: P4+3000 > P2+3000\n　　北: P2+3000 > P4+3000"));
+  zones->setToolTip(tr("点は P3（測点）、P2+3000（P2 から次の測点へ 3000 mm）、(X, Y)（mm）。1 つの区分に範囲が 2 つ以上ある時は ; で区切る"));
+  zones->setFixedHeight(zones->fontMetrics().lineSpacing() * 4 + 12);
+  form->addRow(tr("区分（3 m 以内ごと）"), zones);
 
   std::vector<QToolButton*> markers;
   for (int row = 0; row < table->rowCount(); ++row) {
@@ -7961,11 +7969,14 @@ void MainWindow::showSiteGroundDialog() {
 
   const QString legalStatus = tr("法令上の地盤面（令2条2項）は、保存後に図面一式の地盤面算出表で確かめます。高低差が3mを超える時の区分は設計者が決めます。");
   auto* message = new QLabel(legalStatus);
+  message->setObjectName(QStringLiteral("siteGroundMessage"));
+  message->setWordWrap(true);
   form->addRow(message);
   const auto clearValidation = [message, legalStatus] { message->setText(legalStatus); };
   connect(table, &QTableWidget::itemChanged, &dialog, clearValidation);
   connect(datum, &QLineEdit::textEdited, &dialog, clearValidation);
   connect(source, &QLineEdit::textEdited, &dialog, clearValidation);
+  connect(zones, &QPlainTextEdit::textChanged, &dialog, clearValidation);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
     input.datum = datum->text().trimmed().toStdString();
@@ -7992,6 +8003,12 @@ void MainWindow::showSiteGroundDialog() {
       const auto& p = vertices[static_cast<std::size_t>(i)];
       input.samples.push_back({p.X(), p.Y(), value});
     }
+    const auto parsed = doc::parseGroundZones(vertices, zones->toPlainText().toStdString());
+    if (!parsed) {
+      message->setText(tr("区分：%1").arg(QString::fromStdString(parsed.error())));
+      return;
+    }
+    input.zones = *parsed;
     const auto status = modeler_.setSiteGround(input, building->currentData().toString().toStdString(),
                                               confirmPlacement->isChecked());
     if (!status) {
@@ -8002,7 +8019,7 @@ void MainWindow::showSiteGroundDialog() {
   });
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   form->addRow(buttons);
-  dialog.resize(620, 625);
+  dialog.resize(620, 720);
   if (dialog.exec() == QDialog::Accepted) setStatus(tr("接地外周と高さを設定しました。配置図で参考平均を確認できます。"));
 }
 

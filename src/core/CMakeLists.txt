@@ -18,6 +18,7 @@ add_library(sbr_core STATIC
   src/FireSpread.cpp
   src/PermitIntake.cpp
   src/GroundLevel.cpp
+  src/GroundZones.cpp
   src/FoundationGround.cpp
   src/JointDetails.cpp
   src/EnvelopeDetails.cpp
