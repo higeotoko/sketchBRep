@@ -3,6 +3,7 @@
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/JointDetails.h"
 #include "sbr/doc/EnvelopeDetails.h"
+#include "sbr/doc/Region.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/ArchitectCheck.h"
@@ -1879,14 +1880,22 @@ SiteHeightConditions siteHeightConditions(const Document& document) {
   return {read("zone"), read("district"), read("source")};
 }
 
+// docs/388: the height districts are the region data's (横浜市, assets/regions/jp-14100.json).
 std::optional<YokohamaHeightDistrictRule> yokohamaHeightDistrictRule(const std::string& district) {
-  static const std::pair<std::string_view, YokohamaHeightDistrictRule> rules[] = {
-      {"yokohama_1", {10000, 5000}}, {"yokohama_2", {12000, 5000}}, {"yokohama_3", {15000, 7000}},
-      {"yokohama_4", {20000, 7500}}, {"yokohama_5", {20000, 10000}},
-      {"yokohama_6", {20000, std::nullopt}}, {"yokohama_7", {31000, std::nullopt}}};
-  for (const auto& [code, rule] : rules)
-    if (district == code) return rule;
+  if (const RegionHeightDistrict* d = heightDistrictByCode(district)) return YokohamaHeightDistrictRule{d->heightCapMm, d->northRiseMm};
   return std::nullopt;
+}
+double yokohamaHeightDistrictSlope() {
+  const Region* r = regionById("jp-14100");
+  return r ? r->heightDistrictNorthSlope : 0.0;
+}
+std::string yokohamaHeightDistrictSource() {
+  const Region* r = regionById("jp-14100");
+  return r ? r->heightDistrictSource.url : std::string();
+}
+std::string yokohamaHeightDistrictCheckedOn() {
+  const Region* r = regionById("jp-14100");
+  return r ? r->heightDistrictSource.checkedOn : std::string();
 }
 
 namespace {
@@ -2718,7 +2727,7 @@ Result<std::vector<YokohamaHeightDistrictSample>> yokohamaHeightDistrictAt(
     }
     const auto sample = northHeightSample(field->geometry, footprint, field->kinds, position, field->north,
                                           singleNorthRoadConfirmed ? field->width / 2 : 0, field->baseZ,
-                                          kYokohamaHeightDistrictSlope);
+                                          yokohamaHeightDistrictSlope());
     if (sample.status != "calculated") {
       rows.push_back({sample.status == "road_width_missing" && !singleNorthRoadConfirmed
                           ? "north_road_unconfirmed" : sample.status});
@@ -2888,7 +2897,7 @@ HeightPatches yokohamaHeightDistrictPatches(const Document& document,
   if (!std::isfinite(capZ)) return HeightPatches::failure("地盤面の高さを確認してください");
   if (rule->northRiseMm)
     return northHeightPatches(document, confirmedNeighbors, groundZMm + *rule->northRiseMm,
-                              kYokohamaHeightDistrictSlope, singleNorthRoadConfirmed ? 0.5 : 0, capZ);
+                              yokohamaHeightDistrictSlope(), singleNorthRoadConfirmed ? 0.5 : 0, capZ);
 
   const auto& site = document.settings().siteBoundary;
   if (!site) return HeightPatches::failure("先に敷地境界を登録してください");

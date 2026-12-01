@@ -217,10 +217,11 @@ struct YokohamaHeightDistrictRule {
   double heightCapMm;
   std::optional<double> northRiseMm;
 };
-inline constexpr double kYokohamaHeightDistrictSlope = 0.6;
-inline constexpr char kYokohamaHeightDistrictSource[] =
-    "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/annai/20140401121655.files/0162_20260331.pdf";
-inline constexpr char kYokohamaHeightDistrictCheckedOn[] = "2026-11-25";
+// docs/388: from the region data (assets/regions/jp-14100.json, Region.h): the north slope, the source and the day it
+// was checked of 横浜市's height districts (最高限高度地区); 0 / empty when the data has none.
+double yokohamaHeightDistrictSlope();
+std::string yokohamaHeightDistrictSource();
+std::string yokohamaHeightDistrictCheckedOn();
 std::optional<YokohamaHeightDistrictRule> yokohamaHeightDistrictRule(const std::string& district);
 struct RoadHeightDatum {
   double groundDifferenceMm;  // Site ground minus road centre.

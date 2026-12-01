@@ -22,6 +22,7 @@ add_library(sbr_core STATIC
   src/FoundationGround.cpp
   src/JointDetails.cpp
   src/EnvelopeDetails.cpp
+  src/Region.cpp
   src/SiteDrainage.cpp
   src/ColumnCheck.cpp
   src/ArchitectCheck.cpp
@@ -96,6 +97,18 @@ foreach(table IN ITEMS sections roles presets recipes hardware checks outputs wa
   set(output ${CMAKE_CURRENT_BINARY_DIR}/Timber_${table}.cpp)
   add_custom_command(OUTPUT ${output}
     COMMAND ${CMAKE_COMMAND} -DINPUT=${input} -DOUTPUT=${output} -DNAME=kTimber_${table}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake
+    DEPENDS ${input} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake)
+  target_sources(sbr_core PRIVATE ${output})
+endforeach()
+
+# docs/388: the regions' data (one file per region), built in like the timber tables.
+foreach(region IN ITEMS jp-14100)
+  string(REPLACE "-" "_" name ${region})
+  set(input ${PROJECT_SOURCE_DIR}/assets/regions/${region}.json)
+  set(output ${CMAKE_CURRENT_BINARY_DIR}/Region_${name}.cpp)
+  add_custom_command(OUTPUT ${output}
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${input} -DOUTPUT=${output} -DNAME=kRegion_${name}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake
     DEPENDS ${input} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake)
   target_sources(sbr_core PRIVATE ${output})

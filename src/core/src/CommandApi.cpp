@@ -2959,9 +2959,9 @@ const std::vector<CommandDef>& commands() {
          }
          return json{{"district", district}, {"height_cap_mm", rule->heightCapMm}, {"height_cap_z_mm", groundZ + rule->heightCapMm},
                      {"north_rise_mm", rule->northRiseMm ? json(*rule->northRiseMm) : json(nullptr)},
-                     {"north_slope", rule->northRiseMm ? json(doc::kYokohamaHeightDistrictSlope) : json(nullptr)},
-                     {"samples", std::move(rows)}, {"source", doc::kYokohamaHeightDistrictSource},
-                     {"checked_on", doc::kYokohamaHeightDistrictCheckedOn}, {"legal_status", "未評価"}};
+                     {"north_slope", rule->northRiseMm ? json(doc::yokohamaHeightDistrictSlope()) : json(nullptr)},
+                     {"samples", std::move(rows)}, {"source", doc::yokohamaHeightDistrictSource()},
+                     {"checked_on", doc::yokohamaHeightDistrictCheckedOn()}, {"legal_status", "未評価"}};
        }},
       {"neighbor_height_at",
        "Evaluate a neighbor-slant study at XY points in the saved site (Z of each point is ignored). "

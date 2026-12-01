@@ -1,0 +1,45 @@
+{
+  "id": "jp-14100",
+  "name": "横浜市",
+  "note": "docs/388: 地域データの最初の見本（docs/research/regional_rules_layer.md）。値はそれぞれの出どころで確かめた物。ほかの地域は、同じ形のファイルを足す。",
+  "confirmation_fee": {
+    "source": {
+      "title": "横浜市 建築確認申請・検査等の手数料（令和7年4月1日改正の表、横浜市手数料条例）",
+      "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/tesuryoudir/tesuryou.html",
+      "checked_on": "2026-11-27",
+      "record": "docs/286・313"
+    },
+    "brackets": [
+      {"up_to_m2": 30, "text": "30㎡以下", "fee": 15000},
+      {"up_to_m2": 100, "text": "30㎡を超え100㎡以下", "fee": 28000},
+      {"up_to_m2": 200, "text": "100㎡を超え200㎡以下", "fee": 43000},
+      {"up_to_m2": 300, "text": "200㎡を超え300㎡以下", "fee": 48000},
+      {"up_to_m2": 500, "text": "300㎡を超え500㎡以下", "fee": 55000},
+      {"up_to_m2": 1000, "text": "500㎡を超え1,000㎡以下", "fee": 66000},
+      {"up_to_m2": 2000, "text": "1,000㎡を超え2,000㎡以下", "fee": 93000},
+      {"up_to_m2": 5000, "text": "2,000㎡を超え5,000㎡以下", "fee": 160000},
+      {"up_to_m2": 10000, "text": "5,000㎡を超え10,000㎡以下", "fee": 280000},
+      {"up_to_m2": 30000, "text": "10,000㎡を超え30,000㎡以下", "fee": 370000},
+      {"up_to_m2": 50000, "text": "30,000㎡を超え50,000㎡以下", "fee": 460000},
+      {"up_to_m2": null, "text": "50,000㎡を超えるもの", "fee": 900000}
+    ]
+  },
+  "height_districts": {
+    "source": {
+      "title": "横浜市 高度地区（最高限高度地区）",
+      "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/annai/20140401121655.files/0162_20260331.pdf",
+      "checked_on": "2026-11-25",
+      "record": "docs/273・277"
+    },
+    "north_slope": 0.6,
+    "rules": [
+      {"code": "yokohama_1", "height_cap_mm": 10000, "north_rise_mm": 5000},
+      {"code": "yokohama_2", "height_cap_mm": 12000, "north_rise_mm": 5000},
+      {"code": "yokohama_3", "height_cap_mm": 15000, "north_rise_mm": 7000},
+      {"code": "yokohama_4", "height_cap_mm": 20000, "north_rise_mm": 7500},
+      {"code": "yokohama_5", "height_cap_mm": 20000, "north_rise_mm": 10000},
+      {"code": "yokohama_6", "height_cap_mm": 20000, "north_rise_mm": null},
+      {"code": "yokohama_7", "height_cap_mm": 31000, "north_rise_mm": null}
+    ]
+  }
+}

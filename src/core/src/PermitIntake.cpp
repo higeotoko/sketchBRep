@@ -1,4 +1,5 @@
 #include "sbr/doc/PermitIntake.h"
+#include "sbr/doc/Region.h"
 
 #include <algorithm>
 #include <cmath>
@@ -110,26 +111,7 @@ std::vector<Rule> rules() {
   };
 }
 
-// The 様式3 table (確認申請手数料, 面積区分による申請手数料).
-struct Bracket {
-  double upTo;  // m2, inclusive; < 0: no upper bound
-  const char* text;
-  int fee;
-};
-const Bracket kBrackets[] = {
-    {30, "30㎡以下", 15000},
-    {100, "30㎡を超え100㎡以下", 28000},
-    {200, "100㎡を超え200㎡以下", 43000},
-    {300, "200㎡を超え300㎡以下", 48000},
-    {500, "300㎡を超え500㎡以下", 55000},
-    {1000, "500㎡を超え1,000㎡以下", 66000},
-    {2000, "1,000㎡を超え2,000㎡以下", 93000},
-    {5000, "2,000㎡を超え5,000㎡以下", 160000},
-    {10000, "5,000㎡を超え10,000㎡以下", 280000},
-    {30000, "10,000㎡を超え30,000㎡以下", 370000},
-    {50000, "30,000㎡を超え50,000㎡以下", 460000},
-    {-1, "50,000㎡を超えるもの", 900000},
-};
+// docs/388: the 様式3 table (確認申請手数料, 面積区分による申請手数料) is 横浜市's region data (assets/regions/jp-14100.json).
 
 }  // namespace
 
@@ -153,8 +135,10 @@ bool applicationFloorAreaKnown(const AreaTable& area) {
 
 int yokohamaConfirmationFee(double squareMetres, std::string* bracket) {
   if (!(squareMetres > 0)) return 0;
-  for (const Bracket& b : kBrackets)
-    if (b.upTo < 0 || squareMetres <= b.upTo) {
+  const Region* region = regionById("jp-14100");
+  if (!region) return 0;
+  for (const RegionFeeBracket& b : region->confirmationFees)
+    if (!b.upToM2 || squareMetres <= *b.upToM2) {
       if (bracket) *bracket = b.text;
       return b.fee;
     }

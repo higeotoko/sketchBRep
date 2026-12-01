@@ -1,0 +1,104 @@
+#include "sbr/doc/Region.h"
+
+#include <nlohmann/json.hpp>
+
+#include "sbr/doc/Document.h"
+#include "sbr/doc/Schedules.h"
+
+namespace sbr::embedded {
+extern const char* const kRegion_jp_14100[];
+extern const unsigned kRegion_jp_14100_parts;
+}  // namespace sbr::embedded
+
+namespace sbr::doc {
+namespace {
+
+using json = nlohmann::json;
+
+RegionSource sourceOf(const json& j) {
+  RegionSource s;
+  if (!j.is_object()) return s;
+  s.title = j.value("title", std::string());
+  s.url = j.value("url", std::string());
+  s.checkedOn = j.value("checked_on", std::string());
+  s.record = j.value("record", std::string());
+  return s;
+}
+
+Region parse(const char* const* parts, unsigned count) {
+  std::string text;
+  for (unsigned i = 0; i < count; ++i) text += parts[i];
+  const json j = json::parse(text);
+  Region r;
+  r.id = j.at("id").get<std::string>();
+  r.name = j.at("name").get<std::string>();
+  if (j.contains("confirmation_fee")) {
+    const json& f = j.at("confirmation_fee");
+    r.feeSource = sourceOf(f.value("source", json()));
+    for (const auto& b : f.value("brackets", json::array())) {
+      RegionFeeBracket bracket;
+      if (b.contains("up_to_m2") && b.at("up_to_m2").is_number()) bracket.upToM2 = b.at("up_to_m2").get<double>();
+      bracket.text = b.value("text", std::string());
+      bracket.fee = b.value("fee", 0);
+      r.confirmationFees.push_back(std::move(bracket));
+    }
+  }
+  if (j.contains("height_districts")) {
+    const json& h = j.at("height_districts");
+    r.heightDistrictSource = sourceOf(h.value("source", json()));
+    r.heightDistrictNorthSlope = h.value("north_slope", 0.0);
+    for (const auto& d : h.value("rules", json::array())) {
+      RegionHeightDistrict district;
+      district.code = d.value("code", std::string());
+      district.heightCapMm = d.value("height_cap_mm", 0.0);
+      if (d.contains("north_rise_mm") && d.at("north_rise_mm").is_number()) district.northRiseMm = d.at("north_rise_mm").get<double>();
+      r.heightDistricts.push_back(std::move(district));
+    }
+  }
+  return r;
+}
+
+}  // namespace
+
+const std::vector<Region>& regions() {
+  static const std::vector<Region> all = [] {
+    std::vector<Region> out;
+    out.push_back(parse(embedded::kRegion_jp_14100, embedded::kRegion_jp_14100_parts));
+    return out;
+  }();
+  return all;
+}
+
+const Region* regionById(const std::string& id) {
+  for (const Region& r : regions())
+    if (r.id == id) return &r;
+  return nullptr;
+}
+
+const RegionHeightDistrict* heightDistrictByCode(const std::string& code, const Region** region) {
+  for (const Region& r : regions())
+    for (const RegionHeightDistrict& d : r.heightDistricts)
+      if (d.code == code) {
+        if (region) *region = &r;
+        return &d;
+      }
+  return nullptr;
+}
+
+const Region* regionOf(const Document& document) {
+  const json outline = json::parse(document.settings().projectOutline, nullptr, false);
+  const std::string address = outline.is_object() && outline.contains("address") && outline.at("address").is_string()
+                                  ? outline.at("address").get<std::string>()
+                                  : std::string();
+  if (!address.empty()) {
+    for (const Region& r : regions())
+      if (address.rfind(r.name, 0) == 0) return &r;
+    for (const Region& r : regions())
+      if (address.find(r.name) != std::string::npos) return &r;
+  }
+  const Region* byDistrict = nullptr;
+  if (heightDistrictByCode(siteHeightConditions(document).district, &byDistrict)) return byDistrict;
+  return nullptr;
+}
+
+}  // namespace sbr::doc
