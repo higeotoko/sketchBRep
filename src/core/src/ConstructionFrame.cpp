@@ -320,6 +320,12 @@ struct Plan {
     const auto& entries = data.at("roles").at("entries");
     return !entries.contains(role) || !entries.at(role).value("jointless", false);
   }
+  // A1-15: roles joined over a support (roles.json "joint_at": "support": 垂木・根太). Their joint marks
+  // are placed by supportJoints() once every member is planned, not at each stock length.
+  bool jointOnSupport(const std::string& role) const {
+    const auto& entries = data.at("roles").at("entries");
+    return entries.contains(role) && entries.at(role).value("joint_at", std::string("stock")) == "support";
+  }
   double height(const std::string& key) const { return heights.at(key); }
   std::string level(const std::string& key) const { return levelIds.at(key); }
   gp_Pnt world(const gp_Pnt& local) const {
@@ -341,6 +347,10 @@ struct Plan {
   }
   void hardware(const std::string& type, const std::string& key, const gp_Pnt& at, const std::string& ref,
                 const std::string& stage) {
+    hardwareOn(type, key, at, level(ref), stage);
+  }
+  void hardwareOn(const std::string& type, const std::string& key, const gp_Pnt& at, const std::string& levelId,
+                  const std::string& stage) {
     Piece p;
     p.key = key;
     p.hardware = type;
@@ -348,7 +358,7 @@ struct Plan {
     p.stage = stage;
     p.layer = type == "joint" ? "継手" : "金物";
     p.from = p.to = at;
-    p.startLevel = p.endLevel = level(ref);
+    p.startLevel = p.endLevel = levelId;
     p.attributes["selection_state"] = data.at("hardware").at("entries").at(type).at("selection");
     p.attributes["display_only"] = "true";
     add(std::move(p));
@@ -374,7 +384,7 @@ struct Plan {
       hardware("beam_end_plate", key + "/fitting/start", a, base, stage);
       hardware("beam_end_plate", key + "/fitting/end", b, top, stage);
     }
-    if (spliced(role) && a.Distance(b) > stock + 1e-6) {
+    if (spliced(role) && !jointOnSupport(role) && a.Distance(b) > stock + 1e-6) {
       const gp_Vec axis(a, b);
       for (double length = stock; length < a.Distance(b) - 1e-6; length += stock) {
         hardware("joint", key + "/joint/" + keyNumber(length), a.Translated(axis * (length / a.Distance(b))),
@@ -1112,7 +1122,7 @@ struct Plan {
             hardware("beam_end_plate", segment.key + "/fitting/end", segment.to, ref, p.stage);
           }
           const double length = segment.from.Distance(segment.to);
-          for (double at = stock; spliced(p.role) && at < length - 1e-6; at += stock)
+          for (double at = stock; spliced(p.role) && !jointOnSupport(p.role) && at < length - 1e-6; at += stock)
             hardware("joint", segment.key + "/joint/" + keyNumber(at),
                      segment.from.Translated(gp_Vec(segment.from, segment.to) * (at / length)), ref, p.stage);
         }
@@ -1318,6 +1328,69 @@ struct Plan {
     floorOpenings();
     roofParts();
     braces();
+    supportJoints();
+  }
+  // A1-15: a rafter or joist longer than the stock is joined over a support, so both pieces bear on it
+  // (a joint between supports would leave both ends hanging). The supports are the horizontal members
+  // (土台・大引・床梁・胴差・桁・小屋梁・母屋・棟木) the member crosses in plan with its underside on their
+  // top. Like the sills (docs/362), from the start each joint is the farthest support within one stock
+  // length; a span between supports longer than the stock gets the joint at the stock length and a warning.
+  void supportJoints() {
+    static const std::set<std::string> beams = {"sill",      "floor_girder", "floor_beam", "rim_beam",
+                                                "eave_beam", "roof_beam",    "purlin",     "ridge"};
+    std::vector<std::size_t> under, members;
+    double widest = 0;
+    for (std::size_t n = 0; n < pieces.size(); ++n) {
+      const auto& p = pieces[n];
+      if (!p.hardware.empty()) continue;
+      if (beams.count(p.role) && std::abs(p.from.Z() - p.to.Z()) < 1e-6) {
+        under.push_back(n);
+        widest = std::max(widest, p.section.width);
+      }
+      if (jointOnSupport(p.role) && spliced(p.role) && p.from.Distance(p.to) > stock + 1e-6) members.push_back(n);
+    }
+    const auto cross = [](double ax, double ay, double bx, double by) { return ax * by - ay * bx; };
+    int between = 0;
+    for (const auto n : members) {
+      const Piece m = pieces[n];  // a copy: hardware() grows the pieces
+      const double length = m.from.Distance(m.to);
+      const double rx = m.to.X() - m.from.X(), ry = m.to.Y() - m.from.Y(), run = std::hypot(rx, ry);
+      if (run < 1e-6) continue;
+      const double slope = std::abs(m.to.Z() - m.from.Z()) / run;
+      std::vector<double> at;
+      for (const auto k : under) {
+        const auto& s = pieces[k];
+        const double qx = s.to.X() - s.from.X(), qy = s.to.Y() - s.from.Y(), span = std::hypot(qx, qy);
+        const double denom = cross(rx, ry, qx, qy);
+        if (span < 1e-6 || std::abs(denom) < 1e-9 * run * span) continue;  // parallel
+        const double wx = s.from.X() - m.from.X(), wy = s.from.Y() - m.from.Y();
+        const double t = cross(wx, wy, qx, qy) / denom, v = cross(wx, wy, rx, ry) / denom;
+        if (v < -1 / span || v > 1 + 1 / span || t * length <= 1e-6 || t * length >= length - 1e-6) continue;
+        // The member axis is its top edge (anchor up): its underside, measured plumb, on the support's top.
+        const double underside = m.from.Z() + t * (m.to.Z() - m.from.Z()) -
+                                 m.section.depth * std::sqrt(1 + slope * slope);
+        const double gap = underside - s.from.Z();
+        if (gap < -1 || gap > slope * widest / 2 + 1) continue;
+        at.push_back(t * length);
+      }
+      std::sort(at.begin(), at.end());
+      const gp_Vec axis(m.from, m.to);
+      for (double start = 0; length - start > stock + 1e-6;) {
+        double joint = -1;
+        for (const double a : at)
+          if (a > start + 1e-6 && a <= start + stock + 1e-6) joint = a;
+        if (joint < 0) {
+          joint = start + stock;
+          ++between;
+        }
+        hardwareOn("joint", m.key + "/joint/" + keyNumber(joint), m.from.Translated(axis * (joint / length)),
+                   m.startLevel, m.stage);
+        start = joint;
+      }
+    }
+    if (between > 0)
+      warnings.push_back("垂木・根太の継手 " + std::to_string(between) +
+                         " か所：支えの間が定尺より長く、支えの上で継げないため、支えの間に継手の印を置きました。");
   }
   void openingConflicts(const std::set<std::string>& suppressed) {
     const bool omitColumns = inputs.value("omit_columns_in_openings", false);
