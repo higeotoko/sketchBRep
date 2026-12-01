@@ -36,6 +36,16 @@ struct IntakeFee {
   std::string bracket;   // e.g. "30㎡を超え100㎡以下"
   int fee = 0;           // yen (①), 0 when not known
   std::string note;
+  // docs/394 (A5-4): the inspections after it (interim when the outline names a 特定工程, the completion inspection
+  // after it or without it, the energy review's addition for a detached house), each with its bracket and basis.
+  struct Line {
+    std::string item, bracket, basis;
+    int fee = 0;
+    bool applies = true;  // false: said why not (no 特定工程 ...), not counted
+  };
+  std::vector<Line> inspections;
+  // A change of plan (計画の変更): the changed part and the part it adds (m2, as the person gives them).
+  std::optional<Line> change;
 };
 
 struct IntakeDrawing {
@@ -61,6 +71,9 @@ struct IntakeReview {
 // docs/391: the rows are the site's region's intake check sheets (regionOf, assets/regions).
 IntakeReview intakeReview(const Document& document, const DrawingSet* set, const std::string& setError,
                           bool wholeFloorForFee);
+// docs/394 (A5-4): the confirmation fee of a change of plan in the site's region: the changed part (m2, its floor area
+// that does not grow) × the region's factor (0.5) plus the part it adds; none without the region's data.
+std::optional<IntakeFee::Line> changeOfPlanFee(const Document& document, double changedM2, double addedM2);
 
 // The fee for the application area on 様式3 (新築・増築・改築: the area itself). 0 when area <= 0.
 int yokohamaConfirmationFee(double squareMetres, std::string* bracket = nullptr);

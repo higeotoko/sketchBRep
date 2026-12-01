@@ -3716,8 +3716,13 @@ const std::vector<CommandDef>& commands() {
        "工事種別を確認 / 床面積を確認 / 候補 / 区分の境界を確認. Names matched, not contents: the sheets' boxes stay the "
        "designer's; never a legal judgement. 'source' names the form versions. Rows of 様式1-2 sections 1, 2, 5 and 6 "
        "(概要書, 消防同意, 協定等届出, 委任状, 工事監理者, 構造適判, 省エネ適判) are read from the project outline as "
-       "candidates. 'drawing_list': each sheet with the 図書の種類 it stands for (様式1-2 別紙), also as CSV.",
-       SCHEMA({"type": "object", "properties": {"whole_floor_for_fee": {"type": "boolean"}, "scale": {"type": "number"}}}),
+       "candidates. 'drawing_list': each sheet with the 図書の種類 it stands for (様式1-2 別紙), also as CSV. "
+       "docs/394: fee.inspections: the interim inspection (when the outline names a 特定工程), the completion inspection "
+       "(after it or without it) and the energy review's addition for a detached house, each {item, bracket, fee_yen, "
+       "applies, basis}, from the site's region's ordinance; 'change_area_m2' / 'change_added_m2' (a change of plan: the "
+       "changed part and the floor area it adds) give fee.change.",
+       SCHEMA({"type": "object", "properties": {"whole_floor_for_fee": {"type": "boolean"}, "scale": {"type": "number"},
+               "change_area_m2": {"type": "number"}, "change_added_m2": {"type": "number"}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
@@ -3734,6 +3739,17 @@ const std::vector<CommandDef>& commands() {
            fee["area_m2"] = f.area;
            fee["bracket"] = f.bracket;
            fee["fee_yen"] = f.fee;
+         }
+         // docs/394 (A5-4)
+         const auto line = [](const doc::IntakeFee::Line& l) {
+           return json{{"item", l.item}, {"bracket", l.bracket}, {"fee_yen", l.fee}, {"applies", l.applies}, {"basis", l.basis}};
+         };
+         fee["inspections"] = json::array();
+         for (const auto& l : f.inspections) fee["inspections"].push_back(line(l));
+         if (a.contains("change_area_m2") || a.contains("change_added_m2")) {
+           const auto change = doc::changeOfPlanFee(m.document(), numberOr(a, "change_area_m2", 0.0), numberOr(a, "change_added_m2", 0.0));
+           if (!change) throw ApiError("計画の変更の手数料を出せません（敷地の地域の手数料のデータが無いか、面積が 0 以下）");
+           fee["change"] = line(*change);
          }
          json list = json::array();
          for (const auto& d : review.drawingList) list.push_back({{"number", d.number}, {"name", d.name}, {"kinds", d.kinds}});

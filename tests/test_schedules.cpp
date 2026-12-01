@@ -5301,6 +5301,33 @@ TEST(PermitIntake, KindsOfDocumentsAndTheFee) {
   EXPECT_EQ(r["fee"]["fee_yen"], 28000);
   EXPECT_EQ(r["fee"]["bracket"], "30㎡を超え100㎡以下");
   EXPECT_NE(r["fee"]["note"].get<std::string>().find("加算"), std::string::npos);
+  // docs/394 (A5-4): the inspections after it (横浜市手数料条例 第136号・第139号): no 特定工程, so no interim inspection
+  // and the completion inspection without it (96 ㎡: 30,000); then with a 特定工程 (interim 28,000, completion after it
+  // 29,000) and an energy-reviewed detached house (+14,000).
+  const auto inspection = [&](const std::string& item) {
+    for (const auto& l : r["fee"]["inspections"])
+      if (l["item"].get<std::string>().find(item) == 0) return l;
+    ADD_FAILURE() << item << " " << r["fee"].dump();
+    return json();
+  };
+  EXPECT_FALSE(inspection("中間検査")["applies"].get<bool>());
+  EXPECT_EQ(inspection("完了検査")["fee_yen"], 30000);
+  EXPECT_FALSE(inspection("完了検査の加算")["applies"].get<bool>());
+  ASSERT_TRUE(modeler.setProjectOutline({{"specific_process", "架空の特定工程"}, {"main_use", "一戸建ての住宅"},
+                                         {"energy_plan", "submitted"}}));
+  r = ok("permit_intake_review", {{"whole_floor_for_fee", true}});
+  EXPECT_EQ(inspection("中間検査")["fee_yen"], 28000);
+  EXPECT_EQ(inspection("完了検査（中間検査を受けた建築物）")["fee_yen"], 29000);
+  EXPECT_EQ(inspection("完了検査の加算")["fee_yen"], 14000);
+  // A change of plan: 100 ㎡ changed and 30 ㎡ added: 100 x 0.5 + 30 = 80 ㎡ -> 28,000; 300 + 60 -> 210 ㎡ -> 48,000.
+  r = ok("permit_intake_review", {{"change_area_m2", 100}, {"change_added_m2", 30}});
+  EXPECT_EQ(r["fee"]["change"]["fee_yen"], 28000);
+  EXPECT_NE(r["fee"]["change"]["bracket"].get<std::string>().find("80.00㎡"), std::string::npos);
+  r = ok("permit_intake_review", {{"change_area_m2", 300}, {"change_added_m2", 60}});
+  EXPECT_EQ(r["fee"]["change"]["fee_yen"], 48000);
+  // Back as it was for the rows below (the outline's boxes are read by them).
+  ASSERT_TRUE(modeler.setProjectOutline({{"specific_process", ""}, {"main_use", ""}, {"energy_plan", ""}}));
+  r = ok("permit_intake_review", {{"whole_floor_for_fee", true}});
   // With a site: the site plan is there but named for study use.
   const auto site = modeler.createPolyline({gp_Pnt(-2000, -2000, 0), gp_Pnt(12000, -2000, 0), gp_Pnt(12000, 10000, 0),
                                             gp_Pnt(-2000, 10000, 0), gp_Pnt(-2000, -2000, 0)});
@@ -6247,6 +6274,24 @@ TEST_F(Schedules, RegionDataNamesAndSources) {
   EXPECT_EQ(yokohama->buildingOrdinance.title, "横浜市建築基準条例");
   EXPECT_NE(sbr::doc::fireCompartmentYokohama().find("20260501_joreiall.pdf"), std::string::npos);
   EXPECT_NE(yokohama->feeNote.find("12区分すべて一致"), std::string::npos);
+  // docs/394 (A5-4): 横浜市手数料条例 第2条 as read on the 例規集 (2026-10-01): 第139号, 第136号 ア・イ, 第136号の2 ア.
+  const int interim[] = {24000, 28000, 37000, 42000, 50000, 52000, 70000, 100000, 160000, 210000, 260000, 530000};
+  const int after[] = {23000, 29000, 38000, 42000, 49000, 55000, 75000, 110000, 180000, 230000, 290000, 600000};
+  const int without[] = {24000, 30000, 39000, 44000, 53000, 58000, 78000, 120000, 190000, 240000, 300000, 610000};
+  ASSERT_EQ(yokohama->interimFees.size(), 12u);
+  ASSERT_EQ(yokohama->completionFeesAfterInterim.size(), 12u);
+  ASSERT_EQ(yokohama->completionFees.size(), 12u);
+  for (int i = 0; i < 12; ++i) {
+    EXPECT_EQ(yokohama->interimFees[i].fee, interim[i]) << i;
+    EXPECT_EQ(yokohama->completionFeesAfterInterim[i].fee, after[i]) << i;
+    EXPECT_EQ(yokohama->completionFees[i].fee, without[i]) << i;
+    // The same area brackets as the confirmation fee (第134号).
+    EXPECT_EQ(yokohama->interimFees[i].upToM2, yokohama->confirmationFees[i].upToM2) << i;
+  }
+  EXPECT_EQ(yokohama->completionEnergyDetachedAdd, 14000);
+  EXPECT_DOUBLE_EQ(yokohama->changeFactor, 0.5);
+  EXPECT_NE(yokohama->feeOrdinance.url.find("g202RG00000582"), std::string::npos);
+  EXPECT_EQ(yokohama->feeOrdinance.checkedOn, "2026-12-01");
 }
 
 // docs/390 (A10-2): the 地域のデータ row and the choice in the project outline.

@@ -2080,7 +2080,17 @@ void GuiPhase1::permitSubmissionReviewFindsModelAndFileCandidates() {
     const bool unconfirmed = status(QStringLiteral("確認申請手数料算定表"), 1) == QStringLiteral("単一棟の申請範囲を確認");
     feeScope->setChecked(true);
     const bool feeCandidate = status(QStringLiteral("確認申請手数料算定表"), 1) == QStringLiteral("申請部分 24.00 ㎡・手数料 15,000円（候補）");
-    checked = unconfirmed && feeCandidate && status(QStringLiteral("確認申請書"), 2) == QStringLiteral("1件の候補") &&
+    // docs/394 (A5-4): the inspections after it (no 特定工程: no interim, completion without it 24,000) and a change of
+    // plan's fee from its areas (100 ㎡ changed: 50 ㎡ -> 28,000).
+    auto* feeDetail = dialog->findChild<QLabel*>(QStringLiteral("permitSubmissionFeeDetail"));
+    auto* changeArea = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("permitSubmissionChangeArea"));
+    auto* changeFee = dialog->findChild<QLabel*>(QStringLiteral("permitSubmissionChangeFee"));
+    bool feeLines = feeDetail && feeDetail->text().contains(QStringLiteral("完了検査：30㎡以下　24,000円")) &&
+                    feeDetail->text().contains(QStringLiteral("中間検査：対象外"));
+    if (changeArea) changeArea->setValue(100);
+    feeLines = feeLines && changeFee && changeFee->text().contains(QStringLiteral("28,000円"));
+    if (!feeLines && feeDetail && changeFee) qWarning() << feeDetail->text() << changeFee->text();
+    checked = unconfirmed && feeCandidate && feeLines && status(QStringLiteral("確認申請書"), 2) == QStringLiteral("1件の候補") &&
               status(QStringLiteral("建築計画概要書"), 2) == QStringLiteral("候補ファイルなし") &&
               status(QStringLiteral("各階平面図"), 1) == QStringLiteral("1枚の候補") &&
               status(QStringLiteral("配置図"), 1) == QStringLiteral("該当図面なし");

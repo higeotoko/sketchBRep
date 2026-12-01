@@ -45,6 +45,15 @@ struct Region {
   std::vector<RegionIntakeRow> intakeRows;  // docs/391; empty: the region's intake forms are not in the data
   std::string drawingListForm;              // the form whose drawing list (図面リスト) names the kinds per sheet
   std::string feeNote;                      // how the fee table was read and checked
+  // docs/394 (A5-4): the rest of the fees (the region's ordinance): the factor for a change of plan (計画の変更等), the
+  // interim inspection, the completion inspection (after an interim inspection / without), what an energy-reviewed
+  // detached house adds to it; with the ordinance as read.
+  RegionSource feeOrdinance;
+  double changeFactor = 0;  // 0: not in the data
+  std::string changeNote;
+  std::vector<RegionFeeBracket> interimFees, completionFeesAfterInterim, completionFees;
+  std::string interimNote, completionNote, completionEnergyNote;
+  int completionEnergyDetachedAdd = 0;
   RegionSource buildingOrdinance;           // the region's building ordinance (建築基準条例 ...)
   std::vector<RegionSource> links;          // more pages for the person (手続き ...)
 };
@@ -66,6 +75,8 @@ const Region* regionOf(const Document& document);
 std::vector<std::pair<std::string, std::string>> regionOutlineChoices();
 // A region's confirmation fee for a floor area (m2), as its data gives it; 0 when it has none.
 int regionConfirmationFee(const Region& region, double squareMetres, std::string* bracket = nullptr);
+// docs/394: the fee of a bracket table for an area (m2); 0 when none fits or the area is not positive.
+int bracketFee(const std::vector<RegionFeeBracket>& table, double squareMetres, std::string* bracket = nullptr);
 // A height district's rule by its code, in whichever region has it.
 const RegionHeightDistrict* heightDistrictByCode(const std::string& code, const Region** region = nullptr);
 // The height districts the data knows, for a message: e.g. 「横浜市の第1種〜第7種高度地区」.

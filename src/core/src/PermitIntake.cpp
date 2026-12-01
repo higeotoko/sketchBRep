@@ -243,9 +243,46 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
       std::string rawBracket;
       regionConfirmationFee(*region, raw, &rawBracket);
       fee.state = rawBracket == fee.bracket ? "候補" : "区分の境界を確認";
+      // docs/394 (A5-4): the inspections after it, from the region's ordinance.
+      const bool interim = !value("specific_process").empty();
+      if (!region->interimFees.empty()) {
+        IntakeFee::Line line{"中間検査", "", region->interimNote, 0, interim};
+        line.fee = interim ? bracketFee(region->interimFees, fee.area, &line.bracket) : 0;
+        if (!interim) line.basis = "計画概要の特定工程が空（中間検査の対象でない時）";
+        fee.inspections.push_back(line);
+      }
+      if (!region->completionFees.empty()) {
+        IntakeFee::Line line{interim ? "完了検査（中間検査を受けた建築物）" : "完了検査", "", region->completionNote, 0, true};
+        line.fee = bracketFee(interim && !region->completionFeesAfterInterim.empty() ? region->completionFeesAfterInterim
+                                                                                     : region->completionFees,
+                              fee.area, &line.bracket);
+        fee.inspections.push_back(line);
+      }
+      if (region->completionEnergyDetachedAdd > 0) {
+        const bool detached = contains(value("main_use"), "一戸建");
+        const bool reviewed = value("energy_plan") == "submitted";
+        IntakeFee::Line line{"完了検査の加算（省エネ適合判定を受けた一戸建ての住宅）", "", region->completionEnergyNote,
+                             detached && reviewed ? region->completionEnergyDetachedAdd : 0, detached && reviewed};
+        if (!line.applies)
+          line.basis = !detached ? "主要用途が一戸建ての住宅でない" : "計画概要の省エネ計画の提出が「提出済」でない（省エネ適判を受けない）";
+        fee.inspections.push_back(line);
+      }
     }
   }
   return out;
+}
+
+std::optional<IntakeFee::Line> changeOfPlanFee(const Document& document, double changedM2, double addedM2) {
+  const Region* region = regionOf(document);
+  if (!region || region->confirmationFees.empty() || !(region->changeFactor > 0)) return std::nullopt;
+  if (!(changedM2 >= 0) || !(addedM2 >= 0) || changedM2 + addedM2 <= 0) return std::nullopt;
+  const double area = std::round((changedM2 * region->changeFactor + addedM2) * 100.0) / 100.0;
+  IntakeFee::Line line{"計画の変更の確認申請", "", region->changeNote, 0, true};
+  line.fee = regionConfirmationFee(*region, area, &line.bracket);
+  char text[96];
+  std::snprintf(text, sizeof text, "%.2f㎡（変更 %.2f㎡×%g＋増加 %.2f㎡）・", area, changedM2, region->changeFactor, addedM2);
+  line.bracket = text + line.bracket;
+  return line;
 }
 
 }  // namespace sbr::doc

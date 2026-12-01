@@ -67,7 +67,37 @@ Region parse(const char* const* parts, unsigned count) {
                               row.value("kind", std::string()), row.value("need", std::string()),
                               row.value("note", std::string()), row.value("check", std::string())});
   }
-  if (j.contains("confirmation_fee")) r.feeNote = j.at("confirmation_fee").value("note", std::string());
+  if (j.contains("confirmation_fee")) {
+    const json& f = j.at("confirmation_fee");
+    r.feeNote = f.value("note", std::string());
+    // docs/394 (A5-4)
+    r.feeOrdinance = sourceOf(f.value("ordinance_source", json()));
+    r.changeFactor = f.value("change_factor", 0.0);
+    r.changeNote = f.value("change_note", std::string());
+    const auto table = [](const json& list) {
+      std::vector<RegionFeeBracket> out;
+      for (const auto& b : list) {
+        RegionFeeBracket bracket;
+        if (b.contains("up_to_m2") && b.at("up_to_m2").is_number()) bracket.upToM2 = b.at("up_to_m2").get<double>();
+        bracket.text = b.value("text", std::string());
+        bracket.fee = b.value("fee", 0);
+        out.push_back(std::move(bracket));
+      }
+      return out;
+    };
+    if (f.contains("interim_inspection")) {
+      r.interimFees = table(f.at("interim_inspection").value("brackets", json::array()));
+      r.interimNote = f.at("interim_inspection").value("note", std::string());
+    }
+    if (f.contains("completion_inspection")) {
+      const json& c = f.at("completion_inspection");
+      r.completionFees = table(c.value("brackets", json::array()));
+      r.completionFeesAfterInterim = table(c.value("after_interim", json::array()));
+      r.completionNote = c.value("note", std::string());
+      r.completionEnergyDetachedAdd = c.value("energy_detached_add", 0);
+      r.completionEnergyNote = c.value("energy_note", std::string());
+    }
+  }
   if (j.contains("building_ordinance")) r.buildingOrdinance = sourceOf(j.at("building_ordinance").value("source", json()));
   for (const auto& link : j.value("links", json::array())) r.links.push_back(sourceOf(link));
   return r;
@@ -150,8 +180,12 @@ std::vector<std::pair<std::string, std::string>> regionOutlineChoices() {
 }
 
 int regionConfirmationFee(const Region& region, double squareMetres, std::string* bracket) {
+  return bracketFee(region.confirmationFees, squareMetres, bracket);
+}
+
+int bracketFee(const std::vector<RegionFeeBracket>& table, double squareMetres, std::string* bracket) {
   if (!(squareMetres > 0)) return 0;
-  for (const RegionFeeBracket& b : region.confirmationFees)
+  for (const RegionFeeBracket& b : table)
     if (!b.upToM2 || squareMetres <= *b.upToM2) {
       if (bracket) *bracket = b.text;
       return b.fee;

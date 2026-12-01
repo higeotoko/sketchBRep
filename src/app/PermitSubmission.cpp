@@ -10,6 +10,8 @@
 #include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QHBoxLayout>
 #include <QDir>
 #include <QFileDialog>
 #include <QHeaderView>
@@ -99,6 +101,45 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
   auto* feeScope = new QCheckBox(tr("手数料確認用に、単一棟の新築の申請部分に全床面積を含める"));
   feeScope->setObjectName(QStringLiteral("permitSubmissionFeeScope"));
   layout->addWidget(feeScope);
+  // docs/394 (A5-4): the inspections' fees after the confirmation, and a change of plan's fee from its areas.
+  auto* feeDetail = new QLabel;
+  feeDetail->setObjectName(QStringLiteral("permitSubmissionFeeDetail"));
+  feeDetail->setWordWrap(true);
+  layout->addWidget(feeDetail);
+  auto* changeRow = new QHBoxLayout;
+  auto* changeArea = new QDoubleSpinBox;
+  auto* changeAdded = new QDoubleSpinBox;
+  changeArea->setObjectName(QStringLiteral("permitSubmissionChangeArea"));
+  changeAdded->setObjectName(QStringLiteral("permitSubmissionChangeAdded"));
+  for (auto* spin : {changeArea, changeAdded}) {
+    spin->setRange(0, 1e6);
+    spin->setDecimals(2);
+    spin->setSuffix(tr(" ㎡"));
+  }
+  changeArea->setToolTip(tr("計画の変更で変わる部分の床面積（増えない部分）。手数料はこの面積×0.5（横浜市手数料条例 第134号）"));
+  changeAdded->setToolTip(tr("計画の変更で増える部分の床面積（0.5を乗じない）"));
+  auto* changeFee = new QLabel;
+  changeFee->setObjectName(QStringLiteral("permitSubmissionChangeFee"));
+  changeRow->addWidget(new QLabel(tr("計画の変更の確認申請：変更する部分")));
+  changeRow->addWidget(changeArea);
+  changeRow->addWidget(new QLabel(tr("増える部分")));
+  changeRow->addWidget(changeAdded);
+  changeRow->addWidget(changeFee, 1);
+  layout->addLayout(changeRow);
+  const auto refreshChange = [&document, changeArea, changeAdded, changeFee] {
+    if (changeArea->value() + changeAdded->value() <= 0) {
+      changeFee->setText(QObject::tr("（面積を入れると手数料を出します）"));
+      return;
+    }
+    const auto line = doc::changeOfPlanFee(document, changeArea->value(), changeAdded->value());
+    changeFee->setText(line ? QObject::tr("→ %1　%2円").arg(QString::fromStdString(line->bracket),
+                                                         QLocale(QLocale::Japanese).toString(line->fee))
+                            : QObject::tr("→ 敷地の地域の手数料のデータがありません（未確認）"));
+    changeFee->setToolTip(line ? QString::fromStdString(line->basis) : QString());
+  };
+  QObject::connect(changeArea, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog, refreshChange);
+  QObject::connect(changeAdded, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog, refreshChange);
+  refreshChange();
   auto* table = new QTableWidget(0, 4);
   table->setObjectName(QStringLiteral("permitSubmissionTable"));
   table->setHorizontalHeaderLabels({tr("図書"), tr("モデル／図面一式"), tr("提出フォルダ"), tr("確認事項")});
@@ -213,6 +254,15 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
       if (fee.known)
         feeNote = tr("%1（%2）。%3").arg(QString::fromStdString(fee.bracket), QString::fromStdString(fee.state),
                                          QString::fromStdString(fee.note));
+      // docs/394 (A5-4): the inspections after it.
+      QStringList lines;
+      for (const auto& l : fee.inspections)
+        lines << (l.applies ? tr("%1：%2　%3円").arg(QString::fromStdString(l.item), QString::fromStdString(l.bracket),
+                                                    QLocale(QLocale::Japanese).toString(l.fee))
+                            : tr("%1：対象外（%2）").arg(QString::fromStdString(l.item), QString::fromStdString(l.basis)));
+      feeDetail->setText(lines.join(QLatin1Char('\n')));
+    } else {
+      feeDetail->clear();
     }
     refresh();
   };
