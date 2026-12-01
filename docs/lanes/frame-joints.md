@@ -66,7 +66,7 @@
 - Linux CI：run 46556450683（コミット 243f8b6）成功。ctest 934 件中 934 成功（core・Phase 0 CLI・GUI を Xvfb で）。Windows のジョブは通常の push では動かない（0 秒）。
 
 - COM-03 を直した後の `sbr.py test core`（Windows）：923 件中 915 成功・8 スキップ・失敗 0。golden は変わらない。
-- COM-03 を直した後の Linux CI：（下に run 番号と件数）
+- COM-03 を直した後の Linux CI：run 46560755991（コミット 7529473）成功。ctest 936 件中 936 成功。
 
 ### GUI 自動確認済み
 - なし（GUI の変更は無い）。
