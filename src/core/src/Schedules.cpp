@@ -336,6 +336,8 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
     row.useCode = finish.useCode;
     row.useName = finish.useName;
     row.ratioPart = finish.ratioPart;
+    row.kindGiven = !finish.kind.empty();  // A3-5 (docs/lanes/energy2.md)
+    row.kind = row.kindGiven ? finish.kind : guessRoomKind(r.name, finish.use);
     const nlohmann::json daylight = nlohmann::json::parse(attribute(*marker, "room_daylight"), nullptr, false);
     if (daylight.is_object()) {
       row.daylightKind = daylight.value("kind", std::string());
@@ -810,6 +812,140 @@ std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& docu
     out.push_back(e);
   }
   return out;
+}
+
+// --- A3-3 (docs/lanes/energy2.md): ひさし、軒等 (告示第266号 1(3)ロ) worked out from the model ---------------------
+namespace {
+// The lowest point of the building but `host` over plan point (x, y), above zMin and within `reach` of it.
+std::optional<std::pair<double, const Object*>> lowestOver(const std::vector<PartShape>& parts, const ObjectId& host,
+                                                           double x, double y, double zMin, double reach) {
+  std::optional<std::pair<double, const Object*>> low;
+  for (const PartShape& p : parts) {
+    if (p.object->id == host) continue;
+    double x0, y0, z0, x1, y1, z1;
+    p.box.Get(x0, y0, z0, x1, y1, z1);
+    if (x < x0 || x > x1 || y < y0 || y > y1 || z1 <= zMin || z0 > zMin + reach) continue;
+    if (low && z0 >= low->first) continue;
+    IntCurvesFace_ShapeIntersector cut;
+    cut.Load(p.shape, 1e-4);
+    cut.Perform(gp_Lin(gp_Pnt(x, y, zMin), gp::DZ()), 0.0, reach);
+    if (!cut.IsDone()) continue;
+    for (int i = 1; i <= cut.NbPnt(); ++i) {
+      const double z = cut.Pnt(i).Z();
+      if (z > zMin + 1e-6 && (!low || z < low->first)) low = std::make_pair(z, p.object);
+    }
+  }
+  return low;
+}
+}  // namespace
+
+std::vector<OverhangCheck> overhangChecks(const Document& document) {
+  std::vector<OverhangCheck> out;
+  std::vector<PartShape> parts;
+  for (const Object& o : document.objects()) {
+    if (o.shape.IsNull() || !buildingPart(o) || !document.isVisible(o.id)) continue;
+    PartShape p{&o, document.worldShape(o), document.worldBounds(o)};
+    if (!p.box.IsVoid()) parts.push_back(std::move(p));
+  }
+  constexpr double kReach = 20000.0;  // how far above the opening's top a covering is looked for
+  constexpr double kFar = 5000.0;     // how far out from the face
+  for (const OpeningRow& row : openingSchedule(document).rows) {
+    if (row.inner || row.kind == "door") continue;  // the solar shading is for openings of transparent material
+    OverhangCheck c;
+    c.host = row.host;
+    c.openingId = row.openingId;
+    c.index = row.index;
+    c.mark = row.mark;
+    // Outwards: as for the daylight factor (docs/205).
+    const gp_Pnt centre = row.center;
+    const gp_Dir n = row.normal;
+    const Object* hostObject = document.find(row.host);
+    const Bnd_Box hostBox = hostObject ? document.worldBounds(*hostObject) : Bnd_Box();
+    std::vector<double> heights{centre.Z()};
+    if (!hostBox.IsVoid()) {
+      heights.push_back(hostBox.CornerMin().Z() + 50.0);
+      heights.push_back(hostBox.CornerMax().Z() - 50.0);
+    }
+    const auto clear = [&](const gp_Dir& dir) {
+      for (const double z : heights)
+        if (meetsAnotherWall(parts, row.host, gp_Pnt(centre.X(), centre.Y(), z), dir, 1e6)) return false;
+      return true;
+    };
+    const bool plus = clear(n), minus = clear(n.Reversed());
+    if (plus == minus) {
+      c.verdict = "unknown";
+      c.problem = plus ? "外側を決められない" : "内壁の開口";
+      out.push_back(c);
+      continue;
+    }
+    const gp_Dir outward = plus ? n : n.Reversed();
+    const gp_Pnt face = plus ? centre : centre.Translated(gp_Vec(outward) * row.depth);
+    const gp_Vec level(outward.X(), outward.Y(), 0.0);
+    if (level.Magnitude() < 1e-9) {
+      c.verdict = "unknown";
+      c.problem = "壁が立っていない";
+      out.push_back(c);
+      continue;
+    }
+    const gp_Vec out1 = level.Normalized();
+    const gp_Vec along = gp_Vec(0, 0, 1).Crossed(out1);
+    const double top = row.bottom + row.height, half = std::max(0.0, row.width / 2 - 1.0);
+    double worst = 0.0;
+    bool any = false;
+    for (const double s : {-half, -half / 2, 0.0, half / 2, half}) {
+      ++c.points;
+      const auto at = [&](double d) {
+        const gp_Pnt p = face.Translated(out1 * d + along * s);
+        return lowestOver(parts, row.host, p.X(), p.Y(), top, kReach);
+      };
+      auto last = at(1.0);
+      if (!last) continue;
+      ++c.covered;
+      double in = 1.0, beyond = -1.0;
+      for (double d = 50.0; d <= kFar; d += 50.0) {
+        if (const auto h = at(d)) {
+          in = d;
+          last = h;
+        } else {
+          beyond = d;
+          break;
+        }
+      }
+      if (beyond > 0)
+        for (int i = 0; i < 6; ++i) {  // to within 1 mm
+          const double mid = (in + beyond) / 2;
+          if (const auto h = at(mid)) {
+            in = mid;
+            last = h;
+          } else {
+            beyond = mid;
+          }
+        }
+      const double depth = std::round(in), height = std::round(last->first - row.bottom);
+      const bool meets = depth + 1e-6 >= 0.3 * height;
+      if (meets) ++c.meeting;
+      const double score = height > 0 ? depth / (0.3 * height) : 1e9;
+      if (!any || score < worst) {
+        any = true;
+        worst = score;
+        c.depth = depth;
+        c.height = height;
+        c.over = last->second->name;
+      }
+    }
+    c.verdict = c.covered == 0 ? "none" : c.meeting == c.points ? "meets" : c.meeting > 0 ? "partial" : "short";
+    out.push_back(c);
+  }
+  return out;
+}
+
+std::string overhangText(const OverhangCheck& c) {
+  const std::string dh = "D" + number(c.depth, 0) + (c.verdict == "short" ? "＜" : "≧") + "0.3×H" + number(c.height, 0);
+  if (c.verdict == "meets") return "ひさし・軒等で満たす（" + dh + "）";
+  if (c.verdict == "partial") return "ひさし・軒等が窓の幅の一部だけ（要確認）";
+  if (c.verdict == "short") return "ひさし・軒等 " + dh;
+  if (c.verdict == "none") return "上にひさし・軒等なし";
+  return "ひさし・軒等は図で確認";
 }
 
 Result<int> applyDaylightFactors(Modeler& modeler, const std::vector<std::string>& openings) {
@@ -1439,7 +1575,7 @@ int energyRegionOf(const Document& document) {
 // 令和6年告示第975号, read 2026-11-21): イ the heat transmittance of 開口部 (doors too) at most 2.3
 // (regions 1-3), 3.5 (4), 4.7 (5-7), none (8); ロ for openings mostly of transparent material, in a
 // detached house, in regions 5-7 an opening's solar gain at most 0.59 and in 8 at most 0.53 (or glass
-// 0.73 / 0.66, fittings outside, eaves: not modelled).
+// 0.73 / 0.66, fittings outside: docs/396; eaves: overhangChecks, docs/lanes/energy2.md).
 double windowSpecU(int region) { return region <= 3 ? 2.3 : region == 4 ? 3.5 : region <= 7 ? 4.7 : -1; }
 double windowSpecEta(int region) { return region >= 5 && region <= 7 ? 0.59 : region == 8 ? 0.53 : -1; }
 
@@ -1454,6 +1590,10 @@ draw::Table openingSpecTable(const Document& document) {
   };
   std::map<std::string, Row> rows;
   bool anyRated = false;
+  // A3-3 (docs/lanes/energy2.md): ひさし、軒等 from the model, for the regions with a solar shading rule.
+  std::map<std::string, OverhangCheck> overhangs;
+  if (windowSpecEta(region) > 0)
+    for (OverhangCheck& c : overhangChecks(document)) overhangs[c.host + "#" + std::to_string(c.index)] = std::move(c);
   for (const OpeningRow& o : openingSchedule(document).rows) {
     if (o.inner) continue;  // the envelope only
     std::string spec = o.fitting;
@@ -1463,7 +1603,6 @@ draw::Table openingSpecTable(const Document& document) {
                               : "U=" + number(o.uValue, 2) + (o.solarGain >= 0 ? "　η=" + number(o.solarGain, 2) : std::string());
     anyRated = anyRated || o.uValue >= 0;
     const std::string part = o.kind == "door" ? "ドア" : o.kind == "window" ? "窓" : "開口（建具なし）";
-    Row& r = rows[(o.kind == "door" ? "1" : o.kind == "window" ? "0" : "2") + o.mark + "｜" + spec + "｜" + value];
     // docs/229: the reference values and how they compare. docs/230: doors by their U only (the solar
     // gain is for openings mostly of transparent material).
     std::string need, verdict;
@@ -1484,8 +1623,14 @@ draw::Table openingSpecTable(const Document& document) {
         if (o.solarGain >= 0 && o.solarGain <= eta + 1e-9) verdicts.push_back("η 満たす");
         else if (o.glassSolarGain >= 0 && o.glassSolarGain <= glassEta + 1e-9) verdicts.push_back("ガラスη 満たす");
         else if (!o.shading.empty()) verdicts.push_back("付属部材で満たす");
-        else if (o.solarGain < 0 && o.glassSolarGain < 0) verdicts.push_back("η 未入力（ひさし・軒等なら図で確認）");
-        else verdicts.push_back("η 不足（ひさし・軒等なら図で確認）");
+        else {
+          // A3-3 (docs/lanes/energy2.md): ニ ひさし、軒等, from the model.
+          const auto found = overhangs.find(o.host + "#" + std::to_string(o.index));
+          const std::string eave = found == overhangs.end() ? std::string("ひさし・軒等は図で確認") : overhangText(found->second);
+          const std::string way = found == overhangs.end() ? std::string() : found->second.verdict;
+          if (way == "meets" || way == "partial") verdicts.push_back(eave);
+          else verdicts.push_back((o.solarGain < 0 && o.glassSolarGain < 0 ? "η 未入力（" : "η 不足（") + eave + "）");
+        }
       }
       if (needs.empty()) {
         need = "基準なし";
@@ -1497,6 +1642,8 @@ draw::Table openingSpecTable(const Document& document) {
         }
       }
     }
+    // Openings of one mark and spec in one row; split when their verdicts differ (one under the eaves, one not).
+    Row& r = rows[(o.kind == "door" ? "1" : o.kind == "window" ? "0" : "2") + o.mark + "｜" + spec + "｜" + value + "｜" + verdict];
     if (r.count == 0) r.cells = {part, o.mark, spec, value, "", o.performanceSource, need, verdict};
     ++r.count;
   }
@@ -1510,7 +1657,10 @@ draw::Table openingSpecTable(const Document& document) {
              "日射遮蔽（5〜8 地域）の値。告示の本文から取った（2026-11-21）。ドアは熱貫流率だけ（日射遮蔽は透明な開口部が対象）。",
              "日射遮蔽（告示 1(3)ロ、本文で確認 2026-12-01）は、開口部の η、ガラスの η（5〜7 地域 0.73 以下・8 地域 0.66 以下、JIS R 3106）、"
              "付属部材（紙障子・外付けブラインド・同等以上で開口部に建築的に取り付ける物）、ひさし・軒等（オーバーハング型で、外壁からの出が"
-             "その下端から開口部の下端までの高さの 0.3 倍以上）のいずれかで満たす。ひさし・軒等はまだ形から照らしていません（図で確認）。"
+             "その下端から開口部の下端までの高さの 0.3 倍以上）のいずれかで満たす。ひさし・軒等はモデルの形から照らす：窓の幅の"
+             "両端・1/4・中央で、窓の上にある屋根の軒・庇・バルコニー等の外壁からの出 D と、その先の下端から窓の下端までの高さ H"
+             "（D≧0.3H）。下端は日除けの先端で測る。窓の幅をどこまで覆えばよいか・下端を測る所は本文に無いので、"
+             "一部だけ覆う時は要確認、測り方は審査機関に確かめる。"
              "「開口部比率」の区分は、今の告示第266号・第1106号の本文に無いので使いません。合否の判定ではありません。"};
   // docs/237: 告示 1(3)イ・ロ: windows whose total area is at most 2 % of the floor area may be left out
   // of the heat transmittance rule, and openings (not skylights) at most 4 % of the solar-gain rule.
@@ -1635,7 +1785,19 @@ draw::Table equipmentTable(const Document& document) {
     spec.push_back("　内径 75 mm 以上のダクトと直流電動機のダクト式第一種（熱交換なし）、");
     spec.push_back("　内径 75 mm 以上のダクト式第二種・第三種、又は壁付式第二種・第三種");
   }
-  if (has("lighting")) spec.push_back("照明：非居室に白熱灯又はこれと同等以下の性能の照明を使わない");
+  if (has("lighting")) {
+    spec.push_back("照明：非居室に白熱灯又はこれと同等以下の性能の照明を使わない");
+    // A3-5 (docs/lanes/energy2.md): the rooms that are 非居室 by their kind (given, or guessed from the name).
+    std::string others;
+    int unknown = 0;
+    for (const RoomRow& r : roomSchedule(document).rows) {
+      const RoomKind* k = findRoomKind(r.kind);
+      if (!k) ++unknown;
+      else if (!k->habitable) others += (others.empty() ? "" : "・") + r.name;
+    }
+    if (!others.empty()) spec.push_back("　非居室（室の種類から）：" + others);
+    if (unknown > 0) spec.push_back("　室の種類が決まらない室 " + std::to_string(unknown) + "（プロパティの「室の種類」で選びます）");
+  }
   if (has("hot_water")) {
     if (region == 0) {
       spec.push_back("給湯：地域の区分が未入力なので出していません。");
@@ -1649,16 +1811,15 @@ draw::Table equipmentTable(const Document& document) {
       spec.push_back("　又は CO2 冷媒の電気ヒートポンプ給湯機");
     }
     // docs/239: 告示 2 ただし書き: with no 浴室等, 台所 and 洗面所, (5) does not apply. Only noted when
-    // there are rooms and none of them is named (or used) as one of these; the designer decides.
+    // there are rooms and none of them is of these kinds; the designer decides.
+    // A3-5 (docs/lanes/energy2.md): by the room's kind (given, or guessed from its name and use), no longer its name alone.
     const auto rooms = roomSchedule(document).rows;
-    static const char* kWet[] = {"浴室", "風呂", "バス", "シャワー", "台所", "キッチン", "洗面"};
     const bool wet = std::any_of(rooms.begin(), rooms.end(), [](const RoomRow& r) {
-      return std::any_of(std::begin(kWet), std::end(kWet), [&](const char* w) {
-        return r.name.find(w) != std::string::npos || r.use.find(w) != std::string::npos;
-      });
+      const RoomKind* k = findRoomKind(r.kind);
+      return k && k->wet;
     });
     if (!rooms.empty() && !wet) {
-      spec.push_back("　室の名前に浴室・台所・洗面所が見当たりません。どれも無い住戸には、");
+      spec.push_back("　室の種類に浴室・台所・洗面所がありません。どれも無い住戸には、");
       spec.push_back("　給湯の基準は適用しません（告示第266号 2 ただし書き）。");
     }
   }

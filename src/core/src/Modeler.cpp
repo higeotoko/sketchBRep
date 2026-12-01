@@ -10695,7 +10695,39 @@ RoomFinish roomFinishOf(const Object& marker) {
   if (j.contains("floor_offset") && j.at("floor_offset").is_number()) out.floorOffset = j.at("floor_offset").get<double>();
   out.useCode = j.value("use_code", std::string());
   out.useName = j.value("use_name", std::string());
+  out.kind = j.value("kind", std::string());
   return out;
+}
+
+const std::vector<RoomKind>& roomKinds() {
+  // Order matters for guessing: "浴室・洗面" is a bath, "洗面脱衣室" a washroom, "LDK" has a kitchen.
+  static const std::vector<RoomKind> kinds = {
+      {"bath", "浴室", true, false, {"浴室", "風呂", "バス", "シャワー"}},
+      {"washroom", "洗面所・脱衣室", true, false, {"洗面", "脱衣"}},
+      {"kitchen", "台所", true, true, {"台所", "キッチン", "厨房", "LDK", "ＬＤＫ", "DK", "ＤＫ"}},
+      {"toilet", "便所", false, false, {"便所", "トイレ", "WC", "ＷＣ"}},
+      {"living", "居間・食堂", false, true, {"居間", "リビング", "食堂", "ダイニング", "LD", "ＬＤ"}},
+      {"bedroom", "寝室・個室", false, true, {"寝室", "個室", "子供室", "子ども室", "洋室", "和室", "書斎"}},
+      {"entrance", "玄関", false, false, {"玄関"}},
+      {"hall", "廊下・ホール・階段", false, false, {"廊下", "ホール", "階段"}},
+      {"storage", "収納・納戸", false, false, {"納戸", "収納", "物入", "押入", "クローゼット", "WIC", "倉庫"}},
+      {"other_habitable", "その他の居室", false, true, {}},
+      {"other", "その他の室", false, false, {}},
+  };
+  return kinds;
+}
+
+const RoomKind* findRoomKind(const std::string& code) {
+  for (const RoomKind& k : roomKinds())
+    if (code == k.code) return &k;
+  return nullptr;
+}
+
+std::string guessRoomKind(const std::string& name, const std::string& use) {
+  for (const RoomKind& k : roomKinds())
+    for (const char* word : k.words)
+      if (name.find(word) != std::string::npos || use.find(word) != std::string::npos) return k.code;
+  return {};
 }
 
 Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& rooms) {
@@ -10959,6 +10991,9 @@ Status Modeler::setRoomFinish(const ObjectId& room, const RoomFinish& finish) {
     return Status::failure("A room's use name is one line of at most 40 characters");
   if (finish.useCode.empty() != finish.useName.empty())
     return Status::failure("A room's use needs both its code and its name");
+  if (!finish.kind.empty() && !findRoomKind(finish.kind))  // A3-5 (docs/lanes/energy2.md)
+    return Status::failure("A room's kind is one of the listed codes (bath, washroom, kitchen, toilet, living, bedroom, "
+                           "entrance, hall, storage, other_habitable, other)");
   if (!finish.ratioPart.empty()) {
     bool known = false;
     for (const FloorRatioPart& part : floorRatioParts()) known = known || finish.ratioPart == part.code;
@@ -10978,6 +11013,7 @@ Status Modeler::setRoomFinish(const ObjectId& room, const RoomFinish& finish) {
     if (finish.floorOffset) j["floor_offset"] = *finish.floorOffset;
     if (!finish.useCode.empty()) j["use_code"] = finish.useCode;
     if (!finish.useName.empty()) j["use_name"] = finish.useName;
+    if (!finish.kind.empty()) j["kind"] = finish.kind;
     object.attributes["room_finish"] = j.dump();
   }
   ChangeSet changes(document_);
