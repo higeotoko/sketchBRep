@@ -811,9 +811,14 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           if (!cornerA) view.items.push_back(line(Pen::Visible, proj.uv(at(a, 0, -run)), proj.uv(a)));
           if (!cornerB) view.items.push_back(line(Pen::Visible, proj.uv(b), proj.uv(at(b, 0, run))));
           view.items.push_back(line(Pen::Grid, proj.uv(midA), proj.uv(midB)));
+          // docs/378: the width near one end and the name in the rest of the run, so a long name ("前面道路（法42条1項1号
+          // 道路）") at a smaller scale (A3: 1:150) does not run through the width's dimension.
+          const double length = b.Distance(a);
+          const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
+          const double dimAlong = -length / 2 + std::clamp(length * 0.1, 300.0, 1500.0);
           DimensionMark width;
-          width.a = proj.uv(at(mid, 0, 0));
-          width.b = proj.uv(at(mid, road.widthMm, 0));
+          width.a = proj.uv(at(mid, 0, dimAlong));
+          width.b = proj.uv(at(mid, road.widthMm, dimAlong));
           char text[32];
           std::snprintf(text, sizeof text, "%.0f", road.widthMm);
           std::string grouped = text;
@@ -827,7 +832,19 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           name.height = 3.0;
           name.hAlign = 1;
           name.vAlign = 1;
-          name.points = {proj.uv(at(mid, road.widthMm * 0.75, (b.Distance(a)) / 4))};
+          {
+            double paperW = 0.0;  // the name's length on paper (mm): full-width characters as high as wide
+            for (std::size_t i = 0; i < name.text.size();) {
+              const unsigned char c = static_cast<unsigned char>(name.text[i]);
+              const std::size_t n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+              paperW += (n == 1 ? 0.6 : 1.0) * name.height;
+              i += n;
+            }
+            const double half = paperW * sp / 2, gap = 3.0 * sp;
+            double centre = (dimAlong + length / 2) / 2;
+            if (centre - half < dimAlong + gap) centre = dimAlong + gap + half;
+            name.points = {proj.uv(at(mid, road.widthMm * 0.75, centre))};
+          }
           // docs/369: along the road (kept upright): a road running up the sheet (a corner site's other road) had its
           // name written across it, through its boundaries.
           {

@@ -374,6 +374,7 @@ class GuiPhase1 : public QObject {
   void timberInteriorSillsFromDialog();
   void drawingWordDraggedOnPreview();
   void structureInputsFromTheScreen();
+  void drawingSetPaperChoice();
   void devicesPutWithTheirTool();
   void structureDiagnosticsOverlayIsReadOnlyAndClearsOnEdit();
   void planLevelCutsAboveAndSillToolDrawsOnSillTop();
@@ -13107,6 +13108,26 @@ void GuiPhase1::devicesPutWithTheirTool() {
   // Each one undo step.
   QVERIFY(m.undo());
   QCOMPARE(doc::Modeler::devicesIn(m.document()).size(), std::size_t(2));
+}
+
+// docs/378 (A8-9): File > 図面一式の用紙: A3 at first (the permit set's), the choice kept.
+void GuiPhase1::drawingSetPaperChoice() {
+  Fixture f;
+  QVERIFY(f.setUp());
+  QSettings().remove(QStringLiteral("drawing/paper"));
+  auto* a3 = f.window.findChild<QAction*>(QStringLiteral("drawingPaper_A3"));
+  auto* a2 = f.window.findChild<QAction*>(QStringLiteral("drawingPaper_A2"));
+  auto* any = f.window.findChild<QAction*>(QStringLiteral("drawingPaper_auto"));
+  QVERIFY(a3 && a2 && any);
+  QVERIFY(a3->isChecked());
+  a2->trigger();
+  QCOMPARE(QSettings().value(QStringLiteral("drawing/paper")).toString(), QStringLiteral("A2"));
+  QVERIFY(a2->isChecked() && !a3->isChecked());
+  any->trigger();
+  QCOMPARE(QSettings().value(QStringLiteral("drawing/paper")).toString(), QStringLiteral("auto"));
+  a3->trigger();
+  QCOMPARE(QSettings().value(QStringLiteral("drawing/paper")).toString(), QStringLiteral("A3"));
+  QSettings().remove(QStringLiteral("drawing/paper"));
 }
 
 void GuiPhase1::structureInputsFromTheScreen() {

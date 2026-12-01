@@ -1358,6 +1358,27 @@ void MainWindow::buildMenus() {
     const QString path = QFileDialog::getSaveFileName(this, tr("図面一式を書き出す"), tr("図面一式.pdf"), tr("PDF (*.pdf)"));
     if (!path.isEmpty()) saveDrawingSet(path, false, true);
   })->setObjectName(QStringLiteral("exportDrawingSetCombinedAction"));
+  {
+    // docs/378: the drawing set's paper: A3 as permit sets are submitted (横浜市: 原則として図面はA2以下), A2, or each sheet
+    // on the smallest paper that holds it.
+    auto* paper = file->addMenu(tr("図面一式の用紙"));
+    paper->setObjectName(QStringLiteral("drawingPaperMenu"));
+    auto* group = new QActionGroup(paper);
+    const QString chosen = QSettings().value(QStringLiteral("drawing/paper"), QStringLiteral("A3")).toString();
+    for (const auto& [key, label] : {std::pair{QStringLiteral("A3"), tr("A3（申請図書の標準）")},
+                                     std::pair{QStringLiteral("A2"), tr("A2")},
+                                     std::pair{QStringLiteral("auto"), tr("自動（シートごとに入る一番小さい紙、A4〜A1）")}}) {
+      auto* action = paper->addAction(label);
+      action->setObjectName(QStringLiteral("drawingPaper_") + key);
+      action->setCheckable(true);
+      action->setChecked(chosen == key);
+      group->addAction(action);
+      connect(action, &QAction::triggered, this, [this, key = key] {
+        QSettings().setValue(QStringLiteral("drawing/paper"), key);
+        setStatus(tr("図面一式の用紙：%1").arg(key == QStringLiteral("auto") ? tr("自動") : key));
+      });
+    }
+  }
   file->addAction(tr("DWG 変換ソフトの設定..."), this, &MainWindow::configureDwgConverter);
   file->addSeparator();
   file->addAction(tr("自動保存とバックアップの設定..."), this, &MainWindow::showAutosaveDialog);
@@ -5996,6 +6017,8 @@ namespace {
 doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tablesWithPlan, QString* tilesMessage) {
   doc::DrawingSetSpec spec;
   spec.tablesWithPlan = tablesWithPlan;
+  // docs/378: the paper chosen in File > 図面一式の用紙 (A3, the permit set's, unless the person chose another).
+  spec.paper = QSettings().value(QStringLiteral("drawing/paper"), QStringLiteral("A3")).toString().toStdString();
   spec.title.project = QSettings().value(QStringLiteral("drawing/project")).toString().toStdString();
   spec.title.author = QSettings().value(QStringLiteral("drawing/author")).toString().toStdString();
   spec.title.date = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")).toStdString();
