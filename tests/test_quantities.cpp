@@ -777,3 +777,39 @@ TEST_F(Quantities, SpecificationTableGathersFoundationMembersAndOpenings) {
     }
   EXPECT_TRUE(found);
 }
+
+// docs/373 (A1-6): the moisture content and the decay / termite treatment given per role are in the 使用構造材料一覧表;
+// the frame's joints and hardware are counted in 接合金物の一覧, a sheet of the drawing set.
+TEST_F(Quantities, JointHardwareAndMaterialTreatment) {
+  frame();
+  sbr::api::CommandApi api(m);
+  const auto call = [&](const std::string& command, const json& args) {
+    return json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+  };
+  ASSERT_TRUE(call("set_structural_materials", {{"items", {
+      {{"role", "sill"}, {"material", "ひのき"}, {"moisture", "D20"}, {"treatment", "加圧注入 K3"}},
+      {{"role", "default"}, {"material", "すぎ"}}}}})["ok"]);
+  const auto materials = call("structural_material_table", json::object());
+  ASSERT_TRUE(materials["ok"]) << materials.dump();
+  EXPECT_EQ(materials["result"]["headers"][5], "含水率");
+  bool sill = false;
+  for (const auto& row : materials["result"]["rows"])
+    if (row[0] == "土台") sill = row[5] == "D20" && row[6] == "加圧注入 K3";
+    else EXPECT_EQ(row[5], "") << row.dump();
+  EXPECT_TRUE(sill) << materials.dump();
+  EXPECT_EQ(materials["result"]["given"][0]["treatment"], "加圧注入 K3");
+  EXPECT_FALSE(call("set_structural_materials", {{"items", {{{"role", "sill"}, {"material", "ひのき"}, {"moisture", "a\nb"}}}}})["ok"]);
+
+  const auto hardware = call("joint_hardware_table", json::object());
+  ASSERT_TRUE(hardware["ok"]) << hardware.dump();
+  ASSERT_FALSE(hardware["result"]["rows"].empty());
+  std::set<std::string> kinds;
+  for (const auto& row : hardware["result"]["rows"]) {
+    kinds.insert(row[1].get<std::string>());
+    EXPECT_GT(std::stoi(row[2].get<std::string>()), 0) << row.dump();
+  }
+  EXPECT_TRUE(kinds.count("梁端金物")) << hardware.dump();
+  const auto set = doc::drawingSet(m.document(), {});
+  ASSERT_TRUE(set) << set.error();
+  EXPECT_NE(std::find(set->names.begin(), set->names.end(), std::string("接合金物の一覧")), set->names.end());
+}

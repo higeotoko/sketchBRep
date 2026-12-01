@@ -1484,7 +1484,7 @@ draw::Table openingSpecTable(const Document& document) {
 draw::Table materialTableOf(const Document& document) {
   draw::Table t;
   t.title = "使用構造材料一覧表";
-  t.headers = {"部位", "断面 (mm)", "数", "材料（樹種等）", "等級・規格", "資料"};
+  t.headers = {"部位", "断面 (mm)", "数", "材料（樹種等）", "等級・規格", "含水率", "防腐・防蟻", "資料"};
   const auto made = construction::takeOff(document);
   if (!made) return t;
   const auto report = nlohmann::json::parse(*made, nullptr, false);
@@ -1527,9 +1527,10 @@ draw::Table materialTableOf(const Document& document) {
     const auto* m = lookup(key.first);
     if (!m) ++missing;
     t.rows.push_back({name, key.second, std::to_string(count), m ? m->material : "未入力", m ? (m->grade.empty() ? "未入力" : m->grade) : "未入力",
-                      m ? m->source : ""});
+                      m ? m->moisture : "", m ? m->treatment : "", m ? m->source : ""});
   }
-  t.notes = {"部位・断面・数は木造架構の部材（拾い出し）から。材料・等級・規格は入力した値で、品質の確認はしていません。"};
+  t.notes = {"部位・断面・数は木造架構の部材（拾い出し）から。材料・等級・規格・含水率・防腐防蟻は入力した値で、品質の確認はしていません。"
+             "含水率・防腐防蟻の空欄は未入力です（地面から 1 m 以内の防腐・防蟻の措置は、構造詳細図（仕様）にも書きます）。"};
   if (missing > 0) t.notes.push_back("材料が未入力の部位が " + std::to_string(missing) + " 行あります（set_structural_materials）。");
   return t;
 }
@@ -6644,6 +6645,9 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     const auto table = structuralSpecTable(document);
     planned.push_back({table.title, std::nullopt, table, {}});
   }
+  // docs/373 (A1-6): the frame's joints and hardware.
+  if (const auto table = jointHardwareTable(document); !table.rows.empty())
+    planned.push_back({table.title, std::nullopt, table, {}});
   // docs/372 (A8-5): the 仕様表 of a 特定木造建築物, when there is a timber frame or a foundation plan.
   if (const auto table = specificationTable(document); !table.rows.empty())
     planned.push_back({table.title, std::nullopt, table, {}});
@@ -6896,6 +6900,101 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
 }
 
 draw::Table structuralMaterialTable(const Document& document) { return materialTableOf(document); }
+
+draw::Table jointHardwareTable(const Document& document) {
+  draw::Table t;
+  t.title = "接合金物の一覧";
+  t.headers = {"部位", "接合・金物", "数", "仕様・製品", "根拠・備考"};
+  static const std::set<std::string> kinds{"anchor_bolt", "beam_end_plate", "brace_plate", "column_connection", "floor_post", "joint"};
+  // The members' frame keys and roles, and the roles' names (from the take-off).
+  std::map<std::string, std::string> memberRole;  // frame_key -> role
+  std::map<std::string, int> counts;              // hardware kind -> count
+  std::map<std::string, int> joints;              // member role -> joints
+  std::vector<std::string> jointKeys;
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    const auto key = o.attributes.find("frame_key");
+    if (kind == o.attributes.end() || key == o.attributes.end()) continue;
+    if (!kinds.count(kind->second)) {
+      memberRole[key->second] = kind->second;
+      continue;
+    }
+    ++counts[kind->second];
+    if (kind->second == "joint") jointKeys.push_back(key->second);
+  }
+  if (counts.empty()) return t;
+  std::map<std::string, std::string> roleNames;
+  if (const auto made = construction::takeOff(document)) {
+    const auto report = nlohmann::json::parse(*made, nullptr, false);
+    if (report.is_object())
+      for (const auto& row : report.value("rows", nlohmann::json::array()))
+        roleNames[row.value("role", std::string())] = row.value("role_name", std::string());
+  }
+  const auto nameOf = [&](const std::string& role) {
+    const auto it = roleNames.find(role);
+    return it != roleNames.end() && !it->second.empty() ? it->second : role;
+  };
+  for (const std::string& key : jointKeys) {
+    // The member the joint is in: its key before "/joint/", exactly or as the start of the member's own key.
+    const std::string member = key.substr(0, key.find("/joint/"));
+    std::string role;
+    if (const auto it = memberRole.find(member); it != memberRole.end()) role = it->second;
+    for (auto it = memberRole.lower_bound(member + "/"); role.empty() && it != memberRole.end() && it->first.rfind(member + "/", 0) == 0; ++it)
+      role = it->second;
+    if (role.empty() && key.rfind("sill/", 0) == 0) role = "sill";
+    ++joints[role.empty() ? std::string("?") : role];
+  }
+  const auto count = [&](const char* kind) { return counts.count(kind) ? counts.at(kind) : 0; };
+  const std::string unselected = "製品未選定";
+  if (const int n = count("anchor_bolt"))
+    t.rows.push_back({"土台と基礎", "アンカーボルト", std::to_string(n), unselected,
+                      "配置は国交省の確認申請・審査マニュアル 図3-41 による（継手の上木側・耐力壁の両端の柱から 200 mm、間隔 2,700 mm 以下）。"
+                      "位置は基礎・土台伏図の●"});
+  const StructuralSpecs specs = structuralSpecsOf(document);
+  for (const auto& [role, n] : joints)
+    t.rows.push_back({role == "?" ? "横架材" : nameOf(role), "継手", std::to_string(n),
+                      specs.joints.empty() ? "仕様未選定（構造の仕様の継手・仕口が未入力）" : specs.joints,
+                      "定尺を超える所。位置は伏図の継手の印"});
+  // The column heads and feet per joint mark of the N-value calculation.
+  static const std::map<std::string, std::string> marks{
+      {"(い)", "短ほぞ差し・かすがい"}, {"(ろ)", "長ほぞ込み栓・CP-L"}, {"(は)", "VP・CP-T"}, {"(に)", "羽子板ボルト等（釘なし）"},
+      {"(ほ)", "羽子板ボルト等（スクリュー釘あり）"}, {"(へ)", "引き寄せ金物 10kN"}, {"(と)", "引き寄せ金物 15kN"},
+      {"(ち)", "引き寄せ金物 20kN"}, {"(り)", "引き寄せ金物 25kN"}, {"(ぬ)", "引き寄せ金物 15kN×2"}};
+  std::map<std::string, int> heads, feet;
+  int open = 0;
+  if (const auto made = construction::columnNValues(document)) {
+    const nlohmann::json n = nlohmann::json::parse(*made, nullptr, false);
+    if (n.is_object())
+      for (const auto& c : n.value("columns", nlohmann::json::array())) {
+        if (c.value("status", std::string()) != "evaluated") {
+          ++open;
+          continue;
+        }
+        for (auto [at, into] : {std::pair{"head", &heads}, std::pair{"foot", &feet}}) {
+          const std::string mark = c.value(at, std::string());
+          if (marks.count(mark)) ++(*into)[mark];
+        }
+      }
+  }
+  for (auto [part, from] : {std::pair{"柱頭", &heads}, std::pair{"柱脚", &feet}})
+    for (const auto& [mark, n] : *from)
+      t.rows.push_back({part, mark + " " + marks.at(mark) + "（同等以上の接合方法）", std::to_string(n), unselected,
+                        "N値計算による（柱頭柱脚金物算定表、告示1460号 表三）"});
+  if (open > 0)
+    t.rows.push_back({"柱頭・柱脚", "未評価", std::to_string(open), "", "N値を求められない柱（柱頭柱脚金物算定表の理由）"});
+  else if (heads.empty() && feet.empty() && count("column_connection") > 0)
+    t.rows.push_back({"柱頭・柱脚", "金物の目印（N値未評価）", std::to_string(count("column_connection")), unselected,
+                      "壁量の計算が無いので、N値を求めていません"});
+  if (const int n = count("beam_end_plate"))
+    t.rows.push_back({"横架材の端", "梁端金物", std::to_string(n), unselected, "胴差・床梁・桁・小屋梁・火打梁の両端"});
+  if (const int n = count("brace_plate"))
+    t.rows.push_back({"筋かいの端", "筋かい端金物", std::to_string(n), unselected, "筋かいの両端（告示1460号 第一号の仕口）"});
+  if (const int n = count("floor_post"))
+    t.rows.push_back({"床束", "鋼製束", std::to_string(n), unselected, "大引の下"});
+  t.notes = {"数は架構の部品（表示用の簡略形）から数えています。柱頭・柱脚は N値計算の柱ごと（階ごと）の接合方法の数です。",
+             "製品の選定と、製品の耐力が接合方法以上かの照合は、まだしていません（ロードマップ A1-2）。"};
+  return t;
+}
 
 draw::Table specificationTable(const Document& document) {
   draw::Table t;

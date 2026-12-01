@@ -634,6 +634,12 @@ draw::Table structuralMaterialTable(const Document& document);
 // foundation plan.
 draw::Table specificationTable(const Document& document);
 
+// docs/373 (A1-6): 接合金物の一覧: the timber frame's joints and hardware counted from the model's parts (anchor bolts,
+// joints per member role, beam-end and brace-end hardware, steel floor posts) and the column heads and feet per
+// joint mark of the N-value calculation, with what was given for the joints (構造の仕様) or 製品未選定. Headers
+// 部位・接合・金物・数・仕様・製品・根拠・備考. Empty rows when the model has no frame hardware.
+draw::Table jointHardwareTable(const Document& document);
+
 // docs/292: 使用建築材料表: per 居室 (rooms not marked as not a 居室), the floor, wall and ceiling finishes with
 // the formaldehyde class given per material (Modeler::setInteriorMaterials) and what 令 20 条の 7 says of it.
 // Empty rows when no room has a finish.

@@ -13131,6 +13131,7 @@ void GuiPhase1::structureInputsFromTheScreen() {
     role->setCurrentIndex(role->findData(QStringLiteral("column")));
     table->setItem(0, 1, new QTableWidgetItem(QStringLiteral("すぎ")));
     table->setItem(0, 2, new QTableWidgetItem(QStringLiteral("E70 機械等級区分")));
+    table->setItem(0, 4, new QTableWidgetItem(QStringLiteral("D20")));  // docs/373: 含水率
     method->setText(QStringLiteral("スクリューウエイト貫入試験"));
     allowable->setText(QStringLiteral("abc"));  // not a number: refused, the dialog stays
     buttons->button(QDialogButtonBox::Ok)->click();
@@ -13154,6 +13155,7 @@ void GuiPhase1::structureInputsFromTheScreen() {
   QCOMPARE(materials.size(), std::size_t(1));
   QCOMPARE(materials[0].role, std::string("column"));
   QCOMPARE(materials[0].material, std::string("すぎ"));
+  QCOMPARE(materials[0].moisture, std::string("D20"));
   const auto ground = doc::foundationGroundOf(m.document());
   QCOMPARE(ground.surveyMethod, std::string("スクリューウエイト貫入試験"));
   QVERIFY(ground.allowableKNm2 && *ground.allowableKNm2 == 30.0);

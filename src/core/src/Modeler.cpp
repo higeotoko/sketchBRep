@@ -4318,7 +4318,7 @@ std::vector<Modeler::StructuralMaterial> Modeler::structuralMaterialsOf(const Do
   for (const auto& j : all) {
     if (!j.is_object()) continue;
     out.push_back({j.value("role", std::string()), j.value("material", std::string()), j.value("grade", std::string()),
-                   j.value("source", std::string())});
+                   j.value("source", std::string()), j.value("moisture", std::string()), j.value("treatment", std::string())});
   }
   return out;
 }
@@ -4334,11 +4334,13 @@ Status Modeler::setStructuralMaterials(const std::vector<StructuralMaterial>& it
       return Status::failure(where + "部位は木造の部材の役割（sill, column, beam など get_construction_guide の roles）か default です");
     if (!seen.insert(m.role).second) return Status::failure(where + "同じ部位が2回あります: " + m.role);
     if (m.material.empty()) return Status::failure(where + "材料（樹種等）が要ります");
-    for (const std::string* text : {&m.material, &m.grade, &m.source})
-      if (!oneLine(*text, 300)) return Status::failure(where + "材料・等級・資料は1行、100 字までです");
+    for (const std::string* text : {&m.material, &m.grade, &m.source, &m.moisture, &m.treatment})
+      if (!oneLine(*text, 300)) return Status::failure(where + "材料・等級・含水率・防腐防蟻・資料は1行、100 字までです");
     nlohmann::json j{{"role", m.role}, {"material", m.material}};
     if (!m.grade.empty()) j["grade"] = m.grade;
     if (!m.source.empty()) j["source"] = m.source;
+    if (!m.moisture.empty()) j["moisture"] = m.moisture;
+    if (!m.treatment.empty()) j["treatment"] = m.treatment;
     all.push_back(std::move(j));
   }
   const std::string text = all.dump();

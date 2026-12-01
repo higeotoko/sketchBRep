@@ -280,6 +280,8 @@ class Modeler {
   // gives them (the whole list replaced; empty: none). One line each. One undo step.
   struct StructuralMaterial {
     std::string role, material, grade, source;
+    // docs/373 (A1-6): 含水率 (e.g. "D20") and 防腐・防蟻の措置 (e.g. "加圧注入 K3") as the person gives them.
+    std::string moisture, treatment;
   };
   static std::vector<StructuralMaterial> structuralMaterialsOf(const Document& document);
   Status setStructuralMaterials(const std::vector<StructuralMaterial>& items);

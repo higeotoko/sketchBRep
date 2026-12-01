@@ -3767,16 +3767,19 @@ const std::vector<CommandDef>& commands() {
        "docs/291: the structural timber's material and grade per member role, as the person gives them (the whole "
        "list replaced; [] takes all away): 'items' [{role (a timber role of get_construction_guide, e.g. sill, column, "
        "stud, floor_beam, brace, rafter, or 'default' for every role not given), material (樹種等, required), grade "
-       "(等級・規格, e.g. \"E70 機械等級区分 JAS\"), source}]. Only what the person said: never guess a species or grade. "
+       "(等級・規格, e.g. \"E70 機械等級区分 JAS\"), moisture (含水率, e.g. \"D20\"), treatment (防腐・防蟻の措置, e.g. "
+       "\"加圧注入 K3\"), source}] (docs/373: moisture and treatment). Only what the person said: never guess a species or grade. "
        "One undo step. structural_material_table reads the 使用構造材料一覧表 (also in the drawing set).",
        SCHEMA({"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
                    "role": {"type": "string"}, "material": {"type": "string"}, "grade": {"type": "string"},
+                   "moisture": {"type": "string"}, "treatment": {"type": "string"},
                    "source": {"type": "string"}}, "required": ["role", "material"]}}}, "required": ["items"]}),
        [](doc::Modeler& m, const json& a) {
          std::vector<doc::Modeler::StructuralMaterial> items;
          for (const auto& j : a.at("items"))
            items.push_back({j.at("role").get<std::string>(), j.at("material").get<std::string>(),
-                            j.value("grade", std::string()), j.value("source", std::string())});
+                            j.value("grade", std::string()), j.value("source", std::string()),
+                            j.value("moisture", std::string()), j.value("treatment", std::string())});
          if (const auto done = m.setStructuralMaterials(items); !done) throw ApiError(done.message());
          return json{{"items", items.size()}};
        }},
@@ -3935,9 +3938,20 @@ const std::vector<CommandDef>& commands() {
          const auto t = doc::structuralMaterialTable(m.document());
          json given = json::array();
          for (const auto& s : doc::Modeler::structuralMaterialsOf(m.document()))
-           given.push_back({{"role", s.role}, {"material", s.material}, {"grade", s.grade}, {"source", s.source}});
+           given.push_back({{"role", s.role}, {"material", s.material}, {"grade", s.grade}, {"source", s.source},
+                            {"moisture", s.moisture}, {"treatment", s.treatment}});
          return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}, {"given", given},
                      {"csv", doc::tableCsv(t)}};
+       }},
+      {"joint_hardware_table",
+       "docs/373 (A1-6): 接合金物の一覧: the frame's joints and hardware counted from the model: anchor bolts, the "
+       "joints per member role, the column heads and feet per N-value joint mark (告示1460号 表三), beam-end and "
+       "brace-end hardware, steel floor posts; with the specification given (継手・仕口) or 製品未選定. Rows, notes, CSV. "
+       "Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) {
+         const auto t = doc::jointHardwareTable(m.document());
+         return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}, {"csv", doc::tableCsv(t)}};
        }},
       {"specification_table",
        "docs/372 (A8-5): 仕様表 (規則第1条の3 表二（一）, 特定木造建築物): the foundation's structure, sizes and material, the "
@@ -5445,7 +5459,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       name == "preview" || name == "query_objects" || name == "aggregate" || name == "get_changes" ||
       name == "list_openings" || name == "list_materials" || name == "material_at" ||
       name == "placement_parameters" || name == "list_sections" || name == "get_construction_guide" ||
-      name == "get_sun" || name == "get_site_ground_status" || name == "room_opening_inputs" || name == "permit_checks" || name == "permit_intake_review" || name == "ground_level_table" || name == "structural_material_table" || name == "foundation_ground_table" || name == "column_table" || name == "height_study" || name == "interior_area_table" || name == "structural_spec_table" || name == "specification_table" || name == "interior_material_table" || name == "check_drawing_set" || name == "project_outline" || name == "daylight_factor_estimates" ||
+      name == "get_sun" || name == "get_site_ground_status" || name == "room_opening_inputs" || name == "permit_checks" || name == "permit_intake_review" || name == "ground_level_table" || name == "structural_material_table" || name == "foundation_ground_table" || name == "column_table" || name == "height_study" || name == "interior_area_table" || name == "structural_spec_table" || name == "specification_table" || name == "joint_hardware_table" || name == "interior_material_table" || name == "check_drawing_set" || name == "project_outline" || name == "daylight_factor_estimates" ||
       name == "fire_compartment_review" || name == "fire_spread_review" || name == "site_height_conditions" || name == "yokohama_height_district_at" || name == "compare_yokohama_height_district" ||
       name == "neighbor_height_at" || name == "north_height_at" || name == "compare_north_height" || name == "compare_neighbor_height" || name == "road_height_datum" || name == "road_height_table_values" || name == "measure_road_building_setback" || name == "compare_road_height_plane" || name == "check_frame" || name == "take_off" || name == "check_wall_quantity" || name == "list_wall_bays" || name == "check_foundation" || name == "check_foundation_supports" || name == "check_structure" || name == "structure_assist") {
     return E::Read;

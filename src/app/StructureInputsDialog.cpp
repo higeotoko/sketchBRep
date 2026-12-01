@@ -63,9 +63,10 @@ void MainWindow::showStructureInputsDialog(int tab) {
         if (guide["roles"]["entries"].contains(role))
           roles.push_back({role, q(guide["roles"]["entries"][role].value("name", std::string(role)))});
   }
-  auto* materials = new QTableWidget(0, 4);
+  auto* materials = new QTableWidget(0, 6);
   materials->setObjectName(QStringLiteral("structuralMaterialsTable"));
-  materials->setHorizontalHeaderLabels({tr("部材"), tr("材料（樹種等）"), tr("等級・規格"), tr("資料")});
+  // docs/373 (A1-6): the moisture content and the decay / termite treatment after the source.
+  materials->setHorizontalHeaderLabels({tr("部材"), tr("材料（樹種等）"), tr("等級・規格"), tr("資料"), tr("含水率"), tr("防腐・防蟻")});
   materials->horizontalHeader()->setStretchLastSection(true);
   const auto addMaterial = [&](const doc::Modeler::StructuralMaterial& m) {
     const int row = materials->rowCount();
@@ -77,12 +78,14 @@ void MainWindow::showStructureInputsDialog(int tab) {
     materials->setItem(row, 1, new QTableWidgetItem(q(m.material)));
     materials->setItem(row, 2, new QTableWidgetItem(q(m.grade)));
     materials->setItem(row, 3, new QTableWidgetItem(q(m.source)));
+    materials->setItem(row, 4, new QTableWidgetItem(q(m.moisture)));
+    materials->setItem(row, 5, new QTableWidgetItem(q(m.treatment)));
   };
   for (const auto& m : doc::Modeler::structuralMaterialsOf(document)) addMaterial(m);
   {
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
-    box->addWidget(note(tr("部材ごとの樹種と等級・規格（使用構造材料一覧表）。分からない物は入れないでください。")));
+    box->addWidget(note(tr("部材ごとの樹種・等級・規格・含水率・防腐防蟻（使用構造材料一覧表）。分からない物は入れないでください。")));
     box->addWidget(materials, 1);
     auto* add = new QPushButton(tr("行を足す"));
     add->setObjectName(QStringLiteral("structuralMaterialsAdd"));
@@ -203,8 +206,10 @@ void MainWindow::showStructureInputsDialog(int tab) {
   QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
     std::vector<doc::Modeler::StructuralMaterial> givenMaterials;
     for (int r = 0; r < materials->rowCount(); ++r) {
-      doc::Modeler::StructuralMaterial m{cell(materials, r, 0), cell(materials, r, 1), cell(materials, r, 2), cell(materials, r, 3)};
-      if (m.material.empty() && m.grade.empty() && m.source.empty()) continue;  // an empty row is left out
+      doc::Modeler::StructuralMaterial m{cell(materials, r, 0), cell(materials, r, 1), cell(materials, r, 2), cell(materials, r, 3),
+                                         cell(materials, r, 4), cell(materials, r, 5)};
+      if (m.material.empty() && m.grade.empty() && m.source.empty() && m.moisture.empty() && m.treatment.empty())
+        continue;  // an empty row is left out
       givenMaterials.push_back(m);
     }
     std::vector<doc::Modeler::InteriorMaterial> givenInterior;
@@ -243,7 +248,8 @@ void MainWindow::showStructureInputsDialog(int tab) {
       if (before.size() != givenMaterials.size()) return false;
       for (std::size_t k = 0; k < before.size(); ++k)
         if (before[k].role != givenMaterials[k].role || before[k].material != givenMaterials[k].material ||
-            before[k].grade != givenMaterials[k].grade || before[k].source != givenMaterials[k].source)
+            before[k].grade != givenMaterials[k].grade || before[k].source != givenMaterials[k].source ||
+            before[k].moisture != givenMaterials[k].moisture || before[k].treatment != givenMaterials[k].treatment)
           return false;
       return true;
     };
