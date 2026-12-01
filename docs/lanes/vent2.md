@@ -84,7 +84,7 @@
 - 新しいテスト：コア 7 本パス（関係する VentilationBasis・CookingAppliances・InteriorAreas・換気・採光 と合わせて 23 本パス）。GUI `sbr_ventilation_vent2_gui_tests`・`sbr_ventilation_basis_gui_tests` パス（`env_with_dlls()` で DLL の場所を付けて直接流した）。
 - 既存の GUI：`test gui --match "schedulesAreReadFromTheModel|[Vv]entilation|[Pp]ermit|[Rr]oom|[Dd]evice|[Dd]aylight"` 11 本パス。
 - コア全件：990 本中 982 パス・8 スキップ・落ち 0。golden（段階の行は持たない）も変わらず。
-- レーンの CI：（下に書く）
+- レーンの CI：run 46671677450（`lane/vent2`、コミット e9cad5c の push）linux **success**（windows は skipped、いつもどおり）。
 
 ## まとめ役へ
 
