@@ -3,7 +3,9 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <vector>
 
 #include "sbr/ConstructionWall.h"
 #include "sbr/api/CommandApi.h"
@@ -157,20 +159,22 @@ TEST_F(Struct2, SidePartsShowTheirFloorAreaGround) {
 }
 
 // A7-2: on the 基礎・土台伏図 the underfloor vents of the specifications, along the outer sills no farther apart than the
-// spacing (3640 + the sill: 2 on each long side at 2000; 1820 + the sill: 1 on each short side), with their legend row;
+// spacing and clear of the columns, with their legend row;
 // with 基礎パッキン, a note and no vents.
 TEST_F(Struct2, FoundationPlanMarksTheUnderfloorVents) {
   frame({{"x_bays", 4}, {"y_bays", 2}});
-  const auto boxes = [&](const draw::View& v) {
+  const auto centres = [&](const draw::View& v) {
     const double paper = v.spec.paperScale > 0 ? v.spec.paperScale : 100.0;
-    int n = 0;
+    std::vector<gp_Pnt2d> out;
     for (const auto& i : v.items)
       if (i.kind == draw::Item::Kind::Polyline && i.closed && i.points.size() == 4) {
         const double a = i.points[0].Distance(i.points[1]), b = i.points[1].Distance(i.points[2]);
-        n += std::abs(a - 3.0 * paper) < 1e-6 && std::abs(b - 1.2 * paper) < 1e-6;
+        if (std::abs(a - 3.0 * paper) < 1e-6 && std::abs(b - 1.2 * paper) < 1e-6)
+          out.push_back(gp_Pnt2d((i.points[0].X() + i.points[2].X()) / 2, (i.points[0].Y() + i.points[2].Y()) / 2));
       }
-    return n;
+    return out;
   };
+  const auto boxes = [&](const draw::View& v) { return static_cast<int>(centres(v).size()); };
   const auto plan = [&] {
     const auto spec = draw::framingView(m.document(), "foundation");
     EXPECT_TRUE(spec);
@@ -182,7 +186,20 @@ TEST_F(Struct2, FoundationPlanMarksTheUnderfloorVents) {
   ok("set_structural_specs", {{"underfloor_vent", "vents"}, {"vent_spacing_mm", 2000}, {"vent_area_cm2", 300},
                               {"rodent_guard", true}, {"source", "架空の仕様書"}});
   const draw::View withVents = plan();
-  EXPECT_EQ(boxes(withVents), 6);
+  // Along the south sill (y = 0, the columns every 910): no two vents more than 2000 apart, none on a column.
+  std::vector<double> south;
+  for (const auto& c : centres(withVents))
+    if (std::abs(c.Y()) < 1.0) south.push_back(c.X());
+  std::sort(south.begin(), south.end());
+  ASSERT_GE(south.size(), 2u) << boxes(withVents);
+  EXPECT_LE(south.front() + 52.5, 2000.0);
+  EXPECT_LE(3640 + 52.5 - south.back(), 2000.0);
+  for (std::size_t k = 0; k + 1 < south.size(); ++k) EXPECT_LE(south[k + 1] - south[k], 2000.0 + 1e-6);
+  for (const double x : south) {
+    const double column = std::round(x / 910.0) * 910.0;
+    EXPECT_GE(std::abs(x - column), 150.0) << x;
+  }
+  EXPECT_GE(boxes(withVents), 6);
   const auto sheet = draw::layoutSheet(withVents, {});
   ASSERT_TRUE(sheet);
   bool legend = false;
