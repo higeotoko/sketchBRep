@@ -3943,6 +3943,34 @@ const std::vector<CommandDef>& commands() {
          return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}, {"given", given},
                      {"csv", doc::tableCsv(t)}};
        }},
+      {"change_device",
+       "docs/385 (U6): a placed device ('id', list_equipment / get_object): 'position' [x, y, z] (world mm; z its height, "
+       "e.g. FL+2100), 'airflow' [x, y] (the horizontal way its air goes; fans, vents, hoods and undercuts) and 'note' (one "
+       "line; a cooking appliance's kind and heat output). Keys not given stay. One undo step.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "position": {"type": "array", "items": {"type": "number"}},
+               "airflow": {"type": "array", "items": {"type": "number"}}, "note": {"type": "string"}}, "required": ["id"]}),
+       [](doc::Modeler& m, const json& a) {
+         const std::string id = text(a, "id");
+         const auto devices = doc::Modeler::devicesIn(m.document());
+         const auto it = std::find_if(devices.begin(), devices.end(), [&](const auto& d) { return d.id == id; });
+         if (it == devices.end()) throw ApiError("Not a device: " + id);
+         gp_Pnt position = it->position;
+         if (a.contains("position")) {
+           const auto& p = a.at("position");
+           if (!p.is_array() || p.size() != 3) throw ApiError("'position' is [x, y, z]");
+           position = gp_Pnt(p[0].get<double>(), p[1].get<double>(), p[2].get<double>());
+         }
+         std::optional<gp_Dir> airflow = it->airflow;
+         if (a.contains("airflow")) {
+           const auto& f = a.at("airflow");
+           if (!f.is_array() || f.size() != 2 || std::hypot(f[0].get<double>(), f[1].get<double>()) < 1e-9)
+             throw ApiError("'airflow' is [x, y], not zero");
+           airflow = gp_Dir(f[0].get<double>(), f[1].get<double>(), 0);
+         }
+         const std::string note = a.contains("note") ? text(a, "note") : it->note;
+         if (const auto done = m.setDevice(id, position, airflow, note); !done) throw ApiError(done.message());
+         return json{{"id", id}};
+       }},
       {"set_joint_products",
        "docs/382 (A1-2): the product chosen per joint mark of 告示1460号 表三, optional (without one the mark's method "
        "「又はこれらと同等以上の接合方法」 stands, as the MLIT manual's sample 使用金物一覧 writes it): 'items' [{mark "

@@ -6139,3 +6139,25 @@ TEST_F(Schedules, EaveDetailFromTheModel) {
   EXPECT_DOUBLE_EQ(sheet.scale, 20.0);
   for (const auto& f : sbr::draw::checkSheet(sheet)) ADD_FAILURE() << f.kind << " " << f.text << " / " << f.other;
 }
+
+// docs/385 (U6): a placed device moved, turned and its note changed in one undo step; a fan cannot lose its way.
+TEST_F(Schedules, DeviceMovedAndTurned) {
+  const std::string fan = ok("place_device", {{"kind", "exhaust_fan"}, {"position", {7800, 3000, 2100}}, {"airflow", {1, 0}}})["id"];
+  ok("change_device", {{"id", fan}, {"position", {7000, 2500, 2200}}, {"airflow", {0, 1}}, {"note", "100φ"}});
+  auto devices = sbr::doc::Modeler::devicesIn(modeler.document());
+  ASSERT_EQ(devices.size(), 1u);
+  EXPECT_NEAR(devices[0].position.X(), 7000, 1e-6);
+  EXPECT_NEAR(devices[0].position.Z(), 2200, 1e-6);
+  ASSERT_TRUE(devices[0].airflow);
+  EXPECT_NEAR(devices[0].airflow->Y(), 1, 1e-9);
+  EXPECT_EQ(devices[0].note, "100φ");
+  // Only the height: the rest stays.
+  ok("change_device", {{"id", fan}, {"position", {7000, 2500, 2400}}});
+  devices = sbr::doc::Modeler::devicesIn(modeler.document());
+  EXPECT_NEAR(devices[0].position.Z(), 2400, 1e-6);
+  EXPECT_EQ(devices[0].note, "100φ");
+  EXPECT_FALSE(call("change_device", {{"id", fan}, {"airflow", {0, 0}}})["ok"].get<bool>());
+  ASSERT_TRUE(modeler.undo());
+  devices = sbr::doc::Modeler::devicesIn(modeler.document());
+  EXPECT_NEAR(devices[0].position.Z(), 2200, 1e-6);
+}

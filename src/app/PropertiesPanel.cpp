@@ -1316,7 +1316,53 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     button->setMenu(menu);
     form_->addRow(tr("マテリアル"), button);
   }
-  if (o->kind() == doc::ObjectKind::Annotation) {
+  const bool device = o->attributes.count("kind") && o->attributes.at("kind") == "device";
+  if (device) {
+    // docs/385 (U6): a placed device: where it is, its height, the way its air goes and its note.
+    const auto devices = doc::Modeler::devicesIn(document);
+    const auto found = std::find_if(devices.begin(), devices.end(), [&](const auto& d) { return d.id == id; });
+    if (found != devices.end()) {
+      const doc::Modeler::DeviceInfo info = *found;
+      auto* x = lengthSpin(info.position.X());
+      auto* y = lengthSpin(info.position.Y());
+      auto* z = lengthSpin(info.position.Z());
+      for (auto* spin : {x, y, z}) spin->setRange(-1e7, 1e7);
+      x->setObjectName(QStringLiteral("deviceX"));
+      y->setObjectName(QStringLiteral("deviceY"));
+      z->setObjectName(QStringLiteral("deviceZ"));
+      z->setToolTip(tr("高さ（Z）。換気扇・給気口・レンジフードは FL+2100、感知器は FL+2300 などで置いています"));
+      QDoubleSpinBox* angle = nullptr;
+      if (info.airflow) {
+        angle = new QDoubleSpinBox;
+        angle->setObjectName(QStringLiteral("deviceAirflow"));
+        angle->setRange(-180, 180);
+        angle->setDecimals(1);
+        angle->setSuffix(tr(" °"));
+        angle->setValue(std::atan2(info.airflow->Y(), info.airflow->X()) * 180.0 / 3.14159265358979323846);
+        angle->setToolTip(tr("空気の向き（+X から反時計回りの角度）。平面図の矢印と換気経路の表がこの向きを使います"));
+      }
+      auto* note = new QLineEdit(QString::fromStdString(info.note));
+      note->setObjectName(QStringLiteral("deviceNote"));
+      note->setToolTip(tr("凡例に出る注記（例：100φ・防火覆い付）。こんろ等は種別と発熱量"));
+      const auto changed = [this, id, x, y, z, angle, note, info] {
+        const double deg = angle ? angle->value() : std::numeric_limits<double>::quiet_NaN();
+        const double was = info.airflow ? std::atan2(info.airflow->Y(), info.airflow->X()) * 180.0 / 3.14159265358979323846 : deg;
+        const bool moved = std::abs(x->value() - info.position.X()) > 1e-6 || std::abs(y->value() - info.position.Y()) > 1e-6 ||
+                           std::abs(z->value() - info.position.Z()) > 1e-6;
+        const bool turned = angle && std::abs(deg - was) > 1e-6;
+        if (moved || turned || note->text().toStdString() != info.note) emit deviceEdited(id, x->value(), y->value(), z->value(), deg, note->text());
+      };
+      for (auto* spin : {x, y, z}) connect(spin, &QDoubleSpinBox::editingFinished, this, changed);
+      if (angle) connect(angle, &QDoubleSpinBox::editingFinished, this, changed);
+      connect(note, &QLineEdit::editingFinished, this, changed);
+      form_->addRow(tr("X"), x);
+      form_->addRow(tr("Y"), y);
+      form_->addRow(tr("高さ（Z）"), z);
+      if (angle) form_->addRow(tr("空気の向き"), angle);
+      form_->addRow(tr("注記"), note);
+    }
+  }
+  if (o->kind() == doc::ObjectKind::Annotation && !device) {
     // Dimensions: empty = measured value.
     const bool dimension = std::holds_alternative<doc::LinearDimension>(o->recipe.base);
     const auto* d = std::get_if<doc::LinearDimension>(&o->recipe.base);

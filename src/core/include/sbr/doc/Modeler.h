@@ -273,6 +273,9 @@ class Modeler {
     std::optional<gp_Dir> airflow;
   };
   static std::vector<DeviceInfo> devicesIn(const Document& document);
+  // docs/385 (U6): a placed device moved (world position; z its height), turned (the horizontal way its air goes, for
+  // a fan, a vent, a hood or an undercut) and its note changed, as placeDevice checks them. One undo step.
+  Status setDevice(const ObjectId& id, const gp_Pnt& position, const std::optional<gp_Dir>& airflow, const std::string& note);
   static std::vector<EquipmentItem> equipmentOf(const Document& document);
   Status setEquipment(const std::vector<EquipmentItem>& items);
   // docs/291: the structural timber's material (樹種等) and grade / standard (等級・規格) per member role

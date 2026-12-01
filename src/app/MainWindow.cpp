@@ -634,6 +634,18 @@ void MainWindow::buildUi() {
     if ((d && d->text == utf8(text)) || (!d && label->text == utf8(text))) return;
     QTimer::singleShot(0, this, [this, id, text] { report(modeler_.setAnnotationText(id, utf8(text))); });
   });
+  // docs/385 (U6): a device moved, turned or its note changed from the properties.
+  connect(panel_, &PropertiesPanel::deviceEdited, this,
+          [this](const doc::ObjectId& id, double x, double y, double z, double degrees, const QString& note) {
+            QTimer::singleShot(0, this, [this, id, x, y, z, degrees, note] {
+              std::optional<gp_Dir> airflow;
+              if (!std::isnan(degrees)) airflow = gp_Dir(std::cos(degrees * M_PI / 180.0), std::sin(degrees * M_PI / 180.0), 0);
+              const Status s = modeler_.setDevice(id, gp_Pnt(x, y, z), airflow, utf8(note));
+              if (!s) reportError(tr("機器を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+              else setStatus(tr("機器を変えました（Ctrl+Z で戻せます）"));
+              refreshPanels();
+            });
+          });
   connect(panel_, &PropertiesPanel::tagEdited, this, [this](const doc::ObjectId& id, const QString& tag) {
     const doc::Object* o = modeler_.document().find(id);
     if (!o || o->layer == utf8(tag)) return;

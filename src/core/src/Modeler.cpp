@@ -4182,6 +4182,34 @@ Result<ObjectId> Modeler::placeDevice(const std::string& kind, const gp_Pnt& pos
   return addObject(std::move(o), "Place device");
 }
 
+Status Modeler::setDevice(const ObjectId& id, const gp_Pnt& position, const std::optional<gp_Dir>& airflow,
+                          const std::string& note) {
+  const Object* current = document_.find(id);
+  if (!current || current->attributes.count("kind") == 0 || current->attributes.at("kind") != "device" ||
+      !std::holds_alternative<TextNote>(current->recipe.base))
+    return Status::failure("Not a device");
+  const std::string kind = current->attributes.count("device") ? current->attributes.at("device") : std::string();
+  if (kind == "cooking_appliance" && note.empty())
+    return Status::failure("こんろ等は note に種別と発熱量を書きます（例：「ガスこんろ 都市ガス 10.78kW」）");
+  if (note.find_first_of("\r\n") != std::string::npos) return Status::failure("The note is one line");
+  const bool flows = kind == "exhaust_fan" || kind == "range_hood" || kind == "supply_vent" || kind == "undercut";
+  if (flows && (!airflow || std::abs(airflow->Z()) > 1e-6))
+    return Status::failure("A fan, a vent or an undercut needs 'airflow': the horizontal way its air goes");
+  Object object = *current;
+  // The position and the way are given in world; the note's are its own (under its parents' transform).
+  const gp_Trsf toLocal = document_.worldTransform(*current).Inverted();
+  std::get<TextNote>(object.recipe.base).position = position.Transformed(toLocal);
+  if (!note.empty()) object.attributes["device_note"] = note;
+  else object.attributes.erase("device_note");
+  if (flows) {
+    const gp_Dir local = airflow->Transformed(toLocal);
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "%.6f %.6f", local.X(), local.Y());
+    object.attributes["device_airflow"] = buf;
+  }
+  return commitModified(std::move(object), "Edit device");
+}
+
 std::vector<Modeler::DeviceInfo> Modeler::devicesIn(const Document& document) {
   std::vector<DeviceInfo> out;
   for (const Object& o : document.objects()) {

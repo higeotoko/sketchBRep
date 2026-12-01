@@ -44,6 +44,8 @@ class PropertiesPanel : public QWidget {
                                  const std::string& key, double value);
   void definitionRenamed(const std::string& definitionId, const QString& name);
   void annotationTextEdited(const doc::ObjectId& id, const QString& text);
+  // docs/385 (U6): a device's position (world mm), the way its air goes (degrees from +X; NaN: none) and its note.
+  void deviceEdited(const doc::ObjectId& id, double x, double y, double z, double airflowDegrees, const QString& note);
   void curvePointEdited(const doc::ObjectId& id, int index, double x, double y, double z);
   // Opening (window/door cut) `index` of a host resized.
   void openingSizeEdited(const doc::ObjectId& id, int index, double width, double height);

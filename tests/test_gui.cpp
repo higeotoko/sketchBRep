@@ -376,6 +376,7 @@ class GuiPhase1 : public QObject {
   void structureInputsFromTheScreen();
   void drawingSetPaperChoice();
   void jointProductsFromTheScreen();
+  void deviceEditedInItsProperties();
   void devicesPutWithTheirTool();
   void structureDiagnosticsOverlayIsReadOnlyAndClearsOnEdit();
   void planLevelCutsAboveAndSillToolDrawsOnSillTop();
@@ -13129,6 +13130,32 @@ void GuiPhase1::drawingSetPaperChoice() {
   a3->trigger();
   QCOMPARE(QSettings().value(QStringLiteral("drawing/paper")).toString(), QStringLiteral("A3"));
   QSettings().remove(QStringLiteral("drawing/paper"));
+}
+
+// docs/385 (U6): a placed device moved, raised and turned in its properties, in one undo step.
+void GuiPhase1::deviceEditedInItsProperties() {
+  Fixture f;
+  QVERIFY(f.setUp());
+  auto& m = f.window.modeler();
+  const auto made = m.placeDevice("exhaust_fan", gp_Pnt(1000, 500, 2100), gp_Dir(1, 0, 0), "");
+  QVERIFY(made);
+  f.window.setSelection({*made});
+  QApplication::processEvents();
+  auto* z = f.window.findChild<QDoubleSpinBox*>(QStringLiteral("deviceZ"));
+  auto* angle = f.window.findChild<QDoubleSpinBox*>(QStringLiteral("deviceAirflow"));
+  QVERIFY(z && angle);
+  QCOMPARE(z->value(), 2100.0);
+  QCOMPARE(angle->value(), 0.0);
+  const auto steps = m.history().undoCount();
+  z->setValue(2300);
+  angle->setValue(90);
+  emit angle->editingFinished();
+  QTRY_VERIFY(std::abs(doc::Modeler::devicesIn(m.document())[0].position.Z() - 2300) < 1e-6);
+  const auto d = doc::Modeler::devicesIn(m.document())[0];
+  QVERIFY(d.airflow && std::abs(d.airflow->Y() - 1) < 1e-6);
+  QCOMPARE(m.history().undoCount(), steps + 1);
+  QVERIFY(m.undo());
+  QVERIFY(std::abs(doc::Modeler::devicesIn(m.document())[0].position.Z() - 2100) < 1e-6);
 }
 
 // docs/382 (A1-2): 構造・材料の入力 › 金物の製品（任意）: a product for a joint mark, kept in one undo step.
