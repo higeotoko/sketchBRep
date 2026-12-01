@@ -16,6 +16,14 @@
     定尺以内の柱は今までどおり（定尺で割った値）。
   - 役割の表で決めるので、生成した架構だけでなく、手で描いた部材（kind が通し柱など）にも、`set_construction_overrides` で上書きした表にも同じ決まりが効く。
   - 表の読み込み（`ConstructionGuide.cpp`）で、`jointless` は true / false だけを受ける。
+- チェック COM-03（定尺超過、`ConstructionCheck.cpp`）も継がない役割に合わせた（オーナーの依頼、2 回目のコミット）。
+  - 継がない役割で定尺より長い物は、継手ではなく一本材として、定尺の選択肢（プリセット `stock_length` の `choices`：3,000・4,000・6,000、docs/52 §4.1 の流通の長さ。法の値ではない）の最長と比べる。
+  - 最長以内なら **合格**（`long_member_within_choices`「継がない部材です。定尺の選択肢にある長い一本材で取れます」）。
+    最長より長ければ **不合格**（`long_member_required`「定尺の選択肢のどれより長い一本材が要ります。手に入る長さを確かめてください」）。
+    結果の `required` に `stock_length`・`longest_choice`・`jointless: true` を出す。
+  - 横架材などは今までどおり（定尺を超えれば `joint_required` の不合格。継手の目印だけで合格にしない）。
+  - 定尺の選択肢は上書き（`set_construction_overrides`）で変えられ、架構の入力の `stock_length` がそれより長ければ、その長さを最長とする。
+  - `checks.json` の COM-03 の説明に、この比べ方を一文足した。
 - 法の値は使っていない。
 
 ## 役割ごとの決め方と根拠
@@ -38,6 +46,8 @@
 
 ## テスト
 
+（COM-03 の 2 件を足して 7 件。下の 2 件も、直す前に落ちる事を確かめた。）
+
 `tests/test_frame_joints.cpp`（5 件、新規）。直す前に流して 5 件とも落ちる事を確かめた（通し柱に継手 50 か所、拾い出しで通し柱が `joint_required` true など）。直した後は 5 件とも通る。
 
 - `ThroughColumnsOfATwoStoreyFrameHaveNoJoint`：既定の 2 階建て（通し柱 540〜5,960、定尺 4,000 を超える）で、通し柱ほか継がない役割の frame_key の下に `/joint/` が無い。横架材には継手が残る。どの継手も、持ち主の部材がある（土台は列のキー）。
@@ -46,11 +56,17 @@
 - `TakeOffCountsALongThroughColumnAsOneLongPiece`：拾い出しで通し柱の行は長い材 1 本ずつ（`stock_lower_bound` = 本数、`joint_required` false）。
 - `TakeOffRuleHoldsForHandDrawnMembers`：手で描いた 6,000 の通し柱は 1 本、同じ長さの床梁は継手が要る（2 本）。take_off の `stock_length` 3,000 を渡しても同じ。
 
+- `StockCheckTreatsOnePieceRolesAsLongPieces`：手で描いた通し柱 5,500 は合格（最長 6,000）、7,000 は `long_member_required` の不合格、間柱 4,500 は合格、床梁 5,000 は今までどおり `joint_required`、管柱 2,800 は `within_stock`。
+- `GeneratedThroughColumnsPassTheStockCheck`：既定の 2 階建ての通し柱 36 本が、COM-03 で全部合格。
+
 ## 確かめた事
 
 ### 計算テスト済み
 - `sbr.py test core`（Windows、レーンのビルド）：921 件中 913 成功・8 スキップ・失敗 0。新しい 5 件を含む。golden_sheets のテストも通った（golden は変わらない）。
 - Linux CI：run 46556450683（コミット 243f8b6）成功。ctest 934 件中 934 成功（core・Phase 0 CLI・GUI を Xvfb で）。Windows のジョブは通常の push では動かない（0 秒）。
+
+- COM-03 を直した後の `sbr.py test core`（Windows）：923 件中 915 成功・8 スキップ・失敗 0。golden は変わらない。
+- COM-03 を直した後の Linux CI：（下に run 番号と件数）
 
 ### GUI 自動確認済み
 - なし（GUI の変更は無い）。
@@ -61,7 +77,6 @@
 ## 残した事・ロードマップへの直し案
 
 - A1-15 を「通し柱・管柱・間柱・束・床合板は継手を置かない（済）。垂木・根太・筋かい・まぐさ・窓台は決めていない。横架材の継ぐ位置は決めていない」に直す案。
-- チェック COM-03（定尺を超える）は、通し柱など継がない役割でも「継手が要る」と出す。このレーンでは変えていない。
-  直すなら「長い材が要る（継がない役割）」という別の結果にする案（チェックの結果が変わるので、まとめ役の判断で）。
+- COM-03 は直した（上）。docs/56 の COM-03 の行（「継手の目印だけで合格にはしない」）に、継がない役割の比べ方を足す案。例題Eの check_frame で、通し柱の COM-03 の不合格が消える見込み。
 - 垂木・根太の継手：継ぐ位置（母屋・大引・床梁の上）を決める根拠の資料を読んでから、印の位置を直す案。
 - golden：変わらない（core の golden テストが通った）。作り直しは要らない。

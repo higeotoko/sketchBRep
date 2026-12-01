@@ -8,6 +8,7 @@
 #include <set>
 #include <string>
 
+#include "sbr/ConstructionCheck.h"
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
@@ -144,4 +145,59 @@ TEST_F(FrameJoints, TakeOffRuleHoldsForHandDrawnMembers) {
     }
     EXPECT_EQ(rows, 2);
   }
+}
+
+// COM-03 (定尺超過): a one-piece role longer than the stock needs no joint. It passes when one of the
+// stock choices (presets stock_length.choices, 最長 6,000) covers it, and fails as "longer than any stock"
+// otherwise; a beam over the stock still needs a joint.
+TEST_F(FrameJoints, StockCheckTreatsOnePieceRolesAsLongPieces) {
+  const auto add = [&](const char* role, double length) {
+    Modeler::MemberSpec spec;
+    spec.start = gp_Pnt(0, 0, 0);
+    spec.end = std::string(role) == "floor_beam" ? gp_Pnt(length, 0, 0) : gp_Pnt(0, 0, length);
+    spec.section.width = 120;
+    spec.section.depth = 120;
+    spec.role = role;
+    spec.materialClass = "timber";
+    const auto id = m.createMember(spec);
+    EXPECT_TRUE(id) << id.error();
+    return id ? *id : ObjectId();
+  };
+  const auto fits = add("through_column", 5500), tooLong = add("through_column", 7000),
+             stud = add("stud", 4500), beam = add("floor_beam", 5000), short_ = add("column", 2800);
+  const auto result = construction::checkFrame(m.document(), json{{"rules", {"COM-03"}}}.dump());
+  ASSERT_TRUE(result) << result.error();
+  const auto report = json::parse(*result);
+  std::map<std::string, json> rows;
+  for (const auto& row : report["results"]) rows[row["targets"][0]] = row;
+  EXPECT_EQ(rows[fits]["status"], "pass") << rows[fits].dump();
+  EXPECT_EQ(rows[fits]["reason_code"], "long_member_within_choices") << rows[fits].dump();
+  EXPECT_EQ(rows[fits]["required"]["longest_choice"], 6000) << rows[fits].dump();
+  EXPECT_EQ(rows[stud]["reason_code"], "long_member_within_choices") << rows[stud].dump();
+  EXPECT_EQ(rows[tooLong]["status"], "fail") << rows[tooLong].dump();
+  EXPECT_EQ(rows[tooLong]["reason_code"], "long_member_required") << rows[tooLong].dump();
+  EXPECT_EQ(rows[beam]["status"], "fail") << rows[beam].dump();
+  EXPECT_EQ(rows[beam]["reason_code"], "joint_required") << rows[beam].dump();
+  EXPECT_EQ(rows[short_]["status"], "pass") << rows[short_].dump();
+  EXPECT_EQ(rows[short_]["reason_code"], "within_stock") << rows[short_].dump();
+}
+
+// The generated 2-storey frame: no through column fails COM-03 any more.
+TEST_F(FrameJoints, GeneratedThroughColumnsPassTheStockCheck) {
+  frame();
+  const auto result = construction::checkFrame(m.document(), json{{"rules", {"COM-03"}}}.dump());
+  ASSERT_TRUE(result) << result.error();
+  const auto report = json::parse(*result);
+  const auto byKey = roles();
+  std::map<std::string, std::string> kind;
+  for (const auto& o : m.document().objects())
+    if (o.attributes.count("kind")) kind[o.id] = o.attributes.at("kind");
+  int through = 0;
+  for (const auto& row : report["results"])
+    if (kind[row["targets"][0]] == "through_column") {
+      ++through;
+      EXPECT_EQ(row["status"], "pass") << row.dump();
+      EXPECT_EQ(row["reason_code"], "long_member_within_choices") << row.dump();
+    }
+  EXPECT_EQ(through, 36);
 }
