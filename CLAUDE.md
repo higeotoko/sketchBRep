@@ -11,7 +11,8 @@ Qt 6 + Open CASCADE（OCCT）の B-rep モデラー。SketchUp のような直�
 
 ## 守ること
 
-- ブランチ `claude/sketchbrep-modeler-spec-4wnp0b` だけで作業。通常のコミットと push はしてよい（依頼済み）。**main へのマージ、amend、rebase、force-push はしない。** draft PR higeotoko/sketchBRep#1 を勝手にマージしない。
+- ブランチ `claude/sketchbrep-modeler-spec-4wnp0b`（作業ブランチ）で作業。通常のコミットと push はしてよい（依頼済み）。**main へのマージ、amend、rebase、force-push はしない。** draft PR higeotoko/sketchBRep#1 を勝手にマージしない。
+- 並行のレーン（docs/374、2026-12-01 オーナー了承）：`sketchBRep-lanes/<名前>` の worktree と `lane/<名前>` のブランチ。レーンはそのブランチにだけコミット・push する。**作業ブランチへのマージ（merge コミット。rebase しない）は、本体のチェックアウトのまとめ役だけ**がする。レーンでは docs/361（ロードマップ）と tests/data/golden_sheets.json をコミットしない。ZIP・検証・記録・例題（アプリ）も本体だけ。
 - 認証値（SumiCAD MCP の Authorization など）、オーナーの非公開 DXF、Jw_cad 付属サンプル（.jww）、**SketchUp SDK**（Trimble の書面許可まで）を Git・配布物・文書に入れない。MCP で取った SumiCAD のプロジェクト情報も Git に入れない（読んだ範囲と採用した考え方だけ docs に書く）。
 - 有料 AI API を前提にしない。B-rep が正規データ。GUI も AI も同じ Modeler・Undo の経路を使う。
 - 普通のモデリングを構造ルールで止めない。形が合っていることを、耐力・構造の合格に読み替えない。情報が足りない時は「未評価」（合格にしない）。RC の配筋設計は対象外。

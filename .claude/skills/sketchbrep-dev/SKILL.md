@@ -45,6 +45,28 @@ Bash の `run_in_background` で回し、終わりの通知を待つ（ポーリ
 4. `ci --wait` で緑を確認してから、docs に記録（CI の run 番号と件数、ZIP のサイズ・SHA256、`record` の JSON）→ 別コミット → push。
 5. オーナーに ZIP の場所を渡す。確認は「計算テスト済み／GUI 自動確認済み／Windows 実機確認（人の操作）」に分けて書く。
 
+## 並行のレーン（docs/374）
+
+本体のチェックアウト（まとめ役）のほかに、git worktree の「レーン」で並行に作業できる。
+
+```bash
+"$PY" -I $S lane new <名前>      # 本体から：sketchBRep-lanes/<名前> に lane/<名前> を作り、ビルドを設定（初回は全部ビルド）
+"$PY" -I $S lane list            # レーンと、作業ブランチより先・後ろのコミット数
+"$PY" -I $S lane remove <名前>   # マージ済みで未コミットが無い時だけ worktree を消す（ブランチは残る）
+```
+
+- **レーン**（そのフォルダで sbr.py を使う。ビルド・ログ・テスト用の一時フォルダはレーンごと）
+  - 渡された仕事だけ。中心のファイル（Schedules.cpp・DrawingSheet.cpp・CommandApi.cpp・MainWindow.cpp）は、なるべく新しいファイルに書いて、そこへの足し算は数行にする。
+  - `build`・`test core`・`test gui`（GUI は本体と同時に流さない：クリップボード・画面を取り合う）。
+  - `lane/<名前>` にコミットして push。CI はレーンのブランチでも走る。
+  - **しない**：docs/361 と tests/data/golden_sheets.json のコミット、`package`・`verify`・`record`・`install`（sbr.py が断る）、アプリを開く例題の実行、作業ブランチへのマージ。
+  - 記録は `docs/lanes/<名前>.md` に書く（番号はマージの時にまとめ役が付ける）。ロードマップを変えたい事も、そこに書く。
+- **本体（まとめ役）**
+  - レーンの CI が緑なら、作業ブランチへ `git merge --no-ff lane/<名前>`。golden は本体で `SBR_UPDATE_GOLDEN=1` で作り直してコミットする。
+  - そのあと ZIP・検証・例題・記録（docs の番号を付ける）・ロードマップ。
+  - レーンが長く続く時は、レーンの方で作業ブランチを取り込む（`git merge claude/sketchbrep-modeler-spec-4wnp0b`。rebase しない）。
+- **調べ物のレーン**：コードに触らず、e-Gov などの本文を読んで `docs/research/<題>.md` に、条文の場所・値・読んだ日を書く。ビルドは要らない（worktree だけでよい）。
+
 ## 落とし穴（このPC）
 
 - **CI の取り消し**：同じブランチの新しい実行が古い実行を取り消す。CI の途中でコードを push すると前の結果は出ない。

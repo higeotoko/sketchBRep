@@ -46,7 +46,13 @@ CONFIG = {
     "install_dest": Path(os.environ.get("SBR_INSTALL_DEST", r"C:\Apps\SketchBrep")),
 }
 DEFAULT_TARGETS = ["sbr_core_tests", "sbr_cli", "sbr_gui_tests", "SketchBRep", "sbr_mcp", "sbr_phase0"]
-LOGS = Path(tempfile.gettempdir()) / "sbr-logs"
+# docs/374: lanes (git worktrees on lane/<name> branches) beside the main checkout, each with its own build, logs and
+# test temp. The main checkout keeps the old places.
+MAIN_REPO = Path(r"C:\Users\enomo\Documents\Codex\2026-11-04\higeotoko-sketchbrep-claude-sketchbrep-modeler-spec\work\sketchBRep")
+LANES_DIR = MAIN_REPO.parent / "sketchBRep-lanes"
+IS_LANE = CONFIG["repo"].resolve() != MAIN_REPO.resolve()
+SUFFIX = f"-{CONFIG['repo'].name}" if IS_LANE else ""
+LOGS = Path(tempfile.gettempdir()) / f"sbr-logs{SUFFIX}"
 LOGS.mkdir(exist_ok=True)
 
 
@@ -106,7 +112,7 @@ def build(targets: list[str]) -> int:
 def test_core(filter_: str | None) -> int:
     exe = CONFIG["repo"] / "build" / "tests" / "sbr_core_tests.exe"
     log = LOGS / "core.log"
-    tmp = CONFIG["delivery"] / "work" / "test-temp"
+    tmp = CONFIG["delivery"] / "work" / f"test-temp{SUFFIX}"
     tmp.mkdir(parents=True, exist_ok=True)
     env = env_with_dlls()
     env["TEMP"] = env["TMP"] = str(tmp)
@@ -273,6 +279,95 @@ def ci(wait: bool) -> int:
     return 0 if r.get("conclusion") == "success" else 1
 
 
+# --- lanes (docs/374) ----------------------------------------------------------------------
+def git(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=cwd or MAIN_REPO, capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def lane_new(name: str) -> int:
+    """A worktree on lane/<name> from the main checkout's HEAD, configured like the main build (its own build folder)."""
+    if IS_LANE:
+        print("lane new は本体のチェックアウトから使う")
+        return 1
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", name):
+        print("レーンの名前は英小文字・数字・ハイフン（31 字まで）")
+        return 1
+    where = LANES_DIR / name
+    if where.exists():
+        print(f"もうある: {where}")
+        return 1
+    LANES_DIR.mkdir(exist_ok=True)
+    made = git("worktree", "add", str(where), "-b", f"lane/{name}")
+    if made.returncode:
+        print(made.stderr.strip()[:400])
+        return 1
+    # The main build's settings, and its openNURBS sources (no download).
+    cache = (MAIN_REPO / "build" / "CMakeCache.txt").read_text(encoding="utf-8", errors="replace").splitlines()
+    keep = ("CMAKE_BUILD_TYPE", "CMAKE_PREFIX_PATH", "CMAKE_MAKE_PROGRAM", "SBR_SKETCHUP_SDK_DIR", "SBR_WITH_OPENNURBS",
+            "SBR_BUILD_APP", "SBR_BUILD_TESTS", "SBR_BUILD_TOOLS")
+    defs = []
+    for line in cache:
+        m = re.match(r"([A-Za-z_0-9]+):[A-Z]+=(.*)", line)
+        if m and m.group(1) in keep and m.group(2):
+            defs.append(f'-D{m.group(1)}={m.group(2)}')
+    nurbs = MAIN_REPO / "build" / "_deps" / "opennurbs-src"
+    if nurbs.is_dir():
+        defs.append(f"-DFETCHCONTENT_SOURCE_DIR_OPENNURBS={nurbs.as_posix()}")
+    dlls = ";".join(str(p) for p in CONFIG["dll_paths"])
+    script = LOGS / f"configure-{name}.cmd"
+    script.write_text(
+        "@echo off\r\n"
+        f'call "{CONFIG["vcvars"]}" >nul\r\n'
+        "if errorlevel 1 exit /b 1\r\n"
+        f'set "PATH={dlls};%PATH%"\r\n'
+        f'"{CONFIG["cmake"]}" -S "{where}" -B "{where / "build"}" -G Ninja ' + " ".join(f'"{d}"' for d in defs) + "\r\n",
+        encoding="utf-8",
+    )
+    code, text = run(["cmd", "/c", str(script)], LOGS / f"configure-{name}.log")
+    if code:
+        print(f"configure FAILED; log: {LOGS / f'configure-{name}.log'}")
+        print("  " + " | ".join(text.strip().splitlines()[-4:])[:400])
+        return 1
+    print(f"lane {name}: {where}  branch lane/{name}  (configured; first build there is a full build)")
+    print(f'  build: cd "{where}" && python -I .claude/skills/sketchbrep-dev/scripts/sbr.py build')
+    return 0
+
+
+def lane_list() -> int:
+    out = git("worktree", "list", "--porcelain").stdout
+    base = CONFIG["branch"]
+    for block in out.strip().split("\n\n"):
+        fields = dict(l.split(" ", 1) for l in block.splitlines() if " " in l)
+        branch = fields.get("branch", "").replace("refs/heads/", "")
+        path = fields.get("worktree", "")
+        ahead = git("rev-list", "--count", f"{base}..{branch}").stdout.strip() if branch.startswith("lane/") else ""
+        behind = git("rev-list", "--count", f"{branch}..{base}").stdout.strip() if branch.startswith("lane/") else ""
+        dirty = git("status", "--porcelain", cwd=Path(path)).stdout.strip() if path else ""
+        extra = f"  ahead {ahead} / behind {behind}" if ahead else ""
+        print(f"{branch or '(detached)'}  {path}{extra}{'  (未コミットあり)' if dirty else ''}")
+    return 0
+
+
+def lane_remove(name: str) -> int:
+    """Removes a lane's worktree when it has nothing uncommitted and its branch is merged (the branch is kept)."""
+    where = LANES_DIR / name
+    if git("status", "--porcelain", cwd=where).stdout.strip():
+        print("未コミットの変更がある。消さない")
+        return 1
+    if git("rev-list", "--count", f"{CONFIG['branch']}..lane/{name}").stdout.strip() not in ("0", ""):
+        print(f"lane/{name} に、作業ブランチへまだマージしていないコミットがある。消さない")
+        return 1
+    done = git("worktree", "remove", str(where))
+    print(done.stderr.strip()[:300] or f"removed {where} (branch lane/{name} is kept)")
+    return done.returncode
+
+
+def main_only(what: str) -> bool:
+    if IS_LANE:
+        print(f"{what} はレーンでは使わない（ZIP・検証・記録・インストールは本体のまとめ役が流す、docs/374）")
+    return IS_LANE
+
+
 # --- install (docs/245) ------------------------------------------------------------------
 def install(close_app: bool) -> int:
     """The ZIP of HEAD (sbr.py package) into the folder the MCP client starts the app from."""
@@ -296,7 +391,17 @@ def main() -> int:
     sub.add_parser("package"); sub.add_parser("verify"); sub.add_parser("record")
     c = sub.add_parser("ci"); c.add_argument("--wait", action="store_true")
     i = sub.add_parser("install"); i.add_argument("--close-app", action="store_true")
+    ln = sub.add_parser("lane"); ln.add_argument("action", choices=["new", "list", "remove"]); ln.add_argument("name", nargs="?")
     a = p.parse_args()
+    if a.cmd == "lane":
+        if a.action == "list":
+            return lane_list()
+        if not a.name:
+            print("レーンの名前が要る")
+            return 1
+        return lane_new(a.name) if a.action == "new" else lane_remove(a.name)
+    if a.cmd in ("package", "verify", "record", "install") and main_only(a.cmd):
+        return 1
     if a.cmd == "build":
         return build(a.targets)
     if a.cmd == "install":
