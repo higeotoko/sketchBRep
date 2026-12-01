@@ -2058,9 +2058,17 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           box.closed = true;
           box.points = {proj.uv(gp_Pnt(x0, y0, z)), proj.uv(gp_Pnt(x1, y0, z)), proj.uv(gp_Pnt(x1, y1, z)), proj.uv(gp_Pnt(x0, y1, z))};
           view.items.push_back(box);
-          char buf[96];
-          std::snprintf(buf, sizeof buf, "%s 側端 必要%.2fm 存在%.2fm", row.value("direction", std::string()).c_str(),
-                        strip.value("required_m", 0.0), strip.value("existing_m", 0.0));
+          // docs/393: a side part with no value to work out its need (a 下屋 without the single-storey value) has a null
+          // need: said so (value() of a null threw and the drawing set failed).
+          const auto metresOf = [&](const char* key) -> std::string {
+            if (!strip.contains(key) || !strip.at(key).is_number()) return "未評価";
+            char v[32];
+            std::snprintf(v, sizeof v, "%.2fm", strip.at(key).get<double>());
+            return v;
+          };
+          char buf[128];
+          std::snprintf(buf, sizeof buf, "%s 側端 必要%s 存在%s", row.value("direction", std::string()).c_str(),
+                        metresOf("required_m").c_str(), metresOf("existing_m").c_str());
           view.bracingMarks.push_back({proj.uv(gp_Pnt(ax, ay, z)), buf, 2.0});
         }
       }

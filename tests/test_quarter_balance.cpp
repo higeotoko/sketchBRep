@@ -486,3 +486,25 @@ TEST(SemiBearingWalls, BoardsAreTable2ItemsFourFiveOrTwelve) {
   ASSERT_TRUE(w.contains("advice"));
   EXPECT_NE(w["advice"].get<std::string>().find("国住指第147号"), std::string::npos);
 }
+// docs/393: a 下屋 side part without its single-storey value has no need worked out: the bracing plan says 未評価 there
+// (reading the null need threw, and the whole drawing set failed: example F).
+TEST(WallQuantityForms, BracingPlanSaysNotEvaluatedForALeanToWithoutItsValue) {
+  Modeler m;
+  api::CommandApi api(m);
+  json floors = json::array({floor("1", 147, {{"x", {0, 10000}}, {"y", {0, 4000}}}),
+                             floor("2", 49, {{"x", {0, 5000}}, {"y", {0, 4000}}})});
+  const json saved = json::parse(api.execute(json{{"command", "set_wall_calculation"},
+      {"args", {{"inputs", inputs({wall("a", "X", {0, 0}, {2000, 0}), wall("b", "X", {0, 4000}, {2000, 4000}),
+                                   wall("l", "Y", {0, 0}, {0, 2000}), wall("r", "Y", {10000, 0}, {10000, 2000})},
+                                  floors)}}}}.dump()));
+  ASSERT_TRUE(saved.value("ok", false)) << saved.dump();
+  draw::ViewSpec spec = draw::planView(1100.0);
+  spec.bracingFloor = "1";
+  const auto view = draw::makeView(m.document(), spec);
+  ASSERT_TRUE(view) << view.error();
+  bool notEvaluated = false;
+  for (const auto& mark : view->bracingMarks) notEvaluated = notEvaluated || mark.text.find("必要未評価") != std::string::npos;
+  EXPECT_TRUE(notEvaluated);
+  const auto set = doc::drawingSet(m.document(), doc::DrawingSetSpec{});
+  EXPECT_TRUE(set) << set.error();
+}
