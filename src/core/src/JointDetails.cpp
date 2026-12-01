@@ -129,7 +129,7 @@ std::string joinMarks(const std::map<std::string, int>& marks) {
 
 }  // namespace
 
-std::optional<draw::View> jointDetailView(const Document& document) {
+std::vector<draw::View> jointDetailViews(const Document& document) {
   // What the frame holds: hardware parts by kind, members' sections by role, the sill joints' offset.
   static const std::set<std::string> hardwareKinds{"anchor_bolt", "beam_end_plate", "brace_plate", "column_connection",
                                                    "floor_post", "joint"};
@@ -142,7 +142,7 @@ std::optional<draw::View> jointDetailView(const Document& document) {
     const auto key = o.attributes.find("frame_key");
     if (kind->second == "joint" && key != o.attributes.end() && key->second.rfind("sill/", 0) == 0) ++sillJoints;
   }
-  if (counts.empty()) return std::nullopt;
+  if (counts.empty()) return {};
   std::map<std::string, Section> sections;
   if (const auto made = construction::takeOff(document)) {
     const json report = json::parse(*made, nullptr, false);
@@ -210,12 +210,24 @@ std::optional<draw::View> jointDetailView(const Document& document) {
   const auto count = [&](const char* kind) { return counts.count(kind) ? counts.at(kind) : 0; };
   const std::string sizeNote = std::string("断面はモデルの部材") + (knownSill && knownColumn ? "" : "（無い物は 120 角で描いた）");
 
+  // Two sheets, each within A3 at 1:20 (the paper of the permit set, docs/375): the columns' ends; the brace end,
+  // the sill joint and the beam end. 構造詳細図 by name: the intake check (docs/286) looks for the drawing by it.
+  std::vector<draw::View> pages;
   Figures f;
-  f.view.spec.kind = draw::ViewKind::Section;
-  // 構造詳細図 by name: the intake check sheet (docs/286) looks for the drawing by it.
-  f.view.spec.title = "構造詳細図（継手・仕口・金物）";
-  // Two rows: the figures with their words (left of the first figure, right of each) side by side.
-  const double rowTop = 2700;
+  const auto begin = [&](const std::string& title) {
+    f.view = draw::View{};
+    f.view.spec.kind = draw::ViewKind::Section;
+    f.view.spec.title = title;
+  };
+  const auto finish = [&] {
+    f.view.calculationNotes.push_back(
+        "継手・仕口・金物の形は記号です。製品（Zマーク金物等）は選んでいません（ロードマップ A1-2）。接合方法の記号と数は、"
+        "柱頭柱脚金物算定表（N値計算、告示1460号 表三）と架構の部品から。" + sizeNote + "。");
+    f.view.calculationNotes.push_back("数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。");
+    pages.push_back(std::move(f.view));
+  };
+  begin("構造詳細図（柱脚・柱頭の仕口・金物）");
+  const double rowTop = 0;
 
   // 1. 柱脚：the column on the sill on the foundation (elevation along the sill).
   f.ox = 0;
@@ -266,16 +278,19 @@ std::optional<draw::View> jointDetailView(const Document& document) {
     f.caption(-half, top - beam.d - 1000 - 250, "2 柱頭（横架材）", lines);
   }
 
+  finish();
+  begin("構造詳細図（筋かい・継手・梁端）");
+
   // 3. 筋かいの端：a brace at the foot of a column, on the sill.
-  f.ox = 6100;
-  f.oy = rowTop;
+  f.ox = 0;
+  f.oy = 1600;
   {
     f.box(Pen::Visible, -400, -sill.d, 1300, 0);
-    f.box(Pen::Visible, -column.w, 0, 0, 1300);
+    f.box(Pen::Visible, -column.w, 0, 0, 1100);
     // The brace up from the corner, at the angle of one bay (910) under a storey (2,730): a symbol of the slope.
     const double ang = std::atan2(2730.0, 910.0);
     const gp_Vec2d along(std::cos(ang), std::sin(ang)), across(-std::sin(ang), std::cos(ang));
-    const double len = 1250;
+    const double len = 1050;
     const gp_Vec2d w = across * (brace.d / 2);
     const gp_Pnt2d a(0 + brace.d / 2 / std::sin(ang), 0), b = a.Translated(along * len);
     Item br;
@@ -288,7 +303,7 @@ std::optional<draw::View> jointDetailView(const Document& document) {
     if (count("brace_plate") > 0) f.box(Pen::Visible, 0, 0, 160, 260);  // 筋かい端金物（記号）
     f.label(160, 200, 700, 300, "筋かい端金物（記号）");
     f.label(b.X() * 0.7, b.Y() * 0.7, 700, 900, "筋かい " + mm(brace.w) + "×" + mm(brace.d));
-    f.label(-column.w / 2, 1100, 700, 1200, "柱");
+    f.label(-column.w / 2, 950, 700, 1050, "柱");
     f.label(1100, -sill.d / 2, 1450, -sill.d / 2, "土台");
     f.caption(-400, -sill.d - 250, "3 筋かいの端",
               {"筋かい端金物 " + std::to_string(count("brace_plate")) + " か所（製品未選定）",
@@ -322,29 +337,26 @@ std::optional<draw::View> jointDetailView(const Document& document) {
   }
 
   // 5. 梁端（plan）: a beam ending on a girder, with its end hardware.
-  f.ox = 3300;
-  f.oy = 0;
+  f.ox = 2900;
+  f.oy = 1600;
   {
     const double half = 900;
     f.box(Pen::Visible, -half, -girder.w / 2, half, girder.w / 2);
-    f.box(Pen::Visible, -beam.w / 2, girder.w / 2, beam.w / 2, girder.w / 2 + 1000);
+    f.box(Pen::Visible, -beam.w / 2, girder.w / 2, beam.w / 2, girder.w / 2 + 800);
     if (count("beam_end_plate") > 0) {
       f.box(Pen::Visible, beam.w / 2, -girder.w / 2 + 20, beam.w / 2 + 8, girder.w / 2 + 350);  // 梁端金物（記号）
       f.circle(Pen::Visible, beam.w / 2 + 4, girder.w / 2 + 250, 8);
     }
     f.label(beam.w / 2 + 8, girder.w / 2 + 200, 500, girder.w / 2 + 500, "梁端金物（記号）");
     f.label(half - 100, 0, half + 150, 0, "受け材 " + mm(girder.w) + "×" + mm(girder.d));
-    f.label(0, girder.w / 2 + 900, 500, girder.w / 2 + 1000, "梁 " + mm(beam.w) + "×" + mm(beam.d));
+    f.label(0, girder.w / 2 + 700, 500, girder.w / 2 + 800, "梁 " + mm(beam.w) + "×" + mm(beam.d));
     f.caption(-half, -girder.w / 2 - 300, "5 梁端（平面）",
               {"梁端金物 " + std::to_string(count("beam_end_plate")) + " か所（製品未選定）",
                "継手・仕口の構造方法：" + (specs.joints.empty() ? std::string("未入力（構造の仕様）") : specs.joints)});
   }
 
-  f.view.calculationNotes.push_back(
-      "継手・仕口・金物の形は記号です。製品（Zマーク金物等）は選んでいません（ロードマップ A1-2）。接合方法の記号と数は、"
-      "柱頭柱脚金物算定表（N値計算、告示1460号 表三）と架構の部品から。" + sizeNote + "。");
-  f.view.calculationNotes.push_back("数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。");
-  return f.view;
+  finish();
+  return pages;
 }
 
 }  // namespace sbr::doc

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <optional>
+#include <vector>
 
 #include "sbr/draw/Drawing.h"
 
@@ -13,7 +13,8 @@ class Document;
 // joint with its anchor bolt, a beam end. The members' sections are the model's (take-off); the joint marks and
 // counts are the N-value calculation's and the frame's hardware parts'. The shapes of joints and hardware are
 // symbols: the products are not chosen (A1-2) and the joints' kind is what the structural specifications give.
-// Drawn in real mm to be laid out at 1:20. Empty when the model has no frame hardware.
-std::optional<draw::View> jointDetailView(const Document& document);
+// Drawn in real mm to be laid out at 1:20, on two sheets that each fit A3 (the columns' ends; the brace end, the
+// sill joint and the beam end). Empty when the model has no frame hardware.
+std::vector<draw::View> jointDetailViews(const Document& document);
 
 }  // namespace sbr::doc
