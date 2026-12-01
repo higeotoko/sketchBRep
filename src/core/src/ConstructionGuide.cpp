@@ -123,6 +123,8 @@ void validate(const json& data) {
     require(!role.contains("joint_at") || role.at("joint_at") == "stock" || role.at("joint_at") == "support" ||
                 role.at("joint_at") == "past_support",
             id + ": joint_at must be stock, support or past_support");
+    require(!role.contains("joint_avoid_loaded_bays") || role.at("joint_avoid_loaded_bays").is_boolean(),
+            id + ": joint_avoid_loaded_bays must be true or false");
   }
   for (const auto& [id, p] : data.at("presets").at("entries").items()) {
     const auto& value = p.at("value");

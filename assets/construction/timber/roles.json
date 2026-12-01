@@ -114,7 +114,9 @@
         "TIMBER-120x360",
         "TIMBER-120x390"
       ],
-      "note": "幅は柱と同じ。せい240は形を作る仮の値。スパンから自動決定しない。"
+      "note": "幅は柱と同じ。せい240は形を作る仮の値。スパンから自動決定しない。",
+      "joint_at": "past_support",
+      "joint_avoid_loaded_bays": true
     },
     "floor_beam": {
       "name": "床梁",
@@ -173,7 +175,9 @@
         "TIMBER-120x360",
         "TIMBER-120x390"
       ],
-      "note": "幅は柱と同じ。せい240は形を作る仮の値。スパンから自動決定しない。"
+      "note": "幅は柱と同じ。せい240は形を作る仮の値。スパンから自動決定しない。",
+      "joint_at": "past_support",
+      "joint_avoid_loaded_bays": true
     },
     "roof_beam": {
       "name": "小屋梁",
