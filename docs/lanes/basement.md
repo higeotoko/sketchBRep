@@ -103,6 +103,10 @@ e-Gov 法令 API（`https://laws.e-gov.go.jp/api/1/articles;lawId=<LawId>;articl
 
 - まだ（人の操作では見ていない）。
 
+## レーンの CI
+
+- run 46767201913（a39c3c5、push）：Linux 1025 本全部パス（コア・CLI・GUI を Xvfb で、新しい `gui_basement` を含む）。Windows はタグでないので走っていない。
+
 ## 残り
 
 - 法52条5項の条例の地盤面（横浜市）を本文で読んで扱うこと。
