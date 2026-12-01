@@ -5548,15 +5548,44 @@ draw::Table scheduleTable(const Document& document, int which) {
   if (which == 14) {
     // docs/338: the air's way through the rooms.
     t.title = "換気経路の表";
-    t.headers = {"階", "室", "居室", "給気口", "排気", "排気までの経路", "確認事項"};
+    // docs/384 (A2-2): with the required airflow of each 居室 (Vr = n A h, 令20条の8, docs/211) and the ventilation unit
+    // given for it (its effective airflow; a unit serving several rooms compared with their sum, docs/213).
+    t.headers = {"階", "室", "居室", "給気口", "排気", "排気までの経路", "必要換気量 (m³/h)", "換気設備（有効換気量 m³/h）", "確認事項"};
+    const RoomOpeningInputs inputs = roomOpeningInputs(document);
+    std::map<ObjectId, const RoomOpeningInput*> byRoom;
+    for (const auto& in : inputs.rooms) byRoom[in.room.id] = &in;
     for (const VentilationPathRow& r : ventilationPaths(document)) {
       std::string path;
       for (const std::string& p : r.path) path += (path.empty() ? "" : " → ") + p;
+      std::string required, unit, note = r.note;
+      if (const auto it = byRoom.find(r.room); it != byRoom.end()) {
+        const RoomOpeningInput& in = *it->second;
+        if (const auto vr = requiredAirflow(in.room)) required = number(*vr, 1);
+        const double airflow = !in.fanUnitOthers.empty() ? in.fanUnitAirflow : in.room.fanM3h;
+        if (!in.room.fanUnit.empty() || airflow > 0)
+          unit = (in.room.fanUnit.empty() ? std::string("（名前なし）") : in.room.fanUnit) + "　" +
+                 (airflow > 0 ? number(airflow, 1) : airflow < 0 ? std::string("室ごとに違う値") : std::string("未入力"));
+        if (!in.fanUnitOthers.empty()) {
+          std::string others;
+          for (const auto& o : in.fanUnitOthers) others += (others.empty() ? "" : "・") + o;
+          unit += "（" + others + " と 1 台、必要の合計 " + (in.fanUnitProblem.empty() ? number(in.fanUnitRequired, 1) : in.fanUnitProblem) + "）";
+        }
+        // The comparison (of the unit's airflow with the room's, or the rooms' sum, need).
+        const double need = !in.fanUnitOthers.empty() ? (in.fanUnitProblem.empty() ? in.fanUnitRequired : 0.0)
+                                                       : (requiredAirflow(in.room) ? *requiredAirflow(in.room) : 0.0);
+        if (r.habitable && airflow > 0 && need > 0 && airflow + 1e-9 < need)
+          note += std::string(note.empty() ? "" : "／") + "有効換気量が必要換気量より小さい";
+        if (r.habitable && airflow == 0 && in.room.ventilation == "equipment")
+          note += std::string(note.empty() ? "" : "／") + "換気設備の有効換気量が未入力";
+      }
       t.rows.push_back({r.level, r.name, r.habitable ? "居室" : "", std::to_string(r.supply), std::to_string(r.exhaust),
-                        r.path.empty() ? "なし" : path, r.note.empty() ? "経路あり" : "要確認：" + r.note});
+                        r.path.empty() ? "なし" : path, required, unit, note.empty() ? "経路あり" : "要確認：" + note});
     }
     t.notes = {"平面図に置いた給気口・換気扇・レンジフード・アンダーカット等（place_device）から読んだ経路です。室は壁芯の輪郭で、その階の床から上の階の床まで。",
-               "アンダーカット等は、その向きの手前の室から先の室への空気の道として数えています。風量（有効換気量・換気回数）はここでは計算していません。"};
+               "アンダーカット等は、その向きの手前の室から先の室への空気の道として数えています。",
+               "必要換気量は居室の 換気回数（住宅等の居室 0.5、その他 0.3）×床面積×天井高（施行令 第 20 条の 8、e-Gov 2026-11-21 確認）。"
+               "換気設備と有効換気量は室に入れた値（室のプロパティの「換気設備」「機械換気の量」）。同じ名前の室は 1 台として合計で比べます。"
+               "給排気の経路の圧力損失、機器の資料は見ていません。"};
     return t;
   }
   if (which == 0) {

@@ -5776,6 +5776,22 @@ TEST_F(Schedules, VentilationPathsFollowTheUndercuts) {
   bool shown = false;
   for (const auto& r : table.rows) shown = shown || (r[1] == "居間" && r[5] == "居間 → 洗面");
   EXPECT_TRUE(shown);
+  // docs/384 (A2-2): the required airflow of the 居室 and the unit given for it, compared.
+  const auto livingRow = [&] {
+    for (const auto& r : sbr::doc::scheduleTable(modeler.document(), 14).rows)
+      if (r[1] == "居間") return r;
+    return std::vector<std::string>();
+  };
+  ok("set_room_finish", {{"id", room}, {"ceiling_height", 2400}});
+  ASSERT_EQ(livingRow().size(), 9u);
+  EXPECT_FALSE(livingRow()[6].empty());  // Vr = 0.5 A h
+  EXPECT_TRUE(livingRow()[7].empty());   // no unit given
+  ok("set_room_ventilation", {{"id", room}, {"fan_m3h", 10}, {"fan_unit", "第3種換気 1"}});
+  EXPECT_NE(livingRow()[7].find("第3種換気 1"), std::string::npos) << livingRow()[7];
+  EXPECT_NE(livingRow()[7].find("10.0"), std::string::npos) << livingRow()[7];
+  EXPECT_NE(livingRow()[8].find("有効換気量が必要換気量より小さい"), std::string::npos) << livingRow()[8];
+  ok("set_room_ventilation", {{"id", room}, {"fan_m3h", 200}});
+  EXPECT_EQ(livingRow()[8], "経路あり");
   // The other way round, the air would not reach it.
   ok("delete", {{"ids", {cut}}});
   ok("place_device", {{"kind", "undercut"}, {"position", {4000, 3000, 300}}, {"airflow", {-1, 0}}});
