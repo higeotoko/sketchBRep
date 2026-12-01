@@ -83,7 +83,7 @@ SiteGroundZone { name; spans: [[始めの X, Y, 終わりの X, Y], ...] }   // 
 |---|---|
 | 計算テスト済み | Windows：コア全件 944 件成功・8 件スキップ（`GroundZones.*` 7 件を含む）。golden の比べ（`test_golden_sheets`）も成功で、golden は変わっていない |
 | GUI 自動確認済み | Windows：`--match 'ground\|Ground\|site\|Site\|permit\|Permit\|height\|Height'` で 19 件成功（`groundZonesFromTheDialog`・`sitePlanFromASelectedBoundary`・`groundLevelSheetIsDrawn` を含む） |
-| Linux CI | （下に追記） |
+| Linux CI | [run 46591340199](https://github.com/higeotoko/sketchBRep/actions/runs/46591340199)（`33115a9`）成功：965 件すべて成功 |
 | Windows 実機（人の操作） | 未実施 |
 
 ## ロードマップへの直し案
