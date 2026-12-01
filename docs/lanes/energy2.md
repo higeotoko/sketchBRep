@@ -85,7 +85,14 @@ AI：MCP `overhang_checks`（読むだけ）：窓ごとに verdict・depth_mm�
 
 ### レーンの CI
 
-（push の後に書く）
+- run 46672458628（コード 5ed6aea、lane/energy2 の push）：linux 成功、1006 本すべてパス（新しい GUI 実行ファイル `gui_energy_shading_rooms` を含む）。windows は `ci-*` タグだけなので走らない。
+
+## マージの時の注意（まとめ役へ）
+
+- `CommandApi.cpp` の読むだけのコマンドの一覧（`name == "daylight_factor_estimates" ||` の長い行の次）に `name == "overhang_checks" ||` の 1 行を足した。ほかのレーンがこの辺りを触っているとぶつかりやすい。
+- `tests/CMakeLists.txt`：コアの一覧の `test_ventilation_basis.cpp` の次と、GUI の `sbr_stl_gui_tests` の次に足した。
+- golden は開口部仕様表の注記と機器表の注だけ。ほかのレーンの golden の変化と重なったら、マージ後にメインで `SBR_UPDATE_GOLDEN=1` で取り直す。
+- ロードマップ（docs/361）：A3-3 の残り（ひさし・軒等）と A3-5 は済。残りは上の「残り」。
 
 ## 残り
 
