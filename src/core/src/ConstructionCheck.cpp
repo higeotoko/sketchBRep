@@ -257,18 +257,45 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
             basis = "frame_input";
           }
           const double length = m.a.Distance(m.b);
-          emit("COM-03", ids, length <= stock + tol ? "pass" : "fail",
-               length <= stock + tol ? "within_stock" : "joint_required",
-               length <= stock + tol ? "指定定尺内です"
-                                     : "指定定尺を超えています。継手の目印だけでは仕様確定になりません",
-               {{"length", length}, {"unit", "mm"}},
-               {{"stock_length", stock},
-                {"unit", "mm"},
-                {"basis", basis},
-                {"source", basis == "frame_input" ? json{{"type", "user_input"}, {"frame", m.frame}}
-                                                  : guide.at("presets").at("source")},
-                {"override_source",
-                 guide.value("overrides", json::object()).value("source", json::object())}});
+          // A1-15: a one-piece role (roles.json "jointless": 通し柱・管柱・間柱・束) is not spliced. Longer
+          // than the stock, it needs one long piece: fine while a stock choice (presets stock_length
+          // choices, market lengths, not law) covers it, otherwise longer than any stock length.
+          const auto& roleEntries = guide.at("roles").at("entries");
+          const bool onePiece =
+              roleEntries.contains(m.role) && roleEntries.at(m.role).value("jointless", false);
+          if (onePiece && length > stock + tol) {
+            double longest = stock;
+            const json choices =
+                guide.at("presets").at("entries").at("stock_length").value("choices", json::array());
+            for (const auto& c : choices)
+              if (c.is_number()) longest = std::max(longest, c.get<double>());
+            const bool fits = length <= longest + tol;
+            emit("COM-03", ids, fits ? "pass" : "fail", fits ? "long_member_within_choices" : "long_member_required",
+                 fits ? "継がない部材です。定尺の選択肢にある長い一本材で取れます（継手は置きません）"
+                      : "継がない部材ですが、定尺の選択肢のどれより長い一本材が要ります。手に入る長さを確かめてください",
+                 {{"length", length}, {"unit", "mm"}},
+                 {{"stock_length", stock},
+                  {"longest_choice", longest},
+                  {"jointless", true},
+                  {"unit", "mm"},
+                  {"basis", basis},
+                  {"source", guide.at("presets").at("source")},
+                  {"override_source",
+                   guide.value("overrides", json::object()).value("source", json::object())}});
+          } else {
+            emit("COM-03", ids, length <= stock + tol ? "pass" : "fail",
+                 length <= stock + tol ? "within_stock" : "joint_required",
+                 length <= stock + tol ? "指定定尺内です"
+                                       : "指定定尺を超えています。継手の目印だけでは仕様確定になりません",
+                 {{"length", length}, {"unit", "mm"}},
+                 {{"stock_length", stock},
+                  {"unit", "mm"},
+                  {"basis", basis},
+                  {"source", basis == "frame_input" ? json{{"type", "user_input"}, {"frame", m.frame}}
+                                                    : guide.at("presets").at("source")},
+                  {"override_source",
+                   guide.value("overrides", json::object()).value("source", json::object())}});
+          }
         }
       }
       if (column(m.role) && wanted.count("MOD-01")) {

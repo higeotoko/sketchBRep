@@ -32,6 +32,7 @@ add_executable(sbr_core_tests
   test_gltf.cpp
   test_wall_quantity.cpp
   test_frames.cpp
+  test_frame_joints.cpp
   test_foundation.cpp
   test_foundation_supports.cpp
   test_foundation_pads.cpp

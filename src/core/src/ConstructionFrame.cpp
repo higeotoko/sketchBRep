@@ -313,6 +313,13 @@ struct Plan {
                                 : section("joist").depth;
     return height(ref) - finish - subfloor;
   }
+  // A1-15: roles that are one piece between two horizontal members (柱・間柱・束) or a sheet get no joint
+  // mark however long they are (roles.json "jointless"; docs/lanes/frame-joints.md). A longer one is a
+  // long piece (take_off counts it so), not a splice.
+  bool spliced(const std::string& role) const {
+    const auto& entries = data.at("roles").at("entries");
+    return !entries.contains(role) || !entries.at(role).value("jointless", false);
+  }
   double height(const std::string& key) const { return heights.at(key); }
   std::string level(const std::string& key) const { return levelIds.at(key); }
   gp_Pnt world(const gp_Pnt& local) const {
@@ -367,7 +374,7 @@ struct Plan {
       hardware("beam_end_plate", key + "/fitting/start", a, base, stage);
       hardware("beam_end_plate", key + "/fitting/end", b, top, stage);
     }
-    if (a.Distance(b) > stock + 1e-6) {
+    if (spliced(role) && a.Distance(b) > stock + 1e-6) {
       const gp_Vec axis(a, b);
       for (double length = stock; length < a.Distance(b) - 1e-6; length += stock) {
         hardware("joint", key + "/joint/" + keyNumber(length), a.Translated(axis * (length / a.Distance(b))),
@@ -1105,7 +1112,7 @@ struct Plan {
             hardware("beam_end_plate", segment.key + "/fitting/end", segment.to, ref, p.stage);
           }
           const double length = segment.from.Distance(segment.to);
-          for (double at = stock; at < length - 1e-6; at += stock)
+          for (double at = stock; spliced(p.role) && at < length - 1e-6; at += stock)
             hardware("joint", segment.key + "/joint/" + keyNumber(at),
                      segment.from.Translated(gp_Vec(segment.from, segment.to) * (at / length)), ref, p.stage);
         }
