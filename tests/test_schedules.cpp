@@ -6048,6 +6048,8 @@ TEST_F(Schedules, PermitSetIsAllOnA3) {
     for (const auto& f : sbr::draw::checkSheet(set->sheets[i]))
       if (f.kind == "off_paper" || f.kind == "off_frame" || f.kind == "does_not_fit") ADD_FAILURE() << set->names[i] << ": " << f.kind;
   }
+  // Every sheet under its own name (a table moved off its drawing is not mistaken for it).
+  EXPECT_EQ(std::set<std::string>(set->names.begin(), set->names.end()).size(), set->names.size());
   bool table = false;
   for (const auto& n : set->names) table = table || n.rfind("開口部仕様表", 0) == 0 || n.rfind("断熱仕様表", 0) == 0;
   bool beside = false;

@@ -6684,6 +6684,18 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   // tables beside a drawing on sheets of their own after it, a drawing alone at the next smaller scale (1.5, 2, 3
   // times; the scale is written on the sheet as ever). "auto" keeps each sheet on the smallest paper that holds it.
   const bool fixedPaper = spec.paper != "auto";
+  // docs/378: the tables already put on sheets of their own (the same table beside several drawings goes once).
+  std::set<std::string> apartTables;
+  const auto signature = [](const draw::Table& t) {
+    std::string s = t.title + '';
+    for (const auto& h : t.headers) s += h + '';
+    for (const auto& row : t.rows) {
+      s += '';
+      for (const auto& c : row) s += c + '';
+    }
+    for (const auto& n : t.notes) s += '' + n;
+    return s;
+  };
   for (std::size_t pi = 0; pi < planned.size(); ++pi) {
     if (fixedPaper && planned[pi].table && !planned[pi].view && !planned[pi].made) {
       draw::SheetSpec pageSpec;
@@ -6734,12 +6746,26 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       // docs/378: the tables beside it (and the site ground table drawn with it) to sheets of their own, right after it.
       if (fixedPaper && laid && laid->overflows && (!p.beside.empty() || named->siteGroundTable)) {
         std::vector<Planned> moved;
+        // A sheet of its own (once for a table that is beside several drawings), under a name no other sheet has
+        // (the drawing may be named after its table).
+        const auto apart = [&](const draw::Table& t) {
+          if (!apartTables.insert(signature(t)).second) return;
+          const auto taken = [&](const std::string& n) {
+            return std::any_of(planned.begin(), planned.end(), [&](const Planned& q) { return q.name == n; }) ||
+                   std::any_of(moved.begin(), moved.end(), [&](const Planned& q) { return q.name == n; });
+          };
+          std::string name = t.title;
+          for (int k = 2; taken(name); ++k) name = t.title + "（" + std::to_string(k) + "）";
+          draw::Table renamed = t;
+          renamed.title = name;
+          moved.push_back(Planned{name, std::nullopt, renamed, {}});
+        };
         if (named->siteGroundTable) {
-          moved.push_back({named->siteGroundTable->title, std::nullopt, *named->siteGroundTable, {}});
+          apart(*named->siteGroundTable);
           named->siteGroundTable.reset();
           planned[pi].groundTableApart = true;
         }
-        for (const draw::Table& t : p.beside) moved.push_back({t.title, std::nullopt, t, {}});
+        for (const draw::Table& t : p.beside) apart(t);
         planned[pi].beside.clear();
         planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(pi) + 1, moved.begin(), moved.end());
         laid = draw::layoutSheetWithTables(*named, {}, sheetSpec);
