@@ -1,5 +1,6 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/GroundLevel.h"
 #include "sbr/geom/RoomRegions.h"
 
 #include <BRepBuilderAPI_Transform.hxx>
@@ -4618,6 +4619,8 @@ Status Modeler::clearSiteRoadAt(const std::array<gp_Pnt, 2>& edge) {
 Status Modeler::setSiteGround(SiteGround ground, ObjectId building, bool confirmedPlacement) {
   const auto report = document_.siteGroundReport(ground);
   if (!report) return Status::failure(report.error());
+  if (!ground.zones.empty())  // A4-1
+    if (const auto zones = groundZones(*report, ground.zones); !zones) return Status::failure(zones.error());
   const auto& previous = document_.settings().siteBoundary->ground;
   if (previous) {
     const ObjectId linked = previous->placement ? previous->placement->building : ObjectId{};
@@ -4632,6 +4635,19 @@ Status Modeler::setSiteGround(SiteGround ground, ObjectId building, bool confirm
     ground.placement = *current;
   }
   editSettings(document_, history_, "Site Ground", [&](PersistentSettings& s) { s.siteBoundary->ground = std::move(ground); });
+  return Status::success();
+}
+
+Status Modeler::setSiteGroundZones(std::vector<SiteGroundZone> zones) {
+  const auto& site = document_.settings().siteBoundary;
+  if (!site || !site->ground) return Status::failure("先に建物の接地外周と測点の高さを入力してください");
+  if (!zones.empty()) {
+    const auto report = document_.siteGroundReport(*site->ground);
+    if (!report) return Status::failure(report.error());
+    if (const auto checked = groundZones(*report, zones); !checked) return Status::failure(checked.error());
+  }
+  if (zones == site->ground->zones) return Status::success();
+  editSettings(document_, history_, "Site Ground Zones", [&](PersistentSettings& s) { s.siteBoundary->ground->zones = std::move(zones); });
   return Status::success();
 }
 

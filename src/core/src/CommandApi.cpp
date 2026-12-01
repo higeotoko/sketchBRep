@@ -520,6 +520,33 @@ json gridJson(const doc::GridSpec& spec) {
   return json{{"x", axes(spec.x)}, {"y", axes(spec.y)}, {"label_offset", spec.labelOffset}};
 }
 
+// A4-1: the parts for the ground level from [{name, spans: [[from, to], ...]}], each point "P3", "P2+3000" or [X, Y].
+std::vector<doc::SiteGroundZone> groundZonesFromJson(const std::vector<gp_Pnt>& vertices, const json& list) {
+  if (!list.is_array()) throw std::runtime_error("zones must be an array");
+  std::vector<doc::SiteGroundZone> zones;
+  for (const auto& z : list) {
+    doc::SiteGroundZone zone{z.value("name", std::string()), {}};
+    if (!z.contains("spans") || !z.at("spans").is_array()) throw std::runtime_error("Each zone needs spans");
+    for (const auto& span : z.at("spans")) {
+      if (!span.is_array() || span.size() != 2) throw std::runtime_error("Each span must be [from, to]");
+      std::array<double, 4> ends{};
+      for (std::size_t k = 0; k < 2; ++k) {
+        const auto& p = span[k];
+        std::string words;
+        if (p.is_string()) words = p.get<std::string>();
+        else if (p.is_array() && p.size() == 2 && p[0].is_number() && p[1].is_number())
+          words = "(" + json(p[0].get<double>()).dump() + ", " + json(p[1].get<double>()).dump() + ")";
+        const auto at = must(doc::groundZonePoint(vertices, words.empty() ? p.dump() : words));
+        ends[2 * k] = at[0];
+        ends[2 * k + 1] = at[1];
+      }
+      zone.spans.push_back(ends);
+    }
+    zones.push_back(std::move(zone));
+  }
+  return zones;
+}
+
 json sunJson(const geom::SunSettings& s) {
   const geom::SunPosition p = geom::sunPosition(s);
   return {{"month", s.month},       {"day", s.day},
@@ -3637,7 +3664,11 @@ const std::vector<CommandDef>& commands() {
        "contact perimeter (set_site_ground): per edge the horizontal length, the heights at its ends (from the datum), "
        "their average and length x average; 'level_m' = sum(L x h) / sum(L). 'state' 未入力 / 要確認 (perimeter, points or "
        "placement do not hold: 'problem') / 算出 / 区分が必要 (the heights differ by more than 3 m: the division into "
-       "parts within 3 m is the designer's; 'level_m' is then the whole average, for reference). Also as 'csv'; the "
+       "parts within 3 m is the designer's; 'level_m' is then the whole average, for reference). A4-1: with the "
+       "designer's parts (set_ground_zones) the state is 区分ごとに算出, 区分の高低差が 3 m を超える (a part over 3 m) or "
+       "区分を確認 (the parts no longer fit: 'problem'), and 'zones' gives each part's name, state, spans, length_m, "
+       "low_m, high_m, range_m and level_m (when within 3 m), level_z_mm with datum_z; 'zones_unused' when the whole "
+       "is within 3 m. How the heights use the parts' levels is not settled (permit_checks stage 10: 未評価). Also as 'csv'; the "
        "drawing set carries it as the sheet 地盤面算出表 after the site plan. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
@@ -3656,6 +3687,18 @@ const std::vector<CommandDef>& commands() {
          if (study.levelZ) out["level_z_mm"] = *study.levelZ;
          if (study.glZ) out["gl_z_mm"] = *study.glZ;
          if (study.levelZ && study.glZ) out["gl_minus_level_mm"] = *study.glZ - *study.levelZ;
+         if (study.zoned()) {  // A4-1
+           json zones = json::array();
+           for (const auto& z : study.zones) {
+             json row = {{"name", z.name}, {"state", z.state}, {"spans", z.spans}, {"length_m", z.lengthMm / 1000.0},
+                         {"low_m", z.lowMm / 1000.0}, {"high_m", z.highMm / 1000.0}, {"range_m", z.rangeMm() / 1000.0}};
+             if (z.state == "算出") row["level_m"] = z.levelMm() / 1000.0;
+             if (z.levelZ) row["level_z_mm"] = *z.levelZ;
+             zones.push_back(std::move(row));
+           }
+           out["zones"] = std::move(zones);
+         }
+         if (study.zonesUnused) out["zones_unused"] = true;
          return out;
        }},
       {"permit_intake_review",
@@ -4649,12 +4692,13 @@ const std::vector<CommandDef>& commands() {
        "passing confirm_building_placement:true when the saved association or placement changes. An omitted building keeps the "
        "existing association. Pass clear:true to remove the assignment. 'datum_z' (docs/293): the datum's height in "
        "the model (Z, mm), so that ground_level_table gives the ground level's model height and its difference from "
-       "the level named GL; 'legal_status' is ground_level_table's state.",
+       "the level named GL; 'legal_status' is ground_level_table's state. 'zones' (A4-1): the parts as set_ground_zones; "
+       "omitted, the saved parts are kept while they still fit the perimeter ('zones_dropped' true when they do not).",
        SCHEMA({"type": "object", "properties": {"outline": {"type": "string"}, "datum": {"type": "string"},
                "source": {"type": "string"}, "samples": {"type": "array", "items": {"type": "array",
                "minItems": 3, "maxItems": 3, "items": {"type": "number"}}}, "building": {"type": "string"},
                "confirm_building_placement": {"type": "boolean"}, "clear": {"type": "boolean"},
-               "datum_z": {"type": ["number", "null"]}}}),
+               "datum_z": {"type": ["number", "null"]}, "zones": {"type": "array"}}}),
        [](doc::Modeler& m, const json& a) {
          if (a.value("clear", false)) {
            m.clearSiteGround();
@@ -4669,11 +4713,51 @@ const std::vector<CommandDef>& commands() {
            ground.samples.push_back(row.get<std::array<double, 3>>());
          }
          const auto report = must(m.document().siteGroundReport(ground));
+         bool dropped = false;  // A4-1
+         if (a.contains("zones") && !a.at("zones").is_null()) {
+           ground.zones = groundZonesFromJson(report.vertices, a.at("zones"));
+         } else if (const auto& site = m.document().settings().siteBoundary; site && site->ground && !site->ground->zones.empty()) {
+           if (doc::groundZones(report, site->ground->zones)) ground.zones = site->ground->zones;
+           else dropped = true;
+         }
          must(m.setSiteGround(std::move(ground), textOr(a, "building", {}),
                               a.value("confirm_building_placement", false)));
          const auto study = doc::groundLevelStudy(m.document());
-         return json{{"perimeter_mm", report.lengthMm}, {"reference_average_mm", report.averageMm()},
-                     {"legal_status", study.state}};
+         json out{{"perimeter_mm", report.lengthMm}, {"reference_average_mm", report.averageMm()},
+                  {"legal_status", study.state}};
+         if (dropped) out["zones_dropped"] = true;
+         return out;
+       }},
+      {"set_ground_zones",
+       "A4-1 (建築基準法施行令 第2条第2項, e-Gov 2026-12-01): where the contact positions differ by more than 3 m, "
+       "the parts of the building, each with its ground level. The division is the designer's (never automatic). "
+       "'zones': [{name, spans: [[from, to], ...]}]; a span runs along the contact perimeter in the measured points' "
+       "order (P1, P2, ...) from 'from' to 'to'; a point is \"P3\" (a measured point), \"P2+3000\" (3000 mm from P2 "
+       "towards P3) or [X, Y] (world mm, within 1 mm of the perimeter). The parts must cover the perimeter once, no "
+       "gap or overlap; a part may have more spans (a middle part touching two sides). The line between parts inside "
+       "the building is not counted as a contact position. One undo step. 'clear': true removes them. Returns "
+       "ground_level_table's state and 'zones'.",
+       SCHEMA({"type": "object", "properties": {"zones": {"type": "array"}, "clear": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) {
+         std::vector<doc::SiteGroundZone> zones;
+         if (!a.value("clear", false)) {
+           const auto& site = m.document().settings().siteBoundary;
+           if (!site || !site->ground) throw std::runtime_error("先に建物の接地外周と測点の高さを入力してください（set_site_ground）");
+           const auto report = must(m.document().siteGroundReport(*site->ground));
+           if (!a.contains("zones")) throw std::runtime_error("zones or clear is required");
+           zones = groundZonesFromJson(report.vertices, a.at("zones"));
+         }
+         must(m.setSiteGroundZones(std::move(zones)));
+         const auto study = doc::groundLevelStudy(m.document());
+         json out{{"state", study.state}, {"problem", study.problem}};
+         json list = json::array();
+         for (const auto& z : study.zones) {
+           json row = {{"name", z.name}, {"state", z.state}, {"spans", z.spans}, {"range_m", z.rangeMm() / 1000.0}};
+           if (z.state == "算出") row["level_m"] = z.levelMm() / 1000.0;
+           list.push_back(std::move(row));
+         }
+         out["zones"] = std::move(list);
+         return out;
        }},
       {"get_site_ground_status",
        "Read the current contact perimeter status: unassigned, unlinked, needs_review, or ready. "

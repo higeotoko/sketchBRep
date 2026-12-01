@@ -66,6 +66,7 @@ add_executable(sbr_core_tests
   test_surfaces.cpp
   test_curved_pushpull.cpp
   test_drawing.cpp
+  test_ground_zones.cpp
   test_example_f.cpp
   test_closing_faces.cpp
   test_follow_me.cpp

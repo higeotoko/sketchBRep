@@ -3875,6 +3875,17 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
     out.push_back({"地盤（GL）", "入力済み", "レベル GL　" + number(gl->elevation, 0) + " mm（立面・断面の地盤の線と、高さの基準）", {}});
   else
     out.push_back({"地盤（GL）", "未入力", "レベルに「GL」がありません。立面・断面に地盤の線を出し、高さを測る基準にするため、GL を足します。", {}, true});
+  // A4-1: the ground level per part (令 2 条 2 項). Heights by 令 2 条 1 項 6・7 号 from each part's level are not
+  // measured: how they are to be used is not settled here, so 未評価 (no value guessed).
+  if (const GroundLevelStudy ground = groundLevelStudy(document); ground.zoned()) {
+    std::string details;
+    for (const auto& z : ground.zones)
+      details += "区分 " + z.name + "　" +
+                 (z.state == "算出" ? "地盤面 " + std::string(z.levelMm() >= 0 ? "+" : "") + number(z.levelMm() / 1000, 3) + " m" : z.state) + "\n";
+    details += "建築物の高さ・軒の高さ（令 2 条 1 項 6 号・7 号）を区分ごとの地盤面から測る照合はしていません（使い方が未定）。"
+               "このあとの高さの値と高さ制限の照合は、GL と高さの検討に入れた地盤の高さのままです。";
+    out.push_back({"区分ごとの地盤面", "未評価", std::move(details), {}, true});
+  }
   // The highest point of the building (walls, roofs, floors and what stands on them).
   double top = -1e300;
   ObjectId highest;

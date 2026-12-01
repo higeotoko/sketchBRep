@@ -4,6 +4,9 @@
 #include <cstdio>
 
 namespace sbr::doc {
+
+void appendGroundZoneRows(const GroundLevelStudy& study, draw::Table& t);  // GroundZones.cpp
+
 namespace {
 
 std::string metres3(double mm) {
@@ -50,9 +53,29 @@ GroundLevelStudy groundLevelStudy(const Document& document) {
   if (ground.datumZ) out.levelZ = *ground.datumZ + out.levelMm;
   for (const FloorLevel& l : document.settings().levels)
     if (isGroundLevelName(l.name)) out.glZ = l.elevation;
+  if (!ground.zones.empty() && out.state == "算出") {
+    out.zonesUnused = true;
+  } else if (!ground.zones.empty()) {
+    // A4-1: the designer's parts, each its own level when within 3 m.
+    const auto zones = groundZones(*report, ground.zones);
+    if (!zones) {
+      out.state = "区分を確認";
+      out.problem = "入力した区分が接地外周に合いません：" + zones.error();
+      return out;
+    }
+    out.zones = *zones;
+    std::string over;
+    for (GroundZoneResult& zone : out.zones) {
+      if (zone.state == "算出" && ground.datumZ) zone.levelZ = *ground.datumZ + zone.levelMm();
+      if (zone.state != "算出") over += (over.empty() ? "" : "・") + zone.name;
+    }
+    out.state = over.empty() ? "区分ごとに算出" : "区分の高低差が 3 m を超える";
+    if (!over.empty()) out.problem = "区分 " + over + " の高低差が 3 m を超えます。区分を見直してください";
+    return out;
+  }
   if (out.state == "区分が必要")
     out.problem = "接地する位置の高低差が 3 m を超えます。3 m 以内ごとの区分（建物の部分の分け方）は設計者が決め、"
-                  "区分ごとの地盤面はここでは算出していません";
+                  "区分ごとの地盤面はここでは算出していません（区分は接地外周・高さの画面、AI は set_ground_zones で入れます）";
   return out;
 }
 
@@ -83,10 +106,13 @@ draw::Table groundLevelTable(const GroundLevelStudy& study) {
   std::snprintf(formula, sizeof formula, "Σ(L×h) ÷ ΣL ＝ %.3f ÷ %.3f ＝ ", r.weightedSumMm2 / 1e6, r.lengthMm / 1000.0);
   if (study.state == "算出") {
     t.notes.push_back("地盤面 ＝ " + std::string(formula) + level + "（基準点からの高さ）");
+    if (study.zonesUnused)
+      t.notes.push_back("区分が入力されていますが、高低差が 3 m 以下なので全体で一つの地盤面です（区分は使っていません）");
   } else {
     t.notes.push_back("全体の平均（参考） ＝ " + std::string(formula) + level);
-    t.notes.push_back(study.problem);
+    if (!study.problem.empty()) t.notes.push_back(study.problem);
   }
+  if (study.zoned()) appendGroundZoneRows(study, t);  // A4-1
   t.notes.push_back("高低差 ＝ 最高 " + signedMetres(study.highMm) + " − 最低 " + signedMetres(study.lowMm) + " ＝ " +
                     metres3(study.rangeMm()) + " m" + (study.rangeMm() > 3000.0 ? "（3 m を超える）" : "（3 m 以下）"));
   if (study.levelZ) {
@@ -100,7 +126,7 @@ draw::Table groundLevelTable(const GroundLevelStudy& study) {
       line += gl;
     }
     t.notes.push_back(line);
-  } else {
+  } else if (study.levelZ || !study.zoned()) {
     t.notes.push_back("基準点のモデルの高さ（Z）が未入力のため、GL・高さの検討との照合はしていません");
   }
   t.notes.push_back("各辺は両端の測点の間を直線とみなし、平均高は両端の平均。合計と地盤面は表示を丸める前の値で計算");

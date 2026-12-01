@@ -350,6 +350,8 @@ class Modeler {
   Status clearSiteRoadAt(const std::array<gp_Pnt, 2>& edge);
   Status setSiteGround(SiteGround ground, ObjectId building = {}, bool confirmedPlacement = false);
   void clearSiteGround();
+  // A4-1: the designer's parts for the ground level (empty clears them), checked against the saved perimeter.
+  Status setSiteGroundZones(std::vector<SiteGroundZone> zones);
   // The description of a grid group (null: not a grid).
   const GridSpec* gridSpec(const ObjectId& grid) const;
   // Gives the grid new lines (names, offsets, added or taken away; ids
