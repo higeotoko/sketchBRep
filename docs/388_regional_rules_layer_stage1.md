@@ -27,11 +27,16 @@
 
 ### 計算テスト済み
 
-（ビルド後に書く）
+- 新しいテスト `Schedules.RegionDataHoldsYokohamasValues`：データの手数料 12 区分（各区分の端、120 ㎡の区分の名前、0 ㎡は 0 円）、高度地区 7 種の高さの限度・北の立ち上がり、北の勾配 0.6、出典と確かめた日が、前のコードの値と同じ。無い地域・無い高度地区は無し。
+- 新しいテスト `Schedules.RegionOfTheSiteFromTheAddress`：地名地番が「神奈川県横浜市…」なら横浜市、架空の市なら無し、計画概要が空なら無し。
+- コア全件：955 本（パス 947、スキップ 8）。golden は変わらない。
 
 ### GUI 自動確認済み
 
-（配布 ZIP と例題 E・F の後に書く）
+- 配布 ZIP（SketchBRep-windows-x64-1765d4e-local.zip、verify ok、docs/validation/2026-12-01-portable-1765d4e）で例題 E・F を流し、前の ZIP（e0e855d）と答えを比べた：
+  - 高度地区（site_height_conditions、yokohama_height_district_at：限度 10,000、北 5,000・0.6、確かめた日 2026-11-25）、受付の照合（permit_intake_review）：E・F とも前と全く同じ。
+  - 図面一式：例題E 70 枚・例題F 77 枚、全部 A3、図面の点検 0。
+  - 例題は手数料の区分を選んでいない（「未選択」）ので、手数料の値そのものは上の計算テストで確かめた。
 
 ### Windows 実機
 
