@@ -6750,6 +6750,8 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
         // (the drawing may be named after its table).
         const auto apart = [&](const draw::Table& t) {
           if (!apartTables.insert(signature(t)).second) return;
+          // A drawing named after its table (地盤面算出表) is named as the drawing; the table keeps the name.
+          if (t.title == planned[pi].name) planned[pi].name += "（図）";
           const auto taken = [&](const std::string& n) {
             return std::any_of(planned.begin(), planned.end(), [&](const Planned& q) { return q.name == n; }) ||
                    std::any_of(moved.begin(), moved.end(), [&](const Planned& q) { return q.name == n; });
@@ -6793,8 +6795,8 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       continue;
     }
     sheets.push_back(std::move(*laid));
-    for (const std::string& n : sheets.back().notes) out.notes.push_back(p.name + ": " + n);
-    names.push_back(p.name);
+    for (const std::string& n : sheets.back().notes) out.notes.push_back(planned[pi].name + ": " + n);
+    names.push_back(planned[pi].name);
     tableOnly.push_back(!p.view && !p.made);
   }
   if (sheets.empty()) return R::failure("Nothing to draw: the model is empty");
@@ -6849,7 +6851,9 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     if (p && p->scale > 0) sheetSpec.scale = p->scale;  // docs/378: a drawing put at a smaller scale to fit
     if (p && p->made) {  // docs/233
       if (!fixedPaper) sheetSpec.paper = "auto";
-      laid = draw::layoutSheetWithTables(*p->made, p->beside, sheetSpec);
+      draw::View made = *p->made;
+      if (p->groundTableApart) made.siteGroundTable.reset();  // docs/378
+      laid = draw::layoutSheetWithTables(made, p->beside, sheetSpec);
     } else if (p && p->view) {
       draw::ViewSpec viewSpec = *p->view;
       viewSpec.hatchScale = viewSpec.insulation ? 0.0 : spec.scale;  // docs/173 (docs/216: not under the insulation marks)
