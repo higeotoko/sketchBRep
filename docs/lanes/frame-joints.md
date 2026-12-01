@@ -50,7 +50,7 @@
 
 ### 計算テスト済み
 - `sbr.py test core`（Windows、レーンのビルド）：921 件中 913 成功・8 スキップ・失敗 0。新しい 5 件を含む。golden_sheets のテストも通った（golden は変わらない）。
-- Linux CI：（下に run 番号と件数）
+- Linux CI：run 46556450683（コミット 243f8b6）成功。ctest 934 件中 934 成功（core・Phase 0 CLI・GUI を Xvfb で）。Windows のジョブは通常の push では動かない（0 秒）。
 
 ### GUI 自動確認済み
 - なし（GUI の変更は無い）。
