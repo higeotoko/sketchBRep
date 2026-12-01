@@ -55,12 +55,16 @@
 
 ## 試した事
 
-- 新しいテスト `tests/test_ventilation_basis.cpp`（6 本）：居室が無い時は行が無い、未入力は要確認、1 室で入れると同じ換気設備の室に入り 1 回の元に戻す、第三種＋本文は要確認・第二種や ロ は入力済み、確かめ方だけで根拠が無いと要確認、違う値は何も変えない。
-- 結果は下の「検証」に書く。
+- 新しいテスト `tests/test_ventilation_basis.cpp`（コア 6 本）：居室が無い時は行が無い、未入力は要確認、1 室で入れると同じ換気設備の室に入り 1 回の元に戻す、第三種＋本文は要確認・第二種や ロ は入力済み、確かめ方だけで根拠が無いと要確認、違う値は何も変えない。
+- 新しい GUI テスト `tests/test_ventilation_basis_gui.cpp`（別の実行ファイル `sbr_ventilation_basis_gui_tests`、ctest 名 `gui_ventilation_basis`。`test_gui.cpp` に足すとマージでぶつかるので分けた）：室のプロパティで方式・空気圧・確かめ方と根拠を選ぶと、1 回の元に戻すで入り、同じ換気設備の室にも入り、段階3 の 3 行が入力済みになる。
 
-## 検証
+## 検証（2026-12-01、レーンで）
 
-（ビルド・テスト・CI の結果をここに書く）
+- ビルド：通った。
+- 新しいテスト：コア 6 本パス。GUI `sbr_ventilation_basis_gui_tests` パス（`sbr.py test gui` は `sbr_gui_tests.exe` しか流さないので、DLL の場所を `env_with_dlls()` で付けて直接流した）。
+- 既存の GUI：`test gui --match "schedulesAreReadFromTheModel|[Vv]entilation|[Pp]ermit"` 8 本パス（室のプロパティの換気の欄を使う物を含む）。
+- コア全件：966 本中 957 パス・8 スキップ・1 落ち。落ちたのは `GoldenSheets.TheDrawingSetSaysWhatItSaidBefore`（A-18 開口部仕様表の「U≦4.7」）で、このレーンの元（bd99c2e）の golden が古かったため。作業ブランチ 10ca9c0（golden を直したコミット）をレーンに取り込み（`git merge`）、GoldenSheets と VentilationBasis を流し直して 7 本パス。
+- レーンの CI：（push の後に書く）
 
 ## まとめ役へ
 
