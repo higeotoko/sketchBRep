@@ -1,6 +1,7 @@
 #pragma once
 #include "sbr/doc/Document.h"
 #include <map>
+#include <vector>
 #include <string>
 
 namespace sbr::doc { class Modeler; }
@@ -26,4 +27,12 @@ std::map<std::string, std::string> wallSymbols(const std::string& report);
 // A1, B1, H1/2.7, A2, B2, H2/2.7, L, N}, N, joint, joint_name, head, foot, status, reasons}], joints, notes, basis.
 // Missing inputs are not evaluated with the reason; no product is chosen.
 Result<std::string> columnNValues(const doc::Document& document);
+// docs/382 (A1-2): 告示1460号 表三 (い)～(ぬ) by the N value, as the MLIT manual's sample 使用金物一覧 (確認申請・審査マニュアル
+// 作成例 (10) 柱頭柱脚金物算定, 10-11) lists them: the N value up to which each holds, the mark, the method (金物名, written
+// with 「又はこれらと同等以上の接合方法としたもの」) and the abbreviation the sample uses (CP-L, HD-B15 ...).
+struct JointMethod {
+  double upTo;
+  std::string mark, name, abbreviation;
+};
+const std::vector<JointMethod>& jointMethods();
 }  // namespace sbr::construction

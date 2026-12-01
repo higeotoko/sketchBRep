@@ -643,6 +643,12 @@ draw::Table specificationTable(const Document& document);
 // 部位・接合・金物・数・仕様・製品・根拠・備考. Empty rows when the model has no frame hardware.
 draw::Table jointHardwareTable(const Document& document);
 
+// docs/382 (A1-2): 使用金物一覧 as the MLIT manual's sample (確認申請・審査マニュアル 作成例 (10) 10-11): per mark of 告示1460号
+// 表三 the N value it holds to, the mark, 金物名（同等以上）, the abbreviation, how many column heads and feet of the N-value
+// calculation take it, and the product given for it (Modeler::setJointProducts; optional). Empty rows when the N-value
+// calculation has no column.
+draw::Table usedHardwareTable(const Document& document);
+
 // docs/292: 使用建築材料表: per 居室 (rooms not marked as not a 居室), the floor, wall and ceiling finishes with
 // the formaldehyde class given per material (Modeler::setInteriorMaterials) and what 令 20 条の 7 says of it.
 // Empty rows when no room has a finish.

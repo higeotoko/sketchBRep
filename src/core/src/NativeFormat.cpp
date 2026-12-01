@@ -1158,6 +1158,7 @@ std::string serializeDocument(const Document& document) {
       {"vicinityMap", s.vicinityMap},  // docs/233
       {"labelPlacements", s.labelPlacements},  // docs/365
       {"siteDrainage", s.siteDrainage},  // docs/369
+      {"jointProducts", s.jointProducts},  // docs/382
       {"sun",
        {{"month", s.sun.month},
         {"day", s.sun.day},
@@ -1369,6 +1370,11 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("interiorMaterials").get<std::string>();
       if (!json::parse(value, nullptr, false).is_array()) throw std::runtime_error("interiorMaterials: not an array");
       s.interiorMaterials = value;
+    }
+    if (root.contains("jointProducts")) {  // docs/382
+      const auto value = root.at("jointProducts").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_array()) throw std::runtime_error("jointProducts: not an array");
+      s.jointProducts = value;
     }
     if (root.contains("structuralMaterials")) {  // docs/291
       const auto value = root.at("structuralMaterials").get<std::string>();

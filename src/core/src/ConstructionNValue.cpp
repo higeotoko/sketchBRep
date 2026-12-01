@@ -55,6 +55,22 @@ constexpr Joint kJoints[] = {
     {5.6, "(ぬ)", "15kN 引き寄せ金物×2"},
 };
 
+}  // namespace
+
+const std::vector<JointMethod>& jointMethods() {
+  // docs/382: the abbreviations as the manual's sample 使用金物一覧 (10-11) writes them.
+  static const char* abbreviations[] = {"カスガイ", "CP-L", "VP", "SB-F2", "SB-F", "HD-B10", "HD-B15", "HD-B20", "HD-B25", "HD-B15×2"};
+  static const std::vector<JointMethod> all = [] {
+    std::vector<JointMethod> out;
+    std::size_t i = 0;
+    for (const Joint& j : kJoints) out.push_back({j.upTo, j.mark, j.name, abbreviations[i++]});
+    return out;
+  }();
+  return all;
+}
+
+namespace {
+
 int braceClass(const geom::Section& s) {
   const double t = std::min(s.width, s.depth), b = std::max(s.width, s.depth);
   if (b < 90 - 0.5) return -1;

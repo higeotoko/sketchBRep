@@ -4292,6 +4292,38 @@ Status Modeler::setHeightStudyText(const std::string& text) {
   return Status::success();
 }
 
+std::vector<Modeler::JointProduct> Modeler::jointProductsOf(const Document& document) {
+  std::vector<JointProduct> out;
+  const nlohmann::json all = nlohmann::json::parse(document.settings().jointProducts, nullptr, false);
+  if (!all.is_array()) return out;
+  for (const auto& j : all)
+    if (j.is_object())
+      out.push_back({j.value("mark", std::string()), j.value("product", std::string()), j.value("source", std::string())});
+  return out;
+}
+
+Status Modeler::setJointProducts(const std::vector<JointProduct>& items) {
+  nlohmann::json all = nlohmann::json::array();
+  std::set<std::string> seen;
+  for (std::size_t i = 0; i < items.size(); ++i) {
+    const JointProduct& p = items[i];
+    const std::string where = "金物 " + std::to_string(i + 1) + ": ";
+    const auto& methods = construction::jointMethods();
+    if (std::none_of(methods.begin(), methods.end(), [&](const construction::JointMethod& m) { return m.mark == p.mark; }))
+      return Status::failure(where + "記号は告示1460号 表三の (い)〜(ぬ) です");
+    if (!seen.insert(p.mark).second) return Status::failure(where + "同じ記号が2回あります: " + p.mark);
+    if (p.product.empty()) return Status::failure(where + "製品名が要ります");
+    if (p.source.empty()) return Status::failure(where + "資料（カタログ・認定書など）が要ります");
+    for (const std::string* text : {&p.product, &p.source})
+      if (!oneLine(*text, 300)) return Status::failure(where + "製品名・資料は1行、100 字までです");
+    all.push_back({{"mark", p.mark}, {"product", p.product}, {"source", p.source}});
+  }
+  const std::string text = all.dump();
+  if (text == document_.settings().jointProducts) return Status::success();
+  editSettings(document_, history_, "Joint products", [&](PersistentSettings& s) { s.jointProducts = text; });
+  return Status::success();
+}
+
 Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   for (const std::string* text : {&s.roofing, &s.frameMethod, &s.joints, &s.wallBase, &s.decay, &s.source})
     if (!oneLine(*text, 300)) return Status::failure("仕様の欄は1行、100 字までです");

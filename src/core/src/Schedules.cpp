@@ -5537,8 +5537,11 @@ draw::Table scheduleTable(const Document& document, int which) {
     t.notes.push_back(n.value("basis", std::string()));
     for (const auto& note : n.value("notes", nlohmann::json::array())) t.notes.push_back(note.get<std::string>());
     for (const auto& why : n.value("reasons", nlohmann::json::array())) t.notes.push_back(why.get<std::string>());
-    t.notes.push_back("(い)短ほぞ差し・かすがい (ろ)長ほぞ込み栓・CP-L (は)VP・CP-T (に)羽子板ボルト等（釘なし） (ほ)同（スクリュー釘あり） "
-                      "(へ)10kN (と)15kN (ち)20kN (り)25kN 引き寄せ金物 (ぬ)15kN×2。いずれも同等以上の接合方法。");
+    {  // docs/382: the marks as the 使用金物一覧 (the manual's abbreviations)
+      std::string marks;
+      for (const auto& m : construction::jointMethods()) marks += (marks.empty() ? "" : " ") + m.mark + m.abbreviation;
+      t.notes.push_back(marks + "。いずれも又はこれらと同等以上の接合方法（使用金物一覧）。");
+    }
     return t;
   }
   if (which == 14) {
@@ -6388,6 +6391,16 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     } else {
       planned.push_back({table.title, std::nullopt, table, {}});
     }
+    // docs/382 (A1-2): the 使用金物一覧 right after the 柱頭柱脚金物算定表, as the manual's sample sets them.
+    if (which == 15)
+      if (auto used = usedHardwareTable(document); !used.rows.empty()) {
+        if (spec.tablesWithPlan) {
+          planned.front().name += "・" + used.title;
+          planned.front().beside.push_back(std::move(used));
+        } else {
+          planned.push_back({used.title, std::nullopt, used, {}});
+        }
+      }
   }
   const auto compartments = fireCompartmentReview(document);
   if (!compartments.empty()) {
@@ -7047,10 +7060,10 @@ draw::Table jointHardwareTable(const Document& document) {
                       specs.joints.empty() ? "仕様未選定（構造の仕様の継手・仕口が未入力）" : specs.joints,
                       "定尺を超える所。位置は伏図の継手の印"});
   // The column heads and feet per joint mark of the N-value calculation.
-  static const std::map<std::string, std::string> marks{
-      {"(い)", "短ほぞ差し・かすがい"}, {"(ろ)", "長ほぞ込み栓・CP-L"}, {"(は)", "VP・CP-T"}, {"(に)", "羽子板ボルト等（釘なし）"},
-      {"(ほ)", "羽子板ボルト等（スクリュー釘あり）"}, {"(へ)", "引き寄せ金物 10kN"}, {"(と)", "引き寄せ金物 15kN"},
-      {"(ち)", "引き寄せ金物 20kN"}, {"(り)", "引き寄せ金物 25kN"}, {"(ぬ)", "引き寄せ金物 15kN×2"}};
+  // docs/382: the marks' methods as the 使用金物一覧, and the products given (optional).
+  std::map<std::string, std::string> marks, products;
+  for (const auto& m : construction::jointMethods()) marks[m.mark] = m.name + "（" + m.abbreviation + "）";
+  for (const auto& p : Modeler::jointProductsOf(document)) products[p.mark] = p.product;
   std::map<std::string, int> heads, feet;
   int open = 0;
   if (const auto made = construction::columnNValues(document)) {
@@ -7069,8 +7082,9 @@ draw::Table jointHardwareTable(const Document& document) {
   }
   for (auto [part, from] : {std::pair{"柱頭", &heads}, std::pair{"柱脚", &feet}})
     for (const auto& [mark, n] : *from)
-      t.rows.push_back({part, mark + " " + marks.at(mark) + "（同等以上の接合方法）", std::to_string(n), unselected,
-                        "N値計算による（柱頭柱脚金物算定表、告示1460号 表三）"});
+      t.rows.push_back({part, mark + " " + marks.at(mark) + "、又はこれらと同等以上の接合方法", std::to_string(n),
+                        products.count(mark) ? products.at(mark) : unselected,
+                        "N値計算による（柱頭柱脚金物算定表・使用金物一覧、告示1460号 表三）"});
   if (open > 0)
     t.rows.push_back({"柱頭・柱脚", "未評価", std::to_string(open), "", "N値を求められない柱（柱頭柱脚金物算定表の理由）"});
   else if (heads.empty() && feet.empty() && count("column_connection") > 0)
@@ -7084,6 +7098,47 @@ draw::Table jointHardwareTable(const Document& document) {
     t.rows.push_back({"床束", "鋼製束", std::to_string(n), unselected, "大引の下"});
   t.notes = {"数は架構の部品（表示用の簡略形）から数えています。柱頭・柱脚は N値計算の柱ごと（階ごと）の接合方法の数です。",
              "製品の選定と、製品の耐力が接合方法以上かの照合は、まだしていません（ロードマップ A1-2）。"};
+  return t;
+}
+
+draw::Table usedHardwareTable(const Document& document) {
+  draw::Table t;
+  t.title = "使用金物一覧";
+  t.headers = {"N値", "告示表三", "金物名（同等以上）", "略称", "柱頭", "柱脚", "製品（任意）"};
+  std::map<std::string, int> heads, feet;
+  int columns = 0;
+  if (const auto made = construction::columnNValues(document)) {
+    const nlohmann::json n = nlohmann::json::parse(*made, nullptr, false);
+    if (n.is_object())
+      for (const auto& c : n.value("columns", nlohmann::json::array())) {
+        ++columns;
+        if (c.value("status", std::string()) != "evaluated") continue;
+        ++heads[c.value("head", std::string())];
+        ++feet[c.value("foot", std::string())];
+      }
+  }
+  if (columns == 0) return t;
+  std::map<std::string, Modeler::JointProduct> products;
+  for (const auto& p : Modeler::jointProductsOf(document)) products[p.mark] = p;
+  const auto count = [](const std::map<std::string, int>& m, const std::string& mark) {
+    const auto it = m.find(mark);
+    return it == m.end() ? std::string() : std::to_string(it->second);
+  };
+  double previous = -1;
+  for (const auto& m : construction::jointMethods()) {
+    const std::string n = previous < 0 ? number(m.upTo, 0) : "～" + number(m.upTo, std::abs(m.upTo * 10 - std::round(m.upTo * 10)) < 1e-9 ? 1 : 2);
+    previous = m.upTo;
+    const auto product = products.find(m.mark);
+    t.rows.push_back({n, m.mark, m.name + "、又はこれらと同等以上の接合方法としたもの", m.abbreviation, count(heads, m.mark),
+                      count(feet, m.mark), product == products.end() ? "" : product->second.product});
+  }
+  t.rows.push_back({number(construction::jointMethods().back().upTo, 1) + "超", "(—)", "", "N>" + number(construction::jointMethods().back().upTo, 1), "", "", ""});
+  t.notes = {"国土交通省「改正建築基準法 ２階建ての木造一戸建て住宅（軸組構法）等の確認申請・審査マニュアル」作成例 (10) "
+             "柱頭柱脚金物算定の使用金物一覧（10-11）の書き方。柱頭・柱脚の数は柱頭柱脚金物算定表の柱（階ごと）の数。",
+             "製品（任意）は入力した物。入力の無い記号は、金物名の「又はこれらと同等以上の接合方法」とする。"};
+  std::string sources;
+  for (const auto& [mark, p] : products) sources += (sources.empty() ? "" : "、") + mark + " " + p.source;
+  if (!sources.empty()) t.notes.push_back("製品の資料：" + sources);
   return t;
 }
 

@@ -375,6 +375,7 @@ class GuiPhase1 : public QObject {
   void drawingWordDraggedOnPreview();
   void structureInputsFromTheScreen();
   void drawingSetPaperChoice();
+  void jointProductsFromTheScreen();
   void devicesPutWithTheirTool();
   void structureDiagnosticsOverlayIsReadOnlyAndClearsOnEdit();
   void planLevelCutsAboveAndSillToolDrawsOnSillTop();
@@ -13128,6 +13129,34 @@ void GuiPhase1::drawingSetPaperChoice() {
   a3->trigger();
   QCOMPARE(QSettings().value(QStringLiteral("drawing/paper")).toString(), QStringLiteral("A3"));
   QSettings().remove(QStringLiteral("drawing/paper"));
+}
+
+// docs/382 (A1-2): 構造・材料の入力 › 金物の製品（任意）: a product for a joint mark, kept in one undo step.
+void GuiPhase1::jointProductsFromTheScreen() {
+  Fixture f;
+  QVERIFY(f.setUp());
+  auto& m = f.window.modeler();
+  bool seen = false;
+  QTimer::singleShot(100, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("jointProductsTable"));
+    auto* buttons = dialog->findChild<QDialogButtonBox*>();
+    if (!table || !buttons || table->rowCount() != 10) { dialog->reject(); return; }
+    seen = table->item(6, 0)->text() == QStringLiteral("(と)") && table->item(6, 1)->text().contains(QStringLiteral("HD-B15"));
+    table->setItem(6, 2, new QTableWidgetItem(QStringLiteral("架空のホールダウン金物 15kN")));
+    table->setItem(6, 3, new QTableWidgetItem(QStringLiteral("架空のカタログ")));
+    buttons->button(QDialogButtonBox::Ok)->click();
+    if (dialog->isVisible()) { seen = false; dialog->reject(); }
+  });
+  f.window.showStructureInputsDialog(4);
+  QVERIFY(seen);
+  const auto products = doc::Modeler::jointProductsOf(m.document());
+  QCOMPARE(products.size(), std::size_t(1));
+  QCOMPARE(products[0].mark, std::string("(と)"));
+  QCOMPARE(products[0].product, std::string("架空のホールダウン金物 15kN"));
+  QVERIFY(m.undo());
+  QVERIFY(doc::Modeler::jointProductsOf(m.document()).empty());
 }
 
 void GuiPhase1::structureInputsFromTheScreen() {

@@ -201,6 +201,9 @@ struct DocumentSettings {
   // docs/369 (A8-4): the site plan's drainage (basins, pipes, the public sewer) and retaining walls, as given
   // (SiteDrainage.h): {"points": [...], "routes": [...], "sewers": [...], "retaining_walls": [...], "source": ...}.
   std::string siteDrainage = "{}";
+  // docs/382 (A1-2): the products the person chose per joint mark of 告示1460号 表三 (optional; without one the mark's
+  // method 「又はこれらと同等以上」 stands): [{"mark": "(と)", "product": "...", "source": "..."}, ...].
+  std::string jointProducts = "[]";
 };
 
 // The part of the settings that belongs to the model's state (saved, undone
@@ -228,12 +231,13 @@ struct PersistentSettings {
   std::string heightStudy = "{}";
   std::string labelPlacements = "{}";  // docs/365
   std::string siteDrainage = "{}";     // docs/369
+  std::string jointProducts = "[]";    // docs/382
 
   static PersistentSettings of(const DocumentSettings& s) {
     return {s.scenes,         s.sections, s.sectionDisplay, s.hiddenTags, s.levels, s.constructionOverrides,
             s.wallCalculation, s.sun,     s.elementTypes, s.siteNorth, s.siteBoundary, s.permitConfirmations,
             s.projectOutline, s.equipment, s.vicinityMap, s.structuralMaterials, s.interiorMaterials,
-            s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage};
+            s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage, s.jointProducts};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -258,6 +262,7 @@ struct PersistentSettings {
     s.heightStudy = heightStudy;
     s.labelPlacements = labelPlacements;
     s.siteDrainage = siteDrainage;
+    s.jointProducts = jointProducts;
   }
   bool operator==(const PersistentSettings& o) const {
     return scenes == o.scenes && sections == o.sections && sectionDisplay == o.sectionDisplay &&
@@ -268,7 +273,8 @@ struct PersistentSettings {
            projectOutline == o.projectOutline && equipment == o.equipment && vicinityMap == o.vicinityMap &&
            structuralMaterials == o.structuralMaterials && interiorMaterials == o.interiorMaterials &&
            foundationGround == o.foundationGround && structuralSpecs == o.structuralSpecs &&
-           heightStudy == o.heightStudy && labelPlacements == o.labelPlacements && siteDrainage == o.siteDrainage;
+           heightStudy == o.heightStudy && labelPlacements == o.labelPlacements && siteDrainage == o.siteDrainage &&
+           jointProducts == o.jointProducts;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
 };

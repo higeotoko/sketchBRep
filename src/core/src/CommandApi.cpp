@@ -3943,6 +3943,29 @@ const std::vector<CommandDef>& commands() {
          return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}, {"given", given},
                      {"csv", doc::tableCsv(t)}};
        }},
+      {"set_joint_products",
+       "docs/382 (A1-2): the product chosen per joint mark of 告示1460号 表三, optional (without one the mark's method "
+       "「又はこれらと同等以上の接合方法」 stands, as the MLIT manual's sample 使用金物一覧 writes it): 'items' [{mark "
+       "((い)〜(ぬ)), product (required), source (catalogue / certificate, required)}]; the whole list replaced, [] takes all "
+       "away. Only what the person chose: never pick a product. One undo step. used_hardware_table reads the 使用金物一覧.",
+       SCHEMA({"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
+                   "mark": {"type": "string"}, "product": {"type": "string"}, "source": {"type": "string"}},
+                   "required": ["mark", "product", "source"]}}}, "required": ["items"]}),
+       [](doc::Modeler& m, const json& a) {
+         std::vector<doc::Modeler::JointProduct> items;
+         for (const auto& j : a.at("items"))
+           items.push_back({j.at("mark").get<std::string>(), j.at("product").get<std::string>(), j.at("source").get<std::string>()});
+         if (const auto done = m.setJointProducts(items); !done) throw ApiError(done.message());
+         return json{{"items", items.size()}};
+       }},
+      {"used_hardware_table",
+       "docs/382 (A1-2): 使用金物一覧 as the MLIT manual's sample: per mark of 告示1460号 表三 the N value, the method "
+       "(同等以上), the abbreviation, the column heads and feet that take it, the product given. Rows, notes, CSV. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) {
+         const auto t = doc::usedHardwareTable(m.document());
+         return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}, {"csv", doc::tableCsv(t)}};
+       }},
       {"joint_hardware_table",
        "docs/373 (A1-6): 接合金物の一覧: the frame's joints and hardware counted from the model: anchor bolts, the "
        "joints per member role, the column heads and feet per N-value joint mark (告示1460号 表三), beam-end and "
@@ -5460,7 +5483,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       name == "preview" || name == "query_objects" || name == "aggregate" || name == "get_changes" ||
       name == "list_openings" || name == "list_materials" || name == "material_at" ||
       name == "placement_parameters" || name == "list_sections" || name == "get_construction_guide" ||
-      name == "get_sun" || name == "get_site_ground_status" || name == "room_opening_inputs" || name == "permit_checks" || name == "permit_intake_review" || name == "ground_level_table" || name == "structural_material_table" || name == "foundation_ground_table" || name == "column_table" || name == "height_study" || name == "interior_area_table" || name == "structural_spec_table" || name == "specification_table" || name == "joint_hardware_table" || name == "interior_material_table" || name == "check_drawing_set" || name == "project_outline" || name == "daylight_factor_estimates" ||
+      name == "get_sun" || name == "get_site_ground_status" || name == "room_opening_inputs" || name == "permit_checks" || name == "permit_intake_review" || name == "ground_level_table" || name == "structural_material_table" || name == "foundation_ground_table" || name == "column_table" || name == "height_study" || name == "interior_area_table" || name == "structural_spec_table" || name == "specification_table" || name == "joint_hardware_table" || name == "used_hardware_table" || name == "interior_material_table" || name == "check_drawing_set" || name == "project_outline" || name == "daylight_factor_estimates" ||
       name == "fire_compartment_review" || name == "fire_spread_review" || name == "site_height_conditions" || name == "yokohama_height_district_at" || name == "compare_yokohama_height_district" ||
       name == "neighbor_height_at" || name == "north_height_at" || name == "compare_north_height" || name == "compare_neighbor_height" || name == "road_height_datum" || name == "road_height_table_values" || name == "measure_road_building_setback" || name == "compare_road_height_plane" || name == "check_frame" || name == "take_off" || name == "check_wall_quantity" || name == "list_wall_bays" || name == "check_foundation" || name == "check_foundation_supports" || name == "check_structure" || name == "structure_assist") {
     return E::Read;

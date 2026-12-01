@@ -300,6 +300,13 @@ class Modeler {
   Status setSiteDrainage(const std::string& json);
   // docs/311: the structural specifications for the 構造詳細図 (ColumnCheck.h); empty takes them away.
   Status setStructuralSpecs(const StructuralSpecs& specs);
+  // docs/382 (A1-2): the product chosen per joint mark of 告示1460号 表三 ((い)〜(ぬ)), optional; the source (catalogue,
+  // certificate) is needed. The whole list replaced ([] takes all away). One undo step.
+  struct JointProduct {
+    std::string mark, product, source;
+  };
+  static std::vector<JointProduct> jointProductsOf(const Document& document);
+  Status setJointProducts(const std::vector<JointProduct>& items);
   // docs/318: the height study as stored text (doc::heightStudyText; "{}" takes it away). One undo step.
   Status setHeightStudyText(const std::string& text);
   // docs/233: where the vicinity map (付近見取図) is centred: latitude, longitude (WGS84 degrees), tile zoom

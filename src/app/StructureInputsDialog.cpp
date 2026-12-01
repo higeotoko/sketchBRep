@@ -16,11 +16,13 @@
 #include <QVBoxLayout>
 #include <cmath>
 #include <nlohmann/json.hpp>
+#include <map>
 #include <set>
 
 #include "MainWindow.h"
 #include "Messages.h"
 #include "sbr/ConstructionGuide.h"
+#include "sbr/ConstructionWall.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/Schedules.h"
@@ -195,6 +197,35 @@ void MainWindow::showStructureInputsDialog(int tab) {
     tabs->addTab(page, tr("構造の仕様"));
   }
 
+  // 5. docs/382 (A1-2): the product per joint mark of 告示1460号 表三, optional (without one the mark's method
+  // 「又はこれらと同等以上」 stands, as the MLIT manual's 使用金物一覧 writes it).
+  const auto& methods = construction::jointMethods();
+  auto* products = new QTableWidget(static_cast<int>(methods.size()), 4);
+  products->setObjectName(QStringLiteral("jointProductsTable"));
+  products->setHorizontalHeaderLabels({tr("記号"), tr("金物名（同等以上）"), tr("製品"), tr("資料")});
+  products->horizontalHeader()->setStretchLastSection(true);
+  {
+    std::map<std::string, doc::Modeler::JointProduct> given;
+    for (const auto& p : doc::Modeler::jointProductsOf(document)) given[p.mark] = p;
+    for (int r = 0; r < static_cast<int>(methods.size()); ++r) {
+      const auto& m = methods[static_cast<std::size_t>(r)];
+      for (int c : {0, 1}) {
+        auto* item = new QTableWidgetItem(q(c == 0 ? m.mark : m.name + "（" + m.abbreviation + "）"));
+        item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+        products->setItem(r, c, item);
+      }
+      const auto it = given.find(m.mark);
+      products->setItem(r, 2, new QTableWidgetItem(it == given.end() ? QString() : q(it->second.product)));
+      products->setItem(r, 3, new QTableWidgetItem(it == given.end() ? QString() : q(it->second.source)));
+    }
+    auto* page = new QWidget;
+    auto* box = new QVBoxLayout(page);
+    box->addWidget(note(tr("柱頭・柱脚の接合方法（N値計算、告示1460号 表三）の記号ごとに、使う製品を入れられます（任意）。"
+                           "入れない記号は、使用金物一覧に「又はこれらと同等以上の接合方法」と出ます。製品を入れる時は資料も入れてください。")));
+    box->addWidget(products, 1);
+    tabs->addTab(page, tr("金物の製品（任意）"));
+  }
+
   if (tab >= 0 && tab < tabs->count()) tabs->setCurrentIndex(tab);
   auto* message = new QLabel;
   message->setObjectName(QStringLiteral("structureInputsMessage"));
@@ -276,6 +307,19 @@ void MainWindow::showStructureInputsDialog(int tab) {
     if (status && !sameInterior()) status = modeler_.setInteriorMaterials(givenInterior);
     if (status && !groundSame) status = modeler_.setFoundationGround(g);
     if (status && !specsSame) status = modeler_.setStructuralSpecs(sp);
+    if (status) {  // docs/382: the joint products, when changed
+      std::vector<doc::Modeler::JointProduct> givenProducts;
+      for (int r = 0; r < products->rowCount(); ++r) {
+        doc::Modeler::JointProduct p{cell(products, r, 0), cell(products, r, 2), cell(products, r, 3)};
+        if (!p.product.empty() || !p.source.empty()) givenProducts.push_back(p);
+      }
+      const auto before = doc::Modeler::jointProductsOf(modeler_.document());
+      bool same = before.size() == givenProducts.size();
+      for (std::size_t k = 0; same && k < before.size(); ++k)
+        same = before[k].mark == givenProducts[k].mark && before[k].product == givenProducts[k].product &&
+               before[k].source == givenProducts[k].source;
+      if (!same) status = modeler_.setJointProducts(givenProducts);
+    }
     if (!status) {
       message->setText(userMessage(q(status.message())));
       return;

@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 #include <cmath>
+#include <algorithm>
+#include <filesystem>
 #include <set>
 #include "sbr/ConstructionFrame.h"
 #include "sbr/api/CommandApi.h"
@@ -396,4 +398,71 @@ TEST_F(TimberWorkflow, NValueCornersFollowTheWalls) {
                                    120, 2700, fl);
   ASSERT_TRUE(walls) << walls.error();
   EXPECT_EQ(cornerAt(3640, 910), json(true));   // the L's 出隅
+}
+
+// docs/382 (A1-2): 使用金物一覧 as the MLIT manual's sample (10-11): every mark of 告示1460号 表三 with its method written
+// 「又はこれらと同等以上」 and the manual's abbreviation; the products are optional (a mark, a product, a source), kept with the
+// model, and shown in the list and in 接合金物の一覧.
+TEST_F(TimberWorkflow, UsedHardwareListAsTheManualWithOptionalProducts) {
+  make({{"x_bays", 4}, {"y_bays", 2}, {"braces", json::array({{{"storey", 2}, {"from", {0, 0}}, {"to", {1, 0}}}})}});
+  EXPECT_TRUE(doc::usedHardwareTable(m.document()).rows.empty());  // no N-value calculation yet
+  const auto floor = [](std::string id, double weight) {
+    return json{{"id", id}, {"name", id + "階"}, {"area_m2", 13.25}, {"weight_kn", weight}, {"wind_x_m2", 10},
+                {"wind_y_m2", 10}, {"walls_complete", true}, {"plan", {{"x", {0, 3640}}, {"y", {0, 1820}}}}};
+  };
+  const json in{{"height_m", 6}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50},
+                {"input_basis", "計算テストの仮想入力（実建物ではない）"},
+                {"floors", {floor("1", 60), floor("2", 30)}},
+                {"walls", {{{"id", "w"}, {"floor", "2"}, {"direction", "X"}, {"spec", "brace_45x90"}, {"start", {0, 0}},
+                            {"end", {910, 0}}, {"height_mm", 2700}, {"verified", true}}}}};
+  ASSERT_TRUE(m.setWallCalculation(in.dump()));
+  auto table = doc::usedHardwareTable(m.document());
+  ASSERT_EQ(table.rows.size(), 11u);  // (い)〜(ぬ) and 5.6 超
+  EXPECT_EQ(table.title, "使用金物一覧");
+  EXPECT_EQ(table.rows[0][0], "0");
+  EXPECT_EQ(table.rows[1][0], "～0.65");
+  EXPECT_EQ(table.rows[3][0], "～1.4");
+  EXPECT_EQ(table.rows[6][1], "(と)");
+  EXPECT_EQ(table.rows[6][2], "15kN 引き寄せ金物、又はこれらと同等以上の接合方法としたもの");
+  EXPECT_EQ(table.rows[6][3], "HD-B15");
+  EXPECT_EQ(table.rows[10][3], "N>5.6");
+  const auto row = [&](const std::string& mark) {
+    for (const auto& r : table.rows)
+      if (r[1] == mark) return r;
+    return std::vector<std::string>();
+  };
+  EXPECT_FALSE(row("(は)")[4].empty() && row("(は)")[5].empty());  // the corner column of docs/358 takes (は)
+  EXPECT_TRUE(row("(は)")[6].empty());
+
+  sbr::api::CommandApi api(m);
+  const auto call = [&](const char* command, json args) {
+    return json::parse(api.execute(json{{"command", command}, {"args", std::move(args)}}.dump()));
+  };
+  EXPECT_FALSE(call("set_joint_products", {{"items", {{{"mark", "(x)"}, {"product", "a"}, {"source", "b"}}}}})["ok"]);
+  EXPECT_FALSE(call("set_joint_products", {{"items", {{{"mark", "(は)"}, {"product", "a"}, {"source", ""}}}}})["ok"]);
+  ASSERT_TRUE(call("set_joint_products", {{"items", {{{"mark", "(は)"}, {"product", "架空の山形プレート P1"}, {"source", "架空のカタログ"}}}}})["ok"]);
+  table = doc::usedHardwareTable(m.document());
+  EXPECT_EQ(row("(は)")[6], "架空の山形プレート P1");
+  bool sourced = false;
+  for (const auto& n : table.notes) sourced = sourced || n.find("架空のカタログ") != std::string::npos;
+  EXPECT_TRUE(sourced);
+  bool inList = false;
+  for (const auto& r : doc::jointHardwareTable(m.document()).rows) inList = inList || r[3] == "架空の山形プレート P1";
+  EXPECT_TRUE(inList);
+  // Kept with the model; one undo step.
+  const std::string path = (std::filesystem::temp_directory_path() / "sbr_joint_products.sbr").string();
+  ASSERT_TRUE(doc::saveDocument(m.document(), path));
+  Modeler reopened;
+  ASSERT_TRUE(doc::loadDocument(reopened.document(), path));
+  ASSERT_EQ(Modeler::jointProductsOf(reopened.document()).size(), 1u);
+  EXPECT_EQ(Modeler::jointProductsOf(reopened.document())[0].product, "架空の山形プレート P1");
+  std::filesystem::remove(path);
+  ASSERT_TRUE(m.undo());
+  EXPECT_TRUE(Modeler::jointProductsOf(m.document()).empty());
+  // In the drawing set right after the 柱頭柱脚金物算定表.
+  const auto set = doc::drawingSet(m.document(), {});
+  ASSERT_TRUE(set) << set.error();
+  const auto at = std::find(set->names.begin(), set->names.end(), std::string("使用金物一覧"));
+  ASSERT_NE(at, set->names.end());
+  EXPECT_EQ(*(at - 1), "柱頭柱脚金物算定表");
 }
