@@ -915,6 +915,8 @@ Status Modeler::setLevels(std::vector<FloorLevel> levels) {
     if (l.name.empty()) return Status::failure("Levels need names");
     if (!std::isfinite(l.elevation)) return Status::failure("Level heights must be numbers");
     if (!names.insert(l.name).second) return Status::failure("Level name '" + l.name + "' is used twice");
+    if (l.basement != "" && l.basement != "yes" && l.basement != "no")  // A4-4
+      return Status::failure("A level's basement is \"\", \"yes\" or \"no\"");
     if (l.id.empty()) l.id = "L" + std::to_string(next++);
     if (!ids.insert(l.id).second) return Status::failure("Level ids must be unique");
   }

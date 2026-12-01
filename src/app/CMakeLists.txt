@@ -10,6 +10,7 @@ add_library(sbr_ui STATIC
   UiDriver.cpp UiDriver.h
   TimberFrameDialog.cpp
   StructureInputsDialog.cpp
+  BasementDialog.cpp
   FoundationDialog.cpp
   SiteDrainageDialog.cpp
   FoundationSupportsDialog.cpp FoundationSupportsDialog.h

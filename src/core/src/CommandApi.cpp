@@ -598,9 +598,29 @@ json sunJson(const geom::SunSettings& s) {
           {"up", p.up()}};
 }
 
+// A4-4: a storey's basement judgement with its numbers.
+json basementJson(const doc::BasementJudgement& j) {
+  auto one = [](const doc::BasementAgainst& a) {
+    json out{{"ground", a.ground}, {"ground_z", a.groundZ}, {"depth", a.depth}, {"ceiling_above_ground", a.ceilingAbove},
+             {"basement", a.basement}, {"ceiling_1m_or_less", a.lowCeiling}};
+    out["top_above_ground"] = a.topAbove ? json(*a.topAbove) : json(nullptr);
+    return out;
+  };
+  json against = json::array();
+  for (const auto& a : j.against) against.push_back(one(a));
+  return {{"state", j.state}, {"basement", j.basement}, {"ceiling_1m_or_less", j.lowCeiling}, {"out_of_building_area", j.lowTop},
+          {"used", j.used ? one(*j.used) : json(nullptr)}, {"against", against}, {"designation", j.designation},
+          {"ground_zone", j.zone}, {"reasons", j.reasons}};
+}
+
 json levelsJson(const doc::Modeler& m) {
   json out = json::array();
-  for (const doc::FloorLevel& l : m.levels()) out.push_back({{"id", l.id}, {"name", l.name}, {"elevation", l.elevation}});
+  for (const doc::FloorLevel& l : m.levels()) {
+    json level = {{"id", l.id}, {"name", l.name}, {"elevation", l.elevation}};
+    if (!l.basement.empty()) level["basement"] = l.basement;        // A4-4
+    if (!l.groundZone.empty()) level["ground_zone"] = l.groundZone;  // A4-4
+    out.push_back(std::move(level));
+  }
   return out;
 }
 
@@ -4440,7 +4460,8 @@ const std::vector<CommandDef>& commands() {
                            {"room_inner", r.innerMissing == 0 ? json(r.roomInner / 1e6) : json(nullptr)},
                            {"slab", r.slabArea / 1e6}, {"slabs", r.slabs}, {"unreadable_walls", r.unreadableWalls},
                            {"legal_floor", !r.enclosedKnown ? json(nullptr) : r.legalKnown ? json(r.legalFloor / 1e6) : json("not_evaluated")},
-                           {"basement", r.basement}, {"ceiling", r.ceiling > 0 ? json(r.ceiling) : json(nullptr)}});
+                           {"basement", r.basement}, {"ceiling", r.ceiling > 0 ? json(r.ceiling) : json(nullptr)},
+                           {"basement_check", basementJson(r.judgement)}});
          bool allKnown = true;
          for (const auto& r : t.rows) allKnown = allKnown && (!r.enclosedKnown || r.legalKnown);
          json result{{"levels", rows}, {"total_enclosed", t.enclosedTotal / 1e6}, {"total_room_centre", t.roomCentreTotal / 1e6},
@@ -4450,6 +4471,14 @@ const std::vector<CommandDef>& commands() {
                      {"ratio_floor_area", t.ratioKnown ? json(t.ratioTotal / 1e6) : json("not_evaluated")},
                      {"ground", t.groundKnown ? json(t.ground) : json("not_evaluated")},
                      {"legal_notes", t.legalNotes}};
+         // A4-4: the grounds the storeys were judged against, and 法52条3項's 住宅等 floor area and limit.
+         json grounds = json::array();
+         for (const auto& g : t.grounds.grounds) grounds.push_back({{"name", g.name}, {"z", g.z}});
+         result["basement_grounds"] = {{"grounds", grounds}, {"zoned", t.grounds.zoned}, {"source", t.grounds.source},
+                                       {"problem", t.grounds.problem}};
+         result["dwelling_share"] = {{"state", t.dwelling.state}, {"main_use", t.dwelling.mainUse},
+                                     {"area", t.dwelling.area / 1e6}, {"limit", t.dwelling.limit / 1e6},
+                                     {"similar", t.dwelling.similar}, {"notes", t.dwelling.notes}};
          json parts = json::array();
          for (const auto& part : t.ratioParts)
            parts.push_back({{"part", part.code}, {"label", part.label}, {"basis", part.basis}, {"rooms", part.rooms}, {"area", part.area / 1e6},
@@ -5126,14 +5155,39 @@ const std::vector<CommandDef>& commands() {
          std::vector<doc::FloorLevel> levels;
          for (const json& l : arg(a, "levels")) {
            const std::string id = textOr(l, "id", "");
-           if (!id.empty() && std::none_of(m.levels().begin(), m.levels().end(),
-                                           [&](const doc::FloorLevel& x) { return x.id == id; })) {
-             throw ApiError("no level with id '" + id + "'");
-           }
-           levels.push_back({id, text(l, "name"), number(l, "elevation")});
+           const auto kept = std::find_if(m.levels().begin(), m.levels().end(), [&](const doc::FloorLevel& x) { return x.id == id; });
+           if (!id.empty() && kept == m.levels().end()) throw ApiError("no level with id '" + id + "'");
+           doc::FloorLevel level{id, text(l, "name"), number(l, "elevation")};
+           // A4-4: a kept level keeps its basement word and ground part unless given.
+           if (kept != m.levels().end()) level.basement = kept->basement, level.groundZone = kept->groundZone;
+           if (l.contains("basement")) level.basement = textOr(l, "basement", "");
+           if (l.contains("ground_zone")) level.groundZone = textOr(l, "ground_zone", "");
+           levels.push_back(level);
          }
          must(m.setLevels(levels));
          return json{{"levels", levelsJson(m)}};
+       }},
+      {"set_level_basement",
+       "A4-4: the designer's word on the storey of a level as a basement (令1条2号): 'level' (name or id), 'basement' "
+       "\"\" (worked out from the numbers), \"yes\" (said to be one: checked against the numbers, 要確認 when they "
+       "disagree) or \"no\" (not one); 'ground_zone' the part of the ground (set_ground_zones) the storey is judged "
+       "against, \"\" for every part (the lowest taken). One undo step. Returns the levels and per storey the "
+       "judgement with its numbers (ceiling height, depth of the floor under the ground, the ceiling over the "
+       "ground) as area_table's basement_check.",
+       SCHEMA({"type": "object", "properties": {"level": {"type": "string"}, "basement": {"type": "string", "enum": ["", "yes", "no"]},
+               "ground_zone": {"type": "string"}}, "required": ["level"]}),
+       [](doc::Modeler& m, const json& a) {
+         const std::string level = text(a, "level");
+         const auto current = std::find_if(m.levels().begin(), m.levels().end(),
+                                           [&](const doc::FloorLevel& l) { return l.id == level || l.name == level; });
+         if (current == m.levels().end()) throw ApiError("no level '" + level + "'");
+         must(doc::setLevelBasement(m, level, a.contains("basement") ? textOr(a, "basement", "") : current->basement,
+                                    a.contains("ground_zone") ? textOr(a, "ground_zone", "") : current->groundZone));
+         const doc::AreaTable t = doc::areaTable(m.document());
+         json storeys = json::array();
+         for (const auto& r : t.rows)
+           if (r.enclosedKnown) storeys.push_back({{"level", r.level}, {"ceiling", r.ceiling}, {"basement_check", basementJson(r.judgement)}});
+         return json{{"levels", levelsJson(m)}, {"storeys", storeys}};
        }},
       {"place_members_on_grid",
        "Columns and beams on a grid's crossings, pinned to them (when the grid is edited or moved they "
