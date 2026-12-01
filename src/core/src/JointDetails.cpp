@@ -214,11 +214,12 @@ std::optional<draw::View> jointDetailView(const Document& document) {
   f.view.spec.kind = draw::ViewKind::Section;
   // 構造詳細図 by name: the intake check sheet (docs/286) looks for the drawing by it.
   f.view.spec.title = "構造詳細図（継手・仕口・金物）";
-  const double cellW = 3400, cellH = 3000;
+  // Two rows: the figures with their words (left of the first figure, right of each) side by side.
+  const double rowTop = 2700;
 
   // 1. 柱脚：the column on the sill on the foundation (elevation along the sill).
   f.ox = 0;
-  f.oy = cellH;
+  f.oy = rowTop;
   {
     const double stemTop = 0, stemShown = 400, half = 750;
     f.cutBox(-half, stemTop - stemShown, half, stemTop);
@@ -233,22 +234,22 @@ std::optional<draw::View> jointDetailView(const Document& document) {
     if (hold) {
       f.box(Pen::Visible, -column.w / 2 - 8, sill.d + 60, -column.w / 2, sill.d + 460);
       f.line(Pen::Hidden, -column.w / 2 - 40, stemTop - 330, -column.w / 2 - 40, sill.d + 100);
-      f.label(-column.w / 2 - 8, sill.d + 400, -half - 100 - 1500, sill.d + 400, "引き寄せ金物（記号）");
-      f.label(-column.w / 2 - 40, stemTop - 250, -half - 100 - 1500, stemTop - 250, "ホールダウン用アンカーボルト（記号）");
+      f.label(-column.w / 2 - 8, sill.d + 400, -half - 1100, sill.d + 400, "引き寄せ金物（記号）");
+      f.label(-column.w / 2 - 40, stemTop - 250, -half - 1100, stemTop - 250, "ホールダウン用アンカーボルト（記号）");
     }
     f.label(bolt, stemTop - 200, half + 150, stemTop - 200, "アンカーボルト");
     f.label(half - 100, sill.d / 2, half + 150, sill.d / 2 + 60, "土台 " + mm(sill.w) + "×" + mm(sill.d));
     f.label(column.w / 2, sill.d + 800, half + 150, sill.d + 800, "柱 " + mm(column.w) + "×" + mm(column.w));
-    f.label(0, stemTop - 100, -half - 100 - 1500, stemTop - 100, "基礎（立上り）");
+    f.label(0, stemTop - 100, -half - 1100, stemTop - 100, "基礎（立上り）");
     std::vector<std::string> lines{"N値の接合方法（柱脚）：" + (feet.empty() ? std::string("求めた柱なし") : joinMarks(feet))};
     lines.push_back("アンカーボルトは柱から 200（国交省マニュアル 図3-41）");
     if (hold) lines.push_back("(へ)〜(ぬ)：引き寄せ金物、ほかはほぞ・かど金物等（同等以上）");
-    f.caption(-half - 1600, stemTop - stemShown - 250, "1 柱脚（土台・基礎）", lines);
+    f.caption(-half - 1100, stemTop - stemShown - 250, "1 柱脚（土台・基礎）", lines);
   }
 
   // 2. 柱頭：the column under a horizontal member.
-  f.ox = cellW * 1.15;
-  f.oy = cellH;
+  f.ox = 3300;
+  f.oy = rowTop;
   {
     const double half = 750, top = 1100;
     f.box(Pen::Visible, -half, top - beam.d, half, top);
@@ -266,8 +267,8 @@ std::optional<draw::View> jointDetailView(const Document& document) {
   }
 
   // 3. 筋かいの端：a brace at the foot of a column, on the sill.
-  f.ox = cellW * 2.3;
-  f.oy = cellH;
+  f.ox = 6100;
+  f.oy = rowTop;
   {
     f.box(Pen::Visible, -400, -sill.d, 1300, 0);
     f.box(Pen::Visible, -column.w, 0, 0, 1300);
@@ -312,7 +313,7 @@ std::optional<draw::View> jointDetailView(const Document& document) {
     f.dim(0, sill.w / 2, 200, sill.w / 2, 0, 200);
     f.label(200, -15, 500, -sill.w / 2 - 200, "アンカーボルト（上木側）");
     f.label(0, -sill.w / 2, -300, -sill.w / 2 - 350, "継手");
-    f.label(-jointOffset - column.w / 2, 0, -half - 50, sill.w / 2 + 330, "柱");
+    f.label(-jointOffset, column.w / 2, -jointOffset - 500, sill.w / 2 + 330, "柱");
     f.caption(-half, -sill.w / 2 - 600, "4 土台の継手（平面）",
               {"継手 " + std::to_string(sillJoints) + " か所。形：" +
                    (specs.joints.empty() ? std::string("仕様未選定（図の段は記号）") : specs.joints),
@@ -321,7 +322,7 @@ std::optional<draw::View> jointDetailView(const Document& document) {
   }
 
   // 5. 梁端（plan）: a beam ending on a girder, with its end hardware.
-  f.ox = cellW * 1.15;
+  f.ox = 3300;
   f.oy = 0;
   {
     const double half = 900;
