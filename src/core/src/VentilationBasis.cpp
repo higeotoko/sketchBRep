@@ -1,4 +1,5 @@
 #include "sbr/doc/VentilationBasis.h"
+#include "sbr/doc/VentilationCalc.h"
 
 #include <algorithm>
 #include <cmath>
@@ -426,6 +427,11 @@ std::vector<PermitCheck> ventilationBasisChecks(const Document& document) {
     std::vector<std::string> missing, given;
     std::vector<ObjectId> targets;
     for (const RoomRow* r : rooms) {
+      // A2-6 (docs/lanes/vent3.md): the calculation given on the room is its basis.
+      if (r->ventCapacity == "calculated" && r->ventCapacityBasis.empty() && ventilationCalcOf(document, r->id)) {
+        given.push_back(place(*r) + "：" + ventCapacityLabel(r->ventCapacity) + "（換気能力の計算書）");
+        continue;
+      }
       if (r->ventCapacity.empty() || r->ventCapacityBasis.empty()) {
         missing.push_back(place(*r) + (r->ventCapacity.empty() ? "" : "：" + ventCapacityLabel(r->ventCapacity) + "の根拠がありません"));
         targets.push_back(r->id);
@@ -443,7 +449,8 @@ std::vector<PermitCheck> ventilationBasisChecks(const Document& document) {
     addLines(details, given);
     details += "\n計算は換気経路の全圧力損失（直管部損失・局部損失・諸機器その他の合計）を考えた物。計算の式・係数は法令に無いので、"
                "使った資料（機器の静圧－風量、解説書など）を根拠に書きます。「明らかな場合」（ダクトがほぼ無い壁付けの換気扇など）の扱いは審査機関に確かめます。"
-               "計算書はまだ作りません（A2-6）。";
+               "計算は室のプロパティの「能力の計算…」（AI では set_ventilation_calc）で入れ、「給気・排気能力の計算書」の行と"
+               "換気能力の計算書（表の窓・図面一式・export_schedule の ventilation_capacity）に出ます。";
     out.push_back({"給気・排気能力の確かめ方", missing.empty() ? "入力済み" : "要確認", details, targets, !missing.empty()});
   }
   return out;

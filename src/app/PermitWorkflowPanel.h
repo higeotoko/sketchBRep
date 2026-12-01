@@ -29,6 +29,7 @@ class PermitWorkflowPanel : public QWidget {
                       StructureInputs, Device,
                       // docs/369 (A8-4): the site plan's drainage and retaining walls.
                       SiteDrainage,
+                      VentilationCalc,  // A2-6 (docs/lanes/vent3.md): 換気能力の計算（`target` a room of the unit）
                       // docs/371 (U2): a summary row (stages 11 and 12) shows its stage (`target` the number 1-12);
                       // the panel does it itself.
                       GoToStage };

@@ -33,6 +33,7 @@
 #include "sbr/WallTypes.h"
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/VentilationCalc.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Validation.h"
 
@@ -1048,6 +1049,16 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           form_->addRow(tr("天井裏等との空気圧"), pressure);
           form_->addRow(tr("能力の確かめ方"), capacity);
           form_->addRow(tr("能力の根拠"), basis);
+          {  // A2-6 (docs/lanes/vent3.md): the fans, their P-Q points and the losses of the way (換気能力の計算書).
+            auto* calc = new QPushButton(doc::ventilationCalcOf(modeler.document(), id) ? tr("能力の計算…（入力あり）")
+                                                                                         : tr("能力の計算…"));
+            calc->setObjectName(QStringLiteral("roomVentCalc"));
+            calc->setToolTip(tr("換気設備の送風機の静圧－風量（P-Q）と、ダクトの直管部・曲がり・端末などの圧力損失を入れて、"
+                                "全圧力損失と機器の静圧を比べます（告示第274号 第1 一）。同じ換気設備の室すべてに入ります"));
+            calc->setEnabled(!o->locked);
+            connect(calc, &QPushButton::clicked, this, [this, id] { emit ventilationCalcRequested(id); });
+            form_->addRow(tr("能力の計算"), calc);
+          }
           // docs/lanes/vent2.md: 告示273号 (this room only), its open area or 真壁造 condition, and 令第20条の3's
           // kitchen / other. Each change is one undo step; the rows of 申請図の工程 3 and 4 follow.
           const QString route0 = stored("hcho_route"), shinkabe0 = stored("hcho_shinkabe"), fire0 = stored("fire_room");

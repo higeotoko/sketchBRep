@@ -26,6 +26,7 @@ add_library(sbr_core STATIC
   src/Region.cpp
   src/SiteDrainage.cpp
   src/VentilationBasis.cpp
+  src/VentilationCalc.cpp
   src/ColumnCheck.cpp
   src/ArchitectCheck.cpp
   src/FireCompartments.cpp

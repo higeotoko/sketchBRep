@@ -6,6 +6,7 @@
 #include "sbr/doc/Region.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/VentilationBasis.h"
+#include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/ArchitectCheck.h"
 #include "sbr/doc/FireSpread.h"
@@ -1239,6 +1240,7 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
     // A2-3 (VentilationBasis.h): the kind, 告示274号 第1 三 (air pressure) and 第1 一 (capacity) per 居室.
     for (PermitCheck& c : ventilationBasisChecks(document)) out.push_back(std::move(c));
     for (PermitCheck& c : mechanicalVentilationStructureChecks(document)) out.push_back(std::move(c));  // vent2
+    for (PermitCheck& c : ventilationCapacityChecks(document)) out.push_back(std::move(c));  // A2-6 (docs/lanes/vent3.md)
     // docs/337: the cooking appliances (令第20条の3: 火を使用する室): their place, kind and heat output go on the plan.
     // docs/395 (A2-1): and each room's airflow against what it needs (昭和45年建設省告示第1826号 第三).
     if (cooking > 0) {
@@ -5986,6 +5988,7 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
 
 draw::Table scheduleTable(const Document& document, int which) {
   draw::Table t;
+  if (which == 16) return ventilationCapacityTable(document);  // A2-6 (docs/lanes/vent3.md): 換気能力の計算書
   if (which == 15) {
     // docs/358: 柱頭柱脚金物算定表 (the MLIT manual's N値計算表, 10-1): a row per column and direction.
     t.title = "柱頭柱脚金物算定表";
@@ -6895,7 +6898,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     planned.push_back({view.title, view, std::nullopt, {}});
   }
   // The first planned is the lowest storey's plan.
-  for (int which : {0, 1, 2, 3, 4, 6, 14, 7, 12, 13, 15, 8, 9, 11}) {  // docs/358: 柱頭柱脚金物算定表 after 存在壁量の算定  // docs/338: the ventilation paths after daylight / ventilation  // docs/332: 耐力壁仕様一覧 and 存在壁量の算定 after the wall quantity  // docs/210: and the energy specification when given  // docs/208: and the wall quantity forms when there is a calculation  // docs/207: and daylight / ventilation when rooms have a kind
+  for (int which : {0, 1, 2, 3, 4, 6, 14, 16, 7, 12, 13, 15, 8, 9, 11}) {  // A2-6: 16 換気能力の計算書 after the ventilation paths  // docs/358: 柱頭柱脚金物算定表 after 存在壁量の算定  // docs/338: the ventilation paths after daylight / ventilation  // docs/332: 耐力壁仕様一覧 and 存在壁量の算定 after the wall quantity  // docs/210: and the energy specification when given  // docs/208: and the wall quantity forms when there is a calculation  // docs/207: and daylight / ventilation when rooms have a kind
     draw::Table table = scheduleTable(document, which);
     if (!tableHasContent(table, which)) continue;
     if (spec.tablesWithPlan) {

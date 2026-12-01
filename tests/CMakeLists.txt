@@ -72,6 +72,7 @@ add_executable(sbr_core_tests
   test_ground_zones.cpp
   test_ventilation_basis.cpp
   test_ventilation_vent2.cpp
+  test_ventilation_calc.cpp
   test_energy_shading_rooms.cpp
   test_example_f.cpp
   test_closing_faces.cpp
@@ -179,6 +180,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_ventilation_vent2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_ventilation_vent2 COMMAND sbr_ventilation_vent2_gui_tests)
   set_tests_properties(gui_ventilation_vent2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_ventilation_calc_gui_tests test_ventilation_calc_gui.cpp)  # A2-6 (docs/lanes/vent3.md)
+  set_target_properties(sbr_ventilation_calc_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_ventilation_calc_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_ventilation_calc COMMAND sbr_ventilation_calc_gui_tests)
+  set_tests_properties(gui_ventilation_calc PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_gui_tests test_gui.cpp ${PROJECT_SOURCE_DIR}/src/app/branding.qrc
                                ${PROJECT_SOURCE_DIR}/assets/materials/builtin/integration/materials.qrc)
   set_target_properties(sbr_gui_tests PROPERTIES AUTOMOC ON AUTORCC ON)

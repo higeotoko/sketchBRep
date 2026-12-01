@@ -23,6 +23,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FoundationGround.h"
@@ -507,6 +508,17 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
       for (const auto& t : c.targets) ids << QString::fromStdString(t);
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("こんろ・フードを選ぶ"), Action::SelectObjects, c.attention, ids.join(QLatin1Char('\n'))});
+      continue;
+    }
+    // A2-6 (docs/lanes/vent3.md): the calculation's row opens its screen for the first unit to look at (or the first one).
+    if (stage == 3 && c.item == "給気・排気能力の計算書") {
+      std::string room = c.targets.empty() ? std::string() : c.targets.front();
+      if (room.empty())
+        for (const auto& u : doc::ventilationCapacityCalcs(document_))
+          if (room.empty() && !u.rooms.empty()) room = u.rooms.front();
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("計算書を開く"), room.empty() ? Action::None : Action::VentilationCalc, c.attention,
+                       QString::fromStdString(room)});
       continue;
     }
     // docs/367 (U2): the devices' rows put the device tool in hand, with their kind.

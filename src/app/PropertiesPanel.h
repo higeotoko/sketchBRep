@@ -95,6 +95,7 @@ class PropertiesPanel : public QWidget {
   // its 真壁造 condition (no_boards / wood_frames) and 令第20条の3's kitchen / other; empty: not given.
   void roomVentilationRouteEdited(const doc::ObjectId& id, const QString& route, double openM2, const QString& shinkabe,
                                   const QString& fireRoom);
+  void ventilationCalcRequested(const doc::ObjectId& id);  // A2-6 (docs/lanes/vent3.md): 換気能力の計算の画面
   // docs/215: the insulation of the selected walls / slabs / roofs, and an opening's performance,
   // asked for in their dialogs.
   void insulationRequested();

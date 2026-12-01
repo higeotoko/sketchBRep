@@ -12,6 +12,7 @@ add_library(sbr_ui STATIC
   StructureInputsDialog.cpp
   FoundationDialog.cpp
   SiteDrainageDialog.cpp
+  VentilationCalcDialog.cpp
   FoundationSupportsDialog.cpp FoundationSupportsDialog.h
   FrameCheckPanel.cpp FrameCheckPanel.h
   StructureDiagnosticsPanel.cpp StructureDiagnosticsPanel.h
