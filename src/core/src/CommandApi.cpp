@@ -322,6 +322,7 @@ json roofJson(const doc::RoofInfo& r) {
               {"ridge", r.spec.ridge}, {"fall", {r.spec.fallX, r.spec.fallY}}, {"gable_sides", r.spec.gableSides}, {"sides", sides}, {"wall_sides", r.spec.wallSides}, {"plan_area", r.planArea / 1e6},
               {"slope_area", r.slopeArea / 1e6}, {"ridge_height", r.ridgeHeight}, {"eave_height", r.eaveHeight},
               {"parts", r.parts}, {"level", r.level}};
+  if (!r.joins.empty()) out["joined_with"] = r.joins;  // C1-1: roofs it meets (join_roofs)
   if (!r.spec.holes.empty()) {  // C1-1: roof all round an upper storey
     json holes = json::array();
     for (const auto& hole : r.spec.holes) {
@@ -2613,6 +2614,24 @@ const std::vector<CommandDef>& commands() {
            roofs.push_back(one);
          }
          return json{{"roofs", roofs}};
+       }},
+      {"join_roofs",
+       "Roofs that run into each other (ridges at different heights, a lower wing into a higher roof's slope, an eave "
+       "that would pass through a lower roof) are joined: each becomes the roof its sizes make without what is hidden "
+       "under the others, so their faces meet (valleys) and none passes through another; where two slabs cross, that "
+       "stretch stays with the higher roof. 'ids': the roofs; one id: with every roof whose slab passes through its "
+       "own. They stay roofs (change_roof, move: joined again; 'joined_with' in roof_info; plan_area / slope_area stay "
+       "those of the whole roof). A roof only under another's eave is not changed. Returns 'roofs' (ids). Refused "
+       "when they do not run into each other or one would lose everything. One undo step. 'release': true takes "
+       "the joins of 'ids' away (whole roofs again).",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "release": {"type": "boolean"}},
+               "required": ["ids"]}),
+       [](doc::Modeler& m, const json& a) {
+         if (a.value("release", false)) {
+           must(m.releaseRoofJoins(ids(a, "ids")));
+           return json{{"roofs", json::array()}};
+         }
+         return json{{"roofs", must(m.joinRoofs(ids(a, "ids")))}};
        }},
       {"create_stair",
        "A stair along 'path': its walking line in plan ([x, y] or \"X1/Y1\" points), the middle of its width, from "

@@ -405,6 +405,7 @@ class GuiPhase1 : public QObject {
   void roomToolPlacesARoomWhoseAreaFollowsTheWalls();
   void roofToolDrawsARoofWhoseSizesAreChangedInThePanel();
   void lowerRoofIsCutByTheUpperStoreyFromThePanel();
+  void roofsRunningIntoEachOtherAreJoinedFromThePanel();
   void ifcExportWritesTheBuildingAndSaysWhatItLeftOut();
   void stairToolDrawsAStairWithWindersAndOpensTheFloor();
   void oneStoreyShownIn3d();
@@ -15571,6 +15572,69 @@ void GuiPhase1::lowerRoofIsCutByTheUpperStoreyFromThePanel() {
   QTRY_VERIFY(m.roofInfo(roof)->spec.holes.empty());
   QCOMPARE(m.history().undoCount(),middle+2);
   QVERIFY(std::abs(m.roofInfo(roof)->planArea-planBefore)<5.0);
+}
+
+// C1-1 (docs/lanes/roof.md): a lower wing's roof that runs into a higher roof's slope is joined to
+// it from its properties ("当たる屋根と取り合わせる"), stays joined when changed, and is released there.
+void GuiPhase1::roofsRunningIntoEachOtherAreJoinedFromThePanel() {
+  Fixture f;QVERIFY(f.setUp(5000,1000));auto& m=f.window.modeler();
+  api::CommandApi api(m);
+  auto make=[&](nlohmann::json outline,double height){
+    const auto r=nlohmann::json::parse(api.execute(nlohmann::json{{"command","create_roof"},{"args",{{"outline",outline},{"kind","gable"},{"height",height}}}}.dump()));
+    return r["ok"].get<bool>()?r["result"]["id"].get<std::string>():std::string();
+  };
+  const doc::ObjectId main=make({{0,0},{10000,0},{10000,6000},{0,6000}},5600);
+  const doc::ObjectId alone=make({{30000,0},{36000,0},{36000,5000},{30000,5000}},3000);
+  QVERIFY(!main.empty()&&!alone.empty());
+  auto volume=[&](const doc::ObjectId& id){return geom::volume(m.document().worldShape(*m.document().find(id)));};
+  auto button=[&](const doc::ObjectId& id,const char* name){
+    f.window.setSelection({id});
+    QApplication::processEvents();
+    return f.window.findChild<QPushButton*>(QLatin1String(name));
+  };
+  // No roof runs into it: said, nothing changes.
+  const auto before=m.history().undoCount();
+  QVERIFY(button(alone,"roofJoin"));
+  QVERIFY(!f.window.findChild<QPushButton*>(QStringLiteral("roofReleaseJoins")));
+  button(alone,"roofJoin")->click();
+  QTRY_VERIFY(f.window.lastError().contains(QStringLiteral("当たっている")));
+  f.window.clearLastError();
+  QCOMPARE(m.history().undoCount(),before);
+  // The wing's roof, lower, drawn up to under the main roof's ridge.
+  const doc::ObjectId wing=make({{3000,-4000},{7000,-4000},{7000,3000},{3000,3000}},5000);
+  QVERIFY(!wing.empty());
+  const double mainWhole=volume(main),wingWhole=volume(wing);
+  const auto drawn=m.history().undoCount();
+  QVERIFY(button(wing,"roofJoin"));
+  button(wing,"roofJoin")->click();
+  QTRY_COMPARE(m.roofInfo(wing)->joins.size(),std::size_t(1));
+  QVERIFY2(f.window.lastError().isEmpty(),qPrintable(f.window.lastError()));
+  QCOMPARE(m.history().undoCount(),drawn+1);
+  QVERIFY(volume(wing)<wingWhole-1.0);
+  QVERIFY(volume(main)<mainWhole-1.0);
+  QVERIFY(f.window.statusText().contains(QStringLiteral("取り合わせました")));
+  // Both roofs' panels say so; changed in the panel, the wing is joined again.
+  f.window.setSelection({main});
+  QApplication::processEvents();
+  auto* joins=f.window.findChild<QLabel*>(QStringLiteral("roofJoins"));QVERIFY(joins);
+  QVERIFY(joins->text().contains(QStringLiteral("1")));
+  const double joinedWing=volume(wing);
+  geom::RoofSpec spec=m.roofInfo(wing)->spec;spec.height=5200;
+  QVERIFY(m.changeRoof(wing,spec));
+  QVERIFY(std::abs(volume(wing)-joinedWing)>1.0);
+  QVERIFY(volume(wing)<wingWhole-1.0);
+  QCOMPARE(m.roofInfo(wing)->joins.size(),std::size_t(1));
+  QVERIFY(m.undo());
+  // Released from the main roof's panel: both whole again, one step.
+  QVERIFY(button(main,"roofReleaseJoins"));
+  button(main,"roofReleaseJoins")->click();
+  QTRY_VERIFY(m.roofInfo(main)->joins.empty());
+  QCOMPARE(m.history().undoCount(),drawn+2);
+  QVERIFY(std::abs(volume(main)-mainWhole)<1.0);
+  QVERIFY(std::abs(volume(wing)-wingWhole)<1.0);
+  f.window.setSelection({wing});
+  QApplication::processEvents();
+  QVERIFY(!f.window.findChild<QLabel*>(QStringLiteral("roofJoins")));
 }
 
 // docs/90 G-13: File > Export writes an IFC file; the status says what went in, and what was

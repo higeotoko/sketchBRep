@@ -800,6 +800,20 @@ void MainWindow::buildUi() {
                 refreshPanels();
                 return;
               }
+              if (key == QStringLiteral("join_roofs")) {  // C1-1: roofs that run into each other
+                const auto joined = modeler_.joinRoofs({id});
+                if (!joined) reportError(tr("屋根を取り合わせられません: %1").arg(userMessage(QString::fromStdString(joined.error()))));
+                else setStatus(tr("当たっている屋根 %1 つを取り合わせました。屋根を動かす・変えると取り合わせ直します（Ctrl+Z で戻せます）").arg(joined->size()));
+                refreshPanels();
+                return;
+              }
+              if (key == QStringLiteral("release_roof_joins")) {
+                if (const Status released = modeler_.releaseRoofJoins({id}); !released)
+                  reportError(tr("屋根の取り合わせを外せません: %1").arg(userMessage(QString::fromStdString(released.message()))));
+                else setStatus(tr("屋根の取り合わせを外しました。寸法どおりの屋根に戻りました（Ctrl+Z で戻せます）"));
+                refreshPanels();
+                return;
+              }
               const auto info = modeler_.roofInfo(id);
               if (!info) {
                 reportError(tr("屋根を変更できません: %1").arg(userMessage(QString::fromStdString(info.error()))));

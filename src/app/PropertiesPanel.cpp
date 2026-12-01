@@ -458,6 +458,37 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         }
         form_->addRow(tr("上の階との取り合い"), line);
       }
+      {
+        // C1-1: roofs that run into each other (ridges at different heights, a wing into a slope).
+        auto* line = new QWidget;
+        auto* box = new QHBoxLayout(line);
+        box->setContentsMargins(0, 0, 0, 0);
+        auto* join = new QPushButton(tr("当たる屋根と取り合わせる"));
+        join->setObjectName(QStringLiteral("roofJoin"));
+        join->setToolTip(tr("この屋根と、高さの違うほかの屋根（棟違い、屋根面に当たって来る低い翼の屋根）が当たっている時に、"
+                            "ほかの屋根の建物の中に入った部分を無くして、面どうしを取り合わせます（谷ができます）。"
+                            "屋根の寸法はそのままで、屋根を動かす・変えると取り合わせ直します。"
+                            "軒の下を通るだけの屋根は変わりません（Ctrl+Z で戻せます）"));
+        join->setEnabled(!o->locked);
+        connect(join, &QPushButton::clicked, this, [this, id] { emit roofEdited(id, QStringLiteral("join_roofs"), 0.0, QString()); });
+        box->addWidget(join);
+        if (!roof->joins.empty()) {
+          QStringList names;
+          for (const doc::ObjectId& other : roof->joins)
+            if (const doc::Object* partner = modeler.document().find(other)) names << QString::fromStdString(partner->name);
+          auto* joined = new QLabel(tr("取り合い %1").arg(roof->joins.size()));
+          joined->setObjectName(QStringLiteral("roofJoins"));
+          joined->setToolTip(tr("取り合わせてある屋根：%1").arg(names.join(QStringLiteral("、"))));
+          auto* release = new QPushButton(tr("外す"));
+          release->setObjectName(QStringLiteral("roofReleaseJoins"));
+          release->setToolTip(tr("取り合わせをやめて、寸法どおりの屋根に戻します（相手の屋根も）"));
+          release->setEnabled(!o->locked);
+          connect(release, &QPushButton::clicked, this, [this, id] { emit roofEdited(id, QStringLiteral("release_roof_joins"), 0.0, QString()); });
+          box->addWidget(joined);
+          box->addWidget(release);
+        }
+        form_->addRow(tr("ほかの屋根との取り合い"), line);
+      }
       addTypeRow(this, form_, modeler, *o, tr("勾配・厚さ・軒の出・けらばの出"));
       auto row = [&](const QString& label, const QString& text, const char* name) {
         auto* value = new QLabel(text);
