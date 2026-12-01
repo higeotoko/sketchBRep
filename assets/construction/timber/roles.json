@@ -23,7 +23,8 @@
         "TIMBER-90x90",
         "TIMBER-105x105"
       ],
-      "note": ""
+      "note": "",
+      "joint_at": "past_support"
     },
     "floor_post": {
       "name": "床束",
@@ -142,7 +143,8 @@
         "TIMBER-120x360",
         "TIMBER-120x390"
       ],
-      "note": "幅は柱と同じ。せい240は形を作る仮の値。スパンから自動決定しない。"
+      "note": "幅は柱と同じ。せい240は形を作る仮の値。スパンから自動決定しない。",
+      "joint_at": "past_support"
     },
     "eave_beam": {
       "name": "桁",
@@ -200,7 +202,8 @@
         "TIMBER-120x360",
         "TIMBER-120x390"
       ],
-      "note": "幅は柱と同じ。せい240は形を作る仮の値。スパンから自動決定しない。"
+      "note": "幅は柱と同じ。せい240は形を作る仮の値。スパンから自動決定しない。",
+      "joint_at": "past_support"
     },
     "horizontal_brace": {
       "name": "火打梁",
@@ -239,7 +242,8 @@
         "TIMBER-105x105",
         "TIMBER-120x120"
       ],
-      "note": ""
+      "note": "",
+      "joint_at": "past_support"
     },
     "ridge": {
       "name": "棟木",
@@ -249,7 +253,8 @@
         "TIMBER-105x105",
         "TIMBER-120x120"
       ],
-      "note": ""
+      "note": "",
+      "joint_at": "past_support"
     },
     "rafter": {
       "name": "垂木",
