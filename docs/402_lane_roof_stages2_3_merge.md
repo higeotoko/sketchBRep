@@ -57,4 +57,4 @@
 
 ## Linux CI
 
-- （push の後に書く）
+- run 46767053364（901abe7。レーン roof の第 2・3 段を入れた後）：1030 本全部パス。手元で全部を流した時だけ落ちた `deleteLooseFaceKeepsItsOutline` も、ここでは通った。
