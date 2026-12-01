@@ -6267,6 +6267,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     std::vector<draw::Table> beside;  // tables on the same sheet (docs/131)
     std::optional<draw::View> made;   // docs/233: a drawing made here (the vicinity map), at its own scale
     double scale = 0.0;
+    bool groundTableApart = false;    // docs/378: the site ground table (地盤面算出表) on a sheet of its own
   };
   std::vector<Planned> planned;
   // Plans: one per storey (levels at one height are one storey: the "...FL" one).
@@ -6707,37 +6708,56 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     if (p.made) {  // docs/233
       if (!fixedPaper) sheetSpec.paper = "auto";
       named = *p.made;
-    } else if (p.view) {
+    }
+    // A view made for its scale: the words placed and the hatching drawn for that paper scale (docs/219).
+    const auto viewAt = [&](double scale) -> std::optional<draw::View> {
       draw::ViewSpec hatched = *p.view;
-      hatched.hatchScale = hatched.insulation ? 0.0 : spec.scale;  // docs/173 (docs/216: not under the insulation marks)
-      hatched.paperScale = spec.scale;  // docs/219
+      hatched.hatchScale = hatched.insulation ? 0.0 : scale;  // docs/173 (docs/216: not under the insulation marks)
+      hatched.paperScale = scale;  // docs/219
       const auto view = draw::makeView(document, hatched);
       if (!view) {
         out.notes.push_back(p.name + ": " + view.error());
-        continue;
+        return std::nullopt;
       }
       // The drawing's own name in its caption; the sheet's (with its tables) in the title block.
-      named = *view;
-      named->spec.title = p.view->title;
+      draw::View v = *view;
+      v.spec.title = p.view->title;
+      if (planned[pi].groundTableApart) v.siteGroundTable.reset();
+      return v;
+    };
+    if (p.view) {
+      named = viewAt(spec.scale);
+      if (!named) continue;
     }
     if (named) {
       laid = draw::layoutSheetWithTables(*named, p.beside, sheetSpec);
-      // docs/378: the tables beside it to sheets of their own, right after it.
-      if (fixedPaper && laid && laid->overflows && !p.beside.empty()) {
+      // docs/378: the tables beside it (and the site ground table drawn with it) to sheets of their own, right after it.
+      if (fixedPaper && laid && laid->overflows && (!p.beside.empty() || named->siteGroundTable)) {
         std::vector<Planned> moved;
+        if (named->siteGroundTable) {
+          moved.push_back({named->siteGroundTable->title, std::nullopt, *named->siteGroundTable, {}});
+          named->siteGroundTable.reset();
+          planned[pi].groundTableApart = true;
+        }
         for (const draw::Table& t : p.beside) moved.push_back({t.title, std::nullopt, t, {}});
         planned[pi].beside.clear();
         planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(pi) + 1, moved.begin(), moved.end());
         laid = draw::layoutSheetWithTables(*named, {}, sheetSpec);
       }
-      // docs/378: a drawing that still runs off at the next smaller scale.
+      // docs/378: a drawing that still runs off, at the next smaller scale: made again for it, so its words are
+      // placed where they are clear at that scale.
       const double base = sheetSpec.scale;
       for (double step : {1.5, 2.0, 3.0}) {
         if (!fixedPaper || !laid || !laid->overflows) break;
         sheetSpec.scale = base * step;
         planned[pi].scale = sheetSpec.scale;
+        if (p.view) {
+          named = viewAt(sheetSpec.scale);
+          if (!named) break;
+        }
         laid = draw::layoutSheetWithTables(*named, planned[pi].beside, sheetSpec);
       }
+      if (!named) continue;
     } else if (p.table) {
       if (!fixedPaper) sheetSpec.paper = "auto";
       laid = draw::tableSheet(*p.table, sheetSpec);
@@ -6808,6 +6828,10 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       draw::ViewSpec viewSpec = *p->view;
       viewSpec.hatchScale = viewSpec.insulation ? 0.0 : spec.scale;  // docs/173 (docs/216: not under the insulation marks)
       viewSpec.paperScale = spec.scale;  // docs/219
+      if (p->scale > 0) {  // docs/378: a drawing put at a smaller scale to fit
+        viewSpec.paperScale = p->scale;
+        if (!viewSpec.insulation) viewSpec.hatchScale = p->scale;
+      }
       // Plans: where the sections are cut, with their sheet numbers.
       if (viewSpec.kind == draw::ViewKind::Plan) {
         for (const Cut& c : cuts)
@@ -6824,6 +6848,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       if (view) {
         draw::View named = *view;
         named.spec.title = p->view->title;
+        if (p->groundTableApart) named.siteGroundTable.reset();  // docs/378
         if (viewSpec.kind == draw::ViewKind::Plan) northOf[i] = view->trueNorth;
         // docs/145: a section names the plan sheets it is marked on (where it is cut). docs/355: the floor plans
         // (平面図) only: with the bracing and insulation plans too, six sheets ran the title off the frame.
