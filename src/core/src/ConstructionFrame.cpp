@@ -264,6 +264,11 @@ struct Plan {
   std::set<std::array<int, 4>> innerSills;
   // Keys of the hand-edited pieces kept on regeneration (generateFrame sets them before build()).
   std::set<std::string> keptKeys;
+  // The kinds (roles) of those kept pieces, by key: a kept first-storey column column/i/j/1 keeps its point a
+  // through column or a 管柱 as it was (lane through-columns).
+  std::map<std::string, std::string> keptKinds;
+  // Lane through-columns: the grid points of the through columns (通し柱), decided by inputs.through_columns.
+  std::set<std::pair<int, int>> throughPoints;
 
   Plan(const Modeler& m, const json& args, std::string frameName, bool replacing = false)
       : modeler(m),
@@ -602,11 +607,70 @@ struct Plan {
                0, std::nullopt, roll);
       }
   }
+  std::string pointName(int i, int j) const { return grid.x[i].name + grid.y[j].name; }
+  // Lane through-columns: which columns of a 2-storey frame are through columns (通し柱), inputs.through_columns:
+  // - "perimeter" (the default, as before; docs/52 §5 手順2): every column on the second floor's outline;
+  // - "corners": the four corners of the second floor only;
+  // - [[i, j], ...]: the designer's grid points, each on the second floor's outline (inside it the second-floor
+  //   beams cross the point at the rim's height; a through column there is not generated).
+  // A column on the second floor that is not one is a pair of 管柱 (column/i/j/1, /2), and the 胴差 goes on over
+  // it (ring(): a run is cut only at a through column). 建築基準法施行令 第43条第5項 (e-Gov, read 2026-12-01):
+  // 階数が二以上の建築物における隅柱又はこれに準ずる柱は通し柱; ただし書: unless the joint is reinforced to the
+  // same strength as a through column. A corner of the second floor left out warns, the reinforcement and which
+  // columns are "like a corner column" (準ずる柱) are not evaluated; the frame is still made (no structural rule
+  // stops ordinary modelling). A kept hand-edited first-storey column keeps its point as it was.
+  void throughColumns() {
+    throughPoints.clear();
+    const json spec = inputs.value("through_columns", json("perimeter"));
+    if (storeys != 2) return;
+    if (spec.is_string() && spec.get<std::string>() == "perimeter") {
+      for (int i = upper.x0; i <= upper.x1; ++i)
+        for (int j = upper.y0; j <= upper.y1; ++j)
+          if (upper.boundary(i, j)) throughPoints.emplace(i, j);
+    } else if (spec.is_string() && spec.get<std::string>() == "corners") {
+      for (int i : {upper.x0, upper.x1})
+        for (int j : {upper.y0, upper.y1}) throughPoints.emplace(i, j);
+    } else {
+      need(spec.is_array(), "through_columns must be perimeter, corners or a list of [i, j] grid points");
+      for (const auto& node : spec) {
+        need(node.is_array() && node.size() == 2 && node[0].is_number_integer() && node[1].is_number_integer(),
+             "through_columns needs grid index pairs [i, j]");
+        const int i = node[0], j = node[1];
+        need(upper.boundary(i, j), "A through column must be on the second floor's outline");
+        throughPoints.emplace(i, j);
+      }
+    }
+    for (int i = upper.x0; i <= upper.x1; ++i)
+      for (int j = upper.y0; j <= upper.y1; ++j) {
+        const auto kept = keptKinds.find("column/" + std::to_string(i) + "/" + std::to_string(j) + "/1");
+        if (kept == keptKinds.end() || (kept->second != "column" && kept->second != "through_column")) continue;
+        const bool was = kept->second == "through_column";
+        if (was == static_cast<bool>(throughPoints.count({i, j}))) continue;
+        if (was)
+          throughPoints.emplace(i, j);
+        else
+          throughPoints.erase({i, j});
+        warnings.push_back("手で直した柱 " + kept->first + "（" + pointName(i, j) + "）を残したため、そこは" +
+                           (was ? "通し柱" : "管柱") + "のままにしました（through_columns の指定と違います）。");
+      }
+    std::string missing;
+    for (int i : {upper.x0, upper.x1})
+      for (int j : {upper.y0, upper.y1})
+        if (!throughPoints.count({i, j})) missing += (missing.empty() ? "" : "・") + pointName(i, j);
+    if (!missing.empty())
+      warnings.push_back("令第43条第5項：2階の隅柱 " + missing +
+                         " が通し柱ではありません。同項ただし書き（接合部を通し柱と同等以上の耐力を有するように補強）"
+                         "による場合の補強は未評価です。");
+    if (!(spec.is_string() && spec.get<std::string>() == "perimeter"))
+      warnings.push_back("令第43条第5項の「隅柱に準ずる柱」に当たる柱があるかは未評価です（通し柱の指定: " +
+                         (spec.is_string() ? spec.get<std::string>() : std::string("一覧")) + "）。");
+  }
   void verticals() {
     std::set<std::pair<int, int>> points;
     for (int i = 0; i <= nx; ++i)
       for (int j = 0; j <= ny; ++j)
         if (full.boundary(i, j) || (storeys == 2 && upper.boundary(i, j))) points.emplace(i, j);
+    for (const auto& p : throughPoints) points.insert(p);
     for (const auto& node : inputs.value("columns", json::array())) {
       need(node.is_array() && node.size() == 2 && node[0].is_number_integer() && node[1].is_number_integer(),
            "columns needs grid index pairs");
@@ -616,7 +680,7 @@ struct Plan {
     }
     for (const auto& [i, j] : points) {
       const bool upperColumn = storeys == 2 && upper.contains(i, j);
-      const bool through = upperColumn && upper.boundary(i, j);
+      const bool through = upperColumn && throughPoints.count({i, j});
       const std::string key = "column/" + std::to_string(i) + "/" + std::to_string(j);
       const std::string end = storeys == 1 || through ? "eave_top" : "second_fl";
       const double ceiling =
@@ -671,7 +735,7 @@ struct Plan {
   }
   // A through column stands at (i, j) and goes past height z (a beam there frames into its side).
   bool throughColumnAt(int i, int j, double z) const {
-    return storeys == 2 && upper.boundary(i, j) && z < height("eave_top") - section("eave_beam").depth - 1e-6;
+    return throughPoints.count({i, j}) && z < height("eave_top") - section("eave_beam").depth - 1e-6;
   }
   // The members around a rectangle. One per grid bay, or (runs: lane rim-eave-runs, the 胴差・桁) one per side
   // from corner to corner, keyed by its two ends like a bay. A run goes on over the columns standing under it
@@ -1371,6 +1435,7 @@ struct Plan {
   void build() {
     prepareGrid();
     readOpenings();
+    throughColumns();
     verticals();
     floors();
     floorOpenings();
@@ -1639,6 +1704,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     json previous = json::object();
     std::set<ObjectId> dirty, keep, oldIds;
     std::set<std::string> skipKeys;
+    std::map<std::string, std::string> keptKinds;
     const bool preserve = args.value("on_modified", std::string("ask")) == "preserve";
     need(!args.contains("on_modified") || args.at("on_modified") == "ask" ||
              args.at("on_modified") == "preserve",
@@ -1702,7 +1768,11 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       for (const auto& id : keep) {
         const auto* o = document_.find(id);
         const auto it = o->attributes.find("frame_key");
-        if (it != o->attributes.end()) skipKeys.insert(it->second);
+        if (it != o->attributes.end()) {
+          skipKeys.insert(it->second);
+          const auto kind = o->attributes.find("kind");
+          if (kind != o->attributes.end()) keptKinds[it->second] = kind->second;
+        }
       }
       json inputs = previous.at("inputs");
       if (args.contains("inputs")) {
@@ -1748,6 +1818,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     }
     Plan plan(*this, args, name, oldRoot != nullptr);
     plan.keptKeys = skipKeys;
+    plan.keptKinds = keptKinds;
     plan.build();
     plan.openingConflicts(skipKeys);
     // After the columns left out in openings are gone: they are no support, and a beam framing in where one was
