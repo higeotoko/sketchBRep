@@ -64,7 +64,7 @@
 - 新しいテスト：コア 6 本パス。GUI `sbr_ventilation_basis_gui_tests` パス（`sbr.py test gui` は `sbr_gui_tests.exe` しか流さないので、DLL の場所を `env_with_dlls()` で付けて直接流した）。
 - 既存の GUI：`test gui --match "schedulesAreReadFromTheModel|[Vv]entilation|[Pp]ermit"` 8 本パス（室のプロパティの換気の欄を使う物を含む）。
 - コア全件：966 本中 957 パス・8 スキップ・1 落ち。落ちたのは `GoldenSheets.TheDrawingSetSaysWhatItSaidBefore`（A-18 開口部仕様表の「U≦4.7」）で、このレーンの元（bd99c2e）の golden が古かったため。作業ブランチ 10ca9c0（golden を直したコミット）をレーンに取り込み（`git merge`）、GoldenSheets と VentilationBasis を流し直して 7 本パス。
-- レーンの CI：（push の後に書く）
+- レーンの CI：run 46636375264（`lane/vent`、コミット 620190a の push）linux **success**（windows は skipped、いつもどおり）。
 
 ## まとめ役へ
 
