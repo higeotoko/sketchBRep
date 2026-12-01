@@ -5283,6 +5283,10 @@ TEST(PermitIntake, KindsOfDocumentsAndTheFee) {
   // The fee: not asked for; then the work kind not given; then a new building of 96 ㎡.
   EXPECT_EQ(r["fee"]["state"], "未選択");
   EXPECT_FALSE(r["fee"].contains("fee_yen"));
+  // docs/390: no region found (no 地名地番, no height district): the fee is not worked out.
+  r = ok("permit_intake_review", {{"whole_floor_for_fee", true}});
+  EXPECT_EQ(r["fee"]["state"], "地域データ無し（未確認）");
+  ASSERT_TRUE(modeler.setProjectOutline({{"address", "横浜市架空区1-2-3"}}));
   r = ok("permit_intake_review", {{"whole_floor_for_fee", true}});
   EXPECT_EQ(r["fee"]["state"], "工事種別を確認");
   ASSERT_TRUE(modeler.setProjectOutline({{"work_kind", "new"}}));
@@ -6228,4 +6232,40 @@ TEST_F(Schedules, RegionDataNamesAndSources) {
   const sbr::doc::Region* yokohama = sbr::doc::regionById("jp-14100");
   ASSERT_NE(yokohama, nullptr);
   EXPECT_EQ(yokohama->heightDistrictSource.citation, "横浜市「最高限高度地区の概要と取扱い」令和8年4月版");
+}
+
+// docs/390 (A10-2): the 地域のデータ row and the choice in the project outline.
+TEST_F(Schedules, RegionChoiceRowAndFee) {
+  const auto row = [&] {
+    for (const auto& c : sbr::doc::permitSiteChecks(modeler.document()))
+      if (c.item == "地域のデータ") return c;
+    ADD_FAILURE() << "no region row";
+    return sbr::doc::PermitCheck{};
+  };
+  EXPECT_EQ(row().state, "地域データ無し（未確認）");
+  EXPECT_TRUE(row().attention);
+  EXPECT_NE(row().details.find("データのある地域：横浜市"), std::string::npos) << row().details;
+  // The outline row stays the last (the panel reads it).
+  EXPECT_EQ(sbr::doc::permitSiteChecks(modeler.document()).back().item, "計画概要の項目");
+  ok("set_project_outline", {{"items", {{"address", "神奈川県横浜市架空区1-2-3"}}}});
+  EXPECT_EQ(row().state, "自動");
+  EXPECT_FALSE(row().attention);
+  EXPECT_NE(row().details.find("横浜市（地名地番から）"), std::string::npos) << row().details;
+  EXPECT_NE(row().details.find("確認申請の手数料"), std::string::npos);
+  EXPECT_NE(row().details.find("2026-11-27 確認"), std::string::npos);
+  // "none": the person chose the national rules only, even with a Yokohama address.
+  ok("set_project_outline", {{"items", {{"region", "none"}}}});
+  EXPECT_EQ(sbr::doc::regionOf(modeler.document()), nullptr);
+  EXPECT_EQ(row().state, "地域データ無し（未確認）");
+  EXPECT_NE(row().details.find("使わない"), std::string::npos);
+  // A region chosen by hand wins over a non-matching address.
+  ok("set_project_outline", {{"items", {{"region", "jp-14100"}, {"address", "架空県架空市1-2-3"}}}});
+  EXPECT_EQ(row().state, "選択済み");
+  ASSERT_NE(sbr::doc::regionOf(modeler.document()), nullptr);
+  EXPECT_FALSE(call("set_project_outline", {{"items", {{"region", "jp-99999"}}}}).value("ok", true));
+  // The choices: every region, then none.
+  const auto choices = sbr::doc::regionOutlineChoices();
+  ASSERT_EQ(choices.size(), 2u);
+  EXPECT_EQ(choices.front().first, "jp-14100");
+  EXPECT_EQ(choices.back().first, "none");
 }

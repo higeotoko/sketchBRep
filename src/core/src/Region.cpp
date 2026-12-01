@@ -107,20 +107,45 @@ std::string heightDistrictsKnown() {
   return out;
 }
 
-const Region* regionOf(const Document& document) {
+RegionChoice regionChoiceOf(const Document& document) {
   const json outline = json::parse(document.settings().projectOutline, nullptr, false);
-  const std::string address = outline.is_object() && outline.contains("address") && outline.at("address").is_string()
-                                  ? outline.at("address").get<std::string>()
-                                  : std::string();
+  const auto text = [&](const char* key) {
+    return outline.is_object() && outline.contains(key) && outline.at(key).is_string() ? outline.at(key).get<std::string>()
+                                                                                       : std::string();
+  };
+  const std::string chosen = text("region");
+  if (chosen == "none") return {nullptr, "使わない（選択）"};
+  if (!chosen.empty())
+    if (const Region* r = regionById(chosen)) return {r, "選択"};
+  const std::string address = text("address");
   if (!address.empty()) {
     for (const Region& r : regions())
-      if (address.rfind(r.name, 0) == 0) return &r;
+      if (address.rfind(r.name, 0) == 0) return {&r, "地名地番から"};
     for (const Region& r : regions())
-      if (address.find(r.name) != std::string::npos) return &r;
+      if (address.find(r.name) != std::string::npos) return {&r, "地名地番から"};
   }
   const Region* byDistrict = nullptr;
-  if (heightDistrictByCode(siteHeightConditions(document).district, &byDistrict)) return byDistrict;
-  return nullptr;
+  if (heightDistrictByCode(siteHeightConditions(document).district, &byDistrict)) return {byDistrict, "高度地区から"};
+  return {nullptr, "該当なし"};
+}
+
+const Region* regionOf(const Document& document) { return regionChoiceOf(document).region; }
+
+std::vector<std::pair<std::string, std::string>> regionOutlineChoices() {
+  std::vector<std::pair<std::string, std::string>> out;
+  for (const Region& r : regions()) out.emplace_back(r.id, r.name);
+  out.emplace_back("none", "使わない（国の決まりだけ）");
+  return out;
+}
+
+int regionConfirmationFee(const Region& region, double squareMetres, std::string* bracket) {
+  if (!(squareMetres > 0)) return 0;
+  for (const RegionFeeBracket& b : region.confirmationFees)
+    if (!b.upToM2 || squareMetres <= *b.upToM2) {
+      if (bracket) *bracket = b.text;
+      return b.fee;
+    }
+  return 0;
 }
 
 }  // namespace sbr::doc

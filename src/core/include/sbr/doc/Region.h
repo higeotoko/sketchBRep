@@ -41,9 +41,20 @@ struct Region {
 // Every region with data (built into the program from assets/regions).
 const std::vector<Region>& regions();
 const Region* regionById(const std::string& id);
-// The region of the site: the first whose name the project outline's 地名地番 starts with (or holds); else the one
-// whose height district the site is given; else none (the national rules only).
+// docs/390 (A10-2): the region of the site and how it was found. The project outline's 地域のデータ ("region") is
+// the person's choice: a region's id, or "none" (the national rules only). Not given (the default): the first
+// region whose name the 地名地番 starts with (or holds); else the one whose height district the site is given; else
+// none.
+struct RegionChoice {
+  const Region* region = nullptr;
+  std::string how;  // 選択 / 地名地番から / 高度地区から / 使わない（選択） / 該当なし
+};
+RegionChoice regionChoiceOf(const Document& document);
 const Region* regionOf(const Document& document);
+// The choices of the project outline's 地域のデータ: every region's id and name, then "none".
+std::vector<std::pair<std::string, std::string>> regionOutlineChoices();
+// A region's confirmation fee for a floor area (m2), as its data gives it; 0 when it has none.
+int regionConfirmationFee(const Region& region, double squareMetres, std::string* bracket = nullptr);
 // A height district's rule by its code, in whichever region has it.
 const RegionHeightDistrict* heightDistrictByCode(const std::string& code, const Region** region = nullptr);
 // The height districts the data knows, for a message: e.g. 「横浜市の第1種〜第7種高度地区」.

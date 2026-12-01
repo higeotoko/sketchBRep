@@ -414,6 +414,9 @@ std::vector<PermitCheck> permitOutputChecks(const Document& document);
 // the daylight, ventilation and mechanical comparison, openings matched to no room) in short
 // form, and every stage 1-12 through one door.
 std::vector<PermitCheck> permitSiteChecks(const Document& document);
+// docs/390 (A10-2): stage 1's 地域のデータ row: the site's region, how it was found and what its data holds; with no
+// region, the regional rules are 未確認 (never a pass).
+PermitCheck regionCheck(const Document& document);
 std::vector<PermitCheck> permitRoomChecks(const Document& document);
 // docs/368 (A7): the rooms' rows of the Order read on e-Gov 2026-11-30: the 居室's ceiling height (令21条), the
 // interior finish of a room using fire below the top floor of a house (令128条の4第4項・第128条の5第6項), and

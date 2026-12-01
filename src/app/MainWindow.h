@@ -90,7 +90,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   HelpWindow* helpWindow() const { return help_; }
   // File > 2D drawings: plans, sections, elevations as PDF / DXF / JWW (docs/50).
   void showDrawingDialog();
-  void showProjectOutlineDialog();
+  // docs/390: `focusKey` (an item's key, e.g. "region") opens its tab with the cursor in it.
+  void showProjectOutlineDialog(const QString& focusKey = {});
   void showPermitSubmission();
   void showEnergyRouteDialog();
   void showEquipmentDialog();  // docs/226

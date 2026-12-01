@@ -136,6 +136,7 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
   const auto openedAt = document.sequence();
   table->setRowCount(items.size());
   QString folder, feeArea, feeYen, feeNote;
+  bool feeNoRegion = false;  // docs/390: the site's region has no fee data (地域データ無し（未確認）)
   const auto isNewBuilding = [&] {
     const auto outline = doc::projectOutline(document);
     const auto kind = outline.find("work_kind");
@@ -162,6 +163,7 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
       if (item.feeWorksheet) model = !feeScope->isEnabled() ? tr("工事種別・申請部分を確認")
           : !feeScope->isChecked() ? tr("単一棟の申請範囲を確認")
           : feeArea.isEmpty() ? tr("床面積の根拠を確認")
+                             : feeNoRegion ? tr("申請部分 %1・手数料は地域データ無し（未確認）").arg(feeArea)
                              : feeYen.isEmpty() ? tr("申請部分 %1（候補）").arg(feeArea)
                                                 : tr("申請部分 %1・手数料 %2円（候補）").arg(feeArea, feeYen);
       QString delivery = folder.isEmpty() ? tr("未照合") :
@@ -183,11 +185,15 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
     feeArea.clear();
     feeYen.clear();
     feeNote.clear();
+    feeNoRegion = false;
     if (feeScope->isEnabled() && feeScope->isChecked()) {
       const auto area = doc::areaTable(document);
       if (hasApplicationFloorArea(area)) feeArea = permitSquareMetres(area.legalTotal);
       const auto fee = doc::yokohamaIntakeReview(document, nullptr, {}, true).fee;
       if (fee.known && fee.state == "候補") feeYen = QLocale(QLocale::Japanese).toString(fee.fee);
+      feeNoRegion = fee.state == "地域データ無し（未確認）";
+      if (feeNoRegion)
+        feeNote = tr("敷地の地域に手数料のデータがありません。地名地番を入れるか、計画概要の「地域のデータ」で地域を選びます");
       if (fee.known)
         feeNote = tr("%1（%2）。%3").arg(QString::fromStdString(fee.bracket), QString::fromStdString(fee.state),
                                          QString::fromStdString(fee.note));

@@ -261,6 +261,12 @@ void PermitWorkflowPanel::readSiteChecks() {
                        translated("排水・擁壁を入力"), Action::SiteDrainage, drainage.attention});
     }
   }
+  // docs/390 (A10-2): the site's region: the button opens the project outline at 地域のデータ.
+  {
+    const auto c = doc::regionCheck(document_);
+    rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                     translated("地域を選ぶ"), Action::Outline, c.attention, QStringLiteral("region")});
+  }
   // docs/214: the project's items that are not in the model.
   {
     const auto checks = doc::permitSiteChecks(document_);

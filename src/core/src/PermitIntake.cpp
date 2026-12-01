@@ -143,15 +143,8 @@ bool applicationFloorAreaKnown(const AreaTable& area) {
 }
 
 int yokohamaConfirmationFee(double squareMetres, std::string* bracket) {
-  if (!(squareMetres > 0)) return 0;
   const Region* region = regionById("jp-14100");
-  if (!region) return 0;
-  for (const RegionFeeBracket& b : region->confirmationFees)
-    if (!b.upToM2 || squareMetres <= *b.upToM2) {
-      if (bracket) *bracket = b.text;
-      return b.fee;
-    }
-  return 0;
+  return region ? regionConfirmationFee(*region, squareMetres, bracket) : 0;
 }
 
 IntakeReview yokohamaIntakeReview(const Document& document, const DrawingSet* set, const std::string& setError,
@@ -272,8 +265,11 @@ IntakeReview yokohamaIntakeReview(const Document& document, const DrawingSet* se
   fee.note = "様式3（2026-10-29 掲載）の面積区分の表から。法第6条の3第1項ただし書の審査の加算（②）は含めない。"
              "横浜市の手数料のページ（最終更新 2026-09-30、令和7年4月1日改正の表）と12区分すべて一致することを確かめた"
              "（2026-11-27）。手数料条例の本文そのものとは照合していない";
+  const Region* region = regionOf(document);  // docs/390: the site's region's fees
   if (!wholeFloorForFee) {
     fee.state = "未選択";
+  } else if (!region || region->confirmationFees.empty()) {
+    fee.state = "地域データ無し（未確認）";
   } else if (value("work_kind") != "new") {
     fee.state = "工事種別を確認";
   } else {
@@ -284,9 +280,9 @@ IntakeReview yokohamaIntakeReview(const Document& document, const DrawingSet* se
       const double raw = area.legalTotal / 1e6;
       fee.area = std::round(raw * 100.0) / 100.0;
       fee.known = true;
-      fee.fee = yokohamaConfirmationFee(fee.area, &fee.bracket);
+      fee.fee = regionConfirmationFee(*region, fee.area, &fee.bracket);
       std::string rawBracket;
-      yokohamaConfirmationFee(raw, &rawBracket);
+      regionConfirmationFee(*region, raw, &rawBracket);
       fee.state = rawBracket == fee.bracket ? "候補" : "区分の境界を確認";
     }
   }

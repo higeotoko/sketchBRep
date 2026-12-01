@@ -1321,7 +1321,7 @@ void MainWindow::buildMenus() {
   })->setObjectName(QStringLiteral("permitWordForms"));
   site->addAction(tr("横浜市の提出図書を照合..."), this, &MainWindow::showPermitSubmission)
       ->setObjectName(QStringLiteral("permitSubmissionAction"));
-  site->addAction(tr("計画概要の項目..."), this, &MainWindow::showProjectOutlineDialog)
+  site->addAction(tr("計画概要の項目..."), this, [this] { showProjectOutlineDialog(); })
       ->setObjectName(QStringLiteral("projectOutlineAction"));
   // docs/215: the energy route and region (docs/210).
   site->addAction(tr("省エネの適用ルート・地域..."), this, &MainWindow::showEnergyRouteDialog)
@@ -8053,7 +8053,10 @@ void MainWindow::showPermitWorkflow() {
       case Action::Boundary: trigger("setSiteBoundaryAction"); break;
       case Action::North: trigger("siteNorthByAngleAction"); break;
       case Action::Zone: trigger("siteZoneAction"); break;  // docs/206
-      case Action::Outline: trigger("projectOutlineAction"); break;  // docs/214
+      case Action::Outline:  // docs/214; docs/390: `target` an item to open at
+        if (target.isEmpty()) trigger("projectOutlineAction");
+        else showProjectOutlineDialog(target);
+        break;
       case Action::WordForms: trigger("permitWordForms"); break;
       case Action::Submission: trigger("permitSubmissionAction"); break;
       case Action::EnergyRoute: trigger("energyRouteAction"); break;  // docs/215
@@ -8120,7 +8123,7 @@ void MainWindow::showPermitWorkflow() {
 
 // docs/214: one line per item of the project outline; fixed lists as choices. OK gives what changed
 // as one undo step.
-void MainWindow::showProjectOutlineDialog() {
+void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("projectOutlineDialog"));
   dialog.setWindowTitle(tr("計画概要の項目"));
@@ -8153,7 +8156,8 @@ void MainWindow::showProjectOutlineDialog() {
     QWidget* editor = nullptr;
     if (!f.choices.empty()) {
       auto* box = new QComboBox;
-      box->addItem(tr("未入力"), QString());
+      // docs/390: 地域のデータ not given is found from the 地名地番.
+      box->addItem(f.key == "region" ? tr("地名地番から自動") : tr("未入力"), QString());
       for (const auto& [code, label] : f.choices) box->addItem(QString::fromStdString(label), QString::fromStdString(code));
       box->setCurrentIndex(std::max(0, box->findData(now)));
       editor = box;
@@ -8171,6 +8175,10 @@ void MainWindow::showProjectOutlineDialog() {
       if (f.key.compare(0, prefixes[i].size(), prefixes[i]) == 0) section = i + 1;
     sections[section]->addRow(QString::fromStdString(f.label), editor);
     editors.emplace_back(f.key, editor);
+    if (!focusKey.isEmpty() && focusKey == QString::fromStdString(f.key)) {
+      tabs->setCurrentIndex(section);
+      QTimer::singleShot(0, editor, [editor] { editor->setFocus(); });
+    }
   }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   layout->addWidget(buttons);

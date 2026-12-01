@@ -270,6 +270,7 @@ class GuiPhase1 : public QObject {
   void permitWorkflowAppliesDaylightFactors();
   void permitWorkflowMarksStagesAndAsksAgain();
   void projectOutlineDialogGivesTheItems();
+  void regionRowOpensTheOutlineAtTheRegion();
   void energyInputsInTheirDialogs();
   void equipmentInItsDialog();
   void vicinityMapFromCachedTiles();
@@ -1921,6 +1922,51 @@ void GuiPhase1::projectOutlineDialogGivesTheItems() {
   QCOMPARE(modeler.history().undoCount(), steps + 1);  // cancelled: nothing changed
 }
 
+// docs/390 (A10-2): stage 1's 地域のデータ row says 未確認 with no region; its button opens the project outline at
+// 地域のデータ (its tab, the cursor in it); choosing 横浜市 there makes the row 選択済み.
+void GuiPhase1::regionRowOpensTheOutlineAtTheRegion() {
+  Fixture f;
+  QVERIFY(f.setUp(4000, 3000));
+  auto& modeler = f.window.modeler();
+  f.window.findChild<QAction*>(QStringLiteral("permitWorkflowAction"))->trigger();
+  auto* dock = f.window.findChild<QDockWidget*>(QStringLiteral("permitWorkflowDock"));
+  QVERIFY(dock);
+  auto* phases = dock->findChild<QListWidget*>(QStringLiteral("permitWorkflowPhases"));
+  auto* checks = dock->findChild<QTreeWidget*>(QStringLiteral("permitWorkflowChecks"));
+  auto* edit = dock->findChild<QPushButton*>(QStringLiteral("permitWorkflowEdit"));
+  QVERIFY(phases && checks && edit);
+  phases->setCurrentRow(0);
+  const auto regionRow = [&]() -> QTreeWidgetItem* {
+    for (int i = 0; i < checks->topLevelItemCount(); ++i)
+      if (checks->topLevelItem(i)->text(0) == QStringLiteral("地域のデータ")) return checks->topLevelItem(i);
+    return nullptr;
+  };
+  QVERIFY(regionRow());
+  QCOMPARE(regionRow()->text(1), QStringLiteral("地域データ無し（未確認）"));
+  checks->setCurrentItem(regionRow());
+  QCOMPARE(edit->text(), QStringLiteral("地域を選ぶ"));
+  bool focused = false, autoFirst = false;
+  QTimer::singleShot(0, &f.window, [&] {
+    QTimer::singleShot(50, &f.window, [&] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog) return;
+      auto* box = dialog->findChild<QComboBox*>(QStringLiteral("projectOutline_region"));
+      if (!box) return dialog->reject();
+      focused = box->hasFocus() || QApplication::focusWidget() == box;
+      autoFirst = box->itemText(0) == QStringLiteral("地名地番から自動");
+      box->setCurrentIndex(box->findData(QStringLiteral("jp-14100")));
+      dialog->accept();
+    });
+  });
+  const auto steps = modeler.history().undoCount();
+  edit->click();
+  QTRY_COMPARE(modeler.history().undoCount(), steps + 1);
+  QVERIFY(focused);
+  QVERIFY(autoFirst);
+  QCOMPARE(QString::fromStdString(doc::projectOutline(modeler.document()).at("region")), QStringLiteral("jp-14100"));
+  QTRY_VERIFY(regionRow() && regionRow()->text(1) == QStringLiteral("選択済み"));
+}
+
 // docs/212: a person marks a stage as looked at; when the model changes its rows, the list and the
 // panel say 要再確認 with the rows that changed; the mark is renewed or taken away with the button.
 void GuiPhase1::permitWorkflowMarksStagesAndAsksAgain() {
@@ -1971,7 +2017,8 @@ void GuiPhase1::permitSubmissionReviewFindsModelAndFileCandidates() {
   Fixture f;
   QVERIFY(f.setUp());
   auto& modeler = f.window.modeler();
-  QVERIFY(modeler.setProjectOutline({{"work_kind", "new"}}));
+  // docs/390: the fee is the site's region's: a Yokohama 地名地番.
+  QVERIFY(modeler.setProjectOutline({{"work_kind", "new"}, {"address", "横浜市架空区1-2-3"}}));
   QVERIFY(modeler.setLevels({{"", "1FL", 0}}));
   api::CommandApi api(modeler);
   const auto wall = nlohmann::json::parse(api.execute(R"({"command":"create_wall","args":{"points":[

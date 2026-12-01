@@ -31,7 +31,7 @@ struct IntakeFee {
   // 申請部分の床面積 (申請書第三面 11 欄イ) when it can be read and the person said the whole floor
   // area of a single new building is the application part.
   bool known = false;
-  std::string state;     // 未選択 / 工事種別を確認 / 床面積を確認 / 候補 / 区分の境界を確認
+  std::string state;     // 未選択 / 地域データ無し（未確認） / 工事種別を確認 / 床面積を確認 / 候補 / 区分の境界を確認
   double area = 0.0;     // m2, as written on the form (2 decimals)
   std::string bracket;   // e.g. "30㎡を超え100㎡以下"
   int fee = 0;           // yen (①), 0 when not known

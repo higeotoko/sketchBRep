@@ -4201,6 +4201,9 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       {"energy_plan", "建築物エネルギー消費性能確保計画の提出", "（第二面 8）",
        {{"submitted", "提出済"}, {"not_yet", "未提出"}, {"not_required", "提出不要"}}},
       {"address", "地名地番", "登記上の地名地番（第三面 1）", {}},
+      // docs/390 (A10-2): which region's data (fees, height districts, intake forms ...) applies; not given: from
+      // the 地名地番 (or the height district).
+      {"region", "地域のデータ", "市町村ごとの決まり（手数料・高度地区・受付書式など）。未入力は地名地番から自動", regionOutlineChoices(), true},
       {"residence", "住居表示", "（第三面 2）", {}, true},
       {"city_planning", "都市計画区域等", "（第三面 3）",
        {{"urbanization", "都市計画区域内（市街化区域）"}, {"control", "都市計画区域内（市街化調整区域）"},
@@ -4318,6 +4321,35 @@ PermitCheck projectOutlineCheck(const Document& document) {
 }
 }  // namespace
 
+PermitCheck regionCheck(const Document& document) {
+  const RegionChoice choice = regionChoiceOf(document);
+  if (!choice.region) {
+    const std::string why = choice.how == "使わない（選択）" ? "地域のデータを使わない、と選んでいます。"
+                                                             : "地名地番・高度地区から、データのある地域が見つかりません。";
+    std::string known;
+    for (const Region& r : regions()) known += (known.empty() ? "" : "・") + r.name;
+    return {"地域のデータ", "地域データ無し（未確認）",
+            why + "市町村の決まり（確認申請の手数料・高度地区・延焼の取扱い・受付書式など）は照合していません。国の決まりの照合は"
+                  "このまま出ます。データのある地域：" + known + "（地名地番を入れるか、計画概要の「地域のデータ」で選びます）",
+            {}, true};
+  }
+  const Region& r = *choice.region;
+  std::string details = r.name + "（" + choice.how + "）";
+  const auto source = [&](const char* what, const RegionSource& s, bool has) {
+    if (!has) {
+      details += std::string("\n") + what + "　データ無し（未確認）";
+      return;
+    }
+    details += std::string("\n") + what + "　" + (s.title.empty() ? s.url : s.title);
+    if (!s.checkedOn.empty()) details += "（" + s.checkedOn + " 確認）";
+  };
+  source("確認申請の手数料", r.feeSource, !r.confirmationFees.empty());
+  source("高度地区", r.heightDistrictSource, !r.heightDistricts.empty());
+  source("延焼の取扱い", r.fireSpreadSource, !r.fireSpreadSource.url.empty());
+  source("受付書式", r.intakeFormsSource, !r.intakeFormsSource.url.empty());
+  return {"地域のデータ", choice.how == "選択" ? "選択済み" : "自動", details, {}};
+}
+
 std::vector<PermitCheck> permitSiteChecks(const Document& document) {
   std::vector<PermitCheck> out;
   const auto& settings = document.settings();
@@ -4346,6 +4378,7 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
   if (!geometry) {
     for (const char* item : {"道路・接道", "接地外周・高さ", "用途地域の区分"})
       out.push_back({item, "敷地境界待ち", "敷地境界を登録すると入力できます。", {}});
+    out.push_back(regionCheck(document));          // docs/390: just before the outline row
     out.push_back(projectOutlineCheck(document));  // the last row, as below (the panel reads it)
     return out;
   }
@@ -4402,6 +4435,7 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
     const auto drainage = siteDrainageCheck(document);
     out.push_back({"配置図の排水・擁壁", drainage.state, drainage.details, {}, drainage.attention});
   }
+  out.push_back(regionCheck(document));  // docs/390
   out.push_back(projectOutlineCheck(document));
   return out;
 }
