@@ -42,7 +42,8 @@
         "TIMBER-45x45",
         "TIMBER-45x60"
       ],
-      "note": ""
+      "note": "",
+      "joint_at": "support"
     },
     "floor_sheathing": {
       "name": "床下地合板",
@@ -259,7 +260,8 @@
         "TIMBER-45x90",
         "TIMBER-45x105"
       ],
-      "note": ""
+      "note": "",
+      "joint_at": "support"
     },
     "lintel": {
       "name": "まぐさ",

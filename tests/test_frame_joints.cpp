@@ -3,6 +3,9 @@
 // gives them no joint mark however long they are, and the take-off counts a longer one as one long piece.
 #include <gtest/gtest.h>
 
+#include <Bnd_Box.hxx>
+
+#include <algorithm>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <set>
@@ -200,4 +203,88 @@ TEST_F(FrameJoints, GeneratedThroughColumnsPassTheStockCheck) {
       EXPECT_EQ(row["reason_code"], "long_member_within_choices") << row.dump();
     }
   EXPECT_EQ(through, 36);
+}
+
+namespace {
+// Joints of rafters and joists (継ぐなら支えの上): each joint mark of a rafter or joist stands over a
+// horizontal member (横架材・大引・母屋・棟木・土台) in plan, at that member's top under it, and no piece
+// between two joints (or an end) is longer than the stock. Returns the number of joints checked.
+int expectJointsOnSupports(const Document& d, double stock) {
+  const std::set<std::string> supports = {"sill", "floor_girder", "floor_beam", "rim_beam",
+                                          "eave_beam", "roof_beam", "purlin", "ridge"};
+  std::map<std::string, std::string> roleOf;
+  std::map<std::string, Bnd_Box> boxOf;
+  for (const auto& o : d.objects())
+    if (o.attributes.count("frame_key") && o.attributes.count("kind")) {
+      roleOf[o.attributes.at("frame_key")] = o.attributes.at("kind");
+      boxOf[o.attributes.at("frame_key")] = d.worldBounds(o);
+    }
+  std::vector<Bnd_Box> under;
+  for (const auto& [key, role] : roleOf)
+    if (supports.count(role) && !boxOf[key].IsVoid()) under.push_back(boxOf[key]);
+  std::map<std::string, std::vector<gp_Pnt>> jointsOf;
+  int checked = 0;
+  for (const auto& [key, role] : roleOf) {
+    const auto at = key.find("/joint/");
+    if (at == std::string::npos) continue;
+    const auto owner = roleOf.find(key.substr(0, at));
+    if (owner == roleOf.end() || (owner->second != "rafter" && owner->second != "joist")) continue;
+    const auto& b = boxOf[key];
+    const gp_Pnt c((b.CornerMin().X() + b.CornerMax().X()) / 2, (b.CornerMin().Y() + b.CornerMax().Y()) / 2,
+                   (b.CornerMin().Z() + b.CornerMax().Z()) / 2);
+    jointsOf[owner->first].push_back(c);
+    ++checked;
+    bool on = false;
+    for (const auto& s : under)
+      on = on || (c.X() >= s.CornerMin().X() - 1 && c.X() <= s.CornerMax().X() + 1 &&
+                  c.Y() >= s.CornerMin().Y() - 1 && c.Y() <= s.CornerMax().Y() + 1 &&
+                  c.Z() >= s.CornerMax().Z() - 1 && c.Z() <= s.CornerMax().Z() + 400);
+    EXPECT_TRUE(on) << key << " at " << c.X() << "," << c.Y() << "," << c.Z() << " is not over a support";
+  }
+  for (const auto& [key, joints] : jointsOf) {
+    // The owner's axis ends from its bounding box are not exact for a sloped rafter; use the joints'
+    // spacing along the member instead: consecutive joints are at most one stock apart.
+    std::vector<gp_Pnt> sorted = joints;
+    std::sort(sorted.begin(), sorted.end(), [](const gp_Pnt& a, const gp_Pnt& b) {
+      return a.X() + a.Y() < b.X() + b.Y();
+    });
+    for (std::size_t i = 1; i < sorted.size(); ++i)
+      EXPECT_LE(sorted[i - 1].Distance(sorted[i]), stock + 1) << key;
+  }
+  return checked;
+}
+}  // namespace
+
+// The standard frame: rafters (gable, purlins every grid line) and first-floor joists (on the 大引 every
+// other grid line) longer than the stock are joined over a support, not at the stock length mid-span.
+TEST_F(FrameJoints, RafterAndJoistJointsSitOnSupports) {
+  frame();
+  const auto joints = jointsByRole();
+  EXPECT_GT(joints.count("rafter"), 0u) << json(joints).dump();
+  EXPECT_GT(joints.count("joist"), 0u) << json(joints).dump();
+  EXPECT_GT(expectJointsOnSupports(m.document(), 4000), 0);
+}
+
+// Another frame: a mono-pitch roof the other way, a 3000 stock, a joist floor upstairs, a floor opening
+// that clips joists. Joints still sit on supports.
+TEST_F(FrameJoints, RafterAndJoistJointsSitOnSupportsInOtherFrames) {
+  frame({{"x_bays", 7},
+         {"y_bays", 9},
+         {"stock_length", 3000},
+         {"roof", "shed"},
+         {"second_floor_system", "joist"},
+         {"floor_openings", json::array({json{{"storey", 1}, {"x", {2, 4}}, {"y", {3, 5}}}})}});
+  const auto joints = jointsByRole();
+  EXPECT_GT(joints.count("rafter") + joints.count("joist"), 0u) << json(joints).dump();
+  EXPECT_GT(expectJointsOnSupports(m.document(), 3000), 0);
+}
+
+// A span between supports longer than the stock (the 大引 every 1820, a 1000 stock): the joint has to go
+// between supports, at the stock length, and the result says so.
+TEST_F(FrameJoints, SpanLongerThanTheStockWarns) {
+  const auto made = frame({{"x_bays", 2}, {"y_bays", 4}, {"stock_length", 1000}});
+  bool warned = false;
+  for (const auto& w : made["warnings"]) warned = warned || w.get<std::string>().find("支えの上で継げない") != std::string::npos;
+  EXPECT_TRUE(warned) << made["warnings"].dump();
+  EXPECT_GT(jointsByRole().count("joist"), 0u);
 }
