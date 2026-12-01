@@ -92,6 +92,10 @@
   - オーナーのアプリに届かないよう、AI の橋の名前をテストで別にした（docs/204）。
 - 既存の GUI：`test gui --match "[Pp]ermit|[Ss]tructureInputs|[Ii]nterior|[Ff]ire|[Ee]levation|jointProducts"` 17 本パス（申請の工程の段階4 の行数 10 は変わらない：内装制限の行は置き換えで、増やしていない）。GUI 全件は流していない（CI を正とする）。
 
+### レーンの CI
+
+- run 46766983479（`lane/fire`、コミット a5d55e2 の push）：linux **success**（windows は skipped、いつもどおり）。
+
 ### Windows 実機確認（人の操作）
 
 - まだ。ダイアログの「防火の仕様」のタブの見た目（長い選択肢の幅、175% 表示）と、立面図の書き込みの置き場所は、オーナーの実機で見てもらう必要がある。
