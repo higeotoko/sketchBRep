@@ -189,10 +189,12 @@ const Entry kEntries[] = {
     {"Nothing stands higher within this roof's outline: there is nothing to cut",
      "この屋根の外周の中に、上の階が入っていません（切る所がありません）"},
     {"The whole roof lies under what stands higher: nothing would be left", "屋根が全部、上の階の下にあります（切ると何も残りません）"},
-    {"What stands higher stands free inside the roof's outline (roof all round it): that is not one outline any more. "
-     "Draw the roof as two outlines that each reach the roof's edge, then cut them",
-     "上の階が屋根の外周に触れていません（屋根が上の階をぐるっと囲む形）。この形は、まだ 1 枚の屋根として切れません。"
-     "屋根を 2 つの外周に分けて描いてから、それぞれを切ってください"},
+    {"A hole in a roof outline needs at least three corners and must enclose something", "屋根の外周の穴は、角が 3 つ以上で、中に広さが要ります"},
+    {"Two corners of a hole in the roof outline coincide", "屋根の外周の穴の角が、同じ所に 2 つあります"},
+    {"A hole in a roof outline lies within the outline", "屋根の外周の穴は、外周の中に入れてください"},
+    {"The roof could not be built round the holes in its outline: ", "穴（上の階）のまわりの屋根を作れませんでした: "},
+    {"The roof round the holes in its outline does not stay one solid: the holes must lie apart, within the roof",
+     "穴（上の階）で屋根が 1 つの立体になりません。穴どうしを離し、屋根の中に入れてください"},
     {"A part left by the cut has none of the roof's own sides: it has no eaves to rise from",
      "切った後に、元の屋根の辺が 1 つも残らない部分ができます（軒が無く、屋根面を作れません）"},
     {"Only strips too narrow for a roof would be left", "切ると、屋根にならない細い帯（幅 150 未満）しか残りません"},

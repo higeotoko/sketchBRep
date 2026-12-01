@@ -7748,6 +7748,14 @@ void settleWallJoins(const Document& document, ChangeSet& changes, const RegenCo
       p.Translate(gp_Vec(delta.X(), delta.Y(), 0));
       any = true;
     }
+    // C1-1: the corners of its holes stand in the upper storey's walls.
+    for (auto& hole : spec.holes)
+      for (gp_Pnt& p : hole) {
+        const gp_Vec delta = sidewaysAt(p, spec.height, spec.height + 1000.0, 1.0);
+        if (delta.Magnitude() < tolerance::kLinear) continue;
+        p.Translate(gp_Vec(delta.X(), delta.Y(), 0));
+        any = true;
+      }
     if (!any) continue;
     const geom::RoofSpec local = roofInFrame(spec, stored->second.Inverted());
     const auto roof = geom::makeRoof(local);
@@ -8944,6 +8952,15 @@ std::string roofSpecText(const geom::RoofSpec& s) {
     if (!s.sidePitch.count(side)) sides.push_back({{"side", side}, {"eave", eave}});
   if (!sides.empty()) j["sides"] = sides;
   if (!s.wallSides.empty()) j["wall_sides"] = s.wallSides;  // docs/161
+  if (!s.holes.empty()) {  // C1-1: roof all round an upper storey
+    nlohmann::json holes = nlohmann::json::array();
+    for (const auto& hole : s.holes) {
+      nlohmann::json one = nlohmann::json::array();
+      for (const gp_Pnt& p : hole) one.push_back({p.X(), p.Y()});
+      holes.push_back(one);
+    }
+    j["holes"] = holes;
+  }
   return j.dump();
 }
 
@@ -8963,6 +8980,12 @@ std::optional<geom::RoofSpec> roofSpecFrom(const std::string& text) {
     s.fallY = j.at("fall").at(1).get<double>();
     s.gableSides = j.value("gable_sides", std::vector<int>{});  // roofs made before docs/138: chosen
     s.wallSides = j.value("wall_sides", std::vector<int>{});
+    if (j.contains("holes"))
+      for (const auto& one : j.at("holes")) {
+        std::vector<gp_Pnt> hole;
+        for (const auto& p : one) hole.emplace_back(p.at(0).get<double>(), p.at(1).get<double>(), 0.0);
+        s.holes.push_back(std::move(hole));
+      }
     if (j.contains("sides"))
       for (const auto& one : j.at("sides")) {
         const int side = one.at("side").get<int>();
@@ -9443,6 +9466,11 @@ geom::RoofSpec roofInFrame(geom::RoofSpec s, const gp_Trsf& t) {
     p.Transform(t);
     p.SetZ(0);
   }
+  for (auto& hole : s.holes)
+    for (gp_Pnt& p : hole) {
+      p.Transform(t);
+      p.SetZ(0);
+    }
   s.height += t.TranslationPart().Z();
   const gp_Vec fall = gp_Vec(s.fallX, s.fallY, 0).Transformed(t);
   s.fallX = fall.X();

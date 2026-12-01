@@ -40,6 +40,11 @@ struct RoofSpec {
   // upper storey's wall), by side number as above, for every kind: upright there, no overhang,
   // no plane rising from it. With any given, the outline is worked out side by side too.
   std::vector<int> wallSides;
+  // Holes in the outline (C1-1: the roof all round an upper storey that stands free inside it):
+  // plan corners of each (z ignored, either way round). Every side of a hole is a side against a
+  // wall: upright, no overhang, no plane rising from it. The roof is the roof without the holes
+  // (no eave is cut away by them, so every plane stays as it is), with the holes taken out.
+  std::vector<std::vector<gp_Pnt>> holes;
 };
 
 struct RoofShape {

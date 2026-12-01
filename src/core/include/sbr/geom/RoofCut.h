@@ -26,9 +26,9 @@ constexpr double kRoofStripWidth = 150.0;
 // `regions`: plan outlines (z ignored, either way round) of what stands higher. The sides of a
 // piece that lie on the roof's sides keep those sides' pitch, overhang, gable and wall marks;
 // the sides made by the cut are sides against a wall. A gable roof keeps the gables it had
-// chosen, a shed roof its plane. Refused, and nothing is given, when nothing would be cut,
-// nothing would be left, a region stands free inside the outline (a hole: not one outline any
-// more), or a piece cannot be roofed.
+// chosen, a shed roof its plane. A region standing free inside the outline (roof all round it)
+// becomes a hole of the piece (RoofSpec::holes); holes the roof has stay. Refused, and nothing
+// is given, when nothing would be cut, nothing would be left, or a piece cannot be roofed.
 Result<RoofCutPieces> cutRoofOutline(const RoofSpec& spec, const std::vector<std::vector<gp_Pnt>>& regions);
 
 }  // namespace sbr::geom

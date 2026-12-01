@@ -794,6 +794,8 @@ void MainWindow::buildUi() {
                 const auto cut = modeler_.cutRoofByUpperStorey(id);
                 if (!cut) reportError(tr("屋根を上の階の形で切れません: %1").arg(userMessage(QString::fromStdString(cut.error()))));
                 else if (cut->size() > 1) setStatus(tr("屋根を上の階の形で切りました。%1 つの屋根に分かれました（Ctrl+Z で戻せます）").arg(cut->size()));
+                else if (const auto now = modeler_.roofInfo(id); now && !now->spec.holes.empty() && now->spec.wallSides.empty())
+                  setStatus(tr("屋根を上の階の形で切りました。上の階のまわりを囲む屋根です（Ctrl+Z で戻せます）"));
                 else setStatus(tr("屋根を上の階の形で切りました。切った所は「壁に付く辺」です（Ctrl+Z で戻せます）"));
                 refreshPanels();
                 return;
@@ -838,6 +840,7 @@ void MainWindow::buildUi() {
                   spec.wallSides.push_back(side - 1);
                 }
               }
+              else if (key == QStringLiteral("fill_holes")) spec.holes.clear();  // C1-1: no roof round an upper storey any more
               else if (key == QStringLiteral("wall_sides_auto")) {
                 const std::vector<int> found = modeler_.roofSidesAtWalls(spec);
                 if (found.empty()) {

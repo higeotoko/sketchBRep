@@ -436,10 +436,27 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         cut->setObjectName(QStringLiteral("roofCutByUpperStorey"));
         cut->setToolTip(tr("この屋根（下屋）の外周が上の階の下まで入っている時に、上の階の壁が囲む形で屋根を切り取ります。"
                            "切った所は「壁に付く辺」になり、ほかの辺から上がって来た面が壁の所で終わります。"
-                           "2 つ以上に分かれた時は、別々の屋根になります（Ctrl+Z で戻せます）"));
+                           "2 つ以上に分かれた時は、別々の屋根になります。上の階が屋根の真ん中に立つ時は、"
+                           "上の階のまわりを囲む屋根（穴のあいた屋根）になります（Ctrl+Z で戻せます）"));
         cut->setEnabled(!o->locked);
         connect(cut, &QPushButton::clicked, this, [this, id] { emit roofEdited(id, QStringLiteral("cut_by_upper_storey"), 0.0, QString()); });
-        form_->addRow(tr("上の階との取り合い"), cut);
+        auto* line = new QWidget;
+        auto* box = new QHBoxLayout(line);
+        box->setContentsMargins(0, 0, 0, 0);
+        box->addWidget(cut);
+        if (!roof->spec.holes.empty()) {
+          // Roof all round an upper storey: said here, and taken back here.
+          auto* holes = new QLabel(tr("穴 %1（上の階）").arg(roof->spec.holes.size()));
+          holes->setObjectName(QStringLiteral("roofHoles"));
+          auto* fill = new QPushButton(tr("穴をふさぐ"));
+          fill->setObjectName(QStringLiteral("roofFillHoles"));
+          fill->setToolTip(tr("上の階のまわりを囲む屋根の穴を無くして、外周どおりの屋根に戻します"));
+          fill->setEnabled(!o->locked);
+          connect(fill, &QPushButton::clicked, this, [this, id] { emit roofEdited(id, QStringLiteral("fill_holes"), 0.0, QString()); });
+          box->addWidget(holes);
+          box->addWidget(fill);
+        }
+        form_->addRow(tr("上の階との取り合い"), line);
       }
       addTypeRow(this, form_, modeler, *o, tr("勾配・厚さ・軒の出・けらばの出"));
       auto row = [&](const QString& label, const QString& text, const char* name) {

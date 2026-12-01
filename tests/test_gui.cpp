@@ -15550,6 +15550,27 @@ void GuiPhase1::lowerRoofIsCutByTheUpperStoreyFromThePanel() {
   QVERIFY(m.undo());
   QVERIFY(std::abs(m.roofInfo(roof)->planArea-planBefore)<1.0);
   QVERIFY(m.roofInfo(roof)->spec.wallSides.empty());
+  // The upper storey in the middle instead: roof all round it (a hole), said in the panel and filled from there.
+  QVERIFY(m.undo());  // the walls over the west
+  QVERIFY(call("create_wall",{{"points",{{3640,1820},{7280,1820},{7280,5460},{3640,5460},{3640,1820}}},{"thickness",120},{"height",2700},{"base",2900}})["ok"].get<bool>());
+  const auto middle=m.history().undoCount();
+  QVERIFY(button());
+  QVERIFY(!f.window.findChild<QPushButton*>(QStringLiteral("roofFillHoles")));
+  button()->click();
+  QTRY_COMPARE(m.roofInfo(roof)->spec.holes.size(),std::size_t(1));
+  QVERIFY2(f.window.lastError().isEmpty(),qPrintable(f.window.lastError()));
+  QCOMPARE(m.history().undoCount(),middle+1);
+  QVERIFY(std::abs(m.roofInfo(roof)->planArea-(planBefore-3640.0*3640.0))<5.0);
+  QVERIFY(f.window.statusText().contains(QStringLiteral("囲む")));
+  f.window.setSelection({roof});
+  QApplication::processEvents();
+  auto* holes=f.window.findChild<QLabel*>(QStringLiteral("roofHoles"));QVERIFY(holes);
+  QVERIFY(holes->text().contains(QStringLiteral("1")));
+  auto* fill=f.window.findChild<QPushButton*>(QStringLiteral("roofFillHoles"));QVERIFY(fill);
+  fill->click();
+  QTRY_VERIFY(m.roofInfo(roof)->spec.holes.empty());
+  QCOMPARE(m.history().undoCount(),middle+2);
+  QVERIFY(std::abs(m.roofInfo(roof)->planArea-planBefore)<5.0);
 }
 
 // docs/90 G-13: File > Export writes an IFC file; the status says what went in, and what was
