@@ -1181,6 +1181,30 @@ void MainWindow::buildUi() {
               refreshPanels();
             });
           });
+  // docs/lanes/vent2.md: 告示273号 and 令第20条の3's kitchen / other, for this room only.
+  connect(panel_, &PropertiesPanel::roomVentilationRouteEdited, this,
+          [this](const doc::ObjectId& id, const QString& route, double openM2, const QString& shinkabe, const QString& fireRoom) {
+            QTimer::singleShot(0, this, [this, id, route, openM2, shinkabe, fireRoom] {
+              std::string partner;
+              if (const doc::Object* o = modeler_.document().find(id)) {
+                const auto it = o->attributes.find("room_daylight");
+                if (it != o->attributes.end()) {
+                  const auto j = nlohmann::json::parse(it->second, nullptr, false);
+                  if (j.is_object()) partner = j.value("joined_with", std::string());
+                }
+              }
+              doc::Modeler::VentilationBasis given;
+              given.hchoRoute = route.toStdString();
+              given.hchoShinkabe = shinkabe.toStdString();
+              given.fireRoom = fireRoom.toStdString();
+              given.hchoOpenM2 = openM2;
+              const Status s = modeler_.setRoomVentilation(id, partner, std::numeric_limits<double>::quiet_NaN(),
+                                                           std::nullopt, given);
+              if (!s) reportError(tr("告示273号・火を使用する室の区分を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+              else setStatus(tr("告示273号・火を使用する室の区分を決めました（この室だけ。Ctrl+Z で戻せます）"));
+              refreshPanels();
+            });
+          });
   connect(panel_, &PropertiesPanel::insulationRequested, this, [this] {
     QTimer::singleShot(0, this, [this] { showInsulationDialog(); });
   });

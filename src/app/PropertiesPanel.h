@@ -91,6 +91,10 @@ class PropertiesPanel : public QWidget {
   // how 第1 一 is checked (calculated / obvious) and its basis; empty: not given.
   void roomVentilationBasisEdited(const doc::ObjectId& id, const QString& method, const QString& pressure,
                                   const QString& capacity, const QString& basis);
+  // docs/lanes/vent2.md: this room's 告示273号 route (n1 / n2_1 / n2_2 / n2_3 / n2_4), its open area (m2, below 0: none),
+  // its 真壁造 condition (no_boards / wood_frames) and 令第20条の3's kitchen / other; empty: not given.
+  void roomVentilationRouteEdited(const doc::ObjectId& id, const QString& route, double openM2, const QString& shinkabe,
+                                  const QString& fireRoom);
   // docs/215: the insulation of the selected walls / slabs / roofs, and an opening's performance,
   // asked for in their dialogs.
   void insulationRequested();

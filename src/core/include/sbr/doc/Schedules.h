@@ -97,6 +97,10 @@ struct RoomRow {
   std::string fanUnit;       // docs/213: the name of the ventilation unit serving it; rooms of one name share it
   // A2-3 (VentilationBasis.h): the kind, how 告示274号 第1 三 is met, how 第1 一 is checked and its basis.
   std::string ventMethod, ventPressure, ventCapacity, ventCapacityBasis;
+  // docs/lanes/vent2.md (VentilationBasis.h): 告示273号 route, its open area (m2, below 0: not given), 真壁造 condition;
+  // 令第20条の3: kitchen / other / "" (from the name).
+  std::string hchoRoute, hchoShinkabe, fireRoom;
+  double hchoOpenM2 = -1.0;
 };
 
 struct RoomSchedule {
