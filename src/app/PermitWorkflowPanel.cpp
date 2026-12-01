@@ -494,6 +494,15 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
                        needsNorth ? Action::North : Action::HeightDistrict});
       continue;
     }
+    // docs/395 (A2-1): the room using fire with inputs missing or short: its appliances, hoods and fans selected, their
+    // fuel, heat, hood form and airflow in the properties.
+    if (stage == 3 && c.item == "火を使用する設備器具" && !c.targets.empty()) {
+      QStringList ids;
+      for (const auto& t : c.targets) ids << QString::fromStdString(t);
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("こんろ・フードを選ぶ"), Action::SelectObjects, c.attention, ids.join(QLatin1Char('\n'))});
+      continue;
+    }
     // docs/367 (U2): the devices' rows put the device tool in hand, with their kind.
     if (stage == 3 && (c.item == "住宅用防災機器" || c.item == "給気口・排気機の位置" || c.item == "火を使用する設備器具")) {
       const QString kind = c.item == "住宅用防災機器"       ? QStringLiteral("smoke_detector")

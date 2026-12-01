@@ -46,6 +46,10 @@ class PropertiesPanel : public QWidget {
   void annotationTextEdited(const doc::ObjectId& id, const QString& text);
   // docs/385 (U6): a device's position (world mm), the way its air goes (degrees from +X; NaN: none) and its note.
   void deviceEdited(const doc::ObjectId& id, double x, double y, double z, double airflowDegrees, const QString& note);
+  // docs/395 (A2-1): a cooking appliance's fuel, heat (0: not given) and sealed; a hood's form and a hood's or a fan's
+  // effective airflow (0: not given) with its source.
+  void deviceVentilationEdited(const doc::ObjectId& id, const QString& fuel, double heat, bool sealed, const QString& hood,
+                               double flowM3h, const QString& flowSource);
   void curvePointEdited(const doc::ObjectId& id, int index, double x, double y, double z);
   // Opening (window/door cut) `index` of a host resized.
   void openingSizeEdited(const doc::ObjectId& id, int index, double width, double height);

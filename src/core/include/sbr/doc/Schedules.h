@@ -556,6 +556,19 @@ struct VentilationPathRow {
 };
 std::vector<VentilationPathRow> ventilationPaths(const Document& document);
 
+// docs/395 (A2-1): each room with a cooking appliance (火を使用する室, 令第20条の3): the appliances' fuels and heats, the
+// hood's form, the airflow it needs (昭和45年建設省告示第1826号 第三: V = N·K·Q; N 40 a fan without a hood, 30 a hood イ形,
+// 20 ロ形; K 0.93 m3/kWh city gas and LPG, 12.1 m3/kg kerosene) against the effective airflow of its fans and hoods.
+struct FireRoomRow {
+  std::string level, name;
+  std::string state;    // 足りる / 不足 / 入力不足 / 対象外
+  std::string details;  // one line per thing looked at
+  std::vector<ObjectId> devices;  // the room's appliances, hoods and fans (to select them)
+  double requiredM3h = 0, effectiveM3h = 0;
+  bool attention = false;
+};
+std::vector<FireRoomRow> fireRoomVentilation(const Document& document);
+
 // The quantities of the layers of walls, floors and roofs (docs/172): per part and layer name,
 // how many elements have it, its area (each element's volume over its thickness: openings out,
 // a roof's along its slope) and its volume (that area times the layer's thickness).

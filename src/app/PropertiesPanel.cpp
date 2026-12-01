@@ -1360,6 +1360,79 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       form_->addRow(tr("高さ（Z）"), z);
       if (angle) form_->addRow(tr("空気の向き"), angle);
       form_->addRow(tr("注記"), note);
+      // docs/395 (A2-1): the room using fire (令第20条の3・告示第1826号): a cooking appliance's fuel, heat and sealed; a
+      // hood's form and a hood's or a fan's effective airflow with its source.
+      const bool cookingAppliance = info.kind == "cooking_appliance";
+      const bool exhaust = info.kind == "range_hood" || info.kind == "exhaust_fan";
+      if (cookingAppliance || exhaust) {
+        QComboBox* fuel = nullptr;
+        QDoubleSpinBox* heat = nullptr;
+        QCheckBox* sealed = nullptr;
+        QComboBox* hood = nullptr;
+        QDoubleSpinBox* flow = nullptr;
+        QLineEdit* source = nullptr;
+        if (cookingAppliance) {
+          fuel = new QComboBox;
+          fuel->setObjectName(QStringLiteral("deviceFuel"));
+          fuel->addItem(tr("未入力"), QString());
+          fuel->addItem(tr("都市ガス"), QStringLiteral("city_gas"));
+          fuel->addItem(tr("LPガス"), QStringLiteral("lpg"));
+          fuel->addItem(tr("灯油"), QStringLiteral("kerosene"));
+          fuel->addItem(tr("電気（IH など）"), QStringLiteral("electric"));
+          fuel->setCurrentIndex(std::max(0, fuel->findData(QString::fromStdString(info.fuel))));
+          heat = new QDoubleSpinBox;
+          heat->setObjectName(QStringLiteral("deviceHeat"));
+          heat->setRange(0, 999);
+          heat->setDecimals(2);
+          heat->setSpecialValueText(tr("未入力"));
+          heat->setSuffix(info.fuel == "kerosene" ? tr(" kg/h") : tr(" kW"));
+          heat->setValue(info.heat.value_or(0.0));
+          heat->setToolTip(tr("器具の実況に応じた燃料消費量（銘板の値、こんろは口の合計。灯油は kg/h）"));
+          sealed = new QCheckBox(tr("密閉式（直接屋外から給排気）"));
+          sealed->setObjectName(QStringLiteral("deviceSealed"));
+          sealed->setChecked(info.sealed);
+          form_->addRow(tr("燃料"), fuel);
+          form_->addRow(tr("発熱量"), heat);
+          form_->addRow(QString(), sealed);
+        } else {
+          if (info.kind == "range_hood") {
+            hood = new QComboBox;
+            hood->setObjectName(QStringLiteral("deviceHood"));
+            hood->addItem(tr("未入力"), QString());
+            hood->addItem(tr("イ形（火源等を覆う、N 30）"), QStringLiteral("i"));
+            hood->addItem(tr("ロ形（周囲も覆い垂下り5cm以上、N 20）"), QStringLiteral("ro"));
+            hood->addItem(tr("フードなし（N 40）"), QStringLiteral("none"));
+            hood->setCurrentIndex(std::max(0, hood->findData(QString::fromStdString(info.hood))));
+            hood->setToolTip(tr("昭和45年建設省告示第1826号 第三 四：排気フードの形で必要換気量の N が決まります"));
+            form_->addRow(tr("フードの形"), hood);
+          }
+          flow = new QDoubleSpinBox;
+          flow->setObjectName(QStringLiteral("deviceFlow"));
+          flow->setRange(0, 100000);
+          flow->setDecimals(1);
+          flow->setSpecialValueText(tr("未入力"));
+          flow->setSuffix(tr(" m³/h"));
+          flow->setValue(info.flowM3h.value_or(0.0));
+          flow->setToolTip(tr("有効換気量（ダクトの圧力損失を見た、実際に出る風量。メーカーの資料から）"));
+          source = new QLineEdit(QString::fromStdString(info.flowSource));
+          source->setObjectName(QStringLiteral("deviceFlowSource"));
+          source->setPlaceholderText(tr("有効換気量の出どころ（機種・資料）"));
+          form_->addRow(tr("有効換気量"), flow);
+          form_->addRow(tr("出どころ"), source);
+        }
+        const auto ventilationChanged = [this, id, fuel, heat, sealed, hood, flow, source] {
+          emit deviceVentilationEdited(id, fuel ? fuel->currentData().toString() : QString(),
+                                       heat ? heat->value() : 0.0, sealed && sealed->isChecked(),
+                                       hood ? hood->currentData().toString() : QString(), flow ? flow->value() : 0.0,
+                                       source ? source->text().trimmed() : QString());
+        };
+        if (fuel) connect(fuel, qOverload<int>(&QComboBox::activated), this, ventilationChanged);
+        if (heat) connect(heat, &QDoubleSpinBox::editingFinished, this, ventilationChanged);
+        if (sealed) connect(sealed, &QCheckBox::clicked, this, ventilationChanged);
+        if (hood) connect(hood, qOverload<int>(&QComboBox::activated), this, ventilationChanged);
+        if (flow) connect(flow, &QDoubleSpinBox::editingFinished, this, ventilationChanged);
+        if (source) connect(source, &QLineEdit::editingFinished, this, ventilationChanged);
+      }
     }
   }
   if (o->kind() == doc::ObjectKind::Annotation && !device) {

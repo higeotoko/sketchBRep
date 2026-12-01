@@ -1074,14 +1074,25 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
                                : "換気経路の表で確かめる室 " + std::to_string(open) + " 室：" + names,
                      {}, open > 0});
     }
-    // docs/337: the cooking appliances (令第20条の3: 火を使用する室). Their place, kind and heat output go on the plan; the
-    // airflow the room needs (昭和45年建設省告示第1826号 第三) is not worked out here.
-    if (cooking > 0)
-      out.push_back({"火を使用する設備器具", "要確認",
-                     "こんろ等 " + std::to_string(cooking) +
-                         " か所の位置・種別・発熱量を平面図に書きます。火を使用する室の換気設備の有効換気量（告示第1826号 第三）は、"
-                         "ここでは計算していません。器具の発熱量とフードの形から別に確かめます。",
-                     {}, true});
+    // docs/337: the cooking appliances (令第20条の3: 火を使用する室): their place, kind and heat output go on the plan.
+    // docs/395 (A2-1): and each room's airflow against what it needs (昭和45年建設省告示第1826号 第三).
+    if (cooking > 0) {
+      const auto rows = fireRoomVentilation(document);
+      bool attention = false, input = false;
+      std::string details = "こんろ等 " + std::to_string(cooking) + " か所の位置・種別・発熱量を平面図に書きます。";
+      std::vector<ObjectId> targets;
+      for (const FireRoomRow& r : rows) {
+        attention = attention || r.attention;
+        input = input || r.state == "入力不足";
+        details += "\n■ " + r.name + "：" + r.state + "\n" + r.details;
+        if (r.attention) targets.insert(targets.end(), r.devices.begin(), r.devices.end());
+      }
+      details += "\n告示第1826号（平成12年告示第2465号までの改正を入れた国交省の全文で確認。それより後の改正は未確認）。"
+                 "令第20条の3 第1項第二号（延べ 100㎡以内の住宅の調理室で 12kW 以下・開口が床面積の1/10かつ0.8㎡以上）・第三号"
+                 "（調理室以外で 6kW 以下・換気上有効な開口）に当たる時は換気設備が要りませんが、ここでは外していません。"
+                 "給気口の高さ（天井高の1/2以下）・排気口の位置（天井から 80cm 以内）・排気フードの不燃材料は図で確かめます。";
+      out.push_back({"火を使用する設備器具", input ? "入力不足" : attention ? "要確認" : "入力済み", details, targets, attention});
+    }
   }
   return out;
 }
@@ -5457,6 +5468,149 @@ LayerQuantities layerQuantities(const Document& document) {
   out.notes.push_back("同じ部材に同じ層が 2 枚ある時（石膏ボード両面など）は、面積を 2 回数え、部材の数は 1 つ。");
   if (out.withoutLayers > 0)
     out.notes.push_back("層の無い壁・床・屋根（仕様・種類の層が無い、または厚さを変えて層の合計と合わない物）" + std::to_string(out.withoutLayers) + " 個は入っていない。");
+  return out;
+}
+
+std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
+  std::vector<FireRoomRow> out;
+  const auto devices = Modeler::devicesIn(document);
+  if (std::none_of(devices.begin(), devices.end(), [](const auto& d) { return d.kind == "cooking_appliance"; })) return out;
+  // The closed rooms with their floor heights, as the ventilation paths find them.
+  struct Room {
+    RoomInfo info;
+    double z0 = 0, z1 = 0;
+  };
+  std::vector<Room> rooms;
+  std::vector<double> floors;
+  for (const FloorLevel& l : document.settings().levels)
+    if (isFloorLevelName(l.name)) floors.push_back(l.elevation);
+  std::sort(floors.begin(), floors.end());
+  for (RoomInfo& r : Modeler::roomsIn(document)) {
+    if (!r.closed || r.centre.size() < 3) continue;
+    Room room;
+    room.z0 = r.at.Z() - 1.0;
+    room.z1 = r.at.Z() + 3000.0;
+    for (double f : floors)
+      if (f > r.at.Z() + 1.0) {
+        room.z1 = f;
+        break;
+      }
+    room.info = std::move(r);
+    rooms.push_back(std::move(room));
+  }
+  const auto inside = [](const std::vector<gp_Pnt>& outline, double x, double y) {
+    bool in = false;
+    for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
+      const gp_Pnt& a = outline[i];
+      const gp_Pnt& b = outline[j];
+      if ((a.Y() > y) != (b.Y() > y) && x < (b.X() - a.X()) * (y - a.Y()) / (b.Y() - a.Y()) + a.X()) in = !in;
+    }
+    return in;
+  };
+  const auto roomOf = [&](const gp_Pnt& p) -> int {
+    for (std::size_t i = 0; i < rooms.size(); ++i)
+      if (p.Z() >= rooms[i].z0 && p.Z() < rooms[i].z1 && inside(rooms[i].info.centre, p.X(), p.Y())) return static_cast<int>(i);
+    return -1;
+  };
+  std::map<int, std::vector<const Modeler::DeviceInfo*>> byRoom;
+  for (const auto& d : devices)
+    if (d.kind == "cooking_appliance" || d.kind == "range_hood" || d.kind == "exhaust_fan") byRoom[roomOf(d.position)].push_back(&d);
+  const auto fuelName = [](const std::string& f) {
+    return f == "city_gas" ? "都市ガス" : f == "lpg" ? "LPガス" : f == "kerosene" ? "灯油" : f == "electric" ? "電気" : "燃料未入力";
+  };
+  for (const auto& [index, list] : byRoom) {
+    if (std::none_of(list.begin(), list.end(), [](const auto* d) { return d->kind == "cooking_appliance"; })) continue;
+    FireRoomRow row;
+    if (index >= 0) {
+      row.name = rooms[index].info.name.empty() ? "（室名なし）" : rooms[index].info.name;
+      row.level = rooms[index].info.level;
+    } else {
+      row.name = "（閉じた室の外）";
+    }
+    double kq = 0;
+    bool fire = false, missing = false;
+    std::string lines;
+    for (const auto* d : list) {
+      row.devices.push_back(d->id);
+      if (d->kind != "cooking_appliance") continue;
+      std::string line = "こんろ等：" + std::string(fuelName(d->fuel));
+      if (d->heat) line += " " + number(*d->heat, 2) + (d->fuel == "kerosene" ? " kg/h" : " kW");
+      if (d->sealed) {
+        line += "（密閉式：令第20条の3 第1項第一号で数えない）";
+      } else if (d->fuel == "electric") {
+        line += "（電気：火を使用する設備として数えない。令・告示の本文ではなく実務の扱い）";
+      } else if (d->fuel.empty() || !d->heat) {
+        line += "（燃料・発熱量を入れます）";
+        missing = true;
+        fire = true;
+      } else {
+        const double k = d->fuel == "kerosene" ? 12.1 : 0.93;
+        kq += k * *d->heat;
+        fire = true;
+        line += "　K " + number(k, 2);
+      }
+      lines += "\n" + line;
+    }
+    if (!fire) {
+      row.state = "対象外";
+      row.details = "火を使用する設備器具が無い（密閉式・電気だけ）" + lines;
+      out.push_back(std::move(row));
+      continue;
+    }
+    // N: the hood's form; a fan without a hood 40. A hood whose form is not given: 30 (the larger of the hoods'),
+    // said so.
+    int n = 0;
+    bool hoodUnknown = false, flowMissing = false;
+    double effective = 0;
+    int exhausts = 0;
+    for (const auto* d : list) {
+      if (d->kind != "range_hood" && d->kind != "exhaust_fan") continue;
+      ++exhausts;
+      int thisN = 40;
+      std::string form = "フードなし";
+      if (d->kind == "range_hood") {
+        if (d->hood == "i") thisN = 30, form = "排気フード イ形";
+        else if (d->hood == "ro") thisN = 20, form = "排気フード ロ形";
+        else if (d->hood == "none") thisN = 40, form = "フードなし";
+        else thisN = 30, form = "排気フード（形が未入力：イ形とみなす）", hoodUnknown = true;
+      }
+      n = std::max(n, thisN);
+      std::string line = std::string(d->kind == "range_hood" ? "レンジフード：" : "換気扇：") + form;
+      if (d->flowM3h) {
+        effective += *d->flowM3h;
+        line += "　有効換気量 " + number(*d->flowM3h, 1) + " m³/h";
+        if (!d->flowSource.empty()) line += "（" + d->flowSource + "）";
+      } else {
+        line += "　有効換気量が未入力";
+        flowMissing = true;
+      }
+      lines += "\n" + line;
+    }
+    if (exhausts == 0) {
+      row.state = missing ? "入力不足" : "不足";
+      row.attention = true;
+      row.details = "火を使用する室に換気扇・レンジフードがありません（令第20条の3 第2項）" + lines;
+      out.push_back(std::move(row));
+      continue;
+    }
+    row.requiredM3h = n * kq;
+    row.effectiveM3h = effective;
+    std::string formula = "必要換気量 V = N·K·Q = " + std::to_string(n) + " × " + number(kq, 2) + " = " + number(row.requiredM3h, 1) +
+                          " m³/h（告示第1826号 第三）";
+    if (missing || flowMissing) {
+      row.state = "入力不足";
+      row.attention = true;
+    } else if (effective + 1e-9 >= row.requiredM3h) {
+      row.state = hoodUnknown ? "要確認" : "足りる";
+      row.attention = hoodUnknown;
+    } else {
+      row.state = "不足";
+      row.attention = true;
+    }
+    row.details = formula + "／有効換気量の合計 " + number(effective, 1) + " m³/h" + lines;
+    if (hoodUnknown) row.details += "\nフードの形（イ形・ロ形）を入れます。決まらない時はイ形（N 30）で計算しています";
+    out.push_back(std::move(row));
+  }
   return out;
 }
 

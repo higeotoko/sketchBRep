@@ -13296,6 +13296,35 @@ void GuiPhase1::deviceEditedInItsProperties() {
   QCOMPARE(m.history().undoCount(), steps + 1);
   QVERIFY(m.undo());
   QVERIFY(std::abs(doc::Modeler::devicesIn(m.document())[0].position.Z() - 2100) < 1e-6);
+  // docs/395 (A2-1): a fan's effective airflow and its source; a cooking appliance's fuel and heat.
+  auto* flow = f.window.findChild<QDoubleSpinBox*>(QStringLiteral("deviceFlow"));
+  auto* source = f.window.findChild<QLineEdit*>(QStringLiteral("deviceFlowSource"));
+  QTRY_VERIFY((flow = f.window.findChild<QDoubleSpinBox*>(QStringLiteral("deviceFlow"))) != nullptr);
+  source = f.window.findChild<QLineEdit*>(QStringLiteral("deviceFlowSource"));
+  QVERIFY(source);
+  QVERIFY(!f.window.findChild<QComboBox*>(QStringLiteral("deviceHood")));  // a fan has no hood form
+  source->setText(QStringLiteral("架空の機種資料"));
+  flow->setValue(250);
+  emit flow->editingFinished();
+  QTRY_VERIFY(doc::Modeler::devicesIn(m.document())[0].flowM3h.value_or(0) == 250.0);
+  QCOMPARE(doc::Modeler::devicesIn(m.document())[0].flowSource, std::string("架空の機種資料"));
+  const auto stove = m.placeDevice("cooking_appliance", gp_Pnt(1500, 500, 850), std::nullopt, "ガスこんろ");
+  QVERIFY(stove);
+  f.window.setSelection({*stove});
+  QApplication::processEvents();
+  auto* fuel = f.window.findChild<QComboBox*>(QStringLiteral("deviceFuel"));
+  auto* heat = f.window.findChild<QDoubleSpinBox*>(QStringLiteral("deviceHeat"));
+  QVERIFY(fuel && heat);
+  heat->setValue(7.0);
+  fuel->setCurrentIndex(fuel->findData(QStringLiteral("city_gas")));
+  emit fuel->activated(fuel->currentIndex());
+  const auto stoveInfo = [&] {
+    for (const auto& d : doc::Modeler::devicesIn(m.document()))
+      if (d.id == *stove) return d;
+    return doc::Modeler::DeviceInfo{};
+  };
+  QTRY_COMPARE(stoveInfo().fuel, std::string("city_gas"));
+  QVERIFY(std::abs(stoveInfo().heat.value_or(0) - 7.0) < 1e-9);
 }
 
 // docs/382 (A1-2): 構造・材料の入力 › 金物の製品（任意）: a product for a joint mark, kept in one undo step.

@@ -4010,9 +4010,15 @@ const std::vector<CommandDef>& commands() {
       {"change_device",
        "docs/385 (U6): a placed device ('id', list_equipment / get_object): 'position' [x, y, z] (world mm; z its height, "
        "e.g. FL+2100), 'airflow' [x, y] (the horizontal way its air goes; fans, vents, hoods and undercuts) and 'note' (one "
-       "line; a cooking appliance's kind and heat output). Keys not given stay. One undo step.",
+       "line; a cooking appliance's kind and heat output). Keys not given stay. One undo step. docs/395 (A2-1, 火を使用する室): "
+       "a cooking appliance's 'fuel' (city_gas / lpg / kerosene / electric), 'heat' (kW; kerosene kg/h) and 'sealed' "
+       "(密閉式); a range hood's 'hood' (i: イ形 / ro: ロ形 / none) and a hood's or a fan's 'flow_m3h' (effective airflow) "
+       "with 'flow_source' (the maker's sheet ...). Stage 3 works out the airflow each room needs (告示第1826号 第三).",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "position": {"type": "array", "items": {"type": "number"}},
-               "airflow": {"type": "array", "items": {"type": "number"}}, "note": {"type": "string"}}, "required": ["id"]}),
+               "airflow": {"type": "array", "items": {"type": "number"}}, "note": {"type": "string"},
+               "fuel": {"type": "string"}, "heat": {"type": "number"}, "sealed": {"type": "boolean"},
+               "hood": {"type": "string"}, "flow_m3h": {"type": "number"}, "flow_source": {"type": "string"}},
+               "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          const std::string id = text(a, "id");
          const auto devices = doc::Modeler::devicesIn(m.document());
@@ -4032,7 +4038,22 @@ const std::vector<CommandDef>& commands() {
            airflow = gp_Dir(f[0].get<double>(), f[1].get<double>(), 0);
          }
          const std::string note = a.contains("note") ? text(a, "note") : it->note;
-         if (const auto done = m.setDevice(id, position, airflow, note); !done) throw ApiError(done.message());
+         const bool moved = a.contains("position") || a.contains("airflow") || a.contains("note");
+         if (moved)
+           if (const auto done = m.setDevice(id, position, airflow, note); !done) throw ApiError(done.message());
+         // docs/395 (A2-1): the room using fire's inputs; keys not given stay.
+         if (a.contains("fuel") || a.contains("heat") || a.contains("sealed") || a.contains("hood") || a.contains("flow_m3h") ||
+             a.contains("flow_source")) {
+           doc::Modeler::DeviceVentilation v{it->fuel, it->heat, it->sealed, it->hood, it->flowM3h, it->flowSource};
+           if (a.contains("fuel")) v.fuel = text(a, "fuel");
+           if (a.contains("heat")) v.heat = a.at("heat").is_null() ? std::optional<double>() : std::optional<double>(a.at("heat").get<double>());
+           if (a.contains("sealed")) v.sealed = a.at("sealed").get<bool>();
+           if (a.contains("hood")) v.hood = text(a, "hood");
+           if (a.contains("flow_m3h"))
+             v.flowM3h = a.at("flow_m3h").is_null() ? std::optional<double>() : std::optional<double>(a.at("flow_m3h").get<double>());
+           if (a.contains("flow_source")) v.flowSource = text(a, "flow_source");
+           if (const auto done = m.setDeviceVentilation(id, v); !done) throw ApiError(done.message());
+         }
          return json{{"id", id}};
        }},
       {"set_joint_products",

@@ -4211,6 +4211,43 @@ Status Modeler::setDevice(const ObjectId& id, const gp_Pnt& position, const std:
   return commitModified(std::move(object), "Edit device");
 }
 
+Status Modeler::setDeviceVentilation(const ObjectId& id, const DeviceVentilation& v) {
+  const Object* current = document_.find(id);
+  if (!current || current->attributes.count("kind") == 0 || current->attributes.at("kind") != "device")
+    return Status::failure("Not a device");
+  const std::string kind = current->attributes.count("device") ? current->attributes.at("device") : std::string();
+  Object object = *current;
+  const auto setOrErase = [&](const char* key, const std::string& value) {
+    if (value.empty()) object.attributes.erase(key);
+    else object.attributes[key] = value;
+  };
+  const auto numberText = [](double x) {
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%.6g", x);
+    return std::string(buf);
+  };
+  if (kind == "cooking_appliance") {
+    if (!v.fuel.empty() && v.fuel != "city_gas" && v.fuel != "lpg" && v.fuel != "kerosene" && v.fuel != "electric")
+      return Status::failure("燃料は city_gas（都市ガス）・lpg（LPガス）・kerosene（灯油）・electric（電気）です");
+    if (v.heat && !(*v.heat > 0 && *v.heat < 1000)) return Status::failure("発熱量は 0 より大きい数値です（kW、灯油は kg/h）");
+    setOrErase("device_fuel", v.fuel);
+    setOrErase("device_heat", v.heat ? numberText(*v.heat) : std::string());
+    setOrErase("device_sealed", v.sealed ? "1" : "");
+  } else if (kind == "range_hood" || kind == "exhaust_fan") {
+    if (!v.hood.empty() && v.hood != "i" && v.hood != "ro" && v.hood != "none")
+      return Status::failure("フードの形は i（イ形）・ro（ロ形）・none（フードなし）です");
+    if (kind == "exhaust_fan" && (v.hood == "i" || v.hood == "ro")) return Status::failure("換気扇にフードの形はありません");
+    if (v.flowM3h && !(*v.flowM3h > 0 && *v.flowM3h <= 100000)) return Status::failure("有効換気量は 0〜100000 m³/h です");
+    if (v.flowSource.find_first_of("\r\n") != std::string::npos) return Status::failure("出どころは1行です");
+    setOrErase("device_hood", v.hood);
+    setOrErase("device_flow", v.flowM3h ? numberText(*v.flowM3h) : std::string());
+    setOrErase("device_flow_source", v.flowSource);
+  } else {
+    return Status::failure("火を使用する室の入力は、こんろ等・レンジフード・換気扇に入れます");
+  }
+  return commitModified(std::move(object), "Edit device ventilation");
+}
+
 std::vector<Modeler::DeviceInfo> Modeler::devicesIn(const Document& document) {
   std::vector<DeviceInfo> out;
   for (const Object& o : document.objects()) {
@@ -4228,6 +4265,24 @@ std::vector<Modeler::DeviceInfo> Modeler::devicesIn(const Document& document) {
       if (std::sscanf(a->second.c_str(), "%lf %lf", &x, &y) == 2 && std::hypot(x, y) > 1e-9)
         d.airflow = gp_Dir(x, y, 0).Transformed(document.worldTransform(o));
     }
+    // docs/395
+    const auto text = [&](const char* key) {
+      const auto it = o.attributes.find(key);
+      return it == o.attributes.end() ? std::string() : it->second;
+    };
+    const auto number = [&](const char* key) -> std::optional<double> {
+      const std::string t = text(key);
+      if (t.empty()) return std::nullopt;
+      char* end = nullptr;
+      const double x = std::strtod(t.c_str(), &end);
+      return end != t.c_str() && std::isfinite(x) ? std::optional<double>(x) : std::nullopt;
+    };
+    d.fuel = text("device_fuel");
+    d.heat = number("device_heat");
+    d.sealed = text("device_sealed") == "1";
+    d.hood = text("device_hood");
+    d.flowM3h = number("device_flow");
+    d.flowSource = text("device_flow_source");
     out.push_back(std::move(d));
   }
   return out;

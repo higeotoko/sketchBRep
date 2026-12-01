@@ -647,6 +647,24 @@ void MainWindow::buildUi() {
               refreshPanels();
             });
           });
+  // docs/395 (A2-1): the room using fire's inputs of a device from the properties.
+  connect(panel_, &PropertiesPanel::deviceVentilationEdited, this,
+          [this](const doc::ObjectId& id, const QString& fuel, double heat, bool sealed, const QString& hood, double flow,
+                 const QString& source) {
+            QTimer::singleShot(0, this, [this, id, fuel, heat, sealed, hood, flow, source] {
+              doc::Modeler::DeviceVentilation v;
+              v.fuel = utf8(fuel);
+              if (heat > 0) v.heat = heat;
+              v.sealed = sealed;
+              v.hood = utf8(hood);
+              if (flow > 0) v.flowM3h = flow;
+              v.flowSource = utf8(source);
+              const Status s = modeler_.setDeviceVentilation(id, v);
+              if (!s) reportError(tr("機器を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+              else setStatus(tr("火を使用する室の入力を変えました（Ctrl+Z で戻せます）"));
+              refreshPanels();
+            });
+          });
   connect(panel_, &PropertiesPanel::tagEdited, this, [this](const doc::ObjectId& id, const QString& tag) {
     const doc::Object* o = modeler_.document().find(id);
     if (!o || o->layer == utf8(tag)) return;

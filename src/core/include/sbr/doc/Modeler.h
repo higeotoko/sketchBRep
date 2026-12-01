@@ -271,7 +271,26 @@ class Modeler {
     std::string kind, note;
     gp_Pnt position;
     std::optional<gp_Dir> airflow;
+    // docs/395 (A2-1, 令第20条の3・告示第1826号): a cooking appliance's fuel (city_gas / lpg / kerosene / electric) and
+    // heat (kW; kerosene kg/h), whether it is sealed (密閉式); a hood's form (i: イ形, ro: ロ形, none) and a fan's or a
+    // hood's effective airflow (m3/h) with its source. Empty / none when not given.
+    std::string fuel;
+    std::optional<double> heat;
+    bool sealed = false;
+    std::string hood;
+    std::optional<double> flowM3h;
+    std::string flowSource;
   };
+  // docs/395: the inputs of the room using fire (火を使用する室) on a device, as above; one undo step.
+  struct DeviceVentilation {
+    std::string fuel;
+    std::optional<double> heat;
+    bool sealed = false;
+    std::string hood;
+    std::optional<double> flowM3h;
+    std::string flowSource;
+  };
+  Status setDeviceVentilation(const ObjectId& id, const DeviceVentilation& v);
   static std::vector<DeviceInfo> devicesIn(const Document& document);
   // docs/385 (U6): a placed device moved (world position; z its height), turned (the horizontal way its air goes, for
   // a fan, a vent, a hood or an undercut) and its note changed, as placeDevice checks them. One undo step.

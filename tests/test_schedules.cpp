@@ -5753,15 +5753,43 @@ TEST_F(Schedules, FireEquipmentOpeningsAreMarkedOnThePlan) {
 // the legend, and the plan stage asks for its room's ventilation to be checked apart (not worked out here).
 TEST_F(Schedules, CookingAppliancesCarryKindAndHeatOutput) {
   EXPECT_FALSE(call("place_device", {{"kind", "cooking_appliance"}, {"position", {1500, 3000, 850}}}).value("ok", true));
-  ok("place_device", {{"kind", "cooking_appliance"}, {"position", {1500, 3000, 850}}, {"note", "ガスこんろ 都市ガス 10.78kW"}});
-  bool row = false;
-  for (const auto& c : sbr::doc::permitPlanChecks(modeler.document()))
-    if (c.item == "火を使用する設備器具") {
-      row = true;
-      EXPECT_EQ(c.state, "要確認");
-      EXPECT_NE(c.details.find("告示第1826号"), std::string::npos);
-    }
-  EXPECT_TRUE(row);
+  const std::string stove =
+      ok("place_device", {{"kind", "cooking_appliance"}, {"position", {1500, 3000, 850}}, {"note", "ガスこんろ 都市ガス 10.78kW"}})["id"];
+  const auto fireRow = [&] {
+    for (const auto& c : sbr::doc::permitPlanChecks(modeler.document()))
+      if (c.item == "火を使用する設備器具") return c;
+    ADD_FAILURE() << "no row";
+    return sbr::doc::PermitCheck{};
+  };
+  // docs/395 (A2-1): the fuel and heat not given: 入力不足, the appliance to select.
+  EXPECT_EQ(fireRow().state, "入力不足");
+  EXPECT_NE(fireRow().details.find("告示第1826号"), std::string::npos);
+  EXPECT_EQ(fireRow().targets, std::vector<std::string>{stove});
+  // City gas 7.0 kW with no fan or hood in the room: short.
+  ok("change_device", {{"id", stove}, {"fuel", "city_gas"}, {"heat", 7.0}});
+  EXPECT_EQ(fireRow().state, "要確認");
+  EXPECT_NE(fireRow().details.find("換気扇・レンジフードがありません"), std::string::npos) << fireRow().details;
+  // A range hood イ形 of 300 m³/h: V = 30 x 0.93 x 7.0 = 195.3 m³/h, enough.
+  const std::string hood = ok("place_device", {{"kind", "range_hood"}, {"position", {1500, 3200, 2100}}, {"airflow", {-1, 0}}})["id"];
+  ok("change_device", {{"id", hood}, {"hood", "i"}, {"flow_m3h", 300}, {"flow_source", "架空の機種資料"}});
+  const auto rooms = sbr::doc::fireRoomVentilation(modeler.document());
+  ASSERT_EQ(rooms.size(), 1u);
+  EXPECT_NEAR(rooms[0].requiredM3h, 195.3, 1e-9);
+  EXPECT_EQ(rooms[0].state, "足りる") << rooms[0].details;
+  EXPECT_EQ(fireRow().state, "入力済み");
+  // ロ形 (N 20: 130.2) with 150 m³/h is enough; with no hood (N 40: 260.4) it is short.
+  ok("change_device", {{"id", hood}, {"hood", "ro"}, {"flow_m3h", 150}});
+  EXPECT_NEAR(sbr::doc::fireRoomVentilation(modeler.document())[0].requiredM3h, 130.2, 1e-9);
+  EXPECT_EQ(fireRow().state, "入力済み");
+  ok("change_device", {{"id", hood}, {"hood", "none"}});
+  EXPECT_EQ(sbr::doc::fireRoomVentilation(modeler.document())[0].state, "不足");
+  EXPECT_EQ(fireRow().state, "要確認");
+  // An electric (IH) cooker: not counted as using fire.
+  ok("change_device", {{"id", stove}, {"fuel", "electric"}});
+  EXPECT_EQ(sbr::doc::fireRoomVentilation(modeler.document())[0].state, "対象外");
+  // Refused: an unknown fuel, a hood form on a fan.
+  EXPECT_FALSE(call("change_device", {{"id", stove}, {"fuel", "coal"}}).value("ok", true));
+  ok("change_device", {{"id", stove}, {"fuel", "city_gas"}, {"heat", 7.0}});
   sbr::draw::ViewSpec spec = sbr::draw::planView(1100.0);
   spec.depth = 1500.0;
   spec.paperScale = 100;
