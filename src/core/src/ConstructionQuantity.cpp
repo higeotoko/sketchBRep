@@ -211,6 +211,14 @@ Result<std::string> takeOff(const doc::Document& d, const std::string& text) {
         section << std::setprecision(10) << width << "×" << depth;
         part["section"] = section.str();
         part["catalog"] = member->section.catalog;
+        // A1-15: a one-piece role (通し柱 etc., roles.json "jointless") longer than the stock is one long
+        // piece of its own length, not stock pieces joined.
+        const bool longPiece = roles.contains(role) && roles.at(role).value("jointless", false) &&
+                               length > stock + tolerance::kLinear;
+        if (longPiece) {
+          stock = rounded(length);
+          part["stock_basis"] = "jointless_long_member";
+        }
         if (role != "floor_sheathing") part["stock_length_mm"] = stock;
         auto sectionKey = json::parse(doc::objectStateJson(expanded)).at("recipe").at("base").at("section");
         sectionKey["width"] = rounded(width);
@@ -290,6 +298,11 @@ Result<std::string> takeOff(const doc::Document& d, const std::string& text) {
         row["stock_lower_bound"] = std::ceil(equivalent - 1e-9);
         row["joint_required"] =
             row.at("length_mm").get<double>() > row.at("stock_length_mm").get<double>() + tolerance::kLinear;
+        if (row.at("stock_basis") == "jointless_long_member") {  // one long piece each
+          row["stock_equivalent"] = row.at("count");
+          row["stock_lower_bound"] = row.at("count");
+          row["joint_required"] = false;
+        }
       }
       if (!row.at("net_volume_complete").get<bool>()) row["net_volume_m3"] = nullptr;
       row.erase("position");

@@ -32,7 +32,8 @@
         "TIMBER-90x90",
         "STEEL-POST-UNSELECTED"
       ],
-      "note": ""
+      "note": "",
+      "jointless": true
     },
     "joist": {
       "name": "根太",
@@ -50,7 +51,8 @@
         "PLYWOOD-24",
         "PLYWOOD-28"
       ],
-      "note": ""
+      "note": "",
+      "jointless": true
     },
     "through_column": {
       "name": "通し柱",
@@ -59,7 +61,8 @@
         "TIMBER-105x105",
         "TIMBER-120x120"
       ],
-      "note": ""
+      "note": "",
+      "jointless": true
     },
     "column": {
       "name": "管柱",
@@ -68,7 +71,8 @@
         "TIMBER-105x105",
         "TIMBER-120x120"
       ],
-      "note": ""
+      "note": "",
+      "jointless": true
     },
     "stud": {
       "name": "間柱",
@@ -78,7 +82,8 @@
         "TIMBER-30x105",
         "TIMBER-30x120"
       ],
-      "note": ""
+      "note": "",
+      "jointless": true
     },
     "rim_beam": {
       "name": "胴差",
@@ -222,7 +227,8 @@
         "TIMBER-90x90",
         "TIMBER-105x105"
       ],
-      "note": ""
+      "note": "",
+      "jointless": true
     },
     "purlin": {
       "name": "母屋",

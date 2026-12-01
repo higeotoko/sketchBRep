@@ -119,6 +119,7 @@ void validate(const json& data) {
     }
     require(found, id + ": default_section must be in section choices");
     require(role.at("note").is_string(), id + ": note must be text");
+    require(!role.contains("jointless") || role.at("jointless").is_boolean(), id + ": jointless must be true or false");
   }
   for (const auto& [id, p] : data.at("presets").at("entries").items()) {
     const auto& value = p.at("value");
