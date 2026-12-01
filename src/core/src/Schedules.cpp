@@ -6,6 +6,7 @@
 #include "sbr/doc/Region.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/VentilationBasis.h"
+#include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/ArchitectCheck.h"
 #include "sbr/doc/FireSpread.h"
@@ -4172,6 +4173,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
     }
     out.push_back({"延焼ライン・外壁開口部", fire.changed ? "条件変更" : "照合資料あり", std::move(details), std::move(targets), true});
   }
+  for (auto& c : fireEnvelopeChecks(document)) out.push_back(std::move(c));  // docs/lanes/fire.md (A8-7)
   // docs/347: the building's parts against the height study the person gave (set_height_study): which part goes
   // over which limit and by how much, read with the drawings' sections.
   const auto study = settings.siteBoundary ? savedHeightStudy(document) : std::nullopt;
@@ -4717,41 +4719,9 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
     details += "\n一室で天井の高さが違う所（勾配天井など）は平均の高さによります。ここでは室に入れた天井高を使っています（令第21条、e-Gov 2026-11-30 確認）。";
     out.push_back({"居室の天井の高さ", state, details, ids, state != "参考値内"});
   }
-  // 令128条の4第4項・第128条の5第6項: a house of 2 or more storeys: a room with fire (こんろ…) below its top floor.
-  {
-    const auto floors = floorLevels(document);
-    const bool house = isHouse(document);
-    std::string list;
-    std::vector<ObjectId> ids;
-    if (house && floors.size() >= 2) {
-      const std::string top = floors.back().name;
-      for (const VentilationPathRow& v : ventilationPaths(document)) {
-        if (!v.cooking || v.level == top) continue;
-        ids.push_back(v.room);
-        std::string finishes;
-        for (const RoomRow& r : rooms)
-          if (r.id == v.room) finishes = "壁 " + (r.wall.empty() ? std::string("未入力") : r.wall) + "／天井 " +
-                                         (r.ceiling.empty() ? std::string("未入力") : r.ceiling);
-        list += "\n・" + v.level + " " + v.name + "：" + finishes;
-      }
-    }
-    if (!house) {
-      out.push_back({"内装制限（火を使用する室）", "未評価",
-                     "主要用途が住宅でない時は、令第128条の4第1〜4項の用途・規模で決まります。ここでは住宅だけを照らします。", {}, true});
-    } else if (floors.size() < 2) {
-      out.push_back({"内装制限（火を使用する室）", "対象外", "階数が1の住宅は、令第128条の4第4項の対象になりません。", {}});
-    } else if (ids.empty()) {
-      out.push_back({"内装制限（火を使用する室）", "対象外",
-                     "最上階以外の階に、こんろ等（火を使用する設備器具）を置いた室がありません（令第128条の4第4項）。", {}});
-    } else {
-      out.push_back({"内装制限（火を使用する室）", "要確認",
-                     "階数が2以上の住宅の最上階以外の階にある、火を使用する室：" + list +
-                         "\n壁と天井の室内に面する部分を準不燃材料にします（令第128条の5第6項・第1項第2号）。仕上げの材料が準不燃材料かは、"
-                         "材料の防火の性能の入力が無いので照らしていません。特定主要構造部を耐火構造とした建築物の除外、第7項の大臣の定めによる"
-                         "緩和も見ていません（e-Gov 2026-11-30 確認）。",
-                     ids, true});
-    }
-  }
+  // 令128条の4第4項・第128条の5第6項: a house of 2 or more storeys: a room with fire (こんろ…) below its top floor; its
+  // walls and ceiling by the materials' fire class, or 告示225号 (docs/lanes/fire.md, FireEnvelope.cpp).
+  out.push_back(interiorFireCheck(document));
   // 令117条: the evacuation section (令126条 the handrails of balconies on the 2nd floor or above ...) applies only to
   // 法別表第1 (い)(1)-(4) buildings, 3 storeys or more, a floor with a 居室 without windows of 1/20 for daylight
   // (令116条の2第1項第1号), or over 1,000 m².
@@ -7773,7 +7743,7 @@ draw::Table interiorMaterialTable(const Document& document) {
       for (const auto& g : given)
         if (g.name == *finish) m = &g;
       std::string cls = "未入力", rule = "区分を入れて照合";
-      if (!m) {
+      if (!m || m->cls.empty()) {  // docs/lanes/fire.md: a material given only its fire class
         ++missing;
       } else if (m->cls == "first") {
         cls = "第一種";

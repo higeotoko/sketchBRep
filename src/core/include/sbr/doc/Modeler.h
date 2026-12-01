@@ -35,6 +35,7 @@ namespace sbr::doc {
 struct FireSpreadConditions;
 struct FireCompartmentBoundary;
 struct FireCompartmentEquipment;
+struct FireEnvelope;  // docs/lanes/fire.md
 
 struct ObjectSummary {
   ObjectId id;
@@ -342,8 +343,10 @@ class Modeler {
   // on the rooms' finishes: class first / second / third (第一種〜第三種ホルムアルデヒド発散建築材料) or exempt
   // (規制対象外: e.g. F☆☆☆☆ or not such a material); mark (表示, e.g. F☆☆☆☆), source. As the person gives them
   // (the whole list replaced). One undo step.
+  // docs/lanes/fire.md (A7-1): 'fire' the fire class (noncombustible 不燃材料 / quasi_noncombustible 準不燃材料 /
+  // fire_retardant 難燃材料 / none / "" not given); a material may have the class or the fire class or both.
   struct InteriorMaterial {
-    std::string name, cls, mark, source;
+    std::string name, cls, mark, source, fire;
   };
   static std::vector<InteriorMaterial> interiorMaterialsOf(const Document& document);
   Status setInteriorMaterials(const std::vector<InteriorMaterial>& items);
@@ -353,6 +356,9 @@ class Modeler {
   Status setSiteDrainage(const std::string& json);
   // docs/311: the structural specifications for the 構造詳細図 (ColumnCheck.h); empty takes them away.
   Status setStructuralSpecs(const StructuralSpecs& specs);
+  // docs/lanes/fire.md (A7-1・A8-7): the fire construction of the outer walls, eaves and roof and the kitchens'
+  // finish method (FireEnvelope.h), kept with the structural specifications. One undo step.
+  Status setFireEnvelope(const FireEnvelope& envelope);
   // docs/382 (A1-2): the product chosen per joint mark of 告示1460号 表三 ((い)〜(ぬ)), optional; the source (catalogue,
   // certificate) is needed. The whole list replaced ([] takes all away). One undo step.
   struct JointProduct {

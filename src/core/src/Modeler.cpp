@@ -2,6 +2,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/VentilationBasis.h"
+#include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/geom/RoofCut.h"
 #include "sbr/geom/RoofFlashing.h"
 #include "sbr/geom/RoofJoin.h"
@@ -4436,8 +4437,29 @@ Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   if (s.ventAreaCm2 > 0) j["vent_area_cm2"] = s.ventAreaCm2;
   if (s.packingCm2PerM > 0) j["packing_cm2_per_m"] = s.packingCm2PerM;
   if (s.rodentGuard) j["rodent_guard"] = true;
+  // docs/lanes/fire.md: the fire construction kept with them is not one of these fields: it stays.
+  if (const auto before = nlohmann::json::parse(document_.settings().structuralSpecs, nullptr, false);
+      before.is_object() && before.contains("fire"))
+    j["fire"] = before.at("fire");
   const std::string text = j.dump();
   editSettings(document_, history_, "Structural specifications", [&](PersistentSettings& p) { p.structuralSpecs = text; });
+  return Status::success();
+}
+
+Status Modeler::setFireEnvelope(const FireEnvelope& envelope) {
+  if (const std::string problem = fireEnvelopeProblem(envelope); !problem.empty()) return Status::failure(problem);
+  for (const auto& [room, k] : envelope.kitchens) {
+    const Object* o = document_.find(room);
+    const auto kind = o ? o->attributes.find("kind") : std::map<std::string, std::string>::const_iterator();
+    if (!o || kind == o->attributes.end() || kind->second != "room") return Status::failure("台所の内装：室が見つかりません: " + room);
+  }
+  nlohmann::json j = nlohmann::json::parse(document_.settings().structuralSpecs, nullptr, false);
+  if (!j.is_object()) j = nlohmann::json::object();
+  const auto fire = nlohmann::json::parse(fireEnvelopeJson(envelope));
+  if (fire.empty()) j.erase("fire");
+  else j["fire"] = fire;
+  const std::string text = j.dump();
+  editSettings(document_, history_, "Fire construction", [&](PersistentSettings& p) { p.structuralSpecs = text; });
   return Status::success();
 }
 
@@ -4485,7 +4507,7 @@ std::vector<Modeler::InteriorMaterial> Modeler::interiorMaterialsOf(const Docume
   for (const auto& j : all)
     if (j.is_object())
       out.push_back({j.value("name", std::string()), j.value("class", std::string()), j.value("mark", std::string()),
-                     j.value("source", std::string())});
+                     j.value("source", std::string()), j.value("fire", std::string())});
   return out;
 }
 
@@ -4497,11 +4519,17 @@ Status Modeler::setInteriorMaterials(const std::vector<InteriorMaterial>& items)
     const std::string where = "内装材 " + std::to_string(i + 1) + ": ";
     if (m.name.empty()) return Status::failure(where + "材料名（室の仕上げと同じ書き方）が要ります");
     if (!seen.insert(m.name).second) return Status::failure(where + "同じ材料名が2回あります: " + m.name);
-    if (m.cls != "first" && m.cls != "second" && m.cls != "third" && m.cls != "exempt")
+    // docs/lanes/fire.md: the class or the fire class (or both).
+    if (m.cls.empty() && m.fire.empty()) return Status::failure(where + "ホルムアルデヒドの区分か防火の性能が要ります");
+    if (!m.cls.empty() && m.cls != "first" && m.cls != "second" && m.cls != "third" && m.cls != "exempt")
       return Status::failure(where + "区分は first・second・third・exempt のどれかです");
+    if (!validInteriorFireClass(m.fire))
+      return Status::failure(where + "防火の性能は noncombustible・quasi_noncombustible・fire_retardant・none のどれかです");
     for (const std::string* text : {&m.name, &m.mark, &m.source})
       if (!oneLine(*text, 300)) return Status::failure(where + "材料名・表示・資料は1行、100 字までです");
-    nlohmann::json j{{"name", m.name}, {"class", m.cls}};
+    nlohmann::json j{{"name", m.name}};
+    if (!m.cls.empty()) j["class"] = m.cls;
+    if (!m.fire.empty()) j["fire"] = m.fire;
     if (!m.mark.empty()) j["mark"] = m.mark;
     if (!m.source.empty()) j["source"] = m.source;
     all.push_back(std::move(j));

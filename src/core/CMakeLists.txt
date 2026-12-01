@@ -19,6 +19,7 @@ add_library(sbr_core STATIC
   src/Stair.cpp
   src/Schedules.cpp
   src/FireSpread.cpp
+  src/FireEnvelope.cpp
   src/PermitIntake.cpp
   src/GroundLevel.cpp
   src/GroundZones.cpp

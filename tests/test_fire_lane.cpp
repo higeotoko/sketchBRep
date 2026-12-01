@@ -1,0 +1,223 @@
+// docs/lanes/fire.md (A7-1・A8-7): the interior materials' fire class and the room with fire (令128条の4第4項・
+// 第128条の5第6項・告示225号), the outer walls', eaves' and roof's fire construction by the fire zone (法22条・23条・61条/
+// 令136条の2・62条) and its words on the elevations.
+#include <algorithm>
+#include <gtest/gtest.h>
+#include <gp_Pnt.hxx>
+#include <nlohmann/json.hpp>
+
+#include "sbr/api/CommandApi.h"
+#include "sbr/doc/FireEnvelope.h"
+#include "sbr/doc/FireSpread.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
+#include "sbr/draw/Drawing.h"
+
+using json = nlohmann::json;
+using sbr::api::CommandApi;
+
+namespace {
+struct FireLane : testing::Test {
+  sbr::doc::Modeler modeler;
+  CommandApi api{modeler};
+  json call(const std::string& command, json args = json::object()) {
+    return json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+  }
+  json ok(const std::string& command, json args = json::object()) {
+    json r = call(command, args);
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump();
+    return r.value("result", json());
+  }
+  static sbr::doc::PermitCheck row(const std::vector<sbr::doc::PermitCheck>& rows, const std::string& item) {
+    for (const auto& r : rows)
+      if (r.item == item) return r;
+    return {};
+  }
+};
+
+constexpr const char* kInterior = "内装制限（火を使用する室）";
+constexpr const char* kWall = "外壁の防火（延焼のおそれのある部分）";
+constexpr const char* kEave = "軒裏の防火（延焼のおそれのある部分）";
+constexpr const char* kRoof = "屋根の構造（法22条・法62条）";
+}  // namespace
+
+TEST_F(FireLane, RoomWithFireIsComparedByTheMaterialsFireClassOrNotice225) {
+  ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}}));
+  ASSERT_TRUE(modeler.setProjectOutline({{"main_use", "一戸建ての住宅"}}));
+  ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 5000}, {0, 5000}, {0, 0}}}, {"thickness", 200}, {"height", 2800}});
+  const std::string kitchen = ok("create_room", {{"at", {3000, 2500}}, {"name", "台所"}})["id"];
+  sbr::doc::RoomFinish finish;
+  finish.wall = "せっこうボード 12.5 クロス";
+  finish.ceiling = "杉板 t12";
+  ASSERT_TRUE(modeler.setRoomFinish(kitchen, finish));
+  ASSERT_TRUE(modeler.placeDevice("cooking_appliance", gp_Pnt(3000, 2500, 850), std::nullopt, "ガスこんろ 3口"));
+  const auto check = [&] { return sbr::doc::interiorFireCheck(modeler.document()); };
+  // No fire class: asked for, named.
+  auto c = check();
+  EXPECT_EQ(c.state, "要確認");
+  EXPECT_NE(c.details.find("防火の性能 未入力"), std::string::npos) << c.details;
+  ASSERT_EQ(c.targets.size(), 1u);
+  EXPECT_EQ(c.targets[0], kitchen);
+  // 準不燃 wall, a wooden ceiling that is not 難燃: not within the rule (令128条の5第6項).
+  ok("set_interior_materials", {{"items", {{{"name", "せっこうボード 12.5 クロス"}, {"fire", "quasi_noncombustible"}},
+                                           {{"name", "杉板 t12"}, {"class", "exempt"}, {"fire", "none"}}}}});
+  c = check();
+  EXPECT_EQ(c.state, "規定外") << c.details;
+  EXPECT_NE(c.details.find("準不燃材料"), std::string::npos);
+  // The 使用建築材料表 still asks for the formaldehyde class of a material given only its fire class.
+  const auto table = sbr::doc::interiorMaterialTable(modeler.document());
+  bool asked = false;
+  for (const auto& r : table.rows) asked = asked || (r[3] == "せっこうボード 12.5 クロス" && r[4] == "未入力");
+  EXPECT_TRUE(asked);
+  // A 不燃 ceiling: within.
+  ok("set_interior_materials", {{"items", {{{"name", "せっこうボード 12.5 クロス"}, {"fire", "quasi_noncombustible"}},
+                                           {{"name", "杉板 t12"}, {"class", "exempt"}, {"fire", "none"}},
+                                           {{"name", "けい酸カルシウム板"}, {"fire", "noncombustible"}},
+                                           {{"name", "難燃合板"}, {"fire", "fire_retardant"}}}}});
+  finish.ceiling = "けい酸カルシウム板";
+  ASSERT_TRUE(modeler.setRoomFinish(kitchen, finish));
+  EXPECT_EQ(check().state, "参考値内") << check().details;
+  // 告示225号: the rest may be 難燃材料; the こんろ zone 特定不燃材料.
+  finish.wall = "難燃合板";
+  ASSERT_TRUE(modeler.setRoomFinish(kitchen, finish));
+  EXPECT_EQ(check().state, "規定外");
+  const auto steps = modeler.history().undoCount();
+  ok("set_fire_envelope", {{"kitchens", {{kitchen, {{"method", "notice225"}}}}}});
+  EXPECT_EQ(modeler.history().undoCount(), steps + 1);
+  c = check();
+  EXPECT_EQ(c.state, "要確認") << c.details;  // the こんろ zone not given
+  EXPECT_NE(c.details.find("こんろまわり 未入力"), std::string::npos);
+  EXPECT_NE(c.details.find("4.2 kW"), std::string::npos);
+  ok("set_fire_envelope", {{"kitchens", {{kitchen, {{"method", "notice225"}, {"stove_zone", "けい酸カルシウム板"}}}}}});
+  EXPECT_EQ(check().state, "参考値内") << check().details;
+  ok("set_fire_envelope", {{"kitchens", {{kitchen, {{"method", "notice225"}, {"stove_zone", "難燃合板"}}}}}});
+  EXPECT_EQ(check().state, "規定外");
+  ok("set_fire_envelope", {{"kitchens", {{kitchen, {{"method", "notice225"}, {"stove_zone", "けい酸カルシウム板"}}}}}});
+  // Only a 一戸建ての住宅.
+  ASSERT_TRUE(modeler.setProjectOutline({{"main_use", "共同住宅"}}));
+  EXPECT_EQ(check().state, "規定外");
+  ASSERT_TRUE(modeler.setProjectOutline({{"main_use", "一戸建ての住宅"}}));
+  EXPECT_EQ(check().state, "参考値内");
+  // Refused, nothing changed.
+  EXPECT_FALSE(call("set_fire_envelope", {{"kitchens", {{kitchen, {{"method", "x"}}}}}})["ok"]);
+  EXPECT_FALSE(call("set_fire_envelope", {{"kitchens", {{"nothing", {{"method", "notice225"}}}}}})["ok"]);
+  EXPECT_FALSE(call("set_fire_envelope", {{"kitchens", {{kitchen, {{"stove_zone", "けい酸カルシウム板"}}}}}})["ok"]);
+  EXPECT_FALSE(call("set_interior_materials", {{"items", {{{"name", "杉板 t12"}}}}})["ok"]);
+  EXPECT_FALSE(call("set_interior_materials", {{"items", {{{"name", "杉板 t12"}, {"fire", "wood"}}}}})["ok"]);
+  EXPECT_EQ(check().state, "参考値内");
+  // The structural specifications given later keep the fire construction.
+  sbr::doc::StructuralSpecs specs;
+  specs.roofing = "ガルバリウム鋼板";
+  specs.source = "仕様書";
+  ASSERT_TRUE(modeler.setStructuralSpecs(specs));
+  EXPECT_EQ(sbr::doc::fireEnvelopeOf(modeler.document()).kitchens.at(kitchen).method, "notice225");
+  EXPECT_EQ(sbr::doc::structuralSpecsOf(modeler.document()).roofing, "ガルバリウム鋼板");
+  // On the top floor: not concerned.
+  ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}}));
+  EXPECT_EQ(check().state, "対象外");
+}
+
+TEST_F(FireLane, OuterWallsEavesAndRoofByTheFireZone) {
+  ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}}));
+  const std::string site =
+      ok("create_polygon", {{"points", {{-3000, -500, 0}, {11000, -500, 0}, {11000, 12000, 0}, {-3000, 12000, 0}}}})["id"];
+  ok("set_site_boundary", {{"outline", site}, {"source", "測量図"}});
+  ok("set_site_road", {{"start", {-3000, -500, 0}}, {"end", {11000, -500, 0}}, {"source", "道路台帳"}, {"width_m", 4}});
+  ASSERT_TRUE(modeler.setProjectOutline({{"fire_zone", "quasi_fire"}, {"structure", "木造"}, {"main_use", "一戸建ての住宅"}}));
+  const auto makeWall = [&](double z) {
+    return ok("create_wall", {{"points", {{1000, 1800}, {4100, 1800}}}, {"base", z}, {"height", 2800},
+                              {"type", "exterior_siding"}, {"outside", "right"}})["ids"][0].get<std::string>();
+  };
+  const std::string lower = makeWall(0), upper = makeWall(3000);
+  const auto rows = [&] { return sbr::doc::fireEnvelopeChecks(modeler.document()); };
+  // The fire lines not registered: the walls in the 延焼のおそれのある部分 cannot be told.
+  EXPECT_FALSE(sbr::doc::fireSpreadWalls(modeler.document()).configured);
+  EXPECT_EQ(row(rows(), kWall).state, "未入力");
+  EXPECT_EQ(row(rows(), kRoof).state, "未入力");
+  const auto geometry = modeler.document().siteBoundaryGeometry(site);
+  ASSERT_TRUE(geometry);
+  std::size_t north = 0;
+  for (std::size_t i = 0; i < geometry->vertices.size(); ++i)
+    if (geometry->vertices[i].Y() == 12000 && geometry->vertices[(i + 1) % geometry->vertices.size()].Y() == 12000) north = i;
+  ASSERT_TRUE(modeler.setFireSpreadConditions({{north}, true, "調査票"}));
+  // The road's centre 2 m out: the lower wall (1階 3 m) is beyond, the upper one (2階 5 m) in.
+  const auto spread = sbr::doc::fireSpreadWalls(modeler.document());
+  ASSERT_TRUE(spread.configured);
+  ASSERT_EQ(spread.walls.size(), 1u);
+  EXPECT_EQ(spread.walls[0].wall, upper);
+  EXPECT_EQ(spread.walls[0].metres, 5);
+  auto wall = row(rows(), kWall);
+  EXPECT_EQ(wall.state, "未入力");
+  EXPECT_NE(wall.details.find("令第136条の2第三号イ"), std::string::npos) << wall.details;
+  ASSERT_EQ(wall.targets.size(), 1u);
+  EXPECT_EQ(wall.targets[0], upper);
+  // No words on the elevation until a construction is chosen.
+  const auto southWords = [&] {
+    const auto view = sbr::draw::makeView(modeler.document(), sbr::draw::elevationView(modeler.document(), 0));
+    EXPECT_TRUE(view);
+    std::vector<std::string> out;
+    for (const auto& m : view->bracingMarks)
+      if (m.text.find("延焼のおそれのある部分") != std::string::npos || m.text.find("軒裏") != std::string::npos)
+        out.push_back(m.text);
+    return out;
+  };
+  EXPECT_TRUE(southWords().empty());
+  // Refused: a 大臣認定 without its number, a choice without a source, an unknown code; nothing changed.
+  EXPECT_FALSE(call("set_fire_envelope", {{"wall", "w_cert_fire"}, {"source", "認定書"}})["ok"]);
+  EXPECT_FALSE(call("set_fire_envelope", {{"wall", "w_ho_siding"}})["ok"]);
+  EXPECT_FALSE(call("set_fire_envelope", {{"wall", "e_mortar"}, {"source", "仕様書"}})["ok"]);
+  EXPECT_FALSE(call("set_fire_envelope", {{"wall", "w_ho_siding"}, {"wall_cert", "PC030BE-0000"}, {"source", "仕様書"}})["ok"]);
+  EXPECT_TRUE(sbr::doc::fireEnvelopeOf(modeler.document()).empty());
+  // 準防火構造 is not enough in a 準防火地域 (防火構造 is required).
+  ok("set_fire_envelope", {{"wall", "w_1362"}, {"source", "仕様書"}});
+  EXPECT_EQ(row(rows(), kWall).state, "規定外");
+  ok("set_fire_envelope", {{"wall", "w_ho_siding"}, {"eave", "e_shielded"}, {"roof", "r_noncomb"}, {"source", "仕様書"}});
+  EXPECT_EQ(row(rows(), kWall).state, "参考値内");
+  EXPECT_EQ(row(rows(), kEave).state, "参考値内");
+  EXPECT_NE(row(rows(), kEave).details.find("第2 の除外"), std::string::npos);
+  EXPECT_EQ(row(rows(), kRoof).state, "参考値内");
+  EXPECT_NE(row(rows(), kRoof).details.find("法62条"), std::string::npos);
+  ok("set_fire_envelope", {{"wall", "w_cert_fire"}, {"wall_cert", "PC030BE-0001"}, {"eave", "e_cert"}, {"eave_cert", "PC030RS-0002"},
+                           {"roof", "r_noncomb"}, {"source", "認定書"}});
+  EXPECT_EQ(row(rows(), kWall).state, "参考値内");
+  EXPECT_NE(row(rows(), kWall).details.find("PC030BE-0001"), std::string::npos);
+  // On the south elevation, on the upper wall (its outside faces south); not on the north one.
+  auto words = southWords();
+  ASSERT_EQ(words.size(), 2u);
+  EXPECT_TRUE(std::any_of(words.begin(), words.end(), [](const std::string& t) {
+    return t.find("延焼のおそれのある部分の外壁：防火構造") != std::string::npos && t.find("PC030BE-0001") != std::string::npos;
+  }));
+  EXPECT_TRUE(std::any_of(words.begin(), words.end(), [](const std::string& t) { return t.find("軒裏") != std::string::npos; }));
+  const auto northView = sbr::draw::makeView(modeler.document(), sbr::draw::elevationView(modeler.document(), 2));
+  ASSERT_TRUE(northView);
+  EXPECT_TRUE(std::none_of(northView->bracingMarks.begin(), northView->bracingMarks.end(),
+                           [](const auto& m) { return m.text.find("延焼のおそれのある部分") != std::string::npos; }));
+  // 法22条区域: 法23条 (準防火構造 is enough), no rule for the eaves, the roof by 法22条.
+  ok("set_fire_envelope", {{"wall", "w_1362"}, {"roof", "r_noncomb"}, {"source", "仕様書"}});
+  ASSERT_TRUE(modeler.setProjectOutline({{"fire_zone", "article22"}, {"structure", "木造"}, {"main_use", "一戸建ての住宅"}}));
+  EXPECT_EQ(row(rows(), kWall).state, "参考値内");
+  EXPECT_NE(row(rows(), kWall).details.find("法第23条"), std::string::npos);
+  EXPECT_EQ(row(rows(), kEave).state, "対象外");
+  EXPECT_NE(row(rows(), kRoof).details.find("法22条"), std::string::npos);
+  // Not timber: 法23条 is not concerned.
+  ASSERT_TRUE(modeler.setProjectOutline({{"fire_zone", "article22"}, {"structure", "鉄骨造"}, {"main_use", "一戸建ての住宅"}}));
+  EXPECT_EQ(row(rows(), kWall).state, "対象外");
+  // No zone: none; 防火地域: not evaluated here.
+  ASSERT_TRUE(modeler.setProjectOutline({{"fire_zone", "none"}, {"structure", "木造"}}));
+  for (const char* item : {kWall, kEave, kRoof}) EXPECT_EQ(row(rows(), item).state, "対象外") << item;
+  ASSERT_TRUE(modeler.setProjectOutline({{"fire_zone", "fire"}, {"structure", "木造"}}));
+  EXPECT_EQ(row(rows(), kWall).state, "未評価");
+  // In permit_checks stage 10, and read back through the AI.
+  bool inStage10 = false;
+  const json stage10 = ok("permit_checks", {{"stage", 10}});
+  for (const auto& r : stage10["rows"]) inStage10 = inStage10 || r["item"] == kWall;
+  EXPECT_TRUE(inStage10);
+  const json read = ok("fire_envelope");
+  EXPECT_EQ(read["chosen"]["wall"], "w_1362");
+  EXPECT_EQ(read["walls"].size(), 1u);
+  EXPECT_GT(read["options"].size(), 20u);
+  // Undo takes the choice back.
+  for (int i = 0; i < 5; ++i) modeler.undo();  // the four zones and the 準防火構造 choice
+  EXPECT_EQ(sbr::doc::fireEnvelopeOf(modeler.document()).wallCert, "PC030BE-0001");
+  (void)lower;
+}
