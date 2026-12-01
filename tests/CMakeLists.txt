@@ -34,6 +34,7 @@ add_executable(sbr_core_tests
   test_frames.cpp
   test_frame_joints.cpp
   test_frame_rim_eave_runs.cpp
+  test_frame_through_columns.cpp
   test_foundation.cpp
   test_foundation_supports.cpp
   test_foundation_pads.cpp
