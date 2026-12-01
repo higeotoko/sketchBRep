@@ -3,6 +3,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/FireSpread.h"
+#include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
@@ -4192,18 +4193,79 @@ const std::vector<CommandDef>& commands() {
        "material name written exactly as on the rooms' finishes (set_room_finish), as the person gives them (the whole "
        "list replaced; [] takes all away): 'items' [{name (required), class: first (第一種, may not be used) / second "
        "(第二種) / third (第三種) / exempt (規制対象外, e.g. F☆☆☆☆ or not such a material), mark (表示, e.g. F☆☆☆☆), "
-       "source}]. Never guess a class from a product name. One undo step. interior_material_table reads the 使用建築材料表.",
+       "source}]. Never guess a class from a product name. One undo step. interior_material_table reads the 使用建築材料表. "
+       "docs/lanes/fire.md (A7-1): 'fire' the material's fire class (noncombustible 不燃材料 / quasi_noncombustible 準不燃材料 / "
+       "fire_retardant 難燃材料 / none), as its 告示 or 認定 says; each item needs class or fire (or both). permit_checks stage 4's "
+       "row 内装制限（火を使用する室） compares the walls and ceilings of a room with fire by it.",
        SCHEMA({"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
-                   "name": {"type": "string"}, "class": {"enum": ["first", "second", "third", "exempt"]},
-                   "mark": {"type": "string"}, "source": {"type": "string"}}, "required": ["name", "class"]}}},
+                   "name": {"type": "string"}, "class": {"enum": ["first", "second", "third", "exempt", ""]},
+                   "mark": {"type": "string"}, "source": {"type": "string"},
+                   "fire": {"enum": ["noncombustible", "quasi_noncombustible", "fire_retardant", "none", ""]}},
+                   "required": ["name"]}}},
                "required": ["items"]}),
        [](doc::Modeler& m, const json& a) {
          std::vector<doc::Modeler::InteriorMaterial> items;
          for (const auto& j : a.at("items"))
-           items.push_back({j.at("name").get<std::string>(), j.at("class").get<std::string>(), j.value("mark", std::string()),
-                            j.value("source", std::string())});
+           items.push_back({j.at("name").get<std::string>(), j.value("class", std::string()), j.value("mark", std::string()),
+                            j.value("source", std::string()), j.value("fire", std::string())});
          if (const auto done = m.setInteriorMaterials(items); !done) throw ApiError(done.message());
          return json{{"items", items.size()}};
+       }},
+      {"set_fire_envelope",
+       "docs/lanes/fire.md (A8-7・A7-1): the fire construction the person chose (the whole replaced; {} takes it away): "
+       "'wall', 'eave', 'roof' each a code of fire_envelope's options (告示1359号 防火構造 第1・第2 as amended by 令和3年告示513号, "
+       "1362号 準防火構造, 1365号 屋根; *_cert codes are 大臣認定 and need 'wall_cert' / 'eave_cert' / 'roof_cert' the number), "
+       "'source' (required when any is chosen), and 'kitchens' {room id: {method: standard (準不燃材料以上) / notice225 "
+       "(平成21年告示225号の組合せ, 一戸建ての住宅), stove_zone: the finish within the こんろ zone, a name on the interior "
+       "materials (set_interior_materials)}}. Never chosen from the wall's layers by guess. One undo step. permit_checks "
+       "stage 10 compares them by the fire zone (法22条・法23条・法61条/令136条の2・法62条) and the elevations write them on "
+       "the outer walls in the 延焼のおそれのある部分.",
+       SCHEMA({"type": "object", "properties": {"wall": {"type": "string"}, "wall_cert": {"type": "string"},
+               "eave": {"type": "string"}, "eave_cert": {"type": "string"}, "roof": {"type": "string"},
+               "roof_cert": {"type": "string"}, "source": {"type": "string"}, "kitchens": {"type": "object"}}}),
+       [](doc::Modeler& m, const json& a) {
+         doc::FireEnvelope e;
+         e.wall = a.value("wall", std::string());
+         e.wallCert = a.value("wall_cert", std::string());
+         e.eave = a.value("eave", std::string());
+         e.eaveCert = a.value("eave_cert", std::string());
+         e.roof = a.value("roof", std::string());
+         e.roofCert = a.value("roof_cert", std::string());
+         e.source = a.value("source", std::string());
+         if (a.contains("kitchens")) {
+           if (!a.at("kitchens").is_object()) throw ApiError("kitchens is an object {room id: {method, stove_zone}}");
+           for (const auto& [room, k] : a.at("kitchens").items()) {
+             if (!k.is_object()) throw ApiError("kitchens: each is {method, stove_zone}");
+             e.kitchens[room] = {k.value("method", std::string()), k.value("stove_zone", std::string())};
+           }
+         }
+         if (const auto done = m.setFireEnvelope(e); !done) throw ApiError(done.message());
+         return json{{"ok", true}};
+       }},
+      {"fire_envelope",
+       "docs/lanes/fire.md: the fire construction chosen (set_fire_envelope), its options (code, part wall / eave / roof, "
+       "level fire 防火構造 / quasi 準防火構造 / roof / shielded, label, basis, certified) and the outer walls found in the "
+       "延焼のおそれのある部分 (1階 3 m・2階以上 5 m from the registered fire lines) with the rows of permit_checks stage 10. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) {
+         const doc::FireEnvelope e = doc::fireEnvelopeOf(m.document());
+         json options = json::array();
+         for (const auto& o : doc::fireSpecOptions())
+           options.push_back({{"code", o.code}, {"part", o.part}, {"level", o.level}, {"label", o.label}, {"basis", o.basis},
+                              {"certified", o.certified}});
+         const auto spread = doc::fireSpreadWalls(m.document());
+         json walls = json::array();
+         for (const auto& w : spread.walls)
+           walls.push_back({{"id", w.wall}, {"level", w.level}, {"distance", w.distance}, {"metres", w.metres}});
+         json rows = json::array();
+         for (const auto& c : doc::fireEnvelopeChecks(m.document()))
+           rows.push_back({{"item", c.item}, {"state", c.state}, {"details", c.details}, {"targets", c.targets}});
+         return json{{"chosen", json::parse(doc::fireEnvelopeJson(e))}, {"options", options},
+                     {"fire_lines", spread.configured}, {"walls", walls}, {"rows", rows},
+                     {"interior", [&] {
+                        const auto c = doc::interiorFireCheck(m.document());
+                        return json{{"item", c.item}, {"state", c.state}, {"details", c.details}, {"targets", c.targets}};
+                      }()}};
        }},
       {"interior_material_table",
        "docs/292: 使用建築材料表: per 居室 the floor, wall and ceiling finishes with the class given per material and "

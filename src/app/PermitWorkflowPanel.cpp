@@ -421,6 +421,14 @@ void PermitWorkflowPanel::readRoomOpeningChecks() {
   for (const doc::PermitCheck& c : doc::permitRoomLawChecks(document_)) {
     QStringList ids;
     for (const auto& id : c.targets) ids << QString::fromStdString(id);
+    // docs/lanes/fire.md (A7-1): to the materials' fire class (内装材の区分) when one is missing, else the kitchens' method.
+    if (c.item == "内装制限（火を使用する室）" && c.state != "対象外" && c.state != "未評価") {
+      const bool missing = c.details.find("防火の性能 未入力") != std::string::npos;
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       missing ? translated("内装材の防火の性能を入力") : translated("台所の内装の方法を入力"),
+                       Action::StructureInputs, c.attention, missing ? QStringLiteral("1") : QStringLiteral("5")});
+      continue;
+    }
     rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                      ids.isEmpty() ? QString() : translated("モデルで %1 室を選択").arg(ids.size()),
                      ids.isEmpty() ? Action::None : Action::SelectObjects, c.attention, ids.join(QLatin1Char('\n'))});
@@ -454,6 +462,14 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
     if (stage == 10 && c.item == "防火区画・開口部") {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("防火区画を開く"), Action::FireCompartment, c.attention});
+      continue;
+    }
+    // docs/lanes/fire.md (A8-7): the outer walls', eaves' and roof's fire construction: to its tab.
+    if (stage == 10 && c.state != "対象外" && c.state != "未評価" &&
+        (c.item == "外壁の防火（延焼のおそれのある部分）" || c.item == "軒裏の防火（延焼のおそれのある部分）" ||
+         c.item == "屋根の構造（法22条・法62条）")) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("防火の仕様を入力"), Action::StructureInputs, c.attention, QStringLiteral("5")});
       continue;
     }
     if (stage == 10 && c.item == "延焼ライン・外壁開口部") {

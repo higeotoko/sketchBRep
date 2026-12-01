@@ -320,7 +320,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // The tables read from the model (docs/104) as CSV: 0 doors and windows, 1 rooms, 2 areas.
   QString scheduleCsv(int table) const;
   // docs/367 (U1): the structural and material inputs the permit drawings use (tabs: 0 使用構造材料, 1 内装材の区分,
-  // 2 基礎・地盤, 3 構造の仕様), each tab changed one undo step.
+  // 2 基礎・地盤, 3 構造の仕様, 4 金物の製品, 5 防火の仕様 (docs/lanes/fire.md)), each tab changed one undo step.
   void showStructureInputsDialog(int tab = 0);
   // docs/367 (U1): the device tool with that kind (doc::Modeler::deviceKinds); a cooking appliance asks for its kind and
   // heat output (its note) first, unless `note` gives it.

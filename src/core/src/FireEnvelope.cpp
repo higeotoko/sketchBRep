@@ -1,0 +1,478 @@
+// docs/lanes/fire.md (A7-1・A8-7). See FireEnvelope.h.
+#include "sbr/doc/FireEnvelope.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <limits>
+#include <set>
+
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <Bnd_Box.hxx>
+#include <TopoDS_Edge.hxx>
+#include <nlohmann/json.hpp>
+
+#include "sbr/Types.h"
+#include "sbr/WallTypes.h"
+#include "sbr/doc/Document.h"
+#include "sbr/doc/FireSpread.h"
+#include "sbr/doc/Modeler.h"
+
+namespace sbr::doc {
+namespace {
+
+std::string attr(const Object& object, const char* name) {
+  const auto at = object.attributes.find(name);
+  return at == object.attributes.end() ? std::string() : at->second;
+}
+
+std::string mm(double v) {
+  char b[32];
+  std::snprintf(b, sizeof b, "%.0f", v);
+  return b;
+}
+
+// The notices as read (the record docs/lanes/fire.md): the dates of the versions.
+constexpr const char* kNoticeNote =
+    "根拠：建築基準法・同施行令（e-Gov 法令 API、2026-12-02 に読んだ現行の版）、平成12年建設省告示第1359号（防火構造、"
+    "令和3年国交省告示第513号の改正後）・第1362号（準防火構造、平成27年告示第181号まで）・第1365号・第1361号（屋根）"
+    "（国交省 告示データベース、2026-12-02 確認）。選んだ仕様の中身（材料・厚さ・取合いの当て木など）は図と仕様書で確かめます。";
+
+// Severity for joining the rooms' states (the worst first).
+int severity(const std::string& state) {
+  if (state == "規定外") return 4;
+  if (state == "未入力") return 3;
+  if (state == "要確認") return 2;
+  if (state == "参考値内") return 1;
+  return 0;
+}
+
+// The storeys' floor levels ("1FL", "2FL" ...), low to high: as the rows of docs/368 count them.
+std::vector<FloorLevel> storeys(const Document& document) {
+  std::vector<FloorLevel> out;
+  for (const FloorLevel& l : document.settings().levels)
+    if (l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0) out.push_back(l);
+  std::sort(out.begin(), out.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
+  return out;
+}
+
+}  // namespace
+
+const std::vector<FireSpecOption>& fireSpecOptions() {
+  // 告示1359号 第1（外壁）・第2（軒裏）（令和3年513号の改正後）、1362号 第1（準防火構造）、1365号 第1（屋根）.
+  static const std::vector<FireSpecOption> options{
+      {"w_qfr", "wall", "fire", "準耐火構造", "告示1359号 第1第1号イ"},
+      {"w_ro1", "wall", "fire", "木材の間柱・下地：GW50（0.01以上）又はRW（0.024以上）充填＋せっこうボード12以上／鉄網軽量モルタル15以上",
+       "告示1359号 第1第1号ロ(1)"},
+      {"w_ro2", "wall", "fire", "木材の間柱・下地：GW50又はRW55（0.03以上）充填＋せっこうボード9以上／窯業系サイディング15以上",
+       "告示1359号 第1第1号ロ(2)"},
+      {"w_ho_mortar", "wall", "fire",
+       "屋内 せっこうボード9.5以上 又は GW・RW75＋合板等4以上／屋外 鉄網モルタル・木ずりしっくい 塗厚20以上",
+       "告示1359号 第1第1号ホ(3)(i)(ロ)・(ii)(ロ)"},
+      {"w_ho_board", "wall", "fire", "屋内 同上／屋外 木毛セメント板・せっこうボード＋モルタル・しっくい15以上",
+       "告示1359号 第1第1号ホ(3)(i)(ロ)・(ii)(ハ)"},
+      {"w_ho_cement", "wall", "fire", "屋内 同上／屋外 硬質木片セメント板12以上", "告示1359号 第1第1号ホ(3)(i)(ロ)・(ii)(ヘ)"},
+      {"w_ho_siding", "wall", "fire", "屋内 同上／屋外 窯業系サイディング15以上（中空部ありは18以上・中空部を除き7以上）",
+       "告示1359号 第1第1号ホ(3)(i)(ロ)・(ii)(ト)"},
+      {"w_ho_earth", "wall", "fire", "屋内 同上／屋外 土塗壁 塗厚20以上（下見板を張ったものを含む）",
+       "告示1359号 第1第1号ホ(3)(i)(ロ)・(ii)(ニ)"},
+      {"w_cert_fire", "wall", "fire", "防火構造の大臣認定", "法2条8号の認定", true},
+      {"w_1362", "wall", "quasi",
+       "準防火構造：屋内 せっこうボード9.5以上 又は GW・RW75＋合板等4以上／屋外 土塗壁・準不燃下地に亜鉛鉄板・準不燃のせっこうボード等（防水）・アルミ板張りペーパーハニカム芯パネル",
+       "告示1362号 第1第3号"},
+      {"w_cert_quasi", "wall", "quasi", "準防火構造の大臣認定", "法23条の認定", true},
+      {"e_shielded", "eave", "shielded", "外壁で小屋裏・天井裏と防火上有効に遮る（軒裏の規定は掛からない）", "告示1359号 第2 柱書き"},
+      {"e_qfr", "eave", "fire", "準耐火構造", "告示1359号 第2第1号"},
+      {"e_mortar", "eave", "fire", "鉄網モルタル・木ずりしっくい 塗厚20以上", "告示1359号 第2第3号（第1第1号ホ(3)(ii)(ロ)）"},
+      {"e_board", "eave", "fire", "木毛セメント板・せっこうボード＋モルタル・しっくい15以上", "告示1359号 第2第3号（ホ(3)(ii)(ハ)）"},
+      {"e_earth", "eave", "fire", "土塗壁 塗厚20以上", "告示1359号 第2第3号（ホ(3)(ii)(ニ)）"},
+      {"e_tile", "eave", "fire", "モルタル＋タイル 合計25以上", "告示1359号 第2第3号（第1第1号ニ(2)(v)）"},
+      {"e_cement", "eave", "fire", "セメント板・瓦＋モルタル 合計25以上", "告示1359号 第2第3号（ニ(2)(vi)）"},
+      {"e_gb_metal", "eave", "fire", "せっこうボード12以上＋金属板", "告示1359号 第2第3号（ニ(2)(vii)）"},
+      {"e_rw_metal", "eave", "fire", "ロックウール保温板25以上＋金属板", "告示1359号 第2第3号（ニ(2)(viii)）"},
+      {"e_cert", "eave", "fire", "防火構造（軒裏）の大臣認定", "法2条8号の認定", true},
+      {"r_noncomb", "roof", "roof", "不燃材料で造るか、ふく（瓦・金属板・繊維強化セメント板など）", "告示1365号 第1第1号"},
+      {"r_qfr", "roof", "roof", "準耐火構造（屋外に面する部分を準不燃材料で造ったもの）", "告示1365号 第1第2号"},
+      {"r_cert", "roof", "roof", "屋根の大臣認定（飛び火）", "法62条・法22条の認定", true},
+  };
+  return options;
+}
+
+const FireSpecOption* fireSpecOption(const std::string& code) {
+  for (const auto& o : fireSpecOptions())
+    if (o.code == code) return &o;
+  return nullptr;
+}
+
+std::string interiorFireClassName(const std::string& fire) {
+  if (fire == "noncombustible") return "不燃材料";
+  if (fire == "quasi_noncombustible") return "準不燃材料";
+  if (fire == "fire_retardant") return "難燃材料";
+  if (fire == "none") return "難燃材料でない";
+  return {};
+}
+
+bool validInteriorFireClass(const std::string& fire) {
+  return fire.empty() || fire == "noncombustible" || fire == "quasi_noncombustible" || fire == "fire_retardant" || fire == "none";
+}
+
+FireEnvelope fireEnvelopeOf(const Document& document) {
+  FireEnvelope e;
+  const auto all = nlohmann::json::parse(document.settings().structuralSpecs, nullptr, false);
+  if (!all.is_object() || !all.contains("fire") || !all.at("fire").is_object()) return e;
+  const auto& j = all.at("fire");
+  const auto text = [&](const char* key) { return j.contains(key) && j.at(key).is_string() ? j.at(key).get<std::string>() : std::string(); };
+  e.wall = text("wall");
+  e.wallCert = text("wall_cert");
+  e.eave = text("eave");
+  e.eaveCert = text("eave_cert");
+  e.roof = text("roof");
+  e.roofCert = text("roof_cert");
+  e.source = text("source");
+  if (j.contains("kitchens") && j.at("kitchens").is_object())
+    for (const auto& [room, k] : j.at("kitchens").items())
+      if (k.is_object()) e.kitchens[room] = {k.value("method", std::string()), k.value("stove_zone", std::string())};
+  return e;
+}
+
+std::string fireEnvelopeProblem(const FireEnvelope& e) {
+  const auto oneLine = [](const std::string& t) { return t.size() <= 300 && t.find_first_of("\r\n") == std::string::npos; };
+  const std::pair<const std::string*, const char*> parts[] = {{&e.wall, "wall"}, {&e.eave, "eave"}, {&e.roof, "roof"}};
+  const std::string* certs[] = {&e.wallCert, &e.eaveCert, &e.roofCert};
+  const char* names[] = {"外壁", "軒裏", "屋根"};
+  for (int i = 0; i < 3; ++i) {
+    const std::string& code = *parts[i].first;
+    if (!oneLine(*certs[i])) return std::string(names[i]) + "の認定番号は1行、100 字までです";
+    if (code.empty()) {
+      if (!certs[i]->empty()) return std::string(names[i]) + "の認定番号は、仕様に大臣認定を選んだ時だけ入れます";
+      continue;
+    }
+    const FireSpecOption* o = fireSpecOption(code);
+    if (!o || o->part != parts[i].second) return std::string(names[i]) + "の仕様「" + code + "」は選択肢にありません";
+    if (o->certified && certs[i]->empty()) return std::string(names[i]) + "は大臣認定を選んだので、認定番号が要ります";
+    if (!o->certified && !certs[i]->empty()) return std::string(names[i]) + "の認定番号は、仕様に大臣認定を選んだ時だけ入れます";
+  }
+  if (!oneLine(e.source)) return "資料は1行、100 字までです";
+  if ((!e.wall.empty() || !e.eave.empty() || !e.roof.empty()) && e.source.empty())
+    return "防火の仕様の資料（仕様書・認定書の名前など）が要ります";
+  for (const auto& [room, k] : e.kitchens) {
+    if (room.empty()) return "台所の内装：室の id が要ります";
+    if (!k.method.empty() && k.method != "standard" && k.method != "notice225")
+      return "台所の内装の方法は standard（準不燃材料）か notice225（告示225号）です";
+    if (!oneLine(k.stoveZone)) return "こんろまわりの仕上げは1行、100 字までです";
+    if (k.method != "notice225" && !k.stoveZone.empty()) return "こんろまわりの仕上げは、告示225号を選んだ時だけ入れます";
+  }
+  return {};
+}
+
+std::string fireEnvelopeJson(const FireEnvelope& e) {
+  nlohmann::json j = nlohmann::json::object();
+  const auto put = [&](const char* key, const std::string& v) {
+    if (!v.empty()) j[key] = v;
+  };
+  put("wall", e.wall);
+  put("wall_cert", e.wallCert);
+  put("eave", e.eave);
+  put("eave_cert", e.eaveCert);
+  put("roof", e.roof);
+  put("roof_cert", e.roofCert);
+  put("source", e.source);
+  nlohmann::json kitchens = nlohmann::json::object();
+  for (const auto& [room, k] : e.kitchens) {
+    if (k.method.empty() && k.stoveZone.empty()) continue;
+    nlohmann::json one = nlohmann::json::object();
+    if (!k.method.empty()) one["method"] = k.method;
+    if (!k.stoveZone.empty()) one["stove_zone"] = k.stoveZone;
+    kitchens[room] = one;
+  }
+  if (!kitchens.empty()) j["kitchens"] = kitchens;
+  return j.dump();
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// A7-1: 令128条の4第4項・第128条の5第6項 (read on e-Gov 2026-12-02), 告示225号 (MLIT, 平成28年告示707号の改正後).
+
+PermitCheck interiorFireCheck(const Document& document) {
+  const std::string item = "内装制限（火を使用する室）";
+  const auto floors = storeys(document);
+  const auto outline = projectOutline(document);
+  const std::string use = outline.count("main_use") ? outline.at("main_use") : std::string();
+  const bool house = use.find("住宅") != std::string::npos;
+  if (!house)
+    return {item, "未評価", "主要用途が住宅でない時は、令第128条の4第1〜4項の用途・規模で決まります。ここでは住宅だけを照らします。", {}, true};
+  if (floors.size() < 2) return {item, "対象外", "階数が1の住宅は、令第128条の4第4項の対象になりません。", {}};
+  const std::string top = floors.back().name;
+  const auto rooms = roomSchedule(document).rows;
+  const auto given = Modeler::interiorMaterialsOf(document);
+  const FireEnvelope envelope = fireEnvelopeOf(document);
+  const auto classOf = [&](const std::string& name) {
+    for (const auto& g : given)
+      if (g.name == name) return g.fire;
+    return std::string();
+  };
+  std::vector<ObjectId> ids;
+  std::string list;
+  std::string worst = "参考値内";
+  bool used225 = false;
+  const auto raise = [&](const std::string& state) {
+    if (severity(state) > severity(worst)) worst = state;
+  };
+  for (const VentilationPathRow& v : ventilationPaths(document)) {
+    if (!v.cooking || v.level == top) continue;
+    ids.push_back(v.room);
+    const RoomRow* room = nullptr;
+    for (const RoomRow& r : rooms)
+      if (r.id == v.room) room = &r;
+    const auto k = envelope.kitchens.find(v.room);
+    const bool notice225 = k != envelope.kitchens.end() && k->second.method == "notice225";
+    used225 = used225 || notice225;
+    std::string line = "\n・" + v.level + " " + v.name + (notice225 ? "（告示225号の組合せ）" : "（準不燃材料以上）") + "：";
+    std::string state = "参考値内";
+    const auto part = [&](const char* what, const std::string& finish) {
+      line += std::string(what) + " ";
+      if (finish.empty()) {
+        line += "仕上げ未入力";
+        if (severity("要確認") > severity(state)) state = "要確認";  // what is missing is named in the line
+        return;
+      }
+      const std::string fire = classOf(finish);
+      line += finish + "（" + (fire.empty() ? std::string("防火の性能 未入力") : interiorFireClassName(fire)) + "）";
+      std::string s = "参考値内";
+      if (fire.empty()) s = "要確認";
+      else if (!notice225) s = fire == "noncombustible" || fire == "quasi_noncombustible" ? "参考値内" : "規定外";
+      else if (fire == "none") s = "要確認";  // 告示1439号 第1第2号の木材等なら可（本文は未読）
+      if (severity(s) > severity(state)) state = s;
+    };
+    part("壁", room ? room->wall : std::string());
+    line += "／";
+    part("天井", room ? room->ceiling : std::string());
+    if (notice225) {
+      const std::string zone = k->second.stoveZone;
+      const std::string fire = zone.empty() ? std::string() : classOf(zone);
+      line += "／こんろまわり " + (zone.empty() ? std::string("未入力") : zone + "（" +
+                                    (fire.empty() ? std::string("防火の性能 未入力") : interiorFireClassName(fire)) + "）");
+      const std::string s = zone.empty() || fire.empty() ? "要確認" : fire == "noncombustible" ? "参考値内" : "規定外";
+      if (severity(s) > severity(state)) state = s;
+      if (use.find("一戸建") == std::string::npos) {
+        const bool other = use.find("長屋") != std::string::npos || use.find("共同住宅") != std::string::npos;
+        line += other ? "／告示225号は一戸建ての住宅だけ" : "／主要用途が一戸建ての住宅か確かめる";
+        const std::string u = other ? "規定外" : "要確認";
+        if (severity(u) > severity(state)) state = u;
+      }
+    }
+    line += "　→ " + state;
+    list += line;
+    raise(state);
+  }
+  if (ids.empty())
+    return {item, "対象外", "最上階以外の階に、こんろ等（火を使用する設備器具）を置いた室がありません（令第128条の4第4項）。", {}};
+  std::string details = "階数が2以上の住宅の最上階以外の階にある、火を使用する室：" + list +
+                        "\n壁・天井の室内に面する部分を準不燃材料（不燃材料を含む）でします（令第128条の5第6項・第1項第2号イ）。"
+                        "材料の防火の性能は「内装材」の表に入れた物で照らしています（認定番号・告示の区分は製品の資料で確かめる）。";
+  if (used225)
+    details += "\n告示225号（平成21年国交省告示第225号、平成28年告示第707号の改正後）：一戸建ての住宅で、こんろは一口 4.2 kW 以下。"
+               "加熱部の中心から水平 25 cm・上 80 cm の範囲は特定不燃材料（平成12年告示第1400号 第1〜8・10・12〜17号の材料。大臣認定の不燃材料は不可）で、"
+               "その範囲に壁・天井が入る時は間柱・下地も特定不燃材料。水平 80 cm・上 235 cm の範囲は特定不燃材料（間柱・下地が特定不燃材料でない時は"
+               "せっこうボード12.5以上などの仕上げ）、それ以外は難燃材料等。範囲と機器の発熱量は図と機器の資料で確かめます。";
+  details += "\n特定主要構造部を耐火構造とした建築物の除外は見ていません。第7項（煙・ガスの降下が生じない部分、国土交通大臣の定め）の告示は"
+             "本文を読めていないので扱っていません（e-Gov 2026-12-02 確認）。";
+  return {item, worst, details, ids, worst != "参考値内"};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// A8-7: the outer walls in the 延焼のおそれのある部分.
+
+FireSpreadWalls fireSpreadWalls(const Document& document) {
+  FireSpreadWalls out;
+  const FireSpreadStudy study = fireSpreadStudy(document, false, false);
+  out.configured = study.configured && !study.changed && !study.bases.empty() && !study.floors.empty();
+  if (!out.configured) return out;
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "wall") continue;
+    const auto type = construction::wallType(attr(o, "wall_type"));
+    if (!type || !type->exterior) continue;
+    const auto floor = std::find_if(study.floors.begin(), study.floors.end(),
+                                    [&](const auto& f) { return attr(o, "base_level") == f.id; });
+    if (floor == study.floors.end()) continue;
+    const TopoDS_Shape shape = document.worldShape(o);
+    const Bnd_Box box = document.worldBounds(o);
+    if (shape.IsNull() || box.IsVoid()) continue;
+    const double z = box.CornerMin().Z() + 1.0;
+    double nearest = std::numeric_limits<double>::infinity();
+    for (const auto& b : study.bases) {
+      const gp_Pnt a(b.line[0].X(), b.line[0].Y(), z), c(b.line[1].X(), b.line[1].Y(), z);
+      if (a.Distance(c) < tolerance::kLinear) continue;
+      BRepExtrema_DistShapeShape measure(shape, BRepBuilderAPI_MakeEdge(a, c).Edge());
+      if (measure.IsDone() && measure.Value() < nearest) nearest = measure.Value();
+    }
+    if (!std::isfinite(nearest) || nearest > floor->metres * 1000.0 + tolerance::kLinear) continue;
+    out.walls.push_back({o.id, floor->name, nearest, floor->metres});
+  }
+  return out;
+}
+
+std::vector<PermitCheck> fireEnvelopeChecks(const Document& document) {
+  std::vector<PermitCheck> out;
+  const auto outline = projectOutline(document);
+  const auto value = [&](const char* key) { return outline.count(key) ? outline.at(key) : std::string(); };
+  const std::string zone = value("fire_zone"), structure = value("structure");
+  const bool woodKnown = !structure.empty();
+  const bool wood = structure.find("木") != std::string::npos;
+  const int floors = static_cast<int>(storeys(document).size());
+  const double total = areaTable(document).legalTotal / 1e6;
+  const FireEnvelope e = fireEnvelopeOf(document);
+  char area[48];
+  std::snprintf(area, sizeof area, "%.2f", total);
+  const std::string scale = "地上 " + std::to_string(floors) + " 階・延べ " + area + " m²・構造 " + (structure.empty() ? "未入力" : structure);
+
+  // What the walls and eaves must be ("" nothing; "fire" 防火構造; "quasi" 準防火構造; "open" not evaluated here).
+  std::string wallNeed, eaveNeed, roofLaw, basis, why;
+  if (zone.empty()) {
+    why = "防火の指定（防火地域・準防火地域・法22条区域・指定なし）が未入力です（計画概要）。";
+  } else if (zone == "fire") {
+    wallNeed = eaveNeed = "open";
+    roofLaw = "法62条（令136条の2の2）";
+    why = "防火地域の建築物は令第136条の2第一号・第二号（耐火・準耐火の性能など）によります。ここでは照らしていません。";
+  } else if (zone == "quasi_fire") {
+    roofLaw = "法62条（令136条の2の2）";
+    if (!woodKnown) {
+      wallNeed = eaveNeed = "unknown";
+      why = "準防火地域：構造（計画概要）が未入力で、令第136条の2のどの号かを決められません。";
+    } else if (floors >= 4 || total > 1500) {
+      wallNeed = eaveNeed = "open";
+      why = "準防火地域・" + scale + "：令第136条の2第一号（耐火の性能など）。ここでは照らしていません。";
+    } else if (floors == 3 || total > 500) {
+      wallNeed = eaveNeed = "open";
+      why = "準防火地域・" + scale + "：令第136条の2第二号（準耐火の性能など）。ここでは照らしていません。";
+    } else if (wood) {
+      wallNeed = eaveNeed = "fire";
+      basis = "法第61条・令第136条の2第三号イ（外壁・軒裏で延焼のおそれのある部分が令第108条＝防火構造の性能）";
+      why = "準防火地域・" + scale + "。";
+    } else {
+      why = "準防火地域・" + scale + "：木造建築物等でないので令第136条の2第四号（外壁開口部設備だけ）。";
+    }
+  } else if (zone == "article22") {
+    roofLaw = "法22条（令109条の9）";
+    if (!woodKnown) {
+      wallNeed = "unknown";
+      why = "法22条区域：構造（計画概要）が未入力で、法第23条が掛かるかを決められません。";
+    } else if (wood) {
+      wallNeed = "quasi";
+      basis = "法第23条（木造建築物等の外壁で延焼のおそれのある部分が令第109条の10＝準防火構造の性能）";
+      why = "法22条区域・" + scale + "。";
+    } else {
+      why = "法22条区域・" + scale + "：木造建築物等でないので法第23条は掛かりません。";
+    }
+  } else {
+    why = "防火の指定なし（法22条区域でもない）。";
+  }
+  // 法25条: 木造建築物等 over 1,000 m² (any zone but 防火・準防火 handled above).
+  if ((zone == "none" || zone == "article22") && wood && total > 1000) {
+    wallNeed = eaveNeed = "fire";
+    roofLaw = "法25条・法22条1項の構造";
+    basis = "法第25条（延べ面積 1,000 m² を超える木造建築物等の外壁・軒裏で延焼のおそれのある部分は防火構造）";
+  }
+
+  const FireSpreadWalls spread = fireSpreadWalls(document);
+  std::vector<ObjectId> wallIds;
+  std::string wallList;
+  for (const auto& w : spread.walls) {
+    wallIds.push_back(w.wall);
+    const Object* o = document.find(w.wall);
+    wallList += "\n・" + w.level + " " + (o ? o->name : w.wall) + "（基準線から " + mm(w.distance) + " mm、" +
+                std::to_string(w.metres) + " m 以内）";
+  }
+
+  const auto row = [&](const std::string& item, const std::string& need, const std::string& code, const std::string& cert,
+                       const char* part) -> PermitCheck {
+    if (need.empty())
+      return {item, zone.empty() ? "未入力" : "対象外", why + (zone.empty() ? "" : std::string("この部分の構造の規定は掛かりません。")), {},
+              zone.empty()};
+    if (need == "open") return {item, "未評価", why, {}, true};
+    if (need == "unknown") return {item, "未入力", why, {}, true};
+    const FireSpecOption* o = fireSpecOption(code);
+    std::string chosen = o ? o->label + "（" + o->basis + (o->certified ? "　認定 " + cert : std::string()) + "）" : "未入力";
+    std::string details = why + basis + "\n選んだ仕様：" + chosen;
+    std::string state;
+    const bool enough = o && (o->level == need || o->level == "fire" || (std::string(part) == "eave" && o->level == "shielded"));
+    if (!o) state = "未入力";
+    else if (!enough) state = "規定外";
+    else if (!spread.configured) state = "要確認";
+    else if (spread.walls.empty()) state = "対象外";
+    else state = "参考値内";
+    if (!spread.configured)
+      details += "\n延焼ライン（隣地境界線・道路中心線の登録）が無いか条件が変わったので、延焼のおそれのある部分に掛かる外壁を決められません。";
+    else if (spread.walls.empty())
+      details += "\n延焼のおそれのある部分（1階 3 m・2階以上 5 m）に掛かる外壁はありません。";
+    else
+      details += "\n延焼のおそれのある部分に掛かる外壁 " + std::to_string(spread.walls.size()) + " 枚（掛かる部分を図で確かめる）：" + wallList;
+    if (std::string(part) == "eave" && o && o->level == "shielded")
+      details += "\n軒裏は外壁で小屋裏・天井裏と防火上有効に遮られている（告示1359号 第2 の除外）として、軒裏の防火被覆を求めていません。";
+    if (state == "規定外")
+      details += need == "fire" ? "\n防火構造が要ります（準防火構造では足りません）。" : "\n準防火構造以上が要ります。";
+    details += std::string("\n") + kNoticeNote;
+    return {item, state, details, state == "参考値内" || state == "対象外" ? std::vector<ObjectId>() : wallIds,
+            state != "参考値内" && state != "対象外"};
+  };
+  out.push_back(row("外壁の防火（延焼のおそれのある部分）", wallNeed, e.wall, e.wallCert, "wall"));
+  out.push_back(row("軒裏の防火（延焼のおそれのある部分）", eaveNeed, e.eave, e.eaveCert, "eave"));
+  // The roof: the whole roof in 防火・準防火地域 and 法22条区域 (not only the part in the 延焼のおそれのある部分).
+  {
+    const std::string item = "屋根の構造（法22条・法62条）";
+    if (roofLaw.empty()) {
+      out.push_back({item, zone.empty() ? "未入力" : "対象外",
+                     zone.empty() ? why : why + "屋根の構造の規定（法22条・法62条）は掛かりません。", {}, zone.empty()});
+    } else {
+      const FireSpecOption* o = fireSpecOption(e.roof);
+      std::string details = (zone == "article22" ? "法22条区域：" : zone == "fire" ? "防火地域：" : zone == "quasi_fire" ? "準防火地域：" : "") +
+                            roofLaw + "。屋根の全体に掛かります（法22条区域の告示1361号は、法62条の屋根の構造＝告示1365号 第1 を指す）。\n選んだ仕様：" +
+                            (o ? o->label + "（" + o->basis + (o->certified ? "　認定 " + e.roofCert : std::string()) + "）" : std::string("未入力"));
+      details += "\n屋根ふき材が不燃材料か（平成12年告示第1400号）は、ふき材の製品の資料で確かめます。";
+      details += std::string("\n") + kNoticeNote;
+      out.push_back({item, o ? "参考値内" : "未入力", details, {}, !o});
+    }
+  }
+  return out;
+}
+
+std::vector<FireElevationLabel> fireElevationLabels(const Document& document, const gp_Dir& toViewer) {
+  std::vector<FireElevationLabel> out;
+  const FireEnvelope e = fireEnvelopeOf(document);
+  const FireSpecOption* wall = fireSpecOption(e.wall);
+  const FireSpecOption* eave = fireSpecOption(e.eave);
+  if (!wall && !eave) return out;
+  const FireSpreadWalls spread = fireSpreadWalls(document);
+  struct Seen {
+    const Object* o;
+    Bnd_Box box;
+  };
+  std::vector<Seen> facing;
+  for (const auto& w : spread.walls) {
+    const Object* o = document.find(w.wall);
+    if (!o) continue;
+    const auto normal = Modeler::exteriorWallNormal(document, *o);
+    if (!normal || normal->Dot(toViewer) < 0.5) continue;
+    facing.push_back({o, document.worldBounds(*o)});
+  }
+  double highest = -std::numeric_limits<double>::infinity();
+  for (const auto& f : facing) highest = std::max(highest, f.box.CornerMax().Z());
+  const auto name = [](const FireSpecOption& o, const std::string& cert) {
+    // Short on the drawing: the notice's clause (the materials are on the 構造詳細図 and in the specification).
+    return o.certified ? o.label + " " + cert : "（" + o.basis + "）";
+  };
+  for (const auto& f : facing) {
+    const gp_Pnt lo = f.box.CornerMin(), hi = f.box.CornerMax();
+    const gp_Pnt mid((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2);
+    if (wall)
+      out.push_back({mid, std::string("延焼のおそれのある部分の外壁：") + (wall->level == "fire" ? "防火構造 " : "準防火構造 ") +
+                              name(*wall, e.wallCert)});
+    if (eave && hi.Z() >= highest - 1.0)
+      out.push_back({gp_Pnt(mid.X(), mid.Y(), hi.Z() - 300.0),
+                     eave->level == "shielded" ? std::string("軒裏：外壁で小屋裏と遮る（告示1359号 第2 の除外）")
+                                               : "延焼のおそれのある部分の軒裏：防火構造 " + name(*eave, e.eaveCert)});
+  }
+  return out;
+}
+
+}  // namespace sbr::doc

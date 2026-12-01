@@ -26,6 +26,7 @@
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/Schedules.h"
 
@@ -105,9 +106,11 @@ void MainWindow::showStructureInputsDialog(int tab) {
   }
 
   // 2. 内装材の区分: one row per finish written on the rooms (and per one given before), its class and mark.
-  auto* interior = new QTableWidget(0, 4);
+  // docs/lanes/fire.md (A7-1): and its fire class (不燃・準不燃・難燃), the last column.
+  auto* interior = new QTableWidget(0, 5);
   interior->setObjectName(QStringLiteral("interiorMaterialsTable"));
-  interior->setHorizontalHeaderLabels({tr("仕上げの材料（室の仕上げのとおり）"), tr("ホルムアルデヒドの区分"), tr("表示"), tr("資料")});
+  interior->setHorizontalHeaderLabels(
+      {tr("仕上げの材料（室の仕上げのとおり）"), tr("ホルムアルデヒドの区分"), tr("表示"), tr("資料"), tr("防火の性能")});
   interior->horizontalHeader()->setStretchLastSection(true);
   {
     std::vector<std::string> names;
@@ -137,11 +140,20 @@ void MainWindow::showStructureInputsDialog(int tab) {
       interior->setCellWidget(row, 1, cls);
       interior->setItem(row, 2, new QTableWidgetItem(m ? q(m->mark) : QString()));
       interior->setItem(row, 3, new QTableWidgetItem(m ? q(m->source) : QString()));
+      auto* fire = new QComboBox;
+      fire->addItem(tr("未入力"), QString());
+      fire->addItem(tr("不燃材料"), QStringLiteral("noncombustible"));
+      fire->addItem(tr("準不燃材料"), QStringLiteral("quasi_noncombustible"));
+      fire->addItem(tr("難燃材料"), QStringLiteral("fire_retardant"));
+      fire->addItem(tr("難燃材料でない"), QStringLiteral("none"));
+      fire->setToolTip(tr("告示（平成12年告示第1400号・1401号・1402号）か大臣認定（NM-・QM-・RM- の番号）で確かめた区分"));
+      if (m) fire->setCurrentIndex(std::max(0, fire->findData(q(m->fire))));
+      interior->setCellWidget(row, 4, fire);
     }
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
-    box->addWidget(note(tr("室の仕上げに書いた材料ごとの、ホルムアルデヒド発散建築材料の区分（令20条の7）。"
-                           "製品の表示・資料で確かめた物だけを入れてください。")));
+    box->addWidget(note(tr("室の仕上げに書いた材料ごとの、ホルムアルデヒド発散建築材料の区分（令20条の7）と防火の性能"
+                           "（内装制限、令128条の5）。製品の表示・資料で確かめた物だけを入れてください。")));
     box->addWidget(interior, 1);
     tabs->addTab(page, tr("内装材の区分"));
   }
@@ -265,6 +277,78 @@ void MainWindow::showStructureInputsDialog(int tab) {
     tabs->addTab(page, tr("金物の製品（任意）"));
   }
 
+  // 6. docs/lanes/fire.md (A8-7・A7-1): the fire construction of the outer walls, eaves and roof (告示の仕様 or 大臣認定)
+  // and the finish method of each room with fire.
+  const doc::FireEnvelope fireBefore = doc::fireEnvelopeOf(document);
+  const auto specCombo = [&](const char* name, const std::string& part, const std::string& current) {
+    auto* combo = new QComboBox;
+    combo->setObjectName(QString::fromLatin1(name));
+    combo->addItem(tr("未入力"), QString());
+    for (const auto& o : doc::fireSpecOptions())
+      if (o.part == part) {
+        const QString level = o.level == "fire" ? tr("防火構造") : o.level == "quasi" ? tr("準防火構造") : QString();
+        combo->addItem((level.isEmpty() ? QString() : level + QStringLiteral("｜")) + q(o.label), q(o.code));
+        combo->setItemData(combo->count() - 1, q(o.basis), Qt::ToolTipRole);
+      }
+    combo->setCurrentIndex(std::max(0, combo->findData(q(current))));
+    combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    combo->setMinimumContentsLength(40);
+    return combo;
+  };
+  auto* fireWall = specCombo("fireWallSpec", "wall", fireBefore.wall);
+  auto* fireEave = specCombo("fireEaveSpec", "eave", fireBefore.eave);
+  auto* fireRoof = specCombo("fireRoofSpec", "roof", fireBefore.roof);
+  auto* fireWallCert = new QLineEdit(q(fireBefore.wallCert));
+  fireWallCert->setObjectName(QStringLiteral("fireWallCert"));
+  auto* fireEaveCert = new QLineEdit(q(fireBefore.eaveCert));
+  fireEaveCert->setObjectName(QStringLiteral("fireEaveCert"));
+  auto* fireRoofCert = new QLineEdit(q(fireBefore.roofCert));
+  fireRoofCert->setObjectName(QStringLiteral("fireRoofCert"));
+  for (QLineEdit* cert : {fireWallCert, fireEaveCert, fireRoofCert})
+    cert->setPlaceholderText(tr("大臣認定を選んだ時：認定番号（例 PC030BE-xxxx）"));
+  auto* fireSource = new QLineEdit(q(fireBefore.source));
+  fireSource->setObjectName(QStringLiteral("fireSource"));
+  fireSource->setPlaceholderText(tr("仕様を選んだ時は必須（仕様書・認定書の名前など）"));
+  auto* kitchens = new QTableWidget(0, 3);
+  kitchens->setObjectName(QStringLiteral("fireKitchensTable"));
+  kitchens->setHorizontalHeaderLabels({tr("火を使用する室"), tr("壁・天井の仕上げの方法"), tr("こんろまわりの仕上げ（告示225号）")});
+  kitchens->horizontalHeader()->setStretchLastSection(true);
+  for (const doc::VentilationPathRow& v : doc::ventilationPaths(document)) {
+    if (!v.cooking) continue;
+    const int row = kitchens->rowCount();
+    kitchens->insertRow(row);
+    auto* name = new QTableWidgetItem(q(v.level + " " + v.name));
+    name->setData(Qt::UserRole, q(v.room));
+    name->setFlags(name->flags() & ~Qt::ItemIsEditable);
+    kitchens->setItem(row, 0, name);
+    auto* method = new QComboBox;
+    method->addItem(tr("準不燃材料以上（令128条の5第1項第2号イ）"), QString());
+    method->addItem(tr("告示225号の組合せ（一戸建ての住宅）"), QStringLiteral("notice225"));
+    const auto k = fireBefore.kitchens.find(v.room);
+    if (k != fireBefore.kitchens.end()) method->setCurrentIndex(std::max(0, method->findData(q(k->second.method))));
+    kitchens->setCellWidget(row, 1, method);
+    kitchens->setItem(row, 2, new QTableWidgetItem(k != fireBefore.kitchens.end() ? q(k->second.stoveZone) : QString()));
+  }
+  {
+    auto* page = new QWidget;
+    auto* form = new QFormLayout(page);
+    form->addRow(note(tr("延焼のおそれのある部分の外壁・軒裏と屋根の防火の構造（告示の仕様か大臣認定）。設計で選んだ物だけを入れてください。"
+                         "壁の層から自動では決めません。申請の工程 10 で防火の指定（法22条・法23条・準防火地域）と照らし、立面図の延焼の"
+                         "おそれのある部分の外壁に書き込みます。")));
+    form->addRow(tr("外壁"), fireWall);
+    form->addRow(tr("外壁の認定番号"), fireWallCert);
+    form->addRow(tr("軒裏"), fireEave);
+    form->addRow(tr("軒裏の認定番号"), fireEaveCert);
+    form->addRow(tr("屋根"), fireRoof);
+    form->addRow(tr("屋根の認定番号"), fireRoofCert);
+    form->addRow(tr("資料"), fireSource);
+    form->addRow(note(tr("火を使用する室の壁・天井（内装制限、令128条の5第6項）。告示225号は、こんろ（一口 4.2 kW 以下）の加熱部から"
+                         "水平 25 cm・上 80 cm の範囲を特定不燃材料、それ以外を難燃材料等にする方法です。こんろまわりの材料名は「内装材の区分」の"
+                         "表の名前と同じに書き、防火の性能もそこで入れます。")));
+    form->addRow(kitchens);
+    tabs->addTab(page, tr("防火の仕様"));
+  }
+
   if (tab >= 0 && tab < tabs->count()) tabs->setCurrentIndex(tab);
   auto* message = new QLabel;
   message->setObjectName(QStringLiteral("structureInputsMessage"));
@@ -284,8 +368,9 @@ void MainWindow::showStructureInputsDialog(int tab) {
     }
     std::vector<doc::Modeler::InteriorMaterial> givenInterior;
     for (int r = 0; r < interior->rowCount(); ++r) {
-      doc::Modeler::InteriorMaterial m{cell(interior, r, 0), cell(interior, r, 1), cell(interior, r, 2), cell(interior, r, 3)};
-      if (m.cls.empty()) continue;  // 未入力
+      doc::Modeler::InteriorMaterial m{cell(interior, r, 0), cell(interior, r, 1), cell(interior, r, 2), cell(interior, r, 3),
+                                       cell(interior, r, 4)};
+      if (m.cls.empty() && m.fire.empty()) continue;  // 未入力
       givenInterior.push_back(m);
     }
     doc::FoundationGround g;
@@ -333,7 +418,8 @@ void MainWindow::showStructureInputsDialog(int tab) {
       if (before.size() != givenInterior.size()) return false;
       for (std::size_t k = 0; k < before.size(); ++k)
         if (before[k].name != givenInterior[k].name || before[k].cls != givenInterior[k].cls ||
-            before[k].mark != givenInterior[k].mark || before[k].source != givenInterior[k].source)
+            before[k].mark != givenInterior[k].mark || before[k].source != givenInterior[k].source ||
+            before[k].fire != givenInterior[k].fire)
           return false;
       return true;
     };
@@ -366,6 +452,25 @@ void MainWindow::showStructureInputsDialog(int tab) {
         same = before[k].mark == givenProducts[k].mark && before[k].product == givenProducts[k].product &&
                before[k].source == givenProducts[k].source;
       if (!same) status = modeler_.setJointProducts(givenProducts);
+    }
+    if (status) {  // docs/lanes/fire.md: the fire construction and the kitchens, when changed
+      doc::FireEnvelope e;
+      e.wall = fireWall->currentData().toString().toStdString();
+      e.eave = fireEave->currentData().toString().toStdString();
+      e.roof = fireRoof->currentData().toString().toStdString();
+      e.wallCert = s(fireWallCert->text());
+      e.eaveCert = s(fireEaveCert->text());
+      e.roofCert = s(fireRoofCert->text());
+      e.source = s(fireSource->text());
+      for (const auto& [room, k] : fireBefore.kitchens) e.kitchens[room] = k;  // rooms not listed now are kept
+      for (int r = 0; r < kitchens->rowCount(); ++r) {
+        const std::string room = kitchens->item(r, 0)->data(Qt::UserRole).toString().toStdString();
+        doc::KitchenFinish k{cell(kitchens, r, 1), cell(kitchens, r, 2)};
+        if (k.method.empty() && k.stoveZone.empty()) e.kitchens.erase(room);
+        else e.kitchens[room] = k;
+      }
+      if (doc::fireEnvelopeJson(e) != doc::fireEnvelopeJson(doc::fireEnvelopeOf(modeler_.document())))
+        status = modeler_.setFireEnvelope(e);
     }
     if (!status) {
       message->setText(userMessage(q(status.message())));

@@ -17,6 +17,7 @@
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireCompartments.h"
+#include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/Modeler.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Stair.h"
@@ -2387,6 +2388,11 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       }
     }
   }
+  // docs/lanes/fire.md (A8-7): on the outer walls in the 延焼のおそれのある部分 facing the viewer, their fire construction
+  // (and the eaves') as chosen; nothing when none is chosen.
+  if (spec.kind == ViewKind::Elevation && spec.annotations && !spec.window)
+    for (const auto& label : doc::fireElevationLabels(document, n))
+      view.bracingMarks.push_back({proj.uv(label.at), label.text, 2.5});
   if (spec.heightDims && (spec.kind == ViewKind::Elevation || spec.kind == ViewKind::Section)) {
     // docs/296: heights from the ground as the submitted elevations and sections give them.
     std::optional<double> ground;
