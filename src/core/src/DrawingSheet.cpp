@@ -746,27 +746,34 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     if (same != levels.end()) same->name += "・" + l.name;
     else levels.push_back(l);
   }
-  // docs/295: levels closer than their labels' height (基礎天端・土台天端・1FL) step their labels to the
-  // left, each past the one before, with the level line drawn out to it.
+  // docs/378: levels closer than their labels' height (GL・基礎天端・土台天端・1FL) keep one column for their names,
+  // stacked upwards with a leader each from its triangle; the triangles of levels closer than a triangle step left.
+  // (docs/295 stepped each name left past the one before: a section or an elevation became twice as wide as the
+  // building and did not fit A3 at 1:100.)
   std::sort(levels.begin(), levels.end(), [](const LevelMark& a, const LevelMark& b) { return a.v < b.v; });
-  double previousV = -1e300, previousLeft = 0.0;
+  // docs/355: left of the dimensions too (the height dimensions on the left, when the road is on the right).
+  double leftmost = model.x0;
+  for (const DimensionMark& d : view.dimensions)
+    for (const gp_Pnt2d& p : {d.a, d.b}) leftmost = std::min(leftmost, p.X() + std::min(0.0, d.offset.X()) - 4.0 * s);
+  const auto heightText = [](const LevelMark& l) {
+    return std::abs(l.elevation) < 0.5 ? std::string("±0") : (l.elevation > 0 ? "+" : "") + mm(l.elevation);
+  };
+  // docs/300: a level is marked with a triangle on its line (▽, the ground ▼) and its name beside it,
+  // as Japanese elevations and sections write heights (▽2FL); the height under the name.
+  const double mark = 2.5 * s;  // the triangle's width on paper
+  // docs/357, 369: the names end short of the dimensions and of the drawing (written rightwards from the column).
+  double column = leftmost - 3 * margin;
   for (const LevelMark& l : levels) {
-    // docs/355: left of the dimensions too (the height dimensions on the left, when the road is on the right).
-    double leftmost = model.x0;
-    for (const DimensionMark& d : view.dimensions)
-      for (const gp_Pnt2d& p : {d.a, d.b}) leftmost = std::min(leftmost, p.X() + std::min(0.0, d.offset.X()) - 4.0 * s);
-    const std::string h = std::abs(l.elevation) < 0.5 ? "±0" : (l.elevation > 0 ? "+" : "") + mm(l.elevation);
-    // docs/300: a level is marked with a triangle on its line (▽, the ground ▼) and its name beside it,
-    // as Japanese elevations and sections write heights (▽2FL); the height under the name.
-    const double mark = 2.5 * s;  // the triangle's width on paper
-    const double width = mark + 0.8 * s + std::max(textWidth(l.name, 3.5), textWidth(h, 2.5)) * s;
-    // docs/357: with dimensions on the left, the name ends short of them (it is written rightwards from `at`): a
-    // long one ("平均地盤面・GL") ran into the height dimensions' lines.
-    // docs/369: without dimensions too: a long name (a frame's own level, "木造架構 1 基礎天端") ran into the drawing.
-    const double u0 = std::min(leftmost - 3 * margin, leftmost - width - 2.0 * s);
+    const double width = mark + 0.8 * s + std::max(textWidth(l.name, 3.5), textWidth(heightText(l), 2.5)) * s;
+    column = std::min(column, leftmost - width - 2.0 * s);
+  }
+  double previousV = -1e300, previousAt = column, previousLabel = -1e300;
+  for (const LevelMark& l : levels) {
+    const std::string h = heightText(l);
     const double u1 = model.x1 + margin;
-    double at = u0;
-    if (l.v - previousV < 7.5 * s) at = std::min(u0, previousLeft - width - 2.0 * s);
+    double at = column;
+    if (l.v - previousV < 1.2 * mark) at = previousAt - mark - 0.6 * s;
+    const double label = std::max(l.v, previousLabel + 7.5 * s);
     items.push_back(line(Pen::Level, gp_Pnt2d(at, l.v), gp_Pnt2d(u1, l.v)));
     {
       Item triangle;
@@ -778,11 +785,14 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       triangle.closed = true;
       items.push_back(std::move(triangle));
     }
-    const double textAt = at + mark + 0.8 * s;
-    items.push_back(text(Pen::Level, gp_Pnt2d(textAt, l.v + 1.0 * s), l.name, 3.5, 0, 0));
-    items.push_back(text(Pen::Level, gp_Pnt2d(textAt, l.v - 1.0 * s), h, 2.5, 0, 2 /*top*/));
+    const double textAt = column + mark + 0.8 * s;
+    if (label > l.v + 1e-9 || at < column - 1e-9)  // the leader from the triangle to its name
+      items.push_back(line(Pen::Text, gp_Pnt2d(at + mark, l.v + 0.9 * mark), gp_Pnt2d(textAt - 0.4 * s, label + 0.4 * s)));
+    items.push_back(text(Pen::Level, gp_Pnt2d(textAt, label + 1.0 * s), l.name, 3.5, 0, 0));
+    items.push_back(text(Pen::Level, gp_Pnt2d(textAt, label - 1.0 * s), h, 2.5, 0, 2 /*top*/));
     previousV = l.v;
-    previousLeft = at;
+    previousAt = at;
+    previousLabel = label;
   }
   // docs/369: a dimension's value that runs through a line drawn before it (a short overhang's "450" over the wall of the
   // storey above, example F's lean-to) goes under its line, or beyond one of its ends, where that is clear (of the other
