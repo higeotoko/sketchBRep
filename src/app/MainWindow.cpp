@@ -814,6 +814,28 @@ void MainWindow::buildUi() {
                 refreshPanels();
                 return;
               }
+              if (key == QStringLiteral("flash_roof") || key == QStringLiteral("flashing_rise") || key == QStringLiteral("flashing_width")) {
+                // C1-1: the flashing where the roof ends against walls (new, or the one it has with another size).
+                const auto had = modeler_.roofFlashing(id);
+                const double rise = key == QStringLiteral("flashing_rise") ? value : had ? had->rise : 120.0;
+                const double width = key == QStringLiteral("flashing_width") ? value : had ? had->width : 150.0;
+                const auto made = modeler_.flashRoof(id, rise, width);
+                const auto now = modeler_.roofFlashing(id);
+                if (!made || !now) reportError(tr("雨押さえを付けられません: %1").arg(userMessage(QString::fromStdString(made ? std::string() : made.error()))));
+                else if (had) setStatus(tr("雨押さえを、立上り %1・幅 %2 に変えました（Ctrl+Z で戻せます）").arg(now->rise).arg(now->width));
+                else
+                  setStatus(tr("雨押さえを付けました（長さ %1 m）。屋根を変える・動かすと付いて来ます（Ctrl+Z で戻せます）")
+                                .arg(now->length / 1000.0, 0, 'f', 2));
+                refreshPanels();
+                return;
+              }
+              if (key == QStringLiteral("remove_flashing")) {
+                if (const Status removed = modeler_.removeRoofFlashing(id); !removed)
+                  reportError(tr("雨押さえを外せません: %1").arg(userMessage(QString::fromStdString(removed.message()))));
+                else setStatus(tr("雨押さえを外しました（Ctrl+Z で戻せます）"));
+                refreshPanels();
+                return;
+              }
               const auto info = modeler_.roofInfo(id);
               if (!info) {
                 reportError(tr("屋根を変更できません: %1").arg(userMessage(QString::fromStdString(info.error()))));

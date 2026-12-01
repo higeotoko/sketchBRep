@@ -406,6 +406,7 @@ class GuiPhase1 : public QObject {
   void roofToolDrawsARoofWhoseSizesAreChangedInThePanel();
   void lowerRoofIsCutByTheUpperStoreyFromThePanel();
   void roofsRunningIntoEachOtherAreJoinedFromThePanel();
+  void roofFlashingIsPutOnSizedAndTakenOffFromThePanel();
   void ifcExportWritesTheBuildingAndSaysWhatItLeftOut();
   void stairToolDrawsAStairWithWindersAndOpensTheFloor();
   void oneStoreyShownIn3d();
@@ -15635,6 +15636,72 @@ void GuiPhase1::roofsRunningIntoEachOtherAreJoinedFromThePanel() {
   f.window.setSelection({wing});
   QApplication::processEvents();
   QVERIFY(!f.window.findChild<QLabel*>(QStringLiteral("roofJoins")));
+}
+
+// C1-1 (docs/lanes/roof.md): the flashing where a roof ends against a wall (雨押さえ) is put on,
+// sized and taken off in the roof's properties.
+void GuiPhase1::roofFlashingIsPutOnSizedAndTakenOffFromThePanel() {
+  Fixture f;QVERIFY(f.setUp(5000,1000));auto& m=f.window.modeler();
+  api::CommandApi api(m);
+  auto make=[&](nlohmann::json args){
+    const auto r=nlohmann::json::parse(api.execute(nlohmann::json{{"command","create_roof"},{"args",args}}.dump()));
+    return r["ok"].get<bool>()?r["result"]["id"].get<std::string>():std::string();
+  };
+  const doc::ObjectId plain=make({{"outline",{{20000,0},{26000,0},{26000,4000},{20000,4000}}},{"kind","gable"},{"height",3000}});
+  const doc::ObjectId lean=make({{"outline",{{0,0},{6000,0},{6000,2000},{0,2000}}},{"kind","shed"},{"height",3000},{"wall_sides",{2}}});
+  QVERIFY(!plain.empty()&&!lean.empty());
+  auto button=[&](const doc::ObjectId& id,const char* name){
+    f.window.setSelection({id});
+    QApplication::processEvents();
+    return f.window.findChild<QPushButton*>(QLatin1String(name));
+  };
+  // A roof with no side at a wall: said, nothing changes.
+  const auto before=m.history().undoCount();
+  QVERIFY(button(plain,"roofFlash"));
+  button(plain,"roofFlash")->click();
+  QTRY_VERIFY(f.window.lastError().contains(QStringLiteral("壁に付く辺")));
+  f.window.clearLastError();
+  QCOMPARE(m.history().undoCount(),before);
+  // The lean-to roof: one step, 6 m along the wall.
+  QVERIFY(button(lean,"roofFlash"));
+  button(lean,"roofFlash")->click();
+  QTRY_VERIFY(m.roofFlashing(lean).has_value());
+  QVERIFY2(f.window.lastError().isEmpty(),qPrintable(f.window.lastError()));
+  QCOMPARE(m.history().undoCount(),before+1);
+  QVERIFY(f.window.statusText().contains(QStringLiteral("雨押さえを付けました")));
+  QVERIFY(std::abs(m.roofFlashing(lean)->length-6000.0)<1e-3);
+  const doc::ObjectId sheet=m.roofFlashing(lean)->id;
+  auto top=[&]{return m.document().worldBounds(*m.document().find(sheet)).CornerMax().Z();};
+  const double top120=top();
+  // The panel now says its length and has its sizes; a higher upstand typed in.
+  f.window.setSelection({lean});
+  QApplication::processEvents();
+  QVERIFY(!f.window.findChild<QPushButton*>(QStringLiteral("roofFlash")));
+  auto* length=f.window.findChild<QLabel*>(QStringLiteral("roofFlashingLength"));QVERIFY(length);
+  QVERIFY(length->text().contains(QStringLiteral("6.00")));
+  auto* rise=f.window.findChild<QDoubleSpinBox*>(QStringLiteral("roofFlashing_rise"));QVERIFY(rise);
+  QVERIFY(f.window.findChild<QDoubleSpinBox*>(QStringLiteral("roofFlashing_width")));
+  QCOMPARE(rise->value(),120.0);
+  rise->setValue(200.0);
+  emit rise->editingFinished();
+  QTRY_VERIFY(std::abs(m.roofFlashing(lean)->rise-200.0)<1e-9);
+  QCOMPARE(m.history().undoCount(),before+2);
+  QCOMPARE(m.roofFlashing(lean)->id,sheet);
+  QVERIFY(std::abs(top()-(top120+80.0))<1e-3);
+  // The roof changed: the flashing with it, in the same step.
+  geom::RoofSpec spec=m.roofInfo(lean)->spec;spec.height+=300;
+  QVERIFY(m.changeRoof(lean,spec));
+  QCOMPARE(m.history().undoCount(),before+3);
+  QVERIFY(std::abs(top()-(top120+380.0))<1e-3);
+  // Taken off in the panel: one step; the button to put it on is back.
+  QVERIFY(button(lean,"roofRemoveFlashing"));
+  button(lean,"roofRemoveFlashing")->click();
+  QTRY_VERIFY(!m.roofFlashing(lean).has_value());
+  QCOMPARE(m.history().undoCount(),before+4);
+  QVERIFY(!m.document().find(sheet));
+  QVERIFY(button(lean,"roofFlash"));
+  QVERIFY(m.undo());
+  QVERIFY(m.roofFlashing(lean).has_value());
 }
 
 // docs/90 G-13: File > Export writes an IFC file; the status says what went in, and what was

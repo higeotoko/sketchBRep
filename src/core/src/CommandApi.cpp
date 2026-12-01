@@ -306,6 +306,11 @@ json stairJson(const doc::StairInfo& r) {
                "never a pass. Other uses of building have other sizes."}};
 }
 
+json flashingJson(const doc::RoofFlashingInfo& f) {  // C1-1: flash_roof, roof_info
+  return json{{"flashing", f.id}, {"rise", f.rise}, {"width", f.width}, {"length", f.length / 1e3},
+              {"level_length", f.levelLength / 1e3}, {"sloping_length", (f.length - f.levelLength) / 1e3}};
+}
+
 json roofJson(const doc::RoofInfo& r) {
   json outline = json::array();
   for (const gp_Pnt& p : r.spec.outline) outline.push_back({p.X(), p.Y()});
@@ -323,6 +328,11 @@ json roofJson(const doc::RoofInfo& r) {
               {"slope_area", r.slopeArea / 1e6}, {"ridge_height", r.ridgeHeight}, {"eave_height", r.eaveHeight},
               {"parts", r.parts}, {"level", r.level}};
   if (!r.joins.empty()) out["joined_with"] = r.joins;  // C1-1: roofs it meets (join_roofs)
+  if (r.flashing) {  // C1-1: its flashing at the walls (flash_roof)
+    out["flashing"] = flashingJson(*r.flashing);
+    out["flashing"]["id"] = r.flashing->id;
+    out["flashing"].erase("flashing");
+  }
   if (!r.spec.holes.empty()) {  // C1-1: roof all round an upper storey
     json holes = json::array();
     for (const auto& hole : r.spec.holes) {
@@ -2632,6 +2642,29 @@ const std::vector<CommandDef>& commands() {
            return json{{"roofs", json::array()}};
          }
          return json{{"roofs", must(m.joinRoofs(ids(a, "ids")))}};
+       }},
+      {"flash_roof",
+       "The flashing (雨押さえ) where roof 'id' ends against walls standing higher: along its wall_sides and round "
+       "its holes, a sheet with a strip of 'width' (default 150, in plan from the wall's line) lying on the roof and an "
+       "upstand of 'rise' (default 120, above the roof's upper surface) at the wall's line. An object of its own (kind "
+       "roof_flashing) that follows the roof: made again when the roof changes, moves or is joined, gone with the roof "
+       "or when it has no side against a wall any more; delete it like any object. A roof that has one: that one "
+       "with these sizes. Returns 'flashing' (id), 'length' (m, along the roof's edge at the walls, sloping stretches "
+       "at their true length), 'level_length' / 'sloping_length' (m: at the top of a slope / up the slope); the same "
+       "under 'flashing' in roof_info. Eave and verge drips and valley sheets are not made. Refused when the roof "
+       "has no side against a wall. One undo step. 'remove': true takes the roof's flashing away.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "rise": {"type": "number"}, "width": {"type": "number"},
+                                                "remove": {"type": "boolean"}},
+               "required": ["id"]}),
+       [](doc::Modeler& m, const json& a) {
+         const std::string roof = text(a, "id");
+         if (a.value("remove", false)) {
+           must(m.removeRoofFlashing(roof));
+           return json{{"flashing", nullptr}};
+         }
+         const auto had = m.roofFlashing(roof);
+         must(m.flashRoof(roof, a.value("rise", had ? had->rise : 120.0), a.value("width", had ? had->width : 150.0)));
+         return flashingJson(*m.roofFlashing(roof));
        }},
       {"create_stair",
        "A stair along 'path': its walking line in plan ([x, y] or \"X1/Y1\" points), the middle of its width, from "
