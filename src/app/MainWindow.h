@@ -102,6 +102,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showOpeningFireDialog(const doc::ObjectId& host, int index);
   void showSiteRoadDialog();
   void showSiteDrainageDialog();  // docs/369 (A8-4)
+  void showVentilationCalcDialog(const doc::ObjectId& room);  // A2-6 (docs/lanes/vent3.md): 換気能力の計算
   void showSiteHeightConditionsDialog();
   void showFireSpreadReview();
   void showFireCompartmentReview();

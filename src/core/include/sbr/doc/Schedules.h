@@ -577,7 +577,7 @@ std::string roomTagText(const RoomRow& room);
 // parts (docs/208, from check_wall_quantity), 10 the outline of the project (docs/209: site, zone,
 // road, areas and ratios for reference, storeys, highest point, structure), 11 the energy
 // specification as given (docs/210); the same values and
-// notes as the CSV.
+// notes as the CSV. 16: 換気能力の計算書 (A2-6, VentilationCalc.h).
 draw::Table scheduleTable(const Document& document, int which);
 // docs/338: the air's way through the rooms, from the devices placed (docs/334): the supply vents and exhausts
 // (fans, range hoods) in each closed room (its wall-line outline, from its floor up to the next floor level), and

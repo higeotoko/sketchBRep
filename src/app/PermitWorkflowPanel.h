@@ -31,6 +31,7 @@ class PermitWorkflowPanel : public QWidget {
                       SiteDrainage,
                       // A4-4: stage 3's basement row opens 地階の判定.
                       Basement,
+                      VentilationCalc,  // A2-6 (docs/lanes/vent3.md): 換気能力の計算（`target` a room of the unit）
                       // docs/371 (U2): a summary row (stages 11 and 12) shows its stage (`target` the number 1-12);
                       // the panel does it itself.
                       GoToStage };

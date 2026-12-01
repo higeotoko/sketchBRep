@@ -1244,6 +1244,9 @@ void MainWindow::buildUi() {
               refreshPanels();
             });
           });
+  connect(panel_, &PropertiesPanel::ventilationCalcRequested, this, [this](const doc::ObjectId& id) {
+    QTimer::singleShot(0, this, [this, id] { showVentilationCalcDialog(id); });  // A2-6 (docs/lanes/vent3.md)
+  });
   connect(panel_, &PropertiesPanel::insulationRequested, this, [this] {
     QTimer::singleShot(0, this, [this] { showInsulationDialog(); });
   });
@@ -6543,7 +6546,8 @@ void MainWindow::showSchedulesDialog() {
                                          // docs/366 (A6-5): the air's way (docs/338) and the N値 table (docs/358) too; the tab's
                                          // place is the table's number (the CSV and drawing buttons take it), so both go in.
                                          std::tuple<int, const char*, QString>{14, "airPathTable", tr("換気経路")},
-                                         std::tuple<int, const char*, QString>{15, "columnJointTable", tr("柱頭柱脚金物")}}) {
+                                         std::tuple<int, const char*, QString>{15, "columnJointTable", tr("柱頭柱脚金物")},
+                                         std::tuple<int, const char*, QString>{16, "ventilationCalcTable", tr("換気能力")}}) {  // A2-6
     const draw::Table form = doc::scheduleTable(document, which);
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
@@ -6558,6 +6562,7 @@ void MainWindow::showSchedulesDialog() {
                    : which == 11      ? tr("断熱・建具の性能がまだ入っていません（AI の set_insulation・set_opening_performance）。\n")
                    : which == 14      ? tr("給気口・換気扇がまだ置かれていません（AI の place_device）。\n")
                    : which == 15      ? tr("N値の計算の結果がありません（木造架構と、壁量の計算の入力）。\n")
+                   : which == 16      ? tr("換気能力の計算の入力がありません（室のプロパティの「能力の計算…」、AI の set_ventilation_calc）。\n")
                                       : tr("壁量の計算の入力がありません（AI の set_wall_calculation、構造の入力）。\n");
     for (const std::string& n : form.notes) text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + QString::fromStdString(n);
     box->addWidget(table, 1);
@@ -8208,6 +8213,7 @@ void MainWindow::showPermitWorkflow() {
       case Action::Ground: showSiteGroundDialog(); break;
       case Action::SiteDrainage: showSiteDrainageDialog(); break;  // docs/369
       case Action::Basement: showBasementDialog(); refreshPanels(); break;  // A4-4
+      case Action::VentilationCalc: showVentilationCalcDialog(target.toStdString()); break;  // A2-6 (docs/lanes/vent3.md)
       case Action::GoToStage: break;  // docs/371: the panel shows the stage itself
       case Action::Preview: trigger("showSitePlanAction"); break;
       case Action::Rooms: showRoomsDialog(); break;
