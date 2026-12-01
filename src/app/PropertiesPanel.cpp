@@ -1031,6 +1031,56 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           form_->addRow(tr("天井裏等との空気圧"), pressure);
           form_->addRow(tr("能力の確かめ方"), capacity);
           form_->addRow(tr("能力の根拠"), basis);
+          // docs/lanes/vent2.md: 告示273号 (this room only), its open area or 真壁造 condition, and 令第20条の3's
+          // kitchen / other. Each change is one undo step; the rows of 申請図の工程 3 and 4 follow.
+          const QString route0 = stored("hcho_route"), shinkabe0 = stored("hcho_shinkabe"), fire0 = stored("fire_room");
+          const double open0 = daylight.is_object() && daylight.contains("hcho_open_m2") && daylight.at("hcho_open_m2").is_number()
+                                   ? daylight.at("hcho_open_m2").get<double>() : -1.0;
+          auto* route = combo("roomHchoRoute", route0,
+                              {{tr("第1：天井高 2.7m 以上（n 0.6〜0.1）"), QStringLiteral("n1")},
+                               {tr("第2一：天井高 2.9m 以上（n 0.4〜0.1）"), QStringLiteral("n2_1")},
+                               {tr("第2二：常時開放の開口部等 15/10000 以上"), QStringLiteral("n2_2")},
+                               {tr("第2三：使用時に開放する開口部等 15/10000 以上"), QStringLiteral("n2_3")},
+                               {tr("第2四：真壁造"), QStringLiteral("n2_4")}});
+          route->setItemText(0, tr("使わない（令の 0.5／0.3 回）"));
+          route->setToolTip(tr("平成15年国土交通省告示第273号で、施行令 第 20 条の 8 の換気設備に代える・換気回数を変える時に選びます。"
+                               "第1：天井高 2.7m 以上で必要有効換気量 Vr＝nAh（n は天井高で 0.6〜0.1）。内装の表で 0.7 回以上に相当。"
+                               "第2一：天井高 2.9m 以上で n 0.4〜0.1。第2二：外気に常時開放された開口部等の換気上有効な面積が床面積の 15/10000 以上なら"
+                               "機械換気は要りません。第2三 は住宅等の居室では家具等の売場だけ。第2四：真壁造の条件。この室だけに入ります"));
+          auto* openArea = new QDoubleSpinBox;
+          openArea->setObjectName(QStringLiteral("roomHchoOpenArea"));
+          openArea->setRange(-1.0, 100.0);
+          openArea->setDecimals(4);
+          openArea->setSingleStep(0.001);
+          openArea->setSpecialValueText(tr("未入力"));
+          openArea->setSuffix(QStringLiteral(" m²"));
+          openArea->setValue(open0 < 0 ? -1.0 : open0);
+          openArea->setToolTip(tr("第2二・三 の開口部等の換気上有効な面積の合計（m²、例：0.002 = 20 cm²）。床面積×15/10000 と比べます。未入力に戻すと消えます"));
+          openArea->setEnabled(!o->locked && (route0 == QLatin1String("n2_2") || route0 == QLatin1String("n2_3")));
+          auto* shinkabe = combo("roomHchoShinkabe", shinkabe0,
+                                 {{tr("天井・床に板状の材料を用いない"), QStringLiteral("no_boards")},
+                                  {tr("外壁の建具（通気の空隙あり）に木製枠"), QStringLiteral("wood_frames")}});
+          shinkabe->setToolTip(tr("告示第273号 第2四：真壁造の建築物（外壁に合板その他の板状の材料を用いない）の居室で、どちらに当たるか"));
+          shinkabe->setEnabled(!o->locked && route0 == QLatin1String("n2_4"));
+          auto* fireRoom = combo("roomFireRoom", fire0,
+                                 {{tr("調理室"), QStringLiteral("kitchen")}, {tr("調理室以外"), QStringLiteral("other")}});
+          fireRoom->setItemText(0, tr("室名から（台所・キッチン・…K は調理室）"));
+          fireRoom->setToolTip(tr("こんろ等のある室の区分（施行令 第 20 条の 3 第 1 項）。調理室：延べ 100㎡ 以内の一戸建ての住宅で 12kW 以下、"
+                                  "換気の面積が床面積の 1/10（0.8㎡ 以上）なら換気設備が要りません（第二号）。調理室以外：6kW 以下で換気上有効な開口が"
+                                  "あれば要りません（第三号）。開口の換気の面積は開口のプロパティで入れます"));
+          const auto ownChanged = [this, id, route, openArea, shinkabe, fireRoom, route0, open0, shinkabe0, fire0] {
+            const QString r = route->currentData().toString(), s = shinkabe->currentData().toString(), f = fireRoom->currentData().toString();
+            const double a = openArea->value() < 0 ? -1.0 : openArea->value();
+            if (r != route0 || s != shinkabe0 || f != fire0 || std::abs(a - open0) > 1e-9) emit roomVentilationRouteEdited(id, r, a, s, f);
+          };
+          connect(route, qOverload<int>(&QComboBox::activated), this, ownChanged);
+          connect(shinkabe, qOverload<int>(&QComboBox::activated), this, ownChanged);
+          connect(fireRoom, qOverload<int>(&QComboBox::activated), this, ownChanged);
+          connect(openArea, &QDoubleSpinBox::editingFinished, this, ownChanged);
+          form_->addRow(tr("告示273号"), route);
+          form_->addRow(tr("開口部等の換気の面積"), openArea);
+          form_->addRow(tr("真壁造の条件"), shinkabe);
+          form_->addRow(tr("火を使用する室"), fireRoom);
         }
         word(tr("床"), "floor", finish.floor, tr("例：フローリング t15"));
         word(tr("壁"), "wall", finish.wall, tr("例：PB t12.5 クロス貼り"));

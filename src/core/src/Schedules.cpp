@@ -347,6 +347,11 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
       row.ventPressure = daylight.value("vent_pressure", std::string());
       row.ventCapacity = daylight.value("vent_capacity", std::string());
       row.ventCapacityBasis = daylight.value("vent_capacity_basis", std::string());
+      row.hchoRoute = daylight.value("hcho_route", std::string());
+      row.hchoShinkabe = daylight.value("hcho_shinkabe", std::string());
+      row.fireRoom = daylight.value("fire_room", std::string());
+      if (daylight.contains("hcho_open_m2") && daylight.at("hcho_open_m2").is_number())
+        row.hchoOpenM2 = daylight.at("hcho_open_m2").get<double>();
     }
   }
   return row;
@@ -453,7 +458,7 @@ RoomOpeningInputs roomOpeningInputs(const Document& document) {
       if (b.room.fanUnit != a.room.fanUnit) continue;
       if (b.room.id != a.room.id) a.fanUnitOthers.push_back(b.room.name);
       if (b.room.fanM3h > 0) airflows.insert(b.room.fanM3h);
-      if (b.room.daylightKind == "none") continue;
+      if (b.room.daylightKind == "none" || !hchoRouteResult(b.room).mechanical) continue;
       const auto required = requiredAirflow(b.room);
       if (required) a.fanUnitRequired += *required;
       else if (a.fanUnitProblem.empty()) a.fanUnitProblem = b.room.name + " の必要有効換気量を出せません（居室の区分・天井高・室の範囲）";
@@ -465,7 +470,10 @@ RoomOpeningInputs roomOpeningInputs(const Document& document) {
 
 std::optional<double> requiredAirflow(const RoomRow& room) {
   if (room.daylightKind.empty() || room.daylightKind == "none" || !room.counted || room.ceilingHeight <= 0) return std::nullopt;
-  const double n = room.daylightKind == "dwelling" ? 0.5 : 0.3;
+  // docs/lanes/vent2.md: 告示273号 第1・第2一 give their own n; 第2 二〜四 met: no mechanical ventilation needed.
+  const HchoRouteResult route = hchoRouteResult(room);
+  if (!route.mechanical) return std::nullopt;
+  const double n = route.n ? *route.n : room.daylightKind == "dwelling" ? 0.5 : 0.3;
   return n * room.centreArea / 1e6 * room.ceilingHeight / 1000;
 }
 
@@ -484,15 +492,25 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
     } else if (!room.counted) {
       out.mechanicalState = "未評価";
       out.mechanicalText = "室の範囲（床面積）を読めません。";
+    } else if (const HchoRouteResult route = hchoRouteResult(room); !route.mechanical) {
+      // docs/lanes/vent2.md: 告示273号 第2 二〜四 (令第20条の8第2項): no mechanical ventilation needed when met.
+      out.mechanicalState = route.state;
+      out.mechanicalText = route.text;
     } else if (room.ceilingHeight <= 0) {
-      out.mechanicalState = "未評価";
-      out.mechanicalText = "天井高が無いので、必要有効換気量（床面積×天井高×回数）を出せません。室の天井高を入れます。";
+      // A route chosen that leaves the room needing mechanical ventilation: say why first.
+      out.mechanicalState = route.state.empty() ? "未評価" : route.state;
+      out.mechanicalText = (route.state.empty() ? std::string() : route.text) +
+                           "天井高が無いので、必要有効換気量（床面積×天井高×回数）を出せません。室の天井高を入れます。";
     } else {
-      const double n = room.daylightKind == "dwelling" ? 0.5 : 0.3;
+      const double n = route.n ? *route.n : room.daylightKind == "dwelling" ? 0.5 : 0.3;
       const double required = n * room.centreArea / 1e6 * room.ceilingHeight / 1000;
-      const std::string need = "必要有効換気量 " + number(n, 1) + "×" + number(room.centreArea / 1e6, 2) + "×" +
-                               number(room.ceilingHeight / 1000, 2) + " = " + number(required, 1) + " m³/h（令 20 条の 8 第 1 項第 1 号イ（1）、" +
-                               (room.daylightKind == "dwelling" ? "住宅等の居室 0.5" : "その他の居室 0.3") + "。床面積は壁芯）";
+      std::string need = "必要有効換気量 " + number(n, 1) + "×" + number(room.centreArea / 1e6, 2) + "×" +
+                         number(room.ceilingHeight / 1000, 2) + " = " + number(required, 1) + " m³/h（" +
+                         (route.n ? route.text
+                                  : std::string("令 20 条の 8 第 1 項第 1 号イ（1）、") +
+                                        (room.daylightKind == "dwelling" ? "住宅等の居室 0.5" : "その他の居室 0.3")) +
+                         "。床面積は壁芯）";
+      if (!route.n && !route.state.empty()) need += "。" + route.text;  // a route chosen that does not hold
       if (!input.fanUnitOthers.empty()) {
         // docs/213: one unit for several rooms: its airflow against the sum of theirs.
         std::string rooms = room.name;
@@ -520,6 +538,7 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
         out.mechanicalState = room.fanM3h + 1e-9 >= required ? "参考値内" : "参考値を外れる";
         out.mechanicalText = "有効換気量 " + number(room.fanM3h, 1) + " m³/h／" + need;
       }
+      if (route.state == "要確認" && out.mechanicalState == "参考値内") out.mechanicalState = "要確認";
     }
   };
   mechanical();
@@ -1083,6 +1102,7 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
     }
     // A2-3 (VentilationBasis.h): the kind, 告示274号 第1 三 (air pressure) and 第1 一 (capacity) per 居室.
     for (PermitCheck& c : ventilationBasisChecks(document)) out.push_back(std::move(c));
+    for (PermitCheck& c : mechanicalVentilationStructureChecks(document)) out.push_back(std::move(c));  // vent2
     // docs/337: the cooking appliances (令第20条の3: 火を使用する室): their place, kind and heat output go on the plan.
     // docs/395 (A2-1): and each room's airflow against what it needs (昭和45年建設省告示第1826号 第三).
     if (cooking > 0) {
@@ -1097,9 +1117,11 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
         if (r.attention) targets.insert(targets.end(), r.devices.begin(), r.devices.end());
       }
       details += "\n告示第1826号（平成12年告示第2465号までの改正を入れた国交省の全文で確認。それより後の改正は未確認）。"
-                 "令第20条の3 第1項第二号（延べ 100㎡以内の住宅の調理室で 12kW 以下・開口が床面積の1/10かつ0.8㎡以上）・第三号"
-                 "（調理室以外で 6kW 以下・換気上有効な開口）に当たる時は換気設備が要りませんが、ここでは外していません。"
-                 "給気口の高さ（天井高の1/2以下）・排気口の位置（天井から 80cm 以内）・排気フードの不燃材料は図で確かめます。";
+                 "令第20条の3 第1項第二号（延べ 100㎡以内の一戸建ての住宅の調理室で 12kW 以下・換気の面積が床面積の1/10かつ0.8㎡以上）・"
+                 "第三号（調理室以外で 6kW 以下・換気上有効な開口）は、室の開口の「換気の面積」と計画概要の主要用途・延べ面積から"
+                 "判定し、当たる室は対象外にしています（開口が換気上有効な位置かは図で確かめます）。"
+                 "排気口（換気扇）の位置は天井から 80cm 以内か、給気口の高さは天井高と比べて、置いた機器の高さ（中心）から照らします。"
+                 "煙突（告示 第三 三）と換気扇等の無い排気口・排気筒の有効断面積は入力が無く、計算していません。排気フードの不燃材料は図で確かめます。";
       out.push_back({"火を使用する設備器具", input ? "入力不足" : attention ? "要確認" : "入力済み", details, targets, attention});
     }
   }
@@ -5581,7 +5603,8 @@ std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
   };
   std::map<int, std::vector<const Modeler::DeviceInfo*>> byRoom;
   for (const auto& d : devices)
-    if (d.kind == "cooking_appliance" || d.kind == "range_hood" || d.kind == "exhaust_fan") byRoom[roomOf(d.position)].push_back(&d);
+    if (d.kind == "cooking_appliance" || d.kind == "range_hood" || d.kind == "exhaust_fan" || d.kind == "supply_vent")
+      byRoom[roomOf(d.position)].push_back(&d);
   const auto fuelName = [](const std::string& f) {
     return f == "city_gas" ? "都市ガス" : f == "lpg" ? "LPガス" : f == "kerosene" ? "灯油" : f == "electric" ? "電気" : "燃料未入力";
   };
@@ -5594,10 +5617,11 @@ std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
     } else {
       row.name = "（閉じた室の外）";
     }
-    double kq = 0;
+    double kq = 0, heatKw = 0;
     bool fire = false, missing = false;
     std::string lines;
     for (const auto* d : list) {
+      if (d->kind == "supply_vent") continue;  // looked at by fireRoomFindings, not selected
       row.devices.push_back(d->id);
       if (d->kind != "cooking_appliance") continue;
       std::string line = "こんろ等：" + std::string(fuelName(d->fuel));
@@ -5613,6 +5637,7 @@ std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
       } else {
         const double k = d->fuel == "kerosene" ? 12.1 : 0.93;
         kq += k * *d->heat;
+        heatKw += d->fuel == "kerosene" ? *d->heat * 43.1 / 3.6 : *d->heat;  // 告示1826号 別表: 灯油 1kg 43.1MJ
         fire = true;
         line += "　K " + number(k, 2);
       }
@@ -5624,6 +5649,16 @@ std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
       out.push_back(std::move(row));
       continue;
     }
+    // docs/lanes/vent2.md (A2-1): 第1項第二号・第三号 from the room's windows, and the places of its vents (第2項第一号イ).
+    const FireRoomFindings findings =
+        fireRoomFindings(document, index >= 0 ? rooms[index].info.id : ObjectId(), list, heatKw, !missing);
+    if (findings.exempt) {
+      row.state = "対象外";
+      row.details = findings.exemptText + lines;
+      out.push_back(std::move(row));
+      continue;
+    }
+    for (const std::string& l : findings.lines) lines += "\n" + l;
     // N: the hood's form; a fan without a hood 40. A hood whose form is not given: 30 (the larger of the hoods'),
     // said so.
     int n = 0;
@@ -5668,8 +5703,8 @@ std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
       row.state = "入力不足";
       row.attention = true;
     } else if (effective + 1e-9 >= row.requiredM3h) {
-      row.state = hoodUnknown ? "要確認" : "足りる";
-      row.attention = hoodUnknown;
+      row.state = hoodUnknown || findings.attention ? "要確認" : "足りる";
+      row.attention = hoodUnknown || findings.attention;
     } else {
       row.state = "不足";
       row.attention = true;
@@ -7648,13 +7683,21 @@ draw::Table interiorAreaTable(const Document& document) {
       const double volume = !r.fanUnit.empty() && unitVolume.count(r.fanUnit) ? unitVolume.at(r.fanUnit) : area * h;
       if (volume > 0) n = r.fanM3h / volume;
     }
+    // docs/lanes/vent2.md: 告示273号 第1 (天井高 2.7m 以上, Vr = nAh met) counts as 0.7 回以上; 第2 as 0.5〜0.7 (住宅等以外).
+    // Its own fan: the airflow against Vr (壁芯の床面積); a shared unit: the unit's rate against the route's n.
+    const auto vr = requiredAirflow(r);
+    const auto routeN = notice273N(r.hchoRoute, r.ceilingHeight);
+    const bool airflowOk = r.fanM3h > 0 && vr && routeN &&
+                           (r.fanUnit.empty() ? r.fanM3h + 1e-9 >= *vr : n && *n + 1e-9 >= *routeN);
+    const auto band = notice273Band(r, airflowOk);
     double n2, n3;
     if (dwelling) {
-      const bool high = n && *n >= 0.7;
+      const bool high = (n && *n >= 0.7) || (band && *band >= 0.7);
       n2 = high ? 1.2 : 2.8;
       n3 = high ? 0.20 : 0.50;
     } else {
-      const bool high = n && *n >= 0.7, mid = n && *n >= 0.5 && *n < 0.7;
+      const bool high = (n && *n >= 0.7) || (band && *band >= 0.7);
+      const bool mid = !high && ((n && *n >= 0.5) || band);
       n2 = high ? 0.88 : mid ? 1.4 : 3.0;
       n3 = high ? 0.15 : mid ? 0.25 : 0.50;
     }
@@ -7667,7 +7710,9 @@ draw::Table interiorAreaTable(const Document& document) {
     std::snprintf(sum, sizeof sum, "%.2f×%.2f＋%.2f×%.2f＝%.2f", n2, s2, n3, s3, total);
     const bool ok = total <= area + 1e-9;
     over += !ok;
-    t.rows.push_back({r.name, r.level, dwelling ? "住宅等の居室" : "住宅等の居室以外", a, nText, s2Text, s3Text, sum,
+    std::string nCell = nText;
+    if (band) nCell += *band >= 0.7 ? "（告示273号 第1 で 0.7 以上相当）" : "（告示273号 第2 で 0.5〜0.7 相当）";
+    t.rows.push_back({r.name, r.level, dwelling ? "住宅等の居室" : "住宅等の居室以外", a, nCell, s2Text, s3Text, sum,
                       ok ? "規定内" : "規定外"});
   }
   if (t.rows.empty()) return t;

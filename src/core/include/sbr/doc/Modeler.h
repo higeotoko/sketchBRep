@@ -827,8 +827,13 @@ class Modeler {
   // A2-3 (VentilationBasis.h): the kind of mechanical ventilation, how 告示274号 第1 三 (air pressure) is met and how
   // 第1 一 (capacity) is checked with its basis. Each nullopt leaves it, "" takes it away; like the airflow, a value
   // given goes to every room of the room's ventilation unit.
+  // docs/lanes/vent2.md: per room only (not given to the other rooms of the unit): hchoRoute (告示273号: n1 / n2_1 /
+  // n2_2 / n2_3 / n2_4), hchoShinkabe (no_boards / wood_frames), fireRoom (kitchen / other: 令第20条の3), each "" takes
+  // it away; hchoOpenM2 the open area of n2_2 / n2_3 (m2; below 0 takes it away).
   struct VentilationBasis {
     std::optional<std::string> method, pressure, capacity, capacityBasis;
+    std::optional<std::string> hchoRoute, hchoShinkabe, fireRoom;
+    std::optional<double> hchoOpenM2;
     bool any() const { return method || pressure || capacity || capacityBasis; }
   };
   Status setRoomVentilation(const ObjectId& room, const std::string& joinedWith, double fanM3h,

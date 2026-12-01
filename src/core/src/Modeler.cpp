@@ -7268,6 +7268,28 @@ Status Modeler::setRoomVentilation(const ObjectId& room, const std::string& join
     return Status::failure("能力の確かめ方は calculated・obvious のどちらかです");
   if (basis.capacityBasis && (basis.capacityBasis->size() > 600 || basis.capacityBasis->find_first_of("\r\n") != std::string::npos))
     return Status::failure("能力の根拠は1行、200 字までです");
+  // docs/lanes/vent2.md.
+  if (basis.hchoRoute && !validHchoRoute(*basis.hchoRoute))
+    return Status::failure("告示273号の扱いは n1・n2_1・n2_2・n2_3・n2_4 のどれかです");
+  if (basis.hchoShinkabe && !validHchoShinkabe(*basis.hchoShinkabe))
+    return Status::failure("真壁造の条件は no_boards・wood_frames のどちらかです");
+  if (basis.fireRoom && !validFireRoom(*basis.fireRoom)) return Status::failure("火を使用する室は kitchen・other のどちらかです");
+  if (basis.hchoOpenM2 && (std::isnan(*basis.hchoOpenM2) || std::isinf(*basis.hchoOpenM2) || *basis.hchoOpenM2 > 100.0))
+    return Status::failure("開口部等の換気上有効な面積は 0〜100 ㎡ です");
+  const auto applyOwn = [&basis](nlohmann::json& j) {
+    const auto one = [&j](const std::optional<std::string>& v, const char* key) {
+      if (!v) return;
+      if (v->empty()) j.erase(key);
+      else j[key] = *v;
+    };
+    one(basis.hchoRoute, "hcho_route");
+    one(basis.hchoShinkabe, "hcho_shinkabe");
+    one(basis.fireRoom, "fire_room");
+    if (basis.hchoOpenM2) {
+      if (*basis.hchoOpenM2 >= 0) j["hcho_open_m2"] = *basis.hchoOpenM2;
+      else j.erase("hcho_open_m2");
+    }
+  };
   const auto applyBasis = [&basis](nlohmann::json& j) {
     const auto one = [&j](const std::optional<std::string>& v, const char* key) {
       if (!v) return;
@@ -7323,6 +7345,7 @@ Status Modeler::setRoomVentilation(const ObjectId& room, const std::string& join
     else mine.erase("fan_m3h");
   }
   applyBasis(mine);
+  applyOwn(mine);
   put(object, mine);
   changes.modify(object);
   // docs/213: the airflow of a unit goes to every room it serves (A2-3: and so does the basis given).
