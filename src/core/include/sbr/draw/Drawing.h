@@ -277,6 +277,7 @@ struct Sheet {
   double paperWidth = 420.0, paperHeight = 297.0;  // mm on paper
   std::string title;        // the drawing's name
   std::vector<std::string> notes;  // e.g. "does not fit A1 at 1:50"
+  bool overflows = false;          // docs/378: the drawing or tables run off the frame of the paper asked for
   std::set<int> hatchPatterns;     // docs/326: as the view's, for the legend of a sheet the drawing is put on
   std::set<std::string> symbols;   // docs/327: as the view's
 };
@@ -285,6 +286,11 @@ struct Sheet {
 // with the title block, at the top left of the drawing area. Sheet units are real mm at
 // spec.scale like a view's (so the writers treat it the same); text 3 mm on paper.
 Result<Sheet> tableSheet(const Table& table, const SheetSpec& spec);
+
+// docs/378 (A8-9): the table as pages that each fit spec.paper (a fixed paper such as "A3"): its notes wrapped, its
+// columns in groups after the first column (repeated on each) when it is too wide, its rows in runs when it is too
+// tall; the titles "（1/3）" ... when there is more than one page, the notes on the last. "auto": the table as it is.
+std::vector<Table> fitTable(const Table& table, const SheetSpec& spec);
 
 // The paper the view fits at that scale ("auto": the smallest A4..A1 that
 // holds it with the title block, else A1 with a note).

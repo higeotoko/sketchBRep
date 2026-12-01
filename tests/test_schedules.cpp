@@ -32,6 +32,13 @@ using json = nlohmann::json;
 using sbr::api::CommandApi;
 
 namespace {
+// docs/378: the insulation sheets' tables beside their drawing, as on a paper that holds them ("auto"); on the
+// permit set's A3 (the default) they go to sheets of their own when the drawing and the tables do not fit together.
+sbr::doc::DrawingSetSpec besideTables() {
+  sbr::doc::DrawingSetSpec spec;
+  spec.paper = "auto";
+  return spec;
+}
 struct Schedules : testing::Test {
   sbr::doc::Modeler modeler;
   CommandApi api{modeler};
@@ -2482,6 +2489,7 @@ TEST_F(Schedules, DrawingIndexUsesPaperAfterAddingSectionMarks) {
     return std::find(set.names.begin(), set.names.end(), "1FL 平面図") - set.names.begin();
   };
   sbr::doc::DrawingSetSpec spec;
+  spec.paper = "auto";  // docs/378: the smallest paper that holds each sheet
   spec.sections = false;
   const auto without = sbr::doc::drawingSet(modeler.document(), spec);
   ASSERT_TRUE(without);
@@ -4428,7 +4436,7 @@ TEST_F(Schedules, InsulationSheetsCarryTheSpecificationTable) {
     if (o.attributes.count("kind") && o.attributes.at("kind") == "slab") ground = o.id;
   ok("set_insulation", {{"ids", {ground}}, {"material", "押出法ポリスチレンフォーム"}, {"thickness_mm", 50}, {"resistance", 1.8},
                         {"source", "架空のカタログ"}});
-  const auto set = sbr::doc::drawingSet(modeler.document(), {});
+  const auto set = sbr::doc::drawingSet(modeler.document(), besideTables());
   ASSERT_TRUE(set);
   const auto texts = [&](const std::string& name) {
     std::set<std::string> out;
@@ -4494,7 +4502,7 @@ TEST_F(Schedules, EquipmentForTheEnergyDocuments) {
   EXPECT_EQ(read[2].value, "JIS効率 3.8");
   // No insulation: the 機器表 is a sheet of its own; with insulation it goes on the insulation sheets.
   const auto sheetTexts = [&](const std::string& name) {
-    const auto set = sbr::doc::drawingSet(modeler.document(), {});
+    const auto set = sbr::doc::drawingSet(modeler.document(), besideTables());
     std::set<std::string> out;
     if (!set) return out;
     for (std::size_t i = 0; i < set->names.size(); ++i)
@@ -4521,7 +4529,7 @@ TEST_F(Schedules, EquipmentForTheEnergyDocuments) {
 TEST_F(Schedules, OpeningSpecificationTableOnTheInsulationSheets) {
   ok("set_insulation", {{"ids", {south}}, {"material", "グラスウール 16K"}, {"thickness_mm", 100}, {"source", "架空のカタログ"}});
   const auto texts = [&]() {
-    const auto set = sbr::doc::drawingSet(modeler.document(), {});
+    const auto set = sbr::doc::drawingSet(modeler.document(), besideTables());
     std::vector<std::string> out;
     if (!set) return out;
     for (std::size_t i = 0; i < set->names.size(); ++i)
@@ -4551,7 +4559,7 @@ TEST_F(Schedules, OpeningSolarGainBesideItsU) {
   ok("set_opening_performance", {{"host", south}, {"u_value", 2.33}, {"solar_gain", 0.51}, {"glass", "Low-E 複層"}, {"source", "架空のカタログ"}});
   for (const auto& r : sbr::doc::openingSchedule(modeler.document()).rows)
     if (r.host == south) EXPECT_NEAR(r.solarGain, 0.51, 1e-9);
-  const auto set = sbr::doc::drawingSet(modeler.document(), {});
+  const auto set = sbr::doc::drawingSet(modeler.document(), besideTables());
   ASSERT_TRUE(set);
   bool inTable = false;
   for (std::size_t i = 0; i < set->names.size(); ++i)
@@ -4575,7 +4583,7 @@ TEST_F(Schedules, OpeningSolarGainBesideItsU) {
 // 工法未入力 / 満たす / 不足 / 基準なし.
 TEST_F(Schedules, InsulationComparedWithTheSpecificationValues) {
   const auto texts = [&]() {
-    const auto set = sbr::doc::drawingSet(modeler.document(), {});
+    const auto set = sbr::doc::drawingSet(modeler.document(), besideTables());
     std::vector<std::string> out;
     if (!set) return out;
     for (std::size_t i = 0; i < set->names.size(); ++i)
@@ -4623,7 +4631,7 @@ TEST_F(Schedules, InsulationComparedWithTheSpecificationValues) {
 // and (regions 5-8) solar gain, for reference; doors are not looked at.
 TEST_F(Schedules, OpeningsComparedWithTheSpecificationValues) {
   const auto texts = [&]() {
-    const auto set = sbr::doc::drawingSet(modeler.document(), {});
+    const auto set = sbr::doc::drawingSet(modeler.document(), besideTables());
     std::vector<std::string> out;
     if (!set) return out;
     for (std::size_t i = 0; i < set->names.size(); ++i)
@@ -4954,14 +4962,17 @@ TEST_F(Schedules, SmallWindowsExemption) {
   for (const auto& r : sbr::doc::openingSchedule(modeler.document()).rows)
     if (!r.inner && r.kind != "door") windows += r.width * r.height;
   EXPECT_NEAR(windows / 1e6, 2 * 1.6 * 1.2 + 1.6 * 1.2 + 0.8 * 2.0, 1e-6);  // south x 2, north window, north plain opening
-  const auto set = sbr::doc::drawingSet(modeler.document(), {});
+  const auto set = sbr::doc::drawingSet(modeler.document(), besideTables());
   ASSERT_TRUE(set);
-  std::string note;
+  // The note as written (docs/378: wrapped to the table's width, in lines one after another).
+  std::string all;
   for (std::size_t i = 0; i < set->names.size(); ++i)
     if (set->names[i] == "断熱範囲図（1FL）")
       for (const auto& item : set->sheets[i].items)
-        if (item.kind == sbr::draw::Item::Kind::Text && item.text.find("窓の面積の合計") != std::string::npos) note = item.text;
-  ASSERT_FALSE(note.empty());
+        if (item.kind == sbr::draw::Item::Kind::Text) all += item.text;
+  const auto at = all.find("窓の面積の合計");
+  ASSERT_NE(at, std::string::npos);
+  const std::string note = all.substr(at, 600);
   EXPECT_NE(note.find("7.36 m2"), std::string::npos) << note;
   EXPECT_NE(note.find("2％を超えるので"), std::string::npos) << note;
   EXPECT_NE(note.find("4％を超えるので"), std::string::npos) << note;
@@ -6022,4 +6033,54 @@ TEST_F(Schedules, OrderRowsForRoomsAndTheLowestFloor) {
   const json stage8 = ok("permit_checks", {{"stage", 8}});
   for (const auto& r : stage8["rows"]) inStage8 = inStage8 || r["item"] == "最下階の居室の床の高さ・防湿";
   EXPECT_TRUE(inStage8);
+}
+
+// docs/378 (A8-9): the permit set on A3 (the default): every sheet A3 and inside its frame; the insulation plan's
+// tables on their own sheets when they do not fit beside it; a long, wide table in pages that each fit.
+TEST_F(Schedules, PermitSetIsAllOnA3) {
+  ok("set_insulation", {{"ids", {south}}, {"material", "グラスウール 16K"}, {"thickness_mm", 100}, {"source", "架空のカタログ"}});
+  ok("set_opening_performance", {{"host", south}, {"u_value", 2.33}, {"source", "架空のカタログ"}});
+  const auto set = sbr::doc::drawingSet(modeler.document(), {});
+  ASSERT_TRUE(set) << set.error();
+  for (std::size_t i = 0; i < set->sheets.size(); ++i) {
+    EXPECT_EQ(set->sheets[i].paper, "A3") << set->names[i];
+    EXPECT_FALSE(set->sheets[i].overflows) << set->names[i];
+    for (const auto& f : sbr::draw::checkSheet(set->sheets[i]))
+      if (f.kind == "off_paper" || f.kind == "off_frame" || f.kind == "does_not_fit") ADD_FAILURE() << set->names[i] << ": " << f.kind;
+  }
+  bool table = false;
+  for (const auto& n : set->names) table = table || n.rfind("開口部仕様表", 0) == 0 || n.rfind("断熱仕様表", 0) == 0;
+  bool beside = false;
+  for (std::size_t i = 0; i < set->names.size(); ++i)
+    if (set->names[i] == "断熱範囲図（1FL）")
+      for (const auto& item : set->sheets[i].items)
+        beside = beside || (item.kind == sbr::draw::Item::Kind::Text && item.text == "開口部仕様表");
+  EXPECT_TRUE(table || beside);  // on its own sheet, or beside the plan when both fit
+
+  // A table of 30 columns and 120 rows: in pages, each A3 and inside its frame, the first column on every page.
+  sbr::draw::Table big;
+  big.title = "大きな表";
+  for (int c = 0; c < 30; ++c) big.headers.push_back("列" + std::to_string(c));
+  for (int r = 0; r < 120; ++r) {
+    std::vector<std::string> row;
+    for (int c = 0; c < 30; ++c) row.push_back(c == 0 ? "行" + std::to_string(r) : "1234.56");
+    big.rows.push_back(row);
+  }
+  big.notes = {std::string(400, 'x')};
+  sbr::draw::SheetSpec a3;
+  a3.paper = "A3";
+  const auto pages = sbr::draw::fitTable(big, a3);
+  ASSERT_GT(pages.size(), 2u);
+  std::size_t rows = 0;
+  for (const auto& page : pages) {
+    EXPECT_EQ(page.headers.front(), "列0");
+    const auto sheet = sbr::draw::tableSheet(page, a3);
+    ASSERT_TRUE(sheet);
+    EXPECT_EQ(sheet->paper, "A3");
+    EXPECT_FALSE(sheet->overflows) << page.title;
+    if (page.headers.size() > 1 && page.headers[1] == "列1") rows += page.rows.size();
+  }
+  EXPECT_EQ(rows, 120u);  // every row once in the first column group
+  EXPECT_NE(pages.front().title.find("（1/"), std::string::npos);
+  EXPECT_FALSE(pages.back().notes.empty());
 }

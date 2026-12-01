@@ -5316,7 +5316,7 @@ const std::vector<CommandDef>& commands() {
        "A set of drawings with sheet numbers (docs/125) as DXF or JWW files in 'folder' (which must exist): a "
        "sheet list (01), a plan per storey, the four elevations and the tables, numbered 'prefix' (default A-) "
        "01, 02, ...; each file named by its number and drawing name. 'format' dxf (default) or jww; 'scale' "
-       "(default 100), 'paper' (auto), 'project', 'author', 'date'. 'tables_with_plan' true (docs/131): the tables "
+       "(default 100), 'paper' (A3, the permit set's paper, docs/378; auto: each sheet the smallest that holds it), 'project', 'author', 'date'. 'tables_with_plan' true (docs/131): the tables "
        "go beside the lowest storey's plan on its sheet instead of sheets of their own. 'combine_views' true (docs/306): the "
        "storeys' plans on one sheet and the elevations and sections on another, side by side. 'sections' (default true, docs/132): "
        "sections after the plans, one per active vertical section plane (set_section) or else A-A (cut east-west, seen "
@@ -5333,7 +5333,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec spec;
          spec.scale = numberOr(a, "scale", 100.0);
-         spec.paper = textOr(a, "paper", "auto");
+         spec.paper = textOr(a, "paper", "A3");  // docs/378: the permit set on A3
          spec.prefix = textOr(a, "prefix", "A-");
          spec.title.project = textOr(a, "project", {});
          spec.title.author = textOr(a, "author", {});

@@ -585,7 +585,10 @@ std::string areaTableCsv(const AreaTable& table);
 // nothing to draw are left out (said in `notes`).
 struct DrawingSetSpec {
   double scale = 100.0;
-  std::string paper = "auto";
+  // docs/378 (A8-9): A3 for every sheet, as permit sets are submitted (横浜市: 「原則として、図面はA2以下」; docs/376):
+  // tables in pages, tables beside a drawing on their own sheets, a drawing at a smaller scale when it does not fit.
+  // "auto": each sheet on the smallest paper A4..A1 that holds it.
+  std::string paper = "A3";
   std::string prefix = "A-";
   draw::TitleBlock title;  // project, author, date (the drawing name and number are set per sheet)
   // docs/131: the tables beside the lowest storey's plan on its sheet (draw::layoutSheetWithTables)

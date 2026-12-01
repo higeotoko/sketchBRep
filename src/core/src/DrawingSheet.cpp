@@ -1123,7 +1123,10 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const bool fits = width / s <= x1 - x0 - 2 * kPad && height / s <= y1 - y0 - 2 * kPad;
     if (spec.paper != "auto" || fits) {
       paper = &p;
-      if (!fits) sheet.notes.push_back(std::string("The drawing does not fit on ") + p.name + " at this scale");
+      if (!fits) {
+        sheet.notes.push_back(std::string("The drawing does not fit on ") + p.name + " at this scale");
+        sheet.overflows = true;
+      }
       break;
     }
   }
@@ -1205,6 +1208,40 @@ TableSize tableSize(const Table& table) {
   return out;
 }
 
+// docs/378: a table's notes wrapped to the wider of its grid and 250 mm on paper, so a long note (a basis, a
+// source) does not make the sheet wider than the table needs.
+std::vector<std::string> wrapText(const std::string& text, double width, double height) {
+  std::vector<std::string> lines;
+  std::string line;
+  std::size_t i = 0;
+  while (i < text.size()) {
+    std::size_t n = 1;
+    const unsigned char c = static_cast<unsigned char>(text[i]);
+    if (c >= 0xF0) n = 4;
+    else if (c >= 0xE0) n = 3;
+    else if (c >= 0xC0) n = 2;
+    const std::string ch = text.substr(i, n);
+    if (!line.empty() && textWidth(line + ch, height) > width) {
+      lines.push_back(line);
+      line.clear();
+    }
+    line += ch;
+    i += n;
+  }
+  if (!line.empty() || lines.empty()) lines.push_back(line);
+  return lines;
+}
+Table withWrappedNotes(const Table& table, double minimum = 250.0) {
+  if (table.notes.empty()) return table;
+  Table bare = table;
+  bare.notes.clear();
+  const double width = std::max(tableSize(bare).tableW, minimum);
+  Table out = bare;
+  for (const std::string& n : table.notes)
+    for (auto& l : wrapText(n, width, 2.5)) out.notes.push_back(std::move(l));
+  return out;
+}
+
 // The table drawn with its top left corner at (left, top) on paper (mm), into sheet units.
 void drawTable(const Table& table, const TableSize& size, double left, double top, double s, std::vector<Item>& items) {
   auto P = [&](double x, double y) { return gp_Pnt2d(x * s, y * s); };
@@ -1236,8 +1273,9 @@ void drawTable(const Table& table, const TableSize& size, double left, double to
 }
 }  // namespace
 
-Result<Sheet> tableSheet(const Table& table, const SheetSpec& spec) {
+Result<Sheet> tableSheet(const Table& given, const SheetSpec& spec) {
   using R = Result<Sheet>;
+  const Table table = withWrappedNotes(given);
   const double s = spec.scale;
   if (!(s > 0) || !std::isfinite(s)) return R::failure("The scale must be positive");
   if (table.headers.empty()) return R::failure("The table has no columns");
@@ -1260,7 +1298,10 @@ Result<Sheet> tableSheet(const Table& table, const SheetSpec& spec) {
     const bool fits = needW <= x1 - x0 - 2 * kPad && needH <= y1 - y0 - 2 * kPad;
     if (spec.paper != "auto" || fits) {
       paper = &p;
-      if (!fits) sheet.notes.push_back(std::string("The table does not fit on ") + p.name + ": it runs off the frame");
+      if (!fits) {
+        sheet.notes.push_back(std::string("The table does not fit on ") + p.name + ": it runs off the frame");
+        sheet.overflows = true;
+      }
       break;
     }
   }
@@ -1284,6 +1325,60 @@ Result<Sheet> tableSheet(const Table& table, const SheetSpec& spec) {
 
 Result<Sheet> layoutSheet(const View& view, const SheetSpec& spec) {
   return layoutSheetWithTables(view, {}, spec);
+}
+
+std::vector<Table> fitTable(const Table& given, const SheetSpec& spec) {
+  const Paper* paper = nullptr;
+  for (const Paper& p : kPapers)
+    if (spec.paper == p.name) paper = &p;
+  if (!paper || given.headers.empty()) return {given};
+  const double availW = paper->w - kMargin - (spec.frame ? kLeftMargin : kMargin) - 2 * kPad;
+  const double availH = paper->h - kMargin - (spec.frame ? kMargin + kTitleH + 4 : kMargin) - 2 * kPad;
+  const Table table = withWrappedNotes(given, std::min(250.0, availW));
+  const TableSize size = tableSize(table);
+  if (size.w <= availW && size.h <= availH) return {table};
+  // Columns: the first on every page, the others in groups that fit beside it.
+  std::vector<std::vector<std::size_t>> groups;
+  if (size.tableW <= availW) {
+    groups.push_back({});
+    for (std::size_t c = 0; c < size.widths.size(); ++c) groups.back().push_back(c);
+  } else {
+    std::vector<std::size_t> current{0};
+    double w = size.widths[0];
+    for (std::size_t c = 1; c < size.widths.size(); ++c) {
+      if (current.size() > 1 && w + size.widths[c] > availW) {
+        groups.push_back(current);
+        current = {0};
+        w = size.widths[0];
+      }
+      current.push_back(c);
+      w += size.widths[c];
+    }
+    groups.push_back(current);
+  }
+  // Rows: as many as fit under the title and the headings, the notes' room kept on every page.
+  const double notesH = kNoteH * table.notes.size();
+  const std::size_t perPage =
+      std::max<std::size_t>(1, static_cast<std::size_t>(std::floor((availH - kTableTitleH - kRowH - notesH) / kRowH)));
+  const std::size_t runs = std::max<std::size_t>(1, (table.rows.size() + perPage - 1) / perPage);
+  std::vector<Table> pages;
+  for (const auto& group : groups)
+    for (std::size_t r = 0; r < runs; ++r) {
+      Table page;
+      for (std::size_t c : group) page.headers.push_back(table.headers[c]);
+      for (std::size_t k = r * perPage; k < std::min(table.rows.size(), (r + 1) * perPage); ++k) {
+        std::vector<std::string> cells;
+        for (std::size_t c : group) cells.push_back(c < table.rows[k].size() ? table.rows[k][c] : std::string());
+        page.rows.push_back(std::move(cells));
+      }
+      pages.push_back(std::move(page));
+    }
+  for (std::size_t i = 0; i < pages.size(); ++i) {
+    pages[i].title = table.title;
+    if (pages.size() > 1) pages[i].title += "（" + std::to_string(i + 1) + "/" + std::to_string(pages.size()) + "）";
+  }
+  pages.back().notes = table.notes;
+  return pages;
 }
 
 Result<Sheet> combineSheets(const std::vector<Sheet>& drawings, const SheetSpec& spec, const std::optional<gp_Dir2d>& trueNorth) {
@@ -1348,7 +1443,10 @@ Result<Sheet> combineSheets(const std::vector<Sheet>& drawings, const SheetSpec&
     const bool fits = placed.w <= w && heightOf(placed) <= h;
     if (spec.paper != "auto" || fits) {
       paper = &p;
-      if (!fits) sheet.notes.push_back(std::string("The drawings do not fit on ") + p.name + ": they run off the frame");
+      if (!fits) {
+        sheet.notes.push_back(std::string("The drawings do not fit on ") + p.name + ": they run off the frame");
+        sheet.overflows = true;
+      }
       break;
     }
   }
@@ -1396,8 +1494,9 @@ Result<Sheet> combineSheets(const std::vector<Sheet>& drawings, const SheetSpec&
 Result<Sheet> layoutSheetWithTables(const View& view, const std::vector<Table>& additionalTables, const SheetSpec& spec) {
   using R = Result<Sheet>;
   if (!view.siteGroundTable && additionalTables.empty()) return layoutViewOnly(view, spec);
-  auto tables = additionalTables;
-  if (view.siteGroundTable) tables.insert(tables.begin(), *view.siteGroundTable);
+  std::vector<Table> tables;
+  if (view.siteGroundTable) tables.push_back(withWrappedNotes(*view.siteGroundTable));
+  for (const Table& t : additionalTables) tables.push_back(withWrappedNotes(t));
   const double s = spec.scale;
   if (!(s > 0) || !std::isfinite(s)) return R::failure("The scale must be positive");
   for (const Table& t : tables)
@@ -1448,7 +1547,10 @@ Result<Sheet> layoutSheetWithTables(const View& view, const std::vector<Table>& 
     if (spec.paper != "auto" || right || under) {
       paper = &p;
       below = !right && under;
-      if (!right && !under) sheet.notes.push_back(std::string("The drawing and its tables do not fit on ") + p.name + ": they run off the frame");
+      if (!right && !under) {
+        sheet.notes.push_back(std::string("The drawing and its tables do not fit on ") + p.name + ": they run off the frame");
+        sheet.overflows = true;
+      }
       break;
     }
   }

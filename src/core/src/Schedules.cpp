@@ -6679,22 +6679,34 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   std::vector<draw::Sheet> sheets;
   std::vector<std::string> names;
   std::vector<bool> tableOnly;
-  for (const Planned& p : planned) {
+  // docs/378 (A8-9): on a fixed paper (the permit set's A3), what does not fit is made to: a table in pages, the
+  // tables beside a drawing on sheets of their own after it, a drawing alone at the next smaller scale (1.5, 2, 3
+  // times; the scale is written on the sheet as ever). "auto" keeps each sheet on the smallest paper that holds it.
+  const bool fixedPaper = spec.paper != "auto";
+  for (std::size_t pi = 0; pi < planned.size(); ++pi) {
+    if (fixedPaper && planned[pi].table && !planned[pi].view && !planned[pi].made) {
+      draw::SheetSpec pageSpec;
+      pageSpec.paper = spec.paper;
+      auto pages = draw::fitTable(*planned[pi].table, pageSpec);
+      if (pages.size() > 1) {
+        std::vector<Planned> split;
+        for (auto& page : pages) split.push_back({page.title, std::nullopt, page, {}});
+        planned.erase(planned.begin() + static_cast<std::ptrdiff_t>(pi));
+        planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(pi), split.begin(), split.end());
+      }
+    }
+    const Planned p = planned[pi];
     draw::SheetSpec sheetSpec;
-    sheetSpec.scale = spec.scale;
+    sheetSpec.scale = p.scale > 0 ? p.scale : spec.scale;
     sheetSpec.paper = spec.paper;
     sheetSpec.title = spec.title;
     sheetSpec.labelPlacements = placements;  // docs/365
     sheetSpec.title.drawing = p.name;
+    Result<draw::Sheet> laid = Result<draw::Sheet>::failure("");
+    std::optional<draw::View> named;
     if (p.made) {  // docs/233
-      sheetSpec.scale = p.scale;
-      sheetSpec.paper = "auto";
-      auto laid = draw::layoutSheetWithTables(*p.made, p.beside, sheetSpec);
-      if (!laid) {
-        out.notes.push_back(p.name + ": " + laid.error());
-        continue;
-      }
-      sheets.push_back(std::move(*laid));
+      if (!fixedPaper) sheetSpec.paper = "auto";
+      named = *p.made;
     } else if (p.view) {
       draw::ViewSpec hatched = *p.view;
       hatched.hatchScale = hatched.insulation ? 0.0 : spec.scale;  // docs/173 (docs/216: not under the insulation marks)
@@ -6705,23 +6717,36 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
         continue;
       }
       // The drawing's own name in its caption; the sheet's (with its tables) in the title block.
-      draw::View named = *view;
-      named.spec.title = p.view->title;
-      auto laid = draw::layoutSheetWithTables(named, p.beside, sheetSpec);
-      if (!laid) {
-        out.notes.push_back(p.name + ": " + laid.error());
-        continue;
-      }
-      sheets.push_back(std::move(*laid));
-    } else {
-      sheetSpec.paper = "auto";
-      auto laid = draw::tableSheet(*p.table, sheetSpec);
-      if (!laid) {
-        out.notes.push_back(p.name + ": " + laid.error());
-        continue;
-      }
-      sheets.push_back(std::move(*laid));
+      named = *view;
+      named->spec.title = p.view->title;
     }
+    if (named) {
+      laid = draw::layoutSheetWithTables(*named, p.beside, sheetSpec);
+      // docs/378: the tables beside it to sheets of their own, right after it.
+      if (fixedPaper && laid && laid->overflows && !p.beside.empty()) {
+        std::vector<Planned> moved;
+        for (const draw::Table& t : p.beside) moved.push_back({t.title, std::nullopt, t, {}});
+        planned[pi].beside.clear();
+        planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(pi) + 1, moved.begin(), moved.end());
+        laid = draw::layoutSheetWithTables(*named, {}, sheetSpec);
+      }
+      // docs/378: a drawing that still runs off at the next smaller scale.
+      const double base = sheetSpec.scale;
+      for (double step : {1.5, 2.0, 3.0}) {
+        if (!fixedPaper || !laid || !laid->overflows) break;
+        sheetSpec.scale = base * step;
+        planned[pi].scale = sheetSpec.scale;
+        laid = draw::layoutSheetWithTables(*named, planned[pi].beside, sheetSpec);
+      }
+    } else if (p.table) {
+      if (!fixedPaper) sheetSpec.paper = "auto";
+      laid = draw::tableSheet(*p.table, sheetSpec);
+    }
+    if (!laid) {
+      out.notes.push_back(p.name + ": " + laid.error());
+      continue;
+    }
+    sheets.push_back(std::move(*laid));
     for (const std::string& n : sheets.back().notes) out.notes.push_back(p.name + ": " + n);
     names.push_back(p.name);
     tableOnly.push_back(!p.view && !p.made);
@@ -6764,7 +6789,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     const Planned* p = plannedOf(i);
     draw::SheetSpec sheetSpec;
     sheetSpec.scale = spec.scale;
-    sheetSpec.paper = p && p->table ? "auto" : spec.paper;
+    sheetSpec.paper = p && p->table && !fixedPaper ? "auto" : spec.paper;
     sheetSpec.title = spec.title;
     sheetSpec.labelPlacements = placements;  // docs/365
     sheetSpec.title.drawing = names[i];
@@ -6775,9 +6800,9 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       sheetSpec.paper = "auto";
     }
     Result<draw::Sheet> laid = Result<draw::Sheet>::failure("");
+    if (p && p->scale > 0) sheetSpec.scale = p->scale;  // docs/378: a drawing put at a smaller scale to fit
     if (p && p->made) {  // docs/233
-      sheetSpec.scale = p->scale;
-      sheetSpec.paper = "auto";
+      if (!fixedPaper) sheetSpec.paper = "auto";
       laid = draw::layoutSheetWithTables(*p->made, p->beside, sheetSpec);
     } else if (p && p->view) {
       draw::ViewSpec viewSpec = *p->view;
@@ -6895,13 +6920,18 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   list.notes = {"モデルから作った図面です。図面を変えた時は、もう一度書き出してください。"};
   draw::SheetSpec listSpec;
   listSpec.title = spec.title;
-  listSpec.title.drawing = list.title;
-  listSpec.title.number = number(1);
-  auto listSheet = draw::tableSheet(list, listSpec);
-  if (!listSheet) return R::failure(listSheet.error());
-  out.sheets.insert(out.sheets.begin(), std::move(*listSheet));
-  out.numbers.insert(out.numbers.begin(), number(1));
-  out.names.insert(out.names.begin(), list.title);
+  listSpec.paper = spec.paper;
+  // docs/378: the list in pages on a fixed paper, each numbered as the list (01).
+  const auto listPages = fixedPaper ? draw::fitTable(list, listSpec) : std::vector<draw::Table>{list};
+  for (std::size_t k = listPages.size(); k-- > 0;) {
+    listSpec.title.drawing = listPages[k].title;
+    listSpec.title.number = number(1);
+    auto listSheet = draw::tableSheet(listPages[k], listSpec);
+    if (!listSheet) return R::failure(listSheet.error());
+    out.sheets.insert(out.sheets.begin(), std::move(*listSheet));
+    out.numbers.insert(out.numbers.begin(), number(1));
+    out.names.insert(out.names.begin(), listPages[k].title);
+  }
   return out;
 }
 
