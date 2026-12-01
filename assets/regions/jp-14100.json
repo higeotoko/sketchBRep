@@ -29,17 +29,35 @@
       "title": "横浜市 高度地区（最高限高度地区）",
       "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/annai/20140401121655.files/0162_20260331.pdf",
       "checked_on": "2026-11-25",
-      "record": "docs/273・277"
+      "record": "docs/273・277",
+      "citation": "横浜市「最高限高度地区の概要と取扱い」令和8年4月版"
     },
     "north_slope": 0.6,
     "rules": [
-      {"code": "yokohama_1", "height_cap_mm": 10000, "north_rise_mm": 5000},
-      {"code": "yokohama_2", "height_cap_mm": 12000, "north_rise_mm": 5000},
-      {"code": "yokohama_3", "height_cap_mm": 15000, "north_rise_mm": 7000},
-      {"code": "yokohama_4", "height_cap_mm": 20000, "north_rise_mm": 7500},
-      {"code": "yokohama_5", "height_cap_mm": 20000, "north_rise_mm": 10000},
-      {"code": "yokohama_6", "height_cap_mm": 20000, "north_rise_mm": null},
-      {"code": "yokohama_7", "height_cap_mm": 31000, "north_rise_mm": null}
+      {"code": "yokohama_1", "name": "第1種高度地区", "height_cap_mm": 10000, "north_rise_mm": 5000},
+      {"code": "yokohama_2", "name": "第2種高度地区", "height_cap_mm": 12000, "north_rise_mm": 5000},
+      {"code": "yokohama_3", "name": "第3種高度地区", "height_cap_mm": 15000, "north_rise_mm": 7000},
+      {"code": "yokohama_4", "name": "第4種高度地区", "height_cap_mm": 20000, "north_rise_mm": 7500},
+      {"code": "yokohama_5", "name": "第5種高度地区", "height_cap_mm": 20000, "north_rise_mm": 10000},
+      {"code": "yokohama_6", "name": "第6種高度地区", "height_cap_mm": 20000, "north_rise_mm": null},
+      {"code": "yokohama_7", "name": "第7種高度地区", "height_cap_mm": 31000, "north_rise_mm": null}
     ]
+  },
+  "fire_spread": {
+    "source": {
+      "title": "横浜市 建築基準法取扱基準（令和8年4月版）",
+      "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kisoku/toriatsukai.html",
+      "checked_on": "2026-11-25",
+      "record": "docs/273・279"
+    }
+  },
+  "intake_forms": {
+    "source": {
+      "title": "横浜市 建築確認申請の受付書式（様式1-2・様式2・様式3）",
+      "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/dl/dl.html",
+      "checked_on": "2026-11-26",
+      "record": "docs/286",
+      "citation": "横浜市 受付書式（様式1-2・様式3 は 2026-10-29 掲載、様式2 は 2025-03-30 掲載、2026-11-26 取得）"
+    }
   }
 }

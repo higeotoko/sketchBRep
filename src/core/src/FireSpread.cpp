@@ -1,4 +1,5 @@
 #include "sbr/doc/FireSpread.h"
+#include "sbr/doc/Region.h"
 
 #include <algorithm>
 #include <cmath>
@@ -28,6 +29,12 @@
 #include <TopoDS_Face.hxx>
 
 namespace sbr::doc {
+
+std::string fireSpreadYokohama() {
+  const Region* r = regionById("jp-14100");
+  return r ? r->fireSpreadSource.url : std::string();
+}
+
 namespace {
 using Json = nlohmann::json;
 using Line = std::array<gp_Pnt, 2>;

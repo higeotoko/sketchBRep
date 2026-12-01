@@ -22,6 +22,7 @@ RegionSource sourceOf(const json& j) {
   s.url = j.value("url", std::string());
   s.checkedOn = j.value("checked_on", std::string());
   s.record = j.value("record", std::string());
+  s.citation = j.value("citation", std::string());
   return s;
 }
 
@@ -50,11 +51,14 @@ Region parse(const char* const* parts, unsigned count) {
     for (const auto& d : h.value("rules", json::array())) {
       RegionHeightDistrict district;
       district.code = d.value("code", std::string());
+      district.name = d.value("name", std::string());
       district.heightCapMm = d.value("height_cap_mm", 0.0);
       if (d.contains("north_rise_mm") && d.at("north_rise_mm").is_number()) district.northRiseMm = d.at("north_rise_mm").get<double>();
       r.heightDistricts.push_back(std::move(district));
     }
   }
+  if (j.contains("fire_spread")) r.fireSpreadSource = sourceOf(j.at("fire_spread").value("source", json()));
+  if (j.contains("intake_forms")) r.intakeFormsSource = sourceOf(j.at("intake_forms").value("source", json()));
   return r;
 }
 
@@ -83,6 +87,24 @@ const RegionHeightDistrict* heightDistrictByCode(const std::string& code, const 
         return &d;
       }
   return nullptr;
+}
+
+std::string heightDistrictsKnown() {
+  std::string out;
+  for (const Region& r : regions()) {
+    if (r.heightDistricts.empty()) continue;
+    if (!out.empty()) out += "・";
+    const std::string first = r.heightDistricts.front().name, last = r.heightDistricts.back().name;
+    // 第1種高度地区 .. 第7種高度地区 -> 第1種〜第7種高度地区
+    const std::string tail = "高度地区";
+    const bool common = first.size() > tail.size() && last.size() > tail.size() &&
+                        first.compare(first.size() - tail.size(), tail.size(), tail) == 0 &&
+                        last.compare(last.size() - tail.size(), tail.size(), tail) == 0;
+    out += r.name + "の" +
+           (r.heightDistricts.size() == 1 ? first
+                                          : common ? first.substr(0, first.size() - tail.size()) + "〜" + last : first + "〜" + last);
+  }
+  return out;
 }
 
 const Region* regionOf(const Document& document) {

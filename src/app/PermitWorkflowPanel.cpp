@@ -478,7 +478,9 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
                        hasBoundary ? Action::CombinedHeight : Action::Boundary});
       continue;
     }
-    if (stage == 10 && c.item == "横浜市の最高限高度地区") {
+    // docs/389: "<region>の最高限高度地区" (the region data's name).
+    if (stage == 10 && c.item.size() > std::string("の最高限高度地区").size() &&
+        c.item.compare(c.item.size() - std::string("の最高限高度地区").size(), std::string::npos, "の最高限高度地区") == 0) {
       const auto rule = doc::yokohamaHeightDistrictRule(doc::siteHeightConditions(document_).district);
       const bool needsNorth = rule && rule->northRiseMm && !document_.settings().siteNorth;
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),

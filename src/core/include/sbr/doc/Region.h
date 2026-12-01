@@ -14,6 +14,7 @@ class Document;
 // Where a region has no data, the results say so (未確認), never a pass. 横浜市 (jp-14100) is the first.
 struct RegionSource {
   std::string title, url, checkedOn, record;
+  std::string citation;  // how the drawings and tables name it (e.g. the leaflet and its edition)
 };
 struct RegionFeeBracket {
   std::optional<double> upToM2;  // inclusive; none: no upper bound
@@ -22,6 +23,7 @@ struct RegionFeeBracket {
 };
 struct RegionHeightDistrict {
   std::string code;
+  std::string name;  // e.g. 第1種高度地区 (shown after the region's name)
   double heightCapMm = 0;
   std::optional<double> northRiseMm;
 };
@@ -32,6 +34,8 @@ struct Region {
   RegionSource heightDistrictSource;
   double heightDistrictNorthSlope = 0;
   std::vector<RegionHeightDistrict> heightDistricts;
+  RegionSource fireSpreadSource;   // the region's own handling of 延焼のおそれのある部分 (url empty: none)
+  RegionSource intakeFormsSource;  // the region's intake forms (受付書式)
 };
 
 // Every region with data (built into the program from assets/regions).
@@ -42,5 +46,7 @@ const Region* regionById(const std::string& id);
 const Region* regionOf(const Document& document);
 // A height district's rule by its code, in whichever region has it.
 const RegionHeightDistrict* heightDistrictByCode(const std::string& code, const Region** region = nullptr);
+// The height districts the data knows, for a message: e.g. 「横浜市の第1種〜第7種高度地区」.
+std::string heightDistrictsKnown();
 
 }  // namespace sbr::doc

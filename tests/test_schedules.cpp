@@ -6208,3 +6208,24 @@ TEST_F(Schedules, RegionOfTheSiteFromTheAddress) {
   ok("set_project_outline", {{"items", {{"address", "架空県架空市1-2-3"}, {"source", "架空の資料"}}}});
   EXPECT_EQ(sbr::doc::regionOf(modeler.document()), nullptr);
 }
+
+// docs/389: the height districts' names, the fire spread handling and the intake forms come from the region data,
+// the same as the code had them.
+TEST_F(Schedules, RegionDataNamesAndSources) {
+  const auto& choices = sbr::doc::heightDistrictChoices();
+  ASSERT_EQ(choices.size(), 9u);
+  EXPECT_EQ(choices.front(), (std::pair<std::string, std::string>{"yokohama_1", "横浜市 第1種高度地区"}));
+  EXPECT_EQ(choices[6], (std::pair<std::string, std::string>{"yokohama_7", "横浜市 第7種高度地区"}));
+  EXPECT_EQ(choices[7].first, "none");
+  EXPECT_EQ(choices[8].first, "other");
+  EXPECT_EQ(sbr::doc::heightDistrictsKnown(), "横浜市の第1種〜第7種高度地区");
+  EXPECT_EQ(sbr::doc::fireSpreadYokohama(),
+            "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kisoku/toriatsukai.html");
+  EXPECT_EQ(sbr::doc::yokohamaIntakeForms(),
+            "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/dl/dl.html");
+  EXPECT_EQ(sbr::doc::yokohamaIntakeVersion(),
+            "横浜市 受付書式（様式1-2・様式3 は 2026-10-29 掲載、様式2 は 2025-03-30 掲載、2026-11-26 取得）");
+  const sbr::doc::Region* yokohama = sbr::doc::regionById("jp-14100");
+  ASSERT_NE(yokohama, nullptr);
+  EXPECT_EQ(yokohama->heightDistrictSource.citation, "横浜市「最高限高度地区の概要と取扱い」令和8年4月版");
+}

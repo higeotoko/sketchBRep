@@ -1858,12 +1858,16 @@ const std::vector<std::pair<std::string, std::string>>& heightZoneChoices() {
   return choices;
 }
 
+// docs/389: the regions' height districts (region data), then 指定なし and その他.
 const std::vector<std::pair<std::string, std::string>>& heightDistrictChoices() {
-  static const std::vector<std::pair<std::string, std::string>> choices = {
-      {"yokohama_1", "横浜市 第1種高度地区"}, {"yokohama_2", "横浜市 第2種高度地区"},
-      {"yokohama_3", "横浜市 第3種高度地区"}, {"yokohama_4", "横浜市 第4種高度地区"},
-      {"yokohama_5", "横浜市 第5種高度地区"}, {"yokohama_6", "横浜市 第6種高度地区"},
-      {"yokohama_7", "横浜市 第7種高度地区"}, {"none", "高度地区の指定なし"}, {"other", "その他の高度地区"}};
+  static const std::vector<std::pair<std::string, std::string>> choices = [] {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const Region& r : regions())
+      for (const RegionHeightDistrict& d : r.heightDistricts) out.emplace_back(d.code, r.name + " " + d.name);
+    out.emplace_back("none", "高度地区の指定なし");
+    out.emplace_back("other", "その他の高度地区");
+    return out;
+  }();
   return choices;
 }
 
@@ -2689,7 +2693,7 @@ Result<std::vector<YokohamaHeightDistrictSample>> yokohamaHeightDistrictAt(
     const std::vector<gp_Pnt>& points, double groundZMm, bool singleNorthRoadConfirmed) {
   using R = Result<std::vector<YokohamaHeightDistrictSample>>;
   const auto rule = yokohamaHeightDistrictRule(siteHeightConditions(document).district);
-  if (!rule) return R::failure("横浜市の最高限第1種〜第7種のいずれかを登録してください");
+  if (!rule) return R::failure(heightDistrictsKnown() + "のいずれかを登録してください");
   if (points.empty()) return R::failure("照合する点を指定してください");
   const double capZ = groundZMm + rule->heightCapMm;
   if (!std::isfinite(capZ)) return R::failure("地盤面の高さを確認してください");
@@ -2892,7 +2896,7 @@ HeightPatches yokohamaHeightDistrictPatches(const Document& document,
                                            const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
                                            double groundZMm, bool singleNorthRoadConfirmed) {
   const auto rule = yokohamaHeightDistrictRule(siteHeightConditions(document).district);
-  if (!rule) return HeightPatches::failure("横浜市の最高限第1種〜第7種のいずれかを登録してください");
+  if (!rule) return HeightPatches::failure(heightDistrictsKnown() + "のいずれかを登録してください");
   const double capZ = groundZMm + rule->heightCapMm;
   if (!std::isfinite(capZ)) return HeightPatches::failure("地盤面の高さを確認してください");
   if (rule->northRiseMm)
@@ -3868,12 +3872,16 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
     out.push_back({"高さ制限の条件", missing ? "入力不足" : "入力済み",
                    "用途地域　" + zone + "\n高度地区　" + district + "\n確認資料　" +
                        (conditions.source.empty() ? "未入力" : conditions.source) + "\n高さの照合　下の「高さ制限との照合」", {}, missing});
-    if (const auto rule = yokohamaHeightDistrictRule(conditions.district)) {
+    const Region* districtRegion = nullptr;
+    if (const RegionHeightDistrict* rule = heightDistrictByCode(conditions.district, &districtRegion)) {
+      // docs/389: the values, the slope and the source from the region data.
       std::string details = district + "\n最高高さ　" + number(rule->heightCapMm / 1000, 0) + " m";
       if (rule->northRiseMm)
-        details += "\n北側斜線　立上り " + number(*rule->northRiseMm / 1000, 1) + " m・勾配 0.6";
-      details += "\n出典　横浜市「最高限高度地区の概要と取扱い」令和8年4月版";
-      out.push_back({"横浜市の最高限高度地区", "基準値", std::move(details), {}});
+        details += "\n北側斜線　立上り " + number(*rule->northRiseMm / 1000, 1) + " m・勾配 " +
+                   number(districtRegion->heightDistrictNorthSlope, 1);
+      const RegionSource& source = districtRegion->heightDistrictSource;
+      details += "\n出典　" + (source.citation.empty() ? source.title : source.citation);
+      out.push_back({districtRegion->name + "の最高限高度地区", "基準値", std::move(details), {}});
     }
   }
   // docs/369: a frame's own ground level too ("木造架構 1 GL"), as everywhere else (isGroundLevelName).

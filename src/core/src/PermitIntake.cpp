@@ -115,6 +115,15 @@ std::vector<Rule> rules() {
 
 }  // namespace
 
+std::string yokohamaIntakeForms() {
+  const Region* r = regionById("jp-14100");
+  return r ? r->intakeFormsSource.url : std::string();
+}
+std::string yokohamaIntakeVersion() {
+  const Region* r = regionById("jp-14100");
+  return r ? r->intakeFormsSource.citation : std::string();
+}
+
 draw::Table intakeDrawingList(const IntakeReview& review) {
   draw::Table t;
   t.title = "図面リスト（図書の種類）";

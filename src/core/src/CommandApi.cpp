@@ -2910,7 +2910,7 @@ const std::vector<CommandDef>& commands() {
                {"distance_mm", r.distance ? json(*r.distance) : json(nullptr)}, {"basis", r.basis}, {"note", r.note}});
          return json{{"configured", study.configured}, {"basis_changed", study.changed}, {"issue", study.issue},
                      {"source", study.conditions.source}, {"bases", bases}, {"openings", openings},
-                     {"law", doc::kFireSpreadLaw}, {"yokohama", doc::kFireSpreadYokohama}};
+                     {"law", doc::kFireSpreadLaw}, {"yokohama", doc::fireSpreadYokohama()}};
        }},
       {"set_site_height_conditions",
        "Set the confirmed zoning district, height district and supporting source on the selected site boundary. "
@@ -3735,7 +3735,7 @@ const std::vector<CommandDef>& commands() {
          for (const auto& d : review.drawingList) list.push_back({{"number", d.number}, {"name", d.name}, {"kinds", d.kinds}});
          json out = {{"rows", std::move(rows)}, {"fee", std::move(fee)}, {"source", review.source},
                      {"drawing_list", std::move(list)}, {"drawing_list_csv", doc::tableCsv(doc::intakeDrawingList(review))},
-                     {"forms_url", doc::kYokohamaIntakeForms}};
+                     {"forms_url", doc::yokohamaIntakeForms()}};
          if (!review.drawingError.empty()) out["drawing_error"] = review.drawingError;
          return out;
        }},

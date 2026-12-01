@@ -8916,7 +8916,7 @@ void MainWindow::showFireSpreadReview() {
   detail->setMinimumHeight(detail->fontMetrics().lineSpacing() * 3);
   layout->addWidget(detail);
   auto* sources = new QLabel(tr("<a href=\"%1\">建築基準法 第2条・第61条</a>　<a href=\"%2\">横浜市の取扱い</a>")
-      .arg(QString::fromLatin1(doc::kFireSpreadLaw), QString::fromLatin1(doc::kFireSpreadYokohama)));
+      .arg(QString::fromLatin1(doc::kFireSpreadLaw), QString::fromStdString(doc::fireSpreadYokohama())));
   sources->setTextFormat(Qt::RichText);
   sources->setOpenExternalLinks(true);
   layout->addWidget(sources);

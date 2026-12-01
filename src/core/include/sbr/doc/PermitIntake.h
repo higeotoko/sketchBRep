@@ -12,11 +12,10 @@
 
 namespace sbr::doc {
 
-inline constexpr const char* kYokohamaIntakeForms =
-    "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/dl/dl.html";
-// The forms as read: 様式1-2 0931_20261029.docx, 様式2 0846_20250330.docx, 様式3 0932_20261029.docx
-// (taken from the page above on 2026-11-26).
-inline constexpr const char* kYokohamaIntakeVersion = "横浜市 受付書式（様式1-2・様式3 は 2026-10-29 掲載、様式2 は 2025-03-30 掲載、2026-11-26 取得）";
+// docs/389: the forms' page and the version read (region data, assets/regions/jp-14100.json): 様式1-2
+// 0931_20261029.docx, 様式2 0846_20250330.docx, 様式3 0932_20261029.docx, taken on 2026-11-26.
+std::string yokohamaIntakeForms();
+std::string yokohamaIntakeVersion();
 
 struct IntakeRow {
   std::string form;     // 様式1-2 / 様式2
@@ -50,7 +49,7 @@ struct IntakeReview {
   IntakeFee fee;
   std::string drawingError;  // when the drawing set could not be made
   std::string designer;      // docs/363: as the drawings name them (designerOnDrawings), for the list's 設計者
-  std::string source = kYokohamaIntakeVersion;
+  std::string source = yokohamaIntakeVersion();
 };
 
 // `set`: the model's drawing set (drawingSet()); nullopt when it could not be made (`setError`).
