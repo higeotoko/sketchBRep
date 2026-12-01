@@ -968,6 +968,58 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           form_->addRow(tr("一続きの室"), joined);
           form_->addRow(tr("換気設備"), unit);
           form_->addRow(tr("機械換気の量"), fan);
+          // A2-3: the kind, 告示274号 第1 三 (air pressure) and 第1 一 (capacity) with its basis. Each goes to every
+          // room of the ventilation unit; the rows of 申請図の工程 3 list the 居室 still without them.
+          const auto stored = [&daylight](const char* key) {
+            return QString::fromStdString(daylight.is_object() ? daylight.value(key, std::string()) : std::string());
+          };
+          const QString method0 = stored("vent_method"), pressure0 = stored("vent_pressure"),
+                        capacity0 = stored("vent_capacity"), basis0 = stored("vent_capacity_basis");
+          const auto combo = [&](const char* name, const QString& now, std::initializer_list<std::pair<QString, QString>> items) {
+            auto* c = new QComboBox;
+            c->setObjectName(QString::fromLatin1(name));
+            c->addItem(tr("未入力"), QString());
+            for (const auto& [label, value] : items) c->addItem(label, value);
+            c->setCurrentIndex(std::max(0, c->findData(now)));
+            c->setEnabled(!o->locked);
+            return c;
+          };
+          auto* method = combo("roomVentMethod", method0,
+                               {{tr("第一種（給気機＋排気機）"), QStringLiteral("type1")},
+                                {tr("第二種（給気機＋排気口）"), QStringLiteral("type2")},
+                                {tr("第三種（給気口＋排気機）"), QStringLiteral("type3")}});
+          method->setToolTip(tr("機械換気設備の組合せ（施行令 第 129 条の 2 の 5 第 2 項第一号）。同じ換気設備の室すべてに入ります"));
+          auto* pressure = combo("roomVentPressure", pressure0,
+                                 {{tr("居室の空気圧を天井裏等以上にする"), QStringLiteral("positive")},
+                                  {tr("イ：気密層・通気止めで区画"), QStringLiteral("airtight")},
+                                  {tr("ロ：天井裏等の下地材を F☆☆☆ 以上"), QStringLiteral("f3star")}});
+          pressure->setToolTip(tr("居室の空気圧を、天井裏・小屋裏・床裏・壁・物置などの空気圧以上にします。ただし、イ：連続した"
+                                  "気密層・通気止めで区画した物、ロ：下地材・断熱材などの面材に F☆☆☆ 以上だけを使う物は除きます"
+                                  "（平成15年国土交通省告示第274号 第1 三）。第三種換気では居室が負圧になりやすいので、イかロで満たします"));
+          auto* capacity = combo("roomVentCapacity", capacity0,
+                                 {{tr("全圧力損失を考慮した計算"), QStringLiteral("calculated")},
+                                  {tr("明らかな場合（ただし書き）"), QStringLiteral("obvious")}});
+          capacity->setToolTip(tr("給気機・排気機の能力を、換気経路の全圧力損失（直管部・局部・諸機器その他）を考えた計算で確かめたか、"
+                                  "居室の規模・換気経路などで明らかな場合か（告示第274号 第1 一）。「明らか」の扱いは審査機関に確かめます"));
+          auto* basis = new QLineEdit(basis0);
+          basis->setObjectName(QStringLiteral("roomVentCapacityBasis"));
+          basis->setMaxLength(200);
+          basis->setPlaceholderText(tr("例：機器の静圧－風量の資料と、ダクトの圧力損失の計算書"));
+          basis->setToolTip(tr("計算なら使った資料（機器の静圧－風量、解説書など）。明らかな場合なら、その理由（例：ダクトの無い壁付けの換気扇）"));
+          basis->setEnabled(!o->locked);
+          const auto basisChanged = [this, id, method, pressure, capacity, basis, method0, pressure0, capacity0, basis0] {
+            const QString m = method->currentData().toString(), p = pressure->currentData().toString(),
+                          c = capacity->currentData().toString(), b = basis->text().trimmed();
+            if (m != method0 || p != pressure0 || c != capacity0 || b != basis0) emit roomVentilationBasisEdited(id, m, p, c, b);
+          };
+          connect(method, qOverload<int>(&QComboBox::activated), this, basisChanged);
+          connect(pressure, qOverload<int>(&QComboBox::activated), this, basisChanged);
+          connect(capacity, qOverload<int>(&QComboBox::activated), this, basisChanged);
+          connect(basis, &QLineEdit::editingFinished, this, basisChanged);
+          form_->addRow(tr("換気の方式"), method);
+          form_->addRow(tr("天井裏等との空気圧"), pressure);
+          form_->addRow(tr("能力の確かめ方"), capacity);
+          form_->addRow(tr("能力の根拠"), basis);
         }
         word(tr("床"), "floor", finish.floor, tr("例：フローリング t15"));
         word(tr("壁"), "wall", finish.wall, tr("例：PB t12.5 クロス貼り"));

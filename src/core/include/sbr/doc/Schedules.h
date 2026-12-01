@@ -95,6 +95,8 @@ struct RoomRow {
   ObjectId joinedWith;       // docs/211: the room it is one with (法 28 条 4 項), or empty
   double fanM3h = 0.0;       // docs/211: effective airflow of its mechanical ventilation (m3/h), 0: not given
   std::string fanUnit;       // docs/213: the name of the ventilation unit serving it; rooms of one name share it
+  // A2-3 (VentilationBasis.h): the kind, how 告示274号 第1 三 is met, how 第1 一 is checked and its basis.
+  std::string ventMethod, ventPressure, ventCapacity, ventCapacityBasis;
 };
 
 struct RoomSchedule {

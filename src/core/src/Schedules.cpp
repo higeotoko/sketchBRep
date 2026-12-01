@@ -5,6 +5,7 @@
 #include "sbr/doc/EnvelopeDetails.h"
 #include "sbr/doc/Region.h"
 #include "sbr/doc/SiteDrainage.h"
+#include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/ArchitectCheck.h"
 #include "sbr/doc/FireSpread.h"
@@ -342,6 +343,10 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
       row.joinedWith = daylight.value("joined_with", std::string());
       row.fanM3h = daylight.value("fan_m3h", 0.0);
       row.fanUnit = daylight.value("fan_unit", std::string());
+      row.ventMethod = daylight.value("vent_method", std::string());
+      row.ventPressure = daylight.value("vent_pressure", std::string());
+      row.ventCapacity = daylight.value("vent_capacity", std::string());
+      row.ventCapacityBasis = daylight.value("vent_capacity_basis", std::string());
     }
   }
   return row;
@@ -1076,6 +1081,8 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
                                : "換気経路の表で確かめる室 " + std::to_string(open) + " 室：" + names,
                      {}, open > 0});
     }
+    // A2-3 (VentilationBasis.h): the kind, 告示274号 第1 三 (air pressure) and 第1 一 (capacity) per 居室.
+    for (PermitCheck& c : ventilationBasisChecks(document)) out.push_back(std::move(c));
     // docs/337: the cooking appliances (令第20条の3: 火を使用する室): their place, kind and heat output go on the plan.
     // docs/395 (A2-1): and each room's airflow against what it needs (昭和45年建設省告示第1826号 第三).
     if (cooking > 0) {

@@ -87,6 +87,10 @@ class PropertiesPanel : public QWidget {
   void openingVerandaEdited(const doc::ObjectId& id, int index, bool veranda);
   // docs/213: the name of the ventilation unit serving the room (empty: none).
   void roomFanUnitEdited(const doc::ObjectId& id, const QString& unit);
+  // A2-3: the kind of mechanical ventilation (type1-3), how 告示274号 第1 三 is met (positive / airtight / f3star),
+  // how 第1 一 is checked (calculated / obvious) and its basis; empty: not given.
+  void roomVentilationBasisEdited(const doc::ObjectId& id, const QString& method, const QString& pressure,
+                                  const QString& capacity, const QString& basis);
   // docs/215: the insulation of the selected walls / slabs / roofs, and an opening's performance,
   // asked for in their dialogs.
   void insulationRequested();
