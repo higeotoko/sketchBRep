@@ -467,6 +467,8 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   // docs/364: the 基礎・土台伏図's marks.
   if (symbols.count("anchor_bolt")) hatches.push_back({15, "アンカーボルト M12（継手の上木側・耐力壁の両端・間隔2.7 m以下）"});
   if (symbols.count("sill_joint")) hatches.push_back({16, "土台の継手"});
+  for (const std::string& symbol : symbols)  // docs/lanes/struct2 (A7-2): the 床下の換気孔 (令22条)
+    if (symbol.rfind("underfloor_vent|", 0) == 0) hatches.push_back({18, "床下の換気孔（令第22条）　" + symbol.substr(16)});
   // docs/331: the MLIT manual's legend words for the brace marks.
   if (symbols.count("brace_double")) hatches.push_back({5, "筋かいダブル"});
   if (symbols.count("brace")) hatches.push_back({4, "筋かいシングル"});
@@ -562,6 +564,20 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       if (hatches[h].first >= 1000) {  // docs/334: a device, its symbol as on the plan
         const std::string& kind = deviceKinds[static_cast<std::size_t>(hatches[h].first - 1000)];
         for (Item& item : deviceSymbol(kind, P(x + sample / 2, y), gp_Vec2d(1, 0), s)) items.push_back(std::move(item));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 18) {  // the 床下の換気孔 as the 基礎・土台伏図 draws it: a box with its diagonals
+        const double cx = x + sample / 2;
+        const gp_Pnt2d a = P(cx - 1.5, y - 0.6), b = P(cx + 1.5, y - 0.6), c = P(cx + 1.5, y + 0.6), d = P(cx - 1.5, y + 0.6);
+        Item box;
+        box.kind = Item::Kind::Polyline;
+        box.pen = Pen::Visible;
+        box.closed = true;
+        box.points = {a, b, c, d};
+        items.push_back(box);
+        items.push_back(line(Pen::Visible, a, c));
+        items.push_back(line(Pen::Visible, d, b));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }

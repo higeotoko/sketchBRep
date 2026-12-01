@@ -14,6 +14,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <Bnd_Box.hxx>
@@ -93,6 +94,8 @@ struct WallPart {
   double ratio = 0;               // 壁倍率 used for N
   double heightMm = 0;
   bool brace = false;
+  bool semi = false;
+  std::string specName, jointTable;  // the specification's name and its `joint_table` (A1-3)
 };
 struct Side {
   enum Kind { None, Head, Foot, Cross } kind = None;
@@ -176,11 +179,14 @@ Result<std::string> columnNValues(const doc::Document& d) {
     // The walls: their intervals and 壁倍率 (準耐力壁等 at 0 unless over 1.5, manual p.101 ※).
     std::map<std::string, double> heights;
     std::map<std::string, bool> braced;
-    const json tableEntries = in.at("table_snapshot").value("entries", json::object());
+    std::map<std::string, std::pair<std::string, std::string>> specOf;  // wall id -> spec name, joint_table
+    const json tableEntries = in.at("table_snapshot").is_object() ? in.at("table_snapshot").value("entries", json::object()) : json::object();
     for (const auto& w : in.value("walls", json::array())) {
       if (w.contains("height_mm") && w.at("height_mm").is_number()) heights[w.at("id")] = w.at("height_mm").get<double>();
       const std::string spec = w.value("spec", std::string());
       braced[w.at("id")] = tableEntries.contains(spec) && tableEntries.at(spec).value("brace", false);
+      if (tableEntries.contains(spec))
+        specOf[w.at("id")] = {tableEntries.at(spec).value("name", spec), tableEntries.at(spec).value("joint_table", std::string())};
     }
     std::vector<WallPart> walls;
     int unevaluated = 0;
@@ -203,6 +209,8 @@ Result<std::string> columnNValues(const doc::Document& d) {
       p.ratio = semi ? (ratio > 1.5 + 1e-9 ? ratio : 0.0) : (factor > 0 ? ratio / factor : ratio);
       p.heightMm = heights.count(w.at("id")) ? heights.at(w.at("id")) : 0;
       p.brace = braced.count(w.at("id")) && braced.at(w.at("id"));
+      p.semi = semi;
+      if (specOf.count(w.at("id"))) std::tie(p.specName, p.jointTable) = specOf.at(w.at("id"));
       walls.push_back(p);
     }
     if (unevaluated > 0)
@@ -341,7 +349,91 @@ Result<std::string> columnNValues(const doc::Document& d) {
         if (n <= j.upTo + 1e-9) return j;
       return std::nullopt;
     };
-    std::map<std::string, int> counts;
+    // docs/lanes/struct2 (A1-3): the 表一・表二 way (告示1460号 第二号ただし書きイ) beside the N value: from the 軸組の種類
+    // of the bearing walls at the column (each side, each direction; 準耐力壁等 are not 耐力壁 and left out) and whether the
+    // column (and the one above it) is on an 出隅, the strictest 表三 mark; only while the walls' 横架材の上端間 is 3.2 m or less.
+    const auto tableWay = [&](int f, const gp_Pnt2d& p, const std::optional<bool>& isCorner, const std::optional<bool>& upperCorner,
+                              bool upper) {
+      json t{{"table", upper ? "表二" : "表一"}, {"frames", json::array()}, {"reasons", json::array()}};
+      const auto reason = [&](const std::string& why) {
+        if (std::find(t["reasons"].begin(), t["reasons"].end(), json(why)) == t["reasons"].end()) t["reasons"].push_back(why);
+      };
+      const auto frame = [&](const std::string& name) {
+        if (std::find(t["frames"].begin(), t["frames"].end(), json(name)) == t["frames"].end()) t["frames"].push_back(name);
+      };
+      int best = -1;
+      double height = 0;
+      bool missingHeight = false, anyWall = false;
+      for (const std::string dir : {"X", "Y"}) {
+        const Dir one = evaluate(f, p, dir);
+        if (!one.walls) continue;
+        anyWall = true;
+        const bool x = dir == "X";
+        const double at = x ? p.X() : p.Y(), line = x ? p.Y() : p.X();
+        for (int side = 0; side < 2; ++side)
+          for (const WallPart& w : walls) {
+            if (w.floor != f || w.direction != dir || std::abs(w.line - line) > 1.0 || at < w.a - 1.0 || at > w.b + 1.0) continue;
+            if (!(side == 0 ? w.a < at - 1.0 : w.b > at + 1.0) || w.semi || w.ratio <= 0) continue;
+            if (w.heightMm <= 0) missingHeight = true;
+            height = std::max(height, w.heightMm);
+            JointTableFrame fr;
+            if (w.brace) {
+              const Side& s = side == 0 ? one.l : one.r;
+              if (s.kind == Side::None || s.cls < 0) {
+                reason(dir + "方向：筋かいの壁に、区分の分かる架構の筋かいが見つかりません");
+                continue;
+              }
+              fr.kind = s.kind == Side::Cross ? JointTableFrame::Cross : JointTableFrame::Brace;
+              fr.braceClass = s.cls;
+              fr.footHere = s.kind == Side::Foot;
+              static const char* sizes[] = {"15×90", "30×90", "45×90", "90×90"};
+              frame(std::string("筋かい") + sizes[s.cls] + (fr.kind == JointTableFrame::Cross ? "たすき掛け" : fr.footHere ? "（下部が取り付く）" : ""));
+            } else {
+              const auto k = jointTableKindOfSpec(w.specName, w.jointTable);
+              if (!k) {
+                reason("壁の仕様「" + w.specName + "」の軸組の種類（表一・表二の行）を決められません（壁倍率の表の仕様に joint_table を入れます）");
+                continue;
+              }
+              if (*k == JointTableFrame::Other) {
+                reason("壁の仕様「" + w.specName + "」は表一・表二に無い軸組です");
+                continue;
+              }
+              fr.kind = *k;
+              frame(*k == JointTableFrame::Board ? "構造用合板等" : "木ずり等");
+            }
+            if (!isCorner || (upper && !upperCorner)) continue;  // said once below
+            std::string why;
+            if (const auto i = jointTableIndex(fr, !upper, *isCorner, upper && *upperCorner, why)) best = std::max(best, *i);
+            else reason(why);
+          }
+      }
+      t["height_mm"] = height;
+      if (!anyWall) {  // e.g. a first-storey column under the second storey's walls only: the table asks nothing of it
+        t["status"] = "no_wall";
+        t["reasons"] = json::array({"この階のこの柱に耐力壁が無い（表の道ではこの柱の仕口は決まらない）"});
+        return t;
+      }
+      if (height > 3200 + 1e-6) {
+        t["status"] = "not_applicable";
+        t["reasons"] = json::array({"横架材の上端の相互間の垂直距離 " + std::to_string(std::lround(height)) +
+                                    " mm が 3.2 m を超えるので、表の道は使えません（N値計算等で確かめる）"});
+        return t;
+      }
+      if (!isCorner || (upper && !upperCorner)) reason("出隅かどうかを決める階の平面の範囲（plan）がありません");
+      if (missingHeight) reason("壁の横架材の上端間の高さ（height_mm）がありません");
+      if (!t["reasons"].empty()) t["status"] = "not_evaluated";
+      else if (best < 0) {
+        t["status"] = "not_evaluated";
+        reason("表一・表二に当たる耐力壁がありません");
+      } else {
+        t["status"] = "evaluated";
+        t["mark"] = jointTableMark(best);
+        t["index"] = best;
+      }
+      return t;
+    };
+    std::map<std::string, int> counts, tableCounts;
+    int tableNotApplicable = 0, tableNotEvaluated = 0;
     int evaluatedColumns = 0, notEvaluated = 0;
     for (int f = storeys; f >= 1; --f) {
       // docs/359: the columns numbered as the bracing plan of the storey numbers them (docs/333: from the top row down,
@@ -429,6 +521,14 @@ Result<std::string> columnNValues(const doc::Document& d) {
           best = std::max(best, n);
         }
         if (!any) continue;  // no bearing wall at this column: not one the N value is asked of
+        {
+          json t = tableWay(f, p, isCorner, upperCorner, upper);
+          const std::string ts = t.value("status", std::string());
+          if (ts == "evaluated") ++tableCounts[t.value("mark", std::string())];
+          else if (ts == "not_applicable") ++tableNotApplicable;
+          else if (ts != "no_wall") ++tableNotEvaluated;
+          row["table_way"] = std::move(t);
+        }
         row["corner"] = isCorner ? json(*isCorner) : json(nullptr);
         row["second_floor_above"] = upper;
         if (!row["reasons"].empty() || best < -1e299) {
@@ -457,6 +557,16 @@ Result<std::string> columnNValues(const doc::Document& d) {
     out["evaluated"] = evaluatedColumns;
     out["not_evaluated"] = notEvaluated;
     out["joints"] = counts;
+    out["table_joints"] = tableCounts;
+    out["table_not_applicable"] = tableNotApplicable;
+    out["table_not_evaluated"] = tableNotEvaluated;
+    out["table_basis"] =
+        "表の道：告示1460号 第二号ただし書きイ（令和6年告示447号で改正、令和7年4月施行。447号 p.38 で確認）。横架材の上端の相互間の"
+        "垂直距離が 3.2 m 以下の時、軸組の種類と柱の配置に応じて、平家部分又は最上階の柱は表一、その他の柱は表二の表三の仕口とする。"
+        "表一・表二は改正なし（同「（略）」）。表の値は平成12年告示1460号の全文（国交省 告示データベース 2017）pp.2-3 を頁の絵で確かめた"
+        "（2026-12-01）。柱のまわりの耐力壁（準耐力壁等を除く）の軸組の種類ごとの記号のうち、いちばん強い物。構造用合板等の行は告示の"
+        "「昭和56年告示1100号 別表第一(一)項又は(二)項」の字のままで、改正後の別表の番号との対応は現行の全文で確かめていない"
+        "（構造用合板・パーティクルボード・構造用パネルの仕様をこの行とした）。";
     out["notes"] = {"一つの柱で X・Y 両方向の N値を求め、大きい方で接合方法を選ぶ（マニュアル図3-19）。",
                     "壁倍率は壁量の計算の仕様の倍率（高さによる低減の前）。準耐力壁等は倍率 1.5 以下を 0 とする（同 p.101 ※）。",
                     "H は壁量の計算の壁の横架材の上端間の高さ（3.2 m 以下は 2.7 m）。",

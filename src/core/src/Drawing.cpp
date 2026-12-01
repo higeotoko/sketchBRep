@@ -13,6 +13,7 @@
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireCompartments.h"
@@ -327,6 +328,135 @@ Item line(Pen pen, const gp_Pnt2d& a, const gp_Pnt2d& b) {
   i.pen = pen;
   i.points = {a, b};
   return i;
+}
+
+// docs/lanes/struct2 (A7-2): the 床下の換気孔 (令第22条) on the 基礎・土台伏図, from the structural specifications
+// (underfloor_vent, docs/397). With vents (換気孔): along each outer sill run of the frame (the foundation's outer stem
+// under it), as few vents as keep them no farther apart than the spacing given, evenly (the first and last half a gap in
+// from the ends, clear of the corners) and each moved off the columns and anchor bolts on the run (150 mm clear, to the
+// middle of the nearest clear stretch; more vents when that opens a gap over the spacing): a small box across the stem
+// with its diagonals (3 × 1.2 mm on paper),
+// the legend naming them with the spacing and area. With 基礎パッキン: no marks, a note. Nothing without the input.
+void addUnderfloorVents(const doc::Document& document, const ViewSpec& spec, const Projection& proj, View& view) {
+  const doc::StructuralSpecs specs = doc::structuralSpecsOf(document);
+  if (specs.underfloorVent == "packing") {
+    view.calculationNotes.push_back("床下の換気：" + doc::underfloorVentText(specs) +
+                                    "（令第22条の換気孔に代えて基礎パッキンによる。換気孔の印は描いていない）");
+    return;
+  }
+  if (specs.underfloorVent != "vents") return;
+  const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
+  // The outer sill runs (frame keys sill/x<at>/<n>, sill/y<at>/<n>; inner ones are sill/inner/...): per run, its line and
+  // extent.
+  struct Run {
+    bool alongX = true;
+    double line = 0, a = 1e300, b = -1e300, z = 0;
+  };
+  std::map<std::string, Run> runs;
+  for (const doc::Object& o : document.objects()) {
+    const auto key = o.attributes.find("frame_key");
+    const auto kind = o.attributes.find("kind");
+    if (key == o.attributes.end() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    if (kind != o.attributes.end() && (kind->second == "joint" || kind->second == "anchor_bolt")) continue;
+    const std::string& k = key->second;
+    if (k.rfind("sill/x", 0) != 0 && k.rfind("sill/y", 0) != 0) continue;
+    const auto slash = k.rfind('/');
+    if (slash <= 5) continue;
+    if (!spec.within.empty() && o.id != spec.within && !document.isAncestor(spec.within, o.id)) continue;
+    const Bnd_Box box = document.worldBounds(o);
+    if (box.IsVoid()) continue;
+    double x0, y0, z0, x1, y1, z1;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    Run& r = runs[k.substr(0, slash)];
+    r.alongX = k[5] == 'y';  // sill/y<at>: the run at y = at, along X
+    r.line = r.alongX ? (y0 + y1) / 2 : (x0 + x1) / 2;
+    r.a = std::min(r.a, r.alongX ? x0 : y0);
+    r.b = std::max(r.b, r.alongX ? x1 : y1);
+    r.z = std::max(r.z, z1);
+  }
+  // What a vent must keep clear of on a run (a vent cuts the stem): the columns and the anchor bolts on its line.
+  std::vector<std::pair<gp_Pnt2d, double>> obstacles;  // plan point, half its size along the run
+  for (const doc::Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || o.shape.IsNull()) continue;
+    if (kind->second != "column" && kind->second != "through_column" && kind->second != "anchor_bolt") continue;
+    const Bnd_Box box = document.worldBounds(o);
+    if (box.IsVoid()) continue;
+    double x0, y0, z0, x1, y1, z1;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    obstacles.push_back({gp_Pnt2d((x0 + x1) / 2, (y0 + y1) / 2), std::max(x1 - x0, y1 - y0) / 2});
+  }
+  int count = 0;
+  for (const auto& [prefix, r] : runs) {
+    const double length = r.b - r.a;
+    if (length <= 1.0) continue;
+    // The clear stretches of the run between the columns and bolts on it (a vent 150 mm and more from them).
+    constexpr double kClear = 150.0;
+    std::vector<std::pair<double, double>> blocked;
+    for (const auto& [p, half] : obstacles) {
+      const double across = r.alongX ? p.Y() : p.X(), at = r.alongX ? p.X() : p.Y();
+      if (std::abs(across - r.line) > 120.0 || at < r.a - half || at > r.b + half) continue;
+      blocked.push_back({at - half - kClear, at + half + kClear});
+    }
+    const auto place = [&](double t) {  // t, or the middle of the clear stretch nearest it
+      double lo = r.a, hi = r.b;
+      bool inside = false;
+      for (const auto& [b0, b1] : blocked) {
+        if (t > b0 && t < b1) inside = true;
+      }
+      if (!inside) return t;
+      double best = t, bestD = 1e300;
+      std::vector<double> edges = {r.a};
+      for (const auto& [b0, b1] : blocked) edges.push_back(b0), edges.push_back(b1);
+      edges.push_back(r.b);
+      std::sort(edges.begin(), edges.end());
+      for (std::size_t i = 0; i + 1 < edges.size(); ++i) {
+        lo = edges[i], hi = edges[i + 1];
+        const double mid = (lo + hi) / 2;
+        bool clear = hi - lo > 1.0;
+        for (const auto& [b0, b1] : blocked) clear = clear && !(mid > b0 && mid < b1);
+        if (clear && std::abs(mid - t) < bestD) best = mid, bestD = std::abs(mid - t);
+      }
+      return best;
+    };
+    // As few vents as keep them no farther apart than the spacing (and the ends no farther than it from the first and
+    // last), evenly, each moved off the columns and bolts.
+    const double spacing = specs.ventSpacingMm > 0 ? specs.ventSpacingMm : length;
+    int n = std::max(1, static_cast<int>(std::ceil(length / spacing - 1e-9)));
+    std::vector<double> at;
+    for (int tries = 0; tries < 8; ++tries, ++n) {
+      at.clear();
+      for (int k = 0; k < n; ++k) at.push_back(place(r.a + length * (k + 0.5) / n));
+      std::sort(at.begin(), at.end());
+      at.erase(std::unique(at.begin(), at.end(), [](double p, double q) { return std::abs(p - q) < 1.0; }), at.end());
+      bool fits = at.front() - r.a <= spacing + 1e-6 && r.b - at.back() <= spacing + 1e-6;
+      for (std::size_t k = 0; k + 1 < at.size(); ++k) fits = fits && at[k + 1] - at[k] <= spacing + 1e-6;
+      if (fits) break;
+    }
+    for (const double t : at) {
+      const gp_Pnt2d c = proj.uv(r.alongX ? gp_Pnt(t, r.line, r.z) : gp_Pnt(r.line, t, r.z));
+      const gp_Pnt2d along = proj.uv(r.alongX ? gp_Pnt(t + 1, r.line, r.z) : gp_Pnt(r.line, t + 1, r.z));
+      gp_Vec2d u(c, along);
+      if (u.Magnitude() < 1e-9) continue;
+      u.Normalize();
+      const gp_Vec2d v(-u.Y(), u.X());
+      const double hl = 1.5 * paper, hw = 0.6 * paper;
+      const gp_Pnt2d p00 = c.Translated(-u * hl - v * hw), p10 = c.Translated(u * hl - v * hw), p11 = c.Translated(u * hl + v * hw),
+                     p01 = c.Translated(-u * hl + v * hw);
+      Item box;
+      box.kind = Item::Kind::Polyline;
+      box.pen = Pen::Visible;
+      box.closed = true;
+      box.points = {p00, p10, p11, p01};
+      view.items.push_back(std::move(box));
+      view.items.push_back(line(Pen::Visible, p00, p11));
+      view.items.push_back(line(Pen::Visible, p01, p10));
+      ++count;
+    }
+  }
+  if (count > 0) view.symbols.insert("underfloor_vent|" + doc::underfloorVentText(specs));
+  else
+    view.calculationNotes.push_back("床下の換気：" + doc::underfloorVentText(specs) + "（外周の土台が無いので、換気孔の印は描いていない）");
 }
 
 // The insulation mark (docs/216, docs/217): a zigzag from a to b (on the sheet, model mm) in a band
@@ -2088,6 +2218,12 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           std::snprintf(buf, sizeof buf, "%s 側端 必要%s 存在%s", row.value("direction", std::string()).c_str(),
                         metresOf("required_m").c_str(), metresOf("existing_m").c_str());
           view.bracingMarks.push_back({proj.uv(gp_Pnt(ax, ay, z)), buf, 2.0});
+          // docs/lanes/struct2 (A1-9): the ground of the side part's floor area (its 区画 and the formula) and of its need.
+          if (strip.contains("area_basis"))
+            view.calculationNotes.push_back("四分割 " + row.value("direction", std::string()) + " " +
+                                            (strip.value("side", std::string()) == "low" ? "下側" : "上側") + "の側端部分：床面積 " +
+                                            strip.at("area_basis").get<std::string>() + "　必要 " +
+                                            strip.value("required_basis", std::string("未評価")));
         }
       }
     }
@@ -3088,6 +3224,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       }
       view.items.push_back(std::move(mark));
     }
+    addUnderfloorVents(document, spec, proj, view);  // docs/lanes/struct2 (A7-2)
   }
   // docs/335: openings given as 防火設備: 防 in a small box just outside the wall by the opening, as the MLIT manual's
   // plan marks them, on the plan of the storey whose walls the cut passes; the legend names their specification.

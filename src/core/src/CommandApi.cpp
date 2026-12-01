@@ -4596,7 +4596,10 @@ const std::vector<CommandDef>& commands() {
        "frame's braces at it (head / foot / cross) and their correction (MLIT manual 表3-14), A1/B1/H1, for a first-floor "
        "column under the second floor A2/B2/H2, L and N; the larger N chooses the joint (い)-(ぬ) of 告示1460号 表三. "
        "Needs the wall calculation (walls with start/end, height_mm; floors with plan for 出隅), the frame (columns, braces) "
-       "and level 2FL for two storeys; what is missing is not_evaluated with the reason. No product is chosen.",
+       "and level 2FL for two storeys; what is missing is not_evaluated with the reason. No product is chosen. "
+       "Beside it each column's table_way: the 表一 (平家部分・最上階) / 表二 mark of 告示1460号 第二号ただし書きイ from the "
+       "軸組の種類 at it and 出隅 (status not_applicable when 横架材の上端間 > 3.2 m); a wall table entry may carry "
+       "joint_table lath|board|none for a non-brace spec whose name does not tell it.",
        SCHEMA({"type":"object","properties":{}}),
        [](doc::Modeler& m, const json&) { return json::parse(must(construction::columnNValues(m.document()))); }},
       {"set_wall_calculation",
