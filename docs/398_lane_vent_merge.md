@@ -25,3 +25,7 @@
 
 - レーンの GUI テストは `sbr_gui_tests` と別の実行ファイルなので、`sbr.py build`（既定の対象）と `sbr.py test gui` には入らない。CI（ctest の gui ラベル）では走る。手元では対象を名前で足してビルドする。
 - 配布 ZIP（SketchBRep-windows-x64-f0ec671-local.zip、verify ok、docs/validation/2026-12-01-portable-f0ec671）。
+
+## Linux CI
+
+- run 46670881915（85c6331。レーン vent・roof を入れた後）：997 本全部パス。
