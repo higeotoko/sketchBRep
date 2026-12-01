@@ -88,6 +88,10 @@ BIM の約束（docs/90）：GUI と AI が同じ Modeler・Undo の経路（B-0
 - 既存の換気の GUI（`sbr_ventilation_basis_gui_tests`・`sbr_ventilation_vent2_gui_tests`）パス。
 - 既存の GUI：`test gui --match "schedulesAreReadFromTheModel|[Vv]entilation|[Pp]ermit|[Rr]oom"` 11 本パス。表の窓のタブが 17 になったので、`test_gui.cpp` の数（16 → 17）と 17 番目の名前「換気能力」の確かめを直した。
 
+### レーンの CI
+
+- run 46767757751（`lane/vent3`、コミット 318c31c の push）linux **success**（windows は skipped、いつもどおり）。
+
 ### Windows 実機確認（人の操作）
 
 - まだ。
