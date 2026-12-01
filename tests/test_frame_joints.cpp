@@ -284,7 +284,101 @@ TEST_F(FrameJoints, RafterAndJoistJointsSitOnSupportsInOtherFrames) {
 TEST_F(FrameJoints, SpanLongerThanTheStockWarns) {
   const auto made = frame({{"x_bays", 2}, {"y_bays", 4}, {"stock_length", 1000}});
   bool warned = false;
-  for (const auto& w : made["warnings"]) warned = warned || w.get<std::string>().find("支えの上で継げない") != std::string::npos;
+  for (const auto& w : made["warnings"]) warned = warned || w.get<std::string>().find("定尺の所に継手の印") != std::string::npos;
   EXPECT_TRUE(warned) << made["warnings"].dump();
   EXPECT_GT(jointsByRole().count("joist"), 0u);
+}
+
+namespace {
+// Plan centre of an object's bounds.
+gp_Pnt centre(const Bnd_Box& b) {
+  return gp_Pnt((b.CornerMin().X() + b.CornerMax().X()) / 2, (b.CornerMin().Y() + b.CornerMax().Y()) / 2,
+                (b.CornerMin().Z() + b.CornerMax().Z()) / 2);
+}
+}  // namespace
+
+// 木造住宅工事仕様書 5.6.6: rafter joints are staggered (乱に配置). Neighbouring rafters on one slope are
+// not joined over the same support.
+TEST_F(FrameJoints, RafterJointsAreStaggered) {
+  frame();
+  std::map<std::string, std::string> kindOf;
+  std::map<std::string, std::vector<double>> heights;  // rafter key -> joint heights (along its slope)
+  for (const auto& o : m.document().objects())
+    if (o.attributes.count("frame_key") && o.attributes.count("kind"))
+      kindOf[o.attributes.at("frame_key")] = o.attributes.at("kind");
+  for (const auto& o : m.document().objects()) {
+    if (!o.attributes.count("frame_key")) continue;
+    const auto& key = o.attributes.at("frame_key");
+    const auto at = key.find("/joint/");
+    if (at == std::string::npos || kindOf[key.substr(0, at)] != "rafter") continue;
+    heights[key.substr(0, at)].push_back(std::round(centre(m.document().worldBounds(o)).Z()));
+  }
+  ASSERT_FALSE(heights.empty());
+  // roof/main/rafter/<n>[/left|/right]: compare rafter n with rafter n+1 on the same side.
+  int pairs = 0;
+  for (auto [key, joints] : heights) {
+    const auto slash = key.find("/rafter/") + 8;
+    const auto end = key.find('/', slash);
+    const int n = std::stoi(key.substr(slash, end - slash));
+    const std::string next = key.substr(0, slash) + std::to_string(n + 1) +
+                             (end == std::string::npos ? "" : key.substr(end));
+    if (!heights.count(next)) continue;
+    auto other = heights[next];
+    std::sort(joints.begin(), joints.end());
+    std::sort(other.begin(), other.end());
+    ++pairs;
+    EXPECT_NE(joints, other) << key << " and " << next << " are joined at the same places";
+  }
+  EXPECT_GT(pairs, 0);
+}
+
+// 木造住宅工事仕様書 5.9.1 (大引: 床束の心から 150 mm 内外持ち出す), 5.6.4 (母屋・棟木: 束を避け、束から
+// 持ち出す), 5.6.2 (小屋ばり) and 5.9.5 (2 階床ばり: 受け材心から 150 mm 内外): a horizontal member's joint
+// is 150 mm past a post or column standing under it, never on one. A member with no support within one
+// stock length is joined at the stock length, and the frame says so in its warnings.
+void expectBeamJointsPastSupports(const Document& d, const json& made, bool requireAll) {
+  const std::set<std::string> beams = {"floor_girder", "floor_beam", "roof_beam", "purlin", "ridge"};
+  const std::set<std::string> posts = {"column", "through_column", "roof_post", "floor_post"};
+  std::map<std::string, std::string> kindOf;
+  std::vector<gp_Pnt> under;
+  for (const auto& o : d.objects()) {
+    if (!o.attributes.count("kind")) continue;
+    if (o.attributes.count("frame_key")) kindOf[o.attributes.at("frame_key")] = o.attributes.at("kind");
+    if (posts.count(o.attributes.at("kind"))) under.push_back(centre(d.worldBounds(o)));
+  }
+  bool warned = false;
+  for (const auto& w : made["warnings"]) warned = warned || w.get<std::string>().find("継手") != std::string::npos;
+  int past = 0, other = 0;
+  for (const auto& o : d.objects()) {
+    if (!o.attributes.count("frame_key")) continue;
+    const auto& key = o.attributes.at("frame_key");
+    const auto at = key.find("/joint/");
+    if (at == std::string::npos || !beams.count(kindOf[key.substr(0, at)])) continue;
+    const auto c = centre(d.worldBounds(o));
+    double nearest = 1e9;
+    for (const auto& p : under)
+      if (p.Z() < c.Z()) nearest = std::min(nearest, std::hypot(p.X() - c.X(), p.Y() - c.Y()));
+    if (std::abs(nearest - 150) <= 1)
+      ++past;
+    else {
+      ++other;
+      EXPECT_FALSE(requireAll) << key << ": nearest post " << nearest << " mm away";
+      EXPECT_TRUE(warned) << key << ": not past a support and no warning";
+    }
+    EXPECT_GT(nearest, 50) << key << " is on a post";
+  }
+  EXPECT_GT(past, 0) << "other " << other;
+}
+
+TEST_F(FrameJoints, BeamJointsArePastASupport) {
+  const auto made = frame();
+  expectBeamJointsPastSupports(m.document(), made, false);
+  // 大引 and 母屋 stand on posts every grid line: all of theirs are past one.
+  Modeler again;
+  api::CommandApi other{again};
+  json args{{"inputs", {{"x_bays", 9}, {"y_bays", 6}, {"storeys", 1}}}, {"preview", false},
+            {"expected_revision", again.history().revision()}};
+  const auto r = json::parse(other.execute(json{{"command", "generate_frame"}, {"args", args}}.dump()));
+  ASSERT_TRUE(r.value("ok", false)) << r.dump();
+  expectBeamJointsPastSupports(again.document(), r["result"], false);
 }

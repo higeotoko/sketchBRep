@@ -220,6 +220,9 @@ struct Piece {
   gp_Pnt from, to;
   geom::Section section;
   int anchorUp = 0;
+  // A1-15: rafters of one slope side by side (乱に配置): a rafter's first joint avoids the place of the
+  // one before it in the same series.
+  std::string stagger;
   double roll = 0;  // radians about the member axis (studs on Y walls turn a quarter)
   std::map<std::string, std::string> attributes;
 };
@@ -320,12 +323,9 @@ struct Plan {
     const auto& entries = data.at("roles").at("entries");
     return !entries.contains(role) || !entries.at(role).value("jointless", false);
   }
-  // A1-15: roles joined over a support (roles.json "joint_at": "support": 垂木・根太). Their joint marks
-  // are placed by supportJoints() once every member is planned, not at each stock length.
-  bool jointOnSupport(const std::string& role) const {
-    const auto& entries = data.at("roles").at("entries");
-    return entries.contains(role) && entries.at(role).value("joint_at", std::string("stock")) == "support";
-  }
+  // A1-15: roles whose joints are placed from their supports (roles.json "joint_at": support /
+  // past_support) get them from supportJoints() once every member is planned, not at each stock length.
+  bool jointOnSupport(const std::string& role) const { return jointMode(role) != "stock"; }
   double height(const std::string& key) const { return heights.at(key); }
   std::string level(const std::string& key) const { return levelIds.at(key); }
   gp_Pnt world(const gp_Pnt& local) const {
@@ -1265,11 +1265,15 @@ struct Plan {
       if (kind == "gable") {
         member("rafter", key + "/left", p(along, c0 - over, rafterZ(c0 - over)),
                p(along, middle, rafterZ(middle)), ref, ref, stage);
+        pieces.back().stagger = prefix + "/rafter/left";
         member("rafter", key + "/right", p(along, middle, rafterZ(middle)),
                p(along, c1 + over, rafterZ(c1 + over)), ref, ref, stage);
-      } else
+        pieces.back().stagger = prefix + "/rafter/right";
+      } else {
         member("rafter", key, p(along, c0 - over, rafterZ(c0 - over)), p(along, c1 + over, rafterZ(c1 + over)),
                ref, ref, stage);
+        pieces.back().stagger = prefix + "/rafter";
+      }
     }
   }
   void roofParts() {
@@ -1330,34 +1334,55 @@ struct Plan {
     braces();
     supportJoints();
   }
-  // A1-15: a rafter or joist longer than the stock is joined over a support, so both pieces bear on it
-  // (a joint between supports would leave both ends hanging). The supports are the horizontal members
-  // (土台・大引・床梁・胴差・桁・小屋梁・母屋・棟木) the member crosses in plan with its underside on their
-  // top. Like the sills (docs/362), from the start each joint is the farthest support within one stock
-  // length; a span between supports longer than the stock gets the joint at the stock length and a warning.
+  // A1-15: joint marks placed from the supports, once every member is planned (docs/research/
+  // joint_positions_jhf_spec.md, 木造住宅工事仕様書 2025年版; not law):
+  // - "support" (垂木・根太): over a support, at its centre line (5.9.4 根太: 受け材の心で突付け継ぎ). The
+  //   supports are the horizontal members the member crosses in plan with its underside on their top.
+  //   Rafters are staggered (5.6.6: 乱に配置): a rafter's first joint is the farthest support that is not
+  //   where the rafter before it (in the generation order, side by side) has its first joint.
+  // - "past_support" (大引・2階床梁・小屋梁・母屋・棟木): beam_joint_offset_mm (default 150) past a post,
+  //   column or member under it (5.9.1 大引: 床束心から 150 mm 内外; 5.9.5 2階床ばり: 受け材心から 150 mm
+  //   内外; 5.6.2 小屋ばり・5.6.4 母屋: 柱・束から持ち出す, no number: the same 150), never on a support.
+  // Like the sills (docs/362), from the start each joint is the farthest such place within one stock
+  // length; with none, the joint is at the stock length and the result warns.
+  std::string jointMode(const std::string& role) const {
+    const auto& entries = data.at("roles").at("entries");
+    return entries.contains(role) ? entries.at(role).value("joint_at", std::string("stock")) : "stock";
+  }
   void supportJoints() {
     static const std::set<std::string> beams = {"sill",      "floor_girder", "floor_beam", "rim_beam",
                                                 "eave_beam", "roof_beam",    "purlin",     "ridge"};
-    std::vector<std::size_t> under, members;
+    static const std::set<std::string> posts = {"column", "through_column", "roof_post", "floor_post"};
+    const double offset = num(inputs, "beam_joint_offset_mm", 150.0);
+    need(offset >= 0 && offset <= 600, "beam_joint_offset_mm must be 0..600");
+    std::vector<std::size_t> under, uprights, members;
     double widest = 0;
     for (std::size_t n = 0; n < pieces.size(); ++n) {
       const auto& p = pieces[n];
+      if (posts.count(p.role) && (p.hardware.empty() || p.hardware == "floor_post")) uprights.push_back(n);
       if (!p.hardware.empty()) continue;
       if (beams.count(p.role) && std::abs(p.from.Z() - p.to.Z()) < 1e-6) {
         under.push_back(n);
         widest = std::max(widest, p.section.width);
       }
-      if (jointOnSupport(p.role) && spliced(p.role) && p.from.Distance(p.to) > stock + 1e-6) members.push_back(n);
+      if (jointMode(p.role) != "stock" && spliced(p.role) && p.from.Distance(p.to) > stock + 1e-6)
+        members.push_back(n);
     }
     const auto cross = [](double ax, double ay, double bx, double by) { return ax * by - ay * bx; };
-    int between = 0;
+    std::map<std::string, int> between;
+    std::map<std::string, double> previous;  // stagger series -> the last rafter's first joint
     for (const auto n : members) {
       const Piece m = pieces[n];  // a copy: hardware() grows the pieces
+      const bool past = jointMode(m.role) == "past_support";
       const double length = m.from.Distance(m.to);
       const double rx = m.to.X() - m.from.X(), ry = m.to.Y() - m.from.Y(), run = std::hypot(rx, ry);
       if (run < 1e-6) continue;
       const double slope = std::abs(m.to.Z() - m.from.Z()) / run;
-      std::vector<double> at;
+      // The member axis is its top edge (anchor up): its underside at t, measured plumb.
+      const auto underside = [&](double t) {
+        return m.from.Z() + t * (m.to.Z() - m.from.Z()) - m.section.depth * std::sqrt(1 + slope * slope);
+      };
+      std::vector<double> at;  // supports, as distances from the start
       for (const auto k : under) {
         const auto& s = pieces[k];
         const double qx = s.to.X() - s.from.X(), qy = s.to.Y() - s.from.Y(), span = std::hypot(qx, qy);
@@ -1366,31 +1391,67 @@ struct Plan {
         const double wx = s.from.X() - m.from.X(), wy = s.from.Y() - m.from.Y();
         const double t = cross(wx, wy, qx, qy) / denom, v = cross(wx, wy, rx, ry) / denom;
         if (v < -1 / span || v > 1 + 1 / span || t * length <= 1e-6 || t * length >= length - 1e-6) continue;
-        // The member axis is its top edge (anchor up): its underside, measured plumb, on the support's top.
-        const double underside = m.from.Z() + t * (m.to.Z() - m.from.Z()) -
-                                 m.section.depth * std::sqrt(1 + slope * slope);
-        const double gap = underside - s.from.Z();
-        if (gap < -1 || gap > slope * widest / 2 + 1) continue;
+        const double gap = underside(t) - s.from.Z();
+        if (gap < -1 || gap > (past ? 1 : slope * widest / 2 + 1)) continue;
         at.push_back(t * length);
       }
-      std::sort(at.begin(), at.end());
-      const gp_Vec axis(m.from, m.to);
-      for (double start = 0; length - start > stock + 1e-6;) {
-        double joint = -1;
-        for (const double a : at)
-          if (a > start + 1e-6 && a <= start + stock + 1e-6) joint = a;
-        if (joint < 0) {
-          joint = start + stock;
-          ++between;
+      if (past)
+        for (const auto k : uprights) {
+          const auto& s = pieces[k];
+          const double wx = s.from.X() - m.from.X(), wy = s.from.Y() - m.from.Y();
+          if (std::abs(cross(rx, ry, wx, wy)) / run > 1) continue;  // not on the member's line
+          const double t = (wx * rx + wy * ry) / (run * run);
+          if (t * length <= 1e-6 || t * length >= length - 1e-6) continue;
+          const double bottom = underside(t), low = std::min(s.from.Z(), s.to.Z()),
+                       high = std::max(s.from.Z(), s.to.Z());
+          // Standing under it (its top at the underside) or passing by it (a through column).
+          if (s.hardware.empty() ? (high >= bottom - 1 && low <= bottom + 1) : high < bottom) at.push_back(t * length);
         }
+      std::sort(at.begin(), at.end());
+      // One place once: two members meeting over the line (beams cut per bay) are one support.
+      at.erase(std::unique(at.begin(), at.end(), [](double x, double y) { return y - x < 1; }), at.end());
+      std::vector<double> places;  // where a joint may go
+      for (const double a : at) {
+        const double place = past ? a + offset : a;
+        if (place >= length - 1e-6) continue;
+        if (past && std::any_of(at.begin(), at.end(), [&](double b) {
+              return std::abs(b - place) < std::max(offset / 2, 1.0);
+            }))
+          continue;  // would land on another support
+        places.push_back(place);
+      }
+      const gp_Vec axis(m.from, m.to);
+      bool first = true;
+      for (double start = 0; length - start > stock + 1e-6;) {
+        std::vector<double> reach;
+        for (const double a : places)
+          if (a > start + 1e-6 && a <= start + stock + 1e-6) reach.push_back(a);
+        double joint;
+        if (reach.empty()) {
+          joint = start + stock;
+          ++between[m.role];
+        } else {
+          joint = reach.back();
+          const auto before = previous.find(m.stagger);
+          if (first && !m.stagger.empty() && before != previous.end())
+            for (auto it = reach.rbegin(); it != reach.rend(); ++it)
+              if (std::abs(*it - before->second) > 1) {
+                joint = *it;
+                break;
+              }
+        }
+        if (first && !m.stagger.empty()) previous[m.stagger] = joint;
+        first = false;
         hardwareOn("joint", m.key + "/joint/" + keyNumber(joint), m.from.Translated(axis * (joint / length)),
                    m.startLevel, m.stage);
         start = joint;
       }
     }
-    if (between > 0)
-      warnings.push_back("垂木・根太の継手 " + std::to_string(between) +
-                         " か所：支えの間が定尺より長く、支えの上で継げないため、支えの間に継手の印を置きました。");
+    for (const auto& [role, count] : between)
+      warnings.push_back(data.at("roles").at("entries").at(role).at("name").get<std::string>() + "の継手 " +
+                         std::to_string(count) +
+                         " か所：定尺の長さの中に継ぐ所（支えの上、または支えから持ち出した所）が無いため、"
+                         "定尺の所に継手の印を置きました。");
   }
   void openingConflicts(const std::set<std::string>& suppressed) {
     const bool omitColumns = inputs.value("omit_columns_in_openings", false);
