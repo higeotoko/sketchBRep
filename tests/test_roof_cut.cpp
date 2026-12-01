@@ -290,10 +290,6 @@ TEST(RoofCut, WhatIsRefused) {
   const auto all = cutRoofOutline(spec, {box(-100, -100, 12100, 8100)});
   ASSERT_FALSE(all);
   EXPECT_NE(all.error().find("nothing would be left"), std::string::npos) << all.error();
-  // The storey free inside the outline: roof all round it.
-  const auto hole = cutRoofOutline(spec, {box(4000, 2000, 8000, 6000)});
-  ASSERT_FALSE(hole);
-  EXPECT_NE(hole.error().find("stands free inside"), std::string::npos) << hole.error();
   // Only a strip 100 wide would be left.
   const auto strip = cutRoofOutline(spec, {box(-100, -100, 11900, 8100)});
   ASSERT_FALSE(strip);
@@ -323,6 +319,131 @@ TEST(RoofCut, TheGablesARoofChoosesItself) {
   RoofSpec ell = lower("gable");
   ell.outline = {gp_Pnt(0, 0, 0), gp_Pnt(12000, 0, 0), gp_Pnt(12000, 4000, 0), gp_Pnt(4000, 4000, 0), gp_Pnt(4000, 10000, 0), gp_Pnt(0, 10000, 0)};
   EXPECT_EQ(roofGableSides(ell), std::vector<int>({1, 4}));
+}
+
+// --- roof all round an upper storey (a hole in the outline) ----------------------------------
+TEST(RoofCut, ARoofAllRoundTheUpperStorey) {
+  const Outline storey = box(4000, 3000, 8000, 5000);
+  for (const std::string kind : {"hip", "gable", "shed"}) {
+    RoofSpec spec = lower(kind);
+    spec.holes = {storey};
+    const auto roof = makeRoof(spec);
+    ASSERT_TRUE(roof) << kind << ": " << roof.error();
+    EXPECT_TRUE(BRepCheck_Analyzer(roof->solid).IsValid()) << kind;
+    EXPECT_EQ(solids(roof->solid), 1) << kind;
+    // The outline grown by its overhangs, less the hole (upright at the storey's walls).
+    const double grown = kind == "hip" ? 13200.0 * 9200.0 : 12600.0 * 9200.0;  // gable and shed: verges 300 east and west
+    EXPECT_NEAR(roof->planArea, grown - 4000.0 * 2000.0, 2.0) << kind;
+    EXPECT_NEAR(sbr::geom::volume(roof->solid), (grown - 4000.0 * 2000.0) * kRise, 500.0) << kind;
+    // The same roof without the hole, with the hole taken out: as high, as low.
+    const auto whole = makeRoof(lower(kind));
+    ASSERT_TRUE(whole) << kind;
+    EXPECT_NEAR(roof->eaveHeight, whole->eaveHeight, 1e-4) << kind;
+    if (kind == "shed") EXPECT_NEAR(roof->ridgeHeight, whole->ridgeHeight, 1e-4);  // its high eave
+    else EXPECT_NEAR(roof->ridgeHeight, 3000 + 0.4 * 4000 + kRise, 1e-4) << kind;   // the ridge west and east of the storey
+    // What walls under it lose reaches up through the same plan.
+    const auto above = sbr::geom::roofSpaceAbove(spec, 5000.0);
+    ASSERT_TRUE(above) << kind << ": " << above.error();
+    EXPECT_NEAR(sbr::geom::volume(above.value()), (grown - 4000.0 * 2000.0) * 5000.0, 5000.0) << kind;
+  }
+  // Drawn the other way round, the hole too: the same roof.
+  RoofSpec turned = lower("hip");
+  std::reverse(turned.outline.begin(), turned.outline.end());
+  turned.holes = {Outline(storey.rbegin(), storey.rend())};
+  const auto same = makeRoof(turned);
+  ASSERT_TRUE(same) << same.error();
+  EXPECT_NEAR(same->planArea, 13200.0 * 9200.0 - 8e6, 2.0);
+
+  // Sides with pitches and overhangs of their own, and two holes: the planes as without the holes.
+  RoofSpec pitched = lower("hip");
+  pitched.sidePitch[0] = 6;
+  pitched.sideEave[1] = 900;
+  const auto plain = makeRoof(pitched);
+  ASSERT_TRUE(plain) << plain.error();
+  pitched.holes = {storey, box(1000, 1000, 2500, 2000)};
+  const auto steep = makeRoof(pitched);
+  ASSERT_TRUE(steep) << steep.error();
+  EXPECT_EQ(solids(steep->solid), 1);
+  EXPECT_NEAR(steep->planArea, plain->planArea - 8e6 - 1.5e6, 5.0);
+  EXPECT_LE(steep->ridgeHeight, plain->ridgeHeight + 1e-4);  // the storey stands where the roof was highest
+  EXPECT_NEAR(steep->eaveHeight, plain->eaveHeight, 1e-4);
+
+  // Refused: a hole outside the outline, a hole of two corners.
+  RoofSpec outside = lower("hip");
+  outside.holes = {box(11000, 3000, 13000, 5000)};
+  EXPECT_FALSE(makeRoof(outside));
+  RoofSpec thin = lower("hip");
+  thin.holes = {{gp_Pnt(4000, 3000, 0), gp_Pnt(8000, 3000, 0)}};
+  EXPECT_FALSE(makeRoof(thin));
+}
+
+TEST(RoofCut, HolesOfOtherShapesAndPlaces) {
+  struct Case {
+    const char* what;
+    std::string kind;
+    Outline outline;
+    Outline hole;
+    double grown;  // the outline grown by its overhangs (mm2)
+    double holeArea;
+  };
+  const Outline rect = box(0, 0, 12000, 8000);
+  const Outline ell = {gp_Pnt(0, 0, 0), gp_Pnt(12000, 0, 0), gp_Pnt(12000, 5000, 0), gp_Pnt(6000, 5000, 0), gp_Pnt(6000, 10000, 0), gp_Pnt(0, 10000, 0)};
+  const double ellGrown = 13200.0 * 6200.0 + 7200.0 * 5000.0;  // eaves 600 all round
+  const Case cases[] = {
+      {"a square on its corner", "hip", rect, {gp_Pnt(6000, 2500, 0), gp_Pnt(7500, 4000, 0), gp_Pnt(6000, 5500, 0), gp_Pnt(4500, 4000, 0)}, 13200.0 * 9200.0, 4.5e6},
+      {"a turned rectangle near a corner", "hip", rect, {gp_Pnt(2000, 1500, 0), gp_Pnt(4000, 2500, 0), gp_Pnt(3500, 3500, 0), gp_Pnt(1500, 2500, 0)}, 13200.0 * 9200.0, 2.5e6},
+      {"an L-shaped storey", "hip", rect, {gp_Pnt(3000, 2000, 0), gp_Pnt(8000, 2000, 0), gp_Pnt(8000, 4000, 0), gp_Pnt(5000, 4000, 0), gp_Pnt(5000, 6000, 0), gp_Pnt(3000, 6000, 0)}, 13200.0 * 9200.0, 14e6},
+      {"close to the eave", "hip", rect, box(5000, 200, 7000, 1500), 13200.0 * 9200.0, 2.6e6},
+      {"a small one on the ridge", "gable", rect, box(5800, 3900, 6200, 4100), 12600.0 * 9200.0, 0.08e6},
+      {"in the corner of an L", "hip", ell, box(1500, 1500, 4500, 3500), ellGrown, 6e6},
+      {"in the wing of an L", "hip", ell, box(2000, 6000, 4000, 8500), ellGrown, 5e6},
+      {"at the valley of an L", "hip", ell, box(4000, 3000, 7500, 4500), ellGrown, 5.25e6},
+  };
+  for (const Case& c : cases) {
+    RoofSpec spec = lower(c.kind);
+    spec.outline = c.outline;
+    spec.holes = {c.hole};
+    const auto roof = makeRoof(spec);
+    ASSERT_TRUE(roof) << c.what << ": " << roof.error();
+    EXPECT_TRUE(BRepCheck_Analyzer(roof->solid).IsValid()) << c.what;
+    EXPECT_EQ(solids(roof->solid), 1) << c.what;
+    EXPECT_NEAR(roof->planArea, c.grown - c.holeArea, 5.0) << c.what;
+    EXPECT_NEAR(roof->slopeArea, roof->planArea * std::sqrt(1.16), 5.0) << c.what;
+    // No higher than the same roof without the hole, and as low.
+    RoofSpec plain = spec;
+    plain.holes.clear();
+    const auto whole = makeRoof(plain);
+    ASSERT_TRUE(whole) << c.what << ": " << whole.error();
+    EXPECT_LE(roof->ridgeHeight, whole->ridgeHeight + 1e-4) << c.what;
+    EXPECT_NEAR(roof->eaveHeight, whole->eaveHeight, 1e-4) << c.what;
+    EXPECT_NEAR(sbr::geom::volume(roof->solid), sbr::geom::volume(whole->solid) * (c.grown - c.holeArea) / c.grown, 1e-6 * sbr::geom::volume(whole->solid)) << c.what;
+  }
+}
+
+TEST(RoofCut, AStoreyFreeInsideTheOutlineBecomesAHole) {
+  const auto cut = cutRoofOutline(lower("hip"), {box(4000, 3000, 8000, 5000)});
+  ASSERT_TRUE(cut) << cut.error();
+  ASSERT_EQ(cut->pieces.size(), 1u);
+  EXPECT_NEAR(cut->removed, 4000.0 * 2000.0, 1.0);
+  const RoofSpec& piece = cut->pieces.front();
+  expectOutline(piece, {{0, 0}, {12000, 0}, {12000, 8000}, {0, 8000}});  // the outline as drawn
+  EXPECT_TRUE(piece.wallSides.empty());
+  ASSERT_EQ(piece.holes.size(), 1u);
+  EXPECT_EQ(piece.holes.front().size(), 4u);
+  const auto roof = makeRoof(piece);
+  ASSERT_TRUE(roof) << roof.error();
+  EXPECT_NEAR(roof->planArea, 13200.0 * 9200.0 - 8e6, 2.0);
+  // Cut again by the same storey: nothing more to cut. By another: the first hole stays.
+  EXPECT_FALSE(cutRoofOutline(piece, {box(4000, 3000, 8000, 5000)}));
+  const auto more = cutRoofOutline(piece, {box(9000, -100, 12100, 8100)});
+  ASSERT_TRUE(more) << more.error();
+  ASSERT_EQ(more->pieces.size(), 1u);
+  EXPECT_EQ(more->pieces.front().holes.size(), 1u);
+  EXPECT_EQ(more->pieces.front().wallSides, std::vector<int>({1}));
+  EXPECT_NEAR(more->removed, 3000.0 * 8000.0, 1.0);
+  const auto both = makeRoof(more->pieces.front());
+  ASSERT_TRUE(both) << both.error();
+  EXPECT_NEAR(both->planArea, 9600.0 * 9200.0 - 8e6, 2.0);
 }
 
 // --- through the model ---------------------------------------------------------------------
@@ -475,6 +596,43 @@ TEST_F(RoofsCut, AMovedRoofAndARoofLeftInTwo) {
   ASSERT_TRUE(modeler.undo());
   EXPECT_EQ(roofs(), 1);
   EXPECT_NEAR(ok("roof_info", {{"id", id}})["plan_area"].get<double>(), 12.12 * 8.48, 1e-6);
+}
+
+TEST_F(RoofsCut, TheRoofAllRoundAnUpperStoreyKeepsItsHole) {
+  // The upper storey in the middle of the ground floor: roof on all four sides of it.
+  ok("create_wall", {{"points", {{3640, 1820}, {7280, 1820}, {7280, 5460}, {3640, 5460}, {3640, 1820}}}, {"thickness", 120}, {"height", 2700}, {"base", 2900}});
+  const json made = ok("create_roof", {{"outline", {{0, 0}, {10920, 0}, {10920, 7280}, {0, 7280}}}, {"kind", "hip"}, {"height", 2900}});
+  const std::string id = made["id"];
+  EXPECT_FALSE(made.contains("holes"));
+  const auto steps = modeler.history().undoCount();
+  const json cut = ok("cut_roof_by_upper_storey", {{"id", id}});
+  ASSERT_EQ(cut["roofs"].size(), 1u) << cut.dump();
+  const json& roof = cut["roofs"][0];
+  ASSERT_EQ(roof["holes"].size(), 1u) << roof.dump();
+  EXPECT_EQ(roof["holes"][0].size(), 4u);
+  EXPECT_TRUE(roof["wall_sides"].empty());
+  const double area = 12.12 * 8.48 - 3.64 * 3.64;
+  EXPECT_NEAR(roof["plan_area"].get<double>(), area, 1e-6);
+  EXPECT_NE(modeler.document().find(id)->attributes.at("roof_spec").find("\"holes\""), std::string::npos);
+  EXPECT_EQ(modeler.history().undoCount(), steps + 1);
+  // Another size: the hole stays. Moved: it goes with the roof.
+  json changed = ok("change_roof", {{"id", id}, {"eave", 900}});
+  EXPECT_EQ(changed["holes"].size(), 1u);
+  EXPECT_NEAR(changed["plan_area"].get<double>(), 12.72 * 9.08 - 3.64 * 3.64, 1e-6);
+  ok("move", {{"ids", {id}}, {"vector", {1000, 0, 0}}});
+  const json moved = ok("roof_info", {{"id", id}});
+  double left = 1e300;
+  for (const json& p : moved["holes"][0]) left = std::min(left, p[0].get<double>());
+  EXPECT_NEAR(left, 4640, 1e-6);
+  ok("move", {{"ids", {id}}, {"vector", {-1000, 0, 0}}});
+  // Given by hand, and taken away.
+  changed = ok("change_roof", {{"id", id}, {"holes", json::array()}});
+  EXPECT_FALSE(changed.contains("holes"));
+  EXPECT_NEAR(changed["plan_area"].get<double>(), 12.72 * 9.08, 1e-6);
+  changed = ok("change_roof", {{"id", id}, {"holes", {{{3640, 1820}, {7280, 1820}, {7280, 5460}, {3640, 5460}}}}});
+  EXPECT_NEAR(changed["plan_area"].get<double>(), 12.72 * 9.08 - 3.64 * 3.64, 1e-6);
+  EXPECT_FALSE(refusal("change_roof", {{"id", id}, {"holes", {{{3640, 1820}, {20000, 1820}, {20000, 5460}}}}}).empty());
+  EXPECT_FALSE(refusal("change_roof", {{"id", id}, {"holes", 3}}).empty());
 }
 
 TEST_F(RoofsCut, WallsStandingUpToTheRoofAreNotTheUpperStorey) {

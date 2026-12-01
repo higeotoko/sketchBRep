@@ -147,6 +147,9 @@ struct RoofInfo {
   double ridgeHeight = 0.0, eaveHeight = 0.0;  // world z of its highest point / lowest underside edge
   int parts = 0;
   std::string level;  // id of the level its bearing height follows, if any
+  // C1-1: the roofs it is joined to (Modeler::joinRoofs). The areas above are of the roof as its
+  // sizes make it, what is hidden under those roofs included.
+  std::vector<ObjectId> joins;
 };
 
 // A stair made by createStair (docs/90 G-09, docs/103) as it stands in the world.
@@ -690,6 +693,18 @@ class Modeler {
   // roofs it is now, the first the roof itself. Refused, and nothing changes, when there is
   // nothing to cut, nothing left, or a part cannot be roofed. One undo step.
   Result<std::vector<ObjectId>> cutRoofByUpperStorey(const ObjectId& roof);
+  // C1-1: roofs that run into each other (ridges at different heights, a lower wing into a
+  // higher roof's slope) are joined: each is then the roof its sizes make without what is hidden
+  // under the others (geom::joinRoofSolids), so that their faces meet. They stay roofs (sizes
+  // read and changed as before; attribute roof_joins names the roofs each meets) and are joined
+  // again when one of them changes or moves; a roof whose partners are gone stands whole again.
+  // One roof given: with every roof whose slab passes through its own (roofsRunningInto).
+  // The roofs joined. Refused, and nothing changes, when the roofs do not run into each other or
+  // one would lose everything. One undo step.
+  Result<std::vector<ObjectId>> joinRoofs(const std::vector<ObjectId>& roofs);
+  // Whole again, as their sizes make them (and their partners where these roofs were all they met).
+  Status releaseRoofJoins(const std::vector<ObjectId>& roofs);
+  std::vector<ObjectId> roofsRunningInto(const ObjectId& roof) const;
   // The walls fitted to this roof now.
   std::vector<ObjectId> wallsFittedToRoof(const ObjectId& roof) const;
 

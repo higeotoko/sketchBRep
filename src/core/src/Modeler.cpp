@@ -3,6 +3,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/geom/RoofCut.h"
+#include "sbr/geom/RoofJoin.h"
 #include "sbr/geom/RoomRegions.h"
 
 #include <BRepBuilderAPI_Transform.hxx>
@@ -7805,6 +7806,14 @@ void settleWallJoins(const Document& document, ChangeSet& changes, const RegenCo
       p.Translate(gp_Vec(delta.X(), delta.Y(), 0));
       any = true;
     }
+    // C1-1: the corners of its holes stand in the upper storey's walls.
+    for (auto& hole : spec.holes)
+      for (gp_Pnt& p : hole) {
+        const gp_Vec delta = sidewaysAt(p, spec.height, spec.height + 1000.0, 1.0);
+        if (delta.Magnitude() < tolerance::kLinear) continue;
+        p.Translate(gp_Vec(delta.X(), delta.Y(), 0));
+        any = true;
+      }
     if (!any) continue;
     const geom::RoofSpec local = roofInFrame(spec, stored->second.Inverted());
     const auto roof = geom::makeRoof(local);
@@ -9001,6 +9010,15 @@ std::string roofSpecText(const geom::RoofSpec& s) {
     if (!s.sidePitch.count(side)) sides.push_back({{"side", side}, {"eave", eave}});
   if (!sides.empty()) j["sides"] = sides;
   if (!s.wallSides.empty()) j["wall_sides"] = s.wallSides;  // docs/161
+  if (!s.holes.empty()) {  // C1-1: roof all round an upper storey
+    nlohmann::json holes = nlohmann::json::array();
+    for (const auto& hole : s.holes) {
+      nlohmann::json one = nlohmann::json::array();
+      for (const gp_Pnt& p : hole) one.push_back({p.X(), p.Y()});
+      holes.push_back(one);
+    }
+    j["holes"] = holes;
+  }
   return j.dump();
 }
 
@@ -9020,6 +9038,12 @@ std::optional<geom::RoofSpec> roofSpecFrom(const std::string& text) {
     s.fallY = j.at("fall").at(1).get<double>();
     s.gableSides = j.value("gable_sides", std::vector<int>{});  // roofs made before docs/138: chosen
     s.wallSides = j.value("wall_sides", std::vector<int>{});
+    if (j.contains("holes"))
+      for (const auto& one : j.at("holes")) {
+        std::vector<gp_Pnt> hole;
+        for (const auto& p : one) hole.emplace_back(p.at(0).get<double>(), p.at(1).get<double>(), 0.0);
+        s.holes.push_back(std::move(hole));
+      }
     if (j.contains("sides"))
       for (const auto& one : j.at("sides")) {
         const int side = one.at("side").get<int>();
@@ -9468,7 +9492,136 @@ bool fitWallToRoof(const Document& document, Object& o, const RoofCut& cut, cons
   return TopExp_Explorer(o.shape, TopAbs_SOLID).More();
 }
 
+// --- roofs joined to each other (C1-1, docs/lanes/roof.md) -----------------------------------
+// A roof joined to others names them (attribute roof_joins: their ids). Its shape is then the
+// roof its sizes make without what is hidden under those roofs (geom::joinRoofSolids); its sizes
+// stay as they are, so it is still a roof (changed, moved, read as before).
+constexpr const char* kRoofJoins = "roof_joins";
+
+std::set<ObjectId> roofJoinIds(const Object& o) {
+  std::set<ObjectId> out;
+  const auto it = o.attributes.find(kRoofJoins);
+  if (it == o.attributes.end()) return out;
+  std::string id;
+  for (const char c : it->second + ",") {
+    if (c != ',') {
+      id += c;
+      continue;
+    }
+    if (!id.empty()) out.insert(id);
+    id.clear();
+  }
+  return out;
+}
+
+std::string roofJoinText(const std::set<ObjectId>& ids) {
+  std::string out;
+  for (const ObjectId& id : ids) out += (out.empty() ? "" : ",") + id;
+  return out;
+}
+
+// The roofs joined to a roof that changed in `changes` (or is in `forced`) are worked out again,
+// all the roofs of such a group together; a roof whose partners are all gone stands as its sizes
+// make it again. `strict`: the reason when a group cannot be joined, and nothing more is done;
+// otherwise the roofs of such a group stand as their sizes make them. `lost`: how many roofs
+// lost something to another.
+Status rejoinRoofs(const Document& document, ChangeSet& changes, const RegenContext& context, const std::set<ObjectId>& forced = {},
+                   bool strict = false, int* lost = nullptr) {
+  struct Member {
+    Object now;
+    bool touched = false;
+    std::set<ObjectId> partners;
+  };
+  std::map<ObjectId, Member> roofs;
+  bool any = !forced.empty();
+  for (const Object& o : document.objects()) {
+    if (changes.erased(o.id)) continue;
+    const Object* pending = changes.pending(o.id);
+    const Object& now = pending ? *pending : o;
+    if (attributeText(now, "kind") != "roof") continue;
+    any = any || now.attributes.count(kRoofJoins) > 0;
+    roofs.emplace(o.id, Member{now, pending != nullptr || forced.count(o.id) > 0, {}});
+  }
+  if (!any) return Status::success();
+  // Joined both ways, among the roofs that are there.
+  for (auto& [id, member] : roofs)
+    for (const ObjectId& partner : roofJoinIds(member.now)) {
+      const auto other = roofs.find(partner);
+      if (partner == id || other == roofs.end()) continue;
+      member.partners.insert(partner);
+      other->second.partners.insert(id);
+    }
+  std::set<ObjectId> seen;
+  for (const auto& [first, start] : roofs) {
+    if (seen.count(first)) continue;
+    if (start.partners.empty() && !start.now.attributes.count(kRoofJoins) && !forced.count(first)) continue;
+    std::vector<ObjectId> group, open{first};
+    seen.insert(first);
+    while (!open.empty()) {
+      const ObjectId id = open.back();
+      open.pop_back();
+      group.push_back(id);
+      for (const ObjectId& partner : roofs.at(id).partners)
+        if (seen.insert(partner).second) open.push_back(partner);
+    }
+    bool again = false;
+    for (const ObjectId& id : group) {
+      const Member& member = roofs.at(id);
+      again = again || member.touched || roofJoinText(member.partners) != attributeText(member.now, kRoofJoins);
+    }
+    if (!again) continue;
+    // As their sizes make them, in the world.
+    std::vector<geom::RoofSpec> specs;
+    std::vector<TopoDS_Shape> solids;
+    std::vector<gp_Trsf> frames;
+    std::string why;
+    for (const ObjectId& id : group) {
+      const auto stored = storedRoofOf(document, &roofs.at(id).now);
+      if (!stored) {
+        why = stored.error();
+        break;
+      }
+      const geom::RoofSpec world = roofInFrame(stored->first, stored->second);
+      const auto made = geom::makeRoof(world);
+      if (!made) {
+        why = made.error();
+        break;
+      }
+      specs.push_back(world);
+      solids.push_back(made->solid);
+      frames.push_back(stored->second);
+    }
+    if (solids.size() != group.size()) {
+      if (strict) return Status::failure(why);
+      continue;  // a roof reshaped by hand: the group stays as it is
+    }
+    auto joined = geom::joinRoofs(specs);
+    if (!joined) {
+      if (strict) return joined.status();
+      joined = geom::RoofJoin{solids, std::vector<bool>(solids.size(), false)};
+    }
+    for (std::size_t i = 0; i < group.size(); ++i) {
+      const Member& member = roofs.at(group[i]);
+      if (member.now.locked) continue;
+      Object object = member.now;
+      object.recipe.base = ImportedShape{BRepBuilderAPI_Transform(joined->roofs[i], frames[i].Inverted(), Standard_True).Shape(), "roof"};
+      if (member.partners.empty()) object.attributes.erase(kRoofJoins);
+      else object.attributes[kRoofJoins] = roofJoinText(member.partners);
+      object.faceMaterials.clear();
+      object.hiddenEdges.clear();
+      if (const Status built = rebuild(object, context); !built) {
+        if (strict) return built;
+        continue;
+      }
+      changes.modify(object);
+      if (lost && joined->changed[i]) ++*lost;
+    }
+  }
+  return Status::success();
+}
+
 void refitWallsToRoofs(const Document& document, ChangeSet& changes, const RegenContext& context) {
+  rejoinRoofs(document, changes, context);  // roofs joined to a roof that changed: before the walls under them
   std::map<ObjectId, std::optional<RoofCut>> cuts;
   std::vector<ObjectId> walls;
   for (const Object& o : document.objects())
@@ -9500,6 +9653,11 @@ geom::RoofSpec roofInFrame(geom::RoofSpec s, const gp_Trsf& t) {
     p.Transform(t);
     p.SetZ(0);
   }
+  for (auto& hole : s.holes)
+    for (gp_Pnt& p : hole) {
+      p.Transform(t);
+      p.SetZ(0);
+    }
   s.height += t.TranslationPart().Z();
   const gp_Vec fall = gp_Vec(s.fallX, s.fallY, 0).Transformed(t);
   s.fallX = fall.X();
@@ -9543,6 +9701,8 @@ Result<RoofInfo> Modeler::roofInfo(const ObjectId& id) const {
   info.eaveHeight = roof->eaveHeight + dz;
   info.parts = roof->parts;
   info.level = attributeText(*document_.find(id), kTopLevel);
+  for (const ObjectId& other : roofJoinIds(*document_.find(id)))
+    if (document_.find(other)) info.joins.push_back(other);
   return info;
 }
 
@@ -10162,6 +10322,7 @@ Result<std::vector<ObjectId>> Modeler::cutRoofByUpperStorey(const ObjectId& id) 
     if (i > 0) {
       // A further part: a roof of its own, like the first in everything else.
       object.id = generateObjectId();
+      object.attributes.erase(kRoofJoins);  // joined roofs name each other: a new roof is joined when asked
       for (int k = 2;; ++k) {
         object.name = current->name + "-" + std::to_string(k);
         if (names.insert(object.name).second) break;
@@ -10185,6 +10346,95 @@ Result<std::vector<ObjectId>> Modeler::cutRoofByUpperStorey(const ObjectId& id) 
   refitWallsToRoofs(document_, changes, document_.regenContext());
   history_.execute(changes.build("Cut Roof By Upper Storey"));
   return ids;
+}
+
+// C1-1 (docs/lanes/roof.md): roofs that run into each other.
+std::vector<ObjectId> Modeler::roofsRunningInto(const ObjectId& id) const {
+  std::vector<ObjectId> out;
+  const auto stored = storedRoof(document_, id);
+  if (!stored) return out;
+  const geom::RoofSpec roof = roofInFrame(stored->first, stored->second);
+  for (const Object& o : document_.objects()) {
+    if (o.id == id || attributeText(o, "kind") != "roof") continue;
+    const auto other = storedRoofOf(document_, &o);
+    if (!other) continue;
+    // Joined, one of the two would lose something (not when one only passes under the other's eave).
+    const auto pair = geom::joinRoofs({roof, roofInFrame(other->first, other->second)});
+    if (pair && (pair->changed[0] || pair->changed[1])) out.push_back(o.id);
+  }
+  return out;
+}
+
+Result<std::vector<ObjectId>> Modeler::joinRoofs(const std::vector<ObjectId>& roofs) {
+  using R = Result<std::vector<ObjectId>>;
+  std::set<ObjectId> ids(roofs.begin(), roofs.end());
+  if (ids.empty()) return R::failure("Choose the roofs to join");
+  for (const ObjectId& id : ids) {
+    const auto stored = storedRoof(document_, id);
+    if (!stored) return R::failure(stored.error());
+    if (document_.find(id)->locked) return R::failure("'" + document_.find(id)->name + "' is locked");
+  }
+  // Which of them run into which.
+  std::map<ObjectId, std::set<ObjectId>> meets;
+  if (ids.size() == 1) {
+    // One roof: with every roof that runs into it.
+    const ObjectId only = *ids.begin();
+    for (const ObjectId& id : roofsRunningInto(only)) {
+      if (document_.find(id)->locked) continue;
+      meets[only].insert(id);
+      meets[id].insert(only);
+      ids.insert(id);
+    }
+    if (ids.size() == 1) return R::failure("No other roof runs into this roof: there is nothing to join it with");
+  } else {
+    for (const ObjectId& id : ids)
+      for (const ObjectId& other : roofsRunningInto(id))
+        if (ids.count(other)) meets[id].insert(other);
+    for (const ObjectId& id : ids)
+      if (meets[id].empty()) return R::failure("'" + document_.find(id)->name + "' does not run into the other roofs: there is nothing to join");
+  }
+  ChangeSet changes(document_);
+  for (const ObjectId& id : ids) {
+    Object roof = *document_.find(id);
+    std::set<ObjectId> partners = roofJoinIds(roof);
+    partners.insert(meets[id].begin(), meets[id].end());
+    roof.attributes[kRoofJoins] = roofJoinText(partners);
+    changes.modify(roof);
+  }
+  int lost = 0;
+  if (const Status joined = rejoinRoofs(document_, changes, document_.regenContext(), ids, true, &lost); !joined) return R::failure(joined.message());
+  if (lost == 0) return R::failure("These roofs do not run into each other: there is nothing to join");
+  history_.execute(changes.build("Join Roofs"));
+  return std::vector<ObjectId>(ids.begin(), ids.end());
+}
+
+Status Modeler::releaseRoofJoins(const std::vector<ObjectId>& roofs) {
+  std::set<ObjectId> ids, touched;
+  for (const ObjectId& id : roofs) {
+    const Object* o = document_.find(id);
+    if (!o) return Status::failure("Object not found");
+    if (!o->attributes.count(kRoofJoins)) continue;
+    if (o->locked) return Status::failure("'" + o->name + "' is locked");
+    ids.insert(id);
+  }
+  if (ids.empty()) return Status::failure("These roofs are not joined to other roofs");
+  ChangeSet changes(document_);
+  for (const Object& o : document_.objects()) {
+    if (!o.attributes.count(kRoofJoins)) continue;
+    std::set<ObjectId> partners = roofJoinIds(o);
+    if (ids.count(o.id)) partners.clear();
+    for (const ObjectId& id : ids) partners.erase(id);
+    if (partners == roofJoinIds(o)) continue;
+    if (o.locked) return Status::failure("'" + o.name + "' is locked");
+    Object roof = o;
+    if (partners.empty()) roof.attributes.erase(kRoofJoins);
+    else roof.attributes[kRoofJoins] = roofJoinText(partners);
+    changes.modify(roof);
+    touched.insert(o.id);
+  }
+  rejoinRoofs(document_, changes, document_.regenContext(), touched);
+  history_.execute(changes.build("Release Roof Joins"));
+  return Status::success();
 }
 
 // --- balconies (docs/97 N-03, docs/163) ------------------------------------------------------

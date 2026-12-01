@@ -436,10 +436,58 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         cut->setObjectName(QStringLiteral("roofCutByUpperStorey"));
         cut->setToolTip(tr("この屋根（下屋）の外周が上の階の下まで入っている時に、上の階の壁が囲む形で屋根を切り取ります。"
                            "切った所は「壁に付く辺」になり、ほかの辺から上がって来た面が壁の所で終わります。"
-                           "2 つ以上に分かれた時は、別々の屋根になります（Ctrl+Z で戻せます）"));
+                           "2 つ以上に分かれた時は、別々の屋根になります。上の階が屋根の真ん中に立つ時は、"
+                           "上の階のまわりを囲む屋根（穴のあいた屋根）になります（Ctrl+Z で戻せます）"));
         cut->setEnabled(!o->locked);
         connect(cut, &QPushButton::clicked, this, [this, id] { emit roofEdited(id, QStringLiteral("cut_by_upper_storey"), 0.0, QString()); });
-        form_->addRow(tr("上の階との取り合い"), cut);
+        auto* line = new QWidget;
+        auto* box = new QHBoxLayout(line);
+        box->setContentsMargins(0, 0, 0, 0);
+        box->addWidget(cut);
+        if (!roof->spec.holes.empty()) {
+          // Roof all round an upper storey: said here, and taken back here.
+          auto* holes = new QLabel(tr("穴 %1（上の階）").arg(roof->spec.holes.size()));
+          holes->setObjectName(QStringLiteral("roofHoles"));
+          auto* fill = new QPushButton(tr("穴をふさぐ"));
+          fill->setObjectName(QStringLiteral("roofFillHoles"));
+          fill->setToolTip(tr("上の階のまわりを囲む屋根の穴を無くして、外周どおりの屋根に戻します"));
+          fill->setEnabled(!o->locked);
+          connect(fill, &QPushButton::clicked, this, [this, id] { emit roofEdited(id, QStringLiteral("fill_holes"), 0.0, QString()); });
+          box->addWidget(holes);
+          box->addWidget(fill);
+        }
+        form_->addRow(tr("上の階との取り合い"), line);
+      }
+      {
+        // C1-1: roofs that run into each other (ridges at different heights, a wing into a slope).
+        auto* line = new QWidget;
+        auto* box = new QHBoxLayout(line);
+        box->setContentsMargins(0, 0, 0, 0);
+        auto* join = new QPushButton(tr("当たる屋根と取り合わせる"));
+        join->setObjectName(QStringLiteral("roofJoin"));
+        join->setToolTip(tr("この屋根と、高さの違うほかの屋根（棟違い、屋根面に当たって来る低い翼の屋根）が当たっている時に、"
+                            "ほかの屋根の建物の中に入った部分を無くして、面どうしを取り合わせます（谷ができます）。"
+                            "屋根の寸法はそのままで、屋根を動かす・変えると取り合わせ直します。"
+                            "軒の下を通るだけの屋根は変わりません（Ctrl+Z で戻せます）"));
+        join->setEnabled(!o->locked);
+        connect(join, &QPushButton::clicked, this, [this, id] { emit roofEdited(id, QStringLiteral("join_roofs"), 0.0, QString()); });
+        box->addWidget(join);
+        if (!roof->joins.empty()) {
+          QStringList names;
+          for (const doc::ObjectId& other : roof->joins)
+            if (const doc::Object* partner = modeler.document().find(other)) names << QString::fromStdString(partner->name);
+          auto* joined = new QLabel(tr("取り合い %1").arg(roof->joins.size()));
+          joined->setObjectName(QStringLiteral("roofJoins"));
+          joined->setToolTip(tr("取り合わせてある屋根：%1").arg(names.join(QStringLiteral("、"))));
+          auto* release = new QPushButton(tr("外す"));
+          release->setObjectName(QStringLiteral("roofReleaseJoins"));
+          release->setToolTip(tr("取り合わせをやめて、寸法どおりの屋根に戻します（相手の屋根も）"));
+          release->setEnabled(!o->locked);
+          connect(release, &QPushButton::clicked, this, [this, id] { emit roofEdited(id, QStringLiteral("release_roof_joins"), 0.0, QString()); });
+          box->addWidget(joined);
+          box->addWidget(release);
+        }
+        form_->addRow(tr("ほかの屋根との取り合い"), line);
       }
       addTypeRow(this, form_, modeler, *o, tr("勾配・厚さ・軒の出・けらばの出"));
       auto row = [&](const QString& label, const QString& text, const char* name) {

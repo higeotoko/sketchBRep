@@ -157,6 +157,23 @@ void roofArgs(const json& a, geom::RoofSpec& s) {
   } else if (a.contains("outline") && !a.contains("wall_sides")) {
     s.wallSides.clear();
   }
+  // C1-1: holes in the outline ([[x, y], ...] each: roof all round what stands there); a new outline without them: none.
+  if (a.contains("holes")) {
+    const char* shape = "'holes' is a list of outlines, each a list of [x, y] points";
+    if (!a.at("holes").is_array()) throw ApiError(shape);
+    s.holes.clear();
+    for (const json& hole : a.at("holes")) {
+      if (!hole.is_array()) throw ApiError(shape);
+      std::vector<gp_Pnt> points;
+      for (const json& p : hole) {
+        if (!p.is_array() || p.size() < 2 || !p[0].is_number() || !p[1].is_number()) throw ApiError(shape);
+        points.emplace_back(p[0].get<double>(), p[1].get<double>(), 0.0);
+      }
+      s.holes.push_back(std::move(points));
+    }
+  } else if (a.contains("outline")) {
+    s.holes.clear();
+  }
   // docs/160: sides with a pitch / an overhang of their own; the list replaces the one before.
   if (a.contains("sides")) {
     const json& v = a.at("sides");
@@ -301,11 +318,22 @@ json roofJson(const doc::RoofInfo& r) {
   }
   for (const auto& [side, eave] : r.spec.sideEave)
     if (!r.spec.sidePitch.count(side)) sides.push_back({{"side", side}, {"eave", eave}});
-  return json{{"kind", r.spec.kind}, {"outline", outline}, {"height", r.spec.height}, {"pitch", r.spec.pitch},
+  json out{{"kind", r.spec.kind}, {"outline", outline}, {"height", r.spec.height}, {"pitch", r.spec.pitch},
               {"eave", r.spec.eave}, {"gable_eave", r.spec.gableEave}, {"thickness", r.spec.thickness},
               {"ridge", r.spec.ridge}, {"fall", {r.spec.fallX, r.spec.fallY}}, {"gable_sides", r.spec.gableSides}, {"sides", sides}, {"wall_sides", r.spec.wallSides}, {"plan_area", r.planArea / 1e6},
               {"slope_area", r.slopeArea / 1e6}, {"ridge_height", r.ridgeHeight}, {"eave_height", r.eaveHeight},
               {"parts", r.parts}, {"level", r.level}};
+  if (!r.joins.empty()) out["joined_with"] = r.joins;  // C1-1: roofs it meets (join_roofs)
+  if (!r.spec.holes.empty()) {  // C1-1: roof all round an upper storey
+    json holes = json::array();
+    for (const auto& hole : r.spec.holes) {
+      json one = json::array();
+      for (const gp_Pnt& p : hole) one.push_back({p.X(), p.Y()});
+      holes.push_back(one);
+    }
+    out["holes"] = holes;
+  }
+  return out;
 }
 
 json roomJson(const doc::RoomInfo& r) {
@@ -2516,7 +2544,7 @@ const std::vector<CommandDef>& commands() {
          "outline": {"type": "array"}, "grid": {"type": "object"}, "kind": {"enum": ["gable", "hip", "shed"]},
          "height": {"type": "number"}, "pitch": {"type": "number"}, "eave": {"type": "number"},
          "gable_eave": {"type": "number"}, "thickness": {"type": "number"}, "ridge": {"enum": ["long", "short"]},
-         "fall": {"type": "array"}, "gable_sides": {"type": "array", "items": {"type": "integer"}}, "sides": {"type": "array", "items": {"type": "object"}}, "wall_sides": {}}, "required": ["height"]}),
+         "fall": {"type": "array"}, "gable_sides": {"type": "array", "items": {"type": "integer"}}, "sides": {"type": "array", "items": {"type": "object"}}, "wall_sides": {}, "holes": {"type": "array"}}, "required": ["height"]}),
        [](doc::Modeler& m, const json& a) {
          const GridLookup grid(m.document());
          geom::RoofSpec spec;
@@ -2553,7 +2581,7 @@ const std::vector<CommandDef>& commands() {
          "id": {"type": "string"}, "outline": {"type": "array"}, "kind": {"enum": ["gable", "hip", "shed"]},
          "height": {"type": "number"}, "pitch": {"type": "number"}, "eave": {"type": "number"},
          "gable_eave": {"type": "number"}, "thickness": {"type": "number"}, "ridge": {"enum": ["long", "short"]},
-         "fall": {"type": "array"}, "gable_sides": {"type": "array", "items": {"type": "integer"}}, "sides": {"type": "array", "items": {"type": "object"}}, "wall_sides": {}}, "required": ["id"]}),
+         "fall": {"type": "array"}, "gable_sides": {"type": "array", "items": {"type": "integer"}}, "sides": {"type": "array", "items": {"type": "object"}}, "wall_sides": {}, "holes": {"type": "array"}}, "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          const GridLookup grid(m.document());
          geom::RoofSpec spec = must(m.roofInfo(text(a, "id"))).spec;
@@ -2574,9 +2602,10 @@ const std::vector<CommandDef>& commands() {
        "above the roof's bearing height, starting no more than 1000 above it). The outline becomes what is left; "
        "the cut sides become wall_sides (upright, no overhang; the other sides' planes rise to the wall); sides that "
        "were not cut keep their pitch, overhang and gables; a shed roof stays in its plane. Left in several parts, "
-       "the further parts become roofs of their own. Returns 'roofs' (as roof_info, the first the roof itself). "
-       "Refused when nothing is to cut, nothing is left, the storey stands free inside the outline (roof all round "
-       "it), or a part cannot be roofed. One undo step.",
+       "the further parts become roofs of their own. A storey standing free inside the outline (roof all round it) "
+       "becomes a hole of the roof ('holes' in roof_info / create_roof / change_roof: outlines whose sides are all "
+       "against walls: the roof without them, with what stands there taken out upright). Returns 'roofs' (as roof_info, the first the "
+       "roof itself). Refused when nothing is to cut, nothing is left, or a part cannot be roofed. One undo step.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          json roofs = json::array();
@@ -2586,6 +2615,24 @@ const std::vector<CommandDef>& commands() {
            roofs.push_back(one);
          }
          return json{{"roofs", roofs}};
+       }},
+      {"join_roofs",
+       "Roofs that run into each other (ridges at different heights, a lower wing into a higher roof's slope, an eave "
+       "that would pass through a lower roof) are joined: each becomes the roof its sizes make without what is hidden "
+       "under the others, so their faces meet (valleys) and none passes through another; where two slabs cross, that "
+       "stretch stays with the higher roof. 'ids': the roofs; one id: with every roof whose slab passes through its "
+       "own. They stay roofs (change_roof, move: joined again; 'joined_with' in roof_info; plan_area / slope_area stay "
+       "those of the whole roof). A roof only under another's eave is not changed. Returns 'roofs' (ids). Refused "
+       "when they do not run into each other or one would lose everything. One undo step. 'release': true takes "
+       "the joins of 'ids' away (whole roofs again).",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "release": {"type": "boolean"}},
+               "required": ["ids"]}),
+       [](doc::Modeler& m, const json& a) {
+         if (a.value("release", false)) {
+           must(m.releaseRoofJoins(ids(a, "ids")));
+           return json{{"roofs", json::array()}};
+         }
+         return json{{"roofs", must(m.joinRoofs(ids(a, "ids")))}};
        }},
       {"create_stair",
        "A stair along 'path': its walking line in plan ([x, y] or \"X1/Y1\" points), the middle of its width, from "

@@ -46,6 +46,7 @@ add_executable(sbr_core_tests
   test_rooms.cpp
   test_roof.cpp
   test_roof_cut.cpp
+  test_roof_join.cpp
   test_roof_skeleton.cpp
   test_stair.cpp
   test_schedules.cpp

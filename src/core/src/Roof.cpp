@@ -816,11 +816,66 @@ Result<RoofShape> slantedRoof(const RoofSpec& spec, Poly points, double riseGive
 }
 }
 
-Result<RoofShape> makeRoof(const RoofSpec& spec) { return build(spec, 0.0); }
+namespace {
+// A roof with holes in its outline (C1-1: roof all round an upper storey standing free inside
+// it): the roof without them, with what stands in each hole taken out upright. No eave is cut
+// away by a hole, so every plane is the one it would be without it; at the hole the roof ends
+// upright against the walls.
+Result<RoofShape> buildWithHoles(const RoofSpec& spec, double riseGiven) {
+  if (spec.holes.empty()) return build(spec, riseGiven);
+  Poly outline;
+  for (const gp_Pnt& p : spec.outline) {
+    const gp_Pnt flat(p.X(), p.Y(), 0);
+    if (outline.empty() || outline.back().Distance(flat) > 0.01) outline.push_back(flat);
+  }
+  if (outline.size() > 1 && outline.front().Distance(outline.back()) <= 0.01) outline.pop_back();
+  const std::size_t n = outline.size();
+  std::vector<Poly> holes;
+  for (const auto& given : spec.holes) {
+    Poly hole;
+    for (const gp_Pnt& p : given) {
+      const gp_Pnt flat(p.X(), p.Y(), 0);
+      if (hole.empty() || hole.back().Distance(flat) > 0.01) hole.push_back(flat);
+    }
+    if (hole.size() > 1 && hole.front().Distance(hole.back()) <= 0.01) hole.pop_back();
+    if (hole.size() < 3 || std::abs(twiceArea(hole)) < 2.0) return R::failure("A hole in a roof outline needs at least three corners and must enclose something");
+    for (std::size_t i = 0; i < hole.size(); ++i)
+      if (hole[i].Distance(hole[(i + 1) % hole.size()]) < 1.0) return R::failure("Two corners of a hole in the roof outline coincide");
+    for (const gp_Pnt& q : hole) {
+      bool in = false;
+      for (std::size_t i = 0, j = n - 1; i < n; j = i++) {
+        const gp_Pnt &a = outline[i], &b = outline[j];
+        if ((a.Y() > q.Y()) != (b.Y() > q.Y()) && q.X() < (b.X() - a.X()) * (q.Y() - a.Y()) / (b.Y() - a.Y()) + a.X()) in = !in;
+      }
+      if (!in) return R::failure("A hole in a roof outline lies within the outline");
+    }
+    holes.push_back(std::move(hole));
+  }
+  RoofSpec plain = spec;
+  plain.holes.clear();
+  const auto whole = build(plain, riseGiven);
+  if (!whole) return whole;
+  const Bnd_Box box = exactBounds(whole->solid);
+  std::vector<TopoDS_Shape> shapes{whole->solid};
+  for (const Poly& hole : holes) {
+    auto walls = upright(hole, box.CornerMin().Z() - 100.0, box.CornerMax().Z() + 100.0);
+    if (!walls) return R::failure(walls.error());
+    shapes.push_back(walls.value());
+  }
+  const auto roof = booleanCombine(BooleanOp::Subtract, shapes);
+  if (!roof) return R::failure("The roof could not be built round the holes in its outline: " + roof.error());
+  // Its areas from the faces that look up (what is given upright above the roof is only a shape).
+  R out = riseGiven > 0 ? checked(roof.value()) : measuredSlab(roof.value(), whole->parts);
+  if (!out) return R::failure("The roof round the holes in its outline does not stay one solid: the holes must lie apart, within the roof");
+  return out;
+}
+}  // namespace
+
+Result<RoofShape> makeRoof(const RoofSpec& spec) { return buildWithHoles(spec, 0.0); }
 
 Result<TopoDS_Shape> roofSpaceAbove(const RoofSpec& spec, double up) {
   if (!(up > 1.0)) return Result<TopoDS_Shape>::failure("The height above the roof must be positive");
-  const auto space = build(spec, up);
+  const auto space = buildWithHoles(spec, up);
   if (!space) return Result<TopoDS_Shape>::failure(space.error());
   return space->solid;
 }

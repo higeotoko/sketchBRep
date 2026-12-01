@@ -72,7 +72,7 @@ std::optional<TopoDS_Shape> slice(Poly p) {
 
 struct Loop {
   Poly p;
-  bool holed = false;
+  std::vector<Poly> holes;  // what stands free inside it
 };
 
 // The undersides (at z 0) of what is left of the slice.
@@ -84,15 +84,18 @@ std::vector<Loop> undersides(const TopoDS_Shape& left) {
     if (surface.GetType() != GeomAbs_Plane) continue;
     if (std::abs(surface.Plane().Axis().Direction().Z()) < 0.999 || std::abs(surface.Plane().Location().Z()) > 0.5) continue;
     Loop loop;
-    int wires = 0;
-    for (TopExp_Explorer w(face, TopAbs_WIRE); w.More(); w.Next()) ++wires;
-    loop.holed = wires > 1;
     const TopoDS_Wire outer = BRepTools::OuterWire(face);
-    for (BRepTools_WireExplorer e(outer, face); e.More(); e.Next()) {
-      const gp_Pnt at = BRep_Tool::Pnt(e.CurrentVertex());
-      loop.p.emplace_back(at.X(), at.Y(), 0.0);
+    for (TopExp_Explorer w(face, TopAbs_WIRE); w.More(); w.Next()) {
+      const TopoDS_Wire wire = TopoDS::Wire(w.Current());
+      Poly ring;
+      for (BRepTools_WireExplorer e(wire, face); e.More(); e.Next()) {
+        const gp_Pnt at = BRep_Tool::Pnt(e.CurrentVertex());
+        ring.emplace_back(at.X(), at.Y(), 0.0);
+      }
+      ring = cleaned(ring);
+      if (wire.IsSame(outer)) loop.p = ring;
+      else if (ring.size() >= 3) loop.holes.push_back(ring);
     }
-    loop.p = cleaned(loop.p);
     if (loop.p.size() >= 3) out.push_back(std::move(loop));
   }
   return out;
@@ -165,8 +168,12 @@ Result<RoofCutPieces> cutRoofOutline(const RoofSpec& spec, const std::vector<std
     if (a1 < x0 + kOnLine || a0 > x1 - kOnLine || b1 < y0 + kOnLine || b0 > y1 - kOnLine) continue;  // beside the roof
     if (const auto s = slice(r)) shapes.push_back(*s);
   }
+  const std::size_t given = shapes.size();
+  // Holes the roof has already stay holes.
+  for (const auto& hole : spec.holes)
+    if (const auto s = slice(cleaned(hole))) shapes.push_back(*s);
   const char* nothing = "Nothing stands higher within this roof's outline: there is nothing to cut";
-  if (shapes.size() < 2) return R::failure(nothing);
+  if (given < 2) return R::failure(nothing);
   std::vector<Loop> loops;
   try {
     const auto left = booleanCombine(BooleanOp::Subtract, shapes);
@@ -191,9 +198,7 @@ Result<RoofCutPieces> cutRoofOutline(const RoofSpec& spec, const std::vector<std
   for (Loop& loop : loops) {
     const double area = std::abs(twiceArea(loop.p)) / 2;
     leftArea += area;
-    if (loop.holed)
-      return R::failure("What stands higher stands free inside the roof's outline (roof all round it): that is not one outline any more. "
-                        "Draw the roof as two outlines that each reach the roof's edge, then cut them");
+    for (const Poly& hole : loop.holes) leftArea -= std::abs(twiceArea(hole)) / 2;
     if (2 * area / std::max(1.0, around(loop.p)) < kRoofStripWidth) {
       ++out.dropped;
       continue;
@@ -231,6 +236,7 @@ Result<RoofCutPieces> cutRoofOutline(const RoofSpec& spec, const std::vector<std
 
     RoofSpec piece = spec;
     piece.outline = loop.p;
+    piece.holes = loop.holes;  // roof all round what stands free inside it
     piece.gableSides.clear();
     piece.sidePitch.clear();
     piece.sideEave.clear();
@@ -258,7 +264,9 @@ Result<RoofCutPieces> cutRoofOutline(const RoofSpec& spec, const std::vector<std
     if (!built) return R::failure("A part left by the cut cannot be roofed: " + built.error());
     pieces.push_back({area, std::move(piece)});
   }
-  out.removed = std::abs(twiceArea(roof)) / 2 - leftArea;
+  double before = std::abs(twiceArea(roof)) / 2;
+  for (const auto& hole : spec.holes) before -= std::abs(twiceArea(cleaned(hole))) / 2;
+  out.removed = before - leftArea;
   if (out.removed < 1.0 && out.dropped == 0) return R::failure(nothing);
   if (pieces.empty()) return R::failure("Only strips too narrow for a roof would be left");
   std::stable_sort(pieces.begin(), pieces.end(), [](const auto& a, const auto& b) { return a.first > b.first; });

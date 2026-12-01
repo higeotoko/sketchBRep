@@ -13,6 +13,7 @@ add_library(sbr_core STATIC
   src/RoomRegions.cpp
   src/Roof.cpp
   src/RoofCut.cpp
+  src/RoofJoin.cpp
   src/RoofSkeleton.cpp
   src/Stair.cpp
   src/Schedules.cpp
