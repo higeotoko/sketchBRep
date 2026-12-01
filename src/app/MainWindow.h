@@ -322,6 +322,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // docs/367 (U1): the structural and material inputs the permit drawings use (tabs: 0 使用構造材料, 1 内装材の区分,
   // 2 基礎・地盤, 3 構造の仕様), each tab changed one undo step.
   void showStructureInputsDialog(int tab = 0);
+  void showBasementDialog();  // A4-4 (BasementDialog.cpp)
   // docs/367 (U1): the device tool with that kind (doc::Modeler::deviceKinds); a cooking appliance asks for its kind and
   // heat output (its note) first, unless `note` gives it.
   void chooseDevice(const std::string& kind, const std::string& note = {});

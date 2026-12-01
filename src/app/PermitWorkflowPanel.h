@@ -29,6 +29,8 @@ class PermitWorkflowPanel : public QWidget {
                       StructureInputs, Device,
                       // docs/369 (A8-4): the site plan's drainage and retaining walls.
                       SiteDrainage,
+                      // A4-4: stage 3's basement row opens 地階の判定.
+                      Basement,
                       // docs/371 (U2): a summary row (stages 11 and 12) shows its stage (`target` the number 1-12);
                       // the panel does it itself.
                       GoToStage };

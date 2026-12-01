@@ -20,6 +20,7 @@ add_library(sbr_core STATIC
   src/PermitIntake.cpp
   src/GroundLevel.cpp
   src/GroundZones.cpp
+  src/Basement.cpp
   src/FoundationGround.cpp
   src/JointDetails.cpp
   src/EnvelopeDetails.cpp

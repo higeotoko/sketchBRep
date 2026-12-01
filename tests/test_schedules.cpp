@@ -952,13 +952,15 @@ TEST(LegalAreas, BasementsAgainstTheGround) {
   ASSERT_TRUE(modeler.setLevels({{"", "B1FL", -2500}, {"", "GL", 0}, {"", "1FL", 500}}));
 
   // A dwelling's basement, its ceiling (2400 over -2500) under the ground: out of the floor area
-  // for the ratio, up to 1/3 of the total (84 / 3 = 28 of its 48).
+  // for the ratio, up to 1/3 of the total (84 / 3 = 28 of its 48). A4-4: the limit from the main use (a house: all
+  // 住宅等); without one it is not evaluated (test_basement.cpp).
+  ok("set_project_outline", {{"items", {{"main_use", "一戸建ての住宅"}}}});
   EXPECT_EQ(ok("set_room_finish", {{"id", below}, {"ratio_part", "basement_dwelling"}})["ratio_part"], "basement_dwelling");
   areas = ok("area_table", json::object());
   EXPECT_NEAR(areas["ratio_floor_area"].get<double>(), 84.0 - 28.0, 1e-6);
   ASSERT_EQ(areas["ratio_parts"].size(), 1u);
   EXPECT_NEAR(areas["ratio_parts"][0]["limit"].get<double>(), 28.0, 1e-6);
-  EXPECT_NE(notes(areas).find("建物全体を住宅等として"), std::string::npos);
+  EXPECT_NE(notes(areas).find("住宅等の部分の床面積 84.00 ㎡ の 1/3"), std::string::npos) << notes(areas);
   // Its ceiling 3600 over its floor (1.1 m over the ground): not left out, and said.
   ok("set_room_finish", {{"id", below}, {"ceiling_height", 3600}});
   areas = ok("area_table", json::object());

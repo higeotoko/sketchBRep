@@ -1128,7 +1128,12 @@ std::string serializeDocument(const Document& document) {
     sections.push_back({{"name", p.name}, {"origin", p.origin}, {"normal", p.normal}, {"active", p.active}, {"visible", p.visible}});
   }
   json levelsJson = json::array();
-  for (const FloorLevel& l : s.levels) levelsJson.push_back({{"id", l.id}, {"name", l.name}, {"elevation", l.elevation}});
+  for (const FloorLevel& l : s.levels) {
+    json level = {{"id", l.id}, {"name", l.name}, {"elevation", l.elevation}};
+    if (!l.basement.empty()) level["basement"] = l.basement;        // A4-4
+    if (!l.groundZone.empty()) level["ground_zone"] = l.groundZone;  // A4-4
+    levelsJson.push_back(std::move(level));
+  }
   json root = {
       {"format", kNativeFormatMagic},
       // Files without shared recipes stay readable by the version before.
@@ -1240,7 +1245,8 @@ Status deserializeDocument(const std::string& text, Document& document,
     if (root.contains("hiddenTags")) s.hiddenTags = root.at("hiddenTags").get<std::set<std::string>>();
     if (root.contains("levels")) {
       for (const json& l : root.at("levels")) {
-        s.levels.push_back({l.at("id").get<std::string>(), l.value("name", std::string()), l.at("elevation").get<double>()});
+        s.levels.push_back({l.at("id").get<std::string>(), l.value("name", std::string()), l.at("elevation").get<double>(),
+                            l.value("basement", std::string()), l.value("ground_zone", std::string())});
       }
     }
     if (root.contains("sun")) {

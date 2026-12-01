@@ -12,6 +12,7 @@
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 
+#include "sbr/doc/Basement.h"
 #include "sbr/doc/Document.h"
 #include "sbr/draw/Drawing.h"
 
@@ -521,6 +522,7 @@ struct AreaRow {
   bool ceilingFromRooms = false;
   double top = 0.0;               // z of the next level (the top of the storey), when there is one
   bool hasTop = false;
+  BasementJudgement judgement;    // A4-4: against the ground or its parts, with the numbers
 };
 
 struct AreaTable {
@@ -550,6 +552,8 @@ struct AreaTable {
   // docs/166: the ground (the level named GL), when there is one.
   bool groundKnown = false;
   double ground = 0.0;
+  BasementGrounds grounds;  // A4-4: the ground(s) the storeys are judged against
+  DwellingShare dwelling;   // A4-4: 法52条3項's 住宅等 floor area and limit
   std::vector<RatioPart> ratioParts;  // the kinds that have rooms
   bool ratioKnown = false;            // false: a floor area or a marked room cannot be read
   double ratioTotal = 0.0;            // mm2

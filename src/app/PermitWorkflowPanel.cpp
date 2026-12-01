@@ -500,6 +500,12 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
                        translated("床下の換気を入力"), Action::StructureInputs, c.attention, QStringLiteral("3")});
       continue;
     }
+    // A4-4: the basements' row opens 地階の判定 (the designer's word, the part of the ground, the rooms to mark).
+    if (stage == 3 && c.item == doc::kBasementCheckItem) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("地階の判定を開く"), Action::Basement, c.attention});
+      continue;
+    }
     // docs/395 (A2-1): the room using fire with inputs missing or short: its appliances, hoods and fans selected, their
     // fuel, heat, hood form and airflow in the properties.
     if (stage == 3 && c.item == "火を使用する設備器具" && !c.targets.empty()) {

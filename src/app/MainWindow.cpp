@@ -1982,6 +1982,8 @@ void MainWindow::buildMenus() {
   datums->addAction(tr("レベル（GL・FL）を編集..."), this, &MainWindow::showLevelsEditDialog)
       ->setObjectName(QStringLiteral("editLevelsAction"));
   datums->addAction(tr("階を割り当て..."), this, &MainWindow::showLevelsDialog);
+  datums->addAction(tr("地階の判定（令1条2号・法52条3項）..."), this, &MainWindow::showBasementDialog)
+      ->setObjectName(QStringLiteral("basementAction"));  // A4-4
   {
     // docs/90 G-05: on by default; off moves a wall alone (its neighbours stay as they are).
     auto* joins = tools->addAction(tr("壁を動かすと、つながっている壁も付いてくる"));
@@ -4220,7 +4222,11 @@ void MainWindow::showLevelsEditDialog() {
       reportError(tr("%1 行目：名前と高さを入力してください").arg(r + 1));
       return;
     }
-    next.push_back({name->data(Qt::UserRole).toString().toStdString(), name->text().trimmed().toStdString(), *z});
+    doc::FloorLevel level{name->data(Qt::UserRole).toString().toStdString(), name->text().trimmed().toStdString(), *z};
+    // A4-4: a kept level keeps its basement word and ground part (edited in 地階の判定).
+    for (const doc::FloorLevel& old : levels)
+      if (!level.id.empty() && old.id == level.id) level.basement = old.basement, level.groundZone = old.groundZone;
+    next.push_back(level);
   }
   if (report(modeler_.setLevels(next))) setStatus(tr("レベルを %1 つにしました").arg(next.size()));
 }
@@ -6395,6 +6401,10 @@ void MainWindow::showSchedulesDialog() {
     auto* evidence = new QPushButton(tr("求積図を見る…"));
     connect(evidence, &QPushButton::clicked, this, &MainWindow::showAreaEvidence);
     box->addWidget(evidence, 0, Qt::AlignLeft);
+    auto* basements = new QPushButton(tr("地階の判定…"));  // A4-4
+    basements->setObjectName(QStringLiteral("areaTableBasements"));
+    connect(basements, &QPushButton::clicked, this, &MainWindow::showBasementDialog);
+    box->addWidget(basements, 0, Qt::AlignLeft);
     tabs->addTab(page, tr("面積の表"));
   }
   {
@@ -8158,6 +8168,7 @@ void MainWindow::showPermitWorkflow() {
         [[fallthrough]];
       case Action::Ground: showSiteGroundDialog(); break;
       case Action::SiteDrainage: showSiteDrainageDialog(); break;  // docs/369
+      case Action::Basement: showBasementDialog(); refreshPanels(); break;  // A4-4
       case Action::GoToStage: break;  // docs/371: the panel shows the stage itself
       case Action::Preview: trigger("showSitePlanAction"); break;
       case Action::Rooms: showRoomsDialog(); break;

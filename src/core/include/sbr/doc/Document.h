@@ -62,7 +62,14 @@ struct FloorLevel {
   std::string id;
   std::string name;
   double elevation = 0.0;
-  bool operator==(const FloorLevel& o) const { return id == o.id && name == o.name && elevation == o.elevation; }
+  // A4-4 (docs/lanes/basement.md): the designer's word on the storey on this level as a basement (令 1 条 2 号):
+  // "" worked out from the numbers, "yes" said to be one (checked against the numbers), "no" not one.
+  std::string basement;
+  // A4-4: the part of the ground (SiteGround::zones, A4-1) the storey is judged against; "" every part.
+  std::string groundZone;
+  bool operator==(const FloorLevel& o) const {
+    return id == o.id && name == o.name && elevation == o.elevation && basement == o.basement && groundZone == o.groundZone;
+  }
 };
 
 // Independent view switches, matching section planes / cuts / fill.

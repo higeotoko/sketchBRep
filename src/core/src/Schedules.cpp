@@ -1261,6 +1261,7 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
       out.push_back({"火を使用する設備器具", input ? "入力不足" : attention ? "要確認" : "入力済み", details, targets, attention});
     }
   }
+  addPermitBasementCheck(document, out);  // A4-4 (docs/lanes/basement.md)
   return out;
 }
 
@@ -5148,6 +5149,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   for (const FloorLevel& l : levels)
     if (isGround(l)) ground = l.elevation;
   if (ground) out.groundKnown = true, out.ground = *ground;
+  out.grounds = basementGrounds(document);  // A4-4: the parts of the ground when worked out, else GL
   // The next floor up (the ground level is not a floor).
   auto nextAbove = [&](double z) -> std::optional<double> {
     std::optional<double> best;
@@ -5221,10 +5223,11 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
       if (all && area > 0.0) row.ceiling = weighted / area, row.ceilingFromRooms = true;
       else if (row.hasTop) row.ceiling = row.top - level.elevation;
     }
-    if (ground && row.ceiling > 0.0 && level.elevation < *ground - 1e-6)
-      row.basement = *ground - level.elevation >= row.ceiling / 3 - 1e-6;
+    // A4-4: against the ground or its parts (the lowest where they differ), with the designer's word.
+    row.judgement = judgeBasement(out.grounds, level, row.ceiling, row.hasTop ? std::optional<double>(row.top) : std::nullopt);
+    row.basement = row.judgement.basement;
     // 令 2 条 1 項 2 号: a basement 1 m or less above the ground is not in the building area.
-    const bool lowBasement = row.basement && row.hasTop && row.top <= *ground + 1000.0 + 1e-6;
+    const bool lowBasement = row.judgement.lowTop;
     if (enclosedSlice) {
       if (lowBasement) basementsLeftOut.push_back(level.name);
       else {
@@ -5515,7 +5518,8 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   }
   out.legalNotes.push_back("未評価：壁で囲まれていない所（バルコニー・ポーチ・ピロティなど、開放性による扱い）、柱だけで囲まれた部分、特例軒等、高い開放性の指定（同 2 号ただし書）。");
   // docs/162: the total the floor area ratio is worked out from.
-  std::vector<std::string> unreadRooms, notBasement;
+  std::vector<std::string> unreadRooms, notBasement, notDwelling;
+  out.dwelling = dwellingShare(document, rooms.rows, out.legalTotal);  // A4-4: 法52条3項's limit from the uses
   for (const FloorRatioPart& kind : floorRatioParts()) {
     AreaTable::RatioPart part;
     part.code = kind.code;
@@ -5533,8 +5537,16 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
         for (const AreaRow& row : out.rows)
           if (row.enclosedKnown && row.level == r.level) storey = &row;
         const double ceiling = r.ceilingHeight > 0.0 ? r.ceilingHeight : storey ? storey->ceiling : 0.0;
-        if (!storey || !storey->basement || ceiling <= 0.0 || storey->elevation + ceiling > out.ground + 1000.0 + 1e-6) {
+        if (!storey || !storey->basement || !storey->judgement.used || ceiling <= 0.0 ||
+            storey->elevation + ceiling > storey->judgement.used->groundZ + 1000.0 + 1e-6) {
           notBasement.push_back(r.name);
+          continue;
+        }
+        // A4-4: a room whose use is not 住宅・老人ホーム等 is not this part.
+        const std::string use = r.useName.empty() ? out.dwelling.mainUse : r.useName;
+        const std::string useKind = dwellingUseKind(use);
+        if (!use.empty() && useKind != "住宅" && useKind != "老人ホーム等") {  // no use at all: the limit is not evaluated
+          notDwelling.push_back(r.name + (use.empty() ? std::string("（用途が未入力）") : "（" + use + "）"));
           continue;
         }
       }
@@ -5543,10 +5555,13 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     }
     if (part.rooms == 0) continue;
     if (kind.share > 0.0) part.limit = out.legalTotal * kind.share;
+    if (part.code == "basement_dwelling") part.limit = out.dwelling.limit;  // A4-4: 1/3 of the 住宅等 parts
     part.excluded = part.limit >= 0.0 ? std::min(part.area, part.limit) : part.area;
     out.ratioParts.push_back(part);
   }
   out.ratioKnown = everyKnown && unreadRooms.empty();
+  for (const AreaTable::RatioPart& part : out.ratioParts)  // A4-4: no use, no limit: not evaluated
+    if (part.code == "basement_dwelling" && out.dwelling.state != "算出") out.ratioKnown = false;
   out.ratioTotal = out.legalTotal;
   for (const AreaTable::RatioPart& part : out.ratioParts) out.ratioTotal -= part.excluded;
   out.ratioTotal = std::max(0.0, out.ratioTotal);
@@ -5577,22 +5592,51 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     for (const std::string& n : notBasement) names += (names.empty() ? "" : "・") + n;
     out.legalNotes.push_back("「地階の住宅等」を付けた室のうち " + names + " は、地階で天井が地盤面から 1 m 以下の室でない（または地盤面・天井の高さが分からない）ので引いていない。");
   }
-  for (const AreaTable::RatioPart& part : out.ratioParts)
-    if (part.code == "basement_dwelling")
-      out.legalNotes.push_back("地階の住宅等の限度は、建物全体を住宅等として延べ面積の 1/3 にした（住宅等でない部分があれば、限度はその分小さい）。天井の高さは室の天井高、無ければ次のレベルまでの高さ。");
+  if (!notDwelling.empty()) {
+    std::string names;
+    for (const std::string& n : notDwelling) names += (names.empty() ? "" : "・") + n;
+    out.legalNotes.push_back("「地階の住宅等」を付けた室のうち " + names + " は、用途が住宅・老人ホーム等でないので引いていない（法52条3項）。");
+  }
+  bool dwellingMarked = false;
+  for (const RoomRow& r : rooms.rows) dwellingMarked |= r.counted && r.ratioPart == "basement_dwelling";
+  if (dwellingMarked) {
+    // A4-4: the limit from the uses (法52条3項「住宅及び老人ホーム等の用途に供する部分の床面積の合計の三分の一」).
+    if (out.dwelling.state == "算出")
+      out.legalNotes.push_back("地階の住宅等の限度：住宅等の部分の床面積 " + number(out.dwelling.area / 1e6, 2) + " ㎡ の 1/3 = " +
+                               number(out.dwelling.limit / 1e6, 2) + " ㎡（" + kBasementLaw + "）。天井の高さは室の天井高、無ければ階の天井の高さ。");
+    else
+      out.legalNotes.push_back("地階の住宅等の限度は未評価：主要用途が未入力（計画概要で入れてください）。容積率の算定の延べ面積も未評価。");
+    if (out.dwelling.state == "算出")
+      for (const std::string& n : out.dwelling.notes) out.legalNotes.push_back(n);
+  }
   out.legalNotes.push_back("未評価：特定行政庁が認める機械室等（同 第 6 項 第 3 号）、同じ敷地のほかの建築物の床面積、容積率の最低限度の算定。");
   if (eaves > 0) out.legalNotes.push_back("建築面積：1 m 以上出た軒は、その先から 1 m 下がった線まで入れた（屋根を載せた線から測った）。");
   if (canopies > 0) out.legalNotes.push_back("建築面積：壁の中心線から 1 m 以上出た庇は、その先から 1 m 下がった線まで入れた。");
   // docs/166: the ground and the basements.
-  if (!ground) {
+  if (!out.grounds.problem.empty()) out.legalNotes.push_back("地盤面の区分：" + out.grounds.problem + "。");
+  if (out.grounds.grounds.empty()) {
     out.legalNotes.push_back("地盤面：「GL」という名前のレベルが無いので、地階かどうかは見ていない（未評価。地階の建築面積・法 52 条 3 項）。");
   } else {
-    out.legalNotes.push_back("地盤面：レベル「GL」の高さ " + number(*ground, 0) + " とした（建物が周りの地面と接する位置の平均の高さ、令 2 条 2 項。高低差が 3 m を超える時の扱いは見ていない）。"
-                             "地階は令 1 条 2 号（床が地盤面下で、床から地盤面までが天井の高さの 1/3 以上）、e-Gov 法令検索で 2026-11-17 に読んだ版。");
+    if (out.grounds.zoned) {
+      std::string parts;
+      for (const BasementGround& g : out.grounds.grounds) parts += (parts.empty() ? "" : "・") + g.name + " Z " + number(g.z, 0);
+      out.legalNotes.push_back("地盤面：" + out.grounds.source + "（" + parts + "）。階ごとに、指定した区分、無ければいちばん低い区分で地階を判定した（判定されにくい側）。"
+                               "地階は令 1 条 2 号（床が地盤面下で、床から地盤面までが天井の高さの 1/3 以上）。" + kBasementLaw + "。");
+    } else {
+      out.legalNotes.push_back("地盤面：レベル「GL」の高さ " + number(out.grounds.grounds.front().z, 0) + " とした（建物が周りの地面と接する位置の平均の高さ、令 2 条 2 項。高低差が 3 m を超える時の扱いは見ていない）。"
+                               "地階は令 1 条 2 号（床が地盤面下で、床から地盤面までが天井の高さの 1/3 以上）、e-Gov 法令検索で 2026-11-17 に読んだ版。");
+    }
     for (const AreaRow& r : out.rows)
       if (r.basement)
-        out.legalNotes.push_back(r.level + "：地階（床から地盤面まで " + number(*ground - r.elevation, 0) + "、天井の高さ " + number(r.ceiling, 0) +
+        out.legalNotes.push_back(r.level + "：地階（床から地盤面まで " + number(r.judgement.used->depth, 0) + "、天井の高さ " + number(r.ceiling, 0) +
                                  (r.ceilingFromRooms ? "（室の天井高の平均）" : "（次のレベルまで）") + "）。");
+    // A4-4: the numbers of every storey whose floor is under a ground, or with a word from the designer.
+    for (const AreaRow& r : out.rows) {
+      if (!r.enclosedKnown) continue;
+      bool under = !r.judgement.designation.empty();
+      for (const BasementAgainst& a : r.judgement.against) under |= a.depth > 1e-6;
+      if (under) out.legalNotes.push_back("地階の判定　" + basementNumbers(r.level, r.ceiling, r.judgement));
+    }
     if (!basementsLeftOut.empty()) {
       std::string names;
       for (const std::string& n : basementsLeftOut) names += (names.empty() ? "" : "・") + n;
