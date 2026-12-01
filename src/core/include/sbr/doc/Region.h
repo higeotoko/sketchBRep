@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -54,6 +55,11 @@ struct Region {
   std::vector<RegionFeeBracket> interimFees, completionFeesAfterInterim, completionFees;
   std::string interimNote, completionNote, completionEnergyNote;
   int completionEnergyDetachedAdd = 0;
+  // docs/400 (A5-4): the energy review's fee for a detached house by its evaluation method ("a", "i", "u": the fee under
+  // and at or over `energyReviewEdgeM2`); empty: not in the data.
+  std::map<std::string, std::pair<int, int>> energyReviewDetached;
+  double energyReviewEdgeM2 = 0;
+  std::string energyReviewNote;
   RegionSource buildingOrdinance;           // the region's building ordinance (建築基準条例 ...)
   std::vector<RegionSource> links;          // more pages for the person (手続き ...)
 };

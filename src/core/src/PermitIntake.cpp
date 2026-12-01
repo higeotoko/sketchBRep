@@ -267,6 +267,36 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
           line.basis = !detached ? "主要用途が一戸建ての住宅でない" : "計画概要の省エネ計画の提出が「提出済」でない（省エネ適判を受けない）";
         fee.inspections.push_back(line);
       }
+      // docs/400 (A5-4): the energy review's own fee (第139号の23) for a detached house, by the evaluation method the
+      // route gives: 仕様基準 → ウ (both 仕様基準); 性能基準 → ア (both worked out; one of them by 仕様基準 would be イ:
+      // not told apart here, said so).
+      if (!region->energyReviewDetached.empty()) {
+        const bool detached = contains(value("main_use"), "一戸建");
+        const bool reviewed = value("energy_plan") == "submitted";
+        std::string route;
+        if (const auto& site = document.settings().siteBoundary)
+          if (const Object* outline = document.find(site->outline))
+            if (const auto it = outline->attributes.find("energy_route"); it != outline->attributes.end()) route = it->second;
+        IntakeFee::Line line{"省エネ適合判定の判定手数料", "", region->energyReviewNote, 0, false};
+        const std::string method = route == "spec" ? "u" : route == "performance" ? "a" : "";
+        if (!detached) {
+          line.basis = "主要用途が一戸建ての住宅でない（一戸建て以外は住宅部分・非住宅部分の面積の区分）";
+        } else if (!reviewed) {
+          line.basis = "計画概要の省エネ計画の提出が「提出済」でない";
+        } else if (method.empty() || !region->energyReviewDetached.count(method)) {
+          line.basis = "省エネの適用ルート（仕様基準・性能基準）が未入力（敷地 › 省エネの適用ルート・地域）";
+        } else {
+          const auto [under, over] = region->energyReviewDetached.at(method);
+          const bool large = fee.area >= region->energyReviewEdgeM2 - 1e-9;
+          line.applies = true;
+          line.fee = large ? over : under;
+          line.bracket = std::string(method == "u" ? "ウ（外皮・一次エネとも仕様基準）" : "ア（外皮・一次エネとも計算）") +
+                         "・" + std::to_string(std::lround(region->energyReviewEdgeM2)) + (large ? "㎡以上" : "㎡未満");
+          if (method == "a")
+            line.basis = "外皮か一次エネルギーの片方を仕様基準で確かめる時はイ（25,000円・200㎡以上 28,000円）。ここでは見分けていません";
+        }
+        fee.inspections.push_back(line);
+      }
     }
   }
   return out;

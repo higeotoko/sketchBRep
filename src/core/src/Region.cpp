@@ -97,6 +97,14 @@ Region parse(const char* const* parts, unsigned count) {
       r.completionEnergyDetachedAdd = c.value("energy_detached_add", 0);
       r.completionEnergyNote = c.value("energy_note", std::string());
     }
+    if (f.contains("energy_review")) {  // docs/400
+      const json& e = f.at("energy_review");
+      r.energyReviewNote = e.value("note", std::string());
+      r.energyReviewEdgeM2 = e.value("area_edge_m2", 0.0);
+      const json detached = e.value("detached", json::object());  // kept: items() of a temporary dangles
+      for (const auto& [key, pair] : detached.items())
+        if (pair.is_array() && pair.size() == 2) r.energyReviewDetached[key] = {pair[0].get<int>(), pair[1].get<int>()};
+    }
   }
   if (j.contains("building_ordinance")) r.buildingOrdinance = sourceOf(j.at("building_ordinance").value("source", json()));
   for (const auto& link : j.value("links", json::array())) r.links.push_back(sourceOf(link));

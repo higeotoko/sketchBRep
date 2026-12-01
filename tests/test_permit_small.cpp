@@ -126,3 +126,29 @@ TEST_F(PermitSmall, SemiBearingWallsAreDrawnApartOnTheBracingPlan) {
   for (const auto& i : sheet->items) legend = legend || i.text == "準耐力壁等（腰壁・垂れ壁を含む）";
   EXPECT_TRUE(legend);
 }
+
+// docs/400 (A5-4, 横浜市手数料条例 第139号の23): the energy review's fee for a detached house by the route (仕様基準: ウ
+// 17,000 / 19,000; 性能基準: ア 34,000 / 38,000 with イ said), only when the outline says the plan is submitted.
+TEST_F(PermitSmall, EnergyReviewFeeFollowsTheRoute) {
+  ASSERT_TRUE(m.setLevels({{"", "1FL", 0}}));
+  ok("create_wall", {{"points", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}, {0, 0}}}, {"thickness", 120}, {"height", 3000}});
+  ok("create_slab", {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"top", 0}, {"thickness", 150}});
+  ASSERT_TRUE(m.setProjectOutline({{"address", "横浜市架空区1-2-3"}, {"work_kind", "new"}, {"main_use", "一戸建ての住宅"}}));
+  const auto line = [&]() -> json {
+    const json r = ok("permit_intake_review", {{"whole_floor_for_fee", true}});
+    for (const auto& l : r["fee"]["inspections"])
+      if (l["item"] == "省エネ適合判定の判定手数料") return l;
+    ADD_FAILURE() << r["fee"].dump();
+    return json();
+  };
+  EXPECT_FALSE(line()["applies"].get<bool>());  // not submitted
+  ASSERT_TRUE(m.setProjectOutline({{"energy_plan", "submitted"}}));
+  EXPECT_NE(line()["basis"].get<std::string>().find("適用ルート"), std::string::npos);  // no route yet
+  const std::string site = ok("create_polygon", {{"points", {{-2000, -2000, 0}, {12000, -2000, 0}, {12000, 9000, 0}, {-2000, 9000, 0}}}})["id"];
+  ok("set_site_boundary", {{"outline", site}, {"source", "架空の測量図"}});
+  ok("set_energy_route", {{"route", "spec"}, {"region", 6}, {"source", "架空"}});
+  EXPECT_EQ(line()["fee_yen"], 17000);  // 48 m2: under 200
+  ok("set_energy_route", {{"route", "performance"}, {"region", 6}, {"source", "架空"}});
+  EXPECT_EQ(line()["fee_yen"], 34000);
+  EXPECT_NE(line()["basis"].get<std::string>().find("イ"), std::string::npos);
+}
