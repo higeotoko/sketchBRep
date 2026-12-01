@@ -814,8 +814,16 @@ class Modeler {
   // it). In "room_daylight". One undo step.
   // docs/213: fanUnit names the ventilation unit serving it (rooms of one name share one unit, and
   // an airflow given goes to all of them; "" takes it away; nullopt leaves it).
+  // A2-3 (VentilationBasis.h): the kind of mechanical ventilation, how 告示274号 第1 三 (air pressure) is met and how
+  // 第1 一 (capacity) is checked with its basis. Each nullopt leaves it, "" takes it away; like the airflow, a value
+  // given goes to every room of the room's ventilation unit.
+  struct VentilationBasis {
+    std::optional<std::string> method, pressure, capacity, capacityBasis;
+    bool any() const { return method || pressure || capacity || capacityBasis; }
+  };
   Status setRoomVentilation(const ObjectId& room, const std::string& joinedWith, double fanM3h,
-                            const std::optional<std::string>& fanUnit = std::nullopt);
+                            const std::optional<std::string>& fanUnit = std::nullopt,
+                            const VentilationBasis& basis = {});
   // docs/211: openings with a veranda 90 cm wide or more outside them (令 20 条 2 項: the daylight
   // factor worked out x 0.7), by opening id in "opening_daylight". One undo step.
   Status setOpeningVeranda(const ObjectId& host, const std::vector<std::size_t>& indices, bool veranda);

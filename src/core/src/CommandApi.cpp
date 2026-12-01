@@ -3207,10 +3207,17 @@ const std::vector<CommandDef>& commands() {
        "4 項; kept on both; empty string takes it away) and / or 'fan_m3h' the effective airflow of the mechanical "
        "ventilation serving it (令 20 条の 8; 0 takes it away) and / or 'fan_unit' the name of that unit (docs/213: "
        "rooms of one name share one unit, compared as the sum of their required airflows, 令 20 条の 8 第 1 項第 1 号イ"
-       "（2）; an airflow given then goes to every room of the name; empty string takes it away). Keys not given stay. "
-       "One undo step.",
+       "（2）; an airflow given then goes to every room of the name; empty string takes it away). A2-3: 'method' the kind "
+       "(type1 給気機＋排気機 / type2 給気機＋排気口 / type3 給気口＋排気機, 令 129 条の 2 の 5 第 2 項第一号), 'air_pressure' how "
+       "告示274号 第1 三 is met (positive: the room's air pressure at least that of the 天井裏・小屋裏・床裏 and the like; "
+       "airtight: イ continuous airtight layer / 通気止め; f3star: ロ boards and insulation F☆☆☆ or better), 'capacity' "
+       "how 第1 一 is checked (calculated: with the whole pressure loss of the way; obvious: ただし書き) and "
+       "'capacity_basis' its basis (one line); each goes to every room of the fan_unit, \"\" takes it away; read back "
+       "in room_opening_inputs, shown as rows of permit_checks stage 3. Keys not given stay. One undo step.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "joined_with": {"type": "string"},
-               "fan_m3h": {"type": "number"}, "fan_unit": {"type": "string"}}, "required": ["id"]}),
+               "fan_m3h": {"type": "number"}, "fan_unit": {"type": "string"},
+               "method": {"enum": ["type1", "type2", "type3", ""]}, "air_pressure": {"enum": ["positive", "airtight", "f3star", ""]},
+               "capacity": {"enum": ["calculated", "obvious", ""]}, "capacity_basis": {"type": "string"}}, "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          std::string joined;
          if (a.contains("joined_with")) {
@@ -3220,8 +3227,12 @@ const std::vector<CommandDef>& commands() {
            const json stored = it == marker->attributes.end() ? json() : json::parse(it->second, nullptr, false);
            if (stored.is_object()) joined = stored.value("joined_with", std::string());
          }
+         const auto given = [&a](const char* key) {
+           return a.contains(key) ? std::optional<std::string>(text(a, key)) : std::nullopt;
+         };
+         doc::Modeler::VentilationBasis basis{given("method"), given("air_pressure"), given("capacity"), given("capacity_basis")};
          must(m.setRoomVentilation(text(a, "id"), joined, numberOr(a, "fan_m3h", std::numeric_limits<double>::quiet_NaN()),
-                                   a.contains("fan_unit") ? std::optional<std::string>(text(a, "fan_unit")) : std::nullopt));
+                                   given("fan_unit"), basis));
          return json::object();
        }},
       {"set_opening_veranda",
@@ -3629,7 +3640,8 @@ const std::vector<CommandDef>& commands() {
                {"ventilation_comparison", {{"state", check.ventilationState}, {"text", check.ventilationText}}},
                {"mechanical_comparison", {{"state", check.mechanicalState}, {"text", check.mechanicalText}}},
                {"joined_with", room.joinedWith}, {"fan_m3h", room.fanM3h > 0 ? json(room.fanM3h) : json(nullptr)},
-               {"fan_unit", room.fanUnit}});
+               {"fan_unit", room.fanUnit}, {"method", room.ventMethod}, {"air_pressure", room.ventPressure},
+               {"capacity", room.ventCapacity}, {"capacity_basis", room.ventCapacityBasis}});
          }
          for (std::size_t index : data.unmatched) unmatched.push_back(openingJson(data.openings[index]));
          return json{{"rooms", std::move(rooms)}, {"unmatched_openings", std::move(unmatched)},

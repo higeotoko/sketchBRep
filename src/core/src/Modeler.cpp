@@ -1,6 +1,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/GroundLevel.h"
+#include "sbr/doc/VentilationBasis.h"
 #include "sbr/geom/RoomRegions.h"
 
 #include <BRepBuilderAPI_Transform.hxx>
@@ -7251,13 +7252,32 @@ Status Modeler::setOpeningDaylight(const ObjectId& hostId, const std::vector<std
 }
 
 Status Modeler::setRoomVentilation(const ObjectId& room, const std::string& joinedWith, double fanM3h,
-                                   const std::optional<std::string>& fanUnit) {
+                                   const std::optional<std::string>& fanUnit, const VentilationBasis& basis) {
   const Object* marker = document_.find(room);
   if (!marker || !isRoomMarker(*marker)) return Status::failure("Not a room made by the room tool");
   if (marker->locked) return Status::failure("The object is locked");
   if (std::isinf(fanM3h) || fanM3h > 100000) return Status::failure("有効換気量は 0〜100000 m³/h です");
   if (fanUnit && (fanUnit->size() > 120 || fanUnit->find_first_of("\r\n") != std::string::npos))
     return Status::failure("換気設備の名前は1行、40 字までです");
+  // A2-3 (VentilationBasis.h).
+  if (basis.method && !validVentMethod(*basis.method)) return Status::failure("換気の方式は type1・type2・type3 のどれかです");
+  if (basis.pressure && !validVentPressure(*basis.pressure))
+    return Status::failure("天井裏等との空気圧は positive・airtight・f3star のどれかです");
+  if (basis.capacity && !validVentCapacity(*basis.capacity))
+    return Status::failure("能力の確かめ方は calculated・obvious のどちらかです");
+  if (basis.capacityBasis && (basis.capacityBasis->size() > 600 || basis.capacityBasis->find_first_of("\r\n") != std::string::npos))
+    return Status::failure("能力の根拠は1行、200 字までです");
+  const auto applyBasis = [&basis](nlohmann::json& j) {
+    const auto one = [&j](const std::optional<std::string>& v, const char* key) {
+      if (!v) return;
+      if (v->empty()) j.erase(key);
+      else j[key] = *v;
+    };
+    one(basis.method, "vent_method");
+    one(basis.pressure, "vent_pressure");
+    one(basis.capacity, "vent_capacity");
+    one(basis.capacityBasis, "vent_capacity_basis");
+  };
   const auto stored = [](const Object& o) {
     const auto it = o.attributes.find("room_daylight");
     const nlohmann::json j = it == o.attributes.end() ? nlohmann::json() : nlohmann::json::parse(it->second, nullptr, false);
@@ -7301,19 +7321,23 @@ Status Modeler::setRoomVentilation(const ObjectId& room, const std::string& join
     if (fanM3h > 0) mine["fan_m3h"] = fanM3h;
     else mine.erase("fan_m3h");
   }
+  applyBasis(mine);
   put(object, mine);
   changes.modify(object);
-  // docs/213: the airflow of a unit goes to every room it serves.
+  // docs/213: the airflow of a unit goes to every room it serves (A2-3: and so does the basis given).
   const std::string unit = mine.value("fan_unit", std::string());
-  if (!unit.empty() && !std::isnan(fanM3h)) {
+  if (!unit.empty() && (!std::isnan(fanM3h) || basis.any())) {
     for (const Object& listed : document_.objects()) {
       if (listed.id == room || !isRoomMarker(listed) || listed.locked) continue;
       const Object* pending = changes.pending(listed.id);  // a partner changed above
       Object copy = pending ? *pending : listed;
       nlohmann::json theirs = stored(copy);
       if (theirs.value("fan_unit", std::string()) != unit) continue;
-      if (fanM3h > 0) theirs["fan_m3h"] = fanM3h;
-      else theirs.erase("fan_m3h");
+      if (!std::isnan(fanM3h)) {
+        if (fanM3h > 0) theirs["fan_m3h"] = fanM3h;
+        else theirs.erase("fan_m3h");
+      }
+      applyBasis(theirs);
       put(copy, theirs);
       changes.modify(copy);
     }

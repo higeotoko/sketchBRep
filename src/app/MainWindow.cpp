@@ -1151,6 +1151,28 @@ void MainWindow::buildUi() {
       refreshPanels();
     });
   });
+  // A2-3: the kind, air pressure (告示274号 第1 三) and capacity (第1 一) of the room's mechanical ventilation.
+  connect(panel_, &PropertiesPanel::roomVentilationBasisEdited, this,
+          [this](const doc::ObjectId& id, const QString& method, const QString& pressure, const QString& capacity,
+                 const QString& basis) {
+            QTimer::singleShot(0, this, [this, id, method, pressure, capacity, basis] {
+              std::string partner;
+              if (const doc::Object* o = modeler_.document().find(id)) {
+                const auto it = o->attributes.find("room_daylight");
+                if (it != o->attributes.end()) {
+                  const auto j = nlohmann::json::parse(it->second, nullptr, false);
+                  if (j.is_object()) partner = j.value("joined_with", std::string());
+                }
+              }
+              const doc::Modeler::VentilationBasis given{method.toStdString(), pressure.toStdString(),
+                                                         capacity.toStdString(), basis.toStdString()};
+              const Status s = modeler_.setRoomVentilation(id, partner, std::numeric_limits<double>::quiet_NaN(),
+                                                           std::nullopt, given);
+              if (!s) reportError(tr("換気の方式・空気圧・能力の確かめ方を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+              else setStatus(tr("換気の方式・空気圧・能力の確かめ方を決めました（同じ換気設備の室にも入ります。Ctrl+Z で戻せます）"));
+              refreshPanels();
+            });
+          });
   connect(panel_, &PropertiesPanel::insulationRequested, this, [this] {
     QTimer::singleShot(0, this, [this] { showInsulationDialog(); });
   });
