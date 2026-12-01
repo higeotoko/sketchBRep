@@ -15,6 +15,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/JointDetails.h"
 #include <algorithm>
 #include <set>
 #include "sbr/draw/Drawing.h"
@@ -812,4 +813,24 @@ TEST_F(Quantities, JointHardwareAndMaterialTreatment) {
   const auto set = doc::drawingSet(m.document(), {});
   ASSERT_TRUE(set) << set.error();
   EXPECT_NE(std::find(set->names.begin(), set->names.end(), std::string("接合金物の一覧")), set->names.end());
+}
+
+// docs/375 (A1-6 第2段): the connections' figures (構造詳細図（継手・仕口・金物）) are drawn from the model's sections and
+// hardware, at 1:20 in the drawing set, with no words on lines or on other words.
+TEST_F(Quantities, JointDetailFiguresFromTheFrame) {
+  EXPECT_FALSE(doc::jointDetailView(m.document()));  // nothing without a frame
+  frame();
+  const auto view = doc::jointDetailView(m.document());
+  ASSERT_TRUE(view);
+  std::set<std::string> titles;
+  for (const auto& i : view->items)
+    if (i.kind == draw::Item::Kind::Text) titles.insert(i.text);
+  for (const char* t : {"1 柱脚（土台・基礎）", "2 柱頭（横架材）", "3 筋かいの端", "4 土台の継手（平面）", "5 梁端（平面）"})
+    EXPECT_TRUE(titles.count(t)) << t;
+  const auto set = doc::drawingSet(m.document(), {});
+  ASSERT_TRUE(set) << set.error();
+  const auto at = std::find(set->names.begin(), set->names.end(), std::string("構造詳細図（継手・仕口・金物）"));
+  ASSERT_NE(at, set->names.end());
+  const auto& sheet = set->sheets[static_cast<std::size_t>(at - set->names.begin())];
+  for (const auto& f : draw::checkSheet(sheet)) ADD_FAILURE() << f.kind << " " << f.text << " / " << f.other;
 }
