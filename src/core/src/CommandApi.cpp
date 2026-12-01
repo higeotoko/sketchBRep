@@ -3905,10 +3905,14 @@ const std::vector<CommandDef>& commands() {
        "docs/311: what the 構造詳細図 of a timber building must show (規則第1条の3 表2) that the model does not hold, as "
        "the person gives it (all replaced; {} takes them away): roofing (屋根ふき材の種別, 令39条), frame_method (軸組等の"
        "構造方法, 令46条), joints (継手・仕口の構造方法, 令47条), wall_base (腐りやすい外壁の下地, 令49条1項), decay (地面から"
-       "1m以内の防腐・防蟻, 令49条2項), source (required when anything is given). One line each. Never guess. One undo step.",
+       "1m以内の防腐・防蟻, 令49条2項), source (required when anything is given). One line each. Never guess. One undo step. "
+       "docs/397 (令22条): underfloor_vent (vents: 換気孔 / packing: 基礎パッキン), vent_spacing_mm, vent_area_cm2, "
+       "packing_cm2_per_m (the product's effective area per metre), rodent_guard (ねずみの侵入を防ぐ設備).",
        SCHEMA({"type": "object", "properties": {"roofing": {"type": "string"}, "frame_method": {"type": "string"},
                "joints": {"type": "string"}, "wall_base": {"type": "string"}, "decay": {"type": "string"},
-               "source": {"type": "string"}}}),
+               "source": {"type": "string"}, "underfloor_vent": {"type": "string"}, "vent_spacing_mm": {"type": "number"},
+               "vent_area_cm2": {"type": "number"}, "packing_cm2_per_m": {"type": "number"},
+               "rodent_guard": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {
          doc::StructuralSpecs s;
          s.roofing = a.value("roofing", std::string());
@@ -3917,6 +3921,11 @@ const std::vector<CommandDef>& commands() {
          s.wallBase = a.value("wall_base", std::string());
          s.decay = a.value("decay", std::string());
          s.source = a.value("source", std::string());
+         s.underfloorVent = a.value("underfloor_vent", std::string());  // docs/397
+         s.ventSpacingMm = a.value("vent_spacing_mm", 0.0);
+         s.ventAreaCm2 = a.value("vent_area_cm2", 0.0);
+         s.packingCm2PerM = a.value("packing_cm2_per_m", 0.0);
+         s.rodentGuard = a.value("rodent_guard", false);
          if (const auto done = m.setStructuralSpecs(s); !done) throw ApiError(done.message());
          return json{{"ok", true}};
        }},

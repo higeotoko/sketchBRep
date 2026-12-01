@@ -2026,7 +2026,25 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           at.Translate(gp_Vec2d(wallDir.Y(), -wallDir.X()) * (100.0 + 2.5 * paperScale));
         }
         view.bracingMarks.push_back({at, label, 2.5});
-        if (line.pen == Pen::Cut) view.symbols.insert("bearing_wall");  // docs/333
+        // docs/397 (A1-8): a 準耐力壁等 (告示1100号 別表第十) drawn apart from the 耐力壁: its thick line with short ticks
+        // across every 3 mm on paper.
+        const bool semi = w.value("kind", std::string()) == "semi";
+        if (semi && line.pen == Pen::Cut && wallDir.Magnitude() > 1e-9) {
+          const gp_Vec2d across(-wallDir.Y(), wallDir.X());
+          const double step = 3.0 * paperScale, tick = 0.8 * paperScale, length = a.Distance(b);
+          const gp_Vec2d along = gp_Vec2d(a, b) / length;
+          for (double t = step / 2; t < length; t += step) {
+            const gp_Pnt2d p = a.Translated(along * t);
+            Item mark;
+            mark.kind = Item::Kind::Line;
+            mark.pen = Pen::Visible;
+            mark.points = {p.Translated(across * tick), p.Translated(across * -tick)};
+            view.items.push_back(std::move(mark));
+          }
+          view.symbols.insert("semi_bearing_wall");
+        } else if (line.pen == Pen::Cut) {
+          view.symbols.insert("bearing_wall");  // docs/333
+        }
         ++walls;
       }
       for (const auto& row : report.value("quarter_balance", nlohmann::json::array())) {

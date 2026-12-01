@@ -2,7 +2,9 @@
 // the structural timber's materials (使用構造材料一覧表), the interior materials' formaldehyde class (使用建築材料表),
 // the ground survey (基礎・地盤説明書) and the structural specifications (構造詳細図（仕様）), on one dialog's tabs.
 // Each tab changed is one undo step when OK is pressed. Only what the person writes: nothing is guessed.
+#include <QCheckBox>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -184,6 +186,38 @@ void MainWindow::showStructureInputsDialog(int tab) {
   auto* specSource = new QLineEdit(q(specs.source));
   specSource->setObjectName(QStringLiteral("specSource"));
   specSource->setPlaceholderText(tr("何か入れた時は必須（仕様書・設計図書の名前など）"));
+  // docs/397 (A7-2, 令22条): the outer walls' underfloor ventilation.
+  auto* vent = new QComboBox;
+  vent->setObjectName(QStringLiteral("specUnderfloorVent"));
+  vent->addItem(tr("未入力"), QString());
+  vent->addItem(tr("換気孔"), QStringLiteral("vents"));
+  vent->addItem(tr("基礎パッキン"), QStringLiteral("packing"));
+  vent->setCurrentIndex(std::max(0, vent->findData(q(specs.underfloorVent))));
+  auto* ventSpacing = new QDoubleSpinBox;
+  ventSpacing->setObjectName(QStringLiteral("specVentSpacing"));
+  ventSpacing->setRange(0, 100000);
+  ventSpacing->setDecimals(0);
+  ventSpacing->setSuffix(tr(" mm"));
+  ventSpacing->setSpecialValueText(tr("未入力"));
+  ventSpacing->setValue(specs.ventSpacingMm);
+  auto* ventArea = new QDoubleSpinBox;
+  ventArea->setObjectName(QStringLiteral("specVentArea"));
+  ventArea->setRange(0, 100000);
+  ventArea->setDecimals(0);
+  ventArea->setSuffix(tr(" cm²"));
+  ventArea->setSpecialValueText(tr("未入力"));
+  ventArea->setValue(specs.ventAreaCm2);
+  auto* packing = new QDoubleSpinBox;
+  packing->setObjectName(QStringLiteral("specPackingArea"));
+  packing->setRange(0, 100000);
+  packing->setDecimals(0);
+  packing->setSuffix(tr(" cm²/m"));
+  packing->setSpecialValueText(tr("未入力"));
+  packing->setValue(specs.packingCm2PerM);
+  packing->setToolTip(tr("製品の有効換気面積（1 m あたり）"));
+  auto* rodent = new QCheckBox(tr("ねずみの侵入を防ぐ設備がある"));
+  rodent->setObjectName(QStringLiteral("specRodentGuard"));
+  rodent->setChecked(specs.rodentGuard);
   {
     auto* page = new QWidget;
     auto* form = new QFormLayout(page);
@@ -193,6 +227,11 @@ void MainWindow::showStructureInputsDialog(int tab) {
     form->addRow(tr("継手・仕口の構造方法（令47条）"), joints);
     form->addRow(tr("腐りやすい外壁の下地（令49条1項）"), wallBase);
     form->addRow(tr("地面から1 m以内の防腐・防蟻（令49条2項）"), decay);
+    form->addRow(tr("床下の換気（令22条）"), vent);
+    form->addRow(tr("換気孔の間隔"), ventSpacing);
+    form->addRow(tr("換気孔 1 か所の面積"), ventArea);
+    form->addRow(tr("基礎パッキンの有効換気面積"), packing);
+    form->addRow(QString(), rodent);
     form->addRow(tr("資料"), specSource);
     tabs->addTab(page, tr("構造の仕様"));
   }
@@ -273,6 +312,11 @@ void MainWindow::showStructureInputsDialog(int tab) {
     if (!ok) return;
     doc::StructuralSpecs sp{s(roofing->text()), s(frameMethod->text()), s(joints->text()), s(wallBase->text()),
                             s(decay->text()), s(specSource->text())};
+    sp.underfloorVent = vent->currentData().toString().toStdString();  // docs/397
+    sp.ventSpacingMm = ventSpacing->value();
+    sp.ventAreaCm2 = ventArea->value();
+    sp.packingCm2PerM = packing->value();
+    sp.rodentGuard = rodent->isChecked();
     // Each tab that changed: one undo step each; the first refusal stops (the dialog stays open with the reason).
     const auto sameMaterials = [&] {
       const auto before = doc::Modeler::structuralMaterialsOf(modeler_.document());
@@ -301,7 +345,10 @@ void MainWindow::showStructureInputsDialog(int tab) {
                             groundBefore.frostDepthMm == g.frostDepthMm && groundBefore.source == g.source;
     const bool specsSame = specsBefore.roofing == sp.roofing && specsBefore.frameMethod == sp.frameMethod &&
                            specsBefore.joints == sp.joints && specsBefore.wallBase == sp.wallBase &&
-                           specsBefore.decay == sp.decay && specsBefore.source == sp.source;
+                           specsBefore.decay == sp.decay && specsBefore.source == sp.source &&
+                           specsBefore.underfloorVent == sp.underfloorVent && specsBefore.ventSpacingMm == sp.ventSpacingMm &&
+                           specsBefore.ventAreaCm2 == sp.ventAreaCm2 && specsBefore.packingCm2PerM == sp.packingCm2PerM &&
+                           specsBefore.rodentGuard == sp.rodentGuard;
     Status status = Status::success();
     if (status && !sameMaterials()) status = modeler_.setStructuralMaterials(givenMaterials);
     if (status && !sameInterior()) status = modeler_.setInteriorMaterials(givenInterior);

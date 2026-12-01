@@ -494,6 +494,12 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
                        needsNorth ? Action::North : Action::HeightDistrict});
       continue;
     }
+    // docs/397 (A7-2): the lowest floor's height and the underfloor ventilation: the structure inputs' 構造の仕様 tab.
+    if (stage == 8 && c.item == "最下階の居室の床の高さ・防湿" && c.state != "対象外") {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("床下の換気を入力"), Action::StructureInputs, c.attention, QStringLiteral("3")});
+      continue;
+    }
     // docs/395 (A2-1): the room using fire with inputs missing or short: its appliances, hoods and fans selected, their
     // fuel, heat, hood form and airflow in the properties.
     if (stage == 3 && c.item == "火を使用する設備器具" && !c.targets.empty()) {

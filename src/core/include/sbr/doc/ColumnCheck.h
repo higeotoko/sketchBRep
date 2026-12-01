@@ -54,10 +54,18 @@ struct StructuralSpecs {
   std::string wallBase;    // 外壁のうち軸組が腐りやすい構造である部分の下地 (令49条1項)
   std::string decay;       // 地面から1m以内の防腐・防蟻措置 (令49条2項)
   std::string source;
+  // docs/397 (A7-2, 令第22条): the outer walls' underfloor ventilation: "vents" (換気孔: their spacing, mm, and each one's
+  // area, cm2) or "packing" (基礎パッキン: its effective area per metre, cm2/m); with a guard against rats. Empty / 0: not given.
+  std::string underfloorVent;
+  double ventSpacingMm = 0, ventAreaCm2 = 0, packingCm2PerM = 0;
+  bool rodentGuard = false;
   bool empty() const {
-    return roofing.empty() && frameMethod.empty() && joints.empty() && wallBase.empty() && decay.empty() && source.empty();
+    return roofing.empty() && frameMethod.empty() && joints.empty() && wallBase.empty() && decay.empty() && source.empty() &&
+           underfloorVent.empty();
   }
 };
+// docs/397: the underfloor ventilation as one line for the tables ("" when not given).
+std::string underfloorVentText(const StructuralSpecs& s);
 StructuralSpecs structuralSpecsOf(const Document& document);
 draw::Table structuralSpecTable(const Document& document);
 

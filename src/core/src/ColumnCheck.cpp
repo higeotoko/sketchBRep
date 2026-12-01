@@ -191,7 +191,30 @@ StructuralSpecs structuralSpecsOf(const Document& document) {
   s.wallBase = j.value("wall_base", std::string());
   s.decay = j.value("decay", std::string());
   s.source = j.value("source", std::string());
+  // docs/397
+  s.underfloorVent = j.value("underfloor_vent", std::string());
+  s.ventSpacingMm = j.value("vent_spacing_mm", 0.0);
+  s.ventAreaCm2 = j.value("vent_area_cm2", 0.0);
+  s.packingCm2PerM = j.value("packing_cm2_per_m", 0.0);
+  s.rodentGuard = j.value("rodent_guard", false);
   return s;
+}
+
+std::string underfloorVentText(const StructuralSpecs& s) {
+  const auto n = [](double v) {
+    char b[32];
+    std::snprintf(b, sizeof b, "%g", v);
+    return std::string(b);
+  };
+  std::string out;
+  if (s.underfloorVent == "vents")
+    out = "換気孔 " + (s.ventSpacingMm > 0 ? n(s.ventSpacingMm) + " mm ごと" : std::string("間隔未入力")) + "・" +
+          (s.ventAreaCm2 > 0 ? n(s.ventAreaCm2) + " cm²" : std::string("面積未入力"));
+  else if (s.underfloorVent == "packing")
+    out = "基礎パッキン 有効換気面積 " + (s.packingCm2PerM > 0 ? n(s.packingCm2PerM) + " cm²/m" : std::string("未入力"));
+  else
+    return {};
+  return out + (s.rodentGuard ? "・ねずみの侵入を防ぐ設備あり" : "・ねずみよけ未入力");
 }
 
 draw::Table structuralSpecTable(const Document& document) {
@@ -224,6 +247,9 @@ draw::Table structuralSpecTable(const Document& document) {
   given("構造耐力上主要な部分である継手又は仕口の構造方法", s.joints, "令第47条");
   given("外壁のうち、軸組が腐りやすい構造である部分の下地", s.wallBase, "令第49条第1項");
   given("地面から1m以内の部分の防腐又は防蟻措置", s.decay, "令第49条第2項");
+  // docs/397: the underfloor ventilation when given (the 構造詳細図 of the foundation shows it).
+  if (const std::string vent = underfloorVentText(s); !vent.empty())
+    t.rows.push_back({"外壁の床下部分の換気孔", vent, "令第22条（5 m 以下ごとに 300 cm² 以上、ねずみよけ）", "入力済み"});
   t.notes = {
       "規則第1条の3 表2（令第3章第3節が適用される建築物）が構造詳細図に求める事項です。モデルに無い事項は入力された内容です。",
       std::string("資料：") + (s.source.empty() ? "未入力" : s.source),

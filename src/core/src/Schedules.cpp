@@ -4623,6 +4623,37 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
                      "令第117条で当たるかもしれません：" + why +
                          "。当たる時は、2階以上のバルコニー等の周りに高さ 1.1 m 以上の手すり壁・さく・金網（令第126条）などを照らします。",
                      {}, true});
+      // docs/397 (A7-3): 令第126条 第1項 (e-Gov 2026-11-30): the balconies on the 2nd floor or above, their parapets or
+      // rails 1.1 m high or more (from each balcony's floor).
+      if (floors.size() >= 2) {
+        std::vector<ObjectId> low, without;
+        int upper = 0;
+        std::string lines;
+        for (const Object& o : document.objects()) {
+          if (attribute(o, "kind") != "balcony") continue;
+          const nlohmann::json b = nlohmann::json::parse(attribute(o, "balcony"), nullptr, false);
+          if (!b.is_object() || b.value("top", 0.0) < floors[1].elevation - 500.0) continue;  // below the 2nd floor
+          ++upper;
+          const std::string rail = b.value("rail", std::string("wall"));
+          const double height = b.value("rail_height", 1100.0);
+          if (rail == "none") {
+            without.push_back(o.id);
+            lines += "\n" + o.name + "：手すりが無い";
+          } else if (height < 1100.0 - 1e-6) {
+            low.push_back(o.id);
+            lines += "\n" + o.name + "：手すりの高さ " + std::to_string(std::llround(height)) + " mm（1,100 mm 未満）";
+          }
+        }
+        if (upper > 0) {
+          std::vector<ObjectId> targets = low;
+          targets.insert(targets.end(), without.begin(), without.end());
+          out.push_back({"バルコニー等の手すり（令第126条）", targets.empty() ? "参考値内" : "規定外",
+                         "2階以上のバルコニー " + std::to_string(upper) + " 個の周りの手すり壁・さく・金網を高さ 1.1 m 以上と照らしました"
+                         "（令第126条第1項、e-Gov 2026-11-30 確認。第5章第2節が当たる時の規定）。" +
+                             (targets.empty() ? std::string("どれも 1.1 m 以上です。") : lines),
+                         targets, !targets.empty()});
+        }
+      }
     }
   }
   return out;
@@ -4645,12 +4676,31 @@ PermitCheck permitFloorHeightCheck(const Document& document) {
     return {"最下階の居室の床の高さ・防湿", "未入力", "レベル「GL」と「1FL」から床の高さを照らします" + law + "。", {}, true};
   const double height = floors.front().elevation - gl->elevation;
   const bool ok = height >= 450 - 1e-6;
-  return {"最下階の居室の床の高さ・防湿", ok ? "要確認" : "規定外",
-          "木造の床：" + floors.front().name + " は GL から " + std::to_string(std::llround(height)) + " mm（直下の地面から床の上面まで " +
-              (ok ? "45 cm 以上" : "45 cm 未満") +
-              "。直下の地面は GL として照らしました）。\n外壁の床下部分の換気孔（壁の長さ 5 m 以下ごとに 300 cm² 以上、ねずみの侵入を防ぐ"
-              "設備）は、モデルに無いので照らしていません。基礎の図・仕様（換気孔または基礎パッキン）で確かめます" + law + "。",
-          {}, true};
+  const std::string floorLine = "木造の床：" + floors.front().name + " は GL から " + std::to_string(std::llround(height)) +
+                                " mm（直下の地面から床の上面まで " + (ok ? "45 cm 以上" : "45 cm 未満") + "。直下の地面は GL として照らしました）。";
+  // docs/397 (A7-2): the outer walls' underfloor ventilation as given (構造・材料の入力 › 構造の仕様).
+  const StructuralSpecs specs = structuralSpecsOf(document);
+  std::string vent;
+  bool ventOk = false, ventGiven = !specs.underfloorVent.empty();
+  if (specs.underfloorVent == "vents") {
+    const bool spacing = specs.ventSpacingMm > 0 && specs.ventSpacingMm <= 5000 + 1e-6;
+    const bool area = specs.ventAreaCm2 >= 300 - 1e-6;
+    ventOk = spacing && area && specs.rodentGuard;
+    vent = "換気孔：" + underfloorVentText(specs) + (spacing ? "" : "（間隔は 5 m 以下）") + (area ? "" : "（1 か所 300 cm² 以上）") +
+           (specs.rodentGuard ? "" : "（ねずみの侵入を防ぐ設備が要る）");
+  } else if (specs.underfloorVent == "packing") {
+    const bool area = specs.packingCm2PerM >= 60 - 1e-6;
+    ventOk = area && specs.rodentGuard;
+    vent = "基礎パッキン：" + underfloorVentText(specs) + (area ? "" : "（1 m あたり 60 cm² 以上）") +
+           (specs.rodentGuard ? "" : "（ねずみの侵入を防ぐ設備が要る）") +
+           "。令第22条の「壁の長さ 5 m 以下ごとに 300 cm² 以上」を 1 m あたり 60 cm² 以上と読み替えて照らしました。"
+           "読み替えは本文ではなく扱いなので、確認検査機関に確かめます";
+  } else {
+    vent = "外壁の床下部分の換気孔（壁の長さ 5 m 以下ごとに 300 cm² 以上、ねずみの侵入を防ぐ設備）が未入力です。"
+           "構造・材料の入力の「構造の仕様」で、換気孔か基礎パッキンを入れます";
+  }
+  const std::string state = !ok ? "規定外" : !ventGiven ? "要確認" : ventOk ? "参考値内" : "規定外";
+  return {"最下階の居室の床の高さ・防湿", state, floorLine + "\n" + vent + law + "。", {}, state != "参考値内"};
 }
 
 std::vector<PermitCheck> permitChecks(const Document& document, int stage) {

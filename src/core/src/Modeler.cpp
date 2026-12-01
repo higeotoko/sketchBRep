@@ -4412,6 +4412,11 @@ Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   for (const std::string* text : {&s.roofing, &s.frameMethod, &s.joints, &s.wallBase, &s.decay, &s.source})
     if (!oneLine(*text, 300)) return Status::failure("仕様の欄は1行、100 字までです");
   if (!s.empty() && s.source.empty()) return Status::failure("資料（仕様書・設計図書など）が要ります");
+  // docs/397 (A7-2)
+  if (!s.underfloorVent.empty() && s.underfloorVent != "vents" && s.underfloorVent != "packing")
+    return Status::failure("床下の換気は vents（換気孔）か packing（基礎パッキン）です");
+  for (const double v : {s.ventSpacingMm, s.ventAreaCm2, s.packingCm2PerM})
+    if (!std::isfinite(v) || v < 0 || v > 100000) return Status::failure("床下の換気の値は 0 以上の数値です");
   nlohmann::json j = nlohmann::json::object();
   const auto put = [&](const char* key, const std::string& value) {
     if (!value.empty()) j[key] = value;
@@ -4422,6 +4427,11 @@ Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   put("wall_base", s.wallBase);
   put("decay", s.decay);
   put("source", s.source);
+  put("underfloor_vent", s.underfloorVent);  // docs/397
+  if (s.ventSpacingMm > 0) j["vent_spacing_mm"] = s.ventSpacingMm;
+  if (s.ventAreaCm2 > 0) j["vent_area_cm2"] = s.ventAreaCm2;
+  if (s.packingCm2PerM > 0) j["packing_cm2_per_m"] = s.packingCm2PerM;
+  if (s.rodentGuard) j["rodent_guard"] = true;
   const std::string text = j.dump();
   editSettings(document_, history_, "Structural specifications", [&](PersistentSettings& p) { p.structuralSpecs = text; });
   return Status::success();

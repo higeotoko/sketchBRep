@@ -461,6 +461,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("wall_general")) hatches.push_back({6, "一般壁"});
   if (symbols.count("wall_opening")) hatches.push_back({7, "開口部"});
   if (symbols.count("bearing_wall")) hatches.push_back({8, "耐力壁"});
+  if (symbols.count("semi_bearing_wall")) hatches.push_back({17, "準耐力壁等（腰壁・垂れ壁を含む）"});  // docs/397
   if (symbols.count("column_box")) hatches.push_back({9, "柱"});
   if (symbols.count("through_column_box")) hatches.push_back({10, "通し柱"});
   // docs/364: the 基礎・土台伏図's marks.
@@ -561,6 +562,12 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       if (hatches[h].first >= 1000) {  // docs/334: a device, its symbol as on the plan
         const std::string& kind = deviceKinds[static_cast<std::size_t>(hatches[h].first - 1000)];
         for (Item& item : deviceSymbol(kind, P(x + sample / 2, y), gp_Vec2d(1, 0), s)) items.push_back(std::move(item));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 17) {  // docs/397: the 準耐力壁等 as the bracing plan draws it (thick, ticks across)
+        items.push_back(line(Pen::Cut, P(x + 2, y), P(x + sample - 2, y)));
+        for (double t = x + 3.5; t < x + sample - 2; t += 3.0) items.push_back(line(Pen::Visible, P(t, y - 0.8), P(t, y + 0.8)));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
