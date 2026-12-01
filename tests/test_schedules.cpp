@@ -17,6 +17,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/draw/SheetCheck.h"
+#include "sbr/doc/EnvelopeDetails.h"
 #include <iostream>
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/FireSpread.h"
@@ -6085,4 +6086,40 @@ TEST_F(Schedules, PermitSetIsAllOnA3) {
   EXPECT_EQ(rows, 120u);  // every row once in the first column group
   EXPECT_NE(pages.front().title.find("（1/"), std::string::npos);
   EXPECT_FALSE(pages.back().notes.empty());
+}
+
+// docs/383 (A8-6 第1段): the outer wall and the eave in section at 1:20 (the model's section cut to a window), with the
+// build-ups of that wall and roof beside it; the eaves' underside and the fire specification said to be 未入力.
+TEST_F(Schedules, EaveDetailFromTheModel) {
+  ok("create_wall", {{"points", {{0, -3000}, {6000, -3000}, {6000, 1000}, {0, 1000}, {0, -3000}}}, {"type", "exterior_siding"}, {"height", 2700}});
+  ok("create_roof", {{"outline", {{-450, -3450}, {6450, -3450}, {6450, 1450}, {-450, 1450}}}, {"kind", "gable"}, {"height", 2700}});
+  const auto detail = sbr::doc::eaveDetail(modeler.document());
+  ASSERT_TRUE(detail);
+  ASSERT_TRUE(detail->view.spec.window);
+  const auto& w = *detail->view.spec.window;
+  for (const auto& i : detail->view.items)
+    for (const auto& p : i.points) {
+      EXPECT_GE(p.X(), w[0] - 1e-6);
+      EXPECT_LE(p.X(), w[2] + 1e-6);
+      EXPECT_GE(p.Y(), w[1] - 1e-6);
+      EXPECT_LE(p.Y(), w[3] + 1e-6);
+    }
+  EXPECT_FALSE(detail->view.items.empty());
+  bool wall = false, roof = false, soffit = false;
+  for (const auto& r : detail->table.rows) {
+    wall = wall || r[0].rfind("外壁（", 0) == 0;
+    roof = roof || r[0].rfind("屋根", 0) == 0;
+    soffit = soffit || (r[0] == "軒裏" && r[1].find("未入力") != std::string::npos);
+  }
+  EXPECT_TRUE(wall) << detail->table.rows.size();
+  EXPECT_TRUE(roof);
+  EXPECT_TRUE(soffit);
+  const auto set = sbr::doc::drawingSet(modeler.document(), {});
+  ASSERT_TRUE(set) << set.error();
+  const auto at = std::find(set->names.begin(), set->names.end(), std::string("構造詳細図（外壁・軒先の断面）"));
+  ASSERT_NE(at, set->names.end());
+  const auto& sheet = set->sheets[static_cast<std::size_t>(at - set->names.begin())];
+  EXPECT_EQ(sheet.paper, "A3");
+  EXPECT_DOUBLE_EQ(sheet.scale, 20.0);
+  for (const auto& f : sbr::draw::checkSheet(sheet)) ADD_FAILURE() << f.kind << " " << f.text << " / " << f.other;
 }

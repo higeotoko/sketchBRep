@@ -2,6 +2,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/JointDetails.h"
+#include "sbr/doc/EnvelopeDetails.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/ArchitectCheck.h"
@@ -6658,6 +6659,11 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   for (auto& joints : jointDetailViews(document)) {
     const std::string name = joints.spec.title;
     planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(joints), 20.0});
+  }
+  // docs/383 (A8-6 第1段): the outer wall and the eave in section at 1:20, with the build-ups beside it.
+  if (auto eave = eaveDetail(document)) {
+    const std::string name = eave->view.spec.title;
+    planned.push_back({name, std::nullopt, std::nullopt, {eave->table}, std::move(eave->view), 20.0});
   }
   // docs/310: the columns' sizes and slenderness (構造詳細図) when the model has timber columns.
   // docs/311: the 構造詳細図's specifications when the model has timber columns or any are given.

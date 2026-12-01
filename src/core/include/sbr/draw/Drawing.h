@@ -18,6 +18,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <array>
 #include <optional>
 #include <set>
 #include <string>
@@ -113,6 +114,9 @@ struct ViewSpec {
   double depth = 0.0;
   // Sections: how far behind the cut to see (docs/290: a frame elevation along one grid line); 0 = all.
   double sectionDepth = 0.0;
+  // docs/383 (A8-6): only what lies in this window of the view (u0, v0, u1, v1, view mm): lines and outlines cut at its
+  // edges, words, marks and dimensions outside it left out. A detail of part of a section (an eave at 1:20).
+  std::optional<std::array<double, 4>> window;
   std::vector<std::string> tags;  // empty: all leaf tags
   std::vector<std::string> excludeTags;  // docs/295: tags left out (the drawing set's plans: floor and roof framing)
   // docs/296: elevations and sections: the ground (平均地盤面 from the 地盤面算出表, else GL) and, on the

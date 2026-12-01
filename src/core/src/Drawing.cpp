@@ -718,6 +718,132 @@ Result<ViewSpec> framingView(const doc::Document& d, const std::string& preset, 
   }
 }
 
+namespace {
+// docs/383: the view cut to a window (u0, v0, u1, v1).
+bool inWindow(const gp_Pnt2d& p, const std::array<double, 4>& w) {
+  return p.X() >= w[0] - 1e-9 && p.X() <= w[2] + 1e-9 && p.Y() >= w[1] - 1e-9 && p.Y() <= w[3] + 1e-9;
+}
+// Liang-Barsky: the part of a segment inside the window.
+std::optional<std::pair<gp_Pnt2d, gp_Pnt2d>> clipSegment(const gp_Pnt2d& a, const gp_Pnt2d& b, const std::array<double, 4>& w) {
+  double t0 = 0, t1 = 1;
+  const double dx = b.X() - a.X(), dy = b.Y() - a.Y();
+  const double p[4] = {-dx, dx, -dy, dy};
+  const double q[4] = {a.X() - w[0], w[2] - a.X(), a.Y() - w[1], w[3] - a.Y()};
+  for (int i = 0; i < 4; ++i) {
+    if (std::abs(p[i]) < 1e-12) {
+      if (q[i] < 0) return std::nullopt;
+      continue;
+    }
+    const double t = q[i] / p[i];
+    if (p[i] < 0) t0 = std::max(t0, t);
+    else t1 = std::min(t1, t);
+    if (t0 > t1) return std::nullopt;
+  }
+  return std::pair{gp_Pnt2d(a.X() + dx * t0, a.Y() + dy * t0), gp_Pnt2d(a.X() + dx * t1, a.Y() + dy * t1)};
+}
+// Sutherland-Hodgman: a closed outline cut by the window (the window's edge closes it).
+std::vector<gp_Pnt2d> clipPolygon(const std::vector<gp_Pnt2d>& in, const std::array<double, 4>& w) {
+  std::vector<gp_Pnt2d> out = in;
+  for (int side = 0; side < 4 && !out.empty(); ++side) {
+    const auto inside = [&](const gp_Pnt2d& p) {
+      switch (side) {
+        case 0: return p.X() >= w[0];
+        case 1: return p.X() <= w[2];
+        case 2: return p.Y() >= w[1];
+        default: return p.Y() <= w[3];
+      }
+    };
+    const auto cross = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
+      const double t = side == 0 ? (w[0] - a.X()) / (b.X() - a.X())
+                     : side == 1 ? (w[2] - a.X()) / (b.X() - a.X())
+                     : side == 2 ? (w[1] - a.Y()) / (b.Y() - a.Y())
+                                 : (w[3] - a.Y()) / (b.Y() - a.Y());
+      return gp_Pnt2d(a.X() + (b.X() - a.X()) * t, a.Y() + (b.Y() - a.Y()) * t);
+    };
+    std::vector<gp_Pnt2d> next;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+      const gp_Pnt2d& cur = out[i];
+      const gp_Pnt2d& prev = out[(i + out.size() - 1) % out.size()];
+      if (inside(cur)) {
+        if (!inside(prev)) next.push_back(cross(prev, cur));
+        next.push_back(cur);
+      } else if (inside(prev)) {
+        next.push_back(cross(prev, cur));
+      }
+    }
+    out = std::move(next);
+  }
+  return out.size() >= 3 ? out : std::vector<gp_Pnt2d>{};
+}
+void clipToWindow(View& view, const std::array<double, 4>& w) {
+  std::vector<Item> kept;
+  for (Item& i : view.items) {
+    switch (i.kind) {
+      case Item::Kind::Line:
+        if (i.points.size() >= 2)
+          if (const auto s = clipSegment(i.points[0], i.points[1], w)) {
+            i.points = {s->first, s->second};
+            kept.push_back(std::move(i));
+          }
+        break;
+      case Item::Kind::Polyline:
+        if (i.closed) {
+          auto loop = clipPolygon(i.points, w);
+          if (!loop.empty()) {
+            i.points = std::move(loop);
+            kept.push_back(std::move(i));
+          }
+        } else {
+          for (std::size_t k = 0; k + 1 < i.points.size(); ++k)
+            if (const auto s = clipSegment(i.points[k], i.points[k + 1], w)) {
+              Item piece = i;
+              piece.kind = Item::Kind::Line;
+              piece.points = {s->first, s->second};
+              kept.push_back(std::move(piece));
+            }
+        }
+        break;
+      case Item::Kind::Fill: {
+        auto loop = clipPolygon(i.points, w);
+        if (loop.empty()) break;
+        i.points = std::move(loop);
+        std::vector<std::vector<gp_Pnt2d>> holes;
+        for (const auto& h : i.holes)
+          if (auto c = clipPolygon(h, w); !c.empty()) holes.push_back(std::move(c));
+        i.holes = std::move(holes);
+        kept.push_back(std::move(i));
+        break;
+      }
+      case Item::Kind::Arc:
+        if (inWindow(i.centre, w)) kept.push_back(std::move(i));
+        break;
+      case Item::Kind::Text:
+        if (!i.points.empty() && inWindow(i.points[0], w)) kept.push_back(std::move(i));
+        break;
+      case Item::Kind::Image:
+        break;
+    }
+  }
+  view.items = std::move(kept);
+  view.grids.erase(std::remove_if(view.grids.begin(), view.grids.end(), [&](const GridMark& g) {
+    const bool upright = std::abs(g.direction.Y()) > std::abs(g.direction.X());
+    return upright ? (g.point.X() < w[0] || g.point.X() > w[2]) : (g.point.Y() < w[1] || g.point.Y() > w[3]);
+  }), view.grids.end());
+  view.levels.erase(std::remove_if(view.levels.begin(), view.levels.end(), [&](const LevelMark& l) { return l.v < w[1] || l.v > w[3]; }), view.levels.end());
+  view.dimensions.erase(std::remove_if(view.dimensions.begin(), view.dimensions.end(), [&](const DimensionMark& d) { return !inWindow(d.a, w) || !inWindow(d.b, w); }), view.dimensions.end());
+  view.members.erase(std::remove_if(view.members.begin(), view.members.end(), [&](const View::MemberMark& m) { return !inWindow(m.at, w); }), view.members.end());
+  view.bracingMarks.erase(std::remove_if(view.bracingMarks.begin(), view.bracingMarks.end(), [&](const View::BracingMark& m) { return !inWindow(m.at, w); }), view.bracingMarks.end());
+  view.cuts.clear();
+  view.roomTags.clear();
+  view.roomAreas.clear();
+  view.blanks.clear();
+  view.minU = std::max(view.minU, w[0]);
+  view.minV = std::max(view.minV, w[1]);
+  view.maxU = std::min(view.maxU, w[2]);
+  view.maxV = std::min(view.maxV, w[3]);
+}
+}  // namespace
+
 Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   using R = Result<View>;
   if (!spec.within.empty() && (!document.find(spec.within) || !document.find(spec.within)->isContainer()))
@@ -3124,6 +3250,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     if (spec.framingPreset == "foundation")
       view.notes.push_back("選択タグの形状だけを描きます。基礎形状の有無・寸法は別途確認してください");
   }
+  if (spec.window) clipToWindow(view, *spec.window);  // docs/383
   if (view.items.empty() && view.grids.empty()) {
     return R::failure(cutting ? "Nothing on this side of the cut: check the cut height or the side looked at"
                               : "Nothing to draw from this side");

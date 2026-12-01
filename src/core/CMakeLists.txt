@@ -20,6 +20,7 @@ add_library(sbr_core STATIC
   src/GroundLevel.cpp
   src/FoundationGround.cpp
   src/JointDetails.cpp
+  src/EnvelopeDetails.cpp
   src/SiteDrainage.cpp
   src/ColumnCheck.cpp
   src/ArchitectCheck.cpp
