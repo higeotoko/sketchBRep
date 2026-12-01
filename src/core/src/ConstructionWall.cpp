@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <optional>
 #include <ctime>
 #include <iomanip>
@@ -177,7 +178,22 @@ json quarterBalance(const json& in, const json& rows, const std::vector<Wall>& w
                     {"rect", {{strip[0], strip[2]}, {strip[1], strip[3]}}},
                     {"area_m2", (strip[1] - strip[0]) * (strip[3] - strip[2]) / 1e6},
                     {"required_m", nullptr}, {"existing_m", nullptr}, {"ratio", nullptr}};
-          if (f.contains("side_areas_m2")) s["area_m2"] = f.at("side_areas_m2").at(direction)[side];
+          // docs/lanes/struct2 (A1-9): the side part's floor area with its ground (区画と式) for the side-part plan.
+          {
+            char basis[400];
+            std::snprintf(basis, sizeof basis, "%.3fm×%.3fm=%.2fm²（平面の範囲の%s1/4：X %.0f〜%.0f、Y %.0f〜%.0f mm）",
+                          (strip[1] - strip[0]) / 1000, (strip[3] - strip[2]) / 1000,
+                          (strip[1] - strip[0]) * (strip[3] - strip[2]) / 1e6,
+                          alongX ? (side == 0 ? "Y の小さい側の" : "Y の大きい側の") : (side == 0 ? "X の小さい側の" : "X の大きい側の"),
+                          strip[0], strip[1], strip[2], strip[3]);
+            s["area_basis"] = basis;
+          }
+          if (f.contains("side_areas_m2")) {
+            s["area_m2"] = f.at("side_areas_m2").at(direction)[side];
+            char basis[240];
+            std::snprintf(basis, sizeof basis, "%.2fm²（入力の値 side_areas_m2。区画は平面の範囲の端から1/4）", s["area_m2"].get<double>());
+            s["area_basis"] = basis;
+          }
           // Storeys counted per side part: the upper floor must cover this part entirely.
           if (upper) {
             if (!upperPlan) {
@@ -218,6 +234,9 @@ json quarterBalance(const json& in, const json& rows, const std::vector<Wall>& w
           if (sideLw > 0) {
             const double required = s["area_m2"].get<double>() * sideLw / 100;
             s["required_m"] = required;
+            char basis[240];
+            std::snprintf(basis, sizeof basis, "%.2fm²×%.1fcm/m²÷100=%.2fm", s["area_m2"].get<double>(), sideLw, required);
+            s["required_basis"] = basis;
             if (required > 0) {
               s["ratio"] = existing / required;
               ratios.push_back(existing / required);

@@ -57,6 +57,7 @@ add_executable(sbr_core_tests
   test_structure_assist.cpp
   test_quarter_balance.cpp
   test_permit_small.cpp
+  test_struct2.cpp
   test_timber_workflow.cpp
   test_frame_checks.cpp
   test_quantities.cpp

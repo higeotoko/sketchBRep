@@ -1285,6 +1285,7 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
       for (const auto& [mark, count] : jointCounts.items())
         joints += (joints.empty() ? "" : "、") + mark + " " + std::to_string(count.get<int>()) + " 本";
       if (!joints.empty()) details += "\n告示1460号 表三の接合方法：" + joints;
+      details += "\n" + construction::jointTableSummary(*nv);  // docs/lanes/struct2 (A1-3)
       int shown = 0;
       for (const auto& c : n.value("columns", nlohmann::json::array())) {
         if (c.value("status", std::string()) == "evaluated" || shown >= 5) continue;
@@ -5793,7 +5794,7 @@ draw::Table scheduleTable(const Document& document, int which) {
     // docs/358: 柱頭柱脚金物算定表 (the MLIT manual's N値計算表, 10-1): a row per column and direction.
     t.title = "柱頭柱脚金物算定表";
     t.headers = {"階", "柱番号", "位置 (mm)", "出隅", "方向", "壁倍率 左／右", "筋かい 左／右", "補正値", "A1", "B1", "H1/2.7",
-                 "A2", "B2", "H2/2.7", "L", "N", "決定 N", "柱頭", "柱脚"};
+                 "A2", "B2", "H2/2.7", "L", "N", "決定 N", "柱頭", "柱脚", "表の道"};
     const auto made = construction::columnNValues(document);
     if (!made) return t;
     const nlohmann::json n = nlohmann::json::parse(*made);
@@ -5817,9 +5818,11 @@ draw::Table scheduleTable(const Document& document, int which) {
                           d.value("brace_left", std::string()) + "／" + d.value("brace_right", std::string()),
                           num(d, "correction", 1), num(d, "A1", 2), num(d, "B1", 1), num(d, "H1/2.7", 2), num(d, "A2", 2),
                           num(d, "B2", 1), num(d, "H2/2.7", 2), num(d, "L", 1), num(d, "N", 2), ok ? num(c, "N", 2) : "",
-                          ok ? c.value("head", std::string()) : "未評価：" + why, ok ? c.value("foot", std::string()) : ""});
+                          ok ? c.value("head", std::string()) : "未評価：" + why, ok ? c.value("foot", std::string()) : "",
+                          construction::jointTableCell(c.dump())});
     }
     t.notes.push_back(n.value("basis", std::string()));
+    t.notes.push_back(n.value("table_basis", std::string()));
     for (const auto& note : n.value("notes", nlohmann::json::array())) t.notes.push_back(note.get<std::string>());
     for (const auto& why : n.value("reasons", nlohmann::json::array())) t.notes.push_back(why.get<std::string>());
     {  // docs/382: the marks as the 使用金物一覧 (the manual's abbreviations)

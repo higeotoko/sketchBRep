@@ -1,6 +1,7 @@
 #pragma once
 #include "sbr/doc/Document.h"
 #include <map>
+#include <optional>
 #include <vector>
 #include <string>
 
@@ -35,4 +36,23 @@ struct JointMethod {
   std::string mark, name, abbreviation;
 };
 const std::vector<JointMethod>& jointMethods();
+// docs/lanes/struct2 (A1-3): the 表一・表二 way of 告示1460号 第二号ただし書きイ (横架材の上端間 3.2 m 以下). One side of a
+// column in one direction: its 軸組の種類 (木ずり等, 構造用合板等, a single brace or たすき掛け with the brace class of
+// columnNValues: 0 15×90/鉄筋φ9, 1 30×90, 2 45×90, 3 90×90 (in the 45×90 以上 rows)) and, for a single brace, whether its
+// lower end is on this column. jointTableIndex gives 表三 (い)=0 … (ぬ)=9 from 表一 (平家部分・最上階) or 表二 (その他),
+// or nothing with why.
+struct JointTableFrame {
+  enum Kind { Lath, Board, Brace, Cross, Other } kind = Other;
+  int braceClass = -1;
+  bool footHere = false;
+};
+std::optional<int> jointTableIndex(const JointTableFrame& frame, bool table1, bool corner, bool upperCorner, std::string& why);
+const char* jointTableMark(int index);
+// The kind of a non-brace wall specification: its `joint_table` ("lath", "board" = 構造用合板等, "none") or, without it,
+// from the name (構造用合板・パーティクルボード・構造用パネル, 木ずり); nothing when it cannot be told.
+std::optional<JointTableFrame::Kind> jointTableKindOfSpec(const std::string& name, const std::string& given);
+// A column row of columnNValues: its table_way as a short cell (表一(ろ), 使えない（3.2 m 超）, 未評価); and the whole report's
+// table way in a sentence (the marks' counts, the columns it cannot be used for).
+std::string jointTableCell(const std::string& columnJson);
+std::string jointTableSummary(const std::string& reportJson);
 }  // namespace sbr::construction

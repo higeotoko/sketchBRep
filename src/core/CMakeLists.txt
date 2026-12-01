@@ -36,6 +36,7 @@ add_library(sbr_core STATIC
   src/ConstructionQuantity.cpp
   src/ConstructionWall.cpp
   src/ConstructionNValue.cpp
+  src/ConstructionJointTable.cpp
   src/ConstructionWallBays.cpp
   src/Operations.cpp
   src/Arrangement.cpp
