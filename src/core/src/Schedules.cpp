@@ -5377,6 +5377,7 @@ Result<std::vector<draw::Sheet>> areaEvidenceSheets(const Document& document, do
   const auto project = projectOutline(document);
   if (const auto name = project.find("project_name"); name != project.end()) spec.title.project = name->second;
   spec.title.author = designerOnDrawings(document);  // docs/363
+  spec.labelPlacements = labelPlacementsOf(document);   // docs/392
   const auto advance = [&](const std::string& title) {
     spec.title.drawing = title;
     const auto number = sheets.size() + 1;
@@ -7087,6 +7088,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   draw::SheetSpec listSpec;
   listSpec.title = spec.title;
   listSpec.paper = spec.paper;
+  listSpec.labelPlacements = placements;  // docs/392: the list (a table) may be moved by hand too
   // docs/378: the list in pages on a fixed paper, each numbered as the list (01).
   const auto listPages = fixedPaper ? draw::fitTable(list, listSpec) : std::vector<draw::Table>{list};
   for (std::size_t k = listPages.size(); k-- > 0;) {

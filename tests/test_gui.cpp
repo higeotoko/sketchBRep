@@ -376,6 +376,7 @@ class GuiPhase1 : public QObject {
   void foundationMatDialogMakesSlabAndPassage();
   void timberInteriorSillsFromDialog();
   void drawingWordDraggedOnPreview();
+  void gridBubbleDraggedOnPreview();
   void structureInputsFromTheScreen();
   void drawingSetPaperChoice();
   void jointProductsFromTheScreen();
@@ -13418,6 +13419,69 @@ void GuiPhase1::drawingWordDraggedOnPreview() {
   QVERIFY(after.X() > before.X() + 1);  // to the right and up, as dragged
   QVERIFY(after.Y() > before.Y() + 1);
   // One undo step takes it back.
+  QVERIFY(m.undo());
+  QVERIFY(doc::labelPlacementsOf(m.document()).empty());
+}
+
+// docs/392 (U5): a grid bubble dragged on the preview of the foundation plan: the bubble (its circle too) goes where it
+// was dropped, kept in the project; one undo step takes it back.
+void GuiPhase1::gridBubbleDraggedOnPreview() {
+  Fixture f;
+  QVERIFY(f.setUp(1820, 1820));
+  auto& m = f.window.modeler();
+  const auto made = m.generateFrame(R"({"inputs":{"x_bays":4,"y_bays":4,"storeys":1}})");
+  QVERIFY2(made, made.error().c_str());
+  DrawingDialog dialog(m.document(), &f.window);
+  dialog.setLabelMover([&](const std::string& key, std::optional<std::pair<double, double>> offset) {
+    return m.setLabelPlacement(key, offset);
+  });
+  dialog.resize(1100, 720);
+  dialog.show();
+  QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+  auto* kind = dialog.findChild<QComboBox*>(QStringLiteral("drawingKind"));
+  const int foundation = kind->findText(QStringLiteral("基礎・土台伏図"));
+  QVERIFY(foundation >= 0);
+  kind->setCurrentIndex(foundation);
+  dialog.refreshNow();
+  QVERIFY2(dialog.sheet().has_value(), qPrintable(dialog.lastError()));
+  std::string key;
+  gp_Pnt2d before;
+  gp_Vec2d beforeOffset;
+  for (const draw::Item& i : dialog.sheet()->items)
+    if (i.labelKey.find("|grid|") != std::string::npos) {
+      key = i.labelKey;
+      before = i.points.front();
+      beforeOffset = gp_Vec2d(i.labelAnchor, i.points.front());
+      break;
+    }
+  QVERIFY(!key.empty());
+  const auto circles = [&](const gp_Pnt2d& at) {
+    int n = 0;
+    for (const draw::Item& i : dialog.sheet()->items)
+      n += i.kind == draw::Item::Kind::Arc && i.centre.Distance(at) < 1.0;
+    return n;
+  };
+  QCOMPARE(circles(before), 1);
+  auto* preview = dialog.findChild<QLabel*>(QStringLiteral("drawingPreview"));
+  const auto at = dialog.labelOnPreview(key);
+  QVERIFY(at.has_value());
+  const QPoint from = at->toPoint(), to = from + QPoint(-40, -30);  // left and up on the screen
+  QTest::mousePress(preview, Qt::LeftButton, {}, from);
+  QTest::mouseMove(preview, from + QPoint(-20, -15));
+  QTest::mouseMove(preview, to);
+  QTest::mouseRelease(preview, Qt::LeftButton, {}, to);
+  QVERIFY(doc::labelPlacementsOf(m.document()).count(key));
+  gp_Pnt2d after;
+  gp_Vec2d afterOffset;
+  for (const draw::Item& i : dialog.sheet()->items)
+    if (i.labelKey == key) {
+      after = i.points.front();
+      afterOffset = gp_Vec2d(i.labelAnchor, i.points.front());
+    }
+  // To the left and up, as dragged, from the point it names (the drawing may sit a little elsewhere on the paper now).
+  QVERIFY(afterOffset.X() < beforeOffset.X() - 1);
+  QVERIFY(afterOffset.Y() > beforeOffset.Y() + 1);
+  QCOMPARE(circles(after), 1);  // the circle went with its name
   QVERIFY(m.undo());
   QVERIFY(doc::labelPlacementsOf(m.document()).empty());
 }

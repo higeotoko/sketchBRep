@@ -886,7 +886,7 @@ void DrawingDialog::showPreview() {
     notes.prepend(tr("%1 横・1:%2").arg(QString::fromStdString(sheet_->paper)).arg(sheet_->scale));
     // docs/365: say so when there are words that can be moved.
     if (labelMover_ && std::any_of(sheet_->items.begin(), sheet_->items.end(), [](const draw::Item& i) { return !i.labelKey.empty(); }))
-      notes << tr("符号や室名などの字は、ドラッグで動かせます（右クリックで自動の位置に戻す）");
+      notes << tr("符号・室名・通り芯の記号・レベル・寸法の値・表の題名は、ドラッグで動かせます（右クリックで自動の位置に戻す）");
   }
   notes_->setText(notes.join(QStringLiteral("\n")));
   QImage image(preview_->size() * devicePixelRatioF(), QImage::Format_RGB32);

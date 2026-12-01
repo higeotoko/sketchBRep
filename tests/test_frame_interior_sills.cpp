@@ -390,3 +390,71 @@ TEST_F(FrameInteriorSills, MemberMarkMovedByHandStaysWhereItWasPut) {
   EXPECT_TRUE(doc::labelPlacementsOf(m.document()).empty());
   EXPECT_FALSE(call("set_label_position", {{"key", key}, {"offset", {1e6, 0}}}).value("ok", true));
 }
+
+// docs/392 (U5): a grid bubble, a level's name, a dimension's value and a table, each moved by hand on the drawing set:
+// there (the anchor plus the offset on paper), with the rest of its group (the bubble's circle, the level's height, the
+// table's rules), and back where they were made on undo.
+TEST_F(FrameInteriorSills, GridLevelDimensionAndTableMovedByHand) {
+  frame({{"x_bays", 8}});
+  const auto made = doc::drawingSet(m.document(), {});
+  ASSERT_TRUE(made) << made.error();
+  struct Found {
+    std::size_t sheet = 0;
+    std::string key;
+    gp_Pnt2d anchor, at;
+  };
+  std::map<std::string, Found> found;
+  for (std::size_t i = 0; i < made->sheets.size(); ++i)
+    for (const auto& item : made->sheets[i].items)
+      for (const char* kind : {"grid", "level", "dimension", "table"})
+        if (!item.labelKey.empty() && item.labelKey.find(std::string("|") + kind + "|") != std::string::npos &&
+            !found.count(kind))
+          found[kind] = {i, item.labelKey, item.labelAnchor, item.points.front()};
+  for (const char* kind : {"grid", "level", "dimension", "table"}) ASSERT_TRUE(found.count(kind)) << kind;
+  // The items of a sheet within `r` (sheet units) of a point.
+  const auto near = [](const draw::Sheet& sheet, const gp_Pnt2d& p, double r, draw::Item::Kind kind) {
+    int n = 0;
+    for (const auto& item : sheet.items) {
+      const gp_Pnt2d q = kind == draw::Item::Kind::Arc ? item.centre : item.points.empty() ? gp_Pnt2d(1e300, 0) : item.points.front();
+      if (item.kind == kind && q.Distance(p) < r) ++n;
+    }
+    return n;
+  };
+  for (const auto& [kind, f] : found) {
+    SCOPED_TRACE(kind);
+    const double s = made->sheets[f.sheet].scale;
+    const gp_Vec2d offset(gp_Vec2d(f.anchor, f.at).X() / s + 12.0, gp_Vec2d(f.anchor, f.at).Y() / s - 9.0);
+    ASSERT_TRUE(m.setLabelPlacement(f.key, std::make_pair(offset.X(), offset.Y())));
+    const auto moved = doc::drawingSet(m.document(), {});
+    ASSERT_TRUE(moved) << moved.error();
+    const draw::Sheet& sheet = moved->sheets[f.sheet];
+    const draw::Item* word = nullptr;
+    for (const auto& item : sheet.items)
+      if (item.labelKey == f.key) word = &item;
+    ASSERT_NE(word, nullptr);
+    // Where it was put from the point it names (the drawing as a whole may sit elsewhere on the paper now: the moved
+    // words change its extent).
+    const gp_Pnt2d expected = word->labelAnchor.Translated(offset * s);
+    EXPECT_LT(word->points.front().Distance(expected), 1e-6);
+    if (std::string(kind) == "grid")  // the circle went with its name
+      EXPECT_EQ(near(sheet, expected, 1.0, draw::Item::Kind::Arc), 1);
+    if (std::string(kind) == "table")  // the rules went with the title
+      EXPECT_GT(near(sheet, expected, 20.0 * s, draw::Item::Kind::Line), 0);
+    if (std::string(kind) != "table") {  // a leader to the moved words (grid: the bubble's rim)
+      bool leader = false;
+      for (const auto& item : sheet.items)
+        leader = leader || ((item.pen == draw::Pen::Text || item.pen == draw::Pen::Grid) &&
+                            item.kind == draw::Item::Kind::Line && item.points.size() == 2 &&
+                            item.points[1].Distance(expected) < 6.0 * s);
+      EXPECT_TRUE(leader);
+    }
+    ASSERT_TRUE(m.undo());
+    const auto back = doc::drawingSet(m.document(), {});
+    ASSERT_TRUE(back);
+    for (const auto& item : back->sheets[f.sheet].items)
+      if (item.labelKey == f.key) {
+        EXPECT_LT(item.points.front().Distance(f.at), 1e-6);
+        EXPECT_LT(item.labelAnchor.Distance(f.anchor), 1e-6);
+      }
+  }
+}

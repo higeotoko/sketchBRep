@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <optional>
 #include <utility>
 
 #include "sbr/draw/Drawing.h"
@@ -144,6 +145,31 @@ void translate(Item& i, double dx, double dy) {
   }
   i.centre.SetCoord(i.centre.X() + dx, i.centre.Y() + dy);
   i.labelAnchor.SetCoord(i.labelAnchor.X() + dx, i.labelAnchor.Y() + dy);  // docs/365
+}
+
+// docs/392 (U5): words drawn as a group (items[first, last)) that the person may move by hand: items[word] is the one
+// they grab, named by `key`; `anchor` the point its place is kept from (sheet units). Moved (in `placed`, paper mm from
+// the anchor): the whole group goes so that the word is there; returns how far it went (none: where it was made).
+std::optional<gp_Vec2d> movableGroup(std::vector<Item>& items, std::size_t first, std::size_t last, std::size_t word,
+                                     const std::string& key, const gp_Pnt2d& anchor,
+                                     const std::map<std::string, gp_Vec2d>& placed, double scale) {
+  if (word >= items.size() || items[word].points.empty()) return std::nullopt;
+  items[word].labelKey = key;
+  items[word].labelAnchor = anchor;
+  const auto it = placed.find(key);
+  if (it == placed.end()) return std::nullopt;
+  const gp_Vec2d delta(items[word].points.front(), anchor.Translated(it->second * scale));
+  for (std::size_t i = first; i < last && i < items.size(); ++i) translate(items[i], delta.X(), delta.Y());
+  items[word].labelAnchor = anchor;
+  return delta;
+}
+
+// The point of a word's box nearest to `from` (for a leader to a word moved by hand).
+gp_Pnt2d nearestOnWord(const Item& word, const gp_Pnt2d& from, double scale) {
+  Box box;
+  extentOf(word, scale, box);
+  if (box.empty()) return word.points.empty() ? from : word.points.front();
+  return gp_Pnt2d(std::clamp(from.X(), box.x0, box.x1), std::clamp(from.Y(), box.y0, box.y1));
 }
 
 // A dimension: extension lines, the dimension line with ticks, the value.
@@ -660,8 +686,18 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     items.push_back(line(Pen::Grid, e0, e1));
     const gp_Vec2d away(e1, e0);
     const gp_Pnt2d c(e0.XY() + away.Normalized().XY() * bubble);
+    const std::size_t bubbleFirst = items.size();
     items.push_back(circle(Pen::GridLabel, c, bubble));
     items.push_back(text(Pen::GridLabel, c, g.name, 2.5, 1, 1));
+    // docs/392 (U5): the bubble (its circle and name) moved by hand; a thin line from the grid line's end to its rim.
+    if (const auto moved = movableGroup(items, bubbleFirst, items.size(), items.size() - 1,
+                                        labelKey(view.spec.title, "grid", g.name, c), c, spec.labelPlacements, s)) {
+      const gp_Pnt2d centre = c.Translated(*moved);
+      if (centre.Distance(e0) > bubble + 1e-9) {
+        const gp_Vec2d toEnd(centre, e0);
+        items.push_back(line(Pen::Grid, e0, centre.Translated(toEnd.Normalized() * bubble)));
+      }
+    }
     const double coord = byLeft ? g.point.Y() : g.point.X();
     spans[byLeft ? 1 : 0].push_back({coord, g.name});
     if (byLeft) gridLeft = std::min(gridLeft, e0.X());
@@ -786,10 +822,18 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       items.push_back(std::move(triangle));
     }
     const double textAt = column + mark + 0.8 * s;
-    if (label > l.v + 1e-9 || at < column - 1e-9)  // the leader from the triangle to its name
-      items.push_back(line(Pen::Text, gp_Pnt2d(at + mark, l.v + 0.9 * mark), gp_Pnt2d(textAt - 0.4 * s, label + 0.4 * s)));
-    items.push_back(text(Pen::Level, gp_Pnt2d(textAt, label + 1.0 * s), l.name, 3.5, 0, 0));
+    // docs/392 (U5): the name and the height move together by hand, a leader from the triangle to the name.
+    const gp_Pnt2d nameAt(textAt, label + 1.0 * s);
+    const gp_Pnt2d tip(at + mark, l.v + 0.9 * mark);
+    const std::string levelKey = labelKey(view.spec.title, "level", l.name, nameAt);
+    const bool byHand = spec.labelPlacements.count(levelKey) > 0;
+    if (!byHand && (label > l.v + 1e-9 || at < column - 1e-9))  // the leader from the triangle to its name
+      items.push_back(line(Pen::Text, tip, gp_Pnt2d(textAt - 0.4 * s, label + 0.4 * s)));
+    const std::size_t wordsFirst = items.size();
+    items.push_back(text(Pen::Level, nameAt, l.name, 3.5, 0, 0));
     items.push_back(text(Pen::Level, gp_Pnt2d(textAt, label - 1.0 * s), h, 2.5, 0, 2 /*top*/));
+    if (movableGroup(items, wordsFirst, items.size(), wordsFirst, levelKey, nameAt, spec.labelPlacements, s))
+      items.push_back(line(Pen::Text, tip, nearestOnWord(items[wordsFirst], tip, s)));
     previousV = l.v;
     previousAt = at;
     previousLabel = label;
@@ -803,10 +847,13 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     return pen == Pen::Grid || pen == Pen::Level || pen == Pen::Hidden || pen == Pen::Text || pen == Pen::FireLimit3 ||
            pen == Pen::FireLimit5 || pen == Pen::HeightLimit || pen == Pen::HeightReview;
   };
+  // docs/392 (U5): each dimension's value (its index) and the middle of its line, to move by hand after the loop.
+  std::vector<std::pair<std::size_t, gp_Pnt2d>> dimensionValues;
   for (const DimensionMark& d : view.dimensions) {
     const std::size_t first = items.size();
     dimension(items, d.a, d.b, d.offset, d.text, s);
     if (items.size() == first || items.back().kind != Item::Kind::Text || items.back().points.empty()) continue;
+    dimensionValues.push_back({items.size() - 1, gp_Pnt2d((d.a.XY() + d.b.XY()) / 2 + d.offset.XY())});
     std::vector<Item> others, dimensions;
     for (std::size_t i = 0; i < first; ++i) {
       if (items[i].kind == Item::Kind::Text) others.push_back(items[i]);
@@ -834,6 +881,13 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       if (textIsClear(value, others, s, 0.3)) break;
       value.points.front() = original;
     }
+  }
+  // docs/392 (U5): a value moved by hand: there, with a leader from the middle of its line when it left the line.
+  for (const auto& [index, middle] : dimensionValues) {
+    const std::string key = labelKey(view.spec.title, "dimension", items[index].text, middle);
+    if (!movableGroup(items, index, index + 1, index, key, middle, spec.labelPlacements, s)) continue;
+    const gp_Pnt2d near = nearestOnWord(items[index], middle, s);
+    if (near.Distance(middle) > 1.5 * s) items.push_back(line(Pen::Text, middle, near));
   }
 
   // Keep labels legible in paper units. Try alternate leader positions
@@ -1253,9 +1307,13 @@ Table withWrappedNotes(const Table& table, double minimum = 250.0) {
 }
 
 // The table drawn with its top left corner at (left, top) on paper (mm), into sheet units.
-void drawTable(const Table& table, const TableSize& size, double left, double top, double s, std::vector<Item>& items) {
+// docs/392 (U5): `placed`: the person may move the whole table by its title (labelKey kind "table").
+void drawTable(const Table& table, const TableSize& size, double left, double top, double s, std::vector<Item>& items,
+               const std::map<std::string, gp_Vec2d>& placed = {}) {
   auto P = [&](double x, double y) { return gp_Pnt2d(x * s, y * s); };
-  items.push_back(text(Pen::Text, P(left, top - kTableTitleH / 2), table.title, 5.0, 0, 1));
+  const std::size_t first = items.size();
+  const gp_Pnt2d titleAt = P(left, top - kTableTitleH / 2);
+  items.push_back(text(Pen::Text, titleAt, table.title, 5.0, 0, 1));
   const double gridTop = top - kTableTitleH;
   const std::size_t lines = table.rows.size() + 1;
   // Rules: across under the title, under the headings (heavier), under each row; and the columns.
@@ -1280,6 +1338,7 @@ void drawTable(const Table& table, const TableSize& size, double left, double to
   for (std::size_t r = 0; r < table.rows.size(); ++r) row(r + 1, table.rows[r]);
   for (std::size_t n = 0; n < table.notes.size(); ++n)
     items.push_back(text(Pen::Text, P(left, gridTop - kRowH * lines - kNoteH * (n + 0.8)), table.notes[n], 2.5, 0, 1));
+  movableGroup(items, first, items.size(), first, labelKey(table.title, "table", table.title, titleAt), titleAt, placed, s);
 }
 }  // namespace
 
@@ -1327,7 +1386,7 @@ Result<Sheet> tableSheet(const Table& given, const SheetSpec& spec) {
   double ax0, ay0, ax1, ay1;
   area(*paper, ax0, ay0, ax1, ay1);
   std::vector<Item> items;
-  drawTable(table, size, ax0 + kPad, ay1 - kPad, s, items);
+  drawTable(table, size, ax0 + kPad, ay1 - kPad, s, items, spec.labelPlacements);
   if (spec.frame) frameAndTitle(items, paper, spec, table.title, s);
   sheet.items = std::move(items);
   return sheet;
@@ -1584,7 +1643,7 @@ Result<Sheet> layoutSheetWithTables(const View& view, const std::vector<Table>& 
   // The tables to its right, or under it.
   double tx = below ? left : left + dW + gap, ty = below ? top - dH - gap : top;
   for (std::size_t k = 0; k < tables.size(); ++k) {
-    drawTable(tables[k], sizes[k], tx, ty, s, items);
+    drawTable(tables[k], sizes[k], tx, ty, s, items, spec.labelPlacements);
     ty -= sizes[k].h + gap;
   }
   sheet.hatchPatterns = view.hatchPatterns;  // docs/326

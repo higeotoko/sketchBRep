@@ -5372,8 +5372,9 @@ const std::vector<CommandDef>& commands() {
          return json{{"sheets", sheets}, {"total", total}};
        }},
       {"drawing_labels",
-       "docs/365 (U4): the words on the drawing set that can be moved by hand (members' marks, bracing and opening "
-       "marks, the N値 joints' marks, rooms' names on bracing plans), per sheet: 'key' (for set_label_position), the "
+       "docs/365 (U4), 392 (U5): the words on the drawing set that can be moved by hand (members' marks, bracing and "
+       "opening marks, the N値 joints' marks, rooms' names on bracing plans; grid bubbles, levels' names with their "
+       "heights, dimensions' values, and tables by their titles), per sheet: 'key' (for set_label_position), the "
        "words, where they are and the point they name (paper mm from the lower left), 'offset' (where they are from that "
        "point, paper mm) and 'moved' (true: placed by hand, false: placed automatically). 'sheet': only that one (number "
        "such as A-35, 1-based index, or name). Read only.",
