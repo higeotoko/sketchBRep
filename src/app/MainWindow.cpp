@@ -1236,6 +1236,10 @@ void MainWindow::buildUi() {
                 if (finish.ratioPart == word) return;
                 finish.ratioPart = word;
               }
+              else if (key == QStringLiteral("kind")) {  // A3-5 (docs/lanes/energy2.md): empty: guessed from the name again
+                if (finish.kind == word) return;
+                finish.kind = word;
+              }
               else return;
               const Status s = modeler_.setRoomFinish(id, finish);
               if (!s) reportError(tr("仕上げを変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
@@ -10259,6 +10263,23 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   form->addRow(tr("日射熱取得率 η"), eta);
   form->addRow(tr("ガラスの η"), glassEta);
   form->addRow(tr("付属部材"), shading);
+  // A3-3 (docs/lanes/energy2.md): ひさし、軒等 is read from the model, not given: what it finds over this opening.
+  {
+    QString found = tr("（外壁の窓だけ）");
+    for (const doc::OverhangCheck& c : doc::overhangChecks(modeler_.document()))
+      if (c.host == host && static_cast<int>(c.index) == index) {
+        found = QString::fromStdString(doc::overhangText(c));
+        if (!c.over.empty() && c.verdict != "none") found += tr("：%1").arg(QString::fromStdString(c.over));
+        if (!c.problem.empty()) found += tr("（%1）").arg(QString::fromStdString(c.problem));
+      }
+    auto* eave = new QLabel(found);
+    eave->setObjectName(QStringLiteral("openingOverhang"));
+    eave->setWordWrap(true);
+    eave->setToolTip(tr("告示第266号 1(3)ロ ニ：外壁からの出 D が、その下端から開口部の下端までの高さ H の 0.3 倍以上の"
+                        "ひさし・軒等。モデルの屋根の軒・庇・バルコニーなどから、窓の幅の両端・1/4・中央で測ります。"
+                        "庇を足す・軒の出を変えると変わります"));
+    form->addRow(tr("ひさし・軒等（形から）"), eave);
+  }
   form->addRow(tr("ガラス"), glass);
   form->addRow(tr("資料"), source);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);

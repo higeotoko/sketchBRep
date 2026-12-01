@@ -70,6 +70,7 @@ add_executable(sbr_core_tests
   test_drawing.cpp
   test_ground_zones.cpp
   test_ventilation_basis.cpp
+  test_energy_shading_rooms.cpp
   test_example_f.cpp
   test_closing_faces.cpp
   test_follow_me.cpp
@@ -161,6 +162,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_stl_gui_tests PRIVATE sbr_ui Qt6::Test)
   add_test(NAME gui_stl_export COMMAND sbr_stl_gui_tests)
   set_tests_properties(gui_stl_export PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_energy_shading_rooms_gui_tests test_energy_shading_rooms_gui.cpp)  # A3-3, A3-5 (docs/lanes/energy2.md)
+  set_target_properties(sbr_energy_shading_rooms_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_energy_shading_rooms_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_energy_shading_rooms COMMAND sbr_energy_shading_rooms_gui_tests)
+  set_tests_properties(gui_energy_shading_rooms PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_ventilation_basis_gui_tests test_ventilation_basis_gui.cpp)  # A2-3 (docs/lanes/vent.md)
   set_target_properties(sbr_ventilation_basis_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_ventilation_basis_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

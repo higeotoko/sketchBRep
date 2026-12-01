@@ -3205,6 +3205,27 @@ const std::vector<CommandDef>& commands() {
          }
          return json{{"openings", std::move(rows)}};
        }},
+      {"overhang_checks",
+       "docs/lanes/energy2.md (A3-3): ひさし、軒等 of the energy 仕様基準 (告示第266号 1(3)ロ ニ: an overhang sun shade whose depth "
+       "out from the outer wall D is at least 0.3 times the height H from its lower end to the opening's lower end), "
+       "worked out from the model for each window and plain opening of an outer wall: at its ends, quarters and middle "
+       "the lowest part of the building above it (eave, canopy, balcony...), how far out it covers (D, mm) and the "
+       "height of its underside there above the opening's bottom (H, mm). verdict: meets (every point D>=0.3H), "
+       "partial (only part of the width; the notice does not say how much must be covered: to be checked), short, "
+       "none, unknown (see problem). The worst point's depth_mm / height_mm / over are given. Read only; the opening "
+       "specification table (開口部仕様表 beside the insulation drawings of the drawing set) uses it.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) {
+         json rows = json::array();
+         for (const auto& c : doc::overhangChecks(m.document())) {
+           json row{{"host", c.host}, {"opening", c.openingId}, {"index", c.index}, {"mark", c.mark}, {"verdict", c.verdict},
+                    {"depth_mm", c.depth}, {"height_mm", c.height}, {"points", c.points}, {"covered", c.covered},
+                    {"meeting", c.meeting}, {"over", c.over}, {"text", doc::overhangText(c)}};
+           if (!c.problem.empty()) row["problem"] = c.problem;
+           rows.push_back(std::move(row));
+         }
+         return json{{"openings", std::move(rows)}};
+       }},
       {"apply_daylight_factors",
        "docs/205: give the openings the daylight factors daylight_factor_estimates works out, with their basis "
        "('openings': opening ids, all that can be worked out when omitted). Their areas for ventilation stay. One "
@@ -3562,11 +3583,15 @@ const std::vector<CommandDef>& commands() {
        "for level; null takes it away); the plans then write (FL±0) / (FL-180) under the room's name. 'use_code' and "
        "'use_name' (docs/324): for a building of more than one use, the room's 用途の区分 (the form's five digits, e.g. "
        "08010) and 具体的な用途の名称, both or neither (empty strings take them away); 第五面 7.用途別床面積 sums the rooms "
-       "per use and gives the rest of the storey to the outline's main use. One undo step.",
+       "per use and gives the rest of the storey to the outline's main use. 'kind' (docs/lanes/energy2.md): what kind of room it is, "
+       "for the energy rules (告示第266号 2 ただし書き: 浴室等・台所・洗面所; 2(4): 非居室): bath (浴室), washroom "
+       "(洗面所・脱衣室), kitchen (台所), toilet (便所), living (居間・食堂), bedroom (寝室・個室), entrance (玄関), hall "
+       "(廊下・ホール・階段), storage (収納・納戸), other_habitable (その他の居室), other (その他の室); an empty string goes "
+       "back to guessing it from the name and use (room_schedule gives kind and kind_given). One undo step.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "use": {"type": "string"}, "floor": {"type": "string"},
                "wall": {"type": "string"}, "ceiling": {"type": "string"}, "ceiling_height": {"type": "number"},
                "ratio_part": {"type": "string"}, "floor_offset": {"type": ["number", "null"]},
-               "use_code": {"type": "string"}, "use_name": {"type": "string"}},
+               "use_code": {"type": "string"}, "use_name": {"type": "string"}, "kind": {"type": "string"}},
                "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          const doc::Object* marker = m.document().find(text(a, "id"));
@@ -3580,6 +3605,7 @@ const std::vector<CommandDef>& commands() {
          if (a.contains("ratio_part")) finish.ratioPart = text(a, "ratio_part");
          if (a.contains("use_code")) finish.useCode = text(a, "use_code");  // docs/324
          if (a.contains("use_name")) finish.useName = text(a, "use_name");
+         if (a.contains("kind")) finish.kind = text(a, "kind");  // docs/lanes/energy2.md
          if (a.contains("floor_offset")) {  // docs/321
            if (a.at("floor_offset").is_null()) finish.floorOffset.reset();
            else finish.floorOffset = number(a, "floor_offset");
@@ -3588,7 +3614,7 @@ const std::vector<CommandDef>& commands() {
          return json{{"id", text(a, "id")}, {"use", finish.use}, {"floor", finish.floor}, {"wall", finish.wall},
                      {"ceiling", finish.ceiling}, {"ceiling_height", finish.ceilingHeight}, {"ratio_part", finish.ratioPart},
                      {"floor_offset", finish.floorOffset ? json(*finish.floorOffset) : json()},
-                     {"use_code", finish.useCode}, {"use_name", finish.useName}};
+                     {"use_code", finish.useCode}, {"use_name", finish.useName}, {"kind", finish.kind}};
        }},
       {"make_ceilings",
        "Ceilings as boards (docs/123): for each room ('rooms': ids; default all) with a ceiling height "
@@ -3613,7 +3639,8 @@ const std::vector<CommandDef>& commands() {
          for (const auto& r : s.rows) {
            json row{{"id", r.id}, {"name", r.name}, {"level", r.level}, {"closed", r.closed}, {"counted", r.counted},
                     {"problem", r.problem}, {"tag", doc::roomTagText(r)}, {"use", r.use}, {"floor", r.floor},
-                    {"wall", r.wall}, {"ceiling", r.ceiling}, {"ceiling_height", r.ceilingHeight}};
+                    {"wall", r.wall}, {"ceiling", r.ceiling}, {"ceiling_height", r.ceilingHeight},
+                    {"kind", r.kind}, {"kind_given", r.kindGiven}};  // A3-5 (docs/lanes/energy2.md)
            if (r.closed) {
              row["area_centre"] = r.centreArea / 1e6;
              row["area_inner"] = r.innerKnown ? json(r.innerArea / 1e6) : json(nullptr);
@@ -5683,6 +5710,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       name == "list_openings" || name == "list_materials" || name == "material_at" ||
       name == "placement_parameters" || name == "list_sections" || name == "get_construction_guide" ||
       name == "get_sun" || name == "get_site_ground_status" || name == "room_opening_inputs" || name == "permit_checks" || name == "permit_intake_review" || name == "ground_level_table" || name == "structural_material_table" || name == "foundation_ground_table" || name == "column_table" || name == "height_study" || name == "interior_area_table" || name == "structural_spec_table" || name == "specification_table" || name == "joint_hardware_table" || name == "used_hardware_table" || name == "interior_material_table" || name == "check_drawing_set" || name == "project_outline" || name == "daylight_factor_estimates" ||
+      name == "overhang_checks" ||  // docs/lanes/energy2.md
       name == "fire_compartment_review" || name == "fire_spread_review" || name == "site_height_conditions" || name == "yokohama_height_district_at" || name == "compare_yokohama_height_district" ||
       name == "neighbor_height_at" || name == "north_height_at" || name == "compare_north_height" || name == "compare_neighbor_height" || name == "road_height_datum" || name == "road_height_table_values" || name == "measure_road_building_setback" || name == "compare_road_height_plane" || name == "check_frame" || name == "take_off" || name == "check_wall_quantity" || name == "list_wall_bays" || name == "check_foundation" || name == "check_foundation_supports" || name == "check_structure" || name == "structure_assist") {
     return E::Read;

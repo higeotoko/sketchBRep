@@ -101,11 +101,28 @@ struct RoomFinish {
   // docs/324: the room's use for 第五面 7.用途別床面積 of a building of more than one use: the code of the
   // form's 用途の区分 (e.g. 08010) and its 具体的な用途の名称; empty: the outline's main use.
   std::string useCode, useName;
+  // A3-5 (docs/lanes/energy2.md): what kind of room it is, a code of roomKinds() (bath, kitchen, washroom, ...), as the
+  // person gives it; empty: guessed from its name and use (roomKindOf).
+  std::string kind;
   bool empty() const {
     return use.empty() && floor.empty() && wall.empty() && ceiling.empty() && ceilingHeight <= 0.0 && ratioPart.empty() &&
-           !floorOffset && useCode.empty() && useName.empty();
+           !floorOffset && useCode.empty() && useName.empty() && kind.empty();
   }
 };
+// A3-5 (docs/lanes/energy2.md): the kinds of room the rules look at, e.g. 告示第266号 2 ただし書き (浴室等・台所・洗面所)
+// and 2(4) (照明: 非居室). `words`: what a room's name or use may contain for its kind to be guessed (the
+// first kind with a word found wins, in this order). `habitable`: a 居室 for the energy rules' lighting.
+struct RoomKind {
+  const char* code;
+  const char* label;  // Japanese
+  bool wet;           // 浴室等・台所・洗面所 (告示第266号 2 ただし書き)
+  bool habitable;
+  std::vector<const char*> words;
+};
+const std::vector<RoomKind>& roomKinds();
+const RoomKind* findRoomKind(const std::string& code);
+// The kind guessed from a room's name and use ("" when no word is found).
+std::string guessRoomKind(const std::string& name, const std::string& use);
 // The parts of a building whose floor area is left out of the total the floor area ratio (容積率)
 // is worked out from (docs/162). `share`: at most this share of the total of every storey's floor
 // area is left out (0: all of it). As read on e-Gov on 2026-11-17: Building Standards Act

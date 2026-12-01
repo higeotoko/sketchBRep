@@ -878,6 +878,23 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         };
         word(tr("用途"), "use", finish.use, tr("例：居間"));
         {
+          // A3-5 (docs/lanes/energy2.md): the room's kind for the energy rules; by default guessed from its name and use.
+          auto* kind = new QComboBox;
+          kind->setObjectName(QStringLiteral("roomKind"));
+          const std::string guessed = doc::guessRoomKind(room.name, finish.use);
+          const doc::RoomKind* guess = doc::findRoomKind(guessed);
+          kind->addItem(guess ? tr("名前から：%1").arg(QString::fromUtf8(guess->label)) : tr("名前から：決まらない"), QString());
+          for (const doc::RoomKind& k : doc::roomKinds()) kind->addItem(QString::fromUtf8(k.label), QString::fromLatin1(k.code));
+          kind->setCurrentIndex(std::max(0, kind->findData(QString::fromStdString(finish.kind))));
+          kind->setToolTip(tr("省エネの基準が見る室の種類です。浴室・台所・洗面所が一つも無い住戸には給湯の基準を当てはめません"
+                              "（告示第266号 2 ただし書き）。照明の基準は非居室を見ます。ふだんは室の名前・用途から推します"));
+          kind->setEnabled(!o->locked);
+          connect(kind, qOverload<int>(&QComboBox::activated), this, [this, id, kind](int) {
+            emit roomFinishEdited(id, QStringLiteral("kind"), kind->currentData().toString(), 0.0);
+          });
+          form_->addRow(tr("室の種類"), kind);
+        }
+        {
           // docs/162: a part left out of the floor area the floor area ratio is worked out from.
           auto* part = new QComboBox;
           part->setObjectName(QStringLiteral("roomRatioPart"));

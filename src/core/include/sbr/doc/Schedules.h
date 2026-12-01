@@ -89,6 +89,10 @@ struct RoomRow {
   double ceilingHeight = 0.0;              // 0: not given
   std::optional<double> floorOffset;       // docs/321: from the storey's FL (mm), empty: not given
   std::string useCode, useName;            // docs/324: the room's 用途の区分 and its name, empty: the main use
+  // A3-5 (docs/lanes/energy2.md): its kind (a code of roomKinds()), given or else guessed from its name and use (empty:
+  // neither); kindGiven: given by the person.
+  std::string kind;
+  bool kindGiven = false;
   std::string ratioPart;                   // docs/162: a code of floorRatioParts(), or empty
   std::string daylightKind;  // docs/203: dwelling / other / none / empty (Modeler::setRoomDaylight)
   std::string ventilation;   // window / equipment / empty
@@ -173,6 +177,30 @@ struct DaylightFactorEstimate {
   std::string problem;
 };
 std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& document);
+
+// A3-3 (docs/lanes/energy2.md): ひさし、軒等 of 告示第266号 1(3)ロ (read 2026-12-01: an overhang sun shade whose depth
+// out from the outer wall is at least 0.3 times the height from its lower end to the opening's lower end),
+// worked out from the model for each opening of an outer wall. Outwards as for the daylight factor (the
+// side where a level ray meets no other wall). At points across the opening's width (its ends, quarters
+// and middle) a vertical ray just outside the wall face finds the lowest part of the building above the
+// opening's top (an eave of a roof, a canopy, a balcony, a floor...); moving out from the face, D is how
+// far it goes on being covered and H the height of the covering's underside at that end above the
+// opening's bottom. The notice does not say how much of the width must be covered: a width covered only
+// in part is "partial" (to be checked).
+struct OverhangCheck {
+  ObjectId host;
+  std::string openingId, mark;
+  std::size_t index = 0;
+  std::string verdict;      // meets / partial / short / none / unknown (see problem)
+  double depth = 0.0;       // D (mm) at the point across the width that does worst (0: none)
+  double height = 0.0;      // H (mm) there
+  int points = 0, covered = 0, meeting = 0;  // points looked at, covered, covered with D >= 0.3 H
+  std::string over;         // the name of the part covering it (at the worst point)
+  std::string problem;
+};
+std::vector<OverhangCheck> overhangChecks(const Document& document);
+// A short Japanese phrase for one check, e.g. "ひさし・軒等 D=600≧0.3×H=1500".
+std::string overhangText(const OverhangCheck& check);
 class Modeler;
 // Gives the openings (`openings`: opening ids, all that can be worked out when empty) the factors
 // worked out, with their basis, in one undo step; their areas for ventilation stay. Returns how
