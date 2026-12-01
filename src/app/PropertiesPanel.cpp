@@ -489,6 +489,53 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         }
         form_->addRow(tr("ほかの屋根との取り合い"), line);
       }
+      {
+        // C1-1: the flashing where the roof ends against walls (雨押さえ).
+        auto* line = new QWidget;
+        auto* box = new QHBoxLayout(line);
+        box->setContentsMargins(0, 0, 0, 0);
+        if (!roof->flashing) {
+          auto* flash = new QPushButton(tr("雨押さえを付ける"));
+          flash->setObjectName(QStringLiteral("roofFlash"));
+          flash->setToolTip(tr("屋根が高い壁に当たって終わる所（「壁に付く辺」と、上の階を囲む穴のまわり）に、雨押さえの板金を付けます。"
+                               "屋根面にかかる幅 150・壁際の立上り 120 で作り、付けた後にここで直せます。"
+                               "屋根を変える・動かすと付いて来ます（Ctrl+Z で戻せます）"));
+          flash->setEnabled(!o->locked);
+          connect(flash, &QPushButton::clicked, this, [this, id] { emit roofEdited(id, QStringLiteral("flash_roof"), 0.0, QString()); });
+          box->addWidget(flash);
+        } else {
+          auto* length = new QLabel(tr("%1 m").arg(roof->flashing->length / 1000.0, 0, 'f', 2));
+          length->setObjectName(QStringLiteral("roofFlashingLength"));
+          length->setToolTip(tr("雨押さえの長さ（屋根の上の端に沿って。流れに沿う所は斜めの長さ）：水上側 %1 m、流れ方向 %2 m")
+                                 .arg(roof->flashing->levelLength / 1000.0, 0, 'f', 2)
+                                 .arg((roof->flashing->length - roof->flashing->levelLength) / 1000.0, 0, 'f', 2));
+          box->addWidget(length);
+          auto size = [&](const QString& label, const char* key, double value, const QString& tip) {
+            auto* spin = lengthSpin(value);
+            spin->setRange(10, 1000);
+            spin->setValue(value);
+            spin->setObjectName(QStringLiteral("roofFlashing_") + QLatin1String(key));
+            spin->setToolTip(tip);
+            spin->setEnabled(!o->locked);
+            const QString k = QStringLiteral("flashing_") + QLatin1String(key);
+            const double initial = spin->value();
+            connect(spin, &QDoubleSpinBox::editingFinished, this, [this, id, spin, k, initial] {
+              if (std::abs(spin->value() - initial) > 1e-9) emit roofEdited(id, k, spin->value(), QString());
+            });
+            box->addWidget(new QLabel(label));
+            box->addWidget(spin);
+          };
+          size(tr("立上り"), "rise", roof->flashing->rise, tr("壁際の立上り（屋根の上の面から、まっすぐ上に測った高さ）"));
+          size(tr("幅"), "width", roof->flashing->width, tr("屋根面にかかる幅（壁の線から、水平に測った幅）"));
+          auto* remove = new QPushButton(tr("外す"));
+          remove->setObjectName(QStringLiteral("roofRemoveFlashing"));
+          remove->setToolTip(tr("この屋根の雨押さえを無くします（雨押さえを選んで消しても同じです）"));
+          remove->setEnabled(!o->locked);
+          connect(remove, &QPushButton::clicked, this, [this, id] { emit roofEdited(id, QStringLiteral("remove_flashing"), 0.0, QString()); });
+          box->addWidget(remove);
+        }
+        form_->addRow(tr("雨押さえ"), line);
+      }
       addTypeRow(this, form_, modeler, *o, tr("勾配・厚さ・軒の出・けらばの出"));
       auto row = [&](const QString& label, const QString& text, const char* name) {
         auto* value = new QLabel(text);

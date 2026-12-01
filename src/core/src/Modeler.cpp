@@ -3,6 +3,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/geom/RoofCut.h"
+#include "sbr/geom/RoofFlashing.h"
 #include "sbr/geom/RoofJoin.h"
 #include "sbr/geom/RoomRegions.h"
 
@@ -9620,8 +9621,89 @@ Status rejoinRoofs(const Document& document, ChangeSet& changes, const RegenCont
   return Status::success();
 }
 
+// --- the flashing at a roof's sides against walls (C1-1, docs/lanes/roof.md: 雨押さえ) ----------
+// An object of its own (kind roof_flashing) that names its roof (attribute flashing_of) and keeps
+// its sizes (flashing_spec: "[rise, width]"); its shape lies on the roof as the roof stands, in the
+// roof's own coordinates, placed where the roof is. Made again when the roof changes or moves;
+// gone with the roof, or when the roof has no side against a wall any more.
+constexpr const char* kFlashingOf = "flashing_of";
+constexpr const char* kFlashingSpec = "flashing_spec";
+constexpr const char* kFlashingLength = "flashing_length";  // "[all, level]" (mm): along the roof's edge at the walls
+
+// A pair of numbers kept as text ("[a, b]").
+std::optional<std::pair<double, double>> numberPair(const std::string& text) {
+  try {
+    const nlohmann::json j = nlohmann::json::parse(text);
+    return std::make_pair(j.at(0).get<double>(), j.at(1).get<double>());
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
+}
+
+geom::RoofFlashingSpec flashingSpecOf(const Object& o) {
+  geom::RoofFlashingSpec spec;
+  if (const auto pair = numberPair(attributeText(o, kFlashingSpec))) {
+    spec.rise = pair->first;
+    spec.width = pair->second;
+  }
+  return spec;
+}
+
+std::pair<double, double> flashingLengthOf(const Object& o) {
+  return numberPair(attributeText(o, kFlashingLength)).value_or(std::make_pair(0.0, 0.0));
+}
+
+// `flashing` shaped for `roof` as it is now (its sizes read from `flashing`). `noRoof`: the
+// reason is that `roof` is not a roof whose sizes can be read (not that it has nowhere to flash).
+Status shapeFlashing(const Document& document, const Object& roof, Object& flashing, const RegenContext& context, bool* noRoof = nullptr) {
+  const auto stored = storedRoofOf(document, &roof);
+  if (noRoof) *noRoof = !stored;
+  if (!stored) return stored.status();
+  const geom::RoofFlashingSpec spec = flashingSpecOf(flashing);
+  const auto made = geom::makeRoofFlashing(stored->first, std::get<ImportedShape>(roof.recipe.base).shape, spec);
+  if (!made) return made.status();
+  flashing.parent = roof.parent;
+  flashing.transform = roof.transform;
+  flashing.recipe = Recipe{};
+  flashing.recipe.base = ImportedShape{made->solid, "roof_flashing"};
+  flashing.attributes["kind"] = "roof_flashing";
+  flashing.attributes[kFlashingOf] = roof.id;
+  flashing.attributes[kFlashingSpec] = nlohmann::json::array({spec.rise, spec.width}).dump();
+  flashing.attributes[kFlashingLength] = nlohmann::json::array({made->length, made->levelLength}).dump();
+  flashing.faceMaterials.clear();
+  flashing.hiddenEdges.clear();
+  return rebuild(flashing, context);
+}
+
+// The flashings of roofs that changed in `changes` (and flashings moved or changed themselves)
+// are made again; those whose roof is gone, or has no side against a wall any more, go too.
+void reflashRoofs(const Document& document, ChangeSet& changes, const RegenContext& context) {
+  std::vector<ObjectId> ids;
+  for (const Object& o : document.objects())
+    if (o.attributes.count(kFlashingOf) && !changes.erased(o.id)) ids.push_back(o.id);
+  for (const ObjectId& id : ids) {
+    const Object* flashingNow = changes.pending(id);
+    const Object& current = flashingNow ? *flashingNow : *document.find(id);
+    const auto named = current.attributes.find(kFlashingOf);
+    if (named == current.attributes.end()) continue;  // made an ordinary object in this step
+    const ObjectId roofId = named->second;
+    if (changes.erased(roofId) || !document.find(roofId)) {
+      if (!flashingNow && !current.locked) changes.erase(id);
+      continue;
+    }
+    const Object* roofNow = changes.pending(roofId);
+    if (!roofNow && !flashingNow) continue;  // neither changed
+    if (current.locked) continue;
+    Object flashing = current;
+    bool noRoof = false;
+    if (shapeFlashing(document, roofNow ? *roofNow : *document.find(roofId), flashing, context, &noRoof)) changes.modify(flashing);
+    else if (!noRoof && !flashingNow) changes.erase(id);  // nowhere to flash any more (a roof reshaped by hand: it stays)
+  }
+}
+
 void refitWallsToRoofs(const Document& document, ChangeSet& changes, const RegenContext& context) {
   rejoinRoofs(document, changes, context);  // roofs joined to a roof that changed: before the walls under them
+  reflashRoofs(document, changes, context);  // and the flashings on them
   std::map<ObjectId, std::optional<RoofCut>> cuts;
   std::vector<ObjectId> walls;
   for (const Object& o : document.objects())
@@ -9703,6 +9785,7 @@ Result<RoofInfo> Modeler::roofInfo(const ObjectId& id) const {
   info.level = attributeText(*document_.find(id), kTopLevel);
   for (const ObjectId& other : roofJoinIds(*document_.find(id)))
     if (document_.find(other)) info.joins.push_back(other);
+  info.flashing = roofFlashing(id);
   return info;
 }
 
@@ -10433,7 +10516,59 @@ Status Modeler::releaseRoofJoins(const std::vector<ObjectId>& roofs) {
     touched.insert(o.id);
   }
   rejoinRoofs(document_, changes, document_.regenContext(), touched);
+  reflashRoofs(document_, changes, document_.regenContext());
   history_.execute(changes.build("Release Roof Joins"));
+  return Status::success();
+}
+
+// C1-1 (docs/lanes/roof.md): the flashing at a roof's sides against walls.
+std::optional<RoofFlashingInfo> Modeler::roofFlashing(const ObjectId& roof) const {
+  for (const Object& o : document_.objects()) {
+    if (attributeText(o, kFlashingOf) != roof || roof.empty()) continue;
+    RoofFlashingInfo info;
+    info.id = o.id;
+    const geom::RoofFlashingSpec spec = flashingSpecOf(o);
+    info.rise = spec.rise;
+    info.width = spec.width;
+    const auto [length, level] = flashingLengthOf(o);
+    info.length = length;
+    info.levelLength = level;
+    return info;
+  }
+  return std::nullopt;
+}
+
+Result<ObjectId> Modeler::flashRoof(const ObjectId& roofId, double rise, double width) {
+  using R = Result<ObjectId>;
+  const auto stored = storedRoof(document_, roofId);
+  if (!stored) return R::failure(stored.error());
+  const Object* roof = document_.find(roofId);
+  const auto existing = roofFlashing(roofId);
+  Object flashing;
+  if (existing) {
+    flashing = *document_.find(existing->id);
+    if (flashing.locked) return R::failure("'" + flashing.name + "' is locked");
+  } else {
+    flashing.id = generateObjectId();
+    flashing.name = uniqueName("Flashing");
+    flashing.layer = roof->layer;
+  }
+  flashing.attributes[kFlashingSpec] = nlohmann::json::array({rise, width}).dump();
+  if (const Status shaped = shapeFlashing(document_, *roof, flashing, document_.regenContext()); !shaped) return R::failure(shaped.message());
+  ChangeSet changes(document_);
+  if (existing) changes.modify(flashing);
+  else changes.add(flashing);
+  history_.execute(changes.build("Flash Roof"));
+  return flashing.id;
+}
+
+Status Modeler::removeRoofFlashing(const ObjectId& roof) {
+  const auto existing = roofFlashing(roof);
+  if (!existing) return Status::failure("This roof has no flashing");
+  if (document_.find(existing->id)->locked) return Status::failure("'" + document_.find(existing->id)->name + "' is locked");
+  ChangeSet changes(document_);
+  changes.erase(existing->id);
+  history_.execute(changes.build("Remove Roof Flashing"));
   return Status::success();
 }
 

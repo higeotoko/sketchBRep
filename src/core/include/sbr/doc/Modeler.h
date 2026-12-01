@@ -140,6 +140,16 @@ const std::vector<FloorRatioPart>& floorRatioParts();
 // Read from a room marker (attribute room_finish); empty when none is given.
 RoomFinish roomFinishOf(const Object& marker);
 
+// C1-1: the flashing at a roof's sides against walls (Modeler::flashRoof: 雨押さえ), an object of
+// its own that follows the roof.
+struct RoofFlashingInfo {
+  ObjectId id;
+  double rise = 0.0, width = 0.0;  // of its upstand above the roof; of its strip on the roof, in plan (mm)
+  // Along the roof's upper edge at the walls (mm), sloping stretches at their true length; of
+  // that, where the edge is level (the top of a slope).
+  double length = 0.0, levelLength = 0.0;
+};
+
 // A roof made by createRoof (docs/90 G-08, docs/99) as it stands in the world.
 struct RoofInfo {
   geom::RoofSpec spec;  // outline, height and fall direction in world coordinates
@@ -150,6 +160,7 @@ struct RoofInfo {
   // C1-1: the roofs it is joined to (Modeler::joinRoofs). The areas above are of the roof as its
   // sizes make it, what is hidden under those roofs included.
   std::vector<ObjectId> joins;
+  std::optional<RoofFlashingInfo> flashing;  // C1-1: its flashing at the walls, if it has one
 };
 
 // A stair made by createStair (docs/90 G-09, docs/103) as it stands in the world.
@@ -705,6 +716,16 @@ class Modeler {
   // Whole again, as their sizes make them (and their partners where these roofs were all they met).
   Status releaseRoofJoins(const std::vector<ObjectId>& roofs);
   std::vector<ObjectId> roofsRunningInto(const ObjectId& roof) const;
+  // C1-1: the flashing (雨押さえ) where the roof ends against walls: along its sides against walls
+  // and round its holes (geom::makeRoofFlashing), a strip of `width` on the roof and an upstand of
+  // `rise` at the wall's line. An object of its own (kind roof_flashing, attribute flashing_of =
+  // the roof) lying on the roof as it stands; made again when the roof changes or moves, gone
+  // with the roof or when it has no side against a wall any more; erased like any object. A roof
+  // that has one already: that one with these sizes. Refused, and nothing changes, when the roof
+  // has no side against a wall. One undo step.
+  Result<ObjectId> flashRoof(const ObjectId& roof, double rise = 120.0, double width = 150.0);
+  Status removeRoofFlashing(const ObjectId& roof);
+  std::optional<RoofFlashingInfo> roofFlashing(const ObjectId& roof) const;
   // The walls fitted to this roof now.
   std::vector<ObjectId> wallsFittedToRoof(const ObjectId& roof) const;
 
