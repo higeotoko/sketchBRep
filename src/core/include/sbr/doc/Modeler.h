@@ -357,7 +357,10 @@ class Modeler {
   // and source, by opening id as attribute "opening_performance" on the host. `indices` 1-based,
   // all when empty. One undo step. docs/227: `solarGain` 日射熱取得率 η (0-1; below 0: not given).
   Status setOpeningPerformance(const ObjectId& host, const std::vector<std::size_t>& indices, double uValue,
-                               const std::string& glass, const std::string& source, double solarGain = -1.0);
+                               const std::string& glass, const std::string& source, double solarGain = -1.0,
+                               double glassSolarGain = -1.0, const std::string& shading = {});
+  // docs/396 (A3-3): `glassSolarGain` ガラスの日射熱取得率 (JIS R 3106; below 0: not given) and `shading` 付属部材
+  // (shoji: 紙障子, blind: 外付けブラインド, other: その他の同等以上の物; empty: none), the 告示第266号 1(3)ロ ways.
   // docs/335: openings that are 防火設備 (法第2条第9号の2ロ, 第61条): their specification as the person gives it
   // ("アルミサッシ＋複層ガラス A12（網入厚6.8含）"), the certification (認定番号, or the 告示 it follows) and the source.
   // Kept by opening id as attribute "opening_fire" on the host; an empty spec takes it away. `indices` 1-based, all

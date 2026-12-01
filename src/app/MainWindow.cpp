@@ -10209,8 +10209,26 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   source->setObjectName(QStringLiteral("openingPerformanceSource"));
   source->setMaxLength(100);
   source->setPlaceholderText(tr("カタログ・性能表示など"));
+  // docs/396 (A3-3): the other ways of the solar shading (告示第266号 1(3)ロ): the glass's η and 付属部材.
+  auto* glassEta = new QDoubleSpinBox;
+  glassEta->setObjectName(QStringLiteral("openingGlassSolarGain"));
+  glassEta->setRange(-0.01, 1.0);
+  glassEta->setDecimals(2);
+  glassEta->setSingleStep(0.01);
+  glassEta->setSpecialValueText(tr("未入力"));
+  glassEta->setValue(row && row->glassSolarGain >= 0 ? row->glassSolarGain : -0.01);
+  glassEta->setToolTip(tr("ガラスの日射熱取得率（JIS R 3106）。5〜7 地域 0.73 以下・8 地域 0.66 以下で日射遮蔽を満たす"));
+  auto* shading = new QComboBox;
+  shading->setObjectName(QStringLiteral("openingShading"));
+  shading->addItem(tr("なし"), QString());
+  shading->addItem(tr("紙障子"), QStringLiteral("shoji"));
+  shading->addItem(tr("外付けブラインド"), QStringLiteral("blind"));
+  shading->addItem(tr("その他（同等以上で開口部に建築的に取り付ける物）"), QStringLiteral("other"));
+  shading->setCurrentIndex(std::max(0, shading->findData(row ? QString::fromStdString(row->shading) : QString())));
   form->addRow(tr("熱貫流率 U"), u);
   form->addRow(tr("日射熱取得率 η"), eta);
+  form->addRow(tr("ガラスの η"), glassEta);
+  form->addRow(tr("付属部材"), shading);
   form->addRow(tr("ガラス"), glass);
   form->addRow(tr("資料"), source);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -10220,7 +10238,9 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   if (dialog.exec() != QDialog::Accepted) return;
   const double value = u->value() < 0 ? -1.0 : u->value();
   if (report(modeler_.setOpeningPerformance(host, {static_cast<std::size_t>(index)}, value, glass->text().trimmed().toStdString(),
-                                            source->text().trimmed().toStdString(), eta->value() < 0 ? -1.0 : eta->value())))
+                                            source->text().trimmed().toStdString(), eta->value() < 0 ? -1.0 : eta->value(),
+                                            glassEta->value() < 0 ? -1.0 : glassEta->value(),
+                                            shading->currentData().toString().toStdString())))
     setStatus(value < 0 ? tr("開口 %1 の性能を消しました").arg(index)
                         : tr("開口 %1 の性能を決めました（Ctrl+Z で戻せます）").arg(index));
   refreshPanels();

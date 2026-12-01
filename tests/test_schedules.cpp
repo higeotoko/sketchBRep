@@ -4653,14 +4653,20 @@ TEST_F(Schedules, OpeningsComparedWithTheSpecificationValues) {
   ok("set_site_boundary", {{"outline", site}, {"source", "架空の測量図"}});
   ok("set_energy_route", {{"route", "spec"}, {"region", 6}, {"source", "架空の案内"}});
   auto now = texts();
-  EXPECT_TRUE(has(now, "U≦4.7　η≦0.59"));
-  EXPECT_TRUE(has(now, "U 満たす・η 未入力"));
+  EXPECT_TRUE(has(now, "U≦4.7　η≦0.59・ガラスη≦0.73・付属部材・ひさし等のいずれか"));
+  EXPECT_TRUE(has(now, "U 満たす・η 未入力（ひさし・軒等なら図で確認）"));
   EXPECT_TRUE(has(now, "U≦4.7"));     // docs/230: the east door, by its U only
   EXPECT_TRUE(has(now, "U 満たす"));  // 2.9
   ok("set_opening_performance", {{"host", south}, {"u_value", 2.33}, {"solar_gain", 0.51}, {"source", "架空のカタログ"}});
   EXPECT_TRUE(has(texts(), "U 満たす・η 満たす"));
   ok("set_opening_performance", {{"host", south}, {"u_value", 2.33}, {"solar_gain", 0.7}, {"source", "架空のカタログ"}});
-  EXPECT_TRUE(has(texts(), "U 満たす・η 他の方法で"));
+  EXPECT_TRUE(has(texts(), "U 満たす・η 不足（ひさし・軒等なら図で確認）"));
+  // docs/396 (A3-3): the glass's η (0.73 in regions 5-7) or 付属部材 meet it too (告示第266号 1(3)ロ ロ・ハ).
+  ok("set_opening_performance",
+     {{"host", south}, {"u_value", 2.33}, {"solar_gain", 0.7}, {"glass_solar_gain", 0.70}, {"source", "架空のカタログ"}});
+  EXPECT_TRUE(has(texts(), "U 満たす・ガラスη 満たす"));
+  EXPECT_FALSE(call("set_opening_performance", {{"host", south}, {"u_value", 2.33}, {"shading", "awning"}, {"source", "架空"}})
+                   .value("ok", true));
   // Region 2: U at most 2.3 (2.33 does not meet it); no solar gain asked.
   ok("set_energy_route", {{"route", "spec"}, {"region", 2}, {"source", "架空の案内"}});
   now = texts();
@@ -4676,8 +4682,11 @@ TEST_F(Schedules, OpeningsComparedWithTheSpecificationValues) {
   // Region 8: no U, η at most 0.53.
   ok("set_energy_route", {{"route", "spec"}, {"region", 8}, {"source", "架空の案内"}});
   now = texts();
-  EXPECT_TRUE(has(now, "η≦0.53"));
-  EXPECT_TRUE(has(now, "η 他の方法で"));
+  EXPECT_TRUE(has(now, "η≦0.53・ガラスη≦0.66・付属部材・ひさし等のいずれか"));
+  EXPECT_TRUE(has(now, "η 不足（ひさし・軒等なら図で確認）"));  // the glass 0.70 is over 0.66
+  ok("set_opening_performance", {{"host", south}, {"u_value", 2.33}, {"solar_gain", 0.7}, {"glass_solar_gain", 0.70},
+                                 {"shading", "blind"}, {"source", "架空のカタログ"}});
+  EXPECT_TRUE(has(texts(), "付属部材で満たす"));
 }
 
 // docs/231: the outline items follow the application form (第二号様式 第二面・第三面): 工事監理者, 構造,

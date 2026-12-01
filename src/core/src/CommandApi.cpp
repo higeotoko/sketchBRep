@@ -2789,15 +2789,19 @@ const std::vector<CommandDef>& commands() {
       {"set_opening_performance",
        "docs/210: the performance of openings of 'host' ('openings': ids or indices, all when omitted): 'u_value' heat "
        "transmittance (W/(m²·K); below 0 takes it away), 'glass', 'source', 'solar_gain' 日射熱取得率 η (0-1, docs/227; "
-       "omitted: not given). One undo step. Not compared with any standard.",
+       "omitted: not given). One undo step. Not compared with any standard. docs/396: 'glass_solar_gain' ガラスの日射熱取得率 "
+       "(0-1, JIS R 3106) and 'shading' 付属部材 (shoji 紙障子 / blind 外付けブラインド / other), the other ways of the "
+       "仕様基準's solar shading (告示第266号 1(3)ロ).",
        SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
                "openings": {"type": "array", "items": {"type": ["string", "integer"]}}, "u_value": {"type": "number"},
-               "glass": {"type": "string"}, "source": {"type": "string"}, "solar_gain": {"type": "number"}},
+               "glass": {"type": "string"}, "source": {"type": "string"}, "solar_gain": {"type": "number"},
+               "glass_solar_gain": {"type": "number"}, "shading": {"type": "string"}},
                "required": ["host", "u_value"]}),
        [](doc::Modeler& m, const json& a) {
          const std::vector<std::size_t> which = openingNumbers(m, a);
          must(m.setOpeningPerformance(text(a, "host"), which, number(a, "u_value"), textOr(a, "glass", ""), textOr(a, "source", ""),
-                                      numberOr(a, "solar_gain", -1.0)));
+                                      numberOr(a, "solar_gain", -1.0), numberOr(a, "glass_solar_gain", -1.0),
+                                      textOr(a, "shading", "")));
          return json::object();
        }},
       {"set_opening_fire_equipment",

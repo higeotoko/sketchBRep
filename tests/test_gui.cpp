@@ -1790,9 +1790,13 @@ void GuiPhase1::energyInputsInTheirDialogs() {
     auto* glass = dialog->findChild<QLineEdit*>(QStringLiteral("openingGlass"));
     auto* source = dialog->findChild<QLineEdit*>(QStringLiteral("openingPerformanceSource"));
     auto* eta = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("openingSolarGain"));  // docs/227
-    if (!u || !glass || !source || !eta) return dialog->reject();
+    auto* glassEta = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("openingGlassSolarGain"));  // docs/396
+    auto* shading = dialog->findChild<QComboBox*>(QStringLiteral("openingShading"));
+    if (!u || !glass || !source || !eta || !glassEta || !shading) return dialog->reject();
     u->setValue(2.33);
     eta->setValue(0.51);
+    glassEta->setValue(0.62);
+    shading->setCurrentIndex(shading->findData(QStringLiteral("shoji")));
     glass->setText(QStringLiteral("Low-E 複層"));
     source->setText(QStringLiteral("架空のカタログ"));
     dialog->accept();
@@ -1803,6 +1807,8 @@ void GuiPhase1::energyInputsInTheirDialogs() {
   QVERIFY(std::abs(rows[0].uValue - 2.33) < 1e-9);
   QCOMPARE(QString::fromStdString(rows[0].glass), QStringLiteral("Low-E 複層"));
   QVERIFY(std::abs(rows[0].solarGain - 0.51) < 1e-9);  // docs/227
+  QVERIFY(std::abs(rows[0].glassSolarGain - 0.62) < 1e-9);  // docs/396
+  QCOMPARE(QString::fromStdString(rows[0].shading), QStringLiteral("shoji"));
   f.window.setSelection({});
   QApplication::processEvents();
   f.window.setSelection({south});

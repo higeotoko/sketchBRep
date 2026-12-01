@@ -45,6 +45,8 @@ struct OpeningRow {
   // docs/210: its performance as given (Modeler::setOpeningPerformance); below 0: not given.
   double uValue = -1.0;  // W/(m2 K)
   double solarGain = -1.0;  // docs/227: 日射熱取得率 η
+  double glassSolarGain = -1.0;  // docs/396: ガラスの日射熱取得率
+  std::string shading;           // docs/396: 付属部材 (shoji / blind / other; empty: none)
   std::string glass, performanceSource;
   // docs/335: given as 防火設備 (Modeler::setOpeningFireEquipment); empty spec: not given.
   std::string fireSpec, fireCertification, fireSource;

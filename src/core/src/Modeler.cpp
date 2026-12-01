@@ -7075,7 +7075,11 @@ bool isRoomMarker(const Object& o);  // with the rooms below
 }  // namespace
 
 Status Modeler::setOpeningPerformance(const ObjectId& hostId, const std::vector<std::size_t>& indices, double uValue,
-                                      const std::string& glass, const std::string& source, double solarGain) {
+                                      const std::string& glass, const std::string& source, double solarGain,
+                                      double glassSolarGain, const std::string& shading) {
+  if (!std::isfinite(glassSolarGain) || glassSolarGain > 1) return Status::failure("ガラスの日射熱取得率は 0〜1 です");  // docs/396
+  if (!shading.empty() && shading != "shoji" && shading != "blind" && shading != "other")
+    return Status::failure("付属部材は shoji（紙障子）・blind（外付けブラインド）・other（同等以上の物）です");
   const Object* host = document_.find(hostId);
   if (!host) return Status::failure("Object not found");
   if (host->locked) return Status::failure("The object is locked");
@@ -7104,6 +7108,8 @@ Status Modeler::setOpeningPerformance(const ObjectId& hostId, const std::vector<
     else {
       all[openingKey(*it)] = {{"u", uValue}, {"glass", glass}, {"source", source}};
       if (solarGain >= 0) all[openingKey(*it)]["eta"] = solarGain;  // docs/227
+      if (glassSolarGain >= 0) all[openingKey(*it)]["glass_eta"] = glassSolarGain;  // docs/396
+      if (!shading.empty()) all[openingKey(*it)]["shading"] = shading;
     }
   }
   if (all.empty()) object.attributes.erase("opening_performance");

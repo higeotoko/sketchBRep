@@ -193,6 +193,8 @@ OpeningSchedule openingSchedule(const Document& document) {
       if (const auto given = performance.find(op.id); given != performance.end() && given->is_object()) {
         row.uValue = given->value("u", -1.0);
         row.solarGain = given->value("eta", -1.0);  // docs/227
+        row.glassSolarGain = given->value("glass_eta", -1.0);  // docs/396
+        row.shading = given->value("shading", std::string());
         row.glass = given->value("glass", std::string());
         row.performanceSource = given->value("source", std::string());
       }
@@ -1447,8 +1449,14 @@ draw::Table openingSpecTable(const Document& document) {
         verdicts.push_back(o.uValue < 0 ? "U 未評価" : o.uValue <= u + 1e-9 ? "U 満たす" : "U 不足");
       }
       if (eta > 0) {
-        needs.push_back("η≦" + number(eta, 2));
-        verdicts.push_back(o.solarGain < 0 ? "η 未入力" : o.solarGain <= eta + 1e-9 ? "η 満たす" : "η 他の方法で");
+        // docs/396 (A3-3): 告示第266号 1(3)ロ: イ the opening's η, ロ the glass's η (0.73 / 0.66), ハ 付属部材, ニ ひさし、軒等.
+        const double glassEta = region == 8 ? 0.66 : 0.73;
+        needs.push_back("η≦" + number(eta, 2) + "・ガラスη≦" + number(glassEta, 2) + "・付属部材・ひさし等のいずれか");
+        if (o.solarGain >= 0 && o.solarGain <= eta + 1e-9) verdicts.push_back("η 満たす");
+        else if (o.glassSolarGain >= 0 && o.glassSolarGain <= glassEta + 1e-9) verdicts.push_back("ガラスη 満たす");
+        else if (!o.shading.empty()) verdicts.push_back("付属部材で満たす");
+        else if (o.solarGain < 0 && o.glassSolarGain < 0) verdicts.push_back("η 未入力（ひさし・軒等なら図で確認）");
+        else verdicts.push_back("η 不足（ひさし・軒等なら図で確認）");
       }
       if (needs.empty()) {
         need = "基準なし";
@@ -1471,8 +1479,10 @@ draw::Table openingSpecTable(const Document& document) {
   t.notes = {"外壁の窓・ドア・開口です。性能値は入れた熱貫流率 U（W/(m2K)）と日射熱取得率 η（入れた物）。",
              "基準値(参考)：仕様基準（平成28年国土交通省告示第266号、最終改正 令和6年告示第975号）1(3) の開口部の熱貫流率と"
              "日射遮蔽（5〜8 地域）の値。告示の本文から取った（2026-11-21）。ドアは熱貫流率だけ（日射遮蔽は透明な開口部が対象）。",
-             "日射遮蔽は、窓の η のほか、ガラスの η（5〜7 地域 0.73 以下・8 地域 0.66 以下）・付属部材・ひさしや軒でも満たせる"
-             "（「η 他の方法で」）。合否の判定ではありません。"};
+             "日射遮蔽（告示 1(3)ロ、本文で確認 2026-12-01）は、開口部の η、ガラスの η（5〜7 地域 0.73 以下・8 地域 0.66 以下、JIS R 3106）、"
+             "付属部材（紙障子・外付けブラインド・同等以上で開口部に建築的に取り付ける物）、ひさし・軒等（オーバーハング型で、外壁からの出が"
+             "その下端から開口部の下端までの高さの 0.3 倍以上）のいずれかで満たす。ひさし・軒等はまだ形から照らしていません（図で確認）。"
+             "「開口部比率」の区分は、今の告示第266号・第1106号の本文に無いので使いません。合否の判定ではありません。"};
   // docs/237: 告示 1(3)イ・ロ: windows whose total area is at most 2 % of the floor area may be left out
   // of the heat transmittance rule, and openings (not skylights) at most 4 % of the solar-gain rule.
   // Windows here: the outer walls' windows and plain openings (no skylights are modelled).
