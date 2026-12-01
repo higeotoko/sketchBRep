@@ -404,6 +404,7 @@ class GuiPhase1 : public QObject {
   void movedWallKeepsItsCornersAndSaysSo();
   void roomToolPlacesARoomWhoseAreaFollowsTheWalls();
   void roofToolDrawsARoofWhoseSizesAreChangedInThePanel();
+  void lowerRoofIsCutByTheUpperStoreyFromThePanel();
   void ifcExportWritesTheBuildingAndSaysWhatItLeftOut();
   void stairToolDrawsAStairWithWindersAndOpensTheFloor();
   void oneStoreyShownIn3d();
@@ -15504,6 +15505,51 @@ void GuiPhase1::roofToolDrawsARoofWhoseSizesAreChangedInThePanel() {
     QTRY_VERIFY(std::abs(top(walls->at(3))-2400)<1e-6);
     QVERIFY2(f.window.lastError().isEmpty(),qPrintable(f.window.lastError()));
   }
+}
+
+// C1-1 (docs/lanes/roof.md): a lower roof drawn over the whole ground floor is cut by the upper
+// storey's shape from its properties ("上の階の形で切る"); where there is no upper storey it says so.
+void GuiPhase1::lowerRoofIsCutByTheUpperStoreyFromThePanel() {
+  Fixture f;QVERIFY(f.setUp(5000,3500));auto& m=f.window.modeler();
+  api::CommandApi api(m);
+  auto call=[&](const char* command,nlohmann::json args){
+    return nlohmann::json::parse(api.execute(nlohmann::json{{"command",command},{"args",args}}.dump()));
+  };
+  const auto made=call("create_roof",{{"outline",{{0,0},{10920,0},{10920,7280},{0,7280}}},{"kind","hip"},{"height",2900}});
+  QVERIFY2(made["ok"].get<bool>(),made.dump().c_str());
+  const doc::ObjectId roof=made["result"]["id"].get<std::string>();
+  const double planBefore=m.roofInfo(roof)->planArea;
+  const auto before=m.history().undoCount();
+  auto button=[&]{
+    f.window.setSelection({roof});
+    QApplication::processEvents();
+    return f.window.findChild<QPushButton*>(QStringLiteral("roofCutByUpperStorey"));
+  };
+  // No upper storey yet: said, nothing changes.
+  QVERIFY(button());
+  button()->click();
+  QTRY_VERIFY(f.window.lastError().contains(QStringLiteral("上の階")));
+  f.window.clearLastError();
+  QCOMPARE(m.history().undoCount(),before);
+  // The upper storey over the west 7280: its walls stand from 2900.
+  QVERIFY(call("create_wall",{{"points",{{0,0},{7280,0},{7280,7280},{0,7280},{0,0}}},{"thickness",120},{"height",2700},{"base",2900}})["ok"].get<bool>());
+  const auto withWalls=m.history().undoCount();
+  QVERIFY(button());
+  button()->click();
+  QTRY_COMPARE(m.roofInfo(roof)->spec.wallSides.size(),std::size_t(1));
+  QVERIFY2(f.window.lastError().isEmpty(),qPrintable(f.window.lastError()));
+  QCOMPARE(m.history().undoCount(),withWalls+1);
+  QVERIFY(std::abs(m.roofInfo(roof)->planArea-4240.0*8480.0)<1.0);  // 3640 + 600 east, 7280 + 600 + 600; none at the wall
+  QVERIFY(std::abs(m.roofInfo(roof)->spec.outline.front().X()-7280.0)<1e-6);
+  // The panel shows the cut side as a side against a wall.
+  f.window.setSelection({roof});
+  QApplication::processEvents();
+  auto* sides=f.window.findChild<QLineEdit*>(QStringLiteral("roofWallSides"));QVERIFY(sides);
+  QCOMPARE(sides->text(),QStringLiteral("4"));
+  // One step back: the roof as drawn.
+  QVERIFY(m.undo());
+  QVERIFY(std::abs(m.roofInfo(roof)->planArea-planBefore)<1.0);
+  QVERIFY(m.roofInfo(roof)->spec.wallSides.empty());
 }
 
 // docs/90 G-13: File > Export writes an IFC file; the status says what went in, and what was

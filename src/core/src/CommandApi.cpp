@@ -2567,6 +2567,25 @@ const std::vector<CommandDef>& commands() {
          result["id"] = text(a, "id");
          return result;
        }},
+      {"cut_roof_by_upper_storey",
+       "A lower roof drawn under the upper storey (its outline overlapping it in plan) is cut by that storey's "
+       "shape: what walls standing higher than the roof enclose, on their lines (the walls of docs/161: reaching 500 "
+       "above the roof's bearing height, starting no more than 1000 above it). The outline becomes what is left; "
+       "the cut sides become wall_sides (upright, no overhang; the other sides' planes rise to the wall); sides that "
+       "were not cut keep their pitch, overhang and gables; a shed roof stays in its plane. Left in several parts, "
+       "the further parts become roofs of their own. Returns 'roofs' (as roof_info, the first the roof itself). "
+       "Refused when nothing is to cut, nothing is left, the storey stands free inside the outline (roof all round "
+       "it), or a part cannot be roofed. One undo step.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
+       [](doc::Modeler& m, const json& a) {
+         json roofs = json::array();
+         for (const std::string& id : must(m.cutRoofByUpperStorey(text(a, "id")))) {
+           json one = roofJson(must(m.roofInfo(id)));
+           one["id"] = id;
+           roofs.push_back(one);
+         }
+         return json{{"roofs", roofs}};
+       }},
       {"create_stair",
        "A stair along 'path': its walking line in plan ([x, y] or \"X1/Y1\" points), the middle of its width, from "
        "the foot of the first riser to the edge of the upper floor. Two points: a straight stair; more: it turns "

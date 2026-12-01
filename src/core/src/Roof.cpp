@@ -494,6 +494,41 @@ std::optional<TopoDS_Shape> sewnSlab(const PlanFaces& under, const PlanFaces& up
   return solid;
 }
 
+// The sides of a gable roof that stand as gables when none are chosen (`p` counter-clockwise).
+// None when the outline has nothing to choose from.
+std::vector<bool> chosenGables(const Poly& p, const std::string& ridge) {
+  const std::size_t n = p.size();
+  std::vector<bool> gable(n, false);
+  auto dir = [&](std::size_t i) { return gp_Vec(p[i], p[(i + 1) % n]).Normalized(); };
+  auto length = [&](std::size_t i) { return p[i].Distance(p[(i + 1) % n]); };
+  int reflex = 0;
+  for (std::size_t i = 0; i < n; ++i) reflex += reflexAt(p, i);
+  if (reflex == 0) {
+    // The shorter pair of parallel opposite sides.
+    double best = 1e300;
+    std::pair<std::size_t, std::size_t> pair{n, n};
+    for (std::size_t i = 0; i < n; ++i)
+      for (std::size_t j = i + 1; j < n; ++j) {
+        if (dir(i).Dot(dir(j)) > -1.0 + 1e-6) continue;  // opposite sides run opposite ways
+        const double both = length(i) + length(j);
+        const double score = ridge == "short" ? -both : both;
+        if (score < best) best = score, pair = {i, j};
+      }
+    if (pair.first != n) gable[pair.first] = gable[pair.second] = true;
+    return gable;
+  }
+  // Inward corners: the ends of the wings. A side between two outward corners whose
+  // neighbours run back alongside each other, and no longer than they are.
+  for (std::size_t k = 0; k < n; ++k) {
+    const std::size_t h = (k + n - 1) % n, j = (k + 1) % n;
+    if (reflexAt(p, k) || reflexAt(p, j)) continue;
+    if (dir(h).Dot(dir(j)) > -0.866) continue;
+    if (length(k) > std::min(length(h), length(j)) + 0.01) continue;
+    gable[k] = true;
+  }
+  return gable;
+}
+
 // How one side of the outline is roofed.
 struct SideRule {
   bool gable = false;  // stands upright there (a gable, a verge)
@@ -532,7 +567,6 @@ Result<RoofShape> slantedRoof(const RoofSpec& spec, Poly points, double riseGive
   }
   const double slope = spec.pitch / 10.0;
   auto dir = [&](std::size_t i) { return gp_Vec(points[i], points[(i + 1) % n]).Normalized(); };
-  auto length = [&](std::size_t i) { return points[i].Distance(points[(i + 1) % n]); };
 
   // Sides against a higher wall (docs/161).
   std::vector<bool> wall(n, false);
@@ -552,32 +586,12 @@ Result<RoofShape> slantedRoof(const RoofSpec& spec, Poly points, double riseGive
         for (std::size_t k = 0; k < n; ++k)
           if (sideOf[k] == g) gable[k] = true;
       }
-    } else if (reflex == 0) {
-      // The shorter pair of parallel opposite sides.
-      double best = 1e300;
-      std::pair<std::size_t, std::size_t> pair{n, n};
-      for (std::size_t i = 0; i < n; ++i)
-        for (std::size_t j = i + 1; j < n; ++j) {
-          if (dir(i).Dot(dir(j)) > -1.0 + 1e-6) continue;  // opposite sides run opposite ways
-          const double both = length(i) + length(j);
-          const double score = spec.ridge == "short" ? -both : both;
-          if (score < best) best = score, pair = {i, j};
-        }
-      if (pair.first == n && !walled) return R::failure("This outline has no parallel opposite sides: choose the gable sides");
-      if (pair.first != n) gable[pair.first] = gable[pair.second] = true;
     } else {
-      // Inward corners: the ends of the wings. A side between two outward corners whose
-      // neighbours run back alongside each other, and no longer than they are.
-      bool any = false;
-      for (std::size_t k = 0; k < n; ++k) {
-        const std::size_t h = (k + n - 1) % n, j = (k + 1) % n;
-        if (reflexAt(points, k) || reflexAt(points, j)) continue;
-        if (dir(h).Dot(dir(j)) > -0.866) continue;
-        if (length(k) > std::min(length(h), length(j)) + 0.01) continue;
-        gable[k] = true;
-        any = true;
-      }
-      if (!any && !walled) return R::failure("This outline has no wing ends to make gables of: choose the gable sides");
+      gable = chosenGables(points, spec.ridge);
+      const bool any = std::find(gable.begin(), gable.end(), true) != gable.end();
+      if (!any && !walled)
+        return R::failure(reflex == 0 ? "This outline has no parallel opposite sides: choose the gable sides"
+                                      : "This outline has no wing ends to make gables of: choose the gable sides");
     }
   } else if (spec.kind == "shed") {
     // One plane rising from the side the roof falls to: the side facing the fall most (of
@@ -809,6 +823,44 @@ Result<TopoDS_Shape> roofSpaceAbove(const RoofSpec& spec, double up) {
   const auto space = build(spec, up);
   if (!space) return Result<TopoDS_Shape>::failure(space.error());
   return space->solid;
+}
+
+std::vector<int> roofGableSides(const RoofSpec& spec) {
+  if (spec.kind != "gable") return {};
+  if (!spec.gableSides.empty()) return spec.gableSides;
+  Poly points;
+  for (const gp_Pnt& p : spec.outline) {
+    const gp_Pnt flat(p.X(), p.Y(), 0);
+    if (points.empty() || points.back().Distance(flat) > 0.01) points.push_back(flat);
+  }
+  if (points.size() > 1 && points.front().Distance(points.back()) <= 0.01) points.pop_back();
+  const std::size_t n = points.size();
+  if (n < 4) return {};
+  // One rectangle worked out the plain way (no sides of their own): the ridge along its longer
+  // side (its first side when square), or its shorter one.
+  if (n == 4 && spec.sidePitch.empty() && spec.sideEave.empty() && spec.wallSides.empty()) {
+    bool square = true;
+    for (std::size_t i = 0; i < n && square; ++i)
+      square = std::abs(gp_Vec(points[i], points[(i + 1) % n]).Normalized().Dot(gp_Vec(points[(i + 1) % n], points[(i + 2) % n]).Normalized())) < 1e-6;
+    if (square) {
+      const double la = points[0].Distance(points[1]), lb = points[1].Distance(points[2]);
+      bool alongA = la >= lb;
+      if (spec.ridge == "short" && std::abs(la - lb) > 0.01) alongA = !alongA;
+      return alongA ? std::vector<int>{1, 3} : std::vector<int>{0, 2};
+    }
+  }
+  std::vector<int> sideOf(n);
+  for (std::size_t i = 0; i < n; ++i) sideOf[i] = static_cast<int>(i);
+  if (twiceArea(points) < 0) {
+    std::reverse(points.begin(), points.end());
+    for (std::size_t k = 0; k < n; ++k) sideOf[k] = static_cast<int>((2 * n - 2 - k) % n);
+  }
+  std::vector<int> out;
+  const std::vector<bool> gable = chosenGables(points, spec.ridge);
+  for (std::size_t k = 0; k < n; ++k)
+    if (gable[k]) out.push_back(sideOf[k]);
+  std::sort(out.begin(), out.end());
+  return out;
 }
 
 namespace {

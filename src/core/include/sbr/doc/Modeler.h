@@ -663,6 +663,16 @@ class Modeler {
   // that lie along a wall standing well above the roof's bearing height: where a lower roof
   // ends against the upper storey. What RoofSpec::wallSides is meant to hold.
   std::vector<int> roofSidesAtWalls(const geom::RoofSpec& roof) const;
+  // C1-1 (docs/lanes/roof.md): what the walls standing higher than this roof (as above) enclose,
+  // on their lines (壁芯), at z 0: the upper storey's shape over a lower roof. `roofId`: the walls
+  // standing up to that roof itself are not counted.
+  std::vector<std::vector<gp_Pnt>> storeyShapesAbove(const geom::RoofSpec& roof, const ObjectId& roofId = {}) const;
+  // A roof drawn under the upper storey is cut by that storey's shape (geom::cutRoofOutline): its
+  // outline becomes what is left, the cut sides become sides against a wall. Left in several
+  // parts, the further parts become roofs of their own (the same sizes, type, materials). The
+  // roofs it is now, the first the roof itself. Refused, and nothing changes, when there is
+  // nothing to cut, nothing left, or a part cannot be roofed. One undo step.
+  Result<std::vector<ObjectId>> cutRoofByUpperStorey(const ObjectId& roof);
   // The walls fitted to this roof now.
   std::vector<ObjectId> wallsFittedToRoof(const ObjectId& roof) const;
 

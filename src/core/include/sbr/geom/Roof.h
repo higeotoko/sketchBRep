@@ -59,4 +59,9 @@ Result<RoofShape> makeRoof(const RoofSpec& spec);
 // upwards: what a wall under the roof loses to stand up to it.
 Result<TopoDS_Shape> roofSpaceAbove(const RoofSpec& spec, double up);
 
+// The sides (numbered as drawn) a gable roof ends in gables at: those given, or the ones it
+// chooses itself (sides against walls are not counted). Empty for other kinds and for outlines
+// it cannot choose for. What keeps a roof's ridge where it is when its outline is cut (C1-1).
+std::vector<int> roofGableSides(const RoofSpec& spec);
+
 }  // namespace sbr::geom

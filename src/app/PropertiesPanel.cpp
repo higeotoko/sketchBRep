@@ -430,6 +430,17 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         box->addWidget(find);
         form_->addRow(tr("壁に付く辺"), line);
       }
+      {
+        // C1-1: a lower roof drawn under the upper storey is cut by that storey's shape.
+        auto* cut = new QPushButton(tr("上の階の形で切る"));
+        cut->setObjectName(QStringLiteral("roofCutByUpperStorey"));
+        cut->setToolTip(tr("この屋根（下屋）の外周が上の階の下まで入っている時に、上の階の壁が囲む形で屋根を切り取ります。"
+                           "切った所は「壁に付く辺」になり、ほかの辺から上がって来た面が壁の所で終わります。"
+                           "2 つ以上に分かれた時は、別々の屋根になります（Ctrl+Z で戻せます）"));
+        cut->setEnabled(!o->locked);
+        connect(cut, &QPushButton::clicked, this, [this, id] { emit roofEdited(id, QStringLiteral("cut_by_upper_storey"), 0.0, QString()); });
+        form_->addRow(tr("上の階との取り合い"), cut);
+      }
       addTypeRow(this, form_, modeler, *o, tr("勾配・厚さ・軒の出・けらばの出"));
       auto row = [&](const QString& label, const QString& text, const char* name) {
         auto* value = new QLabel(text);

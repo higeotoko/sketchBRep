@@ -2,6 +2,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/VentilationBasis.h"
+#include "sbr/geom/RoofCut.h"
 #include "sbr/geom/RoomRegions.h"
 
 #include <BRepBuilderAPI_Transform.hxx>
@@ -10087,6 +10088,80 @@ std::vector<int> Modeler::roofSidesAtWalls(const geom::RoofSpec& roof) const {
     if (covered >= 0.9 * length) out.push_back(static_cast<int>(k));
   }
   return out;
+}
+
+// C1-1 (docs/lanes/roof.md): the upper storey over a lower roof.
+std::vector<std::vector<gp_Pnt>> Modeler::storeyShapesAbove(const geom::RoofSpec& roof, const ObjectId& roofId) const {
+  // The walls docs/161 counts as standing higher: well above the roof's bearing height, starting
+  // no more than a metre above it. Not the walls standing up to this roof itself (their bands
+  // reach its ridge).
+  std::vector<geom::PlanWall> plan;
+  for (const Object& o : document_.objects()) {
+    const auto band = wallBand(document_, o);
+    if (!band || !(band->z1 > roof.height + 500.0 && band->z0 < roof.height + 1000.0)) continue;
+    if (const auto fitted = o.attributes.find(kTopRoof); !roofId.empty() && fitted != o.attributes.end() && fitted->second == roofId) continue;
+    const gp_Pnt end = band->start.Translated(gp_Vec(band->dir) * band->length);
+    plan.push_back({{band->start.X(), band->start.Y()}, {end.X(), end.Y()}, band->right, band->leftExt});
+  }
+  std::vector<std::vector<gp_Pnt>> out;
+  if (plan.empty()) return out;
+  for (const geom::RoomRegion& region : geom::roomRegions(plan).regions) {
+    std::vector<gp_Pnt> outline;
+    for (const geom::PlanPoint& p : region.centre) outline.emplace_back(p.x, p.y, 0.0);
+    if (outline.size() >= 3) out.push_back(std::move(outline));
+  }
+  return out;
+}
+
+Result<std::vector<ObjectId>> Modeler::cutRoofByUpperStorey(const ObjectId& id) {
+  using R = Result<std::vector<ObjectId>>;
+  const auto stored = storedRoof(document_, id);
+  if (!stored) return R::failure(stored.error());
+  const Object* current = document_.find(id);
+  if (current->locked) return R::failure("The object is locked");
+  const geom::RoofSpec world = roofInFrame(stored->first, stored->second);
+  const auto regions = storeyShapesAbove(world, id);
+  if (regions.empty()) return R::failure("No walls standing higher than this roof enclose a storey: there is nothing to cut it by");
+  const auto cut = geom::cutRoofOutline(world, regions);
+  if (!cut) return R::failure(cut.error());
+  ChangeSet changes(document_);
+  std::vector<ObjectId> ids;
+  std::set<std::string> names;
+  for (const Object& o : document_.objects()) names.insert(o.name);
+  const gp_Trsf toLocal = stored->second.Inverted();
+  for (std::size_t i = 0; i < cut->pieces.size(); ++i) {
+    const geom::RoofSpec& piece = cut->pieces[i];
+    // Kept in the object's own coordinates, as changeRoof keeps it.
+    const geom::RoofSpec local = roofInFrame(piece, toLocal);
+    const auto roof = geom::makeRoof(local);
+    if (!roof) return R::failure(roof.error());
+    Object object = *current;
+    if (i > 0) {
+      // A further part: a roof of its own, like the first in everything else.
+      object.id = generateObjectId();
+      for (int k = 2;; ++k) {
+        object.name = current->name + "-" + std::to_string(k);
+        if (names.insert(object.name).second) break;
+      }
+    }
+    object.recipe.base = ImportedShape{roof->solid, "roof"};
+    object.attributes["roof_spec"] = roofSpecText(local);
+    object.faceMaterials.clear();
+    object.hiddenEdges.clear();
+    // A shed roof whose low side was cut away bears higher now: it follows the level there, or none.
+    if (std::abs(piece.height - world.height) > 1e-6) {
+      if (const FloorLevel* level = levelAtHeight(document_.settings().levels, piece.height)) object.attributes[kTopLevel] = level->id;
+      else object.attributes.erase(kTopLevel);
+    }
+    if (const Status built = rebuild(object, document_.regenContext()); !built) return R::failure(built.message());
+    if (i == 0) changes.modify(object);
+    else changes.add(object);
+    ids.push_back(object.id);
+  }
+  // The walls standing up to it follow, in the same step.
+  refitWallsToRoofs(document_, changes, document_.regenContext());
+  history_.execute(changes.build("Cut Roof By Upper Storey"));
+  return ids;
 }
 
 // --- balconies (docs/97 N-03, docs/163) ------------------------------------------------------

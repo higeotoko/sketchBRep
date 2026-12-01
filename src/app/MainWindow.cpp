@@ -790,6 +790,14 @@ void MainWindow::buildUi() {
   connect(panel_, &PropertiesPanel::roofEdited, this,
           [this](const doc::ObjectId& id, const QString& key, double value, const QString& kind) {
             QTimer::singleShot(0, this, [this, id, key, value, kind] {
+              if (key == QStringLiteral("cut_by_upper_storey")) {  // C1-1 (docs/lanes/roof.md)
+                const auto cut = modeler_.cutRoofByUpperStorey(id);
+                if (!cut) reportError(tr("屋根を上の階の形で切れません: %1").arg(userMessage(QString::fromStdString(cut.error()))));
+                else if (cut->size() > 1) setStatus(tr("屋根を上の階の形で切りました。%1 つの屋根に分かれました（Ctrl+Z で戻せます）").arg(cut->size()));
+                else setStatus(tr("屋根を上の階の形で切りました。切った所は「壁に付く辺」です（Ctrl+Z で戻せます）"));
+                refreshPanels();
+                return;
+              }
               const auto info = modeler_.roofInfo(id);
               if (!info) {
                 reportError(tr("屋根を変更できません: %1").arg(userMessage(QString::fromStdString(info.error()))));
