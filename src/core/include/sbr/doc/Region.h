@@ -27,6 +27,12 @@ struct RegionHeightDistrict {
   double heightCapMm = 0;
   std::optional<double> northRiseMm;
 };
+// docs/391: a row of the region's intake check sheets (受付チェックシート), as the forms give it. `kind` is the 図書の
+// 種類 (規則1条の3's name): the app looks for the drawing set's sheets by it. `check`: a box the project outline answers
+// (outline_summary, fire_consent, agreement_form, power_of_attorney, supervisor, structural_review, energy_review).
+struct RegionIntakeRow {
+  std::string form, group, kind, need, note, check;
+};
 struct Region {
   std::string id, name;
   RegionSource feeSource;
@@ -36,6 +42,11 @@ struct Region {
   std::vector<RegionHeightDistrict> heightDistricts;
   RegionSource fireSpreadSource;   // the region's own handling of 延焼のおそれのある部分 (url empty: none)
   RegionSource intakeFormsSource;  // the region's intake forms (受付書式)
+  std::vector<RegionIntakeRow> intakeRows;  // docs/391; empty: the region's intake forms are not in the data
+  std::string drawingListForm;              // the form whose drawing list (図面リスト) names the kinds per sheet
+  std::string feeNote;                      // how the fee table was read and checked
+  RegionSource buildingOrdinance;           // the region's building ordinance (建築基準条例 ...)
+  std::vector<RegionSource> links;          // more pages for the person (手続き ...)
 };
 
 // Every region with data (built into the program from assets/regions).

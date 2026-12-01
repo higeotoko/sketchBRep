@@ -303,9 +303,17 @@ TEST_F(FoundationMat, SectionDetailIsDrawnFromThePlan) {
     }
   EXPECT_TRUE(found);
   // The intake check (docs/286) finds both the detail and the statement in the set.
-  const auto intake = yokohamaIntakeReview(m.document(), &*set, "", false);
+  // docs/391: the rows are the site's region's intake forms (横浜市 from the 地名地番).
+  ASSERT_TRUE(m.setProjectOutline({{"address", "横浜市架空区1-2-3"}}));
+  const auto intake = intakeReview(m.document(), &*set, "", false);
+  ASSERT_FALSE(intake.rows.empty());
+  int checkedKinds = 0;
   for (const auto& row : intake.rows)
-    if (row.kind == "構造詳細図" || row.kind == "基礎・地盤説明書") EXPECT_EQ(row.state, "図面あり") << row.kind;
+    if (row.kind == "構造詳細図" || row.kind == "基礎・地盤説明書") {
+      EXPECT_EQ(row.state, "図面あり") << row.kind;
+      ++checkedKinds;
+    }
+  EXPECT_GE(checkedKinds, 3);  // 構造詳細図 on 様式1-2 and 様式2, 基礎・地盤説明書 on 様式2
   // SBR_FOUNDATION_SBR: where to save this model, to look at its drawing set (reviewDrawingSetOfAModel).
   if (const char* out = std::getenv("SBR_FOUNDATION_SBR")) {
     FoundationGround g;

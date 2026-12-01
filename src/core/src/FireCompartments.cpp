@@ -1,3 +1,4 @@
+#include "sbr/doc/Region.h"
 #include "sbr/doc/FireCompartments.h"
 
 #include <algorithm>
@@ -238,7 +239,12 @@ std::string fireCompartmentRequirementName(const std::string& requirement) {
   return {};
 }
 
-draw::Table fireCompartmentTable(const std::vector<FireCompartmentRow>& rows) {
+std::string fireCompartmentYokohama() {
+  const Region* r = regionById("jp-14100");
+  return r ? r->buildingOrdinance.url : std::string();
+}
+
+draw::Table fireCompartmentTable(const std::vector<FireCompartmentRow>& rows, const std::string& ordinance) {
   draw::Table table{"防火区画・開口部確認表", {"区画符号", "種類", "階", "部材・建具", "設計条件・登録設備", "根拠・仕様資料", "確認事項"}, {}, {}};
   for (const auto& row : rows) {
     const bool boundary = row.part == FireCompartmentRow::Part::Boundary;
@@ -249,7 +255,8 @@ draw::Table fireCompartmentTable(const std::vector<FireCompartmentRow>& rows) {
     table.rows.push_back({row.boundary.mark, fireCompartmentKindName(row.boundary.kind), row.level, name, equip,
                           boundary ? row.boundary.source : row.equipment.reference, row.status});
   }
-  table.notes = {"建築基準法施行令 第112条、横浜市建築基準条例。支持部・取合い、常閉・自閉・連動・遮煙、風道・配管等は個別照合。",
+  table.notes = {"建築基準法施行令 第112条、" + (ordinance.empty() ? std::string("地域の条例（地域データ無し・未確認）") : ordinance) +
+                     "。支持部・取合い、常閉・自閉・連動・遮煙、風道・配管等は個別照合。",
                  "区画の適用条項・囲いの成立、認定仕様への適合は設計資料と照合する。床に表示する開口は上面の閉じた輪郭。"};
   return table;
 }

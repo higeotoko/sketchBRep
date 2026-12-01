@@ -276,9 +276,9 @@ void PermitWorkflowPanel::readSiteChecks() {
   }
 
   rows_.push_back({translated("確認申請のWord様式"), translated("下書き"),
-      translated("横浜市の確認申請書・建築計画概要書に転記します。転記元と記入が残る欄を確認できます。"),
+      translated("確認申請書・建築計画概要書（国の様式）に転記します。転記元と記入が残る欄を確認できます。"),
       translated("Word様式を開く"), Action::WordForms});
-  rows_.push_back({translated("横浜市の提出図書"), translated("照合"),
+  rows_.push_back({translated("提出図書（地域の受付書式）"), translated("照合"),
       translated("受付書類と、現在のモデル・提出フォルダにある図書の候補を確認します。"),
       translated("提出図書を照合"), Action::Submission});
 

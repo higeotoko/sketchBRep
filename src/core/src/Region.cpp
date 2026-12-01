@@ -58,7 +58,18 @@ Region parse(const char* const* parts, unsigned count) {
     }
   }
   if (j.contains("fire_spread")) r.fireSpreadSource = sourceOf(j.at("fire_spread").value("source", json()));
-  if (j.contains("intake_forms")) r.intakeFormsSource = sourceOf(j.at("intake_forms").value("source", json()));
+  if (j.contains("intake_forms")) {
+    const json& forms = j.at("intake_forms");
+    r.intakeFormsSource = sourceOf(forms.value("source", json()));
+    r.drawingListForm = forms.value("drawing_list_form", std::string());
+    for (const auto& row : forms.value("rows", json::array()))
+      r.intakeRows.push_back({row.value("form", std::string()), row.value("group", std::string()),
+                              row.value("kind", std::string()), row.value("need", std::string()),
+                              row.value("note", std::string()), row.value("check", std::string())});
+  }
+  if (j.contains("confirmation_fee")) r.feeNote = j.at("confirmation_fee").value("note", std::string());
+  if (j.contains("building_ordinance")) r.buildingOrdinance = sourceOf(j.at("building_ordinance").value("source", json()));
+  for (const auto& link : j.value("links", json::array())) r.links.push_back(sourceOf(link));
   return r;
 }
 

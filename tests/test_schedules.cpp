@@ -5231,7 +5231,16 @@ TEST(PermitIntake, KindsOfDocumentsAndTheFee) {
   ok("create_slab", {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"top", 0}, {"thickness", 150}});
   ok("create_slab", {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"top", 3000}, {"thickness", 150}});
 
+  // docs/391: no region: no rows, the forms are 未確認; then a Yokohama 地名地番.
   json r = ok("permit_intake_review", json::object());
+  EXPECT_TRUE(r["rows"].empty());
+  EXPECT_EQ(r["source"], "地域の受付書式のデータ無し（未確認）");
+  r = ok("permit_intake_review", {{"whole_floor_for_fee", true}});
+  EXPECT_EQ(r["fee"]["state"], "地域データ無し（未確認）");
+  ASSERT_TRUE(modeler.setProjectOutline({{"address", "横浜市架空区1-2-3"}}));
+  r = ok("permit_intake_review", json::object());
+  EXPECT_EQ(r["region"], "横浜市");
+  EXPECT_FALSE(r["rows"].empty());
   const auto row = [&](const std::string& form, const std::string& kind) {
     for (const auto& x : r["rows"])
       if (x["form"] == form && x["kind"] == kind) return x;
@@ -5283,10 +5292,6 @@ TEST(PermitIntake, KindsOfDocumentsAndTheFee) {
   // The fee: not asked for; then the work kind not given; then a new building of 96 ㎡.
   EXPECT_EQ(r["fee"]["state"], "未選択");
   EXPECT_FALSE(r["fee"].contains("fee_yen"));
-  // docs/390: no region found (no 地名地番, no height district): the fee is not worked out.
-  r = ok("permit_intake_review", {{"whole_floor_for_fee", true}});
-  EXPECT_EQ(r["fee"]["state"], "地域データ無し（未確認）");
-  ASSERT_TRUE(modeler.setProjectOutline({{"address", "横浜市架空区1-2-3"}}));
   r = ok("permit_intake_review", {{"whole_floor_for_fee", true}});
   EXPECT_EQ(r["fee"]["state"], "工事種別を確認");
   ASSERT_TRUE(modeler.setProjectOutline({{"work_kind", "new"}}));
@@ -5373,7 +5378,9 @@ TEST(PermitIntake, InteriorMaterialTableTakesTheGivenClasses) {
   const auto set = sbr::doc::drawingSet(modeler.document(), {});
   ASSERT_TRUE(set) << set.error();
   EXPECT_NE(std::find(set->names.begin(), set->names.end(), std::string("使用建築材料表")), set->names.end());
+  ASSERT_TRUE(modeler.setProjectOutline({{"address", "横浜市架空区1-2-3"}}));  // docs/391: the region's forms
   const auto r = ok("permit_intake_review", json::object());
+  ASSERT_FALSE(r["rows"].empty());
   for (const auto& row : r["rows"])
     if (row["kind"] == "使用建築材料表") EXPECT_EQ(row["state"], "図面あり") << row.dump();
 }
@@ -6232,6 +6239,14 @@ TEST_F(Schedules, RegionDataNamesAndSources) {
   const sbr::doc::Region* yokohama = sbr::doc::regionById("jp-14100");
   ASSERT_NE(yokohama, nullptr);
   EXPECT_EQ(yokohama->heightDistrictSource.citation, "横浜市「最高限高度地区の概要と取扱い」令和8年4月版");
+  // docs/391: the intake check sheets' rows (52 kinds of documents and 7 boxes the outline answers), the ordinance.
+  ASSERT_EQ(yokohama->intakeRows.size(), 59u);
+  EXPECT_EQ(yokohama->intakeRows.front().kind, "図面リスト");
+  EXPECT_EQ(yokohama->intakeRows.back().check, "energy_review");
+  EXPECT_EQ(yokohama->drawingListForm, "様式1-2");
+  EXPECT_EQ(yokohama->buildingOrdinance.title, "横浜市建築基準条例");
+  EXPECT_NE(sbr::doc::fireCompartmentYokohama().find("20260501_joreiall.pdf"), std::string::npos);
+  EXPECT_NE(yokohama->feeNote.find("12区分すべて一致"), std::string::npos);
 }
 
 // docs/390 (A10-2): the 地域のデータ row and the choice in the project outline.

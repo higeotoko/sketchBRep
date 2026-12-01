@@ -2,6 +2,7 @@
 #include "PermitApplicationArea.h"
 #include "PermitForms.h"
 
+#include "sbr/doc/Region.h"
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/Schedules.h"
 
@@ -67,16 +68,31 @@ QList<Requirement> requirements() {
 
 void showPermitSubmissionReview(const doc::Document& document, const doc::DrawingSetSpec& spec, QWidget* parent) {
   QDialog dialog(parent);
-  dialog.setWindowTitle(tr("横浜市の確認申請・提出図書の照合"));
+  // docs/391: the site's region's forms and pages (region data); none: the rows are 未確認.
+  const doc::Region* region = doc::regionOf(document);
+  const QString regionName = region ? QString::fromStdString(region->name) : QString();
+  dialog.setWindowTitle(region ? tr("%1の確認申請・提出図書の照合").arg(regionName) : tr("確認申請・提出図書の照合（地域データ無し）"));
   dialog.resize(1050, 640);
   auto* layout = new QVBoxLayout(&dialog);
-  auto* intro = new QLabel(tr("横浜市に直接申請する木造2階建ての新築戸建てを基準に、モデルの図面と提出フォルダを照合します。"
-                             "ファイル名や図面名が合ったものは候補として表示します。提出前に内容と適用条件を確認してください。"));
+  auto* intro = new QLabel(
+      region ? tr("%1に直接申請する木造2階建ての新築戸建てを基準に、モデルの図面と提出フォルダを照合します。"
+                  "ファイル名や図面名が合ったものは候補として表示します。提出前に内容と適用条件を確認してください。").arg(regionName)
+             : tr("敷地の地域のデータがありません（地名地番を入れるか、計画概要の「地域のデータ」で選びます）。地域の受付書式・"
+                  "手数料は照合していません（未確認）。モデルの図面と提出フォルダの照合だけを表示します。"));
+  intro->setObjectName(QStringLiteral("permitSubmissionIntro"));
   intro->setWordWrap(true);
   layout->addWidget(intro);
-  auto* links = new QLabel(tr("<a href=\"https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/dl/dl.html\">横浜市の受付書式</a>"
-                              "　<a href=\"https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/tetsuzuki.html\">確認申請の手続き</a>"
-                              "　<a href=\"https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/tesuryoudir/tesuryou.html\">手数料表</a>"));
+  QStringList linkTexts;
+  const auto link = [&](const std::string& url, const QString& text) {
+    if (!url.empty()) linkTexts << tr("<a href=\"%1\">%2</a>").arg(QString::fromStdString(url), text.toHtmlEscaped());
+  };
+  if (region) {
+    link(region->intakeFormsSource.url, tr("%1の受付書式").arg(regionName));
+    for (const auto& page : region->links) link(page.url, QString::fromStdString(page.title));
+    link(region->feeSource.url, tr("手数料表"));
+  }
+  auto* links = new QLabel(linkTexts.join(QStringLiteral("　")));
+  links->setObjectName(QStringLiteral("permitSubmissionLinks"));
   links->setTextInteractionFlags(Qt::TextBrowserInteraction);
   links->setOpenExternalLinks(true);
   layout->addWidget(links);
@@ -189,7 +205,7 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
     if (feeScope->isEnabled() && feeScope->isChecked()) {
       const auto area = doc::areaTable(document);
       if (hasApplicationFloorArea(area)) feeArea = permitSquareMetres(area.legalTotal);
-      const auto fee = doc::yokohamaIntakeReview(document, nullptr, {}, true).fee;
+      const auto fee = doc::intakeReview(document, nullptr, {}, true).fee;
       if (fee.known && fee.state == "候補") feeYen = QLocale(QLocale::Japanese).toString(fee.fee);
       feeNoRegion = fee.state == "地域データ無し（未確認）";
       if (feeNoRegion)
@@ -227,7 +243,7 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
     } else {
       drawingError = QString::fromStdString(set.error());
     }
-    const auto review = doc::yokohamaIntakeReview(document, set ? &*set : nullptr, set ? std::string() : set.error(), false);
+    const auto review = doc::intakeReview(document, set ? &*set : nullptr, set ? std::string() : set.error(), false);
     listCsvText = review.drawingList.empty() ? std::string() : doc::tableCsv(doc::intakeDrawingList(review));
     listCsv->setEnabled(!listCsvText.empty());
     intake->setRowCount(static_cast<int>(review.rows.size()));

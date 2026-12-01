@@ -296,9 +296,11 @@ TEST_F(Quantities, DrawingSetCarriesTheFramingPlans) {
   ASSERT_TRUE(set) << set.error();
   for (const char* name : {"基礎・土台伏図", "1階床伏図", "2階床伏図", "小屋伏図"})
     EXPECT_NE(std::find(set->names.begin(), set->names.end(), std::string(name)), set->names.end()) << name;
+  ASSERT_TRUE(m.setProjectOutline({{"address", "横浜市架空区1-2-3"}}));  // docs/391: the region's forms
   sbr::api::CommandApi api(m);
   const auto r = json::parse(api.execute(R"({"command":"permit_intake_review","args":{}})"));
   ASSERT_TRUE(r["ok"]);
+  ASSERT_FALSE(r["result"]["rows"].empty());
   for (const auto& row : r["result"]["rows"])
     if (row["form"] == "様式1-2" && (row["kind"] == "基礎伏図" || row["kind"] == "各階床伏図" || row["kind"] == "小屋伏図"))
       EXPECT_EQ(row["state"], "図面あり") << row.dump();
@@ -355,7 +357,9 @@ TEST_F(Quantities, StructuralMaterialTableTakesTheGivenMaterials) {
   const auto drawings = doc::drawingSet(m.document(), {});
   ASSERT_TRUE(drawings) << drawings.error();
   EXPECT_NE(std::find(drawings->names.begin(), drawings->names.end(), std::string("使用構造材料一覧表")), drawings->names.end());
+  ASSERT_TRUE(m.setProjectOutline({{"address", "横浜市架空区1-2-3"}}));  // docs/391: the region's forms
   const auto r = call("permit_intake_review", json::object());
+  ASSERT_FALSE(r["result"]["rows"].empty());
   for (const auto& row : r["result"]["rows"])
     if (row["kind"] == "使用構造材料一覧表") EXPECT_EQ(row["state"], "図面あり") << row.dump();
 }
@@ -768,6 +772,7 @@ TEST_F(Quantities, SpecificationTableGathersFoundationMembersAndOpenings) {
   const auto set = doc::drawingSet(m.document(), {});
   ASSERT_TRUE(set) << set.error();
   EXPECT_NE(std::find(set->names.begin(), set->names.end(), std::string("仕様表")), set->names.end());
+  ASSERT_TRUE(m.setProjectOutline({{"address", "横浜市架空区1-2-3"}}));  // docs/391: the region's forms
   const auto r = call("permit_intake_review", json::object());
   ASSERT_TRUE(r["ok"]);
   bool found = false;

@@ -49,14 +49,18 @@ struct IntakeReview {
   IntakeFee fee;
   std::string drawingError;  // when the drawing set could not be made
   std::string designer;      // docs/363: as the drawings name them (designerOnDrawings), for the list's 設計者
-  std::string source = yokohamaIntakeVersion();
+  // docs/391: the site's region (empty: none) and its intake forms as read ("地域の受付書式のデータ無し（未確認）" when
+  // the region has none: then there are no rows).
+  std::string region;
+  std::string source;
 };
 
 // `set`: the model's drawing set (drawingSet()); nullopt when it could not be made (`setError`).
 // `wholeFloorForFee`: the person's choice that a single new building's whole floor area is the
 // application part (the same choice as the submission review's check box).
-IntakeReview yokohamaIntakeReview(const Document& document, const DrawingSet* set, const std::string& setError,
-                                  bool wholeFloorForFee);
+// docs/391: the rows are the site's region's intake check sheets (regionOf, assets/regions).
+IntakeReview intakeReview(const Document& document, const DrawingSet* set, const std::string& setError,
+                          bool wholeFloorForFee);
 
 // The fee for the application area on 様式3 (新築・増築・改築: the area itself). 0 when area <= 0.
 int yokohamaConfirmationFee(double squareMetres, std::string* bracket = nullptr);

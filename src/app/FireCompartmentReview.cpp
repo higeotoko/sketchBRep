@@ -2,6 +2,7 @@
 
 #include "PanelDock.h"
 #include "Viewport.h"
+#include "sbr/doc/Region.h"
 #include "sbr/doc/FireCompartments.h"
 
 #include <algorithm>
@@ -86,8 +87,14 @@ void MainWindow::showFireCompartmentReview() {
   detail->setAlignment(Qt::AlignTop | Qt::AlignLeft);
   detail->setMinimumHeight(detail->fontMetrics().lineSpacing() * 3);
   layout->addWidget(detail);
-  auto* sources = new QLabel(tr("<a href=\"%1\">施行令 第112条</a>　 <a href=\"%2\">横浜市 建築基準条例</a>")
-      .arg(QString::fromLatin1(doc::kFireCompartmentLaw), QString::fromLatin1(doc::kFireCompartmentYokohama)));
+  // docs/391: the site's region's building ordinance (region data); none: say so.
+  const doc::Region* region = doc::regionOf(modeler_.document());
+  const QString ordinance = region && !region->buildingOrdinance.url.empty()
+      ? tr("<a href=\"%1\">%2</a>").arg(QString::fromStdString(region->buildingOrdinance.url),
+                                         QString::fromStdString(region->buildingOrdinance.title).toHtmlEscaped())
+      : tr("地域の条例：地域データ無し（未確認）");
+  auto* sources = new QLabel(tr("<a href=\"%1\">施行令 第112条</a>　 %2").arg(QString::fromLatin1(doc::kFireCompartmentLaw), ordinance));
+  sources->setObjectName(QStringLiteral("fireCompartmentSources"));
   sources->setOpenExternalLinks(true);
   layout->addWidget(sources);
 

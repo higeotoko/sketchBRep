@@ -1943,6 +1943,21 @@ void GuiPhase1::regionRowOpensTheOutlineAtTheRegion() {
   };
   QVERIFY(regionRow());
   QCOMPARE(regionRow()->text(1), QStringLiteral("地域データ無し（未確認）"));
+  // docs/391: the submission review says so too, and has no region's links.
+  const auto submissionTitle = [&] {
+    QString title;
+    QTimer::singleShot(0, &f.window, [&title] {
+      if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+        title = dialog->windowTitle();
+        if (auto* links = dialog->findChild<QLabel*>(QStringLiteral("permitSubmissionLinks")))
+          title += QStringLiteral("|") + links->text();
+        dialog->reject();
+      }
+    });
+    f.window.findChild<QAction*>(QStringLiteral("permitSubmissionAction"))->trigger();
+    return title;
+  };
+  QCOMPARE(submissionTitle(), QStringLiteral("確認申請・提出図書の照合（地域データ無し）|"));
   checks->setCurrentItem(regionRow());
   QCOMPARE(edit->text(), QStringLiteral("地域を選ぶ"));
   bool focused = false, autoFirst = false;
@@ -1965,6 +1980,9 @@ void GuiPhase1::regionRowOpensTheOutlineAtTheRegion() {
   QVERIFY(autoFirst);
   QCOMPARE(QString::fromStdString(doc::projectOutline(modeler.document()).at("region")), QStringLiteral("jp-14100"));
   QTRY_VERIFY(regionRow() && regionRow()->text(1) == QStringLiteral("選択済み"));
+  const QString chosen = submissionTitle();
+  QVERIFY2(chosen.startsWith(QStringLiteral("横浜市の確認申請・提出図書の照合|")), qPrintable(chosen));
+  QVERIFY2(chosen.contains(QStringLiteral("横浜市の受付書式")) && chosen.contains(QStringLiteral("手数料表")), qPrintable(chosen));
 }
 
 // docs/212: a person marks a stage as looked at; when the model changes its rows, the list and the

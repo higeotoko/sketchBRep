@@ -5,6 +5,7 @@
 #include "FrameCheckPanel.h"
 #include "StructureDiagnosticsPanel.h"
 #include "MainWindow.h"
+#include "sbr/doc/Region.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/IfcExport.h"
 #include "sbr/WallTypes.h"
@@ -1319,7 +1320,7 @@ void MainWindow::buildMenus() {
   site->addAction(tr("確認申請のWord様式..."), this, [this] {
     showPermitForms(modeler_.document(), this, [this] { showProjectOutlineDialog(); });
   })->setObjectName(QStringLiteral("permitWordForms"));
-  site->addAction(tr("横浜市の提出図書を照合..."), this, &MainWindow::showPermitSubmission)
+  site->addAction(tr("提出図書を照合..."), this, &MainWindow::showPermitSubmission)  // docs/391: the region's forms
       ->setObjectName(QStringLiteral("permitSubmissionAction"));
   site->addAction(tr("計画概要の項目..."), this, [this] { showProjectOutlineDialog(); })
       ->setObjectName(QStringLiteral("projectOutlineAction"));
@@ -8923,8 +8924,14 @@ void MainWindow::showFireSpreadReview() {
   detail->setAlignment(Qt::AlignTop | Qt::AlignLeft);
   detail->setMinimumHeight(detail->fontMetrics().lineSpacing() * 3);
   layout->addWidget(detail);
-  auto* sources = new QLabel(tr("<a href=\"%1\">建築基準法 第2条・第61条</a>　<a href=\"%2\">横浜市の取扱い</a>")
-      .arg(QString::fromLatin1(doc::kFireSpreadLaw), QString::fromStdString(doc::fireSpreadYokohama())));
+  // docs/391: the site's region's handling (region data); none: say so.
+  const doc::Region* region = doc::regionOf(modeler_.document());
+  const QString handling = region && !region->fireSpreadSource.url.empty()
+      ? tr("<a href=\"%1\">%2の取扱い</a>").arg(QString::fromStdString(region->fireSpreadSource.url),
+                                                QString::fromStdString(region->name).toHtmlEscaped())
+      : tr("地域の取扱い：地域データ無し（未確認）");
+  auto* sources = new QLabel(tr("<a href=\"%1\">建築基準法 第2条・第61条</a>　%2").arg(QString::fromLatin1(doc::kFireSpreadLaw), handling));
+  sources->setObjectName(QStringLiteral("fireSpreadSources"));
   sources->setTextFormat(Qt::RichText);
   sources->setOpenExternalLinks(true);
   layout->addWidget(sources);
@@ -9026,7 +9033,12 @@ void MainWindow::showBoundaryHeightDialog(BoundaryHeightStudy study) {
   dialog.setObjectName(district ? QStringLiteral("heightDistrictDialog")
                                 : north ? QStringLiteral("northHeightDialog") : QStringLiteral("neighborHeightDialog"));
   const auto selectedIds = selection_;
-  dialog.setWindowTitle(district ? tr("横浜市の最高限高度地区") : north ? tr("北側斜線") : tr("隣地斜線"));
+  // docs/391: the district's region's name (region data).
+  const doc::Region* districtRegion = nullptr;
+  doc::heightDistrictByCode(doc::siteHeightConditions(document).district, &districtRegion);
+  const QString districtTitle =
+      districtRegion ? tr("%1の最高限高度地区").arg(QString::fromStdString(districtRegion->name)) : tr("最高限高度地区");
+  dialog.setWindowTitle(district ? districtTitle : north ? tr("北側斜線") : tr("隣地斜線"));
   auto* layout = new QVBoxLayout(&dialog);
   const auto& savedNorth = document.settings().siteNorth;
   const double angle = savedNorth ? savedNorth->angle : 0;
@@ -9372,7 +9384,7 @@ void MainWindow::showCombinedHeightDialog() {
   northForm->addRow(tr("採用する立上り"), northRise);
   northForm->addRow(new QLabel(trueNorth ? tr("登録真北 %1°").arg(trueNorth->angle) : tr("工程1で真北を登録してください。")));
 
-  auto* districtBox = group(tr("横浜市の高度地区"), QStringLiteral("combinedDistrictRule"), 1, 1);
+  auto* districtBox = group(tr("高度地区（地域のデータ）"), QStringLiteral("combinedDistrictRule"), 1, 1);  // docs/391
   auto* districtForm = new QFormLayout(districtBox);
   auto* districtLabel = new QLabel(districtRule
       ? tr("第%1種　最高高さ %2 m").arg(QString::fromStdString(districtCode.substr(districtCode.size() - 1)))

@@ -1,4 +1,5 @@
 #include <ctime>
+#include "sbr/doc/Region.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/PermitIntake.h"
@@ -2864,7 +2865,10 @@ const std::vector<CommandDef>& commands() {
                {"requirement", b.requirement}, {"source", b.source}, {"opening_id", r.openingId}, {"opening_mark", r.openingMark},
                {"equipment", r.equipment.kind}, {"reference", r.equipment.reference}, {"status", r.status}, {"attention", r.attention}});
          }
-         return json{{"rows", rows}, {"law", doc::kFireCompartmentLaw}, {"yokohama", doc::kFireCompartmentYokohama}};
+         // docs/391: the site's region's building ordinance ("" with none); "yokohama" kept for the callers that read it.
+         const doc::Region* region = doc::regionOf(m.document());
+         return json{{"rows", rows}, {"law", doc::kFireCompartmentLaw}, {"yokohama", doc::fireCompartmentYokohama()},
+                     {"ordinance", region ? region->buildingOrdinance.url : std::string()}};
        }},
       {"set_fire_spread_conditions",
        "Register survey-confirmed ordinary neighbor boundary edges ({start,end}, in world mm) for the exterior fire spread study. "
@@ -3718,8 +3722,8 @@ const std::vector<CommandDef>& commands() {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
          const auto set = doc::drawingSet(m.document(), setSpec);
-         const auto review = doc::yokohamaIntakeReview(m.document(), set ? &*set : nullptr, set ? std::string() : set.error(),
-                                                       a.value("whole_floor_for_fee", false));
+         const auto review = doc::intakeReview(m.document(), set ? &*set : nullptr, set ? std::string() : set.error(),
+                                               a.value("whole_floor_for_fee", false));
          json rows = json::array();
          for (const auto& r : review.rows)
            rows.push_back({{"form", r.form}, {"group", r.group}, {"kind", r.kind}, {"need", r.need}, {"state", r.state},
@@ -3735,7 +3739,8 @@ const std::vector<CommandDef>& commands() {
          for (const auto& d : review.drawingList) list.push_back({{"number", d.number}, {"name", d.name}, {"kinds", d.kinds}});
          json out = {{"rows", std::move(rows)}, {"fee", std::move(fee)}, {"source", review.source},
                      {"drawing_list", std::move(list)}, {"drawing_list_csv", doc::tableCsv(doc::intakeDrawingList(review))},
-                     {"forms_url", doc::yokohamaIntakeForms()}};
+                     {"forms_url", doc::regionOf(m.document()) ? doc::regionOf(m.document())->intakeFormsSource.url : std::string()},
+                     {"region", review.region}};
          if (!review.drawingError.empty()) out["drawing_error"] = review.drawingError;
          return out;
        }},

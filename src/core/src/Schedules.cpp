@@ -6496,7 +6496,8 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   }
   const auto compartments = fireCompartmentReview(document);
   if (!compartments.empty()) {
-    auto table = fireCompartmentTable(compartments);
+    const Region* region = regionOf(document);  // docs/391
+    auto table = fireCompartmentTable(compartments, region ? region->buildingOrdinance.title : std::string());
     planned.push_back({table.title, std::nullopt, std::move(table), {}});
   }
   const auto fire = fireSpreadStudy(document, false, true);
