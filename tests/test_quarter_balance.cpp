@@ -91,21 +91,36 @@ TEST_F(QuarterBalance, MissingPlanOrUnfinishedWallsAreNotEvaluated) {
   EXPECT_EQ(row(in, "1", "X")["status"], "not_evaluated");
 }
 
-TEST_F(QuarterBalance, SidePartWithoutTheUpperFloorIsNotGuessed) {
+// docs/393 (A1-9): MLIT's review manual (第3版 p.99 図3-18): a side part with the upper storey over any of it takes this
+// storey's value (the ground storey of a two-storey building); one with none over it (下屋) the single-storey value,
+// given as lean_to_cm_m2 (not evaluated without it).
+TEST_F(QuarterBalance, LeanToSidePartsTakeTheSingleStoreyValue) {
   // Second floor over the west half only: the 1F X-direction parts are only partly under it,
-  // the 1F Y-direction east part has no floor above (下屋). Neither is guessed.
+  // the 1F Y-direction east part has no floor above (下屋).
   json floors = json::array({floor("1", 147, {{"x", {0, 10000}}, {"y", {0, 4000}}}),
                              floor("2", 49, {{"x", {0, 5000}}, {"y", {0, 4000}}})});
-  const auto in = inputs({wall("a", "X", {0, 0}, {2000, 0}), wall("b", "X", {0, 4000}, {2000, 4000}),
-                          wall("l", "Y", {0, 0}, {0, 2000}), wall("r", "Y", {10000, 0}, {10000, 2000})},
-                         floors);
+  auto in = inputs({wall("a", "X", {0, 0}, {2000, 0}), wall("b", "X", {0, 4000}, {2000, 4000}),
+                    wall("l", "Y", {0, 0}, {0, 2000}), wall("r", "Y", {10000, 0}, {10000, 2000})},
+                   floors);
   const auto x = row(in, "1", "X");
-  EXPECT_EQ(x["status"], "not_evaluated");
   EXPECT_EQ(x["strips"][0]["upper_floor"], "partial");
-  const auto y = row(in, "1", "Y");
+  EXPECT_NE(x["status"], "not_evaluated") << x.dump();
+  const double lw = x["strips"][0]["lw_cm_m2"].get<double>();
+  EXPECT_GT(lw, 0);
+  EXPECT_NEAR(x["strips"][0]["required_m"].get<double>(), x["strips"][0]["area_m2"].get<double>() * lw / 100, 1e-9);
+  EXPECT_NE(x["strips"][0]["lw_basis"].get<std::string>().find("2階建ての1階"), std::string::npos);
+  auto y = row(in, "1", "Y");
   EXPECT_EQ(y["strips"][0]["upper_floor"], "full");
   EXPECT_EQ(y["strips"][1]["upper_floor"], "none");
   EXPECT_EQ(y["status"], "not_evaluated");
+  // The single-storey value given: the 下屋 side uses it, the other side this storey's.
+  in["floors"][0]["lean_to_cm_m2"] = 11.0;
+  y = row(in, "1", "Y");
+  EXPECT_NE(y["status"], "not_evaluated") << y.dump();
+  EXPECT_DOUBLE_EQ(y["strips"][1]["lw_cm_m2"].get<double>(), 11.0);
+  EXPECT_NEAR(y["strips"][1]["required_m"].get<double>(), y["strips"][1]["area_m2"].get<double>() * 0.11, 1e-9);
+  EXPECT_NE(y["strips"][1]["lw_basis"].get<std::string>().find("平屋"), std::string::npos);
+  EXPECT_NEAR(y["strips"][0]["lw_cm_m2"].get<double>(), lw, 1e-9);
 }
 
 TEST_F(QuarterBalance, BadPlanIsRefusedAndSideAreasOverrideTheRectangle) {
@@ -346,7 +361,7 @@ json semiWall(std::string id, std::string direction, json start, json end, json 
 }
 json board(double base, json heights, int faces = 1) {
   return {{"material", "board"}, {"base_ratio", base}, {"base_source", "告示1100号 別表第二(四)項 (は)欄（試験の入力）"},
-          {"faces", faces}, {"heights_mm", heights}};
+          {"faces", faces}, {"heights_mm", heights}, {"table2_item", "4"}};
 }
 json yRow(const json& r) {
   for (const auto& row : r.at("rows"))
@@ -438,4 +453,36 @@ TEST(SemiBearingWalls, SpecListNamesThem) {
   EXPECT_EQ(specs.rows[1][0], "準耐力壁等");
   EXPECT_EQ(specs.rows[1][1], "B");
   EXPECT_EQ(specs.rows[1][3], "1.50");  // 0.6 x 2.5 x 2600 / 2600
+}
+// docs/393 (A1-8): the boards of a 準耐力壁等 are 別表第二 (四), (五) or (十二) only (告示1100号 別表第十(一)); (十二)
+// せっこうボード is 0.9; a board without its item is not evaluated; under 90 cm wide is said (the technical advice's
+// table), not left out.
+TEST(SemiBearingWalls, BoardsAreTable2ItemsFourFiveOrTwelve) {
+  Modeler m;
+  const auto statusOf = [&](const json& w) {
+    const auto r = json::parse(*construction::checkWallQuantity(m.document(), json{{"inputs", inputs(json::array({w}))}}.dump()));
+    return r["walls"][0];
+  };
+  json gypsum = board(0.9, {2600});
+  gypsum["table2_item"] = "12";
+  auto w = statusOf(semiWall("g", "Y", {0, 0}, {0, 1820}, json::array({gypsum}), 2600));
+  EXPECT_EQ(w["status"], "evaluated") << w.dump();
+  EXPECT_NEAR(w["ratio"].get<double>(), 0.6 * 0.9, 1e-12);
+  EXPECT_FALSE(w.contains("advice"));
+  gypsum["base_ratio"] = 1.2;  // not (十二)'s value
+  EXPECT_EQ(statusOf(semiWall("g", "Y", {0, 0}, {0, 1820}, json::array({gypsum}), 2600))["status"], "not_evaluated");
+  json bare = board(2.5, {2600});
+  bare.erase("table2_item");
+  EXPECT_EQ(statusOf(semiWall("b", "Y", {0, 0}, {0, 1820}, json::array({bare}), 2600))["status"], "not_evaluated");
+  // 構造用せっこうボード B 種 (十一): refused as an input.
+  json structural = board(1.2, {2600});
+  structural["table2_item"] = "11";
+  EXPECT_THROW(construction::normalizeWallInputs(inputs(json::array({semiWall("x", "Y", {0, 0}, {0, 1820},
+                                                                                json::array({structural}), 2600)})).dump()),
+               std::exception);
+  // 60 cm wide: evaluated, with the advice said.
+  w = statusOf(semiWall("n", "Y", {0, 0}, {0, 600}, json::array({board(2.5, {2600})}), 2600));
+  EXPECT_EQ(w["status"], "evaluated") << w.dump();
+  ASSERT_TRUE(w.contains("advice"));
+  EXPECT_NE(w["advice"].get<std::string>().find("国住指第147号"), std::string::npos);
 }

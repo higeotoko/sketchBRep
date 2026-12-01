@@ -2,6 +2,7 @@
 #include "MainWindow.h"
 #include "sbr/ConstructionWall.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFileDialog>
@@ -10,6 +11,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QSpinBox>
 #include <QSaveFile>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -18,6 +21,7 @@
 #include <QVBoxLayout>
 #include <nlohmann/json.hpp>
 #include <cmath>
+#include <optional>
 
 namespace sbr::app {
 namespace {
@@ -52,6 +56,168 @@ void setup(QTableWidget* t, const QStringList& labels) {
   t->setHorizontalHeaderLabels(labels);
   t->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
   t->setSelectionBehavior(QAbstractItemView::SelectRows);
+}
+// docs/393 (A1-8): a wall's 準耐力壁等 (告示1100号 別表第十) on the screen: whether it is one, the clear height between
+// the horizontal members, whether a 腰壁・垂れ壁's end posts go on into 8/10 walls, and its boards / laths (別表第二 the
+// item (四)(五)(十二) and its (は) value with the source, the faces, the heights). Returns the wall's "semi" (null: not one)
+// or nothing when cancelled.
+std::optional<json> editSemiWall(QWidget* parent, const json& current) {
+  QDialog dialog(parent);
+  dialog.setObjectName(QStringLiteral("semiWallDialog"));
+  dialog.setWindowTitle(QObject::tr("準耐力壁等（告示1100号 別表第十）"));
+  dialog.resize(820, 420);
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* help = new QLabel(QObject::tr(
+      "面材は別表第二の(四)構造用合板等・(五)パーティクルボード等・(十二)せっこうボード（12mm以上、0.9）に限ります。"
+      "倍率は 面材 0.6×(は)欄の数値×高さ／内法、木ずり 0.5×高さ／内法、両面は2倍、組み合わせは和。"
+      "高さは打ち付けた高さ（腰壁と垂れ壁のように上下に離した時は「900, 400」）。高さが内法の8/10未満は腰壁・垂れ壁で、"
+      "両端の柱の間 2m 以下と、両端の柱に同じ側・同じ材料の8/10以上の壁が続くことが要ります。"
+      "幅 90cm 以上は国住指第147号の表の値（告示の本文には無い）。"));
+  help->setWordWrap(true);
+  layout->addWidget(help);
+  auto* form = new QFormLayout;
+  auto* enabled = new QCheckBox(QObject::tr("この壁を準耐力壁等として壁量に入れる"));
+  enabled->setObjectName(QStringLiteral("semiEnabled"));
+  enabled->setChecked(current.is_object());
+  auto* clear = new QSpinBox;
+  clear->setObjectName(QStringLiteral("semiClearHeight"));
+  clear->setRange(0, 10000);
+  clear->setSuffix(QObject::tr(" mm"));
+  clear->setValue(current.is_object() ? static_cast<int>(std::lround(current.value("clear_height_mm", 0.0))) : 2600);
+  auto* ends = new QCheckBox(QObject::tr("腰壁・垂れ壁の両端の柱に、同じ側・同じ材料で内法の8/10以上の壁が続くことを確かめた"));
+  ends->setObjectName(QStringLiteral("semiEndsContinue"));
+  ends->setChecked(current.is_object() && current.value("ends_continue", false));
+  form->addRow(enabled);
+  form->addRow(QObject::tr("横架材間内法寸法"), clear);
+  form->addRow(ends);
+  layout->addLayout(form);
+  auto* layers = new QTableWidget;
+  layers->setObjectName(QStringLiteral("semiLayers"));
+  layers->setColumnCount(6);
+  layers->setHorizontalHeaderLabels({QObject::tr("材料"), QObject::tr("別表第二の項"), QObject::tr("(は)欄の数値"),
+                                     QObject::tr("数値の出どころ"), QObject::tr("面数"), QObject::tr("高さ mm")});
+  layers->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+  layers->horizontalHeader()->setStretchLastSection(true);
+  layout->addWidget(layers, 1);
+  const auto addLayer = [layers](const json& l) {
+    const int r = layers->rowCount();
+    layers->insertRow(r);
+    auto* material = new QComboBox;
+    material->addItem(QObject::tr("面材"), QStringLiteral("board"));
+    material->addItem(QObject::tr("木ずり等"), QStringLiteral("lath"));
+    material->setCurrentIndex(l.value("material", std::string("board")) == "lath" ? 1 : 0);
+    auto* itemBox = new QComboBox;
+    itemBox->addItem(QObject::tr("（選ぶ）"), QString());
+    itemBox->addItem(QObject::tr("(四) 構造用合板等"), QStringLiteral("4"));
+    itemBox->addItem(QObject::tr("(五) パーティクルボード等"), QStringLiteral("5"));
+    itemBox->addItem(QObject::tr("(十二) せっこうボード"), QStringLiteral("12"));
+    itemBox->setCurrentIndex(std::max(0, itemBox->findData(QString::fromStdString(l.value("table2_item", std::string())))));
+    layers->setCellWidget(r, 0, material);
+    layers->setCellWidget(r, 1, itemBox);
+    layers->setItem(r, 2, new QTableWidgetItem(l.contains("base_ratio") ? display(l.at("base_ratio")) : QString()));
+    layers->setItem(r, 3, new QTableWidgetItem(display(l.value("base_source", json()))));
+    auto* faces = new QSpinBox;
+    faces->setRange(1, 2);
+    faces->setValue(l.value("faces", 1));
+    layers->setCellWidget(r, 4, faces);
+    QStringList heights;
+    for (const auto& h : l.value("heights_mm", json::array())) heights << display(h);
+    layers->setItem(r, 5, new QTableWidgetItem(heights.join(QStringLiteral(", "))));
+    // (十二) せっこうボード: its (は) value is 0.9 (別表第二, read on the notice's text).
+    QObject::connect(itemBox, qOverload<int>(&QComboBox::currentIndexChanged), layers, [layers, itemBox] {
+      for (int row = 0; row < layers->rowCount(); ++row)
+        if (layers->cellWidget(row, 1) == itemBox && itemBox->currentData().toString() == QStringLiteral("12")) {
+          layers->item(row, 2)->setText(QStringLiteral("0.9"));
+          if (layers->item(row, 3)->text().isEmpty())
+            layers->item(row, 3)->setText(QObject::tr("告示1100号 別表第二(十二)項（は）欄"));
+        }
+    });
+    const auto boardOnly = [material, itemBox, layers, r] {
+      const bool board = material->currentData().toString() == QStringLiteral("board");
+      itemBox->setEnabled(board);
+      for (int c : {2, 3})
+        if (auto* cell = layers->item(r, c)) cell->setFlags(board ? (cell->flags() | Qt::ItemIsEditable) : (cell->flags() & ~Qt::ItemIsEditable));
+    };
+    QObject::connect(material, qOverload<int>(&QComboBox::currentIndexChanged), layers, boardOnly);
+    boardOnly();
+  };
+  if (current.is_object())
+    for (const auto& l : current.value("layers", json::array())) addLayer(l);
+  if (layers->rowCount() == 0) addLayer(json{{"material", "board"}, {"heights_mm", json::array({2600})}});
+  auto* rowButtons = new QHBoxLayout;
+  auto* add = new QPushButton(QObject::tr("層を足す"));
+  add->setObjectName(QStringLiteral("semiAddLayer"));
+  auto* remove = new QPushButton(QObject::tr("選んだ層を外す"));
+  rowButtons->addWidget(add);
+  rowButtons->addWidget(remove);
+  rowButtons->addStretch();
+  layout->addLayout(rowButtons);
+  QObject::connect(add, &QPushButton::clicked, &dialog, [&] {
+    if (layers->rowCount() < 4) addLayer(json{{"material", "board"}, {"heights_mm", json::array({clear->value()})}});
+  });
+  QObject::connect(remove, &QPushButton::clicked, &dialog, [&] {
+    if (layers->rowCount() > 1 && layers->currentRow() >= 0) layers->removeRow(layers->currentRow());
+  });
+  auto* error = new QLabel;
+  error->setObjectName(QStringLiteral("semiError"));
+  error->setWordWrap(true);
+  layout->addWidget(error);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  layout->addWidget(buttons);
+  std::optional<json> out;
+  QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+    if (!enabled->isChecked()) {
+      out = json();
+      dialog.accept();
+      return;
+    }
+    try {
+      json semi = {{"clear_height_mm", clear->value()}, {"ends_continue", ends->isChecked()}, {"layers", json::array()}};
+      if (clear->value() <= 0) throw std::runtime_error(QObject::tr("横架材間内法寸法を入れてください").toStdString());
+      for (int r = 0; r < layers->rowCount(); ++r) {
+        const auto* material = qobject_cast<QComboBox*>(layers->cellWidget(r, 0));
+        const auto* itemBox = qobject_cast<QComboBox*>(layers->cellWidget(r, 1));
+        const auto* faces = qobject_cast<QSpinBox*>(layers->cellWidget(r, 4));
+        json l = {{"material", material->currentData().toString().toStdString()}, {"faces", faces->value()},
+                  {"heights_mm", json::array()}};
+        for (const QString& part : cell(layers, r, 5).split(QRegularExpression(QStringLiteral("[,、\\s]+")), Qt::SkipEmptyParts)) {
+          const json h = numeric(part);
+          if (h.is_null() || h.get<double>() <= 0) throw std::runtime_error(QObject::tr("高さは正の数値です").toStdString());
+          l["heights_mm"].push_back(h);
+        }
+        if (l["heights_mm"].empty()) throw std::runtime_error(QObject::tr("層の高さを入れてください").toStdString());
+        if (l["material"] == "board") {
+          const json ratio = numeric(cell(layers, r, 2));
+          if (ratio.is_null()) throw std::runtime_error(QObject::tr("面材の(は)欄の数値を入れてください").toStdString());
+          l["base_ratio"] = ratio;
+          l["base_source"] = cell(layers, r, 3).toStdString();
+          if (!itemBox->currentData().toString().isEmpty()) l["table2_item"] = itemBox->currentData().toString().toStdString();
+        }
+        semi["layers"].push_back(l);
+      }
+      out = semi;
+      dialog.accept();
+    } catch (const std::exception& e) {
+      error->setText(QString::fromUtf8(e.what()));
+    }
+  });
+  if (dialog.exec() != QDialog::Accepted) return std::nullopt;
+  return out;
+}
+
+// The summary shown in the walls' table for a wall's "semi".
+QString semiSummary(const json& semi) {
+  if (!semi.is_object()) return {};
+  QStringList parts;
+  for (const auto& l : semi.value("layers", json::array())) {
+    QString text = l.value("material", std::string()) == "lath" ? QObject::tr("木ずり") : QObject::tr("面材");
+    if (l.contains("table2_item")) text += QStringLiteral("(") + display(l.at("table2_item")) + QStringLiteral(")");
+    if (l.contains("base_ratio")) text += QStringLiteral(" ") + display(l.at("base_ratio"));
+    if (l.value("faces", 1) == 2) text += QObject::tr(" 両面");
+    parts << text;
+  }
+  return QObject::tr("準耐力壁等：%1／内法 %2").arg(parts.join(QStringLiteral("・")), display(semi.value("clear_height_mm", json())));
 }
 }  // namespace
 WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), window_(window) {
@@ -88,7 +254,11 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   floors_->setObjectName(QStringLiteral("wallFloors"));
   setup(floors_, {tr("階ID"), tr("階名"), tr("算定用床面積 m²"), tr("累積荷重 kN"), tr("X風見付 m²"),
                   tr("Y風見付 m²"), tr("壁入力完了"), tr("平面 X最小 mm"), tr("X最大 mm"), tr("Y最小 mm"),
-                  tr("Y最大 mm")});
+                  tr("Y最大 mm"), tr("下屋の必要壁量 cm/m²")});
+  // docs/393 (A1-9): the single-storey value for this storey's side parts with no storey on them (下屋).
+  floors_->horizontalHeaderItem(11)->setToolTip(
+      tr("上の階が載らない側端部分（下屋）は、平屋としての床面積あたり必要壁量で四分割法を計算します"
+         "（国交省 審査マニュアル 第3版 p.99 図3-18。一部でも上の階が載る側端はこの階の値）。空欄だと下屋の側端は未評価です。"));
   fl->addWidget(new QLabel(tr("風見付面積：当該階から上の投影面積から、床上1."
                               "35m以下を控除した値。入力した階の壁が揃ってから「壁入力完了」。\n"
                               "平面の範囲（世界座標の矩形）を入れると四分割法（側端部分の壁量充足率・壁率比）も計算します。"),
@@ -106,15 +276,15 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   auto* wallHelp =
       new QLabel(tr("区間は世界XY座標mm。X/"
                     "Yは抵抗する水平力の方向。仕様の原典・施工・接合条件を確認してから「仕様確認」。\n"
-                    "通り芯参照の区間は芯の編集に追従します。筋かい高さは横架材上端間。準耐力壁・組合せ壁は今"
-                    "回の対象外。"),
+                    "通り芯参照の区間は芯の編集に追従します。筋かい高さは横架材上端間。\n"
+                    "準耐力壁等（腰壁・垂れ壁を含む、告示1100号 別表第十）は、壁を選んで「準耐力壁等...」で材料と高さを入れます。"),
                  this);
   wallHelp->setWordWrap(true);
   wl->addWidget(wallHelp);
   walls_ = new QTableWidget(this);
   walls_->setObjectName(QStringLiteral("wallDesignations"));
   setup(walls_, {tr("壁ID"), tr("階ID"), tr("方向"), tr("始X"), tr("始Y"), tr("終X"), tr("終Y"),
-                 tr("高さ mm"), tr("仕様"), tr("仕様確認"), tr("柱間隔 mm")});
+                 tr("高さ mm"), tr("仕様"), tr("仕様確認"), tr("柱間隔 mm"), tr("準耐力壁等")});
   walls_->horizontalHeaderItem(10)->setToolTip(
       tr("筋かいを入れた柱と柱の間隔。高さが3200mmを超える筋かいで必要（壁倍率の低減に使う）。\n"
          "空欄のままだと、その壁は未評価になります。"));
@@ -124,10 +294,39 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   addWallButton->setObjectName(QStringLiteral("wallAdd"));
   auto* gridButton = new QPushButton(tr("通り芯から区間を追加..."), this);
   auto* removeWallButton = new QPushButton(tr("選択壁を削除"), this);
+  auto* semiButton = new QPushButton(tr("準耐力壁等..."), this);  // docs/393
+  semiButton->setObjectName(QStringLiteral("wallSemi"));
+  semiButton->setToolTip(tr("選んだ壁を準耐力壁等（腰壁・垂れ壁を含む）にする・直す・やめる"));
   wallButtons->addWidget(addWallButton);
   wallButtons->addWidget(gridButton);
   wallButtons->addWidget(removeWallButton);
+  wallButtons->addWidget(semiButton);
   wl->addLayout(wallButtons);
+  // docs/393 (A1-8): 第三第一号: the 準耐力壁等 confirmed not to fail brittle (then the half rule does not apply and
+  // they count in the side parts too), with the basis.
+  auto* brittleRow = new QHBoxLayout;
+  semiBrittle_ = new QCheckBox(tr("準耐力壁等に柱の折損などの脆性的な破壊が生じないことを確かめた"), this);
+  semiBrittle_->setObjectName(QStringLiteral("wallSemiBrittle"));
+  semiBrittleBasis_ = new QLineEdit(this);
+  semiBrittleBasis_->setObjectName(QStringLiteral("wallSemiBrittleBasis"));
+  semiBrittleBasis_->setPlaceholderText(tr("確かめた根拠（確かめた時は必須）"));
+  brittleRow->addWidget(semiBrittle_);
+  brittleRow->addWidget(semiBrittleBasis_, 1);
+  wl->addLayout(brittleRow);
+  connect(semiButton, &QPushButton::clicked, this, [this] {
+    const int r = walls_->currentRow();
+    if (r < 0) {
+      status_->setText(tr("準耐力壁等にする壁を、表で選んでください"));
+      return;
+    }
+    const auto stored = walls_->item(r, 11)->data(Qt::UserRole).toString();
+    const json current = stored.isEmpty() ? json() : json::parse(stored.toStdString());
+    const auto edited = editSemiWall(this, current);
+    if (!edited) return;
+    walls_->item(r, 11)->setData(Qt::UserRole, edited->is_null() ? QString() : QString::fromStdString(edited->dump()));
+    walls_->item(r, 11)->setText(semiSummary(*edited));
+    changed();
+  });
   tabs->addTab(wallPage, tr("耐力壁の指定"));
   layout->addWidget(tabs, 1);
   auto* tableButtons = new QHBoxLayout;
@@ -181,8 +380,9 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
     }
   });
   poll_->start();
-  for (auto* field : {height_, wind_, basis_})
+  for (auto* field : {height_, wind_, basis_, semiBrittleBasis_})
     connect(field, &QLineEdit::textChanged, this, [this] { changed(); });
+  connect(semiBrittle_, &QCheckBox::toggled, this, [this] { changed(); });
   connect(co_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { changed(); });
   for (auto* table : {floors_, walls_})
     connect(table, &QTableWidget::itemChanged, this, [this] { changed(); });
@@ -313,6 +513,7 @@ void WallQuantityDialog::addFloor(const std::string& value) {
   const json values[] = {plan.is_null() ? json() : plan.at("x")[0], plan.is_null() ? json() : plan.at("x")[1],
                          plan.is_null() ? json() : plan.at("y")[0], plan.is_null() ? json() : plan.at("y")[1]};
   for (int k = 0; k < 4; ++k) floors_->setItem(r, 7 + k, item(values[k]));
+  floors_->setItem(r, 11, item(f.value("lean_to_cm_m2", json())));  // docs/393
 }
 void WallQuantityDialog::useTable(const std::string& table) {
   try {
@@ -374,6 +575,11 @@ void WallQuantityDialog::addWall(const std::string& value) {
   });
   walls_->setItem(r, 9, checked(w.value("verified", false)));
   walls_->setItem(r, 10, item(w.value("bay_mm", json())));
+  // docs/393: the wall's 準耐力壁等 kept with its row (edited with 準耐力壁等...).
+  auto* semi = new QTableWidgetItem(semiSummary(w.value("semi", json())));
+  semi->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+  if (w.contains("semi")) semi->setData(Qt::UserRole, QString::fromStdString(w.at("semi").dump()));
+  walls_->setItem(r, 11, semi);
 }
 void WallQuantityDialog::reload() {
   filling_ = true;
@@ -392,6 +598,8 @@ void WallQuantityDialog::reload() {
   walls_->setRowCount(0);
   for (const auto& f : in.at("floors")) addFloor(f.dump());
   for (const auto& w : in.at("walls")) addWall(w.dump());
+  semiBrittle_->setChecked(in.value("semi_brittle_checked", false));  // docs/393
+  semiBrittleBasis_->setText(display(in.value("semi_brittle_basis", json())));
   filling_ = false;
   refreshNow();
 }
@@ -404,6 +612,11 @@ std::string WallQuantityDialog::inputs() const {
              {"floors", json::array()},
              {"walls", json::array()}};
   if (!frame_.empty()) in["frame"] = frame_;
+  // docs/393: kept (they were lost when the screen saved the inputs again).
+  if (semiBrittle_->isChecked()) {
+    in["semi_brittle_checked"] = true;
+    in["semi_brittle_basis"] = semiBrittleBasis_->text().trimmed().toStdString();
+  }
   for (int r = 0; r < floors_->rowCount(); ++r) {
     json f = {{"id", cell(floors_, r, 0).toStdString()},
               {"name", cell(floors_, r, 1).toStdString()},
@@ -420,6 +633,7 @@ std::string WallQuantityDialog::inputs() const {
       given += !edges[k].is_null();
     }
     if (given == 4) f["plan"] = {{"x", {edges[0], edges[1]}}, {"y", {edges[2], edges[3]}}};
+    if (const auto leanTo = numeric(cell(floors_, r, 11)); !leanTo.is_null()) f["lean_to_cm_m2"] = leanTo;  // docs/393
     else if (given) throw std::runtime_error("平面の範囲は4つとも入力してください（四分割法）");
     in["floors"].push_back(f);
   }
@@ -432,6 +646,8 @@ std::string WallQuantityDialog::inputs() const {
               {"spec", combo->currentData().toString().toStdString()},
               {"verified", walls_->item(r, 9)->checkState() == Qt::Checked}};
     if (const auto bay = numeric(cell(walls_, r, 10)); !bay.is_null()) w["bay_mm"] = bay;
+    if (const auto semi = walls_->item(r, 11) ? walls_->item(r, 11)->data(Qt::UserRole).toString() : QString(); !semi.isEmpty())
+      w["semi"] = json::parse(semi.toStdString());  // docs/393
     const auto reference = walls_->item(r, 0)->data(Qt::UserRole).toString();
     if (!reference.isEmpty()) {
       const auto ref = json::parse(reference.toStdString());

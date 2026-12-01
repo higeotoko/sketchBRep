@@ -3,6 +3,7 @@
 #include <memory>
 #include "sbr/doc/Document.h"
 
+class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QComboBox;
@@ -33,6 +34,9 @@ class WallQuantityDialog : public QDialog {
   bool filling_ = false;
   QLineEdit *height_, *wind_, *basis_;
   QComboBox* co_;
+  // docs/393 (A1-8): the 準耐力壁等 confirmed not to fail brittle (告示1100号 第三第一号) and its basis.
+  QCheckBox* semiBrittle_ = nullptr;
+  QLineEdit* semiBrittleBasis_ = nullptr;
   QTableWidget *floors_, *walls_, *results_, *quarter_ = nullptr;
   QLabel* status_;
   QTextBrowser* notice_;

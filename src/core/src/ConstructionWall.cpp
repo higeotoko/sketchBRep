@@ -189,11 +189,11 @@ json quarterBalance(const json& in, const json& rows, const std::vector<Wall>& w
                                    std::max(0.0, std::min(u[3], strip[3]) - std::max(u[2], strip[2]));
               const double whole = (strip[1] - strip[0]) * (strip[3] - strip[2]);
               s["upper_floor"] = cover >= whole - 1 ? "full" : cover <= 1 ? "none" : "partial";
-              if (s["upper_floor"] != "full") {
+              // docs/393 (A1-9): a 下屋 needs the single-storey value given (lean_to_cm_m2).
+              if (s["upper_floor"] == "none" && !(f.contains("lean_to_cm_m2") && f.at("lean_to_cm_m2").get<double>() > 0)) {
                 evaluable = false;
-                reason(s["upper_floor"] == "none"
-                           ? "上の階が載っていない側端部分（下屋）は、平屋としての床面積あたり必要壁量が入力にないため未評価です"
-                           : "上の階が一部だけ載る側端部分は未対応です（階数の数え方を決められません）");
+                reason("上の階が載っていない側端部分（下屋）は、平屋としての床面積あたり必要壁量（lean_to_cm_m2）の入力が要ります"
+                       "（審査マニュアル p.99 図3-18）");
               }
             }
           }
@@ -204,8 +204,19 @@ json quarterBalance(const json& in, const json& rows, const std::vector<Wall>& w
                 w.line <= b + 1 && !w.result.at("effective_m").is_null() && (!w.semi || semiChecked))
               existing += w.result.at("effective_m").get<double>();
           s["existing_m"] = existing;
-          if (lw > 0) {
-            const double required = s["area_m2"].get<double>() * lw / 100;
+          // docs/393 (A1-9): MLIT's review manual (第3版 p.99, 図3-18): a side part with no storey on it (a 下屋, also when
+          // the upper storey's outer wall stands on the quarter line) takes the single-storey value; with the upper storey
+          // over any of it, this storey's value (the ground storey of a two-storey building).
+          double sideLw = lw;
+          if (s.contains("upper_floor") && s["upper_floor"] == "none") {
+            sideLw = f.contains("lean_to_cm_m2") ? f.at("lean_to_cm_m2").get<double>() : 0.0;
+            s["lw_basis"] = "下屋：平屋としての値（審査マニュアル p.99 図3-18）";
+          } else if (s.contains("upper_floor") && s["upper_floor"] == "partial") {
+            s["lw_basis"] = "一部に上の階：この階（2階建ての1階）の値（審査マニュアル p.99 図3-18）";
+          }
+          s["lw_cm_m2"] = sideLw;
+          if (sideLw > 0) {
+            const double required = s["area_m2"].get<double>() * sideLw / 100;
             s["required_m"] = required;
             if (required > 0) {
               s["ratio"] = existing / required;
@@ -297,7 +308,10 @@ std::string normalizeWallInputs(const std::string& input) {
   if (!in.contains("floors")) in["floors"] = json::array();
   require(in.at("floors").is_array() && in.at("floors").size() <= 2, "床の指定は1〜2階が対象です");
   for (const auto& f : in.at("floors")) {
-    keys(f, {"id", "name", "area_m2", "weight_kn", "wind_x_m2", "wind_y_m2", "walls_complete", "plan", "side_areas_m2"});
+    keys(f, {"id", "name", "area_m2", "weight_kn", "wind_x_m2", "wind_y_m2", "walls_complete", "plan", "side_areas_m2",
+             "lean_to_cm_m2"});
+    // docs/393 (A1-9): the single-storey value (cm/m2) for this storey's side parts with no storey on them (下屋).
+    number(f, "lean_to_cm_m2", true);
     text(f, "id");
     require(floors.insert(f.at("id")).second, "階IDが重複しています");
     if (f.contains("name")) require(f.at("name").is_string(), "階名は文字列です");
@@ -347,7 +361,7 @@ std::string normalizeWallInputs(const std::string& input) {
       require(s.contains("layers") && s.at("layers").is_array() && !s.at("layers").empty() && s.at("layers").size() <= 4,
               "準耐力壁等のlayersは1〜4件です");
       for (const auto& l : s.at("layers")) {
-        keys(l, {"material", "base_ratio", "base_source", "faces", "heights_mm"});
+        keys(l, {"material", "base_ratio", "base_source", "faces", "heights_mm", "table2_item"});
         require(l.contains("material") && (l.at("material") == "board" || l.at("material") == "lath"),
                 "準耐力壁等の材料はboard（面材）かlath（木ずり）です");
         if (l.at("material") == "board") {
@@ -355,6 +369,13 @@ std::string normalizeWallInputs(const std::string& input) {
                       l.at("base_ratio").get<double>() <= 7,
                   "面材の準耐力壁等には、その材料の別表第二(は)欄の数値（base_ratio）が必要です");
           text(l, "base_source");
+          // docs/393 (A1-8): 別表第十(一) takes the materials of 別表第二 (四), (五) and (十二) only (read on the notice's
+          // text, 告示447号 p.28; (十)(十一) 構造用せっこうボード are not among them).
+          if (l.contains("table2_item"))
+            require(l.at("table2_item").is_string() &&
+                        (l.at("table2_item") == "4" || l.at("table2_item") == "5" || l.at("table2_item") == "12"),
+                    "準耐力壁等の面材は、別表第二の(四)(五)(十二)項の材料に限ります（table2_item は \"4\"・\"5\"・\"12\"。"
+                    "(十)(十一)の構造用せっこうボードは入りません）");
         }
         if (l.contains("faces"))
           require(l.at("faces").is_number_integer() && (l.at("faces") == 1 || l.at("faces") == 2), "facesは1か2です");
@@ -492,6 +513,12 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
           }
           coverage = std::max(coverage, heights);
           const double faces = l.value("faces", 1);
+          if (l.at("material") == "board") {  // docs/393 (A1-8)
+            if (!l.contains("table2_item"))
+              reason("面材の準耐力壁等は、別表第二のどの項の材料か（(四)(五)(十二)）を入れます（告示1100号 別表第十(一)）");
+            else if (l.at("table2_item") == "12" && std::abs(l.at("base_ratio").get<double>() - 0.9) > 1e-9)
+              reason("別表第二(十二)項（せっこうボード）の(は)欄の数値は 0.9 です");
+          }
           const double one = l.at("material") == "board" ? 0.6 * l.at("base_ratio").get<double>() * heights / clear
                                                          : 0.5 * heights / clear;
           ratio += one * faces;
@@ -509,6 +536,10 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
         wall.result["height_factor"] = 1.0;
         wall.result["ratio"] = ratio;
         wall.result["conditions"] = "告示1100号 別表第十。柱及び間柱にくぎ打ち（入り隅は受材）。材料・くぎ・間隔は別表第二の該当項による。";
+        // docs/393 (A1-8): 幅 90 cm 以上 is the technical advice's table (国住指第147号), not the notice's text: said, not
+        // a reason to leave the wall out.
+        if (wall.geometric && wall.b - wall.a < 900 - 1e-6)
+          wall.result["advice"] = "幅 90 cm 未満（国住指第147号の表では準耐力壁等は幅 90 cm 以上。告示の本文には無い）";
       } else if (table.is_null() || !table.at("entries").contains(w.at("spec").get<std::string>()))
         reason("壁倍率の仕様表がありません");
       else {
@@ -673,14 +704,15 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
                 {"walls", parts},
                 {"quarter_balance", quarterBalance(in, rows, walls, blockers)},
                 {"quarter_balance_basis",
-                 {{"source", "平成12年建設省告示第1352号（国交省掲載の改正平成19年告示1227号までの版）"},
-                  {"url", "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006444.pdf"},
-                  {"note", "2025年4月1日から昭和56年建設省告示第1100号第四へ移行（移行後の条文は未照合）。必要壁量は側端部分の床面積×その階の地震のLw（令46条4項の表二を置き換えた式）。αhの低減は四分割法にも適用（国交省資料001746169 p.10）。準耐力壁等は算入しない。"}}},
+                 {{"source", "昭和56年建設省告示第1100号 第四（令和6年国土交通省告示第447号で平成12年告示1352号から移行、令和7年4月施行）"},
+                  {"url", "https://www.mlit.go.jp/common/001746169.pdf"},
+                  {"note", "告示1100号 第四の本文（447号 新旧対照表 p.11）で確認（2026-12-01）：側端部分の存在壁量（準耐力壁等は脆性的な破壊を確かめたものだけ）÷ 側端部分の床面積×単位面積当たりの必要壁量、壁率比 0.5 以上（両側の壁量充足率がいずれも1を超えれば除く）。"
+                           "下屋（上の階が載らない側端部分）は平屋としての値、一部でも上の階が載る側端部分はその階（2階建ての1階）の値（国交省 審査マニュアル 第3版 p.99 図3-18：https://www.mlit.go.jp/common/001845811.pdf 、告示の本文には階数の数え方の定めが無い）。αhの低減は四分割法にも適用（447号 p.10）。"}}},
                 {"notice", notice},
                 {"stale_table", stale},
                 {"complete", complete},
                 {"comparison_tolerance_m", 1e-10},
-                {"unassessed", {"準耐力壁等の脆性的な破壊の確認（入力の確認のみ）", "四分割法の下屋・一部だけ上階がある側端部分", "断面", "基礎"}}};
+                {"unassessed", {"準耐力壁等の脆性的な破壊の確認（入力の確認のみ）", "下屋の平屋としての必要壁量（入力の値のまま）", "断面", "基礎"}}};
     return out.dump();
   } catch (const std::exception& e) {
     return Result<std::string>::failure(e.what());

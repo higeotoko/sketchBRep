@@ -64,5 +64,8 @@ draw::Table structuralSpecTable(const Document& document);
 inline constexpr char kColumnArticleSource[] = "https://laws.e-gov.go.jp/law/325CO0000000338";
 inline constexpr char kColumnArticleCheckedOn[] = "2026-11-27";
 inline constexpr char kColumnNoticeSource[] = "https://www.mlit.go.jp/common/001752270.pdf";
+// docs/393 (A1-7): 令和6年国土交通省告示第447号 (the 新旧対照表 as MLIT publishes it): 告示1349号 第一 on p.36, read
+// on 2026-12-01 (de/l = 0.027 + 22.5·Wd/l²; the proviso for the direction a wall is fixed to).
+inline constexpr char kColumnNotice447Source[] = "https://www.mlit.go.jp/common/001746169.pdf";
 
 }  // namespace sbr::doc

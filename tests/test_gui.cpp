@@ -410,6 +410,7 @@ class GuiPhase1 : public QObject {
   void schedulesAreReadFromTheModelAndTheirMarksShowOnThePlan();
   void wallAndSlabFollowTheirLevelsFromThePanel();
   void wallQuantityInputsComparisonSaveAndStaleModel();
+  void semiBearingWallOnTheWallQuantityScreen();
   void panelDragPreviewKeepsTheModelViewStill();
   void panelMotionSettlesAfterNativeDock();
   void paletteResizeKeepsBackdropAcrossViewport();
@@ -14390,7 +14391,7 @@ void GuiPhase1::wallQuantityInputsComparisonSaveAndStaleModel() {
     QVERIFY(notice);
     QVERIFY(notice->toPlainText().contains("2025-04-01"));
     // A brace over 3200 high needs the post spacing (the last column); the interval length is not used.
-    QCOMPARE(rows->columnCount(), 11);
+    QCOMPARE(rows->columnCount(), 12);  // docs/393: and the 準耐力壁等
     rows->item(0, 7)->setText(QStringLiteral("3640"));
     dialog.refreshNow();
     report = json::parse(dialog.reportJson());
@@ -14448,6 +14449,80 @@ void GuiPhase1::wallQuantityInputsComparisonSaveAndStaleModel() {
     });
     action->trigger();
     QVERIFY(seen);
+  } catch (const std::exception& e) {
+    QFAIL(e.what());
+  }
+}
+
+// docs/393 (A1-8): a 準耐力壁等 entered by AI stays when the wall quantity screen saves the inputs again (it was lost);
+// on the screen a wall is made one with 準耐力壁等... (せっこうボード (十二): 0.9 put in), and the brittle-failure check is
+// kept with its basis.
+void GuiPhase1::semiBearingWallOnTheWallQuantityScreen() {
+  using nlohmann::json;
+  try {
+    Fixture f;
+    QVERIFY(f.setUp(2500, 2500));
+    auto& m = f.window.modeler();
+    const json semi = {{"clear_height_mm", 2600},
+                       {"ends_continue", false},
+                       {"layers", {{{"material", "board"}, {"base_ratio", 2.5}, {"base_source", "試験の入力"},
+                                    {"faces", 1}, {"heights_mm", {2600}}, {"table2_item", "4"}}}}};
+    const json in = {{"height_m", 6}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50},
+                     {"input_basis", "GUI検証の仮想入力"},
+                     {"floors", {{{"id", "1"}, {"name", "1階"}, {"area_m2", 50}, {"weight_kn", 98}, {"wind_x_m2", 30},
+                                  {"wind_y_m2", 6}, {"walls_complete", true}}}},
+                     {"walls", {{{"id", "X1"}, {"floor", "1"}, {"direction", "X"}, {"start", {0, 0}}, {"end", {1820, 0}},
+                                 {"height_mm", 3000}, {"spec", "brace_45x90"}, {"verified", true}},
+                                {{"id", "Y1"}, {"floor", "1"}, {"direction", "Y"}, {"start", {0, 0}}, {"end", {0, 1820}},
+                                 {"height_mm", 3000}, {"spec", "brace_45x90"}, {"verified", true}, {"semi", semi}}}}};
+    QVERIFY(m.setWallCalculation(in.dump()));
+    WallQuantityDialog dialog(&f.window);
+    dialog.show();
+    dialog.refreshNow();
+    auto* rows = dialog.findChild<QTableWidget*>(QStringLiteral("wallDesignations"));
+    QVERIFY(rows);
+    QVERIFY2(rows->item(1, 11)->text().contains(QStringLiteral("準耐力壁等")), qPrintable(rows->item(1, 11)->text()));
+    // Saved again from the screen: the 準耐力壁等 stays.
+    QVERIFY(dialog.applyInputs());
+    auto saved = json::parse(m.document().settings().wallCalculation);
+    QVERIFY(saved["walls"][1].contains("semi"));
+    QCOMPARE(saved["walls"][1]["semi"]["layers"][0]["table2_item"].get<std::string>(), std::string("4"));
+    // Make X1 a 準耐力壁 of せっこうボード on the screen.
+    rows->setCurrentCell(0, 0);
+    bool filled = false;
+    QTimer::singleShot(0, [&] {
+      auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!d || d->objectName() != QStringLiteral("semiWallDialog")) return;
+      auto* enabled = d->findChild<QCheckBox*>(QStringLiteral("semiEnabled"));
+      auto* layers = d->findChild<QTableWidget*>(QStringLiteral("semiLayers"));
+      if (!enabled || !layers) return d->reject();
+      enabled->setChecked(true);
+      auto* item = qobject_cast<QComboBox*>(layers->cellWidget(0, 1));
+      item->setCurrentIndex(item->findData(QStringLiteral("12")));
+      filled = layers->item(0, 2)->text() == QStringLiteral("0.9");  // put in from the notice's table
+      d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+    });
+    dialog.findChild<QPushButton*>(QStringLiteral("wallSemi"))->click();
+    QVERIFY(filled);
+    dialog.refreshNow();
+    auto report = json::parse(dialog.reportJson());
+    QCOMPARE(report["walls"][0]["kind"].get<std::string>(), std::string("semi"));
+    QVERIFY(std::abs(report["walls"][0]["ratio"].get<double>() - 0.6 * 0.9) < 1e-9);
+    QCOMPARE(report["inputs"]["walls"][0]["semi"]["layers"][0]["table2_item"].get<std::string>(), std::string("12"));
+    // The brittle-failure check with its basis goes into the inputs.
+    dialog.findChild<QLineEdit*>(QStringLiteral("wallSemiBrittleBasis"))->setText(QStringLiteral("試験の根拠"));
+    dialog.findChild<QCheckBox*>(QStringLiteral("wallSemiBrittle"))->setChecked(true);
+    dialog.refreshNow();
+    report = json::parse(dialog.reportJson());
+    QVERIFY(report["inputs"].value("semi_brittle_checked", false));
+    QCOMPARE(report["inputs"]["semi_brittle_basis"].get<std::string>(), std::string("試験の根拠"));
+    // docs/393 (A1-9): the 下屋's single-storey value on the floors' table.
+    auto* floorsTable = dialog.findChild<QTableWidget*>(QStringLiteral("wallFloors"));
+    QVERIFY(floorsTable && floorsTable->columnCount() == 12);
+    floorsTable->item(0, 11)->setText(QStringLiteral("11"));
+    dialog.refreshNow();
+    report = json::parse(dialog.reportJson());
+    QCOMPARE(report["inputs"]["floors"][0]["lean_to_cm_m2"].get<double>(), 11.0);
   } catch (const std::exception& e) {
     QFAIL(e.what());
   }
