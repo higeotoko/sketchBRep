@@ -4,6 +4,8 @@
 //   段2 the plan's grid: the view bar's grid button (plan only) and the 表示 menu set 910 / 455 / any pitch (one undo
 //       step, kept with the project); free points in the plan snap to its nodes; the AI changes the same setting.
 //   段3 grid lines (通り芯) hidden under walls and posts: drawn over them in the plan, and snapped to there.
+//   段4 the work axis: set by two clicks (origin, then a typed angle or a point) from the menu; red / green, the grid
+//       and the rectangle follow it; the drawings and true north do not turn.
 // Pictures for the owner: set SBR_UX4_CAPTURE to a folder and the tests save what they looked at there.
 #include <QtTest/QtTest>
 #include <QAction>
@@ -14,9 +16,11 @@
 #include <QHash>
 #include <QImage>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPalette>
 #include <QStandardPaths>
 #include <QStatusBar>
+#include <QStyleHints>
 #include <QStyleFactory>
 #include <nlohmann/json.hpp>
 #include "MainWindow.h"
@@ -24,6 +28,8 @@
 #include "Viewport.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/WorkGrid.h"
+#include "sbr/doc/NativeFormat.h"
+#include "sbr/doc/Recipe.h"
 using namespace sbr;
 using json = nlohmann::json;
 
@@ -34,9 +40,12 @@ json run(api::CommandApi& api, const std::string& command, const json& args) {
   return r.value("result", json());
 }
 
-QPalette darkPalette() {
+// The two themes, set explicitly (the machine's own theme may be either).
+QPalette themePalette(bool dark) {
   QPalette p;
-  const QColor window(0x20, 0x20, 0x20), base(0x2b, 0x2b, 0x2b), text(0xff, 0xff, 0xff);
+  const QColor window = dark ? QColor(0x20, 0x20, 0x20) : QColor(0xf3, 0xf3, 0xf3);
+  const QColor base = dark ? QColor(0x2b, 0x2b, 0x2b) : QColor(0xff, 0xff, 0xff);
+  const QColor text = dark ? QColor(0xff, 0xff, 0xff) : QColor(0x00, 0x00, 0x00);
   for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
     p.setColor(group, QPalette::Window, window);
     p.setColor(group, QPalette::Base, base);
@@ -65,6 +74,17 @@ double renderedContrast(QWidget* w, const QString& capture) {
   return best;
 }
 
+void send(QWidget* w, QEvent::Type type, const QPoint& pos, Qt::MouseButton button, Qt::MouseButtons buttons) {
+  QMouseEvent event(type, QPointF(pos), QPointF(w->mapToGlobal(pos)), button, buttons, Qt::NoModifier);
+  QApplication::sendEvent(w, &event);
+}
+void click(QWidget* w, const QPoint& pos) {
+  send(w, QEvent::MouseMove, pos, Qt::NoButton, Qt::NoButton);
+  send(w, QEvent::MouseButtonPress, pos, Qt::LeftButton, Qt::LeftButton);
+  send(w, QEvent::MouseButtonRelease, pos, Qt::LeftButton, Qt::NoButton);
+  QTest::qWait(20);
+}
+
 QString captureDir() { return qEnvironmentVariable("SBR_UX4_CAPTURE"); }
 QString capturePath(const QString& name) {
   const QString dir = captureDir();
@@ -89,7 +109,7 @@ class Ux4Gui : public QObject {
     }
   }
 
-  // The chips as drawn in the window, light theme and dark theme (white text in the palette).
+  // The chips as drawn in the window, light theme (black text) and dark theme (white text in the palette).
   void statusChipsReadInBothThemes_data() {
     QTest::addColumn<bool>("dark");
     QTest::newRow("light") << false;
@@ -97,8 +117,17 @@ class Ux4Gui : public QObject {
   }
   void statusChipsReadInBothThemes() {
     QFETCH(bool, dark);
+    // The theme as the person would switch it (Qt 6.8+: the style follows, as with Windows' own setting); where the
+    // platform does not follow (Linux CI), the palette of that theme.
     const QPalette before = QApplication::palette();
-    if (dark) QApplication::setPalette(darkPalette());
+    bool switched = false;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    QGuiApplication::styleHints()->setColorScheme(dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+    QApplication::processEvents();
+    switched = QGuiApplication::styleHints()->colorScheme() == (dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light) &&
+               (QApplication::palette().color(QPalette::WindowText).lightness() > 128) == dark;
+#endif
+    if (!switched) QApplication::setPalette(themePalette(dark));
     {
       app::MainWindow w;
       w.resize(1400, 800);
@@ -130,6 +159,9 @@ class Ux4Gui : public QObject {
       }
       if (!captureDir().isEmpty()) w.statusBar()->grab().save(capturePath(theme + "_statusbar.png"));
     }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Unknown);  // back to the platform's
+#endif
     QApplication::setPalette(before);
   }
 
@@ -210,11 +242,13 @@ class Ux4Gui : public QObject {
     app::Viewport& vp = w.viewport();
     vp.syncNow();
     QCOMPARE(vp.hiddenGridLineCount(), 0);  // 3D: as before
+    const std::string saved = doc::serializeDocument(m.document());
     vp.lockView(app::Viewport::StandardView::Top);
     vp.fitAll();
     vp.syncNow();
     QApplication::processEvents();
     QCOMPARE(vp.hiddenGridLineCount(), 4);  // X1, X2, Y1, Y2 over the walls
+    QVERIFY(doc::serializeDocument(m.document()) == saved);  // display only: the document (and its edges) as it was
     // The middle of the wall on X1: the grid line under it, not the wall's top face or its edges beside it.
     const QPoint at = vp.toWidget(gp_Pnt(0, 2000, 2700));
     const snap::SnapResult r = vp.snap(at, std::nullopt, std::nullopt, std::nullopt);
@@ -229,6 +263,68 @@ class Ux4Gui : public QObject {
     vp.unlockView();
     vp.syncNow();
     QCOMPARE(vp.hiddenGridLineCount(), 0);
+  }
+
+  // 段4: the work axis by two clicks from the menu (origin, then a typed angle); the rectangle and red follow it.
+  void workAxisFromTheMenu() {
+    app::MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    run(api, "set_work_grid", {{"snap", true}, {"pitch", 910}});
+    // A thin slab under the ground, for the view to fit to.
+    run(api, "create_box", {{"origin", {-1000, -1000, -30}}, {"width", 7000}, {"depth", 6000}, {"height", 10}});
+    const std::size_t objects = m.document().objects().size();
+    app::Viewport& vp = w.viewport();
+    vp.lockView(app::Viewport::StandardView::Top);
+    vp.fitAll();
+    QApplication::processEvents();
+    auto* viewMenu = w.findChild<QMenu*>(QStringLiteral("workGridViewMenu"));
+    QVERIFY(viewMenu);
+    QMetaObject::invokeMethod(viewMenu, "aboutToShow");
+    auto* byPoints = viewMenu->findChild<QAction*>(QStringLiteral("workAxisByPoints"));
+    QVERIFY(byPoints);
+    QVERIFY(!viewMenu->findChild<QAction*>(QStringLiteral("workAxisReset"))->isEnabled());
+    byPoints->trigger();
+    // The origin on a grid node, then 30 degrees typed.
+    click(&vp, vp.toWidget(gp_Pnt(1820, 910, 0)));
+    w.measurementBox()->setText(QStringLiteral("30"));
+    QTest::keyClick(w.measurementBox(), Qt::Key_Return);
+    doc::WorkGrid g = doc::workGridOf(m.document());
+    QCOMPARE(g.axisAngle, 30.0);
+    QVERIFY2(std::abs(g.originX - 1820) < 1e-6 && std::abs(g.originY - 910) < 1e-6,
+             qPrintable(QStringLiteral("%1, %2").arg(g.originX).arg(g.originY)));
+    QCOMPARE(m.document().objects().size(), objects);  // nothing in the model turned or was made
+    auto* button = w.findChild<QToolButton*>(QStringLiteral("workGridButton"));
+    QCOMPARE(button->text(), QStringLiteral("グリッド 910・軸 30° ▾"));
+    vp.syncNow();
+    // A rectangle drawn now runs along the work axis.
+    w.activateTool(app::MainWindow::ToolId::Rectangle);
+    const gp_Ax3 f = doc::workAxisFrame(g);
+    const auto at = [&](double u, double v) {
+      return vp.toWidget(f.Location().Translated(gp_Vec(f.XDirection()) * u + gp_Vec(f.YDirection()) * v));
+    };
+    click(&vp, at(0, 0));
+    click(&vp, at(2730, 1820));
+    const doc::Object* rect = nullptr;
+    for (const doc::Object& o : m.document().objects())
+      if (std::holds_alternative<doc::RectangleProfile>(o.recipe.base)) rect = &o;
+    QVERIFY(rect);
+    const auto& profile = std::get<doc::RectangleProfile>(rect->recipe.base);
+    QVERIFY2(profile.plane.xDir.IsParallel(f.XDirection(), 1e-9),
+             qPrintable(QStringLiteral("%1, %2").arg(profile.plane.xDir.X()).arg(profile.plane.xDir.Y())));
+    QCOMPARE(std::abs(profile.width), 2730.0);   // grid nodes of the turned grid
+    QCOMPARE(std::abs(profile.height), 1820.0);
+    if (!captureDir().isEmpty()) vp.dumpImage(capturePath(QStringLiteral("plan_work_axis_30.png")));
+    // Back to the model's axes from the menu.
+    QMetaObject::invokeMethod(viewMenu, "aboutToShow");
+    auto* reset = viewMenu->findChild<QAction*>(QStringLiteral("workAxisReset"));
+    QVERIFY(reset && reset->isEnabled());
+    reset->trigger();
+    QVERIFY(!doc::workGridOf(m.document()).rotated());
+    QCOMPARE(button->text(), QStringLiteral("グリッド 910 ▾"));
   }
 };
 

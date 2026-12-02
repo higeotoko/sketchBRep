@@ -482,6 +482,7 @@ class Viewport : public QWidget {
   void syncWorkGrid();
   Handle(AIS_Shape) workGridShape_;
   std::string shownWorkGrid_;  // what it was drawn for
+  std::string shownAxes_ = "0.000000,0.000000,0.000000";  // 段4: the work axis the axis lines stand at
   int workGridLines_ = 0;
   void syncHiddenGridLines();
   Handle(AIS_Shape) hiddenGridLines_;

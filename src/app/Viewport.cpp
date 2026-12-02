@@ -2089,6 +2089,12 @@ snap::SnapResult Viewport::snap(const QPoint& pos, std::optional<gp_Pnt> anchor,
   query.workPlane = workPlane ? *workPlane : constructionPlane();
   query.trackedPoints = trackedPoints;
   query.trackedDirections = trackedDirections;
+  // C9-1 段4 (docs/lanes/ux4.md): red and green follow the work axis, in every view.
+  if (const doc::WorkGrid axes = doc::workGridOf(modeler_.document()); axes.rotated()) {
+    const gp_Ax3 frame = doc::workAxisFrame(axes);
+    query.axisX = frame.XDirection();
+    query.axisY = frame.YDirection();
+  }
   // C9-1 (docs/lanes/ux4.md): the plan's drawing grid while its snap is on.
   if (workAxis() == 0) {
     query.guidesSeeThrough = true;  // C9-1 段3: grid lines under walls and posts are snapped to
@@ -3624,6 +3630,14 @@ void Viewport::setWorkOffset(double offset, const QString& name) {
 void Viewport::syncWorkGrid() {
   if (view_.IsNull()) return;
   const doc::WorkGrid grid = doc::workGridOf(modeler_.document());
+  // 段4: the red / green / blue axis lines stand at the work axis' origin and turn with it (SketchUp's axes).
+  const std::string axesKey = std::to_string(grid.axisAngle) + "," + std::to_string(grid.originX) + "," + std::to_string(grid.originY);
+  if (axesKey != shownAxes_) {
+    shownAxes_ = axesKey;
+    gp_Trsf place;
+    place.SetTransformation(doc::workAxisFrame(grid), gp_Ax3(gp::XOY()));  // model axes -> work axis
+    for (const Handle(AIS_Shape)& axis : axes_) context_->SetLocation(axis, TopLoc_Location(place));
+  }
   const bool show = workAxis() == 0 && grid.snap;
   const std::string key = show ? doc::workGridJson(grid) + "@" + std::to_string(workOffsets_[0]) : std::string();
   if (key == shownWorkGrid_) return;
@@ -3671,7 +3685,7 @@ void Viewport::syncWorkGrid() {
   for (double u = uMin; u <= uMax + 1e-6; u += step) add(u, vMin, u, vMax);
   for (double v = vMin; v <= vMax + 1e-6; v += step) add(uMin, v, uMax, v);
   workGridShape_ = new AIS_Shape(lines);
-  const Quantity_Color color(0.78, 0.80, 0.84, Quantity_TOC_RGB);
+  const Quantity_Color color(0.60, 0.68, 0.80, Quantity_TOC_RGB);  // a light blue: reads on the grey ground and on white floors
   workGridShape_->SetColor(color);
   workGridShape_->Attributes()->SetWireAspect(new Prs3d_LineAspect(color, Aspect_TOL_SOLID, 1.0));
   workGridShape_->SetInfiniteState(true);  // not part of "fit all"

@@ -152,3 +152,52 @@ TEST(WorkGridSnap, GuidesUnderSolidsWhenAsked) {
   EXPECT_NEAR(r.point.X(), 500, 1e-6);
   EXPECT_NEAR(r.point.Z(), 0, 1e-6);
 }
+
+// 段4: the work axis turns red and green (and the grid with it); the AI sets it; one turn is the same axis.
+TEST(WorkGrid, WorkAxisFromTheAi) {
+  doc::Modeler m;
+  api::CommandApi api{m};
+  json r = call(api, "set_work_grid", {{"axis_angle", 390}, {"origin", {1000, 500}}});
+  ASSERT_TRUE(r.value("ok", false)) << r.dump();
+  EXPECT_NEAR(r["result"]["axis_angle"].get<double>(), 30.0, 1e-9);  // 390 = 30
+  const doc::WorkGrid g = doc::workGridOf(m.document());
+  EXPECT_TRUE(g.rotated());
+  const gp_Ax3 f = doc::workAxisFrame(g);
+  EXPECT_NEAR(f.XDirection().X(), std::cos(M_PI / 6), 1e-12);
+  EXPECT_NEAR(f.XDirection().Y(), std::sin(M_PI / 6), 1e-12);
+  EXPECT_NEAR(f.Location().X(), 1000, 1e-12);
+  // The grid's nodes are the work axis' (a node 2 pitches along red from the origin).
+  doc::WorkGrid h = g;
+  h.pitch = 910;
+  const gp_Pnt along = f.Location().Translated(gp_Vec(f.XDirection()) * 1830 + gp_Vec(f.YDirection()) * 20);
+  EXPECT_LT(doc::nearestGridNode(h, along).Distance(f.Location().Translated(gp_Vec(f.XDirection()) * 1820)), 1e-6);
+  // Only the setting changed: no object, no true north.
+  EXPECT_TRUE(m.document().objects().empty());
+  EXPECT_FALSE(m.document().settings().siteNorth.has_value());
+  r = call(api, "set_work_grid", {{"reset_axis", true}});
+  ASSERT_TRUE(r.value("ok", false)) << r.dump();
+  EXPECT_FALSE(doc::workGridOf(m.document()).rotated());
+}
+
+TEST(WorkGridSnap, RedAndGreenFollowTheWorkAxis) {
+  snap::InferenceEngine engine;
+  const double a = M_PI / 6;  // 30 degrees
+  const gp_Dir red(std::cos(a), std::sin(a), 0), green(-std::sin(a), std::cos(a), 0);
+  // The pointer 1500 mm along the turned red axis from the anchor (a pixel off it).
+  const gp_Pnt p(1500 * std::cos(a), 1500 * std::sin(a) + 5, 0);
+  snap::SnapQuery q = topQuery(p.X() / 10.0, -p.Y() / 10.0);
+  q.anchor = gp_Pnt(0, 0, 0);
+  EXPECT_NE(engine.snap(q).kind, snap::SnapKind::AxisX);  // the model's red axis is far
+  q.axisX = red;
+  q.axisY = green;
+  const snap::SnapResult r = engine.snap(q);
+  EXPECT_EQ(r.kind, snap::SnapKind::AxisX);
+  ASSERT_TRUE(r.axis.has_value());
+  EXPECT_TRUE(r.axis->IsParallel(red, 1e-9));
+  EXPECT_NEAR(gp_Vec(r.point.XYZ()).Crossed(gp_Vec(red)).Magnitude(), 0, 1e-6);  // on the turned red axis
+  // With the turned grid: in 455 steps along it.
+  q.grid = snap::SnapQuery::Grid{gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1), red), 455.0};
+  const snap::SnapResult s = engine.snap(q);
+  EXPECT_EQ(s.kind, snap::SnapKind::AxisX);
+  EXPECT_NEAR(gp_Vec(s.point.XYZ()).Magnitude(), 1365, 1e-6);
+}

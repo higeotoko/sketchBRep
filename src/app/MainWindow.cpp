@@ -28,6 +28,7 @@
 #include "Branding.h"
 #include "StatusBarStyle.h"  // C9-1 段1 (docs/lanes/ux4.md)
 #include "WorkGridUi.h"      // C9-1 段2 (docs/lanes/ux4.md)
+#include "WorkAxisTool.h"    // C9-1 段4 (docs/lanes/ux4.md)
 #include <QTemporaryDir>
 
 #include <algorithm>
@@ -188,6 +189,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   revolveTool_ = std::make_unique<RevolveTool>(*this);
   measureTool_ = std::make_unique<MeasureTool>(*this);
   siteNorthTool_ = std::make_unique<SiteNorthTool>(*this);
+  workAxisTool_ = std::make_unique<WorkAxisTool>(*this);  // C9-1 段4 (docs/lanes/ux4.md)
   protractorTool_ = std::make_unique<ProtractorTool>(*this);
   pasteTool_ = std::make_unique<PasteTool>(*this);
   polygonTool_ = std::make_unique<PolygonTool>(*this);
@@ -453,8 +455,7 @@ void MainWindow::buildUi() {
   viewBarLayout->addSpacing(6);
   viewBarLayout->addWidget(workPlane);
   // C9-1 (docs/lanes/ux4.md): the plan's drawing grid, beside the work plane (shown in the plan).
-  QToolButton* workGrid = makeWorkGridButton(
-      viewBar, modeler_, {[this](const QString& t) { setStatus(t); }, [this](const QString& t) { reportError(t); }});
+  QToolButton* workGrid = makeWorkGridButton(viewBar, modeler_, workGridUiHost());
   workGrid->hide();
   viewBarLayout->addWidget(workGrid);
   connect(viewport_, &Viewport::viewLockChanged, workGrid,
@@ -1694,10 +1695,10 @@ void MainWindow::buildMenus() {
 
   // --- View
   QMenu* view = menuBar()->addMenu(tr("表示(&V)"));
-  QMenu* workGridMenu = view->addMenu(tr("平面のグリッド"));  // C9-1 (docs/lanes/ux4.md)
+  QMenu* workGridMenu = view->addMenu(tr("グリッドと作業軸"));  // C9-1 (docs/lanes/ux4.md)
   workGridMenu->setObjectName(QStringLiteral("workGridViewMenu"));
   connect(workGridMenu, &QMenu::aboutToShow, this, [this, workGridMenu] {
-    fillWorkGridMenu(workGridMenu, modeler_, {[this](const QString& t) { setStatus(t); }, [this](const QString& t) { reportError(t); }});
+    fillWorkGridMenu(workGridMenu, modeler_, workGridUiHost());
   });
   QMenu* sections = view->addMenu(tr("断面"));
   auto* createSection = sections->addAction(toolIcon(CursorKind::Section), tr("断面平面を配置 (Shift+S)"), this,
@@ -3725,6 +3726,7 @@ void MainWindow::activateTool(ToolId id) {
     case ToolId::DoorSwing: active_ = doorSwingTool_.get(); break;
     case ToolId::Room: active_ = roomTool_.get(); break;
     case ToolId::Device: active_ = deviceTool_.get(); break;  // docs/367
+    case ToolId::WorkAxis: active_ = workAxisTool_.get(); break;  // C9-1 段4 (docs/lanes/ux4.md)
     case ToolId::Roof: active_ = roofTool_.get(); break;
     case ToolId::Stair: active_ = stairTool_.get(); break;
     case ToolId::Count: return;
@@ -3751,6 +3753,11 @@ void MainWindow::activateTool(ToolId id) {
 void MainWindow::setStatus(const QString& text) {
   status_->setText(text);
   refreshConstraints();  // tools report on (nearly) every input
+}
+
+WorkGridUiHost MainWindow::workGridUiHost() {  // C9-1 (docs/lanes/ux4.md)
+  return {[this](const QString& t) { setStatus(t); }, [this](const QString& t) { reportError(t); },
+          [this] { activateTool(ToolId::WorkAxis); }};
 }
 
 void MainWindow::refreshConstraints() {

@@ -10,6 +10,7 @@ add_library(sbr_ui STATIC
   UiDriver.cpp UiDriver.h
   StatusBarStyle.cpp StatusBarStyle.h  # C9-1 (docs/lanes/ux4.md)
   WorkGridUi.cpp WorkGridUi.h  # C9-1 (docs/lanes/ux4.md)
+  WorkAxisTool.cpp WorkAxisTool.h  # C9-1 (docs/lanes/ux4.md)
   TimberFrameDialog.cpp
   StructureInputsDialog.cpp
   BasementDialog.cpp

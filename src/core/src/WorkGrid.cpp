@@ -63,12 +63,13 @@ std::string workGridProblem(const WorkGrid& g) {
 }
 
 Status setWorkGrid(Modeler& modeler, const WorkGrid& grid) {
-  if (const std::string problem = workGridProblem(grid); !problem.empty()) return Status::failure(problem);
+  if (!std::isfinite(grid.axisAngle)) return Status::failure("作業軸の角度が数ではありません");
   WorkGrid normalized = grid;
   // One turn is the same axis: keep the angle in (-180, 180].
   normalized.axisAngle = std::remainder(grid.axisAngle, 360.0);
   if (normalized.axisAngle <= -180.0) normalized.axisAngle += 360.0;
   if (std::abs(normalized.axisAngle) < 1e-12) normalized.axisAngle = 0.0;
+  if (const std::string problem = workGridProblem(normalized); !problem.empty()) return Status::failure(problem);
   const PersistentSettings before = PersistentSettings::of(modeler.document().settings());
   PersistentSettings after = before;
   after.workGrid = workGridJson(normalized);

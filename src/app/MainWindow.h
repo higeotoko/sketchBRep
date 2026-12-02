@@ -72,7 +72,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Used by tests and the command line.
   bool openFile(const QString& path);
   bool saveFile(const QString& path);
-  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, Count };
+  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Count };
   void activateTool(ToolId id);
   // Component placement commands on the instances among `ids`: "unique",
   // "reset", "mirror0".."mirror2" (red / green / blue) or "axes" (tool).
@@ -310,6 +310,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showAutosaveDialog();
   void showWheelZoomDialog();
   void refreshConstraints();
+  struct WorkGridUiHost workGridUiHost();  // C9-1 (docs/lanes/ux4.md): what the grid / work axis menus report to
   void showWallSettingsDialog();
   void showSlabSettingsDialog();
   void showOpeningSettingsDialog();
@@ -432,6 +433,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::unique_ptr<RevolveTool> revolveTool_;
   std::unique_ptr<MeasureTool> measureTool_;
   std::unique_ptr<SiteNorthTool> siteNorthTool_;
+  std::unique_ptr<class WorkAxisTool> workAxisTool_;  // C9-1 段4 (docs/lanes/ux4.md)
   std::unique_ptr<ProtractorTool> protractorTool_;
   std::unique_ptr<PasteTool> pasteTool_;
   std::unique_ptr<PolygonTool> polygonTool_;
