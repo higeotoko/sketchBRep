@@ -12,7 +12,12 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <nlohmann/json.hpp>
+#include <QImage>
+#include <QPainter>
+#include <algorithm>
+#include "DrawingExport.h"
 #include "MainWindow.h"
+#include "sbr/doc/Schedules.h"
 #include "sbr/RoofTypes.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/RoofLayers.h"
@@ -103,6 +108,33 @@ class RoofLayersGui : public QObject {
     });
     w.showInsulationDialog();
     QVERIFY(!position);
+
+    // The eave detail (1:20, A3) as the drawing set lays it out: the roof's layers, the 桁上 band and the table.
+    // SBR_ROOFLAYERS_PNG: where to save its picture (to look at; the test only checks it was drawn).
+    const auto set = doc::drawingSet(m.document(), {});
+    QVERIFY(set.ok());
+    const auto at = std::find(set->names.begin(), set->names.end(), std::string("構造詳細図（外壁・軒先の断面）"));
+    QVERIFY(at != set->names.end());
+    QImage image(4960, 3508, QImage::Format_RGB32);  // A3 at 300 dpi
+    image.fill(Qt::white);
+    {
+      QPainter painter(&image);
+      painter.setRenderHint(QPainter::Antialiasing);
+      app::renderSheet(painter, set->sheets[static_cast<std::size_t>(at - set->names.begin())], QRectF(0, 0, image.width(), image.height()));
+    }
+    const QByteArray where = qgetenv("SBR_ROOFLAYERS_PNG");
+    if (!where.isEmpty()) QVERIFY(image.save(QString::fromLocal8Bit(where)));
+    // The table of the build-ups, wherever the set put it (beside the drawing or on a sheet of its own): _table.png.
+    if (!where.isEmpty())
+      for (std::size_t i = 0; i < set->names.size(); ++i) {
+        if (set->names[i].find("外壁・屋根の構成") == std::string::npos) continue;
+        QImage table(4960, 3508, QImage::Format_RGB32);
+        table.fill(Qt::white);
+        QPainter painter(&table);
+        app::renderSheet(painter, set->sheets[i], QRectF(0, 0, table.width(), table.height()));
+        painter.end();
+        QVERIFY(table.save(QString::fromLocal8Bit(where).replace(QStringLiteral(".png"), QStringLiteral("_table%1.png").arg(i))));
+      }
   }
 };
 // docs/204: the window's AI bridge gets a name of its own, so the person's open app never gets this test's traffic.

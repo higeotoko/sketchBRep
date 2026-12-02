@@ -17,7 +17,8 @@ struct RoofType {
   std::string name;     // shown to the user and the registered type's name (Japanese)
   std::string roofing;  // 屋根ふき材の種別
   std::vector<WallLayer> layers;  // top -> bottom; role finish (the roofing) / core (the rafters) / other
-  std::vector<std::string> fixing;  // 屋根ふき材の取付け: one line each, with the notice's article
+  std::vector<std::string> fixing;  // 屋根ふき材の取付け: one short line each (a table's cell), with the notice's article
+  std::vector<std::string> notes;   // the same in full, with the conditions (a table's notes, wrapped)
   double thickness() const;
 };
 

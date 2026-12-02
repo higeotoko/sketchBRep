@@ -103,13 +103,15 @@ TEST_F(RoofLayers, ABuildUpGivesTheRoofItsLayersAndFixing) {
 
   // A tiled roof: 第3号 イ〜ニ and the JIS.
   ok("set_roof_type", {{"ids", {roof}}, {"type", "clay_tile"}});
-  const auto tiles = rowsFrom(sbr::doc::eaveDetail(modeler.document())->table, "屋根ふき材の取付け");
+  const auto tiled = sbr::doc::eaveDetail(modeler.document());
+  const auto tiles = rowsFrom(tiled->table, "屋根ふき材の取付け");
   bool ridge = false, jis = false, wind = false;
   for (const auto& r : tiles) {
     ridge = ridge || r[1].find("冠瓦をねじで芯材に緊結（同 第3号ハ）") != std::string::npos;
     jis = jis || r[1].find("JIS A 5208") != std::string::npos;
-    wind = wind || r[1].find("38 m/s") != std::string::npos;
   }
+  // The conditions in full are in the notes (wrapped), not the cells (one line each).
+  for (const auto& n : tiled->table.notes) wind = wind || n.find("38 m/s 以上の区域") != std::string::npos;
   EXPECT_TRUE(ridge && jis && wind);
 
   // Taken off: the type name and the fixing go, the sizes stay; the table says where to choose.
@@ -137,6 +139,13 @@ TEST_F(RoofLayers, ABuildUpGivesTheRoofItsLayersAndFixing) {
   ASSERT_NE(at, set->names.end());
   for (const auto& f : sbr::draw::checkSheet(set->sheets[static_cast<std::size_t>(at - set->names.begin())]))
     ADD_FAILURE() << f.kind << " " << f.text << " / " << f.other;
+  // The table of the build-ups is not split by its columns (each cell is one line on A3): every page has its 4 columns;
+  // a long table only runs on in rows (docs/378).
+  sbr::draw::SheetSpec a3;
+  a3.paper = "A3";
+  const auto pages = sbr::draw::fitTable(sbr::doc::eaveDetail(modeler.document())->table, a3);
+  ASSERT_FALSE(pages.empty());
+  for (const auto& page : pages) EXPECT_EQ(page.headers.size(), 4u) << page.title;
 }
 
 // A3-4: 天井断熱 is a layer on the ceiling board; 桁上断熱 a layer from the top of the 桁 (the roof's bearing height),

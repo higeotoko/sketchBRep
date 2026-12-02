@@ -1626,6 +1626,9 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         // docs/173: the bands of its layers on the cut, as an affine function of the world point.
         std::vector<HatchBand> bands;
         std::function<double(const gp_Pnt&)> acrossOf;
+        // docs/lanes/rooflayers.md: a roof's depth below each of its slopes (each affine); the cut is hatched slope by
+        // slope, each over the part of the cut where that slope is the nearest.
+        std::vector<std::function<double(const gp_Pnt&)>> acrossSlopes;
         if (spec.hatchScale > 0.0) {
           const auto usage = doc::Modeler::layerUsage(document, o);
           if (usage && usage->wall) {
@@ -1652,6 +1655,29 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
               bands.push_back({d, d + l.thickness, hatchPattern(l.name, "")});
               d += l.thickness;
             }
+          } else if (usage && o.attributes.count("kind") && o.attributes.at("kind") == "roof") {
+            // docs/lanes/rooflayers.md: a roof cut upright: its layers from its slopes down, across the slope. A point's
+            // depth is the least of its distances below the upper faces' planes (near a ridge, the nearer slope's).
+            for (TopExp_Explorer f(world, TopAbs_FACE); f.More(); f.Next()) {
+              BRepAdaptor_Surface s(TopoDS::Face(f.Current()));
+              if (s.GetType() != GeomAbs_Plane) continue;
+              gp_Dir out = s.Plane().Axis().Direction();
+              if (f.Current().Orientation() == TopAbs_REVERSED) out.Reverse();
+              if (out.Z() < 0.05) continue;
+              const gp_Pnt p = s.Plane().Location();
+              const gp_Vec m(out);
+              // One function per plane (faces of one slope share it).
+              bool same = false;
+              for (const auto& g : acrossSlopes) same = same || (std::abs(g(p)) < 1e-6 && std::abs(g(p.Translated(m)) + 1.0) < 1e-6);
+              if (!same) acrossSlopes.push_back([p, m](const gp_Pnt& w) { return gp_Vec(w, p).Dot(m); });
+            }
+            if (!acrossSlopes.empty()) {
+              double d = 0.0;
+              for (const auto& l : usage->layers) {
+                bands.push_back({d, d + l.thickness, hatchPattern(l.name, "")});
+                d += l.thickness;
+              }
+            }
           }
         }
         // The cut areas: faces of the kept part on the plane (solids only).
@@ -1673,6 +1699,43 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
               hatchFace(faceFill.front(), c0, cu, cv, bands, 1.5 * spec.hatchScale, hatches);
               for (const HatchBand& band : bands)
                 if (band.pattern != 0) view.hatchPatterns.insert(band.pattern);  // docs/326: for the legend
+            } else if (!bands.empty() && !acrossSlopes.empty() && !faceFill.empty()) {
+              // docs/lanes/rooflayers.md: slope by slope, over the part of the cut nearest that slope.
+              const gp_Trsf toWorld = proj.toLocal.Inverted();
+              struct Affine {
+                double a0, au, av;
+              };
+              std::vector<Affine> fs;
+              for (const auto& g : acrossSlopes) {
+                const double a0 = g(gp_Pnt(0, 0, 0).Transformed(toWorld));
+                fs.push_back({a0, g(gp_Pnt(1, 0, 0).Transformed(toWorld)) - a0, g(gp_Pnt(0, 1, 0).Transformed(toWorld)) - a0});
+              }
+              for (std::size_t i = 0; i < fs.size(); ++i) {
+                Item part = faceFill.front();
+                part.holes.clear();
+                for (std::size_t j = 0; j < fs.size() && part.points.size() >= 3; ++j) {
+                  if (j == i) continue;
+                  // Keep where slope i is the nearer: f_i - f_j <= 0 (Sutherland-Hodgman, one half-plane).
+                  const auto h = [&](const gp_Pnt2d& q) {
+                    return (fs[i].a0 - fs[j].a0) + (fs[i].au - fs[j].au) * q.X() + (fs[i].av - fs[j].av) * q.Y();
+                  };
+                  std::vector<gp_Pnt2d> kept;
+                  for (std::size_t k = 0; k < part.points.size(); ++k) {
+                    const gp_Pnt2d& a = part.points[k];
+                    const gp_Pnt2d& b = part.points[(k + 1) % part.points.size()];
+                    const double ha = h(a), hb = h(b);
+                    if (ha <= 0) kept.push_back(a);
+                    if ((ha < 0) != (hb < 0) && std::abs(ha - hb) > 1e-12) {
+                      const double t = ha / (ha - hb);
+                      kept.emplace_back(a.X() + t * (b.X() - a.X()), a.Y() + t * (b.Y() - a.Y()));
+                    }
+                  }
+                  part.points = std::move(kept);
+                }
+                if (part.points.size() >= 3) hatchFace(part, fs[i].a0, fs[i].au, fs[i].av, bands, 1.5 * spec.hatchScale, hatches);
+              }
+              for (const HatchBand& band : bands)
+                if (band.pattern != 0) view.hatchPatterns.insert(band.pattern);
             }
             if (spec.fill)
               for (Item& f : faceFill) fills.push_back(std::move(f));
