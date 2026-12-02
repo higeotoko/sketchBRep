@@ -123,8 +123,10 @@ SLIDE1 = {"type": "sliding_single"}
 W1_, N1, N1L, E1, S1L, S1 = "$w1.ids.0", "$w1.ids.1", "$w1.ids.2", "$w1.ids.3", "$w1.ids.4", "$w1.ids.5"
 EXTERIOR_1 = [[0, 0], [0, D], [W2, D], [W1, D], [W1, 0], [W2, 0], [0, 0]]
 W2_, N2, E2, S2 = "$w2.ids.0", "$w2.ids.1", "$w2.ids.2", "$w2.ids.3"
-Y5_1, X9_1, X5_1 = "$y5a.ids.0", "$x9a.ids.0", "$x5a.ids.0"
-Y5_2, X5_2 = "$y5b.ids.0", "$x5b.ids.0"
+# docs/410: Y5 を横切る X9（1階）・X5（2階）は、Y5 の所で 2 本に分けて描く（南が ids.0、北が ids.1）。
+# 壁を描いて別の壁を横切ると交点で分かれる（docs/409、レーン corners）ので、どちらに開口を置くかを台本で決めておく。
+Y5_1, X9_1, X9_1N, X5_1 = "$y5a.ids.0", "$x9a.ids.0", "$x9a.ids.1", "$x5a.ids.0"
+Y5_2, X5_2, X5_2N = "$y5b.ids.0", "$x5b.ids.0", "$x5b.ids.1"
 NORMAL = {"S": [0, -1, 0], "E": [1, 0, 0], "N": [0, 1, 0], "W": [-1, 0, 0]}
 
 # 開口：(名前, 壁, 向き, 平面の位置 [x, y], 幅, 高さ, 窓台, 建具, 居室の窓か)
@@ -148,7 +150,7 @@ OPENINGS = [
     ("LDK-ホール", Y5_1, "S", [5005, x(4)], 780, 2000, 0, DOOR_IN, False),
     ("和室-納戸", Y5_1, "S", [9555, x(4)], 780, 2000, 0, SLIDE1, False),
     ("LDK-和室", X9_1, "W", [W2, 1820], 1650, 2000, 0, SLIDE, False),
-    ("ホール-玄関", X9_1, "W", [W2, 4550], 800, 2000, 0, DOOR_IN, False),
+    ("ホール-玄関", X9_1N, "W", [W2, 4550], 800, 2000, 0, DOOR_IN, False),
     # 2階 南
     ("主寝室 南", S2, "S", [2275, 0], 1650, 1100, 900, SLIDE, True),
     ("子供室 南", S2, "S", [5005, 0], 1650, 1100, 900, SLIDE, True),
@@ -160,11 +162,11 @@ OPENINGS = [
     # 2階 内部
     ("主寝室-納戸", Y5_2, "S", [3185, x(4)], 780, 2000, 0, DOOR_IN, False),
     ("子供室-ホール", Y5_2, "S", [5460, x(4)], 780, 2000, 0, DOOR_IN, False),
-    ("納戸-ホール", X5_2, "W", [x(4), 5005], 780, 2000, 0, DOOR_IN, False),
+    ("納戸-ホール", X5_2N, "W", [x(4), 5005], 780, 2000, 0, DOOR_IN, False),
 ]
 
 # 開口のある壁（架構を開口つきで作り直す時の opening_hosts）
-HOSTS = [W1_, N1, N1L, E1, S1L, S1, Y5_1, X9_1, X5_1, W2_, N2, E2, S2, Y5_2, X5_2]
+HOSTS = [W1_, N1, N1L, E1, S1L, S1, Y5_1, X9_1, X9_1N, X5_1, W2_, N2, E2, S2, Y5_2, X5_2, X5_2N]
 
 # 配置図の排水・擁壁（A8-4、set_site_drainage）。汚水ますを建物の北と東に回し、東の道路の公共ますへ。
 # 雨水は南の道路側の雨水ますへ。西の隣地境界に既存の擁壁（架空）。
@@ -232,7 +234,7 @@ def build(path: str) -> list[dict]:
                              "base": FL1, "height": FL2 - FL1}, save="w1"),
         call("create_wall", {"points": [[0, x(4)], [W1, x(4)]], "type": "interior_board", "base": FL1,
                              "height": FL2 - FL1}, save="y5a"),
-        call("create_wall", {"points": [[W2, 0], [W2, D]], "type": "interior_board", "base": FL1,
+        call("create_wall", {"points": [[W2, 0], [W2, x(4)], [W2, D]], "type": "interior_board", "base": FL1,
                              "height": FL2 - FL1}, save="x9a"),
         call("create_wall", {"points": [[x(4), x(4)], [x(4), D]], "type": "interior_board", "base": FL1,
                              "height": FL2 - FL1}, save="x5a"),
@@ -240,12 +242,12 @@ def build(path: str) -> list[dict]:
                              "base": FL2, "height": PLATE - FL2}, save="w2"),
         call("create_wall", {"points": [[0, x(4)], [W2, x(4)]], "type": "interior_board", "base": FL2,
                              "height": PLATE - FL2}, save="y5b"),
-        call("create_wall", {"points": [[x(4), 0], [x(4), D]], "type": "interior_board", "base": FL2,
+        call("create_wall", {"points": [[x(4), 0], [x(4), x(4)], [x(4), D]], "type": "interior_board", "base": FL2,
                              "height": PLATE - FL2}, save="x5b"),
     ]
     # 3. 開口
     for name, host, side, at, w, h, sill, fit, _ in OPENINGS:
-        base = FL1 if host in (S1, S1L, E1, N1, N1L, W1_, Y5_1, X9_1, X5_1) else FL2
+        base = FL1 if host in (S1, S1L, E1, N1, N1L, W1_, Y5_1, X9_1, X9_1N, X5_1) else FL2
         c.append(call("place_openings", {"host": host, "face_normal": NORMAL[side], "at": [at[0], at[1], base + sill + h / 2],
                                          "width": w, "height": h, "sill": sill, "fitting": fit}))
     # 4. 室・仕上げ・採光の区分
@@ -348,7 +350,9 @@ def build(path: str) -> list[dict]:
         dev("smoke_detector", [x(6), x(6), FL2 - 100]),
         dev("smoke_detector", [x(2), x(2), PLATE - 100]),
         dev("smoke_detector", [x(6), x(2), PLATE - 100]),
-        dev("smoke_detector", [x(6), x(5), PLATE - 100]),
+        # docs/410: 2 階の階段の上端（階段とまわり 0.9 m、消防法施行令 第5条の7・省令第7条第1号）の中で、
+        # 東・北の壁から 0.91 m（天井付けは壁から 0.6 m 以上）。前は (x6, x5) で上端の範囲の外だった。
+        dev("smoke_detector", [x(7), x(7), PLATE - 100]),
         dev("cooking_appliance", [x(1), x(4) - 400, FL1 + 850], note="ガスこんろ 都市ガス 10.78kW（架空）"),
         dev("range_hood", [x(1), x(4) - 250, FL1 + 2100], [0, 1], "FL+2100（亜鉛鉄板）"),
         dev("supply_vent", [x(4), 150, FL1 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),
