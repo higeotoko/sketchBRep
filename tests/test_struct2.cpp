@@ -77,11 +77,12 @@ TEST_F(Struct2, JointTablesReadAsPrinted) {
   EXPECT_EQ(mark({F::Brace, 1}, false, false, true), "(ろ)");
   EXPECT_NE(mark({F::Board}, false, true, false).find("表二の列にありません"), std::string::npos);
   // The kind of a non-brace specification.
-  EXPECT_EQ(construction::jointTableKindOfSpec("構造用合板・N50/NZ50・150mm以下", ""), F::Board);
-  EXPECT_EQ(construction::jointTableKindOfSpec("木ずり片面", ""), F::Lath);
-  EXPECT_FALSE(construction::jointTableKindOfSpec("せっこうボード", ""));
-  EXPECT_EQ(construction::jointTableKindOfSpec("せっこうボード", "none"), F::Other);
-  EXPECT_EQ(construction::jointTableKindOfSpec("自社の面材", "board"), F::Board);
+  // (docs/lanes/rules-struct: with the entry's ratio and 別表第二 item; more in tests/test_rules_struct.cpp.)
+  EXPECT_EQ(construction::jointTableSpec("構造用合板・N50/NZ50・150mm以下", "", 2.5, "").kind, F::Board);
+  EXPECT_EQ(construction::jointTableSpec("木ずり片面", "", 0.5, "").kind, F::Lath);
+  EXPECT_FALSE(construction::jointTableSpec("せっこうボード", "", 0.9, "").kind);
+  EXPECT_EQ(construction::jointTableSpec("せっこうボード", "none", 0.9, "").kind, F::Other);
+  EXPECT_EQ(construction::jointTableSpec("自社の面材", "board", 2.5, "").kind, F::Board);
 }
 
 // A1-3: beside the N value, the table way of the frame's columns: a second-storey single brace 45×90 (top storey: 表一):

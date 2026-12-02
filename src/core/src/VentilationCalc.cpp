@@ -106,8 +106,6 @@ Result<VentilationCalc> ventilationCalcFromJson(const std::string& text) {
     fan.pq = sorted(fan.pq);
     const json losses = f.value("losses", json::array());
     if (!losses.is_array() || losses.size() > 50) return Result<VentilationCalc>::failure(where + "losses は経路の部分の並び（50 まで）です");
-    if (!fan.ducted && !losses.empty())
-      return Result<VentilationCalc>::failure(where + "ダクトの無い送風機（ducted false）には経路の損失を入れません");
     for (std::size_t k = 0; k < losses.size(); ++k) {
       const json& l = losses[k];
       const std::string at = where + "経路 " + std::to_string(k + 1) + ": ";
@@ -128,6 +126,15 @@ Result<VentilationCalc> ventilationCalcFromJson(const std::string& text) {
         return Result<VentilationCalc>::failure(at + "count は 0 を超え 1000 までです");
       if (!finite(loss.unitPa) || loss.unitPa < 0 || loss.unitPa > 10000)
         return Result<VentilationCalc>::failure(at + "unit_pa は 0〜10000 Pa です");
+      // docs/lanes/rules-struct: 建研 第五章 付録 B.2 — a wall fan's way is its wall pipe and outdoor terminal.
+      if (!fan.ducted && loss.kind != "straight" && loss.kind != "terminal")
+        return Result<VentilationCalc>::failure(at + "ダクトの無い送風機（ducted false）の経路は、壁貫通管（straight）と屋外端末（terminal）だけです");
+      if (l.contains("exponent") && !l.at("exponent").is_null()) {
+        if (!l.at("exponent").is_number()) return Result<VentilationCalc>::failure(at + "exponent（指数 n）は数です");
+        const double n = l.at("exponent").get<double>();
+        if (!finite(n) || n <= 0 || n > 4) return Result<VentilationCalc>::failure(at + "exponent（指数 n）は 0 を超え 4 までです");
+        loss.exponent = n;
+      }
       fan.losses.push_back(std::move(loss));
     }
     calc.fans.push_back(std::move(fan));
@@ -145,6 +152,7 @@ std::string ventilationCalcJson(const VentilationCalc& calc) {
       json j{{"kind", l.kind}, {"count", l.count}, {"unit_pa", l.unitPa}};
       if (!l.label.empty()) j["label"] = l.label;
       if (!l.source.empty()) j["source"] = l.source;
+      if (l.exponent) j["exponent"] = *l.exponent;
       losses.push_back(std::move(j));
     }
     json j{{"name", f.name}, {"role", f.role}, {"flow_m3h", f.flowM3h}, {"ducted", f.ducted}, {"pq", pq}, {"losses", losses}};
@@ -208,6 +216,50 @@ std::optional<double> pqOpenFlow(std::vector<std::pair<double, double>> pq) {
   return out;
 }
 
+VentOperatingPoint ventOperatingPoint(const VentFan& fan) {
+  VentOperatingPoint out;
+  if (fan.losses.empty()) {
+    out.why = "経路の部分が無いので、抵抗の曲線がありません";
+    return out;
+  }
+  for (const VentLoss& l : fan.losses)
+    if (!l.exponent) {
+      out.why = "指数 n の無い部分（" + (l.label.empty() ? ventLossKindLabel(l.kind) : l.label) +
+                "）があるので、運転点は出しません（n は部材の資料の値。既定の値は持ちません）";
+      return out;
+    }
+  const auto pq = sorted(fan.pq);
+  if (pq.size() < 2) {
+    out.why = "P-Q の点が 2 つ以上要ります";
+    return out;
+  }
+  // The way's resistance: each part's loss at the design airflow carried along its own power (建研 付録 D: ΔP = aQ^n).
+  const auto resistance = [&](double q) {
+    double pa = 0;
+    for (const VentLoss& l : fan.losses) pa += l.count * l.unitPa * std::pow(std::max(q, 0.0) / fan.flowM3h, *l.exponent);
+    return pa;
+  };
+  const auto f = [&](double q) { return *pqPressureAt(pq, q) - resistance(q); };
+  for (std::size_t i = 0; i + 1 < pq.size(); ++i) {
+    double a = pq[i].first, b = pq[i + 1].first;
+    double fa = f(a), fb = f(b);
+    if (fa < 0 || fb > 0) continue;  // the fan's line comes down through the way's on this segment only when fa >= 0 >= fb
+    for (int k = 0; k < 200 && b - a > 1e-9; ++k) {
+      const double m = (a + b) / 2, fm = f(m);
+      if (fm >= 0) a = m, fa = fm;
+      else b = m, fb = fm;
+    }
+    const double q = (a + b) / 2;
+    out.flowM3h = q;
+    out.pressurePa = *pqPressureAt(pq, q);
+    return out;
+  }
+  out.why = f(pq.front().first) < 0
+                ? "P-Q のいちばん小さい風量の点でも、経路の抵抗が機器の静圧を超えます（点の外は読みません）"
+                : "P-Q のいちばん大きい風量 " + fixed(pq.back().first, 1) + " m³/h でも機器の静圧が経路の抵抗を上回るので、交点は点の外です（点の外は読みません）";
+  return out;
+}
+
 namespace {
 
 bool habitable(const RoomRow& r) { return r.daylightKind == "dwelling" || r.daylightKind == "other"; }
@@ -220,7 +272,7 @@ VentFanResult ventFanResult(const VentFan& fan) {
   VentFanResult r;
   r.fan = fan;
   const std::string q = fixed(fan.flowM3h, 1) + " m³/h";
-  if (!fan.ducted) {
+  if (!fan.ducted && fan.losses.empty()) {
     // 国交省の考え方 ②: the airflow at 0 Pa (開放状態) against the design airflow.
     r.openFlow = pqOpenFlow(fan.pq);
     if (!r.openFlow) {
@@ -231,7 +283,8 @@ VentFanResult ventFanResult(const VentFan& fan) {
       r.text = "開放状態（0 Pa）の風量 " + fixed(*r.openFlow, 1) + " m³/h／設計風量 " + q;
     }
   } else {
-    // 国交省の考え方 ①: the losses of the way at the design airflow against the fan's static pressure there.
+    // 国交省の考え方 ① and 建研 第五章 付録 B.1 (B.2 for a wall fan with its pipe / terminal given): the losses of the way
+    // at the design airflow (the operating point (Q, Pr)) against the fan's static pressure there (under its curve).
     for (const VentLoss& l : fan.losses) {
       const double pa = l.count * l.unitPa;
       (partOf(l.kind) == 0 ? r.straightPa : partOf(l.kind) == 1 ? r.localPa : r.devicePa) += pa;
@@ -249,7 +302,12 @@ VentFanResult ventFanResult(const VentFan& fan) {
       r.state = *r.fanPa + 1e-9 >= r.lossPa ? "足りる" : "不足";
       r.text = "設計風量 " + q + " の時：機器の静圧 " + fixed(*r.fanPa, 1) + " Pa／全圧力損失 " + fixed(r.lossPa, 1) +
                " Pa（直管部 " + fixed(r.straightPa, 1) + "・局部 " + fixed(r.localPa, 1) + "・諸機器その他 " +
-               fixed(r.devicePa, 1) + "）";
+               fixed(r.devicePa, 1) + "）" + (fan.ducted ? "" : "（壁付け：壁貫通管・屋外端末の損失。建研 付録 B.2）");
+    }
+    if (!fan.losses.empty()) {
+      r.operating = ventOperatingPoint(fan);
+      if (r.operating.flowM3h)
+        r.text += "。運転点（参考）：" + fixed(*r.operating.flowM3h, 1) + " m³/h・" + fixed(*r.operating.pressurePa, 1) + " Pa";
     }
   }
   if (fan.pqSource.empty() && r.state != "未評価") {
@@ -400,7 +458,15 @@ std::vector<std::string> tableNotes() {
       "の値で、SketchBRep は係数の表を持ちません。設計風量での機器の静圧は、P-Q の点の間を直線でつないで読みます（点の外は読みません）。",
       "必要有効換気量 Vr ＝ n A h（住宅等の居室 0.5、その他の居室 0.3。告示273号 第1・第2一 を選んだ居室はその n）。1 台で 2 以上の居室なら合計"
       "（令第20条の8 第1項第一号イ(2)）。比べるのは、第三種は排気機・第二種は給気機・第一種は両方の設計風量の合計。",
-      "足りる／不足 は入力の値の比べで、適否の判定ではありません。経路が最長かどうか、資料の値かは図・資料で確かめます。扱いは審査機関に確かめます。",
+      "同じ形の確かめ方：建築研究所「エネルギー消費性能の計算方法（住宅）」第五章 換気設備 Ver.07 付録 B（https://www.kenken.go.jp/becc/documents/house/5_210401_v07.pdf、"
+      "2026-12-02 確認）。屋外端末から送風機を経て室内端末までの圧力損失が最大になる経路（最大圧力損失経路。候補が複数なら全部）の合計圧力損失 Pr を"
+      "設計風量で求め、送風機の風量-静圧特性曲線の図に運転ポイント（設計風量, Pr）を置き、曲線より下にある事を確かめる（B.1）。壁付け式は壁貫通管・"
+      "屋外端末の特性から Pr を求めて同じく確かめる（B.2。損失を入れない壁付けは開放状態の風量で比べる）。ダクト式は 1 台に合計 1 m 以上のダクトを使う物（同 3.15）。",
+      "運転点（参考）：部材の風量-静圧特性を ΔP(Q) = a·Q^n の累乗近似で表す（同 付録 D）ので、部分ごとに 数量×1 当たり×(Q/設計風量)^n とし、"
+      "P-Q の線との交点を二分法で求める（同 3.8「設計風量」は両方の静圧-風量特性から推定する風量）。指数 n は資料の値だけを使い、既定の値は持ちません"
+      "（n の無い部分があれば出しません）。交点は参考で、足りる／不足 の比べには使いません。直管の摩擦・曲がりの局部損失の係数の公的な表は見つからなかった"
+      "（建研 付録 D・官庁営繕 建築設備設計基準の公開版にも無い）ので、係数の表は持ちません。",
+      "足りる／不足 は入力の値の比べで、適否の判定ではありません。経路が最大圧力損失経路かどうか、資料の値かは図・資料で確かめます。扱いは審査機関に確かめます。",
   };
 }
 
@@ -418,19 +484,30 @@ draw::Table ventilationCapacityTable(const Document& document) {
     t.rows.push_back({u.unit + (u.method.empty() ? "" : "（" + methodLabel(u.method) + "）"), rooms.empty() ? need : rooms + "／" + need,
                       "", "", "", "", "", "", "", u.state, ""});
     for (const VentFanResult& f : u.fans) {
+      const bool way = f.fan.ducted || !f.fan.losses.empty();
       t.rows.push_back({"", "", f.fan.name + "（" + roleLabel(f.fan.role) + "）", fixed(f.fan.flowM3h, 1),
-                        f.fan.ducted ? "全圧力損失" : "ダクトなし（開放状態の風量 " + (f.openFlow ? fixed(*f.openFlow, 1) + " m³/h" : std::string("—")) + "）",
-                        "", "", f.fan.ducted ? fixed(f.lossPa, 1) : "", f.fanPa ? fixed(*f.fanPa, 1) : "", f.state,
+                        f.fan.ducted ? "全圧力損失（最大圧力損失経路）"
+                        : way        ? "全圧力損失（壁付け：壁貫通管・屋外端末）"
+                                     : "ダクトなし（開放状態の風量 " + (f.openFlow ? fixed(*f.openFlow, 1) + " m³/h" : std::string("—")) + "）",
+                        "", "", way ? fixed(f.lossPa, 1) : "", f.fanPa ? fixed(*f.fanPa, 1) : "", f.state,
                         "P-Q：" + (f.fan.pq.empty() ? std::string("なし") : pqText(f.fan.pq)) +
                             (f.fan.pqSource.empty() ? "" : "（" + f.fan.pqSource + "）")});
       for (const VentLoss& l : f.fan.losses)
-        t.rows.push_back({"", "", "", "", ventLossKindLabel(l.kind) + (l.label.empty() ? "" : "　" + l.label),
+        t.rows.push_back({"", "", "", "",
+                          ventLossKindLabel(l.kind) + (l.label.empty() ? "" : "　" + l.label) +
+                              (l.exponent ? "（指数 n " + fixed(*l.exponent, 2) + "）" : ""),
                           fixed(l.count, l.kind == "straight" ? 2 : 0) + (l.kind == "straight" ? " m" : " 個"), fixed(l.unitPa, 2),
                           fixed(l.count * l.unitPa, 1), "", "", l.source});
-      if (f.fan.ducted && !f.fan.losses.empty())
+      if (!f.fan.losses.empty()) {
         t.rows.push_back({"", "", "", "", "小計：直管部 " + fixed(f.straightPa, 1) + "・局部 " + fixed(f.localPa, 1) + "・諸機器その他 " +
                                               fixed(f.devicePa, 1),
                           "", "", fixed(f.lossPa, 1), "", "", ""});
+        // docs/lanes/rules-struct: the operating point, for reference (not the comparison).
+        t.rows.push_back({"", "", "", f.operating.flowM3h ? fixed(*f.operating.flowM3h, 1) : "",
+                          f.operating.flowM3h ? std::string("運転点（参考）：P-Q と経路の抵抗 ΣΔP(Q)=Σ数量×1当たり×(Q/設計風量)^n の交点")
+                                              : "運転点（参考）：未評価　" + f.operating.why,
+                          "", "", "", f.operating.pressurePa ? fixed(*f.operating.pressurePa, 1) : "", "参考", ""});
+      }
     }
     if (!u.text.empty()) {
       std::string text = u.text;

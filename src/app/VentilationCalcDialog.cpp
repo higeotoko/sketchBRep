@@ -104,7 +104,9 @@ void MainWindow::showVentilationCalcDialog(const doc::ObjectId& room) {
   auto* head = new QLabel(unitText + tr("\n\n送風機ごとに、設計風量・機器の静圧－風量（P-Q、機器の資料の値）と、最長の経路の部分を入れます。"
                                         "ダクトのある送風機は、設計風量での機器の静圧と全圧力損失（直管部・局部・諸機器その他）を、ダクトの無い"
                                         "壁付けの換気扇は開放状態（0 Pa）の風量を比べます（告示案への国交省の考え方：品確法の算定方法と同じ）。"
-                                        "圧力損失は設計風量の時の値を、資料から入れます。同じ換気設備の室すべてに入ります。"));
+                                        "壁付けでも壁貫通管・屋外端末の損失を入れれば、設計風量での静圧と比べます（建研 第五章 付録 B.2）。"
+                                        "圧力損失は設計風量の時の値を、資料から入れます。指数 n も入れると、運転点（P-Q と抵抗の交点）を参考に出します。"
+                                        "同じ換気設備の室すべてに入ります。"));
   head->setObjectName(QStringLiteral("ventCalcHead"));
   head->setWordWrap(true);
   layout->addWidget(head);
@@ -138,10 +140,15 @@ void MainWindow::showVentilationCalcDialog(const doc::ObjectId& room) {
   layout->addWidget(fans, 1);
   layout->addLayout(fanButtons);
 
-  auto* losses = new QTableWidget(0, 6, &dialog);
+  // docs/lanes/rules-struct: the last column, n of the part's ΔP = a·Q^n (建研 第五章 付録 D) from its source; with n on
+  // every part the operating point is shown for reference.
+  auto* losses = new QTableWidget(0, 7, &dialog);
   losses->setObjectName(QStringLiteral("ventCalcLosses"));
   losses->setHorizontalHeaderLabels({tr("送風機の番号"), tr("部分"), tr("名前（例：φ100 直管）"), tr("数量（直管は m、ほかは個）"),
-                                     tr("1 m・1 個の損失 Pa"), tr("資料")});
+                                     tr("1 m・1 個の損失 Pa"), tr("資料"), tr("指数 n（資料の値。空なら運転点なし）")});
+  losses->horizontalHeaderItem(6)->setToolTip(
+      tr("部材の風量-静圧特性 ΔP(Q)=a·Q^n の n（建研「エネルギー消費性能の計算方法」第五章 付録 D）。全部の部分に入れると、"
+         "P-Q と経路の抵抗の交点（運転点）を参考に出します。既定の値はありません。"));
   losses->horizontalHeader()->setStretchLastSection(true);
   const auto addLoss = [losses](int fan, const doc::VentLoss& l) {
     const int row = losses->rowCount();
@@ -152,6 +159,7 @@ void MainWindow::showVentilationCalcDialog(const doc::ObjectId& room) {
     losses->setItem(row, 3, new QTableWidgetItem(l.count > 0 ? QString::number(l.count) : QString()));
     losses->setItem(row, 4, new QTableWidgetItem(l.count > 0 ? QString::number(l.unitPa) : QString()));
     losses->setItem(row, 5, new QTableWidgetItem(QString::fromStdString(l.source)));
+    losses->setItem(row, 6, new QTableWidgetItem(l.exponent ? QString::number(*l.exponent) : QString()));
   };
   for (std::size_t i = 0; i < given.fans.size(); ++i)
     for (const doc::VentLoss& l : given.fans[i].losses) addLoss(static_cast<int>(i) + 1, l);
@@ -162,7 +170,7 @@ void MainWindow::showVentilationCalcDialog(const doc::ObjectId& room) {
   lossButtons->addWidget(addLossButton);
   lossButtons->addWidget(removeLossButton);
   lossButtons->addStretch();
-  layout->addWidget(new QLabel(tr("最長の経路の部分（設計風量の時の圧力損失）")));
+  layout->addWidget(new QLabel(tr("最大圧力損失経路の部分（設計風量の時の圧力損失。壁付けは壁貫通管〔直管部〕・屋外端末だけ）")));
   layout->addWidget(losses, 1);
   layout->addLayout(lossButtons);
 
@@ -206,10 +214,19 @@ void MainWindow::showVentilationCalcDialog(const doc::ObjectId& room) {
         error = tr("経路の部分 %1: 数量と損失を数で入れます").arg(row + 1);
         return false;
       }
-      list[static_cast<std::size_t>(fan - 1)]["losses"].push_back(
-          {{"kind", kind ? kind->currentData().toString().toStdString() : std::string("straight")},
-           {"label", cell(losses, row, 2).toStdString()}, {"count", count}, {"unit_pa", pa},
-           {"source", cell(losses, row, 5).toStdString()}});
+      json part{{"kind", kind ? kind->currentData().toString().toStdString() : std::string("straight")},
+                {"label", cell(losses, row, 2).toStdString()}, {"count", count}, {"unit_pa", pa},
+                {"source", cell(losses, row, 5).toStdString()}};
+      if (!cell(losses, row, 6).trimmed().isEmpty()) {
+        bool okN = false;
+        const double n = number(losses, row, 6, &okN);
+        if (!okN) {
+          error = tr("経路の部分 %1: 指数 n は数で入れます（空なら運転点を出しません）").arg(row + 1);
+          return false;
+        }
+        part["exponent"] = n;
+      }
+      list[static_cast<std::size_t>(fan - 1)]["losses"].push_back(part);
     }
     const auto calc = doc::ventilationCalcFromJson(json{{"fans", list}}.dump());
     if (!calc) {
