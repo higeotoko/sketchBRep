@@ -361,6 +361,18 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
             emit("TMB-01", ids, "not_applicable", "no_second_storey", "平屋のため2階の柱はありません");
           else if (!m.recipe || m.edited || !upper)
             missing("TMB-01", m, "柱芯・階の基準高さ・未編集の一本材が必要です");
+          else if (const std::string told = attr(*m.object, "beam_over_opening"); !told.empty()) {
+            // Lane opening-columns (docs/406 決まった事・その 2 の 5): the upper part of a through column left out in a
+            // first-storey opening, kept on the 胴差 over it (not held up under it). 要確認: the column and the beams
+            // under it (carries_column) are the targets, to jump to.
+            std::vector<std::string> targets = ids;
+            const std::string key = attr(*m.object, "frame_key");
+            for (const auto& other : members)
+              if (other.frame == m.frame && !key.empty() && attr(*other.object, "carries_column") == key)
+                targets.push_back(other.object->id);
+            emit("TMB-01", targets, "not_evaluated", "column_on_beam_over_opening",
+                 "要確認：" + told + "。1階の開口の中で省いた通し柱の2階の部分です", {{"at", point(base)}});
+          }
           else if (!startsUpper && std::min(m.a.Z(), m.b.Z()) < *upper - tol &&
                    std::max(m.a.Z(), m.b.Z()) > *upper + tol)
             emit("TMB-01", ids, "pass", "continuous_column", "同じ一本材の柱が2階高さをまたいでいます");

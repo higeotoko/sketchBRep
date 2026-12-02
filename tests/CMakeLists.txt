@@ -35,6 +35,7 @@ add_executable(sbr_core_tests
   test_frame_joints.cpp
   test_frame_rim_eave_runs.cpp
   test_frame_beam_supports.cpp
+  test_frame_opening_side_columns.cpp  # A1-11 (docs/lanes/opening-columns.md)
   test_frame_through_columns.cpp
   test_frame_lshape.cpp
   test_foundation.cpp
@@ -102,6 +103,7 @@ add_executable(sbr_core_tests
 )
 set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
   COMPILE_DEFINITIONS SBR_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+set_source_files_properties(test_frame_opening_side_columns.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_json GTest::gtest_main)
 if(SBR_WITH_OPENNURBS)
   # The 3DM import report tests write their fixture with openNURBS itself.
@@ -248,6 +250,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_frame_beam_supports_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_frame_beam_supports COMMAND sbr_frame_beam_supports_gui_tests)
   set_tests_properties(gui_frame_beam_supports PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_frame_opening_side_columns_gui_tests test_frame_opening_side_columns_gui.cpp)  # A1-11 (docs/lanes/opening-columns.md)
+  set_target_properties(sbr_frame_opening_side_columns_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_frame_opening_side_columns_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_frame_opening_side_columns COMMAND sbr_frame_opening_side_columns_gui_tests)
+  set_tests_properties(gui_frame_opening_side_columns PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_frame_lshape_gui_tests test_frame_lshape_gui.cpp)  # C2-5 (docs/lanes/lshape.md)
   set_target_properties(sbr_frame_lshape_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_frame_lshape_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

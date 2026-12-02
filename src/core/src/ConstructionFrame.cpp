@@ -4,6 +4,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <set>
@@ -2259,6 +2260,209 @@ struct Plan {
       }
     }
   }
+  // Lane opening-columns (A1-11, docs/406 §2 案 A, the owner's decision 2026-12-02): a column on each side of a wide
+  // opening, asked for. inputs.opening_side_columns: "none" (the default: as before, docs/343 left only the studs,
+  // the lintel and the sill) or "auto". The side columns are designed things (docs/343: 開口の両側の柱・まぐさの
+  // 支え方は設計で確かめて), so they are never added unasked, and what is added is told (added_side_columns, the
+  // part's attribute opening_side).
+  // - Which openings: those of opening_hosts wider than one module (910 on the usual grid: the owner's "幅 910 を
+  //   超える"; on a metre grid, 1,000), on a wall along X or Y.
+  // - Where: on the wall's line, the first point of the half-module grid (455 on the usual grid; counted from the
+  //   first grid line) at which the column (its section) stays clear of the opening, on each side.
+  // - Not where a column already stands between the opening's edge and that point (the opening has its side column),
+  //   nor in another opening.
+  // - On what (as beam_supports, lane struct3): on the first storey on a sill (土台), on the second storey on a
+  //   second-floor beam held up there (a column or a beam under it). Under a level beam over it (the column's top at
+  //   its underside: a rim beam / floor beam over the first storey, an eave beam over the second). Otherwise not
+  //   added, and the result says why (warnings).
+  // - A stud (間柱) where the column stands is left out (the column takes its place).
+  // No new structural value: the module is the frame's, the column section is the guide's.
+  json sideColumnNotes = json::array();
+  // The wall of an opening as people read it: its name, else its id.
+  std::string hostLabel(const std::string& id) const {
+    const auto* wall = modeler.document().find(id);
+    return wall && !wall->name.empty() ? "「" + wall->name + "」" : id;
+  }
+  // A readable place on the grid: the nearest axis' name, with the offset from it ("X3+455").
+  std::string axisPlace(const std::vector<GridAxis>& axes, double at) const {
+    const GridAxis* best = &axes.front();
+    for (const auto& a : axes)
+      if (std::abs(a.offset - at) < std::abs(best->offset - at)) best = &a;
+    const long long d = std::llround(at - best->offset);
+    return best->name + (d == 0 ? "" : (d > 0 ? "+" : "-") + std::to_string(std::llabs(d)));
+  }
+  // The underside of the lowest level beam over the plan point p above z (rim beam, floor beam, eave beam), if any.
+  std::optional<std::pair<double, std::string>> beamOver(const gp_Pnt& p, double z) const {
+    std::optional<std::pair<double, std::string>> best;
+    for (const auto& s : pieces) {
+      if (!s.hardware.empty() || (s.role != "rim_beam" && s.role != "floor_beam" && s.role != "eave_beam") ||
+          std::abs(s.from.Z() - s.to.Z()) > 1e-6 || !onSegment(s, p))
+        continue;
+      const double underside = s.from.Z() - s.section.depth;
+      if (underside > z + 100 && (!best || underside < best->first)) best = std::make_pair(underside, s.startLevel);
+    }
+    return best;
+  }
+  void openingSideColumns() {
+    const std::string mode = inputs.value("opening_side_columns", std::string("none"));
+    need(mode == "none" || mode == "auto", "opening_side_columns must be none or auto");
+    if (mode == "none") return;
+    const double step = module / 2, half = section("column").width / 2;
+    std::vector<std::size_t> order(openings.size());
+    for (std::size_t n = 0; n < order.size(); ++n) order[n] = n;
+    // The first storey first: a second-storey side column stands on one under it.
+    std::stable_sort(order.begin(), order.end(),
+                     [&](std::size_t a, std::size_t b) { return openings[a].storey < openings[b].storey; });
+    for (const auto n : order) {
+      const Opening& o = openings[n];
+      if (o.width <= module + 1e-6) continue;
+      const bool alongX = std::abs(o.along.X()) > 0.99, alongY = std::abs(o.along.Y()) > 0.99;
+      if (!alongX && !alongY) continue;
+      const auto& axes = alongX ? grid.x : grid.y;
+      const double origin = axes.front().offset, s = alongX ? o.center.X() : o.center.Y(),
+                   c = alongX ? o.center.Y() : o.center.X(), lo = s - o.width / 2, hi = s + o.width / 2;
+      const auto station = [&](const gp_Pnt& p) { return alongX ? p.X() : p.Y(); };
+      const auto onLine = [&](const gp_Pnt& p) { return std::abs((alongX ? p.Y() : p.X()) - c) < 1; };
+      const auto plan = [&](double t) { return alongX ? gp_Pnt(t, c, 0) : gp_Pnt(c, t, 0); };
+      const std::string what = hostLabel(o.host) + " 開口" + std::to_string(o.index);
+      const double storeyBase = height(o.storey == 1 ? "sill_top" : "second_fl"),
+                   storeyTop = o.storey == 1 && storeys == 2 ? height("second_fl") : height("eave_top");
+      for (int side = 0; side < 2; ++side) {
+        const double edge = side == 0 ? lo : hi;
+        const double t = side == 0 ? origin + std::floor((lo - half - origin) / step + 1e-9) * step
+                                   : origin + std::ceil((hi + half - origin) / step - 1e-9) * step;
+        // "X2+455・Y1" (X first, as pointName()).
+        const std::string px = axisPlace(grid.x, alongX ? t : c), py = axisPlace(grid.y, alongX ? c : t);
+        const std::string place = px + (px.find_first_of("+-") == std::string::npos ? "" : "・") + py;
+        const auto where = [&](const std::string& why) {
+          warnings.push_back("開口の脇の柱を足せませんでした: " + what + " の" + (side == 0 ? "始め" : "終わり") + "の側（" +
+                             place + "）。" + why);
+        };
+        // Its side column is there already (a grid column between its edge and that point).
+        const bool standing = std::any_of(pieces.begin(), pieces.end(), [&](const Piece& p) {
+          if (!p.hardware.empty() || (p.role != "column" && p.role != "through_column") || !onLine(p.from)) return false;
+          const double at = station(p.from);
+          const double low = std::min(p.from.Z(), p.to.Z()), high = std::max(p.from.Z(), p.to.Z());
+          return (side == 0 ? at <= edge + 1e-6 && at >= t - 1 : at >= edge - 1e-6 && at <= t + 1) &&
+                 low < storeyTop - 1 && high > storeyBase + 1;
+        });
+        if (standing) continue;
+        if (std::any_of(openings.begin(), openings.end(), [&](const Opening& other) {
+              if (&other == &o || other.storey != o.storey) return false;
+              const double oc = alongX ? other.center.Y() : other.center.X();
+              if (std::abs(alongX ? other.along.X() : other.along.Y()) < 0.99 || std::abs(oc - c) > 1) return false;
+              return std::abs(t - (alongX ? other.center.X() : other.center.Y())) < other.width / 2 + half - 1e-6;
+            })) {
+          where("その位置が別の開口に当たります。");
+          continue;
+        }
+        gp_Pnt p = plan(t);
+        p.SetZ(height("eave_top"));
+        const auto base = supportBase(o.storey, p);
+        if (!base) {
+          where(o.storey == 1 ? "その位置に土台がありません。" : "その位置で、2階の床梁が下から支えられていません（下に柱がありません）。");
+          continue;
+        }
+        const auto top = beamOver(plan(t), *base);
+        if (!top) {
+          where("その位置の上に、柱の頭を受ける横架材がありません。");
+          continue;
+        }
+        // The column takes the place of a stud there.
+        const double gap = half + section("stud").width / 2;
+        for (auto it = pieces.begin(); it != pieces.end();) {
+          if (it->hardware.empty() && it->role == "stud" && onLine(it->from) && std::abs(station(it->from) - t) < gap &&
+              std::min(it->from.Z(), it->to.Z()) < top->first - 1 && std::max(it->from.Z(), it->to.Z()) > *base + 1) {
+            keys.erase(it->key);
+            it = pieces.erase(it);
+          } else {
+            ++it;
+          }
+        }
+        const std::string stem = "opening/" + std::to_string(n) + "/side/" + std::to_string(side);
+        const std::string key = stem + "/" + std::to_string(o.storey);
+        const std::string connection = o.storey == 1 ? stem : stem + "/2";
+        const std::string baseRef = o.storey == 1 ? "sill_top" : "second_fl", topRef = levelKey(top->second),
+                          stage = o.storey == 1 ? "1階軸組" : "2階軸組";
+        gp_Pnt a = plan(t), b = plan(t);
+        a.SetZ(*base);
+        b.SetZ(top->first);
+        member("column", key, a, b, baseRef, topRef, stage, 0);
+        pieces.back().attributes["opening_side"] = what;
+        hardware("column_connection", connection + "/foot", a, baseRef, stage);
+        hardware("column_connection", connection + "/head", b, topRef, stage);
+        sideColumnNotes.push_back({{"key", key},
+                                   {"at", place},
+                                   {"storey", o.storey},
+                                   {"opening", o.host},
+                                   {"index", o.index},
+                                   {"side", side == 0 ? "start" : "end"},
+                                   {"width", o.width}});
+      }
+    }
+  }
+  // Lane opening-columns (A1-11, docs/406 §2 案 A): where an opening would sit between two grid-line columns, told
+  // (opening_alignment in the result, the status bar on the screen); the opening is never moved. For each opening
+  // of opening_hosts on a wall on a grid line: the tightest pair of grid lines it can stand between (the columns'
+  // sections clear of it) is found; if it is not between such a pair now, the shift that centres it between the
+  // nearest one (not over another opening on the wall) is proposed.
+  json alignmentNotes = json::array();
+  void openingAlignment() {
+    const double half = section("column").width / 2;
+    for (const auto& o : openings) {
+      const bool alongX = std::abs(o.along.X()) > 0.99, alongY = std::abs(o.along.Y()) > 0.99;
+      if (!alongX && !alongY) continue;
+      const auto& axes = alongX ? grid.x : grid.y;
+      const auto& across = alongX ? grid.y : grid.x;
+      const double s = alongX ? o.center.X() : o.center.Y(), c = alongX ? o.center.Y() : o.center.X(),
+                   lo = s - o.width / 2, hi = s + o.width / 2;
+      const auto line = std::find_if(across.begin(), across.end(), [&](const GridAxis& a) { return std::abs(a.offset - c) < 1; });
+      if (line == across.end()) continue;
+      // Now: the grid lines it stands between.
+      double a0 = -1e300, b0 = 1e300;
+      for (const auto& a : axes) {
+        if (a.offset + half <= lo + 1) a0 = std::max(a0, a.offset);
+        if (a.offset - half >= hi - 1) b0 = std::min(b0, a.offset);
+      }
+      double tightest = 1e300;
+      for (std::size_t i = 0; i < axes.size(); ++i)
+        for (std::size_t k = i + 1; k < axes.size(); ++k)
+          if (axes[k].offset - axes[i].offset - 2 * half >= o.width - 1)
+            tightest = std::min(tightest, axes[k].offset - axes[i].offset);
+      if (tightest > 1e299 || b0 - a0 <= tightest + 1) continue;  // fits nowhere, or already aligned
+      std::optional<std::pair<std::size_t, std::size_t>> best;
+      double shift = 0;
+      for (std::size_t i = 0; i < axes.size(); ++i)
+        for (std::size_t k = i + 1; k < axes.size(); ++k) {
+          const double span = axes[k].offset - axes[i].offset;
+          if (span - 2 * half < o.width - 1 || span > tightest + 1) continue;
+          const double d = (axes[i].offset + axes[k].offset) / 2 - s;
+          const bool clash = std::any_of(openings.begin(), openings.end(), [&](const Opening& other) {
+            if (&other == &o || other.storey != o.storey) return false;
+            const double oc = alongX ? other.center.Y() : other.center.X();
+            if (std::abs(alongX ? other.along.X() : other.along.Y()) < 0.99 || std::abs(oc - c) > 1) return false;
+            return std::abs(s + d - (alongX ? other.center.X() : other.center.Y())) < (other.width + o.width) / 2 + 2 * half;
+          });
+          if (clash) continue;
+          if (!best || std::abs(d) < std::abs(shift) - 1e-6) best = std::make_pair(i, k), shift = d;
+        }
+      if (!best || std::abs(shift) < 1) continue;
+      const std::string dir = alongX ? "X" : "Y";
+      const long long mm = std::llround(shift);
+      const std::string text = hostLabel(o.host) + " 開口" + std::to_string(o.index) + "（" + std::to_string(o.storey) + "階・" +
+                               line->name + " 通り・幅 " + std::to_string(std::llround(o.width)) + "）：" + dir + " 方向に " +
+                               (mm > 0 ? "+" : "-") + std::to_string(std::llabs(mm)) + " mm 動かすと、通り芯 " +
+                               axes[best->first].name + "・" + axes[best->second].name + " の柱の間に収まります。";
+      alignmentNotes.push_back({{"opening", o.host},
+                                {"index", o.index},
+                                {"storey", o.storey},
+                                {"line", line->name},
+                                {"direction", alongX ? "x" : "y"},
+                                {"shift_mm", mm},
+                                {"between", {axes[best->first].name, axes[best->second].name}},
+                                {"text", text}});
+    }
+  }
   void openingConflicts(const std::set<std::string>& suppressed) {
     const bool omitColumns = inputs.value("omit_columns_in_openings", false);
     std::set<std::string> omitted;
@@ -2312,6 +2516,70 @@ struct Plan {
                                     return false;
                                   }),
                    pieces.end());
+    keepUpperColumns(omitted);
+  }
+  // Lane opening-columns (docs/406 決まった事・その 2 の 5, the owner's decision 2026-12-02): a through column (通し柱)
+  // left out because a first-storey door or window is in it (omit_columns_in_openings) keeps its second-storey part
+  // as a 管柱 (column/i/j/2, with its head and foot connections), unless that part is in a second-storey opening too.
+  // Held up under it (a column or a beam under the second-floor beam there, as the beam supports of lane struct3), it
+  // stands as any 管柱. Held by nothing (the usual case: the first-storey column under it is the one left out), it
+  // still stands, on the 胴差 / floor beam over the opening (the owner's decision: the upper part does not vanish;
+  // the integrator's call 2026-12-02, 案 B), and is told, never silently: a warning, the part's attribute
+  // beam_over_opening (and carries_column on the beam under it), and check_frame TMB-01 not_evaluated
+  // (column_on_beam_over_opening) with the column and the beam as targets. The beam's size is not evaluated.
+  // inputs.through_column_upper_in_openings: "keep" (the default) or "drop" (as before: the whole through column
+  // goes). Listed in kept_upper_columns.
+  json upperNotes = json::array();
+  void keepUpperColumns(const std::set<std::string>& omitted) {
+    const std::string mode = inputs.value("through_column_upper_in_openings", std::string("keep"));
+    need(mode == "keep" || mode == "drop", "through_column_upper_in_openings must be keep or drop");
+    if (mode == "drop" || storeys != 2) return;
+    for (const auto& key : omitted) {
+      int i = -1, j = -1;
+      if (std::sscanf(key.c_str(), "column/%d/%d/1", &i, &j) != 2 || !throughPoints.count({i, j})) continue;
+      const gp_Pnt p = at(i, j, height("eave_top"));
+      if (openingAt(2, p)) continue;  // its upper part is in an opening too: left out as before
+      const std::string upper = columnKey(i, j, 2);
+      if (keys.count(upper)) continue;
+      std::optional<double> base = supportBase(2, p);
+      const bool held = base.has_value();
+      std::vector<std::size_t> under;  // the second-floor beams (胴差・床梁) at that point (indices: pieces grow)
+      for (std::size_t n = 0; n < pieces.size(); ++n) {
+        const Piece& f = pieces[n];
+        if (f.hardware.empty() && f.stage == "2階床組" && (f.role == "floor_beam" || f.role == "rim_beam") &&
+            std::abs(f.from.Z() - f.to.Z()) < 1e-6 && f.from.Z() <= p.Z() && onSegment(f, p)) {
+          under.push_back(n);
+          if (!held) base = base ? std::max(*base, f.from.Z()) : f.from.Z();
+        }
+      }
+      if (!base) {
+        warnings.push_back("1階の開口の中で省いた通し柱 " + pointName(i, j) + " の2階の部分は、受ける2階の床梁・胴差が"
+                           "無いため、残していません。");
+        upperNotes.push_back({{"key", upper}, {"at", pointName(i, j)}, {"kept", false}, {"why", "no_beam"}});
+        continue;
+      }
+      const double top = height("eave_top") - section("eave_beam").depth;
+      member("column", upper, at(i, j, *base), at(i, j, top), "second_fl", "eave_top", "2階軸組", 0);
+      pieces.back().attributes["kept_from_through_column"] = key;
+      const std::string stem = "column/" + std::to_string(i) + "/" + std::to_string(j) + "/2";
+      json note = {{"key", upper}, {"at", pointName(i, j)}, {"kept", true}, {"held", held}};
+      if (!held) {
+        const std::string told = "胴差が開口の上で2階の柱を受けます（梁の大きさは未評価）";
+        pieces.back().attributes["beam_over_opening"] = told;
+        json beams = json::array();
+        for (const auto n : under) {
+          pieces[n].attributes["carries_column"] = upper;
+          beams.push_back(pieces[n].key);
+        }
+        note["beams"] = beams;
+        warnings.push_back("1階の開口の中で省いた通し柱 " + pointName(i, j) + " の2階の部分を、管柱 " + upper +
+                           " として残しました。" + told + "。下で支えられていない所に立つので、梁の大きさ・開口の両側の柱は"
+                           "設計で確かめてください。");
+      }
+      hardware("column_connection", stem + "/foot", at(i, j, *base), "second_fl", "2階軸組");
+      hardware("column_connection", stem + "/head", at(i, j, top), "eave_top", "2階軸組");
+      upperNotes.push_back(note);
+    }
   }
 };
 }  // namespace
@@ -2449,6 +2717,10 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     plan.keptKinds = keptKinds;
     plan.build();
     plan.openingConflicts(skipKeys);
+    // Lane opening-columns (A1-11): the side columns of the wide openings (asked for), before the beam supports and
+    // the joints look for columns; the alignment proposals (told only).
+    plan.openingSideColumns();
+    plan.openingAlignment();
     // Lane struct3: a column (or a 受け梁 over a door) for a long floor / roof beam with nowhere to be joined, once
     // the columns in openings are gone, before the joints are placed.
     plan.beamSupports();
@@ -2763,6 +3035,9 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"preserved", keep.size()},
              {"warnings", plan.warnings},
              {"added_supports", plan.supportNotes},  // lane struct3: beam_supports
+             {"added_side_columns", plan.sideColumnNotes},  // lane opening-columns: opening_side_columns
+             {"opening_alignment", plan.alignmentNotes},    // lane opening-columns: told only
+             {"kept_upper_columns", plan.upperNotes},       // lane opening-columns: through_column_upper_in_openings
              {"spacing", plan.spacing},
              {"generation_ms",
               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()}};
