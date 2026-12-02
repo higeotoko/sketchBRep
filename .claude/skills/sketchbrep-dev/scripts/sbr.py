@@ -93,7 +93,7 @@ def build(targets: list[str]) -> int:
         f'call "{CONFIG["vcvars"]}" >nul\r\n'
         "if errorlevel 1 exit /b 1\r\n"
         f'set "PATH={dlls};%PATH%"\r\n'
-        f'"{CONFIG["cmake"]}" --build "{CONFIG["repo"] / "build"}" --target {" ".join(targets)} -j 4\r\n',
+        f'"{CONFIG["cmake"]}" --build "{CONFIG["repo"] / "build"}" --target {" ".join(targets)} -j {3 if IS_LANE else 4}\r\n',  # lanes: 3 (4 lanes at once, memory; 2026-12-02)
         encoding="ascii",
     )
     log = LOGS / "build.log"
