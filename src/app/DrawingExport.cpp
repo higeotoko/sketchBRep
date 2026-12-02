@@ -66,8 +66,15 @@ QColor penColor(draw::Pen pen) {
     case draw::Pen::FireLimit3: return QColor(161, 63, 10);
     case draw::Pen::FireLimit5: return QColor(114, 58, 145);
     case draw::Pen::FireCompartment: return QColor(0, 104, 104);
+    case draw::Pen::Insulation: return QColor(0, 0, 255);  // A6-2: the default (each line carries the project's own)
     default: return Qt::black;
   }
+}
+
+// A6-2 (docs/lanes/drawsmall.md): an item's colour: its own (the project's pen) or its pen's.
+QColor itemColor(const draw::Item& item) {
+  if (item.rgb >= 0) return QColor((item.rgb >> 16) & 0xFF, (item.rgb >> 8) & 0xFF, item.rgb & 0xFF);
+  return penColor(item.pen);
 }
 
 QString gridDirectionName(const gp_Dir& d) {
@@ -112,11 +119,11 @@ void renderSheet(QPainter& p, const draw::Sheet& sheet, const QRectF& target) {
         };
         loop(i.points);
         for (const auto& h : i.holes) loop(h);
-        p.fillPath(path, penColor(i.pen));
+        p.fillPath(path, itemColor(i));
         continue;
       }
-      QPen pen(penColor(i.pen));
-      const double width = std::max(draw::penWidth(i.pen), 0.05) * k;
+      QPen pen(itemColor(i));
+      const double width = std::max(i.width > 0 ? i.width : draw::penWidth(i.pen), 0.05) * k;
       pen.setWidthF(width);
       pen.setCapStyle(Qt::FlatCap);
       const std::vector<double> dashes = draw::penDashes(i.pen);
@@ -767,6 +774,14 @@ QPointF DrawingDialog::toPaper(const QPointF& widget) const {
 namespace {
 // A word's box on the paper (mm), as it is drawn (its height, about a character's width each, its alignment).
 QRectF paperBoxOf(const draw::Item& item, double scale) {
+  if (item.kind != draw::Item::Kind::Text) {  // A2-2 (docs/lanes/drawsmall.md): a movable line (an airflow arrow)
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    for (const gp_Pnt2d& p : item.points) {
+      x0 = std::min(x0, p.X() / scale), y0 = std::min(y0, p.Y() / scale);
+      x1 = std::max(x1, p.X() / scale), y1 = std::max(y1, p.Y() / scale);
+    }
+    return QRectF(QPointF(x0, y0), QPointF(x1, y1));
+  }
   double n = 0;
   for (std::size_t i = 0; i < item.text.size(); ++i) {
     const unsigned char c = static_cast<unsigned char>(item.text[i]);
@@ -784,10 +799,20 @@ const draw::Item* DrawingDialog::labelAt(const QPointF& widget) const {
   if (!sheet_) return nullptr;
   const QPointF at = toPaper(widget);
   const double s = sheet_->scale > 0 ? sheet_->scale : 1.0;
-  for (auto it = sheet_->items.rbegin(); it != sheet_->items.rend(); ++it)
-    if (!it->labelKey.empty() && !it->points.empty() && !it->text.empty() &&
-        paperBoxOf(*it, s).adjusted(-1, -1, 1, 1).contains(at))
-      return &*it;
+  for (auto it = sheet_->items.rbegin(); it != sheet_->items.rend(); ++it) {
+    if (it->labelKey.empty() || it->points.empty()) continue;
+    if (it->kind == draw::Item::Kind::Line && it->points.size() == 2) {
+      // A2-2 (docs/lanes/drawsmall.md): an airflow arrow, grabbed within 1.2 mm of its line.
+      const QPointF a(it->points[0].X() / s, it->points[0].Y() / s), b(it->points[1].X() / s, it->points[1].Y() / s);
+      const QPointF ab = b - a;
+      const double len2 = QPointF::dotProduct(ab, ab);
+      const double t = len2 > 0 ? std::clamp(QPointF::dotProduct(at - a, ab) / len2, 0.0, 1.0) : 0.0;
+      const QPointF d = at - (a + ab * t);
+      if (std::hypot(d.x(), d.y()) <= 1.2) return &*it;
+      continue;
+    }
+    if (!it->text.empty() && paperBoxOf(*it, s).adjusted(-1, -1, 1, 1).contains(at)) return &*it;
+  }
   return nullptr;
 }
 
@@ -886,7 +911,7 @@ void DrawingDialog::showPreview() {
     notes.prepend(tr("%1 横・1:%2").arg(QString::fromStdString(sheet_->paper)).arg(sheet_->scale));
     // docs/365: say so when there are words that can be moved.
     if (labelMover_ && std::any_of(sheet_->items.begin(), sheet_->items.end(), [](const draw::Item& i) { return !i.labelKey.empty(); }))
-      notes << tr("符号・室名・通り芯の記号・レベル・寸法の値・表の題名は、ドラッグで動かせます（右クリックで自動の位置に戻す）");
+      notes << tr("符号・室名・通り芯の記号・レベル・寸法の値・表の題名・空気の流れの矢印は、ドラッグで動かせます（右クリックで自動の位置に戻す）");
   }
   notes_->setText(notes.join(QStringLiteral("\n")));
   QImage image(preview_->size() * devicePixelRatioF(), QImage::Format_RGB32);

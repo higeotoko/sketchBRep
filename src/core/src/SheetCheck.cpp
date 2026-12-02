@@ -289,6 +289,7 @@ const char* penName(Pen pen) {
     case Pen::FireCompartment: return "防火区画";
     case Pen::Boundary: return "敷地境界線";
     case Pen::Ground: return "地盤線";
+    case Pen::Insulation: return "断熱ライン";
   }
   return "";
 }

@@ -5936,13 +5936,16 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
     return -1;
   };
   std::vector<int> supply(rooms.size(), 0), exhaust(rooms.size(), 0), cooking(rooms.size(), 0);
-  std::vector<std::set<int>> leadsTo(rooms.size());
+  // A2-2 (docs/lanes/drawsmall.md): the next rooms with the undercut that leads there (the first one placed), and the
+  // supply vents' and exhausts' places, for the plan's arrows.
+  std::vector<std::map<int, gp_Pnt>> leadsTo(rooms.size());
+  std::vector<std::vector<gp_Pnt>> supplyAt(rooms.size()), exhaustAt(rooms.size());
   for (const auto& d : devices) {
     if (d.kind == "undercut") {
       if (!d.airflow) continue;
       const gp_Vec step = gp_Vec(*d.airflow) * 400.0;  // either side of the door
       const int from = roomOf(d.position.Translated(-step)), to = roomOf(d.position.Translated(step));
-      if (from >= 0 && to >= 0 && from != to) leadsTo[static_cast<std::size_t>(from)].insert(to);
+      if (from >= 0 && to >= 0 && from != to) leadsTo[static_cast<std::size_t>(from)].emplace(to, d.position);
       continue;
     }
     const int r = roomOf(d.position);
@@ -5950,7 +5953,29 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
     supply[static_cast<std::size_t>(r)] += d.kind == "supply_vent";
     exhaust[static_cast<std::size_t>(r)] += d.kind == "exhaust_fan" || d.kind == "range_hood";
     cooking[static_cast<std::size_t>(r)] += d.kind == "cooking_appliance";
+    if (d.kind == "supply_vent") supplyAt[static_cast<std::size_t>(r)].push_back(d.position);
+    if (d.kind == "exhaust_fan" || d.kind == "range_hood") exhaustAt[static_cast<std::size_t>(r)].push_back(d.position);
   }
+  // The middle of a room's floor (its outline's centroid; the marker when the outline has no area).
+  const auto middleOf = [&](const Room& room) {
+    const auto& c = room.info.centre;
+    double a = 0, x = 0, y = 0;
+    for (std::size_t k = 0, j = c.size() - 1; k < c.size(); j = k++) {
+      const double cross = c[j].X() * c[k].Y() - c[k].X() * c[j].Y();
+      a += cross;
+      x += (c[j].X() + c[k].X()) * cross;
+      y += (c[j].Y() + c[k].Y()) * cross;
+    }
+    if (std::abs(a) < 1e-6) return room.info.at;
+    return gp_Pnt(x / (3 * a), y / (3 * a), room.info.at.Z());
+  };
+  const auto nearest = [](const std::vector<gp_Pnt>& points, const gp_Pnt& to) {
+    gp_Pnt best = points.front();
+    for (const gp_Pnt& p : points)
+      if (gp_Pnt(p.X(), p.Y(), 0).Distance(gp_Pnt(to.X(), to.Y(), 0)) < gp_Pnt(best.X(), best.Y(), 0).Distance(gp_Pnt(to.X(), to.Y(), 0)))
+        best = p;
+    return best;
+  };
   std::map<ObjectId, const RoomRow*> rowOf;
   const RoomSchedule schedule = roomSchedule(document);
   for (const RoomRow& r : schedule.rows) rowOf[r.id] = &r;
@@ -5975,14 +6000,28 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
         found = at;
         break;
       }
-      for (const int next : leadsTo[static_cast<std::size_t>(at)])
-        if (before[static_cast<std::size_t>(next)] == -2) {
+      for (const auto& lead : leadsTo[static_cast<std::size_t>(at)])
+        if (const int next = lead.first; before[static_cast<std::size_t>(next)] == -2) {
           before[static_cast<std::size_t>(next)] = at;
           queue.push_back(next);
         }
     }
-    for (int at = found; at >= 0; at = before[static_cast<std::size_t>(at)])
+    std::vector<int> chain;
+    for (int at = found; at >= 0; at = before[static_cast<std::size_t>(at)]) {
       row.path.insert(row.path.begin(), rooms[static_cast<std::size_t>(at)].info.name);
+      chain.insert(chain.begin(), at);
+    }
+    // A2-2: the way across each room of the chain, from a 居室 or a room the air comes in by (a supply vent): the
+    // other rooms are on a 居室's way, not the start of one.
+    gp_Pnt in = supplyAt[i].empty() ? middleOf(rooms[i]) : nearest(supplyAt[i], middleOf(rooms[i]));
+    const bool starts = row.habitable || !supplyAt[i].empty();
+    for (std::size_t k = 0; starts && k < chain.size(); ++k) {
+      const auto r = static_cast<std::size_t>(chain[k]);
+      const gp_Pnt out = k + 1 < chain.size() ? leadsTo[r].at(chain[k + 1]) : nearest(exhaustAt[r], in);
+      if (gp_Pnt(in.X(), in.Y(), 0).Distance(gp_Pnt(out.X(), out.Y(), 0)) > 1.0)
+        row.steps.push_back({rooms[r].info.name, in, out, rooms[r].z0 + 1.0});
+      in = out;
+    }
     const bool anything = row.supply + row.exhaust + static_cast<int>(row.cooking) > 0 || !leadsTo[i].empty();
     if (!row.habitable && !anything) continue;  // a room the ventilation does not touch
     if (row.cooking && row.exhaust == 0) {

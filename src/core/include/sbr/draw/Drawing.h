@@ -56,9 +56,10 @@ enum class Pen {
   FireLimit5,
   FireCompartment,
   Boundary,  // docs/297: the site's boundary (thick dash-dot: heavier than the reference lines, not a wall)
-  Ground     // docs/303: the ground line (GL) in elevations and sections (extra thick, solid)
+  Ground,    // docs/303: the ground line (GL) in elevations and sections (extra thick, solid)
+  Insulation  // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン, a coloured thick line along the insulation, unbroken
 };
-constexpr int kPenCount = 18;
+constexpr int kPenCount = 19;
 const char* penLayerName(Pen pen);  // layer names in DXF ("CUT", ...)
 
 struct Item {
@@ -89,6 +90,10 @@ struct Item {
   // the place it is moved to is kept as an offset from that point.
   std::string labelKey;
   gp_Pnt2d labelAnchor;
+  // A6-2 (docs/lanes/drawsmall.md): the pen as the project's drawing style sets it (the 断熱ライン): its colour
+  // 0xRRGGBB (-1: the pen's own) and width on paper in mm (0: the pen's own).
+  int rgb = -1;
+  double width = 0.0;
 };
 
 // docs/365: the key of a movable word: the drawing's title, the kind of word (member, mark, room), the words and the
@@ -234,6 +239,14 @@ struct View {
   // docs/366 (A6-1): the rooms' floors (inner outlines) on a plan, so a room's name written outside its room is not
   // put on another room's floor.
   std::vector<std::vector<gp_Pnt2d>> roomAreas;
+  // A2-2 (docs/lanes/drawsmall.md): the air's way on a plan (空気の流れ), a straight arrow across each room of the
+  // ventilation path table's ways, from where the air comes in (the supply vent, the undercut) to where it goes out
+  // (the next undercut, the exhaust). Drawn and made movable when the sheet is laid out.
+  struct Airflow {
+    gp_Pnt2d a, b;
+    std::string room;
+  };
+  std::vector<Airflow> airflows;
   double minU = 0, minV = 0, maxU = 0, maxV = 0;  // extent of the model's lines
   ViewSpec spec;
   int objects = 0;            // objects drawn
@@ -254,6 +267,18 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec);
 // docs/334: a device's symbol as the MLIT manual's plan legend draws it, centred at `at`, its air going along
 // `airflow` (unit; ignored by the kinds without), `unit` the length of 1 mm on paper in the coordinates of `at`.
 std::vector<Item> deviceSymbol(const std::string& kind, const gp_Pnt2d& at, const gp_Vec2d& airflow, double unit);
+// A2-2 (docs/lanes/drawsmall.md): the 空気の流れ arrow as 豊中市's シックハウス平面図記載例 draws it: a straight thin line
+// with a filled head at `to` (2.5 mm long on paper), `unit` the length of 1 mm on paper. The line first, then the head.
+std::vector<Item> airflowArrow(const gp_Pnt2d& from, const gp_Pnt2d& to, double unit);
+// A6-2 (docs/lanes/drawsmall.md): the 断熱ライン from the insulation marks' pieces (view units), each with the object
+// it belongs to: the pieces of one object on one line made one (an opening's gap closed: the line goes on across it),
+// then the ends within `reach` of another line taken to where the two lines meet (a corner, the wall's top to the
+// roof's) or, when they do not, joined straight; the result as polylines, unbroken where they meet end to end.
+struct InsulationPiece {
+  gp_Pnt2d a, b;
+  std::string owner;
+};
+std::vector<std::vector<gp_Pnt2d>> insulationLines(const std::vector<InsulationPiece>& pieces, double reach);
 
 struct TitleBlock {
   std::string project;  // 工事名

@@ -221,6 +221,9 @@ struct DocumentSettings {
   // docs/382 (A1-2): the products the person chose per joint mark of 告示1460号 表三 (optional; without one the mark's
   // method 「又はこれらと同等以上」 stands): [{"mark": "(と)", "product": "...", "source": "..."}, ...].
   std::string jointProducts = "[]";
+  // A6-2 (docs/lanes/drawsmall.md): the drawings' pens the person set (DrawingStyle.h):
+  // {"insulation_line": {"color": "#0000FF", "width": 1.0}}.
+  std::string drawingStyle = "{}";
 };
 
 // The part of the settings that belongs to the model's state (saved, undone
@@ -249,12 +252,14 @@ struct PersistentSettings {
   std::string labelPlacements = "{}";  // docs/365
   std::string siteDrainage = "{}";     // docs/369
   std::string jointProducts = "[]";    // docs/382
+  std::string drawingStyle = "{}";     // A6-2 (docs/lanes/drawsmall.md)
 
   static PersistentSettings of(const DocumentSettings& s) {
     return {s.scenes,         s.sections, s.sectionDisplay, s.hiddenTags, s.levels, s.constructionOverrides,
             s.wallCalculation, s.sun,     s.elementTypes, s.siteNorth, s.siteBoundary, s.permitConfirmations,
             s.projectOutline, s.equipment, s.vicinityMap, s.structuralMaterials, s.interiorMaterials,
-            s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage, s.jointProducts};
+            s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage, s.jointProducts,
+            s.drawingStyle};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -280,6 +285,7 @@ struct PersistentSettings {
     s.labelPlacements = labelPlacements;
     s.siteDrainage = siteDrainage;
     s.jointProducts = jointProducts;
+    s.drawingStyle = drawingStyle;
   }
   bool operator==(const PersistentSettings& o) const {
     return scenes == o.scenes && sections == o.sections && sectionDisplay == o.sectionDisplay &&
@@ -291,7 +297,7 @@ struct PersistentSettings {
            structuralMaterials == o.structuralMaterials && interiorMaterials == o.interiorMaterials &&
            foundationGround == o.foundationGround && structuralSpecs == o.structuralSpecs &&
            heightStudy == o.heightStudy && labelPlacements == o.labelPlacements && siteDrainage == o.siteDrainage &&
-           jointProducts == o.jointProducts;
+           jointProducts == o.jointProducts && drawingStyle == o.drawingStyle;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
 };

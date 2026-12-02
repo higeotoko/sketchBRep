@@ -381,6 +381,9 @@ class Modeler {
   Status setLabelPlacement(const std::string& key, std::optional<std::pair<double, double>> offsetMm);
   // All of them back to the automatic places (or those whose key starts with `prefix`, e.g. one drawing's title).
   Status clearLabelPlacements(const std::string& prefix = {});
+  // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン's pen on the drawings: colour 0xRRGGBB and width (paper mm,
+  // DrawingStyle.h's range); nullopt puts it back to the default. One undo step.
+  Status setInsulationLinePen(std::optional<std::pair<int, double>> pen);
   Status setPermitConfirmation(int stage, bool confirmed, const std::string& by = {}, const std::string& note = {},
                                const std::string& on = {});
   // docs/210: energy inputs. The route the energy documents follow (spec: 仕様基準 / performance:

@@ -36,8 +36,23 @@ int penColor(Pen pen) {
     case Pen::FireCompartment: return 134;
     case Pen::Boundary: return 7;
     case Pen::Ground: return 7;
+    case Pen::Insulation: return 5;  // A6-2: blue (the line's own colour on each entity)
   }
   return 7;
+}
+
+// A6-2 (docs/lanes/drawsmall.md): the AutoCAD colour index (1-7) nearest a colour 0xRRGGBB (R12 has no true colour);
+// black and white are both 7.
+int nearestAci(int rgb) {
+  static constexpr int kAci[][4] = {{1, 255, 0, 0},   {2, 255, 255, 0}, {3, 0, 255, 0},     {4, 0, 255, 255},
+                                    {5, 0, 0, 255},   {6, 255, 0, 255}, {7, 255, 255, 255}, {7, 0, 0, 0}};
+  const int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
+  int best = 7, bestD = 1 << 30;
+  for (const auto& c : kAci) {
+    const int d = (r - c[1]) * (r - c[1]) + (g - c[2]) * (g - c[2]) + (b - c[3]) * (b - c[3]);
+    if (d < bestD) bestD = d, best = c[0];
+  }
+  return best;
 }
 
 const char* lineType(Pen pen) {
@@ -165,6 +180,7 @@ Status writeDxf(const Sheet& sheet, const std::string& path) {
       case Item::Kind::Line:
         o.code(0, "LINE");
         o.code(8, layer);
+        if (i.rgb >= 0) o.code(62, nearestAci(i.rgb));  // A6-2: the project's pen
         o.point(10, i.points[0]);
         o.point(11, i.points[1]);
         break;
@@ -186,6 +202,7 @@ Status writeDxf(const Sheet& sheet, const std::string& path) {
       case Item::Kind::Polyline:
         o.code(0, "POLYLINE");
         o.code(8, layer);
+        if (i.rgb >= 0) o.code(62, nearestAci(i.rgb));  // A6-2: the project's pen
         o.code(66, 1);
         o.point(10, gp_Pnt2d(0, 0));
         o.code(70, i.closed ? 1 : 0);

@@ -78,6 +78,7 @@ add_executable(sbr_core_tests
   test_fire_lane.cpp
   test_fire_draw_lane.cpp
   test_ventilation_calc.cpp
+  test_drawsmall.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
   test_energy_shading_rooms.cpp
   test_example_f.cpp
   test_closing_faces.cpp
@@ -210,6 +211,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_ui_driver_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_ui_driver COMMAND sbr_ui_driver_gui_tests)
   set_tests_properties(gui_ui_driver PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_drawsmall_gui_tests test_drawsmall_gui.cpp)  # A2-2, A6-2 (docs/lanes/drawsmall.md)
+  set_target_properties(sbr_drawsmall_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_drawsmall_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_drawsmall COMMAND sbr_drawsmall_gui_tests)
+  set_tests_properties(gui_drawsmall PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_gui_tests test_gui.cpp ${PROJECT_SOURCE_DIR}/src/app/branding.qrc
                                ${PROJECT_SOURCE_DIR}/assets/materials/builtin/integration/materials.qrc)
   set_target_properties(sbr_gui_tests PROPERTIES AUTOMOC ON AUTORCC ON)
