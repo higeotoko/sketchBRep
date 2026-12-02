@@ -26,6 +26,7 @@
 #include "DwgConverter.h"
 #include "ToolPalette.h"
 #include "Branding.h"
+#include "StatusBarStyle.h"  // C9-1 段1 (docs/lanes/ux4.md)
 #include <QTemporaryDir>
 
 #include <algorithm>
@@ -366,7 +367,8 @@ void MainWindow::buildUi() {
   measurementUnit_->setObjectName(QStringLiteral("measurementUnit"));
   measurementUnit_->setMinimumWidth(24);
   contextLabel_ = new QLabel;
-  contextLabel_->setStyleSheet(QStringLiteral("QLabel { background: #fff3c4; padding: 0 6px; }"));
+  contextLabel_->setObjectName(QStringLiteral("contextLabel"));
+  contextLabel_->setStyleSheet(statusChipStyle(StatusChip::GroupEdit));
   contextLabel_->hide();
   statusBar()->addWidget(contextLabel_);
   statusBar()->addWidget(status_, 1);
@@ -535,12 +537,13 @@ void MainWindow::buildUi() {
   });
 
   aiLabel_ = new QLabel;
-  aiLabel_->setStyleSheet(QStringLiteral("QLabel { background: #dbeafe; padding: 0 6px; }"));
+  aiLabel_->setObjectName(QStringLiteral("aiLabel"));
+  aiLabel_->setStyleSheet(statusChipStyle(StatusChip::Ai));
   aiLabel_->hide();
   statusBar()->addPermanentWidget(aiLabel_);
   constraintLabel_ = new QLabel;
   constraintLabel_->setObjectName(QStringLiteral("constraintLabel"));
-  constraintLabel_->setStyleSheet(QStringLiteral("QLabel { color: #1a5fb4; padding: 0 6px; }"));
+  constraintLabel_->setStyleSheet(statusChipStyle(StatusChip::Constraint));
   constraintLabel_->setToolTip(tr("今かかっている固定（対象・作業面・方向ロック）"));
   constraintLabel_->hide();
   statusBar()->addPermanentWidget(constraintLabel_);
@@ -3908,10 +3911,10 @@ void MainWindow::enterGroup(const doc::ObjectId& id) {
       text += tr("　※この配置だけの寸法・鏡像は元の形で表示中、終了後も保たれます");
     }
     contextLabel_->setText(text);
-    contextLabel_->setStyleSheet(QStringLiteral("QLabel { background: #ffd9b3; padding: 0 6px; }"));
+    contextLabel_->setStyleSheet(statusChipStyle(StatusChip::ComponentEdit));
   } else {
     contextLabel_->setText(tr("グループ編集中: %1（Esc・空白ダブルクリックで終了）").arg(QString::fromStdString(g->name)));
-    contextLabel_->setStyleSheet(QStringLiteral("QLabel { background: #fff3c4; padding: 0 6px; }"));
+    contextLabel_->setStyleSheet(statusChipStyle(StatusChip::GroupEdit));
   }
   contextLabel_->setToolTip(tr("選択ツールで空白をダブルクリック、または Esc で編集終了。作図中のダブルクリックは作図の確定です。"));
   contextLabel_->show();
