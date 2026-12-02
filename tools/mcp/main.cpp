@@ -7,6 +7,7 @@
 //   sbr_mcp --headless [--open f]   no app: work on an in-memory model
 
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -83,8 +84,23 @@ bool appRunning() {
   if (snapshot == INVALID_HANDLE_VALUE) return false;
   PROCESSENTRY32W entry{};
   entry.dwSize = sizeof(entry);
-  for (BOOL more = Process32FirstW(snapshot, &entry); more && !found; more = Process32NextW(snapshot, &entry))
-    found = _wcsicmp(entry.szExeFile, L"SketchBRep.exe") == 0;
+  // docs/412: only the SketchBRep next to this sbr_mcp counts. Another copy (a lane's build, an older
+  // install) is a different program: with its own bridge name (SBR_AI_BRIDGE_NAME) both can run.
+  const std::wstring mine =
+      QDir::toNativeSeparators(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("SketchBRep.exe")))
+          .toStdWString();
+  for (BOOL more = Process32FirstW(snapshot, &entry); more && !found; more = Process32NextW(snapshot, &entry)) {
+    if (_wcsicmp(entry.szExeFile, L"SketchBRep.exe") != 0) continue;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
+    if (!process) {
+      found = true;  // cannot tell where it is: count it, as before
+      continue;
+    }
+    wchar_t path[MAX_PATH * 2] = {};
+    DWORD size = static_cast<DWORD>(std::size(path));
+    found = !QueryFullProcessImageNameW(process, 0, path, &size) || _wcsicmp(path, mine.c_str()) == 0;
+    CloseHandle(process);
+  }
   CloseHandle(snapshot);
   return found;
 #else
