@@ -89,7 +89,10 @@ docs/406 でオーナーが全部「案 A」に決めた物のうち、小さい
 - コア全件：1113 本（パス 1104、スキップ 8、失敗 1）。失敗は新しいテストの 1 か所の書き方（AI の行の読み方）で、直した後 `OwnerSmall.*` 3 本は全部パス。`GoldenSheets` もパス（golden は変わらない）。
 - GUI：`sbr_owner_small_gui_tests` パス（3 本、初めと終わりを含む）。架構ダイアログを使う前からの `sbr_frame_lshape_gui_tests`・`sbr_frame_beam_supports_gui_tests` も流して、どちらもパス。GUI 全件はこのレーンでは流していない（CI を正とする）。
 - 屋根ふき材の直し（5）を足した後のコア全件：1116 本（パス 1108、スキップ 8、失敗 0）。golden は変わらない。
-- Linux CI：（push の後に書く）
+- Linux CI：
+  - run 46903621503（aa69e57、1〜4）：成功。1144 本全部パス（GUI の `gui_owner_small` を含む）。
+  - run 46910023367（9841dd8、5 を足した後）：成功。1147 本全部パス。
+  - Windows の CI は走らない設定（`ci-*` タグの時だけ）。
 
 ## 残り
 
