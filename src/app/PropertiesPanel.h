@@ -50,6 +50,8 @@ class PropertiesPanel : public QWidget {
   // effective airflow (0: not given) with its source.
   void deviceVentilationEdited(const doc::ObjectId& id, const QString& fuel, double heat, bool sealed, const QString& hood,
                                double flowM3h, const QString& flowSource);
+  // docs/lanes/smallfix.md (A2-4): a detector's mount ("ceiling", "wall", empty: not given).
+  void deviceMountEdited(const doc::ObjectId& id, const QString& mount);
   void curvePointEdited(const doc::ObjectId& id, int index, double x, double y, double z);
   // Opening (window/door cut) `index` of a host resized.
   void openingSizeEdited(const doc::ObjectId& id, int index, double width, double height);

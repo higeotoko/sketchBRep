@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <limits>
 #include <map>
+#include <optional>
 #include <set>
 
 #include <Bnd_Box.hxx>
@@ -20,7 +21,15 @@ namespace {
 
 // The national values (総務省令第138号 第7条 第2号・第3号, e-Gov 2026-12-02); a region's data may give its own.
 constexpr double kCeilingFromWallM = 0.6;
+constexpr double kWallBelowCeilingMinM = 0.15, kWallBelowCeilingMaxM = 0.5;  // 同 第7条第2号ロ（2026-12-02 smallfix も読んだ）
 constexpr double kFromAirOutletM = 1.5;
+
+// docs/lanes/smallfix.md: the members' roles that are beams (as ConstructionCheck reads them; not the lintels, in the walls).
+bool isBeamRole(const std::string& role) {
+  static const std::set<std::string> roles{"floor_beam", "rim_beam", "eave_beam", "roof_beam", "floor_girder",
+                                           "beam",       "girder",   "purlin",    "ridge"};
+  return roles.count(role) > 0;
+}
 constexpr double kStairReachMm = 900.0;  // decided here: the 上端 is the stair's plan and 900 mm round it
 
 constexpr const char* kNationalBasis =
@@ -124,12 +133,17 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     std::string kind;
     int storey = -1;
     bool habitable = false;
+    std::optional<double> ceilingZ;  // docs/lanes/smallfix.md: the storey's FL + the floor's offset + 天井高さ (world)
   };
   std::vector<Room> rooms;
   for (const RoomInfo& r : Modeler::roomsIn(document)) {
     if (!r.closed) continue;
-    Room room{r, {}, storeyAt(storeys, r.at.Z()), false};
-    if (const auto it = rows.find(r.id); it != rows.end()) room.kind = it->second.kind;
+    Room room{r, {}, storeyAt(storeys, r.at.Z()), false, std::nullopt};
+    if (const auto it = rows.find(r.id); it != rows.end()) {
+      room.kind = it->second.kind;
+      if (it->second.ceilingHeight > 0 && room.storey >= 0)
+        room.ceilingZ = storeys[room.storey].elevation + it->second.floorOffset.value_or(0.0) + it->second.ceilingHeight;
+    }
     const RoomKind* k = findRoomKind(room.kind);
     room.habitable = k && k->habitable;
     rooms.push_back(room);
@@ -247,16 +261,69 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
                         "の火災予防条例（台所などの上乗せ）は地域のデータに無く、未確認です。国の基準（寝室・階段）だけを見ています。");
   }
 
-  // Where they are: 0.6 m from the room's walls (on a ceiling; on a wall 0.15–0.5 m below the ceiling), 1.5 m from an
-  // air outlet. Beams are not looked at.
+  // Where they are (省令第7条第2号・第3号; the region's own values where it gives them): by the detector's mount
+  // (docs/lanes/smallfix.md, A2-4): on a ceiling 0.6 m from the room's walls and from the beams coming down under the
+  // ceiling; on a wall 0.15–0.5 m below the ceiling (the detector's z is its centre: decided here); not given: from the
+  // walls as on a ceiling, and the way it is mounted asked for. 1.5 m from an air outlet whatever the mount.
+  const double belowMinMm = 1000.0 * (local && local->wallBelowCeilingMinM > 0 ? local->wallBelowCeilingMinM : kWallBelowCeilingMinM);
+  const double belowMaxMm = 1000.0 * (local && local->wallBelowCeilingMaxM > 0 ? local->wallBelowCeilingMaxM : kWallBelowCeilingMaxM);
+  struct Beam {
+    Bnd_Box box;
+  };
+  std::vector<Beam> beams;
+  for (const Object& o : document.objects()) {
+    const auto k = o.attributes.find("kind");
+    if (k == o.attributes.end() || !isBeamRole(k->second) || o.isContainer() || !document.isVisible(o.id)) continue;
+    const Bnd_Box box = document.worldBounds(o);
+    if (!box.IsVoid()) beams.push_back({box});
+  }
+  bool mountMissing = false;
   for (const Alarm& a : alarms) {
     std::string why;
+    const double x = a.info.position.X(), y = a.info.position.Y(), z = a.info.position.Z();
+    const Room* in = nullptr;
     for (const Room& r : rooms) {
       const auto& poly = outline(r);
-      if (a.storey != r.storey || poly.size() < 3 || !inside(poly, a.info.position.X(), a.info.position.Y())) continue;
-      const double d = toEdges(poly, a.info.position.X(), a.info.position.Y());
-      if (d < fromWallMm)
-        why += label(r) + "：壁から " + metres(d) + " m（天井付けなら " + metres(fromWallMm) + " m 以上。壁付けなら天井から下へ 0.15〜0.5 m の位置）";
+      if (a.storey != r.storey || poly.size() < 3 || !inside(poly, x, y)) continue;
+      in = &r;
+      if (a.info.mount == "wall") continue;
+      const double d = toEdges(poly, x, y);
+      if (d >= fromWallMm) continue;
+      if (a.info.mount == "ceiling")
+        why += label(r) + "：天井付けで壁から " + metres(d) + " m（" + metres(fromWallMm) + " m 以上）";
+      else
+        why += label(r) + "：壁から " + metres(d) + " m（天井付けなら " + metres(fromWallMm) + " m 以上。壁付けなら天井から下へ " +
+               metres(belowMinMm) + "〜" + metres(belowMaxMm) + " m の位置。付け方が未入力）";
+    }
+    const std::optional<double> ceiling = in ? in->ceilingZ : std::nullopt;
+    if (a.info.mount == "ceiling") {
+      // The beams coming down under the ceiling (the 天井高さ where given; else the detector's own height): their
+      // underside between the storey's floor and the ceiling, within 0.6 m in plan (their bounding box).
+      const double top = ceiling.value_or(z);
+      const double floorZ = a.storey >= 0 ? storeys[a.storey].elevation : -std::numeric_limits<double>::max();
+      double nearest = std::numeric_limits<double>::max();
+      for (const Beam& b : beams) {
+        double x0, y0, z0, x1, y1, z1;
+        b.box.Get(x0, y0, z0, x1, y1, z1);
+        if (!(z0 < top - 1.0 && z0 > floorZ + 1.0)) continue;
+        nearest = std::min(nearest, std::hypot(std::max({x0 - x, 0.0, x - x1}), std::max({y0 - y, 0.0, y - y1})));
+      }
+      if (nearest < fromWallMm)
+        why += (why.empty() ? "" : "、") + std::string("天井付けで、天井から下に出たはりから ") + metres(nearest) + " m（" +
+               metres(fromWallMm) + " m 以上）";
+    } else if (a.info.mount == "wall") {
+      if (!ceiling) {
+        why += (why.empty() ? "" : "、") + std::string("壁付けですが、") +
+               (in ? label(*in) + " の天井高さが未入力" : std::string("感知器が室の中に無く天井高さが分からない")) +
+               "なので、天井からの距離を見ていません（室の仕上げの天井高さ）";
+      } else {
+        const double drop = *ceiling - z;
+        if (drop < belowMinMm - 1e-6 || drop > belowMaxMm + 1e-6)
+          why += (why.empty() ? "" : "、") + std::string("壁付けで天井から下へ ") + metres(drop) + " m（" + metres(belowMinMm) + "〜" +
+                 metres(belowMaxMm) + " m）";
+      }
+    } else if (!why.empty()) {
+      mountMissing = true;
     }
     for (const auto& o : outlets) {
       if (storeyAt(storeys, o.position.Z()) != a.storey) continue;
@@ -268,6 +335,10 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
       out.notes.push_back("感知器の位置：" + why + "。");
     }
   }
+  if (mountMissing)
+    out.notes.push_back("付け方（天井付け・壁付け）は、感知器を選んでプロパティの「付け方」で入れます（AI は change_device の mount）。"
+                        "天井付けは壁・はりから " + metres(fromWallMm) + " m 以上、壁付けは天井から下へ " + metres(belowMinMm) + "〜" +
+                        metres(belowMaxMm) + " m で見ます。");
   return out;
 }
 
@@ -303,7 +374,8 @@ PermitCheck homeFireAlarmCheck(const Document& document) {
   if (local)
     details += region->homeFireAlarms.source.title + "（" + region->homeFireAlarms.source.url + "、" +
                region->homeFireAlarms.source.checkedOn + " に読んだ）。";
-  details += "\nスプリンクラー設備・自動火災報知設備の有効範囲の免除は見ていません。はりからの距離も見ていません。";
+  details += "\nスプリンクラー設備・自動火災報知設備の有効範囲の免除は見ていません。はりは、天井付けの感知器で、天井から下に出たはり（部材）"
+             "だけを見ています。";
 
   std::string state;
   if (a.smoke + a.heat == 0) state = "未入力";

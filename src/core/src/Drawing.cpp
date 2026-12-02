@@ -2424,14 +2424,50 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     for (const auto& label : doc::fireElevationLabels(document, n))
       view.bracingMarks.push_back({proj.uv(label.at), label.text, 2.5});
   // docs/lanes/firedraw.md (A8-7): the 延焼のおそれのある部分 on the walls facing the viewer (from the fire lines).
-  if (spec.kind == ViewKind::Elevation && spec.annotations && !spec.window)
+  if (spec.kind == ViewKind::Elevation && spec.annotations && !spec.window) {
+    // docs/lanes/smallfix.md (A8-7): the boxes of one distance that touch on the view (walls side by side, a wall's
+    // stretches) are one range with one set of words, beside it (example F's east elevation had the same words twice,
+    // far from the range: each box's words did not fit inside it and went over the drawing).
+    struct Range {
+      int metres;
+      double u0, v0, u1, v1;
+    };
+    std::vector<Range> ranges;
     for (const auto& area : doc::fireSpreadAreas(document, n)) {
       const Pen pen = area.metres == 3 ? Pen::FireLimit3 : Pen::FireLimit5;
-      for (int i = 0; i < 4; ++i) view.items.push_back(line(pen, proj.uv(area.corners[i]), proj.uv(area.corners[(i + 1) % 4])));
-      view.bracingMarks.push_back({proj.uv(gp_Pnt((area.corners[0].XYZ() + area.corners[2].XYZ()) / 2)),
-                                   area.metres == 3 ? "延焼のおそれのある部分（1階 3 m、延焼ラインから）"
-                                                    : "延焼のおそれのある部分（2階以上 5 m、延焼ラインから）", 2.0});
+      Range r{area.metres, 1e300, 1e300, -1e300, -1e300};
+      for (int i = 0; i < 4; ++i) {
+        const gp_Pnt2d p = proj.uv(area.corners[i]);
+        view.items.push_back(line(pen, p, proj.uv(area.corners[(i + 1) % 4])));
+        r.u0 = std::min(r.u0, p.X()), r.v0 = std::min(r.v0, p.Y()), r.u1 = std::max(r.u1, p.X()), r.v1 = std::max(r.v1, p.Y());
+      }
+      ranges.push_back(r);
     }
+    constexpr double touch = 10.0;  // mm on the model: boxes this close are one range
+    for (bool joined = true; joined;) {
+      joined = false;
+      for (std::size_t i = 0; i < ranges.size() && !joined; ++i)
+        for (std::size_t j = i + 1; j < ranges.size() && !joined; ++j) {
+          Range& a = ranges[i];
+          const Range& b = ranges[j];
+          if (a.metres != b.metres || b.u0 > a.u1 + touch || a.u0 > b.u1 + touch || b.v0 > a.v1 + touch || a.v0 > b.v1 + touch)
+            continue;
+          a.u0 = std::min(a.u0, b.u0), a.v0 = std::min(a.v0, b.v0), a.u1 = std::max(a.u1, b.u1), a.v1 = std::max(a.v1, b.v1);
+          ranges.erase(ranges.begin() + static_cast<std::ptrdiff_t>(j));
+          joined = true;
+        }
+    }
+    for (const Range& r : ranges) {
+      View::BracingMark mark{gp_Pnt2d(r.u1, (r.v0 + r.v1) / 2),
+                             r.metres == 3 ? "延焼のおそれのある部分（1階 3 m、延焼ラインから）"
+                                           : "延焼のおそれのある部分（2階以上 5 m、延焼ラインから）",
+                             2.0};
+      mark.beside = true;
+      mark.lo = gp_Pnt2d(r.u0, r.v0);
+      mark.hi = gp_Pnt2d(r.u1, r.v1);
+      view.bracingMarks.push_back(mark);
+    }
+  }
   if (spec.heightDims && (spec.kind == ViewKind::Elevation || spec.kind == ViewKind::Section)) {
     // docs/296: heights from the ground as the submitted elevations and sections give them.
     std::optional<double> ground;

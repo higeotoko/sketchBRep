@@ -308,6 +308,11 @@ VentFanResult ventFanResult(const VentFan& fan) {
       r.operating = ventOperatingPoint(fan);
       if (r.operating.flowM3h)
         r.text += "。運転点（参考）：" + fixed(*r.operating.flowM3h, 1) + " m³/h・" + fixed(*r.operating.pressurePa, 1) + " Pa";
+      // docs/lanes/smallfix.md (A2-6): with n on every part (the person asks for the point) and still none (the curves
+      // do not meet within the P-Q points, too few points), the reason, as the calculation sheet gives it (the dialog
+      // and the AI showed nothing). With n on some parts only, nothing (the dialog's column says 空なら運転点なし).
+      else if (std::all_of(fan.losses.begin(), fan.losses.end(), [](const VentLoss& l) { return l.exponent.has_value(); }))
+        r.text += "。運転点（参考）：未評価　" + r.operating.why;
     }
   }
   if (fan.pqSource.empty() && r.state != "未評価") {
