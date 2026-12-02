@@ -447,6 +447,19 @@ std::vector<PermitCheck> permitSetChecks(const Document& document);
 // Stage 12 (申請用出力, docs/202): the permit output stays on hold (with the stages left); study
 // drawings can always be made.
 std::vector<PermitCheck> permitOutputChecks(const Document& document);
+// docs/406 4A (A8-8, owner 2026-12-02): the site plan's title. "配置図" when the rows of stage 1 (敷地) and stage 10
+// (高さ・延焼) have none left 未入力 (入力不足 counted as one) or 規定外; else "配置図（検討用）". `reason` says which it
+// is and why (the rows that keep it a study, at most a few); stage 12 shows it as a row. Not a judgement that the
+// site plan is complete: its other contents stay the person's to look at.
+struct SitePlanTitle {
+  std::string title;
+  bool study = true;
+  std::string reason;
+  std::vector<std::string> blocking;  // "段階1 敷地境界（未入力）" ...
+};
+SitePlanTitle sitePlanTitle(const Document& document);
+// The same from the rows of stage 1 and stage 10 as given.
+SitePlanTitle sitePlanTitle(const std::vector<PermitCheck>& stage1, const std::vector<PermitCheck>& stage10);
 // docs/212: stage 1 (敷地・配置図: boundary, north, road, ground, zone) and stage 4 (居室: per room
 // the daylight, ventilation and mechanical comparison, openings matched to no room) in short
 // form, and every stage 1-12 through one door.

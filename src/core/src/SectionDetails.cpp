@@ -21,6 +21,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
 #include "sbr/doc/Document.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Modeler.h"
@@ -641,8 +642,10 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   if (roof) {
     layerRows(document, *roof->roof, "屋根", t);
     callout(face + 300.0, roof->z, "屋根");
-    const StructuralSpecs specs = structuralSpecsOf(document);
-    t.rows.push_back({"屋根ふき材の種別", specs.roofing.empty() ? "未入力（構造の仕様）" : specs.roofing, "", ""});
+    // docs/lanes/owner-small.md: the structure's specifications or the roof's build-up (屋根の構成), which one, and 要確認
+    // when they disagree.
+    const RoofingText roofing = roofingText(document, {roof->roof});
+    t.rows.push_back({"屋根ふき材の種別", roofing.text, "", roofing.state == "要確認" ? "要確認：" + roofing.note : ""});
     t.rows.push_back({"屋根勾配", oneDecimal(roof->pitch * 10.0) + "/10", "",
                       std::abs(roof->rise) > 0.005 ? "" : "この断面は流れに直交（妻側）"});
     t.rows.push_back({"軒の出", mm(overhang), "", "外壁の外面から"});

@@ -1192,7 +1192,7 @@
   "args": {
    "outline": [
     [
-     7280,
+     0,
      0
     ],
     [
@@ -1204,7 +1204,7 @@
      7280
     ],
     [
-     7280,
+     0,
      7280
     ]
    ],
@@ -1216,10 +1216,25 @@
    "fall": [
     1,
     0
-   ],
-   "wall_sides": "auto"
+   ]
   },
   "save": "roof1"
+ },
+ {
+  "tool": "cut_roof_by_upper_storey",
+  "args": {
+   "id": "$roof1.id"
+  }
+ },
+ {
+  "tool": "set_roof_type",
+  "args": {
+   "ids": [
+    "$roof2.id",
+    "$roof1.id"
+   ],
+   "type": "metal_standing_seam"
+  }
  },
  {
   "tool": "fit_walls_to_roof",

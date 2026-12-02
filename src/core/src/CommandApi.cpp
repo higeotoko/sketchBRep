@@ -5717,6 +5717,7 @@ const std::vector<CommandDef>& commands() {
            spec = draw::planView(numberOr(a, "cut_z", 1200.0));
          } else if (kind == "site") {
            spec = draw::sitePlanView();
+           spec.title = doc::sitePlanTitle(m.document()).title;  // docs/406 4A (A8-8)
          } else if (kind == "section") {
            spec = draw::sectionView(point(a, "point"), direction(a, "look", gp_Dir(0, -1, 0)));
          } else if (kind == "elevation") {
