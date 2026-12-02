@@ -38,6 +38,7 @@ const char* toString(SnapKind kind) {
     case SnapKind::FromPoint: return "From Point";
     case SnapKind::WorkPlane: return "On Plane";
     case SnapKind::Intersection: return "Intersection";
+    case SnapKind::GridPoint: return "Grid";
   }
   return "None";
 }
@@ -434,12 +435,27 @@ std::optional<gp_Pnt> intersectPlane(const Ray& ray, const gp_Pln& plane) {
   return ray.origin.Translated(gp_Vec(ray.direction) * t);
 }
 
+// C9-1: the grid node nearest to p (p brought onto the grid's plane).
+gp_Pnt nearestNode(const SnapQuery::Grid& g, const gp_Pnt& p) {
+  const gp_Vec v(g.frame.Location(), p);
+  const double u = std::round(v.Dot(gp_Vec(g.frame.XDirection())) / g.pitch) * g.pitch;
+  const double w = std::round(v.Dot(gp_Vec(g.frame.YDirection())) / g.pitch) * g.pitch;
+  return g.frame.Location().Translated(gp_Vec(g.frame.XDirection()) * u + gp_Vec(g.frame.YDirection()) * w);
+}
+
+// A candidate that came from a guide (not from a shape): guides carry no shape index.
+bool fromGuide(const SnapResult& r) {
+  return r.shapeIndex < 0 && (r.kind == SnapKind::Intersection || r.kind == SnapKind::OnEdge);
+}
+
 }  // namespace
 
 SnapResult InferenceEngine::snap(const SnapQuery& q) const {
   if (guidePointsDirty_) rebuildGuidePoints();
   SnapResult result;
   const double tol = q.pixelTolerance;
+  // C9-1: a guide's point under a wall (the plan) is still snapped to.
+  const auto seenThrough = [&](const SnapResult& r) { return q.guidesSeeThrough && fromGuide(r) && !isClipped(r.point); };
   // At a silhouette, upper/lower points can both be visible and project to
   // the same pixel. Prefer the nearer one instead of storage order. Round
   // sub-micro-pixel noise so numerical projection differences do not win.
@@ -498,7 +514,7 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
     }
     std::sort(candidates.begin(), candidates.end(),nearerCandidate);
     for (const auto& [score, r] : candidates) {
-      if (isVisible(r.point, q.ray)) {
+      if (seenThrough(r) || isVisible(r.point, q.ray)) {
         pointSnap = r;
         break;
       }
@@ -577,11 +593,24 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
     }
     std::sort(candidates.begin(), candidates.end(),nearerCandidate);
     for (const auto& [score, r] : candidates) {
-      if (isVisible(r.point, q.ray)) return r;
+      if (seenThrough(r) || isVisible(r.point, q.ray)) return r;
     }
   }
 
-  const gp_Dir axes[3] = {gp_Dir(1, 0, 0), gp_Dir(0, 1, 0), gp_Dir(0, 0, 1)};
+  // C9-1: red and green follow the work axis (the model's X and Y unless turned).
+  const gp_Dir axes[3] = {q.axisX, q.axisY, gp_Dir(0, 0, 1)};
+  // On the grid, a point along a red / green axis keeps to the grid's steps: the node nearest to it, brought
+  // back onto the axis (a node itself when the anchor is one and the axis runs with the grid).
+  const auto onGridSteps = [&](SnapResult r) {
+    if (!q.grid || !q.anchor || !r.axis) return r;
+    const gp_Dir n = q.grid->frame.Direction();
+    if (std::abs(gp_Vec(*r.axis).Dot(gp_Vec(n))) > 1e-9) return r;  // blue, or not in the grid's plane
+    const gp_Pnt node = nearestNode(*q.grid, r.point);
+    const double t = gp_Vec(*q.anchor, node).Dot(gp_Vec(*r.axis));
+    if (std::abs(t) < 1e-6) return r;  // the anchor's own node: stay where the pointer is
+    r.point = q.anchor->Translated(gp_Vec(*r.axis) * t);
+    return r;
+  };
 
   // 3. Axis inference from the anchor, preferring points where an anchor
   //    axis crosses an axis line through a tracked point.
@@ -625,7 +654,7 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
         axisSnap = r;
       }
     }
-    if (axisSnap) return *axisSnap;
+    if (axisSnap) return onGridSteps(*axisSnap);
 
     // Parallel / perpendicular to tracked edges.
     const gp_Dir planeNormal = q.workPlane.Axis().Direction();
@@ -674,6 +703,17 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
       }
     }
     if (fromPoint) return *fromPoint;
+  }
+
+  // 3c. C9-1: the drawing grid. A point on nothing in particular goes to the nearest node, before the faces: in the
+  //     plan the floors and roofs seen from above would otherwise take it.
+  if (q.grid && q.grid->pitch > 0.0) {
+    if (const auto p = intersectPlane(q.ray, gp_Pln(q.grid->frame))) {
+      result.kind = SnapKind::GridPoint;
+      result.point = nearestNode(*q.grid, *p);
+      result.faceNormal = q.grid->frame.Direction();
+      return result;
+    }
   }
 
   // 4. On face (nearest hit along the ray).

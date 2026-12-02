@@ -27,6 +27,7 @@
 #include "ToolPalette.h"
 #include "Branding.h"
 #include "StatusBarStyle.h"  // C9-1 段1 (docs/lanes/ux4.md)
+#include "WorkGridUi.h"      // C9-1 段2 (docs/lanes/ux4.md)
 #include <QTemporaryDir>
 
 #include <algorithm>
@@ -451,6 +452,13 @@ void MainWindow::buildUi() {
   workPlane->hide();
   viewBarLayout->addSpacing(6);
   viewBarLayout->addWidget(workPlane);
+  // C9-1 (docs/lanes/ux4.md): the plan's drawing grid, beside the work plane (shown in the plan).
+  QToolButton* workGrid = makeWorkGridButton(
+      viewBar, modeler_, {[this](const QString& t) { setStatus(t); }, [this](const QString& t) { reportError(t); }});
+  workGrid->hide();
+  viewBarLayout->addWidget(workGrid);
+  connect(viewport_, &Viewport::viewLockChanged, workGrid,
+          [this, workGrid] { workGrid->setVisible(viewport_->lockedView() == Viewport::StandardView::Top); });
   connect(workPlaneMenu, &QMenu::aboutToShow, this, [this, workPlaneMenu] {
     workPlaneMenu->clear();
     const auto locked = viewport_->lockedView();
@@ -1686,6 +1694,11 @@ void MainWindow::buildMenus() {
 
   // --- View
   QMenu* view = menuBar()->addMenu(tr("表示(&V)"));
+  QMenu* workGridMenu = view->addMenu(tr("平面のグリッド"));  // C9-1 (docs/lanes/ux4.md)
+  workGridMenu->setObjectName(QStringLiteral("workGridViewMenu"));
+  connect(workGridMenu, &QMenu::aboutToShow, this, [this, workGridMenu] {
+    fillWorkGridMenu(workGridMenu, modeler_, {[this](const QString& t) { setStatus(t); }, [this](const QString& t) { reportError(t); }});
+  });
   QMenu* sections = view->addMenu(tr("断面"));
   auto* createSection = sections->addAction(toolIcon(CursorKind::Section), tr("断面平面を配置 (Shift+S)"), this,
                                              [this] { activateTool(ToolId::Section); });

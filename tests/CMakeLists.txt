@@ -86,6 +86,7 @@ add_executable(sbr_core_tests
   test_drawsmall.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
   test_roof_layers.cpp  # A8-6, A3-4 (docs/lanes/rooflayers.md)
   test_kanabakari.cpp  # A6-6 (docs/lanes/kanabakari.md)
+  test_work_grid.cpp  # C9-1 (docs/lanes/ux4.md)
   test_tenkaizu.cpp  # A6-6 展開図 (docs/lanes/kanabakari.md)
   test_rules_struct.cpp
   test_smallfix.cpp  # A8-7, A2-6, A2-4 (docs/lanes/smallfix.md)

@@ -147,6 +147,7 @@ QString snapLabel(snap::SnapKind kind) {
     case snap::SnapKind::FromPoint: return QObject::tr("点から");
     case snap::SnapKind::WorkPlane: return QObject::tr("作業平面上");
     case snap::SnapKind::Intersection: return QObject::tr("交点");
+    case snap::SnapKind::GridPoint: return QObject::tr("グリッド");  // C9-1 (docs/lanes/ux4.md)
     case snap::SnapKind::None: break;
   }
   return {};

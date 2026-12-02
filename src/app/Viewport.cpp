@@ -1,6 +1,7 @@
 #include "Viewport.h"
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/WorkGrid.h"  // C9-1 (docs/lanes/ux4.md)
 #include "sbr/geom/Stair.h"
 #include "sbr/KernelError.h"
 
@@ -240,6 +241,7 @@ Quantity_Color snapColor(snap::SnapKind kind) {
     case snap::SnapKind::AxisZ: return kAxisColors[2];
     case snap::SnapKind::Locked: return rgb(0.6, 0.1, 0.7);
     case snap::SnapKind::Intersection: return rgb(0.0, 0.55, 0.3);
+    case snap::SnapKind::GridPoint: return rgb(0.55, 0.35, 0.0);  // C9-1 (docs/lanes/ux4.md)
     default: return rgb(0.3, 0.3, 0.3);
   }
 }
@@ -1701,6 +1703,7 @@ void Viewport::syncSome(std::optional<double> budgetMs) {
   if (guidesChanged) pushGuides();
   // Levels or grids may have changed: an elevation's datums again.
   if (lockedView_ || !datums_.empty()) refreshDatums();
+  syncWorkGrid();  // C9-1 (docs/lanes/ux4.md)
   syncSection();
   syncOpenEnds();
   if (!queue.empty()) {
@@ -2085,6 +2088,11 @@ snap::SnapResult Viewport::snap(const QPoint& pos, std::optional<gp_Pnt> anchor,
   query.workPlane = workPlane ? *workPlane : constructionPlane();
   query.trackedPoints = trackedPoints;
   query.trackedDirections = trackedDirections;
+  // C9-1 (docs/lanes/ux4.md): the plan's drawing grid while its snap is on.
+  if (workAxis() == 0) {
+    const doc::WorkGrid grid = doc::workGridOf(modeler_.document());
+    if (grid.snap) query.grid = snap::SnapQuery::Grid{doc::workAxisFrame(grid, workOffsets_[0]), grid.pitch};
+  }
   snap::SnapResult r = inference_.snap(query);
   // A fixed plan / elevation draws on its work plane (docs/44): a point
   // snapped to something in front of it or behind it is brought onto the
@@ -3400,6 +3408,7 @@ void Viewport::viewLockSwitched() {
   }
   if (guidesChanged) pushGuides();
   refreshDatums();
+  syncWorkGrid();  // C9-1 (docs/lanes/ux4.md)
   redraw();
 }
 
@@ -3570,7 +3579,66 @@ void Viewport::setWorkOffset(double offset, const QString& name) {
   workOffsets_[axis] = offset;
   workNames_[axis] = name;
   if (axis == 0) pushGuides();
+  syncWorkGrid();  // C9-1 (docs/lanes/ux4.md)
+  redraw();
   emit workPlaneChanged();
+}
+
+void Viewport::syncWorkGrid() {
+  if (view_.IsNull()) return;
+  const doc::WorkGrid grid = doc::workGridOf(modeler_.document());
+  const bool show = workAxis() == 0 && grid.snap;
+  const std::string key = show ? doc::workGridJson(grid) + "@" + std::to_string(workOffsets_[0]) : std::string();
+  if (key == shownWorkGrid_) return;
+  shownWorkGrid_ = key;
+  if (!workGridShape_.IsNull()) context_->Remove(workGridShape_, Standard_False);
+  workGridShape_.Nullify();
+  workGridLines_ = 0;
+  if (!show) return;
+  // Over the model with room (at least 30 m around the axis' origin), in the work axis' frame; lifted 1 mm off the
+  // work plane so a floor on it does not hide it, while the walls standing on it do.
+  const gp_Ax3 frame = doc::workAxisFrame(grid, workOffsets_[0] + 1.0);
+  const gp_Trsf toFrame = [&] {
+    gp_Trsf t;
+    t.SetTransformation(frame);  // world -> frame
+    return t;
+  }();
+  double uMin = -30000, uMax = 30000, vMin = -30000, vMax = 30000;
+  for (const auto& [id, entry] : entries_) {
+    const doc::Object* o = modeler_.document().find(id);
+    if (!o || o->kind() == doc::ObjectKind::Guide || entry.canonicalWorld.IsNull()) continue;
+    const Bnd_Box b = geom::exactBounds(entry.canonicalWorld);
+    if (b.IsVoid()) continue;
+    double x0, y0, z0, x1, y1, z1;
+    b.Get(x0, y0, z0, x1, y1, z1);
+    for (int k = 0; k < 4; ++k) {
+      const gp_Pnt p = gp_Pnt(k & 1 ? x1 : x0, k & 2 ? y1 : y0, 0).Transformed(toFrame);
+      uMin = std::min(uMin, p.X() - 30000), uMax = std::max(uMax, p.X() + 30000);
+      vMin = std::min(vMin, p.Y() - 30000), vMax = std::max(vMax, p.Y() + 30000);
+    }
+  }
+  // At most about 400 lines each way: a finer grid is drawn every few nodes (the snap keeps every node).
+  constexpr double kMaxLines = 400.0;
+  double step = grid.pitch;
+  while (std::max(uMax - uMin, vMax - vMin) / step > kMaxLines) step += grid.pitch;
+  uMin = std::floor(uMin / step) * step, uMax = std::ceil(uMax / step) * step;
+  vMin = std::floor(vMin / step) * step, vMax = std::ceil(vMax / step) * step;
+  BRep_Builder builder;
+  TopoDS_Compound lines;
+  builder.MakeCompound(lines);
+  const gp_Trsf fromFrame = toFrame.Inverted();
+  const auto add = [&](double u0, double v0, double u1, double v1) {
+    builder.Add(lines, BRepBuilderAPI_MakeEdge(gp_Pnt(u0, v0, 0).Transformed(fromFrame), gp_Pnt(u1, v1, 0).Transformed(fromFrame)).Edge());
+    ++workGridLines_;
+  };
+  for (double u = uMin; u <= uMax + 1e-6; u += step) add(u, vMin, u, vMax);
+  for (double v = vMin; v <= vMax + 1e-6; v += step) add(uMin, v, uMax, v);
+  workGridShape_ = new AIS_Shape(lines);
+  const Quantity_Color color(0.78, 0.80, 0.84, Quantity_TOC_RGB);
+  workGridShape_->SetColor(color);
+  workGridShape_->Attributes()->SetWireAspect(new Prs3d_LineAspect(color, Aspect_TOL_SOLID, 1.0));
+  workGridShape_->SetInfiniteState(true);  // not part of "fit all"
+  context_->Display(workGridShape_, AIS_WireFrame, -1, Standard_False);  // -1: never picked
 }
 
 double Viewport::workOffset() const {
