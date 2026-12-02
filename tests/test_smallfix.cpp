@@ -16,6 +16,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/draw/Drawing.h"
+#include "sbr/draw/SheetCheck.h"
 
 using json = nlohmann::json;
 using sbr::api::CommandApi;
@@ -107,6 +108,48 @@ TEST_F(SmallFix, FireRangeWordsOnceBesideTheRangeAndMovableByHand) {
   EXPECT_NEAR(moved->points.front().Y() - moved->labelAnchor.Y(), 8 * s, 1e-6 * s);
   modeler.history().undo();
   EXPECT_TRUE(doc::labelPlacementsOf(modeler.document()).empty());
+}
+
+// After the merge (examples E・F): with nothing clear beside the range (lines all round it, as an elevation's walls,
+// dimensions and the site's boundary), the words go further out where they are clear, never over lines or words, with
+// a leader from the range's edge (example E had 9 findings of the sheet check on them, example F 3).
+TEST_F(SmallFix, FireRangeWordsFindAClearPlaceWhenTheSidesAreTaken) {
+  draw::View view;
+  view.spec.title = "東立面図";
+  view.spec.kind = draw::ViewKind::Elevation;
+  const auto add = [&](draw::Pen pen, double x0, double y0, double x1, double y1) {
+    draw::Item i;
+    i.kind = draw::Item::Kind::Polyline;
+    i.pen = pen;
+    i.points = {gp_Pnt2d(x0, y0), gp_Pnt2d(x1, y1)};
+    view.items.push_back(i);
+  };
+  // The range (model mm), and level lines every 250 mm from 6 m left of it to 8 m right, 1 m under it to 1.2 m over.
+  add(draw::Pen::FireLimit5, 0, 0, 2000, 0);
+  add(draw::Pen::FireLimit5, 2000, 0, 2000, 2800);
+  add(draw::Pen::FireLimit5, 2000, 2800, 0, 2800);
+  add(draw::Pen::FireLimit5, 0, 2800, 0, 0);
+  for (double y = -1000; y <= 4000; y += 250) add(draw::Pen::Visible, -6000, y, 10000, y);
+  draw::View::BracingMark mark{gp_Pnt2d(2000, 1400), kFive, 2.0};
+  mark.beside = true;
+  mark.lo = gp_Pnt2d(0, 0);
+  mark.hi = gp_Pnt2d(2000, 2800);
+  view.bracingMarks.push_back(mark);
+  draw::SheetSpec spec;
+  spec.frame = false;
+  const auto sheet = draw::layoutSheet(view, spec);
+  ASSERT_TRUE(sheet) << sheet.error();
+  const draw::Item* label = nullptr;
+  for (const auto& i : sheet->items)
+    if (i.kind == draw::Item::Kind::Text && i.text == kFive) label = &i;
+  ASSERT_TRUE(label);
+  for (const auto& f : draw::checkSheet(*sheet))
+    EXPECT_TRUE(f.text != kFive && f.other != kFive) << f.kind << " " << f.text << " / " << f.other;
+  // A leader (Text pen) from the range's edge towards the words.
+  const bool leader = std::any_of(sheet->items.begin(), sheet->items.end(), [&](const draw::Item& i) {
+    return i.kind == draw::Item::Kind::Line && i.pen == draw::Pen::Text && i.points.size() == 2;
+  });
+  EXPECT_TRUE(leader);
 }
 
 // (4) A table wider than the paper with many rows and long notes (as example F's 柱頭柱脚金物算定表): its pages are

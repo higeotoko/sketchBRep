@@ -325,14 +325,22 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       }
       spots.emplace_back(xc, mark.hi.Y() + g + h / 2);
       spots.emplace_back(xc, mark.lo.Y() - g - h / 2);
-      label.points.front() = spots.front();
+      const auto isClear = [&](const Item& candidate) { return textIsClear(candidate, items, scale, kLabelGap); };
+      bool placed = false;
       for (const gp_Pnt2d& spot : spots) {
-        Item candidate = label;
-        candidate.points.front() = spot;
-        if (textIsClear(candidate, items, scale, kLabelGap)) {
-          label.points.front() = spot;
-          break;
-        }
+        label.points.front() = spot;
+        if ((placed = isClear(label))) break;
+      }
+      if (!placed) {
+        // docs/lanes/smallfix.md (example E・F after the merge): nothing clear beside it: never over other words or
+        // lines; searched further out round the range (about 14 cm on paper), then the line over the drawing as the
+        // other marks; a leader from the range's edge to the words.
+        label.points.front() = spots.front();
+        if (!findNearbyPosition(label, scale, 40, isClear))
+          label.points.front() = gp_Pnt2d(xc, occupied.y1 + (mark.height / 2 + 2 * kLabelGap) * scale);
+        const gp_Pnt2d c = label.points.front();
+        const gp_Pnt2d edge(std::clamp(c.X(), mark.lo.X(), mark.hi.X()), std::clamp(c.Y(), mark.lo.Y(), mark.hi.Y()));
+        leaders.emplace_back(edge, c);
       }
       extentOf(label, scale, occupied);
       items.push_back(std::move(label));
