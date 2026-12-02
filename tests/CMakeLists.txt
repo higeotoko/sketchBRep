@@ -36,6 +36,7 @@ add_executable(sbr_core_tests
   test_frame_rim_eave_runs.cpp
   test_frame_beam_supports.cpp
   test_frame_through_columns.cpp
+  test_frame_lshape.cpp
   test_foundation.cpp
   test_foundation_supports.cpp
   test_foundation_pads.cpp
@@ -83,6 +84,7 @@ add_executable(sbr_core_tests
   test_rules_fire.cpp
   test_ventilation_calc.cpp
   test_drawsmall.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
+  test_roof_layers.cpp  # A8-6, A3-4 (docs/lanes/rooflayers.md)
   test_rules_struct.cpp
   test_smallfix.cpp  # A8-7, A2-6, A2-4 (docs/lanes/smallfix.md)
   test_energy_shading_rooms.cpp
@@ -202,6 +204,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_fire_draw_lane_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_fire_draw_lane COMMAND sbr_fire_draw_lane_gui_tests)
   set_tests_properties(gui_fire_draw_lane PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_roof_layers_gui_tests test_roof_layers_gui.cpp)  # A8-6, A3-4 (docs/lanes/rooflayers.md)
+  set_target_properties(sbr_roof_layers_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_roof_layers_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_roof_layers COMMAND sbr_roof_layers_gui_tests)
+  set_tests_properties(gui_roof_layers PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_rules_fire_gui_tests test_rules_fire_gui.cpp)  # A7-1, A2-4 (docs/lanes/rules-fire.md)
   set_target_properties(sbr_rules_fire_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_rules_fire_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
@@ -232,6 +239,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_frame_beam_supports_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_frame_beam_supports COMMAND sbr_frame_beam_supports_gui_tests)
   set_tests_properties(gui_frame_beam_supports PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_frame_lshape_gui_tests test_frame_lshape_gui.cpp)  # C2-5 (docs/lanes/lshape.md)
+  set_target_properties(sbr_frame_lshape_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_frame_lshape_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_frame_lshape COMMAND sbr_frame_lshape_gui_tests)
+  set_tests_properties(gui_frame_lshape PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_rules_struct_gui_tests test_rules_struct_gui.cpp)  # A2-6 運転点 (docs/lanes/rules-struct.md)
   set_target_properties(sbr_rules_struct_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_rules_struct_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

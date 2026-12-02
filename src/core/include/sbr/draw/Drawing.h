@@ -173,6 +173,9 @@ struct ViewSpec {
   // docs/173: > 0: the cut layers of walls and floors hatched (structural timber crossed, plywood
   // with single lines), spaced on paper at this scale (1:hatchScale); 0: no hatching (the screen).
   double hatchScale = 0.0;
+  // docs/lanes/rooflayers.md: > 0: the lines between the layers of walls, floors and roofs on paper this wide (mm), for
+  // a detail drawn large (1:20) where the pen's own width does not tell the layers apart; 0: the pen's own.
+  double layerLineWidth = 0.0;
 };
 
 // The usual views. Plans: cut at `cutZ`, seen from above. Sections: cut on

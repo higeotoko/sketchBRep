@@ -13,6 +13,7 @@
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/ConstructionWall.h"
+#include "sbr/RoofTypes.h"  // docs/lanes/rooflayers.md
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionDiagnostics.h"
 #include "sbr/ConstructionAssist.h"
@@ -2588,6 +2589,8 @@ const std::vector<CommandDef>& commands() {
          return idsResult(must(m.setWallType(ids(a, "ids"), text(a, "type"), numberOr(a, "core", 105.0),
                                              textOr(a, "outside", "auto"))));
        }},
+      {"roof_types", "docs/lanes/rooflayers.md (A8-6): the roof build-ups to choose (set_roof_type): id, name, roofing (屋根ふき材の種別), layers top down {name, thickness, role} (thicknesses are values to draw with), fixing (屋根ふき材の取付け, 令39条2項・告示109号 第1). Read only.", SCHEMA({"type": "object", "properties": {}}), [](doc::Modeler&, const json&) { return json::parse(construction::roofTypesJson()); }},
+      {"set_roof_type", "docs/lanes/rooflayers.md (A8-6): roofs 'ids' take a build-up 'type' (an id of roof_types; \"\" takes it off): registered as a roof type of its name with its layers (define_type), the roofs get that type name and its thickness; the eave detail's table shows the layers, the roofing and how it is fixed. As the roof's properties 屋根の構成. One undo step. Returns how many roofs changed.", SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "type": {"type": "string"}}, "required": ["ids", "type"]}), [](doc::Modeler& m, const json& a) { return json{{"changed", must(m.setRoofType(ids(a, "ids"), text(a, "type")))}}; }},
       {"create_roof",
        "A roof as one solid over a plan 'outline' ([x, y] or \"X1/Y1\" points: right-angled ones (rectangles, L, T, "
        "U shapes) or with slanted sides (docs/108, docs/138, docs/160: up to four inward corners; "
@@ -2933,13 +2936,15 @@ const std::vector<CommandDef>& commands() {
       {"set_insulation",
        "docs/210: the insulation of walls, slabs and roofs 'ids': 'material' (\"\" takes it away), 'thickness_mm', "
        "'conductivity' (λ, W/(m·K)) and / or 'resistance' (R, m²·K/W), 'placement' (fill 充填 / outside 外張り / inside), "
-       "'source' (catalogue, specification). One undo step. Not compared with any standard.",
+       "'source' (catalogue, specification). Ceilings: 'position' ceiling (天井断熱, a layer on the board) or beam_top (桁上断熱, "
+       "on the 桁: 外張断熱, placement outside). One undo step. Not compared with any standard.",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "material": {"type": "string"},
                "thickness_mm": {"type": "number"}, "conductivity": {"type": "number"}, "resistance": {"type": "number"},
-               "placement": {"enum": ["fill", "outside", "inside", ""]}, "source": {"type": "string"}}, "required": ["ids"]}),
-       [](doc::Modeler& m, const json& a) {
+               "placement": {"enum": ["fill", "outside", "inside", ""]}, "source": {"type": "string"},
+               "position": {"enum": ["ceiling", "beam_top", ""]}}, "required": ["ids"]}),
+       [](doc::Modeler& m, const json& a) {  // docs/lanes/rooflayers.md (A3-4): 'position' for ceilings
          must(m.setInsulation(ids(a, "ids"), textOr(a, "material", ""), numberOr(a, "thickness_mm", 0.0), numberOr(a, "conductivity", 0.0),
-                              numberOr(a, "resistance", 0.0), textOr(a, "placement", ""), textOr(a, "source", "")));
+                              numberOr(a, "resistance", 0.0), textOr(a, "placement", ""), textOr(a, "source", ""), textOr(a, "position", "")));
          return json::object();
        }},
       {"set_opening_performance",
@@ -4789,6 +4794,7 @@ const std::vector<CommandDef>& commands() {
        "Read get_construction_guide first. inputs: {x_bays:10,y_bays:8,module:910,storeys:2,roof:gable|shed, "
        "ridge_axis:x|y,roof_pitch:4 (sun),roof_angle (degrees instead),origin:[x,y,z],grid (existing id), "
        "second_floor:{x:[0,10],y:[0,8]} (zero-based grid indices),columns:[[i,j],...], "
+       "first_floor:{outline:[[0,0],[10,0],[10,4],[6,4],[6,8],[0,8]]} or {rectangles:[{x,y},...]} (an L or other plan of whole bays, one piece, no hole; second_floor a rectangle inside it, default the largest; the result's first_floor gives area_m2 and side_areas_m2 for check_wall_quantity), "
        "first_floor_system/second_floor_system:joist|joistless,floor_zones:[{storey, x:[i,j],y:[i,j],system}], "
        "floor_openings:[{storey:2,x:[2,4],y:[1,3]}] omits flooring/joists/beams inside grid-aligned apertures "
        "and adds missing boundary beams. Columns stay; support/joints/finished clear size unassessed. "

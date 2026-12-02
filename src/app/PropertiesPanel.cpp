@@ -31,6 +31,7 @@
 #include <nlohmann/json.hpp>
 #include "sbr/Units.h"
 #include "sbr/WallTypes.h"
+#include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/VentilationCalc.h"
@@ -162,6 +163,32 @@ void addTypeRow(PropertiesPanel* panel, QFormLayout* form, const doc::Modeler& m
   match->setEnabled(!o.locked);
   QObject::connect(match, &QToolButton::clicked, panel, [panel, id] { emit panel->typeMatched(id); });
   form->addRow(match);
+}
+
+// docs/lanes/rooflayers.md (A8-6): the roof's build-up (屋根の構成) from construction::roofTypes(), and its layers.
+void addRoofBuildUpRow(PropertiesPanel* panel, QFormLayout* form, const doc::Object& o) {
+  auto* buildUps = new QComboBox;
+  buildUps->setObjectName(QStringLiteral("roofBuildUp"));
+  buildUps->addItem(QObject::tr("選ばない"), QString());
+  for (const auto& t : construction::roofTypes()) buildUps->addItem(QString::fromStdString(t.name), QString::fromStdString(t.id));
+  const construction::RoofType* now = doc::roofTypeOf(o);
+  buildUps->setCurrentIndex(now ? std::max(0, buildUps->findData(QString::fromStdString(now->id))) : 0);
+  buildUps->setToolTip(QObject::tr("屋根の層（ふき材・下葺き・野地板・垂木）とふき材の取付けを、種類から決めます。構造詳細図の表と断面の層の線に出ます。"
+                                   "層の厚さは描くための目安です（種類の登録で直せます）。Ctrl+Z 1 回で戻せます"));
+  buildUps->setEnabled(!o.locked);
+  const doc::ObjectId id = o.id;
+  QObject::connect(buildUps, &QComboBox::activated, panel, [panel, id, buildUps] {
+    emit panel->roofEdited(id, QStringLiteral("roof_type"), 0.0, buildUps->currentData().toString());
+  });
+  form->addRow(QObject::tr("屋根の構成"), buildUps);
+  if (!now) return;
+  QStringList layers;
+  for (const auto& l : now->layers) layers << QObject::tr("%1 %2").arg(QString::fromStdString(l.name)).arg(l.thickness);
+  auto* list = new QLabel(layers.join(QStringLiteral("／")));
+  list->setObjectName(QStringLiteral("roofLayers"));
+  list->setWordWrap(true);
+  list->setToolTip(QObject::tr("上から。厚さ mm"));
+  form->addRow(QObject::tr("層（上から）"), list);
 }
 
 }  // namespace
@@ -328,6 +355,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         emit roofEdited(id, QStringLiteral("kind"), 0.0, kinds->currentData().toString());
       });
       form_->addRow(tr("種類"), kinds);
+      addRoofBuildUpRow(this, form_, *o);  // docs/lanes/rooflayers.md (A8-6)
       QString level = tr("なし（レベルの高さにありません）");
       for (const doc::FloorLevel& l : modeler.levels())
         if (l.id == roof->level) level = tr("%1 に付いています").arg(QString::fromStdString(l.name));

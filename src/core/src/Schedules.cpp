@@ -13,6 +13,7 @@
 #include "sbr/doc/ArchitectCheck.h"
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireCompartments.h"
+#include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
 #include "AreaEvidence.h"
 #include "sbr/WallTypes.h"
 
@@ -1857,6 +1858,7 @@ draw::Table insulationSpecTable(const Document& document) {
     int count = 0;
   };
   std::map<std::pair<int, std::string>, Row> rows;  // (part order, key) -> row
+  bool beamTops = false;
   for (const Object& o : document.objects()) {
     const std::string kind = attribute(o, "kind");
     const int order = kind == "roof" ? 0 : kind == "ceiling" ? 1 : kind == "wall" ? 2 : kind == "slab" ? 3 : -1;  // docs/236
@@ -1864,9 +1866,12 @@ draw::Table insulationSpecTable(const Document& document) {
     const nlohmann::json j = nlohmann::json::parse(attribute(o, "insulation"), nullptr, false);
     if (!j.is_object() || j.value("material", std::string()).empty()) continue;
     const std::string placement = j.value("placement", std::string());
+    const bool beamTop = order == 1 && j.value("position", std::string()) == "beam_top";  // docs/lanes/rooflayers.md (A3-4)
+    if (beamTop) beamTops = true;
     Row row;
     row.material = j.value("material", std::string()) +
-                   (placement == "fill" ? "（充填）" : placement == "outside" ? "（外張り）" : placement == "inside" ? "（内張り）" : "");
+                   (beamTop ? "（桁上断熱・外張り）"
+                    : placement == "fill" ? "（充填）" : placement == "outside" ? "（外張り）" : placement == "inside" ? "（内張り）" : "");
     row.thickness = number(j.value("thickness_mm", 0.0), 0);
     double r = -1;
     if (j.contains("resistance") && j.at("resistance").get<double>() > 0) r = j.at("resistance").get<double>();
@@ -1897,12 +1902,19 @@ draw::Table insulationSpecTable(const Document& document) {
   }
   const char* parts[] = {"屋根", "天井", "壁", "床"};
   for (const auto& [key, r] : rows)
-    t.rows.push_back({parts[key.first], r.material, r.thickness, r.value, std::to_string(r.count), r.need, r.verdict});
+    t.rows.push_back({r.material.find("桁上断熱") != std::string::npos ? "天井（桁上）" : parts[key.first], r.material, r.thickness,
+                      r.value, std::to_string(r.count), r.need, r.verdict});
   t.notes = {"性能値は、入れた熱抵抗 R、または厚さ÷熱伝導率（m2K/W）。",
              "基準値(参考)：仕様基準（平成28年国土交通省告示第266号、最終改正 令和6年告示第975号）1(2)ロ の断熱材の熱抵抗の"
              "基準値、一戸建て・木造軸組構法の値。告示の本文と照らした（2026-11-21）。",
-             "床は「その他の部分」の値（外気に接する床は、充填 5.2・5.2・3.3、外張 3.8・3.8・2.5）。天井断熱・基礎・枠組壁工法・"
+             "床は「その他の部分」の値（外気に接する床は、充填 5.2・5.2・3.3、外張 3.8・3.8・2.5）。基礎・枠組壁工法・"
              "熱貫流率 U による確かめ方は見ていない。合否の判定ではありません。申請先と申請時点の告示で確かめます。"};
+  // docs/lanes/rooflayers.md (A3-4): 天井断熱 is 充填 (告示266号: 天井にあっては天井面); 桁上断熱 is 外張断熱 (同 備考1: 屋根
+  // 及び天井にあっては屋根たる木、小屋梁及び軒桁の室外側), the row 屋根又は天井.
+  if (beamTops)
+    t.notes.push_back("桁上断熱は、告示266号 1(2)ロ(イ) 備考1 の外張断熱（屋根及び天井は屋根たる木・小屋梁・軒桁の室外側に断熱施工）"
+                      "として「屋根又は天井」の外張断熱の値。国交省 住宅省エネルギー技術講習テキスト（設計・施工編、全国（4〜7地域）版）"
+                      "p.030「桁上断熱…も、外張断熱工法の一つ」（2026-12-02 確認）。");
   return t;
 }
 }  // namespace
@@ -1981,16 +1993,23 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
   if (!plain.empty())
     out.push_back({"仕様の無い壁", "未入力", "厚さだけで断熱も無い壁 " + std::to_string(plain.size()) + " 枚。仕様（層）か断熱を入れます。", plain, true});
   std::vector<ObjectId> bare;
-  int parts = 0;
+  int parts = 0, underCeiling = 0;
   for (const Object& o : document.objects()) {
     const std::string kind = attribute(o, "kind");
     if (kind != "slab" && kind != "roof") continue;
     ++parts;
-    if (attribute(o, "insulation").empty()) bare.push_back(o.id);
+    if (!attribute(o, "insulation").empty()) continue;
+    // docs/lanes/rooflayers.md (A3-4): a roof over a ceiling with insulation (天井断熱・桁上断熱): the envelope is there.
+    if (kind == "roof" && !insulatedCeilingsUnder(document, o).empty()) ++underCeiling;
+    else bare.push_back(o.id);
   }
   if (parts > 0)
     out.push_back({"床・屋根の断熱", bare.empty() ? "入力済み" : "未入力",
-                   "床・屋根 " + std::to_string(parts) + " のうち、断熱を入れた物 " + std::to_string(parts - static_cast<int>(bare.size())) + "。",
+                   "床・屋根 " + std::to_string(parts) + " のうち、断熱を入れた物 " +
+                       std::to_string(parts - static_cast<int>(bare.size()) - underCeiling) + "。" +
+                       (underCeiling > 0 ? "\n屋根 " + std::to_string(underCeiling) +
+                                               " は、下の天井の断熱（天井断熱・桁上断熱）を外皮として数えました（屋根そのものには要りません）。"
+                                         : std::string()),
                    bare, !bare.empty()});
   // docs/350: the openings of the envelope only; the doors in partitions (walls of an interior kind) are left out.
   std::vector<OpeningRow> openings;
@@ -7181,6 +7200,20 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
         double x0, y0, z0, x1, y1, z1;
         box.Get(x0, y0, z0, x1, y1, z1);
         bearing.push_back({gp_Pnt(x0, y0, 0), gp_Pnt(x1, y1, 0)});
+      }
+      // Lane lshape (C2-5): an L's outer walls on interior grid lines (its notch's two sides) have their 軸組図 as the
+      // box's do: the sides of the frame's first_floor_outline (world mm, on its group).
+      for (const doc::Object& o : document.objects()) {
+        const auto it = o.attributes.find("first_floor_outline");
+        if (it == o.attributes.end()) continue;
+        const nlohmann::json points = nlohmann::json::parse(it->second, nullptr, false);
+        if (!points.is_array()) continue;
+        for (std::size_t n = 0; n < points.size(); ++n) {
+          const auto& a = points[n];
+          const auto& b = points[(n + 1) % points.size()];
+          if (!a.is_array() || !b.is_array() || a.size() < 2 || b.size() < 2) continue;
+          bearing.push_back({gp_Pnt(a[0].get<double>(), a[1].get<double>(), 0), gp_Pnt(b[0].get<double>(), b[1].get<double>(), 0)});
+        }
       }
       const auto along = [&](const GridAxis& axis, int family) {
         const gp_Pnt on = (family == 0 ? gp_Pnt(axis.offset, 0, 0) : gp_Pnt(0, axis.offset, 0)).Transformed(w);

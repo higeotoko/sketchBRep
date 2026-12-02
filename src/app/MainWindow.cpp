@@ -840,6 +840,14 @@ void MainWindow::buildUi() {
                 refreshPanels();
                 return;
               }
+              if (key == QStringLiteral("roof_type")) {  // docs/lanes/rooflayers.md (A8-6): 屋根の構成
+                const auto done = modeler_.setRoofType({id}, kind.toStdString());
+                if (!done) reportError(tr("屋根の構成を変えられません: %1").arg(userMessage(QString::fromStdString(done.error()))));
+                else if (kind.isEmpty()) setStatus(tr("屋根の構成を外しました（寸法はそのまま。Ctrl+Z で戻せます）"));
+                else setStatus(tr("屋根の構成を選びました。同じ構成の屋根 %1 つの層と厚さが変わりました（Ctrl+Z で戻せます）").arg(*done));
+                refreshPanels();
+                return;
+              }
               if (key == QStringLiteral("remove_flashing")) {
                 if (const Status removed = modeler_.removeRoofFlashing(id); !removed)
                   reportError(tr("雨押さえを外せません: %1").arg(userMessage(QString::fromStdString(removed.message()))));
@@ -10236,6 +10244,26 @@ void MainWindow::showInsulationDialog() {
   form->addRow(tr("熱伝導率 λ"), conductivity);
   form->addRow(tr("熱抵抗 R"), resistance);
   form->addRow(tr("入れ方"), placement);
+  // docs/lanes/rooflayers.md (A3-4): a ceiling's insulation lies on the board (天井断熱) or on the 桁 (桁上断熱).
+  bool ceilings = true;
+  for (const auto& id : ids)
+    if (const doc::Object* o = modeler_.document().find(id); !o || !o->attributes.count("kind") || o->attributes.at("kind") != "ceiling")
+      ceilings = false;
+  QComboBox* position = nullptr;
+  if (ceilings) {
+    position = new QComboBox;
+    position->setObjectName(QStringLiteral("insulationPosition"));
+    position->addItem(tr("天井の上（天井断熱）"), QStringLiteral("ceiling"));
+    position->addItem(tr("桁の上（桁上断熱）"), QStringLiteral("beam_top"));
+    position->setCurrentIndex(now.value("position", std::string()) == "beam_top" ? 1 : 0);
+    position->setToolTip(tr("天井断熱：天井板の上に断熱材の層を置きます（告示266号の充填：天井面）。\n"
+                            "桁上断熱：桁・梁の上の面材の上に断熱材の層を置きます（告示266号の外張断熱：小屋梁・軒桁の室外側）。入れ方は外張りになります"));
+    connect(position, &QComboBox::activated, &dialog, [position, placement] {
+      if (position->currentData().toString() == QStringLiteral("beam_top"))
+        placement->setCurrentIndex(std::max(0, placement->findData(QStringLiteral("outside"))));
+    });
+    form->addRow(tr("位置"), position);
+  }
   form->addRow(tr("資料"), source);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   layout->addWidget(buttons);
@@ -10244,7 +10272,8 @@ void MainWindow::showInsulationDialog() {
   if (dialog.exec() != QDialog::Accepted) return;
   const std::string name = material->text().trimmed().toStdString();
   if (report(modeler_.setInsulation(ids, name, thickness->value(), conductivity->value(), resistance->value(),
-                                    placement->currentData().toString().toStdString(), source->text().trimmed().toStdString())))
+                                    placement->currentData().toString().toStdString(), source->text().trimmed().toStdString(),
+                                    position ? position->currentData().toString().toStdString() : std::string())))
     setStatus(name.empty() ? tr("%1 個の断熱を消しました").arg(ids.size())
                            : tr("%1 個に断熱を入れました（Ctrl+Z で戻せます）").arg(ids.size()));
   refreshPanels();

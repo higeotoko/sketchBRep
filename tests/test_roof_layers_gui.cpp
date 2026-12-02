@@ -1,0 +1,118 @@
+// docs/lanes/rooflayers.md (A8-6・A3-4): the roof's 屋根の構成 is chosen in its properties, and a ceiling's insulation
+// position (天井断熱 / 桁上断熱) in the insulation dialog: the same Modeler calls as the AI's set_roof_type / set_insulation.
+#include <QtTest/QtTest>
+#include <QAction>
+#include <QApplication>
+#include <QComboBox>
+#include <QDateTime>
+#include <QDialog>
+#include <QDoubleSpinBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QStandardPaths>
+#include <QTimer>
+#include <nlohmann/json.hpp>
+#include "MainWindow.h"
+#include "sbr/RoofTypes.h"
+#include "sbr/api/CommandApi.h"
+#include "sbr/doc/RoofLayers.h"
+using namespace sbr;
+using json = nlohmann::json;
+class RoofLayersGui : public QObject {
+  Q_OBJECT
+ private slots:
+  void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+  void roofBuildUpAndBeamTopInsulation() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    QVERIFY(m.setLevels({{"", "1FL", 0}}));
+    api::CommandApi api{m};
+    const auto ok = [&api](const std::string& command, const json& args) {
+      const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+      if (!r.value("ok", false)) qWarning("%s", r.dump().c_str());
+      return r.value("result", json());
+    };
+    ok("create_wall", {{"points", {{0, -3000}, {6000, -3000}, {6000, 1000}, {0, 1000}, {0, -3000}}}, {"type", "exterior_siding"},
+                       {"height", 2700}});
+    const std::string roof = ok("create_roof", {{"outline", {{-450, -3450}, {6450, -3450}, {6450, 1450}, {-450, 1450}}},
+                                                {"kind", "gable"}, {"height", 2700}})["id"];
+    const std::string room = ok("create_room", {{"at", {3000, -1000}}, {"name", "居間"}})["id"];
+    ok("set_room_finish", {{"id", room}, {"ceiling_height", 2400}});
+    const json made = ok("make_ceilings", json::object());
+    QVERIFY(!made["ids"].empty());
+    const std::string ceiling = made["ids"][0];
+
+    // The roof's properties: 屋根の構成 -> 粘土瓦; the layers listed; one undo step.
+    w.setSelection({roof});
+    QApplication::processEvents();
+    auto* buildUp = w.findChild<QComboBox*>(QStringLiteral("roofBuildUp"));
+    QVERIFY(buildUp);
+    QCOMPARE(buildUp->currentIndex(), 0);
+    const auto steps = m.history().undoCount();
+    buildUp->setCurrentIndex(buildUp->findData(QStringLiteral("clay_tile")));
+    emit buildUp->activated(buildUp->currentIndex());
+    QTRY_VERIFY(doc::roofTypeOf(*m.document().find(roof)) == construction::roofType("clay_tile"));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    w.setSelection({roof});
+    QApplication::processEvents();
+    auto* layers = w.findChild<QLabel*>(QStringLiteral("roofLayers"));
+    QVERIFY(layers);
+    QVERIFY2(layers->text().contains(QStringLiteral("瓦桟木")), qPrintable(layers->text()));
+
+    // The ceiling's insulation dialog: 桁の上（桁上断熱） makes the placement 外張り.
+    w.setSelection({ceiling});
+    QApplication::processEvents();
+    bool seen = false;
+    QTimer::singleShot(0, &w, [&seen] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog) return;
+      auto* material = dialog->findChild<QLineEdit*>(QStringLiteral("insulationMaterial"));
+      auto* thickness = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("insulationThickness"));
+      auto* conductivity = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("insulationConductivity"));
+      auto* placement = dialog->findChild<QComboBox*>(QStringLiteral("insulationPlacement"));
+      auto* position = dialog->findChild<QComboBox*>(QStringLiteral("insulationPosition"));
+      auto* source = dialog->findChild<QLineEdit*>(QStringLiteral("insulationSource"));
+      if (!material || !thickness || !conductivity || !placement || !position || !source) return dialog->reject();
+      seen = true;
+      material->setText(QStringLiteral("押出法ポリスチレンフォーム 3種"));
+      thickness->setValue(100);
+      conductivity->setValue(0.022);
+      position->setCurrentIndex(position->findData(QStringLiteral("beam_top")));
+      emit position->activated(position->currentIndex());
+      source->setText(QStringLiteral("架空のカタログ"));
+      if (placement->currentData().toString() != QStringLiteral("outside")) return dialog->reject();
+      dialog->accept();
+    });
+    w.showInsulationDialog();
+    QVERIFY(seen);
+    QCOMPARE(QString::fromStdString(doc::ceilingInsulationPosition(*m.document().find(ceiling))), QStringLiteral("beam_top"));
+    const json given = json::parse(m.document().find(ceiling)->attributes.at("insulation"));
+    QCOMPARE(QString::fromStdString(given.value("placement", std::string())), QStringLiteral("outside"));
+    // A roof selected: no position to choose (it is for ceilings). The answer is queued after the selection has
+    // settled, so it runs inside the dialog's own loop.
+    bool position = true;
+    w.setSelection({roof});
+    QApplication::processEvents();
+    QTimer::singleShot(0, &w, [&position] {
+      if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+        position = dialog->findChild<QComboBox*>(QStringLiteral("insulationPosition")) != nullptr;
+        dialog->reject();
+      }
+    });
+    w.showInsulationDialog();
+    QVERIFY(!position);
+  }
+};
+// docs/204: the window's AI bridge gets a name of its own, so the person's open app never gets this test's traffic.
+namespace {
+const bool kOwnBridgeName = [] {
+  qputenv("SBR_AI_BRIDGE_NAME", QByteArray("sketchbrep-ai-test-rooflayers-") +
+                                    QByteArray::number(static_cast<qint64>(QDateTime::currentMSecsSinceEpoch())));
+  return true;
+}();
+}  // namespace
+
+QTEST_MAIN(RoofLayersGui)
+#include "test_roof_layers_gui.moc"
