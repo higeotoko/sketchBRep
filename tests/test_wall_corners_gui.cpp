@@ -9,7 +9,9 @@
 #include <QMouseEvent>
 #include <QStandardPaths>
 #include <cmath>
+#include <Bnd_Box.hxx>
 #include "MainWindow.h"
+#include "Tools.h"
 #include "Viewport.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/geom/Measure.h"
@@ -228,6 +230,70 @@ class WallCornersGui : public QObject {
     QVERIFY(std::abs(r.high(r.west).Z() - 3500) < 1e-6);
     QCOMPARE(m.history().undoCount(), steps + 1);
     QVERIFY(std::abs(r.roomArea() - 24e6) < 1.0);
+  }
+
+  // C2-2: the wall tool. A wall drawn across a wall is two walls (a cross as two T joints); one
+  // drawn from a corner's point is cut by the corner's faces. One undo step each.
+  void wallToolAtACrossAndAtACorner() {
+    MainWindow window;
+    window.resize(1280, 860);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    Viewport* vp = &window.viewport();
+    doc::CameraState cam;
+    cam.eye = {3000 - 6000, 1000 - 8000, 9000};
+    cam.target = {3000, 1000, 0};
+    cam.up = {0, 0, 1};
+    cam.perspective = false;
+    cam.scale = 12000;
+    vp->restoreCamera(cam);
+    auto& m = window.modeler();
+    // Low walls (nothing hides the ground behind them): one wall, and a corner beside it.
+    m.setMitreNewWalls(true);
+    const auto through = m.createWalls({gp_Pnt(0, 0, 0), gp_Pnt(6000, 0, 0)}, 200, 300, 0);
+    const auto corner = m.createWalls({gp_Pnt(0, 4000, 0), gp_Pnt(4000, 4000, 0), gp_Pnt(4000, 2000, 0)}, 200, 300, 0);
+    m.setMitreNewWalls(false);
+    QVERIFY(through && corner);
+    vp->syncNow();
+    QTest::qWait(50);
+    auto wallsNow = [&] {
+      std::vector<doc::ObjectId> ids;
+      for (const doc::Object& o : m.document().objects())
+        if (o.attributes.count("kind") && o.attributes.at("kind") == "wall") ids.push_back(o.id);
+      return ids;
+    };
+    auto bounds = [&](const doc::ObjectId& id) { return geom::exactBounds(m.document().worldShape(*m.document().find(id))); };
+    window.wallTool().setSettings({200.0, 300.0, 0});
+    window.activateTool(MainWindow::ToolId::Wall);
+    // Across the first wall.
+    auto steps = m.history().undoCount();
+    click(vp, vp->toWidget(gp_Pnt(3000, -1500, 0)));
+    click(vp, vp->toWidget(gp_Pnt(3000, 1500, 0)));
+    QTest::keyClick(vp, Qt::Key_Return);
+    QTest::qWait(50);
+    QVERIFY2(window.lastError().isEmpty(), qPrintable(window.lastError()));
+    std::vector<doc::ObjectId> walls = wallsNow();
+    QCOMPARE(walls.size(), std::size_t(5));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY2(window.statusText().contains(QStringLiteral("壁を 2 枚")), qPrintable(window.statusText()));
+    QVERIFY(std::abs(bounds(walls[3]).CornerMax().Y() + 100) < 1e-6);  // up to the wall's near face
+    QVERIFY(std::abs(bounds(walls[4]).CornerMin().Y() - 100) < 1e-6);  // on from its far face
+    // From the corner's point (the walls' lines meet there), into the room below it.
+    steps = m.history().undoCount();
+    click(vp, vp->toWidget(gp_Pnt(4000, 4000, 0)));
+    click(vp, vp->toWidget(gp_Pnt(2500, 2500, 0)));
+    QTest::keyClick(vp, Qt::Key_Return);
+    QTest::qWait(50);
+    QVERIFY2(window.lastError().isEmpty(), qPrintable(window.lastError()));
+    walls = wallsNow();
+    QCOMPARE(walls.size(), std::size_t(6));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    // Cut by the corner's inner faces (y = 3900, x = 3900): nothing of it inside the corner's walls.
+    const Bnd_Box third = bounds(walls[5]);
+    QVERIFY2(std::abs(third.CornerMax().X() - 3900) < 1e-3 && std::abs(third.CornerMax().Y() - 3900) < 1e-3,
+             qPrintable(QStringLiteral("%1 %2").arg(third.CornerMax().X()).arg(third.CornerMax().Y())));
+    QVERIFY(m.undo());
+    QCOMPARE(wallsNow().size(), std::size_t(5));
   }
 };
 

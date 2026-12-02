@@ -11,6 +11,7 @@ add_library(sbr_core STATIC
   src/ConstructionAssist.cpp
   src/OpeningSymbols.cpp
   src/RoomRegions.cpp
+  src/WallJunctions.cpp
   src/Roof.cpp
   src/RoofCut.cpp
   src/RoofFlashing.cpp

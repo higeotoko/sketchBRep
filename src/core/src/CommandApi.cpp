@@ -2532,7 +2532,12 @@ const std::vector<CommandDef>& commands() {
        "the 'core', default 105 = column width); the outside is on the left of the line ('outside': right "
        "swaps), a closed outline turns so it faces out. Layer thicknesses are usual drawing values, not "
        "product specifications. 'mitre': true mitres the corners (as mitre_wall_corners, also with walls "
-       "already mitred where they meet), as the wall tool does; default false (butt-joined).",
+       "already mitred where they meet), as the wall tool does; default false (butt-joined). Where the "
+       "run meets walls already there: a point on a free end makes a corner, on a wall's line a T; at the "
+       "point where two or more walls already meet (a corner, two walls in one line) those stay and the "
+       "new wall starts where it comes out of them (mitred walls: cut by their faces); a segment across a "
+       "wall is two walls, one to each of its faces, so 'ids' can be more than the segments; a bend under "
+       "about 14.5 degrees is joined end to end (mitred on its bisector).",
        SCHEMA({"type": "object", "properties": {
          "points": {"type": "array"}, "thickness": {"type": "number"}, "height": {"type": "number"},
          "base": {"type": "number"}, "justification": {"enum": ["center", "left", "right"]},
