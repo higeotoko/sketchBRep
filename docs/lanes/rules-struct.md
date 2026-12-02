@@ -81,4 +81,4 @@ BIM の約束（docs/90）：GUI と AI が同じ Modeler・Undo の経路（B-0
 
 ## レーンの CI
 
-- （push の後に書く）
+- run 46805660216（29ec11f。コードは 26e2ed0）：linux **success**（ctest 1061 本全部パス）、windows は skipped（いつもどおり）。26e2ed0 の run 46805639429 は、次の push（間違って入れた Python のキャッシュ .pyc を消すコミット）で取り消し。
