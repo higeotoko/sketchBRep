@@ -1,0 +1,235 @@
+// Roadmap C2-1 (docs/lanes/corners.md), on the screen: a wall's typed length from the end it was
+// drawn from, its typed thickness, the rotate tool and push/pull on a wall's faces keep the
+// corners closed, in one undo step, and the status bar says what went along.
+#include <QtTest/QtTest>
+#include <QAction>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QLineEdit>
+#include <QMouseEvent>
+#include <QStandardPaths>
+#include <cmath>
+#include "MainWindow.h"
+#include "Viewport.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/geom/Measure.h"
+using namespace sbr;
+using namespace sbr::app;
+
+namespace {
+void send(QWidget* w, QEvent::Type type, const QPoint& pos, Qt::MouseButton button, Qt::MouseButtons buttons) {
+  QMouseEvent event(type, QPointF(pos), QPointF(w->mapToGlobal(pos)), button, buttons, Qt::NoModifier);
+  QApplication::sendEvent(w, &event);
+}
+void move(QWidget* w, const QPoint& pos) { send(w, QEvent::MouseMove, pos, Qt::NoButton, Qt::NoButton); }
+void click(QWidget* w, const QPoint& pos) {
+  move(w, pos);
+  send(w, QEvent::MouseButtonPress, pos, Qt::LeftButton, Qt::LeftButton);
+  send(w, QEvent::MouseButtonRelease, pos, Qt::LeftButton, Qt::NoButton);
+  QTest::qWait(20);
+}
+void type(QWidget* w, const QString& text) {
+  QTest::keyClicks(w, text);
+  QTest::keyClick(w, Qt::Key_Return);
+  QTest::qWait(50);
+}
+
+// A 6000 x 4000 room of 200 walls, mitred as the wall tool draws them, seen from the south-west.
+struct Room {
+  MainWindow window;
+  Viewport* vp = nullptr;
+  doc::ObjectId south, east, north, west;
+  bool setUp() {
+    window.resize(1280, 860);
+    window.show();
+    if (!QTest::qWaitForWindowExposed(&window)) return false;
+    vp = &window.viewport();
+    doc::CameraState cam;
+    cam.eye = {3000 - 6000, 2000 - 8000, 9000};
+    cam.target = {3000, 2000, 0};
+    cam.up = {0, 0, 1};
+    cam.perspective = false;
+    cam.scale = 16000;
+    vp->restoreCamera(cam);
+    auto& m = window.modeler();
+    m.setMitreNewWalls(true);
+    const auto walls = m.createWalls({gp_Pnt(0, 0, 0), gp_Pnt(6000, 0, 0), gp_Pnt(6000, 4000, 0), gp_Pnt(0, 4000, 0), gp_Pnt(0, 0, 0)}, 200, 3000, 0);
+    if (!walls || walls->size() != 4) return false;
+    south = walls->at(0), east = walls->at(1), north = walls->at(2), west = walls->at(3);
+    vp->syncNow();
+    QTest::qWait(50);
+    return true;
+  }
+  gp_Pnt low(const doc::ObjectId& id) {
+    return geom::exactBounds(window.modeler().document().worldShape(*window.modeler().document().find(id))).CornerMin();
+  }
+  gp_Pnt high(const doc::ObjectId& id) {
+    return geom::exactBounds(window.modeler().document().worldShape(*window.modeler().document().find(id))).CornerMax();
+  }
+  double size(const doc::ObjectId& id, const std::string& key) {
+    const auto info = window.modeler().memberInfo(id);
+    if (!info) return -1.0;
+    for (const auto& f : info->fields)
+      if (f.key == key) return f.value;
+    return -1.0;
+  }
+  double roomArea() {
+    const doc::RoomInfo room = window.modeler().roomAt(gp_Pnt(3000, 2000, 0));
+    return room.closed ? room.centreArea : -1.0;
+  }
+  void select(const doc::ObjectId& id) {
+    window.activateTool(MainWindow::ToolId::Select);
+    window.setSelection({id});
+    QApplication::processEvents();
+  }
+};
+}  // namespace
+
+class WallCornersGui : public QObject {
+  Q_OBJECT
+ private slots:
+  void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+  // The properties: "動かす端" chooses the end that moves when the length is typed.
+  void typedLengthMovesTheChosenEnd() {
+    Room r;
+    QVERIFY(r.setUp());
+    auto& m = r.window.modeler();
+    r.select(r.south);
+    auto* ends = r.window.findChild<QComboBox*>(QStringLiteral("wallLengthEnd"));
+    QVERIFY(ends);
+    QCOMPARE(ends->count(), 2);
+    QCOMPARE(ends->currentIndex(), 0);
+    QVERIFY2(ends->itemText(1).contains(QStringLiteral("描き始め")) && ends->itemText(1).contains(QStringLiteral("X− 側")),
+             qPrintable(ends->itemText(1)));
+    QVERIFY2(ends->itemText(0).contains(QStringLiteral("X＋ 側")), qPrintable(ends->itemText(0)));
+    ends->setCurrentIndex(1);
+    emit ends->activated(1);
+    auto* length = r.window.findChild<QDoubleSpinBox*>(QStringLiteral("partSize_length"));
+    QVERIFY(length);
+    const double westX = r.low(r.west).X(), eastX = r.low(r.east).X();
+    const auto steps = m.history().undoCount();
+    length->setValue(length->value() + 1000);
+    emit length->editingFinished();
+    QTRY_VERIFY(std::abs(r.low(r.west).X() - (westX - 1000)) < 1e-6);
+    QVERIFY(std::abs(r.low(r.east).X() - eastX) < 1e-6);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY(std::abs(r.roomArea() - 28e6) < 1.0);
+    QTRY_VERIFY2(r.window.statusText().contains(QStringLiteral("角の壁 1 枚")), qPrintable(r.window.statusText()));
+    // The choice is kept for the next length typed (the panel is made again after each change).
+    QApplication::processEvents();
+    ends = r.window.findChild<QComboBox*>(QStringLiteral("wallLengthEnd"));
+    QVERIFY(ends);
+    QCOMPARE(ends->currentIndex(), 1);
+    QVERIFY(m.undo());
+    QVERIFY(std::abs(r.low(r.west).X() - westX) < 1e-6);
+  }
+
+  // The properties: a mitred wall's thickness can be typed; its neighbours follow its faces.
+  void typedThicknessKeepsTheCorners() {
+    Room r;
+    QVERIFY(r.setUp());
+    auto& m = r.window.modeler();
+    r.select(r.south);
+    auto* thickness = r.window.findChild<QDoubleSpinBox*>(QStringLiteral("partSize_thickness"));
+    QVERIFY(thickness);
+    QVERIFY(thickness->isEnabled());
+    const auto steps = m.history().undoCount();
+    thickness->setValue(300);
+    emit thickness->editingFinished();
+    QTRY_VERIFY(std::abs(r.size(r.south, "thickness") - 300) < 1e-9);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY(std::abs(r.low(r.south).Y() + 150) < 1e-6);
+    QVERIFY(std::abs(r.roomArea() - 24e6) < 1.0);
+    // Nothing missing, nothing twice: outside 6200 x 4250, inside 5800 x 3750.
+    double total = 0.0;
+    for (const auto& id : {r.south, r.east, r.north, r.west}) total += geom::volume(m.document().find(id)->shape);
+    QVERIFY2(std::abs(total - (6200.0 * 4250 - 5800.0 * 3750) * 3000) < 20.0, qPrintable(QString::number(total, 'f', 1)));
+    QTRY_VERIFY2(r.window.statusText().contains(QStringLiteral("つながっている壁 2 枚")), qPrintable(r.window.statusText()));
+    QVERIFY(m.undo());
+    QVERIFY(std::abs(r.size(r.south, "thickness") - 200) < 1e-9);
+  }
+
+  // The rotate tool: a wall turned keeps its corners; the menu's switch turns that off.
+  void turnedWallKeepsItsCorners() {
+    Room r;
+    QVERIFY(r.setUp());
+    auto& m = r.window.modeler();
+    const double eastLength = r.size(r.east, "length");
+    auto turn = [&] {
+      r.select(r.south);
+      r.window.activateTool(MainWindow::ToolId::Rotate);
+      click(r.vp, r.vp->toWidget(gp_Pnt(3000, -2000, 0)));  // the centre, on the ground in front of the wall
+      click(r.vp, r.vp->toWidget(gp_Pnt(5000, -2000, 0)));  // the reference direction
+      move(r.vp, r.vp->toWidget(gp_Pnt(5000, -1600, 0)));
+      type(r.vp, QStringLiteral("10"));
+    };
+    const auto steps = m.history().undoCount();
+    turn();
+    QVERIFY2(r.window.lastError().isEmpty(), qPrintable(r.window.lastError()));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY(std::abs(r.size(r.east, "length") - eastLength) > 100);  // the east wall follows
+    QVERIFY(r.roomArea() > 0);                                       // the room is closed still
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("つながっている壁 3 枚")), qPrintable(r.window.statusText()));
+    QVERIFY(m.undo());
+    QVERIFY(std::abs(r.size(r.east, "length") - eastLength) < 1e-9);
+    auto* joins = r.window.findChild<QAction*>(QStringLiteral("keepWallJoinsAction"));
+    QVERIFY(joins);
+    joins->setChecked(false);
+    turn();
+    QVERIFY2(r.window.lastError().isEmpty(), qPrintable(r.window.lastError()));
+    QVERIFY(std::abs(r.size(r.east, "length") - eastLength) < 1e-9);
+    joins->setChecked(true);
+  }
+
+  // Push/pull on a wall's top and outer face: its height and thickness; it stays a wall, the
+  // typed distance replaces the dragged one in the same undo step.
+  void pushPullOnAWallKeepsItAWall() {
+    Room r;
+    QVERIFY(r.setUp());
+    auto& m = r.window.modeler();
+    r.window.activateTool(MainWindow::ToolId::PushPull);
+    QTest::qWait(30);
+    // The south wall's outer face.
+    auto steps = m.history().undoCount();
+    click(r.vp, r.vp->toWidget(gp_Pnt(3000, -100, 1500)));
+    move(r.vp, r.vp->toWidget(gp_Pnt(3000, -400, 1500)));
+    type(r.vp, QStringLiteral("100"));
+    QVERIFY2(r.window.lastError().isEmpty(), qPrintable(r.window.lastError()));
+    QVERIFY2(std::abs(r.size(r.south, "thickness") - 300) < 1e-6, qPrintable(QString::number(r.size(r.south, "thickness"))));
+    QVERIFY(std::abs(r.low(r.south).Y() + 200) < 1e-6);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY(std::abs(r.roomArea() - 24e6) < 1.0);
+    // (The west wall runs on to this face; the east wall starts at the inner face, which stays.)
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("つながっている壁 1 枚")), qPrintable(r.window.statusText()));
+    // Typed again: 150 from where the face was, not 150 more.
+    type(r.vp, QStringLiteral("150"));
+    QVERIFY2(r.window.lastError().isEmpty(), qPrintable(r.window.lastError()));
+    QVERIFY2(std::abs(r.size(r.south, "thickness") - 350) < 1e-6, qPrintable(QString::number(r.size(r.south, "thickness"))));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY(m.undo());
+    QVERIFY(std::abs(r.size(r.south, "thickness") - 200) < 1e-6);
+    r.vp->syncNow();
+    // The west wall's top.
+    steps = m.history().undoCount();
+    doc::CameraState closer;  // (the top is a narrow strip from far away)
+    closer.eye = {-3000, -2000, 9000};
+    closer.target = {0, 2000, 3000};
+    closer.up = {0, 0, 1};
+    closer.perspective = false;
+    closer.scale = 3000;
+    r.vp->restoreCamera(closer);
+    QTest::qWait(50);
+    click(r.vp, r.vp->toWidget(gp_Pnt(0, 2000, 3000)));
+    move(r.vp, r.vp->toWidget(gp_Pnt(0, 2000, 3400)));
+    type(r.vp, QStringLiteral("500"));
+    QVERIFY2(r.window.lastError().isEmpty(), qPrintable(r.window.lastError()));
+    QVERIFY2(std::abs(r.size(r.west, "height") - 3500) < 1e-6, qPrintable(QString::number(r.size(r.west, "height"))));
+    QVERIFY(std::abs(r.high(r.west).Z() - 3500) < 1e-6);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY(std::abs(r.roomArea() - 24e6) < 1.0);
+  }
+};
+
+QTEST_MAIN(WallCornersGui)
+#include "test_wall_corners_gui.moc"

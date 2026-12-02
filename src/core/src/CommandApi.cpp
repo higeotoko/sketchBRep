@@ -900,6 +900,14 @@ json memberInfoJson(const doc::Modeler::MemberInfo& info) {
   return out;
 }
 json idsResult(const std::vector<ObjectId>& v) { return json{{"ids", v}}; }
+// What the last edit did to the walls joined to the changed ones (docs/102), into `result`
+// as 'joined_walls' when anything followed or could not.
+void addJoinedWalls(const doc::Modeler& m, json& result) {
+  const doc::JoinFollow& joins = m.lastJoinFollow();
+  if (joins.followed > 0 || joins.carried > 0 || joins.slabs > 0 || joins.members > 0 || joins.roofs > 0 || !joins.left.empty())
+    result["joined_walls"] = {{"followed", joins.followed}, {"carried", joins.carried}, {"slabs", joins.slabs},
+                              {"members", joins.members}, {"roofs", joins.roofs}, {"left", joins.left}};
+}
 
 // --- queries for agents on large models -------------------------------------------------
 
@@ -1446,7 +1454,11 @@ const std::vector<CommandDef>& commands() {
        "drawn edge to edge) moves out as on a SketchUp surface: side faces join it back to its edges, a face "
        "beyond an edge on the same plane grows or is divided; closing it makes a solid. With keep_start_face "
        "(SketchUp's Ctrl) the face stays and gives a new solid of its own instead (returned id), the face "
-       "taken out of the open shape, which stays open.",
+       "taken out of the open shape, which stays open. A wall (create_wall) stays a wall: its end face "
+       "changes its length at that end (the wall at that corner goes with it), a side face its thickness "
+       "(the other face and its line stay; the walls joined to it follow the face; a wall with openings: "
+       "set_wall_type), its top its height; parameter is then wall.length / wall.thickness / wall.height "
+       "(change it again with change_member) and 'joined_walls' says what followed, as for move.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"},
          "face": {"oneOf": [{"type": "integer"}, {"type": "object", "properties": {"normal": {"type": "array"},
                                                                                    "near": {"type": "array"}}}]},
@@ -1455,7 +1467,9 @@ const std::vector<CommandDef>& commands() {
          const ObjectId id = text(a, "id");
          const bool keep = a.contains("keep_start_face") && a.at("keep_start_face").get<bool>();
          const auto r = must(m.pushPull(id, selectFace(m, id, arg(a, "face")), number(a, "distance"), keep));
-         return json{{"id", r.id}, {"parameter", r.parameterKey}};
+         json result{{"id", r.id}, {"parameter", r.parameterKey}};
+         addJoinedWalls(m, result);
+         return result;
        }},
       {"face_from_loop",
        "Turn loose open curves (lines from create_polyline-like drawing, open arcs, NURBS) that chain into a "
@@ -1693,20 +1707,28 @@ const std::vector<CommandDef>& commands() {
          m.setKeepWallJoins(was);
          must(moved);
          json result = idsResult(ids(a, "ids"));
-         const doc::JoinFollow& joins = m.lastJoinFollow();
-         if (joins.followed > 0 || joins.carried > 0 || joins.slabs > 0 || joins.members > 0 || joins.roofs > 0 || !joins.left.empty())
-           result["joined_walls"] = {{"followed", joins.followed}, {"carried", joins.carried}, {"slabs", joins.slabs},
-                                     {"members", joins.members}, {"roofs", joins.roofs}, {"left", joins.left}};
+         addJoinedWalls(m, result);
          return result;
        }},
-      {"rotate", "Rotate objects about an axis (degrees).",
+      {"rotate",
+       "Rotate objects about an axis (degrees). A wall turned in plan (about an upright axis) keeps its corners "
+       "and T joints: the walls joined to it, and the wall itself, are made longer or shorter to where their "
+       "lines meet now ('joined_walls' as for move; a corner turned until the walls run alongside is let go). "
+       "keep_joins: false turns the objects alone. One undo step.",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}},
-               "axis_origin": {"type": "array"}, "axis_direction": {"type": "array"}, "angle": {"type": "number"}},
+               "axis_origin": {"type": "array"}, "axis_direction": {"type": "array"}, "angle": {"type": "number"},
+               "keep_joins": {"type": "boolean"}},
                "required": ["ids", "axis_origin", "angle"]}),
        [](doc::Modeler& m, const json& a) {
-         must(m.rotate(ids(a, "ids"), gp_Ax1(point(a, "axis_origin"), direction(a, "axis_direction", gp::DZ())),
-                       number(a, "angle") * kDegree));
-         return idsResult(ids(a, "ids"));
+         const bool was = m.keepWallJoins();
+         m.setKeepWallJoins(a.value("keep_joins", true));
+         const Status turned = m.rotate(ids(a, "ids"), gp_Ax1(point(a, "axis_origin"), direction(a, "axis_direction", gp::DZ())),
+                                        number(a, "angle") * kDegree);
+         m.setKeepWallJoins(was);
+         must(turned);
+         json result = idsResult(ids(a, "ids"));
+         addJoinedWalls(m, result);
+         return result;
        }},
       {"scale",
        "Scale objects about the world point 'center'. Uniformly by 'factor' (parametric: stays editable as "
@@ -5328,14 +5350,16 @@ const std::vector<CommandDef>& commands() {
        "'anchor' {across, up} (the member stays put; only its axis line moves). Edits made to it since are "
        "redone; if they cannot be, nothing changes and the reason is returned. Same id; returns "
        "member_info. Role: set_attribute kind. Walls: 'thickness' (keep: left | right | center line, "
-       "default the line it was drawn on), 'height' (foot kept), 'length'. Slabs: 'thickness' (keep: top "
-       "(default) | bottom | center).",
+       "default the line it was drawn on), 'height' (foot kept), 'length' (fixed_end: start (default, the end "
+       "it was drawn from stays) | end). The walls at the corner of the end that moves go with it, the walls "
+       "joined to a wall made thicker follow its faces, floors drawn to its faces too ('joined_walls' as for "
+       "move). Slabs: 'thickness' (keep: top (default) | bottom | center).",
        SCHEMA({"type": "object", "properties": {
          "id": {"type": "string"}, "section": {}, "catalog": {"type": "string"}, "width": {"type": "number"},
          "depth": {"type": "number"}, "web": {"type": "number"}, "flange": {"type": "number"},
          "radius": {"type": "number"}, "length": {"type": "number"}, "roll": {"type": "number"},
          "diameter": {"type": "number"}, "thickness": {"type": "number"}, "height": {"type": "number"},
-         "keep": {"type": "string"}, "anchor": {"type": "object"}},
+         "keep": {"type": "string"}, "fixed_end": {"enum": ["start", "end"]}, "anchor": {"type": "object"}},
          "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          doc::Modeler::MemberChange change;
@@ -5360,7 +5384,10 @@ const std::vector<CommandDef>& commands() {
          if (a.contains("keep")) change.keep = text(a, "keep");
          if (a.contains("roll")) change.roll = number(a, "roll") * M_PI / 180.0;
          if (a.contains("anchor")) change.anchor = anchorFrom(a.at("anchor"));
-         return memberInfoJson(must(m.changeMember(text(a, "id"), change)));
+         if (a.contains("fixed_end")) change.fixedEnd = text(a, "fixed_end");
+         json result = memberInfoJson(must(m.changeMember(text(a, "id"), change)));
+         addJoinedWalls(m, result);
+         return result;
        }},
       {"place_openings",
        "Cut 'count' equal openings ('width' x 'height', lower edge 'sill' above the face's bottom, mm) "

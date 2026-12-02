@@ -163,8 +163,13 @@ TEST_F(WallJoins, OnlySidewaysMovesOfWallsAreFollowed) {
   moved = ok("move", {{"ids", {south, east, north, west, partition}}, {"vector", {0, -455, 0}}});
   EXPECT_FALSE(moved.contains("joined_walls"));
   ASSERT_TRUE(modeler.undo());
-  // A rotation leaves joints alone.
-  ok("rotate", {{"ids", {south}}, {"axis_origin", {0, 0, 0}}, {"angle", 10}});
+  // A rotation asked not to keep joints leaves them alone (kept ones: test_wall_corners2.cpp;
+  // until docs/lanes/corners.md no rotation was followed).
+  ok("rotate", {{"ids", {south}}, {"axis_origin", {0, 0, 0}}, {"angle", 10}, {"keep_joins", false}});
+  EXPECT_EQ(others(), saved);
+  ASSERT_TRUE(modeler.undo());
+  // Tipped over (not a turn in plan): nothing follows.
+  ok("rotate", {{"ids", {south}}, {"axis_origin", {0, 0, 0}}, {"axis_direction", {1, 0, 0}}, {"angle", 10}});
   EXPECT_EQ(others(), saved);
   ASSERT_TRUE(modeler.undo());
   // Something that is not a wall, moved: nothing follows.

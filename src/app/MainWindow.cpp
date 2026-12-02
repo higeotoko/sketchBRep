@@ -745,6 +745,7 @@ void MainWindow::buildUi() {
             QTimer::singleShot(0, this, [this, id, key, value] {
               doc::Modeler::MemberChange change;
               if (key == QStringLiteral("length")) change.length = value;
+              else if (key == QStringLiteral("length@start")) change.length = value, change.fixedEnd = "end";  // docs/lanes/corners.md
               else if (key == QStringLiteral("thickness")) change.thickness = value;
               else if (key == QStringLiteral("height")) change.height = value;
               else if (key == QStringLiteral("width")) change.width = value;
@@ -758,8 +759,8 @@ void MainWindow::buildUi() {
               if (!changed) {
                 reportError(tr("寸法を変更できません: %1").arg(userMessage(QString::fromStdString(changed.error()))));
                 refreshPanels();
-              } else if (change.length) {
-                // A wall's length: say what went with its far end (docs/102).
+              } else if (change.length || change.thickness) {
+                // A wall's length or thickness: say what went with it (docs/102, docs/lanes/corners.md).
                 const QString joined = joinFollowText(modeler_.lastJoinFollow());
                 if (!joined.isEmpty()) setStatus(joined);
               }
