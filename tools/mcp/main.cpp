@@ -99,7 +99,9 @@ class AppConnection {
 
   // `mayLaunch`: when the app is not running, start it (next to this program) with AI access on
   // and wait for it (docs/244). Not for the tool list the client asks for when it starts.
-  std::string send(const std::string& request, bool mayLaunch) {
+  // `waitMs`: how long to wait for the answer (docs/409: a whole drawing set of a larger house takes
+  // about two minutes and the 120 s wait cut it off).
+  std::string send(const std::string& request, bool mayLaunch, int waitMs = 120000) {
     if (socket_.state() != QLocalSocket::ConnectedState) {
       socket_.abort();
       socket_.connectToServer(QString::fromStdString(sbr::api::bridgeServerName()));
@@ -136,9 +138,9 @@ class AppConnection {
     socket_.flush();
     QByteArray line;
     while (!line.endsWith('\n')) {
-      if (socket_.bytesAvailable() == 0 && !socket_.waitForReadyRead(120000)) {
+      if (socket_.bytesAvailable() == 0 && !socket_.waitForReadyRead(waitMs)) {
         socket_.abort();
-        return failure("no response from SketchBRep");
+        return failure("no response from SketchBRep within " + std::to_string(waitMs / 1000) + " s");
       }
       line += socket_.readLine();
     }
@@ -206,8 +208,13 @@ int main(int argc, char** argv) {
     }();
     backend = [&connection](const std::string& r) {
       const auto request = nlohmann::json::parse(r, nullptr, false);
-      const bool listing = request.value("command", std::string()) == "describe";
-      const std::string response = connection->send(r, !listing);
+      const auto command = request.value("command", std::string());
+      const bool listing = command == "describe";
+      // docs/409: the whole drawing set (every sheet laid out, and pictures for render) grows with the
+      // house; give it 15 minutes instead of the usual 2.
+      const bool wholeSet = command == "render_drawing_set" || command == "export_drawing_set" ||
+                            command == "check_drawing_set";
+      const std::string response = connection->send(r, !listing, wholeSet ? 900000 : 120000);
       const auto parsed = nlohmann::json::parse(response, nullptr, false);
       if (request.value("command", std::string()) == "describe" && !parsed.value("ok", false)) {
         return offline.execute(r);
