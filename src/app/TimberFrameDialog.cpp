@@ -42,10 +42,14 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
     return false;
   }
   const auto warnings = response.at("result").value("warnings", json::array());
-  proposalLabel_->setText(warnings.empty()
+  // Lane struct3: the columns / 受け梁 added for the beam joints (beam_supports) are told, not added silently.
+  const auto added = response.at("result").value("added_supports", json::array());
+  const QString supports = added.empty() ? QString()
+      : tr("梁を継ぐための柱・受け梁を %1 本足しました。").arg(static_cast<qulonglong>(added.size()));
+  proposalLabel_->setText((warnings.empty()
       ? tr("木造架構のプレビュー — 「適用」で確定、「却下」で取り消し")
       : tr("木造架構のプレビュー — 警告 %1 件（カーソルを合わせると詳細）。「適用」／「却下」")
-          .arg(static_cast<qulonglong>(warnings.size())));
+          .arg(static_cast<qulonglong>(warnings.size()))) + supports);
   setStatus(
       tr("木造架構を青色でプレビューしています。寸法・接合は概略値です。確認して「適用」を押してください"));
   return true;
@@ -319,6 +323,53 @@ void MainWindow::showTimberFrameDialog() {
   jointOffset->setValue(static_cast<int>(initial.value("sill_joint_offset_mm", 150.0)));
   jointOffset->setToolTip(tr("土台の継手を、柱の芯からどれだけ先に置くか。柱が継手の上に乗らないようにします。"));
   form->addRow(tr("土台の継手（柱の芯から）"), jointOffset);
+  // Lane struct3 (A1-15): where the beams are joined, and what holds up a long floor / roof beam that has no place to
+  // be joined within the stock (木造住宅工事仕様書 5.9.5・5.6.2: past a column or 受け材). The joint marks show on
+  // the 継手 layer; these change them on regeneration.
+  auto* beamOffset = new QSpinBox(settings);
+  beamOffset->setObjectName(QStringLiteral("timberBeamJointOffset"));
+  beamOffset->setRange(0, 600);
+  beamOffset->setSingleStep(10);
+  beamOffset->setSuffix(tr(" mm"));
+  beamOffset->setValue(static_cast<int>(initial.value("beam_joint_offset_mm", 150.0)));
+  beamOffset->setToolTip(tr("大引・床梁・小屋梁・胴差・桁などの継手を、下の柱・束・受け材の芯からどれだけ先に置くか"
+                            "（木造住宅工事仕様書 5.9.1・5.9.5 の 150 mm 内外）。"));
+  form->addRow(tr("梁の継手（支えの芯から）"), beamOffset);
+  auto* beamSupports = new QCheckBox(tr("定尺の中に継ぐ所が無い床梁・小屋梁の下に、柱（開口の上は受け梁）を足す"), settings);
+  beamSupports->setObjectName(QStringLiteral("timberBeamSupports"));
+  beamSupports->setChecked(initial.value("beam_supports", std::string("auto")) != "none");
+  beamSupports->setToolTip(tr("1階の柱は土台の上、2階の柱は下で支えられた床梁の上だけに立てます。足した物は結果の一覧と"
+                              "部材の属性 beam_support に出ます。外すと、継手は定尺の所に置いて警告します。"));
+  form->addRow(beamSupports);
+  auto* columns = new QTableWidget(settings);
+  columns->setObjectName(QStringLiteral("timberColumns"));
+  columns->setColumnCount(2);
+  columns->setHorizontalHeaderLabels({tr("X"), tr("Y")});
+  columns->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+  columns->setMaximumHeight(140);
+  auto addColumn = [&](const json& point) {
+    const int row = columns->rowCount();
+    columns->insertRow(row);
+    for (int c = 0; c < 2; ++c) {
+      auto* spin = new QSpinBox(columns);
+      spin->setRange(0, 40);
+      spin->setValue(point.is_array() && point.size() == 2 && point[c].is_number_integer() ? point[c].get<int>() : 0);
+      columns->setCellWidget(row, c, spin);
+    }
+  };
+  for (const auto& point : initial.value("columns", json::array())) addColumn(point);
+  form->addRow(tr("足す柱（通り芯番号の交点）"), columns);
+  auto* columnButtons = new QWidget(settings);
+  auto* columnRow = new QHBoxLayout(columnButtons);
+  columnRow->setContentsMargins(0, 0, 0, 0);
+  auto* addPost = new QPushButton(tr("柱を追加"), settings);
+  addPost->setObjectName(QStringLiteral("timberAddColumn"));
+  auto* removePost = new QPushButton(tr("選択した柱を削除"), settings);
+  columnRow->addWidget(addPost);
+  columnRow->addWidget(removePost);
+  form->addRow(columnButtons);
+  connect(addPost, &QPushButton::clicked, &dialog, [&] { addColumn(json::array({1, 1})); });
+  connect(removePost, &QPushButton::clicked, &dialog, [&] { columns->removeRow(columns->currentRow()); });
   auto* innerNotice =
       new QLabel(tr("内部の耐力壁の下に土台を置くと、基礎計画（布基礎・べた基礎）がその下にも立上りを作ります。\n"
                     "同じ通りの大引はその区間を外し、土台が床を受けます。外周には既に土台があるので指定できません。"),
@@ -395,6 +446,12 @@ void MainWindow::showTimberFrameDialog() {
   inputs["sills_under_braces"] = underBraces->isChecked();
   inputs["stock_length"] = stock->currentData().toInt();          // docs/366
   inputs["sill_joint_offset_mm"] = jointOffset->value();
+  inputs["beam_joint_offset_mm"] = beamOffset->value();  // lane struct3
+  inputs["beam_supports"] = beamSupports->isChecked() ? "auto" : "none";
+  inputs["columns"] = json::array();
+  for (int r = 0; r < columns->rowCount(); ++r)
+    inputs["columns"].push_back({qobject_cast<QSpinBox*>(columns->cellWidget(r, 0))->value(),
+                                 qobject_cast<QSpinBox*>(columns->cellWidget(r, 1))->value()});
   const std::string replace = replacing->isChecked() ? frame : std::string();
   if (previewTimberFrame(inputs.dump(), replace)) return;
   if (lastError_.contains(QStringLiteral("コンテナー"))) {

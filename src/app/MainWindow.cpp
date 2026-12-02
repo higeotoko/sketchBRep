@@ -3436,12 +3436,14 @@ void MainWindow::buildAiBridge() {
     // (red ghost), from the change set its trial run recorded: the same one
     // preview reports and the commit records (review B).
     const json& changes = tried["result"]["changes"];
-    json warnings = json::array();
+    json warnings = json::array(), supports = json::array();
     for (const auto& step : tried["result"].value("results", json::array())) {
       const auto result = step.value("result", json::object());
       if (result.is_object() && result.contains("warnings") && result["warnings"].is_array())
         for (const auto& warning : result["warnings"])
           if (warning.is_string()) warnings.push_back(warning);
+      if (result.is_object() && result.contains("added_supports") && result["added_supports"].is_array())
+        for (const auto& s : result["added_supports"]) supports.push_back(s);  // lane struct3 (generate_frame)
     }
     BRep_Builder builder;
     TopoDS_Compound ghost, removedGhost;
@@ -3482,6 +3484,10 @@ void MainWindow::buildAiBridge() {
     if (!changed.isEmpty()) details << tr("変更: %1").arg(changed.join(QStringLiteral(", ")));
     if (!removed.isEmpty()) details << tr("削除: %1").arg(removed.join(QStringLiteral(", ")));
     for (const auto& warning : warnings) details << QString::fromStdString(warning.get<std::string>());
+    for (const auto& s : supports)
+      details << tr("梁を継ぐための支え: %1 %2（%3 のため）")
+                     .arg(QString::fromStdString(s.value("at", std::string())), QString::fromStdString(s.value("key", std::string())),
+                          QString::fromStdString(s.value("for", std::string())));
     proposalLabel_->setToolTip(details.join(QStringLiteral("\n")));
     proposalBar_->show();
     setStatus(tr("AI の提案を表示しています（青: 追加・変更、赤: 削除）。「適用」か「却下」を選んでください"));
@@ -3491,7 +3497,8 @@ void MainWindow::buildAiBridge() {
                 {"changed", changed.size()},
                 {"removed", removed.size()},
                 {"changes", changes},
-                {"warnings", warnings}}
+                {"warnings", warnings},
+                {"added_supports", supports}}
         .dump();
   };
   handlers["proposal_status"] = [this](const std::string&) {
