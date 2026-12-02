@@ -110,6 +110,29 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 - **設定も原子的**: タグの表示・断面・シーンは Undo 履歴に載る（1 操作 = 1 Undo）。`batch` が途中で失敗すると、形状と一緒にこれらも実行前に戻り、未保存フラグ・Undo 数・`revision` も変わらない
 - **変更セット**: `batch` の結果の `changes` と `preview` の `changes` は、実行で記録された Undo 1 手分の差分そのもの（`added` / `removed` / `modified[{id, aspects}]` / `definitions` / `settings`）。aspects は `geometry` / `placement`（回転を含む全行列）/ `visibility` / `attributes`（名前・タグ・色）/ `hierarchy`。提案（`propose`）のゴーストと件数も同じ変更セットから作り、適用時に結果と照合する
 
+### 書いた物を読み返す（docs/lanes/mcp-thick.md、2026-12-03）
+
+- **書く命令には、必ず読み返しの命令がある。** `describe` の `model_write` の各要素に `read_back`（読み返しの命令の名前）が付く。MCP の道具の説明の最後にも「Read back with ○○.」と出る。足し忘れると `tests/test_mcp_thick.cpp` が落ちる。
+- 書いた後は、`.sbr` を開いて確かめずに、`read_back` の命令で確かめる。
+- 新しく足した読み返し（どれも読むだけ）：
+  - `site_info`：敷地の命令が入れた物を、命令の名前の下に、その命令と同じキーで返す。`boundary`（set_site_boundary）・`roads`（set_site_road、`first` が前面道路）・`north`（set_site_north）・`zone`（set_site_zone）・`height_conditions`（set_site_height_conditions）・`energy_route`（set_energy_route）・`ground`（set_site_ground と set_ground_zones）・`drainage`（set_site_drainage）・`fire_spread_conditions`・`vicinity_map`（set_vicinity_map）。無い物は null。
+  - `fire_spread_conditions`：延焼の基準線を set_fire_spread_conditions と同じキー（`boundaries` [{start, end}]・`parallel_road_confirmed`・`source`）で。読んだ物をそのまま書き戻しても何も変わらない。
+  - `list_devices`：place_device で置いた機器。種類・凡例の名前・位置・風の向き・注記・付け方・燃料・発熱量・密閉式・フードの形・有効換気量とその資料、それと **室**（その階の閉じた室で、平面の中にある物）。`kind` で絞れる。（`list_equipment` は省エネの書類の機器表＝set_equipment の読み返し。別の物。）
+  - `get_section`：set_section の断面。
+  - `list_openings` に、各開口の `mark`・`product`（set_opening_mark）、`daylight` {factor, basis, ventilation_m2}・`veranda`（set_opening_daylight・set_opening_veranda）、`performance` {u_value, glass, source, solar_gain, glass_solar_gain, shading}（set_opening_performance）、`fire_equipment` {spec, certification, source}（set_opening_fire_equipment）を足した。
+  - `get_object` に `locked`（set_locked）と `hidden_edges`（set_edges_hidden の隠した線の番号）。
+- 読むだけなのに「書く」に分けられていた命令（`list_rooms`・`get_levels`・`roof_info`・`stair_info`・`member_info`・`room_schedule`・`opening_schedule` など 19 個）を「読む」にした。AI の側は聞かずに流せる。
+
+### 開口を点で置く（docs/lanes/mcp-thick.md）
+
+- `place_openings` は、`at`（点）を渡せば `host`（壁）を省ける。人がクリックした所の壁に置くのと同じに、点が入っている壁を探す。`face_normal` も省ける（壁の線の左の面）。結果に使った `host` と `face_normal` を返す。
+- 探すのは、壁の道具で描いた壁の、厚みの中で、**下端から上端の手前まで** の高さ。2 階の床の高さの点は 2 階の壁に入る。z は階の FL＋1000 などにする。
+- 断る時（何も変わらない）：
+  - 点を通る壁が無い：「点 [x, y, z] を通る壁がありません…」。
+  - 2 枚に当たる（壁の端と端の境目・重なった壁）：「…2 枚以上の壁（Wall 1・Wall 2）に当たります…」。
+  - `host` を渡して、点がその壁に入らず、同じ線の隣の壁に入る（交点で分かれた壁、docs/410）：「…同じ線の隣の壁 Wall 2 の中にあります…」。
+  - 開口の幅が `host` の端を越えて、同じ線の隣の壁にかかる：元の断りのわけに「…同じ線の隣の壁 Wall 2 にかかります…」を足す。
+
 ### 太い編集の流れ（例：「2 階の窓を全部青く、1 つずつ 10 mm 上げて」。`level=2F`・`kind=window` の属性があれば `attributes` で一発）
 
 1. `query_objects`（`name` / `tag` / `within` / `region` など）で対象を探し、`total` で件数を確認（必要なら `select` でユーザーに見せる）

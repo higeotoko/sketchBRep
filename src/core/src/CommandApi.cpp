@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <iterator>
 #include <filesystem>
 #include <fstream>
@@ -668,6 +669,8 @@ json describeObject(const doc::Modeler& m, const doc::Object& o, bool withFaces)
             {"history", doc::describe(o.recipe)},
             {"bounds", worldBounds(d, o)}};
   if (!o.parent.empty()) j["parent"] = o.parent;
+  if (o.locked) j["locked"] = true;  // docs/lanes/mcp-thick.md: set_locked's read-back
+  if (!o.hiddenEdges.empty()) j["hidden_edges"] = doc::hiddenEdgeIndices(o);  // set_edges_hidden's (edge numbers)
   if (!o.attributes.empty()) j["attributes"] = o.attributes;
   if (const doc::GridSpec* grid = m.gridSpec(o.id)) j["grid"] = gridJson(*grid);
   if (o.gridPin) {
@@ -1238,6 +1241,171 @@ struct GridLookup {
     return gp_Pnt(v.at(0).get<double>(), v.at(1).get<double>(), base);
   }
 };
+
+// --- read-backs (docs/lanes/mcp-thick.md): what the set_* commands wrote, with their keys ------------------
+
+// set_fire_spread_conditions: the neighbour edges as {start, end}, parallel_road_confirmed, source.
+json fireSpreadConditionsJson(const doc::Document& document) {
+  const auto study = doc::fireSpreadStudy(document, false, false);
+  json boundaries = json::array();
+  for (const auto& b : study.bases)
+    if (!b.road) boundaries.push_back({{"start", toJson(b.line[0])}, {"end", toJson(b.line[1])}});
+  return json{{"configured", study.configured}, {"basis_changed", study.changed}, {"issue", study.issue},
+              {"boundaries", boundaries}, {"parallel_road_confirmed", study.conditions.parallelRoad},
+              {"source", study.conditions.source}};
+}
+
+std::string attributeOr(const doc::Object* o, const char* key) {
+  if (!o) return {};
+  const auto it = o->attributes.find(key);
+  return it == o->attributes.end() ? std::string() : it->second;
+}
+
+// Everything the set_site_* commands (and set_energy_route, set_vicinity_map, set_fire_spread_conditions) keep,
+// each under the name of its command without set_ / site_, with the keys the command takes.
+json siteInfoJson(const doc::Document& document) {
+  const auto& settings = document.settings();
+  const auto& site = settings.siteBoundary;
+  json out;
+  // set_site_north
+  out["north"] = settings.siteNorth ? json{{"angle", settings.siteNorth->angle}, {"source", settings.siteNorth->source},
+                                           {"checked_on", settings.siteNorth->checkedOn}}
+                                    : json(nullptr);
+  // set_vicinity_map
+  if (const auto map = doc::vicinityMapOf(document)) {
+    json marks = json::array();
+    for (const auto& k : map->marks) marks.push_back({{"name", k.name}, {"lat", k.lat}, {"lon", k.lon}});
+    out["vicinity_map"] = {{"lat", map->lat}, {"lon", map->lon}, {"zoom", map->zoom}, {"layer", map->layer}, {"marks", marks}};
+  } else {
+    out["vicinity_map"] = nullptr;
+  }
+  if (!site) {
+    out["boundary"] = nullptr;
+    out["roads"] = json::array();
+    out["zone"] = nullptr;
+    out["height_conditions"] = nullptr;
+    out["energy_route"] = nullptr;
+    out["ground"] = nullptr;
+    out["drainage"] = json::parse(settings.siteDrainage, nullptr, false);
+    out["fire_spread_conditions"] = fireSpreadConditionsJson(document);
+    return out;
+  }
+  const doc::Object* outline = document.find(site->outline);
+  // set_site_boundary
+  json boundary = {{"outline", site->outline}, {"source", site->source}};
+  const auto geometry = document.siteBoundaryGeometry(site->outline);
+  json roads = json::array();
+  if (geometry) {
+    boundary["area_m2"] = geometry->areaMm2 / 1e6;
+    json vertices = json::array();
+    for (const gp_Pnt& p : geometry->vertices) vertices.push_back(toJson(p));
+    boundary["vertices"] = vertices;
+    // set_site_road (docs/369: every road; 'first' the 前面道路, the others as given with another: true)
+    for (const auto& r : document.siteRoadEdges(*geometry)) {
+      if (!r.road) continue;
+      roads.push_back({{"start", toJson(r.edge[0])}, {"end", toJson(r.edge[1])}, {"kind", r.road->kind},
+                       {"source", r.road->source},
+                       {"width_m", r.road->widthMm > 0 ? json(r.road->widthMm / 1000.0) : json(nullptr)},
+                       {"frontage_m", r.road->frontageMm > 0 ? json(r.road->frontageMm / 1000.0) : json(nullptr)},
+                       {"first", r.first}});
+    }
+  } else {
+    boundary["problem"] = geometry.error();
+  }
+  out["boundary"] = boundary;
+  out["roads"] = roads;
+  // set_site_zone
+  const std::string zone = attributeOr(outline, "use_zone");
+  out["zone"] = zone.empty() ? json(nullptr) : json{{"zone", zone}, {"source", attributeOr(outline, "use_zone_source")}};
+  // set_site_height_conditions (as site_height_conditions)
+  const auto height = doc::siteHeightConditions(document);
+  out["height_conditions"] = height.zone.empty() && height.district.empty()
+                                 ? json(nullptr)
+                                 : json{{"zone", height.zone}, {"district", height.district}, {"source", height.source}};
+  // set_energy_route
+  const std::string route = attributeOr(outline, "energy_route"), region = attributeOr(outline, "energy_region");
+  out["energy_route"] = route.empty() && region.empty()
+                            ? json(nullptr)
+                            : json{{"route", route}, {"region", region.empty() ? 0 : std::atoi(region.c_str())},
+                                   {"source", attributeOr(outline, "energy_source")}};
+  // set_site_ground (+ set_ground_zones: spans as [[from X, from Y], [to X, to Y]])
+  if (site->ground) {
+    const auto& g = *site->ground;
+    json samples = json::array();
+    for (const auto& s : g.samples) samples.push_back({s[0], s[1], s[2]});
+    json zones = json::array();
+    for (const auto& z : g.zones) {
+      json spans = json::array();
+      for (const auto& s : z.spans) spans.push_back({{s[0], s[1]}, {s[2], s[3]}});
+      zones.push_back({{"name", z.name}, {"spans", spans}});
+    }
+    out["ground"] = {{"outline", g.outline}, {"datum", g.datum}, {"source", g.source}, {"samples", samples},
+                     {"building", g.placement ? json(g.placement->building) : json(nullptr)},
+                     {"datum_z", g.datumZ ? json(*g.datumZ) : json(nullptr)}, {"zones", zones}};
+  } else {
+    out["ground"] = nullptr;
+  }
+  // set_site_drainage (as kept, the keys it takes)
+  out["drainage"] = json::parse(settings.siteDrainage, nullptr, false);
+  // set_fire_spread_conditions
+  out["fire_spread_conditions"] = fireSpreadConditionsJson(document);
+  return out;
+}
+
+// place_device / change_device: each device with the keys those take, its legend label and the room it is in
+// (a closed room of its storey whose outline has it; the storey up to the next floor level).
+json devicesJson(const doc::Document& document) {
+  struct Room {
+    doc::RoomInfo info;
+    double z0 = 0, z1 = 0;
+  };
+  std::vector<double> floors;
+  for (const doc::FloorLevel& l : document.settings().levels) floors.push_back(l.elevation);
+  std::sort(floors.begin(), floors.end());
+  std::vector<Room> rooms;
+  for (doc::RoomInfo& r : doc::Modeler::roomsIn(document)) {
+    if (!r.closed || r.centre.size() < 3) continue;
+    Room room;
+    room.z0 = r.at.Z() - 1.0;
+    room.z1 = r.at.Z() + 3000.0;
+    for (double f : floors)
+      if (f > r.at.Z() + 1.0) {
+        room.z1 = f;
+        break;
+      }
+    room.info = std::move(r);
+    rooms.push_back(std::move(room));
+  }
+  const auto inside = [](const std::vector<gp_Pnt>& outline, double x, double y) {
+    bool in = false;
+    for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
+      const gp_Pnt& a = outline[i];
+      const gp_Pnt& b = outline[j];
+      if ((a.Y() > y) != (b.Y() > y) && x < (b.X() - a.X()) * (y - a.Y()) / (b.Y() - a.Y()) + a.X()) in = !in;
+    }
+    return in;
+  };
+  json list = json::array();
+  for (const auto& d : doc::Modeler::devicesIn(document)) {
+    std::string label = d.kind;
+    for (const auto& [key, text] : doc::Modeler::deviceKinds())
+      if (key == d.kind) label = text;
+    json j = {{"id", d.id}, {"kind", d.kind}, {"label", label}, {"position", toJson(d.position)},
+              {"airflow", d.airflow ? json::array({d.airflow->X(), d.airflow->Y()}) : json(nullptr)},
+              {"note", d.note}, {"mount", d.mount}, {"fuel", d.fuel},
+              {"heat", d.heat ? json(*d.heat) : json(nullptr)}, {"sealed", d.sealed}, {"hood", d.hood},
+              {"flow_m3h", d.flowM3h ? json(*d.flowM3h) : json(nullptr)}, {"flow_source", d.flowSource}};
+    json room = nullptr;
+    for (const Room& r : rooms)
+      if (d.position.Z() >= r.z0 && d.position.Z() < r.z1 && inside(r.info.centre, d.position.X(), d.position.Y())) {
+        room = {{"id", r.info.id}, {"name", r.info.name}, {"level", r.info.level}};
+        break;
+      }
+    j["room"] = room;
+    list.push_back(std::move(j));
+  }
+  return list;
+}
 
 // --- command table ---------------------------------------------------------------------
 
@@ -2274,6 +2442,21 @@ const std::vector<CommandDef>& commands() {
          m.setSection(plane);
          return json{{"section", {{"origin", toJson(o)}, {"normal", toJson(n.XYZ())}}}};
        }},
+      {"get_section",  // docs/lanes/mcp-thick.md
+       "Read only (docs/lanes/mcp-thick.md): the section set_section shows: 'section' {origin, normal, name} (null: none "
+       "cutting), and every saved section plane ('sections': name, origin, normal, active).",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) {
+         const auto& s = m.document().settings();
+         json active = nullptr, all = json::array();
+         for (const doc::SectionPlane& p : s.sections) {
+           json j = {{"name", p.name}, {"origin", p.origin}, {"normal", p.normal}, {"active", p.active}};
+           if (p.active && s.sectionDisplay.cuts && active.is_null())
+             active = {{"origin", p.origin}, {"normal", p.normal}, {"name", p.name}};
+           all.push_back(std::move(j));
+         }
+         return json{{"section", active}, {"sections", all}};
+       }},
       {"list_openings",
        "Rectangular openings (doors, windows pushed through) of the given objects (all objects when 'ids' is "
        "omitted): id (stays with the opening when others are removed; use it in 'openings' of "
@@ -2299,12 +2482,45 @@ const std::vector<CommandDef>& commands() {
            const auto& attrs = object(m, h).attributes;
            if (const auto it = attrs.find("opening_fittings"); it != attrs.end())
              fittings = json::parse(it->second, nullptr, false);
+           // docs/lanes/mcp-thick.md: what set_opening_mark / _daylight / _veranda / _performance / _fire_equipment
+           // gave each opening, with the keys those take.
+           const auto stored = [&](const char* key) {
+             const auto it = attrs.find(key);
+             json j = it == attrs.end() ? json::object() : json::parse(it->second, nullptr, false);
+             return j.is_object() ? j : json::object();
+           };
+           const json marks = stored("opening_marks"), daylight = stored("opening_daylight"),
+                      performance = stored("opening_performance"), fire = stored("opening_fire");
            for (const auto& o : found) {
              json entry = {{"id", o.id}, {"index", o.index}, {"name", o.name}, {"width", o.width},
                            {"height", o.height}, {"center", toJson(o.center)}, {"sill", o.bottom},
                            {"offset", o.offset}, {"sill_height", o.sill}, {"depth", o.depth},
                            {"normal", toJson(o.normal.XYZ())}};
              if (fittings.is_object() && fittings.contains(o.id)) entry["fitting"] = fittings.at(o.id);
+             const auto of = [&](const json& all) {
+               const std::string key = o.id.empty() ? std::to_string(o.index) : o.id;
+               return all.contains(key) && all.at(key).is_object() ? all.at(key) : json();
+             };
+             if (const json k = of(marks); !k.is_null()) {
+               if (!k.value("mark", std::string()).empty()) entry["mark"] = k.at("mark");
+               if (!k.value("product", std::string()).empty()) entry["product"] = k.at("product");
+             }
+             if (const json d = of(daylight); !d.is_null()) {
+               json day = json::object();
+               for (const char* key : {"factor", "basis", "ventilation_m2"})
+                 if (d.contains(key)) day[key] = d.at(key);
+               if (!day.empty()) entry["daylight"] = day;
+               if (d.value("veranda", false)) entry["veranda"] = true;
+             }
+             if (const json p = of(performance); !p.is_null()) {
+               json perf = {{"u_value", p.value("u", 0.0)}, {"glass", p.value("glass", std::string())},
+                            {"source", p.value("source", std::string())}};
+               if (p.contains("eta")) perf["solar_gain"] = p.at("eta");
+               if (p.contains("glass_eta")) perf["glass_solar_gain"] = p.at("glass_eta");
+               if (p.contains("shading")) perf["shading"] = p.at("shading");
+               entry["performance"] = perf;
+             }
+             if (const json f = of(fire); !f.is_null()) entry["fire_equipment"] = f;
              openings.push_back(entry);
            }
            list.push_back({{"host", h}, {"name", object(m, h).name}, {"openings", openings}});
@@ -3124,6 +3340,23 @@ const std::vector<CommandDef>& commands() {
          return json{{"zone", conditions.zone}, {"district", conditions.district}, {"source", conditions.source},
                      {"zones", doc::heightZoneChoices()}, {"districts", doc::heightDistrictChoices()}};
        }},
+      {"site_info",  // docs/lanes/mcp-thick.md: the read-back of the site's set_* commands
+       "Read only (docs/lanes/mcp-thick.md): what the site's commands keep, each under its command's name and with the "
+       "keys it takes: 'boundary' (set_site_boundary: outline, source; area_m2, vertices), 'roads' (set_site_road: start, "
+       "end, kind, source, width_m, frontage_m; 'first' the 前面道路), 'north' (set_site_north: angle, source, checked_on), "
+       "'zone' (set_site_zone: zone, source), 'height_conditions' (set_site_height_conditions), 'energy_route' "
+       "(set_energy_route: route, region, source), 'ground' (set_site_ground: outline, datum, source, samples, building, "
+       "datum_z, zones as set_ground_zones), 'drainage' (set_site_drainage, as given), 'fire_spread_conditions' "
+       "(set_fire_spread_conditions, as fire_spread_conditions) and 'vicinity_map' (set_vicinity_map). null: not given.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return siteInfoJson(m.document()); }},
+      {"fire_spread_conditions",  // docs/lanes/mcp-thick.md
+       "Read only (docs/lanes/mcp-thick.md): the base lines of the exterior fire spread study as set_fire_spread_conditions "
+       "keeps them: 'boundaries' [{start, end}] (the neighbour boundary edges), 'parallel_road_confirmed', 'source'; "
+       "'configured' (false: none given), 'basis_changed' (the site or roads changed since: choose again) and 'issue'. "
+       "fire_spread_review gives the lines with the openings measured from them.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return fireSpreadConditionsJson(m.document()); }},
       {"yokohama_height_district_at",
        "Calculate a single Yokohama maximum height district's standard limits at site XY points (mm). "
        "Uses the saved district and the supplied common ground Z. For types 1–5, supply confirmed ordinary neighbor "
@@ -4135,6 +4368,22 @@ const std::vector<CommandDef>& commands() {
          }
          return json{{"items", std::move(out)}};
        }},
+      {"list_devices",  // docs/lanes/mcp-thick.md
+       "Read only (docs/lanes/mcp-thick.md): the devices placed with place_device (detectors, fans, range hoods, vents, "
+       "water heaters, hatches, undercuts, cooking appliances), each with the keys place_device / change_device take: id, "
+       "kind (and its legend 'label'), position [x, y, z], airflow [x, y] or null, note, mount, fuel, heat, sealed, hood, "
+       "flow_m3h, flow_source; and 'room' {id, name, level} the closed room of its storey it is in (null: none). "
+       "'kind' filters by kind. (list_equipment is the energy documents' 機器表, set_equipment.)",
+       SCHEMA({"type": "object", "properties": {"kind": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         json all = devicesJson(m.document());
+         if (!a.contains("kind")) return json{{"devices", all}};
+         const std::string kind = text(a, "kind");
+         json some = json::array();
+         for (const json& d : all)
+           if (d.at("kind") == kind) some.push_back(d);
+         return json{{"devices", some}};
+       }},
       {"set_structural_materials",
        "docs/291: the structural timber's material and grade per member role, as the person gives them (the whole "
        "list replaced; [] takes all away): 'items' [{role (a timber role of get_construction_guide, e.g. sill, column, "
@@ -4325,7 +4574,7 @@ const std::vector<CommandDef>& commands() {
                      {"csv", doc::tableCsv(t)}};
        }},
       {"change_device",
-       "docs/385 (U6): a placed device ('id', list_equipment / get_object): 'position' [x, y, z] (world mm; z its height, "
+       "docs/385 (U6): a placed device ('id', list_devices / get_object): 'position' [x, y, z] (world mm; z its height, "
        "e.g. FL+2100), 'airflow' [x, y] (the horizontal way its air goes; fans, vents, hoods and undercuts) and 'note' (one "
        "line; a cooking appliance's kind and heat output). Keys not given stay. One undo step. docs/395 (A2-1, 火を使用する室): "
        "a cooking appliance's 'fuel' (city_gas / lpg / kerosene / electric), 'heat' (kW; kerosene kg/h) and 'sealed' "
@@ -5450,30 +5699,98 @@ const std::vector<CommandDef>& commands() {
        "the point 'at' ([x, y, z], its position along the face; count is then ignored). Same as drawing "
        "them on the face and pushing them through; one undo step. Returns the wall's id (the wall stays "
        "the same object; each new opening gets an id, see list_openings). 'fitting' (optional, as set_opening_fittings) gives the new openings their door / "
-       "window symbol in the same step.",
+       "window symbol in the same step. docs/lanes/mcp-thick.md: with 'at' the 'host' may be left out: the wall the "
+       "point is in is found (a wall made by the wall tool, within its thickness, from its bottom up to below its top: "
+       "give z inside the storey, e.g. FL+1000), as a person clicks on it; refused with the reason when no wall or two "
+       "walls are there. 'face_normal' may be left out with 'at' (the wall's side to the left of its line). With a "
+       "'host' whose line the point is on but past its end, in another wall on the same line (walls split where they "
+       "cross, docs/410), refused naming that wall. Returns 'host' and 'face_normal' used.",
        SCHEMA({"type": "object", "properties": {
          "host": {"type": "string"}, "face_normal": {"type": "array", "items": {"type": "number"}},
          "count": {"type": "integer"}, "width": {"type": "number"}, "height": {"type": "number"},
          "sill": {"type": "number"}, "spacing": {"type": "number"},
          "at": {"type": "array", "items": {"type": "number"}}, "fitting": {"type": "object"}},
-         "required": ["host", "face_normal", "width", "height"]}),
+         "required": ["width", "height"]}),
        [](doc::Modeler& m, const json& a) {
          // A door / window fitting for the new openings (as set_opening_fittings), same step.
          const std::string fitting = a.contains("fitting") ? a.at("fitting").dump() : R"({"type":"none"})";
          if (a.contains("fitting") && !a.at("fitting").is_object()) throw ApiError("'fitting' must be an object");
+         if (!a.contains("host") && !a.contains("at"))
+           throw ApiError("give 'host' (the wall), or 'at' (a point in the wall) to find the wall there");
+         std::string host = a.contains("host") ? text(a, "host") : std::string();
          // Walls whose end meets the host where an opening is (docs/118): said, not stopped.
          auto said = [&](json result) {
            json meeting = json::array();
-           for (const auto& [index, wall] : m.wallsMeetingOpenings(text(a, "host")))
+           for (const auto& [index, wall] : m.wallsMeetingOpenings(host))
              meeting.push_back({{"opening", index}, {"wall", wall}});
            if (!meeting.empty()) result["walls_meeting_openings"] = meeting;
            return result;
          };
          if (a.contains("at")) {
-           return said(idResult(must(m.placeOpeningAt(text(a, "host"), direction(a, "face_normal", gp::DY()),
-                                                       point(a, "at"), number(a, "width"), number(a, "height"),
-                                                       numberOr(a, "sill", 0.0), fitting))));
+           const gp_Pnt at = point(a, "at");
+           const auto pointText = [&](const gp_Pnt& p) {
+             char buf[96];
+             std::snprintf(buf, sizeof buf, "[%.0f, %.0f, %.0f]", p.X(), p.Y(), p.Z());
+             return std::string(buf);
+           };
+           const auto found = doc::Modeler::wallsAtPoint(m.document(), at);
+           std::optional<gp_Dir> left;
+           if (host.empty()) {  // docs/lanes/mcp-thick.md: the wall the point is in, as a person clicks on it
+             std::vector<doc::Modeler::WallAtPoint> in;
+             for (const auto& w : found)
+               if (w.inside) in.push_back(w);
+             if (in.empty())
+               throw ApiError("点 " + pointText(at) + " を通る壁がありません（壁の道具で描いた壁の、厚みの中で、下端から上端の手前までの高さを探しました。"
+                              "z を階の床から上の高さ（例：FL+1000）にするか、'host' で壁を指してください）");
+             if (in.size() > 1) {
+               std::string names;
+               for (const auto& w : in) names += (names.empty() ? "" : "・") + w.wall;
+               throw ApiError("点 " + pointText(at) + " は 2 枚以上の壁（" + names +
+                              "）に当たります（壁の端と端の境目か、重なった壁）。点を壁の中へずらすか、'host' で壁を指してください");
+             }
+             host = in.front().wall;
+             left = in.front().left;
+           } else {
+             const auto self = std::find_if(found.begin(), found.end(), [&](const auto& w) { return w.wall == host; });
+             if (self != found.end()) {
+               left = self->left;
+               if (!self->inside)  // on the host's line past its end: in a wall split off it?
+                 for (const auto& w : found)
+                   if (w.inside && w.wall != host && std::abs(w.dir.Dot(self->dir)) > 1 - 1e-6)
+                     throw ApiError("点 " + pointText(at) + " は壁 " + host + " に入らず、同じ線の隣の壁 " + w.wall +
+                                    " の中にあります（交点で分かれた壁、docs/410）。'host' を " + w.wall +
+                                    " にするか、'host' を省いて点の壁を探させてください");
+             }
+           }
+           const gp_Dir normal = a.contains("face_normal") ? direction(a, "face_normal", gp::DY()) : left ? *left : gp::DY();
+           const auto made = m.placeOpeningAt(host, normal, at, number(a, "width"), number(a, "height"),
+                                              numberOr(a, "sill", 0.0), fitting);
+           if (!made) {
+             // The opening runs past the host's end into the next wall on the same line: said with the reason.
+             std::string why = made.error();
+             const auto self = std::find_if(found.begin(), found.end(), [&](const auto& w) { return w.wall == host; });
+             if (self != found.end() && self->inside) {
+               const double half = number(a, "width") / 2;
+               for (const double edge : {self->along - half, self->along + half}) {
+                 if (edge >= 0.0 && edge <= self->length) continue;
+                 const gp_Pnt beyond = at.Translated(gp_Vec(self->dir) * (edge - self->along));
+                 for (const auto& w : doc::Modeler::wallsAtPoint(m.document(), beyond))
+                   if (w.inside && w.wall != host && std::abs(w.dir.Dot(self->dir)) > 1 - 1e-6) {
+                     why += "（開口の幅が壁 " + host + " の端を越えて、同じ線の隣の壁 " + w.wall +
+                            " にかかります。交点で分かれた壁は 1 枚ずつ開口を置きます、docs/410）";
+                     break;
+                   }
+               }
+             }
+             throw ApiError(why);
+           }
+           json result = said(idResult(*made));
+           result["host"] = *made;
+           result["face_normal"] = toJson(normal.XYZ());
+           if (!a.contains("host")) result["found_by_point"] = true;
+           return result;
          }
+         if (host.empty()) throw ApiError("give 'host'");
          const json& count = arg(a, "count");
          if (!count.is_number_integer()) throw ApiError("'count' must be an integer");
          return said(idResult(must(m.placeOpenings(text(a, "host"), direction(a, "face_normal", gp::DY()),
@@ -6148,8 +6465,101 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       name == "neighbor_height_at" || name == "north_height_at" || name == "compare_north_height" || name == "compare_neighbor_height" || name == "road_height_datum" || name == "road_height_table_values" || name == "measure_road_building_setback" || name == "compare_road_height_plane" || name == "check_frame" || name == "take_off" || name == "check_wall_quantity" || name == "list_wall_bays" || name == "check_foundation" || name == "check_foundation_supports" || name == "check_structure" || name == "structure_assist") {
     return E::Read;
   }
+  // docs/lanes/mcp-thick.md: reads that were left out above (so the AI's client asked before each), and the new
+  // read-backs.
+  static const std::set<std::string> reads = {
+      "roof_types", "roof_info", "stair_info", "room_at", "ventilation_calc", "list_types", "balcony_info",
+      "list_fitting_types", "layer_quantities", "opening_schedule", "room_schedule", "list_equipment", "fire_envelope",
+      "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
+      "site_info", "fire_spread_conditions", "list_devices", "get_section"};
+  if (reads.count(name)) return E::Read;
   if (isFileCommand(name)) return E::ExternalIo;
   return E::ModelWrite;
+}
+
+// docs/lanes/mcp-thick.md: for every command that writes the model, the command that reads back what it wrote
+// (shown in describe as 'read_back' and in the MCP tool's description). A writing command missing here fails
+// tests/test_mcp_thick.cpp. "set_drawing_pen" reads itself (given none of its keys, it says what the pen is).
+const std::map<std::string, std::string>& readBacks() {
+  static const std::map<std::string, std::string> table = {
+      // shapes, edits of shapes and their placement: the object as it is now
+      {"create_rectangle", "get_object"}, {"create_circle", "get_object"}, {"create_regular_polygon", "get_object"},
+      {"create_arc", "get_object"}, {"create_dimension", "get_object"}, {"create_guide", "get_object"},
+      {"create_text", "get_object"}, {"set_text", "get_object"}, {"create_polygon", "get_object"},
+      {"create_curve", "get_object"}, {"create_box", "get_object"}, {"extrude", "get_object"},
+      {"push_pull", "get_object"}, {"face_from_loop", "get_object"}, {"create_line", "get_object"},
+      {"split_face", "get_object"}, {"delete_faces", "get_object"}, {"fill_holes", "get_object"},
+      {"reverse_faces", "get_object"}, {"set_locked", "get_object"}, {"erase_edge", "get_object"},
+      {"move_vertices", "get_object"}, {"set_edges_hidden", "get_object"}, {"show_hidden_edges", "get_object"},
+      {"erase_line", "get_object"}, {"set_parameter", "get_object"}, {"offset", "get_object"}, {"move", "get_object"},
+      {"rotate", "get_object"}, {"scale", "get_object"}, {"copy_array", "list_objects"}, {"boolean", "get_object"},
+      {"revolve", "get_object"}, {"loft", "get_object"}, {"follow_me", "get_object"}, {"sweep", "get_object"},
+      {"sweep2", "get_object"}, {"edge_surface", "get_object"}, {"patch", "get_object"},
+      {"fillet_edges", "get_object"}, {"chamfer_edges", "get_object"}, {"fillet_corners", "get_object"},
+      {"fillet_lines", "get_object"}, {"shell", "get_object"}, {"group", "list_objects"}, {"ungroup", "list_objects"},
+      {"make_component", "get_object"}, {"set_definition_parameter", "placement_parameters"},
+      {"set_placement_parameter", "placement_parameters"}, {"clear_placement_parameters", "placement_parameters"},
+      {"make_unique", "get_object"}, {"mirror_placement", "get_object"}, {"set_component_axes", "get_object"},
+      {"rename", "get_object"}, {"set_tag", "get_object"}, {"set_tag_visible", "list_tags"}, {"delete", "list_objects"},
+      {"hide", "get_object"}, {"unhide_all", "list_objects"}, {"clear_guides", "list_objects"},
+      {"set_attribute", "get_object"}, {"set_follow", "get_object"}, {"align", "get_object"},
+      {"assign_levels", "get_object"}, {"attach_to_levels", "get_object"}, {"place_on_grid", "get_object"},
+      {"pin_to_grid", "get_object"}, {"unpin_from_grid", "get_object"}, {"copy_storey", "list_objects"},
+      {"create_grid", "get_object"}, {"set_grid", "get_object"}, {"set_section", "get_section"},
+      {"go_to_scene", "list_scenes"}, {"undo", "get_changes"}, {"redo", "get_changes"},
+      // materials
+      {"paint", "get_object"}, {"create_material", "list_materials"}, {"update_material", "list_materials"},
+      {"duplicate_material", "list_materials"}, {"delete_material", "list_materials"}, {"assign_material", "get_object"},
+      {"paint_faces", "material_at"}, {"clear_face_materials", "material_at"},
+      // building elements
+      {"create_wall", "get_object"}, {"set_wall_type", "get_object"}, {"mitre_wall_corners", "get_object"},
+      {"fit_walls_to_roof", "get_object"}, {"release_walls_from_roof", "get_object"}, {"set_insulation", "get_object"},
+      {"create_slab", "get_object"}, {"set_type_name", "list_types"}, {"change_type", "list_types"},
+      {"define_type", "list_types"}, {"remove_type", "list_types"},
+      {"create_roof", "roof_info"}, {"change_roof", "roof_info"}, {"set_roof_type", "roof_info"},
+      {"cut_roof_by_upper_storey", "roof_info"}, {"join_roofs", "roof_info"}, {"flash_roof", "roof_info"},
+      {"create_stair", "stair_info"}, {"change_stair", "stair_info"}, {"open_floor_for_stair", "stair_info"},
+      {"close_floor_for_stair", "stair_info"}, {"create_balcony", "balcony_info"}, {"change_balcony", "balcony_info"},
+      {"make_canopy", "get_object"}, {"change_canopy", "get_object"}, {"make_ceilings", "list_objects"},
+      {"create_member", "member_info"}, {"change_member", "member_info"}, {"place_members_on_grid", "list_objects"},
+      {"generate_frame", "check_frame"}, {"generate_foundation", "check_foundation"},
+      {"place_device", "list_devices"}, {"change_device", "list_devices"},
+      // openings
+      {"place_openings", "list_openings"}, {"set_opening_size", "list_openings"}, {"copy_opening", "list_openings"},
+      {"move_opening", "list_openings"}, {"delete_openings", "list_openings"}, {"point_opening_fitting", "list_openings"},
+      {"set_opening_fittings", "list_openings"}, {"change_opening_type", "list_openings"},
+      {"define_fitting_type", "list_fitting_types"}, {"remove_fitting_type", "list_fitting_types"},
+      {"set_opening_mark", "list_openings"}, {"set_opening_daylight", "list_openings"},
+      {"set_opening_veranda", "list_openings"}, {"set_opening_performance", "list_openings"},
+      {"set_opening_fire_equipment", "list_openings"}, {"apply_daylight_factors", "list_openings"},
+      // rooms
+      {"create_room", "list_rooms"}, {"set_room_finish", "room_schedule"}, {"set_room_daylight", "room_opening_inputs"},
+      {"set_room_ventilation", "room_opening_inputs"}, {"set_ventilation_calc", "ventilation_calc"},
+      // site
+      {"set_site_boundary", "site_info"}, {"set_site_road", "site_info"}, {"set_site_north", "site_info"},
+      {"set_site_zone", "site_info"}, {"set_site_ground", "site_info"}, {"set_ground_zones", "site_info"},
+      {"set_site_drainage", "site_info"}, {"set_energy_route", "site_info"}, {"set_vicinity_map", "site_info"},
+      {"set_fire_spread_conditions", "fire_spread_conditions"}, {"set_site_height_conditions", "site_height_conditions"},
+      {"set_height_study", "height_study"}, {"set_sun", "get_sun"}, {"set_levels", "get_levels"},
+      {"set_level_basement", "get_levels"},
+      // project's inputs for the permit documents
+      {"set_project_outline", "project_outline"}, {"confirm_permit_stage", "permit_checks"},
+      {"set_equipment", "list_equipment"}, {"set_structural_materials", "structural_material_table"},
+      {"set_foundation_ground", "foundation_ground_table"}, {"set_structural_specs", "structural_spec_table"},
+      {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},
+      {"set_fire_envelope", "fire_envelope"}, {"set_fire_compartment_boundary", "fire_compartment_review"},
+      {"set_fire_compartment_equipment", "fire_compartment_review"}, {"set_wall_calculation", "check_wall_quantity"},
+      {"set_construction_overrides", "get_construction_guide"},
+      // drawings
+      {"set_drawing_pen", "set_drawing_pen"}, {"set_detail_drawings", "detail_drawings"},
+      {"set_label_position", "drawing_labels"},
+  };
+  return table;
+}
+
+std::string readBackOf(const std::string& name) {
+  const auto it = readBacks().find(name);
+  return it == readBacks().end() ? std::string() : it->second;
 }
 
 struct Context {
@@ -6526,16 +6936,20 @@ std::string CommandApi::schemaJson() const {
   json list = json::array();
   for (const CommandDef& c : commands()) {
     if (isFileCommand(c.name) && !options_.allowFileCommands && !(c.name == "save_copy" && options_.allowSaveCopy)) continue;
-    list.push_back({{"name", c.name},
-                    {"description", c.description},
-                    {"input_schema", json::parse(c.schema)},
-                    {"effect", toString(builtinEffect(c.name))}});
+    json entry = {{"name", c.name},
+                  {"description", c.description},
+                  {"input_schema", json::parse(c.schema)},
+                  {"effect", toString(builtinEffect(c.name))}};
+    if (const std::string back = readBackOf(c.name); !back.empty()) entry["read_back"] = back;  // docs/lanes/mcp-thick.md
+    list.push_back(std::move(entry));
   }
   for (const Extension& e : extensions_) {
-    list.push_back({{"name", e.name},
-                    {"description", e.description},
-                    {"input_schema", json::parse(e.inputSchema)},
-                    {"effect", toString(e.effect)}});
+    json entry = {{"name", e.name},
+                  {"description", e.description},
+                  {"input_schema", json::parse(e.inputSchema)},
+                  {"effect", toString(e.effect)}};
+    if (const std::string back = readBackOf(e.name); !back.empty()) entry["read_back"] = back;
+    list.push_back(std::move(entry));
   }
   list.push_back({{"name", "preview"},
                   {"effect", "read"},
@@ -6577,6 +6991,10 @@ std::string CommandApi::schemaJson() const {
                       {"atomic", {{"type", "boolean"}}},
                       {"expected_revision", {{"type", "integer"}}}}},
                     {"required", {"commands"}}}}});
+  // docs/lanes/mcp-thick.md: what a batch / edit_each did reads back as the changes of the step (each step's own
+  // command has its read_back).
+  for (json& entry : list)
+    if (entry["name"] == "batch" || entry["name"] == "edit_each") entry["read_back"] = "get_changes";
   return list.dump();
 }
 

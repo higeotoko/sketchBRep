@@ -89,6 +89,7 @@ add_executable(sbr_core_tests
   test_tenkaizu.cpp  # A6-6 展開図 (docs/lanes/kanabakari.md)
   test_rules_struct.cpp
   test_smallfix.cpp  # A8-7, A2-6, A2-4 (docs/lanes/smallfix.md)
+  test_mcp_thick.cpp  # read-backs, place_openings at a point, list_devices (docs/lanes/mcp-thick.md)
   test_energy_shading_rooms.cpp
   test_example_f.cpp
   test_closing_faces.cpp
