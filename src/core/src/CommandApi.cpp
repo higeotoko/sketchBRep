@@ -477,7 +477,17 @@ json detailDrawingsReport(const doc::Document& document) {
   for (const auto& c : doc::kanabakariCandidates(document))
     candidates.push_back({{"id", c.wall}, {"name", c.wallName}, {"base", c.base}, {"length", c.length},
                           {"outward", {c.outward.X(), c.outward.Y()}}, {"through_window", c.throughWindow}});
-  return json{{"kanabakari", {{"enabled", d.kanabakari}, {"walls", d.kanabakariWalls}, {"cuts", cuts}, {"candidates", candidates}}}};
+  json rooms = json::array(), drawings = json::array();
+  for (const auto& r : doc::interiorElevationCandidates(document)) rooms.push_back({{"id", r.id}, {"name", r.name}, {"level", r.level}});
+  // The sheets' names without making the drawings (those are made with the set).
+  {
+    const auto all = doc::interiorElevationCandidates(document);
+    for (const auto& id : d.elevationRooms)
+      for (const auto& r : all)
+        if (r.id == id) drawings.push_back({{"room", r.id}, {"name", "展開図（" + r.name + "）"}});
+  }
+  return json{{"kanabakari", {{"enabled", d.kanabakari}, {"walls", d.kanabakariWalls}, {"cuts", cuts}, {"candidates", candidates}}},
+              {"interior_elevations", {{"rooms", d.elevationRooms}, {"drawings", drawings}, {"candidates", rooms}}}};
 }
 
 // 'openings' of an opening command on 'host': ids (text) or numbers from list_openings.
@@ -5885,10 +5895,13 @@ const std::vector<CommandDef>& commands() {
        "Which 矩計図 (the wall section from the foundation to the eaves, 1:30 or 1:50, after the elevations) the drawing set "
        "has, kept with the project (one undo step). 'kanabakari' false: none; true (default): drawn. 'kanabakari_walls': "
        "the ids of the walls to cut across, one 矩計図 each (straight walls made by create_wall; candidates from "
-       "detail_drawings); [] : one, through the outer wall the program picks. What is not given stays. Returns what "
+       "detail_drawings); [] : one, through the outer wall the program picks. 'elevation_rooms': the ids of the rooms "
+       "(markers) to draw a 展開図 of, one sheet each after the 矩計図 with the room's four walls a, b, c, d seen from "
+       "inside and its mark on the storey's plan; [] (default): none. What is not given stays. Returns what "
        "detail_drawings returns.",
        SCHEMA({"type": "object", "properties": {"kanabakari": {"type": "boolean"},
-               "kanabakari_walls": {"type": "array", "items": {"type": "string"}}}}),
+               "kanabakari_walls": {"type": "array", "items": {"type": "string"}},
+               "elevation_rooms": {"type": "array", "items": {"type": "string"}}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DetailDrawings d = doc::detailDrawingsOf(m.document());
          if (a.contains("kanabakari")) {
@@ -5903,6 +5916,14 @@ const std::vector<CommandDef>& commands() {
              d.kanabakariWalls.push_back(id.get<std::string>());
            }
          }
+         if (a.contains("elevation_rooms")) {
+           if (!a.at("elevation_rooms").is_array()) throw ApiError("'elevation_rooms': a list of room ids");
+           d.elevationRooms.clear();
+           for (const auto& id : a.at("elevation_rooms")) {
+             if (!id.is_string()) throw ApiError("'elevation_rooms': a list of room ids");
+             d.elevationRooms.push_back(id.get<std::string>());
+           }
+         }
          if (!(d == doc::detailDrawingsOf(m.document()))) must(m.setDetailDrawings(d));
          return detailDrawingsReport(m.document());
        }},
@@ -5910,7 +5931,8 @@ const std::vector<CommandDef>& commands() {
        "The 矩計図 of the drawing set as it will be drawn: 'kanabakari' {enabled, walls (those asked for; empty: the "
        "program picks), cuts [{wall, name, point [x, y] on the wall's line, outward [x, y], chosen, through_window}], "
        "candidates [{id, name, base (its foot, z), length, outward [x, y], through_window}] (the outer walls, the program's "
-       "pick first)}. Read only; set_detail_drawings changes it.",
+       "pick first)}; 'interior_elevations' {rooms (those asked for), drawings [{room, name}], candidates [{id, name, "
+       "level}] (the rooms a 展開図 can be asked of)}. Read only; set_detail_drawings changes it.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return detailDrawingsReport(m.document()); }},
       {"set_label_position",

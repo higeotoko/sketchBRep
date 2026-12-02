@@ -6947,6 +6947,8 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   // A6-6 (docs/lanes/kanabakari.md): the 矩計図 after the elevations, at 1:30 or 1:50, its build-ups beside it.
   for (auto& k : kanabakariDrawings(document, spec.paper))
     planned.push_back({k.name, std::nullopt, std::nullopt, {k.table}, std::move(k.view), k.scale});
+  for (auto& e : interiorElevationDrawings(document, spec.paper))  // the 展開図 of the rooms asked for
+    planned.push_back({e.name, std::nullopt, std::nullopt, {e.table}, std::move(e.view), e.scale});
   // The first planned is the lowest storey's plan.
   for (int which : {0, 1, 2, 3, 4, 6, 14, 16, 7, 12, 13, 15, 8, 9, 11}) {  // A2-6: 16 換気能力の計算書 after the ventilation paths  // docs/358: 柱頭柱脚金物算定表 after 存在壁量の算定  // docs/338: the ventilation paths after daylight / ventilation  // docs/332: 耐力壁仕様一覧 and 存在壁量の算定 after the wall quantity  // docs/210: and the energy specification when given  // docs/208: and the wall quantity forms when there is a calculation  // docs/207: and daylight / ventilation when rooms have a kind
     draw::Table table = scheduleTable(document, which);
@@ -7319,6 +7321,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       // The drawing's own name in its caption; the sheet's (with its tables) in the title block.
       draw::View v = *view;
       v.spec.title = p.view->title;
+      markInteriorElevations(document, v);  // A6-6 (docs/lanes/kanabakari.md): the 展開記号 on the storeys' plans
       if (planned[pi].groundTableApart) v.siteGroundTable.reset();
       return v;
     };
@@ -7463,6 +7466,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       if (view) {
         draw::View named = *view;
         named.spec.title = p->view->title;
+        markInteriorElevations(document, named);  // A6-6 (docs/lanes/kanabakari.md), as when laid out the first time
         if (p->groundTableApart) named.siteGroundTable.reset();  // docs/378
         if (viewSpec.kind == draw::ViewKind::Plan) northOf[i] = view->trueNorth;
         // docs/145: a section names the plan sheets it is marked on (where it is cut). docs/355: the floor plans

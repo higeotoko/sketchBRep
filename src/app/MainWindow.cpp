@@ -1514,7 +1514,7 @@ void MainWindow::buildMenus() {
   }
   file->addAction(tr("図面のペン（断熱ライン）..."), this, &MainWindow::showDrawingPenDialog)
       ->setObjectName(QStringLiteral("drawingPenAction"));  // A6-2 (docs/lanes/drawsmall.md)
-  file->addAction(tr("矩計図の設定..."), this, &MainWindow::showDetailDrawingsDialog)
+  file->addAction(tr("矩計図・展開図の設定..."), this, &MainWindow::showDetailDrawingsDialog)
       ->setObjectName(QStringLiteral("detailDrawingsAction"));  // A6-6 (docs/lanes/kanabakari.md)
   file->addAction(tr("DWG 変換ソフトの設定..."), this, &MainWindow::configureDwgConverter);
   file->addSeparator();

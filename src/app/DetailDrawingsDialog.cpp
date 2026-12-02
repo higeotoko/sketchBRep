@@ -1,7 +1,8 @@
 // A6-6 (docs/lanes/kanabakari.md): 矩計図・展開図の設定 on the screen. Which outer walls the 矩計図 of the drawing set are
 // cut across: the outer walls listed (the one the program picks by itself first), ticked ones get one 矩計図 each; none
 // ticked: the program's pick. A row clicked shows that wall selected in the 3D view; walls selected in the view before
-// the window is opened come ticked. OK keeps it with the project (Modeler::setDetailDrawings, one undo step).
+// the window is opened come ticked. Under it the rooms: ticked ones get a 展開図 each (their four walls a, b, c, d); none
+// ticked: none. OK keeps it with the project (Modeler::setDetailDrawings, one undo step).
 #include "MainWindow.h"
 
 #include <QCheckBox>
@@ -30,7 +31,7 @@ void MainWindow::showDetailDrawingsDialog() {
 
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("detailDrawingsDialog"));
-  dialog.setWindowTitle(tr("矩計図の設定"));
+  dialog.setWindowTitle(tr("矩計図・展開図の設定"));
   auto* layout = new QVBoxLayout(&dialog);
   auto* head = new QLabel(tr("矩計図は、外壁を基礎から軒まで切った断面です（図面一式で立面図の次。1/30 か 1/50）。高さ・天井高・窓の腰高と内法高・"
                              "軒の出・屋根勾配と、壁・床・屋根の層と室の仕上げを、モデルの値で描きます。"));
@@ -76,21 +77,43 @@ void MainWindow::showDetailDrawingsDialog() {
     item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
     item->setCheckState(ticked(c.wall) ? Qt::Checked : Qt::Unchecked);
   }
+  // 展開図: the rooms. Ticked: the rooms kept with the project; with none kept, the rooms (markers) selected in the view.
+  auto* roomsHead = new QLabel(tr("展開図（室の中から四方の壁 a・b・c・d を見た図。矩計図の次。1/30 か 1/50）を描く室にチェックを付けます。"
+                                  "チェックした室ごとに 1 枚で、その階の平面図に展開記号（○に a・b・c・d）が付きます。チェックが無ければ描きません。"));
+  roomsHead->setWordWrap(true);
+  layout->addWidget(roomsHead);
+  auto* roomList = new QListWidget(&dialog);
+  roomList->setObjectName(QStringLiteral("detailElevationRooms"));
+  roomList->setMinimumHeight(140);
+  layout->addWidget(roomList);
+  const bool roomsFromSelection = now.elevationRooms.empty();
+  for (const doc::InteriorElevationRoom& r : doc::interiorElevationCandidates(document)) {
+    const QString name = QString::fromStdString(r.name.empty() ? r.id : r.name);
+    auto* item = new QListWidgetItem(r.level.empty() ? name : tr("%1　%2").arg(name, QString::fromStdString(r.level)), roomList);
+    item->setData(Qt::UserRole, QString::fromStdString(r.id));
+    item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+    const auto& from = roomsFromSelection ? selected : now.elevationRooms;
+    item->setCheckState(std::find(from.begin(), from.end(), r.id) != from.end() ? Qt::Checked : Qt::Unchecked);
+  }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
   layout->addWidget(buttons);
 
-  // The walls ticked: those kept before stay in their order, newly ticked ones after them in the list's order.
-  const auto chosen = [&] {
+  // What is ticked in a list: those kept before stay in their order, newly ticked ones after them in the list's order.
+  const auto tickedIn = [](const QListWidget* of, const std::vector<doc::ObjectId>& before) {
     std::vector<doc::ObjectId> tickedNow;
-    for (int i = 0; i < list->count(); ++i)
-      if (list->item(i)->checkState() == Qt::Checked) tickedNow.push_back(list->item(i)->data(Qt::UserRole).toString().toStdString());
+    for (int i = 0; i < of->count(); ++i)
+      if (of->item(i)->checkState() == Qt::Checked) tickedNow.push_back(of->item(i)->data(Qt::UserRole).toString().toStdString());
     std::vector<doc::ObjectId> out;
-    for (const auto& id : now.kanabakariWalls)
+    for (const auto& id : before)
       if (std::find(tickedNow.begin(), tickedNow.end(), id) != tickedNow.end()) out.push_back(id);
     for (const auto& id : tickedNow)
       if (std::find(out.begin(), out.end(), id) == out.end()) out.push_back(id);
     return out;
   };
+  const auto chosen = [&] { return tickedIn(list, now.kanabakariWalls); };
+  QObject::connect(roomList, &QListWidget::currentItemChanged, &dialog, [&](QListWidgetItem* item) {
+    if (item) setSelection({item->data(Qt::UserRole).toString().toStdString()});
+  });
   const auto refresh = [&] {
     list->setEnabled(on->isChecked());
     const auto walls = chosen();
@@ -118,6 +141,7 @@ void MainWindow::showDetailDrawingsDialog() {
   doc::DetailDrawings asked = now;
   asked.kanabakari = on->isChecked();
   asked.kanabakariWalls = chosen();
+  asked.elevationRooms = tickedIn(roomList, now.elevationRooms);
   if (asked == now) return;
   const Status done = modeler_.setDetailDrawings(asked);
   if (!done) {
@@ -125,7 +149,8 @@ void MainWindow::showDetailDrawingsDialog() {
     return;
   }
   const auto count = doc::kanabakariCuts(modeler_.document()).size();
-  setStatus(count == 0 ? tr("矩計図：図面一式に入れません") : tr("矩計図：%1 枚（図面一式の立面図の次）").arg(count));
+  setStatus((count == 0 ? tr("矩計図：図面一式に入れません") : tr("矩計図：%1 枚（図面一式の立面図の次）").arg(count)) +
+            tr("　展開図：%1 枚").arg(asked.elevationRooms.size()));
 }
 
 }  // namespace sbr::app

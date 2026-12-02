@@ -84,6 +84,7 @@ add_executable(sbr_core_tests
   test_ventilation_calc.cpp
   test_drawsmall.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
   test_kanabakari.cpp  # A6-6 (docs/lanes/kanabakari.md)
+  test_tenkaizu.cpp  # A6-6 展開図 (docs/lanes/kanabakari.md)
   test_rules_struct.cpp
   test_energy_shading_rooms.cpp
   test_example_f.cpp

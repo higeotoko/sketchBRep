@@ -735,6 +735,9 @@ DetailDrawings detailDrawingsOf(const Document& document) {
   if (j.contains("kanabakari_walls") && j.at("kanabakari_walls").is_array())
     for (const auto& id : j.at("kanabakari_walls"))
       if (id.is_string()) out.kanabakariWalls.push_back(id.get<std::string>());
+  if (j.contains("elevation_rooms") && j.at("elevation_rooms").is_array())
+    for (const auto& id : j.at("elevation_rooms"))
+      if (id.is_string()) out.elevationRooms.push_back(id.get<std::string>());
   return out;
 }
 
@@ -742,6 +745,7 @@ std::string detailDrawingsJson(const DetailDrawings& drawings) {
   json j = json::object();
   if (!drawings.kanabakari) j["kanabakari"] = false;
   if (!drawings.kanabakariWalls.empty()) j["kanabakari_walls"] = drawings.kanabakariWalls;
+  if (!drawings.elevationRooms.empty()) j["elevation_rooms"] = drawings.elevationRooms;
   return j.dump();
 }
 
@@ -753,6 +757,9 @@ std::string detailDrawingsProblem(const Document& document, const DetailDrawings
     if (!Modeler::wallReferenceLine(document, *o)) return "矩計図：壁ツールで作ったまっすぐな壁を選んでください: " + (o->name.empty() ? id : o->name);
     if (!seen.insert(id).second) return "矩計図：同じ壁が 2 回あります: " + (o->name.empty() ? id : o->name);
   }
+  // The rooms kept before are not asked again (a room deleted since is left out when the drawings are made).
+  const std::vector<ObjectId> before = detailDrawingsOf(document).elevationRooms;
+  if (drawings.elevationRooms != before) return interiorElevationProblem(document, drawings.elevationRooms);
   return {};
 }
 

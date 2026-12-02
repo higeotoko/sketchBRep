@@ -30,8 +30,10 @@ struct DetailDrawings {
   // program picks (kanabakariCuts).
   bool kanabakari = true;
   std::vector<ObjectId> kanabakariWalls;
+  // 展開図: one sheet (its four walls a, b, c, d) for each room named (the rooms' markers); empty: none.
+  std::vector<ObjectId> elevationRooms;
   bool operator==(const DetailDrawings& o) const {
-    return kanabakari == o.kanabakari && kanabakariWalls == o.kanabakariWalls;
+    return kanabakari == o.kanabakari && kanabakariWalls == o.kanabakariWalls && elevationRooms == o.elevationRooms;
   }
 };
 DetailDrawings detailDrawingsOf(const Document& document);
@@ -74,5 +76,33 @@ struct KanabakariDrawing {
 // it the parts' layers (the walls', floors' and roof's types), insulation and the rooms' finishes. Every figure is the
 // model's; what the model does not have is 未入力 or left out, never assumed.
 std::vector<KanabakariDrawing> kanabakariDrawings(const Document& document, const std::string& paper = "A3");
+
+// 展開図 (InteriorElevations.cpp). The rooms one can be asked for: the rooms with a marker that walls close.
+struct InteriorElevationRoom {
+  ObjectId id;
+  std::string name;
+  std::string level;  // the storey's floor level's name ("" when the model has none there)
+};
+std::vector<InteriorElevationRoom> interiorElevationCandidates(const Document& document);
+// Why `rooms` cannot be kept (not such a room, a room twice), or "".
+std::string interiorElevationProblem(const Document& document, const std::vector<ObjectId>& rooms);
+
+struct InteriorElevationDrawing {
+  std::string name;      // 展開図（居間）; with the level, then a number, when two rooms asked for are named alike
+  ObjectId room;
+  std::string roomName;
+  draw::View view;       // the four views a, b over c, d, made for `scale`
+  draw::Table table;     // 仕上げ・開口部
+  double scale = 50.0;   // 30 when the drawing with its table fits `paper` at 1:30, else 50
+};
+// The 展開図 of the set, one for each room asked for (those still rooms of the model), in the order asked: the model
+// cut through the room's marker and seen each of the four ways (a: looking at the plan's top, b: its right, c: its
+// bottom, d: its left) as far as the room's far wall face, with the room's width, the ceiling height and the sizes and
+// sills of the openings in the walls faced; beside it the finishes, the room's size and the openings. Every figure is
+// the model's; what the model does not have is 未入力.
+std::vector<InteriorElevationDrawing> interiorElevationDrawings(const Document& document, const std::string& paper = "A3");
+// The 展開記号 (a circle with a, b, c, d round it) of the rooms asked for on a storey's plan (a view titled
+// "… 平面図"; any other view is left as it is).
+void markInteriorElevations(const Document& document, draw::View& plan);
 
 }  // namespace sbr::doc

@@ -139,6 +139,73 @@ class KanabakariGui : public QObject {
     QVERIFY(m.undo());
     QCOMPARE(doc::kanabakariDrawings(m.document()).size(), std::size_t(1));
   }
+
+  // 展開図: the rooms listed under the walls; the room selected in the view comes ticked, a row clicked selects its
+  // room, OK keeps it (one undo step) and the set has the room's 展開図.
+  void roomsChosenOnTheScreen() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    makeHouse(m);
+    api::CommandApi api{m};
+    const auto room = [&](double x, const char* name) {
+      const json r = json::parse(api.execute(json{{"command", "create_room"}, {"args", {{"at", {x, 2000}}, {"base", 500}, {"name", name}}}}.dump()));
+      return r.value("ok", false) ? r["result"]["id"].get<std::string>() : std::string();
+    };
+    json::parse(api.execute(json{{"command", "create_wall"},
+                                 {"args", {{"points", {{3000, 0}, {3000, 4000}}}, {"thickness", 100}, {"height", 2700}, {"base", 500}}}}.dump()));
+    const std::string living = room(1500, "居間"), kitchen = room(4500, "台所");
+    QVERIFY(!living.empty() && !kitchen.empty());
+    QVERIFY(doc::interiorElevationDrawings(m.document()).empty());
+    auto* action = w.findChild<QAction*>(QStringLiteral("detailDrawingsAction"));
+    QVERIFY(action);
+    w.setSelection({kitchen});
+    const auto steps = m.history().undoCount();
+    bool seen = false;
+    std::vector<doc::ObjectId> selectedOnClick;
+    QTimer poll;
+    poll.setInterval(20);
+    connect(&poll, &QTimer::timeout, &w, [&] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog || dialog->objectName() != QStringLiteral("detailDrawingsDialog")) return;
+      poll.stop();
+      auto* rooms = dialog->findChild<QListWidget*>(QStringLiteral("detailElevationRooms"));
+      auto* walls = dialog->findChild<QListWidget*>(QStringLiteral("detailKanabakariWalls"));
+      auto* buttons = dialog->findChild<QDialogButtonBox*>();
+      if (!rooms || !walls || !buttons || rooms->count() != 2) {
+        dialog->reject();
+        return;
+      }
+      seen = true;
+      for (int i = 0; i < walls->count(); ++i) seen = seen && walls->item(i)->checkState() == Qt::Unchecked;
+      for (int i = 0; i < rooms->count(); ++i) {
+        const bool isKitchen = rooms->item(i)->data(Qt::UserRole).toString().toStdString() == kitchen;
+        seen = seen && (rooms->item(i)->checkState() == Qt::Checked) == isKitchen;
+        seen = seen && rooms->item(i)->text().contains(QStringLiteral("1FL"));
+        if (!isKitchen) {
+          rooms->setCurrentRow(i);
+          selectedOnClick = w.selection();
+          rooms->item(i)->setCheckState(Qt::Checked);
+        }
+      }
+      buttons->button(QDialogButtonBox::Ok)->click();
+    });
+    poll.start();
+    action->trigger();
+    QVERIFY(seen);
+    QCOMPARE(selectedOnClick, (std::vector<doc::ObjectId>{living}));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    const auto asked = doc::detailDrawingsOf(m.document());
+    QCOMPARE(asked.elevationRooms.size(), std::size_t(2));
+    QVERIFY(asked.kanabakariWalls.empty());
+    const auto set = doc::drawingSet(m.document(), {});
+    QVERIFY(set.ok());
+    QCOMPARE(std::count(set->names.begin(), set->names.end(), std::string("展開図（居間）")), 1);
+    QCOMPARE(std::count(set->names.begin(), set->names.end(), std::string("展開図（台所）")), 1);
+    QVERIFY(m.undo());
+    QVERIFY(doc::detailDrawingsOf(m.document()).elevationRooms.empty());
+  }
 };
 
 QTEST_MAIN(KanabakariGui)

@@ -79,3 +79,81 @@ BIM の枠（docs/90）で満たす約束：**B-05**（図は部品から自動�
 | 部位の名前（屋根・外壁・床・天井・基礎）の引出線 | 表の行と同じ名前 |
 | 表「各部の構成・仕上げ」 | 種類の層（WallTypes・床の種類・屋根の種類）、断熱（`insulationText`）、構造の仕様の屋根ふき材、室の仕上げ |
 
+### 段階 2：展開図
+
+- `src/core/src/InteriorElevations.cpp`（新しいファイル。宣言は `SectionDetails.h`）
+  - `interiorElevationCandidates`（選べる室：壁で囲まれた、室の印のある室）、`interiorElevationProblem`、`interiorElevationDrawings`（図と表）、`markInteriorElevations`（平面図の展開記号）。
+  - `DetailDrawings::elevationRooms`（案件の `detail_drawings.elevation_rooms`）。
+- AI のコマンド：`set_detail_drawings` に `elevation_rooms`、`detail_drawings` の返事に `interior_elevations` {rooms, drawings, candidates}。
+- 図面一式：矩計図の次に 2 行。平面図を作る 2 か所に `markInteriorElevations` を 1 行ずつ（選んだ室が無ければ何もしない）。
+- 画面：同じ窓を「ファイル › 矩計図・展開図の設定...」にして、下に室の一覧（室名・階）。チェックした室ごとに 1 枚。行を選ぶと 3D でその室の印が選ばれる。先に室の印を選んでから開くと、チェックが付いている。
+- ヘルプ `06_drawings.md` に「展開図」。
+
+図に出る物（全部モデルの値）：
+
+| 図の物 | 元 |
+|---|---|
+| 4 面（a・b・c・d）の絵：両脇の壁・床・天井の切り口、向こうの壁の開口の縁 | モデルの B-rep を室の印の所で切って、その向きに向こうの壁の面まで見た断面 |
+| 室の幅（各面の下） | 室の内法の外形（面積表の「内法」と同じ拾い方。取れない時は壁芯で、表にそう書く） |
+| CH=（各面の右） | その室の天井（無ければ室の仕上げの天井高）。どちらも無ければ書かず、壁の上端まで描く（表に「未入力」） |
+| 開口の幅・高さ・床からの高さ | その面の壁の開口（`openingsIn`） |
+| 面の名前「居間　a」 | 室名と向き |
+| 表「仕上げ・開口部」 | 室の仕上げ（床・壁・天井）、天井高、室の大きさ、面ごとの開口 |
+| 平面図の展開記号 | 選んだ室の印のそば（室の中で、字に重ならない所を探す） |
+
+## 確かめ
+
+### 計算テスト済み
+
+- 新しいテスト `tests/test_kanabakari.cpp`（4 本）：
+  - `Kanabakari.DrawnFromTheModelThroughTheWallTheProgramPicks`：2 階建て（GL 0・1FL 500・2FL 3300、南に窓、切妻 4 寸・軒の出 600、居間・寝室）で、何も選ばないと 1 階の南の壁を窓の位置（x=1820）で切る。寸法の鎖 500・2,800・2,600、「軒高 5,900」、「最高の高さ」（屋根の棟の高さと同じ）、室名、CH=2,400／2,350、腰高 900・内法高 1,100 が各階に 1 つ、屋根勾配 4/10、軒の出（寸法線の長さと字と表が同じ値、450〜600 の間）。図の物は全部、帯の中。表：屋根勾配 4/10、外壁（2FL）の種類と層、外壁（1FL）は「上の階の外壁と同じ」、床（2FL）の種類 F2 と層、床（1FL）は「層の入力なし（厚さ 150）」、室の仕上げ 3 行と天井高。基礎の行は無い（基礎が無いので）。
+  - `Kanabakari.InTheDrawingSetAfterTheElevations`：図面一式で「西立面図」の次、A3、はみ出さない、1/30 か 1/50、`checkSheet`（字の重なり・線が字を通る）の指摘 0、図面リストに載る。
+  - `Kanabakari.TheWallsAskedForAreKeptWithTheProject`：`detail_drawings` の候補は外壁 8 枚（間仕切りは無い）で先頭が南の壁。東・北を選ぶと「矩計図 1」「矩計図 2」、妻側は図に勾配を書かず表に「妻側」、窓の無い北の壁は間仕切りを避けて切る。保存して読み直しても残る。切ると 0 枚、元に戻す 2 回で元どおり。壁でない物・同じ壁 2 回・無い ID は断って何も変えない。選んだ壁を消すと、その矩計図だけ無くなる。
+  - `KanabakariBare.WithoutGroundRoofOrRooms`：空のモデルは 0 枚。壁 4 枚だけ（GL なし・屋根なし・室なし・層なし）だと 1 枚出て、軒高・最高の高さ・CH は書かれず、表に「この断面に屋根がありません」「層の入力なし」、注記に地盤面が無い事。
+- 新しいテスト `tests/test_tenkaizu.cpp`（4 本）：
+  - `Tenkaizu.NoneUntilARoomIsNamed`：何も選ばないと展開図は 0 枚、平面図に記号なし、候補は室 3 つ。
+  - `Tenkaizu.TheFourWallsOfTheRoomFromTheModel`：居間を選ぶと「展開図（居間）」。面の名前 4 つ、CH=2,400 が 4 つ、幅の寸法が室の内法（面積表の外形と同じ値）で a・c と b・d に 2 つずつ、窓（c：1,650・1,100・900）と戸（b：800・2,000）の寸法が 1 つずつ。表：室名「居間（1FL）」、仕上げ、天井高 2,400、大きさ、a・d は「なし」、b・c は開口の大きさ。
+  - `Tenkaizu.InTheDrawingSetWithItsMarkOnThePlan`：図面一式で「矩計図」の次に「展開図（居間）」「展開図（寝室）」、A3、はみ出さない、`checkSheet` の指摘 0。天井も天井高も無い寝室は CH を書かず、表に「未入力」。1FL・2FL の平面図に a・b・c・d が 1 つずつ（`checkSheet` の指摘 0）。居間だけにすると 2FL の平面図に記号は無い。
+  - `Tenkaizu.TheRoomsAskedForAreKeptWithTheProject`：選んだ順に並ぶ。矩計図の設定は変わらない。保存・読み直し、元に戻す・やり直し。室でない物・同じ室 2 回は断る。室を消すとその展開図だけ無くなる。
+- コア全件（Windows、このPC）：**1091 本中 1083 パス・8 スキップ・落ち 0**（段階 2 の後）。
+- 既存の図が変わっていない事：golden（`GoldenSheets`）で確かめた。段階 1 で取り直した golden の差は、(1) 新しいシート「矩計図」（A-11、1/30）が 1 枚増えた、(2) その後ろの 15 枚の図番が 1 つずつ後ろへ（A-11→A-12 … A-25→A-26。中身は同じ）、(3) 図面リストに 1 行（線 1 本・字 4 つ）。**ほかのシートの線・字・範囲は 1 つも変わっていない**（取り直した JSON を前の版とシートごとに比べた）。段階 2 は golden の変化なし（室を選ばなければ何も出ないので）。
+
+### GUI 自動確認済み
+
+- 新しい GUI テスト `tests/test_kanabakari_gui.cpp`（別の実行ファイル `sbr_kanabakari_gui_tests`、ctest 名 `gui_kanabakari`）2 本パス（このPCの実表示、終了コード 0、JUnit XML で failures 0）：
+  - `wallsChosenOnTheScreen`：「ファイル › 矩計図・展開図の設定...」。3D で選んでおいた壁にチェックが付いて開く（案内は「計 1 枚」）。別の行を選ぶと 3D でその壁が選ばれ、チェックすると「計 2 枚」。OK で 1 回の元に戻す、図面一式に「矩計図 1」「矩計図 2」。「図面一式に入れる」を外すと一覧が使えなくなり、0 枚。元に戻すで 1 枚。
+  - `roomsChosenOnTheScreen`：3D で選んでおいた室（台所）にチェックが付いて開く（壁のチェックは無し）。居間の行を選ぶと 3D で居間の印が選ばれる。チェックして OK → 1 回の元に戻す、図面一式に「展開図（居間）」「展開図（台所）」。元に戻すで 0。
+- 絵を目で見た（テストの書き出しを描いた画像）：矩計図（2 階建て、1/50、A3）で、断面の左に高さの鎖・軒高・最高の高さ、室名・CH・腰高・内法高、軒の出、屋根勾配、右に表。展開図（居間、1/50、A3）で、a・b の下に c・d、戸と窓の寸法、右に表。平面図の居間に展開記号。字の重なりは無かった。
+
+### レーンの CI
+
+- 段階 1：run 46838603707（`lane/kanabakari`、コミット `c6d7ff3` の push）linux **success**：1114 本中 1114 パス・0 失敗（`gui_kanabakari` もパス。windows は skipped、いつもどおり）。
+- 段階 2：下の「CI の結果（段階 2）」。
+
+### Windows 実機確認（人の操作）
+
+- まだ。見てほしい所：(1)「矩計図・展開図の設定」の一覧の言葉（階・面・長さ）で壁が分かるか、(2) 矩計図の 1/50 の字の大きさ、(3) 展開記号の位置。
+
+## 残り
+
+- **矩計図の切断位置の記号が平面図に無い**（どこで切ったかは表の注記に壁の名前で書いている）。断面図の A-A のような記号を付けるには、平面図の切断記号（docs/132）に種類を足す。
+- **2 階建てを A3 に 1/30 では収まらない**ので 1/50 になる。1/30 にしたい時は、表を別シートにする・用紙を A2 にする、の選び方が要る。
+- **屋根の層**：レーン rooflayers の「屋根の種類の層」が入れば、`layerUsage` のまま表に出る（マージ後に、屋根の行に層が並ぶ事をテストに足す）。**天井断熱・桁上断熱**（`ceilingInsulationLayer`）の行はまだ無い。
+- 層の境の線は断面図と同じ描き方のまま（1/50 では細かい層は見分けにくい）。rooflayers の `ViewSpec::layerLineWidth` が入れば、矩計図にも使える。
+- 矩計図の基礎は切り口と天端の印・種別だけ（寸法は基礎の断面詳細図）。
+- 展開図：建具の姿（框・引き違いの線）は、モデルの開口の縁だけ。巾木・回り縁・造作は無い。L 字の室は、室の印の所で切った 4 面（奥の壁は見えるが、手前の出っ張りの裏は別の面が要る）。
+- 展開図の既定は 0 枚。「居室は全部」などの一括の選び方は画面に無い（一覧でチェックする）。
+- docs/06（AI のコマンド一覧）への追記、例題での見え方、ZIP は本体の仕事。
+
+## マージの注意
+
+- 新しいファイル：`src/core/src/SectionDetails.cpp`・`InteriorElevations.cpp`・`include/sbr/doc/SectionDetails.h`、`src/app/DetailDrawingsDialog.cpp`、`tests/test_kanabakari.cpp`・`test_tenkaizu.cpp`・`test_kanabakari_gui.cpp`、この記録。
+- 中心のファイルの変更（どれも小さい）：
+  - `Schedules.cpp`：include 1 行、`drawingSet` の立面図の後に 5 行（矩計図・展開図）、平面図を作る 2 か所に `markInteriorElevations` 1 行ずつ。**`Drawing.cpp`・`DrawingSheet.cpp` はさわっていない。**
+  - `CommandApi.cpp`：include 1 行、`detailDrawingsReport`、コマンド 2 つ（`set_detail_drawings`・`detail_drawings`）と読み取りの一覧に 1 語。
+  - `Modeler.h`・`Modeler.cpp`：`setDetailDrawings`。
+  - `MainWindow.h`・`MainWindow.cpp`：宣言 1 行、ファイルメニューに 2 行。`src/app/CMakeLists.txt`・`src/core/CMakeLists.txt`・`tests/CMakeLists.txt`：一覧に 1 行ずつ（GUI テストは 5 行のかたまり）。
+  - `docs/90_bim_operation_framework.md`：§3 の表に 1 行。`src/app/help/06_drawings.md`：末尾に 2 節。
+- **golden（`tests/data/golden_sheets.json`）を取り直してコミットしてある**（レーンの CI を緑にするため。drawsmall・energy2 と同じやり方）。ほかのレーンとぶつかったら、マージ後に `SBR_UPDATE_GOLDEN=1` で取り直せばよい。このレーンの分の差は「矩計図が A-11 に 1 枚増える・後ろの図番が 1 つずれる・図面リストに 1 行」だけ。
+- **図面一式の図番がずれる**：矩計図が立面図の次に入るので、例題 E・F の図番も 1 つずつ後ろへ動く（図の中身は同じ）。図番を数字で決め打ちしているテスト・記録・例題の台本があれば直す（このレーンのコア全件では、golden 以外に落ちは無かった）。
+- 例題 F のように大きいモデルでは、矩計図 1 枚ぶん図面一式の時間が増える（断面 1 つ＋尺度の試しでもう 1 回）。展開図は室ごとに断面 4 つ（尺度の試しで最大 8 つ）。sbr_mcp の待ち時間（15 分）の中だが、例題で時間を見てほしい。
