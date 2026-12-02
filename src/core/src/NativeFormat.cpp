@@ -1179,6 +1179,8 @@ std::string serializeDocument(const Document& document) {
       {"definitions", definitions},
       {"objects", objects},
   };
+  // A6-2 (docs/lanes/drawsmall.md): the drawings' pens, only when the person set some (other files stay as they were).
+  if (s.drawingStyle != "{}") root["drawingStyle"] = s.drawingStyle;
   if (s.siteNorth) {
     root["siteNorth"] = {{"angle", s.siteNorth->angle}, {"source", s.siteNorth->source},
                          {"checkedOn", s.siteNorth->checkedOn}};
@@ -1391,6 +1393,11 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("interiorMaterials").get<std::string>();
       if (!json::parse(value, nullptr, false).is_array()) throw std::runtime_error("interiorMaterials: not an array");
       s.interiorMaterials = value;
+    }
+    if (root.contains("drawingStyle")) {  // A6-2 (docs/lanes/drawsmall.md)
+      const auto value = root.at("drawingStyle").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("drawingStyle: not an object");
+      s.drawingStyle = value;
     }
     if (root.contains("jointProducts")) {  // docs/382
       const auto value = root.at("jointProducts").get<std::string>();

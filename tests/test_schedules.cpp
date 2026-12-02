@@ -4145,8 +4145,10 @@ TEST_F(Schedules, InsulationPlansMarkTheWallsWithInsulation) {
   const auto before = sbr::draw::makeView(modeler.document(), plain);
   const auto after = sbr::draw::makeView(modeler.document(), marked);
   ASSERT_TRUE(before && after);
-  const auto polylines = [](const sbr::draw::View& v) {
-    return std::count_if(v.items.begin(), v.items.end(), [](const sbr::draw::Item& i) { return i.kind == sbr::draw::Item::Kind::Polyline; });
+  const auto polylines = [](const sbr::draw::View& v) {  // the marks (not the 断熱ライン, docs/lanes/drawsmall.md)
+    return std::count_if(v.items.begin(), v.items.end(), [](const sbr::draw::Item& i) {
+      return i.kind == sbr::draw::Item::Kind::Polyline && i.pen != sbr::draw::Pen::Insulation;
+    });
   };
   EXPECT_EQ(polylines(*after), polylines(*before) + 5);
   const auto& notes = after->calculationNotes;
@@ -4242,8 +4244,10 @@ TEST_F(Schedules, InsulationSectionsMarkWallsAndFloors) {
   const auto has = [](const std::vector<std::string>& list, const std::string& name) {
     return std::find(list.begin(), list.end(), name) != list.end();
   };
-  const auto polylines = [](const sbr::draw::View& v) {
-    return std::count_if(v.items.begin(), v.items.end(), [](const sbr::draw::Item& i) { return i.kind == sbr::draw::Item::Kind::Polyline; });
+  const auto polylines = [](const sbr::draw::View& v) {  // the marks (not the 断熱ライン, docs/lanes/drawsmall.md)
+    return std::count_if(v.items.begin(), v.items.end(), [](const sbr::draw::Item& i) {
+      return i.kind == sbr::draw::Item::Kind::Polyline && i.pen != sbr::draw::Pen::Insulation;
+    });
   };
   // Marks added by `insulation` on a section through x, looking west.
   const auto marks = [&](double x, std::vector<std::string>* notes = nullptr) {
@@ -4386,6 +4390,7 @@ TEST_F(Schedules, InsulationZigzagsFollowTheScale) {
     double best = 0.0;
     for (const auto& i : view->items) {
       if (i.kind != sbr::draw::Item::Kind::Polyline || i.points.size() < 3) continue;
+      if (i.pen == sbr::draw::Pen::Insulation) continue;  // the 断熱ライン (docs/lanes/drawsmall.md), not a mark
       const double d = i.points.front().Distance(i.points.back());
       if (d > best) {
         best = d;

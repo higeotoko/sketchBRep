@@ -18,6 +18,7 @@
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
+#include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
 #include "sbr/doc/Modeler.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Stair.h"
@@ -87,6 +88,7 @@ const char* penLayerName(Pen pen) {
     case Pen::FireCompartment: return "FIRE_COMPARTMENT";
     case Pen::Boundary: return "BOUNDARY";
     case Pen::Ground: return "GROUND";
+    case Pen::Insulation: return "INSULATION";  // A6-2
   }
   return "0";
 }
@@ -115,6 +117,7 @@ double penWidth(Pen pen) {
     case Pen::FireCompartment: return 0.38;
     case Pen::Boundary: return 0.25;
     case Pen::Ground: return 0.5;  // docs/303: the ground the building stands on, as heavy as the cut
+    case Pen::Insulation: return 1.0;  // A6-2: the default (DrawingStyle.h); each line carries the project's own
   }
   return 0.18;
 }
@@ -1389,6 +1392,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   // insulation, and what has insulation given but could not be marked.
   std::map<std::string, std::map<std::string, std::set<doc::ObjectId>>> insulationMarked;
   std::set<std::string> insulationNotMarked, insulationPlaces;
+  std::vector<InsulationPiece> insulationPieces;  // A6-2: the marks' pieces, for the 断熱ライン
   // docs/165: in plans, the cut lines of each wall of a build-up (its layers as the key), so
   // that where two walls of one build-up touch, the line between them can be left out.
   struct WallCut {
@@ -1562,7 +1566,10 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
             const std::string part = band->middle ? "壁" : kindName == "slab" ? "床" : kindName == "ceiling" ? "天井" : "屋根";
             std::size_t before = layerLines.size();
             auto mark = [&](const gp_Pnt& a, const gp_Pnt& b) {
-              if (auto z = insulationZigzag(proj.uv(a), proj.uv(b), band->thickness, spec.paperScale)) layerLines.push_back(std::move(*z));
+              if (auto z = insulationZigzag(proj.uv(a), proj.uv(b), band->thickness, spec.paperScale)) {
+                layerLines.push_back(std::move(*z));
+                insulationPieces.push_back({proj.uv(a), proj.uv(b), o.id});  // A6-2
+              }
             };
             if (band->middle) {
               const auto& [p, m] = *band->middle;
@@ -2249,6 +2256,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       auto zigzag = insulationZigzag(proj.uv(run.a), proj.uv(run.b), run.thickness, spec.paperScale);
       if (!zigzag) continue;
       view.items.push_back(std::move(*zigzag));
+      insulationPieces.push_back({proj.uv(run.a), proj.uv(run.b), run.wall});  // A6-2
       walls[run.text].insert(run.wall);
       places.insert(run.place);
     }
@@ -2315,6 +2323,28 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     for (const std::string& t : insulationNotMarked)
       view.calculationNotes.push_back(t + "：この断面では印を描けませんでした（壁に沿って切っている等）");
     for (std::string& note : insulationPlaceNotes(insulationPlaces)) view.calculationNotes.push_back(std::move(note));
+  }
+  // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン, as 熊本県's 省エネ仕様基準適合説明図 (記載例) draws the insulation on its
+  // plans and section: one coloured thick line along the marks, unbroken (across the openings, the walls' and the roof's
+  // marks met), in the pen the project sets (DrawingStyle.h). Under the marks and the walls: the first items drawn.
+  if (spec.insulation && !insulationPieces.empty()) {
+    const doc::LinePen pen = doc::insulationLinePen(document);
+    std::vector<Item> lines;
+    for (std::vector<gp_Pnt2d>& points : insulationLines(insulationPieces, 600.0)) {
+      if (points.size() < 2) continue;
+      Item line;
+      line.kind = Item::Kind::Polyline;
+      line.pen = Pen::Insulation;
+      line.rgb = pen.rgb;
+      line.width = pen.width;
+      line.closed = points.size() > 3 && points.front().Distance(points.back()) < 0.5;
+      if (line.closed) points.pop_back();
+      line.points = std::move(points);
+      lines.push_back(std::move(line));
+    }
+    view.items.insert(view.items.begin(), lines.begin(), lines.end());
+    for (View::RoomTag& tag : view.roomTags) tag.item += lines.size();
+    if (!lines.empty()) view.calculationNotes.push_back("太線：断熱ライン（断熱材の位置を一続きに。色・太さは図面のペンの設定）");
   }
 
   // The extent of the model's lines (annotations are placed around it).
@@ -3281,6 +3311,25 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       view.items.push_back(std::move(word));
       view.symbols.insert("fire_equipment|" + row.fireSpec);
     }
+  }
+  // A2-2 (docs/lanes/drawsmall.md): the 空気の流れ of the ventilation path table's ways (docs/338, docs/384) on the plan
+  // of the rooms' storey, as 豊中市's シックハウス平面図記載例 draws them: an arrow across each room, once for a way two
+  // 居室 share. Plans with the devices only (not framing, bracing or insulation plans).
+  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation) {
+    const double cutZ = spec.frame.Location().Z();
+    double nextFloor = cutZ + 3000.0;
+    for (const doc::FloorLevel& l : document.settings().levels)
+      if (doc::isFloorLevelName(l.name) && l.elevation > cutZ + 1.0) nextFloor = std::min(nextFloor, l.elevation);
+    const double lowest = cutZ - (spec.depth > 0 ? spec.depth : 1500.0);
+    std::set<std::tuple<long long, long long, long long, long long>> seen;
+    for (const doc::VentilationPathRow& row : doc::ventilationPaths(document))
+      for (const doc::VentilationPathRow::Step& step : row.steps) {
+        if (step.floor < lowest || step.floor >= nextFloor) continue;
+        const gp_Pnt2d a = proj.uv(step.from), b = proj.uv(step.to);
+        if (!seen.insert({std::llround(a.X()), std::llround(a.Y()), std::llround(b.X()), std::llround(b.Y())}).second) continue;
+        view.airflows.push_back({a, b, step.room});
+      }
+    if (!view.airflows.empty()) view.symbols.insert("airflow");
   }
   // docs/330, docs/331: the braces (筋かい) the cut passes, as the MLIT manual for timber houses' permit drawings
   // (改正建築基準法 2階建ての木造一戸建て住宅等の確認申請・審査マニュアル, 耐力壁図 legend) draws them: beside the

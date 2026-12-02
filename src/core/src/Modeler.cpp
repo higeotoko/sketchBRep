@@ -3,6 +3,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
+#include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
 #include "sbr/geom/RoofCut.h"
 #include "sbr/geom/RoofFlashing.h"
 #include "sbr/geom/RoofJoin.h"
@@ -4568,6 +4569,20 @@ Status Modeler::setLabelPlacement(const std::string& key, std::optional<std::pai
   else j.erase(key);
   const std::string text = j.dump();
   editSettings(document_, history_, "Label Position", [&](PersistentSettings& s) { s.labelPlacements = text; });
+  return Status::success();
+}
+
+Status Modeler::setInsulationLinePen(std::optional<std::pair<int, double>> pen) {  // A6-2 (docs/lanes/drawsmall.md)
+  if (pen && (pen->first < 0 || pen->first > 0xFFFFFF))
+    return Status::failure("断熱ラインの色は #000000〜#FFFFFF で指定してください");
+  if (pen && (!std::isfinite(pen->second) || pen->second < kLinePenMinWidth || pen->second > kLinePenMaxWidth))
+    return Status::failure("断熱ラインの太さは紙の上で 0.13〜3.0 mm で指定してください");
+  auto j = nlohmann::json::parse(document_.settings().drawingStyle, nullptr, false);
+  if (!j.is_object()) j = nlohmann::json::object();
+  if (pen) j["insulation_line"] = {{"color", rgbText(pen->first)}, {"width", pen->second}};
+  else j.erase("insulation_line");
+  const std::string text = j.dump();
+  editSettings(document_, history_, "Insulation Line Pen", [&](PersistentSettings& s) { s.drawingStyle = text; });
   return Status::success();
 }
 

@@ -593,6 +593,15 @@ struct VentilationPathRow {
   std::vector<std::string> path;  // the rooms the air goes through to an exhaust (this one first); empty: none
   bool attention = false;
   std::string note;
+  // A2-2 (docs/lanes/drawsmall.md): the same way across each room of `path`, for the plan's arrows: from where the air
+  // comes in (this room's supply vent, else the middle of its floor; then the undercut it came through) to where it
+  // goes out (the undercut to the next room, the exhaust nearest in the last). World points; `floor` the room's floor.
+  struct Step {
+    std::string room;
+    gp_Pnt from, to;
+    double floor = 0.0;
+  };
+  std::vector<Step> steps;
 };
 std::vector<VentilationPathRow> ventilationPaths(const Document& document);
 

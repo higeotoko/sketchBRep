@@ -14,6 +14,7 @@ add_library(sbr_ui STATIC
   FoundationDialog.cpp
   SiteDrainageDialog.cpp
   VentilationCalcDialog.cpp
+  DrawingPenDialog.cpp  # A6-2 (docs/lanes/drawsmall.md)
   FoundationSupportsDialog.cpp FoundationSupportsDialog.h
   FrameCheckPanel.cpp FrameCheckPanel.h
   StructureDiagnosticsPanel.cpp StructureDiagnosticsPanel.h

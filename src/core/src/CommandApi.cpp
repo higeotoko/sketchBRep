@@ -5,6 +5,7 @@
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
+#include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
@@ -5779,9 +5780,17 @@ const std::vector<CommandDef>& commands() {
            const double s = sheet.scale > 0 ? sheet.scale : 1.0;
            json labels = json::array();
            for (const auto& item : sheet.items) {
-             if (item.labelKey.empty() || item.points.empty() || item.text.empty()) continue;
+             if (item.labelKey.empty() || item.points.empty()) continue;
+             // A2-2 (docs/lanes/drawsmall.md): an airflow arrow is moved by its line: its words are its key's.
+             std::string words = item.text;
+             if (words.empty()) {
+               const auto k1 = item.labelKey.find('|'), k2 = k1 == std::string::npos ? k1 : item.labelKey.find('|', k1 + 1);
+               const auto k3 = k2 == std::string::npos ? k2 : item.labelKey.find('|', k2 + 1);
+               if (k3 == std::string::npos) continue;
+               words = item.labelKey.substr(k2 + 1, k3 - k2 - 1);
+             }
              const gp_Pnt2d at = item.points.front();
-             labels.push_back({{"key", item.labelKey}, {"text", item.text},
+             labels.push_back({{"key", item.labelKey}, {"text", words},
                                {"at", {mm(at.X() / s), mm(at.Y() / s)}},
                                {"names", {mm(item.labelAnchor.X() / s), mm(item.labelAnchor.Y() / s)}},
                                {"offset", {mm((at.X() - item.labelAnchor.X()) / s), mm((at.Y() - item.labelAnchor.Y()) / s)}},
@@ -5791,6 +5800,29 @@ const std::vector<CommandDef>& commands() {
          }
          if (!wanted.empty() && sheets.empty()) throw ApiError("no sheet '" + wanted + "' in the set");
          return json{{"sheets", sheets}};
+       }},
+      {"set_drawing_pen",  // A6-2 (docs/lanes/drawsmall.md)
+       "The project's pen for a kind of line on the drawings (kept with the project, one undo step). 'line' "
+       "insulation: the 断熱ライン of the 断熱範囲図 (plans and sections), drawn as one thick line along the insulation; "
+       "'color' #RRGGBB (default #0000FF) and 'width' mm on paper (0.13 to 3.0, default 1.0); 'default' true puts it "
+       "back. With none of them: what it is now.",
+       SCHEMA({"type": "object", "properties": {"line": {"enum": ["insulation"]}, "color": {"type": "string"},
+               "width": {"type": "number"}, "default": {"type": "boolean"}}, "required": ["line"]}),
+       [](doc::Modeler& m, const json& a) {
+         if (a.value("default", false)) {
+           must(m.setInsulationLinePen(std::nullopt));
+         } else if (a.contains("color") || a.contains("width")) {
+           doc::LinePen pen = doc::insulationLinePen(m.document());
+           if (a.contains("color")) {
+             const auto rgb = doc::rgbFromText(text(a, "color"));
+             if (!rgb) throw ApiError(rgb.error());
+             pen.rgb = *rgb;
+           }
+           if (a.contains("width")) pen.width = number(a, "width");
+           must(m.setInsulationLinePen(std::make_pair(pen.rgb, pen.width)));
+         }
+         const doc::LinePen now = doc::insulationLinePen(m.document());
+         return json{{"line", "insulation"}, {"color", doc::rgbText(now.rgb)}, {"width", now.width}};
        }},
       {"set_label_position",
        "docs/365 (U4): put a drawing's word (a 'key' from drawing_labels) where the person wants it: 'offset' [dx, dy] "

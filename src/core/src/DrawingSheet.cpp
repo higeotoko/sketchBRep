@@ -7,8 +7,10 @@
 #include <cstdio>
 #include <map>
 #include <optional>
+#include <tuple>
 #include <utility>
 
+#include "DrawingLines.h"  // docs/lanes/drawsmall.md
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
 #include "sbr/doc/Modeler.h"
@@ -431,10 +433,15 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       {Pen::Hidden, "隠れ線"},          {Pen::Grid, "通り芯・中心線"},   {Pen::Boundary, "敷地境界線"},
       {Pen::Ground, "地盤線（GL）"},    {Pen::HeightLimit, "高さ制限"}, {Pen::HeightReview, "高さ制限（未確認）"},
       {Pen::FireLimit3, "延焼のおそれのある部分（1階 3m）"}, {Pen::FireLimit5, "延焼のおそれのある部分（2階以上 5m）"},
-      {Pen::FireCompartment, "防火区画"}};
+      {Pen::FireCompartment, "防火区画"}, {Pen::Insulation, "断熱ライン（断熱材の位置）"}};
   bool used[kPenCount] = {};
+  std::pair<int, double> penOf[kPenCount];  // A6-2: the legend's sample in the project's pen (its colour and width)
+  for (auto& p : penOf) p = {-1, 0.0};
   for (const Item& i : items)
-    if (i.kind == Item::Kind::Line || i.kind == Item::Kind::Polyline || i.kind == Item::Kind::Arc) used[static_cast<int>(i.pen)] = true;
+    if (i.kind == Item::Kind::Line || i.kind == Item::Kind::Polyline || i.kind == Item::Kind::Arc) {
+      if (!used[static_cast<int>(i.pen)]) penOf[static_cast<int>(i.pen)] = {i.rgb, i.width};
+      used[static_cast<int>(i.pen)] = true;
+    }
   std::vector<std::pair<Pen, const char*>> rows;
   for (const auto& row : kLegend)
     if (pens && used[static_cast<int>(row.first)]) rows.push_back(row);
@@ -454,6 +461,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       deviceKinds.push_back(key);
       hatches.push_back({1000 + static_cast<int>(deviceKinds.size()) - 1, note.empty() ? label : label + "　" + note});
     }
+  if (symbols.count("airflow")) hatches.push_back({19, "空気の流れ（給気口から排気まで、換気経路の表の経路）"});  // A2-2
   // docs/335: the 防火設備 drawn, a row per specification.
   for (const std::string& symbol : symbols)
     if (symbol.rfind("fire_equipment|", 0) == 0) hatches.push_back({12, "防火設備　" + symbol.substr(15)});
@@ -512,7 +520,9 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
     items.push_back(text(Pen::Text, P(x0, top - rowH / 2), "凡例", 3.0, 0, 1));
     for (std::size_t k = 0; k < rows.size(); ++k) {
       const auto [x, y] = at(k);
-      items.push_back(line(rows[k].first, P(x, y), P(x + sample, y)));
+      Item sampleLine = line(rows[k].first, P(x, y), P(x + sample, y));
+      std::tie(sampleLine.rgb, sampleLine.width) = penOf[static_cast<int>(rows[k].first)];
+      items.push_back(std::move(sampleLine));
       items.push_back(text(Pen::Text, P(x + sample + 2, y), rows[k].second, 2.5, 0, 1));
     }
     for (std::size_t h = 0; h < hatches.size(); ++h) {
@@ -558,6 +568,11 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         square.points = {P(cx - 1.6, y - 1.6), P(cx + 1.6, y - 1.6), P(cx + 1.6, y + 1.6), P(cx - 1.6, y + 1.6)};
         items.push_back(square);
         items.push_back(text(Pen::Text, P(cx, y), "防", 2.4, 1, 1));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 19) {  // A2-2: the 空気の流れ arrow as on the plan
+        for (Item& item : airflowArrow(P(x + 1, y), P(x + sample - 1, y), s)) items.push_back(std::move(item));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -680,6 +695,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const double s = spec.scale;
   if (!(s > 0) || !std::isfinite(s)) return R::failure("The scale must be positive");
   std::vector<Item> items = view.items;
+  detail::placeAirflows(items, view, spec.labelPlacements, s);  // A2-2 (docs/lanes/drawsmall.md)
   Box model;
   for (const Item& i : view.items) extentOf(i, s, model);
   for (const GridMark& g : view.grids) model.add(g.point);
