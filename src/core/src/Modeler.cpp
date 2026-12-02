@@ -8790,6 +8790,20 @@ std::vector<Modeler::WallLine> Modeler::wallLines(const Document& document, doub
   return out;
 }
 
+std::vector<Modeler::WallAtPoint> Modeler::wallsAtPoint(const Document& document, const gp_Pnt& p) {
+  constexpr double tol = 1.0;  // mm
+  std::vector<WallAtPoint> out;
+  for (const WallBand& w : allWallBands(document)) {
+    if (w.length < 1.0 || p.Z() < w.z0 - tol || p.Z() >= w.z1 - tol) continue;
+    const gp_Vec d(w.start, gp_Pnt(p.X(), p.Y(), w.start.Z()));
+    const double across = d.Dot(gp_Vec(w.left));
+    if (across < -w.right - tol || across > w.leftExt + tol) continue;
+    const double along = d.Dot(gp_Vec(w.dir));
+    out.push_back({w.object->id, w.dir, w.left, along, w.length, along >= -tol && along <= w.length + tol});
+  }
+  return out;
+}
+
 std::optional<Modeler::InsulationBand> Modeler::insulationBand(const Document& document, const Object& object) {
   InsulationBand band;
   band.text = insulationText(object);

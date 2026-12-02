@@ -123,6 +123,10 @@ std::optional<std::string> McpServer::handle(const std::string& message) {
     json tools = json::array();
     for (const json& t : described["result"]) {
       json tool = {{"name", t["name"]}, {"description", t["description"]}, {"inputSchema", t["input_schema"]}};
+      // docs/lanes/mcp-thick.md: which command reads back what this one writes.
+      if (t.contains("read_back") && t["read_back"].is_string() && t["description"].is_string())
+        tool["description"] = t["description"].get<std::string>() + " Read back with " +
+                              t["read_back"].get<std::string>() + ".";
       // MCP tool annotations: clients may run read-only tools without asking.
       const auto effect=t.value("effect",std::string());
       tool["annotations"]={{"readOnlyHint",effect=="read"},

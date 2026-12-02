@@ -93,6 +93,7 @@ add_executable(sbr_core_tests
   test_smallfix.cpp  # A8-7, A2-6, A2-4 (docs/lanes/smallfix.md)
   test_owner_small.cpp  # A6-3, A8-8 (docs/lanes/owner-small.md)
   test_owner_small_roofing.cpp  # 屋根ふき材の種別 (docs/lanes/owner-small.md)
+  test_mcp_thick.cpp  # read-backs, place_openings at a point, list_devices (docs/lanes/mcp-thick.md)
   test_energy_shading_rooms.cpp
   test_example_f.cpp
   test_closing_faces.cpp

@@ -1121,6 +1121,18 @@ class Modeler {
     bool opening = false;
   };
   static std::vector<WallLine> wallLines(const Document& document, double z);
+  // docs/lanes/mcp-thick.md: the walls made by the wall tool whose band (thickness) and height a point is in:
+  // the height counts from the wall's bottom up to, not including, its top (a point on a storey's floor is in
+  // the wall standing on it, not in the one below). `inside` false: the point is on the wall's line (within its
+  // band and height) but past one of its ends (another wall on the same line may have it: walls split at a
+  // crossing, docs/410). `along`: from the start of the wall's line to the point; `left`: to the line's left.
+  struct WallAtPoint {
+    ObjectId wall;
+    gp_Dir dir, left;
+    double along = 0.0, length = 0.0;
+    bool inside = false;
+  };
+  static std::vector<WallAtPoint> wallsAtPoint(const Document& document, const gp_Pnt& point);
   // docs/217: where a section draws the insulation mark of a wall, slab or roof with insulation
   // given: a wall's mark plane (a point on it and its normal, across the wall) and band width (as
   // insulationRuns); a slab's height or a roof's thickness across its slope as made (no plane: the
