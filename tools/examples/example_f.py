@@ -324,8 +324,10 @@ def build(path: str) -> list[dict]:
             {"role": "default", "material": "すぎ", "grade": "E70 機械等級区分", "source": F},
             {"role": "sill", "material": "ひのき", "grade": "無等級（防腐処理）", "source": F},
             {"role": "floor_sheathing", "material": "構造用合板", "grade": "特類 2級 t28", "source": F}]}),
+        # docs/404: ビニルクロスは、せっこうボード下地で準不燃材料の認定品とした（架空。製品の認定番号は資料で確かめる）。
         call("set_interior_materials", {"items": [
-            {"name": n, "class": "exempt", "mark": m, "source": F} for n, m in (
+            {"name": n, "class": "exempt", "mark": m, "source": F,
+             **({"fire": "quasi_noncombustible"} if n == "ビニルクロス" else {})} for n, m in (
                 ("フローリング", "F☆☆☆☆"), ("ビニルクロス", "F☆☆☆☆"), ("クッションフロア", "F☆☆☆☆"), ("畳", "対象外"),
                 ("珪藻土塗り", "対象外"), ("杉板張り", "対象外"), ("タイル", "対象外"), ("バスパネル", "対象外"))]}),
         call("set_foundation_ground", {"survey_method": "スクリューウエイト貫入試験", "survey_date": "2026-10-15",
@@ -336,6 +338,8 @@ def build(path: str) -> list[dict]:
                                       "frame_method": "在来軸組構法（令46条）", "joints": "告示1460号による金物（架空）",
                                       "wall_base": "透湿防水シート・通気胴縁（架空）",
                                       "decay": "土台ひのき・地面から1m以内の柱・筋かいに防腐防蟻剤（架空）", "source": F}),
+        # docs/404: 準防火地域の外壁・軒裏・屋根（docs/lanes/fire.md）。外壁は exterior_siding（窯業系サイディング 16）に合う告示の仕様。
+        call("set_fire_envelope", {"wall": "w_ho_siding", "eave": "e_gb_metal", "roof": "r_noncomb", "source": F}),
     ]
     # 10. 設備（感知器・こんろ・フード・給気口・換気扇・アンダーカット・点検口・給湯器）
     c += [
