@@ -232,6 +232,10 @@
     ],
     [
      7280,
+     3640
+    ],
+    [
+     7280,
      7280
     ]
    ],
@@ -317,6 +321,10 @@
     [
      3640,
      0
+    ],
+    [
+     3640,
+     3640
     ],
     [
      3640,
@@ -644,7 +652,7 @@
  {
   "tool": "place_openings",
   "args": {
-   "host": "$x9a.ids.0",
+   "host": "$x9a.ids.1",
    "face_normal": [
     -1,
     0,
@@ -826,7 +834,7 @@
  {
   "tool": "place_openings",
   "args": {
-   "host": "$x5b.ids.0",
+   "host": "$x5b.ids.1",
    "face_normal": [
     -1,
     0,
@@ -1967,13 +1975,15 @@
      "$w1.ids.5",
      "$y5a.ids.0",
      "$x9a.ids.0",
+     "$x9a.ids.1",
      "$x5a.ids.0",
      "$w2.ids.0",
      "$w2.ids.1",
      "$w2.ids.2",
      "$w2.ids.3",
      "$y5b.ids.0",
-     "$x5b.ids.0"
+     "$x5b.ids.0",
+     "$x5b.ids.1"
     ],
     "omit_columns_in_openings": true
    },
@@ -2718,13 +2728,15 @@
      "$w1.ids.5",
      "$y5a.ids.0",
      "$x9a.ids.0",
+     "$x9a.ids.1",
      "$x5a.ids.0",
      "$w2.ids.0",
      "$w2.ids.1",
      "$w2.ids.2",
      "$w2.ids.3",
      "$y5b.ids.0",
-     "$x5b.ids.0"
+     "$x5b.ids.0",
+     "$x5b.ids.1"
     ],
     "omit_columns_in_openings": true
    },
@@ -3401,8 +3413,8 @@
   "args": {
    "kind": "smoke_detector",
    "position": [
-    5460,
-    4550,
+    6370,
+    6370,
     6100
    ]
   }
