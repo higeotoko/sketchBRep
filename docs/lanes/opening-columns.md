@@ -118,7 +118,7 @@
 
 ### Linux CI
 
-- （push 後に追記）
+- run 46906939644（コミット e57f87f）：成功。1147 件中 1147 件パス（GUI を含む、Xvfb）。Windows のジョブは通常の push では動かない（skipped、docs/09）。
 
 ## 残り
 
