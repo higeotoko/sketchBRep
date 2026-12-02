@@ -1319,6 +1319,9 @@ class Modeler {
     // (default) / bottom / center), height (wall, from its foot), length.
     std::optional<double> thickness, height;
     std::optional<std::string> keep;
+    // A wall's length (docs/lanes/corners.md): the end that stays, "start" (default: the end it
+    // was drawn from) or "end" (the end it was drawn from moves).
+    std::optional<std::string> fixedEnd;
     std::optional<geom::SectionAnchor> anchor;
   };
   Result<MemberInfo> changeMember(const ObjectId& id, const MemberChange& change);
@@ -1613,7 +1616,11 @@ class Modeler {
   // The member object for `spec` (named, not built or added).
   Result<Object> memberObject(const MemberSpec& spec);
   Status commitModified(Object object, const std::string& commandName);
-  Status commitWallChange(Object object, const std::string& commandName, double lengthened);
+  Status commitWallChange(Object object, const std::string& commandName);
+  // docs/lanes/corners.md: push/pull on a wall's end, side or top face changes its length (at
+  // that end), thickness (that face) or height: it stays the wall its tool made, and its corners
+  // follow. None when the face is not one of those (the face is pushed as on any solid).
+  std::optional<Result<PushPullResult>> pushPullWall(const Object& wall, const TopoDS_Face& worldFace, double distance);
   // docs/142: after a step that changed walls or rooms, the ceiling boards still as they were made
   // are made again over their rooms as they are now, in the same undo step.
   void followCeilings(const Command& step);

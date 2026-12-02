@@ -163,8 +163,13 @@ TEST_F(WallJoins, OnlySidewaysMovesOfWallsAreFollowed) {
   moved = ok("move", {{"ids", {south, east, north, west, partition}}, {"vector", {0, -455, 0}}});
   EXPECT_FALSE(moved.contains("joined_walls"));
   ASSERT_TRUE(modeler.undo());
-  // A rotation leaves joints alone.
-  ok("rotate", {{"ids", {south}}, {"axis_origin", {0, 0, 0}}, {"angle", 10}});
+  // A rotation asked not to keep joints leaves them alone (kept ones: test_wall_corners2.cpp;
+  // until docs/lanes/corners.md no rotation was followed).
+  ok("rotate", {{"ids", {south}}, {"axis_origin", {0, 0, 0}}, {"angle", 10}, {"keep_joins", false}});
+  EXPECT_EQ(others(), saved);
+  ASSERT_TRUE(modeler.undo());
+  // Tipped over (not a turn in plan): nothing follows.
+  ok("rotate", {{"ids", {south}}, {"axis_origin", {0, 0, 0}}, {"axis_direction", {1, 0, 0}}, {"angle", 10}});
   EXPECT_EQ(others(), saved);
   ASSERT_TRUE(modeler.undo());
   // Something that is not a wall, moved: nothing follows.
@@ -573,10 +578,12 @@ TEST(MitredWalls, DrawnOnFromAWallsEnd) {
   EXPECT_EQ(faces(modeler, me), 6);
   EXPECT_EQ(faces(modeler, mn), 6);
   EXPECT_NEAR(volume(me), (4200.0 + 3800.0) / 2 * 200 * 3000, 1.0);
-  // Not at a free end (the end already at a wall), or along the same line: as before.
+  // Not at a free end (the end already at a wall): the two walls of the corner stay as they are.
+  // The third wall starts where its line comes out of them (docs/lanes/corners.md, C2-2; until
+  // then it started at the point itself, inside the corner).
   const std::string again = ok("create_wall", {{"points", {{6000, 4000}, {6000, 6000}}}, {"thickness", 200}, {"height", 3000}})["ids"][0];
   EXPECT_NEAR(bounds(me).CornerMax().Y(), 4100, 1e-6);
-  EXPECT_NEAR(bounds(again).CornerMin().Y(), 4000, 1e-6);
+  EXPECT_NEAR(bounds(again).CornerMin().Y(), 4100, 1e-6);
 }
 
 // docs/179: a run drawn from the middle of another wall's line (or to it) is a T joint: it

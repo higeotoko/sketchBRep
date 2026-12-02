@@ -1452,10 +1452,37 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           spin->setToolTip(tr("開口はそのままの位置に残ります。開口が壁からはみ出す寸法にはできません"));
         const std::string key = field.key;
         const double initial = field.value;
-        connect(spin, &QDoubleSpinBox::editingFinished, this, [this, id, key, spin, initial] {
-          if (std::abs(spin->value() - initial) > 1e-9) emit partSizeEdited(id, QString::fromStdString(key), spin->value());
+        const bool wallLength = partKind == "wall" && field.key == "length";
+        connect(spin, &QDoubleSpinBox::editingFinished, this, [this, id, key, spin, initial, wallLength] {
+          if (std::abs(spin->value() - initial) < 1e-9) return;
+          // docs/lanes/corners.md: a wall's length from the end chosen below ("length@start": the
+          // end it was drawn from moves, the far one stays).
+          emit partSizeEdited(id, wallLength && wallLengthFromStart_ ? QStringLiteral("length@start") : QString::fromStdString(key),
+                              spin->value());
         });
         form_->addRow(name, spin);
+        if (wallLength && field.editable) {
+          // Which end moves when the length is typed: named by the side of the wall it is on
+          // (the model's axes, as the red / green axis lines show them).
+          auto* ends = new QComboBox;
+          ends->setObjectName(QStringLiteral("wallLengthEnd"));
+          QString endAt, startAt;
+          if (const auto line = doc::Modeler::wallReferenceLine(modeler.document(), *o)) {
+            auto side = [](const gp_Vec& v) {
+              return std::abs(v.X()) >= std::abs(v.Y()) ? (v.X() > 0 ? tr("（X＋ 側）") : tr("（X− 側）"))
+                                                        : (v.Y() > 0 ? tr("（Y＋ 側）") : tr("（Y− 側）"));
+            };
+            startAt = side(gp_Vec(line->second, line->first));
+            endAt = side(gp_Vec(line->first, line->second));
+          }
+          ends->addItem(tr("描き終わりの端%1").arg(endAt));
+          ends->addItem(tr("描き始めの端%1").arg(startAt));
+          ends->setCurrentIndex(wallLengthFromStart_ ? 1 : 0);
+          ends->setToolTip(tr("長さを数値で変えた時に動く端。もう片方の端は動きません。動く端の角の壁は一緒に動きます。"
+                              "端の面をプッシュ/プルしても同じです"));
+          connect(ends, qOverload<int>(&QComboBox::activated), this, [this](int index) { wallLengthFromStart_ = index == 1; });
+          form_->addRow(tr("動かす端"), ends);
+        }
       }
     }
   }

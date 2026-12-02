@@ -156,6 +156,7 @@ class PropertiesPanel : public QWidget {
   bool updating_ = false;
   bool detailsExpanded_ = false;  // remembered across selections
   bool placementOnly_ = false;    // component dimensions: this placement only
+  bool wallLengthFromStart_ = false;  // a wall's typed length moves the end it was drawn from (docs/lanes/corners.md)
 };
 
 }  // namespace sbr::app

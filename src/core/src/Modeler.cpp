@@ -8,6 +8,7 @@
 #include "sbr/geom/RoofFlashing.h"
 #include "sbr/geom/RoofJoin.h"
 #include "sbr/geom/RoomRegions.h"
+#include "sbr/geom/WallJunctions.h"
 
 #include <BRepBuilderAPI_Transform.hxx>
 #include "sbr/WallTypes.h"
@@ -707,6 +708,13 @@ double levelHeight(const std::vector<FloorLevel>& levels, const std::string& id,
 // the wall helpers below.
 void followWallJoins(const Document& document, ChangeSet& changes, const RegenContext& context,
                      const std::vector<ObjectId>& roots, const gp_Vec& d, JoinFollow& report);
+// The same for walls turned in plan (docs/lanes/corners.md), and whether a motion is such a turn.
+void followWallTurn(const Document& document, ChangeSet& changes, const RegenContext& context,
+                    const std::vector<ObjectId>& roots, const gp_Trsf& turn, JoinFollow& report);
+bool planTurn(const gp_Trsf& t) {
+  return !t.IsNegative() && std::abs(t.ScaleFactor() - 1.0) < 1e-12 && t.Value(3, 3) > 1.0 - 1e-12 &&
+         std::abs(t.TranslationPart().Z()) < tolerance::kLinear && (std::abs(t.Value(1, 2)) > 1e-12 || t.Value(1, 1) < 1.0 - 1e-12);
+}
 
 // Walls pinned to a grid (docs/129) after a grid change in `changes`: each end goes as far as
 // its crossing did; walls joined to a wall that went sideways follow. Defined with the wall
@@ -4907,6 +4915,7 @@ Result<ObjectId> Modeler::importShape(const TopoDS_Shape& shape, const std::stri
 
 Result<PushPullResult> Modeler::pushPull(const ObjectId& id, const TopoDS_Face& worldFace,
                                          double distance, bool keepStartFace) {
+  lastJoins_ = JoinFollow{};
   const Object* current = document_.find(id);
   if (!current) return Result<PushPullResult>::failure("Object not found");
   if (current->kind() == ObjectKind::Instance) {
@@ -4941,6 +4950,9 @@ Result<PushPullResult> Modeler::pushPull(const ObjectId& id, const TopoDS_Face& 
   const gp_Trsf world = document_.worldTransform(object);
   const TopoDS_Face face = TopoDS::Face(worldFace.Moved(TopLoc_Location(world.Inverted())));
   const auto pickedNormal = geom::planarFaceNormal(face);
+  // docs/lanes/corners.md: a wall's end, side or top face: its length, thickness or height.
+  if (pickedNormal && !keepStartFace && attributeOf(object, "kind") == "wall")
+    if (auto asWall = pushPullWall(*current, worldFace, distance)) return *asWall;
   // A member's end face pushed / pulled along it: its length, kept as the
   // member's own parameter (docs/40). Only when the member then rebuilds;
   // otherwise as any other face.
@@ -5832,6 +5844,8 @@ Status Modeler::transform(const std::vector<ObjectId>& ids, const gp_Trsf& world
   if (keepWallJoins_ && worldDelta.Form() == gp_Translation)
     followWallJoins(document_, changes, document_.regenContext(), roots, gp_Vec(worldDelta.TranslationPart()),
                     lastJoins_);
+  else if (keepWallJoins_ && planTurn(worldDelta))  // docs/lanes/corners.md: a wall turned keeps its corners
+    followWallTurn(document_, changes, document_.regenContext(), roots, worldDelta, lastJoins_);
   refitWallsToRoofs(document_, changes, document_.regenContext());
   refitStairOpenings(document_, changes, document_.regenContext());
   if (const Status settled = settleMoves(document_, changes, document_.regenContext()); !settled) return settled;
@@ -7583,6 +7597,7 @@ struct WallEnd {
   bool far = false;                    // on the face farther along this wall's line
   double onPartner = 0.0;              // where along the partner's line
   double reach = 0.0;
+  bool atNode = false;                 // joined end to end with a wall that runs (nearly) straight on (docs/lanes/corners.md)
 };
 
 std::vector<std::array<WallEnd, 2>> wallEnds(const std::vector<WallBand>& walls) {
@@ -7592,6 +7607,8 @@ std::vector<std::array<WallEnd, 2>> wallEnds(const std::vector<WallBand>& walls)
     for (int end = 0; end < 2; ++end) {
       const double s = end == 0 ? 0.0 : w.length;
       WallEnd& e = ends[k][static_cast<std::size_t>(end)];
+      // The nearest other wall line this end reaches; of several, one whose face the end is on
+      // (where three walls meet, the nearest line need not be the wall it ends against).
       double bestGap = 1e300;
       for (std::size_t i = 0; i < walls.size(); ++i) {
         if (i == k) continue;
@@ -7601,20 +7618,52 @@ std::vector<std::array<WallEnd, 2>> wallEnds(const std::vector<WallBand>& walls)
         if (!m) continue;
         const double reach = o.right + o.leftExt + std::max(w.right + w.leftExt, 1.0) + 1.0;
         const double gap = std::abs(m->first - s);
-        if (gap > reach || m->second < -reach || m->second > o.length + reach || gap >= bestGap) continue;
+        if (gap > reach || m->second < -reach || m->second > o.length + reach) continue;
+        const auto a = meet(w.start, w.dir, o.start.Translated(gp_Vec(o.left) * o.leftExt), o.dir);
+        const auto b = meet(w.start, w.dir, o.start.Translated(gp_Vec(o.left) * -o.right), o.dir);
+        bool far = false, joined = false;
+        if (a && b) {
+          const double nearFace = std::min(a->first, b->first), farFace = std::max(a->first, b->first);
+          far = std::abs(s - farFace) < std::abs(s - nearFace);
+          joined = std::min(std::abs(s - farFace), std::abs(s - nearFace)) <= 1.0;  // an end this near a face is on it
+        }
+        if (e.partner && (joined != e.joined ? !joined : gap >= bestGap)) continue;
         bestGap = gap;
         e.partner = i;
         e.onPartner = m->second;
         e.reach = reach;
+        e.far = far;
+        e.joined = joined;
       }
-      if (!e.partner) continue;
-      const WallBand& o = walls[*e.partner];
-      const auto a = meet(w.start, w.dir, o.start.Translated(gp_Vec(o.left) * o.leftExt), o.dir);
-      const auto b = meet(w.start, w.dir, o.start.Translated(gp_Vec(o.left) * -o.right), o.dir);
-      if (!a || !b) continue;
-      const double nearFace = std::min(a->first, b->first), farFace = std::max(a->first, b->first);
-      e.far = std::abs(s - farFace) < std::abs(s - nearFace);
-      e.joined = std::min(std::abs(s - farFace), std::abs(s - nearFace)) <= 1.0;  // an end this near a face is on it
+    }
+  }
+  // docs/lanes/corners.md (C2-2): an end on no face, at the end of a wall that runs (nearly)
+  // straight on from it (a shallow bend of one run, or two walls in one line): joined end to end.
+  auto endPoint = [&](std::size_t i, int end) { return walls[i].start.Translated(gp_Vec(walls[i].dir) * (end == 0 ? 0.0 : walls[i].length)); };
+  for (std::size_t k = 0; k < walls.size(); ++k) {
+    const WallBand& w = walls[k];
+    for (int end = 0; end < 2; ++end) {
+      WallEnd& e = ends[k][static_cast<std::size_t>(end)];
+      if (e.joined) continue;
+      const gp_Pnt at = endPoint(k, end);
+      const gp_Vec into = gp_Vec(w.dir) * (end == 0 ? 1.0 : -1.0);
+      for (std::size_t i = 0; i < walls.size() && !e.joined; ++i) {
+        if (i == k) continue;
+        const WallBand& o = walls[i];
+        if (std::min(w.z1, o.z1) - std::max(w.z0, o.z0) < 1.0) continue;
+        if (std::abs(gp_Vec(w.dir).Crossed(gp_Vec(o.dir)).Z()) >= 0.25) continue;
+        for (int other = 0; other < 2; ++other) {
+          const gp_Pnt theirs = endPoint(i, other);
+          if (std::hypot(theirs.X() - at.X(), theirs.Y() - at.Y()) > 1.0) continue;
+          if (into.Dot(gp_Vec(o.dir) * (other == 0 ? 1.0 : -1.0)) >= 0) continue;  // doubling back over it
+          e.partner = i;
+          e.joined = e.atNode = true;
+          e.far = false;
+          e.onPartner = other == 0 ? 0.0 : o.length;
+          e.reach = o.right + o.leftExt + std::max(w.right + w.leftExt, 1.0) + 1.0;
+          break;
+        }
+      }
     }
   }
   return ends;
@@ -7644,6 +7693,48 @@ std::vector<std::size_t> cornerPartners(const std::vector<WallBand>& walls, cons
   return out;
 }
 
+// --- three or more walls at one point (docs/lanes/corners.md, C2-2) ----------------------------
+// The end of wall `j` at the place where wall `i`'s end `end` is.
+int endNear(const std::vector<WallBand>& walls, std::size_t i, int end, std::size_t j) {
+  const gp_Pnt at = walls[i].start.Translated(gp_Vec(walls[i].dir) * (end == 0 ? 0.0 : walls[i].length));
+  const WallBand& o = walls[j];
+  return at.Distance(o.start) < at.Distance(o.start.Translated(gp_Vec(o.dir) * o.length)) ? 0 : 1;
+}
+
+// The walls that make a corner with wall `i` at `end` from both sides: each one's end on the
+// other's face (how the wall tool makes a corner), or the two end to end.
+std::vector<std::size_t> mutualPartners(const std::vector<WallBand>& walls, const std::vector<std::array<WallEnd, 2>>& ends,
+                                        std::size_t i, int end) {
+  std::vector<std::size_t> out;
+  const WallEnd& mine = ends[i][static_cast<std::size_t>(end)];
+  if (!mine.partner || !mine.joined) return out;
+  const std::size_t j = *mine.partner;
+  if (mine.atNode) return {j};
+  if (std::abs(mine.onPartner) > mine.reach && std::abs(mine.onPartner - walls[j].length) > mine.reach) return out;
+  const double s = end == 0 ? 0.0 : walls[i].length;
+  for (const WallEnd& theirs : ends[j])
+    if (theirs.partner && *theirs.partner == i && theirs.joined && std::abs(theirs.onPartner - s) <= theirs.reach) return {j};
+  return out;
+}
+
+// The wall whose corner with wall `i` at `end` is mitred (docs/159): the only wall at that
+// corner, or, where more walls come to it, the one that makes the corner from both sides. A
+// wall that comes to a corner two others make has none (it ends against that corner, as at a T).
+std::optional<std::size_t> mitrePartner(const std::vector<WallBand>& walls, const std::vector<std::array<WallEnd, 2>>& ends,
+                                        std::size_t i, int end) {
+  const std::vector<std::size_t> partners = cornerPartners(walls, ends, i, end);
+  if (partners.empty()) return std::nullopt;
+  if (partners.size() == 1) {
+    const std::size_t j = partners.front();
+    const std::vector<std::size_t> theirs = mutualPartners(walls, ends, j, endNear(walls, i, end, j));
+    if (theirs.empty() || theirs.front() == i) return j;
+    return std::nullopt;
+  }
+  const std::vector<std::size_t> mutual = mutualPartners(walls, ends, i, end);
+  if (mutual.size() == 1) return mutual.front();
+  return std::nullopt;
+}
+
 // Wall `w` with its ends at s0 and s1 along its line (its openings must stay in it): into
 // `object` (a copy of it), rebuilt. False when it cannot be.
 bool reshapeWallBand(const Document& document, const WallBand& w, double s0, double s1, Object& object,
@@ -7670,38 +7761,105 @@ std::string roofSpecText(const geom::RoofSpec& s);                              
 Result<std::pair<geom::RoofSpec, gp_Trsf>> storedRoofOf(const Document& document, const Object* o);  // roofs, below
 geom::RoofSpec roofInFrame(geom::RoofSpec s, const gp_Trsf& t);                                // roofs, below
 
+// How a wall goes in an edit (docs/lanes/corners.md): as a whole in plan (`motion`: moved, or
+// turned about an upright axis) and / or its band changed (thicker, thinner; its line stays).
+// A wall that is not named stays as it is.
+struct WallAfter {
+  gp_Trsf motion;
+  std::optional<std::pair<double, double>> band;  // right, leftExt
+  std::optional<std::pair<double, double>> ends;  // where its two ends are along its line as drawn (made longer, shorter)
+};
+using WallsAfter = std::map<std::size_t, WallAfter>;
+
+WallsAfter wallsMoved(const std::map<std::size_t, gp_Vec>& displaced) {
+  WallsAfter out;
+  for (const auto& [index, d] : displaced) out[index].motion.SetTranslation(d);
+  return out;
+}
+
+// Whether a motion (plan) leaves things where they are / turns them.
+bool motionTurns(const gp_Trsf& t) { return std::abs(t.Value(1, 2)) > 1e-12 || t.Value(1, 1) < 1.0 - 1e-12; }
+bool motionStill(const gp_Trsf& t) { return !motionTurns(t) && t.TranslationPart().Modulus() < tolerance::kLinear; }
+
+// Wall `index` as it is after the edit, seen from a wall that goes by `viewer` (its end is still
+// where it was drawn; `length` too).
+WallBand wallAfter(const std::vector<WallBand>& walls, const WallsAfter& after, std::size_t index, const gp_Trsf& viewer) {
+  WallBand out = walls[index];
+  const auto it = after.find(index);
+  const gp_Trsf relative = it == after.end() ? viewer.Inverted() : viewer.Inverted() * it->second.motion;
+  out.start.Transform(relative);
+  out.dir.Transform(relative);
+  out.left.Transform(relative);
+  if (it != after.end() && it->second.band) {
+    out.right = it->second.band->first;
+    out.leftExt = it->second.band->second;
+  }
+  return out;
+}
+
 void settleWallJoins(const Document& document, ChangeSet& changes, const RegenContext& context,
                      const std::vector<WallBand>& walls, const std::vector<std::array<WallEnd, 2>>& ends,
-                     std::map<std::size_t, gp_Vec> displaced, const std::set<std::size_t>& primary,
+                     const WallsAfter& after, const std::set<std::size_t>& primary,
                      const std::set<std::size_t>& keepShape, const std::set<ObjectId>& movedObjects, JoinFollow& report) {
+  (void)primary;
+  auto motionOf = [&](std::size_t index) {
+    const auto it = after.find(index);
+    return it == after.end() ? gp_Trsf() : it->second.motion;
+  };
   // An end on another wall's face stays on that face, whichever of the two walls goes: the end
-  // is put where this wall's line meets the face as both are after the move (docs/107). At
+  // is put where this wall's line meets the face as both are after the edit (docs/107). At
   // right-angled corners this changes only the walls joined to a displaced wall; at other
   // angles the displaced wall itself (also one the user moved) is made longer or shorter so
-  // that the corner stays closed.
+  // that the corner stays closed. The same for a wall turned, or made thicker
+  // (docs/lanes/corners.md): its neighbours' ends go to where its faces are now.
   for (std::size_t k = 0; k < walls.size(); ++k) {
     if (keepShape.count(k)) continue;
     const WallBand& w = walls[k];
-    const gp_Vec own = displaced.count(k) ? displaced.at(k) : gp_Vec();
+    const gp_Trsf own = motionOf(k);
     double s0 = 0.0, s1 = w.length;
     bool touched = false;
     for (int end = 0; end < 2; ++end) {
       const WallEnd& e = ends[k][static_cast<std::size_t>(end)];
-      if (!e.partner || !e.joined || (!displaced.count(*e.partner) && !displaced.count(k))) continue;
-      const gp_Vec relative = (displaced.count(*e.partner) ? displaced.at(*e.partner) : gp_Vec()) - own;  // how the partner goes, seen from this wall
-      if (relative.Magnitude() < tolerance::kLinear) continue;
+      if (!e.partner || !e.joined || (!after.count(*e.partner) && !after.count(k))) continue;
       const WallBand& o = walls[*e.partner];
+      const gp_Trsf relative = own.Inverted() * motionOf(*e.partner);  // how the partner goes, seen from this wall
+      const WallBand now = wallAfter(walls, after, *e.partner, own);
+      const bool sameBand = std::abs(now.right - o.right) < tolerance::kLinear && std::abs(now.leftExt - o.leftExt) < tolerance::kLinear;
+      if (e.atNode) {
+        // End to end with a wall that runs (nearly) straight on (C2-2): the end goes to where
+        // the two lines meet now; in one line, to the other wall's end.
+        const auto given = after.find(*e.partner);
+        const bool first = e.onPartner < o.length / 2;
+        const double theirs = given != after.end() && given->second.ends ? (first ? given->second.ends->first : given->second.ends->second)
+                                                                          : (first ? 0.0 : o.length);
+        if (motionStill(relative) && std::abs(theirs - (first ? 0.0 : o.length)) < tolerance::kLinear) continue;
+        const double s = end == 0 ? 0.0 : w.length;
+        const auto there = std::abs(gp_Vec(w.dir).Crossed(gp_Vec(now.dir)).Z()) >= 0.02 ? meet(w.start, w.dir, now.start, now.dir) : std::nullopt;
+        const double value = there ? there->first
+                                   : gp_Vec(w.start, now.start.Translated(gp_Vec(now.dir) * theirs)).Dot(gp_Vec(w.dir));
+        if (std::abs(value - s) < 1e-6) continue;
+        (end == 0 ? s0 : s1) = value;
+        touched = true;
+        continue;
+      }
+      if (motionStill(relative) && sameBand) continue;
+      // Turned until the two run (nearly) alongside: no corner any more, let go.
+      if (motionTurns(relative) && std::abs(gp_Vec(w.dir).Crossed(gp_Vec(now.dir)).Z()) < 0.25) continue;
       const double s = end == 0 ? 0.0 : w.length;
-      const auto a = meet(w.start, w.dir, o.start.Translated(relative + gp_Vec(o.left) * o.leftExt), o.dir);
-      const auto b = meet(w.start, w.dir, o.start.Translated(relative + gp_Vec(o.left) * -o.right), o.dir);
-      if (!a || !b) continue;
+      const auto a0 = meet(w.start, w.dir, o.start.Translated(gp_Vec(o.left) * o.leftExt), o.dir);
+      const auto b0 = meet(w.start, w.dir, o.start.Translated(gp_Vec(o.left) * -o.right), o.dir);
+      const auto a = meet(w.start, w.dir, now.start.Translated(gp_Vec(now.left) * now.leftExt), now.dir);
+      const auto b = meet(w.start, w.dir, now.start.Translated(gp_Vec(now.left) * -now.right), now.dir);
+      if (!a || !b || !a0 || !b0) continue;
       // Still beside the partner where it goes? (Gone past this wall: let go.) Not asked at a
       // corner, where the partner's own end follows this wall (docs/159: a slanted wall moved
       // outwards used to let go of both corners and stick out through them).
-      const auto there = meet(w.start, w.dir, o.start.Translated(relative), o.dir);
+      const auto there = meet(w.start, w.dir, now.start, now.dir);
       const bool corner = std::abs(e.onPartner) <= e.reach || std::abs(e.onPartner - o.length) <= e.reach;
       if (!there || (!corner && (there->second < -e.reach || there->second > o.length + e.reach))) continue;
-      const double value = e.far ? std::max(a->first, b->first) : std::min(a->first, b->first);
+      // The face it was on (the partner's left or right one), where that face is now.
+      const bool onLeft = std::abs(s - a0->first) < std::abs(s - b0->first);
+      const double value = onLeft ? a->first : b->first;
       if (std::abs(value - s) < 1e-6) continue;
       (end == 0 ? s0 : s1) = value;
       touched = true;
@@ -7736,7 +7894,64 @@ void settleWallJoins(const Document& document, ChangeSet& changes, const RegenCo
     changes.modify(object);
     ++report.followed;
   }
-  // Slabs: an outline corner standing in a displaced wall goes with its sideways move.
+  // Where a plan point standing in walls goes with them (docs/102, docs/169; docs/lanes/corners.md):
+  // the walls it stands in (within a wall's thickness, and at a corner the other wall's too) whose
+  // height is within `above` of `z0`..`z1`. It keeps its place across each of them: on a face it
+  // stays on that face (a floor drawn to the inner faces), else as far from the wall's line. In
+  // two walls that are not parallel it goes to where those two lines meet now (so it follows a
+  // slanted corner along the other wall); in one wall, straight across with that wall's line.
+  auto followAt = [&](const gp_Pnt& p, double z0, double z1, double above) {
+    struct Holder {
+      gp_Pnt at;  // a point of the line through `p` along the wall, as it is now
+      gp_Dir dir, was;
+      bool changed = false;
+    };
+    std::vector<Holder> holders;
+    for (std::size_t index = 0; index < walls.size(); ++index) {
+      const WallBand& w = walls[index];
+      if (z1 < w.z0 - 1.0 || z0 > w.z1 + above) continue;  // not at this wall's height
+      const gp_Vec to(w.start, gp_Pnt(p.X(), p.Y(), w.start.Z()));
+      const double along = to.Dot(gp_Vec(w.dir)), across = to.Dot(gp_Vec(w.left));
+      const double thick = w.right + w.leftExt + 1.0;
+      if (along < -thick || along > w.length + thick || across < -w.right - 1.0 || across > w.leftExt + 1.0) continue;
+      const WallBand now = wallAfter(walls, after, index, gp_Trsf());
+      double offset = across;
+      if (std::abs(across - w.leftExt) <= 1.0) offset += now.leftExt - w.leftExt;
+      else if (std::abs(across + w.right) <= 1.0) offset -= now.right - w.right;
+      Holder h{now.start.Translated(gp_Vec(now.left) * offset), now.dir, w.dir, false};
+      // (Moved along its own line only: its line is where it was.)
+      const gp_Vec gone(gp_Pnt(p.X(), p.Y(), h.at.Z()), h.at);
+      h.changed = after.count(index) > 0 && (!now.dir.IsParallel(w.dir, 1e-12) ||
+                                             (gone - gp_Vec(now.dir) * gone.Dot(gp_Vec(now.dir))).Magnitude() >= tolerance::kLinear);
+      holders.push_back(h);
+    }
+    const auto first = std::find_if(holders.begin(), holders.end(), [](const Holder& h) { return h.changed; });
+    if (first == holders.end()) return gp_Vec(0, 0, 0);
+    // The other wall of a corner: one that goes too, else one that stays.
+    const Holder* other = nullptr;
+    for (const bool changed : {true, false})
+      for (const Holder& h : holders)
+        if (!other && h.changed == changed && !h.was.IsParallel(first->was, 1e-6) && !h.dir.IsParallel(first->dir, 1e-6)) other = &h;
+    // A wall turned: the point stays where its corner is let go (the two walls run alongside
+    // each other now, as for the walls' own ends above), or, standing in that wall alone, where
+    // the wall was turned right away from it.
+    const bool turned = !first->dir.IsParallel(first->was, 1e-12) || gp_Vec(first->dir).Dot(gp_Vec(first->was)) < 0;
+    if (turned) {
+      const bool hadCorner = std::any_of(holders.begin(), holders.end(), [&](const Holder& h) { return !h.was.IsParallel(first->was, 1e-6); });
+      if (hadCorner && (!other || std::abs(gp_Vec(first->dir).Crossed(gp_Vec(other->dir)).Z()) < 0.25)) return gp_Vec(0, 0, 0);
+      if (!hadCorner && gp_Vec(first->dir).Dot(gp_Vec(first->was)) < 0.7071) return gp_Vec(0, 0, 0);
+    }
+    gp_Pnt q;
+    const auto corner = other ? meet(first->at, first->dir, other->at, other->dir) : std::nullopt;
+    if (corner) {
+      q = first->at.Translated(gp_Vec(first->dir) * corner->first);
+    } else {
+      const gp_Vec to(first->at, gp_Pnt(p.X(), p.Y(), first->at.Z()));
+      q = first->at.Translated(gp_Vec(first->dir) * to.Dot(gp_Vec(first->dir)));
+    }
+    return gp_Vec(q.X() - p.X(), q.Y() - p.Y(), 0.0);
+  };
+  // Slabs: an outline corner standing in a wall that goes sideways goes with it.
   for (const Object& o : document.objects()) {
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || kind->second != "slab" || o.locked || movedObjects.count(o.id)) continue;
@@ -7751,21 +7966,7 @@ void settleWallJoins(const Document& document, ChangeSet& changes, const RegenCo
     bool any = false;
     for (gp_Pnt& local : points) {
       const gp_Pnt p = local.Transformed(world);
-      gp_Vec delta(0, 0, 0);
-      std::vector<gp_Dir> counted;
-      for (const auto& [index, d] : displaced) {
-        const WallBand& w = walls[index];
-        if (top < w.z0 - 1.0 || bottom > w.z1 + 1.0) continue;  // not at this wall's height
-        const gp_Vec sideways = d - gp_Vec(w.dir) * d.Dot(gp_Vec(w.dir));
-        if (sideways.Magnitude() < tolerance::kLinear) continue;
-        const gp_Vec to(w.start, gp_Pnt(p.X(), p.Y(), w.start.Z()));
-        const double along = to.Dot(gp_Vec(w.dir)), across = to.Dot(gp_Vec(w.left));
-        const double thick = w.right + w.leftExt + 1.0;
-        if (along < -thick || along > w.length + thick || across < -w.right - 1.0 || across > w.leftExt + 1.0) continue;
-        if (std::any_of(counted.begin(), counted.end(), [&](const gp_Dir& c) { return c.IsParallel(w.dir, 1e-6); })) continue;
-        counted.push_back(w.dir);
-        delta += sideways;
-      }
+      const gp_Vec delta = followAt(p, bottom, top, 1.0);
       if (delta.Magnitude() < tolerance::kLinear) continue;
       local = p.Translated(delta).Transformed(world.Inverted());
       any = true;
@@ -7790,24 +7991,7 @@ void settleWallJoins(const Document& document, ChangeSet& changes, const RegenCo
   // docs/169: the sideways move of the displaced walls a plan point stands in (within a wall's
   // thickness, and at a corner the other wall's too; two walls of one direction count once),
   // when `z0`..`z1` is within `reach` of the wall's height.
-  auto sidewaysAt = [&](const gp_Pnt& p, double z0, double z1, double above) {
-    gp_Vec delta(0, 0, 0);
-    std::vector<gp_Dir> counted;
-    for (const auto& [index, d] : displaced) {
-      const WallBand& w = walls[index];
-      if (z1 < w.z0 - 1.0 || z0 > w.z1 + above) continue;
-      const gp_Vec sideways = d - gp_Vec(w.dir) * d.Dot(gp_Vec(w.dir));
-      if (sideways.Magnitude() < tolerance::kLinear) continue;
-      const gp_Vec to(w.start, gp_Pnt(p.X(), p.Y(), w.start.Z()));
-      const double along = to.Dot(gp_Vec(w.dir)), across = to.Dot(gp_Vec(w.left));
-      const double thick = w.right + w.leftExt + 1.0;
-      if (along < -thick || along > w.length + thick || across < -w.right - 1.0 || across > w.leftExt + 1.0) continue;
-      if (std::any_of(counted.begin(), counted.end(), [&](const gp_Dir& c) { return c.IsParallel(w.dir, 1e-6); })) continue;
-      counted.push_back(w.dir);
-      delta += sideways;
-    }
-    return delta;
-  };
+  const auto& sidewaysAt = followAt;
   // Columns standing in a wall, and beams lying along one (on it or in it): moved with its
   // sideways move, as they are. Beams across a wall (their length would change) stay.
   for (const Object& o : document.objects()) {
@@ -8757,25 +8941,68 @@ void followWallJoins(const Document& document, ChangeSet& changes, const RegenCo
   if (primary.empty()) return;
   const auto ends = wallEnds(walls);
   carryCorners(document, changes, walls, ends, along, movedEnds, displaced, primary, report);
-  settleWallJoins(document, changes, context, walls, ends, displaced, primary, {}, moved, report);
+  settleWallJoins(document, changes, context, walls, ends, wallsMoved(displaced), primary, {}, moved, report);
 }
 
-// A wall's far end moved along its line by `delta` (its length changed): the walls at that
-// corner are carried, and what is joined to them follows. `wall`'s own shape is the caller's.
-void followWallLength(const Document& document, ChangeSet& changes, const RegenContext& context, const ObjectId& wall,
-                      double delta, JoinFollow& report) {
-  if (std::abs(delta) < tolerance::kLinear) return;
+// Walls under `roots` turned in plan by `turn` (about an upright axis; docs/lanes/corners.md):
+// the ends on their faces, and their own ends on other walls' faces, go to where the lines meet
+// now. A corner turned until the walls run alongside each other is let go.
+void followWallTurn(const Document& document, ChangeSet& changes, const RegenContext& context,
+                    const std::vector<ObjectId>& roots, const gp_Trsf& turn, JoinFollow& report) {
+  std::set<ObjectId> moved;
+  for (const ObjectId& rootId : roots)
+    for (const ObjectId& id : document.subtree(rootId)) moved.insert(id);
+  const std::vector<WallBand> walls = allWallBands(document);
+  WallsAfter after;
+  std::set<std::size_t> primary;
+  for (std::size_t i = 0; i < walls.size(); ++i) {
+    if (!moved.count(walls[i].object->id)) continue;
+    primary.insert(i);
+    after[i].motion = turn;
+  }
+  if (primary.empty()) return;
+  settleWallJoins(document, changes, context, walls, wallEnds(walls), after, primary, {}, moved, report);
+}
+
+// A wall changed by its own sizes (`changed`: the wall as it will be, made by the caller and
+// among `changes`; in the document it is still as it was). Read from the two:
+//  - an end moved along its line (longer, shorter, at either end): the walls at that corner are
+//    carried, and what is joined to them follows (docs/102);
+//  - its band (thicker, thinner, its line across it): the ends on its faces go to where the
+//    faces are now, and floors drawn to a face go with that face (docs/lanes/corners.md).
+void followWallChange(const Document& document, ChangeSet& changes, const RegenContext& context, const Object& changed,
+                      JoinFollow& report) {
   const std::vector<WallBand> walls = allWallBands(document);
   std::optional<std::size_t> index;
   for (std::size_t i = 0; i < walls.size(); ++i)
-    if (walls[i].object->id == wall) index = i;
-  if (!index) return;
+    if (walls[i].object->id == changed.id) index = i;
+  const auto now = wallBand(document, changed);
+  if (!index || !now) return;
+  const WallBand& was = walls[*index];
+  if (!now->dir.IsEqual(was.dir, 1e-9)) return;  // not the same line any more
+  const gp_Vec gone(was.start, now->start);
+  const double across = gone.Dot(gp_Vec(was.left));
+  const double moved[2] = {gone.Dot(gp_Vec(was.dir)), gone.Dot(gp_Vec(was.dir)) + now->length - was.length};
+  const bool banded = std::abs(now->right - was.right) >= tolerance::kLinear || std::abs(now->leftExt - was.leftExt) >= tolerance::kLinear;
+  const bool shifted = std::abs(across) >= tolerance::kLinear;
+  if (std::abs(moved[0]) < tolerance::kLinear && std::abs(moved[1]) < tolerance::kLinear && !banded && !shifted) return;
   const auto ends = wallEnds(walls);
   std::map<std::size_t, gp_Vec> displaced;
-  const std::map<std::size_t, gp_Vec> along = {{*index, gp_Vec(walls[*index].dir) * delta}};
-  const std::map<std::size_t, std::array<bool, 2>> movedEnds = {{*index, {false, true}}};
-  carryCorners(document, changes, walls, ends, along, movedEnds, displaced, {}, report);
-  settleWallJoins(document, changes, context, walls, ends, displaced, {}, {*index}, {wall}, report);
+  for (int end = 0; end < 2; ++end) {
+    if (std::abs(moved[end]) < tolerance::kLinear) continue;
+    const std::map<std::size_t, gp_Vec> along = {{*index, gp_Vec(was.dir) * moved[end]}};
+    const std::map<std::size_t, std::array<bool, 2>> movedEnds = {{*index, {end == 0, end == 1}}};
+    carryCorners(document, changes, walls, ends, along, movedEnds, displaced, {}, report);
+  }
+  WallsAfter after = wallsMoved(displaced);
+  if (banded || shifted) {
+    WallAfter& own = after[*index];
+    own.motion.SetTranslation(gp_Vec(was.left) * across);
+    own.band = std::make_pair(now->right, now->leftExt);
+  }
+  if (std::abs(moved[0]) >= tolerance::kLinear || std::abs(moved[1]) >= tolerance::kLinear)
+    after[*index].ends = std::make_pair(moved[0], was.length + moved[1]);
+  settleWallJoins(document, changes, context, walls, ends, after, {}, {*index}, {changed.id}, report);
 }
 
 void wallPinUp(const Document& document, ChangeSet& changes, const RegenContext& context) {
@@ -8862,7 +9089,7 @@ void wallPinUp(const Document& document, ChangeSet& changes, const RegenContext&
   // Walls (and slab corners) joined to a pinned wall that went sideways follow it.
   if (!displaced.empty()) {
     JoinFollow report;
-    settleWallJoins(document, changes, context, walls, wallEnds(walls), displaced, pinned, pinned, moved, report);
+    settleWallJoins(document, changes, context, walls, wallEnds(walls), wallsMoved(displaced), pinned, pinned, moved, report);
   }
 }
 
@@ -9240,8 +9467,9 @@ struct MitrePieces {
   std::vector<gp_Pnt> fill, trim;
 };
 
-std::optional<MitrePieces> mitreAt(const WallBand& w, int end, const WallBand& o) {
-  if (std::abs(gp_Vec(w.dir).Crossed(gp_Vec(o.dir)).Z()) < 0.25) return std::nullopt;
+std::optional<MitrePieces> mitreAt(const WallBand& w, int end, const WallBand& o, bool shallow = false) {
+  // (`shallow`, C2-2: two walls end to end at a slight bend are mitred on the bend's bisector.)
+  if (!shallow && std::abs(gp_Vec(w.dir).Crossed(gp_Vec(o.dir)).Z()) < 0.25) return std::nullopt;
   auto face = [](const WallBand& b, int left) { return b.start.Translated(gp_Vec(b.left) * (left ? b.leftExt : -b.right)); };
   gp_Pnt q[2][2];
   gp_XYZ sum(0, 0, 0);
@@ -9256,7 +9484,9 @@ std::optional<MitrePieces> mitreAt(const WallBand& w, int end, const WallBand& o
   const gp_Pnt centre(sum / 4.0);
   // Into each wall's body from the corner.
   const gp_Vec intoW = gp_Vec(w.dir) * (end == 0 ? 1.0 : -1.0);
-  const gp_Vec intoO = gp_Vec(o.dir) * (gp_Vec(o.start, centre).Dot(gp_Vec(o.dir)) < o.length / 2 ? 1.0 : -1.0);
+  // (At a slight bend two of the four points are far off: there, by the nearer end of `o`.)
+  const gp_Pnt meeting = shallow ? w.start.Translated(gp_Vec(w.dir) * (end == 0 ? 0.0 : w.length)) : centre;
+  const gp_Vec intoO = gp_Vec(o.dir) * (gp_Vec(o.start, meeting).Dot(gp_Vec(o.dir)) < o.length / 2 ? 1.0 : -1.0);
   auto cross = [](const gp_Vec& a, const gp_Vec& b) { return a.X() * b.Y() - a.Y() * b.X(); };
   // The diagonal of the corner's quadrilateral with the two bodies on opposite sides.
   gp_Pnt m0, m1;
@@ -9397,10 +9627,90 @@ int refitWallCorners(const Document& document, ChangeSet& changes, const RegenCo
     const double push = std::get<ExtrudeOp>(w.recipe.modifiers.front()).distance;
     const double z0 = std::min(foot, foot + push), z1 = std::max(foot, foot + push);
     const gp_Trsf toLocal = w.toWorld.Inverted();
+    auto marked = [&](std::size_t i) { return bands[i].object->attributes.count(kMitre) > 0; };
+    auto planOf = [](const WallBand& b) { return geom::WallPlanBand{b.start, b.dir, b.left, b.length, b.right, b.leftExt}; };
+    // C2-2 (docs/lanes/corners.md): this end against the face of a wall it makes no mitred corner
+    // with: a T that is not square, or the corner two other walls make (three walls at one
+    // point). It is cut by the faces it meets; walls that came to the same place before it keep
+    // their own. Nothing for a square T (as before).
+    auto butt = [&](int end) {
+      const WallEnd& we = ends[k][static_cast<std::size_t>(end)];
+      if (!we.partner || !we.joined || we.atNode || !marked(*we.partner)) return;
+      const std::size_t h = *we.partner;
+      const auto corner = cornerPartners(bands, ends, k, end);
+      const bool atCorner = std::find(corner.begin(), corner.end(), h) != corner.end();
+      std::optional<std::size_t> other;
+      if (atCorner) {
+        other = mitrePartner(bands, ends, h, endNear(bands, k, end, h));
+        if (other && (*other == k || !marked(*other))) return;
+      }
+      std::optional<std::pair<double, double>> keep;
+      double keepDepth = 0.0;
+      if (!atCorner)
+        if (const auto tee = teeAt(w, end, bands[h])) {
+          keep = std::make_pair(tee->core[0], tee->core[1]);
+          keepDepth = std::abs(tee->coreAcross - tee->faceAcross);
+        }
+      const geom::WallPlanBand mine = planOf(w), host = planOf(bands[h]);
+      const geom::WallPlanBand with = other ? planOf(bands[*other]) : geom::WallPlanBand{};
+      auto pieces = geom::wallButtEnd(mine, end, host, other ? &with : nullptr, keep, keepDepth);
+      if (!pieces) return;
+      const auto [hz0, hz1] = pushOf(bands[h]);
+      const double lo = std::max(z0, hz0), hi = std::min(z1, hz1);
+      if (hi - lo < 1.0) return;
+      // Walls that came to this place before (drawn earlier): their bands are theirs.
+      const gp_Pnt at = w.start.Translated(gp_Vec(w.dir) * (end == 0 ? 0.0 : w.length));
+      for (std::size_t j = 0; j < k && atCorner; ++j) {
+        if (j == h || (other && j == *other) || !marked(j)) continue;
+        for (int theirEnd = 0; theirEnd < 2; ++theirEnd) {
+          const WallEnd& theirs = ends[j][static_cast<std::size_t>(theirEnd)];
+          if (!theirs.partner || !theirs.joined || theirs.atNode || (*theirs.partner != h && !(other && *theirs.partner == *other))) continue;
+          const WallBand& b = bands[j];
+          const gp_Pnt there = b.start.Translated(gp_Vec(b.dir) * (theirEnd == 0 ? 0.0 : b.length));
+          const double around = w.right + w.leftExt + b.right + b.leftExt + bands[h].right + bands[h].leftExt;
+          if (there.Distance(at) > 2 * around || mitrePartner(bands, ends, j, theirEnd)) continue;
+          const double from = theirEnd == 0 ? -around : 0.0, to = theirEnd == 0 ? b.length : b.length + around;
+          auto corner4 = [&](double along, double across) { return b.start.Translated(gp_Vec(b.dir) * along + gp_Vec(b.left) * across); };
+          pieces->trims.push_back({corner4(from, -b.right), corner4(to, -b.right), corner4(to, b.leftExt), corner4(from, b.leftExt)});
+        }
+      }
+      const double t0 = lo > z0 + 1e-6 ? lo : lo - 50.0, t1 = hi < z1 - 1e-6 ? hi : hi + 50.0;
+      std::string text = "B" + std::to_string(end) + ":";
+      auto note = [&](const std::vector<gp_Pnt>& polygon) {
+        for (const gp_Pnt& p : polygon) {
+          char one[64];
+          std::snprintf(one, sizeof one, "%.3f,%.3f,", p.X(), p.Y());
+          text += one;
+        }
+        text += "/";
+      };
+      std::vector<TopoDS_Shape> fills, trims;
+      for (const auto& polygon : pieces->fills) {
+        const TopoDS_Shape fill = planPrism(polygon, lo, hi, toLocal);
+        if (fill.IsNull()) return;
+        fills.push_back(fill);
+        note(polygon);
+      }
+      for (const auto& polygon : pieces->trims) {
+        const TopoDS_Shape trim = planPrism(polygon, t0, t1, toLocal);
+        if (trim.IsNull()) continue;
+        trims.push_back(trim);
+        note(polygon);
+      }
+      char heights[64];
+      std::snprintf(heights, sizeof heights, "%.3f,%.3f;", lo, hi);
+      plan.fills.insert(plan.fills.end(), fills.begin(), fills.end());
+      plan.trims.insert(plan.trims.end(), trims.begin(), trims.end());
+      plan.made += text + heights;
+    };
     for (int end = 0; end < 2 && flagged; ++end) {
-      const auto partners = cornerPartners(bands, ends, k, end);
-      if (partners.size() != 1 || !bands[partners.front()].object->attributes.count(kMitre)) continue;
-      const auto pieces = mitreAt(w, end, bands[partners.front()]);
+      const auto partner = mitrePartner(bands, ends, k, end);
+      if (!partner) {
+        butt(end);
+        continue;
+      }
+      if (!marked(*partner)) continue;
+      const auto pieces = mitreAt(w, end, bands[*partner], ends[k][static_cast<std::size_t>(end)].atNode);
       if (!pieces) continue;
       const TopoDS_Shape fill = planPrism(pieces->fill, z0, z1, toLocal);
       const TopoDS_Shape trim = planPrism(pieces->trim, z0 - 50.0, z1 + 50.0, toLocal);
@@ -11934,6 +12244,48 @@ Result<std::vector<ObjectId>> Modeler::createWallBands(std::vector<gp_Pnt> point
   }
   const bool closed = points.size() > 3 && points.front().Distance(points.back()) < tolerance::kLinear;
   if (closed) points.pop_back();
+  // C2-2 (docs/lanes/corners.md): a segment drawn across a wall already standing is two walls,
+  // one to each face of that wall (a cross is two T joints); that wall stays as it is. Not where
+  // the crossing is so near the segment's end that nothing of a wall would be left.
+  const std::vector<WallBand> standing = allWallBands(document_);
+  std::map<std::size_t, std::pair<double, double>> crossings;  // point -> from it: where the wall before ends, the wall after starts
+  {
+    std::vector<gp_Pnt> through;
+    const std::size_t drawn = closed ? points.size() : points.size() - 1;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+      through.push_back(points[i]);
+      if (i >= drawn) break;
+      const gp_Pnt a = points[i];
+      const gp_Vec v(a, points[(i + 1) % points.size()]);
+      if (v.Magnitude() < tolerance::kMinDimension) continue;  // (refused below)
+      const gp_Dir d(v);
+      struct Hit {
+        double at, in, out;
+      };
+      std::vector<Hit> hits;
+      for (const WallBand& w : standing) {
+        if (std::min(w.z1, base + height) - std::max(w.z0, base) < 1.0) continue;
+        const double sine = std::abs(gp_Vec(d).Crossed(gp_Vec(w.dir)).Z());
+        if (sine < 0.25) continue;
+        const auto m = meet(a, d, w.start, w.dir);
+        const auto f0 = meet(a, d, w.start.Translated(gp_Vec(w.left) * w.leftExt), w.dir);
+        const auto f1 = meet(a, d, w.start.Translated(gp_Vec(w.left) * -w.right), w.dir);
+        if (!m || !f0 || !f1) continue;
+        const double clear = (w.right + w.leftExt) / sine + thickness;
+        if (m->first < clear || m->first > v.Magnitude() - clear || m->second < 1.0 || m->second > w.length - 1.0) continue;
+        hits.push_back({m->first, std::min(f0->first, f1->first) - m->first, std::max(f0->first, f1->first) - m->first});
+      }
+      std::sort(hits.begin(), hits.end(), [](const Hit& x, const Hit& y) { return x.at < y.at; });
+      double reached = 0.0;
+      for (const Hit& h : hits) {
+        if (h.at + h.in - reached < thickness) continue;  // two walls crossed too close together: the second as before
+        crossings[through.size()] = {h.in, h.out};
+        through.push_back(a.Translated(gp_Vec(d) * h.at));
+        reached = h.at + h.out;
+      }
+    }
+    points = std::move(through);
+  }
   const std::size_t segments = closed ? points.size() : points.size() - 1;
   std::vector<gp_Dir> dirs;
   for (std::size_t i = 0; i < segments; ++i) {
@@ -11944,10 +12296,13 @@ Result<std::vector<ObjectId>> Modeler::createWallBands(std::vector<gp_Pnt> point
   // The wall's band, measured to the left of its line: [o, o + thickness].
   // Butt joints (exact for right angles): at a corner the incoming wall
   // runs on to the far side of the corner square, the outgoing one starts
-  // after it. turn = +1 left, -1 right, 0 straight on.
+  // after it. turn = +1 left, -1 right, 0 straight on. A slight bend (under about 14.5 degrees,
+  // C2-2) counts as straight on: both walls end at the point, joined end to end, and are mitred
+  // on the bend's bisector when they are mitred (they used to keep the square distances, which
+  // left a wedge open and one doubled).
   auto turn = [&](std::size_t in, std::size_t out) {
     const double z = gp_Vec(dirs[in]).Crossed(gp_Vec(dirs[out])).Z();
-    return std::abs(z) < 1e-9 ? 0 : (z > 0 ? 1 : -1);
+    return std::abs(z) < 0.25 && gp_Vec(dirs[in]).Dot(gp_Vec(dirs[out])) > 0 ? 0 : std::abs(z) < 1e-9 ? 0 : (z > 0 ? 1 : -1);
   };
   // docs/178: an open run's first or last point on the free end of another wall's line (drawn on
   // from it): a corner with that wall, butt-joined as within one run. That wall runs on to the
@@ -11960,11 +12315,40 @@ Result<std::vector<ObjectId>> Modeler::createWallBands(std::vector<gp_Pnt> point
     double run = 0.0;      // where that end goes along its line
     double cut = 0.0;      // the new wall's end from the point, into its body (+) or out (-)
     bool tee = false;      // docs/179: on that wall's line between its ends (that wall stays as it is)
+    bool node = false;     // C2-2: where two or more walls already meet (they stay as they are; `cut` is known)
   };
-  const std::vector<WallBand> existing = closed ? std::vector<WallBand>{} : allWallBands(document_);
+  const std::vector<WallBand> existing = closed ? std::vector<WallBand>{} : standing;
   const auto existingEnds = wallEnds(existing);
   // The new wall's body lies from `at` along `into`.
   auto endJoin = [&](const gp_Pnt& at, const gp_Dir& into) -> std::optional<EndJoin> {
+    // C2-2 (docs/lanes/corners.md): at the point where two or more walls already meet (a corner,
+    // two walls in one line): the new wall is the third there. Those walls stay as they are; the
+    // new one starts where its line comes out of them, and is cut by their faces (as at a T).
+    {
+      std::vector<geom::WallPlanBand> meeting;
+      for (std::size_t k = 0; k < existing.size(); ++k) {
+        const WallBand& w = existing[k];
+        if (std::min(w.z1, base + height) - std::max(w.z0, base) < 1.0) continue;
+        bool here = false;
+        for (int end = 0; end < 2 && !here; ++end) {
+          const WallEnd& we = existingEnds[k][static_cast<std::size_t>(end)];
+          gp_Pnt node = w.start.Translated(gp_Vec(w.dir) * (end == 0 ? 0.0 : w.length));
+          if (we.partner && we.joined && !we.atNode) {
+            const WallBand& o = existing[*we.partner];
+            if (std::abs(we.onPartner) > we.reach && std::abs(we.onPartner - o.length) > we.reach) continue;  // a T: the wall it stands on is found below
+            if (const auto m = meet(w.start, w.dir, o.start, o.dir)) node = w.start.Translated(gp_Vec(w.dir) * m->first);
+          }
+          here = std::hypot(node.X() - at.X(), node.Y() - at.Y()) <= 0.5;
+        }
+        if (here) meeting.push_back(geom::WallPlanBand{w.start, w.dir, w.left, w.length, w.right, w.leftExt});
+      }
+      if (meeting.size() >= 2) {
+        EndJoin j;
+        j.tee = j.node = true;
+        j.cut = geom::wallsExit(meeting, gp_Pnt(at.X(), at.Y(), meeting.front().start.Z()), into);
+        return j;
+      }
+    }
     for (std::size_t k = 0; k < existing.size(); ++k) {
       const WallBand& w = existing[k];
       if (std::min(w.z1, base + height) - std::max(w.z0, base) < 1.0) continue;
@@ -12007,6 +12391,7 @@ Result<std::vector<ObjectId>> Modeler::createWallBands(std::vector<gp_Pnt> point
   // The join's numbers once the new wall's band (offsets o, o + thickness to the left of the
   // segment's direction `segDir`) is known.
   auto settle = [&](EndJoin& j, const gp_Pnt& at, const gp_Dir& segDir, const gp_Dir& into) {
+    if (j.node) return true;
     const WallBand& w = existing[j.wall];
     const gp_Dir left = gp::DZ().Crossed(segDir);
     // That wall runs on to the face of the new one farther from its own body.
@@ -12048,6 +12433,9 @@ Result<std::vector<ObjectId>> Modeler::createWallBands(std::vector<gp_Pnt> point
       const int t = turn(i, (i + 1) % segments);
       endRun = (t > 0 ? -o : t < 0 ? o + thickness : 0.0) * slant(i, (i + 1) % segments);
     }
+    // C2-2: at a wall crossed, to its faces.
+    if (const auto c = crossings.find(i); c != crossings.end()) startCut = c->second.second;
+    if (const auto c = crossings.find((i + 1) % points.size()); c != crossings.end()) endRun = c->second.first;
     const gp_Dir& dir = dirs[i];
     const gp_Dir left = gp::DZ().Crossed(dir);
     geom::SketchPlane plane;
@@ -12169,8 +12557,12 @@ std::optional<Modeler::MemberInfo> Modeler::wallOrSlabInfo(const Object& o) cons
     cut.materialClass = attributeOr(o, "material_class");
     cut.fields.push_back({"length", "wall length along its line", "mm", std::abs(r.width), "parameter", true,
                           "its openings stay where they are and must stay inside the wall"});
-    cut.fields.push_back({"thickness", "wall thickness", "mm", std::abs(r.height), "parameter", false,
-                          "a wall with openings changes thickness with its build-up (set_wall_type)"});
+    // (Mitred corners alone, docs/159, are no openings: the thickness stays editable.)
+    const bool openings = !rectangularOpenings(o).empty();
+    cut.fields.push_back({"thickness", "wall thickness", "mm", std::abs(r.height), "parameter", !openings,
+                          openings ? "a wall with openings changes thickness with its build-up (set_wall_type)"
+                                   : "kept: the wall's " + (attributeOr(o, "wall_line").empty() ? std::string("centre (no line recorded)")
+                                                                                                 : attributeOr(o, "wall_line") + " line")});
     cut.fields.push_back({"height", "wall height from its foot", "mm",
                           std::abs(std::get<ExtrudeOp>(band->recipe.modifiers.front()).distance), "parameter", true,
                           "its openings keep their sill heights and must stay inside the wall"});
@@ -12223,13 +12615,12 @@ std::optional<Modeler::MemberInfo> Modeler::wallOrSlabInfo(const Object& o) cons
 
 // A wall's own change committed; when its far end moved along its line by `lengthened`, the
 // walls at that corner go with it (docs/102), in the same undo step.
-Status Modeler::commitWallChange(Object object, const std::string& commandName, double lengthened) {
-  const ObjectId id = object.id;
+Status Modeler::commitWallChange(Object object, const std::string& commandName) {
   if (const Status built = rebuild(object, document_.regenContext()); !built) return built;
   ChangeSet changes(document_);
   changes.modify(object);
   lastJoins_ = JoinFollow{};
-  if (keepWallJoins_) followWallLength(document_, changes, document_.regenContext(), id, lengthened, lastJoins_);
+  if (keepWallJoins_) followWallChange(document_, changes, document_.regenContext(), object, lastJoins_);
   refitWallsToRoofs(document_, changes, document_.regenContext());
   refitStairOpenings(document_, changes, document_.regenContext());
   history_.execute(changes.build(commandName));
@@ -12250,10 +12641,33 @@ Result<Modeler::MemberInfo> Modeler::changeWallOrSlab(const ObjectId& id, const 
   if (!positive(change.thickness) || !positive(change.height) || !positive(change.length)) {
     return R::failure("Sizes must be positive (nothing was changed)");
   }
+  // docs/lanes/corners.md: a wall's length from either end. With the far end kept, the end the
+  // wall was drawn from moves (the rectangle starts earlier or later along its line).
+  const std::string fixedEnd = change.fixedEnd.value_or("start");
+  if (kind == "wall" && fixedEnd != "start" && fixedEnd != "end") return R::failure("fixed_end: start or end (nothing was changed)");
+  auto lengthen = [&](RectangleProfile& r) {
+    const double after = (r.width < 0 ? -1 : 1) * *change.length;
+    if (fixedEnd == "end") r.plane.origin.Translate(gp_Vec(r.plane.xDir) * (r.width - after));
+    r.width = after;
+  };
+  // A wall's thickness: the band runs from the rectangle's origin line to the left (+yDir) by its
+  // height; the recorded line (or the one asked for) stays.
+  auto thicken = [&](RectangleProfile& r) -> Status {
+    const std::string keep = change.keep.value_or(attributeOr(object, "wall_line").empty() ? "center"
+                                                                                             : attributeOr(object, "wall_line"));
+    // A build-up wall (line at an offset): its right face, and so its line, stay.
+    if (keep != "left" && keep != "right" && keep != "center" && keep != "offset") return Status::failure("keep: left, right or center");
+    const double before = r.height, after = (r.height < 0 ? -1 : 1) * *change.thickness;
+    const double shift = keep == "right" || keep == "offset" ? 0.0 : keep == "left" ? before - after : (before - after) / 2;
+    r.plane.origin.Translate(gp_Vec(r.plane.yDir()) * shift);
+    r.height = after;
+    return Status::success();
+  };
   if (kind == "wall" && std::holds_alternative<BooleanFeature>(object.recipe.base)) {
-    // A wall with openings: its rectangle and push inside the cuts change; the openings stay
-    // where they are (from the wall's start and foot) and must still lie inside the wall.
-    if (change.thickness)
+    // A wall with openings (or mitred corners): its rectangle and push inside the cuts change; the
+    // openings stay where they are (in the world) and must still lie inside the wall.
+    const std::vector<OpeningExtent> openings = openingExtents(*current, document_.worldTransform(*current));
+    if (change.thickness && !openings.empty())
       return R::failure("A wall with openings changes thickness with its build-up (set_wall_type refits the "
                         "openings); nothing was changed");
     const auto band = wallBand(document_, *current);
@@ -12261,12 +12675,15 @@ Result<Modeler::MemberInfo> Modeler::changeWallOrSlab(const ObjectId& id, const 
     Recipe recipe = band->recipe;
     auto& r = std::get<RectangleProfile>(recipe.base);
     auto& push = std::get<ExtrudeOp>(recipe.modifiers.front());
-    if (change.length) r.width = *change.length;
+    const double startMoved = change.length && fixedEnd == "end" ? band->length - *change.length : 0.0;
+    if (change.length) lengthen(r);
     if (change.height) push.distance = std::copysign(*change.height, push.distance);
+    if (change.thickness)
+      if (const Status s = thicken(r); !s) return R::failure(s.message());
     const double length = r.width, top = band->z0 + std::abs(push.distance);
-    for (const OpeningExtent& e : openingExtents(*current, document_.worldTransform(*current))) {
+    for (const OpeningExtent& e : openings) {
       const gp_Vec u(gp::DZ().Crossed(e.normal));
-      const double s = gp_Vec(band->start.XYZ()).Dot(u);
+      const double s = gp_Vec(band->start.Translated(gp_Vec(band->dir) * startMoved).XYZ()).Dot(u);
       const bool along = u.Dot(gp_Vec(band->dir)) > 0;
       const double t0 = along ? e.u0 - s : s - e.u1, t1 = along ? e.u1 - s : s - e.u0;
       if (t0 < -tolerance::kLinear || t1 > length + tolerance::kLinear || e.z1 > top + tolerance::kLinear)
@@ -12274,7 +12691,7 @@ Result<Modeler::MemberInfo> Modeler::changeWallOrSlab(const ObjectId& id, const 
                           " would no longer be inside the wall: move or remove it first (nothing was changed)");
     }
     replaceOperand(object.recipe, band->path, 0, std::move(recipe));
-    const Status committed = commitWallChange(std::move(object), "Change wall", change.length ? *change.length - band->length : 0.0);
+    const Status committed = commitWallChange(std::move(object), "Change wall");
     if (!committed) return R::failure("The wall was not changed: " + committed.message());
     return memberInfo(id);
   }
@@ -12308,21 +12725,10 @@ Result<Modeler::MemberInfo> Modeler::changeWallOrSlab(const ObjectId& id, const 
   auto& extrude = std::get<ExtrudeOp>(object.recipe.modifiers.front());
   if (kind == "wall") {
     auto& r = std::get<RectangleProfile>(object.recipe.base);
-    if (change.length) r.width = (r.width < 0 ? -1 : 1) * *change.length;
+    if (change.length) lengthen(r);
     if (change.height) extrude.distance = (extrude.distance < 0 ? -1 : 1) * *change.height;
-    if (change.thickness) {
-      // The band runs from the origin line to the left (+yDir) by the
-      // rectangle's height: keep the recorded line.
-      const std::string keep = change.keep.value_or(attributeOr(object, "wall_line").empty() ? "center"
-                                                                                               : attributeOr(object, "wall_line"));
-      // A build-up wall (line at an offset): its right face, and so its line, stay.
-      if (keep != "left" && keep != "right" && keep != "center" && keep != "offset")
-        return R::failure("keep: left, right or center");
-      const double before = r.height, after = (r.height < 0 ? -1 : 1) * *change.thickness;
-      const double shift = keep == "right" || keep == "offset" ? 0.0 : keep == "left" ? before - after : (before - after) / 2;
-      r.plane.origin.Translate(gp_Vec(r.plane.yDir()) * shift);
-      r.height = after;
-    }
+    if (change.thickness)
+      if (const Status s = thicken(r); !s) return R::failure(s.message());
   } else {
     if (change.length) return R::failure("A slab's outline changes by editing it directly (nothing was changed)");
     if (change.height) return R::failure("A slab has a thickness, not a height (nothing was changed)");
@@ -12336,11 +12742,7 @@ Result<Modeler::MemberInfo> Modeler::changeWallOrSlab(const ObjectId& id, const 
       extrude.distance = after;
     }
   }
-  double lengthened = 0.0;
-  if (kind == "wall" && change.length) {
-    if (const auto band = wallBand(document_, *current)) lengthened = *change.length - band->length;
-  }
-  const Status committed = kind == "wall" ? commitWallChange(std::move(object), "Change wall", lengthened)
+  const Status committed = kind == "wall" ? commitWallChange(std::move(object), "Change wall")
                                           : commitModified(std::move(object), "Change " + kind);
   if (!committed) {
     return R::failure("The " + kind + " was not changed: " + committed.message() +
@@ -12430,8 +12832,72 @@ Result<Modeler::MemberInfo> Modeler::memberInfo(const ObjectId& id) const {
   return info;
 }
 
+std::optional<Result<PushPullResult>> Modeler::pushPullWall(const Object& wall, const TopoDS_Face& worldFace, double distance) {
+  using R = Result<PushPullResult>;
+  const auto band = wallBand(document_, wall);
+  const auto normal = geom::planarFaceNormal(worldFace);
+  gp_Pln plane;
+  if (!band || !normal || !geom::isPlanarFace(worldFace, &plane)) return std::nullopt;
+  const double push = std::get<ExtrudeOp>(band->recipe.modifiers.front()).distance;
+  const gp_Pnt start = band->start, far = start.Translated(gp_Vec(band->dir) * band->length);
+  auto on = [&](const gp_Pnt& p) { return plane.Distance(p) < tolerance::kLinear; };
+  const ObjectId id = wall.id;  // (`wall` is the document's own: gone once the change is made)
+  MemberChange change;
+  std::string key;
+  if (normal->IsParallel(band->dir, 1e-9)) {
+    // An end face (not the jamb of an opening, nor a mitred end, which is no such face).
+    const bool forward = gp_Vec(*normal).Dot(gp_Vec(band->dir)) > 0;
+    if (!on(forward ? far : start)) return std::nullopt;
+    if (band->length + distance < tolerance::kMinDimension) return R::failure("The wall would have no length left");
+    change.length = band->length + distance;
+    change.fixedEnd = forward ? "start" : "end";
+    key = "wall.length";
+  } else if (normal->Z() > 1.0 - 1e-9) {
+    // Its own top (a top cut to a roof is not flat at this height).
+    const double top = std::max(start.Z(), start.Z() + push);
+    if (!on(gp_Pnt(start.X(), start.Y(), top))) return std::nullopt;
+    if (std::abs(push) + distance < tolerance::kMinDimension) return R::failure("The wall would have no height left");
+    change.height = std::abs(push) + distance;
+    key = "wall.height";
+  } else if (normal->IsParallel(band->left, 1e-9)) {
+    // A side face: that face moves, the other one and the wall's line stay where they are.
+    const bool leftFace = gp_Vec(*normal).Dot(gp_Vec(band->left)) > 0;
+    if (!on(start.Translated(gp_Vec(band->left) * (leftFace ? band->leftExt : -band->right)))) return std::nullopt;
+    if (!rectangularOpenings(wall).empty()) return std::nullopt;  // with openings: by its build-up (set_wall_type)
+    const double thickness = band->right + band->leftExt + distance;
+    if (thickness < tolerance::kMinDimension) return R::failure("The wall would have no thickness left");
+    Object object = wall;
+    Recipe recipe = band->recipe;
+    auto& r = std::get<RectangleProfile>(recipe.base);
+    double lineOffset = band->lineOffset;  // from the right face
+    if (!leftFace) {
+      r.plane.origin.Translate(gp_Vec(r.plane.yDir()) * -distance);
+      lineOffset += distance;
+    }
+    r.height = thickness;
+    lineOffset = std::clamp(lineOffset, 0.0, thickness);  // a face pushed past the line takes the line with it
+    const std::string line = attributeOf(wall, "wall_line");
+    if (!(line == "right" && leftFace) && !(line == "left" && !leftFace)) {
+      char text[32];
+      std::snprintf(text, sizeof text, "%.9g", lineOffset);
+      object.attributes["wall_line"] = "offset";
+      object.attributes["wall_line_offset"] = text;
+    }
+    if (band->path.empty()) object.recipe = std::move(recipe);
+    else replaceOperand(object.recipe, band->path, 0, std::move(recipe));
+    if (const Status committed = commitWallChange(std::move(object), "Push/Pull"); !committed) return R::failure(committed.message());
+    return R(PushPullResult{id, "wall.thickness"});
+  } else {
+    return std::nullopt;
+  }
+  const auto changed = changeWallOrSlab(id, change);
+  if (!changed) return R::failure(changed.error());
+  return R(PushPullResult{id, key});
+}
+
 Result<Modeler::MemberInfo> Modeler::changeMember(const ObjectId& id, const MemberChange& change) {
   using R = Result<MemberInfo>;
+  lastJoins_ = JoinFollow{};
   const Object* current = document_.find(id);
   if (!current) return R::failure("Object not found");
   const auto expanded = construction::frameMemberObject(document_, *current);

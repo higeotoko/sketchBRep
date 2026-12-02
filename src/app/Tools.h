@@ -1302,6 +1302,7 @@ class PushPullTool : public Tool {
     double sign = 1.0;
   };
   std::optional<LastPush> last_;
+  TopoDS_Face lastWallFace_;  // the wall's face (as it was) of the last push, when it changed a wall's size
 };
 
 // "x3" / "3x" / "*3" (array) or "/3" / "3/" (divide) typed after a copy.

@@ -3852,9 +3852,16 @@ void PushPullTool::commit(double distance) {
   lastDistance_ = distance;
   // Typed values are measured along the drag direction.
   last_ = LastPush{result->id, result->parameterKey, base, (after - base) / std::abs(distance)};
+  // docs/lanes/corners.md: a wall's end, side or top (it stays a wall): a typed value pushes the
+  // same face again from where it was; say what went with it.
+  const bool wall = result->parameterKey.rfind("wall.", 0) == 0;
+  if (wall) last_->sign = distance < 0 ? -1.0 : 1.0;
+  lastWallFace_ = wall ? face_ : TopoDS_Face();
+  const QString joined = wall ? joinFollowText(m.lastJoinFollow()) : QString();
   recent_.mark(host_.modeler());
   reset();
   host_.setMeasurement(QObject::tr("距離"), mm(distance));
+  if (!joined.isEmpty()) host_.setStatus(joined);
 }
 
 bool PushPullTool::mouseDoubleClick(const ToolEvent&) {
@@ -3881,6 +3888,16 @@ void PushPullTool::applyMeasurement(const QString& text) {
       commit(*value);
       return;
     }
+  }
+  if (last_ && recent_.fresh(host_.modeler()) && !lastWallFace_.IsNull()) {
+    // A wall's face: the push taken back and made again by the typed distance.
+    const Status s = recent_.replace(host_.modeler(), [&] {
+      const auto again = host_.modeler().pushPull(last_->id, lastWallFace_, last_->sign * *value, false);
+      return again ? Status::success() : Status::failure(again.error());
+    });
+    if (!s) host_.reportError(QString::fromStdString(s.message()));
+    else if (const QString joined = joinFollowText(host_.modeler().lastJoinFollow()); !joined.isEmpty()) host_.setStatus(joined);
+    return;
   }
   if (last_ && recent_.fresh(host_.modeler())) {
     const Status s = recent_.revise(host_.modeler(), [&] {
@@ -4921,6 +4938,7 @@ void RotateTool::mousePress(const ToolEvent& e) {
     }
     case Stage::Rotating:
       mouseMove(e);
+      joinNote_.clear();
       if (std::abs(angle_) > 1e-9) {
         lastAxis_ = gp_Ax1(center_, normal_);
         lastAngle_ = referenceAngle_ = angle_;
@@ -4929,7 +4947,9 @@ void RotateTool::mousePress(const ToolEvent& e) {
         commit(rotation(angle_));
       }
       resetState();
-      host_.setStatus(QObject::tr("回転の中心をクリック（数値で角度変更、コピー後は x4 で配列）"));
+      // (What the walls joined to a turned wall did, docs/lanes/corners.md, stays in front.)
+      host_.setStatus((joinNote_.isEmpty() ? QString() : joinNote_ + QStringLiteral(" ｜ ")) +
+                      QObject::tr("回転の中心をクリック（数値で角度変更、コピー後は x4 で配列）"));
       return;
   }
 }
