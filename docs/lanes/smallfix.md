@@ -99,7 +99,7 @@
   - アプリ（MCP）での例題は流していない。ZIP での確かめはまとめ役にお願いしたい。
 - **GUI 自動確認済み**：`sbr_smallfix_gui_tests`・`sbr_fire_draw_lane_gui_tests` パス（単独で流した）。
 - コア全件（マージ後）：1102 本中 1094 パス・8 スキップ・落ち 0。golden（`GoldenSheets`）はそのまま通った（取り直しは要らなかった）。
-- レーンの CI：（push 後に書く）
+- レーンの CI：run 46866025625（コミット 5db105a の push）：linux **success**（ctest 1131 本中 1131 成功。windows は skipped、いつもどおり）。
 
 ## 残り
 
