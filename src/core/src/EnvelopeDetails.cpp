@@ -79,6 +79,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   spec.paperScale = 20;
   spec.hatchScale = 20;
   spec.layerLineWidth = 0.35;  // docs/lanes/rooflayers.md: the layers told apart at 1:20 (the pen's own 0.25; the cut 0.5)
+  spec.insulation = true;      // docs/lanes/rooflayers.md: the insulation in its layer (walls, the ceiling's 天井断熱・桁上断熱)
   spec.sectionDepth = 200;
   spec.grid = false;
   spec.levels = false;
@@ -161,7 +162,10 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   t.notes = {"断面はモデルの外壁と屋根を、外壁の中ほどで切った物（1:20）。層の線と切り口はモデルの種類の層から描いている。",
              "防火の仕様は構造・材料の入力の「防火の仕様」で選んだ物（層から自動では当てていない）。地域・規模による要否と延焼のおそれの"
              "ある部分の照合は、申請の工程 段階10 の「外壁の防火」「軒裏の防火」「屋根の構造」「外壁の層と防火の仕様」の行。"};
-  if (roofType) t.notes.push_back(construction::roofFixingBasis());
+  if (roofType) {
+    t.notes.insert(t.notes.end(), roofType->notes.begin(), roofType->notes.end());
+    t.notes.push_back(construction::roofFixingBasis());
+  }
   return out;
 }
 
