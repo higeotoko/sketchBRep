@@ -26,6 +26,9 @@
 #include "DwgConverter.h"
 #include "ToolPalette.h"
 #include "Branding.h"
+#include "StatusBarStyle.h"  // C9-1 段1 (docs/lanes/ux4.md)
+#include "WorkGridUi.h"      // C9-1 段2 (docs/lanes/ux4.md)
+#include "WorkAxisTool.h"    // C9-1 段4 (docs/lanes/ux4.md)
 #include <QTemporaryDir>
 
 #include <algorithm>
@@ -186,6 +189,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   revolveTool_ = std::make_unique<RevolveTool>(*this);
   measureTool_ = std::make_unique<MeasureTool>(*this);
   siteNorthTool_ = std::make_unique<SiteNorthTool>(*this);
+  workAxisTool_ = std::make_unique<WorkAxisTool>(*this);  // C9-1 段4 (docs/lanes/ux4.md)
   protractorTool_ = std::make_unique<ProtractorTool>(*this);
   pasteTool_ = std::make_unique<PasteTool>(*this);
   polygonTool_ = std::make_unique<PolygonTool>(*this);
@@ -366,7 +370,8 @@ void MainWindow::buildUi() {
   measurementUnit_->setObjectName(QStringLiteral("measurementUnit"));
   measurementUnit_->setMinimumWidth(24);
   contextLabel_ = new QLabel;
-  contextLabel_->setStyleSheet(QStringLiteral("QLabel { background: #fff3c4; padding: 0 6px; }"));
+  contextLabel_->setObjectName(QStringLiteral("contextLabel"));
+  contextLabel_->setStyleSheet(statusChipStyle(StatusChip::GroupEdit));
   contextLabel_->hide();
   statusBar()->addWidget(contextLabel_);
   statusBar()->addWidget(status_, 1);
@@ -449,6 +454,12 @@ void MainWindow::buildUi() {
   workPlane->hide();
   viewBarLayout->addSpacing(6);
   viewBarLayout->addWidget(workPlane);
+  // C9-1 (docs/lanes/ux4.md): the plan's drawing grid, beside the work plane (shown in the plan).
+  QToolButton* workGrid = makeWorkGridButton(viewBar, modeler_, workGridUiHost());
+  workGrid->hide();
+  viewBarLayout->addWidget(workGrid);
+  connect(viewport_, &Viewport::viewLockChanged, workGrid,
+          [this, workGrid] { workGrid->setVisible(viewport_->lockedView() == Viewport::StandardView::Top); });
   connect(workPlaneMenu, &QMenu::aboutToShow, this, [this, workPlaneMenu] {
     workPlaneMenu->clear();
     const auto locked = viewport_->lockedView();
@@ -535,12 +546,13 @@ void MainWindow::buildUi() {
   });
 
   aiLabel_ = new QLabel;
-  aiLabel_->setStyleSheet(QStringLiteral("QLabel { background: #dbeafe; padding: 0 6px; }"));
+  aiLabel_->setObjectName(QStringLiteral("aiLabel"));
+  aiLabel_->setStyleSheet(statusChipStyle(StatusChip::Ai));
   aiLabel_->hide();
   statusBar()->addPermanentWidget(aiLabel_);
   constraintLabel_ = new QLabel;
   constraintLabel_->setObjectName(QStringLiteral("constraintLabel"));
-  constraintLabel_->setStyleSheet(QStringLiteral("QLabel { color: #1a5fb4; padding: 0 6px; }"));
+  constraintLabel_->setStyleSheet(statusChipStyle(StatusChip::Constraint));
   constraintLabel_->setToolTip(tr("今かかっている固定（対象・作業面・方向ロック）"));
   constraintLabel_->hide();
   statusBar()->addPermanentWidget(constraintLabel_);
@@ -1683,6 +1695,11 @@ void MainWindow::buildMenus() {
 
   // --- View
   QMenu* view = menuBar()->addMenu(tr("表示(&V)"));
+  QMenu* workGridMenu = view->addMenu(tr("グリッドと作業軸"));  // C9-1 (docs/lanes/ux4.md)
+  workGridMenu->setObjectName(QStringLiteral("workGridViewMenu"));
+  connect(workGridMenu, &QMenu::aboutToShow, this, [this, workGridMenu] {
+    fillWorkGridMenu(workGridMenu, modeler_, workGridUiHost());
+  });
   QMenu* sections = view->addMenu(tr("断面"));
   auto* createSection = sections->addAction(toolIcon(CursorKind::Section), tr("断面平面を配置 (Shift+S)"), this,
                                              [this] { activateTool(ToolId::Section); });
@@ -3722,6 +3739,7 @@ void MainWindow::activateTool(ToolId id) {
     case ToolId::DoorSwing: active_ = doorSwingTool_.get(); break;
     case ToolId::Room: active_ = roomTool_.get(); break;
     case ToolId::Device: active_ = deviceTool_.get(); break;  // docs/367
+    case ToolId::WorkAxis: active_ = workAxisTool_.get(); break;  // C9-1 段4 (docs/lanes/ux4.md)
     case ToolId::Roof: active_ = roofTool_.get(); break;
     case ToolId::Stair: active_ = stairTool_.get(); break;
     case ToolId::Count: return;
@@ -3748,6 +3766,11 @@ void MainWindow::activateTool(ToolId id) {
 void MainWindow::setStatus(const QString& text) {
   status_->setText(text);
   refreshConstraints();  // tools report on (nearly) every input
+}
+
+WorkGridUiHost MainWindow::workGridUiHost() {  // C9-1 (docs/lanes/ux4.md)
+  return {[this](const QString& t) { setStatus(t); }, [this](const QString& t) { reportError(t); },
+          [this] { activateTool(ToolId::WorkAxis); }};
 }
 
 void MainWindow::refreshConstraints() {
@@ -3921,10 +3944,10 @@ void MainWindow::enterGroup(const doc::ObjectId& id) {
       text += tr("　※この配置だけの寸法・鏡像は元の形で表示中、終了後も保たれます");
     }
     contextLabel_->setText(text);
-    contextLabel_->setStyleSheet(QStringLiteral("QLabel { background: #ffd9b3; padding: 0 6px; }"));
+    contextLabel_->setStyleSheet(statusChipStyle(StatusChip::ComponentEdit));
   } else {
     contextLabel_->setText(tr("グループ編集中: %1（Esc・空白ダブルクリックで終了）").arg(QString::fromStdString(g->name)));
-    contextLabel_->setStyleSheet(QStringLiteral("QLabel { background: #fff3c4; padding: 0 6px; }"));
+    contextLabel_->setStyleSheet(statusChipStyle(StatusChip::GroupEdit));
   }
   contextLabel_->setToolTip(tr("選択ツールで空白をダブルクリック、または Esc で編集終了。作図中のダブルクリックは作図の確定です。"));
   contextLabel_->show();

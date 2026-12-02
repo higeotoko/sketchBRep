@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include <gp_Ax3.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
@@ -36,6 +37,7 @@ enum class SnapKind {
   FromPoint,      // on an axis line through a tracked point
   WorkPlane,
   Intersection,   // where a guide crosses another guide or an edge
+  GridPoint,      // a node of the drawing grid (C9-1, docs/lanes/ux4.md)
 };
 const char* toString(SnapKind kind);
 
@@ -72,6 +74,19 @@ struct SnapQuery {
   // cursor is within 1.5x the tolerance of it, so nearby candidates do not
   // flicker (spec 07 §5.1).
   std::optional<gp_Pnt> stickyPoint;
+  // C9-1 (docs/lanes/ux4.md):
+  // The red and green axes (the work axis; the model's X and Y unless turned). Blue stays Z.
+  gp_Dir axisX{1, 0, 0};
+  gp_Dir axisY{0, 1, 0};
+  // A drawing grid on `frame`'s XY plane: a point not on anything (the plane, a face) goes to the nearest node,
+  // and a point on the red / green axis from the anchor keeps to the grid's steps.
+  struct Grid {
+    gp_Ax3 frame;
+    double pitch = 0.0;
+  };
+  std::optional<Grid> grid;
+  // Guides (grid lines) snap where faces hide them too: in the plan the walls stand on the grid lines.
+  bool guidesSeeThrough = false;
 };
 
 struct SnapResult {

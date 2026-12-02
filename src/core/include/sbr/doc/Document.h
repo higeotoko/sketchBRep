@@ -224,6 +224,9 @@ struct DocumentSettings {
   // A6-2 (docs/lanes/drawsmall.md): the drawings' pens the person set (DrawingStyle.h):
   // {"insulation_line": {"color": "#0000FF", "width": 1.0}}.
   std::string drawingStyle = "{}";
+  // C9-1 (docs/lanes/ux4.md): the plan's drawing grid and work axis (WorkGrid.h):
+  // {"snap": true, "pitch": 455, "axis_angle": 30, "origin": [x, y]}.
+  std::string workGrid = "{}";
 };
 
 // The part of the settings that belongs to the model's state (saved, undone
@@ -253,13 +256,14 @@ struct PersistentSettings {
   std::string siteDrainage = "{}";     // docs/369
   std::string jointProducts = "[]";    // docs/382
   std::string drawingStyle = "{}";     // A6-2 (docs/lanes/drawsmall.md)
+  std::string workGrid = "{}";         // C9-1 (docs/lanes/ux4.md)
 
   static PersistentSettings of(const DocumentSettings& s) {
     return {s.scenes,         s.sections, s.sectionDisplay, s.hiddenTags, s.levels, s.constructionOverrides,
             s.wallCalculation, s.sun,     s.elementTypes, s.siteNorth, s.siteBoundary, s.permitConfirmations,
             s.projectOutline, s.equipment, s.vicinityMap, s.structuralMaterials, s.interiorMaterials,
             s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage, s.jointProducts,
-            s.drawingStyle};
+            s.drawingStyle, s.workGrid};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -286,6 +290,7 @@ struct PersistentSettings {
     s.siteDrainage = siteDrainage;
     s.jointProducts = jointProducts;
     s.drawingStyle = drawingStyle;
+    s.workGrid = workGrid;
   }
   bool operator==(const PersistentSettings& o) const {
     return scenes == o.scenes && sections == o.sections && sectionDisplay == o.sectionDisplay &&
@@ -297,7 +302,7 @@ struct PersistentSettings {
            structuralMaterials == o.structuralMaterials && interiorMaterials == o.interiorMaterials &&
            foundationGround == o.foundationGround && structuralSpecs == o.structuralSpecs &&
            heightStudy == o.heightStudy && labelPlacements == o.labelPlacements && siteDrainage == o.siteDrainage &&
-           jointProducts == o.jointProducts && drawingStyle == o.drawingStyle;
+           jointProducts == o.jointProducts && drawingStyle == o.drawingStyle && workGrid == o.workGrid;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
 };

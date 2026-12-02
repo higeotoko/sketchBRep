@@ -1,4 +1,5 @@
 #include "sbr/doc/NativeFormat.h"
+#include "sbr/doc/WorkGrid.h"  // C9-1 (docs/lanes/ux4.md)
 #include "sbr/ConstructionWall.h"
 
 #include <cmath>
@@ -1181,6 +1182,7 @@ std::string serializeDocument(const Document& document) {
   };
   // A6-2 (docs/lanes/drawsmall.md): the drawings' pens, only when the person set some (other files stay as they were).
   if (s.drawingStyle != "{}") root["drawingStyle"] = s.drawingStyle;
+  if (s.workGrid != "{}") root["workGrid"] = s.workGrid;  // C9-1 (docs/lanes/ux4.md)
   if (s.siteNorth) {
     root["siteNorth"] = {{"angle", s.siteNorth->angle}, {"source", s.siteNorth->source},
                          {"checkedOn", s.siteNorth->checkedOn}};
@@ -1398,6 +1400,11 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("drawingStyle").get<std::string>();
       if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("drawingStyle: not an object");
       s.drawingStyle = value;
+    }
+    if (root.contains("workGrid")) {  // C9-1 (docs/lanes/ux4.md)
+      const auto value = root.at("workGrid").get<std::string>();
+      parseWorkGrid(value);  // throws on a value out of range
+      s.workGrid = value;
     }
     if (root.contains("jointProducts")) {  // docs/382
       const auto value = root.at("jointProducts").get<std::string>();

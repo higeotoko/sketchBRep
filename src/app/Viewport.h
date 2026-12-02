@@ -321,6 +321,12 @@ class Viewport : public QWidget {
   // the ground (its lines, names and dimensions) are not shown there.
   int elevationDatumCount() const { return static_cast<int>(datums_.size()); }
   QStringList elevationDatumNames() const;
+  // C9-1 (docs/lanes/ux4.md): the plan's drawing grid (WorkGrid.h) as shown: the number of lines drawn (0: not
+  // shown; it is shown in the plan while its snap is on).
+  int workGridLineCount() const { return workGridLines_; }
+  // C9-1 段3: in the plan the grid lines (通り芯) are drawn once more over everything (walls and posts stand on
+  // them), and snapped to where faces hide them. The number of lines drawn over (0 outside the plan).
+  int hiddenGridLineCount() const { return hiddenGridLineCount_; }
 
   // --- wheel zoom (WheelZoom.h, docs/17_wheel_zoom.md) ----------------------
   // Zooms by `notches` (positive: in) at the cursor position `pos`
@@ -472,6 +478,15 @@ class Viewport : public QWidget {
   void refreshDatums();
   void pushGuides();
   std::vector<Handle(AIS_InteractiveObject)> datums_;
+  // C9-1 (docs/lanes/ux4.md): the plan's drawing grid, redrawn when the setting, the view or the work plane change.
+  void syncWorkGrid();
+  Handle(AIS_Shape) workGridShape_;
+  std::string shownWorkGrid_;  // what it was drawn for
+  std::string shownAxes_ = "0.000000,0.000000,0.000000";  // 段4: the work axis the axis lines stand at
+  int workGridLines_ = 0;
+  void syncHiddenGridLines();
+  Handle(AIS_Shape) hiddenGridLines_;
+  int hiddenGridLineCount_ = 0;
   std::vector<gp_Lin> datumGuides_;
   std::optional<double> guidesLiftedTo_;  // plan: guides moved to this work-plane height
   QStringList datumNames_;

@@ -6,6 +6,7 @@
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
+#include "sbr/doc/WorkGrid.h"  // C9-1 (docs/lanes/ux4.md)
 #include "sbr/doc/SectionDetails.h"  // docs/lanes/kanabakari.md
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/GroundLevel.h"
@@ -5943,6 +5944,21 @@ const std::vector<CommandDef>& commands() {
          if (!(d == doc::detailDrawingsOf(m.document()))) must(m.setDetailDrawings(d));
          return detailDrawingsReport(m.document());
        }},
+      {"work_grid",  // C9-1 (docs/lanes/ux4.md)
+       "The plan's drawing grid and work axis kept with the project: {snap, pitch (mm), axis_angle (degrees, "
+       "counter-clockwise from the model's X), origin [x, y], presets}. Read only; set_work_grid changes it.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::workGridReport(m.document())); }},
+      {"set_work_grid",  // C9-1 (docs/lanes/ux4.md)
+       "Set the plan's drawing grid and work axis (one undo step; keys not given stay). 'snap': free points in the plan "
+       "snap to the grid's nodes; 'pitch': mm (910, its half 455, 303, or any 10 to 100000); 'axis_angle': turn the red / "
+       "green drawing axes (and the grid) counter-clockwise from the model's X, for a site not square to the model; "
+       "'origin' [x, y]: the axis' origin (a grid node); 'reset_axis' true: back to the model's axes. The model, true "
+       "north and the drawings never turn. Returns what work_grid returns.",
+       SCHEMA({"type": "object", "properties": {"snap": {"type": "boolean"}, "pitch": {"type": "number"},
+               "axis_angle": {"type": "number"}, "origin": {"type": "array", "items": {"type": "number"}},
+               "reset_axis": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) { return json::parse(doc::applyWorkGridArgs(m, a.dump())); }},
       {"detail_drawings",  // A6-6 (docs/lanes/kanabakari.md)
        "The 矩計図 of the drawing set as it will be drawn: 'kanabakari' {enabled, walls (those asked for; empty: the "
        "program picks), cuts [{wall, name, point [x, y] on the wall's line, outward [x, y], chosen, through_window}], "
@@ -6147,6 +6163,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       name == "get_sun" || name == "get_site_ground_status" || name == "room_opening_inputs" || name == "permit_checks" || name == "permit_intake_review" || name == "ground_level_table" || name == "structural_material_table" || name == "foundation_ground_table" || name == "column_table" || name == "height_study" || name == "interior_area_table" || name == "structural_spec_table" || name == "specification_table" || name == "joint_hardware_table" || name == "used_hardware_table" || name == "interior_material_table" || name == "check_drawing_set" || name == "project_outline" || name == "daylight_factor_estimates" ||
       name == "overhang_checks" ||  // docs/lanes/energy2.md
       name == "detail_drawings" ||  // docs/lanes/kanabakari.md
+      name == "work_grid" ||  // docs/lanes/ux4.md
       name == "fire_compartment_review" || name == "fire_spread_review" || name == "site_height_conditions" || name == "yokohama_height_district_at" || name == "compare_yokohama_height_district" ||
       name == "neighbor_height_at" || name == "north_height_at" || name == "compare_north_height" || name == "compare_neighbor_height" || name == "road_height_datum" || name == "road_height_table_values" || name == "measure_road_building_setback" || name == "compare_road_height_plane" || name == "check_frame" || name == "take_off" || name == "check_wall_quantity" || name == "list_wall_bays" || name == "check_foundation" || name == "check_foundation_supports" || name == "check_structure" || name == "structure_assist") {
     return E::Read;

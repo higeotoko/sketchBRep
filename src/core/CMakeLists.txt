@@ -37,6 +37,7 @@ add_library(sbr_core STATIC
   src/VentilationCalc.cpp
   src/DrawingLines.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
   src/DrawingStyle.cpp  # A6-2 (docs/lanes/drawsmall.md)
+  src/WorkGrid.cpp  # C9-1 (docs/lanes/ux4.md)
   src/ColumnCheck.cpp
   src/ArchitectCheck.cpp
   src/FireCompartments.cpp

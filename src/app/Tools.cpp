@@ -64,9 +64,15 @@
 #include "sbr/geom/Profile.h"
 #include "sbr/geom/Operations.h"
 #include "sbr/geom/Surfaces.h"
+#include "sbr/doc/WorkGrid.h"  // C9-1 段4 (docs/lanes/ux4.md)
 
 namespace sbr::app {
 namespace {
+
+// C9-1 段4 (docs/lanes/ux4.md): the red and green axes the person draws along: the work axis (WorkGrid.h), the
+// model's X and Y unless it was turned. Blue stays Z.
+gp_Dir redAxis(ToolHost& host) { return doc::workAxisFrame(doc::workGridOf(host.modeler().document())).XDirection(); }
+gp_Dir greenAxis(ToolHost& host) { return doc::workAxisFrame(doc::workGridOf(host.modeler().document())).YDirection(); }
 
 QString mm(double value) { return QString::number(value, 'f', 1); }
 
@@ -147,6 +153,7 @@ QString snapLabel(snap::SnapKind kind) {
     case snap::SnapKind::FromPoint: return QObject::tr("点から");
     case snap::SnapKind::WorkPlane: return QObject::tr("作業平面上");
     case snap::SnapKind::Intersection: return QObject::tr("交点");
+    case snap::SnapKind::GridPoint: return QObject::tr("グリッド");  // C9-1 (docs/lanes/ux4.md)
     case snap::SnapKind::None: break;
   }
   return {};
@@ -569,8 +576,8 @@ bool DrawingTool::keyPress(QKeyEvent* event) {
         refresh();
       }
       return true;
-    case Qt::Key_Right: return toggle(gp::DX());
-    case Qt::Key_Left: return toggle(gp::DY());
+    case Qt::Key_Right: return toggle(redAxis(host_));
+    case Qt::Key_Left: return toggle(greenAxis(host_));
     case Qt::Key_Up: return toggle(gp::DZ());
     case Qt::Key_Down:
       resetLock();
@@ -600,7 +607,9 @@ void DrawingTool::refresh() {
 
 namespace {
 
-QString axisText(const gp_Dir& d) {
+QString axisText(const gp_Dir& d, ToolHost& host) {
+  if (!d.IsParallel(gp::DX(), 1e-9) && d.IsParallel(redAxis(host), 1e-9)) return QObject::tr("作業軸の赤");
+  if (!d.IsParallel(gp::DY(), 1e-9) && d.IsParallel(greenAxis(host), 1e-9)) return QObject::tr("作業軸の緑");
   if (d.IsParallel(gp::DX(), 1e-9)) return QObject::tr("X 軸（赤）");
   if (d.IsParallel(gp::DY(), 1e-9)) return QObject::tr("Y 軸（緑）");
   if (d.IsParallel(gp::DZ(), 1e-9)) return QObject::tr("Z 軸（青）");
@@ -636,7 +645,7 @@ QString DrawingTool::constraintText() const {
   if (locked_) {
     parts << (shiftLock_ ? QObject::tr("方向: %1 に固定（Shift を離すと解除）")
                          : QObject::tr("方向: %1 に固定（↓で解除）"))
-                 .arg(axisText(*locked_));
+                 .arg(axisText(*locked_, host_));
   }
   return parts.join(QStringLiteral(" ｜ "));
 }
@@ -786,8 +795,8 @@ geom::SketchPlane planeForStart(Viewport& viewport, const QPoint& pos, const sna
 bool DrawingTool::planeKey(QKeyEvent* event) {
   std::optional<gp_Dir> axis;
   switch (event->key()) {
-    case Qt::Key_Right: axis = gp::DX(); break;
-    case Qt::Key_Left: axis = gp::DY(); break;
+    case Qt::Key_Right: axis = redAxis(host_); break;
+    case Qt::Key_Left: axis = greenAxis(host_); break;
     case Qt::Key_Up: axis = gp::DZ(); break;
     case Qt::Key_Down: break;
     default: return false;
@@ -801,8 +810,8 @@ bool DrawingTool::planeKey(QKeyEvent* event) {
 
 QString DrawingTool::planeHint() const {
   if (!heldPlane_) return QObject::tr("（矢印キーで面の向きを固定: →赤 ←緑 ↑青）");
-  if (heldPlane_->IsParallel(gp::DX(), 1e-9)) return QObject::tr("（赤軸に垂直な面に固定中、↓で解除）");
-  if (heldPlane_->IsParallel(gp::DY(), 1e-9)) return QObject::tr("（緑軸に垂直な面に固定中、↓で解除）");
+  if (heldPlane_->IsParallel(redAxis(host_), 1e-9)) return QObject::tr("（赤軸に垂直な面に固定中、↓で解除）");
+  if (heldPlane_->IsParallel(greenAxis(host_), 1e-9)) return QObject::tr("（緑軸に垂直な面に固定中、↓で解除）");
   return QObject::tr("（水平な面に固定中、↓で解除）");
 }
 
@@ -823,7 +832,7 @@ geom::SketchPlane DrawingTool::standingPlane(const ToolEvent& e, const geom::Ske
   }
   const gp_Dir view = host_.viewport().viewDirection();
   std::optional<gp_Dir> best;
-  for (const gp_Dir& axis : {gp::DX(), gp::DY(), gp::DZ()}) {
+  for (const gp_Dir& axis : {redAxis(host_), greenAxis(host_), gp::DZ()}) {
     if (axis.IsParallel(start.normal, 1e-9)) continue;
     if (std::abs(d.Dot(gp_Vec(axis))) > 0.25 * d.Magnitude()) continue;  // the point is not in this plane
     if (!best || std::abs(axis.Dot(view)) > std::abs(best->Dot(view))) best = axis;
@@ -3356,7 +3365,7 @@ geom::SketchPlane RectangleTool::planeFor(const ToolEvent& e) {
   if (std::abs(d.Dot(gp_Vec(start_.normal))) < tolerance::kMinDimension) return start_;
   // The axis plane the corner and the point nearly share (a corner clicked
   // in free space is never exactly in line); the point is projected onto it.
-  const gp_Dir axes[] = {gp::DX(), gp::DY(), gp::DZ()};
+  const gp_Dir axes[] = {redAxis(host_), greenAxis(host_), gp::DZ()};
   double size[3];
   for (int i = 0; i < 3; ++i) size[i] = std::abs(d.Dot(gp_Vec(axes[i])));
   const int least = static_cast<int>(std::min_element(size, size + 3) - size);
@@ -3389,6 +3398,8 @@ void RectangleTool::mousePress(const ToolEvent& e) {
     const snap::SnapResult r = snapAt(e, std::nullopt, std::nullopt);
     if (!r.valid()) return;
     start_ = planeForStart(host_.viewport(), e.pos, r);
+    // C9-1 段4: on a level plane the rectangle runs along the work axis.
+    if (start_.normal.IsParallel(gp::DZ(), 1e-9)) start_.xDir = redAxis(host_);
     plane_ = planeLock_ ? geom::SketchPlane::fromNormal(r.point, *planeLock_) : start_;
     hasCorner_ = true;
     lastCreated_.reset();
@@ -3403,8 +3414,8 @@ bool RectangleTool::keyPress(QKeyEvent* event) {
   // that axis (→ red, ← green, ↑ blue); again or ↓ lets go.
   std::optional<gp_Dir> axis;
   switch (event->key()) {
-    case Qt::Key_Right: axis = gp::DX(); break;
-    case Qt::Key_Left: axis = gp::DY(); break;
+    case Qt::Key_Right: axis = redAxis(host_); break;
+    case Qt::Key_Left: axis = greenAxis(host_); break;
     case Qt::Key_Up: axis = gp::DZ(); break;
     case Qt::Key_Down: break;
     default: return DrawingTool::keyPress(event);
@@ -4681,7 +4692,7 @@ void MoveTool::applyMeasurement(const QString& text) {
     // docs/254: a direction within half a degree of an axis is that axis (the mouse's point carries
     // the pixel's rounding: a move typed along the red axis went 0.05 mm up as well).
     gp_Dir along(gp_Vec(base_, current_));
-    for (const gp_Dir& axis : {gp::DX(), gp::DY(), gp::DZ()})
+    for (const gp_Dir& axis : {gp::DX(), gp::DY(), gp::DZ(), redAxis(host_), greenAxis(host_)})
       if (std::abs(along.Dot(axis)) > std::cos(0.5 * M_PI / 180.0)) along = along.Dot(axis) > 0 ? axis : axis.Reversed();
     current_ = base_.Translated(gp_Vec(along) * *length);
     typedSign_ = *length < 0 ? -1.0 : 1.0;
@@ -4798,8 +4809,8 @@ void RotateTool::activate() {
 bool RotateTool::keyPress(QKeyEvent* event) {
   std::optional<gp_Dir> axis;
   switch (event->key()) {
-    case Qt::Key_Right: axis = gp::DX(); break;
-    case Qt::Key_Left: axis = gp::DY(); break;
+    case Qt::Key_Right: axis = redAxis(host_); break;
+    case Qt::Key_Left: axis = greenAxis(host_); break;
     case Qt::Key_Up: axis = gp::DZ(); break;
     case Qt::Key_Down: break;
     default: return TransformTool::keyPress(event);
@@ -4809,8 +4820,8 @@ bool RotateTool::keyPress(QKeyEvent* event) {
   axisLock_ = (!axis || (axisLock_ && axisLock_->IsParallel(*axis, 1e-9))) ? std::nullopt : axis;
   if (stage_ == Stage::Reference) normal_ = axisLock_ ? *axisLock_ : gp::DZ();
   const QString held = axisLock_ ? QObject::tr("［回転面を固定: %1 まわり、↓で解除］")
-                                       .arg(axisLock_->IsParallel(gp::DX(), 1e-9)   ? QObject::tr("赤 (X)")
-                                            : axisLock_->IsParallel(gp::DY(), 1e-9) ? QObject::tr("緑 (Y)")
+                                       .arg(axisLock_->IsParallel(redAxis(host_), 1e-9)   ? QObject::tr("赤 (X)")
+                                            : axisLock_->IsParallel(greenAxis(host_), 1e-9) ? QObject::tr("緑 (Y)")
                                                                                     : QObject::tr("青 (Z)"))
                                  : QString();
   host_.setStatus((stage_ == Stage::Center ? QObject::tr("回転の中心をクリック（面上なら面の法線まわり）")
