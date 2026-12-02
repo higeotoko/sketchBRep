@@ -9,6 +9,7 @@
 
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/Modeler.h"
 
 namespace sbr::doc {
@@ -115,10 +116,28 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   const StructuralSpecs specs = structuralSpecsOf(document);
   t.rows.push_back({"屋根ふき材の種別", specs.roofing.empty() ? "未入力（構造の仕様）" : specs.roofing, "", ""});
   t.rows.push_back({"軒の出", mm(std::max(0.0, wallBox.y0 - roofBox.y0)) + "（外壁の外面から屋根の端まで、この断面で）", "", ""});
-  t.rows.push_back({"軒裏", "未入力（軒裏の仕上げ・防火の仕様は、モデルにまだ無い。ロードマップ A8-7）", "", ""});
-  t.rows.push_back({"外壁の防火の仕様", "未入力（同上）", "", ""});
+  // docs/lanes/firedraw.md (A8-6): the fire construction as chosen (構造・材料の入力 › 防火の仕様, set_fire_envelope).
+  const FireEnvelope fire = fireEnvelopeOf(document);
+  const auto chosen = [](const std::string& code, const std::string& cert) {
+    const FireSpecOption* o = fireSpecOption(code);
+    if (!o) return std::string("未入力（構造・材料の入力 › 防火の仕様）");
+    return o->label + "（" + o->basis + (o->certified ? "　認定 " + cert : std::string()) + "）";
+  };
+  t.rows.push_back({"外壁の防火の仕様", chosen(fire.wall, fire.wallCert), "", ""});
+  t.rows.push_back({"軒裏の防火の仕様", chosen(fire.eave, fire.eaveCert), "", ""});
+  t.rows.push_back({"屋根の防火の仕様", chosen(fire.roof, fire.roofCert), "", ""});
+  const FireLayerReview review = fireLayerReview(document);
+  if (review.state == "参考値内" || review.state == "要確認") {
+    std::string text = "参考値内（" + review.compared + "）";
+    for (const auto& issue : review.issues)
+      if (issue.wall == wall->id) text = "要確認：" + issue.text + "（仕様は " + review.compared + "）";
+    if (text.rfind("参考値内", 0) == 0 && !review.issues.empty())
+      text = "この壁は参考値内。ほかの外壁 " + std::to_string(review.issues.size()) + " 枚が要確認（申請の工程 段階10「外壁の層と防火の仕様」）";
+    t.rows.push_back({"外壁の層と仕様", text, "", ""});
+  }
   t.notes = {"断面はモデルの外壁と屋根を、外壁の中ほどで切った物（1:20）。層の線と切り口はモデルの種類の層から描いている。",
-             "法22条（屋根）・法23条／準防火地域（外壁・軒裏）の構造方法との照らし合わせは、まだしていない（ロードマップ A8-6 第2段）。"};
+             "防火の仕様は構造・材料の入力の「防火の仕様」で選んだ物（層から自動では当てていない）。地域・規模による要否と延焼のおそれの"
+             "ある部分の照合は、申請の工程 段階10 の「外壁の防火」「軒裏の防火」「屋根の構造」「外壁の層と防火の仕様」の行。"};
   return out;
 }
 

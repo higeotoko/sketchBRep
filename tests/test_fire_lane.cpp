@@ -157,7 +157,8 @@ TEST_F(FireLane, OuterWallsEavesAndRoofByTheFireZone) {
     EXPECT_TRUE(view);
     std::vector<std::string> out;
     for (const auto& m : view->bracingMarks)
-      if (m.text.find("延焼のおそれのある部分") != std::string::npos || m.text.find("軒裏") != std::string::npos)
+      if ((m.text.find("延焼のおそれのある部分") != std::string::npos || m.text.find("軒裏") != std::string::npos) &&
+          m.text.find("延焼ラインから") == std::string::npos)  // not the range's words (docs/lanes/firedraw.md)
         out.push_back(m.text);
     return out;
   };

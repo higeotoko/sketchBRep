@@ -2393,6 +2393,15 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   if (spec.kind == ViewKind::Elevation && spec.annotations && !spec.window)
     for (const auto& label : doc::fireElevationLabels(document, n))
       view.bracingMarks.push_back({proj.uv(label.at), label.text, 2.5});
+  // docs/lanes/firedraw.md (A8-7): the 延焼のおそれのある部分 on the walls facing the viewer (from the fire lines).
+  if (spec.kind == ViewKind::Elevation && spec.annotations && !spec.window)
+    for (const auto& area : doc::fireSpreadAreas(document, n)) {
+      const Pen pen = area.metres == 3 ? Pen::FireLimit3 : Pen::FireLimit5;
+      for (int i = 0; i < 4; ++i) view.items.push_back(line(pen, proj.uv(area.corners[i]), proj.uv(area.corners[(i + 1) % 4])));
+      view.bracingMarks.push_back({proj.uv(gp_Pnt((area.corners[0].XYZ() + area.corners[2].XYZ()) / 2)),
+                                   area.metres == 3 ? "延焼のおそれのある部分（1階 3 m、延焼ラインから）"
+                                                    : "延焼のおそれのある部分（2階以上 5 m、延焼ラインから）", 2.0});
+    }
   if (spec.heightDims && (spec.kind == ViewKind::Elevation || spec.kind == ViewKind::Section)) {
     // docs/296: heights from the ground as the submitted elevations and sections give them.
     std::optional<double> ground;
