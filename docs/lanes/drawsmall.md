@@ -85,7 +85,7 @@ PDF は落として、ページを画像にして目で見た（pypdfium2 で描
 
 ### レーンの CI
 
-- （push の後に書く）
+- run 46793917485（`lane/drawsmall`、コミット 111e0ab の push）linux **success**：1063 本中 1063 パス・0 失敗（windows は skipped、いつもどおり）。
 
 ### Windows 実機確認（人の操作）
 
