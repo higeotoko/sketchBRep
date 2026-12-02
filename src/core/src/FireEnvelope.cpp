@@ -9,8 +9,12 @@
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
+#include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <nlohmann/json.hpp>
 
 #include "sbr/Types.h"
@@ -415,6 +419,9 @@ std::vector<PermitCheck> fireEnvelopeChecks(const Document& document) {
     return {item, state, details, state == "参考値内" || state == "対象外" ? std::vector<ObjectId>() : wallIds,
             state != "参考値内" && state != "対象外"};
   };
+  if (!wallNeed.empty() && wallNeed != "open" && wallNeed != "unknown")
+    why += "延焼のおそれのある部分は、延焼ラインから 1階 3 m・2階以上 5 m（法2条6号 本文）。告示197号（令和2年、法2条6号ロ）の"
+           "外壁面と隣地境界線等の角度による緩和は使っていません（国住指第3958号 第1の3：従前の距離のままでも可）。";
   out.push_back(row("外壁の防火（延焼のおそれのある部分）", wallNeed, e.wall, e.wallCert, "wall"));
   out.push_back(row("軒裏の防火（延焼のおそれのある部分）", eaveNeed, e.eave, e.eaveCert, "eave"));
   // The roof: the whole roof in 防火・準防火地域 and 法22条区域 (not only the part in the 延焼のおそれのある部分).
@@ -433,6 +440,7 @@ std::vector<PermitCheck> fireEnvelopeChecks(const Document& document) {
       out.push_back({item, o ? "参考値内" : "未入力", details, {}, !o});
     }
   }
+  out.push_back(fireLayerCheck(document));  // docs/lanes/firedraw.md (A8-6)
   return out;
 }
 
@@ -473,6 +481,269 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
                                                : "延焼のおそれのある部分の軒裏：防火構造 " + name(*eave, e.eaveCert)});
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// docs/lanes/firedraw.md (A8-7): the 延焼のおそれのある部分 drawn on the elevations.
+
+namespace {
+
+// Distance in plan from (x, y) to the segment a-b.
+double planDistance(double x, double y, const gp_Pnt& a, const gp_Pnt& b) {
+  const double dx = b.X() - a.X(), dy = b.Y() - a.Y();
+  const double len2 = dx * dx + dy * dy;
+  double t = len2 > 0 ? ((x - a.X()) * dx + (y - a.Y()) * dy) / len2 : 0.0;
+  t = std::clamp(t, 0.0, 1.0);
+  return std::hypot(x - (a.X() + t * dx), y - (a.Y() + t * dy));
+}
+
+}  // namespace
+
+std::vector<FireSpreadArea> fireSpreadAreas(const Document& document, const gp_Dir& toViewer) {
+  std::vector<FireSpreadArea> out;
+  const FireSpreadStudy study = fireSpreadStudy(document, false, false);
+  if (!study.configured || study.changed || study.bases.empty() || study.floors.empty()) return out;
+  auto floors = study.floors;
+  std::sort(floors.begin(), floors.end(), [](const auto& a, const auto& b) { return a.z < b.z; });
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "wall" || !document.isVisible(o.id)) continue;
+    const auto type = construction::wallType(attr(o, "wall_type"));
+    if (!type || !type->exterior) continue;
+    const auto normal = Modeler::exteriorWallNormal(document, o);
+    if (!normal) continue;
+    const double nl = std::hypot(normal->X(), normal->Y());
+    if (nl < 1e-6) continue;
+    const double nx = normal->X() / nl, ny = normal->Y() / nl;
+    if (nx * toViewer.X() + ny * toViewer.Y() < 0.5) continue;  // only the walls facing the viewer
+    const double ax = -ny, ay = nx;                                 // along the wall, in plan
+    const TopoDS_Shape shape = document.worldShape(o);
+    if (shape.IsNull()) continue;
+    double outer = -std::numeric_limits<double>::infinity(), s0 = std::numeric_limits<double>::infinity(), s1 = -s0;
+    double z0 = s0, z1 = -s0;
+    for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next()) {
+      const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+      outer = std::max(outer, p.X() * nx + p.Y() * ny);
+      s0 = std::min(s0, p.X() * ax + p.Y() * ay);
+      s1 = std::max(s1, p.X() * ax + p.Y() * ay);
+      z0 = std::min(z0, p.Z());
+      z1 = std::max(z1, p.Z());
+    }
+    if (!std::isfinite(outer) || s1 - s0 < 1.0 || z1 - z0 < 1.0) continue;
+    const auto at = [&](double s, double z) { return gp_Pnt(nx * outer + ax * s, ny * outer + ay * s, z); };
+    for (std::size_t f = 0; f < floors.size(); ++f) {
+      // The storey's band of heights: from its floor (the lowest from below everything) to the next floor.
+      const double lo = std::max(z0, f == 0 ? -std::numeric_limits<double>::infinity() : floors[f].z);
+      const double hi = std::min(z1, f + 1 < floors.size() ? floors[f + 1].z : std::numeric_limits<double>::infinity());
+      if (hi - lo < 1.0) continue;
+      const double r = floors[f].metres * 1000.0 + tolerance::kLinear;
+      std::vector<std::pair<double, double>> stretches;
+      for (const auto& b : study.bases) {
+        if (b.line[0].Distance(b.line[1]) < tolerance::kLinear) continue;
+        const auto d = [&](double s) { return planDistance(nx * outer + ax * s, ny * outer + ay * s, b.line[0], b.line[1]); };
+        // The distance along the wall is convex: its nearest point, then where it crosses r on either side.
+        double a = s0, c = s1;
+        for (int i = 0; i < 100; ++i) {
+          const double m1 = a + (c - a) / 3, m2 = c - (c - a) / 3;
+          if (d(m1) <= d(m2)) c = m2;
+          else a = m1;
+        }
+        const double best = (a + c) / 2;
+        if (d(best) > r) continue;
+        const auto edge = [&](double inside, double outside) {
+          if (d(outside) <= r) return outside;
+          for (int i = 0; i < 60; ++i) {
+            const double m = (inside + outside) / 2;
+            (d(m) <= r ? inside : outside) = m;
+          }
+          return inside;
+        };
+        stretches.push_back({edge(best, s0), edge(best, s1)});
+      }
+      std::sort(stretches.begin(), stretches.end());
+      std::vector<std::pair<double, double>> joined;
+      for (const auto& st : stretches) {
+        if (!joined.empty() && st.first <= joined.back().second + 1.0) joined.back().second = std::max(joined.back().second, st.second);
+        else joined.push_back(st);
+      }
+      for (const auto& [a, c] : joined) {
+        if (c - a < 1.0) continue;
+        out.push_back({o.id, floors[f].name, floors[f].metres, {at(a, lo), at(c, lo), at(c, hi), at(a, hi)}});
+      }
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// docs/lanes/firedraw.md (A8-6): the outer walls' layers against the chosen fire construction. 告示1359号 第1第1号ロ(1)・(2)
+// and ホ(3)(i)(ロ)・(ii)(ト) read again on 2026-12-02 in 令和3年告示第513号の新旧対照表; ホ(3)(ii)(ロ)(ハ)(ヘ)(ニ) as
+// the record docs/lanes/fire.md read them in the full text.
+
+namespace {
+
+struct LayerNeed {
+  const char* code;
+  std::vector<std::string> outsideWords;  // the outside finish: any of these in a layer's name
+  const char* outsideName;
+  double outsideMin;
+  double boardMin;    // the inside board (せっこうボード): least thickness
+  bool boardOrFill;   // ホ(3)(i)(ロ): or GW・RW 75 + 合板等 4 (then 要確認: not told by the layers)
+  double glassWool;   // ロ: fill of グラスウール at least this (0: not asked)
+  double rockWool;    // ロ: fill of ロックウール at least this
+  const char* note;
+};
+
+const std::vector<LayerNeed>& layerNeeds() {
+  static const std::vector<LayerNeed> needs{
+      {"w_ro1", {"モルタル"}, "鉄網軽量モルタル", 15, 12, false, 50, 50,
+       "モルタルは鉄網軽量モルタル（有機物 8% 以下）、グラスウールはかさ比重 0.01 以上・ロックウールは 0.024 以上か、資料で確かめます。"},
+      {"w_ro2", {"窯業系サイディング"}, "窯業系サイディング", 15, 9, false, 50, 55,
+       "中空部のあるサイディングは 18 以上（中空部を除き 7 以上）。ロックウールはかさ比重 0.03 以上か、資料で確かめます。"},
+      {"w_ho_mortar", {"モルタル", "しっくい", "漆喰"}, "鉄網モルタル・木ずりしっくい", 20, 9.5, true, 0, 0, ""},
+      {"w_ho_board", {"モルタル", "しっくい", "漆喰"}, "（木毛セメント板・せっこうボードの上の）モルタル・しっくい", 15, 9.5, true, 0, 0,
+       "下地の木毛セメント板・せっこうボードは図で確かめます。"},
+      {"w_ho_cement", {"木片セメント板"}, "硬質木片セメント板", 12, 9.5, true, 0, 0, ""},
+      {"w_ho_siding", {"窯業系サイディング"}, "窯業系サイディング", 15, 9.5, true, 0, 0,
+       "中空部のあるサイディングは 18 以上（中空部を除き 7 以上）。"},
+      {"w_ho_earth", {"土塗"}, "土塗壁", 20, 9.5, true, 0, 0, ""},
+  };
+  return needs;
+}
+
+std::string mm1(double v) {
+  char b[32];
+  std::snprintf(b, sizeof b, "%g", std::round(v * 10) / 10);
+  return b;
+}
+
+bool hasAny(const std::string& name, const std::vector<std::string>& words) {
+  for (const auto& w : words)
+    if (name.find(w) != std::string::npos) return true;
+  return false;
+}
+
+}  // namespace
+
+FireLayerReview fireLayerReview(const Document& document) {
+  FireLayerReview out;
+  const FireEnvelope e = fireEnvelopeOf(document);
+  const FireSpecOption* option = fireSpecOption(e.wall);
+  if (!option) return out;
+  const LayerNeed* need = nullptr;
+  for (const auto& n : layerNeeds())
+    if (e.wall == n.code) need = &n;
+  if (!need) {
+    out.state = "対象外";
+    out.compared = option->label + "（" + option->basis + "）は、層の名前では照らしません（仕様書・認定書で確かめる）。";
+    return out;
+  }
+  out.compared = "屋外側 " + std::string(need->outsideName) + " " + mm1(need->outsideMin) + " 以上・屋内側 せっこうボード " +
+                 mm1(need->boardMin) + " 以上" + (need->boardOrFill ? "（又は GW・RW 75＋合板等 4 以上）" : "") +
+                 (need->glassWool > 0 ? "・充填 グラスウール " + mm1(need->glassWool) + " 以上 又は ロックウール " + mm1(need->rockWool) + " 以上"
+                                      : std::string());
+  // The walls to compare: those in the 延焼のおそれのある部分 when the fire lines are registered, else every outer wall.
+  const FireSpreadWalls spread = fireSpreadWalls(document);
+  std::vector<const Object*> walls;
+  if (spread.configured) {
+    for (const auto& w : spread.walls)
+      if (const Object* o = document.find(w.wall)) walls.push_back(o);
+  } else {
+    for (const Object& o : document.objects()) {
+      if (attr(o, "kind") != "wall") continue;
+      const auto type = construction::wallType(attr(o, "wall_type"));
+      if (type && type->exterior) walls.push_back(&o);
+    }
+  }
+  out.walls = static_cast<int>(walls.size());
+  for (const Object* o : walls) {
+    std::vector<std::string> problems;
+    const auto usage = Modeler::layerUsage(document, *o);
+    if (!usage || usage->layers.empty()) {
+      problems.push_back("層の入力なし（種類で層を決めると照らせます）");
+    } else {
+      const auto& layers = usage->layers;
+      // The core: the layer named as the posts (柱), else the thickest; outside before it, inside after it.
+      std::size_t core = 0;
+      bool named = false;
+      for (std::size_t i = 0; i < layers.size(); ++i)
+        if (layers[i].name.find("柱") != std::string::npos) {
+          core = i;
+          named = true;
+          break;
+        }
+      if (!named)
+        for (std::size_t i = 0; i < layers.size(); ++i)
+          if (layers[i].thickness > layers[core].thickness) core = i;
+      // Outside finish.
+      const Modeler::TypeLayer* finish = nullptr;
+      for (std::size_t i = 0; i < core; ++i)
+        if (hasAny(layers[i].name, need->outsideWords) && (!finish || layers[i].thickness > finish->thickness)) finish = &layers[i];
+      if (!finish)
+        problems.push_back("屋外側に「" + std::string(need->outsideName) + "」の層が無い（今は " +
+                           (core > 0 ? layers[0].name + " " + mm1(layers[0].thickness) + " mm" : std::string("屋外側の層なし")) + "）");
+      else if (finish->thickness + 1e-6 < need->outsideMin)
+        problems.push_back("屋外側 " + finish->name + " " + mm1(finish->thickness) + " mm（" + mm1(need->outsideMin) + " 以上）");
+      // Inside board.
+      const Modeler::TypeLayer* board = nullptr;
+      for (std::size_t i = core + 1; i < layers.size(); ++i)
+        if ((layers[i].name.find("せっこうボード") != std::string::npos || layers[i].name.find("石膏ボード") != std::string::npos) &&
+            (!board || layers[i].thickness > board->thickness))
+          board = &layers[i];
+      if (!board)
+        problems.push_back("屋内側にせっこうボードの層が無い" +
+                           std::string(need->boardOrFill ? "（GW・RW 75＋合板等 4 の時は図で確かめる）" : ""));
+      else if (board->thickness + 1e-6 < need->boardMin)
+        problems.push_back("屋内側 " + board->name + " " + mm1(board->thickness) + " mm（" + mm1(need->boardMin) + " 以上）");
+    }
+    if (need->glassWool > 0) {
+      const auto it = o->attributes.find("insulation");
+      const auto j = it == o->attributes.end() ? nlohmann::json() : nlohmann::json::parse(it->second, nullptr, false);
+      const std::string material = j.is_object() ? j.value("material", std::string()) : std::string();
+      const double thickness = j.is_object() ? j.value("thickness_mm", 0.0) : 0.0;
+      const bool fill = j.is_object() && j.value("placement", std::string()) == "fill";
+      const bool glass = material.find("グラスウール") != std::string::npos;
+      const bool rock = material.find("ロックウール") != std::string::npos;
+      if (!glass && !rock)
+        problems.push_back(material.empty() ? std::string("充填の断熱材の入力なし（グラスウール・ロックウール）")
+                                            : "断熱材が " + material + "（グラスウール・ロックウールの充填）");
+      else if (!fill)
+        problems.push_back(material + " が充填でない");
+      else if (thickness + 1e-6 < (glass ? need->glassWool : need->rockWool))
+        problems.push_back(material + " " + mm1(thickness) + " mm（" + mm1(glass ? need->glassWool : need->rockWool) + " 以上）");
+    }
+    if (problems.empty()) continue;
+    std::string text;
+    for (const auto& p : problems) text += (text.empty() ? "" : "、") + p;
+    out.issues.push_back({o->id, text});
+  }
+  out.state = out.walls == 0 ? "対象外" : out.issues.empty() ? "参考値内" : "要確認";
+  if (!std::string(need->note).empty()) out.compared += "。" + std::string(need->note);
+  return out;
+}
+
+PermitCheck fireLayerCheck(const Document& document) {
+  const std::string item = "外壁の層と防火の仕様";
+  const FireLayerReview review = fireLayerReview(document);
+  if (review.state.empty())
+    return {item, "対象外", "外壁の防火の仕様が選ばれていないので、外壁の層とは照らしていません（構造・材料の入力 › 防火の仕様）。", {}};
+  if (review.state == "対象外")
+    return {item, "対象外",
+            review.walls == 0 && review.compared.find("照らしません") == std::string::npos
+                ? "照らす外壁がありません（延焼のおそれのある部分に掛かる外壁が無いか、外壁の種類の壁が無い）。"
+                : review.compared,
+            {}};
+  std::string details = "選んだ外壁の防火の仕様が層に求める物：" + review.compared +
+                        "\n照らした外壁 " + std::to_string(review.walls) + " 枚（延焼ラインがあれば延焼のおそれのある部分に掛かる物、"
+                        "無ければ外壁の全部）。層は壁の種類の層の名前と厚さで照らしています（名前に材料の言葉が無いと食い違いに出ます）。";
+  std::vector<ObjectId> ids;
+  for (const auto& i : review.issues) {
+    const Object* o = document.find(i.wall);
+    details += "\n・" + (o ? o->name : i.wall) + "：" + i.text;
+    ids.push_back(i.wall);
+  }
+  if (!ids.empty())
+    details += "\n層を直す時は壁を選んで種類（層）を、仕様を直す時は「外壁の防火」の行から防火の仕様を直します。";
+  return {item, review.state, details, ids, review.state == "要確認"};
 }
 
 }  // namespace sbr::doc

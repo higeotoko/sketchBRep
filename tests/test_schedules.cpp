@@ -6203,7 +6203,7 @@ TEST_F(Schedules, EaveDetailFromTheModel) {
   for (const auto& r : detail->table.rows) {
     wall = wall || r[0].rfind("外壁（", 0) == 0;
     roof = roof || r[0].rfind("屋根", 0) == 0;
-    soffit = soffit || (r[0] == "軒裏" && r[1].find("未入力") != std::string::npos);
+    soffit = soffit || (r[0] == "軒裏の防火の仕様" && r[1].find("未入力") != std::string::npos);  // docs/lanes/firedraw.md
   }
   EXPECT_TRUE(wall) << detail->table.rows.size();
   EXPECT_TRUE(roof);

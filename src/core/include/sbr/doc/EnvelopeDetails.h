@@ -12,8 +12,9 @@ class Document;
 // eave stands over (the southmost, -Y), cut to a window round the wall's top and the eave, drawn to be laid out at 1:20
 // (the walls' and the roof's layers as the sections draw them), with the table 外壁・屋根の構成 (the layers of that wall
 // and that roof from the outside / the top, their thickness and insulation; the roofing as given in the structural
-// specifications; the eaves' underside (軒裏) and the outer wall's fire specification, which the model does not hold yet:
-// 未入力, A8-7). Empty when the model has no wall and roof.
+// specifications; docs/lanes/firedraw.md (A8-6): the outer wall's, eaves' and roof's fire construction as chosen
+// (fireEnvelopeOf, 未入力 when not) and how the outer walls' layers meet it (fireLayerReview)). Empty when the model has
+// no wall and roof.
 struct EnvelopeDetail {
   draw::View view;
   draw::Table table;
