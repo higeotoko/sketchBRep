@@ -74,7 +74,7 @@
 
 ### レーンの CI
 
-- （push の後に書く）
+- run 46805798437（`lane/rules-fire`、コミット 6c82477 の push。コードは 2a22933 と同じ、間違って入れた Python のキャッシュを消しただけ）：linux **success**（windows は skipped、いつもどおり）。2a22933 の run 46805778300 は次の push で取り消し（cancelled）。
 
 ### Windows 実機確認（人の操作）
 
