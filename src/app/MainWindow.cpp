@@ -3459,7 +3459,7 @@ void MainWindow::buildAiBridge() {
     // (red ghost), from the change set its trial run recorded: the same one
     // preview reports and the commit records (review B).
     const json& changes = tried["result"]["changes"];
-    json warnings = json::array(), supports = json::array();
+    json warnings = json::array(), supports = json::array(), sideColumns = json::array(), alignment = json::array();
     for (const auto& step : tried["result"].value("results", json::array())) {
       const auto result = step.value("result", json::object());
       if (result.is_object() && result.contains("warnings") && result["warnings"].is_array())
@@ -3467,6 +3467,11 @@ void MainWindow::buildAiBridge() {
           if (warning.is_string()) warnings.push_back(warning);
       if (result.is_object() && result.contains("added_supports") && result["added_supports"].is_array())
         for (const auto& s : result["added_supports"]) supports.push_back(s);  // lane struct3 (generate_frame)
+      // Lane opening-columns (generate_frame): the side columns added and the alignment proposals.
+      if (result.is_object() && result.contains("added_side_columns") && result["added_side_columns"].is_array())
+        for (const auto& s : result["added_side_columns"]) sideColumns.push_back(s);
+      if (result.is_object() && result.contains("opening_alignment") && result["opening_alignment"].is_array())
+        for (const auto& s : result["opening_alignment"]) alignment.push_back(s);
     }
     BRep_Builder builder;
     TopoDS_Compound ghost, removedGhost;
@@ -3511,6 +3516,12 @@ void MainWindow::buildAiBridge() {
       details << tr("梁を継ぐための支え: %1 %2（%3 のため）")
                      .arg(QString::fromStdString(s.value("at", std::string())), QString::fromStdString(s.value("key", std::string())),
                           QString::fromStdString(s.value("for", std::string())));
+    for (const auto& s : sideColumns)
+      details << tr("開口の脇の柱: %1 %2（%3 開口%4）")
+                     .arg(QString::fromStdString(s.value("at", std::string())), QString::fromStdString(s.value("key", std::string())),
+                          QString::fromStdString(s.value("opening", std::string())))
+                     .arg(s.value("index", 0));
+    for (const auto& s : alignment) details << tr("揃える案: %1").arg(QString::fromStdString(s.value("text", std::string())));
     proposalLabel_->setToolTip(details.join(QStringLiteral("\n")));
     proposalBar_->show();
     setStatus(tr("AI の提案を表示しています（青: 追加・変更、赤: 削除）。「適用」か「却下」を選んでください"));
@@ -3521,7 +3532,9 @@ void MainWindow::buildAiBridge() {
                 {"removed", removed.size()},
                 {"changes", changes},
                 {"warnings", warnings},
-                {"added_supports", supports}}
+                {"added_supports", supports},
+                {"added_side_columns", sideColumns},
+                {"opening_alignment", alignment}}
         .dump();
   };
   handlers["proposal_status"] = [this](const std::string&) {

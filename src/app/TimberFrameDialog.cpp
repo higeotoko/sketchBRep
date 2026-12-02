@@ -45,14 +45,23 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
   const auto warnings = response.at("result").value("warnings", json::array());
   // Lane struct3: the columns / 受け梁 added for the beam joints (beam_supports) are told, not added silently.
   const auto added = response.at("result").value("added_supports", json::array());
-  const QString supports = added.empty() ? QString()
+  QString supports = added.empty() ? QString()
       : tr("梁を継ぐための柱・受け梁を %1 本足しました。").arg(static_cast<qulonglong>(added.size()));
+  // Lane opening-columns (A1-11): the side columns of the wide openings are told; the proposals to align an opening
+  // with the grid go to the status bar (the opening is not moved).
+  const auto sides = response.at("result").value("added_side_columns", json::array());
+  if (!sides.empty()) supports += tr("開口の脇に柱を %1 本足しました。").arg(static_cast<qulonglong>(sides.size()));
   proposalLabel_->setText((warnings.empty()
       ? tr("木造架構のプレビュー — 「適用」で確定、「却下」で取り消し")
       : tr("木造架構のプレビュー — 警告 %1 件（カーソルを合わせると詳細）。「適用」／「却下」")
           .arg(static_cast<qulonglong>(warnings.size()))) + supports);
-  setStatus(
-      tr("木造架構を青色でプレビューしています。寸法・接合は概略値です。確認して「適用」を押してください"));
+  const auto aligned = response.at("result").value("opening_alignment", json::array());
+  QString status = tr("木造架構を青色でプレビューしています。寸法・接合は概略値です。確認して「適用」を押してください");
+  if (!aligned.empty())
+    status += tr("。開口を通り芯に揃える案 %1 件（ほかはプレビューの文のツールチップ）: %2")
+                  .arg(static_cast<qulonglong>(aligned.size()))
+                  .arg(QString::fromStdString(aligned.front().value("text", std::string())));
+  setStatus(status);
   return true;
 }
 
@@ -418,6 +427,15 @@ void MainWindow::showTimberFrameDialog() {
   beamSupports->setToolTip(tr("1階の柱は土台の上、2階の柱は下で支えられた床梁の上だけに立てます。足した物は結果の一覧と"
                               "部材の属性 beam_support に出ます。外すと、継手は定尺の所に置いて警告します。"));
   form->addRow(beamSupports);
+  // Lane opening-columns (A1-11, docs/406 §2 案 A): a column each side of a wide opening, chosen here (the default:
+  // not added). The same input as the AI's (opening_side_columns).
+  auto* sideColumns = new QCheckBox(tr("幅がモジュール（910）を超える開口の両側に、柱を足す"), settings);
+  sideColumns->setObjectName(QStringLiteral("timberOpeningSideColumns"));
+  sideColumns->setChecked(initial.value("opening_side_columns", std::string("none")) == "auto");
+  sideColumns->setToolTip(tr("架構を開口つきで作り直す時（開口のある壁）に効きます。柱は開口の端のすぐ外の、455 の刻みの所に"
+                             "立てます。1階は土台の上、2階は下で支えられた床梁の上だけ。足した柱は結果の一覧と部材の属性 "
+                             "opening_side に出ます。開口の位置を通り芯に揃える案は、ステータスに出します（開口は動かしません）。"));
+  form->addRow(sideColumns);
   auto* columns = new QTableWidget(settings);
   columns->setObjectName(QStringLiteral("timberColumns"));
   columns->setColumnCount(2);
@@ -548,6 +566,7 @@ void MainWindow::showTimberFrameDialog() {
   inputs["sill_joint_offset_mm"] = jointOffset->value();
   inputs["beam_joint_offset_mm"] = beamOffset->value();  // lane struct3
   inputs["beam_supports"] = beamSupports->isChecked() ? "auto" : "none";
+  inputs["opening_side_columns"] = sideColumns->isChecked() ? "auto" : "none";  // lane opening-columns
   inputs["columns"] = json::array();
   for (int r = 0; r < columns->rowCount(); ++r)
     inputs["columns"].push_back({qobject_cast<QSpinBox*>(columns->cellWidget(r, 0))->value(),
