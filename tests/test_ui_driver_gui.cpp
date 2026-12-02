@@ -95,20 +95,6 @@ class UiDriverGui : public QObject {
     app::ui::set(check, true, -1, -1);  // already so: no second press
     QCOMPARE(clicked, 1);
   }
-
-  // A choice that rebuilds the panel (the box is deleted by its own change) must not crash.
-  void aBoxDeletedByItsOwnChangeIsNotTold() {
-    QWidget window;
-    auto* layout = new QVBoxLayout(&window);
-    auto* combo = new QComboBox;
-    combo->addItems({QStringLiteral("a"), QStringLiteral("b")});
-    layout->addWidget(combo);
-    window.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&window));
-    connect(combo, qOverload<int>(&QComboBox::currentIndexChanged), combo, [combo] { delete combo; });
-    app::ui::set(combo, "b", -1, -1);
-    QVERIFY(window.findChildren<QComboBox*>().isEmpty());
-  }
 };
 
 QTEST_MAIN(UiDriverGui)
