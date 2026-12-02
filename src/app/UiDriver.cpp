@@ -22,6 +22,7 @@
 #include <QRegularExpression>
 #include <QSpinBox>
 #include <QTabWidget>
+#include <QPointer>
 #include <QTableWidget>
 #include <QTextEdit>
 #include <QTreeWidget>
@@ -33,6 +34,14 @@ using nlohmann::json;
 namespace {
 
 std::string str(const QString& s) { return s.toStdString(); }
+
+// docs/407: a long text cut to `chars` characters (not bytes: a cut in the middle of a UTF-8
+// character made the whole answer fail to become JSON), never between the two halves of a pair.
+std::string clipped(const QString& s, int chars) {
+  QString t = s.left(chars);
+  if (!t.isEmpty() && t.back().isHighSurrogate()) t.chop(1);
+  return t.toStdString();
+}
 
 // What a person reads in the widget; empty for widgets not listed.
 std::string kindOf(const QWidget* w) {
@@ -96,7 +105,7 @@ json describe(QWidget* w, const std::string& kind) {
   } else if (auto* pe = qobject_cast<QPlainTextEdit*>(w)) {
     d["text"] = str(pe->toPlainText());
   } else if (auto* te = qobject_cast<QTextEdit*>(w)) {
-    d["text"] = str(te->toPlainText()).substr(0, 4000);
+    d["text"] = clipped(te->toPlainText(), 4000);
   } else if (auto* t = qobject_cast<QTableWidget*>(w)) {
     json headers = json::array();
     for (int c = 0; c < t->columnCount(); ++c)
@@ -129,7 +138,7 @@ json describe(QWidget* w, const std::string& kind) {
     d["text"] = str(g->title());
     if (g->isCheckable()) d["checked"] = g->isChecked();
   } else if (auto* lb = qobject_cast<QLabel*>(w)) {
-    d["text"] = str(lb->text()).substr(0, 2000);
+    d["text"] = clipped(lb->text(), 2000);
   } else if (auto* dock = qobject_cast<QDockWidget*>(w)) {
     d["text"] = str(dock->windowTitle());
   }
@@ -251,11 +260,13 @@ void setOne(QWidget* w, const json& value) {
   if (auto* ck = qobject_cast<QAbstractButton*>(w)) {
     if (!ck->isCheckable()) throw std::runtime_error("the button is not one to set; use ui_click");
     if (!value.is_boolean()) throw std::runtime_error("'value': true or false");
-    ck->setChecked(value.get<bool>());
+    // docs/407: as a person's press (clicked, toggled), so a panel that writes on clicked hears it.
+    if (ck->isChecked() != value.get<bool>()) ck->click();
   } else if (auto* le = qobject_cast<QLineEdit*>(w)) {
     le->setText(text());
+    QPointer<QLineEdit> alive(le);
     emit le->textEdited(le->text());
-    emit le->editingFinished();
+    if (alive) emit alive->editingFinished();
   } else if (auto* cb = qobject_cast<QComboBox*>(w)) {
     int i = cb->findText(text());
     if (i < 0) i = cb->findData(text());
@@ -264,12 +275,21 @@ void setOne(QWidget* w, const json& value) {
       if (!cb->isEditable()) throw std::runtime_error("no such item in the list: " + text().toStdString());
       cb->setEditText(text());
     } else {
+      // docs/407: a person's choice also sends activated; the properties panel writes on it. The
+      // panel may be rebuilt by the change itself, so only a box still there is told.
+      QPointer<QComboBox> alive(cb);
       cb->setCurrentIndex(i);
+      if (alive) emit alive->activated(i);
+      if (alive) emit alive->textActivated(alive->itemText(i));
     }
   } else if (auto* sb = qobject_cast<QSpinBox*>(w)) {
+    QPointer<QSpinBox> alive(sb);
     sb->setValue(value.is_number() ? value.get<int>() : text().toInt());
+    if (alive) emit alive->editingFinished();  // docs/407: as a person's typing ends (Enter, leaving the field)
   } else if (auto* db = qobject_cast<QDoubleSpinBox*>(w)) {
+    QPointer<QDoubleSpinBox> alive(db);
     db->setValue(value.is_number() ? value.get<double>() : text().toDouble());
+    if (alive) emit alive->editingFinished();
   } else if (auto* pe = qobject_cast<QPlainTextEdit*>(w)) {
     pe->setPlainText(text());
   } else if (auto* te = qobject_cast<QTextEdit*>(w)) {
