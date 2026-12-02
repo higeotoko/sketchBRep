@@ -232,7 +232,17 @@ struct View {
   // Words placed on the sheet where they are clear (a leader back to `at` when moved). `opening`: an opening's mark
   // (docs/353): a smaller clearance, looked for close by only, and left where it is when nothing near is clear.
   // `room` (docs/354): a room's tag that has no place in its room, written as text (its leader to the marker).
-  struct BracingMark { gp_Pnt2d at; std::string text; double height; bool opening = false; bool room = false; };
+  // `beside` (docs/lanes/smallfix.md, A8-7): the words of a range drawn as a box (`lo`–`hi`, view units): put beside
+  // the box (its right side first, then its left, over, under), not searched round `at`, and no leader.
+  struct BracingMark {
+    gp_Pnt2d at;
+    std::string text;
+    double height;
+    bool opening = false;
+    bool room = false;
+    bool beside = false;
+    gp_Pnt2d lo, hi;
+  };
   std::vector<BracingMark> bracingMarks;
   struct RoomTag { std::size_t item; std::vector<gp_Pnt2d> outline; };
   std::vector<RoomTag> roomTags;  // room tags movable within their room on a bracing plan

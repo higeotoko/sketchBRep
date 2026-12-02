@@ -308,6 +308,36 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       items.push_back(std::move(label));
       continue;
     }
+    if (mark.beside) {
+      // docs/lanes/smallfix.md (A8-7): a range's words beside its box: on its right at mid height, stepping up and
+      // down along the side; then its left, over it, under it. Where none is clear, on its right all the same (never
+      // the line over the drawing, far from the range). No leader: they stand by what they name.
+      const double w = textWidth(mark.text, mark.height) * scale, h = mark.height * scale, g = 1.5 * scale;
+      const double yc = (mark.lo.Y() + mark.hi.Y()) / 2, xc = (mark.lo.X() + mark.hi.X()) / 2;
+      std::vector<gp_Pnt2d> spots;
+      for (const double x : {mark.hi.X() + g + w / 2, mark.lo.X() - g - w / 2}) {
+        spots.emplace_back(x, yc);
+        for (int k = 1; k <= 8; ++k)
+          for (const double sign : {1.0, -1.0}) {
+            const double y = yc + sign * k * 0.75 * h;
+            if (y - h / 2 >= mark.lo.Y() - h / 2 && y + h / 2 <= mark.hi.Y() + h / 2) spots.emplace_back(x, y);
+          }
+      }
+      spots.emplace_back(xc, mark.hi.Y() + g + h / 2);
+      spots.emplace_back(xc, mark.lo.Y() - g - h / 2);
+      label.points.front() = spots.front();
+      for (const gp_Pnt2d& spot : spots) {
+        Item candidate = label;
+        candidate.points.front() = spot;
+        if (textIsClear(candidate, items, scale, kLabelGap)) {
+          label.points.front() = spot;
+          break;
+        }
+      }
+      extentOf(label, scale, occupied);
+      items.push_back(std::move(label));
+      continue;
+    }
     const double gap = mark.opening ? 0.2 : kLabelGap;
     // An opening's mark or a room's tag does not step aside for a grid line: the grid lines stop at the words
     // (docs/353, docs/354).
@@ -1334,11 +1364,12 @@ std::vector<std::string> wrapText(const std::string& text, double width, double 
   if (!line.empty() || lines.empty()) lines.push_back(line);
   return lines;
 }
-Table withWrappedNotes(const Table& table, double minimum = 250.0) {
+// docs/lanes/smallfix.md: `maximum`: never wider than this (a page's room), even when the grid is.
+Table withWrappedNotes(const Table& table, double minimum = 250.0, double maximum = 1e300) {
   if (table.notes.empty()) return table;
   Table bare = table;
   bare.notes.clear();
-  const double width = std::max(tableSize(bare).tableW, minimum);
+  const double width = std::min(std::max(tableSize(bare).tableW, minimum), maximum);
   Table out = bare;
   for (const std::string& n : table.notes)
     for (auto& l : wrapText(n, width, 2.5)) out.notes.push_back(std::move(l));
@@ -1435,14 +1466,12 @@ Result<Sheet> layoutSheet(const View& view, const SheetSpec& spec) {
   return layoutSheetWithTables(view, {}, spec);
 }
 
-std::vector<Table> fitTable(const Table& given, const SheetSpec& spec) {
-  const Paper* paper = nullptr;
-  for (const Paper& p : kPapers)
-    if (spec.paper == p.name) paper = &p;
-  if (!paper || given.headers.empty()) return {given};
-  const double availW = paper->w - kMargin - (spec.frame ? kLeftMargin : kMargin) - 2 * kPad;
-  const double availH = paper->h - kMargin - (spec.frame ? kMargin + kTitleH + 4 : kMargin) - 2 * kPad;
-  const Table table = withWrappedNotes(given, std::min(250.0, availW));
+namespace {
+// docs/378: one pass of fitTable: the pages of `given` (their titles as its own), each holding what fits by the
+// table's own measure; a page may still not fit (the last one with the notes): fitTable looks again.
+std::vector<Table> splitTableOnce(const Table& given, double availW, double availH) {
+  // docs/lanes/smallfix.md: the notes wrapped no wider than the page (a grid wider than the paper wrapped them wider).
+  const Table table = withWrappedNotes(given, std::min(250.0, availW), availW);
   const TableSize size = tableSize(table);
   if (size.w <= availW && size.h <= availH) return {table};
   // Columns: the first on every page, the others in groups that fit beside it.
@@ -1481,11 +1510,48 @@ std::vector<Table> fitTable(const Table& given, const SheetSpec& spec) {
       }
       pages.push_back(std::move(page));
     }
-  for (std::size_t i = 0; i < pages.size(); ++i) {
-    pages[i].title = table.title;
-    if (pages.size() > 1) pages[i].title += "（" + std::to_string(i + 1) + "/" + std::to_string(pages.size()) + "）";
+  for (Table& page : pages) page.title = table.title;
+  // docs/lanes/smallfix.md: the notes on the last page, wrapped for that page's own grid (as fitting it again wraps them).
+  pages.back().notes = given.notes;
+  pages.back() = withWrappedNotes(pages.back(), std::min(250.0, availW), availW);
+  return pages;
+}
+
+// Whether a table (its notes as they are) fits the page's room.
+bool tableFits(const Table& table, double availW, double availH) {
+  const TableSize size = tableSize(table);
+  return size.w <= availW + 1e-9 && size.h <= availH + 1e-9;
+}
+
+// The pages, each split again while it does not fit (a few times at most: a row too tall stays as it is).
+void splitTableToFit(const Table& table, double availW, double availH, int depth, std::vector<Table>& out) {
+  auto pages = splitTableOnce(table, availW, availH);
+  if (pages.size() == 1) {
+    out.push_back(std::move(pages.front()));
+    return;
   }
-  pages.back().notes = table.notes;
+  for (Table& page : pages) {
+    if (depth < 4 && !tableFits(page, availW, availH)) splitTableToFit(page, availW, availH, depth + 1, out);
+    else out.push_back(std::move(page));
+  }
+}
+}  // namespace
+
+std::vector<Table> fitTable(const Table& given, const SheetSpec& spec) {
+  const Paper* paper = nullptr;
+  for (const Paper& p : kPapers)
+    if (spec.paper == p.name) paper = &p;
+  if (!paper || given.headers.empty()) return {given};
+  const double availW = paper->w - kMargin - (spec.frame ? kLeftMargin : kMargin) - 2 * kPad;
+  const double availH = paper->h - kMargin - (spec.frame ? kMargin + kTitleH + 4 : kMargin) - 2 * kPad;
+  // docs/lanes/smallfix.md: split until every page fits, then numbered once through the table: （1/4）〜（4/4）, never
+  // a page's own pages after its number (example F's 「柱頭柱脚金物算定表（3/3）（1/2）」). The drawing set fits each page
+  // again (docs/378), which now finds it fits.
+  std::vector<Table> pages;
+  splitTableToFit(given, availW, availH, 0, pages);
+  if (pages.size() > 1)
+    for (std::size_t i = 0; i < pages.size(); ++i)
+      pages[i].title = given.title + "（" + std::to_string(i + 1) + "/" + std::to_string(pages.size()) + "）";
   return pages;
 }
 

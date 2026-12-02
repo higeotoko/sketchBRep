@@ -299,8 +299,9 @@ class Modeler {
   // others none) and a note for the legend ("100φ・防火覆い付"). Kinds: smoke_detector, heat_detector, exhaust_fan,
   // range_hood, supply_vent, water_heater, floor_hatch, undercut. One undo step.
   static const std::vector<std::pair<std::string, std::string>>& deviceKinds();  // key, legend label
+  // docs/lanes/smallfix.md (A2-4): a detector's 'mount' ("ceiling" 天井付け / "wall" 壁付け; empty: not given).
   Result<ObjectId> placeDevice(const std::string& kind, const gp_Pnt& position, const std::optional<gp_Dir>& airflow,
-                               const std::string& note);
+                               const std::string& note, const std::string& mount = {});
   struct DeviceInfo {
     ObjectId id;
     std::string kind, note;
@@ -315,7 +316,11 @@ class Modeler {
     std::string hood;
     std::optional<double> flowM3h;
     std::string flowSource;
+    // docs/lanes/smallfix.md (A2-4): how a detector is mounted: "ceiling" (天井付け), "wall" (壁付け), empty: not given.
+    std::string mount;
   };
+  // docs/lanes/smallfix.md (A2-4): a smoke or heat detector's mount ("ceiling", "wall", "" to take it away); one undo step.
+  Status setDeviceMount(const ObjectId& id, const std::string& mount);
   // docs/395: the inputs of the room using fire (火を使用する室) on a device, as above; one undo step.
   struct DeviceVentilation {
     std::string fuel;

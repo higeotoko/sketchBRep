@@ -665,6 +665,15 @@ void MainWindow::buildUi() {
               refreshPanels();
             });
           });
+  // docs/lanes/smallfix.md (A2-4): a detector's mount from the properties.
+  connect(panel_, &PropertiesPanel::deviceMountEdited, this, [this](const doc::ObjectId& id, const QString& mount) {
+    QTimer::singleShot(0, this, [this, id, mount] {
+      const Status s = modeler_.setDeviceMount(id, utf8(mount));
+      if (!s) reportError(tr("機器を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+      else setStatus(tr("感知器の付け方を変えました（Ctrl+Z で戻せます）"));
+      refreshPanels();
+    });
+  });
   connect(panel_, &PropertiesPanel::tagEdited, this, [this](const doc::ObjectId& id, const QString& tag) {
     const doc::Object* o = modeler_.document().find(id);
     if (!o || o->layer == utf8(tag)) return;

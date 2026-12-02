@@ -1377,12 +1377,15 @@ const std::vector<CommandDef>& commands() {
        "cooking_appliance (docs/337: こんろ等; its 'note' required: 種別及び発熱量, e.g. \"ガスこんろ 都市ガス 10.78kW\"), "
        "'position' [x,y,z] in mm (z its height, e.g. the storey's FL + 2100), 'airflow' [dx,dy] the way its air goes "
        "(fans and range hoods: out; supply vents: in; undercuts: through the door) and an optional one-line 'note' for the "
-       "legend (\"100φ・防火覆い付 FL+2100\"). Drawn on the plan of its storey with the MLIT manual's symbols.",
+       "legend (\"100φ・防火覆い付 FL+2100\"). Drawn on the plan of its storey with the MLIT manual's symbols. "
+       "A detector's 'mount': ceiling (天井付け: 壁・はりから 0.6 m 以上) or wall (壁付け: 天井から下へ 0.15〜0.5 m; its z "
+       "the detector's centre), as stage 3 looks at its place (docs/lanes/smallfix.md).",
        SCHEMA({"type": "object", "properties": {
          "kind": {"type": "string", "enum": ["smoke_detector", "heat_detector", "exhaust_fan", "range_hood", "supply_vent", "water_heater", "floor_hatch", "undercut", "cooking_appliance"]},
          "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
          "airflow": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
-         "note": {"type": "string"}}, "required": ["kind", "position"]}),
+         "note": {"type": "string"},
+         "mount": {"type": "string", "enum": ["ceiling", "wall"]}}, "required": ["kind", "position"]}),
        [](doc::Modeler& m, const json& a) {
          std::optional<gp_Dir> airflow;
          if (a.contains("airflow")) {
@@ -1391,7 +1394,7 @@ const std::vector<CommandDef>& commands() {
            if (std::hypot(x, y) < 1e-9) throw ApiError("'airflow' must not be zero");
            airflow = gp_Dir(x, y, 0);
          }
-         return idResult(must(m.placeDevice(text(a, "kind"), point(a, "position"), airflow, textOr(a, "note", {}))));
+         return idResult(must(m.placeDevice(text(a, "kind"), point(a, "position"), airflow, textOr(a, "note", {}), textOr(a, "mount", {}))));
        }},
       {"set_text", "Change the text of a dimension (empty = measured value) or a text note.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "text": {"type": "string"}},
@@ -4297,11 +4300,13 @@ const std::vector<CommandDef>& commands() {
        "line; a cooking appliance's kind and heat output). Keys not given stay. One undo step. docs/395 (A2-1, 火を使用する室): "
        "a cooking appliance's 'fuel' (city_gas / lpg / kerosene / electric), 'heat' (kW; kerosene kg/h) and 'sealed' "
        "(密閉式); a range hood's 'hood' (i: イ形 / ro: ロ形 / none) and a hood's or a fan's 'flow_m3h' (effective airflow) "
-       "with 'flow_source' (the maker's sheet ...). Stage 3 works out the airflow each room needs (告示第1826号 第三).",
+       "with 'flow_source' (the maker's sheet ...). Stage 3 works out the airflow each room needs (告示第1826号 第三). "
+       "A detector's 'mount': ceiling (天井付け) / wall (壁付け) / \"\" (not given) (docs/lanes/smallfix.md).",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "position": {"type": "array", "items": {"type": "number"}},
                "airflow": {"type": "array", "items": {"type": "number"}}, "note": {"type": "string"},
                "fuel": {"type": "string"}, "heat": {"type": "number"}, "sealed": {"type": "boolean"},
-               "hood": {"type": "string"}, "flow_m3h": {"type": "number"}, "flow_source": {"type": "string"}},
+               "hood": {"type": "string"}, "flow_m3h": {"type": "number"}, "flow_source": {"type": "string"},
+               "mount": {"type": "string", "enum": ["ceiling", "wall", ""]}},
                "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          const std::string id = text(a, "id");
@@ -4338,6 +4343,8 @@ const std::vector<CommandDef>& commands() {
            if (a.contains("flow_source")) v.flowSource = text(a, "flow_source");
            if (const auto done = m.setDeviceVentilation(id, v); !done) throw ApiError(done.message());
          }
+         if (a.contains("mount"))  // docs/lanes/smallfix.md (A2-4)
+           if (const auto done = m.setDeviceMount(id, text(a, "mount")); !done) throw ApiError(done.message());
          return json{{"id", id}};
        }},
       {"set_joint_products",

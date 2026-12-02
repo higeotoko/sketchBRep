@@ -28,6 +28,7 @@
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RegionalRules.h"  // docs/lanes/smallfix.md
 
 namespace sbr::app {
 namespace {
@@ -549,9 +550,23 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
                      : c.item == "給気口・排気機の位置" ? QStringLiteral("supply_vent")
                                                           : QStringLiteral("cooking_appliance");
       // docs/lanes/rules-fire.md: the alarms' row also selects the rooms and stairs still short of one.
-      const bool short_ = c.item == "住宅用防災機器" && !c.targets.empty();
+      // docs/lanes/smallfix.md (A2-4): with none short, the detectors whose place is to be looked at (their mount not
+      // given, too near a wall or a beam, ...) are selected, their properties (付け方・高さ) shown.
+      std::vector<doc::ObjectId> misplaced;
+      if (c.item == "住宅用防災機器") misplaced = doc::homeFireAlarms(document_).misplaced;
+      QStringList places, detectors;
+      for (const auto& t : c.targets)
+        (std::find(misplaced.begin(), misplaced.end(), t) != misplaced.end() ? detectors : places) << QString::fromStdString(t);
+      if (c.item == "住宅用防災機器" && places.isEmpty() && !detectors.isEmpty()) {
+        detectors.removeDuplicates();
+        rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                         translated("位置を見る感知器を選ぶ（%1 個）").arg(detectors.size()), Action::SelectObjects, c.attention,
+                         detectors.join(QLatin1Char('\n'))});
+        continue;
+      }
+      const bool short_ = c.item == "住宅用防災機器" && !places.isEmpty();
       if (short_)
-        for (const auto& t : c.targets) kind += QLatin1Char('\n') + QString::fromStdString(t);
+        for (const auto& t : places) kind += QLatin1Char('\n') + t;
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        short_ ? translated("足りない所を選んで機器を置く") : translated("機器を置く"), Action::Device, c.attention,
                        kind});

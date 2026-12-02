@@ -1629,6 +1629,20 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       form_->addRow(tr("高さ（Z）"), z);
       if (angle) form_->addRow(tr("空気の向き"), angle);
       form_->addRow(tr("注記"), note);
+      // docs/lanes/smallfix.md (A2-4): how a detector is mounted, as stage 3 looks at its place.
+      if (info.kind == "smoke_detector" || info.kind == "heat_detector") {
+        auto* mount = new QComboBox;
+        mount->setObjectName(QStringLiteral("deviceMount"));
+        mount->addItem(tr("未入力"), QString());
+        mount->addItem(tr("天井付け（壁・はりから 0.6 m 以上）"), QStringLiteral("ceiling"));
+        mount->addItem(tr("壁付け（天井から下へ 0.15〜0.5 m）"), QStringLiteral("wall"));
+        mount->setCurrentIndex(std::max(0, mount->findData(QString::fromStdString(info.mount))));
+        mount->setToolTip(tr("住宅用防災警報器の付け方（総務省令第138号 第7条第2号、横浜市火災予防条例 第35条の3第2項）。"
+                             "壁付けは、高さ（Z）を感知器の中心として、室の天井高さから測ります"));
+        connect(mount, qOverload<int>(&QComboBox::activated), this,
+                [this, id, mount] { emit deviceMountEdited(id, mount->currentData().toString()); });
+        form_->addRow(tr("付け方"), mount);
+      }
       // docs/395 (A2-1): the room using fire (令第20条の3・告示第1826号): a cooking appliance's fuel, heat and sealed; a
       // hood's form and a hood's or a fan's effective airflow with its source.
       const bool cookingAppliance = info.kind == "cooking_appliance";

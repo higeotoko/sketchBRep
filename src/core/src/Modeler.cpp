@@ -4172,12 +4172,23 @@ const std::vector<std::pair<std::string, std::string>>& Modeler::deviceKinds() {
   return kinds;
 }
 
+namespace {
+// docs/lanes/smallfix.md (A2-4): a detector's mount; the words when it is wrong.
+std::string deviceMountProblem(const std::string& kind, const std::string& mount) {
+  if (mount.empty()) return {};
+  if (kind != "smoke_detector" && kind != "heat_detector") return "付け方（天井付け・壁付け）は感知器に入れます";
+  if (mount != "ceiling" && mount != "wall") return "付け方は ceiling（天井付け）・wall（壁付け）です";
+  return {};
+}
+}  // namespace
+
 Result<ObjectId> Modeler::placeDevice(const std::string& kind, const gp_Pnt& position, const std::optional<gp_Dir>& airflow,
-                                      const std::string& note) {
+                                      const std::string& note, const std::string& mount) {
   const auto& kinds = deviceKinds();
   const auto found = std::find_if(kinds.begin(), kinds.end(), [&](const auto& k) { return k.first == kind; });
   if (found == kinds.end())
     return Result<ObjectId>::failure("device kind: smoke_detector, heat_detector, exhaust_fan, range_hood, supply_vent, water_heater, floor_hatch, undercut or cooking_appliance");
+  if (const std::string problem = deviceMountProblem(kind, mount); !problem.empty()) return Result<ObjectId>::failure(problem);
   // docs/337: a cooking appliance is shown with its kind and heat output (規則第1条の3 表1: かまど、こんろその他設備器具の
   // 位置、種別及び発熱量), which its note carries.
   if (kind == "cooking_appliance" && note.empty())
@@ -4193,6 +4204,7 @@ Result<ObjectId> Modeler::placeDevice(const std::string& kind, const gp_Pnt& pos
   o.attributes["kind"] = "device";
   o.attributes["device"] = kind;
   if (!note.empty()) o.attributes["device_note"] = note;
+  if (!mount.empty()) o.attributes["device_mount"] = mount;
   if (flows) {
     char buf[64];
     std::snprintf(buf, sizeof buf, "%.6f %.6f", airflow->X(), airflow->Y());
@@ -4266,6 +4278,21 @@ Status Modeler::setDeviceVentilation(const ObjectId& id, const DeviceVentilation
   return commitModified(std::move(object), "Edit device ventilation");
 }
 
+Status Modeler::setDeviceMount(const ObjectId& id, const std::string& mount) {
+  const Object* current = document_.find(id);
+  if (!current || current->attributes.count("kind") == 0 || current->attributes.at("kind") != "device")
+    return Status::failure("Not a device");
+  const std::string kind = current->attributes.count("device") ? current->attributes.at("device") : std::string();
+  if (kind != "smoke_detector" && kind != "heat_detector") return Status::failure("付け方（天井付け・壁付け）は感知器に入れます");
+  if (const std::string problem = deviceMountProblem(kind, mount); !problem.empty()) return Status::failure(problem);
+  const auto now = current->attributes.find("device_mount");
+  if ((now == current->attributes.end() ? std::string() : now->second) == mount) return Status::success();
+  Object object = *current;
+  if (mount.empty()) object.attributes.erase("device_mount");
+  else object.attributes["device_mount"] = mount;
+  return commitModified(std::move(object), "Edit device mount");
+}
+
 std::vector<Modeler::DeviceInfo> Modeler::devicesIn(const Document& document) {
   std::vector<DeviceInfo> out;
   for (const Object& o : document.objects()) {
@@ -4301,6 +4328,7 @@ std::vector<Modeler::DeviceInfo> Modeler::devicesIn(const Document& document) {
     d.hood = text("device_hood");
     d.flowM3h = number("device_flow");
     d.flowSource = text("device_flow_source");
+    d.mount = text("device_mount");
     out.push_back(std::move(d));
   }
   return out;

@@ -84,6 +84,7 @@ add_executable(sbr_core_tests
   test_ventilation_calc.cpp
   test_drawsmall.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
   test_rules_struct.cpp
+  test_smallfix.cpp  # A8-7, A2-6, A2-4 (docs/lanes/smallfix.md)
   test_energy_shading_rooms.cpp
   test_example_f.cpp
   test_closing_faces.cpp
@@ -236,6 +237,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_rules_struct_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_rules_struct COMMAND sbr_rules_struct_gui_tests)
   set_tests_properties(gui_rules_struct PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_smallfix_gui_tests test_smallfix_gui.cpp)  # A2-4, A2-6 (docs/lanes/smallfix.md)
+  set_target_properties(sbr_smallfix_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_smallfix_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_smallfix COMMAND sbr_smallfix_gui_tests)
+  set_tests_properties(gui_smallfix PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_wall_corners_gui_tests test_wall_corners_gui.cpp)  # C2-1 (docs/lanes/corners.md)
   set_target_properties(sbr_wall_corners_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_wall_corners_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
