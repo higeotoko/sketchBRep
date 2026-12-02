@@ -11,6 +11,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
 
 namespace sbr::doc {
 namespace {
@@ -77,6 +78,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   spec.title = "外壁・軒先の断面";
   spec.paperScale = 20;
   spec.hatchScale = 20;
+  spec.layerLineWidth = 0.35;  // docs/lanes/rooflayers.md: the layers told apart at 1:20 (the pen's own 0.25; the cut 0.5)
   spec.sectionDepth = 200;
   spec.grid = false;
   spec.levels = false;
@@ -103,7 +105,8 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   const auto layers = [&](const Object& o, const std::string& part) {
     const auto usage = Modeler::layerUsage(document, o);
     if (!usage || usage->layers.empty()) {
-      t.rows.push_back({part, "層の入力なし（種類で層を決めると出ます）", "", ""});
+      t.rows.push_back({part, part == "屋根" ? "層の入力なし（屋根のプロパティの「屋根の構成」で選ぶと出ます）"
+                                             : "層の入力なし（種類で層を決めると出ます）", "", ""});
       return;
     }
     const std::string insulation = Modeler::insulationText(o);
@@ -113,8 +116,28 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   };
   layers(*wall, "外壁");
   layers(*roof, "屋根");
+  // docs/lanes/rooflayers.md (A3-4): the insulation of the ceilings under this roof, as a layer of its own.
+  for (const ObjectId& c : insulatedCeilingsUnder(document, *roof))
+    if (const Object* ceiling = document.find(c)) {
+      const auto layer = ceilingInsulationLayer(document, *ceiling);
+      t.rows.push_back({layer && layer->position == "beam_top" ? "桁上の断熱" : "天井の断熱", Modeler::insulationText(*ceiling),
+                        layer ? mm(layer->thickness) : "", layer && layer->position == "beam_top" ? "外皮（桁上断熱）" : "外皮（天井断熱）"});
+      break;  // one: the table is the eave's
+    }
   const StructuralSpecs specs = structuralSpecsOf(document);
-  t.rows.push_back({"屋根ふき材の種別", specs.roofing.empty() ? "未入力（構造の仕様）" : specs.roofing, "", ""});
+  // docs/lanes/rooflayers.md (A8-6): the roofing and how it is fixed, from the build-up chosen for the roof.
+  const construction::RoofType* roofType = roofTypeOf(*roof);
+  t.rows.push_back({"屋根ふき材の種別",
+                    !specs.roofing.empty() ? specs.roofing
+                    : roofType             ? roofType->roofing + "（屋根の構成から）"
+                                           : "未入力（構造の仕様、又は屋根の構成）",
+                    "", ""});
+  if (roofType) {
+    for (std::size_t i = 0; i < roofType->fixing.size(); ++i)
+      t.rows.push_back({i == 0 ? "屋根ふき材の取付け" : "", roofType->fixing[i], "", ""});
+  } else {
+    t.rows.push_back({"屋根ふき材の取付け", "未入力（屋根のプロパティの「屋根の構成」で選ぶと、告示109号 第1 の取付けを書きます）", "", ""});
+  }
   t.rows.push_back({"軒の出", mm(std::max(0.0, wallBox.y0 - roofBox.y0)) + "（外壁の外面から屋根の端まで、この断面で）", "", ""});
   // docs/lanes/firedraw.md (A8-6): the fire construction as chosen (構造・材料の入力 › 防火の仕様, set_fire_envelope).
   const FireEnvelope fire = fireEnvelopeOf(document);
@@ -138,6 +161,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   t.notes = {"断面はモデルの外壁と屋根を、外壁の中ほどで切った物（1:20）。層の線と切り口はモデルの種類の層から描いている。",
              "防火の仕様は構造・材料の入力の「防火の仕様」で選んだ物（層から自動では当てていない）。地域・規模による要否と延焼のおそれの"
              "ある部分の照合は、申請の工程 段階10 の「外壁の防火」「軒裏の防火」「屋根の構造」「外壁の層と防火の仕様」の行。"};
+  if (roofType) t.notes.push_back(construction::roofFixingBasis());
   return out;
 }
 

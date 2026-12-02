@@ -42,6 +42,8 @@ add_library(sbr_core STATIC
   src/VicinityMap.cpp
   src/IfcExport.cpp
   src/WallTypes.cpp
+  src/RoofTypes.cpp  # docs/lanes/rooflayers.md
+  src/RoofLayers.cpp  # docs/lanes/rooflayers.md
   src/ConstructionQuantity.cpp
   src/ConstructionWall.cpp
   src/ConstructionNValue.cpp

@@ -399,8 +399,12 @@ class Modeler {
   // thermal conductivity λ (W/(m·K), 0: not given) or thermal resistance R (m²·K/W, 0: not given),
   // placement (fill: 充填 / outside: 外張り / inside / ""), source; as attribute "insulation".
   // One undo step for all.
+  // docs/lanes/rooflayers.md (A3-4): `position`, for ceilings only: "ceiling" (天井断熱, on the ceiling board) or
+  // "beam_top" (桁上断熱, on the boards on the 桁・梁: 告示266号's 外張断熱, so placement outside; empty placement
+  // becomes outside, fill / inside refused); "" keeps the ceiling's as it was (the board top when none).
   Status setInsulation(const std::vector<ObjectId>& ids, const std::string& material, double thicknessMm,
-                       double conductivity, double resistance, const std::string& placement, const std::string& source);
+                       double conductivity, double resistance, const std::string& placement, const std::string& source,
+                       const std::string& position = {});
   // An opening's performance: heat transmittance U (W/(m²·K), below 0 takes the whole away), glass
   // and source, by opening id as attribute "opening_performance" on the host. `indices` 1-based,
   // all when empty. One undo step. docs/227: `solarGain` 日射熱取得率 η (0-1; below 0: not given).
@@ -950,6 +954,11 @@ class Modeler {
   static std::vector<double> typeLayerDepths(const Document& document, const Object& element);
   Result<int> registerElementType(const ObjectId& id);
   Status removeElementType(const std::string& name);
+  // docs/lanes/rooflayers.md (A8-6): roofs take a build-up from construction::roofTypes() (`type`, its id): the type of
+  // its name is registered with its layers (top down), the roofs get that type name, its thickness, and attribute
+  // "roof_type" (the id: how the roofing is fixed). "" takes the type name and "roof_type" off (sizes kept). Refused for
+  // anything not a roof. One undo step; how many roofs changed (every roof of that type name).
+  Result<int> setRoofType(const std::vector<ObjectId>& ids, const std::string& type);
   // A canopy over an opening (庇, docs/97 N-03, docs/147): a board out from the face the opening
   // was cut from, `depth` out, `thickness` thick, `extra` longer at each side than the opening, its
   // underside `above` over the opening's head. Attribute kind = canopy, host / opening, and
@@ -1119,6 +1128,9 @@ class Modeler {
     double depth = 0.0;
     std::string text;
     std::string place = "middle";
+    // docs/lanes/rooflayers.md (A3-4): a ceiling's insulation is a layer of its own (place "ceiling" / "beam_top"):
+    // the depths (negative: above the board's top) of the lines bounding it.
+    std::vector<double> edges;
   };
   static std::optional<InsulationBand> insulationBand(const Document& document, const Object& object);
   // docs/221: the floors and roofs with insulation given that a plan cut at `z` shows as ranges:
@@ -1128,7 +1140,7 @@ class Modeler {
   // edges of its plan outline (a slab's cut at half its height, a roof's outline as made).
   struct InsulationArea {
     ObjectId id;
-    std::string part;  // "床", "屋根", "天井" (docs/236)
+    std::string part;  // "床", "屋根", "天井" (docs/236), "桁上" (docs/lanes/rooflayers.md: 桁上断熱)
     std::string text;
     TopoDS_Shape outline;
     TopoDS_Shape region;  // docs/222: the range as planar faces (world), for the cross over it
