@@ -824,8 +824,9 @@ void MainWindow::buildUi() {
                 if (!made || !now) reportError(tr("雨押さえを付けられません: %1").arg(userMessage(QString::fromStdString(made ? std::string() : made.error()))));
                 else if (had) setStatus(tr("雨押さえを、立上り %1・幅 %2 に変えました（Ctrl+Z で戻せます）").arg(now->rise).arg(now->width));
                 else
-                  setStatus(tr("雨押さえを付けました（長さ %1 m）。屋根を変える・動かすと付いて来ます（Ctrl+Z で戻せます）")
-                                .arg(now->length / 1000.0, 0, 'f', 2));
+                  setStatus(tr("雨押さえを付けました（長さ %1 m、谷 %2 m）。屋根を変える・動かすと付いて来ます（Ctrl+Z で戻せます）")
+                                .arg(now->length / 1000.0, 0, 'f', 2)
+                                .arg(now->valleyLength / 1000.0, 0, 'f', 2));
                 refreshPanels();
                 return;
               }

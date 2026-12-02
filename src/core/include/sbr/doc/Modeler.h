@@ -131,6 +131,9 @@ struct RoofFlashingInfo {
   // Along the roof's upper edge at the walls (mm), sloping stretches at their true length; of
   // that, where the edge is level (the top of a slope).
   double length = 0.0, levelLength = 0.0;
+  // Of the valleys where the roof runs into the slopes of roofs it is joined to (mm): the sheet
+  // lying in them (谷板金) is part of the same object.
+  double valleyLength = 0.0;
 };
 
 // A roof made by createRoof (docs/90 G-08, docs/99) as it stands in the world.
@@ -140,8 +143,8 @@ struct RoofInfo {
   double ridgeHeight = 0.0, eaveHeight = 0.0;  // world z of its highest point / lowest underside edge
   int parts = 0;
   std::string level;  // id of the level its bearing height follows, if any
-  // C1-1: the roofs it is joined to (Modeler::joinRoofs). The areas above are of the roof as its
-  // sizes make it, what is hidden under those roofs included.
+  // C1-1: the roofs it is joined to (Modeler::joinRoofs). The areas above are then of what is
+  // left of the roof (its faces that look up), not of the roof its sizes make.
   std::vector<ObjectId> joins;
   std::optional<RoofFlashingInfo> flashing;  // C1-1: its flashing at the walls, if it has one
 };

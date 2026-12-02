@@ -199,7 +199,8 @@ const Entry kEntries[] = {
     {"These roofs are not joined to other roofs", "この屋根は、ほかの屋根と取り合わせてありません"},
     {"Choose the roofs to join", "取り合わせる屋根を選んでください"},
     {"The roof has no side against a wall: there is nowhere to put a flashing",
-     "この屋根には、壁に付く辺がありません（雨押さえを付ける所がありません。先に「壁に付く辺」を入れるか、上の階の形で切ってください）"},
+     "この屋根には、壁に付く辺も、ほかの屋根の屋根面に当たる谷もありません（雨押さえ・谷板金を付ける所がありません。"
+     "先に「壁に付く辺」を入れるか、上の階の形で切ってください。谷板金は、取り合わせた低い方の屋根に付けます）"},
     {"Nothing of the roof is left at its sides against walls: there is nowhere to put a flashing",
      "壁に付く辺の所に、屋根が残っていません（雨押さえを付ける所がありません）"},
     {"The flashing's upstand must be between 10 and 1000 mm", "雨押さえの立上りは、10 から 1000 mm の間で入れてください"},

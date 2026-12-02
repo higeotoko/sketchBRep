@@ -308,7 +308,8 @@ json stairJson(const doc::StairInfo& r) {
 
 json flashingJson(const doc::RoofFlashingInfo& f) {  // C1-1: flash_roof, roof_info
   return json{{"flashing", f.id}, {"rise", f.rise}, {"width", f.width}, {"length", f.length / 1e3},
-              {"level_length", f.levelLength / 1e3}, {"sloping_length", (f.length - f.levelLength) / 1e3}};
+              {"level_length", f.levelLength / 1e3}, {"sloping_length", (f.length - f.levelLength) / 1e3},
+              {"valley_length", f.valleyLength / 1e3}};
 }
 
 json roofJson(const doc::RoofInfo& r) {
@@ -2630,8 +2631,8 @@ const std::vector<CommandDef>& commands() {
        "that would pass through a lower roof) are joined: each becomes the roof its sizes make without what is hidden "
        "under the others, so their faces meet (valleys) and none passes through another; where two slabs cross, that "
        "stretch stays with the higher roof. 'ids': the roofs; one id: with every roof whose slab passes through its "
-       "own. They stay roofs (change_roof, move: joined again; 'joined_with' in roof_info; plan_area / slope_area stay "
-       "those of the whole roof). A roof only under another's eave is not changed. Returns 'roofs' (ids). Refused "
+       "own. They stay roofs (change_roof, move: joined again; 'joined_with' in roof_info; plan_area / slope_area are "
+       "then of what is left of the roof: its faces that look up). A roof only under another's eave is not changed. Returns 'roofs' (ids). Refused "
        "when they do not run into each other or one would lose everything. One undo step. 'release': true takes "
        "the joins of 'ids' away (whole roofs again).",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "release": {"type": "boolean"}},
@@ -2651,8 +2652,10 @@ const std::vector<CommandDef>& commands() {
        "or when it has no side against a wall any more; delete it like any object. A roof that has one: that one "
        "with these sizes. Returns 'flashing' (id), 'length' (m, along the roof's edge at the walls, sloping stretches "
        "at their true length), 'level_length' / 'sloping_length' (m: at the top of a slope / up the slope); the same "
-       "under 'flashing' in roof_info. Eave and verge drips and valley sheets are not made. Refused when the roof "
-       "has no side against a wall. One undo step. 'remove': true takes the roof's flashing away.",
+       "under 'flashing' in roof_info. A roof joined to others (join_roofs): where its upper faces end on another's "
+       "slope (a lower wing run into a higher roof), the same object has a sheet lying in those valleys, 'width' to "
+       "either side in plan ('valley_length', m; ask for it on the lower roof). Eave and verge drips are not made. "
+       "Refused when the roof has no side against a wall and no valley. One undo step. 'remove': true takes the roof's flashing away.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "rise": {"type": "number"}, "width": {"type": "number"},
                                                 "remove": {"type": "boolean"}},
                "required": ["id"]}),

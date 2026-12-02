@@ -10,7 +10,13 @@
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepClass_FaceClassifier.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <BRepGProp_Face.hxx>
+#include <BRepTools.hxx>
+#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
+#include <TopTools_ListOfShape.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <Bnd_Box.hxx>
 #include <Standard_Failure.hxx>
@@ -138,9 +144,58 @@ void upperEdge(const TopoDS_Shape& roof, const Side& s, double& length, double& 
   }
 }
 
+// Does the face look up (its outward normal at its middle)?
+bool looksUp(const TopoDS_Face& face) {
+  double u0, u1, v0, v1;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  BRepGProp_Face props(face);
+  gp_Pnt at;
+  gp_Vec normal;
+  props.Normal((u0 + u1) / 2, (v0 + v1) / 2, at, normal);
+  return normal.Magnitude() > 1e-12 && normal.Z() / normal.Magnitude() > 1e-6;
+}
+
+// The valleys of `roof` at `partner`: the edges where an upper face of the roof ends on an upper
+// face of the partner (the roof stands on that face from there on).
+std::vector<std::pair<gp_Pnt, gp_Pnt>> valleys(const TopoDS_Shape& roof, const TopoDS_Shape& partner) {
+  std::vector<std::pair<gp_Pnt, gp_Pnt>> out;
+  TopTools_IndexedDataMapOfShapeListOfShape facesOf;
+  TopExp::MapShapesAndAncestors(roof, TopAbs_EDGE, TopAbs_FACE, facesOf);
+  for (int i = 1; i <= facesOf.Extent(); ++i) {
+    TopoDS_Vertex v0, v1;
+    TopExp::Vertices(TopoDS::Edge(facesOf.FindKey(i)), v0, v1);
+    if (v0.IsNull() || v1.IsNull()) continue;
+    const gp_Pnt p = BRep_Tool::Pnt(v0), q = BRep_Tool::Pnt(v1);
+    if (gp_Pnt(p.X(), p.Y(), 0).Distance(gp_Pnt(q.X(), q.Y(), 0)) < 1.0) continue;
+    bool upper = false;
+    for (TopTools_ListOfShape::Iterator face(facesOf.FindFromIndex(i)); face.More(); face.Next()) upper = upper || looksUp(TopoDS::Face(face.Value()));
+    if (!upper) continue;
+    const gp_Pnt middle((p.X() + q.X()) / 2, (p.Y() + q.Y()) / 2, (p.Z() + q.Z()) / 2);
+    BRepExtrema_DistShapeShape nearest(BRepBuilderAPI_MakeVertex(middle).Vertex(), partner);
+    if (!nearest.IsDone() || nearest.NbSolution() < 1 || nearest.Value() > 0.05) continue;
+    if (nearest.SupportTypeShape2(1) != BRepExtrema_IsInFace) continue;
+    if (!looksUp(TopoDS::Face(nearest.SupportOnShape2(1)))) continue;
+    out.emplace_back(p, q);
+  }
+  return out;
+}
+
+// Upright over the plan of a valley's line, `width` to either side.
+std::optional<TopoDS_Shape> valleyStrip(const gp_Pnt& p, const gp_Pnt& q, double width, double z0, double z1) {
+  Side s;
+  s.a = gp_Pnt(p.X(), p.Y(), 0);
+  s.b = gp_Pnt(q.X(), q.Y(), 0);
+  const gp_Vec ab(s.a, s.b);
+  s.length = ab.Magnitude();
+  s.along = ab / s.length;
+  s.in = gp_Vec(-s.along.Y(), s.along.X(), 0);
+  return strip(s, 0.0, 0.0, width, width, z0, z1);
+}
+
 }  // namespace
 
-Result<RoofFlashing> makeRoofFlashing(const RoofSpec& spec, const TopoDS_Shape& roof, const RoofFlashingSpec& f) {
+Result<RoofFlashing> makeRoofFlashing(const RoofSpec& spec, const TopoDS_Shape& roof, const RoofFlashingSpec& f,
+                                      const std::vector<TopoDS_Shape>& partners) {
   if (!(f.rise >= 10.0 && f.rise <= 1000.0)) return R::failure("The flashing's upstand must be between 10 and 1000 mm");
   if (!(f.width >= 10.0 && f.width <= 1000.0)) return R::failure("The flashing's width on the roof must be between 10 and 1000 mm");
   if (!(f.sheet >= 0.5 && f.sheet <= 20.0) || !(spec.thickness > 0.0)) return R::failure("The flashing's sheet thickness is not usable");
@@ -148,8 +203,26 @@ Result<RoofFlashing> makeRoofFlashing(const RoofSpec& spec, const TopoDS_Shape& 
   std::vector<Side> sides;
   sidesOf(cleaned(spec.outline), std::set<int>(spec.wallSides.begin(), spec.wallSides.end()), false, true, sides);
   for (const auto& hole : spec.holes) sidesOf(cleaned(hole), {}, true, false, sides);
-  if (sides.empty()) return R::failure("The roof has no side against a wall: there is nowhere to put a flashing");
   RoofFlashing out;
+  // Valleys at the roofs it is joined to.
+  std::vector<std::pair<gp_Pnt, gp_Pnt>> lines;
+  std::vector<TopoDS_Shape> met;
+  try {
+    for (const TopoDS_Shape& partner : partners) {
+      if (partner.IsNull()) continue;
+      const auto found = valleys(roof, partner);
+      if (found.empty()) continue;
+      met.push_back(partner);
+      for (const auto& [p, q] : found) {
+        lines.emplace_back(p, q);
+        out.valleyLength += p.Distance(q);
+      }
+    }
+  } catch (const Standard_Failure&) {
+    return R::failure("The flashing could not be made");
+  }
+  if (sides.empty() && lines.empty())
+    return R::failure("The roof has no side against a wall: there is nowhere to put a flashing");
   for (const Side& s : sides) {
     double length = 0.0, level = 0.0;
     upperEdge(roof, s, length, level);
@@ -159,7 +232,8 @@ Result<RoofFlashing> makeRoofFlashing(const RoofSpec& spec, const TopoDS_Shape& 
     ++out.sides;
   }
   out.slopingLength = out.length - out.levelLength;
-  if (out.sides == 0) return R::failure("Nothing of the roof is left at its sides against walls: there is nowhere to put a flashing");
+  if (out.sides == 0 && lines.empty())
+    return R::failure("Nothing of the roof is left at its sides against walls: there is nowhere to put a flashing");
   try {
     const Bnd_Box box = exactBounds(roof);
     const double z0 = box.CornerMin().Z() - 1000.0, z1 = box.CornerMax().Z() + 1000.0;
@@ -172,21 +246,46 @@ Result<RoofFlashing> makeRoofFlashing(const RoofSpec& spec, const TopoDS_Shape& 
       covers.push_back(*cover);
       uprights.push_back(*upright);
     }
-    const auto band = covers.size() > 1 ? booleanCombine(BooleanOp::Union, covers) : Result<TopoDS_Shape>(covers.front());
-    const auto wallBand = uprights.size() > 1 ? booleanCombine(BooleanOp::Union, uprights) : Result<TopoDS_Shape>(uprights.front());
-    if (!band || !wallBand) return R::failure("The flashing could not be made");
-    const auto under = booleanCombine(BooleanOp::Intersect, {roof, band.value()});
-    if (!under) return R::failure("Nothing of the roof is left at its sides against walls: there is nowhere to put a flashing");
-    const auto atWall = booleanCombine(BooleanOp::Intersect, {under.value(), wallBand.value()});
-    if (!atWall) return R::failure("The flashing could not be made: " + atWall.error());
-    // The same pieces lifted: the strip by the sheet, the upstand in steps that overlap up to its height.
-    std::vector<TopoDS_Shape> lifted{raised(under.value(), f.sheet)};
-    const int steps = std::max(1, static_cast<int>(std::ceil(f.rise / (0.8 * spec.thickness))));
-    if (steps > 60) return R::failure("The flashing's upstand is too high for a roof this thin");
-    for (int k = 1; k <= steps; ++k) lifted.push_back(raised(atWall.value(), f.rise * k / steps));
-    const auto all = booleanCombine(BooleanOp::Union, lifted);
+    const auto joined = [](const std::vector<TopoDS_Shape>& shapes) {
+      return shapes.size() > 1 ? booleanCombine(BooleanOp::Union, shapes) : Result<TopoDS_Shape>(shapes.front());
+    };
+    std::vector<TopoDS_Shape> lifted;
+    std::vector<TopoDS_Shape> taken{TopoDS_Shape()};  // the lifted pieces first, then what they lose: the roofs themselves
+    if (out.sides > 0) {
+      const auto band = joined(covers), wallBand = joined(uprights);
+      if (!band || !wallBand) return R::failure("The flashing could not be made");
+      const auto under = booleanCombine(BooleanOp::Intersect, {roof, band.value()});
+      if (!under) return R::failure("Nothing of the roof is left at its sides against walls: there is nowhere to put a flashing");
+      const auto atWall = booleanCombine(BooleanOp::Intersect, {under.value(), wallBand.value()});
+      if (!atWall) return R::failure("The flashing could not be made: " + atWall.error());
+      // The same pieces lifted: the strip by the sheet, the upstand in steps that overlap up to its height.
+      lifted.push_back(raised(under.value(), f.sheet));
+      const int steps = std::max(1, static_cast<int>(std::ceil(f.rise / (0.8 * spec.thickness))));
+      if (steps > 60) return R::failure("The flashing's upstand is too high for a roof this thin");
+      for (int k = 1; k <= steps; ++k) lifted.push_back(raised(atWall.value(), f.rise * k / steps));
+    }
+    if (!lines.empty()) {
+      // In the valleys: what of the roof and of the roofs it meets lies under the sheet, lifted by the sheet.
+      std::vector<TopoDS_Shape> strips;
+      for (const auto& [p, q] : lines) {
+        const auto one = valleyStrip(p, q, f.width, z0, z1);
+        if (!one) return R::failure("The flashing could not be made");
+        strips.push_back(*one);
+      }
+      const auto band = joined(strips);
+      if (!band) return R::failure("The flashing could not be made");
+      std::vector<TopoDS_Shape> roofs{roof};
+      roofs.insert(roofs.end(), met.begin(), met.end());
+      for (const TopoDS_Shape& one : roofs)
+        if (const auto under = booleanCombine(BooleanOp::Intersect, {one, band.value()})) lifted.push_back(raised(under.value(), f.sheet));
+      taken.insert(taken.end(), met.begin(), met.end());
+    }
+    if (lifted.empty()) return R::failure("The flashing could not be made");
+    const auto all = joined(lifted);
     if (!all) return R::failure("The flashing could not be made: " + all.error());
-    const auto sheet = booleanCombine(BooleanOp::Subtract, {all.value(), under.value()});
+    taken.front() = all.value();
+    taken.push_back(roof);
+    const auto sheet = booleanCombine(BooleanOp::Subtract, taken);
     if (!sheet) return R::failure("The flashing could not be made: " + sheet.error());
     out.solid = sheet.value();
   } catch (const Standard_Failure&) {

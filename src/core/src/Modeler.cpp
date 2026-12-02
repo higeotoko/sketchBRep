@@ -64,6 +64,8 @@
 #include <TopLoc_Location.hxx>
 #include <gp_Ax2.hxx>
 #include <BRepTools.hxx>
+#include <BRepGProp_Face.hxx>
+#include <array>
 #include <TopoDS.hxx>
 #include <TopoDS_Iterator.hxx>
 
@@ -9592,18 +9594,38 @@ geom::RoofFlashingSpec flashingSpecOf(const Object& o) {
   return spec;
 }
 
-std::pair<double, double> flashingLengthOf(const Object& o) {
-  return numberPair(attributeText(o, kFlashingLength)).value_or(std::make_pair(0.0, 0.0));
+// Along the walls, of that level, and in valleys (mm).
+std::array<double, 3> flashingLengthOf(const Object& o) {
+  std::array<double, 3> out{0.0, 0.0, 0.0};
+  try {
+    const nlohmann::json j = nlohmann::json::parse(attributeText(o, kFlashingLength));
+    for (std::size_t i = 0; i < out.size() && i < j.size(); ++i) out[i] = j.at(i).get<double>();
+  } catch (const std::exception&) {
+  }
+  return out;
 }
 
-// `flashing` shaped for `roof` as it is now (its sizes read from `flashing`). `noRoof`: the
-// reason is that `roof` is not a roof whose sizes can be read (not that it has nowhere to flash).
-Status shapeFlashing(const Document& document, const Object& roof, Object& flashing, const RegenContext& context, bool* noRoof = nullptr) {
+// `flashing` shaped for `roof` as it is now (its sizes read from `flashing`). `changes`: what
+// is being changed in this step (the roofs it is joined to are taken as that leaves them).
+// `noRoof`: the reason is that `roof` is not a roof whose sizes can be read (not that it has
+// nowhere to flash).
+Status shapeFlashing(const Document& document, const ChangeSet* changes, const Object& roof, Object& flashing, const RegenContext& context,
+                     bool* noRoof = nullptr) {
   const auto stored = storedRoofOf(document, &roof);
   if (noRoof) *noRoof = !stored;
   if (!stored) return stored.status();
   const geom::RoofFlashingSpec spec = flashingSpecOf(flashing);
-  const auto made = geom::makeRoofFlashing(stored->first, std::get<ImportedShape>(roof.recipe.base).shape, spec);
+  // The roofs it is joined to, in this roof's own coordinates: where it runs into their slopes, valleys.
+  std::vector<TopoDS_Shape> partners;
+  for (const ObjectId& id : roofJoinIds(roof)) {
+    if (changes && changes->erased(id)) continue;
+    const Object* pending = changes ? changes->pending(id) : nullptr;
+    const Object* other = pending ? pending : document.find(id);
+    if (!other || other->shape.IsNull() || attributeText(*other, "kind") != "roof") continue;
+    const gp_Trsf toRoof = stored->second.Inverted() * document.worldTransform(*other);
+    partners.push_back(BRepBuilderAPI_Transform(other->shape, toRoof, Standard_True).Shape());
+  }
+  const auto made = geom::makeRoofFlashing(stored->first, std::get<ImportedShape>(roof.recipe.base).shape, spec, partners);
   if (!made) return made.status();
   flashing.parent = roof.parent;
   flashing.transform = roof.transform;
@@ -9612,7 +9634,7 @@ Status shapeFlashing(const Document& document, const Object& roof, Object& flash
   flashing.attributes["kind"] = "roof_flashing";
   flashing.attributes[kFlashingOf] = roof.id;
   flashing.attributes[kFlashingSpec] = nlohmann::json::array({spec.rise, spec.width}).dump();
-  flashing.attributes[kFlashingLength] = nlohmann::json::array({made->length, made->levelLength}).dump();
+  flashing.attributes[kFlashingLength] = nlohmann::json::array({made->length, made->levelLength, made->valleyLength}).dump();
   flashing.faceMaterials.clear();
   flashing.hiddenEdges.clear();
   return rebuild(flashing, context);
@@ -9639,7 +9661,7 @@ void reflashRoofs(const Document& document, ChangeSet& changes, const RegenConte
     if (current.locked) continue;
     Object flashing = current;
     bool noRoof = false;
-    if (shapeFlashing(document, roofNow ? *roofNow : *document.find(roofId), flashing, context, &noRoof)) changes.modify(flashing);
+    if (shapeFlashing(document, &changes, roofNow ? *roofNow : *document.find(roofId), flashing, context, &noRoof)) changes.modify(flashing);
     else if (!noRoof && !flashingNow) changes.erase(id);  // nowhere to flash any more (a roof reshaped by hand: it stays)
   }
 }
@@ -9728,6 +9750,28 @@ Result<RoofInfo> Modeler::roofInfo(const ObjectId& id) const {
   info.level = attributeText(*document_.find(id), kTopLevel);
   for (const ObjectId& other : roofJoinIds(*document_.find(id)))
     if (document_.find(other)) info.joins.push_back(other);
+  if (!info.joins.empty()) {
+    // Joined to other roofs: its areas are of what is left of it (its faces that look up), so
+    // that the roofs together are counted once.
+    double plan = 0.0, slope = 0.0;
+    for (TopExp_Explorer e(document_.find(id)->shape, TopAbs_FACE); e.More(); e.Next()) {
+      const TopoDS_Face face = TopoDS::Face(e.Current());
+      double u0, u1, v0, v1;
+      BRepTools::UVBounds(face, u0, u1, v0, v1);
+      BRepGProp_Face props(face);
+      gp_Pnt at;
+      gp_Vec normal;
+      props.Normal((u0 + u1) / 2, (v0 + v1) / 2, at, normal);
+      if (normal.Magnitude() < 1e-12 || normal.Z() / normal.Magnitude() <= 1e-6) continue;
+      const double area = geom::area(face);
+      slope += area;
+      plan += area * normal.Z() / normal.Magnitude();
+    }
+    if (slope > 0.0) {
+      info.planArea = plan;
+      info.slopeArea = slope;
+    }
+  }
   info.flashing = roofFlashing(id);
   return info;
 }
@@ -10430,6 +10474,7 @@ Result<std::vector<ObjectId>> Modeler::joinRoofs(const std::vector<ObjectId>& ro
   int lost = 0;
   if (const Status joined = rejoinRoofs(document_, changes, document_.regenContext(), ids, true, &lost); !joined) return R::failure(joined.message());
   if (lost == 0) return R::failure("These roofs do not run into each other: there is nothing to join");
+  reflashRoofs(document_, changes, document_.regenContext());  // a flashing on one of them: its valleys
   history_.execute(changes.build("Join Roofs"));
   return std::vector<ObjectId>(ids.begin(), ids.end());
 }
@@ -10473,9 +10518,10 @@ std::optional<RoofFlashingInfo> Modeler::roofFlashing(const ObjectId& roof) cons
     const geom::RoofFlashingSpec spec = flashingSpecOf(o);
     info.rise = spec.rise;
     info.width = spec.width;
-    const auto [length, level] = flashingLengthOf(o);
-    info.length = length;
-    info.levelLength = level;
+    const auto lengths = flashingLengthOf(o);
+    info.length = lengths[0];
+    info.levelLength = lengths[1];
+    info.valleyLength = lengths[2];
     return info;
   }
   return std::nullopt;
@@ -10497,7 +10543,7 @@ Result<ObjectId> Modeler::flashRoof(const ObjectId& roofId, double rise, double 
     flashing.layer = roof->layer;
   }
   flashing.attributes[kFlashingSpec] = nlohmann::json::array({rise, width}).dump();
-  if (const Status shaped = shapeFlashing(document_, *roof, flashing, document_.regenContext()); !shaped) return R::failure(shaped.message());
+  if (const Status shaped = shapeFlashing(document_, nullptr, *roof, flashing, document_.regenContext()); !shaped) return R::failure(shaped.message());
   ChangeSet changes(document_);
   if (existing) changes.modify(flashing);
   else changes.add(flashing);
