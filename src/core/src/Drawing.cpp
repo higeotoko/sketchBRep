@@ -491,6 +491,10 @@ std::vector<std::string> insulationPlaceNotes(const std::set<std::string>& place
   if (places.count("layer")) out.push_back("仕様（層）に断熱の層がある物は、その層の中に描いています");
   if (places.count("core")) out.push_back("充填の断熱は、仕様（層）の柱・間柱の層の中に描いています");
   if (places.count("middle")) out.push_back("仕様（層）で位置の分からない断熱は、厚さの中ほどに描いた印です（層の位置ではありません）");
+  // docs/lanes/rooflayers.md (A3-4): a ceiling's insulation as a layer of its own.
+  if (places.count("ceiling")) out.push_back("天井断熱は、天井板の上に別の層（断熱材の厚さ）として描いています");
+  if (places.count("beam_top"))
+    out.push_back("桁上断熱は、桁の上端（屋根の軒の高さ、無ければ上のレベル）から上に別の層として描いています（桁の上の面材は描いていません）");
   out.push_back("基準の値との比較はしていません");
   return out;
 }
@@ -1563,7 +1567,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         if (spec.insulation && spec.kind == ViewKind::Section) {
           if (const auto band = doc::Modeler::insulationBand(document, o)) {
             const std::string kindName = o.attributes.at("kind");
-            const std::string part = band->middle ? "壁" : kindName == "slab" ? "床" : kindName == "ceiling" ? "天井" : "屋根";
+            const std::string part = band->middle ? "壁" : kindName == "slab" ? "床" : band->place == "beam_top" ? "桁上"
+                                   : kindName == "ceiling" ? "天井" : "屋根";
             std::size_t before = layerLines.size();
             auto mark = [&](const gp_Pnt& a, const gp_Pnt& b) {
               if (auto z = insulationZigzag(proj.uv(a), proj.uv(b), band->thickness, spec.paperScale)) {
@@ -1592,6 +1597,10 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
               }
             } else {
               layerLinesUnderTops(world, plane, {band->depth}, mark);
+              if (!band->edges.empty() && layerLines.size() > before)  // A3-4: the ceiling insulation's own layer
+                layerLinesUnderTops(world, plane, band->edges, [&](const gp_Pnt& a, const gp_Pnt& b) {
+                  layerLines.push_back(line(Pen::Visible, proj.uv(a), proj.uv(b)));
+                });
             }
             insulationPlaces.insert(band->place);
             if (layerLines.size() > before) insulationMarked[part][band->text].insert(o.id);
@@ -1818,7 +1827,10 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   }
   for (Item& h : hidden) view.items.push_back(std::move(h));
   for (Item& l : loose) view.items.push_back(std::move(l));
-  for (Item& l : layerLines) view.items.push_back(std::move(l));  // over the fills
+  for (Item& l : layerLines) {  // over the fills
+    if (spec.layerLineWidth > 0.0 && l.kind == Item::Kind::Line && l.pen == Pen::Visible) l.width = spec.layerLineWidth;  // rooflayers
+    view.items.push_back(std::move(l));
+  }
   for (Item& h : hatches) view.items.push_back(std::move(h));     // docs/173
   // Door / window symbols of the openings this plan cuts through, to their real width and
   // the wall's thickness (OpeningSymbols.h).
@@ -2302,10 +2314,13 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     if (walls.empty()) view.calculationNotes.push_back("この階で切る壁に、断熱の入力はありません");
     for (const auto& [text, ids] : walls)
       view.calculationNotes.push_back("波線：壁の断熱　" + text + "（" + std::to_string(ids.size()) + " 枚）");
-    for (const char* part : {"床", "天井", "屋根"}) {  // docs/236: ceilings
+    for (const char* part : {"床", "天井", "桁上", "屋根"}) {  // docs/236: ceilings; docs/lanes/rooflayers.md: 桁上断熱
       const auto it = areas.find(part);
       if (it == areas.end()) continue;
-      const std::string name = std::string(part) == "床" ? "この階の床" : std::string(part) == "天井" ? "この階の天井" : "屋根";
+      const std::string name = std::string(part) == "床"     ? "この階の床"
+                               : std::string(part) == "天井" ? "この階の天井"
+                               : std::string(part) == "桁上" ? "この階の桁上"
+                                                             : "屋根";
       for (const auto& [text, count] : it->second)
         view.calculationNotes.push_back("×印の範囲：" + name + "の断熱　" + text + "（" + std::to_string(count) + " 個）");
     }
@@ -2314,7 +2329,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   // docs/217: the legend of a section's insulation marks.
   if (spec.kind == ViewKind::Section && spec.insulation) {
     if (insulationMarked.empty()) view.calculationNotes.push_back("この断面で切る壁・床・屋根に、断熱の入力はありません");
-    for (const char* part : {"壁", "床", "天井", "屋根"}) {
+    for (const char* part : {"壁", "床", "天井", "桁上", "屋根"}) {  // docs/lanes/rooflayers.md: 桁上断熱
       const auto it = insulationMarked.find(part);
       if (it == insulationMarked.end()) continue;
       for (const auto& [text, ids] : it->second)

@@ -12,6 +12,8 @@
 
 #include <BRepBuilderAPI_Transform.hxx>
 #include "sbr/WallTypes.h"
+#include "sbr/RoofTypes.h"  // docs/lanes/rooflayers.md
+#include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
 #include "sbr/OpeningSymbols.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionFrame.h"
@@ -4049,8 +4051,18 @@ Status Modeler::setEnergyRoute(const std::string& route, int region, const std::
 }
 
 Status Modeler::setInsulation(const std::vector<ObjectId>& ids, const std::string& material, double thicknessMm,
-                              double conductivity, double resistance, const std::string& placement, const std::string& source) {
+                              double conductivity, double resistance, const std::string& placement, const std::string& source,
+                              const std::string& position) {
   if (ids.empty()) return Status::failure("Nothing selected");
+  // docs/lanes/rooflayers.md (A3-4): where a ceiling's insulation lies.
+  if (!position.empty() && position != "ceiling" && position != "beam_top")
+    return Status::failure("天井の断熱の位置は ceiling（天井断熱）か beam_top（桁上断熱）です");
+  if (!position.empty())
+    for (const ObjectId& id : ids)
+      if (const Object* o = document_.find(id); o && attributeOf(*o, "kind") != "ceiling")
+        return Status::failure("断熱の位置（天井断熱・桁上断熱）は天井に選びます（" + o->name + " は天井ではありません）");
+  if (position == "beam_top" && (placement == "fill" || placement == "inside"))
+    return Status::failure("桁上断熱は、小屋梁・軒桁の室外側に入れる外張断熱です（告示266号 1(2)ロ(イ) 備考1）。入れ方は外張りにします");
   if (!oneLine(material, 180) || !oneLine(source, 300)) return Status::failure("断熱材の名前・資料は1行です");
   if (!material.empty()) {
     if (!(thicknessMm > 0 && thicknessMm <= 1000)) return Status::failure("断熱材の厚さは 0〜1000 mm です");
@@ -4077,6 +4089,18 @@ Status Modeler::setInsulation(const std::vector<ObjectId>& ids, const std::strin
       if (conductivity > 0) j["conductivity"] = conductivity;
       if (resistance > 0) j["resistance"] = resistance;
       if (!placement.empty()) j["placement"] = placement;
+      // A3-4: a ceiling keeps the position it had unless another is given; 桁上断熱 is 外張り.
+      std::string where = position;
+      if (where.empty() && attributeOf(*o, "kind") == "ceiling") {
+        const nlohmann::json before = nlohmann::json::parse(attributeOf(*o, "insulation"), nullptr, false);
+        if (before.is_object()) where = before.value("position", std::string());
+      }
+      if (!where.empty()) j["position"] = where;
+      if (where == "beam_top") {
+        if (placement == "fill" || placement == "inside")
+          return Status::failure("桁上断熱は外張断熱です（告示266号 1(2)ロ(イ) 備考1）。入れ方は外張りにします");
+        j["placement"] = "outside";
+      }
       object.attributes["insulation"] = j.dump();
     }
     changes.modify(object);
@@ -6749,6 +6773,36 @@ Result<int> Modeler::defineElementType(const std::string& name, const std::strin
   return static_cast<int>(named.size());
 }
 
+Result<int> Modeler::setRoofType(const std::vector<ObjectId>& ids, const std::string& type) {  // docs/lanes/rooflayers.md
+  using R = Result<int>;
+  if (ids.empty()) return R::failure("Nothing selected");
+  for (const ObjectId& id : ids) {
+    const Object* o = document_.find(id);
+    if (!o) return R::failure("Object not found");
+    if (attributeOf(*o, "kind") != "roof") return R::failure("屋根の種類は屋根に選びます（" + o->name + " は屋根ではありません）");
+    if (o->locked) return R::failure("'" + o->name + "' is locked");
+  }
+  const construction::RoofType* t = type.empty() ? nullptr : construction::roofType(type);
+  if (!type.empty() && !t) return R::failure("屋根の種類がありません: " + type + "（roof_types で一覧）");
+  history_.beginGroup("Roof Type");
+  auto fail = [&](const std::string& why) {
+    history_.abortGroup();
+    return R::failure(why);
+  };
+  if (const Status s = setTypeName(ids, t ? t->name : std::string()); !s) return fail(s.message());
+  int changed = static_cast<int>(ids.size());
+  if (t) {
+    std::vector<TypeLayer> layers;
+    for (const auto& l : t->layers) layers.push_back({l.name, l.thickness});
+    const auto defined = defineElementType(t->name, "roof", {}, layers);
+    if (!defined) return fail(defined.error());
+    changed = *defined;
+  }
+  if (const Status s = setAttribute(ids, "roof_type", type); !s) return fail(s.message());
+  history_.endGroup();
+  return changed;
+}
+
 Result<int> Modeler::registerElementType(const ObjectId& id) {
   using R = Result<int>;
   const Object* o = document_.find(id);
@@ -8602,6 +8656,8 @@ std::string Modeler::insulationText(const Object& object) {
   char thickness[32];
   std::snprintf(thickness, sizeof thickness, "%g", j.value("thickness_mm", 0.0));
   const std::string placement = j.value("placement", std::string());
+  if (j.value("position", std::string()) == "beam_top")  // docs/lanes/rooflayers.md (A3-4)
+    return j.value("material", std::string()) + " " + thickness + " mm（桁上断熱・外張り）";
   return j.value("material", std::string()) + " " + thickness + " mm" +
          (placement == "fill" ? "（充填）" : placement == "outside" ? "（外張り）" : placement == "inside" ? "（内張り）" : "");
 }
@@ -8720,6 +8776,18 @@ std::optional<Modeler::InsulationBand> Modeler::insulationBand(const Document& d
   }
   if (band.thickness < 1.0) return std::nullopt;
   band.depth = band.thickness / 2;
+  if (kind == "ceiling") {
+    // docs/lanes/rooflayers.md (A3-4): a layer of its own over the board (天井断熱) or on the 桁 (桁上断熱): drawn
+    // above the board's top (a negative depth), between two lines of its own.
+    const auto layer = ceilingInsulationLayer(document, object);
+    if (!layer) return std::nullopt;
+    const double over = layer->bottom - layer->ceilingTop;
+    band.thickness = layer->thickness;
+    band.depth = -over - layer->thickness / 2;
+    band.edges = {-over, -over - layer->thickness};
+    band.place = layer->position;
+    return band;
+  }
   // docs/218: a floor or roof of a type with a layer named as insulation: at that layer.
   if (!band.middle && !typeLayerDepths(document, object).empty()) {
     if (const auto usage = layerUsage(document, object)) {
@@ -9382,7 +9450,7 @@ std::vector<Modeler::InsulationArea> insulationAreasOf(const Document& document,
       if (b.IsVoid()) continue;
       const double top = b.CornerMax().Z(), bottom = b.CornerMin().Z();
       if (bottom <= z || (above && bottom > *above + kNear)) continue;
-      area.part = "天井";
+      area.part = ceilingInsulationPosition(o) == "beam_top" ? "桁上" : "天井";  // docs/lanes/rooflayers.md (A3-4)
       BRepAlgoAPI_Section cut(world, gp_Pln(gp_Pnt(0, 0, (top + bottom) / 2), gp::DZ()), Standard_False);
       cut.SetNonDestructive(Standard_True);
       cut.Build();

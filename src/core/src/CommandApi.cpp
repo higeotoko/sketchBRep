@@ -13,6 +13,7 @@
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/ConstructionWall.h"
+#include "sbr/RoofTypes.h"  // docs/lanes/rooflayers.md
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionDiagnostics.h"
 #include "sbr/ConstructionAssist.h"
@@ -2585,6 +2586,8 @@ const std::vector<CommandDef>& commands() {
          return idsResult(must(m.setWallType(ids(a, "ids"), text(a, "type"), numberOr(a, "core", 105.0),
                                              textOr(a, "outside", "auto"))));
        }},
+      {"roof_types", "docs/lanes/rooflayers.md (A8-6): the roof build-ups to choose (set_roof_type): id, name, roofing (屋根ふき材の種別), layers top down {name, thickness, role} (thicknesses are values to draw with), fixing (屋根ふき材の取付け, 令39条2項・告示109号 第1). Read only.", SCHEMA({"type": "object", "properties": {}}), [](doc::Modeler&, const json&) { return json::parse(construction::roofTypesJson()); }},
+      {"set_roof_type", "docs/lanes/rooflayers.md (A8-6): roofs 'ids' take a build-up 'type' (an id of roof_types; \"\" takes it off): registered as a roof type of its name with its layers (define_type), the roofs get that type name and its thickness; the eave detail's table shows the layers, the roofing and how it is fixed. As the roof's properties 屋根の構成. One undo step. Returns how many roofs changed.", SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "type": {"type": "string"}}, "required": ["ids", "type"]}), [](doc::Modeler& m, const json& a) { return json{{"changed", must(m.setRoofType(ids(a, "ids"), text(a, "type")))}}; }},
       {"create_roof",
        "A roof as one solid over a plan 'outline' ([x, y] or \"X1/Y1\" points: right-angled ones (rectangles, L, T, "
        "U shapes) or with slanted sides (docs/108, docs/138, docs/160: up to four inward corners; "
@@ -2930,13 +2933,15 @@ const std::vector<CommandDef>& commands() {
       {"set_insulation",
        "docs/210: the insulation of walls, slabs and roofs 'ids': 'material' (\"\" takes it away), 'thickness_mm', "
        "'conductivity' (λ, W/(m·K)) and / or 'resistance' (R, m²·K/W), 'placement' (fill 充填 / outside 外張り / inside), "
-       "'source' (catalogue, specification). One undo step. Not compared with any standard.",
+       "'source' (catalogue, specification). Ceilings: 'position' ceiling (天井断熱, a layer on the board) or beam_top (桁上断熱, "
+       "on the 桁: 外張断熱, placement outside). One undo step. Not compared with any standard.",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "material": {"type": "string"},
                "thickness_mm": {"type": "number"}, "conductivity": {"type": "number"}, "resistance": {"type": "number"},
-               "placement": {"enum": ["fill", "outside", "inside", ""]}, "source": {"type": "string"}}, "required": ["ids"]}),
-       [](doc::Modeler& m, const json& a) {
+               "placement": {"enum": ["fill", "outside", "inside", ""]}, "source": {"type": "string"},
+               "position": {"enum": ["ceiling", "beam_top", ""]}}, "required": ["ids"]}),
+       [](doc::Modeler& m, const json& a) {  // docs/lanes/rooflayers.md (A3-4): 'position' for ceilings
          must(m.setInsulation(ids(a, "ids"), textOr(a, "material", ""), numberOr(a, "thickness_mm", 0.0), numberOr(a, "conductivity", 0.0),
-                              numberOr(a, "resistance", 0.0), textOr(a, "placement", ""), textOr(a, "source", "")));
+                              numberOr(a, "resistance", 0.0), textOr(a, "placement", ""), textOr(a, "source", ""), textOr(a, "position", "")));
          return json::object();
        }},
       {"set_opening_performance",
