@@ -338,10 +338,39 @@ Result<std::string> columnNValues(const doc::Document& d) {
       }
       return false;
     };
+    // Lane lshape: with no walls round it, a first-floor column is read against a generated frame's L-shaped plan
+    // (its group's first_floor_outline, world mm) the same way, before the rectangle.
+    std::vector<std::vector<gp_Pnt>> framePlans;
+    for (const auto& o : d.objects()) {
+      const auto it = o.attributes.find("first_floor_outline");
+      if (it == o.attributes.end()) continue;
+      const json points = json::parse(it->second, nullptr, false);
+      if (!points.is_array() || points.size() < 4) continue;
+      std::vector<gp_Pnt> poly;
+      for (const auto& q : points)
+        if (q.is_array() && q.size() == 2 && q[0].is_number() && q[1].is_number())
+          poly.emplace_back(q[0].get<double>(), q[1].get<double>(), 0);
+      if (poly.size() == points.size()) framePlans.push_back(std::move(poly));
+    }
+    const auto insideFrame = [&](double x, double y) {
+      for (const auto& poly : framePlans) {
+        bool in = false;
+        for (std::size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++)
+          if ((poly[i].Y() > y) != (poly[j].Y() > y) &&
+              x < (poly[j].X() - poly[i].X()) * (y - poly[i].Y()) / (poly[j].Y() - poly[i].Y()) + poly[i].X())
+            in = !in;
+        if (in) return true;
+      }
+      return false;
+    };
     const auto corner = [&](int f, const gp_Pnt2d& p) -> std::optional<bool> {
       int quarters = 0;
       for (const double sx : {-300.0, 300.0})
         for (const double sy : {-300.0, 300.0}) quarters += insideWalls(f, p.X() + sx, p.Y() + sy);
+      if (quarters > 0) return quarters == 1;
+      if (f == 1)
+        for (const double sx : {-300.0, 300.0})
+          for (const double sy : {-300.0, 300.0}) quarters += insideFrame(p.X() + sx, p.Y() + sy);
       if (quarters > 0) return quarters == 1;
       if (!plan.count(f)) return std::nullopt;
       const auto& q = plan.at(f);

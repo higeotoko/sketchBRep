@@ -215,6 +215,189 @@ Rect rectangle(const json& j, int nx, int ny) {
   const auto x = range(j.at("x"), nx), y = range(j.at("y"), ny);
   return {x.first, x.second, y.first, y.second};
 }
+// Lane lshape (C2-5): a storey's plan as grid cells (cell (i, j) = the bay between grid lines i..i+1 and j..j+1).
+// A rectangle (rect) is every cell of its box, so the frame of a rectangle is made by the same code as before; an
+// L (or any orthogonal plan of whole bays, one piece, no hole) lists its cells. Grid points and bays are read from
+// the cells around them: a point is on the outline when some but not all of its four cells are in; a bay is inside
+// (2), on the outline (1) or outside (0) by how many of its two cells are in.
+struct Region {
+  int x0 = 0, x1 = 0, y0 = 0, y1 = 0;  // the bounding box, grid indices
+  bool rect = true;
+  std::set<std::pair<int, int>> cells;  // when !rect
+  static Region of(const Rect& r) { return {r.x0, r.x1, r.y0, r.y1, true, {}}; }
+  Rect box() const { return {x0, x1, y0, y1}; }
+  bool cell(int i, int j) const {
+    if (i < x0 || i >= x1 || j < y0 || j >= y1) return false;
+    return rect || cells.count({i, j}) > 0;
+  }
+  int around(int i, int j) const { return cell(i - 1, j - 1) + cell(i, j - 1) + cell(i - 1, j) + cell(i, j); }
+  bool contains(int i, int j) const { return around(i, j) > 0; }
+  bool boundary(int i, int j) const {
+    const int n = around(i, j);
+    return n > 0 && n < 4;
+  }
+  // A corner of the outline: convex (one cell in, 出隅) or concave (three in, 入隅).
+  bool convexCorner(int i, int j) const { return around(i, j) == 1; }
+  bool concaveCorner(int i, int j) const { return around(i, j) == 3; }
+  int bayX(int i, int j) const { return cell(i, j - 1) + cell(i, j); }  // (i, j)-(i+1, j)
+  int bayY(int i, int j) const { return cell(i - 1, j) + cell(i, j); }  // (i, j)-(i, j+1)
+  bool covers(const Rect& r) const {
+    for (int i = r.x0; i < r.x1; ++i)
+      for (int j = r.y0; j < r.y1; ++j)
+        if (!cell(i, j)) return false;
+    return true;
+  }
+  // The outline's straight sides, corner to corner: along X by line then start, then along Y the same way (for a
+  // rectangle: y0, y1, x0, x1, the order the frame always used).
+  struct Side {
+    bool alongX;
+    int line, from, to;
+  };
+  std::vector<Side> sides() const {
+    std::vector<Side> out;
+    for (int j = y0; j <= y1; ++j)
+      for (int i = x0; i < x1;) {
+        if (bayX(i, j) != 1) { ++i; continue; }
+        const int start = i;
+        while (i < x1 && bayX(i, j) == 1) ++i;
+        out.push_back({true, j, start, i});
+      }
+    for (int i = x0; i <= x1; ++i)
+      for (int j = y0; j < y1;) {
+        if (bayY(i, j) != 1) { ++j; continue; }
+        const int start = j;
+        while (j < y1 && bayY(i, j) == 1) ++j;
+        out.push_back({false, i, start, j});
+      }
+    return out;
+  }
+  // The largest rectangle of whole cells (the second floor's default over an L); the first one found wins a tie
+  // (lowest x0, then y0, then the wider).
+  Rect largest() const {
+    Rect best{x0, x0 + 1, y0, y0 + 1};
+    long bestArea = 0;
+    for (int a = x0; a < x1; ++a)
+      for (int c = y0; c < y1; ++c)
+        for (int b = a + 1; b <= x1; ++b)
+          for (int d = c + 1; d <= y1; ++d) {
+            const long area = static_cast<long>(b - a) * (d - c);
+            if (area > bestArea && covers({a, b, c, d})) {
+              bestArea = area;
+              best = {a, b, c, d};
+            }
+          }
+    return best;
+  }
+};
+// inputs.first_floor (lane lshape): the first storey's plan in grid indices, one of
+// - {x:[i0,i1], y:[j0,j1]}: a rectangle (as second_floor);
+// - {outline:[[i,j],...]}: an orthogonal polygon through grid points (an L: six points), either way round;
+// - {rectangles:[{x:[..],y:[..]},...]}: a union of rectangles.
+// The plan must be one piece of whole bays with no hole, and no two cells may touch at a corner only (the outline
+// would cross itself there). A plan that fills its box is a rectangle (the frame of a rectangle, as before).
+Region firstFloor(const json& j, int nx, int ny) {
+  need(j.is_object(), "first_floor needs {x,y}, {outline:[[i,j],...]} or {rectangles:[{x,y},...]}");
+  Region r;
+  r.rect = false;
+  if (j.contains("outline")) {
+    const json& points = j.at("outline");
+    need(points.is_array() && points.size() >= 4 && points.size() <= 200,
+         "first_floor.outline needs 4 to 200 grid points [i, j]");
+    std::vector<std::pair<int, int>> p;
+    for (const auto& q : points) {
+      need(q.is_array() && q.size() == 2 && q[0].is_number_integer() && q[1].is_number_integer(),
+           "first_floor.outline needs grid index pairs [i, j]");
+      const int i = q[0], k = q[1];
+      need(i >= 0 && i <= nx && k >= 0 && k <= ny, "first_floor.outline is outside the grid");
+      p.emplace_back(i, k);
+    }
+    if (p.front() == p.back()) p.pop_back();
+    need(p.size() >= 4, "first_floor.outline needs at least 4 corners");
+    long perimeter = 0;
+    for (std::size_t n = 0; n < p.size(); ++n) {
+      const auto a = p[n], b = p[(n + 1) % p.size()];
+      need((a.first == b.first) != (a.second == b.second),
+           "first_floor.outline sides must run along a grid line (X or Y) between different points");
+      perimeter += std::abs(b.first - a.first) + std::abs(b.second - a.second);
+    }
+    for (int i = 0; i < nx; ++i)
+      for (int k = 0; k < ny; ++k) {
+        // The cell's centre inside the polygon (even-odd, a ray toward +X crossing the sides along Y).
+        const double cx = i + .5, cy = k + .5;
+        bool in = false;
+        for (std::size_t n = 0; n < p.size(); ++n) {
+          const auto a = p[n], b = p[(n + 1) % p.size()];
+          if (a.first != b.first || a.first < cx) continue;
+          if ((a.second < cy) != (b.second < cy)) in = !in;
+        }
+        if (in) r.cells.emplace(i, k);
+      }
+    // The outline is the plan's own: as long as the cells' outline (a side that crosses or retraces itself is not).
+    long bays = 0;
+    r.x0 = 0, r.x1 = nx, r.y0 = 0, r.y1 = ny;
+    for (int i = 0; i <= nx; ++i)
+      for (int k = 0; k <= ny; ++k) bays += (i < nx && r.bayX(i, k) == 1) + (k < ny && r.bayY(i, k) == 1);
+    need(bays == perimeter, "first_floor.outline crosses or retraces itself");
+  } else if (j.contains("rectangles")) {
+    const json& list = j.at("rectangles");
+    need(list.is_array() && !list.empty() && list.size() <= 100, "first_floor.rectangles needs 1 to 100 rectangles");
+    for (const auto& e : list) {
+      const Rect q = rectangle(e, nx, ny);
+      for (int i = q.x0; i < q.x1; ++i)
+        for (int k = q.y0; k < q.y1; ++k) r.cells.emplace(i, k);
+    }
+  } else {
+    return Region::of(rectangle(j, nx, ny));
+  }
+  need(!r.cells.empty(), "first_floor has no bay inside it");
+  r.x0 = r.x1 = r.cells.begin()->first;
+  r.y0 = r.y1 = r.cells.begin()->second;
+  for (const auto& [i, k] : r.cells) {
+    r.x0 = std::min(r.x0, i), r.x1 = std::max(r.x1, i + 1);
+    r.y0 = std::min(r.y0, k), r.y1 = std::max(r.y1, k + 1);
+  }
+  if (static_cast<long>(r.cells.size()) == static_cast<long>(r.x1 - r.x0) * (r.y1 - r.y0)) {
+    r.rect = true;
+    r.cells.clear();
+    return r;
+  }
+  // One piece (cells joined by sides), no hole (the cells outside reach the box's edge), no corner-only touch.
+  std::set<std::pair<int, int>> seen{*r.cells.begin()};
+  std::vector<std::pair<int, int>> stack{*r.cells.begin()};
+  const int step[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+  while (!stack.empty()) {
+    const auto [i, k] = stack.back();
+    stack.pop_back();
+    for (const auto& s : step)
+      if (r.cell(i + s[0], k + s[1]) && seen.emplace(i + s[0], k + s[1]).second) stack.emplace_back(i + s[0], k + s[1]);
+  }
+  need(seen.size() == r.cells.size(), "first_floor must be one piece (its bays joined side by side)");
+  std::set<std::pair<int, int>> outside;
+  for (int i = r.x0 - 1; i <= r.x1; ++i)
+    for (int k = r.y0 - 1; k <= r.y1; ++k)
+      if (i < r.x0 || i >= r.x1 || k < r.y0 || k >= r.y1) {
+        outside.emplace(i, k);
+        stack.emplace_back(i, k);
+      }
+  while (!stack.empty()) {
+    const auto [i, k] = stack.back();
+    stack.pop_back();
+    for (const auto& s : step) {
+      const int u = i + s[0], v = k + s[1];
+      if (u < r.x0 - 1 || u > r.x1 || v < r.y0 - 1 || v > r.y1 || r.cell(u, v)) continue;
+      if (outside.emplace(u, v).second) stack.emplace_back(u, v);
+    }
+  }
+  need(static_cast<long>(outside.size() + r.cells.size()) ==
+           static_cast<long>(r.x1 - r.x0 + 2) * (r.y1 - r.y0 + 2),
+       "first_floor must not have a hole (a courtyard is not generated)");
+  for (int i = r.x0; i <= r.x1; ++i)
+    for (int k = r.y0; k <= r.y1; ++k)
+      need(!(r.around(i, k) == 2 && r.cell(i - 1, k - 1) == r.cell(i, k)),
+           "first_floor's bays must not touch at a corner only (grid point " + std::to_string(i) + "," +
+               std::to_string(k) + ")");
+  return r;
+}
 struct Piece {
   std::string key, role, layer, stage, catalog, hardware, startLevel, endLevel;
   gp_Pnt from, to;
@@ -259,7 +442,10 @@ struct Plan {
   bool axisX = true;
   bool regenerating = false;
   std::string roof;
-  Rect full{0, 0, 0, 0}, upper{0, 0, 0, 0};
+  // The first storey's plan (lane lshape: a rectangle, or an L from inputs.first_floor) and the second storey's
+  // rectangle, inside it.
+  Region full;
+  Rect upper{0, 0, 0, 0};
   // Interior sill bays (i,j)-(k,l), one grid bay each, normalised with (i,j) < (k,l).
   std::set<std::array<int, 4>> innerSills;
   // Keys of the hand-edited pieces kept on regeneration (generateFrame sets them before build()).
@@ -494,9 +680,20 @@ struct Plan {
     nx = static_cast<int>(grid.x.size()) - 1;
     ny = static_cast<int>(grid.y.size()) - 1;
     need(nx >= 1 && ny >= 1 && nx <= 40 && ny <= 40, "Grid needs 1 to 40 bays in each direction");
-    full = {0, nx, 0, ny};
-    upper = inputs.contains("second_floor") ? rectangle(inputs.at("second_floor"), nx, ny) : full;
+    full = inputs.contains("first_floor") && !inputs.at("first_floor").is_null()
+               ? firstFloor(inputs.at("first_floor"), nx, ny)
+               : Region::of({0, nx, 0, ny});
     storeys = integer(inputs, "storeys", defaults.at("storeys"), 1, 2);
+    if (inputs.contains("second_floor") && !inputs.at("second_floor").is_null()) {
+      upper = rectangle(inputs.at("second_floor"), nx, ny);
+      need(storeys != 2 || full.covers(upper), "second_floor must lie inside first_floor");
+    } else {
+      upper = full.rect ? full.box() : full.largest();
+      if (storeys == 2 && !full.rect)
+        warnings.push_back("2階の範囲（second_floor）が無いので、1階の中の一番大きい長方形 " + grid.x[upper.x0].name +
+                           "〜" + grid.x[upper.x1].name + "・" + grid.y[upper.y0].name + "〜" +
+                           grid.y[upper.y1].name + " を2階にしました。");
+    }
     finish = num(inputs, "finish_thickness", defaults.at("finish_thickness"));
     need(finish >= 0 && finish < 1000, "finish_thickness must be nonnegative and below 1000");
     stock = num(inputs, "stock_length", preset("stock_length"));
@@ -700,19 +897,22 @@ struct Plan {
       }
     }
     for (int floor = 1; floor <= storeys; ++floor) {
-      const Rect area = floor == 1 ? full : upper;
+      const Region area = floor == 1 ? full : Region::of(upper);
       const std::string base = floor == 1 ? "sill_top" : "second_fl",
                         top = floor == 1 && storeys == 2 ? "second_fl" : "eave_top";
       const double z = height(base),
                    h = supportTop(top) - section(top == "second_fl" ? "floor_beam" : "eave_beam").depth;
+      // One stud in the middle of each outline bay (lane lshape: the L's outline as the rectangle's).
       for (int i = area.x0; i < area.x1; ++i)
-        for (int j : {area.y0, area.y1})
-          stud(gp_Pnt((x(i) + x(i + 1)) / 2, y(j), z), floor, base, top, z, h,
-               "stud/" + std::to_string(floor) + "/x/" + std::to_string(i) + "/" + std::to_string(j));
+        for (int j = area.y0; j <= area.y1; ++j)
+          if (area.bayX(i, j) == 1)
+            stud(gp_Pnt((x(i) + x(i + 1)) / 2, y(j), z), floor, base, top, z, h,
+                 "stud/" + std::to_string(floor) + "/x/" + std::to_string(i) + "/" + std::to_string(j));
       for (int j = area.y0; j < area.y1; ++j)
-        for (int i : {area.x0, area.x1})
-          stud(gp_Pnt(x(i), (y(j) + y(j + 1)) / 2, z), floor, base, top, z, h,
-               "stud/" + std::to_string(floor) + "/y/" + std::to_string(i) + "/" + std::to_string(j), M_PI / 2);
+        for (int i = area.x0; i <= area.x1; ++i)
+          if (area.bayY(i, j) == 1)
+            stud(gp_Pnt(x(i), (y(j) + y(j + 1)) / 2, z), floor, base, top, z, h,
+                 "stud/" + std::to_string(floor) + "/y/" + std::to_string(i) + "/" + std::to_string(j), M_PI / 2);
     }
     int n = 0;
     for (const auto& o : openings) {
@@ -746,7 +946,12 @@ struct Plan {
   // a through column, as with the bay pieces; none where the run goes over a column.
   // A hand-edited bay piece of an older frame kept on regeneration (its key in keptKeys) cuts the run, which
   // goes on on both sides of it, so the new run does not overlap the kept piece.
+  // Lane lshape: around a Region's outline (an L's six sides as a rectangle's four).
   void ring(const Rect& a, const std::string& role, const std::string& ref, double z,
+            const std::string& stage, const std::string& prefix, bool bolts, bool runs = false) {
+    ring(Region::of(a), role, ref, z, stage, prefix, bolts, runs);
+  }
+  void ring(const Region& a, const std::string& role, const std::string& ref, double z,
             const std::string& stage, const std::string& prefix, bool bolts, bool runs = false) {
     auto span = [&](int i, int j, int k, int l) {
       const std::string id = spanKey(prefix, i, j, k, l);
@@ -755,9 +960,11 @@ struct Plan {
     };
     if (!runs) {
       for (int i = a.x0; i < a.x1; ++i)
-        for (int j : {a.y0, a.y1}) span(i, j, i + 1, j);
+        for (int j = a.y0; j <= a.y1; ++j)
+          if (a.bayX(i, j) == 1) span(i, j, i + 1, j);
       for (int j = a.y0; j < a.y1; ++j)
-        for (int i : {a.x0, a.x1}) span(i, j, i, j + 1);
+        for (int i = a.x0; i <= a.x1; ++i)
+          if (a.bayY(i, j) == 1) span(i, j, i, j + 1);
       return;
     }
     auto side = [&](bool alongX, int line, int from, int to) {
@@ -781,8 +988,7 @@ struct Plan {
         }
       }
     };
-    for (int j : {a.y0, a.y1}) side(true, j, a.x0, a.x1);
-    for (int i : {a.x0, a.x1}) side(false, i, a.y0, a.y1);
+    for (const auto& s : a.sides()) side(s.alongX, s.line, s.from, s.to);
   }
 
   // docs/362: the sills as runs along a grid line (the perimeter from corner to corner, an interior run as far as its
@@ -925,13 +1131,22 @@ struct Plan {
       need(full.contains(i, j) && full.contains(u, v) && (i == u || j == v) && (i != u || j != v),
            "An interior sill must lie on one grid line inside the frame");
       const bool alongX = j == v;
-      const bool onBoundary = alongX ? (j == full.y0 || j == full.y1) : (i == full.x0 || i == full.x1);
-      if (onBoundary) {
+      if (alongX && i > u) std::swap(i, u);
+      if (!alongX && j > v) std::swap(j, v);
+      // Lane lshape: bay by bay. A bay on the outline already has the perimeter sill (an L's interior run may go on
+      // along an outline side, from the 入隅); a bay outside the plan is refused.
+      int inside = 0, outline = 0;
+      for (int k = alongX ? i : j; k < (alongX ? u : v); ++k) {
+        const int bay = alongX ? full.bayX(k, j) : full.bayY(i, k);
+        need(bay > 0, "An interior sill must lie on one grid line inside the frame");
+        (bay == 2 ? inside : outline) += 1;
+      }
+      if (inside == 0) {
         need(!explicitRun, "The perimeter already has sills; give interior grid runs only");
         return;
       }
-      if (alongX) { if (i > u) std::swap(i, u); for (int k = i; k < u; ++k) innerSills.insert({k, j, k + 1, j}); }
-      else { if (j > v) std::swap(j, v); for (int k = j; k < v; ++k) innerSills.insert({i, k, i, k + 1}); }
+      if (alongX) { for (int k = i; k < u; ++k) if (full.bayX(k, j) == 2) innerSills.insert({k, j, k + 1, j}); }
+      else { for (int k = j; k < v; ++k) if (full.bayY(i, k) == 2) innerSills.insert({i, k, i, k + 1}); }
     };
     for (const auto& s : inputs.value("interior_sills", json::array())) {
       need(s.is_object() && s.contains("from") && s.contains("to"), "interior_sills entries need from and to");
@@ -944,11 +1159,16 @@ struct Plan {
       if (underBraces) { run(brace.at("from"), brace.at("to"), false); continue; }
       const json a = brace.at("from"), b = brace.at("to");
       const int i = a[0], j = a[1], u = b[0], v = b[1];
-      const bool boundary = j == v ? (j == full.y0 || j == full.y1) : (i == full.x0 || i == full.x1);
-      if (boundary) continue;
-      bool covered = true;
-      if (j == v) { for (int k = std::min(i, u); k < std::max(i, u); ++k) covered = covered && innerSills.count({k, j, k + 1, j}); }
-      else { for (int k = std::min(j, v); k < std::max(j, v); ++k) covered = covered && innerSills.count({i, k, i, k + 1}); }
+      // Lane lshape: the bays on the outline stand on the perimeter sill; the others need an interior one.
+      bool covered = true, inside = false;
+      if (j == v) {
+        for (int k = std::min(i, u); k < std::max(i, u); ++k)
+          if (full.bayX(k, j) != 1) inside = true, covered = covered && innerSills.count({k, j, k + 1, j});
+      } else {
+        for (int k = std::min(j, v); k < std::max(j, v); ++k)
+          if (full.bayY(i, k) != 1) inside = true, covered = covered && innerSills.count({i, k, i, k + 1});
+      }
+      if (!inside) continue;
       missing += !covered;
     }
     if (missing)
@@ -973,10 +1193,31 @@ struct Plan {
       r.prefix = std::string("sill/inner/") + (r.alongX ? "y" : "x") + std::to_string(r.line) + "/" + std::to_string(r.a) + "-" +
                  std::to_string(r.b);
     // docs/362: the perimeter's four sides, corner to corner, with the interior runs, so each end sees the others.
-    runs.push_back({true, full.y0, full.x0, full.x1, "sill/y" + std::to_string(full.y0)});
-    runs.push_back({true, full.y1, full.x0, full.x1, "sill/y" + std::to_string(full.y1)});
-    runs.push_back({false, full.x0, full.y0, full.y1, "sill/x" + std::to_string(full.x0)});
-    runs.push_back({false, full.x1, full.y0, full.y1, "sill/x" + std::to_string(full.x1)});
+    // Lane lshape: the outline's sides (an L's six). A side keeps the key of its line ("sill/y0"); a line with two
+    // sides (a U) adds the side's bays. An interior run going on along an outline side, end to end (from an L's 入隅
+    // into the house), joins that side: one run, joined past a column like the rest, not two butting on a column.
+    const auto sides = full.sides();
+    for (const auto& s : sides) {
+      const auto same = std::count_if(sides.begin(), sides.end(), [&](const Region::Side& o) {
+        return o.alongX == s.alongX && o.line == s.line;
+      });
+      std::string prefix = std::string("sill/") + (s.alongX ? "y" : "x") + std::to_string(s.line);
+      if (same > 1) prefix += "/" + std::to_string(s.from) + "-" + std::to_string(s.to);
+      SillRun side{s.alongX, s.line, s.from, s.to, prefix};
+      for (bool joined = true; joined;) {
+        joined = false;
+        for (auto r = runs.begin(); r != runs.end(); ++r)
+          if (r->prefix.rfind("sill/inner/", 0) == 0 && r->alongX == side.alongX && r->line == side.line &&
+              (r->b == side.a || r->a == side.b)) {
+            side.a = std::min(side.a, r->a);
+            side.b = std::max(side.b, r->b);
+            runs.erase(r);
+            joined = true;
+            break;
+          }
+      }
+      runs.push_back(side);
+    }
     sillRuns(runs);
   }
   void floors() {
@@ -987,7 +1228,7 @@ struct Plan {
             .at(data.at("roles").at("entries").at("floor_sheathing").at("default_section").get<std::string>())
             .at("thickness");
     for (int floor = 1; floor <= storeys; ++floor) {
-      const Rect area = floor == 1 ? full : upper;
+      const Region area = floor == 1 ? full : Region::of(upper);
       const std::string ref = floor == 1 ? "first_fl" : "second_fl",
                         stage = floor == 1 ? "1階床組" : "2階床組";
       const std::string system =
@@ -1012,11 +1253,13 @@ struct Plan {
           continue;
         }
         auto sillBay = [&](int k) { return innerSills.count({k, i, k + 1, i}) > 0; };
+        // Lane lshape: and only inside the plan (an L's girder line stops at its outline, on the perimeter sill).
+        auto open = [&](int k) { return !sillBay(k) && area.bayX(k, i) == 2; };
         std::vector<std::pair<int, int>> runs;  // girder runs between sill bays, in grid indices
         for (int k = area.x0; k < area.x1;) {
-          if (sillBay(k)) { ++k; continue; }
+          if (!open(k)) { ++k; continue; }
           const int start = k;
-          while (k < area.x1 && !sillBay(k)) ++k;
+          while (k < area.x1 && open(k)) ++k;
           runs.push_back({start, k});
         }
         const bool split = !(runs.size() == 1 && runs[0].first == area.x0 && runs[0].second == area.x1);
@@ -1054,8 +1297,7 @@ struct Plan {
       for (const auto& z : inputs.value("floor_zones", json::array())) {
         if (integer(z, "storey", 1, 1, 2) != floor) continue;
         const Rect rect = rectangle(z, nx, ny);
-        need(area.contains(rect.x0, rect.y0) && area.contains(rect.x1, rect.y1),
-             "Floor zone is outside this storey");
+        need(area.covers(rect), "Floor zone is outside this storey");
         const std::string mode = z.at("system");
         need(mode == "joist" || mode == "joistless", "Unknown floor zone system");
         zones.push_back({rect, mode});
@@ -1064,6 +1306,7 @@ struct Plan {
       // systems keep their own depth, with the resulting step recorded.
       for (int i = area.x0; i < area.x1; ++i)
         for (int j = area.y0; j < area.y1; ++j) {
+          if (!area.cell(i, j)) continue;  // lane lshape: outside an L
           std::string mode = system;
           int covered = 0;
           for (const auto& z : zones)
@@ -1092,6 +1335,7 @@ struct Plan {
           }
         }
       auto cellMode = [&](int i, int j) {
+        if (!area.cell(i, j)) return std::string();  // lane lshape: outside an L, no joist
         for (const auto& zone : zones)
           if (i >= zone.area.x0 && i < zone.area.x1 && j >= zone.area.y0 && j < zone.area.y1)
             return zone.mode;
@@ -1115,9 +1359,16 @@ struct Plan {
           for (std::size_t k = 0; k + 1 < ps.size(); ++k)
             member("joist", key + "/" + std::to_string(k), gp_Pnt(ps[k], y(first), joistTop),
                    gp_Pnt(ps[k], y(last), joistTop), ref, ref, stage);
-          if (i + 1 == area.x1)
-            member("joist", key + "/end", gp_Pnt(x(i + 1), y(first), joistTop),
-                   gp_Pnt(x(i + 1), y(last), joistTop), ref, ref, stage);
+          // The last joist on the outline: at the box's end, or (lane lshape) where the bay beyond is outside an
+          // L, over the part of the run that has it ("/end" for the whole run, as before; "/end/<j>" for a part).
+          for (int a = first; a < last;) {
+            if (area.cell(i + 1, a)) { ++a; continue; }
+            int b = a;
+            while (b < last && !area.cell(i + 1, b)) ++b;
+            member("joist", key + "/end" + (a == first && b == last ? std::string() : "/" + std::to_string(a)),
+                   gp_Pnt(x(i + 1), y(a), joistTop), gp_Pnt(x(i + 1), y(b), joistTop), ref, ref, stage);
+            a = b;
+          }
           first = last;
         }
       }
@@ -1138,9 +1389,13 @@ struct Plan {
       }
       const double d = std::min({module, x(area.x1) - x(area.x0), y(area.y1) - y(area.y0)}) * .7;
       int k = 0;
-      for (int i : {area.x0, area.x1})
-        for (int j : {area.y0, area.y1}) {
-          const double sx = i == area.x0 ? 1 : -1, sy = j == area.y0 ? 1 : -1;
+      // At each outer corner (出隅), across the corner inside (lane lshape: an L's five as a rectangle's four; the
+      // 入隅 gets none, its inside is three bays round).
+      for (int i = area.x0; i <= area.x1; ++i)
+        for (int j = area.y0; j <= area.y1; ++j) {
+          if (!area.convexCorner(i, j)) continue;
+          const double sx = area.cell(i, j) || area.cell(i, j - 1) ? 1 : -1,
+                       sy = area.cell(i, j) || area.cell(i - 1, j) ? 1 : -1;
           member("horizontal_brace",
                  "floor/" + std::to_string(floor) + "/horizontal_brace/" + std::to_string(k++),
                  gp_Pnt(x(i) + sx * d, y(j), beamZ), gp_Pnt(x(i), y(j) + sy * d, beamZ), ref, ref, stage);
@@ -1157,9 +1412,9 @@ struct Plan {
     std::vector<Void> holes;
     for (const auto& entry : requested) {
       const int floor = integer(entry, "storey", 2, 1, storeys);
-      const Rect rect = rectangle(entry, nx, ny), allowed = floor == 1 ? full : upper;
-      need(allowed.contains(rect.x0, rect.y0) && allowed.contains(rect.x1, rect.y1),
-           "Floor opening is outside this storey");
+      const Rect rect = rectangle(entry, nx, ny);
+      const Region allowed = floor == 1 ? full : Region::of(upper);
+      need(allowed.covers(rect), "Floor opening is outside this storey");
       for (const auto& other : holes)
         need(other.storey != floor || std::max(rect.x0, other.area.x0) >= std::min(rect.x1, other.area.x1) ||
                  std::max(rect.y0, other.area.y0) >= std::min(rect.y1, other.area.y1),
@@ -1384,19 +1639,70 @@ struct Plan {
       }
     }
   }
+  // Lane lshape: the roof frame over a one-storey L: the eave beams round its outline and the roof beams across it
+  // (inside the plan), as roofArea() makes them over a rectangle; no purlins, ridge, posts or rafters (an L's roof
+  // has a valley and its form, hip or gable, is the designer's).
+  void roofOutline(const Region& area, const std::string& ref, const std::string& prefix) {
+    const std::string stage = "小屋組";
+    const double z = height(ref);
+    ring(area, "eave_beam", ref, z, stage, prefix + "/eaves", false, true);
+    for (int line = (axisX ? area.x0 : area.y0) + 1; line < (axisX ? area.x1 : area.y1); ++line)
+      for (int k = axisX ? area.y0 : area.x0; k < (axisX ? area.y1 : area.x1);) {
+        const auto inside = [&](int n) { return (axisX ? area.bayY(line, n) : area.bayX(n, line)) == 2; };
+        if (!inside(k)) { ++k; continue; }
+        const int start = k;
+        while (k < (axisX ? area.y1 : area.x1) && inside(k)) ++k;
+        member("roof_beam", prefix + "/tie/" + std::to_string(line) + "/" + std::to_string(start) + "-" + std::to_string(k),
+               axisX ? at(line, start, z) : at(start, line, z), axisX ? at(line, k, z) : at(k, line, z), ref, ref,
+               stage);
+      }
+    warnings.push_back("L 字の平屋の小屋組は、桁と小屋梁までです。母屋・棟木・小屋束・垂木は作っていません"
+                       "（屋根の形と谷は設計で決めて、屋根を別に作ってください）。");
+  }
+  // The cells of a rectangle that are in a region, as rectangles: from the lowest row up, each as wide as its row
+  // goes, then as tall as the rows above are as wide (a rectangle wholly in the region is itself).
+  static std::vector<Rect> cutTo(const Region& region, const Rect& r) {
+    std::set<std::pair<int, int>> left;
+    for (int j = r.y0; j < r.y1; ++j)
+      for (int i = r.x0; i < r.x1; ++i)
+        if (region.cell(i, j)) left.emplace(i, j);
+    std::vector<Rect> out;
+    for (int j = r.y0; j < r.y1; ++j)
+      for (int i = r.x0; i < r.x1; ++i) {
+        if (!left.count({i, j})) continue;
+        int u = i;
+        while (u < r.x1 && left.count({u, j})) ++u;
+        int v = j + 1;
+        for (; v < r.y1; ++v) {
+          bool row = true;
+          for (int k = i; k < u && row; ++k) row = left.count({k, v}) > 0;
+          if (!row) break;
+        }
+        for (int a = i; a < u; ++a)
+          for (int b = j; b < v; ++b) left.erase({a, b});
+        out.push_back({i, u, j, v});
+      }
+    return out;
+  }
   void roofParts() {
-    roofArea(storeys == 2 ? upper : full, "eave_top", roof, "roof/main");
-    if (storeys == 2 && (upper.x0 != 0 || upper.y0 != 0 || upper.x1 != nx || upper.y1 != ny)) {
+    if (storeys == 1 && !full.rect)
+      roofOutline(full, "eave_top", "roof/main");
+    else
+      roofArea(storeys == 2 ? upper : full.box(), "eave_top", roof, "roof/main");
+    if (storeys == 2 && (upper.x0 != full.x0 || upper.y0 != full.y0 || upper.x1 != full.x1 || upper.y1 != full.y1)) {
+      // The lean-tos (下屋) round the second floor: the strips on its four sides across the first floor's box, each
+      // (lane lshape) cut to the first floor's plan; a strip wholly in it is one roof, as before.
       std::vector<Rect> lower;
-      if (upper.x0 > 0) lower.push_back({0, upper.x0, 0, ny});
-      if (upper.x1 < nx) lower.push_back({upper.x1, nx, 0, ny});
-      if (upper.y0 > 0) lower.push_back({upper.x0, upper.x1, 0, upper.y0});
-      if (upper.y1 < ny) lower.push_back({upper.x0, upper.x1, upper.y1, ny});
+      if (upper.x0 > full.x0) lower.push_back({full.x0, upper.x0, full.y0, full.y1});
+      if (upper.x1 < full.x1) lower.push_back({upper.x1, full.x1, full.y0, full.y1});
+      if (upper.y0 > full.y0) lower.push_back({upper.x0, upper.x1, full.y0, upper.y0});
+      if (upper.y1 < full.y1) lower.push_back({upper.x0, upper.x1, upper.y1, full.y1});
       int i = 0;
-      for (const auto& a : lower) {
-        const bool side = a.x1 <= upper.x0 || a.x0 >= upper.x1;
-        const bool reverse = side ? a.x0 >= upper.x1 : a.y0 >= upper.y1;
-        roofArea(a, "second_fl", "shed", "roof/lower/" + std::to_string(i++), !side, reverse);
+      for (const auto& strip : lower) {
+        const bool side = strip.x1 <= upper.x0 || strip.x0 >= upper.x1;
+        const bool reverse = side ? strip.x0 >= upper.x1 : strip.y0 >= upper.y1;
+        for (const auto& a : cutTo(full, strip))
+          roofArea(a, "second_fl", "shed", "roof/lower/" + std::to_string(i++), !side, reverse);
       }
       warnings.push_back(
           "下屋は区域ごとの片流れの概略形です。上階の壁・屋根との取り合いを調整してください。");
@@ -1420,8 +1726,14 @@ struct Plan {
       // A brace runs between horizontal members (横架材): from the top of the member under it
       // (the sill, or the second-floor beam under the 24 mm floor board) to the bottom of the
       // member over it (the 胴差 on the outer lines or a floor beam inside, or the eave beam).
-      const bool outer = floor == 1 ? full.boundary(i, j) && full.boundary(u, v) && (i == u ? (i == full.x0 || i == full.x1) : (j == full.y0 || j == full.y1))
-                                    : upper.boundary(i, j) && upper.boundary(u, v) && (i == u ? (i == upper.x0 || i == upper.x1) : (j == upper.y0 || j == upper.y1));
+      // On the outline (every bay of it; lane lshape: an L's six sides), under the 胴差.
+      const Region plan = floor == 1 ? full : Region::of(upper);
+      bool outer = true;
+      for (int k = (i == u ? std::min(j, v) : std::min(i, u)); k < (i == u ? std::max(j, v) : std::max(i, u)); ++k) {
+        const int bay = i == u ? plan.bayY(i, k) : plan.bayX(k, j);
+        need(bay > 0, "brace is outside the plan (first_floor)");
+        outer = outer && bay == 1;
+      }
       const double bottom = floor == 1 ? height("sill_top") : supportTop("second_fl");
       const double head = top == "eave_top" ? height("eave_top") - section("eave_beam").depth
                                             : supportTop("second_fl") - section(outer ? "rim_beam" : "floor_beam").depth;
@@ -1431,6 +1743,67 @@ struct Plan {
       hardware("brace_plate", key + "/foot", from, base, stage);
       hardware("brace_plate", key + "/head", to, top, stage);
     }
+  }
+  // Lane lshape: what an L's plan is, for the checks that take a plan as input (check_wall_quantity's floors[].plan
+  // and side_areas_m2, 四分割法): its outline (grid indices, counter-clockwise from the lowest-left corner), its
+  // floor area by the column axes (柱芯), its box, and the floor area in each side part (the quarters of the box at
+  // both ends, across each direction, as ConstructionWall's quarterBalance() takes them). Null for a rectangle (its
+  // plan is its box). The box and the parts are in the grid's coordinates (world mm when the grid is not turned).
+  json planNote() const {
+    if (full.rect) return nullptr;
+    std::map<std::pair<int, int>, std::pair<int, int>> next;  // directed outline bays, inside on the left
+    for (int i = full.x0; i <= full.x1; ++i)
+      for (int j = full.y0; j <= full.y1; ++j) {
+        if (i < full.x1 && full.bayX(i, j) == 1) {
+          if (full.cell(i, j)) next[{i, j}] = {i + 1, j};
+          else next[{i + 1, j}] = {i, j};
+        }
+        if (j < full.y1 && full.bayY(i, j) == 1) {
+          if (full.cell(i - 1, j)) next[{i, j}] = {i, j + 1};
+          else next[{i, j + 1}] = {i, j};
+        }
+      }
+    json outline = json::array();
+    const auto start = next.begin()->first;  // lowest i, then lowest j: a corner
+    auto at = start;
+    do {
+      const auto to = next.at(at), after = next.at(to);
+      const bool turns = (to.first - at.first) != (after.first - to.first) || (to.second - at.second) != (after.second - to.second);
+      if (turns) outline.push_back({to.first, to.second});
+      at = to;
+    } while (at != start);
+    // The walk ends on the start corner: put it first.
+    outline.insert(outline.begin(), outline.back());
+    outline.erase(outline.end() - 1);
+    double area = 0;
+    for (const auto& [i, j] : full.cells) area += (x(i + 1) - x(i)) * (y(j + 1) - y(j));
+    const double bx0 = x(full.x0), bx1 = x(full.x1), by0 = y(full.y0), by1 = y(full.y1);
+    const gp_XYZ shift = gridWorld.TranslationPart();
+    const bool turned = std::abs(gridWorld.Value(1, 2)) > 1e-9 || std::abs(gridWorld.Value(2, 1)) > 1e-9;
+    json sides = json::object();
+    for (const std::string direction : {"X", "Y"}) {
+      // X-direction walls: the side parts are the quarters at both Y ends (and the other way round).
+      const bool alongX = direction == "X";
+      const double lo = alongX ? by0 : bx0, hi = alongX ? by1 : bx1, quarter = (hi - lo) / 4;
+      json parts = json::array();
+      for (int side = 0; side < 2; ++side) {
+        const double a = side == 0 ? lo : hi - quarter, b = side == 0 ? lo + quarter : hi;
+        double part = 0;
+        for (const auto& [i, j] : full.cells) {
+          const double c0 = alongX ? y(j) : x(i), c1 = alongX ? y(j + 1) : x(i + 1);
+          part += std::max(0.0, std::min(b, c1) - std::max(a, c0)) * (alongX ? x(i + 1) - x(i) : y(j + 1) - y(j));
+        }
+        parts.push_back(std::round(part / 1e4) / 100);
+      }
+      sides[direction] = parts;
+    }
+    json note = {{"outline", outline},
+                 {"area_m2", std::round(area / 1e4) / 100},
+                 {"side_areas_m2", sides},
+                 {"basis", "柱芯（通り芯）で囲む範囲。側端部分は外形の箱の両端 1/4（check_wall_quantity の四分割法と同じ取り方）"}};
+    note["plan"] = turned ? json(nullptr)
+                          : json{{"x", {bx0 + shift.X(), bx1 + shift.X()}}, {"y", {by0 + shift.Y(), by1 + shift.Y()}}};
+    return note;
   }
   void build() {
     prepareGrid();
@@ -2095,6 +2468,18 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       if (!activeGroup_.empty())
         root.transform = document_.worldTransform(*document_.find(activeGroup_)).Inverted();
     }
+    // Lane lshape: an L's first-floor outline on the frame's group, in world mm ([[x, y], ...]), for what reads the
+    // plan's corners from the frame (the N value's 出隅 when no walls are drawn). None on a rectangle.
+    if (const json note = plan.planNote(); !note.is_null()) {
+      json outline = json::array();
+      for (const auto& p : note.at("outline")) {
+        const gp_Pnt w = plan.world(plan.at(p[0].get<int>(), p[1].get<int>(), 0));
+        outline.push_back({std::round(w.X() * 1000) / 1000, std::round(w.Y() * 1000) / 1000});
+      }
+      root.attributes["first_floor_outline"] = outline.dump();
+    } else {
+      root.attributes.erase("first_floor_outline");
+    }
     const gp_Trsf rootWorld = oldRoot ? document_.worldTransform(*oldRoot) : gp_Trsf();
     const gp_Trsf intoRoot = rootWorld.Inverted();
     std::vector<Object> created;
@@ -2366,7 +2751,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     std::stable_sort(after.levels.begin(), after.levels.end(),
                      [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
     if (after != before) command.settings = SettingsDelta{before, after};
-    const std::string result =
+    json resultJson =
         json{{"frame", root.id},
              {"grid", plan.gridId},
              {"levels", plan.levelIds},
@@ -2380,8 +2765,9 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"added_supports", plan.supportNotes},  // lane struct3: beam_supports
              {"spacing", plan.spacing},
              {"generation_ms",
-              std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()}}
-            .dump();
+              std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()}};
+    if (const json note = plan.planNote(); !note.is_null()) resultJson["first_floor"] = note;  // lane lshape
+    const std::string result = resultJson.dump();
     history_.execute(std::move(command));
     return result;
   } catch (const std::exception& e) {
