@@ -85,6 +85,8 @@ add_executable(sbr_core_tests
   test_ventilation_calc.cpp
   test_drawsmall.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
   test_roof_layers.cpp  # A8-6, A3-4 (docs/lanes/rooflayers.md)
+  test_kanabakari.cpp  # A6-6 (docs/lanes/kanabakari.md)
+  test_tenkaizu.cpp  # A6-6 展開図 (docs/lanes/kanabakari.md)
   test_rules_struct.cpp
   test_smallfix.cpp  # A8-7, A2-6, A2-4 (docs/lanes/smallfix.md)
   test_energy_shading_rooms.cpp
@@ -234,6 +236,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_drawsmall_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_drawsmall COMMAND sbr_drawsmall_gui_tests)
   set_tests_properties(gui_drawsmall PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_kanabakari_gui_tests test_kanabakari_gui.cpp)  # A6-6 (docs/lanes/kanabakari.md)
+  set_target_properties(sbr_kanabakari_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_kanabakari_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_kanabakari COMMAND sbr_kanabakari_gui_tests)
+  set_tests_properties(gui_kanabakari PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_frame_beam_supports_gui_tests test_frame_beam_supports_gui.cpp)  # A1-15 (docs/lanes/struct3.md)
   set_target_properties(sbr_frame_beam_supports_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_frame_beam_supports_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

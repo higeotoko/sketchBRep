@@ -6,6 +6,7 @@
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
+#include "sbr/doc/SectionDetails.h"  // docs/lanes/kanabakari.md
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
@@ -464,6 +465,30 @@ T must(Result<T> r) {
 
 void must(const Status& s) {
   if (!s) throw ApiError(s.message());
+}
+
+// A6-6 (docs/lanes/kanabakari.md): what detail_drawings and set_detail_drawings return.
+json detailDrawingsReport(const doc::Document& document) {
+  const doc::DetailDrawings d = doc::detailDrawingsOf(document);
+  json cuts = json::array();
+  for (const auto& c : doc::kanabakariCuts(document))
+    cuts.push_back({{"wall", c.wall}, {"name", c.wallName}, {"point", {c.point.X(), c.point.Y()}},
+                    {"outward", {c.outward.X(), c.outward.Y()}}, {"chosen", c.chosen}, {"through_window", c.throughWindow}});
+  json candidates = json::array();
+  for (const auto& c : doc::kanabakariCandidates(document))
+    candidates.push_back({{"id", c.wall}, {"name", c.wallName}, {"base", c.base}, {"length", c.length},
+                          {"outward", {c.outward.X(), c.outward.Y()}}, {"through_window", c.throughWindow}});
+  json rooms = json::array(), drawings = json::array();
+  for (const auto& r : doc::interiorElevationCandidates(document)) rooms.push_back({{"id", r.id}, {"name", r.name}, {"level", r.level}});
+  // The sheets' names without making the drawings (those are made with the set).
+  {
+    const auto all = doc::interiorElevationCandidates(document);
+    for (const auto& id : d.elevationRooms)
+      for (const auto& r : all)
+        if (r.id == id) drawings.push_back({{"room", r.id}, {"name", "展開図（" + r.name + "）"}});
+  }
+  return json{{"kanabakari", {{"enabled", d.kanabakari}, {"walls", d.kanabakariWalls}, {"cuts", cuts}, {"candidates", candidates}}},
+              {"interior_elevations", {{"rooms", d.elevationRooms}, {"drawings", drawings}, {"candidates", rooms}}}};
 }
 
 // 'openings' of an opening command on 'host': ids (text) or numbers from list_openings.
@@ -5879,6 +5904,50 @@ const std::vector<CommandDef>& commands() {
          const doc::LinePen now = doc::insulationLinePen(m.document());
          return json{{"line", "insulation"}, {"color", doc::rgbText(now.rgb)}, {"width", now.width}};
        }},
+      {"set_detail_drawings",  // A6-6 (docs/lanes/kanabakari.md)
+       "Which 矩計図 (the wall section from the foundation to the eaves, 1:30 or 1:50, after the elevations) the drawing set "
+       "has, kept with the project (one undo step). 'kanabakari' false: none; true (default): drawn. 'kanabakari_walls': "
+       "the ids of the walls to cut across, one 矩計図 each (straight walls made by create_wall; candidates from "
+       "detail_drawings); [] : one, through the outer wall the program picks. 'elevation_rooms': the ids of the rooms "
+       "(markers) to draw a 展開図 of, one sheet each after the 矩計図 with the room's four walls a, b, c, d seen from "
+       "inside and its mark on the storey's plan; [] (default): none. What is not given stays. Returns what "
+       "detail_drawings returns.",
+       SCHEMA({"type": "object", "properties": {"kanabakari": {"type": "boolean"},
+               "kanabakari_walls": {"type": "array", "items": {"type": "string"}},
+               "elevation_rooms": {"type": "array", "items": {"type": "string"}}}}),
+       [](doc::Modeler& m, const json& a) {
+         doc::DetailDrawings d = doc::detailDrawingsOf(m.document());
+         if (a.contains("kanabakari")) {
+           if (!a.at("kanabakari").is_boolean()) throw ApiError("'kanabakari': true or false");
+           d.kanabakari = a.at("kanabakari").get<bool>();
+         }
+         if (a.contains("kanabakari_walls")) {
+           if (!a.at("kanabakari_walls").is_array()) throw ApiError("'kanabakari_walls': a list of wall ids");
+           d.kanabakariWalls.clear();
+           for (const auto& id : a.at("kanabakari_walls")) {
+             if (!id.is_string()) throw ApiError("'kanabakari_walls': a list of wall ids");
+             d.kanabakariWalls.push_back(id.get<std::string>());
+           }
+         }
+         if (a.contains("elevation_rooms")) {
+           if (!a.at("elevation_rooms").is_array()) throw ApiError("'elevation_rooms': a list of room ids");
+           d.elevationRooms.clear();
+           for (const auto& id : a.at("elevation_rooms")) {
+             if (!id.is_string()) throw ApiError("'elevation_rooms': a list of room ids");
+             d.elevationRooms.push_back(id.get<std::string>());
+           }
+         }
+         if (!(d == doc::detailDrawingsOf(m.document()))) must(m.setDetailDrawings(d));
+         return detailDrawingsReport(m.document());
+       }},
+      {"detail_drawings",  // A6-6 (docs/lanes/kanabakari.md)
+       "The 矩計図 of the drawing set as it will be drawn: 'kanabakari' {enabled, walls (those asked for; empty: the "
+       "program picks), cuts [{wall, name, point [x, y] on the wall's line, outward [x, y], chosen, through_window}], "
+       "candidates [{id, name, base (its foot, z), length, outward [x, y], through_window}] (the outer walls, the program's "
+       "pick first)}; 'interior_elevations' {rooms (those asked for), drawings [{room, name}], candidates [{id, name, "
+       "level}] (the rooms a 展開図 can be asked of)}. Read only; set_detail_drawings changes it.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return detailDrawingsReport(m.document()); }},
       {"set_label_position",
        "docs/365 (U4): put a drawing's word (a 'key' from drawing_labels) where the person wants it: 'offset' [dx, dy] "
        "paper mm from the point it names (as drawing_labels gives it), or 'by' [dx, dy] paper mm from where it is now; "
@@ -6074,6 +6143,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       name == "placement_parameters" || name == "list_sections" || name == "get_construction_guide" ||
       name == "get_sun" || name == "get_site_ground_status" || name == "room_opening_inputs" || name == "permit_checks" || name == "permit_intake_review" || name == "ground_level_table" || name == "structural_material_table" || name == "foundation_ground_table" || name == "column_table" || name == "height_study" || name == "interior_area_table" || name == "structural_spec_table" || name == "specification_table" || name == "joint_hardware_table" || name == "used_hardware_table" || name == "interior_material_table" || name == "check_drawing_set" || name == "project_outline" || name == "daylight_factor_estimates" ||
       name == "overhang_checks" ||  // docs/lanes/energy2.md
+      name == "detail_drawings" ||  // docs/lanes/kanabakari.md
       name == "fire_compartment_review" || name == "fire_spread_review" || name == "site_height_conditions" || name == "yokohama_height_district_at" || name == "compare_yokohama_height_district" ||
       name == "neighbor_height_at" || name == "north_height_at" || name == "compare_north_height" || name == "compare_neighbor_height" || name == "road_height_datum" || name == "road_height_table_values" || name == "measure_road_building_setback" || name == "compare_road_height_plane" || name == "check_frame" || name == "take_off" || name == "check_wall_quantity" || name == "list_wall_bays" || name == "check_foundation" || name == "check_foundation_supports" || name == "check_structure" || name == "structure_assist") {
     return E::Read;

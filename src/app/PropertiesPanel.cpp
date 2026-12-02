@@ -34,6 +34,7 @@
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Validation.h"
@@ -954,6 +955,32 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     box->addWidget(state, 1);
     box->addWidget(release);
     form_->addRow(tr("上端"), line);
+  }
+
+  // A6-6 (docs/lanes/kanabakari.md): in the drawing set, the 矩計図 across this outer wall / the 展開図 of this room.
+  if (const auto kind = o->attributes.find("kind"); kind != o->attributes.end() && (kind->second == "wall" || kind->second == "room")) {
+    const bool wall = kind->second == "wall";
+    const doc::DetailDrawings asked = doc::detailDrawingsOf(modeler.document());
+    bool offered = false;
+    if (wall) {
+      for (const auto& c : doc::kanabakariCandidates(modeler.document())) offered = offered || c.wall == id;
+    } else {
+      for (const auto& r : doc::interiorElevationCandidates(modeler.document())) offered = offered || r.id == id;
+    }
+    if (offered) {
+      const auto& list = wall ? asked.kanabakariWalls : asked.elevationRooms;
+      auto* drawn = new QCheckBox(wall ? tr("この壁で矩計図を描く") : tr("この室の展開図を描く"));
+      drawn->setObjectName(wall ? QStringLiteral("wallKanabakari") : QStringLiteral("roomInteriorElevation"));
+      drawn->setChecked(std::find(list.begin(), list.end(), id) != list.end());
+      drawn->setEnabled(!wall || asked.kanabakari);
+      drawn->setToolTip(wall ? tr("図面一式の矩計図（外壁を基礎から軒まで切った断面）を、この壁の所で切ります。窓があれば窓を通る位置。"
+                                  "平面図に切断位置が出ます。どの壁にもチェックが無ければ、プログラムが選んだ壁で 1 枚描きます"
+                                  "（ファイル › 矩計図・展開図の設定 でまとめて選べます）")
+                             : tr("図面一式に、この室の展開図（室の中から四方の壁 a・b・c・d を見た図）を 1 枚入れます。"
+                                  "この階の平面図に展開記号が付きます（ファイル › 矩計図・展開図の設定 でまとめて選べます）"));
+      connect(drawn, &QCheckBox::clicked, this, [this, id](bool on) { emit detailDrawingEdited(id, on); });
+      form_->addRow(tr("図面一式"), drawn);
+    }
   }
 
   // ===== A room (docs/90 G-07): its areas as the walls are now.

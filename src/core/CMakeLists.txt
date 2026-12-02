@@ -28,6 +28,8 @@ add_library(sbr_core STATIC
   src/FoundationGround.cpp
   src/JointDetails.cpp
   src/EnvelopeDetails.cpp
+  src/SectionDetails.cpp
+  src/InteriorElevations.cpp
   src/Region.cpp
   src/RegionalRules.cpp
   src/SiteDrainage.cpp

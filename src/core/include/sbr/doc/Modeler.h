@@ -36,6 +36,7 @@ struct FireSpreadConditions;
 struct FireCompartmentBoundary;
 struct FireCompartmentEquipment;
 struct FireEnvelope;  // docs/lanes/fire.md
+struct DetailDrawings;  // docs/lanes/kanabakari.md
 
 struct ObjectSummary {
   ObjectId id;
@@ -389,6 +390,9 @@ class Modeler {
   // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン's pen on the drawings: colour 0xRRGGBB and width (paper mm,
   // DrawingStyle.h's range); nullopt puts it back to the default. One undo step.
   Status setInsulationLinePen(std::optional<std::pair<int, double>> pen);
+  // A6-6 (docs/lanes/kanabakari.md): which 矩計図 the drawing set has (SectionDetails.h), kept with the project
+  // (drawingStyle "detail_drawings"). One undo step.
+  Status setDetailDrawings(const DetailDrawings& drawings);
   Status setPermitConfirmation(int stage, bool confirmed, const std::string& by = {}, const std::string& note = {},
                                const std::string& on = {});
   // docs/210: energy inputs. The route the energy documents follow (spec: 仕様基準 / performance:
