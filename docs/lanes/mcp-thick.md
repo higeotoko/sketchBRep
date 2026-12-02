@@ -179,6 +179,10 @@ roof_types・roof_info・stair_info・room_at・ventilation_calc・list_types・
 
 - オーナーに残す事：無し（画面の見た目は変えていない。断りの日本語の読みやすさは、使って気になれば）。
 
+### Linux CI
+
+- run 46981268188（aae9d5d）：緑。1147 本全部パス（GUI を含む。手元で落ちた `chatGptConnectionDialogControlsBridge` も通った）。
+
 ## 残り
 
 - 「形が違う」の読み返し（表の欄）：project_outline・構造の表・`room_opening_inputs` などは、書いた時のキーそのままではなく、表・判定の形で返す。読めるが、AI が書き戻しに使うには組み直しが要る。必要になった物から、`site_info` と同じに同じキーの欄を足す。
