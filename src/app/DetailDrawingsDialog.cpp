@@ -23,6 +23,35 @@
 
 namespace sbr::app {
 
+// From the properties of a wall / a room: the 矩計図 across it / its 展開図 in the drawing set, or not (one undo step).
+void MainWindow::setDetailDrawingOf(const doc::ObjectId& id, bool on) {
+  const doc::Object* o = modeler_.document().find(id);
+  if (!o) return;
+  const auto kind = o->attributes.find("kind");
+  const bool room = kind != o->attributes.end() && kind->second == "room";
+  doc::DetailDrawings asked = doc::detailDrawingsOf(modeler_.document());
+  auto& list = room ? asked.elevationRooms : asked.kanabakariWalls;
+  const auto at = std::find(list.begin(), list.end(), id);
+  if (on == (at != list.end())) return;
+  if (on) list.push_back(id);
+  else list.erase(at);
+  const Status done = modeler_.setDetailDrawings(asked);
+  if (!done) {
+    reportError(QString::fromStdString(done.message()));
+    refreshPanels();
+    return;
+  }
+  const QString name = QString::fromStdString(o->name.empty() ? id : o->name);
+  if (room)
+    setStatus(on ? tr("展開図：「%1」を図面一式に入れます（計 %2 枚）").arg(name).arg(list.size())
+                 : tr("展開図：「%1」を図面一式から外しました（計 %2 枚）").arg(name).arg(list.size()));
+  else
+    setStatus(on ? tr("矩計図：壁「%1」で切ります（計 %2 枚）").arg(name).arg(list.size())
+                 : list.empty() ? tr("矩計図：壁「%1」を外しました（プログラムが選ぶ壁で 1 枚）").arg(name)
+                                : tr("矩計図：壁「%1」を外しました（計 %2 枚）").arg(name).arg(list.size()));
+  refreshPanels();
+}
+
 void MainWindow::showDetailDrawingsDialog() {
   const doc::Document& document = modeler_.document();
   const doc::DetailDrawings now = doc::detailDrawingsOf(document);
@@ -96,6 +125,14 @@ void MainWindow::showDetailDrawingsDialog() {
     item->setCheckState(std::find(from.begin(), from.end(), r.id) != from.end() ? Qt::Checked : Qt::Unchecked);
   }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  auto* allRooms = buttons->addButton(tr("全部の室"), QDialogButtonBox::ActionRole);
+  allRooms->setObjectName(QStringLiteral("detailElevationAll"));
+  allRooms->setToolTip(tr("全部の室にチェックを付けます（全部に付いている時は、全部外します）"));
+  QObject::connect(allRooms, &QPushButton::clicked, &dialog, [roomList] {
+    bool all = roomList->count() > 0;
+    for (int i = 0; i < roomList->count(); ++i) all = all && roomList->item(i)->checkState() == Qt::Checked;
+    for (int i = 0; i < roomList->count(); ++i) roomList->item(i)->setCheckState(all ? Qt::Unchecked : Qt::Checked);
+  });
   layout->addWidget(buttons);
 
   // What is ticked in a list: those kept before stay in their order, newly ticked ones after them in the list's order.

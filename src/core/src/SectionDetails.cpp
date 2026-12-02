@@ -763,6 +763,61 @@ std::string detailDrawingsProblem(const Document& document, const DetailDrawings
   return {};
 }
 
+void markDetailDrawings(const Document& document, draw::View& view) {
+  markInteriorElevations(document, view);
+  if (view.spec.kind != draw::ViewKind::Plan) return;
+  const std::string& title = view.spec.title;
+  const std::string plan = "平面図";
+  if (title != plan && (title.size() < plan.size() + 1 || title.compare(title.size() - plan.size() - 1, plan.size() + 1, " " + plan) != 0)) return;
+  const DetailDrawings asked = detailDrawingsOf(document);
+  if (!asked.kanabakari || asked.kanabakariWalls.empty()) return;
+  const Model m = readModel(document);
+  const auto cuts = cutsOf(document, m, asked);
+  const double cutZ = view.spec.frame.Location().Z();
+  const double low = view.spec.depth > 0 ? cutZ - view.spec.depth : -1e300;
+  const double sp = view.spec.paperScale > 0 ? view.spec.paperScale : 100.0;
+  bool any = false;
+  for (std::size_t i = 0; i < cuts.size(); ++i) {
+    const KanabakariCut& cut = cuts[i];
+    const WallLine* wall = wallOf(m, cut.wall);
+    if (!wall) continue;
+    // On the plans that cut a wall of this line (the storeys the 矩計図 goes through).
+    const double s = gp_Vec(wall->a, cut.point).Dot(wall->along);
+    const WallLine* here = nullptr;
+    for (const WallLine* w : stackAt(m, *wall, s))
+      if (w->z0 <= cutZ && w->z1 >= cutZ && w->z0 >= low - 1.0) here = w;
+    if (!here) continue;
+    const gp_Vec2d out(cut.outward.X(), cut.outward.Y());
+    const gp_Vec2d look(out.Y(), -out.X());  // the way the 矩計図 is seen: the outside on its left (Z x inward)
+    const gp_Pnt2d at(cut.point.X(), cut.point.Y());
+    const gp_Pnt2d ends[2] = {at.Translated(out * (here->outer + 600.0)), at.Translated(out * (here->inner - kInside))};
+    for (int e = 0; e < 2; ++e) {
+      const gp_Vec2d inwards = e == 0 ? -out : out;  // from this end towards the other
+      draw::Item stub;
+      stub.kind = draw::Item::Kind::Line;
+      stub.pen = draw::Pen::Cut;
+      stub.points = {ends[e], ends[e].Translated(inwards * (4.0 * sp))};
+      view.items.push_back(stub);
+      const gp_Pnt2d tip = ends[e].Translated(look * (5.0 * sp));
+      draw::Item shaft = stub;
+      shaft.points = {ends[e], tip};
+      view.items.push_back(shaft);
+      draw::Item arrow;
+      arrow.kind = draw::Item::Kind::Fill;
+      arrow.pen = draw::Pen::Text;
+      arrow.closed = true;
+      arrow.points = {tip.Translated(look * (2.5 * sp)), tip.Translated(out * (1.5 * sp)), tip.Translated(out * (-1.5 * sp))};
+      view.items.push_back(arrow);
+    }
+    // Its name beyond the outer end.
+    const std::string name = cuts.size() > 1 ? "矩計図 " + std::to_string(i + 1) : "矩計図";
+    const double beyond = (std::abs(out.X()) * 9.0 + std::abs(out.Y()) * 3.5) * sp;
+    view.items.push_back(textItem(ends[0].Translated(out * beyond), name, 2.5));
+    any = true;
+  }
+  if (any) view.calculationNotes.push_back("太い短線と矢印：矩計図の切断位置（矢印は見る向き。短線から短線までを描く）");
+}
+
 std::vector<KanabakariCut> kanabakariCuts(const Document& document) {
   const Model m = readModel(document);
   return cutsOf(document, m, detailDrawingsOf(document));

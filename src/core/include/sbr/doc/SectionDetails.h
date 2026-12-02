@@ -104,5 +104,10 @@ std::vector<InteriorElevationDrawing> interiorElevationDrawings(const Document& 
 // The 展開記号 (a circle with a, b, c, d round it) of the rooms asked for on a storey's plan (a view titled
 // "… 平面図"; any other view is left as it is).
 void markInteriorElevations(const Document& document, draw::View& plan);
+// What the 矩計図 and 展開図 put on a storey's plan (a view titled "… 平面図"; any other view is left as it is): the
+// 展開記号, and where each 矩計図 across a wall the person named is cut (a thick stub at each end of the strip it
+// shows, an arrow the way it looks, its name), on the plans that show a wall of that line. The 矩計図 the program
+// picks by itself is not marked (the plans of a model nobody chose anything in stay as they were).
+void markDetailDrawings(const Document& document, draw::View& plan);
 
 }  // namespace sbr::doc

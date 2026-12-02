@@ -7321,7 +7321,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       // The drawing's own name in its caption; the sheet's (with its tables) in the title block.
       draw::View v = *view;
       v.spec.title = p.view->title;
-      markInteriorElevations(document, v);  // A6-6 (docs/lanes/kanabakari.md): the 展開記号 on the storeys' plans
+      markDetailDrawings(document, v);  // A6-6 (docs/lanes/kanabakari.md): the 展開記号 and 矩計図 cuts on the plans
       if (planned[pi].groundTableApart) v.siteGroundTable.reset();
       return v;
     };
@@ -7466,7 +7466,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       if (view) {
         draw::View named = *view;
         named.spec.title = p->view->title;
-        markInteriorElevations(document, named);  // A6-6 (docs/lanes/kanabakari.md), as when laid out the first time
+        markDetailDrawings(document, named);  // A6-6 (docs/lanes/kanabakari.md), as when laid out the first time
         if (p->groundTableApart) named.siteGroundTable.reset();  // docs/378
         if (viewSpec.kind == draw::ViewKind::Plan) northOf[i] = view->trueNorth;
         // docs/145: a section names the plan sheets it is marked on (where it is cut). docs/355: the floor plans

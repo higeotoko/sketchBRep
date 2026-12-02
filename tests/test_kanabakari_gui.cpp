@@ -205,6 +205,79 @@ class KanabakariGui : public QObject {
     QCOMPARE(std::count(set->names.begin(), set->names.end(), std::string("展開図（台所）")), 1);
     QVERIFY(m.undo());
     QVERIFY(doc::detailDrawingsOf(m.document()).elevationRooms.empty());
+
+    // 全部の室: every room ticked; pressed again: none.
+    bool all = false, none = false;
+    QTimer poll2;
+    poll2.setInterval(20);
+    connect(&poll2, &QTimer::timeout, &w, [&] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog || dialog->objectName() != QStringLiteral("detailDrawingsDialog")) return;
+      poll2.stop();
+      auto* rooms = dialog->findChild<QListWidget*>(QStringLiteral("detailElevationRooms"));
+      auto* button = dialog->findChild<QPushButton*>(QStringLiteral("detailElevationAll"));
+      if (!rooms || !button) {
+        dialog->reject();
+        return;
+      }
+      button->click();
+      all = rooms->item(0)->checkState() == Qt::Checked && rooms->item(1)->checkState() == Qt::Checked;
+      button->click();
+      none = rooms->item(0)->checkState() == Qt::Unchecked && rooms->item(1)->checkState() == Qt::Unchecked;
+      dialog->reject();
+    });
+    w.setSelection({});
+    poll2.start();
+    action->trigger();
+    QVERIFY(all);
+    QVERIFY(none);
+  }
+
+  // From the properties: a wall selected has 「この壁で矩計図を描く」, a room 「この室の展開図を描く」; ticking keeps it
+  // with the project (one undo step each); a partition is not offered.
+  void chosenFromTheProperties() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    const auto walls = makeHouse(m);
+    api::CommandApi api{m};
+    const json inner = json::parse(api.execute(json{{"command", "create_wall"},
+                                                    {"args", {{"points", {{3000, 0}, {3000, 4000}}}, {"thickness", 100}, {"height", 2700}, {"base", 500}}}}.dump()));
+    const std::string partition = inner["result"]["ids"][0].get<std::string>();
+    const json made = json::parse(api.execute(json{{"command", "create_room"}, {"args", {{"at", {1500, 2000}}, {"base", 500}, {"name", "居間"}}}}.dump()));
+    const std::string living = made["result"]["id"].get<std::string>();
+    const std::string wall = doc::kanabakariCandidates(m.document()).back().wall;
+
+    w.setSelection({wall});
+    QApplication::processEvents();
+    auto* onWall = w.findChild<QCheckBox*>(QStringLiteral("wallKanabakari"));
+    QVERIFY(onWall);
+    QVERIFY(!onWall->isChecked());
+    const auto steps = m.history().undoCount();
+    onWall->click();
+    QTRY_COMPARE(doc::detailDrawingsOf(m.document()).kanabakariWalls, (std::vector<doc::ObjectId>{wall}));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QCOMPARE(doc::kanabakariCuts(m.document()).front().wall, wall);
+    // The panel made again shows it ticked; unticked: back to the program's pick.
+    QTRY_VERIFY(w.findChild<QCheckBox*>(QStringLiteral("wallKanabakari")) && w.findChild<QCheckBox*>(QStringLiteral("wallKanabakari"))->isChecked());
+    w.findChild<QCheckBox*>(QStringLiteral("wallKanabakari"))->click();
+    QTRY_VERIFY(doc::detailDrawingsOf(m.document()).kanabakariWalls.empty());
+
+    w.setSelection({partition});
+    QApplication::processEvents();
+    QVERIFY(!w.findChild<QCheckBox*>(QStringLiteral("wallKanabakari")));
+
+    w.setSelection({living});
+    QApplication::processEvents();
+    auto* onRoom = w.findChild<QCheckBox*>(QStringLiteral("roomInteriorElevation"));
+    QVERIFY(onRoom);
+    QVERIFY(!onRoom->isChecked());
+    onRoom->click();
+    QTRY_COMPARE(doc::detailDrawingsOf(m.document()).elevationRooms, (std::vector<doc::ObjectId>{living}));
+    QCOMPARE(doc::interiorElevationDrawings(m.document()).size(), std::size_t(1));
+    QVERIFY(m.undo());
+    QVERIFY(doc::detailDrawingsOf(m.document()).elevationRooms.empty());
   }
 };
 

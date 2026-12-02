@@ -221,6 +221,10 @@ TEST_F(Kanabakari, InTheDrawingSetAfterTheElevations) {
   EXPECT_FALSE(sheet.overflows);
   EXPECT_TRUE(sheet.scale == 30.0 || sheet.scale == 50.0) << sheet.scale;
   for (const auto& f : sbr::draw::checkSheet(sheet)) ADD_FAILURE() << f.kind << " " << f.text << " / " << f.other;
+  // The 矩計図 the program picks is not marked on the plans (they stay as they were).
+  for (std::size_t k = 0; k < set->names.size(); ++k)
+    if (set->names[k].find("平面図") != std::string::npos)
+      for (const Item& item : set->sheets[k].items) EXPECT_FALSE(item.kind == Item::Kind::Text && item.text == "矩計図") << set->names[k];
   // The list names it with its scale.
   bool listed = false;
   for (const Item& item : set->sheets[0].items) listed = listed || (item.kind == Item::Kind::Text && item.text == "矩計図");
@@ -254,6 +258,22 @@ TEST_F(Kanabakari, TheWallsAskedForAreKeptWithTheProject) {
   EXPECT_NE((*row(drawings[0].table, "屋根勾配"))[3].find("妻側"), std::string::npos);
   // The north wall has no window: cut clear of the partition at x = 3640 (not at its middle).
   EXPECT_GT(std::abs(set["kanabakari"]["cuts"][1]["point"][0].get<double>() - 3640.0), 300.0);
+
+  // Where they are cut is on the plans of the storeys they go through: the name of each once, nothing in its way.
+  {
+    const auto sheets = sbr::doc::drawingSet(modeler.document(), {});
+    ASSERT_TRUE(sheets) << sheets.error();
+    for (const char* plan : {"1FL 平面図", "2FL 平面図"}) {
+      const auto p = std::find(sheets->names.begin(), sheets->names.end(), std::string(plan));
+      ASSERT_NE(p, sheets->names.end()) << plan;
+      const auto& sheet = sheets->sheets[static_cast<std::size_t>(p - sheets->names.begin())];
+      dump(sheet, std::string("kanabakari_plan_") + plan[0]);
+      for (const char* name : {"矩計図 1", "矩計図 2"})
+        EXPECT_EQ(std::count_if(sheet.items.begin(), sheet.items.end(), [&](const Item& i) { return i.kind == Item::Kind::Text && i.text == name; }), 1)
+            << plan << " " << name;
+      for (const auto& f : sbr::draw::checkSheet(sheet)) ADD_FAILURE() << plan << ": " << f.kind << " " << f.text << " / " << f.other;
+    }
+  }
 
   // Saved and read again.
   const std::string file = (std::filesystem::path(::testing::TempDir()) / "kanabakari_walls.sbr").u8string();

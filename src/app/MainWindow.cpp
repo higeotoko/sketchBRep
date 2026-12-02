@@ -1246,6 +1246,9 @@ void MainWindow::buildUi() {
               refreshPanels();
             });
           });
+  connect(panel_, &PropertiesPanel::detailDrawingEdited, this, [this](const doc::ObjectId& id, bool on) {
+    QTimer::singleShot(0, this, [this, id, on] { setDetailDrawingOf(id, on); });  // A6-6 (docs/lanes/kanabakari.md)
+  });
   connect(panel_, &PropertiesPanel::ventilationCalcRequested, this, [this](const doc::ObjectId& id) {
     QTimer::singleShot(0, this, [this, id] { showVentilationCalcDialog(id); });  // A2-6 (docs/lanes/vent3.md)
   });

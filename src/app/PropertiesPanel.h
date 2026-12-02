@@ -96,6 +96,8 @@ class PropertiesPanel : public QWidget {
   void roomVentilationRouteEdited(const doc::ObjectId& id, const QString& route, double openM2, const QString& shinkabe,
                                   const QString& fireRoom);
   void ventilationCalcRequested(const doc::ObjectId& id);  // A2-6 (docs/lanes/vent3.md): 換気能力の計算の画面
+  // A6-6 (docs/lanes/kanabakari.md): the 矩計図 across this wall / the 展開図 of this room in the drawing set, or not.
+  void detailDrawingEdited(const doc::ObjectId& id, bool on);
   // docs/215: the insulation of the selected walls / slabs / roofs, and an opening's performance,
   // asked for in their dialogs.
   void insulationRequested();
