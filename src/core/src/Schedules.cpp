@@ -7182,6 +7182,20 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
         box.Get(x0, y0, z0, x1, y1, z1);
         bearing.push_back({gp_Pnt(x0, y0, 0), gp_Pnt(x1, y1, 0)});
       }
+      // Lane lshape (C2-5): an L's outer walls on interior grid lines (its notch's two sides) have their 軸組図 as the
+      // box's do: the sides of the frame's first_floor_outline (world mm, on its group).
+      for (const doc::Object& o : document.objects()) {
+        const auto it = o.attributes.find("first_floor_outline");
+        if (it == o.attributes.end()) continue;
+        const nlohmann::json points = nlohmann::json::parse(it->second, nullptr, false);
+        if (!points.is_array()) continue;
+        for (std::size_t n = 0; n < points.size(); ++n) {
+          const auto& a = points[n];
+          const auto& b = points[(n + 1) % points.size()];
+          if (!a.is_array() || !b.is_array() || a.size() < 2 || b.size() < 2) continue;
+          bearing.push_back({gp_Pnt(a[0].get<double>(), a[1].get<double>(), 0), gp_Pnt(b[0].get<double>(), b[1].get<double>(), 0)});
+        }
+      }
       const auto along = [&](const GridAxis& axis, int family) {
         const gp_Pnt on = (family == 0 ? gp_Pnt(axis.offset, 0, 0) : gp_Pnt(0, axis.offset, 0)).Transformed(w);
         const gp_Dir across = (family == 0 ? gp_Dir(1, 0, 0) : gp_Dir(0, 1, 0)).Transformed(w);

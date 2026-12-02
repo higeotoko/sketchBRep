@@ -4782,6 +4782,7 @@ const std::vector<CommandDef>& commands() {
        "Read get_construction_guide first. inputs: {x_bays:10,y_bays:8,module:910,storeys:2,roof:gable|shed, "
        "ridge_axis:x|y,roof_pitch:4 (sun),roof_angle (degrees instead),origin:[x,y,z],grid (existing id), "
        "second_floor:{x:[0,10],y:[0,8]} (zero-based grid indices),columns:[[i,j],...], "
+       "first_floor:{outline:[[0,0],[10,0],[10,4],[6,4],[6,8],[0,8]]} or {rectangles:[{x,y},...]} (an L or other plan of whole bays, one piece, no hole; second_floor a rectangle inside it, default the largest; the result's first_floor gives area_m2 and side_areas_m2 for check_wall_quantity), "
        "first_floor_system/second_floor_system:joist|joistless,floor_zones:[{storey, x:[i,j],y:[i,j],system}], "
        "floor_openings:[{storey:2,x:[2,4],y:[1,3]}] omits flooring/joists/beams inside grid-aligned apertures "
        "and adds missing boundary beams. Columns stay; support/joints/finished clear size unassessed. "

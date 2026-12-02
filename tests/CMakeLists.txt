@@ -36,6 +36,7 @@ add_executable(sbr_core_tests
   test_frame_rim_eave_runs.cpp
   test_frame_beam_supports.cpp
   test_frame_through_columns.cpp
+  test_frame_lshape.cpp
   test_foundation.cpp
   test_foundation_supports.cpp
   test_foundation_pads.cpp
@@ -231,6 +232,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_frame_beam_supports_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_frame_beam_supports COMMAND sbr_frame_beam_supports_gui_tests)
   set_tests_properties(gui_frame_beam_supports PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_frame_lshape_gui_tests test_frame_lshape_gui.cpp)  # C2-5 (docs/lanes/lshape.md)
+  set_target_properties(sbr_frame_lshape_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_frame_lshape_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_frame_lshape COMMAND sbr_frame_lshape_gui_tests)
+  set_tests_properties(gui_frame_lshape PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_rules_struct_gui_tests test_rules_struct_gui.cpp)  # A2-6 運転点 (docs/lanes/rules-struct.md)
   set_target_properties(sbr_rules_struct_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_rules_struct_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

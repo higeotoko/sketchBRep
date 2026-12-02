@@ -13,6 +13,7 @@
 #include <QTableWidget>
 #include <QHeaderView>
 #include <QScrollArea>
+#include <algorithm>
 #include <cmath>
 #include <nlohmann/json.hpp>
 
@@ -208,6 +209,82 @@ void MainWindow::showTimberFrameDialog() {
   int postIndex=floorPost->findData(QString::fromStdString(initialPost));
   if(postIndex<0) {floorPost->addItem(QString::fromStdString(initialPost),QString::fromStdString(initialPost));postIndex=floorPost->count()-1;}
   floorPost->setCurrentIndex(postIndex);form->addRow(tr("1階の床束"),floorPost);
+  // Lane lshape (C2-5): the first floor's plan, a rectangle or an L (the box with one corner left out, so many bays
+  // along X and along Y). The input first_floor is its outline (grid indices); one given by the AI in another form
+  // is kept as it is.
+  auto* shape = new QComboBox(settings);
+  shape->setObjectName(QStringLiteral("timberPlanShape"));
+  shape->addItem(tr("長方形"), QStringLiteral("rect"));
+  shape->addItem(tr("L 字（1 つの隅を欠く）"), QStringLiteral("l"));
+  auto* notchCorner = new QComboBox(settings);
+  notchCorner->setObjectName(QStringLiteral("timberNotchCorner"));
+  notchCorner->addItem(tr("X末尾・Y末尾の隅（右上）"), QStringLiteral("x1y1"));
+  notchCorner->addItem(tr("X先頭・Y末尾の隅（左上）"), QStringLiteral("x0y1"));
+  notchCorner->addItem(tr("X末尾・Y先頭の隅（右下）"), QStringLiteral("x1y0"));
+  notchCorner->addItem(tr("X先頭・Y先頭の隅（左下）"), QStringLiteral("x0y0"));
+  auto* notchX = new QSpinBox(settings);
+  notchX->setObjectName(QStringLiteral("timberNotchX"));
+  notchX->setRange(1, 39);
+  notchX->setValue(4);
+  auto* notchY = new QSpinBox(settings);
+  notchY->setObjectName(QStringLiteral("timberNotchY"));
+  notchY->setRange(1, 39);
+  notchY->setValue(4);
+  const json givenPlan = initial.value("first_floor", json());
+  if (givenPlan.is_object()) {
+    // An outline of six points that is its box with one corner left out: show it as that L.
+    bool shown = false;
+    const json outline = givenPlan.value("outline", json());
+    if (outline.is_array() && outline.size() == 6) {
+      int x0 = 1 << 20, x1 = -1, y0 = 1 << 20, y1 = -1;
+      for (const auto& p : outline) {
+        x0 = std::min(x0, p.at(0).get<int>()), x1 = std::max(x1, p.at(0).get<int>());
+        y0 = std::min(y0, p.at(1).get<int>()), y1 = std::max(y1, p.at(1).get<int>());
+      }
+      const auto has = [&](int i, int j) {
+        return std::any_of(outline.begin(), outline.end(), [&](const json& p) { return p.at(0) == i && p.at(1) == j; });
+      };
+      for (int c = 0; c < 4 && !shown; ++c) {
+        const bool hx = c == 0 || c == 2, hy = c == 0 || c == 1;  // x1y1, x0y1, x1y0, x0y0
+        const int cx = hx ? x1 : x0, cy = hy ? y1 : y0;
+        // Only an L across the whole grid (the dialog makes it so): another box stays as given.
+        const auto* g = grid.empty() ? nullptr : modeler_.gridSpec(grid);
+        const int nx = g ? static_cast<int>(g->x.size()) - 1 : x->value(),
+                  ny = g ? static_cast<int>(g->y.size()) - 1 : y->value();
+        if (has(cx, cy) || x0 != 0 || y0 != 0 || x1 != nx || y1 != ny) continue;
+        for (const auto& p : outline) {
+          const int i = p.at(0), j = p.at(1);
+          if (i != x0 && i != x1 && j != y0 && j != y1) {  // the inner corner (入隅)
+            shape->setCurrentIndex(1);
+            notchCorner->setCurrentIndex(c);
+            notchX->setValue(std::abs(cx - i));
+            notchY->setValue(std::abs(cy - j));
+            shown = true;
+          }
+        }
+      }
+    }
+    if (!shown) {
+      shape->addItem(tr("入力のまま（AI で指定した形）"), QStringLiteral("keep"));
+      shape->setCurrentIndex(shape->count() - 1);
+    }
+  }
+  form->addRow(tr("1階の平面"), shape);
+  auto* notchRow = new QWidget(settings);
+  auto* notchLayout = new QHBoxLayout(notchRow);
+  notchLayout->setContentsMargins(0, 0, 0, 0);
+  notchLayout->addWidget(notchCorner);
+  notchLayout->addWidget(new QLabel(tr("X"), notchRow));
+  notchLayout->addWidget(notchX);
+  notchLayout->addWidget(new QLabel(tr("Y"), notchRow));
+  notchLayout->addWidget(notchY);
+  notchLayout->addWidget(new QLabel(tr("マス"), notchRow));
+  notchRow->setToolTip(tr("L 字の欠く隅と、欠く大きさ（通り芯のマスの数）。2階の範囲を指定しない時は、1階の中の一番大きい"
+                          "長方形が2階になります。下屋の屋根は区域ごとの片流れの概略形です"));
+  form->addRow(tr("欠く隅と大きさ"), notchRow);
+  auto syncShape = [=] { notchRow->setEnabled(shape->currentData().toString() == QStringLiteral("l")); };
+  QObject::connect(shape, qOverload<int>(&QComboBox::currentIndexChanged), notchRow, syncShape);
+  syncShape();
   auto* range = new QCheckBox(tr("2階の範囲を通り芯の番号で指定（先頭は0）"));
   range->setObjectName(QStringLiteral("timberSecondFloorRange"));
   form->addRow(range);
@@ -428,6 +505,29 @@ void MainWindow::showTimberFrameDialog() {
                               {"y", {limits[2]->value(), limits[3]->value()}}};
   else if (replacing->isChecked())
     inputs["second_floor"] = nullptr;
+  // Lane lshape: the L as its outline through the grid's points, counter-clockwise from X先頭・Y先頭.
+  const QString planShape = shape->currentData().toString();
+  if (planShape == QStringLiteral("l")) {
+    const auto* g = useGrid->isChecked() ? modeler_.gridSpec(grid) : nullptr;
+    const int nx = g ? static_cast<int>(g->x.size()) - 1 : x->value(),
+              ny = g ? static_cast<int>(g->y.size()) - 1 : y->value();
+    const int a = notchX->value(), b = notchY->value();
+    const QString c = notchCorner->currentData().toString();
+    json outline;
+    if (c == QStringLiteral("x1y1"))
+      outline = {{0, 0}, {nx, 0}, {nx, ny - b}, {nx - a, ny - b}, {nx - a, ny}, {0, ny}};
+    else if (c == QStringLiteral("x0y1"))
+      outline = {{0, 0}, {nx, 0}, {nx, ny}, {a, ny}, {a, ny - b}, {0, ny - b}};
+    else if (c == QStringLiteral("x1y0"))
+      outline = {{0, 0}, {nx - a, 0}, {nx - a, b}, {nx, b}, {nx, ny}, {0, ny}};
+    else
+      outline = {{a, 0}, {nx, 0}, {nx, ny}, {0, ny}, {0, b}, {a, b}};
+    inputs["first_floor"] = {{"outline", outline}};
+  } else if (planShape == QStringLiteral("keep")) {
+    inputs["first_floor"] = givenPlan;
+  } else if (replacing->isChecked()) {
+    inputs["first_floor"] = nullptr;
+  }
   if (replacing->isChecked() &&
       (!initial.contains("roof_angle") || std::abs(slope->value() - initialPitch) > 1e-9))
     inputs["roof_angle"] = nullptr;
