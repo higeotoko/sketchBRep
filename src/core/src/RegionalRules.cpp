@@ -1,0 +1,362 @@
+// docs/lanes/rules-fire.md (A2-4・A4-4). See RegionalRules.h.
+#include "sbr/doc/RegionalRules.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <limits>
+#include <map>
+#include <set>
+
+#include <Bnd_Box.hxx>
+
+#include "sbr/doc/Basement.h"
+#include "sbr/doc/Document.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/Region.h"
+
+namespace sbr::doc {
+namespace {
+
+// The national values (総務省令第138号 第7条 第2号・第3号, e-Gov 2026-12-02); a region's data may give its own.
+constexpr double kCeilingFromWallM = 0.6;
+constexpr double kFromAirOutletM = 1.5;
+constexpr double kStairReachMm = 900.0;  // decided here: the 上端 is the stair's plan and 900 mm round it
+
+constexpr const char* kNationalBasis =
+    "消防法施行令 第5条の7・住宅用防災機器の設置及び維持に関する条例の制定に関する基準を定める省令（平成16年総務省令第138号）"
+    "第4条・第7条（e-Gov 法令 API、2026-12-02 に読んだ現行）";
+
+std::string metres(double mm) {
+  char b[32];
+  std::snprintf(b, sizeof b, "%.2f", mm / 1000.0);
+  return b;
+}
+
+struct Storey {
+  std::string id, name;
+  double elevation = 0;
+  bool basement = false;
+};
+
+std::vector<Storey> storeysOf(const Document& document) {
+  std::vector<Storey> out;
+  for (const FloorLevel& l : document.settings().levels)
+    if (l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0)
+      out.push_back({l.id, l.name, l.elevation, l.basement == "yes"});
+  std::sort(out.begin(), out.end(), [](const Storey& a, const Storey& b) { return a.elevation < b.elevation; });
+  return out;
+}
+
+// The storey a height is on: the highest whose floor is at or under it (-1: under every one).
+int storeyAt(const std::vector<Storey>& storeys, double z) {
+  int at = -1;
+  for (int i = 0; i < static_cast<int>(storeys.size()); ++i)
+    if (storeys[i].elevation <= z + 1.0) at = i;
+  return at;
+}
+
+bool inside(const std::vector<gp_Pnt>& poly, double x, double y) {
+  bool in = false;
+  for (size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++) {
+    const double xi = poly[i].X(), yi = poly[i].Y(), xj = poly[j].X(), yj = poly[j].Y();
+    if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) in = !in;
+  }
+  return in;
+}
+
+double toEdges(const std::vector<gp_Pnt>& poly, double x, double y) {
+  double best = std::numeric_limits<double>::max();
+  for (size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++) {
+    const double ax = poly[j].X(), ay = poly[j].Y(), bx = poly[i].X(), by = poly[i].Y();
+    const double dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
+    double t = len > 0 ? ((x - ax) * dx + (y - ay) * dy) / len : 0.0;
+    t = std::clamp(t, 0.0, 1.0);
+    best = std::min(best, std::hypot(x - (ax + t * dx), y - (ay + t * dy)));
+  }
+  return best;
+}
+
+bool has(const std::string& text, const char* word) { return text.find(word) != std::string::npos; }
+
+}  // namespace
+
+HomeFireAlarms homeFireAlarms(const Document& document) {
+  HomeFireAlarms out;
+  const auto storeys = storeysOf(document);
+  const Region* region = regionOf(document);
+  const RegionHomeFireAlarms* local =
+      region && !region->homeFireAlarms.source.url.empty() ? &region->homeFireAlarms : nullptr;
+  const double fromWallMm = 1000.0 * (local && local->ceilingFromWallM > 0 ? local->ceilingFromWallM : kCeilingFromWallM);
+  const double fromOutletMm = 1000.0 * (local && local->fromAirOutletM > 0 ? local->fromAirOutletM : kFromAirOutletM);
+
+  // The 避難階: the lowest storey not marked a basement (a storey with a door straight to the ground, 令13条1号).
+  int evacuation = -1;
+  for (int i = 0; i < static_cast<int>(storeys.size()) && evacuation < 0; ++i)
+    if (!storeys[i].basement) evacuation = i;
+  if (evacuation >= 0)
+    out.notes.push_back("避難階は " + storeys[evacuation].name +
+                        " としました（地階でない一番下の階。直接地上へ通ずる出入口が別の階にある時は、要る所が変わります）。");
+
+  struct Alarm {
+    Modeler::DeviceInfo info;
+    int storey = -1;
+  };
+  std::vector<Alarm> alarms;
+  std::vector<Modeler::DeviceInfo> outlets;
+  for (const auto& d : Modeler::devicesIn(document)) {
+    if (d.kind == "smoke_detector" || d.kind == "heat_detector") {
+      alarms.push_back({d, storeyAt(storeys, d.position.Z())});
+      (d.kind == "smoke_detector" ? out.smoke : out.heat) += 1;
+    } else if (d.kind == "supply_vent") {
+      outlets.push_back(d);
+    }
+  }
+
+  // The rooms: their outline (内法 where known) and kind.
+  std::map<ObjectId, RoomRow> rows;
+  for (const RoomRow& r : roomSchedule(document).rows) rows[r.id] = r;
+  std::set<ObjectId> cooking;
+  for (const VentilationPathRow& v : ventilationPaths(document))
+    if (v.cooking) cooking.insert(v.room);
+  struct Room {
+    RoomInfo info;
+    std::string kind;
+    int storey = -1;
+    bool habitable = false;
+  };
+  std::vector<Room> rooms;
+  for (const RoomInfo& r : Modeler::roomsIn(document)) {
+    if (!r.closed) continue;
+    Room room{r, {}, storeyAt(storeys, r.at.Z()), false};
+    if (const auto it = rows.find(r.id); it != rows.end()) room.kind = it->second.kind;
+    const RoomKind* k = findRoomKind(room.kind);
+    room.habitable = k && k->habitable;
+    rooms.push_back(room);
+  }
+  const auto outline = [](const Room& r) -> const std::vector<gp_Pnt>& { return r.info.innerKnown && r.info.inner.size() >= 3 ? r.info.inner : r.info.centre; };
+  const auto label = [&](const Room& r) {
+    return (r.storey >= 0 ? storeys[r.storey].name + " " : std::string()) + r.info.name;
+  };
+  const auto count = [&](HomeFireAlarmPlace& p, const auto& isIn) {
+    for (const Alarm& a : alarms)
+      if (isIn(a)) (a.info.kind == "smoke_detector" ? p.smoke : p.heat) += 1;
+  };
+
+  // 令第5条の7第1項第1号イ: each room slept in (the room kind 寝室・個室).
+  std::set<int> bedroomStoreys;
+  for (const Room& r : rooms) {
+    if (r.kind != "bedroom") continue;
+    if (r.storey >= 0) bedroomStoreys.insert(r.storey);
+    HomeFireAlarmPlace p{label(r), "消防法施行令 第5条の7第1項第1号イ（就寝の用に供する居室）", r.info.id};
+    const auto& poly = outline(r);
+    count(p, [&](const Alarm& a) { return a.storey == r.storey && poly.size() >= 3 && inside(poly, a.info.position.X(), a.info.position.Y()); });
+    if (p.smoke > 0) p.state = "参考値内";
+    else if (p.heat > 0) p.state = "要確認", p.note = "熱式だけ。就寝の居室は光電式（煙式）です";
+    else p.state = "要確認", p.note = "感知器がありません";
+    out.places.push_back(p);
+  }
+
+  // The stairs: their top and foot storeys and plan.
+  struct Stair {
+    ObjectId id;
+    std::string name;
+    int foot = -1, top = -1;
+    Bnd_Box box;
+  };
+  std::vector<Stair> stairs;
+  for (const Object& o : document.objects()) {
+    const auto k = o.attributes.find("kind");
+    if (k == o.attributes.end() || k->second != "stair") continue;
+    const auto spec = stairInWorld(document, o);
+    if (!spec) continue;
+    stairs.push_back({o.id, o.name, storeyAt(storeys, spec->base), storeyAt(storeys, spec->base + spec->rise), document.worldBounds(o)});
+  }
+  const auto stairTop = [&](int storey, const std::string& basis) {
+    bool any = false;
+    for (const Stair& s : stairs) {
+      if (s.top != storey || s.foot >= storey || s.box.IsVoid()) continue;
+      any = true;
+      double x0, y0, z0, x1, y1, z1;
+      s.box.Get(x0, y0, z0, x1, y1, z1);
+      HomeFireAlarmPlace p{storeys[storey].name + " 階段の上端（" + s.name + "）", basis, s.id};
+      count(p, [&](const Alarm& a) {
+        const double x = a.info.position.X(), y = a.info.position.Y();
+        return a.storey == storey && x >= x0 - kStairReachMm && x <= x1 + kStairReachMm && y >= y0 - kStairReachMm &&
+               y <= y1 + kStairReachMm;
+      });
+      if (p.smoke > 0) p.state = "参考値内";
+      else if (p.heat > 0) p.state = "要確認", p.note = "熱式だけ。階段は光電式（煙式）です";
+      else p.state = "要確認", p.note = "階段の上端（上の階の、階段とそのまわり 0.9 m の範囲）に感知器がありません";
+      out.places.push_back(p);
+    }
+    if (!any)
+      out.notes.push_back(storeys[storey].name + " から直下階へ下りる階段（階段ツールの物）が無いので、階段の上端は見ていません（未評価）。");
+  };
+  // ロ: a storey with a bedroom, not the 避難階, above it: its stair down, at the top.
+  for (int s : bedroomStoreys)
+    if (evacuation >= 0 && s > evacuation) stairTop(s, "消防法施行令 第5条の7第1項第1号ロ・省令第7条第1号（階段の上端）");
+  // 省令第4条第2号: bedrooms on the 避難階 only: the top storey with a 居室, two or more up counting the 避難階 as one.
+  if (evacuation >= 0 && !bedroomStoreys.empty() && *bedroomStoreys.rbegin() == evacuation && *bedroomStoreys.begin() == evacuation) {
+    int topHabitable = -1;
+    for (const Room& r : rooms)
+      if (r.habitable && r.storey > topHabitable) topHabitable = r.storey;
+    if (topHabitable >= evacuation + 1) stairTop(topHabitable, "省令第138号 第4条第2号（寝室が避難階だけの時、居室のある最上階からの階段の上端）");
+  }
+  // 省令第4条第1号: a bedroom 3 or more storeys up (counting the 避難階 as one): only flagged.
+  for (int s : bedroomStoreys)
+    if (evacuation >= 0 && s >= evacuation + 2) {
+      out.notes.push_back("寝室が避難階から数えて 3 階以上にあるので、2 つ下の階の階段の下端（省令第138号 第4条第1号）も要ります。ここでは見ていません。");
+      break;
+    }
+  // 省令第4条第3号: a storey without any alarm needed so far with five rooms of 7 m2 or more: only flagged.
+  {
+    std::set<int> withPlaces = bedroomStoreys;
+    for (const auto& p : out.places)
+      for (const Stair& s : stairs)
+        if (s.id == p.target) withPlaces.insert(s.top);
+    std::map<int, int> big;
+    for (const Room& r : rooms)
+      if (r.habitable && r.info.centreArea >= 7.0e6) ++big[r.storey];
+    for (const auto& [s, n] : big)
+      if (n >= 5 && s >= 0 && !withPlaces.count(s))
+        out.notes.push_back(storeys[s].name + " は 7 ㎡以上の居室が " + std::to_string(n) +
+                            " 室あり、寝室・階段で感知器が付かない階です。廊下など（省令第138号 第4条第3号）に要ります。ここでは見ていません。");
+  }
+
+  // The region's own places (横浜市: 台所).
+  if (local) {
+    for (const RegionHomeFireAlarmPlace& extra : local->extraPlaces) {
+      if (extra.place != "kitchen") continue;
+      for (const Room& r : rooms) {
+        if (r.kind != "kitchen" && !cooking.count(r.info.id)) continue;
+        HomeFireAlarmPlace p{label(r) + "（台所）", local->source.citation.empty() ? local->source.title : local->source.citation, r.info.id};
+        p.basis = region->name + "　" + (local->source.citation.empty() ? local->source.title : local->source.citation) +
+                  (extra.article.empty() ? std::string() : "（" + extra.article + "）");
+        const auto& poly = outline(r);
+        count(p, [&](const Alarm& a) { return a.storey == r.storey && poly.size() >= 3 && inside(poly, a.info.position.X(), a.info.position.Y()); });
+        if (p.smoke > 0) p.state = "参考値内";
+        else if (p.heat > 0) p.state = "参考値内", p.note = "熱式（" + extra.fallbackNote + "）";
+        else p.state = "要確認", p.note = "感知器がありません（" + extra.kind + "）";
+        out.places.push_back(p);
+      }
+    }
+    if (!local->note.empty()) out.notes.push_back(region->name + "：" + local->note + "。");
+  } else {
+    out.notes.push_back((region ? region->name : std::string("この敷地の市町村")) +
+                        "の火災予防条例（台所などの上乗せ）は地域のデータに無く、未確認です。国の基準（寝室・階段）だけを見ています。");
+  }
+
+  // Where they are: 0.6 m from the room's walls (on a ceiling; on a wall 0.15–0.5 m below the ceiling), 1.5 m from an
+  // air outlet. Beams are not looked at.
+  for (const Alarm& a : alarms) {
+    std::string why;
+    for (const Room& r : rooms) {
+      const auto& poly = outline(r);
+      if (a.storey != r.storey || poly.size() < 3 || !inside(poly, a.info.position.X(), a.info.position.Y())) continue;
+      const double d = toEdges(poly, a.info.position.X(), a.info.position.Y());
+      if (d < fromWallMm)
+        why += label(r) + "：壁から " + metres(d) + " m（天井付けなら " + metres(fromWallMm) + " m 以上。壁付けなら天井から下へ 0.15〜0.5 m の位置）";
+    }
+    for (const auto& o : outlets) {
+      if (storeyAt(storeys, o.position.Z()) != a.storey) continue;
+      const double d = std::hypot(o.position.X() - a.info.position.X(), o.position.Y() - a.info.position.Y());
+      if (d < fromOutletMm) why += (why.empty() ? "" : "、") + std::string("給気口から ") + metres(d) + " m（" + metres(fromOutletMm) + " m 以上）";
+    }
+    if (!why.empty()) {
+      out.misplaced.push_back(a.info.id);
+      out.notes.push_back("感知器の位置：" + why + "。");
+    }
+  }
+  return out;
+}
+
+PermitCheck homeFireAlarmCheck(const Document& document) {
+  const HomeFireAlarms a = homeFireAlarms(document);
+  const Region* region = regionOf(document);
+  const bool local = region && !region->homeFireAlarms.source.url.empty();
+  std::vector<ObjectId> targets;
+  std::string list;
+  int short_ = 0;
+  for (const HomeFireAlarmPlace& p : a.places) {
+    list += "\n・" + p.what + "：煙式 " + std::to_string(p.smoke) + "・熱式 " + std::to_string(p.heat) + " → " + p.state +
+            (p.note.empty() ? std::string() : "（" + p.note + "）") + "［" + p.basis + "］";
+    if (p.state != "参考値内") {
+      ++short_;
+      targets.push_back(p.target);
+    }
+  }
+  for (const ObjectId& id : a.misplaced) targets.push_back(id);
+  std::string details;
+  if (a.smoke + a.heat == 0)
+    details = "住宅用防災機器（煙式・熱式の感知器）の位置がありません（place_device）。住宅では、平面図に位置及び種類を書きます"
+              "（消防法第9条の2、規則第1条の3 表1）。";
+  else
+    details = "煙式 " + std::to_string(a.smoke) + " 個、熱式 " + std::to_string(a.heat) + " 個を平面図に描きます。";
+  if (a.places.empty())
+    details += "\n要る所：寝室（室の種類「寝室・個室」）" + std::string(local ? "・台所" : "") +
+               "の室がまだありません。就寝に使う室は、室の種類を「寝室・個室」にします（寝ない書斎などは「その他の居室」に）。";
+  else
+    details += "\n要る所と置いた感知器（室の中・階段のまわりで数えた）：" + list;
+  for (const std::string& n : a.notes) details += "\n" + n;
+  details += "\n根拠：" + std::string(kNationalBasis) + "。";
+  if (local)
+    details += region->homeFireAlarms.source.title + "（" + region->homeFireAlarms.source.url + "、" +
+               region->homeFireAlarms.source.checkedOn + " に読んだ）。";
+  details += "\nスプリンクラー設備・自動火災報知設備の有効範囲の免除は見ていません。はりからの距離も見ていません。";
+
+  std::string state;
+  if (a.smoke + a.heat == 0) state = "未入力";
+  else if (a.places.empty() || short_ > 0 || !a.misplaced.empty() || !local) state = "要確認";
+  else state = "参考値内";
+  for (const std::string& n : a.notes)
+    if (n.find("ここでは見ていません") != std::string::npos || n.find("未評価") != std::string::npos) state = state == "参考値内" ? "要確認" : state;
+  return {kHomeFireAlarmItem, state, details, targets, state != "参考値内"};
+}
+
+BasementOrdinance basementOrdinance(const Document& document) {
+  BasementOrdinance out;
+  const Region* region = regionOf(document);
+  const auto outlineItems = projectOutline(document);
+  const std::string use = outlineItems.count("main_use") ? outlineItems.at("main_use") : std::string();
+  if (!region || region->basementGround.source.url.empty()) {
+    out.text = "法52条5項（地方公共団体が条例で地盤面を別に定める）：" +
+               (region ? region->name : std::string("この敷地の市町村")) + "の条例は地域のデータに無く、未確認です。";
+    const std::string kind = dwellingUseKind(use);
+    out.attention = kind == "老人ホーム等" || kind == "類する" || has(use, "共同住宅") || has(use, "長屋");
+    return out;
+  }
+  const RegionBasementGround& g = region->basementGround;
+  const std::string law = g.source.citation.empty() ? g.source.title : g.source.citation;
+  bool usesIt = false;
+  for (const std::string& w : g.uses) usesIt = usesIt || has(use, w.c_str());
+  const std::string kind = dwellingUseKind(use);
+  const bool similar = kind == "類する";
+  if (use.empty()) {
+    out.text = "法52条5項：" + law + "は、主要用途が未入力なので掛かるか決められません（共同住宅・長屋・老人ホーム等に掛かる）。";
+    out.attention = true;
+    return out;
+  }
+  if (!usesIt && !similar) {
+    out.text = "法52条5項：" + law + "は、共同住宅・長屋・老人ホーム・福祉ホームその他これらに類する用途でない建築物には掛かりません"
+               "（同条第4項第1号。一戸建ての住宅は対象外）。地盤面は法52条4項のまま。";
+    return out;
+  }
+  const std::string zone = siteHeightConditions(document).zone;
+  const bool inZone = std::find(g.zones.begin(), g.zones.end(), zone) != g.zones.end();
+  if (!zone.empty() && !inZone) {
+    out.text = "法52条5項：" + law + "の区域（住居系の用途地域と指定のない区域）の外です。ただし建築物が区域にまたがる時は、"
+               "全体が区域とみなされます（同条第2項）。";
+    out.attention = true;
+    return out;
+  }
+  out.applies = true;
+  out.attention = true;
+  out.text = "法52条5項：主要用途「" + use + "」" + (similar ? "（その他これらに類する用途か確かめる）" : "") + "には " + law +
+             (zone.empty() ? "が、用途地域が未入力ですが区域内なら掛かります。" : "が掛かります。") + g.note +
+             "。ここでは条例の地盤面（建築物ごとに 1 つ）で測っていません。「最も低い位置から 3 m の高さまでの平均」の出し方を確かめて、"
+             "地階の住宅等の判定をし直します（" + g.source.url + "、" + g.source.checkedOn + " に読んだ）。";
+  return out;
+}
+
+}  // namespace sbr::doc

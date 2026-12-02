@@ -545,11 +545,16 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
     }
     // docs/367 (U2): the devices' rows put the device tool in hand, with their kind.
     if (stage == 3 && (c.item == "住宅用防災機器" || c.item == "給気口・排気機の位置" || c.item == "火を使用する設備器具")) {
-      const QString kind = c.item == "住宅用防災機器"       ? QStringLiteral("smoke_detector")
-                           : c.item == "給気口・排気機の位置" ? QStringLiteral("supply_vent")
-                                                                : QStringLiteral("cooking_appliance");
+      QString kind = c.item == "住宅用防災機器"       ? QStringLiteral("smoke_detector")
+                     : c.item == "給気口・排気機の位置" ? QStringLiteral("supply_vent")
+                                                          : QStringLiteral("cooking_appliance");
+      // docs/lanes/rules-fire.md: the alarms' row also selects the rooms and stairs still short of one.
+      const bool short_ = c.item == "住宅用防災機器" && !c.targets.empty();
+      if (short_)
+        for (const auto& t : c.targets) kind += QLatin1Char('\n') + QString::fromStdString(t);
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
-                       translated("機器を置く"), Action::Device, c.attention, kind});
+                       short_ ? translated("足りない所を選んで機器を置く") : translated("機器を置く"), Action::Device, c.attention,
+                       kind});
       continue;
     }
     // docs/371 (U2): stage 11's line per stage and stage 12's held output and marks show the stage

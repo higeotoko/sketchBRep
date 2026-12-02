@@ -17,6 +17,7 @@
 #include "MainWindow.h"
 #include "sbr/doc/Basement.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RegionalRules.h"  // docs/lanes/rules-fire.md
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::app {
@@ -141,7 +142,8 @@ void MainWindow::showBasementDialog() {
       if (under) lines += (lines.isEmpty() ? QString() : QStringLiteral("\n")) + q(doc::basementNumbers(r.level, r.ceiling, j));
     }
     table->resizeColumnsToContents();
-    details->setText(lines.isEmpty() ? tr("床が地盤面より下にある階はありません。") : lines);
+    details->setText((lines.isEmpty() ? tr("床が地盤面より下にある階はありません。") : lines) + QStringLiteral("\n") +
+                     q(doc::basementOrdinance(document).text));  // docs/lanes/rules-fire.md (A4-4)
     const auto unmarked = doc::unmarkedBasementDwellings(document);
     mark->setText(tr("地階で天井が地盤面から 1 m 以下の住宅等の室 %1 室に「地階の住宅等」を付ける").arg(unmarked.size()));
     mark->setEnabled(!unmarked.empty());

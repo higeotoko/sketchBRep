@@ -324,6 +324,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     auto* method = new QComboBox;
     method->addItem(tr("準不燃材料以上（令128条の5第1項第2号イ）"), QString());
     method->addItem(tr("告示225号の組合せ（一戸建ての住宅）"), QStringLiteral("notice225"));
+    method->addItem(tr("告示251号 第四号（スプリンクラー設備等＋排煙設備。資料が要る）"), QStringLiteral("notice251_4"));
     const auto k = fireBefore.kitchens.find(v.room);
     if (k != fireBefore.kitchens.end()) method->setCurrentIndex(std::max(0, method->findData(q(k->second.method))));
     kitchens->setCellWidget(row, 1, method);

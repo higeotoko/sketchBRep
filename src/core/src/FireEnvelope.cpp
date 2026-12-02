@@ -158,10 +158,13 @@ std::string fireEnvelopeProblem(const FireEnvelope& e) {
     return "防火の仕様の資料（仕様書・認定書の名前など）が要ります";
   for (const auto& [room, k] : e.kitchens) {
     if (room.empty()) return "台所の内装：室の id が要ります";
-    if (!k.method.empty() && k.method != "standard" && k.method != "notice225")
-      return "台所の内装の方法は standard（準不燃材料）か notice225（告示225号）です";
+    if (!k.method.empty() && k.method != "standard" && k.method != "notice225" && k.method != "notice251_4")
+      return "台所の内装の方法は standard（準不燃材料）・notice225（告示225号）・notice251_4（告示251号 第四号）のどれかです";
     if (!oneLine(k.stoveZone)) return "こんろまわりの仕上げは1行、100 字までです";
     if (k.method != "notice225" && !k.stoveZone.empty()) return "こんろまわりの仕上げは、告示225号を選んだ時だけ入れます";
+    // docs/lanes/rules-fire.md: 告示251号 第四号 rests on equipment the model does not hold: its papers are needed.
+    if (k.method == "notice251_4" && e.source.empty())
+      return "告示251号 第四号を選んだので、資料（スプリンクラー設備等と排煙設備の図・仕様書など）が要ります";
   }
   return {};
 }
@@ -214,7 +217,7 @@ PermitCheck interiorFireCheck(const Document& document) {
   std::vector<ObjectId> ids;
   std::string list;
   std::string worst = "参考値内";
-  bool used225 = false;
+  bool used225 = false, used251 = false;
   const auto raise = [&](const std::string& state) {
     if (severity(state) > severity(worst)) worst = state;
   };
@@ -227,6 +230,16 @@ PermitCheck interiorFireCheck(const Document& document) {
     const auto k = envelope.kitchens.find(v.room);
     const bool notice225 = k != envelope.kitchens.end() && k->second.method == "notice225";
     used225 = used225 || notice225;
+    // 告示251号 第四号: the walls and ceiling are out of 令128条の5 (第7項); whether the sprinklers and the 排煙設備
+    // meet it the model cannot tell, so never a pass (要確認).
+    if (k != envelope.kitchens.end() && k->second.method == "notice251_4") {
+      used251 = true;
+      list += "\n・" + v.level + " " + v.name +
+              "（告示251号 第四号）：壁・天井の内装の制限は掛かりません。スプリンクラー設備等と令第126条の3の排煙設備を、図と仕様で確かめる"
+              "　→ 要確認";
+      raise("要確認");
+      continue;
+    }
     std::string line = "\n・" + v.level + " " + v.name + (notice225 ? "（告示225号の組合せ）" : "（準不燃材料以上）") + "：";
     std::string state = "参考値内";
     const auto part = [&](const char* what, const std::string& finish) {
@@ -275,8 +288,13 @@ PermitCheck interiorFireCheck(const Document& document) {
                "加熱部の中心から水平 25 cm・上 80 cm の範囲は特定不燃材料（平成12年告示第1400号 第1〜8・10・12〜17号の材料。大臣認定の不燃材料は不可）で、"
                "その範囲に壁・天井が入る時は間柱・下地も特定不燃材料。水平 80 cm・上 235 cm の範囲は特定不燃材料（間柱・下地が特定不燃材料でない時は"
                "せっこうボード12.5以上などの仕上げ）、それ以外は難燃材料等。範囲と機器の発熱量は図と機器の資料で確かめます。";
-  details += "\n特定主要構造部を耐火構造とした建築物の除外は見ていません。第7項（煙・ガスの降下が生じない部分、国土交通大臣の定め）の告示は"
-             "本文を読めていないので扱っていません（e-Gov 2026-12-02 確認）。";
+  details += "\n特定主要構造部を耐火構造とした建築物の除外は見ていません。"
+             "\n令第128条の5第7項（令和2年国交省告示第251号）：内装の制限を受ける調理室等は、同告示の第一号〜第三号では外れません。"
+             "第四号（スプリンクラー設備等と、令第126条の3の排煙設備を設けた部分）だけが外れます。第四号は、室ごとに「告示251号 第四号」を"
+             "選んだ時だけ扱い、要確認にします（設備はモデルから分かりません）。";
+  if (used251) details += "\n資料：" + envelope.source;
+  details += "\n根拠：告示251号（令和2年3月6日公布・4月1日施行、国交省の条文 PDF https://www.mlit.go.jp/common/001339925.pdf、"
+             "2026-12-02 に読んだ。その後の改正は確かめていない）、令第128条の4・第128条の5（e-Gov、2026-12-02）。";
   return {item, worst, details, ids, worst != "参考値内"};
 }
 

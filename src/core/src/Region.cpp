@@ -108,6 +108,33 @@ Region parse(const char* const* parts, unsigned count) {
   }
   if (j.contains("building_ordinance")) r.buildingOrdinance = sourceOf(j.at("building_ordinance").value("source", json()));
   for (const auto& link : j.value("links", json::array())) r.links.push_back(sourceOf(link));
+  // docs/lanes/rules-fire.md
+  if (j.contains("home_fire_alarms")) {
+    const json& h = j.at("home_fire_alarms");
+    r.homeFireAlarms.source = sourceOf(h.value("source", json()));
+    for (const auto& p : h.value("extra_places", json::array()))
+      r.homeFireAlarms.extraPlaces.push_back({p.value("place", std::string()), p.value("article", std::string()),
+                                              p.value("kind", std::string()), p.value("fallback_kind", std::string()),
+                                              p.value("fallback_note", std::string())});
+    const json pos = h.value("position", json::object());
+    r.homeFireAlarms.ceilingFromWallM = pos.value("ceiling_from_wall_or_beam_m", 0.0);
+    if (pos.contains("wall_below_ceiling_m") && pos.at("wall_below_ceiling_m").size() == 2) {
+      r.homeFireAlarms.wallBelowCeilingMinM = pos.at("wall_below_ceiling_m")[0].get<double>();
+      r.homeFireAlarms.wallBelowCeilingMaxM = pos.at("wall_below_ceiling_m")[1].get<double>();
+    }
+    r.homeFireAlarms.fromAirOutletM = pos.value("from_air_outlet_m", 0.0);
+    r.homeFireAlarms.note = h.value("note", std::string());
+  }
+  if (j.contains("basement_ground")) {
+    const json& b = j.at("basement_ground");
+    r.basementGround.source = sourceOf(b.value("source", json()));
+    r.basementGround.handling = sourceOf(b.value("handling_source", json()));
+    r.basementGround.zones = b.value("zones", std::vector<std::string>());
+    r.basementGround.uses = b.value("uses", std::vector<std::string>());
+    r.basementGround.rule = b.value("rule", std::string());
+    r.basementGround.lowestBandM = b.value("lowest_band_m", 0.0);
+    r.basementGround.note = b.value("note", std::string());
+  }
   return r;
 }
 

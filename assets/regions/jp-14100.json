@@ -197,6 +197,41 @@
       {"form": "様式1-2", "group": "６ 省エネ適判等", "kind": "省エネ適判", "check": "energy_review"}
     ]
   },
+  "home_fire_alarms": {
+    "source": {
+      "title": "横浜市火災予防条例 第35条の3〜第35条の5（住宅用防災警報器）",
+      "url": "https://cgi.city.yokohama.lg.jp/somu/reiki/reiki_honbun/g202RG00001081.html",
+      "checked_on": "2026-12-02",
+      "record": "docs/lanes/rules-fire.md・docs/research/yokohama_home_fire_alarms.md",
+      "citation": "横浜市火災予防条例 第35条の3"
+    },
+    "extra_places": [
+      {"place": "kitchen", "article": "第35条の3第1項第6号", "kind": "光電式",
+       "fallback_kind": "定温式", "fallback_note": "光電式住宅用防災警報器を設置することが適当でないと認められる場合は、定温式（第4項）"}
+    ],
+    "position": {"ceiling_from_wall_or_beam_m": 0.6, "wall_below_ceiling_m": [0.15, 0.5], "from_air_outlet_m": 1.5},
+    "note": "就寝の用に供する居室と階段（第1項第1号〜第5号）は国の基準（消防法施行令 第5条の7・総務省令第138号 第4条）と同じ。台所（第6号）は横浜市の上乗せ。スプリンクラー設備・自動火災報知設備などの有効範囲は付けなくてよい（第35条の5）"
+  },
+  "basement_ground": {
+    "source": {
+      "title": "横浜市建築基準条例 第4条の5（住宅等の地下室の容積率不算入制度に係る地盤面の指定、法第52条第5項）",
+      "url": "https://cgi.city.yokohama.lg.jp/somu/reiki/reiki_honbun/g202RG00000906.html",
+      "checked_on": "2026-12-02",
+      "record": "docs/lanes/rules-fire.md・docs/research/yokohama_basement_ground.md",
+      "citation": "横浜市建築基準条例 第4条の5"
+    },
+    "handling_source": {
+      "title": "横浜市建築基準法取扱基準集（令和8年4月版）5-1 法第52条第4項及び第5項の取扱い",
+      "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kisoku/toriatsukai.files/00_zenpen.pdf",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/yokohama_basement_ground.md"
+    },
+    "zones": ["low_1", "low_2", "mid_high_1", "mid_high_2", "residential_1", "residential_2", "quasi_residential", "none"],
+    "uses": ["共同住宅", "長屋", "老人ホーム", "福祉ホーム"],
+    "rule": "lowest_plus_3m",
+    "lowest_band_m": 3.0,
+    "note": "第3項：周囲の地面と接する位置の高低差が3 mを超える建築物は、最も低い位置から3 mの高さまでの平均の高さの水平面、3 m以下は接する位置の平均の高さの水平面（建築物ごとに1つ）。第2項：区域とそれ以外にわたる建築物は全体を区域とみなす。第4項第1号：共同住宅・長屋・老人ホーム・福祉ホームその他これらに類する用途に供しない場合は適用しない（一戸建ての住宅は掛からない）。第2号：住戸・住室の増加を伴わない増築で市長の許可がある時も適用しない"
+  },
   "building_ordinance": {
     "source": {
       "title": "横浜市建築基準条例",

@@ -76,6 +76,7 @@ add_executable(sbr_core_tests
   test_ventilation_basis.cpp
   test_ventilation_vent2.cpp
   test_fire_lane.cpp
+  test_rules_fire.cpp
   test_ventilation_calc.cpp
   test_energy_shading_rooms.cpp
   test_example_f.cpp
@@ -189,6 +190,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_fire_lane_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_fire_lane COMMAND sbr_fire_lane_gui_tests)
   set_tests_properties(gui_fire_lane PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_rules_fire_gui_tests test_rules_fire_gui.cpp)  # A7-1, A2-4 (docs/lanes/rules-fire.md)
+  set_target_properties(sbr_rules_fire_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_rules_fire_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_rules_fire COMMAND sbr_rules_fire_gui_tests)
+  set_tests_properties(gui_rules_fire PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_basement_gui_tests test_basement_gui.cpp)  # A4-4 (docs/lanes/basement.md)
   set_target_properties(sbr_basement_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_basement_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

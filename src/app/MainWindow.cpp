@@ -8202,7 +8202,17 @@ void MainWindow::showPermitWorkflow() {
       case Action::FireCompartment: showFireCompartmentReview(); break;
       case Action::Equipment: trigger("equipmentAction"); break;      // docs/226
       case Action::StructureInputs: showStructureInputsDialog(target.toInt()); break;  // docs/367
-      case Action::Device: chooseDevice(target.toStdString()); break;               // docs/367
+      case Action::Device: {  // docs/367; docs/lanes/rules-fire.md: "kind\nid…" also selects the places still short
+        QStringList parts = target.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        const std::string kind = parts.isEmpty() ? std::string() : parts.takeFirst().toStdString();
+        chooseDevice(kind);
+        if (!parts.isEmpty()) {  // after the tool is in hand, so the places stay selected
+          std::vector<doc::ObjectId> ids;
+          for (const QString& id : parts) ids.push_back(id.toStdString());
+          setSelection(ids);
+        }
+        break;
+      }
       case Action::SavedRoad:
         setSelection({});
         [[fallthrough]];

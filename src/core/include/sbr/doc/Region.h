@@ -34,8 +34,33 @@ struct RegionHeightDistrict {
 struct RegionIntakeRow {
   std::string form, group, kind, need, note, check;
 };
+// docs/lanes/rules-fire.md (A2-4): the region's fire prevention ordinance (火災予防条例) on 住宅用防災警報器: the places
+// it adds to the national ones (消防法施行令 第5条の7・総務省令第138号, kept in the code) and where on a ceiling or a
+// wall they go. `source.url` empty: the region's ordinance is not in the data.
+struct RegionHomeFireAlarmPlace {
+  std::string place;  // "kitchen" (the room kinds of roomKinds())
+  std::string article, kind, fallbackKind, fallbackNote;
+};
+struct RegionHomeFireAlarms {
+  RegionSource source;
+  std::vector<RegionHomeFireAlarmPlace> extraPlaces;
+  double ceilingFromWallM = 0;  // 天井：壁又ははりから（以上）
+  double wallBelowCeilingMinM = 0, wallBelowCeilingMaxM = 0;
+  double fromAirOutletM = 0;  // 換気口等の空気吹出し口から（以上）
+  std::string note;
+};
+// docs/lanes/rules-fire.md (A4-4): the region's own 地盤面 for 法52条3項 (法52条5項の条例). `source.url` empty: none.
+struct RegionBasementGround {
+  RegionSource source, handling;
+  std::vector<std::string> zones;  // codes of the height zones (heightZoneChoices) it covers
+  std::vector<std::string> uses;   // words of the uses it covers (共同住宅・長屋・老人ホーム等)
+  std::string rule, note;
+  double lowestBandM = 0;
+};
 struct Region {
   std::string id, name;
+  RegionHomeFireAlarms homeFireAlarms;   // docs/lanes/rules-fire.md
+  RegionBasementGround basementGround;   // docs/lanes/rules-fire.md
   RegionSource feeSource;
   std::vector<RegionFeeBracket> confirmationFees;  // empty: the region's fees are not in the data
   RegionSource heightDistrictSource;
