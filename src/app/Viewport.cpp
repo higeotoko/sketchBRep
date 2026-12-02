@@ -59,6 +59,7 @@
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRep_Builder.hxx>
 #include <BRepAlgoAPI_Section.hxx>
 #include <Standard_Failure.hxx>
@@ -3448,7 +3449,10 @@ void Viewport::syncHiddenGridLines() {
     const doc::Object* o = document.find(id);
     const auto entry = entries_.find(id);
     if (!o || o->layer != "Grid" || entry == entries_.end() || entry->second.erased) continue;
-    for (TopExp_Explorer e(entry->second.canonicalWorld, TopAbs_EDGE); e.More(); e.Next()) {
+    // A copy: adding the document's own edges to a compound would mark them as used (their "free" flag), and the
+    // saved file would change.
+    const TopoDS_Shape copy = BRepBuilderAPI_Copy(entry->second.canonicalWorld).Shape();
+    for (TopExp_Explorer e(copy, TopAbs_EDGE); e.More(); e.Next()) {
       builder.Add(lines, e.Current());
       ++hiddenGridLineCount_;
     }
