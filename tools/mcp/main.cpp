@@ -210,10 +210,12 @@ int main(int argc, char** argv) {
       const auto request = nlohmann::json::parse(r, nullptr, false);
       const auto command = request.value("command", std::string());
       const bool listing = command == "describe";
-      // docs/409: the whole drawing set (every sheet laid out, and pictures for render) grows with the
-      // house; give it 15 minutes instead of the usual 2.
+      // docs/409: the commands that lay out the whole drawing set (every sheet, and pictures for render)
+      // grow with the house; give them 15 minutes instead of the usual 2. Example F: the intake review
+      // takes about 54 s headless and the set about 124 s in the app, past 120 s with the app's drawing.
       const bool wholeSet = command == "render_drawing_set" || command == "export_drawing_set" ||
-                            command == "check_drawing_set";
+                            command == "check_drawing_set" || command == "permit_intake_review" ||
+                            command == "drawing_labels";
       const std::string response = connection->send(r, !listing, wholeSet ? 900000 : 120000);
       const auto parsed = nlohmann::json::parse(response, nullptr, false);
       if (request.value("command", std::string()) == "describe" && !parsed.value("ok", false)) {
