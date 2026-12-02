@@ -106,7 +106,8 @@
 
 ### レーンの CI
 
-- （push の後に追記）
+- run 46792375145（`lane/firedraw`、コミット 0d8d1c2 の push）：linux **success**（ctest 1058 本中 1058 成功、`gui_fire_draw_lane` を含む。
+  windows は skipped、いつもどおり）。
 
 ### Windows 実機確認（人の操作）
 
