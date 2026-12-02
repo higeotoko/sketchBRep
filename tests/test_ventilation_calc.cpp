@@ -179,9 +179,10 @@ TEST_F(VentilationCalc, AFanWithoutADuctByItsAirflowAtZeroPascal) {
   fan.erase("pq_source");
   ok("set_ventilation_calc", {{"id", living}, {"fans", {fan}}});
   EXPECT_EQ(unit()["fans"][0]["state"], "未評価");
-  // A wall fan with losses is refused; nothing changes.
+  // A wall fan with a bend is refused (建研 付録 B.2: its wall pipe and outdoor terminal only; docs/lanes/rules-struct);
+  // nothing changes.
   const auto steps = modeler.history().undoCount();
-  fan["losses"] = {{{"kind", "straight"}, {"count", 1}, {"unit_pa", 1}}};
+  fan["losses"] = {{{"kind", "bend"}, {"count", 1}, {"unit_pa", 1}}};
   EXPECT_FALSE(call("set_ventilation_calc", {{"id", living}, {"fans", {fan}}}).value("ok", true));
   EXPECT_EQ(modeler.history().undoCount(), steps);
 }

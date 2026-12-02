@@ -48,9 +48,20 @@ struct JointTableFrame {
 };
 std::optional<int> jointTableIndex(const JointTableFrame& frame, bool table1, bool corner, bool upperCorner, std::string& why);
 const char* jointTableMark(int index);
-// The kind of a non-brace wall specification: its `joint_table` ("lath", "board" = 構造用合板等, "none") or, without it,
-// from the name (構造用合板・パーティクルボード・構造用パネル, 木ずり); nothing when it cannot be told.
-std::optional<JointTableFrame::Kind> jointTableKindOfSpec(const std::string& name, const std::string& given);
+// The kind of a non-brace wall specification (docs/lanes/rules-struct): 表一・表二's 「構造用合板等」 row is the walls of
+// 告示1100号 別表第二 (四)項・(五)項 (N50/NZ50, 15 cm 以下, 倍率 2.5; 告示1460号's words 「別表第一(四)項又は(五)項」 since
+// 平30告示490号, the table renamed 別表第二 by 令6告示447号). Decided by the entry's `joint_table` ("lath", "board",
+// "none": a person's choice, kept), else its `table2_item` (the 別表第二 item) with its ratio, else its name
+// (構造用合板・パーティクルボード・構造用パネル・構造用MDF) with ratio 2.5, or 木ずり. `outside`: a 面材 the tables have no
+// row for (another item, or a ratio other than 2.5): the table way cannot be used for it (N値計算による). Nothing and
+// not outside: not evaluated, with why.
+struct JointTableSpec {
+  std::optional<JointTableFrame::Kind> kind;
+  bool outside = false;
+  std::string item;  // "4" / "5" when known
+  std::string why;   // why not decided / outside; or a note beside a decided kind
+};
+JointTableSpec jointTableSpec(const std::string& name, const std::string& given, double ratio, const std::string& table2Item);
 // A column row of columnNValues: its table_way as a short cell (表一(ろ), 使えない（3.2 m 超）, 未評価); and the whole report's
 // table way in a sentence (the marks' counts, the columns it cannot be used for).
 std::string jointTableCell(const std::string& columnJson);

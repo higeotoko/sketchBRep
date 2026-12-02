@@ -15,7 +15,9 @@
 // - a ducted fan: the losses of its longest way at the fan's design airflow (直管部: length × loss per metre; 局部: bends,
 //   terminals; 諸機器その他: count × loss each — every value from the maker's data or a manual, with its source) summed,
 //   against the fan's static pressure at that airflow read from its P-Q points (straight lines between the points);
-// - a fan without a duct: its airflow at 0 Pa (開放状態) against its design airflow;
+// - a fan without a duct: its airflow at 0 Pa (開放状態) against its design airflow; or, when the losses of its wall pipe
+//   and outdoor terminal are given (docs/lanes/rules-struct; 建研 第五章 Ver.07 付録 B.2 壁付け式), those at the design
+//   airflow against its static pressure there, as a ducted one (straight / terminal parts only);
 // - the design airflows of the unit's exhaust (第三種) / supply (第二種) / both (第一種) fans summed against Σ Vr of the
 //   居室 it serves (令第20条の8 第1項第一号イ(1)(2)).
 // Nothing here is a pass: 足りる / 不足 / 未評価 / 未入力 are comparisons of what was given.
@@ -38,10 +40,14 @@ namespace sbr::doc {
 // One part of a fan's way: kind straight (直管部, count = metres, unitPa = Pa per metre), bend (曲がり・分岐など局部,
 // count = pieces), terminal (給気口・排気口・フードなど端末, pieces), device (フィルター・消音器など諸機器, pieces),
 // other (その他, pieces). unitPa: the loss at the fan's design airflow, from the source.
+// exponent (docs/lanes/rules-struct, A2-6): n of the part's 風量-静圧特性 ΔP(Q) = a·Q^n (建研「エネルギー消費性能の計算方法
+// （住宅）」第五章 換気設備 Ver.07 付録 D: each part's characteristic as a power fit), from the same source; with it the
+// part's loss at another airflow is count·unitPa·(Q / design airflow)^n. No default: none given, no operating point.
 struct VentLoss {
   std::string kind, label;
   double count = 0.0, unitPa = 0.0;
   std::string source;
+  std::optional<double> exponent;
 };
 // A fan (送風機): role supply (給気機) / exhaust (排気機); flowM3h its design airflow (m3/h); pq its static pressure -
 // airflow points (m3/h, Pa) from the maker's data (pqSource); ducted: a duct way (losses) or none (wall-mounted).
@@ -72,10 +78,21 @@ std::optional<double> pqPressureAt(std::vector<std::pair<double, double>> pq, do
 // The airflow at 0 Pa (開放状態): the largest airflow of a point at 0 Pa; none when there is no such point.
 std::optional<double> pqOpenFlow(std::vector<std::pair<double, double>> pq);
 
+// The operating point (docs/lanes/rules-struct, A2-6; 建研 第五章 3.8 設計風量: the airflow estimated from the fan's
+// 静圧-風量特性 and the way's): where the fan's P-Q line meets the way's resistance Σ count·unitPa·(Q/Qd)^n, found by
+// bisection on each P-Q segment where the difference changes sign. Needs every part's exponent; none outside the points.
+// Reference only: 足りる / 不足 stays the comparison at the design airflow (建研 付録 B, MLIT's answer).
+struct VentOperatingPoint {
+  std::optional<double> flowM3h, pressurePa;
+  std::string why;  // when there is none
+};
+VentOperatingPoint ventOperatingPoint(const VentFan& fan);
+
 struct VentFanResult {
   VentFan fan;
   double straightPa = 0, localPa = 0, devicePa = 0, lossPa = 0;  // 直管部・局部・諸機器その他・合計
   std::optional<double> fanPa, openFlow;
+  VentOperatingPoint operating;  // the operating point (reference)
   std::string state;  // 足りる / 不足 / 未評価
   std::string text;
 };

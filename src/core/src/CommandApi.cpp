@@ -3403,7 +3403,10 @@ const std::vector<CommandDef>& commands() {
        "by its airflow at 0 Pa), pq [[airflow m3/h, static pressure Pa], ...] from the maker's data, pq_source (model / "
        "document), losses [{kind (straight 直管部: count in m, unit_pa per m / bend 曲がり・分岐 / terminal 端末・フード / "
        "device 諸機器 / other: count in pieces, unit_pa per piece), label, count, unit_pa (the loss at the design airflow, "
-       "Pa), source}] of its longest way}. An empty list takes it away. The whole is replaced; one undo step. Checked as "
+       "Pa), source, exponent (optional n of the part's ΔP = a·Q^n from the same source; with n on every part the "
+       "operating point is worked out for reference, 建研 第五章 付録 D)}] of its 最大圧力損失経路; a wall fan (ducted false) "
+       "may have its wall pipe (straight) and outdoor terminal (terminal) only, then compared as a ducted one (建研 付録 B.2)}. "
+       "An empty list takes it away. The whole is replaced; one undo step. Checked as "
        "MLIT's answer to the notice's public comments has it: a ducted fan's static pressure at its design airflow (read "
        "on straight lines between the P-Q points) against the sum of the losses; a fan without a duct by its airflow at "
        "0 Pa; the fans' design airflows summed against Σ Vr of the 居室. Read back with ventilation_calc; the sheet is "
@@ -3439,6 +3442,10 @@ const std::vector<CommandDef>& commands() {
              given["device_pa"] = f.devicePa;
              given["fan_pa"] = f.fanPa ? json(*f.fanPa) : json(nullptr);
              given["open_flow_m3h"] = f.openFlow ? json(*f.openFlow) : json(nullptr);
+             // docs/lanes/rules-struct: the operating point (reference; not the comparison).
+             given["operating_flow_m3h"] = f.operating.flowM3h ? json(*f.operating.flowM3h) : json(nullptr);
+             given["operating_pa"] = f.operating.pressurePa ? json(*f.operating.pressurePa) : json(nullptr);
+             if (!f.operating.why.empty() && !f.fan.losses.empty()) given["operating_why"] = f.operating.why;
              given["state"] = f.state;
              given["text"] = f.text;
              fans.push_back(std::move(given));
@@ -4832,7 +4839,8 @@ const std::vector<CommandDef>& commands() {
        "and level 2FL for two storeys; what is missing is not_evaluated with the reason. No product is chosen. "
        "Beside it each column's table_way: the 表一 (平家部分・最上階) / 表二 mark of 告示1460号 第二号ただし書きイ from the "
        "軸組の種類 at it and 出隅 (status not_applicable when 横架材の上端間 > 3.2 m); a wall table entry may carry "
-       "joint_table lath|board|none for a non-brace spec whose name does not tell it.",
+       "joint_table lath|board|none for a non-brace spec whose name does not tell it, or table2_item (its 告示1100号 別表第二 "
+       "item, \"4\"/\"5\" = the 構造用合板等 row with ratio 2.5; other items and other ratios: not_applicable_by spec).",
        SCHEMA({"type":"object","properties":{}}),
        [](doc::Modeler& m, const json&) { return json::parse(must(construction::columnNValues(m.document()))); }},
       {"set_wall_calculation",
