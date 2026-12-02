@@ -244,7 +244,11 @@ TEST_F(RoofsJoined, JoinedRoofsStayRoofsAndAreJoinedAgainWhenOneChanges) {
   json info = ok("roof_info", {{"id", low}});
   EXPECT_EQ(info["joined_with"], json({main}));
   EXPECT_EQ(info["kind"], "gable");
-  EXPECT_NEAR(info["plan_area"].get<double>(), 5.2 * 7.6, 1e-6);  // of the whole roof
+  // Its areas are of what is left of it: all of it south of the main roof's eave (y -4300 to
+  // -600), less than the whole roof, every face at the roof's pitch.
+  EXPECT_GT(info["plan_area"].get<double>(), 5.2 * 3.7);
+  EXPECT_LT(info["plan_area"].get<double>(), 5.2 * 7.6 - 1.0);
+  EXPECT_NEAR(info["slope_area"].get<double>(), info["plan_area"].get<double>() * std::sqrt(1.16), 1e-6);
   EXPECT_EQ(ok("roof_info", {{"id", main}})["joined_with"], json({low}));
   // Again: nothing more to join. Roofs that do not touch: refused.
   const std::string far = make("hip", 30000, 0, 36000, 5000, 3000);

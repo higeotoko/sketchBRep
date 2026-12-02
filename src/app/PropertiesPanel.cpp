@@ -499,17 +499,23 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           auto* flash = new QPushButton(tr("雨押さえを付ける"));
           flash->setObjectName(QStringLiteral("roofFlash"));
           flash->setToolTip(tr("屋根が高い壁に当たって終わる所（「壁に付く辺」と、上の階を囲む穴のまわり）に、雨押さえの板金を付けます。"
+                               "ほかの屋根と取り合わせてあって、この屋根が相手の屋根面に当たって終わる所（谷）には、谷板金を付けます。"
                                "屋根面にかかる幅 150・壁際の立上り 120 で作り、付けた後にここで直せます。"
                                "屋根を変える・動かすと付いて来ます（Ctrl+Z で戻せます）"));
           flash->setEnabled(!o->locked);
           connect(flash, &QPushButton::clicked, this, [this, id] { emit roofEdited(id, QStringLiteral("flash_roof"), 0.0, QString()); });
           box->addWidget(flash);
         } else {
-          auto* length = new QLabel(tr("%1 m").arg(roof->flashing->length / 1000.0, 0, 'f', 2));
+          const bool valley = roof->flashing->valleyLength > 1.0, wall = roof->flashing->length > 1.0;
+          auto* length = new QLabel(valley && wall ? tr("%1 m＋谷 %2 m").arg(roof->flashing->length / 1000.0, 0, 'f', 2).arg(roof->flashing->valleyLength / 1000.0, 0, 'f', 2)
+                                    : valley       ? tr("谷 %1 m").arg(roof->flashing->valleyLength / 1000.0, 0, 'f', 2)
+                                                   : tr("%1 m").arg(roof->flashing->length / 1000.0, 0, 'f', 2));
           length->setObjectName(QStringLiteral("roofFlashingLength"));
-          length->setToolTip(tr("雨押さえの長さ（屋根の上の端に沿って。流れに沿う所は斜めの長さ）：水上側 %1 m、流れ方向 %2 m")
+          length->setToolTip(tr("雨押さえの長さ（屋根の上の端に沿って。流れに沿う所は斜めの長さ）：水上側 %1 m、流れ方向 %2 m。"
+                                "谷板金（取り合わせた屋根の屋根面に当たる所）：%3 m")
                                  .arg(roof->flashing->levelLength / 1000.0, 0, 'f', 2)
-                                 .arg((roof->flashing->length - roof->flashing->levelLength) / 1000.0, 0, 'f', 2));
+                                 .arg((roof->flashing->length - roof->flashing->levelLength) / 1000.0, 0, 'f', 2)
+                                 .arg(roof->flashing->valleyLength / 1000.0, 0, 'f', 2));
           box->addWidget(length);
           auto size = [&](const QString& label, const char* key, double value, const QString& tip) {
             auto* spin = lengthSpin(value);

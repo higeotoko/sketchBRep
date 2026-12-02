@@ -15,6 +15,7 @@
 #include "sbr/geom/Operations.h"
 #include "sbr/geom/Roof.h"
 #include "sbr/geom/RoofFlashing.h"
+#include "sbr/geom/RoofJoin.h"
 
 using json = nlohmann::json;
 using sbr::api::CommandApi;
@@ -320,4 +321,90 @@ TEST(RoofsFlashed, OnARoofCutByTheUpperStoreyAndOnJoinedRoofs) {
   EXPECT_EQ(m.document().find(flashing), nullptr);
   ASSERT_TRUE(m.undo());
   ASSERT_NE(m.document().find(flashing), nullptr);
+}
+
+TEST(RoofFlashing, InTheValleysWhereAWingRunsIntoASlope) {
+  // A gable roof with its ridge east-west (bearing at 5600), a lower wing (5000) from the south.
+  RoofSpec main = roof("gable", {gp_Pnt(0, 0, 0), gp_Pnt(10000, 0, 0), gp_Pnt(10000, 6000, 0), gp_Pnt(0, 6000, 0)}, {});
+  main.height = 5600.0;
+  RoofSpec wing = roof("gable", {gp_Pnt(3000, -4000, 0), gp_Pnt(7000, -4000, 0), gp_Pnt(7000, 3000, 0), gp_Pnt(3000, 3000, 0)}, {});
+  wing.height = 5000.0;
+  const auto joined = sbr::geom::joinRoofs({main, wing});
+  ASSERT_TRUE(joined) << joined.error();
+  const TopoDS_Shape& high = joined->roofs[0];
+  const TopoDS_Shape& low = joined->roofs[1];
+  // Not joined: no valley, and no side at a wall.
+  EXPECT_FALSE(makeRoofFlashing(wing, solid(wing)));
+  // The wing's two valleys: its planes (5000 + 0.4 from its eave lines x 3000 / 7000) meet the
+  // main roof's south plane (5600 + 0.4 y) on y = x - 4500 and y = 5500 - x, from the main roof's
+  // eave edge (y -600, x 3900 / 6100) up to the wing's ridge (x 5000, y 500): 1100 each way in
+  // plan, 440 up.
+  const auto made = makeRoofFlashing(wing, low, {}, {high});
+  ASSERT_TRUE(made) << made.error();
+  EXPECT_TRUE(BRepCheck_Analyzer(made->solid).IsValid());
+  EXPECT_NEAR(made->valleyLength, 2.0 * std::sqrt(2.0 * 1100.0 * 1100.0 + 440.0 * 440.0), 0.01);
+  EXPECT_NEAR(made->length, 0.0, 1e-9);
+  EXPECT_EQ(made->sides, 0);
+  EXPECT_EQ(solids(made->solid), 1);  // one sheet, the two valleys meeting at the wing's ridge
+  // It lies on both roofs, in neither, 150 to either side of the valleys' lines.
+  EXPECT_NEAR(shared(made->solid, low), 0.0, 1.0);
+  EXPECT_NEAR(shared(made->solid, high), 0.0, 1.0);
+  const Bnd_Box box = sbr::geom::exactBounds(made->solid);
+  const double reach = 150.0 / std::sqrt(2.0);
+  EXPECT_NEAR(box.CornerMin().X(), 3900.0 - reach, 1e-3);
+  EXPECT_NEAR(box.CornerMax().X(), 6100.0 + reach, 1e-3);
+  EXPECT_NEAR(box.CornerMax().Y(), 500.0 + 150.0 / std::sqrt(2.0), 1e-3);
+  EXPECT_GT(sbr::geom::volume(made->solid), 2.0 * 1100.0 * std::sqrt(2.0) * 300.0 * 3.0 * 0.8);
+  EXPECT_LT(sbr::geom::volume(made->solid), 2.0 * 1100.0 * std::sqrt(2.0) * 300.0 * 3.0 * 1.3);
+  // The main roof has no valley of its own (they are the wing's): refused.
+  EXPECT_FALSE(makeRoofFlashing(main, high, {}, {low}));
+}
+
+TEST(RoofsFlashed, TheValleySheetFollowsTheJoinedRoofs) {
+  sbr::doc::Modeler m;
+  CommandApi api{m};
+  const auto make = [&](double x0, double y0, double x1, double y1, double height) {
+    return call(api, "create_roof", {{"kind", "gable"}, {"outline", {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}}, {"height", height}}).at("id").get<std::string>();
+  };
+  const std::string main = make(0, 0, 10000, 6000, 5600);
+  const std::string wing = make(3000, -4000, 7000, 3000, 5000);
+  const double valley = 2.0 * std::sqrt(2.0 * 1100.0 * 1100.0 + 440.0 * 440.0) / 1000.0;
+  // Not joined yet: nowhere to put one.
+  EXPECT_TRUE(refused(api, "flash_roof", {{"id", wing}}));
+  call(api, "join_roofs", {{"ids", json::array({wing})}});
+  EXPECT_TRUE(refused(api, "flash_roof", {{"id", main}}));  // the valleys are the lower roof's
+  const json made = call(api, "flash_roof", {{"id", wing}});
+  const std::string flashing = made.at("flashing").get<std::string>();
+  EXPECT_NEAR(made.at("valley_length").get<double>(), valley, 1e-5);
+  EXPECT_NEAR(made.at("length").get<double>(), 0.0, 1e-9);
+  EXPECT_NEAR(call(api, "roof_info", {{"id", wing}}).at("flashing").at("valley_length").get<double>(), valley, 1e-5);
+  // The wing's eave 200 higher: its ridge meets the slope 500 further in, the valleys are longer; one undo step.
+  call(api, "change_roof", {{"id", wing}, {"height", 5200}});
+  // Now on y = x - 4000, from the main roof's eave edge (x 3400) to the wing's ridge (y 1000): 1600 each way, 640 up.
+  const double longer = 2.0 * std::sqrt(2.0 * 1600.0 * 1600.0 + 640.0 * 640.0) / 1000.0;
+  const json now = call(api, "roof_info", {{"id", wing}}).at("flashing");
+  EXPECT_EQ(now.at("id").get<std::string>(), flashing);
+  EXPECT_NEAR(now.at("valley_length").get<double>(), longer, 1e-5);
+  EXPECT_NEAR(m.document().worldBounds(*m.document().find(flashing)).CornerMax().Y(), 1000.0 + 150.0 / std::sqrt(2.0), 1e-3);
+  ASSERT_TRUE(m.undo());
+  EXPECT_NEAR(m.document().worldBounds(*m.document().find(flashing)).CornerMax().Y(), 500.0 + 150.0 / std::sqrt(2.0), 1e-3);
+  // The main roof moved east by 500: the wing is joined again and its valleys with it (still the same length).
+  call(api, "move", {{"ids", json::array({main})}, {"vector", json::array({500, 0, 0})}});
+  EXPECT_NEAR(call(api, "roof_info", {{"id", wing}}).at("flashing").at("valley_length").get<double>(), valley, 1e-5);
+  ASSERT_TRUE(m.undo());
+  // Released: no valley any more, the sheet goes; undone, it is back.
+  call(api, "join_roofs", {{"ids", json::array({wing})}, {"release", true}});
+  EXPECT_EQ(m.document().find(flashing), nullptr);
+  ASSERT_TRUE(m.undo());
+  ASSERT_NE(m.document().find(flashing), nullptr);
+  // Joined after the flashing was asked for at a wall: the valleys come with the join.
+  call(api, "join_roofs", {{"ids", json::array({wing})}, {"release", true}});
+  call(api, "change_roof", {{"id", wing}, {"wall_sides", json::array({0})}});  // its south end at a wall
+  const std::string again = call(api, "flash_roof", {{"id", wing}}).at("flashing").get<std::string>();
+  EXPECT_NEAR(call(api, "roof_info", {{"id", wing}}).at("flashing").at("valley_length").get<double>(), 0.0, 1e-9);
+  call(api, "join_roofs", {{"ids", json::array({wing})}});
+  const json both = call(api, "roof_info", {{"id", wing}}).at("flashing");
+  EXPECT_EQ(both.at("id").get<std::string>(), again);
+  EXPECT_NEAR(both.at("valley_length").get<double>(), valley, 1e-5);
+  EXPECT_GT(both.at("length").get<double>(), 4.0);
 }

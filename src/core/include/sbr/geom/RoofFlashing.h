@@ -1,7 +1,10 @@
 // The flashing where a roof ends against a wall that stands higher (C1-1: 雨押さえ, the sheet
 // that turns the water back onto the roof there): along the roof's sides against walls and round
-// its holes, a strip lying on the roof and an upstand against the wall.
+// its holes, a strip lying on the roof and an upstand against the wall. And the sheet in the
+// valleys where the roof runs into the slope of a roof it is joined to (谷板金).
 #pragma once
+
+#include <vector>
 
 #include <TopoDS_Shape.hxx>
 
@@ -22,6 +25,7 @@ struct RoofFlashing {
   double levelLength = 0.0;   // of that, where the edge is level (the top of a slope: 水上)
   double slopingLength = 0.0; // of that, where it runs up the slope (流れ方向)
   int sides = 0;              // sides of the roof it runs along
+  double valleyLength = 0.0;  // of the valleys where the roof meets the slopes of its partners (mm, true length)
 };
 
 // `spec`: the roof's sizes; `roof`: the roof as it stands in the same frame (the solid its sizes
@@ -29,6 +33,11 @@ struct RoofFlashing {
 // solid, within each side against a wall from corner to corner (round the corner where the next
 // side is against a wall too). Refused when the roof has no side against a wall, a size is not
 // usable, or nothing of the roof is left at those sides.
-Result<RoofFlashing> makeRoofFlashing(const RoofSpec& spec, const TopoDS_Shape& roof, const RoofFlashingSpec& flashing = {});
+// `partners`: the roofs it is joined to, as they stand in the same frame (geom::joinRoofs). Where
+// the roof's upper faces end on a partner's upper face (a valley: a lower wing run into a slope),
+// a sheet lies in the valley, `width` to either side of its line in plan, on both roofs. With a
+// valley, a roof with no side against a wall is not refused.
+Result<RoofFlashing> makeRoofFlashing(const RoofSpec& spec, const TopoDS_Shape& roof, const RoofFlashingSpec& flashing = {},
+                                      const std::vector<TopoDS_Shape>& partners = {});
 
 }  // namespace sbr::geom
