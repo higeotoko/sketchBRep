@@ -3,6 +3,7 @@
 //       theme's text colour: white on yellow in the dark theme).
 //   段2 the plan's grid: the view bar's grid button (plan only) and the 表示 menu set 910 / 455 / any pitch (one undo
 //       step, kept with the project); free points in the plan snap to its nodes; the AI changes the same setting.
+//   段3 grid lines (通り芯) hidden under walls and posts: drawn over them in the plan, and snapped to there.
 // Pictures for the owner: set SBR_UX4_CAPTURE to a folder and the tests save what they looked at there.
 #include <QtTest/QtTest>
 #include <QAction>
@@ -193,6 +194,41 @@ class Ux4Gui : public QObject {
     QCOMPARE(vp.workGridLineCount(), 0);
     QCOMPARE(button->text(), QStringLiteral("グリッド 切 ▾"));
     QVERIFY(vp.snap(at, std::nullopt, std::nullopt, std::nullopt).kind != snap::SnapKind::GridPoint);
+  }
+
+  // 段3: grid lines under walls are drawn over them in the plan and snapped to there.
+  void gridLinesUnderWalls() {
+    app::MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    run(api, "create_grid", {{"x_spacings", {7280}}, {"y_spacings", {5460}}});
+    // Walls centred on the grid lines, and a post on a crossing.
+    run(api, "create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 5460}, {0, 5460}, {0, 0}}}, {"thickness", 150}, {"height", 2700}});
+    app::Viewport& vp = w.viewport();
+    vp.syncNow();
+    QCOMPARE(vp.hiddenGridLineCount(), 0);  // 3D: as before
+    vp.lockView(app::Viewport::StandardView::Top);
+    vp.fitAll();
+    vp.syncNow();
+    QApplication::processEvents();
+    QCOMPARE(vp.hiddenGridLineCount(), 4);  // X1, X2, Y1, Y2 over the walls
+    // The middle of the wall on X1: the grid line under it, not the wall's top face or its edges beside it.
+    const QPoint at = vp.toWidget(gp_Pnt(0, 2000, 2700));
+    const snap::SnapResult r = vp.snap(at, std::nullopt, std::nullopt, std::nullopt);
+    QVERIFY2(r.kind == snap::SnapKind::OnEdge && std::abs(r.point.X()) < 1.0,
+             qPrintable(QStringLiteral("%1 at %2, %3").arg(QLatin1String(snap::toString(r.kind))).arg(r.point.X()).arg(r.point.Y())));
+    // Where X1 crosses Y2 under the walls' corner.
+    const snap::SnapResult corner = vp.snap(vp.toWidget(gp_Pnt(3, 5457, 2700)), std::nullopt, std::nullopt, std::nullopt);
+    QVERIFY2(corner.point.Distance(gp_Pnt(0, 5460, corner.point.Z())) < 1.0,
+             qPrintable(QStringLiteral("%1 at %2, %3").arg(QLatin1String(snap::toString(corner.kind))).arg(corner.point.X()).arg(corner.point.Y())));
+    if (!captureDir().isEmpty()) vp.dumpImage(capturePath(QStringLiteral("plan_grid_lines_over_walls.png")));
+    // Back in 3D: nothing drawn over.
+    vp.unlockView();
+    vp.syncNow();
+    QCOMPARE(vp.hiddenGridLineCount(), 0);
   }
 };
 

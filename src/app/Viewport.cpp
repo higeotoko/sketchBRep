@@ -2090,6 +2090,7 @@ snap::SnapResult Viewport::snap(const QPoint& pos, std::optional<gp_Pnt> anchor,
   query.trackedDirections = trackedDirections;
   // C9-1 (docs/lanes/ux4.md): the plan's drawing grid while its snap is on.
   if (workAxis() == 0) {
+    query.guidesSeeThrough = true;  // C9-1 段3: grid lines under walls and posts are snapped to
     const doc::WorkGrid grid = doc::workGridOf(modeler_.document());
     if (grid.snap) query.grid = snap::SnapQuery::Grid{doc::workAxisFrame(grid, workOffsets_[0]), grid.pitch};
   }
@@ -3428,6 +3429,38 @@ void Viewport::pushGuides() {
         l.SetLocation(at);
       }
   inference_.setGuides(lines);
+  syncHiddenGridLines();  // C9-1 段3 (docs/lanes/ux4.md)
+}
+
+void Viewport::syncHiddenGridLines() {
+  if (view_.IsNull()) return;
+  if (!hiddenGridLines_.IsNull()) context_->Remove(hiddenGridLines_, Standard_False);
+  hiddenGridLines_.Nullify();
+  hiddenGridLineCount_ = 0;
+  if (workAxis() != 0) return;  // the plan only
+  // The grid lines (通り芯) once more, over everything: where walls and posts stand on them they still show (as on
+  // the plan drawings, where the centre lines run through the walls). Thin, the grid's colour, never picked.
+  BRep_Builder builder;
+  TopoDS_Compound lines;
+  builder.MakeCompound(lines);
+  const doc::Document& document = modeler_.document();
+  for (const auto& [id, line] : guideLines_) {
+    const doc::Object* o = document.find(id);
+    const auto entry = entries_.find(id);
+    if (!o || o->layer != "Grid" || entry == entries_.end() || entry->second.erased) continue;
+    for (TopExp_Explorer e(entry->second.canonicalWorld, TopAbs_EDGE); e.More(); e.Next()) {
+      builder.Add(lines, e.Current());
+      ++hiddenGridLineCount_;
+    }
+  }
+  if (hiddenGridLineCount_ == 0) return;
+  hiddenGridLines_ = new AIS_Shape(lines);
+  const Quantity_Color color(0.35, 0.35, 0.40, Quantity_TOC_RGB);
+  hiddenGridLines_->SetColor(color);
+  hiddenGridLines_->Attributes()->SetWireAspect(new Prs3d_LineAspect(color, Aspect_TOL_DOTDASH, 1.0));
+  hiddenGridLines_->SetInfiniteState(true);  // not part of "fit all"
+  hiddenGridLines_->SetZLayer(Graphic3d_ZLayerId_Topmost);
+  context_->Display(hiddenGridLines_, AIS_WireFrame, -1, Standard_False);  // -1: never picked
 }
 
 QStringList Viewport::elevationDatumNames() const { return datumNames_; }

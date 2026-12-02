@@ -11,6 +11,8 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/WorkGrid.h"
+#include "sbr/geom/Operations.h"
+#include "sbr/geom/Profile.h"
 #include "sbr/snap/Inference.h"
 
 using namespace sbr;
@@ -134,4 +136,19 @@ TEST(WorkGridSnap, AlongAnAxisInGridSteps) {
   EXPECT_EQ(r.kind, snap::SnapKind::AxisX);
   EXPECT_NEAR(r.point.X(), 1365, 1e-6);  // 3 x 455
   EXPECT_NEAR(r.point.Y(), 0, 1e-6);
+}
+
+// 段3: a guide (a grid line) under a solid is snapped to through it when asked (the plan), not otherwise.
+TEST(WorkGridSnap, GuidesUnderSolidsWhenAsked) {
+  snap::InferenceEngine engine;
+  auto face = geom::makeRectangleFace(geom::SketchPlane::ground(), 1000, 1000);
+  engine.setShapes({geom::extrudeFace(face.value(), 500).value()});  // a box over the guide
+  engine.setGuides({gp_Lin(gp_Pnt(500, -5000, 0), gp_Dir(0, 1, 0))});
+  snap::SnapQuery q = topQuery(50, -50);  // (500, 500): over the box's top, on the guide
+  EXPECT_EQ(engine.snap(q).kind, snap::SnapKind::OnFace);  // hidden: the box's top
+  q.guidesSeeThrough = true;
+  const snap::SnapResult r = engine.snap(q);
+  EXPECT_EQ(r.kind, snap::SnapKind::OnEdge);
+  EXPECT_NEAR(r.point.X(), 500, 1e-6);
+  EXPECT_NEAR(r.point.Z(), 0, 1e-6);
 }
