@@ -95,6 +95,10 @@ B-09（人の画面と AI の `set_roof_type`・`set_insulation` が同じ Model
 - 今までの GUI テスト（`sbr_gui_tests` のうち名前に insulation・roof・ceiling・energy・properties を含む 8 件）：パス。
 - 画像を目で見る確かめ（詳細図の層の線・桁上の帯）は、していない。
 
+### Linux CI
+
+- run 46835118568（`750019c`、`lane/rooflayers` への push）：**成功**。1113 件全部パス（新しい `RoofLayers.*` 3 本と `gui_roof_layers` を含む）。Windows のジョブは走らない設定（skipped）。
+
 ### Windows 実機（人の操作）
 
 - まだ。
