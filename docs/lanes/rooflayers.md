@@ -113,6 +113,7 @@ GUI テストに、環境変数 `SBR_ROOFLAYERS_PNG` があれば構造詳細図
 ### Linux CI
 
 - run 46835118568（`750019c`、`lane/rooflayers` への push）：**成功**。1113 件全部パス（新しい `RoofLayers.*` 3 本と `gui_roof_layers` を含む）。Windows のジョブは走らない設定（skipped）。
+- run 46858348373（`c6dd58d`、図を目で確かめて直した後）：**成功**。1113 件全部パス。
 
 ### Windows 実機（人の操作）
 
