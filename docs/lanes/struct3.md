@@ -157,6 +157,10 @@ GUI のテストは別の実行ファイル `sbr_frame_beam_supports_gui_tests`�
 
 - まだ。
 
+### Linux CI
+
+- run 46793999900（コミット 85ba0eb）：成功。1061 件中 1061 件パス（GUI を含む、Xvfb）。
+
 ## マージの注意
 
 - ぶつかりやすいファイル：
