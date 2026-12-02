@@ -81,7 +81,7 @@
 
 ### レーンの CI
 
-- （push 後に書く）
+- run 46834583191（`lane/smallfix`、コミット c1565e0 の push）：linux **success**（ctest 1114 本中 1114 成功、`gui_smallfix` を含む。windows は skipped、いつもどおり）。
 
 ## 残り
 
