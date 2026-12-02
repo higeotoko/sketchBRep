@@ -3,6 +3,7 @@
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/JointDetails.h"
 #include "sbr/doc/EnvelopeDetails.h"
+#include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/Region.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/VentilationBasis.h"
@@ -6943,6 +6944,9 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     view.roadSlant = roadSlant;  // docs/317
     planned.push_back({view.title, view, std::nullopt, {}});
   }
+  // A6-6 (docs/lanes/kanabakari.md): the 矩計図 after the elevations, at 1:30 or 1:50, its build-ups beside it.
+  for (auto& k : kanabakariDrawings(document, spec.paper))
+    planned.push_back({k.name, std::nullopt, std::nullopt, {k.table}, std::move(k.view), k.scale});
   // The first planned is the lowest storey's plan.
   for (int which : {0, 1, 2, 3, 4, 6, 14, 16, 7, 12, 13, 15, 8, 9, 11}) {  // A2-6: 16 換気能力の計算書 after the ventilation paths  // docs/358: 柱頭柱脚金物算定表 after 存在壁量の算定  // docs/338: the ventilation paths after daylight / ventilation  // docs/332: 耐力壁仕様一覧 and 存在壁量の算定 after the wall quantity  // docs/210: and the energy specification when given  // docs/208: and the wall quantity forms when there is a calculation  // docs/207: and daylight / ventilation when rooms have a kind
     draw::Table table = scheduleTable(document, which);

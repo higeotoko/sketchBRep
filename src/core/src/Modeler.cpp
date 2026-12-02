@@ -4,6 +4,7 @@
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
+#include "sbr/doc/SectionDetails.h"  // docs/lanes/kanabakari.md
 #include "sbr/geom/RoofCut.h"
 #include "sbr/geom/RoofFlashing.h"
 #include "sbr/geom/RoofJoin.h"
@@ -4591,6 +4592,18 @@ Status Modeler::setInsulationLinePen(std::optional<std::pair<int, double>> pen) 
   else j.erase("insulation_line");
   const std::string text = j.dump();
   editSettings(document_, history_, "Insulation Line Pen", [&](PersistentSettings& s) { s.drawingStyle = text; });
+  return Status::success();
+}
+
+Status Modeler::setDetailDrawings(const DetailDrawings& drawings) {  // A6-6 (docs/lanes/kanabakari.md)
+  if (const std::string problem = detailDrawingsProblem(document_, drawings); !problem.empty()) return Status::failure(problem);
+  auto j = nlohmann::json::parse(document_.settings().drawingStyle, nullptr, false);
+  if (!j.is_object()) j = nlohmann::json::object();
+  const auto chosen = nlohmann::json::parse(detailDrawingsJson(drawings));
+  if (chosen.empty()) j.erase("detail_drawings");
+  else j["detail_drawings"] = chosen;
+  const std::string text = j.dump();
+  editSettings(document_, history_, "Detail Drawings", [&](PersistentSettings& s) { s.drawingStyle = text; });
   return Status::success();
 }
 

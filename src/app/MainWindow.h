@@ -104,6 +104,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showSiteDrainageDialog();  // docs/369 (A8-4)
   void showVentilationCalcDialog(const doc::ObjectId& room);  // A2-6 (docs/lanes/vent3.md): 換気能力の計算
   void showDrawingPenDialog();  // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン's pen
+  void showDetailDrawingsDialog();  // A6-6 (docs/lanes/kanabakari.md): which walls the 矩計図 are cut across
   void showSiteHeightConditionsDialog();
   void showFireSpreadReview();
   void showFireCompartmentReview();

@@ -1,0 +1,78 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
+
+#include "sbr/Types.h"
+#include "sbr/doc/Object.h"
+#include "sbr/draw/Drawing.h"
+
+namespace sbr::doc {
+
+class Document;
+
+// docs/lanes/kanabakari.md (A6-6): the 矩計図 and 展開図 of the drawing set.
+//
+// How they are drawn follows 国土交通省大臣官房官庁営繕部「建築工事設計図書作成基準（令和2年改定）」4.2 (the order
+// 断面図 → 矩計図 → … → 展開図; 尺度 1/30 又は 1/50) and its 資料 (11) 矩計図 (基準地盤面, 各階基準床面, 建物の高さ, 最高の高さ,
+// 腰高, 建具内法高, 天井高, 軒高, 階高, 仕上材, 構造体, 室名, 屋根勾配) and (13) 展開図 (壁面の形状: 開口部・建具, 天井高, 各部の
+// 寸法, 仕上げ, 室名, 展開方向 a, b, c, d), with 福井県「確認申請図書の作成例（2階建て木造戸建て住宅）」(最高高さ・軒高・階高・
+// 天井高さ on the sections) and 小田原市「提出書類見本」(a 矩計図 with CH=, 腰高・内法 and the build-ups as notes).
+
+// Which of them the person asked for (kept with the project in DocumentSettings::drawingStyle under
+// "detail_drawings"; Modeler::setDetailDrawings, one undo step).
+struct DetailDrawings {
+  // 矩計図: off: none in the set. Walls: one 矩計図 through each (outer) wall named; empty: one, through the wall the
+  // program picks (kanabakariCuts).
+  bool kanabakari = true;
+  std::vector<ObjectId> kanabakariWalls;
+  bool operator==(const DetailDrawings& o) const {
+    return kanabakari == o.kanabakari && kanabakariWalls == o.kanabakariWalls;
+  }
+};
+DetailDrawings detailDrawingsOf(const Document& document);
+// As kept under "detail_drawings" ("{}" when all is as the program does by itself).
+std::string detailDrawingsJson(const DetailDrawings& drawings);
+// Why they cannot be kept (a wall that is not a wall of the model), or "".
+std::string detailDrawingsProblem(const Document& document, const DetailDrawings& drawings);
+
+// Where a 矩計図 is cut: across a wall, at a point of its line, seen with the outside on the left.
+struct KanabakariCut {
+  ObjectId wall;
+  std::string wallName;
+  gp_Pnt point;        // on the wall's drawn line (world, z = 0)
+  gp_Dir outward{0, -1, 0};  // the wall's outside (plan)
+  bool chosen = false;  // named by the person; false: picked by the program
+  bool throughWindow = false;  // the cut runs through a window of the wall (its 腰高・内法高 are dimensioned)
+  double base = 0.0;    // the wall's foot (world z)
+  double length = 0.0;  // the wall's length along its line
+};
+// The cuts of the 矩計図 of the set: through the walls the person named (those still walls of the model), else one
+// through the outer wall the program picks: the lowest of the most storeys of walls one above another, under a roof's
+// eaves rather than at a gable, with a window, on the south; none without a wall. Each is cut through a window of the
+// wall when it has one (else its middle), clear of the walls that meet it.
+std::vector<KanabakariCut> kanabakariCuts(const Document& document);
+// The walls a 矩計図 can be asked through, each with where it would be cut: the outer walls made by the wall tool
+// (straight), the one the program picks by itself first.
+std::vector<KanabakariCut> kanabakariCandidates(const Document& document);
+
+struct KanabakariDrawing {
+  std::string name;    // 矩計図 (矩計図 1, 矩計図 2 … when there are several)
+  KanabakariCut cut;
+  draw::View view;     // made for `scale`
+  draw::Table table;   // 各部の構成・仕上げ
+  double scale = 50.0;  // 30 when the drawing with its table fits `paper` at 1:30, else 50
+};
+// The 矩計図 of the set (empty: turned off, or no wall): the model's section across the wall, a strip from past the
+// eaves' edge to 1.8 m inside the wall and from under the foundation to the roof, with the heights (the ground, the
+// foundation's top, the floor levels, the eaves and the building's highest point), the storeys' ceiling heights and
+// the cut window's sill and head, the eaves' overhang, the roof's pitch, the rooms' names and the parts' names; beside
+// it the parts' layers (the walls', floors' and roof's types), insulation and the rooms' finishes. Every figure is the
+// model's; what the model does not have is 未入力 or left out, never assumed.
+std::vector<KanabakariDrawing> kanabakariDrawings(const Document& document, const std::string& paper = "A3");
+
+}  // namespace sbr::doc

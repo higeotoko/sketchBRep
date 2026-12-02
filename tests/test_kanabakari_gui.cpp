@@ -1,0 +1,145 @@
+// docs/lanes/kanabakari.md (A6-6) on the screen: File > 矩計図の設定 lists the outer walls; the walls selected in the 3D
+// view come ticked, a row clicked selects its wall in the view, OK keeps the choice with the project (one undo step) and
+// the drawing set then has one 矩計図 for each wall ticked.
+#include <QtTest/QtTest>
+#include <QAction>
+#include <QApplication>
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QLabel>
+#include <QListWidget>
+#include <QPushButton>
+#include <QStandardPaths>
+#include <QTimer>
+#include <nlohmann/json.hpp>
+#include "MainWindow.h"
+#include "sbr/api/CommandApi.h"
+#include "sbr/doc/Schedules.h"
+#include "sbr/doc/SectionDetails.h"
+using namespace sbr;
+using json = nlohmann::json;
+
+namespace {
+// One storey 6000 x 4000 with a gable roof; returns the walls' ids.
+std::vector<std::string> makeHouse(doc::Modeler& m) {
+  api::CommandApi api{m};
+  const auto ok = [&api](const std::string& command, const json& args) {
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    if (!r.value("ok", false)) qWarning("%s", r.dump().c_str());
+    return r.value("result", json());
+  };
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 500}}}}});
+  const json plan = {{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}};
+  const json walls = ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}, {0, 0}}}, {"thickness", 150},
+                                        {"height", 2700}, {"base", 500}})["ids"];
+  ok("create_roof", {{"outline", plan}, {"kind", "gable"}, {"height", 3200}, {"pitch", 4}, {"eave", 600}});
+  std::vector<std::string> ids;
+  for (const auto& id : walls) ids.push_back(id.get<std::string>());
+  return ids;
+}
+}  // namespace
+
+class KanabakariGui : public QObject {
+  Q_OBJECT
+ private slots:
+  void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+  void wallsChosenOnTheScreen() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    const auto walls = makeHouse(m);
+    QCOMPARE(walls.size(), std::size_t(4));
+    const auto candidates = doc::kanabakariCandidates(m.document());
+    QCOMPARE(candidates.size(), std::size_t(4));
+    QCOMPARE(doc::kanabakariCuts(m.document()).size(), std::size_t(1));
+    auto* action = w.findChild<QAction*>(QStringLiteral("detailDrawingsAction"));
+    QVERIFY(action);
+    // The wall selected in the view before the window is opened comes ticked: the program's last choice of the four.
+    const std::string picked = candidates.back().wall;
+    const std::string other = candidates[1].wall;
+    w.setSelection({picked});
+    const auto steps = m.history().undoCount();
+    bool seen = false;
+    QString hintBefore, hintAfter;
+    std::vector<doc::ObjectId> selectedOnClick;
+    QTimer poll;
+    poll.setInterval(20);
+    connect(&poll, &QTimer::timeout, &w, [&] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog || dialog->objectName() != QStringLiteral("detailDrawingsDialog")) return;
+      poll.stop();
+      auto* on = dialog->findChild<QCheckBox*>(QStringLiteral("detailKanabakariOn"));
+      auto* list = dialog->findChild<QListWidget*>(QStringLiteral("detailKanabakariWalls"));
+      auto* hint = dialog->findChild<QLabel*>(QStringLiteral("detailKanabakariHint"));
+      auto* buttons = dialog->findChild<QDialogButtonBox*>();
+      if (!on || !list || !hint || !buttons || list->count() != 4) {
+        dialog->reject();
+        return;
+      }
+      seen = on->isChecked();
+      int ticked = 0;
+      for (int i = 0; i < list->count(); ++i) {
+        const bool is = list->item(i)->checkState() == Qt::Checked;
+        ticked += is;
+        if (is) seen = seen && list->item(i)->data(Qt::UserRole).toString().toStdString() == picked;
+      }
+      seen = seen && ticked == 1;
+      hintBefore = hint->text();
+      // A row clicked: that wall is selected in the view; ticked: a second 矩計図.
+      list->setCurrentRow(1);
+      selectedOnClick = w.selection();
+      list->item(1)->setCheckState(Qt::Checked);
+      hintAfter = hint->text();
+      buttons->button(QDialogButtonBox::Ok)->click();
+    });
+    poll.start();
+    action->trigger();
+    QVERIFY(seen);
+    QVERIFY2(hintBefore.contains(QStringLiteral("計 1 枚")), qPrintable(hintBefore));
+    QVERIFY2(hintAfter.contains(QStringLiteral("計 2 枚")), qPrintable(hintAfter));
+    QCOMPARE(selectedOnClick, (std::vector<doc::ObjectId>{other}));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    // Newly ticked walls in the list's order.
+    QCOMPARE(doc::detailDrawingsOf(m.document()).kanabakariWalls, (std::vector<doc::ObjectId>{other, picked}));
+    const auto set = doc::drawingSet(m.document(), {});
+    QVERIFY(set.ok());
+    QCOMPARE(std::count(set->names.begin(), set->names.end(), std::string("矩計図 1")), 1);
+    QCOMPARE(std::count(set->names.begin(), set->names.end(), std::string("矩計図 2")), 1);
+    QVERIFY(m.undo());
+    QVERIFY(doc::detailDrawingsOf(m.document()).kanabakariWalls.empty());
+    QCOMPARE(doc::kanabakariCuts(m.document()).size(), std::size_t(1));
+
+    // Turned off on the screen: none in the set; one undo step.
+    bool off = false;
+    w.setSelection({});
+    QTimer poll2;
+    poll2.setInterval(20);
+    connect(&poll2, &QTimer::timeout, &w, [&] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog || dialog->objectName() != QStringLiteral("detailDrawingsDialog")) return;
+      poll2.stop();
+      auto* on = dialog->findChild<QCheckBox*>(QStringLiteral("detailKanabakariOn"));
+      auto* list = dialog->findChild<QListWidget*>(QStringLiteral("detailKanabakariWalls"));
+      auto* buttons = dialog->findChild<QDialogButtonBox*>();
+      if (!on || !list || !buttons) {
+        dialog->reject();
+        return;
+      }
+      on->setChecked(false);
+      off = !list->isEnabled();
+      buttons->button(QDialogButtonBox::Ok)->click();
+    });
+    poll2.start();
+    action->trigger();
+    QVERIFY(off);
+    QVERIFY(doc::kanabakariDrawings(m.document()).empty());
+    QVERIFY(m.undo());
+    QCOMPARE(doc::kanabakariDrawings(m.document()).size(), std::size_t(1));
+  }
+};
+
+QTEST_MAIN(KanabakariGui)
+#include "test_kanabakari_gui.moc"
