@@ -148,6 +148,7 @@ BIM の枠（docs/90）で満たす約束：**B-05**（図は部品から自動�
 
 - 段階 1：run 46838603707（`lane/kanabakari`、コミット `c6d7ff3` の push）linux **success**：1114 本中 1114 パス・0 失敗（`gui_kanabakari` もパス。windows は skipped、いつもどおり）。
 - 段階 2：run 46853438755（コミット `2798bc3` の push）linux **success**：1118 本中 1118 パス・0 失敗（`gui_kanabakari` もパス。windows は skipped）。
+- 段階 3：run 46858901802（コミット `4c1500c` の push）linux **success**：1118 本中 1118 パス・0 失敗（`gui_kanabakari` もパス。windows は skipped）。
 
 ### Windows 実機確認（人の操作）
 
