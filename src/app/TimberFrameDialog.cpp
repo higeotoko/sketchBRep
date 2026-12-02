@@ -15,6 +15,7 @@
 #include <QScrollArea>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <nlohmann/json.hpp>
 
 #include "AiBridge.h"
@@ -136,6 +137,82 @@ void MainWindow::showTimberFrameDialog() {
   storeys->addItem(tr("2階建て"), 2);
   storeys->setCurrentIndex(initial.value("storeys", 2) == 2 ? 1 : 0);
   form->addRow(tr("階数"), storeys);
+  // Lane owner-small (A1-16, docs/406 1A): which columns of a 2-storey frame are through columns (通し柱), right under
+  // 階数 so it is seen. The default stays perimeter; the input is through_columns, the same the AI gives
+  // generate_frame (docs/381). The points are grid indices on the second floor's outline.
+  auto* through = new QComboBox(settings);
+  through->setObjectName(QStringLiteral("timberThroughColumns"));
+  through->addItem(tr("2階の外周の柱を全部（既定）"), QStringLiteral("perimeter"));
+  through->setItemData(0,
+                       tr("2階の外周にある柱を全部、土台から軒桁までの通し柱にします。いちばん安全側の選び方で、"
+                          "今までの既定です。"),
+                       Qt::ToolTipRole);
+  through->addItem(tr("2階の隅の 4 本だけ"), QStringLiteral("corners"));
+  through->setItemData(1,
+                       tr("2階の四隅の柱だけを通し柱にし、ほかの外周の柱は 1 階・2 階の管柱にします（胴差はその上を通ります）。"
+                          "令第43条第5項の隅柱は満たします。「隅柱に準ずる柱」に当たる柱があるかは未評価です。"),
+                       Qt::ToolTipRole);
+  through->addItem(tr("通り芯の点を指定"), QStringLiteral("points"));
+  through->setItemData(2,
+                       tr("下の表の通り芯の交点（番号、先頭は0）だけを通し柱にします。点は2階の外周の上に置きます。"
+                          "隅を外すと令第43条第5項の警告が出ます（接合部の補強は未評価）。"),
+                       Qt::ToolTipRole);
+  through->setToolTip(tr("通し柱（土台から2階の軒桁まで 1 本で通す柱）の選び方。\n"
+                         "・外周を全部（既定）：2階の外周の柱を全部通し柱。安全側。\n"
+                         "・隅の 4 本だけ：2階の四隅だけ。ほかは管柱で、胴差がその上を通る。\n"
+                         "・点を指定：表の交点だけ。隅を外すと令第43条第5項の警告。\n"
+                         "平屋では使いません。"));
+  const json initialThrough = initial.value("through_columns", json("perimeter"));
+  through->setCurrentIndex(initialThrough.is_array()                ? 2
+                           : initialThrough == json("corners")      ? 1
+                                                                   : 0);
+  form->addRow(tr("通し柱"), through);
+  auto* throughPoints = new QTableWidget(settings);
+  throughPoints->setObjectName(QStringLiteral("timberThroughPoints"));
+  throughPoints->setColumnCount(2);
+  throughPoints->setHorizontalHeaderLabels({tr("X"), tr("Y")});
+  throughPoints->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+  throughPoints->setMaximumHeight(140);
+  throughPoints->setToolTip(through->itemData(2, Qt::ToolTipRole).toString());
+  auto addThroughPoint = [throughPoints](int i, int j) {
+    const int row = throughPoints->rowCount();
+    throughPoints->insertRow(row);
+    for (int c = 0; c < 2; ++c) {
+      auto* spin = new QSpinBox(throughPoints);
+      spin->setRange(0, 40);
+      spin->setValue(c == 0 ? i : j);
+      throughPoints->setCellWidget(row, c, spin);
+    }
+  };
+  if (initialThrough.is_array()) {
+    for (const auto& p : initialThrough)
+      if (p.is_array() && p.size() == 2 && p[0].is_number_integer() && p[1].is_number_integer())
+        addThroughPoint(p[0].get<int>(), p[1].get<int>());
+  } else if (!frame.empty()) {
+    // The through columns the selected frame has now, so 点を指定 starts from them.
+    for (const auto& o : modeler_.document().objects()) {
+      const auto kind = o.attributes.find("kind"), key = o.attributes.find("frame_key");
+      if (kind == o.attributes.end() || kind->second != "through_column" || key == o.attributes.end()) continue;
+      bool inFrame = false;
+      for (const doc::Object* p = &o; p && !inFrame; p = p->parent.empty() ? nullptr : modeler_.document().find(p->parent))
+        inFrame = p->id == frame;
+      int i = 0, j = 0;
+      if (inFrame && std::sscanf(key->second.c_str(), "column/%d/%d/1", &i, &j) == 2) addThroughPoint(i, j);
+    }
+  }
+  form->addRow(tr("通し柱の点（通り芯番号の交点）"), throughPoints);
+  auto* throughButtons = new QWidget(settings);
+  auto* throughRow = new QHBoxLayout(throughButtons);
+  throughRow->setContentsMargins(0, 0, 0, 0);
+  auto* addThrough = new QPushButton(tr("通し柱の点を追加"), settings);
+  addThrough->setObjectName(QStringLiteral("timberAddThroughPoint"));
+  auto* removeThrough = new QPushButton(tr("選択した点を削除"), settings);
+  throughRow->addWidget(addThrough);
+  throughRow->addWidget(removeThrough);
+  form->addRow(throughButtons);
+  connect(addThrough, &QPushButton::clicked, &dialog, [=] { addThroughPoint(0, 0); });
+  connect(removeThrough, &QPushButton::clicked, &dialog,
+          [=] { throughPoints->removeRow(throughPoints->currentRow()); });
   auto* roof = new QComboBox;
   roof->setObjectName(QStringLiteral("timberRoof"));
   roof->addItem(tr("切妻"), "gable");
@@ -462,10 +539,16 @@ void MainWindow::showTimberFrameDialog() {
     eave->setEnabled(!regen);
     second->setEnabled(storeys->currentData().toInt() == 2);
     range->setEnabled(storeys->currentData().toInt() == 2);
+    const bool twoStoreys = storeys->currentData().toInt() == 2,
+               points = through->currentData().toString() == QStringLiteral("points");
+    through->setEnabled(twoStoreys);
+    throughPoints->setEnabled(twoStoreys && points);
+    throughButtons->setEnabled(twoStoreys && points);
   };
   connect(useGrid, &QCheckBox::toggled, &dialog, [&] { update(); });
   connect(replacing, &QCheckBox::toggled, &dialog, [&] { update(); });
   connect(storeys, &QComboBox::currentIndexChanged, &dialog, [&] { update(); });
+  connect(through, &QComboBox::currentIndexChanged, &dialog, [&] { update(); });
   update();
   auto* note = new QLabel(
       tr("作り直すときの高さは現在のレベルを使います。高さは「レベル（GL・FL）を編集」で変更できます。"));
@@ -552,6 +635,21 @@ void MainWindow::showTimberFrameDialog() {
   for (int r = 0; r < columns->rowCount(); ++r)
     inputs["columns"].push_back({qobject_cast<QSpinBox*>(columns->cellWidget(r, 0))->value(),
                                  qobject_cast<QSpinBox*>(columns->cellWidget(r, 1))->value()});
+  // Lane owner-small (A1-16): perimeter is the default and is not written (an older frame's inputs stay as they were;
+  // on regeneration a given value is taken back to it).
+  {
+    const QString mode = through->currentData().toString();
+    if (storeys->currentData().toInt() != 2 || mode == QStringLiteral("perimeter")) {
+      if (replacing->isChecked()) inputs["through_columns"] = nullptr;
+    } else if (mode == QStringLiteral("corners")) {
+      inputs["through_columns"] = "corners";
+    } else {
+      inputs["through_columns"] = json::array();
+      for (int r = 0; r < throughPoints->rowCount(); ++r)
+        inputs["through_columns"].push_back({qobject_cast<QSpinBox*>(throughPoints->cellWidget(r, 0))->value(),
+                                             qobject_cast<QSpinBox*>(throughPoints->cellWidget(r, 1))->value()});
+    }
+  }
   const std::string replace = replacing->isChecked() ? frame : std::string();
   if (previewTimberFrame(inputs.dump(), replace)) return;
   if (lastError_.contains(QStringLiteral("コンテナー"))) {

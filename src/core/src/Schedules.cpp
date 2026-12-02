@@ -4357,6 +4357,11 @@ std::vector<PermitCheck> permitOutputChecks(const Document& document) {
                  "出力に未評価・要再照合の注が付く所があります。",
                  {}});
   out.push_back({"申請先で確かめる事", "未評価", "申請先（確認検査機関・特定行政庁）、申請の区分と適用法令、必要な図書と様式、提出の方法。", {}});
+  // docs/406 4A (A8-8): the site plan's title and why; the rows that keep it a study are looked at in stages 1 and 10.
+  if (document.settings().siteBoundary) {
+    const SitePlanTitle t = sitePlanTitle(document);
+    out.push_back({"配置図の題名", t.title, t.reason, {}, false});
+  }
   // docs/312: which 建築士 may design and supervise it, against the grades given in the outline.
   {
     const ArchitectCheck a = architectCheck(document);
@@ -4413,6 +4418,34 @@ std::vector<PermitCheck> permitOutputChecks(const Document& document) {
                    confirmed != 11});
   }
   return out;
+}
+
+SitePlanTitle sitePlanTitle(const Document& document) {
+  return sitePlanTitle(permitSiteChecks(document), permitElevationChecks(document));
+}
+
+SitePlanTitle sitePlanTitle(const std::vector<PermitCheck>& stage1, const std::vector<PermitCheck>& stage10) {
+  SitePlanTitle t;
+  const auto look = [&](const char* stage, const std::vector<PermitCheck>& rows) {
+    for (const PermitCheck& c : rows)
+      if (c.state == "未入力" || c.state == "入力不足" || c.state == "規定外")
+        t.blocking.push_back(std::string(stage) + " " + c.item + "（" + c.state + "）");
+  };
+  look("段階1", stage1);
+  look("段階10", stage10);
+  t.study = !t.blocking.empty();
+  t.title = t.study ? "配置図（検討用）" : "配置図";
+  if (!t.study) {
+    t.reason = "段階1（敷地）と段階10（高さ・延焼）の照合に「未入力」「規定外」が無いので、題名は「配置図」です。"
+               "照合は参考の比べで、申請先の審査に代わる物ではありません。";
+  } else {
+    t.reason = "段階1（敷地）・段階10（高さ・延焼）に「未入力」または「規定外」の行が残るので、題名は「配置図（検討用）」です。"
+               "次の行がそろうと「配置図」になります：";
+    const std::size_t shown = std::min<std::size_t>(t.blocking.size(), 5);
+    for (std::size_t i = 0; i < shown; ++i) t.reason += "\n・" + t.blocking[i];
+    if (t.blocking.size() > shown) t.reason += "\n・ほか " + std::to_string(t.blocking.size() - shown);
+  }
+  return t;
 }
 
 const std::vector<ProjectOutlineField>& projectOutlineFields() {
@@ -7100,7 +7133,8 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     if (!onSheet && !equipment.rows.empty()) planned.push_back({equipment.title, std::nullopt, equipment, {}});  // docs/224
   }
   if (document.settings().siteBoundary) {
-    const auto site = draw::sitePlanView();
+    auto site = draw::sitePlanView();
+    site.title = sitePlanTitle(document).title;  // docs/406 4A (A8-8)
     planned.insert(planned.begin(), {site.title, site, std::nullopt, {}});
     // docs/288: the ground level (令 2 条 2 項) right after the site plan, on the contact perimeter's drawing.
     const GroundLevelStudy ground = groundLevelStudy(document);

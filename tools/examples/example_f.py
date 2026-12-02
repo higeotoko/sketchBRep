@@ -263,9 +263,16 @@ def build(path: str) -> list[dict]:
         # 6. 屋根：2階の上は切妻（棟は東西）、下屋は東へ流れる片流れ（4 寸）で 2 階の壁に当たる。
         call("create_roof", {"outline": [[0, 0], [W2, 0], [W2, D], [0, D]], "kind": "gable", "height": PLATE, "pitch": 4,
                              "eave": 600, "gable_eave": 450, "gable_sides": [1, 3]}, save="roof2"),
-        call("create_roof", {"outline": [[W2, 0], [W1, 0], [W1, D], [W2, D]], "kind": "shed", "height": FL2,
-                             "pitch": 4, "eave": 600, "gable_eave": 450, "fall": [1, 0], "wall_sides": "auto"},
+        # 下屋は 1 階の外周全部に描いて、上の階（2 階の壁が囲む形）で切る（docs/399、docs/406 の 5A）。
+        # 切った辺（X9 の 2 階の壁）は「壁に付く辺」になり、前の台本の手で描いた屋根（外周を X9 から、
+        # wall_sides: auto）と同じ屋根になる（tests/test_roof_cut.cpp の RoofsCut.TheCutRoofIsTheRoofDrawnByHandAtTheWall）。
+        call("create_roof", {"outline": [[0, 0], [W1, 0], [W1, D], [0, D]], "kind": "shed", "height": FL2,
+                             "pitch": 4, "eave": 600, "gable_eave": 450, "fall": [1, 0]},
              save="roof1"),
+        call("cut_roof_by_upper_storey", {"id": "$roof1.id"}),
+        # 屋根の構成（docs/lanes/rooflayers.md、docs/406 決まった事・その 2 の 2）：2 枚とも「屋根 金属板 立平葺き」。
+        # 屋根の厚さが層の合計になるので、壁を屋根に合わせる前に入れる。
+        call("set_roof_type", {"ids": ["$roof2.id", "$roof1.id"], "type": "metal_standing_seam"}),
         call("fit_walls_to_roof", {"roof": "$roof2.id"}),
         # 下屋の下の壁（北・東・南）を下屋の屋根まで立ち上げる（妻側が三角になる）。
         call("fit_walls_to_roof", {"roof": "$roof1.id", "walls": [N1L, E1, S1L]}),

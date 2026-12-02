@@ -580,6 +580,7 @@ std::optional<draw::ViewSpec> DrawingDialog::viewSpec(QString* why) const {
     spec.title = names[std::clamp(side, 0, 3)];
   } else if (site) {
     spec = draw::sitePlanView();
+    spec.title = doc::sitePlanTitle(*snapshot_).title;  // docs/406 4A (A8-8)
   }
   spec.within = within_->currentData().toString().toStdString();
   for (int i = 0; i < tags_->count(); ++i)

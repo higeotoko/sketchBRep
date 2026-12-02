@@ -89,6 +89,7 @@ add_executable(sbr_core_tests
   test_tenkaizu.cpp  # A6-6 展開図 (docs/lanes/kanabakari.md)
   test_rules_struct.cpp
   test_smallfix.cpp  # A8-7, A2-6, A2-4 (docs/lanes/smallfix.md)
+  test_owner_small.cpp  # A6-3, A8-8 (docs/lanes/owner-small.md)
   test_energy_shading_rooms.cpp
   test_example_f.cpp
   test_closing_faces.cpp
@@ -261,6 +262,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_smallfix_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_smallfix COMMAND sbr_smallfix_gui_tests)
   set_tests_properties(gui_smallfix PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_owner_small_gui_tests test_owner_small_gui.cpp)  # A1-16 (docs/lanes/owner-small.md)
+  set_target_properties(sbr_owner_small_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_owner_small_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_owner_small COMMAND sbr_owner_small_gui_tests)
+  set_tests_properties(gui_owner_small PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_wall_corners_gui_tests test_wall_corners_gui.cpp)  # C2-1 (docs/lanes/corners.md)
   set_target_properties(sbr_wall_corners_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_wall_corners_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

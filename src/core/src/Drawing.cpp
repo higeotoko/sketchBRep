@@ -287,7 +287,9 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
   if (!spec.within.empty() && o.id != spec.within && !d.isAncestor(spec.within, o.id)) return false;
   // docs/260 (owner 2026-11-22 "書かないようにする"): a plan at 1:50 or larger (1:20...) leaves out
   // the site's outline: drawn, it took the paper (at 1:20 the drawing did not fit A1).
-  if (spec.kind == ViewKind::Plan && spec.paperScale > 0 && spec.paperScale <= 50) {
+  // docs/406 3A (owner 2026-12-02): every scale larger than 1:100 (1:75, 1:60, 1:50, 1:20 ...) shows the building's
+  // surroundings only; the site is on the site plan. 1:100 and smaller (1:200 ...) draw it as before.
+  if (spec.kind == ViewKind::Plan && spec.paperScale > 0 && spec.paperScale < 100) {
     const auto& boundary = d.settings().siteBoundary;
     if (boundary && (o.id == boundary->outline || (boundary->ground && o.id == boundary->ground->outline))) return false;
   }
