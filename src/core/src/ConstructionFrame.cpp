@@ -1457,26 +1457,76 @@ struct Plan {
     const auto& entries = data.at("roles").at("entries");
     return entries.contains(role) ? entries.at(role).value("joint_at", std::string("stock")) : "stock";
   }
+  static double cross2(double ax, double ay, double bx, double by) { return ax * by - ay * bx; }
+  // The supports of a member (supportJoints()), as distances from its start, inside it (its ends left out), sorted,
+  // one place once: the horizontal members it crosses in plan with its underside on their top (past_support: on
+  // their top; support: within half the widest support's rise on a slope), and (past_support) the posts, columns
+  // and studs-like uprights standing under it or passing by it (a through column).
+  // A floor post that is only a hardware mark (STEEL-POST-UNSELECTED, a point at mid height) is under a first-floor
+  // girder (大引) only: lane struct3 found it taken for a support of the second-floor beams and roof beams over it
+  // (any mark lower than their underside on their line), so they were joined "past" a 床束 two storeys down.
+  std::vector<double> supportStations(const Piece& m) const {
+    static const std::set<std::string> beams = {"sill",      "floor_girder", "floor_beam", "rim_beam",
+                                                "eave_beam", "roof_beam",    "purlin",     "ridge"};
+    static const std::set<std::string> posts = {"column", "through_column", "roof_post", "floor_post"};
+    std::vector<double> at;
+    const bool past = jointMode(m.role) == "past_support";
+    const double length = m.from.Distance(m.to);
+    const double rx = m.to.X() - m.from.X(), ry = m.to.Y() - m.from.Y(), run = std::hypot(rx, ry);
+    if (run < 1e-6) return at;
+    double widest = 0;
+    for (const auto& p : pieces)
+      if (p.hardware.empty() && beams.count(p.role) && std::abs(p.from.Z() - p.to.Z()) < 1e-6)
+        widest = std::max(widest, p.section.width);
+    const double slope = std::abs(m.to.Z() - m.from.Z()) / run;
+    // The member axis is its top edge (anchor up): its underside at t, measured plumb.
+    const auto underside = [&](double t) {
+      return m.from.Z() + t * (m.to.Z() - m.from.Z()) - m.section.depth * std::sqrt(1 + slope * slope);
+    };
+    for (const auto& s : pieces) {
+      if (!s.hardware.empty() || !beams.count(s.role) || std::abs(s.from.Z() - s.to.Z()) >= 1e-6) continue;
+      const double qx = s.to.X() - s.from.X(), qy = s.to.Y() - s.from.Y(), span = std::hypot(qx, qy);
+      const double denom = cross2(rx, ry, qx, qy);
+      if (span < 1e-6 || std::abs(denom) < 1e-9 * run * span) continue;  // parallel
+      const double wx = s.from.X() - m.from.X(), wy = s.from.Y() - m.from.Y();
+      const double t = cross2(wx, wy, qx, qy) / denom, v = cross2(wx, wy, rx, ry) / denom;
+      if (v < -1 / span || v > 1 + 1 / span || t * length <= 1e-6 || t * length >= length - 1e-6) continue;
+      const double gap = underside(t) - s.from.Z();
+      if (gap < -1 || gap > (past ? 1 : slope * widest / 2 + 1)) continue;
+      at.push_back(t * length);
+    }
+    if (past)
+      for (const auto& s : pieces) {
+        if (!posts.count(s.role) || !(s.hardware.empty() || s.hardware == "floor_post")) continue;
+        if (!s.hardware.empty() && m.role != "floor_girder") continue;  // a 床束 mark: under a 大引 only
+        const double wx = s.from.X() - m.from.X(), wy = s.from.Y() - m.from.Y();
+        if (std::abs(cross2(rx, ry, wx, wy)) / run > 1) continue;  // not on the member's line
+        const double t = (wx * rx + wy * ry) / (run * run);
+        if (t * length <= 1e-6 || t * length >= length - 1e-6) continue;
+        const double bottom = underside(t), low = std::min(s.from.Z(), s.to.Z()),
+                     high = std::max(s.from.Z(), s.to.Z());
+        // Standing under it (its top at the underside) or passing by it (a through column).
+        if (s.hardware.empty() ? (high >= bottom - 1 && low <= bottom + 1) : high < bottom) at.push_back(t * length);
+      }
+    std::sort(at.begin(), at.end());
+    // One place once: two members meeting over the line (beams cut per bay) are one support.
+    at.erase(std::unique(at.begin(), at.end(), [](double x, double y) { return y - x < 1; }), at.end());
+    return at;
+  }
   void supportJoints() {
     static const std::set<std::string> beams = {"sill",      "floor_girder", "floor_beam", "rim_beam",
                                                 "eave_beam", "roof_beam",    "purlin",     "ridge"};
     static const std::set<std::string> posts = {"column", "through_column", "roof_post", "floor_post"};
-    const double offset = num(inputs, "beam_joint_offset_mm", 150.0);
-    need(offset >= 0 && offset <= 600, "beam_joint_offset_mm must be 0..600");
-    std::vector<std::size_t> under, uprights, members;
-    double widest = 0;
+    const double offset = jointOffset();
+    std::vector<std::size_t> uprights, members;
     for (std::size_t n = 0; n < pieces.size(); ++n) {
       const auto& p = pieces[n];
       if (posts.count(p.role) && (p.hardware.empty() || p.hardware == "floor_post")) uprights.push_back(n);
       if (!p.hardware.empty()) continue;
-      if (beams.count(p.role) && std::abs(p.from.Z() - p.to.Z()) < 1e-6) {
-        under.push_back(n);
-        widest = std::max(widest, p.section.width);
-      }
       if (jointMode(p.role) != "stock" && spliced(p.role) && p.from.Distance(p.to) > stock + 1e-6)
         members.push_back(n);
     }
-    const auto cross = [](double ax, double ay, double bx, double by) { return ax * by - ay * bx; };
+    const auto cross = cross2;
     std::map<std::string, int> between, inLoadedBay;
     std::map<std::string, double> previous;  // stagger series -> the last rafter's first joint
     for (const auto n : members) {
@@ -1486,38 +1536,10 @@ struct Plan {
       const double rx = m.to.X() - m.from.X(), ry = m.to.Y() - m.from.Y(), run = std::hypot(rx, ry);
       if (run < 1e-6) continue;
       const double slope = std::abs(m.to.Z() - m.from.Z()) / run;
-      // The member axis is its top edge (anchor up): its underside at t, measured plumb.
       const auto underside = [&](double t) {
         return m.from.Z() + t * (m.to.Z() - m.from.Z()) - m.section.depth * std::sqrt(1 + slope * slope);
       };
-      std::vector<double> at;  // supports, as distances from the start
-      for (const auto k : under) {
-        const auto& s = pieces[k];
-        const double qx = s.to.X() - s.from.X(), qy = s.to.Y() - s.from.Y(), span = std::hypot(qx, qy);
-        const double denom = cross(rx, ry, qx, qy);
-        if (span < 1e-6 || std::abs(denom) < 1e-9 * run * span) continue;  // parallel
-        const double wx = s.from.X() - m.from.X(), wy = s.from.Y() - m.from.Y();
-        const double t = cross(wx, wy, qx, qy) / denom, v = cross(wx, wy, rx, ry) / denom;
-        if (v < -1 / span || v > 1 + 1 / span || t * length <= 1e-6 || t * length >= length - 1e-6) continue;
-        const double gap = underside(t) - s.from.Z();
-        if (gap < -1 || gap > (past ? 1 : slope * widest / 2 + 1)) continue;
-        at.push_back(t * length);
-      }
-      if (past)
-        for (const auto k : uprights) {
-          const auto& s = pieces[k];
-          const double wx = s.from.X() - m.from.X(), wy = s.from.Y() - m.from.Y();
-          if (std::abs(cross(rx, ry, wx, wy)) / run > 1) continue;  // not on the member's line
-          const double t = (wx * rx + wy * ry) / (run * run);
-          if (t * length <= 1e-6 || t * length >= length - 1e-6) continue;
-          const double bottom = underside(t), low = std::min(s.from.Z(), s.to.Z()),
-                       high = std::max(s.from.Z(), s.to.Z());
-          // Standing under it (its top at the underside) or passing by it (a through column).
-          if (s.hardware.empty() ? (high >= bottom - 1 && low <= bottom + 1) : high < bottom) at.push_back(t * length);
-        }
-      std::sort(at.begin(), at.end());
-      // One place once: two members meeting over the line (beams cut per bay) are one support.
-      at.erase(std::unique(at.begin(), at.end(), [](double x, double y) { return y - x < 1; }), at.end());
+      const std::vector<double> at = supportStations(m);  // supports, as distances from the start
       std::vector<double> places;  // where a joint may go
       for (const double a : at) {
         const double place = past ? a + offset : a;
@@ -1557,6 +1579,7 @@ struct Plan {
             return std::abs(cross(rx, ry, p.X() - m.from.X(), p.Y() - m.from.Y())) / run <= 1;
           };
           if (s.role == "brace") {
+            if (!avoidsBracedBays(m.role)) continue;  // lane struct3: 5.1.7 軒げた names the beams only
             const double high = std::max(s.from.Z(), s.to.Z()), low = std::min(s.from.Z(), s.to.Z());
             if (onLine(s.from) && onLine(s.to) && (std::abs(high - bottomZ) <= 1 || std::abs(low - top) <= 1))
               loads.push_back((station(s.from) + station(s.to)) / 2);
@@ -1630,6 +1653,238 @@ struct Plan {
   bool avoidsLoadedBays(const std::string& role) const {
     const auto& entries = data.at("roles").at("entries");
     return entries.contains(role) && entries.at(role).value("joint_avoid_loaded_bays", false);
+  }
+  // Lane struct3: of the loaded bays, the braced ones too (roles.json "joint_avoid_braced_bays", default true with
+  // joint_avoid_loaded_bays). 木造住宅工事仕様書（2025年版）5.1.6 胴差 names 梁・筋かい; 5.1.7 軒げた (and 5.1.8
+  // 間仕切りげた, the same) names 梁 only, so eave_beam has it false.
+  bool avoidsBracedBays(const std::string& role) const {
+    const auto& entries = data.at("roles").at("entries");
+    return avoidsLoadedBays(role) && entries.at(role).value("joint_avoid_braced_bays", true);
+  }
+  double jointOffset() const {
+    const double offset = num(inputs, "beam_joint_offset_mm", 150.0);
+    need(offset >= 0 && offset <= 600, "beam_joint_offset_mm must be 0..600");
+    return offset;
+  }
+
+  // Lane struct3 (A1-15): a support for a long floor beam (床梁) or roof beam (小屋梁) that has no place to be joined
+  // within one stock length (supportJoints() would put the joint at the stock length, between supports, and warn).
+  // inputs.beam_supports: "auto" (the default) adds one, "none" leaves the beam as it is (the warning stays).
+  // Where (木造住宅工事仕様書 2025年版 5.9.5 2階床ばり・5.6.2 小屋ばり: joined past a column / 受け材; no new value:
+  // the stock length and beam_joint_offset_mm decide it, as for the other joints):
+  // - at a grid point on the beam's line, the farthest from the last joint (or the start) whose joint place
+  //   (beam_joint_offset_mm past it) is still within the stock;
+  // - a column there: on the first storey it must stand on a sill (土台; the 2nd-floor beams over an interior
+  //   bearing wall with interior_sills), on the second storey on a 2nd-floor beam that is held up at that point
+  //   (a column or a 受け梁 under it: the load goes straight down, never onto a beam's mid-span);
+  // - where that point is in a door or window of the wall under it (no column in an opening, docs/343), a 受け梁
+  //   along the wall over the opening, from the nearest grid points on each side where a column can stand (as
+  //   above, outside the openings, within one stock length), with a column at each end; the beams over it rest
+  //   on it. On the second storey it is a 間仕切りげた (eave_beam, 5.1.8: like a 軒げた), on the first a floor beam.
+  // Nothing else is added: no point found leaves the beam as it was, with the warning. What was added is listed in
+  // the result (added_supports) and on the parts (attribute beam_support = the beam it holds).
+  json supportNotes = json::array();
+  const Opening* openingAt(int storey, const gp_Pnt& p) const {
+    for (const auto& o : openings) {
+      if (o.storey != storey) continue;
+      const double dx = p.X() - o.center.X(), dy = p.Y() - o.center.Y();
+      if (std::abs(dx * o.along.Y() - dy * o.along.X()) > 1) continue;
+      if (std::abs(dx * o.along.X() + dy * o.along.Y()) < o.width / 2 - 1e-6) return &o;
+    }
+    return nullptr;
+  }
+  static bool onSegment(const Piece& s, const gp_Pnt& p) {
+    const double qx = s.to.X() - s.from.X(), qy = s.to.Y() - s.from.Y(), span = std::hypot(qx, qy);
+    if (span < 1e-6) return false;
+    const double wx = p.X() - s.from.X(), wy = p.Y() - s.from.Y();
+    if (std::abs(cross2(qx, qy, wx, wy)) / span > 1) return false;
+    const double t = (wx * qx + wy * qy) / span;
+    return t >= -1 && t <= span + 1;
+  }
+  // Where a column for a beam support may stand at p: the top of what it stands on, or nothing.
+  std::optional<double> supportBase(int storey, const gp_Pnt& p) const {
+    if (openingAt(storey, p)) return std::nullopt;
+    if (storey == 1) {
+      for (const auto& s : pieces)
+        if (s.hardware.empty() && s.role == "sill" && onSegment(s, p)) return height("sill_top");
+      return std::nullopt;
+    }
+    for (const auto& f : pieces) {
+      if (!f.hardware.empty() || f.stage != "2階床組" || (f.role != "floor_beam" && f.role != "rim_beam") ||
+          std::abs(f.from.Z() - f.to.Z()) > 1e-6 || f.from.Z() > p.Z() || !onSegment(f, p))
+        continue;
+      if (heldBelow(f, p)) return f.from.Z();
+    }
+    return std::nullopt;
+  }
+  // Something under the level beam f at the plan point p holds it up there: a column standing under it (its top at
+  // the underside) or passing by it (a through column it frames into), or a level beam under it (its top at the
+  // underside). A beam framing into another's side at its end (the 2nd-floor cross beams) is not held there.
+  bool heldBelow(const Piece& f, const gp_Pnt& p) const {
+    const double underside = f.from.Z() - f.section.depth;
+    for (const auto& s : pieces) {
+      if (!s.hardware.empty()) continue;
+      const double low = std::min(s.from.Z(), s.to.Z()), high = std::max(s.from.Z(), s.to.Z());
+      if (s.role == "column" || s.role == "through_column") {
+        if (std::hypot(s.from.X() - p.X(), s.from.Y() - p.Y()) < 1 && high >= underside - 1 && low <= underside + 1)
+          return true;
+      } else if ((s.role == "floor_beam" || s.role == "rim_beam" || s.role == "eave_beam" || s.role == "sill") &&
+                 std::abs(s.from.Z() - s.to.Z()) < 1e-6 && std::abs(s.from.Z() - underside) <= 1 && onSegment(s, p)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  Piece* pieceByKey(const std::string& key) {
+    for (auto& p : pieces)
+      if (p.key == key) return &p;
+    return nullptr;
+  }
+  static std::string columnKey(int i, int j, int storey) {
+    return "column/" + std::to_string(i) + "/" + std::to_string(j) + "/" + std::to_string(storey);
+  }
+  std::string levelKey(const std::string& id) const {
+    for (const auto& [key, value] : levelIds)
+      if (value == id) return key;
+    return "eave_top";
+  }
+  bool supportColumn(int storey, int i, int j, double base, double top, const std::string& forKey) {
+    const std::string key = columnKey(i, j, storey);
+    const std::string stem = "column/" + std::to_string(i) + "/" + std::to_string(j) + (storey == 1 ? "" : "/2");
+    if (keys.count(key) || keys.count(stem + "/foot") || keys.count(stem + "/head") || top - base < 100) return false;
+    for (const auto& s : pieces)
+      if (s.hardware.empty() && (s.role == "column" || s.role == "through_column") &&
+          std::hypot(s.from.X() - x(i), s.from.Y() - y(j)) < 1 &&
+          std::max(s.from.Z(), s.to.Z()) > base + 1 && std::min(s.from.Z(), s.to.Z()) < top - 1)
+        return false;
+    const std::string baseRef = storey == 1 ? "sill_top" : "second_fl",
+                      topRef = storey == 1 && storeys == 2 ? "second_fl" : "eave_top",
+                      stage = storey == 1 ? "1階軸組" : "2階軸組";
+    member("column", key, at(i, j, base), at(i, j, top), baseRef, topRef, stage, 0);
+    pieces.back().attributes["beam_support"] = forKey;
+    hardware("column_connection", stem + "/foot", at(i, j, base), baseRef, stage);
+    hardware("column_connection", stem + "/head", at(i, j, top), topRef, stage);
+    supportNotes.push_back({{"kind", "column"}, {"key", key}, {"at", pointName(i, j)}, {"storey", storey}, {"for", forKey}});
+    return true;
+  }
+  bool beamSupport(const Piece& m, int i, int j) {
+    const double top = m.from.Z() - m.section.depth;  // the beam's underside (it is level)
+    const int storey = storeys == 2 && top > height("second_fl") ? 2 : 1;
+    const gp_Pnt p = at(i, j, top);
+    if (const auto base = supportBase(storey, p)) return supportColumn(storey, i, j, *base, top, m.key);
+    // In a door or window: a 受け梁 over it along its wall.
+    const Opening* o = openingAt(storey, p);
+    if (!o) return false;
+    const bool alongX = std::abs(o->along.X()) > 0.99, alongY = std::abs(o->along.Y()) > 0.99;
+    if (!alongX && !alongY) return false;
+    const std::string role = m.role == "roof_beam" ? "eave_beam" : "floor_beam";
+    const double depth = section(role).depth, bottom = top - depth;
+    for (const auto& other : openings)  // the openings under it on its line stay below it
+      if (other.storey == storey && std::abs((other.center.X() - p.X()) * o->along.Y() - (other.center.Y() - p.Y()) * o->along.X()) <= 1 &&
+          other.top + section("lintel").depth > bottom + 1e-6)
+        return false;
+    std::array<std::pair<int, int>, 2> ends;
+    std::array<std::optional<double>, 2> bases;
+    for (int side = 0; side < 2; ++side) {
+      const int step = side == 0 ? -1 : 1;
+      for (int k = 1;; ++k) {
+        const int u = alongX ? i + step * k : i, v = alongX ? j : j + step * k;
+        if (u < 0 || u > nx || v < 0 || v > ny) break;
+        const gp_Pnt q = at(u, v, bottom);
+        if (q.Distance(p) > stock) break;
+        // A column already there: only one added for another beam at this height can be shortened under it.
+        const Piece* there = nullptr;
+        for (const auto& s : pieces)
+          if (s.hardware.empty() && (s.role == "column" || s.role == "through_column") &&
+              std::hypot(s.from.X() - q.X(), s.from.Y() - q.Y()) < 1 && std::max(s.from.Z(), s.to.Z()) > bottom + 1 &&
+              std::min(s.from.Z(), s.to.Z()) < top - 1)
+            there = &s;
+        if (there && (!there->attributes.count("beam_support") || std::abs(std::max(there->from.Z(), there->to.Z()) - top) > 1))
+          break;
+        if (const auto base = supportBase(storey, q)) {
+          ends[side] = {u, v};
+          bases[side] = base;
+          break;
+        }
+      }
+      if (!bases[side]) return false;
+    }
+    const auto [a, b] = ends;
+    if (at(a.first, a.second, 0).Distance(at(b.first, b.second, 0)) > stock + 1e-6) return false;
+    const std::string key = spanKey("support/" + std::to_string(storey), a.first, a.second, b.first, b.second);
+    if (keys.count(key)) return false;
+    const std::string ref = levelKey(m.startLevel), stage = role == "floor_beam" ? "2階床組" : "小屋組";
+    member(role, key, at(a.first, a.second, top), at(b.first, b.second, top), ref, ref, stage);
+    pieceByKey(key)->attributes["beam_support"] = m.key;
+    supportNotes.push_back({{"kind", "beam"}, {"role", role}, {"key", key}, {"at", pointName(a.first, a.second) + "-" + pointName(b.first, b.second)},
+                            {"storey", storey}, {"over", o->host}, {"for", m.key}});
+    for (int side = 0; side < 2; ++side) {
+      const auto [u, v] = ends[side];
+      if (Piece* there = pieceByKey(columnKey(u, v, storey)); there && there->attributes.count("beam_support")) {
+        there->to.SetZ(bottom);  // shortened under the 受け梁 (added for another beam at this height)
+        if (Piece* head = pieceByKey("column/" + std::to_string(u) + "/" + std::to_string(v) + (storey == 1 ? "" : "/2") + "/head"))
+          head->from.SetZ(bottom), head->to.SetZ(bottom);
+        continue;
+      }
+      if (!supportColumn(storey, u, v, *bases[side], bottom, key)) return false;
+    }
+    return true;
+  }
+  void beamSupports() {
+    const std::string mode = inputs.value("beam_supports", std::string("auto"));
+    need(mode == "auto" || mode == "none", "beam_supports must be auto or none");
+    if (mode == "none") return;
+    const double offset = jointOffset();
+    std::vector<std::size_t> members;
+    for (std::size_t n = 0; n < pieces.size(); ++n) {
+      const auto& p = pieces[n];
+      if (p.hardware.empty() && (p.role == "floor_beam" || p.role == "roof_beam") &&
+          std::abs(p.from.Z() - p.to.Z()) < 1e-6 && jointMode(p.role) == "past_support" && spliced(p.role) &&
+          p.from.Distance(p.to) > stock + 1e-6)
+        members.push_back(n);
+    }
+    // Lower first: the floor beams get their columns before the roof beams look for one standing over them.
+    std::stable_sort(members.begin(), members.end(),
+                     [&](std::size_t a, std::size_t b) { return pieces[a].from.Z() < pieces[b].from.Z() - 1e-6; });
+    for (const auto n : members) {
+      const Piece m = pieces[n];  // a copy: supports grow the pieces
+      const double length = m.from.Distance(m.to);
+      const double rx = m.to.X() - m.from.X(), ry = m.to.Y() - m.from.Y();
+      std::vector<std::pair<double, std::pair<int, int>>> points;  // grid points inside it, farthest first
+      for (int i = 0; i <= nx; ++i)
+        for (int j = 0; j <= ny; ++j) {
+          const double wx = x(i) - m.from.X(), wy = y(j) - m.from.Y();
+          if (std::abs(cross2(rx, ry, wx, wy)) / length > 1) continue;
+          const double t = (wx * rx + wy * ry) / length;
+          if (t > 1 && t < length - 1) points.push_back({t, {i, j}});
+        }
+      std::sort(points.begin(), points.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+      std::vector<double> held = supportStations(m);
+      const auto placeOk = [&](double s) {
+        const double place = s + offset;
+        return place < length - 1e-6 &&
+               std::none_of(held.begin(), held.end(), [&](double h) { return std::abs(h - place) < std::max(offset / 2, 1.0); });
+      };
+      for (double start = 0; length - start > stock + 1e-6;) {
+        double next = -1;
+        for (const double h : held)
+          if (h > start + 1e-6 && h + offset <= start + stock + 1e-6 && placeOk(h)) next = std::max(next, h + offset);
+        if (next > 0) {
+          start = next;
+          continue;
+        }
+        for (const auto& [t, ij] : points) {
+          if (t <= start + 1e-6 || t + offset > start + stock + 1e-6 || !placeOk(t)) continue;
+          if (beamSupport(m, ij.first, ij.second)) {
+            next = t + offset;
+            held = supportStations(m);
+            break;
+          }
+        }
+        if (next < 0) break;  // nothing found: supportJoints() puts the joint at the stock length and warns
+        start = next;
+      }
+    }
   }
   void openingConflicts(const std::set<std::string>& suppressed) {
     const bool omitColumns = inputs.value("omit_columns_in_openings", false);
@@ -1821,6 +2076,9 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     plan.keptKinds = keptKinds;
     plan.build();
     plan.openingConflicts(skipKeys);
+    // Lane struct3: a column (or a 受け梁 over a door) for a long floor / roof beam with nowhere to be joined, once
+    // the columns in openings are gone, before the joints are placed.
+    plan.beamSupports();
     // After the columns left out in openings are gone: they are no support, and a beam framing in where one was
     // lands between columns (lane rim-eave-runs).
     plan.supportJoints();
@@ -2119,6 +2377,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"hardware", hardwareCount},
              {"preserved", keep.size()},
              {"warnings", plan.warnings},
+             {"added_supports", plan.supportNotes},  // lane struct3: beam_supports
              {"spacing", plan.spacing},
              {"generation_ms",
               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()}}

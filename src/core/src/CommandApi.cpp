@@ -4750,6 +4750,7 @@ const std::vector<CommandDef>& commands() {
        "floor_openings:[{storey:2,x:[2,4],y:[1,3]}] omits flooring/joists/beams inside grid-aligned apertures "
        "and adds missing boundary beams. Columns stay; support/joints/finished clear size unassessed. "
        "through_columns:perimeter|corners|[[i,j]] (which second-floor outline columns are 通し柱; the others are 管柱 and the 胴差 runs over them; a corner left out warns, 令43条5項), "
+       "beam_joint_offset_mm:150 (beam joints past a support), beam_supports:auto|none (auto: a long floor/roof beam with nowhere to be joined within stock_length gets a column on a sill / on a held beam, or a 受け梁 over a door; listed in added_supports), stock_length, sill_joint_offset_mm, "
        "opening_hosts:[id] (omit_columns_in_openings:true then leaves out the columns standing in those openings, docs/343),braces:[{storey,from:[i,j],to:[i,j]}],levels:{first_fl:height_or_id,...}, "
        "interior_sills:[{from:[i,j],to:[i,j]}] (interior grid runs; one sill per bay; a first-floor girder on the same "
        "line gives way there), sills_under_braces:true adds sills under first-storey braces on interior lines, "
