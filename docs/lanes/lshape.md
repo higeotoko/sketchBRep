@@ -141,7 +141,7 @@ GUI のテストは別の実行ファイル `sbr_frame_lshape_gui_tests`（`test
 
 ### Linux CI
 
-（まだ）
+- run 46833962908（コミット 3a7dd90）：成功。1121 件中 1121 件パス（コア・Phase 0・GUI を含む、Xvfb。新しい `gui_frame_lshape` も入る）。Windows は節目のタグでだけ走るので、このレーンでは走っていない。
 
 ## 残り（オーナーに聞きたい事・次の案）
 
