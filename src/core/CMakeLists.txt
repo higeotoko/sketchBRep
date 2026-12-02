@@ -28,6 +28,7 @@ add_library(sbr_core STATIC
   src/JointDetails.cpp
   src/EnvelopeDetails.cpp
   src/Region.cpp
+  src/RegionalRules.cpp
   src/SiteDrainage.cpp
   src/VentilationBasis.cpp
   src/VentilationCalc.cpp

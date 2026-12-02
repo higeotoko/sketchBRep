@@ -7,6 +7,7 @@
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
+#include "sbr/doc/RegionalRules.h"  // docs/lanes/rules-fire.md
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/ArchitectCheck.h"
@@ -1203,16 +1204,8 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
       cooking += d.kind == "cooking_appliance";
       placed.push_back(d.id);
     }
-    if (smoke + heat == 0)
-      out.push_back({"住宅用防災機器", "未入力",
-                     "住宅用防災機器（煙式・熱式の感知器）の位置がありません（place_device）。住宅では、平面図に位置及び種類を書きます"
-                     "（消防法第9条の2、規則第1条の3 表1）。どの室に要るかは市町村の火災予防条例で照合します。",
-                     {}, true});
-    else
-      out.push_back({"住宅用防災機器", "入力済み",
-                     "煙式 " + std::to_string(smoke) + " 個、熱式 " + std::to_string(heat) +
-                         " 個を平面図に描きます。要る室（寝室・階段など）に足りているかは、市町村の火災予防条例で照合します（ここでは見ていません）。",
-                     {}});
+    (void)smoke, (void)heat;
+    out.push_back(homeFireAlarmCheck(document));  // docs/lanes/rules-fire.md (A2-4)
     if (supply + exhaust == 0)
       out.push_back({"給気口・排気機の位置", "未入力",
                      "給気口・換気扇の位置がありません（place_device）。平面図に給気機又は給気口、排気機又は排気口の位置を書きます"

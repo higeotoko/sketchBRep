@@ -39,7 +39,10 @@ const FireSpecOption* fireSpecOption(const std::string& code);
 
 // A room with fire: how its walls and ceiling are finished (令128条の5第6項).
 struct KitchenFinish {
-  std::string method;     // "" / "standard": 準不燃材料以上 (第1項第2号イ); "notice225": 告示225号の組合せ (ロ)
+  std::string method;     // "" / "standard": 準不燃材料以上 (第1項第2号イ); "notice225": 告示225号の組合せ (ロ);
+                          // "notice251_4": 令和2年告示第251号 第四号 (第7項; sprinklers + 令126条の3 の排煙設備,
+                          // docs/lanes/rules-fire.md): out of the rule, always 要確認, the source required
+
   std::string stoveZone;  // notice225: the finish within the こんろ zone (a material name as on the interior list)
 };
 

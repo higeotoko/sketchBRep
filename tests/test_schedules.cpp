@@ -5669,7 +5669,8 @@ TEST_F(Schedules, DevicesAreDrawnOnTheirStoreysPlan) {
   ok("place_device", {{"kind", "supply_vent"}, {"position", {3000, 100, 2100}}, {"airflow", {0, 1}}});
   EXPECT_FALSE(call("place_device", {{"kind", "exhaust_fan"}, {"position", {0, 0, 2100}}}).value("ok", true));  // no airflow
   EXPECT_FALSE(call("place_device", {{"kind", "toaster"}, {"position", {0, 0, 2100}}}).value("ok", true));
-  EXPECT_EQ(row("住宅用防災機器").state, "入力済み");
+  // docs/lanes/rules-fire.md (A2-4): placed, but compared with the places it is needed (no bedroom, no region here).
+  EXPECT_EQ(row("住宅用防災機器").state, "要確認");
   EXPECT_EQ(row("給気口・排気機の位置").state, "入力済み");
   sbr::draw::ViewSpec spec = sbr::draw::planView(1100.0);
   spec.depth = 1500.0;

@@ -3,6 +3,7 @@
 
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RegionalRules.h"  // docs/lanes/rules-fire.md
 #include "sbr/doc/Schedules.h"
 
 #include <algorithm>
@@ -283,6 +284,10 @@ void addPermitBasementCheck(const Document& document, std::vector<PermitCheck>& 
     }
     for (const std::string& n : areas.dwelling.notes) details += "\n" + n;
   }
+  // docs/lanes/rules-fire.md (A4-4): the region's 法52条5項 ordinance, whether it applies.
+  const BasementOrdinance ordinance = basementOrdinance(document);
+  details += "\n" + ordinance.text;
+  attention |= ordinance.attention;
   details += "\n入力：ツール › 地階の判定…（階ごとに、地階の指定と測る地盤面の区分）。AI は set_level_basement。根拠：" + std::string(kBasementLaw) + "。";
   std::string state = attention ? "要確認" : areas.grounds.grounds.empty() ? "未評価" : "参考値";
   out.push_back({kBasementCheckItem, state, details, unmarked, attention});
