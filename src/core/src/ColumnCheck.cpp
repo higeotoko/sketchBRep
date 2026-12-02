@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/ConstructionQuantity.h"
+#include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
 
@@ -225,7 +226,12 @@ draw::Table structuralSpecTable(const Document& document) {
   const auto given = [&](const char* item, const std::string& value, const char* article) {
     t.rows.push_back({item, value.empty() ? "未入力" : value, article, value.empty() ? "未入力" : "入力済み"});
   };
-  given("屋根ふき材の種別", s.roofing, "令第39条");
+  {
+    // docs/lanes/owner-small.md: the specifications or the roofs' build-ups (屋根の構成), 要確認 when they disagree.
+    const RoofingText roofing = roofingText(document, {});
+    t.rows.push_back({"屋根ふき材の種別", roofing.text + (roofing.note.empty() ? "" : "。" + roofing.note), "令第39条",
+                      roofing.state});
+  }
   const auto columns = columnRows(document);
   if (columns.empty()) {
     t.rows.push_back({"柱の有効細長比", "モデルに木造の柱がありません", "令第43条第6項", "未入力"});

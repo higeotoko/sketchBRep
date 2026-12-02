@@ -12,6 +12,7 @@
 #include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
+#include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
 
 namespace sbr::doc {
 namespace {
@@ -125,14 +126,11 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
                         layer ? mm(layer->thickness) : "", layer && layer->position == "beam_top" ? "外皮（桁上断熱）" : "外皮（天井断熱）"});
       break;  // one: the table is the eave's
     }
-  const StructuralSpecs specs = structuralSpecsOf(document);
   // docs/lanes/rooflayers.md (A8-6): the roofing and how it is fixed, from the build-up chosen for the roof.
   const construction::RoofType* roofType = roofTypeOf(*roof);
-  t.rows.push_back({"屋根ふき材の種別",
-                    !specs.roofing.empty() ? specs.roofing
-                    : roofType             ? roofType->roofing + "（屋根の構成から）"
-                                           : "未入力（構造の仕様、又は屋根の構成）",
-                    "", ""});
+  // docs/lanes/owner-small.md: which one was used, and 要確認 when the two disagree.
+  const RoofingText roofing = roofingText(document, {roof});
+  t.rows.push_back({"屋根ふき材の種別", roofing.text, "", roofing.state == "要確認" ? "要確認：" + roofing.note : ""});
   if (roofType) {
     for (std::size_t i = 0; i < roofType->fixing.size(); ++i)
       t.rows.push_back({i == 0 ? "屋根ふき材の取付け" : "", roofType->fixing[i], "", ""});
