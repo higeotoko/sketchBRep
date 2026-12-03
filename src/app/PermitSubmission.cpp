@@ -4,6 +4,11 @@
 
 #include "sbr/doc/Region.h"
 #include "sbr/doc/PermitIntake.h"
+#include "sbr/doc/IntakeSheets.h"
+
+#include <functional>
+#include <optional>
+#include <utility>
 #include "sbr/doc/Schedules.h"
 
 #include <QApplication>
@@ -68,8 +73,11 @@ QList<Requirement> requirements() {
 
 }  // namespace
 
-void showPermitSubmissionReview(const doc::Document& document, const doc::DrawingSetSpec& spec, QWidget* parent) {
+void showPermitSubmissionReview(const doc::Document& document, const doc::DrawingSetSpec& spec, QWidget* parent,
+                                const std::function<void(const std::string&, const std::string&)>& open,
+                                bool focusSheets) {
   QDialog dialog(parent);
+  std::optional<std::pair<std::string, std::string>> openAfter;  // A5-3: a row's screen, opened after the dialog
   // docs/391: the site's region's forms and pages (region data); none: the rows are 未確認.
   const doc::Region* region = doc::regionOf(document);
   const QString regionName = region ? QString::fromStdString(region->name) : QString();
@@ -169,6 +177,36 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
   tabs->setObjectName(QStringLiteral("permitSubmissionTabs"));
   tabs->addTab(table, tr("提出図書"));
   tabs->addTab(intake, tr("受付チェックシートの図書の種類"));
+  // A5-3 (docs/lanes/intake.md): the forms' fields filled in from the case, compared with the application form and
+  // the drawings; a row opens the screen where its value is put right.
+  auto* sheetsPage = new QWidget;
+  auto* sheetsLayout = new QVBoxLayout(sheetsPage);
+  auto* sheetsSummary = new QLabel;
+  sheetsSummary->setObjectName(QStringLiteral("permitIntakeSheetsSummary"));
+  sheetsSummary->setWordWrap(true);
+  sheetsLayout->addWidget(sheetsSummary);
+  auto* sheets = new QTableWidget(0, 6);
+  sheets->setObjectName(QStringLiteral("permitIntakeSheetsTable"));
+  sheets->setHorizontalHeaderLabels({tr("様式"), tr("欄"), tr("記入する値"), tr("突き合わせ"), tr("状態"), tr("直す所・注")});
+  sheets->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  sheets->setSelectionBehavior(QAbstractItemView::SelectRows);
+  sheets->setSelectionMode(QAbstractItemView::SingleSelection);
+  sheets->verticalHeader()->hide();
+  sheets->horizontalHeader()->setStretchLastSection(true);
+  sheets->setColumnWidth(0, 70);
+  sheets->setColumnWidth(1, 230);
+  sheets->setColumnWidth(2, 200);
+  sheets->setColumnWidth(3, 200);
+  sheets->setColumnWidth(4, 70);
+  sheetsLayout->addWidget(sheets, 1);
+  auto* sheetsOpen = new QPushButton(tr("直す所を開く"));
+  sheetsOpen->setObjectName(QStringLiteral("permitIntakeSheetsOpen"));
+  sheetsOpen->setEnabled(false);
+  auto* sheetsRow = new QHBoxLayout;
+  sheetsRow->addStretch(1);
+  sheetsRow->addWidget(sheetsOpen);
+  sheetsLayout->addLayout(sheetsRow);
+  const int sheetsTab = tabs->addTab(sheetsPage, tr("受付票・手数料算定表の記入と突き合わせ"));
   layout->addWidget(tabs);
   auto* folderLabel = new QLabel(tr("提出フォルダ未選択"));
   folderLabel->setTextFormat(Qt::PlainText);
@@ -266,7 +304,68 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
     }
     refresh();
   };
+  // A5-3: the filled fields, with the drawing set when it was made ("モデルの図面を確認").
+  std::optional<doc::DrawingSet> lastSet;
+  std::string lastSetError;
+  std::vector<doc::IntakeEntry> entries;
+  const auto refreshSheets = [&] {
+    const auto filled = doc::intakeSheets(document, lastSet ? &*lastSet : nullptr,
+                                          lastSet ? std::string() : (lastSetError.empty() ? std::string("図面一式は「モデルの図面を確認」で照合します")
+                                                                                          : lastSetError),
+                                          feeScope->isChecked());
+    entries = filled.entries;
+    sheetsSummary->setText(
+        tr("%1。食い違い %2・未記入 %3・要確認 %4。行をダブルクリックするか「直す所を開く」で、その値を入れる画面を開きます。%5")
+            .arg(QString::fromStdString(filled.source))
+            .arg(filled.mismatches)
+            .arg(filled.missing)
+            .arg(filled.toCheck)
+            .arg(lastSet ? QString() : tr("（図面一式とはまだ照合していません：「モデルの図面を確認」）")));
+    sheets->setRowCount(static_cast<int>(entries.size()));
+    for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
+      const auto& e = entries[static_cast<std::size_t>(i)];
+      QString fix = QString::fromStdString(e.fix.label);
+      if (!e.note.empty()) fix = (fix.isEmpty() ? QString() : fix + tr("　")) + QString::fromStdString(e.note);
+      const QString values[] = {QString::fromStdString(e.form), QString::fromStdString(e.field), QString::fromStdString(e.value),
+                                QString::fromStdString(e.against), QString::fromStdString(e.state), fix};
+      const QColor back = e.state == "食い違い" ? QColor(255, 205, 205)
+                          : e.state == "未記入"  ? QColor(255, 240, 190)
+                          : e.state == "要確認"  ? QColor(255, 225, 200)
+                                                 : QColor();
+      for (int c = 0; c < 6; ++c) {
+        auto* cell = new QTableWidgetItem(values[c]);
+        QString tip = values[c];
+        if (c == 1 && !e.line.empty()) tip += tr("\n様式の本文の行：%1").arg(QString::fromStdString(e.line));
+        if (c == 2 && !e.from.empty()) tip += tr("\nどこから：%1").arg(QString::fromStdString(e.from));
+        cell->setToolTip(tip);
+        if (back.isValid()) cell->setBackground(back);
+        sheets->setItem(i, c, cell);
+      }
+    }
+    sheetsOpen->setEnabled(sheets->currentRow() >= 0);
+  };
+  const auto openRow = [&](int row) {
+    if (row < 0 || row >= static_cast<int>(entries.size())) return;
+    const auto& fix = entries[static_cast<std::size_t>(row)].fix;
+    if (fix.screen == "fee_scope") {
+      feeScope->setChecked(true);
+      tabs->setCurrentIndex(sheetsTab);
+    } else if (fix.screen == "intake_rows") {
+      tabs->setCurrentWidget(intake);
+    } else if (fix.screen == "drawings") {
+      tabs->setCurrentIndex(sheetsTab);
+      folderLabel->setText(tr("図面一式の表題欄の設計者は、計画概要の代表設計者から入ります。図面一式を書き出し直します"));
+    } else if (!fix.screen.empty() && open) {
+      openAfter = std::make_pair(fix.screen, fix.key);
+      dialog.accept();
+    }
+  };
+  QObject::connect(sheets, &QTableWidget::cellDoubleClicked, &dialog, [&](int row, int) { openRow(row); });
+  QObject::connect(sheets, &QTableWidget::currentCellChanged, &dialog,
+                   [&](int row, int, int, int) { sheetsOpen->setEnabled(row >= 0); });
+  QObject::connect(sheetsOpen, &QPushButton::clicked, &dialog, [&] { openRow(sheets->currentRow()); });
   QObject::connect(feeScope, &QCheckBox::toggled, &dialog, refreshFee);
+  QObject::connect(feeScope, &QCheckBox::toggled, &dialog, refreshSheets);
   QObject::connect(scan, &QPushButton::clicked, &dialog, [&] {
     QFileDialog chooser(&dialog, tr("提出フォルダを選ぶ"), folder);
     chooser.setObjectName(QStringLiteral("permitSubmissionDirectoryChooser"));
@@ -293,6 +392,8 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
     } else {
       drawingError = QString::fromStdString(set.error());
     }
+    lastSet = set ? std::optional<doc::DrawingSet>(*set) : std::nullopt;  // A5-3
+    lastSetError = set ? std::string() : set.error();
     const auto review = doc::intakeReview(document, set ? &*set : nullptr, set ? std::string() : set.error(), false);
     listCsvText = review.drawingList.empty() ? std::string() : doc::tableCsv(doc::intakeDrawingList(review));
     listCsv->setEnabled(!listCsvText.empty());
@@ -311,6 +412,7 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
       }
     }
     refreshFee();
+    refreshSheets();
   });
   QObject::connect(listCsv, &QPushButton::clicked, &dialog, [&] {
     const auto path = QFileDialog::getSaveFileName(&dialog, tr("図面リスト（図書の種類）"), QString(), tr("CSV (*.csv)"));
@@ -344,7 +446,10 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
   });
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   refresh();
+  refreshSheets();
+  if (focusSheets) tabs->setCurrentIndex(sheetsTab);
   dialog.exec();
+  if (openAfter && open) open(openAfter->first, openAfter->second);
 }
 
 }  // namespace sbr::app

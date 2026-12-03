@@ -174,7 +174,7 @@ Status writeDxf(const Sheet& sheet, const std::string& path) {
 
   o.code(0, "SECTION");
   o.code(2, "ENTITIES");
-  for (const Item& i : sheet.items) {
+  for (const Item& i : detail::withPictureNotes(sheet, path)) {  // A6-4: the map as a BMP beside it
     const std::string layer = penLayerName(i.pen);
     switch (i.kind) {
       case Item::Kind::Line:

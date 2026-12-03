@@ -22,6 +22,8 @@ add_library(sbr_core STATIC
   src/FireSpread.cpp
   src/FireEnvelope.cpp
   src/PermitIntake.cpp
+  src/IntakeSheets.cpp  # A5-3 (docs/lanes/intake.md)
+  src/DaylightKindGuess.cpp  # A3-5 (docs/lanes/intake.md)
   src/GroundLevel.cpp
   src/GroundZones.cpp
   src/Basement.cpp
@@ -89,6 +91,7 @@ add_library(sbr_core STATIC
   src/SheetCheck.cpp
   src/DrawingDxf.cpp
   src/DrawingJww.cpp
+  src/DrawingPicture.cpp  # A6-4 (docs/lanes/intake.md)
   src/DrawingInternal.cpp
   src/TextEncoding.cpp
   src/JwwRead.cpp

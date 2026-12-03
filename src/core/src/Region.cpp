@@ -88,6 +88,16 @@ Region parse(const json& j) {
       r.intakeRows.push_back({row.value("form", std::string()), row.value("group", std::string()),
                               row.value("kind", std::string()), row.value("need", std::string()),
                               row.value("note", std::string()), row.value("check", std::string())});
+    // A5-3 (docs/lanes/intake.md): the fields the case fills in.
+    for (const auto& f : forms.value("fields", json::array())) {
+      RegionIntakeField field{f.value("form", std::string()), f.value("field", std::string()), f.value("check", std::string()),
+                              f.value("line", std::string()), f.value("note", std::string()), {}};
+      for (const auto& b : f.value("brackets", json::array()))
+        field.brackets.push_back({b.contains("up_to_m2") && b.at("up_to_m2").is_number()
+                                      ? std::optional<double>(b.at("up_to_m2").get<double>()) : std::nullopt,
+                                  b.value("text", std::string()), b.value("fee", 0)});
+      r.intakeFields.push_back(std::move(field));
+    }
   }
   if (j.contains("confirmation_fee")) {
     const json& f = j.at("confirmation_fee");

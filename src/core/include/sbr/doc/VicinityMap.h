@@ -22,6 +22,10 @@ class Document;
 struct VicinityMark {
   std::string name;
   double lat = 0.0, lon = 0.0;
+  // A6-4 (docs/lanes/intake.md): a road's name: a second point on the road (lat2, lon2); the name is written along the
+  // road between the two points, not at a dot.
+  bool road = false;
+  double lat2 = 0.0, lon2 = 0.0;
 };
 struct VicinityMap {
   double lat = 0.0, lon = 0.0;  // degrees (WGS84), the site
@@ -43,6 +47,30 @@ Status checkVicinityMap(const VicinityMap& map);
 // docs/235: where (lat, lon) is from the site on the ground, east and north in mm (Web Mercator at the
 // map's zoom, as the tiles are drawn: right within the few km of a vicinity map).
 std::pair<double, double> vicinityOffset(const VicinityMap& map, double lat, double lon);
+// A6-4 (docs/lanes/intake.md): the map moved so the site sits `eastM` / `northM` metres away from where it was (the
+// person moves the site onto the right place on the map): the position (lat, lon) the other way round from
+// vicinityOffset; the zoom, the layer and the marks stay.
+VicinityMap vicinityMoved(const VicinityMap& map, double eastM, double northM);
+// The site's boundary on the map, as the vicinity map draws it (docs/234): each corner east and north of its centre
+// (mm), turned to true north; empty without a boundary or a true north.
+std::vector<std::pair<double, double>> vicinitySiteOutline(const Document& document);
+
+// A6-4 (docs/lanes/intake.md): the landmarks drawn on the vicinity map's view (view mm, the site at 0, 0, the frame
+// x0..x1 / y0..y1, `scale` the paper's): a point mark is a small ring with its name put where it touches no other
+// name, ring or the site's name (to the right first, then left, above, below and the corners, then further out); a
+// road's name is written along the road (turned to read from the bottom or the right), moved along it if it would
+// touch another name. `taken`: boxes already used (the site's ring and name). What was done, for the notes.
+struct VicinityMarksDrawn {
+  int offMap = 0;    // not on the map: not drawn
+  int roads = 0;     // names written along a road
+  int moved = 0;     // names put elsewhere than the first place (to the right / the road's middle)
+  int crowded = 0;   // names that touch another all the same (no free place found)
+};
+struct VicinityBox {
+  double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+};
+VicinityMarksDrawn drawVicinityMarks(std::vector<draw::Item>& items, const VicinityMap& map, double x0, double x1,
+                                     double y0, double y1, double scale, std::vector<VicinityBox> taken);
 
 struct VicinityTile {
   int z = 0, x = 0, y = 0;

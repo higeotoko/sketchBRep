@@ -4612,7 +4612,14 @@ Status Modeler::setVicinityMap(double lat, double lon, int zoom, const std::stri
   nlohmann::json j{{"lat", lat}, {"lon", lon}, {"zoom", zoom}, {"layer", layer}};
   if (!marks.empty()) {
     j["marks"] = nlohmann::json::array();
-    for (const VicinityMark& m : marks) j["marks"].push_back({{"name", m.name}, {"lat", m.lat}, {"lon", m.lon}});
+    for (const VicinityMark& m : marks) {
+      nlohmann::json mark{{"name", m.name}, {"lat", m.lat}, {"lon", m.lon}};
+      if (m.road) {  // A6-4 (docs/lanes/intake.md)
+        mark["lat2"] = m.lat2;
+        mark["lon2"] = m.lon2;
+      }
+      j["marks"].push_back(std::move(mark));
+    }
   }
   const std::string text = j.dump();
   editSettings(document_, history_, "Vicinity Map", [&](PersistentSettings& s) { s.vicinityMap = text; });

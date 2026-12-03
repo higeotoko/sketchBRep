@@ -98,6 +98,9 @@ struct RoomRow {
   bool kindGiven = false;
   std::string ratioPart;                   // docs/162: a code of floorRatioParts(), or empty
   std::string daylightKind;  // docs/203: dwelling / other / none / empty (Modeler::setRoomDaylight)
+  // A3-5 (docs/lanes/intake.md): given by the person (Modeler::setRoomDaylight); else daylightKind is guessed from the
+  // room's kind and the outline's main use (guessDaylightKind), empty when it cannot be.
+  bool daylightKindGiven = false;
   std::string ventilation;   // window / equipment / empty
   ObjectId joinedWith;       // docs/211: the room it is one with (法 28 条 4 項), or empty
   double fanM3h = 0.0;       // docs/211: effective airflow of its mechanical ventilation (m3/h), 0: not given
@@ -117,6 +120,12 @@ struct RoomSchedule {
   int notCounted = 0;
 };
 RoomSchedule roomSchedule(const Document& document);
+// A3-5 (docs/lanes/intake.md): the daylight kind (法28条) guessed from a room's kind (roomKinds()) and the building's
+// main use: a room that is not a 居室 (浴室・洗面所・便所・玄関・廊下・収納・その他の室) "none"; a 居室 (居間・寝室・台所・その他の
+// 居室) of a dwelling (主要用途が住宅・長屋: dwellingUseKind) "dwelling"; else "" (the person chooses).
+std::string guessDaylightKind(const std::string& roomKind, const std::string& mainUse);
+// The words for the guess on the room's properties: 「室の種類から：住宅の居室」 ("" when there is none).
+std::string daylightKindGuessText(const std::string& guess);
 
 struct RoomOpeningInput {
   RoomRow room;
