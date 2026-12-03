@@ -4406,7 +4406,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
       if (!worstText.empty()) details += "\nいちばん近い所：" + worstText;
       details += lines;
       details += "\n入力した値による合成" + std::string(compared->approximate ? "（隣地斜線は近似）" : "") +
-                 "。天空率・緩和・複数の道路などは見ていません。断面図の高さ制限の線と合わせて確かめます。";
+                 "。天空率・緩和などは見ていません（2 以上の道路は令132条の区域で見ています）。断面図の高さ制限の線と合わせて確かめます。";
       out.push_back({"高さ制限との照合", over > 0 ? "超過" : review > 0 ? "要確認" : "参考値内", details, targets, over > 0 || review > 0});
     }
   }
@@ -4415,7 +4415,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
     out.push_back(roadZonesPermitCheck(document, study, studyComparison ? &*studyComparison : nullptr));
   out.push_back(shadowRegulationPermitCheck(document));  // docs/lanes/height2.md (法56条の2)
   out.push_back({"まだ確かめていない事", "未評価",
-                 study ? "高さの検討の外の条件（天空率、緩和、複数の道路・高低差）、法の高さ・軒の高さの測り方、平面・立面・断面の寸法の突合せ。申請先と申請時点の法令で確かめます。"
+                 study ? "高さの検討の外の条件（天空率、緩和、道路の高低差）、法の高さ・軒の高さの測り方、平面・立面・断面の寸法の突合せ。申請先と申請時点の法令で確かめます。"
                        : "道路斜線・隣地斜線・北側斜線と高度地区の制限、法の高さ・軒の高さ、平面・立面・断面の寸法の突合せ。申請先と申請時点の法令で確かめます。",
                  {}});
   return out;

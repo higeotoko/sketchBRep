@@ -349,6 +349,7 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
   if (!iOver && !roOver) {
     r.result = "対象外";
     because = iText + "、" + roText + "：別表第四(ろ)のどの建築物にも、法56条の2第4項にも当たりません（地域・条例によらず）";
+    r.missing.clear();  // the ordinance's inputs do not matter then
   } else if (inArea && *inArea) {
     const bool over = r.building == "i" ? iOver : r.building == "ro" ? roOver : (iOver || roOver);
     if (r.building.empty() && iOver != roOver) {

@@ -322,7 +322,14 @@ Result<RoadZoning> roadZoning(const Document& document, const HeightLimitStudy& 
     }
     a.label = std::abs(a6) > 1e-9 ? gp_Pnt(cx / (3 * a6), cy / (3 * a6), z.siteZ) : biggest->front();
   }
-  // The cut lines inside the site, for the drawings: each line's stretch across the outline.
+  // The lines between zones, for the drawings: along each cut line, the stretches where the zones on its two sides
+  // differ (a line that only cuts a zone in pieces is not drawn).
+  const auto areaAt = [&](double x, double y) -> int {
+    for (std::size_t i = 0; i < z.areas.size(); ++i)
+      for (const auto& plan : z.areas[i].plans)
+        if (inside(plan, x, y)) return static_cast<int>(i);
+    return -1;
+  };
   for (const Line& l : lines) {
     const RoadZoneRoad& r = z.roads[l.road];
     const gp_Dir along(-r.inward.Y(), r.inward.X(), 0);
@@ -342,8 +349,23 @@ Result<RoadZoning> roadZoning(const Document& document, const HeightLimitStudy& 
     }
     if (!crosses || hi - lo < 1.0) continue;
     const gp_Pnt base(r.origin.X() + r.inward.X() * l.at, r.origin.Y() + r.inward.Y() * l.at, z.siteZ);
-    z.lines.push_back({gp_Pnt(base.X() + along.X() * lo, base.Y() + along.Y() * lo, z.siteZ),
-                       gp_Pnt(base.X() + along.X() * hi, base.Y() + along.Y() * hi, z.siteZ)});
+    const int steps = 400;
+    std::optional<double> runFrom;
+    const auto close = [&](double to) {
+      if (runFrom && to - *runFrom > 1.0)
+        z.lines.push_back({gp_Pnt(base.X() + along.X() * *runFrom, base.Y() + along.Y() * *runFrom, z.siteZ),
+                           gp_Pnt(base.X() + along.X() * to, base.Y() + along.Y() * to, z.siteZ)});
+      runFrom.reset();
+    };
+    for (int k = 0; k <= steps; ++k) {
+      const double s = lo + (hi - lo) * k / steps;
+      const double x = base.X() + along.X() * s, y = base.Y() + along.Y() * s;
+      const int a = areaAt(x - r.inward.X() * 5, y - r.inward.Y() * 5), b = areaAt(x + r.inward.X() * 5, y + r.inward.Y() * 5);
+      const bool between = a >= 0 && b >= 0 && a != b;
+      if (between && !runFrom) runFrom = s;
+      if (!between && runFrom) close(s);
+    }
+    close(hi);
   }
   return z;
 }

@@ -64,18 +64,16 @@ class Height2Gui : public QObject {
     QCOMPARE(edit->text(), QStringLiteral("区域を見る"));
 
     // 1. The zones' screen: the list in the zones' order, road 2's level given at once (one undo step).
-    QString first, state;
-    int zones = 0;
+    QString legendText, state;
     bool mapShown = false;
     QTimer::singleShot(150, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
-      auto* legend = dialog->findChild<QTableWidget*>(QStringLiteral("roadZonesLegend"));
+      auto* legend = dialog->findChild<QLabel*>(QStringLiteral("roadZonesLegend"));
       auto* level = dialog->findChild<QLineEdit*>(QStringLiteral("roadZonesLevel_2"));
       mapShown = dialog->findChild<QWidget*>(QStringLiteral("roadZoneMap")) != nullptr;
       if (!legend || !level) return dialog->reject();
-      zones = legend->rowCount();
-      first = legend->item(0, 0)->text();
+      legendText = legend->text();
       level->setText(QStringLiteral("0"));
       emit level->editingFinished();
       QTimer::singleShot(50, [&, dialog] {
@@ -87,8 +85,8 @@ class Height2Gui : public QObject {
     });
     edit->click();
     QVERIFY(mapShown);
-    QCOMPARE(zones, 2);
-    QVERIFY2(first.startsWith(QStringLiteral("区域A（令132条1項）")), qPrintable(first));
+    QVERIFY2(legendText.contains(QStringLiteral("区域A（令132条1項）")) && legendText.contains(QStringLiteral("区域B（令132条3項）")),
+             qPrintable(legendText));
     QVERIFY2(state.contains(QStringLiteral("参考値内")) || state.contains(QStringLiteral("未評価")), qPrintable(state));
     const auto saved = doc::savedHeightStudy(m.document());
     QVERIFY(saved && saved->roads.size() == 1 && saved->roads[0].roadZMm && *saved->roads[0].roadZMm == 0.0);

@@ -37,6 +37,11 @@
 namespace sbr::app {
 namespace {
 QString q(const std::string& s) { return QString::fromStdString(s); }
+QString districtName(const std::string& code) {
+  for (const auto& [c, name] : doc::heightDistrictChoices())
+    if (c == code) return q(name);
+  return q(code);
+}
 QColor zoneColor(std::size_t i, int alpha = 255) {
   const auto c = doc::roadZoneColor(i);
   return QColor(c[0], c[1], c[2], alpha);
@@ -109,19 +114,27 @@ class RoadZoneMap : public QWidget {
       for (std::size_t i = 0; i < zoning_->areas.size(); ++i) {
         p.setPen(Qt::NoPen);
         p.setBrush(zoneColor(i, 110));
-        for (const auto& plan : zoning_->areas[i].plans) p.drawPolygon(polygon(plan));
+        QPainterPath path;  // the zone's pieces as one shape (no seams between them)
+        for (const auto& plan : zoning_->areas[i].plans) path.addPolygon(polygon(plan));
+        p.drawPath(path.simplified());
       }
       p.setPen(QPen(QColor(60, 60, 60), 1.2, Qt::DashLine));
       for (const auto& l : zoning_->lines) p.drawLine(at(l[0]), at(l[1]));
       QFont bold = font();
       bold.setBold(true);
       p.setFont(bold);
+      const QFontMetricsF metrics(bold);
       for (std::size_t i = 0; i < zoning_->areas.size(); ++i) {
         const auto& a = zoning_->areas[i];
         const QString name = q(a.name.substr(0, a.name.find("（")));
         const QPointF c = at(a.label);
-        p.setPen(zoneColor(i).darker(160));
-        p.drawText(QRectF(c.x() - 60, c.y() - 11, 120, 22), Qt::AlignCenter, name);
+        const QRectF box(c.x() - metrics.horizontalAdvance(name) / 2 - 6, c.y() - metrics.height() / 2 - 2,
+                         metrics.horizontalAdvance(name) + 12, metrics.height() + 4);
+        p.setPen(QPen(zoneColor(i).darker(150), 1.5));
+        p.setBrush(QColor(255, 255, 255, 230));
+        p.drawRoundedRect(box, 4, 4);
+        p.setPen(QColor(20, 20, 20));
+        p.drawText(box, Qt::AlignCenter, name);
       }
     }
     p.setPen(QPen(Qt::black, 2));
@@ -150,13 +163,11 @@ void MainWindow::showRoadZonesDialog() {
   auto* top = new QHBoxLayout;
   auto* map = new RoadZoneMap(&dialog);
   top->addWidget(map, 3);
-  auto* legend = new QTableWidget(0, 3, &dialog);
+  auto* legend = new QLabel(&dialog);
   legend->setObjectName(QStringLiteral("roadZonesLegend"));
-  legend->setHorizontalHeaderLabels({tr("区域"), tr("面積"), tr("使う道路と幅員")});
-  legend->verticalHeader()->hide();
-  legend->setEditTriggers(QAbstractItemView::NoEditTriggers);
-  legend->horizontalHeader()->setStretchLastSection(true);
   legend->setWordWrap(true);
+  legend->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+  legend->setTextFormat(Qt::RichText);
   top->addWidget(legend, 2);
   layout->addLayout(top, 1);
   auto* reviews = new QLabel(&dialog);
@@ -277,19 +288,17 @@ void MainWindow::showRoadZonesDialog() {
         }
       }
     map->set(outline, roads, names, zoning);
-    legend->setRowCount(0);
+    QString legendText;
     if (zoning)
       for (std::size_t i = 0; i < zoning->areas.size(); ++i) {
         const auto& a = zoning->areas[i];
-        legend->insertRow(static_cast<int>(i));
-        auto* name = new QTableWidgetItem(q(a.name));
-        name->setBackground(zoneColor(i, 110));
-        legend->setItem(static_cast<int>(i), 0, name);
-        legend->setItem(static_cast<int>(i), 1, new QTableWidgetItem(tr("%1 ㎡").arg(a.areaMm2 / 1e6, 0, 'f', 1)));
-        legend->setItem(static_cast<int>(i), 2, new QTableWidgetItem(q(a.uses)));
+        legendText += QStringLiteral("<p><span style='background:%1'>&nbsp;&nbsp;&nbsp;&nbsp;</span>&nbsp;<b>%2</b>&nbsp;&nbsp;%3<br>%4</p>")
+                          .arg(zoneColor(i).name(), q(a.name).toHtmlEscaped(), tr("%1 ㎡").arg(a.areaMm2 / 1e6, 0, 'f', 1),
+                               tr("使う道路：") + q(a.uses).toHtmlEscaped());
       }
-    legend->resizeColumnsToContents();
-    legend->resizeRowsToContents();
+    else
+      legendText = tr("区域はまだありません。");
+    legend->setText(legendText);
     QString reviewText;
     if (!study || !study->road)
       reviewText = tr("高さの検討に道路斜線の値がありません。「合成する条件を開く」で道路斜線（勾配・幅員・適用距離など）を入れると、区域に分けます。");
@@ -471,7 +480,7 @@ void MainWindow::showShadowConditionsDialog() {
     selectParts->setEnabled(!targets.empty());
     const auto conditions = doc::siteHeightConditions(document);
     zone->setText((r.zoneName.empty() ? tr("用途地域 未入力") : q(r.zoneName)) + QStringLiteral("・") +
-                  (conditions.district.empty() ? tr("高度地区 未入力") : conditions.district == "none" ? tr("高度地区 指定なし") : q(conditions.district)) +
+                  (conditions.district.empty() ? tr("高度地区 未入力") : districtName(conditions.district)) +
                   (r.regionName.empty() ? QString() : tr("（%1）").arg(q(r.regionName))));
     const doc::ShadowConditions c = doc::shadowConditions(document);
     ratio->setValue(c.farPercent);
@@ -508,7 +517,8 @@ void MainWindow::showShadowConditionsDialog() {
     areasTable->resizeColumnsToContents();
     areasTable->resizeRowsToContents();
     QString lines;
-    for (std::size_t i = 1; i < r.lines.size(); ++i) lines += (lines.isEmpty() ? QString() : QStringLiteral("\n")) + q(r.lines[i]);
+    for (std::size_t i = 1; i < r.lines.size(); ++i)
+      if (r.lines[i].rfind("測った値", 0) != 0) lines += (lines.isEmpty() ? QString() : QStringLiteral("\n")) + q(r.lines[i]);
     details->setText(lines);
     filling = false;
   };

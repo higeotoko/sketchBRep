@@ -98,7 +98,10 @@ TEST_F(Height2, CornerSiteIsCutIntoTheZonesOf132) {
   // The level of road 2 was not given: road 1's, to be confirmed.
   ASSERT_EQ(z->reviews.size(), 1u);
   EXPECT_NE(z->reviews[0].find("道路2（東）の路面の中心の高さ"), std::string::npos);
-  EXPECT_FALSE(z->lines.empty());
+  // Only the border of A and B is drawn: x = 7,250 from y 8,500 up, and y = 8,500 from x 7,250 east (the 2 x 4.5 m
+  // line, x = 6,000, cuts no zone in two).
+  ASSERT_EQ(z->lines.size(), 2u);
+  for (const auto& l : z->lines) EXPECT_NEAR(l[0].Distance(l[1]), l[0].X() == l[1].X() ? 2000 : 7750, 60);
 }
 
 // The composite limit: in zone A the east road (taken as 6 m) controls near the east; in zone B the east road at its
