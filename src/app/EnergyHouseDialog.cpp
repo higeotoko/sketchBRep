@@ -99,7 +99,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("energyHouseDialog"));
   dialog.setWindowTitle(tr("一次エネの設備と計算（Web プログラム・住宅版）"));
-  dialog.resize(1000, 760);
+  dialog.resize(1000, 880);
   auto* layout = new QVBoxLayout(&dialog);
 
   auto* summary = new QLabel;
@@ -133,7 +133,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   layout->addWidget(missingLabel);
   auto* missing = new QListWidget;
   missing->setObjectName(QStringLiteral("energyHouseMissing"));
-  missing->setMaximumHeight(110);
+  missing->setMaximumHeight(96);
   layout->addWidget(missing);
 
   // the fields, one tab per part, as houseFields() gives them
@@ -182,8 +182,12 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
     forms[f.section]->addRow(QString::fromStdString(f.label + (f.unit.empty() ? "" : "（" + f.unit + "）")), editor);
     editors[f.key] = editor;
   }
-  layout->addWidget(tabs, 1);
+  layout->addWidget(tabs, 4);
 
+  auto* notes = new QLabel;  // what the XML decides (not a fault)
+  notes->setObjectName(QStringLiteral("energyHouseNotes"));
+  notes->setWordWrap(true);
+  layout->addWidget(notes);
   auto* info = new QLabel;  // the floor areas and the envelope's values the XML uses
   info->setObjectName(QStringLiteral("energyHouseInfo"));
   info->setWordWrap(true);
@@ -206,7 +210,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   result->setHorizontalHeaderLabels({tr("項目"), tr("値")});
   result->setEditTriggers(QAbstractItemView::NoEditTriggers);
   result->horizontalHeader()->setStretchLastSection(true);
-  result->setMaximumHeight(170);
+  result->setMaximumHeight(140);
   resultLayout->addWidget(result);
   auto* resultNote = new QLabel;
   resultNote->setObjectName(QStringLiteral("energyHouseResultNote"));
@@ -281,7 +285,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
     return true;
   };
   auto missingFields = std::make_shared<std::vector<std::string>>();
-  const auto refresh = [this, summary, send, missing, missingFields, info, xmlText, result, resultNote] {
+  const auto refresh = [this, summary, send, missingLabel, missing, missingFields, notes, info, xmlText, result, resultNote] {
     const doc::Document& document = modeler_.document();
     const doc::HouseXml xml = doc::energyHouseXml(document);
     summary->setText(xml.complete() ? tr("送れます。送る前に、送る値と送り先を確かめる窓が出ます。")
@@ -295,14 +299,23 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
       missing->addItem(item);
       missingFields->push_back(m.field.empty() ? m.words : m.field);
     }
-    for (const std::string& n : xml.notes) missing->addItem(tr("注：") + QString::fromStdString(n)), missingFields->push_back({});
+    missingLabel->setVisible(!xml.missing.empty());
+    missing->setVisible(!xml.missing.empty());
+    QString noteText;
+    for (const std::string& n : xml.notes)
+      noteText += (noteText.isEmpty() ? QString() : QStringLiteral("\n")) + tr("注：") + QString::fromStdString(n);
+    notes->setText(noteText);
     const doc::EnvelopeInputs in = doc::envelopeInputs(document);
     const auto envelope = doc::energyWebRecord(document);
     info->setText(tr("床面積（室の種類から）：主たる居室 %1 m²・その他の居室 %2 m²・合計 %3 m²　／　外皮（外皮の Web プログラムの結果）：%4")
                       .arg(in.floors.mainM2, 0, 'f', 2)
                       .arg(in.floors.otherM2, 0, 'f', 2)
                       .arg(in.floors.totalM2, 0, 'f', 2)
-                      .arg(envelope ? QString::fromStdString(doc::energyWebResultLine(*envelope)) : tr("まだ無い（先に外皮を送る）")));
+                      .arg(doc::energyHouseSpec(document).count("envelope.method") &&
+                                   doc::energyHouseSpec(document).at("envelope.method") == "SpecStandard"
+                               ? tr("仕様基準により評価（外皮の値は送らない）")
+                           : envelope ? QString::fromStdString(doc::energyWebResultLine(*envelope))
+                                      : tr("まだ無い（先に外皮を送る）")));
     xmlText->setPlainText(QString::fromStdString(xml.house));
     const auto record = doc::houseWebRecord(document);
     result->setRowCount(0);
