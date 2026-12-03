@@ -103,7 +103,7 @@
 
 ### レーンの CI
 
-- （push 後に下に書く）
+- run 47173570497（コード 44e2dc3、lane/energy5 の push）：linux **success**、**1256 本すべてパス**（新しいコア 5 本と `gui_envelope_inputs` の新 1 本を含む）。windows は `ci-*` タグだけなので走らない。前の run 47170911015 は次の push で取り消されただけ。
 
 ## 残り
 
