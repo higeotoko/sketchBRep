@@ -1562,11 +1562,12 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
       if (row.contains("id") && row.at("id").is_string() && document.find(row.at("id").get<std::string>()))
         looseIds.push_back(row.at("id").get<std::string>());
       if (looseIds.size() <= 5) {
-        loose += "\n" + row.value("name", std::string()) + "　" +
+        // docs/lanes/permit-gaps.md: a steel floor post given a product goes by it (its mark is named 「鋼製束・未選定」).
+        loose += "\n" + (row.contains("product") ? "鋼製束（" + row.value("product", std::string()) + "）" : row.value("name", std::string())) + "　" +
                  (status == "missing" ? "支えが見つからない" : status == "partial" ? "一部だけ支えに乗る"
                   : status == "on_joint" ? "2本の土台の継ぎ目に乗る（継手の位置は仕様書で確かめる）"  // docs/348
                   : status == "out_of_range"  // docs/lanes/permit-gaps.md
-                      ? "鋼製束 " + row.value("product", std::string()) + " の調整できる高さの外（コンクリートから大引まで " +
+                      ? std::string("製品の調整できる高さの外（コンクリートから大引まで ") +
                             (row.contains("post_height_mm") && row.at("post_height_mm").is_number()
                                  ? number(row.at("post_height_mm").get<double>(), 0) + " mm）"
                                  : std::string("—）"))

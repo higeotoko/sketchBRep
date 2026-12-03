@@ -14537,7 +14537,8 @@ void GuiPhase1::leanToLoadOnTheWallQuantityScreen() {
     QVERIFY(floorsTable && floorsTable->columnCount() == 14);
     QVERIFY(floorsTable->horizontalHeaderItem(12)->text().contains(QStringLiteral("下屋の重さ")));
     const auto yRow = [&] {
-      for (const auto& r : json::parse(dialog.reportJson())["quarter_balance"])
+      const json report = json::parse(dialog.reportJson());  // a named value: a temporary's member dangles in range-for
+      for (const auto& r : report["quarter_balance"])
         if (r["floor"] == "1" && r["direction"] == "Y") return r;
       return json();
     };
