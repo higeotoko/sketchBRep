@@ -29,6 +29,12 @@ QString energyWebUrl() {
   return QString::fromUtf8(doc::kEnvelopeEvalUrl);
 }
 
+QString energyHouseUrl() {
+  const QByteArray given = qgetenv("SBR_ENERGY_HOUSE_API_URL");
+  if (!given.isEmpty()) return QString::fromLocal8Bit(given);
+  return QString::fromUtf8(doc::kHouseEvalUrl);
+}
+
 QString energyWebBusyReason() {
   if (inFlight) return QObject::tr("前の計算の答えを待っています（1 回ずつ送ります）");
   if (!transport() && sinceLast.isValid() && sinceLast.elapsed() < kPauseMs)

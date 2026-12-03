@@ -33,6 +33,7 @@ namespace sbr::app {
 
 class AiBridge;
 struct EnergyWebSend;  // docs/lanes/energy4.md (EnergyWebClient.h)
+struct HouseWebSend;   // docs/lanes/energy5.md (EnergyWebClient.h)
 class MaterialsPanel;
 class PropertiesPanel;
 class Viewport;
@@ -105,6 +106,11 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showEnergyWebDialog();
   bool writeEnvelopeXml(QWidget* parent);
   EnergyWebSend sendEnvelopeXmlNow();  // no question asked here: the caller asked the person (or the AI's 'confirm')
+  // docs/lanes/energy5.md: the 一次エネ (住宅版): the equipment as the program's choices (a field to start on: its key),
+  // send it after a yes, or write its XML.
+  void showEnergyHouseDialog(const QString& focusField = {});
+  bool writeHouseXml(QWidget* parent);
+  HouseWebSend sendHouseXmlNow();
   void showVicinityMapDialog();  // docs/233
   void showInsulationDialog();
   void showOpeningPerformanceDialog(const doc::ObjectId& host, int index);

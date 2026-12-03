@@ -1,4 +1,5 @@
 #include "sbr/ConstructionWall.h"
+#include "sbr/doc/Loads.h"
 
 #include <algorithm>
 #include <array>
@@ -138,7 +139,7 @@ struct Wall {
 // the inputs do not give, so it is not evaluated. Pass: both 壁量充足率 > 1, or 壁率比 >= 0.5.
 // blockers: reasons that leave the whole calculation unevaluated (table not in force on the
 // date, another frame, no basis for the inputs). They hold for this comparison as well.
-json quarterBalance(const json& in, const json& rows, const std::vector<Wall>& walls,
+json quarterBalance(const doc::Document& d, const json& in, const json& rows, const std::vector<Wall>& walls,
                     const std::vector<std::string>& blockers) {
   json out = json::array();
   const auto& floors = in.at("floors");
@@ -206,22 +207,46 @@ json quarterBalance(const json& in, const json& rows, const std::vector<Wall>& w
           }
           const bool weight = f.contains("lean_to_weight_kn") && f.at("lean_to_weight_kn").is_number() &&
                               f.at("lean_to_weight_kn").get<double>() > 0;
-          if (!weight)
-            leanMissing = "下屋の重さ（平屋として負担する固定荷重と積載荷重の和 kN、lean_to_weight_kn）";
+          // Lane loads: the weight worked out from the model (令第84条's rows x the roof's, ceiling's and walls' areas,
+          // Loads.h). The person's value comes first; both are shown. Not worked out: what is missing is named.
+          // Only where the upper floor does not cover this one (a storey with no lean-to has nothing to sum).
+          const bool covered = upperPlan && (*upperPlan)[0] <= x0 + 1 && (*upperPlan)[1] >= x1 - 1 && (*upperPlan)[2] <= y0 + 1 &&
+                               (*upperPlan)[3] >= y1 - 1;
+          const json model = covered ? json{{"status", "not_evaluated"}, {"missing", json::array({"下屋がありません（上の階がこの階の全体に載っています）"})}}
+                                     : json::parse(doc::leanToLoad(d, upperPlan, leanArea));
+          if (!covered) row["lean_to_load"] = model;
+          const bool modelled = model.value("status", std::string()) == "ok";
+          std::string modelMissing;
+          for (const auto& m : model.value("missing", json::array()))
+            modelMissing += (modelMissing.empty() ? "" : "、") + m.get<std::string>();
+          const std::string modelText =
+              modelled ? "モデルからの積み上げ " + model.value("text", std::string()) + "（" + model.value("not_included", std::string()) + "）"
+                       : "モデルからの積み上げは未評価（足りない物：" + modelMissing + "。" + model.value("how", std::string()) + "）";
+          double leanWeight = 0;
+          std::string weightBasis;
+          if (weight) {
+            leanWeight = f.at("lean_to_weight_kn").get<double>();
+            weightBasis = "Σw は入力の値 lean_to_weight_kn（人が入れた値を先に使う）。" + modelText;
+          } else if (modelled) {
+            leanWeight = model.at("weight_kn").get<double>();
+            weightBasis = "Σw は" + modelText + "。令第84条の表の値 × 面積（内訳は「下屋の重さ」の行）";
+          }
+          if (leanWeight <= 0)
+            leanMissing = "下屋の重さ（平屋として負担する固定荷重と積載荷重の和 kN、lean_to_weight_kn）。" + modelText;
           else if (leanArea <= 0)
             leanMissing = "下屋の床面積（lean_to_area_m2。この階と上の階の床面積から出ない）";
           else if (eq.is_null() || !in.contains("co_designated") || !in.at("co_designated").is_boolean())
             leanMissing = "必要壁量の地震係数表・C0区域指定";
           else {
             const double co = eq.at(in.at("co_designated").get<bool>() ? "co_designated" : "co_normal").get<double>();
-            const double w = f.at("lean_to_weight_kn").get<double>();
+            const double w = leanWeight;
             leanLw = co * w / (eq.at("denominator_cm").get<double>() * leanArea);
             char text[400];
             std::snprintf(text, sizeof text,
                           "下屋：平屋として Lw = Ai·Co·Σw/(0.0196·Af) = 1×%.2f×%.1fkN/(%.4f×%.2fm²) = %.1fcm/m²（Ai = 1 は平屋。"
                           "Af は %s。告示1100号 第三・審査マニュアル p.99 図3-18）",
                           co, w, eq.at("denominator_cm").get<double>(), leanArea, *leanLw, areaBasis.c_str());
-            leanBasis = text;
+            leanBasis = std::string(text) + "\n　" + weightBasis;
           }
         }
         std::vector<double> ratios;
@@ -855,7 +880,7 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
                 {"inputs", in},
                 {"rows", rows},
                 {"walls", parts},
-                {"quarter_balance", quarterBalance(in, rows, walls, blockers)},
+                {"quarter_balance", quarterBalance(d, in, rows, walls, blockers)},
                 {"quarter_balance_basis",
                  {{"source", "昭和56年建設省告示第1100号 第四（令和6年国土交通省告示第447号で平成12年告示1352号から移行、令和7年4月施行）"},
                   {"url", "https://www.mlit.go.jp/common/001746169.pdf"},

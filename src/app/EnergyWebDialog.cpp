@@ -20,6 +20,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTableWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <map>
@@ -132,6 +133,15 @@ void MainWindow::showEnergyWebDialog() {
   write->setToolTip(tr("送らずに、同じ XML をファイルに保存します（記録・API が使えない時の道）"));
   ways->addWidget(send);
   ways->addWidget(write);
+  // docs/lanes/energy5.md: the next step, the 一次エネ (it takes this window's result as its envelope's values)
+  auto* next = new QPushButton(tr("次へ：一次エネの設備と計算…"));
+  next->setObjectName(QStringLiteral("energyWebToHouse"));
+  next->setToolTip(tr("外皮の結果（UA・ηAC・ηAH・外皮面積）を使って、一次エネルギー消費量（BEI）を計算します"));
+  connect(next, &QPushButton::clicked, &dialog, [this, &dialog] {
+    dialog.reject();
+    QTimer::singleShot(0, this, [this] { showEnergyHouseDialog(); });
+  });
+  ways->addWidget(next);
   ways->addStretch(1);
   layout->addLayout(ways);
 

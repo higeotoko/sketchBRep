@@ -1,0 +1,230 @@
+{
+  "id": "jp-14130",
+  "name": "川崎市",
+  "full_name": "神奈川県川崎市",
+  "kind": "municipality",
+  "layers": ["jp-14"],
+  "authorities": {"building": "川崎市（特定行政庁・建築主事）", "planning": "川崎市（高度地区は市決定）", "fire": "川崎市（川崎市火災予防条例）"},
+  "note": "docs/lanes/kanto1.md: 関東の次の地域（オーナー、docs/406 その 2 の 8）。値は docs/research/kanto/kanagawa.md §1（川崎市例規集・市の計画書の本文、2026-12-03 に読んだ）から。建築基準条例・手数料条例・火災予防条例・細則は 2026-12-04 に例規集の本文で照らし直した。読めていない物（法22条区域・中間検査の特定工程の指定）は入れていない（未確認になる）。神奈川県建築基準条例は第53条で川崎市には掛からないので、建築の条例は必ずこのファイルに置く。",
+  "confirmation_fee": {
+    "source": {
+      "title": "川崎市手数料条例（昭和25年条例第6号）第2条 (194)（確認申請手数料）",
+      "url": "https://reiki.city.kawasaki.jp/kawasaki/d1w_reiki/H325901010006/H325901010006.html",
+      "checked_on": "2026-12-04",
+      "record": "docs/research/kanto/kanagawa.md §1.2・docs/lanes/kanto1.md",
+      "citation": "川崎市手数料条例 第2条 (194)〜(198)・(268)（川崎市例規集）"
+    },
+    "brackets": [
+      {"up_to_m2": 30, "text": "30㎡以内", "fee": 15000},
+      {"up_to_m2": 100, "text": "30㎡を超え100㎡以内", "fee": 28000},
+      {"up_to_m2": 200, "text": "100㎡を超え200㎡以内", "fee": 43000},
+      {"up_to_m2": 300, "text": "200㎡を超え300㎡以内", "fee": 48000},
+      {"up_to_m2": 500, "text": "300㎡を超え500㎡以内", "fee": 55000},
+      {"up_to_m2": 1000, "text": "500㎡を超え1,000㎡以内", "fee": 66000},
+      {"up_to_m2": 2000, "text": "1,000㎡を超え2,000㎡以内", "fee": 93000},
+      {"up_to_m2": 5000, "text": "2,000㎡を超え5,000㎡以内", "fee": 160000},
+      {"up_to_m2": 10000, "text": "5,000㎡を超え10,000㎡以内", "fee": 280000},
+      {"up_to_m2": 30000, "text": "10,000㎡を超え30,000㎡以内", "fee": 370000},
+      {"up_to_m2": 50000, "text": "30,000㎡を超え50,000㎡以内", "fee": 460000},
+      {"up_to_m2": null, "text": "50,000㎡を超えるもの", "fee": 900000}
+    ],
+    "note": "川崎市手数料条例 第2条 (194) の本文（例規集）から。市に出す時の額（指定確認検査機関に出す時は機関の料金）。12段の区分も額も横浜市と同じ。30㎡以内・100㎡を超え200㎡以内の額は 2026-12-04 に例規集で照らし直した",
+    "ordinance_source": {
+      "title": "川崎市手数料条例 第2条 (194)〜(198)・(268)（川崎市例規集、最後の附則 令和8年条例第8号）",
+      "url": "https://reiki.city.kawasaki.jp/kawasaki/d1w_reiki/H325901010006/H325901010006.html",
+      "checked_on": "2026-12-04",
+      "record": "docs/research/kanto/kanagawa.md §1.2"
+    },
+    "change_factor": 0.5,
+    "change_note": "(194) イ：確認を受けた計画の変更は、変更に係る部分の床面積×1/2（床面積の増加する部分は、増加する部分の床面積）。ウ・エ：移転・大規模の修繕・大規模の模様替・用途の変更は×1/2",
+    "interim_inspection": {
+      "note": "(198)：中間検査（中間検査を行う部分の床面積）。中間検査が要る建物（特定工程の指定の告示）は読んでいない（未確認）",
+      "brackets": [
+        {"up_to_m2": 30, "text": "30㎡以内", "fee": 24000},
+        {"up_to_m2": 100, "text": "30㎡を超え100㎡以内", "fee": 28000},
+        {"up_to_m2": 200, "text": "100㎡を超え200㎡以内", "fee": 37000},
+        {"up_to_m2": 300, "text": "200㎡を超え300㎡以内", "fee": 42000},
+        {"up_to_m2": 500, "text": "300㎡を超え500㎡以内", "fee": 50000},
+        {"up_to_m2": 1000, "text": "500㎡を超え1,000㎡以内", "fee": 52000},
+        {"up_to_m2": 2000, "text": "1,000㎡を超え2,000㎡以内", "fee": 70000},
+        {"up_to_m2": 5000, "text": "2,000㎡を超え5,000㎡以内", "fee": 100000},
+        {"up_to_m2": 10000, "text": "5,000㎡を超え10,000㎡以内", "fee": 160000},
+        {"up_to_m2": 30000, "text": "10,000㎡を超え30,000㎡以内", "fee": 210000},
+        {"up_to_m2": 50000, "text": "30,000㎡を超え50,000㎡以内", "fee": 260000},
+        {"up_to_m2": null, "text": "50,000㎡を超えるもの", "fee": 530000}
+      ]
+    },
+    "completion_inspection": {
+      "note": "(195)：完了検査。(196)：中間検査を受けた建築物の完了検査",
+      "brackets": [
+        {"up_to_m2": 30, "text": "30㎡以内", "fee": 24000},
+        {"up_to_m2": 100, "text": "30㎡を超え100㎡以内", "fee": 30000},
+        {"up_to_m2": 200, "text": "100㎡を超え200㎡以内", "fee": 39000},
+        {"up_to_m2": 300, "text": "200㎡を超え300㎡以内", "fee": 44000},
+        {"up_to_m2": 500, "text": "300㎡を超え500㎡以内", "fee": 53000},
+        {"up_to_m2": 1000, "text": "500㎡を超え1,000㎡以内", "fee": 58000},
+        {"up_to_m2": 2000, "text": "1,000㎡を超え2,000㎡以内", "fee": 78000},
+        {"up_to_m2": 5000, "text": "2,000㎡を超え5,000㎡以内", "fee": 120000},
+        {"up_to_m2": 10000, "text": "5,000㎡を超え10,000㎡以内", "fee": 190000},
+        {"up_to_m2": 30000, "text": "10,000㎡を超え30,000㎡以内", "fee": 240000},
+        {"up_to_m2": 50000, "text": "30,000㎡を超え50,000㎡以内", "fee": 300000},
+        {"up_to_m2": null, "text": "50,000㎡を超えるもの", "fee": 610000}
+      ],
+      "after_interim": [
+        {"up_to_m2": 30, "text": "30㎡以内", "fee": 23000},
+        {"up_to_m2": 100, "text": "30㎡を超え100㎡以内", "fee": 29000},
+        {"up_to_m2": 200, "text": "100㎡を超え200㎡以内", "fee": 38000},
+        {"up_to_m2": 300, "text": "200㎡を超え300㎡以内", "fee": 42000},
+        {"up_to_m2": 500, "text": "300㎡を超え500㎡以内", "fee": 49000},
+        {"up_to_m2": 1000, "text": "500㎡を超え1,000㎡以内", "fee": 55000},
+        {"up_to_m2": 2000, "text": "1,000㎡を超え2,000㎡以内", "fee": 75000},
+        {"up_to_m2": 5000, "text": "2,000㎡を超え5,000㎡以内", "fee": 110000},
+        {"up_to_m2": 10000, "text": "5,000㎡を超え10,000㎡以内", "fee": 180000},
+        {"up_to_m2": 30000, "text": "10,000㎡を超え30,000㎡以内", "fee": 230000},
+        {"up_to_m2": 50000, "text": "30,000㎡を超え50,000㎡以内", "fee": 290000},
+        {"up_to_m2": null, "text": "50,000㎡を超えるもの", "fee": 600000}
+      ],
+      "energy_detached_add": 14000,
+      "energy_note": "(197) ア：判定建築物等を含む一戸建ての住宅等は、前2号の額に 14,000円を加えた額"
+    },
+    "energy_review": {
+      "note": "(268)：建築物エネルギー消費性能適合性判定手数料（一戸建ての住宅等）。評価方法の区分は横浜市と同じ読み（a：イ(1)＋ロ(1)、i：併用、u：イ(2)＋ロ(2)）。施行規則第24条第2項の通知書が添付されている場合の 4,700円（面積によらない）は、今の形に欄が無く入れていない",
+      "area_edge_m2": 200,
+      "detached": {
+        "a": [34000, 38000],
+        "i": [25000, 28000],
+        "u": [17000, 19000]
+      }
+    }
+  },
+  "height_districts": {
+    "source": {
+      "title": "川崎都市計画高度地区（川崎市決定）計画書",
+      "url": "https://www.city.kawasaki.jp/500/cmsfiles/contents/0000139/139666/keikakusyo-koudo.pdf",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/kanagawa.md §1.3",
+      "citation": "川崎都市計画高度地区（川崎市決定）計画書"
+    },
+    "label": "高度地区",
+    "north_road": "opposite_side",
+    "north_road_note": "起点は前面道路の反対側の境界線又は隣地境界線（計画書）",
+    "slant_types": {
+      "kawasaki_slant_1": [{"from_m": 0, "base_m": 5, "slope": 0.6}],
+      "kawasaki_slant_2": [{"from_m": 0, "base_m": 7.5, "slope": 1.25}],
+      "kawasaki_slant_3": [{"from_m": 0, "base_m": 10, "slope": 1.25}],
+      "kawasaki_slant_4": [{"from_m": 0, "base_m": 10, "slope": 0.6}]
+    },
+    "rules": [
+      {"code": "kawasaki_1", "name": "第1種高度地区", "slant": "kawasaki_slant_1", "height_cap_mm": 10000},
+      {"code": "kawasaki_2", "name": "第2種高度地区", "slant": "kawasaki_slant_2", "height_cap_mm": 15000},
+      {"code": "kawasaki_3", "name": "第3種高度地区", "slant": "kawasaki_slant_3", "height_cap_mm": 20000},
+      {"code": "kawasaki_4", "name": "第4種高度地区", "slant": "kawasaki_slant_4", "height_cap_mm": 20000}
+    ],
+    "relief": {
+      "water_half_width": true,
+      "water_text": "北側の前面道路の反対側や北側の隣地に水面・線路敷など（公園・広場を除く）がある時は、境界線がその幅の1/2だけ外側にあるとみなす",
+      "lower_site_m": 1.0,
+      "lower_site_factor": 0.5,
+      "lower_site_text": "敷地の地盤面が北側の隣地の地盤面より1m以上低い時は、敷地の地盤面が（高低差−1m）/2 だけ高い所にあるとみなす"
+    },
+    "note": "計画書は市のページの 2 つの PDF（登戸の変更の物を含む）で、4 つの型の数値は同じ。どちらが最新の告示か・告示の日付と番号は未確認。適用の除外（一団地の住宅施設、地区計画、許可など）は見ていない"
+  },
+  "home_fire_alarms": {
+    "source": {
+      "title": "川崎市火災予防条例（昭和48年条例第36号）第32条の2〜第32条の5・川崎市火災予防規則 第7条の2",
+      "url": "https://reiki.city.kawasaki.jp/kawasaki/d1w_reiki/H348901010036/H348901010036.html",
+      "checked_on": "2026-12-04",
+      "record": "docs/research/kanto/kanagawa.md §1.4・docs/lanes/kanto1.md",
+      "citation": "川崎市火災予防条例 第32条の3"
+    },
+    "extra_places": [
+      {"place": "kitchen", "article": "第32条の3第1項第1号イ", "kind": "光電式",
+       "fallback_kind": "定温式", "fallback_note": "台所など火災以外の煙で鳴るおそれがある所は、規則 第7条の2 の定温式を使える（第32条の3 ただし書）"}
+    ],
+    "position": {"ceiling_from_wall_or_beam_m": 0.6, "wall_below_ceiling_m": [0.15, 0.5], "from_air_outlet_m": 1.5},
+    "note": "就寝の用に供する居室と階段は国の基準と同じ数え方。台所（第1項第1号イ）は川崎市の上乗せ。定温式を天井に付ける時は壁・はりから 0.4m 以上（規則：ここでは 0.6m で見ている）"
+  },
+  "wind": {
+    "source": {
+      "title": "平成12年建設省告示第1454号 第2 (3)（神奈川県のうち川崎市）。建築研究所 平成16年講習会資料に載る告示の本文（Web アーカイブの写し）で読んだ",
+      "url": "http://web.archive.org/web/20241209002615/https://www.kenken.go.jp/japanese/research/lecture/h16/slide/06-1/ref/No6.htm",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto_regions.md §3.1",
+      "citation": "平成12年建設省告示第1454号 第2 (3)"
+    },
+    "v0_mps": 34,
+    "note": "告示の市町村名は平成12年のまま。川崎市は (3) の区域（34 m/s）"
+  },
+  "basement_ground": {
+    "source": {
+      "title": "川崎市建築基準条例 第6条の2（地盤面等、法第52条第5項）",
+      "url": "https://reiki.city.kawasaki.jp/kawasaki/d1w_reiki/H335901010020/H335901010020.html",
+      "checked_on": "2026-12-04",
+      "record": "docs/research/kanto/kanagawa.md §1.6・docs/lanes/kanto1.md",
+      "citation": "川崎市建築基準条例 第6条の2"
+    },
+    "zones": ["low_1", "low_2", "mid_high_1", "mid_high_2", "residential_1", "residential_2", "quasi_residential", "rural_residential", "none"],
+    "uses": ["共同住宅", "長屋", "老人ホーム", "福祉ホーム"],
+    "rule": "lowest_plus_3m",
+    "lowest_band_m": 3.0,
+    "exempt_note": "同条第3項。一戸建ての住宅は対象外",
+    "zone_note": "住居系の用途地域・田園住居地域と指定のない区域",
+    "span_note": "全体が区域とみなされます",
+    "note": "第2項：周囲の地面と接する位置の平均の高さの水平面。高低差が3 mを超える時は、最も低い位置から3 m以内の平均の高さの水平面。第3項：共同住宅・長屋・老人ホーム・福祉ホームその他これらに類するもの（一戸建ての住宅は掛からない）"
+  },
+  "building_ordinance": {
+    "source": {
+      "title": "川崎市建築基準条例（昭和35年条例第20号）",
+      "url": "https://reiki.city.kawasaki.jp/kawasaki/d1w_reiki/H335901010020/H335901010020.html",
+      "checked_on": "2026-12-04",
+      "record": "docs/research/kanto/kanagawa.md §1.5・docs/lanes/kanto1.md",
+      "citation": "川崎市建築基準条例（川崎市例規集、最後の附則 令和8年条例第36号）"
+    },
+    "cliff": {"article": "第5条", "height_over_m": 3, "distance_factor": 2, "slope_over_deg": 30},
+    "cliff_text": {"rule": "高さ3mを超えるがけ（勾配が30度を超える傾斜地、第4条）の下端から、がけの高さの2倍以内の位置に建築し、又は敷地を造成する時は、安全な擁壁を設ける",
+                   "exempt": "除く場合（第5条ただし書）：がけの形状又は土質で安全上支障が無い部分、がけの上部の盛土で高さ1m以下・斜面の勾配30度以下で芝などで覆った物。適用しない（第2項）：がけの上の建築物で基礎の応力ががけに影響しない時、がけの下の建築物で構造耐力上主要な部分を鉄筋コンクリート造にした時か流土止めを設けた時"},
+    "flag_lot": {"none": true, "note": "川崎市建築基準条例に、一戸建ての路地状敷地の幅員の決まりは無い（目次の全部の条を見た。第8条は特殊建築物と長屋）"},
+    "corner_cut": {"none": true, "note": "川崎市建築基準条例に、一般の敷地の隅切りの決まりは無い（第7条の2 は道の位置の指定の基準）"}
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "川崎市建築基準条例 第7条（日影による中高層の建築物の高さの制限）",
+      "url": "https://reiki.city.kawasaki.jp/kawasaki/d1w_reiki/H335901010020/H335901010020.html",
+      "checked_on": "2026-12-04",
+      "record": "docs/research/height_two_roads_sky_shadow.md §4.3・docs/research/kanto/kanagawa.md §1.7・docs/lanes/kanto1.md",
+      "citation": "川崎市建築基準条例 第7条（川崎市例規集）"
+    },
+    "inputs": ["tokyu_toyoko_side"],
+    "default_plane_m": 4.0,
+    "rows": [
+      {"zones": ["low_1", "low_2", "rural_residential"], "item": 1},
+      {"zones": ["mid_high_1", "mid_high_2"], "tokyu_toyoko_side": "west", "item": 1},
+      {"zones": ["mid_high_1", "mid_high_2"], "tokyu_toyoko_side": "east", "item": 2},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "tokyu_toyoko_side": "west", "item": 1},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "tokyu_toyoko_side": "east", "item": 2},
+      {"zones": ["neighborhood_commercial"], "far": [200], "item": 2},
+      {"zones": ["quasi_industrial"], "item": 2},
+      {"zones": ["none"], "far": [50, 80, 100], "building": "i", "item": 1, "note": "容積率 5/10 の区域は河川区域を除く"},
+      {"zones": ["none"], "far": [200], "tokyu_toyoko_side": "west", "building": "ro", "item": 2, "note": "都市計画施設（都市計画法第11条第1項第3号の施設）の区域を除く"},
+      {"zones": ["none"], "far": [200], "tokyu_toyoko_side": "west", "building": "ro", "item": 3, "note": "都市計画施設（都市計画法第11条第1項第3号の施設）の区域"},
+      {"zones": ["none"], "far": [200], "tokyu_toyoko_side": "east", "building": "ro", "item": 3, "note": "埋立地の区域を除く"},
+      {"zones": ["none"], "far": [400], "building": "ro", "item": 3}
+    ],
+    "note": "東急東横線の以西・以東の境は軌道の中心（施行細則 第23条）。以西か以東かは人が入れる（地図からは決めない）。用途地域の指定のない区域の 20/10 の都市計画施設の区域・河川区域・埋立地は、行の注で人が確かめる"
+  },
+  "local_regulations": {
+    "source": {
+      "title": "川崎市建築基準法施行細則 第14条の2（垂直積雪量）",
+      "url": "https://reiki.city.kawasaki.jp/kawasaki/d1w_reiki/H405902100065/H405902100065.html",
+      "checked_on": "2026-12-04",
+      "record": "docs/research/kanto/kanagawa.md §1.8・docs/lanes/kanto1.md",
+      "citation": "川崎市建築基準法施行細則 第14条の2（垂直積雪量 全域 30cm）"
+    },
+    "snow_depth_m": 0.30,
+    "snow_note": "川崎市全域で 30cm。平成12年建設省告示第1455号第2の式で計算した値も用いることができる（ただし書）",
+    "road_height_note": "道路の高低差の緩和（令135条の2第2項）の細則の条は見当たらなかった（調べ物）"
+  },
+  "links": [
+    {"title": "川崎市建築基準条例及び同解説（令和8年10月版）", "url": "https://www.city.kawasaki.jp/500/cmsfiles/contents/0000035/35933/kijyunjyoureioyobidoukaisetuR8.10.pdf"}
+  ]
+}

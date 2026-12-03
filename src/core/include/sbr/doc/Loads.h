@@ -1,0 +1,65 @@
+// Lane loads (docs/lanes/loads.md): the fixed and live loads of 建築基準法施行令 第84条・第85条 as a table, which row
+// (or which value of the person's own, with its source) each part of the model takes, and two sums made with them:
+// - a lean-to's weight (下屋の重さ) for the single-storey value of the 四分割 (ConstructionWall's quarter balance):
+//   its roof (roof surface x the roofing's row), its purlins (もや, by the spacing of their supports), its ceiling
+//   and the upper half of its walls (軸組 + both finishes);
+// - a steel floor post's load (鋼製束 1 本の負担): (the floor's fixed load + the 床ばり row for the 大引 + the live
+//   load) x the area it holds up, compared with the product's long-term allowable load when its source gives one.
+// The table's values are the article's text only (e-Gov 法令 API, the revision in force from 令和8年11月1日, read
+// 2026-12-04): never a value the text does not give. A part whose row cannot be told from the model is not guessed:
+// it stays without a value, the sum is not made, and what is missing is named.
+#pragma once
+
+#include <array>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "sbr/Types.h"
+#include "sbr/doc/Document.h"
+
+namespace sbr::doc {
+
+struct LoadRow {
+  std::string id;      // e.g. "roof_thin_steel"
+  std::string group;   // roof | purlin | ceiling | floor | floor_beam | wall_frame | wall_finish | wall | live
+  std::string part;    // 建築物の部分, as the table names it
+  std::string name;    // 種別
+  double value = 0.0;  // N/m2
+  std::string per;     // 屋根面 | 天井面 | 床面 | 壁面
+  std::string note;    // 備考
+};
+// The rows for timber buildings of 令第84条's table, and 令第85条 (一)(い) (a dwelling's rooms, for the floor).
+const std::vector<LoadRow>& loadTableRows();
+const LoadRow* loadTableRow(const std::string& id);
+// Where the table is read from (one line).
+std::string loadTableBasis();
+
+// What a part takes: a row of the table, or a value of the person's own with where it is from.
+struct LoadChoice {
+  std::string row;        // a LoadRow id, or ""
+  double value = -1.0;    // N/m2 when no row (0 allowed: nothing there)
+  std::string source;     // required with a value
+};
+// The setting as given (key -> choice). Keys: roof:<roof type id>, wall_out:<wall type id>, wall_in:<wall type id>,
+// ceiling, floor, floor_live.
+std::vector<std::pair<std::string, LoadChoice>> loadInputsOf(const Document& document);
+// The setting's text for these choices, checked (a row of the right group, or a value with its source).
+Result<std::string> loadInputsText(const std::vector<std::pair<std::string, LoadChoice>>& choices);
+
+// {"parts": [{key, label, group, rows: [ids to choose from], choice: {row | n_m2, source} | null, from: given |
+// default | none, n_m2, text}], "table": [rows], "basis"}: every part the model has (its roofs' and walls' types, the
+// ceiling, the floor), what it takes now and why. For the screen and the AI.
+std::string loadInputsReport(const Document& document);
+
+// The lean-to's weight from the model. `upperPlan`: the upper floor's plan (x0, x1, y0, y1; world mm): the roofs and
+// walls outside it are the lean-to's. `leanAreaM2`: its floor area (its ceiling's). {"status": ok | not_evaluated,
+// "weight_kn", "parts": [{part, name, unit_n_m2, area_m2, kn, basis}], "missing": [text], "not_included", "text"}.
+std::string leanToLoad(const Document& document, const std::optional<std::array<double, 4>>& upperPlan, double leanAreaM2);
+
+// Each steel floor post's load and its product's allowable load: {"posts": [{id, frame_key, product, status: within |
+// over | not_evaluated, reason, area_m2, along_mm, across_mm, load_n_m2, load_kn, allowable_kn, text}], "counts",
+// "assumptions": [text], "basis"}.
+std::string floorPostLoads(const Document& document);
+
+}  // namespace sbr::doc

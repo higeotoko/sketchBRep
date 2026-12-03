@@ -35,6 +35,7 @@ class PermitWorkflowPanel : public QWidget {
                       EnvelopeTable,    // docs/lanes/energy1.md: the tables window on table `target` (17 / 18)
                       EnergyDocuments,  // docs/lanes/energy3.md: the 省エネ適判's documents held up (規則第3条)
                       EnergyWeb,        // docs/lanes/energy4.md: the national web program (send / XML)
+                      EnergyHouse,      // docs/lanes/energy5.md: the 一次エネ (住宅版) equipment and calculation
                       RoadZones, ShadowConditions,  // docs/lanes/height2.md: 前面道路の区域・日影規制
                       // docs/371 (U2): a summary row (stages 11 and 12) shows its stage (`target` the number 1-12);
                       // the panel does it itself.
