@@ -13117,6 +13117,10 @@ void GuiPhase1::foundationDialogCreatesAndRegeneratesPlan() {
         report->toPlainText().contains(QStringLiteral("コンクリート"));
     const auto capture=qEnvironmentVariable("SBR_FOUNDATION_DIALOG_CAPTURE");
     if(!capture.isEmpty()) dialog->grab().save(capture);
+    // docs/lanes/smallfix3.md: the 防湿コンクリート (土間) of the strip foundation, 0 (none) until chosen.
+    auto* damp=dialog->findChild<QDoubleSpinBox*>(QStringLiteral("foundationDampProof"));
+    seen=seen && damp && damp->isVisible() && damp->value()==0;
+    if(damp) damp->setValue(60);
     automatic->setChecked(true);width->setValue(160);button->click();
   });
   action->trigger();QVERIFY(seen);QVERIFY2(f.window.hasPendingProposal(),qPrintable(f.window.lastError()));
@@ -13124,6 +13128,10 @@ void GuiPhase1::foundationDialogCreatesAndRegeneratesPlan() {
   const auto stored=json::parse(m.document().find(root)->attributes.at("foundation_plan"));
   QCOMPARE(stored["inputs"]["stem_width"].get<double>(),160.);
   QVERIFY(!stored["inputs"].contains("top_z"));QCOMPARE(stored["top_z"].get<double>(),400.);
+  QCOMPARE(stored["inputs"]["damp_proof_thickness"].get<double>(),60.);
+  bool damp=false;
+  for(const auto& [id,role]:stored["roles"].items()) damp=damp || role=="foundation_damp_proof";
+  QVERIFY(damp);
   QVERIFY(m.undo());const auto old=json::parse(m.document().find(root)->attributes.at("foundation_plan"));
   QCOMPARE(old["top_z"].get<double>(),350.);
 }
@@ -13156,8 +13164,10 @@ void GuiPhase1::foundationMatDialogMakesSlabAndPassage() {
     seen=kind->currentData().toString()==QStringLiteral("mat") && kind->isEnabled() && stem->value()==400 &&
          slab->isVisible() && !foot->isVisible() && passages->isVisible();
     // Switching to strip shows the footing and back to mat hides it again.
-    kind->setCurrentIndex(0);seen=seen && foot->isVisible() && !slab->isVisible() && stem->value()==600;
-    kind->setCurrentIndex(1);seen=seen && !foot->isVisible() && stem->value()==400;
+    auto* damp=dialog->findChild<QDoubleSpinBox*>(QStringLiteral("foundationDampProof"));
+    seen=seen && damp && !damp->isVisible();  // docs/lanes/smallfix3.md: the 土間 is the strip foundation's
+    kind->setCurrentIndex(0);seen=seen && foot->isVisible() && !slab->isVisible() && stem->value()==600 && damp && damp->isVisible();
+    kind->setCurrentIndex(1);seen=seen && !foot->isVisible() && stem->value()==400 && damp && !damp->isVisible();
     auto* edgeDepth=dialog->findChild<QDoubleSpinBox*>(QStringLiteral("foundationEdgeDepth"));
     seen=seen && edgeDepth && edgeDepth->isVisible() && edgeDepth->value()==150;
     if(edgeDepth) edgeDepth->setValue(200);
