@@ -68,7 +68,7 @@ AI（MCP）から同じ事：
 
 **Windows 実機確認（人の操作）**：していない。
 
-**CI**：（push の後に書く）
+**CI**：run 47122755700（`lane/region2`、b7e4ed0 の push）：linux **success**（ctest 1233 本中 1233 成功。`gui_region2` を含む）。windows は skipped（いつもどおり。Windows CI の `ci-*` タグは流していない）。
 
 ## 4. 残り
 
