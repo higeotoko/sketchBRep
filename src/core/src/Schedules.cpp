@@ -866,7 +866,7 @@ std::vector<std::optional<gp_Dir>> outwardDirections(const Document& document, c
   return out;
 }
 
-std::vector<OverhangCheck> overhangChecks(const Document& document) {
+std::vector<OverhangCheck> overhangChecks(const Document& document, bool slidingDoors) {
   std::vector<OverhangCheck> out;
   std::vector<PartShape> parts;
   for (const Object& o : document.objects()) {
@@ -877,7 +877,8 @@ std::vector<OverhangCheck> overhangChecks(const Document& document) {
   constexpr double kReach = 20000.0;  // how far above the opening's top a covering is looked for
   constexpr double kFar = 5000.0;     // how far out from the face
   for (const OpeningRow& row : openingSchedule(document).rows) {
-    if (row.inner || row.kind == "door") continue;  // the solar shading is for openings of transparent material
+    if (row.inner || (row.kind == "door" && !(slidingDoors && row.fitting.find("開き") == std::string::npos)))
+      continue;  // the solar shading is for openings of transparent material
     OverhangCheck c;
     c.host = row.host;
     c.openingId = row.openingId;

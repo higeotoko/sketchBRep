@@ -184,6 +184,11 @@ TEST_F(EnvelopeInputs, RoofsAndCeilings) {
   EXPECT_EQ(r["direction"], "top");
   EXPECT_TRUE(missingHas(r, "屋根か、下の天井に"));
   EXPECT_NEAR(r["area_m2"].get<double>(), 48.0 / std::cos(std::atan(0.4)), 0.2) << r.dump();
+  // Found on 例題E: a gable wall fitted up to the roof counts its triangle as it is (not its box): 6 m × 3 m + 6 × 1.2 / 2.
+  EXPECT_NEAR(partOf(all, east, "wall")["area_m2"].get<double>(), 18.0, 0.05);
+  ok("fit_walls_to_roof", {{"roof", roof}});
+  const json gable = partOf(inputs(), east, "wall");
+  EXPECT_NEAR(gable["area_m2"].get<double>(), 18.0 + 3.6, 0.5) << gable.dump();
   ok("set_insulation", {{"ids", {roof}}, {"material", "フェノールフォーム"}, {"thickness_mm", 90}, {"conductivity", 0.020},
                         {"placement", "fill"}, {"source", "架空のカタログ"}});
   r = partOf(inputs(), roof, "roof");
@@ -246,4 +251,27 @@ TEST_F(EnvelopeInputs, StageNineRowsTablesAndTheDrawingSet) {
   EXPECT_TRUE(rows().count("外皮の入力表"));
   EXPECT_TRUE(has(names(), "外皮の入力表"));
   EXPECT_TRUE(has(names(), "床面積の区分"));
+}
+
+// Found on 例題E (a timber frame's floor boards only, no floor tool floor): the lowest storey's rooms give the floor rows
+// (area, 下面) and say to make the floor. A hinged door with its sill on the floor is a door; a sliding sash down to the
+// floor (掃き出し窓) is a window.
+TEST_F(EnvelopeInputs, FloorsFromRoomsAndDoorsOrWindows) {
+  ok("delete", {{"ids", {slab}}});
+  json all = inputs();
+  const json floor = partOf(all, ldk, "floor");
+  EXPECT_NEAR(floor["area_m2"].get<double>(), 36.0, 0.01) << floor.dump();
+  EXPECT_EQ(floor["direction"], "bottom");
+  EXPECT_TRUE(missingHas(floor, "床ツール"));
+  EXPECT_EQ(parts(all, "floor").size(), 1u);  // 玄関 is an earth floor
+  EXPECT_FALSE(call("set_envelope_inputs", {{"items", {{{"id", ldk}, {"method", "rigid"}}}}})["ok"].get<bool>());
+  ok("place_openings", {{"host", east}, {"face_normal", {1, 0, 0}}, {"count", 2}, {"width", 900}, {"height", 2000}, {"sill", 0}});
+  ok("set_opening_fittings", {{"host", east}, {"openings", {1}}, {"fitting", {{"type", "swing_single"}, {"hinge", "left"}, {"swing", "out"}}}});
+  ok("set_opening_fittings", {{"host", east}, {"openings", {2}}, {"fitting", {{"type", "sliding_double"}}}});
+  all = inputs();
+  int doors = 0, eastWindows = 0;
+  for (const json& p : all["parts"])
+    if (p["id"] == east) (p["part"] == "door" ? doors : eastWindows) += p["part"] == "door" || p["part"] == "window";
+  EXPECT_EQ(doors, 1) << all.dump();
+  EXPECT_EQ(eastWindows, 1) << all.dump();
 }

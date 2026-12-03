@@ -203,7 +203,9 @@ struct OverhangCheck {
   std::string over;         // the name of the part covering it (at the worst point)
   std::string problem;
 };
-std::vector<OverhangCheck> overhangChecks(const Document& document);
+// docs/lanes/energy1.md: `slidingDoors` also looks over sliding sashes down to the floor (掃き出し窓; a door's fitting
+// that is not hinged), which the envelope's input table counts as windows.
+std::vector<OverhangCheck> overhangChecks(const Document& document, bool slidingDoors = false);
 // A short Japanese phrase for one check, e.g. "ひさし・軒等 D=600≧0.3×H=1500".
 std::string overhangText(const OverhangCheck& check);
 // docs/lanes/energy1.md: which way is out from a wall at a point, as for the daylight factor and the ひさし: the side

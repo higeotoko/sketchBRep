@@ -31,8 +31,9 @@ void MainWindow::setEnvelopeTableTips(QTableWidget* table, int which) {
       {QStringLiteral("断熱の仕様"), QStringLiteral("断熱材の名前・厚さ・熱伝導率 λ／熱抵抗 R・充填か外張りか")},
       {QStringLiteral("工法・断熱の位置"), QStringLiteral("面積比率法の構法（柱・間柱間、根太間、桁・梁間、たるき間など）")},
       {QStringLiteral("開口の性能"), QStringLiteral("熱貫流率 U・日射熱取得率 η・ガラスの η・枠の種類・付属部材")},
-      {QStringLiteral("ひさし y1・y2・z"), QStringLiteral("取得日射熱補正係数の簡易式：日よけの下端〜窓の上端 y1、窓の高さ y2、出 z（mm）")},
-      {QStringLiteral("土間床等 外周・高さの差"), QStringLiteral("土間床等の外周の長さ（m）と、土間床上端の地盤面からの高さ")},
+      {QStringLiteral("ひさし y1・y2・z／土間床等 外周・高さの差"),
+       QStringLiteral("窓：取得日射熱補正係数の簡易式の y1（日よけの下端〜窓の上端）・y2（窓の高さ）・z（出）mm。"
+                      "土間床等：外周の長さ（m）と、土間床上端の地盤面からの高さ")},
       {QStringLiteral("未入力"), QStringLiteral("まだ入っていない値。行を押して「この行を入れる…」で入れます")},
       {QStringLiteral("区分"), QStringLiteral("一次エネの床面積の区分：主たる居室（居間・食堂・台所）・その他の居室・非居室")}};
   for (int c = 0; c < table->columnCount(); ++c)
@@ -80,8 +81,14 @@ bool MainWindow::editEnvelopeRow(int which, int row, QWidget* parent) {
     left->setObjectName(QStringLiteral("envelopeRowMissing"));
     left->setWordWrap(true);
     form->addRow(tr("この行"), left);
-    const bool plain = p.part == "wall" || p.part == "floor" || p.part == "ceiling" || p.part == "roof";
-    if (plain) {
+    const doc::Object* object = document.find(p.id);
+    const bool plain = object && !doc::envelopePartKindOf(*object).empty();
+    if (p.part == "floor" && !plain) {
+      // A floor row read from a room (no floor made with the floor tool): the inputs go on a floor.
+      auto* how = new QLabel(tr("床ツールで 1 階の床を作ると、ここで隣接空間・工法を、「断熱を入れる」で断熱を入れられます"));
+      how->setWordWrap(true);
+      form->addRow(tr("床"), how);
+    } else if (plain) {
       const doc::EnvelopeObjectInput given = doc::envelopeObjectInput(document, p.id);
       adjacent = combo("envelopeRowAdjacent",
                        tr("形から：%1").arg(QString::fromStdString(doc::envelopeChoiceLabel(doc::envelopeAdjacentChoices(), given.adjacentGuess))),

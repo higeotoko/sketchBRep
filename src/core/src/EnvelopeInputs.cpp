@@ -9,6 +9,8 @@
 
 #include <BRepGProp_Face.hxx>
 #include <BRepTools.hxx>
+#include <BRep_Tool.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <Bnd_Box.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -120,7 +122,7 @@ double distanceToSegment(double px, double py, const gp_Pnt& a, const gp_Pnt& b,
 }
 
 const char* kAreaNote =
-    "面積：壁は壁芯の長さ×壁の形の高さ（下端〜上端）から開口を引いた物、床は床の上の面、天井は天井の下の面、屋根は外壁の線"
+    "面積：壁は壁芯の長さ×平均の高さ（外側の面の面積÷長さ。妻壁の三角も形のまま）から開口を引いた物、床は床の上の面、天井は天井の下の面、屋根は外壁の線"
     "（屋根の外形）の内側を勾配なりに、開口は幅×高さ。m² で 100 分の 1 未満を四捨五入（建研 第三章第二節 付録A）。付録A 表1 "
     "の高さの基準（床断熱は床、天井断熱は天井の高さ、基礎断熱は土間床上端か地盤面、屋根断熱は軒高）と形の高さが違う時は、図で"
     "確かめます。";
@@ -158,7 +160,7 @@ std::string insulationCell(const EnvelopePart& p) {
   std::string t = p.material + " " + fixed(p.thickness, 0) + " mm";
   if (p.conductivity > 0) t += "　λ " + fixed(p.conductivity, 3);
   const double r = p.resistance > 0 ? p.resistance : p.conductivity > 0 ? p.thickness / 1000.0 / p.conductivity : 0.0;
-  if (r > 0) t += "　R " + fixed(r, 2) + (p.resistance > 0 ? "" : "（厚さ÷λ）");
+  if (r > 0) t += "　R " + fixed(r, 2);
   if (p.placement == "fill") t += "　充填";
   else if (p.placement == "outside") t += "　外張り";
   else if (p.placement == "inside") t += "　内張り";
@@ -356,14 +358,42 @@ EnvelopeInputs envelopeInputs(const Document& document) {
     double openingArea = 0.0;
     for (const OpeningRow& r : openings.rows)
       if (r.host == o.id) openingArea += r.width * r.height;
-    p.areaM2 = round2((length * (w.top - w.bottom) - openingArea) / 1e6);
-    p.areaBasis = "壁芯 " + fixed(length, 0) + " × 高さ " + fixed(w.top - w.bottom, 0) + " − 開口 " + fixed(openingArea / 1e6, 2) + " m²";
+    // The height: the outer face's area (with its openings put back) over its length along the wall, so a gable wall
+    // fitted up to the roof counts its triangle as it is; the box's height when the outer face is not found.
+    double height = w.top - w.bottom;
+    if (outwards[i]) {
+      const gp_Dir out1 = *outwards[i];
+      const gp_Vec along(-out1.Y(), out1.X(), 0.0);
+      double faceArea = 0.0, lo = 1e18, hi = -1e18;
+      for (TopExp_Explorer e(document.worldShape(o), TopAbs_FACE); e.More(); e.Next()) {
+        const TopoDS_Face face = TopoDS::Face(e.Current());
+        double u0, u1, v0, v1;
+        BRepTools::UVBounds(face, u0, u1, v0, v1);
+        BRepGProp_Face props(face);
+        gp_Pnt at;
+        gp_Vec normal;
+        props.Normal((u0 + u1) / 2, (v0 + v1) / 2, at, normal);
+        if (normal.Magnitude() < 1e-12 || normal.Normalized().Dot(gp_Vec(out1)) < 0.99) continue;
+        faceArea += geom::area(face);
+        for (TopExp_Explorer v(face, TopAbs_VERTEX); v.More(); v.Next()) {
+          const gp_Pnt q = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+          const double s = gp_Vec(q.X(), q.Y(), 0.0).Dot(along);
+          lo = std::min(lo, s);
+          hi = std::max(hi, s);
+        }
+      }
+      if (faceArea > 0 && hi - lo > 1.0) height = (faceArea + openingArea) / (hi - lo);
+    }
+    p.areaM2 = round2((length * height - openingArea) / 1e6);
+    p.areaBasis = "壁芯 " + fixed(length, 0) + " × 平均の高さ " + fixed(height, 0) + "（外側の面から）− 開口 " +
+                  fixed(openingArea / 1e6, 2) + " m²";
     out.parts.push_back(p);
     // its openings
     for (const OpeningRow& r : openings.rows) {
       if (r.host != o.id) continue;
       EnvelopePart q;
-      q.part = r.kind == "door" ? "door" : "window";
+      // A door is a hinged leaf (開き戸); a sliding sash down to the floor (掃き出し窓) is a window (大部分が透明材料).
+      q.part = r.kind == "door" && r.fitting.find("開き") != std::string::npos ? "door" : "window";
       q.id = o.id;
       q.openingId = r.openingId;
       q.index = r.index;
@@ -392,7 +422,7 @@ EnvelopeInputs envelopeInputs(const Document& document) {
   // the overhangs over the windows
   {
     std::map<std::pair<ObjectId, std::string>, OverhangCheck> shades;
-    for (OverhangCheck& c : overhangChecks(document)) shades[{c.host, c.openingId}] = std::move(c);
+    for (OverhangCheck& c : overhangChecks(document, true)) shades[{c.host, c.openingId}] = std::move(c);
     for (EnvelopePart& p : out.parts) {
       if (p.part != "window") continue;
       const auto it = shades.find({p.id, p.openingId});
@@ -471,7 +501,7 @@ EnvelopeInputs envelopeInputs(const Document& document) {
         const double x = a.X() + t * (b.X() - a.X()), y = a.Y() + t * (b.Y() - a.Y());
         for (const auto& [la, lb] : envelopeLines)
           if (std::min(la.Z(), lb.Z()) < r.at.Z() + 3000 && std::max(la.Z(), lb.Z()) > r.at.Z() - 3000 &&
-              distanceToSegment(x, y, la, lb, 300.0) < 5.0) {
+              distanceToSegment(x, y, la, lb, 300.0) < 100.0) {
             ++on;
             break;
           }
@@ -514,6 +544,29 @@ EnvelopeInputs envelopeInputs(const Document& document) {
     p.areaBasis = "床の上の面" + (earthArea > 0 ? " − 土間床等 " + fixed(earthArea / 1e6, 2) + " m²" : std::string());
     out.parts.push_back(p);
   }
+  // No floor made with the floor tool (a timber frame's boards only): the lowest storey's rooms give the rows, so the
+  // area and direction show, and the row says to make the floor (its insulation goes on a floor).
+  if (std::none_of(out.parts.begin(), out.parts.end(), [](const EnvelopePart& p) { return p.part == "floor"; }))
+    for (std::size_t i = 0; i < rooms.size() && i < schedule.rows.size(); ++i) {
+      const RoomInfo& r = rooms[i];
+      const RoomRow& row = schedule.rows[i];
+      if (!row.counted) continue;
+      bool lowest = false;
+      for (const FloorLevel& l : document.settings().levels)
+        if (l.id == r.level) lowest = std::abs(l.elevation - lowestLevel) < 1.0;
+      if (!lowest || std::any_of(earths.begin(), earths.end(), [&](const Earth& e) { return e.part.id == r.id; })) continue;
+      EnvelopePart p;
+      p.part = "floor";
+      p.id = r.id;
+      p.name = r.name + "の床";
+      p.level = row.level;
+      p.direction = "bottom";
+      p.adjacent = adjacentGuessFor("floor");
+      p.areaM2 = round2(r.centreArea / 1e6);
+      p.areaBasis = "室の壁芯の面積（床ツールの床が無いので室から）";
+      p.missing.push_back("床ツールの床が無い（1 階の床を作って断熱を入れる）");
+      out.parts.push_back(p);
+    }
   for (Earth& e : earths) out.parts.push_back(std::move(e.part));
 
   // --- ceilings and roofs ---
@@ -599,36 +652,45 @@ EnvelopeInputs envelopeInputs(const Document& document) {
 
   out.notes = {
       kAreaNote,
-      "方位：外へ向く面の向きを真北から 8 方位（±22.5 度）に分けた物。屋根・天井は上面、床・土間床等は下面（建研 第三章第二節 付録C）。"
-      "敷地の北が真北か磁北かは、資料で確かめます。",
-      "隣接空間：入れていない物は形から推した物（外壁・屋根は外気、1 階の床は外気に通じる床裏、天井断熱の天井は外気に通じる"
-      "小屋裏）。天井の上の小屋裏をどの欄で扱うかは、Web プログラムの選択肢で確かめます（付録B 表1 に小屋裏の字が無い）。"
-      "XML の欄は外皮の XML 仕様書 Ver.3.11.0 の Adjacent の値。",
-      "工法・断熱の位置：面積比率法の構法（建研 第三章第三節 表3）。入れていない壁・天井・屋根は断熱の入れ方から推した物。"
-      "床は工法を選びます。",
-      "ひさし：y1 は日よけの下端から開口の上端まで、y2 は開口の高さ、z は外壁の面からの出（mm。ひさし・軒等の照らしと同じ"
-      "測り方で、窓の幅のいちばん足りない点。建研 第三章第四節 付録B.4）。",
-      "土間床等：玄関・浴室（1 階）は土間床等と推します（室のプロパティで変えられます）。外周は外皮の壁の芯に沿う辺の長さ、"
-      "高さの差は土間床上端（階の FL＋室の床の高さ）− 地盤面（建研 第三章第三節 §6.2）。",
-      "計算（UA・ηAC・一次エネルギー消費量）はしていません。国の Web プログラムに入れる値の一覧です。"
-      "Web プログラムや API へは何も送りません。根拠は docs/research/energy_performance_route.md（2026-12-02 に読んだ版）。"};
+      "方位：外へ向く面の向きを真北から 8 方位（±22.5 度）。屋根・天井は上面、床・土間床等は下面（建研 第三章第二節 付録C）。"
+      "敷地の北が真北か磁北かは資料で確かめます。",
+      "隣接空間：温度差係数の区分（同 付録B 表1）。XML は外皮の XML 仕様書 Ver.3.11.0 の Adjacent の値。天井の上の小屋裏を"
+      "どの欄にするかは Web プログラムの選択肢で確かめます。",
+      "工法・断熱の位置：面積比率法の構法（第三章第三節 表3）。ひさし：y1 日よけの下端〜開口の上端、y2 開口の高さ、z 外壁の面"
+      "からの出（mm、窓の幅のいちばん足りない点。第四節 付録B.4）。",
+      "土間床等：1 階の玄関・浴室を推します。外周は外皮の壁の芯に沿う長さ、高さの差は土間床上端（FL＋室の床の高さ）− 地盤面"
+      "（第三節 §6.2）。",
+      "計算（UA・ηAC・一次エネ）はしていません。Web プログラムに入れる値の一覧で、どこにも送りません"
+      "（根拠 docs/research/energy_performance_route.md、2026-12-02 に読んだ版）。"};
   return out;
 }
+
+namespace {
+// The table's short words for the adjacent spaces (the full ones in the notes, the choices and the tooltips).
+std::string shortAdjacent(const std::string& code) {
+  if (code == "outside") return "外気";
+  if (code == "open") return "外気に通じる空間";
+  if (code == "close") return "外気に通じない空間・通じる床裏";
+  if (code == "separator") return "住戸・同様の空間";
+  if (code == "separator_zero") return "住戸（係数 0）";
+  return code;
+}
+}  // namespace
 
 draw::Table envelopeInputTable(const Document& document) {
   const EnvelopeInputs in = envelopeInputs(document);
   draw::Table t;
   t.title = "外皮の入力表";
   t.headers = {"部位", "名前", "階", "方位", "隣接空間", "XML", "面積 m²", "断熱の仕様", "工法・断熱の位置", "開口の性能",
-               "ひさし y1・y2・z", "土間床等 外周・高さの差", "未入力"};
+               "ひさし y1・y2・z／土間床等 外周・高さの差", "未入力"};
   const auto& adjacent = envelopeAdjacentChoices();
   for (const EnvelopePart& p : in.parts) {
-    std::string adj = envelopeChoiceLabel(adjacent, p.adjacent), xml;
+    std::string adj = shortAdjacent(p.adjacent), xml;
     for (const auto& c : adjacent)
       if (p.adjacent == c.code) xml = c.xml;
-    if (!p.adjacentGiven && p.part != "earth_floor") adj += "（推し）";
+    if (!p.adjacentGiven && p.part != "earth_floor") adj += "＊";
     std::string method = p.method.empty() ? std::string() : envelopeChoiceLabel(envelopeMethodChoices(p.part), p.method);
-    if (!method.empty() && !p.methodGiven) method += "（推し）";
+    if (!method.empty() && !p.methodGiven) method += "＊";
     std::string perf;
     if (p.part == "door" || p.part == "window") {
       if (p.uValue >= 0) perf += "U " + fixed(p.uValue, 2);
@@ -638,7 +700,6 @@ draw::Table envelopeInputTable(const Document& document) {
       if (!p.shading.empty())
         perf += std::string(perf.empty() ? "" : "　") + "付属部材 " +
                 (p.shading == "shoji" ? "和障子" : p.shading == "blind" ? "外付けブラインド" : "その他");
-      if (!p.glass.empty()) perf += std::string(perf.empty() ? "" : "　") + p.glass;
     }
     std::string shade;
     if (p.part == "window") {
@@ -656,15 +717,18 @@ draw::Table envelopeInputTable(const Document& document) {
     std::string missing;
     for (const std::string& m : p.missing) missing += (missing.empty() ? "" : "・") + m;
     t.rows.push_back({envelopePartLabel(p.part), p.name, p.level, envelopeDirectionLabel(p.direction), adj, xml, fixed(p.areaM2, 2),
-                      insulationCell(p), method, perf, shade, earth, missing});
+                      insulationCell(p), method, perf, p.part == "earth_floor" ? earth : shade, missing});
   }
   // totals per part kind
   std::map<std::string, double> totals;
   for (const EnvelopePart& p : in.parts) totals[p.part] += p.areaM2;
+  std::string sums;
   for (const char* part : {"roof", "ceiling", "wall", "window", "door", "floor", "earth_floor"})
-    if (totals.count(part))
-      t.rows.push_back({envelopePartLabel(part) + " 計", "", "", "", "", "", fixed(round2(totals[part]), 2), "", "", "", "", "", ""});
+    if (totals.count(part)) sums += (sums.empty() ? "" : "・") + envelopePartLabel(part) + " " + fixed(round2(totals[part]), 2);
   t.notes = in.notes;
+  if (!sums.empty()) t.notes.insert(t.notes.begin(), "面積の計（m²）：" + sums);
+  t.notes.insert(t.notes.begin(), "＊は入力の無い所を形・断熱から推した値（部位のプロパティ、表の「この行を入れる…」、AI の set_envelope_inputs で変えます）。"
+                                  "R は入れた値か厚さ÷λ。");
   if (!in.northGiven) t.notes.insert(t.notes.begin(), "敷地の北が入っていないので、方位は未入力です（AI の set_site_north）。");
   if (!in.region.empty()) t.notes.insert(t.notes.begin(), "地域の区分：" + in.region + " 地域（入れた値）。");
   return t;
@@ -732,7 +796,7 @@ std::vector<PermitCheck> envelopeInputChecks(const Document& document) {
     for (const EnvelopeMissing& m : in.missing) {
       if (m.what.rfind("室の種類", 0) == 0) continue;  // the floor areas' row
       ++n;
-      if (n <= 12) details += "\n未入力：" + m.name + "の" + m.what;
+      if (n <= 12) details += "\n未入力：" + m.name + "：" + m.what;
       if (!m.id.empty() && std::find(targets.begin(), targets.end(), m.id) == targets.end()) targets.push_back(m.id);
     }
     if (n > 12) details += "\nほか " + std::to_string(n - 12) + " 件（表の「未入力」の列）";
