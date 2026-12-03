@@ -1,0 +1,92 @@
+{
+  "id": "jp-10",
+  "name": "群馬県",
+  "kind": "prefecture",
+  "note": "docs/lanes/kanto3.md: 都道府県の層。値は docs/research/kanto/ibaraki_tochigi_gunma.md §4（群馬県法規集の本文、2026-12-03 に読んだ）。第30条第2項：法40条・43条3項・56条の2 の条例を定めた市町村では、その事項の県の規定は適用しない。県の積雪・22条区域は未確認。",
+  "building_ordinance": {
+    "source": {
+      "title": "群馬県建築基準法施行条例（昭和58年群馬県条例第15号）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A7FE9A39A&houcd=H358901010015",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/ibaraki_tochigi_gunma.md・docs/lanes/kanto3.md",
+      "citation": "群馬県建築基準法施行条例（令和7年4月1日施行の版）"
+    },
+    "cliff": {
+      "article": "第5条",
+      "height_over_m": 2,
+      "slope_over_deg": 30,
+      "distance_factor": 2,
+      "from": "above_toe_below_top"
+    },
+    "cliff_text": {
+      "rule": "勾配が30度を超え高さが2mを超えるがけに接し、又は近い所に建てる時は、安全な擁壁を設ける",
+      "exempt": "除く場合：がけの上はがけの下端から、がけの下はがけの上端から、がけの高さの2倍以上離す時、形状・土質で崩壊のおそれが無い時、建築物の構造で被害のおそれが無い時"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "群馬県建築基準法施行条例の路地状敷地（第7条）は特殊建築物 500㎡超・車庫 300㎡超だけで、一戸建てには掛からない"
+    },
+    "note": "第30条：都市計画区域外などの適用の除外"
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "群馬県建築基準法施行条例 第29条（日影による中高層の建築物の高さの制限）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A7FE9A39A&houcd=H358901010015",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/ibaraki_tochigi_gunma.md・docs/lanes/kanto3.md",
+      "citation": "群馬県建築基準法施行条例 第29条"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "neighborhood_commercial"
+        ],
+        "far": [
+          100,
+          150,
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "quasi_industrial"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "none"
+        ],
+        "building": "ro",
+        "item": 3,
+        "note": "知事が定める区域"
+      }
+    ],
+    "note": "低層〜準工業の行は、渋川都市計画区域の旧伊香保町の区域と草津都市計画区域を除く"
+  }
+}
