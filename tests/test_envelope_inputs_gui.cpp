@@ -350,14 +350,15 @@ class EnvelopeInputsGui : public QObject {
     auto& m = w.modeler();
     const std::string slab = energyHouse(m);
     int calls = 0;
-    std::string sentTo, sentBody;
+    std::string sentTo, sentBody, firstName;
     app::setEnergyWebTransport([&](const std::string& url, const std::string& body) {
       ++calls;
       sentTo = url;
       sentBody = body;
       return app::EnergyWebReply{200,
                                  "<CalcResult Region=\"R6\" UA=\"0.52\" UAStandard=\"0.87\" EaterAC=\"0.4\" "
-                                 "EaterACStandard=\"2.8\" EaterAH=\"0.6\" TotalArea=\"181.00\"><Components/></CalcResult>",
+                                 "EaterACStandard=\"2.8\" EaterAH=\"0.6\" TotalArea=\"181.00\"><Components><ComponentResult Name=\"" +
+                                     firstName + "\" U=\"0.4334797936\"/></Components></CalcResult>",
                                  ""};
     });
     // the floor's 工法 missing: the way to send is off, the window says why
@@ -373,6 +374,7 @@ class EnvelopeInputsGui : public QObject {
     webAction->trigger();
     QTRY_VERIFY(offWhileMissing);
     ok(m, "set_envelope_inputs", {{"items", {{{"id", slab}, {"method", "rigid"}}}}});
+    firstName = doc::envelopeXml(m.document()).rows.at(0).name;  // the program's answer names the parts as sent
 
     auto* tableAction = w.findChild<QAction*>(QStringLiteral("envelopeTableAction"));
     QVERIFY(tableAction);
@@ -404,7 +406,10 @@ class EnvelopeInputsGui : public QObject {
               QTimer::singleShot(100, [&, d] {
                 auto* result = d->findChild<QTableWidget*>(QStringLiteral("energyWebResult"));
                 auto* note = d->findChild<QLabel*>(QStringLiteral("energyWebResultNote"));
-                resultShown = result && result->item(0, 0) && result->item(0, 0)->text() == QStringLiteral("0.52") &&
+                auto* rows2 = d->findChild<QTableWidget*>(QStringLiteral("energyWebRows"));
+                // the program's U of the first part beside the reference calculation's
+                const bool partShown = rows2 && rows2->item(0, 4) && rows2->item(0, 4)->text().startsWith(QStringLiteral("U 0.433（0."));
+                resultShown = partShown && result && result->item(0, 0) && result->item(0, 0)->text() == QStringLiteral("0.52") &&
                               result->item(0, 2) && result->item(0, 2)->text() != QStringLiteral("未評価") && note &&
                               note->text().contains(QStringLiteral("今のモデルの値で送った結果"));
                 d->reject();

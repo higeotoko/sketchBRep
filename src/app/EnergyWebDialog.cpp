@@ -152,6 +152,10 @@ void MainWindow::showEnergyWebDialog() {
   missing->setWordWrap(true);
   missing->setStyleSheet(QStringLiteral("color: #b00000;"));
   layout->addWidget(missing);
+  auto* notes = new QLabel;  // what the XML decides (not a fault: not red)
+  notes->setObjectName(QStringLiteral("energyWebNotes"));
+  notes->setWordWrap(true);
+  layout->addWidget(notes);
 
   auto* showXml = new QPushButton(tr("送る XML を見る"));
   showXml->setObjectName(QStringLiteral("energyWebShowXml"));
@@ -205,7 +209,7 @@ void MainWindow::showEnergyWebDialog() {
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttons);
 
-  const auto refresh = [this, summary, send, rows, missing, xmlText, result, resultNote, report, webParts] {
+  const auto refresh = [this, summary, send, rows, missing, notes, xmlText, result, resultNote, report, webParts] {
     const doc::Document& document = modeler_.document();
     const doc::EnvelopeXml xml = doc::envelopeXml(document);
     const doc::EnvelopePerformance ref = doc::envelopePerformance(document);
@@ -238,8 +242,12 @@ void MainWindow::showEnergyWebDialog() {
     for (std::size_t i = 0; i < xml.missing.size() && i < 10; ++i)
       list += (list.isEmpty() ? tr("未入力：") : QStringLiteral("\n")) + QString::fromStdString(xml.missing[i]);
     if (xml.missing.size() > 10) list += tr("\nほか %1 件").arg(xml.missing.size() - 10);
-    for (const std::string& n : xml.notes) list += (list.isEmpty() ? QString() : QStringLiteral("\n")) + tr("注：") + QString::fromStdString(n);
     missing->setText(list);
+    missing->setVisible(!list.isEmpty());
+    QString noteText;
+    for (const std::string& n : xml.notes)
+      noteText += (noteText.isEmpty() ? QString() : QStringLiteral("\n")) + tr("注：") + QString::fromStdString(n);
+    notes->setText(noteText);
     xmlText->setPlainText(QString::fromStdString(xml.body));
     const auto set = [result](int row, int column, const QString& text) { result->setItem(row, column, new QTableWidgetItem(text)); };
     set(0, 0, record ? number(record->ua, 2) : QStringLiteral("―"));
@@ -254,6 +262,7 @@ void MainWindow::showEnergyWebDialog() {
     set(1, 2, ref.etaAC.value ? number(ref.etaAC.value, 1) : tr("未評価"));
     set(2, 2, ref.etaAH.value ? number(ref.etaAH.value, 1) : tr("未評価"));
     set(3, 2, QString::number(ref.aEnv, 'f', 2));
+    result->resizeColumnsToContents();
     if (!record) resultNote->setText(tr("まだ送っていません。結果は計画概要（省エネ計算の結果）と申請図の工程の段階9 に残ります。"));
     else
       resultNote->setText(tr("%1\n%2")
