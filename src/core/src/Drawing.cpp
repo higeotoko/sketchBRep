@@ -28,7 +28,9 @@
 #include <cmath>
 #include <set>
 #include <tuple>
+#include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 
@@ -3693,6 +3695,72 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
             start = end + 1;
           } else {
             ++start;
+          }
+        }
+      }
+    }
+    // Lane frame-roof: the rafters that run into a 隅木 or a 谷木 (配付け垂木) stand side by side at an even pitch,
+    // each a little shorter than the one before, so each has a mark of its own and their middles lie on a slanted
+    // line. Such a row (3 or more, the same section, an even step along and across) is marked once
+    // ("R05 ほか 45×60 @448": its lowest mark and the others); every mark is still in the take-off.
+    {
+      struct Parsed {
+        std::string letters, section;
+        int number = 0;
+      };
+      std::vector<Parsed> parsed(marks.size());
+      for (std::size_t k = 0; k < marks.size(); ++k) {
+        const std::string& text = marks[k].text;
+        std::size_t i = 0;
+        while (i < text.size() && std::isalpha(static_cast<unsigned char>(text[i]))) ++i;
+        std::size_t j = i;
+        while (j < text.size() && std::isdigit(static_cast<unsigned char>(text[j]))) ++j;
+        if (i == 0 || j == i || j >= text.size() || text[j] != ' ') continue;
+        parsed[k] = {text.substr(0, i), text.substr(j), std::atoi(text.substr(i, j - i).c_str())};
+      }
+      for (const int axis : {0, 1}) {
+        const auto along = [&](std::size_t k) { return axis == 0 ? marks[k].at.X() : marks[k].at.Y(); };
+        const auto across = [&](std::size_t k) { return axis == 0 ? marks[k].at.Y() : marks[k].at.X(); };
+        std::vector<std::size_t> order;
+        for (std::size_t k = 0; k < marks.size(); ++k)
+          if (!done[k] && parsed[k].letters == "R") order.push_back(k);
+        std::sort(order.begin(), order.end(), [&](std::size_t x, std::size_t y) {
+          return along(x) != along(y) ? along(x) < along(y) : across(x) < across(y);
+        });
+        for (std::size_t a = 0; a < order.size(); ++a) {
+          if (done[order[a]]) continue;
+          for (std::size_t b = a + 1; b < order.size(); ++b) {
+            const std::size_t first = order[a], second = order[b];
+            const double step = along(second) - along(first), drift = across(second) - across(first);
+            if (step > 1000.0) break;
+            if (done[second] || step <= 1.0 || std::abs(drift) > step || parsed[second].section != parsed[first].section)
+              continue;
+            std::vector<std::size_t> row{first, second};
+            for (std::size_t c = b + 1; c < order.size(); ++c) {
+              const std::size_t next = order[c];
+              if (done[next] || parsed[next].section != parsed[first].section) continue;
+              if (std::abs(along(next) - along(row.back()) - step) < 1.0 &&
+                  std::abs(across(next) - across(row.back()) - drift) < 1.0)
+                row.push_back(next);
+              else if (along(next) - along(row.back()) > step + 1.0)
+                break;
+            }
+            if (row.size() < 3) continue;
+            int low = parsed[first].number, high = low;  // high: whether the marks differ
+            for (const std::size_t k : row) {
+              low = std::min(low, parsed[k].number);
+              high = std::max(high, parsed[k].number);
+              done[k] = true;
+            }
+            View::MemberMark one = marks[row[row.size() / 2]];
+            char text[96];
+            if (low == high)
+              std::snprintf(text, sizeof text, "R%02d%s @%.0f", low, parsed[first].section.c_str(), step);
+            else
+              std::snprintf(text, sizeof text, "R%02d ほか%s @%.0f", low, parsed[first].section.c_str(), step);
+            one.text = text;
+            view.members.push_back(one);
+            break;
           }
         }
       }

@@ -258,6 +258,15 @@ TEST_F(RoofFitTest, ALeanToFollowsTheLShapedHipRoof) {
   const auto view = draw::makeView(m.document(), *spec);
   ASSERT_TRUE(view);
   EXPECT_FALSE(view->items.empty());
+  // The rafters running into the 隅木 (each a different length, so a mark of its own) are marked once a row, with
+  // the lowest of their marks, ほか and their pitch; without that every one of them would carry a mark.
+  int ranged = 0, rafterMarks = 0;
+  for (const auto& mark : view->members) {
+    ranged += mark.text.find(" ほか ") != std::string::npos && mark.text.find(" @") != std::string::npos;
+    rafterMarks += mark.text.rfind("R", 0) == 0;
+  }
+  EXPECT_GE(ranged, 4);
+  EXPECT_LT(rafterMarks, 30);
   const json take = call("take_off", {{"system", "timber"}});
   bool hip = false, valley = false;
   for (const auto& row : take.value("rows", json::array())) {
