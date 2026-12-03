@@ -3541,6 +3541,7 @@ void MainWindow::buildAiBridge() {
     // preview reports and the commit records (review B).
     const json& changes = tried["result"]["changes"];
     json warnings = json::array(), supports = json::array(), sideColumns = json::array(), alignment = json::array();
+    json roofFit = json::array();  // lane frame-roof (generate_frame): what each roof zone followed
     for (const auto& step : tried["result"].value("results", json::array())) {
       const auto result = step.value("result", json::object());
       if (result.is_object() && result.contains("warnings") && result["warnings"].is_array())
@@ -3553,6 +3554,8 @@ void MainWindow::buildAiBridge() {
         for (const auto& s : result["added_side_columns"]) sideColumns.push_back(s);
       if (result.is_object() && result.contains("opening_alignment") && result["opening_alignment"].is_array())
         for (const auto& s : result["opening_alignment"]) alignment.push_back(s);
+      if (result.is_object() && result.contains("roof_fit") && result["roof_fit"].is_array())
+        for (const auto& s : result["roof_fit"]) roofFit.push_back(s);
     }
     BRep_Builder builder;
     TopoDS_Compound ghost, removedGhost;
@@ -3603,6 +3606,7 @@ void MainWindow::buildAiBridge() {
                           QString::fromStdString(s.value("opening", std::string())))
                      .arg(s.value("index", 0));
     for (const auto& s : alignment) details << tr("揃える案: %1").arg(QString::fromStdString(s.value("text", std::string())));
+    for (const auto& s : roofFit) details << tr("屋根: %1").arg(QString::fromStdString(s.value("text", std::string())));
     proposalLabel_->setToolTip(details.join(QStringLiteral("\n")));
     proposalBar_->show();
     setStatus(tr("AI の提案を表示しています（青: 追加・変更、赤: 削除）。「適用」か「却下」を選んでください"));
@@ -3615,7 +3619,8 @@ void MainWindow::buildAiBridge() {
                 {"warnings", warnings},
                 {"added_supports", supports},
                 {"added_side_columns", sideColumns},
-                {"opening_alignment", alignment}}
+                {"opening_alignment", alignment},
+                {"roof_fit", roofFit}}
         .dump();
   };
   handlers["proposal_status"] = [this](const std::string&) {

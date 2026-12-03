@@ -4,6 +4,7 @@ add_library(sbr_core STATIC
   src/Section.cpp
   src/ConstructionGuide.cpp
   src/ConstructionFrame.cpp
+  src/ConstructionRoofFit.cpp
   src/ConstructionFoundation.cpp
   src/FoundationSupports.cpp
   src/ConstructionCheck.cpp
