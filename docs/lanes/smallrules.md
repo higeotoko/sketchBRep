@@ -70,7 +70,11 @@
 
 - 新しい `tests/test_smallrules_gui.cpp`（`sbr_smallrules_gui_tests`、3 本パス）：標準ボタンが日本語（キャンセル・閉じる・破棄、OK は OK）、木造架構のダイアログの Cancel が「キャンセル」で AI の `ui_click "Cancel"` で閉じる、`ui_list` の menus に「表示/グリッドと作業軸/…」が出る、屋根のプロパティの瓦の形・くぎ等と室の天井なし（1 回の元に戻す）。
 - `sbr_rules_fire_gui_tests`・`sbr_smallfix_gui_tests` パス。
-- 本体の GUI（`sbr_gui_tests` 全件）：下の「GUI 全件」。
+- 本体の GUI（`sbr_gui_tests` 全件、ローカル）：275 パス・6 落ち・9 スキップ。落ちた 6 本（`topEdgesCopiedDownDivideTheSides`・`offsetToolOnSolidFace`・`selectionDotsKeepTheMaterialColour`・`selectionOutlineOnOnePlacementOnly`・`paintedFaceFollowsItsMaterial`・`movedObjectsPickWhereTheyAre`）は、表示倍率 175% で手元だけ落ちる既知の物（docs/192）。CI では全部パス（下）。
+
+### レーンの CI
+
+- run 47020684189（`lane/smallrules`、コミット deb89bf の push）：linux **success**（ctest 1180 本中 1180 成功。`gui_smallrules` を含む。windows は skipped、いつもどおり）。
 
 ### 例題 E・F（画面を出さない `sbr_cli` で、本体のビルド＝変更前 と レーンのビルド＝変更後 を比べた）
 
