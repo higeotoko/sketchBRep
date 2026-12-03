@@ -22,6 +22,7 @@
 #include <nlohmann/json.hpp>
 
 #include "Messages.h"
+#include "TableColumns.h"  // docs/lanes/uifix.md
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/VentilationCalc.h"
 
@@ -129,6 +130,7 @@ void MainWindow::showVentilationCalcDialog(const doc::ObjectId& room) {
     fans->setItem(row, 5, new QTableWidgetItem(QString::fromStdString(f.pqSource)));
   };
   for (const doc::VentFan& f : given.fans) addFan(f);
+  fitColumnsToContents(fans);  // docs/lanes/uifix.md
   auto* fanButtons = new QHBoxLayout;
   auto* addFanButton = new QPushButton(tr("送風機を足す"));
   addFanButton->setObjectName(QStringLiteral("ventCalcAddFan"));
@@ -163,6 +165,7 @@ void MainWindow::showVentilationCalcDialog(const doc::ObjectId& room) {
   };
   for (std::size_t i = 0; i < given.fans.size(); ++i)
     for (const doc::VentLoss& l : given.fans[i].losses) addLoss(static_cast<int>(i) + 1, l);
+  fitColumnsToContents(losses);  // docs/lanes/uifix.md
   auto* lossButtons = new QHBoxLayout;
   auto* addLossButton = new QPushButton(tr("経路の部分を足す"));
   addLossButton->setObjectName(QStringLiteral("ventCalcAddLoss"));

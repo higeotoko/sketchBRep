@@ -15,8 +15,10 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QTabWidget>
+#include <QScreen>
 #include <QTableWidget>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <cmath>
 #include <nlohmann/json.hpp>
 #include <map>
@@ -24,6 +26,7 @@
 
 #include "MainWindow.h"
 #include "Messages.h"
+#include "TableColumns.h"  // docs/lanes/uifix.md
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/ColumnCheck.h"
@@ -418,8 +421,6 @@ void MainWindow::showStructureInputsDialog(int tab) {
   loadTable->setObjectName(QStringLiteral("loadInputsTable"));
   loadTable->setHorizontalHeaderLabels({tr("部位"), tr("固定荷重・積載荷重（表の行を選ぶ）"), tr("自分の値 N/㎡"), tr("値の出典（自分の値の時は必須）")});
   loadTable->horizontalHeader()->setStretchLastSection(true);
-  loadTable->setColumnWidth(0, 230);
-  loadTable->setColumnWidth(1, 300);
   for (int r = 0; r < static_cast<int>(loadParts.size()); ++r) {
     const auto& p = loadParts[static_cast<std::size_t>(r)];
     auto* label = new QTableWidgetItem(q(p.value("label", std::string())));
@@ -462,6 +463,9 @@ void MainWindow::showStructureInputsDialog(int tab) {
     tabs->addTab(page, tr("荷重"));
   }
 
+  // docs/lanes/uifix.md: each column as wide as its header and its widest cell or choice (at 175 % the roles' and
+  // the headers' words were cut), the rest of the width to the last column.
+  for (QTableWidget* t : {materials, interior, products, kitchens, postProducts, loadTable}) fitColumnsToContents(t);
   if (tab >= 0 && tab < tabs->count()) tabs->setCurrentIndex(tab);
   auto* message = new QLabel;
   message->setObjectName(QStringLiteral("structureInputsMessage"));
@@ -642,7 +646,12 @@ void MainWindow::showStructureInputsDialog(int tab) {
     }
     dialog.accept();
   });
-  dialog.resize(820, 560);
+  // docs/lanes/uifix.md: as wide as the widest table needs (no side scroll), within the screen.
+  int tablesWidth = 0;
+  for (const QTableWidget* t : {materials, interior, products, kitchens, postProducts, loadTable})
+    tablesWidth = std::max(tablesWidth, tableWidthNeeded(t));
+  const int screenWidth = screen() ? screen()->availableGeometry().width() * 9 / 10 : 820;
+  dialog.resize(std::clamp(tablesWidth + 80, 820, std::max(820, screenWidth)), 560);
   if (dialog.exec() == QDialog::Accepted) setStatus(tr("構造・材料の入力を反映しました"));
 }
 
