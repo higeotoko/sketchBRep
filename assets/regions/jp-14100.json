@@ -246,6 +246,9 @@
     "uses": ["共同住宅", "長屋", "老人ホーム", "福祉ホーム"],
     "rule": "lowest_plus_3m",
     "lowest_band_m": 3.0,
+    "exempt_note": "同条第4項第1号。一戸建ての住宅は対象外",
+    "zone_note": "住居系の用途地域と指定のない区域",
+    "span_note": "全体が区域とみなされます（同条第2項）",
     "note": "第3項：周囲の地面と接する位置の高低差が3 mを超える建築物は、最も低い位置から3 mの高さまでの平均の高さの水平面、3 m以下は接する位置の平均の高さの水平面（建築物ごとに1つ）。第2項：区域とそれ以外にわたる建築物は全体を区域とみなす。第4項第1号：共同住宅・長屋・老人ホーム・福祉ホームその他これらに類する用途に供しない場合は適用しない（一戸建ての住宅は掛からない）。第2号：住戸・住室の増加を伴わない増築で市長の許可がある時も適用しない"
   },
   "building_ordinance": {
@@ -253,7 +256,23 @@
       "title": "横浜市建築基準条例",
       "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/jorei/kijunjourei/kijunjourei.files/20260501_joreiall.pdf",
       "record": "docs/280"
-    }
+    },
+    "text_source": {
+      "title": "横浜市建築基準条例（昭和35年10月条例第20号）第3条・第4条",
+      "url": "https://cgi.city.yokohama.lg.jp/somu/reiki/reiki_honbun/g202RG00000906.html",
+      "checked_on": "2026-12-03",
+      "record": "docs/lanes/region2.md",
+      "citation": "横浜市建築基準条例（令和8年5月1日施行の版、例規集 2026-10-01 内容現在）"
+    },
+    "flag_lot": {
+      "article": "第4条",
+      "rows": [{"length_up_to_m": 15, "width_m": 0}, {"length_up_to_m": 25, "width_m": 3}, {"length_up_to_m": null, "width_m": 4}],
+      "exempt": "第4条第2項：昭和47年3月の条例改正の施行の時に現に建築物の敷地だった土地などを一の敷地として使い、地階を除く階数が2以下の一戸建ての住宅などは第1項を適用しない。第4項：市長の許可"
+    },
+    "cliff": {"article": "第3条", "height_over_m": 3, "distance_factor": 2, "slope_over_deg": 30},
+    "cliff_text": {"rule": "高さ3mを超える崖（一体の傾斜地で、主要部分の勾配が30度を超えるもの）の下端から、崖の高さの2倍以内の位置に建築し、又は敷地を造成する時は、規則で定める擁壁又は防土堤を設ける",
+                   "exempt": "除く場合（第3条第1項各号）：土質ごとの勾配の表に合う時、盛土で高さ1m以下・勾配45度以下で芝などで覆う時、崖上の基礎の応力が崖に影響しない時か崖下の建築物の崖崩れの被害を受けるおそれのある部分を鉄筋コンクリート造にした時、崖の下端から20m以上離れて被害のおそれが無い時、安定計算で安全を確かめた時、崖の全部が崩壊防止工事などで整備されている時（崖下）、居室の無い建築物（崖下）。第2項：崖の上は排水の措置"},
+    "corner_cut": {"none": true, "note": "横浜市建築基準条例の本文（第1条〜第58条）に、一般の敷地の隅切りの決まりは無い（第56条の5第2項第6号は道の位置の指定の基準）"}
   },
   "links": [
     {"title": "確認申請の手続き", "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/tetsuzuki.html"}

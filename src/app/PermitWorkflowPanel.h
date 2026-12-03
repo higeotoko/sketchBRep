@@ -35,7 +35,9 @@ class PermitWorkflowPanel : public QWidget {
                       EnvelopeTable,    // docs/lanes/energy1.md: the tables window on table `target` (17 / 18)
                       // docs/371 (U2): a summary row (stages 11 and 12) shows its stage (`target` the number 1-12);
                       // the panel does it itself.
-                      GoToStage };
+                      GoToStage,
+                      // docs/lanes/region2.md: 敷地の条例の条件 (`target` the part: flag_lot / cliff / corner / height).
+                      SiteOrdinance };
   // ConfirmStage / ClearConfirmation (docs/212): `target` holds the stage number 1-12.
   PermitWorkflowPanel(doc::Document& document, std::function<void(Action, const QString&)> open,
                       QWidget* parent = nullptr);

@@ -82,6 +82,7 @@ add_library(sbr_core STATIC
   src/Dxf.cpp
   src/Rhino3dm.cpp
   src/Collada.cpp
+  src/RegionOrdinances.cpp  # docs/lanes/region2.md
   src/Skp.cpp
   src/DrawingLayout.cpp
   src/Drawing.cpp

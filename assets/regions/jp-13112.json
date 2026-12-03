@@ -10,6 +10,85 @@
     "fire": "東京消防庁"
   },
   "note": "docs/lanes/region-layers.md: 2 つ目の地域（オーナー 2026-12-02）。値は docs/research/setagaya_rules.md（世田谷区例規集・区の計画書の本文、2026-12-02 に読んだ）から。本文で読めなかった値は入れていない（未確認になる）。",
+  "basement_ground": {
+    "source": {
+      "title": "世田谷区斜面地等における建築物の制限に関する条例（平成17年条例第19号）第7条（法第52条第5項）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A801680C5&houcd=H417901010019",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/setagaya_rules.md §7",
+      "citation": "世田谷区斜面地等における建築物の制限に関する条例 第7条"
+    },
+    "zones": ["low_1", "low_2", "mid_high_1", "mid_high_2", "residential_1", "residential_2", "quasi_residential", "quasi_industrial"],
+    "uses": ["共同住宅", "長屋", "老人ホーム", "福祉ホーム"],
+    "rule": "lowest_plus_3m",
+    "lowest_band_m": 3.0,
+    "applies_when_height_difference_over_m": 3.0,
+    "requires_use_in_basement": true,
+    "exempt_note": "同条例 第2条第2項の「斜面地建築物」だけ。一戸建ての住宅は対象外",
+    "zone_note": "低層住居専用・中高層住居専用・住居・準住居・準工業の各地域",
+    "span_note": "地域の内外にわたる時は、斜面地建築物の部分として当てます（同条例 第8条）",
+    "note": "第7条：斜面地建築物（周囲の地面と接する位置の高低差が3 mを超え、共同住宅・長屋・老人ホーム・福祉ホームなどの用途の部分を地階に持つ物。第2条第2項）は、法52条3項の地盤面を、周囲の地面と接する位置のうち最も低い位置から高さ3 mまでの平均の高さにおける水平面とする。高低差が3 m以下の時は条例の定めが無く、令2条2項のまま"
+  },
+  "basement_dwelling": {
+    "source": {
+      "title": "世田谷区斜面地等における建築物の制限に関する条例（平成17年条例第19号）第9条",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A801680C5&houcd=H417901010019",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/setagaya_rules.md §7.2",
+      "citation": "世田谷区斜面地等における建築物の制限に関する条例 第9条"
+    },
+    "zones": ["low_1", "low_2", "mid_high_1", "mid_high_2", "residential_1", "residential_2", "quasi_residential"],
+    "includes_detached": true,
+    "rule": "地階に住戸（1戸建ての住宅を含む。第1条）がある建築物は、その住戸の居室のうち1以上を地階以外の階に設ける",
+    "exempt": "ただし、1つの外壁部分に採光・換気のための窓か出入口があり、その外壁を壁とする全部の居室の床面が、その外壁（又はからぼりの周壁）の外側の周囲の地面より高い時は除く（第9条ただし書・第2項）。区長が建築審査会の同意を得て許可した時も除く（第10条）"
+  },
+  "law22_area": {
+    "source": {
+      "title": "建築基準法第22条第1項の規定に基づく屋根の構造制限区域の指定（平成12年世田谷区告示第172号）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A801680C5&houcd=H412902500172",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/setagaya_rules.md §6.1",
+      "citation": "平成12年世田谷区告示第172号"
+    },
+    "rule": "outside_fire_districts",
+    "text": "世田谷区の区域のうち、防火地域又は準防火地域の指定のある区域を除く区域"
+  },
+  "new_fire_rule_areas": {
+    "source": {
+      "title": "東京都建築安全条例第七条の三第一項の規定に基づく区域の指定（平成27年東京都告示第1459号と、その後の告示）",
+      "url": "https://www.reiki.metro.tokyo.lg.jp/",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/setagaya_rules.md §6.3",
+      "citation": "東京都建築安全条例 第7条の3・平成27年東京都告示第1459号ほか"
+    },
+    "page": {"title": "世田谷区「東京都建築安全条例に基づく新たな防火規制区域の指定」", "url": "https://www.city.setagaya.lg.jp/02034/3777.html"},
+    "rule": "その区域の準防火地域では、延べ面積500㎡を超える建築物は耐火建築物相当、その他は準耐火建築物相当以上にする（第7条の3。門・塀で高さ2m以下などを除く）。施行日以降に工事に着手した建築物が対象",
+    "partial_note": "告示は「各地内」の区域で、丁目の全部とは限らない（区域図で確かめる）",
+    "areas": [
+      {"town": "太子堂", "chome": [2, 3, 4, 5], "from": "2015-09-29"},
+      {"town": "三宿", "chome": [1, 2], "from": "2015-09-29"},
+      {"town": "池尻", "chome": [4], "from": "2015-09-29"},
+      {"town": "三軒茶屋", "chome": [1], "from": "2015-09-29"},
+      {"town": "野沢", "chome": [1, 2], "from": "2015-09-29"},
+      {"town": "上馬", "chome": [1], "from": "2015-09-29"},
+      {"town": "下馬", "chome": [2, 3], "from": "2015-09-29"},
+      {"town": "若林", "chome": [1, 2, 3, 4, 5], "from": "2015-09-29"},
+      {"town": "大原", "chome": [1], "from": "2015-09-29"},
+      {"town": "北沢", "chome": [3, 4, 5], "from": "2015-09-29"},
+      {"town": "豪徳寺", "chome": [1, 2], "from": "2015-09-29"},
+      {"town": "赤堤", "chome": [1, 2], "from": "2015-09-29"},
+      {"town": "宮坂", "chome": [2], "from": "2015-09-29"},
+      {"town": "松原", "chome": [6], "from": "2015-09-29"},
+      {"town": "世田谷", "chome": [3, 4], "from": "2015-09-29"},
+      {"town": "梅丘", "chome": [2, 3], "from": "2015-09-29"},
+      {"town": "太子堂", "chome": [1], "from": "2016-01-25"},
+      {"town": "下馬", "chome": [1, 2], "from": "2016-01-25"},
+      {"town": "三軒茶屋", "chome": [1], "from": "2016-01-25"},
+      {"town": "経堂", "chome": [2, 3], "from": "2016-03-01"},
+      {"town": "宮坂", "chome": [3], "from": "2016-03-01"},
+      {"town": "船橋", "chome": [1], "from": "2022-12-01"}
+    ]
+  },
   "confirmation_fee": {
     "source": {
       "title": "世田谷区手数料条例 別表第1 82の項（確認申請手数料）",
@@ -113,7 +192,15 @@
       {"code": "setagaya_31m_3", "name": "31m第3種高度地区", "slant": "setagaya_slant_3", "height_cap_mm": 31000},
       {"code": "setagaya_45m_3", "name": "45m第3種高度地区", "slant": "setagaya_slant_3", "height_cap_mm": 45000}
     ],
-    "note": "緩和（北側の水面・線路敷などは幅の1/2外側、北側の地盤より1m以上低い敷地は（高低差−1m）/2 高いとみなす）・地区計画の読み替え・最低限度7m（世田谷通り・目黒通りの沿道）は計画書にあるが、ここでは見ていない。告示の日付・番号は計画書の抜粋に無く未確認"
+    "relief": {
+      "water_half_width": true,
+      "water_text": "北側の前面道路の反対側や北側の隣地に水面・線路敷などがある時は、境界線がその幅の1/2だけ外側にあるとみなす（斜線型だけ）",
+      "lower_site_m": 1.0,
+      "lower_site_factor": 0.5,
+      "lower_site_text": "敷地の地盤面が北側の隣地（北側が道路ならその向こうの隣接地）の地盤面より1m以上低い時は、敷地の地盤面が（高低差−1m）/2 だけ高い所にあるとみなす（斜線型だけ）"
+    },
+    "minimum_height": {"value_m": 7, "where": "世田谷通り（環状七号線と馬事公苑の間の一部）・目黒通りの沿道", "text": "建築物の高さの最低限度 7 m（計画書の最低限度の欄。除外の決まりあり）"},
+    "note": "地区計画で高さの最高限度がある区域は絶対高さを地区計画の値に読み替える（ここでは見ていない）。告示の日付・番号は計画書の抜粋に無く未確認"
   },
   "links": [
     {"title": "世田谷区 建築確認申請（窓口・検査・様式）", "url": "https://www.city.setagaya.lg.jp/02035/3800.html"},

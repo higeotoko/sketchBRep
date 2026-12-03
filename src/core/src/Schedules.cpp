@@ -61,6 +61,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/ConstructionFoundation.h"
+#include "sbr/doc/RegionOrdinances.h"  // docs/lanes/region2.md
 #include "sbr/ConstructionWall.h"
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/ConstructionGuide.h"
@@ -1285,6 +1286,7 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
     }
   }
   addPermitBasementCheck(document, out);  // A4-4 (docs/lanes/basement.md)
+  addBasementDwellingCheck(document, out);  // docs/lanes/region2.md (世田谷区 第9条)
   return out;
 }
 
@@ -2992,7 +2994,7 @@ Result<std::vector<HeightDistrictSample>> heightDistrictAt(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
     const std::vector<gp_Pnt>& points, double groundZMm, bool singleNorthRoadConfirmed) {
   using R = Result<std::vector<HeightDistrictSample>>;
-  const auto rule = heightDistrictRule(siteHeightConditions(document).district);
+  const auto rule = siteHeightDistrictRule(document);  // docs/lanes/region2.md: with the relief
   if (!rule) return R::failure(heightDistrictsKnown() + "のいずれかを登録してください");
   if (points.empty()) return R::failure("照合する点を指定してください");
   const double capZ = groundZMm + heightDistrictCapMm(*rule);
@@ -3200,7 +3202,7 @@ HeightPatches statutoryHeightPatches(const Document& document,
 HeightPatches heightDistrictPatches(const Document& document,
                                    const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
                                    double groundZMm, bool singleNorthRoadConfirmed) {
-  const auto rule = heightDistrictRule(siteHeightConditions(document).district);
+  const auto rule = siteHeightDistrictRule(document);  // docs/lanes/region2.md: with the relief
   if (!rule) return HeightPatches::failure(heightDistrictsKnown() + "のいずれかを登録してください");
   const double capZ = groundZMm + heightDistrictCapMm(*rule);
   if (!std::isfinite(capZ)) return HeightPatches::failure("地盤面の高さを確認してください");
@@ -3783,7 +3785,7 @@ std::vector<std::string> combinedHeightBasis(const Document& document, const Hei
     append("高度地区　" + (compact && label != districts.end() ? label->second : districtCode));
   }
   const auto& settings = document.settings();
-  const auto district = study.district ? heightDistrictRule(siteHeightConditions(document).district) : std::nullopt;
+  const auto district = study.district ? siteHeightDistrictRule(document) : std::nullopt;
   if (study.northRiseMm || (district && district->northRiseMm)) {
     if (settings.siteNorth) append("真北 +Y 時計回り " + value(settings.siteNorth->angle) + " 度");
     if (settings.siteBoundary && settings.siteBoundary->road)
@@ -4186,8 +4188,10 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
       details += "\n出典　" + (source.citation.empty() ? source.title : source.citation);
       if (districtRegion->heightDistrictNorthRoad == "opposite_side") details += "\n北側が道路の時は、道路の反対側の境界線から測ります";
       if (!districtRegion->heightDistrictNote.empty()) details += "\n" + districtRegion->heightDistrictNote;
+      if (const std::string relief = heightDistrictReliefText(document); !relief.empty()) details += "\n" + relief;  // docs/lanes/region2.md
       out.push_back({districtRegion->name + "の" + districtRegion->heightDistrictLabel, "基準値", std::move(details), {}});
     }
+    addMinimumHeightCheck(document, out);  // docs/lanes/region2.md
   }
   // docs/369: a frame's own ground level too ("木造架構 1 GL"), as everywhere else (isGroundLevelName).
   const FloorLevel* gl = nullptr;
@@ -4690,6 +4694,7 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
   if (!geometry) {
     for (const char* item : {"道路・接道", "接地外周・高さ", "用途地域の区分"})
       out.push_back({item, "敷地境界待ち", "敷地境界を登録すると入力できます。", {}});
+    for (PermitCheck& c : siteOrdinanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/region2.md
     out.push_back(regionCheck(document));          // docs/390: just before the outline row
     out.push_back(projectOutlineCheck(document));  // the last row, as below (the panel reads it)
     return out;
@@ -4747,6 +4752,7 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
     const auto drainage = siteDrainageCheck(document);
     out.push_back({"配置図の排水・擁壁", drainage.state, drainage.details, {}, drainage.attention});
   }
+  for (PermitCheck& c : siteOrdinanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/region2.md
   out.push_back(regionCheck(document));  // docs/390
   out.push_back(projectOutlineCheck(document));
   return out;
