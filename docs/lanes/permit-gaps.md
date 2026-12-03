@@ -117,3 +117,7 @@
 - 構造・材料の入力のタブは 7 番目（index 6）に「鋼製束」を足した。段階8 の行はこの番号で開く。ほかのレーンがタブを足す時は後ろに。
 - 例題 F・G の台本（*.py と *_calls.json）を変えた。main の fd79d7e（例題F の換気・防湿・排水）をマージ済みで、json は py から作り直して一致を確かめた。
 - docs/105_hands_on_checklist_オーナー回答.md・tools/handson/__pycache__ は触っていない。
+
+## Linux CI
+
+- run 47068143918（c292fee）：linux 成功、1197 本全部パス（windows は CI では走らない設定のまま）。
