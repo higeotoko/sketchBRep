@@ -53,6 +53,7 @@
   - `sbr_loads_gui_tests`・`sbr_ventilation_calc_gui_tests`・`sbr_fire_lane_gui_tests`・`sbr_rules_fire_gui_tests`・`sbr_rules_struct_gui_tests`・`sbr_smallfix_gui_tests`：すべてパス。
   - `sbr_gui_tests` の `cornerSiteRoadAndDrainageOnTheScreen`・`jointProductsFromTheScreen`・`structureInputsFromTheScreen`・`steelFloorPostProductsFromTheScreen`：すべてパス。
 - コア全件：1230 本、パス 1222・スキップ 8・落ち 0。
+- **CI**：run 47203254335（bc92fbb）linux success。1273 本すべてパス（新しい `gui_table_columns` を含む）。
 - **実機の 175% 表示の絵**（MCP の `ui_capture`、ブリッジ `sbr-lane-uifix`、架空の例題F を入れた状態）：8 つのタブすべてで字の切れが無く、右の空きも無い事を目で見た。
   - 使用構造材料：`docs/images/uifix/structural_materials_175.png`（「（ほかの部材すべて）」「無等級（防腐処理）」「架空（通し確認用の例題F）」が切れずに出る）
   - 内装材の区分：`docs/images/uifix/interior_materials_175.png`（「規制対象外（F☆☆☆☆など）」の選び）
