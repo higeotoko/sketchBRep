@@ -5527,7 +5527,12 @@ const std::vector<CommandDef>& commands() {
        "Read-only base-face support geometry for timber sills, vertical columns and floor posts. "
        "within/ids scope subjects; supports are searched across the document, including hidden parts. "
        "Measures actual horizontal face overlap and vertical gaps, traces column -> sill -> foundation. "
-       "Partial, ambiguous, missing, gap and unsupported cases are explicit. Display-only floor posts and upper-storey routes are unassessed. "
+       "Partial, ambiguous, missing, gap and unsupported cases are explicit. Display-only floor posts are unassessed. "
+       "An upper storey's column (row.upper) is traced down (lane supports2): a column right under the beam it stands on carries "
+       "straight on (status detected); with none there the beam carries it between the nearest supports on both sides that "
+       "reach the foundation, columns or crossing beams held themselves (status on_beam, carried_by the beams' ids: a way "
+       "down by the shapes, the beam's size is not looked at); otherwise missing, with what is missing in reason. row.path "
+       "tells the way. "
        "Generated plan freshness is separate from geometric contact. Never establishes load transfer, anchorage, capacity or soil safety.",
        SCHEMA({"type":"object","properties":{"within":{"type":"string"},"ids":{"type":"array","items":{"type":"string"}},
          "tolerance_mm":{"type":"number"},"search_depth_mm":{"type":"number"},"packing_mm":{"type":"number"},

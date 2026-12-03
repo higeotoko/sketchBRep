@@ -39,6 +39,7 @@ add_executable(sbr_core_tests
   test_frame_through_columns.cpp
   test_frame_lshape.cpp
   test_frame_roof_fit.cpp
+  test_supports2.cpp
   test_loads.cpp
   test_foundation.cpp
   test_foundation_supports.cpp
@@ -309,6 +310,11 @@ if(SBR_BUILD_APP)
   set_target_properties(sbr_frame_roof_fit_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_frame_roof_fit_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_frame_roof_fit COMMAND sbr_frame_roof_fit_gui_tests)
+  add_executable(sbr_supports2_gui_tests test_supports2_gui.cpp)  # docs/lanes/supports2.md
+  set_target_properties(sbr_supports2_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_supports2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_supports2 COMMAND sbr_supports2_gui_tests)
+  set_tests_properties(gui_supports2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_loads_gui_tests test_loads_gui.cpp)  # docs/lanes/loads.md
   set_target_properties(sbr_loads_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_loads_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
