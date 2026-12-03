@@ -1225,6 +1225,17 @@ void MainWindow::buildUi() {
               refreshPanels();
             });
           });
+  // docs/lanes/permit-gaps.md: the 鋼製束 product for the selected steel floor posts.
+  connect(panel_, &PropertiesPanel::floorPostProductChosen, this,
+          [this](const std::vector<doc::ObjectId>& ids, const QString& product) {
+            QTimer::singleShot(0, this, [this, ids, product] {
+              const Status s = modeler_.setFloorPostProduct(ids, product.toStdString());
+              if (!s) reportError(tr("鋼製束の製品を選べません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+              else setStatus(tr("鋼製束 %1 本の製品を決めました（申請図の工程の「8 基礎」の土台・柱の支えで照らします。Ctrl+Z で戻せます）")
+                                 .arg(ids.size()));
+              refreshPanels();
+            });
+          });
   connect(panel_, &PropertiesPanel::openingDaylightEdited, this,
           [this](const doc::ObjectId& id, int index, double factor, const QString& basis, double ventilation) {
             QTimer::singleShot(0, this, [this, id, index, factor, basis, ventilation] {

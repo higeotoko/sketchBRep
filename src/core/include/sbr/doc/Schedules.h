@@ -121,6 +121,9 @@ RoomSchedule roomSchedule(const Document& document);
 struct RoomOpeningInput {
   RoomRow room;
   std::vector<std::size_t> openingIndices;  // in RoomOpeningInputs::openings; provisional geometry match
+  // docs/lanes/permit-gaps.md: openings of the room that face no outside air (in an inner wall: a door to the next
+  // room or the hall). Not candidates for 法 28 条 (rooms joined by fusuma stay one through joined_with).
+  std::vector<std::size_t> innerIndices;
   // docs/203: from the candidates and what was given for them. Areas in mm2.
   double daylightArea = 0.0;      // Σ width × height × daylight factor
   int factorsMissing = 0;         // candidates with no daylight factor given

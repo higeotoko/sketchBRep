@@ -3917,7 +3917,8 @@
         0,
         7280
        ]
-      }
+      },
+      "lean_to_weight_kn": 31.8
      },
      {
       "id": "2",
@@ -4442,6 +4443,20 @@
    },
    "preview": false,
    "expected_revision": "$fd.revision"
+  }
+ },
+ {
+  "tool": "set_floor_post_products",
+  "args": {
+   "products": [
+    {
+     "name": "鋼製束（架空）",
+     "adjust_min_mm": 200,
+     "adjust_max_mm": 700,
+     "source": "架空（通し確認用の例題F）"
+    }
+   ],
+   "use": "鋼製束（架空）"
   }
  },
  {

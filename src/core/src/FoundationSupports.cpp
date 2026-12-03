@@ -3,6 +3,9 @@
 #include "sbr/Codec.h"
 #include "sbr/KernelError.h"
 #include "sbr/geom/Measure.h"
+#include "sbr/doc/Modeler.h"
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
@@ -42,6 +45,8 @@ struct Member {
   std::string role,reason;
   bool rc=false;
   double low=0,high=0,area=0;
+  // docs/lanes/permit-gaps.md: a 鋼製束 (a mark at mid height) with its product: the 大引 above it and the height range.
+  bool steel=false;std::string product;double adjustMin=0,adjustMax=0,girderLow=0;
   Bnd_Box bounds;
   TopoDS_Shape bottom,top;
 };
@@ -56,8 +61,32 @@ TopoDS_Shape horizontalFaces(const TopoDS_Shape& shape,double z) {
   }
   return out;
 }
-Member member(const Object& o,const Document& d) {
+Member member(const Object& o,const Document& d,const std::vector<Bnd_Box>& girders) {
   Member out;out.object=&o;out.role=attribute(o,d,"kind");out.rc=concrete(out.role);
+  if(out.role=="floor_post" && Modeler::isSteelFloorPost(d,o)) {
+    // docs/lanes/permit-gaps.md: a steel floor post: its product's height range against the 大引 above and the concrete
+    // below (the check looks for the concrete under its point; the post's own base plate is the product's).
+    const auto product=Modeler::floorPostProductFor(d,o);
+    if(!product) {
+      out.reason="鋼製束の製品が未選定です（構造・材料の入力 › 鋼製束 で選ぶか、床束を選んでプロパティで選びます）";return out;
+    }
+    const auto shape=d.worldShape(o);if(shape.IsNull()) {out.reason="鋼製束の目印の形がありません";return out;}
+    const auto box=geom::exactBounds(shape);if(box.IsVoid()) {out.reason="鋼製束の目印の形がありません";return out;}
+    const double x=(box.CornerMin().X()+box.CornerMax().X())/2,y=(box.CornerMin().Y()+box.CornerMax().Y())/2;
+    const double z=(box.CornerMin().Z()+box.CornerMax().Z())/2;
+    double girder=1e300;
+    for(const auto& g:girders)
+      if(g.CornerMin().X()<=x+1e-3 && g.CornerMax().X()>=x-1e-3 && g.CornerMin().Y()<=y+1e-3 && g.CornerMax().Y()>=y-1e-3 &&
+         g.CornerMin().Z()>z) girder=std::min(girder,g.CornerMin().Z());
+    if(girder>1e299) {out.reason="鋼製束の上に大引が見つかりません";return out;}
+    out.steel=true;out.product=product->name;out.adjustMin=product->adjustMin;out.adjustMax=product->adjustMax;out.girderLow=girder;
+    out.low=out.high=z;
+    BRepBuilderAPI_MakePolygon square(gp_Pnt(x-5,y-5,z),gp_Pnt(x+5,y-5,z),gp_Pnt(x+5,y+5,z),gp_Pnt(x-5,y+5,z),true);
+    out.bottom=out.top=BRepBuilderAPI_MakeFace(square.Wire(),true).Face();
+    out.area=geom::area(out.bottom);
+    out.bounds.Add(gp_Pnt(x-5,y-5,z));out.bounds.Add(gp_Pnt(x+5,y+5,z));
+    return out;
+  }
   if(attribute(o,d,"display_only")=="true" || !attribute(o,d,"hardware").empty() || attribute(o,d,"catalog")=="STEEL-POST-UNSELECTED") {
     out.reason="目印・製品未選定の床束は実部材として評価しません";return out;
   }
@@ -123,6 +152,13 @@ Result<std::string> foundationSupports(const doc::Document& d,const std::string&
       }
     }
     std::vector<Member> members;std::vector<std::size_t> subjects;
+    // docs/lanes/permit-gaps.md: the 大引 (floor girders) a steel floor post holds up.
+    std::vector<Bnd_Box> girders;
+    for(const auto& o:d.objects()) {
+      if(attribute(o,d,"kind")!="floor_girder") continue;
+      const auto shape=d.worldShape(o);if(shape.IsNull()) continue;
+      const auto box=geom::exactBounds(shape);if(!box.IsVoid()) girders.push_back(box);
+    }
     json stamps=json::array(),plans=json::object();
     const auto planReport=checkFoundation(d);
     if(!planReport) return Result<std::string>::failure(planReport.error());
@@ -132,7 +168,7 @@ Result<std::string> foundationSupports(const doc::Document& d,const std::string&
     for(const auto& o:d.objects()) {
       const auto role=attribute(o,d,"kind");if(!subjectRole(role) && !concrete(role)) continue;
       if(members.size()>=4000) throw std::runtime_error("対象部材が多すぎます（上限4000）。モデルを分けて確認してください");
-      members.push_back(member(o,d));const auto& own=members.back();
+      members.push_back(member(o,d,girders));const auto& own=members.back();
       // Also stamp unsupported/hidden members: changing these invalidates a displayed report.
       Object world=o;world.transform=d.worldTransform(o);
       std::string definitionStamp;
@@ -162,6 +198,7 @@ Result<std::string> foundationSupports(const doc::Document& d,const std::string&
       for(std::size_t i=0;i<members.size();++i) {
         const auto& target=members[i];if(i==index || !target.reason.empty()) continue;
         if(!(target.rc || (own.role!="sill" && target.role=="sill"))) continue;
+        if(own.steel && !target.rc) continue;  // a steel floor post stands on the concrete
         // An object wholly above the base cannot support that base. In
         // particular a short floor post below a sill must use the concrete
         // underneath it, not the sill which the post itself carries.
@@ -189,15 +226,25 @@ Result<std::string> foundationSupports(const doc::Document& d,const std::string&
           if(own.role=="sill" && plans.contains(owner)) expected=plans[owner]["inputs"]["packing_mm"].get<double>();
         }
         c["expected_gap_mm"]=expected;c["gap_matches"]=std::abs(gap-expected)<=tolerance;
+        if(own.steel) {  // docs/lanes/permit-gaps.md: the height from the concrete to the 大引 within the product's range
+          const double height=own.girderLow-target.high;
+          c["post_height_mm"]=height;c["expected_gap_mm"]=json();
+          c["gap_matches"]=height>=own.adjustMin-tolerance && height<=own.adjustMax+tolerance;
+        }
         candidates.push_back(c);
       }
       json closest=json::array();
       for(const auto& c:candidates) if(c["gap_mm"].get<double>()<=nearest+tolerance) closest.push_back(c);
       candidates=std::move(closest);
       row["candidates"]=candidates;row["reason"]="";
+      if(own.steel) {
+        row["product"]=own.product;row["adjust_mm"]={own.adjustMin,own.adjustMax};
+        if(!candidates.empty() && candidates[0].contains("post_height_mm")) row["post_height_mm"]=candidates[0]["post_height_mm"];
+      }
       int full=0,matching=0;
       for(const auto& c:candidates) if(c["coverage_ratio"].get<double>()>=1-1e-6) {++full;if(c["gap_matches"]==true) ++matching;}
       row["status"]=candidates.empty()?"missing":full==0?"partial":full>1?"ambiguous":matching==1?"detected":nearest < -tolerance?"interference":"gap";
+      if(own.steel && row["status"]=="gap") row["status"]="out_of_range";  // the height is outside the product's range
       // docs/348: a column whose foot two sills cover between them, end to end (it stands on their joint): not "partial"
       // (no part of it hangs free), but not one support either. Pads stay as they were (two half pads stay partial).
       if(full==0 && (own.role=="column" || own.role=="through_column") && candidates.size()>=2) {
@@ -235,7 +282,7 @@ Result<std::string> foundationSupports(const doc::Document& d,const std::string&
       const std::string status=row["status"];counts[status]=counts.value(status,0)+1;rows.push_back(row);
     }
     return json{{"version","foundation-supports-1"},{"sequence",d.sequence()},
-      {"source_signature",codec::sha256Hex(stamps.dump()+plans.dump()+opt.dump())},
+      {"source_signature",codec::sha256Hex(stamps.dump()+plans.dump()+opt.dump()+d.settings().floorPostProducts)},
       {"tolerance_mm",tolerance},{"search_depth_mm",depth},{"pair_budget",budget},{"tested_pairs",tested},
       {"incomplete",exhausted},{"rows",rows},{"counts",counts},{"unassessed_supports",unassessed},{"verified",false},
       {"notice","実形状の下面と支持面の重なり・高さの診断です。接合・アンカー・パッキン実体・支持耐力・地盤は未照査です。部分支持を合算して全面支持とは扱いません。"}}.dump();

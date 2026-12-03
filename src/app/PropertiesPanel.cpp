@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <set>
 
 #include <QColorDialog>
 #include <QComboBox>
@@ -356,16 +357,60 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                                   const std::vector<doc::ObjectId>& selection,
                                   const QString& elementSummary) {
   while (form_->rowCount() > 0) form_->removeRow(0);
+  // docs/lanes/permit-gaps.md: steel floor posts (one or many selected): their 鋼製束 product, chosen together.
+  const auto floorPostRow = [&] {
+    const doc::Document& d = modeler.document();
+    if (selection.empty()) return;
+    for (const auto& sid : selection) {
+      const doc::Object* p = d.find(sid);
+      if (!p || !doc::Modeler::isSteelFloorPost(d, *p)) return;
+    }
+    const auto all = doc::Modeler::floorPostProductsOf(d);
+    std::set<QString> current;
+    for (const auto& sid : selection) {
+      const doc::Object* p = d.find(sid);
+      const auto key = p->attributes.count("frame_key") ? p->attributes.at("frame_key") : std::string();
+      current.insert(all.posts.count(key) ? QString::fromStdString(all.posts.at(key)) : QString());
+    }
+    auto* title = new QLabel(tr("<b>鋼製束</b>"));
+    title->setObjectName(QStringLiteral("partTitle"));
+    form_->addRow(title);
+    auto* combo = new QComboBox;
+    combo->setObjectName(QStringLiteral("floorPostProduct"));
+    combo->addItem(all.use.empty() ? tr("まとめて使う製品（未選定）")
+                                   : tr("まとめて使う製品（%1）").arg(QString::fromStdString(all.use)),
+                   QString());
+    for (const auto& p : all.products)
+      combo->addItem(tr("%1（調整 %2〜%3 mm）").arg(QString::fromStdString(p.name)).arg(p.adjustMin).arg(p.adjustMax),
+                     QString::fromStdString(p.name));
+    if (current.size() == 1) combo->setCurrentIndex(std::max(0, combo->findData(*current.begin())));
+    else combo->setCurrentIndex(-1);  // the selected posts take different ones
+    combo->setToolTip(tr("この床束（鋼製束）に使う製品。製品の一覧（値と資料）は ファイル › 構造・材料の入力 › 鋼製束 で入れます。"
+                         "「まとめて使う製品」は、そのタブで選んだ物です"));
+    const std::vector<doc::ObjectId> ids = selection;
+    connect(combo, &QComboBox::activated, this, [this, ids, combo] {
+      emit floorPostProductChosen(ids, combo->currentData().toString());
+    });
+    form_->addRow(tr("鋼製束の製品"), combo);
+    if (all.products.empty()) {
+      auto* hint = new QLabel(tr("製品がまだありません。ファイル › 構造・材料の入力 › 鋼製束 で、カタログなどの資料にある値と資料を入れます。"));
+      hint->setObjectName(QStringLiteral("floorPostProductHint"));
+      hint->setWordWrap(true);
+      form_->addRow(hint);
+    }
+  };
   if (selection.size() != 1) {
     QString text = selection.empty() ? tr("未選択") : tr("%1 個のオブジェクト").arg(selection.size());
     if (!elementSummary.isEmpty()) text = tr("選択: %1").arg(elementSummary) + QStringLiteral("\n") + text;
     form_->addRow(new QLabel(text));
+    floorPostRow();
     return;
   }
   const doc::Document& document = modeler.document();
   const doc::Object* o = document.find(selection.front());
   if (!o) return;
   const doc::ObjectId id = o->id;
+  floorPostRow();  // docs/lanes/permit-gaps.md: a steel floor post: its product first
 
   // ===== A roof (docs/90 G-08): kind, storey, reference, sizes - the same order as other parts.
   if (const auto kind = o->attributes.find("kind"); kind != o->attributes.end() && kind->second == "roof") {

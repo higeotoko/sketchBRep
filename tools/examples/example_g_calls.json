@@ -5017,7 +5017,8 @@
         9100
        ]
       },
-      "side_areas_m2": "$frame.first_floor.side_areas_m2"
+      "side_areas_m2": "$frame.first_floor.side_areas_m2",
+      "lean_to_weight_kn": 55.6
      },
      {
       "id": "2",
@@ -5782,6 +5783,20 @@
    },
    "preview": false,
    "expected_revision": "$fd.revision"
+  }
+ },
+ {
+  "tool": "set_floor_post_products",
+  "args": {
+   "products": [
+    {
+     "name": "鋼製束（架空）",
+     "adjust_min_mm": 200,
+     "adjust_max_mm": 700,
+     "source": "架空（通し確認用の例題G）"
+    }
+   ],
+   "use": "鋼製束（架空）"
   }
  },
  {
