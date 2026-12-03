@@ -168,7 +168,7 @@ TEST_F(UpperColumnSupports, TheFoundationStageTellsTheWayDown) {
   EXPECT_EQ(serializeDocument(m.document()), before);
   EXPECT_EQ(c.state, "形の上で支えあり") << c.details;
   EXPECT_NE(c.details.find("梁で受ける（上の階の柱） 1"), std::string::npos) << c.details;
-  EXPECT_NE(c.details.find("梁の大きさ（曲げ・たわみ）は照らしていません"), std::string::npos) << c.details;
+  EXPECT_NE(c.details.find("梁の大きさ（曲げ・せん断・たわみ）は、"), std::string::npos) << c.details;
   EXPECT_NE(c.details.find("支えの間 4000 mm"), std::string::npos) << c.details;
   EXPECT_TRUE(c.targets.empty());
   bool told = false;

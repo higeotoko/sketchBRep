@@ -4,6 +4,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/Loads.h"  // docs/lanes/loads.md
+#include "sbr/doc/BeamCheck.h"  // docs/lanes/beamcheck.md
 #include "sbr/doc/JointDetails.h"
 #include "sbr/doc/EnvelopeDetails.h"
 #include "sbr/doc/SectionDetails.h"
@@ -1637,11 +1638,57 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
     if (looseIds.size() > 5) details += "\nほか " + std::to_string(looseIds.size() - 5);
     if (counts["on_beam"] > 0)
       details += "\n梁で受ける柱 " + std::to_string(counts["on_beam"]) +
-                 " 本：柱の真下に柱が無く、梁が両側の支え（基礎まで届く柱・梁）の間で受けています。梁の大きさ（曲げ・たわみ）は照らしていません"
-                 "（架構の確認 check_frame の TMB-01 が柱脚の受け材を、梁の断面は構造の検討で確かめます）。" + onBeam;
-    if (counts["on_beam"] > 0) open.push_back("上の階の柱を受ける梁の大きさ（曲げ・たわみ）");  // lane supports2
+                 " 本：柱の真下に柱が無く、梁が両側の支え（基礎まで届く柱・梁）の間で受けています。梁の大きさ（曲げ・せん断・たわみ）は、"
+                 "下の行「上の階の柱を受ける梁（参考）」で参考に照らします（構造計算ではありません。梁の断面は構造の検討で確かめます）。" + onBeam;
+    if (counts["on_beam"] > 0) open.push_back("上の階の柱を受ける梁の大きさ（参考の照合だけで、構造計算はしていません）");  // lanes supports2・beamcheck
     const bool all = held == static_cast<int>(rows.size());
     out.push_back({"土台・柱の支え", all ? "形の上で支えあり" : "要確認", details, looseIds, !all});
+    // Lane beamcheck: the beams that carry those columns, as a reference (loads of 令第84条・第85条, 令第89条's long-term
+    // allowable stresses from 告示第1452号, たわみ as 告示第1459号).
+    if (counts["on_beam"] > 0) {
+      const nlohmann::json beams = nlohmann::json::parse(upperColumnBeamChecks(document), nullptr, false);
+      const nlohmann::json list = beams.is_object() ? beams.value("beams", nlohmann::json::array()) : nlohmann::json::array();
+      if (!list.empty()) {
+        const nlohmann::json tally = beams.value("counts", nlohmann::json::object());
+        const int within = tally.value("within", 0), over = tally.value("over", 0), unknown = tally.value("not_evaluated", 0);
+        std::vector<ObjectId> targets;
+        std::map<std::string, int> reasons;
+        std::string overText, withinText;
+        double most = -1;
+        std::string tightest;
+        for (const auto& b : list) {
+          const std::string status = b.value("status", std::string());
+          if (status != "within")
+            for (const auto& id : b.value("beams", nlohmann::json::array()))
+              if (document.find(id.get<std::string>())) targets.push_back(id.get<std::string>());
+          if (status == "not_evaluated") {
+            const nlohmann::json missing = b.value("missing", nlohmann::json::array());
+            if (missing.empty()) ++reasons[b.value("reason", std::string())];
+            for (const auto& m : missing) ++reasons[m.get<std::string>()];
+          }
+          if (status == "over" && overText.size() < 900) overText += "\n超える梁：" + b.value("text", std::string());
+          if (b.contains("bending") && b.at("bending").is_object()) {
+            const double ratio = std::max(b.at("bending").value("ratio", 0.0), b.at("shear").value("ratio", 0.0));
+            if (status != "over" && ratio > most) {
+              most = ratio;
+              tightest = b.value("text", std::string());
+            }
+          }
+        }
+        std::string words = "上の階の柱を受ける梁 " + std::to_string(list.size()) + " か所：参考値の内 " + std::to_string(within) + "、超える " +
+                            std::to_string(over) + "、未評価 " + std::to_string(unknown);
+        words += overText;
+        if (!tightest.empty()) words += "\n超えない中で一番きつい梁：" + tightest;
+        for (const auto& [why, n] : reasons) words += "\n未評価 " + std::to_string(n) + " か所：" + why;
+        if (unknown > 0 || over > 0)
+          words += "\nすること：梁の材（樹種・等級、たわみを見る時はヤング係数）は 構造・材料の入力 › 梁の材、屋根・天井・壁・床の荷重は 構造・材料の入力 › 荷重 で入れます"
+                   "（AI では set_beam_timber・set_load_inputs・check_upper_column_beams）。超える時は、梁を大きくする・柱を足す（架構を作り直す）・材を変える、を構造の検討で決めます。";
+        words += "\n" + beams.value("notice", std::string());
+        for (const auto& a : beams.value("assumptions", nlohmann::json::array())) words += "\n・" + a.get<std::string>();
+        words += "\n" + beams.value("basis", std::string());
+        out.push_back({"上の階の柱を受ける梁（参考）", over > 0 ? "参考値を外れる" : unknown > 0 ? "未評価" : "参考値内", words, targets, over > 0 || unknown > 0});
+      }
+    }
     // docs/lanes/permit-gaps.md: the 鋼製束: which product each takes, and what to do when none is chosen.
     {
       std::vector<ObjectId> unchosen;
