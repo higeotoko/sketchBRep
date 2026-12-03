@@ -70,7 +70,7 @@ AI（MCP）：`set_site_ordinance` に `area: {id}`（地域の区域の id だ�
 
 ## 5. マージの注意
 
-- lane/kanto1 を取り込んでいる（kanto1 が先に main に入っていれば、そのまま）。
+- main 11392ec（loads・energy5・kanto1）を取り込み済み（43ed8d1、merge・ぶつかり無し）。取り込み後に build・`test core` 全件（1228 成功・8 スキップ）・`sbr_kanto2/kanto1/region2/region_layers/loads_gui_tests` を流して全部成功。loads は地域の基準風速・積雪を読んでいない（区域の形と重ならない）。
 - 地域の並びが変わる：`siteRegions()` 6 件、`regionOutlineChoices()` 7 件（さいたま市・千葉市が先頭）、`heightDistrictChoices()` 34 件（さいたま市 0〜1、千葉市 2〜5、世田谷区 6〜20、横浜市 21〜27、川崎市 28〜31）。数や位置を見るテストを足したレーンは合わせる。
 - `heightDistrictsKnown()` の言葉が長くなる（5 市）。
 - 新しい書く命令は無い（`set_site_ordinance` の `area` が増えただけ）。
