@@ -350,7 +350,9 @@ def build(path: str) -> list[dict]:
         call("set_structural_specs", {"roofing": "ガルバリウム鋼板 立平葺き（架空）",
                                       "frame_method": "在来軸組構法（令46条）", "joints": "告示1460号による金物（架空）",
                                       "wall_base": "透湿防水シート・通気胴縁（架空）",
-                                      "decay": "土台ひのき・地面から1m以内の柱・筋かいに防腐防蟻剤（架空）", "source": F}),
+                                      "decay": "土台ひのき・地面から1m以内の柱・筋かいに防腐防蟻剤（架空）", "source": F,
+                                      # docs/415: 床下の換気（令第22条）。例題G と同じ基礎パッキン（架空）。
+                                      "underfloor_vent": "packing", "packing_cm2_per_m": 75, "rodent_guard": True}),
         # docs/404: 準防火地域の外壁・軒裏・屋根（docs/lanes/fire.md）。外壁は exterior_siding（窯業系サイディング 16）に合う告示の仕様。
         call("set_fire_envelope", {"wall": "w_ho_siding", "eave": "e_gb_metal", "roof": "r_noncomb", "source": F}),
     ]
@@ -364,8 +366,14 @@ def build(path: str) -> list[dict]:
         # docs/410: 2 階の階段の上端（階段とまわり 0.9 m、消防法施行令 第5条の7・省令第7条第1号）の中で、
         # 東・北の壁から 0.91 m（天井付けは壁から 0.6 m 以上）。前は (x6, x5) で上端の範囲の外だった。
         dev("smoke_detector", [x(7), x(7), C2]),
-        dev("cooking_appliance", [x(1), x(4) - 400, FL1 + 850], note="ガスこんろ 都市ガス 10.78kW（架空）"),
-        dev("range_hood", [x(1), x(4) - 250, FL1 + 2100], [0, 1], "FL+2100（亜鉛鉄板）"),
+        call("place_device", {"kind": "cooking_appliance", "position": [x(1), x(4) - 400, FL1 + 850],
+                              "note": "ガスこんろ 都市ガス 10.78kW（架空）"}, save="stove"),
+        # docs/415: こんろの燃料・発熱量とレンジフード（令第20条の3、例題G と同じ入れ方）。
+        call("change_device", {"id": "$stove.id", "fuel": "city_gas", "heat": 10.78}),
+        call("place_device", {"kind": "range_hood", "position": [x(1), x(4) - 250, FL1 + 2100], "airflow": [0, 1],
+                              "note": "FL+2100（亜鉛鉄板）"}, save="hood"),
+        call("change_device", {"id": "$hood.id", "hood": "i", "flow_m3h": 400,
+                               "flow_source": "架空のレンジフードの製品資料（静圧－風量。例題F）"}),
         dev("supply_vent", [x(4), 150, FL1 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),
         dev("supply_vent", [W1 - 150, x(1), FL1 + 2100], [-1, 0], "100φ・防火覆い付 FL+2100"),
         dev("supply_vent", [150, x(3), FL2 + 2100], [1, 0], "100φ・防火覆い付 FL+2100"),
@@ -383,6 +391,12 @@ def build(path: str) -> list[dict]:
     # 11. 開口の採光・換気・省エネ・防火設備
     win_hosts = [S1, S1L, E1, N1, N1L, W1_, S2, N2, W2_]
     c.append(call("set_room_ventilation", {"id": "$rSEN.id", "fan_m3h": 100, "fan_unit": "浴室換気扇（架空）"}))
+    # docs/415: 居室の機械換気（令第20条の8）：方式・天井裏等との空気圧・能力の確かめ方（例題G と同じ入れ方）。
+    basis = "壁付けの換気扇でダクトがほぼ無い（製品の静圧－風量から。" + F + "）"
+    for key, storey, m3h in (("rLDK", 1, 120), ("rWA", 1, 120), ("rMAS", 2, 60), ("rKID", 2, 60)):
+        c.append(call("set_room_ventilation", {"id": f"${key}.id", "fan_unit": f"{storey}階 第3種換気（架空）", "fan_m3h": m3h,
+                                               "method": "type3", "air_pressure": "f3star", "capacity": "obvious",
+                                               "capacity_basis": basis}))
     for h in (S1, S1L, W1_, S2, W2_):
         c.append(call("set_opening_daylight", {"host": h, "factor": 1.0,
                                                 "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 " + F,
