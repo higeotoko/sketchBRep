@@ -18,13 +18,13 @@
       {"place": "stair_top", "article": "規則第11条の8第3号ハ", "kind": "光電式"},
       {"place": "stair_bottom_two_below_top", "article": "規則第11条の8第3号ハ", "kind": "光電式"}
     ],
-    "position": {"wall_below_ceiling_m": [0.15, 0.5]},
+    "position": {"wall_below_ceiling_m": [0.15, 0.5], "wall_room_over_m2_smoke": 30, "wall_room_article": "規則第11条の8第3号ロ"},
     "guidance": {
       "source": {"title": "東京消防庁「住宅用火災警報器はどこに付けるの？」", "url": "https://www.tfd.metro.tokyo.lg.jp/lfe/kasai/jyuukeiki/p1_3.html", "checked_on": "2026-12-02"},
       "ceiling_from_wall_or_beam_m": 0.6,
       "from_air_outlet_m": 1.5,
       "note": "解説の値。条例・規則の本文の値ではない"
     },
-    "note": "各居室・台所・階段に設ける（規則第11条の8第2号）。寝室でない居室（居間など）も要る。壁に付けて、その室が 30㎡を超える時は煙式（同第3号ロ：ここでは見ていない）。スプリンクラー設備・自動火災報知設備などの有効範囲は付けなくてよい（条例第55条の5の4第2項）"
+    "note": "各居室・台所・階段に設ける（規則第11条の8第2号）。寝室でない居室（居間など）も要る。壁に付けて、その室（壁などで区画された部分）が 30㎡を超える時は煙式（同第3号ロ）。スプリンクラー設備・自動火災報知設備などの有効範囲は付けなくてよい（条例第55条の5の4第2項）"
   }
 }

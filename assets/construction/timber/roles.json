@@ -273,6 +273,28 @@
       "note": "",
       "joint_at": "support"
     },
+    "hip_rafter": {
+      "name": "隅木",
+      "default_section": "TIMBER-105x105",
+      "sections": [
+        "TIMBER-90x90",
+        "TIMBER-105x105",
+        "TIMBER-120x120"
+      ],
+      "note": "形を作るための仮の断面（母屋と同じ）。屋根の物（寄棟の隅棟）に合わせて作る時だけ出ます。断面照査は未実施。",
+      "joint_at": "past_support"
+    },
+    "valley_rafter": {
+      "name": "谷木",
+      "default_section": "TIMBER-105x105",
+      "sections": [
+        "TIMBER-90x90",
+        "TIMBER-105x105",
+        "TIMBER-120x120"
+      ],
+      "note": "形を作るための仮の断面（母屋と同じ）。屋根の物（谷）に合わせて作る時だけ出ます。断面照査は未実施。",
+      "joint_at": "past_support"
+    },
     "lintel": {
       "name": "まぐさ",
       "default_section": "TIMBER-105x105",

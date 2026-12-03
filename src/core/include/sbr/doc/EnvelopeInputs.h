@@ -84,7 +84,28 @@ struct EnvelopePart {
   // docs/lanes/energy2b.md (段2): the earth floor's top given (the room's 床の高さ), the floor row made from a room (no
   // floor tool floor), and a ventilated layer (通気層) in a wall's or roof's build-up (表面熱伝達抵抗 表3.1).
   bool earthTopGiven = false, fromRoom = false, ventilated = false;
+  // docs/lanes/energy3.md (段2 の続き): how the earth floor's top was found (the room's 床の高さ, or the mat
+  // foundation's slab top under it); a 基礎壁 (part "foundation_wall", 第三節 §6.2: the foundation's stem above the earth
+  // floor's top or the ground, whichever is higher) with its concrete (the stem's width, mm), its length (m) and height
+  // (mm); how a wall's height was taken (付録A 表1's levels).
+  std::string earthTopBasis;
+  double concreteMm = 0.0, lengthM = 0.0, heightMm = 0.0;
+  std::string heightBasis;
   std::vector<std::string> missing;
+};
+
+// docs/lanes/energy3.md: the foundation as the envelope sees it. 基礎断熱 (scope "whole": the space under the floor is
+// inside, every room of the lowest floor is an earth floor, the lowest floor is not part of the envelope) or 床断熱 with
+// earth floors where they are (scope "earth": 玄関・浴室). Guessed "whole" when the stems carry insulation and no lowest
+// floor does; given on a stem with set_envelope_inputs' 'foundation'.
+struct EnvelopeFoundation {
+  bool any = false;          // a foundation's stems were found
+  ObjectId stem;             // the first stem object (the inputs and the insulation go on it)
+  double stemTop = 0.0;      // the stems' top (mm, world)
+  double stemWidth = 0.0;    // mm (the foundation's inputs), 0 not known
+  bool insulated = false;    // a stem has insulation
+  std::string scope;         // whole / earth
+  bool scopeGiven = false;
 };
 
 struct FloorAreaRoom {
@@ -106,6 +127,7 @@ struct EnvelopeInputs {
   bool northGiven = false;
   double northAngle = 0.0;
   std::string northSource;
+  EnvelopeFoundation foundation;  // docs/lanes/energy3.md
   std::vector<EnvelopeMissing> missing;  // every part's, then the project's
   std::vector<std::string> notes;
 };
@@ -132,6 +154,7 @@ struct EnvelopeEdit {
   ObjectId id;
   std::size_t index = 0;
   std::optional<std::string> adjacent, method, frame, earthFloor;
+  std::optional<std::string> foundation;  // docs/lanes/energy3.md: on a foundation's stem, whole / earth ("" the guess)
 };
 Result<std::vector<EnvelopeEdit>> envelopeEditsFromJson(const std::string& itemsJson);
 // All edits in one undo step; refused as a whole (nothing changes) when one does not fit.
@@ -144,6 +167,7 @@ struct EnvelopeObjectInput {
   std::string adjacent, method, earthFloor;  // as given ("" none)
   std::string adjacentGuess, methodGuess;    // what the table uses when none is given
   bool earthGuess = false;
+  std::string foundation, foundationGuess;   // docs/lanes/energy3.md: a stem's whole / earth
 };
 EnvelopeObjectInput envelopeObjectInput(const Document& document, const ObjectId& id);
 std::string envelopeFrameOf(const Document& document, const ObjectId& wall, const std::string& openingId);

@@ -1453,7 +1453,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           {"column", tr("柱")}, {"through_column", tr("通し柱")}, {"beam", tr("梁")}, {"girder", tr("大梁")},
           {"floor_beam", tr("床梁")}, {"rim_beam", tr("胴差")}, {"eave_beam", tr("軒桁")}, {"roof_beam", tr("小屋梁")},
           {"sill", tr("土台")}, {"joist", tr("根太")}, {"rafter", tr("垂木")}, {"stud", tr("間柱")},
-          {"brace", tr("筋かい")}, {"purlin", tr("母屋")}, {"ridge", tr("棟木")}, {"roof_post", tr("小屋束")},
+          {"brace", tr("筋かい")}, {"purlin", tr("母屋")}, {"ridge", tr("棟木")}, {"hip_rafter", tr("隅木")}, {"valley_rafter", tr("谷木")}, {"roof_post", tr("小屋束")},
           {"floor_post", tr("床束")}, {"floor_girder", tr("大引")}, {"lintel", tr("まぐさ")}};
       if (const auto found = names.find(role); found != names.end()) what = found->second;
     }

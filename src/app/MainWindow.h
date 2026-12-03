@@ -96,6 +96,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showPermitSubmission();
   void showEnergyRouteDialog();
   void showEquipmentDialog();  // docs/226
+  // docs/lanes/energy3.md (A3-2 段4): the 省エネ適判's documents (規則第3条) held up against the drawing set; a row's
+  // double click opens the screen that takes in what it lacks.
+  void showEnergyDocumentReview();
   void showVicinityMapDialog();  // docs/233
   void showInsulationDialog();
   void showOpeningPerformanceDialog(const doc::ObjectId& host, int index);
@@ -335,6 +338,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // 2 基礎・地盤, 3 構造の仕様, 4 金物の製品, 5 防火の仕様 (docs/lanes/fire.md)), each tab changed one undo step.
   void showStructureInputsDialog(int tab = 0);
   void showBasementDialog();  // A4-4 (BasementDialog.cpp)
+  void showSiteOrdinanceDialog(const QString& part = {});  // docs/lanes/region2.md (SiteOrdinanceDialog.cpp)
   void showRoadZonesDialog();         // docs/lanes/height2.md (HeightTwoDialogs.cpp)
   void showShadowConditionsDialog();  // docs/lanes/height2.md (HeightTwoDialogs.cpp)
   // docs/367 (U1): the device tool with that kind (doc::Modeler::deviceKinds); a cooking appliance asks for its kind and

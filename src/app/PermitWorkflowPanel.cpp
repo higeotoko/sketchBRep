@@ -31,6 +31,7 @@
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/smallfix.md
+#include "sbr/doc/RegionOrdinances.h"  // docs/lanes/region2.md
 
 namespace sbr::app {
 namespace {
@@ -263,6 +264,29 @@ void PermitWorkflowPanel::readSiteChecks() {
       const auto drainage = doc::siteDrainageCheck(document_);
       rows_.push_back({label, QString::fromStdString(drainage.state), QString::fromStdString(drainage.details),
                        translated("排水・擁壁を入力"), Action::SiteDrainage, drainage.attention});
+    }
+  }
+  // docs/lanes/region2.md: the region's rules on the site (路地状・がけ・角敷地) and its fire areas, each to where it is
+  // given: the site's conditions at its part, or the project outline at 防火地域 / 地名地番.
+  for (const auto& c : doc::siteOrdinanceChecks(document_)) {
+    const bool fire = c.item == doc::kFireAreaItem;
+    const bool unknownRegion = c.state == "未確認";
+    const QString part = c.item == doc::kFlagLotItem ? QStringLiteral("flag_lot")
+                         : c.item == doc::kCliffItem ? QStringLiteral("cliff")
+                                                     : QStringLiteral("corner");
+    if (fire) {
+      const auto outline = doc::projectOutline(document_);
+      const bool noAddress = !outline.count("address") || outline.at("address").empty();
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       noAddress ? translated("地名地番を入れる") : translated("防火地域を入れる"), Action::Outline, c.attention,
+                       noAddress ? QStringLiteral("address") : QStringLiteral("fire_zone")});
+    } else if (unknownRegion) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("地域を選ぶ"), Action::Outline, c.attention, QStringLiteral("region")});
+    } else {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       c.item == doc::kCornerItem && !canPreview_ ? translated("敷地境界を登録") : translated("敷地の条件を入れる"),
+                       c.item == doc::kCornerItem && !canPreview_ ? Action::Boundary : Action::SiteOrdinance, c.attention, part});
     }
   }
   // docs/390 (A10-2): the site's region: the button opens the project outline at 地域のデータ.
@@ -540,6 +564,20 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
                        translated("床下の換気を入力"), Action::StructureInputs, c.attention, QStringLiteral("3")});
       continue;
     }
+    // docs/lanes/region2.md: the basement dwelling's rooms (区市の条例) open 地階の判定 too; the minimum height its input.
+    if (stage == 3 && c.item == doc::kBasementDwellingItem) {
+      QStringList ids;
+      for (const auto& t : c.targets) ids << QString::fromStdString(t);
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       ids.isEmpty() ? translated("地階の判定を開く") : translated("地階の居室を選ぶ"),
+                       ids.isEmpty() ? Action::Basement : Action::SelectObjects, c.attention, ids.join(QLatin1Char('\n'))});
+      continue;
+    }
+    if (stage == 10 && c.item == doc::kMinimumHeightItem) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("敷地の条件を入れる"), Action::SiteOrdinance, c.attention, QStringLiteral("height")});
+      continue;
+    }
     // docs/lanes/permit-gaps.md: the 鋼製束 products: to the structure inputs' 鋼製束 tab.
     if (stage == 8 && c.item == "鋼製束の製品") {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
@@ -633,6 +671,11 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
     if (stage == 9 && c.item == "適用ルート・地域") {  // docs/215: opens its dialog
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("適用ルート・地域を入力"), Action::EnergyRoute, c.attention});
+      continue;
+    }
+    if (stage == 9 && c.item == "省エネ適判の図書（規則第3条）") {  // docs/lanes/energy3.md
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("照合を開く"), Action::EnergyDocuments, c.attention});
       continue;
     }
     if (stage == 9 && c.item == "設備") {  // docs/226: opens the equipment dialog

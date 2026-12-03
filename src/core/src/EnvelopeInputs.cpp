@@ -7,8 +7,19 @@
 #include <map>
 #include <set>
 
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Common.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepClass_FaceClassifier.hxx>
+#include <BRepGProp.hxx>
 #include <BRepGProp_Face.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepTools.hxx>
+#include <GProp_GProps.hxx>
+#include <TopoDS_Face.hxx>
 #include <BRep_Tool.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <Bnd_Box.hxx>
@@ -124,8 +135,8 @@ double distanceToSegment(double px, double py, const gp_Pnt& a, const gp_Pnt& b,
 const char* kAreaNote =
     "面積：壁は壁芯の長さ×平均の高さ（外側の面の面積÷長さ。妻壁の三角も形のまま）から開口を引いた物、床は床の上の面、天井は天井の下の面、屋根は外壁の線"
     "（屋根の外形）の内側を勾配なりに、開口は幅×高さ。m² で 100 分の 1 未満を四捨五入（建研 第三章第二節 付録A）。付録A 表1 "
-    "の高さの基準（床断熱は床、天井断熱は天井の高さ、基礎断熱は土間床上端か地盤面、屋根断熱は軒高）と形の高さが違う時は、図で"
-    "確かめます。";
+    "の高さの基準：1 階の壁の下端は床レベル（床断熱）か基礎天端（基礎断熱。その下は基礎壁の行）、天井断熱の天井の上の壁"
+    "（妻壁の三角など）は入れない。屋根断熱は形のまま（軒高・屋根まで）。";
 
 std::string adjacentGuessFor(const std::string& part) {
   if (part == "floor") return "close";     // 外気に通じる床裏 (床断熱の 1 階の床)
@@ -180,6 +191,102 @@ void fillPartInputs(EnvelopePart& p, const Object& o) {
   if (p.method.empty()) p.missing.push_back("工法・断熱の位置");
 }
 
+// --- docs/lanes/energy3.md ---
+
+// The foundation's stems (their top, width from the foundation's inputs, insulation, the scope given) and slabs.
+EnvelopeFoundation foundationOf(const Document& document, std::vector<const Object*>& slabs) {
+  EnvelopeFoundation f;
+  for (const Object& o : document.objects()) {
+    if (o.shape.IsNull()) continue;
+    const std::string kind = attr(o, "kind");
+    if (kind == "foundation_slab") {
+      slabs.push_back(&o);
+      continue;
+    }
+    if (kind != "foundation_stem") continue;
+    const Bnd_Box b = document.worldBounds(o);
+    if (b.IsVoid()) continue;
+    const bool insulated = !attr(o, "insulation").empty();
+    if (!f.any || (insulated && !f.insulated)) f.stem = o.id;
+    f.stemTop = f.any ? std::max(f.stemTop, b.CornerMax().Z()) : b.CornerMax().Z();
+    f.any = true;
+    f.insulated |= insulated;
+    const std::string scope = text(envelopeJson(o), "foundation");
+    if (!scope.empty()) {
+      f.scope = scope;
+      f.scopeGiven = true;
+    }
+    if (f.stemWidth <= 0)
+      if (const Object* root = document.find(attr(o, "foundation_owner"))) {
+        const json m = json::parse(attr(*root, "foundation_plan"), nullptr, false);
+        if (m.is_object() && m.contains("inputs") && m.at("inputs").is_object())
+          f.stemWidth = m.at("inputs").value("stem_width", 0.0);
+      }
+  }
+  return f;
+}
+
+// 基礎断熱 (whole) when the stems carry insulation and no lowest floor does; else 床断熱 with earth floors (earth).
+std::string foundationScopeGuess(const Document& document, bool stemsInsulated) {
+  if (!stemsInsulated) return "earth";
+  std::optional<double> lowestWall;
+  for (const Object& o : document.objects())
+    if (attr(o, "kind") == "wall" && !o.shape.IsNull()) {
+      const Bnd_Box b = document.worldBounds(o);
+      if (!b.IsVoid()) lowestWall = std::min(lowestWall.value_or(1e18), b.CornerMin().Z());
+    }
+  for (const Object& o : document.objects())
+    if (attr(o, "kind") == "slab" && !o.shape.IsNull() && !attr(o, "insulation").empty()) {
+      const Bnd_Box b = document.worldBounds(o);
+      if (!b.IsVoid() && lowestWall && b.CornerMax().Z() <= *lowestWall + 600.0) return "earth";
+    }
+  return "whole";
+}
+
+// The top of a mat foundation's slab under a point (its upward face there), when there is one.
+std::optional<double> slabTopAt(const Document& document, const std::vector<const Object*>& slabs, double x, double y) {
+  std::optional<double> top;
+  for (const Object* s : slabs)
+    for (TopExp_Explorer e(document.worldShape(*s), TopAbs_FACE); e.More(); e.Next()) {
+      const TopoDS_Face face = TopoDS::Face(e.Current());
+      BRepAdaptor_Surface surface(face);
+      if (surface.GetType() != GeomAbs_Plane) continue;
+      gp_Dir n = surface.Plane().Axis().Direction();
+      if (face.Orientation() == TopAbs_REVERSED) n.Reverse();
+      if (n.Z() < 0.99) continue;
+      const double z = surface.Plane().Location().Z();
+      BRepClass_FaceClassifier inside(face, gp_Pnt(x, y, z), 1.0);
+      if (inside.State() == TopAbs_IN || inside.State() == TopAbs_ON) top = std::max(top.value_or(-1e18), z);
+    }
+  return top;
+}
+
+// A plan polygon as a face at z 0 (nothing when it cannot be made).
+TopoDS_Shape planFace(const std::vector<gp_Pnt>& points) {
+  BRepBuilderAPI_MakePolygon polygon;
+  std::optional<gp_Pnt> last;
+  int n = 0;
+  for (const gp_Pnt& p : points) {
+    const gp_Pnt q(p.X(), p.Y(), 0.0);
+    if (last && last->Distance(q) < 1.0) continue;
+    polygon.Add(q);
+    last = q;
+    ++n;
+  }
+  if (n < 3) return {};
+  polygon.Close();
+  if (!polygon.IsDone()) return {};
+  BRepBuilderAPI_MakeFace face(polygon.Wire(), true);
+  return face.IsDone() ? face.Shape() : TopoDS_Shape();
+}
+
+double shapeArea(const TopoDS_Shape& s) {
+  if (s.IsNull()) return 0.0;
+  GProp_GProps props;
+  BRepGProp::SurfaceProperties(s, props);
+  return std::abs(props.Mass());
+}
+
 }  // namespace
 
 const std::vector<EnvelopeChoice>& envelopeAdjacentChoices() {
@@ -231,6 +338,7 @@ std::string envelopePartLabel(const std::string& part) {
   if (part == "door") return "ドア";
   if (part == "window") return "窓";
   if (part == "earth_floor") return "土間床等";
+  if (part == "foundation_wall") return "基礎壁";  // docs/lanes/energy3.md
   return part;
 }
 
@@ -286,6 +394,33 @@ EnvelopeInputs envelopeInputs(const Document& document) {
       const Bnd_Box b = document.worldBounds(o);
       if (!b.IsVoid()) lowestWall = std::min(lowestWall.value_or(1e18), b.CornerMin().Z());
     }
+
+  // docs/lanes/energy3.md: the foundation (基礎断熱 or 床断熱), the lowest floor level and the insulated ceilings, for the
+  // levels of 第二節 付録A 表1 (床断熱 床レベル, 基礎断熱 土間床上端・地盤面, 天井断熱 天井高さ, 屋根断熱 軒高).
+  std::vector<const Object*> foundationSlabs;
+  EnvelopeFoundation& foundation = out.foundation;
+  foundation = foundationOf(document, foundationSlabs);
+  if (foundation.scope != "whole" && foundation.scope != "earth") foundation.scopeGiven = false;
+  if (!foundation.scopeGiven) foundation.scope = foundationScopeGuess(document, foundation.insulated);
+  const bool wholeFoundation = foundation.any && foundation.scope == "whole";
+  std::optional<double> lowestFL;
+  for (const RoomInfo& r : rooms)
+    for (const FloorLevel& l : document.settings().levels)
+      if (l.id == r.level) lowestFL = std::min(lowestFL.value_or(1e18), l.elevation);
+  struct CeilingAt {
+    Bnd_Box box;
+    double z;
+    std::string name;
+  };
+  std::vector<CeilingAt> insulatedCeilings;  // 天井断熱 (not 桁上断熱: its level is the 桁, the walls' tops)
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "ceiling" || o.shape.IsNull() || attr(o, "insulation").empty()) continue;
+    if (text(envelopeJson(o), "adjacent") == "none") continue;
+    const json ins = json::parse(attr(o, "insulation"), nullptr, false);
+    if (ins.is_object() && ins.value("position", std::string()) == "beam_top") continue;
+    const Bnd_Box b = document.worldBounds(o);
+    if (!b.IsVoid()) insulatedCeilings.push_back({b, b.CornerMin().Z(), o.name});
+  }
 
   // --- walls ---
   struct WallFound {
@@ -367,11 +502,39 @@ EnvelopeInputs envelopeInputs(const Document& document) {
     // The height: the outer face's area (with its openings put back) over its length along the wall, so a gable wall
     // fitted up to the roof counts its triangle as it is; the box's height when the outer face is not found.
     double height = w.top - w.bottom;
+    std::string heightWords;
     if (outwards[i]) {
       const gp_Dir out1 = *outwards[i];
       const gp_Vec along(-out1.Y(), out1.X(), 0.0);
-      double faceArea = 0.0, lo = 1e18, hi = -1e18;
-      for (TopExp_Explorer e(document.worldShape(o), TopAbs_FACE); e.More(); e.Next()) {
+      // docs/lanes/energy3.md (第二節 付録A 表1): 天井断熱 takes the wall up to the insulated ceiling over it (the gable
+      // above is the 小屋裏's), the rest keeps its shape (屋根断熱: up to the roof).
+      TopoDS_Shape measured = document.worldShape(o);
+      {
+        double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
+        for (const auto& [a, b] : w.lines) {
+          x0 = std::min({x0, a.X(), b.X()}), y0 = std::min({y0, a.Y(), b.Y()});
+          x1 = std::max({x1, a.X(), b.X()}), y1 = std::max({y1, a.Y(), b.Y()});
+        }
+        std::optional<double> clip;
+        std::string clipName;
+        for (const CeilingAt& c : insulatedCeilings) {
+          double cx0, cy0, cz0, cx1, cy1, cz1;
+          c.box.Get(cx0, cy0, cz0, cx1, cy1, cz1);
+          if (cx1 < x0 - 300 || cx0 > x1 + 300 || cy1 < y0 - 300 || cy0 > y1 + 300) continue;
+          if (c.z <= w.bottom + 300.0 || c.z >= w.top - 1.0) continue;
+          if (!clip || c.z > *clip) clip = c.z, clipName = c.name;
+        }
+        if (clip) {
+          BRepAlgoAPI_Common common(measured, BRepPrimAPI_MakeBox(gp_Pnt(x0 - 2000, y0 - 2000, w.bottom - 1000),
+                                                                   gp_Pnt(x1 + 2000, y1 + 2000, *clip)).Shape());
+          if (common.IsDone() && !common.Shape().IsNull()) {
+            measured = common.Shape();
+            heightWords = "上端は天井 " + clipName + " の高さ（天井断熱）";
+          }
+        }
+      }
+      double faceArea = 0.0, lo = 1e18, hi = -1e18, zlo = 1e18;
+      for (TopExp_Explorer e(measured, TopAbs_FACE); e.More(); e.Next()) {
         const TopoDS_Face face = TopoDS::Face(e.Current());
         double u0, u1, v0, v1;
         BRepTools::UVBounds(face, u0, u1, v0, v1);
@@ -386,13 +549,31 @@ EnvelopeInputs envelopeInputs(const Document& document) {
           const double s = gp_Vec(q.X(), q.Y(), 0.0).Dot(along);
           lo = std::min(lo, s);
           hi = std::max(hi, s);
+          zlo = std::min(zlo, q.Z());
         }
       }
       if (faceArea > 0 && hi - lo > 1.0) height = (faceArea + openingArea) / (hi - lo);
+      // docs/lanes/energy3.md (付録A 表1): the lowest storey's walls start at the floor level (床断熱), or at the
+      // foundation's top (基礎断熱: below it is the 基礎壁's own row, measured from the earth floor's top or the ground).
+      const bool lowestStorey = lowestWall && w.bottom <= *lowestWall + 300.0;
+      std::optional<double> base;
+      std::string baseWords;
+      if (lowestStorey && wholeFoundation) {
+        base = foundation.stemTop;
+        baseWords = "下端は基礎天端（基礎断熱。その下は基礎壁の行）";
+      } else if (lowestStorey && lowestFL) {
+        base = *lowestFL;
+        baseWords = "下端は床レベル（床断熱）";
+      }
+      if (faceArea > 0 && hi - lo > 1.0 && base && zlo < 1e17 && std::abs(zlo - *base) > 1.0) {
+        height += zlo - *base;
+        heightWords += std::string(heightWords.empty() ? "" : "、") + baseWords;
+      }
     }
+    p.heightBasis = heightWords;
     p.areaM2 = round2((length * height - openingArea) / 1e6);
-    p.areaBasis = "壁芯 " + fixed(length, 0) + " × 平均の高さ " + fixed(height, 0) + "（外側の面から）− 開口 " +
-                  fixed(openingArea / 1e6, 2) + " m²";
+    p.areaBasis = "壁芯 " + fixed(length, 0) + " × 平均の高さ " + fixed(height, 0) + "（外側の面から" +
+                  (heightWords.empty() ? std::string() : "。" + heightWords) + "）− 開口 " + fixed(openingArea / 1e6, 2) + " m²";
     out.parts.push_back(p);
     // its openings
     for (const OpeningRow& r : openings.rows) {
@@ -450,6 +631,12 @@ EnvelopeInputs envelopeInputs(const Document& document) {
   struct Earth {
     EnvelopePart part;
     gp_Pnt at;
+    std::optional<double> top;               // the earth floor's top (world mm)
+    std::map<std::string, double> byDirection;  // its perimeter along the envelope walls, by the outward direction (mm)
+    // docs/lanes/energy3.md: the rest of its perimeter (samples off the envelope walls: a point just outside, its length),
+    // facing the space under a floor unless another earth floor is there.
+    std::vector<std::pair<gp_Pnt, double>> inner;
+    std::vector<gp_Pnt> outline;
   };
   std::vector<Earth> earths;
   std::optional<double> groundZ;
@@ -481,7 +668,8 @@ EnvelopeInputs envelopeInputs(const Document& document) {
       }
     const std::string given = text(envelopeJson(*marker), "earth_floor");
     const bool guess = lowest && (row.kind == "entrance" || row.kind == "bath");
-    if (!(given == "yes" || (given.empty() && guess))) continue;
+    // docs/lanes/energy3.md: 基礎断熱 (the whole house): every room of the lowest floor stands on the earth floor.
+    if (!(given == "yes" || (given.empty() && guess) || (lowest && wholeFoundation))) continue;
     Earth e;
     EnvelopePart& p = e.part;
     p.part = "earth_floor";
@@ -493,7 +681,13 @@ EnvelopeInputs envelopeInputs(const Document& document) {
     p.earthGiven = given == "yes";
     p.areaM2 = round2(r.centreArea / 1e6);
     p.areaBasis = "室の壁芯の面積";
-    // the perimeter along envelope walls (sampled)
+    // the perimeter along envelope walls (sampled), by the edges' outward directions (docs/lanes/energy3.md)
+    double signedArea = 0.0;
+    for (std::size_t k = 0; k < r.centre.size(); ++k) {
+      const gp_Pnt& a = r.centre[k];
+      const gp_Pnt& b = r.centre[(k + 1) % r.centre.size()];
+      signedArea += a.X() * b.Y() - b.X() * a.Y();
+    }
     double perimeter = 0.0;
     for (std::size_t k = 0; k < r.centre.size(); ++k) {
       const gp_Pnt& a = r.centre[k];
@@ -512,15 +706,44 @@ EnvelopeInputs envelopeInputs(const Document& document) {
             break;
           }
       }
-      perimeter += len * on / kSamples;
+      const double along = len * on / kSamples;
+      perimeter += along;
+      const double side = signedArea >= 0 ? 1.0 : -1.0;  // counter-clockwise: the outside is on the right
+      const double nx = side * (b.Y() - a.Y()), ny = -side * (b.X() - a.X());
+      if (along > 0) e.byDirection[out.northGiven ? directionOf(nx, ny, out.northAngle) : std::string()] += along;
+      if (on < kSamples) {  // the samples off the envelope walls, each with its share of the edge
+        const double unit = std::hypot(nx, ny);
+        for (int s = 0; s < kSamples; ++s) {
+          const double t = (s + 0.5) / kSamples;
+          const double x = a.X() + t * (b.X() - a.X()), y = a.Y() + t * (b.Y() - a.Y());
+          bool onWall = false;
+          for (const auto& [la, lb] : envelopeLines)
+            if (std::min(la.Z(), lb.Z()) < r.at.Z() + 3000 && std::max(la.Z(), lb.Z()) > r.at.Z() - 3000 &&
+                distanceToSegment(x, y, la, lb, 300.0) < 100.0) {
+              onWall = true;
+              break;
+            }
+          if (!onWall) e.inner.emplace_back(gp_Pnt(x + nx / unit * 300.0, y + ny / unit * 300.0, 0.0), len / kSamples);
+        }
+      }
     }
+    e.outline = r.centre;
     p.perimeterM = std::round(perimeter) / 1000.0;
-    const double top = elevation + row.floorOffset.value_or(0.0);
-    if (groundZ) p.heightOverGround = std::round(top - *groundZ);
-    else p.missing.push_back("地盤面（敷地の地盤、または GL の階）");
-    p.earthTopGiven = row.floorOffset.has_value();
-    if (!row.floorOffset) p.missing.push_back("土間の高さ（室のプロパティの「床の高さ（FL から）」）");
-    if (p.perimeterM <= 0.0) p.missing.push_back("外周（外壁に接する辺が見つからない）");
+    // The earth floor's top: the room's 床の高さ given, or the mat foundation's slab top under it (第三節 §6.2.1:
+    // 土間床等のコンクリートが打設されている場合はその上端).
+    if (row.floorOffset) {
+      e.top = elevation + *row.floorOffset;
+      p.earthTopBasis = "室の床の高さ（FL" + std::string(*row.floorOffset >= 0 ? "＋" : "−") + fixed(std::abs(*row.floorOffset), 0) + "）";
+    } else if (const auto slabTop = slabTopAt(document, foundationSlabs, r.at.X(), r.at.Y())) {
+      e.top = *slabTop;
+      p.earthTopBasis = "べた基礎の耐圧盤の上端（形から。土間コンクリートが上にあれば室の床の高さを入れる）";
+    }
+    // not known: the FL's, as a hint (energy1); the row still says the top is missing
+    if (groundZ) p.heightOverGround = std::round(e.top.value_or(elevation) - *groundZ);
+    if (!groundZ) p.missing.push_back("地盤面（敷地の地盤、または GL の階）");
+    p.earthTopGiven = e.top.has_value();
+    if (!e.top) p.missing.push_back("土間の高さ（室のプロパティの「床の高さ（FL から）」。べた基礎なら耐圧盤の上端を形から取ります）");
+    if (p.perimeterM <= 0.0 && !wholeFoundation) p.missing.push_back("外周（外壁に接する辺が見つからない）");
     e.at = r.at;
     earths.push_back(std::move(e));
   }
@@ -532,7 +755,8 @@ EnvelopeInputs envelopeInputs(const Document& document) {
     const Bnd_Box box = document.worldBounds(o);
     if (box.IsVoid()) continue;
     const bool lowest = lowestWall && box.CornerMax().Z() <= *lowestWall + 600.0;
-    if (given.empty() && !lowest) continue;  // an upper floor: inside the envelope
+    if (given.empty() && !lowest) continue;  // an upper floor: inside the envelope (or over the outside: below)
+    if (given.empty() && wholeFoundation) continue;  // docs/lanes/energy3.md: 基礎断熱, the floor is inside
     EnvelopePart p;
     p.part = "floor";
     p.id = o.id;
@@ -552,8 +776,9 @@ EnvelopeInputs envelopeInputs(const Document& document) {
     out.parts.push_back(p);
   }
   // No floor made with the floor tool (a timber frame's boards only): the lowest storey's rooms give the rows, so the
-  // area and direction show, and the row says to make the floor (its insulation goes on a floor).
-  if (std::none_of(out.parts.begin(), out.parts.end(), [](const EnvelopePart& p) { return p.part == "floor"; }))
+  // area and direction show, and the row says to make the floor (its insulation goes on a floor). 基礎断熱: no floor rows.
+  if (!wholeFoundation &&
+      std::none_of(out.parts.begin(), out.parts.end(), [](const EnvelopePart& p) { return p.part == "floor"; }))
     for (std::size_t i = 0; i < rooms.size() && i < schedule.rows.size(); ++i) {
       const RoomInfo& r = rooms[i];
       const RoomRow& row = schedule.rows[i];
@@ -575,7 +800,169 @@ EnvelopeInputs envelopeInputs(const Document& document) {
       p.missing.push_back("床ツールの床が無い（1 階の床を作って断熱を入れる）");
       out.parts.push_back(p);
     }
+
+  // docs/lanes/energy3.md: an upper floor over the outside air (跳ね出し・ピロティ): the part of an upper room not over a
+  // room of a lower floor (壁芯), 0.5 m² or more. Its insulation and 工法 are a floor's (made with the floor tool) there.
+  {
+    struct LevelRooms {
+      double elevation;
+      std::vector<std::size_t> rooms;
+    };
+    std::map<long long, LevelRooms> byLevel;
+    for (std::size_t i = 0; i < rooms.size() && i < schedule.rows.size(); ++i) {
+      if (!schedule.rows[i].counted || rooms[i].centre.size() < 3) continue;
+      for (const FloorLevel& l : document.settings().levels)
+        if (l.id == rooms[i].level) {
+          LevelRooms& at = byLevel[std::llround(l.elevation)];
+          at.elevation = l.elevation;
+          at.rooms.push_back(i);
+        }
+    }
+    TopoDS_Shape below;  // the rooms of the floors below, united
+    for (const auto& [key, level] : byLevel) {
+      if (!below.IsNull())
+        for (const std::size_t i : level.rooms) {
+          const RoomInfo& r = rooms[i];
+          const TopoDS_Shape face = planFace(r.centre);
+          if (face.IsNull()) continue;
+          BRepAlgoAPI_Cut cut(face, below);
+          if (!cut.IsDone()) continue;
+          const double area = shapeArea(cut.Shape());
+          if (area < 0.5e6) continue;
+          GProp_GProps props;
+          BRepGProp::SurfaceProperties(cut.Shape(), props);
+          const gp_Pnt c = props.CentreOfMass();
+          // a floor made with the floor tool there (its top near the level)
+          const Object* slab = nullptr;
+          for (const Object& o : document.objects()) {
+            if (attr(o, "kind") != "slab" || o.shape.IsNull()) continue;
+            const Bnd_Box b = document.worldBounds(o);
+            if (b.IsVoid() || std::abs(b.CornerMax().Z() - level.elevation) > 600.0) continue;
+            double x0, y0, z0, x1, y1, z1;
+            b.Get(x0, y0, z0, x1, y1, z1);
+            if (c.X() >= x0 && c.X() <= x1 && c.Y() >= y0 && c.Y() <= y1) slab = &o;
+          }
+          if (slab && !text(envelopeJson(*slab), "adjacent").empty()) continue;  // given: already a row of its own
+          EnvelopePart p;
+          p.part = "floor";
+          p.name = r.name + "の床（下が外気）";
+          p.level = schedule.rows[i].level;
+          p.direction = "bottom";
+          if (slab) {
+            p.id = slab->id;
+            fillPartInputs(p, *slab);
+            if (!p.adjacentGiven) p.adjacent = "outside";
+          } else {
+            p.id = r.id;
+            p.adjacent = "outside";
+            p.fromRoom = true;
+            p.missing.push_back("床ツールの床が無い（下が外気の床を床ツールで作って断熱を入れる）");
+          }
+          p.areaM2 = round2(area / 1e6);
+          p.areaBasis = "室の壁芯の面積のうち下の階に室が無い部分（下が外気）";
+          out.parts.push_back(p);
+        }
+      for (const std::size_t i : level.rooms) {
+        const TopoDS_Shape face = planFace(rooms[i].centre);
+        if (face.IsNull()) continue;
+        if (below.IsNull()) {
+          below = face;
+          continue;
+        }
+        BRepAlgoAPI_Fuse fuse(below, face);
+        if (fuse.IsDone()) below = fuse.Shape();
+      }
+    }
+  }
+
+  // docs/lanes/energy3.md (第三節 §6.2): the 基礎壁 of each earth floor, by direction: the stem above the earth floor's top
+  // or the ground, whichever is higher, along the earth floor's perimeter, to the foundation's top; one row per direction
+  // and height. Its U is a 鉄筋コンクリート造等's part (§5.1.2): the concrete (the stem's width, λ 1.6) and the stem's
+  // insulation when it has one.
+  {
+    struct Run {
+      double length = 0.0;
+      std::vector<std::string> names;
+      std::string level;
+      std::vector<std::string> missing;
+    };
+    std::map<std::pair<std::string, long long>, Run> runs;  // (direction, height) -> run
+    for (const Earth& e : earths) {
+      if (!e.top) continue;  // the earth floor's top is not known: its row says so
+      if (!foundation.any) continue;  // no foundation made yet: none (the calculation's cautions say so)
+      std::vector<std::string> missing;
+      double height = 0.0;
+      if (!groundZ) missing.push_back("地盤面（敷地の地盤、または GL の階）");
+      else height = foundation.stemTop - std::max(*e.top, *groundZ);
+      if (missing.empty() && height < 1.0) continue;  // the stem is not above the earth floor's top and the ground
+      for (const auto& [direction, length] : e.byDirection) {
+        Run& run = runs[{direction, std::llround(height)}];
+        run.length += length;
+        run.names.push_back(e.part.name);
+        run.level = e.part.level;
+        run.missing = missing;
+      }
+    }
+    for (const auto& [key, run] : runs) {
+      EnvelopePart p;
+      p.part = "foundation_wall";
+      p.id = foundation.any ? foundation.stem : ObjectId();
+      std::string names;
+      for (const std::string& n : run.names)
+        if (names.find(n) == std::string::npos) names += (names.empty() ? "" : "・") + n;
+      p.name = "基礎の立上り（" + names + "）";
+      p.level = run.level;
+      p.direction = key.first;
+      p.adjacent = "outside";
+      p.lengthM = std::round(run.length) / 1000.0;
+      p.heightMm = static_cast<double>(key.second);
+      p.concreteMm = foundation.stemWidth;
+      p.missing = run.missing;
+      if (const Object* stem = foundation.any ? document.find(foundation.stem) : nullptr) readInsulation(*stem, p);
+      if (foundation.any && foundation.stemWidth <= 0) p.missing.push_back("立上りの幅（基礎の入力）");
+      p.areaM2 = round2(run.length * p.heightMm / 1e6);
+      p.areaBasis = "基礎の心 " + fixed(run.length, 0) + " × 高さ " + fixed(p.heightMm, 0) +
+                    "（基礎天端 − 土間床上端と地盤面の高い方）";
+      out.parts.push_back(p);
+    }
+  }
+  // docs/lanes/energy3.md (research-energy2 §10-1, 外皮の入力シート Ver.3.11.0 の記入例 ⑦基礎): an earth floor of a 床断熱
+  // house also borders the space under the floor along its inner sides (外気に通じる床裏, H 0.7): its own row, area 0,
+  // the same Ψ by the height difference (第三節 §6.2.1; A.3 the 外周部's length along the foundation's centre).
+  std::vector<EnvelopePart> innerRows;
+  if (!wholeFoundation)
+    for (const Earth& e : earths) {
+      double length = 0.0;
+      for (const auto& [point, share] : e.inner) {
+        bool earthThere = false;
+        for (const Earth& other : earths)
+          if (&other != &e && other.outline.size() >= 3) {
+            bool in = false;  // point in the other's outline (even-odd)
+            for (std::size_t i = 0, j = other.outline.size() - 1; i < other.outline.size(); j = i++) {
+              const gp_Pnt& pi = other.outline[i];
+              const gp_Pnt& pj = other.outline[j];
+              if ((pi.Y() > point.Y()) != (pj.Y() > point.Y()) &&
+                  point.X() < (pj.X() - pi.X()) * (point.Y() - pi.Y()) / (pj.Y() - pi.Y()) + pi.X())
+                in = !in;
+            }
+            earthThere |= in;
+          }
+        if (!earthThere) length += share;
+      }
+      if (length < 1.0) continue;
+      EnvelopePart p = e.part;
+      p.name = e.part.name + "（床裏側）";
+      p.adjacent = "close";
+      p.areaM2 = 0.0;
+      p.areaBasis = "面積は外気側の行に（この行は外周だけ）";
+      p.perimeterM = std::round(length) / 1000.0;
+      p.missing.erase(std::remove_if(p.missing.begin(), p.missing.end(),
+                                     [](const std::string& m) { return m.rfind("外周", 0) == 0; }),
+                      p.missing.end());
+      innerRows.push_back(std::move(p));
+    }
   for (Earth& e : earths) out.parts.push_back(std::move(e.part));
+  for (EnvelopePart& p : innerRows) out.parts.push_back(std::move(p));
 
   // --- ceilings and roofs ---
   for (const Object& o : document.objects()) {
@@ -669,8 +1056,9 @@ EnvelopeInputs envelopeInputs(const Document& document) {
       "どの欄にするかは Web プログラムの選択肢で確かめます。",
       "工法・断熱の位置：面積比率法の構法（第三章第三節 表3）。ひさし：y1 日よけの下端〜開口の上端、y2 開口の高さ、z 外壁の面"
       "からの出（mm、窓の幅のいちばん足りない点。第四節 付録B.4）。",
-      "土間床等：1 階の玄関・浴室を推します。外周は外皮の壁の芯に沿う長さ、高さの差は土間床上端（FL＋室の床の高さ）− 地盤面"
-      "（第三節 §6.2）。",
+      "土間床等：1 階の玄関・浴室を推します（基礎断熱の家は 1 階の室すべて）。外周は外皮の壁の芯に沿う長さ、高さの差は土間床"
+      "上端（FL＋室の床の高さ。入れていなければべた基礎の耐圧盤の上端）− 地盤面（第三節 §6.2）。基礎壁は土間床上端と地盤面の"
+      "高い方から基礎天端までの立上り（同 §6.2）。下が外気の 2 階の床は、下の階に室の無い部分。",
       "計算（UA・ηAC・一次エネ）はしていません。Web プログラムに入れる値の一覧で、どこにも送りません"
       "（根拠 docs/research/energy_performance_route.md、2026-12-02 に読んだ版）。"};
   return out;
@@ -701,6 +1089,7 @@ draw::Table envelopeInputTable(const Document& document) {
       if (p.adjacent == c.code) xml = c.xml;
     if (!p.adjacentGiven && p.part != "earth_floor") adj += "＊";
     std::string method = p.method.empty() ? std::string() : envelopeChoiceLabel(envelopeMethodChoices(p.part), p.method);
+    if (p.part == "foundation_wall") method = "鉄筋コンクリート（立上り " + fixed(p.concreteMm, 0) + " mm）";
     if (!method.empty() && !p.methodGiven) method += "＊";
     std::string perf;
     if (p.part == "door" || p.part == "window") {
@@ -724,17 +1113,19 @@ draw::Table envelopeInputTable(const Document& document) {
       if (p.heightOverGround)
         earth += "・" + std::string(*p.heightOverGround >= 0 ? "地盤面より " + fixed(*p.heightOverGround, 0) + " mm 高い"
                                                              : "地盤面より " + fixed(-*p.heightOverGround, 0) + " mm 低い");
+    } else if (p.part == "foundation_wall") {  // docs/lanes/energy3.md
+      earth = "長さ " + fixed(p.lengthM, 2) + " m・高さ " + fixed(p.heightMm, 0) + " mm";
     }
     std::string missing;
     for (const std::string& m : p.missing) missing += (missing.empty() ? "" : "・") + m;
     t.rows.push_back({envelopePartLabel(p.part), p.name, p.level, envelopeDirectionLabel(p.direction), adj, xml, fixed(p.areaM2, 2),
-                      insulationCell(p), method, perf, p.part == "earth_floor" ? earth : shade, missing});
+                      insulationCell(p), method, perf, p.part == "earth_floor" || p.part == "foundation_wall" ? earth : shade, missing});
   }
   // totals per part kind
   std::map<std::string, double> totals;
   for (const EnvelopePart& p : in.parts) totals[p.part] += p.areaM2;
   std::string sums;
-  for (const char* part : {"roof", "ceiling", "wall", "window", "door", "floor", "earth_floor"})
+  for (const char* part : {"roof", "ceiling", "wall", "window", "door", "floor", "earth_floor", "foundation_wall"})
     if (totals.count(part)) sums += (sums.empty() ? "" : "・") + envelopePartLabel(part) + " " + fixed(round2(totals[part]), 2);
   t.notes = in.notes;
   if (!sums.empty()) t.notes.insert(t.notes.begin(), "面積の計（m²）：" + sums);
@@ -799,7 +1190,7 @@ std::vector<PermitCheck> envelopeInputChecks(const Document& document) {
     std::map<std::string, int> count;
     for (const EnvelopePart& p : in.parts) ++count[p.part];
     std::string details;
-    for (const char* part : {"roof", "ceiling", "wall", "window", "door", "floor", "earth_floor"})
+    for (const char* part : {"roof", "ceiling", "wall", "window", "door", "floor", "earth_floor", "foundation_wall"})
       if (count[part]) details += (details.empty() ? "" : "・") + envelopePartLabel(part) + " " + std::to_string(count[part]);
     details = "部位：" + (details.empty() ? std::string("なし") : details);
     std::vector<ObjectId> targets;
@@ -852,10 +1243,17 @@ std::string envelopeInputsJson(const Document& document) {
       j["perimeter_m"] = p.perimeterM;
       j["height_over_ground_mm"] = p.heightOverGround ? json(*p.heightOverGround) : json(nullptr);
       j["earth_floor_given"] = p.earthGiven;
+      j["earth_top_basis"] = p.earthTopBasis;  // docs/lanes/energy3.md
+    } else if (p.part == "foundation_wall") {  // docs/lanes/energy3.md
+      j["length_m"] = p.lengthM;
+      j["height_mm"] = p.heightMm;
+      j["concrete_mm"] = p.concreteMm;
+      j["insulation"] = insulationCell(p);
     } else {
       j["method"] = p.method;
       j["method_given"] = p.methodGiven;
       j["insulation"] = insulationCell(p);
+      if (!p.heightBasis.empty()) j["height_basis"] = p.heightBasis;
     }
     parts.push_back(std::move(j));
   }
@@ -874,6 +1272,12 @@ std::string envelopeInputsJson(const Document& document) {
   return json{{"region", in.region},
               {"north", in.northGiven ? json{{"angle", in.northAngle}, {"source", in.northSource}} : json(nullptr)},
               {"parts", parts},
+              {"foundation", in.foundation.any ? json{{"stem", in.foundation.stem}, {"scope", in.foundation.scope},
+                                                      {"scope_given", in.foundation.scopeGiven},
+                                                      {"stem_top_z", in.foundation.stemTop},
+                                                      {"stem_width_mm", in.foundation.stemWidth},
+                                                      {"insulated", in.foundation.insulated}}
+                                                : json(nullptr)},
               {"floor_areas",
                {{"main_m2", in.floors.mainM2}, {"other_m2", in.floors.otherM2}, {"non_m2", in.floors.nonM2},
                 {"unclassified_m2", in.floors.unclassifiedM2}, {"total_m2", in.floors.totalM2},
@@ -898,13 +1302,14 @@ Result<std::vector<EnvelopeEdit>> envelopeEditsFromJson(const std::string& items
       e.index = static_cast<std::size_t>(i.at("index").get<long long>());
     }
     for (const auto& [key, field] : {std::pair<const char*, std::optional<std::string>*>{"adjacent", &e.adjacent},
-                                     {"method", &e.method}, {"frame", &e.frame}, {"earth_floor", &e.earthFloor}})
+                                     {"method", &e.method}, {"frame", &e.frame}, {"earth_floor", &e.earthFloor},
+                                     {"foundation", &e.foundation}})
       if (i.contains(key)) {
         if (!i.at(key).is_string()) return R::failure(std::string("'") + key + "' is a string");
         *field = i.at(key).get<std::string>();
       }
-    if (!e.adjacent && !e.method && !e.frame && !e.earthFloor)
-      return R::failure("item " + e.id + ": give adjacent, method, frame or earth_floor");
+    if (!e.adjacent && !e.method && !e.frame && !e.earthFloor && !e.foundation)
+      return R::failure("item " + e.id + ": give adjacent, method, frame, earth_floor or foundation");
     out.push_back(std::move(e));
   }
   return out;
@@ -966,6 +1371,12 @@ Status setEnvelopeInputs(Modeler& modeler, const std::vector<EnvelopeEdit>& edit
         return Status::failure("土間床等は yes・no・\"\"（推しに戻す）");
       set("earth_floor", *e.earthFloor);
     }
+    if (e.foundation) {  // docs/lanes/energy3.md
+      if (kind != "foundation_stem") return Status::failure("基礎断熱の範囲は基礎の立上りに入れます: " + e.id);
+      if (!e.foundation->empty() && *e.foundation != "whole" && *e.foundation != "earth")
+        return Status::failure("基礎断熱の範囲は whole（家全体）・earth（土間床等の所だけ）・\"\"（推しに戻す）");
+      set("foundation", *e.foundation);
+    }
   }
   std::vector<std::pair<ObjectId, std::string>> values;
   for (const ObjectId& id : order) values.emplace_back(id, next[id].empty() ? std::string() : next[id].dump());
@@ -980,9 +1391,24 @@ EnvelopeObjectInput envelopeObjectInput(const Document& document, const ObjectId
   in.adjacent = text(e, "adjacent");
   in.method = text(e, "method");
   in.earthFloor = text(e, "earth_floor");
+  in.foundation = text(e, "foundation");
+  if (attr(*o, "kind") == "foundation_stem") {  // docs/lanes/energy3.md
+    std::vector<const Object*> slabs;
+    in.foundationGuess = foundationScopeGuess(document, foundationOf(document, slabs).insulated);
+  }
   const std::string part = envelopePartKindOf(*o);
   if (!part.empty()) {
     in.adjacentGuess = adjacentGuessFor(part);
+    if (part == "floor") {  // docs/lanes/energy3.md: an upper floor in the table is over the outside air
+      std::optional<double> lowestWall;
+      for (const Object& w : document.objects())
+        if (attr(w, "kind") == "wall" && !w.shape.IsNull()) {
+          const Bnd_Box b = document.worldBounds(w);
+          if (!b.IsVoid()) lowestWall = std::min(lowestWall.value_or(1e18), b.CornerMin().Z());
+        }
+      const Bnd_Box b = document.worldBounds(*o);
+      if (!b.IsVoid() && lowestWall && b.CornerMax().Z() > *lowestWall + 600.0) in.adjacentGuess = "outside";
+    }
     EnvelopePart p;
     readInsulation(*o, p);
     in.methodGuess = methodGuessFor(part, p.placement, p.position);

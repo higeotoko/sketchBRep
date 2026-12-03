@@ -21,6 +21,7 @@
 #include "AiBridge.h"
 #include "MainWindow.h"
 #include "sbr/ConstructionGuide.h"
+#include "sbr/ConstructionRoofFit.h"
 
 namespace sbr::app {
 using nlohmann::json;
@@ -52,6 +53,10 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
   // with the grid go to the status bar (the opening is not moved).
   const auto sides = response.at("result").value("added_side_columns", json::array());
   if (!sides.empty()) supports += tr("開口の脇に柱を %1 本足しました。").arg(static_cast<qulonglong>(sides.size()));
+  // Lane frame-roof: which roofs the 小屋組 followed (the whole of it in the tooltip, with the other details).
+  for (const auto& zone : response.at("result").value("roof_fit", json::array()))
+    if (zone.value("status", std::string()) == "fitted")
+      supports += QStringLiteral(" ") + QString::fromStdString(zone.value("text", std::string()));
   proposalLabel_->setText((warnings.empty()
       ? tr("木造架構のプレビュー — 「適用」で確定、「却下」で取り消し")
       : tr("木造架構のプレビュー — 警告 %1 件（カーソルを合わせると詳細）。「適用」／「却下」")
@@ -222,6 +227,34 @@ void MainWindow::showTimberFrameDialog() {
   connect(addThrough, &QPushButton::clicked, &dialog, [=] { addThroughPoint(0, 0); });
   connect(removeThrough, &QPushButton::clicked, &dialog,
           [=] { throughPoints->removeRow(throughPoints->currentRow()); });
+  // Lane frame-roof (C2-5): the 小屋組 follows the roofs drawn in the model (on by default), and what is there now
+  // is said under it. The input is roof_fit (auto | off), the same the AI gives generate_frame.
+  auto* roofFit = new QCheckBox(tr("屋根に合わせる（モデルに描いた屋根の形で、小屋組を作る）"), settings);
+  roofFit->setObjectName(QStringLiteral("timberRoofFit"));
+  roofFit->setChecked(initial.value("roof_fit", std::string("auto")) != "off");
+  roofFit->setToolTip(tr("屋根ツールで描いた屋根（切妻・寄棟・片流れ、L 字の谷、上の階で切った下屋）が架構の上にある所は、"
+                         "垂木・母屋・棟木・隅木・谷木・小屋束を、その屋根の面に合わせて作ります。屋根は動かしません。"
+                         "屋根が無い所は、下の「屋根」の形（下屋は片流れの概略形）で作ります。"));
+  form->addRow(roofFit);
+  auto* roofFitNote = new QLabel(settings);
+  roofFitNote->setObjectName(QStringLiteral("timberRoofFitNote"));
+  roofFitNote->setWordWrap(true);
+  {
+    QStringList names;
+    for (const auto& r : construction::roofsToFit(modeler_.document(), gp_Trsf()))
+      names << tr("「%1」（%2）").arg(QString::fromStdString(r.name),
+                                     r.kind == "hip" ? tr("寄棟") : r.kind == "shed" ? tr("片流れ") : tr("切妻"));
+    const QString found = names.isEmpty()
+        ? tr("モデルに屋根がまだありません。下の「屋根」の形で作ります（屋根を描いてから作り直すと、屋根に合わせます）。")
+        : tr("モデルの屋根 %1 つ：%2。架構の上にある屋根に合わせます（下の「屋根」は、屋根が無い所の形です）。")
+              .arg(names.size()).arg(names.join(QStringLiteral("、")));
+    const auto tell = [=] {
+      roofFitNote->setText(roofFit->isChecked() ? found : tr("屋根には合わせません。下の「屋根」の形で作ります（下屋は片流れの概略形）。"));
+    };
+    QObject::connect(roofFit, &QCheckBox::toggled, roofFitNote, tell);
+    tell();
+  }
+  form->addRow(roofFitNote);
   auto* roof = new QComboBox;
   roof->setObjectName(QStringLiteral("timberRoof"));
   roof->addItem(tr("切妻"), "gable");
@@ -366,7 +399,7 @@ void MainWindow::showTimberFrameDialog() {
   notchLayout->addWidget(notchY);
   notchLayout->addWidget(new QLabel(tr("マス"), notchRow));
   notchRow->setToolTip(tr("L 字の欠く隅と、欠く大きさ（通り芯のマスの数）。2階の範囲を指定しない時は、1階の中の一番大きい"
-                          "長方形が2階になります。下屋の屋根は区域ごとの片流れの概略形です"));
+                          "長方形が2階になります。下屋の小屋組は、屋根を描いてあればその形に合わせます（無ければ区域ごとの片流れの概略形）"));
   form->addRow(tr("欠く隅と大きさ"), notchRow);
   auto syncShape = [=] { notchRow->setEnabled(shape->currentData().toString() == QStringLiteral("l")); };
   QObject::connect(shape, qOverload<int>(&QComboBox::currentIndexChanged), notchRow, syncShape);
@@ -650,6 +683,11 @@ void MainWindow::showTimberFrameDialog() {
   inputs["beam_joint_offset_mm"] = beamOffset->value();  // lane struct3
   inputs["beam_supports"] = beamSupports->isChecked() ? "auto" : "none";
   inputs["opening_side_columns"] = sideColumns->isChecked() ? "auto" : "none";  // lane opening-columns
+  // Lane frame-roof: auto is the default and is not written (on regeneration a given off is taken back to it).
+  if (!roofFit->isChecked())
+    inputs["roof_fit"] = "off";
+  else if (replacing->isChecked())
+    inputs["roof_fit"] = nullptr;
   inputs["columns"] = json::array();
   for (int r = 0; r < columns->rowCount(); ++r)
     inputs["columns"].push_back({qobject_cast<QSpinBox*>(columns->cellWidget(r, 0))->value(),

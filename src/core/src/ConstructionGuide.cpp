@@ -292,6 +292,11 @@ std::string guideMarkdown(const std::string& system, const std::string& override
   out << "\ngenerate_frame {system: timber, recipe: post_beam_2storey, inputs, preview: true} で試し、"
          "返されたrevisionをexpected_revisionにして preview: false で確定します。"
          "画面では木造架構メニューからプレビューし、適用・却下を選べます。\n";
+  // Lane frame-roof (C2-5).
+  out << "\n小屋組は、モデルにある屋根（create_roof：切妻・寄棟・片流れ、L 字の谷、上の階で切った下屋）の形に合わせます"
+         "（inputs.roof_fit: auto が既定、off で切る）。屋根を描いてから架構を作り直すと、垂木・母屋・棟木・隅木"
+         "（hip_rafter）・谷木（valley_rafter）・小屋束が屋根の面に合います。屋根が無い所は入力の形（切妻・片流れ、"
+         "下屋は区域ごとの片流れの概略形）です。結果の roof_fit が、どの屋根に合わせたか・合わせられなかった所を返します。\n";
   out << "\n## 壁量計算\n\n";
   const auto& wall = data.at("wall_tables");
   sourceText(out, wall);

@@ -4,6 +4,7 @@ add_library(sbr_core STATIC
   src/Section.cpp
   src/ConstructionGuide.cpp
   src/ConstructionFrame.cpp
+  src/ConstructionRoofFit.cpp
   src/ConstructionFoundation.cpp
   src/FoundationSupports.cpp
   src/ConstructionCheck.cpp
@@ -42,6 +43,7 @@ add_library(sbr_core STATIC
   src/VentilationCalc.cpp
   src/EnvelopeInputs.cpp  # docs/lanes/energy1.md
   src/EnvelopePerformance.cpp  # docs/lanes/energy2b.md
+  src/EnergyDocuments.cpp  # docs/lanes/energy3.md
   src/DrawingLines.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
   src/DrawingStyle.cpp  # A6-2 (docs/lanes/drawsmall.md)
   src/WorkGrid.cpp  # C9-1 (docs/lanes/ux4.md)
@@ -88,6 +90,7 @@ add_library(sbr_core STATIC
   src/Dxf.cpp
   src/Rhino3dm.cpp
   src/Collada.cpp
+  src/RegionOrdinances.cpp  # docs/lanes/region2.md
   src/Skp.cpp
   src/DrawingLayout.cpp
   src/Drawing.cpp

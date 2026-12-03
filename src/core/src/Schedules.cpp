@@ -14,6 +14,7 @@
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
+#include "sbr/doc/EnergyDocuments.h"  // docs/lanes/energy3.md
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/ArchitectCheck.h"
 #include "sbr/doc/FireSpread.h"
@@ -64,6 +65,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/ConstructionFoundation.h"
+#include "sbr/doc/RegionOrdinances.h"  // docs/lanes/region2.md
 #include "sbr/ConstructionWall.h"
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/ConstructionGuide.h"
@@ -1301,6 +1303,7 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
     }
   }
   addPermitBasementCheck(document, out);  // A4-4 (docs/lanes/basement.md)
+  addBasementDwellingCheck(document, out);  // docs/lanes/region2.md (世田谷区 第9条)
   return out;
 }
 
@@ -1804,7 +1807,7 @@ draw::Table materialTableOf(const Document& document) {
   std::map<std::string, std::size_t> rank;
   for (const char* role : {"sill", "floor_girder", "floor_post", "joist", "floor_sheathing", "through_column", "column",
                            "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "horizontal_brace", "brace",
-                           "roof_post", "purlin", "ridge", "rafter", "lintel", "window_sill"})
+                           "roof_post", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "lintel", "window_sill"})
     rank.emplace(role, rank.size());
   std::stable_sort(order.begin(), order.end(), [&](const auto& a, const auto& b) {
     const auto ra = rank.count(a.first) ? rank.at(a.first) : rank.size();
@@ -1825,6 +1828,8 @@ draw::Table materialTableOf(const Document& document) {
   return t;
 }
 
+}  // namespace
+
 // docs/224: the equipment table (機器表) as the examples of 省エネ drawings carry it: 部位 (kind),
 // 仕様又は使用材料等 (name, model), 性能値, 数, 資料.
 draw::Table equipmentTable(const Document& document) {
@@ -1833,11 +1838,22 @@ draw::Table equipmentTable(const Document& document) {
   t.headers = {"部位", "仕様又は使用材料等", "性能値", "数", "資料"};
   const auto& kinds = Modeler::equipmentKinds();
   const auto items = Modeler::equipmentOf(document);
+  // docs/lanes/energy3.md: 規則第3条 表（は）の機器表は位置と制御方法も示す。The columns come with the 性能基準 (省エネ適判)
+  // or once one is given, so the 仕様基準's sheets stay as they were.
+  const bool placed = envelopeRoute(document) != "spec" ||
+                      std::any_of(items.begin(), items.end(), [](const auto& e) { return !e.location.empty() || !e.control.empty(); });
+  if (placed) t.headers = {"部位", "仕様又は使用材料等", "性能値", "位置", "制御方法", "数", "資料"};
   for (const auto& [key, label] : kinds)
     for (const auto& e : items)
-      if (e.kind == key)
-        t.rows.push_back({label, e.name + (e.model.empty() ? "" : "　型番：" + e.model), e.value.empty() ? "未入力" : e.value,
-                          std::to_string(e.count), e.source});
+      if (e.kind == key) {
+        if (placed)
+          t.rows.push_back({label, e.name + (e.model.empty() ? "" : "　型番：" + e.model), e.value.empty() ? "未入力" : e.value,
+                            e.location.empty() ? equipmentLocationGuess(document, e.kind) : e.location,
+                            e.control.empty() ? "未入力" : e.control, std::to_string(e.count), e.source});
+        else
+          t.rows.push_back({label, e.name + (e.model.empty() ? "" : "　型番：" + e.model), e.value.empty() ? "未入力" : e.value,
+                            std::to_string(e.count), e.source});
+      }
   t.notes = {"入れた機器と資料の一覧です。基準値との照合・一次エネルギー消費量の計算はしていません。"};
   // docs/238: what the 仕様基準 asks of each kind of equipment in the table, as 告示第266号 2 gives it
   // (最終改正 令和6年告示第975号, read 2026-11-21), for the site's region. Only for reference: the kind of
@@ -1917,6 +1933,8 @@ draw::Table equipmentTable(const Document& document) {
   }
   return t;
 }
+
+namespace {  // docs/lanes/energy3.md: equipmentTable above is seen by EnergyDocuments.h
 
 // docs/223: the insulation specification table put beside the insulation drawings, as the examples
 // of 省エネ drawings carry one on the same sheet (部位・仕様又は使用材料等・厚さ・性能値): one row per
@@ -2157,6 +2175,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
   }
   for (PermitCheck& c : envelopeInputChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy1.md
   for (PermitCheck& c : envelopePerformanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy2b.md
+  for (PermitCheck& c : energyDocumentChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy3.md
   out.push_back({"まだ確かめていない事", "未評価",
                  "仕様基準の値（地域ごとの断熱材の熱抵抗・開口部の熱貫流率など）との比較、外皮の性能・一次エネルギー消費量の計算、"
                  "省エネ基準への適合。告示の原文を確かめてから照らします。",
@@ -3066,7 +3085,7 @@ Result<std::vector<HeightDistrictSample>> heightDistrictAt(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
     const std::vector<gp_Pnt>& points, double groundZMm, bool singleNorthRoadConfirmed) {
   using R = Result<std::vector<HeightDistrictSample>>;
-  const auto rule = heightDistrictRule(siteHeightConditions(document).district);
+  const auto rule = siteHeightDistrictRule(document);  // docs/lanes/region2.md: with the relief
   if (!rule) return R::failure(heightDistrictsKnown() + "のいずれかを登録してください");
   if (points.empty()) return R::failure("照合する点を指定してください");
   const double capZ = groundZMm + heightDistrictCapMm(*rule);
@@ -3274,7 +3293,7 @@ HeightPatches statutoryHeightPatches(const Document& document,
 HeightPatches heightDistrictPatches(const Document& document,
                                    const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
                                    double groundZMm, bool singleNorthRoadConfirmed) {
-  const auto rule = heightDistrictRule(siteHeightConditions(document).district);
+  const auto rule = siteHeightDistrictRule(document);  // docs/lanes/region2.md: with the relief
   if (!rule) return HeightPatches::failure(heightDistrictsKnown() + "のいずれかを登録してください");
   const double capZ = groundZMm + heightDistrictCapMm(*rule);
   if (!std::isfinite(capZ)) return HeightPatches::failure("地盤面の高さを確認してください");
@@ -3911,7 +3930,7 @@ std::vector<std::string> combinedHeightBasis(const Document& document, const Hei
     append("高度地区　" + (compact && label != districts.end() ? label->second : districtCode));
   }
   const auto& settings = document.settings();
-  const auto district = study.district ? heightDistrictRule(siteHeightConditions(document).district) : std::nullopt;
+  const auto district = study.district ? siteHeightDistrictRule(document) : std::nullopt;
   if (study.northRiseMm || (district && district->northRiseMm)) {
     if (settings.siteNorth) append("真北 +Y 時計回り " + value(settings.siteNorth->angle) + " 度");
     if (settings.siteBoundary && settings.siteBoundary->road)
@@ -4314,8 +4333,10 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
       details += "\n出典　" + (source.citation.empty() ? source.title : source.citation);
       if (districtRegion->heightDistrictNorthRoad == "opposite_side") details += "\n北側が道路の時は、道路の反対側の境界線から測ります";
       if (!districtRegion->heightDistrictNote.empty()) details += "\n" + districtRegion->heightDistrictNote;
+      if (const std::string relief = heightDistrictReliefText(document); !relief.empty()) details += "\n" + relief;  // docs/lanes/region2.md
       out.push_back({districtRegion->name + "の" + districtRegion->heightDistrictLabel, "基準値", std::move(details), {}});
     }
+    addMinimumHeightCheck(document, out);  // docs/lanes/region2.md
   }
   // docs/369: a frame's own ground level too ("木造架構 1 GL"), as everywhere else (isGroundLevelName).
   const FloorLevel* gl = nullptr;
@@ -4812,6 +4833,7 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
   if (!geometry) {
     for (const char* item : {"道路・接道", "接地外周・高さ", "用途地域の区分"})
       out.push_back({item, "敷地境界待ち", "敷地境界を登録すると入力できます。", {}});
+    for (PermitCheck& c : siteOrdinanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/region2.md
     out.push_back(regionCheck(document));          // docs/390: just before the outline row
     out.push_back(projectOutlineCheck(document));  // the last row, as below (the panel reads it)
     return out;
@@ -4869,6 +4891,7 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
     const auto drainage = siteDrainageCheck(document);
     out.push_back({"配置図の排水・擁壁", drainage.state, drainage.details, {}, drainage.attention});
   }
+  for (PermitCheck& c : siteOrdinanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/region2.md
   out.push_back(regionCheck(document));  // docs/390
   out.push_back(projectOutlineCheck(document));
   return out;

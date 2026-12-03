@@ -1,0 +1,235 @@
+// docs/lanes/region2.md: 敷地の条例の条件 — what the person says about the site for the region's rules (the flag lot's
+// passage, a cliff, the corner's cut, the height district's relief and minimum height), each part with the rule in
+// plain words and the row it makes, as the permit workflow shows it. Every change is made at once (one undo step each)
+// and the results below each part follow; the stage rows' buttons open this window at their part.
+#include <cmath>
+
+#include <QComboBox>
+#include <QCoreApplication>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QScrollArea>
+#include <QTimer>
+#include <QVBoxLayout>
+
+#include <nlohmann/json.hpp>
+
+#include "MainWindow.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/Region.h"
+#include "sbr/doc/RegionOrdinances.h"
+#include "sbr/doc/Schedules.h"
+
+namespace sbr::app {
+namespace {
+QString q(const std::string& s) { return QString::fromStdString(s); }
+
+QComboBox* choices(QWidget* parent, const char* name, std::initializer_list<std::pair<QString, QString>> items) {
+  auto* box = new QComboBox(parent);
+  box->setObjectName(QString::fromLatin1(name));
+  for (const auto& [label, value] : items) box->addItem(label, value);
+  return box;
+}
+QDoubleSpinBox* metresBox(QWidget* parent, const char* name, double max) {
+  auto* box = new QDoubleSpinBox(parent);
+  box->setObjectName(QString::fromLatin1(name));
+  box->setRange(0, max);
+  box->setDecimals(2);
+  box->setSingleStep(0.1);
+  box->setSuffix(QStringLiteral(" m"));
+  box->setSpecialValueText(QCoreApplication::translate("SiteOrdinance", "未入力"));
+  box->setKeyboardTracking(false);
+  return box;
+}
+QLabel* resultLabel(QWidget* parent, const char* name) {
+  auto* label = new QLabel(parent);
+  label->setObjectName(QString::fromLatin1(name));
+  label->setWordWrap(true);
+  label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  label->setStyleSheet(QStringLiteral("QLabel { background: palette(alternate-base); padding: 4px; }"));
+  return label;
+}
+void select(QComboBox* box, const std::string& value) {
+  const int i = box->findData(q(value));
+  box->setCurrentIndex(i < 0 ? 0 : i);
+}
+}  // namespace
+
+void MainWindow::showSiteOrdinanceDialog(const QString& part) {
+  if (!modeler_.document().settings().siteBoundary) {
+    reportError(tr("先に敷地境界を指定してください"));
+    return;
+  }
+  QDialog dialog(this);
+  dialog.setObjectName(QStringLiteral("siteOrdinanceDialog"));
+  const auto choice = doc::regionChoiceOf(modeler_.document());
+  dialog.setWindowTitle(tr("敷地の条例の条件"));
+  dialog.resize(720, 760);
+  auto* outer = new QVBoxLayout(&dialog);
+  auto* head = new QLabel(&dialog);
+  head->setObjectName(QStringLiteral("siteOrdinanceRegion"));
+  head->setWordWrap(true);
+  head->setText(choice.region ? tr("地域：%1（%2）。この地域の条例の値で照らします。違う時は計画概要の「地域のデータ」で選び直します。")
+                                    .arg(q(choice.region->fullName), q(choice.how))
+                              : tr("地域のデータがありません（地名地番を入れるか、計画概要の「地域のデータ」で選びます）。入れた事は残り、地域が決まると照らします。"));
+  outer->addWidget(head);
+  auto* scroll = new QScrollArea(&dialog);
+  scroll->setWidgetResizable(true);
+  auto* page = new QWidget;
+  auto* layout = new QVBoxLayout(page);
+  scroll->setWidget(page);
+  outer->addWidget(scroll, 1);
+
+  // 路地状敷地
+  auto* flagGroup = new QGroupBox(tr("路地状敷地（旗竿地）"), page);
+  flagGroup->setObjectName(QStringLiteral("siteOrdinanceFlagGroup"));
+  auto* flagForm = new QFormLayout(flagGroup);
+  auto* flag = choices(flagGroup, "siteOrdinanceFlagLot", {{tr("未入力"), {}}, {tr("路地状部分だけで道路に接する"), QStringLiteral("yes")},
+                                                          {tr("路地状敷地ではない"), QStringLiteral("no")}});
+  auto* flagLength = metresBox(flagGroup, "siteOrdinanceFlagLength", 500);
+  auto* flagWidth = metresBox(flagGroup, "siteOrdinanceFlagWidth", 50);
+  auto* flagResult = resultLabel(flagGroup, "siteOrdinanceFlagResult");
+  flagForm->addRow(tr("敷地の形"), flag);
+  flagForm->addRow(tr("路地状部分の長さ"), flagLength);
+  flagForm->addRow(tr("いちばん狭い所の幅員"), flagWidth);
+  flagForm->addRow(flagResult);
+  layout->addWidget(flagGroup);
+
+  // がけ
+  auto* cliffGroup = new QGroupBox(tr("がけ"), page);
+  cliffGroup->setObjectName(QStringLiteral("siteOrdinanceCliffGroup"));
+  auto* cliffForm = new QFormLayout(cliffGroup);
+  auto* cliff = choices(cliffGroup, "siteOrdinanceCliff", {{tr("未入力"), {}}, {tr("がけ（急な斜面・段差）がある"), QStringLiteral("yes")},
+                                                          {tr("がけは無い"), QStringLiteral("no")}});
+  auto* cliffHeight = metresBox(cliffGroup, "siteOrdinanceCliffHeight", 100);
+  auto* cliffDistance = metresBox(cliffGroup, "siteOrdinanceCliffDistance", 500);
+  auto* cliffSide = choices(cliffGroup, "siteOrdinanceCliffSide", {{tr("未入力"), {}}, {tr("建物はがけの上"), QStringLiteral("above")},
+                                                                  {tr("建物はがけの下"), QStringLiteral("below")}});
+  auto* cliffMeasure = choices(cliffGroup, "siteOrdinanceCliffMeasure",
+                               {{tr("未入力"), {}}, {tr("擁壁を設ける"), QStringLiteral("retaining_wall")},
+                                {tr("除く場合に当たる（資料あり）"), QStringLiteral("exempt")}, {tr("何もしない"), QStringLiteral("none")}});
+  auto* cliffResult = resultLabel(cliffGroup, "siteOrdinanceCliffResult");
+  cliffForm->addRow(tr("がけ"), cliff);
+  cliffForm->addRow(tr("がけの高さ"), cliffHeight);
+  cliffForm->addRow(tr("がけの下端から建物まで"), cliffDistance);
+  cliffForm->addRow(tr("建物の位置"), cliffSide);
+  cliffForm->addRow(tr("擁壁など"), cliffMeasure);
+  cliffForm->addRow(cliffResult);
+  layout->addWidget(cliffGroup);
+
+  // 角敷地
+  auto* cornerGroup = new QGroupBox(tr("角敷地の隅切り"), page);
+  cornerGroup->setObjectName(QStringLiteral("siteOrdinanceCornerGroup"));
+  auto* cornerForm = new QFormLayout(cornerGroup);
+  auto* cornerNote = new QLabel(tr("道路の交わる角は、敷地境界と「道路・接道」の道路（2 本目からも）から探します。"), cornerGroup);
+  cornerNote->setWordWrap(true);
+  auto* cornerCut = choices(cornerGroup, "siteOrdinanceCornerCut", {{tr("未入力"), {}}, {tr("隅切りを道路状にする"), QStringLiteral("yes")},
+                                                                   {tr("隅切りを設けない"), QStringLiteral("no")}});
+  auto* cornerResult = resultLabel(cornerGroup, "siteOrdinanceCornerResult");
+  cornerForm->addRow(cornerNote);
+  cornerForm->addRow(tr("隅切り"), cornerCut);
+  cornerForm->addRow(cornerResult);
+  layout->addWidget(cornerGroup);
+
+  // 高度地区の緩和・最低限度
+  auto* heightGroup = new QGroupBox(tr("高度地区の緩和・高さの最低限度"), page);
+  heightGroup->setObjectName(QStringLiteral("siteOrdinanceHeightGroup"));
+  auto* heightForm = new QFormLayout(heightGroup);
+  auto* water = metresBox(heightGroup, "siteOrdinanceNorthWater", 500);
+  auto* higher = metresBox(heightGroup, "siteOrdinanceNorthHigher", 50);
+  auto* minimum = choices(heightGroup, "siteOrdinanceMinimumArea", {{tr("未入力"), {}}, {tr("最低限度の区域にある"), QStringLiteral("yes")},
+                                                                   {tr("区域ではない"), QStringLiteral("no")}});
+  auto* heightResult = resultLabel(heightGroup, "siteOrdinanceHeightResult");
+  heightForm->addRow(tr("北側の水面・線路敷などの幅"), water);
+  heightForm->addRow(tr("北側の隣地の地盤が敷地より高い量"), higher);
+  heightForm->addRow(tr("高さの最低限度の区域"), minimum);
+  heightForm->addRow(heightResult);
+  layout->addWidget(heightGroup);
+
+  auto* sourceForm = new QFormLayout;
+  auto* source = new QLineEdit(page);
+  source->setObjectName(QStringLiteral("siteOrdinanceSource"));
+  source->setPlaceholderText(tr("現況測量図・都市計画図など"));
+  sourceForm->addRow(tr("確認資料"), source);
+  layout->addLayout(sourceForm);
+  layout->addStretch(1);
+  outer->addWidget(new QLabel(tr("変えるとすぐ照らします（1 回ずつ Ctrl+Z で戻せます）。照合の行は確認申請の段階 1・10 に出ます。"), &dialog));
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  outer->addWidget(buttons);
+
+  bool loading = false;
+  const auto rowText = [](const sbr::doc::PermitCheck& c) { return q("【" + c.state + "】" + c.details); };
+  const auto refresh = [&] {
+    loading = true;
+    const doc::Document& document = modeler_.document();
+    const doc::SiteOrdinanceInputs in = doc::siteOrdinanceInputs(document);
+    select(flag, in.flagLot);
+    flagLength->setValue(in.flagLengthMm / 1000);
+    flagWidth->setValue(in.flagWidthMm / 1000);
+    select(cliff, in.cliff);
+    cliffHeight->setValue(in.cliffHeightMm / 1000);
+    cliffDistance->setValue(in.cliffDistanceMm / 1000);
+    select(cliffSide, in.cliffSide);
+    select(cliffMeasure, in.cliffMeasure);
+    select(cornerCut, in.cornerCut);
+    water->setValue(in.northWaterMm / 1000);
+    higher->setValue(in.northGroundHigherMm / 1000);
+    select(minimum, in.minimumHeightArea);
+    if (!source->hasFocus()) source->setText(q(in.source));
+    for (QWidget* w : std::initializer_list<QWidget*>{flagLength, flagWidth}) w->setEnabled(in.flagLot != "no");
+    for (QWidget* w : std::initializer_list<QWidget*>{cliffHeight, cliffDistance, cliffSide, cliffMeasure}) w->setEnabled(in.cliff != "no");
+    for (const auto& c : doc::siteOrdinanceChecks(document)) {
+      if (c.item == doc::kFlagLotItem) flagResult->setText(rowText(c));
+      else if (c.item == doc::kCliffItem) cliffResult->setText(rowText(c));
+      else if (c.item == doc::kCornerItem) cornerResult->setText(rowText(c));
+    }
+    std::vector<doc::PermitCheck> minimumRows;
+    doc::addMinimumHeightCheck(document, minimumRows);
+    QString heightText = q(doc::heightDistrictReliefText(document));
+    for (const auto& c : minimumRows) heightText += (heightText.isEmpty() ? QString() : QStringLiteral("\n")) + rowText(c);
+    if (heightText.isEmpty())
+      heightText = tr("この敷地の高度地区（高さ制限の条件）には、地域のデータに緩和・最低限度がありません。");
+    heightResult->setText(heightText);
+    loading = false;
+  };
+  const auto apply = [&](const nlohmann::json& patch) {
+    if (loading) return;
+    if (report(doc::setSiteOrdinance(modeler_, patch.dump()))) refreshPanels();
+    QTimer::singleShot(0, &dialog, [&] { refresh(); });
+  };
+  const auto data = [](QComboBox* box) { return box->currentData().toString().toStdString(); };
+  const auto mm = [](QDoubleSpinBox* box) { return std::round(box->value() * 1000); };
+  connect(flag, &QComboBox::currentIndexChanged, &dialog, [&] { apply({{"flag_lot", {{"is", data(flag)}}}}); });
+  connect(flagLength, &QDoubleSpinBox::valueChanged, &dialog, [&] { apply({{"flag_lot", {{"length_mm", mm(flagLength)}}}}); });
+  connect(flagWidth, &QDoubleSpinBox::valueChanged, &dialog, [&] { apply({{"flag_lot", {{"width_mm", mm(flagWidth)}}}}); });
+  connect(cliff, &QComboBox::currentIndexChanged, &dialog, [&] { apply({{"cliff", {{"is", data(cliff)}}}}); });
+  connect(cliffHeight, &QDoubleSpinBox::valueChanged, &dialog, [&] { apply({{"cliff", {{"height_mm", mm(cliffHeight)}}}}); });
+  connect(cliffDistance, &QDoubleSpinBox::valueChanged, &dialog, [&] { apply({{"cliff", {{"distance_mm", mm(cliffDistance)}}}}); });
+  connect(cliffSide, &QComboBox::currentIndexChanged, &dialog, [&] { apply({{"cliff", {{"side", data(cliffSide)}}}}); });
+  connect(cliffMeasure, &QComboBox::currentIndexChanged, &dialog, [&] { apply({{"cliff", {{"measure", data(cliffMeasure)}}}}); });
+  connect(cornerCut, &QComboBox::currentIndexChanged, &dialog, [&] { apply({{"corner", {{"cut", data(cornerCut)}}}}); });
+  connect(water, &QDoubleSpinBox::valueChanged, &dialog, [&] { apply({{"height", {{"north_water_mm", mm(water)}}}}); });
+  connect(higher, &QDoubleSpinBox::valueChanged, &dialog, [&] { apply({{"height", {{"north_ground_higher_mm", mm(higher)}}}}); });
+  connect(minimum, &QComboBox::currentIndexChanged, &dialog, [&] { apply({{"height", {{"minimum_area", data(minimum)}}}}); });
+  connect(source, &QLineEdit::editingFinished, &dialog, [&] { apply({{"source", source->text().trimmed().toStdString()}}); });
+  refresh();
+
+  // The part the row asked for: in view and with the focus.
+  QWidget* focus = part == QLatin1String("cliff")    ? static_cast<QWidget*>(cliff)
+                   : part == QLatin1String("corner") ? static_cast<QWidget*>(cornerCut)
+                   : part == QLatin1String("height") ? static_cast<QWidget*>(water)
+                                                     : static_cast<QWidget*>(flag);
+  QTimer::singleShot(0, &dialog, [scroll, focus] {
+    scroll->ensureWidgetVisible(focus);
+    focus->setFocus();
+  });
+  dialog.exec();
+}
+
+}  // namespace sbr::app

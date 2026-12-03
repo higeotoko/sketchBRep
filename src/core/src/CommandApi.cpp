@@ -1,10 +1,12 @@
 #include <ctime>
 #include "sbr/doc/Region.h"
+#include "sbr/doc/RegionOrdinances.h"  // docs/lanes/region2.md
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
+#include "sbr/doc/EnergyDocuments.h"  // docs/lanes/energy3.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
@@ -3253,7 +3255,8 @@ const std::vector<CommandDef>& commands() {
          return json::object();
        }},
       {"set_insulation",
-       "docs/210: the insulation of walls, slabs and roofs 'ids': 'material' (\"\" takes it away), 'thickness_mm', "
+       "docs/210: the insulation of walls, slabs, roofs and (docs/lanes/energy3.md) foundation stems (基礎壁) 'ids': "
+       "'material' (\"\" takes it away), 'thickness_mm', "
        "'conductivity' (λ, W/(m·K)) and / or 'resistance' (R, m²·K/W), 'placement' (fill 充填 / outside 外張り / inside), "
        "'source' (catalogue, specification). Ceilings: 'position' ceiling (天井断熱, a layer on the board) or beam_top (桁上断熱, "
        "on the 桁: 外張断熱, placement outside). One undo step. Not compared with any standard.",
@@ -3458,7 +3461,7 @@ const std::vector<CommandDef>& commands() {
          const double groundZ = number(a, "ground_z_mm");
          const auto samples = must(doc::heightDistrictAt(
              document, confirmedNeighborEdges(a), positions, groundZ, a.value("single_north_road_confirmed", false)));
-         const auto rule = doc::heightDistrictRule(district);
+         const auto rule = doc::siteHeightDistrictRule(document);  // docs/lanes/region2.md: the slant as relieved
          auto rows = json::array();
          for (std::size_t i = 0; i < samples.size(); ++i) {
            const auto& sample = samples[i];
@@ -3809,11 +3812,14 @@ const std::vector<CommandDef>& commands() {
        "separator_zero / none: not part of the envelope) and 'method' (工法・断熱の位置: wall pillar; floor floor_beam_joist, "
        "sleeper_joist, sleeper_between, rigid, flush_joist; ceiling beam; roof rafter; any part outside 外張断熱 or other); for "
        "an opening, the wall's id with 'index' (1-based) and 'frame' (wood_resin / composite / metal); for a room "
-       "'earth_floor' (yes / no: 土間床等). \"\" puts a value back to the guess. The insulation itself is set_insulation, the "
+       "'earth_floor' (yes / no: 土間床等); docs/lanes/energy3.md: for a foundation's stem (envelope_inputs.foundation.stem) "
+       "'foundation' (whole 基礎断熱: the lowest floor is inside and its rooms are earth floors / earth 土間床等の所だけ). "
+       "\"\" puts a value back to the guess. The insulation itself is set_insulation (a stem's too: the 基礎壁), the "
        "openings' U and η set_opening_performance, the rooms' kinds set_room_finish kind. Read back with envelope_inputs.",
        SCHEMA({"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
                    "id": {"type": "string"}, "index": {"type": "integer"}, "adjacent": {"type": "string"},
-                   "method": {"type": "string"}, "frame": {"type": "string"}, "earth_floor": {"type": "string"}},
+                   "method": {"type": "string"}, "frame": {"type": "string"}, "earth_floor": {"type": "string"},
+                   "foundation": {"type": "string"}},
                    "required": ["id"]}}},
                "required": ["items"]}),
        [](doc::Modeler& m, const json& a) {
@@ -4390,6 +4396,22 @@ const std::vector<CommandDef>& commands() {
          if (study.zonesUnused) out["zones_unused"] = true;
          return out;
        }},
+      {"energy_document_review",  // docs/lanes/energy3.md (A3-2 段4)
+       "Read only (A3-2 段4): the 省エネ適判's documents (建築物省エネ法施行規則 第3条第1項の表 （い）項, and （は）項 機器表 for a "
+       "dwelling) held up against the drawing set made now and the model. 'rows' [{group, document 図書, matter 明示すべき事項 "
+       "(the rule's words), state (shown 明示あり / missing 抜け / check 要確認 / outside アプリ外 / if_used 該当時), state_label, "
+       "where (sheets, or the 機器表's 位置 under 第3条第2項), fix (what to give, in words), screen, command (the command "
+       "that gives it), targets}], counts shown / missing / to_check, 'required' (false for 仕様基準: no 適判, 規則第2条第1号イ). "
+       "Names and inputs matched only: the 判定機関 decides. Nothing is sent anywhere.",
+       SCHEMA({"type": "object", "properties": {"scale": {"type": "number"}}}),
+       [](doc::Modeler& m, const json& a) {
+         doc::DrawingSetSpec setSpec;
+         setSpec.scale = numberOr(a, "scale", 100.0);
+         const auto set = doc::drawingSet(m.document(), setSpec);
+         json out = json::parse(doc::energyDocumentReviewJson(doc::energyDocumentReview(m.document(), set ? &*set : nullptr)));
+         if (!set) out["drawing_set_error"] = set.error();
+         return out;
+       }},
       {"permit_intake_review",
        "docs/286: the Yokohama intake forms held up against the model. 'rows': each 図書の種類 of 様式1-2 "
        "(意匠・設備受付チェックシート, section 4) and 様式2 (構造受付チェックシート, table 2/3) with form, group "
@@ -4477,11 +4499,16 @@ const std::vector<CommandDef>& commands() {
        "replaced; [] takes all away): 'items' [{kind: heating_cooling | ventilation | hot_water | lighting | solar | "
        "other, name (required), model, value (性能値 as the catalogue writes it, e.g. \"エネルギー消費効率区分（い）\", "
        "\"JIS効率 3.8\"), count (default 1), source}]. Only what the person said: never guess a maker, model or value. "
-       "One undo step. list_equipment reads them; drawn as the 機器表 on the insulation sheets.",
+       "One undo step. list_equipment reads them; drawn as the 機器表 on the insulation sheets. docs/lanes/energy3.md "
+       "(規則第3条 表（は）, 省エネ適判の機器表): 'location' 位置 (e.g. \"LDK 壁付け\", \"屋外 北側\") and 'control' 制御方法 "
+       "(e.g. \"リモコン（温度・時間）\", \"人感センサー\", \"24時間連続運転\"); kinds solar_hot_water 太陽熱給湯 and "
+       "water_saving 節湯器具 (種別・位置・数). energy_document_review shows what the 適判 documents still lack.",
        SCHEMA({"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
-                   "kind": {"enum": ["heating_cooling", "ventilation", "hot_water", "lighting", "solar", "other"]},
+                   "kind": {"enum": ["heating_cooling", "ventilation", "hot_water", "lighting", "solar", "other",
+                                     "solar_hot_water", "water_saving"]},
                    "name": {"type": "string"}, "model": {"type": "string"}, "value": {"type": "string"},
-                   "count": {"type": "integer"}, "source": {"type": "string"}}, "required": ["kind", "name"]}}},
+                   "count": {"type": "integer"}, "source": {"type": "string"}, "location": {"type": "string"},
+                   "control": {"type": "string"}}, "required": ["kind", "name"]}}},
                "required": ["items"]}),
        [](doc::Modeler& m, const json& a) {
          std::vector<doc::Modeler::EquipmentItem> items;
@@ -4493,6 +4520,8 @@ const std::vector<CommandDef>& commands() {
            e.value = j.value("value", std::string());
            e.source = j.value("source", std::string());
            e.count = j.value("count", 1);
+           e.location = j.value("location", std::string());  // docs/lanes/energy3.md
+           e.control = j.value("control", std::string());
            items.push_back(std::move(e));
          }
          must(m.setEquipment(items));
@@ -4561,7 +4590,7 @@ const std::vector<CommandDef>& commands() {
            for (const auto& [key, text] : doc::Modeler::equipmentKinds())
              if (key == e.kind) label = text;
            out.push_back({{"kind", e.kind}, {"label", label}, {"name", e.name}, {"model", e.model}, {"value", e.value},
-                          {"count", e.count}, {"source", e.source}});
+                          {"count", e.count}, {"source", e.source}, {"location", e.location}, {"control", e.control}});
          }
          return json{{"items", std::move(out)}};
        }},
@@ -5113,6 +5142,40 @@ const std::vector<CommandDef>& commands() {
          must(m.setProjectOutline({{"region", id == "auto" ? std::string() : id}}));
          return siteRegionJson(m.document());
        }},
+      // docs/lanes/region2.md: the region's rules on the site's shape and place, as stage 1 (and 3, 10) show them.
+      {"site_ordinance",
+       "docs/lanes/region2.md: the region's rules that need the site's shape or address, checked as the permit rows show "
+       "them: 'rows' (item, state, details, targets: 路地状敷地の幅員, がけと擁壁, 角敷地の隅切り, 防火の区域（法22条区域・新たな"
+       "防火規制）, and when they apply 地階の住戸の居室 and 高さの最低限度), 'inputs' (what set_site_ordinance keeps), "
+       "'building_ordinance' (the region's values used: flag_lot rows, cliff, corner_cut), 'corners' (where two roads meet: "
+       "angle_deg, road_widths_mm, needs_cut, cut triangle, building_inside), 'address_chome' (town, chome read from the "
+       "地名地番) and 'height_relief' (the height district's relief in words). Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::siteOrdinanceJson(m.document())); }},
+      {"set_site_ordinance",
+       "docs/lanes/region2.md: what the person says about the site for the region's rules (one undo step; sections given "
+       "are merged, keys left out stay, a number 0 or null clears it, \"\" clears a choice): 'flag_lot' {is yes/no, "
+       "length_mm, width_mm (the passage's narrowest)}, 'cliff' {is yes/no, height_mm, distance_mm (from the cliff's foot "
+       "to the building), side above/below, measure retaining_wall/exempt/none}, 'corner' {cut yes/no: the corner's cut "
+       "is made road-like}, 'height' {north_water_mm (water or railway north), north_ground_higher_mm (the ground north "
+       "is higher by), minimum_area yes/no (in the minimum height's area)}, 'source' (what it was read from). Only on the "
+       "person's word. Answers as site_ordinance does.",
+       SCHEMA({"type": "object", "properties": {
+               "flag_lot": {"type": "object", "properties": {"is": {"type": "string", "enum": ["", "yes", "no"]},
+                            "length_mm": {"type": ["number", "null"]}, "width_mm": {"type": ["number", "null"]}}},
+               "cliff": {"type": "object", "properties": {"is": {"type": "string", "enum": ["", "yes", "no"]},
+                         "height_mm": {"type": ["number", "null"]}, "distance_mm": {"type": ["number", "null"]},
+                         "side": {"type": "string", "enum": ["", "above", "below"]},
+                         "measure": {"type": "string", "enum": ["", "retaining_wall", "exempt", "none"]}}},
+               "corner": {"type": "object", "properties": {"cut": {"type": "string", "enum": ["", "yes", "no"]}}},
+               "height": {"type": "object", "properties": {"north_water_mm": {"type": ["number", "null"]},
+                          "north_ground_higher_mm": {"type": ["number", "null"]},
+                          "minimum_area": {"type": "string", "enum": ["", "yes", "no"]}}},
+               "source": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         must(doc::setSiteOrdinance(m, a.dump()));
+         return json::parse(doc::siteOrdinanceJson(m.document()));
+       }},
       {"confirm_permit_stage",
        "docs/212: a person's mark that a permit workflow stage (1-12) was looked at. It keeps a fingerprint of the "
        "stage's rows now; when the model changes them, permit_checks shows the stage as 要再確認 with the rows that "
@@ -5383,6 +5446,7 @@ const std::vector<CommandDef>& commands() {
        "first_floor_system/second_floor_system:joist|joistless,floor_zones:[{storey, x:[i,j],y:[i,j],system}], "
        "floor_openings:[{storey:2,x:[2,4],y:[1,3]}] omits flooring/joists/beams inside grid-aligned apertures "
        "and adds missing boundary beams. Columns stay; support/joints/finished clear size unassessed. "
+       "roof_fit:auto|off (auto, the default: where a roof made by create_roof stands over the frame (切妻・寄棟・片流れ, an L with its valley, a lean-to cut by the upper storey) the rafters, purlins, ridges, 隅木 (hip_rafter), 谷木 (valley_rafter) and posts follow its planes, the 桁 stay on the frame's levels; draw the roofs, then make the frame again. The result's roof_fit lists per zone (main, lower) the status fitted|same|no_roof|off, the roofs followed with their member counts and areas, and a text; what does not fit (a roof bearing at another height, bays with no roof) is in warnings), "
        "through_columns:perimeter|corners|[[i,j]] (which second-floor outline columns are 通し柱; the others are 管柱 and the 胴差 runs over them; a corner left out warns, 令43条5項), "
        "beam_joint_offset_mm:150 (beam joints past a support), beam_supports:auto|none (auto: a long floor/roof beam with nowhere to be joined within stock_length gets a column on a sill / on a held beam, or a 受け梁 over a door; listed in added_supports), stock_length, sill_joint_offset_mm, "
        "opening_hosts:[id] (omit_columns_in_openings:true then leaves out the columns standing in those openings, docs/343),"
@@ -6814,10 +6878,12 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
       "site_info", "fire_spread_conditions", "list_devices", "get_section",
       "site_region",  // docs/lanes/region-layers.md
+      "site_ordinance",  // docs/lanes/region2.md
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
       "road_zones", "shadow_regulation",  // docs/lanes/height2.md
-      "envelope_performance"};  // docs/lanes/energy2b.md
+      "envelope_performance",  // docs/lanes/energy2b.md
+      "energy_document_review"};  // docs/lanes/energy3.md
   if (reads.count(name)) return E::Read;
   if (isFileCommand(name)) return E::ExternalIo;
   return E::ModelWrite;
@@ -6900,6 +6966,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_fire_envelope", "fire_envelope"}, {"set_fire_compartment_boundary", "fire_compartment_review"},
       {"set_fire_compartment_equipment", "fire_compartment_review"}, {"set_wall_calculation", "check_wall_quantity"},
       {"set_construction_overrides", "get_construction_guide"},
+      {"set_site_ordinance", "site_ordinance"},  // docs/lanes/region2.md
       // drawings
       {"set_drawing_pen", "set_drawing_pen"}, {"set_detail_drawings", "detail_drawings"},
       {"set_label_position", "drawing_labels"},

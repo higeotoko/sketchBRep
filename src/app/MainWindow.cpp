@@ -1543,6 +1543,9 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("fireSpreadReviewAction"));
   site->addAction(tr("高さ制限の条件..."), this, &MainWindow::showSiteHeightConditionsDialog)
       ->setObjectName(QStringLiteral("siteHeightConditionsAction"));
+  // docs/lanes/region2.md: the region's rules on the site (路地状・がけ・角敷地・高度地区の緩和).
+  site->addAction(tr("敷地の条例の条件..."), this, [this] { showSiteOrdinanceDialog(); })
+      ->setObjectName(QStringLiteral("siteOrdinanceAction"));
   // docs/214: the project's items that are not in the model, for the project outline.
   site->addAction(tr("確認申請のWord様式..."), this, [this] {
     showPermitForms(modeler_.document(), this, [this] { showProjectOutlineDialog(); });
@@ -1555,6 +1558,8 @@ void MainWindow::buildMenus() {
   site->addAction(tr("省エネの適用ルート・地域..."), this, &MainWindow::showEnergyRouteDialog)
       ->setObjectName(QStringLiteral("energyRouteAction"));
   // docs/226: the equipment for the energy documents (docs/224).
+  site->addAction(tr("省エネ適判の図書の照合..."), this, &MainWindow::showEnergyDocumentReview)
+      ->setObjectName(QStringLiteral("energyDocumentsAction"));  // docs/lanes/energy3.md
   site->addAction(tr("設備の機器..."), this, &MainWindow::showEquipmentDialog)
       ->setObjectName(QStringLiteral("equipmentAction"));
   // docs/lanes/energy1.md (A3-2 段1): the envelope's input table (the values for the national web programs).
@@ -3126,6 +3131,7 @@ void MainWindow::buildAiBridge() {
         {"energy_route", [this] { showEnergyRouteDialog(); }},
         {"vicinity_map", [this] { showVicinityMapDialog(); }},
         {"equipment", [this] { showEquipmentDialog(); }},
+        {"energy_documents", [this] { showEnergyDocumentReview(); }},  // docs/lanes/energy3.md
         {"insulation", [this] { showInsulationDialog(); }},
         {"schedules", [this] { showSchedulesDialog(); }},
         {"rooms", [this] { showRoomsDialog(); }},
@@ -3133,6 +3139,7 @@ void MainWindow::buildAiBridge() {
         {"site_road", [this] { showSiteRoadDialog(); }},
         {"site_drainage", [this] { showSiteDrainageDialog(); }},
         {"site_height_conditions", [this] { showSiteHeightConditionsDialog(); }},
+        {"site_ordinance", [this, a] { showSiteOrdinanceDialog(QString::fromStdString(a.value("part", std::string()))); }},
         {"road_zones", [this] { showRoadZonesDialog(); }},          // docs/lanes/height2.md
         {"shadow_conditions", [this] { showShadowConditionsDialog(); }},  // docs/lanes/height2.md
         {"site_ground", [this] { showSiteGroundDialog(); }},
@@ -3557,6 +3564,7 @@ void MainWindow::buildAiBridge() {
     // preview reports and the commit records (review B).
     const json& changes = tried["result"]["changes"];
     json warnings = json::array(), supports = json::array(), sideColumns = json::array(), alignment = json::array();
+    json roofFit = json::array();  // lane frame-roof (generate_frame): what each roof zone followed
     for (const auto& step : tried["result"].value("results", json::array())) {
       const auto result = step.value("result", json::object());
       if (result.is_object() && result.contains("warnings") && result["warnings"].is_array())
@@ -3569,6 +3577,8 @@ void MainWindow::buildAiBridge() {
         for (const auto& s : result["added_side_columns"]) sideColumns.push_back(s);
       if (result.is_object() && result.contains("opening_alignment") && result["opening_alignment"].is_array())
         for (const auto& s : result["opening_alignment"]) alignment.push_back(s);
+      if (result.is_object() && result.contains("roof_fit") && result["roof_fit"].is_array())
+        for (const auto& s : result["roof_fit"]) roofFit.push_back(s);
     }
     BRep_Builder builder;
     TopoDS_Compound ghost, removedGhost;
@@ -3619,6 +3629,7 @@ void MainWindow::buildAiBridge() {
                           QString::fromStdString(s.value("opening", std::string())))
                      .arg(s.value("index", 0));
     for (const auto& s : alignment) details << tr("揃える案: %1").arg(QString::fromStdString(s.value("text", std::string())));
+    for (const auto& s : roofFit) details << tr("屋根: %1").arg(QString::fromStdString(s.value("text", std::string())));
     proposalLabel_->setToolTip(details.join(QStringLiteral("\n")));
     proposalBar_->show();
     setStatus(tr("AI の提案を表示しています（青: 追加・変更、赤: 削除）。「適用」か「却下」を選んでください"));
@@ -3631,7 +3642,8 @@ void MainWindow::buildAiBridge() {
                 {"warnings", warnings},
                 {"added_supports", supports},
                 {"added_side_columns", sideColumns},
-                {"opening_alignment", alignment}}
+                {"opening_alignment", alignment},
+                {"roof_fit", roofFit}}
         .dump();
   };
   handlers["proposal_status"] = [this](const std::string&) {
@@ -8459,10 +8471,12 @@ void MainWindow::showPermitWorkflow() {
       case Action::Ground: showSiteGroundDialog(); break;
       case Action::SiteDrainage: showSiteDrainageDialog(); break;  // docs/369
       case Action::Basement: showBasementDialog(); refreshPanels(); break;  // A4-4
+      case Action::SiteOrdinance: showSiteOrdinanceDialog(target); refreshPanels(); break;  // docs/lanes/region2.md
       case Action::RoadZones: showRoadZonesDialog(); refreshPanels(); break;  // docs/lanes/height2.md
       case Action::ShadowConditions: showShadowConditionsDialog(); refreshPanels(); break;  // docs/lanes/height2.md
       case Action::VentilationCalc: showVentilationCalcDialog(target.toStdString()); break;  // A2-6 (docs/lanes/vent3.md)
       case Action::EnvelopeTable: showScheduleTab(target.toInt()); refreshPanels(); break;  // docs/lanes/energy1.md
+      case Action::EnergyDocuments: showEnergyDocumentReview(); refreshPanels(); break;  // docs/lanes/energy3.md
       case Action::GoToStage: break;  // docs/371: the panel shows the stage itself
       case Action::Preview: trigger("showSitePlanAction"); break;
       case Action::Rooms: showRoomsDialog(); break;
@@ -10392,12 +10406,18 @@ void MainWindow::showEquipmentDialog() {
   dialog.setWindowTitle(tr("設備の機器"));
   auto* layout = new QVBoxLayout(&dialog);
   auto* note = new QLabel(tr("機器表（断熱範囲図の紙）と、申請図の工程 9 に出ます。性能値はカタログの書き方のまま 1 行で。"
-                             "基準値との照合・一次エネルギー消費量の計算はしていません。名前の無い行は入れません。"));
+                             "基準値との照合・一次エネルギー消費量の計算はしていません。名前の無い行は入れません。"
+                             "省エネ適判（性能基準）の機器表は、位置と制御方法も要ります（規則第3条 表（は））。"));
   note->setWordWrap(true);
   layout->addWidget(note);
-  auto* table = new QTableWidget(0, 6);
+  auto* table = new QTableWidget(0, 8);
   table->setObjectName(QStringLiteral("equipmentTable"));
-  table->setHorizontalHeaderLabels({tr("種類"), tr("名前"), tr("型番"), tr("性能値"), tr("台数"), tr("資料")});
+  // docs/lanes/energy3.md: 位置・制御方法 after the columns there were (their numbers stay).
+  table->setHorizontalHeaderLabels({tr("種類"), tr("名前"), tr("型番"), tr("性能値"), tr("台数"), tr("資料"), tr("位置"), tr("制御方法")});
+  if (QTableWidgetItem* h = table->horizontalHeaderItem(6))
+    h->setToolTip(tr("置き場（例：LDK 壁付け、屋外 北側）。空なら平面図の機器の記号から"));
+  if (QTableWidgetItem* h = table->horizontalHeaderItem(7))
+    h->setToolTip(tr("例：リモコン（温度・時間）、人感センサー、24時間連続運転"));
   table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
   table->horizontalHeader()->setStretchLastSection(true);
   const auto addRow = [table](const doc::Modeler::EquipmentItem& e) {
@@ -10416,6 +10436,8 @@ void MainWindow::showEquipmentDialog() {
     count->setValue(e.count);
     table->setCellWidget(row, 4, count);
     table->setItem(row, 5, new QTableWidgetItem(QString::fromStdString(e.source)));
+    table->setItem(row, 6, new QTableWidgetItem(QString::fromStdString(e.location)));
+    table->setItem(row, 7, new QTableWidgetItem(QString::fromStdString(e.control)));
   };
   for (const auto& e : doc::Modeler::equipmentOf(modeler_.document())) addRow(e);
   if (table->rowCount() == 0)  // the four kinds the energy documents ask for, to fill in
@@ -10428,8 +10450,8 @@ void MainWindow::showEquipmentDialog() {
   // docs/246: the name, model and value columns wide enough to read (empty rows made them a few
   // pixels wide: the AI's look at the window found "ル..."); by the font, so it holds at 175 %.
   const int zenkaku = table->fontMetrics().horizontalAdvance(QChar(0x3042));
-  const int least[] = {0, 12, 8, 12, 0};
-  for (int column = 1; column <= 3; ++column)
+  const int least[] = {0, 12, 8, 12, 0, 0, 10, 10};
+  for (int column : {1, 2, 3, 6, 7})
     table->setColumnWidth(column, std::max(table->columnWidth(column), least[column] * zenkaku));
   layout->addWidget(table);
   auto* rowButtons = new QHBoxLayout;
@@ -10453,7 +10475,7 @@ void MainWindow::showEquipmentDialog() {
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-  dialog.resize(std::max(820, 62 * zenkaku), 360);
+  dialog.resize(std::max(980, 82 * zenkaku), 360);
   if (dialog.exec() != QDialog::Accepted) return;
   std::vector<doc::Modeler::EquipmentItem> items;
   const auto text = [table](int row, int column) {
@@ -10469,6 +10491,8 @@ void MainWindow::showEquipmentDialog() {
     e.value = text(row, 3);
     if (const auto* count = qobject_cast<QSpinBox*>(table->cellWidget(row, 4))) e.count = count->value();
     e.source = text(row, 5);
+    e.location = text(row, 6);  // docs/lanes/energy3.md
+    e.control = text(row, 7);
     items.push_back(std::move(e));
   }
   if (report(modeler_.setEquipment(items)))
@@ -10485,11 +10509,12 @@ void MainWindow::showInsulationDialog() {
     if (!o) continue;
     const auto kind = o->attributes.find("kind");
     if (kind != o->attributes.end() &&
-        (kind->second == "wall" || kind->second == "slab" || kind->second == "roof" || kind->second == "ceiling"))  // docs/236
+        (kind->second == "wall" || kind->second == "slab" || kind->second == "roof" || kind->second == "ceiling" ||
+         kind->second == "foundation_stem"))  // docs/236; docs/lanes/energy3.md: 基礎の立上り
       ids.push_back(id);
   }
   if (ids.empty()) {
-    reportError(tr("断熱を入れる壁・床・屋根・天井を選んでください"));
+    reportError(tr("断熱を入れる壁・床・屋根・天井・基礎の立上りを選んでください"));
     return;
   }
   nlohmann::json now = nlohmann::json::object();

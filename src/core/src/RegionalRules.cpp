@@ -19,6 +19,8 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Region.h"
 
+#include <nlohmann/json.hpp>
+
 namespace sbr::doc {
 namespace {
 
@@ -506,6 +508,16 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
           why += (why.empty() ? "" : "、") + std::string("壁付けで天井から下へ ") + metres(drop) + " m（" + metres(belowMinMm) + "〜" +
                  metres(belowMaxMm) + " m）";
       }
+      // docs/lanes/region2.md (東京都 規則第11条の8第3号ロ): on a wall in a room over the region's area, a smoke one.
+      if (local && a.info.kind == "heat_detector" && in && region->raw.count("home_fire_alarms")) {
+        const nlohmann::json own = nlohmann::json::parse(region->raw.at("home_fire_alarms"), nullptr, false);
+        const nlohmann::json pos = own.is_object() ? own.value("position", nlohmann::json::object()) : nlohmann::json::object();
+        const double limit = pos.value("wall_room_over_m2_smoke", 0.0);
+        const double area = (in->info.innerKnown ? in->info.innerArea : in->info.centreArea) / 1e6;
+        if (limit > 0 && area > limit + 1e-9)
+          why += (why.empty() ? "" : "、") + std::string("壁付けの熱式ですが、") + label(*in) + " は " + metres(area * 1000) + " ㎡（" +
+                 std::to_string(static_cast<int>(limit)) + " ㎡ を超える室の壁付けは煙式。" + layer + "　" + pos.value("wall_room_article", std::string()) + "）";
+      }
     } else if (!why.empty()) {
       mountMissing = true;
     }
@@ -605,6 +617,19 @@ BasementOrdinance basementOrdinance(const Document& document) {
   }
   const RegionBasementGround& g = region->basementGround;
   const std::string law = g.source.citation.empty() ? g.source.title : g.source.citation;
+  // docs/lanes/region2.md: the region's own words (横浜市: 第4項第1号・第2項) and conditions (世田谷区: only over a 3 m
+  // difference, only with the use in a basement), read from the data.
+  const nlohmann::json own = region->raw.count("basement_ground")
+                                 ? nlohmann::json::parse(region->raw.at("basement_ground"), nullptr, false)
+                                 : nlohmann::json();
+  const auto word = [&](const char* key, const char* fallback) {
+    return own.is_object() && own.contains(key) && own.at(key).is_string() ? own.at(key).get<std::string>() : std::string(fallback);
+  };
+  const std::string exemptNote = word("exempt_note", "一戸建ての住宅は対象外");
+  const std::string zoneNote = word("zone_note", "条例の区域");
+  const std::string spanNote = word("span_note", "条例の決まりで当てます");
+  const double overM = own.is_object() ? own.value("applies_when_height_difference_over_m", 0.0) : 0.0;
+  const bool inBasement = own.is_object() && own.value("requires_use_in_basement", false);
   bool usesIt = false;
   for (const std::string& w : g.uses) usesIt = usesIt || has(use, w.c_str());
   const std::string kind = dwellingUseKind(use);
@@ -616,16 +641,36 @@ BasementOrdinance basementOrdinance(const Document& document) {
   }
   if (!usesIt && !similar) {
     out.text = "法52条5項：" + law + "は、共同住宅・長屋・老人ホーム・福祉ホームその他これらに類する用途でない建築物には掛かりません"
-               "（同条第4項第1号。一戸建ての住宅は対象外）。地盤面は法52条4項のまま。";
+               "（" + exemptNote + "）。地盤面は法52条4項のまま。";
     return out;
   }
   const std::string zone = siteHeightConditions(document).zone;
   const bool inZone = std::find(g.zones.begin(), g.zones.end(), zone) != g.zones.end();
   if (!zone.empty() && !inZone) {
-    out.text = "法52条5項：" + law + "の区域（住居系の用途地域と指定のない区域）の外です。ただし建築物が区域にまたがる時は、"
-               "全体が区域とみなされます（同条第2項）。";
+    out.text = "法52条5項：" + law + "の区域（" + zoneNote + "）の外です。ただし建築物が区域にまたがる時は、" + spanNote + "。";
     out.attention = true;
     return out;
+  }
+  // docs/lanes/region2.md (世田谷区 第7条): only a building with the use in a basement and over the difference.
+  if (inBasement || overM > 0) {
+    const AreaTable areas = areaTable(document);
+    bool basement = false;
+    for (const AreaRow& r : areas.rows) basement = basement || (r.enclosedKnown && (r.judgement.basement || r.basement));
+    double low = 0, high = 0;
+    bool known = false;
+    for (const BasementGround& b : areas.grounds.grounds) {
+      if (!known) low = high = b.z;
+      low = std::min(low, b.z), high = std::max(high, b.z), known = true;
+    }
+    if (inBasement && !basement) {
+      out.text = "法52条5項：" + law + "は、" + use + "の部分を地階に持つ建築物（斜面地建築物）に掛かります。地階が無いので掛かりません。地盤面は法52条4項のまま。";
+      return out;
+    }
+    if (overM > 0 && known && areas.grounds.zoned && high - low <= overM * 1000 + 1e-6) {
+      out.text = "法52条5項：" + law + "は、周囲の地面と接する位置の高低差が " + metres(overM * 1000) + " m を超える建築物に掛かります。地盤面の区分の高低差 " +
+                 metres(high - low) + " m なので掛かりません（令2条2項のまま）。";
+      return out;
+    }
   }
   out.applies = true;
   out.attention = true;

@@ -38,6 +38,7 @@ add_executable(sbr_core_tests
   test_frame_opening_side_columns.cpp  # A1-11 (docs/lanes/opening-columns.md)
   test_frame_through_columns.cpp
   test_frame_lshape.cpp
+  test_frame_roof_fit.cpp
   test_foundation.cpp
   test_foundation_supports.cpp
   test_foundation_pads.cpp
@@ -95,12 +96,14 @@ add_executable(sbr_core_tests
   test_owner_small.cpp  # A6-3, A8-8 (docs/lanes/owner-small.md)
   test_owner_small_roofing.cpp  # 屋根ふき材の種別 (docs/lanes/owner-small.md)
   test_region_layers.cpp  # 地域の層・世田谷区 (docs/lanes/region-layers.md)
+  test_region2.cpp  # 地域の条例の照合 (docs/lanes/region2.md)
   test_intake_lane.cpp  # 受付票・手数料算定表、付近見取図、採光の区分の推し (docs/lanes/intake.md)
   test_height2.cpp  # 令132条の区域・日影規制の対象 (docs/lanes/height2.md)
   test_mcp_thick.cpp  # read-backs, place_openings at a point, list_devices (docs/lanes/mcp-thick.md)
   test_energy_shading_rooms.cpp
   test_envelope_inputs.cpp  # docs/lanes/energy1.md
   test_envelope_performance.cpp  # docs/lanes/energy2b.md
+  test_envelope_energy3.cpp  # docs/lanes/energy3.md
   test_example_f.cpp
   test_closing_faces.cpp
   test_follow_me.cpp
@@ -243,6 +246,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_region_layers_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_region_layers COMMAND sbr_region_layers_gui_tests)
   set_tests_properties(gui_region_layers PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_region2_gui_tests test_region2_gui.cpp)  # 敷地の条例の条件 (docs/lanes/region2.md)
+  set_target_properties(sbr_region2_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_region2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_region2 COMMAND sbr_region2_gui_tests)
+  set_tests_properties(gui_region2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_intake_lane_gui_tests test_intake_lane_gui.cpp)  # 受付票の突き合わせ・付近見取図・採光の推し (docs/lanes/intake.md)
   set_target_properties(sbr_intake_lane_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_intake_lane_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
@@ -288,6 +296,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_frame_lshape_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_frame_lshape COMMAND sbr_frame_lshape_gui_tests)
   set_tests_properties(gui_frame_lshape PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_frame_roof_fit_gui_tests test_frame_roof_fit_gui.cpp)  # C2-5 (docs/lanes/frame-roof.md)
+  set_target_properties(sbr_frame_roof_fit_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_frame_roof_fit_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_frame_roof_fit COMMAND sbr_frame_roof_fit_gui_tests)
+  set_tests_properties(gui_frame_roof_fit PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_rules_struct_gui_tests test_rules_struct_gui.cpp)  # A2-6 運転点 (docs/lanes/rules-struct.md)
   set_target_properties(sbr_rules_struct_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_rules_struct_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

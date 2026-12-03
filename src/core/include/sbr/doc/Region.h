@@ -141,6 +141,8 @@ struct Region {
   std::vector<RegionLayer> stack;  // the layers under it, then itself
   std::map<std::string, std::string> itemFrom;  // top key -> the layer's id
   std::vector<std::string> itemNone;
+  // docs/lanes/region2.md: each top key's JSON as composed (RegionOrdinances.cpp reads its own keys from it).
+  std::map<std::string, std::string> raw;
   std::map<std::string, std::string> authorities;  // building / planning / fire
   bool isSite() const { return kind == "municipality"; }
   // The name of the layer a top key came from ("" when no layer has it).
