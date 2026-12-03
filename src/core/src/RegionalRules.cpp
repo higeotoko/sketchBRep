@@ -10,6 +10,9 @@
 #include <set>
 
 #include <Bnd_Box.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
+#include <TopoDS_Shape.hxx>
+#include <gp_Lin.hxx>
 
 #include "sbr/doc/Basement.h"
 #include "sbr/doc/Document.h"
@@ -134,13 +137,15 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     int storey = -1;
     bool habitable = false;
     std::optional<double> ceilingZ;  // docs/lanes/smallfix.md: the storey's FL + the floor's offset + 天井高さ (world)
+    bool noCeiling = false;          // docs/lanes/smallrules.md: the roof's underside is its ceiling
   };
   std::vector<Room> rooms;
   for (const RoomInfo& r : Modeler::roomsIn(document)) {
     if (!r.closed) continue;
-    Room room{r, {}, storeyAt(storeys, r.at.Z()), false, std::nullopt};
+    Room room{r, {}, storeyAt(storeys, r.at.Z()), false, std::nullopt, false};
     if (const auto it = rows.find(r.id); it != rows.end()) {
       room.kind = it->second.kind;
+      room.noCeiling = it->second.noCeiling;
       if (it->second.ceilingHeight > 0 && room.storey >= 0)
         room.ceilingZ = storeys[room.storey].elevation + it->second.floorOffset.value_or(0.0) + it->second.ceilingHeight;
     }
@@ -217,25 +222,82 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
       if (r.habitable && r.storey > topHabitable) topHabitable = r.storey;
     if (topHabitable >= evacuation + 1) stairTop(topHabitable, "省令第138号 第4条第2号（寝室が避難階だけの時、居室のある最上階からの階段の上端）");
   }
-  // 省令第4条第1号: a bedroom 3 or more storeys up (counting the 避難階 as one): only flagged.
-  for (int s : bedroomStoreys)
-    if (evacuation >= 0 && s >= evacuation + 2) {
-      out.notes.push_back("寝室が避難階から数えて 3 階以上にあるので、2 つ下の階の階段の下端（省令第138号 第4条第1号）も要ります。ここでは見ていません。");
-      break;
+  // docs/lanes/smallrules.md: the 下端 of the stair coming down to a storey from the one above (省令第138号 第4条第1号・
+  // 第3号ハ): on that storey, the stair's plan and 0.9 m round it (as the 上端). `exemptByTop`: none needed when the
+  // stair's 上端 (the storey above, the same reach) has a smoke detector (第4条第1号ただし書き; heat only is not taken).
+  // Returns the storeys of the places made.
+  const auto inReach = [&](const Stair& s, int storey) {
+    return [&s, storey](const Alarm& a) {
+      double x0, y0, z0, x1, y1, z1;
+      s.box.Get(x0, y0, z0, x1, y1, z1);
+      const double x = a.info.position.X(), y = a.info.position.Y();
+      return a.storey == storey && x >= x0 - kStairReachMm && x <= x1 + kStairReachMm && y >= y0 - kStairReachMm &&
+             y <= y1 + kStairReachMm;
+    };
+  };
+  const auto stairFoot = [&](int storey, const std::string& basis, bool exemptByTop) {
+    bool any = false;
+    for (const Stair& s : stairs) {
+      if (s.foot != storey || s.top != storey + 1 || s.box.IsVoid()) continue;
+      any = true;
+      HomeFireAlarmPlace p{storeys[storey].name + " 階段の下端（" + s.name + "）", basis, s.id};
+      count(p, inReach(s, storey));
+      HomeFireAlarmPlace top{"", "", s.id};
+      count(top, inReach(s, storey + 1));
+      if (p.smoke > 0) p.state = "参考値内";
+      else if (exemptByTop && top.smoke > 0)
+        p.state = "参考値内", p.note = "同じ階段の上端（" + storeys[storey + 1].name + "）に感知器があるので、下端には要りません（ただし書き）";
+      else if (p.heat > 0) p.state = "要確認", p.note = "熱式だけ。階段は光電式（煙式）です";
+      else
+        p.state = "要確認", p.note = "階段の下端（この階の、階段とそのまわり 0.9 m の範囲。踊り場の天井か壁）に感知器がありません" +
+                                     std::string(exemptByTop ? "（同じ階段の上端に煙式があれば要りません）" : "");
+      out.places.push_back(p);
     }
-  // 省令第4条第3号: a storey without any alarm needed so far with five rooms of 7 m2 or more: only flagged.
+    if (!any)
+      out.notes.push_back(storeys[storey].name + " へ直上階から下りてくる階段（階段ツールの物）が無いので、階段の下端は見ていません（未評価）。");
+    return any;
+  };
+  // 省令第4条第1号: a bedroom two or more storeys above the 避難階 (counted from it, it not counted): on the storey two
+  // below it, the 下端 of the stair coming down from the storey above (消防庁 消防安第220号: 3 階だけに寝室 → 2 階から 1 階に
+  // 通ずる階段の下端).
+  std::set<int> footStoreys;
+  for (int s : bedroomStoreys)
+    if (evacuation >= 0 && s >= evacuation + 2 && s - 2 >= 0 && footStoreys.insert(s - 2).second)
+      stairFoot(s - 2, "省令第138号 第4条第1号（寝室が避難階から上方に数えて 2 以上の階にある時、下方に数えて 2 の階の階段の下端）", true);
+  // 省令第4条第3号: a storey where none is needed by the above, with five or more 居室 of 7 m2 or more: イ the corridor;
+  // without one, ロ the 上端 of the stair down from it; without that, ハ the 下端 of the stair coming down to it.
   {
     std::set<int> withPlaces = bedroomStoreys;
     for (const auto& p : out.places)
       for (const Stair& s : stairs)
-        if (s.id == p.target) withPlaces.insert(s.top);
+        if (s.id == p.target) withPlaces.insert(p.what.find("下端") != std::string::npos ? s.foot : s.top);
     std::map<int, int> big;
     for (const Room& r : rooms)
       if (r.habitable && r.info.centreArea >= 7.0e6) ++big[r.storey];
-    for (const auto& [s, n] : big)
-      if (n >= 5 && s >= 0 && !withPlaces.count(s))
-        out.notes.push_back(storeys[s].name + " は 7 ㎡以上の居室が " + std::to_string(n) +
-                            " 室あり、寝室・階段で感知器が付かない階です。廊下など（省令第138号 第4条第3号）に要ります。ここでは見ていません。");
+    for (const auto& [s, n] : big) {
+      if (n < 5 || s < 0 || withPlaces.count(s)) continue;
+      const std::string why = storeys[s].name + " は 7 ㎡以上の居室が " + std::to_string(n) + " 室ある階";
+      bool corridor = false;
+      for (const Room& r : rooms) {
+        if (r.storey != s || r.kind != "hall") continue;
+        corridor = true;
+        HomeFireAlarmPlace p{label(r) + "（廊下）", "省令第138号 第4条第3号イ（" + why + "の廊下）", r.info.id};
+        const auto& poly = outline(r);
+        count(p, [&](const Alarm& a) { return a.storey == r.storey && poly.size() >= 3 && inside(poly, a.info.position.X(), a.info.position.Y()); });
+        if (p.smoke > 0) p.state = "参考値内";
+        else if (p.heat > 0) p.state = "要確認", p.note = "熱式だけ。廊下はイオン化式か光電式（煙式）です";
+        else p.state = "要確認", p.note = "感知器がありません";
+        out.places.push_back(p);
+      }
+      if (corridor) continue;
+      bool down = false;
+      for (const Stair& st : stairs) down = down || (st.top == s && st.foot < s);
+      if (down) stairTop(s, "省令第138号 第4条第3号ロ（" + why + "で廊下が無い時、直下階に通ずる階段の上端）");
+      else if (s + 1 < static_cast<int>(storeys.size()))
+        stairFoot(s, "省令第138号 第4条第3号ハ（" + why + "で廊下も直下階も無い時、直上階から通ずる階段の下端）", false);
+      else
+        out.notes.push_back(why + "ですが、廊下（室の種類「廊下・ホール・階段」）も階段も無いので、省令第138号 第4条第3号の所は見ていません（未評価）。");
+    }
   }
 
   // The region's own places (横浜市: 台所).
@@ -277,6 +339,29 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     const Bnd_Box box = document.worldBounds(o);
     if (!box.IsVoid()) beams.push_back({box});
   }
+  // docs/lanes/smallrules.md (A2-4): a room with no ceiling: 「天井のない場合にあつては、屋根又は壁の屋内に面する部分」
+  // (省令第7条第2号): the underside of the roof right above the detector is taken as its ceiling. How 0.6 m and 0.15–0.5 m
+  // are measured under a slope the order and the notices do not say: never a pass (要確認).
+  std::vector<TopoDS_Shape> roofShapes;
+  for (const Object& o : document.objects()) {
+    const auto k = o.attributes.find("kind");
+    if (k == o.attributes.end() || k->second != "roof" || o.isContainer() || !document.isVisible(o.id)) continue;
+    const TopoDS_Shape s = document.worldShape(o);
+    if (!s.IsNull()) roofShapes.push_back(s);
+  }
+  const auto roofUnderside = [&](double x, double y, double z) -> std::optional<double> {
+    std::optional<double> lowest;
+    for (const TopoDS_Shape& s : roofShapes) {
+      IntCurvesFace_ShapeIntersector hit;
+      hit.Load(s, 1e-6);
+      hit.Perform(gp_Lin(gp_Pnt(x, y, z), gp::DZ()), 0.0, 1.0e5);
+      if (!hit.IsDone()) continue;
+      for (int i = 1; i <= hit.NbPnt(); ++i)
+        if (!lowest || hit.Pnt(i).Z() < *lowest) lowest = hit.Pnt(i).Z();
+    }
+    return lowest;
+  };
+  std::set<ObjectId> underRoofRooms;
   bool mountMissing = false;
   for (const Alarm& a : alarms) {
     std::string why;
@@ -295,7 +380,18 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
         why += label(r) + "：壁から " + metres(d) + " m（天井付けなら " + metres(fromWallMm) + " m 以上。壁付けなら天井から下へ " +
                metres(belowMinMm) + "〜" + metres(belowMaxMm) + " m の位置。付け方が未入力）";
     }
-    const std::optional<double> ceiling = in ? in->ceilingZ : std::nullopt;
+    std::optional<double> ceiling = in ? in->ceilingZ : std::nullopt;
+    if (in && in->noCeiling) {  // docs/lanes/smallrules.md
+      out.underRoof.push_back(a.info.id);
+      ceiling = roofUnderside(x, y, z);
+      if (underRoofRooms.insert(in->info.id).second)
+        out.notes.push_back(label(*in) + " は天井なしの室です。感知器は、真上の屋根の下面" +
+                            (ceiling ? "（高さ " + metres(*ceiling - (a.storey >= 0 ? storeys[a.storey].elevation : 0.0)) + " m、階の床から）"
+                                     : std::string("（真上に屋根が見つからない）")) +
+                            "を天井とみなして照らしました（省令第138号 第7条第2号「天井のない場合にあつては、屋根又は壁の屋内に面する部分」）。"
+                            "勾配の時に 0.6 m・0.15〜0.5 m をどこから測るかは省令・通知に無いので、所轄の消防と確かめます（要確認）。"
+                            "天井を張るなら、室のプロパティの「天井なし」を外して天井高を入れます。");
+    }
     if (a.info.mount == "ceiling") {
       // The beams coming down under the ceiling (the 天井高さ where given; else the detector's own height): their
       // underside between the storey's floor and the ceiling, within 0.6 m in plan (their bounding box).
@@ -314,7 +410,9 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     } else if (a.info.mount == "wall") {
       if (!ceiling) {
         why += (why.empty() ? "" : "、") + std::string("壁付けですが、") +
-               (in ? label(*in) + " の天井高さが未入力" : std::string("感知器が室の中に無く天井高さが分からない")) +
+               (in && in->noCeiling ? label(*in) + " は天井なしで、真上の屋根が不明"
+                : in                 ? label(*in) + " の天井高さが未入力"
+                                     : std::string("感知器が室の中に無く天井高さが分からない")) +
                "なので、天井からの距離を見ていません（室の仕上げの天井高さ）";
       } else {
         const double drop = *ceiling - z;
@@ -358,6 +456,8 @@ PermitCheck homeFireAlarmCheck(const Document& document) {
     }
   }
   for (const ObjectId& id : a.misplaced) targets.push_back(id);
+  for (const ObjectId& id : a.underRoof)  // docs/lanes/smallrules.md
+    if (std::find(targets.begin(), targets.end(), id) == targets.end()) targets.push_back(id);
   std::string details;
   if (a.smoke + a.heat == 0)
     details = "住宅用防災機器（煙式・熱式の感知器）の位置がありません（place_device）。住宅では、平面図に位置及び種類を書きます"
@@ -370,6 +470,13 @@ PermitCheck homeFireAlarmCheck(const Document& document) {
   else
     details += "\n要る所と置いた感知器（室の中・階段のまわりで数えた）：" + list;
   for (const std::string& n : a.notes) details += "\n" + n;
+  // docs/lanes/smallrules.md: what the 下端 is taken as (only said when a 下端 is asked for).
+  for (const HomeFireAlarmPlace& p : a.places)
+    if (p.what.find("階段の下端") != std::string::npos) {
+      details += "\n階段の上端・下端は、その階段の踊り場の天井か壁（堺市の火災予防条例の解説の運用）として、階段とそのまわり 0.9 m で数えています。"
+                 "下方に数えた階は消防庁通知（消防安第220号、平成16年11月26日）の例（3 階だけに寝室 → 2 階から 1 階に通ずる階段の下端）による。";
+      break;
+    }
   details += "\n根拠：" + std::string(kNationalBasis) + "。";
   if (local)
     details += region->homeFireAlarms.source.title + "（" + region->homeFireAlarms.source.url + "、" +
@@ -379,7 +486,7 @@ PermitCheck homeFireAlarmCheck(const Document& document) {
 
   std::string state;
   if (a.smoke + a.heat == 0) state = "未入力";
-  else if (a.places.empty() || short_ > 0 || !a.misplaced.empty() || !local) state = "要確認";
+  else if (a.places.empty() || short_ > 0 || !a.misplaced.empty() || !a.underRoof.empty() || !local) state = "要確認";
   else state = "参考値内";
   for (const std::string& n : a.notes)
     if (n.find("ここでは見ていません") != std::string::npos || n.find("未評価") != std::string::npos) state = state == "参考値内" ? "要確認" : state;

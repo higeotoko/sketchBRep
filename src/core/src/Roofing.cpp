@@ -1,9 +1,11 @@
 #include "sbr/doc/Roofing.h"
 
 #include <algorithm>
+#include <cstdio>
 
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/Region.h"
 #include "sbr/doc/RoofLayers.h"
 
 namespace sbr::doc {
@@ -58,5 +60,72 @@ RoofingText roofingText(const Document& document, const std::vector<const Object
     return {given + "（構造の仕様）", "要確認",
             "構造の仕様の「" + given + "」と屋根の構成の「" + joined + "」が同じ種別か、言葉から読めません。確かめます"};
   return {given + "（構造の仕様。屋根の構成「" + joined + "」と合う）", "入力済み", ""};
+}
+
+std::string tileShapeLabel(const std::string& code) {
+  if (code == "J" || code == "S" || code == "F") return code + " 形";
+  return "";
+}
+
+TileFastening tileFastening(const Document& document, const Object& roof) {
+  TileFastening out;
+  const construction::RoofType* t = roofTypeOf(roof);
+  if (!t || roofingKind(t->roofing) != "瓦") return out;
+  out.tile = true;
+  const auto attr = [&](const char* key) {
+    const auto it = roof.attributes.find(key);
+    return it == roof.attributes.end() ? std::string() : it->second;
+  };
+  const std::string shape = attr("tile_shape"), nails = attr("tile_nails");
+  const Region* region = regionOf(document);
+  out.v0 = region ? region->wind.v0Mps : 0.0;
+  const std::string basis = "（告示109号 第1 第3号ニ）";
+  char v[32];
+  std::snprintf(v, sizeof v, "%.0f", out.v0);
+  const std::string v0 = std::string("V0＝") + v + " m/s";
+  if (out.v0 <= 0) {
+    out.state = "要確認";
+    out.text = (region ? region->name : std::string("この敷地の市町村")) +
+               "の基準風速 V0（平成12年建設省告示第1454号 第2）が地域のデータに無く、平部の桟瓦をフックなどで組み合わせるかを決めて"
+               "いません（V0 が 38 m/s 以上、又は 32 m/s 以上で F 形の桟瓦を 2 本以上のくぎ等で緊結しない時に要る）。";
+    out.line = "平部：桟瓦をくぎ等で緊結。V0 未確認（組み合わせの要否は未確認）" + basis;
+    return out;
+  }
+  const std::string where = (region ? region->name + "　" : std::string()) + v0 + "（" +
+                            (region && !region->wind.source.citation.empty() ? region->wind.source.citation : std::string("告示1454号 第2")) + "）";
+  if (out.v0 >= 38.0 - 1e-9) {
+    out.state = "要確認";
+    out.text = where + "：38 m/s 以上なので、平部の桟瓦をくぎ等で緊結し、隣の桟瓦とフックなどで構造耐力上有効に組み合わせます。"
+               "組み合わせる瓦（防災瓦など）かを製品の仕様で確かめます。";
+    out.line = "平部：桟瓦をくぎ等で緊結＋フック等で組み合わせ（" + v0 + "）" + basis;
+    return out;
+  }
+  if (out.v0 >= 32.0 - 1e-9) {
+    if (shape.empty()) {
+      out.state = "要確認";
+      out.text = where + "：32 m/s 以上 38 m/s 未満。F 形の桟瓦なら、2 本以上のくぎ等で緊結するか、フックなどで組み合わせます。瓦の形"
+                 "（J・S・F）が未入力です（屋根のプロパティの「瓦の形」、AI は set_roof_tiles）。";
+      out.line = "平部：桟瓦をくぎ等で緊結（" + v0 + "。F 形は 2 本以上のくぎ等又はフック等）" + basis;
+    } else if (shape != "F") {
+      out.state = "参考値内";
+      out.text = where + "：32 m/s 以上 38 m/s 未満で " + tileShapeLabel(shape) + "の桟瓦なので、平部はくぎ等で緊結（組み合わせは要りません）。";
+      out.line = "平部：" + tileShapeLabel(shape) + "桟瓦をくぎ等で緊結（" + v0 + "）" + basis;
+    } else if (nails == "2") {
+      out.state = "参考値内";
+      out.text = where + "：F 形の桟瓦を 2 本以上のくぎ等で緊結するので、フックなどの組み合わせは要りません。";
+      out.line = "平部：F 形桟瓦を 2 本以上のくぎ等で緊結（" + v0 + "）" + basis;
+    } else {
+      out.state = "要確認";
+      out.text = where + "：F 形の桟瓦" + (nails.empty() ? std::string("（平部のくぎ等の本数が未入力）") : std::string("を 1 本のくぎ等で緊結")) +
+                 "。2 本以上のくぎ等で緊結するか、隣の桟瓦とフックなどで構造耐力上有効に組み合わせます（製品の仕様で確かめます）。"
+                 "2 本以上で留めるなら、屋根のプロパティの「平部のくぎ等」を「2 本以上」にします。";
+      out.line = "平部：F 形桟瓦をくぎ等で緊結＋フック等で組み合わせ（" + v0 + "。2 本以上のくぎ等なら不要）" + basis;
+    }
+    return out;
+  }
+  out.state = "参考値内";
+  out.text = where + "：32 m/s 未満なので、平部はくぎ等で緊結（組み合わせは要りません）。";
+  out.line = "平部：桟瓦をくぎ等で緊結（" + v0 + "）" + basis;
+  return out;
 }
 }  // namespace sbr::doc

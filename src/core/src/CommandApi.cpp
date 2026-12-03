@@ -16,6 +16,7 @@
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/RoofTypes.h"  // docs/lanes/rooflayers.md
+#include "sbr/doc/Roofing.h"  // docs/lanes/smallrules.md
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionDiagnostics.h"
 #include "sbr/ConstructionAssist.h"
@@ -2831,6 +2832,10 @@ const std::vector<CommandDef>& commands() {
          return idsResult(must(m.setWallType(ids(a, "ids"), text(a, "type"), numberOr(a, "core", 105.0),
                                              textOr(a, "outside", "auto"))));
        }},
+      {"set_roof_tiles", "docs/lanes/smallrules.md (A8-6): a tile roof's 桟瓦 for 昭和46年建設省告示第109号 第1 第3号ニ (the 平部 against the region's 基準風速 V0): 'ids' roofs, 'shape' J / S / F (the 桟瓦's form) and 'nails' \"1\" (one くぎ等 per 平部 tile) or \"2\" (2 or more); keys not given stay, \"\" takes one away. Read back with roof_info (tile_shape, tile_nails, tile_fastening {state, text, v0_mps}); permit stage 6 (屋根・庇・バルコニー) gives the roof's row 瓦の留め付け（平部）. As the roof's properties 瓦の形 / 平部のくぎ等. One undo step. Returns how many roofs changed.", SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "shape": {"type": "string", "enum": ["J", "S", "F", ""]}, "nails": {"type": "string", "enum": ["1", "2", ""]}}, "required": ["ids"]}), [](doc::Modeler& m, const json& a) {
+         const auto opt = [&](const char* key) { return a.contains(key) ? std::optional<std::string>(text(a, key)) : std::nullopt; };
+         return json{{"changed", must(m.setRoofTiles(ids(a, "ids"), opt("shape"), opt("nails")))}};
+       }},
       {"roof_types", "docs/lanes/rooflayers.md (A8-6): the roof build-ups to choose (set_roof_type): id, name, roofing (屋根ふき材の種別), layers top down {name, thickness, role} (thicknesses are values to draw with), fixing (屋根ふき材の取付け, 令39条2項・告示109号 第1). Read only.", SCHEMA({"type": "object", "properties": {}}), [](doc::Modeler&, const json&) { return json::parse(construction::roofTypesJson()); }},
       {"set_roof_type", "docs/lanes/rooflayers.md (A8-6): roofs 'ids' take a build-up 'type' (an id of roof_types; \"\" takes it off): registered as a roof type of its name with its layers (define_type), the roofs get that type name and its thickness; the eave detail's table shows the layers, the roofing and how it is fixed. As the roof's properties 屋根の構成. One undo step. Returns how many roofs changed.", SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "type": {"type": "string"}}, "required": ["ids", "type"]}), [](doc::Modeler& m, const json& a) { return json{{"changed", must(m.setRoofType(ids(a, "ids"), text(a, "type")))}}; }},
       {"create_roof",
@@ -2881,6 +2886,20 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          json result = roofJson(must(m.roofInfo(text(a, "id"))));
          result["id"] = text(a, "id");
+         // docs/lanes/smallrules.md: the build-up and a tile roof's tiles (set_roof_type, set_roof_tiles) read back.
+         if (const doc::Object* o = m.document().find(text(a, "id"))) {
+           const auto attr = [&](const char* key) {
+             const auto it = o->attributes.find(key);
+             return it == o->attributes.end() ? std::string() : it->second;
+           };
+           result["roof_type"] = attr("roof_type");
+           result["tile_shape"] = attr("tile_shape");
+           result["tile_nails"] = attr("tile_nails");
+           const doc::TileFastening tiles = doc::tileFastening(m.document(), *o);
+           if (tiles.tile)
+             result["tile_fastening"] = {{"state", tiles.state}, {"text", tiles.text},
+                                         {"v0_mps", tiles.v0 > 0 ? json(tiles.v0) : json(nullptr)}};
+         }
          return result;
        }},
       {"change_roof",
@@ -4064,11 +4083,14 @@ const std::vector<CommandDef>& commands() {
        "for the energy rules (告示第266号 2 ただし書き: 浴室等・台所・洗面所; 2(4): 非居室): bath (浴室), washroom "
        "(洗面所・脱衣室), kitchen (台所), toilet (便所), living (居間・食堂), bedroom (寝室・個室), entrance (玄関), hall "
        "(廊下・ホール・階段), storage (収納・納戸), other_habitable (その他の居室), other (その他の室); an empty string goes "
-       "back to guessing it from the name and use (room_schedule gives kind and kind_given). One undo step.",
+       "back to guessing it from the name and use (room_schedule gives kind and kind_given). 'no_ceiling' "
+       "(docs/lanes/smallrules.md): true for a room with no ceiling (not with a ceiling height): the 住宅用防災機器 row (stage 3) "
+       "then reads the roof's underside above a detector as its ceiling (総務省令第138号 第7条第2号) and says 要確認. One undo step.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "use": {"type": "string"}, "floor": {"type": "string"},
                "wall": {"type": "string"}, "ceiling": {"type": "string"}, "ceiling_height": {"type": "number"},
                "ratio_part": {"type": "string"}, "floor_offset": {"type": ["number", "null"]},
-               "use_code": {"type": "string"}, "use_name": {"type": "string"}, "kind": {"type": "string"}},
+               "use_code": {"type": "string"}, "use_name": {"type": "string"}, "kind": {"type": "string"},
+               "no_ceiling": {"type": "boolean"}},
                "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          const doc::Object* marker = m.document().find(text(a, "id"));
@@ -4083,6 +4105,7 @@ const std::vector<CommandDef>& commands() {
          if (a.contains("use_code")) finish.useCode = text(a, "use_code");  // docs/324
          if (a.contains("use_name")) finish.useName = text(a, "use_name");
          if (a.contains("kind")) finish.kind = text(a, "kind");  // docs/lanes/energy2.md
+         if (a.contains("no_ceiling")) finish.noCeiling = a.at("no_ceiling").get<bool>();  // docs/lanes/smallrules.md
          if (a.contains("floor_offset")) {  // docs/321
            if (a.at("floor_offset").is_null()) finish.floorOffset.reset();
            else finish.floorOffset = number(a, "floor_offset");
@@ -4091,7 +4114,8 @@ const std::vector<CommandDef>& commands() {
          return json{{"id", text(a, "id")}, {"use", finish.use}, {"floor", finish.floor}, {"wall", finish.wall},
                      {"ceiling", finish.ceiling}, {"ceiling_height", finish.ceilingHeight}, {"ratio_part", finish.ratioPart},
                      {"floor_offset", finish.floorOffset ? json(*finish.floorOffset) : json()},
-                     {"use_code", finish.useCode}, {"use_name", finish.useName}, {"kind", finish.kind}};
+                     {"use_code", finish.useCode}, {"use_name", finish.useName}, {"kind", finish.kind},
+                     {"no_ceiling", finish.noCeiling}};
        }},
       {"make_ceilings",
        "Ceilings as boards (docs/123): for each room ('rooms': ids; default all) with a ceiling height "
@@ -4117,6 +4141,7 @@ const std::vector<CommandDef>& commands() {
            json row{{"id", r.id}, {"name", r.name}, {"level", r.level}, {"closed", r.closed}, {"counted", r.counted},
                     {"problem", r.problem}, {"tag", doc::roomTagText(r)}, {"use", r.use}, {"floor", r.floor},
                     {"wall", r.wall}, {"ceiling", r.ceiling}, {"ceiling_height", r.ceilingHeight},
+                    {"no_ceiling", r.noCeiling},  // docs/lanes/smallrules.md
                     {"kind", r.kind}, {"kind_given", r.kindGiven}};  // A3-5 (docs/lanes/energy2.md)
            if (r.closed) {
              row["area_centre"] = r.centreArea / 1e6;
@@ -4697,7 +4722,7 @@ const std::vector<CommandDef>& commands() {
        "'wall', 'eave', 'roof' each a code of fire_envelope's options (告示1359号 防火構造 第1・第2 as amended by 令和3年告示513号, "
        "1362号 準防火構造, 1365号 屋根; *_cert codes are 大臣認定 and need 'wall_cert' / 'eave_cert' / 'roof_cert' the number), "
        "'source' (required when any is chosen), and 'kitchens' {room id: {method: standard (準不燃材料以上) / notice225 "
-       "(平成21年告示225号の組合せ, 一戸建ての住宅) / notice251_4 (令和2年告示251号 第四号: sprinklers and a 令126条の3 "
+       "(平成21年告示225号の組合せ, 一戸建ての住宅) / notice251_5 (令和2年告示251号 第五号, 第四号 before 令和6年告示221号; the old notice251_4 is read as it: sprinklers and a 令126条の3 "
        "smoke exhaust; out of the rule but always 要確認; 'source' required), stove_zone: the finish within the こんろ zone, a name on the interior "
        "materials (set_interior_materials)}}. Never chosen from the wall's layers by guess. One undo step. permit_checks "
        "stage 10 compares them by the fire zone (法22条・法23条・法61条/令136条の2・法62条) and the elevations write them on "
@@ -4718,7 +4743,7 @@ const std::vector<CommandDef>& commands() {
            if (!a.at("kitchens").is_object()) throw ApiError("kitchens is an object {room id: {method, stove_zone}}");
            for (const auto& [room, k] : a.at("kitchens").items()) {
              if (!k.is_object()) throw ApiError("kitchens: each is {method, stove_zone}");
-             e.kitchens[room] = {k.value("method", std::string()), k.value("stove_zone", std::string())};
+             e.kitchens[room] = {doc::kitchenMethodCode(k.value("method", std::string())), k.value("stove_zone", std::string())};
            }
          }
          if (const auto done = m.setFireEnvelope(e); !done) throw ApiError(done.message());
@@ -5169,6 +5194,9 @@ const std::vector<CommandDef>& commands() {
        "Alternatively wall grid+start_axes/end_axes:[xAxisId,yAxisId] follows grid edits. "
        "verified confirms full construction/connection conditions from guide; not inferred from geometry. "
        "Omitting table_snapshot selects current built-in table; null removes it; custom tables require metadata. "
+       "A custom table's entry of 面材 and 筋かい together (docs/lanes/smallrules.md) has brace:true and "
+       "combined:{brace,other} (the two parts' ratios), its ratio their sum (7 at most): the height reduction takes the "
+       "brace part only; column_n_values takes the parts as they are (not capped). "
        "Read check_wall_quantity to see resulting report. Null inputs remain unknown, never zero.",
        SCHEMA({"type":"object","properties":{"inputs":{"type":"object"}},"required":["inputs"]}),
        [](doc::Modeler& m, const json& a) {
@@ -6536,7 +6564,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"fit_walls_to_roof", "get_object"}, {"release_walls_from_roof", "get_object"}, {"set_insulation", "get_object"},
       {"create_slab", "get_object"}, {"set_type_name", "list_types"}, {"change_type", "list_types"},
       {"define_type", "list_types"}, {"remove_type", "list_types"},
-      {"create_roof", "roof_info"}, {"change_roof", "roof_info"}, {"set_roof_type", "roof_info"},
+      {"create_roof", "roof_info"}, {"change_roof", "roof_info"}, {"set_roof_type", "roof_info"}, {"set_roof_tiles", "roof_info"},
       {"cut_roof_by_upper_storey", "roof_info"}, {"join_roofs", "roof_info"}, {"flash_roof", "roof_info"},
       {"create_stair", "stair_info"}, {"change_stair", "stair_info"}, {"open_floor_for_stair", "stair_info"},
       {"close_floor_for_stair", "stair_info"}, {"create_balcony", "balcony_info"}, {"change_balcony", "balcony_info"},

@@ -40,8 +40,10 @@ const FireSpecOption* fireSpecOption(const std::string& code);
 // A room with fire: how its walls and ceiling are finished (令128条の5第6項).
 struct KitchenFinish {
   std::string method;     // "" / "standard": 準不燃材料以上 (第1項第2号イ); "notice225": 告示225号の組合せ (ロ);
-                          // "notice251_4": 令和2年告示第251号 第四号 (第7項; sprinklers + 令126条の3 の排煙設備,
-                          // docs/lanes/rules-fire.md): out of the rule, always 要確認, the source required
+                          // "notice251_5": 令和2年告示第251号 第五号 (第7項; sprinklers or 消火上有効な措置 + 令126条の3 の
+                          // 排煙設備, docs/lanes/rules-fire.md; 第四号 until 令和6年告示第221号 renumbered it,
+                          // docs/lanes/smallrules.md: "notice251_4" is read as it): out of the rule, always 要確認, the
+                          // source required
 
   std::string stoveZone;  // notice225: the finish within the こんろ zone (a material name as on the interior list)
 };
@@ -55,6 +57,9 @@ struct FireEnvelope {
   }
 };
 FireEnvelope fireEnvelopeOf(const Document& document);
+// docs/lanes/smallrules.md: a kitchen method as stored or given, with the old "notice251_4" (告示251号 第四号 before
+// 令和6年告示第221号 renumbered it 第五号) read as "notice251_5"; anything else as it is.
+std::string kitchenMethodCode(const std::string& method);
 // "" when it may be kept; else why not (Japanese, for the person).
 std::string fireEnvelopeProblem(const FireEnvelope& envelope);
 std::string fireEnvelopeJson(const FireEnvelope& envelope);  // the "fire" object as text ("{}" when empty)

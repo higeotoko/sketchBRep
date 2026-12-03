@@ -39,6 +39,8 @@ struct HomeFireAlarms {
   std::vector<HomeFireAlarmPlace> places;
   std::vector<std::string> notes;     // what was not looked at, the 避難階 taken, the region
   std::vector<ObjectId> misplaced;    // alarms whose position is to be looked at
+  // docs/lanes/smallrules.md: alarms in a room with no ceiling (read against the roof's underside): never a pass.
+  std::vector<ObjectId> underRoof;
   int smoke = 0, heat = 0;
 };
 HomeFireAlarms homeFireAlarms(const Document& document);

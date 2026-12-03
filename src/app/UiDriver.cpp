@@ -15,6 +15,8 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMainWindow>
+#include <map>
+#include <QDialogButtonBox>
 #include <QMenu>
 #include <QMenuBar>
 #include <QPlainTextEdit>
@@ -169,6 +171,9 @@ std::string bare(QString text) {
 }
 
 void collectActions(QMenu* menu, const std::string& path, std::vector<std::pair<QAction*, std::string>>& out) {
+  // docs/lanes/smallrules.md: a menu filled when it opens (aboutToShow, e.g. 表示 > グリッドと作業軸) is filled first, so
+  // its items are listed and can be triggered as on screen.
+  emit menu->aboutToShow();
   for (QAction* a : menu->actions()) {
     if (a->isSeparator()) continue;
     const std::string here = path.empty() ? bare(a->text()) : path + "/" + bare(a->text());
@@ -251,6 +256,18 @@ QWidget* find(QWidget* window, const std::string& ref) {
   for (const auto& [w, kind] : all)
     if (auto* b = qobject_cast<QAbstractButton*>(w))
       if (bare(b->text()) == bare(QString::fromStdString(ref))) return w;
+  // docs/lanes/smallrules.md: a standard button of a button box (now in Japanese) also by its English name ("Cancel",
+  // "Discard", "Ok" / "OK", ...).
+  for (const auto& [w, kind] : all)
+    if (auto* b = qobject_cast<QAbstractButton*>(w))
+      if (auto* box = qobject_cast<QDialogButtonBox*>(b->parentWidget())) {
+        const QDialogButtonBox::StandardButton which = box->standardButton(b);
+        if (which == QDialogButtonBox::NoButton) continue;
+        static const std::map<int, const char*> names = {{QDialogButtonBox::Ok, "Ok"}, {QDialogButtonBox::Cancel, "Cancel"}, {QDialogButtonBox::Close, "Close"}, {QDialogButtonBox::Discard, "Discard"}, {QDialogButtonBox::Save, "Save"}, {QDialogButtonBox::SaveAll, "Save All"}, {QDialogButtonBox::Open, "Open"}, {QDialogButtonBox::Yes, "Yes"}, {QDialogButtonBox::YesToAll, "Yes to All"}, {QDialogButtonBox::No, "No"}, {QDialogButtonBox::NoToAll, "No to All"}, {QDialogButtonBox::Abort, "Abort"}, {QDialogButtonBox::Retry, "Retry"}, {QDialogButtonBox::Ignore, "Ignore"}, {QDialogButtonBox::Help, "Help"}, {QDialogButtonBox::Apply, "Apply"}, {QDialogButtonBox::Reset, "Reset"}, {QDialogButtonBox::RestoreDefaults, "Restore Defaults"}};
+        const auto named = names.find(static_cast<int>(which));
+        const char* key = named == names.end() ? nullptr : named->second;
+        if (key && QString::fromLatin1(key).compare(QString::fromStdString(bare(QString::fromStdString(ref))), Qt::CaseInsensitive) == 0) return w;
+      }
   return nullptr;
 }
 

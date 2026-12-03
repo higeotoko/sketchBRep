@@ -132,8 +132,13 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   const RoofingText roofing = roofingText(document, {roof});
   t.rows.push_back({"屋根ふき材の種別", roofing.text, "", roofing.state == "要確認" ? "要確認：" + roofing.note : ""});
   if (roofType) {
-    for (std::size_t i = 0; i < roofType->fixing.size(); ++i)
-      t.rows.push_back({i == 0 ? "屋根ふき材の取付け" : "", roofType->fixing[i], "", ""});
+    // docs/lanes/smallrules.md (A8-6): a tile roof's 平部 against the region's V0.
+    const TileFastening tiles = tileFastening(document, *roof);
+    for (std::size_t i = 0; i < roofType->fixing.size(); ++i) {
+      const bool flat = tiles.tile && roofType->fixing[i].rfind("平部：", 0) == 0;
+      t.rows.push_back({i == 0 ? "屋根ふき材の取付け" : "", flat ? tiles.line : roofType->fixing[i], "",
+                        flat && tiles.state == "要確認" ? "要確認" : ""});
+    }
   } else {
     t.rows.push_back({"屋根ふき材の取付け", "未入力（屋根のプロパティの「屋根の構成」で選ぶと、告示109号 第1 の取付けを書きます）", "", ""});
   }

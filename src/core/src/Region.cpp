@@ -125,6 +125,12 @@ Region parse(const char* const* parts, unsigned count) {
     r.homeFireAlarms.fromAirOutletM = pos.value("from_air_outlet_m", 0.0);
     r.homeFireAlarms.note = h.value("note", std::string());
   }
+  if (j.contains("wind")) {  // docs/lanes/smallrules.md
+    const json& w = j.at("wind");
+    r.wind.source = sourceOf(w.value("source", json()));
+    r.wind.v0Mps = w.value("v0_mps", 0.0);
+    r.wind.note = w.value("note", std::string());
+  }
   if (j.contains("basement_ground")) {
     const json& b = j.at("basement_ground");
     r.basementGround.source = sourceOf(b.value("source", json()));

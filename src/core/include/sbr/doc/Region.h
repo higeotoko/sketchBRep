@@ -49,6 +49,13 @@ struct RegionHomeFireAlarms {
   double fromAirOutletM = 0;  // 換気口等の空気吹出し口から（以上）
   std::string note;
 };
+// docs/lanes/smallrules.md (A8-6): the region's 基準風速 V0 (令第87条第2項, 平成12年建設省告示第1454号 第2). 0: not in the
+// data (never the notice's (1) 30 m/s by default: which area a town is in is read from the notice's list).
+struct RegionWind {
+  RegionSource source;
+  double v0Mps = 0;
+  std::string note;
+};
 // docs/lanes/rules-fire.md (A4-4): the region's own 地盤面 for 法52条3項 (法52条5項の条例). `source.url` empty: none.
 struct RegionBasementGround {
   RegionSource source, handling;
@@ -61,6 +68,7 @@ struct Region {
   std::string id, name;
   RegionHomeFireAlarms homeFireAlarms;   // docs/lanes/rules-fire.md
   RegionBasementGround basementGround;   // docs/lanes/rules-fire.md
+  RegionWind wind;                       // docs/lanes/smallrules.md
   RegionSource feeSource;
   std::vector<RegionFeeBracket> confirmationFees;  // empty: the region's fees are not in the data
   RegionSource heightDistrictSource;

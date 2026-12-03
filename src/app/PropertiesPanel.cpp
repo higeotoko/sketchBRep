@@ -32,6 +32,7 @@
 #include "sbr/Units.h"
 #include "sbr/WallTypes.h"
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
+#include "sbr/doc/Roofing.h"     // docs/lanes/smallrules.md
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SectionDetails.h"
@@ -190,6 +191,38 @@ void addRoofBuildUpRow(PropertiesPanel* panel, QFormLayout* form, const doc::Obj
   list->setWordWrap(true);
   list->setToolTip(QObject::tr("上から。厚さ mm"));
   form->addRow(QObject::tr("層（上から）"), list);
+  // docs/lanes/smallrules.md (A8-6): a tile roof's 桟瓦 (告示109号 第1 第3号ニ, against the region's V0).
+  if (doc::roofingKind(now->roofing) != "瓦") return;
+  const auto attr = [&](const char* key) {
+    const auto it = o.attributes.find(key);
+    return QString::fromStdString(it == o.attributes.end() ? std::string() : it->second);
+  };
+  auto* shape = new QComboBox;
+  shape->setObjectName(QStringLiteral("roofTileShape"));
+  shape->addItem(QObject::tr("未入力"), QString());
+  shape->addItem(QObject::tr("J 形"), QStringLiteral("J"));
+  shape->addItem(QObject::tr("S 形"), QStringLiteral("S"));
+  shape->addItem(QObject::tr("F 形"), QStringLiteral("F"));
+  shape->setCurrentIndex(std::max(0, shape->findData(attr("tile_shape"))));
+  shape->setEnabled(!o.locked);
+  shape->setToolTip(QObject::tr("平部の桟瓦の形。基準風速 V0 が 32 m/s 以上 38 m/s 未満の区域で F 形の時は、2 本以上のくぎ等で緊結するか、"
+                                "フックなどで組み合わせます（告示109号 第1 第3号ニ）。Ctrl+Z 1 回で戻せます"));
+  QObject::connect(shape, &QComboBox::activated, panel, [panel, id, shape] {
+    emit panel->roofEdited(id, QStringLiteral("tile_shape"), 0.0, shape->currentData().toString());
+  });
+  form->addRow(QObject::tr("瓦の形"), shape);
+  auto* nails = new QComboBox;
+  nails->setObjectName(QStringLiteral("roofTileNails"));
+  nails->addItem(QObject::tr("未入力"), QString());
+  nails->addItem(QObject::tr("1 本"), QStringLiteral("1"));
+  nails->addItem(QObject::tr("2 本以上"), QStringLiteral("2"));
+  nails->setCurrentIndex(std::max(0, nails->findData(attr("tile_nails"))));
+  nails->setEnabled(!o.locked);
+  nails->setToolTip(QObject::tr("平部の桟瓦 1 枚を下地に緊結するくぎ等（容易に抜け出ないよう加工したくぎ又はねじ）の本数。Ctrl+Z 1 回で戻せます"));
+  QObject::connect(nails, &QComboBox::activated, panel, [panel, id, nails] {
+    emit panel->roofEdited(id, QStringLiteral("tile_nails"), 0.0, nails->currentData().toString());
+  });
+  form->addRow(QObject::tr("平部のくぎ等"), nails);
 }
 
 }  // namespace
@@ -1281,6 +1314,17 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           if (std::abs(height->value() - h0) > 1e-9) emit roomFinishEdited(id, QStringLiteral("ceiling_height"), QString(), height->value());
         });
         form_->addRow(tr("天井高"), height);
+        // docs/lanes/smallrules.md (A2-4): a room with no ceiling (the roof's underside is its ceiling).
+        auto* noCeiling = new QCheckBox(tr("天井なし（屋根の下面が天井）"));
+        noCeiling->setObjectName(QStringLiteral("roomFinish_no_ceiling"));
+        noCeiling->setChecked(finish.noCeiling);
+        noCeiling->setEnabled(!o->locked && finish.ceilingHeight <= 0);
+        noCeiling->setToolTip(tr("天井を張らない室（勾配天井・小屋裏を見せる室など）。住宅用防災機器の位置は、感知器の真上の屋根の下面を天井として照らし、"
+                                 "要確認にします（総務省令第138号 第7条第2号。勾配の時の測り方は所轄の消防と確かめる）。天井高があると選べません"));
+        connect(noCeiling, &QCheckBox::clicked, this, [this, id](bool on) {
+          emit roomFinishEdited(id, QStringLiteral("no_ceiling"), QString(), on ? 1.0 : 0.0);
+        });
+        form_->addRow(QString(), noCeiling);
         // docs/321: the room's floor from its storey's FL; empty: not given (no FL written on the plan).
         auto* floorLevel = new QLineEdit(finish.floorOffset ? QString::number(*finish.floorOffset, 'g', 10) : QString());
         floorLevel->setObjectName(QStringLiteral("roomFinish_floor_offset"));

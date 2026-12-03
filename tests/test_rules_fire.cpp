@@ -1,4 +1,4 @@
-// docs/lanes/rules-fire.md: 告示251号 第四号 on the room with fire (A7-1), the 住宅用防災機器 by the national rules and the
+// docs/lanes/rules-fire.md: 告示251号 第五号 on the room with fire (A7-1), the 住宅用防災機器 by the national rules and the
 // region's 火災予防条例 (A2-4), the region's 法52条5項 ordinance on the basement's ground (A4-4).
 #include <gtest/gtest.h>
 #include <gp_Pnt.hxx>
@@ -56,26 +56,26 @@ TEST_F(RulesFire, Notice251FourthItemTakesTheRoomOutButIsAlwaysAskedAbout) {
   ASSERT_TRUE(modeler.placeDevice("cooking_appliance", gp_Pnt(3000, 2500, 850), std::nullopt, "ガスこんろ"));
   auto c = sbr::doc::interiorFireCheck(modeler.document());
   // The note now tells what the notice says (no longer "not read").
-  EXPECT_NE(c.details.find("第一号〜第三号では外れません"), std::string::npos) << c.details;
+  EXPECT_NE(c.details.find("第一号〜第四号では外れません"), std::string::npos) << c.details;
   EXPECT_EQ(c.details.find("本文を読めていない"), std::string::npos);
   // Chosen without its papers: refused, nothing changed.
   const auto steps = modeler.history().undoCount();
-  EXPECT_FALSE(call("set_fire_envelope", {{"kitchens", {{kitchen, {{"method", "notice251_4"}}}}}})["ok"]);
+  EXPECT_FALSE(call("set_fire_envelope", {{"kitchens", {{kitchen, {{"method", "notice251_5"}}}}}})["ok"]);
   EXPECT_EQ(modeler.history().undoCount(), steps);
   // With them: the walls and ceiling are not looked at, the row asks (the equipment is not in the model).
-  ok("set_fire_envelope", {{"source", "スプリンクラー設備・排煙設備 設計図"}, {"kitchens", {{kitchen, {{"method", "notice251_4"}}}}}});
+  ok("set_fire_envelope", {{"source", "スプリンクラー設備・排煙設備 設計図"}, {"kitchens", {{kitchen, {{"method", "notice251_5"}}}}}});
   EXPECT_EQ(modeler.history().undoCount(), steps + 1);
   c = sbr::doc::interiorFireCheck(modeler.document());
   EXPECT_EQ(c.state, "要確認") << c.details;
   EXPECT_TRUE(c.attention);
-  EXPECT_NE(c.details.find("告示251号 第四号"), std::string::npos);
+  EXPECT_NE(c.details.find("告示251号 第五号"), std::string::npos);
   EXPECT_NE(c.details.find("令第126条の3"), std::string::npos);
   EXPECT_NE(c.details.find("スプリンクラー設備・排煙設備 設計図"), std::string::npos);
   EXPECT_EQ(c.details.find("仕上げ未入力"), std::string::npos);
   ASSERT_EQ(c.targets.size(), 1u);
   EXPECT_EQ(c.targets[0], kitchen);
   // A こんろ zone only with 告示225号.
-  EXPECT_FALSE(call("set_fire_envelope", {{"source", "図"}, {"kitchens", {{kitchen, {{"method", "notice251_4"}, {"stove_zone", "x"}}}}}})["ok"]);
+  EXPECT_FALSE(call("set_fire_envelope", {{"source", "図"}, {"kitchens", {{kitchen, {{"method", "notice251_5"}, {"stove_zone", "x"}}}}}})["ok"]);
   modeler.history().undo();
   EXPECT_EQ(sbr::doc::fireEnvelopeOf(modeler.document()).kitchens.count(kitchen), 0u);
 }

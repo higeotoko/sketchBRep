@@ -212,6 +212,17 @@
     "position": {"ceiling_from_wall_or_beam_m": 0.6, "wall_below_ceiling_m": [0.15, 0.5], "from_air_outlet_m": 1.5},
     "note": "就寝の用に供する居室と階段（第1項第1号〜第5号）は国の基準（消防法施行令 第5条の7・総務省令第138号 第4条）と同じ。台所（第6号）は横浜市の上乗せ。スプリンクラー設備・自動火災報知設備などの有効範囲は付けなくてよい（第35条の5）"
   },
+  "wind": {
+    "source": {
+      "title": "平成12年建設省告示第1454号 第2 (3)（神奈川県のうち横浜市）。建築研究所 平成16年講習会資料に載る告示の本文（Web アーカイブの写し）で読んだ",
+      "url": "http://web.archive.org/web/20241209002615/https://www.kenken.go.jp/japanese/research/lecture/h16/slide/06-1/ref/No6.htm",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/roof_fastening_v0.md",
+      "citation": "平成12年建設省告示第1454号 第2 (3)"
+    },
+    "v0_mps": 34,
+    "note": "告示の市町村名は平成12年のまま。横浜市は (3) の区域（34 m/s）。令和2年告示第1437号の1454号の改正は第1（Er の表）で、第2 の表は変えていない（対照表で確かめた範囲）"
+  },
   "basement_ground": {
     "source": {
       "title": "横浜市建築基準条例 第4条の5（住宅等の地下室の容積率不算入制度に係る地盤面の指定、法第52条第5項）",
