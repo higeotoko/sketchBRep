@@ -126,8 +126,15 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
   const Region* region = regionOf(document);
   const RegionHomeFireAlarms* local =
       region && !region->homeFireAlarms.source.url.empty() ? &region->homeFireAlarms : nullptr;
-  const double fromWallMm = 1000.0 * (local && local->ceilingFromWallM > 0 ? local->ceilingFromWallM : kCeilingFromWallM);
-  const double fromOutletMm = 1000.0 * (local && local->fromAirOutletM > 0 ? local->fromAirOutletM : kFromAirOutletM);
+  // docs/lanes/region-layers.md: the ordinance's value, else the region's guide's (解説, said so), else the national.
+  const auto pick = [&](double own, double guide, double national, bool& fromGuide) {
+    fromGuide = local && !(own > 0) && guide > 0;
+    return 1000.0 * (local && own > 0 ? own : fromGuide ? guide : national);
+  };
+  bool wallFromGuide = false, outletFromGuide = false;
+  const double fromWallMm = pick(local ? local->ceilingFromWallM : 0, local ? local->guidanceCeilingFromWallM : 0, kCeilingFromWallM, wallFromGuide);
+  const double fromOutletMm = pick(local ? local->fromAirOutletM : 0, local ? local->guidanceFromAirOutletM : 0, kFromAirOutletM, outletFromGuide);
+  const std::string layer = local ? region->layerOf("home_fire_alarms") : std::string();
 
   // The 避難階: the lowest storey not marked a basement (a storey with a door straight to the ground, 令13条1号).
   int evacuation = -1;
@@ -327,24 +334,65 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     }
   }
 
-  // The region's own places (横浜市: 台所).
+  // The region's own places (横浜市: 台所; 東京都: 各居室・台所・階段). docs/lanes/region-layers.md: the basis names the
+  // layer the ordinance came from (東京消防庁, 横浜市).
   if (local) {
+    const std::string law = local->source.citation.empty() ? local->source.title : local->source.citation;
+    const auto basisOf = [&](const RegionHomeFireAlarmPlace& extra) {
+      return layer + "　" + law + (extra.article.empty() ? std::string() : "（" + extra.article + "）");
+    };
+    const auto inRoom = [&](const Room& r) {
+      const auto& poly = outline(r);
+      return [&, poly](const Alarm& a) { return a.storey == r.storey && poly.size() >= 3 && inside(poly, a.info.position.X(), a.info.position.Y()); };
+    };
     for (const RegionHomeFireAlarmPlace& extra : local->extraPlaces) {
-      if (extra.place != "kitchen") continue;
-      for (const Room& r : rooms) {
-        if (r.kind != "kitchen" && !cooking.count(r.info.id)) continue;
-        HomeFireAlarmPlace p{label(r) + "（台所）", local->source.citation.empty() ? local->source.title : local->source.citation, r.info.id};
-        p.basis = region->name + "　" + (local->source.citation.empty() ? local->source.title : local->source.citation) +
-                  (extra.article.empty() ? std::string() : "（" + extra.article + "）");
-        const auto& poly = outline(r);
-        count(p, [&](const Alarm& a) { return a.storey == r.storey && poly.size() >= 3 && inside(poly, a.info.position.X(), a.info.position.Y()); });
-        if (p.smoke > 0) p.state = "参考値内";
-        else if (p.heat > 0) p.state = "参考値内", p.note = "熱式（" + extra.fallbackNote + "）";
-        else p.state = "要確認", p.note = "感知器がありません（" + extra.kind + "）";
-        out.places.push_back(p);
+      if (extra.place == "kitchen") {
+        for (const Room& r : rooms) {
+          if (r.kind != "kitchen" && !cooking.count(r.info.id)) continue;
+          HomeFireAlarmPlace p{label(r) + "（台所）", basisOf(extra), r.info.id};
+          count(p, inRoom(r));
+          if (p.smoke > 0) p.state = "参考値内";
+          else if (p.heat > 0 && !extra.altKind.empty()) p.state = "参考値内", p.note = extra.altKind + "（" + extra.altNote + "）";
+          else if (p.heat > 0) p.state = "参考値内", p.note = "熱式（" + extra.fallbackNote + "）";
+          else p.state = "要確認", p.note = "感知器がありません（" + extra.kind + (extra.altKind.empty() ? "" : "か" + extra.altKind) + "）";
+          out.places.push_back(p);
+        }
+      } else if (extra.place == "habitable_room") {
+        // Every 居室 (寝室 already counted by the national rule above).
+        for (const Room& r : rooms) {
+          if (!r.habitable || r.kind == "bedroom") continue;
+          HomeFireAlarmPlace p{label(r) + "（居室）", basisOf(extra), r.info.id};
+          count(p, inRoom(r));
+          if (p.smoke > 0) p.state = "参考値内";
+          else if (p.heat > 0) p.state = "要確認", p.note = "熱式だけ。居室は" + extra.kind + "（煙式）です";
+          else p.state = "要確認", p.note = "感知器がありません（" + extra.kind + "）";
+          out.places.push_back(p);
+        }
+      } else if (extra.place == "stair_top") {
+        // Every stair's top, whatever the bedrooms (the national rule's ones are not counted twice).
+        std::set<int> done;
+        for (const auto& p : out.places)
+          for (const Stair& s : stairs)
+            if (s.id == p.target) done.insert(s.top);
+        std::set<int> tops;
+        for (const Stair& s : stairs)
+          if (s.top >= 0 && s.foot < s.top && !done.count(s.top)) tops.insert(s.top);
+        for (int t : tops) stairTop(t, basisOf(extra));
+      } else if (extra.place == "stair_bottom_two_below_top") {
+        int topStorey = -1;
+        for (const Stair& s : stairs) topStorey = std::max(topStorey, s.top);
+        if (topStorey >= 2)
+          out.notes.push_back(layer + "：" + law + "（" + extra.article + "）の、最上階から数えて 2 つ下の階の階段の下端は、ここでは"
+                              "見ていません（3 階建ての時。数え方は消防署に確かめます）。");
       }
     }
-    if (!local->note.empty()) out.notes.push_back(region->name + "：" + local->note + "。");
+    if (!local->note.empty()) out.notes.push_back(layer + "：" + local->note + "。");
+    if (wallFromGuide || outletFromGuide)
+      out.notes.push_back("感知器の位置の" + std::string(wallFromGuide ? "壁・はりから " + metres(fromWallMm) + " m" : "") +
+                          (wallFromGuide && outletFromGuide ? "・" : "") +
+                          (outletFromGuide ? "吹出し口から " + metres(fromOutletMm) + " m" : "") + " は、" +
+                          (local->guidanceSource.title.empty() ? std::string("解説") : local->guidanceSource.title) +
+                          "の値です（条例・規則の本文の値ではありません）。");
   } else {
     out.notes.push_back((region ? region->name : std::string("この敷地の市町村")) +
                         "の火災予防条例（台所などの上乗せ）は地域のデータに無く、未確認です。国の基準（寝室・階段）だけを見ています。");
@@ -478,6 +526,17 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
   return out;
 }
 
+namespace {
+// docs/lanes/region-layers.md: the region's places in words for 「要る所」 (・台所, ・各居室・台所 ...).
+std::string regionPlaceWords(const Region* region) {
+  if (!region || region->homeFireAlarms.source.url.empty()) return {};
+  std::string out;
+  for (const auto& p : region->homeFireAlarms.extraPlaces)
+    out += p.place == "kitchen" ? "・台所" : p.place == "habitable_room" ? "・各居室" : "";
+  return out;
+}
+}  // namespace
+
 PermitCheck homeFireAlarmCheck(const Document& document) {
   const HomeFireAlarms a = homeFireAlarms(document);
   const Region* region = regionOf(document);
@@ -503,7 +562,7 @@ PermitCheck homeFireAlarmCheck(const Document& document) {
   else
     details = "煙式 " + std::to_string(a.smoke) + " 個、熱式 " + std::to_string(a.heat) + " 個を平面図に描きます。";
   if (a.places.empty())
-    details += "\n要る所：寝室（室の種類「寝室・個室」）" + std::string(local ? "・台所" : "") +
+    details += "\n要る所：寝室（室の種類「寝室・個室」）" + regionPlaceWords(region) +
                "の室がまだありません。就寝に使う室は、室の種類を「寝室・個室」にします（寝ない書斎などは「その他の居室」に）。";
   else
     details += "\n要る所と置いた感知器（室の中・階段のまわりで数えた）：" + list;
@@ -517,7 +576,8 @@ PermitCheck homeFireAlarmCheck(const Document& document) {
     }
   details += "\n根拠：" + std::string(kNationalBasis) + "。";
   if (local)
-    details += region->homeFireAlarms.source.title + "（" + region->homeFireAlarms.source.url + "、" +
+    details += (region->layerOf("home_fire_alarms") == region->name ? std::string() : region->layerOf("home_fire_alarms") + "　") +
+               region->homeFireAlarms.source.title + "（" + region->homeFireAlarms.source.url + "、" +
                region->homeFireAlarms.source.checkedOn + " に読んだ）。";
   details += "\nスプリンクラー設備・自動火災報知設備の有効範囲の免除は見ていません。はりは、天井付けの感知器で、天井から下に出たはり（部材）"
              "だけを見ています。";

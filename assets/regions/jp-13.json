@@ -1,0 +1,23 @@
+{
+  "id": "jp-13",
+  "name": "東京都",
+  "kind": "prefecture",
+  "note": "docs/lanes/region-layers.md: 都道府県の層。値は docs/research/setagaya_rules.md §4（東京都例規集の本文、2026-12-02 に読んだ）から。区市が同等以上の条例を持てば、その区市のファイルの同じ項目が勝つ（東京都建築安全条例 第1条の3）。",
+  "building_ordinance": {
+    "source": {
+      "title": "東京都建築安全条例（昭和25年東京都条例第89号）",
+      "url": "https://www.reiki.metro.tokyo.lg.jp/",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/setagaya_rules.md §4",
+      "citation": "東京都建築安全条例（令和7年4月1日施行の版、例規集 2026-10-15 内容現在）"
+    },
+    "note": "値の照合（角敷地・路地状・がけ・3階の居室）のコードはまだ。ここでは出典だけを出す（docs/research/regional_layers_nationwide.md §5 の 8）",
+    "corner_cut": {"article": "第2条", "road_width_under_m": 6, "angle_under_deg": 120, "base_m": 2, "clear_above_m": 4.5},
+    "flag_lot": {
+      "article": "第3条",
+      "rows": [{"length_up_to_m": 20, "width_m": 2}, {"length_up_to_m": null, "width_m": 3}],
+      "large_non_fire": {"floor_area_over_m2": 200, "rows": [{"length_up_to_m": 20, "width_m": 3}, {"length_up_to_m": null, "width_m": 4}]}
+    },
+    "cliff": {"article": "第6条", "height_over_m": 2, "distance_factor": 2, "slope_of_cliff_height": 0.5, "exempt_slope_deg": 30}
+  }
+}

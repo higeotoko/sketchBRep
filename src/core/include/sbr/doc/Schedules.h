@@ -14,6 +14,7 @@
 
 #include "sbr/doc/Basement.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/Region.h"
 #include "sbr/draw/Drawing.h"
 
 namespace sbr::doc {
@@ -251,16 +252,18 @@ struct SiteHeightConditions {
 const std::vector<std::pair<std::string, std::string>>& heightZoneChoices();
 const std::vector<std::pair<std::string, std::string>>& heightDistrictChoices();
 SiteHeightConditions siteHeightConditions(const Document& document);
-struct YokohamaHeightDistrictRule {
-  double heightCapMm;
+// docs/388・docs/lanes/region-layers.md: a height district of the region data (Region.h): its absolute height (0: none),
+// its north slant as pieces (empty: none; northRiseMm is the first piece's height at the boundary), where the slant
+// starts over a road north, its region and the source.
+struct HeightDistrictRule {
+  double heightCapMm = 0;
   std::optional<double> northRiseMm;
+  std::vector<RegionSlantSegment> slant;
+  bool roadOppositeSide = false;  // 世田谷区: from the road's far side; else 横浜市's half width (confirmed)
+  std::string name, regionName, label;
+  RegionSource source;
 };
-// docs/388: from the region data (assets/regions/jp-14100.json, Region.h): the north slope, the source and the day it
-// was checked of 横浜市's height districts (最高限高度地区); 0 / empty when the data has none.
-double yokohamaHeightDistrictSlope();
-std::string yokohamaHeightDistrictSource();
-std::string yokohamaHeightDistrictCheckedOn();
-std::optional<YokohamaHeightDistrictRule> yokohamaHeightDistrictRule(const std::string& district);
+std::optional<HeightDistrictRule> heightDistrictRule(const std::string& district);
 struct RoadHeightDatum {
   double groundDifferenceMm;  // Site ground minus road centre.
   double roadRiseMm;
@@ -344,12 +347,12 @@ struct NorthHeightSample {
 Result<std::vector<NorthHeightSample>> northHeightAt(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
     const std::vector<gp_Pnt>& points, double groundZMm, double baseHeightMm);
-struct YokohamaHeightDistrictSample {
+struct HeightDistrictSample {
   std::string status;
   std::optional<double> slantLimitZMm = std::nullopt;
   std::optional<double> limitZMm = std::nullopt;
 };
-Result<std::vector<YokohamaHeightDistrictSample>> yokohamaHeightDistrictAt(
+Result<std::vector<HeightDistrictSample>> heightDistrictAt(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
     const std::vector<gp_Pnt>& points, double groundZMm, bool singleNorthRoadConfirmed);
 struct NorthHeightPreview {
@@ -368,14 +371,14 @@ struct NorthHeightPartRow {
   bool needsReview;
   bool heightCap;  // The highest excess was measured against the horizontal cap.
 };
-struct YokohamaHeightDistrictPreview {
+struct HeightDistrictPreview {
   TopoDS_Shape cap, slant, unconfirmedOutline;
   double unconfirmedAreaMm2;
 };
-Result<YokohamaHeightDistrictPreview> yokohamaHeightDistrictPreview(
+Result<HeightDistrictPreview> heightDistrictPreview(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
     double groundZMm, bool singleNorthRoadConfirmed);
-Result<std::vector<NorthHeightPartRow>> compareYokohamaHeightDistrict(
+Result<std::vector<NorthHeightPartRow>> compareHeightDistrict(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
     const std::vector<ObjectId>& ids, double groundZMm, bool singleNorthRoadConfirmed);
 Result<std::vector<NorthHeightPartRow>> compareNorthHeight(

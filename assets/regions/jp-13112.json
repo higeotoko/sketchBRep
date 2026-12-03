@@ -1,0 +1,122 @@
+{
+  "id": "jp-13112",
+  "name": "世田谷区",
+  "full_name": "東京都世田谷区",
+  "kind": "municipality",
+  "layers": ["jp-13", "jp-13-fire"],
+  "authorities": {
+    "building": "世田谷区（特定行政庁・建築主事）",
+    "planning": "世田谷区（高度地区は区決定）",
+    "fire": "東京消防庁"
+  },
+  "note": "docs/lanes/region-layers.md: 2 つ目の地域（オーナー 2026-12-02）。値は docs/research/setagaya_rules.md（世田谷区例規集・区の計画書の本文、2026-12-02 に読んだ）から。本文で読めなかった値は入れていない（未確認になる）。",
+  "confirmation_fee": {
+    "source": {
+      "title": "世田谷区手数料条例 別表第1 82の項（確認申請手数料）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A801680C5&houcd=H412901010003",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/setagaya_rules.md §2",
+      "citation": "世田谷区手数料条例（令和8年5月1日施行の版、例規集 2026-10-01 内容現在）"
+    },
+    "brackets": [
+      {"up_to_m2": 30, "text": "30㎡以内", "fee": 6900},
+      {"up_to_m2": 100, "text": "30㎡を超え100㎡以内", "fee": 13000},
+      {"up_to_m2": 200, "text": "100㎡を超え200㎡以内", "fee": 21000},
+      {"up_to_m2": 500, "text": "200㎡を超え500㎡以内", "fee": 25000},
+      {"up_to_m2": 1000, "text": "500㎡を超え1,000㎡以内", "fee": 35000},
+      {"up_to_m2": 2000, "text": "1,000㎡を超え2,000㎡以内", "fee": 49000},
+      {"up_to_m2": 10000, "text": "2,000㎡を超え10,000㎡以内", "fee": 146000},
+      {"up_to_m2": 50000, "text": "10,000㎡を超え50,000㎡以内", "fee": 249000},
+      {"up_to_m2": null, "text": "50,000㎡を超えるもの", "fee": 474000}
+    ],
+    "note": "世田谷区手数料条例 別表第1 82の項の本文（例規集）から。区に出す時の額（指定確認検査機関に出す時は機関の料金）。昇降機（83・84の項）・特定建築基準適合審査（82の2の項）の加算は含めない。区の手数料一覧（令和8年4月1日）とは一部の額だけ照合した",
+    "ordinance_source": {
+      "title": "世田谷区手数料条例 別表第1 82・87・90・92の項（例規集 2026-10-01 内容現在）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A801680C5&houcd=H412901010003",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/setagaya_rules.md §2"
+    },
+    "change_factor": 0.5,
+    "change_note": "82の項 ロ・ニ：確認を受けた計画の変更は、変更に係る部分の床面積×1/2（床面積の増加する部分は、増加する部分の床面積）。ハ：移転・大規模の修繕・大規模の模様替・用途の変更は、その部分の床面積×1/2",
+    "interim_inspection": {
+      "note": "92の項：中間検査（中間検査を行う部分の床面積）。区の指定（区のページ「検査について」）では、木造2階建ての一戸建ては中間検査の対象外",
+      "brackets": [
+        {"up_to_m2": 30, "text": "30㎡以内", "fee": 9900},
+        {"up_to_m2": 100, "text": "30㎡を超え100㎡以内", "fee": 11000},
+        {"up_to_m2": 200, "text": "100㎡を超え200㎡以内", "fee": 15000},
+        {"up_to_m2": 500, "text": "200㎡を超え500㎡以内", "fee": 21000},
+        {"up_to_m2": 1000, "text": "500㎡を超え1,000㎡以内", "fee": 34000},
+        {"up_to_m2": 2000, "text": "1,000㎡を超え2,000㎡以内", "fee": 46000},
+        {"up_to_m2": 10000, "text": "2,000㎡を超え10,000㎡以内", "fee": 104000},
+        {"up_to_m2": 50000, "text": "10,000㎡を超え50,000㎡以内", "fee": 167000},
+        {"up_to_m2": null, "text": "50,000㎡を超えるもの", "fee": 341000}
+      ]
+    },
+    "completion_inspection": {
+      "note": "87の項：完了検査。90の項：中間検査を受けた建築物の完了検査。移転・大規模の修繕・大規模の模様替は、その部分の床面積×1/2",
+      "brackets": [
+        {"up_to_m2": 30, "text": "30㎡以内", "fee": 15000},
+        {"up_to_m2": 100, "text": "30㎡を超え100㎡以内", "fee": 17000},
+        {"up_to_m2": 200, "text": "100㎡を超え200㎡以内", "fee": 25000},
+        {"up_to_m2": 500, "text": "200㎡を超え500㎡以内", "fee": 31000},
+        {"up_to_m2": 1000, "text": "500㎡を超え1,000㎡以内", "fee": 37000},
+        {"up_to_m2": 2000, "text": "1,000㎡を超え2,000㎡以内", "fee": 52000},
+        {"up_to_m2": 10000, "text": "2,000㎡を超え10,000㎡以内", "fee": 124000},
+        {"up_to_m2": 50000, "text": "10,000㎡を超え50,000㎡以内", "fee": 199000},
+        {"up_to_m2": null, "text": "50,000㎡を超えるもの", "fee": 396000}
+      ],
+      "after_interim": [
+        {"up_to_m2": 30, "text": "30㎡以内", "fee": 12000},
+        {"up_to_m2": 100, "text": "30㎡を超え100㎡以内", "fee": 16000},
+        {"up_to_m2": 200, "text": "100㎡を超え200㎡以内", "fee": 23000},
+        {"up_to_m2": 500, "text": "200㎡を超え500㎡以内", "fee": 29000},
+        {"up_to_m2": 1000, "text": "500㎡を超え1,000㎡以内", "fee": 36000},
+        {"up_to_m2": 2000, "text": "1,000㎡を超え2,000㎡以内", "fee": 49000},
+        {"up_to_m2": 10000, "text": "2,000㎡を超え10,000㎡以内", "fee": 115000},
+        {"up_to_m2": 50000, "text": "10,000㎡を超え50,000㎡以内", "fee": 186000},
+        {"up_to_m2": null, "text": "50,000㎡を超えるもの", "fee": 383000}
+      ],
+      "energy_detached_add": 0,
+      "energy_note": "省エネ適判を受けた一戸建ての完了検査の上乗せに当たる文言は、87・90の項に無い（読んだ範囲）"
+    }
+  },
+  "height_districts": {
+    "source": {
+      "title": "東京都市計画高度地区（世田谷区決定）計画書（抜粋）",
+      "url": "https://www.city.setagaya.lg.jp/documents/3688/koudokeikakusyo.pdf",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/setagaya_rules.md §3",
+      "citation": "東京都市計画高度地区（世田谷区決定）"
+    },
+    "label": "高度地区",
+    "north_road": "opposite_side",
+    "north_road_note": "起点は前面道路の反対側の境界線、又は隣地境界線（計画書）",
+    "slant_types": {
+      "setagaya_slant_1": [{"from_m": 0, "base_m": 5, "slope": 0.6}],
+      "setagaya_slant_2": [{"from_m": 0, "base_m": 5, "slope": 1.25}, {"from_m": 8, "base_m": 15, "slope": 0.6}],
+      "setagaya_slant_3": [{"from_m": 0, "base_m": 10, "slope": 1.25}, {"from_m": 8, "base_m": 20, "slope": 0.6}]
+    },
+    "rules": [
+      {"code": "setagaya_1", "name": "第1種高度地区", "slant": "setagaya_slant_1", "height_cap_mm": null},
+      {"code": "setagaya_2", "name": "第2種高度地区", "slant": "setagaya_slant_2", "height_cap_mm": null},
+      {"code": "setagaya_3", "name": "第3種高度地区", "slant": "setagaya_slant_3", "height_cap_mm": null},
+      {"code": "setagaya_15m_1", "name": "15m第1種高度地区", "slant": "setagaya_slant_1", "height_cap_mm": 15000},
+      {"code": "setagaya_16m_1", "name": "16m第1種高度地区", "slant": "setagaya_slant_1", "height_cap_mm": 16000},
+      {"code": "setagaya_16m_2", "name": "16m第2種高度地区", "slant": "setagaya_slant_2", "height_cap_mm": 16000},
+      {"code": "setagaya_19m_2", "name": "19m第2種高度地区", "slant": "setagaya_slant_2", "height_cap_mm": 19000},
+      {"code": "setagaya_25m_2", "name": "25m第2種高度地区", "slant": "setagaya_slant_2", "height_cap_mm": 25000},
+      {"code": "setagaya_28m_2", "name": "28m第2種高度地区", "slant": "setagaya_slant_2", "height_cap_mm": 28000},
+      {"code": "setagaya_31m_2", "name": "31m第2種高度地区", "slant": "setagaya_slant_2", "height_cap_mm": 31000},
+      {"code": "setagaya_45m_2", "name": "45m第2種高度地区", "slant": "setagaya_slant_2", "height_cap_mm": 45000},
+      {"code": "setagaya_25m_3", "name": "25m第3種高度地区", "slant": "setagaya_slant_3", "height_cap_mm": 25000},
+      {"code": "setagaya_28m_3", "name": "28m第3種高度地区", "slant": "setagaya_slant_3", "height_cap_mm": 28000},
+      {"code": "setagaya_31m_3", "name": "31m第3種高度地区", "slant": "setagaya_slant_3", "height_cap_mm": 31000},
+      {"code": "setagaya_45m_3", "name": "45m第3種高度地区", "slant": "setagaya_slant_3", "height_cap_mm": 45000}
+    ],
+    "note": "緩和（北側の水面・線路敷などは幅の1/2外側、北側の地盤より1m以上低い敷地は（高低差−1m）/2 高いとみなす）・地区計画の読み替え・最低限度7m（世田谷通り・目黒通りの沿道）は計画書にあるが、ここでは見ていない。告示の日付・番号は計画書の抜粋に無く未確認"
+  },
+  "links": [
+    {"title": "世田谷区 建築確認申請（窓口・検査・様式）", "url": "https://www.city.setagaya.lg.jp/02035/3800.html"},
+    {"title": "世田谷区 確認申請手数料", "url": "https://www.city.setagaya.lg.jp/02034/3795.html"}
+  ]
+}

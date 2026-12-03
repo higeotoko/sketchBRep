@@ -1,13 +1,21 @@
 #include "sbr/doc/Region.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::embedded {
-extern const char* const kRegion_jp_14100[];
-extern const unsigned kRegion_jp_14100_parts;
+// docs/lanes/region-layers.md: every assets/regions/*.json, listed by src/core/CMakeLists.txt (RegionFiles.cpp).
+struct RegionFile {
+  const char* const* parts;
+  const unsigned* count;
+};
+const std::vector<RegionFile>& regionFiles();
 }  // namespace sbr::embedded
 
 namespace sbr::doc {
@@ -26,10 +34,15 @@ RegionSource sourceOf(const json& j) {
   return s;
 }
 
-Region parse(const char* const* parts, unsigned count) {
-  std::string text;
-  for (unsigned i = 0; i < count; ++i) text += parts[i];
-  const json j = json::parse(text);
+std::vector<RegionSlantSegment> slantOf(const json& list) {
+  std::vector<RegionSlantSegment> out;
+  for (const auto& p : list)
+    out.push_back({p.value("from_m", 0.0) * 1000, p.value("base_m", 0.0) * 1000, p.value("slope", 0.0)});
+  std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.fromMm < b.fromMm; });
+  return out;
+}
+
+Region parse(const json& j) {
   Region r;
   r.id = j.at("id").get<std::string>();
   r.name = j.at("name").get<std::string>();
@@ -48,12 +61,21 @@ Region parse(const char* const* parts, unsigned count) {
     const json& h = j.at("height_districts");
     r.heightDistrictSource = sourceOf(h.value("source", json()));
     r.heightDistrictNorthSlope = h.value("north_slope", 0.0);
+    r.heightDistrictLabel = h.value("label", std::string("高度地区"));
+    r.heightDistrictNorthRoad = h.value("north_road", std::string("half_width_single_north_road"));
+    r.heightDistrictNote = h.value("note", std::string());
+    const json types = h.value("slant_types", json::object());
     for (const auto& d : h.value("rules", json::array())) {
       RegionHeightDistrict district;
       district.code = d.value("code", std::string());
       district.name = d.value("name", std::string());
-      district.heightCapMm = d.value("height_cap_mm", 0.0);
-      if (d.contains("north_rise_mm") && d.at("north_rise_mm").is_number()) district.northRiseMm = d.at("north_rise_mm").get<double>();
+      if (d.contains("height_cap_mm") && d.at("height_cap_mm").is_number()) district.heightCapMm = d.at("height_cap_mm").get<double>();
+      // docs/lanes/region-layers.md: a named slant of the file's (世田谷区), else one piece: 立上り＋north_slope (横浜市).
+      if (d.contains("slant") && d.at("slant").is_string() && types.contains(d.at("slant").get<std::string>()))
+        district.slant = slantOf(types.at(d.at("slant").get<std::string>()));
+      else if (d.contains("north_rise_mm") && d.at("north_rise_mm").is_number())
+        district.slant = {{0, d.at("north_rise_mm").get<double>(), r.heightDistrictNorthSlope}};
+      if (!district.slant.empty()) district.northRiseMm = district.slant.front().baseMm;
       r.heightDistricts.push_back(std::move(district));
     }
   }
@@ -112,10 +134,13 @@ Region parse(const char* const* parts, unsigned count) {
   if (j.contains("home_fire_alarms")) {
     const json& h = j.at("home_fire_alarms");
     r.homeFireAlarms.source = sourceOf(h.value("source", json()));
-    for (const auto& p : h.value("extra_places", json::array()))
-      r.homeFireAlarms.extraPlaces.push_back({p.value("place", std::string()), p.value("article", std::string()),
-                                              p.value("kind", std::string()), p.value("fallback_kind", std::string()),
-                                              p.value("fallback_note", std::string())});
+    // "extra_places" (横浜市: the places added to the national ones) and "places" (東京都: its own list).
+    for (const char* key : {"extra_places", "places"})
+      for (const auto& p : h.value(key, json::array()))
+        r.homeFireAlarms.extraPlaces.push_back({p.value("place", std::string()), p.value("article", std::string()),
+                                                p.value("kind", std::string()), p.value("fallback_kind", std::string()),
+                                                p.value("fallback_note", std::string()), p.value("alt_kind", std::string()),
+                                                p.value("alt_note", std::string())});
     const json pos = h.value("position", json::object());
     r.homeFireAlarms.ceilingFromWallM = pos.value("ceiling_from_wall_or_beam_m", 0.0);
     if (pos.contains("wall_below_ceiling_m") && pos.at("wall_below_ceiling_m").size() == 2) {
@@ -123,6 +148,10 @@ Region parse(const char* const* parts, unsigned count) {
       r.homeFireAlarms.wallBelowCeilingMaxM = pos.at("wall_below_ceiling_m")[1].get<double>();
     }
     r.homeFireAlarms.fromAirOutletM = pos.value("from_air_outlet_m", 0.0);
+    const json guide = h.value("guidance", json::object());
+    r.homeFireAlarms.guidanceSource = sourceOf(guide.value("source", json()));
+    r.homeFireAlarms.guidanceCeilingFromWallM = guide.value("ceiling_from_wall_or_beam_m", 0.0);
+    r.homeFireAlarms.guidanceFromAirOutletM = guide.value("from_air_outlet_m", 0.0);
     r.homeFireAlarms.note = h.value("note", std::string());
   }
   if (j.contains("wind")) {  // docs/lanes/smallrules.md
@@ -144,15 +173,117 @@ Region parse(const char* const* parts, unsigned count) {
   return r;
 }
 
+// The keys that say what a file is; every other top key is an item of the rules (docs/lanes/region-layers.md).
+bool isItemKey(const std::string& key) {
+  static const std::vector<std::string> meta{"id", "name", "full_name", "kind", "layers", "authorities", "note"};
+  return std::find(meta.begin(), meta.end(), key) == meta.end();
+}
+
+std::string kindOf(const json& j) {
+  if (j.contains("kind") && j.at("kind").is_string()) return j.at("kind").get<std::string>();
+  return "municipality";
+}
+
 }  // namespace
+
+double slantHeightAt(const std::vector<RegionSlantSegment>& slant, double distanceMm) {
+  if (slant.empty()) return 0;
+  const RegionSlantSegment* at = &slant.front();
+  for (const RegionSlantSegment& s : slant)
+    if (distanceMm >= s.fromMm) at = &s;
+  return at->baseMm + at->slope * (distanceMm - at->fromMm);
+}
+
+std::string slantText(const std::vector<RegionSlantSegment>& slant) {
+  const auto num = [](double v, int digits) {
+    char b[32];
+    std::snprintf(b, sizeof b, "%.*f", digits, v);
+    return std::string(b);
+  };
+  const auto plain = [&](double v) {  // 0.6, 1.25, 8 (no trailing zeros)
+    std::string t = num(v, 3);
+    t.erase(t.find_last_not_of('0') + 1);
+    if (!t.empty() && t.back() == '.') t.pop_back();
+    return t;
+  };
+  if (slant.empty()) return {};
+  if (slant.size() == 1) return "立上り " + num(slant.front().baseMm / 1000, 1) + " m・勾配 " + num(slant.front().slope, 1);
+  std::string out = "真北方向の距離";
+  for (std::size_t i = 0; i < slant.size(); ++i) {
+    const RegionSlantSegment& s = slant[i];
+    if (i > 0) out += "、" + plain(s.fromMm / 1000) + " m から";
+    else if (slant.size() > 1) out += " " + plain(slant[1].fromMm / 1000) + " m まで";
+    out += " ×" + plain(s.slope) + "＋" + plain(s.baseMm / 1000) + " m";
+  }
+  return out;
+}
+
+std::string Region::layerOf(const std::string& key) const {
+  const auto it = itemFrom.find(key);
+  if (it == itemFrom.end()) return {};
+  for (const RegionLayer& l : stack)
+    if (l.id == it->second) return l.name;
+  return it->second;
+}
 
 const std::vector<Region>& regions() {
   static const std::vector<Region> all = [] {
+    // Each file as it is, by its id.
+    std::map<std::string, json> files;
+    for (const auto& f : embedded::regionFiles()) {
+      std::string text;
+      for (unsigned i = 0; i < *f.count; ++i) text += f.parts[i];
+      json j = json::parse(text);
+      const std::string id = j.at("id").get<std::string>();
+      files[id] = std::move(j);
+    }
     std::vector<Region> out;
-    out.push_back(parse(embedded::kRegion_jp_14100, embedded::kRegion_jp_14100_parts));
+    for (const auto& [id, own] : files) {
+      // docs/research/regional_layers_nationwide.md §2.3: the layers in their order, then the file itself; a later
+      // layer's top key takes the place of an earlier one's whole.
+      std::vector<std::string> order;
+      for (const auto& layer : own.value("layers", json::array()))
+        if (layer.is_string() && files.count(layer.get<std::string>()) && layer.get<std::string>() != id)
+          order.push_back(layer.get<std::string>());
+      order.push_back(id);
+      json merged = json::object();
+      merged["id"] = id;
+      merged["name"] = own.at("name");
+      std::map<std::string, std::string> from;
+      std::vector<std::string> none;
+      std::vector<RegionLayer> stack;
+      for (const std::string& layerId : order) {
+        const json& layer = files.at(layerId);
+        stack.push_back({layerId, layer.at("name").get<std::string>(), kindOf(layer)});
+        for (const auto& [key, value] : layer.items()) {
+          if (!isItemKey(key)) continue;
+          merged[key] = value;
+          from[key] = layerId;
+          none.erase(std::remove(none.begin(), none.end(), key), none.end());
+          if (value.is_object() && value.value("none", false)) none.push_back(key);
+        }
+      }
+      Region r = parse(merged);
+      r.fullName = own.value("full_name", r.name);
+      r.kind = kindOf(own);
+      r.stack = std::move(stack);
+      r.itemFrom = std::move(from);
+      r.itemNone = std::move(none);
+      const json authorities = own.value("authorities", json::object());  // kept: items() of a temporary dangles
+      for (const auto& [key, value] : authorities.items())
+        if (value.is_string()) r.authorities[key] = value.get<std::string>();
+      out.push_back(std::move(r));
+    }
     return out;
   }();
   return all;
+}
+
+std::vector<const Region*> siteRegions() {
+  std::vector<const Region*> out;
+  for (const Region& r : regions())
+    if (r.isSite()) out.push_back(&r);
+  return out;
 }
 
 const Region* regionById(const std::string& id) {
@@ -162,10 +293,10 @@ const Region* regionById(const std::string& id) {
 }
 
 const RegionHeightDistrict* heightDistrictByCode(const std::string& code, const Region** region) {
-  for (const Region& r : regions())
-    for (const RegionHeightDistrict& d : r.heightDistricts)
+  for (const Region* r : siteRegions())
+    for (const RegionHeightDistrict& d : r->heightDistricts)
       if (d.code == code) {
-        if (region) *region = &r;
+        if (region) *region = r;
         return &d;
       }
   return nullptr;
@@ -173,20 +304,46 @@ const RegionHeightDistrict* heightDistrictByCode(const std::string& code, const 
 
 std::string heightDistrictsKnown() {
   std::string out;
-  for (const Region& r : regions()) {
-    if (r.heightDistricts.empty()) continue;
+  for (const Region* r : siteRegions()) {
+    if (r->heightDistricts.empty()) continue;
     if (!out.empty()) out += "・";
-    const std::string first = r.heightDistricts.front().name, last = r.heightDistricts.back().name;
+    const std::string first = r->heightDistricts.front().name, last = r->heightDistricts.back().name;
     // 第1種高度地区 .. 第7種高度地区 -> 第1種〜第7種高度地区
     const std::string tail = "高度地区";
     const bool common = first.size() > tail.size() && last.size() > tail.size() &&
                         first.compare(first.size() - tail.size(), tail.size(), tail) == 0 &&
                         last.compare(last.size() - tail.size(), tail.size(), tail) == 0;
-    out += r.name + "の" +
-           (r.heightDistricts.size() == 1 ? first
-                                          : common ? first.substr(0, first.size() - tail.size()) + "〜" + last : first + "〜" + last);
+    out += r->name + "の" +
+           (r->heightDistricts.size() == 1 ? first
+                                           : common ? first.substr(0, first.size() - tail.size()) + "〜" + last : first + "〜" + last);
   }
   return out;
+}
+
+const Region* regionOfAddress(const std::string& address) {
+  if (address.empty()) return nullptr;
+  const auto sites = siteRegions();
+  // 「東京都世田谷区…」: the full name at the start, then anywhere.
+  for (const Region* r : sites)
+    if (!r->fullName.empty() && address.rfind(r->fullName, 0) == 0) return r;
+  // 「世田谷区…」: the name, where nothing before it names another prefecture (a 府中市 of 東京都 is not one of 広島県).
+  const auto prefectureOf = [](const Region& r) {
+    return r.fullName.size() > r.name.size() && r.fullName.compare(r.fullName.size() - r.name.size(), r.name.size(), r.name) == 0
+               ? r.fullName.substr(0, r.fullName.size() - r.name.size())
+               : std::string();
+  };
+  for (const bool atStart : {true, false})
+    for (const Region* r : sites) {
+      const auto at = address.find(r->name);
+      if (at == std::string::npos || (atStart && at != 0)) continue;
+      const std::string before = address.substr(0, at);
+      if (before.empty() || before == prefectureOf(*r)) return r;
+      bool otherPrefecture = false;
+      for (const char* mark : {"都", "道", "府", "県"})
+        otherPrefecture = otherPrefecture || before.find(mark) != std::string::npos;
+      if (!otherPrefecture) return r;
+    }
+  return nullptr;
 }
 
 RegionChoice regionChoiceOf(const Document& document) {
@@ -198,14 +355,8 @@ RegionChoice regionChoiceOf(const Document& document) {
   const std::string chosen = text("region");
   if (chosen == "none") return {nullptr, "使わない（選択）"};
   if (!chosen.empty())
-    if (const Region* r = regionById(chosen)) return {r, "選択"};
-  const std::string address = text("address");
-  if (!address.empty()) {
-    for (const Region& r : regions())
-      if (address.rfind(r.name, 0) == 0) return {&r, "地名地番から"};
-    for (const Region& r : regions())
-      if (address.find(r.name) != std::string::npos) return {&r, "地名地番から"};
-  }
+    if (const Region* r = regionById(chosen); r && r->isSite()) return {r, "選択"};
+  if (const Region* r = regionOfAddress(text("address"))) return {r, "地名地番から"};
   const Region* byDistrict = nullptr;
   if (heightDistrictByCode(siteHeightConditions(document).district, &byDistrict)) return {byDistrict, "高度地区から"};
   return {nullptr, "該当なし"};
@@ -215,9 +366,86 @@ const Region* regionOf(const Document& document) { return regionChoiceOf(documen
 
 std::vector<std::pair<std::string, std::string>> regionOutlineChoices() {
   std::vector<std::pair<std::string, std::string>> out;
-  for (const Region& r : regions()) out.emplace_back(r.id, r.name);
+  for (const Region* r : siteRegions()) out.emplace_back(r->id, r->fullName);
   out.emplace_back("none", "使わない（国の決まりだけ）");
   return out;
+}
+
+std::vector<RegionItem> regionItems(const Region& r) {
+  std::vector<RegionItem> out;
+  const auto title = [](const RegionSource& s) {
+    std::string t = s.citation.empty() ? (s.title.empty() ? s.url : s.title) : s.citation;
+    if (!s.checkedOn.empty()) t += "（" + s.checkedOn + " 確認）";
+    return t;
+  };
+  const auto item = [&](const char* key, const char* label, bool has, const RegionSource& s, const std::string& missing,
+                        bool linkOnly = false) {
+    RegionItem i{key, label, "", r.layerOf(key), ""};
+    if (std::find(r.itemNone.begin(), r.itemNone.end(), key) != r.itemNone.end()) {
+      i.state = "無し（確かめ済み）";
+      i.text = title(s);
+    } else if (has) {
+      i.state = linkOnly ? "出典だけ" : "データあり";
+      i.text = title(s) + (linkOnly ? "。値の照合はまだ（未確認）" : "");
+    } else {
+      i.state = "未確認";
+      i.from.clear();
+      i.text = "この地域のデータにまだ無い：" + missing;
+    }
+    out.push_back(std::move(i));
+  };
+  item("confirmation_fee", "確認申請の手数料", !r.confirmationFees.empty(), r.feeSource,
+       "区市（特定行政庁）の手数料条例の額");
+  item("height_districts", "高度地区", !r.heightDistricts.empty(), r.heightDistrictSource,
+       "都市計画の高度地区（斜線と絶対高さ）の値");
+  item("home_fire_alarms", "住宅用火災警報器（火災予防条例）", !r.homeFireAlarms.source.url.empty(), r.homeFireAlarms.source,
+       "消防の火災予防条例で警報器を付ける所（国の基準の寝室・階段だけを見ます）");
+  item("fire_spread", "延焼のおそれのある部分の取扱い", !r.fireSpreadSource.url.empty(), r.fireSpreadSource,
+       "特定行政庁の取扱いの資料");
+  item("intake_forms", "受付書式（受付チェックシート）", !r.intakeRows.empty(), r.intakeFormsSource,
+       "受付チェックシートの行（提出図書は国の規則の図書の種類だけで照らします）");
+  item("basement_ground", "地下室の地盤面の条例（法52条5項）", !r.basementGround.source.url.empty(), r.basementGround.source,
+       "条例で地盤面を別に定めるか、その区域・用途・高低差の条件");
+  item("building_ordinance", "建築の上乗せの条例（がけ・路地状・角敷地など）", !r.buildingOrdinance.url.empty(), r.buildingOrdinance,
+       "都道府県・区市の建築の条例", true);
+  // docs/research/regional_layers_nationwide.md §5 の 5〜10・12: the shapes the code does not read yet (オーナー
+  // 2026-12-03: 未確認 for now, whatever the region).
+  const auto pending = [&](const char* key, const char* label, const char* missing) {
+    out.push_back({key, label, "未確認", "", std::string("この地域のデータにまだ無い：") + missing});
+  };
+  if (r.energyReviewDetached.empty())
+    pending("energy_review", "省エネ適合判定・仕様基準の審査の手数料", "評価方法ごとの額と、確認と一緒に審査する時の額");
+  pending("basement_dwelling", "地階の住戸の居室の条例", "地階に住戸がある時、居室の 1 以上を地上の階に設ける決まり（世田谷区など）");
+  pending("law22_area", "法22条区域", "屋根の構造の制限区域の指定（防火・準防火以外の全域、など）");
+  pending("new_fire_rule_areas", "新たな防火規制の区域", "東京都建築安全条例 第7条の3 などの区域（丁目の一覧）");
+  pending("local_regulations", "区市の細則（垂直積雪量・道路の高低差の緩和）", "特定行政庁の施行細則の値");
+  pending("application_fee_other", "指定確認検査機関の料金", "地域の層ではなく申請先ごとの料金（区市の額は区市に出す時の額）");
+  return out;
+}
+
+// docs/390 (A10-2), docs/lanes/region-layers.md: stage 1's 地域のデータ row: which region the site is in and how it was
+// found, the layers it is made of (国 → 都道府県 → 消防 → 市区町村), and each item with the layer it came from or what
+// is missing.
+PermitCheck regionCheck(const Document& document) {
+  const RegionChoice choice = regionChoiceOf(document);
+  if (!choice.region) {
+    const std::string why = choice.how == "使わない（選択）" ? "地域のデータを使わない、と選んでいます。"
+                                                             : "地名地番・高度地区から、データのある地域が見つかりません。";
+    std::string known;
+    for (const Region* r : siteRegions()) known += (known.empty() ? "" : "・") + r->fullName;
+    return {"地域のデータ", "地域データ無し（未確認）",
+            why + "市町村の決まり（確認申請の手数料・高度地区・延焼の取扱い・受付書式など）は照合していません。国の決まりの照合は"
+                  "このまま出ます。データのある地域：" + known + "（地名地番を入れるか、計画概要の「地域のデータ」で選びます）",
+            {}, true};
+  }
+  const Region& r = *choice.region;
+  std::string details = r.fullName + "（" + choice.how + "）";
+  std::string layers = "国（法令）";
+  for (const RegionLayer& l : r.stack) layers += " → " + l.name;
+  details += "\n重ねた層　" + layers;
+  for (const RegionItem& i : regionItems(r))
+    details += "\n" + i.label + "　" + (i.from.empty() ? i.state : i.from) + "：" + i.text;
+  return {"地域のデータ", choice.how == "選択" ? "選択済み" : "自動", details, {}};
 }
 
 int regionConfirmationFee(const Region& region, double squareMetres, std::string* bracket) {

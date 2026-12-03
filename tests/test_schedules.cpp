@@ -34,6 +34,11 @@ using json = nlohmann::json;
 using sbr::api::CommandApi;
 
 namespace {
+// docs/lanes/region-layers.md: 横浜市's confirmation fee (the region data's; the code's 横浜市 function was taken away).
+int yokohamaFee(double squareMetres, std::string* bracket = nullptr) {
+  const sbr::doc::Region* region = sbr::doc::regionById("jp-14100");
+  return region ? sbr::doc::regionConfirmationFee(*region, squareMetres, bracket) : 0;
+}
 // docs/378: the insulation sheets' tables beside their drawing, as on a paper that holds them ("auto"); on the
 // permit set's A3 (the default) they go to sheets of their own when the drawing and the tables do not fit together.
 sbr::doc::DrawingSetSpec besideTables() {
@@ -2827,13 +2832,13 @@ TEST_F(Schedules, YokohamaHeightDistrictReferenceValues) {
   const std::array<double, 7> caps{10000, 12000, 15000, 20000, 20000, 20000, 31000};
   const std::array<std::optional<double>, 7> rises{5000, 5000, 7000, 7500, 10000, std::nullopt, std::nullopt};
   for (std::size_t i = 0; i < caps.size(); ++i) {
-    const auto rule = sbr::doc::yokohamaHeightDistrictRule("yokohama_" + std::to_string(i + 1));
+    const auto rule = sbr::doc::heightDistrictRule("yokohama_" + std::to_string(i + 1));
     ASSERT_TRUE(rule);
     EXPECT_EQ(rule->heightCapMm, caps[i]);
     EXPECT_EQ(rule->northRiseMm, rises[i]);
   }
-  EXPECT_FALSE(sbr::doc::yokohamaHeightDistrictRule("none"));
-  EXPECT_FALSE(sbr::doc::yokohamaHeightDistrictRule("other"));
+  EXPECT_FALSE(sbr::doc::heightDistrictRule("none"));
+  EXPECT_FALSE(sbr::doc::heightDistrictRule("other"));
 }
 
 TEST_F(Schedules, CombinedHeightLimitChangesSourceAndStopsAtTheRoadRange) {
@@ -3004,7 +3009,7 @@ TEST_F(Schedules, YokohamaHeightDistrictPreviewAndPartComparisonShareTheLimit) {
   const auto roof = ok("create_polygon", {{"points", {{10000,8000,19500},{11000,8000,19500},
                                                        {11000,10000,19500},{10000,10000,19500}}}})["id"];
   const auto sequence = modeler.document().sequence();
-  const auto preview = sbr::doc::yokohamaHeightDistrictPreview(modeler.document(), confirmed, -500, false);
+  const auto preview = sbr::doc::heightDistrictPreview(modeler.document(), confirmed, -500, false);
   ASSERT_TRUE(preview);
   EXPECT_TRUE(preview->unconfirmedOutline.IsNull());
   const auto flat = sbr::geom::exactBounds(preview->cap);
@@ -3028,7 +3033,7 @@ TEST_F(Schedules, YokohamaHeightDistrictPreviewAndPartComparisonShareTheLimit) {
   road["width_m"] = 6;
   road["source"] = "架空の道路";
   ok("set_site_road", road);
-  const auto unconfirmed = sbr::doc::yokohamaHeightDistrictPreview(modeler.document(), {}, -500, false);
+  const auto unconfirmed = sbr::doc::heightDistrictPreview(modeler.document(), {}, -500, false);
   ASSERT_TRUE(unconfirmed);
   EXPECT_TRUE(unconfirmed->cap.IsNull());
   EXPECT_TRUE(unconfirmed->slant.IsNull());
@@ -3049,7 +3054,7 @@ TEST_F(Schedules, YokohamaHeightDistrictHorizontalCapExcludesConcaveGap) {
   ok("set_site_boundary", {{"outline", site}, {"source", "架空の測量図"}});
   ok("set_site_height_conditions", {{"zone", "mid_high_1"}, {"district", "yokohama_7"}, {"source", "架空の計画図"}});
   const auto gap = ok("create_box", {{"origin", {4000,4500,0}}, {"width",500}, {"depth",500}, {"height",32000}})["id"];
-  const auto preview = sbr::doc::yokohamaHeightDistrictPreview(modeler.document(), {}, 0, false);
+  const auto preview = sbr::doc::heightDistrictPreview(modeler.document(), {}, 0, false);
   ASSERT_TRUE(preview);
   EXPECT_FALSE(preview->cap.IsNull());
   EXPECT_TRUE(preview->slant.IsNull());
@@ -5223,14 +5228,14 @@ TEST_F(Schedules, UntypedWallBetweenRoomsIsInner) {
 // docs/286: the Yokohama intake check sheets' 図書の種類 against the drawing set, and the 様式3 fee.
 TEST(PermitIntake, KindsOfDocumentsAndTheFee) {
   std::string bracket;
-  EXPECT_EQ(sbr::doc::yokohamaConfirmationFee(0.0), 0);
-  EXPECT_EQ(sbr::doc::yokohamaConfirmationFee(30.0, &bracket), 15000);
+  EXPECT_EQ(yokohamaFee(0.0), 0);
+  EXPECT_EQ(yokohamaFee(30.0, &bracket), 15000);
   EXPECT_EQ(bracket, "30㎡以下");
-  EXPECT_EQ(sbr::doc::yokohamaConfirmationFee(30.01, &bracket), 28000);
-  EXPECT_EQ(sbr::doc::yokohamaConfirmationFee(100.0), 28000);
-  EXPECT_EQ(sbr::doc::yokohamaConfirmationFee(100.01), 43000);
-  EXPECT_EQ(sbr::doc::yokohamaConfirmationFee(1000.0), 66000);
-  EXPECT_EQ(sbr::doc::yokohamaConfirmationFee(60000.0, &bracket), 900000);
+  EXPECT_EQ(yokohamaFee(30.01, &bracket), 28000);
+  EXPECT_EQ(yokohamaFee(100.0), 28000);
+  EXPECT_EQ(yokohamaFee(100.01), 43000);
+  EXPECT_EQ(yokohamaFee(1000.0), 66000);
+  EXPECT_EQ(yokohamaFee(60000.0, &bracket), 900000);
   EXPECT_EQ(bracket, "50,000㎡を超えるもの");
 
   sbr::doc::Modeler modeler;
@@ -5541,12 +5546,12 @@ TEST(PermitIntake, ConfirmationFeeMatchesTheCityPage) {
       {2000, 93000},   {5000, 160000},  {10000, 280000},  {30000, 370000},  {50000, 460000}};
   int previous = 0;
   for (const auto& [upTo, fee] : page) {
-    EXPECT_EQ(sbr::doc::yokohamaConfirmationFee(upTo), fee) << upTo;
+    EXPECT_EQ(yokohamaFee(upTo), fee) << upTo;
     EXPECT_GT(fee, previous);
     previous = fee;
-    EXPECT_NE(sbr::doc::yokohamaConfirmationFee(upTo + 0.01), fee) << upTo;
+    EXPECT_NE(yokohamaFee(upTo + 0.01), fee) << upTo;
   }
-  EXPECT_EQ(sbr::doc::yokohamaConfirmationFee(50000.01), 900000);
+  EXPECT_EQ(yokohamaFee(50000.01), 900000);
 }
 
 // docs/314: 令20条の7第1項第2号: a 第三種 wall in a dwelling room, against its floor area; the fan's air changes
@@ -6260,25 +6265,29 @@ TEST_F(Schedules, RegionDataHoldsYokohamasValues) {
   const std::pair<double, int> fees[] = {{0.5, 15000},     {30, 15000},     {30.01, 28000},   {100, 28000},   {150, 43000},
                                          {250, 48000},     {500, 55000},    {1000, 66000},    {2000, 93000},  {5000, 160000},
                                          {10000, 280000},  {30000, 370000}, {50000, 460000},  {50001, 900000}};
-  for (const auto& [area, fee] : fees) EXPECT_EQ(sbr::doc::yokohamaConfirmationFee(area), fee) << area;
+  for (const auto& [area, fee] : fees) EXPECT_EQ(yokohamaFee(area), fee) << area;
   std::string bracket;
-  EXPECT_EQ(sbr::doc::yokohamaConfirmationFee(120, &bracket), 43000);
+  EXPECT_EQ(yokohamaFee(120, &bracket), 43000);
   EXPECT_EQ(bracket, "100㎡を超え200㎡以下");
-  EXPECT_EQ(sbr::doc::yokohamaConfirmationFee(0), 0);
+  EXPECT_EQ(yokohamaFee(0), 0);
   // The 7 height districts and their north slope.
   const std::tuple<const char*, double, std::optional<double>> rules[] = {
       {"yokohama_1", 10000, 5000}, {"yokohama_2", 12000, 5000}, {"yokohama_3", 15000, 7000}, {"yokohama_4", 20000, 7500},
       {"yokohama_5", 20000, 10000}, {"yokohama_6", 20000, std::nullopt}, {"yokohama_7", 31000, std::nullopt}};
   for (const auto& [code, cap, rise] : rules) {
-    const auto rule = sbr::doc::yokohamaHeightDistrictRule(code);
+    const auto rule = sbr::doc::heightDistrictRule(code);
     ASSERT_TRUE(rule) << code;
     EXPECT_EQ(rule->heightCapMm, cap) << code;
     EXPECT_EQ(rule->northRiseMm, rise) << code;
   }
-  EXPECT_FALSE(sbr::doc::yokohamaHeightDistrictRule("yokohama_8"));
-  EXPECT_DOUBLE_EQ(sbr::doc::yokohamaHeightDistrictSlope(), 0.6);
-  EXPECT_EQ(sbr::doc::yokohamaHeightDistrictCheckedOn(), "2026-11-25");
-  EXPECT_NE(sbr::doc::yokohamaHeightDistrictSource().find("0162_20260331.pdf"), std::string::npos);
+  EXPECT_FALSE(sbr::doc::heightDistrictRule("yokohama_8"));
+  const auto first = sbr::doc::heightDistrictRule("yokohama_1");
+  ASSERT_EQ(first->slant.size(), 1u);
+  EXPECT_DOUBLE_EQ(first->slant.front().slope, 0.6);
+  EXPECT_FALSE(first->roadOppositeSide);
+  EXPECT_EQ(first->label, "最高限高度地区");
+  EXPECT_EQ(first->source.checkedOn, "2026-11-25");
+  EXPECT_NE(first->source.url.find("0162_20260331.pdf"), std::string::npos);
 }
 
 // docs/388: the site's region, from the 地名地番; none where no region's data matches.
@@ -6295,21 +6304,26 @@ TEST_F(Schedules, RegionOfTheSiteFromTheAddress) {
 // docs/389: the height districts' names, the fire spread handling and the intake forms come from the region data,
 // the same as the code had them.
 TEST_F(Schedules, RegionDataNamesAndSources) {
+  // docs/lanes/region-layers.md: every site region's districts, by the regions' ids (世田谷区 jp-13112 first).
   const auto& choices = sbr::doc::heightDistrictChoices();
-  ASSERT_EQ(choices.size(), 9u);
-  EXPECT_EQ(choices.front(), (std::pair<std::string, std::string>{"yokohama_1", "横浜市 第1種高度地区"}));
-  EXPECT_EQ(choices[6], (std::pair<std::string, std::string>{"yokohama_7", "横浜市 第7種高度地区"}));
-  EXPECT_EQ(choices[7].first, "none");
-  EXPECT_EQ(choices[8].first, "other");
-  EXPECT_EQ(sbr::doc::heightDistrictsKnown(), "横浜市の第1種〜第7種高度地区");
-  EXPECT_EQ(sbr::doc::fireSpreadYokohama(),
-            "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kisoku/toriatsukai.html");
-  EXPECT_EQ(sbr::doc::yokohamaIntakeForms(),
-            "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/dl/dl.html");
-  EXPECT_EQ(sbr::doc::yokohamaIntakeVersion(),
-            "横浜市 受付書式（様式1-2・様式3 は 2026-10-29 掲載、様式2 は 2025-03-30 掲載、2026-11-26 取得）");
+  ASSERT_EQ(choices.size(), 24u);
+  EXPECT_EQ(choices.front(), (std::pair<std::string, std::string>{"setagaya_1", "世田谷区 第1種高度地区"}));
+  EXPECT_EQ(choices[15], (std::pair<std::string, std::string>{"yokohama_1", "横浜市 第1種高度地区"}));
+  EXPECT_EQ(choices[21], (std::pair<std::string, std::string>{"yokohama_7", "横浜市 第7種高度地区"}));
+  EXPECT_EQ(choices[22].first, "none");
+  EXPECT_EQ(choices[23].first, "other");
+  EXPECT_EQ(sbr::doc::heightDistrictsKnown(), "世田谷区の第1種〜45m第3種高度地区・横浜市の第1種〜第7種高度地区");
   const sbr::doc::Region* yokohama = sbr::doc::regionById("jp-14100");
   ASSERT_NE(yokohama, nullptr);
+  EXPECT_EQ(yokohama->fireSpreadSource.url,
+            "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kisoku/toriatsukai.html");
+  EXPECT_EQ(yokohama->intakeFormsSource.url,
+            "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/dl/dl.html");
+  EXPECT_EQ(yokohama->intakeFormsSource.citation,
+            "横浜市 受付書式（様式1-2・様式3 は 2026-10-29 掲載、様式2 は 2025-03-30 掲載、2026-11-26 取得）");
+  // docs/lanes/region-layers.md: the site's region's (横浜市 by its address) through the document.
+  ok("set_project_outline", {{"items", {{"address", "横浜市西区架空町2番3"}}}});
+  EXPECT_EQ(sbr::doc::fireSpreadHandling(modeler.document()), yokohama->fireSpreadSource.url);
   EXPECT_EQ(yokohama->heightDistrictSource.citation, "横浜市「最高限高度地区の概要と取扱い」令和8年4月版");
   // docs/391: the intake check sheets' rows (52 kinds of documents and 7 boxes the outline answers), the ordinance.
   ASSERT_EQ(yokohama->intakeRows.size(), 59u);
@@ -6317,7 +6331,7 @@ TEST_F(Schedules, RegionDataNamesAndSources) {
   EXPECT_EQ(yokohama->intakeRows.back().check, "energy_review");
   EXPECT_EQ(yokohama->drawingListForm, "様式1-2");
   EXPECT_EQ(yokohama->buildingOrdinance.title, "横浜市建築基準条例");
-  EXPECT_NE(sbr::doc::fireCompartmentYokohama().find("20260501_joreiall.pdf"), std::string::npos);
+  EXPECT_NE(sbr::doc::fireCompartmentOrdinance(modeler.document()).find("20260501_joreiall.pdf"), std::string::npos);
   EXPECT_NE(yokohama->feeNote.find("12区分すべて一致"), std::string::npos);
   // docs/394 (A5-4): 横浜市手数料条例 第2条 as read on the 例規集 (2026-10-01): 第139号, 第136号 ア・イ, 第136号の2 ア.
   const int interim[] = {24000, 28000, 37000, 42000, 50000, 52000, 70000, 100000, 160000, 210000, 260000, 530000};
@@ -6349,7 +6363,7 @@ TEST_F(Schedules, RegionChoiceRowAndFee) {
   };
   EXPECT_EQ(row().state, "地域データ無し（未確認）");
   EXPECT_TRUE(row().attention);
-  EXPECT_NE(row().details.find("データのある地域：横浜市"), std::string::npos) << row().details;
+  EXPECT_NE(row().details.find("データのある地域：東京都世田谷区・神奈川県横浜市"), std::string::npos) << row().details;
   // The outline row stays the last (the panel reads it).
   EXPECT_EQ(sbr::doc::permitSiteChecks(modeler.document()).back().item, "計画概要の項目");
   ok("set_project_outline", {{"items", {{"address", "神奈川県横浜市架空区1-2-3"}}}});
@@ -6368,9 +6382,11 @@ TEST_F(Schedules, RegionChoiceRowAndFee) {
   EXPECT_EQ(row().state, "選択済み");
   ASSERT_NE(sbr::doc::regionOf(modeler.document()), nullptr);
   EXPECT_FALSE(call("set_project_outline", {{"items", {{"region", "jp-99999"}}}}).value("ok", true));
-  // The choices: every region, then none.
+  // The choices: every site region (by id, with its prefecture), then none; not the layers (東京都, 東京消防庁).
   const auto choices = sbr::doc::regionOutlineChoices();
-  ASSERT_EQ(choices.size(), 2u);
-  EXPECT_EQ(choices.front().first, "jp-14100");
+  ASSERT_EQ(choices.size(), 3u);
+  EXPECT_EQ(choices[0], (std::pair<std::string, std::string>{"jp-13112", "東京都世田谷区"}));
+  EXPECT_EQ(choices[1], (std::pair<std::string, std::string>{"jp-14100", "神奈川県横浜市"}));
   EXPECT_EQ(choices.back().first, "none");
+  EXPECT_FALSE(call("set_project_outline", {{"items", {{"region", "jp-13"}}}}).value("ok", true));
 }

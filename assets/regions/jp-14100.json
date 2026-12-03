@@ -1,6 +1,10 @@
 {
   "id": "jp-14100",
   "name": "横浜市",
+  "full_name": "神奈川県横浜市",
+  "kind": "municipality",
+  "layers": ["jp-14"],
+  "authorities": {"building": "横浜市（特定行政庁・建築主事）", "planning": "横浜市", "fire": "横浜市（横浜市火災予防条例）"},
   "note": "docs/388: 地域データの最初の見本（docs/research/regional_rules_layer.md）。値はそれぞれの出どころで確かめた物。ほかの地域は、同じ形のファイルを足す。",
   "confirmation_fee": {
     "source": {
@@ -100,6 +104,7 @@
       "record": "docs/273・277",
       "citation": "横浜市「最高限高度地区の概要と取扱い」令和8年4月版"
     },
+    "label": "最高限高度地区",
     "north_slope": 0.6,
     "rules": [
       {"code": "yokohama_1", "name": "第1種高度地区", "height_cap_mm": 10000, "north_rise_mm": 5000},

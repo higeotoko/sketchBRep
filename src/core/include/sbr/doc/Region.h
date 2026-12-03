@@ -22,12 +22,23 @@ struct RegionFeeBracket {
   std::string text;
   int fee = 0;
 };
+// docs/lanes/region-layers.md (§5 の 3): a height district's slant as a run of pieces: from a horizontal distance due
+// north (`fromMm`, the start of the piece), the height there above the ground (`baseMm`) and the slope; the last piece
+// runs on. One piece (横浜市: 立上り＋0.6) or several (世田谷区の第2・3種: ×1.25 to 8 m, then ×0.6 from 15 m).
+struct RegionSlantSegment {
+  double fromMm = 0, baseMm = 0, slope = 0;
+};
 struct RegionHeightDistrict {
   std::string code;
   std::string name;  // e.g. 第1種高度地区 (shown after the region's name)
-  double heightCapMm = 0;
-  std::optional<double> northRiseMm;
+  double heightCapMm = 0;  // the absolute height (絶対高さ); 0: none
+  std::optional<double> northRiseMm;  // the slant's height at the boundary (its first piece's base); none: no slant
+  std::vector<RegionSlantSegment> slant;  // empty: no slant
 };
+// The height of a slant at a distance due north (mm above the ground).
+double slantHeightAt(const std::vector<RegionSlantSegment>& slant, double distanceMm);
+// The slant in words: 「立上り 5.0 m・勾配 0.6」 (one piece) or 「真北方向の距離 8 m まで ×1.25＋5 m、8 m から ×0.6＋15 m」.
+std::string slantText(const std::vector<RegionSlantSegment>& slant);
 // docs/391: a row of the region's intake check sheets (受付チェックシート), as the forms give it. `kind` is the 図書の
 // 種類 (規則1条の3's name): the app looks for the drawing set's sheets by it. `check`: a box the project outline answers
 // (outline_summary, fire_consent, agreement_form, power_of_attorney, supervisor, structural_review, energy_review).
@@ -37,16 +48,24 @@ struct RegionIntakeRow {
 // docs/lanes/rules-fire.md (A2-4): the region's fire prevention ordinance (火災予防条例) on 住宅用防災警報器: the places
 // it adds to the national ones (消防法施行令 第5条の7・総務省令第138号, kept in the code) and where on a ceiling or a
 // wall they go. `source.url` empty: the region's ordinance is not in the data.
+// docs/lanes/region-layers.md (§5 の 4): `place` is "kitchen" (台所: the room kind or a cooking room),
+// "habitable_room" (every 居室, not only the bedrooms: 東京都), "stair_top" (every stair's top, whatever the bedrooms)
+// or "stair_bottom_two_below_top". `altKind` / `altNote`: the other kind the ordinance lets the person choose (東京都の
+// 台所：光電式か定温式); `fallbackKind`: the one it allows only where the first does not suit (横浜市の台所).
 struct RegionHomeFireAlarmPlace {
-  std::string place;  // "kitchen" (the room kinds of roomKinds())
+  std::string place;
   std::string article, kind, fallbackKind, fallbackNote;
+  std::string altKind, altNote;
 };
 struct RegionHomeFireAlarms {
   RegionSource source;
-  std::vector<RegionHomeFireAlarmPlace> extraPlaces;
+  std::vector<RegionHomeFireAlarmPlace> extraPlaces;  // "extra_places" (横浜市) and "places" (東京都)
   double ceilingFromWallM = 0;  // 天井：壁又ははりから（以上）
   double wallBelowCeilingMinM = 0, wallBelowCeilingMaxM = 0;
   double fromAirOutletM = 0;  // 換気口等の空気吹出し口から（以上）
+  // The values of a guide (解説), not of the ordinance's text: used where the text gives none, and said so.
+  RegionSource guidanceSource;
+  double guidanceCeilingFromWallM = 0, guidanceFromAirOutletM = 0;
   std::string note;
 };
 // docs/lanes/smallrules.md (A8-6): the region's 基準風速 V0 (令第87条第2項, 平成12年建設省告示第1454号 第2). 0: not in the
@@ -64,8 +83,24 @@ struct RegionBasementGround {
   std::string rule, note;
   double lowestBandM = 0;
 };
+// docs/lanes/region-layers.md: one layer the region's data is made of (国 is the code itself: not a file).
+struct RegionLayer {
+  std::string id, name, kind;  // kind: prefecture (都道府県) / fire (消防) / municipality (市区町村)
+};
 struct Region {
   std::string id, name;
+  // docs/lanes/region-layers.md (docs/research/regional_layers_nationwide.md §2): the file's kind, the name with its
+  // prefecture (「東京都世田谷区」), and the layers under it. The region is its layers then its own file, each top key
+  // of a later one taking the place of an earlier one's whole (no mixing within a key); `itemFrom` says which layer
+  // each key came from, `itemNone` the keys a layer says the region has none of ("none": true).
+  std::string fullName, kind;
+  std::vector<RegionLayer> stack;  // the layers under it, then itself
+  std::map<std::string, std::string> itemFrom;  // top key -> the layer's id
+  std::vector<std::string> itemNone;
+  std::map<std::string, std::string> authorities;  // building / planning / fire
+  bool isSite() const { return kind == "municipality"; }
+  // The name of the layer a top key came from ("" when no layer has it).
+  std::string layerOf(const std::string& key) const;
   RegionHomeFireAlarms homeFireAlarms;   // docs/lanes/rules-fire.md
   RegionBasementGround basementGround;   // docs/lanes/rules-fire.md
   RegionWind wind;                       // docs/lanes/smallrules.md
@@ -73,6 +108,11 @@ struct Region {
   std::vector<RegionFeeBracket> confirmationFees;  // empty: the region's fees are not in the data
   RegionSource heightDistrictSource;
   double heightDistrictNorthSlope = 0;
+  std::string heightDistrictLabel = "高度地区";  // the row's name after the region's: 最高限高度地区 (横浜市)
+  // Where the north slant starts over a road north: "half_width_single_north_road" (横浜市: half the width, when the
+  // road is a single parallel strip the person confirmed) or "opposite_side" (世田谷区: the road's far side).
+  std::string heightDistrictNorthRoad = "half_width_single_north_road";
+  std::string heightDistrictNote;
   std::vector<RegionHeightDistrict> heightDistricts;
   RegionSource fireSpreadSource;   // the region's own handling of 延焼のおそれのある部分 (url empty: none)
   RegionSource intakeFormsSource;  // the region's intake forms (受付書式)
@@ -97,8 +137,11 @@ struct Region {
   std::vector<RegionSource> links;          // more pages for the person (手続き ...)
 };
 
-// Every region with data (built into the program from assets/regions).
+// Every region with data (built into the program from assets/regions), the layers composed; the layers themselves
+// (東京都, 東京消防庁 ...) are in it too, with isSite() false.
 const std::vector<Region>& regions();
+// The regions a site can be in (市区町村), in the order of their ids.
+std::vector<const Region*> siteRegions();
 const Region* regionById(const std::string& id);
 // docs/390 (A10-2): the region of the site and how it was found. The project outline's 地域のデータ ("region") is
 // the person's choice: a region's id, or "none" (the national rules only). Not given (the default): the first
@@ -110,6 +153,20 @@ struct RegionChoice {
 };
 RegionChoice regionChoiceOf(const Document& document);
 const Region* regionOf(const Document& document);
+// The region a 地名地番 names (「東京都世田谷区…」「世田谷区…」, docs/research/regional_layers_nationwide.md §5 の 11): its
+// full name first, then its name where the address names no other prefecture before it; nullptr: none.
+const Region* regionOfAddress(const std::string& address);
+
+// docs/lanes/region-layers.md: what a region's data holds, item by item, for the person (stage 1's 地域のデータ row)
+// and the AI (site_region): the list of the items every region is read for (docs/research/regional_layers_nationwide.md
+// §4 の 1), each with the layer it came from, or 未確認 and what is missing in plain words.
+struct RegionItem {
+  std::string key, label;
+  std::string state;  // データあり / 出典だけ / 無し（確かめ済み） / 未確認
+  std::string from;   // the layer's name (世田谷区, 東京都, 東京消防庁 ...)
+  std::string text;   // the source, or what is missing
+};
+std::vector<RegionItem> regionItems(const Region& region);
 // The choices of the project outline's 地域のデータ: every region's id and name, then "none".
 std::vector<std::pair<std::string, std::string>> regionOutlineChoices();
 // A region's confirmation fee for a floor area (m2), as its data gives it; 0 when it has none.

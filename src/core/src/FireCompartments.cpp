@@ -239,8 +239,8 @@ std::string fireCompartmentRequirementName(const std::string& requirement) {
   return {};
 }
 
-std::string fireCompartmentYokohama() {
-  const Region* r = regionById("jp-14100");
+std::string fireCompartmentOrdinance(const Document& document) {
+  const Region* r = regionOf(document);
   return r ? r->buildingOrdinance.url : std::string();
 }
 

@@ -2125,23 +2125,58 @@ SiteHeightConditions siteHeightConditions(const Document& document) {
   return {read("zone"), read("district"), read("source")};
 }
 
-// docs/388: the height districts are the region data's (横浜市, assets/regions/jp-14100.json).
-std::optional<YokohamaHeightDistrictRule> yokohamaHeightDistrictRule(const std::string& district) {
-  if (const RegionHeightDistrict* d = heightDistrictByCode(district)) return YokohamaHeightDistrictRule{d->heightCapMm, d->northRiseMm};
-  return std::nullopt;
+// docs/388・docs/lanes/region-layers.md: the height districts are the region data's (assets/regions).
+std::optional<HeightDistrictRule> heightDistrictRule(const std::string& district) {
+  const Region* r = nullptr;
+  const RegionHeightDistrict* d = heightDistrictByCode(district, &r);
+  if (!d) return std::nullopt;
+  return HeightDistrictRule{d->heightCapMm, d->northRiseMm, d->slant, r->heightDistrictNorthRoad == "opposite_side",
+                            d->name, r->name, r->heightDistrictLabel, r->heightDistrictSource};
 }
-double yokohamaHeightDistrictSlope() {
-  const Region* r = regionById("jp-14100");
-  return r ? r->heightDistrictNorthSlope : 0.0;
+
+namespace {
+// docs/lanes/region-layers.md: a district with no absolute height is capped far above any slant (the slant controls).
+double heightDistrictCapMm(const HeightDistrictRule& rule) { return rule.heightCapMm > 0 ? rule.heightCapMm : 1.0e9; }
+// The road's width added to the distance north: the road's far side (世田谷区), or half of it on the person's word that
+// it is a single parallel strip (横浜市); 0: not confirmed (the point says so).
+double heightDistrictRoadWidth(const HeightDistrictRule& rule, double width, bool singleNorthRoadConfirmed) {
+  return rule.roadOppositeSide ? width : singleNorthRoadConfirmed ? width / 2 : 0;
 }
-std::string yokohamaHeightDistrictSource() {
-  const Region* r = regionById("jp-14100");
-  return r ? r->heightDistrictSource.url : std::string();
+// Split a convex patch whose points carry the distance north as Z at the slant's breaks, then give each point the
+// slant's height (ground + the piece's height there).
+std::vector<std::vector<gp_Pnt>> slantPieces(const std::vector<gp_Pnt>& byDistance,
+                                             const std::vector<RegionSlantSegment>& slant, double groundZ) {
+  std::vector<std::vector<gp_Pnt>> pieces{byDistance};
+  for (std::size_t k = 1; k < slant.size(); ++k) {
+    const double b = slant[k].fromMm;
+    std::vector<std::vector<gp_Pnt>> next;
+    for (const auto& poly : pieces)
+      for (const bool below : {true, false}) {
+        std::vector<gp_Pnt> part;
+        const auto in = [&](const gp_Pnt& p) { return below ? p.Z() <= b : p.Z() >= b; };
+        const auto add = [&](const gp_Pnt& p) {
+          if (part.empty() || p.Distance(part.back()) > tolerance::kLinear) part.push_back(p);
+        };
+        for (std::size_t i = 0; i < poly.size(); ++i) {
+          const gp_Pnt& a = poly[i];
+          const gp_Pnt& c = poly[(i + 1) % poly.size()];
+          if (in(a)) add(a);
+          if (in(a) != in(c)) {
+            auto x = a.Translated(gp_Vec(a, c) * ((b - a.Z()) / (c.Z() - a.Z())));
+            x.SetZ(b);
+            add(x);
+          }
+        }
+        if (part.size() > 1 && part.front().Distance(part.back()) <= tolerance::kLinear) part.pop_back();
+        if (part.size() >= 3) next.push_back(std::move(part));
+      }
+    pieces = std::move(next);
+  }
+  for (auto& poly : pieces)
+    for (auto& p : poly) p.SetZ(groundZ + slantHeightAt(slant, p.Z()));
+  return pieces;
 }
-std::string yokohamaHeightDistrictCheckedOn() {
-  const Region* r = regionById("jp-14100");
-  return r ? r->heightDistrictSource.checkedOn : std::string();
-}
+}  // namespace
 
 namespace {
 nlohmann::json heightStudySite(const Document& document) {
@@ -2929,21 +2964,21 @@ Result<std::vector<NorthHeightSample>> northHeightAt(
   return rows;
 }
 
-Result<std::vector<YokohamaHeightDistrictSample>> yokohamaHeightDistrictAt(
+Result<std::vector<HeightDistrictSample>> heightDistrictAt(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
     const std::vector<gp_Pnt>& points, double groundZMm, bool singleNorthRoadConfirmed) {
-  using R = Result<std::vector<YokohamaHeightDistrictSample>>;
-  const auto rule = yokohamaHeightDistrictRule(siteHeightConditions(document).district);
+  using R = Result<std::vector<HeightDistrictSample>>;
+  const auto rule = heightDistrictRule(siteHeightConditions(document).district);
   if (!rule) return R::failure(heightDistrictsKnown() + "のいずれかを登録してください");
   if (points.empty()) return R::failure("照合する点を指定してください");
-  const double capZ = groundZMm + rule->heightCapMm;
+  const double capZ = groundZMm + heightDistrictCapMm(*rule);
   if (!std::isfinite(capZ)) return R::failure("地盤面の高さを確認してください");
 
   TopoDS_Face footprint;
   double outlineZ = 0;
   std::optional<NorthHeightField> field;
   if (rule->northRiseMm) {
-    auto north = northHeightField(document, confirmedNeighbors, groundZMm + *rule->northRiseMm);
+    auto north = northHeightField(document, confirmedNeighbors, groundZMm);
     if (!north) return R::failure(north.error());
     field.emplace(std::move(*north));
     footprint = field->footprint;
@@ -2959,7 +2994,7 @@ Result<std::vector<YokohamaHeightDistrictSample>> yokohamaHeightDistrictAt(
     outlineZ = geometry->vertices.front().Z();
   }
 
-  std::vector<YokohamaHeightDistrictSample> rows;
+  std::vector<HeightDistrictSample> rows;
   rows.reserve(points.size());
   for (const auto& point : points) {
     if (!std::isfinite(point.X()) || !std::isfinite(point.Y())) return R::failure("点のXY座標を確認してください");
@@ -2971,14 +3006,14 @@ Result<std::vector<YokohamaHeightDistrictSample>> yokohamaHeightDistrictAt(
       continue;
     }
     const auto sample = northHeightSample(field->geometry, footprint, field->kinds, position, field->north,
-                                          singleNorthRoadConfirmed ? field->width / 2 : 0, field->baseZ,
-                                          yokohamaHeightDistrictSlope());
+                                          heightDistrictRoadWidth(*rule, field->width, singleNorthRoadConfirmed),
+                                          field->baseZ, 0);
     if (sample.status != "calculated") {
-      rows.push_back({sample.status == "road_width_missing" && !singleNorthRoadConfirmed
+      rows.push_back({sample.status == "road_width_missing" && !rule->roadOppositeSide && !singleNorthRoadConfirmed
                           ? "north_road_unconfirmed" : sample.status});
       continue;
     }
-    const double slantZ = *sample.limitZMm;
+    const double slantZ = groundZMm + slantHeightAt(rule->slant, *sample.distanceMm);
     rows.push_back({capZ <= slantZ ? "height_cap" : "north_slant", slantZ, std::min(capZ, slantZ)});
   }
   return rows;
@@ -3042,7 +3077,8 @@ bool appendCappedHeightPatches(const std::vector<gp_Pnt>& slant, double capZ, do
 
 HeightPatches northHeightPatches(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
-    double baseZ, double slope, double roadFraction, std::optional<double> capZ = std::nullopt) {
+    double baseZ, double slope, double roadFraction, std::optional<double> capZ = std::nullopt,
+    const std::vector<RegionSlantSegment>* profile = nullptr) {  // docs/lanes/region-layers.md: baseZ is the ground
   using R = HeightPatches;
   const auto field = northHeightField(document, confirmedNeighbors, baseZ);
   if (!field) return R::failure(field.error());
@@ -3105,8 +3141,12 @@ HeightPatches northHeightPatches(
           // Keep the two sides of a change in exit as separate faces.
           const auto slant = corners(zNearExit + slope * (nl - sl), zNearExit + slope * (nr - sr), zNearExit);
           if (capZ) {
-            if (!appendCappedHeightPatches(slant, *capZ, origin.Z(), patches))
-              return R::failure("高度地区の水平面と斜線を分けられません");
+            // docs/lanes/region-layers.md: a slant in pieces (世田谷区の第2・3種) is cut where it bends.
+            const auto pieces = profile ? slantPieces(corners(advance + (nl - sl), advance + (nr - sr), advance), *profile, field->baseZ)
+                                        : std::vector<std::vector<gp_Pnt>>{slant};
+            for (const auto& piece : pieces)
+              if (!appendCappedHeightPatches(piece, *capZ, origin.Z(), patches))
+                return R::failure("高度地区の水平面と斜線を分けられません");
             continue;
           }
           patch.surface = planarHeightFace(slant);
@@ -3133,16 +3173,16 @@ HeightPatches statutoryHeightPatches(const Document& document,
   return northHeightPatches(document, confirmedNeighbors, baseZ, 1.25, 1);
 }
 
-HeightPatches yokohamaHeightDistrictPatches(const Document& document,
-                                           const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
-                                           double groundZMm, bool singleNorthRoadConfirmed) {
-  const auto rule = yokohamaHeightDistrictRule(siteHeightConditions(document).district);
+HeightPatches heightDistrictPatches(const Document& document,
+                                   const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
+                                   double groundZMm, bool singleNorthRoadConfirmed) {
+  const auto rule = heightDistrictRule(siteHeightConditions(document).district);
   if (!rule) return HeightPatches::failure(heightDistrictsKnown() + "のいずれかを登録してください");
-  const double capZ = groundZMm + rule->heightCapMm;
+  const double capZ = groundZMm + heightDistrictCapMm(*rule);
   if (!std::isfinite(capZ)) return HeightPatches::failure("地盤面の高さを確認してください");
   if (rule->northRiseMm)
-    return northHeightPatches(document, confirmedNeighbors, groundZMm + *rule->northRiseMm,
-                              yokohamaHeightDistrictSlope(), singleNorthRoadConfirmed ? 0.5 : 0, capZ);
+    return northHeightPatches(document, confirmedNeighbors, groundZMm, 0,
+                              heightDistrictRoadWidth(*rule, 1, singleNorthRoadConfirmed), capZ, &rule->slant);
 
   const auto& site = document.settings().siteBoundary;
   if (!site) return HeightPatches::failure("先に敷地境界を登録してください");
@@ -3214,11 +3254,11 @@ Result<NorthHeightPreview> northHeightPreview(
   return NorthHeightPreview{surface, references, omitted};
 }
 
-Result<YokohamaHeightDistrictPreview> yokohamaHeightDistrictPreview(
+Result<HeightDistrictPreview> heightDistrictPreview(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
     double groundZMm, bool singleNorthRoadConfirmed) {
-  using R = Result<YokohamaHeightDistrictPreview>;
-  const auto patches = yokohamaHeightDistrictPatches(document, confirmedNeighbors, groundZMm, singleNorthRoadConfirmed);
+  using R = Result<HeightDistrictPreview>;
+  const auto patches = heightDistrictPatches(document, confirmedNeighbors, groundZMm, singleNorthRoadConfirmed);
   if (!patches) return R::failure(patches.error());
   BRep_Builder builder;
   TopoDS_Compound cap, slant, outline;
@@ -3237,7 +3277,7 @@ Result<YokohamaHeightDistrictPreview> yokohamaHeightDistrictPreview(
       builder.Add(patch.heightCap ? cap : slant, patch.surface);
     }
   }
-  return YokohamaHeightDistrictPreview{cap.NbChildren() ? cap : TopoDS_Compound(),
+  return HeightDistrictPreview{cap.NbChildren() ? cap : TopoDS_Compound(),
                                        slant.NbChildren() ? slant : TopoDS_Compound(),
                                        outline.NbChildren() ? outline : TopoDS_Compound(), unconfirmed};
 }
@@ -3377,11 +3417,11 @@ Result<std::vector<NorthHeightPartRow>> compareNorthHeight(
   return compareHeightPatches(document, ids, statutoryHeightPatches(document, confirmedNeighbors, groundZMm, baseHeightMm));
 }
 
-Result<std::vector<NorthHeightPartRow>> compareYokohamaHeightDistrict(
+Result<std::vector<NorthHeightPartRow>> compareHeightDistrict(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
     const std::vector<ObjectId>& ids, double groundZMm, bool singleNorthRoadConfirmed) {
   return compareHeightPatches(document, ids,
-      yokohamaHeightDistrictPatches(document, confirmedNeighbors, groundZMm, singleNorthRoadConfirmed));
+      heightDistrictPatches(document, confirmedNeighbors, groundZMm, singleNorthRoadConfirmed));
 }
 
 namespace {
@@ -3600,7 +3640,7 @@ Result<HeightLimitPreview> heightLimitPreview(const Document& document, const He
       if (!added) return R::failure(added.message());
     }
     if (study.district) {
-      const auto added = addPartition(yokohamaHeightDistrictPatches(document, study.boundaries, study.groundZMm,
+      const auto added = addPartition(heightDistrictPatches(document, study.boundaries, study.groundZMm,
                                                                     study.singleNorthRoadConfirmed), HeightLimitSource::District);
       if (!added) return R::failure(added.message());
     }
@@ -3719,13 +3759,13 @@ std::vector<std::string> combinedHeightBasis(const Document& document, const Hei
     append("高度地区　" + (compact && label != districts.end() ? label->second : districtCode));
   }
   const auto& settings = document.settings();
-  const auto district = study.district ? yokohamaHeightDistrictRule(siteHeightConditions(document).district) : std::nullopt;
+  const auto district = study.district ? heightDistrictRule(siteHeightConditions(document).district) : std::nullopt;
   if (study.northRiseMm || (district && district->northRiseMm)) {
     if (settings.siteNorth) append("真北 +Y 時計回り " + value(settings.siteNorth->angle) + " 度");
     if (settings.siteBoundary && settings.siteBoundary->road)
       append("北側の算定に用いる登録幅員 " + value(settings.siteBoundary->road->widthMm) + " mm");
   }
-  if (district && district->northRiseMm)
+  if (district && district->northRiseMm && !district->roadOppositeSide)
     append(study.singleNorthRoadConfirmed ? "高度地区　北側の単独平行道路を確認済み" : "高度地区　北側の単独平行道路の確認なし");
   for (const auto& edge : study.boundaries) {
     const auto xy = [&](const auto& p) { return "(" + value(p.X()) + " " + value(p.Y()) + ")"; };
@@ -4115,14 +4155,14 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
                        (conditions.source.empty() ? "未入力" : conditions.source) + "\n高さの照合　下の「高さ制限との照合」", {}, missing});
     const Region* districtRegion = nullptr;
     if (const RegionHeightDistrict* rule = heightDistrictByCode(conditions.district, &districtRegion)) {
-      // docs/389: the values, the slope and the source from the region data.
-      std::string details = district + "\n最高高さ　" + number(rule->heightCapMm / 1000, 0) + " m";
-      if (rule->northRiseMm)
-        details += "\n北側斜線　立上り " + number(*rule->northRiseMm / 1000, 1) + " m・勾配 " +
-                   number(districtRegion->heightDistrictNorthSlope, 1);
+      // docs/389・docs/lanes/region-layers.md: the values, the slant and the source from the region data.
+      std::string details = district + "\n最高高さ　" + (rule->heightCapMm > 0 ? number(rule->heightCapMm / 1000, 0) + " m" : "なし（斜線だけ）");
+      if (!rule->slant.empty()) details += "\n北側斜線　" + slantText(rule->slant);
       const RegionSource& source = districtRegion->heightDistrictSource;
       details += "\n出典　" + (source.citation.empty() ? source.title : source.citation);
-      out.push_back({districtRegion->name + "の最高限高度地区", "基準値", std::move(details), {}});
+      if (districtRegion->heightDistrictNorthRoad == "opposite_side") details += "\n北側が道路の時は、道路の反対側の境界線から測ります";
+      if (!districtRegion->heightDistrictNote.empty()) details += "\n" + districtRegion->heightDistrictNote;
+      out.push_back({districtRegion->name + "の" + districtRegion->heightDistrictLabel, "基準値", std::move(details), {}});
     }
   }
   // docs/369: a frame's own ground level too ("木造架構 1 GL"), as everywhere else (isGroundLevelName).
@@ -4596,34 +4636,7 @@ PermitCheck projectOutlineCheck(const Document& document) {
 }
 }  // namespace
 
-PermitCheck regionCheck(const Document& document) {
-  const RegionChoice choice = regionChoiceOf(document);
-  if (!choice.region) {
-    const std::string why = choice.how == "使わない（選択）" ? "地域のデータを使わない、と選んでいます。"
-                                                             : "地名地番・高度地区から、データのある地域が見つかりません。";
-    std::string known;
-    for (const Region& r : regions()) known += (known.empty() ? "" : "・") + r.name;
-    return {"地域のデータ", "地域データ無し（未確認）",
-            why + "市町村の決まり（確認申請の手数料・高度地区・延焼の取扱い・受付書式など）は照合していません。国の決まりの照合は"
-                  "このまま出ます。データのある地域：" + known + "（地名地番を入れるか、計画概要の「地域のデータ」で選びます）",
-            {}, true};
-  }
-  const Region& r = *choice.region;
-  std::string details = r.name + "（" + choice.how + "）";
-  const auto source = [&](const char* what, const RegionSource& s, bool has) {
-    if (!has) {
-      details += std::string("\n") + what + "　データ無し（未確認）";
-      return;
-    }
-    details += std::string("\n") + what + "　" + (s.title.empty() ? s.url : s.title);
-    if (!s.checkedOn.empty()) details += "（" + s.checkedOn + " 確認）";
-  };
-  source("確認申請の手数料", r.feeSource, !r.confirmationFees.empty());
-  source("高度地区", r.heightDistrictSource, !r.heightDistricts.empty());
-  source("延焼の取扱い", r.fireSpreadSource, !r.fireSpreadSource.url.empty());
-  source("受付書式", r.intakeFormsSource, !r.intakeFormsSource.url.empty());
-  return {"地域のデータ", choice.how == "選択" ? "選択済み" : "自動", details, {}};
-}
+// docs/390: regionCheck is in Region.cpp (docs/lanes/region-layers.md).
 
 std::vector<PermitCheck> permitSiteChecks(const Document& document) {
   std::vector<PermitCheck> out;
