@@ -118,5 +118,37 @@
   "links": [
     {"title": "世田谷区 建築確認申請（窓口・検査・様式）", "url": "https://www.city.setagaya.lg.jp/02035/3800.html"},
     {"title": "世田谷区 確認申請手数料", "url": "https://www.city.setagaya.lg.jp/02034/3795.html"}
-  ]
+  ],
+  "shadow_regulation_exceptions": {
+    "source": {
+      "title": "東京都日影規制条例 別表第三（31〜41の項）・別表第四（11の項）・別表第五（6の項）",
+      "url": "https://www.reiki.metro.tokyo.lg.jp/reiki/reiki_honbun/g101RG00001307.html",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/height_two_roads_sky_shadow.md §4.3・§6.2",
+      "citation": "東京都日影規制条例（令和7年6月13日施行の版）別表第三〜第五の世田谷区の行"
+    },
+    "district_class": {
+      "setagaya_1": "first", "setagaya_15m_1": "first", "setagaya_16m_1": "first",
+      "setagaya_2": "second", "setagaya_16m_2": "second", "setagaya_19m_2": "second", "setagaya_25m_2": "second",
+      "setagaya_28m_2": "second", "setagaya_31m_2": "second", "setagaya_45m_2": "second",
+      "setagaya_3": "third", "setagaya_25m_3": "third", "setagaya_28m_3": "third", "setagaya_31m_3": "third", "setagaya_45m_3": "third",
+      "none": "none"
+    },
+    "exceptions": [
+      {"kind": "item", "article": "別表第三 31の項", "area": "世田谷区のうち宮坂三丁目・経堂一丁目・桜上水五丁目ほか計21の丁目の各地内の区域（丁目の全部は条例の本文で確かめる）", "zones": ["low_1"], "far": [100], "height_district": ["first"], "item": 3},
+      {"kind": "item", "article": "別表第三 32の項", "area": "世田谷区のうち北沢三丁目・下馬六丁目・駒沢五丁目・等々力七丁目の各地内の区域", "zones": ["low_1"], "far": [150], "height_district": ["first"], "item": 3},
+      {"kind": "item", "article": "別表第三 33の項", "area": "世田谷区のうち玉川台一丁目・二丁目の各地内の区域", "zones": ["low_2"], "far": [150], "height_district": ["first"], "item": 3},
+      {"kind": "item", "article": "別表第三 34の項", "area": "世田谷区のうち太子堂二丁目ほか計19の丁目の各地内の区域（丁目の全部は条例の本文で確かめる）", "zones": ["mid_high_1"], "far": [200], "height_district": ["second"], "item": 2},
+      {"kind": "item", "article": "別表第三 35の項", "area": "世田谷区の全域", "zones": ["mid_high_1"], "far": [300], "height_district": ["second"], "item": 2},
+      {"kind": "item", "article": "別表第三 36の項", "area": "世田谷区のうち上馬二丁目・千歳台三丁目の各地内の区域", "zones": ["mid_high_2"], "far": [200], "height_district": ["second"], "item": 2},
+      {"kind": "item", "article": "別表第三 37の項", "area": "世田谷区のうち池尻三丁目ほか計15の丁目の各地内の区域（丁目の全部は条例の本文で確かめる）", "zones": ["residential_1"], "far": [200], "height_district": ["second"], "item": 2},
+      {"kind": "item", "article": "別表第三 38の項", "area": "世田谷区のうち池尻三丁目の地内の区域", "zones": ["neighborhood_commercial"], "far": [200], "height_district": ["second"], "item": 2},
+      {"kind": "item", "article": "別表第三 39の項", "area": "世田谷区のうち太子堂二丁目の地内の区域", "zones": ["neighborhood_commercial"], "far": [200], "height_district": ["third"], "item": 2},
+      {"kind": "item", "article": "別表第三 40の項", "area": "世田谷区のうち池尻三丁目・宮坂三丁目・祖師谷三丁目・砧八丁目・南烏山四丁目の各地内の区域", "zones": ["neighborhood_commercial"], "far": [300], "height_district": ["second"], "item": 2},
+      {"kind": "item", "article": "別表第三 41の項", "area": "世田谷区のうち八幡山二丁目の地内の区域", "zones": ["quasi_industrial"], "far": [200], "height_district": ["second"], "item": 2},
+      {"kind": "plane", "article": "別表第四 11の項", "area": "世田谷区の全域", "zones": ["mid_high_1", "mid_high_2", "residential_1", "residential_2", "quasi_residential", "neighborhood_commercial", "quasi_industrial"], "height_district": ["third"], "plane_m": 4.0},
+      {"kind": "add", "article": "別表第五 6の項", "area": "世田谷区のうち南烏山五丁目の地内の区域", "zones": ["neighborhood_commercial"], "far": [300], "height_district": ["none"], "item": 2, "plane_m": 4.0}
+    ],
+    "note": "別表第二（対象区域から除く区域）に世田谷区の行は無い。「○○丁目の地内の区域」は丁目の一部のことがあり、範囲は条例第4条の図書で確かめる（未読）。31・34・37の項の丁目の全部の名前は調べ物に写していない：本文で確かめる"
+  }
 }

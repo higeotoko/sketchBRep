@@ -414,6 +414,8 @@ class GuiPhase1 : public QObject {
   void wallAndSlabFollowTheirLevelsFromThePanel();
   void wallQuantityInputsComparisonSaveAndStaleModel();
   void semiBearingWallOnTheWallQuantityScreen();
+  void leanToLoadOnTheWallQuantityScreen();
+  void steelFloorPostProductsFromTheScreen();
   void panelDragPreviewKeepsTheModelViewStill();
   void panelMotionSettlesAfterNativeDock();
   void paletteResizeKeepsBackdropAcrossViewport();
@@ -14515,6 +14517,117 @@ void GuiPhase1::wallQuantityInputsComparisonSaveAndStaleModel() {
 // docs/393 (A1-8): a 準耐力壁等 entered by AI stays when the wall quantity screen saves the inputs again (it was lost);
 // on the screen a wall is made one with 準耐力壁等... (せっこうボード (十二): 0.9 put in), and the brittle-failure check is
 // kept with its basis.
+// docs/lanes/permit-gaps.md: the 下屋's own load on the floors' table works out its single-storey value; the keys the
+// table does not show (side_areas_m2) stay when the screen saves again.
+void GuiPhase1::leanToLoadOnTheWallQuantityScreen() {
+  using nlohmann::json;
+  try {
+    Fixture f;
+    QVERIFY(f.setUp(2500, 2500));
+    auto& m = f.window.modeler();
+    const auto wall = [](const char* id, const char* d, json a, json b) {
+      return json{{"id", id}, {"floor", "1"}, {"direction", d}, {"start", a}, {"end", b}, {"height_mm", 3000},
+                  {"spec", "brace_45x90"}, {"verified", true}};
+    };
+    const json in = {{"height_m", 6}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50},
+                     {"input_basis", "GUI検証の仮想入力"},
+                     {"floors", {{{"id", "1"}, {"name", "1階"}, {"area_m2", 50}, {"weight_kn", 147}, {"wind_x_m2", 30},
+                                  {"wind_y_m2", 6}, {"walls_complete", true},
+                                  {"plan", {{"x", {0, 10000}}, {"y", {0, 4000}}}},
+                                  {"side_areas_m2", {{"X", {10, 10}}, {"Y", {10, 10}}}}},
+                                 {{"id", "2"}, {"name", "2階"}, {"area_m2", 20}, {"weight_kn", 49}, {"wind_x_m2", 13},
+                                  {"wind_y_m2", 3}, {"walls_complete", true}, {"plan", {{"x", {0, 5000}}, {"y", {0, 4000}}}}}}},
+                     {"walls", {wall("a", "X", {0, 0}, {2000, 0}), wall("b", "X", {0, 4000}, {2000, 4000}),
+                                wall("l", "Y", {0, 0}, {0, 2000}), wall("r", "Y", {10000, 0}, {10000, 2000})}}};
+    QVERIFY(m.setWallCalculation(in.dump()));
+    WallQuantityDialog dialog(&f.window);
+    dialog.show();
+    dialog.refreshNow();
+    auto* floorsTable = dialog.findChild<QTableWidget*>(QStringLiteral("wallFloors"));
+    QVERIFY(floorsTable && floorsTable->columnCount() == 14);
+    QVERIFY(floorsTable->horizontalHeaderItem(12)->text().contains(QStringLiteral("下屋の重さ")));
+    const auto yRow = [&] {
+      const json report = json::parse(dialog.reportJson());  // a named value: a temporary's member dangles in range-for
+      for (const auto& r : report["quarter_balance"])
+        if (r["floor"] == "1" && r["direction"] == "Y") return r;
+      return json();
+    };
+    QCOMPARE(yRow()["status"].get<std::string>(), std::string("not_evaluated"));
+    // 29.4 kN over 50 − 20 = 30 m²: 1 × 0.2 × 29.4 / (0.0196 × 30) = 10.0 cm/m².
+    floorsTable->item(0, 12)->setText(QStringLiteral("29.4"));
+    dialog.refreshNow();
+    const json y = yRow();
+    QVERIFY2(y["status"] != "not_evaluated", y.dump().c_str());
+    QVERIFY(std::abs(y["strips"][1]["lw_cm_m2"].get<double>() - 10.0) < 1e-9);
+    QVERIFY(dialog.applyInputs());
+    const auto saved = json::parse(m.document().settings().wallCalculation);
+    QCOMPARE(saved["floors"][0]["lean_to_weight_kn"].get<double>(), 29.4);
+    QVERIFY(saved["floors"][0].contains("side_areas_m2"));  // kept (it was lost before)
+    QVERIFY(saved["floors"][0].contains("plan"));
+  } catch (const std::exception& e) {
+    QFAIL(e.what());
+  }
+}
+
+// docs/lanes/permit-gaps.md: the 鋼製束 products on the structure inputs' tab (values with their source), the one for
+// every steel post; a post chosen apart in the properties; each an undo step.
+void GuiPhase1::steelFloorPostProductsFromTheScreen() {
+  using nlohmann::json;
+  Fixture f;
+  QVERIFY(f.setUp());
+  auto& m = f.window.modeler();
+  QVERIFY(m.generateFrame(R"({"inputs":{"x_bays":4,"y_bays":4}})"));
+  std::vector<doc::ObjectId> posts;
+  for (const auto& o : m.document().objects())
+    if (doc::Modeler::isSteelFloorPost(m.document(), o)) posts.push_back(o.id);
+  QVERIFY(posts.size() >= 2);
+  bool seen = false;
+  QTimer::singleShot(100, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("floorPostProductsTable"));
+    auto* use = dialog->findChild<QComboBox*>(QStringLiteral("floorPostProductUse"));
+    auto* buttons = dialog->findChild<QDialogButtonBox*>();
+    if (!table || !use || !buttons) { dialog->reject(); return; }
+    const QStringList a = {QStringLiteral("架空の鋼製束 A"), QStringLiteral("150"), QStringLiteral("600"), QString(),
+                           QStringLiteral("架空のカタログ p.3")};
+    const QStringList b = {QStringLiteral("架空の鋼製束 B"), QStringLiteral("300"), QStringLiteral("900"), QStringLiteral("10"),
+                           QStringLiteral("架空のカタログ p.4")};
+    for (int c = 0; c < 5; ++c) {
+      table->setItem(0, c, new QTableWidgetItem(a[c]));
+      table->setItem(1, c, new QTableWidgetItem(b[c]));
+    }
+    // The names typed are offered for every post at once.
+    use->setCurrentIndex(use->findData(QStringLiteral("架空の鋼製束 A")));
+    seen = use->currentIndex() > 0;
+    buttons->button(QDialogButtonBox::Ok)->click();
+    if (dialog->isVisible()) { seen = false; dialog->reject(); }
+  });
+  f.window.showStructureInputsDialog(6);
+  QVERIFY(seen);
+  auto all = doc::Modeler::floorPostProductsOf(m.document());
+  QCOMPARE(all.products.size(), std::size_t(2));
+  QCOMPARE(all.use, std::string("架空の鋼製束 A"));
+  QCOMPARE(all.products[1].loadKn, 10.0);
+  QCOMPARE(all.products[0].source, std::string("架空のカタログ p.3"));
+  // Two posts selected: their product in the properties, chosen together.
+  f.window.setSelection({posts[0], posts[1]});
+  QApplication::processEvents();
+  auto* combo = f.window.findChild<QComboBox*>(QStringLiteral("floorPostProduct"));
+  QVERIFY(combo);
+  const int b = combo->findData(QStringLiteral("架空の鋼製束 B"));
+  QVERIFY(b > 0);
+  combo->setCurrentIndex(b);
+  emit combo->activated(b);
+  QTRY_COMPARE(doc::Modeler::floorPostProductsOf(m.document()).posts.size(), std::size_t(2));
+  QCOMPARE(doc::Modeler::floorPostProductFor(m.document(), *m.document().find(posts[0]))->name, std::string("架空の鋼製束 B"));
+  QCOMPARE(doc::Modeler::floorPostProductFor(m.document(), *m.document().find(posts.back()))->name, std::string("架空の鋼製束 A"));
+  QVERIFY(m.undo());
+  QVERIFY(doc::Modeler::floorPostProductsOf(m.document()).posts.empty());
+  QVERIFY(m.undo());
+  QVERIFY(doc::Modeler::floorPostProductsOf(m.document()).products.empty());
+}
+
 void GuiPhase1::semiBearingWallOnTheWallQuantityScreen() {
   using nlohmann::json;
   try {
@@ -14576,7 +14689,7 @@ void GuiPhase1::semiBearingWallOnTheWallQuantityScreen() {
     QCOMPARE(report["inputs"]["semi_brittle_basis"].get<std::string>(), std::string("試験の根拠"));
     // docs/393 (A1-9): the 下屋's single-storey value on the floors' table.
     auto* floorsTable = dialog.findChild<QTableWidget*>(QStringLiteral("wallFloors"));
-    QVERIFY(floorsTable && floorsTable->columnCount() == 12);
+    QVERIFY(floorsTable && floorsTable->columnCount() == 14);  // docs/lanes/permit-gaps.md: + 下屋の重さ・床面積
     floorsTable->item(0, 11)->setText(QStringLiteral("11"));
     dialog.refreshNow();
     report = json::parse(dialog.reportJson());
@@ -15942,7 +16055,7 @@ void GuiPhase1::schedulesAreReadFromTheModelAndTheirMarksShowOnThePlan() {
     auto* save=dialog->findChild<QPushButton*>(QStringLiteral("scheduleSaveCsv"));
     if(!tabs||!types||!each||!rooms||!areas||!note||!save){why=QStringLiteral("a table is missing");dialog->reject();return;}
     // docs/136: the types of floors and roofs as the fifth tab.
-    shown=tabs->count()==19&&tabs->tabText(16)==QStringLiteral("換気能力")&&tabs->tabText(17)==QStringLiteral("外皮の入力")&&tabs->tabText(18)==QStringLiteral("床面積の区分")&&dialog->findChild<QTableWidget*>(QStringLiteral("envelopeInputTable"))&&dialog->findChild<QTableWidget*>(QStringLiteral("airPathTable"))&&dialog->findChild<QTableWidget*>(QStringLiteral("columnJointTable"))&&tabs->tabText(15)==QStringLiteral("柱頭柱脚金物")&&dialog->findChild<QTableWidget*>(QStringLiteral("energyTable"))&&dialog->findChild<QTableWidget*>(QStringLiteral("summaryTable"))&&dialog->findChild<QTableWidget*>(QStringLiteral("wallQuantityTable"))&&dialog->findChild<QTableWidget*>(QStringLiteral("daylightTable"))&&dialog->findChild<QTableWidget*>(QStringLiteral("layerQuantityTable"))&&dialog->findChild<QTableWidget*>(QStringLiteral("typeTable"))&&types->rowCount()==2&&types->item(0,0)->text()==QStringLiteral("AW1")&&
+    shown=tabs->count()==20&&tabs->tabText(16)==QStringLiteral("換気能力")&&tabs->tabText(17)==QStringLiteral("外皮の入力")&&tabs->tabText(18)==QStringLiteral("床面積の区分")&&tabs->tabText(19)==QStringLiteral("外皮の参考計算")&&dialog->findChild<QTableWidget*>(QStringLiteral("envelopeInputTable"))&&dialog->findChild<QTableWidget*>(QStringLiteral("airPathTable"))&&dialog->findChild<QTableWidget*>(QStringLiteral("columnJointTable"))&&tabs->tabText(15)==QStringLiteral("柱頭柱脚金物")&&dialog->findChild<QTableWidget*>(QStringLiteral("energyTable"))&&dialog->findChild<QTableWidget*>(QStringLiteral("summaryTable"))&&dialog->findChild<QTableWidget*>(QStringLiteral("wallQuantityTable"))&&dialog->findChild<QTableWidget*>(QStringLiteral("daylightTable"))&&dialog->findChild<QTableWidget*>(QStringLiteral("layerQuantityTable"))&&dialog->findChild<QTableWidget*>(QStringLiteral("typeTable"))&&types->rowCount()==2&&types->item(0,0)->text()==QStringLiteral("AW1")&&
           types->item(0,2)->text()==QStringLiteral("引違い")&&types->item(0,5)->text()==QStringLiteral("2")&&
           types->item(1,0)->text()==QStringLiteral("AD1")&&types->item(1,1)->text()==QStringLiteral("扉")&&
           each->rowCount()==3&&

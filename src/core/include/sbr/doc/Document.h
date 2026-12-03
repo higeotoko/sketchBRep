@@ -221,6 +221,9 @@ struct DocumentSettings {
   // docs/382 (A1-2): the products the person chose per joint mark of 告示1460号 表三 (optional; without one the mark's
   // method 「又はこれらと同等以上」 stands): [{"mark": "(と)", "product": "...", "source": "..."}, ...].
   std::string jointProducts = "[]";
+  // docs/lanes/permit-gaps.md: the 鋼製束 products the person listed (each with its source), the one used for every steel
+  // floor post and the ones chosen per post (by frame_key): {"products": [...], "use": "...", "posts": {key: name}}.
+  std::string floorPostProducts = "{}";
   // A6-2 (docs/lanes/drawsmall.md): the drawings' pens the person set (DrawingStyle.h):
   // {"insulation_line": {"color": "#0000FF", "width": 1.0}}.
   std::string drawingStyle = "{}";
@@ -257,13 +260,14 @@ struct PersistentSettings {
   std::string jointProducts = "[]";    // docs/382
   std::string drawingStyle = "{}";     // A6-2 (docs/lanes/drawsmall.md)
   std::string workGrid = "{}";         // C9-1 (docs/lanes/ux4.md)
+  std::string floorPostProducts = "{}";  // docs/lanes/permit-gaps.md (last: the list in of() is by position)
 
   static PersistentSettings of(const DocumentSettings& s) {
     return {s.scenes,         s.sections, s.sectionDisplay, s.hiddenTags, s.levels, s.constructionOverrides,
             s.wallCalculation, s.sun,     s.elementTypes, s.siteNorth, s.siteBoundary, s.permitConfirmations,
             s.projectOutline, s.equipment, s.vicinityMap, s.structuralMaterials, s.interiorMaterials,
             s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage, s.jointProducts,
-            s.drawingStyle, s.workGrid};
+            s.drawingStyle, s.workGrid, s.floorPostProducts};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -289,6 +293,7 @@ struct PersistentSettings {
     s.labelPlacements = labelPlacements;
     s.siteDrainage = siteDrainage;
     s.jointProducts = jointProducts;
+    s.floorPostProducts = floorPostProducts;
     s.drawingStyle = drawingStyle;
     s.workGrid = workGrid;
   }
@@ -302,7 +307,8 @@ struct PersistentSettings {
            structuralMaterials == o.structuralMaterials && interiorMaterials == o.interiorMaterials &&
            foundationGround == o.foundationGround && structuralSpecs == o.structuralSpecs &&
            heightStudy == o.heightStudy && labelPlacements == o.labelPlacements && siteDrainage == o.siteDrainage &&
-           jointProducts == o.jointProducts && drawingStyle == o.drawingStyle && workGrid == o.workGrid;
+           jointProducts == o.jointProducts && drawingStyle == o.drawingStyle && workGrid == o.workGrid &&
+           floorPostProducts == o.floorPostProducts;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
 };

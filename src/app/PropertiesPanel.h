@@ -70,6 +70,8 @@ class PropertiesPanel : public QWidget {
   // A balcony on this wall (docs/163), and one of a balcony's sizes or choices changed.
   void balconyRequested(const doc::ObjectId& wall);
   void balconyEdited(const doc::ObjectId& id, const QString& key, double value, const QString& text);
+  // docs/lanes/permit-gaps.md: the 鋼製束 product for the selected steel floor posts ("": the one for all).
+  void floorPostProductChosen(const std::vector<doc::ObjectId>& ids, const QString& product);
   // A slab's / roof's type name typed in, and the others of its name made like it (docs/134).
   void typeNameEdited(const doc::ObjectId& id, const QString& name);
   void typeMatched(const doc::ObjectId& id);

@@ -361,6 +361,7 @@ def build(path: str) -> list[dict]:
         call("set_project_outline", {"items": {
             "project_name": "架空住宅G新築工事", "client": "架空 建築主G", "designer": "架空設計事務所",
             "supervisor": "架空設計事務所", "contractor": "未定", "structural_review": "not_required",
+            "review_exception": "no",  # A5-3 (docs/lanes/intake.md): 第四面 11 イ
             "energy_plan": "not_required", "address": "横浜市港北区架空町4番5", "city_planning": "urbanization",
             "fire_zone": "article22", "main_use": "一戸建ての住宅", "use_code": "08010", "work_kind": "new",
             "structure": "木造", "start_date": "2027-06-01", "finish_date": "2027-12-20",
@@ -463,6 +464,9 @@ def build(path: str) -> list[dict]:
         {"id": "2", "name": "2階", "area_m2": round((W - X2) * YB / 1e6, 2), "weight_kn": 85, "wind_x_m2": 13,
          "wind_y_m2": 15, "walls_complete": True, "plan": {"x": [X2, W], "y": [0, YB]}},
     ]
+    # docs/lanes/permit-gaps.md：2 階が載らない側端（下屋）は平屋として必要壁量を出す（審査マニュアル p.99 図3-18）。
+    # 下屋を平屋として見た時の重さ（屋根・天井・壁の上半分）を、壁量の画面の「下屋の重さ kN」と同じに入れる（架空：1.2 kN/m²）。
+    floors[0]["lean_to_weight_kn"] = round(round(area_m2(L_MM) - round((W - X2) * YB / 1e6, 2), 2) * 1.2, 1)
     c += [
         call("set_wall_calculation", {"inputs": {"height_m": 7.4, "co_designated": False, "wind_coefficient_cm_m2": 50,
                                                  "input_basis": "荷重・見付面積は " + F, "floors": floors,
@@ -470,6 +474,9 @@ def build(path: str) -> list[dict]:
         call("generate_foundation", {"inputs": {"frame": "$frame.frame"}, "preview": True}, save="fd"),
         call("generate_foundation", {"inputs": {"frame": "$frame.frame"}, "preview": False,
                                      "expected_revision": "$fd.revision"}),
+        # docs/lanes/permit-gaps.md：架構の床束（鋼製束・未選定）に使う製品。構造・材料の入力 › 鋼製束 と同じ入力（値も製品も架空）。
+        call("set_floor_post_products", {"products": [{"name": "鋼製束（架空）", "adjust_min_mm": 200, "adjust_max_mm": 700,
+                                                       "source": F}], "use": "鋼製束（架空）"}),
         call("set_energy_route", {"route": "spec", "region": 6, "source": F}),
         call("set_insulation", {"ids": [W1_, NA, EA, NBL, NB, E1, S1, S1L, W2_, N2, E2, S2], "material": "グラスウール 16K",
                                 "thickness_mm": 105, "conductivity": 0.038, "placement": "fill", "source": F}),

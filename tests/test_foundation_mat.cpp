@@ -177,6 +177,77 @@ TEST_F(FoundationMat, FloorPostStandingOnTheSlabIsDetected) {
   EXPECT_EQ(row["status"],"detected") << row.dump(); EXPECT_FALSE(row["verified"]);
 }
 
+// docs/lanes/permit-gaps.md: the 鋼製束 the frame leaves as marks get a product (values and their source, given by the
+// person); the support check then compares the height from the slab to the 大引 with the product's range.
+TEST_F(FoundationMat, SteelFloorPostsTakeTheProductChosenAndItsHeightRange) {
+  auto frame=m.generateFrame(R"({"inputs":{"x_bays":4,"y_bays":4}})"); ASSERT_TRUE(frame) << frame.error();
+  const std::string id=json::parse(*frame)["frame"];
+  generate({{"inputs",{{"type","mat"},{"frame",id}}}});
+  std::vector<ObjectId> posts;
+  for(const auto& o:m.document().objects()) if(Modeler::isSteelFloorPost(m.document(),o)) posts.push_back(o.id);
+  ASSERT_FALSE(posts.empty());
+  const auto rowsOf=[&] {
+    auto r=construction::foundationSupports(m.document(),json{{"ids",posts}}.dump()); EXPECT_TRUE(r) << r.error();
+    return r?json::parse(*r)["rows"]:json::array();
+  };
+  const auto stage8=[&] {
+    for(const auto& c:permitFoundationChecks(m.document())) if(c.item=="鋼製束の製品") return c;
+    return PermitCheck{};
+  };
+  // None chosen: not evaluated, and the row says what to do and selects the posts.
+  for(const auto& row:rowsOf()) {
+    EXPECT_EQ(row["status"],"not_evaluated");
+    EXPECT_NE(row["reason"].get<std::string>().find("鋼製束の製品が未選定"),std::string::npos) << row.dump();
+  }
+  EXPECT_EQ(stage8().state,"未入力");
+  EXPECT_EQ(stage8().targets.size(),posts.size());
+  EXPECT_NE(stage8().details.find("構造・材料の入力 › 鋼製束"),std::string::npos);
+  // The source is required; a range the wrong way round is refused; nothing changes.
+  const auto call=[&](const std::string& command,json args) {
+    return json::parse(api.execute(json{{"command",command},{"args",args}}.dump()));
+  };
+  EXPECT_FALSE(call("set_floor_post_products",{{"products",{{{"name","A"},{"adjust_min_mm",100},{"adjust_max_mm",900},{"source",""}}}}})["ok"]);
+  EXPECT_FALSE(call("set_floor_post_products",{{"products",{{{"name","A"},{"adjust_min_mm",900},{"adjust_max_mm",100},{"source","s"}}}}})["ok"]);
+  EXPECT_FALSE(call("set_floor_post_products",{{"products",json::array()},{"use","A"}})["ok"]);
+  EXPECT_EQ(m.document().settings().floorPostProducts,"{}");
+  // A wide one for all: every post stands on the slab within its range.
+  const json wide={{"name","架空の鋼製束 W"},{"adjust_min_mm",10},{"adjust_max_mm",1500},{"load_kn",10},{"source","架空のカタログ p.1"}};
+  const json narrow={{"name","架空の鋼製束 N"},{"adjust_min_mm",1000},{"adjust_max_mm",1200},{"source","架空のカタログ p.2"}};
+  auto done=call("set_floor_post_products",{{"products",{wide,narrow}},{"use","架空の鋼製束 W"}});
+  ASSERT_TRUE(done["ok"]) << done.dump();
+  for(const auto& row:rowsOf()) {
+    EXPECT_EQ(row["status"],"detected") << row.dump();
+    EXPECT_EQ(row["product"],"架空の鋼製束 W");
+    EXPECT_GT(row["post_height_mm"].get<double>(),10);
+  }
+  EXPECT_EQ(stage8().state,"入力済み");
+  EXPECT_NE(stage8().details.find("架空のカタログ p.1"),std::string::npos);
+  // One post its own (too short) product: out of the range, said in words; read back by floor_post_products.
+  done=call("set_floor_post_product",{{"ids",{posts[0]}},{"product","架空の鋼製束 N"}});
+  ASSERT_TRUE(done["ok"]) << done.dump();
+  const auto read=call("floor_post_products",json::object());
+  ASSERT_TRUE(read["ok"]);
+  EXPECT_EQ(read["result"]["use"],"架空の鋼製束 W");
+  EXPECT_EQ(read["result"]["unchosen"],0);
+  int own=0;for(const auto& p:read["result"]["posts"]) if(p["own"]==true) {++own;EXPECT_EQ(p["product"],"架空の鋼製束 N");}
+  EXPECT_EQ(own,1);
+  bool outside=false;
+  for(const auto& row:rowsOf()) if(row["id"]==posts[0]) outside=row["status"]=="out_of_range";
+  EXPECT_TRUE(outside);
+  bool said=false;
+  for(const auto& c:permitFoundationChecks(m.document()))
+    if(c.item=="土台・柱の支え") said=c.details.find("調整できる高さの外")!=std::string::npos;
+  EXPECT_TRUE(said);
+  // Kept in the file; each choice one undo step.
+  Document reopened; ASSERT_TRUE(deserializeDocument(serializeDocument(m.document()),reopened));
+  EXPECT_EQ(Modeler::floorPostProductsOf(reopened).posts.size(),1u);
+  EXPECT_EQ(Modeler::floorPostProductsOf(reopened).products.size(),2u);
+  ASSERT_TRUE(m.undo());
+  EXPECT_TRUE(Modeler::floorPostProductsOf(m.document()).posts.empty());
+  ASSERT_TRUE(m.undo());
+  EXPECT_EQ(m.document().settings().floorPostProducts,"{}");
+}
+
 TEST_F(FoundationMat, PreviewIsReadOnlyAndRevisionIsRequiredToApply) {
   ring(); const auto before=serializeDocument(m.document());
   auto request=json{{"command","generate_foundation"},{"args",{{"inputs",inputs()}}}};

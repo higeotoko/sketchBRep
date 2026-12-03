@@ -45,6 +45,13 @@ std::string slantText(const std::vector<RegionSlantSegment>& slant);
 struct RegionIntakeRow {
   std::string form, group, kind, need, note, check;
 };
+// A5-3 (docs/lanes/intake.md): a field of the region's intake forms (受付チェックシート・手数料算定表) the case fills in,
+// as the form names it; `check` says how the app fills and compares it (IntakeSheets.h); `line` where it is in the
+// form's text as read; `brackets` a table the form itself prints (様式3 ②).
+struct RegionIntakeField {
+  std::string form, field, check, line, note;
+  std::vector<RegionFeeBracket> brackets;
+};
 // docs/lanes/rules-fire.md (A2-4): the region's fire prevention ordinance (火災予防条例) on 住宅用防災警報器: the places
 // it adds to the national ones (消防法施行令 第5条の7・総務省令第138号, kept in the code) and where on a ceiling or a
 // wall they go. `source.url` empty: the region's ordinance is not in the data.
@@ -83,6 +90,43 @@ struct RegionBasementGround {
   std::string rule, note;
   double lowestBandM = 0;
 };
+// docs/lanes/height2.md (法56条の2・別表第四): the region's 日影規制 ordinance as a table (docs/research/
+// height_two_roads_sky_shadow.md §6): which zone x 容積率 x 高度地区 (x the region's own inputs) is an 対象区域, with the
+// 号 of 別表第四(に) and the 測定面 (the hours and the buildings of 別表第四 stay in the code). An empty list in a row
+// matches anything. `heightDistrict` holds the classes the ordinance names ("first"/"second"/"third"/"none", 東京都):
+// a municipality maps its district codes to them (`districtClass`, in "shadow_regulation_exceptions").
+struct RegionShadowRow {
+  std::vector<std::string> zones, heightDistrict;
+  std::vector<int> ratios;  // 容積率 (%) ("far" in the file)
+  std::string building;    // 四の項: "i" (イ) / "ro" (ロ); "" other items
+  int item = 0;            // 別表第四(に)の号 1-3
+  double planeM = 0;       // 0: the region's default (or the law's 1.5 m for 一の項 and 四の項イ)
+  std::map<std::string, std::string> inputs;  // the region's own inputs (川崎市: tokyu_toyoko_side) it needs
+  std::string note;
+};
+// 東京都 別表第二〜第五: an area of a municipality (丁目の各地内) where the row is changed: "exclude" (対象区域から除く),
+// "item" (号を変える), "plane" (測定面を変える), "add" (対象区域に加える). `area` is the ordinance's words: the app asks
+// the person whether the site is in it (丁目の一部のこともある).
+struct RegionShadowException {
+  std::string kind, article, area;
+  std::vector<std::string> zones, heightDistrict;
+  std::vector<int> ratios;
+  int item = 0;
+  double planeM = 0;
+};
+struct RegionShadowRegulation {
+  RegionSource source;
+  std::vector<std::string> inputs;  // the region's own inputs (keys of RegionShadowRow::inputs)
+  double defaultPlaneM = 0;
+  std::vector<RegionShadowRow> rows;
+  std::string excludedNote, note;
+  // From the municipality's own key (layers replace a key's whole: the prefecture's table stays the prefecture's).
+  RegionSource exceptionsSource;
+  std::vector<RegionShadowException> exceptions;
+  std::map<std::string, std::string> districtClass;  // the region's height district code -> the ordinance's class
+  std::string exceptionsNote;
+  bool known() const { return !rows.empty(); }
+};
 // docs/lanes/region-layers.md: one layer the region's data is made of (国 is the code itself: not a file).
 struct RegionLayer {
   std::string id, name, kind;  // kind: prefecture (都道府県) / fire (消防) / municipality (市区町村)
@@ -104,6 +148,7 @@ struct Region {
   RegionHomeFireAlarms homeFireAlarms;   // docs/lanes/rules-fire.md
   RegionBasementGround basementGround;   // docs/lanes/rules-fire.md
   RegionWind wind;                       // docs/lanes/smallrules.md
+  RegionShadowRegulation shadow;         // docs/lanes/height2.md
   RegionSource feeSource;
   std::vector<RegionFeeBracket> confirmationFees;  // empty: the region's fees are not in the data
   RegionSource heightDistrictSource;
@@ -117,6 +162,7 @@ struct Region {
   RegionSource fireSpreadSource;   // the region's own handling of 延焼のおそれのある部分 (url empty: none)
   RegionSource intakeFormsSource;  // the region's intake forms (受付書式)
   std::vector<RegionIntakeRow> intakeRows;  // docs/391; empty: the region's intake forms are not in the data
+  std::vector<RegionIntakeField> intakeFields;  // A5-3 (docs/lanes/intake.md); empty: not in the data
   std::string drawingListForm;              // the form whose drawing list (図面リスト) names the kinds per sheet
   std::string feeNote;                      // how the fee table was read and checked
   // docs/394 (A5-4): the rest of the fees (the region's ordinance): the factor for a change of plan (計画の変更等), the
