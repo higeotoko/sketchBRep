@@ -22,7 +22,8 @@
 仕様書の「AI からの操作でも同じコマンド基盤を使用」を、**今の段階で配線まで通した**もの。
 AI 専用の裏口は作らず、GUI のツールと同じ `doc::Modeler` を JSON で呼べるようにしただけ、というのが基本方針。
 
-`yokohama_height_district_at` は登録した高度地区と地盤面を使い、敷地内の点ごとに制限Zと、最高高さ・北側斜線のどちらで決まるかを返す。 `compare_yokohama_height_district` は部材の最大鉛直差と、その差を決めた面を返す。 [高度地区の試算と引数](277_yokohama_height_district_study.md#点の試算)
+`height_district_at` は登録した高度地区（どの地域の物でも：横浜市・世田谷区など）と地盤面を使い、敷地内の点ごとに制限Zと、最高高さ・北側斜線のどちらで決まるかを返す。 `compare_height_district` は部材の最大鉛直差と、その差を決めた面を返す。 [高度地区の試算と引数](277_yokohama_height_district_study.md#点の試算)
+初めの名前 `yokohama_height_district_at`・`compare_yokohama_height_district`（横浜市で作った時の名前）も、前の台本が動くように同じ命令として残してある（[smallfix3](lanes/smallfix3.md)）。新しく書く時は地域によらない名前を使う。
 
 ## 全体像
 

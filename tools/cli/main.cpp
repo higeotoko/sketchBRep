@@ -8,13 +8,20 @@
 // Blank lines and lines starting with '#' are skipped. One response is
 // printed per request; the exit code is 1 if any request failed.
 
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <vector>
 
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shellapi.h>
 #endif
 
 #include <nlohmann/json.hpp>
@@ -32,6 +39,29 @@ int usage() {
   return 2;
 }
 
+// The arguments as UTF-8, which the core expects for every path. On Windows argv
+// is in the ANSI code page (CP932), so a Japanese path such as 例題E_通し確認.sbr
+// reached the core as bytes that are not UTF-8 and the CLI crashed (0xC0000409).
+std::vector<std::string> utf8Arguments(int argc, char** argv) {
+  std::vector<std::string> out;
+#ifdef _WIN32
+  int count = 0;
+  if (LPWSTR* wide = CommandLineToArgvW(GetCommandLineW(), &count)) {
+    for (int i = 0; i < count; ++i) {
+      const int n = WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, nullptr, 0, nullptr, nullptr);
+      std::string s(n > 0 ? n - 1 : 0, '\0');
+      if (n > 1) WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, s.data(), n, nullptr, nullptr);
+      out.push_back(std::move(s));
+    }
+    LocalFree(wide);
+    if (static_cast<int>(out.size()) == argc) return out;
+    out.clear();
+  }
+#endif
+  for (int i = 0; i < argc; ++i) out.emplace_back(argv[i]);
+  return out;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -39,14 +69,15 @@ int main(int argc, char** argv) {
   _setmode(_fileno(stdin), _O_BINARY);
   _setmode(_fileno(stdout), _O_BINARY);
 #endif
+  const std::vector<std::string> args = utf8Arguments(argc, argv);
   std::string openPath, savePath, scriptPath;
   bool schema = false, mcp = false;
   for (int i = 1; i < argc; ++i) {
-    const std::string a = argv[i];
+    const std::string& a = args[i];
     if (a == "--open" && i + 1 < argc) {
-      openPath = argv[++i];
+      openPath = args[++i];
     } else if (a == "--save" && i + 1 < argc) {
-      savePath = argv[++i];
+      savePath = args[++i];
     } else if (a == "--schema") {
       schema = true;
     } else if (a == "--mcp") {
@@ -85,7 +116,7 @@ int main(int argc, char** argv) {
 
   std::ifstream file;
   if (!scriptPath.empty()) {
-    file.open(scriptPath);
+    file.open(std::filesystem::u8path(scriptPath));
     if (!file) {
       std::cerr << "cannot read " << scriptPath << "\n";
       return 1;

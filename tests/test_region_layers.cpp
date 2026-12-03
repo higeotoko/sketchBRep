@@ -1,6 +1,8 @@
 // docs/lanes/region-layers.md: the regions' data as layers (国 → 都道府県 → 消防 → 市区町村), 世田谷区 as the second
 // region (its fees, its height districts whose slant bends at 8 m, 東京都's alarms in every 居室), the region found from
 // the 地名地番 either way it is written, and the same for the AI (site_region / set_site_region).
+#include <map>
+
 #include <gtest/gtest.h>
 #include <gp_Pnt.hxx>
 #include <nlohmann/json.hpp>
@@ -139,7 +141,9 @@ TEST_F(RegionLayers, SetagayaSlantBendsAtEightMetres) {
   ok("set_site_height_conditions", {{"zone", "mid_high_1"}, {"district", "setagaya_2"}, {"source", "架空の計画図"}});
   const json north = {{"start", {20000,30000,0}}, {"end", {0,30000,0}}};
   json args{{"boundaries", json::array({north})}, {"points", {{10000,27000,0},{10000,0,0}}}, {"ground_z_mm", -500}};
-  auto r = ok("yokohama_height_district_at", args);
+  // docs/lanes/smallfix3.md: the region-neutral names; the first names (from 横浜市) still answer the same.
+  auto r = ok("height_district_at", args);
+  EXPECT_EQ(ok("yokohama_height_district_at", args), r);
   EXPECT_TRUE(r["height_cap_mm"].is_null());
   EXPECT_EQ(r["region"], "世田谷区");
   EXPECT_EQ(r["slant"].size(), 2u);
@@ -156,7 +160,8 @@ TEST_F(RegionLayers, SetagayaSlantBendsAtEightMetres) {
   const auto nearPart = ok("create_box", {{"origin", {5000,20000,0}}, {"width",10000}, {"depth",5000}, {"height",12000}})["id"];
   const auto farPart = ok("create_box", {{"origin", {5000,10000,0}}, {"width",10000}, {"depth",5000}, {"height",20000}})["id"];
   const json compare{{"boundaries", json::array({north})}, {"ids", {nearPart, farPart}}, {"ground_z_mm", -500}};
-  const auto rows = ok("compare_yokohama_height_district", compare)["rows"];
+  const auto rows = ok("compare_height_district", compare)["rows"];
+  EXPECT_EQ(ok("compare_yokohama_height_district", compare)["rows"], rows);
   ASSERT_EQ(rows.size(), 2u);
   for (const auto& row : rows) {
     EXPECT_EQ(row["state"], "超過") << row.dump();
@@ -253,4 +258,24 @@ TEST_F(RegionLayers, TheAiReadsAndChoosesTheRegion) {
   EXPECT_TRUE(r["region"].is_null());
   EXPECT_FALSE(call("set_site_region", {{"region", "jp-13"}}).value("ok", true));
   EXPECT_FALSE(call("set_site_region", {{"region", "jp-99999"}}).value("ok", true));
+}
+
+// docs/lanes/smallfix3.md: the height district commands under names that do not depend on the region. Both names are
+// listed (the first ones kept for earlier scripts, their description pointing to the new), and both only read.
+TEST_F(RegionLayers, HeightDistrictCommandsHaveRegionNeutralNames) {
+  const json list = json::parse(api.schemaJson());
+  std::map<std::string, std::string> descriptions;
+  for (const auto& tool : list) descriptions[tool.value("name", "")] = tool.value("description", "");
+  for (const auto& [name, old] : std::map<std::string, std::string>{
+           {"height_district_at", "yokohama_height_district_at"},
+           {"compare_height_district", "compare_yokohama_height_district"}}) {
+    ASSERT_TRUE(descriptions.count(name)) << name;
+    ASSERT_TRUE(descriptions.count(old)) << old;
+    // The new name's description leads with what it does, not with the first name (that comes last, once).
+    EXPECT_EQ(descriptions[name].find("The first name"), std::string::npos) << descriptions[name];
+    EXPECT_NE(descriptions[name].find(old + " is the same command"), std::string::npos) << descriptions[name];
+    EXPECT_NE(descriptions[old].find("use " + name), std::string::npos) << descriptions[old];
+    EXPECT_EQ(api.effectOf(json{{"command", name}, {"args", json::object()}}.dump()), CommandApi::Effect::Read);
+    EXPECT_EQ(api.effectOf(json{{"command", old}, {"args", json::object()}}.dump()), CommandApi::Effect::Read);
+  }
 }

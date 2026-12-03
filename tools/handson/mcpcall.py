@@ -14,7 +14,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run_handson import Mcp, substitute  # noqa: E402
+from run_handson import Mcp, substitute, utf8_console  # noqa: E402
+
+utf8_console()  # docs/lanes/smallfix3.md: no PYTHONIOENCODING needed for 「²」 and the like
 
 stage = Path(sys.argv[1])
 calls = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
