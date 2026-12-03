@@ -14,6 +14,7 @@ add_library(sbr_ui STATIC
   WorkAxisTool.cpp WorkAxisTool.h  # C9-1 (docs/lanes/ux4.md)
   TimberFrameDialog.cpp
   StructureInputsDialog.cpp
+  TableColumns.cpp TableColumns.h  # docs/lanes/uifix.md
   BasementDialog.cpp
   HeightTwoDialogs.cpp  # docs/lanes/height2.md
   FoundationDialog.cpp

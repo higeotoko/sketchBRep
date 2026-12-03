@@ -2,6 +2,7 @@
 // a table each, rows added by hand or from the lines the person drew and selected (each selected line becomes a pipe, a
 // sewer main or a retaining wall; its corners can become basins). Kept with Modeler::setSiteDrainage (one undo step).
 #include "MainWindow.h"
+#include "TableColumns.h"  // docs/lanes/uifix.md
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -67,6 +68,7 @@ QTableWidget* table(const QStringList& headers, const char* name) {
   t->setHorizontalHeaderLabels(headers);
   t->horizontalHeader()->setStretchLastSection(true);
   t->verticalHeader()->setVisible(false);
+  fitColumnsToContents(t);  // docs/lanes/uifix.md: the rows added later make their columns grow
   return t;
 }
 
