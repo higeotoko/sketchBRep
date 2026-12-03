@@ -3840,6 +3840,18 @@
   }
  },
  {
+  "tool": "set_site_ordinance",
+  "args": {
+   "flag_lot": {
+    "is": "no"
+   },
+   "cliff": {
+    "is": "no"
+   },
+   "source": "架空の現況測量図（例題G）"
+  }
+ },
+ {
   "tool": "set_site_zone",
   "args": {
    "zone": "residential",

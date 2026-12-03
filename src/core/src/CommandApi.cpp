@@ -1,5 +1,6 @@
 #include <ctime>
 #include "sbr/doc/Region.h"
+#include "sbr/doc/RegionOrdinances.h"  // docs/lanes/region2.md
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
@@ -3430,7 +3431,7 @@ const std::vector<CommandDef>& commands() {
          const double groundZ = number(a, "ground_z_mm");
          const auto samples = must(doc::heightDistrictAt(
              document, confirmedNeighborEdges(a), positions, groundZ, a.value("single_north_road_confirmed", false)));
-         const auto rule = doc::heightDistrictRule(district);
+         const auto rule = doc::siteHeightDistrictRule(document);  // docs/lanes/region2.md: the slant as relieved
          auto rows = json::array();
          for (std::size_t i = 0; i < samples.size(); ++i) {
            const auto& sample = samples[i];
@@ -5111,6 +5112,40 @@ const std::vector<CommandDef>& commands() {
          }
          must(m.setProjectOutline({{"region", id == "auto" ? std::string() : id}}));
          return siteRegionJson(m.document());
+       }},
+      // docs/lanes/region2.md: the region's rules on the site's shape and place, as stage 1 (and 3, 10) show them.
+      {"site_ordinance",
+       "docs/lanes/region2.md: the region's rules that need the site's shape or address, checked as the permit rows show "
+       "them: 'rows' (item, state, details, targets: 路地状敷地の幅員, がけと擁壁, 角敷地の隅切り, 防火の区域（法22条区域・新たな"
+       "防火規制）, and when they apply 地階の住戸の居室 and 高さの最低限度), 'inputs' (what set_site_ordinance keeps), "
+       "'building_ordinance' (the region's values used: flag_lot rows, cliff, corner_cut), 'corners' (where two roads meet: "
+       "angle_deg, road_widths_mm, needs_cut, cut triangle, building_inside), 'address_chome' (town, chome read from the "
+       "地名地番) and 'height_relief' (the height district's relief in words). Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::siteOrdinanceJson(m.document())); }},
+      {"set_site_ordinance",
+       "docs/lanes/region2.md: what the person says about the site for the region's rules (one undo step; sections given "
+       "are merged, keys left out stay, a number 0 or null clears it, \"\" clears a choice): 'flag_lot' {is yes/no, "
+       "length_mm, width_mm (the passage's narrowest)}, 'cliff' {is yes/no, height_mm, distance_mm (from the cliff's foot "
+       "to the building), side above/below, measure retaining_wall/exempt/none}, 'corner' {cut yes/no: the corner's cut "
+       "is made road-like}, 'height' {north_water_mm (water or railway north), north_ground_higher_mm (the ground north "
+       "is higher by), minimum_area yes/no (in the minimum height's area)}, 'source' (what it was read from). Only on the "
+       "person's word. Answers as site_ordinance does.",
+       SCHEMA({"type": "object", "properties": {
+               "flag_lot": {"type": "object", "properties": {"is": {"type": "string", "enum": ["", "yes", "no"]},
+                            "length_mm": {"type": ["number", "null"]}, "width_mm": {"type": ["number", "null"]}}},
+               "cliff": {"type": "object", "properties": {"is": {"type": "string", "enum": ["", "yes", "no"]},
+                         "height_mm": {"type": ["number", "null"]}, "distance_mm": {"type": ["number", "null"]},
+                         "side": {"type": "string", "enum": ["", "above", "below"]},
+                         "measure": {"type": "string", "enum": ["", "retaining_wall", "exempt", "none"]}}},
+               "corner": {"type": "object", "properties": {"cut": {"type": "string", "enum": ["", "yes", "no"]}}},
+               "height": {"type": "object", "properties": {"north_water_mm": {"type": ["number", "null"]},
+                          "north_ground_higher_mm": {"type": ["number", "null"]},
+                          "minimum_area": {"type": "string", "enum": ["", "yes", "no"]}}},
+               "source": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         must(doc::setSiteOrdinance(m, a.dump()));
+         return json::parse(doc::siteOrdinanceJson(m.document()));
        }},
       {"confirm_permit_stage",
        "docs/212: a person's mark that a permit workflow stage (1-12) was looked at. It keeps a fingerprint of the "
@@ -6808,6 +6843,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
       "site_info", "fire_spread_conditions", "list_devices", "get_section",
       "site_region",  // docs/lanes/region-layers.md
+      "site_ordinance",  // docs/lanes/region2.md
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
       "road_zones", "shadow_regulation",  // docs/lanes/height2.md
@@ -6895,6 +6931,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_fire_envelope", "fire_envelope"}, {"set_fire_compartment_boundary", "fire_compartment_review"},
       {"set_fire_compartment_equipment", "fire_compartment_review"}, {"set_wall_calculation", "check_wall_quantity"},
       {"set_construction_overrides", "get_construction_guide"},
+      {"set_site_ordinance", "site_ordinance"},  // docs/lanes/region2.md
       // drawings
       {"set_drawing_pen", "set_drawing_pen"}, {"set_detail_drawings", "detail_drawings"},
       {"set_label_position", "drawing_labels"},

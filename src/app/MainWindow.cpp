@@ -1543,6 +1543,9 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("fireSpreadReviewAction"));
   site->addAction(tr("高さ制限の条件..."), this, &MainWindow::showSiteHeightConditionsDialog)
       ->setObjectName(QStringLiteral("siteHeightConditionsAction"));
+  // docs/lanes/region2.md: the region's rules on the site (路地状・がけ・角敷地・高度地区の緩和).
+  site->addAction(tr("敷地の条例の条件..."), this, [this] { showSiteOrdinanceDialog(); })
+      ->setObjectName(QStringLiteral("siteOrdinanceAction"));
   // docs/214: the project's items that are not in the model, for the project outline.
   site->addAction(tr("確認申請のWord様式..."), this, [this] {
     showPermitForms(modeler_.document(), this, [this] { showProjectOutlineDialog(); });
@@ -3136,6 +3139,7 @@ void MainWindow::buildAiBridge() {
         {"site_road", [this] { showSiteRoadDialog(); }},
         {"site_drainage", [this] { showSiteDrainageDialog(); }},
         {"site_height_conditions", [this] { showSiteHeightConditionsDialog(); }},
+        {"site_ordinance", [this, a] { showSiteOrdinanceDialog(QString::fromStdString(a.value("part", std::string()))); }},
         {"road_zones", [this] { showRoadZonesDialog(); }},          // docs/lanes/height2.md
         {"shadow_conditions", [this] { showShadowConditionsDialog(); }},  // docs/lanes/height2.md
         {"site_ground", [this] { showSiteGroundDialog(); }},
@@ -8462,6 +8466,7 @@ void MainWindow::showPermitWorkflow() {
       case Action::Ground: showSiteGroundDialog(); break;
       case Action::SiteDrainage: showSiteDrainageDialog(); break;  // docs/369
       case Action::Basement: showBasementDialog(); refreshPanels(); break;  // A4-4
+      case Action::SiteOrdinance: showSiteOrdinanceDialog(target); refreshPanels(); break;  // docs/lanes/region2.md
       case Action::RoadZones: showRoadZonesDialog(); refreshPanels(); break;  // docs/lanes/height2.md
       case Action::ShadowConditions: showShadowConditionsDialog(); refreshPanels(); break;  // docs/lanes/height2.md
       case Action::VentilationCalc: showVentilationCalcDialog(target.toStdString()); break;  // A2-6 (docs/lanes/vent3.md)

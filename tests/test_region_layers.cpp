@@ -72,11 +72,11 @@ TEST_F(RegionLayers, LayersComposeAndSayWhereEachItemCameFrom) {
   };
   EXPECT_EQ(find("confirmation_fee").state, "データあり");
   EXPECT_EQ(find("home_fire_alarms").from, "東京消防庁");
-  EXPECT_EQ(find("building_ordinance").state, "出典だけ");
+  EXPECT_EQ(find("building_ordinance").state, "データあり");  // docs/lanes/region2.md: its values are checked now
   EXPECT_EQ(find("fire_spread").state, "未確認");
   EXPECT_NE(find("fire_spread").text.find("この地域のデータにまだ無い"), std::string::npos);
-  EXPECT_EQ(find("law22_area").state, "未確認");
-  EXPECT_EQ(find("basement_dwelling").state, "未確認");
+  EXPECT_EQ(find("law22_area").state, "データあり");         // docs/lanes/region2.md
+  EXPECT_EQ(find("basement_dwelling").state, "データあり");  // docs/lanes/region2.md
 }
 
 TEST_F(RegionLayers, TheAddressFindsTheRegionEitherWay) {

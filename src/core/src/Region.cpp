@@ -328,6 +328,8 @@ const std::vector<Region>& regions() {
         }
       }
       Region r = parse(merged);
+      for (const auto& [key, value] : merged.items())  // docs/lanes/region2.md
+        if (isItemKey(key)) r.raw[key] = value.dump();
       r.fullName = own.value("full_name", r.name);
       r.kind = kindOf(own);
       r.stack = std::move(stack);
@@ -445,6 +447,12 @@ std::vector<RegionItem> regionItems(const Region& r) {
   const auto item = [&](const char* key, const char* label, bool has, const RegionSource& s, const std::string& missing,
                         bool linkOnly = false) {
     RegionItem i{key, label, "", r.layerOf(key), ""};
+    // docs/lanes/region2.md: a building ordinance with its values (路地状・がけ・角敷地) is checked, not only named.
+    if (linkOnly && r.raw.count(key)) {
+      const json values = json::parse(r.raw.at(key), nullptr, false);
+      if (values.is_object() && (values.contains("flag_lot") || values.contains("cliff") || values.contains("corner_cut")))
+        linkOnly = false;
+    }
     if (std::find(r.itemNone.begin(), r.itemNone.end(), key) != r.itemNone.end()) {
       i.state = "無し（確かめ済み）";
       i.text = title(s);
@@ -481,9 +489,17 @@ std::vector<RegionItem> regionItems(const Region& r) {
   };
   if (r.energyReviewDetached.empty())
     pending("energy_review", "省エネ適合判定・仕様基準の審査の手数料", "評価方法ごとの額と、確認と一緒に審査する時の額");
-  pending("basement_dwelling", "地階の住戸の居室の条例", "地階に住戸がある時、居室の 1 以上を地上の階に設ける決まり（世田谷区など）");
-  pending("law22_area", "法22条区域", "屋根の構造の制限区域の指定（防火・準防火以外の全域、など）");
-  pending("new_fire_rule_areas", "新たな防火規制の区域", "東京都建築安全条例 第7条の3 などの区域（丁目の一覧）");
+  // docs/lanes/region2.md: read where the region has them (RegionOrdinances.cpp); still 未確認 where it has not.
+  const auto rawSource = [&](const char* key) {
+    const json values = r.raw.count(key) ? json::parse(r.raw.at(key), nullptr, false) : json();
+    return values.is_object() ? sourceOf(values.value("source", json())) : RegionSource{};
+  };
+  item("basement_dwelling", "地階の住戸の居室の条例", r.raw.count("basement_dwelling") > 0, rawSource("basement_dwelling"),
+       "地階に住戸がある時、居室の 1 以上を地上の階に設ける決まり（世田谷区など）");
+  item("law22_area", "法22条区域", r.raw.count("law22_area") > 0, rawSource("law22_area"),
+       "屋根の構造の制限区域の指定（防火・準防火以外の全域、など）");
+  item("new_fire_rule_areas", "新たな防火規制の区域", r.raw.count("new_fire_rule_areas") > 0, rawSource("new_fire_rule_areas"),
+       "東京都建築安全条例 第7条の3 などの区域（丁目の一覧）");
   pending("local_regulations", "区市の細則（垂直積雪量・道路の高低差の緩和）", "特定行政庁の施行細則の値");
   pending("application_fee_other", "指定確認検査機関の料金", "地域の層ではなく申請先ごとの料金（区市の額は区市に出す時の額）");
   return out;

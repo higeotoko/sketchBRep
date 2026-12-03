@@ -331,6 +331,8 @@ def build(path: str) -> list[dict]:
                                "frontage_m": SD / 1000, "source": "架空の道路台帳（例題G）"}),
         call("set_site_height_conditions", {"zone": "residential_1", "district": "yokohama_5",
                                             "source": "架空の都市計画図（例題G）"}),
+        # docs/lanes/region2.md: the region's rules on the site (横浜市建築基準条例 第3条・第4条): a flat site on its roads.
+        call("set_site_ordinance", {"flag_lot": {"is": "no"}, "cliff": {"is": "no"}, "source": "架空の現況測量図（例題G）"}),
         call("set_site_zone", {"zone": "residential", "source": "架空の都市計画図（例題G）"}),
         call("create_polygon", {"points": [p + [0] for p in L_MM], "name": "接地外周"}, save="contact"),
         call("set_site_ground", {"outline": "$contact.id", "datum": "KBM（架空）", "source": "架空の高低測量（例題G）",
