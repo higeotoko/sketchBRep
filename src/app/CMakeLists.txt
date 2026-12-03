@@ -7,6 +7,7 @@ add_library(sbr_ui STATIC
   MainWindow.cpp MainWindow.h
   FireCompartmentReview.cpp
   VicinityMapFetcher.cpp VicinityMapFetcher.h
+  VicinityMapPreview.cpp VicinityMapPreview.h  # A6-4 (docs/lanes/intake.md)
   UiDriver.cpp UiDriver.h
   StatusBarStyle.cpp StatusBarStyle.h  # C9-1 (docs/lanes/ux4.md)
   WorkGridUi.cpp WorkGridUi.h  # C9-1 (docs/lanes/ux4.md)
@@ -14,6 +15,7 @@ add_library(sbr_ui STATIC
   TimberFrameDialog.cpp
   StructureInputsDialog.cpp
   BasementDialog.cpp
+  HeightTwoDialogs.cpp  # docs/lanes/height2.md
   FoundationDialog.cpp
   SiteDrainageDialog.cpp
   VentilationCalcDialog.cpp

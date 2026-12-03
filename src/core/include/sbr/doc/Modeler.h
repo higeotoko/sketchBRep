@@ -378,6 +378,29 @@ class Modeler {
   };
   static std::vector<JointProduct> jointProductsOf(const Document& document);
   Status setJointProducts(const std::vector<JointProduct>& items);
+  // docs/lanes/permit-gaps.md: the 鋼製束 (steel floor posts) the frame leaves as 「鋼製束・未選定」 marks. The person lists
+  // the products with the values the foundation-support check uses (the height it adjusts over, mm) and their source
+  // (catalogue, certificate: required; values are never made up), chooses the one for every steel post ('use') and,
+  // where one differs, the one per post (kept by the post's frame_key, so it survives the frame made again).
+  struct FloorPostProduct {
+    std::string name;
+    double adjustMin = 0.0, adjustMax = 0.0;  // the post's height range (mm): base plate to the top of its head
+    double loadKn = -1.0;                     // its allowable load (kN) as the source gives it; below 0: not given
+    std::string source;
+  };
+  struct FloorPostProducts {
+    std::vector<FloorPostProduct> products;
+    std::string use;                           // the product for every steel post without one of its own ("": none)
+    std::map<std::string, std::string> posts;  // frame_key -> product name
+  };
+  static FloorPostProducts floorPostProductsOf(const Document& document);
+  // The product a steel floor post takes (its own, else the one for all); none when not chosen.
+  static std::optional<FloorPostProduct> floorPostProductFor(const Document& document, const Object& post);
+  static bool isSteelFloorPost(const Document& document, const Object& o);
+  // The list and the one for every post replaced (posts chosen one by one keep theirs while their product is listed).
+  Status setFloorPostProducts(const std::vector<FloorPostProduct>& products, const std::string& use);
+  // The product for these steel floor posts ("": back to the one for all). One undo step.
+  Status setFloorPostProduct(const std::vector<ObjectId>& ids, const std::string& name);
   // docs/318: the height study as stored text (doc::heightStudyText; "{}" takes it away). One undo step.
   Status setHeightStudyText(const std::string& text);
   // docs/233: where the vicinity map (付近見取図) is centred: latitude, longitude (WGS84 degrees), tile zoom

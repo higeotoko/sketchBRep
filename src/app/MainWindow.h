@@ -336,6 +336,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showStructureInputsDialog(int tab = 0);
   void showBasementDialog();  // A4-4 (BasementDialog.cpp)
   void showSiteOrdinanceDialog(const QString& part = {});  // docs/lanes/region2.md (SiteOrdinanceDialog.cpp)
+  void showRoadZonesDialog();         // docs/lanes/height2.md (HeightTwoDialogs.cpp)
+  void showShadowConditionsDialog();  // docs/lanes/height2.md (HeightTwoDialogs.cpp)
   // docs/367 (U1): the device tool with that kind (doc::Modeler::deviceKinds); a cooking appliance asks for its kind and
   // heat output (its note) first, unless `note` gives it.
   void chooseDevice(const std::string& kind, const std::string& note = {});

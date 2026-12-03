@@ -3715,6 +3715,38 @@ TEST_F(Schedules, RoomDaylightComesFromTheGivenFactorsAndAreas) {
   EXPECT_EQ(modeler.history().undoCount(), steps - 1);
 }
 
+// docs/lanes/permit-gaps.md: a door in the wall between two rooms faces no outside air: it is listed apart and not
+// counted, so the room is compared from its outside openings alone (before, it stayed 未評価 without a factor for it).
+TEST_F(Schedules, DoorsBetweenRoomsAreNotDaylightCandidates) {
+  ok("create_room", {{"at", {6000, 3000}}, {"name", "洋室"}});
+  ok("place_openings", {{"host", partition}, {"face_normal", {1, 0, 0}}, {"count", 1}, {"width", 800}, {"height", 2000}, {"sill", 0}});
+  ok("set_room_daylight", {{"id", room}, {"kind", "dwelling"}});
+  ok("set_opening_daylight", {{"host", south}, {"factor", 1.0}, {"basis", "架空の値"}, {"ventilation_m2", 1.0}});
+  ok("set_opening_daylight", {{"host", north}, {"factor", 1.0}, {"basis", "架空の値"}, {"ventilation_m2", 1.0}});
+  const json inputs = ok("room_opening_inputs");
+  json west;
+  for (const json& r : inputs["rooms"]) {
+    ASSERT_EQ(r["not_facing_outside_air"].size(), 1u) << r.dump();  // the partition's door, in both rooms
+    EXPECT_EQ(r["not_facing_outside_air"][0]["host"], partition);
+    for (const json& op : r["opening_candidates"]) EXPECT_NE(op["host"], partition);
+    if (r["id"] == room) west = r;
+  }
+  ASSERT_FALSE(west.is_null());
+  EXPECT_NE(west["daylight_comparison"]["state"], "未評価") << west.dump();
+  EXPECT_NE(west["daylight_comparison"]["text"].get<std::string>().find("外気に面しない"), std::string::npos);
+  // The stage 4 row names it and says what is done with it; with a factor missing, it names the opening to give it to
+  // and selects its wall.
+  ok("set_opening_daylight", {{"host", north}, {"factor", -1.0}});
+  bool named = false;
+  for (const auto& c : sbr::doc::permitRoomChecks(modeler.document()))
+    if (!c.targets.empty() && c.targets.front() == room && c.details.rfind("採光：", 0) == 0) {  // the room's own row
+      named = c.details.find("外気に面しない開口") != std::string::npos;
+      EXPECT_NE(c.details.find("すること"), std::string::npos) << c.details;
+      EXPECT_NE(std::find(c.targets.begin(), c.targets.end(), north), c.targets.end());
+    }
+  EXPECT_TRUE(named);
+}
+
 // docs/205: the daylight factor of each wall opening worked out from the model (令 20 条 2 項).
 // A box of walls 8000 x 5000, 120 thick, 5000 tall, on a site whose boundary is 1000 south of the
 // wall line and 5000 north of it; one window in the south wall and one in the north wall, their

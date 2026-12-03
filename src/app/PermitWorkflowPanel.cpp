@@ -23,6 +23,8 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
+#include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/ColumnCheck.h"
@@ -348,6 +350,12 @@ void PermitWorkflowPanel::readRoomOpeningChecks() {
                QString::number(opening.height, 'g', 8));
     }
     if (entry.openingIndices.size() > 3) details += translated("\n残り %1件").arg(entry.openingIndices.size() - 3);
+    // docs/lanes/permit-gaps.md: the doors to the next room or the hall face no outside air: shown apart, not counted.
+    if (!entry.innerIndices.empty()) {
+      QStringList marks;
+      for (const std::size_t i : entry.innerIndices) marks << QString::fromStdString(data.openings[i].mark);
+      details += translated("\n外気に面しない（数えない）%1件：%2").arg(entry.innerIndices.size()).arg(marks.join(QStringLiteral("・")));
+    }
     // docs/203: daylight and ventilation from the factors and areas given for the candidates.
     const doc::RoomDaylightCheck check = doc::roomDaylightCheck(entry);
     details += translated("\n採光：%1　%2").arg(QString::fromStdString(check.daylightState), QString::fromStdString(check.daylightText));
@@ -536,6 +544,20 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
                        needsNorth ? Action::North : Action::HeightDistrict});
       continue;
     }
+    // docs/lanes/height2.md: the zones of 令132条 (the picture and the figures per road) and the 日影規制 (its inputs, or
+    // the zone and height district first when they are missing).
+    if (stage == 10 && c.item == doc::kRoadZonesCheckItem) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("区域を見る"), Action::RoadZones, c.attention});
+      continue;
+    }
+    if (stage == 10 && c.item == doc::kShadowCheckItem) {
+      const bool zoneMissing = doc::siteHeightConditions(document_).zone.empty() && c.state != "対象外";
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       zoneMissing ? translated("高さ制限の条件を編集") : translated("日影規制の条件を開く"),
+                       zoneMissing ? Action::HeightConditions : Action::ShadowConditions, c.attention});
+      continue;
+    }
     // docs/397 (A7-2): the lowest floor's height and the underfloor ventilation: the structure inputs' 構造の仕様 tab.
     if (stage == 8 && c.item == "最下階の居室の床の高さ・防湿" && c.state != "対象外") {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
@@ -556,6 +578,12 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
                        translated("敷地の条件を入れる"), Action::SiteOrdinance, c.attention, QStringLiteral("height")});
       continue;
     }
+    // docs/lanes/permit-gaps.md: the 鋼製束 products: to the structure inputs' 鋼製束 tab.
+    if (stage == 8 && c.item == "鋼製束の製品") {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("鋼製束の製品を選ぶ"), Action::StructureInputs, c.attention, QStringLiteral("6")});
+      continue;
+    }
     // A4-4: the basements' row opens 地階の判定 (the designer's word, the part of the ground, the rooms to mark).
     if (stage == 3 && c.item == doc::kBasementCheckItem) {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
@@ -572,10 +600,12 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
       continue;
     }
     // docs/lanes/energy1.md (A3-2 段1): the envelope's input table and the floor areas open their tables.
-    if (stage == 9 && (c.item == "外皮の入力表" || c.item == "床面積の区分（一次エネ）")) {
+    // docs/lanes/energy2b.md (段2): the reference calculation opens its table (19), the parts by heat loss.
+    if (stage == 9 && (c.item == "外皮の入力表" || c.item == "床面積の区分（一次エネ）" || c.item == "外皮の参考計算（UA・ηAC）")) {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("表を開く"), Action::EnvelopeTable, c.attention,
-                       c.item == "外皮の入力表" ? QStringLiteral("17") : QStringLiteral("18")});
+                       c.item == "外皮の入力表" ? QStringLiteral("17") : c.item == "床面積の区分（一次エネ）" ? QStringLiteral("18")
+                                                                                              : QStringLiteral("19")});
       continue;
     }
     // A2-6 (docs/lanes/vent3.md): the calculation's row opens its screen for the first unit to look at (or the first one).

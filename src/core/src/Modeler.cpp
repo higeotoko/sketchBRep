@@ -4479,6 +4479,100 @@ Status Modeler::setJointProducts(const std::vector<JointProduct>& items) {
   return Status::success();
 }
 
+// docs/lanes/permit-gaps.md: the 鋼製束 products.
+Modeler::FloorPostProducts Modeler::floorPostProductsOf(const Document& document) {
+  FloorPostProducts out;
+  const nlohmann::json all = nlohmann::json::parse(document.settings().floorPostProducts, nullptr, false);
+  if (!all.is_object()) return out;
+  for (const auto& j : all.value("products", nlohmann::json::array()))
+    if (j.is_object())
+      out.products.push_back({j.value("name", std::string()), j.value("adjust_min_mm", 0.0), j.value("adjust_max_mm", 0.0),
+                              j.value("load_kn", -1.0), j.value("source", std::string())});
+  out.use = all.value("use", std::string());
+  const nlohmann::json posts = all.value("posts", nlohmann::json::object());  // a named value: items() of a temporary dangles
+  for (const auto& [key, value] : posts.items())
+    if (value.is_string()) out.posts[key] = value.get<std::string>();
+  return out;
+}
+
+bool Modeler::isSteelFloorPost(const Document&, const Object& o) {
+  const auto kind = o.attributes.find("kind");
+  const auto mark = o.attributes.find("display_only");
+  return kind != o.attributes.end() && kind->second == "floor_post" && mark != o.attributes.end() && mark->second == "true";
+}
+
+std::optional<Modeler::FloorPostProduct> Modeler::floorPostProductFor(const Document& document, const Object& post) {
+  if (!isSteelFloorPost(document, post)) return std::nullopt;
+  const FloorPostProducts all = floorPostProductsOf(document);
+  std::string name = all.use;
+  if (const auto key = post.attributes.find("frame_key"); key != post.attributes.end())
+    if (const auto own = all.posts.find(key->second); own != all.posts.end()) name = own->second;
+  for (const auto& p : all.products)
+    if (!name.empty() && p.name == name) return p;
+  return std::nullopt;
+}
+
+namespace {
+nlohmann::json floorPostProductsJson(const Modeler::FloorPostProducts& all) {
+  nlohmann::json products = nlohmann::json::array();
+  for (const auto& p : all.products) {
+    nlohmann::json j = {{"name", p.name}, {"adjust_min_mm", p.adjustMin}, {"adjust_max_mm", p.adjustMax}, {"source", p.source}};
+    if (p.loadKn >= 0) j["load_kn"] = p.loadKn;
+    products.push_back(std::move(j));
+  }
+  nlohmann::json out = {{"products", products}};
+  if (!all.use.empty()) out["use"] = all.use;
+  if (!all.posts.empty()) out["posts"] = all.posts;
+  if (all.products.empty() && all.use.empty() && all.posts.empty()) return nlohmann::json::object();
+  return out;
+}
+}  // namespace
+
+Status Modeler::setFloorPostProducts(const std::vector<FloorPostProduct>& products, const std::string& use) {
+  FloorPostProducts all = floorPostProductsOf(document_);
+  std::set<std::string> names;
+  for (std::size_t i = 0; i < products.size(); ++i) {
+    const FloorPostProduct& p = products[i];
+    const std::string where = "鋼製束 " + std::to_string(i + 1) + ": ";
+    if (p.name.empty()) return Status::failure(where + "製品名が要ります");
+    if (!names.insert(p.name).second) return Status::failure(where + "同じ製品名が2回あります: " + p.name);
+    if (p.source.empty()) return Status::failure(where + "資料（カタログ・認定書など。値の出どころ）が要ります");
+    for (const std::string* text : {&p.name, &p.source})
+      if (!oneLine(*text, 300)) return Status::failure(where + "製品名・資料は1行、100 字までです");
+    if (!std::isfinite(p.adjustMin) || !std::isfinite(p.adjustMax) || p.adjustMin <= 0 || p.adjustMax < p.adjustMin ||
+        p.adjustMax > 5000)
+      return Status::failure(where + "調整できる高さ（mm）は 0 より大きく、最小 ≦ 最大（5,000 まで）で入れます");
+    if (!std::isfinite(p.loadKn) || p.loadKn > 10000) return Status::failure(where + "耐力（kN）が範囲の外です");
+  }
+  if (!use.empty() && !names.count(use)) return Status::failure("床束にまとめて使う製品が一覧にありません: " + use);
+  all.products = products;
+  all.use = use;
+  for (auto it = all.posts.begin(); it != all.posts.end();) it = names.count(it->second) ? std::next(it) : all.posts.erase(it);
+  const std::string text = floorPostProductsJson(all).dump();
+  if (text == document_.settings().floorPostProducts) return Status::success();
+  editSettings(document_, history_, "Floor post products", [&](PersistentSettings& s) { s.floorPostProducts = text; });
+  return Status::success();
+}
+
+Status Modeler::setFloorPostProduct(const std::vector<ObjectId>& ids, const std::string& name) {
+  FloorPostProducts all = floorPostProductsOf(document_);
+  if (!name.empty() && std::none_of(all.products.begin(), all.products.end(), [&](const auto& p) { return p.name == name; }))
+    return Status::failure("鋼製束の製品が一覧にありません: " + name + "（構造・材料の入力 › 鋼製束 で製品を足します）");
+  if (ids.empty()) return Status::failure("床束（鋼製束）を選びます");
+  for (const ObjectId& id : ids) {
+    const Object* o = document_.find(id);
+    if (!o || !isSteelFloorPost(document_, *o)) return Status::failure("鋼製束（架構の床束の目印）ではありません: " + id);
+    const auto key = o->attributes.find("frame_key");
+    if (key == o->attributes.end() || key->second.empty()) return Status::failure("架構の位置（frame_key）が無い床束です: " + id);
+    if (name.empty()) all.posts.erase(key->second);
+    else all.posts[key->second] = name;
+  }
+  const std::string text = floorPostProductsJson(all).dump();
+  if (text == document_.settings().floorPostProducts) return Status::success();
+  editSettings(document_, history_, "Floor post product", [&](PersistentSettings& s) { s.floorPostProducts = text; });
+  return Status::success();
+}
+
 Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   for (const std::string* text : {&s.roofing, &s.frameMethod, &s.joints, &s.wallBase, &s.decay, &s.source})
     if (!oneLine(*text, 300)) return Status::failure("仕様の欄は1行、100 字までです");
@@ -4612,7 +4706,14 @@ Status Modeler::setVicinityMap(double lat, double lon, int zoom, const std::stri
   nlohmann::json j{{"lat", lat}, {"lon", lon}, {"zoom", zoom}, {"layer", layer}};
   if (!marks.empty()) {
     j["marks"] = nlohmann::json::array();
-    for (const VicinityMark& m : marks) j["marks"].push_back({{"name", m.name}, {"lat", m.lat}, {"lon", m.lon}});
+    for (const VicinityMark& m : marks) {
+      nlohmann::json mark{{"name", m.name}, {"lat", m.lat}, {"lon", m.lon}};
+      if (m.road) {  // A6-4 (docs/lanes/intake.md)
+        mark["lat2"] = m.lat2;
+        mark["lon2"] = m.lon2;
+      }
+      j["marks"].push_back(std::move(mark));
+    }
   }
   const std::string text = j.dump();
   editSettings(document_, history_, "Vicinity Map", [&](PersistentSettings& s) { s.vicinityMap = text; });

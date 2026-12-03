@@ -1,4 +1,6 @@
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
+#include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/JointDetails.h"
@@ -11,6 +13,7 @@
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/rules-fire.md
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
+#include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/ArchitectCheck.h"
 #include "sbr/doc/FireSpread.h"
@@ -350,6 +353,7 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
     const nlohmann::json daylight = nlohmann::json::parse(attribute(*marker, "room_daylight"), nullptr, false);
     if (daylight.is_object()) {
       row.daylightKind = daylight.value("kind", std::string());
+      row.daylightKindGiven = !row.daylightKind.empty();  // A3-5 (docs/lanes/intake.md)
       row.ventilation = daylight.value("ventilation", std::string());
       row.joinedWith = daylight.value("joined_with", std::string());
       row.fanM3h = daylight.value("fan_m3h", 0.0);
@@ -363,6 +367,12 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
       row.fireRoom = daylight.value("fire_room", std::string());
       if (daylight.contains("hcho_open_m2") && daylight.at("hcho_open_m2").is_number())
         row.hchoOpenM2 = daylight.at("hcho_open_m2").get<double>();
+    }
+    // A3-5 (docs/lanes/intake.md): not given: guessed from the room's kind and the main use.
+    if (row.daylightKind.empty()) {
+      const auto outline = projectOutline(document);
+      const auto use = outline.find("main_use");
+      row.daylightKind = guessDaylightKind(row.kind, use == outline.end() ? std::string() : use->second);
     }
   }
   return row;
@@ -429,12 +439,15 @@ RoomOpeningInputs roomOpeningInputs(const Document& document) {
           if (opening.bottom < floor - tolerance::kLinear ||
               (next != levels.end() && opening.bottom + opening.height * scale > next->elevation + tolerance::kLinear) ||
               !facesRoomSegment(room, opening, scale)) continue;
-          row.openingIndices.push_back(i);
+          // docs/lanes/permit-gaps.md: a door in an inner wall gives no daylight or air from outside (法 28 条).
+          (opening.inner ? row.innerIndices : row.openingIndices).push_back(i);
           matched[i] = true;
         }
       }
-      std::sort(row.openingIndices.begin(), row.openingIndices.end());
-      row.openingIndices.erase(std::unique(row.openingIndices.begin(), row.openingIndices.end()), row.openingIndices.end());
+      for (auto* list : {&row.openingIndices, &row.innerIndices}) {
+        std::sort(list->begin(), list->end());
+        list->erase(std::unique(list->begin(), list->end()), list->end());
+      }
       for (std::size_t i : row.openingIndices) {
         const OpeningRow& o = out.openings[i];
         if (o.daylightFactor >= 0.0) row.daylightArea += o.width * o.height * o.daylightFactor;
@@ -566,7 +579,10 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
   const int factorsMissing = input.factorsMissing + (paired ? input.pairedFactorsMissing : 0);
   const int ventilationMissing = input.ventilationMissing + (paired ? input.pairedVentilationMissing : 0);
   const std::string together = paired ? "（" + input.pairedName + " と一室として、法 28 条 4 項）" : std::string();
-  const std::string candidates = "開口候補 " + std::to_string(input.openingIndices.size()) + (paired ? "＋一続きの室の候補" : "");
+  const std::string candidates = "開口候補 " + std::to_string(input.openingIndices.size()) + (paired ? "＋一続きの室の候補" : "") +
+                                 (input.innerIndices.empty() ? std::string()
+                                                             : "（外気に面しない室の中の戸など " + std::to_string(input.innerIndices.size()) +
+                                                                   " は数えない）");
   if (room.daylightKind.empty()) {
     out.daylightState = out.ventilationState = "未入力";
     out.daylightText = out.ventilationText = "居室の区分（住宅の居住のための居室／その他の居室／居室でない）を入れます。";
@@ -1456,7 +1472,9 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
     for (const auto& s : row.value("strips", nlohmann::json::array()))
       if (s.contains("ratio") && s.at("ratio").is_number())
         details += "\n側端部分　存在 " + metres(s.value("existing_m", nlohmann::json())) + "／必要 " +
-                   metres(s.value("required_m", nlohmann::json())) + "　充足率 " + number(s.at("ratio").get<double>(), 2);
+                   metres(s.value("required_m", nlohmann::json())) + "　充足率 " + number(s.at("ratio").get<double>(), 2) +
+                   // docs/lanes/permit-gaps.md: how a 下屋's single-storey value was found.
+                   (s.value("upper_floor", std::string()) == "none" && s.contains("lw_basis") ? "\n　" + s.value("lw_basis", std::string()) : "");
     details += reasons(row);
     const std::string name = row.value("name", floor);
     out.push_back({name + " " + directionName(direction) + "の四分割", stateOf(status), details.empty() ? "—" : details,
@@ -1556,9 +1574,15 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
       if (row.contains("id") && row.at("id").is_string() && document.find(row.at("id").get<std::string>()))
         looseIds.push_back(row.at("id").get<std::string>());
       if (looseIds.size() <= 5) {
-        loose += "\n" + row.value("name", std::string()) + "　" +
+        // docs/lanes/permit-gaps.md: a steel floor post given a product goes by it (its mark is named 「鋼製束・未選定」).
+        loose += "\n" + (row.contains("product") ? "鋼製束（" + row.value("product", std::string()) + "）" : row.value("name", std::string())) + "　" +
                  (status == "missing" ? "支えが見つからない" : status == "partial" ? "一部だけ支えに乗る"
                   : status == "on_joint" ? "2本の土台の継ぎ目に乗る（継手の位置は仕様書で確かめる）"  // docs/348
+                  : status == "out_of_range"  // docs/lanes/permit-gaps.md
+                      ? std::string("製品の調整できる高さの外（コンクリートから大引まで ") +
+                            (row.contains("post_height_mm") && row.at("post_height_mm").is_number()
+                                 ? number(row.at("post_height_mm").get<double>(), 0) + " mm）"
+                                 : std::string("—）"))
                   : status == "not_evaluated" ? "未評価" : status);
         if (const std::string why = row.value("reason", std::string()); !why.empty()) loose += "（" + why + "）";
       }
@@ -1569,6 +1593,33 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
     if (looseIds.size() > 5) details += "\nほか " + std::to_string(looseIds.size() - 5);
     const bool all = counts["detected"] == static_cast<int>(rows.size());
     out.push_back({"土台・柱の支え", all ? "形の上で支えあり" : "要確認", details, looseIds, !all});
+    // docs/lanes/permit-gaps.md: the 鋼製束: which product each takes, and what to do when none is chosen.
+    {
+      std::vector<ObjectId> unchosen;
+      std::map<std::string, int> byProduct;
+      for (const Object& o : document.objects()) {
+        if (!Modeler::isSteelFloorPost(document, o)) continue;
+        if (const auto product = Modeler::floorPostProductFor(document, o)) ++byProduct[product->name];
+        else unchosen.push_back(o.id);
+      }
+      if (!unchosen.empty() || !byProduct.empty()) {
+        std::string text;
+        const auto products = Modeler::floorPostProductsOf(document).products;
+        for (const auto& [name, n] : byProduct) {
+          text += (text.empty() ? "" : "\n") + name + "　" + std::to_string(n) + " 本";
+          for (const auto& p : products)
+            if (p.name == name)
+              text += "（調整 " + number(p.adjustMin, 0) + "〜" + number(p.adjustMax, 0) + " mm" +
+                      (p.loadKn >= 0 ? "・耐力 " + number(p.loadKn, 1) + " kN" : std::string()) + "、資料：" + p.source + "）";
+        }
+        if (!unchosen.empty())
+          text += (text.empty() ? "" : "\n") + std::string("製品を選んでいない鋼製束 ") + std::to_string(unchosen.size()) +
+                  " 本。すること：ファイル › 構造・材料の入力 › 鋼製束 で製品（調整できる高さと資料）を入れ、床束にまとめて使う製品を選びます。"
+                  "1本ずつ違う時は、床束を選んでプロパティの「鋼製束の製品」で選びます（AI では set_floor_post_products・set_floor_post_product）。";
+        text += "\n照らす事：コンクリートの上面から大引の下面までの高さが、製品の調整できる高さに入るか（製品の耐力と床の荷重の照合はしていません）。";
+        out.push_back({"鋼製束の製品", unchosen.empty() ? "入力済み" : "未入力", text, unchosen, !unchosen.empty()});
+      }
+    }
     if (report.is_object()) {
       out.push_back({"照らした事", "参考", report.value("notice", std::string()), {}});
       addOpen(report.value("unassessed_supports", nlohmann::json::array()));
@@ -2106,6 +2157,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
     }
   }
   for (PermitCheck& c : envelopeInputChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy1.md
+  for (PermitCheck& c : envelopePerformanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy2b.md
   out.push_back({"まだ確かめていない事", "未評価",
                  "仕様基準の値（地域ごとの断熱材の熱抵抗・開口部の熱貫流率など）との比較、外皮の性能・一次エネルギー消費量の計算、"
                  "省エネ基準への適合。告示の原文を確かめてから照らします。",
@@ -2233,6 +2285,16 @@ std::string heightStudyText(const Document& document, const HeightLimitStudy& st
   if (study.northRiseMm) j["north_rise"] = *study.northRiseMm;
   j["district"] = study.district;
   j["single_north_road"] = study.singleNorthRoadConfirmed;
+  if (!study.roads.empty() || study.park134) {  // docs/lanes/height2.md (令132条・令134条)
+    nlohmann::json roads = nlohmann::json::array();
+    for (const auto& r : study.roads) {
+      nlohmann::json one{{"road", r.road}, {"setback", r.setbackMm}, {"park", r.parkMm}};
+      if (r.roadZMm) one["road_z"] = *r.roadZMm;
+      roads.push_back(std::move(one));
+    }
+    j["roads"] = roads;
+    j["park_134"] = study.park134;
+  }
   nlohmann::json edges = nlohmann::json::array();
   for (const auto& e : study.boundaries)
     edges.push_back({{e[0].X(), e[0].Y(), e[0].Z()}, {e[1].X(), e[1].Y(), e[1].Z()}});
@@ -2255,6 +2317,17 @@ std::optional<HeightLimitStudy> savedHeightStudy(const Document& document) {
   if (j.contains("north_rise") && j.at("north_rise").is_number()) s.northRiseMm = j.at("north_rise").get<double>();
   s.district = j.value("district", false);
   s.singleNorthRoadConfirmed = j.value("single_north_road", false);
+  if (j.contains("roads") && j.at("roads").is_array())  // docs/lanes/height2.md
+    for (const auto& r : j.at("roads")) {
+      if (!r.is_object()) continue;
+      HeightStudyRoad road;
+      road.road = r.value("road", std::size_t{0});
+      if (r.contains("road_z") && r.at("road_z").is_number()) road.roadZMm = r.at("road_z").get<double>();
+      road.setbackMm = r.value("setback", 0.0);
+      road.parkMm = r.value("park", 0.0);
+      s.roads.push_back(road);
+    }
+  s.park134 = j.value("park_134", false);
   if (j.contains("boundaries") && j.at("boundaries").is_array())
     for (const auto& e : j.at("boundaries"))
       if (e.is_array() && e.size() == 2)
@@ -3630,7 +3703,47 @@ Result<HeightLimitPreview> heightLimitPreview(const Document& document, const He
       cells.push_back(std::move(cell));
     }
 
-    if (study.road) {
+    // docs/lanes/height2.md (令132条): on two or more roads, each zone runs the slant of each of its roads, at the
+    // width the zone gives it; the lowest wins. Not zoned (a width missing ...): the first road alone, as before (the
+    // stage 10 row says why).
+    std::optional<RoadZoning> zoning;
+    if (study.road && siteHasTwoRoads(document))
+      if (auto made = roadZoning(document, study)) zoning = std::move(made.value());
+    if (zoning) {
+      std::vector<HeightCell> result;
+      for (const auto& cell : cells)
+        for (const auto& piece : zoning->pieces) {
+          HeightPolygon plan = cell.plan;
+          for (const auto& h : piece.halves) {
+            const RoadZoneRoad& road = zoning->roads[h.road];
+            plan = clipHeightPolygon(plan, [&](const gp_Pnt& p) { return h.within ? h.atMm - road.station(p) : road.station(p) - h.atMm; });
+            if (plan.empty()) break;
+          }
+          if (plan.empty()) continue;
+          std::vector<HeightCell> parts{{std::move(plan), cell.limit}};
+          for (const auto& use : piece.uses) {
+            const RoadZoneRoad& road = zoning->roads[use.road];
+            const auto band = roadZoneBand(*zoning, use);
+            const gp_Pnt at(road.origin.X(), road.origin.Y(), roadZoneLimitZ(*zoning, use, road.origin));
+            const HeightConstraint constraint{HeightLimitSource::Road,
+                gp_Pln(at, gp_Dir(-zoning->slope * road.inward.X(), -zoning->slope * road.inward.Y(), 1))};
+            std::vector<HeightCell> next;
+            for (auto& part : parts) {
+              const auto station = [&](const gp_Pnt& p) { return road.station(p); };
+              const auto before = clipHeightPolygon(part.plan, [&](const auto& p) { return band[0] - station(p); });
+              const auto after = clipHeightPolygon(part.plan, [&](const auto& p) { return station(p) - band[1]; });
+              if (!before.empty()) next.push_back({before, part.limit});
+              if (!after.empty()) next.push_back({after, part.limit});
+              auto inBand = clipHeightPolygon(part.plan, [&](const auto& p) { return station(p) - band[0]; });
+              inBand = clipHeightPolygon(inBand, [&](const auto& p) { return band[1] - station(p); });
+              applyHeightConstraint({std::move(inBand), part.limit}, constraint, next);
+            }
+            parts = std::move(next);
+          }
+          for (auto& part : parts) result.push_back(std::move(part));
+        }
+      cells = std::move(result);
+    } else if (study.road) {
       const auto& rule = *study.road;
       const auto parameters = roadHeightParameters(rule.edgeHeightMm, rule.slope, rule.range);
       if (!parameters) return R::failure(parameters.error());
@@ -3697,6 +3810,20 @@ Result<HeightLimitPreview> heightLimitPreview(const Document& document, const He
     for (std::size_t i = 0; i < surfaces.size(); ++i)
       if (surfaces[i].NbChildren()) preview.surfaces[i] = surfaces[i];
     if (unconfirmed.NbChildren()) preview.unconfirmed = unconfirmed;
+    if (zoning)  // docs/lanes/height2.md: the zones, a little over the site
+      for (const auto& area : zoning->areas) {
+        TopoDS_Compound faces;
+        builder.MakeCompound(faces);
+        for (auto plan : area.plans) {
+          for (auto& p : plan) p.SetZ(p.Z() + 5);
+          const auto face = planarHeightFace(plan);
+          if (!face.IsNull()) builder.Add(faces, face);
+        }
+        if (faces.NbChildren()) {
+          preview.roadZones.push_back(faces);
+          preview.roadZoneNames.push_back(area.name + "　" + area.uses);
+        }
+      }
     return preview;
   } catch (const Standard_Failure&) {
     return R::failure("斜線と高度地区の合成面を作れません");
@@ -4286,6 +4413,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
                        "道路が敷地よりそれだけ低いのでなければ、値を確かめます。",
                    {}, true});
   }
+  std::optional<CombinedHeightComparison> studyComparison;
   if (!study) {
     out.push_back({"高さ制限との照合", "未入力",
                    "高さの検討（道路斜線・隣地斜線・北側斜線・高度地区の値、set_height_study）を入れると、建物の部分ごとに制限と比べます。", {}, true});
@@ -4298,6 +4426,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
     }
     const auto compared = parts.empty() ? Result<CombinedHeightComparison>::failure("壁・屋根がありません")
                                         : compareCombinedHeight(document, *study, parts);
+    if (compared) studyComparison = compared.value();  // docs/lanes/height2.md
     if (!compared) {
       out.push_back({"高さ制限との照合", "未評価", "建物と高さ制限を比べられません：" + compared.error(), {}, true});
     } else {
@@ -4331,27 +4460,16 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
       if (!worstText.empty()) details += "\nいちばん近い所：" + worstText;
       details += lines;
       details += "\n入力した値による合成" + std::string(compared->approximate ? "（隣地斜線は近似）" : "") +
-                 "。天空率・緩和・複数の道路などは見ていません。断面図の高さ制限の線と合わせて確かめます。";
+                 "。天空率・緩和などは見ていません（2 以上の道路は令132条の区域で見ています）。断面図の高さ制限の線と合わせて確かめます。";
       out.push_back({"高さ制限との照合", over > 0 ? "超過" : review > 0 ? "要確認" : "参考値内", details, targets, over > 0 || review > 0});
     }
   }
-  // docs/369: a corner site (角地): the height study and its road slant are the first road's. The road slant of a site
-  // on two or more roads (令第132条) is not worked out: said, with the other roads, until its text is read.
-  if (const auto& site = document.settings().siteBoundary; site && !site->otherRoads.empty()) {
-    std::string others;
-    for (const auto& road : site->otherRoads)
-      others += "\n・" + (road.kind.empty() ? std::string("種別未入力") : road.kind) + "　幅員 " +
-                (road.widthMm > 0 ? number(road.widthMm / 1000, 2) + " m" : std::string("未入力"));
-    out.push_back({"2本目からの道路の道路斜線", "未評価",
-                   "この敷地は道路 " + std::to_string(site->otherRoads.size() + 1) +
-                       " 本に接します（角地など）。高さの検討の道路斜線は、最初の道路（" +
-                       (site->road && !site->road->kind.empty() ? site->road->kind : std::string("前面道路")) +
-                       "）だけで照らしています。2以上の前面道路がある場合の道路斜線（令第132条）は、本文を読んでから入れます。"
-                       "\nほかの道路：" + others,
-                   {}, true});
-  }
+  // docs/369, docs/lanes/height2.md: a site on two or more roads (角地): the zones of 令132条 and their road slants.
+  if (siteHasTwoRoads(document))
+    out.push_back(roadZonesPermitCheck(document, study, studyComparison ? &*studyComparison : nullptr));
+  out.push_back(shadowRegulationPermitCheck(document));  // docs/lanes/height2.md (法56条の2)
   out.push_back({"まだ確かめていない事", "未評価",
-                 study ? "高さの検討の外の条件（天空率、緩和、複数の道路・高低差）、法の高さ・軒の高さの測り方、平面・立面・断面の寸法の突合せ。申請先と申請時点の法令で確かめます。"
+                 study ? "高さの検討の外の条件（天空率、緩和、道路の高低差）、法の高さ・軒の高さの測り方、平面・立面・断面の寸法の突合せ。申請先と申請時点の法令で確かめます。"
                        : "道路斜線・隣地斜線・北側斜線と高度地区の制限、法の高さ・軒の高さ、平面・立面・断面の寸法の突合せ。申請先と申請時点の法令で確かめます。",
                  {}});
   return out;
@@ -4543,6 +4661,9 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
        {{"submitted", "申請済"}, {"not_yet", "未申請"}, {"not_required", "申請不要"}}},
       {"energy_plan", "建築物エネルギー消費性能確保計画の提出", "（第二面 8）",
        {{"submitted", "提出済"}, {"not_yet", "未提出"}, {"not_required", "提出不要"}}},
+      // A5-3 (docs/lanes/intake.md): 第四面 11 イ (the form's text, second.txt 0340); the fee worksheet's ② (ルート２).
+      {"review_exception", "審査の特例の適用（法第6条の3第1項ただし書等）", "（第四面 11 イ。横浜市の受付書式の「ルート２」）",
+       {{"yes", "有"}, {"no", "無"}}, true},
       {"address", "地名地番", "登記上の地名地番（第三面 1）", {}},
       // docs/390 (A10-2): which region's data (fees, height districts, intake forms ...) applies; not given: from
       // the 地名地番 (or the height district).
@@ -4767,10 +4888,30 @@ std::vector<PermitCheck> permitRoomChecks(const Document& document) {
   for (const auto& entry : data.rooms) {
     const RoomDaylightCheck check = roomDaylightCheck(entry);
     const std::string name = entry.room.name + (entry.room.level.empty() ? std::string() : "（" + entry.room.level + "）");
-    out.push_back({name, check.daylightState,
-                   "採光：" + check.daylightText + "\n換気：" + check.ventilationState + "　" + check.ventilationText +
-                       "\n機械換気：" + check.mechanicalState + "　" + check.mechanicalText,
-                   {entry.room.id}, !settled(check.daylightState) || !settled(check.ventilationState)});
+    std::string details = "採光：" + check.daylightText + "\n換気：" + check.ventilationState + "　" + check.ventilationText +
+                          "\n機械換気：" + check.mechanicalState + "　" + check.mechanicalText;
+    // docs/lanes/permit-gaps.md: what to do, in words, and the walls to go to (the row selects them).
+    std::vector<ObjectId> targets{entry.room.id};
+    std::string lacking;
+    const bool daylightOpen = check.daylightState == "未評価" && entry.factorsMissing > 0;
+    const bool ventilationOpen = check.ventilationState == "未評価" && entry.ventilationMissing > 0;
+    if (daylightOpen || ventilationOpen)
+      for (const std::size_t i : entry.openingIndices) {
+        const OpeningRow& o = data.openings[i];
+        if (!((daylightOpen && o.daylightFactor < 0) || (ventilationOpen && o.ventilationM2 < 0))) continue;
+        lacking += (lacking.empty() ? "" : "・") + o.mark + "（" + o.hostName + "）";
+        if (std::find(targets.begin(), targets.end(), o.host) == targets.end()) targets.push_back(o.host);
+      }
+    if (!lacking.empty())
+      details += "\nすること：外気に面する開口 " + lacking +
+                 " の壁を選び、プロパティの開口の「採光係数」「換気」で値と根拠を入れます（AI では set_opening_daylight）。";
+    if (!entry.innerIndices.empty()) {
+      std::string inner;
+      for (const std::size_t i : entry.innerIndices) inner += (inner.empty() ? "" : "・") + data.openings[i].mark;
+      details += "\n外気に面しない開口（室の中の戸など。数えない）：" + inner +
+                 "。ふすま・障子などで隣の室と一続きの時は、室のプロパティの「一続きの室」で選ぶと合わせて照らします（法 28 条 4 項）。";
+    }
+    out.push_back({name, check.daylightState, details, targets, !settled(check.daylightState) || !settled(check.ventilationState)});
   }
   if (data.rooms.empty()) out.push_back({"居室", "未入力", "室がありません。", {}, true});
   if (!data.unmatched.empty())
@@ -6144,6 +6285,7 @@ draw::Table scheduleTable(const Document& document, int which) {
   draw::Table t;
   if (which == 17) return envelopeInputTable(document);   // docs/lanes/energy1.md: 外皮の入力表
   if (which == 18) return floorAreaClassTable(document);  // docs/lanes/energy1.md: 床面積の区分
+  if (which == 19) return envelopePerformanceTable(document);  // docs/lanes/energy2b.md: 外皮の参考計算
   if (which == 16) return ventilationCapacityTable(document);  // A2-6 (docs/lanes/vent3.md): 換気能力の計算書
   if (which == 15) {
     // docs/358: 柱頭柱脚金物算定表 (the MLIT manual's N値計算表, 10-1): a row per column and direction.
@@ -6562,7 +6704,7 @@ draw::Table scheduleTable(const Document& document, int which) {
                             : "",
                         "採光 " + check.daylightState + "・換気 " + check.ventilationState + "・機械換気 " + check.mechanicalState, ""});
     }
-    t.notes = {"床面積は室の壁芯の面積。開口は、室の壁の区間に収まる矩形の開口（候補）。開口の面積は建具表の幅×高さ。",
+    t.notes = {"床面積は室の壁芯の面積。開口は、室の壁の区間に収まる矩形の開口（候補）で、外気に面する物（内壁の戸など室の中の開口は数えない）。開口の面積は建具表の幅×高さ。",
                "採光：住宅の居住のための居室は、採光に有効な面積の合計を床面積の 1/7 と比べる（建築基準法 第 28 条 1 項、施行令 第 19 条 3 項 表（三））。"
                "有効な面積＝開口の面積×採光補正係数（施行令 第 20 条）。",
                "換気：換気に有効な面積の合計を床面積の 1/20 と比べる（建築基準法 第 28 条 2 項）。換気設備の室は、設備の基準を見ていない。",
@@ -6820,7 +6962,7 @@ draw::View vicinityView(const Document& document, const VicinityMap& map, const 
       if (std::max(e1 - e0, n1 - n0) / scale >= 5.0) {
         view.items.push_back(std::move(outline));
         outlined = true;
-        siteNote = "太線：敷地境界（真北に合わせて回し、重心を入れた緯度・経度に置いた。位置は入れた値のとおりで、地図とは照合していない）";
+        siteNote = "太線：敷地境界（真北に合わせて回し、重心を入れた緯度・経度に置いた。位置は入れた値のとおり。地図と合わない時は「付近見取図の位置」で地図の上の敷地を動かして直す）";
       } else {
         siteNote = "敷地は紙の上で 5 mm に満たないので、丸で示した（ズームを上げると敷地境界の形が出る）";
       }
@@ -6846,29 +6988,12 @@ draw::View vicinityView(const Document& document, const VicinityMap& map, const 
   view.items.push_back(label);
   // docs/235: the landmarks given, on the map: a small ring and the name beside it; those off the map
   // are counted in the notes.
-  int offMap = 0;
-  for (const VicinityMark& m : map.marks) {
-    const auto [e, n] = vicinityOffset(map, m.lat, m.lon);
-    if (e < x0 || e > x1 || n < y0 || n > y1) {
-      ++offMap;
-      continue;
-    }
-    draw::Item dot;
-    dot.kind = draw::Item::Kind::Arc;
-    dot.pen = draw::Pen::Visible;
-    dot.centre = gp_Pnt2d(e, n);
-    dot.radius = 1.2 * scale;
-    dot.sweep = 2 * 3.14159265358979323846;
-    view.items.push_back(dot);
-    draw::Item name;
-    name.kind = draw::Item::Kind::Text;
-    name.pen = draw::Pen::Text;
-    name.points = {gp_Pnt2d(e + 2.5 * scale, n)};
-    name.text = m.name;
-    name.height = 2.5;
-    name.vAlign = 1;
-    view.items.push_back(name);
-  }
+  // A6-4 (docs/lanes/intake.md): names put where they touch no other, roads' names along the road (VicinityMap.cpp).
+  const VicinityMarksDrawn drawn = drawVicinityMarks(
+      view.items, map, x0, x1, y0, y1, scale,
+      {{-4.0 * scale, -4.0 * scale, 4.0 * scale, 4.0 * scale},
+       {5.5 * scale, -1.75 * scale - 0.3 * scale, (5.5 + 7.0 + 0.3) * scale, 1.75 * scale + 0.3 * scale}});
+  const int offMap = drawn.offMap;
   view.minU = x0;
   view.maxU = x1;
   view.minV = y0;
@@ -6884,6 +7009,9 @@ draw::View vicinityView(const Document& document, const VicinityMap& map, const 
   if (!siteNote.empty()) view.calculationNotes.push_back(siteNote);
   if (!map.marks.empty())  // docs/235
     view.calculationNotes.push_back("○：目標物（入れた緯度・経度に描いた）" +
+                                    (drawn.roads > 0 ? "。道路名は入れた 2 点を結ぶ向きに沿って書いた" : std::string()) +
+                                    (drawn.crowded > 0 ? "。重なりを避けられなかった名前 " + std::to_string(drawn.crowded) + " 個"
+                                                       : std::string()) +
                                     (offMap > 0 ? "。地図の外の " + std::to_string(offMap) + " 個は描いていない" : std::string()));
   return view;
 }
@@ -7059,9 +7187,9 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   for (auto& e : interiorElevationDrawings(document, spec.paper))  // the 展開図 of the rooms asked for
     planned.push_back({e.name, std::nullopt, std::nullopt, {e.table}, std::move(e.view), e.scale});
   // The first planned is the lowest storey's plan.
-  for (int which : {0, 1, 2, 3, 4, 6, 14, 16, 7, 12, 13, 15, 8, 9, 11, 17, 18}) {  // docs/lanes/energy1.md: 17・18 after 省エネ仕様  // A2-6: 16 換気能力の計算書 after the ventilation paths  // docs/358: 柱頭柱脚金物算定表 after 存在壁量の算定  // docs/338: the ventilation paths after daylight / ventilation  // docs/332: 耐力壁仕様一覧 and 存在壁量の算定 after the wall quantity  // docs/210: and the energy specification when given  // docs/208: and the wall quantity forms when there is a calculation  // docs/207: and daylight / ventilation when rooms have a kind
+  for (int which : {0, 1, 2, 3, 4, 6, 14, 16, 7, 12, 13, 15, 8, 9, 11, 17, 18, 19}) {  // docs/lanes/energy1.md: 17・18 after 省エネ仕様  // A2-6: 16 換気能力の計算書 after the ventilation paths  // docs/358: 柱頭柱脚金物算定表 after 存在壁量の算定  // docs/338: the ventilation paths after daylight / ventilation  // docs/332: 耐力壁仕様一覧 and 存在壁量の算定 after the wall quantity  // docs/210: and the energy specification when given  // docs/208: and the wall quantity forms when there is a calculation  // docs/207: and daylight / ventilation when rooms have a kind
     // docs/lanes/energy1.md: the envelope's input tables go in the set when the route is 性能基準 (the web programs' inputs).
-    if ((which == 17 || which == 18) && envelopeRoute(document) != "performance") continue;
+    if ((which == 17 || which == 18 || which == 19) && envelopeRoute(document) != "performance") continue;  // 19: energy2b
     draw::Table table = scheduleTable(document, which);
     if (!tableHasContent(table, which)) continue;
     if (spec.tablesWithPlan) {
@@ -7814,8 +7942,19 @@ draw::Table jointHardwareTable(const Document& document) {
     t.rows.push_back({"横架材の端", "梁端金物", std::to_string(n), unselected, "胴差・床梁・桁・小屋梁・火打梁の両端"});
   if (const int n = count("brace_plate"))
     t.rows.push_back({"筋かいの端", "筋かい端金物", std::to_string(n), unselected, "筋かいの両端（告示1460号 第一号の仕口）"});
-  if (const int n = count("floor_post"))
-    t.rows.push_back({"床束", "鋼製束", std::to_string(n), unselected, "大引の下"});
+  if (const int n = count("floor_post")) {
+    // docs/lanes/permit-gaps.md: the products chosen for the 鋼製束, a line each; the rest still unselected.
+    std::map<std::string, int> chosen;
+    int rest = 0;
+    for (const Object& o : document.objects()) {
+      if (!Modeler::isSteelFloorPost(document, o)) continue;
+      if (const auto p = Modeler::floorPostProductFor(document, o)) ++chosen[p->name];
+      else ++rest;
+    }
+    if (chosen.empty()) rest = n;
+    for (const auto& [name, k] : chosen) t.rows.push_back({"床束", "鋼製束", std::to_string(k), name, "大引の下"});
+    if (rest > 0) t.rows.push_back({"床束", "鋼製束", std::to_string(rest), unselected, "大引の下"});
+  }
   t.notes = {"数は架構の部品（表示用の簡略形）から数えています。柱頭・柱脚は N値計算の柱ごと（階ごと）の接合方法の数です。",
              "製品の選定と、製品の耐力が接合方法以上かの照合は、まだしていません（ロードマップ A1-2）。"};
   return t;

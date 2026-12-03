@@ -7,6 +7,7 @@
 #include "MainWindow.h"
 #include "sbr/doc/Region.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
+#include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/IfcExport.h"
 #include "sbr/WallTypes.h"
@@ -18,6 +19,7 @@
 #include "DrawingExport.h"
 #include "UiDriver.h"
 #include "VicinityMapFetcher.h"
+#include "VicinityMapPreview.h"
 #include "PermitWorkflowPanel.h"
 #include "PermitForms.h"
 #include "PermitSubmission.h"
@@ -72,6 +74,7 @@
 #include <QTranslator>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QFont>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QLineEdit>
@@ -1222,6 +1225,17 @@ void MainWindow::buildUi() {
               const Status s = modeler_.setRoomDaylight(id, kind.toStdString(), ventilation.toStdString());
               if (!s) reportError(tr("居室の区分を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
               else setStatus(tr("居室の区分・換気を決めました（申請図の工程の「4 居室・採光・換気」に出ます。Ctrl+Z で戻せます）"));
+              refreshPanels();
+            });
+          });
+  // docs/lanes/permit-gaps.md: the 鋼製束 product for the selected steel floor posts.
+  connect(panel_, &PropertiesPanel::floorPostProductChosen, this,
+          [this](const std::vector<doc::ObjectId>& ids, const QString& product) {
+            QTimer::singleShot(0, this, [this, ids, product] {
+              const Status s = modeler_.setFloorPostProduct(ids, product.toStdString());
+              if (!s) reportError(tr("鋼製束の製品を選べません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+              else setStatus(tr("鋼製束 %1 本の製品を決めました（申請図の工程の「8 基礎」の土台・柱の支えで照らします。Ctrl+Z で戻せます）")
+                                 .arg(ids.size()));
               refreshPanels();
             });
           });
@@ -3123,6 +3137,8 @@ void MainWindow::buildAiBridge() {
         {"site_drainage", [this] { showSiteDrainageDialog(); }},
         {"site_height_conditions", [this] { showSiteHeightConditionsDialog(); }},
         {"site_ordinance", [this, a] { showSiteOrdinanceDialog(QString::fromStdString(a.value("part", std::string()))); }},
+        {"road_zones", [this] { showRoadZonesDialog(); }},          // docs/lanes/height2.md
+        {"shadow_conditions", [this] { showShadowConditionsDialog(); }},  // docs/lanes/height2.md
         {"site_ground", [this] { showSiteGroundDialog(); }},
         {"opening_performance", [this, a] {
            showOpeningPerformanceDialog(a.value("host", std::string()), a.value("index", 1));
@@ -6308,7 +6324,26 @@ void MainWindow::showPermitSubmission() {
   if (combinedHeightDraft_ && combinedHeightDraft_->sequence == modeler_.document().sequence())
     evidence = combinedHeightDraft_->evidence;
   if (evidence) spec.heightEvidence = &*evidence;
-  showPermitSubmissionReview(modeler_.document(), spec, this);
+  // A5-3 (docs/lanes/intake.md): a row of the filled forms opens the screen its value comes from; when that screen
+  // closes, the review comes back at the same table.
+  bool focusSheets = false;
+  for (;;) {
+    std::optional<std::pair<std::string, std::string>> chosen;
+    showPermitSubmissionReview(modeler_.document(), spec, this,
+                               [&chosen](const std::string& screen, const std::string& key) { chosen = std::make_pair(screen, key); },
+                               focusSheets);
+    if (!chosen) break;
+    if (chosen->first == "outline" || chosen->first == "region")
+      showProjectOutlineDialog(QString::fromStdString(chosen->first == "region" ? std::string("region") : chosen->second));
+    else if (chosen->first == "area")
+      showAreaEvidence();
+    else
+      break;
+    refreshPanels();
+    if (evidence && combinedHeightDraft_ && combinedHeightDraft_->sequence != modeler_.document().sequence())
+      spec.heightEvidence = nullptr;
+    focusSheets = true;
+  }
 }
 
 int MainWindow::saveDrawingSet(const QString& path, bool tablesWithPlan, bool combineViews) {
@@ -6692,7 +6727,9 @@ void MainWindow::showSchedulesDialog() {
                                          std::tuple<int, const char*, QString>{16, "ventilationCalcTable", tr("換気能力")},  // A2-6
                                          // docs/lanes/energy1.md (A3-2 段1): the envelope's input table and the floor areas.
                                          std::tuple<int, const char*, QString>{17, "envelopeInputTable", tr("外皮の入力")},
-                                         std::tuple<int, const char*, QString>{18, "floorAreaClassTable", tr("床面積の区分")}}) {
+                                         std::tuple<int, const char*, QString>{18, "floorAreaClassTable", tr("床面積の区分")},
+                                         // docs/lanes/energy2b.md (A3-2 段2): UA・ηAC (参考値), the parts by heat loss.
+                                         std::tuple<int, const char*, QString>{19, "envelopePerformanceTable", tr("外皮の参考計算")}}) {
     const draw::Table form = doc::scheduleTable(document, which);
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
@@ -6710,33 +6747,61 @@ void MainWindow::showSchedulesDialog() {
                    : which == 16      ? tr("換気能力の計算の入力がありません（室のプロパティの「能力の計算…」、AI の set_ventilation_calc）。\n")
                    : which == 17      ? tr("外皮の部位（外壁・床・天井・屋根）がまだありません。\n")
                    : which == 18      ? tr("閉じた室がまだありません（室ツール）。\n")
+                   : which == 19      ? tr("外皮の部位（外壁・床・天井・屋根）がまだありません。\n")
                                       : tr("壁量の計算の入力がありません（AI の set_wall_calculation、構造の入力）。\n");
     for (const std::string& n : form.notes) text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + QString::fromStdString(n);
     box->addWidget(table, 1);
     box->addWidget(note((std::string(name) + "Note").c_str(), text));
     tabs->addTab(page, label);
-    if (which == 17 || which == 18) {
+    if (which == 17 || which == 19) {
+      // docs/lanes/energy2b.md: UA・ηAC (参考値) and the parts losing the most heat, on top of the input table and the
+      // reference calculation; from the input table one button to the parts by heat loss.
+      const doc::EnvelopePerformance perf = doc::envelopePerformance(document);
+      QString line = QString::fromStdString(doc::envelopePerformanceSummary(perf));
+      if (const std::string top = doc::envelopeTopLosses(perf); !top.empty())
+        line += QStringLiteral("\n") + QString::fromStdString(top);
+      auto* summary = new QLabel(line);
+      summary->setObjectName(which == 17 ? QStringLiteral("envelopeInputSummary") : QStringLiteral("envelopePerformanceSummary"));
+      summary->setWordWrap(true);
+      QFont bold = summary->font();
+      bold.setBold(true);
+      summary->setFont(bold);
+      box->insertWidget(0, summary);
+      if (which == 17) {
+        auto* go = new QPushButton(tr("熱の逃げの大きい順を見る（外皮の参考計算）"));
+        go->setObjectName(QStringLiteral("envelopePerformanceOpen"));
+        connect(go, &QPushButton::clicked, tabs, [tabs] { tabs->setCurrentIndex(19); });
+        box->insertWidget(1, go, 0, Qt::AlignLeft);
+      }
+    }
+    if (which == 17 || which == 18 || which == 19) {
       // docs/lanes/energy1.md: a row selects its part (an opening: its wall; a room); double-click or the button below
-      // takes in what the row still needs, right there; the table is read again after.
-      const std::vector<doc::ObjectId> targets = doc::envelopeTableTargets(document, which);
+      // takes in what the row still needs, right there; the table is read again after. docs/lanes/energy2b.md: a row of
+      // the reference calculation takes in its part's row of the input table (17).
+      const std::vector<doc::ObjectId> targets =
+          which == 19 ? doc::envelopePerformanceTargets(document) : doc::envelopeTableTargets(document, which);
+      const std::vector<int> inputRows = which == 19 ? doc::envelopePerformanceInputRows(document) : std::vector<int>{};
       connect(table, &QTableWidget::cellClicked, this, [this, targets](int row, int) {
         if (row >= 0 && row < static_cast<int>(targets.size()) && !targets[static_cast<std::size_t>(row)].empty())
           setSelection({targets[static_cast<std::size_t>(row)]});
       });
       setEnvelopeTableTips(table, which);
-      const auto take = [this, table, which, &dialog, targets](int row) {
-        if (row < 0 || row >= static_cast<int>(targets.size())) {
+      const auto take = [this, table, which, &dialog, targets, inputRows](int row) {
+        if (row < 0 || row >= static_cast<int>(targets.size()) ||
+            (which == 19 && inputRows[static_cast<std::size_t>(row)] < 0)) {
           setStatus(tr("入れる行（部位・室）を選んでください"));
           return;
         }
-        if (editEnvelopeRow(which, row, &dialog)) {
+        if (editEnvelopeRow(which == 19 ? 17 : which, which == 19 ? inputRows[static_cast<std::size_t>(row)] : row, &dialog)) {
           dialog.done(0);
           QTimer::singleShot(0, this, [this, which] { showScheduleTab(which); });
         }
       };
       connect(table, &QTableWidget::cellDoubleClicked, this, [take](int row, int) { take(row); });
-      auto* edit = new QPushButton(which == 17 ? tr("この行を入れる…") : tr("この室の種類を選ぶ…"));
-      edit->setObjectName(which == 17 ? QStringLiteral("envelopeRowEdit") : QStringLiteral("floorAreaRowEdit"));
+      auto* edit = new QPushButton(which == 18 ? tr("この室の種類を選ぶ…") : tr("この行を入れる…"));
+      edit->setObjectName(which == 17   ? QStringLiteral("envelopeRowEdit")
+                          : which == 19 ? QStringLiteral("envelopePerformanceRowEdit")
+                                        : QStringLiteral("floorAreaRowEdit"));
       edit->setToolTip(tr("選んだ行の足りない値（未入力の列）を、ここで入れます"));
       connect(edit, &QPushButton::clicked, this, [take, table] { take(table->currentRow()); });
       box->addWidget(edit, 0, Qt::AlignLeft);
@@ -8399,6 +8464,8 @@ void MainWindow::showPermitWorkflow() {
       case Action::SiteDrainage: showSiteDrainageDialog(); break;  // docs/369
       case Action::Basement: showBasementDialog(); refreshPanels(); break;  // A4-4
       case Action::SiteOrdinance: showSiteOrdinanceDialog(target); refreshPanels(); break;  // docs/lanes/region2.md
+      case Action::RoadZones: showRoadZonesDialog(); refreshPanels(); break;  // docs/lanes/height2.md
+      case Action::ShadowConditions: showShadowConditionsDialog(); refreshPanels(); break;  // docs/lanes/height2.md
       case Action::VentilationCalc: showVentilationCalcDialog(target.toStdString()); break;  // A2-6 (docs/lanes/vent3.md)
       case Action::EnvelopeTable: showScheduleTab(target.toInt()); refreshPanels(); break;  // docs/lanes/energy1.md
       case Action::GoToStage: break;  // docs/371: the panel shows the stage itself
@@ -9836,6 +9903,7 @@ void MainWindow::showCombinedHeightDialog() {
     study.district = districtBox->isChecked();
     study.singleNorthRoadConfirmed = districtRoad->isChecked();
     study.boundaries = checkedHeightBoundaries(*geometry, picker.list);
+    if (const auto saved = doc::savedHeightStudy(document)) study.roads = saved->roads, study.park134 = saved->park134;  // docs/lanes/height2.md
     return study;
   };
   const auto showPreview = [&](const doc::HeightLimitPreview& preview) {
@@ -10203,12 +10271,64 @@ void MainWindow::showVicinityMapDialog() {
   // docs/235: landmarks, one a line: name, latitude, longitude.
   auto* marks = new QPlainTextEdit;
   marks->setObjectName(QStringLiteral("vicinityMarks"));
-  marks->setPlaceholderText(tr("目標物を 1 行に 1 つ：名前, 緯度, 経度（例：○○駅, 35.6812, 139.7671）"));
+  marks->setPlaceholderText(tr("目標物を 1 行に 1 つ：名前, 緯度, 経度（例：○○駅, 35.6812, 139.7671）。"
+                               "道路名は道の上の 2 点：名前, 緯度, 経度, 緯度2, 経度2（名前を道に沿って書きます）"));
   if (current)
     for (const auto& m : current->marks)
-      marks->appendPlainText(QStringLiteral("%1, %2, %3").arg(QString::fromStdString(m.name)).arg(m.lat, 0, 'f', 6).arg(m.lon, 0, 'f', 6));
+      marks->appendPlainText(m.road ? QStringLiteral("%1, %2, %3, %4, %5").arg(QString::fromStdString(m.name)).arg(m.lat, 0, 'f', 6)
+                                          .arg(m.lon, 0, 'f', 6).arg(m.lat2, 0, 'f', 6).arg(m.lon2, 0, 'f', 6)
+                                    : QStringLiteral("%1, %2, %3").arg(QString::fromStdString(m.name)).arg(m.lat, 0, 'f', 6).arg(m.lon, 0, 'f', 6));
   marks->setMaximumHeight(110);
   form->addRow(tr("目標物"), marks);
+  // A6-4 (docs/lanes/intake.md): the map with the site on it; dragging the site moves it onto the right place.
+  auto* preview = new VicinityMapPreview;
+  auto* moveEast = new QDoubleSpinBox;
+  auto* moveNorth = new QDoubleSpinBox;
+  moveEast->setObjectName(QStringLiteral("vicinityMoveEast"));
+  moveNorth->setObjectName(QStringLiteral("vicinityMoveNorth"));
+  for (auto* spin : {moveEast, moveNorth}) {
+    spin->setRange(-2000.0, 2000.0);
+    spin->setDecimals(1);
+    spin->setSuffix(tr(" m"));
+  }
+  auto* look = new QPushButton(tr("地図を見る"));
+  look->setObjectName(QStringLiteral("vicinityLook"));
+  look->setToolTip(tr("この位置の地図タイルを出します（この PC に無ければ国土地理院から取ります。敷地の位置が送られます）"));
+  auto* lookMessage = new QLabel;
+  lookMessage->setObjectName(QStringLiteral("vicinityLookMessage"));
+  lookMessage->setWordWrap(true);
+  auto* moveRow = new QHBoxLayout;
+  moveRow->addWidget(look);
+  moveRow->addWidget(new QLabel(tr("敷地を東へ")));
+  moveRow->addWidget(moveEast);
+  moveRow->addWidget(new QLabel(tr("北へ")));
+  moveRow->addWidget(moveNorth);
+  moveRow->addStretch(1);
+  form->addRow(tr("地図に合わせる"), moveRow);
+  layout->addWidget(preview, 1);
+  layout->addWidget(lookMessage);
+  connect(look, &QPushButton::clicked, &dialog, [&, preview, lookMessage] {
+    doc::VicinityMap map;
+    map.lat = lat->value();
+    map.lon = lon->value();
+    map.zoom = zoom->value();
+    map.layer = layer->currentData().toString().toStdString();
+    QString message;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const auto picture = fetchVicinityPicture(map, &message);
+    QApplication::restoreOverrideCursor();
+    preview->setPicture(picture, doc::vicinitySiteOutline(modeler_.document()));
+    preview->setMove(moveEast->value(), moveNorth->value());
+    lookMessage->setText(picture ? tr("地図タイル：%1。敷地（赤）をつかんで動かすと、下の OK で位置を直します").arg(message)
+                                 : tr("地図タイルを出せません：%1").arg(message));
+  });
+  connect(preview, &VicinityMapPreview::moved, &dialog, [moveEast, moveNorth](double e, double n) {
+    moveEast->setValue(e);
+    moveNorth->setValue(n);
+  });
+  for (auto* spin : {moveEast, moveNorth})
+    connect(spin, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog,
+            [preview, moveEast, moveNorth](double) { preview->setMove(moveEast->value(), moveNorth->value()); });
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   auto* none = buttons->addButton(tr("付近見取図を作らない"), QDialogButtonBox::DestructiveRole);
   none->setObjectName(QStringLiteral("vicinityClear"));
@@ -10229,19 +10349,44 @@ void MainWindow::showVicinityMapDialog() {
       const QStringList parts = line.split(QRegularExpression(QStringLiteral("[,、，]")));
       bool okLat = false, okLon = false;
       if (parts.size() < 3) {
-        reportError(tr("目標物は「名前, 緯度, 経度」で書きます：%1").arg(line));
+        reportError(tr("目標物は「名前, 緯度, 経度」（道路は「名前, 緯度, 経度, 緯度2, 経度2」）で書きます：%1").arg(line));
         return;
       }
-      const double la = parts.at(parts.size() - 2).trimmed().toDouble(&okLat), lo = parts.last().trimmed().toDouble(&okLon);
-      const QString name = parts.mid(0, parts.size() - 2).join(QLatin1Char(',')).trimmed();
+      // A6-4: a road's name: the last four numbers are two points on the road.
+      bool road = false;
+      double la2 = 0, lo2 = 0;
+      if (parts.size() >= 5) {
+        bool a = false, b = false, c = false;
+        la2 = parts.at(parts.size() - 2).trimmed().toDouble(&a);
+        lo2 = parts.last().trimmed().toDouble(&b);
+        parts.at(parts.size() - 4).trimmed().toDouble(&c);
+        road = a && b && c;
+      }
+      const int numbers = road ? 4 : 2;
+      const double la = parts.at(parts.size() - numbers).trimmed().toDouble(&okLat),
+                   lo = parts.at(parts.size() - numbers + 1).trimmed().toDouble(&okLon);
+      const QString name = parts.mid(0, parts.size() - numbers).join(QLatin1Char(',')).trimmed();
       if (!okLat || !okLon || name.isEmpty()) {
-        reportError(tr("目標物は「名前, 緯度, 経度」で書きます：%1").arg(line));
+        reportError(tr("目標物は「名前, 緯度, 経度」（道路は「名前, 緯度, 経度, 緯度2, 経度2」）で書きます：%1").arg(line));
         return;
       }
-      given.push_back({name.toStdString(), la, lo});
+      doc::VicinityMark mark{name.toStdString(), la, lo};
+      mark.road = road;
+      mark.lat2 = la2;
+      mark.lon2 = lo2;
+      given.push_back(mark);
     }
-    if (report(modeler_.setVicinityMap(lat->value(), lon->value(), zoom->value(), layer->currentData().toString().toStdString(), given)))
-      setStatus(tr("付近見取図の位置を決めました。図面一式を書き出す時に地図を取ります（Ctrl+Z で戻せます）"));
+    // A6-4: the site moved on the map moves the position.
+    doc::VicinityMap at;
+    at.lat = lat->value();
+    at.lon = lon->value();
+    at.zoom = zoom->value();
+    const bool move = std::abs(moveEast->value()) > 1e-9 || std::abs(moveNorth->value()) > 1e-9;
+    if (move) at = doc::vicinityMoved(at, moveEast->value(), moveNorth->value());
+    if (report(modeler_.setVicinityMap(at.lat, at.lon, zoom->value(), layer->currentData().toString().toStdString(), given)))
+      setStatus(move ? tr("敷地を地図に合わせて、付近見取図の位置を北緯 %1・東経 %2 にしました（Ctrl+Z で戻せます）")
+                           .arg(at.lat, 0, 'f', 6).arg(at.lon, 0, 'f', 6)
+                     : tr("付近見取図の位置を決めました。図面一式を書き出す時に地図を取ります（Ctrl+Z で戻せます）"));
   }
   refreshPanels();
 }

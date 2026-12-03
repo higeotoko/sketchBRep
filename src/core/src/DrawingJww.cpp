@@ -312,7 +312,7 @@ Status writeJww(const Sheet& sheet, const std::string& path) {
     double size = 0, angle = 0;
   };
   std::vector<Element> elements;
-  for (const Item& i : sheet.items) {
+  for (const Item& i : detail::withPictureNotes(sheet, path)) {  // A6-4: the map as a BMP beside it
     switch (i.kind) {
       case Item::Kind::Line:
         elements.push_back({Element::Line, i.pen, P(i.points[0]), P(i.points[1]), {}, {}});
