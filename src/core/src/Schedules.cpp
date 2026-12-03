@@ -1569,11 +1569,17 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
   } else {
     std::map<std::string, int> counts;
     std::vector<ObjectId> looseIds;
-    std::string loose;
+    std::string loose, onBeam;
     for (const auto& row : rows) {
       const std::string status = row.value("status", std::string("not_evaluated"));
       ++counts[status];
       if (status == "detected") continue;
+      // Lane supports2: an upper storey's column held by a beam between supports that reach the foundation: a way down
+      // by the shapes (the beam's size is not looked at: said below).
+      if (status == "on_beam") {
+        if (onBeam.size() < 400) onBeam += "\n　" + row.value("name", std::string()) + "：" + row.value("path", std::string());
+        continue;
+      }
       if (row.contains("id") && row.at("id").is_string() && document.find(row.at("id").get<std::string>()))
         looseIds.push_back(row.at("id").get<std::string>());
       if (looseIds.size() <= 5) {
@@ -1587,14 +1593,23 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
                                  ? number(row.at("post_height_mm").get<double>(), 0) + " mm）"
                                  : std::string("—）"))
                   : status == "not_evaluated" ? "未評価" : status);
+        if (row.value("upper", false) && status == "missing") loose += "（上の階の柱）";
         if (const std::string why = row.value("reason", std::string()); !why.empty()) loose += "（" + why + "）";
       }
     }
+    const int held = counts["detected"] + counts["on_beam"];
     std::string details = "照らした土台・柱 " + std::to_string(rows.size()) + "：下の面が支えに乗る " +
-                          std::to_string(counts["detected"]) + "、それ以外 " + std::to_string(rows.size() - counts["detected"]);
+                          std::to_string(counts["detected"]) +
+                          (counts["on_beam"] > 0 ? "、梁で受ける（上の階の柱） " + std::to_string(counts["on_beam"]) : std::string()) +
+                          "、それ以外 " + std::to_string(static_cast<int>(rows.size()) - held);
     details += loose;
     if (looseIds.size() > 5) details += "\nほか " + std::to_string(looseIds.size() - 5);
-    const bool all = counts["detected"] == static_cast<int>(rows.size());
+    if (counts["on_beam"] > 0)
+      details += "\n梁で受ける柱 " + std::to_string(counts["on_beam"]) +
+                 " 本：柱の真下に柱が無く、梁が両側の支え（基礎まで届く柱・梁）の間で受けています。梁の大きさ（曲げ・たわみ）は照らしていません"
+                 "（架構の確認 check_frame の TMB-01 が柱脚の受け材を、梁の断面は構造の検討で確かめます）。" + onBeam;
+    if (counts["on_beam"] > 0) open.push_back("上の階の柱を受ける梁の大きさ（曲げ・たわみ）");  // lane supports2
+    const bool all = held == static_cast<int>(rows.size());
     out.push_back({"土台・柱の支え", all ? "形の上で支えあり" : "要確認", details, looseIds, !all});
     // docs/lanes/permit-gaps.md: the 鋼製束: which product each takes, and what to do when none is chosen.
     {

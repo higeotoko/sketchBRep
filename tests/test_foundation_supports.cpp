@@ -85,7 +85,8 @@ TEST_F(FoundationSupports, SourceChangesAndEditedFoundationRequireReviewDespiteG
   ASSERT_TRUE(m.setAttribute({root},"note","hand edit"));EXPECT_EQ(row(c)["path_status"],"needs_review");
 }
 
-TEST_F(FoundationSupports, SharedFramePlaceholdersAndUpperRoutesAreUnassessed) {
+// Lane supports2: the upper storey's columns are traced down now (tests/test_supports2.cpp): none is left unassessed.
+TEST_F(FoundationSupports, SharedFramePlaceholdersAreUnassessedAndUpperRoutesAreTraced) {
   // docs/lanes/smallfix3.md: 4 bays along the girder, so a post stands between its ends (the ends rest on the sills).
   const auto frame=m.generateFrame(R"({"inputs":{"x_bays":4,"y_bays":2,"columns":[[1,1]]}})");ASSERT_TRUE(frame);
   const std::string id=json::parse(*frame)["frame"];
@@ -93,7 +94,7 @@ TEST_F(FoundationSupports, SharedFramePlaceholdersAndUpperRoutesAreUnassessed) {
   auto report=query();int markers=0,upper=0;
   for(const auto& r:report["rows"]) {
     if(r["role"]=="floor_post") {EXPECT_EQ(r["status"],"not_evaluated");++markers;}
-    if(r["role"]=="column" && r["status"]=="not_evaluated") ++upper;
+    if(r.value("upper",false)) {EXPECT_NE(r["status"],"not_evaluated")<<r.dump();EXPECT_TRUE(r.contains("path"));++upper;}
   }
   EXPECT_GT(markers,0);EXPECT_GT(upper,0);
 }

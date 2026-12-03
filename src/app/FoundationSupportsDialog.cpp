@@ -21,6 +21,7 @@ namespace {
 QString state(const std::string& value) {
   if(value=="detected") return QObject::tr("形状対応あり");
   if(value=="missing") return QObject::tr("支持先未検出");
+  if(value=="on_beam") return QObject::tr("梁で受ける（両側の支えあり）");  // lane supports2
   if(value=="partial") return QObject::tr("一部だけ重なる");
   if(value=="ambiguous") return QObject::tr("複数候補");
   if(value=="gap") return QObject::tr("高さ・隙間を確認");
@@ -87,6 +88,8 @@ void FoundationSupportsDialog::refresh() {
     if(own["role"]=="floor_post" && own["status"]=="missing") pads_->setEnabled(true);
     const int row=table_->rowCount();table_->insertRow(row);QStringList names,gaps,coverage,notes;
     if(!own["reason"].get<std::string>().empty()) notes<<QString::fromStdString(own["reason"]);
+    // Lane supports2: an upper storey's column: its way down (the beam, the columns under it), as it was traced.
+    else if(own.value("upper",false) && own.contains("path")) notes<<tr("上の階の柱：%1").arg(QString::fromStdString(own["path"].get<std::string>()));
     const auto append=[&](const json& candidate,bool via) {
       names<<(via?tr("経由：%1"):QStringLiteral("%1")).arg(QString::fromStdString(candidate["name"]));
       gaps<<QString::number(candidate["gap_mm"].get<double>(),'f',2);
