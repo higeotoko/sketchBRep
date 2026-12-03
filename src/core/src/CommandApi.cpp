@@ -1245,6 +1245,23 @@ struct GridLookup {
 
 // --- read-backs (docs/lanes/mcp-thick.md): what the set_* commands wrote, with their keys ------------------
 
+// docs/lanes/region-layers.md: the site's region, its layers and items (site_region, set_site_region).
+json siteRegionJson(const doc::Document& document) {
+  const auto choice = doc::regionChoiceOf(document);
+  json out{{"how", choice.how}, {"region", nullptr}, {"layers", json::array()}, {"items", json::array()}};
+  if (const doc::Region* r = choice.region) {
+    out["region"] = {{"id", r->id}, {"name", r->name}, {"full_name", r->fullName}};
+    out["layers"].push_back({{"id", "national"}, {"name", "国"}, {"kind", "national"}});
+    for (const auto& l : r->stack) out["layers"].push_back({{"id", l.id}, {"name", l.name}, {"kind", l.kind}});
+    for (const auto& i : doc::regionItems(*r))
+      out["items"].push_back({{"key", i.key}, {"label", i.label}, {"state", i.state}, {"from", i.from}, {"text", i.text}});
+  }
+  json choices = json::array();
+  for (const auto& [id, label] : doc::regionOutlineChoices()) choices.push_back({{"id", id}, {"name", label}});
+  out["choices"] = std::move(choices);
+  return out;
+}
+
 // set_fire_spread_conditions: the neighbour edges as {start, end}, parallel_road_confirmed, source.
 json fireSpreadConditionsJson(const doc::Document& document) {
   const auto study = doc::fireSpreadStudy(document, false, false);
@@ -3272,10 +3289,10 @@ const std::vector<CommandDef>& commands() {
                {"requirement", b.requirement}, {"source", b.source}, {"opening_id", r.openingId}, {"opening_mark", r.openingMark},
                {"equipment", r.equipment.kind}, {"reference", r.equipment.reference}, {"status", r.status}, {"attention", r.attention}});
          }
-         // docs/391: the site's region's building ordinance ("" with none); "yokohama" kept for the callers that read it.
+         // docs/391: the site's region's building ordinance ("" with none), and the layer it came from.
          const doc::Region* region = doc::regionOf(m.document());
-         return json{{"rows", rows}, {"law", doc::kFireCompartmentLaw}, {"yokohama", doc::fireCompartmentYokohama()},
-                     {"ordinance", region ? region->buildingOrdinance.url : std::string()}};
+         return json{{"rows", rows}, {"law", doc::kFireCompartmentLaw}, {"ordinance", doc::fireCompartmentOrdinance(m.document())},
+                     {"ordinance_from", region ? region->layerOf("building_ordinance") : std::string()}};
        }},
       {"set_fire_spread_conditions",
        "Register survey-confirmed ordinary neighbor boundary edges ({start,end}, in world mm) for the exterior fire spread study. "
@@ -3321,7 +3338,7 @@ const std::vector<CommandDef>& commands() {
                {"distance_mm", r.distance ? json(*r.distance) : json(nullptr)}, {"basis", r.basis}, {"note", r.note}});
          return json{{"configured", study.configured}, {"basis_changed", study.changed}, {"issue", study.issue},
                      {"source", study.conditions.source}, {"bases", bases}, {"openings", openings},
-                     {"law", doc::kFireSpreadLaw}, {"yokohama", doc::fireSpreadYokohama()}};
+                     {"law", doc::kFireSpreadLaw}, {"handling", doc::fireSpreadHandling(m.document())}};
        }},
       {"set_site_height_conditions",
        "Set the confirmed zoning district, height district and supporting source on the selected site boundary. "
@@ -3359,10 +3376,14 @@ const std::vector<CommandDef>& commands() {
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return fireSpreadConditionsJson(m.document()); }},
       {"yokohama_height_district_at",
-       "Calculate a single Yokohama maximum height district's standard limits at site XY points (mm). "
-       "Uses the saved district and the supplied common ground Z. For types 1–5, supply confirmed ordinary neighbor "
-       "edges as {start,end} and use the site's saved true north. Set single_north_road_confirmed only when the saved "
-       "road is a single qualifying parallel strip with confirmed width and no other adjoining open space. "
+       "Calculate the site's saved height district's standard limits at site XY points (mm): any region's district "
+       "(the name is kept from 横浜市; docs/lanes/region-layers.md: 世田谷区's slants bend at 8 m). "
+       "Uses the saved district and the supplied common ground Z. For a district with a north slant, supply confirmed ordinary neighbor "
+       "edges as {start,end} and use the site's saved true north. 'slant' gives the slant's pieces (from_mm, base_mm, slope); "
+       "'north_road' how a road north is measured: opposite_side (the road's far side, 世田谷区) or "
+       "half_width_single_north_road (横浜市: set single_north_road_confirmed only when the saved "
+       "road is a single qualifying parallel strip with confirmed width and no other adjoining open space). "
+       "height_cap_mm null: no absolute height. "
        "Sites spanning districts, ground difference relief and exceptions require separate review. Read only.",
        SCHEMA({"type": "object", "properties": {
                    "boundaries": {"type": "array", "items": {"type": "object", "properties": {
@@ -3375,9 +3396,9 @@ const std::vector<CommandDef>& commands() {
          const auto district = doc::siteHeightConditions(document).district;
          const auto positions = points(a, "points");
          const double groundZ = number(a, "ground_z_mm");
-         const auto samples = must(doc::yokohamaHeightDistrictAt(
+         const auto samples = must(doc::heightDistrictAt(
              document, confirmedNeighborEdges(a), positions, groundZ, a.value("single_north_road_confirmed", false)));
-         const auto rule = doc::yokohamaHeightDistrictRule(district);
+         const auto rule = doc::heightDistrictRule(district);
          auto rows = json::array();
          for (std::size_t i = 0; i < samples.size(); ++i) {
            const auto& sample = samples[i];
@@ -3385,11 +3406,18 @@ const std::vector<CommandDef>& commands() {
                            {"slant_limit_z_mm", sample.slantLimitZMm ? json(*sample.slantLimitZMm) : json(nullptr)},
                            {"limit_z_mm", sample.limitZMm ? json(*sample.limitZMm) : json(nullptr)}});
          }
-         return json{{"district", district}, {"height_cap_mm", rule->heightCapMm}, {"height_cap_z_mm", groundZ + rule->heightCapMm},
+         auto slant = json::array();
+         for (const auto& p : rule->slant) slant.push_back({{"from_mm", p.fromMm}, {"base_mm", p.baseMm}, {"slope", p.slope}});
+         const bool cap = rule->heightCapMm > 0;
+         return json{{"district", district}, {"name", rule->name}, {"region", rule->regionName},
+                     {"height_cap_mm", cap ? json(rule->heightCapMm) : json(nullptr)},
+                     {"height_cap_z_mm", cap ? json(groundZ + rule->heightCapMm) : json(nullptr)},
                      {"north_rise_mm", rule->northRiseMm ? json(*rule->northRiseMm) : json(nullptr)},
-                     {"north_slope", rule->northRiseMm ? json(doc::yokohamaHeightDistrictSlope()) : json(nullptr)},
-                     {"samples", std::move(rows)}, {"source", doc::yokohamaHeightDistrictSource()},
-                     {"checked_on", doc::yokohamaHeightDistrictCheckedOn()}, {"legal_status", "未評価"}};
+                     {"north_slope", rule->slant.size() == 1 ? json(rule->slant.front().slope) : json(nullptr)},
+                     {"slant", std::move(slant)},
+                     {"north_road", rule->roadOppositeSide ? "opposite_side" : "half_width_single_north_road"},
+                     {"samples", std::move(rows)}, {"source", rule->source.url},
+                     {"checked_on", rule->source.checkedOn}, {"legal_status", "未評価"}};
        }},
       {"neighbor_height_at",
        "Evaluate a neighbor-slant study at XY points in the saved site (Z of each point is ignored). "
@@ -3455,7 +3483,8 @@ const std::vector<CommandDef>& commands() {
          return json{{"samples", std::move(rows)}, {"legal_status", "未評価"}};
        }},
       {"compare_yokohama_height_district",
-       "Compare selected B-reps with the standard height limits of the site's single saved Yokohama district. "
+       "Compare selected B-reps with the standard height limits of the site's single saved height district (any region's; "
+       "the name is kept from 横浜市). "
        "Use the same ground and confirmed boundaries as yokohama_height_district_at. "
        "Returns the maximum vertical excess and which surface controls over confirmed regions. Read only.",
        SCHEMA({"type": "object", "properties": {
@@ -3465,7 +3494,7 @@ const std::vector<CommandDef>& commands() {
                    "single_north_road_confirmed": {"type": "boolean"}},
                "required": ["boundaries", "ids", "ground_z_mm"]}),
        [](doc::Modeler& m, const json& a) {
-         const auto parts = must(doc::compareYokohamaHeightDistrict(m.document(), confirmedNeighborEdges(a),
+         const auto parts = must(doc::compareHeightDistrict(m.document(), confirmedNeighborEdges(a),
              a.at("ids").get<std::vector<doc::ObjectId>>(), number(a, "ground_z_mm"),
              a.value("single_north_road_confirmed", false)));
          auto rows = json::array();
@@ -4804,6 +4833,29 @@ const std::vector<CommandDef>& commands() {
            fields.push_back(std::move(field));
          }
          return json{{"fields", std::move(fields)}};
+       }},
+      // docs/lanes/region-layers.md: the site's region as the person sees it on stage 1 (the same words).
+      {"site_region",
+       "docs/lanes/region-layers.md: which region's rules the site is checked against: 'region' (id, name, full_name; "
+       "null: none), 'how' (選択 = chosen / 地名地番から = from the address / 高度地区から / 使わない（選択） / 該当なし), "
+       "'layers' (国 then 都道府県, 消防, 市区町村: id, name, kind) and 'items' (each rule item: key, label, state "
+       "データあり / 出典だけ / 無し（確かめ済み） / 未確認, 'from' the layer it came from, 'text' its source or what is missing), "
+       "'choices' (the regions there is data for). set_site_region chooses. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return siteRegionJson(m.document()); }},
+      {"set_site_region",
+       "docs/lanes/region-layers.md: choose the site's region (the project outline's 地域のデータ) when the one found from the "
+       "address is wrong: 'region' an id of site_region's choices, \"auto\" (found from the 地名地番 again) or \"none\" "
+       "(the national rules only). Only on the person's word. One undo step. Answers as site_region does.",
+       SCHEMA({"type": "object", "properties": {"region": {"type": "string"}}, "required": ["region"]}),
+       [](doc::Modeler& m, const json& a) {
+         const std::string id = a.at("region").get<std::string>();
+         if (id != "auto" && id != "none") {
+           const doc::Region* r = doc::regionById(id);
+           if (!r || !r->isSite()) throw ApiError("Unknown region: use one of site_region's choices, auto or none");
+         }
+         must(m.setProjectOutline({{"region", id == "auto" ? std::string() : id}}));
+         return siteRegionJson(m.document());
        }},
       {"confirm_permit_stage",
        "docs/212: a person's mark that a permit workflow stage (1-12) was looked at. It keeps a fingerprint of the "
@@ -6491,7 +6543,8 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "roof_types", "roof_info", "stair_info", "room_at", "ventilation_calc", "list_types", "balcony_info",
       "list_fitting_types", "layer_quantities", "opening_schedule", "room_schedule", "list_equipment", "fire_envelope",
       "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
-      "site_info", "fire_spread_conditions", "list_devices", "get_section"};
+      "site_info", "fire_spread_conditions", "list_devices", "get_section",
+      "site_region"};  // docs/lanes/region-layers.md
   if (reads.count(name)) return E::Read;
   if (isFileCommand(name)) return E::ExternalIo;
   return E::ModelWrite;
@@ -6564,7 +6617,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_level_basement", "get_levels"},
       {"set_work_grid", "work_grid"},  // C9-1 (docs/lanes/ux4.md), joined at the merge (docs/414)
       // project's inputs for the permit documents
-      {"set_project_outline", "project_outline"}, {"confirm_permit_stage", "permit_checks"},
+      {"set_project_outline", "project_outline"}, {"set_site_region", "site_region"}, {"confirm_permit_stage", "permit_checks"},
       {"set_equipment", "list_equipment"}, {"set_structural_materials", "structural_material_table"},
       {"set_foundation_ground", "foundation_ground_table"}, {"set_structural_specs", "structural_spec_table"},
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},

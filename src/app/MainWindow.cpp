@@ -8423,6 +8423,21 @@ void MainWindow::showSiteHeightConditionsDialog() {
   auto* note = new QLabel(tr("都市計画図で確認した条件を入力します。\n高さの照合は未評価です。"));
   note->setWordWrap(true);
   layout->addWidget(note);
+  // docs/lanes/region-layers.md: which region's districts these are, at a glance; its districts first in the list.
+  const auto regionChoice = doc::regionChoiceOf(modeler_.document());
+  auto* regionNote = new QLabel(regionChoice.region
+      ? tr("地域：%1（%2）。違う時は計画概要の「地域のデータ」で選び直します。")
+            .arg(QString::fromStdString(regionChoice.region->fullName), QString::fromStdString(regionChoice.how))
+      : tr("地域：データのある地域が見つかりません（地名地番を入れるか、計画概要の「地域のデータ」で選びます）。"));
+  regionNote->setObjectName(QStringLiteral("siteHeightRegion"));
+  regionNote->setWordWrap(true);
+  layout->addWidget(regionNote);
+  auto districtChoices = doc::heightDistrictChoices();
+  if (regionChoice.region)
+    std::stable_partition(districtChoices.begin(), districtChoices.end(), [&](const auto& choice) {
+      const doc::Region* of = nullptr;
+      return doc::heightDistrictByCode(choice.first, &of) && of == regionChoice.region;
+    });
   auto* form = new QFormLayout;
   layout->addLayout(form);
   const auto combo = [&](const auto& choices, const std::string& selected, const QString& objectName) {
@@ -8434,7 +8449,7 @@ void MainWindow::showSiteHeightConditionsDialog() {
     return box;
   };
   auto* zone = combo(doc::heightZoneChoices(), current.zone, QStringLiteral("siteHeightZone"));
-  auto* district = combo(doc::heightDistrictChoices(), current.district, QStringLiteral("siteHeightDistrict"));
+  auto* district = combo(districtChoices, current.district, QStringLiteral("siteHeightDistrict"));
   auto* source = new QLineEdit(QString::fromStdString(current.source));
   source->setObjectName(QStringLiteral("siteHeightSource"));
   source->setMaxLength(100);
@@ -9227,7 +9242,7 @@ void MainWindow::showBoundaryHeightDialog(BoundaryHeightStudy study) {
   const auto& document = modeler_.document();
   const bool district = study == BoundaryHeightStudy::District;
   const auto districtCode = district ? doc::siteHeightConditions(document).district : std::string();
-  const auto rule = doc::yokohamaHeightDistrictRule(districtCode);
+  const auto rule = doc::heightDistrictRule(districtCode);
   if (district && !rule) return;
   const bool north = study == BoundaryHeightStudy::North || (rule && rule->northRiseMm);
   const bool hasSlant = !district || north;
@@ -9244,22 +9259,21 @@ void MainWindow::showBoundaryHeightDialog(BoundaryHeightStudy study) {
   dialog.setObjectName(district ? QStringLiteral("heightDistrictDialog")
                                 : north ? QStringLiteral("northHeightDialog") : QStringLiteral("neighborHeightDialog"));
   const auto selectedIds = selection_;
-  // docs/391: the district's region's name (region data).
-  const doc::Region* districtRegion = nullptr;
-  doc::heightDistrictByCode(doc::siteHeightConditions(document).district, &districtRegion);
+  // docs/391・docs/lanes/region-layers.md: the district's region's name and its row's name (region data).
   const QString districtTitle =
-      districtRegion ? tr("%1の最高限高度地区").arg(QString::fromStdString(districtRegion->name)) : tr("最高限高度地区");
+      rule ? tr("%1の%2").arg(QString::fromStdString(rule->regionName), QString::fromStdString(rule->label)) : tr("高度地区");
   dialog.setWindowTitle(district ? districtTitle : north ? tr("北側斜線") : tr("隣地斜線"));
   auto* layout = new QVBoxLayout(&dialog);
   const auto& savedNorth = document.settings().siteNorth;
   const double angle = savedNorth ? savedNorth->angle : 0;
   auto* instructions = new QLabel;
   if (district) {
-    QString text = tr("第%1種　最高高さ %2 m").arg(QString::fromStdString(districtCode.substr(districtCode.size() - 1)))
-        .arg(rule->heightCapMm / 1000);
+    QString text = QString::fromStdString(rule->name) +
+        (rule->heightCapMm > 0 ? tr("　最高高さ %1 m").arg(rule->heightCapMm / 1000) : tr("　最高高さ なし"));
     if (rule->northRiseMm)
-      text += tr("　北側斜線 %1 m ＋ 真北方向の距離 × 0.6\n確認した隣地辺を図か一覧で選びます。真北は +Y から時計回り %2°。")
-          .arg(*rule->northRiseMm / 1000).arg(angle);
+      text += tr("　北側斜線 %1\n確認した隣地辺を図か一覧で選びます。真北は +Y から時計回り %2°。")
+          .arg(QString::fromStdString(doc::slantText(rule->slant))).arg(angle);
+    if (rule->northRiseMm && rule->roadOppositeSide) text += tr("\n北側が道路の時は、道路の反対側の境界線から測ります。");
     instructions->setText(text);
   } else {
     instructions->setText(north
@@ -9302,7 +9316,7 @@ void MainWindow::showBoundaryHeightDialog(BoundaryHeightStudy study) {
   }
   auto* roadConfirmed = new QCheckBox(tr("登録道路の幅員と、単独で両側が平行な道路であることを確認した"), &dialog);
   roadConfirmed->setObjectName(QStringLiteral("heightDistrictRoadConfirmed"));
-  if (district && north && road && site->road->widthMm > 0) {
+  if (district && north && road && site->road->widthMm > 0 && !(rule && rule->roadOppositeSide)) {
     roadConfirmed->setText(tr("登録道路（幅 %1 m）が単独で、両側が平行と確認した").arg(site->road->widthMm / 1000));
     roadConfirmed->setToolTip(tr("北側の出口がこの道路に面する範囲で、真北方向に測った道路幅の半分を使います。"));
     layout->addWidget(roadConfirmed);
@@ -9384,7 +9398,7 @@ void MainWindow::showBoundaryHeightDialog(BoundaryHeightStudy study) {
       };
       if (north || district) {
         const auto rows = district
-            ? doc::compareYokohamaHeightDistrict(document, selectedEdges, selectedIds, groundZ, roadConfirmed->isChecked())
+            ? doc::compareHeightDistrict(document, selectedEdges, selectedIds, groundZ, roadConfirmed->isChecked())
             : doc::compareNorthHeight(document, selectedEdges, selectedIds, groundZ, baseM * 1000);
         if (!rows) {
           error->setText(QString::fromStdString(rows.error()));
@@ -9430,7 +9444,7 @@ void MainWindow::showBoundaryHeightDialog(BoundaryHeightStudy study) {
       return;
     }
     if (district) {
-      const auto preview = doc::yokohamaHeightDistrictPreview(document, selectedEdges, groundZ, roadConfirmed->isChecked());
+      const auto preview = doc::heightDistrictPreview(document, selectedEdges, groundZ, roadConfirmed->isChecked());
       if (!preview) {
         error->setText(QString::fromStdString(preview.error()));
         return;
@@ -9522,7 +9536,7 @@ void MainWindow::showCombinedHeightDialog() {
   const auto road = document.siteRoadEdge(*geometry);
   const auto heightConditions = doc::siteHeightConditions(document);
   const auto& districtCode = heightConditions.district;
-  const auto districtRule = doc::yokohamaHeightDistrictRule(districtCode);
+  const auto districtRule = doc::heightDistrictRule(districtCode);
   const auto& trueNorth = document.settings().siteNorth;
   const auto sequence = document.sequence();
   CombinedHeightDraft::SiteContext context{*site, {}, trueNorth, std::nullopt,
@@ -9598,14 +9612,16 @@ void MainWindow::showCombinedHeightDialog() {
   auto* districtBox = group(tr("高度地区（地域のデータ）"), QStringLiteral("combinedDistrictRule"), 1, 1);  // docs/391
   auto* districtForm = new QFormLayout(districtBox);
   auto* districtLabel = new QLabel(districtRule
-      ? tr("第%1種　最高高さ %2 m").arg(QString::fromStdString(districtCode.substr(districtCode.size() - 1)))
-                                   .arg(districtRule->heightCapMm / 1000)
+      ? QString::fromStdString(districtRule->regionName + " " + districtRule->name) +
+            (districtRule->heightCapMm > 0 ? tr("　最高高さ %1 m").arg(districtRule->heightCapMm / 1000) : tr("　最高高さ なし")) +
+            (districtRule->slant.empty() ? QString() : tr("\n北側斜線 %1").arg(QString::fromStdString(doc::slantText(districtRule->slant))))
       : tr("「高さ制限の条件」で地区を登録してください。"));
   districtLabel->setWordWrap(true);
   districtForm->addRow(districtLabel);
   auto* districtRoad = new QCheckBox(tr("登録道路は単独で両側が平行と確認済み"));
   districtRoad->setToolTip(tr("高度地区の斜線に、真北方向へ測った道路幅の半分を用います。"));
-  if (districtRule && districtRule->northRiseMm && road && site->road->widthMm > 0) districtForm->addRow(districtRoad);
+  if (districtRule && districtRule->northRiseMm && !districtRule->roadOppositeSide && road && site->road->widthMm > 0)
+    districtForm->addRow(districtRoad);
   else { districtRoad->setParent(&dialog); districtRoad->hide(); }
 
   auto* boundaries = new QWidget;

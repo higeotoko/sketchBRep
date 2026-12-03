@@ -58,15 +58,6 @@ bool contains(const std::string& s, const std::string& part) { return s.find(par
 
 }  // namespace
 
-std::string yokohamaIntakeForms() {
-  const Region* r = regionById("jp-14100");
-  return r ? r->intakeFormsSource.url : std::string();
-}
-std::string yokohamaIntakeVersion() {
-  const Region* r = regionById("jp-14100");
-  return r ? r->intakeFormsSource.citation : std::string();
-}
-
 draw::Table intakeDrawingList(const IntakeReview& review) {
   draw::Table t;
   t.title = "図面リスト（図書の種類）";
@@ -83,11 +74,6 @@ bool applicationFloorAreaKnown(const AreaTable& area) {
   return area.legalTotal > 0 && std::all_of(area.rows.begin(), area.rows.end(), [](const AreaRow& floor) {
            return floor.legalKnown && floor.unreadableWalls == 0;
          });
-}
-
-int yokohamaConfirmationFee(double squareMetres, std::string* bracket) {
-  const Region* region = regionById("jp-14100");
-  return region ? regionConfirmationFee(*region, squareMetres, bracket) : 0;
 }
 
 IntakeReview intakeReview(const Document& document, const DrawingSet* set, const std::string& setError,

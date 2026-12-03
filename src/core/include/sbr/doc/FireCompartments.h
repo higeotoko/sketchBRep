@@ -5,8 +5,9 @@
 namespace sbr::doc {
 
 inline constexpr const char* kFireCompartmentLaw = "https://laws.e-gov.go.jp/law/325CO0000000338";
-// docs/391: 横浜市建築基準条例 (region data, assets/regions/jp-14100.json).
-std::string fireCompartmentYokohama();
+// docs/391・docs/lanes/region-layers.md: the site's region's building ordinance (横浜市建築基準条例, 東京都建築安全条例
+// ...: region data); empty when it has none.
+std::string fireCompartmentOrdinance(const Document& document);
 
 struct FireCompartmentBoundary {
   std::string mark;         // one designation can be used on several walls and floors

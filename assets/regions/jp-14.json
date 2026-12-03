@@ -1,0 +1,6 @@
+{
+  "id": "jp-14",
+  "name": "神奈川県",
+  "kind": "prefecture",
+  "note": "docs/lanes/region-layers.md: 都道府県の層（docs/research/regional_layers_nationwide.md §2）。県の条例が横浜市でどこまで掛かるかは、まだ本文を読んでいないので、中身は空（オーナー 2026-12-03）。横浜市（jp-14100）の項目は全部、横浜市のファイルの物が使われる。"
+}

@@ -12,10 +12,8 @@
 
 namespace sbr::doc {
 
-// docs/389: the forms' page and the version read (region data, assets/regions/jp-14100.json): 様式1-2
-// 0931_20261029.docx, 様式2 0846_20250330.docx, 様式3 0932_20261029.docx, taken on 2026-11-26.
-std::string yokohamaIntakeForms();
-std::string yokohamaIntakeVersion();
+// docs/389: the forms' page and the version read are the site's region's (Region::intakeFormsSource; 横浜市: 様式1-2
+// 0931_20261029.docx, 様式2 0846_20250330.docx, 様式3 0932_20261029.docx, taken on 2026-11-26).
 
 struct IntakeRow {
   std::string form;     // 様式1-2 / 様式2
@@ -75,8 +73,8 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
 // that does not grow) × the region's factor (0.5) plus the part it adds; none without the region's data.
 std::optional<IntakeFee::Line> changeOfPlanFee(const Document& document, double changedM2, double addedM2);
 
-// The fee for the application area on 様式3 (新築・増築・改築: the area itself). 0 when area <= 0.
-int yokohamaConfirmationFee(double squareMetres, std::string* bracket = nullptr);
+// The fee for the application area (新築・増築・改築: the area itself) is the site's region's: regionConfirmationFee
+// (Region.h; docs/lanes/region-layers.md took the 横浜市 one away).
 
 // The drawing list in the form of 様式1-2's 別紙 (図面番号, 図面名, 図書の種類, 設計者 from the outline, docs/363).
 draw::Table intakeDrawingList(const IntakeReview& review);

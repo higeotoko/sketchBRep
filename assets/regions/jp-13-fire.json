@@ -1,0 +1,30 @@
+{
+  "id": "jp-13-fire",
+  "name": "東京消防庁",
+  "kind": "fire",
+  "note": "docs/lanes/region-layers.md: 消防の層。23区と、消防の事務を東京都に委託した市町村は東京都の火災予防条例（同条例 第55条の5の2 第2項）。値は docs/research/setagaya_rules.md §5（東京都例規集の本文、2026-12-02 に読んだ）から。",
+  "home_fire_alarms": {
+    "source": {
+      "title": "火災予防条例（昭和37年東京都条例第65号）第55条の5の4・火災予防条例施行規則 第11条の8",
+      "url": "https://www.reiki.metro.tokyo.lg.jp/",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/setagaya_rules.md §5",
+      "citation": "東京都火災予防条例施行規則 第11条の8"
+    },
+    "places": [
+      {"place": "habitable_room", "article": "規則第11条の8第2号", "kind": "光電式"},
+      {"place": "kitchen", "article": "規則第11条の8第2号", "kind": "光電式", "alt_kind": "定温式",
+       "alt_note": "台所は光電式か定温式（規則第11条の8第4号）"},
+      {"place": "stair_top", "article": "規則第11条の8第3号ハ", "kind": "光電式"},
+      {"place": "stair_bottom_two_below_top", "article": "規則第11条の8第3号ハ", "kind": "光電式"}
+    ],
+    "position": {"wall_below_ceiling_m": [0.15, 0.5]},
+    "guidance": {
+      "source": {"title": "東京消防庁「住宅用火災警報器はどこに付けるの？」", "url": "https://www.tfd.metro.tokyo.lg.jp/lfe/kasai/jyuukeiki/p1_3.html", "checked_on": "2026-12-02"},
+      "ceiling_from_wall_or_beam_m": 0.6,
+      "from_air_outlet_m": 1.5,
+      "note": "解説の値。条例・規則の本文の値ではない"
+    },
+    "note": "各居室・台所・階段に設ける（規則第11条の8第2号）。寝室でない居室（居間など）も要る。壁に付けて、その室が 30㎡を超える時は煙式（同第3号ロ：ここでは見ていない）。スプリンクラー設備・自動火災報知設備などの有効範囲は付けなくてよい（条例第55条の5の4第2項）"
+  }
+}

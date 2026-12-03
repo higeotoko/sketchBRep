@@ -30,8 +30,8 @@
 
 namespace sbr::doc {
 
-std::string fireSpreadYokohama() {
-  const Region* r = regionById("jp-14100");
+std::string fireSpreadHandling(const Document& document) {
+  const Region* r = regionOf(document);
   return r ? r->fireSpreadSource.url : std::string();
 }
 

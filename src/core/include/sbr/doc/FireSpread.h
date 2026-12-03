@@ -5,8 +5,8 @@
 namespace sbr::doc {
 
 inline constexpr const char* kFireSpreadLaw = "https://laws.e-gov.go.jp/document?lawid=325AC0000000201";
-// docs/389: 横浜市's own handling (region data, assets/regions/jp-14100.json); empty when the data has none.
-std::string fireSpreadYokohama();
+// docs/389・docs/lanes/region-layers.md: the site's region's own handling (region data); empty when it has none.
+std::string fireSpreadHandling(const Document& document);
 
 struct FireSpreadConditions {
   std::vector<std::size_t> neighbors;  // perimeter edges in the order of the confirmed outline
