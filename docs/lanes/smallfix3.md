@@ -28,7 +28,20 @@
    - 段階8「布基礎計画」の行・基礎の画面の数量に「防湿コンクリート」。プレビューの注意に「下の砕石・防湿フィルム・地盤面との高さは確認していない」。
    - **直感的に**：基礎の画面（布基礎）に「防湿コンクリート（土間）の厚さ mm」（0 で作らない。ツールチップに「鋼製束はこの上に立つ」）。べた基礎では隠れる。
      開き直すと入れた厚さが出る。0 に戻すと土間を消す（同じ計画のまま）。
-5. **docs/374 にレーンのビルドで例題を流す手順**（見つけた事 11）：下の「確かめ」の通り、docs/374 の `SBR_AI_BRIDGE_NAME` の手順だけでは足りなかった。
+5. **併用の壁は壁に 2 つの仕様**（オーナーの決定 docs/406 その 3 の 5「壁の倍率の表は、一般的な書き方にしてほしい」。まとめ役から足された項目）：
+   - 前：筋かいと面材の併用の壁は、壁倍率の表の 1 項目（`combined {brace, other}`）で表していた。
+   - 今：表は単体の項目のまま（筋かい 45×90 たすき・構造用合板 など）。壁の行に `spec`（1 つ目）と **`spec2`（2 つ目）** を持つ（告示1100号 第三の書き方）。
+     - 筋かいの仕様 1 つと面材等の仕様 1 つ（順は問わない）。筋かい 2 つ・表の併用の項目を 2 つ目に・同じ仕様 2 回・準耐力壁等に付ける、は未評価か断る（理由を出す）。
+     - 倍率：筋かいの分（高さ 3.2 m 超の低減は筋かいだけ）＋面材等の分、7 を超える時は 7。N値には実態の値（`brace_ratio`・`other_ratio`、7 で切らない。国住指第147号）。
+       N値の表の道（告示1460号 表一・表二）では、筋かいの方の仕様で軸組を決める（前の combined と同じ）。
+     - 報告：壁の `spec` は `"spec+spec2"`、`specs` に 2 つ。報告の `table_snapshot` にだけその組の項目（名前「筋かい ＋ 面材」、倍率は和で 7 まで、`combined`）を足すので、
+       壁記号・耐力壁仕様一覧・耐力壁の一覧・存在壁量の算定・耐力壁図は 1 つの仕様として読む。入力の表は単体の項目のまま。
+     - 前の形（表の `combined` の項目）も今までどおり読む（互換）。新しく作る時は 2 つの仕様の形。
+   - **直感的に**：木造 › 木造の壁量... の耐力壁の行に「併用の仕様（2つ目）」の欄（行の右端、初めは「（なし）」。見出しのツールチップに倍率の足し方）。
+     選ぶと「仕様確認」が外れる（1 つ目の仕様を変えた時と同じ）。表の併用の項目は 2 つ目の候補に出さない。ヘルプ 05_architecture.md に入れ方。
+   - AI：`set_wall_calculation` の説明に `spec2`。`column_n_values` の注記の入れ方も新しい形に。
+   - 例題 E・F・G に併用の壁は無い（どれも筋かいだけ）ので、例題の結果は変わらない（E の壁量の計算の仕様：たすき 15・片掛け 6）。
+6. **docs/374 にレーンのビルドで例題を流す手順**（見つけた事 11）：下の「確かめ」の通り、docs/374 の `SBR_AI_BRIDGE_NAME` の手順だけでは足りなかった。
 
 ### 例題の入力（人と同じ操作。台本と MCP）
 
@@ -49,6 +62,9 @@
 
 - `RegionLayers.HeightDistrictCommandsHaveRegionNeutralNames`（新）：両方の名前が一覧にあり、新しい名前の説明が前の名前に触れて、前の名前の説明が新しい名前を指す、どちらも読むだけ。
   世田谷区の試算のテストを新しい名前にし、前の名前でも同じ答えを確かめた。
+- `SmallRules.WallOfTwoSpecificationsAddsTheBracePartAndTheBoardPart`（新）：面材 5.0 ＋ たすき 4.0 を 3.3 m の壁に 2 つの仕様で：倍率 7、brace_ratio 4.0×αh、
+  other_ratio 5.0、N値の壁の倍率 4.0×αh＋5.0（表の combined の項目と同じ数）。報告の spec・specs・組の項目の名前、入力の表は単体のまま、壁記号。たすき＋合板 2.7 m で 6.5。
+  筋かい 2 つは未評価（理由）、同じ仕様 2 回は断る。
 - `FoundationMat.StripDampProofSlabFillsInsideTheStemsAndCarriesAFloorPost`（新）：土間の体積 2.85×1.85×0.06、高さ −200〜−140、床束が土間の上で detected、
   null で消すと同じ計画で土間が無くなる、べた基礎には付けられない、立上り高さ以上は断る。
 - コア全件（main の取り込み前）：1160 本（パス 1152、スキップ 8、失敗 0）。取り込み後（e22b68a 以降）：1188 本（パス 1180、スキップ 8、失敗 0）。
@@ -58,6 +74,9 @@
 - `foundationDialogCreatesAndRegeneratesPlan`（開き直した画面で土間の欄が出て 0、60 を入れて保存に `damp_proof_thickness` と土間の部材）、
   `foundationMatDialogMakesSlabAndPassage`（べた基礎で土間の欄が隠れ、布基礎に切り替えると出る）、`foundationPreviewApplyRejectAndStaleRevision`、
   `foundationSupportsSelectActualPartsAndInvalidate`：4 本パス。
+- `wallQuantityInputsComparisonSaveAndStaleModel`（足した）：壁の表が 13 列、2 つ目の仕様の欄が「（なし）」で始まり、構造用合板を選ぶと仕様確認が外れ、
+  確認し直すと spec2 が入って 筋かい 2.0＋合板 2.5 = 4.5、spec は「brace_45x90+plywood_n50_150」、「（なし）」に戻すと spec2 が消える。
+  ほかに壁量の画面のテスト（leanToLoad・structureInputs・jointProducts ほか）を流してパス。
 
 ### CLI（実機の Windows で）
 
@@ -102,6 +121,8 @@
 
 ## 残り
 
+0. 併用の壁の 2 つ目：面材と面材（両面に違う面材など）は、今は断る（筋かい 1 つ＋面材等 1 つだけ）。告示1100号 第三は面材どうしの併用も足すので、要れば広げる。
+
 1. 上の 1（大引の端の束）・4（令22条）・5（断面詳細図）。
 2. 土間床等の「土間の高さ」（玄関・浴室の室のプロパティ「床の高さ（FL から）」）：E・F・G の外皮の入力表に残る未入力。例題の入力の足し（仕様基準の例題では行に出ない）。
 3. 基礎の画面の土間の欄の実機の確認。
@@ -109,6 +130,8 @@
 
 ## マージの注意
 
+- `ConstructionWall.cpp`：壁の項目に `spec2`、評価の所（2 つの仕様の倍率）、報告の `table_snapshot` に組の項目（`withCombinedEntries`）。
+  `ConstructionNValue.cpp`：筋かいかどうかを 2 つ目からも見る。`WallQuantityDialog.cpp`：壁の表に 13 列目（ほかのレーンが列を足す時は後ろに）。
 - `CommandApi.cpp`：命令の表を `withRegionNeutralNames({...})` で包んだ（表の初めと終わりの 2 行）。ほかのレーンが表に命令を足すのはそのまま中に。
   `generate_foundation` の説明、builtinEffect の読む一覧に 2 つ。
 - `ConstructionFoundation.cpp`：布基礎の許す項目に `damp_proof_thickness`、`dampProofSlab`、作る所。`FoundationSupports.cpp` のコンクリートの種類、`Schedules.cpp` の数量の名前、

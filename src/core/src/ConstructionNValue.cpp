@@ -189,7 +189,12 @@ Result<std::string> columnNValues(const doc::Document& d) {
     const json tableEntries = in.at("table_snapshot").is_object() ? in.at("table_snapshot").value("entries", json::object()) : json::object();
     for (const auto& w : in.value("walls", json::array())) {
       if (w.contains("height_mm") && w.at("height_mm").is_number()) heights[w.at("id")] = w.at("height_mm").get<double>();
-      const std::string spec = w.value("spec", std::string());
+      std::string spec = w.value("spec", std::string());
+      // docs/lanes/smallfix3.md: a wall of 筋かい and 面材等 together (spec + spec2) is a braced wall; the 筋かい's entry tells
+      // its frame (the 面材等's part comes in through other_ratio).
+      if (const std::string second = w.value("spec2", std::string());
+          !second.empty() && tableEntries.contains(second) && tableEntries.at(second).value("brace", false))
+        spec = second;
       braced[w.at("id")] = tableEntries.contains(spec) && tableEntries.at(spec).value("brace", false);
       if (tableEntries.contains(spec)) {
         const json& e = tableEntries.at(spec);
@@ -654,12 +659,11 @@ Result<std::string> columnNValues(const doc::Document& d) {
     out["notes"] = {"一つの柱で X・Y 両方向の N値を求め、大きい方で接合方法を選ぶ（マニュアル図3-19）。",
                     "壁倍率は壁量の計算の仕様の倍率で、筋かいには高さによる低減（αh）を掛けた後の値（国交省「必要な壁量等の基準に関する"
                     "補足資料」：N値計算法等においても低減後の壁倍率）。準耐力壁等は倍率 1.5 以下を 0 とする（同 p.101 ※）。",
-                    "面材と筋かいの併用の壁（壁量の計算の表の combined）は、筋かいの差に補正値を足し、面材の差を足して A とした（告示1460号・"
+                    "面材と筋かいの併用の壁（壁に 2 つの仕様、または表の combined）は、筋かいの差に補正値を足し、面材の差を足して A とした（告示1460号・"
                     "審査マニュアルに併用の一文は無い。金物製造者の技術資料の計算例と同じ形）。倍率は 7 を超えても実態の値（国住指第147号）。"
                     "筋かいの倍率が柱の両側で同じ時は、面材の差の向きを決められないので、大きい方（|補正値|＋|面材の差|）。",
-                    "併用の壁の入れ方：木造 › 木造の壁量... の「出典付きの係数表JSONを読み込む...」で、項目に brace: true と "
-                    "combined {brace: 筋かいの倍率, other: 面材の倍率}（ratio はその和、7 を超える時は 7）を持つ表を読み込み、壁にその仕様を選ぶ"
-                    "（AI は set_wall_calculation の table_snapshot）。",
+                    "併用の壁の入れ方：木造 › 木造の壁量... の耐力壁の行で、「仕様」に筋かい（または面材）、「併用の仕様（2つ目）」に面材"
+                    "（または筋かい）を選ぶ（AI は set_wall_calculation の壁の spec と spec2）。前の形（表の項目の combined）も読める。",
                     "H は壁量の計算の壁の横架材の上端間の高さ（3.2 m 以下は 2.7 m）。",
                     "出隅は各階の壁で囲まれた範囲から判定（柱のまわり4方向のうち内側が1方向だけの柱。L字などの平面も）。壁で囲まれていない所は壁量の計算の平面の範囲（長方形）の角。",
                     "金物の製品は選んでいない。告示1460号 表三の接合方法と同等以上の金物（Zマーク金物・同等認定金物等）を使う。"};

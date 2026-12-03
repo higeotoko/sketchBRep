@@ -46,6 +46,8 @@ struct SmallRules : testing::Test {
     t["source"]["name"] = "計算テストの独自表（実の資料ではない）";
     t["entries"]["combo"] = {{"name", "筋かい45×90たすき掛け＋構造用合板両面"}, {"ratio", 7.0}, {"brace", true},
                              {"combined", {{"brace", 4.0}, {"other", 5.0}}}, {"conditions", "計算テスト"}};
+    // docs/lanes/smallfix3.md: a single 面材 entry of 5.0, to put with a 筋かい on one wall (spec + spec2).
+    t["entries"]["board5"] = {{"name", "面材（計算テスト 5.0）"}, {"ratio", 5.0}, {"brace", false}, {"conditions", "計算テスト"}};
     return t;
   }
   json nValues(const json& walls) { return nValuesOf(modeler, walls); }
@@ -130,6 +132,60 @@ TEST_F(SmallRules, CombinedWallIsNotCappedForTheNValueAndReducesItsBraceOnly) {
   bad["entries"]["combo"]["ratio"] = 6.0;
   const json in{{"height_m", 6}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", "x"},
                 {"floors", {floor("1", 60), floor("2", 30)}}, {"walls", json::array()}, {"table_snapshot", bad}};
+  EXPECT_FALSE(modeler.setWallCalculation(in.dump()));
+}
+
+// docs/lanes/smallfix3.md (docs/406 その 3 の 5): the same wall written as the notice writes it: the table's single entries
+// (たすき掛け 4.0 and a 面材 5.0) on the wall as 'spec' and 'spec2'. The same numbers as the table's combined entry: 7 at most
+// with αh on the 筋かい only, the N value not capped; the report names the pair and its symbol reads it as one specification.
+TEST_F(SmallRules, WallOfTwoSpecificationsAddsTheBracePartAndTheBoardPart) {
+  {
+    const auto made = modeler.generateFrame(
+        json{{"inputs", {{"x_bays", 4}, {"y_bays", 2},
+                         {"braces", json::array({{{"storey", 2}, {"from", {1, 0}}, {"to", {2, 0}}},
+                                                 {{"storey", 2}, {"from", {2, 0}}, {"to", {1, 0}}}})}}}}.dump());
+    ASSERT_TRUE(made) << made.error();
+  }
+  const double factor = std::min(1.0, 3.5 * 910 / 3300.0);
+  json two = wall("c", "board5", 910, 1820, 3300);  // the 面材 first: the order does not matter
+  two["spec2"] = "brace_cross_45x90";
+  const json r = nValues(json::array({two}));
+  const json report = json::parse(*construction::checkWallQuantity(modeler.document()));
+  const json& w = report["walls"][0];
+  EXPECT_EQ(w["status"], "evaluated") << w.dump();
+  EXPECT_NEAR(w["ratio"].get<double>(), 7.0, 1e-9) << w.dump();
+  EXPECT_NEAR(w["brace_ratio"].get<double>(), 4.0 * factor, 1e-9);
+  EXPECT_NEAR(w["other_ratio"].get<double>(), 5.0, 1e-9);
+  EXPECT_EQ(w["spec"], "board5+brace_cross_45x90");
+  EXPECT_EQ(w["specs"], json::array({"board5", "brace_cross_45x90"}));
+  const json& entry = report["table_snapshot"]["entries"]["board5+brace_cross_45x90"];
+  EXPECT_EQ(entry["name"], "面材（計算テスト 5.0） ＋ 木製筋かい45×90以上・たすき掛け") << entry.dump();
+  EXPECT_NEAR(entry["ratio"].get<double>(), 7.0, 1e-9);
+  // The inputs' table keeps its single entries.
+  EXPECT_FALSE(json::parse(modeler.document().settings().wallCalculation)["table_snapshot"]["entries"].contains("board5+brace_cross_45x90"));
+  EXPECT_EQ(construction::wallSymbols(report.dump()).count("board5+brace_cross_45x90"), 1u);
+  const json x = column(r, 1820)["directions"]["X"];
+  EXPECT_EQ(x["brace_left"], "たすき掛け") << x.dump();
+  EXPECT_NEAR(x["wall_left"].get<double>(), 4.0 * factor + 5.0, 1e-9) << x.dump();
+  EXPECT_NEAR(x["A1"].get<double>(), 4.0 * factor + 5.0, 1e-9);
+
+  // Under 7: たすき掛け 4.0 + 構造用合板 2.5 = 6.5 at 2.7 m (no reduction).
+  json lower = wall("d", "brace_cross_45x90", 910, 1820);
+  lower["spec2"] = "plywood_n50_150";
+  nValues(json::array({lower}));
+  EXPECT_NEAR(json::parse(*construction::checkWallQuantity(modeler.document()))["walls"][0]["ratio"].get<double>(), 6.5, 1e-9);
+
+  // Two 筋かい, or the table's combined entry as the second: not evaluated, said why. The same twice, or with a 準耐力壁等: refused.
+  json braces = wall("e", "brace_45x90", 910, 1820);
+  braces["spec2"] = "brace_30x90";
+  nValues(json::array({braces}));
+  const json refusedWall = json::parse(*construction::checkWallQuantity(modeler.document()))["walls"][0];
+  EXPECT_EQ(refusedWall["status"], "not_evaluated");
+  EXPECT_NE(refusedWall["reasons"].dump().find("筋かいの仕様 1 つと面材等の仕様 1 つ"), std::string::npos) << refusedWall.dump();
+  json same = wall("f", "brace_45x90", 910, 1820);
+  same["spec2"] = "brace_45x90";
+  const json in{{"height_m", 6}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", "x"},
+                {"floors", {floor("1", 60), floor("2", 30)}}, {"walls", json::array({same})}, {"table_snapshot", table()}};
   EXPECT_FALSE(modeler.setWallCalculation(in.dump()));
 }
 

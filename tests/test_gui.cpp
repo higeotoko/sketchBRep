@@ -14451,7 +14451,7 @@ void GuiPhase1::wallQuantityInputsComparisonSaveAndStaleModel() {
     QVERIFY(notice);
     QVERIFY(notice->toPlainText().contains("2025-04-01"));
     // A brace over 3200 high needs the post spacing (the last column); the interval length is not used.
-    QCOMPARE(rows->columnCount(), 12);  // docs/393: and the 準耐力壁等
+    QCOMPARE(rows->columnCount(), 13);  // docs/393: and the 準耐力壁等; docs/lanes/smallfix3.md: and the second specification
     rows->item(0, 7)->setText(QStringLiteral("3640"));
     dialog.refreshNow();
     report = json::parse(dialog.reportJson());
@@ -14468,6 +14468,28 @@ void GuiPhase1::wallQuantityInputsComparisonSaveAndStaleModel() {
     report = json::parse(dialog.reportJson());
     QCOMPARE(report["rows"][0]["status"].get<std::string>(), std::string("pass"));
     QVERIFY(!report["inputs"]["walls"][0].contains("bay_mm"));
+    // docs/lanes/smallfix3.md (docs/406 その 3 の 5): a wall of 筋かい and 面材 together: the second specification chosen on
+    // the row (構造用合板 2.5 with the 筋かい 2.0 → 4.5); choosing it asks to confirm the wall again; "（なし）" takes it away.
+    {
+      auto* second = qobject_cast<QComboBox*>(rows->cellWidget(0, 12));
+      QVERIFY(second);
+      QCOMPARE(second->currentData().toString(), QString());
+      QCOMPARE(second->findData(QStringLiteral("plywood_n50_150")) > 0, true);
+      second->setCurrentIndex(second->findData(QStringLiteral("plywood_n50_150")));
+      QCOMPARE(rows->item(0, 9)->checkState(), Qt::Unchecked);
+      rows->item(0, 9)->setCheckState(Qt::Checked);
+      dialog.refreshNow();
+      report = json::parse(dialog.reportJson());
+      QCOMPARE(report["inputs"]["walls"][0]["spec2"].get<std::string>(), std::string("plywood_n50_150"));
+      QCOMPARE(report["walls"][0]["status"].get<std::string>(), std::string("evaluated"));
+      QVERIFY(std::abs(report["walls"][0]["ratio"].get<double>() - 4.5) < 1e-9);
+      QCOMPARE(report["walls"][0]["spec"].get<std::string>(), std::string("brace_45x90+plywood_n50_150"));
+      second->setCurrentIndex(0);
+      rows->item(0, 9)->setCheckState(Qt::Checked);
+      dialog.refreshNow();
+      report = json::parse(dialog.reportJson());
+      QVERIFY(!report["inputs"]["walls"][0].contains("spec2"));
+    }
     auto* tabs = dialog.findChild<QTabWidget*>();
     QVERIFY(tabs);
     tabs->setCurrentIndex(1);

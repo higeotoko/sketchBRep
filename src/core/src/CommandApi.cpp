@@ -5483,9 +5483,11 @@ const std::vector<CommandDef>& commands() {
        "Alternatively wall grid+start_axes/end_axes:[xAxisId,yAxisId] follows grid edits. "
        "verified confirms full construction/connection conditions from guide; not inferred from geometry. "
        "Omitting table_snapshot selects current built-in table; null removes it; custom tables require metadata. "
-       "A custom table's entry of 面材 and 筋かい together (docs/lanes/smallrules.md) has brace:true and "
-       "combined:{brace,other} (the two parts' ratios), its ratio their sum (7 at most): the height reduction takes the "
-       "brace part only; column_n_values takes the parts as they are (not capped). "
+       "A wall of 筋かい and 面材等 together (docs/lanes/smallfix3.md, as 告示1100号 第三 writes it): the wall's 'spec' and "
+       "'spec2', one brace entry and one 面材等 entry of the table (the table's entries stay single); its ratio is the "
+       "brace part (reduced for height) plus the 面材等 part, 7 at most; the report names it 'spec+spec2' and lists both "
+       "in 'specs'; column_n_values takes the parts as they are (brace_ratio, other_ratio, not capped). The earlier form, "
+       "a custom table entry with brace:true and combined:{brace,other}, is still read. "
        "Read check_wall_quantity to see resulting report. Null inputs remain unknown, never zero.",
        SCHEMA({"type":"object","properties":{"inputs":{"type":"object"}},"required":["inputs"]}),
        [](doc::Modeler& m, const json& a) {

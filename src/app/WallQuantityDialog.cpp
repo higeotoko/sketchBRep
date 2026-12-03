@@ -291,7 +291,12 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   walls_ = new QTableWidget(this);
   walls_->setObjectName(QStringLiteral("wallDesignations"));
   setup(walls_, {tr("壁ID"), tr("階ID"), tr("方向"), tr("始X"), tr("始Y"), tr("終X"), tr("終Y"),
-                 tr("高さ mm"), tr("仕様"), tr("仕様確認"), tr("柱間隔 mm"), tr("準耐力壁等")});
+                 tr("高さ mm"), tr("仕様"), tr("仕様確認"), tr("柱間隔 mm"), tr("準耐力壁等"), tr("併用の仕様（2つ目）")});
+  // docs/lanes/smallfix3.md (docs/406 その 3 の 5): a wall of 筋かい and 面材等 together takes its second specification here.
+  walls_->horizontalHeaderItem(12)->setToolTip(
+      tr("筋かいと面材を併用する壁は、「仕様」に一方、ここにもう一方を選びます（筋かい 1 つと面材等 1 つ）。\n"
+         "倍率は筋かいの分（高さの低減は筋かいだけ）＋面材等の分で、7 を超える時は 7（告示1100号 第三）。\n"
+         "N値には 7 で切らない実態の値を使います（国住指第147号）。併用しない壁は「（なし）」のまま。"));
   walls_->horizontalHeaderItem(10)->setToolTip(
       tr("筋かいを入れた柱と柱の間隔。高さが3200mmを超える筋かいで必要（壁倍率の低減に使う）。\n"
          "空欄のままだと、その壁は未評価になります。"));
@@ -591,6 +596,26 @@ void WallQuantityDialog::addWall(const std::string& value) {
   semi->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
   if (w.contains("semi")) semi->setData(Qt::UserRole, QString::fromStdString(w.at("semi").dump()));
   walls_->setItem(r, 11, semi);
+  // docs/lanes/smallfix3.md: the second specification of a wall of 筋かい and 面材等 together ("" = none). The table's
+  // entries of the earlier form (combined) are not offered: they already hold both.
+  auto* second = new QComboBox(walls_);
+  second->setObjectName(QStringLiteral("wallSecondSpec"));
+  second->addItem(tr("（なし）"), QString());
+  if (!table.is_null())
+    for (const auto& [id, s] : table.at("entries").items()) {
+      if (s.contains("combined")) continue;
+      second->addItem(display(s.at("name")), QString::fromStdString(id));
+      second->setItemData(second->count() - 1, display(s.at("conditions")), Qt::ToolTipRole);
+    }
+  const auto secondId = w.contains("spec2") ? display(w.at("spec2")) : QString();
+  if (second->findData(secondId) < 0) second->addItem(secondId + tr("（表なし）"), secondId);
+  second->setCurrentIndex(second->findData(secondId));
+  walls_->setCellWidget(r, 12, second);
+  connect(second, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, second] {
+    for (int row = 0; row < walls_->rowCount(); ++row)
+      if (walls_->cellWidget(row, 12) == second) walls_->item(row, 9)->setCheckState(Qt::Unchecked);
+    changed();
+  });
 }
 void WallQuantityDialog::reload() {
   filling_ = true;
@@ -666,6 +691,8 @@ std::string WallQuantityDialog::inputs() const {
               {"spec", combo->currentData().toString().toStdString()},
               {"verified", walls_->item(r, 9)->checkState() == Qt::Checked}};
     if (const auto bay = numeric(cell(walls_, r, 10)); !bay.is_null()) w["bay_mm"] = bay;
+    if (const auto* second = qobject_cast<QComboBox*>(walls_->cellWidget(r, 12)); second && !second->currentData().toString().isEmpty())
+      w["spec2"] = second->currentData().toString().toStdString();  // docs/lanes/smallfix3.md
     if (const auto semi = walls_->item(r, 11) ? walls_->item(r, 11)->data(Qt::UserRole).toString() : QString(); !semi.isEmpty())
       w["semi"] = json::parse(semi.toStdString());  // docs/393
     const auto reference = walls_->item(r, 0)->data(Qt::UserRole).toString();
