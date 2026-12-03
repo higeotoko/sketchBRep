@@ -84,8 +84,16 @@ def head(short=True) -> str:
 
 
 # --- build ---------------------------------------------------------------------------
+def extra_gui_targets() -> list[str]:
+    """docs/415: the GUI test programs each lane adds (sbr_<name>_gui_tests), read from tests/CMakeLists.txt so a new
+    one is built (and so tested) without being listed here by hand."""
+    text = (CONFIG["repo"] / "tests" / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")
+    names = re.findall(r"add_executable\((sbr_\w+_gui_tests)\b", text)
+    return sorted(set(names) - {"sbr_gui_tests"})
+
+
 def build(targets: list[str]) -> int:
-    targets = targets or DEFAULT_TARGETS
+    targets = targets or DEFAULT_TARGETS + extra_gui_targets()
     script = LOGS / "build.cmd"
     dlls = ";".join(str(p) for p in CONFIG["dll_paths"])
     script.write_text(
