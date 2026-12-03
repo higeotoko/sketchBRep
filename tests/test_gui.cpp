@@ -14598,11 +14598,12 @@ void GuiPhase1::steelFloorPostProductsFromTheScreen() {
   Fixture f;
   QVERIFY(f.setUp());
   auto& m = f.window.modeler();
-  QVERIFY(m.generateFrame(R"({"inputs":{"x_bays":4,"y_bays":4}})"));
+  // docs/lanes/smallfix3.md: 6 bays, so a post is left besides the two chosen (the girders' ends have no post now).
+  QVERIFY(m.generateFrame(R"({"inputs":{"x_bays":6,"y_bays":4}})"));
   std::vector<doc::ObjectId> posts;
   for (const auto& o : m.document().objects())
     if (doc::Modeler::isSteelFloorPost(m.document(), o)) posts.push_back(o.id);
-  QVERIFY(posts.size() >= 2);
+  QVERIFY(posts.size() >= 3);
   bool seen = false;
   QTimer::singleShot(100, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
