@@ -4079,8 +4079,9 @@ Status Modeler::setInsulation(const std::vector<ObjectId>& ids, const std::strin
     if (!o) return Status::failure("Object not found");
     const auto kind = o->attributes.find("kind");
     if (kind == o->attributes.end() ||
-        (kind->second != "wall" && kind->second != "slab" && kind->second != "roof" && kind->second != "ceiling"))  // docs/236
-      return Status::failure("断熱は壁・床・屋根・天井に入れます（" + o->name + " はどれでもありません）");
+        (kind->second != "wall" && kind->second != "slab" && kind->second != "roof" && kind->second != "ceiling" &&
+         kind->second != "foundation_stem"))  // docs/236; docs/lanes/energy3.md: 基礎の立上り (基礎断熱)
+      return Status::failure("断熱は壁・床・屋根・天井・基礎の立上りに入れます（" + o->name + " はどれでもありません）");
     if (o->locked) return Status::failure("The object is locked");
     Object object = *o;
     if (material.empty()) {
@@ -4362,7 +4363,9 @@ std::vector<Modeler::DeviceInfo> Modeler::devicesIn(const Document& document) {
 const std::vector<std::pair<std::string, std::string>>& Modeler::equipmentKinds() {
   static const std::vector<std::pair<std::string, std::string>> kinds = {
       {"heating_cooling", "暖冷房設備"}, {"ventilation", "換気設備"}, {"hot_water", "給湯設備"},
-      {"lighting", "照明設備"},          {"solar", "太陽光発電設備"}, {"other", "その他の設備"}};
+      {"lighting", "照明設備"},          {"solar", "太陽光発電設備"}, {"other", "その他の設備"},
+      // docs/lanes/energy3.md: 規則第3条 表（は）の機器表の残りの 2 つ
+      {"solar_hot_water", "太陽熱給湯設備"}, {"water_saving", "節湯器具"}};
   return kinds;
 }
 
@@ -4379,6 +4382,8 @@ std::vector<Modeler::EquipmentItem> Modeler::equipmentOf(const Document& documen
     e.value = j.value("value", std::string());
     e.source = j.value("source", std::string());
     e.count = j.value("count", 1);
+    e.location = j.value("location", std::string());  // docs/lanes/energy3.md
+    e.control = j.value("control", std::string());
     out.push_back(std::move(e));
   }
   return out;
@@ -4391,15 +4396,18 @@ Status Modeler::setEquipment(const std::vector<EquipmentItem>& items) {
     const EquipmentItem& e = items[i];
     const std::string where = "設備 " + std::to_string(i + 1) + ": ";
     if (std::none_of(kinds.begin(), kinds.end(), [&](const auto& k) { return k.first == e.kind; }))
-      return Status::failure(where + "種類は heating_cooling・ventilation・hot_water・lighting・solar・other のどれかです");
+      return Status::failure(where + "種類は heating_cooling・ventilation・hot_water・lighting・solar・other・"
+                                     "solar_hot_water・water_saving のどれかです");
     if (e.name.empty()) return Status::failure(where + "名前が要ります");
-    for (const std::string* text : {&e.name, &e.model, &e.value, &e.source})
-      if (!oneLine(*text, 300)) return Status::failure(where + "名前・型番・性能値・資料は1行、100 字までです");
+    for (const std::string* text : {&e.name, &e.model, &e.value, &e.source, &e.location, &e.control})
+      if (!oneLine(*text, 300)) return Status::failure(where + "名前・型番・性能値・資料・位置・制御方法は1行、100 字までです");
     if (e.count < 1 || e.count > 999) return Status::failure(where + "台数は 1〜999 です");
     nlohmann::json j{{"kind", e.kind}, {"name", e.name}, {"count", e.count}};
     if (!e.model.empty()) j["model"] = e.model;
     if (!e.value.empty()) j["value"] = e.value;
     if (!e.source.empty()) j["source"] = e.source;
+    if (!e.location.empty()) j["location"] = e.location;  // docs/lanes/energy3.md
+    if (!e.control.empty()) j["control"] = e.control;
     all.push_back(std::move(j));
   }
   const std::string text = all.dump();

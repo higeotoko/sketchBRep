@@ -5,6 +5,7 @@
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
+#include "sbr/doc/EnergyDocuments.h"  // docs/lanes/energy3.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
@@ -3223,7 +3224,8 @@ const std::vector<CommandDef>& commands() {
          return json::object();
        }},
       {"set_insulation",
-       "docs/210: the insulation of walls, slabs and roofs 'ids': 'material' (\"\" takes it away), 'thickness_mm', "
+       "docs/210: the insulation of walls, slabs, roofs and (docs/lanes/energy3.md) foundation stems (基礎壁) 'ids': "
+       "'material' (\"\" takes it away), 'thickness_mm', "
        "'conductivity' (λ, W/(m·K)) and / or 'resistance' (R, m²·K/W), 'placement' (fill 充填 / outside 外張り / inside), "
        "'source' (catalogue, specification). Ceilings: 'position' ceiling (天井断熱, a layer on the board) or beam_top (桁上断熱, "
        "on the 桁: 外張断熱, placement outside). One undo step. Not compared with any standard.",
@@ -3780,11 +3782,14 @@ const std::vector<CommandDef>& commands() {
        "separator_zero / none: not part of the envelope) and 'method' (工法・断熱の位置: wall pillar; floor floor_beam_joist, "
        "sleeper_joist, sleeper_between, rigid, flush_joist; ceiling beam; roof rafter; any part outside 外張断熱 or other); for "
        "an opening, the wall's id with 'index' (1-based) and 'frame' (wood_resin / composite / metal); for a room "
-       "'earth_floor' (yes / no: 土間床等). \"\" puts a value back to the guess. The insulation itself is set_insulation, the "
+       "'earth_floor' (yes / no: 土間床等); docs/lanes/energy3.md: for a foundation's stem (envelope_inputs.foundation.stem) "
+       "'foundation' (whole 基礎断熱: the lowest floor is inside and its rooms are earth floors / earth 土間床等の所だけ). "
+       "\"\" puts a value back to the guess. The insulation itself is set_insulation (a stem's too: the 基礎壁), the "
        "openings' U and η set_opening_performance, the rooms' kinds set_room_finish kind. Read back with envelope_inputs.",
        SCHEMA({"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
                    "id": {"type": "string"}, "index": {"type": "integer"}, "adjacent": {"type": "string"},
-                   "method": {"type": "string"}, "frame": {"type": "string"}, "earth_floor": {"type": "string"}},
+                   "method": {"type": "string"}, "frame": {"type": "string"}, "earth_floor": {"type": "string"},
+                   "foundation": {"type": "string"}},
                    "required": ["id"]}}},
                "required": ["items"]}),
        [](doc::Modeler& m, const json& a) {
@@ -4361,6 +4366,22 @@ const std::vector<CommandDef>& commands() {
          if (study.zonesUnused) out["zones_unused"] = true;
          return out;
        }},
+      {"energy_document_review",  // docs/lanes/energy3.md (A3-2 段4)
+       "Read only (A3-2 段4): the 省エネ適判's documents (建築物省エネ法施行規則 第3条第1項の表 （い）項, and （は）項 機器表 for a "
+       "dwelling) held up against the drawing set made now and the model. 'rows' [{group, document 図書, matter 明示すべき事項 "
+       "(the rule's words), state (shown 明示あり / missing 抜け / check 要確認 / outside アプリ外 / if_used 該当時), state_label, "
+       "where (sheets, or the 機器表's 位置 under 第3条第2項), fix (what to give, in words), screen, command (the command "
+       "that gives it), targets}], counts shown / missing / to_check, 'required' (false for 仕様基準: no 適判, 規則第2条第1号イ). "
+       "Names and inputs matched only: the 判定機関 decides. Nothing is sent anywhere.",
+       SCHEMA({"type": "object", "properties": {"scale": {"type": "number"}}}),
+       [](doc::Modeler& m, const json& a) {
+         doc::DrawingSetSpec setSpec;
+         setSpec.scale = numberOr(a, "scale", 100.0);
+         const auto set = doc::drawingSet(m.document(), setSpec);
+         json out = json::parse(doc::energyDocumentReviewJson(doc::energyDocumentReview(m.document(), set ? &*set : nullptr)));
+         if (!set) out["drawing_set_error"] = set.error();
+         return out;
+       }},
       {"permit_intake_review",
        "docs/286: the Yokohama intake forms held up against the model. 'rows': each 図書の種類 of 様式1-2 "
        "(意匠・設備受付チェックシート, section 4) and 様式2 (構造受付チェックシート, table 2/3) with form, group "
@@ -4448,11 +4469,16 @@ const std::vector<CommandDef>& commands() {
        "replaced; [] takes all away): 'items' [{kind: heating_cooling | ventilation | hot_water | lighting | solar | "
        "other, name (required), model, value (性能値 as the catalogue writes it, e.g. \"エネルギー消費効率区分（い）\", "
        "\"JIS効率 3.8\"), count (default 1), source}]. Only what the person said: never guess a maker, model or value. "
-       "One undo step. list_equipment reads them; drawn as the 機器表 on the insulation sheets.",
+       "One undo step. list_equipment reads them; drawn as the 機器表 on the insulation sheets. docs/lanes/energy3.md "
+       "(規則第3条 表（は）, 省エネ適判の機器表): 'location' 位置 (e.g. \"LDK 壁付け\", \"屋外 北側\") and 'control' 制御方法 "
+       "(e.g. \"リモコン（温度・時間）\", \"人感センサー\", \"24時間連続運転\"); kinds solar_hot_water 太陽熱給湯 and "
+       "water_saving 節湯器具 (種別・位置・数). energy_document_review shows what the 適判 documents still lack.",
        SCHEMA({"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
-                   "kind": {"enum": ["heating_cooling", "ventilation", "hot_water", "lighting", "solar", "other"]},
+                   "kind": {"enum": ["heating_cooling", "ventilation", "hot_water", "lighting", "solar", "other",
+                                     "solar_hot_water", "water_saving"]},
                    "name": {"type": "string"}, "model": {"type": "string"}, "value": {"type": "string"},
-                   "count": {"type": "integer"}, "source": {"type": "string"}}, "required": ["kind", "name"]}}},
+                   "count": {"type": "integer"}, "source": {"type": "string"}, "location": {"type": "string"},
+                   "control": {"type": "string"}}, "required": ["kind", "name"]}}},
                "required": ["items"]}),
        [](doc::Modeler& m, const json& a) {
          std::vector<doc::Modeler::EquipmentItem> items;
@@ -4464,6 +4490,8 @@ const std::vector<CommandDef>& commands() {
            e.value = j.value("value", std::string());
            e.source = j.value("source", std::string());
            e.count = j.value("count", 1);
+           e.location = j.value("location", std::string());  // docs/lanes/energy3.md
+           e.control = j.value("control", std::string());
            items.push_back(std::move(e));
          }
          must(m.setEquipment(items));
@@ -4532,7 +4560,7 @@ const std::vector<CommandDef>& commands() {
            for (const auto& [key, text] : doc::Modeler::equipmentKinds())
              if (key == e.kind) label = text;
            out.push_back({{"kind", e.kind}, {"label", label}, {"name", e.name}, {"model", e.model}, {"value", e.value},
-                          {"count", e.count}, {"source", e.source}});
+                          {"count", e.count}, {"source", e.source}, {"location", e.location}, {"control", e.control}});
          }
          return json{{"items", std::move(out)}};
        }},
@@ -6783,7 +6811,8 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
       "road_zones", "shadow_regulation",  // docs/lanes/height2.md
-      "envelope_performance"};  // docs/lanes/energy2b.md
+      "envelope_performance",  // docs/lanes/energy2b.md
+      "energy_document_review"};  // docs/lanes/energy3.md
   if (reads.count(name)) return E::Read;
   if (isFileCommand(name)) return E::ExternalIo;
   return E::ModelWrite;

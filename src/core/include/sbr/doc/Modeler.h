@@ -295,6 +295,8 @@ class Modeler {
   struct EquipmentItem {
     std::string kind, name, model, value, source;
     int count = 1;
+    // docs/lanes/energy3.md (規則第3条 表（は） 機器表): where it is (位置) and how it is controlled (制御方法), as given.
+    std::string location, control;
   };
   static const std::vector<std::pair<std::string, std::string>>& equipmentKinds();  // key, label
   // docs/334: the devices a plan shows where they are (規則第1条の3 表1 の平面図: 給気機・給気口、排気機・排気口の

@@ -336,7 +336,9 @@ TEST_F(EnvelopeModel, FromTheModelToTheStageNineRowAndTheTable) {
     ASSERT_TRUE(r["heat_evaluated"].get<bool>()) << r.dump();
     if (r["part"] == "earth_floor") {
       EXPECT_DOUBLE_EQ(r["psi"].get<double>(), 0.99);  // 320 mm over GL: 表13
-      q += r["perimeter_m"].get<double>() * 0.99;
+      // docs/lanes/energy3.md: the outer sides H 1.0, the side to the LDK's 床裏 its own row with H 0.7
+      EXPECT_DOUBLE_EQ(r["h"].get<double>(), r["adjacent"] == "outside" ? 1.0 : 0.7);
+      q += r["perimeter_m"].get<double>() * 0.99 * r["h"].get<double>();
     } else {
       q += r["area_m2"].get<double>() * r["u"].get<double>() * r["h"].get<double>();
     }

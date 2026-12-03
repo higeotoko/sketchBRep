@@ -96,6 +96,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showPermitSubmission();
   void showEnergyRouteDialog();
   void showEquipmentDialog();  // docs/226
+  // docs/lanes/energy3.md (A3-2 段4): the 省エネ適判's documents (規則第3条) held up against the drawing set; a row's
+  // double click opens the screen that takes in what it lacks.
+  void showEnergyDocumentReview();
   void showVicinityMapDialog();  // docs/233
   void showInsulationDialog();
   void showOpeningPerformanceDialog(const doc::ObjectId& host, int index);
