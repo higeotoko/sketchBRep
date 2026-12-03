@@ -98,6 +98,9 @@ struct RoomRow {
   bool kindGiven = false;
   std::string ratioPart;                   // docs/162: a code of floorRatioParts(), or empty
   std::string daylightKind;  // docs/203: dwelling / other / none / empty (Modeler::setRoomDaylight)
+  // A3-5 (docs/lanes/intake.md): given by the person (Modeler::setRoomDaylight); else daylightKind is guessed from the
+  // room's kind and the outline's main use (guessDaylightKind), empty when it cannot be.
+  bool daylightKindGiven = false;
   std::string ventilation;   // window / equipment / empty
   ObjectId joinedWith;       // docs/211: the room it is one with (法 28 条 4 項), or empty
   double fanM3h = 0.0;       // docs/211: effective airflow of its mechanical ventilation (m3/h), 0: not given
@@ -117,10 +120,19 @@ struct RoomSchedule {
   int notCounted = 0;
 };
 RoomSchedule roomSchedule(const Document& document);
+// A3-5 (docs/lanes/intake.md): the daylight kind (法28条) guessed from a room's kind (roomKinds()) and the building's
+// main use: a room that is not a 居室 (浴室・洗面所・便所・玄関・廊下・収納・その他の室) "none"; a 居室 (居間・寝室・台所・その他の
+// 居室) of a dwelling (主要用途が住宅・長屋: dwellingUseKind) "dwelling"; else "" (the person chooses).
+std::string guessDaylightKind(const std::string& roomKind, const std::string& mainUse);
+// The words for the guess on the room's properties: 「室の種類から：住宅の居室」 ("" when there is none).
+std::string daylightKindGuessText(const std::string& guess);
 
 struct RoomOpeningInput {
   RoomRow room;
   std::vector<std::size_t> openingIndices;  // in RoomOpeningInputs::openings; provisional geometry match
+  // docs/lanes/permit-gaps.md: openings of the room that face no outside air (in an inner wall: a door to the next
+  // room or the hall). Not candidates for 法 28 条 (rooms joined by fusuma stay one through joined_with).
+  std::vector<std::size_t> innerIndices;
   // docs/203: from the candidates and what was given for them. Areas in mm2.
   double daylightArea = 0.0;      // Σ width × height × daylight factor
   int factorsMissing = 0;         // candidates with no daylight factor given
@@ -398,6 +410,18 @@ Result<std::vector<NorthHeightPartRow>> compareNorthHeight(
     const std::vector<ObjectId>& ids, double groundZMm, double baseHeightMm);
 // Stage 10 (立面・断面, docs/201): the level GL, the model's highest point above it (not the legal
 // height), where sections are cut, the elevations' orientation, and what is not checked.
+// docs/lanes/height2.md (令132条・令134条): the figures of a road of a site on two or more (`road` 0 the first road,
+// whose datum and setback are HeightLimitStudy::road's; 1.. SiteBoundary::otherRoads in order). `roadZMm`: the road's
+// centre as adopted (令135条の2), model Z (none: the first road's); `parkMm`: a park / water across it (令134条).
+struct HeightStudyRoad {
+  std::size_t road = 0;
+  std::optional<double> roadZMm;
+  double setbackMm = 0;
+  double parkMm = 0;
+  bool operator==(const HeightStudyRoad& o) const {
+    return road == o.road && roadZMm == o.roadZMm && setbackMm == o.setbackMm && parkMm == o.parkMm;
+  }
+};
 struct HeightLimitStudy {
   struct Road {
     double edgeHeightMm, slope;
@@ -413,6 +437,8 @@ struct HeightLimitStudy {
   std::optional<double> northRiseMm;
   bool district = false;
   bool singleNorthRoadConfirmed = false;
+  std::vector<HeightStudyRoad> roads;  // docs/lanes/height2.md
+  bool park134 = false;                // 令134条2項 used (an option of the designer's)
 };
 
 enum class HeightLimitSource { Road, Neighbor, North, District, Count };
@@ -421,6 +447,9 @@ struct HeightLimitPreview {
   TopoDS_Shape unconfirmed;
   double unconfirmedAreaMm2 = 0;
   double noLimitAreaMm2 = 0;
+  // docs/lanes/height2.md: on a site with two or more roads, the zones of 令132条 (faces on the site, one per zone).
+  std::vector<TopoDS_Shape> roadZones;
+  std::vector<std::string> roadZoneNames;
 };
 Result<HeightLimitPreview> heightLimitPreview(const Document& document, const HeightLimitStudy& study);
 // docs/317: the study's road slant as the drawings take it (empty when the study has no road).

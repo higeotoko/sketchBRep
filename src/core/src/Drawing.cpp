@@ -15,6 +15,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/SiteDrainage.h"
+#include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
@@ -995,6 +996,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   View view;
   view.spec = spec;
   const bool sitePlan = spec.kind == ViewKind::SitePlan;
+  std::vector<std::pair<Item, std::vector<gp_Pnt2d>>> zoneLabels;  // docs/lanes/height2.md: placed at the end, where clear
   if ((spec.kind == ViewKind::Plan || sitePlan) && document.settings().siteNorth) {
     const double angle = std::remainder(document.settings().siteNorth->angle, 360.0) * std::acos(-1.0) / 180.0;
     const gp_Vec worldNorth(std::sin(angle), std::cos(angle), 0);
@@ -1154,6 +1156,39 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       view.calculationNotes.push_back("道路側境界を再指定してください（境界の辺が変わりました）");
     } else if (roads.empty()) {
       view.calculationNotes.push_back("道路側境界・道路情報は未入力");
+    }
+    // docs/lanes/height2.md: the zones of 令132条 on a site with two or more roads (the stored height study's): the
+    // lines they are cut by and each zone's name; its roads and widths in the notes. Not on the 地盤面算出表 (the same
+    // view under its own title, its own lines added after).
+    if (const auto zoning = spec.title != "地盤面算出表" ? doc::savedRoadZoning(document) : std::nullopt) {
+      for (const auto& l : zoning->lines) view.items.push_back(line(Pen::HeightLimit, proj.uv(l[0]), proj.uv(l[1])));
+      for (const auto& a : zoning->areas) {
+        Item t;
+        t.kind = Item::Kind::Text;
+        t.pen = Pen::Text;
+        t.text = a.name;
+        t.height = 2.5;
+        t.hAlign = 1;
+        t.vAlign = 1;
+        // Where to try it: the zone's middle, then spots inside its pieces (clear of the building, at the end).
+        std::vector<gp_Pnt2d> spots{proj.uv(a.label)};
+        for (const auto& plan : a.plans) {
+          double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+          for (const auto& p : plan) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+          for (const double fv : {0.5, 0.3, 0.7, 0.15, 0.85})
+            for (const double fu : {0.5, 0.3, 0.7, 0.15, 0.85}) {
+              const double x = x0 + fu * (x1 - x0), y = y0 + fv * (y1 - y0);
+              bool in = false;
+              for (std::size_t i = 0, j = plan.size() - 1; i < plan.size(); j = i++)
+                if ((plan[i].Y() > y) != (plan[j].Y() > y) &&
+                    x < (plan[j].X() - plan[i].X()) * (y - plan[i].Y()) / (plan[j].Y() - plan[i].Y()) + plan[i].X())
+                  in = !in;
+              if (in) spots.push_back(proj.uv(gp_Pnt(x, y, plan.front().Z())));
+            }
+        }
+        zoneLabels.push_back({std::move(t), std::move(spots)});
+        view.calculationNotes.push_back("道路斜線の" + a.name + "：" + a.uses);
+      }
     }
     // docs/369 (A8-4): the drainage (basins, pipes and the way the water goes, the public sewer) and the retaining walls,
     // as given (set_site_drainage): 規則第1条の3 表一 配置図 and 表五（三）.
@@ -3404,6 +3439,31 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         if (chosen) break;
       }
       label.points = {chosen ? *chosen : gp_Pnt2d((r.u0 + r.u1) / 2, r.v1 - 0.12 * d)};
+      probe.items.push_back(label);
+      view.items.push_back(label);
+    }
+  }
+  // docs/lanes/height2.md: the zones' names (令132条) on the first spot the sheet check finds clear.
+  if (!zoneLabels.empty()) {
+    Sheet probe;
+    probe.scale = spec.paperScale > 0 ? spec.paperScale : 100.0;
+    probe.paperWidth = probe.paperHeight = 1e12;
+    probe.items = view.items;
+    for (auto& [label, spots] : zoneLabels) {
+      std::optional<gp_Pnt2d> chosen;
+      for (const gp_Pnt2d& at : spots) {
+        label.points = {at};
+        probe.items.push_back(label);
+        bool clear = true;
+        for (const SheetFinding& f : checkSheet(probe, 100000))
+          if ((f.kind == "line_through_text" || f.kind == "text_on_text") && (f.text == label.text || f.other == label.text)) clear = false;
+        probe.items.pop_back();
+        if (clear) {
+          chosen = at;
+          break;
+        }
+      }
+      label.points = {chosen ? *chosen : spots.front()};
       probe.items.push_back(label);
       view.items.push_back(label);
     }

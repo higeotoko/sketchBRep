@@ -123,6 +123,44 @@ TEST_F(QuarterBalance, LeanToSidePartsTakeTheSingleStoreyValue) {
   EXPECT_NEAR(y["strips"][0]["lw_cm_m2"].get<double>(), lw, 1e-9);
 }
 
+// docs/lanes/permit-gaps.md: the 下屋's single-storey value worked out like the storeys' (告示1100号 第三第1項第1号
+// Lw = Ai·Co·Σw/(0.0196·Af)) from the lean-to's own load, Ai = 1 for one storey; what is missing is said.
+TEST_F(QuarterBalance, LeanToValueIsWorkedOutFromItsOwnLoad) {
+  json floors = json::array({floor("1", 147, {{"x", {0, 10000}}, {"y", {0, 4000}}}),
+                             floor("2", 49, {{"x", {0, 5000}}, {"y", {0, 4000}}})});
+  floors[1]["area_m2"] = 20;
+  auto in = inputs({wall("a", "X", {0, 0}, {2000, 0}), wall("b", "X", {0, 4000}, {2000, 4000}),
+                    wall("l", "Y", {0, 0}, {0, 2000}), wall("r", "Y", {10000, 0}, {10000, 2000})},
+                   floors);
+  auto y = row(in, "1", "Y");
+  EXPECT_EQ(y["status"], "not_evaluated");
+  EXPECT_NE(y["reasons"].dump().find("lean_to_weight_kn"), std::string::npos) << y.dump();
+  EXPECT_NE(y["reasons"].dump().find("下屋の重さ"), std::string::npos);
+  // 29.4 kN over 50 − 20 = 30 m²: Lw = 1 × 0.2 × 29.4 / (0.0196 × 30) = 10.0 cm/m².
+  in["floors"][0]["lean_to_weight_kn"] = 29.4;
+  y = row(in, "1", "Y");
+  EXPECT_NE(y["status"], "not_evaluated") << y.dump();
+  EXPECT_NEAR(y["strips"][1]["lw_cm_m2"].get<double>(), 10.0, 1e-9);
+  EXPECT_NEAR(y["strips"][1]["required_m"].get<double>(), y["strips"][1]["area_m2"].get<double>() * 0.10, 1e-9);
+  const std::string basis = y["strips"][1]["lw_basis"].get<std::string>();
+  EXPECT_NE(basis.find("Ai = 1"), std::string::npos) << basis;
+  EXPECT_NE(basis.find("50.00m² − 上の階の床面積 20.00m²"), std::string::npos) << basis;
+  // Its own area given; C0 0.3 in a designated area: 0.3 × 29.4 / (0.0196 × 15) = 30.0.
+  in["floors"][0]["lean_to_area_m2"] = 15;
+  in["co_designated"] = true;
+  EXPECT_NEAR(row(in, "1", "Y")["strips"][1]["lw_cm_m2"].get<double>(), 30.0, 1e-9);
+  // A value given by hand still wins.
+  in["floors"][0]["lean_to_cm_m2"] = 11.0;
+  EXPECT_DOUBLE_EQ(row(in, "1", "Y")["strips"][1]["lw_cm_m2"].get<double>(), 11.0);
+  // The lean-to's area does not come out (the two floors the same): said, not guessed.
+  in["floors"][0].erase("lean_to_cm_m2");
+  in["floors"][0].erase("lean_to_area_m2");
+  in["floors"][1]["area_m2"] = 50;
+  y = row(in, "1", "Y");
+  EXPECT_EQ(y["status"], "not_evaluated");
+  EXPECT_NE(y["reasons"].dump().find("lean_to_area_m2"), std::string::npos) << y.dump();
+}
+
 TEST_F(QuarterBalance, BadPlanIsRefusedAndSideAreasOverrideTheRectangle) {
   auto in = inputs(json::array());
   in["floors"][0]["plan"] = {{"x", {100, 0}}, {"y", {0, 4000}}};

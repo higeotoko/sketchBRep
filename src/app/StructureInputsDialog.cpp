@@ -13,6 +13,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -350,6 +351,60 @@ void MainWindow::showStructureInputsDialog(int tab) {
     tabs->addTab(page, tr("防火の仕様"));
   }
 
+  // 7. docs/lanes/permit-gaps.md: the 鋼製束 (steel floor posts) products: the values the support check uses and their
+  // source (required), and the one product used for every steel post. Posts that differ: select them, properties.
+  const auto postsBefore = doc::Modeler::floorPostProductsOf(document);
+  auto* postProducts = new QTableWidget(static_cast<int>(postsBefore.products.size()) + 3, 5);
+  postProducts->setObjectName(QStringLiteral("floorPostProductsTable"));
+  postProducts->setHorizontalHeaderLabels(
+      {tr("製品"), tr("調整できる高さ 最小 mm"), tr("最大 mm"), tr("耐力 kN（任意）"), tr("資料（カタログ・認定書など、必須）")});
+  postProducts->horizontalHeader()->setStretchLastSection(true);
+  for (int r = 0; r < static_cast<int>(postsBefore.products.size()); ++r) {
+    const auto& p = postsBefore.products[static_cast<std::size_t>(r)];
+    postProducts->setItem(r, 0, new QTableWidgetItem(q(p.name)));
+    postProducts->setItem(r, 1, new QTableWidgetItem(QString::number(p.adjustMin, 'g', 10)));
+    postProducts->setItem(r, 2, new QTableWidgetItem(QString::number(p.adjustMax, 'g', 10)));
+    postProducts->setItem(r, 3, new QTableWidgetItem(p.loadKn >= 0 ? QString::number(p.loadKn, 'g', 10) : QString()));
+    postProducts->setItem(r, 4, new QTableWidgetItem(q(p.source)));
+  }
+  auto* postUse = new QComboBox;
+  postUse->setObjectName(QStringLiteral("floorPostProductUse"));
+  // The names in the table, kept in step as the person types them.
+  const auto refreshUse = [postProducts, postUse] {
+    const QString current = postUse->currentData().toString();
+    QSignalBlocker block(postUse);
+    postUse->clear();
+    postUse->addItem(MainWindow::tr("選ばない（製品未選定のまま）"), QString());
+    for (int r = 0; r < postProducts->rowCount(); ++r)
+      if (const auto* item = postProducts->item(r, 0); item && !item->text().trimmed().isEmpty())
+        postUse->addItem(item->text().trimmed(), item->text().trimmed());
+    postUse->setCurrentIndex(std::max(0, postUse->findData(current)));
+  };
+  refreshUse();
+  postUse->setCurrentIndex(std::max(0, postUse->findData(q(postsBefore.use))));
+  QObject::connect(postProducts, &QTableWidget::itemChanged, postUse, [refreshUse] { refreshUse(); });
+  int steelPosts = 0, ownPosts = 0;
+  for (const auto& o : document.objects())
+    if (doc::Modeler::isSteelFloorPost(document, o)) {
+      ++steelPosts;
+      if (o.attributes.count("frame_key") && postsBefore.posts.count(o.attributes.at("frame_key"))) ++ownPosts;
+    }
+  {
+    auto* page = new QWidget;
+    auto* box = new QVBoxLayout(page);
+    box->addWidget(note(tr("架構の床束を「鋼製束」にした所（%1 本）に使う製品です。製品のカタログ・認定書などの資料にある値だけを入れ、"
+                           "その資料を必ず書きます。基礎の照合（土台・柱の支え）で、コンクリートの上面から大引の下面までの高さが"
+                           "調整できる高さに入るかを照らします。")
+                            .arg(steelPosts)));
+    box->addWidget(postProducts, 1);
+    auto* useRow = new QFormLayout;
+    useRow->addRow(tr("床束にまとめて使う製品"), postUse);
+    box->addLayout(useRow);
+    box->addWidget(note(tr("1本ずつ違う製品にする時は、モデルで床束を選び、プロパティの「鋼製束の製品」で選びます"
+                           "（今そうしてある床束 %1 本）。").arg(ownPosts)));
+    tabs->addTab(page, tr("鋼製束"));
+  }
+
   if (tab >= 0 && tab < tabs->count()) tabs->setCurrentIndex(tab);
   auto* message = new QLabel;
   message->setObjectName(QStringLiteral("structureInputsMessage"));
@@ -472,6 +527,28 @@ void MainWindow::showStructureInputsDialog(int tab) {
       }
       if (doc::fireEnvelopeJson(e) != doc::fireEnvelopeJson(doc::fireEnvelopeOf(modeler_.document())))
         status = modeler_.setFireEnvelope(e);
+    }
+    if (status) {  // docs/lanes/permit-gaps.md: the 鋼製束 products, when changed
+      std::vector<doc::Modeler::FloorPostProduct> given;
+      for (int r = 0; r < postProducts->rowCount(); ++r) {
+        const std::string name = cell(postProducts, r, 0), min = cell(postProducts, r, 1), max = cell(postProducts, r, 2),
+                          load = cell(postProducts, r, 3), source = cell(postProducts, r, 4);
+        if (name.empty() && min.empty() && max.empty() && load.empty() && source.empty()) continue;
+        const auto value = [](const std::string& t, double none) {
+          bool ok = false;
+          const double v = QString::fromStdString(t).toDouble(&ok);
+          return t.empty() ? none : ok ? v : std::nan("");
+        };
+        given.push_back({name, value(min, 0.0), value(max, 0.0), value(load, -1.0), source});
+      }
+      const std::string use = postUse->currentData().toString().toStdString();
+      const auto before = doc::Modeler::floorPostProductsOf(modeler_.document());
+      bool same = before.use == use && before.products.size() == given.size();
+      for (std::size_t k = 0; same && k < given.size(); ++k)
+        same = before.products[k].name == given[k].name && before.products[k].adjustMin == given[k].adjustMin &&
+               before.products[k].adjustMax == given[k].adjustMax && before.products[k].loadKn == given[k].loadKn &&
+               before.products[k].source == given[k].source;
+      if (!same) status = modeler_.setFloorPostProducts(given, use);
     }
     if (!status) {
       message->setText(userMessage(q(status.message())));

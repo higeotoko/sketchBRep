@@ -119,9 +119,10 @@ TEST(ExampleF, CornerSiteRoadsOnTheSitePlanAndInTheChecks) {
   EXPECT_EQ(roadRow->state, "入力済み");
   EXPECT_NE(roadRow->details.find("4.500"), std::string::npos) << roadRow->details;
   const auto elevation = doc::permitChecks(s.m.document(), 10);
-  const auto* slant = row(elevation, "2本目からの道路の道路斜線");
+  // docs/lanes/height2.md: the zones of 令132条 once the height study has its road slant (none here: 未入力).
+  const auto* slant = row(elevation, "2以上の前面道路の道路斜線（令132条）");
   ASSERT_TRUE(slant);
-  EXPECT_EQ(slant->state, "未評価");
+  EXPECT_EQ(slant->state, "未入力");
   EXPECT_TRUE(slant->attention);
 
   // The fire spread lines: a road centre line for each road.

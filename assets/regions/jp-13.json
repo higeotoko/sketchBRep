@@ -19,5 +19,40 @@
       "large_non_fire": {"floor_area_over_m2": 200, "rows": [{"length_up_to_m": 20, "width_m": 3}, {"length_up_to_m": null, "width_m": 4}]}
     },
     "cliff": {"article": "第6条", "height_over_m": 2, "distance_factor": 2, "slope_of_cliff_height": 0.5, "exempt_slope_deg": 30}
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "東京都日影による中高層建築物の高さの制限に関する条例 第3条・別表第一",
+      "url": "https://www.reiki.metro.tokyo.lg.jp/reiki/reiki_honbun/g101RG00001307.html",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/height_two_roads_sky_shadow.md §4.3・§6.2",
+      "citation": "東京都日影規制条例（昭和53年条例第63号、令和7年6月13日施行の版）第3条第1項・別表第一"
+    },
+    "rows": [
+      {"zones": ["low_1", "low_2", "rural_residential"], "far": [50, 60, 80], "height_district": ["first"], "item": 1, "plane_m": 1.5},
+      {"zones": ["low_1", "low_2", "rural_residential"], "far": [100, 150], "height_district": ["first", "second"], "item": 2, "plane_m": 1.5},
+      {"zones": ["low_1", "low_2", "rural_residential"], "far": [200], "height_district": ["first", "second"], "item": 3, "plane_m": 1.5},
+      {"zones": ["mid_high_1", "mid_high_2"], "far": [100, 150, 200], "height_district": ["first", "second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["mid_high_1", "mid_high_2"], "far": [200], "height_district": ["third"], "item": 2, "plane_m": 6.5},
+      {"zones": ["mid_high_1", "mid_high_2"], "far": [300], "height_district": ["second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["mid_high_1", "mid_high_2"], "far": [300], "height_district": ["third"], "item": 2, "plane_m": 6.5},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [100, 150], "height_district": ["first", "second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [200], "height_district": ["first", "second", "none"], "item": 1, "plane_m": 4.0},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [200], "height_district": ["third"], "item": 1, "plane_m": 6.5},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [300], "height_district": ["second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [300], "height_district": ["third"], "item": 2, "plane_m": 6.5},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [300], "height_district": ["none"], "item": 2, "plane_m": 4.0},
+      {"zones": ["neighborhood_commercial"], "far": [100, 150], "height_district": ["first", "second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["neighborhood_commercial"], "far": [200, 300], "height_district": ["second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["neighborhood_commercial"], "far": [200], "height_district": ["third"], "item": 1, "plane_m": 6.5},
+      {"zones": ["neighborhood_commercial"], "far": [300], "height_district": ["third"], "item": 2, "plane_m": 6.5},
+      {"zones": ["quasi_industrial"], "far": [100, 150, 200], "height_district": ["first", "second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["quasi_industrial"], "far": [200], "height_district": ["third"], "item": 1, "plane_m": 6.5},
+      {"zones": ["quasi_industrial"], "far": [200], "height_district": ["none"], "item": 2, "plane_m": 4.0},
+      {"zones": ["quasi_industrial"], "far": [300], "height_district": ["second"], "item": 1, "plane_m": 4.0},
+      {"zones": ["quasi_industrial"], "far": [300], "height_district": ["third"], "item": 2, "plane_m": 6.5}
+    ],
+    "excluded_areas_note": "第2条第4号イ〜ニ：高度利用地区、条例で容積率の最低限度などを定めた地区計画・沿道地区計画の区域、壁面の位置などを条例で定めた地区計画等の区域、再開発等促進区など",
+    "note": "高度地区は第一種〜第三種（北側の斜線と併せて絶対高さ制限が定められた高度地区を含む：別表第一 備考）。区市町村・丁目ごとの例外（別表第二〜第五）は区市町村のファイルに置く"
   }
 }

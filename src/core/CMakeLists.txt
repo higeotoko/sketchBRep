@@ -23,6 +23,8 @@ add_library(sbr_core STATIC
   src/FireSpread.cpp
   src/FireEnvelope.cpp
   src/PermitIntake.cpp
+  src/IntakeSheets.cpp  # A5-3 (docs/lanes/intake.md)
+  src/DaylightKindGuess.cpp  # A3-5 (docs/lanes/intake.md)
   src/GroundLevel.cpp
   src/GroundZones.cpp
   src/Basement.cpp
@@ -32,11 +34,15 @@ add_library(sbr_core STATIC
   src/SectionDetails.cpp
   src/InteriorElevations.cpp
   src/Region.cpp
+  src/ShadowRegulation.cpp  # docs/lanes/height2.md
+  src/RoadZones.cpp  # docs/lanes/height2.md
+  src/HeightTwoApi.cpp  # docs/lanes/height2.md
   src/RegionalRules.cpp
   src/SiteDrainage.cpp
   src/VentilationBasis.cpp
   src/VentilationCalc.cpp
   src/EnvelopeInputs.cpp  # docs/lanes/energy1.md
+  src/EnvelopePerformance.cpp  # docs/lanes/energy2b.md
   src/DrawingLines.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
   src/DrawingStyle.cpp  # A6-2 (docs/lanes/drawsmall.md)
   src/WorkGrid.cpp  # C9-1 (docs/lanes/ux4.md)
@@ -90,6 +96,7 @@ add_library(sbr_core STATIC
   src/SheetCheck.cpp
   src/DrawingDxf.cpp
   src/DrawingJww.cpp
+  src/DrawingPicture.cpp  # A6-4 (docs/lanes/intake.md)
   src/DrawingInternal.cpp
   src/TextEncoding.cpp
   src/JwwRead.cpp

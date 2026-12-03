@@ -3184,6 +3184,12 @@
       0
      ]
     ]
+   ],
+   "roads": [
+    {
+     "road": 2,
+     "road_z": 0
+    }
    ]
   }
  },
@@ -3197,6 +3203,7 @@
     "supervisor": "架空設計事務所",
     "contractor": "未定",
     "structural_review": "not_required",
+    "review_exception": "no",
     "energy_plan": "not_required",
     "address": "横浜市西区架空町2番3",
     "city_planning": "urbanization",
@@ -3987,7 +3994,8 @@
         0,
         7280
        ]
-      }
+      },
+      "lean_to_weight_kn": 31.8
      },
      {
       "id": "2",
@@ -4512,6 +4520,20 @@
    },
    "preview": false,
    "expected_revision": "$fd.revision"
+  }
+ },
+ {
+  "tool": "set_floor_post_products",
+  "args": {
+   "products": [
+    {
+     "name": "鋼製束（架空）",
+     "adjust_min_mm": 200,
+     "adjust_max_mm": 700,
+     "source": "架空（通し確認用の例題F）"
+    }
+   ],
+   "use": "鋼製束（架空）"
   }
  },
  {

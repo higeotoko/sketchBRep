@@ -200,6 +200,28 @@
       {"form": "様式1-2", "group": "２ 設計者等", "kind": "工事監理者の記載", "check": "supervisor"},
       {"form": "様式1-2", "group": "５ 構造計算適用等", "kind": "構造計算適合性判定", "check": "structural_review"},
       {"form": "様式1-2", "group": "６ 省エネ適判等", "kind": "省エネ適判", "check": "energy_review"}
+    ],
+    "fields_note": "A5-3（docs/lanes/intake.md）：受付チェックシート（様式1-2・様式2）と手数料算定表（様式3）の、案件の条件から記入できる欄。line は 2026-11-26 に取った様式の Word 本文を番号付きの文字にした時の行（docs/285 の design.txt・structure.txt・fees.txt）。check の値でアプリが記入と突き合わせをする。本市使用欄（受付者・チェック者名）は入れない",
+    "fields": [
+      {"form": "様式3", "field": "工事種別", "check": "work_kind", "line": "0024・0030〜0036", "note": "□新築、増築、改築 ／ □用途変更、移転、大規模修繕、大規模模様替"},
+      {"form": "様式3", "field": "申請部分の床面積（申請書第三面11欄イ）", "check": "application_area", "line": "0025〜0026・0032・0037"},
+      {"form": "様式3", "field": "手数料算定基準床面積（横浜市手数料条例）", "check": "fee_base_area", "line": "0027〜0028・0033・0038", "note": "用途変更、移転、大規模修繕、大規模模様替は ×0.5"},
+      {"form": "様式3", "field": "合計（手数料算定基準床面積）", "check": "fee_base_total", "line": "0040〜0043"},
+      {"form": "様式3", "field": "手数料算定基準床面積区分", "check": "fee_bracket", "line": "0047〜0085"},
+      {"form": "様式3", "field": "建築確認申請面積に伴う申請手数料 ①", "check": "fee_1", "line": "0086〜0087"},
+      {"form": "様式3", "field": "法第６条の３第１項ただし書の規定による審査の加算額 ②", "check": "fee_2", "line": "0089〜0116",
+       "brackets": [{"up_to_m2": 1000, "text": "～1,000㎡以下のもの", "fee": 156000}, {"up_to_m2": 2000, "text": "1,000㎡を超え2,000㎡以下", "fee": 209000},
+                    {"up_to_m2": 10000, "text": "2,000㎡を超え10,000㎡以下", "fee": 240000}, {"up_to_m2": 50000, "text": "10,000㎡を超え50,000㎡以下", "fee": 318000},
+                    {"text": "50,000㎡を超えのもの", "fee": 587000}],
+       "note": "金額×構造上の棟数"},
+      {"form": "様式3", "field": "建築確認申請手数料の総計 ①＋②", "check": "fee_total", "line": "0118〜0124"},
+      {"form": "様式1-2", "field": "設計者又は代理人氏名", "check": "signer", "line": "0024〜0026"},
+      {"form": "様式1-2", "field": "申請書第３面「11.建築物全体の延べ面積」と様式３の照合", "check": "total_vs_fee", "line": "0010〜0011", "note": "本市使用欄の確認事項。提出の前に同じ照合をしておく"},
+      {"form": "様式1-2", "field": "ルート２を適用する建築物か（申請書第４面「９．確認の特例」イ）", "check": "route2", "line": "0014〜0015", "note": "本市使用欄の確認事項"},
+      {"form": "様式1-2", "field": "規則第1条の3に規定する「図書の種類」が全てそろっている", "check": "kinds", "line": "0038〜0039"},
+      {"form": "様式2", "field": "設計者又は代理人氏名", "check": "signer", "line": "0003〜0004"},
+      {"form": "様式2", "field": "正本（確認申請書第1面、各図面、構造計算書（表紙のみ））に設計者の氏名が記載されている", "check": "designer_on_drawings", "line": "0024〜0025"},
+      {"form": "様式2", "field": "規則第1条の3に規定されている「図書の種類」がそろっている", "check": "kinds", "line": "0018〜0019"}
     ]
   },
   "home_fire_alarms": {
@@ -257,5 +279,29 @@
   },
   "links": [
     {"title": "確認申請の手続き", "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/tetsuzuki.html"}
-  ]
+  ],
+  "shadow_regulation": {
+    "source": {
+      "title": "横浜市建築基準条例 第4条の4",
+      "url": "https://cgi.city.yokohama.lg.jp/somu/reiki/reiki_honbun/g202RG00000906.html",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/height_two_roads_sky_shadow.md §4.3・§6.2",
+      "citation": "横浜市建築基準条例 第4条の4（例規集 2026-10-01 内容現在）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {"zones": ["low_1", "low_2"], "far": [50, 60, 80, 100], "item": 1},
+      {"zones": ["low_1", "low_2"], "far": [150, 200], "item": 2},
+      {"zones": ["mid_high_1", "mid_high_2"], "far": [100, 150], "item": 1},
+      {"zones": ["mid_high_1", "mid_high_2"], "far": [200, 300], "item": 2},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [200], "item": 1},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [300, 400], "item": 2},
+      {"zones": ["neighborhood_commercial"], "far": [200], "item": 2},
+      {"zones": ["quasi_industrial"], "far": [200], "item": 2},
+      {"zones": ["none"], "far": [80, 100], "building": "i", "item": 1},
+      {"zones": ["none"], "far": [200], "building": "ro", "item": 2}
+    ],
+    "excluded_areas_note": "第4条の4第2項 第1号〜第6号：地区計画で住宅等を建ててはならないと定めた区域、地区計画の区域で容積率の最高限度が20/10を超える区域（再開発等促進区など）、市長が指定する区域、高度利用地区で容積率の最高限度が20/10超の区域、埋立地で用途地域の指定のない区域、港湾法の分区、道路・水面・線路敷などの区域",
+    "note": "対象区域は表の地域のうち表の容積率が定められている区域。測定面は市全域で 4 m。田園住居地域は表に無い（指定の有無は都市計画で確かめる）"
+  }
 }

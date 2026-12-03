@@ -1,6 +1,7 @@
 #include "Viewport.h"
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/WorkGrid.h"  // C9-1 (docs/lanes/ux4.md)
 #include "sbr/geom/Stair.h"
 #include "sbr/KernelError.h"
@@ -2473,6 +2474,16 @@ void Viewport::setCombinedHeightSurface(const doc::HeightLimitPreview& preview) 
   };
   for (const auto& surface : preview.surfaces) add(surface);
   add(preview.unconfirmed);
+  // docs/lanes/height2.md: the zones of 令132条 on the site, in the colours of the zones' picture.
+  for (std::size_t i = 0; i < preview.roadZones.size(); ++i) {
+    const auto c = doc::roadZoneColor(i);
+    Handle(AIS_Shape) zone = new AIS_Shape(display::makeDisplayCopy(preview.roadZones[i]));
+    zone->SetColor(Quantity_Color(c[0] / 255.0, c[1] / 255.0, c[2] / 255.0, Quantity_TOC_sRGB));
+    zone->SetTransparency(0.45);
+    context_->Display(zone, AIS_Shaded, -1, Standard_False);
+    context_->Deactivate(zone);
+    combinedHeightOverlays_.push_back(zone);
+  }
   if (std::none_of(combinedHeightOverlays_.begin(), combinedHeightOverlays_.end(),
                    [](const auto& handle) { return !handle.IsNull(); })) combinedHeightOverlays_.clear();
   roadHeightPlaneSequence_ = modeler_.document().sequence();
