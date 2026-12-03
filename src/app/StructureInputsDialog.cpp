@@ -29,6 +29,7 @@
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/Loads.h"  // docs/lanes/loads.md
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::app {
@@ -357,8 +358,12 @@ void MainWindow::showStructureInputsDialog(int tab) {
   auto* postProducts = new QTableWidget(static_cast<int>(postsBefore.products.size()) + 3, 5);
   postProducts->setObjectName(QStringLiteral("floorPostProductsTable"));
   postProducts->setHorizontalHeaderLabels(
-      {tr("製品"), tr("調整できる高さ 最小 mm"), tr("最大 mm"), tr("耐力 kN（任意）"), tr("資料（カタログ・認定書など、必須）")});
+      {tr("製品"), tr("調整できる高さ 最小 mm"), tr("最大 mm"), tr("長期許容圧縮耐力 kN（任意）"), tr("資料（カタログ・認定書など、必須）")});
   postProducts->horizontalHeader()->setStretchLastSection(true);
+  // Lane loads: the value the post's load is compared with (段階8「鋼製束の耐力」).
+  if (auto* header = postProducts->horizontalHeaderItem(3))
+    header->setToolTip(tr("製品の資料にある「長期許容圧縮耐力」だけを入れます。床束 1 本の負担（床の荷重×負担面積）と比べます。\n"
+                          "「最大圧縮荷重（測定値）」は保証値ではないので、ここには入れません。資料に無い時は空のままにします（未評価になります）。"));
   for (int r = 0; r < static_cast<int>(postsBefore.products.size()); ++r) {
     const auto& p = postsBefore.products[static_cast<std::size_t>(r)];
     postProducts->setItem(r, 0, new QTableWidgetItem(q(p.name)));
@@ -403,6 +408,58 @@ void MainWindow::showStructureInputsDialog(int tab) {
     box->addWidget(note(tr("1本ずつ違う製品にする時は、モデルで床束を選び、プロパティの「鋼製束の製品」で選びます"
                            "（今そうしてある床束 %1 本）。").arg(ownPosts)));
     tabs->addTab(page, tr("鋼製束"));
+  }
+
+  // 8. Lane loads (docs/lanes/loads.md): which row of 令第84条・第85条's tables each part of the model takes, or a value
+  // of the person's own with its source. Used by the lean-to's weight (段階7) and the steel posts' loads (段階8).
+  const nlohmann::json loadsBefore = nlohmann::json::parse(doc::loadInputsReport(document));
+  const nlohmann::json loadParts = loadsBefore.value("parts", nlohmann::json::array());
+  auto* loadTable = new QTableWidget(static_cast<int>(loadParts.size()), 4);
+  loadTable->setObjectName(QStringLiteral("loadInputsTable"));
+  loadTable->setHorizontalHeaderLabels({tr("部位"), tr("固定荷重・積載荷重（表の行を選ぶ）"), tr("自分の値 N/㎡"), tr("値の出典（自分の値の時は必須）")});
+  loadTable->horizontalHeader()->setStretchLastSection(true);
+  loadTable->setColumnWidth(0, 230);
+  loadTable->setColumnWidth(1, 300);
+  for (int r = 0; r < static_cast<int>(loadParts.size()); ++r) {
+    const auto& p = loadParts[static_cast<std::size_t>(r)];
+    auto* label = new QTableWidgetItem(q(p.value("label", std::string())));
+    label->setData(Qt::UserRole, q(p.value("key", std::string())));
+    label->setFlags(label->flags() & ~Qt::ItemIsEditable);
+    label->setToolTip(q(p.value("text", std::string())));
+    loadTable->setItem(r, 0, label);
+    auto* combo = new QComboBox;
+    // What it takes when nothing is chosen: the row the table's words name, or nothing.
+    std::string standing = "未入力（決まっていません）";
+    for (const auto& row : loadsBefore.value("table", nlohmann::json::array()))
+      if (p.value("from", std::string()) == "default" && p.contains("choice") && p.at("choice").is_object() &&
+          row.value("id", std::string()) == p.at("choice").value("row", std::string()))
+        standing = "既定：" + row.value("name", std::string()) + " " + std::to_string(static_cast<int>(row.value("n_m2", 0.0))) + " N/㎡";
+    combo->addItem(q(standing), QString());
+    for (const auto& id : p.value("rows", nlohmann::json::array()))
+      for (const auto& row : loadsBefore.value("table", nlohmann::json::array()))
+        if (row.value("id", std::string()) == id.get<std::string>())
+          combo->addItem(q(row.value("name", std::string()) + " " + std::to_string(static_cast<int>(row.value("n_m2", 0.0))) + " N/㎡"),
+                         q(id.get<std::string>()));
+    combo->addItem(tr("自分の値を入れる（右の値と出典）"), QStringLiteral("custom"));
+    const bool given = p.value("from", std::string()) == "given" && p.contains("choice") && p.at("choice").is_object();
+    const std::string row = given ? p.at("choice").value("row", std::string()) : std::string();
+    combo->setCurrentIndex(std::max(0, combo->findData(!given ? QString() : row.empty() ? QStringLiteral("custom") : q(row))));
+    loadTable->setCellWidget(r, 1, combo);
+    const bool custom = given && row.empty();
+    loadTable->setItem(r, 2, new QTableWidgetItem(custom ? QString::number(p.at("choice").value("n_m2", 0.0), 'g', 10) : QString()));
+    loadTable->setItem(r, 3, new QTableWidgetItem(custom ? q(p.at("choice").value("source", std::string())) : QString()));
+  }
+  {
+    auto* page = new QWidget;
+    auto* box = new QVBoxLayout(page);
+    box->addWidget(note(tr("下屋の重さ（段階7 の四分割の下屋の必要壁量）と、鋼製束 1 本の負担（段階8）に使う、面積あたりの荷重です。"
+                           "建築基準法施行令 第84条・第85条の表の行を選ぶか、表に行が無い物（化粧スレート・サイディング・せっこうボードなど）は"
+                           "製品の資料の値と出典を入れます。決まっていない部位がある間は、下屋の重さは積み上げません（足りない物を段階7 に出します）。")));
+    box->addWidget(loadTable, 1);
+    box->addWidget(note(q(loadsBefore.value("basis", std::string()))));
+    box->addWidget(note(tr("壁は、軸組（令第84条 150 N/㎡）に両面の仕上げを足します。仕上げが無い面は「自分の値」に 0 と、その事を出典に書きます。"
+                           "人が入れた下屋の重さ（木造の壁量の「下屋の重さ kN」）がある時は、そちらを先に使い、積み上げの値も並べて出します。")));
+    tabs->addTab(page, tr("荷重"));
   }
 
   if (tab >= 0 && tab < tabs->count()) tabs->setCurrentIndex(tab);
@@ -549,6 +606,35 @@ void MainWindow::showStructureInputsDialog(int tab) {
                before.products[k].adjustMax == given[k].adjustMax && before.products[k].loadKn == given[k].loadKn &&
                before.products[k].source == given[k].source;
       if (!same) status = modeler_.setFloorPostProducts(given, use);
+    }
+    if (status) {  // Lane loads: the loads' inputs, when changed
+      std::vector<std::pair<std::string, doc::LoadChoice>> choices;
+      for (int r = 0; r < loadTable->rowCount(); ++r) {
+        const std::string key = loadTable->item(r, 0)->data(Qt::UserRole).toString().toStdString();
+        const auto* combo = qobject_cast<QComboBox*>(loadTable->cellWidget(r, 1));
+        const std::string chosen = combo->currentData().toString().toStdString();
+        if (chosen.empty()) continue;  // the default (or nothing)
+        doc::LoadChoice c;
+        if (chosen == "custom") {
+          bool ok = false;
+          const std::string text = cell(loadTable, r, 2);
+          const double v = QString::fromStdString(text).toDouble(&ok);
+          c.value = text.empty() ? -1.0 : ok ? v : std::nan("");
+          c.source = cell(loadTable, r, 3);
+          if (text.empty()) {
+            status = Status::failure(loadTable->item(r, 0)->text().toStdString() + "：「自分の値を入れる」を選んだ時は、値（N/㎡）と出典を入れます");
+            break;
+          }
+        } else {
+          c.row = chosen;
+        }
+        choices.emplace_back(key, c);
+      }
+      if (status) {
+        const auto text = doc::loadInputsText(choices);
+        if (!text) status = Status::failure(text.error());
+        else if (*text != modeler_.document().settings().loadInputs) status = modeler_.setLoadInputs(*text);
+      }
     }
     if (!status) {
       message->setText(userMessage(q(status.message())));

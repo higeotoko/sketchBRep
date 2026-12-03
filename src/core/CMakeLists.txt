@@ -7,6 +7,7 @@ add_library(sbr_core STATIC
   src/ConstructionRoofFit.cpp
   src/ConstructionFoundation.cpp
   src/FoundationSupports.cpp
+  src/Loads.cpp
   src/ConstructionCheck.cpp
   src/ConstructionDiagnostics.cpp
   src/ConstructionAssist.cpp

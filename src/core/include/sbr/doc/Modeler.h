@@ -406,6 +406,8 @@ class Modeler {
   Status setFloorPostProducts(const std::vector<FloorPostProduct>& products, const std::string& use);
   // The product for these steel floor posts ("": back to the one for all). One undo step.
   Status setFloorPostProduct(const std::vector<ObjectId>& ids, const std::string& name);
+  // docs/lanes/loads.md: the loads' inputs (Loads.h loadInputsText's text: checked there). One undo step.
+  Status setLoadInputs(const std::string& text);
   // docs/318: the height study as stored text (doc::heightStudyText; "{}" takes it away). One undo step.
   Status setHeightStudyText(const std::string& text);
   // docs/233: where the vicinity map (付近見取図) is centred: latitude, longitude (WGS84 degrees), tile zoom

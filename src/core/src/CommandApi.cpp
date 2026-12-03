@@ -18,6 +18,7 @@
 #include "HeightTwoApi.h"  // docs/lanes/height2.md
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/Loads.h"  // docs/lanes/loads.md
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/ConstructionQuantity.h"
@@ -4932,7 +4933,8 @@ const std::vector<CommandDef>& commands() {
       {"set_floor_post_products",
        "docs/lanes/permit-gaps.md: the 鋼製束 (steel floor posts the frame leaves as 「鋼製束・未選定」 marks) products the "
        "person chose: 'products' [{name, adjust_min_mm, adjust_max_mm (the height it adjusts over, base to head), load_kn? "
-       "(its allowable load as the source gives it), source (catalogue / certificate the values are from: required)}] and "
+       "(its long-term allowable compressive load 長期許容圧縮耐力 as the source gives it; leave it out when the source "
+       "gives only a measured maximum 最大圧縮荷重: floor_post_loads compares the post's load with it), source (catalogue / certificate the values are from: required)}] and "
        "'use' (the product for every steel floor post; \"\" none). The whole list replaced; posts given their own product "
        "keep it while it is listed. Only values from the product's documents: never make up a product or its values. One "
        "undo step. The 土台・柱の支え check (permit_checks stage 8, check_foundation_supports) then compares the height "
@@ -4965,6 +4967,49 @@ const std::vector<CommandDef>& commands() {
          if (const auto done = m.setFloorPostProduct(ids, text(a, "product")); !done) throw ApiError(done.message());
          return json{{"ids", ids.size()}, {"product", text(a, "product")}};
        }},
+      {"set_load_inputs",
+       "docs/lanes/loads.md: which row of 建築基準法施行令 第84条 (固定荷重)・第85条 (積載荷重)'s tables each part of the "
+       "model takes, or a value of the person's own with its source: 'parts' {key: {row} | {n_m2, source}}. Keys (read "
+       "load_inputs first: it lists the model's parts, the rows each may take and what it takes now): roof:<roof type id>, "
+       "wall_out:<wall type id>, wall_in:<wall type id>, ceiling, floor, floor_live. A part not named goes back to its "
+       "default (a row only where the table's words name what the model has: 瓦→瓦ぶき, 金属板→薄鉄板ぶき, ラスモルタル→"
+       "鉄網モルタル塗, the floor's live load→令85条(一)(い)) or to none. A value needs its source (a product's document): never "
+       "make one up, and never give a row's value under another name. Used by the lean-to's weight (check_wall_quantity "
+       "quarter_balance[].lean_to_load, permit_checks stage 7) and the steel floor posts' loads (floor_post_loads, stage 8). "
+       "One undo step.",
+       SCHEMA({"type": "object", "properties": {"parts": {"type": "object"}}, "required": ["parts"]}),
+       [](doc::Modeler& m, const json& a) {
+         if (!a.at("parts").is_object()) throw ApiError("parts は {部位: {row} か {n_m2, source}} の object です");
+         std::vector<std::pair<std::string, doc::LoadChoice>> choices;
+         for (const auto& [key, j] : a.at("parts").items()) {
+           if (!j.is_object()) throw ApiError(key + ": {row} か {n_m2, source} の object です");
+           doc::LoadChoice c;
+           c.row = j.value("row", std::string());
+           if (j.contains("n_m2") && !j.at("n_m2").is_null()) c.value = number(j, "n_m2");
+           c.source = j.value("source", std::string());
+           choices.emplace_back(key, c);
+         }
+         const auto checked = doc::loadInputsText(choices);
+         if (!checked) throw ApiError(checked.error());
+         if (const auto done = m.setLoadInputs(*checked); !done) throw ApiError(done.message());
+         return json{{"parts", choices.size()}};
+       }},
+      {"load_inputs",
+       "docs/lanes/loads.md: the loads' inputs as they stand: every part the model has (its roofs' and walls' types, the "
+       "ceiling, the floor) with key, label, the table rows it may take, what it takes now (from: given | default | none), "
+       "its N/m2 and how it reads; the table (令84条・85条, the rows for timber buildings) and where it is read from. Read "
+       "only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::loadInputsReport(m.document())); }},
+      {"floor_post_loads",
+       "docs/lanes/loads.md: each steel floor post's load against its product: the area it holds up (half way to the next "
+       "supports along its 大引, half way to the next 大引 / 土台 across) x (the floor's fixed load + 床ばり + the live load, "
+       "令84条・85条 or load_inputs) compared with the product's long-term allowable load (set_floor_post_products load_kn: "
+       "長期許容圧縮耐力 only, never a measured maximum). status within | over | not_evaluated with the reason (no product, "
+       "no allowable load in its source, no neighbour to measure to); the assumptions are listed. A comparison of the "
+       "post only, never a pass. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::floorPostLoads(m.document())); }},
       {"floor_post_products",
        "docs/lanes/permit-gaps.md: the 鋼製束 products listed (values and source), the one used for every steel floor post, "
        "and each steel floor post (id, frame_key, its product or none, its own or the one for all). Read only.",
@@ -6912,6 +6957,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "site_ordinance",  // docs/lanes/region2.md
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
+      "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
       "road_zones", "shadow_regulation",  // docs/lanes/height2.md
       "envelope_performance",  // docs/lanes/energy2b.md
       "energy_document_review",  // docs/lanes/energy3.md
@@ -6996,6 +7042,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_foundation_ground", "foundation_ground_table"}, {"set_structural_specs", "structural_spec_table"},
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},
       {"set_floor_post_products", "floor_post_products"}, {"set_floor_post_product", "floor_post_products"},
+      {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
       {"set_fire_envelope", "fire_envelope"}, {"set_fire_compartment_boundary", "fire_compartment_review"},
       {"set_fire_compartment_equipment", "fire_compartment_review"}, {"set_wall_calculation", "check_wall_quantity"},
       {"set_construction_overrides", "get_construction_guide"},

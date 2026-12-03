@@ -259,11 +259,14 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   floors_->horizontalHeaderItem(11)->setToolTip(
       tr("上の階が載らない側端部分（下屋）は、平屋としての床面積あたり必要壁量で四分割法を計算します"
          "（国交省 審査マニュアル 第3版 p.99 図3-18。一部でも上の階が載る側端はこの階の値）。"
-         "空欄なら、右の「下屋の重さ」から計算します。どちらも空欄だと下屋の側端は未評価です。"));
+         "空欄なら、右の「下屋の重さ」から計算します。どちらも空欄なら、モデルから積み上げた重さ（屋根・もや・天井・壁、"
+         "構造・材料の入力 › 荷重）で計算し、積み上げられない時は未評価です。"));
   // docs/lanes/permit-gaps.md: or the lean-to's own load, the value then worked out like the storeys'.
   floors_->horizontalHeaderItem(12)->setToolTip(
       tr("下屋を平屋として見た時に負担する固定荷重と積載荷重の和（屋根・天井・壁の上半分など。累積荷重と同じ考え）。"
-         "入れると Lw = Ai·Co·Σw/(0.0196·Af)（Ai = 1）で下屋の必要壁量を出します。根拠は上の「入力根拠」に書きます。"));
+         "入れると Lw = Ai·Co·Σw/(0.0196·Af)（Ai = 1）で下屋の必要壁量を出します。根拠は上の「入力根拠」に書きます。\n"
+         "空欄なら、モデルから積み上げます（令第84条の表の値 × 屋根面・天井・壁の面積。どの行を使うかは 構造・材料の入力 › 荷重）。"
+         "入れた値がある時は入れた値を先に使い、積み上げの値は申請図の工程の段階7「下屋の重さ」に並べて出します。"));
   floors_->horizontalHeaderItem(13)->setToolTip(
       tr("下屋の床面積 Af。空欄なら、この階の床面積から上の階の床面積を引いた値を使います。"));
   fl->addWidget(new QLabel(tr("風見付面積：当該階から上の投影面積から、床上1."

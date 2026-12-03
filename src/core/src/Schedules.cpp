@@ -3,6 +3,7 @@
 #include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/Loads.h"  // docs/lanes/loads.md
 #include "sbr/doc/JointDetails.h"
 #include "sbr/doc/EnvelopeDetails.h"
 #include "sbr/doc/SectionDetails.h"
@@ -1482,6 +1483,35 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
     out.push_back({name + " " + directionName(direction) + "の四分割", stateOf(status), details.empty() ? "—" : details,
                    wallsOf(floor, direction), status != "pass"});
   }
+  // Lane loads: the lean-to's weight (下屋の重さ): the person's value and the sum from the model (令第84条), both shown;
+  // when neither is there, what the sum is missing, and where to give it.
+  for (const auto& row : report.value("quarter_balance", nlohmann::json::array())) {
+    if (!row.contains("lean_to_load") || !row.at("lean_to_load").is_object()) continue;
+    const nlohmann::json& load = row.at("lean_to_load");
+    const std::string floor = row.value("floor", std::string());
+    double given = 0;
+    for (const auto& f : report.value("inputs", nlohmann::json::object()).value("floors", nlohmann::json::array()))
+      if (f.value("id", std::string()) == floor && f.contains("lean_to_weight_kn") && f.at("lean_to_weight_kn").is_number())
+        given = f.at("lean_to_weight_kn").get<double>();
+    const bool modelled = load.value("status", std::string()) == "ok";
+    std::string details;
+    if (given > 0) details = "入力の値 " + number(given, 1) + " kN（人が入れた値を先に使います）\n";
+    if (modelled) {
+      details += "モデルからの積み上げ " + number(load.at("weight_kn").get<double>(), 1) + " kN" + (given > 0 ? "（参考）" : "（必要壁量に使います）");
+      for (const auto& p : load.value("parts", nlohmann::json::array()))
+        details += "\n　" + p.value("part", std::string()) + "　" + p.value("name", std::string()) + "：" + p.value("basis", std::string()) + " ＝ " +
+                   number(p.value("kn", 0.0), 2) + " kN";
+    } else {
+      details += "モデルからの積み上げは未評価。足りない物：";
+      for (const auto& m : load.value("missing", nlohmann::json::array())) details += "\n　・" + m.get<std::string>();
+      details += "\nすること：" + load.value("how", std::string()) +
+                 (given > 0 ? "" : "。または、木造の壁量の階の表の「下屋の重さ kN」に値を入れます");
+    }
+    details += "\n" + load.value("not_included", std::string()) + "\n" + load.value("basis", std::string());
+    out.push_back({row.value("name", floor) + " 下屋の重さ", given > 0 || modelled ? "入力済み" : "未入力", details, {},
+                   given <= 0 && !modelled});
+    break;  // one lean-to (the same for both directions)
+  }
   if (report.value("stale_table", false))
     out.push_back({"係数表", "要確認", "保存した係数表が、今の版と違います。表を確かめて入れ直します。", {}, true});
   out.push_back({"照らした値", "参考", report.value("notice", std::string()), {}});
@@ -1619,8 +1649,42 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
           text += (text.empty() ? "" : "\n") + std::string("製品を選んでいない鋼製束 ") + std::to_string(unchosen.size()) +
                   " 本。すること：ファイル › 構造・材料の入力 › 鋼製束 で製品（調整できる高さと資料）を入れ、床束にまとめて使う製品を選びます。"
                   "1本ずつ違う時は、床束を選んでプロパティの「鋼製束の製品」で選びます（AI では set_floor_post_products・set_floor_post_product）。";
-        text += "\n照らす事：コンクリートの上面から大引の下面までの高さが、製品の調整できる高さに入るか（製品の耐力と床の荷重の照合はしていません）。";
+        text += "\n照らす事：コンクリートの上面から大引の下面までの高さが、製品の調整できる高さに入るか（耐力は下の行「鋼製束の耐力」）。";
         out.push_back({"鋼製束の製品", unchosen.empty() ? "入力済み" : "未入力", text, unchosen, !unchosen.empty()});
+        // Lane loads: each steel post's load (the floor's loads of 令第84条・第85条 x the area it holds up) against its
+        // product's long-term allowable load.
+        const nlohmann::json loads = nlohmann::json::parse(floorPostLoads(document), nullptr, false);
+        if (loads.is_object()) {
+          const nlohmann::json counts = loads.value("counts", nlohmann::json::object());
+          const int within = counts.value("within", 0), over = counts.value("over", 0), open = counts.value("not_evaluated", 0);
+          std::vector<ObjectId> targets;
+          std::map<std::string, int> reasons;
+          std::string largest, exceeded;
+          double most = -1;
+          for (const auto& p : loads.value("posts", nlohmann::json::array())) {
+            const std::string status = p.value("status", std::string());
+            if (status != "within") targets.push_back(p.value("id", std::string()));
+            if (status == "not_evaluated") ++reasons[p.value("reason", std::string())];
+            if (status == "over" && exceeded.size() < 600) exceeded += "\n超える束：" + p.value("text", std::string());
+            if (p.contains("load_kn") && p.at("load_kn").is_number() && p.at("load_kn").get<double>() > most && status != "not_evaluated") {
+              most = p.at("load_kn").get<double>();
+              largest = p.value("text", std::string());
+            }
+          }
+          std::string words = "鋼製束 " + std::to_string(within + over + open) + " 本：製品の長期許容圧縮耐力の内 " + std::to_string(within) +
+                              "、超える " + std::to_string(over) + "、未評価 " + std::to_string(open);
+          if (!largest.empty()) words += "\n負担の一番大きい束：" + largest;
+          words += exceeded;
+          for (const auto& [why, n] : reasons) words += "\n未評価 " + std::to_string(n) + " 本：" + why;
+          if (open > 0 || over > 0)
+            words += "\nすること：製品の資料に長期許容圧縮耐力がある時は、構造・材料の入力 › 鋼製束 の「長期許容圧縮耐力 kN」に入れます。"
+                     "超える時は束を足す（間隔を狭める）か製品を変えます。床の荷重は 構造・材料の入力 › 荷重（AI では set_floor_post_products・set_load_inputs・floor_post_loads）。";
+          const nlohmann::json floor = loads.value("floor", nlohmann::json::object());
+          words += "\n床の荷重：" + floor.value("dead_text", std::string()) + "、" + floor.value("live_text", std::string());
+          for (const auto& a : loads.value("assumptions", nlohmann::json::array())) words += "\n・" + a.get<std::string>();
+          words += "\n" + loads.value("basis", std::string());
+          out.push_back({"鋼製束の耐力", over > 0 ? "参考値を外れる" : open > 0 ? "未評価" : "参考値内", words, targets, over > 0 || open > 0});
+        }
       }
     }
     if (report.is_object()) {
