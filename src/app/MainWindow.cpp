@@ -1569,6 +1569,9 @@ void MainWindow::buildMenus() {
   // docs/lanes/energy4.md (A3-2 段3): the national web program (send to its API after a yes, or write the XML).
   site->addAction(tr("省エネの Web プログラムで計算（送る・XML）..."), this, &MainWindow::showEnergyWebDialog)
       ->setObjectName(QStringLiteral("energyWebAction"));
+  // docs/lanes/energy5.md: the 一次エネ (住宅版): the equipment as the program's choices, then send or write the XML.
+  site->addAction(tr("一次エネの設備と計算（Web プログラム）..."), this, [this] { showEnergyHouseDialog(); })
+      ->setObjectName(QStringLiteral("energyHouseAction"));
   // docs/233: where the vicinity map is centred (国土地理院 tiles when the drawing set is written).
   site->addAction(tr("付近見取図の位置..."), this, &MainWindow::showVicinityMapDialog)
       ->setObjectName(QStringLiteral("vicinityMapAction"));
@@ -3137,6 +3140,7 @@ void MainWindow::buildAiBridge() {
         {"equipment", [this] { showEquipmentDialog(); }},
         {"energy_documents", [this] { showEnergyDocumentReview(); }},  // docs/lanes/energy3.md
         {"energy_web", [this] { showEnergyWebDialog(); }},  // docs/lanes/energy4.md
+        {"energy_house", [this] { showEnergyHouseDialog(); }},  // docs/lanes/energy5.md
         {"insulation", [this] { showInsulationDialog(); }},
         {"schedules", [this] { showSchedulesDialog(); }},
         {"rooms", [this] { showRoomsDialog(); }},
@@ -3700,6 +3704,38 @@ void MainWindow::buildAiBridge() {
                  }()},
                 {"last_result", info.at("last_result")},
                 {"reference", info.at("reference")},
+                {"credit", doc::energyWebCredit()}}
+        .dump();
+  };
+
+  // docs/lanes/energy5.md: the 一次エネ (住宅版) the same way: nothing goes without 'confirm': true.
+  handlers["send_house_xml"] = [this](const std::string& args) {
+    const json a = args.empty() ? json::object() : json::parse(args);
+    if (!a.value("confirm", false)) {
+      const json info = json::parse(doc::energyHouseJson(modeler_.document(), true));
+      return json{{"sent", false},
+                  {"message", "Nothing was sent: show the person what goes where (url, the xml, the credit) and send with "
+                              "'confirm': true only after they say yes."},
+                  {"url", energyHouseUrl().toStdString()},
+                  {"can_send", info.at("can_send")},
+                  {"missing", info.at("missing")},
+                  {"credit", info.at("credit")},
+                  {"xml", info.at("xml")}}
+          .dump();
+    }
+    const HouseWebSend done = sendHouseXmlNow();
+    if (!done.result.ok || !done.message.empty()) throw std::runtime_error(done.message);
+    json values = json::object();
+    for (const auto& l : doc::houseResultLines())
+      if (const auto it = done.result.values.find(l.key); it != done.result.values.end())
+        values[l.key] = {{"label", l.label}, {"value", it->second}, {"unit", l.unit}};
+    return json{{"sent", true},
+                {"url", done.url},
+                {"version", done.result.text("ProgramVersion")},
+                {"bei", done.result.text("BEI_gn_du")},
+                {"status", done.result.text("STATUS_gn_p")},
+                {"values", values},
+                {"last_result", json::parse(doc::energyHouseJson(modeler_.document(), false)).at("last_result")},
                 {"credit", doc::energyWebCredit()}}
         .dump();
   };
@@ -8543,6 +8579,7 @@ void MainWindow::showPermitWorkflow() {
       case Action::EnvelopeTable: showScheduleTab(target.toInt()); refreshPanels(); break;  // docs/lanes/energy1.md
       case Action::EnergyDocuments: showEnergyDocumentReview(); refreshPanels(); break;  // docs/lanes/energy3.md
       case Action::EnergyWeb: showEnergyWebDialog(); refreshPanels(); break;  // docs/lanes/energy4.md
+      case Action::EnergyHouse: showEnergyHouseDialog(); refreshPanels(); break;  // docs/lanes/energy5.md
       case Action::GoToStage: break;  // docs/371: the panel shows the stage itself
       case Action::Preview: trigger("showSitePlanAction"); break;
       case Action::Rooms: showRoomsDialog(); break;
@@ -10537,6 +10574,15 @@ void MainWindow::showEquipmentDialog() {
   connect(remove, &QPushButton::clicked, table, [table] {
     if (table->currentRow() >= 0) table->removeRow(table->currentRow());
   });
+  // docs/lanes/energy5.md: the same equipment as the 一次エネ program's choices (for its calculation), one button away.
+  auto* house = new QPushButton(tr("一次エネの設備（Web プログラムの選択肢）と計算…"));
+  house->setObjectName(QStringLiteral("equipmentEnergyHouse"));
+  house->setToolTip(tr("暖冷房・換気・給湯・照明・太陽光を、国の Web プログラム（住宅版）の選択肢で入れて、一次エネルギー消費量（BEI）を計算します"));
+  connect(house, &QPushButton::clicked, &dialog, [this, &dialog] {
+    dialog.reject();
+    QTimer::singleShot(0, this, [this] { showEnergyHouseDialog(); });
+  });
+  layout->addWidget(house, 0, Qt::AlignLeft);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
