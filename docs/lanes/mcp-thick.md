@@ -29,6 +29,7 @@
 | set_height_study | height_study | 形が違う（計算した結果と一緒） |
 | set_sun | get_sun | 同じキー（前から） |
 | set_levels・set_level_basement | get_levels | 同じキー（basement, ground_zone も） |
+| set_work_grid | work_grid | 同じキー（snap, pitch, axis_angle, origin）。レーン ux4 の命令。マージの時にまとめ役が足した（docs/414） |
 
 ### 機器・設備
 

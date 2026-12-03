@@ -6562,6 +6562,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_fire_spread_conditions", "fire_spread_conditions"}, {"set_site_height_conditions", "site_height_conditions"},
       {"set_height_study", "height_study"}, {"set_sun", "get_sun"}, {"set_levels", "get_levels"},
       {"set_level_basement", "get_levels"},
+      {"set_work_grid", "work_grid"},  // C9-1 (docs/lanes/ux4.md), joined at the merge (docs/414)
       // project's inputs for the permit documents
       {"set_project_outline", "project_outline"}, {"confirm_permit_stage", "permit_checks"},
       {"set_equipment", "list_equipment"}, {"set_structural_materials", "structural_material_table"},
