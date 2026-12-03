@@ -23,6 +23,8 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
+#include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/ColumnCheck.h"
@@ -510,6 +512,20 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        needsNorth ? translated("真北を登録") : translated("高度地区の制限面を表示"),
                        needsNorth ? Action::North : Action::HeightDistrict});
+      continue;
+    }
+    // docs/lanes/height2.md: the zones of 令132条 (the picture and the figures per road) and the 日影規制 (its inputs, or
+    // the zone and height district first when they are missing).
+    if (stage == 10 && c.item == doc::kRoadZonesCheckItem) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("区域を見る"), Action::RoadZones, c.attention});
+      continue;
+    }
+    if (stage == 10 && c.item == doc::kShadowCheckItem) {
+      const bool zoneMissing = doc::siteHeightConditions(document_).zone.empty() && c.state != "対象外";
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       zoneMissing ? translated("高さ制限の条件を編集") : translated("日影規制の条件を開く"),
+                       zoneMissing ? Action::HeightConditions : Action::ShadowConditions, c.attention});
       continue;
     }
     // docs/397 (A7-2): the lowest floor's height and the underfloor ventilation: the structure inputs' 構造の仕様 tab.

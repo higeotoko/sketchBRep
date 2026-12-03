@@ -257,5 +257,29 @@
   },
   "links": [
     {"title": "確認申請の手続き", "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/tetsuzuki.html"}
-  ]
+  ],
+  "shadow_regulation": {
+    "source": {
+      "title": "横浜市建築基準条例 第4条の4",
+      "url": "https://cgi.city.yokohama.lg.jp/somu/reiki/reiki_honbun/g202RG00000906.html",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/height_two_roads_sky_shadow.md §4.3・§6.2",
+      "citation": "横浜市建築基準条例 第4条の4（例規集 2026-10-01 内容現在）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {"zones": ["low_1", "low_2"], "far": [50, 60, 80, 100], "item": 1},
+      {"zones": ["low_1", "low_2"], "far": [150, 200], "item": 2},
+      {"zones": ["mid_high_1", "mid_high_2"], "far": [100, 150], "item": 1},
+      {"zones": ["mid_high_1", "mid_high_2"], "far": [200, 300], "item": 2},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [200], "item": 1},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [300, 400], "item": 2},
+      {"zones": ["neighborhood_commercial"], "far": [200], "item": 2},
+      {"zones": ["quasi_industrial"], "far": [200], "item": 2},
+      {"zones": ["none"], "far": [80, 100], "building": "i", "item": 1},
+      {"zones": ["none"], "far": [200], "building": "ro", "item": 2}
+    ],
+    "excluded_areas_note": "第4条の4第2項 第1号〜第6号：地区計画で住宅等を建ててはならないと定めた区域、地区計画の区域で容積率の最高限度が20/10を超える区域（再開発等促進区など）、市長が指定する区域、高度利用地区で容積率の最高限度が20/10超の区域、埋立地で用途地域の指定のない区域、港湾法の分区、道路・水面・線路敷などの区域",
+    "note": "対象区域は表の地域のうち表の容積率が定められている区域。測定面は市全域で 4 m。田園住居地域は表に無い（指定の有無は都市計画で確かめる）"
+  }
 }

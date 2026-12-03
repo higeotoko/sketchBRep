@@ -33,6 +33,7 @@ class PermitWorkflowPanel : public QWidget {
                       Basement,
                       VentilationCalc,  // A2-6 (docs/lanes/vent3.md): 換気能力の計算（`target` a room of the unit）
                       EnvelopeTable,    // docs/lanes/energy1.md: the tables window on table `target` (17 / 18)
+                      RoadZones, ShadowConditions,  // docs/lanes/height2.md: 前面道路の区域・日影規制
                       // docs/371 (U2): a summary row (stages 11 and 12) shows its stage (`target` the number 1-12);
                       // the panel does it itself.
                       GoToStage };

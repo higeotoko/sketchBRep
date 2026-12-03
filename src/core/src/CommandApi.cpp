@@ -10,6 +10,7 @@
 #include "sbr/doc/WorkGrid.h"  // C9-1 (docs/lanes/ux4.md)
 #include "sbr/doc/SectionDetails.h"  // docs/lanes/kanabakari.md
 #include "sbr/doc/PermitIntake.h"
+#include "HeightTwoApi.h"  // docs/lanes/height2.md
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/ColumnCheck.h"
@@ -4595,10 +4596,15 @@ const std::vector<CommandDef>& commands() {
        "slant's height at the site-side road boundary before setback, model Z), slope, width_m, distance_m (application "
        "distance), setback_m}, neighbor {rise_m, slope}, north_rise_m (5 or 10), district (bool), single_north_road (bool), "
        "boundaries [[[x,y,z],[x,y,z]], ...] (the confirmed neighbour edges). clear: true takes it away. Never guess a "
-       "figure: these are the person's. The drawing set draws the road slant from it. One undo step.",
+       "figure: these are the person's. The drawing set draws the road slant from it. One undo step. "
+       "docs/lanes/height2.md: on a site with two or more roads (令132条) the road slant runs per zone (road_zones); "
+       "'roads' [{road (1 the first road, 2.. the others as site_info lists them), road_z (the road's centre as adopted, "
+       "令135条の2, model Z; road 2..; not given: road 1's), setback_m (法56条2項; road 2..), park_m (the park / water "
+       "across it, 令134条)}] and 'park_134' (bool, use 令134条2項); not given: the stored study's stay.",
        SCHEMA({"type": "object", "properties": {"ground_z": {"type": "number"}, "road": {"type": "object"},
                "neighbor": {"type": "object"}, "north_rise_m": {"type": "number"}, "district": {"type": "boolean"},
-               "single_north_road": {"type": "boolean"}, "boundaries": {"type": "array"}, "clear": {"type": "boolean"}}}),
+               "single_north_road": {"type": "boolean"}, "boundaries": {"type": "array"}, "clear": {"type": "boolean"},
+               "roads": {"type": "array", "items": {"type": "object"}}, "park_134": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {
          if (a.value("clear", false)) {
            if (const auto done = m.setHeightStudyText("{}"); !done) throw ApiError(done.message());
@@ -4628,6 +4634,7 @@ const std::vector<CommandDef>& commands() {
            for (const auto& e : a.at("boundaries"))
              s.boundaries.push_back({gp_Pnt(e.at(0).at(0).get<double>(), e.at(0).at(1).get<double>(), e.at(0).at(2).get<double>()),
                                      gp_Pnt(e.at(1).at(0).get<double>(), e.at(1).at(1).get<double>(), e.at(1).at(2).get<double>())});
+         height2::readStudyRoads(m.document(), a, s);  // docs/lanes/height2.md
          if (const auto done = m.setHeightStudyText(doc::heightStudyText(m.document(), s)); !done) throw ApiError(done.message());
          return json{{"ok", true}};
        }},
@@ -4638,6 +4645,32 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json&) {
          const auto stored = json::parse(m.document().settings().heightStudy, nullptr, false);
          return json{{"stored", stored}, {"current", doc::savedHeightStudy(m.document()).has_value()}};
+       }},
+      {"road_zones",
+       "docs/lanes/height2.md (令132条・令134条): on a site with two or more front roads, the zones the stored height "
+       "study cuts the site into: per zone (区域A, B ...) the article, which roads count and at which width, its area and "
+       "polygons; the roads (number, side, width, setback, road_z, park), the cut lines, what is to be confirmed "
+       "(reviews) and stage 10's row ('check': the parts over the zoned road slant, their ids). Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return height2::roadZones(m.document()); }},
+      {"shadow_regulation",
+       "docs/lanes/height2.md (法56条の2・別表第四): whether the building is under the 日影規制: result 対象外 / 対象 (its "
+       "等時間日影図 is not made: 未評価) / 要確認, the reason with the measured 軒の高さ・高さ・階数 (from the 地盤面), the "
+       "ordinance's row (号, 測定面, hours), the region's exceptions to answer (candidates), what is missing and where to give "
+       "it ('fix'), the parts that decide (targets). Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return height2::shadowRegulation(m.document()); }},
+      {"set_shadow_conditions",
+       "docs/lanes/height2.md: the 日影規制's inputs on the site (the zone and height district are "
+       "set_site_height_conditions'): far (容積率 of the city plan, %, 0 clears), excluded (\"yes\"/\"no\"/\"\": in an "
+       "area the ordinance takes out of the 対象区域), areas {article: \"yes\"/\"no\"/\"\"} (the region's exceptions, "
+       "shadow_regulation candidates), inputs {key: value} (the region's own, e.g. tokyu_toyoko_side), source. Keys not "
+       "given stay. One undo step.",
+       SCHEMA({"type": "object", "properties": {"far": {"type": "integer"}, "excluded": {"type": "string", "enum": ["yes", "no", ""]},
+               "areas": {"type": "object"}, "inputs": {"type": "object"}, "source": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         height2::setShadowConditions(m, a);
+         return height2::shadowRegulation(m.document());
        }},
       {"column_table",
        "docs/310: 構造詳細図（柱の小径・有効細長比）: the timber columns (take_off column / through_column) grouped by "
@@ -6607,6 +6640,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
       "site_info", "fire_spread_conditions", "list_devices", "get_section",
       "site_region",  // docs/lanes/region-layers.md
+      "road_zones", "shadow_regulation",  // docs/lanes/height2.md
       "envelope_inputs"};  // docs/lanes/energy1.md
   if (reads.count(name)) return E::Read;
   if (isFileCommand(name)) return E::ExternalIo;
@@ -6678,6 +6712,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_site_drainage", "site_info"}, {"set_energy_route", "site_info"}, {"set_vicinity_map", "site_info"},
       {"set_fire_spread_conditions", "fire_spread_conditions"}, {"set_site_height_conditions", "site_height_conditions"},
       {"set_height_study", "height_study"}, {"set_sun", "get_sun"}, {"set_levels", "get_levels"},
+      {"set_shadow_conditions", "shadow_regulation"},  // docs/lanes/height2.md
       {"set_level_basement", "get_levels"},
       {"set_work_grid", "work_grid"},  // C9-1 (docs/lanes/ux4.md), joined at the merge (docs/414)
       // project's inputs for the permit documents

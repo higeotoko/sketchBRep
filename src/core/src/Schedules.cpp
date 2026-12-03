@@ -1,4 +1,6 @@
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
+#include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/JointDetails.h"
@@ -2231,6 +2233,16 @@ std::string heightStudyText(const Document& document, const HeightLimitStudy& st
   if (study.northRiseMm) j["north_rise"] = *study.northRiseMm;
   j["district"] = study.district;
   j["single_north_road"] = study.singleNorthRoadConfirmed;
+  if (!study.roads.empty() || study.park134) {  // docs/lanes/height2.md (令132条・令134条)
+    nlohmann::json roads = nlohmann::json::array();
+    for (const auto& r : study.roads) {
+      nlohmann::json one{{"road", r.road}, {"setback", r.setbackMm}, {"park", r.parkMm}};
+      if (r.roadZMm) one["road_z"] = *r.roadZMm;
+      roads.push_back(std::move(one));
+    }
+    j["roads"] = roads;
+    j["park_134"] = study.park134;
+  }
   nlohmann::json edges = nlohmann::json::array();
   for (const auto& e : study.boundaries)
     edges.push_back({{e[0].X(), e[0].Y(), e[0].Z()}, {e[1].X(), e[1].Y(), e[1].Z()}});
@@ -2253,6 +2265,17 @@ std::optional<HeightLimitStudy> savedHeightStudy(const Document& document) {
   if (j.contains("north_rise") && j.at("north_rise").is_number()) s.northRiseMm = j.at("north_rise").get<double>();
   s.district = j.value("district", false);
   s.singleNorthRoadConfirmed = j.value("single_north_road", false);
+  if (j.contains("roads") && j.at("roads").is_array())  // docs/lanes/height2.md
+    for (const auto& r : j.at("roads")) {
+      if (!r.is_object()) continue;
+      HeightStudyRoad road;
+      road.road = r.value("road", std::size_t{0});
+      if (r.contains("road_z") && r.at("road_z").is_number()) road.roadZMm = r.at("road_z").get<double>();
+      road.setbackMm = r.value("setback", 0.0);
+      road.parkMm = r.value("park", 0.0);
+      s.roads.push_back(road);
+    }
+  s.park134 = j.value("park_134", false);
   if (j.contains("boundaries") && j.at("boundaries").is_array())
     for (const auto& e : j.at("boundaries"))
       if (e.is_array() && e.size() == 2)
@@ -3628,7 +3651,47 @@ Result<HeightLimitPreview> heightLimitPreview(const Document& document, const He
       cells.push_back(std::move(cell));
     }
 
-    if (study.road) {
+    // docs/lanes/height2.md (令132条): on two or more roads, each zone runs the slant of each of its roads, at the
+    // width the zone gives it; the lowest wins. Not zoned (a width missing ...): the first road alone, as before (the
+    // stage 10 row says why).
+    std::optional<RoadZoning> zoning;
+    if (study.road && siteHasTwoRoads(document))
+      if (auto made = roadZoning(document, study)) zoning = std::move(made.value());
+    if (zoning) {
+      std::vector<HeightCell> result;
+      for (const auto& cell : cells)
+        for (const auto& piece : zoning->pieces) {
+          HeightPolygon plan = cell.plan;
+          for (const auto& h : piece.halves) {
+            const RoadZoneRoad& road = zoning->roads[h.road];
+            plan = clipHeightPolygon(plan, [&](const gp_Pnt& p) { return h.within ? h.atMm - road.station(p) : road.station(p) - h.atMm; });
+            if (plan.empty()) break;
+          }
+          if (plan.empty()) continue;
+          std::vector<HeightCell> parts{{std::move(plan), cell.limit}};
+          for (const auto& use : piece.uses) {
+            const RoadZoneRoad& road = zoning->roads[use.road];
+            const auto band = roadZoneBand(*zoning, use);
+            const gp_Pnt at(road.origin.X(), road.origin.Y(), roadZoneLimitZ(*zoning, use, road.origin));
+            const HeightConstraint constraint{HeightLimitSource::Road,
+                gp_Pln(at, gp_Dir(-zoning->slope * road.inward.X(), -zoning->slope * road.inward.Y(), 1))};
+            std::vector<HeightCell> next;
+            for (auto& part : parts) {
+              const auto station = [&](const gp_Pnt& p) { return road.station(p); };
+              const auto before = clipHeightPolygon(part.plan, [&](const auto& p) { return band[0] - station(p); });
+              const auto after = clipHeightPolygon(part.plan, [&](const auto& p) { return station(p) - band[1]; });
+              if (!before.empty()) next.push_back({before, part.limit});
+              if (!after.empty()) next.push_back({after, part.limit});
+              auto inBand = clipHeightPolygon(part.plan, [&](const auto& p) { return station(p) - band[0]; });
+              inBand = clipHeightPolygon(inBand, [&](const auto& p) { return band[1] - station(p); });
+              applyHeightConstraint({std::move(inBand), part.limit}, constraint, next);
+            }
+            parts = std::move(next);
+          }
+          for (auto& part : parts) result.push_back(std::move(part));
+        }
+      cells = std::move(result);
+    } else if (study.road) {
       const auto& rule = *study.road;
       const auto parameters = roadHeightParameters(rule.edgeHeightMm, rule.slope, rule.range);
       if (!parameters) return R::failure(parameters.error());
@@ -3695,6 +3758,20 @@ Result<HeightLimitPreview> heightLimitPreview(const Document& document, const He
     for (std::size_t i = 0; i < surfaces.size(); ++i)
       if (surfaces[i].NbChildren()) preview.surfaces[i] = surfaces[i];
     if (unconfirmed.NbChildren()) preview.unconfirmed = unconfirmed;
+    if (zoning)  // docs/lanes/height2.md: the zones, a little over the site
+      for (const auto& area : zoning->areas) {
+        TopoDS_Compound faces;
+        builder.MakeCompound(faces);
+        for (auto plan : area.plans) {
+          for (auto& p : plan) p.SetZ(p.Z() + 5);
+          const auto face = planarHeightFace(plan);
+          if (!face.IsNull()) builder.Add(faces, face);
+        }
+        if (faces.NbChildren()) {
+          preview.roadZones.push_back(faces);
+          preview.roadZoneNames.push_back(area.name + "　" + area.uses);
+        }
+      }
     return preview;
   } catch (const Standard_Failure&) {
     return R::failure("斜線と高度地区の合成面を作れません");
@@ -4282,6 +4359,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
                        "道路が敷地よりそれだけ低いのでなければ、値を確かめます。",
                    {}, true});
   }
+  std::optional<CombinedHeightComparison> studyComparison;
   if (!study) {
     out.push_back({"高さ制限との照合", "未入力",
                    "高さの検討（道路斜線・隣地斜線・北側斜線・高度地区の値、set_height_study）を入れると、建物の部分ごとに制限と比べます。", {}, true});
@@ -4294,6 +4372,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
     }
     const auto compared = parts.empty() ? Result<CombinedHeightComparison>::failure("壁・屋根がありません")
                                         : compareCombinedHeight(document, *study, parts);
+    if (compared) studyComparison = compared.value();  // docs/lanes/height2.md
     if (!compared) {
       out.push_back({"高さ制限との照合", "未評価", "建物と高さ制限を比べられません：" + compared.error(), {}, true});
     } else {
@@ -4331,21 +4410,10 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
       out.push_back({"高さ制限との照合", over > 0 ? "超過" : review > 0 ? "要確認" : "参考値内", details, targets, over > 0 || review > 0});
     }
   }
-  // docs/369: a corner site (角地): the height study and its road slant are the first road's. The road slant of a site
-  // on two or more roads (令第132条) is not worked out: said, with the other roads, until its text is read.
-  if (const auto& site = document.settings().siteBoundary; site && !site->otherRoads.empty()) {
-    std::string others;
-    for (const auto& road : site->otherRoads)
-      others += "\n・" + (road.kind.empty() ? std::string("種別未入力") : road.kind) + "　幅員 " +
-                (road.widthMm > 0 ? number(road.widthMm / 1000, 2) + " m" : std::string("未入力"));
-    out.push_back({"2本目からの道路の道路斜線", "未評価",
-                   "この敷地は道路 " + std::to_string(site->otherRoads.size() + 1) +
-                       " 本に接します（角地など）。高さの検討の道路斜線は、最初の道路（" +
-                       (site->road && !site->road->kind.empty() ? site->road->kind : std::string("前面道路")) +
-                       "）だけで照らしています。2以上の前面道路がある場合の道路斜線（令第132条）は、本文を読んでから入れます。"
-                       "\nほかの道路：" + others,
-                   {}, true});
-  }
+  // docs/369, docs/lanes/height2.md: a site on two or more roads (角地): the zones of 令132条 and their road slants.
+  if (siteHasTwoRoads(document))
+    out.push_back(roadZonesPermitCheck(document, study, studyComparison ? &*studyComparison : nullptr));
+  out.push_back(shadowRegulationPermitCheck(document));  // docs/lanes/height2.md (法56条の2)
   out.push_back({"まだ確かめていない事", "未評価",
                  study ? "高さの検討の外の条件（天空率、緩和、複数の道路・高低差）、法の高さ・軒の高さの測り方、平面・立面・断面の寸法の突合せ。申請先と申請時点の法令で確かめます。"
                        : "道路斜線・隣地斜線・北側斜線と高度地区の制限、法の高さ・軒の高さ、平面・立面・断面の寸法の突合せ。申請先と申請時点の法令で確かめます。",

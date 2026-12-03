@@ -154,6 +154,60 @@ Region parse(const json& j) {
     r.homeFireAlarms.guidanceFromAirOutletM = guide.value("from_air_outlet_m", 0.0);
     r.homeFireAlarms.note = h.value("note", std::string());
   }
+  // docs/lanes/height2.md: 日影規制 (the prefecture's or the city's table) and a municipality's exceptions to it.
+  const auto ints = [](const json& o, const char* key) {
+    std::vector<int> out;
+    for (const auto& v : o.value(key, json::array()))
+      if (v.is_number()) out.push_back(v.get<int>());
+    return out;
+  };
+  const auto strings = [](const json& o, const char* key) {
+    std::vector<std::string> out;
+    for (const auto& v : o.value(key, json::array()))
+      if (v.is_string()) out.push_back(v.get<std::string>());
+    return out;
+  };
+  if (j.contains("shadow_regulation")) {
+    const json& h = j.at("shadow_regulation");
+    r.shadow.source = sourceOf(h.value("source", json()));
+    r.shadow.inputs = strings(h, "inputs");
+    r.shadow.defaultPlaneM = h.value("default_plane_m", 0.0);
+    r.shadow.excludedNote = h.value("excluded_areas_note", std::string());
+    r.shadow.note = h.value("note", std::string());
+    for (const auto& row : h.value("rows", json::array())) {
+      RegionShadowRow out;
+      out.zones = strings(row, "zones");
+      out.heightDistrict = strings(row, "height_district");
+      out.ratios = ints(row, "far");
+      out.building = row.value("building", std::string());
+      out.item = row.value("item", 0);
+      out.planeM = row.value("plane_m", 0.0);
+      out.note = row.value("note", std::string());
+      for (const std::string& key : r.shadow.inputs)
+        if (row.contains(key) && row.at(key).is_string()) out.inputs[key] = row.at(key).get<std::string>();
+      r.shadow.rows.push_back(std::move(out));
+    }
+  }
+  if (j.contains("shadow_regulation_exceptions")) {
+    const json& h = j.at("shadow_regulation_exceptions");
+    r.shadow.exceptionsSource = sourceOf(h.value("source", json()));
+    r.shadow.exceptionsNote = h.value("note", std::string());
+    const json classes = h.value("district_class", json::object());  // kept: items() of a temporary dangles
+    for (const auto& [code, cls] : classes.items())
+      if (cls.is_string()) r.shadow.districtClass[code] = cls.get<std::string>();
+    for (const auto& e : h.value("exceptions", json::array())) {
+      RegionShadowException out;
+      out.kind = e.value("kind", std::string());
+      out.article = e.value("article", std::string());
+      out.area = e.value("area", std::string());
+      out.zones = strings(e, "zones");
+      out.heightDistrict = strings(e, "height_district");
+      out.ratios = ints(e, "far");
+      out.item = e.value("item", 0);
+      out.planeM = e.value("plane_m", 0.0);
+      r.shadow.exceptions.push_back(std::move(out));
+    }
+  }
   if (j.contains("wind")) {  // docs/lanes/smallrules.md
     const json& w = j.at("wind");
     r.wind.source = sourceOf(w.value("source", json()));
@@ -406,6 +460,8 @@ std::vector<RegionItem> regionItems(const Region& r) {
        "受付チェックシートの行（提出図書は国の規則の図書の種類だけで照らします）");
   item("basement_ground", "地下室の地盤面の条例（法52条5項）", !r.basementGround.source.url.empty(), r.basementGround.source,
        "条例で地盤面を別に定めるか、その区域・用途・高低差の条件");
+  item("shadow_regulation", "日影規制の条例（法56条の2）", r.shadow.known(), r.shadow.source,
+       "日影規制の条例の表（対象区域・号・測定面）。軒の高さ 7 m・高さ 10 m 以下の建物は条例によらず対象外と出します");
   item("building_ordinance", "建築の上乗せの条例（がけ・路地状・角敷地など）", !r.buildingOrdinance.url.empty(), r.buildingOrdinance,
        "都道府県・区市の建築の条例", true);
   // docs/research/regional_layers_nationwide.md §5 の 5〜10・12: the shapes the code does not read yet (オーナー

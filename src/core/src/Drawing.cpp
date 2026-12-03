@@ -15,6 +15,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/SiteDrainage.h"
+#include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
@@ -1152,6 +1153,23 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       view.calculationNotes.push_back("道路側境界を再指定してください（境界の辺が変わりました）");
     } else if (roads.empty()) {
       view.calculationNotes.push_back("道路側境界・道路情報は未入力");
+    }
+    // docs/lanes/height2.md: the zones of 令132条 on a site with two or more roads (the stored height study's): the
+    // lines they are cut by and each zone's name; its roads and widths in the notes.
+    if (const auto zoning = doc::savedRoadZoning(document)) {
+      for (const auto& l : zoning->lines) view.items.push_back(line(Pen::HeightLimit, proj.uv(l[0]), proj.uv(l[1])));
+      for (const auto& a : zoning->areas) {
+        Item t;
+        t.kind = Item::Kind::Text;
+        t.pen = Pen::Text;
+        t.text = a.name;
+        t.height = 2.5;
+        t.hAlign = 1;
+        t.vAlign = 1;
+        t.points = {proj.uv(a.label)};
+        view.items.push_back(std::move(t));
+        view.calculationNotes.push_back("道路斜線の" + a.name + "：" + a.uses);
+      }
     }
     // docs/369 (A8-4): the drainage (basins, pipes and the way the water goes, the public sewer) and the retaining walls,
     // as given (set_site_drainage): 規則第1条の3 表一 配置図 and 表五（三）.

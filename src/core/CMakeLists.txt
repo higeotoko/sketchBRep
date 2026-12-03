@@ -31,6 +31,9 @@ add_library(sbr_core STATIC
   src/SectionDetails.cpp
   src/InteriorElevations.cpp
   src/Region.cpp
+  src/ShadowRegulation.cpp  # docs/lanes/height2.md
+  src/RoadZones.cpp  # docs/lanes/height2.md
+  src/HeightTwoApi.cpp  # docs/lanes/height2.md
   src/RegionalRules.cpp
   src/SiteDrainage.cpp
   src/VentilationBasis.cpp
