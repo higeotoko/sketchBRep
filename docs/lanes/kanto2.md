@@ -56,7 +56,7 @@ AI（MCP）：`set_site_ordinance` に `area: {id}`（地域の区域の id だ�
 
 **Windows 実機確認（人の操作）**：していない。
 
-**CI**：（push の後に書く）
+**CI**：run 47189478883（`lane/kanto2`、eb25e9f の push）：linux **success**（ctest 1268 本中 1268 成功。`gui_kanto2` を含む）。windows は skipped（いつもどおり）。
 
 ## 4. 残り
 
