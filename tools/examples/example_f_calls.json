@@ -4544,10 +4544,41 @@
      "name": "鋼製束（架空）",
      "adjust_min_mm": 200,
      "adjust_max_mm": 700,
+     "load_kn": 9.0,
      "source": "架空（通し確認用の例題F）"
     }
    ],
    "use": "鋼製束（架空）"
+  }
+ },
+ {
+  "tool": "set_load_inputs",
+  "args": {
+   "parts": {
+    "wall_out:exterior_siding": {
+     "n_m2": 200,
+     "source": "架空（通し確認用の例題F）"
+    },
+    "wall_in:exterior_siding": {
+     "n_m2": 100,
+     "source": "架空（通し確認用の例題F）"
+    },
+    "wall_out:interior_board": {
+     "n_m2": 100,
+     "source": "架空（通し確認用の例題F）"
+    },
+    "wall_in:interior_board": {
+     "n_m2": 100,
+     "source": "架空（通し確認用の例題F）"
+    },
+    "ceiling": {
+     "n_m2": 100,
+     "source": "架空（通し確認用の例題F）"
+    },
+    "floor": {
+     "row": "floor_board"
+    }
+   }
   }
  },
  {

@@ -10,6 +10,7 @@
 
 #include <QString>
 
+#include "sbr/doc/EnergyHouse.h"
 #include "sbr/doc/EnergyWeb.h"
 
 namespace sbr::app {
@@ -25,6 +26,8 @@ using EnergyWebTransport = std::function<EnergyWebReply(const std::string& url, 
 void setEnergyWebTransport(EnergyWebTransport transport);
 // The API's address: SBR_ENERGY_API_URL when set (a local stand-in), else doc::kEnvelopeEvalUrl.
 QString energyWebUrl();
+// docs/lanes/energy5.md: the 一次エネ (住宅版) API: SBR_ENERGY_HOUSE_API_URL when set, else doc::kHouseEvalUrl.
+QString energyHouseUrl();
 // Why a send cannot start now ("" it can): one is on its way, or the last one ended a short while ago (the network
 // only; the tests' stand-in has no pause).
 QString energyWebBusyReason();
@@ -38,6 +41,15 @@ struct EnergyWebSend {
   doc::EnvelopeWebResult result;
   std::string url;
   std::string message;  // people's words: why it did not go, or the error
+};
+
+// docs/lanes/energy5.md: what one send of the 一次エネ (住宅版) did.
+struct HouseWebSend {
+  bool sent = false;
+  doc::HouseXml xml;
+  doc::HouseWebResult result;
+  std::string url;
+  std::string message;
 };
 
 }  // namespace sbr::app

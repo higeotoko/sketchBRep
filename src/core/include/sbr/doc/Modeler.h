@@ -291,6 +291,11 @@ class Modeler {
   // docs/lanes/energy4.md: the national web program's answer kept in the project outline: `record` (a JSON object, key
   // energy_web, not a field of its own) and its one line (field energy_web_result), in one undo step.
   Status setEnergyWebRecord(const std::string& recordJson, const std::string& line);
+  // docs/lanes/energy5.md: a JSON object kept in the project outline under `key` (not a field: e.g. energy_house, the
+  // 一次エネ equipment as the web program's choices; energy_house_web, its result), with a field's one line (`lineKey`,
+  // "" none; an empty line takes the field away), in one undo step. `name` names the undo step.
+  Status setProjectOutlineData(const std::string& key, const std::string& json, const std::string& lineKey,
+                               const std::string& line, const std::string& name);
   // docs/224: the building's equipment for the energy documents, as given (the whole list replaced;
   // empty: none). `kind`: heating_cooling (暖冷房), ventilation (換気), hot_water (給湯), lighting
   // (照明), solar (太陽光発電), other; name (required), model, value (性能値 as written in the
@@ -406,6 +411,8 @@ class Modeler {
   Status setFloorPostProducts(const std::vector<FloorPostProduct>& products, const std::string& use);
   // The product for these steel floor posts ("": back to the one for all). One undo step.
   Status setFloorPostProduct(const std::vector<ObjectId>& ids, const std::string& name);
+  // docs/lanes/loads.md: the loads' inputs (Loads.h loadInputsText's text: checked there). One undo step.
+  Status setLoadInputs(const std::string& text);
   // docs/318: the height study as stored text (doc::heightStudyText; "{}" takes it away). One undo step.
   Status setHeightStudyText(const std::string& text);
   // docs/233: where the vicinity map (付近見取図) is centred: latitude, longitude (WGS84 degrees), tile zoom

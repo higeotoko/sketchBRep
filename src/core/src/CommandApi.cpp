@@ -8,6 +8,7 @@
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
 #include "sbr/doc/EnergyDocuments.h"  // docs/lanes/energy3.md
 #include "sbr/doc/EnergyWeb.h"  // docs/lanes/energy4.md
+#include "sbr/doc/EnergyHouse.h"  // docs/lanes/energy5.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
@@ -18,6 +19,7 @@
 #include "HeightTwoApi.h"  // docs/lanes/height2.md
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/Loads.h"  // docs/lanes/loads.md
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/ConstructionQuantity.h"
@@ -3835,6 +3837,50 @@ const std::vector<CommandDef>& commands() {
          return json{{"path", path}, {"rows_written", xml.written()}, {"rows", xml.rows.size()}, {"missing", xml.missing},
                      {"complete", xml.complete()}, {"version", doc::kEnergyWebVersion}};
        }},
+      {"energy_house_info",  // docs/lanes/energy5.md: 一次エネ（住宅版）の設備・XML・結果
+       "A3-2 段3: the 一次エネルギー消費量 (住宅版) for the national web program. 'fields': every input as the program's "
+       "choices (key such as heating.ldk.kind, section, label, kind choice / multi / number / text, choices code -> label, "
+       "value as given), 'missing' (field to give and the words; field \"\" is elsewhere: the rooms' kinds, the region, "
+       "the envelope program's result), can_send, notes, floor_areas (from the rooms' kinds), the XML ('xml': false "
+       "leaves it out; the envelope's values are the envelope program's result from send_envelope_xml, never the "
+       "reference calculation), url, the credit and 'last_result' (BEI, 達成 / 非達成, the design and standard energy, "
+       "version, sent_at, current). Nothing is sent by this command.",
+       SCHEMA({"type": "object", "properties": {"xml": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) { return json::parse(doc::energyHouseJson(m.document(), a.value("xml", true))); }},
+      {"set_energy_house",  // docs/lanes/energy5.md
+       "A3-2 段3: the 一次エネ equipment as the national web program's choices: 'items' {key: value} with the keys and "
+       "values of energy_house_info.fields (e.g. heating.ldk.kind room_ac, heating.ldk.compressor Variable, vent.type "
+       "WallMount2or3, hw.type GasLatentHeatRecovery, hw.tap.kitchen \"SavingA,SavingC\", light.main.kind LED, pv.use no). "
+       "\"\" takes a value away. One undo step; refused as a whole when one key or value does not fit. Read back with "
+       "energy_house_info. The free-text equipment list for the drawings stays set_equipment.",
+       SCHEMA({"type": "object", "properties": {"items": {"type": "object", "additionalProperties": {"type": "string"}}},
+               "required": ["items"]}),
+       [](doc::Modeler& m, const json& a) {
+         std::map<std::string, std::string> items;
+         for (const auto& [key, value] : a.at("items").items()) {
+           if (!value.is_string()) throw ApiError("'items' values are strings ('" + key + "')");
+           items[key] = value.get<std::string>();
+         }
+         must(doc::setEnergyHouseSpec(m, items));
+         return json{{"items", items.size()}};
+       }},
+      {"export_house_xml",  // docs/lanes/energy5.md: the same XML in a file (nothing is sent)
+       "A3-2 段3: write the 一次エネ (住宅版) XML (energy_house_info's 'xml', with the declaration, UTF-8) to 'path' (.xml). "
+       "Written as it is even with inputs missing ('missing' lists them). Nothing is sent anywhere.",
+       SCHEMA({"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}),
+       [](doc::Modeler& m, const json& a) {
+         const std::string path = text(a, "path");
+         if (path.size() < 4 || (path.substr(path.size() - 4) != ".xml" && path.substr(path.size() - 4) != ".XML"))
+           throw ApiError("The path must end in .xml");
+         const doc::HouseXml xml = doc::energyHouseXml(m.document());
+         std::ofstream file(std::filesystem::u8path(path), std::ios::binary);
+         if (!file) throw ApiError("could not write " + path);
+         file << xml.file;
+         if (!file) throw ApiError("could not write " + path);
+         json missing = json::array();
+         for (const auto& x : xml.missing) missing.push_back(x.words);
+         return json{{"path", path}, {"complete", xml.complete()}, {"missing", missing}};
+       }},
       {"set_envelope_inputs",  // docs/lanes/energy1.md (A3-2 段1): 外皮の入力
        "A3-2 段1: the envelope's inputs the shape does not give, all 'items' in one undo step (refused as a whole when one "
        "does not fit). Each item {id, ...}: for a wall, slab, ceiling or roof 'adjacent' (outside 外気 / open 外気に通じる空間 / "
@@ -4932,7 +4978,8 @@ const std::vector<CommandDef>& commands() {
       {"set_floor_post_products",
        "docs/lanes/permit-gaps.md: the 鋼製束 (steel floor posts the frame leaves as 「鋼製束・未選定」 marks) products the "
        "person chose: 'products' [{name, adjust_min_mm, adjust_max_mm (the height it adjusts over, base to head), load_kn? "
-       "(its allowable load as the source gives it), source (catalogue / certificate the values are from: required)}] and "
+       "(its long-term allowable compressive load 長期許容圧縮耐力 as the source gives it; leave it out when the source "
+       "gives only a measured maximum 最大圧縮荷重: floor_post_loads compares the post's load with it), source (catalogue / certificate the values are from: required)}] and "
        "'use' (the product for every steel floor post; \"\" none). The whole list replaced; posts given their own product "
        "keep it while it is listed. Only values from the product's documents: never make up a product or its values. One "
        "undo step. The 土台・柱の支え check (permit_checks stage 8, check_foundation_supports) then compares the height "
@@ -4965,6 +5012,49 @@ const std::vector<CommandDef>& commands() {
          if (const auto done = m.setFloorPostProduct(ids, text(a, "product")); !done) throw ApiError(done.message());
          return json{{"ids", ids.size()}, {"product", text(a, "product")}};
        }},
+      {"set_load_inputs",
+       "docs/lanes/loads.md: which row of 建築基準法施行令 第84条 (固定荷重)・第85条 (積載荷重)'s tables each part of the "
+       "model takes, or a value of the person's own with its source: 'parts' {key: {row} | {n_m2, source}}. Keys (read "
+       "load_inputs first: it lists the model's parts, the rows each may take and what it takes now): roof:<roof type id>, "
+       "wall_out:<wall type id>, wall_in:<wall type id>, ceiling, floor, floor_live. A part not named goes back to its "
+       "default (a row only where the table's words name what the model has: 瓦→瓦ぶき, 金属板→薄鉄板ぶき, ラスモルタル→"
+       "鉄網モルタル塗, the floor's live load→令85条(一)(い)) or to none. A value needs its source (a product's document): never "
+       "make one up, and never give a row's value under another name. Used by the lean-to's weight (check_wall_quantity "
+       "quarter_balance[].lean_to_load, permit_checks stage 7) and the steel floor posts' loads (floor_post_loads, stage 8). "
+       "One undo step.",
+       SCHEMA({"type": "object", "properties": {"parts": {"type": "object"}}, "required": ["parts"]}),
+       [](doc::Modeler& m, const json& a) {
+         if (!a.at("parts").is_object()) throw ApiError("parts は {部位: {row} か {n_m2, source}} の object です");
+         std::vector<std::pair<std::string, doc::LoadChoice>> choices;
+         for (const auto& [key, j] : a.at("parts").items()) {
+           if (!j.is_object()) throw ApiError(key + ": {row} か {n_m2, source} の object です");
+           doc::LoadChoice c;
+           c.row = j.value("row", std::string());
+           if (j.contains("n_m2") && !j.at("n_m2").is_null()) c.value = number(j, "n_m2");
+           c.source = j.value("source", std::string());
+           choices.emplace_back(key, c);
+         }
+         const auto checked = doc::loadInputsText(choices);
+         if (!checked) throw ApiError(checked.error());
+         if (const auto done = m.setLoadInputs(*checked); !done) throw ApiError(done.message());
+         return json{{"parts", choices.size()}};
+       }},
+      {"load_inputs",
+       "docs/lanes/loads.md: the loads' inputs as they stand: every part the model has (its roofs' and walls' types, the "
+       "ceiling, the floor) with key, label, the table rows it may take, what it takes now (from: given | default | none), "
+       "its N/m2 and how it reads; the table (令84条・85条, the rows for timber buildings) and where it is read from. Read "
+       "only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::loadInputsReport(m.document())); }},
+      {"floor_post_loads",
+       "docs/lanes/loads.md: each steel floor post's load against its product: the area it holds up (half way to the next "
+       "supports along its 大引, half way to the next 大引 / 土台 across) x (the floor's fixed load + 床ばり + the live load, "
+       "令84条・85条 or load_inputs) compared with the product's long-term allowable load (set_floor_post_products load_kn: "
+       "長期許容圧縮耐力 only, never a measured maximum). status within | over | not_evaluated with the reason (no product, "
+       "no allowable load in its source, no neighbour to measure to); the assumptions are listed. A comparison of the "
+       "post only, never a pass. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::floorPostLoads(m.document())); }},
       {"floor_post_products",
        "docs/lanes/permit-gaps.md: the 鋼製束 products listed (values and source), the one used for every steel floor post, "
        "and each steel floor post (id, frame_key, its product or none, its own or the one for all). Read only.",
@@ -6882,7 +6972,8 @@ bool isFileCommand(const std::string& name) {
          name == "import_brep" || name == "export_brep" || name == "import_iges" || name == "export_iges" ||
          name == "import_3dm" || name == "import_dxf" || name == "import_jww" || name == "set_material_texture" || name == "export_dae" ||
          name == "import_dae" || name == "export_skp" || name == "import_skp" || name == "sync_skp" || name == "export_drawing" || name == "export_schedule" || name == "export_drawing_set" || name == "export_gltf" ||
-         name == "export_envelope_xml";  // docs/lanes/energy4.md
+         name == "export_envelope_xml" ||  // docs/lanes/energy4.md
+         name == "export_house_xml";  // docs/lanes/energy5.md
 }
 
 CommandApi::Effect builtinEffect(const std::string& name) {
@@ -6912,10 +7003,12 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "site_ordinance",  // docs/lanes/region2.md
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
+      "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
       "road_zones", "shadow_regulation",  // docs/lanes/height2.md
       "envelope_performance",  // docs/lanes/energy2b.md
       "energy_document_review",  // docs/lanes/energy3.md
-      "energy_web_info"};  // docs/lanes/energy4.md
+      "energy_web_info",  // docs/lanes/energy4.md
+      "energy_house_info"};  // docs/lanes/energy5.md
   if (reads.count(name)) return E::Read;
   if (isFileCommand(name)) return E::ExternalIo;
   return E::ModelWrite;
@@ -6981,6 +7074,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_room_ventilation", "room_opening_inputs"}, {"set_ventilation_calc", "ventilation_calc"},
       {"set_envelope_inputs", "envelope_inputs"},  // docs/lanes/energy1.md
       {"send_envelope_xml", "energy_web_info"},  // docs/lanes/energy4.md (the app's command: keeps the result)
+      {"set_energy_house", "energy_house_info"}, {"send_house_xml", "energy_house_info"},  // docs/lanes/energy5.md
       // site
       {"set_site_boundary", "site_info"}, {"set_site_road", "site_info"}, {"set_site_north", "site_info"},
       {"set_site_zone", "site_info"}, {"set_site_ground", "site_info"}, {"set_ground_zones", "site_info"},
@@ -6996,6 +7090,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_foundation_ground", "foundation_ground_table"}, {"set_structural_specs", "structural_spec_table"},
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},
       {"set_floor_post_products", "floor_post_products"}, {"set_floor_post_product", "floor_post_products"},
+      {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
       {"set_fire_envelope", "fire_envelope"}, {"set_fire_compartment_boundary", "fire_compartment_review"},
       {"set_fire_compartment_equipment", "fire_compartment_review"}, {"set_wall_calculation", "check_wall_quantity"},
       {"set_construction_overrides", "get_construction_guide"},
@@ -7487,7 +7582,7 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
       {"capture_window",
        "docs/241: a picture of the app as the user sees it. 'window': main (default: the whole main window with "
        "its panels) or one of project_outline, energy_route, vicinity_map, equipment, insulation (needs walls / "
-       "floors / roofs / ceilings selected), schedules, rooms, levels, site_road, site_ground, energy_web, opening_performance "
+       "floors / roofs / ceilings selected), schedules, rooms, levels, site_road, site_ground, energy_web, energy_house, opening_performance "
        "('host' wall id, 'index' 1-based). The window is opened, pictured and closed with Cancel: nothing "
        "changes. If it does not open (e.g. nothing selected), the error gives the status bar's message.",
        R"({"type": "object", "properties": {"window": {"type": "string"}, "host": {"type": "string"},
@@ -7585,6 +7680,15 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        "a time (refused while one is on its way and for a short while after: the API's terms forbid running it "
        "continuously); refused while inputs are missing (energy_web_info.missing). No network or an error: the answer "
        "says so in words and points to export_envelope_xml. Read back with energy_web_info (last_result).",
+       R"({"type": "object", "properties": {"confirm": {"type": "boolean"}}})", nullptr, Effect::ModelWrite},
+      // docs/lanes/energy5.md: the 一次エネ (住宅版) the same way.
+      {"send_house_xml",
+       "A3-2 段3: send the 一次エネ (住宅版) XML (energy_house_info's 'xml', wrapped in <request><model>) to the national "
+       "web program's API (エネルギー消費性能計算プログラム（住宅版）Ver.3.11.0) and keep its answer (BEI, 達成 / 非達成, the "
+       "design and standard energy by use, the version) in the project outline and stage 9. Without 'confirm': true "
+       "NOTHING is sent (the answer is what would go where); send only after the person said yes. One at a time, never "
+       "continuously; refused while inputs are missing (energy_house_info.missing). Errors come back in words with the "
+       "way to export_house_xml. Read back with energy_house_info (last_result).",
        R"({"type": "object", "properties": {"confirm": {"type": "boolean"}}})", nullptr, Effect::ModelWrite},
       {"propose",
        "Show the user a proposal instead of changing the model: 'commands' (as in batch) are tried on a "

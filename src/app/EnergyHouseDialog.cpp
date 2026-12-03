@@ -1,0 +1,419 @@
+// docs/lanes/energy5.md (A3-2 段3 の続き): one window for the 一次エネルギー消費量 (住宅版) — the equipment as the national
+// web program's own choices (one tab per part: 基本・外皮, 暖房, 冷房, 換気, 給湯, 照明, 太陽光), what is still missing (a
+// double click goes to the field, or to the screen that gives it), the two ways (send to the API after a yes; write
+// the XML), and the answer (BEI, 達成, the energy by use). The owner: "直感的にわかりやすいように".
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDateTime>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFile>
+#include <QFileDialog>
+#include <QFont>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QTabWidget>
+#include <QTableWidget>
+#include <QTimer>
+#include <QVBoxLayout>
+
+#include <map>
+#include <memory>
+
+#include "EnergyWebClient.h"
+#include "MainWindow.h"
+#include "sbr/doc/EnergyHouse.h"
+#include "sbr/doc/EnergyWeb.h"
+#include "sbr/doc/EnvelopeInputs.h"
+#include "sbr/doc/Schedules.h"
+
+namespace sbr::app {
+
+HouseWebSend MainWindow::sendHouseXmlNow() {
+  HouseWebSend out;
+  out.xml = doc::energyHouseXml(modeler_.document());
+  if (!out.xml.complete()) {
+    std::string first;
+    for (std::size_t i = 0; i < out.xml.missing.size() && i < 5; ++i) first += "\n・" + out.xml.missing[i].words;
+    out.message = tr("未入力が %1 件あるので送れません（「XML を書き出す…」はできます）：").arg(out.xml.missing.size()).toStdString() + first;
+    return out;
+  }
+  if (const QString busy = energyWebBusyReason(); !busy.isEmpty()) {
+    out.message = busy.toStdString();
+    return out;
+  }
+  out.url = energyHouseUrl().toStdString();
+  const QString sentAt = QDateTime::currentDateTime().toString(Qt::ISODate);
+  const EnergyWebReply reply = postEnergyWeb(out.url, out.xml.body);
+  out.sent = true;
+  out.result = doc::parseHouseWebResult(reply.status, reply.body, reply.networkError);
+  if (!out.result.ok) {
+    out.message = out.result.error;
+    return out;
+  }
+  if (const Status s = doc::recordHouseWebResult(modeler_, out.xml, out.result, sentAt.toStdString(), out.url); !s)
+    out.message = s.message();
+  refreshPanels();
+  return out;
+}
+
+bool MainWindow::writeHouseXml(QWidget* parent) {
+  const doc::HouseXml xml = doc::energyHouseXml(modeler_.document());
+  if (!xml.complete()) {
+    QString list;
+    for (std::size_t i = 0; i < xml.missing.size() && i < 8; ++i) list += QStringLiteral("\n・") + QString::fromStdString(xml.missing[i].words);
+    if (xml.missing.size() > 8) list += tr("\nほか %1 件").arg(xml.missing.size() - 8);
+    QMessageBox ask(QMessageBox::Question, tr("XML を書き出す"),
+                    tr("未入力が %1 件あります。そのまま書き出します（Web プログラムの「取込」では足りない所が残ります）。%2")
+                        .arg(xml.missing.size())
+                        .arg(list),
+                    QMessageBox::NoButton, parent);
+    ask.setObjectName(QStringLiteral("energyHouseExportMissing"));
+    QPushButton* go = ask.addButton(tr("書き出す"), QMessageBox::AcceptRole);
+    ask.addButton(tr("やめる"), QMessageBox::RejectRole);
+    ask.exec();
+    if (ask.clickedButton() != go) return false;
+  }
+  const QString path = QFileDialog::getSaveFileName(parent, tr("一次エネの XML を書き出す"), tr("一次エネ.xml"), tr("XML (*.xml)"));
+  if (path.isEmpty()) return false;
+  QFile file(path);
+  if (!file.open(QIODevice::WriteOnly) || file.write(QByteArray::fromStdString(xml.file)) < 0) {
+    QMessageBox::warning(parent, tr("XML を書き出す"), tr("書けませんでした：%1").arg(path));
+    return false;
+  }
+  setStatus(tr("一次エネの XML を書き出しました（住宅版 Ver.3.11.0）：%1").arg(path));
+  return true;
+}
+
+void MainWindow::showEnergyHouseDialog(const QString& focusField) {
+  QDialog dialog(this);
+  dialog.setObjectName(QStringLiteral("energyHouseDialog"));
+  dialog.setWindowTitle(tr("一次エネの設備と計算（Web プログラム・住宅版）"));
+  dialog.resize(1000, 880);
+  auto* layout = new QVBoxLayout(&dialog);
+
+  auto* summary = new QLabel;
+  summary->setObjectName(QStringLiteral("energyHouseSummary"));
+  summary->setWordWrap(true);
+  QFont bold = summary->font();
+  bold.setBold(true);
+  summary->setFont(bold);
+  layout->addWidget(summary);
+  auto* where = new QLabel(tr("送り先：%1（建築研究所の API、エネルギー消費性能計算プログラム（住宅版）Ver.3.11.0）").arg(energyHouseUrl()));
+  where->setObjectName(QStringLiteral("energyHouseWhere"));
+  where->setWordWrap(true);
+  layout->addWidget(where);
+
+  auto* ways = new QHBoxLayout;
+  auto* apply = new QPushButton(tr("入れる"));
+  apply->setObjectName(QStringLiteral("energyHouseApply"));
+  apply->setToolTip(tr("この窓で選んだ設備をモデルに入れます（1 回の元に戻す）"));
+  auto* send = new QPushButton(tr("Web プログラムで計算する（送る）…"));
+  send->setObjectName(QStringLiteral("energyHouseSend"));
+  auto* write = new QPushButton(tr("XML を書き出す…"));
+  write->setObjectName(QStringLiteral("energyHouseExport"));
+  write->setToolTip(tr("送らずに、同じ XML をファイルに保存します（住宅版の Web の「取込」・記録・API が使えない時の道）"));
+  ways->addWidget(apply);
+  ways->addWidget(send);
+  ways->addWidget(write);
+  ways->addStretch(1);
+  layout->addLayout(ways);
+
+  auto* missingLabel = new QLabel(tr("未入力（ダブルクリックで、入れる所へ）"));
+  layout->addWidget(missingLabel);
+  auto* missing = new QListWidget;
+  missing->setObjectName(QStringLiteral("energyHouseMissing"));
+  missing->setMaximumHeight(96);
+  layout->addWidget(missing);
+
+  // the fields, one tab per part, as houseFields() gives them
+  auto* tabs = new QTabWidget;
+  tabs->setObjectName(QStringLiteral("energyHouseTabs"));
+  std::map<std::string, int> tabOf;
+  std::map<std::string, QFormLayout*> forms;
+  std::map<std::string, QWidget*> editors;
+  auto dirty = std::make_shared<bool>(false);
+  for (const doc::HouseField& f : doc::houseFields()) {
+    if (!forms.count(f.section)) {
+      auto* scroll = new QScrollArea;
+      scroll->setWidgetResizable(true);
+      auto* page = new QWidget;
+      forms[f.section] = new QFormLayout(page);
+      scroll->setWidget(page);
+      tabOf[f.section] = tabs->addTab(scroll, QString::fromStdString(f.section));
+    }
+    QWidget* editor = nullptr;
+    if (f.kind == "choice") {
+      auto* box = new QComboBox;
+      box->addItem(tr("未入力"), QString());
+      for (const auto& [code, label] : f.choices) box->addItem(QString::fromStdString(label), QString::fromStdString(code));
+      connect(box, &QComboBox::activated, &dialog, [dirty] { *dirty = true; });
+      editor = box;
+    } else if (f.kind == "multi") {
+      auto* row = new QWidget;
+      auto* h = new QHBoxLayout(row);
+      h->setContentsMargins(0, 0, 0, 0);
+      for (const auto& [code, label] : f.choices) {
+        auto* check = new QCheckBox(QString::fromStdString(label));
+        check->setProperty("code", QString::fromStdString(code));
+        connect(check, &QCheckBox::toggled, &dialog, [dirty] { *dirty = true; });
+        h->addWidget(check);
+      }
+      h->addStretch(1);
+      editor = row;
+    } else {
+      auto* line = new QLineEdit;
+      line->setPlaceholderText(QString::fromStdString(f.hint.empty() ? f.unit : f.hint + (f.unit.empty() ? "" : "（" + f.unit + "）")));
+      connect(line, &QLineEdit::textEdited, &dialog, [dirty] { *dirty = true; });
+      editor = line;
+    }
+    editor->setObjectName(QStringLiteral("energyHouse_") + QString::fromStdString(f.key));
+    if (!f.hint.empty()) editor->setToolTip(QString::fromStdString(f.hint));
+    forms[f.section]->addRow(QString::fromStdString(f.label + (f.unit.empty() ? "" : "（" + f.unit + "）")), editor);
+    editors[f.key] = editor;
+  }
+  layout->addWidget(tabs, 4);
+
+  auto* notes = new QLabel;  // what the XML decides (not a fault)
+  notes->setObjectName(QStringLiteral("energyHouseNotes"));
+  notes->setWordWrap(true);
+  layout->addWidget(notes);
+  auto* info = new QLabel;  // the floor areas and the envelope's values the XML uses
+  info->setObjectName(QStringLiteral("energyHouseInfo"));
+  info->setWordWrap(true);
+  layout->addWidget(info);
+
+  auto* showXml = new QPushButton(tr("送る XML を見る"));
+  showXml->setCheckable(true);
+  auto* xmlText = new QPlainTextEdit;
+  xmlText->setObjectName(QStringLiteral("energyHouseXml"));
+  xmlText->setReadOnly(true);
+  xmlText->setVisible(false);
+  connect(showXml, &QPushButton::toggled, xmlText, &QWidget::setVisible);
+  layout->addWidget(showXml, 0, Qt::AlignLeft);
+  layout->addWidget(xmlText, 1);
+
+  auto* resultBox = new QGroupBox(tr("結果（Web プログラム）"));
+  auto* resultLayout = new QVBoxLayout(resultBox);
+  auto* result = new QTableWidget(0, 2);
+  result->setObjectName(QStringLiteral("energyHouseResult"));
+  result->setHorizontalHeaderLabels({tr("項目"), tr("値")});
+  result->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  result->horizontalHeader()->setStretchLastSection(true);
+  result->setMaximumHeight(140);
+  resultLayout->addWidget(result);
+  auto* resultNote = new QLabel;
+  resultNote->setObjectName(QStringLiteral("energyHouseResultNote"));
+  resultNote->setWordWrap(true);
+  resultLayout->addWidget(resultNote);
+  layout->addWidget(resultBox);
+
+  auto* credit = new QLabel(QString::fromUtf8(doc::energyWebCredit()) +
+                            tr("\n「送る」で、床面積の区分・地域・外皮の値（外皮の Web プログラムの結果）と、ここで選んだ設備の値が、国の研究機関"
+                               "（建築研究所）の API のサーバーへ送られます。物件名・住所・人の名前は送りません。送った値の扱いは API の利用規約に"
+                               "書かれていません。自動では送りません（1 回ずつ）。"));
+  credit->setObjectName(QStringLiteral("energyHouseCredit"));
+  credit->setWordWrap(true);
+  QFont small = credit->font();
+  small.setPointSizeF(small.pointSizeF() * 0.9);
+  credit->setFont(small);
+  layout->addWidget(credit);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  layout->addWidget(buttons);
+
+  // the model's values into the editors
+  const auto load = [this, editors, dirty] {
+    const auto spec = doc::energyHouseSpec(modeler_.document());
+    for (const auto& [key, editor] : editors) {
+      const auto it = spec.find(key);
+      const QString value = it == spec.end() ? QString() : QString::fromStdString(it->second);
+      if (auto* box = qobject_cast<QComboBox*>(editor)) box->setCurrentIndex(std::max(0, box->findData(value)));
+      else if (auto* line = qobject_cast<QLineEdit*>(editor)) line->setText(value);
+      else {
+        const QStringList codes = value.split(QLatin1Char(','), Qt::SkipEmptyParts);
+        for (auto* check : editor->findChildren<QCheckBox*>()) {
+          const QSignalBlocker block(check);
+          check->setChecked(codes.contains(check->property("code").toString()));
+        }
+      }
+    }
+    *dirty = false;
+  };
+  // the editors' values into the model (one undo step); false when refused
+  const auto store = [this, editors, dirty, &dialog]() -> bool {
+    if (!*dirty) return true;
+    std::map<std::string, std::string> items;
+    for (const auto& [key, editor] : editors) {
+      QString value;
+      if (auto* box = qobject_cast<QComboBox*>(editor)) value = box->currentData().toString();
+      else if (auto* line = qobject_cast<QLineEdit*>(editor)) value = line->text().trimmed();
+      else {
+        QStringList codes;
+        for (auto* check : editor->findChildren<QCheckBox*>())
+          if (check->isChecked()) codes << check->property("code").toString();
+        value = codes.join(QLatin1Char(','));
+      }
+      items[key] = value.toStdString();
+    }
+    const auto before = doc::energyHouseSpec(modeler_.document());
+    bool changed = false;
+    for (const auto& [key, value] : items) {
+      const auto it = before.find(key);
+      if (value != (it == before.end() ? std::string() : it->second)) changed = true;
+    }
+    if (!changed) {
+      *dirty = false;
+      return true;
+    }
+    if (const Status s = doc::setEnergyHouseSpec(modeler_, items); !s) {
+      QMessageBox::warning(&dialog, tr("一次エネの設備"), QString::fromStdString(s.message()));
+      return false;
+    }
+    *dirty = false;
+    refreshPanels();
+    return true;
+  };
+  auto missingFields = std::make_shared<std::vector<std::string>>();
+  const auto refresh = [this, summary, send, missingLabel, missing, missingFields, notes, info, xmlText, result, resultNote] {
+    const doc::Document& document = modeler_.document();
+    const doc::HouseXml xml = doc::energyHouseXml(document);
+    summary->setText(xml.complete() ? tr("送れます。送る前に、送る値と送り先を確かめる窓が出ます。")
+                                    : tr("未入力 %1 件：このままでは送れません（XML の書き出しはできます）。").arg(xml.missing.size()));
+    send->setEnabled(xml.complete());
+    missing->clear();
+    missingFields->clear();
+    for (const doc::HouseMissing& m : xml.missing) {
+      auto* item = new QListWidgetItem(QString::fromStdString(m.words));
+      item->setForeground(QColor(176, 0, 0));
+      missing->addItem(item);
+      missingFields->push_back(m.field.empty() ? m.words : m.field);
+    }
+    missingLabel->setVisible(!xml.missing.empty());
+    missing->setVisible(!xml.missing.empty());
+    QString noteText;
+    for (const std::string& n : xml.notes)
+      noteText += (noteText.isEmpty() ? QString() : QStringLiteral("\n")) + tr("注：") + QString::fromStdString(n);
+    notes->setText(noteText);
+    const doc::EnvelopeInputs in = doc::envelopeInputs(document);
+    const auto envelope = doc::energyWebRecord(document);
+    info->setText(tr("床面積（室の種類から）：主たる居室 %1 m²・その他の居室 %2 m²・合計 %3 m²　／　外皮（外皮の Web プログラムの結果）：%4")
+                      .arg(in.floors.mainM2, 0, 'f', 2)
+                      .arg(in.floors.otherM2, 0, 'f', 2)
+                      .arg(in.floors.totalM2, 0, 'f', 2)
+                      .arg(doc::energyHouseSpec(document).count("envelope.method") &&
+                                   doc::energyHouseSpec(document).at("envelope.method") == "SpecStandard"
+                               ? tr("仕様基準により評価（外皮の値は送らない）")
+                           : envelope ? QString::fromStdString(doc::energyWebResultLine(*envelope))
+                                      : tr("まだ無い（先に外皮を送る）")));
+    xmlText->setPlainText(QString::fromStdString(xml.house));
+    const auto record = doc::houseWebRecord(document);
+    result->setRowCount(0);
+    if (record)
+      for (const doc::HouseResultLine& l : doc::houseResultLines()) {
+        const auto it = record->values.find(l.key);
+        if (it == record->values.end()) continue;
+        const int row = result->rowCount();
+        result->insertRow(row);
+        result->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(l.label)));
+        result->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(it->second + (l.unit.empty() ? "" : " " + l.unit))));
+      }
+    result->resizeColumnsToContents();
+    resultNote->setText(!record ? tr("まだ送っていません。結果は計画概要（省エネ計算の結果・一次エネ）と申請図の工程の段階9 に残ります。")
+                                : tr("%1\n%2")
+                                      .arg(QString::fromStdString(doc::houseWebResultLine(*record)))
+                                      .arg(record->hash == xml.hash ? tr("今のモデルと設備の値で送った結果です。")
+                                                                    : tr("送った後に変わりました（古い結果）。送り直すか、XML を書き出してください。")));
+  };
+  load();
+  refresh();
+
+  // a missing row: to its field (its tab, focused), or to the screen that gives it
+  const auto goTo = [this, tabs, tabOf, editors, &dialog](const std::string& target) {
+    if (const auto it = editors.find(target); it != editors.end()) {
+      if (const doc::HouseField* f = doc::houseField(target)) tabs->setCurrentIndex(tabOf.at(f->section));
+      it->second->setFocus();
+      return;
+    }
+    if (target.find("外皮") != std::string::npos) {
+      dialog.done(0);
+      QTimer::singleShot(0, this, [this] { showEnergyWebDialog(); });
+    } else if (target.find("床面積") != std::string::npos) {
+      dialog.done(0);
+      QTimer::singleShot(0, this, [this] { showScheduleTab(18); });
+    } else if (target.find("地域") != std::string::npos) {
+      dialog.done(0);
+      QTimer::singleShot(0, this, [this] { showEnergyRouteDialog(); });
+    }
+  };
+  connect(missing, &QListWidget::itemDoubleClicked, &dialog, [missing, missingFields, goTo](QListWidgetItem* item) {
+    const int row = missing->row(item);
+    if (row >= 0 && row < static_cast<int>(missingFields->size()) && !(*missingFields)[static_cast<std::size_t>(row)].empty())
+      goTo((*missingFields)[static_cast<std::size_t>(row)]);
+  });
+  if (!focusField.isEmpty()) QTimer::singleShot(0, &dialog, [goTo, focusField] { goTo(focusField.toStdString()); });
+
+  connect(apply, &QPushButton::clicked, &dialog, [this, store, refresh] {
+    if (store()) {
+      refresh();
+      setStatus(tr("一次エネの設備を入れました"));
+    }
+  });
+  connect(write, &QPushButton::clicked, &dialog, [this, &dialog, store, refresh] {
+    if (!store()) return;
+    refresh();
+    writeHouseXml(&dialog);
+  });
+  connect(send, &QPushButton::clicked, &dialog, [this, &dialog, store, refresh, write] {
+    if (!store()) return;
+    refresh();
+    const doc::HouseXml xml = doc::energyHouseXml(modeler_.document());
+    if (!xml.complete()) return;
+    QMessageBox ask(QMessageBox::Question, tr("Web プログラムへ送る"),
+                    tr("次の値を国の Web プログラム（API）へ送ります。よいですか？\n\n送り先：%1\n送る物：床面積の区分・地域・外皮の値（外皮の Web "
+                       "プログラムの結果）・暖冷房・換気・給湯・照明・太陽光の選択。名前は「住宅」だけ（物件名・住所・人の名前は送らない）\n\n%2")
+                        .arg(energyHouseUrl())
+                        .arg(QString::fromUtf8(doc::energyWebCredit())),
+                    QMessageBox::NoButton, &dialog);
+    ask.setObjectName(QStringLiteral("energyHouseConfirm"));
+    ask.setDetailedText(QString::fromStdString(xml.house));
+    QPushButton* go = ask.addButton(tr("送る"), QMessageBox::AcceptRole);
+    QPushButton* stop = ask.addButton(tr("やめる"), QMessageBox::RejectRole);
+    ask.setDefaultButton(stop);
+    ask.exec();
+    if (ask.clickedButton() != go) return;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    setStatus(tr("Web プログラムへ送っています…（答えを待っています）"));
+    const HouseWebSend done = sendHouseXmlNow();
+    QApplication::restoreOverrideCursor();
+    refresh();
+    if (done.result.ok && done.message.empty()) {
+      setStatus(tr("Web プログラムの結果を受け取りました：BEI %1（%2）。計画概要・段階9 に残しました")
+                    .arg(QString::fromStdString(done.result.text("BEI_gn_du")), QString::fromStdString(done.result.text("STATUS_gn_p"))));
+      return;
+    }
+    QMessageBox error(QMessageBox::Warning, tr("Web プログラムへ送る"), QString::fromStdString(done.message), QMessageBox::NoButton, &dialog);
+    error.setObjectName(QStringLiteral("energyHouseError"));
+    QPushButton* toFile = error.addButton(tr("XML を書き出す…"), QMessageBox::ActionRole);
+    error.addButton(tr("閉じる"), QMessageBox::RejectRole);
+    error.exec();
+    setStatus(tr("Web プログラムで計算できませんでした（XML の書き出しの道があります）"));
+    if (error.clickedButton() == toFile) write->click();
+  });
+  connect(&dialog, &QDialog::finished, &dialog, [store, dirty](int) {
+    if (*dirty) store();  // what was chosen is kept on closing too
+  });
+  dialog.exec();
+}
+
+}  // namespace sbr::app

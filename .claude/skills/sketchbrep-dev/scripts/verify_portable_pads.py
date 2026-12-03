@@ -145,13 +145,14 @@ r=run('sbr_cli.exe',['--open',unpack/'house-before-pads.sbr','--save',sample],te
 answers=[json.loads(line) for line in r.stdout.splitlines() if line.lstrip().startswith('{')]
 assert len(answers)==3 and all(x['ok'] for x in answers),answers
 house_result=answers[0]['result']['results'];rows=house_result[1]['result']['rows']
-floor_posts=[r for r in rows if r['role']=='floor_post'];assert len(floor_posts)==6 and all(r['path_status']=='geometry_detected' for r in floor_posts),floor_posts
+# docs/421 (lane smallfix3): no floor post where the 大引 rests on a 土台 (it was 6 here, 4 of them over sills).
+floor_posts=[r for r in rows if r['role']=='floor_post'];assert len(floor_posts)==2 and all(r['path_status']=='geometry_detected' for r in floor_posts),floor_posts
 plans=house_result[2]['result']['plans'];assert len(plans)==2 and all(p['status']=='current' for p in plans)
 r=run('sbr_cli.exe',['--open',sample],text=json.dumps({'command':'check_foundation_supports'})+'\n')
 restored_posts=[r for r in json.loads(r.stdout)['result']['rows'] if r['role']=='floor_post']
-assert len(restored_posts)==6 and all(r['path_status']=='geometry_detected' for r in restored_posts)
+assert len(restored_posts)==2 and all(r['path_status']=='geometry_detected' for r in restored_posts)
 assert sample.stat().st_size>1000 and drawing.stat().st_size>1000 and (unpack/'house-foundations.step').stat().st_size>1000
-house_record={'sample_sbr':sample.name,'sample_dxf':drawing.name,'real_floor_posts':6,'missing_before':2,'pads_generated':2,'missing_after':0,'save_reopen':'passed','foundation_dxf_and_step':'passed'}
+house_record={'sample_sbr':sample.name,'sample_dxf':drawing.name,'real_floor_posts':2,'missing_before':2,'pads_generated':2,'missing_after':0,'save_reopen':'passed','foundation_dxf_and_step':'passed'}
 
 session = (repo / 'tests/data/mcp_session.jsonl').read_text(encoding='utf-8')
 r = run('sbr_mcp.exe', ['--headless'], text=session)

@@ -39,6 +39,7 @@ add_executable(sbr_core_tests
   test_frame_through_columns.cpp
   test_frame_lshape.cpp
   test_frame_roof_fit.cpp
+  test_loads.cpp
   test_foundation.cpp
   test_foundation_supports.cpp
   test_foundation_pads.cpp
@@ -106,6 +107,7 @@ add_executable(sbr_core_tests
   test_envelope_inputs.cpp  # docs/lanes/energy1.md
   test_envelope_performance.cpp  # docs/lanes/energy2b.md
   test_energy_web.cpp  # docs/lanes/energy4.md
+  test_energy_house.cpp  # docs/lanes/energy5.md
   test_envelope_energy3.cpp  # docs/lanes/energy3.md
   test_example_f.cpp
   test_closing_faces.cpp
@@ -313,6 +315,11 @@ if(SBR_BUILD_APP)
   set_target_properties(sbr_frame_roof_fit_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_frame_roof_fit_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_frame_roof_fit COMMAND sbr_frame_roof_fit_gui_tests)
+  add_executable(sbr_loads_gui_tests test_loads_gui.cpp)  # docs/lanes/loads.md
+  set_target_properties(sbr_loads_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_loads_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_loads COMMAND sbr_loads_gui_tests)
+  set_tests_properties(gui_loads PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   set_tests_properties(gui_frame_roof_fit PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_rules_struct_gui_tests test_rules_struct_gui.cpp)  # A2-6 運転点 (docs/lanes/rules-struct.md)
   set_target_properties(sbr_rules_struct_gui_tests PROPERTIES AUTOMOC ON)

@@ -436,7 +436,13 @@ def build(path: str) -> list[dict]:
                                      "expected_revision": "$fd.revision"}),
         # docs/lanes/permit-gaps.md：架構の床束（鋼製束・未選定）に使う製品。構造・材料の入力 › 鋼製束 と同じ入力（値も製品も架空）。
         call("set_floor_post_products", {"products": [{"name": "鋼製束（架空）", "adjust_min_mm": 200, "adjust_max_mm": 700,
-                                                       "source": F}], "use": "鋼製束（架空）"}),
+                                                       "load_kn": 9.0, "source": F}], "use": "鋼製束（架空）"}),
+        # docs/lanes/loads.md：荷重の入力（構造・材料の入力 › 荷重 と同じ入力）。屋根の金属板は既定で令84条の「薄鉄板ぶき」。
+        # 令84条の表に行が無い物（サイディング・せっこうボード・天井）は、製品の資料の値を入れる所：ここは架空の値。
+        call("set_load_inputs", {"parts": {
+            "wall_out:exterior_siding": {"n_m2": 200, "source": F}, "wall_in:exterior_siding": {"n_m2": 100, "source": F},
+            "wall_out:interior_board": {"n_m2": 100, "source": F}, "wall_in:interior_board": {"n_m2": 100, "source": F},
+            "ceiling": {"n_m2": 100, "source": F}, "floor": {"row": "floor_board"}}}),
         call("set_energy_route", {"route": "spec", "region": 6, "source": F}),
         # docs/lanes/smallfix3.md：1 階の床（床ツールの床、合板 24）と床の断熱（大引の間に充填）・工法。外皮の入力表の「床」の行が、
         # 室からの仮の行（「床ツールの床が無い」）でなく、この床と断熱から埋まる。値も製品も架空。

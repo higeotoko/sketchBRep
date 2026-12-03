@@ -18,6 +18,8 @@
 #include "sbr/doc/EnergyWeb.h"
 #include "sbr/doc/Schedules.h"
 #include <QMessageBox>
+#include <QListWidget>
+#include "sbr/doc/EnergyHouse.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/EnvelopePerformance.h"
@@ -487,6 +489,97 @@ class EnvelopeInputsGui : public QObject {
     QVERIFY(offered);
     QVERIFY(!doc::energyWebRecord(m.document()));
     app::setEnergyWebTransport({});
+  }
+
+  // docs/lanes/energy5.md: the 一次エネ window from the equipment window's button. A missing row goes to its field (its
+  // tab, focused); choices made there go in with 「入れる」 (one undo step); with the envelope's result kept, 「送る」 → 「送る」
+  // sends once (the stand-in) and BEI sits in the result table.
+  void energyHouseFromTheEquipmentWindow() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    const std::string slab = energyHouse(m);
+    ok(m, "set_envelope_inputs", {{"items", {{{"id", slab}, {"method", "rigid"}}}}});
+    const std::string ldk = ok(m, "create_room", {{"at", {4000, 3000}}, {"name", "LDK"}})["id"];
+    ok(m, "set_room_finish", {{"id", ldk}, {"kind", "living"}});
+    // the envelope program's answer kept, as after energy4's send
+    doc::EnvelopeWebResult env;
+    env.ok = true;
+    env.ua = 0.52;
+    env.uaStandard = 0.87;
+    env.etaAC = 1.4;
+    env.etaACStandard = 2.8;
+    env.etaAH = 2.1;
+    env.totalArea = 180.0;
+    QVERIFY(doc::recordEnvelopeWebResult(m, doc::envelopeXml(m.document()), env, "2026-12-04T09:00:00", doc::kEnvelopeEvalUrl));
+    // everything but the main rooms' lighting, which the window takes
+    json items = {{"zone.ldk.wind", "0"}, {"zone.other.wind", "0"}, {"envelope.method", "Real"}, {"heating.ldk.kind", "room_ac"},
+                  {"heating.ldk.compressor", "Single"}, {"heating.other.kind", "none"}, {"cooling.ldk.kind", "room_ac"},
+                  {"cooling.ldk.compressor", "Single"}, {"cooling.other.kind", "none"}, {"vent.type", "WallMount2or3"},
+                  {"vent.frequency", "HalfPerHour"}, {"vent.heat_exchanger", "None"}, {"hw.type", "none"},
+                  {"light.other.kind", "none"}, {"light.non.kind", "none"}, {"pv.use", "no"}};
+    ok(m, "set_energy_house", {{"items", items}});
+    int calls = 0;
+    std::string body;
+    app::setEnergyWebTransport([&](const std::string& url, const std::string& sent) {
+      ++calls;
+      body = url + "\n" + sent;
+      return app::EnergyWebReply{200,
+                                 "<response><E_T_gn_du_GJ_WO>28.9</E_T_gn_du_GJ_WO><E_ST_gn_du_GJ_WO>34.4</E_ST_gn_du_GJ_WO>"
+                                 "<STATUS_gn_p>達成</STATUS_gn_p><BEI_gn_du>0.85</BEI_gn_du><ProgramVersion>3.11.0</ProgramVersion></response>",
+                                 ""};
+    });
+    auto* equipment = w.findChild<QAction*>(QStringLiteral("equipmentAction"));
+    QVERIFY(equipment);
+    bool jumped = false, applied = false, shown = false, done = false;
+    onModal(QStringLiteral("equipmentDialog"), [&](QDialog* d) {
+      auto* go = d->findChild<QPushButton*>(QStringLiteral("equipmentEnergyHouse"));
+      if (!go) return d->reject();
+      onModal(QStringLiteral("energyHouseDialog"), [&](QDialog* h) {
+        auto* missing = h->findChild<QListWidget*>(QStringLiteral("energyHouseMissing"));
+        auto* tabs = h->findChild<QTabWidget*>(QStringLiteral("energyHouseTabs"));
+        auto* kind = h->findChild<QComboBox*>(QStringLiteral("energyHouse_light.main.kind"));
+        if (!missing || !tabs || !kind || missing->count() == 0) return h->reject();
+        // the first missing row is the main rooms' lighting: a double click goes to its tab and field
+        emit missing->itemDoubleClicked(missing->item(0));
+        QTimer::singleShot(50, [&, h, tabs, kind] {
+          jumped = tabs->tabText(tabs->currentIndex()) == QStringLiteral("照明") && kind->hasFocus();
+          kind->setCurrentIndex(kind->findData(QStringLiteral("LED")));
+          emit kind->activated(kind->currentIndex());
+          for (const char* key : {"energyHouse_light.main.multi", "energyHouse_light.main.dimming"}) {
+            auto* box = h->findChild<QComboBox*>(QString::fromLatin1(key));
+            box->setCurrentIndex(box->count() - 1);  // 採用しない
+            emit box->activated(box->currentIndex());
+          }
+          h->findChild<QPushButton*>(QStringLiteral("energyHouseApply"))->click();
+          applied = doc::energyHouseSpec(m.document()).count("light.main.kind") > 0;
+          onModal(QStringLiteral("energyHouseConfirm"), [&](QDialog* ask) {
+            for (auto* b : ask->findChildren<QPushButton*>())
+              if (b->text() == QStringLiteral("送る")) b->click();
+            QTimer::singleShot(100, [&, h] {
+              auto* result = h->findChild<QTableWidget*>(QStringLiteral("energyHouseResult"));
+              shown = result && result->rowCount() > 0 && result->item(0, 1) && result->item(0, 1)->text() == QStringLiteral("0.85");
+              h->reject();
+              done = true;
+            });
+          }, 200, h);
+          h->findChild<QPushButton*>(QStringLiteral("energyHouseSend"))->click();
+        });
+      }, 200, d);
+      go->click();
+    });
+    equipment->trigger();
+    QTRY_VERIFY(done);
+    app::setEnergyWebTransport({});
+    QVERIFY(jumped);
+    QVERIFY(applied);
+    QVERIFY(shown);
+    QCOMPARE(calls, 1);
+    QVERIFY2(QString::fromStdString(body).startsWith(QStringLiteral("https://api.lowenergy.mlit.go.jp/house/1/v3110/eval\n<request><model>")),
+             body.c_str());
+    QVERIFY(doc::houseWebRecord(m.document()).has_value());
+    QVERIFY(doc::projectOutline(m.document()).count("energy_house_result"));
   }
 
  private:
