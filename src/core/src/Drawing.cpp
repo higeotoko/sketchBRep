@@ -3054,11 +3054,25 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           box.hAlign = 1;
           box.vAlign = 1;
           box.points = {gp_Pnt2d((x0 + x1) / 2, (y0 + y1) / 2)};
-          int hits = 0;  // the lines and words it would be written over
+          // Its numbers as they will be written ("10" under it, the rise beside it): what a reader must see clear first.
+          Item ten;
+          ten.kind = Item::Kind::Text;
+          ten.text = "10";
+          ten.height = 2.5;
+          ten.hAlign = 1;
+          ten.vAlign = 2;
+          ten.points = {gp_Pnt2d(b.X() + falls * leg / 2, b.Y() - 0.6 * sp)};
+          Item rise = ten;
+          rise.text = pitchText;
+          rise.hAlign = falls > 0 ? 2 : 0;
+          rise.vAlign = 1;
+          rise.points = {gp_Pnt2d(b.X() - falls * 0.8 * sp, b.Y() + leg * pitch / 20.0)};
+          int hits = 0;  // the lines and words it would be written over: 100 for each over its numbers
           std::vector<Item> one(1);
           for (const Item& i : inTheWay) {
             one.front() = i;
-            if (!textIsClear(box, one, sp, 0.5)) ++hits;
+            if (!textIsClear(ten, one, sp, 0.3) || !textIsClear(rise, one, sp, 0.3)) hits += 100;
+            else if (!textIsClear(box, one, sp, 0.5)) ++hits;
           }
           return hits;
         };
@@ -3070,16 +3084,20 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
             if (i.pen != Pen::Grid && i.pen != Pen::Level && i.pen != Pen::Hidden && i.pen != Pen::FireLimit3 &&
                 i.pen != Pen::FireLimit5 && i.pen != Pen::HeightLimit && i.pen != Pen::HeightReview)
               inTheWay.push_back(i);
-          // Along the whole run of the slope and a little past its ends (a lower roof under the storey above has the
-          // storey's lines over the middle of its slopes, room past the eaves), up to 16 mm above it; where nothing is
-          // clear, where the fewest lines are under it.
-          const double half = std::max(0.0, (su1 - su0) / 2) + 2.0 * leg;
+          // Along the whole run of the slope and on past its low end, the eave (a lower roof under the storey above has
+          // the storey's lines over the middle of its slopes, room past the eave), never past its high end (that climbs
+          // beside the roof above, and would be read as that roof's); close over it first, then up to 16 mm above it;
+          // where nothing is clear, where the fewest lines are under it.
+          const double lo = su0 - centre.X() - (falls < 0 ? 4.0 * leg : 0.0);
+          const double hi = su1 - centre.X() + (falls > 0 ? 4.0 * leg : 0.0);
           int best = -1;
-          for (const double up : {7.0, 10.0, 13.0, 16.0, 4.0}) {
-            for (int k = 0; k <= 40 && best != 0; ++k) {
+          for (const double up : {7.0, 4.0, 10.0, 13.0, 16.0}) {
+            for (int k = 0; k <= 60 && best != 0; ++k) {
               const double dx = (k % 2 ? 1.0 : -1.0) * ((k + 1) / 2) * leg * 0.75;
-              if (std::abs(dx) > half + 1e-9) continue;
-              const gp_Pnt2d c(centre.X() + dx, centre.Y() - falls * dx * pitch / 10.0);
+              if (dx < std::min(lo, 0.0) - 1e-9 || dx > std::max(hi, 0.0) + 1e-9) continue;
+              // Past the eave at the eave's height (not on down the slope's line, onto the wall under it).
+              const double along = std::clamp(dx, std::min(su0 - centre.X(), 0.0), std::max(su1 - centre.X(), 0.0));
+              const gp_Pnt2d c(centre.X() + dx, centre.Y() - falls * along * pitch / 10.0);
               const gp_Pnt2d b(c.X() - falls * leg / 2, c.Y() + up * sp);
               const int hits = clearAt(b);
               if (best < 0 || hits < best) {
