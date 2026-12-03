@@ -90,6 +90,33 @@ bool has(const std::string& text, const char* word) { return text.find(word) != 
 
 }  // namespace
 
+std::vector<RoomCeiling> roomCeilings(const Document& document) {
+  std::vector<RoomCeiling> out;
+  const auto storeys = storeysOf(document);
+  std::map<ObjectId, RoomRow> rows;
+  for (const RoomRow& r : roomSchedule(document).rows) rows[r.id] = r;
+  for (const RoomInfo& r : Modeler::roomsIn(document)) {
+    if (!r.closed) continue;
+    const auto row = rows.find(r.id);
+    const int s = storeyAt(storeys, r.at.Z());
+    if (row == rows.end() || !(row->second.ceilingHeight > 0) || s < 0) continue;
+    RoomCeiling c;
+    c.outline = r.innerKnown && r.inner.size() >= 3 ? r.inner : r.centre;
+    if (c.outline.size() < 3) continue;
+    c.floorZ = storeys[s].elevation;
+    c.nextFloorZ = s + 1 < static_cast<int>(storeys.size()) ? storeys[s + 1].elevation : std::numeric_limits<double>::max();
+    c.ceilingZ = c.floorZ + row->second.floorOffset.value_or(0.0) + row->second.ceilingHeight;
+    out.push_back(std::move(c));
+  }
+  return out;
+}
+
+std::optional<double> ceilingOver(const std::vector<RoomCeiling>& ceilings, const gp_Pnt& at) {
+  for (const RoomCeiling& c : ceilings)
+    if (c.floorZ <= at.Z() + 1.0 && at.Z() + 1.0 < c.nextFloorZ && inside(c.outline, at.X(), at.Y())) return c.ceilingZ;
+  return std::nullopt;
+}
+
 HomeFireAlarms homeFireAlarms(const Document& document) {
   HomeFireAlarms out;
   const auto storeys = storeysOf(document);
@@ -296,6 +323,17 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
                metres(belowMinMm) + "〜" + metres(belowMaxMm) + " m の位置。付け方が未入力）";
     }
     const std::optional<double> ceiling = in ? in->ceilingZ : std::nullopt;
+    if (a.info.mount != "wall" && ceiling) {
+      // docs/lanes/gfix.md (例題G 1): a detector on the ceiling must be on it: not above it (in the space over the
+      // ceiling, e.g. the upper storey's FL − 100; the plan does not draw it there) nor hanging further down than even
+      // a wall one may be. Not given a mount: above the ceiling is asked about all the same.
+      if (z > *ceiling + 1.0)
+        why += (why.empty() ? "" : "、") + std::string(a.info.mount == "ceiling" ? "天井付けですが、" : "") + "天井（" +
+               label(*in) + " の天井高さ）より " + metres(z - *ceiling) + " m 上（天井裏）にあります。天井の面に置きます";
+      else if (a.info.mount == "ceiling" && *ceiling - z > belowMaxMm + 1e-6)
+        why += (why.empty() ? "" : "、") + std::string("天井付けですが、天井から下へ ") + metres(*ceiling - z) +
+               " m 離れています。天井の面に置きます";
+    }
     if (a.info.mount == "ceiling") {
       // The beams coming down under the ceiling (the 天井高さ where given; else the detector's own height): their
       // underside between the storey's floor and the ceiling, within 0.6 m in plan (their bounding box).

@@ -244,7 +244,8 @@ TEST_F(SmallFix, DetectorsMountDecidesHowItsPlaceIsLookedAt) {
   ok("create_stair", {{"path", {{7000, 500}, {7000, 4000}}}, {"rise", 3000}, {"width", 800}});
   ASSERT_TRUE(modeler.placeDevice("cooking_appliance", gp_Pnt(2000, 1000, 850), std::nullopt, "ガスこんろ"));
   ok("place_device", {{"kind", "heat_detector"}, {"position", {4000, 3000, 2700}}});
-  ok("place_device", {{"kind", "smoke_detector"}, {"position", {7000, 4600, 5700}}});
+  // docs/lanes/gfix.md: on the bedroom's ceiling (2400 → 5400), 50 under it; at 5700 it was over the ceiling.
+  const std::string stairTop = ok("place_device", {{"kind", "smoke_detector"}, {"position", {7000, 4600, 5350}}})["id"];
   const auto check = [&] { return doc::homeFireAlarmCheck(modeler.document()); };
   const auto mountOf = [&](const std::string& id) {
     for (const auto& d : doc::Modeler::devicesIn(modeler.document()))
@@ -300,6 +301,17 @@ TEST_F(SmallFix, DetectorsMountDecidesHowItsPlaceIsLookedAt) {
   EXPECT_NE(c.details.find("天井から下に出たはりから 0.45 m"), std::string::npos) << c.details;
   ok("delete", {{"ids", {beam}}});
   ok("create_member", {{"section", rect}, {"role", "floor_beam"}, {"start", {1500, 100, 5700}}, {"end", {1500, 5900, 5700}}});
+  EXPECT_EQ(check().state, "参考値内") << check().details;
+
+  // docs/lanes/gfix.md (例題G 1): on the ceiling but over it (in the space above, the next floor − 100): asked, and the
+  // plan of its storey does not draw it; hanging further down than a wall one may be: asked too.
+  ok("change_device", {{"id", stairTop}, {"mount", "ceiling"}, {"position", {7000, 4600, 5900}}});
+  c = check();
+  EXPECT_EQ(c.state, "要確認");
+  EXPECT_NE(c.details.find("天井付けですが、天井（2FL 寝室 の天井高さ）より 0.50 m 上（天井裏）"), std::string::npos) << c.details;
+  ok("change_device", {{"id", stairTop}, {"position", {7000, 4600, 4800}}});
+  EXPECT_NE(check().details.find("天井付けですが、天井から下へ 0.60 m 離れています"), std::string::npos) << check().details;
+  ok("change_device", {{"id", stairTop}, {"position", {7000, 4600, 5350}}});
   EXPECT_EQ(check().state, "参考値内") << check().details;
 
   // Taken away: as before.

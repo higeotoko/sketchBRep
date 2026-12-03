@@ -19,6 +19,7 @@
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
+#include "sbr/doc/RegionalRules.h"  // docs/lanes/gfix.md
 #include "sbr/doc/Modeler.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Stair.h"
@@ -28,6 +29,7 @@
 #include <set>
 #include <tuple>
 #include <cstdio>
+#include <cstring>
 #include <map>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -2871,8 +2873,43 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
               kind.text = "（" + road.kind + "）";
               kind.height = std::clamp(room / std::max(paperWidth(kind.text, 1.0), 1e-9), 2.0, 3.0);
               name.text = "前面道路";
-              name.points = {gp_Pnt2d((ua + ub) / 2, v + (1.5 + kind.height + 1.0) * sp)};
-              view.items.push_back(std::move(kind));
+              // docs/lanes/gfix.md (例題G 5): still too wide at 2 mm (a 4 m road at 1:150 with a long kind): the kind
+              // on as many lines as it takes, each within the road (broken between characters, before a "（" where
+              // one is near), the last on the ground line's level as before.
+              std::vector<std::string> lines;
+              if (paperWidth(kind.text, kind.height) > room) {
+                std::string current;
+                for (std::size_t i = 0; i < kind.text.size();) {
+                  const unsigned char c = static_cast<unsigned char>(kind.text[i]);
+                  const std::size_t n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+                  const std::string ch = kind.text.substr(i, n);
+                  if (!current.empty() && paperWidth(current + ch, kind.height) > room) {
+                    // Back to the last "（" in the line when it leaves at least half the line.
+                    const std::size_t open = current.rfind("（");
+                    if (open != std::string::npos && open > 0 && paperWidth(current.substr(0, open), kind.height) >= room / 2) {
+                      lines.push_back(current.substr(0, open));
+                      current = current.substr(open);
+                    } else {
+                      lines.push_back(current);
+                      current.clear();
+                    }
+                  }
+                  current += ch;
+                  i += n;
+                }
+                if (!current.empty()) lines.push_back(current);
+              } else {
+                lines.push_back(kind.text);
+              }
+              double above = 1.5;
+              for (auto line = lines.rbegin(); line != lines.rend(); ++line) {
+                Item part = kind;
+                part.text = *line;
+                part.points = {gp_Pnt2d((ua + ub) / 2, v + above * sp)};
+                above += kind.height + 0.6;
+                view.items.push_back(std::move(part));
+              }
+              name.points = {gp_Pnt2d((ua + ub) / 2, v + (above + 0.4) * sp)};
             }
             view.items.push_back(std::move(name));
           }
@@ -2928,7 +2965,12 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         if (j.is_object() && j.contains("pitch") && j.at("pitch").is_number()) pitch = j.at("pitch").get<double>();
       }
       if (!(pitch > 0)) continue;
-      std::vector<std::pair<gp_Pnt2d, int>> marks;  // where, which way the slope falls (+1: to the right)
+      struct PitchAt {
+        gp_Pnt2d at;     // the slope's centre
+        int falls;       // which way the slope falls (+1: to the right)
+        double u0, u1;   // docs/lanes/gfix.md: the slope's run across the view
+      };
+      std::vector<PitchAt> marks;
       for (TopExp_Explorer f(document.worldShape(o), TopAbs_FACE); f.More(); f.Next()) {
         const TopoDS_Face face = TopoDS::Face(f.Current());
         BRepAdaptor_Surface surface(face);
@@ -2942,9 +2984,15 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         BRepGProp::SurfaceProperties(face, props);
         const gp_Pnt2d at = proj.uv(props.CentreOfMass());
         const int falls = h.Dot(gp_Vec(rightward)) > 0 ? 1 : -1;
+        double u0 = at.X(), u1 = at.X();
+        for (TopExp_Explorer v(face, TopAbs_VERTEX); v.More(); v.Next()) {
+          const double u = proj.uv(BRep_Tool::Pnt(TopoDS::Vertex(v.Current()))).X();
+          u0 = std::min(u0, u);
+          u1 = std::max(u1, u);
+        }
         bool near = false;
-        for (const auto& m : marks) near |= m.second == falls;
-        if (!near) marks.push_back({at, falls});
+        for (const auto& m : marks) near |= m.falls == falls;
+        if (!near) marks.push_back({at, falls, u0, u1});
       }
       // docs/301: the overhangs (軒の出・けらばの出): from the lines the roof bears on (the walls' centre
       // lines, the roof's outline) to the roof's ends, above the roof, as the submitted elevations give them.
@@ -2987,7 +3035,79 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         }
       }
       const double leg = 6.0 * sp;
-      for (const auto& [at, falls] : marks) {
+      std::vector<Item> inTheWay;
+      for (const auto& [centre, falls, su0, su1] : marks) {
+        // docs/lanes/gfix.md (例題G 3): where the mark is clear of the lines already drawn (a hipped roof seen from its
+        // side has its hips and the lower roof's lines round the slope's centre): along the slope (keeping its height
+        // above it) and further up, within the slope's run; else where it was.
+        char pitchText[16];
+        std::snprintf(pitchText, sizeof pitchText, "%g", pitch);
+        const double riseText = 2.5 * 0.6 * static_cast<double>(std::strlen(pitchText));  // paper mm
+        const auto clearAt = [&](const gp_Pnt2d& b) {
+          const double x0 = std::min(b.X(), b.X() + falls * leg) - (falls < 0 ? 0.0 : (0.8 + riseText) * sp),
+                       x1 = std::max(b.X(), b.X() + falls * leg) + (falls < 0 ? (0.8 + riseText) * sp : 0.0);
+          const double y0 = b.Y() - (0.6 + 2.5) * sp, y1 = b.Y() + leg * pitch / 10.0;
+          Item box;
+          box.kind = Item::Kind::Text;
+          box.height = (y1 - y0) / sp;
+          box.text.assign(static_cast<std::size_t>(std::ceil((x1 - x0) / sp / (0.6 * box.height))), '0');
+          box.hAlign = 1;
+          box.vAlign = 1;
+          box.points = {gp_Pnt2d((x0 + x1) / 2, (y0 + y1) / 2)};
+          // Its numbers as they will be written ("10" under it, the rise beside it): what a reader must see clear first.
+          Item ten;
+          ten.kind = Item::Kind::Text;
+          ten.text = "10";
+          ten.height = 2.5;
+          ten.hAlign = 1;
+          ten.vAlign = 2;
+          ten.points = {gp_Pnt2d(b.X() + falls * leg / 2, b.Y() - 0.6 * sp)};
+          Item rise = ten;
+          rise.text = pitchText;
+          rise.hAlign = falls > 0 ? 2 : 0;
+          rise.vAlign = 1;
+          rise.points = {gp_Pnt2d(b.X() - falls * 0.8 * sp, b.Y() + leg * pitch / 20.0)};
+          int hits = 0;  // the lines and words it would be written over: 100 for each over its numbers
+          std::vector<Item> one(1);
+          for (const Item& i : inTheWay) {
+            one.front() = i;
+            if (!textIsClear(ten, one, sp, 0.3) || !textIsClear(rise, one, sp, 0.3)) hits += 100;
+            else if (!textIsClear(box, one, sp, 0.5)) ++hits;
+          }
+          return hits;
+        };
+        gp_Pnt2d at = centre;
+        {
+          // The lines the sheet stops short of words (grid, level, hidden, fire spread, height limit) are not in the way.
+          inTheWay.clear();
+          for (const Item& i : view.items)
+            if (i.pen != Pen::Grid && i.pen != Pen::Level && i.pen != Pen::Hidden && i.pen != Pen::FireLimit3 &&
+                i.pen != Pen::FireLimit5 && i.pen != Pen::HeightLimit && i.pen != Pen::HeightReview)
+              inTheWay.push_back(i);
+          // Along the whole run of the slope and on past its low end, the eave (a lower roof under the storey above has
+          // the storey's lines over the middle of its slopes, room past the eave), never past its high end (that climbs
+          // beside the roof above, and would be read as that roof's); close over it first, then up to 16 mm above it;
+          // where nothing is clear, where the fewest lines are under it.
+          const double lo = su0 - centre.X() - (falls < 0 ? 4.0 * leg : 0.0);
+          const double hi = su1 - centre.X() + (falls > 0 ? 4.0 * leg : 0.0);
+          int best = -1;
+          for (const double up : {7.0, 4.0, 10.0, 13.0, 16.0}) {
+            for (int k = 0; k <= 60 && best != 0; ++k) {
+              const double dx = (k % 2 ? 1.0 : -1.0) * ((k + 1) / 2) * leg * 0.75;
+              if (dx < std::min(lo, 0.0) - 1e-9 || dx > std::max(hi, 0.0) + 1e-9) continue;
+              // Past the eave at the eave's height (not on down the slope's line, onto the wall under it).
+              const double along = std::clamp(dx, std::min(su0 - centre.X(), 0.0), std::max(su1 - centre.X(), 0.0));
+              const gp_Pnt2d c(centre.X() + dx, centre.Y() - falls * along * pitch / 10.0);
+              const gp_Pnt2d b(c.X() - falls * leg / 2, c.Y() + up * sp);
+              const int hits = clearAt(b);
+              if (best < 0 || hits < best) {
+                best = hits;
+                at = gp_Pnt2d(c.X(), c.Y() + (up - 7.0) * sp);
+              }
+            }
+            if (best == 0) break;
+          }
+        }
         const gp_Pnt2d base(at.X() - falls * leg / 2, at.Y() + 7.0 * sp);  // above the slope
         const gp_Pnt2d corner(base.X() + falls * leg, base.Y());
         const gp_Pnt2d top(base.X(), base.Y() + leg * pitch / 10.0);
@@ -3039,6 +3159,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     };
     std::vector<TagBlock> tagBlocks;
     std::vector<gp_Pnt2d> devicePoints;
+    std::vector<doc::RoomCeiling> roomCeilingList;
+    bool roomCeilingsRead = false;
     for (const doc::Object& o : document.objects()) {
       if (!selected(document, o, spec) || o.attributes.count("grid_part")) continue;
       const gp_Trsf w = document.worldTransform(o);
@@ -3068,6 +3190,9 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
             if (doc::isFloorLevelName(l.name) && l.elevation > cutZ + 1.0) nextFloor = std::min(nextFloor, l.elevation);
           const double lowest = cutZ - (spec.depth > 0 ? spec.depth : 1500.0);
           if (p.Z() < lowest || p.Z() >= nextFloor) continue;
+          // docs/lanes/gfix.md (例題G 1): not one above its room's ceiling (in the space over it; stage 3 asks).
+          if (!roomCeilingsRead) roomCeilingList = doc::roomCeilings(document), roomCeilingsRead = true;
+          if (const auto ceiling = doc::ceilingOver(roomCeilingList, p); ceiling && p.Z() > *ceiling + 1.0) continue;
           const auto device = o.attributes.find("device");
           if (device == o.attributes.end()) continue;
           gp_Vec2d airflow(1, 0);

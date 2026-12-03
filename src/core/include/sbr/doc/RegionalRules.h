@@ -16,8 +16,11 @@
 //   it applies (its zones and its uses: not to a detached house, 第4項第1号). The 地盤面 by the ordinance is not
 //   worked out (how its "最も低い位置から 3 m の高さまでの平均" is averaged is not settled by the text): 要確認.
 
+#include <optional>
 #include <string>
 #include <vector>
+
+#include <gp_Pnt.hxx>
 
 #include "sbr/doc/Schedules.h"
 
@@ -43,6 +46,16 @@ struct HomeFireAlarms {
 };
 HomeFireAlarms homeFireAlarms(const Document& document);
 PermitCheck homeFireAlarmCheck(const Document& document);
+
+// docs/lanes/gfix.md (例題G 1): the rooms' ceilings (closed rooms with a 天井高さ: the storey's FL + the floor's offset
+// + 天井高さ), and the ceiling over a point (the room on the point's storey whose plan holds it; none: nullopt). The
+// plan leaves out a device above its room's ceiling (in the space over it); stage 3 asks about a detector there.
+struct RoomCeiling {
+  std::vector<gp_Pnt> outline;
+  double floorZ = 0, nextFloorZ = 0, ceilingZ = 0;
+};
+std::vector<RoomCeiling> roomCeilings(const Document& document);
+std::optional<double> ceilingOver(const std::vector<RoomCeiling>& ceilings, const gp_Pnt& at);
 
 // A4-4: the words on the region's 法52条5項 ordinance for the basement's row and dialog; attention when it applies.
 struct BasementOrdinance {

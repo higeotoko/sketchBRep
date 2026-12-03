@@ -276,6 +276,8 @@ class KanabakariGui : public QObject {
     onRoom->click();
     QTRY_COMPARE(doc::detailDrawingsOf(m.document()).elevationRooms, (std::vector<doc::ObjectId>{living}));
     QCOMPARE(doc::interiorElevationDrawings(m.document()).size(), std::size_t(1));
+    // docs/lanes/gfix.md: the status names the room by its room name (居間), not the object's name.
+    QTRY_VERIFY(w.statusText().contains(QStringLiteral("「居間」")));
     QVERIFY(m.undo());
     QVERIFY(doc::detailDrawingsOf(m.document()).elevationRooms.empty());
   }
