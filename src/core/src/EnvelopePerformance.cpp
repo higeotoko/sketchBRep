@@ -47,11 +47,16 @@ bool areaRatios(const std::string& method, double& bridge, double& insulated) {
 }
 
 constexpr double kWoodConductivity = 0.12;  // 第三節 付録A 表1 天然木材 (W/(mK))
+constexpr double kConcreteConductivity = 1.6;  // 第三節 付録A 表1 コンクリート (W/(mK)); docs/lanes/energy3.md
 constexpr double kShojiResistance = 0.18;   // 第三節 表8 和障子 (m²K/W)
 
 // 第三節 付録A 表3.1: 室内側 + 室外側 (m²K/W).
 double surfaceResistances(const EnvelopePart& p, std::string& words) {
   const bool direct = p.adjacent == "outside" && !p.ventilated;
+  if (p.part == "foundation_wall") {  // docs/lanes/energy3.md: a wall (表3.1 外壁), the outside air directly
+    words = "Rsi 0.11＋Rse 0.04";
+    return 0.15;
+  }
   if (p.part == "wall") {
     words = direct ? "Rsi 0.11＋Rse 0.04" : "Rsi 0.11＋Rse 0.11（通気層等）";
     return direct ? 0.15 : 0.22;
@@ -72,11 +77,47 @@ double surfaceResistances(const EnvelopePart& p, std::string& words) {
 
 std::string partName(const EnvelopePart& p) { return envelopeRowName(p); }
 
+// docs/lanes/energy3.md: a 基礎壁's U as a 鉄筋コンクリート造等's part (第三節 §6.2 → §5.1.2: U = U of its one part,
+// §5.1.4 式(4)(5)): 1 ÷ (Rsi 0.11 + Rse 0.04 + the concrete's d ÷ 1.6 + the stem's insulation's R). A stem without
+// insulation is worked out as bare concrete (the larger U) and says so.
+void foundationWallU(EnvelopeHeatRow& r) {
+  const EnvelopePart& p = r.part;
+  for (const std::string& m : p.missing) r.heatMissing.push_back(m);
+  if (!r.heatMissing.empty()) return;
+  double rIns = 0.0;
+  std::string rWords;
+  if (!p.material.empty()) {
+    if (p.resistance > 0) {
+      rIns = p.resistance;
+      rWords = "断熱 R " + fixed(rIns, 2);
+    } else if (p.conductivity > 0 && p.thickness > 0) {
+      rIns = p.thickness / 1000.0 / p.conductivity;
+      rWords = "断熱 R " + fixed(rIns, 2) + "（" + fixed(p.thickness, 0) + "÷" + fixed(p.conductivity, 3) + "）";
+    } else {
+      r.heatMissing.push_back("立上りの断熱材の熱伝導率 λ か熱抵抗 R が無い");
+      return;
+    }
+  }
+  std::string rsWords;
+  const double rs = surfaceResistances(p, rsWords);
+  const double rConcrete = p.concreteMm / 1000.0 / kConcreteConductivity;
+  r.u = 1.0 / (rs + rConcrete + rIns);
+  r.uBasis = "基礎壁（鉄筋コンクリート）1÷(" + rsWords + "＋コンクリート " + fixed(p.concreteMm, 0) + "÷1.6" +
+             (rWords.empty() ? std::string("") : "＋" + rWords) + ")" +
+             (p.material.empty() ? "。立上りに断熱が無いとして（あれば立上りに断熱を入れる）" : "");
+  r.uShort = "RC " + fixed(p.concreteMm, 0) + (p.material.empty() ? "・断熱なし" : "・R " + fixed(rIns, 2));
+}
+
 // U of a wall / floor / ceiling / roof: 面積比率法 (第三節 §5.1.1 2), §5.1.4).
 void generalU(EnvelopeHeatRow& r) {
   const EnvelopePart& p = r.part;
+  if (p.part == "foundation_wall") {  // docs/lanes/energy3.md
+    foundationWallU(r);
+    return;
+  }
   if (p.fromRoom) {
-    r.heatMissing.push_back("床ツールの床が無い（1 階の床を作って断熱を入れる）");
+    r.heatMissing.push_back(p.adjacent == "outside" ? "床ツールの床が無い（下が外気の床を床ツールで作って断熱を入れる）"
+                                                    : "床ツールの床が無い（1 階の床を作って断熱を入れる）");
     return;
   }
   if (p.material.empty()) {
@@ -244,16 +285,20 @@ EnvelopePerformance envelopePerformanceOf(const EnvelopeInputs& in, int region) 
     // --- heat ---
     if (p.part == "earth_floor") {
       anyEarth = true;
-      r.h = 1.0;  // the perimeter faces the outside air (付録B 表1 外気)
+      // the perimeter faces the outside air (付録B 表1 外気); docs/lanes/energy3.md: its inner sides the space under the
+      // floor (外気に通じる床裏 0.7)
+      r.h = p.adjacent == "outside" || p.adjacent.empty() ? 1.0 : envelopeTemperatureFactor(p.adjacent, region);
       if (!p.heightOverGround) r.heatMissing.push_back("地盤面が無い（敷地の地盤、または GL の階）");
-      if (!p.earthTopGiven) r.heatMissing.push_back("土間の高さが無い（室のプロパティの「床の高さ（FL から）」）");
+      if (!p.earthTopGiven)
+        r.heatMissing.push_back("土間の高さが無い（室のプロパティの「床の高さ（FL から）」。べた基礎なら耐圧盤の上端を形から取る）");
       if (p.perimeterM <= 0) r.heatMissing.push_back("外周が無い（外壁に接する辺が見つからない）");
       if (r.heatMissing.empty()) {
         r.psi = groundPerimeterPsi(*p.heightOverGround);
         r.q = p.perimeterM * r.psi * r.h;
         r.uBasis = "土間床等の外周部 Ψ " + fixed(r.psi, 2) + "（地盤面より " + fixed(std::abs(*p.heightOverGround), 0) + " mm " +
                    (*p.heightOverGround >= 0 ? "高い" : "低い") + "、第三節 表" + (*p.heightOverGround >= 0 ? "13" : "14") +
-                   "）× 外周 " + fixed(p.perimeterM, 2) + " m";
+                   "）× 外周 " + fixed(p.perimeterM, 2) + " m" +
+                   (p.earthTopBasis.empty() ? std::string() : "。土間床上端は" + p.earthTopBasis);
         r.uShort = std::string("土間 表") + (*p.heightOverGround >= 0 ? "13" : "14");
         r.heatEvaluated = true;
       }
@@ -401,8 +446,8 @@ EnvelopePerformance envelopePerformanceOf(const EnvelopeInputs& in, int region) 
 
   out.cautions.push_back(std::string(kNotSheet) + "。正式な計算書は国の Web プログラム（住宅・住戸の外皮性能の計算プログラム）の結果"
                          "で、照合も参考です。Web プログラム・API へは何も送っていません。");
-  out.cautions.push_back("面積は外皮の入力表のまま（壁の高さは形の高さ。付録A 表1 の高さの基準と違う時は図で確かめる）。A_env は"
-                         "土間床等の面積を含む（第二節 式(8)）。");
+  out.cautions.push_back("面積は外皮の入力表のまま（壁の高さは付録A 表1 の基準：1 階の下端は床レベルか基礎天端、天井断熱は"
+                         "天井の高さまで、屋根断熱は形のまま）。A_env は土間床等の面積を含む（第二節 式(8)）。");
   out.cautions.push_back("一般部位の U は面積比率法（第三節 表3〜6）で、断熱材の層だけを数えた（ほかの層は無いとみなす＝U は大きめに"
                          "出る）。軸組部分は断熱材と同じ厚さの天然木材（λ 0.12、第三節 付録A 表1）とした（ふつう柱・梁の方が厚い"
                          "ので、これも U は大きめ）。木造の熱橋の Ψ は 0（第三節 §6.1.1）。");
@@ -412,7 +457,13 @@ EnvelopePerformance envelopePerformanceOf(const EnvelopeInputs& in, int region) 
   if (anyShoji) out.cautions.push_back("和障子は U に ΔR 0.18 を入れた（第三節 §5.2.2 式(6)(7)）。η は入れた値のまま。");
   if (anyEarth)
     out.cautions.push_back("土間床等の外周部の Ψ は基礎の形によらない値（第三節 §6.2.1 表13・14）、温度差係数は外気の 1.0。"
-                           "基礎壁（土間床上端より上の基礎の立上り）の熱損失は入れていない（UA は小さめに出る。第三節 §6.2）。");
+                           "基礎壁（土間床上端と地盤面の高い方より上の基礎の立上り）は鉄筋コンクリートの一般部位として別の行"
+                           "（第三節 §6.2・§5.1.2、コンクリート λ 1.6、Rsi 0.11・Rse 0.04）。立上りに断熱が入っていなければ"
+                           "断熱なしとした（U は大きめ）。外皮の壁に沿う外周だけで、床下に面する内側の立上りは入れていない。"
+                           "付録D の一体評価は使っていない。");
+  if (anyEarth && !in.foundation.any)  // docs/lanes/energy3.md
+    out.cautions.push_back("基礎（立上り）がまだ無いので、基礎壁の行は無い（基礎を作ると土間床等の外周に沿って出る。それまで UA は"
+                           "小さめ）。");
   if (anyOutside)
     out.cautions.push_back(std::string("日射：fα 1、日よけ効果係数 fsh 1.0（第四節 付録A・E）。窓の f は、上方の日よけ（軒・ひさし）が"
                                        "形から取れる時は付録B.4 の簡易式、無い時は 0.72・0.93") +
@@ -423,15 +474,15 @@ EnvelopePerformance envelopePerformanceOf(const EnvelopeInputs& in, int region) 
   out.shortCautions.push_back(std::string(kNotSheet) + "。計算書は国の Web プログラムの結果。どこにも送っていません。");
   out.shortCautions.push_back(std::string("U は断熱材の層だけ、軸組は断熱材と同じ厚さの木材（λ 0.12）で数えた（U は大きめ）") +
                               (anyNoVent ? "。通気層の無い外壁・屋根は Rse 0.04" : "") + "。外張断熱は R×0.9。熱橋 Ψ 0（木造）。");
-  if (anyEarth) out.shortCautions.push_back("基礎壁の熱損失は入れていない（UA は小さめ）。土間床等の Ψ は表13・14、H 1.0。");
+  if (anyEarth) out.shortCautions.push_back("土間床等の Ψ は表13・14、H 1.0。基礎壁は RC の一般部位（λ 1.6）の行、立上りの断熱が無ければ断熱なし。");
   if (anyOutside || anyShoji)
     out.shortCautions.push_back(std::string("日射：fα 1・fsh 1.0。窓の f は軒・ひさしから付録B.4、無しは 0.72・0.93") +
                                 (anyUnknownShade ? "、不明は B.3" : "") + "。" + (anyShoji ? "和障子は U に ΔR 0.18。" : "") +
                                 "小屋裏は外気に通じる空間（H 1.0・ν 0）。");
   out.sources = {
-      "建研 技術情報（住宅）第三章 第二節 外皮性能 Ver.13（2026.04）：式(4)〜(8)、付録B 表1 温度差係数、付録C 表1・2 方位係数",
+      "建研 技術情報（住宅）第三章 第二節 外皮性能 Ver.13（2026.04）：式(4)〜(8)、付録A 表1 垂直方向の寸法の基準、付録B 表1 温度差係数、付録C 表1・2 方位係数",
       "同 第三節 熱貫流率及び線熱貫流率 Ver.28（2026.11）：§5.1.1 面積比率法 表3〜6、§5.1.4、§5.2.2 表8、§6.1.1、§6.2.1 表13・14、"
-      "付録A 表1・表3.1",
+      "付録A 表1・表3.1、§5.1.2・§6.2（基礎壁、コンクリート λ 1.6）",
       "同 第四節 日射熱取得率 Ver.21（2026.10）：§5・§6・§8、付録A、付録B.3・B.4、付録C 式(1)、付録E",
       "基準値：建築物エネルギー消費性能基準等を定める省令 第1条第1項第2号イ(1) の表（令和8年4月1日施行の版、e-Gov）"};
   return out;
@@ -572,6 +623,36 @@ std::vector<PermitCheck> envelopePerformanceChecks(const Document& document) {
   return out;
 }
 
+namespace {
+// docs/lanes/energy3.md: what to give, and with which command, for each reason a row is not worked out.
+json fixesFor(const EnvelopeHeatRow& r) {
+  const EnvelopePart& e = r.part;
+  json out = json::array();
+  const auto add = [&](const std::string& what, const std::string& command, json args) {
+    for (const json& f : out)
+      if (f.value("command", std::string()) == command) return;
+    out.push_back({{"what", what}, {"command", command}, {"args", std::move(args)}});
+  };
+  std::vector<std::string> all = r.heatMissing;
+  all.insert(all.end(), r.solarMissing.begin(), r.solarMissing.end());
+  for (const std::string& m : all) {
+    const auto has = [&](const char* w) { return m.find(w) != std::string::npos; };
+    if (has("土間の高さ")) add(m, "set_room_finish", {{"id", e.id}, {"floor_offset", "<土間床上端 FL から mm>"}});
+    else if (has("床ツールの床")) add(m, "create_slab", {{"then", "set_insulation と set_envelope_inputs（method）をその床に"}});
+    else if (has("基礎の立上りが無い")) add(m, "generate_foundation", json::object());
+    else if (has("地盤面")) add(m, "set_site_ground", json::object());
+    else if (has("地域")) add(m, "set_energy_route", {{"region", "<1-8>"}});
+    else if (has("方位")) add(m, "set_site_north", json::object());
+    else if (has("枠の種類")) add(m, "set_envelope_inputs", {{"items", {{{"id", e.id}, {"index", e.index}, {"frame", "<wood_resin…>"}}}}});
+    else if (has("工法")) add(m, "set_envelope_inputs", {{"items", {{{"id", e.id}, {"method", "<code>"}}}}});
+    else if (has("熱貫流率") || has("日射熱取得率"))
+      add(m, "set_opening_performance", {{"host", e.id}, {"openings", {e.index}}});
+    else if (has("断熱") || has("λ") || has("厚さ")) add(m, "set_insulation", {{"ids", {e.id}}});
+  }
+  return out;
+}
+}  // namespace
+
 std::string envelopePerformanceJson(const Document& document) {
   const EnvelopePerformance p = envelopePerformance(document);
   const auto value = [](const EnvelopeValue& v) {
@@ -610,7 +691,12 @@ std::string envelopePerformanceJson(const Document& document) {
            {"eta_basis", r.etaBasis},
            {"solar_missing", r.solarMissing}};
     if (!e.openingId.empty()) j["opening_id"] = e.openingId, j["index"] = e.index;
-    if (e.part == "earth_floor") j["perimeter_m"] = e.perimeterM, j["psi"] = r.psi >= 0 ? json(r.psi) : json(nullptr);
+    if (e.part == "earth_floor") {
+      j["perimeter_m"] = e.perimeterM, j["psi"] = r.psi >= 0 ? json(r.psi) : json(nullptr);
+      j["earth_top_basis"] = e.earthTopBasis;  // docs/lanes/energy3.md
+    }
+    if (e.part == "foundation_wall") j["length_m"] = e.lengthM, j["height_mm"] = e.heightMm, j["concrete_mm"] = e.concreteMm;
+    if (!r.heatMissing.empty() || !r.solarMissing.empty()) j["fix"] = fixesFor(r);  // docs/lanes/energy3.md
     rows.push_back(std::move(j));
   }
   return json{{"reference_only", kNotSheet},
@@ -626,8 +712,10 @@ std::string envelopePerformanceJson(const Document& document) {
               {"how_to_fill",
                "rows are the larger heat loss first. Fill what is missing: insulation set_insulation; 隣接空間・工法・枠・土間床等 "
                "set_envelope_inputs (id, index for an opening); an opening's U / η / glass η / 和障子 set_opening_performance; "
-               "an earth floor's top set_room_finish floor_offset; north set_site_north; region set_energy_route. Then read this "
-               "again."},
+               "an earth floor's top set_room_finish floor_offset (a mat foundation gives its slab top); north set_site_north; "
+               "region set_energy_route. docs/lanes/energy3.md: a row's 'fix' lists the command for each reason. 基礎壁 "
+               "(foundation_wall): the stems' insulation set_insulation on the stem id; 基礎断熱 for the whole house or only the "
+               "earth floors: set_envelope_inputs {id: stem, foundation: whole | earth}. Then read this again."},
               {"cautions", p.cautions},
               {"sources", p.sources}}
       .dump();

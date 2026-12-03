@@ -65,7 +65,7 @@ bool MainWindow::editEnvelopeRow(int which, int row, QWidget* parent) {
   auto* layout = new QVBoxLayout(&dialog);
   auto* form = new QFormLayout;
   layout->addLayout(form);
-  QComboBox *adjacent = nullptr, *method = nullptr, *frame = nullptr, *earth = nullptr, *kind = nullptr;
+  QComboBox *adjacent = nullptr, *method = nullptr, *frame = nullptr, *earth = nullptr, *kind = nullptr, *scope = nullptr;
   QLineEdit* floorOffset = nullptr;
   doc::ObjectId id;
   std::size_t index = 0;
@@ -96,9 +96,43 @@ bool MainWindow::editEnvelopeRow(int which, int row, QWidget* parent) {
     form->addRow(tr("この行"), left);
     const doc::Object* object = document.find(p.id);
     const bool plain = object && !doc::envelopePartKindOf(*object).empty();
-    if (p.part == "floor" && !plain) {
+    if (p.part == "foundation_wall") {
+      // docs/lanes/energy3.md: a 基礎壁 (the foundation's stem): 基礎断熱 for the whole house or the earth floors only,
+      // and the stems' insulation.
+      if (!object || doc::envelopeInputs(document).foundation.stem != p.id) {
+        auto* how = new QLabel(tr("基礎（立上り）を作ると、基礎壁の高さが出ます（構造 › 基礎）"));
+        how->setWordWrap(true);
+        form->addRow(tr("基礎"), how);
+      } else {
+        const doc::EnvelopeObjectInput given = doc::envelopeObjectInput(document, p.id);
+        const auto scopeLabel = [this](const std::string& code) {
+          return code == "whole" ? tr("基礎断熱（家全体。床下は室内）") : tr("土間床等の所だけ（床断熱の家）");
+        };
+        scope = new QComboBox;
+        scope->setObjectName(QStringLiteral("envelopeRowFoundation"));
+        scope->addItem(tr("断熱から：%1").arg(scopeLabel(given.foundationGuess)), QString());
+        scope->addItem(scopeLabel("whole"), QStringLiteral("whole"));
+        scope->addItem(scopeLabel("earth"), QStringLiteral("earth"));
+        scope->setCurrentIndex(std::max(0, scope->findData(QString::fromStdString(given.foundation))));
+        scope->setToolTip(tr("基礎断熱なら 1 階の床は外皮でなく、1 階の室すべてが土間床等。床断熱なら玄関・浴室などの土間だけ"));
+        form->addRow(tr("基礎断熱の範囲"), scope);
+        auto* insulation = new QPushButton(tr("立上りの断熱を入れる…"));
+        insulation->setObjectName(QStringLiteral("envelopeRowInsulation"));
+        connect(insulation, &QPushButton::clicked, &dialog, [this, &dialog, id] {
+          dialog.reject();
+          setSelection({id});
+          showInsulationDialog();
+        });
+        form->addRow(tr("断熱"), insulation);
+        form->addRow(tr("基礎壁"), new QLabel(tr("長さ %1 m・高さ %2 mm（土間床上端と地盤面の高い方から基礎天端まで）")
+                                                .arg(p.lengthM, 0, 'f', 2)
+                                                .arg(p.heightMm, 0, 'f', 0)));
+      }
+    } else if (p.part == "floor" && !plain) {
       // A floor row read from a room (no floor made with the floor tool): the inputs go on a floor.
-      auto* how = new QLabel(tr("床ツールで 1 階の床を作ると、ここで隣接空間・工法を、「断熱を入れる」で断熱を入れられます"));
+      auto* how = new QLabel(p.adjacent == "outside"
+                                 ? tr("床ツールで下が外気の床（跳ね出し）を作ると、ここで工法を、「断熱を入れる」で断熱を入れられます")
+                                 : tr("床ツールで 1 階の床を作ると、ここで隣接空間・工法を、「断熱を入れる」で断熱を入れられます"));
       how->setWordWrap(true);
       form->addRow(tr("床"), how);
     } else if (plain) {
@@ -154,6 +188,12 @@ bool MainWindow::editEnvelopeRow(int which, int row, QWidget* parent) {
       floorOffset->setPlaceholderText(tr("例：-180"));
       floorOffset->setToolTip(tr("土間床上端の高さ（階の FL から、mm）。地盤面との差を出すのに使います"));
       form->addRow(tr("土間の高さ（FL から mm）"), floorOffset);
+      if (!p.earthTopBasis.empty()) {  // docs/lanes/energy3.md: where the top comes from now
+        auto* now = new QLabel(tr("今の土間床上端：%1").arg(QString::fromStdString(p.earthTopBasis)));
+        now->setObjectName(QStringLiteral("envelopeRowEarthTop"));
+        now->setWordWrap(true);
+        form->addRow(QString(), now);
+      }
     }
   } else if (which == 18) {
     const std::vector<doc::ObjectId> targets = doc::envelopeTableTargets(document, 18);
@@ -190,7 +230,8 @@ bool MainWindow::editEnvelopeRow(int which, int row, QWidget* parent) {
     edit.frame = frame->currentData().toString().toStdString();
   }
   if (earth) edit.earthFloor = earth->currentData().toString().toStdString();
-  if (edit.adjacent || edit.method || edit.frame || edit.earthFloor) {
+  if (scope) edit.foundation = scope->currentData().toString().toStdString();
+  if (edit.adjacent || edit.method || edit.frame || edit.earthFloor || edit.foundation) {
     const Status s = doc::setEnvelopeInputs(modeler_, {edit});
     if (!s) {
       reportError(tr("外皮の入力を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));

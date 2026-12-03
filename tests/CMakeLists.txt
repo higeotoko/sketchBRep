@@ -101,6 +101,7 @@ add_executable(sbr_core_tests
   test_energy_shading_rooms.cpp
   test_envelope_inputs.cpp  # docs/lanes/energy1.md
   test_envelope_performance.cpp  # docs/lanes/energy2b.md
+  test_envelope_energy3.cpp  # docs/lanes/energy3.md
   test_example_f.cpp
   test_closing_faces.cpp
   test_follow_me.cpp

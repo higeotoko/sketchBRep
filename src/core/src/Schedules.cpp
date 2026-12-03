@@ -14,6 +14,7 @@
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
+#include "sbr/doc/EnergyDocuments.h"  // docs/lanes/energy3.md
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/ArchitectCheck.h"
 #include "sbr/doc/FireSpread.h"
@@ -1824,6 +1825,8 @@ draw::Table materialTableOf(const Document& document) {
   return t;
 }
 
+}  // namespace
+
 // docs/224: the equipment table (機器表) as the examples of 省エネ drawings carry it: 部位 (kind),
 // 仕様又は使用材料等 (name, model), 性能値, 数, 資料.
 draw::Table equipmentTable(const Document& document) {
@@ -1832,11 +1835,22 @@ draw::Table equipmentTable(const Document& document) {
   t.headers = {"部位", "仕様又は使用材料等", "性能値", "数", "資料"};
   const auto& kinds = Modeler::equipmentKinds();
   const auto items = Modeler::equipmentOf(document);
+  // docs/lanes/energy3.md: 規則第3条 表（は）の機器表は位置と制御方法も示す。The columns come with the 性能基準 (省エネ適判)
+  // or once one is given, so the 仕様基準's sheets stay as they were.
+  const bool placed = envelopeRoute(document) != "spec" ||
+                      std::any_of(items.begin(), items.end(), [](const auto& e) { return !e.location.empty() || !e.control.empty(); });
+  if (placed) t.headers = {"部位", "仕様又は使用材料等", "性能値", "位置", "制御方法", "数", "資料"};
   for (const auto& [key, label] : kinds)
     for (const auto& e : items)
-      if (e.kind == key)
-        t.rows.push_back({label, e.name + (e.model.empty() ? "" : "　型番：" + e.model), e.value.empty() ? "未入力" : e.value,
-                          std::to_string(e.count), e.source});
+      if (e.kind == key) {
+        if (placed)
+          t.rows.push_back({label, e.name + (e.model.empty() ? "" : "　型番：" + e.model), e.value.empty() ? "未入力" : e.value,
+                            e.location.empty() ? equipmentLocationGuess(document, e.kind) : e.location,
+                            e.control.empty() ? "未入力" : e.control, std::to_string(e.count), e.source});
+        else
+          t.rows.push_back({label, e.name + (e.model.empty() ? "" : "　型番：" + e.model), e.value.empty() ? "未入力" : e.value,
+                            std::to_string(e.count), e.source});
+      }
   t.notes = {"入れた機器と資料の一覧です。基準値との照合・一次エネルギー消費量の計算はしていません。"};
   // docs/238: what the 仕様基準 asks of each kind of equipment in the table, as 告示第266号 2 gives it
   // (最終改正 令和6年告示第975号, read 2026-11-21), for the site's region. Only for reference: the kind of
@@ -1916,6 +1930,8 @@ draw::Table equipmentTable(const Document& document) {
   }
   return t;
 }
+
+namespace {  // docs/lanes/energy3.md: equipmentTable above is seen by EnergyDocuments.h
 
 // docs/223: the insulation specification table put beside the insulation drawings, as the examples
 // of 省エネ drawings carry one on the same sheet (部位・仕様又は使用材料等・厚さ・性能値): one row per
@@ -2156,6 +2172,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
   }
   for (PermitCheck& c : envelopeInputChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy1.md
   for (PermitCheck& c : envelopePerformanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy2b.md
+  for (PermitCheck& c : energyDocumentChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy3.md
   out.push_back({"まだ確かめていない事", "未評価",
                  "仕様基準の値（地域ごとの断熱材の熱抵抗・開口部の熱貫流率など）との比較、外皮の性能・一次エネルギー消費量の計算、"
                  "省エネ基準への適合。告示の原文を確かめてから照らします。",
