@@ -1275,7 +1275,16 @@ struct Plan {
                                   (split ? "/" + std::to_string(a) + "-" + std::to_string(b) : std::string());
           member(role, key, at(a, i, beamZ), at(b, i, beamZ), ref, ref, stage);
         }
+        // docs/lanes/smallfix3.md: no floor post where a sill runs under the girder (the outline's sill at the girder's
+        // ends, or an interior sill across it): the girder rests on the sill there. A post there stood on the stem just
+        // under the girder (50 mm with the usual packing), out of any steel post's range (段階8「土台・柱の支え」).
+        auto onSill = [&](int j) {
+          for (int k : {i - 1, i})
+            if (area.bayY(j, k) == 1 || innerSills.count({j, k, j, k + 1})) return true;
+          return false;
+        };
         auto postAt = [&](int j) {
+          if (onSill(j)) return false;
           if (!split) return true;
           if (sillBay(j - 1) || sillBay(j)) return false;  // the girder end rests on the sill
           for (const auto& [a, b] : runs) if (j >= a && j <= b) return true;

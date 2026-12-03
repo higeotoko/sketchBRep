@@ -86,7 +86,8 @@ TEST_F(FoundationSupports, SourceChangesAndEditedFoundationRequireReviewDespiteG
 }
 
 TEST_F(FoundationSupports, SharedFramePlaceholdersAndUpperRoutesAreUnassessed) {
-  const auto frame=m.generateFrame(R"({"inputs":{"x_bays":2,"y_bays":2,"columns":[[1,1]]}})");ASSERT_TRUE(frame);
+  // docs/lanes/smallfix3.md: 4 bays along the girder, so a post stands between its ends (the ends rest on the sills).
+  const auto frame=m.generateFrame(R"({"inputs":{"x_bays":4,"y_bays":2,"columns":[[1,1]]}})");ASSERT_TRUE(frame);
   const std::string id=json::parse(*frame)["frame"];
   auto f=m.generateFoundation(json{{"inputs",{{"frame",id}}}}.dump());ASSERT_TRUE(f);
   auto report=query();int markers=0,upper=0;

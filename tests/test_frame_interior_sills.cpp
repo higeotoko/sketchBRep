@@ -78,14 +78,15 @@ TEST_F(FrameInteriorSills, GirderOnTheSameLineGivesWayAndLosesItsPostsThere) {
   frame(json::object());
   EXPECT_EQ(countAtY(centres("floor_girder"), 910), 1);
   const int postsBefore = countAtY(centres("floor_post"), 910);
-  EXPECT_EQ(postsBefore, 3);  // x = 0, 1820, 3640
+  // docs/lanes/smallfix3.md: x = 1820 only; the girder's ends rest on the perimeter sills (no post at x = 0, 3640).
+  EXPECT_EQ(postsBefore, 1);
   ASSERT_TRUE(m.undo());
   frame({{"interior_sills", {{{"from", {0, 1}}, {"to", {2, 1}}}}}});
   const auto girders = centres("floor_girder");
   ASSERT_EQ(countAtY(girders, 910), 1);  // only the run x 2..4 remains
   for (const auto& g : girders) if (std::abs(g.Y() - 910) < 1) EXPECT_NEAR(g.X(), 2730, 1);
-  // Posts at x=0 and 1820 touch the sill bays; x=3640 still carries the girder.
-  EXPECT_EQ(countAtY(centres("floor_post"), 910), 1);
+  // The post at x=1820 touches the sill bays; the run's other end (x=3640) rests on the perimeter sill.
+  EXPECT_EQ(countAtY(centres("floor_post"), 910), 0);
   EXPECT_EQ(countAtY(centres("sill"), 910), 1);  // docs/362: the two bays as one piece
 }
 
