@@ -254,11 +254,18 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   floors_->setObjectName(QStringLiteral("wallFloors"));
   setup(floors_, {tr("階ID"), tr("階名"), tr("算定用床面積 m²"), tr("累積荷重 kN"), tr("X風見付 m²"),
                   tr("Y風見付 m²"), tr("壁入力完了"), tr("平面 X最小 mm"), tr("X最大 mm"), tr("Y最小 mm"),
-                  tr("Y最大 mm"), tr("下屋の必要壁量 cm/m²")});
+                  tr("Y最大 mm"), tr("下屋の必要壁量 cm/m²"), tr("下屋の重さ kN"), tr("下屋の床面積 m²")});
   // docs/393 (A1-9): the single-storey value for this storey's side parts with no storey on them (下屋).
   floors_->horizontalHeaderItem(11)->setToolTip(
       tr("上の階が載らない側端部分（下屋）は、平屋としての床面積あたり必要壁量で四分割法を計算します"
-         "（国交省 審査マニュアル 第3版 p.99 図3-18。一部でも上の階が載る側端はこの階の値）。空欄だと下屋の側端は未評価です。"));
+         "（国交省 審査マニュアル 第3版 p.99 図3-18。一部でも上の階が載る側端はこの階の値）。"
+         "空欄なら、右の「下屋の重さ」から計算します。どちらも空欄だと下屋の側端は未評価です。"));
+  // docs/lanes/permit-gaps.md: or the lean-to's own load, the value then worked out like the storeys'.
+  floors_->horizontalHeaderItem(12)->setToolTip(
+      tr("下屋を平屋として見た時に負担する固定荷重と積載荷重の和（屋根・天井・壁の上半分など。累積荷重と同じ考え）。"
+         "入れると Lw = Ai·Co·Σw/(0.0196·Af)（Ai = 1）で下屋の必要壁量を出します。根拠は上の「入力根拠」に書きます。"));
+  floors_->horizontalHeaderItem(13)->setToolTip(
+      tr("下屋の床面積 Af。空欄なら、この階の床面積から上の階の床面積を引いた値を使います。"));
   fl->addWidget(new QLabel(tr("風見付面積：当該階から上の投影面積から、床上1."
                               "35m以下を控除した値。入力した階の壁が揃ってから「壁入力完了」。\n"
                               "平面の範囲（世界座標の矩形）を入れると四分割法（側端部分の壁量充足率・壁率比）も計算します。"),
@@ -514,6 +521,10 @@ void WallQuantityDialog::addFloor(const std::string& value) {
                          plan.is_null() ? json() : plan.at("y")[0], plan.is_null() ? json() : plan.at("y")[1]};
   for (int k = 0; k < 4; ++k) floors_->setItem(r, 7 + k, item(values[k]));
   floors_->setItem(r, 11, item(f.value("lean_to_cm_m2", json())));  // docs/393
+  floors_->setItem(r, 12, item(f.value("lean_to_weight_kn", json())));  // docs/lanes/permit-gaps.md
+  floors_->setItem(r, 13, item(f.value("lean_to_area_m2", json())));
+  // The floor as it was, so the keys this table does not show (side_areas_m2) stay when the screen saves again.
+  floors_->item(r, 0)->setData(Qt::UserRole, QString::fromStdString(f.dump()));
 }
 void WallQuantityDialog::useTable(const std::string& table) {
   try {
@@ -618,13 +629,20 @@ std::string WallQuantityDialog::inputs() const {
     in["semi_brittle_basis"] = semiBrittleBasis_->text().trimmed().toStdString();
   }
   for (int r = 0; r < floors_->rowCount(); ++r) {
-    json f = {{"id", cell(floors_, r, 0).toStdString()},
-              {"name", cell(floors_, r, 1).toStdString()},
-              {"area_m2", numeric(cell(floors_, r, 2))},
-              {"weight_kn", numeric(cell(floors_, r, 3))},
-              {"wind_x_m2", numeric(cell(floors_, r, 4))},
-              {"wind_y_m2", numeric(cell(floors_, r, 5))},
-              {"walls_complete", floors_->item(r, 6)->checkState() == Qt::Checked}};
+    json f = json::object();
+    // docs/lanes/permit-gaps.md: start from the floor as it was read (keys not in the table stay).
+    if (const auto* first = floors_->item(r, 0); first && first->data(Qt::UserRole).isValid()) {
+      const json before = json::parse(first->data(Qt::UserRole).toString().toStdString(), nullptr, false);
+      if (before.is_object()) f = before;
+    }
+    for (const auto* shown : {"plan", "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2"}) f.erase(shown);
+    f.update(json{{"id", cell(floors_, r, 0).toStdString()},
+                  {"name", cell(floors_, r, 1).toStdString()},
+                  {"area_m2", numeric(cell(floors_, r, 2))},
+                  {"weight_kn", numeric(cell(floors_, r, 3))},
+                  {"wind_x_m2", numeric(cell(floors_, r, 4))},
+                  {"wind_y_m2", numeric(cell(floors_, r, 5))},
+                  {"walls_complete", floors_->item(r, 6)->checkState() == Qt::Checked}});
     // The plan (for 四分割法) only when all four edges are entered.
     json edges[4];
     int given = 0;
@@ -633,8 +651,10 @@ std::string WallQuantityDialog::inputs() const {
       given += !edges[k].is_null();
     }
     if (given == 4) f["plan"] = {{"x", {edges[0], edges[1]}}, {"y", {edges[2], edges[3]}}};
-    if (const auto leanTo = numeric(cell(floors_, r, 11)); !leanTo.is_null()) f["lean_to_cm_m2"] = leanTo;  // docs/393
     else if (given) throw std::runtime_error("平面の範囲は4つとも入力してください（四分割法）");
+    if (const auto leanTo = numeric(cell(floors_, r, 11)); !leanTo.is_null()) f["lean_to_cm_m2"] = leanTo;  // docs/393
+    if (const auto weight = numeric(cell(floors_, r, 12)); !weight.is_null()) f["lean_to_weight_kn"] = weight;
+    if (const auto area = numeric(cell(floors_, r, 13)); !area.is_null()) f["lean_to_area_m2"] = area;
     in["floors"].push_back(f);
   }
   for (int r = 0; r < walls_->rowCount(); ++r) {

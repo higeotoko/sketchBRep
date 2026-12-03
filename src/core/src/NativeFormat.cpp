@@ -1165,6 +1165,7 @@ std::string serializeDocument(const Document& document) {
       {"labelPlacements", s.labelPlacements},  // docs/365
       {"siteDrainage", s.siteDrainage},  // docs/369
       {"jointProducts", s.jointProducts},  // docs/382
+      {"floorPostProducts", s.floorPostProducts},  // docs/lanes/permit-gaps.md
       {"sun",
        {{"month", s.sun.month},
         {"day", s.sun.day},
@@ -1405,6 +1406,11 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("workGrid").get<std::string>();
       parseWorkGrid(value);  // throws on a value out of range
       s.workGrid = value;
+    }
+    if (root.contains("floorPostProducts")) {  // docs/lanes/permit-gaps.md
+      const auto value = root.at("floorPostProducts").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("floorPostProducts: not an object");
+      s.floorPostProducts = value;
     }
     if (root.contains("jointProducts")) {  // docs/382
       const auto value = root.at("jointProducts").get<std::string>();

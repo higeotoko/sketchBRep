@@ -179,6 +179,51 @@ json quarterBalance(const json& in, const json& rows, const std::vector<Wall>& w
         const double lo = alongX ? y0 : x0, hi = alongX ? y1 : x1, quarter = (hi - lo) / 4;
         const json* upper = i + 1 < floors.size() ? &floors[i + 1] : nullptr;
         const auto upperPlan = upper ? rect(*upper) : std::nullopt;
+        // docs/lanes/permit-gaps.md: the single-storey value of a 下屋 (審査マニュアル p.99 図3-18) by the same formula as
+        // the storeys' (告示1100号 第三第1項第1号 Lw = Ai·Co·Σwi/(0.0196·Afi)), the lean-to taken as a one-storey building:
+        // Ai = 1 (昭和55年告示1793号 第三: α = 1), Σw its own load (lean_to_weight_kn, given like weight_kn), Af its floor
+        // area (lean_to_area_m2, else this floor's area less the upper floor's). A value given by hand (lean_to_cm_m2) wins.
+        std::optional<double> leanLw;
+        std::string leanBasis, leanMissing;
+        if (f.contains("lean_to_cm_m2") && f.at("lean_to_cm_m2").get<double>() > 0) {
+          leanLw = f.at("lean_to_cm_m2").get<double>();
+          leanBasis = "下屋：平屋としての値（入力の値 lean_to_cm_m2、審査マニュアル p.99 図3-18）";
+        } else if (upper) {
+          const json table = in.value("table_snapshot", json());
+          const json eq = table.is_object() ? table.value("earthquake", json()) : json();
+          double leanArea = 0;
+          std::string areaBasis;
+          if (f.contains("lean_to_area_m2") && f.at("lean_to_area_m2").is_number() && f.at("lean_to_area_m2").get<double>() > 0) {
+            leanArea = f.at("lean_to_area_m2").get<double>();
+            areaBasis = "入力の値 lean_to_area_m2";
+          } else if (f.contains("area_m2") && upper->contains("area_m2") && f.at("area_m2").is_number() &&
+                     upper->at("area_m2").is_number()) {
+            leanArea = f.at("area_m2").get<double>() - upper->at("area_m2").get<double>();
+            char text[160];
+            std::snprintf(text, sizeof text, "この階の床面積 %.2fm² − 上の階の床面積 %.2fm²", f.at("area_m2").get<double>(),
+                          upper->at("area_m2").get<double>());
+            areaBasis = text;
+          }
+          const bool weight = f.contains("lean_to_weight_kn") && f.at("lean_to_weight_kn").is_number() &&
+                              f.at("lean_to_weight_kn").get<double>() > 0;
+          if (!weight)
+            leanMissing = "下屋の重さ（平屋として負担する固定荷重と積載荷重の和 kN、lean_to_weight_kn）";
+          else if (leanArea <= 0)
+            leanMissing = "下屋の床面積（lean_to_area_m2。この階と上の階の床面積から出ない）";
+          else if (eq.is_null() || !in.contains("co_designated") || !in.at("co_designated").is_boolean())
+            leanMissing = "必要壁量の地震係数表・C0区域指定";
+          else {
+            const double co = eq.at(in.at("co_designated").get<bool>() ? "co_designated" : "co_normal").get<double>();
+            const double w = f.at("lean_to_weight_kn").get<double>();
+            leanLw = co * w / (eq.at("denominator_cm").get<double>() * leanArea);
+            char text[400];
+            std::snprintf(text, sizeof text,
+                          "下屋：平屋として Lw = Ai·Co·Σw/(0.0196·Af) = 1×%.2f×%.1fkN/(%.4f×%.2fm²) = %.1fcm/m²（Ai = 1 は平屋。"
+                          "Af は %s。告示1100号 第三・審査マニュアル p.99 図3-18）",
+                          co, w, eq.at("denominator_cm").get<double>(), leanArea, *leanLw, areaBasis.c_str());
+            leanBasis = text;
+          }
+        }
         std::vector<double> ratios;
         bool evaluable = row["reasons"].empty();
         for (int side = 0; side < 2; ++side) {
@@ -217,10 +262,10 @@ json quarterBalance(const json& in, const json& rows, const std::vector<Wall>& w
               const double whole = (strip[1] - strip[0]) * (strip[3] - strip[2]);
               s["upper_floor"] = cover >= whole - 1 ? "full" : cover <= 1 ? "none" : "partial";
               // docs/393 (A1-9): a 下屋 needs the single-storey value given (lean_to_cm_m2).
-              if (s["upper_floor"] == "none" && !(f.contains("lean_to_cm_m2") && f.at("lean_to_cm_m2").get<double>() > 0)) {
+              if (s["upper_floor"] == "none" && !leanLw) {
                 evaluable = false;
-                reason("上の階が載っていない側端部分（下屋）は、平屋としての床面積あたり必要壁量（lean_to_cm_m2）の入力が要ります"
-                       "（審査マニュアル p.99 図3-18）");
+                reason("上の階が載っていない側端部分（下屋）は、平屋として必要壁量を計算します（審査マニュアル p.99 図3-18）。足りない物：" +
+                       leanMissing + "。壁量の画面の階の表の「下屋の重さ kN」に入れます（平屋としての値 cm/m² を直に入れても良い）");
               }
             }
           }
@@ -236,8 +281,8 @@ json quarterBalance(const json& in, const json& rows, const std::vector<Wall>& w
           // over any of it, this storey's value (the ground storey of a two-storey building).
           double sideLw = lw;
           if (s.contains("upper_floor") && s["upper_floor"] == "none") {
-            sideLw = f.contains("lean_to_cm_m2") ? f.at("lean_to_cm_m2").get<double>() : 0.0;
-            s["lw_basis"] = "下屋：平屋としての値（審査マニュアル p.99 図3-18）";
+            sideLw = leanLw ? *leanLw : 0.0;
+            s["lw_basis"] = leanLw ? leanBasis : "下屋：平屋としての値が出ない（" + leanMissing + "）";
           } else if (s.contains("upper_floor") && s["upper_floor"] == "partial") {
             s["lw_basis"] = "一部に上の階：この階（2階建ての1階）の値（審査マニュアル p.99 図3-18）";
           }
@@ -339,9 +384,12 @@ std::string normalizeWallInputs(const std::string& input) {
   require(in.at("floors").is_array() && in.at("floors").size() <= 2, "床の指定は1〜2階が対象です");
   for (const auto& f : in.at("floors")) {
     keys(f, {"id", "name", "area_m2", "weight_kn", "wind_x_m2", "wind_y_m2", "walls_complete", "plan", "side_areas_m2",
-             "lean_to_cm_m2"});
+             "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2"});
     // docs/393 (A1-9): the single-storey value (cm/m2) for this storey's side parts with no storey on them (下屋).
     number(f, "lean_to_cm_m2", true);
+    // docs/lanes/permit-gaps.md: or the lean-to's own load (kN) and floor area (m2), the value then worked out.
+    number(f, "lean_to_weight_kn", true);
+    number(f, "lean_to_area_m2", true);
     text(f, "id");
     require(floors.insert(f.at("id")).second, "階IDが重複しています");
     if (f.contains("name")) require(f.at("name").is_string(), "階名は文字列です");
@@ -755,7 +803,7 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
                 {"stale_table", stale},
                 {"complete", complete},
                 {"comparison_tolerance_m", 1e-10},
-                {"unassessed", {"準耐力壁等の脆性的な破壊の確認（入力の確認のみ）", "下屋の平屋としての必要壁量（入力の値のまま）", "断面", "基礎"}}};
+                {"unassessed", {"準耐力壁等の脆性的な破壊の確認（入力の確認のみ）", "下屋の重さ・平屋としての必要壁量（入力の値のまま）", "断面", "基礎"}}};
     return out.dump();
   } catch (const std::exception& e) {
     return Result<std::string>::failure(e.what());

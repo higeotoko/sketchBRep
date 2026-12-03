@@ -4221,7 +4221,8 @@ const std::vector<CommandDef>& commands() {
        }},
       {"room_opening_inputs",
        "Read room data and geometrically associated wall-opening candidates for daylight and ventilation review. "
-       "Candidates are opening rectangles next to a room's wall segment. Exterior exposure, effective areas, "
+       "Candidates are opening rectangles next to a room's wall segment that face outside air; openings in inner walls "
+       "(doors to the next room or the hall) are listed apart as 'not_facing_outside_air' and not counted. Effective areas, "
        "ventilation equipment, and compliance remain unevaluated. Area is m2; dimensions are mm.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
@@ -4241,11 +4242,13 @@ const std::vector<CommandDef>& commands() {
            const doc::RoomDaylightCheck check = doc::roomDaylightCheck(entry);
            json candidates = json::array();
            for (std::size_t index : entry.openingIndices) candidates.push_back(openingJson(data.openings[index]));
+           json inner = json::array();  // docs/lanes/permit-gaps.md: doors to the next room / hall, not counted
+           for (std::size_t index : entry.innerIndices) inner.push_back(openingJson(data.openings[index]));
            rooms.push_back({{"id", room.id}, {"name", room.name}, {"level", room.level}, {"use", room.use},
                {"closed", room.closed}, {"problem", room.problem},
                {"inner_area_m2", room.counted && room.innerKnown ? json(room.innerArea / 1e6) : json(nullptr)},
                {"ceiling_height_mm", room.ceilingHeight > 0 ? json(room.ceilingHeight) : json(nullptr)},
-               {"opening_candidates", std::move(candidates)},
+               {"opening_candidates", std::move(candidates)}, {"not_facing_outside_air", std::move(inner)},
                {"daylight_kind", room.daylightKind}, {"ventilation", room.ventilation},
                {"daylight_comparison", {{"state", check.daylightState}, {"text", check.daylightText}}},
                {"ventilation_comparison", {{"state", check.ventilationState}, {"text", check.ventilationText}}},
@@ -4729,6 +4732,63 @@ const std::vector<CommandDef>& commands() {
            items.push_back({j.at("mark").get<std::string>(), j.at("product").get<std::string>(), j.at("source").get<std::string>()});
          if (const auto done = m.setJointProducts(items); !done) throw ApiError(done.message());
          return json{{"items", items.size()}};
+       }},
+      {"set_floor_post_products",
+       "docs/lanes/permit-gaps.md: the 鋼製束 (steel floor posts the frame leaves as 「鋼製束・未選定」 marks) products the "
+       "person chose: 'products' [{name, adjust_min_mm, adjust_max_mm (the height it adjusts over, base to head), load_kn? "
+       "(its allowable load as the source gives it), source (catalogue / certificate the values are from: required)}] and "
+       "'use' (the product for every steel floor post; \"\" none). The whole list replaced; posts given their own product "
+       "keep it while it is listed. Only values from the product's documents: never make up a product or its values. One "
+       "undo step. The 土台・柱の支え check (permit_checks stage 8, check_foundation_supports) then compares the height "
+       "from the concrete to the 大引 with the range.",
+       SCHEMA({"type": "object", "properties": {
+                   "products": {"type": "array", "items": {"type": "object", "properties": {
+                       "name": {"type": "string"}, "adjust_min_mm": {"type": "number"}, "adjust_max_mm": {"type": "number"},
+                       "load_kn": {"type": "number"}, "source": {"type": "string"}},
+                       "required": ["name", "adjust_min_mm", "adjust_max_mm", "source"]}},
+                   "use": {"type": "string"}}, "required": ["products"]}),
+       [](doc::Modeler& m, const json& a) {
+         std::vector<doc::Modeler::FloorPostProduct> items;
+         for (const auto& j : a.at("products")) {
+           if (!j.is_object()) throw ApiError("products の要素は object です");
+           items.push_back({text(j, "name"), number(j, "adjust_min_mm"), number(j, "adjust_max_mm"),
+                            j.contains("load_kn") && !j.at("load_kn").is_null() ? number(j, "load_kn") : -1.0, text(j, "source")});
+         }
+         if (const auto done = m.setFloorPostProducts(items, a.value("use", std::string())); !done) throw ApiError(done.message());
+         return json{{"products", items.size()}, {"use", a.value("use", std::string())}};
+       }},
+      {"set_floor_post_product",
+       "docs/lanes/permit-gaps.md: the 鋼製束 product for these steel floor posts ('ids', as the properties panel does for "
+       "the selected posts); 'product' a name listed by set_floor_post_products, \"\" takes them back to the one for all. "
+       "Kept by the post's place in the frame (frame_key), so it stays when the frame is made again. One undo step.",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}},
+                   "product": {"type": "string"}}, "required": ["ids", "product"]}),
+       [](doc::Modeler& m, const json& a) {
+         std::vector<ObjectId> ids;
+         for (const auto& id : a.at("ids")) ids.push_back(id.get<std::string>());
+         if (const auto done = m.setFloorPostProduct(ids, text(a, "product")); !done) throw ApiError(done.message());
+         return json{{"ids", ids.size()}, {"product", text(a, "product")}};
+       }},
+      {"floor_post_products",
+       "docs/lanes/permit-gaps.md: the 鋼製束 products listed (values and source), the one used for every steel floor post, "
+       "and each steel floor post (id, frame_key, its product or none, its own or the one for all). Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) {
+         const auto all = doc::Modeler::floorPostProductsOf(m.document());
+         json products = json::array(), posts = json::array();
+         for (const auto& p : all.products)
+           products.push_back({{"name", p.name}, {"adjust_min_mm", p.adjustMin}, {"adjust_max_mm", p.adjustMax},
+                               {"load_kn", p.loadKn >= 0 ? json(p.loadKn) : json(nullptr)}, {"source", p.source}});
+         int unchosen = 0;
+         for (const auto& o : m.document().objects()) {
+           if (!doc::Modeler::isSteelFloorPost(m.document(), o)) continue;
+           const auto key = o.attributes.count("frame_key") ? o.attributes.at("frame_key") : std::string();
+           const auto product = doc::Modeler::floorPostProductFor(m.document(), o);
+           if (!product) ++unchosen;
+           posts.push_back({{"id", o.id}, {"frame_key", key}, {"product", product ? json(product->name) : json(nullptr)},
+                            {"own", all.posts.count(key) > 0}});
+         }
+         return json{{"products", products}, {"use", all.use}, {"posts", posts}, {"unchosen", unchosen}};
        }},
       {"used_hardware_table",
        "docs/382 (A1-2): 使用金物一覧 as the MLIT manual's sample: per mark of 告示1460号 表三 the N value, the method "
@@ -5274,9 +5334,13 @@ const std::vector<CommandDef>& commands() {
       {"set_wall_calculation",
        "Replace timber wall calculation inputs and pin coefficient-table snapshot in project; one undo. "
        "inputs: {height_m,co_designated:bool,wind_coefficient_cm_m2,input_basis,frame?,"
-       "floors:[{id,name,area_m2,weight_kn,wind_x_m2,wind_y_m2,walls_complete}],"
+       "floors:[{id,name,area_m2,weight_kn,wind_x_m2,wind_y_m2,walls_complete,plan?,side_areas_m2?,lean_to_cm_m2?,"
+       "lean_to_weight_kn?,lean_to_area_m2?}],"
        "walls:[{id,floor,direction:X|Y,spec,verified,height_mm,bay_mm?,start:[x,y],end:[x,y]}],table_snapshot?}. "
        "Floors are bottom to top; weight_kn is cumulative burden including upper floors. mm/m2/kN units. "
+       "四分割法 side parts with no storey on them (下屋) take the single-storey value: lean_to_cm_m2 as given, else worked "
+       "out from lean_to_weight_kn (the lean-to's own load as a one-storey building, given like weight_kn) and "
+       "lean_to_area_m2 (default: this floor's area_m2 less the upper floor's) with Ai = 1. "
        "Alternatively wall grid+start_axes/end_axes:[xAxisId,yAxisId] follows grid edits. "
        "verified confirms full construction/connection conditions from guide; not inferred from geometry. "
        "Omitting table_snapshot selects current built-in table; null removes it; custom tables require metadata. "
@@ -6607,7 +6671,8 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
       "site_info", "fire_spread_conditions", "list_devices", "get_section",
       "site_region",  // docs/lanes/region-layers.md
-      "envelope_inputs"};  // docs/lanes/energy1.md
+      "envelope_inputs",  // docs/lanes/energy1.md
+      "floor_post_products"};  // docs/lanes/permit-gaps.md
   if (reads.count(name)) return E::Read;
   if (isFileCommand(name)) return E::ExternalIo;
   return E::ModelWrite;
@@ -6685,6 +6750,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_equipment", "list_equipment"}, {"set_structural_materials", "structural_material_table"},
       {"set_foundation_ground", "foundation_ground_table"}, {"set_structural_specs", "structural_spec_table"},
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},
+      {"set_floor_post_products", "floor_post_products"}, {"set_floor_post_product", "floor_post_products"},
       {"set_fire_envelope", "fire_envelope"}, {"set_fire_compartment_boundary", "fire_compartment_review"},
       {"set_fire_compartment_equipment", "fire_compartment_review"}, {"set_wall_calculation", "check_wall_quantity"},
       {"set_construction_overrides", "get_construction_guide"},

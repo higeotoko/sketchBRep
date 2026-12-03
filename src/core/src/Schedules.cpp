@@ -428,12 +428,15 @@ RoomOpeningInputs roomOpeningInputs(const Document& document) {
           if (opening.bottom < floor - tolerance::kLinear ||
               (next != levels.end() && opening.bottom + opening.height * scale > next->elevation + tolerance::kLinear) ||
               !facesRoomSegment(room, opening, scale)) continue;
-          row.openingIndices.push_back(i);
+          // docs/lanes/permit-gaps.md: a door in an inner wall gives no daylight or air from outside (法 28 条).
+          (opening.inner ? row.innerIndices : row.openingIndices).push_back(i);
           matched[i] = true;
         }
       }
-      std::sort(row.openingIndices.begin(), row.openingIndices.end());
-      row.openingIndices.erase(std::unique(row.openingIndices.begin(), row.openingIndices.end()), row.openingIndices.end());
+      for (auto* list : {&row.openingIndices, &row.innerIndices}) {
+        std::sort(list->begin(), list->end());
+        list->erase(std::unique(list->begin(), list->end()), list->end());
+      }
       for (std::size_t i : row.openingIndices) {
         const OpeningRow& o = out.openings[i];
         if (o.daylightFactor >= 0.0) row.daylightArea += o.width * o.height * o.daylightFactor;
@@ -565,7 +568,10 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
   const int factorsMissing = input.factorsMissing + (paired ? input.pairedFactorsMissing : 0);
   const int ventilationMissing = input.ventilationMissing + (paired ? input.pairedVentilationMissing : 0);
   const std::string together = paired ? "（" + input.pairedName + " と一室として、法 28 条 4 項）" : std::string();
-  const std::string candidates = "開口候補 " + std::to_string(input.openingIndices.size()) + (paired ? "＋一続きの室の候補" : "");
+  const std::string candidates = "開口候補 " + std::to_string(input.openingIndices.size()) + (paired ? "＋一続きの室の候補" : "") +
+                                 (input.innerIndices.empty() ? std::string()
+                                                             : "（外気に面しない室の中の戸など " + std::to_string(input.innerIndices.size()) +
+                                                                   " は数えない）");
   if (room.daylightKind.empty()) {
     out.daylightState = out.ventilationState = "未入力";
     out.daylightText = out.ventilationText = "居室の区分（住宅の居住のための居室／その他の居室／居室でない）を入れます。";
@@ -1454,7 +1460,9 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
     for (const auto& s : row.value("strips", nlohmann::json::array()))
       if (s.contains("ratio") && s.at("ratio").is_number())
         details += "\n側端部分　存在 " + metres(s.value("existing_m", nlohmann::json())) + "／必要 " +
-                   metres(s.value("required_m", nlohmann::json())) + "　充足率 " + number(s.at("ratio").get<double>(), 2);
+                   metres(s.value("required_m", nlohmann::json())) + "　充足率 " + number(s.at("ratio").get<double>(), 2) +
+                   // docs/lanes/permit-gaps.md: how a 下屋's single-storey value was found.
+                   (s.value("upper_floor", std::string()) == "none" && s.contains("lw_basis") ? "\n　" + s.value("lw_basis", std::string()) : "");
     details += reasons(row);
     const std::string name = row.value("name", floor);
     out.push_back({name + " " + directionName(direction) + "の四分割", stateOf(status), details.empty() ? "—" : details,
@@ -1554,9 +1562,15 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
       if (row.contains("id") && row.at("id").is_string() && document.find(row.at("id").get<std::string>()))
         looseIds.push_back(row.at("id").get<std::string>());
       if (looseIds.size() <= 5) {
-        loose += "\n" + row.value("name", std::string()) + "　" +
+        // docs/lanes/permit-gaps.md: a steel floor post given a product goes by it (its mark is named 「鋼製束・未選定」).
+        loose += "\n" + (row.contains("product") ? "鋼製束（" + row.value("product", std::string()) + "）" : row.value("name", std::string())) + "　" +
                  (status == "missing" ? "支えが見つからない" : status == "partial" ? "一部だけ支えに乗る"
                   : status == "on_joint" ? "2本の土台の継ぎ目に乗る（継手の位置は仕様書で確かめる）"  // docs/348
+                  : status == "out_of_range"  // docs/lanes/permit-gaps.md
+                      ? std::string("製品の調整できる高さの外（コンクリートから大引まで ") +
+                            (row.contains("post_height_mm") && row.at("post_height_mm").is_number()
+                                 ? number(row.at("post_height_mm").get<double>(), 0) + " mm）"
+                                 : std::string("—）"))
                   : status == "not_evaluated" ? "未評価" : status);
         if (const std::string why = row.value("reason", std::string()); !why.empty()) loose += "（" + why + "）";
       }
@@ -1567,6 +1581,33 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
     if (looseIds.size() > 5) details += "\nほか " + std::to_string(looseIds.size() - 5);
     const bool all = counts["detected"] == static_cast<int>(rows.size());
     out.push_back({"土台・柱の支え", all ? "形の上で支えあり" : "要確認", details, looseIds, !all});
+    // docs/lanes/permit-gaps.md: the 鋼製束: which product each takes, and what to do when none is chosen.
+    {
+      std::vector<ObjectId> unchosen;
+      std::map<std::string, int> byProduct;
+      for (const Object& o : document.objects()) {
+        if (!Modeler::isSteelFloorPost(document, o)) continue;
+        if (const auto product = Modeler::floorPostProductFor(document, o)) ++byProduct[product->name];
+        else unchosen.push_back(o.id);
+      }
+      if (!unchosen.empty() || !byProduct.empty()) {
+        std::string text;
+        const auto products = Modeler::floorPostProductsOf(document).products;
+        for (const auto& [name, n] : byProduct) {
+          text += (text.empty() ? "" : "\n") + name + "　" + std::to_string(n) + " 本";
+          for (const auto& p : products)
+            if (p.name == name)
+              text += "（調整 " + number(p.adjustMin, 0) + "〜" + number(p.adjustMax, 0) + " mm" +
+                      (p.loadKn >= 0 ? "・耐力 " + number(p.loadKn, 1) + " kN" : std::string()) + "、資料：" + p.source + "）";
+        }
+        if (!unchosen.empty())
+          text += (text.empty() ? "" : "\n") + std::string("製品を選んでいない鋼製束 ") + std::to_string(unchosen.size()) +
+                  " 本。すること：ファイル › 構造・材料の入力 › 鋼製束 で製品（調整できる高さと資料）を入れ、床束にまとめて使う製品を選びます。"
+                  "1本ずつ違う時は、床束を選んでプロパティの「鋼製束の製品」で選びます（AI では set_floor_post_products・set_floor_post_product）。";
+        text += "\n照らす事：コンクリートの上面から大引の下面までの高さが、製品の調整できる高さに入るか（製品の耐力と床の荷重の照合はしていません）。";
+        out.push_back({"鋼製束の製品", unchosen.empty() ? "入力済み" : "未入力", text, unchosen, !unchosen.empty()});
+      }
+    }
     if (report.is_object()) {
       out.push_back({"照らした事", "参考", report.value("notice", std::string()), {}});
       addOpen(report.value("unassessed_supports", nlohmann::json::array()));
@@ -4761,10 +4802,30 @@ std::vector<PermitCheck> permitRoomChecks(const Document& document) {
   for (const auto& entry : data.rooms) {
     const RoomDaylightCheck check = roomDaylightCheck(entry);
     const std::string name = entry.room.name + (entry.room.level.empty() ? std::string() : "（" + entry.room.level + "）");
-    out.push_back({name, check.daylightState,
-                   "採光：" + check.daylightText + "\n換気：" + check.ventilationState + "　" + check.ventilationText +
-                       "\n機械換気：" + check.mechanicalState + "　" + check.mechanicalText,
-                   {entry.room.id}, !settled(check.daylightState) || !settled(check.ventilationState)});
+    std::string details = "採光：" + check.daylightText + "\n換気：" + check.ventilationState + "　" + check.ventilationText +
+                          "\n機械換気：" + check.mechanicalState + "　" + check.mechanicalText;
+    // docs/lanes/permit-gaps.md: what to do, in words, and the walls to go to (the row selects them).
+    std::vector<ObjectId> targets{entry.room.id};
+    std::string lacking;
+    const bool daylightOpen = check.daylightState == "未評価" && entry.factorsMissing > 0;
+    const bool ventilationOpen = check.ventilationState == "未評価" && entry.ventilationMissing > 0;
+    if (daylightOpen || ventilationOpen)
+      for (const std::size_t i : entry.openingIndices) {
+        const OpeningRow& o = data.openings[i];
+        if (!((daylightOpen && o.daylightFactor < 0) || (ventilationOpen && o.ventilationM2 < 0))) continue;
+        lacking += (lacking.empty() ? "" : "・") + o.mark + "（" + o.hostName + "）";
+        if (std::find(targets.begin(), targets.end(), o.host) == targets.end()) targets.push_back(o.host);
+      }
+    if (!lacking.empty())
+      details += "\nすること：外気に面する開口 " + lacking +
+                 " の壁を選び、プロパティの開口の「採光係数」「換気」で値と根拠を入れます（AI では set_opening_daylight）。";
+    if (!entry.innerIndices.empty()) {
+      std::string inner;
+      for (const std::size_t i : entry.innerIndices) inner += (inner.empty() ? "" : "・") + data.openings[i].mark;
+      details += "\n外気に面しない開口（室の中の戸など。数えない）：" + inner +
+                 "。ふすま・障子などで隣の室と一続きの時は、室のプロパティの「一続きの室」で選ぶと合わせて照らします（法 28 条 4 項）。";
+    }
+    out.push_back({name, check.daylightState, details, targets, !settled(check.daylightState) || !settled(check.ventilationState)});
   }
   if (data.rooms.empty()) out.push_back({"居室", "未入力", "室がありません。", {}, true});
   if (!data.unmatched.empty())
@@ -6556,7 +6617,7 @@ draw::Table scheduleTable(const Document& document, int which) {
                             : "",
                         "採光 " + check.daylightState + "・換気 " + check.ventilationState + "・機械換気 " + check.mechanicalState, ""});
     }
-    t.notes = {"床面積は室の壁芯の面積。開口は、室の壁の区間に収まる矩形の開口（候補）。開口の面積は建具表の幅×高さ。",
+    t.notes = {"床面積は室の壁芯の面積。開口は、室の壁の区間に収まる矩形の開口（候補）で、外気に面する物（内壁の戸など室の中の開口は数えない）。開口の面積は建具表の幅×高さ。",
                "採光：住宅の居住のための居室は、採光に有効な面積の合計を床面積の 1/7 と比べる（建築基準法 第 28 条 1 項、施行令 第 19 条 3 項 表（三））。"
                "有効な面積＝開口の面積×採光補正係数（施行令 第 20 条）。",
                "換気：換気に有効な面積の合計を床面積の 1/20 と比べる（建築基準法 第 28 条 2 項）。換気設備の室は、設備の基準を見ていない。",
@@ -7808,8 +7869,19 @@ draw::Table jointHardwareTable(const Document& document) {
     t.rows.push_back({"横架材の端", "梁端金物", std::to_string(n), unselected, "胴差・床梁・桁・小屋梁・火打梁の両端"});
   if (const int n = count("brace_plate"))
     t.rows.push_back({"筋かいの端", "筋かい端金物", std::to_string(n), unselected, "筋かいの両端（告示1460号 第一号の仕口）"});
-  if (const int n = count("floor_post"))
-    t.rows.push_back({"床束", "鋼製束", std::to_string(n), unselected, "大引の下"});
+  if (const int n = count("floor_post")) {
+    // docs/lanes/permit-gaps.md: the products chosen for the 鋼製束, a line each; the rest still unselected.
+    std::map<std::string, int> chosen;
+    int rest = 0;
+    for (const Object& o : document.objects()) {
+      if (!Modeler::isSteelFloorPost(document, o)) continue;
+      if (const auto p = Modeler::floorPostProductFor(document, o)) ++chosen[p->name];
+      else ++rest;
+    }
+    if (chosen.empty()) rest = n;
+    for (const auto& [name, k] : chosen) t.rows.push_back({"床束", "鋼製束", std::to_string(k), name, "大引の下"});
+    if (rest > 0) t.rows.push_back({"床束", "鋼製束", std::to_string(rest), unselected, "大引の下"});
+  }
   t.notes = {"数は架構の部品（表示用の簡略形）から数えています。柱頭・柱脚は N値計算の柱ごと（階ごと）の接合方法の数です。",
              "製品の選定と、製品の耐力が接合方法以上かの照合は、まだしていません（ロードマップ A1-2）。"};
   return t;

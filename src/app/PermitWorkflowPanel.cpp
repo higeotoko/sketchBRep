@@ -324,6 +324,12 @@ void PermitWorkflowPanel::readRoomOpeningChecks() {
                QString::number(opening.height, 'g', 8));
     }
     if (entry.openingIndices.size() > 3) details += translated("\n残り %1件").arg(entry.openingIndices.size() - 3);
+    // docs/lanes/permit-gaps.md: the doors to the next room or the hall face no outside air: shown apart, not counted.
+    if (!entry.innerIndices.empty()) {
+      QStringList marks;
+      for (const std::size_t i : entry.innerIndices) marks << QString::fromStdString(data.openings[i].mark);
+      details += translated("\n外気に面しない（数えない）%1件：%2").arg(entry.innerIndices.size()).arg(marks.join(QStringLiteral("・")));
+    }
     // docs/203: daylight and ventilation from the factors and areas given for the candidates.
     const doc::RoomDaylightCheck check = doc::roomDaylightCheck(entry);
     details += translated("\n採光：%1　%2").arg(QString::fromStdString(check.daylightState), QString::fromStdString(check.daylightText));
@@ -516,6 +522,12 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
     if (stage == 8 && c.item == "最下階の居室の床の高さ・防湿" && c.state != "対象外") {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("床下の換気を入力"), Action::StructureInputs, c.attention, QStringLiteral("3")});
+      continue;
+    }
+    // docs/lanes/permit-gaps.md: the 鋼製束 products: to the structure inputs' 鋼製束 tab.
+    if (stage == 8 && c.item == "鋼製束の製品") {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("鋼製束の製品を選ぶ"), Action::StructureInputs, c.attention, QStringLiteral("6")});
       continue;
     }
     // A4-4: the basements' row opens 地階の判定 (the designer's word, the part of the ground, the rooms to mark).
