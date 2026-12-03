@@ -4489,7 +4489,8 @@ Modeler::FloorPostProducts Modeler::floorPostProductsOf(const Document& document
       out.products.push_back({j.value("name", std::string()), j.value("adjust_min_mm", 0.0), j.value("adjust_max_mm", 0.0),
                               j.value("load_kn", -1.0), j.value("source", std::string())});
   out.use = all.value("use", std::string());
-  for (const auto& [key, value] : all.value("posts", nlohmann::json::object()).items())
+  const nlohmann::json posts = all.value("posts", nlohmann::json::object());  // a named value: items() of a temporary dangles
+  for (const auto& [key, value] : posts.items())
     if (value.is_string()) out.posts[key] = value.get<std::string>();
   return out;
 }
