@@ -335,6 +335,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   // 2 基礎・地盤, 3 構造の仕様, 4 金物の製品, 5 防火の仕様 (docs/lanes/fire.md)), each tab changed one undo step.
   void showStructureInputsDialog(int tab = 0);
   void showBasementDialog();  // A4-4 (BasementDialog.cpp)
+  void showRoadZonesDialog();         // docs/lanes/height2.md (HeightTwoDialogs.cpp)
+  void showShadowConditionsDialog();  // docs/lanes/height2.md (HeightTwoDialogs.cpp)
   // docs/367 (U1): the device tool with that kind (doc::Modeler::deviceKinds); a cooking appliance asks for its kind and
   // heat output (its note) first, unless `note` gives it.
   void chooseDevice(const std::string& kind, const std::string& note = {});

@@ -312,7 +312,10 @@ def build(path: str) -> list[dict]:
         call("set_height_study", {"ground_z": 0, "road": {"edge_z": 6000 * 1.25, "slope": 1.25, "width_m": 6, "distance_m": 20,
                                                           "setback_m": 3.5},
                                   "north_rise_m": 10, "district": True, "single_north_road": False,
-                                  "boundaries": [[SITE_PTS[2], SITE_PTS[3]], [SITE_PTS[3], SITE_PTS[0]]]}),
+                                  "boundaries": [[SITE_PTS[2], SITE_PTS[3]], [SITE_PTS[3], SITE_PTS[0]]],
+                                  # docs/lanes/height2.md (令132条): 東の道路の路面の中心も敷地と同じ高さ（架空）。後退距離は
+                                  # 入れない（0：安全側）。
+                                  "roads": [{"road": 2, "road_z": 0}]}),
         # 9. 計画概要
         call("set_project_outline", {"items": {
             "project_name": "架空住宅F新築工事", "client": "架空 建築主F", "designer": "架空設計事務所",

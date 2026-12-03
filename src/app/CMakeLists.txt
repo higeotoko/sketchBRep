@@ -15,6 +15,7 @@ add_library(sbr_ui STATIC
   TimberFrameDialog.cpp
   StructureInputsDialog.cpp
   BasementDialog.cpp
+  HeightTwoDialogs.cpp  # docs/lanes/height2.md
   FoundationDialog.cpp
   SiteDrainageDialog.cpp
   VentilationCalcDialog.cpp

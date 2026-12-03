@@ -3131,6 +3131,8 @@ void MainWindow::buildAiBridge() {
         {"site_road", [this] { showSiteRoadDialog(); }},
         {"site_drainage", [this] { showSiteDrainageDialog(); }},
         {"site_height_conditions", [this] { showSiteHeightConditionsDialog(); }},
+        {"road_zones", [this] { showRoadZonesDialog(); }},          // docs/lanes/height2.md
+        {"shadow_conditions", [this] { showShadowConditionsDialog(); }},  // docs/lanes/height2.md
         {"site_ground", [this] { showSiteGroundDialog(); }},
         {"opening_performance", [this, a] {
            showOpeningPerformanceDialog(a.value("host", std::string()), a.value("index", 1));
@@ -8425,6 +8427,8 @@ void MainWindow::showPermitWorkflow() {
       case Action::Ground: showSiteGroundDialog(); break;
       case Action::SiteDrainage: showSiteDrainageDialog(); break;  // docs/369
       case Action::Basement: showBasementDialog(); refreshPanels(); break;  // A4-4
+      case Action::RoadZones: showRoadZonesDialog(); refreshPanels(); break;  // docs/lanes/height2.md
+      case Action::ShadowConditions: showShadowConditionsDialog(); refreshPanels(); break;  // docs/lanes/height2.md
       case Action::VentilationCalc: showVentilationCalcDialog(target.toStdString()); break;  // A2-6 (docs/lanes/vent3.md)
       case Action::EnvelopeTable: showScheduleTab(target.toInt()); refreshPanels(); break;  // docs/lanes/energy1.md
       case Action::GoToStage: break;  // docs/371: the panel shows the stage itself
@@ -9862,6 +9866,7 @@ void MainWindow::showCombinedHeightDialog() {
     study.district = districtBox->isChecked();
     study.singleNorthRoadConfirmed = districtRoad->isChecked();
     study.boundaries = checkedHeightBoundaries(*geometry, picker.list);
+    if (const auto saved = doc::savedHeightStudy(document)) study.roads = saved->roads, study.park134 = saved->park134;  // docs/lanes/height2.md
     return study;
   };
   const auto showPreview = [&](const doc::HeightLimitPreview& preview) {

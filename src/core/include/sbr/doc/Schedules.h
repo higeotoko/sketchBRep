@@ -410,6 +410,18 @@ Result<std::vector<NorthHeightPartRow>> compareNorthHeight(
     const std::vector<ObjectId>& ids, double groundZMm, double baseHeightMm);
 // Stage 10 (立面・断面, docs/201): the level GL, the model's highest point above it (not the legal
 // height), where sections are cut, the elevations' orientation, and what is not checked.
+// docs/lanes/height2.md (令132条・令134条): the figures of a road of a site on two or more (`road` 0 the first road,
+// whose datum and setback are HeightLimitStudy::road's; 1.. SiteBoundary::otherRoads in order). `roadZMm`: the road's
+// centre as adopted (令135条の2), model Z (none: the first road's); `parkMm`: a park / water across it (令134条).
+struct HeightStudyRoad {
+  std::size_t road = 0;
+  std::optional<double> roadZMm;
+  double setbackMm = 0;
+  double parkMm = 0;
+  bool operator==(const HeightStudyRoad& o) const {
+    return road == o.road && roadZMm == o.roadZMm && setbackMm == o.setbackMm && parkMm == o.parkMm;
+  }
+};
 struct HeightLimitStudy {
   struct Road {
     double edgeHeightMm, slope;
@@ -425,6 +437,8 @@ struct HeightLimitStudy {
   std::optional<double> northRiseMm;
   bool district = false;
   bool singleNorthRoadConfirmed = false;
+  std::vector<HeightStudyRoad> roads;  // docs/lanes/height2.md
+  bool park134 = false;                // 令134条2項 used (an option of the designer's)
 };
 
 enum class HeightLimitSource { Road, Neighbor, North, District, Count };
@@ -433,6 +447,9 @@ struct HeightLimitPreview {
   TopoDS_Shape unconfirmed;
   double unconfirmedAreaMm2 = 0;
   double noLimitAreaMm2 = 0;
+  // docs/lanes/height2.md: on a site with two or more roads, the zones of 令132条 (faces on the site, one per zone).
+  std::vector<TopoDS_Shape> roadZones;
+  std::vector<std::string> roadZoneNames;
 };
 Result<HeightLimitPreview> heightLimitPreview(const Document& document, const HeightLimitStudy& study);
 // docs/317: the study's road slant as the drawings take it (empty when the study has no road).
