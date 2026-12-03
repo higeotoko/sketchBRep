@@ -5131,7 +5131,7 @@ const std::vector<CommandDef>& commands() {
        "'wall', 'eave', 'roof' each a code of fire_envelope's options (告示1359号 防火構造 第1・第2 as amended by 令和3年告示513号, "
        "1362号 準防火構造, 1365号 屋根; *_cert codes are 大臣認定 and need 'wall_cert' / 'eave_cert' / 'roof_cert' the number), "
        "'source' (required when any is chosen), and 'kitchens' {room id: {method: standard (準不燃材料以上) / notice225 "
-       "(平成21年告示225号の組合せ, 一戸建ての住宅) / notice251_5 (令和2年告示251号 第五号, 第四号 before 令和6年告示221号; the old notice251_4 is read as it: sprinklers and a 令126条の3 "
+       "(平成21年告示225号の組合せ; since 令和2年告示1593号 any use, not the rooms 令128条の5第1〜5項 make 準不燃 nor hotel / restaurant kitchens) / notice251_5 (令和2年告示251号 第五号, 第四号 before 令和6年告示221号; the old notice251_4 is read as it: sprinklers and a 令126条の3 "
        "smoke exhaust; out of the rule but always 要確認; 'source' required), stove_zone: the finish within the こんろ zone, a name on the interior "
        "materials (set_interior_materials)}}. Never chosen from the wall's layers by guess. One undo step. permit_checks "
        "stage 10 compares them by the fire zone (法22条・法23条・法61条/令136条の2・法62条) and the elevations write them on "

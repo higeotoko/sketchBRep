@@ -200,7 +200,8 @@ std::string fireEnvelopeJson(const FireEnvelope& e) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// A7-1: 令128条の4第4項・第128条の5第6項 (read on e-Gov 2026-12-02), 告示225号 (MLIT, 平成28年告示707号の改正後).
+// A7-1: 令128条の4第4項・第128条の5第6項 (read on e-Gov 2026-12-02), 告示225号 (令和2年告示第1593号・令和4年告示第599号の
+// 改正後: docs/research/notices_round2.md §2. Since 令和2年 it is not only for a 一戸建ての住宅).
 
 PermitCheck interiorFireCheck(const Document& document) {
   const std::string item = "内装制限（火を使用する室）";
@@ -260,7 +261,7 @@ PermitCheck interiorFireCheck(const Document& document) {
       std::string s = "参考値内";
       if (fire.empty()) s = "要確認";
       else if (!notice225) s = fire == "noncombustible" || fire == "quasi_noncombustible" ? "参考値内" : "規定外";
-      else if (fire == "none") s = "要確認";  // 告示1439号 第1第2号の木材等なら可（本文は未読）
+      else if (fire == "none") s = "要確認";  // 木材等（木材・合板・構造用パネル・パーティクルボード・繊維板。告示1439号）なら可
       if (severity(s) > severity(state)) state = s;
     };
     part("壁", room ? room->wall : std::string());
@@ -273,11 +274,12 @@ PermitCheck interiorFireCheck(const Document& document) {
                                     (fire.empty() ? std::string("防火の性能 未入力") : interiorFireClassName(fire)) + "）");
       const std::string s = zone.empty() || fire.empty() ? "要確認" : fire == "noncombustible" ? "参考値内" : "規定外";
       if (severity(s) > severity(state)) state = s;
-      if (use.find("一戸建") == std::string::npos) {
-        const bool other = use.find("長屋") != std::string::npos || use.find("共同住宅") != std::string::npos;
-        line += other ? "／告示225号は一戸建ての住宅だけ" : "／主要用途が一戸建ての住宅か確かめる";
-        const std::string u = other ? "規定外" : "要確認";
-        if (severity(u) > severity(state)) state = u;
+      // 令和2年告示第1593号から、告示225号は用途にかかわらず「内装の制限を受ける調理室等」に使える（令第128条の5
+      // 第1〜5項で準不燃が要る室と、ホテル・旅館・飲食店等の厨房を除く）。一戸建て・長屋はこの理由で外さない。
+      // ほかの用途（共同住宅など）は、第1〜5項の室でないかをモデルから決められないので要確認。
+      if (use.find("一戸建") == std::string::npos && use.find("長屋") == std::string::npos) {
+        line += "／令第128条の5第1〜5項で準不燃が要る室でないか確かめる（その室には告示225号は使えない）";
+        if (severity("要確認") > severity(state)) state = "要確認";
       }
     }
     line += "　→ " + state;
@@ -290,8 +292,12 @@ PermitCheck interiorFireCheck(const Document& document) {
                         "\n壁・天井の室内に面する部分を準不燃材料（不燃材料を含む）でします（令第128条の5第6項・第1項第2号イ）。"
                         "材料の防火の性能は「内装材」の表に入れた物で照らしています（認定番号・告示の区分は製品の資料で確かめる）。";
   if (used225)
-    details += "\n告示225号（平成21年国交省告示第225号、平成28年告示第707号の改正後）：一戸建ての住宅で、こんろは一口 4.2 kW 以下。"
-               "加熱部の中心から水平 25 cm・上 80 cm の範囲は特定不燃材料（平成12年告示第1400号 第1〜8・10・12〜17号の材料。大臣認定の不燃材料は不可）で、"
+    details += "\n告示225号（平成21年国交省告示第225号、令和2年告示第1593号・令和4年告示第599号の改正後）：内装の制限を受ける調理室等"
+               "（令第128条の5第1〜5項で準不燃が要る室と、ホテル・旅館・飲食店等の厨房を除く。用途は一戸建ての住宅に限らない）で、"
+               "こんろは一口 4.2 kW 以下。同じ室に告示の条件に合わない火を使う設備もある時は準不燃材料にします（国住指第3311号）。"
+               "加熱部の中心から水平 25 cm・上 80 cm の範囲は特定不燃材料（平成12年告示第1400号 第1〜8・10・12・13・15〜18号の材料。"
+               "アルミニウム・ガラス・壁土と大臣認定の不燃材料は不可。この号の並びは二次資料で読んだ物で、令和4年告示第599号 附則第2条の"
+               "官報の本文は未確認）で、"
                "その範囲に壁・天井が入る時は間柱・下地も特定不燃材料。水平 80 cm・上 235 cm の範囲は特定不燃材料（間柱・下地が特定不燃材料でない時は"
                "せっこうボード12.5以上などの仕上げ）、それ以外は難燃材料等。範囲と機器の発熱量は図と機器の資料で確かめます。";
   details += "\n特定主要構造部を耐火構造とした建築物の除外は見ていません。"

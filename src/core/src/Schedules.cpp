@@ -1296,7 +1296,8 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
         details += "\n■ " + r.name + "：" + r.state + "\n" + r.details;
         if (r.attention) targets.insert(targets.end(), r.devices.begin(), r.devices.end());
       }
-      details += "\n告示第1826号（平成12年告示第2465号までの改正を入れた国交省の全文で確認。それより後の改正は未確認）。"
+      details += "\n告示第1826号（平成12年告示第2465号までの改正を入れた国交省の全文と、令和5年国交省告示第207号（令和5年4月1日施行。"
+                 "「必要有効換気量」などの字の改正で、式・係数は同じ）の新旧対照表で確認。docs/research/notices_round2.md §4）。"
                  "令第20条の3 第1項第二号（延べ 100㎡以内の一戸建ての住宅の調理室で 12kW 以下・換気の面積が床面積の1/10かつ0.8㎡以上）・"
                  "第三号（調理室以外で 6kW 以下・換気上有効な開口）は、室の開口の「換気の面積」と計画概要の主要用途・延べ面積から"
                  "判定し、当たる室は対象外にしています（開口が換気上有効な位置かは図で確かめます）。"
