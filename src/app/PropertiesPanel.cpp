@@ -36,6 +36,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/VentilationCalc.h"
+#include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Validation.h"
 
@@ -1052,6 +1053,23 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           form_->addRow(tr("室の種類"), kind);
         }
         {
+          // docs/lanes/energy1.md (A3-2 段1): 土間床等 (玄関・浴室の土間) for the envelope's input table.
+          const doc::EnvelopeObjectInput in = doc::envelopeObjectInput(modeler.document(), id);
+          auto* earth = new QComboBox;
+          earth->setObjectName(QStringLiteral("envelopeEarthFloor"));
+          earth->addItem(in.earthGuess ? tr("種類から：土間床等") : tr("種類から：土間床でない"), QString());
+          earth->addItem(tr("土間床等"), QStringLiteral("yes"));
+          earth->addItem(tr("土間床でない"), QStringLiteral("no"));
+          earth->setCurrentIndex(std::max(0, earth->findData(QString::fromStdString(in.earthFloor))));
+          earth->setToolTip(tr("外皮の入力表の土間床等（地盤面をコンクリート等で覆った床、または床裏が外気に通じない床）。"
+                               "1 階の玄関・浴室はふだん土間床等と推します。外周の長さと地盤面との高さの差を形から出します"));
+          earth->setEnabled(!o->locked);
+          connect(earth, qOverload<int>(&QComboBox::activated), this, [this, id, earth](int) {
+            emit envelopeInputEdited(id, QStringLiteral("earth_floor"), earth->currentData().toString());
+          });
+          form_->addRow(tr("土間床等"), earth);
+        }
+        {
           // docs/162: a part left out of the floor area the floor area ratio is worked out from.
           auto* part = new QComboBox;
           part->setObjectName(QStringLiteral("roomRatioPart"));
@@ -1577,6 +1595,37 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     h->addWidget(label, 1);
     h->addWidget(button);
     form_->addRow(tr("断熱"), row);
+    // docs/lanes/energy1.md (A3-2 段1): what the envelope's input table needs and the shape does not give: the space on
+    // the other side (隣接空間) and the 工法・断熱の位置. First: the guess the table uses when nothing is chosen.
+    const doc::EnvelopeObjectInput in = doc::envelopeObjectInput(modeler.document(), id);
+    const std::string part = doc::envelopePartKindOf(*o);
+    auto* adjacent = new QComboBox;
+    adjacent->setObjectName(QStringLiteral("envelopeAdjacent"));
+    adjacent->addItem(tr("形から：%1").arg(QString::fromStdString(doc::envelopeChoiceLabel(doc::envelopeAdjacentChoices(), in.adjacentGuess))),
+                      QString());
+    for (const auto& c : doc::envelopeAdjacentChoices()) adjacent->addItem(QString::fromUtf8(c.label), QString::fromLatin1(c.code));
+    adjacent->setCurrentIndex(std::max(0, adjacent->findData(QString::fromStdString(in.adjacent))));
+    adjacent->setToolTip(tr("この部位の外側の空間（建研 第三章第二節 付録B の温度差係数の区分）。外皮の入力表に出ます。"
+                            "ふだんは形から推します。外皮でない部位は「外皮でない」で表から外します"));
+    adjacent->setEnabled(!o->locked);
+    connect(adjacent, qOverload<int>(&QComboBox::activated), this, [this, id, adjacent](int) {
+      emit envelopeInputEdited(id, QStringLiteral("adjacent"), adjacent->currentData().toString());
+    });
+    form_->addRow(tr("外皮の隣接空間"), adjacent);
+    auto* method = new QComboBox;
+    method->setObjectName(QStringLiteral("envelopeMethod"));
+    const auto methods = doc::envelopeMethodChoices(part);
+    method->addItem(in.methodGuess.empty() ? tr("未入力") : tr("断熱から：%1").arg(QString::fromStdString(doc::envelopeChoiceLabel(methods, in.methodGuess))),
+                    QString());
+    for (const auto& c : methods) method->addItem(QString::fromUtf8(c.label), QString::fromLatin1(c.code));
+    method->setCurrentIndex(std::max(0, method->findData(QString::fromStdString(in.method))));
+    method->setToolTip(tr("面積比率法の構法と断熱の位置（建研 第三章第三節 表3）。壁・天井・屋根はふだん断熱の入れ方から推し、"
+                          "床は選びます"));
+    method->setEnabled(!o->locked);
+    connect(method, qOverload<int>(&QComboBox::activated), this, [this, id, method](int) {
+      emit envelopeInputEdited(id, QStringLiteral("method"), method->currentData().toString());
+    });
+    form_->addRow(tr("工法・断熱の位置"), method);
   }
   if (o->kind() == doc::ObjectKind::Shell) {
     auto* hint = new QLabel(tr("開いた形状です（面を消した状態）。描く・塗る・面を消すはそのまま続けられます。"

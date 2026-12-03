@@ -5538,6 +5538,29 @@ Status Modeler::setAttribute(const std::vector<ObjectId>& ids, const std::string
   return Status::success();
 }
 
+Status Modeler::setAttributeValues(const std::string& key, const std::vector<std::pair<ObjectId, std::string>>& values) {
+  if (key.empty()) return Status::failure("Attribute name must not be empty");
+  if (values.empty()) return Status::failure("Nothing selected");
+  ChangeSet changes(document_);
+  std::map<ObjectId, Object> changed;
+  for (const auto& [id, value] : values) {
+    const Object* current = document_.find(id);
+    if (!current) return Status::failure("Object not found");
+    auto it = changed.find(id);
+    if (it == changed.end()) it = changed.emplace(id, *current).first;
+    if (value.empty()) it->second.attributes.erase(key);
+    else it->second.attributes[key] = value;
+  }
+  bool any = false;
+  for (const auto& [id, o] : changed) {
+    if (o.attributes == document_.find(id)->attributes) continue;
+    changes.modify(o);
+    any = true;
+  }
+  if (any) history_.execute(changes.build("Set Attribute"));
+  return Status::success();
+}
+
 Status Modeler::setColor(const ObjectId& id, const Color& color) { return paint({id}, color); }
 
 Status Modeler::paint(const std::vector<ObjectId>& ids, const Color& color) {
@@ -10309,6 +10332,12 @@ Result<RoofInfo> Modeler::roofInfo(const ObjectId& id) const {
   }
   info.flashing = roofFlashing(id);
   return info;
+}
+
+Result<geom::RoofSpec> Modeler::roofSpecIn(const Document& document, const ObjectId& id) {
+  const auto stored = storedRoof(document, id);
+  if (!stored) return Result<geom::RoofSpec>::failure(stored.error());
+  return roofInFrame(stored->first, stored->second);
 }
 
 Status Modeler::changeRoof(const ObjectId& id, const geom::RoofSpec& spec) {

@@ -104,6 +104,8 @@ class PropertiesPanel : public QWidget {
   // asked for in their dialogs.
   void insulationRequested();
   void openingPerformanceRequested(const doc::ObjectId& id, int index);
+  // docs/lanes/energy1.md (A3-2 段1): an envelope input (key adjacent / method / earth_floor; "" back to the guess).
+  void envelopeInputEdited(const doc::ObjectId& id, const QString& key, const QString& value);
   void openingFireRequested(const doc::ObjectId& id, int index);  // docs/367
   // The room's ceiling board made (again) at its ceiling height (docs/123).
   void roomCeilingRequested(const doc::ObjectId& id);

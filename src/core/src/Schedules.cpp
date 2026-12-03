@@ -10,6 +10,7 @@
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/rules-fire.md
 #include "sbr/doc/VentilationCalc.h"
+#include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/ArchitectCheck.h"
 #include "sbr/doc/FireSpread.h"
@@ -843,6 +844,27 @@ std::optional<std::pair<double, const Object*>> lowestOver(const std::vector<Par
   return low;
 }
 }  // namespace
+
+std::vector<std::optional<gp_Dir>> outwardDirections(const Document& document, const std::vector<OutwardQuery>& queries) {
+  std::vector<PartShape> parts;
+  for (const Object& o : document.objects()) {
+    if (o.shape.IsNull() || !buildingPart(o) || !document.isVisible(o.id)) continue;
+    PartShape p{&o, document.worldShape(o), document.worldBounds(o)};
+    if (!p.box.IsVoid()) parts.push_back(std::move(p));
+  }
+  std::vector<std::optional<gp_Dir>> out;
+  for (const OutwardQuery& q : queries) {
+    const auto clear = [&](const gp_Dir& dir) {
+      for (const double z : q.heights.empty() ? std::vector<double>{q.at.Z()} : q.heights)
+        if (meetsAnotherWall(parts, q.wall, gp_Pnt(q.at.X(), q.at.Y(), z), dir, 1e6)) return false;
+      return true;
+    };
+    const bool plus = clear(q.normal), minus = clear(q.normal.Reversed());
+    if (plus == minus) out.push_back(std::nullopt);
+    else out.push_back(plus ? q.normal : q.normal.Reversed());
+  }
+  return out;
+}
 
 std::vector<OverhangCheck> overhangChecks(const Document& document) {
   std::vector<OverhangCheck> out;
@@ -2068,6 +2090,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
       out.push_back({"設備", "入力済み", "入れた機器：" + listed + "\n性能値と基準値の照合・一次エネルギー消費量の計算はしていません。", {}, false});
     }
   }
+  for (PermitCheck& c : envelopeInputChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy1.md
   out.push_back({"まだ確かめていない事", "未評価",
                  "仕様基準の値（地域ごとの断熱材の熱抵抗・開口部の熱貫流率など）との比較、外皮の性能・一次エネルギー消費量の計算、"
                  "省エネ基準への適合。告示の原文を確かめてから照らします。",
@@ -6087,6 +6110,8 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
 
 draw::Table scheduleTable(const Document& document, int which) {
   draw::Table t;
+  if (which == 17) return envelopeInputTable(document);   // docs/lanes/energy1.md: 外皮の入力表
+  if (which == 18) return floorAreaClassTable(document);  // docs/lanes/energy1.md: 床面積の区分
   if (which == 16) return ventilationCapacityTable(document);  // A2-6 (docs/lanes/vent3.md): 換気能力の計算書
   if (which == 15) {
     // docs/358: 柱頭柱脚金物算定表 (the MLIT manual's N値計算表, 10-1): a row per column and direction.
@@ -7002,7 +7027,9 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   for (auto& e : interiorElevationDrawings(document, spec.paper))  // the 展開図 of the rooms asked for
     planned.push_back({e.name, std::nullopt, std::nullopt, {e.table}, std::move(e.view), e.scale});
   // The first planned is the lowest storey's plan.
-  for (int which : {0, 1, 2, 3, 4, 6, 14, 16, 7, 12, 13, 15, 8, 9, 11}) {  // A2-6: 16 換気能力の計算書 after the ventilation paths  // docs/358: 柱頭柱脚金物算定表 after 存在壁量の算定  // docs/338: the ventilation paths after daylight / ventilation  // docs/332: 耐力壁仕様一覧 and 存在壁量の算定 after the wall quantity  // docs/210: and the energy specification when given  // docs/208: and the wall quantity forms when there is a calculation  // docs/207: and daylight / ventilation when rooms have a kind
+  for (int which : {0, 1, 2, 3, 4, 6, 14, 16, 7, 12, 13, 15, 8, 9, 11, 17, 18}) {  // docs/lanes/energy1.md: 17・18 after 省エネ仕様  // A2-6: 16 換気能力の計算書 after the ventilation paths  // docs/358: 柱頭柱脚金物算定表 after 存在壁量の算定  // docs/338: the ventilation paths after daylight / ventilation  // docs/332: 耐力壁仕様一覧 and 存在壁量の算定 after the wall quantity  // docs/210: and the energy specification when given  // docs/208: and the wall quantity forms when there is a calculation  // docs/207: and daylight / ventilation when rooms have a kind
+    // docs/lanes/energy1.md: the envelope's input tables go in the set when the route is 性能基準 (the web programs' inputs).
+    if ((which == 17 || which == 18) && envelopeRoute(document) != "performance") continue;
     draw::Table table = scheduleTable(document, which);
     if (!tableHasContent(table, which)) continue;
     if (spec.tablesWithPlan) {

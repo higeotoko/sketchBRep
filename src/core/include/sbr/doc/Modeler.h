@@ -635,6 +635,8 @@ class Modeler {
   // Meaning attributes on several objects in one undo step; an empty value
   // removes the key.
   Status setAttribute(const std::vector<ObjectId>& ids, const std::string& key, const std::string& value);
+  // docs/lanes/energy1.md: each object its own value of `key` (empty removes it), all in one undo step.
+  Status setAttributeValues(const std::string& key, const std::vector<std::pair<ObjectId, std::string>>& values);
   // Plain colours go through materials: the material made from that colour
   // (colorMaterial) is created when needed and assigned to the objects.
   Status setColor(const ObjectId& id, const Color& color);
@@ -691,6 +693,8 @@ class Modeler {
   Result<ObjectId> createRoof(const geom::RoofSpec& spec);
   // Refused for an object that is not such a roof any more (its shape edited, or tilted).
   Result<RoofInfo> roofInfo(const ObjectId& id) const;
+  // docs/lanes/energy1.md: a roof's sizes in world coordinates from a document alone (as roofInfo's spec).
+  static Result<geom::RoofSpec> roofSpecIn(const Document& document, const ObjectId& id);
   // docs/345: the world z a roof bears on (its underside above the outline: the top of the plates it sits on), for the
   // eaves' height of walls fitted up to it (a gable wall's top runs up to the ridge); empty for anything else.
   static std::optional<double> roofBearingZ(const Document& document, const ObjectId& roof);
