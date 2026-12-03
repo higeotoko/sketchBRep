@@ -4892,6 +4892,15 @@
   }
  },
  {
+  "tool": "set_opening_daylight",
+  "args": {
+   "host": "$w2.ids.0",
+   "factor": 1.0,
+   "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）",
+   "ventilation_m2": 0.9
+  }
+ },
+ {
   "tool": "set_opening_performance",
   "args": {
    "host": "$w1.ids.6",
@@ -5770,7 +5779,8 @@
   "tool": "generate_foundation",
   "args": {
    "inputs": {
-    "frame": "$frame.frame"
+    "frame": "$frame.frame",
+    "damp_proof_thickness": 60
    },
    "preview": true
   },
@@ -5780,7 +5790,8 @@
   "tool": "generate_foundation",
   "args": {
    "inputs": {
-    "frame": "$frame.frame"
+    "frame": "$frame.frame",
+    "damp_proof_thickness": 60
    },
    "preview": false,
    "expected_revision": "$fd.revision"
@@ -5806,6 +5817,64 @@
    "route": "spec",
    "region": 6,
    "source": "架空（通し確認用の例題G）"
+  }
+ },
+ {
+  "tool": "create_slab",
+  "args": {
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     11830,
+     0
+    ],
+    [
+     11830,
+     5460
+    ],
+    [
+     4550,
+     5460
+    ],
+    [
+     4550,
+     9100
+    ],
+    [
+     0,
+     9100
+    ]
+   ],
+   "top": 600,
+   "thickness": 24
+  },
+  "save": "floor1"
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": [
+    "$floor1.id"
+   ],
+   "material": "押出法ポリスチレンフォーム 3種（架空）",
+   "thickness_mm": 65,
+   "conductivity": 0.028,
+   "placement": "fill",
+   "source": "架空（通し確認用の例題G）"
+  }
+ },
+ {
+  "tool": "set_envelope_inputs",
+  "args": {
+   "items": [
+    {
+     "id": "$floor1.id",
+     "method": "rigid"
+    }
+   ]
   }
  },
  {

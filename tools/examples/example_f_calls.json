@@ -707,11 +707,11 @@
    "at": [
     5005,
     0,
-    4950.0
+    4900.0
    ],
    "width": 1650,
-   "height": 1100,
-   "sill": 900,
+   "height": 1200,
+   "sill": 800,
    "fitting": {
     "type": "sliding_double"
    }
@@ -4506,7 +4506,8 @@
   "tool": "generate_foundation",
   "args": {
    "inputs": {
-    "frame": "$frame.frame"
+    "frame": "$frame.frame",
+    "damp_proof_thickness": 60
    },
    "preview": true
   },
@@ -4516,7 +4517,8 @@
   "tool": "generate_foundation",
   "args": {
    "inputs": {
-    "frame": "$frame.frame"
+    "frame": "$frame.frame",
+    "damp_proof_thickness": 60
    },
    "preview": false,
    "expected_revision": "$fd.revision"
@@ -4542,6 +4544,56 @@
    "route": "spec",
    "region": 6,
    "source": "架空（通し確認用の例題F）"
+  }
+ },
+ {
+  "tool": "create_slab",
+  "args": {
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     10920,
+     0
+    ],
+    [
+     10920,
+     7280
+    ],
+    [
+     0,
+     7280
+    ]
+   ],
+   "top": 600,
+   "thickness": 24
+  },
+  "save": "floor1"
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": [
+    "$floor1.id"
+   ],
+   "material": "押出法ポリスチレンフォーム 3種（架空）",
+   "thickness_mm": 65,
+   "conductivity": 0.028,
+   "placement": "fill",
+   "source": "架空（通し確認用の例題F）"
+  }
+ },
+ {
+  "tool": "set_envelope_inputs",
+  "args": {
+   "items": [
+    {
+     "id": "$floor1.id",
+     "method": "rigid"
+    }
+   ]
   }
  },
  {
