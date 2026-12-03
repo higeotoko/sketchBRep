@@ -1175,7 +1175,15 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           const QString vent0 = QString::fromStdString(daylight.is_object() ? daylight.value("ventilation", std::string()) : std::string());
           auto* kind = new QComboBox;
           kind->setObjectName(QStringLiteral("roomDaylightKind"));
-          kind->addItem(tr("未入力"), QString());
+          // A3-5 (docs/lanes/intake.md): not chosen, the guess from the room's kind and the main use shows first.
+          QString guessed;
+          for (const doc::RoomRow& r : doc::roomSchedule(modeler.document()).rows)
+            if (r.id == id && !r.daylightKindGiven)
+              guessed = QString::fromStdString(doc::daylightKindGuessText(r.daylightKind));
+          kind->addItem(guessed.isEmpty() ? tr("未入力") : guessed, QString());
+          if (!guessed.isEmpty())
+            kind->setItemData(0, tr("入れなければ、室の種類（と計画概要の主要用途）から推した区分で照らします。違う時は下から選びます"),
+                              Qt::ToolTipRole);
           kind->addItem(tr("住宅の居住のための居室"), QStringLiteral("dwelling"));
           kind->addItem(tr("その他の居室"), QStringLiteral("other"));
           kind->addItem(tr("居室でない"), QStringLiteral("none"));

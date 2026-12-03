@@ -45,6 +45,13 @@ std::string slantText(const std::vector<RegionSlantSegment>& slant);
 struct RegionIntakeRow {
   std::string form, group, kind, need, note, check;
 };
+// A5-3 (docs/lanes/intake.md): a field of the region's intake forms (受付チェックシート・手数料算定表) the case fills in,
+// as the form names it; `check` says how the app fills and compares it (IntakeSheets.h); `line` where it is in the
+// form's text as read; `brackets` a table the form itself prints (様式3 ②).
+struct RegionIntakeField {
+  std::string form, field, check, line, note;
+  std::vector<RegionFeeBracket> brackets;
+};
 // docs/lanes/rules-fire.md (A2-4): the region's fire prevention ordinance (火災予防条例) on 住宅用防災警報器: the places
 // it adds to the national ones (消防法施行令 第5条の7・総務省令第138号, kept in the code) and where on a ceiling or a
 // wall they go. `source.url` empty: the region's ordinance is not in the data.
@@ -117,6 +124,7 @@ struct Region {
   RegionSource fireSpreadSource;   // the region's own handling of 延焼のおそれのある部分 (url empty: none)
   RegionSource intakeFormsSource;  // the region's intake forms (受付書式)
   std::vector<RegionIntakeRow> intakeRows;  // docs/391; empty: the region's intake forms are not in the data
+  std::vector<RegionIntakeField> intakeFields;  // A5-3 (docs/lanes/intake.md); empty: not in the data
   std::string drawingListForm;              // the form whose drawing list (図面リスト) names the kinds per sheet
   std::string feeNote;                      // how the fee table was read and checked
   // docs/394 (A5-4): the rest of the fees (the region's ordinance): the factor for a change of plan (計画の変更等), the

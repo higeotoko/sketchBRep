@@ -361,6 +361,7 @@ def build(path: str) -> list[dict]:
         call("set_project_outline", {"items": {
             "project_name": "架空住宅G新築工事", "client": "架空 建築主G", "designer": "架空設計事務所",
             "supervisor": "架空設計事務所", "contractor": "未定", "structural_review": "not_required",
+            "review_exception": "no",  # A5-3 (docs/lanes/intake.md): 第四面 11 イ
             "energy_plan": "not_required", "address": "横浜市港北区架空町4番5", "city_planning": "urbanization",
             "fire_zone": "article22", "main_use": "一戸建ての住宅", "use_code": "08010", "work_kind": "new",
             "structure": "木造", "start_date": "2027-06-01", "finish_date": "2027-12-20",

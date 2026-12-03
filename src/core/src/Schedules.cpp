@@ -349,6 +349,7 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
     const nlohmann::json daylight = nlohmann::json::parse(attribute(*marker, "room_daylight"), nullptr, false);
     if (daylight.is_object()) {
       row.daylightKind = daylight.value("kind", std::string());
+      row.daylightKindGiven = !row.daylightKind.empty();  // A3-5 (docs/lanes/intake.md)
       row.ventilation = daylight.value("ventilation", std::string());
       row.joinedWith = daylight.value("joined_with", std::string());
       row.fanM3h = daylight.value("fan_m3h", 0.0);
@@ -362,6 +363,12 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
       row.fireRoom = daylight.value("fire_room", std::string());
       if (daylight.contains("hcho_open_m2") && daylight.at("hcho_open_m2").is_number())
         row.hchoOpenM2 = daylight.at("hcho_open_m2").get<double>();
+    }
+    // A3-5 (docs/lanes/intake.md): not given: guessed from the room's kind and the main use.
+    if (row.daylightKind.empty()) {
+      const auto outline = projectOutline(document);
+      const auto use = outline.find("main_use");
+      row.daylightKind = guessDaylightKind(row.kind, use == outline.end() ? std::string() : use->second);
     }
   }
   return row;
@@ -4580,6 +4587,9 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
        {{"submitted", "申請済"}, {"not_yet", "未申請"}, {"not_required", "申請不要"}}},
       {"energy_plan", "建築物エネルギー消費性能確保計画の提出", "（第二面 8）",
        {{"submitted", "提出済"}, {"not_yet", "未提出"}, {"not_required", "提出不要"}}},
+      // A5-3 (docs/lanes/intake.md): 第四面 11 イ (the form's text, second.txt 0340); the fee worksheet's ② (ルート２).
+      {"review_exception", "審査の特例の適用（法第6条の3第1項ただし書等）", "（第四面 11 イ。横浜市の受付書式の「ルート２」）",
+       {{"yes", "有"}, {"no", "無"}}, true},
       {"address", "地名地番", "登記上の地名地番（第三面 1）", {}},
       // docs/390 (A10-2): which region's data (fees, height districts, intake forms ...) applies; not given: from
       // the 地名地番 (or the height district).
@@ -6875,7 +6885,7 @@ draw::View vicinityView(const Document& document, const VicinityMap& map, const 
       if (std::max(e1 - e0, n1 - n0) / scale >= 5.0) {
         view.items.push_back(std::move(outline));
         outlined = true;
-        siteNote = "太線：敷地境界（真北に合わせて回し、重心を入れた緯度・経度に置いた。位置は入れた値のとおりで、地図とは照合していない）";
+        siteNote = "太線：敷地境界（真北に合わせて回し、重心を入れた緯度・経度に置いた。位置は入れた値のとおり。地図と合わない時は「付近見取図の位置」で地図の上の敷地を動かして直す）";
       } else {
         siteNote = "敷地は紙の上で 5 mm に満たないので、丸で示した（ズームを上げると敷地境界の形が出る）";
       }
@@ -6901,29 +6911,12 @@ draw::View vicinityView(const Document& document, const VicinityMap& map, const 
   view.items.push_back(label);
   // docs/235: the landmarks given, on the map: a small ring and the name beside it; those off the map
   // are counted in the notes.
-  int offMap = 0;
-  for (const VicinityMark& m : map.marks) {
-    const auto [e, n] = vicinityOffset(map, m.lat, m.lon);
-    if (e < x0 || e > x1 || n < y0 || n > y1) {
-      ++offMap;
-      continue;
-    }
-    draw::Item dot;
-    dot.kind = draw::Item::Kind::Arc;
-    dot.pen = draw::Pen::Visible;
-    dot.centre = gp_Pnt2d(e, n);
-    dot.radius = 1.2 * scale;
-    dot.sweep = 2 * 3.14159265358979323846;
-    view.items.push_back(dot);
-    draw::Item name;
-    name.kind = draw::Item::Kind::Text;
-    name.pen = draw::Pen::Text;
-    name.points = {gp_Pnt2d(e + 2.5 * scale, n)};
-    name.text = m.name;
-    name.height = 2.5;
-    name.vAlign = 1;
-    view.items.push_back(name);
-  }
+  // A6-4 (docs/lanes/intake.md): names put where they touch no other, roads' names along the road (VicinityMap.cpp).
+  const VicinityMarksDrawn drawn = drawVicinityMarks(
+      view.items, map, x0, x1, y0, y1, scale,
+      {{-4.0 * scale, -4.0 * scale, 4.0 * scale, 4.0 * scale},
+       {5.5 * scale, -1.75 * scale - 0.3 * scale, (5.5 + 7.0 + 0.3) * scale, 1.75 * scale + 0.3 * scale}});
+  const int offMap = drawn.offMap;
   view.minU = x0;
   view.maxU = x1;
   view.minV = y0;
@@ -6939,6 +6932,9 @@ draw::View vicinityView(const Document& document, const VicinityMap& map, const 
   if (!siteNote.empty()) view.calculationNotes.push_back(siteNote);
   if (!map.marks.empty())  // docs/235
     view.calculationNotes.push_back("○：目標物（入れた緯度・経度に描いた）" +
+                                    (drawn.roads > 0 ? "。道路名は入れた 2 点を結ぶ向きに沿って書いた" : std::string()) +
+                                    (drawn.crowded > 0 ? "。重なりを避けられなかった名前 " + std::to_string(drawn.crowded) + " 個"
+                                                       : std::string()) +
                                     (offMap > 0 ? "。地図の外の " + std::to_string(offMap) + " 個は描いていない" : std::string()));
   return view;
 }

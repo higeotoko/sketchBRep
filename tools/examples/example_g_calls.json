@@ -4240,6 +4240,7 @@
     "supervisor": "架空設計事務所",
     "contractor": "未定",
     "structural_review": "not_required",
+    "review_exception": "no",
     "energy_plan": "not_required",
     "address": "横浜市港北区架空町4番5",
     "city_planning": "urbanization",

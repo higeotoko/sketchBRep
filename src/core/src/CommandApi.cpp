@@ -10,6 +10,7 @@
 #include "sbr/doc/WorkGrid.h"  // C9-1 (docs/lanes/ux4.md)
 #include "sbr/doc/SectionDetails.h"  // docs/lanes/kanabakari.md
 #include "sbr/doc/PermitIntake.h"
+#include "sbr/doc/IntakeSheets.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/ColumnCheck.h"
@@ -1294,7 +1295,14 @@ json siteInfoJson(const doc::Document& document) {
   // set_vicinity_map
   if (const auto map = doc::vicinityMapOf(document)) {
     json marks = json::array();
-    for (const auto& k : map->marks) marks.push_back({{"name", k.name}, {"lat", k.lat}, {"lon", k.lon}});
+    for (const auto& k : map->marks) {
+      json mark{{"name", k.name}, {"lat", k.lat}, {"lon", k.lon}};
+      if (k.road) {  // A6-4 (docs/lanes/intake.md)
+        mark["lat2"] = k.lat2;
+        mark["lon2"] = k.lon2;
+      }
+      marks.push_back(std::move(mark));
+    }
     out["vicinity_map"] = {{"lat", map->lat}, {"lon", map->lon}, {"zoom", map->zoom}, {"layer", map->layer}, {"marks", marks}};
   } else {
     out["vicinity_map"] = nullptr;
@@ -4205,7 +4213,8 @@ const std::vector<CommandDef>& commands() {
                     {"problem", r.problem}, {"tag", doc::roomTagText(r)}, {"use", r.use}, {"floor", r.floor},
                     {"wall", r.wall}, {"ceiling", r.ceiling}, {"ceiling_height", r.ceilingHeight},
                     {"no_ceiling", r.noCeiling},  // docs/lanes/smallrules.md
-                    {"kind", r.kind}, {"kind_given", r.kindGiven}};  // A3-5 (docs/lanes/energy2.md)
+                    {"kind", r.kind}, {"kind_given", r.kindGiven},  // A3-5 (docs/lanes/energy2.md)
+                    {"daylight_kind", r.daylightKind}, {"daylight_kind_given", r.daylightKindGiven}};  // A3-5 (docs/lanes/intake.md)
            if (r.closed) {
              row["area_centre"] = r.centreArea / 1e6;
              row["area_inner"] = r.innerKnown ? json(r.innerArea / 1e6) : json(nullptr);
@@ -4249,7 +4258,8 @@ const std::vector<CommandDef>& commands() {
                {"inner_area_m2", room.counted && room.innerKnown ? json(room.innerArea / 1e6) : json(nullptr)},
                {"ceiling_height_mm", room.ceilingHeight > 0 ? json(room.ceilingHeight) : json(nullptr)},
                {"opening_candidates", std::move(candidates)}, {"not_facing_outside_air", std::move(inner)},
-               {"daylight_kind", room.daylightKind}, {"ventilation", room.ventilation},
+               {"daylight_kind", room.daylightKind}, {"daylight_kind_given", room.daylightKindGiven},  // A3-5
+               {"ventilation", room.ventilation},
                {"daylight_comparison", {{"state", check.daylightState}, {"text", check.daylightText}}},
                {"ventilation_comparison", {{"state", check.ventilationState}, {"text", check.ventilationText}}},
                {"mechanical_comparison", {{"state", check.mechanicalState}, {"text", check.mechanicalText}}},
@@ -4393,7 +4403,34 @@ const std::vector<CommandDef>& commands() {
          if (!review.drawingError.empty()) out["drawing_error"] = review.drawingError;
          return out;
        }},
+      {"intake_sheets",
+       "A5-3 (docs/lanes/intake.md): the site's region's intake forms (横浜市: 受付チェックシート 様式1-2・様式2, "
+       "手数料算定表 様式3) filled in from the case and compared with what goes with them. 'entries': each field as the "
+       "form names it {form, field, line (where in the form's text), value (what to write), from, against (the "
+       "application form's value, the drawing set's sheets), state (一致 / 記入 / 食い違い / 未記入 / 要確認), note, fix "
+       "{screen, key, command, label}: where to put it right (command set_project_outline with key, set_site_region, "
+       "area_table, permit_intake_review ...)}; counts mismatches / missing / to_check. 'whole_floor_for_fee' and "
+       "'scale' as permit_intake_review (the same fee and rows). A region without the forms in its data gives one 要確認 "
+       "entry and the fee fields. Never a legal judgement: the forms' boxes stay the designer's.",
+       SCHEMA({"type": "object", "properties": {"whole_floor_for_fee": {"type": "boolean"}, "scale": {"type": "number"}}}),
+       [](doc::Modeler& m, const json& a) {
+         doc::DrawingSetSpec setSpec;
+         setSpec.scale = numberOr(a, "scale", 100.0);
+         const auto set = doc::drawingSet(m.document(), setSpec);
+         const auto sheets = doc::intakeSheets(m.document(), set ? &*set : nullptr, set ? std::string() : set.error(),
+                                               a.value("whole_floor_for_fee", false));
+         json entries = json::array();
+         for (const auto& e : sheets.entries)
+           entries.push_back({{"form", e.form}, {"field", e.field}, {"line", e.line}, {"value", e.value}, {"from", e.from},
+                              {"against", e.against}, {"state", e.state}, {"note", e.note},
+                              {"fix", {{"screen", e.fix.screen}, {"key", e.fix.key}, {"command", e.fix.command},
+                                       {"label", e.fix.label}}}});
+         return json{{"region", sheets.region}, {"source", sheets.source}, {"forms", sheets.forms},
+                     {"entries", std::move(entries)}, {"mismatches", sheets.mismatches}, {"missing", sheets.missing},
+                     {"to_check", sheets.toCheck}};
+       }},
       {"set_equipment",
+
        "docs/224: the building's equipment for the energy documents, as the person gives it (the whole list "
        "replaced; [] takes all away): 'items' [{kind: heating_cooling | ventilation | hot_water | lighting | solar | "
        "other, name (required), model, value (性能値 as the catalogue writes it, e.g. \"エネルギー消費効率区分（い）\", "
@@ -4422,23 +4459,49 @@ const std::vector<CommandDef>& commands() {
       {"set_vicinity_map",
        "docs/233: where the vicinity map (付近見取図) of the drawing set is centred: 'lat', 'lon' (WGS84 degrees, the site; "
        "Japan only), 'zoom' (tile zoom 14-18, default 16), 'layer' (std 標準地図 / pale 淡色地図 / seamlessphoto 写真, default "
-       "std); 'marks' (docs/235): landmarks [{name, lat, lon}] up to 20, written on the map; 'clear' true takes it away. "
+       "std); 'marks' (docs/235): landmarks [{name, lat, lon}] up to 20, written on the map (A6-4: names put where they "
+       "touch no other; a road's name with a second point on the road 'lat2', 'lon2' is written along it); 'clear' true "
+       "takes it away. A6-4: 'move_site_m' [east, north] (metres) moves the position so the site sits that far from where "
+       "it was (the person saw it off on the map); with it, lat / lon / zoom / layer / marks not given stay as they are. "
        "Only positions the person gave: never look one up from an address or a name. The app "
        "fetches 国土地理院's tiles when it writes the drawing set (the position is sent to 国土地理院); 標準地図・淡色地図 are "
        "基本測量成果: whether an application is needed is the person's to check. One undo step.",
        SCHEMA({"type": "object", "properties": {"lat": {"type": "number"}, "lon": {"type": "number"},
                "zoom": {"type": "integer"}, "layer": {"enum": ["std", "pale", "seamlessphoto"]}, "clear": {"type": "boolean"},
                "marks": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"},
-                         "lat": {"type": "number"}, "lon": {"type": "number"}}, "required": ["name", "lat", "lon"]}}}}),
+                         "lat": {"type": "number"}, "lon": {"type": "number"}, "lat2": {"type": "number"},
+                         "lon2": {"type": "number"}}, "required": ["name", "lat", "lon"]}},
+               "move_site_m": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}}}),
        [](doc::Modeler& m, const json& a) {
          if (a.value("clear", false)) {
            must(m.clearVicinityMap());
            return json{{"cleared", true}};
          }
          std::vector<doc::VicinityMark> marks;
-         for (const auto& j : a.value("marks", json::array()))
-           marks.push_back({j.at("name").get<std::string>(), j.at("lat").get<double>(), j.at("lon").get<double>()});
-         must(m.setVicinityMap(number(a, "lat"), number(a, "lon"), a.value("zoom", 16), textOr(a, "layer", "std"), marks));
+         for (const auto& j : a.value("marks", json::array())) {
+           doc::VicinityMark mark{j.at("name").get<std::string>(), j.at("lat").get<double>(), j.at("lon").get<double>()};
+           if (j.contains("lat2") || j.contains("lon2")) {  // A6-4: a road
+             mark.road = true;
+             mark.lat2 = j.value("lat2", 0.0);
+             mark.lon2 = j.value("lon2", 0.0);
+           }
+           marks.push_back(std::move(mark));
+         }
+         if (a.contains("move_site_m")) {  // A6-4 (docs/lanes/intake.md)
+           const auto current = doc::vicinityMapOf(m.document());
+           if (!current) throw ApiError("付近見取図の位置がまだありません（lat・lon で入れてから動かします）");
+           const json& move = a.at("move_site_m");
+           if (!move.is_array() || move.size() != 2 || !move[0].is_number() || !move[1].is_number())
+             throw ApiError("move_site_m は [東へ m, 北へ m] です");
+           doc::VicinityMap base = *current;
+           if (a.contains("lat")) base.lat = number(a, "lat");
+           if (a.contains("lon")) base.lon = number(a, "lon");
+           const auto moved = doc::vicinityMoved(base, move[0].get<double>(), move[1].get<double>());
+           must(m.setVicinityMap(moved.lat, moved.lon, a.value("zoom", current->zoom), textOr(a, "layer", current->layer),
+                                 a.contains("marks") ? marks : current->marks));
+         } else {
+           must(m.setVicinityMap(number(a, "lat"), number(a, "lon"), a.value("zoom", 16), textOr(a, "layer", "std"), marks));
+         }
          const auto map = doc::vicinityMapOf(m.document());
          const auto tiles = doc::vicinityTiles(*map);
          json urls = json::array();
@@ -6659,6 +6722,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       name == "overhang_checks" ||  // docs/lanes/energy2.md
       name == "detail_drawings" ||  // docs/lanes/kanabakari.md
       name == "work_grid" ||  // docs/lanes/ux4.md
+      name == "intake_sheets" ||  // A5-3 (docs/lanes/intake.md)
       name == "fire_compartment_review" || name == "fire_spread_review" || name == "site_height_conditions" || name == "yokohama_height_district_at" || name == "compare_yokohama_height_district" ||
       name == "neighbor_height_at" || name == "north_height_at" || name == "compare_north_height" || name == "compare_neighbor_height" || name == "road_height_datum" || name == "road_height_table_values" || name == "measure_road_building_setback" || name == "compare_road_height_plane" || name == "check_frame" || name == "take_off" || name == "check_wall_quantity" || name == "list_wall_bays" || name == "check_foundation" || name == "check_foundation_supports" || name == "check_structure" || name == "structure_assist") {
     return E::Read;
