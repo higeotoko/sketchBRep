@@ -22,6 +22,7 @@ add_library(sbr_ui STATIC
   EnvelopeInputDialog.cpp  # docs/lanes/energy1.md
   EnergyDocumentDialog.cpp  # docs/lanes/energy3.md
   EnergyWebDialog.cpp EnergyWebClient.cpp EnergyWebClient.h  # docs/lanes/energy4.md
+  EnergyHouseDialog.cpp  # docs/lanes/energy5.md
   DrawingPenDialog.cpp  # A6-2 (docs/lanes/drawsmall.md)
   SiteOrdinanceDialog.cpp  # docs/lanes/region2.md
   DetailDrawingsDialog.cpp  # A6-6 (docs/lanes/kanabakari.md)
