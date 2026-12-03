@@ -6338,13 +6338,14 @@ TEST_F(Schedules, RegionOfTheSiteFromTheAddress) {
 TEST_F(Schedules, RegionDataNamesAndSources) {
   // docs/lanes/region-layers.md: every site region's districts, by the regions' ids (世田谷区 jp-13112 first).
   const auto& choices = sbr::doc::heightDistrictChoices();
-  ASSERT_EQ(choices.size(), 24u);
+  ASSERT_EQ(choices.size(), 28u);  // docs/lanes/kanto1.md: 川崎市の 4 種（jp-14130、横浜市の後）
   EXPECT_EQ(choices.front(), (std::pair<std::string, std::string>{"setagaya_1", "世田谷区 第1種高度地区"}));
   EXPECT_EQ(choices[15], (std::pair<std::string, std::string>{"yokohama_1", "横浜市 第1種高度地区"}));
   EXPECT_EQ(choices[21], (std::pair<std::string, std::string>{"yokohama_7", "横浜市 第7種高度地区"}));
-  EXPECT_EQ(choices[22].first, "none");
-  EXPECT_EQ(choices[23].first, "other");
-  EXPECT_EQ(sbr::doc::heightDistrictsKnown(), "世田谷区の第1種〜45m第3種高度地区・横浜市の第1種〜第7種高度地区");
+  EXPECT_EQ(choices[22], (std::pair<std::string, std::string>{"kawasaki_1", "川崎市 第1種高度地区"}));
+  EXPECT_EQ(choices[26].first, "none");
+  EXPECT_EQ(choices[27].first, "other");
+  EXPECT_EQ(sbr::doc::heightDistrictsKnown(), "世田谷区の第1種〜45m第3種高度地区・横浜市の第1種〜第7種高度地区・川崎市の第1種〜第4種高度地区");
   const sbr::doc::Region* yokohama = sbr::doc::regionById("jp-14100");
   ASSERT_NE(yokohama, nullptr);
   EXPECT_EQ(yokohama->fireSpreadSource.url,
@@ -6416,9 +6417,10 @@ TEST_F(Schedules, RegionChoiceRowAndFee) {
   EXPECT_FALSE(call("set_project_outline", {{"items", {{"region", "jp-99999"}}}}).value("ok", true));
   // The choices: every site region (by id, with its prefecture), then none; not the layers (東京都, 東京消防庁).
   const auto choices = sbr::doc::regionOutlineChoices();
-  ASSERT_EQ(choices.size(), 3u);
+  ASSERT_EQ(choices.size(), 4u);  // docs/lanes/kanto1.md: 川崎市
   EXPECT_EQ(choices[0], (std::pair<std::string, std::string>{"jp-13112", "東京都世田谷区"}));
   EXPECT_EQ(choices[1], (std::pair<std::string, std::string>{"jp-14100", "神奈川県横浜市"}));
+  EXPECT_EQ(choices[2], (std::pair<std::string, std::string>{"jp-14130", "神奈川県川崎市"}));
   EXPECT_EQ(choices.back().first, "none");
   EXPECT_FALSE(call("set_project_outline", {{"items", {{"region", "jp-13"}}}}).value("ok", true));
 }
