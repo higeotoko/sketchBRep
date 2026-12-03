@@ -57,7 +57,7 @@ AI（MCP）：新しい命令は無い。`site_region`（地域・層・項目�
 
 **Windows 実機確認（人の操作）**：していない。
 
-**CI**：（push の後に書く）
+**CI**：run 47170864459（`lane/kanto1`、470c8e1 の push）：linux **success**（ctest 1253 本中 1253 成功。`gui_kanto1` を含む）。windows は skipped（いつもどおり）。
 
 ## 4. 残り
 
