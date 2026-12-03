@@ -169,25 +169,37 @@ bool convexOverlap(const std::vector<gp_Pnt>& a, const std::vector<gp_Pnt>& b) {
 }
 
 // The width a flag lot's passage needs for its length, by the rows ({length_up_to_m, width_m}); 0: none.
+// docs/lanes/kanto3.md: a row's bound is 「以下」 ("length_up_to_m": 東京都・横浜市) or 「未満」 ("length_under_m": 茨城県);
+// a row with neither is the last (no bound).
+double flagBound(const json& r, bool& under) {
+  under = r.contains("length_under_m") && r.at("length_under_m").is_number();
+  if (under) return r.at("length_under_m").get<double>();
+  return r.contains("length_up_to_m") && r.at("length_up_to_m").is_number() ? r.at("length_up_to_m").get<double>() : -1;
+}
 double flagWidthFor(const json& rows, double lengthMm) {
   for (const auto& r : rows) {
-    const bool last = !r.contains("length_up_to_m") || !r.at("length_up_to_m").is_number();
-    if (last || lengthMm <= r.at("length_up_to_m").get<double>() * 1000 + 1e-6) return num(r, "width_m") * 1000;
+    bool under = false;
+    const double bound = flagBound(r, under);
+    if (bound < 0 || (under ? lengthMm < bound * 1000 - 1e-6 : lengthMm <= bound * 1000 + 1e-6)) return num(r, "width_m") * 1000;
   }
   return 0;
 }
 std::string flagRowsText(const json& rows) {
   std::string out;
   double previous = 0;
+  bool previousUnder = false;
   for (const auto& r : rows) {
-    const bool last = !r.contains("length_up_to_m") || !r.at("length_up_to_m").is_number();
+    bool under = false;
+    const double bound = flagBound(r, under);
+    const bool last = bound < 0;
     const double w = num(r, "width_m");
     const std::string need = w > 0 ? "幅員 " + plain(w) + " m 以上" : std::string("上乗せなし");
+    // After a 「未満」 row the next starts at 「以上」; after a 「以下」 row at 「を超え」.
+    const std::string from = previous > 0 ? plain(previous) + (previousUnder ? " m 以上 " : " m を超え ") : std::string();
     if (!out.empty()) out += "、";
-    out += last ? plain(previous) + " m を超えると" + need
-                : "長さ " + (previous > 0 ? plain(previous) + " m を超え " : std::string()) + plain(r.at("length_up_to_m").get<double>()) +
-                      " m 以下は" + need;
-    if (!last) previous = r.at("length_up_to_m").get<double>();
+    out += last ? plain(previous) + (previousUnder ? " m 以上は" : " m を超えると") + need
+                : "長さ " + from + plain(bound) + (under ? " m 未満は" : " m 以下は") + need;
+    if (!last) previous = bound, previousUnder = under;
   }
   return out;
 }
@@ -266,7 +278,10 @@ PermitCheck cliffCheck(const SiteOrdinanceInputs& in, const Region& region, cons
   if (!(in.cliffDistanceMm > 0))
     return {kCliffItem, "入力不足", details + "\nがけの下端から建物までの水平距離を入れます" + where + "。\n" + kInputWhere, {}, true};
   const double reach = in.cliffHeightMm * factor;
-  std::string line = "\nこの敷地：がけの高さ " + metres(in.cliffHeightMm) + "、下端から建物まで " + metres(in.cliffDistanceMm) + where +
+  // docs/lanes/kanto3.md: "from": "above_toe_below_top" (a building below the cliff measured from its top).
+  const bool fromTop = text(cliff, "from") == "above_toe_below_top" && in.cliffSide == "below";
+  std::string line = "\nこの敷地：がけの高さ " + metres(in.cliffHeightMm) + "、" + (fromTop ? "上端" : "下端") + "から建物まで " +
+                     metres(in.cliffDistanceMm) + where +
                      "。範囲（高さ×" + plain(factor) + "）は " + metres(reach) + "。";
   if (in.cliffDistanceMm > reach + 1e-6)
     return {kCliffItem, "対象外", details + line + "\n範囲の外なので掛かりません。", {}, false};
@@ -593,6 +608,11 @@ AddressChome addressChome(const std::string& address) {
   return out;
 }
 
+double flagLotWidthFor(const std::string& rowsJson, double lengthMm) {
+  return flagWidthFor(json::parse(rowsJson, nullptr, false), lengthMm);
+}
+std::string flagLotRowsText(const std::string& rowsJson) { return flagRowsText(json::parse(rowsJson, nullptr, false)); }
+
 PermitCheck fireAreaCheck(const Document& document) {
   const Region* region = regionOf(document);
   const json law22 = rawOf(region, "law22_area"), areas = rawOf(region, "new_fire_rule_areas");
@@ -673,7 +693,11 @@ std::vector<PermitCheck> siteOrdinanceChecks(const Document& document) {
   const Region* region = regionOf(document);
   if (region) {
     const json bo = rawOf(region, "building_ordinance");
-    if (!bo.is_object()) {
+    if (bo.is_object() && bo.value("unknown", false)) {
+      // docs/lanes/kanto3.md: the city takes the prefecture's key away until it is known whether it reaches the city.
+      for (const char* item : {kFlagLotItem, kCliffItem, kCornerItem})
+        out.push_back({item, "未確認", region->fullName + "：" + text(bo, "note") + "。がけ・路地状・角敷地の条例の値は照らしていません。", {}, false});
+    } else if (!bo.is_object()) {
       for (const char* item : {kFlagLotItem, kCliffItem, kCornerItem})
         out.push_back({item, "未確認", region->fullName + "の建築の条例（がけ・路地状・角敷地）は、地域のデータにまだありません。", {}, false});
     } else {
@@ -848,7 +872,7 @@ RegionSubAreas regionSubAreas(const Region* region) {
   out.sourceText = lawOf(j.value("source", json()));
   const json areas = j.value("areas", json::array());  // kept: a temporary's member dangles
   for (const auto& a : areas)
-    out.areas.push_back({text(a, "id"), text(a, "name"), num(a, "wind_v0_mps"), num(a, "snow_depth_m")});
+    out.areas.push_back({text(a, "id"), text(a, "name"), num(a, "wind_v0_mps"), num(a, "snow_depth_m"), text(a, "note")});
   return out;
 }
 
@@ -900,6 +924,7 @@ PermitCheck subAreaCheck(const Document& document, const Region& region) {
     std::string values;
     if (a.windV0 > 0) values += "基準風速 V0 " + plain(a.windV0) + " m/s";
     if (a.snowDepthM > 0) values += std::string(values.empty() ? "" : "・") + "垂直積雪量 " + plain(a.snowDepthM * 100) + " cm";
+    if (!a.note.empty()) values += (values.empty() ? "" : "・") + a.note;  // docs/lanes/kanto3.md
     choices += values.empty() ? std::string("市の値") : values;
   }
   const std::string head = region.fullName + "は、" + parts.label + "で値が分かれます（" + parts.sourceText + "）。";

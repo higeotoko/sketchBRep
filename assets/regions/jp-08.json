@@ -1,0 +1,303 @@
+{
+  "id": "jp-08",
+  "name": "茨城県",
+  "kind": "prefecture",
+  "note": "docs/lanes/kanto3.md: 都道府県の層。値は docs/research/kanto/ibaraki_tochigi_gunma.md §2（茨城県例規集の本文）。建築基準条例は 2026-12-04 に本文を読み直した。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする（水戸市）。",
+  "building_ordinance": {
+    "source": {
+      "title": "茨城県建築基準条例（昭和36年茨城県条例第21号）",
+      "url": "https://www.pref.ibaraki.jp/somu/somu/hosei/cont/reiki_int/reiki_honbun/o400RG00001005.html",
+      "checked_on": "2026-12-04",
+      "record": "docs/research/kanto/ibaraki_tochigi_gunma.md・docs/lanes/kanto3.md",
+      "citation": "茨城県建築基準条例（令和7年3月27日施行の版）"
+    },
+    "flag_lot": {
+      "article": "第3条",
+      "rows": [
+        {
+          "length_under_m": 20,
+          "width_m": 2
+        },
+        {
+          "length_under_m": 40,
+          "width_m": 3
+        },
+        {
+          "width_m": 4
+        }
+      ],
+      "exempt": "知事が安全上支障がないと認める時は除く。都市計画区域・準都市計画区域内"
+    },
+    "cliff": {
+      "article": "第5条",
+      "height_over_m": 2,
+      "slope_over_deg": 30,
+      "distance_factor": 2,
+      "from": "above_toe_below_top"
+    },
+    "cliff_text": {
+      "rule": "高さ2mを超えるがけ（勾配が30度を超える傾斜地）の下端（がけの下にあっては、がけの上端）から、がけの高さの2倍以内に建築物を建てる時は、安全な擁壁を設ける",
+      "exempt": "除く場合：がけの形状又は土質で安全上支障が無い部分。適用しない：がけの上で基礎ががけに影響しない時、がけの下で主要構造物を鉄筋コンクリート造などにした時、間に安全な施設を設けた時"
+    },
+    "note": "角敷地・3階の居室の条は見出しに無い。法52条5項の地盤面の定めはこの条例に無い"
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "茨城県建築基準条例 第46条の6（日影による中高層の建築物の高さの制限）",
+      "url": "https://www.pref.ibaraki.jp/somu/somu/hosei/cont/reiki_int/reiki_honbun/o400RG00001005.html",
+      "checked_on": "2026-12-04",
+      "record": "docs/research/kanto/ibaraki_tochigi_gunma.md・docs/lanes/kanto3.md",
+      "citation": "茨城県建築基準条例 第46条の6"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "neighborhood_commercial"
+        ],
+        "far": [
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "quasi_industrial"
+        ],
+        "far": [
+          200
+        ],
+        "item": 2
+      }
+    ],
+    "note": "港湾法の分区を除く。用途地域の指定のない区域の行は無い。市町村の条例との関係は未確認"
+  },
+  "confirmation_fee": {
+    "source": {
+      "title": "茨城県手数料徴収条例 別表第1 414の項（確認申請手数料）",
+      "url": "https://www.pref.ibaraki.jp/somu/somu/hosei/cont/reiki_int/reiki_honbun/o400RG00001280.html",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/ibaraki_tochigi_gunma.md・docs/lanes/kanto3.md",
+      "citation": "茨城県手数料徴収条例 別表第1 414・417・419の2の項"
+    },
+    "brackets": [
+      {
+        "up_to_m2": 30,
+        "text": "30㎡以内",
+        "fee": 11000
+      },
+      {
+        "up_to_m2": 100,
+        "text": "30㎡を超え100㎡以内",
+        "fee": 21000
+      },
+      {
+        "up_to_m2": 200,
+        "text": "100㎡を超え200㎡以内",
+        "fee": 34000
+      },
+      {
+        "up_to_m2": 500,
+        "text": "200㎡を超え500㎡以内",
+        "fee": 50000
+      },
+      {
+        "up_to_m2": 1000,
+        "text": "500㎡を超え1,000㎡以内",
+        "fee": 79000
+      },
+      {
+        "up_to_m2": 2000,
+        "text": "1,000㎡を超え2,000㎡以内",
+        "fee": 117000
+      },
+      {
+        "up_to_m2": 10000,
+        "text": "2,000㎡を超え10,000㎡以内",
+        "fee": 220000
+      },
+      {
+        "up_to_m2": 50000,
+        "text": "10,000㎡を超え50,000㎡以内",
+        "fee": 361000
+      },
+      {
+        "up_to_m2": null,
+        "text": "50,000㎡を超えるもの",
+        "fee": 617000
+      }
+    ],
+    "note": "県の建築主事に出す時の額（9段）。水戸・日立・土浦・古河・高萩・北茨城・取手・つくば・ひたちなかの各市は市の手数料。仕様基準を確認で見る時の加算（一戸建て 11,000円・12,000円）は今の形に欄が無く入れていない",
+    "change_factor": 0.5,
+    "interim_inspection": {
+      "note": "中間検査",
+      "brackets": [
+        {
+          "up_to_m2": 30,
+          "text": "30㎡以内",
+          "fee": 13000
+        },
+        {
+          "up_to_m2": 100,
+          "text": "30㎡を超え100㎡以内",
+          "fee": 18000
+        },
+        {
+          "up_to_m2": 200,
+          "text": "100㎡を超え200㎡以内",
+          "fee": 26000
+        },
+        {
+          "up_to_m2": 500,
+          "text": "200㎡を超え500㎡以内",
+          "fee": 39000
+        },
+        {
+          "up_to_m2": 1000,
+          "text": "500㎡を超え1,000㎡以内",
+          "fee": 55000
+        },
+        {
+          "up_to_m2": 2000,
+          "text": "1,000㎡を超え2,000㎡以内",
+          "fee": 77000
+        },
+        {
+          "up_to_m2": 10000,
+          "text": "2,000㎡を超え10,000㎡以内",
+          "fee": 150000
+        },
+        {
+          "up_to_m2": 50000,
+          "text": "10,000㎡を超え50,000㎡以内",
+          "fee": 247000
+        },
+        {
+          "up_to_m2": null,
+          "text": "50,000㎡を超えるもの",
+          "fee": 450000
+        }
+      ]
+    },
+    "completion_inspection": {
+      "note": "完了検査・中間検査を受けた建築物の完了検査。省エネ適判の対象の上乗せは読んだ表に無い（要確認）",
+      "brackets": [
+        {
+          "up_to_m2": 30,
+          "text": "30㎡以内",
+          "fee": 19000
+        },
+        {
+          "up_to_m2": 100,
+          "text": "30㎡を超え100㎡以内",
+          "fee": 27000
+        },
+        {
+          "up_to_m2": 200,
+          "text": "100㎡を超え200㎡以内",
+          "fee": 34000
+        },
+        {
+          "up_to_m2": 500,
+          "text": "200㎡を超え500㎡以内",
+          "fee": 51000
+        },
+        {
+          "up_to_m2": 1000,
+          "text": "500㎡を超え1,000㎡以内",
+          "fee": 69000
+        },
+        {
+          "up_to_m2": 2000,
+          "text": "1,000㎡を超え2,000㎡以内",
+          "fee": 94000
+        },
+        {
+          "up_to_m2": 10000,
+          "text": "2,000㎡を超え10,000㎡以内",
+          "fee": 200000
+        },
+        {
+          "up_to_m2": 50000,
+          "text": "10,000㎡を超え50,000㎡以内",
+          "fee": 311000
+        },
+        {
+          "up_to_m2": null,
+          "text": "50,000㎡を超えるもの",
+          "fee": 573000
+        }
+      ],
+      "after_interim": [
+        {
+          "up_to_m2": 30,
+          "text": "30㎡以内",
+          "fee": 17000
+        },
+        {
+          "up_to_m2": 100,
+          "text": "30㎡を超え100㎡以内",
+          "fee": 25000
+        },
+        {
+          "up_to_m2": 200,
+          "text": "100㎡を超え200㎡以内",
+          "fee": 32000
+        },
+        {
+          "up_to_m2": 500,
+          "text": "200㎡を超え500㎡以内",
+          "fee": 50000
+        },
+        {
+          "up_to_m2": 1000,
+          "text": "500㎡を超え1,000㎡以内",
+          "fee": 68000
+        },
+        {
+          "up_to_m2": 2000,
+          "text": "1,000㎡を超え2,000㎡以内",
+          "fee": 91000
+        },
+        {
+          "up_to_m2": 10000,
+          "text": "2,000㎡を超え10,000㎡以内",
+          "fee": 196000
+        },
+        {
+          "up_to_m2": 50000,
+          "text": "10,000㎡を超え50,000㎡以内",
+          "fee": 306000
+        },
+        {
+          "up_to_m2": null,
+          "text": "50,000㎡を超えるもの",
+          "fee": 568000
+        }
+      ]
+    }
+  }
+}

@@ -79,6 +79,7 @@ inline constexpr const char* kSubAreaItem = "市の中の区域（基準風速�
 struct RegionSubArea {
   std::string id, name;
   double windV0 = 0, snowDepthM = 0;  // 0: the region's own value (or none)
+  std::string note;  // docs/lanes/kanto3.md: the value in words where it is not a number (告示式による数値)
 };
 struct RegionSubAreas {
   std::string label, question, note, sourceText;
@@ -95,6 +96,10 @@ struct SiteWind {
 SiteWind siteWind(const Document& document);
 std::vector<PermitCheck> siteOrdinanceChecks(const Document& document);
 PermitCheck fireAreaCheck(const Document& document);
+// docs/lanes/kanto3.md: a 路地状 table's rows (JSON: [{length_up_to_m | length_under_m, width_m}, ...], 「以下」 or 「未満」):
+// the width a passage of the length needs (mm, 0: none) and the rows in words.
+double flagLotWidthFor(const std::string& rowsJson, double lengthMm);
+std::string flagLotRowsText(const std::string& rowsJson);
 // The 丁目 of a 地名地番 after the region's name: 「東京都世田谷区太子堂二丁目1番」 → town 太子堂, 2 (0: none).
 struct AddressChome {
   std::string town;
