@@ -169,3 +169,4 @@
 
 - Linux CI（GitHub Actions run 47126860189、cdaa85f）：成功（38 分）。windows のジョブはいつもどおり飛ばされる。
 - Linux CI（run 47137623381、aa205e0＝併用の壁の 2 つの仕様まで）：成功。
+- Linux CI（run 47170751511、40a345c＝床束の直し・例題E の 2 回目まで）：成功。
