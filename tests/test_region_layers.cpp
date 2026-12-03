@@ -62,7 +62,7 @@ TEST_F(RegionLayers, LayersComposeAndSayWhereEachItemCameFrom) {
   ASSERT_NE(sbr::doc::regionById("jp-13"), nullptr);
   EXPECT_FALSE(sbr::doc::regionById("jp-13")->isSite());
   EXPECT_FALSE(sbr::doc::regionById("jp-13-fire")->isSite());
-  EXPECT_EQ(sbr::doc::siteRegions().size(), 2u);
+  EXPECT_EQ(sbr::doc::siteRegions().size(), 3u);  // docs/lanes/kanto1.md: 川崎市
   // Items: from a layer, a link only, or 未確認 with what is missing.
   const auto items = sbr::doc::regionItems(*setagaya);
   const auto find = [&](const std::string& key) {
@@ -229,7 +229,7 @@ TEST_F(RegionLayers, TheAiReadsAndChoosesTheRegion) {
   auto r = ok("site_region");
   EXPECT_TRUE(r["region"].is_null());
   EXPECT_EQ(r["how"], "該当なし");
-  EXPECT_EQ(r["choices"].size(), 3u);
+  EXPECT_EQ(r["choices"].size(), 4u);  // docs/lanes/kanto1.md: 川崎市
   ok("set_project_outline", {{"items", {{"address", "東京都世田谷区架空町1-2-3"}}}});
   r = ok("site_region");
   EXPECT_EQ(r["region"]["id"], "jp-13112");

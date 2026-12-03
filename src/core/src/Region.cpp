@@ -271,7 +271,7 @@ std::string slantText(const std::vector<RegionSlantSegment>& slant) {
     return t;
   };
   if (slant.empty()) return {};
-  if (slant.size() == 1) return "立上り " + num(slant.front().baseMm / 1000, 1) + " m・勾配 " + num(slant.front().slope, 1);
+  if (slant.size() == 1) return "立上り " + num(slant.front().baseMm / 1000, 1) + " m・勾配 " + plain(slant.front().slope);  // 1.25 (川崎市), not 1.2
   std::string out = "真北方向の距離";
   for (std::size_t i = 0; i < slant.size(); ++i) {
     const RegionSlantSegment& s = slant[i];
@@ -500,7 +500,9 @@ std::vector<RegionItem> regionItems(const Region& r) {
        "屋根の構造の制限区域の指定（防火・準防火以外の全域、など）");
   item("new_fire_rule_areas", "新たな防火規制の区域", r.raw.count("new_fire_rule_areas") > 0, rawSource("new_fire_rule_areas"),
        "東京都建築安全条例 第7条の3 などの区域（丁目の一覧）");
-  pending("local_regulations", "区市の細則（垂直積雪量・道路の高低差の緩和）", "特定行政庁の施行細則の値");
+  // docs/lanes/kanto1.md: the 細則's values where the region has them (川崎市: 垂直積雪量 30cm; shown, not yet used).
+  item("local_regulations", "区市の細則（垂直積雪量・道路の高低差の緩和）", r.raw.count("local_regulations") > 0,
+       rawSource("local_regulations"), "特定行政庁の施行細則の値");
   pending("application_fee_other", "指定確認検査機関の料金", "地域の層ではなく申請先ごとの料金（区市の額は区市に出す時の額）");
   return out;
 }

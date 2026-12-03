@@ -192,6 +192,9 @@ PermitCheck flagLotCheck(const Document& document, const SiteOrdinanceInputs& in
   const json flag = bo.value("flag_lot", json());
   if (!flag.is_object())
     return {kFlagLotItem, "未確認", region.fullName + "の路地状敷地の決まり（幅員の上乗せ）は、地域のデータにまだありません。", {}, false};
+  // docs/lanes/kanto1.md (川崎市): the region's ordinance has none (read through): not applicable, said so.
+  if (flag.value("none", false))
+    return {kFlagLotItem, "対象外", region.fullName + "：" + text(flag, "note") + "（" + ordinanceName(region, bo) + "）。", {}, false};
   const std::string law = ordinanceName(region, bo, text(flag, "article"));
   std::string details = "決まり（" + law + "）：路地状部分（道路に通じる細い通路の部分）の" + flagRowsText(flag.value("rows", json::array())) + "。";
   const json large = flag.value("large_non_fire", json());
