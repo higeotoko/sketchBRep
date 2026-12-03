@@ -152,7 +152,7 @@ UA・ηAH・ηAC にまとめて基準値と比べる。`envelopePerformanceOf(i
 
 ### レーンの CI
 
-- （push の後に書く）
+- run 47069597978（コード 9a0a8c7、lane/energy2b の push）：linux **success**、**1201 本すべてパス**（新しいコア 7 本と `gui_envelope_inputs` を含む）。windows は `ci-*` タグだけなので走らない。
 
 ## 残り
 
