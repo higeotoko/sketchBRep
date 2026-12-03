@@ -4184,6 +4184,20 @@ Status Modeler::setProjectOutline(const std::map<std::string, std::string>& item
   return Status::success();
 }
 
+Status Modeler::setEnergyWebRecord(const std::string& recordJson, const std::string& line) {
+  const nlohmann::json record = nlohmann::json::parse(recordJson, nullptr, false);
+  if (!record.is_object()) return Status::failure("省エネ計算の結果の形が違います");
+  if (!oneLine(line, 300)) return Status::failure("省エネ計算の結果は1行、100 字までです");
+  nlohmann::json all = nlohmann::json::parse(document_.settings().projectOutline, nullptr, false);
+  if (!all.is_object()) all = nlohmann::json::object();
+  all["energy_web"] = record;
+  if (line.empty()) all.erase("energy_web_result");
+  else all["energy_web_result"] = line;
+  const std::string text = all.dump();
+  editSettings(document_, history_, "Energy Web Result", [&](PersistentSettings& s) { s.projectOutline = text; });
+  return Status::success();
+}
+
 const std::vector<std::pair<std::string, std::string>>& Modeler::deviceKinds() {
   static const std::vector<std::pair<std::string, std::string>> kinds = {
       {"heat_detector", "住宅用防災機器（熱式感知器）"},

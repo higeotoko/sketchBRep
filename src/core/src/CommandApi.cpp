@@ -7,6 +7,7 @@
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
 #include "sbr/doc/EnergyDocuments.h"  // docs/lanes/energy3.md
+#include "sbr/doc/EnergyWeb.h"  // docs/lanes/energy4.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
@@ -3776,6 +3777,35 @@ const std::vector<CommandDef>& commands() {
        "eta_c / nu_h / nu_c and what is missing. 'cautions' and 'sources' (the tables' versions) go with the result.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::envelopePerformanceJson(m.document())); }},
+      {"energy_web_info",  // docs/lanes/energy4.md (A3-2 段3): 国の Web プログラムへ渡す XML と、その結果
+       "A3-2 段3: the envelope's values as the national web program's XML (外皮の XML 仕様書 Ver.3.11.0, 住宅・住戸の外皮性能の"
+       "計算プログラム), what is sent and where (url: the API for that version), the credit to show, 'rows' (per envelope_inputs "
+       "row: the XML element, its Name, the values in words, u_direct when the reference calculation's U goes as it is, "
+       "'missing'), 'missing' (everything to give before sending: can_send false), 'notes' (what the XML decides), 'xml' (the "
+       "body sent; 'xml': false leaves it out), 'reference' (the reference calculation now) and 'last_result' (the program's "
+       "UA / ηAC / ηAH with their standards, sent_at, version, whether still 'current': the model gives the same XML) and "
+       "'report' (where the official PDF is, set_project_outline energy_report). Nothing is sent by this command: sending is "
+       "send_envelope_xml (the app, 'confirm': true after the person saw what goes where); the file is export_envelope_xml.",
+       SCHEMA({"type": "object", "properties": {"xml": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) { return json::parse(doc::energyWebJson(m.document(), a.value("xml", true))); }},
+      {"export_envelope_xml",  // docs/lanes/energy4.md: the same XML in a file (nothing is sent)
+       "A3-2 段3: write the envelope's XML (as energy_web_info's 'xml', with the XML declaration, UTF-8) to 'path' (.xml). "
+       "Parts with inputs missing are left out and listed in 'missing' (the file is written anyway, as the app's button "
+       "does after asking). Nothing is sent anywhere. The national web program's screen reads only its Excel sheet; the "
+       "XML is the API's (and a record).",
+       SCHEMA({"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}),
+       [](doc::Modeler& m, const json& a) {
+         const std::string path = text(a, "path");
+         if (path.size() < 4 || (path.substr(path.size() - 4) != ".xml" && path.substr(path.size() - 4) != ".XML"))
+           throw ApiError("The path must end in .xml");
+         const doc::EnvelopeXml xml = doc::envelopeXml(m.document());
+         std::ofstream file(std::filesystem::u8path(path), std::ios::binary);
+         if (!file) throw ApiError("could not write " + path);
+         file << xml.file;
+         if (!file) throw ApiError("could not write " + path);
+         return json{{"path", path}, {"rows_written", xml.written()}, {"rows", xml.rows.size()}, {"missing", xml.missing},
+                     {"complete", xml.complete()}, {"version", doc::kEnergyWebVersion}};
+       }},
       {"set_envelope_inputs",  // docs/lanes/energy1.md (A3-2 段1): 外皮の入力
        "A3-2 段1: the envelope's inputs the shape does not give, all 'items' in one undo step (refused as a whole when one "
        "does not fit). Each item {id, ...}: for a wall, slab, ceiling or roof 'adjacent' (outside 外気 / open 外気に通じる空間 / "
@@ -6818,7 +6848,8 @@ bool isFileCommand(const std::string& name) {
   return name == "save" || name == "save_copy" || name == "open" || name == "export_ifc" || name == "export_step" || name == "export_stl" || name == "export_3dm" ||
          name == "import_brep" || name == "export_brep" || name == "import_iges" || name == "export_iges" ||
          name == "import_3dm" || name == "import_dxf" || name == "import_jww" || name == "set_material_texture" || name == "export_dae" ||
-         name == "import_dae" || name == "export_skp" || name == "import_skp" || name == "sync_skp" || name == "export_drawing" || name == "export_schedule" || name == "export_drawing_set" || name == "export_gltf";
+         name == "import_dae" || name == "export_skp" || name == "import_skp" || name == "sync_skp" || name == "export_drawing" || name == "export_schedule" || name == "export_drawing_set" || name == "export_gltf" ||
+         name == "export_envelope_xml";  // docs/lanes/energy4.md
 }
 
 CommandApi::Effect builtinEffect(const std::string& name) {
@@ -6849,7 +6880,8 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "floor_post_products",  // docs/lanes/permit-gaps.md
       "road_zones", "shadow_regulation",  // docs/lanes/height2.md
       "envelope_performance",  // docs/lanes/energy2b.md
-      "energy_document_review"};  // docs/lanes/energy3.md
+      "energy_document_review",  // docs/lanes/energy3.md
+      "energy_web_info"};  // docs/lanes/energy4.md
   if (reads.count(name)) return E::Read;
   if (isFileCommand(name)) return E::ExternalIo;
   return E::ModelWrite;
@@ -6914,6 +6946,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"create_room", "list_rooms"}, {"set_room_finish", "room_schedule"}, {"set_room_daylight", "room_opening_inputs"},
       {"set_room_ventilation", "room_opening_inputs"}, {"set_ventilation_calc", "ventilation_calc"},
       {"set_envelope_inputs", "envelope_inputs"},  // docs/lanes/energy1.md
+      {"send_envelope_xml", "energy_web_info"},  // docs/lanes/energy4.md (the app's command: keeps the result)
       // site
       {"set_site_boundary", "site_info"}, {"set_site_road", "site_info"}, {"set_site_north", "site_info"},
       {"set_site_zone", "site_info"}, {"set_site_ground", "site_info"}, {"set_ground_zones", "site_info"},
@@ -7420,7 +7453,7 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
       {"capture_window",
        "docs/241: a picture of the app as the user sees it. 'window': main (default: the whole main window with "
        "its panels) or one of project_outline, energy_route, vicinity_map, equipment, insulation (needs walls / "
-       "floors / roofs / ceilings selected), schedules, rooms, levels, site_road, site_ground, opening_performance "
+       "floors / roofs / ceilings selected), schedules, rooms, levels, site_road, site_ground, energy_web, opening_performance "
        "('host' wall id, 'index' 1-based). The window is opened, pictured and closed with Cancel: nothing "
        "changes. If it does not open (e.g. nothing selected), the error gives the status bar's message.",
        R"({"type": "object", "properties": {"window": {"type": "string"}, "host": {"type": "string"},
@@ -7509,6 +7542,16 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        nullptr, Effect::ViewWrite},
       {"list_scenes", "List the saved views (scenes) of the model.", R"({"type": "object", "properties": {}})",
        nullptr, Effect::Read},
+      // docs/lanes/energy4.md (A3-2 段3, docs/406 その 3 の 6): the app sends; only on a person's word.
+      {"send_envelope_xml",
+       "A3-2 段3: send the envelope's XML (energy_web_info's 'xml') to the national web program's API (住宅・住戸の外皮性能"
+       "の計算プログラム Ver.3.11.0, 建築研究所) and keep its answer (UA / ηAC / ηAH, the time, the version) in the project "
+       "outline and stage 9. Without 'confirm': true NOTHING is sent: the answer is what would go where (url, rows, "
+       "values, the credit), to show the person first; send with 'confirm': true only after the person said yes. One at "
+       "a time (refused while one is on its way and for a short while after: the API's terms forbid running it "
+       "continuously); refused while inputs are missing (energy_web_info.missing). No network or an error: the answer "
+       "says so in words and points to export_envelope_xml. Read back with energy_web_info (last_result).",
+       R"({"type": "object", "properties": {"confirm": {"type": "boolean"}}})", nullptr, Effect::ModelWrite},
       {"propose",
        "Show the user a proposal instead of changing the model: 'commands' (as in batch) are tried on a "
        "copy, the result is drawn as a ghost with Apply / Reject buttons, and nothing changes until the user "
