@@ -1,4 +1,4 @@
-// docs/lanes/rules-fire.md: 構造・材料の入力 › 防火の仕様 offers 告示251号 第四号 for a room with fire (A7-1), and stage 3's
+// docs/lanes/rules-fire.md: 構造・材料の入力 › 防火の仕様 offers 告示251号 第五号 for a room with fire (A7-1), and stage 3's
 // 住宅用防災機器 row selects the places still short of an alarm with the device tool in hand (A2-4).
 #include <QtTest/QtTest>
 #include <QAction>
@@ -49,7 +49,7 @@ class RulesFireGui : public QObject {
     QVERIFY(m.placeDevice("smoke_detector", gp_Pnt(3000, 3000, 5700), std::nullopt, ""));
     QVERIFY(m.placeDevice("smoke_detector", gp_Pnt(7000, 4600, 5700), std::nullopt, ""));
 
-    // 1. 防火の仕様: 告示251号 第四号 with its papers. One undo step.
+    // 1. 防火の仕様: 告示251号 第五号 with its papers. One undo step.
     bool seen = false;
     QTimer::singleShot(100, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
@@ -59,8 +59,8 @@ class RulesFireGui : public QObject {
       auto* buttons = dialog->findChild<QDialogButtonBox*>();
       if (!source || !kitchens || !buttons || kitchens->rowCount() != 1) { dialog->reject(); return; }
       auto* method = qobject_cast<QComboBox*>(kitchens->cellWidget(0, 1));
-      if (!method || method->findData(QStringLiteral("notice251_4")) < 0) { dialog->reject(); return; }
-      method->setCurrentIndex(method->findData(QStringLiteral("notice251_4")));
+      if (!method || method->findData(QStringLiteral("notice251_5")) < 0) { dialog->reject(); return; }
+      method->setCurrentIndex(method->findData(QStringLiteral("notice251_5")));
       source->setText(QStringLiteral("スプリンクラー設備 設計図"));
       seen = true;
       buttons->button(QDialogButtonBox::Ok)->click();
@@ -70,7 +70,7 @@ class RulesFireGui : public QObject {
     w.showStructureInputsDialog(5);
     QVERIFY(seen);
     QCOMPARE(m.history().undoCount(), before + 1);
-    QCOMPARE(doc::fireEnvelopeOf(m.document()).kitchens.at(ldk).method, std::string("notice251_4"));
+    QCOMPARE(doc::fireEnvelopeOf(m.document()).kitchens.at(ldk).method, std::string("notice251_5"));
     QCOMPARE(QString::fromStdString(doc::interiorFireCheck(m.document()).state), QStringLiteral("要確認"));
 
     // 2. Stage 3's 住宅用防災機器 row: 横浜市 wants the kitchen too; the button selects the LDK with the device tool.

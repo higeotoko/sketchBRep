@@ -6844,6 +6844,37 @@ Result<int> Modeler::setRoofType(const std::vector<ObjectId>& ids, const std::st
   return changed;
 }
 
+Result<int> Modeler::setRoofTiles(const std::vector<ObjectId>& ids, const std::optional<std::string>& shape,
+                                  const std::optional<std::string>& nails) {  // docs/lanes/smallrules.md
+  using R = Result<int>;
+  if (ids.empty()) return R::failure("Nothing selected");
+  if (shape && !shape->empty() && *shape != "J" && *shape != "S" && *shape != "F")
+    return R::failure("瓦の形は J・S・F のどれかです（\"\" で消す）: " + *shape);
+  if (nails && !nails->empty() && *nails != "1" && *nails != "2")
+    return R::failure("平部のくぎ等の本数は \"1\"（1 本）か \"2\"（2 本以上）です（\"\" で消す）: " + *nails);
+  ChangeSet changes(document_);
+  int changed = 0;
+  for (const ObjectId& id : ids) {
+    const Object* current = document_.find(id);
+    if (!current) return R::failure("Object not found");
+    if (attributeOf(*current, "kind") != "roof") return R::failure("瓦は屋根に入れます（" + current->name + " は屋根ではありません）");
+    if (current->locked) return R::failure("'" + current->name + "' is locked");
+    Object o = *current;
+    const auto put = [&](const char* key, const std::optional<std::string>& v) {
+      if (!v) return;
+      if (v->empty()) o.attributes.erase(key);
+      else o.attributes[key] = *v;
+    };
+    put("tile_shape", shape);
+    put("tile_nails", nails);
+    if (o.attributes == current->attributes) continue;
+    changes.modify(o);
+    ++changed;
+  }
+  if (changed > 0) history_.execute(changes.build("Roof Tiles"));
+  return changed;
+}
+
 Result<int> Modeler::registerElementType(const ObjectId& id) {
   using R = Result<int>;
   const Object* o = document_.find(id);
@@ -11605,6 +11636,7 @@ RoomFinish roomFinishOf(const Object& marker) {
   out.useCode = j.value("use_code", std::string());
   out.useName = j.value("use_name", std::string());
   out.kind = j.value("kind", std::string());
+  out.noCeiling = j.value("no_ceiling", false);  // docs/lanes/smallrules.md
   return out;
 }
 
@@ -11908,6 +11940,8 @@ Status Modeler::setRoomFinish(const ObjectId& room, const RoomFinish& finish) {
     for (const FloorRatioPart& part : floorRatioParts()) known = known || finish.ratioPart == part.code;
     if (!known) return Status::failure("A room's part for the floor area ratio is one of the listed codes");
   }
+  if (finish.noCeiling && finish.ceilingHeight > 0)  // docs/lanes/smallrules.md
+    return Status::failure("A room with no ceiling has no ceiling height (take the height away first)");
   Object object = *marker;
   if (finish.empty()) {
     object.attributes.erase("room_finish");
@@ -11923,6 +11957,7 @@ Status Modeler::setRoomFinish(const ObjectId& room, const RoomFinish& finish) {
     if (!finish.useCode.empty()) j["use_code"] = finish.useCode;
     if (!finish.useName.empty()) j["use_name"] = finish.useName;
     if (!finish.kind.empty()) j["kind"] = finish.kind;
+    if (finish.noCeiling) j["no_ceiling"] = true;  // docs/lanes/smallrules.md
     object.attributes["room_finish"] = j.dump();
   }
   ChangeSet changes(document_);

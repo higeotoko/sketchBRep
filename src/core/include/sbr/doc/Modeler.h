@@ -106,9 +106,12 @@ struct RoomFinish {
   // A3-5 (docs/lanes/energy2.md): what kind of room it is, a code of roomKinds() (bath, kitchen, washroom, ...), as the
   // person gives it; empty: guessed from its name and use (roomKindOf).
   std::string kind;
+  // docs/lanes/smallrules.md (A2-4): the room has no ceiling (the roof's underside is its ceiling: 総務省令第138号 第7条
+  // 第2号 「天井のない場合にあつては、屋根又は壁」); not with a ceiling height.
+  bool noCeiling = false;
   bool empty() const {
     return use.empty() && floor.empty() && wall.empty() && ceiling.empty() && ceilingHeight <= 0.0 && ratioPart.empty() &&
-           !floorOffset && useCode.empty() && useName.empty() && kind.empty();
+           !floorOffset && useCode.empty() && useName.empty() && kind.empty() && !noCeiling;
   }
 };
 // A3-5 (docs/lanes/energy2.md): the kinds of room the rules look at, e.g. 告示第266号 2 ただし書き (浴室等・台所・洗面所)
@@ -963,6 +966,11 @@ class Modeler {
   // "roof_type" (the id: how the roofing is fixed). "" takes the type name and "roof_type" off (sizes kept). Refused for
   // anything not a roof. One undo step; how many roofs changed (every roof of that type name).
   Result<int> setRoofType(const std::vector<ObjectId>& ids, const std::string& type);
+  // docs/lanes/smallrules.md (A8-6): a tile roof's 桟瓦 for 告示109号 第1 第3号ニ (tileFastening): `shape` "J" / "S" / "F"
+  // (attribute tile_shape) and `nails` the くぎ等 per 平部 tile "1" / "2" (2 or more; attribute tile_nails); "" takes it
+  // away, nullopt leaves it. Refused for anything not a roof or a bad word. One undo step; how many roofs changed.
+  Result<int> setRoofTiles(const std::vector<ObjectId>& ids, const std::optional<std::string>& shape,
+                           const std::optional<std::string>& nails);
   // A canopy over an opening (庇, docs/97 N-03, docs/147): a board out from the face the opening
   // was cut from, `depth` out, `thickness` thick, `extra` longer at each side than the opening, its
   // underside `above` over the opening's head. Attribute kind = canopy, host / opening, and

@@ -91,7 +91,10 @@ struct WallPart {
   int floor = 0;
   std::string direction;
   double line = 0, a = 0, b = 0;  // along: a < b
-  double ratio = 0;               // 壁倍率 used for N
+  double ratio = 0;               // 壁倍率 used for N: braceRatio + otherRatio
+  // docs/lanes/smallrules.md (A1-5): the 筋かい's part (after the reduction for height) and the rest (面材・木ずり・準耐力壁等),
+  // as they are (not capped at 7, 国住指第147号).
+  double braceRatio = 0, otherRatio = 0;
   double heightMm = 0;
   bool brace = false;
   bool semi = false;
@@ -213,9 +216,16 @@ Result<std::string> columnNValues(const doc::Document& d) {
       p.line = x ? ay : ax;
       p.a = std::min(x ? ax : ay, x ? bx : by);
       p.b = std::max(x ? ax : ay, x ? bx : by);
-      const double ratio = w.value("ratio", 0.0), factor = w.value("height_factor", 1.0);
+      const double ratio = w.value("ratio", 0.0);
       const bool semi = w.value("kind", std::string()) == "semi";
-      p.ratio = semi ? (ratio > 1.5 + 1e-9 ? ratio : 0.0) : (factor > 0 ? ratio / factor : ratio);
+      // docs/lanes/smallrules.md (A1-5): the ratios after the reduction for height (αh, 筋かい only: 「必要な壁量等の基準に関する
+      // 補足資料」: N値計算法等においても低減後の壁倍率), not capped at 7 (国住指第147号).
+      if (semi) p.otherRatio = ratio > 1.5 + 1e-9 ? ratio : 0.0;
+      else if (w.contains("brace_ratio") || w.contains("other_ratio")) {
+        p.braceRatio = w.value("brace_ratio", 0.0);
+        p.otherRatio = w.value("other_ratio", 0.0);
+      } else p.otherRatio = ratio;
+      p.ratio = p.braceRatio + p.otherRatio;
       p.heightMm = heights.count(w.at("id")) ? heights.at(w.at("id")) : 0;
       p.brace = braced.count(w.at("id")) && braced.at(w.at("id"));
       p.semi = semi;
@@ -271,6 +281,7 @@ Result<std::string> columnNValues(const doc::Document& d) {
     struct Dir {
       bool walls = false;
       double left = 0, right = 0, corr = 0, a = 0, heightMm = 0;
+      double braceLeft = 0, braceRight = 0;  // docs/lanes/smallrules.md: the 筋かい's parts of left / right
       Side l, r;
       std::string why;
     };
@@ -283,8 +294,8 @@ Result<std::string> columnNValues(const doc::Document& d) {
         if (w.floor != f || w.direction != dir || std::abs(w.line - line) > 1.0 || t < w.a - 1.0 || t > w.b + 1.0) continue;
         r.walls = true;
         r.heightMm = std::max(r.heightMm, w.heightMm);
-        if (w.a < t - 1.0) r.left += w.ratio, braceWallLeft = braceWallLeft || w.brace;
-        if (w.b > t + 1.0) r.right += w.ratio, braceWallRight = braceWallRight || w.brace;
+        if (w.a < t - 1.0) r.left += w.ratio, r.braceLeft += w.braceRatio, braceWallLeft = braceWallLeft || w.brace;
+        if (w.b > t + 1.0) r.right += w.ratio, r.braceRight += w.braceRatio, braceWallRight = braceWallRight || w.brace;
       }
       if (!r.walls) return r;
       for (const Brace& b : braces) {
@@ -308,7 +319,14 @@ Result<std::string> columnNValues(const doc::Document& d) {
         r.why = "壁の横架材の上端間の高さ（height_mm）がありません";
       else if (const auto c = correction(r.l, r.r, r.why)) {
         r.corr = *c;
-        r.a = std::abs(r.left - r.right) + r.corr;
+        // docs/lanes/smallrules.md (A1-5): A = (the 筋かい's difference + the correction) + the 面材's difference, the
+        // differences taken the same way round (the side with more 筋かい first), then its size: the way the joint
+        // makers' material works it out for 面材 and 筋かい together (告示1460号 and the manual say nothing of it). The same
+        // A with left and right swapped. With the 筋かい alike on both sides (no way round): the larger of the two.
+        const double braceDiff = r.braceLeft - r.braceRight;
+        const double otherDiff = (r.left - r.braceLeft) - (r.right - r.braceRight);
+        if (std::abs(braceDiff) > 1e-9) r.a = std::abs(std::abs(braceDiff) + r.corr + (braceDiff > 0 ? otherDiff : -otherDiff));
+        else r.a = std::abs(r.corr) + std::abs(otherDiff);
       }
       return r;
     };
@@ -547,7 +565,8 @@ Result<std::string> columnNValues(const doc::Document& d) {
           if (!one.walls && !two.walls) continue;
           any = true;
           json dj{{"wall_left", one.left}, {"wall_right", one.right}, {"brace_left", sideName(one.l.kind)},
-                  {"brace_right", sideName(one.r.kind)}, {"correction", one.corr}, {"A1", one.a}};
+                  {"brace_right", sideName(one.r.kind)}, {"correction", one.corr}, {"A1", one.a},
+                  {"brace_ratio_left", one.braceLeft}, {"brace_ratio_right", one.braceRight}};  // docs/lanes/smallrules.md
           std::string why = one.why.empty() ? two.why : one.why;
           if (!why.empty()) {
             row["reasons"].push_back(dir + "方向：" + why);
@@ -633,7 +652,14 @@ Result<std::string> columnNValues(const doc::Document& d) {
         "ボード・構造用パネル・構造用MDF）と倍率 2.5 で決める。別表第二 (一)〜(三)項などの倍率 2.5 でない面材は表一・表二に行が無いので"
         "使えない（N値計算による）。";
     out["notes"] = {"一つの柱で X・Y 両方向の N値を求め、大きい方で接合方法を選ぶ（マニュアル図3-19）。",
-                    "壁倍率は壁量の計算の仕様の倍率（高さによる低減の前）。準耐力壁等は倍率 1.5 以下を 0 とする（同 p.101 ※）。",
+                    "壁倍率は壁量の計算の仕様の倍率で、筋かいには高さによる低減（αh）を掛けた後の値（国交省「必要な壁量等の基準に関する"
+                    "補足資料」：N値計算法等においても低減後の壁倍率）。準耐力壁等は倍率 1.5 以下を 0 とする（同 p.101 ※）。",
+                    "面材と筋かいの併用の壁（壁量の計算の表の combined）は、筋かいの差に補正値を足し、面材の差を足して A とした（告示1460号・"
+                    "審査マニュアルに併用の一文は無い。金物製造者の技術資料の計算例と同じ形）。倍率は 7 を超えても実態の値（国住指第147号）。"
+                    "筋かいの倍率が柱の両側で同じ時は、面材の差の向きを決められないので、大きい方（|補正値|＋|面材の差|）。",
+                    "併用の壁の入れ方：木造 › 木造の壁量... の「出典付きの係数表JSONを読み込む...」で、項目に brace: true と "
+                    "combined {brace: 筋かいの倍率, other: 面材の倍率}（ratio はその和、7 を超える時は 7）を持つ表を読み込み、壁にその仕様を選ぶ"
+                    "（AI は set_wall_calculation の table_snapshot）。",
                     "H は壁量の計算の壁の横架材の上端間の高さ（3.2 m 以下は 2.7 m）。",
                     "出隅は各階の壁で囲まれた範囲から判定（柱のまわり4方向のうち内側が1方向だけの柱。L字などの平面も）。壁で囲まれていない所は壁量の計算の平面の範囲（長方形）の角。",
                     "金物の製品は選んでいない。告示1460号 表三の接合方法と同等以上の金物（Zマーク金物・同等認定金物等）を使う。"};

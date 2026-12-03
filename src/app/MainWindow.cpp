@@ -67,6 +67,8 @@
 #include <QGroupBox>
 #include <QElapsedTimer>
 #include <QDialogButtonBox>
+#include <QHash>
+#include <QTranslator>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QLabel>
@@ -128,6 +130,32 @@ namespace sbr::app {
 namespace {
 std::string utf8(const QString& s) { return s.toUtf8().toStdString(); }
 
+// docs/lanes/smallrules.md: the standard buttons of QDialogButtonBox / QMessageBox (Cancel, Close, ...) in Japanese for
+// the whole app, without Qt's translation files: Qt asks the installed translators for them (QPlatformTheme). "OK"
+// stays "OK". The UI driver still finds them by their English names too (ui_click "Cancel" / "Discard").
+class StandardButtonsJa : public QTranslator {
+ public:
+  using QTranslator::QTranslator;
+  bool isEmpty() const override { return false; }
+  QString translate(const char* context, const char* source, const char* disambiguation = nullptr, int n = -1) const override {
+    Q_UNUSED(disambiguation);
+    Q_UNUSED(n);
+    if (!context || !source || (qstrcmp(context, "QPlatformTheme") != 0 && qstrcmp(context, "QDialogButtonBox") != 0)) return {};
+    static const QHash<QByteArray, QString> words = {
+        {"Save", QStringLiteral("保存")},           {"Save All", QStringLiteral("すべて保存")},
+        {"Open", QStringLiteral("開く")},           {"&Yes", QStringLiteral("はい(&Y)")},
+        {"Yes to &All", QStringLiteral("すべてはい(&A)")}, {"&No", QStringLiteral("いいえ(&N)")},
+        {"N&o to All", QStringLiteral("すべていいえ(&O)")}, {"Abort", QStringLiteral("中止")},
+        {"Retry", QStringLiteral("再試行")},        {"Ignore", QStringLiteral("無視")},
+        {"Close", QStringLiteral("閉じる")},        {"Cancel", QStringLiteral("キャンセル")},
+        {"Discard", QStringLiteral("破棄")},        {"Don't Save", QStringLiteral("保存しない")},
+        {"Close without Saving", QStringLiteral("保存せずに閉じる")}, {"Help", QStringLiteral("ヘルプ")},
+        {"Apply", QStringLiteral("適用")},          {"Reset", QStringLiteral("リセット")},
+        {"Restore Defaults", QStringLiteral("既定値に戻す")}};
+    return words.value(QByteArray(source));
+  }
+};
+
 enum class ExchangeType { Step, Stl, Dxf, Dwg, Jww, Iges, Brep, Rhino, Collada, Skp, Gltf, Ifc, Image };
 struct ExchangeFormat {
   ExchangeType type;
@@ -178,6 +206,11 @@ struct MainWindow::CombinedHeightDraft {
 };
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+  // docs/lanes/smallrules.md: the standard buttons in Japanese, once for the app (before any dialog is made).
+  if (qApp && !qApp->property("sbrStandardButtonsJa").toBool()) {
+    qApp->installTranslator(new StandardButtonsJa(qApp));
+    qApp->setProperty("sbrStandardButtonsJa", true);
+  }
   selectTool_ = std::make_unique<SelectTool>(*this);
   lineTool_ = std::make_unique<LineTool>(*this);
   rectangleTool_ = std::make_unique<RectangleTool>(*this);
@@ -860,6 +893,16 @@ void MainWindow::buildUi() {
                 refreshPanels();
                 return;
               }
+              if (key == QStringLiteral("tile_shape") || key == QStringLiteral("tile_nails")) {  // docs/lanes/smallrules.md
+                const std::optional<std::string> word = kind.toStdString();
+                const auto done = key == QStringLiteral("tile_shape") ? modeler_.setRoofTiles({id}, word, std::nullopt)
+                                                                      : modeler_.setRoofTiles({id}, std::nullopt, word);
+                if (!done) reportError(tr("瓦を変えられません: %1").arg(userMessage(QString::fromStdString(done.error()))));
+                else setStatus(tr("瓦の%1を変えました。申請の工程 段階6 の「瓦の留め付け（平部）」で照らします（Ctrl+Z で戻せます）")
+                                   .arg(key == QStringLiteral("tile_shape") ? tr("形") : tr("くぎ等の本数")));
+                refreshPanels();
+                return;
+              }
               if (key == QStringLiteral("remove_flashing")) {
                 if (const Status removed = modeler_.removeRoofFlashing(id); !removed)
                   reportError(tr("雨押さえを外せません: %1").arg(userMessage(QString::fromStdString(removed.message()))));
@@ -1312,6 +1355,7 @@ void MainWindow::buildUi() {
               else if (key == QStringLiteral("wall")) finish.wall = word;
               else if (key == QStringLiteral("ceiling")) finish.ceiling = word;
               else if (key == QStringLiteral("ceiling_height")) finish.ceilingHeight = value;
+              else if (key == QStringLiteral("no_ceiling")) finish.noCeiling = value > 0.5;  // docs/lanes/smallrules.md
               else if (key == QStringLiteral("use_class")) {  // docs/325: "08440 物品販売業を営む店舗", or empty
                 const QString all = QString::fromStdString(word);
                 static const QRegularExpression blank(QStringLiteral("[ \\t\\x{3000}]"));  // a space, also full-width

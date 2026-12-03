@@ -15,6 +15,7 @@
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
+#include "sbr/doc/Roofing.h"     // docs/lanes/smallrules.md
 #include "AreaEvidence.h"
 #include "sbr/WallTypes.h"
 
@@ -337,6 +338,7 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
     row.wall = finish.wall;
     row.ceiling = finish.ceiling;
     row.ceilingHeight = finish.ceilingHeight;
+    row.noCeiling = finish.noCeiling;  // docs/lanes/smallrules.md
     row.floorOffset = finish.floorOffset;
     row.useCode = finish.useCode;
     row.useName = finish.useName;
@@ -1304,6 +1306,16 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
         if (one.is_object()) furthest = std::max(furthest, one.value("eave", 0.0));
     if (furthest >= 1000.0) details += "\n出が 1 m 以上：先から 1 m を除いた部分が建築面積に入ります（令 2 条 1 項 2 号、docs/141）";
     out.push_back({o.name, up != wallsUp.end() ? "入力済み" : "要確認", details, targets, up == wallsUp.end()});
+    // docs/lanes/smallrules.md (A8-6): a tile roof's 平部 against the region's V0 (告示109号 第1 第3号ニ).
+    if (const TileFastening tiles = tileFastening(document, o); tiles.tile) {
+      std::string more = tiles.text;
+      if (const std::string shape = attribute(o, "tile_shape"); !shape.empty()) more += "\n瓦の形 " + tileShapeLabel(shape);
+      if (const std::string nails = attribute(o, "tile_nails"); !nails.empty())
+        more += "　平部のくぎ等 " + std::string(nails == "2" ? "2 本以上" : "1 本");
+      more += "\n軒・けらばは 3 本以上のくぎ等、むねは芯材にねじ（同 第3号イ〜ハ。V0 によらない）。平成12年建設省告示第1458号の構造計算で"
+              "確かめた時は、この限りでない。";
+      out.push_back({o.name + " の瓦の留め付け（平部）", tiles.state, more, {o.id}, tiles.state != "参考値内"});
+    }
   }
   if (roofs == 0) out.push_back({"屋根", "未入力", "屋根ツールで外周を描き、勾配と軒の出を入れます。", {}, true});
 

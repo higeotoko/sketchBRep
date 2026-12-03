@@ -88,6 +88,7 @@ struct RoomRow {
   gp_Pnt at;
   std::string use, floor, wall, ceiling;  // docs/115: as given on the room
   double ceilingHeight = 0.0;              // 0: not given
+  bool noCeiling = false;                  // docs/lanes/smallrules.md: no ceiling (the roof's underside is it)
   std::optional<double> floorOffset;       // docs/321: from the storey's FL (mm), empty: not given
   std::string useCode, useName;            // docs/324: the room's 用途の区分 and its name, empty: the main use
   // A3-5 (docs/lanes/energy2.md): its kind (a code of roomKinds()), given or else guessed from its name and use (empty:

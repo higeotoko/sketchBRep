@@ -95,6 +95,17 @@ void validateTable(const json& t) {
     text(entry, "conditions");
     require(number(entry, "ratio") && entry.at("ratio").get<double>() <= 7, "壁倍率は0超7以下です");
     require(entry.contains("brace") && entry.at("brace").is_boolean(), "筋かいの種別が必要です");
+    // docs/lanes/smallrules.md (A1-5): a wall of 面材 and 筋かい together: its two parts' ratios. The entry's ratio is
+    // their sum, 7 at most (告示1100号 第三); the N value takes the parts as they are (国住指第147号: 実態上の倍率).
+    if (entry.contains("combined")) {
+      const json& c = entry.at("combined");
+      require(c.is_object() && number(c, "brace") && number(c, "other") && c.at("brace").get<double>() > 0 &&
+                  c.at("other").get<double>() > 0,
+              "併用の壁（combined）は筋かいの倍率 brace と面材等の倍率 other（どちらも 0 超）です");
+      require(entry.at("brace").get<bool>(), "併用の壁（combined）は筋かいの壁（brace: true）です");
+      require(std::abs(entry.at("ratio").get<double>() - std::min(7.0, c.at("brace").get<double>() + c.at("other").get<double>())) < 1e-6,
+              "併用の壁の倍率（ratio）は、筋かいと面材等の倍率の和（7 を超える時は 7）です");
+    }
   }
 }
 void point(const json& j) {
@@ -583,7 +594,20 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
           }
         }
         wall.result["height_factor"] = factor;
-        wall.result["ratio"] = spec.at("ratio").get<double>() * factor;
+        // docs/lanes/smallrules.md (A1-5): the reduction for height is the 筋かい's (告示1100号 別表第一 の筋かい): on a wall
+        // of 面材 and 筋かい together it reduces the 筋かい's part only, and the sum is 7 at most. The parts as they are,
+        // for the N value (brace_ratio after the reduction, other_ratio).
+        if (spec.contains("combined")) {
+          const double brace = spec.at("combined").at("brace").get<double>() * factor,
+                       other = spec.at("combined").at("other").get<double>();
+          wall.result["ratio"] = std::min(7.0, brace + other);
+          wall.result["brace_ratio"] = brace;
+          wall.result["other_ratio"] = other;
+        } else {
+          wall.result["ratio"] = spec.at("ratio").get<double>() * factor;
+          wall.result["brace_ratio"] = spec.at("brace").get<bool>() ? spec.at("ratio").get<double>() * factor : 0.0;
+          wall.result["other_ratio"] = spec.at("brace").get<bool>() ? 0.0 : spec.at("ratio").get<double>();
+        }
       }
       walls.push_back(std::move(wall));
     }
