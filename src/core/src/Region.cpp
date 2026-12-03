@@ -263,7 +263,8 @@ const std::vector<Region>& regions() {
       r.stack = std::move(stack);
       r.itemFrom = std::move(from);
       r.itemNone = std::move(none);
-      for (const auto& [key, value] : own.value("authorities", json::object()).items())
+      const json authorities = own.value("authorities", json::object());  // kept: items() of a temporary dangles
+      for (const auto& [key, value] : authorities.items())
         if (value.is_string()) r.authorities[key] = value.get<std::string>();
       out.push_back(std::move(r));
     }
