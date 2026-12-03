@@ -3356,7 +3356,10 @@
    "joints": "告示1460号による金物（架空）",
    "wall_base": "透湿防水シート・通気胴縁（架空）",
    "decay": "土台ひのき・地面から1m以内の柱・筋かいに防腐防蟻剤（架空）",
-   "source": "架空（通し確認用の例題F）"
+   "source": "架空（通し確認用の例題F）",
+   "underfloor_vent": "packing",
+   "packing_cm2_per_m": 75,
+   "rodent_guard": true
   }
  },
  {
@@ -3444,6 +3447,15 @@
     1450
    ],
    "note": "ガスこんろ 都市ガス 10.78kW（架空）"
+  },
+  "save": "stove"
+ },
+ {
+  "tool": "change_device",
+  "args": {
+   "id": "$stove.id",
+   "fuel": "city_gas",
+   "heat": 10.78
   }
  },
  {
@@ -3460,6 +3472,16 @@
     1
    ],
    "note": "FL+2100（亜鉛鉄板）"
+  },
+  "save": "hood"
+ },
+ {
+  "tool": "change_device",
+  "args": {
+   "id": "$hood.id",
+   "hood": "i",
+   "flow_m3h": 400,
+   "flow_source": "架空のレンジフードの製品資料（静圧－風量。例題F）"
   }
  },
  {
@@ -3661,6 +3683,54 @@
    "id": "$rSEN.id",
    "fan_m3h": 100,
    "fan_unit": "浴室換気扇（架空）"
+  }
+ },
+ {
+  "tool": "set_room_ventilation",
+  "args": {
+   "id": "$rLDK.id",
+   "fan_unit": "1階 第3種換気（架空）",
+   "fan_m3h": 120,
+   "method": "type3",
+   "air_pressure": "f3star",
+   "capacity": "obvious",
+   "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（製品の静圧－風量から。架空（通し確認用の例題F））"
+  }
+ },
+ {
+  "tool": "set_room_ventilation",
+  "args": {
+   "id": "$rWA.id",
+   "fan_unit": "1階 第3種換気（架空）",
+   "fan_m3h": 120,
+   "method": "type3",
+   "air_pressure": "f3star",
+   "capacity": "obvious",
+   "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（製品の静圧－風量から。架空（通し確認用の例題F））"
+  }
+ },
+ {
+  "tool": "set_room_ventilation",
+  "args": {
+   "id": "$rMAS.id",
+   "fan_unit": "2階 第3種換気（架空）",
+   "fan_m3h": 60,
+   "method": "type3",
+   "air_pressure": "f3star",
+   "capacity": "obvious",
+   "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（製品の静圧－風量から。架空（通し確認用の例題F））"
+  }
+ },
+ {
+  "tool": "set_room_ventilation",
+  "args": {
+   "id": "$rKID.id",
+   "fan_unit": "2階 第3種換気（架空）",
+   "fan_m3h": 60,
+   "method": "type3",
+   "air_pressure": "f3star",
+   "capacity": "obvious",
+   "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（製品の静圧－風量から。架空（通し確認用の例題F））"
   }
  },
  {
