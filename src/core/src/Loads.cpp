@@ -539,6 +539,16 @@ std::string floorPostLoads(const Document& document) {
       if (t < at - 1) left = std::max(left, t);
       if (t > at + 1) right = std::min(right, t);
     }
+    // A 土台 crossing its line (an interior sill under a wall) holds it up there too.
+    for (const auto& l : lines) {
+      if (l.kind != "sill" || l.alongX == alongX || std::abs(l.box.z1 - girder->box.z1) > 200) continue;
+      const double t = alongX ? l.box.cx() : l.box.cy(), lo = alongX ? l.box.y0 : l.box.x0, hi = alongX ? l.box.y1 : l.box.x1;
+      if (across < lo - 1 || across > hi + 1 || t < (alongX ? girder->box.x0 : girder->box.y0) - 1 ||
+          t > (alongX ? girder->box.x1 : girder->box.y1) + 1)
+        continue;
+      if (t < at - 1) left = std::max(left, t);
+      if (t > at + 1) right = std::min(right, t);
+    }
     // Across it: the nearest 大引 / 土台 on each side, running the same way past the post.
     double below = -1e300, above = 1e300;
     for (const auto& l : lines) {
@@ -554,12 +564,18 @@ std::string floorPostLoads(const Document& document) {
     const auto* beam = loadTableRow(span <= 4000 + 1 ? "floor_beam_4m" : span <= 6000 + 1 ? "floor_beam_6m" : span <= 8000 + 1 ? "floor_beam_8m" : "");
     if (!beam) { fail("大引の支点間が " + num(span, 0) + " mm で、令第84条の床ばりの行（8 m 以下まで）にありません"); continue; }
     if (!live.known) { fail("床の積載荷重が未入力です"); continue; }
-    // A column standing on this 大引 near the post: the floor's load alone does not tell the post's.
+    // A column standing on this 大引 between the post's neighbours (not one standing on a 土台 that crosses there):
+    // the floor's load alone does not tell the post's.
     bool loaded = false;
-    for (const auto& c : columns)
-      loaded = loaded || (c.cx() >= girder->box.x0 - 1 && c.cx() <= girder->box.x1 + 1 && c.cy() >= girder->box.y0 - 1 &&
-                          c.cy() <= girder->box.y1 + 1 && std::abs(c.z0 - girder->box.z1) < 60 &&
-                          (alongX ? c.cx() : c.cy()) > left + 1 && (alongX ? c.cx() : c.cy()) < right - 1);
+    for (const auto& c : columns) {
+      if (c.cx() < girder->box.x0 - 1 || c.cx() > girder->box.x1 + 1 || c.cy() < girder->box.y0 - 1 || c.cy() > girder->box.y1 + 1 ||
+          std::abs(c.z0 - girder->box.z1) >= 60 || (alongX ? c.cx() : c.cy()) <= left + 1 || (alongX ? c.cx() : c.cy()) >= right - 1)
+        continue;
+      bool onSill = false;
+      for (const auto& l : lines)
+        onSill = onSill || (l.kind == "sill" && c.cx() >= l.box.x0 - 1 && c.cx() <= l.box.x1 + 1 && c.cy() >= l.box.y0 - 1 && c.cy() <= l.box.y1 + 1);
+      loaded = loaded || !onSill;
+    }
     const double lengthAlong = (at - left) / 2 + (right - at) / 2, lengthAcross = (across - below) / 2 + (above - across) / 2;
     const double area = lengthAlong * lengthAcross / 1e6, unit = floor.value + beam->value + live.value, load = unit * area / 1000;
     row["area_m2"] = std::round(area * 1000) / 1000;

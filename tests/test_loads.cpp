@@ -246,6 +246,12 @@ TEST_F(Loads, TheQuarterBalanceUsesTheSumAndThePersonsValueComesFirst) {
   EXPECT_NE(both.find("入力の値 lean_to_weight_kn"), std::string::npos) << both;
   EXPECT_NE(both.find("モデルからの積み上げ"), std::string::npos) << both;
   EXPECT_NEAR(y.at("lean_to_load").at("weight_kn").get<double>(), weight, 1e-9);
+  // A storey the upper floor covers wholly has no lean-to: nothing is summed and no row asks for it.
+  in["floors"][0].erase("lean_to_weight_kn");
+  in["floors"][1]["plan"] = in["floors"][0]["plan"];
+  y = row();
+  EXPECT_FALSE(y.contains("lean_to_load")) << y.dump().substr(0, 400);
+  EXPECT_NE(y.at("status"), "not_evaluated");
 }
 
 // A steel floor post's load: the area it holds up x the floor's loads, against the product's long-term allowable load;

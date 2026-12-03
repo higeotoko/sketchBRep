@@ -209,8 +209,12 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
                               f.at("lean_to_weight_kn").get<double>() > 0;
           // Lane loads: the weight worked out from the model (令第84条's rows x the roof's, ceiling's and walls' areas,
           // Loads.h). The person's value comes first; both are shown. Not worked out: what is missing is named.
-          const json model = json::parse(doc::leanToLoad(d, upperPlan, leanArea));
-          row["lean_to_load"] = model;
+          // Only where the upper floor does not cover this one (a storey with no lean-to has nothing to sum).
+          const bool covered = upperPlan && (*upperPlan)[0] <= x0 + 1 && (*upperPlan)[1] >= x1 - 1 && (*upperPlan)[2] <= y0 + 1 &&
+                               (*upperPlan)[3] >= y1 - 1;
+          const json model = covered ? json{{"status", "not_evaluated"}, {"missing", json::array({"下屋がありません（上の階がこの階の全体に載っています）"})}}
+                                     : json::parse(doc::leanToLoad(d, upperPlan, leanArea));
+          if (!covered) row["lean_to_load"] = model;
           const bool modelled = model.value("status", std::string()) == "ok";
           std::string modelMissing;
           for (const auto& m : model.value("missing", json::array()))
@@ -225,7 +229,7 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
             weightBasis = "Σw は入力の値 lean_to_weight_kn（人が入れた値を先に使う）。" + modelText;
           } else if (modelled) {
             leanWeight = model.at("weight_kn").get<double>();
-            weightBasis = "Σw は" + modelText + "。" + model.value("basis", std::string());
+            weightBasis = "Σw は" + modelText + "。令第84条の表の値 × 面積（内訳は「下屋の重さ」の行）";
           }
           if (leanWeight <= 0)
             leanMissing = "下屋の重さ（平屋として負担する固定荷重と積載荷重の和 kN、lean_to_weight_kn）。" + modelText;
