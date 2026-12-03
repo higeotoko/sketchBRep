@@ -176,6 +176,7 @@ struct Region {
   std::vector<RegionFeeBracket> interimFees, completionFeesAfterInterim, completionFees;
   std::string interimNote, completionNote, completionEnergyNote;
   int completionEnergyDetachedAdd = 0;
+  std::vector<RegionFeeBracket> completionEnergyDetachedBrackets;  // docs/lanes/kanto2.md: by area (さいたま市)
   // docs/400 (A5-4): the energy review's fee for a detached house by its evaluation method ("a", "i", "u": the fee under
   // and at or over `energyReviewEdgeM2`); empty: not in the data.
   std::map<std::string, std::pair<int, int>> energyReviewDetached;

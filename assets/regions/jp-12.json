@@ -1,0 +1,6 @@
+{
+  "id": "jp-12",
+  "name": "千葉県",
+  "kind": "prefecture",
+  "note": "docs/lanes/kanto2.md: 都道府県の層。千葉県建築基準法施行条例（がけ・日影）と22条区域は docs/research/kanto/chiba.md §2 に読んだが、千葉市に掛かるか（市に自分の条例があるか）が未確認なので、ここには入れていない（入れると市に出てしまう）"
+}

@@ -28,6 +28,7 @@ namespace sbr::doc {
 
 class Document;
 class Modeler;
+struct Region;
 
 // What the person gives about the site for these rules. "" not given / "yes" / "no" for the choices.
 struct SiteOrdinanceInputs {
@@ -42,6 +43,7 @@ struct SiteOrdinanceInputs {
   double northWaterMm = 0;                // 高度地区: the width of water or a railway north (水面・線路敷など)
   double northGroundHigherMm = 0;         // 高度地区: how much higher the ground north is than the site's
   std::string minimumHeightArea;          // 高度地区: the site is in the area of the minimum height
+  std::string area;                       // docs/lanes/kanto2.md: the part of the city (sub_areas) the site is in
   std::string source;                     // what it was read from (現況測量図 ...)
 };
 SiteOrdinanceInputs siteOrdinanceInputs(const Document& document);
@@ -71,6 +73,26 @@ inline constexpr const char* kFlagLotItem = "路地状敷地の幅員";
 inline constexpr const char* kCliffItem = "がけと擁壁";
 inline constexpr const char* kCornerItem = "角敷地の隅切り";
 inline constexpr const char* kFireAreaItem = "防火の区域（法22条区域・新たな防火規制）";
+// docs/lanes/kanto2.md: a city whose values differ by its parts (相模原市: V0 and 垂直積雪量 by the former towns; さいたま市:
+// V0 by the former cities): the region's "sub_areas" (each an id, a name, its values) and the part the person chose.
+inline constexpr const char* kSubAreaItem = "市の中の区域（基準風速・垂直積雪量）";
+struct RegionSubArea {
+  std::string id, name;
+  double windV0 = 0, snowDepthM = 0;  // 0: the region's own value (or none)
+};
+struct RegionSubAreas {
+  std::string label, question, note, sourceText;
+  std::vector<RegionSubArea> areas;
+};
+RegionSubAreas regionSubAreas(const Region* region);
+// The site's 基準風速 V0 (告示1454号): the chosen part's value, else the region's one; 0 when not known, with `missing`
+// saying why in words (no data, or the part not chosen); `basis` the source and the part.
+struct SiteWind {
+  double v0 = 0;
+  std::string basis, missing;
+  std::string part;  // the part of the city it was taken for ("" when the city has one value)
+};
+SiteWind siteWind(const Document& document);
 std::vector<PermitCheck> siteOrdinanceChecks(const Document& document);
 PermitCheck fireAreaCheck(const Document& document);
 // The 丁目 of a 地名地番 after the region's name: 「東京都世田谷区太子堂二丁目1番」 → town 太子堂, 2 (0: none).

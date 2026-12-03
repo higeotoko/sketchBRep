@@ -1,0 +1,494 @@
+{
+  "id": "jp-14150",
+  "name": "相模原市",
+  "full_name": "神奈川県相模原市",
+  "kind": "municipality",
+  "layers": [
+    "jp-14"
+  ],
+  "authorities": {
+    "building": "相模原市（特定行政庁・建築主事）",
+    "planning": "相模原市",
+    "fire": "相模原市（相模原市火災予防条例）"
+  },
+  "note": "docs/lanes/kanto2.md: 値は docs/research/kanto/kanagawa.md §2（相模原市例規集 Reiki-Base の本文、内容現在 令和8年10月1日、2026-12-03 に読んだ）から。例規集は条文ごとの固定の URL が無いので、出典の url は例規集の入口。基準風速と垂直積雪量は市の中の区域（旧町）で分かれる（sub_areas）。高度地区・22条区域の範囲（図）・都市計画区域外の章の適用しない区域は未確認。神奈川県建築基準条例は第53条で相模原市には掛からないので、建築の条例はこのファイルに置く。",
+  "confirmation_fee": {
+    "source": {
+      "title": "相模原市手数料条例（平成12年条例第7号）別表第4 43の項（確認申請手数料）",
+      "url": "http://krg211.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/kanagawa.md §2・docs/lanes/kanto2.md",
+      "citation": "相模原市手数料条例 別表第4 43〜48の項（令和8年5月1日施行の版）"
+    },
+    "brackets": [
+      {
+        "up_to_m2": 30,
+        "text": "30㎡以内",
+        "fee": 15000
+      },
+      {
+        "up_to_m2": 100,
+        "text": "30㎡を超え100㎡以内",
+        "fee": 28000
+      },
+      {
+        "up_to_m2": 200,
+        "text": "100㎡を超え200㎡以内",
+        "fee": 43000
+      },
+      {
+        "up_to_m2": 300,
+        "text": "200㎡を超え300㎡以内",
+        "fee": 48000
+      },
+      {
+        "up_to_m2": 500,
+        "text": "300㎡を超え500㎡以内",
+        "fee": 55000
+      },
+      {
+        "up_to_m2": 1000,
+        "text": "500㎡を超え1,000㎡以内",
+        "fee": 66000
+      },
+      {
+        "up_to_m2": 2000,
+        "text": "1,000㎡を超え2,000㎡以内",
+        "fee": 93000
+      },
+      {
+        "up_to_m2": 5000,
+        "text": "2,000㎡を超え5,000㎡以内",
+        "fee": 160000
+      },
+      {
+        "up_to_m2": 10000,
+        "text": "5,000㎡を超え10,000㎡以内",
+        "fee": 280000
+      },
+      {
+        "up_to_m2": 30000,
+        "text": "10,000㎡を超え30,000㎡以内",
+        "fee": 370000
+      },
+      {
+        "up_to_m2": 50000,
+        "text": "30,000㎡を超え50,000㎡以内",
+        "fee": 460000
+      },
+      {
+        "up_to_m2": null,
+        "text": "50,000㎡を超えるもの",
+        "fee": 900000
+      }
+    ],
+    "note": "相模原市手数料条例 別表第4 43の項の本文（例規集）から。市に出す時の額。12段の区分も額も横浜市・川崎市と同じ。令和9年1月1日施行の版が別にある（未読）",
+    "ordinance_source": {
+      "title": "相模原市手数料条例 別表第4 43〜48の項と備考（相模原市例規集、令和8年5月1日施行の版）",
+      "url": "http://krg211.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/kanagawa.md §2・docs/lanes/kanto2.md"
+    },
+    "change_factor": 0.5,
+    "change_note": "備考1：計画の変更・移転・大規模の修繕・大規模の模様替・用途の変更は、その部分の床面積×1/2（床面積の増える部分はそのまま）",
+    "interim_inspection": {
+      "note": "48の項：中間検査。中間検査の特定工程の指定（平成21年告示第125号）：市全域、住宅（一戸建てを含む）で住宅部分の延べ面積が50㎡を超える物。木造の特定工程は屋根の小屋組工事及び構造耐力上主要な軸組の工事。型式部材・建設住宅性能評価・瑕疵担保保険の現場検査などを受ける物は除ける",
+      "brackets": [
+        {
+          "up_to_m2": 30,
+          "text": "30㎡以内",
+          "fee": 24000
+        },
+        {
+          "up_to_m2": 100,
+          "text": "30㎡を超え100㎡以内",
+          "fee": 28000
+        },
+        {
+          "up_to_m2": 200,
+          "text": "100㎡を超え200㎡以内",
+          "fee": 37000
+        },
+        {
+          "up_to_m2": 300,
+          "text": "200㎡を超え300㎡以内",
+          "fee": 42000
+        },
+        {
+          "up_to_m2": 500,
+          "text": "300㎡を超え500㎡以内",
+          "fee": 50000
+        },
+        {
+          "up_to_m2": 1000,
+          "text": "500㎡を超え1,000㎡以内",
+          "fee": 52000
+        },
+        {
+          "up_to_m2": 2000,
+          "text": "1,000㎡を超え2,000㎡以内",
+          "fee": 70000
+        },
+        {
+          "up_to_m2": 5000,
+          "text": "2,000㎡を超え5,000㎡以内",
+          "fee": 100000
+        },
+        {
+          "up_to_m2": 10000,
+          "text": "5,000㎡を超え10,000㎡以内",
+          "fee": 160000
+        },
+        {
+          "up_to_m2": 30000,
+          "text": "10,000㎡を超え30,000㎡以内",
+          "fee": 210000
+        },
+        {
+          "up_to_m2": 50000,
+          "text": "30,000㎡を超え50,000㎡以内",
+          "fee": 260000
+        },
+        {
+          "up_to_m2": null,
+          "text": "50,000㎡を超えるもの",
+          "fee": 530000
+        }
+      ]
+    },
+    "completion_inspection": {
+      "note": "44の項：完了検査。46の項：中間検査を受けた建築物の完了検査。移転・大規模の修繕等はその部分の床面積×1/2（備考2）",
+      "brackets": [
+        {
+          "up_to_m2": 30,
+          "text": "30㎡以内",
+          "fee": 24000
+        },
+        {
+          "up_to_m2": 100,
+          "text": "30㎡を超え100㎡以内",
+          "fee": 30000
+        },
+        {
+          "up_to_m2": 200,
+          "text": "100㎡を超え200㎡以内",
+          "fee": 39000
+        },
+        {
+          "up_to_m2": 300,
+          "text": "200㎡を超え300㎡以内",
+          "fee": 44000
+        },
+        {
+          "up_to_m2": 500,
+          "text": "300㎡を超え500㎡以内",
+          "fee": 53000
+        },
+        {
+          "up_to_m2": 1000,
+          "text": "500㎡を超え1,000㎡以内",
+          "fee": 58000
+        },
+        {
+          "up_to_m2": 2000,
+          "text": "1,000㎡を超え2,000㎡以内",
+          "fee": 78000
+        },
+        {
+          "up_to_m2": 5000,
+          "text": "2,000㎡を超え5,000㎡以内",
+          "fee": 120000
+        },
+        {
+          "up_to_m2": 10000,
+          "text": "5,000㎡を超え10,000㎡以内",
+          "fee": 190000
+        },
+        {
+          "up_to_m2": 30000,
+          "text": "10,000㎡を超え30,000㎡以内",
+          "fee": 240000
+        },
+        {
+          "up_to_m2": 50000,
+          "text": "30,000㎡を超え50,000㎡以内",
+          "fee": 300000
+        },
+        {
+          "up_to_m2": null,
+          "text": "50,000㎡を超えるもの",
+          "fee": 610000
+        }
+      ],
+      "after_interim": [
+        {
+          "up_to_m2": 30,
+          "text": "30㎡以内",
+          "fee": 23000
+        },
+        {
+          "up_to_m2": 100,
+          "text": "30㎡を超え100㎡以内",
+          "fee": 29000
+        },
+        {
+          "up_to_m2": 200,
+          "text": "100㎡を超え200㎡以内",
+          "fee": 38000
+        },
+        {
+          "up_to_m2": 300,
+          "text": "200㎡を超え300㎡以内",
+          "fee": 42000
+        },
+        {
+          "up_to_m2": 500,
+          "text": "300㎡を超え500㎡以内",
+          "fee": 49000
+        },
+        {
+          "up_to_m2": 1000,
+          "text": "500㎡を超え1,000㎡以内",
+          "fee": 55000
+        },
+        {
+          "up_to_m2": 2000,
+          "text": "1,000㎡を超え2,000㎡以内",
+          "fee": 75000
+        },
+        {
+          "up_to_m2": 5000,
+          "text": "2,000㎡を超え5,000㎡以内",
+          "fee": 110000
+        },
+        {
+          "up_to_m2": 10000,
+          "text": "5,000㎡を超え10,000㎡以内",
+          "fee": 180000
+        },
+        {
+          "up_to_m2": 30000,
+          "text": "10,000㎡を超え30,000㎡以内",
+          "fee": 230000
+        },
+        {
+          "up_to_m2": 50000,
+          "text": "30,000㎡を超え50,000㎡以内",
+          "fee": 290000
+        },
+        {
+          "up_to_m2": null,
+          "text": "50,000㎡を超えるもの",
+          "fee": 600000
+        }
+      ],
+      "energy_detached_add": 14000,
+      "energy_note": "45の項 (1)：省エネ適合判定を受けた一戸建ての住宅等の完了検査は 14,000円を加える"
+    },
+    "energy_review": {
+      "note": "省エネ適合判定手数料（一戸建て）。評価方法の区分は横浜市と同じ読み",
+      "area_edge_m2": 200,
+      "detached": {
+        "a": [
+          34000,
+          38000
+        ],
+        "i": [
+          25000,
+          28000
+        ],
+        "u": [
+          17000,
+          19000
+        ]
+      }
+    }
+  },
+  "home_fire_alarms": {
+    "source": {
+      "title": "相模原市火災予防条例（昭和48年条例第36号）第30条の3",
+      "url": "http://krg211.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/kanagawa.md §2・docs/lanes/kanto2.md",
+      "citation": "相模原市火災予防条例 第30条の3"
+    },
+    "extra_places": [
+      {
+        "place": "kitchen",
+        "article": "第30条の3第1項第6号",
+        "kind": "光電式",
+        "alt_kind": "定温式",
+        "alt_note": "台所（食堂と併設を含む）は光電式又は定温式"
+      }
+    ],
+    "position": {
+      "ceiling_from_wall_or_beam_m": 0.6,
+      "wall_below_ceiling_m": [
+        0.15,
+        0.5
+      ],
+      "from_air_outlet_m": 1.5
+    },
+    "note": "寝室・階段は国の基準と同じ数え方。台所は相模原市の上乗せ。定温式は天井で壁・はりから 0.4m 以上、吹出し口の 1.5m は定温式を除く（ここでは 0.6m・1.5m で見ている）"
+  },
+  "sub_areas": {
+    "source": {
+      "title": "平成12年建設省告示第1454号 第2・相模原市建築許可等取扱規則 第13条の2",
+      "url": "http://krg211.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/kanagawa.md §2・docs/lanes/kanto2.md",
+      "citation": "告示1454号 第2（基準風速）・相模原市建築許可等取扱規則 第13条の2（垂直積雪量）"
+    },
+    "label": "編入前の旧市町",
+    "question": "敷地が、編入前のどの市町の区域にあるかを選びます（区の名前ではなく、旧市町の区域で決まります）。",
+    "note": "基準風速：告示の市町村名は平成12年のまま（旧津久井町・相模湖町・藤野町は 32 m/s、旧相模原市・城山町は 34 m/s）。垂直積雪量：旧城山町・津久井町・相模湖町・藤野町の区域 40cm、それ以外 35cm（告示1455号第2の算定が 40cm 未満ならその値も可）",
+    "areas": [
+      {
+        "id": "sagamihara",
+        "name": "旧相模原市の区域",
+        "wind_v0_mps": 34,
+        "snow_depth_m": 0.35
+      },
+      {
+        "id": "shiroyama",
+        "name": "旧城山町の区域",
+        "wind_v0_mps": 34,
+        "snow_depth_m": 0.4
+      },
+      {
+        "id": "tsukui_sagamiko_fujino",
+        "name": "旧津久井町・相模湖町・藤野町の区域",
+        "wind_v0_mps": 32,
+        "snow_depth_m": 0.4
+      }
+    ]
+  },
+  "basement_ground": {
+    "source": {
+      "title": "相模原市建築基準条例 第5条の2〜第5条の4（地盤面の指定、法第52条第5項）",
+      "url": "http://krg211.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/kanagawa.md §2・docs/lanes/kanto2.md",
+      "citation": "相模原市建築基準条例 第5条の2〜第5条の4"
+    },
+    "zones": [
+      "low_1",
+      "low_2",
+      "mid_high_1",
+      "mid_high_2",
+      "residential_1",
+      "residential_2",
+      "quasi_residential",
+      "rural_residential",
+      "neighborhood_commercial",
+      "commercial",
+      "quasi_industrial",
+      "industrial",
+      "none"
+    ],
+    "uses": [
+      "共同住宅",
+      "長屋"
+    ],
+    "rule": "lowest",
+    "exempt_note": "同条例 第5条の4。共同住宅・長屋以外には適用しない（一戸建ての住宅は対象外）",
+    "zone_note": "工業専用地域を除く区域",
+    "span_note": "条例の決まりで当てます",
+    "note": "地盤面は周囲の地面と接する位置のうち最も低い位置における水平面（横浜市・川崎市の「最も低い位置から3mまでの平均」とは違う）"
+  },
+  "building_ordinance": {
+    "source": {
+      "title": "相模原市建築基準条例（平成11年条例第47号）",
+      "url": "http://krg211.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/kanagawa.md §2・docs/lanes/kanto2.md",
+      "citation": "相模原市建築基準条例（相模原市例規集、令和6年12月20日の版）"
+    },
+    "cliff": {
+      "article": "第5条",
+      "height_over_m": 3,
+      "distance_factor": 2
+    },
+    "cliff_text": {
+      "rule": "高さ3mを超えるがけの下端から、がけの高さの2倍以内の位置に建築し、又は敷地を造成する時は、安全な擁壁を設ける",
+      "exempt": "除く場合：がけの形状又は土質で支障の無い部分、がけの上部の盛土で高さ1m以下・勾配45度以下で芝などで覆った物。適用しない：がけの上の建築物で基礎ががけに影響しない時、がけの下の建築物で主要な部分を鉄筋コンクリート造にした時か流土止めを設けた時"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "相模原市建築基準条例の条の題に、一戸建ての路地状敷地の幅員の決まりは無い（第7条は大規模建築物、第20条は共同住宅等）"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "相模原市建築基準条例の条の題に、一般の敷地の隅切りの決まりは無い"
+    },
+    "note": "都市計画区域以外の区域（第6章の2：接道2m・容積率10/10・建蔽率5/10・高さ10m・道路斜線・日影）は一戸建てにも掛かる。ここでは照らしていない（敷地が都市計画区域の外かは人が確かめる）"
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "相模原市建築基準条例 第6条（日影による中高層の建築物の高さの制限）",
+      "url": "http://krg211.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/kanagawa.md §2・docs/lanes/kanto2.md",
+      "citation": "相模原市建築基準条例 第6条"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential",
+          "quasi_industrial"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "neighborhood_commercial"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "none"
+        ],
+        "building": "i",
+        "item": 1,
+        "note": "市街化区域と第59条の16の区域を除く"
+      }
+    ],
+    "note": "条文に容積率の限定は無い。田園住居地域の行は無い"
+  },
+  "law22_area": {
+    "source": {
+      "title": "建築物の屋根の構造を指定する区域を定める告示（平成29年相模原市告示第167号）",
+      "url": "http://krg211.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/kanagawa.md §2・docs/lanes/kanto2.md",
+      "citation": "平成29年相模原市告示第167号"
+    },
+    "rule": "figure",
+    "text": "相模原都市計画区域の図1・2、相模湖津久井都市計画区域の図3〜5 の区域",
+    "where": "市の建築審査課で縦覧する図（告示167号の図1〜5）"
+  },
+  "links": [
+    {
+      "title": "相模原市例規集（Reiki-Base）",
+      "url": "http://krg211.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf"
+    }
+  ]
+}

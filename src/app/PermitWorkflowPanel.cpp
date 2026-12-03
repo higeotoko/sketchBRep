@@ -273,6 +273,7 @@ void PermitWorkflowPanel::readSiteChecks() {
     const bool unknownRegion = c.state == "未確認";
     const QString part = c.item == doc::kFlagLotItem ? QStringLiteral("flag_lot")
                          : c.item == doc::kCliffItem ? QStringLiteral("cliff")
+                         : c.item == doc::kSubAreaItem ? QStringLiteral("area")  // docs/lanes/kanto2.md
                                                      : QStringLiteral("corner");
     if (fire) {
       const auto outline = doc::projectOutline(document_);

@@ -1,0 +1,361 @@
+{
+  "id": "jp-12100",
+  "name": "千葉市",
+  "full_name": "千葉県千葉市",
+  "kind": "municipality",
+  "layers": [
+    "jp-12"
+  ],
+  "authorities": {
+    "building": "千葉市（特定行政庁・建築主事）",
+    "planning": "千葉市（高度地区は市決定）",
+    "fire": "千葉市（千葉市火災予防条例）"
+  },
+  "note": "docs/lanes/kanto2.md: 値は docs/research/kanto/chiba.md §3・§5（千葉市例規集の本文、内容現在 2026-10-01、市の高度地区の規定書、2026-12-03 に読んだ）から。手数料・火災予防条例・細則は 2026-12-04 に例規集で照らし直した。建築の条例（県の条例が掛かるか）・日影・地盤面・22条区域・中間検査の特定工程は未確認。",
+  "confirmation_fee": {
+    "source": {
+      "title": "千葉市建築関係手数料条例（平成12年条例第42号）別表 1の項（確認申請）",
+      "url": "https://www1.g-reiki.net/chiba/reiki_honbun/g002RG00000776.html",
+      "checked_on": "2026-12-04",
+      "record": "docs/research/kanto/chiba.md §3・§5・docs/lanes/kanto2.md",
+      "citation": "千葉市建築関係手数料条例 別表（千葉市例規集、令和8年4月1日施行の版）"
+    },
+    "brackets": [
+      {
+        "up_to_m2": 30,
+        "text": "30㎡以内",
+        "fee": 9000
+      },
+      {
+        "up_to_m2": 100,
+        "text": "30㎡を超え100㎡以内",
+        "fee": 20000
+      },
+      {
+        "up_to_m2": 200,
+        "text": "100㎡を超え200㎡以内",
+        "fee": 35000
+      },
+      {
+        "up_to_m2": 300,
+        "text": "200㎡を超え300㎡以内",
+        "fee": 46000
+      },
+      {
+        "up_to_m2": 1000,
+        "text": "300㎡を超え1,000㎡以内",
+        "fee": 75000
+      },
+      {
+        "up_to_m2": 2000,
+        "text": "1,000㎡を超え2,000㎡以内",
+        "fee": 106000
+      },
+      {
+        "up_to_m2": 10000,
+        "text": "2,000㎡を超え10,000㎡以内",
+        "fee": 299000
+      },
+      {
+        "up_to_m2": 50000,
+        "text": "10,000㎡を超え50,000㎡以内",
+        "fee": 437000
+      },
+      {
+        "up_to_m2": null,
+        "text": "50,000㎡を超えるもの",
+        "fee": 852000
+      }
+    ],
+    "note": "別表 1の項から。市に出す時の額。区分は9段。30㎡以内・100㎡を超え200㎡以内は 2026-12-04 に例規集で照らし直した。仕様基準で省エネを確認と一緒に見る時の加算（1の項イ：一戸建て 200㎡未満 17,000円・200㎡以上 19,000円）は今の形に欄が無く、入れていない",
+    "ordinance_source": {
+      "title": "千葉市建築関係手数料条例 別表 1・4・5・8・63の項と備考",
+      "url": "https://www1.g-reiki.net/chiba/reiki_honbun/g002RG00000776.html",
+      "checked_on": "2026-12-04",
+      "record": "docs/research/kanto/chiba.md §3・§5・docs/lanes/kanto2.md"
+    },
+    "change_factor": 0.5,
+    "change_note": "備考3(2)〜(4)・備考4(2)：計画の変更・移転・大規模の修繕等・用途の変更は、その部分の床面積×1/2（床面積の増える部分はそのまま）",
+    "interim_inspection": {
+      "note": "8の項：中間検査。中間検査の特定工程の指定は読んでいない（未確認）",
+      "brackets": [
+        {
+          "up_to_m2": 30,
+          "text": "30㎡以内",
+          "fee": 20000
+        },
+        {
+          "up_to_m2": 100,
+          "text": "30㎡を超え100㎡以内",
+          "fee": 26000
+        },
+        {
+          "up_to_m2": 200,
+          "text": "100㎡を超え200㎡以内",
+          "fee": 32000
+        },
+        {
+          "up_to_m2": 300,
+          "text": "200㎡を超え300㎡以内",
+          "fee": 42000
+        },
+        {
+          "up_to_m2": 1000,
+          "text": "300㎡を超え1,000㎡以内",
+          "fee": 60000
+        },
+        {
+          "up_to_m2": 2000,
+          "text": "1,000㎡を超え2,000㎡以内",
+          "fee": 82000
+        },
+        {
+          "up_to_m2": 10000,
+          "text": "2,000㎡を超え10,000㎡以内",
+          "fee": 167000
+        },
+        {
+          "up_to_m2": 50000,
+          "text": "10,000㎡を超え50,000㎡以内",
+          "fee": 275000
+        },
+        {
+          "up_to_m2": null,
+          "text": "50,000㎡を超えるもの",
+          "fee": 575000
+        }
+      ]
+    },
+    "completion_inspection": {
+      "note": "4の項：完了検査。5の項：中間検査を受けた建築物の完了検査。省エネ適合判定の対象の完了の加算は 4・5の項に無い（2026-12-04 に例規集で確かめた）",
+      "brackets": [
+        {
+          "up_to_m2": 30,
+          "text": "30㎡以内",
+          "fee": 23000
+        },
+        {
+          "up_to_m2": 100,
+          "text": "30㎡を超え100㎡以内",
+          "fee": 29000
+        },
+        {
+          "up_to_m2": 200,
+          "text": "100㎡を超え200㎡以内",
+          "fee": 40000
+        },
+        {
+          "up_to_m2": 300,
+          "text": "200㎡を超え300㎡以内",
+          "fee": 56000
+        },
+        {
+          "up_to_m2": 1000,
+          "text": "300㎡を超え1,000㎡以内",
+          "fee": 91000
+        },
+        {
+          "up_to_m2": 2000,
+          "text": "1,000㎡を超え2,000㎡以内",
+          "fee": 117000
+        },
+        {
+          "up_to_m2": 10000,
+          "text": "2,000㎡を超え10,000㎡以内",
+          "fee": 185000
+        },
+        {
+          "up_to_m2": 50000,
+          "text": "10,000㎡を超え50,000㎡以内",
+          "fee": 291000
+        },
+        {
+          "up_to_m2": null,
+          "text": "50,000㎡を超えるもの",
+          "fee": 590000
+        }
+      ],
+      "after_interim": [
+        {
+          "up_to_m2": 30,
+          "text": "30㎡以内",
+          "fee": 20000
+        },
+        {
+          "up_to_m2": 100,
+          "text": "30㎡を超え100㎡以内",
+          "fee": 27000
+        },
+        {
+          "up_to_m2": 200,
+          "text": "100㎡を超え200㎡以内",
+          "fee": 37000
+        },
+        {
+          "up_to_m2": 300,
+          "text": "200㎡を超え300㎡以内",
+          "fee": 53000
+        },
+        {
+          "up_to_m2": 1000,
+          "text": "300㎡を超え1,000㎡以内",
+          "fee": 88000
+        },
+        {
+          "up_to_m2": 2000,
+          "text": "1,000㎡を超え2,000㎡以内",
+          "fee": 110000
+        },
+        {
+          "up_to_m2": 10000,
+          "text": "2,000㎡を超え10,000㎡以内",
+          "fee": 170000
+        },
+        {
+          "up_to_m2": 50000,
+          "text": "10,000㎡を超え50,000㎡以内",
+          "fee": 276000
+        },
+        {
+          "up_to_m2": null,
+          "text": "50,000㎡を超えるもの",
+          "fee": 575000
+        }
+      ]
+    },
+    "energy_review": {
+      "note": "63の項（一戸建て）：(1)ア 併用は 58の項 b の額（i）、イ それ以外は c の額（a）。両方とも仕様基準の時（u）の額は読み方が未確認で入れていない",
+      "area_edge_m2": 200,
+      "detached": {
+        "i": [
+          26000,
+          28000
+        ],
+        "a": [
+          35000,
+          39000
+        ]
+      }
+    }
+  },
+  "height_districts": {
+    "source": {
+      "title": "千葉都市計画高度地区の変更（千葉市決定）計画書・高度地区の規定書（令和5年9月29日 千葉市告示第805号）",
+      "url": "https://www.city.chiba.jp/toshi/toshi/keikaku/gaiyou/documents/koudochiku_keikakusyo_kiteisyo20230929.pdf",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/chiba.md §5",
+      "citation": "千葉都市計画高度地区（千葉市決定）・千葉市告示第805号"
+    },
+    "label": "高度地区",
+    "north_road": "opposite_side",
+    "north_road_note": "起点は前面道路の反対側の境界線又は隣地境界線（規定書）",
+    "slant_types": {
+      "chiba_slant_1": [
+        {
+          "from_m": 0,
+          "base_m": 5,
+          "slope": 1.25
+        },
+        {
+          "from_m": 4,
+          "base_m": 10,
+          "slope": 0.6
+        }
+      ],
+      "chiba_slant_2": [
+        {
+          "from_m": 0,
+          "base_m": 10,
+          "slope": 1.25
+        },
+        {
+          "from_m": 8,
+          "base_m": 20,
+          "slope": 0.6
+        }
+      ]
+    },
+    "rules": [
+      {
+        "code": "chiba_20m_1",
+        "name": "第一種高度地区（20m）",
+        "slant": "chiba_slant_1",
+        "height_cap_mm": 20000
+      },
+      {
+        "code": "chiba_31m_1",
+        "name": "第一種高度地区（31m）",
+        "slant": "chiba_slant_1",
+        "height_cap_mm": 31000
+      },
+      {
+        "code": "chiba_20m_2",
+        "name": "第二種高度地区（20m）",
+        "slant": "chiba_slant_2",
+        "height_cap_mm": 20000
+      },
+      {
+        "code": "chiba_31m_2",
+        "name": "第二種高度地区（31m）",
+        "slant": "chiba_slant_2",
+        "height_cap_mm": 31000
+      }
+    ],
+    "relief": {
+      "water_half_width": true,
+      "water_text": "北側の前面道路の反対側や北側の隣地に水面・線路敷などがある時は、境界線がその幅の1/2だけ外側にあるとみなす",
+      "lower_site_m": 1.0,
+      "lower_site_factor": 0.5,
+      "lower_site_text": "敷地の地盤面が北側の隣地の地盤面より1m以上低い時は、敷地の地盤面が（高低差−1m）/2 だけ高い所にあるとみなす"
+    },
+    "note": "屋上部分（建築面積の1/8以内）は5mまで高さに入れないが、斜線の高さには入れる（規定書 第1(1)）。適用の除外（基準日 2013-06-11 の既存の建物など）は見ていない"
+  },
+  "home_fire_alarms": {
+    "source": {
+      "title": "千葉市火災予防条例（昭和37年条例第4号）第29条の3",
+      "url": "https://www1.g-reiki.net/chiba/reiki_honbun/g002RG00000705.html",
+      "checked_on": "2026-12-04",
+      "record": "docs/research/kanto/chiba.md §3・§5・docs/lanes/kanto2.md",
+      "citation": "千葉市火災予防条例 第29条の3"
+    },
+    "extra_places": [
+      {
+        "place": "kitchen",
+        "article": "第29条の3第1項第6号",
+        "kind": "光電式",
+        "alt_kind": "定温式",
+        "alt_note": "台所は定温式又は光電式（第29条の3第3項第3号）"
+      }
+    ],
+    "position": {
+      "ceiling_from_wall_or_beam_m": 0.6,
+      "wall_below_ceiling_m": [
+        0.15,
+        0.5
+      ],
+      "from_air_outlet_m": 1.5
+    },
+    "note": "寝室・階段は国の基準と同じ数え方。台所は千葉市の上乗せ。定温式は壁・はりから 0.4m（ここでは 0.6m で見ている）"
+  },
+  "wind": {
+    "source": {
+      "title": "平成12年建設省告示第1454号 第2。建築研究所 平成16年講習会資料に載る告示の本文（Web アーカイブの写し）で読んだ",
+      "url": "http://web.archive.org/web/20241209002615/https://www.kenken.go.jp/japanese/research/lecture/h16/slide/06-1/ref/No6.htm",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto_regions.md §3.1",
+      "citation": "平成12年建設省告示第1454号 第2"
+    },
+    "v0_mps": 36,
+    "note": "告示の市町村名は平成12年のまま。千葉市は (4) の区域（36 m/s）"
+  },
+  "local_regulations": {
+    "source": {
+      "title": "千葉市建築基準法施行細則 第17条の2（垂直積雪量）",
+      "url": "https://www1.g-reiki.net/chiba/reiki_honbun/g002RG00000607.html",
+      "checked_on": "2026-12-04",
+      "record": "docs/research/kanto/chiba.md §3・§5・docs/lanes/kanto2.md",
+      "citation": "千葉市建築基準法施行細則 第17条の2（垂直積雪量 30cm）"
+    },
+    "snow_depth_m": 0.3
+  }
+}

@@ -93,6 +93,9 @@ json inputsAsJson(const SiteOrdinanceInputs& i) {
   putMm(height, "north_water_mm", i.northWaterMm);
   putMm(height, "north_ground_higher_mm", i.northGroundHigherMm);
   put(height, "minimum_area", i.minimumHeightArea);
+  json area = json::object();
+  put(area, "id", i.area);
+  if (!area.empty()) out["area"] = area;
   if (!flag.empty()) out["flag_lot"] = flag;
   if (!cliff.empty()) out["cliff"] = cliff;
   if (!corner.empty()) out["corner"] = corner;
@@ -118,6 +121,7 @@ SiteOrdinanceInputs inputsOf(const json& j) {
   i.northWaterMm = num(height, "north_water_mm");
   i.northGroundHigherMm = num(height, "north_ground_higher_mm");
   i.minimumHeightArea = text(height, "minimum_area");
+  i.area = text(j.value("area", json::object()), "id");
   i.source = text(j, "source");
   return i;
 }
@@ -400,6 +404,11 @@ std::string chomeText(int n) {
 
 }  // namespace
 
+namespace {
+const RegionSubArea* chosenArea(const RegionSubAreas& parts, const std::string& id);  // docs/lanes/kanto2.md (below)
+PermitCheck subAreaCheck(const Document& document, const Region& region);
+}  // namespace
+
 SiteOrdinanceInputs siteOrdinanceInputs(const Document& document) {
   const auto& site = document.settings().siteBoundary;
   const Object* outline = site ? document.find(site->outline) : nullptr;
@@ -425,11 +434,13 @@ Status setSiteOrdinance(Modeler& modeler, const std::string& patchJson) {
       {"flag_lot", {"is", "length_mm", "width_mm"}},
       {"cliff", {"is", "height_mm", "distance_mm", "side", "measure"}},
       {"corner", {"cut"}},
-      {"height", {"north_water_mm", "north_ground_higher_mm", "minimum_area"}}};
+      {"height", {"north_water_mm", "north_ground_higher_mm", "minimum_area"}},
+      {"area", {"id"}}};  // docs/lanes/kanto2.md
   const auto choice = [](const std::string& key, const std::string& v) {
     if (key == "is" || key == "cut" || key == "minimum_area") return v.empty() || v == "yes" || v == "no";
     if (key == "side") return v.empty() || v == "above" || v == "below";
     if (key == "measure") return v.empty() || v == "retaining_wall" || v == "exempt" || v == "none";
+    if (key == "id") return true;  // checked against the region's parts below
     return false;
   };
   for (const auto& [section, value] : patch.items()) {
@@ -468,6 +479,15 @@ Status setSiteOrdinance(Modeler& modeler, const std::string& patchJson) {
     }
     if (merged.empty()) current.erase(section);
     else current[section] = merged;
+  }
+  // docs/lanes/kanto2.md: a part of the city must be one of the region's.
+  if (const std::string id = text(current.value("area", json::object()), "id"); !id.empty()) {
+    const RegionSubAreas parts = regionSubAreas(regionOf(document));
+    if (!chosenArea(parts, id)) {
+      std::string ids;
+      for (const RegionSubArea& a : parts.areas) ids += (ids.empty() ? "" : " / ") + a.id;
+      return Status::failure("area.id は敷地の地域の区域から選びます（" + (ids.empty() ? std::string("この地域は市の中で分かれない") : ids) + "）");
+    }
   }
   return modeler.setAttribute({site->outline}, kAttribute, current.empty() ? std::string() : current.dump());
 }
@@ -594,7 +614,11 @@ PermitCheck fireAreaCheck(const Document& document) {
   details += "計画概要の防火地域　" + zoneText;
   if (law22.is_object()) {
     details += "\n法22条区域（" + lawOf(law22.value("source", json())) + "）：" + text(law22, "text") + "。";
-    if (text(law22, "rule") == "outside_fire_districts") {
+    if (text(law22, "rule") == "figure") {  // docs/lanes/kanto2.md (相模原市): the area is on a figure only
+      details += "\n→ 区域は図で示されていて、地名地番からは決められません。" + text(law22, "where") +
+                 "で確かめ、計画概要の「防火地域」に入れます（法22条区域なら「指定なし（法22条区域）」）。";
+      worse(zone.empty() ? "未入力" : "要確認");
+    } else if (text(law22, "rule") == "outside_fire_districts") {
       if (zone.empty()) {
         details += "\n→ 防火地域・準防火地域でなければ法22条区域です。計画概要の「防火地域」を都市計画図で確かめて入れます。";
         worse("未入力");
@@ -659,6 +683,7 @@ std::vector<PermitCheck> siteOrdinanceChecks(const Document& document) {
       out.push_back(cornerCheck(document, in, *region, bo));
     }
   }
+  if (region && !regionSubAreas(region).areas.empty()) out.push_back(subAreaCheck(document, *region));  // docs/lanes/kanto2.md
   out.push_back(fireAreaCheck(document));
   return out;
 }
@@ -813,6 +838,82 @@ void addMinimumHeightCheck(const Document& document, std::vector<PermitCheck>& o
   out.push_back({kMinimumHeightItem, ok ? "参考値内" : "要確認", details, {}, !ok});
 }
 
+RegionSubAreas regionSubAreas(const Region* region) {
+  RegionSubAreas out;
+  const json j = rawOf(region, "sub_areas");
+  if (!j.is_object()) return out;
+  out.label = text(j, "label");
+  out.question = text(j, "question");
+  out.note = text(j, "note");
+  out.sourceText = lawOf(j.value("source", json()));
+  const json areas = j.value("areas", json::array());  // kept: a temporary's member dangles
+  for (const auto& a : areas)
+    out.areas.push_back({text(a, "id"), text(a, "name"), num(a, "wind_v0_mps"), num(a, "snow_depth_m")});
+  return out;
+}
+
+namespace {
+const RegionSubArea* chosenArea(const RegionSubAreas& parts, const std::string& id) {
+  for (const RegionSubArea& a : parts.areas)
+    if (a.id == id) return &a;
+  return nullptr;
+}
+}  // namespace
+
+SiteWind siteWind(const Document& document) {
+  SiteWind out;
+  const Region* region = regionOf(document);
+  if (!region) {
+    out.missing = "この敷地の市町村の基準風速 V0（平成12年建設省告示第1454号 第2）が地域のデータに無く";
+    return out;
+  }
+  const std::string law = region->wind.source.citation.empty() ? std::string("告示1454号 第2") : region->wind.source.citation;
+  const RegionSubAreas parts = regionSubAreas(region);
+  bool split = false;
+  for (const RegionSubArea& a : parts.areas) split = split || a.windV0 > 0;
+  if (split) {
+    const RegionSubArea* part = chosenArea(parts, siteOrdinanceInputs(document).area);
+    if (!part || !(part->windV0 > 0)) {
+      out.missing = region->name + "の基準風速 V0 は市の中で分かれ（" + parts.label + "）、敷地の区域がまだ選ばれていない（敷地 › 敷地の条例の条件…の「市の中の区域」）ので";
+      return out;
+    }
+    out.v0 = part->windV0;
+    out.basis = region->name + "（" + part->name + "）　" + law;
+    out.part = part->name;
+    return out;
+  }
+  if (!(region->wind.v0Mps > 0)) {
+    out.missing = region->name + "の基準風速 V0（平成12年建設省告示第1454号 第2）が地域のデータに無く";
+    return out;
+  }
+  out.v0 = region->wind.v0Mps;
+  out.basis = region->name + "　" + law;
+  return out;
+}
+
+namespace {
+PermitCheck subAreaCheck(const Document& document, const Region& region) {
+  const RegionSubAreas parts = regionSubAreas(&region);
+  std::string choices;
+  for (const RegionSubArea& a : parts.areas) {
+    choices += "\n・" + a.name + "：";
+    std::string values;
+    if (a.windV0 > 0) values += "基準風速 V0 " + plain(a.windV0) + " m/s";
+    if (a.snowDepthM > 0) values += std::string(values.empty() ? "" : "・") + "垂直積雪量 " + plain(a.snowDepthM * 100) + " cm";
+    choices += values.empty() ? std::string("市の値") : values;
+  }
+  const std::string head = region.fullName + "は、" + parts.label + "で値が分かれます（" + parts.sourceText + "）。";
+  const RegionSubArea* part = chosenArea(parts, siteOrdinanceInputs(document).area);
+  if (!part)
+    return {kSubAreaItem, "未入力",
+            head + "\n" + parts.question + choices + (parts.note.empty() ? std::string() : "\n" + parts.note) +
+                "\n入力：敷地 › 敷地の条例の条件…の「市の中の区域」（AI は set_site_ordinance の area）",
+            {}, true};
+  return {kSubAreaItem, "入力済み",
+          "敷地の区域：" + part->name + "（入力）\n" + head + choices + (parts.note.empty() ? std::string() : "\n" + parts.note), {}, false};
+}
+}  // namespace
+
 std::string siteOrdinanceJson(const Document& document) {
   json out = json::object();
   const Region* region = regionOf(document);
@@ -837,6 +938,14 @@ std::string siteOrdinanceJson(const Document& document) {
   const AddressChome where = addressChome(projectOutline(document).count("address") ? projectOutline(document).at("address") : std::string());
   out["address_chome"] = {{"town", where.town}, {"chome", where.chome}};
   out["height_relief"] = heightDistrictReliefText(document);
+  // docs/lanes/kanto2.md: the city's parts and the site's 基準風速.
+  json parts = json::array();
+  for (const RegionSubArea& a : regionSubAreas(region).areas)
+    parts.push_back({{"id", a.id}, {"name", a.name}, {"wind_v0_mps", a.windV0 > 0 ? json(a.windV0) : json(nullptr)},
+                     {"snow_depth_m", a.snowDepthM > 0 ? json(a.snowDepthM) : json(nullptr)}});
+  out["areas"] = parts;
+  const SiteWind wind = siteWind(document);
+  out["wind"] = {{"v0_mps", wind.v0 > 0 ? json(wind.v0) : json(nullptr)}, {"basis", wind.basis}, {"missing", wind.missing}};
   return out.dump();
 }
 
