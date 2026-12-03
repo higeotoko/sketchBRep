@@ -57,10 +57,19 @@ std::string lawOf(const json& source) {
   return c.empty() ? text(source, "title") : c;
 }
 // The building ordinance's name as the rows say it, with the layer it came from when that is not the region itself.
-std::string ordinanceName(const Region& region, const json& bo) {
+// 「東京都建築安全条例 第3条（令和7年4月1日施行の版、例規集 2026-10-15 内容現在。東京都の層）」: the article right after
+// the name, the edition and the layer after it.
+std::string ordinanceName(const Region& region, const json& bo, const std::string& article = {}) {
   const json src = bo.contains("text_source") ? bo.at("text_source") : bo.value("source", json());
   const std::string layer = region.layerOf("building_ordinance");
-  return lawOf(src) + (layer.empty() || layer == region.name ? std::string() : "（" + layer + "の層）");
+  const std::string full = lawOf(src), open = "（";
+  const auto at = full.find(open);
+  std::string name = at == std::string::npos ? full : full.substr(0, at);
+  std::string edition = at == std::string::npos ? std::string() : full.substr(at + open.size());
+  if (const std::string close = "）"; edition.size() >= close.size() && edition.compare(edition.size() - close.size(), close.size(), close) == 0)
+    edition.erase(edition.size() - close.size());
+  if (!layer.empty() && layer != region.name) edition += (edition.empty() ? "" : "。") + layer + "の層";
+  return name + (article.empty() ? std::string() : " " + article) + (edition.empty() ? std::string() : "（" + edition + "）");
 }
 
 json inputsAsJson(const SiteOrdinanceInputs& i) {
@@ -183,7 +192,7 @@ PermitCheck flagLotCheck(const Document& document, const SiteOrdinanceInputs& in
   const json flag = bo.value("flag_lot", json());
   if (!flag.is_object())
     return {kFlagLotItem, "未確認", region.fullName + "の路地状敷地の決まり（幅員の上乗せ）は、地域のデータにまだありません。", {}, false};
-  const std::string law = ordinanceName(region, bo) + " " + text(flag, "article");
+  const std::string law = ordinanceName(region, bo, text(flag, "article"));
   std::string details = "決まり（" + law + "）：路地状部分（道路に通じる細い通路の部分）の" + flagRowsText(flag.value("rows", json::array())) + "。";
   const json large = flag.value("large_non_fire", json());
   if (large.is_object())
@@ -231,7 +240,7 @@ PermitCheck cliffCheck(const SiteOrdinanceInputs& in, const Region& region, cons
     return {kCliffItem, "未確認", region.fullName + "のがけの決まり（擁壁の要る範囲）は、地域のデータにまだありません。", {}, false};
   const json words = bo.value("cliff_text", json::object());
   const double over = num(cliff, "height_over_m") * 1000, factor = num(cliff, "distance_factor");
-  const std::string law = ordinanceName(region, bo) + " " + text(cliff, "article");
+  const std::string law = ordinanceName(region, bo, text(cliff, "article"));
   std::string details = "決まり（" + law + "）：" +
                         (text(words, "rule").empty() ? "高さ " + metres(over) + " を超えるがけの下端から、がけの高さの " + plain(factor) +
                                                            " 倍以内に建てる時は擁壁などを設ける"
@@ -276,7 +285,7 @@ PermitCheck cornerCheck(const Document& document, const SiteOrdinanceInputs& in,
   if (corner.value("none", false))
     return {kCornerItem, "対象外", region.fullName + "：" + text(corner, "note") + "（" + ordinanceName(region, bo) + "）。", {}, false};
   const json words = bo.value("corner_text", json::object());
-  const std::string law = ordinanceName(region, bo) + " " + text(corner, "article");
+  const std::string law = ordinanceName(region, bo, text(corner, "article"));
   std::string details = "決まり（" + law + "）：" + text(words, "rule") + "。";
   if (!document.settings().siteBoundary)
     return {kCornerItem, "敷地境界待ち", "敷地境界と道路を登録すると、道路の交わる角を探します。\n" + details, {}, false};
