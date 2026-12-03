@@ -151,6 +151,26 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   heightForm->addRow(heightResult);
   layout->addWidget(heightGroup);
 
+  // docs/lanes/kanto2.md: the part of the city (相模原市・さいたま市: V0 and 垂直積雪量 by the former towns / cities).
+  const doc::RegionSubAreas parts = doc::regionSubAreas(choice.region);
+  auto* areaGroup = new QGroupBox(parts.areas.empty() ? tr("市の中の区域") : tr("市の中の区域（%1）").arg(q(parts.label)), page);
+  areaGroup->setObjectName(QStringLiteral("siteOrdinanceAreaGroup"));
+  auto* areaForm = new QFormLayout(areaGroup);
+  auto* area = new QComboBox(areaGroup);
+  area->setObjectName(QStringLiteral("siteOrdinanceArea"));
+  area->addItem(tr("未入力"), QString());
+  for (const auto& a : parts.areas) area->addItem(q(a.name), q(a.id));
+  auto* areaResult = resultLabel(areaGroup, "siteOrdinanceAreaResult");
+  if (!parts.question.empty()) {
+    auto* question = new QLabel(q(parts.question), areaGroup);
+    question->setWordWrap(true);
+    areaForm->addRow(question);
+  }
+  areaForm->addRow(tr("敷地の区域"), area);
+  areaForm->addRow(areaResult);
+  areaGroup->setVisible(!parts.areas.empty());  // only where the city's values differ by its parts
+  layout->addWidget(areaGroup);
+
   auto* sourceForm = new QFormLayout;
   auto* source = new QLineEdit(page);
   source->setObjectName(QStringLiteral("siteOrdinanceSource"));
@@ -196,6 +216,9 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
     if (heightText.isEmpty())
       heightText = tr("この敷地の高度地区（高さ制限の条件）には、地域のデータに緩和・最低限度がありません。");
     heightResult->setText(heightText);
+    select(area, in.area);
+    for (const auto& c : doc::siteOrdinanceChecks(document))
+      if (c.item == doc::kSubAreaItem) areaResult->setText(rowText(c));
     loading = false;
   };
   const auto apply = [&](const nlohmann::json& patch) {
@@ -217,6 +240,7 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   connect(water, &QDoubleSpinBox::valueChanged, &dialog, [&] { apply({{"height", {{"north_water_mm", mm(water)}}}}); });
   connect(higher, &QDoubleSpinBox::valueChanged, &dialog, [&] { apply({{"height", {{"north_ground_higher_mm", mm(higher)}}}}); });
   connect(minimum, &QComboBox::currentIndexChanged, &dialog, [&] { apply({{"height", {{"minimum_area", data(minimum)}}}}); });
+  connect(area, &QComboBox::currentIndexChanged, &dialog, [&] { apply({{"area", {{"id", data(area)}}}}); });
   connect(source, &QLineEdit::editingFinished, &dialog, [&] { apply({{"source", source->text().trimmed().toStdString()}}); });
   refresh();
 
@@ -224,6 +248,7 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   QWidget* focus = part == QLatin1String("cliff")    ? static_cast<QWidget*>(cliff)
                    : part == QLatin1String("corner") ? static_cast<QWidget*>(cornerCut)
                    : part == QLatin1String("height") ? static_cast<QWidget*>(water)
+                   : part == QLatin1String("area")   ? static_cast<QWidget*>(area)
                                                      : static_cast<QWidget*>(flag);
   QTimer::singleShot(0, &dialog, [scroll, focus] {
     scroll->ensureWidgetVisible(focus);

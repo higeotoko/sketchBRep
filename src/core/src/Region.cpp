@@ -127,6 +127,7 @@ Region parse(const json& j) {
       r.completionFeesAfterInterim = table(c.value("after_interim", json::array()));
       r.completionNote = c.value("note", std::string());
       r.completionEnergyDetachedAdd = c.value("energy_detached_add", 0);
+      r.completionEnergyDetachedBrackets = table(c.value("energy_detached_add_brackets", json::array()));  // docs/lanes/kanto2.md
       r.completionEnergyNote = c.value("energy_note", std::string());
     }
     if (f.contains("energy_review")) {  // docs/400

@@ -6336,16 +6336,21 @@ TEST_F(Schedules, RegionOfTheSiteFromTheAddress) {
 // docs/389: the height districts' names, the fire spread handling and the intake forms come from the region data,
 // the same as the code had them.
 TEST_F(Schedules, RegionDataNamesAndSources) {
-  // docs/lanes/region-layers.md: every site region's districts, by the regions' ids (世田谷区 jp-13112 first).
+  // docs/lanes/region-layers.md: every site region's districts, by the regions' ids. docs/lanes/kanto2.md: さいたま市
+  // (jp-11100, 2) and 千葉市 (jp-12100, 4) first, then 世田谷区, 横浜市, 川崎市 (相模原市 has none in the data).
   const auto& choices = sbr::doc::heightDistrictChoices();
-  ASSERT_EQ(choices.size(), 28u);  // docs/lanes/kanto1.md: 川崎市の 4 種（jp-14130、横浜市の後）
-  EXPECT_EQ(choices.front(), (std::pair<std::string, std::string>{"setagaya_1", "世田谷区 第1種高度地区"}));
-  EXPECT_EQ(choices[15], (std::pair<std::string, std::string>{"yokohama_1", "横浜市 第1種高度地区"}));
-  EXPECT_EQ(choices[21], (std::pair<std::string, std::string>{"yokohama_7", "横浜市 第7種高度地区"}));
-  EXPECT_EQ(choices[22], (std::pair<std::string, std::string>{"kawasaki_1", "川崎市 第1種高度地区"}));
-  EXPECT_EQ(choices[26].first, "none");
-  EXPECT_EQ(choices[27].first, "other");
-  EXPECT_EQ(sbr::doc::heightDistrictsKnown(), "世田谷区の第1種〜45m第3種高度地区・横浜市の第1種〜第7種高度地区・川崎市の第1種〜第4種高度地区");
+  ASSERT_EQ(choices.size(), 34u);
+  EXPECT_EQ(choices.front(), (std::pair<std::string, std::string>{"saitama_15m", "さいたま市 高度地区（15m地区）"}));
+  EXPECT_EQ(choices[2], (std::pair<std::string, std::string>{"chiba_20m_1", "千葉市 第一種高度地区（20m）"}));
+  EXPECT_EQ(choices[6], (std::pair<std::string, std::string>{"setagaya_1", "世田谷区 第1種高度地区"}));
+  EXPECT_EQ(choices[21], (std::pair<std::string, std::string>{"yokohama_1", "横浜市 第1種高度地区"}));
+  EXPECT_EQ(choices[27], (std::pair<std::string, std::string>{"yokohama_7", "横浜市 第7種高度地区"}));
+  EXPECT_EQ(choices[28], (std::pair<std::string, std::string>{"kawasaki_1", "川崎市 第1種高度地区"}));
+  EXPECT_EQ(choices[32].first, "none");
+  EXPECT_EQ(choices[33].first, "other");
+  EXPECT_EQ(sbr::doc::heightDistrictsKnown(),
+            "さいたま市の高度地区（15m地区）〜高度地区（20m地区）・千葉市の第一種高度地区（20m）〜第二種高度地区（31m）・"
+            "世田谷区の第1種〜45m第3種高度地区・横浜市の第1種〜第7種高度地区・川崎市の第1種〜第4種高度地区");
   const sbr::doc::Region* yokohama = sbr::doc::regionById("jp-14100");
   ASSERT_NE(yokohama, nullptr);
   EXPECT_EQ(yokohama->fireSpreadSource.url,
@@ -6396,7 +6401,8 @@ TEST_F(Schedules, RegionChoiceRowAndFee) {
   };
   EXPECT_EQ(row().state, "地域データ無し（未確認）");
   EXPECT_TRUE(row().attention);
-  EXPECT_NE(row().details.find("データのある地域：東京都世田谷区・神奈川県横浜市"), std::string::npos) << row().details;
+  EXPECT_NE(row().details.find("データのある地域：埼玉県さいたま市・千葉県千葉市・東京都世田谷区・神奈川県横浜市"), std::string::npos)
+      << row().details;
   // The outline row stays the last (the panel reads it).
   EXPECT_EQ(sbr::doc::permitSiteChecks(modeler.document()).back().item, "計画概要の項目");
   ok("set_project_outline", {{"items", {{"address", "神奈川県横浜市架空区1-2-3"}}}});
@@ -6417,10 +6423,13 @@ TEST_F(Schedules, RegionChoiceRowAndFee) {
   EXPECT_FALSE(call("set_project_outline", {{"items", {{"region", "jp-99999"}}}}).value("ok", true));
   // The choices: every site region (by id, with its prefecture), then none; not the layers (東京都, 東京消防庁).
   const auto choices = sbr::doc::regionOutlineChoices();
-  ASSERT_EQ(choices.size(), 4u);  // docs/lanes/kanto1.md: 川崎市
-  EXPECT_EQ(choices[0], (std::pair<std::string, std::string>{"jp-13112", "東京都世田谷区"}));
-  EXPECT_EQ(choices[1], (std::pair<std::string, std::string>{"jp-14100", "神奈川県横浜市"}));
-  EXPECT_EQ(choices[2], (std::pair<std::string, std::string>{"jp-14130", "神奈川県川崎市"}));
+  ASSERT_EQ(choices.size(), 7u);  // docs/lanes/kanto1.md・kanto2.md: 川崎市・さいたま市・千葉市・相模原市
+  EXPECT_EQ(choices[0], (std::pair<std::string, std::string>{"jp-11100", "埼玉県さいたま市"}));
+  EXPECT_EQ(choices[1], (std::pair<std::string, std::string>{"jp-12100", "千葉県千葉市"}));
+  EXPECT_EQ(choices[2], (std::pair<std::string, std::string>{"jp-13112", "東京都世田谷区"}));
+  EXPECT_EQ(choices[3], (std::pair<std::string, std::string>{"jp-14100", "神奈川県横浜市"}));
+  EXPECT_EQ(choices[4], (std::pair<std::string, std::string>{"jp-14130", "神奈川県川崎市"}));
+  EXPECT_EQ(choices[5], (std::pair<std::string, std::string>{"jp-14150", "神奈川県相模原市"}));
   EXPECT_EQ(choices.back().first, "none");
   EXPECT_FALSE(call("set_project_outline", {{"items", {{"region", "jp-13"}}}}).value("ok", true));
 }

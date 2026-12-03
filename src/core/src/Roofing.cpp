@@ -6,6 +6,7 @@
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Region.h"
+#include "sbr/doc/RegionOrdinances.h"  // docs/lanes/kanto2.md
 #include "sbr/doc/RoofLayers.h"
 
 namespace sbr::doc {
@@ -78,20 +79,23 @@ TileFastening tileFastening(const Document& document, const Object& roof) {
   };
   const std::string shape = attr("tile_shape"), nails = attr("tile_nails");
   const Region* region = regionOf(document);
-  out.v0 = region ? region->wind.v0Mps : 0.0;
+  const SiteWind wind = siteWind(document);  // docs/lanes/kanto2.md: the part of the city where V0 differs
+  out.v0 = wind.v0;
   const std::string basis = "（告示109号 第1 第3号ニ）";
   char v[32];
   std::snprintf(v, sizeof v, "%.0f", out.v0);
   const std::string v0 = std::string("V0＝") + v + " m/s";
   if (out.v0 <= 0) {
     out.state = "要確認";
-    out.text = (region ? region->name : std::string("この敷地の市町村")) +
-               "の基準風速 V0（平成12年建設省告示第1454号 第2）が地域のデータに無く、平部の桟瓦をフックなどで組み合わせるかを決めて"
+    out.text = (wind.missing.empty() ? (region ? region->name : std::string("この敷地の市町村")) +
+                                           "の基準風速 V0（平成12年建設省告示第1454号 第2）が地域のデータに無く"
+                                     : wind.missing) +
+               "、平部の桟瓦をフックなどで組み合わせるかを決めて"
                "いません（V0 が 38 m/s 以上、又は 32 m/s 以上で F 形の桟瓦を 2 本以上のくぎ等で緊結しない時に要る）。";
     out.line = "平部：桟瓦をくぎ等で緊結。V0 未確認（組み合わせの要否は未確認）" + basis;
     return out;
   }
-  const std::string where = (region ? region->name + "　" : std::string()) + v0 + "（" +
+  const std::string where = (region ? region->name + (wind.part.empty() ? std::string() : "（" + wind.part + "）") + "　" : std::string()) + v0 + "（" +
                             (region && !region->wind.source.citation.empty() ? region->wind.source.citation : std::string("告示1454号 第2")) + "）";
   if (out.v0 >= 38.0 - 1e-9) {
     out.state = "要確認";

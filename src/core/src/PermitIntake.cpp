@@ -244,11 +244,16 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
                               fee.area, &line.bracket);
         fee.inspections.push_back(line);
       }
-      if (region->completionEnergyDetachedAdd > 0) {
+      if (region->completionEnergyDetachedAdd > 0 || !region->completionEnergyDetachedBrackets.empty()) {
         const bool detached = contains(value("main_use"), "一戸建");
         const bool reviewed = value("energy_plan") == "submitted";
         IntakeFee::Line line{"完了検査の加算（省エネ適合判定を受けた一戸建ての住宅）", "", region->completionEnergyNote,
-                             detached && reviewed ? region->completionEnergyDetachedAdd : 0, detached && reviewed};
+                             0, detached && reviewed};
+        // docs/lanes/kanto2.md: by the area's bracket where the ordinance gives one (さいたま市), else the one sum.
+        if (line.applies)
+          line.fee = region->completionEnergyDetachedBrackets.empty()
+                         ? region->completionEnergyDetachedAdd
+                         : bracketFee(region->completionEnergyDetachedBrackets, fee.area, &line.bracket);
         if (!line.applies)
           line.basis = !detached ? "主要用途が一戸建ての住宅でない" : "計画概要の省エネ計画の提出が「提出済」でない（省エネ適判を受けない）";
         fee.inspections.push_back(line);
