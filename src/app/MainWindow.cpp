@@ -1,4 +1,5 @@
 #include "TakeOffDialog.h"
+#include "EnergyWebClient.h"  // docs/lanes/energy4.md
 #include "WallQuantityDialog.h"
 #include "WallBaysDialog.h"
 #include "FoundationSupportsDialog.h"
@@ -1562,6 +1563,9 @@ void MainWindow::buildMenus() {
   // docs/lanes/energy1.md (A3-2 段1): the envelope's input table (the values for the national web programs).
   site->addAction(tr("外皮の入力表..."), this, [this] { showScheduleTab(17); })
       ->setObjectName(QStringLiteral("envelopeTableAction"));
+  // docs/lanes/energy4.md (A3-2 段3): the national web program (send to its API after a yes, or write the XML).
+  site->addAction(tr("省エネの Web プログラムで計算（送る・XML）..."), this, &MainWindow::showEnergyWebDialog)
+      ->setObjectName(QStringLiteral("energyWebAction"));
   // docs/233: where the vicinity map is centred (国土地理院 tiles when the drawing set is written).
   site->addAction(tr("付近見取図の位置..."), this, &MainWindow::showVicinityMapDialog)
       ->setObjectName(QStringLiteral("vicinityMapAction"));
@@ -3129,6 +3133,7 @@ void MainWindow::buildAiBridge() {
         {"vicinity_map", [this] { showVicinityMapDialog(); }},
         {"equipment", [this] { showEquipmentDialog(); }},
         {"energy_documents", [this] { showEnergyDocumentReview(); }},  // docs/lanes/energy3.md
+        {"energy_web", [this] { showEnergyWebDialog(); }},  // docs/lanes/energy4.md
         {"insulation", [this] { showInsulationDialog(); }},
         {"schedules", [this] { showSchedulesDialog(); }},
         {"rooms", [this] { showRoomsDialog(); }},
@@ -3642,6 +3647,52 @@ void MainWindow::buildAiBridge() {
     json r = {{"state", proposal_->state}};
     if (!proposal_->error.empty()) r["error"] = proposal_->error;
     return r.dump();
+  };
+
+  // docs/lanes/energy4.md (A3-2 段3): the AI sends only with 'confirm': true (the person's yes, asked by the AI after
+  // showing what goes where); without it the answer is that preview and nothing goes out.
+  handlers["send_envelope_xml"] = [this](const std::string& args) {
+    const json a = args.empty() ? json::object() : json::parse(args);
+    if (!a.value("confirm", false)) {
+      const json info = json::parse(doc::energyWebJson(modeler_.document(), true));
+      return json{{"sent", false},
+                  {"message", "Nothing was sent: show the person what goes where (url, rows, values, the credit) and send "
+                              "with 'confirm': true only after they say yes."},
+                  {"url", energyWebUrl().toStdString()},
+                  {"can_send", info.at("can_send")},
+                  {"rows", info.at("rows")},
+                  {"missing", info.at("missing")},
+                  {"what_is_sent", info.at("what_is_sent")},
+                  {"credit", info.at("credit")},
+                  {"xml", info.at("xml")}}
+          .dump();
+    }
+    const EnergyWebSend done = sendEnvelopeXmlNow();
+    if (!done.result.ok || !done.message.empty()) throw std::runtime_error(done.message);
+    const json info = json::parse(doc::energyWebJson(modeler_.document(), false));
+    return json{{"sent", true},
+                {"url", done.url},
+                {"ua", done.result.ua ? json(*done.result.ua) : json(nullptr)},
+                {"ua_standard", done.result.uaStandard ? json(*done.result.uaStandard) : json(nullptr)},
+                {"eta_ac", done.result.etaAC ? json(*done.result.etaAC) : json(nullptr)},
+                {"eta_ac_standard", done.result.etaACStandard ? json(*done.result.etaACStandard) : json(nullptr)},
+                {"eta_ah", done.result.etaAH ? json(*done.result.etaAH) : json(nullptr)},
+                {"total_area_m2", done.result.totalArea ? json(*done.result.totalArea) : json(nullptr)},
+                {"parts", [&] {
+                   // the program's U (Ψ) per part beside the reference calculation's (matched by the row's Name)
+                   json parts = json::array();
+                   for (const auto& c : doc::compareEnergyWebParts(modeler_.document(), done.result)) {
+                     const auto num = [](const std::optional<double>& v) { return v ? json(*v) : json(nullptr); };
+                     parts.push_back({{"name", c.name}, {"input_row", c.matched ? json(c.inputRow) : json(nullptr)},
+                                      {"web_u", num(c.webU)}, {"web_psi", num(c.webPsi)}, {"ref_u", num(c.refU)},
+                                      {"ref_psi", num(c.refPsi)}});
+                   }
+                   return parts;
+                 }()},
+                {"last_result", info.at("last_result")},
+                {"reference", info.at("reference")},
+                {"credit", doc::energyWebCredit()}}
+        .dump();
   };
 
   std::vector<Extension> ext = api::CommandApi::appCommandSpecs();
@@ -6766,12 +6817,26 @@ void MainWindow::showSchedulesDialog() {
       bold.setBold(true);
       summary->setFont(bold);
       box->insertWidget(0, summary);
+      // docs/lanes/energy4.md (A3-2 段3): the two ways to the national web program, next to the values they are about.
+      auto* ways = new QHBoxLayout;
       if (which == 17) {
         auto* go = new QPushButton(tr("熱の逃げの大きい順を見る（外皮の参考計算）"));
         go->setObjectName(QStringLiteral("envelopePerformanceOpen"));
         connect(go, &QPushButton::clicked, tabs, [tabs] { tabs->setCurrentIndex(19); });
-        box->insertWidget(1, go, 0, Qt::AlignLeft);
+        ways->addWidget(go);
       }
+      auto* web = new QPushButton(tr("Web プログラムで計算する（送る）…"));
+      web->setObjectName(which == 17 ? QStringLiteral("envelopeWebOpen17") : QStringLiteral("envelopeWebOpen19"));
+      web->setToolTip(tr("国の Web プログラム（外皮性能の計算プログラム）の API へ送って、正式な値（UA・ηAC）を受け取ります。送る前に、送る値と送り先を見せます"));
+      connect(web, &QPushButton::clicked, &dialog, [this] { showEnergyWebDialog(); });
+      auto* xml = new QPushButton(tr("XML を書き出す…"));
+      xml->setObjectName(which == 17 ? QStringLiteral("envelopeXmlExport17") : QStringLiteral("envelopeXmlExport19"));
+      xml->setToolTip(tr("同じ値を外皮の XML（Ver.3.11.0）としてファイルに保存します（送りません）"));
+      connect(xml, &QPushButton::clicked, &dialog, [this, &dialog] { writeEnvelopeXml(&dialog); });
+      ways->addWidget(web);
+      ways->addWidget(xml);
+      ways->addStretch(1);
+      box->insertLayout(1, ways);
     }
     if (which == 17 || which == 18 || which == 19) {
       // docs/lanes/energy1.md: a row selects its part (an opening: its wall; a room); double-click or the button below
@@ -8467,6 +8532,7 @@ void MainWindow::showPermitWorkflow() {
       case Action::VentilationCalc: showVentilationCalcDialog(target.toStdString()); break;  // A2-6 (docs/lanes/vent3.md)
       case Action::EnvelopeTable: showScheduleTab(target.toInt()); refreshPanels(); break;  // docs/lanes/energy1.md
       case Action::EnergyDocuments: showEnergyDocumentReview(); refreshPanels(); break;  // docs/lanes/energy3.md
+      case Action::EnergyWeb: showEnergyWebDialog(); refreshPanels(); break;  // docs/lanes/energy4.md
       case Action::GoToStage: break;  // docs/371: the panel shows the stage itself
       case Action::Preview: trigger("showSitePlanAction"); break;
       case Action::Rooms: showRoomsDialog(); break;

@@ -15,6 +15,7 @@
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
 #include "sbr/doc/EnergyDocuments.h"  // docs/lanes/energy3.md
+#include "sbr/doc/EnergyWeb.h"  // docs/lanes/energy4.md
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/ArchitectCheck.h"
 #include "sbr/doc/FireSpread.h"
@@ -2172,6 +2173,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
   }
   for (PermitCheck& c : envelopeInputChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy1.md
   for (PermitCheck& c : envelopePerformanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy2b.md
+  for (PermitCheck& c : energyWebChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy4.md
   for (PermitCheck& c : energyDocumentChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy3.md
   out.push_back({"まだ確かめていない事", "未評価",
                  "仕様基準の値（地域ごとの断熱材の熱抵抗・開口部の熱貫流率など）との比較、外皮の性能・一次エネルギー消費量の計算、"
@@ -4674,6 +4676,10 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
        {{"submitted", "申請済"}, {"not_yet", "未申請"}, {"not_required", "申請不要"}}},
       {"energy_plan", "建築物エネルギー消費性能確保計画の提出", "（第二面 8）",
        {{"submitted", "提出済"}, {"not_yet", "未提出"}, {"not_required", "提出不要"}}},
+      // docs/lanes/energy4.md (A3-2 段3): the national web program's result (filled when it is sent from the app; may be
+      // corrected by hand) and where the official calculation sheet is (a person's word: the program's PDF, 適判用 PDF).
+      {"energy_web_result", "省エネ計算の結果（外皮・Web プログラム）", "Web プログラムに送った時に入ります（UA・ηAC・ηAH・版・日時）", {}, true},
+      {"energy_report", "省エネ計算書（PDF）の在りか", "Web プログラムの結果 PDF・適判用 PDF の場所や整理番号（人が入れる）", {}, true},
       // A5-3 (docs/lanes/intake.md): 第四面 11 イ (the form's text, second.txt 0340); the fee worksheet's ② (ルート２).
       {"review_exception", "審査の特例の適用（法第6条の3第1項ただし書等）", "（第四面 11 イ。横浜市の受付書式の「ルート２」）",
        {{"yes", "有"}, {"no", "無"}}, true},
@@ -6473,6 +6479,9 @@ draw::Table scheduleTable(const Document& document, int which) {
     }
     item("structural_review", "構造計算適合性判定の申請", source);                  // docs/232
     item("energy_plan", "建築物エネルギー消費性能確保計画の提出", source);       // docs/232
+    // docs/lanes/energy4.md: only when given (the national web program's result, where the calculation sheet is)
+    if (given.count("energy_web_result")) item("energy_web_result", "省エネ計算の結果（外皮）", "国の Web プログラム（API）の結果");
+    if (given.count("energy_report")) item("energy_report", "省エネ計算書（PDF）の在りか", source);
     item("address", "地名地番", source);
     item("residence", "住居表示", source);
     item("city_planning", "都市計画区域等", source + "。法の区域の確認は申請先で");

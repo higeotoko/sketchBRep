@@ -288,6 +288,9 @@ class Modeler {
   // docs/214: items of the project outline (keys of doc::projectOutlineFields(); "" takes one
   // away; others stay). One line each; a field with choices takes one of its values. One undo step.
   Status setProjectOutline(const std::map<std::string, std::string>& items);
+  // docs/lanes/energy4.md: the national web program's answer kept in the project outline: `record` (a JSON object, key
+  // energy_web, not a field of its own) and its one line (field energy_web_result), in one undo step.
+  Status setEnergyWebRecord(const std::string& recordJson, const std::string& line);
   // docs/224: the building's equipment for the energy documents, as given (the whole list replaced;
   // empty: none). `kind`: heating_cooling (暖冷房), ventilation (換気), hot_water (給湯), lighting
   // (照明), solar (太陽光発電), other; name (required), model, value (性能値 as written in the

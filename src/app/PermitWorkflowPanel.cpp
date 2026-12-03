@@ -635,6 +635,11 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
                        translated("適用ルート・地域を入力"), Action::EnergyRoute, c.attention});
       continue;
     }
+    if (stage == 9 && c.item == "国の Web プログラム（外皮）") {  // docs/lanes/energy4.md
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("Web プログラムで計算する…"), Action::EnergyWeb, c.attention});
+      continue;
+    }
     if (stage == 9 && c.item == "省エネ適判の図書（規則第3条）") {  // docs/lanes/energy3.md
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("照合を開く"), Action::EnergyDocuments, c.attention});

@@ -14,6 +14,10 @@
 #include <functional>
 #include <nlohmann/json.hpp>
 #include "MainWindow.h"
+#include "EnergyWebClient.h"  // docs/lanes/energy4.md
+#include "sbr/doc/EnergyWeb.h"
+#include "sbr/doc/Schedules.h"
+#include <QMessageBox>
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/EnvelopePerformance.h"
@@ -333,6 +337,174 @@ class EnvelopeInputsGui : public QObject {
     });
     action->trigger();
     QTRY_COMPARE(again, QStringLiteral("明示あり"));
+  }
+
+  // docs/lanes/energy4.md (A3-2 段3): the national web program from the input table. The network is replaced by a
+  // stand-in (nothing leaves the PC). Missing inputs: the send button is off. Then: the window shows what goes where and
+  // the credit; 「やめる」 sends nothing; 「送る」 sends once, and the result sits beside the reference calculation and in the
+  // project outline (one undo step).
+  void webProgramFromTheTableAfterAYes() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    const std::string slab = energyHouse(m);
+    int calls = 0;
+    std::string sentTo, sentBody;
+    app::setEnergyWebTransport([&](const std::string& url, const std::string& body) {
+      ++calls;
+      sentTo = url;
+      sentBody = body;
+      return app::EnergyWebReply{200,
+                                 "<CalcResult Region=\"R6\" UA=\"0.52\" UAStandard=\"0.87\" EaterAC=\"0.4\" "
+                                 "EaterACStandard=\"2.8\" EaterAH=\"0.6\" TotalArea=\"181.00\"><Components/></CalcResult>",
+                                 ""};
+    });
+    // the floor's 工法 missing: the way to send is off, the window says why
+    auto* webAction = w.findChild<QAction*>(QStringLiteral("energyWebAction"));
+    QVERIFY(webAction);
+    bool offWhileMissing = false;
+    onModal(QStringLiteral("energyWebDialog"), [&](QDialog* d) {
+      auto* send = d->findChild<QPushButton*>(QStringLiteral("energyWebSend"));
+      auto* missing = d->findChild<QLabel*>(QStringLiteral("energyWebMissing"));
+      offWhileMissing = send && !send->isEnabled() && missing && missing->text().contains(QStringLiteral("工法"));
+      d->reject();
+    });
+    webAction->trigger();
+    QTRY_VERIFY(offWhileMissing);
+    ok(m, "set_envelope_inputs", {{"items", {{{"id", slab}, {"method", "rigid"}}}}});
+
+    auto* tableAction = w.findChild<QAction*>(QStringLiteral("envelopeTableAction"));
+    QVERIFY(tableAction);
+    bool shown = false, stopped = false, resultShown = false, done = false;
+    onModal(QStringLiteral("schedulesDialog"), [&](QDialog* tables) {
+      auto* open = tables->findChild<QPushButton*>(QStringLiteral("envelopeWebOpen17"));
+      if (!open || !tables->findChild<QPushButton*>(QStringLiteral("envelopeXmlExport17"))) return tables->reject();
+      onModal(QStringLiteral("energyWebDialog"), [&](QDialog* d) {
+        auto* summary = d->findChild<QLabel*>(QStringLiteral("energyWebSummary"));
+        auto* where = d->findChild<QLabel*>(QStringLiteral("energyWebWhere"));
+        auto* credit = d->findChild<QLabel*>(QStringLiteral("energyWebCredit"));
+        auto* rows = d->findChild<QTableWidget*>(QStringLiteral("energyWebRows"));
+        auto* send = d->findChild<QPushButton*>(QStringLiteral("energyWebSend"));
+        shown = summary && summary->text().startsWith(QStringLiteral("送れます")) && where &&
+                where->text().contains(QStringLiteral("envelope/1/v3110/eval")) && credit &&
+                credit->text().contains(QStringLiteral("判定プログラムAPI機能を使用しています")) && rows && rows->rowCount() > 4 &&
+                send && send->isEnabled();
+        if (!send) return d->reject();
+        // first 「やめる」: nothing goes out
+        onModal(QStringLiteral("energyWebConfirm"), [&](QDialog* ask) {
+          for (auto* b : ask->findChildren<QPushButton*>())
+            if (b->text() == QStringLiteral("やめる")) b->click();
+          QTimer::singleShot(50, [&, d, send] {
+            stopped = calls == 0;
+            // then 「送る」
+            onModal(QStringLiteral("energyWebConfirm"), [&](QDialog* ask2) {
+              for (auto* b : ask2->findChildren<QPushButton*>())
+                if (b->text() == QStringLiteral("送る")) b->click();
+              QTimer::singleShot(100, [&, d] {
+                auto* result = d->findChild<QTableWidget*>(QStringLiteral("energyWebResult"));
+                auto* note = d->findChild<QLabel*>(QStringLiteral("energyWebResultNote"));
+                resultShown = result && result->item(0, 0) && result->item(0, 0)->text() == QStringLiteral("0.52") &&
+                              result->item(0, 2) && result->item(0, 2)->text() != QStringLiteral("未評価") && note &&
+                              note->text().contains(QStringLiteral("今のモデルの値で送った結果"));
+                d->reject();
+                QTimer::singleShot(50, [&] {
+                  if (auto* t = qobject_cast<QDialog*>(QApplication::activeModalWidget())) t->reject();
+                  done = true;
+                });
+              });
+            }, 200, ask);
+            send->click();
+          });
+        });
+        send->click();
+      }, 200, tables);
+      open->click();
+    });
+    const auto steps = m.history().undoCount();
+    tableAction->trigger();
+    QTRY_VERIFY(done);
+    app::setEnergyWebTransport({});
+    QVERIFY(shown);
+    QVERIFY(stopped);
+    QVERIFY(resultShown);
+    QCOMPARE(calls, 1);
+    QCOMPARE(sentTo, std::string("https://api.lowenergy.mlit.go.jp/envelope/1/v3110/eval"));
+    QVERIFY(sentBody.rfind("<Envelope Version=\"3\" Region=\"6\">", 0) == 0);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    const auto record = doc::energyWebRecord(m.document());
+    QVERIFY(record && record->ua && *record->ua == 0.52);
+    QVERIFY(doc::projectOutline(m.document()).count("energy_web_result"));
+  }
+
+  // No network (the stand-in says so): the person is told in words and offered the XML file; nothing is kept.
+  void noNetworkPointsToTheXmlFile() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    const std::string slab = energyHouse(m);
+    ok(m, "set_envelope_inputs", {{"items", {{{"id", slab}, {"method", "rigid"}}}}});
+    int calls = 0;
+    app::setEnergyWebTransport([&](const std::string&, const std::string&) {
+      ++calls;
+      return app::EnergyWebReply{0, "", "Host api.lowenergy.mlit.go.jp not found"};
+    });
+    auto* webAction = w.findChild<QAction*>(QStringLiteral("energyWebAction"));
+    QVERIFY(webAction);
+    QString words;
+    bool offered = false, done = false;
+    onModal(QStringLiteral("energyWebDialog"), [&](QDialog* d) {
+      auto* send = d->findChild<QPushButton*>(QStringLiteral("energyWebSend"));
+      if (!send) return d->reject();
+      onModal(QStringLiteral("energyWebConfirm"), [&](QDialog* ask) {
+        onModal(QStringLiteral("energyWebError"), [&](QDialog* error) {
+          if (auto* box = qobject_cast<QMessageBox*>(error)) words = box->text();
+          for (auto* b : error->findChildren<QPushButton*>()) {
+            if (b->text() == QStringLiteral("XML を書き出す…")) offered = true;
+          }
+          for (auto* b : error->findChildren<QPushButton*>())
+            if (b->text() == QStringLiteral("閉じる")) b->click();
+          QTimer::singleShot(50, [&, d] {
+            d->reject();
+            done = true;
+          });
+        }, 200, ask);
+        for (auto* b : ask->findChildren<QPushButton*>())
+          if (b->text() == QStringLiteral("送る")) b->click();
+      });
+      send->click();
+    });
+    webAction->trigger();
+    QTRY_VERIFY(done);
+    QCOMPARE(calls, 1);
+    QVERIFY2(words.contains(QStringLiteral("届きませんでした")) && words.contains(QStringLiteral("XML を書き出す")), qPrintable(words));
+    QVERIFY(offered);
+    QVERIFY(!doc::energyWebRecord(m.document()));
+    app::setEnergyWebTransport({});
+  }
+
+ private:
+  static json ok(doc::Modeler& m, const std::string& command, const json& args) {
+    api::CommandApi api{m};
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    if (!r.value("ok", false)) qWarning("%s", r.dump().c_str());
+    return r.value("result", json());
+  }
+  // A box on the performance route (6 地域, north given): walls and a floor with insulation, the floor's 工法 not yet.
+  static std::string energyHouse(doc::Modeler& m) {
+    if (!m.setLevels({{"", "GL", -500}, {"", "1FL", 0}, {"", "2FL", 3000}})) return {};
+    const json walls = ok(m, "create_wall", {{"points", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}, {0, 0}}}, {"thickness", 200}, {"height", 3000}})["ids"];
+    const std::string slab = ok(m, "create_slab", {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"top", 0}, {"thickness", 200}})["id"];
+    ok(m, "set_insulation", {{"ids", walls}, {"material", "高性能グラスウール 16K"}, {"thickness_mm", 105}, {"conductivity", 0.038},
+                             {"placement", "fill"}, {"source", "架空のカタログ"}});
+    ok(m, "set_insulation", {{"ids", {slab}}, {"material", "押出法ポリスチレンフォーム 3種"}, {"thickness_mm", 65}, {"conductivity", 0.028},
+                             {"placement", "fill"}, {"source", "架空のカタログ"}});
+    const std::string outline = ok(m, "create_polygon", {{"points", {{-2000, -2000, 0}, {14000, -2000, 0}, {14000, 10000, 0}, {-2000, 10000, 0}}}})["id"];
+    ok(m, "set_site_boundary", {{"outline", outline}, {"source", "架空の測量図"}});
+    ok(m, "set_energy_route", {{"route", "performance"}, {"region", 6}, {"source", "架空の案内"}});
+    ok(m, "set_site_north", {{"angle", 0}, {"source", "架空の測量図"}});
+    return slab;
   }
 };
 

@@ -32,6 +32,7 @@ class QListWidget;
 namespace sbr::app {
 
 class AiBridge;
+struct EnergyWebSend;  // docs/lanes/energy4.md (EnergyWebClient.h)
 class MaterialsPanel;
 class PropertiesPanel;
 class Viewport;
@@ -99,6 +100,11 @@ class MainWindow : public QMainWindow, public ToolHost {
   // docs/lanes/energy3.md (A3-2 段4): the 省エネ適判's documents (規則第3条) held up against the drawing set; a row's
   // double click opens the screen that takes in what it lacks.
   void showEnergyDocumentReview();
+  // docs/lanes/energy4.md (A3-2 段3): the national web program: what goes where, send it after a yes (the API), or write
+  // the XML file; the last result beside the reference calculation.
+  void showEnergyWebDialog();
+  bool writeEnvelopeXml(QWidget* parent);
+  EnergyWebSend sendEnvelopeXmlNow();  // no question asked here: the caller asked the person (or the AI's 'confirm')
   void showVicinityMapDialog();  // docs/233
   void showInsulationDialog();
   void showOpeningPerformanceDialog(const doc::ObjectId& host, int index);
