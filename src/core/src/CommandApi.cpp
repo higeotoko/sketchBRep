@@ -3,6 +3,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
+#include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
@@ -3738,6 +3739,39 @@ const std::vector<CommandDef>& commands() {
                                    given("fan_unit"), basis));
          return json::object();
        }},
+      {"envelope_inputs",  // docs/lanes/energy1.md (A3-2 段1): 外皮の入力表の読み
+       "A3-2 段1: the envelope's input table for the national web programs (外皮性能・一次エネ), read from the model; "
+       "nothing is worked out (no UA / ηAC) and nothing is sent anywhere. 'parts': per part (roof / ceiling / wall / floor / "
+       "door / window / earth_floor) its id (an opening: its wall, with opening_id and 1-based index), name, level, direction "
+       "(N NE E SE S SW W NW against 真北, top, bottom; '' not known), adjacent (a code of choices.adjacent; adjacent_given "
+       "false: guessed), area_m2 (rounded to 1/100) and area_basis, insulation and method (工法・断熱の位置; method_given), "
+       "for openings u_value, solar_gain, glass_solar_gain, frame, shading and for windows overhang with y1_mm, y2_mm, z_mm "
+       "(建研 第三章第四節 付録B.4), for earth floors perimeter_m and height_over_ground_mm; 'missing' per part. "
+       "'floor_areas': 主たる居室 / その他の居室 / 非居室 (from the rooms' kinds) and the total with 仮想居住人数. "
+       "'missing': everything still to give (the same rows as permit_checks stage 9 外皮の入力表). Write with "
+       "set_envelope_inputs; the sheets are export_schedule tables envelope_inputs and floor_area_classes.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::envelopeInputsJson(m.document())); }},
+      {"set_envelope_inputs",  // docs/lanes/energy1.md (A3-2 段1): 外皮の入力
+       "A3-2 段1: the envelope's inputs the shape does not give, all 'items' in one undo step (refused as a whole when one "
+       "does not fit). Each item {id, ...}: for a wall, slab, ceiling or roof 'adjacent' (outside 外気 / open 外気に通じる空間 / "
+       "close 外気に通じていない空間・外気に通じる床裏 / separator 住戸・同様の熱的環境の空間・外気に通じていない床裏 / "
+       "separator_zero / none: not part of the envelope) and 'method' (工法・断熱の位置: wall pillar; floor floor_beam_joist, "
+       "sleeper_joist, sleeper_between, rigid, flush_joist; ceiling beam; roof rafter; any part outside 外張断熱 or other); for "
+       "an opening, the wall's id with 'index' (1-based) and 'frame' (wood_resin / composite / metal); for a room "
+       "'earth_floor' (yes / no: 土間床等). \"\" puts a value back to the guess. The insulation itself is set_insulation, the "
+       "openings' U and η set_opening_performance, the rooms' kinds set_room_finish kind. Read back with envelope_inputs.",
+       SCHEMA({"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
+                   "id": {"type": "string"}, "index": {"type": "integer"}, "adjacent": {"type": "string"},
+                   "method": {"type": "string"}, "frame": {"type": "string"}, "earth_floor": {"type": "string"}},
+                   "required": ["id"]}}},
+               "required": ["items"]}),
+       [](doc::Modeler& m, const json& a) {
+         const auto edits = doc::envelopeEditsFromJson(a.at("items").dump());
+         if (!edits) throw ApiError(edits.error());
+         must(doc::setEnvelopeInputs(m, *edits));
+         return json{{"items", a.at("items").size()}};
+       }},
       {"set_ventilation_calc",  // A2-6 (docs/lanes/vent3.md): 換気能力の計算書の入力
        "A2-6: the 24-hour ventilation's capacity worked out with the whole pressure loss of the way (告示274号 第1 一), for "
        "the room 'id' and every other room of its ventilation unit (fan_unit). 'fans': the unit's fans, each {name, role "
@@ -6108,7 +6142,7 @@ const std::vector<CommandDef>& commands() {
                "levels": {"type": "boolean"}, "annotations": {"type": "boolean"}, "preset":{"type":"string"},"within":{"type":"string"},
                "tags":{"type":"array","items":{"type":"string"}},"include_hidden":{"type":"boolean"},"member_labels":{"type":"boolean"},
                "tables": {"type": "array", "items": {"enum": ["openings", "rooms", "areas", "finishes", "types", "layers", "daylight",
-                                                               "wall_quantity", "bracing_walls", "quarters", "summary", "energy", "bracing_specs", "existing_walls", "ventilation_paths", "column_joints", "ventilation_capacity"]}},
+                                                               "wall_quantity", "bracing_walls", "quarters", "summary", "energy", "bracing_specs", "existing_walls", "ventilation_paths", "column_joints", "ventilation_capacity", "envelope_inputs", "floor_area_classes"]}},
                "bracing_floor": {"type": "string"}, "insulation": {"type": "boolean"}}, "required": ["path", "kind"]}),
        [](doc::Modeler& m, const json& a) {
          const std::string kind = text(a, "kind");
@@ -6155,8 +6189,8 @@ const std::vector<CommandDef>& commands() {
            if (!a.at("tables").is_array()) throw ApiError("'tables': a list of openings, rooms, areas, finishes");
            for (const json& t : a.at("tables")) {
              const std::string which = t.is_string() ? t.get<std::string>() : std::string();
-             const int index = which == "openings" ? 0 : which == "rooms" ? 1 : which == "areas" ? 2 : which == "finishes" ? 3 : which == "types" ? 4 : which == "layers" ? 5 : which == "daylight" ? 6 : which == "wall_quantity" ? 7 : which == "bracing_walls" ? 8 : which == "quarters" ? 9 : which == "summary" ? 10 : which == "energy" ? 11 : which == "bracing_specs" ? 12 : which == "existing_walls" ? 13 : which == "ventilation_paths" ? 14 : which == "column_joints" ? 15 : which == "ventilation_capacity" ? 16 : -1;
-             if (index < 0) throw ApiError("'tables': openings, rooms, areas, finishes, types, layers, daylight, wall_quantity, bracing_walls, quarters, summary, energy, bracing_specs, existing_walls, ventilation_paths, column_joints or ventilation_capacity");
+             const int index = which == "openings" ? 0 : which == "rooms" ? 1 : which == "areas" ? 2 : which == "finishes" ? 3 : which == "types" ? 4 : which == "layers" ? 5 : which == "daylight" ? 6 : which == "wall_quantity" ? 7 : which == "bracing_walls" ? 8 : which == "quarters" ? 9 : which == "summary" ? 10 : which == "energy" ? 11 : which == "bracing_specs" ? 12 : which == "existing_walls" ? 13 : which == "ventilation_paths" ? 14 : which == "column_joints" ? 15 : which == "ventilation_capacity" ? 16 : which == "envelope_inputs" ? 17 : which == "floor_area_classes" ? 18 : -1;
+             if (index < 0) throw ApiError("'tables': openings, rooms, areas, finishes, types, layers, daylight, wall_quantity, bracing_walls, quarters, summary, energy, bracing_specs, existing_walls, ventilation_paths, column_joints, ventilation_capacity, envelope_inputs or floor_area_classes");
              draw::Table table = doc::scheduleTable(m.document(), index);
              if (!doc::tableHasContent(table, index)) leftOut.push_back(which);
              else tables.push_back(std::move(table));
@@ -6182,14 +6216,14 @@ const std::vector<CommandDef>& commands() {
        "set_type_name), layers (層の数量), daylight (採光・換気計算表, docs/207), wall_quantity (壁量計算表), bracing_walls (耐力壁の一覧) quarters (四分割, docs/208) , summary (計画概要, docs/209) or energy (省エネ仕様の表, docs/210), read from the model as it is (as opening_schedule / "
        "room_schedule / area_table). 'paper' (auto, A4-A1), 'frame' (default true), 'project', 'number', "
        "'author', 'date' for the title block.",
-       SCHEMA({"type": "object", "properties": {"path": {"type": "string"}, "table": {"enum": ["openings", "rooms", "areas", "finishes", "types", "layers", "daylight", "wall_quantity", "bracing_walls", "quarters", "summary", "energy", "bracing_specs", "existing_walls", "ventilation_paths", "column_joints", "ventilation_capacity"]},
+       SCHEMA({"type": "object", "properties": {"path": {"type": "string"}, "table": {"enum": ["openings", "rooms", "areas", "finishes", "types", "layers", "daylight", "wall_quantity", "bracing_walls", "quarters", "summary", "energy", "bracing_specs", "existing_walls", "ventilation_paths", "column_joints", "ventilation_capacity", "envelope_inputs", "floor_area_classes"]},
                "paper": {"type": "string"}, "frame": {"type": "boolean"}, "project": {"type": "string"},
                "number": {"type": "string"}, "author": {"type": "string"}, "date": {"type": "string"}},
                "required": ["path", "table"]}),
        [](doc::Modeler& m, const json& a) {
          const std::string which = text(a, "table");
-         const int index = which == "openings" ? 0 : which == "rooms" ? 1 : which == "areas" ? 2 : which == "finishes" ? 3 : which == "types" ? 4 : which == "layers" ? 5 : which == "daylight" ? 6 : which == "wall_quantity" ? 7 : which == "bracing_walls" ? 8 : which == "quarters" ? 9 : which == "summary" ? 10 : which == "energy" ? 11 : which == "bracing_specs" ? 12 : which == "existing_walls" ? 13 : which == "ventilation_paths" ? 14 : which == "column_joints" ? 15 : which == "ventilation_capacity" ? 16 : -1;
-         if (index < 0) throw ApiError("'table': openings, rooms, areas, finishes, types, layers, daylight, wall_quantity, bracing_walls, quarters, summary, energy, bracing_specs, existing_walls, ventilation_paths, column_joints or ventilation_capacity");
+         const int index = which == "openings" ? 0 : which == "rooms" ? 1 : which == "areas" ? 2 : which == "finishes" ? 3 : which == "types" ? 4 : which == "layers" ? 5 : which == "daylight" ? 6 : which == "wall_quantity" ? 7 : which == "bracing_walls" ? 8 : which == "quarters" ? 9 : which == "summary" ? 10 : which == "energy" ? 11 : which == "bracing_specs" ? 12 : which == "existing_walls" ? 13 : which == "ventilation_paths" ? 14 : which == "column_joints" ? 15 : which == "ventilation_capacity" ? 16 : which == "envelope_inputs" ? 17 : which == "floor_area_classes" ? 18 : -1;
+         if (index < 0) throw ApiError("'table': openings, rooms, areas, finishes, types, layers, daylight, wall_quantity, bracing_walls, quarters, summary, energy, bracing_specs, existing_walls, ventilation_paths, column_joints, ventilation_capacity, envelope_inputs or floor_area_classes");
          const draw::Table table = doc::scheduleTable(m.document(), index);
          draw::SheetSpec sheetSpec;
          sheetSpec.paper = textOr(a, "paper", "auto");
@@ -6572,7 +6606,8 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "list_fitting_types", "layer_quantities", "opening_schedule", "room_schedule", "list_equipment", "fire_envelope",
       "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
       "site_info", "fire_spread_conditions", "list_devices", "get_section",
-      "site_region"};  // docs/lanes/region-layers.md
+      "site_region",  // docs/lanes/region-layers.md
+      "envelope_inputs"};  // docs/lanes/energy1.md
   if (reads.count(name)) return E::Read;
   if (isFileCommand(name)) return E::ExternalIo;
   return E::ModelWrite;
@@ -6636,6 +6671,7 @@ const std::map<std::string, std::string>& readBacks() {
       // rooms
       {"create_room", "list_rooms"}, {"set_room_finish", "room_schedule"}, {"set_room_daylight", "room_opening_inputs"},
       {"set_room_ventilation", "room_opening_inputs"}, {"set_ventilation_calc", "ventilation_calc"},
+      {"set_envelope_inputs", "envelope_inputs"},  // docs/lanes/energy1.md
       // site
       {"set_site_boundary", "site_info"}, {"set_site_road", "site_info"}, {"set_site_north", "site_info"},
       {"set_site_zone", "site_info"}, {"set_site_ground", "site_info"}, {"set_ground_zones", "site_info"},

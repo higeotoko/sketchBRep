@@ -6,6 +6,7 @@
 #include "StructureDiagnosticsPanel.h"
 #include "MainWindow.h"
 #include "sbr/doc/Region.h"
+#include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/IfcExport.h"
 #include "sbr/WallTypes.h"
@@ -1324,6 +1325,22 @@ void MainWindow::buildUi() {
   connect(panel_, &PropertiesPanel::ventilationCalcRequested, this, [this](const doc::ObjectId& id) {
     QTimer::singleShot(0, this, [this, id] { showVentilationCalcDialog(id); });  // A2-6 (docs/lanes/vent3.md)
   });
+  connect(panel_, &PropertiesPanel::envelopeInputEdited, this,
+          [this](const doc::ObjectId& id, const QString& key, const QString& value) {
+            QTimer::singleShot(0, this, [this, id, key, value] {  // docs/lanes/energy1.md (A3-2 段1)
+              doc::EnvelopeEdit edit;
+              edit.id = id;
+              const std::string v = value.toStdString();
+              if (key == QStringLiteral("adjacent")) edit.adjacent = v;
+              else if (key == QStringLiteral("method")) edit.method = v;
+              else if (key == QStringLiteral("earth_floor")) edit.earthFloor = v;
+              const Status s = doc::setEnvelopeInputs(modeler_, {edit});
+              if (!s) reportError(tr("外皮の入力を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+              else setStatus(value.isEmpty() ? tr("外皮の入力を推しに戻しました（Ctrl+Z で戻せます）")
+                                             : tr("外皮の入力を変えました（外皮の入力表に出ます。Ctrl+Z で戻せます）"));
+              refreshPanels();
+            });
+          });
   connect(panel_, &PropertiesPanel::insulationRequested, this, [this] {
     QTimer::singleShot(0, this, [this] { showInsulationDialog(); });
   });
@@ -1526,6 +1543,9 @@ void MainWindow::buildMenus() {
   // docs/226: the equipment for the energy documents (docs/224).
   site->addAction(tr("設備の機器..."), this, &MainWindow::showEquipmentDialog)
       ->setObjectName(QStringLiteral("equipmentAction"));
+  // docs/lanes/energy1.md (A3-2 段1): the envelope's input table (the values for the national web programs).
+  site->addAction(tr("外皮の入力表..."), this, [this] { showScheduleTab(17); })
+      ->setObjectName(QStringLiteral("envelopeTableAction"));
   // docs/233: where the vicinity map is centred (国土地理院 tiles when the drawing set is written).
   site->addAction(tr("付近見取図の位置..."), this, &MainWindow::showVicinityMapDialog)
       ->setObjectName(QStringLiteral("vicinityMapAction"));
@@ -6422,6 +6442,11 @@ void MainWindow::showAreaEvidence() {
   dialog.exec();
 }
 
+void MainWindow::showScheduleTab(int which) {
+  scheduleTab_ = which;
+  showSchedulesDialog();
+}
+
 void MainWindow::showSchedulesDialog() {
   const doc::Document& document = modeler_.document();
   const doc::OpeningSchedule openings = doc::openingSchedule(document);
@@ -6660,7 +6685,10 @@ void MainWindow::showSchedulesDialog() {
                                          // place is the table's number (the CSV and drawing buttons take it), so both go in.
                                          std::tuple<int, const char*, QString>{14, "airPathTable", tr("換気経路")},
                                          std::tuple<int, const char*, QString>{15, "columnJointTable", tr("柱頭柱脚金物")},
-                                         std::tuple<int, const char*, QString>{16, "ventilationCalcTable", tr("換気能力")}}) {  // A2-6
+                                         std::tuple<int, const char*, QString>{16, "ventilationCalcTable", tr("換気能力")},  // A2-6
+                                         // docs/lanes/energy1.md (A3-2 段1): the envelope's input table and the floor areas.
+                                         std::tuple<int, const char*, QString>{17, "envelopeInputTable", tr("外皮の入力")},
+                                         std::tuple<int, const char*, QString>{18, "floorAreaClassTable", tr("床面積の区分")}}) {
     const draw::Table form = doc::scheduleTable(document, which);
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
@@ -6676,12 +6704,42 @@ void MainWindow::showSchedulesDialog() {
                    : which == 14      ? tr("給気口・換気扇がまだ置かれていません（AI の place_device）。\n")
                    : which == 15      ? tr("N値の計算の結果がありません（木造架構と、壁量の計算の入力）。\n")
                    : which == 16      ? tr("換気能力の計算の入力がありません（室のプロパティの「能力の計算…」、AI の set_ventilation_calc）。\n")
+                   : which == 17      ? tr("外皮の部位（外壁・床・天井・屋根）がまだありません。\n")
+                   : which == 18      ? tr("閉じた室がまだありません（室ツール）。\n")
                                       : tr("壁量の計算の入力がありません（AI の set_wall_calculation、構造の入力）。\n");
     for (const std::string& n : form.notes) text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + QString::fromStdString(n);
     box->addWidget(table, 1);
     box->addWidget(note((std::string(name) + "Note").c_str(), text));
     tabs->addTab(page, label);
+    if (which == 17 || which == 18) {
+      // docs/lanes/energy1.md: a row selects its part (an opening: its wall; a room); double-click or the button below
+      // takes in what the row still needs, right there; the table is read again after.
+      const std::vector<doc::ObjectId> targets = doc::envelopeTableTargets(document, which);
+      connect(table, &QTableWidget::cellClicked, this, [this, targets](int row, int) {
+        if (row >= 0 && row < static_cast<int>(targets.size()) && !targets[static_cast<std::size_t>(row)].empty())
+          setSelection({targets[static_cast<std::size_t>(row)]});
+      });
+      setEnvelopeTableTips(table, which);
+      const auto take = [this, table, which, &dialog, targets](int row) {
+        if (row < 0 || row >= static_cast<int>(targets.size())) {
+          setStatus(tr("入れる行（部位・室）を選んでください"));
+          return;
+        }
+        if (editEnvelopeRow(which, row, &dialog)) {
+          dialog.done(0);
+          QTimer::singleShot(0, this, [this, which] { showScheduleTab(which); });
+        }
+      };
+      connect(table, &QTableWidget::cellDoubleClicked, this, [take](int row, int) { take(row); });
+      auto* edit = new QPushButton(which == 17 ? tr("この行を入れる…") : tr("この室の種類を選ぶ…"));
+      edit->setObjectName(which == 17 ? QStringLiteral("envelopeRowEdit") : QStringLiteral("floorAreaRowEdit"));
+      edit->setToolTip(tr("選んだ行の足りない値（未入力の列）を、ここで入れます"));
+      connect(edit, &QPushButton::clicked, this, [take, table] { take(table->currentRow()); });
+      box->addWidget(edit, 0, Qt::AlignLeft);
+    }
   }
+  if (scheduleTab_ >= 0 && scheduleTab_ < tabs->count()) tabs->setCurrentIndex(scheduleTab_);  // docs/lanes/energy1.md
+  scheduleTab_ = -1;
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
   auto* save = buttons->addButton(tr("この表を CSV に保存..."), QDialogButtonBox::ActionRole);
   save->setObjectName(QStringLiteral("scheduleSaveCsv"));
@@ -8337,6 +8395,7 @@ void MainWindow::showPermitWorkflow() {
       case Action::SiteDrainage: showSiteDrainageDialog(); break;  // docs/369
       case Action::Basement: showBasementDialog(); refreshPanels(); break;  // A4-4
       case Action::VentilationCalc: showVentilationCalcDialog(target.toStdString()); break;  // A2-6 (docs/lanes/vent3.md)
+      case Action::EnvelopeTable: showScheduleTab(target.toInt()); refreshPanels(); break;  // docs/lanes/energy1.md
       case Action::GoToStage: break;  // docs/371: the panel shows the stage itself
       case Action::Preview: trigger("showSitePlanAction"); break;
       case Action::Rooms: showRoomsDialog(); break;
@@ -10503,6 +10562,17 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   form->addRow(tr("日射熱取得率 η"), eta);
   form->addRow(tr("ガラスの η"), glassEta);
   form->addRow(tr("付属部材"), shading);
+  // docs/lanes/energy1.md (A3-2 段1): 枠の種類 for the envelope's input table (ηd from the glass's η: 建研 第三章第四節 付録C).
+  auto* frame = new QComboBox;
+  frame->setObjectName(QStringLiteral("openingFrame"));
+  frame->addItem(tr("未入力"), QString());
+  for (const auto& c : doc::envelopeFrameChoices()) frame->addItem(QString::fromUtf8(c.label), QString::fromLatin1(c.code));
+  const QString frameBefore =
+      row ? QString::fromStdString(doc::envelopeFrameOf(modeler_.document(), host, row->openingId)) : QString();
+  frame->setCurrentIndex(std::max(0, frame->findData(frameBefore)));
+  frame->setEnabled(row != nullptr);
+  frame->setToolTip(tr("窓の枠の種類。ガラスの日射熱取得率から開口部の η を出す時に要ります（外皮の入力表に出ます）"));
+  form->addRow(tr("枠の種類"), frame);
   // A3-3 (docs/lanes/energy2.md): ひさし、軒等 is read from the model, not given: what it finds over this opening.
   {
     QString found = tr("（外壁の窓だけ）");
@@ -10534,6 +10604,13 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
                                             shading->currentData().toString().toStdString())))
     setStatus(value < 0 ? tr("開口 %1 の性能を消しました").arg(index)
                         : tr("開口 %1 の性能を決めました（Ctrl+Z で戻せます）").arg(index));
+  if (row && frame->currentData().toString() != frameBefore) {  // docs/lanes/energy1.md: its own undo step
+    doc::EnvelopeEdit edit;
+    edit.id = host;
+    edit.index = static_cast<std::size_t>(index);
+    edit.frame = frame->currentData().toString().toStdString();
+    report(doc::setEnvelopeInputs(modeler_, {edit}));
+  }
   refreshPanels();
 }
 

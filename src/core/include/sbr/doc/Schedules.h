@@ -205,9 +205,21 @@ struct OverhangCheck {
   std::string over;         // the name of the part covering it (at the worst point)
   std::string problem;
 };
-std::vector<OverhangCheck> overhangChecks(const Document& document);
+// docs/lanes/energy1.md: `slidingDoors` also looks over sliding sashes down to the floor (掃き出し窓; a door's fitting
+// that is not hinged), which the envelope's input table counts as windows.
+std::vector<OverhangCheck> overhangChecks(const Document& document, bool slidingDoors = false);
 // A short Japanese phrase for one check, e.g. "ひさし・軒等 D=600≧0.3×H=1500".
 std::string overhangText(const OverhangCheck& check);
+// docs/lanes/energy1.md: which way is out from a wall at a point, as for the daylight factor and the ひさし: the side
+// where level rays from `at` (at each of `heights`, world z) meet no other wall. `normal` or its reverse; nothing
+// when both sides or neither are clear.
+struct OutwardQuery {
+  ObjectId wall;
+  gp_Pnt at;
+  gp_Dir normal;
+  std::vector<double> heights;
+};
+std::vector<std::optional<gp_Dir>> outwardDirections(const Document& document, const std::vector<OutwardQuery>& queries);
 class Modeler;
 // Gives the openings (`openings`: opening ids, all that can be worked out when empty) the factors
 // worked out, with their basis, in one undo step; their areas for ventilation stay. Returns how
@@ -594,7 +606,8 @@ std::string roomTagText(const RoomRow& room);
 // parts (docs/208, from check_wall_quantity), 10 the outline of the project (docs/209: site, zone,
 // road, areas and ratios for reference, storeys, highest point, structure), 11 the energy
 // specification as given (docs/210); the same values and
-// notes as the CSV. 16: 換気能力の計算書 (A2-6, VentilationCalc.h).
+// notes as the CSV. 16: 換気能力の計算書 (A2-6, VentilationCalc.h). 17: 外皮の入力表, 18: 床面積の区分
+// (docs/lanes/energy1.md, EnvelopeInputs.h).
 draw::Table scheduleTable(const Document& document, int which);
 // docs/338: the air's way through the rooms, from the devices placed (docs/334): the supply vents and exhausts
 // (fans, range hoods) in each closed room (its wall-line outline, from its floor up to the next floor level), and

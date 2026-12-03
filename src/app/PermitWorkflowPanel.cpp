@@ -533,6 +533,13 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
                        translated("こんろ・フードを選ぶ"), Action::SelectObjects, c.attention, ids.join(QLatin1Char('\n'))});
       continue;
     }
+    // docs/lanes/energy1.md (A3-2 段1): the envelope's input table and the floor areas open their tables.
+    if (stage == 9 && (c.item == "外皮の入力表" || c.item == "床面積の区分（一次エネ）")) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("表を開く"), Action::EnvelopeTable, c.attention,
+                       c.item == "外皮の入力表" ? QStringLiteral("17") : QStringLiteral("18")});
+      continue;
+    }
     // A2-6 (docs/lanes/vent3.md): the calculation's row opens its screen for the first unit to look at (or the first one).
     if (stage == 3 && c.item == "給気・排気能力の計算書") {
       std::string room = c.targets.empty() ? std::string() : c.targets.front();

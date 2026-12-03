@@ -35,6 +35,7 @@ add_library(sbr_core STATIC
   src/SiteDrainage.cpp
   src/VentilationBasis.cpp
   src/VentilationCalc.cpp
+  src/EnvelopeInputs.cpp  # docs/lanes/energy1.md
   src/DrawingLines.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
   src/DrawingStyle.cpp  # A6-2 (docs/lanes/drawsmall.md)
   src/WorkGrid.cpp  # C9-1 (docs/lanes/ux4.md)

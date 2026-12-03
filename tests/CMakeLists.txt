@@ -97,6 +97,7 @@ add_executable(sbr_core_tests
   test_region_layers.cpp  # 地域の層・世田谷区 (docs/lanes/region-layers.md)
   test_mcp_thick.cpp  # read-backs, place_openings at a point, list_devices (docs/lanes/mcp-thick.md)
   test_energy_shading_rooms.cpp
+  test_envelope_inputs.cpp  # docs/lanes/energy1.md
   test_example_f.cpp
   test_closing_faces.cpp
   test_follow_me.cpp
@@ -194,6 +195,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_energy_shading_rooms_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_energy_shading_rooms COMMAND sbr_energy_shading_rooms_gui_tests)
   set_tests_properties(gui_energy_shading_rooms PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_envelope_inputs_gui_tests test_envelope_inputs_gui.cpp)  # A3-2 段1 (docs/lanes/energy1.md)
+  set_target_properties(sbr_envelope_inputs_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_envelope_inputs_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_envelope_inputs COMMAND sbr_envelope_inputs_gui_tests)
+  set_tests_properties(gui_envelope_inputs PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_ventilation_basis_gui_tests test_ventilation_basis_gui.cpp)  # A2-3 (docs/lanes/vent.md)
   set_target_properties(sbr_ventilation_basis_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_ventilation_basis_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

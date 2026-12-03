@@ -26,6 +26,7 @@ class QLabel;
 class QLineEdit;
 class QMenu;
 class QTabBar;
+class QTableWidget;
 class QListWidget;
 
 namespace sbr::app {
@@ -281,6 +282,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void fillRecentFilesMenu(QMenu* menu);
 
  private:
+  int scheduleTab_ = -1;  // docs/lanes/energy1.md: the tab showSchedulesDialog opens on (-1: the first)
   std::string elementBasis(const doc::ObjectId& id) const;
   std::map<doc::ObjectId, std::string> elementBases_;  // per object of elements_, when selected
   void buildUi();
@@ -318,6 +320,11 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showElementTypesDialog();  // registered floor / roof types and their layers (docs/153)
   void showStairSettingsDialog();
   void showSchedulesDialog();
+  // docs/lanes/energy1.md: the tables window on one table (17 外皮の入力表, 18 床面積の区分, ...).
+  void showScheduleTab(int which);
+  // docs/lanes/energy1.md (EnvelopeInputDialog.cpp): one row of table 17 / 18 taken in (true: something changed).
+  bool editEnvelopeRow(int which, int row, QWidget* parent = nullptr);
+  void setEnvelopeTableTips(QTableWidget* table, int which);
   void showAreaEvidence();
  public:
   // IFC for other BIM software (docs/90 G-13); what was written goes to the status bar.
