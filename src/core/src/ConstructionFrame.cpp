@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <set>
@@ -14,6 +15,7 @@
 
 #include "sbr/Codec.h"
 #include "sbr/ConstructionGuide.h"
+#include "sbr/ConstructionRoofFit.h"
 #include "sbr/KernelError.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
@@ -952,8 +954,11 @@ struct Plan {
             const std::string& stage, const std::string& prefix, bool bolts, bool runs = false) {
     ring(Region::of(a), role, ref, z, stage, prefix, bolts, runs);
   }
+  // Lane frame-roof: `skip` (alongX, line, k) leaves out the bay k..k+1 of a run (a lean-to's side along the upper
+  // storey's wall, where the 胴差 already runs).
   void ring(const Region& a, const std::string& role, const std::string& ref, double z,
-            const std::string& stage, const std::string& prefix, bool bolts, bool runs = false) {
+            const std::string& stage, const std::string& prefix, bool bolts, bool runs = false,
+            const std::function<bool(bool, int, int)>& skip = {}) {
     auto span = [&](int i, int j, int k, int l) {
       const std::string id = spanKey(prefix, i, j, k, l);
       member(role, id, at(i, j, z), at(k, l, z), ref, ref, stage);
@@ -980,7 +985,7 @@ struct Plan {
       for (int k = from + 1; k <= to; ++k) {
         const auto [p, q] = point(k - 1);
         const auto [u, v] = point(k);
-        if (keptKeys.count(spanKey(prefix, p, q, u, v))) {
+        if (keptKeys.count(spanKey(prefix, p, q, u, v)) || (skip && skip(alongX, line, k - 1))) {
           emit(start, k - 1);
           start = k;
         } else if (k == to || throughColumnAt(u, v, z)) {
@@ -1685,28 +1690,433 @@ struct Plan {
       }
     return out;
   }
+  // ---- Lane frame-roof (roadmap C2-5, docs/lanes/frame-roof.md): the 小屋組 follows the roofs in the model ----
+  // inputs.roof_fit: auto (default) | off. With auto, a roof made by the roof tool (create_roof: 切妻・寄棟・片流れ,
+  // an L with its valley, cut by the upper storey) standing over a part of the frame gives that part its 小屋組:
+  // the rafters along each plane's fall from the eave's edge to the ridge / hip / valley / wall, the purlins on the
+  // grid lines across the fall, the ridges, the hip and valley rafters (隅木・谷木) on the lines where the planes
+  // meet, and a post (小屋束) wherever one of those passes over a beam on a grid line. The 桁 stay on the frame's
+  // levels (the roof is not moved and the frame's heights are not changed: a roof that bears at another height is
+  // told). A part with no roof over it is made as before, and so is a roof of the frame's own form (a 切妻 / 片流れ
+  // over the rectangle with the frame's pitch and overhangs): the same parts with the same keys.
+  json roofFitNotes = json::array();
+  std::vector<construction::RoofFit> modelRoofs;
+  struct RoofZone {
+    Region area;
+    // The rectangles the area is framed by, each with the way its ridge runs when no roof says so.
+    std::vector<std::pair<Rect, bool>> parts;
+    std::string ref, prefix, name, label;  // name: main | lower; label: as told to people
+    bool lower = false;
+  };
+  static std::string mm(double value) {
+    const long long n = std::llround(std::abs(value));
+    const std::string digits = std::to_string(n);
+    std::string out = value < -0.5 ? "-" : "";
+    for (std::size_t i = 0; i < digits.size(); ++i) {
+      if (i && (digits.size() - i) % 3 == 0) out += ",";
+      out += digits[i];
+    }
+    return out;
+  }
+  static std::string roofKindName(const std::string& kind) {
+    return kind == "hip" ? "寄棟" : kind == "shed" ? "片流れ" : "切妻";
+  }
+  static int cellsUnder(const Region& area, const construction::RoofFit& roof, const Plan& plan) {
+    int n = 0;
+    for (int i = area.x0; i < area.x1; ++i)
+      for (int j = area.y0; j < area.y1; ++j)
+        if (area.cell(i, j) && roof.planeAt((plan.x(i) + plan.x(i + 1)) / 2, (plan.y(j) + plan.y(j + 1)) / 2) >= 0) ++n;
+    return n;
+  }
+  // The roofs over a rectangle are the roof roofArea() frames (the frame's own 切妻 / 片流れ with its pitch and
+  // overhangs): the same heights over the whole of it, and nothing beyond its edges.
+  bool sameAsBuiltIn(const Rect& area, const std::string& ref, const std::vector<const construction::RoofFit*>& roofs) const {
+    const double z = height(ref);
+    const double a0 = (axisX ? x(area.x0) : y(area.y0)) - gableOver, a1 = (axisX ? x(area.x1) : y(area.y1)) + gableOver;
+    const double c0 = axisX ? y(area.y0) : x(area.x0), c1 = axisX ? y(area.y1) : x(area.x1), middle = (c0 + c1) / 2;
+    const auto over_ = [&](double along, double cross) -> std::optional<double> {
+      const double px = axisX ? along : cross, py = axisX ? cross : along;
+      for (const auto* r : roofs)
+        if (const int k = r->planeAt(px, py); k >= 0) return r->planes[k].z(px, py);
+      return std::nullopt;
+    };
+    for (const double fa : {.03, .27, .49, .73, .97})
+      for (const double fc : {.03, .27, .49, .73, .97}) {
+        const double along = a0 + fa * (a1 - a0), cross = c0 - over + fc * (c1 - c0 + 2 * over);
+        const double own = z + pitch * (roof == "gable" ? (middle - c0) - std::abs(cross - middle) : cross - c0);
+        const auto there = over_(along, cross);
+        if (!there || std::abs(*there - own) > .5) return false;
+      }
+    for (const double f : {.25, .75}) {
+      const double along = a0 + f * (a1 - a0), cross = c0 - over + f * (c1 - c0 + 2 * over);
+      if (over_(a0 - 5, cross) || over_(a1 + 5, cross) || over_(along, c0 - over - 5) || over_(along, c1 + over + 5))
+        return false;
+    }
+    return true;
+  }
+  // The highest beam (桁・小屋梁・胴差・床梁, level) under a plan point, its top between `low` and `high`.
+  std::optional<double> bearerTop(double px, double py, double low, double high) const {
+    static const std::set<std::string> roles = {"eave_beam", "roof_beam", "rim_beam", "floor_beam"};
+    std::optional<double> best;
+    for (const auto& s : pieces) {
+      if (!s.hardware.empty() || !roles.count(s.role) || std::abs(s.from.Z() - s.to.Z()) > 1e-6) continue;
+      const double top = s.from.Z();
+      if (top < low || top > high || (best && top <= *best)) continue;
+      const double dx = s.to.X() - s.from.X(), dy = s.to.Y() - s.from.Y(), span2 = dx * dx + dy * dy;
+      if (span2 < 1e-9) continue;
+      const double t = std::clamp(((px - s.from.X()) * dx + (py - s.from.Y()) * dy) / span2, 0.0, 1.0);
+      if (std::hypot(px - s.from.X() - t * dx, py - s.from.Y() - t * dy) <= 1) best = top;
+    }
+    return best;
+  }
+  // The 小屋組 of one roof: what stands on the beams (made before, fitBeams()).
+  json fitRoof(const construction::RoofFit& fit, const RoofZone& zone) {
+    const std::string stage = "小屋組", prefix = "roof/fit/" + fit.id, ref = zone.ref;
+    const double zRing = height(ref), low = supportTop(ref) - 1;
+    const geom::Section purlin = section("purlin"), ridge = section("ridge"), rafter = section("rafter");
+    const double support = std::max({purlin.width, ridge.width, section("eave_beam").width});
+    const std::size_t first = pieces.size();
+    // The lowest underside of what passes over each grid-line crossing (0.1 mm): one post there.
+    std::map<std::pair<long long, long long>, double> tops;
+    const auto carried = [&](const gp_Pnt& a, const gp_Pnt& b, double drop) {
+      const double dx = b.X() - a.X(), dy = b.Y() - a.Y();
+      const auto offer = [&](double t) {
+        if (t < -1e-9 || t > 1 + 1e-9) return;
+        const std::pair<long long, long long> k{std::llround((a.X() + t * dx) * 10), std::llround((a.Y() + t * dy) * 10)};
+        const double top = a.Z() + t * (b.Z() - a.Z()) - drop;
+        const auto it = tops.find(k);
+        if (it == tops.end()) tops[k] = top;
+        else it->second = std::min(it->second, top);
+      };
+      if (std::abs(dx) > 1e-6)
+        for (const auto& g : grid.x) offer((g.offset - a.X()) / dx);
+      if (std::abs(dy) > 1e-6)
+        for (const auto& g : grid.y) offer((g.offset - a.Y()) / dy);
+    };
+    // 棟木 on the level lines; 隅木・谷木 on the falling ones, their underside on the line (they sit on the ends
+    // of the purlins and on the 桁's corner, as the rafters sit on the purlins).
+    int ridges = 0, hips = 0, valleys = 0;
+    for (const auto& l : fit.lines) {
+      const double run = std::hypot(l.to.X() - l.from.X(), l.to.Y() - l.from.Y());
+      if (run < 100) continue;
+      if (l.kind == construction::RoofFitLine::Kind::Ridge) {
+        member("ridge", prefix + "/ridge/" + std::to_string(ridges++), l.from, l.to, ref, ref, stage);
+        carried(l.from, l.to, ridge.depth);
+        continue;
+      }
+      const bool hip = l.kind == construction::RoofFitLine::Kind::Hip;
+      const geom::Section s = section(hip ? "hip_rafter" : "valley_rafter");
+      const double slope = (l.to.Z() - l.from.Z()) / run, up = s.depth * std::sqrt(1 + slope * slope);
+      const gp_Pnt a = l.from.Translated(gp_Vec(0, 0, up)), b = l.to.Translated(gp_Vec(0, 0, up));
+      member(hip ? "hip_rafter" : "valley_rafter",
+             prefix + (hip ? "/hip/" + std::to_string(hips++) : "/valley/" + std::to_string(valleys++)), a, b, ref, ref,
+             stage);
+      carried(a, b, up);
+    }
+    const auto onRidge = [&](const gp_Pnt& p) {
+      for (const auto& l : fit.lines) {
+        if (l.kind != construction::RoofFitLine::Kind::Ridge) continue;
+        const gp_Vec along(l.from, l.to), to(l.from, p);
+        const double t = std::clamp(to.Dot(along) / along.SquareMagnitude(), 0.0, 1.0);
+        if (p.Distance(l.from.Translated(along * t)) < 1) return true;
+      }
+      return false;
+    };
+    // Along the upper storey's wall (a lean-to's top): the rafters end on the wall there (its 胴差 and columns; the
+    // ledger on their face, 垂木掛け, is not modelled), so no purlin runs through the columns.
+    const auto alongUpperWall = [&](const gp_Pnt& a, const gp_Pnt& b) {
+      if (!zone.lower) return false;
+      const double x0 = x(upper.x0), x1 = x(upper.x1), y0 = y(upper.y0), y1 = y(upper.y1);
+      for (const double wall : {x0, x1})
+        if (std::abs(a.X() - wall) < 1 && std::abs(b.X() - wall) < 1 && std::max(a.Y(), b.Y()) > y0 + 1 &&
+            std::min(a.Y(), b.Y()) < y1 - 1)
+          return true;
+      for (const double wall : {y0, y1})
+        if (std::abs(a.Y() - wall) < 1 && std::abs(b.Y() - wall) < 1 && std::max(a.X(), b.X()) > x0 + 1 &&
+            std::min(a.X(), b.X()) < x1 - 1)
+          return true;
+      return false;
+    };
+    // A column standing through the place of a post (the upper storey's, at the wall): it carries what is there.
+    const auto columnAt = [&](double px, double py, double from, double to) {
+      for (const auto& s : pieces)
+        if (s.hardware.empty() && (s.role == "column" || s.role == "through_column") &&
+            std::hypot(s.from.X() - px, s.from.Y() - py) <= 1 && std::min(s.from.Z(), s.to.Z()) < to - 1 &&
+            std::max(s.from.Z(), s.to.Z()) > from + 1)
+          return true;
+      return false;
+    };
+    const int divisions = integer(inputs, "rafter_divisions", defaults.at("rafter_divisions"), 1, 12);
+    for (std::size_t k = 0; k < fit.planes.size(); ++k) {
+      const auto& plane = fit.planes[k];
+      const double s = plane.slope(), gx = plane.a / s, gy = plane.b / s;  // (gx, gy): uphill in plan
+      // The plane's extent along its contours (u) and uphill (v).
+      double u0 = 1e300, u1 = -1e300, v1 = -1e300;
+      for (const auto& face : plane.faces)
+        for (const auto& loop : face)
+          for (const auto& q : loop) {
+            u0 = std::min(u0, -gy * q.x + gx * q.y);
+            u1 = std::max(u1, -gy * q.x + gx * q.y);
+            v1 = std::max(v1, gx * q.x + gy * q.y);
+          }
+      // 母屋: level lines on the plane, on the grid lines across its fall (a fall not along the grid: a module apart
+      // uphill from where the roof bears), above the 桁.
+      std::vector<std::pair<double, double>> origins;
+      if (std::abs(gy) < 1e-9)
+        for (const auto& g : grid.x) origins.emplace_back(g.offset, 0.0);
+      else if (std::abs(gx) < 1e-9)
+        for (const auto& g : grid.y) origins.emplace_back(0.0, g.offset);
+      else
+        for (double v = (fit.bearing - plane.c) / s + module; v < v1; v += module) origins.emplace_back(v * gx, v * gy);
+      int number = 0;
+      for (const auto& [ox, oy] : origins) {
+        const int index = number++;  // used up, so the other purlins keep their keys
+        const double zp = plane.z(ox, oy);
+        if (zp <= zRing + 1e-6) continue;
+        int part = 0;
+        for (const auto& [t0, t1] : plane.clip(ox, oy, -gy, gx)) {
+          if (t1 - t0 < 100) continue;
+          const gp_Pnt a(ox - gy * t0, oy + gx * t0, zp), b(ox - gy * t1, oy + gx * t1, zp);
+          if (onRidge(gp_Pnt((a.XYZ() + b.XYZ()) / 2)) || alongUpperWall(a, b)) continue;  // the 棟木 / the wall is there
+          member("purlin",
+                 prefix + "/purlin/" + std::to_string(k) + "/" + std::to_string(index) +
+                     (part ? "/" + std::to_string(part) : std::string()),
+                 a, b, ref, ref, stage);
+          ++part;
+          carried(a, b, purlin.depth);
+        }
+      }
+      // 垂木: along the fall, over the whole plane (to the eave's edge, the verge, the 隅木・谷木, the wall).
+      // Their underside clears the purlins as roofArea()'s do.
+      if (u1 - u0 < 100) continue;
+      const double lift = rafter.depth * std::sqrt(1 + s * s) + s * support / 2;
+      number = 0;
+      for (const double u : positions(u0, u1, divisions, "rafter")) {
+        const int index = number++;
+        int part = 0;
+        for (const auto& [t0, t1] : plane.clip(-gy * u, gx * u, gx, gy)) {
+          if (t1 - t0 < 100) continue;
+          gp_Pnt a(-gy * u + gx * t0, gx * u + gy * t0, 0), b(-gy * u + gx * t1, gx * u + gy * t1, 0);
+          a.SetZ(plane.z(a.X(), a.Y()) + lift);
+          b.SetZ(plane.z(b.X(), b.Y()) + lift);
+          member("rafter",
+                 prefix + "/rafter/" + std::to_string(k) + "/" + std::to_string(index) +
+                     (part ? "/" + std::to_string(part) : std::string()),
+                 a, b, ref, ref, stage);
+          pieces.back().stagger = prefix + "/rafter/" + std::to_string(k);
+          ++part;
+        }
+      }
+    }
+    // 小屋束: on a beam, up to the lowest underside over the point.
+    for (const auto& [k, top] : tops) {
+      const double px = k.first / 10.0, py = k.second / 10.0;
+      const auto base = bearerTop(px, py, low, top - 1);
+      if (!base || columnAt(px, py, *base, top)) continue;
+      member("roof_post", prefix + "/post/" + keyNumber(px) + "," + keyNumber(py), gp_Pnt(px, py, *base),
+             gp_Pnt(px, py, top), ref, ref, stage, 0);
+    }
+    json counts = json::object();
+    for (std::size_t n = first; n < pieces.size(); ++n)
+      if (pieces[n].hardware.empty()) counts[pieces[n].role] = counts.value(pieces[n].role, 0) + 1;
+    return counts;
+  }
+  // The beams of a zone that follows its roofs: the 桁 round its outline (not along the upper storey's wall, where
+  // the 胴差 runs), a 小屋梁 where two of its rectangles meet, and in each rectangle the 小屋梁 on the grid lines,
+  // along the fall of the roof over it (across its ridge), as roofArea()'s ties.
+  void fitBeams(const RoofZone& zone, const std::vector<const construction::RoofFit*>& roofs) {
+    const std::string stage = "小屋組";
+    const double z = height(zone.ref);
+    const Region top = Region::of(upper);
+    ring(zone.area, "eave_beam", zone.ref, z, stage, zone.prefix + "/eaves", false, true,
+         zone.lower ? std::function<bool(bool, int, int)>([&](bool alongX, int line, int k) {
+           return (alongX ? top.bayX(k, line) : top.bayY(line, k)) == 1;
+         })
+                    : std::function<bool(bool, int, int)>());
+    const bool single = zone.parts.size() == 1;
+    std::set<std::tuple<bool, int, int>> shared;  // (alongX, line, k): inside the zone, on a rectangle's side
+    for (const auto& [r, ridgeX] : zone.parts) {
+      for (int i = r.x0; i < r.x1; ++i)
+        for (int j : {r.y0, r.y1})
+          if (zone.area.bayX(i, j) == 2) shared.emplace(true, j, i);
+      for (int j = r.y0; j < r.y1; ++j)
+        for (int i : {r.x0, r.x1})
+          if (zone.area.bayY(i, j) == 2) shared.emplace(false, i, j);
+    }
+    for (auto it = shared.begin(); it != shared.end();) {
+      const auto [alongX, line, start] = *it;
+      int end = start;
+      for (; it != shared.end() && std::get<0>(*it) == alongX && std::get<1>(*it) == line && std::get<2>(*it) == end; ++it)
+        ++end;
+      member("roof_beam",
+             zone.prefix + "/part/" + (alongX ? "x/" : "y/") + std::to_string(line) + "/" + std::to_string(start) + "-" +
+                 std::to_string(end),
+             alongX ? at(start, line, z) : at(line, start, z), alongX ? at(end, line, z) : at(line, end, z), zone.ref,
+             zone.ref, stage);
+    }
+    int n = 0;
+    for (const auto& [r, fallback] : zone.parts) {
+      // The way the roof over the rectangle falls, by the plan area of its planes.
+      double alongXFall = 0, alongYFall = 0;
+      for (int i = r.x0; i < r.x1; ++i)
+        for (int j = r.y0; j < r.y1; ++j) {
+          const double px = (x(i) + x(i + 1)) / 2, py = (y(j) + y(j + 1)) / 2;
+          for (const auto* roof : roofs)
+            if (const int k = roof->planeAt(px, py); k >= 0) {
+              const auto& plane = roof->planes[k];
+              (std::abs(plane.a) > std::abs(plane.b) ? alongXFall : alongYFall) += (x(i + 1) - x(i)) * (y(j + 1) - y(j));
+              break;
+            }
+        }
+      const bool ridgeX = alongXFall + alongYFall < 1 ? fallback : alongYFall >= alongXFall;
+      const std::string prefix = zone.prefix + "/tie/" + (single ? std::string() : std::to_string(n) + "/");
+      for (int i = (ridgeX ? r.x0 : r.y0) + 1; i < (ridgeX ? r.x1 : r.y1); ++i)
+        member("roof_beam", prefix + std::to_string(i), ridgeX ? at(i, r.y0, z) : at(r.x0, i, z),
+               ridgeX ? at(i, r.y1, z) : at(r.x1, i, z), zone.ref, zone.ref, stage);
+      ++n;
+    }
+  }
+  void fitZone(const RoofZone& zone, const std::vector<const construction::RoofFit*>& roofs) {
+    const double z = height(zone.ref);
+    fitBeams(zone, roofs);
+    json list = json::array();
+    std::string names;
+    for (const auto* roof : roofs) {
+      const json counts = fitRoof(*roof, zone);
+      // The roof's underside in plan and along its slopes (overhangs included): what a load per roof surface is
+      // multiplied by (told only; no load is worked out here).
+      double plan = 0, slope = 0;
+      for (const auto& p : roof->planes) {
+        plan += p.planArea();
+        slope += p.planArea() * std::sqrt(1 + p.slope() * p.slope());
+      }
+      list.push_back({{"id", roof->id},
+                      {"name", roof->name},
+                      {"kind", roof->kind},
+                      {"bearing", roof->bearing},
+                      {"counts", counts},
+                      {"plan_area_m2", std::round(plan / 1e4) / 100},
+                      {"slope_area_m2", std::round(slope / 1e4) / 100}});
+      names += (names.empty() ? "" : "・") + ("「" + roof->name + "」（" + roofKindName(roof->kind) + "）");
+      if (std::abs(roof->bearing - z) > 1)
+        warnings.push_back("屋根「" + roof->name + "」の載る高さ（" + mm(roof->bearing) + "）が、架構の" + zone.label + "の桁の天端（" +
+                           mm(z) + "）より " + mm(std::abs(roof->bearing - z)) + (roof->bearing > z ? " 高い" : " 低い") +
+                           "です。小屋束・母屋・垂木は屋根の面に合わせました。屋根の高さを桁の天端に合わせるか、"
+                           "架構の階高・軒高（レベル）を屋根に合わせてください。");
+      if (roof->joined)
+        warnings.push_back("屋根「" + roof->name + "」はほかの屋根につないであります。つなぎ目の谷の谷木は作っていません"
+                           "（屋根ごとの小屋組です）。");
+      if (zone.lower && cellsUnder(Region::of(upper), *roof, *this) > 0)
+        warnings.push_back("屋根「" + roof->name + "」が 2 階の範囲に入っています。屋根を「上の階の形で切る」"
+                           "（cut_roof_by_upper_storey）で切ってから、架構を作り直してください。");
+    }
+    // The bays of the zone with no roof over them: beams only.
+    int bare = 0;
+    std::string example;
+    for (int i = zone.area.x0; i < zone.area.x1; ++i)
+      for (int j = zone.area.y0; j < zone.area.y1; ++j) {
+        if (!zone.area.cell(i, j)) continue;
+        const double px = (x(i) + x(i + 1)) / 2, py = (y(j) + y(j + 1)) / 2;
+        if (std::any_of(roofs.begin(), roofs.end(), [&](const auto* r) { return r->planeAt(px, py) >= 0; })) continue;
+        if (!bare++) example = grid.x[i].name + "〜" + grid.x[i + 1].name + "・" + grid.y[j].name + "〜" + grid.y[j + 1].name;
+      }
+    if (bare)
+      warnings.push_back(zone.label + "のうち " + std::to_string(bare) + " マス（" + example + (bare > 1 ? " ほか" : "") +
+                         "）の上に屋根がありません。そこは桁と小屋梁までです。屋根を描いてから、架構を作り直してください。");
+    roofFitNotes.push_back({{"zone", zone.name},
+                            {"status", "fitted"},
+                            {"roofs", list},
+                            {"bays_without_roof", bare},
+                            {"text", zone.label + "の小屋組を、屋根" + names + "の形に合わせました。"}});
+  }
   void roofParts() {
-    if (storeys == 1 && !full.rect)
-      roofOutline(full, "eave_top", "roof/main");
-    else
-      roofArea(storeys == 2 ? upper : full.box(), "eave_top", roof, "roof/main");
-    if (storeys == 2 && (upper.x0 != full.x0 || upper.y0 != full.y0 || upper.x1 != full.x1 || upper.y1 != full.y1)) {
-      // The lean-tos (下屋) round the second floor: the strips on its four sides across the first floor's box, each
-      // (lane lshape) cut to the first floor's plan; a strip wholly in it is one roof, as before.
-      std::vector<Rect> lower;
-      if (upper.x0 > full.x0) lower.push_back({full.x0, upper.x0, full.y0, full.y1});
-      if (upper.x1 < full.x1) lower.push_back({upper.x1, full.x1, full.y0, full.y1});
-      if (upper.y0 > full.y0) lower.push_back({upper.x0, upper.x1, full.y0, upper.y0});
-      if (upper.y1 < full.y1) lower.push_back({upper.x0, upper.x1, upper.y1, full.y1});
-      int i = 0;
-      for (const auto& strip : lower) {
+    const std::string mode = inputs.value("roof_fit", std::string("auto"));
+    need(mode == "auto" || mode == "off", "roof_fit must be auto or off");
+    // The lean-tos (下屋) round the second floor: the strips on its four sides across the first floor's box, each
+    // (lane lshape) cut to the first floor's plan; a strip wholly in it is one roof, as before.
+    RoofZone low{Region{}, {}, "second_fl", "roof/lower", "lower", "下屋", true};
+    low.area.rect = false;
+    if (storeys == 2) {
+      std::vector<Rect> strips;
+      if (upper.x0 > full.x0) strips.push_back({full.x0, upper.x0, full.y0, full.y1});
+      if (upper.x1 < full.x1) strips.push_back({upper.x1, full.x1, full.y0, full.y1});
+      if (upper.y0 > full.y0) strips.push_back({upper.x0, upper.x1, full.y0, upper.y0});
+      if (upper.y1 < full.y1) strips.push_back({upper.x0, upper.x1, upper.y1, full.y1});
+      for (const auto& strip : strips) {
         const bool side = strip.x1 <= upper.x0 || strip.x0 >= upper.x1;
-        const bool reverse = side ? strip.x0 >= upper.x1 : strip.y0 >= upper.y1;
-        for (const auto& a : cutTo(full, strip))
-          roofArea(a, "second_fl", "shed", "roof/lower/" + std::to_string(i++), !side, reverse);
+        for (const auto& a : cutTo(full, strip)) {
+          low.parts.emplace_back(a, !side);
+          for (int i = a.x0; i < a.x1; ++i)
+            for (int j = a.y0; j < a.y1; ++j) low.area.cells.emplace(i, j);
+        }
+      }
+      if (!low.area.cells.empty()) {
+        low.area.x0 = low.area.y0 = 1 << 20;
+        low.area.x1 = low.area.y1 = -1;
+        for (const auto& [i, j] : low.area.cells) {
+          low.area.x0 = std::min(low.area.x0, i), low.area.x1 = std::max(low.area.x1, i + 1);
+          low.area.y0 = std::min(low.area.y0, j), low.area.y1 = std::max(low.area.y1, j + 1);
+        }
+      }
+    }
+    const bool lower = !low.area.cells.empty();
+    RoofZone top{storeys == 2 ? Region::of(upper) : full, {}, "eave_top", "roof/main", "main", lower ? "2階の屋根" : "屋根", false};
+    for (const auto& a : cutTo(top.area, top.area.box())) top.parts.emplace_back(a, axisX);
+    // Each roof to the zone it stands over (over both: the one whose 桁 it bears nearer to).
+    std::vector<const construction::RoofFit*> mainRoofs, lowerRoofs;
+    if (mode == "auto") {
+      modelRoofs = construction::roofsToFit(modeler.document(), gridWorld.Inverted());
+      for (const auto& r : modelRoofs) {
+        const int overMain = cellsUnder(top.area, r, *this), overLower = lower ? cellsUnder(low.area, r, *this) : 0;
+        if (!overMain && !overLower) continue;
+        const bool toLower = overLower && (!overMain || std::abs(r.bearing - height("second_fl")) <
+                                                            std::abs(r.bearing - height("eave_top")));
+        (toLower ? lowerRoofs : mainRoofs).push_back(&r);
+      }
+    }
+    const auto note = [&](const RoofZone& zone, const char* status, const std::string& text) {
+      roofFitNotes.push_back({{"zone", zone.name}, {"status", status}, {"roofs", json::array()}, {"text", text}});
+    };
+    const std::string off = "「屋根に合わせる」を切ってあります（roof_fit: off）。";
+    const bool own = !mainRoofs.empty() && top.area.rect && sameAsBuiltIn(top.area.box(), top.ref, mainRoofs);
+    if (mainRoofs.empty() || own) {
+      if (storeys == 1 && !full.rect)
+        roofOutline(full, "eave_top", "roof/main");
+      else
+        roofArea(storeys == 2 ? upper : full.box(), "eave_top", roof, "roof/main");
+      if (own) {
+        json list = json::array();
+        for (const auto* r : mainRoofs) list.push_back({{"id", r->id}, {"name", r->name}, {"kind", r->kind}, {"bearing", r->bearing}});
+        roofFitNotes.push_back({{"zone", top.name},
+                                {"status", "same"},
+                                {"roofs", list},
+                                {"text", top.label + "は、屋根「" + mainRoofs.front()->name + "」と同じ形です（架構の" +
+                                             roofKindName(roof == "shed" ? "shed" : "gable") + "のまま）。"}});
+      } else {
+        note(top, mode == "off" ? "off" : "no_roof",
+             mode == "off" ? off
+                           : top.label + "の上に屋根の物がまだありません。架構の入力の形（" +
+                                 std::string(storeys == 1 && !full.rect ? "桁と小屋梁まで" : roofKindName(roof == "shed" ? "shed" : "gable")) +
+                                 "）で作りました。屋根を描いてから作り直すと、屋根の形に合わせます。");
+      }
+    } else {
+      fitZone(top, mainRoofs);
+    }
+    if (!lower) return;
+    if (lowerRoofs.empty()) {
+      int i = 0;
+      for (const auto& [a, alongX] : low.parts) {
+        const bool reverse = alongX ? a.y0 >= upper.y1 : a.x0 >= upper.x1;
+        roofArea(a, "second_fl", "shed", "roof/lower/" + std::to_string(i++), alongX, reverse);
       }
       warnings.push_back(
           "下屋は区域ごとの片流れの概略形です。上階の壁・屋根との取り合いを調整してください。");
+      note(low, mode == "off" ? "off" : "no_roof",
+           mode == "off" ? off
+                         : "下屋の上に屋根の物がまだありません。区域ごとの片流れの概略形で作りました。屋根を描いてから"
+                           "作り直すと、屋根の形に合わせます。");
+    } else {
+      fitZone(low, lowerRoofs);
     }
   }
   void braces() {
@@ -3038,6 +3448,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"added_side_columns", plan.sideColumnNotes},  // lane opening-columns: opening_side_columns
              {"opening_alignment", plan.alignmentNotes},    // lane opening-columns: told only
              {"kept_upper_columns", plan.upperNotes},       // lane opening-columns: through_column_upper_in_openings
+             {"roof_fit", plan.roofFitNotes},               // lane frame-roof: what each roof zone followed
              {"spacing", plan.spacing},
              {"generation_ms",
               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()}};

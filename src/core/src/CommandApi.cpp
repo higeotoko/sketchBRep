@@ -5415,6 +5415,7 @@ const std::vector<CommandDef>& commands() {
        "first_floor_system/second_floor_system:joist|joistless,floor_zones:[{storey, x:[i,j],y:[i,j],system}], "
        "floor_openings:[{storey:2,x:[2,4],y:[1,3]}] omits flooring/joists/beams inside grid-aligned apertures "
        "and adds missing boundary beams. Columns stay; support/joints/finished clear size unassessed. "
+       "roof_fit:auto|off (auto, the default: where a roof made by create_roof stands over the frame (切妻・寄棟・片流れ, an L with its valley, a lean-to cut by the upper storey) the rafters, purlins, ridges, 隅木 (hip_rafter), 谷木 (valley_rafter) and posts follow its planes, the 桁 stay on the frame's levels; draw the roofs, then make the frame again. The result's roof_fit lists per zone (main, lower) the status fitted|same|no_roof|off, the roofs followed with their member counts and areas, and a text; what does not fit (a roof bearing at another height, bays with no roof) is in warnings), "
        "through_columns:perimeter|corners|[[i,j]] (which second-floor outline columns are 通し柱; the others are 管柱 and the 胴差 runs over them; a corner left out warns, 令43条5項), "
        "beam_joint_offset_mm:150 (beam joints past a support), beam_supports:auto|none (auto: a long floor/roof beam with nowhere to be joined within stock_length gets a column on a sill / on a held beam, or a 受け梁 over a door; listed in added_supports), stock_length, sill_joint_offset_mm, "
        "opening_hosts:[id] (omit_columns_in_openings:true then leaves out the columns standing in those openings, docs/343),"

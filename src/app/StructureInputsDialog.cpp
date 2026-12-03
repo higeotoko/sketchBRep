@@ -65,7 +65,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     if (guide.is_object() && guide.contains("roles") && guide["roles"].contains("entries"))
       for (const char* role : {"sill", "floor_girder", "floor_post", "joist", "floor_sheathing", "through_column", "column",
                                "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "horizontal_brace", "brace",
-                               "roof_post", "purlin", "ridge", "rafter", "lintel", "window_sill"})
+                               "roof_post", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "lintel", "window_sill"})
         if (guide["roles"]["entries"].contains(role))
           roles.push_back({role, q(guide["roles"]["entries"][role].value("name", std::string(role)))});
   }

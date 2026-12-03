@@ -360,7 +360,7 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
   std::set<std::string> columnRoles = {"column", "through_column", "roof_post", "floor_post"};
   std::set<std::string> beamRoles = {"beam", "girder", "floor_beam", "rim_beam", "eave_beam", "roof_beam", "sill",
                                      "ridge", "purlin", "floor_girder", "lintel"};
-  std::set<std::string> memberRoles = {"joist", "rafter", "stud", "brace"};
+  std::set<std::string> memberRoles = {"joist", "rafter", "stud", "brace", "hip_rafter", "valley_rafter"};
   std::vector<std::pair<std::string, int>> ceilings;  // (room id, covering): related to the room's space below
   std::vector<std::pair<std::string, int>> canopies;  // (wall id, canopy): connected to their walls (docs/155)
   std::map<std::string, int> written;                 // object id -> its element

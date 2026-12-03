@@ -1042,7 +1042,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     }
     // Where it is that crowded, as before (clear of the other labels only), and the lines under it stop at its
     // box, as if it were written on white (docs/333's blanks).
-    for (int attempt = 0; attempt < 32 && !found; ++attempt) found = place(attempt);
+    // Lane frame-roof: as far as the sixteenth ring before two labels are written over each other (a 寄棟's roof
+    // framing plan: "B26 120×240" on "C03 90×90").
+    for (int attempt = 0; attempt < 64 && !found; ++attempt) found = place(attempt);
     crowded |= !found;
     labels.push_back(box);
     if (!clear) blanks.push_back({gp_Pnt2d(at.X() - 0.5 * s, at.Y() - 0.5 * s),
