@@ -81,6 +81,9 @@ struct EnvelopePart {
   double perimeterM = 0.0;
   std::optional<double> heightOverGround;
   bool earthGiven = false;
+  // docs/lanes/energy2b.md (段2): the earth floor's top given (the room's 床の高さ), the floor row made from a room (no
+  // floor tool floor), and a ventilated layer (通気層) in a wall's or roof's build-up (表面熱伝達抵抗 表3.1).
+  bool earthTopGiven = false, fromRoom = false, ventilated = false;
   std::vector<std::string> missing;
 };
 

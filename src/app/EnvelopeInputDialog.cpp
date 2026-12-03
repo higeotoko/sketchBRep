@@ -35,14 +35,27 @@ void MainWindow::setEnvelopeTableTips(QTableWidget* table, int which) {
        QStringLiteral("窓：取得日射熱補正係数の簡易式の y1（日よけの下端〜窓の上端）・y2（窓の高さ）・z（出）mm。"
                       "土間床等：外周の長さ（m）と、土間床上端の地盤面からの高さ")},
       {QStringLiteral("未入力"), QStringLiteral("まだ入っていない値。行を押して「この行を入れる…」で入れます")},
-      {QStringLiteral("区分"), QStringLiteral("一次エネの床面積の区分：主たる居室（居間・食堂・台所）・その他の居室・非居室")}};
+      {QStringLiteral("区分"), QStringLiteral("一次エネの床面積の区分：主たる居室（居間・食堂・台所）・その他の居室・非居室")},
+      // docs/lanes/energy2b.md: table 19 (外皮の参考計算)
+      {QStringLiteral("順"), QStringLiteral("熱の逃げの大きい順。― は足りない値があって出せない部位")},
+      {QStringLiteral("U（土間は Ψ）"),
+       QStringLiteral("熱貫流率 W/(m²K)：面積比率法（柱・間柱間など）か建具の U。土間床等は外周部の線熱貫流率 Ψ W/(mK)")},
+      {QStringLiteral("H"), QStringLiteral("温度差係数：外気・外気に通じる空間 1.0、床裏 0.7、住戸など 0.05／0.15（隣接空間から）")},
+      {QStringLiteral("熱の逃げ W/K"), QStringLiteral("面積×U×H（土間床等は外周×Ψ×H）。合計を外皮の面積の合計で割ると UA")},
+      {QStringLiteral("割合 %"), QStringLiteral("熱の逃げの合計に対する割合。大きい部位の断熱・建具を良くすると UA がよく下がります")},
+      {QStringLiteral("階・方位"), QStringLiteral("部位の階と、外へ向く面の向き（真北から 8 方位、上面・下面）")},
+      {QStringLiteral("ηH・ηC"),
+       QStringLiteral("暖房期・冷房期の日射熱取得率（一般部位・ドアは 0.034×U、窓は f×ηd で f は軒・ひさしの y1・y2・z から）。"
+                      "同じ値なら一つ。方位係数は AI の envelope_performance に")},
+      {QStringLiteral("求め方・未評価"), QStringLiteral("値の出し方。足りない値があれば「未評価：」の後に何が足りないか")}};
   for (int c = 0; c < table->columnCount(); ++c)
     if (QTableWidgetItem* h = table->horizontalHeaderItem(c)) {
       const auto it = tips.find(h->text());
       if (it != tips.end()) h->setToolTip(it->second);
     }
-  table->setToolTip(which == 17 ? tr("行を押すとその部位を選びます。ダブルクリックか「この行を入れる…」で、足りない値を入れます")
-                                : tr("行をダブルクリックか「この行を入れる…」で、室の種類を選びます"));
+  table->setToolTip(which == 17   ? tr("行を押すとその部位を選びます。ダブルクリックか「この行を入れる…」で、足りない値を入れます")
+                    : which == 19 ? tr("参考値（計算書ではない）。行を押すとその部位を選び、ダブルクリックか「この行を入れる…」でその部位の入力へ")
+                                  : tr("行をダブルクリックか「この行を入れる…」で、室の種類を選びます"));
 }
 
 bool MainWindow::editEnvelopeRow(int which, int row, QWidget* parent) {

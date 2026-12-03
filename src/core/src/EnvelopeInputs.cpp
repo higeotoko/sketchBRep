@@ -353,6 +353,12 @@ EnvelopeInputs envelopeInputs(const Document& document) {
     }
     EnvelopePart& p = w.part;
     fillPartInputs(p, o);
+    {  // docs/lanes/energy2b.md: a 通気層 in the build-up (表面熱伝達抵抗 表3.1)
+      const json layers = json::parse(attr(o, "wall_layers"), nullptr, false);
+      if (layers.is_array())
+        for (const json& l : layers)
+          if (l.is_object() && l.value("name", std::string()).find("通気") != std::string::npos) p.ventilated = true;
+    }
     if (outwards[i] && out.northGiven) p.direction = directionOf(outwards[i]->X(), outwards[i]->Y(), out.northAngle);
     if (!outwards[i]) p.missing.push_back("外側（両側とも開いている／囲まれている）");
     double openingArea = 0.0;
@@ -512,6 +518,7 @@ EnvelopeInputs envelopeInputs(const Document& document) {
     const double top = elevation + row.floorOffset.value_or(0.0);
     if (groundZ) p.heightOverGround = std::round(top - *groundZ);
     else p.missing.push_back("地盤面（敷地の地盤、または GL の階）");
+    p.earthTopGiven = row.floorOffset.has_value();
     if (!row.floorOffset) p.missing.push_back("土間の高さ（室のプロパティの「床の高さ（FL から）」）");
     if (p.perimeterM <= 0.0) p.missing.push_back("外周（外壁に接する辺が見つからない）");
     e.at = r.at;
@@ -564,6 +571,7 @@ EnvelopeInputs envelopeInputs(const Document& document) {
       p.adjacent = adjacentGuessFor("floor");
       p.areaM2 = round2(r.centreArea / 1e6);
       p.areaBasis = "室の壁芯の面積（床ツールの床が無いので室から）";
+      p.fromRoom = true;
       p.missing.push_back("床ツールの床が無い（1 階の床を作って断熱を入れる）");
       out.parts.push_back(p);
     }
@@ -603,6 +611,9 @@ EnvelopeInputs envelopeInputs(const Document& document) {
     fillPartInputs(p, o);
     for (std::string& m : p.missing)
       if (m == "断熱の仕様") m = "断熱の仕様（屋根か、下の天井に）";
+    if (const construction::RoofType* type = roofTypeOf(o))  // docs/lanes/energy2b.md: a 通気層 (表3.1)
+      for (const auto& l : type->layers)
+        if (l.name.find("通気") != std::string::npos) p.ventilated = true;
     const auto [slope, plan] = facesArea(document.worldShape(o), true, 1e-6);
     const auto spec = Modeler::roofSpecIn(document, o.id);
     if (spec && spec->outline.size() >= 3 && plan > 0) {

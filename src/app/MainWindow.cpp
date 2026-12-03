@@ -7,6 +7,7 @@
 #include "MainWindow.h"
 #include "sbr/doc/Region.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
+#include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/IfcExport.h"
 #include "sbr/WallTypes.h"
@@ -72,6 +73,7 @@
 #include <QTranslator>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QFont>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QLineEdit>
@@ -6688,7 +6690,9 @@ void MainWindow::showSchedulesDialog() {
                                          std::tuple<int, const char*, QString>{16, "ventilationCalcTable", tr("換気能力")},  // A2-6
                                          // docs/lanes/energy1.md (A3-2 段1): the envelope's input table and the floor areas.
                                          std::tuple<int, const char*, QString>{17, "envelopeInputTable", tr("外皮の入力")},
-                                         std::tuple<int, const char*, QString>{18, "floorAreaClassTable", tr("床面積の区分")}}) {
+                                         std::tuple<int, const char*, QString>{18, "floorAreaClassTable", tr("床面積の区分")},
+                                         // docs/lanes/energy2b.md (A3-2 段2): UA・ηAC (参考値), the parts by heat loss.
+                                         std::tuple<int, const char*, QString>{19, "envelopePerformanceTable", tr("外皮の参考計算")}}) {
     const draw::Table form = doc::scheduleTable(document, which);
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
@@ -6706,33 +6710,61 @@ void MainWindow::showSchedulesDialog() {
                    : which == 16      ? tr("換気能力の計算の入力がありません（室のプロパティの「能力の計算…」、AI の set_ventilation_calc）。\n")
                    : which == 17      ? tr("外皮の部位（外壁・床・天井・屋根）がまだありません。\n")
                    : which == 18      ? tr("閉じた室がまだありません（室ツール）。\n")
+                   : which == 19      ? tr("外皮の部位（外壁・床・天井・屋根）がまだありません。\n")
                                       : tr("壁量の計算の入力がありません（AI の set_wall_calculation、構造の入力）。\n");
     for (const std::string& n : form.notes) text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + QString::fromStdString(n);
     box->addWidget(table, 1);
     box->addWidget(note((std::string(name) + "Note").c_str(), text));
     tabs->addTab(page, label);
-    if (which == 17 || which == 18) {
+    if (which == 17 || which == 19) {
+      // docs/lanes/energy2b.md: UA・ηAC (参考値) and the parts losing the most heat, on top of the input table and the
+      // reference calculation; from the input table one button to the parts by heat loss.
+      const doc::EnvelopePerformance perf = doc::envelopePerformance(document);
+      QString line = QString::fromStdString(doc::envelopePerformanceSummary(perf));
+      if (const std::string top = doc::envelopeTopLosses(perf); !top.empty())
+        line += QStringLiteral("\n") + QString::fromStdString(top);
+      auto* summary = new QLabel(line);
+      summary->setObjectName(which == 17 ? QStringLiteral("envelopeInputSummary") : QStringLiteral("envelopePerformanceSummary"));
+      summary->setWordWrap(true);
+      QFont bold = summary->font();
+      bold.setBold(true);
+      summary->setFont(bold);
+      box->insertWidget(0, summary);
+      if (which == 17) {
+        auto* go = new QPushButton(tr("熱の逃げの大きい順を見る（外皮の参考計算）"));
+        go->setObjectName(QStringLiteral("envelopePerformanceOpen"));
+        connect(go, &QPushButton::clicked, tabs, [tabs] { tabs->setCurrentIndex(19); });
+        box->insertWidget(1, go, 0, Qt::AlignLeft);
+      }
+    }
+    if (which == 17 || which == 18 || which == 19) {
       // docs/lanes/energy1.md: a row selects its part (an opening: its wall; a room); double-click or the button below
-      // takes in what the row still needs, right there; the table is read again after.
-      const std::vector<doc::ObjectId> targets = doc::envelopeTableTargets(document, which);
+      // takes in what the row still needs, right there; the table is read again after. docs/lanes/energy2b.md: a row of
+      // the reference calculation takes in its part's row of the input table (17).
+      const std::vector<doc::ObjectId> targets =
+          which == 19 ? doc::envelopePerformanceTargets(document) : doc::envelopeTableTargets(document, which);
+      const std::vector<int> inputRows = which == 19 ? doc::envelopePerformanceInputRows(document) : std::vector<int>{};
       connect(table, &QTableWidget::cellClicked, this, [this, targets](int row, int) {
         if (row >= 0 && row < static_cast<int>(targets.size()) && !targets[static_cast<std::size_t>(row)].empty())
           setSelection({targets[static_cast<std::size_t>(row)]});
       });
       setEnvelopeTableTips(table, which);
-      const auto take = [this, table, which, &dialog, targets](int row) {
-        if (row < 0 || row >= static_cast<int>(targets.size())) {
+      const auto take = [this, table, which, &dialog, targets, inputRows](int row) {
+        if (row < 0 || row >= static_cast<int>(targets.size()) ||
+            (which == 19 && inputRows[static_cast<std::size_t>(row)] < 0)) {
           setStatus(tr("入れる行（部位・室）を選んでください"));
           return;
         }
-        if (editEnvelopeRow(which, row, &dialog)) {
+        if (editEnvelopeRow(which == 19 ? 17 : which, which == 19 ? inputRows[static_cast<std::size_t>(row)] : row, &dialog)) {
           dialog.done(0);
           QTimer::singleShot(0, this, [this, which] { showScheduleTab(which); });
         }
       };
       connect(table, &QTableWidget::cellDoubleClicked, this, [take](int row, int) { take(row); });
-      auto* edit = new QPushButton(which == 17 ? tr("この行を入れる…") : tr("この室の種類を選ぶ…"));
-      edit->setObjectName(which == 17 ? QStringLiteral("envelopeRowEdit") : QStringLiteral("floorAreaRowEdit"));
+      auto* edit = new QPushButton(which == 18 ? tr("この室の種類を選ぶ…") : tr("この行を入れる…"));
+      edit->setObjectName(which == 17   ? QStringLiteral("envelopeRowEdit")
+                          : which == 19 ? QStringLiteral("envelopePerformanceRowEdit")
+                                        : QStringLiteral("floorAreaRowEdit"));
       edit->setToolTip(tr("選んだ行の足りない値（未入力の列）を、ここで入れます"));
       connect(edit, &QPushButton::clicked, this, [take, table] { take(table->currentRow()); });
       box->addWidget(edit, 0, Qt::AlignLeft);
