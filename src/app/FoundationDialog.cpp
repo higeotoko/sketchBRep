@@ -96,6 +96,12 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
   auto* edgeDepth=number("foundationEdgeDepth",150,0,10000);
   auto* innerWidth=number("foundationInnerWidth",300,1,10000);
   auto* innerDepth=number("foundationInnerDepth",0,0,10000);
+  // docs/lanes/smallfix3.md: the 防湿コンクリート (土間) of a strip foundation; 0 = none.
+  auto* dampProof=number("foundationDampProof",0,0,1000);
+  auto* dampProofLabel=new QLabel(tr("防湿コンクリート（土間）の厚さ mm"),&dialog);
+  const auto dampProofTip=tr("布基礎の立上りの内側を、底盤の上から この厚さで埋めます（0 で作りません）。\n"
+                             "鋼製束はこの上に立ちます（段階8「土台・柱の支え」）。下の砕石・防湿フィルム・地盤面との高さは確認していません");
+  for(QWidget* w:std::initializer_list<QWidget*>{dampProofLabel,dampProof}) w->setToolTip(dampProofTip);
   auto* passages=new QLineEdit(&dialog);passages->setObjectName(QStringLiteral("foundationPassages"));
   passages->setPlaceholderText(tr("例：1500,1000; 4500,2730（内部立上りの上の点 X,Y mm）"));
   auto* passageWidth=number("foundationPassageWidth",600,1,8000);
@@ -108,6 +114,8 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
   if(pads) form->addRow(tr("束石の奥行（世界Y）mm"),padDepth);
   auto* footHeightLabel=new QLabel(pads?tr("束石の高さ mm"):tr("底盤厚 mm"),&dialog);
   form->addRow(footHeightLabel,footHeight);
+  if(!pads) form->addRow(dampProofLabel,dampProof);
+  else {dampProofLabel->hide();dampProof->hide();}
   auto* slabLabel=new QLabel(tr("耐圧盤の厚さ mm"),&dialog);
   auto* edgeLabel=new QLabel(tr("外周の根入れ部 幅・深さ mm"),&dialog);
   const auto edgeTip=tr("外周の立上りの下に、耐圧盤の下面から下へ作る帯（根入れ部）。深さは耐圧盤の下面から。0 で作りません。\n"
@@ -131,7 +139,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
     if(pads) return;
     const bool isMat=kind->currentData().toString()==QStringLiteral("mat");
     stemHeightLabel->setText(isMat?tr("立上り高さ（耐圧盤の上から）mm"):tr("立上り高さ mm"));
-    for(QWidget* w:std::initializer_list<QWidget*>{footWidthLabel,footWidth,footHeightLabel,footHeight}) w->setVisible(!isMat);
+    for(QWidget* w:std::initializer_list<QWidget*>{footWidthLabel,footWidth,footHeightLabel,footHeight,dampProofLabel,dampProof}) w->setVisible(!isMat);
     for(QWidget* w:std::initializer_list<QWidget*>{slabLabel,slabThickness,edgeLabel,edgeWidth,edgeDepth,innerLabel,innerWidth,innerDepth,
                                                     passagesLabel,passages,passageSizeLabel,passageWidth,passageHeight}) w->setVisible(isMat);
   };
@@ -164,7 +172,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
     text<<(p["top_z"].is_number()?tr("基礎天端 Z=%1 mm").arg(p["top_z"].get<double>()):tr("基礎天端：各部材の下面に合わせた高さ"));
     if(p["generated_parts_volume_m3"].is_number()) text<<tr("コンクリート %1 m³").arg(p["generated_parts_volume_m3"].get<double>(),0,'f',3);
     for(const auto& [role,q]:p["quantities"].items()) text<<tr("%1：%2 m³／連続体 %3 個").arg(
-        role=="foundation_stem"?tr("立上り"):role=="foundation_pad"?tr("束石・独立基礎"):role=="foundation_slab"?tr("耐圧盤"):role=="foundation_edge_footing"?tr("外周の根入れ部"):role=="foundation_ground_beam"?tr("内部の地中梁"):tr("底盤")).arg(q["volume_m3"].get<double>(),0,'f',3).arg(q["solids"].get<int>());
+        role=="foundation_stem"?tr("立上り"):role=="foundation_pad"?tr("束石・独立基礎"):role=="foundation_slab"?tr("耐圧盤"):role=="foundation_edge_footing"?tr("外周の根入れ部"):role=="foundation_ground_beam"?tr("内部の地中梁"):role=="foundation_damp_proof"?tr("防湿コンクリート（土間）"):tr("底盤")).arg(q["volume_m3"].get<double>(),0,'f',3).arg(q["solids"].get<int>());
     for(const auto& s:p["sources"]) {
       text<<tr("%1：部材下面から基礎天端 %2 mm").arg(QString::fromStdString(s["name"])).arg(s["packing_gap_mm"].get<double>(),0,'f',1);
       if(s["packing_gap_matches"]==false) text<<(pads?tr("  要確認：部材下面と基礎天端が一致しません。"):tr("  要確認：設定したパッキン高さと一致しません。"));
@@ -203,7 +211,8 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
           passageWidth->setValue(p["width"]);passageHeight->setValue(p["height"]);
         }
         passages->setText(points.join(QStringLiteral("; ")));
-      } else {footWidth->setValue(in["footing_width"]);footHeight->setValue(in["footing_thickness"]);}
+      } else {footWidth->setValue(in["footing_width"]);footHeight->setValue(in["footing_thickness"]);
+        dampProof->setValue(in.value("damp_proof_thickness",0.0));}
     }
     automatic->setChecked(!in.contains("top_z"));if(manifest["top_z"].is_number()) top->setValue(manifest["top_z"]);refreshReport();
   };
@@ -221,6 +230,8 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
   if(modeler_.history().revision()!=openedRevision) { reportError(tr("モデルが変更されました。基礎の設定を開き直してください"));return; }
   json inputs={{"stem_width",stemWidth->value()},{"stem_height",stemHeight->value()},
       {"footing_width",footWidth->value()},{"footing_thickness",footHeight->value()},{"packing_mm",packing->value()}};
+  // 0 removes it (merge-patch null), so a plan made before keeps the same inputs when nothing is chosen.
+  if(!pads) inputs["damp_proof_thickness"]=dampProof->value()>0?json(dampProof->value()):json();
   if(!pads && kind->currentData().toString()==QStringLiteral("mat")) {
     json list=json::array();
     for(const auto& item:passages->text().split(QLatin1Char(';'),Qt::SkipEmptyParts)) {

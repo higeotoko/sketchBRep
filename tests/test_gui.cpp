@@ -13119,6 +13119,10 @@ void GuiPhase1::foundationDialogCreatesAndRegeneratesPlan() {
         report->toPlainText().contains(QStringLiteral("コンクリート"));
     const auto capture=qEnvironmentVariable("SBR_FOUNDATION_DIALOG_CAPTURE");
     if(!capture.isEmpty()) dialog->grab().save(capture);
+    // docs/lanes/smallfix3.md: the 防湿コンクリート (土間) of the strip foundation, 0 (none) until chosen.
+    auto* damp=dialog->findChild<QDoubleSpinBox*>(QStringLiteral("foundationDampProof"));
+    seen=seen && damp && damp->isVisible() && damp->value()==0;
+    if(damp) damp->setValue(60);
     automatic->setChecked(true);width->setValue(160);button->click();
   });
   action->trigger();QVERIFY(seen);QVERIFY2(f.window.hasPendingProposal(),qPrintable(f.window.lastError()));
@@ -13126,6 +13130,10 @@ void GuiPhase1::foundationDialogCreatesAndRegeneratesPlan() {
   const auto stored=json::parse(m.document().find(root)->attributes.at("foundation_plan"));
   QCOMPARE(stored["inputs"]["stem_width"].get<double>(),160.);
   QVERIFY(!stored["inputs"].contains("top_z"));QCOMPARE(stored["top_z"].get<double>(),400.);
+  QCOMPARE(stored["inputs"]["damp_proof_thickness"].get<double>(),60.);
+  bool damp=false;
+  for(const auto& [id,role]:stored["roles"].items()) damp=damp || role=="foundation_damp_proof";
+  QVERIFY(damp);
   QVERIFY(m.undo());const auto old=json::parse(m.document().find(root)->attributes.at("foundation_plan"));
   QCOMPARE(old["top_z"].get<double>(),350.);
 }
@@ -13158,8 +13166,10 @@ void GuiPhase1::foundationMatDialogMakesSlabAndPassage() {
     seen=kind->currentData().toString()==QStringLiteral("mat") && kind->isEnabled() && stem->value()==400 &&
          slab->isVisible() && !foot->isVisible() && passages->isVisible();
     // Switching to strip shows the footing and back to mat hides it again.
-    kind->setCurrentIndex(0);seen=seen && foot->isVisible() && !slab->isVisible() && stem->value()==600;
-    kind->setCurrentIndex(1);seen=seen && !foot->isVisible() && stem->value()==400;
+    auto* damp=dialog->findChild<QDoubleSpinBox*>(QStringLiteral("foundationDampProof"));
+    seen=seen && damp && !damp->isVisible();  // docs/lanes/smallfix3.md: the 土間 is the strip foundation's
+    kind->setCurrentIndex(0);seen=seen && foot->isVisible() && !slab->isVisible() && stem->value()==600 && damp && damp->isVisible();
+    kind->setCurrentIndex(1);seen=seen && !foot->isVisible() && stem->value()==400 && damp && !damp->isVisible();
     auto* edgeDepth=dialog->findChild<QDoubleSpinBox*>(QStringLiteral("foundationEdgeDepth"));
     seen=seen && edgeDepth && edgeDepth->isVisible() && edgeDepth->value()==150;
     if(edgeDepth) edgeDepth->setValue(200);
@@ -14441,7 +14451,7 @@ void GuiPhase1::wallQuantityInputsComparisonSaveAndStaleModel() {
     QVERIFY(notice);
     QVERIFY(notice->toPlainText().contains("2025-04-01"));
     // A brace over 3200 high needs the post spacing (the last column); the interval length is not used.
-    QCOMPARE(rows->columnCount(), 12);  // docs/393: and the 準耐力壁等
+    QCOMPARE(rows->columnCount(), 13);  // docs/393: and the 準耐力壁等; docs/lanes/smallfix3.md: and the second specification
     rows->item(0, 7)->setText(QStringLiteral("3640"));
     dialog.refreshNow();
     report = json::parse(dialog.reportJson());
@@ -14458,6 +14468,28 @@ void GuiPhase1::wallQuantityInputsComparisonSaveAndStaleModel() {
     report = json::parse(dialog.reportJson());
     QCOMPARE(report["rows"][0]["status"].get<std::string>(), std::string("pass"));
     QVERIFY(!report["inputs"]["walls"][0].contains("bay_mm"));
+    // docs/lanes/smallfix3.md (docs/406 その 3 の 5): a wall of 筋かい and 面材 together: the second specification chosen on
+    // the row (構造用合板 2.5 with the 筋かい 2.0 → 4.5); choosing it asks to confirm the wall again; "（なし）" takes it away.
+    {
+      auto* second = qobject_cast<QComboBox*>(rows->cellWidget(0, 12));
+      QVERIFY(second);
+      QCOMPARE(second->currentData().toString(), QString());
+      QCOMPARE(second->findData(QStringLiteral("plywood_n50_150")) > 0, true);
+      second->setCurrentIndex(second->findData(QStringLiteral("plywood_n50_150")));
+      QCOMPARE(rows->item(0, 9)->checkState(), Qt::Unchecked);
+      rows->item(0, 9)->setCheckState(Qt::Checked);
+      dialog.refreshNow();
+      report = json::parse(dialog.reportJson());
+      QCOMPARE(report["inputs"]["walls"][0]["spec2"].get<std::string>(), std::string("plywood_n50_150"));
+      QCOMPARE(report["walls"][0]["status"].get<std::string>(), std::string("evaluated"));
+      QVERIFY(std::abs(report["walls"][0]["ratio"].get<double>() - 4.5) < 1e-9);
+      QCOMPARE(report["walls"][0]["spec"].get<std::string>(), std::string("brace_45x90+plywood_n50_150"));
+      second->setCurrentIndex(0);
+      rows->item(0, 9)->setCheckState(Qt::Checked);
+      dialog.refreshNow();
+      report = json::parse(dialog.reportJson());
+      QVERIFY(!report["inputs"]["walls"][0].contains("spec2"));
+    }
     auto* tabs = dialog.findChild<QTabWidget*>();
     QVERIFY(tabs);
     tabs->setCurrentIndex(1);
@@ -14566,11 +14598,12 @@ void GuiPhase1::steelFloorPostProductsFromTheScreen() {
   Fixture f;
   QVERIFY(f.setUp());
   auto& m = f.window.modeler();
-  QVERIFY(m.generateFrame(R"({"inputs":{"x_bays":4,"y_bays":4}})"));
+  // docs/lanes/smallfix3.md: 6 bays, so a post is left besides the two chosen (the girders' ends have no post now).
+  QVERIFY(m.generateFrame(R"({"inputs":{"x_bays":6,"y_bays":4}})"));
   std::vector<doc::ObjectId> posts;
   for (const auto& o : m.document().objects())
     if (doc::Modeler::isSteelFloorPost(m.document(), o)) posts.push_back(o.id);
-  QVERIFY(posts.size() >= 2);
+  QVERIFY(posts.size() >= 3);
   bool seen = false;
   QTimer::singleShot(100, [&] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());

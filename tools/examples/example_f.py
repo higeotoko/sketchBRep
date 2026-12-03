@@ -156,7 +156,9 @@ OPENINGS = [
     ("ホール-玄関", X9_1N, "W", [W2, 4550], 800, 2000, 0, DOOR_IN, False),
     # 2階 南
     ("主寝室 南", S2, "S", [2275, 0], 1650, 1100, 900, SLIDE, True),
-    ("子供室 南", S2, "S", [5005, 0], 1650, 1100, 900, SLIDE, True),
+    # docs/lanes/smallfix3.md：子供室は採光の参考値を外れた（1.81／1.89 m²）ので、窓を 1650×1100 → 1650×1200 に（窓台 900 → 800、
+    # 窓の上端 2000 はそのまま）。有効面積 1.65×1.20×1.0 = 1.98 m²。
+    ("子供室 南", S2, "S", [5005, 0], 1650, 1200, 800, SLIDE, True),
     # 2階 北
     ("納戸2 北", N2, "N", [1820, D], 780, 900, 1200, SLIDE, False),
     ("2階ホール 北", N2, "N", [5460, D], 780, 900, 1200, SLIDE, False),
@@ -427,13 +429,23 @@ def build(path: str) -> list[dict]:
         call("set_wall_calculation", {"inputs": {"height_m": 7.764, "co_designated": False, "wind_coefficient_cm_m2": 50,
                                                  "input_basis": "荷重・見付面積は " + F, "floors": floors,
                                                  "walls": wall_rows()}}),
-        call("generate_foundation", {"inputs": {"frame": "$frame.frame"}, "preview": True}, save="fd"),
-        call("generate_foundation", {"inputs": {"frame": "$frame.frame"}, "preview": False,
+        # docs/lanes/smallfix3.md：布基礎の内側に防湿コンクリート（土間）60。基礎の画面の「防湿コンクリート（土間）の厚さ」と
+        # 同じ入力。鋼製束はこの上に立つ（段階8「土台・柱の支え」）。厚さは架空。
+        call("generate_foundation", {"inputs": {"frame": "$frame.frame", "damp_proof_thickness": 60}, "preview": True}, save="fd"),
+        call("generate_foundation", {"inputs": {"frame": "$frame.frame", "damp_proof_thickness": 60}, "preview": False,
                                      "expected_revision": "$fd.revision"}),
         # docs/lanes/permit-gaps.md：架構の床束（鋼製束・未選定）に使う製品。構造・材料の入力 › 鋼製束 と同じ入力（値も製品も架空）。
         call("set_floor_post_products", {"products": [{"name": "鋼製束（架空）", "adjust_min_mm": 200, "adjust_max_mm": 700,
                                                        "source": F}], "use": "鋼製束（架空）"}),
         call("set_energy_route", {"route": "spec", "region": 6, "source": F}),
+        # docs/lanes/smallfix3.md：1 階の床（床ツールの床、合板 24）と床の断熱（大引の間に充填）・工法。外皮の入力表の「床」の行が、
+        # 室からの仮の行（「床ツールの床が無い」）でなく、この床と断熱から埋まる。値も製品も架空。
+        call("create_slab", {"outline": [[0, 0], [W1, 0], [W1, D], [0, D]], "top": FL1, "thickness": 24}, save="floor1"),
+        call("set_insulation", {"ids": ["$floor1.id"], "material": "押出法ポリスチレンフォーム 3種（架空）", "thickness_mm": 65,
+                                "conductivity": 0.028, "placement": "fill", "source": F}),
+        # 工法・断熱の位置：架構の床は根太レス（合板 24）なので剛床工法（外皮の入力表の「工法」、AI では set_envelope_inputs）。
+        call("set_envelope_inputs", {"items": [{"id": "$floor1.id", "method": "rigid"}]}),
+
         call("set_insulation", {"ids": [S1, S1L, E1, N1, N1L, W1_, S2, E2, N2, W2_], "material": "グラスウール 16K",
                                 "thickness_mm": 105, "conductivity": 0.038, "placement": "fill", "source": F}),
         call("set_insulation", {"ids": ["$roof2.id", "$roof1.id"], "material": "グラスウール 16K", "thickness_mm": 155,

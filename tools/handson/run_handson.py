@@ -32,6 +32,16 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 
+def utf8_console() -> None:
+    """Print as UTF-8 whatever the console's code page (docs/lanes/smallfix3.md, example G's finding 10): a result with
+    「²」 or 「·」 stopped a run on a cp932 console unless PYTHONIOENCODING=utf-8 was set."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
+
+
 class Mcp:
     """A small MCP client over stdio (one JSON per line)."""
 
@@ -338,10 +348,7 @@ def main() -> int:
     ap.add_argument("--scenarios", default=str(HERE / "scenarios.json"))
     ap.add_argument("--examples", default=r"C:\Users\enomo\Documents\Codex\2026-11-04\files-pasted-by-the-user-codex\outputs\check-models")
     a = ap.parse_args()
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")  # the JSON line has Japanese (a cp932 console cannot print it)
-    except (AttributeError, ValueError):
-        pass
+    utf8_console()  # the JSON line has Japanese (a cp932 console cannot print it)
     data = json.loads(Path(a.scenarios).read_text(encoding="utf-8"))
     only = {s.strip() for s in a.only.split(",") if s.strip()}
     scenarios = [s for s in data["scenarios"] if not only or s["id"] in only]

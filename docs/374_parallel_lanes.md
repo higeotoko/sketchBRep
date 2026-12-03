@@ -68,3 +68,21 @@
 - アプリの AI の窓口（ローカルソケット）の名前は、既定では 1 つしかない。そのため、レーンとまとめ役が同時に例題を流すと、同じ窓口を取り合う。
 - 例題やハンズオンの台本を流す時は、環境変数 `SBR_AI_BRIDGE_NAME` を自分用の名前にする（例：レーンは `sbr-lane-<名前>`、まとめ役は `sbr-coordinator-examples`）。`sbr_mcp` が起動するアプリも、同じ名前を使う。
 - `sbr_mcp` は、自分と同じフォルダの SketchBRep が動いている時だけ「AI の受付が切れている」と断る（docs/412）。別のフォルダのアプリ（レーンのビルドなど）は数えない。
+
+### レーンのビルドで例題を流す手順（2026-12-03、docs/lanes/smallfix3.md）
+
+レーンの `build` では、`SketchBRep.exe`（`build/src/app`）と `sbr_mcp.exe`（`build/tools/mcp`）が**別のフォルダ**にある。
+`sbr_mcp` は自分の隣の SketchBRep しか起こさないので、そのままだと「SketchBRep is not running, and it is not next to sbr_mcp to start it」で止まる。
+なので、アプリは自分で起こしてから流す（ステージ・配布のフォルダでは隣にあるので、この手順は要らない）。
+
+1. 窓口の名前を決める：`sbr-lane-<レーン名>`。
+2. その名前でアプリを `--ai` で起こす（PowerShell。DLL のフォルダは `sbr.py` の `dll_paths`）：
+   ```
+   $env:SBR_AI_BRIDGE_NAME = 'sbr-lane-<レーン名>'
+   $env:PATH = '<work>\Library\bin;<sbr-build-env>\Library\bin;' + $env:PATH
+   Start-Process build\src\app\SketchBRep.exe -ArgumentList '--ai' -WorkingDirectory build\src\app
+   ```
+3. 同じ名前で台本を流す：`SBR_AI_BRIDGE_NAME=sbr-lane-<レーン名> python tools/handson/mcpcall.py build/tools/mcp <台本.json> --full --var ...`。
+   - `PYTHONIOENCODING` は要らない（mcpcall.py が標準出力を UTF-8 にする。smallfix3）。
+4. 台本の最後の「ファイル/終了」でアプリが閉じる。次の台本は 2 からやり直す（閉じた後に命令を送らない）。
+   途中で止まった時も、`ui_trigger` の「ファイル/終了」だけの台本で閉じる（Stop-Process はしない）。

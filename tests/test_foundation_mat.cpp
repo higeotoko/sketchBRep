@@ -395,3 +395,33 @@ TEST_F(FoundationMat, SectionDetailIsDrawnFromThePlan) {
     EXPECT_TRUE(m.save(out));
   }
 }
+
+// docs/lanes/smallfix3.md: a strip foundation with its 防湿コンクリート (土間): it fills the stems' outline from the
+// footing top by its thickness, the stems taken out; a floor post standing on it is supported; 0 or absent = none.
+// Ring sills bottom 420, packing 20 → top 400, stem 600 → footing top −200.
+TEST_F(FoundationMat, StripDampProofSlabFillsInsideTheStemsAndCarriesAFloorPost) {
+  ring();
+  const json strip={{"sources",ids},{"damp_proof_thickness",60}};
+  const auto r=generate({{"inputs",strip}});
+  ASSERT_TRUE(r["quantities"].contains("foundation_damp_proof")) << r.dump();
+  EXPECT_NEAR(r["quantities"]["foundation_damp_proof"]["volume_m3"].get<double>(),2.85*1.85*.06,1e-8);
+  const auto damp=bounds(r["quantities"]["foundation_damp_proof"]["id"]);
+  EXPECT_NEAR(damp.CornerMin().Z(),-200,1e-6); EXPECT_NEAR(damp.CornerMax().Z(),-140,1e-6);
+  EXPECT_NEAR(damp.CornerMin().X(),75,1e-6); EXPECT_NEAR(damp.CornerMax().Y(),1925,1e-6);
+  bool told=false; for(const auto& w:r["warnings"]) told=told || w.get<std::string>().find("防湿コンクリート")!=std::string::npos;
+  EXPECT_TRUE(told);
+  const auto c=check(r["foundation"]); EXPECT_EQ(c["status"],"current");
+  EXPECT_EQ(c["quantities"]["foundation_damp_proof"]["solids"],1);
+  Modeler::MemberSpec s; s.start={1500,1000,-140}; s.end={1500,1000,400}; s.section.width=s.section.depth=90;
+  s.role="floor_post"; s.materialClass="timber";
+  auto post=m.createMember(s); ASSERT_TRUE(post);
+  auto supports=construction::foundationSupports(m.document(),json{{"ids",{*post}}}.dump()); ASSERT_TRUE(supports) << supports.error();
+  EXPECT_EQ(json::parse(*supports)["rows"][0]["status"],"detected") << *supports;
+  // Taken out again (merge-patch null) on replace: no 土間, the same plan.
+  const auto again=generate({{"replace",r["foundation"]},{"inputs",{{"damp_proof_thickness",nullptr}}}});
+  EXPECT_EQ(again["foundation"],r["foundation"]);
+  EXPECT_FALSE(again["quantities"].contains("foundation_damp_proof"));
+  // Not a mat option, and not as thick as the stem.
+  EXPECT_NE(refused({{"inputs",inputs({{"damp_proof_thickness",60}})}}).find("damp_proof_thickness"),std::string::npos);
+  EXPECT_NE(refused({{"replace",r["foundation"]},{"inputs",{{"damp_proof_thickness",600}}}}).find("防湿コンクリート"),std::string::npos);
+}

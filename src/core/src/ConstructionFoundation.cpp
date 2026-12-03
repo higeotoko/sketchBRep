@@ -65,6 +65,7 @@ struct Sources {
   double padWidth=0,padDepth=0,padHeight=0;
   std::string signature, key;
   double top=0, stemWidth=0, stemHeight=0, footWidth=0, footHeight=0, packing=0, slabThickness=0, edgeWidth=0, edgeDepth=0, innerWidth=0, innerDepth=0;
+  double dampProof=0;  // docs/lanes/smallfix3.md: 防湿コンクリート (土間) inside a strip foundation, its thickness (0 = none)
   Sources(const Document& d, const json& requested) {
     inputs = requested;
     type=inputs.value("type",std::string("strip"));
@@ -107,7 +108,8 @@ struct Sources {
     }
     if (mat) allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "slab_thickness", "edge_width", "edge_depth", "inner_width", "inner_depth",
                               "packing_mm", "top_z", "passages"});
-    else allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "footing_width", "footing_thickness", "packing_mm", "top_z"});
+    else allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "footing_width", "footing_thickness", "packing_mm", "top_z",
+                          "damp_proof_thickness"});
     need(inputs.contains("frame") != inputs.contains("sources"), "frameまたはsources（土台ID）のどちらか一つを指定してください");
     std::set<ObjectId> ids;
     if (inputs.contains("frame")) {
@@ -187,6 +189,11 @@ struct Sources {
       footWidth = dimension(inputs, "footing_width", 450); footHeight = dimension(inputs, "footing_thickness", 150);
       need(footWidth >= stemWidth, "底盤幅は立上り幅以上にしてください");
       inputs["footing_width"]=footWidth; inputs["footing_thickness"]=footHeight;
+      if (inputs.contains("damp_proof_thickness")) {
+        dampProof = dimension(inputs, "damp_proof_thickness", 0, true);
+        need(dampProof < stemHeight, "防湿コンクリートの厚さは立上り高さ未満にしてください");
+        inputs["damp_proof_thickness"] = dampProof;
+      }
     }
     top = lowest-packing;
     if (inputs.contains("top_z")) {
@@ -297,7 +304,7 @@ std::vector<gp_Pnt> outline(const Document& d, const Sources& plan) {
   }
   need(bottoms.size()==1,"土台が一つにつながっていません。外周が一続きの土台を対象にしてください");
   int wires=0; for (TopExp_Explorer w(bottoms[0],TopAbs_WIRE);w.More();w.Next()) ++wires;
-  need(wires>=2,"土台が閉じた外周を作っていません。べた基礎は外周の土台が一周つながっている必要があります");
+  need(wires>=2,"土台が閉じた外周を作っていません。べた基礎・防湿コンクリートは外周の土台が一周つながっている必要があります");
   std::vector<gp_Pnt> points;
   for (BRepTools_WireExplorer w(BRepTools::OuterWire(bottoms[0]),bottoms[0]);w.More();w.Next()) {
     gp_Pnt p=BRep_Tool::Pnt(w.CurrentVertex()); p.SetZ(0);
@@ -328,6 +335,18 @@ Object slab(const Document& d, const Sources& plan, const ObjectId& root, const 
   for (auto p : loop) { p.SetZ(bottom); points.push_back(p); }
   Recipe recipe; recipe.base=PolygonProfile{points}; recipe.modifiers.push_back(ExtrudeOp{plan.slabThickness});
   return part(d, root, "foundation_slab", "べた基礎 耐圧盤（計画）", std::move(recipe));
+}
+// docs/lanes/smallfix3.md: 防湿コンクリート (the 土間 inside a strip foundation): it fills the outer outline of the
+// stems from the footing's top (the stems' bottom) up by its thickness, the stems taken out of it so no concrete is
+// counted twice. A steel floor post stands on it (段階8「土台・柱の支え」 finds concrete under the post).
+Object dampProofSlab(const Document& d, const Sources& plan, const ObjectId& root, const std::vector<gp_Pnt>& loop) {
+  std::vector<gp_Pnt> points; const double bottom=stemBase(plan);
+  for (auto p : loop) { p.SetZ(bottom); points.push_back(p); }
+  Recipe prism; prism.base=PolygonProfile{points}; prism.modifiers.push_back(ExtrudeOp{plan.dampProof});
+  BooleanFeature cut; cut.kind=BooleanKind::Subtract;
+  cut.operands.push_back(operand(std::move(prism)));
+  cut.operands.push_back(operand(unionOf(plan, plan.stemWidth, bottom, plan.dampProof)));
+  return part(d, root, "foundation_damp_proof", "防湿コンクリート（土間・計画）", Recipe{cut,{}});
 }
 // A stem is outer when the ground just beside it, at its middle, is outside the outline.
 bool outerRun(const Sources& plan, const Sill& line, const std::vector<gp_Pnt>& loop) {
@@ -556,7 +575,10 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       if(auto edge=edges(document_,plan,root.id,loop)) parts.push_back(std::move(*edge));
       if(auto beams=groundBeams(document_,plan,root.id,loop)) parts.push_back(std::move(*beams));
     }
-    else {parts.push_back(network(document_,plan,root.id,false));parts.push_back(network(document_,plan,root.id,true));}
+    else {
+      parts.push_back(network(document_,plan,root.id,false));parts.push_back(network(document_,plan,root.id,true));
+      if(plan.dampProof>0) parts.push_back(dampProofSlab(document_,plan,root.id,outline(document_,plan)));
+    }
     json manifest={{"version",1},{"inputs",plan.inputs},{"source_key",plan.key},{"source_signature",plan.signature},
                    {"roles",json::object()},{"top_z",plan.top},{"parts",json::object()}};
     if(plan.pads) {manifest["source_tops"]=sourceTops;for(const auto& value:sourceTops) if(std::abs(value.get<double>()-plan.top)>.000001) manifest["top_z"]=nullptr;}
@@ -583,6 +605,8 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     }
     r["warnings"]={"布基礎の計画形状です。地盤・構造・配筋・開口等は未照査。寸法の初期値は設計値ではありません。",
       "対象は指定した土台下のみ。床束下の束石・土台のない耐力壁下・べた基礎は別途計画してください。"};
+    if(plan.dampProof>0) r["warnings"].push_back("防湿コンクリートは立上りの外周の内側を、底盤の上から厚さ分だけ埋める計画形状です。"
+      "下の砕石・防湿フィルム・地盤面との高さの関係は確認していません。");
     if(plan.pads) r["warnings"]={"束石・独立基礎の計画形状です。寸法・地盤・支持力・凍結・配筋・アンカー等は未照査です。",
       "選択部材の下面を参照します。地盤や荷重から基礎底・必要断面を決める機能ではありません。"};
     if(plan.mat) r["warnings"]={"べた基礎の計画形状です。耐圧盤・立上り・根入れ部の寸法、地盤・構造・配筋・防湿・換気は未照査。寸法の初期値は設計値ではありません。",

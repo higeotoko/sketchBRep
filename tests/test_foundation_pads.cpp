@@ -145,7 +145,7 @@ TEST_F(FoundationPads, TwoStoreyHouseCanPlanOnlyMissingRealFloorPostsAndExportFo
   const auto restored=json::parse(*checked);for(const auto& row:restored["rows"]) EXPECT_EQ(row["path_status"],"geometry_detected");
   const auto all=construction::foundationSupports(reopened);ASSERT_TRUE(all);const auto allRows=json::parse(*all);
   int count=0;for(const auto& row:allRows["rows"]) if(row["role"]=="floor_post") {++count;EXPECT_EQ(row["path_status"],"geometry_detected");}
-  EXPECT_EQ(count,6);
+  EXPECT_EQ(count,2);  // docs/lanes/smallfix3.md: x = 1820 on the two girder lines; the girders' ends rest on the sills
   const auto path=std::filesystem::temp_directory_path()/"foundation_pad_house.dxf";
   const auto exported=json::parse(api.execute(json{{"command","export_drawing"},{"args",{{"kind","framing"},{"preset","foundation"},{"path",path.string()}}}}.dump()));
   EXPECT_TRUE(exported["ok"])<<exported.dump();EXPECT_TRUE(std::filesystem::exists(path));

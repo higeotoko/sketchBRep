@@ -1,0 +1,237 @@
+[
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "ui_click",
+  "args": {
+   "window": "作業の復旧",
+   "widget": "#4"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "open",
+  "args": {
+   "path": "{example_e}"
+  }
+ },
+ {
+  "tool": "set_opening_daylight",
+  "args": {
+   "host": "a1acc722-8524-401b-abc4-7570bce083f6",
+   "openings": [
+    "opening-00a472ad-2a22-4c8d-93fd-f4220aef2bca"
+   ],
+   "factor": 1.0,
+   "basis": "隣地境界線までの水平距離から算定 架空（通し確認用の例題）",
+   "ventilation_m2": 1.6
+  }
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "d9f174a3-b9d2-4333-9ce3-a8b59417aee4",
+   "inputs": {
+    "damp_proof_thickness": 60
+   },
+   "preview": true
+  },
+  "save": "fd"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "d9f174a3-b9d2-4333-9ce3-a8b59417aee4",
+   "inputs": {
+    "damp_proof_thickness": 60
+   },
+   "preview": false,
+   "expected_revision": "$fd.revision"
+  }
+ },
+ {
+  "tool": "set_floor_post_products",
+  "args": {
+   "products": [
+    {
+     "name": "鋼製束（架空）",
+     "adjust_min_mm": 200,
+     "adjust_max_mm": 700,
+     "source": "架空（通し確認用の例題E）"
+    }
+   ],
+   "use": "鋼製束（架空）"
+  }
+ },
+ {
+  "tool": "create_slab",
+  "args": {
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     9100,
+     0
+    ],
+    [
+     9100,
+     7280
+    ],
+    [
+     0,
+     7280
+    ]
+   ],
+   "top": 600,
+   "thickness": 24
+  },
+  "save": "floor1"
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": [
+    "$floor1.id"
+   ],
+   "material": "押出法ポリスチレンフォーム 3種（架空）",
+   "thickness_mm": 65,
+   "conductivity": 0.028,
+   "placement": "fill",
+   "source": "架空（通し確認用の例題E）"
+  }
+ },
+ {
+  "tool": "set_envelope_inputs",
+  "args": {
+   "items": [
+    {
+     "id": "$floor1.id",
+     "method": "rigid"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "select",
+  "args": {
+   "ids": []
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "save",
+  "args": {
+   "path": "{example_e}"
+  }
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 1
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 2
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 3
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 4
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 5
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 6
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 7
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 8
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 9
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 10
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 11
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 12
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "render_drawing_set",
+  "args": {}
+ },
+ {
+  "tool": "check_drawing_set",
+  "args": {
+   "limit": 80
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_trigger",
+  "args": {
+   "action": "ファイル/終了"
+  },
+  "stop_on_error": false
+ }
+]

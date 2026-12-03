@@ -180,12 +180,18 @@ int main(int argc, char** argv) {
   bool headless = false;
   bool noLaunch = false;  // docs/244: do not start the app when it is not running
   std::string openPath;
+  // The arguments as UTF-8 (Qt reads them as Unicode on Windows): a Japanese --open path in the
+  // ANSI code page is not UTF-8, which the core expects (docs/lanes/smallfix3.md).
+  const QStringList args = QCoreApplication::arguments();
+  const auto arg = [&args, argv](int i) {
+    return i < args.size() ? args.at(i).toUtf8().toStdString() : std::string(argv[i]);
+  };
   for (int i = 1; i < argc; ++i) {
-    const std::string a = argv[i];
+    const std::string a = arg(i);
     if (a == "--headless") {
       headless = true;
     } else if (a == "--open" && i + 1 < argc) {
-      openPath = argv[++i];
+      openPath = arg(++i);
     } else if (a == "--no-launch") {
       noLaunch = true;
     } else {

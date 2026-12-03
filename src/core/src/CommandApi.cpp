@@ -1453,8 +1453,38 @@ struct CommandDef {
 
 #define SCHEMA(...) #__VA_ARGS__
 
+// docs/lanes/smallfix3.md: names that do not depend on the region. The table keeps the names first given (from
+// 横浜市) so earlier scripts still run; each gets the region-neutral name as a second entry with the same handler.
+// The new name is the one the description leads with.
+std::vector<CommandDef> withRegionNeutralNames(std::vector<CommandDef> table) {
+  struct Alias {
+    const char* name;  // the region-neutral name
+    const char* old;   // the name kept for compatibility
+  };
+  static const Alias aliases[] = {
+      {"height_district_at", "yokohama_height_district_at"},
+      {"compare_height_district", "compare_yokohama_height_district"},
+  };
+  static std::vector<std::string> texts;  // the descriptions' storage (the table keeps const char*)
+  texts.reserve(2 * std::size(aliases));
+  for (const Alias& alias : aliases) {
+    const auto old = std::find_if(table.begin(), table.end(),
+                                  [&](const CommandDef& d) { return std::string(d.name) == alias.old; });
+    if (old == table.end()) continue;
+    CommandDef added = *old;
+    added.name = alias.name;
+    texts.push_back(std::string(old->description) + " (" + alias.old + " is the same command under its first name.)");
+    added.description = texts.back().c_str();
+    texts.push_back(std::string("The first name of ") + alias.name + ", kept so earlier scripts run; use " +
+                    alias.name + ". " + old->description);
+    old->description = texts.back().c_str();
+    table.push_back(std::move(added));
+  }
+  return table;
+}
+
 const std::vector<CommandDef>& commands() {
-  static const std::vector<CommandDef> table = {
+  static const std::vector<CommandDef> table = withRegionNeutralNames({
       // ---- inspection
       {"list_objects", "List all objects (id, name, kind, bounds, parameters). Units: mm.",
        SCHEMA({"type": "object", "properties": {}}),
@@ -3411,7 +3441,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json&) { return fireSpreadConditionsJson(m.document()); }},
       {"yokohama_height_district_at",
        "Calculate the site's saved height district's standard limits at site XY points (mm): any region's district "
-       "(the name is kept from 横浜市; docs/lanes/region-layers.md: 世田谷区's slants bend at 8 m). "
+       "(docs/lanes/region-layers.md: 世田谷区's slants bend at 8 m). "
        "Uses the saved district and the supplied common ground Z. For a district with a north slant, supply confirmed ordinary neighbor "
        "edges as {start,end} and use the site's saved true north. 'slant' gives the slant's pieces (from_mm, base_mm, slope); "
        "'north_road' how a road north is measured: opposite_side (the road's far side, 世田谷区) or "
@@ -3517,9 +3547,8 @@ const std::vector<CommandDef>& commands() {
          return json{{"samples", std::move(rows)}, {"legal_status", "未評価"}};
        }},
       {"compare_yokohama_height_district",
-       "Compare selected B-reps with the standard height limits of the site's single saved height district (any region's; "
-       "the name is kept from 横浜市). "
-       "Use the same ground and confirmed boundaries as yokohama_height_district_at. "
+       "Compare selected B-reps with the standard height limits of the site's single saved height district (any region's). "
+       "Use the same ground and confirmed boundaries as height_district_at. "
        "Returns the maximum vertical excess and which surface controls over confirmed regions. Read only.",
        SCHEMA({"type": "object", "properties": {
                    "boundaries": {"type": "array", "items": {"type": "object", "properties": {
@@ -5366,7 +5395,9 @@ const std::vector<CommandDef>& commands() {
        }},
       {"generate_foundation",
        "Plan concrete strip foundations from existing timber sills. inputs: frame (group) OR sources:[sillIds], "
-       "stem_width:150,stem_height:600,footing_width:450,footing_thickness:150,packing_mm:20 (planning defaults in mm, not design values). "
+       "stem_width:150,stem_height:600,footing_width:450,footing_thickness:150,packing_mm:20 (planning defaults in mm, not design values), "
+       "damp_proof_thickness (mm, 0 or absent = none; docs/lanes/smallfix3.md): a 防湿コンクリート (土間) filling the outer outline of "
+       "the stems from the footing top, the stems taken out (the sills must form one closed loop); steel floor posts stand on it. "
        "top_z optional world elevation; omitted = sill bottom minus packing. Sources must be horizontal, coplanar rectangular sills. "
        "Unions intersections per layer for net concrete volume. Preview by default; apply requires expected_revision or atomic proposal/batch. "
        "replace regenerates a plan; edited outputs need on_modified:replace. Identical re-runs do not duplicate a plan. "
@@ -5546,9 +5577,11 @@ const std::vector<CommandDef>& commands() {
        "Alternatively wall grid+start_axes/end_axes:[xAxisId,yAxisId] follows grid edits. "
        "verified confirms full construction/connection conditions from guide; not inferred from geometry. "
        "Omitting table_snapshot selects current built-in table; null removes it; custom tables require metadata. "
-       "A custom table's entry of 面材 and 筋かい together (docs/lanes/smallrules.md) has brace:true and "
-       "combined:{brace,other} (the two parts' ratios), its ratio their sum (7 at most): the height reduction takes the "
-       "brace part only; column_n_values takes the parts as they are (not capped). "
+       "A wall of 筋かい and 面材等 together (docs/lanes/smallfix3.md, as 告示1100号 第三 writes it): the wall's 'spec' and "
+       "'spec2', one brace entry and one 面材等 entry of the table (the table's entries stay single); its ratio is the "
+       "brace part (reduced for height) plus the 面材等 part, 7 at most; the report names it 'spec+spec2' and lists both "
+       "in 'specs'; column_n_values takes the parts as they are (brace_ratio, other_ratio, not capped). The earlier form, "
+       "a custom table entry with brace:true and combined:{brace,other}, is still read. "
        "Read check_wall_quantity to see resulting report. Null inputs remain unknown, never zero.",
        SCHEMA({"type":"object","properties":{"inputs":{"type":"object"}},"required":["inputs"]}),
        [](doc::Modeler& m, const json& a) {
@@ -6838,7 +6871,7 @@ const std::vector<CommandDef>& commands() {
          must(m.exportStep(text(a, "path"), a.contains("ids") ? ids(a, "ids") : std::vector<ObjectId>{}));
          return json::object();
        }},
-  };
+  });
   return table;
 }
 
@@ -6864,6 +6897,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       name == "work_grid" ||  // docs/lanes/ux4.md
       name == "intake_sheets" ||  // A5-3 (docs/lanes/intake.md)
       name == "fire_compartment_review" || name == "fire_spread_review" || name == "site_height_conditions" || name == "yokohama_height_district_at" || name == "compare_yokohama_height_district" ||
+      name == "height_district_at" || name == "compare_height_district" ||  // docs/lanes/smallfix3.md
       name == "neighbor_height_at" || name == "north_height_at" || name == "compare_north_height" || name == "compare_neighbor_height" || name == "road_height_datum" || name == "road_height_table_values" || name == "measure_road_building_setback" || name == "compare_road_height_plane" || name == "check_frame" || name == "take_off" || name == "check_wall_quantity" || name == "list_wall_bays" || name == "check_foundation" || name == "check_foundation_supports" || name == "check_structure" || name == "structure_assist") {
     return E::Read;
   }

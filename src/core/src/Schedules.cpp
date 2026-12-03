@@ -1546,7 +1546,8 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
     const nlohmann::json quantities = plan.value("quantities", nlohmann::json::object());
     for (const auto& [key, value] : quantities.items()) {
       const std::string part = key == "foundation_stem" ? "立上り" : key == "foundation_footing" ? "フーチング"
-                               : key == "foundation_slab" ? "耐圧盤" : key == "foundation_pad" ? "束石" : key;
+                               : key == "foundation_slab" ? "耐圧盤" : key == "foundation_pad" ? "束石"
+                               : key == "foundation_damp_proof" ? "防湿コンクリート" : key;
       if (value.is_object() && value.contains("volume_m3") && value.at("volume_m3").is_number())
         details += "\n" + part + "　" + number(value.at("volume_m3").get<double>(), 3) + " m³";
     }

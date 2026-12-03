@@ -319,6 +319,39 @@ json quarterBalance(const json& in, const json& rows, const std::vector<Wall>& w
 }
 }  // namespace
 
+namespace {
+std::string combinedSpecKey(const json& wall) {
+  return wall.at("spec").get<std::string>() + "+" + wall.at("spec2").get<std::string>();
+}
+
+// docs/lanes/smallfix3.md: the report's table carries an entry for each pair of specifications used together on a wall
+// (key "spec+spec2", name "筋かい ＋ 面材"), made from the two single entries, so the wall symbols, the 耐力壁仕様一覧 and the
+// wall list read a wall of two specifications like any other. Not in the inputs' table: there the entries stay single.
+json withCombinedEntries(json table, const json& in) {
+  if (table.is_null() || !table.contains("entries")) return table;
+  json& entries = table["entries"];
+  for (const auto& w : in.value("walls", json::array())) {
+    if (!w.contains("spec2")) continue;
+    const std::string a = w.at("spec").get<std::string>(), b = w.at("spec2").get<std::string>();
+    if (!entries.contains(a) || !entries.contains(b)) continue;
+    const json& first = entries.at(a);
+    const json& second = entries.at(b);
+    if (first.at("brace").get<bool>() == second.at("brace").get<bool>()) continue;
+    const json& brace = first.at("brace").get<bool>() ? first : second;
+    const json& other = first.at("brace").get<bool>() ? second : first;
+    const double sum = brace.at("ratio").get<double>() + other.at("ratio").get<double>();
+    json e = {{"name", first.at("name").get<std::string>() + " ＋ " + second.at("name").get<std::string>()},
+              {"conditions", first.at("conditions").get<std::string>() + "／" + second.at("conditions").get<std::string>()},
+              {"ratio", std::min(7.0, sum)},
+              {"brace", true},
+              {"combined", {{"brace", brace.at("ratio")}, {"other", other.at("ratio")}}},
+              {"specs", {a, b}}};
+    entries[combinedSpecKey(w)] = e;
+  }
+  return table;
+}
+}  // namespace
+
 std::map<std::string, std::string> wallSymbols(const std::string& report) {
   std::map<std::string, std::string> out;
   const json r = json::parse(report, nullptr, false);
@@ -423,7 +456,7 @@ std::string normalizeWallInputs(const std::string& input) {
   if (!in.contains("walls")) in["walls"] = json::array();
   require(in.at("walls").is_array() && in.at("walls").size() <= 2000, "耐力壁は2000区間以下です");
   for (const auto& w : in.at("walls")) {
-    keys(w, {"id", "floor", "direction", "start", "end", "height_mm", "spec", "verified", "grid",
+    keys(w, {"id", "floor", "direction", "start", "end", "height_mm", "spec", "spec2", "verified", "grid",
              "start_axes", "end_axes", "bay_mm", "semi"});
     // docs/339: a 準耐力壁等 (告示1100号 別表第十): its boards / laths on one or both faces, the heights they are put to,
     // the clear height between the horizontal members (横架材間内法寸法) and, for a 腰壁・垂れ壁, whether its two end
@@ -464,6 +497,13 @@ std::string normalizeWallInputs(const std::string& input) {
       }
     }
     for (const auto* k : {"id", "floor", "direction", "spec"}) text(w, k);
+    // docs/lanes/smallfix3.md (docs/406 その 3 の 5): a wall of 筋かい and 面材等 together carries its two
+    // specifications of the table, as the notice writes it (告示1100号 第三): 'spec' and 'spec2'.
+    if (w.contains("spec2")) {
+      text(w, "spec2");
+      require(w.at("spec2") != w.at("spec"), "併用の 2 つ目の仕様（spec2）は 1 つ目と違う仕様です");
+      require(!w.contains("semi"), "準耐力壁等（semi）には併用の 2 つ目の仕様（spec2）を付けません");
+    }
     require(walls.insert(w.at("id")).second, "壁IDが重複しています");
     require(floors.count(w.at("floor")) != 0, "壁の階IDが未登録です");
     require(w.at("direction") == "X" || w.at("direction") == "Y", "方向はX/Yです");
@@ -620,11 +660,24 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
           wall.result["advice"] = "幅 90 cm 未満（国住指第147号の表では準耐力壁等は幅 90 cm 以上。告示の本文には無い）";
       } else if (table.is_null() || !table.at("entries").contains(w.at("spec").get<std::string>()))
         reason("壁倍率の仕様表がありません");
+      else if (w.contains("spec2") && !table.at("entries").contains(w.at("spec2").get<std::string>()))
+        reason("併用の 2 つ目の仕様（spec2）が壁倍率の仕様表にありません");
       else {
         const auto& spec = table.at("entries").at(w.at("spec").get<std::string>());
-        wall.result["conditions"] = spec.at("conditions");
+        // docs/lanes/smallfix3.md: the two specifications of a wall of 筋かい and 面材等 together (one of each).
+        const json* second = w.contains("spec2") ? &table.at("entries").at(w.at("spec2").get<std::string>()) : nullptr;
+        if (second) {
+          const bool oneOfEach = spec.at("brace").get<bool>() != second->at("brace").get<bool>();
+          if (!oneOfEach || spec.contains("combined") || second->contains("combined"))
+            reason("併用の壁は、筋かいの仕様 1 つと面材等の仕様 1 つです（表の併用の項目は 2 つ目に選べません）");
+          wall.result["spec"] = combinedSpecKey(w);
+          wall.result["specs"] = {w.at("spec"), w.at("spec2")};
+          wall.result["conditions"] = spec.at("conditions").get<std::string>() + "／" + second->at("conditions").get<std::string>();
+        } else
+          wall.result["conditions"] = spec.at("conditions");
+        const bool anyBrace = spec.at("brace").get<bool>() || (second && second->at("brace").get<bool>());
         double factor = 1;
-        if (spec.at("brace").get<bool>()) {
+        if (anyBrace) {
           if (!w.contains("height_mm") || w.at("height_mm").is_null())
             reason("筋かいの横架材上端間の高さが未指定です");
           else if (w.at("height_mm").get<double>() > 3200 && wall.geometric) {
@@ -645,7 +698,16 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
         // docs/lanes/smallrules.md (A1-5): the reduction for height is the 筋かい's (告示1100号 別表第一 の筋かい): on a wall
         // of 面材 and 筋かい together it reduces the 筋かい's part only, and the sum is 7 at most. The parts as they are,
         // for the N value (brace_ratio after the reduction, other_ratio).
-        if (spec.contains("combined")) {
+        if (second) {
+          // The 筋かい's part reduced for height, the 面材等's part as it is, the sum 7 at most (告示1100号 第三); the parts
+          // as they are for the N value (国住指第147号).
+          const json& b = spec.at("brace").get<bool>() ? spec : *second;
+          const json& o = spec.at("brace").get<bool>() ? *second : spec;
+          const double brace = b.at("ratio").get<double>() * factor, other = o.at("ratio").get<double>();
+          wall.result["ratio"] = std::min(7.0, brace + other);
+          wall.result["brace_ratio"] = brace;
+          wall.result["other_ratio"] = other;
+        } else if (spec.contains("combined")) {
           const double brace = spec.at("combined").at("brace").get<double>() * factor,
                        other = spec.at("combined").at("other").get<double>();
           wall.result["ratio"] = std::min(7.0, brace + other);
@@ -789,7 +851,7 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
     json out = {{"system", "timber"},
                 {"checker_version", kVersion},
                 {"as_of", date},
-                {"table_snapshot", table},
+                {"table_snapshot", withCombinedEntries(table, in)},
                 {"inputs", in},
                 {"rows", rows},
                 {"walls", parts},
