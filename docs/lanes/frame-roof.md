@@ -118,6 +118,7 @@
   - `WhatDoesNotFitIsTold`：屋根が 300 高い時の警告、屋根が無いマス 16 の警告、桁・小屋梁は残る、`roof_fit` の値が違う時は選べる値を言って断る。
   - 直した既存テスト：`Construction.CatalogAndGuideComeFromSameTables`（役の数 20→22）。
   - コア全件：main（18cad87）を取り込んだ後で 1,192 件のうち 1,184 通過・8 スキップ・失敗 0（取り込む前は 1,164 件のうち 1,156 通過・8 スキップ）。
+  - CI：コードのコミット 9729803（main 18cad87 を取り込んだ後）の Linux CI は成功（run 47127062417、core・Phase 0 CLI・GUI を Xvfb で。Windows のジョブは節目のタグの時だけなのでスキップ）。
 - **GUI 自動確認済み**：新 `tests/test_frame_roof_fit_gui.cpp`（`sbr_frame_roof_fit_gui_tests`）：ダイアログの「屋根に合わせる」が既定でオン、説明の文に屋根の名前と種類、プレビューの帯に「…の形に合わせました」、適用で隅木 4。切ると「屋根には合わせません」、適用で隅木 0・`roof_fit: off` が残る。開き直すと切れたまま、入れ直すと既定に戻る。ほかの架構の GUI テスト（lshape・beam_supports・opening_side_columns・owner_small）と `sbr_gui_tests` の架構・図面の 12 件も通る。アプリを MCP で動かした例題 E・F・G（上）。
 - **Windows 実機確認（人の操作）**：まだ。見てほしい所：例題G を開き、架構のダイアログで「屋根に合わせる」と説明の文が分かるか。小屋伏図の下屋（隅木・谷木）と符号「R05 ほか …」の書き方。3D で小屋組のタグを出して、垂木・束が屋根の下に収まっているか。
 
