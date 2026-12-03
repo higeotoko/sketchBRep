@@ -289,8 +289,10 @@ EnvelopePerformance envelopePerformanceOf(const EnvelopeInputs& in, int region) 
       // floor (外気に通じる床裏 0.7)
       r.h = p.adjacent == "outside" || p.adjacent.empty() ? 1.0 : envelopeTemperatureFactor(p.adjacent, region);
       if (!p.heightOverGround) r.heatMissing.push_back("地盤面が無い（敷地の地盤、または GL の階）");
-      if (!p.earthTopGiven)
-        r.heatMissing.push_back("土間の高さが無い（室のプロパティの「床の高さ（FL から）」。べた基礎なら耐圧盤の上端を形から取る）");
+      if (!p.earthTopGiven)  // docs/lanes/energy3.md: the 床裏 side's row says it in short (the same input)
+        r.heatMissing.push_back(p.adjacent == "outside" || p.adjacent.empty()
+                                    ? "土間の高さが無い（室のプロパティの「床の高さ（FL から）」。べた基礎なら耐圧盤の上端を形から取る）"
+                                    : "土間の高さが無い（外気側の行と同じ入力）");
       if (p.perimeterM <= 0) r.heatMissing.push_back("外周が無い（外壁に接する辺が見つからない）");
       if (r.heatMissing.empty()) {
         r.psi = groundPerimeterPsi(*p.heightOverGround);
