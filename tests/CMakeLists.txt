@@ -102,6 +102,7 @@ add_executable(sbr_core_tests
   test_kanto1.cpp  # 川崎市の地域データ (docs/lanes/kanto1.md)
   test_kanto2.cpp  # 相模原市・さいたま市・千葉市、市の中の区域 (docs/lanes/kanto2.md)
   test_kanto3.cpp  # 茨城・栃木・群馬と水戸市・宇都宮市・前橋市 (docs/lanes/kanto3.md)
+  test_sash.cpp  # サッシのカタログ (docs/lanes/sash.md)
   test_intake_lane.cpp  # 受付票・手数料算定表、付近見取図、採光の区分の推し (docs/lanes/intake.md)
   test_height2.cpp  # 令132条の区域・日影規制の対象 (docs/lanes/height2.md)
   test_mcp_thick.cpp  # read-backs, place_openings at a point, list_devices (docs/lanes/mcp-thick.md)

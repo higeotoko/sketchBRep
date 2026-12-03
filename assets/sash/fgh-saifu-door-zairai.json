@@ -1,0 +1,740 @@
+{
+"schema": "sbr-sash/1",
+"family": "fgh-saifu-door-zairai",
+"maker": "LIXIL",
+"series": "防火戸FG-H",
+"kind": "採風勝手口ドアFS",
+"construction": "在来",
+"mounting": "半外付（ねじ付アングル）",
+"from": {
+"library": "wood-sash-library",
+"commit": "7e35cce",
+"export": "export/sketchbrep/fgh-saifu-door-zairai.json",
+"catalog": "catalog/lixil/fgh-saifu-door-zairai.json"
+},
+"notes": [
+"SketchBRep の開口寸法に、枠外形 W×H と内法基準寸法 w×h のどちらを入れるか（半外付は枠が壁の外に出る）",
+"ガラスの種類（網入り／安全合わせ／耐熱強化）で大臣認定番号が変わる。選んだガラスの fire_equipment を set_opening_fire_equipment（docs/335）の spec・certification・source に入れる。ガラスを選ぶまで 建具表の防火設備は空",
+"そのサイズとガラスに認定が無いとき（fire_equipment の certification が空）は、その組み合わせは防火設備として使えない",
+"認定番号はメーカーの一覧（更新日 2026/10/1）の値。確認申請の前に最新の一覧・認定書で照合する"
+],
+"frames": {
+"採風勝手口ドアFS": [
+{
+"glass": "網6.8+12+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.19,
+"U_by_accessory": {
+"付属部材無し": 2.19,
+"シャッター・雨戸付": 2.0,
+"和障子付": 1.89,
+"風除室あり": 1.8,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+11+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.19,
+"U_by_accessory": {
+"付属部材無し": 2.19,
+"シャッター・雨戸付": 2.0,
+"和障子付": 1.89,
+"風除室あり": 1.8,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+10+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.27,
+"U_by_accessory": {
+"付属部材無し": 2.27,
+"シャッター・雨戸付": 2.07,
+"和障子付": 1.95,
+"風除室あり": 1.86,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+12+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.19,
+"U_by_accessory": {
+"付属部材無し": 2.19,
+"シャッター・雨戸付": 2.0,
+"和障子付": 1.89,
+"風除室あり": 1.8,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+11+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.19,
+"U_by_accessory": {
+"付属部材無し": 2.19,
+"シャッター・雨戸付": 2.0,
+"和障子付": 1.89,
+"風除室あり": 1.8,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+10+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.27,
+"U_by_accessory": {
+"付属部材無し": 2.27,
+"シャッター・雨戸付": 2.07,
+"和障子付": 1.95,
+"風除室あり": 1.86,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+12+3",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.43,
+"U_by_accessory": {
+"付属部材無し": 2.43,
+"シャッター・雨戸付": 2.2,
+"和障子付": 2.07,
+"風除室あり": 1.96,
+"ガラス中央部の熱貫流率（以下）": 1.6
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+11+4",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.51,
+"U_by_accessory": {
+"付属部材無し": 2.51,
+"シャッター・雨戸付": 2.26,
+"和障子付": 2.12,
+"風除室あり": 2.01,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+10+5",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.59,
+"U_by_accessory": {
+"付属部材無し": 2.59,
+"シャッター・雨戸付": 2.33,
+"和障子付": 2.18,
+"風除室あり": 2.06,
+"ガラス中央部の熱貫流率（以下）": 1.8
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+12+3",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.43,
+"U_by_accessory": {
+"付属部材無し": 2.43,
+"シャッター・雨戸付": 2.2,
+"和障子付": 2.07,
+"風除室あり": 1.96,
+"ガラス中央部の熱貫流率（以下）": 1.6
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+11+4",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.51,
+"U_by_accessory": {
+"付属部材無し": 2.51,
+"シャッター・雨戸付": 2.26,
+"和障子付": 2.12,
+"風除室あり": 2.01,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+10+5",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.59,
+"U_by_accessory": {
+"付属部材無し": 2.59,
+"シャッター・雨戸付": 2.33,
+"和障子付": 2.18,
+"風除室あり": 2.06,
+"ガラス中央部の熱貫流率（以下）": 1.8
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+12+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.19,
+"U_by_accessory": {
+"付属部材無し": 2.19,
+"シャッター・雨戸付": 2.0,
+"和障子付": 1.89,
+"風除室あり": 1.8,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+11+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.27,
+"U_by_accessory": {
+"付属部材無し": 2.27,
+"シャッター・雨戸付": 2.07,
+"和障子付": 1.95,
+"風除室あり": 1.86,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+10+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.43,
+"U_by_accessory": {
+"付属部材無し": 2.43,
+"シャッター・雨戸付": 2.2,
+"和障子付": 2.07,
+"風除室あり": 1.96,
+"ガラス中央部の熱貫流率（以下）": 1.6
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+12+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.19,
+"U_by_accessory": {
+"付属部材無し": 2.19,
+"シャッター・雨戸付": 2.0,
+"和障子付": 1.89,
+"風除室あり": 1.8,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+11+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.27,
+"U_by_accessory": {
+"付属部材無し": 2.27,
+"シャッター・雨戸付": 2.07,
+"和障子付": 1.95,
+"風除室あり": 1.86,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+10+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.43,
+"U_by_accessory": {
+"付属部材無し": 2.43,
+"シャッター・雨戸付": 2.2,
+"和障子付": 2.07,
+"風除室あり": 1.96,
+"ガラス中央部の熱貫流率（以下）": 1.6
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+12+3",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.51,
+"U_by_accessory": {
+"付属部材無し": 2.51,
+"シャッター・雨戸付": 2.26,
+"和障子付": 2.12,
+"風除室あり": 2.01,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+11+4",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.51,
+"U_by_accessory": {
+"付属部材無し": 2.51,
+"シャッター・雨戸付": 2.26,
+"和障子付": 2.12,
+"風除室あり": 2.01,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+10+5",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.59,
+"U_by_accessory": {
+"付属部材無し": 2.59,
+"シャッター・雨戸付": 2.33,
+"和障子付": 2.18,
+"風除室あり": 2.06,
+"ガラス中央部の熱貫流率（以下）": 1.8
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+12+3",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.51,
+"U_by_accessory": {
+"付属部材無し": 2.51,
+"シャッター・雨戸付": 2.26,
+"和障子付": 2.12,
+"風除室あり": 2.01,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+11+4",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.51,
+"U_by_accessory": {
+"付属部材無し": 2.51,
+"シャッター・雨戸付": 2.26,
+"和障子付": 2.12,
+"風除室あり": 2.01,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+10+5",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.59,
+"U_by_accessory": {
+"付属部材無し": 2.59,
+"シャッター・雨戸付": 2.33,
+"和障子付": 2.18,
+"風除室あり": 2.06,
+"ガラス中央部の熱貫流率（以下）": 1.8
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+}
+]
+},
+"products": [
+{
+"id": "lixil-fgh-saifu-door-zairai-standard-06018",
+"label": "防火戸FG-H 採風勝手口ドアFS 採風勝手口ドア FS 06018",
+"product": "LIXIL 防火戸FG-H 採風勝手口ドアFS（在来・半外付）採風勝手口ドア FS 06018",
+"use": "採風勝手口ドア FS",
+"nominal": "06018",
+"panels": 2,
+"W": 640,
+"H": 1830,
+"w": 600,
+"h": 1800,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "防火戸FG-H 06018",
+"schedule_kind": "扉",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0
+},
+"not_certified": [],
+"ventilation_missing": "断面図に内法寸法（w'・h'）の寸法が無い"
+},
+{
+"id": "lixil-fgh-saifu-door-zairai-standard-06020",
+"label": "防火戸FG-H 採風勝手口ドアFS 採風勝手口ドア FS 06020",
+"product": "LIXIL 防火戸FG-H 採風勝手口ドアFS（在来・半外付）採風勝手口ドア FS 06020",
+"use": "採風勝手口ドア FS",
+"nominal": "06020",
+"panels": 2,
+"W": 640,
+"H": 2030,
+"w": 600,
+"h": 2000,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "防火戸FG-H 06020",
+"schedule_kind": "扉",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0
+},
+"not_certified": [],
+"ventilation_missing": "断面図に内法寸法（w'・h'）の寸法が無い"
+},
+{
+"id": "lixil-fgh-saifu-door-zairai-standard-06022",
+"label": "防火戸FG-H 採風勝手口ドアFS 採風勝手口ドア FS 06022",
+"product": "LIXIL 防火戸FG-H 採風勝手口ドアFS（在来・半外付）採風勝手口ドア FS 06022",
+"use": "採風勝手口ドア FS",
+"nominal": "06022",
+"panels": 2,
+"W": 640,
+"H": 2230,
+"w": 600,
+"h": 2200,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "防火戸FG-H 06022",
+"schedule_kind": "扉",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0
+},
+"not_certified": [],
+"ventilation_missing": "断面図に内法寸法（w'・h'）の寸法が無い"
+},
+{
+"id": "lixil-fgh-saifu-door-zairai-standard-06918",
+"label": "防火戸FG-H 採風勝手口ドアFS 採風勝手口ドア FS 06918",
+"product": "LIXIL 防火戸FG-H 採風勝手口ドアFS（在来・半外付）採風勝手口ドア FS 06918",
+"use": "採風勝手口ドア FS",
+"nominal": "06918",
+"panels": 2,
+"W": 730,
+"H": 1830,
+"w": 690,
+"h": 1800,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "防火戸FG-H 06918",
+"schedule_kind": "扉",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0
+},
+"not_certified": [],
+"ventilation_missing": "断面図に内法寸法（w'・h'）の寸法が無い"
+},
+{
+"id": "lixil-fgh-saifu-door-zairai-standard-06920",
+"label": "防火戸FG-H 採風勝手口ドアFS 採風勝手口ドア FS 06920",
+"product": "LIXIL 防火戸FG-H 採風勝手口ドアFS（在来・半外付）採風勝手口ドア FS 06920",
+"use": "採風勝手口ドア FS",
+"nominal": "06920",
+"panels": 2,
+"W": 730,
+"H": 2030,
+"w": 690,
+"h": 2000,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "防火戸FG-H 06920",
+"schedule_kind": "扉",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0
+},
+"not_certified": [],
+"ventilation_missing": "断面図に内法寸法（w'・h'）の寸法が無い"
+},
+{
+"id": "lixil-fgh-saifu-door-zairai-standard-06922",
+"label": "防火戸FG-H 採風勝手口ドアFS 採風勝手口ドア FS 06922",
+"product": "LIXIL 防火戸FG-H 採風勝手口ドアFS（在来・半外付）採風勝手口ドア FS 06922",
+"use": "採風勝手口ドア FS",
+"nominal": "06922",
+"panels": 2,
+"W": 730,
+"H": 2230,
+"w": 690,
+"h": 2200,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "防火戸FG-H 06922",
+"schedule_kind": "扉",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0
+},
+"not_certified": [],
+"ventilation_missing": "断面図に内法寸法（w'・h'）の寸法が無い"
+},
+{
+"id": "lixil-fgh-saifu-door-zairai-standard-07418",
+"label": "防火戸FG-H 採風勝手口ドアFS 採風勝手口ドア FS 07418",
+"product": "LIXIL 防火戸FG-H 採風勝手口ドアFS（在来・半外付）採風勝手口ドア FS 07418",
+"use": "採風勝手口ドア FS",
+"nominal": "07418",
+"panels": 2,
+"W": 780,
+"H": 1830,
+"w": 740,
+"h": 1800,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "防火戸FG-H 07418",
+"schedule_kind": "扉",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0
+},
+"not_certified": [],
+"ventilation_missing": "断面図に内法寸法（w'・h'）の寸法が無い"
+},
+{
+"id": "lixil-fgh-saifu-door-zairai-standard-07420",
+"label": "防火戸FG-H 採風勝手口ドアFS 採風勝手口ドア FS 07420",
+"product": "LIXIL 防火戸FG-H 採風勝手口ドアFS（在来・半外付）採風勝手口ドア FS 07420",
+"use": "採風勝手口ドア FS",
+"nominal": "07420",
+"panels": 2,
+"W": 780,
+"H": 2030,
+"w": 740,
+"h": 2000,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "防火戸FG-H 07420",
+"schedule_kind": "扉",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0
+},
+"not_certified": [],
+"ventilation_missing": "断面図に内法寸法（w'・h'）の寸法が無い"
+},
+{
+"id": "lixil-fgh-saifu-door-zairai-standard-07422",
+"label": "防火戸FG-H 採風勝手口ドアFS 採風勝手口ドア FS 07422",
+"product": "LIXIL 防火戸FG-H 採風勝手口ドアFS（在来・半外付）採風勝手口ドア FS 07422",
+"use": "採風勝手口ドア FS",
+"nominal": "07422",
+"panels": 2,
+"W": 780,
+"H": 2230,
+"w": 740,
+"h": 2200,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "防火戸FG-H 07422",
+"schedule_kind": "扉",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0
+},
+"not_certified": [],
+"ventilation_missing": "断面図に内法寸法（w'・h'）の寸法が無い"
+}
+],
+"fire_specs": [
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-2743-1",
+"source": 1,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "A､G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製片開き戸（上げ下げ窓付）"
+}
+],
+"documents": [
+"LIXIL RWG035（防火戸FG-H、上げ下げ窓FS、面格子付上げ下げ窓FS、内倒し窓、外倒し窓、採風勝手口ドアFS）",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 8 頁、認定書 sources/lixil/firedoor/certs/EB2743-1.pdf"
+]
+}

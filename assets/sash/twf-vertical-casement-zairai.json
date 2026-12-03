@@ -1,0 +1,3192 @@
+{
+"schema": "sbr-sash/1",
+"family": "twf-vertical-casement-zairai",
+"maker": "LIXIL",
+"series": "TW防火戸",
+"kind": "縦すべり出し窓",
+"construction": "在来",
+"mounting": "ねじ付",
+"from": {
+"library": "wood-sash-library",
+"commit": "7e35cce",
+"export": "export/sketchbrep/twf-vertical-casement-zairai.json",
+"catalog": "catalog/lixil/twf-vertical-casement-zairai.json"
+},
+"notes": [
+"SketchBRep の開口寸法に、枠外形 W×H と内法基準寸法 w×h のどちらを入れるか（半外付は枠が壁の外に出る）",
+"ガラスの仕様（トリプル＝中間が耐熱強化ガラス／複層＝網入り）で大臣認定番号も RWG も変わる。選んだ仕様の fire_equipment を set_opening_fire_equipment（docs/335）の spec・certification・source に入れる",
+"品種によって片方の仕様しか認定が無い（トリプルのテラス引違い・オペレーターのすべり出し・上げ下げ・採風ドアは無い）",
+"そのサイズとガラスに認定が無いとき（fire_equipment の certification が空）は、その組み合わせは防火設備として使えない",
+"認定番号はメーカーの一覧（更新日 2026/10/1）の値。確認申請の前に最新の一覧・認定書で照合する"
+],
+"frames": {
+"複層ガラス（アルゴンガス入り）": [
+{
+"glass": "網6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.75,
+"U_by_accessory": {
+"付属部材無し": 1.75,
+"シャッター・雨戸付": 1.62,
+"和障子付": 1.55,
+"風除室あり": 1.49,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.75,
+"U_by_accessory": {
+"付属部材無し": 1.75,
+"シャッター・雨戸付": 1.62,
+"和障子付": 1.55,
+"風除室あり": 1.49,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.75,
+"U_by_accessory": {
+"付属部材無し": 1.75,
+"シャッター・雨戸付": 1.62,
+"和障子付": 1.55,
+"風除室あり": 1.49,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.75,
+"U_by_accessory": {
+"付属部材無し": 1.75,
+"シャッター・雨戸付": 1.62,
+"和障子付": 1.55,
+"風除室あり": 1.49,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.75,
+"U_by_accessory": {
+"付属部材無し": 1.75,
+"シャッター・雨戸付": 1.62,
+"和障子付": 1.55,
+"風除室あり": 1.49,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.75,
+"U_by_accessory": {
+"付属部材無し": 1.75,
+"シャッター・雨戸付": 1.62,
+"和障子付": 1.55,
+"風除室あり": 1.49,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.77,
+"U_by_accessory": {
+"付属部材無し": 1.77,
+"シャッター・雨戸付": 1.64,
+"和障子付": 1.56,
+"風除室あり": 1.51,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.77,
+"U_by_accessory": {
+"付属部材無し": 1.77,
+"シャッター・雨戸付": 1.64,
+"和障子付": 1.56,
+"風除室あり": 1.51,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.77,
+"U_by_accessory": {
+"付属部材無し": 1.77,
+"シャッター・雨戸付": 1.64,
+"和障子付": 1.56,
+"風除室あり": 1.51,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.77,
+"U_by_accessory": {
+"付属部材無し": 1.77,
+"シャッター・雨戸付": 1.64,
+"和障子付": 1.56,
+"風除室あり": 1.51,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.77,
+"U_by_accessory": {
+"付属部材無し": 1.77,
+"シャッター・雨戸付": 1.64,
+"和障子付": 1.56,
+"風除室あり": 1.51,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.77,
+"U_by_accessory": {
+"付属部材無し": 1.77,
+"シャッター・雨戸付": 1.64,
+"和障子付": 1.56,
+"風除室あり": 1.51,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+}
+],
+"グレモン・トリプルガラス（アルゴンガス入り）": [
+{
+"glass": "3+12+耐熱5+12+3",
+"gas": "アルゴン",
+"low_e": "グリーン/グリーン",
+"type": "透明",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.19,
+"U_by_accessory": {
+"遮蔽物無し": 1.19,
+"シャッター・雨戸付": 1.13,
+"和障子付": 1.09,
+"風除室あり": 1.07,
+"ガラス中央部の熱貫流率（以下）": 0.72
+},
+"eta": 0.26,
+"eta_lattice": null,
+"eta_glass": 0.32,
+"doc": 1
+},
+{
+"glass": "4+11+耐熱5+11+4",
+"gas": "アルゴン",
+"low_e": "グリーン/グリーン",
+"type": "透明",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.25,
+"U_by_accessory": {
+"遮蔽物無し": 1.25,
+"シャッター・雨戸付": 1.19,
+"和障子付": 1.14,
+"風除室あり": 1.12,
+"ガラス中央部の熱貫流率（以下）": 0.76
+},
+"eta": 0.26,
+"eta_lattice": null,
+"eta_glass": 0.32,
+"doc": 1
+},
+{
+"glass": "3+12+耐熱5+12+3",
+"gas": "アルゴン",
+"low_e": "グリーン/グリーン",
+"type": "フロスト",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.19,
+"U_by_accessory": {
+"遮蔽物無し": 1.19,
+"シャッター・雨戸付": 1.13,
+"和障子付": 1.09,
+"風除室あり": 1.07,
+"ガラス中央部の熱貫流率（以下）": 0.72
+},
+"eta": 0.26,
+"eta_lattice": null,
+"eta_glass": 0.32,
+"doc": 1
+},
+{
+"glass": "4+11+耐熱5+11+4",
+"gas": "アルゴン",
+"low_e": "グリーン/グリーン",
+"type": "フロスト",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.25,
+"U_by_accessory": {
+"遮蔽物無し": 1.25,
+"シャッター・雨戸付": 1.19,
+"和障子付": 1.14,
+"風除室あり": 1.12,
+"ガラス中央部の熱貫流率（以下）": 0.76
+},
+"eta": 0.26,
+"eta_lattice": null,
+"eta_glass": 0.32,
+"doc": 1
+},
+{
+"glass": "3+12+耐熱5+12+3",
+"gas": "アルゴン",
+"low_e": "クリア/グリーン",
+"type": "透明",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.25,
+"U_by_accessory": {
+"遮蔽物無し": 1.25,
+"シャッター・雨戸付": 1.19,
+"和障子付": 1.14,
+"風除室あり": 1.12,
+"ガラス中央部の熱貫流率（以下）": 0.76
+},
+"eta": 0.32,
+"eta_lattice": null,
+"eta_glass": 0.4,
+"doc": 1
+},
+{
+"glass": "4+11+耐熱5+11+4",
+"gas": "アルゴン",
+"low_e": "クリア/グリーン",
+"type": "透明",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.27,
+"U_by_accessory": {
+"遮蔽物無し": 1.27,
+"シャッター・雨戸付": 1.2,
+"和障子付": 1.16,
+"風除室あり": 1.13,
+"ガラス中央部の熱貫流率（以下）": 0.79
+},
+"eta": 0.32,
+"eta_lattice": null,
+"eta_glass": 0.4,
+"doc": 1
+},
+{
+"glass": "3+12+耐熱5+12+3",
+"gas": "アルゴン",
+"low_e": "クリア/グリーン",
+"type": "フロスト",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.25,
+"U_by_accessory": {
+"遮蔽物無し": 1.25,
+"シャッター・雨戸付": 1.19,
+"和障子付": 1.14,
+"風除室あり": 1.12,
+"ガラス中央部の熱貫流率（以下）": 0.76
+},
+"eta": 0.32,
+"eta_lattice": null,
+"eta_glass": 0.4,
+"doc": 1
+},
+{
+"glass": "4+11+耐熱5+11+4",
+"gas": "アルゴン",
+"low_e": "クリア/グリーン",
+"type": "フロスト",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.27,
+"U_by_accessory": {
+"遮蔽物無し": 1.27,
+"シャッター・雨戸付": 1.2,
+"和障子付": 1.16,
+"風除室あり": 1.13,
+"ガラス中央部の熱貫流率（以下）": 0.79
+},
+"eta": 0.32,
+"eta_lattice": null,
+"eta_glass": 0.4,
+"doc": 1
+},
+{
+"glass": "3+12+耐熱5+12+3",
+"gas": "アルゴン",
+"low_e": "クリア/クリア",
+"type": "透明",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.25,
+"U_by_accessory": {
+"遮蔽物無し": 1.25,
+"シャッター・雨戸付": 1.19,
+"和障子付": 1.14,
+"風除室あり": 1.12,
+"ガラス中央部の熱貫流率（以下）": 0.76
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 1
+},
+{
+"glass": "4+11+耐熱5+11+4",
+"gas": "アルゴン",
+"low_e": "クリア/クリア",
+"type": "透明",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.27,
+"U_by_accessory": {
+"遮蔽物無し": 1.27,
+"シャッター・雨戸付": 1.2,
+"和障子付": 1.16,
+"風除室あり": 1.13,
+"ガラス中央部の熱貫流率（以下）": 0.79
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 1
+},
+{
+"glass": "3+12+耐熱5+12+3",
+"gas": "アルゴン",
+"low_e": "クリア/クリア",
+"type": "フロスト",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.25,
+"U_by_accessory": {
+"遮蔽物無し": 1.25,
+"シャッター・雨戸付": 1.19,
+"和障子付": 1.14,
+"風除室あり": 1.12,
+"ガラス中央部の熱貫流率（以下）": 0.76
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 1
+},
+{
+"glass": "4+11+耐熱5+11+4",
+"gas": "アルゴン",
+"low_e": "クリア/クリア",
+"type": "フロスト",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.27,
+"U_by_accessory": {
+"遮蔽物無し": 1.27,
+"シャッター・雨戸付": 1.2,
+"和障子付": 1.16,
+"風除室あり": 1.13,
+"ガラス中央部の熱貫流率（以下）": 0.79
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 1
+}
+],
+"グレモン・複層ガラス（アルゴンガス入り）": [
+{
+"glass": "網6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.51,
+"U_by_accessory": {
+"付属部材無し": 1.51,
+"シャッター・雨戸付": 1.42,
+"和障子付": 1.35,
+"風除室あり": 1.32,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 2
+},
+{
+"glass": "網6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.51,
+"U_by_accessory": {
+"付属部材無し": 1.51,
+"シャッター・雨戸付": 1.42,
+"和障子付": 1.35,
+"風除室あり": 1.32,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 2
+},
+{
+"glass": "網6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.51,
+"U_by_accessory": {
+"付属部材無し": 1.51,
+"シャッター・雨戸付": 1.42,
+"和障子付": 1.35,
+"風除室あり": 1.32,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 2
+},
+{
+"glass": "網型6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.51,
+"U_by_accessory": {
+"付属部材無し": 1.51,
+"シャッター・雨戸付": 1.42,
+"和障子付": 1.35,
+"風除室あり": 1.32,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 2
+},
+{
+"glass": "網型6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.51,
+"U_by_accessory": {
+"付属部材無し": 1.51,
+"シャッター・雨戸付": 1.42,
+"和障子付": 1.35,
+"風除室あり": 1.32,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 2
+},
+{
+"glass": "網型6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.51,
+"U_by_accessory": {
+"付属部材無し": 1.51,
+"シャッター・雨戸付": 1.42,
+"和障子付": 1.35,
+"風除室あり": 1.32,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 2
+},
+{
+"glass": "網6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.53,
+"U_by_accessory": {
+"付属部材無し": 1.53,
+"シャッター・雨戸付": 1.43,
+"和障子付": 1.37,
+"風除室あり": 1.33,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 2
+},
+{
+"glass": "網6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.53,
+"U_by_accessory": {
+"付属部材無し": 1.53,
+"シャッター・雨戸付": 1.43,
+"和障子付": 1.37,
+"風除室あり": 1.33,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 2
+},
+{
+"glass": "網6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.53,
+"U_by_accessory": {
+"付属部材無し": 1.53,
+"シャッター・雨戸付": 1.43,
+"和障子付": 1.37,
+"風除室あり": 1.33,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 2
+},
+{
+"glass": "網型6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.53,
+"U_by_accessory": {
+"付属部材無し": 1.53,
+"シャッター・雨戸付": 1.43,
+"和障子付": 1.37,
+"風除室あり": 1.33,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 2
+},
+{
+"glass": "網型6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.53,
+"U_by_accessory": {
+"付属部材無し": 1.53,
+"シャッター・雨戸付": 1.43,
+"和障子付": 1.37,
+"風除室あり": 1.33,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 2
+},
+{
+"glass": "網型6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.53,
+"U_by_accessory": {
+"付属部材無し": 1.53,
+"シャッター・雨戸付": 1.43,
+"和障子付": 1.37,
+"風除室あり": 1.33,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 2
+}
+]
+},
+"products": [
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-02109",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 02109",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 02109",
+"use": "オペレーター T",
+"nominal": "02109",
+"panels": 2,
+"W": 250,
+"H": 970,
+"w": 210,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02109",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.162,
+"ratio": 1.0,
+"basis": "内法寸法 180×900 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-02111",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 02111",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 02111",
+"use": "オペレーター T",
+"nominal": "02111",
+"panels": 2,
+"W": 250,
+"H": 1170,
+"w": 210,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02111",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.198,
+"ratio": 1.0,
+"basis": "内法寸法 180×1100 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-02113",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 02113",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 02113",
+"use": "オペレーター T",
+"nominal": "02113",
+"panels": 2,
+"W": 250,
+"H": 1370,
+"w": 210,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02113",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.234,
+"ratio": 1.0,
+"basis": "内法寸法 180×1300 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-02115",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 02115",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 02115",
+"use": "オペレーター T",
+"nominal": "02115",
+"panels": 2,
+"W": 250,
+"H": 1570,
+"w": 210,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02115",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.27,
+"ratio": 1.0,
+"basis": "内法寸法 180×1500 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-02309",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 02309",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 02309",
+"use": "オペレーター T",
+"nominal": "02309",
+"panels": 2,
+"W": 275,
+"H": 970,
+"w": 235,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02309",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.184,
+"ratio": 1.0,
+"basis": "内法寸法 205×900 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-02311",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 02311",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 02311",
+"use": "オペレーター T",
+"nominal": "02311",
+"panels": 2,
+"W": 275,
+"H": 1170,
+"w": 235,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02311",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.226,
+"ratio": 1.0,
+"basis": "内法寸法 205×1100 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-02313",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 02313",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 02313",
+"use": "オペレーター T",
+"nominal": "02313",
+"panels": 2,
+"W": 275,
+"H": 1370,
+"w": 235,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02313",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.267,
+"ratio": 1.0,
+"basis": "内法寸法 205×1300 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-02607",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 02607",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 02607",
+"use": "オペレーター T",
+"nominal": "02607",
+"panels": 2,
+"W": 300,
+"H": 770,
+"w": 260,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02607",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.161,
+"ratio": 1.0,
+"basis": "内法寸法 230×700 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-02609",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 02609",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 02609",
+"use": "オペレーター T",
+"nominal": "02609",
+"panels": 2,
+"W": 300,
+"H": 970,
+"w": 260,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02609",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.207,
+"ratio": 1.0,
+"basis": "内法寸法 230×900 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-02611",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 02611",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 02611",
+"use": "オペレーター T",
+"nominal": "02611",
+"panels": 2,
+"W": 300,
+"H": 1170,
+"w": 260,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02611",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.253,
+"ratio": 1.0,
+"basis": "内法寸法 230×1100 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-02613",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 02613",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 02613",
+"use": "オペレーター T",
+"nominal": "02613",
+"panels": 2,
+"W": 300,
+"H": 1370,
+"w": 260,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02613",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.299,
+"ratio": 1.0,
+"basis": "内法寸法 230×1300 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-02615",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 02615",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 02615",
+"use": "オペレーター T",
+"nominal": "02615",
+"panels": 2,
+"W": 300,
+"H": 1570,
+"w": 260,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02615",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.345,
+"ratio": 1.0,
+"basis": "内法寸法 230×1500 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-03109",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 03109",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 03109",
+"use": "オペレーター T",
+"nominal": "03109",
+"panels": 2,
+"W": 350,
+"H": 970,
+"w": 310,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03109",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.252,
+"ratio": 1.0,
+"basis": "内法寸法 280×900 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-03111",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 03111",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 03111",
+"use": "オペレーター T",
+"nominal": "03111",
+"panels": 2,
+"W": 350,
+"H": 1170,
+"w": 310,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03111",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.308,
+"ratio": 1.0,
+"basis": "内法寸法 280×1100 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-03113",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 03113",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 03113",
+"use": "オペレーター T",
+"nominal": "03113",
+"panels": 2,
+"W": 350,
+"H": 1370,
+"w": 310,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03113",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.364,
+"ratio": 1.0,
+"basis": "内法寸法 280×1300 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-03115",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 03115",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 03115",
+"use": "オペレーター T",
+"nominal": "03115",
+"panels": 2,
+"W": 350,
+"H": 1570,
+"w": 310,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03115",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.42,
+"ratio": 1.0,
+"basis": "内法寸法 280×1500 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-03607",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 03607",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 03607",
+"use": "オペレーター T",
+"nominal": "03607",
+"panels": 2,
+"W": 405,
+"H": 770,
+"w": 365,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03607",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.234,
+"ratio": 1.0,
+"basis": "内法寸法 335×700 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-03609",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 03609",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 03609",
+"use": "オペレーター T",
+"nominal": "03609",
+"panels": 2,
+"W": 405,
+"H": 970,
+"w": 365,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03609",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.301,
+"ratio": 1.0,
+"basis": "内法寸法 335×900 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-03611",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 03611",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 03611",
+"use": "オペレーター T",
+"nominal": "03611",
+"panels": 2,
+"W": 405,
+"H": 1170,
+"w": 365,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03611",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.368,
+"ratio": 1.0,
+"basis": "内法寸法 335×1100 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-03613",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 03613",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 03613",
+"use": "オペレーター T",
+"nominal": "03613",
+"panels": 2,
+"W": 405,
+"H": 1370,
+"w": 365,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03613",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.435,
+"ratio": 1.0,
+"basis": "内法寸法 335×1300 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-06007",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 06007",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 06007",
+"use": "オペレーター T",
+"nominal": "06007",
+"panels": 2,
+"W": 640,
+"H": 770,
+"w": 600,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 06007",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.399,
+"ratio": 1.0,
+"basis": "内法寸法 570×700 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-06009",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 06009",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 06009",
+"use": "オペレーター T",
+"nominal": "06009",
+"panels": 2,
+"W": 640,
+"H": 970,
+"w": 600,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 06009",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.513,
+"ratio": 1.0,
+"basis": "内法寸法 570×900 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-06011",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 06011",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 06011",
+"use": "オペレーター T",
+"nominal": "06011",
+"panels": 2,
+"W": 640,
+"H": 1170,
+"w": 600,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 06011",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.627,
+"ratio": 1.0,
+"basis": "内法寸法 570×1100 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-operator-06013",
+"label": "TW防火戸 縦すべり出し窓 オペレーター T 06013",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）オペレーター T 06013",
+"use": "オペレーター T",
+"nominal": "06013",
+"panels": 2,
+"W": 640,
+"H": 1370,
+"w": 600,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 06013",
+"schedule_kind": "窓",
+"frames": [
+"複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.741,
+"ratio": 1.0,
+"basis": "内法寸法 570×1300 mm × すべり出し窓を回転窓として：開口寸法の図 H693A21204A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02109",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02109",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02109",
+"use": "グレモン T・TF",
+"nominal": "02109",
+"panels": 2,
+"W": 250,
+"H": 970,
+"w": 210,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02109",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.162,
+"ratio": 1.0,
+"basis": "内法寸法 180×900 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02111",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02111",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02111",
+"use": "グレモン T・TF",
+"nominal": "02111",
+"panels": 2,
+"W": 250,
+"H": 1170,
+"w": 210,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02111",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.198,
+"ratio": 1.0,
+"basis": "内法寸法 180×1100 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02113",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02113",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02113",
+"use": "グレモン T・TF",
+"nominal": "02113",
+"panels": 2,
+"W": 250,
+"H": 1370,
+"w": 210,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02113",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.234,
+"ratio": 1.0,
+"basis": "内法寸法 180×1300 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02115",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02115",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02115",
+"use": "グレモン T・TF",
+"nominal": "02115",
+"panels": 2,
+"W": 250,
+"H": 1570,
+"w": 210,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02115",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 3,
+"複層": 2
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.27,
+"ratio": 1.0,
+"basis": "内法寸法 180×1500 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02118",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02118",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02118",
+"use": "グレモン T・TF",
+"nominal": "02118",
+"panels": 2,
+"W": 250,
+"H": 1870,
+"w": 210,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02118",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 3,
+"複層": 4
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.324,
+"ratio": 1.0,
+"basis": "内法寸法 180×1800 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02120",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02120",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02120",
+"use": "グレモン T・TF",
+"nominal": "02120",
+"panels": 2,
+"W": 250,
+"H": 2070,
+"w": 210,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02120",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 3,
+"複層": 4
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.36,
+"ratio": 1.0,
+"basis": "内法寸法 180×2000 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02122",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02122",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02122",
+"use": "グレモン T・TF",
+"nominal": "02122",
+"panels": 2,
+"W": 250,
+"H": 2270,
+"w": 210,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02122",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 3,
+"複層": 4
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.396,
+"ratio": 1.0,
+"basis": "内法寸法 180×2200 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02309",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02309",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02309",
+"use": "グレモン T・TF",
+"nominal": "02309",
+"panels": 2,
+"W": 275,
+"H": 970,
+"w": 235,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02309",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.184,
+"ratio": 1.0,
+"basis": "内法寸法 205×900 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02311",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02311",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02311",
+"use": "グレモン T・TF",
+"nominal": "02311",
+"panels": 2,
+"W": 275,
+"H": 1170,
+"w": 235,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02311",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.226,
+"ratio": 1.0,
+"basis": "内法寸法 205×1100 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02313",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02313",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02313",
+"use": "グレモン T・TF",
+"nominal": "02313",
+"panels": 2,
+"W": 275,
+"H": 1370,
+"w": 235,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02313",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.267,
+"ratio": 1.0,
+"basis": "内法寸法 205×1300 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02607",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02607",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02607",
+"use": "グレモン T・TF",
+"nominal": "02607",
+"panels": 2,
+"W": 300,
+"H": 770,
+"w": 260,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02607",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.161,
+"ratio": 1.0,
+"basis": "内法寸法 230×700 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02609",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02609",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02609",
+"use": "グレモン T・TF",
+"nominal": "02609",
+"panels": 2,
+"W": 300,
+"H": 970,
+"w": 260,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02609",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.207,
+"ratio": 1.0,
+"basis": "内法寸法 230×900 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02611",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02611",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02611",
+"use": "グレモン T・TF",
+"nominal": "02611",
+"panels": 2,
+"W": 300,
+"H": 1170,
+"w": 260,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02611",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.253,
+"ratio": 1.0,
+"basis": "内法寸法 230×1100 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02613",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02613",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02613",
+"use": "グレモン T・TF",
+"nominal": "02613",
+"panels": 2,
+"W": 300,
+"H": 1370,
+"w": 260,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02613",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.299,
+"ratio": 1.0,
+"basis": "内法寸法 230×1300 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02615",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02615",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02615",
+"use": "グレモン T・TF",
+"nominal": "02615",
+"panels": 2,
+"W": 300,
+"H": 1570,
+"w": 260,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02615",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 3,
+"複層": 2
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.345,
+"ratio": 1.0,
+"basis": "内法寸法 230×1500 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02618",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02618",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02618",
+"use": "グレモン T・TF",
+"nominal": "02618",
+"panels": 2,
+"W": 300,
+"H": 1870,
+"w": 260,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02618",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 3,
+"複層": 4
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.414,
+"ratio": 1.0,
+"basis": "内法寸法 230×1800 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-02620",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 02620",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 02620",
+"use": "グレモン T・TF",
+"nominal": "02620",
+"panels": 2,
+"W": 300,
+"H": 2070,
+"w": 260,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 02620",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 3,
+"複層": 4
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.46,
+"ratio": 1.0,
+"basis": "内法寸法 230×2000 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-03109",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 03109",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 03109",
+"use": "グレモン T・TF",
+"nominal": "03109",
+"panels": 2,
+"W": 350,
+"H": 970,
+"w": 310,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03109",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.252,
+"ratio": 1.0,
+"basis": "内法寸法 280×900 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-03111",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 03111",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 03111",
+"use": "グレモン T・TF",
+"nominal": "03111",
+"panels": 2,
+"W": 350,
+"H": 1170,
+"w": 310,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03111",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.308,
+"ratio": 1.0,
+"basis": "内法寸法 280×1100 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-03113",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 03113",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 03113",
+"use": "グレモン T・TF",
+"nominal": "03113",
+"panels": 2,
+"W": 350,
+"H": 1370,
+"w": 310,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03113",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.364,
+"ratio": 1.0,
+"basis": "内法寸法 280×1300 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-03115",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 03115",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 03115",
+"use": "グレモン T・TF",
+"nominal": "03115",
+"panels": 2,
+"W": 350,
+"H": 1570,
+"w": 310,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03115",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 3,
+"複層": 2
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.42,
+"ratio": 1.0,
+"basis": "内法寸法 280×1500 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-03118",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 03118",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 03118",
+"use": "グレモン T・TF",
+"nominal": "03118",
+"panels": 2,
+"W": 350,
+"H": 1870,
+"w": 310,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03118",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 3,
+"複層": 4
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.504,
+"ratio": 1.0,
+"basis": "内法寸法 280×1800 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-03120",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 03120",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 03120",
+"use": "グレモン T・TF",
+"nominal": "03120",
+"panels": 2,
+"W": 350,
+"H": 2070,
+"w": 310,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03120",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 3,
+"複層": 4
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.56,
+"ratio": 1.0,
+"basis": "内法寸法 280×2000 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-03122",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 03122",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 03122",
+"use": "グレモン T・TF",
+"nominal": "03122",
+"panels": 2,
+"W": 350,
+"H": 2270,
+"w": 310,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03122",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 3,
+"複層": 4
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.616,
+"ratio": 1.0,
+"basis": "内法寸法 280×2200 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-03607",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 03607",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 03607",
+"use": "グレモン T・TF",
+"nominal": "03607",
+"panels": 2,
+"W": 405,
+"H": 770,
+"w": 365,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03607",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.234,
+"ratio": 1.0,
+"basis": "内法寸法 335×700 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-03609",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 03609",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 03609",
+"use": "グレモン T・TF",
+"nominal": "03609",
+"panels": 2,
+"W": 405,
+"H": 970,
+"w": 365,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03609",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.301,
+"ratio": 1.0,
+"basis": "内法寸法 335×900 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-03611",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 03611",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 03611",
+"use": "グレモン T・TF",
+"nominal": "03611",
+"panels": 2,
+"W": 405,
+"H": 1170,
+"w": 365,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03611",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.368,
+"ratio": 1.0,
+"basis": "内法寸法 335×1100 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-03613",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 03613",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 03613",
+"use": "グレモン T・TF",
+"nominal": "03613",
+"panels": 2,
+"W": 405,
+"H": 1370,
+"w": 365,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 03613",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.435,
+"ratio": 1.0,
+"basis": "内法寸法 335×1300 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-06007",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 06007",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 06007",
+"use": "グレモン T・TF",
+"nominal": "06007",
+"panels": 2,
+"W": 640,
+"H": 770,
+"w": 600,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 06007",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.399,
+"ratio": 1.0,
+"basis": "内法寸法 570×700 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-06009",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 06009",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 06009",
+"use": "グレモン T・TF",
+"nominal": "06009",
+"panels": 2,
+"W": 640,
+"H": 970,
+"w": 600,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 06009",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.513,
+"ratio": 1.0,
+"basis": "内法寸法 570×900 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-06011",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 06011",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 06011",
+"use": "グレモン T・TF",
+"nominal": "06011",
+"panels": 2,
+"W": 640,
+"H": 1170,
+"w": 600,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 06011",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.627,
+"ratio": 1.0,
+"basis": "内法寸法 570×1100 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-06013",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 06013",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 06013",
+"use": "グレモン T・TF",
+"nominal": "06013",
+"panels": 2,
+"W": 640,
+"H": 1370,
+"w": 600,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 06013",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 1,
+"複層": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.741,
+"ratio": 1.0,
+"basis": "内法寸法 570×1300 mm × すべり出し窓を回転窓として：開口寸法の図 G559A29011A_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-11409",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 11409",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 11409",
+"use": "グレモン T・TF",
+"nominal": "11409",
+"panels": 2,
+"W": 1185,
+"H": 970,
+"w": 1145,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 11409",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 5,
+"複層": 6
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-11411",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 11411",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 11411",
+"use": "グレモン T・TF",
+"nominal": "11411",
+"panels": 2,
+"W": 1185,
+"H": 1170,
+"w": 1145,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 11411",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 5,
+"複層": 6
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-11413",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 11413",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 11413",
+"use": "グレモン T・TF",
+"nominal": "11413",
+"panels": 2,
+"W": 1185,
+"H": 1370,
+"w": 1145,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 11413",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 5,
+"複層": 6
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-11909",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 11909",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 11909",
+"use": "グレモン T・TF",
+"nominal": "11909",
+"panels": 2,
+"W": 1235,
+"H": 970,
+"w": 1195,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 11909",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 5,
+"複層": 6
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-11911",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 11911",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 11911",
+"use": "グレモン T・TF",
+"nominal": "11911",
+"panels": 2,
+"W": 1235,
+"H": 1170,
+"w": 1195,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 11911",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 5,
+"複層": 6
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-11913",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 11913",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 11913",
+"use": "グレモン T・TF",
+"nominal": "11913",
+"panels": 2,
+"W": 1235,
+"H": 1370,
+"w": 1195,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 11913",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 5,
+"複層": 6
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-16009",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 16009",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 16009",
+"use": "グレモン T・TF",
+"nominal": "16009",
+"panels": 2,
+"W": 1640,
+"H": 970,
+"w": 1600,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 16009",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 5,
+"複層": 6
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-16011",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 16011",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 16011",
+"use": "グレモン T・TF",
+"nominal": "16011",
+"panels": 2,
+"W": 1640,
+"H": 1170,
+"w": 1600,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 16011",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 5,
+"複層": 6
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-16013",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 16013",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 16013",
+"use": "グレモン T・TF",
+"nominal": "16013",
+"panels": 2,
+"W": 1640,
+"H": 1370,
+"w": 1600,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 16013",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 5,
+"複層": 6
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-16509",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 16509",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 16509",
+"use": "グレモン T・TF",
+"nominal": "16509",
+"panels": 2,
+"W": 1690,
+"H": 970,
+"w": 1650,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 16509",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 5,
+"複層": 6
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-16511",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 16511",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 16511",
+"use": "グレモン T・TF",
+"nominal": "16511",
+"panels": 2,
+"W": 1690,
+"H": 1170,
+"w": 1650,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 16511",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 5,
+"複層": 6
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-twf-vertical-casement-zairai-gremon-16513",
+"label": "TW防火戸 縦すべり出し窓 グレモン T・TF 16513",
+"product": "LIXIL TW防火戸 縦すべり出し窓（在来・ねじ付）グレモン T・TF 16513",
+"use": "グレモン T・TF",
+"nominal": "16513",
+"panels": 2,
+"W": 1690,
+"H": 1370,
+"w": 1650,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "TW防火戸 16513",
+"schedule_kind": "窓",
+"frames": [
+"グレモン・トリプルガラス（アルゴンガス入り）",
+"グレモン・複層ガラス（アルゴンガス入り）"
+],
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 5,
+"複層": 6
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+}
+],
+"fire_specs": [
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL TW防火戸）",
+"certification": "EB-3286-1",
+"source": 3,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製たてすべり出し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋トリプルガラス（中間 耐熱強化ガラス）（LIXIL TW防火戸）",
+"certification": "EB-3453-1",
+"source": 6,
+"glass": {
+"室外": "Low-E 3・4",
+"中空層": "G",
+"中間": "耐熱強化5",
+"室内": "Low-E 3・4"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製たてすべり出し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL TW防火戸）",
+"certification": "EB-1700-9",
+"source": 7,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製たてすべり出し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋トリプルガラス（中間 耐熱強化ガラス）（LIXIL TW防火戸）",
+"certification": "",
+"source": -1,
+"glass": {},
+"name": ""
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL TW防火戸）",
+"certification": "EB-1774-4",
+"source": 8,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製たてすべり出し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋トリプルガラス（中間 耐熱強化ガラス）（LIXIL TW防火戸）",
+"certification": "EB-3463-1",
+"source": 9,
+"glass": {
+"室外": "Low-E 3・4（T部）",
+"中空層": "G",
+"中間": "耐熱強化5",
+"室内": "Low-E 3・4（T部）"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製二連窓（はめ殺し窓・たてすべり出し窓）"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL TW防火戸）",
+"certification": "EB-1773-4",
+"source": 10,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "G",
+"室内": "Low-E 3・4・5（T部）"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製二連窓（はめ殺し窓・たてすべり出し窓）"
+}
+],
+"documents": [
+"LIXIL RWG230（TW防火戸 複層ガラス（アルゴンガス入り）、縦すべり出し窓（オペレーター）、横すべり出し窓（オペレーター）、高所用横すべり出し窓）",
+"LIXIL RWG288（TW防火戸 トリプルガラス（アルゴンガス入り）、縦すべり出し窓（グレモン）T、TF、横すべり出し窓（グレモン））",
+"LIXIL RWG229（TW防火戸 複層ガラス（アルゴンガス入り）、縦すべり出し窓（グレモン）T、TF、横すべり出し窓（グレモン））",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 2 頁、認定書 sources/lixil/firedoor/certs/EB3286-1.pdf",
+"参考値。換気に有効な面積の数え方は審査機関の判断で変わることがある（すべり出し窓・片開き戸の扱いなど）",
+"第一法規「建築法規」p.207 図表1（sources/law/daiichihoki_065706_seigo2.pdf）、鳥取県「採光計算や壁量計算等の解説」p.56（sources/law/tottori_saikou_kanki_51-68.pdf）",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 1 頁、認定書 sources/lixil/firedoor/certs/EB3453-1.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 2 頁、認定書 sources/lixil/firedoor/certs/EB1700-9.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 2 頁、認定書 sources/lixil/firedoor/certs/EB1774-4.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 1 頁、認定書 sources/lixil/firedoor/certs/EB3463-1.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 2 頁、認定書 sources/lixil/firedoor/certs/EB1773-4.pdf"
+]
+}

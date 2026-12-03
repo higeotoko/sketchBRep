@@ -1,0 +1,126 @@
+#pragma once
+
+// docs/lanes/sash.md: the sash catalog (LIXIL's wood-house sashes), made by the wood-sash-library from the maker's
+// catalogs, CAD sheets, performance sheets (RWG) and the fire-door certification list, imported into assets/sash
+// (tools/sash/import_wood_sash_library.py: the values with their sources; not the maker's files themselves).
+//
+// A product (one size of one kind) put on an opening gives it, as one undo step, what the person would otherwise type
+// in five places: the opening's size (内法基準寸法 w×h, or the frame W×H), the fitting type (named after the product,
+// its kind from the catalog, the opening's own hands kept), the 品番 on the schedule, the performance (U of the chosen
+// frame, glass and accessory column; η, with a lattice if chosen; the glass's η), the area open for ventilation, and for
+// a 防火設備 the specification, 大臣認定番号 and source of the chosen glass grade (a glass the certificate does not list,
+// or a size with no certificate for that grade, is refused). The choice itself is kept on the host as attribute
+// "opening_sash", so the screen and the AI show where each value came from.
+
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "sbr/Types.h"
+#include "sbr/doc/Object.h"
+
+namespace sbr::doc {
+
+class Document;
+class Modeler;
+
+struct SashGlass {
+  std::string frame;  // the performance frame (ブリッジ枠, トリプルガラス（アルゴンガス入り） ...)
+  int row = 0;        // its place in the frame's list (the choice is kept by it)
+  std::string glass, gas, lowE, type, use, spec;
+  double u = -1;                                  // 付属部材無し
+  std::vector<std::pair<std::string, double>> uByAccessory;  // in the sheet's order (付属部材無し, シャッター・雨戸付 ...)
+  double glassCentreU = -1;  // 「ガラス中央部の熱貫流率（以下）」: the glass's, shown, never the opening's U
+  double eta = -1, etaLattice = -1, etaGlass = -1;  // below 0: not in the sheet
+  std::string document;                           // the RWG sheet as cited
+  std::string text() const;                       // 「網6.8+12+3 Low-E グリーン（アルゴン）」
+};
+
+struct SashFireSpec {
+  std::string grade;  // 網入り / 安全合わせ / 耐熱強化 / トリプル / 複層 / シャッター ...
+  std::string spec, certification, source, name;
+  std::map<std::string, std::string> glass;  // the glass the certificate lists (室外 / 中空層 / 室内)
+};
+
+struct SashProduct {
+  std::string id, label, product, use, nominal;
+  int panels = 0;
+  double W = 0, H = 0, w = 0, h = 0;  // frame outline and 内法基準寸法 (mm)
+  std::string fitting;                // JSON {"type": "sliding_double"}
+  std::string productNo, scheduleKind, spec;
+  std::vector<std::string> frames;    // the performance frames it takes
+  bool shown = true;
+  std::string hiddenReason;
+  std::vector<SashFireSpec> fire;     // empty: not a 防火設備
+  std::vector<std::string> notCertified;
+  double ventilationM2 = -1, ventilationRatio = -1;  // below 0: not worked out (ventilationMissing says why)
+  std::string ventilationBasis, ventilationNote, ventilationSource, ventilationMissing;
+  bool fireRated() const { return !fire.empty(); }
+};
+
+struct SashFamily {
+  std::string id;  // the export's name (fgh-sliding-zairai ...)
+  std::string maker, series, kind, construction, mounting;
+  std::string library, libraryCommit, exportPath, catalogPath;
+  std::vector<std::string> notes;
+  std::map<std::string, std::vector<SashGlass>> frames;
+  std::vector<SashProduct> products;
+};
+
+// Every family, built into the program from assets/sash (in the order of their names).
+const std::vector<SashFamily>& sashCatalog();
+const SashProduct* sashProduct(const std::string& id, const SashFamily** family = nullptr);
+
+// What the person chooses for one product.
+struct SashChoice {
+  std::string product;
+  std::string frame;   // empty: the product's only frame (else asked for)
+  int glass = -1;      // the row in the frame's list; below 0: the only one (else asked for)
+  std::string grade;   // 防火設備: the certified glass grade; empty: the only one (manual shutter first)
+  std::string accessory;  // the U column; empty: the first (付属部材無し)
+  bool lattice = false;   // 格子入り: η × 0.9 where the sheet gives it
+  std::string size = "inner";  // inner (w×h, the framing opening) / outer (W×H)
+};
+
+// Why a glass row cannot go with a 防火設備's grade (empty: it can). The same rules as the library's
+// plan_sketchbrep_import.py: the glass kind (網入り, 合わせ, 耐熱強化, triple) and the pane thicknesses the certificate
+// lists.
+std::string sashGlassRefusal(const SashProduct& product, const SashFireSpec& fire, const SashGlass& glass);
+
+// The choice made whole and checked: the frame, glass row, grade and accessory picked where there is one only, and
+// every refusal in words. `resolved` only when `refused` is empty.
+struct SashResolved {
+  const SashFamily* family = nullptr;
+  const SashProduct* product = nullptr;
+  const SashGlass* glass = nullptr;
+  const SashFireSpec* fire = nullptr;
+  std::string accessory;
+  double u = -1, eta = -1;
+  double width = 0, height = 0;
+  std::string refused;
+};
+SashResolved resolveSash(const SashChoice& choice);
+
+// Puts the product on the opening (one undo step). Fails with the refusal in words, nothing changed.
+Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, const SashChoice& choice);
+// Takes the record of the product away (the values it gave stay, as typed values).
+Status clearSash(Modeler& modeler, const ObjectId& host, std::size_t index);
+
+// What an opening was given from the catalog: the choice and the values, as kept ("opening_sash").
+struct OpeningSash {
+  std::size_t index = 0;
+  std::string openingId;
+  SashChoice choice;
+  std::string label, series, kind, productNo, glassText, certification, document, library;
+  double u = -1, eta = -1, ventilationM2 = -1;
+  bool stale = false;  // the catalog no longer has the product
+};
+std::vector<OpeningSash> openingSashes(const Document& document, const ObjectId& host);
+
+// For the AI and the screen: the catalog as JSON (families; with `family` its products; with `product` its frames,
+// glass rows (each with its refusal for every grade) and fire grades).
+std::string sashCatalogJson(const std::string& family = {}, const std::string& product = {}, bool all = false);
+std::string openingSashesJson(const Document& document, const ObjectId& host);
+
+}  // namespace sbr::doc

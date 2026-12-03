@@ -1,0 +1,2531 @@
+{
+"schema": "sbr-sash/1",
+"family": "ewf-vertical-casement-zairai",
+"maker": "LIXIL",
+"series": "EW防火戸",
+"kind": "縦すべり出し窓",
+"construction": "在来",
+"mounting": "アングル付・アングル無",
+"from": {
+"library": "wood-sash-library",
+"commit": "7e35cce",
+"export": "export/sketchbrep/ewf-vertical-casement-zairai.json",
+"catalog": "catalog/lixil/ewf-vertical-casement-zairai.json"
+},
+"notes": [
+"SketchBRep の開口寸法に、枠外形 W×H と内法基準寸法 w×h のどちらを入れるか（半外付は枠が壁の外に出る）",
+"ガラスの種類（網入り／安全合わせ／耐熱強化）で大臣認定番号が変わる。選んだガラスの fire_equipment を set_opening_fire_equipment（docs/335）の spec・certification・source に入れる。ガラスを選ぶまで 建具表の防火設備は空",
+"そのサイズとガラスに認定が無いとき（fire_equipment の certification が空）は、その組み合わせは防火設備として使えない",
+"認定番号はメーカーの一覧（更新日 2026/10/1）の値。確認申請の前に最新の一覧・認定書で照合する"
+],
+"frames": {
+"複層ガラス（アルゴンガス入り）・樹脂スペーサー": [
+{
+"glass": "網6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.34,
+"U_by_accessory": {
+"付属部材無し": 1.34,
+"シャッター・雨戸付": 1.27,
+"和障子付": 1.21,
+"風除室あり": 1.19,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.34,
+"U_by_accessory": {
+"付属部材無し": 1.34,
+"シャッター・雨戸付": 1.27,
+"和障子付": 1.21,
+"風除室あり": 1.19,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.34,
+"U_by_accessory": {
+"付属部材無し": 1.34,
+"シャッター・雨戸付": 1.27,
+"和障子付": 1.21,
+"風除室あり": 1.19,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.34,
+"U_by_accessory": {
+"付属部材無し": 1.34,
+"シャッター・雨戸付": 1.27,
+"和障子付": 1.21,
+"風除室あり": 1.19,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.38,
+"U_by_accessory": {
+"付属部材無し": 1.38,
+"シャッター・雨戸付": 1.3,
+"和障子付": 1.25,
+"風除室あり": 1.22,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.38,
+"U_by_accessory": {
+"付属部材無し": 1.38,
+"シャッター・雨戸付": 1.3,
+"和障子付": 1.25,
+"風除室あり": 1.22,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.38,
+"U_by_accessory": {
+"付属部材無し": 1.38,
+"シャッター・雨戸付": 1.3,
+"和障子付": 1.25,
+"風除室あり": 1.22,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.38,
+"U_by_accessory": {
+"付属部材無し": 1.38,
+"シャッター・雨戸付": 1.3,
+"和障子付": 1.25,
+"風除室あり": 1.22,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.38,
+"U_by_accessory": {
+"付属部材無し": 1.38,
+"シャッター・雨戸付": 1.3,
+"和障子付": 1.25,
+"風除室あり": 1.22,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 0
+},
+{
+"glass": "網6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.38,
+"U_by_accessory": {
+"付属部材無し": 1.38,
+"シャッター・雨戸付": 1.3,
+"和障子付": 1.25,
+"風除室あり": 1.22,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 0
+},
+{
+"glass": "網型6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.38,
+"U_by_accessory": {
+"付属部材無し": 1.38,
+"シャッター・雨戸付": 1.3,
+"和障子付": 1.25,
+"風除室あり": 1.22,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 0
+},
+{
+"glass": "網型6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.38,
+"U_by_accessory": {
+"付属部材無し": 1.38,
+"シャッター・雨戸付": 1.3,
+"和障子付": 1.25,
+"風除室あり": 1.22,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 0
+}
+],
+"複層ガラス（アルゴンガス入り）・アルミスペーサー": [
+{
+"glass": "網6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.4,
+"U_by_accessory": {
+"付属部材無し": 1.4,
+"シャッター・雨戸付": 1.32,
+"和障子付": 1.26,
+"風除室あり": 1.23,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.4,
+"U_by_accessory": {
+"付属部材無し": 1.4,
+"シャッター・雨戸付": 1.32,
+"和障子付": 1.26,
+"風除室あり": 1.23,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.4,
+"U_by_accessory": {
+"付属部材無し": 1.4,
+"シャッター・雨戸付": 1.32,
+"和障子付": 1.26,
+"風除室あり": 1.23,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.4,
+"U_by_accessory": {
+"付属部材無し": 1.4,
+"シャッター・雨戸付": 1.32,
+"和障子付": 1.26,
+"風除室あり": 1.23,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.4,
+"U_by_accessory": {
+"付属部材無し": 1.4,
+"シャッター・雨戸付": 1.32,
+"和障子付": 1.26,
+"風除室あり": 1.23,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.4,
+"U_by_accessory": {
+"付属部材無し": 1.4,
+"シャッター・雨戸付": 1.32,
+"和障子付": 1.26,
+"風除室あり": 1.23,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 1
+},
+{
+"glass": "網6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 1
+},
+{
+"glass": "網6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 1
+},
+{
+"glass": "網型6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 1
+},
+{
+"glass": "網型6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 1
+},
+{
+"glass": "網型6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 1
+}
+]
+},
+"products": [
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-02605",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 02605",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 02605",
+"use": "単窓 T 型・アングル付",
+"nominal": "02605",
+"panels": 2,
+"W": 300,
+"H": 570,
+"w": 260,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 02605",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.086,
+"ratio": 1.0,
+"basis": "内法寸法 188×458 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-02607",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 02607",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 02607",
+"use": "単窓 T 型・アングル付",
+"nominal": "02607",
+"panels": 2,
+"W": 300,
+"H": 770,
+"w": 260,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 02607",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.124,
+"ratio": 1.0,
+"basis": "内法寸法 188×658 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-02609",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 02609",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 02609",
+"use": "単窓 T 型・アングル付",
+"nominal": "02609",
+"panels": 2,
+"W": 300,
+"H": 970,
+"w": 260,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 02609",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.161,
+"ratio": 1.0,
+"basis": "内法寸法 188×858 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-02611",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 02611",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 02611",
+"use": "単窓 T 型・アングル付",
+"nominal": "02611",
+"panels": 2,
+"W": 300,
+"H": 1170,
+"w": 260,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 02611",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.199,
+"ratio": 1.0,
+"basis": "内法寸法 188×1058 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-02613",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 02613",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 02613",
+"use": "単窓 T 型・アングル付",
+"nominal": "02613",
+"panels": 2,
+"W": 300,
+"H": 1370,
+"w": 260,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 02613",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.237,
+"ratio": 1.0,
+"basis": "内法寸法 188×1258 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-03605",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 03605",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 03605",
+"use": "単窓 T 型・アングル付",
+"nominal": "03605",
+"panels": 2,
+"W": 400,
+"H": 570,
+"w": 360,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 03605",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.132,
+"ratio": 1.0,
+"basis": "内法寸法 288×458 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-03607",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 03607",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 03607",
+"use": "単窓 T 型・アングル付",
+"nominal": "03607",
+"panels": 2,
+"W": 400,
+"H": 770,
+"w": 360,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 03607",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.19,
+"ratio": 1.0,
+"basis": "内法寸法 288×658 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-03609",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 03609",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 03609",
+"use": "単窓 T 型・アングル付",
+"nominal": "03609",
+"panels": 2,
+"W": 400,
+"H": 970,
+"w": 360,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 03609",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.247,
+"ratio": 1.0,
+"basis": "内法寸法 288×858 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-03611",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 03611",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 03611",
+"use": "単窓 T 型・アングル付",
+"nominal": "03611",
+"panels": 2,
+"W": 400,
+"H": 1170,
+"w": 360,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 03611",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.305,
+"ratio": 1.0,
+"basis": "内法寸法 288×1058 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-03613",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 03613",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 03613",
+"use": "単窓 T 型・アングル付",
+"nominal": "03613",
+"panels": 2,
+"W": 400,
+"H": 1370,
+"w": 360,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 03613",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.362,
+"ratio": 1.0,
+"basis": "内法寸法 288×1258 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-04605",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 04605",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 04605",
+"use": "単窓 T 型・アングル付",
+"nominal": "04605",
+"panels": 2,
+"W": 500,
+"H": 570,
+"w": 460,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 04605",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.178,
+"ratio": 1.0,
+"basis": "内法寸法 388×458 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-04607",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 04607",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 04607",
+"use": "単窓 T 型・アングル付",
+"nominal": "04607",
+"panels": 2,
+"W": 500,
+"H": 770,
+"w": 460,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 04607",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.255,
+"ratio": 1.0,
+"basis": "内法寸法 388×658 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-04609",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 04609",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 04609",
+"use": "単窓 T 型・アングル付",
+"nominal": "04609",
+"panels": 2,
+"W": 500,
+"H": 970,
+"w": 460,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 04609",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.333,
+"ratio": 1.0,
+"basis": "内法寸法 388×858 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-04611",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 04611",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 04611",
+"use": "単窓 T 型・アングル付",
+"nominal": "04611",
+"panels": 2,
+"W": 500,
+"H": 1170,
+"w": 460,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 04611",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.411,
+"ratio": 1.0,
+"basis": "内法寸法 388×1058 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-04613",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 04613",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 04613",
+"use": "単窓 T 型・アングル付",
+"nominal": "04613",
+"panels": 2,
+"W": 500,
+"H": 1370,
+"w": 460,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 04613",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.488,
+"ratio": 1.0,
+"basis": "内法寸法 388×1258 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-06005",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 06005",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 06005",
+"use": "単窓 T 型・アングル付",
+"nominal": "06005",
+"panels": 2,
+"W": 640,
+"H": 570,
+"w": 600,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 06005",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.242,
+"ratio": 1.0,
+"basis": "内法寸法 528×458 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-06007",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 06007",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 06007",
+"use": "単窓 T 型・アングル付",
+"nominal": "06007",
+"panels": 2,
+"W": 640,
+"H": 770,
+"w": 600,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 06007",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.347,
+"ratio": 1.0,
+"basis": "内法寸法 528×658 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-06009",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 06009",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 06009",
+"use": "単窓 T 型・アングル付",
+"nominal": "06009",
+"panels": 2,
+"W": 640,
+"H": 970,
+"w": 600,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 06009",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.453,
+"ratio": 1.0,
+"basis": "内法寸法 528×858 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-06011",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 06011",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 06011",
+"use": "単窓 T 型・アングル付",
+"nominal": "06011",
+"panels": 2,
+"W": 640,
+"H": 1170,
+"w": 600,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 06011",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.559,
+"ratio": 1.0,
+"basis": "内法寸法 528×1058 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t-06013",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル付 06013",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル付 06013",
+"use": "単窓 T 型・アングル付",
+"nominal": "06013",
+"panels": 2,
+"W": 640,
+"H": 1370,
+"w": 600,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 06013",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.664,
+"ratio": 1.0,
+"basis": "内法寸法 528×1258 mm × すべり出し窓を回転窓として：開口寸法の図 H103G11003_CADDS の開き角度（90° の小さい方） 90° ≥ 45° なので全面積（1）",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf-11905",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル付 11905",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル付 11905",
+"use": "連窓 TF 型・アングル付",
+"nominal": "11905",
+"panels": 2,
+"W": 1235,
+"H": 570,
+"w": 1195,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 11905",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf-11907",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル付 11907",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル付 11907",
+"use": "連窓 TF 型・アングル付",
+"nominal": "11907",
+"panels": 2,
+"W": 1235,
+"H": 770,
+"w": 1195,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 11907",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf-11909",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル付 11909",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル付 11909",
+"use": "連窓 TF 型・アングル付",
+"nominal": "11909",
+"panels": 2,
+"W": 1235,
+"H": 970,
+"w": 1195,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 11909",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf-11911",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル付 11911",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル付 11911",
+"use": "連窓 TF 型・アングル付",
+"nominal": "11911",
+"panels": 2,
+"W": 1235,
+"H": 1170,
+"w": 1195,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 11911",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf-11913",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル付 11913",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル付 11913",
+"use": "連窓 TF 型・アングル付",
+"nominal": "11913",
+"panels": 2,
+"W": 1235,
+"H": 1370,
+"w": 1195,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 11913",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf-16005",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル付 16005",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル付 16005",
+"use": "連窓 TF 型・アングル付",
+"nominal": "16005",
+"panels": 2,
+"W": 1640,
+"H": 570,
+"w": 1600,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16005",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf-16007",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル付 16007",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル付 16007",
+"use": "連窓 TF 型・アングル付",
+"nominal": "16007",
+"panels": 2,
+"W": 1640,
+"H": 770,
+"w": 1600,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16007",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf-16009",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル付 16009",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル付 16009",
+"use": "連窓 TF 型・アングル付",
+"nominal": "16009",
+"panels": 2,
+"W": 1640,
+"H": 970,
+"w": 1600,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16009",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf-16011",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル付 16011",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル付 16011",
+"use": "連窓 TF 型・アングル付",
+"nominal": "16011",
+"panels": 2,
+"W": 1640,
+"H": 1170,
+"w": 1600,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16011",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf-16013",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル付 16013",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル付 16013",
+"use": "連窓 TF 型・アングル付",
+"nominal": "16013",
+"panels": 2,
+"W": 1640,
+"H": 1370,
+"w": 1600,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16013",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf-16505",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル付 16505",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル付 16505",
+"use": "連窓 TF 型・アングル付",
+"nominal": "16505",
+"panels": 2,
+"W": 1690,
+"H": 570,
+"w": 1650,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16505",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf-16507",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル付 16507",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル付 16507",
+"use": "連窓 TF 型・アングル付",
+"nominal": "16507",
+"panels": 2,
+"W": 1690,
+"H": 770,
+"w": 1650,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16507",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf-16509",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル付 16509",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル付 16509",
+"use": "連窓 TF 型・アングル付",
+"nominal": "16509",
+"panels": 2,
+"W": 1690,
+"H": 970,
+"w": 1650,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16509",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf-16511",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル付 16511",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル付 16511",
+"use": "連窓 TF 型・アングル付",
+"nominal": "16511",
+"panels": 2,
+"W": 1690,
+"H": 1170,
+"w": 1650,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16511",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf-16513",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル付 16513",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル付 16513",
+"use": "連窓 TF 型・アングル付",
+"nominal": "16513",
+"panels": 2,
+"W": 1690,
+"H": 1370,
+"w": 1650,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16513",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-02605",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 02605",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 02605",
+"use": "単窓 T 型・アングル無",
+"nominal": "02605",
+"panels": 2,
+"W": 300,
+"H": 570,
+"w": 260,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 02605",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-02607",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 02607",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 02607",
+"use": "単窓 T 型・アングル無",
+"nominal": "02607",
+"panels": 2,
+"W": 300,
+"H": 770,
+"w": 260,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 02607",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-02609",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 02609",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 02609",
+"use": "単窓 T 型・アングル無",
+"nominal": "02609",
+"panels": 2,
+"W": 300,
+"H": 970,
+"w": 260,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 02609",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-02611",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 02611",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 02611",
+"use": "単窓 T 型・アングル無",
+"nominal": "02611",
+"panels": 2,
+"W": 300,
+"H": 1170,
+"w": 260,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 02611",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-02613",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 02613",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 02613",
+"use": "単窓 T 型・アングル無",
+"nominal": "02613",
+"panels": 2,
+"W": 300,
+"H": 1370,
+"w": 260,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 02613",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-03605",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 03605",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 03605",
+"use": "単窓 T 型・アングル無",
+"nominal": "03605",
+"panels": 2,
+"W": 400,
+"H": 570,
+"w": 360,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 03605",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-03607",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 03607",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 03607",
+"use": "単窓 T 型・アングル無",
+"nominal": "03607",
+"panels": 2,
+"W": 400,
+"H": 770,
+"w": 360,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 03607",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-03609",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 03609",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 03609",
+"use": "単窓 T 型・アングル無",
+"nominal": "03609",
+"panels": 2,
+"W": 400,
+"H": 970,
+"w": 360,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 03609",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-03611",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 03611",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 03611",
+"use": "単窓 T 型・アングル無",
+"nominal": "03611",
+"panels": 2,
+"W": 400,
+"H": 1170,
+"w": 360,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 03611",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-03613",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 03613",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 03613",
+"use": "単窓 T 型・アングル無",
+"nominal": "03613",
+"panels": 2,
+"W": 400,
+"H": 1370,
+"w": 360,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 03613",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-04605",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 04605",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 04605",
+"use": "単窓 T 型・アングル無",
+"nominal": "04605",
+"panels": 2,
+"W": 500,
+"H": 570,
+"w": 460,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 04605",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-04607",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 04607",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 04607",
+"use": "単窓 T 型・アングル無",
+"nominal": "04607",
+"panels": 2,
+"W": 500,
+"H": 770,
+"w": 460,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 04607",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-04609",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 04609",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 04609",
+"use": "単窓 T 型・アングル無",
+"nominal": "04609",
+"panels": 2,
+"W": 500,
+"H": 970,
+"w": 460,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 04609",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-04611",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 04611",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 04611",
+"use": "単窓 T 型・アングル無",
+"nominal": "04611",
+"panels": 2,
+"W": 500,
+"H": 1170,
+"w": 460,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 04611",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-04613",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 04613",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 04613",
+"use": "単窓 T 型・アングル無",
+"nominal": "04613",
+"panels": 2,
+"W": 500,
+"H": 1370,
+"w": 460,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 04613",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-06005",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 06005",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 06005",
+"use": "単窓 T 型・アングル無",
+"nominal": "06005",
+"panels": 2,
+"W": 640,
+"H": 570,
+"w": 600,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 06005",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-06007",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 06007",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 06007",
+"use": "単窓 T 型・アングル無",
+"nominal": "06007",
+"panels": 2,
+"W": 640,
+"H": 770,
+"w": 600,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 06007",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-06009",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 06009",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 06009",
+"use": "単窓 T 型・アングル無",
+"nominal": "06009",
+"panels": 2,
+"W": 640,
+"H": 970,
+"w": 600,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 06009",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-06011",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 06011",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 06011",
+"use": "単窓 T 型・アングル無",
+"nominal": "06011",
+"panels": 2,
+"W": 640,
+"H": 1170,
+"w": 600,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 06011",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-t_no_angle-06013",
+"label": "EW防火戸 縦すべり出し窓 単窓 T 型・アングル無 06013",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）単窓 T 型・アングル無 06013",
+"use": "単窓 T 型・アングル無",
+"nominal": "06013",
+"panels": 2,
+"W": 640,
+"H": 1370,
+"w": 600,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 06013",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf_no_angle-11905",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル無 11905",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル無 11905",
+"use": "連窓 TF 型・アングル無",
+"nominal": "11905",
+"panels": 2,
+"W": 1235,
+"H": 570,
+"w": 1195,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 11905",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf_no_angle-11907",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル無 11907",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル無 11907",
+"use": "連窓 TF 型・アングル無",
+"nominal": "11907",
+"panels": 2,
+"W": 1235,
+"H": 770,
+"w": 1195,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 11907",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf_no_angle-11909",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル無 11909",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル無 11909",
+"use": "連窓 TF 型・アングル無",
+"nominal": "11909",
+"panels": 2,
+"W": 1235,
+"H": 970,
+"w": 1195,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 11909",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf_no_angle-11911",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル無 11911",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル無 11911",
+"use": "連窓 TF 型・アングル無",
+"nominal": "11911",
+"panels": 2,
+"W": 1235,
+"H": 1170,
+"w": 1195,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 11911",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf_no_angle-11913",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル無 11913",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル無 11913",
+"use": "連窓 TF 型・アングル無",
+"nominal": "11913",
+"panels": 2,
+"W": 1235,
+"H": 1370,
+"w": 1195,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 11913",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf_no_angle-16005",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル無 16005",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル無 16005",
+"use": "連窓 TF 型・アングル無",
+"nominal": "16005",
+"panels": 2,
+"W": 1640,
+"H": 570,
+"w": 1600,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16005",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf_no_angle-16007",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル無 16007",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル無 16007",
+"use": "連窓 TF 型・アングル無",
+"nominal": "16007",
+"panels": 2,
+"W": 1640,
+"H": 770,
+"w": 1600,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16007",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf_no_angle-16009",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル無 16009",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル無 16009",
+"use": "連窓 TF 型・アングル無",
+"nominal": "16009",
+"panels": 2,
+"W": 1640,
+"H": 970,
+"w": 1600,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16009",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf_no_angle-16011",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル無 16011",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル無 16011",
+"use": "連窓 TF 型・アングル無",
+"nominal": "16011",
+"panels": 2,
+"W": 1640,
+"H": 1170,
+"w": 1600,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16011",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf_no_angle-16013",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル無 16013",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル無 16013",
+"use": "連窓 TF 型・アングル無",
+"nominal": "16013",
+"panels": 2,
+"W": 1640,
+"H": 1370,
+"w": 1600,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16013",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf_no_angle-16505",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル無 16505",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル無 16505",
+"use": "連窓 TF 型・アングル無",
+"nominal": "16505",
+"panels": 2,
+"W": 1690,
+"H": 570,
+"w": 1650,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16505",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf_no_angle-16507",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル無 16507",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル無 16507",
+"use": "連窓 TF 型・アングル無",
+"nominal": "16507",
+"panels": 2,
+"W": 1690,
+"H": 770,
+"w": 1650,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16507",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf_no_angle-16509",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル無 16509",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル無 16509",
+"use": "連窓 TF 型・アングル無",
+"nominal": "16509",
+"panels": 2,
+"W": 1690,
+"H": 970,
+"w": 1650,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16509",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf_no_angle-16511",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル無 16511",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル無 16511",
+"use": "連窓 TF 型・アングル無",
+"nominal": "16511",
+"panels": 2,
+"W": 1690,
+"H": 1170,
+"w": 1650,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16511",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+},
+{
+"id": "lixil-ewf-vertical-casement-zairai-tf_no_angle-16513",
+"label": "EW防火戸 縦すべり出し窓 連窓 TF 型・アングル無 16513",
+"product": "LIXIL EW防火戸 縦すべり出し窓（在来・アングル付・アングル無）連窓 TF 型・アングル無 16513",
+"use": "連窓 TF 型・アングル無",
+"nominal": "16513",
+"panels": 2,
+"W": 1690,
+"H": 1370,
+"w": 1650,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "EW防火戸 16513",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 1
+},
+"not_certified": [],
+"ventilation_missing": "開口寸法表にこのサイズが無い（TF など FIX 付きは数えない）"
+}
+],
+"fire_specs": [
+{
+"spec": "樹脂サッシ＋網入り複層ガラス（LIXIL EW防火戸）",
+"certification": "EB-3776",
+"source": 2,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "G",
+"室内": "Low-E 4"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂製たてすべり出し窓"
+},
+{
+"spec": "樹脂サッシ＋網入り複層ガラス（LIXIL EW防火戸）",
+"certification": "EB-3787",
+"source": 5,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "G",
+"室内": "Low-E 4（T部）"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂製二連窓（はめ殺し窓・たてすべり出し窓）"
+}
+],
+"documents": [
+"LIXIL RWG378（EW防火戸(PG)（アルゴンガス入り）樹脂スペーサー仕様 アングル付き・アングルなし（アングル付き同等納まり）、縦すべり出し窓 T、TF、横すべり出し窓 S）",
+"LIXIL RWG379（EW防火戸(PG)（アルゴンガス入り）アルミスペーサー仕様 アングル付き・アングルなし（アングル付き同等納まり）、縦すべり出し窓 T、TF、横すべり出し窓 S、FIX窓 F）",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 1 頁、認定書 sources/lixil/firedoor/certs/EB3776.pdf",
+"参考値。換気に有効な面積の数え方は審査機関の判断で変わることがある（すべり出し窓・片開き戸の扱いなど）",
+"第一法規「建築法規」p.207 図表1（sources/law/daiichihoki_065706_seigo2.pdf）、鳥取県「採光計算や壁量計算等の解説」p.56（sources/law/tottori_saikou_kanki_51-68.pdf）",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 1 頁、認定書 sources/lixil/firedoor/certs/EB3787.pdf"
+]
+}

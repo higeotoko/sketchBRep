@@ -1,0 +1,3495 @@
+{
+"schema": "sbr-sash/1",
+"family": "twf-fix-zairai",
+"maker": "LIXIL",
+"series": "TW防火戸",
+"kind": "FIX窓（内押縁）",
+"construction": "在来",
+"mounting": "ねじ付",
+"from": {
+"library": "wood-sash-library",
+"commit": "7e35cce",
+"export": "export/sketchbrep/twf-fix-zairai.json",
+"catalog": "catalog/lixil/twf-fix-zairai.json"
+},
+"notes": [
+"SketchBRep の開口寸法に、枠外形 W×H と内法基準寸法 w×h のどちらを入れるか（半外付は枠が壁の外に出る）",
+"ガラスの仕様（トリプル＝中間が耐熱強化ガラス／複層＝網入り）で大臣認定番号も RWG も変わる。選んだ仕様の fire_equipment を set_opening_fire_equipment（docs/335）の spec・certification・source に入れる",
+"品種によって片方の仕様しか認定が無い（トリプルのテラス引違い・オペレーターのすべり出し・上げ下げ・採風ドアは無い）",
+"そのサイズとガラスに認定が無いとき（fire_equipment の certification が空）は、その組み合わせは防火設備として使えない",
+"認定番号はメーカーの一覧（更新日 2026/10/1）の値。確認申請の前に最新の一覧・認定書で照合する"
+],
+"frames": {
+"トリプルガラス（アルゴンガス入り）": [
+{
+"glass": "3+12+耐熱5+12+3",
+"gas": "アルゴン",
+"low_e": "グリーン/グリーン",
+"type": "透明",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.23,
+"U_by_accessory": {
+"付属部材無し": 1.23,
+"シャッター・雨戸付": 1.17,
+"和障子付": 1.12,
+"風除室あり": 1.1,
+"ガラス中央部の熱貫流率（以下）": 0.82
+},
+"eta": 0.26,
+"eta_lattice": null,
+"eta_glass": 0.32,
+"doc": 0
+},
+{
+"glass": "4+11+耐熱5+11+4",
+"gas": "アルゴン",
+"low_e": "グリーン/グリーン",
+"type": "透明",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.23,
+"U_by_accessory": {
+"付属部材無し": 1.23,
+"シャッター・雨戸付": 1.17,
+"和障子付": 1.12,
+"風除室あり": 1.1,
+"ガラス中央部の熱貫流率（以下）": 0.82
+},
+"eta": 0.26,
+"eta_lattice": null,
+"eta_glass": 0.32,
+"doc": 0
+},
+{
+"glass": "5+10+耐熱5+10+5",
+"gas": "アルゴン",
+"low_e": "グリーン/グリーン",
+"type": "透明",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.23,
+"U_by_accessory": {
+"付属部材無し": 1.23,
+"シャッター・雨戸付": 1.17,
+"和障子付": 1.12,
+"風除室あり": 1.1,
+"ガラス中央部の熱貫流率（以下）": 0.82
+},
+"eta": 0.26,
+"eta_lattice": null,
+"eta_glass": 0.32,
+"doc": 0
+},
+{
+"glass": "3+12+耐熱5+12+3",
+"gas": "アルゴン",
+"low_e": "グリーン/グリーン",
+"type": "フロスト",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.23,
+"U_by_accessory": {
+"付属部材無し": 1.23,
+"シャッター・雨戸付": 1.17,
+"和障子付": 1.12,
+"風除室あり": 1.1,
+"ガラス中央部の熱貫流率（以下）": 0.82
+},
+"eta": 0.26,
+"eta_lattice": null,
+"eta_glass": 0.32,
+"doc": 0
+},
+{
+"glass": "4+11+耐熱5+11+4",
+"gas": "アルゴン",
+"low_e": "グリーン/グリーン",
+"type": "フロスト",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.23,
+"U_by_accessory": {
+"付属部材無し": 1.23,
+"シャッター・雨戸付": 1.17,
+"和障子付": 1.12,
+"風除室あり": 1.1,
+"ガラス中央部の熱貫流率（以下）": 0.82
+},
+"eta": 0.26,
+"eta_lattice": null,
+"eta_glass": 0.32,
+"doc": 0
+},
+{
+"glass": "5+10+耐熱5+10+5",
+"gas": "アルゴン",
+"low_e": "グリーン/グリーン",
+"type": "フロスト",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.23,
+"U_by_accessory": {
+"付属部材無し": 1.23,
+"シャッター・雨戸付": 1.17,
+"和障子付": 1.12,
+"風除室あり": 1.1,
+"ガラス中央部の熱貫流率（以下）": 0.82
+},
+"eta": 0.26,
+"eta_lattice": null,
+"eta_glass": 0.32,
+"doc": 0
+},
+{
+"glass": "3+12+耐熱5+12+3",
+"gas": "アルゴン",
+"low_e": "クリア/グリーン",
+"type": "透明",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.23,
+"U_by_accessory": {
+"付属部材無し": 1.23,
+"シャッター・雨戸付": 1.17,
+"和障子付": 1.12,
+"風除室あり": 1.1,
+"ガラス中央部の熱貫流率（以下）": 0.82
+},
+"eta": 0.32,
+"eta_lattice": null,
+"eta_glass": 0.4,
+"doc": 0
+},
+{
+"glass": "4+11+耐熱5+11+4",
+"gas": "アルゴン",
+"low_e": "クリア/グリーン",
+"type": "透明",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.23,
+"U_by_accessory": {
+"付属部材無し": 1.23,
+"シャッター・雨戸付": 1.17,
+"和障子付": 1.12,
+"風除室あり": 1.1,
+"ガラス中央部の熱貫流率（以下）": 0.82
+},
+"eta": 0.32,
+"eta_lattice": null,
+"eta_glass": 0.4,
+"doc": 0
+},
+{
+"glass": "5+10+耐熱5+10+5",
+"gas": "アルゴン",
+"low_e": "クリア/グリーン",
+"type": "透明",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.25,
+"U_by_accessory": {
+"付属部材無し": 1.25,
+"シャッター・雨戸付": 1.19,
+"和障子付": 1.14,
+"風除室あり": 1.12,
+"ガラス中央部の熱貫流率（以下）": 0.85
+},
+"eta": 0.31,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 0
+},
+{
+"glass": "3+12+耐熱5+12+3",
+"gas": "アルゴン",
+"low_e": "クリア/グリーン",
+"type": "フロスト",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.23,
+"U_by_accessory": {
+"付属部材無し": 1.23,
+"シャッター・雨戸付": 1.17,
+"和障子付": 1.12,
+"風除室あり": 1.1,
+"ガラス中央部の熱貫流率（以下）": 0.82
+},
+"eta": 0.32,
+"eta_lattice": null,
+"eta_glass": 0.4,
+"doc": 0
+},
+{
+"glass": "4+11+耐熱5+11+4",
+"gas": "アルゴン",
+"low_e": "クリア/グリーン",
+"type": "フロスト",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.23,
+"U_by_accessory": {
+"付属部材無し": 1.23,
+"シャッター・雨戸付": 1.17,
+"和障子付": 1.12,
+"風除室あり": 1.1,
+"ガラス中央部の熱貫流率（以下）": 0.82
+},
+"eta": 0.32,
+"eta_lattice": null,
+"eta_glass": 0.4,
+"doc": 0
+},
+{
+"glass": "5+10+耐熱5+10+5",
+"gas": "アルゴン",
+"low_e": "クリア/グリーン",
+"type": "フロスト",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.25,
+"U_by_accessory": {
+"付属部材無し": 1.25,
+"シャッター・雨戸付": 1.19,
+"和障子付": 1.14,
+"風除室あり": 1.12,
+"ガラス中央部の熱貫流率（以下）": 0.85
+},
+"eta": 0.31,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 0
+},
+{
+"glass": "3+12+耐熱5+12+3",
+"gas": "アルゴン",
+"low_e": "クリア/クリア",
+"type": "透明",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.23,
+"U_by_accessory": {
+"付属部材無し": 1.23,
+"シャッター・雨戸付": 1.17,
+"和障子付": 1.12,
+"風除室あり": 1.1,
+"ガラス中央部の熱貫流率（以下）": 0.82
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 0
+},
+{
+"glass": "4+11+耐熱5+11+4",
+"gas": "アルゴン",
+"low_e": "クリア/クリア",
+"type": "透明",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.23,
+"U_by_accessory": {
+"付属部材無し": 1.23,
+"シャッター・雨戸付": 1.17,
+"和障子付": 1.12,
+"風除室あり": 1.1,
+"ガラス中央部の熱貫流率（以下）": 0.82
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 0
+},
+{
+"glass": "5+10+耐熱5+10+5",
+"gas": "アルゴン",
+"low_e": "クリア/クリア",
+"type": "透明",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.25,
+"U_by_accessory": {
+"付属部材無し": 1.25,
+"シャッター・雨戸付": 1.19,
+"和障子付": 1.14,
+"風除室あり": 1.12,
+"ガラス中央部の熱貫流率（以下）": 0.85
+},
+"eta": 0.35,
+"eta_lattice": null,
+"eta_glass": 0.44,
+"doc": 0
+},
+{
+"glass": "3+12+耐熱5+12+3",
+"gas": "アルゴン",
+"low_e": "クリア/クリア",
+"type": "フロスト",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.23,
+"U_by_accessory": {
+"付属部材無し": 1.23,
+"シャッター・雨戸付": 1.17,
+"和障子付": 1.12,
+"風除室あり": 1.1,
+"ガラス中央部の熱貫流率（以下）": 0.82
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 0
+},
+{
+"glass": "4+11+耐熱5+11+4",
+"gas": "アルゴン",
+"low_e": "クリア/クリア",
+"type": "フロスト",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.23,
+"U_by_accessory": {
+"付属部材無し": 1.23,
+"シャッター・雨戸付": 1.17,
+"和障子付": 1.12,
+"風除室あり": 1.1,
+"ガラス中央部の熱貫流率（以下）": 0.82
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 0
+},
+{
+"glass": "5+10+耐熱5+10+5",
+"gas": "アルゴン",
+"low_e": "クリア/クリア",
+"type": "フロスト",
+"use": "一般",
+"spec": "標準仕様",
+"U": 1.25,
+"U_by_accessory": {
+"付属部材無し": 1.25,
+"シャッター・雨戸付": 1.19,
+"和障子付": 1.14,
+"風除室あり": 1.12,
+"ガラス中央部の熱貫流率（以下）": 0.85
+},
+"eta": 0.35,
+"eta_lattice": null,
+"eta_glass": 0.44,
+"doc": 0
+}
+],
+"複層ガラス（アルゴンガス入り）": [
+{
+"glass": "網6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.38,
+"U_by_accessory": {
+"付属部材無し": 1.38,
+"シャッター・雨戸付": 1.3,
+"和障子付": 1.25,
+"風除室あり": 1.22,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.38,
+"U_by_accessory": {
+"付属部材無し": 1.38,
+"シャッター・雨戸付": 1.3,
+"和障子付": 1.25,
+"風除室あり": 1.22,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.38,
+"U_by_accessory": {
+"付属部材無し": 1.38,
+"シャッター・雨戸付": 1.3,
+"和障子付": 1.25,
+"風除室あり": 1.22,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.38,
+"U_by_accessory": {
+"付属部材無し": 1.38,
+"シャッター・雨戸付": 1.3,
+"和障子付": 1.25,
+"風除室あり": 1.22,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.38,
+"U_by_accessory": {
+"付属部材無し": 1.38,
+"シャッター・雨戸付": 1.3,
+"和障子付": 1.25,
+"風除室あり": 1.22,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.38,
+"U_by_accessory": {
+"付属部材無し": 1.38,
+"シャッター・雨戸付": 1.3,
+"和障子付": 1.25,
+"風除室あり": 1.22,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.41,
+"U_by_accessory": {
+"付属部材無し": 1.41,
+"シャッター・雨戸付": 1.33,
+"和障子付": 1.27,
+"風除室あり": 1.24,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.41,
+"U_by_accessory": {
+"付属部材無し": 1.41,
+"シャッター・雨戸付": 1.33,
+"和障子付": 1.27,
+"風除室あり": 1.24,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.41,
+"U_by_accessory": {
+"付属部材無し": 1.41,
+"シャッター・雨戸付": 1.33,
+"和障子付": 1.27,
+"風除室あり": 1.24,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.41,
+"U_by_accessory": {
+"付属部材無し": 1.41,
+"シャッター・雨戸付": 1.33,
+"和障子付": 1.27,
+"風除室あり": 1.24,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.41,
+"U_by_accessory": {
+"付属部材無し": 1.41,
+"シャッター・雨戸付": 1.33,
+"和障子付": 1.27,
+"風除室あり": 1.24,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.41,
+"U_by_accessory": {
+"付属部材無し": 1.41,
+"シャッター・雨戸付": 1.33,
+"和障子付": 1.27,
+"風除室あり": 1.24,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+}
+]
+},
+"products": [
+{
+"id": "lixil-twf-fix-zairai-mado-021018",
+"label": "TW防火戸 FIX窓（内押縁） マド 021018",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 021018",
+"use": "マド",
+"nominal": "021018",
+"panels": 2,
+"W": 250,
+"H": 250,
+"w": 210,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 021018",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-02109",
+"label": "TW防火戸 FIX窓（内押縁） マド 02109",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 02109",
+"use": "マド",
+"nominal": "02109",
+"panels": 2,
+"W": 250,
+"H": 970,
+"w": 210,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 02109",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-02111",
+"label": "TW防火戸 FIX窓（内押縁） マド 02111",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 02111",
+"use": "マド",
+"nominal": "02111",
+"panels": 2,
+"W": 250,
+"H": 1170,
+"w": 210,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 02111",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-02113",
+"label": "TW防火戸 FIX窓（内押縁） マド 02113",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 02113",
+"use": "マド",
+"nominal": "02113",
+"panels": 2,
+"W": 250,
+"H": 1370,
+"w": 210,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 02113",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-02115",
+"label": "TW防火戸 FIX窓（内押縁） マド 02115",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 02115",
+"use": "マド",
+"nominal": "02115",
+"panels": 2,
+"W": 250,
+"H": 1570,
+"w": 210,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 02115",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-02118M",
+"label": "TW防火戸 FIX窓（内押縁） マド 02118M",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 02118M",
+"use": "マド",
+"nominal": "02118M",
+"panels": 2,
+"W": 250,
+"H": 1870,
+"w": 210,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 02118M",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-02120M",
+"label": "TW防火戸 FIX窓（内押縁） マド 02120M",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 02120M",
+"use": "マド",
+"nominal": "02120M",
+"panels": 2,
+"W": 250,
+"H": 2070,
+"w": 210,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 02120M",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-02309",
+"label": "TW防火戸 FIX窓（内押縁） マド 02309",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 02309",
+"use": "マド",
+"nominal": "02309",
+"panels": 2,
+"W": 275,
+"H": 970,
+"w": 235,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 02309",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-02311",
+"label": "TW防火戸 FIX窓（内押縁） マド 02311",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 02311",
+"use": "マド",
+"nominal": "02311",
+"panels": 2,
+"W": 275,
+"H": 1170,
+"w": 235,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 02311",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-02313",
+"label": "TW防火戸 FIX窓（内押縁） マド 02313",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 02313",
+"use": "マド",
+"nominal": "02313",
+"panels": 2,
+"W": 275,
+"H": 1370,
+"w": 235,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 02313",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-026023",
+"label": "TW防火戸 FIX窓（内押縁） マド 026023",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 026023",
+"use": "マド",
+"nominal": "026023",
+"panels": 2,
+"W": 300,
+"H": 300,
+"w": 260,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 026023",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-02609",
+"label": "TW防火戸 FIX窓（内押縁） マド 02609",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 02609",
+"use": "マド",
+"nominal": "02609",
+"panels": 2,
+"W": 300,
+"H": 970,
+"w": 260,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 02609",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-02611",
+"label": "TW防火戸 FIX窓（内押縁） マド 02611",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 02611",
+"use": "マド",
+"nominal": "02611",
+"panels": 2,
+"W": 300,
+"H": 1170,
+"w": 260,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 02611",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-02613",
+"label": "TW防火戸 FIX窓（内押縁） マド 02613",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 02613",
+"use": "マド",
+"nominal": "02613",
+"panels": 2,
+"W": 300,
+"H": 1370,
+"w": 260,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 02613",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-02615",
+"label": "TW防火戸 FIX窓（内押縁） マド 02615",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 02615",
+"use": "マド",
+"nominal": "02615",
+"panels": 2,
+"W": 300,
+"H": 1570,
+"w": 260,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 02615",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-02618M",
+"label": "TW防火戸 FIX窓（内押縁） マド 02618M",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 02618M",
+"use": "マド",
+"nominal": "02618M",
+"panels": 2,
+"W": 300,
+"H": 1870,
+"w": 260,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 02618M",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-02620M",
+"label": "TW防火戸 FIX窓（内押縁） マド 02620M",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 02620M",
+"use": "マド",
+"nominal": "02620M",
+"panels": 2,
+"W": 300,
+"H": 2070,
+"w": 260,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 02620M",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-031028",
+"label": "TW防火戸 FIX窓（内押縁） マド 031028",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 031028",
+"use": "マド",
+"nominal": "031028",
+"panels": 2,
+"W": 350,
+"H": 350,
+"w": 310,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 031028",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-03109",
+"label": "TW防火戸 FIX窓（内押縁） マド 03109",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 03109",
+"use": "マド",
+"nominal": "03109",
+"panels": 2,
+"W": 350,
+"H": 970,
+"w": 310,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 03109",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-03111",
+"label": "TW防火戸 FIX窓（内押縁） マド 03111",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 03111",
+"use": "マド",
+"nominal": "03111",
+"panels": 2,
+"W": 350,
+"H": 1170,
+"w": 310,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 03111",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-03113",
+"label": "TW防火戸 FIX窓（内押縁） マド 03113",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 03113",
+"use": "マド",
+"nominal": "03113",
+"panels": 2,
+"W": 350,
+"H": 1370,
+"w": 310,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 03113",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-03115",
+"label": "TW防火戸 FIX窓（内押縁） マド 03115",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 03115",
+"use": "マド",
+"nominal": "03115",
+"panels": 2,
+"W": 350,
+"H": 1570,
+"w": 310,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 03115",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-03118M",
+"label": "TW防火戸 FIX窓（内押縁） マド 03118M",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 03118M",
+"use": "マド",
+"nominal": "03118M",
+"panels": 2,
+"W": 350,
+"H": 1870,
+"w": 310,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 03118M",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-03120M",
+"label": "TW防火戸 FIX窓（内押縁） マド 03120M",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 03120M",
+"use": "マド",
+"nominal": "03120M",
+"panels": 2,
+"W": 350,
+"H": 2070,
+"w": 310,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 03120M",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-03603",
+"label": "TW防火戸 FIX窓（内押縁） マド 03603",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 03603",
+"use": "マド",
+"nominal": "03603",
+"panels": 2,
+"W": 405,
+"H": 370,
+"w": 365,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 03603",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-036033",
+"label": "TW防火戸 FIX窓（内押縁） マド 036033",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 036033",
+"use": "マド",
+"nominal": "036033",
+"panels": 2,
+"W": 405,
+"H": 405,
+"w": 365,
+"h": 335,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 036033",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-03605",
+"label": "TW防火戸 FIX窓（内押縁） マド 03605",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 03605",
+"use": "マド",
+"nominal": "03605",
+"panels": 2,
+"W": 405,
+"H": 570,
+"w": 365,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 03605",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-03607",
+"label": "TW防火戸 FIX窓（内押縁） マド 03607",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 03607",
+"use": "マド",
+"nominal": "03607",
+"panels": 2,
+"W": 405,
+"H": 770,
+"w": 365,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 03607",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-03609",
+"label": "TW防火戸 FIX窓（内押縁） マド 03609",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 03609",
+"use": "マド",
+"nominal": "03609",
+"panels": 2,
+"W": 405,
+"H": 970,
+"w": 365,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 03609",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-03611",
+"label": "TW防火戸 FIX窓（内押縁） マド 03611",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 03611",
+"use": "マド",
+"nominal": "03611",
+"panels": 2,
+"W": 405,
+"H": 1170,
+"w": 365,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 03611",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-03613",
+"label": "TW防火戸 FIX窓（内押縁） マド 03613",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 03613",
+"use": "マド",
+"nominal": "03613",
+"panels": 2,
+"W": 405,
+"H": 1370,
+"w": 365,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 03613",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-03615",
+"label": "TW防火戸 FIX窓（内押縁） マド 03615",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 03615",
+"use": "マド",
+"nominal": "03615",
+"panels": 2,
+"W": 405,
+"H": 1570,
+"w": 365,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 03615",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-041038",
+"label": "TW防火戸 FIX窓（内押縁） マド 041038",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 041038",
+"use": "マド",
+"nominal": "041038",
+"panels": 2,
+"W": 450,
+"H": 450,
+"w": 410,
+"h": 380,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 041038",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-06003",
+"label": "TW防火戸 FIX窓（内押縁） マド 06003",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 06003",
+"use": "マド",
+"nominal": "06003",
+"panels": 2,
+"W": 640,
+"H": 370,
+"w": 600,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06003",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-06005",
+"label": "TW防火戸 FIX窓（内押縁） マド 06005",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 06005",
+"use": "マド",
+"nominal": "06005",
+"panels": 2,
+"W": 640,
+"H": 570,
+"w": 600,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06005",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-060057",
+"label": "TW防火戸 FIX窓（内押縁） マド 060057",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 060057",
+"use": "マド",
+"nominal": "060057",
+"panels": 2,
+"W": 640,
+"H": 640,
+"w": 600,
+"h": 570,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 060057",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-06007",
+"label": "TW防火戸 FIX窓（内押縁） マド 06007",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 06007",
+"use": "マド",
+"nominal": "06007",
+"panels": 2,
+"W": 640,
+"H": 770,
+"w": 600,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06007",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-06009",
+"label": "TW防火戸 FIX窓（内押縁） マド 06009",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 06009",
+"use": "マド",
+"nominal": "06009",
+"panels": 2,
+"W": 640,
+"H": 970,
+"w": 600,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06009",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-06011",
+"label": "TW防火戸 FIX窓（内押縁） マド 06011",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 06011",
+"use": "マド",
+"nominal": "06011",
+"panels": 2,
+"W": 640,
+"H": 1170,
+"w": 600,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06011",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-06013",
+"label": "TW防火戸 FIX窓（内押縁） マド 06013",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 06013",
+"use": "マド",
+"nominal": "06013",
+"panels": 2,
+"W": 640,
+"H": 1370,
+"w": 600,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06013",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-06015",
+"label": "TW防火戸 FIX窓（内押縁） マド 06015",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 06015",
+"use": "マド",
+"nominal": "06015",
+"panels": 2,
+"W": 640,
+"H": 1570,
+"w": 600,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06015",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-069018",
+"label": "TW防火戸 FIX窓（内押縁） マド 069018",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 069018",
+"use": "マド",
+"nominal": "069018",
+"panels": 2,
+"W": 730,
+"H": 250,
+"w": 690,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 069018",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-069023",
+"label": "TW防火戸 FIX窓（内押縁） マド 069023",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 069023",
+"use": "マド",
+"nominal": "069023",
+"panels": 2,
+"W": 730,
+"H": 300,
+"w": 690,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 069023",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-069028",
+"label": "TW防火戸 FIX窓（内押縁） マド 069028",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 069028",
+"use": "マド",
+"nominal": "069028",
+"panels": 2,
+"W": 730,
+"H": 350,
+"w": 690,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 069028",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-06905",
+"label": "TW防火戸 FIX窓（内押縁） マド 06905",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 06905",
+"use": "マド",
+"nominal": "06905",
+"panels": 2,
+"W": 730,
+"H": 570,
+"w": 690,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06905",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-06907",
+"label": "TW防火戸 FIX窓（内押縁） マド 06907",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 06907",
+"use": "マド",
+"nominal": "06907",
+"panels": 2,
+"W": 730,
+"H": 770,
+"w": 690,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06907",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-06909",
+"label": "TW防火戸 FIX窓（内押縁） マド 06909",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 06909",
+"use": "マド",
+"nominal": "06909",
+"panels": 2,
+"W": 730,
+"H": 970,
+"w": 690,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06909",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-06911",
+"label": "TW防火戸 FIX窓（内押縁） マド 06911",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 06911",
+"use": "マド",
+"nominal": "06911",
+"panels": 2,
+"W": 730,
+"H": 1170,
+"w": 690,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06911",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-06913",
+"label": "TW防火戸 FIX窓（内押縁） マド 06913",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 06913",
+"use": "マド",
+"nominal": "06913",
+"panels": 2,
+"W": 730,
+"H": 1370,
+"w": 690,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06913",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-06915",
+"label": "TW防火戸 FIX窓（内押縁） マド 06915",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 06915",
+"use": "マド",
+"nominal": "06915",
+"panels": 2,
+"W": 730,
+"H": 1570,
+"w": 690,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06915",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-074018",
+"label": "TW防火戸 FIX窓（内押縁） マド 074018",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 074018",
+"use": "マド",
+"nominal": "074018",
+"panels": 2,
+"W": 780,
+"H": 250,
+"w": 740,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 074018",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-074023",
+"label": "TW防火戸 FIX窓（内押縁） マド 074023",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 074023",
+"use": "マド",
+"nominal": "074023",
+"panels": 2,
+"W": 780,
+"H": 300,
+"w": 740,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 074023",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-074028",
+"label": "TW防火戸 FIX窓（内押縁） マド 074028",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 074028",
+"use": "マド",
+"nominal": "074028",
+"panels": 2,
+"W": 780,
+"H": 350,
+"w": 740,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 074028",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-07403",
+"label": "TW防火戸 FIX窓（内押縁） マド 07403",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 07403",
+"use": "マド",
+"nominal": "07403",
+"panels": 2,
+"W": 780,
+"H": 370,
+"w": 740,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 07403",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-07405",
+"label": "TW防火戸 FIX窓（内押縁） マド 07405",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 07405",
+"use": "マド",
+"nominal": "07405",
+"panels": 2,
+"W": 780,
+"H": 570,
+"w": 740,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 07405",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-07407",
+"label": "TW防火戸 FIX窓（内押縁） マド 07407",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 07407",
+"use": "マド",
+"nominal": "07407",
+"panels": 2,
+"W": 780,
+"H": 770,
+"w": 740,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 07407",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-07409",
+"label": "TW防火戸 FIX窓（内押縁） マド 07409",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 07409",
+"use": "マド",
+"nominal": "07409",
+"panels": 2,
+"W": 780,
+"H": 970,
+"w": 740,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 07409",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-07411",
+"label": "TW防火戸 FIX窓（内押縁） マド 07411",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 07411",
+"use": "マド",
+"nominal": "07411",
+"panels": 2,
+"W": 780,
+"H": 1170,
+"w": 740,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 07411",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-07413",
+"label": "TW防火戸 FIX窓（内押縁） マド 07413",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 07413",
+"use": "マド",
+"nominal": "07413",
+"panels": 2,
+"W": 780,
+"H": 1370,
+"w": 740,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 07413",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 0,
+"複層": 1
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-07415",
+"label": "TW防火戸 FIX窓（内押縁） マド 07415",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 07415",
+"use": "マド",
+"nominal": "07415",
+"panels": 2,
+"W": 780,
+"H": 1570,
+"w": 740,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 07415",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-114018",
+"label": "TW防火戸 FIX窓（内押縁） マド 114018",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 114018",
+"use": "マド",
+"nominal": "114018",
+"panels": 2,
+"W": 1185,
+"H": 250,
+"w": 1145,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 114018",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-114023",
+"label": "TW防火戸 FIX窓（内押縁） マド 114023",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 114023",
+"use": "マド",
+"nominal": "114023",
+"panels": 2,
+"W": 1185,
+"H": 300,
+"w": 1145,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 114023",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-114028",
+"label": "TW防火戸 FIX窓（内押縁） マド 114028",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 114028",
+"use": "マド",
+"nominal": "114028",
+"panels": 2,
+"W": 1185,
+"H": 350,
+"w": 1145,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 114028",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-119018",
+"label": "TW防火戸 FIX窓（内押縁） マド 119018",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 119018",
+"use": "マド",
+"nominal": "119018",
+"panels": 2,
+"W": 1235,
+"H": 250,
+"w": 1195,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 119018",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-119023",
+"label": "TW防火戸 FIX窓（内押縁） マド 119023",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 119023",
+"use": "マド",
+"nominal": "119023",
+"panels": 2,
+"W": 1235,
+"H": 300,
+"w": 1195,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 119023",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-119028",
+"label": "TW防火戸 FIX窓（内押縁） マド 119028",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 119028",
+"use": "マド",
+"nominal": "119028",
+"panels": 2,
+"W": 1235,
+"H": 350,
+"w": 1195,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 119028",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-11903",
+"label": "TW防火戸 FIX窓（内押縁） マド 11903",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 11903",
+"use": "マド",
+"nominal": "11903",
+"panels": 2,
+"W": 1235,
+"H": 370,
+"w": 1195,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 11903",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-11905",
+"label": "TW防火戸 FIX窓（内押縁） マド 11905",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 11905",
+"use": "マド",
+"nominal": "11905",
+"panels": 2,
+"W": 1235,
+"H": 570,
+"w": 1195,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 11905",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-160018",
+"label": "TW防火戸 FIX窓（内押縁） マド 160018",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 160018",
+"use": "マド",
+"nominal": "160018",
+"panels": 2,
+"W": 1640,
+"H": 250,
+"w": 1600,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 160018",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-160023",
+"label": "TW防火戸 FIX窓（内押縁） マド 160023",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 160023",
+"use": "マド",
+"nominal": "160023",
+"panels": 2,
+"W": 1640,
+"H": 300,
+"w": 1600,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 160023",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-160028",
+"label": "TW防火戸 FIX窓（内押縁） マド 160028",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 160028",
+"use": "マド",
+"nominal": "160028",
+"panels": 2,
+"W": 1640,
+"H": 350,
+"w": 1600,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 160028",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-16003",
+"label": "TW防火戸 FIX窓（内押縁） マド 16003",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 16003",
+"use": "マド",
+"nominal": "16003",
+"panels": 2,
+"W": 1640,
+"H": 370,
+"w": 1600,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 16003",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-16005",
+"label": "TW防火戸 FIX窓（内押縁） マド 16005",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 16005",
+"use": "マド",
+"nominal": "16005",
+"panels": 2,
+"W": 1640,
+"H": 570,
+"w": 1600,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 16005",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-165018",
+"label": "TW防火戸 FIX窓（内押縁） マド 165018",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 165018",
+"use": "マド",
+"nominal": "165018",
+"panels": 2,
+"W": 1690,
+"H": 250,
+"w": 1650,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 165018",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-165023",
+"label": "TW防火戸 FIX窓（内押縁） マド 165023",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 165023",
+"use": "マド",
+"nominal": "165023",
+"panels": 2,
+"W": 1690,
+"H": 300,
+"w": 1650,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 165023",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-165028",
+"label": "TW防火戸 FIX窓（内押縁） マド 165028",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 165028",
+"use": "マド",
+"nominal": "165028",
+"panels": 2,
+"W": 1690,
+"H": 350,
+"w": 1650,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 165028",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-16503",
+"label": "TW防火戸 FIX窓（内押縁） マド 16503",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 16503",
+"use": "マド",
+"nominal": "16503",
+"panels": 2,
+"W": 1690,
+"H": 370,
+"w": 1650,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 16503",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-mado-16505",
+"label": "TW防火戸 FIX窓（内押縁） マド 16505",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）マド 16505",
+"use": "マド",
+"nominal": "16505",
+"panels": 2,
+"W": 1690,
+"H": 570,
+"w": 1650,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 16505",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 4,
+"複層": 5
+},
+"not_certified": [
+"トリプル"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-terrace-03618",
+"label": "TW防火戸 FIX窓（内押縁） テラス 03618",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）テラス 03618",
+"use": "テラス",
+"nominal": "03618",
+"panels": 2,
+"W": 405,
+"H": 1830,
+"w": 365,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 03618",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-terrace-03620",
+"label": "TW防火戸 FIX窓（内押縁） テラス 03620",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）テラス 03620",
+"use": "テラス",
+"nominal": "03620",
+"panels": 2,
+"W": 405,
+"H": 2030,
+"w": 365,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 03620",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-terrace-06018",
+"label": "TW防火戸 FIX窓（内押縁） テラス 06018",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）テラス 06018",
+"use": "テラス",
+"nominal": "06018",
+"panels": 2,
+"W": 640,
+"H": 1830,
+"w": 600,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06018",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-terrace-06020",
+"label": "TW防火戸 FIX窓（内押縁） テラス 06020",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）テラス 06020",
+"use": "テラス",
+"nominal": "06020",
+"panels": 2,
+"W": 640,
+"H": 2030,
+"w": 600,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06020",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-terrace-06918",
+"label": "TW防火戸 FIX窓（内押縁） テラス 06918",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）テラス 06918",
+"use": "テラス",
+"nominal": "06918",
+"panels": 2,
+"W": 730,
+"H": 1830,
+"w": 690,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06918",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-terrace-06920",
+"label": "TW防火戸 FIX窓（内押縁） テラス 06920",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）テラス 06920",
+"use": "テラス",
+"nominal": "06920",
+"panels": 2,
+"W": 730,
+"H": 2030,
+"w": 690,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 06920",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-terrace-07418",
+"label": "TW防火戸 FIX窓（内押縁） テラス 07418",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）テラス 07418",
+"use": "テラス",
+"nominal": "07418",
+"panels": 2,
+"W": 780,
+"H": 1830,
+"w": 740,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 07418",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+},
+{
+"id": "lixil-twf-fix-zairai-terrace-07420",
+"label": "TW防火戸 FIX窓（内押縁） テラス 07420",
+"product": "LIXIL TW防火戸 FIX窓（内押縁）（在来・ねじ付）テラス 07420",
+"use": "テラス",
+"nominal": "07420",
+"panels": 2,
+"W": 780,
+"H": 2030,
+"w": 740,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "TW防火戸 07420",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"トリプル": 2,
+"複層": 3
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 4,
+"source": 5
+}
+}
+],
+"fire_specs": [
+{
+"spec": "アルミ樹脂複合サッシ＋トリプルガラス（中間 耐熱強化ガラス）（LIXIL TW防火戸）",
+"certification": "EB-3455",
+"source": 2,
+"glass": {
+"室外": "Low-E 3・4",
+"中空層": "G",
+"中間": "耐熱強化5",
+"室内": "Low-E 3・4"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL TW防火戸）",
+"certification": "EB-1701-5",
+"source": 3,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋トリプルガラス（中間 耐熱強化ガラス）（LIXIL TW防火戸）",
+"certification": "EB-3671",
+"source": 6,
+"glass": {
+"室外": "Low-E 5",
+"中空層": "G",
+"中間": "耐熱強化5",
+"室内": "Low-E 5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL TW防火戸）",
+"certification": "EB-3795",
+"source": 7,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "G",
+"室内": "Low-E 5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋トリプルガラス（中間 耐熱強化ガラス）（LIXIL TW防火戸）",
+"certification": "",
+"source": -1,
+"glass": {},
+"name": ""
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL TW防火戸）",
+"certification": "EB-1515-3",
+"source": 8,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "G",
+"室内": "Low-E 5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+}
+],
+"documents": [
+"LIXIL RWG289（TW防火戸 トリプルガラス（アルゴンガス入り）、FIX窓）",
+"LIXIL RWG330（TW防火戸 複層ガラス（アルゴンガス入り）、FIX窓）",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 1 頁、認定書 sources/lixil/firedoor/certs/EB3455.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 3 頁、認定書 sources/lixil/firedoor/certs/EB1701-5.pdf",
+"参考値。換気に有効な面積の数え方は審査機関の判断で変わることがある（すべり出し窓・片開き戸の扱いなど）",
+"第一法規「建築法規」p.207 図表1（sources/law/daiichihoki_065706_seigo2.pdf）、鳥取県「採光計算や壁量計算等の解説」p.56（sources/law/tottori_saikou_kanki_51-68.pdf）",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 1 頁、認定書 sources/lixil/firedoor/certs/EB3671.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 3 頁、認定書 sources/lixil/firedoor/certs/EB3795.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 3 頁、認定書 sources/lixil/firedoor/certs/EB1515-3.pdf"
+]
+}
