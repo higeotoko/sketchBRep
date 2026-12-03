@@ -562,10 +562,12 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
       continue;
     }
     // docs/lanes/energy1.md (A3-2 段1): the envelope's input table and the floor areas open their tables.
-    if (stage == 9 && (c.item == "外皮の入力表" || c.item == "床面積の区分（一次エネ）")) {
+    // docs/lanes/energy2b.md (段2): the reference calculation opens its table (19), the parts by heat loss.
+    if (stage == 9 && (c.item == "外皮の入力表" || c.item == "床面積の区分（一次エネ）" || c.item == "外皮の参考計算（UA・ηAC）")) {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("表を開く"), Action::EnvelopeTable, c.attention,
-                       c.item == "外皮の入力表" ? QStringLiteral("17") : QStringLiteral("18")});
+                       c.item == "外皮の入力表" ? QStringLiteral("17") : c.item == "床面積の区分（一次エネ）" ? QStringLiteral("18")
+                                                                                              : QStringLiteral("19")});
       continue;
     }
     // A2-6 (docs/lanes/vent3.md): the calculation's row opens its screen for the first unit to look at (or the first one).
