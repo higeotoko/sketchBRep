@@ -4581,6 +4581,14 @@ Status Modeler::setFloorPostProduct(const std::vector<ObjectId>& ids, const std:
   return Status::success();
 }
 
+// docs/lanes/loads.md.
+Status Modeler::setLoadInputs(const std::string& text) {
+  if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("荷重の入力が読めません");
+  if (text == document_.settings().loadInputs) return Status::success();
+  editSettings(document_, history_, "Load inputs", [&](PersistentSettings& s) { s.loadInputs = text; });
+  return Status::success();
+}
+
 Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   for (const std::string* text : {&s.roofing, &s.frameMethod, &s.joints, &s.wallBase, &s.decay, &s.source})
     if (!oneLine(*text, 300)) return Status::failure("仕様の欄は1行、100 字までです");

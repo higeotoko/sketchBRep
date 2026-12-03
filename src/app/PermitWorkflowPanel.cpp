@@ -578,6 +578,19 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
                        translated("敷地の条件を入れる"), Action::SiteOrdinance, c.attention, QStringLiteral("height")});
       continue;
     }
+    // Lane loads: the lean-to's weight and the steel posts' loads: to the structure inputs' 荷重 / 鋼製束 tabs.
+    if (stage == 7 && QString::fromStdString(c.item).endsWith(QStringLiteral(" 下屋の重さ"))) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("荷重を入れる"), Action::StructureInputs, c.attention, QStringLiteral("7")});
+      continue;
+    }
+    if (stage == 8 && c.item == "鋼製束の耐力") {
+      const bool noValue = c.details.find("製品の許容荷重が資料に無い") != std::string::npos;
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       noValue ? translated("製品の耐力を入れる") : translated("床の荷重を入れる"), Action::StructureInputs, c.attention,
+                       noValue ? QStringLiteral("6") : QStringLiteral("7")});
+      continue;
+    }
     // docs/lanes/permit-gaps.md: the 鋼製束 products: to the structure inputs' 鋼製束 tab.
     if (stage == 8 && c.item == "鋼製束の製品") {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),

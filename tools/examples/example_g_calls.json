@@ -5030,8 +5030,7 @@
         9100
        ]
       },
-      "side_areas_m2": "$frame.first_floor.side_areas_m2",
-      "lean_to_weight_kn": 55.6
+      "side_areas_m2": "$frame.first_floor.side_areas_m2"
      },
      {
       "id": "2",
@@ -5806,10 +5805,41 @@
      "name": "鋼製束（架空）",
      "adjust_min_mm": 200,
      "adjust_max_mm": 700,
+     "load_kn": 9.0,
      "source": "架空（通し確認用の例題G）"
     }
    ],
    "use": "鋼製束（架空）"
+  }
+ },
+ {
+  "tool": "set_load_inputs",
+  "args": {
+   "parts": {
+    "wall_out:exterior_siding": {
+     "n_m2": 200,
+     "source": "架空（通し確認用の例題G）"
+    },
+    "wall_in:exterior_siding": {
+     "n_m2": 100,
+     "source": "架空（通し確認用の例題G）"
+    },
+    "wall_out:interior_board": {
+     "n_m2": 100,
+     "source": "架空（通し確認用の例題G）"
+    },
+    "wall_in:interior_board": {
+     "n_m2": 100,
+     "source": "架空（通し確認用の例題G）"
+    },
+    "ceiling": {
+     "n_m2": 100,
+     "source": "架空（通し確認用の例題G）"
+    },
+    "floor": {
+     "row": "floor_board"
+    }
+   }
   }
  },
  {

@@ -467,8 +467,8 @@ def build(path: str) -> list[dict]:
          "wind_y_m2": 15, "walls_complete": True, "plan": {"x": [X2, W], "y": [0, YB]}},
     ]
     # docs/lanes/permit-gaps.md：2 階が載らない側端（下屋）は平屋として必要壁量を出す（審査マニュアル p.99 図3-18）。
-    # 下屋を平屋として見た時の重さ（屋根・天井・壁の上半分）を、壁量の画面の「下屋の重さ kN」と同じに入れる（架空：1.2 kN/m²）。
-    floors[0]["lean_to_weight_kn"] = round(round(area_m2(L_MM) - round((W - X2) * YB / 1e6, 2), 2) * 1.2, 1)
+    # docs/lanes/loads.md：下屋の重さは入れない（モデルから積み上げる：屋根・もや・天井・壁の上半分 × 令84条の表の値）。
+    # 人が入れる時は、壁量の画面の「下屋の重さ kN」（lean_to_weight_kn）。入れた値が先に使われる（例題F はそうしている）。
     c += [
         call("set_wall_calculation", {"inputs": {"height_m": 7.4, "co_designated": False, "wind_coefficient_cm_m2": 50,
                                                  "input_basis": "荷重・見付面積は " + F, "floors": floors,
@@ -478,7 +478,13 @@ def build(path: str) -> list[dict]:
                                      "expected_revision": "$fd.revision"}),
         # docs/lanes/permit-gaps.md：架構の床束（鋼製束・未選定）に使う製品。構造・材料の入力 › 鋼製束 と同じ入力（値も製品も架空）。
         call("set_floor_post_products", {"products": [{"name": "鋼製束（架空）", "adjust_min_mm": 200, "adjust_max_mm": 700,
-                                                       "source": F}], "use": "鋼製束（架空）"}),
+                                                       "load_kn": 9.0, "source": F}], "use": "鋼製束（架空）"}),
+        # docs/lanes/loads.md：荷重の入力（構造・材料の入力 › 荷重 と同じ入力）。屋根の金属板は既定で令84条の「薄鉄板ぶき」。
+        # 令84条の表に行が無い物（サイディング・せっこうボード・天井）は、製品の資料の値を入れる所：ここは架空の値。
+        call("set_load_inputs", {"parts": {
+            "wall_out:exterior_siding": {"n_m2": 200, "source": F}, "wall_in:exterior_siding": {"n_m2": 100, "source": F},
+            "wall_out:interior_board": {"n_m2": 100, "source": F}, "wall_in:interior_board": {"n_m2": 100, "source": F},
+            "ceiling": {"n_m2": 100, "source": F}, "floor": {"row": "floor_board"}}}),
         call("set_energy_route", {"route": "spec", "region": 6, "source": F}),
         call("set_insulation", {"ids": [W1_, NA, EA, NBL, NB, E1, S1, S1L, W2_, N2, E2, S2], "material": "グラスウール 16K",
                                 "thickness_mm": 105, "conductivity": 0.038, "placement": "fill", "source": F}),

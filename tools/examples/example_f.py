@@ -432,7 +432,13 @@ def build(path: str) -> list[dict]:
                                      "expected_revision": "$fd.revision"}),
         # docs/lanes/permit-gaps.md：架構の床束（鋼製束・未選定）に使う製品。構造・材料の入力 › 鋼製束 と同じ入力（値も製品も架空）。
         call("set_floor_post_products", {"products": [{"name": "鋼製束（架空）", "adjust_min_mm": 200, "adjust_max_mm": 700,
-                                                       "source": F}], "use": "鋼製束（架空）"}),
+                                                       "load_kn": 9.0, "source": F}], "use": "鋼製束（架空）"}),
+        # docs/lanes/loads.md：荷重の入力（構造・材料の入力 › 荷重 と同じ入力）。屋根の金属板は既定で令84条の「薄鉄板ぶき」。
+        # 令84条の表に行が無い物（サイディング・せっこうボード・天井）は、製品の資料の値を入れる所：ここは架空の値。
+        call("set_load_inputs", {"parts": {
+            "wall_out:exterior_siding": {"n_m2": 200, "source": F}, "wall_in:exterior_siding": {"n_m2": 100, "source": F},
+            "wall_out:interior_board": {"n_m2": 100, "source": F}, "wall_in:interior_board": {"n_m2": 100, "source": F},
+            "ceiling": {"n_m2": 100, "source": F}, "floor": {"row": "floor_board"}}}),
         call("set_energy_route", {"route": "spec", "region": 6, "source": F}),
         call("set_insulation", {"ids": [S1, S1L, E1, N1, N1L, W1_, S2, E2, N2, W2_], "material": "グラスウール 16K",
                                 "thickness_mm": 105, "conductivity": 0.038, "placement": "fill", "source": F}),

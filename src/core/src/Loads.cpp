@@ -1,0 +1,592 @@
+// Lane loads: see sbr/doc/Loads.h.
+#include "sbr/doc/Loads.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <set>
+
+#include <Bnd_Box.hxx>
+#include <nlohmann/json.hpp>
+
+#include "sbr/ConstructionFrame.h"
+#include "sbr/ConstructionRoofFit.h"
+#include "sbr/RoofTypes.h"
+#include "sbr/WallTypes.h"
+#include "sbr/doc/Modeler.h"
+
+namespace sbr::doc {
+namespace {
+using nlohmann::json;
+
+std::string attr(const Object& o, const char* key) {
+  const auto it = o.attributes.find(key);
+  return it == o.attributes.end() ? std::string() : it->second;
+}
+std::string num(double v, int decimals) {
+  char text[64];
+  std::snprintf(text, sizeof text, "%.*f", decimals, v);
+  std::string s = text;
+  // thousands separators in the whole part
+  const std::size_t dot = s.find('.');
+  std::size_t end = dot == std::string::npos ? s.size() : dot;
+  const std::size_t start = !s.empty() && s[0] == '-' ? 1 : 0;
+  for (std::size_t i = end; i > start + 3; i -= 3) s.insert(i - 3, ",");
+  return s;
+}
+// The group of rows a key chooses from.
+std::string groupOf(const std::string& key) {
+  if (key.rfind("roof:", 0) == 0) return "roof";
+  if (key.rfind("wall_out:", 0) == 0 || key.rfind("wall_in:", 0) == 0) return "wall_finish";
+  if (key == "ceiling") return "ceiling";
+  if (key == "floor") return "floor";
+  if (key == "floor_live") return "live";
+  return "";
+}
+// The row a part takes when the person has not chosen: only where the table's words name what the model has.
+// - 粘土瓦 桟瓦葺き (瓦桟木, no ふき土): 瓦ぶき・ふき土がない場合.
+// - 金属板 (立平葺き・横葺き): 薄鉄板ぶき, read as a steel sheet roofing (told in the text: another metal is the
+//   person's to change).
+// - ラスモルタル: 鉄網モルタル塗.
+// - the floor's live load: 令第85条 (一)(い).
+// Nothing else is taken for granted (化粧スレート, サイディング, せっこうボード and the ceiling have no row of their own).
+std::string defaultRow(const std::string& key) {
+  if (key == "roof:clay_tile") return "roof_tile";
+  if (key == "roof:metal_standing_seam" || key == "roof:metal_horizontal") return "roof_thin_steel";
+  if (key == "wall_out:exterior_lath_mortar" || key == "wall_out:exterior_lath_mortar_direct") return "wall_lath_mortar";
+  if (key == "floor_live") return "live_dwelling_floor";
+  return "";
+}
+std::string defaultNote(const std::string& key) {
+  if (key == "roof:metal_standing_seam" || key == "roof:metal_horizontal")
+    return "金属板を鋼板（薄鉄板）と読みました。アルミ・銅などの時は値と出典を入れます";
+  if (key.rfind("wall_out:exterior_lath_mortar", 0) == 0) return "ラスモルタルを鉄網モルタル塗と読みました";
+  return "";
+}
+std::string labelOf(const std::string& key) {
+  const auto name = [&](const std::string& prefix) { return key.substr(prefix.size()); };
+  if (key.rfind("roof:", 0) == 0) {
+    const std::string id = name("roof:");
+    if (id.empty()) return "屋根（屋根の構成が入っていない屋根）";
+    const auto* type = construction::roofType(id);
+    return "屋根「" + (type ? type->name : id) + "」";
+  }
+  for (const auto& [prefix, side] : {std::pair<std::string, std::string>{"wall_out:", "外側の仕上げ"}, {"wall_in:", "内側の仕上げ"}})
+    if (key.rfind(prefix, 0) == 0) {
+      const std::string id = name(prefix);
+      if (id.empty()) return "壁（壁の種類が入っていない壁）の" + side;
+      const auto type = construction::wallType(id);
+      const bool interior = type && !type->exterior;
+      return "壁「" + (type ? type->name : id) + "」の" + (interior ? (prefix == "wall_out:" ? "片面の仕上げ" : "もう片面の仕上げ") : side);
+    }
+  if (key == "ceiling") return "天井";
+  if (key == "floor") return "1階の床（木造の床）";
+  if (key == "floor_live") return "床の積載荷重";
+  return key;
+}
+struct Value {
+  bool known = false;
+  double value = 0.0;  // N/m2
+  std::string from;    // given | default | none
+  std::string text;    // how it reads
+  LoadChoice choice;
+};
+Value valueOf(const std::vector<std::pair<std::string, LoadChoice>>& given, const std::string& key) {
+  Value out;
+  out.from = "none";
+  const auto rowText = [](const LoadRow& r) {
+    return (r.group == "live" ? "令第85条 " : "令第84条 ") + r.part + " " + r.name + " " + num(r.value, 0) + " N/㎡";
+  };
+  for (const auto& [k, c] : given)
+    if (k == key) {
+      out.choice = c;
+      out.from = "given";
+      if (!c.row.empty()) {
+        if (const auto* r = loadTableRow(c.row)) {
+          out.known = true;
+          out.value = r->value;
+          out.text = rowText(*r);
+        }
+      } else if (c.value >= 0) {
+        out.known = true;
+        out.value = c.value;
+        out.text = num(c.value, 0) + " N/㎡（入力の値。出典：" + c.source + "）";
+      }
+      return out;
+    }
+  if (const std::string id = defaultRow(key); !id.empty()) {
+    const auto* r = loadTableRow(id);
+    out.known = true;
+    out.value = r->value;
+    out.from = "default";
+    out.choice.row = id;
+    out.text = rowText(*r);
+    if (const std::string note = defaultNote(key); !note.empty()) out.text += "（" + note + "）";
+  }
+  return out;
+}
+struct Box {
+  double x0, y0, z0, x1, y1, z1;
+  double cx() const { return (x0 + x1) / 2; }
+  double cy() const { return (y0 + y1) / 2; }
+};
+std::optional<Box> boxOf(const Document& d, const Object& o) {
+  if (o.shape.IsNull()) return std::nullopt;
+  const Bnd_Box b = d.worldBounds(o);
+  if (b.IsVoid()) return std::nullopt;
+  Box out{};
+  b.Get(out.x0, out.y0, out.z0, out.x1, out.y1, out.z1);
+  return out;
+}
+// The area of a plan polygon inside a rectangle (the polygon cut by the rectangle's four sides in turn).
+double areaInside(std::vector<std::pair<double, double>> p, const std::array<double, 4>& r) {
+  const auto cut = [&](int axis, double at, bool keepGreater) {
+    std::vector<std::pair<double, double>> out;
+    for (std::size_t i = 0; i < p.size(); ++i) {
+      const auto a = p[i], b = p[(i + 1) % p.size()];
+      const double va = axis == 0 ? a.first : a.second, vb = axis == 0 ? b.first : b.second;
+      const bool ina = keepGreater ? va >= at : va <= at, inb = keepGreater ? vb >= at : vb <= at;
+      if (ina) out.push_back(a);
+      if (ina != inb) {
+        const double t = (at - va) / (vb - va);
+        out.emplace_back(a.first + t * (b.first - a.first), a.second + t * (b.second - a.second));
+      }
+    }
+    p = std::move(out);
+  };
+  cut(0, r[0], true);
+  cut(0, r[1], false);
+  cut(1, r[2], true);
+  cut(1, r[3], false);
+  double area = 0;
+  for (std::size_t i = 0; i < p.size(); ++i) {
+    const auto a = p[i], b = p[(i + 1) % p.size()];
+    area += a.first * b.second - b.first * a.second;
+  }
+  return std::abs(area) / 2;
+}
+}  // namespace
+
+const std::vector<LoadRow>& loadTableRows() {
+  // 建築基準法施行令 第84条の表 (the rows for timber buildings) and 第85条第1項の表 (一)(い). Read from the e-Gov
+  // 法令 API (https://laws.e-gov.go.jp/api/2/law_data/325CO0000000338?elm=MainProvision-Article_84 and
+  // .../api/1/articles;lawId=325CO0000000338;article=85), revision 325CO0000000338_20261101_508CO0000000284 (令和8年
+  // 政令第284号, in force 2026-11-01), on 2026-12-04. The rows of コンクリート造 (floor and wall finishes) are left out.
+  static const std::vector<LoadRow> rows = {
+      {"roof_tile", "roof", "屋根", "瓦ぶき（ふき土がない場合）", 640, "屋根面", "下地及びたるきを含み、もやを含まない。"},
+      {"roof_tile_earth", "roof", "屋根", "瓦ぶき（ふき土がある場合）", 980, "屋根面", "下地及びたるきを含み、もやを含まない。"},
+      {"roof_corrugated", "roof", "屋根", "波形鉄板ぶき（もやに直接ふく場合）", 50, "屋根面", "もやを含まない。"},
+      {"roof_thin_steel", "roof", "屋根", "薄鉄板ぶき", 200, "屋根面", "下地及びたるきを含み、もやを含まない。"},
+      {"roof_glass", "roof", "屋根", "ガラス屋根", 290, "屋根面", "鉄製枠を含み、もやを含まない。"},
+      {"roof_thick_slate", "roof", "屋根", "厚形スレートぶき", 440, "屋根面", "下地及びたるきを含み、もやを含まない。"},
+      {"purlin_2m", "purlin", "木造のもや", "もやの支点間の距離が二メートル以下の場合", 50, "屋根面", ""},
+      {"purlin_4m", "purlin", "木造のもや", "もやの支点間の距離が四メートル以下の場合", 100, "屋根面", ""},
+      {"ceiling_saobuchi", "ceiling", "天井", "さお縁", 100, "天井面", "つり木、受木及びその他の下地を含む。"},
+      {"ceiling_board", "ceiling", "天井", "繊維板張、打上げ板張、合板張又は金属板張", 150, "天井面", "つり木、受木及びその他の下地を含む。"},
+      {"ceiling_wood_wool", "ceiling", "天井", "木毛セメント板張", 200, "天井面", "つり木、受木及びその他の下地を含む。"},
+      {"ceiling_gobuchi", "ceiling", "天井", "格縁", 290, "天井面", "つり木、受木及びその他の下地を含む。"},
+      {"ceiling_plaster", "ceiling", "天井", "しつくい塗", 390, "天井面", "つり木、受木及びその他の下地を含む。"},
+      {"ceiling_mortar", "ceiling", "天井", "モルタル塗", 590, "天井面", "つり木、受木及びその他の下地を含む。"},
+      {"floor_board", "floor", "床（木造の床）", "板張", 150, "床面", "根太を含む。"},
+      {"floor_tatami", "floor", "床（木造の床）", "畳敷", 340, "床面", "床板及び根太を含む。"},
+      {"floor_beam_4m", "floor_beam", "床（木造の床）", "床ばり（張り間が四メートル以下の場合）", 100, "床面", ""},
+      {"floor_beam_6m", "floor_beam", "床（木造の床）", "床ばり（張り間が六メートル以下の場合）", 170, "床面", ""},
+      {"floor_beam_8m", "floor_beam", "床（木造の床）", "床ばり（張り間が八メートル以下の場合）", 250, "床面", ""},
+      {"wall_frame", "wall_frame", "壁", "木造の建築物の壁の軸組", 150, "壁面", "柱、間柱及び筋かいを含む。"},
+      {"wall_board", "wall_finish", "壁（木造の建築物の壁の仕上げ）", "下見板張、羽目板張又は繊維板張", 100, "壁面", "下地を含み、軸組を含まない。"},
+      {"wall_lath_plaster", "wall_finish", "壁（木造の建築物の壁の仕上げ）", "木ずりしつくい塗", 340, "壁面", "下地を含み、軸組を含まない。"},
+      {"wall_lath_mortar", "wall_finish", "壁（木造の建築物の壁の仕上げ）", "鉄網モルタル塗", 640, "壁面", "下地を含み、軸組を含まない。"},
+      {"wall_komai", "wall", "壁", "木造の建築物の小舞壁", 830, "壁面", "軸組を含む。"},
+      {"live_dwelling_floor", "live", "（一）住宅の居室、住宅以外の建築物における寝室又は病室", "（い）床の構造計算をする場合", 1800, "床面", ""},
+  };
+  return rows;
+}
+
+const LoadRow* loadTableRow(const std::string& id) {
+  for (const auto& r : loadTableRows())
+    if (r.id == id) return &r;
+  return nullptr;
+}
+
+std::string loadTableBasis() {
+  return "建築基準法施行令 第84条（固定荷重）・第85条（積載荷重）の表（e-Gov 法令 API、令和8年11月1日施行の版、2026-12-04 に確認）。"
+         "表の値は「数値に面積を乗じて計算することができる」値で、実況に応じた値（製品の重さなど）を出典つきで入れても良い";
+}
+
+std::vector<std::pair<std::string, LoadChoice>> loadInputsOf(const Document& document) {
+  std::vector<std::pair<std::string, LoadChoice>> out;
+  const json all = json::parse(document.settings().loadInputs, nullptr, false);
+  if (!all.is_object()) return out;
+  const json parts = all.value("parts", json::object());  // a named value: items() of a temporary dangles
+  for (const auto& [key, j] : parts.items()) {
+    if (!j.is_object()) continue;
+    LoadChoice c;
+    c.row = j.value("row", std::string());
+    if (j.contains("n_m2") && j.at("n_m2").is_number()) c.value = j.at("n_m2").get<double>();
+    c.source = j.value("source", std::string());
+    out.emplace_back(key, c);
+  }
+  return out;
+}
+
+Result<std::string> loadInputsText(const std::vector<std::pair<std::string, LoadChoice>>& choices) {
+  using R = Result<std::string>;
+  json parts = json::object();
+  for (const auto& [key, c] : choices) {
+    const std::string group = groupOf(key), label = labelOf(key);
+    if (group.empty()) return R::failure("荷重の部位が分かりません: " + key + "（roof:<屋根の構成>・wall_out:<壁の種類>・wall_in:<壁の種類>・ceiling・floor・floor_live）");
+    if (parts.contains(key)) return R::failure(label + "：同じ部位が2回あります");
+    if (!c.row.empty()) {
+      const auto* row = loadTableRow(c.row);
+      if (!row || row->group != group) {
+        std::string list;
+        for (const auto& r : loadTableRows())
+          if (r.group == group) list += (list.empty() ? "" : "、") + r.id + "（" + r.name + "）";
+        return R::failure(label + "：選べる表の行は " + list + " です（表に無い物は、値 N/㎡ と出典を入れます）");
+      }
+      if (c.value >= 0) return R::failure(label + "：表の行か、値と出典か、どちらか一方を入れます");
+      parts[key] = {{"row", c.row}};
+    } else {
+      if (!std::isfinite(c.value) || c.value < 0 || c.value > 100000) return R::failure(label + "：値（N/㎡）は 0 以上 100,000 以下で入れます");
+      if (c.source.empty()) return R::failure(label + "：値の出典（製品の資料・カタログの名前など）が要ります");
+      if (c.source.size() > 300 || c.source.find('\n') != std::string::npos) return R::failure(label + "：出典は1行、100 字までです");
+      parts[key] = {{"n_m2", c.value}, {"source", c.source}};
+    }
+  }
+  return parts.empty() ? std::string("{}") : json{{"parts", parts}}.dump();
+}
+
+std::string loadInputsReport(const Document& document) {
+  const auto given = loadInputsOf(document);
+  std::vector<std::string> keys;
+  const auto add = [&](const std::string& key) {
+    if (std::find(keys.begin(), keys.end(), key) == keys.end()) keys.push_back(key);
+  };
+  std::set<std::string> roofs, walls;
+  for (const auto& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    if (kind == "roof") roofs.insert(attr(o, "roof_type"));
+    if (kind == "wall") walls.insert(attr(o, "wall_type"));
+  }
+  for (const auto& id : roofs) add("roof:" + id);
+  for (const auto& id : walls) {
+    add("wall_out:" + id);
+    add("wall_in:" + id);
+  }
+  add("ceiling");
+  add("floor");
+  add("floor_live");
+  for (const auto& [key, c] : given) add(key);  // kept, though nothing in the model takes it now
+  json parts = json::array();
+  for (const auto& key : keys) {
+    const Value v = valueOf(given, key);
+    json rows = json::array();
+    for (const auto& r : loadTableRows())
+      if (r.group == groupOf(key)) rows.push_back(r.id);
+    json choice = nullptr;
+    if (v.from != "none")
+      choice = !v.choice.row.empty() ? json{{"row", v.choice.row}} : json{{"n_m2", v.choice.value}, {"source", v.choice.source}};
+    parts.push_back({{"key", key},
+                     {"label", labelOf(key)},
+                     {"group", groupOf(key)},
+                     {"rows", rows},
+                     {"choice", choice},
+                     {"from", v.from},
+                     {"n_m2", v.known ? json(v.value) : json(nullptr)},
+                     {"text", v.known ? v.text : "未入力（表の行か、値 N/㎡ と出典を入れます）"}});
+  }
+  json table = json::array();
+  for (const auto& r : loadTableRows())
+    table.push_back({{"id", r.id}, {"group", r.group}, {"part", r.part}, {"name", r.name}, {"n_m2", r.value}, {"per", r.per}, {"note", r.note}});
+  return json{{"parts", parts}, {"table", table}, {"basis", loadTableBasis()}}.dump();
+}
+
+std::string leanToLoad(const Document& document, const std::optional<std::array<double, 4>>& upperPlan, double leanAreaM2) {
+  const auto given = loadInputsOf(document);
+  json parts = json::array(), missing = json::array();
+  double total = 0;  // N
+  const auto part = [&](const std::string& what, const std::string& name, double unit, double areaM2, const std::string& basis) {
+    total += unit * areaM2;
+    parts.push_back({{"part", what}, {"name", name}, {"unit_n_m2", unit}, {"area_m2", std::round(areaM2 * 100) / 100},
+                     {"kn", std::round(unit * areaM2) / 1000}, {"basis", basis}});
+  };
+  const std::string how = "ファイル › 構造・材料の入力 › 荷重 で、表の行か、値 N/㎡ と出典を入れます（AI では set_load_inputs）";
+  const std::string notIncluded = "入れていない物：桁・小屋梁などの横架材、建具（窓・戸）、断熱材、設備（太陽光パネルなど）、多雪区域の積雪荷重。"
+                                  "開口の分は壁の面積から引いていません";
+  if (!upperPlan) {
+    missing.push_back("上の階の平面の範囲（plan）");
+    return json{{"status", "not_evaluated"}, {"weight_kn", nullptr}, {"parts", parts}, {"missing", missing},
+                {"not_included", notIncluded}, {"text", ""}, {"basis", loadTableBasis()}}.dump();
+  }
+  // The lean-to's roofs: those the roof tool made that do not stand over the upper floor's plan.
+  std::vector<construction::RoofFit> roofs;
+  for (auto& roof : construction::roofsToFit(document, gp_Trsf())) {
+    std::vector<std::pair<double, double>> outline;
+    for (const auto& p : roof.outline) outline.emplace_back(p.x, p.y);
+    const double whole = areaInside(outline, {-1e12, 1e12, -1e12, 1e12});
+    if (whole < 1 || areaInside(outline, *upperPlan) > whole * 0.02) continue;
+    roofs.push_back(std::move(roof));
+  }
+  if (roofs.empty()) missing.push_back("下屋の屋根（屋根ツールで描いた屋根が、上の階の外に見つかりません）");
+  // The frame's purlins / ridges and roof posts, once.
+  std::vector<Box> purlinBoxes, postBoxes;
+  if (!roofs.empty())
+    for (const auto& m : document.objects()) {
+      const std::string kind = attr(m, "kind");
+      if (!m.attributes.count("frame_key") || (kind != "purlin" && kind != "ridge" && kind != "roof_post")) continue;
+      if (const auto b = boxOf(document, m)) (kind == "roof_post" ? postBoxes : purlinBoxes).push_back(*b);
+    }
+  for (const auto& roof : roofs) {
+    const Object* o = document.find(roof.id);
+    const std::string key = "roof:" + (o ? attr(*o, "roof_type") : std::string());
+    double slope = 0;
+    for (const auto& p : roof.planes) slope += p.planArea() * std::sqrt(1 + p.slope() * p.slope());
+    slope /= 1e6;
+    const Value v = valueOf(given, key);
+    if (!v.known)
+      missing.push_back("屋根「" + roof.name + "」の重さ：" + labelOf(key) + " に当たる令第84条の行が決まっていません");
+    else
+      part("屋根", roof.name + "（" + labelOf(key) + "）", v.value, slope, v.text + " × 屋根面 " + num(slope, 2) + "㎡（軒の出を含む）");
+    // もや: the purlins and ridges under this roof, by the largest spacing of their supports (posts, and their ends).
+    double widest = 0;
+    int purlins = 0;
+    for (const Box& box : purlinBoxes) {
+      const Box* b = &box;
+      if (roof.planeAt(b->cx(), b->cy()) < 0 || b->z1 < roof.bearing - 200) continue;
+      ++purlins;
+      const bool alongX = b->x1 - b->x0 >= b->y1 - b->y0;
+      std::vector<double> at{alongX ? b->x0 : b->y0, alongX ? b->x1 : b->y1};
+      for (const Box& post : postBoxes) {
+        const Box* q = &post;
+        if (q->cx() < b->x0 - 10 || q->cx() > b->x1 + 10 || q->cy() < b->y0 - 10 || q->cy() > b->y1 + 10) continue;
+        at.push_back(alongX ? q->cx() : q->cy());
+      }
+      std::sort(at.begin(), at.end());
+      for (std::size_t i = 1; i < at.size(); ++i) widest = std::max(widest, at[i] - at[i - 1]);
+    }
+    if (purlins == 0) {
+      parts.push_back({{"part", "もや"}, {"name", roof.name}, {"unit_n_m2", 0}, {"area_m2", std::round(slope * 100) / 100}, {"kn", 0},
+                       {"basis", "この屋根の下に母屋・棟木がありません（架構の小屋組を屋根に合わせて作ると数えます）"}});
+    } else if (widest > 4000 + 1) {
+      missing.push_back("屋根「" + roof.name + "」のもや：支点間の距離が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行がありません");
+    } else {
+      const auto* row = loadTableRow(widest <= 2000 + 1 ? "purlin_2m" : "purlin_4m");
+      part("もや", roof.name + "（母屋・棟木 " + std::to_string(purlins) + " 本、支点間 最大 " + num(widest, 0) + " mm）", row->value, slope,
+           "令第84条 " + row->part + " " + row->name + " " + num(row->value, 0) + " N/㎡ × 屋根面 " + num(slope, 2) + "㎡");
+    }
+  }
+  // 天井: the lean-to's floor area as its ceiling.
+  if (leanAreaM2 > 0) {
+    const Value v = valueOf(given, "ceiling");
+    if (!v.known) missing.push_back("天井の重さ：天井に当たる令第84条の行が決まっていません（せっこうボード張の行は表にありません）");
+    else part("天井", "下屋の天井", v.value, leanAreaM2, v.text + " × 天井面 " + num(leanAreaM2, 2) + "㎡（下屋の床面積）");
+  } else {
+    missing.push_back("下屋の床面積（天井の面積に使います）");
+  }
+  // 壁: the upper half of the walls under the lean-to's roofs, outside the upper floor's plan (the walls on its
+  // outline are the two-storey part's).
+  struct Sum {
+    double areaM2 = 0;
+    int walls = 0;
+  };
+  std::map<std::string, Sum> byType;
+  for (const auto& o : document.objects()) {
+    if (attr(o, "kind") != "wall") continue;
+    const auto b = boxOf(document, o);
+    const auto line = construction::wallReferenceLine(o, document);
+    if (!b || !line) continue;
+    const gp_Pnt p0 = line->Location();
+    const gp_Dir dir = line->Direction();
+    if (std::abs(dir.Z()) > 1e-6) continue;
+    double t0 = 1e300, t1 = -1e300;
+    for (const double x : {b->x0, b->x1})
+      for (const double y : {b->y0, b->y1}) {
+        const double t = (x - p0.X()) * dir.X() + (y - p0.Y()) * dir.Y();
+        t0 = std::min(t0, t);
+        t1 = std::max(t1, t);
+      }
+    // The stretches of the line outside the upper floor's plan (on its outline counts as inside).
+    const auto& r = *upperPlan;
+    double in0 = t0, in1 = t1;
+    bool crosses = true;
+    for (int axis = 0; axis < 2 && crosses; ++axis) {
+      const double p = axis == 0 ? p0.X() : p0.Y(), d = axis == 0 ? dir.X() : dir.Y();
+      const double lo = (axis == 0 ? r[0] : r[2]) - 1, hi = (axis == 0 ? r[1] : r[3]) + 1;
+      if (std::abs(d) < 1e-9) crosses = p >= lo && p <= hi;
+      else {
+        in0 = std::max(in0, std::min((lo - p) / d, (hi - p) / d));
+        in1 = std::min(in1, std::max((lo - p) / d, (hi - p) / d));
+      }
+    }
+    std::vector<std::pair<double, double>> outside;
+    if (!crosses || in1 <= in0) outside.emplace_back(t0, t1);
+    else {
+      if (in0 - t0 > 1) outside.emplace_back(t0, in0);
+      if (t1 - in1 > 1) outside.emplace_back(in1, t1);
+    }
+    double length = 0;
+    for (const auto& [a, c] : outside) {
+      const double mx = p0.X() + dir.X() * (a + c) / 2, my = p0.Y() + dir.Y() * (a + c) / 2;
+      for (const auto& roof : roofs)
+        if (roof.planeAt(mx, my) >= 0 && b->z0 < roof.bearing - 300) {
+          length += c - a;
+          break;
+        }
+    }
+    if (length <= 1) continue;
+    auto& sum = byType[attr(o, "wall_type")];
+    sum.areaM2 += length * (b->z1 - b->z0) / 2 / 1e6;
+    ++sum.walls;
+  }
+  const auto* frame = loadTableRow("wall_frame");
+  for (const auto& [type, sum] : byType) {
+    const Value out = valueOf(given, "wall_out:" + type), in = valueOf(given, "wall_in:" + type);
+    if (!out.known) missing.push_back("壁の重さ：" + labelOf("wall_out:" + type) + " に当たる令第84条の行が決まっていません");
+    if (!in.known) missing.push_back("壁の重さ：" + labelOf("wall_in:" + type) + " に当たる令第84条の行が決まっていません");
+    if (!out.known || !in.known) continue;
+    const double unit = frame->value + out.value + in.value;
+    const auto preset = construction::wallType(type);
+    const std::string wallName = type.empty() ? std::string("壁の種類が入っていない壁") : "壁「" + (preset ? preset->name : type) + "」";
+    part("壁", wallName + "（" + std::to_string(sum.walls) + " 枚の上半分）", unit,
+         sum.areaM2,
+         "令第84条 壁 木造の建築物の壁の軸組 150 ＋ " + out.text + " ＋ " + in.text + " ＝ " + num(unit, 0) + " N/㎡ × 壁面 " + num(sum.areaM2, 2) +
+             "㎡（下屋の屋根の下の壁の、高さの上半分）");
+  }
+  const bool ok = missing.empty();
+  std::string text;
+  if (ok) {
+    for (const auto& p : parts)
+      text += (text.empty() ? "" : " ＋ ") + p.at("part").get<std::string>() + " " + num(p.at("kn").get<double>(), 2);
+    text += " ＝ " + num(total / 1000, 1) + " kN";
+  }
+  return json{{"status", ok ? "ok" : "not_evaluated"},
+              {"weight_kn", ok ? json(std::round(total) / 1000) : json(nullptr)},
+              {"parts", parts},
+              {"missing", missing},
+              {"how", how},
+              {"not_included", notIncluded},
+              {"text", text},
+              {"basis", loadTableBasis()}}
+      .dump();
+}
+
+std::string floorPostLoads(const Document& document) {
+  const auto given = loadInputsOf(document);
+  struct Line {
+    Box box;
+    bool alongX;
+    std::string kind;
+  };
+  std::vector<Line> lines;  // 大引 and 土台: what carries the floor's joists / boards on a line
+  std::vector<Box> posts, columns;
+  for (const auto& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    const auto b = boxOf(document, o);
+    if (!b) continue;
+    if (kind == "floor_girder" || kind == "sill") lines.push_back({*b, b->x1 - b->x0 >= b->y1 - b->y0, kind});
+    else if (kind == "floor_post") posts.push_back(*b);
+    else if (kind == "column" || kind == "through_column") columns.push_back(*b);
+  }
+  // The floor's loads (the same for every post: the model has one floor build-up).
+  Value floor = valueOf(given, "floor");
+  json assumptions = json::array();
+  if (!floor.known) {
+    const auto* row = loadTableRow("floor_tatami");
+    floor.known = true;
+    floor.value = row->value;
+    floor.text = "令第84条 " + row->part + " " + row->name + " " + num(row->value, 0) + " N/㎡";
+    assumptions.push_back("床の仕上げを選んでいないので、木造の床の行の大きい方（畳敷 340 N/㎡）で見ました。板張（150 N/㎡）や実況の値にする時は、"
+                          "構造・材料の入力 › 荷重 の「1階の床」で選びます");
+  }
+  const Value live = valueOf(given, "floor_live");
+  assumptions.push_back("大引の重さは、令第84条の「床ばり」の行（張り間は大引の支点間）を当てました");
+  assumptions.push_back("負担面積は、大引の向きに両隣の支点（床束・大引の端）までの半分ずつ、直交の向きに両隣の大引・土台までの半分ずつ");
+  assumptions.push_back("照らすのは束の耐力だけです。大引のたわみ・曲げ、束の下のコンクリート・束石・地盤、重い物（浴槽・ピアノ・書庫など）の実況の荷重は見ていません");
+  json rows = json::array();
+  std::map<std::string, int> counts;
+  for (const auto& o : document.objects()) {
+    if (!Modeler::isSteelFloorPost(document, o)) continue;
+    const auto b = boxOf(document, o);
+    json row = {{"id", o.id}, {"frame_key", attr(o, "frame_key")}, {"product", nullptr}, {"status", "not_evaluated"}, {"reason", ""},
+                {"area_m2", nullptr}, {"load_kn", nullptr}, {"allowable_kn", nullptr}, {"text", ""}};
+    const auto fail = [&](const std::string& why) {
+      row["reason"] = why;
+      ++counts["not_evaluated"];
+      rows.push_back(row);
+    };
+    const auto product = Modeler::floorPostProductFor(document, o);
+    if (product) {
+      row["product"] = product->name;
+      if (product->loadKn >= 0) row["allowable_kn"] = product->loadKn;
+    }
+    if (!b) { fail("鋼製束の目印の形がありません"); continue; }
+    const double px = b->cx(), py = b->cy(), pz = (b->z0 + b->z1) / 2;
+    // The 大引 over it.
+    const Line* girder = nullptr;
+    for (const auto& l : lines)
+      if (l.kind == "floor_girder" && l.box.x0 <= px + 1 && l.box.x1 >= px - 1 && l.box.y0 <= py + 1 && l.box.y1 >= py - 1 && l.box.z0 > pz &&
+          (!girder || l.box.z0 < girder->box.z0))
+        girder = &l;
+    if (!girder) { fail("鋼製束の上に大引が見つかりません"); continue; }
+    const bool alongX = girder->alongX;
+    const double at = alongX ? px : py, across = alongX ? py : px;
+    // Along the 大引: the supports on both sides (other posts under it, its ends).
+    double left = alongX ? girder->box.x0 : girder->box.y0, right = alongX ? girder->box.x1 : girder->box.y1;
+    for (const auto& q : posts) {
+      if (q.cx() < girder->box.x0 - 1 || q.cx() > girder->box.x1 + 1 || q.cy() < girder->box.y0 - 1 || q.cy() > girder->box.y1 + 1) continue;
+      const double t = alongX ? q.cx() : q.cy();
+      if (t < at - 1) left = std::max(left, t);
+      if (t > at + 1) right = std::min(right, t);
+    }
+    // Across it: the nearest 大引 / 土台 on each side, running the same way past the post.
+    double below = -1e300, above = 1e300;
+    for (const auto& l : lines) {
+      if (l.alongX != alongX || &l == girder || std::abs(l.box.z1 - girder->box.z1) > 200) continue;
+      const double lo = alongX ? l.box.x0 : l.box.y0, hi = alongX ? l.box.x1 : l.box.y1;
+      if (at < lo - 1 || at > hi + 1) continue;
+      const double c = alongX ? l.box.cy() : l.box.cx();
+      if (c < across - 1) below = std::max(below, c);
+      if (c > across + 1) above = std::min(above, c);
+    }
+    if (below < -1e299 || above > 1e299) { fail("直交の向きで隣の大引・土台が見つからないので、負担面積が出せません"); continue; }
+    const double span = std::max(at - left, right - at);
+    const auto* beam = loadTableRow(span <= 4000 + 1 ? "floor_beam_4m" : span <= 6000 + 1 ? "floor_beam_6m" : span <= 8000 + 1 ? "floor_beam_8m" : "");
+    if (!beam) { fail("大引の支点間が " + num(span, 0) + " mm で、令第84条の床ばりの行（8 m 以下まで）にありません"); continue; }
+    if (!live.known) { fail("床の積載荷重が未入力です"); continue; }
+    // A column standing on this 大引 near the post: the floor's load alone does not tell the post's.
+    bool loaded = false;
+    for (const auto& c : columns)
+      loaded = loaded || (c.cx() >= girder->box.x0 - 1 && c.cx() <= girder->box.x1 + 1 && c.cy() >= girder->box.y0 - 1 &&
+                          c.cy() <= girder->box.y1 + 1 && std::abs(c.z0 - girder->box.z1) < 60 &&
+                          (alongX ? c.cx() : c.cy()) > left + 1 && (alongX ? c.cx() : c.cy()) < right - 1);
+    const double lengthAlong = (at - left) / 2 + (right - at) / 2, lengthAcross = (across - below) / 2 + (above - across) / 2;
+    const double area = lengthAlong * lengthAcross / 1e6, unit = floor.value + beam->value + live.value, load = unit * area / 1000;
+    row["area_m2"] = std::round(area * 1000) / 1000;
+    row["along_mm"] = {at - left, right - at};
+    row["across_mm"] = {across - below, above - across};
+    row["load_n_m2"] = unit;
+    row["load_kn"] = std::round(load * 100) / 100;
+    row["text"] = "負担 " + num(lengthAlong, 0) + "×" + num(lengthAcross, 0) + " mm ＝ " + num(area, 2) + "㎡ ×（床 " + num(floor.value, 0) + " ＋ 床ばり " +
+                  num(beam->value, 0) + " ＋ 積載 " + num(live.value, 0) + " ＝ " + num(unit, 0) + " N/㎡）＝ " + num(load, 2) + " kN";
+    if (loaded) { fail("大引の上に柱が載っています。床の荷重だけでは束の負担を照らせません"); continue; }
+    if (!product) { fail("鋼製束の製品が未選定です"); continue; }
+    if (product->loadKn < 0) {
+      fail("製品の許容荷重が資料に無い（長期許容圧縮耐力が入っていません。最大圧縮荷重（測定値）は保証値ではないので使いません）");
+      continue;
+    }
+    const bool within = load <= product->loadKn + 1e-9;
+    row["status"] = within ? "within" : "over";
+    row["text"] = row["text"].get<std::string>() + (within ? " ≦ " : " ＞ ") + "製品の長期許容圧縮耐力 " + num(product->loadKn, 2) + " kN";
+    ++counts[within ? "within" : "over"];
+    rows.push_back(row);
+  }
+  return json{{"posts", rows},
+              {"counts", {{"within", counts["within"]}, {"over", counts["over"]}, {"not_evaluated", counts["not_evaluated"]}}},
+              {"floor", {{"dead_n_m2", floor.value}, {"dead_text", floor.text}, {"live_n_m2", live.known ? json(live.value) : json(nullptr)}, {"live_text", live.text}}},
+              {"assumptions", assumptions},
+              {"basis", loadTableBasis()}}
+      .dump();
+}
+
+}  // namespace sbr::doc
