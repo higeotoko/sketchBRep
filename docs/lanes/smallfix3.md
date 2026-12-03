@@ -116,3 +116,7 @@
 - 例題 F・G の台本（*.py と *_calls.json）を変えた。json は py から作り直した。例題F の子供室の窓が 1650×1200 になり、記号が AW3 → AW4。
 - 配布フォルダの例題E を差し替えた（前の物は `_採光前.sbr`）。
 - docs/105_hands_on_checklist_オーナー回答.md・tools/handson/__pycache__ は触っていない。
+
+## CI
+
+- Linux CI（GitHub Actions run 47126860189、cdaa85f）：成功（38 分）。windows のジョブはいつもどおり飛ばされる。
