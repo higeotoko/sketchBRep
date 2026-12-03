@@ -34,6 +34,9 @@ W1, D = NX * M, NY * M  # 10920 × 7280
 W2 = UX * M             # 7280
 FL1, FL2, PLATE = 600, 3500, 6200
 SITE = (-3000, -3500, 18000, 14000)  # 敷地：左下の x, y、幅、奥行き（mm）
+# 感知器の高さ：天井の面から 50 下（感知器の中心。天井高 2,400 の室に置く）。前は「上の階の FL−100」で天井裏になり、
+# 上の階の平面図にも出ていた（docs/lanes/example-g.md の見つけた事 1、docs/lanes/gfix.md）。
+C1, C2 = FL1 + 2400 - 50, FL2 + 2400 - 50
 
 
 def x(i: float) -> float:
@@ -352,14 +355,14 @@ def build(path: str) -> list[dict]:
     ]
     # 10. 設備（感知器・こんろ・フード・給気口・換気扇・アンダーカット・点検口・給湯器）
     c += [
-        dev("heat_detector", [x(1), x(1), FL2 - 100]),
-        dev("smoke_detector", [x(10), x(2), FL2 - 100]),
-        dev("smoke_detector", [x(6), x(6), FL2 - 100]),
-        dev("smoke_detector", [x(2), x(2), PLATE - 100]),
-        dev("smoke_detector", [x(6), x(2), PLATE - 100]),
+        dev("heat_detector", [x(1), x(1), C1]),
+        dev("smoke_detector", [x(10), x(2), C1]),
+        dev("smoke_detector", [x(6), x(6), C1]),
+        dev("smoke_detector", [x(2), x(2), C2]),
+        dev("smoke_detector", [x(6), x(2), C2]),
         # docs/410: 2 階の階段の上端（階段とまわり 0.9 m、消防法施行令 第5条の7・省令第7条第1号）の中で、
         # 東・北の壁から 0.91 m（天井付けは壁から 0.6 m 以上）。前は (x6, x5) で上端の範囲の外だった。
-        dev("smoke_detector", [x(7), x(7), PLATE - 100]),
+        dev("smoke_detector", [x(7), x(7), C2]),
         dev("cooking_appliance", [x(1), x(4) - 400, FL1 + 850], note="ガスこんろ 都市ガス 10.78kW（架空）"),
         dev("range_hood", [x(1), x(4) - 250, FL1 + 2100], [0, 1], "FL+2100（亜鉛鉄板）"),
         dev("supply_vent", [x(4), 150, FL1 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),

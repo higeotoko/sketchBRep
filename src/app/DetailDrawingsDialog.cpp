@@ -41,7 +41,11 @@ void MainWindow::setDetailDrawingOf(const doc::ObjectId& id, bool on) {
     refreshPanels();
     return;
   }
-  const QString name = QString::fromStdString(o->name.empty() ? id : o->name);
+  QString name = QString::fromStdString(o->name.empty() ? id : o->name);
+  // docs/lanes/gfix.md: a room by its room name (LDK), as the dialog lists it, not the object's name (Room 1).
+  if (room)
+    for (const doc::InteriorElevationRoom& r : doc::interiorElevationCandidates(modeler_.document()))
+      if (r.id == id && !r.name.empty()) name = QString::fromStdString(r.name);
   if (room)
     setStatus(on ? tr("展開図：「%1」を図面一式に入れます（計 %2 枚）").arg(name).arg(list.size())
                  : tr("展開図：「%1」を図面一式から外しました（計 %2 枚）").arg(name).arg(list.size()));

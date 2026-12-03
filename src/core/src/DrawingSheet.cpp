@@ -938,8 +938,12 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       else if (!stopsAtWords(items[i].pen)) others.push_back(items[i]);
     }
     for (std::size_t i = first; i + 1 < items.size(); ++i) dimensions.push_back(items[i]);  // its own, for the candidates
+    // docs/lanes/gfix.md (例題G 4): its own extension lines are in the way too (a value wider than a short dimension,
+    // the 450 of a verge at 1:150, ran through them): they are the first two lines when the dimension stands off.
+    std::vector<Item> withOwn = others;
+    if (d.offset.Magnitude() > 1e-9 && items.size() - first >= 3) withOwn.insert(withOwn.end(), items.begin() + first, items.begin() + first + 2);
     Item& value = items.back();
-    if (textIsClear(value, others, s, 0.3)) continue;
+    if (textIsClear(value, withOwn, s, 0.3)) continue;
     others.insert(others.end(), dimensions.begin(), dimensions.end());
     const gp_Pnt2d da(d.a.XY() + d.offset.XY()), db(d.b.XY() + d.offset.XY());
     const double length = da.Distance(db);
@@ -949,10 +953,13 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const gp_Pnt2d original = value.points.front();
     const double halfText = textWidth(value.text, value.height) * s / 2;
     const gp_Pnt2d mid((da.XY() + db.XY()) / 2);
-    const std::array<gp_Pnt2d, 3> candidates{
-        gp_Pnt2d(mid.XY() - up.XY() * ((1.0 + value.height + 0.6) * s)),  // under the line
-        gp_Pnt2d(original.XY() + along.XY() * (length / 2 + halfText + 1.5 * s)),
-        gp_Pnt2d(original.XY() - along.XY() * (length / 2 + halfText + 1.5 * s))};
+    // docs/lanes/gfix.md (例題G 4): and further beyond the ends, and over them a line higher, where the first places
+    // beyond an end have another dimension (the overall one, the next overhang).
+    std::vector<gp_Pnt2d> candidates{gp_Pnt2d(mid.XY() - up.XY() * ((1.0 + value.height + 0.6) * s))};  // under the line
+    for (const double lift : {0.0, value.height + 0.8})
+      for (const double further : {1.5, 4.0, 6.5})
+        for (const double side : {1.0, -1.0})
+          candidates.emplace_back(original.XY() + along.XY() * (side * (length / 2 + halfText + further * s)) + up.XY() * (lift * s));
     for (const gp_Pnt2d& at : candidates) {
       value.points.front() = at;
       if (textIsClear(value, others, s, 0.3)) break;
@@ -1023,6 +1030,16 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     for (int attempt = 0; attempt < 32 && !found; ++attempt)
       found = clear = place(attempt) && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap) &&
                       leaderClear();
+    // docs/lanes/gfix.md (例題G 7): next, clear of every word already written (a dimension's value, another member's
+    // words) and of the marks that cannot stop at it (the ● of a column or bolt, a circle), over lines only, which stop
+    // at its box: a crowded roof framing plan put "B09 120×240" on a "910".
+    if (!found) {
+      std::vector<Item> words;
+      for (const Item& i : items)
+        if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Fill || i.kind == Item::Kind::Arc) words.push_back(i);
+      for (int attempt = 0; attempt < 48 && !found; ++attempt)
+        found = place(attempt) && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), words, s, kLabelGap) && leaderClear();
+    }
     // Where it is that crowded, as before (clear of the other labels only), and the lines under it stop at its
     // box, as if it were written on white (docs/333's blanks).
     for (int attempt = 0; attempt < 32 && !found; ++attempt) found = place(attempt);
@@ -1116,6 +1133,50 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       if (tag.outline.size() >= 3) floors.push_back(tag.outline);
     placeBracingMarks(items, marks, s, view.spec.title, spec.labelPlacements, floors);
   }
+  // docs/lanes/gfix.md (例題G 7): the members' words (伏図の部材符号) as if written on white: a line of the drawing still
+  // running through them (on a crowded framing plan) stops short of them.
+  if (!view.members.empty()) {
+    std::vector<Item> memberWords;
+    for (const Item& i : items)
+      if (i.kind == Item::Kind::Text && i.labelKey.find("|member|") != std::string::npos) memberWords.push_back(i);
+    std::vector<const Item*> words;
+    for (const Item& i : memberWords) words.push_back(&i);
+    if (!words.empty()) {
+      std::vector<Item> kept;
+      kept.reserve(items.size());
+      for (Item& item : items) {
+        const bool drawn = (item.pen == Pen::Visible || item.pen == Pen::Cut) && item.points.size() >= 2 &&
+                           (item.kind == Item::Kind::Line || item.kind == Item::Kind::Polyline);
+        if (!drawn) {
+          kept.push_back(std::move(item));
+          continue;
+        }
+        std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> sides;
+        for (std::size_t k = 0; k + 1 < item.points.size(); ++k) sides.push_back({item.points[k], item.points[k + 1]});
+        if (item.kind == Item::Kind::Polyline && item.closed) sides.push_back({item.points.back(), item.points.front()});
+        bool crossed = false;
+        std::vector<std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>>> pieces;
+        for (const auto& [a, c] : sides) {
+          pieces.push_back(clearOfText(a, c, words, s, 0.3));
+          crossed = crossed || pieces.back().size() != 1 || !pieces.back().front().first.IsEqual(a, 1e-9) ||
+                    !pieces.back().front().second.IsEqual(c, 1e-9);
+        }
+        if (!crossed) {
+          kept.push_back(std::move(item));
+          continue;
+        }
+        for (const auto& side : pieces)
+          for (const auto& [p, q] : side) {
+            Item piece = item;
+            piece.kind = Item::Kind::Line;
+            piece.closed = false;
+            piece.points = {p, q};
+            kept.push_back(std::move(piece));
+          }
+      }
+      items = std::move(kept);
+    }
+  }
   // docs/352, docs/353: the grid lines stop short of the words on the drawing (as the section cuts do, docs/250): with
   // an even number of bays the middle grid line ran through the whole length's value ("9,100"); on plans they ran
   // through the room names, the opening marks, the 防 of fire doors and the detectors' symbols. The bubbles' own
@@ -1155,11 +1216,28 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       }
       // docs/356: and the leaders (notes' lines): one ran through another member's label on the framing elevations.
       // docs/369: and the fire spread lines (延焼ライン): one ran through a smoke detector's 煙 on a plan.
-      if (item.kind != Item::Kind::Line ||
-          (item.pen != Pen::Grid && item.pen != Pen::Level && item.pen != Pen::Text && item.pen != Pen::FireLimit3 &&
-           item.pen != Pen::FireLimit5) ||
-          item.points.size() != 2 ||
-          words.empty()) {
+      const bool stopping = item.pen == Pen::Grid || item.pen == Pen::Level || item.pen == Pen::Text ||
+                            item.pen == Pen::FireLimit3 || item.pen == Pen::FireLimit5;
+      // docs/lanes/gfix.md (例題G 2): an open polyline in those pens (the 本管 of the site's drainage, drawn as the centre
+      // lines are) stops short of the words too, piece by piece: one ran through a road's width "4,000".
+      if (stopping && item.kind == Item::Kind::Polyline && !item.closed && item.points.size() >= 2 && !words.empty()) {
+        std::vector<std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>>> pieces;
+        bool crossed = false;
+        for (std::size_t k = 0; k + 1 < item.points.size(); ++k) {
+          pieces.push_back(clearOfText(item.points[k], item.points[k + 1], words, s, 0.8));
+          crossed = crossed || pieces.back().size() != 1 || !pieces.back().front().first.IsEqual(item.points[k], 1e-9) ||
+                    !pieces.back().front().second.IsEqual(item.points[k + 1], 1e-9);
+        }
+        if (!crossed) {
+          kept.push_back(std::move(item));
+          continue;
+        }
+        const Pen pen = item.pen;
+        for (const auto& side : pieces)
+          for (const auto& [p, q] : side) kept.push_back(line(pen, p, q));
+        continue;
+      }
+      if (item.kind != Item::Kind::Line || !stopping || item.points.size() != 2 || words.empty()) {
         kept.push_back(std::move(item));
         continue;
       }

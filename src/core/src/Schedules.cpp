@@ -7529,7 +7529,11 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
               viewSpec.cutMarks.push_back({section.frame.Location(), section.frame.Direction(), "H", number(sheetOf[k] + 2)});
         }
       }
+      // docs/lanes/gfix.md (例題G 6): laid out again at the next smaller scale when, with the cut marks added, it no
+      // longer fits its paper (the 柱頭柱脚金物算定平面図 of an 11.8 m house at 1:100 on A3, its joints round it).
+      const auto layAt = [&](draw::ViewSpec viewSpec) -> Result<draw::Sheet> {
       const auto view = draw::makeView(document, viewSpec);
+      Result<draw::Sheet> laid = Result<draw::Sheet>::failure("");
       if (view) {
         draw::View named = *view;
         named.spec.title = p->view->title;
@@ -7555,6 +7559,19 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
         laid = draw::layoutSheetWithTables(named, p->beside, sheetSpec);
       } else {
         laid = Result<draw::Sheet>::failure(view.error());
+      }
+      return laid;
+      };
+      laid = layAt(viewSpec);
+      // As far as the first layout goes (3 times the scale asked for), not again from where that left it.
+      for (double step : {1.5, 2.0, 3.0}) {
+        if (!fixedPaper || groupOf(i) != 0 || !laid || !laid->overflows) break;
+        if (spec.scale * step <= sheetSpec.scale + 1e-9) continue;
+        sheetSpec.scale = spec.scale * step;
+        draw::ViewSpec smaller = viewSpec;
+        smaller.paperScale = sheetSpec.scale;
+        if (!smaller.insulation) smaller.hatchScale = sheetSpec.scale;
+        laid = layAt(smaller);
       }
     } else if (p) {
       laid = draw::tableSheet(*p->table, sheetSpec);
