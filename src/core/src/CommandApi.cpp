@@ -996,9 +996,14 @@ json idsResult(const std::vector<ObjectId>& v) { return json{{"ids", v}}; }
 // as 'joined_walls' when anything followed or could not.
 void addJoinedWalls(const doc::Modeler& m, json& result) {
   const doc::JoinFollow& joins = m.lastJoinFollow();
-  if (joins.followed > 0 || joins.carried > 0 || joins.slabs > 0 || joins.members > 0 || joins.roofs > 0 || !joins.left.empty())
+  if (joins.followed > 0 || joins.carried > 0 || joins.slabs > 0 || joins.members > 0 || joins.roofs > 0 || !joins.left.empty() ||
+      joins.split > 0 || !joins.unsplit.empty()) {
     result["joined_walls"] = {{"followed", joins.followed}, {"carried", joins.carried}, {"slabs", joins.slabs},
                               {"members", joins.members}, {"roofs", joins.roofs}, {"left", joins.left}};
+    // Lane modeler-c: walls moved across a standing wall, parted at its faces.
+    if (joins.split > 0) result["joined_walls"]["split"] = {{"walls", joins.split}, {"new_ids", joins.splitIds}};
+    if (!joins.unsplit.empty()) result["joined_walls"]["unsplit"] = joins.unsplit;
+  }
 }
 
 // --- queries for agents on large models -------------------------------------------------
@@ -2010,7 +2015,11 @@ const std::vector<CommandDef>& commands() {
       {"move",
        "Move objects by a vector. Walls joined to a moved wall (corners, T joints made by create_wall) are made "
        "longer or shorter so the joints stay: 'joined_walls' {followed, left: [names that could not follow, e.g. "
-       "an opening would be left outside]}. keep_joins: false moves the objects alone. One undo step.",
+       "an opening would be left outside]}. A wall moved across a wall that stands still is parted there, one "
+       "wall to each of that wall's faces, as a wall drawn across one (its openings go with their part): "
+       "'joined_walls.split' {walls, new_ids: [the walls made of the far parts; the moved id keeps the near "
+       "part]}; with an opening where the walls cross it stays whole and is named in 'joined_walls.unsplit' "
+       "(move the opening with move_opening, or the wall). keep_joins: false moves the objects alone. One undo step.",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}},
                "vector": {"type": "array", "items": {"type": "number"}}, "keep_joins": {"type": "boolean"}},
                "required": ["ids", "vector"]}),
@@ -3216,7 +3225,9 @@ const std::vector<CommandDef>& commands() {
        "walls meet at a corner both end on the diagonal of the corner (inner to outer corner point) instead of "
        "one butting against the other: no seam on the faces, no gap / overlap at corners that are not right "
        "angles. The walls stay walls (lengths, joins, openings, rooms as before) and are mitred again when they "
-       "or their neighbours change. 'on': false takes the mark off (square ends again). T-junctions and corners "
+       "or their neighbours change. 'on': false takes the mark off: the corners are butted again (one wall runs "
+       "on to the other's outer face, the other ends on its inner face; at corners that are not right angles "
+       "their ends are cut along those faces, so nothing is open or doubled either way). T-junctions and corners "
        "of three walls stay as they are. One undo step. Returns 'corners': those mitred now.",
        SCHEMA({"type": "object", "properties": {"walls": {"type": "array", "items": {"type": "string"}}, "on": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {

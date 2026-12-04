@@ -196,6 +196,10 @@ struct JoinFollow {
   int members = 0;                // columns / beams standing in or lying along a wall that went with it (docs/169)
   int roofs = 0;                  // roofs whose outline went with a wall (docs/169)
   std::vector<std::string> left;  // names of joined walls that could not follow (they stay as they were)
+  // Lane modeler-c: walls moved across walls that stand are parted there (as walls drawn across are).
+  int split = 0;                     // moved walls that were parted
+  std::vector<ObjectId> splitIds;    // the walls made of their far parts (the near part keeps the wall's id)
+  std::vector<std::string> unsplit;  // names of moved walls that lie across a wall and could not be parted (an opening is in the way)
 };
 
 class Modeler {

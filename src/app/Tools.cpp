@@ -130,6 +130,16 @@ QString joinFollowText(const doc::JoinFollow& joins) {
   if (joins.slabs > 0) parts << QObject::tr("床 %1 枚の外周を合わせました").arg(joins.slabs);
   if (joins.members > 0) parts << QObject::tr("柱・梁 %1 本を一緒に動かしました").arg(joins.members);
   if (joins.roofs > 0) parts << QObject::tr("屋根 %1 つの外周を合わせました").arg(joins.roofs);
+  // Lane modeler-c: a wall moved across another wall.
+  if (joins.split > 0)
+    parts << QObject::tr("横切った壁の所で、壁 %1 枚を %2 枚に分けました（分けたくない時は Ctrl+Z、または「ツール > 壁を動かすと、つながっている壁も付いてくる」を外す）")
+                 .arg(joins.split)
+                 .arg(joins.split + static_cast<int>(joins.splitIds.size()));
+  if (!joins.unsplit.empty()) {
+    QStringList names;
+    for (const std::string& n : joins.unsplit) names << QString::fromStdString(n);
+    parts << QObject::tr("%1 はほかの壁と重なっています。重なる所に開口があるので分けていません（開口を「開口を動かす」でずらすか、壁を動かし直してください）").arg(names.join(QStringLiteral("、")));
+  }
   if (!joins.left.empty()) {
     QStringList names;
     for (const std::string& n : joins.left) names << QString::fromStdString(n);

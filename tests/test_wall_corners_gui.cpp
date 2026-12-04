@@ -295,6 +295,54 @@ class WallCornersGui : public QObject {
     QVERIFY(m.undo());
     QCOMPARE(wallsNow().size(), std::size_t(5));
   }
+
+  // Lane modeler-c: the move tool takes a wall across the room's south wall: it is two walls,
+  // one to each face, in the same undo step, and the status bar says so (with the way back).
+  // With an opening where the walls cross it stays whole, and the status bar names it.
+  void movedAcrossAWallItIsParted() {
+    Room r;
+    QVERIFY(r.setUp());
+    auto& m = r.window.modeler();
+    m.setMitreNewWalls(false);
+    const auto made = m.createWalls({gp_Pnt(8000, -1500, 0), gp_Pnt(8000, 2500, 0)}, 100, 3000, 0);
+    QVERIFY(made && made->size() == 1);
+    const doc::ObjectId wall = made->front();
+    r.vp->syncNow();
+    auto walls = [&] {
+      int n = 0;
+      for (const doc::Object& o : m.document().objects()) n += o.attributes.count("kind") && o.attributes.at("kind") == "wall";
+      return n;
+    };
+    auto across = [&] {
+      r.window.activateTool(MainWindow::ToolId::Move);
+      r.window.setSelection({wall});
+      click(r.vp, r.vp->toWidget(gp_Pnt(8000, -2000, 0)));
+      move(r.vp, r.vp->toWidget(gp_Pnt(7000, -2000, 0)));
+      type(r.vp, QStringLiteral("5000"));
+    };
+    const auto steps = m.history().undoCount();
+    QCOMPARE(walls(), 5);
+    across();
+    QVERIFY2(r.window.lastError().isEmpty(), qPrintable(r.window.lastError()));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QCOMPARE(walls(), 6);
+    QVERIFY(std::abs(r.high(wall).Y() + 100) < 1e-6);  // to the south wall's outer face
+    QVERIFY(std::abs(r.low(wall).X() - 2950) < 1e-6);
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("壁 1 枚を 2 枚に分けました")), qPrintable(r.window.statusText()));
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("Ctrl+Z")), qPrintable(r.window.statusText()));
+    QVERIFY(r.roomArea() < 0 || r.roomArea() > 0);  // (the room is read without trouble)
+    QVERIFY(m.undo());
+    QCOMPARE(walls(), 5);
+    QVERIFY(std::abs(r.high(wall).Y() - 2500) < 1e-6);
+    // An opening in its middle, over the place where it would cross.
+    QVERIFY(m.placeOpenings(wall, gp_Dir(1, 0, 0), 1, 1600, 1200, 900));
+    r.vp->syncNow();
+    across();
+    QVERIFY2(r.window.lastError().isEmpty(), qPrintable(r.window.lastError()));
+    QCOMPARE(walls(), 5);
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("重なる所に開口がある")), qPrintable(r.window.statusText()));
+    m.setMitreNewWalls(true);
+  }
 };
 
 QTEST_MAIN(WallCornersGui)

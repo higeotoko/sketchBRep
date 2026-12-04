@@ -275,8 +275,9 @@ TEST_F(Corners, AWallTurnedKeepsItsCorners) {
     EXPECT_NEAR(area(1500, 2000) + area(4500, 2000), (24e6 - 6000 * rise / 2) / 1e6, 1e-6) << mitre;
     if (mitre) expectBand(ids, 6000 * slope + (4000 - rise) + 6000 + 4000, 200, 3000, "south turned");
     else EXPECT_NEAR(overlap(ids), 0.0, 400.0 * 200 * 3000) << "butt-joined: only the corner squares' wedges";
-    // The partition's end is on the south wall's inner face still (on its own line).
-    EXPECT_NEAR(box(partition).y0, 3000 * std::tan(10 * kPi / 180) + 100 * slope, 1e-6);
+    // The partition's end is on the south wall's inner face still (on its own line), and cut
+    // along that face (lane modeler-c: without the mark too): 50 to the side it reaches lower.
+    EXPECT_NEAR(box(partition).y0, 3000 * std::tan(10 * kPi / 180) + 100 * slope - 50 * std::tan(10 * kPi / 180), 1e-6);
     EXPECT_NEAR(box(partition).y1, 3900, 1e-6);
     // The floor's corner went along the east wall.
     EXPECT_NEAR(volume(floor), (24e6 - 6000 * rise / 2) * 200, 1.0);

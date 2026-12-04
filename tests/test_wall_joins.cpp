@@ -165,8 +165,15 @@ TEST_F(WallJoins, OnlySidewaysMovesOfWallsAreFollowed) {
   ASSERT_TRUE(modeler.undo());
   // A rotation asked not to keep joints leaves them alone (kept ones: test_wall_corners2.cpp;
   // until docs/lanes/corners.md no rotation was followed).
+  // (Lane modeler-c: the west wall's end still stands on the turned wall's face, and is cut
+  // along it now; where the walls are, and how long, is as it was.)
   ok("rotate", {{"ids", {south}}, {"axis_origin", {0, 0, 0}}, {"angle", 10}, {"keep_joins", false}});
-  EXPECT_EQ(others(), saved);
+  {
+    json now = json::parse(others()), was = json::parse(saved);
+    EXPECT_NEAR(now[5].get<double>(), -100 - 100 * std::tan(10 * 3.14159265358979323846 / 180) - (1 / std::cos(10 * 3.14159265358979323846 / 180) - 1) * 100, 2.0);
+    now[5] = was[5];
+    EXPECT_EQ(now, was);
+  }
   ASSERT_TRUE(modeler.undo());
   // Tipped over (not a turn in plan): nothing follows.
   ok("rotate", {{"ids", {south}}, {"axis_origin", {0, 0, 0}}, {"axis_direction", {1, 0, 0}}, {"angle", 10}});

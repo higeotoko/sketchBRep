@@ -53,6 +53,7 @@ add_executable(sbr_core_tests
   test_wall_joins.cpp
   test_wall_corners2.cpp
   test_wall_junctions.cpp
+  test_wall_modeler_c.cpp
   test_rooms.cpp
   test_roof.cpp
   test_roof_cut.cpp
