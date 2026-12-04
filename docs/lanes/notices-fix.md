@@ -47,6 +47,7 @@
 
 - コア全件：1241 本、パス 1232・スキップ 8・落ち 1。落ちたのは、直したテストの長屋の所だった（「長屋」だけの主要用途は照合の入口で未評価になる。上の 1. のとおり「長屋住宅」に直した）。直した後、関係するテスト（FireLane・RulesFire・Ventilation*・*Schedule*）130 本はすべてパス。
 - GUI：`sbr_fire_lane_gui_tests`・`sbr_rules_fire_gui_tests`・`sbr_ventilation_basis_gui_tests`・`sbr_ventilation_calc_gui_tests`・`sbr_ventilation_vent2_gui_tests`：すべてパス（防火の仕様の選びの字を変えたので、画面から選ぶテストも見た）。
+- **CI**：run 47223083909（8ab348d）linux success。1285 本すべてパス。
 - **例題 E・F・G**（`SBR_AI_BRIDGE_NAME=sbr-lane-notices-fix`）：段階 1〜12 の全部の行（E 100 行、F・G 106 行）を、main の今のビルド（9e72c44、ブリッジ `sbr-lane-notices-fix-base`）と、このレーンのビルドで並べて比べた。
   - 変わったのは、3 つの例題とも段階3 の 2 行の**文だけ**。状態は変わらない。
     - 「居室の空気圧（天井裏等）」：998号の材料の列挙と、274号の「その後の改正は無い」（入力済み → 入力済み）。
