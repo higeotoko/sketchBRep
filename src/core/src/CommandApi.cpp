@@ -6684,7 +6684,10 @@ const std::vector<CommandDef>& commands() {
        "docs/247: the drawing set looked over for what makes it hard to read, per sheet (number, name): words on "
        "words (text_on_text), a line through words (line_through_text; 'other' is the kind of line), words beyond "
        "the paper (off_paper), words under 1.8 mm (tiny_text); each with the words and where on the paper (mm from "
-       "the lower left). Estimates to look at, not a judgement. 'sheet': only that one (number such as A-15, "
+       "the lower left). Estimates to look at, not a judgement. 'model' (the whole set only): what in the model shows "
+       "wrongly on the sheets: frame_through_roof (rafters / hips / purlins standing through the top of the roof over "
+       "them: lines on the roofing in elevations and the site plan; text, roof, members, most_mm), counted in total. "
+       "'sheet': only that one (number such as A-15, "
        "1-based index, or name); 'limit' per sheet (default 50). The vicinity map's picture is not fetched here.",
        SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "limit": {"type": "integer"},
                "scale": {"type": "number"}}}),
@@ -6711,7 +6714,16 @@ const std::vector<CommandDef>& commands() {
                              {"findings", findings}});
          }
          if (!wanted.empty() && sheets.empty()) throw ApiError("no sheet '" + wanted + "' in the set");
-         return json{{"sheets", sheets}, {"total", total}};
+         // Lane roofdraw: what in the model shows wrongly on the sheets (not a sheet's words): the roof frame's
+         // members standing through the roof over them (lines on the roofing in elevations and the site plan).
+         json model = json::array();
+         if (wanted.empty())
+           for (const auto& f : construction::membersThroughRoofs(m.document())) {
+             model.push_back({{"kind", "frame_through_roof"}, {"text", f.text}, {"roof", f.roof}, {"members", f.members},
+                              {"most_mm", std::round(f.most * 10) / 10}});
+             ++total;
+           }
+         return json{{"sheets", sheets}, {"model", model}, {"total", total}};
        }},
       {"drawing_labels",
        "docs/365 (U4), 392 (U5): the words on the drawing set that can be moved by hand (members' marks, bracing and "

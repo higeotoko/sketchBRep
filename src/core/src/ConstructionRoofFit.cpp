@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <map>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -281,6 +282,108 @@ std::vector<RoofFit> roofsToFit(const doc::Document& document, const gp_Trsf& to
     out.push_back(std::move(roof));
   }
   std::sort(out.begin(), out.end(), [](const RoofFit& a, const RoofFit& b) { return a.id < b.id; });
+  return out;
+}
+
+std::vector<doc::ObjectId> raftersInsideRoofs(const doc::Document& document, const std::vector<doc::ObjectId>& shown) {
+  std::vector<doc::ObjectId> out;
+  if (shown.empty()) return out;
+  std::vector<std::pair<RoofFit, double>> roofs;  // with its thickness
+  for (auto& roof : roofsToFit(document, gp_Trsf())) {
+    if (std::find(shown.begin(), shown.end(), roof.id) == shown.end()) continue;
+    const auto spec = doc::Modeler::roofSpecIn(document, roof.id);
+    if (spec) roofs.emplace_back(std::move(roof), spec->thickness);
+  }
+  if (roofs.empty()) return out;
+  for (const auto& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || o.shape.IsNull()) continue;
+    if (kind->second != "rafter" && kind->second != "hip_rafter" && kind->second != "valley_rafter") continue;
+    std::vector<gp_Pnt> corners;
+    gp_XYZ sum(0, 0, 0);
+    const TopoDS_Shape shape = document.worldShape(o);
+    for (TopExp_Explorer e(shape, TopAbs_VERTEX); e.More(); e.Next()) {
+      corners.push_back(BRep_Tool::Pnt(TopoDS::Vertex(e.Current())));
+      sum += corners.back().XYZ();
+    }
+    if (corners.empty()) continue;
+    const gp_Pnt middle(sum / static_cast<double>(corners.size()));
+    for (const auto& [roof, thickness] : roofs) {
+      bool inside = true;
+      for (const gp_Pnt& p : corners) {
+        // A corner on the roof's edge is read a little towards the member's middle.
+        const double dx = middle.X() - p.X(), dy = middle.Y() - p.Y(), d = std::hypot(dx, dy);
+        const double qx = p.X() + (d > 1e-9 ? dx / d * 2 : 0), qy = p.Y() + (d > 1e-9 ? dy / d * 2 : 0);
+        const int k = roof.planeAt(qx, qy);
+        if (k < 0) {
+          inside = false;
+          break;
+        }
+        const auto& plane = roof.planes[static_cast<std::size_t>(k)];
+        const double under = plane.z(p.X(), p.Y()), top = under + thickness * std::sqrt(1 + plane.slope() * plane.slope());
+        if (p.Z() < under - 0.5 || p.Z() > top + 0.5) {
+          inside = false;
+          break;
+        }
+      }
+      if (inside) {
+        out.push_back(o.id);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+std::vector<RoofCoverFinding> membersThroughRoofs(const doc::Document& document) {
+  std::vector<RoofCoverFinding> out;
+  const auto roofs = roofsToFit(document, gp_Trsf());
+  if (roofs.empty()) return out;
+  struct Part {
+    const doc::Object* object;
+    std::vector<gp_Pnt> corners;
+  };
+  std::vector<Part> parts;
+  for (const auto& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    const std::string& k = kind->second;
+    if (k != "rafter" && k != "hip_rafter" && k != "valley_rafter" && k != "purlin" && k != "ridge" && k != "roof_post") continue;
+    Part part{&o, {}};
+    const TopoDS_Shape shape = document.worldShape(o);
+    for (TopExp_Explorer e(shape, TopAbs_VERTEX); e.More(); e.Next()) part.corners.push_back(BRep_Tool::Pnt(TopoDS::Vertex(e.Current())));
+    parts.push_back(std::move(part));
+  }
+  for (const auto& roof : roofs) {
+    const auto spec = doc::Modeler::roofSpecIn(document, roof.id);
+    if (!spec) continue;
+    RoofCoverFinding f;
+    f.roof = roof.id;
+    f.roofName = roof.name;
+    for (const auto& part : parts) {
+      double out_ = 0;
+      for (const gp_Pnt& p : part.corners) {
+        const int k = roof.planeAt(p.X(), p.Y());
+        if (k < 0) continue;
+        const auto& plane = roof.planes[static_cast<std::size_t>(k)];
+        const double top = plane.z(p.X(), p.Y()) + spec->thickness * std::sqrt(1 + plane.slope() * plane.slope());
+        // Within this roof's own depth (a member of another roof higher up over the same plan is not this one's).
+        if (p.Z() > top + 1 && p.Z() < top + 300) out_ = std::max(out_, p.Z() - top);
+      }
+      if (out_ > 0) {
+        f.members.push_back(part.object->id);
+        f.most = std::max(f.most, out_);
+      }
+    }
+    if (f.members.empty()) continue;
+    char text[400];
+    std::snprintf(text, sizeof text,
+                  "小屋組の部材 %d 本が、屋根「%s」の上面から出ています（最大 %.0f mm）。屋根ふき材の下に隠れるはずの部材で、立面図・配置図に線として出ます。"
+                  "架構を作り直す（屋根に合わせる）か、屋根の厚さ・屋根の構成（垂木の層の厚さ）と垂木の断面を確かめてください",
+                  static_cast<int>(f.members.size()), f.roofName.c_str(), f.most);
+    f.text = text;
+    out.push_back(std::move(f));
+  }
   return out;
 }
 

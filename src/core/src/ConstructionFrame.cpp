@@ -1627,15 +1627,19 @@ struct Plan {
                    p(axis.offset, cross, top), ref, ref, stage, 0);
         }
     }
+    // Lane roofdraw: the outermost rafters' outer faces on the verge (they stood centred on it, half their width
+    // outside the roof).
+    const double verge = std::min(section("rafter").width / 2, gableOver > 0 ? gableOver : 0.0);
     const auto ps =
-        positions(a0 - gableOver, a1 + gableOver,
+        positions(a0 - gableOver + verge, a1 + gableOver - verge,
                   integer(inputs, "rafter_divisions", defaults.at("rafter_divisions"), 1, 12), "rafter");
     // Rafters sit on the purlins, ridge and eave beams (whose tops follow roofZ): the rafter
-    // axis is its top edge, lifted by its depth measured plumb, so its underside touches them.
-    // Plus the rise of the slope across half the widest support, so the underside clears
-    // the support's top on its downhill edge too (no overlap; the seat detail is not modelled).
-    const double support = std::max({section("purlin").width, section("ridge").width, section("eave_beam").width});
-    const double lift = section("rafter").depth * std::sqrt(1 + pitch * pitch) + pitch * support / 2;
+    // axis is its top edge, lifted by its depth measured plumb, so its underside is on the plane through the middle
+    // of their tops, which is the underside of the roof drawn over them (lane roofdraw: so the rafters lie in the
+    // roof's 垂木 layer and never stand through its top; they were lifted by the slope's rise across half a
+    // support to clear its uphill edge, 24 mm at 4 寸, and stood through a roof 73 thick). The seat (the support's
+    // edge planed to the slope, 小返り) is not modelled: check_frame counts that wedge as the seat, not a clash.
+    const double lift = section("rafter").depth * std::sqrt(1 + pitch * pitch);
     auto rafterZ = [&](double cross) { return roofZ(cross) + lift; };
     int n = 0;
     for (double along : ps) {
@@ -1783,7 +1787,6 @@ struct Plan {
     const std::string stage = "小屋組", prefix = "roof/fit/" + fit.id, ref = zone.ref;
     const double zRing = height(ref), low = supportTop(ref) - 1;
     const geom::Section purlin = section("purlin"), ridge = section("ridge"), rafter = section("rafter");
-    const double support = std::max({purlin.width, ridge.width, section("eave_beam").width});
     const std::size_t first = pieces.size();
     // The lowest underside of what passes over each grid-line crossing (0.1 mm): one post there.
     std::map<std::pair<long long, long long>, double> tops;
@@ -1815,12 +1818,32 @@ struct Plan {
       }
       const bool hip = l.kind == construction::RoofFitLine::Kind::Hip;
       const geom::Section s = section(hip ? "hip_rafter" : "valley_rafter");
-      const double slope = (l.to.Z() - l.from.Z()) / run, up = s.depth * std::sqrt(1 + slope * slope);
+      // Lane roofdraw: their top on the line of the rafters' tops (the two planes' rafters meet over it), so they
+      // lie in the roof's 垂木 layer too; a deeper one hangs below the line (its seat on the 桁's corner and the
+      // purlins' ends is not modelled). They stood with their underside on the line, through the roof's top.
+      double flush = 1e300;
+      for (const int k : l.planes)
+        if (k >= 0 && k < static_cast<int>(fit.planes.size())) {
+          const double sk = fit.planes[static_cast<std::size_t>(k)].slope();
+          flush = std::min(flush, rafter.depth * std::sqrt(1 + sk * sk));
+        }
+      const double slope = (l.to.Z() - l.from.Z()) / run, drop = s.depth * std::sqrt(1 + slope * slope);
+      // A 隅木's top is level across its width while the planes fall away from the line on both sides: lowered by
+      // that fall across half its width, so its edges stay under the rafters' tops (its top is planed to the two
+      // slopes in fact: not modelled). A 谷木's planes rise away from it: nothing to lower.
+      double fall = 0;
+      if (hip)
+        for (const int k : l.planes)
+          if (k >= 0 && k < static_cast<int>(fit.planes.size())) {
+            const auto& plane = fit.planes[static_cast<std::size_t>(k)];
+            fall = std::max(fall, std::abs(plane.a * -(l.to.Y() - l.from.Y()) + plane.b * (l.to.X() - l.from.X())) / run * s.width / 2);
+          }
+      const double up = flush < 1e299 ? flush - fall : drop;
       const gp_Pnt a = l.from.Translated(gp_Vec(0, 0, up)), b = l.to.Translated(gp_Vec(0, 0, up));
       member(hip ? "hip_rafter" : "valley_rafter",
              prefix + (hip ? "/hip/" + std::to_string(hips++) : "/valley/" + std::to_string(valleys++)), a, b, ref, ref,
              stage);
-      carried(a, b, up);
+      carried(a, b, drop);
     }
     const auto onRidge = [&](const gp_Pnt& p) {
       for (const auto& l : fit.lines) {
@@ -1896,11 +1919,12 @@ struct Plan {
         }
       }
       // 垂木: along the fall, over the whole plane (to the eave's edge, the verge, the 隅木・谷木, the wall).
-      // Their underside clears the purlins as roofArea()'s do.
+      // Their underside on the plane (the roof's underside), as roofArea()'s.
       if (u1 - u0 < 100) continue;
-      const double lift = rafter.depth * std::sqrt(1 + s * s) + s * support / 2;
+      const double lift = rafter.depth * std::sqrt(1 + s * s);
       number = 0;
-      for (const double u : positions(u0, u1, divisions, "rafter")) {
+      // (the outermost ones' outer faces on the plane's edge: lane roofdraw)
+      for (const double u : positions(u0 + rafter.width / 2, u1 - rafter.width / 2, divisions, "rafter")) {
         const int index = number++;
         int part = 0;
         for (const auto& [t0, t1] : plane.clip(-gy * u, gx * u, gx, gy)) {
@@ -2285,7 +2309,9 @@ struct Plan {
       const double t = cross2(wx, wy, qx, qy) / denom, v = cross2(wx, wy, rx, ry) / denom;
       if (v < -1 / span || v > 1 + 1 / span || t * length <= 1e-6 || t * length >= length - 1e-6) continue;
       const double gap = underside(t) - s.from.Z();
-      if (gap < -1 || gap > (past ? 1 : slope * widest / 2 + 1)) continue;
+      // Lane roofdraw: a 隅木 / 谷木 has its top with the rafters' and hangs below their line: seated in its support.
+      const double seated = m.role == "hip_rafter" || m.role == "valley_rafter" ? m.section.depth * std::sqrt(1 + slope * slope) : 1;
+      if (gap < -seated || gap > (past ? 1 : slope * widest / 2 + 1)) continue;
       at.push_back(t * length);
     }
     if (past)

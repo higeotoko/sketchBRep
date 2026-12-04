@@ -1,5 +1,6 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include "sbr/ConstructionQuantity.h"
+#include "sbr/ConstructionRoofFit.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionWall.h"
 #include <nlohmann/json.hpp>
@@ -1445,6 +1446,16 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     std::size_t from = 0, to = 0;  // its items in `cut`
   };
   std::vector<WallCut> wallCuts;
+  // Lane roofdraw: the rafters lying inside the roofs this view shows (see raftersInsideRoofs()).
+  std::vector<doc::ObjectId> insideRoofs;
+  {
+    std::vector<doc::ObjectId> roofsShown;
+    for (const doc::Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind != o.attributes.end() && kind->second == "roof" && !o.shape.IsNull() && selected(document, o, spec)) roofsShown.push_back(o.id);
+    }
+    insideRoofs = construction::raftersInsideRoofs(document, roofsShown);
+  }
   for (const doc::Object& o : document.objects()) {
     if (o.shape.IsNull() || !selected(document, o, spec)) continue;
     if (o.gridPin) gridIds.insert(o.gridPin->grid);
@@ -1526,6 +1537,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         continue;
       }
       if (!across) {
+        // Lane roofdraw: a rafter inside a roof this view shows is the roof's 垂木 layer: not a body of its own here.
+        if (std::find(insideRoofs.begin(), insideRoofs.end(), o.id) != insideRoofs.end()) continue;
         builder.Add(seen, world);
         anySeen = true;
         ++view.objects;

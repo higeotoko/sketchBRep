@@ -62,6 +62,29 @@ bool includesPoint(const TopoDS_Shape& shape, const gp_Pnt& p, double tol) {
   return false;
 }
 
+// Lane roofdraw: a rafter (垂木・隅木・谷木) seated on a level member under it: the rafters' underside is the plane
+// through the middle of their supports' tops (the roof's underside), so each cuts the uphill edge of a support's
+// top by the slope's rise across half its width; a 隅木 / 谷木 hangs below the rafters' line into the 桁's corner
+// and the purlins' ends. That wedge is the seat (小返り・垂木欠き, not modelled), not two timbers in one place:
+// the shared solid lies at the support's top, no deeper than that rise (a rafter) or the member's own depth.
+bool rafterSeat(const Member& a, const Member& b, const Bnd_Box& overlap) {
+  const auto sloped = [](const Member& m) { return m.role == "rafter" || m.role == "hip_rafter" || m.role == "valley_rafter"; };
+  const Member* rafter = sloped(a) && !sloped(b) ? &a : sloped(b) && !sloped(a) ? &b : nullptr;
+  if (!rafter) return false;
+  const Member& support = rafter == &a ? b : a;
+  if (!rafter->recipe || !support.recipe || rafter->edited || support.edited) return false;
+  if (std::abs(support.a.Z() - support.b.Z()) > 1e-6) return false;  // a level member
+  const double run = std::hypot(rafter->b.X() - rafter->a.X(), rafter->b.Y() - rafter->a.Y());
+  if (run < 1e-6) return false;
+  const double slope = std::abs(rafter->b.Z() - rafter->a.Z()) / run;
+  double x0, y0, z0, x1, y1, z1, sx0, sy0, sz0, sx1, sy1, sz1;
+  overlap.Get(x0, y0, z0, x1, y1, z1);
+  support.bounds.Get(sx0, sy0, sz0, sx1, sy1, sz1);
+  const double deepest = rafter->role == "rafter" ? slope * support.recipe->section.width / 2
+                                                  : rafter->recipe->section.depth * std::sqrt(1 + slope * slope);
+  return z1 >= sz1 - 1 && z1 <= sz1 + 1 && z1 - z0 <= deepest + 1;
+}
+
 bool localConnection(const Member& a, const Member& b, const Bnd_Box& overlap) {
   if (!a.recipe || !b.recipe || a.edited || b.edited) return false;
   gp_Vec da(a.a, a.b), db(b.a, b.b);
@@ -456,7 +479,7 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
       }
     bool complete = true;
     if (wanted.count("COM-01") && selectedCount > 0) {
-      int pairs = 0, hits = 0, exempt = 0, unknown = 0;
+      int pairs = 0, hits = 0, exempt = 0, unknown = 0, seats = 0;
       for (const auto& m : members)
         if (m.selected && !TopExp_Explorer(m.shape, TopAbs_SOLID).More()) {
           ++unknown;
@@ -504,6 +527,10 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
             // overlap over the whole roof height even when the contact is at their ends.
             Bnd_Box overlap;
             BRepBndLib::AddOptimal(common.Shape(), overlap, false, false);
+            if (volume > 1.0 && !overlap.IsVoid() && rafterSeat(a, b, overlap)) {
+              ++seats;
+              continue;
+            }
             if (volume > 1.0 && !overlap.IsVoid() && localConnection(a, b, overlap)) {
               ++exempt;
               continue;
@@ -537,6 +564,7 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
            {{"candidate_pairs", std::min(pairs, budget)},
             {"collisions", hits},
             {"excluded_end_connections", exempt},
+            {"rafter_seats", seats},  // lane roofdraw
             {"geometry_failures", unknown}},
            {{"pair_budget", budget}});
     }
