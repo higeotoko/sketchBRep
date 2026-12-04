@@ -153,6 +153,35 @@ Y4_2, X11_2 = "$y4b.ids.0", "$x11b.ids.0"
 FIRST = {W1_, NA, EA, NBL, NB, E1, S1, S1L, X7_1, Y4_1, X11_1, X11_1N, Y7_1, X4_1}
 NORMAL = {"S": [0, -1, 0], "E": [1, 0, 0], "N": [0, 1, 0], "W": [-1, 0, 0]}
 
+# docs/lanes/sash.md（オーナー 2026-12-04「例題を実在の製品にしてほしい」）：外壁の引違い窓・掃き出し窓は、組み込みの
+# サッシのカタログ（wood-sash-library、LIXIL の木造用）の実在の製品を置く（place_openings の 'sash'）。開口は製品の
+# 内法基準寸法で、品番・U 値・η・換気に有効な面積が製品から入る。寸法は開口と同じ内法の物（1200 幅は 1195 の
+# 11911、780×1100 は 740 の 07411）。扉・室内の建具はカタログに無いので、前のまま（架空の値）。
+SASH_PRODUCT = "lixil-thermos2h-sliding-zairai-"
+SASH_SIZES = {(1650, 2000): "terrace-16520", (1650, 1100): "mado-16511", (1200, 1100): "mado-11911",
+              (780, 900): "mado-07809", (780, 1100): "mado-07411"}
+SASH_CHOICE = {"frame": "ブリッジ枠", "glass": 0}  # 法22条区域：防火設備は求められないので サーモスⅡ-H
+SASH_HOSTS = (W1_, NA, EA, NBL, NB, E1, S1, S1L, W2_, N2, E2, S2)  # 外壁
+
+
+def sash_for(host, w, h, fit):
+    """外壁の引違い（窓・掃き出し）なら、カタログの製品の選び方。それ以外は None。"""
+    if fit is not SLIDE or host not in SASH_HOSTS:
+        return None
+    return dict(SASH_CHOICE, product=SASH_PRODUCT + SASH_SIZES[(w, h)])
+
+
+def opening_indices(product: bool) -> dict:
+    """壁ごとの開口の番号（置いた順に 1 から）：製品を置いた物（product=True）か、そうでない物。"""
+    out, count = {}, {}
+    for o in OPENINGS:
+        host, w, h, fit = o[1], o[4], o[5], o[7]
+        count[host] = count.get(host, 0) + 1
+        if (sash_for(host, w, h, fit) is not None) == product:
+            out.setdefault(host, []).append(count[host])
+    return out
+
+
 # 開口：(名前, 壁, 向き, 平面の位置 [x, y], 幅, 高さ, 窓台, 建具)
 OPENINGS = [
     # 1階 南：LDK の掃き出し 2、和室の窓、納戸の窓
@@ -292,8 +321,10 @@ def build(path: str) -> list[dict]:
     # 3. 開口
     for name, host, side, at, w, h, sill, fit in OPENINGS:
         base = FL1 if host in FIRST else FL2
-        c.append(call("place_openings", {"host": host, "face_normal": NORMAL[side], "at": [at[0], at[1], base + sill + h / 2],
-                                         "width": w, "height": h, "sill": sill, "fitting": fit}))
+        args = {"host": host, "face_normal": NORMAL[side], "at": [at[0], at[1], base + sill + h / 2], "sill": sill}
+        sash = sash_for(host, w, h, fit)
+        args.update({"sash": sash} if sash else {"width": w, "height": h, "fitting": fit})
+        c.append(call("place_openings", args))
     # 4. 室・仕上げ・採光の区分
     for key, name, at, base, use, fl, wl, cl, ch, kind, vent in ROOMS:
         c.append(call("create_room", {"at": at, "base": base, "name": name}, save=key))
@@ -453,13 +484,16 @@ def build(path: str) -> list[dict]:
                                                "air_pressure": "f3star", "capacity": "obvious",
                                                "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（製品の静圧－風量から。" + F + "）"}))
     # docs/lanes/smallfix3.md：主寝室の西の窓（W2_、下屋の上に出る）にも係数（前は無く、主寝室が未評価だった）。
+    # 採光の係数は算定の値（架空）。換気に有効な面積は製品（カタログ）から入っているので、ここでは入れない。
     for h in (S1, S1L, W1_, NA, S2, E2, W2_):
         c.append(call("set_opening_daylight", {"host": h, "factor": 1.0,
-                                                "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 " + F,
-                                                "ventilation_m2": 0.9}))
+                                                "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 " + F}))
+    # 製品の無い外壁の開口（玄関の扉）だけ、前のとおり架空の性能。
+    others = opening_indices(False)
     for h in win_hosts:
-        c.append(call("set_opening_performance", {"host": h, "u_value": 2.33, "glass": "Low-E 複層ガラス A12（架空）",
-                                                  "source": F, "solar_gain": 0.6}))
+        if others.get(h):
+            c.append(call("set_opening_performance", {"host": h, "openings": others[h], "u_value": 2.33,
+                                                      "glass": "Low-E 複層ガラス A12（架空）", "source": F, "solar_gain": 0.6}))
     # 12. 壁量・基礎・省エネ
     floors = [
         {"id": "1", "name": "1階", "area_m2": area_m2(L_MM), "weight_kn": 240, "wind_x_m2": 30, "wind_y_m2": 40,

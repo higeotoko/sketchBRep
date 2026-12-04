@@ -36,6 +36,7 @@
 #include "sbr/doc/Roofing.h"     // docs/lanes/smallrules.md
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
@@ -2318,6 +2319,22 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                              "（施行令 第 20 条 2 項）"));
       connect(veranda, &QCheckBox::clicked, this, [this, id, index](bool on) { emit openingVerandaEdited(id, index, on); });
       lh->addWidget(veranda);
+      // docs/lanes/sash.md: a product from the sash catalog (size, fitting, 品番, performance, 防火設備, ventilation at once).
+      {
+        QString label = tr("サッシ...");
+        QString tip = tr("カタログ（LIXIL 木造用サッシ）から製品を選びます。開口の大きさ・建具・品番・性能・防火設備・換気がまとめて入ります");
+        for (const auto& s : doc::openingSashes(modeler.document(), id))
+          if (static_cast<int>(s.index) == index) {
+            label = tr("サッシ ✓");
+            tip = tr("カタログの製品：%1（選び直す・外す）").arg(QString::fromStdString(s.label));
+          }
+        auto* sash = new QPushButton(label);
+        sash->setObjectName(QStringLiteral("openingSash%1").arg(index));
+        sash->setEnabled(markEdit->isEnabled());
+        sash->setToolTip(tip);
+        connect(sash, &QPushButton::clicked, this, [this, id, index] { emit openingSashRequested(id, index); });
+        lh->addWidget(sash);
+      }
       // docs/215: its heat transmittance, glass and source (docs/210), in a dialog.
       auto* performance = new QPushButton(scheduled && scheduled->uValue >= 0
                                               ? QStringLiteral("U %1").arg(scheduled->uValue, 0, 'f', 2)

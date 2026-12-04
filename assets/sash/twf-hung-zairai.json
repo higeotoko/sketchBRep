@@ -1,0 +1,579 @@
+{
+"schema": "sbr-sash/1",
+"family": "twf-hung-zairai",
+"maker": "LIXIL",
+"series": "TW防火戸",
+"kind": "上げ下げ窓",
+"construction": "在来",
+"mounting": "ねじ付",
+"from": {
+"library": "wood-sash-library",
+"commit": "7e35cce",
+"export": "export/sketchbrep/twf-hung-zairai.json",
+"catalog": "catalog/lixil/twf-hung-zairai.json"
+},
+"notes": [
+"SketchBRep の開口寸法に、枠外形 W×H と内法基準寸法 w×h のどちらを入れるか（半外付は枠が壁の外に出る）",
+"ガラスの仕様（トリプル＝中間が耐熱強化ガラス／複層＝網入り）で大臣認定番号も RWG も変わる。選んだ仕様の fire_equipment を set_opening_fire_equipment（docs/335）の spec・certification・source に入れる",
+"品種によって片方の仕様しか認定が無い（トリプルのテラス引違い・オペレーターのすべり出し・上げ下げ・採風ドアは無い）",
+"そのサイズとガラスに認定が無いとき（fire_equipment の certification が空）は、その組み合わせは防火設備として使えない",
+"認定番号はメーカーの一覧（更新日 2026/10/1）の値。確認申請の前に最新の一覧・認定書で照合する"
+],
+"frames": {
+"複層ガラス（アルゴンガス入り）": [
+{
+"glass": "網6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.07,
+"U_by_accessory": {
+"付属部材無し": 2.07,
+"シャッター・雨戸付": 1.9,
+"和障子付": 1.79,
+"風除室あり": 1.72,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.07,
+"U_by_accessory": {
+"付属部材無し": 2.07,
+"シャッター・雨戸付": 1.9,
+"和障子付": 1.79,
+"風除室あり": 1.72,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+16+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.07,
+"U_by_accessory": {
+"付属部材無し": 2.07,
+"シャッター・雨戸付": 1.9,
+"和障子付": 1.79,
+"風除室あり": 1.72,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.07,
+"U_by_accessory": {
+"付属部材無し": 2.07,
+"シャッター・雨戸付": 1.9,
+"和障子付": 1.79,
+"風除室あり": 1.72,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+}
+]
+},
+"products": [
+{
+"id": "lixil-twf-hung-zairai-standard-02607",
+"label": "TW防火戸 上げ下げ窓 標準 02607",
+"product": "LIXIL TW防火戸 上げ下げ窓（在来・ねじ付）標準 02607",
+"use": "標準",
+"nominal": "02607",
+"panels": 2,
+"W": 300,
+"H": 770,
+"w": 260,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "上げ下げ"
+},
+"product_no": "TW防火戸 02607",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.081,
+"ratio": 0.5,
+"basis": "内法寸法 230×700 mm × 上げ下げ 1/2（0.5）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-hung-zairai-standard-02609",
+"label": "TW防火戸 上げ下げ窓 標準 02609",
+"product": "LIXIL TW防火戸 上げ下げ窓（在来・ねじ付）標準 02609",
+"use": "標準",
+"nominal": "02609",
+"panels": 2,
+"W": 300,
+"H": 970,
+"w": 260,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "上げ下げ"
+},
+"product_no": "TW防火戸 02609",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.103,
+"ratio": 0.5,
+"basis": "内法寸法 230×900 mm × 上げ下げ 1/2（0.5）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-hung-zairai-standard-02611",
+"label": "TW防火戸 上げ下げ窓 標準 02611",
+"product": "LIXIL TW防火戸 上げ下げ窓（在来・ねじ付）標準 02611",
+"use": "標準",
+"nominal": "02611",
+"panels": 2,
+"W": 300,
+"H": 1170,
+"w": 260,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "上げ下げ"
+},
+"product_no": "TW防火戸 02611",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.127,
+"ratio": 0.5,
+"basis": "内法寸法 230×1100 mm × 上げ下げ 1/2（0.5）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-hung-zairai-standard-02613",
+"label": "TW防火戸 上げ下げ窓 標準 02613",
+"product": "LIXIL TW防火戸 上げ下げ窓（在来・ねじ付）標準 02613",
+"use": "標準",
+"nominal": "02613",
+"panels": 2,
+"W": 300,
+"H": 1370,
+"w": 260,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "上げ下げ"
+},
+"product_no": "TW防火戸 02613",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.149,
+"ratio": 0.5,
+"basis": "内法寸法 230×1300 mm × 上げ下げ 1/2（0.5）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-hung-zairai-standard-03607",
+"label": "TW防火戸 上げ下げ窓 標準 03607",
+"product": "LIXIL TW防火戸 上げ下げ窓（在来・ねじ付）標準 03607",
+"use": "標準",
+"nominal": "03607",
+"panels": 2,
+"W": 405,
+"H": 770,
+"w": 365,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "上げ下げ"
+},
+"product_no": "TW防火戸 03607",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.117,
+"ratio": 0.5,
+"basis": "内法寸法 335×700 mm × 上げ下げ 1/2（0.5）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-hung-zairai-standard-03609",
+"label": "TW防火戸 上げ下げ窓 標準 03609",
+"product": "LIXIL TW防火戸 上げ下げ窓（在来・ねじ付）標準 03609",
+"use": "標準",
+"nominal": "03609",
+"panels": 2,
+"W": 405,
+"H": 970,
+"w": 365,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "上げ下げ"
+},
+"product_no": "TW防火戸 03609",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.151,
+"ratio": 0.5,
+"basis": "内法寸法 335×900 mm × 上げ下げ 1/2（0.5）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-hung-zairai-standard-03611",
+"label": "TW防火戸 上げ下げ窓 標準 03611",
+"product": "LIXIL TW防火戸 上げ下げ窓（在来・ねじ付）標準 03611",
+"use": "標準",
+"nominal": "03611",
+"panels": 2,
+"W": 405,
+"H": 1170,
+"w": 365,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "上げ下げ"
+},
+"product_no": "TW防火戸 03611",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.184,
+"ratio": 0.5,
+"basis": "内法寸法 335×1100 mm × 上げ下げ 1/2（0.5）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-hung-zairai-standard-03613",
+"label": "TW防火戸 上げ下げ窓 標準 03613",
+"product": "LIXIL TW防火戸 上げ下げ窓（在来・ねじ付）標準 03613",
+"use": "標準",
+"nominal": "03613",
+"panels": 2,
+"W": 405,
+"H": 1370,
+"w": 365,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "上げ下げ"
+},
+"product_no": "TW防火戸 03613",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.218,
+"ratio": 0.5,
+"basis": "内法寸法 335×1300 mm × 上げ下げ 1/2（0.5）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-hung-zairai-standard-06007",
+"label": "TW防火戸 上げ下げ窓 標準 06007",
+"product": "LIXIL TW防火戸 上げ下げ窓（在来・ねじ付）標準 06007",
+"use": "標準",
+"nominal": "06007",
+"panels": 2,
+"W": 640,
+"H": 770,
+"w": 600,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "上げ下げ"
+},
+"product_no": "TW防火戸 06007",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.2,
+"ratio": 0.5,
+"basis": "内法寸法 570×700 mm × 上げ下げ 1/2（0.5）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-hung-zairai-standard-06009",
+"label": "TW防火戸 上げ下げ窓 標準 06009",
+"product": "LIXIL TW防火戸 上げ下げ窓（在来・ねじ付）標準 06009",
+"use": "標準",
+"nominal": "06009",
+"panels": 2,
+"W": 640,
+"H": 970,
+"w": 600,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "上げ下げ"
+},
+"product_no": "TW防火戸 06009",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.257,
+"ratio": 0.5,
+"basis": "内法寸法 570×900 mm × 上げ下げ 1/2（0.5）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-hung-zairai-standard-06011",
+"label": "TW防火戸 上げ下げ窓 標準 06011",
+"product": "LIXIL TW防火戸 上げ下げ窓（在来・ねじ付）標準 06011",
+"use": "標準",
+"nominal": "06011",
+"panels": 2,
+"W": 640,
+"H": 1170,
+"w": 600,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "上げ下げ"
+},
+"product_no": "TW防火戸 06011",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.314,
+"ratio": 0.5,
+"basis": "内法寸法 570×1100 mm × 上げ下げ 1/2（0.5）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-hung-zairai-standard-06013",
+"label": "TW防火戸 上げ下げ窓 標準 06013",
+"product": "LIXIL TW防火戸 上げ下げ窓（在来・ねじ付）標準 06013",
+"use": "標準",
+"nominal": "06013",
+"panels": 2,
+"W": 640,
+"H": 1370,
+"w": 600,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "上げ下げ"
+},
+"product_no": "TW防火戸 06013",
+"schedule_kind": "窓",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.37,
+"ratio": 0.5,
+"basis": "内法寸法 570×1300 mm × 上げ下げ 1/2（0.5）",
+"note": 2,
+"source": 3
+}
+}
+],
+"fire_specs": [
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL TW防火戸）",
+"certification": "EB-1875-1",
+"source": 1,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "G",
+"室内": "Low-E 4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製上げ下げ窓(面格子付き)"
+}
+],
+"documents": [
+"LIXIL RWG231（TW防火戸 複層ガラス（アルゴンガス入り）、上げ下げ窓、面格子付上げ下げ窓）",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 2 頁、認定書 sources/lixil/firedoor/certs/EB1875-1.pdf",
+"参考値。換気に有効な面積の数え方は審査機関の判断で変わることがある（すべり出し窓・片開き戸の扱いなど）",
+"第一法規「建築法規」p.207 図表1（sources/law/daiichihoki_065706_seigo2.pdf）、鳥取県「採光計算や壁量計算等の解説」p.56（sources/law/tottori_saikou_kanki_51-68.pdf）"
+]
+}

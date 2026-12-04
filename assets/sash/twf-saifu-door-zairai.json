@@ -1,0 +1,363 @@
+{
+"schema": "sbr-sash/1",
+"family": "twf-saifu-door-zairai",
+"maker": "LIXIL",
+"series": "TW防火戸",
+"kind": "採風勝手口ドア",
+"construction": "在来",
+"mounting": "ねじ付",
+"from": {
+"library": "wood-sash-library",
+"commit": "7e35cce",
+"export": "export/sketchbrep/twf-saifu-door-zairai.json",
+"catalog": "catalog/lixil/twf-saifu-door-zairai.json"
+},
+"notes": [
+"SketchBRep の開口寸法に、枠外形 W×H と内法基準寸法 w×h のどちらを入れるか（半外付は枠が壁の外に出る）",
+"ガラスの仕様（トリプル＝中間が耐熱強化ガラス／複層＝網入り）で大臣認定番号も RWG も変わる。選んだ仕様の fire_equipment を set_opening_fire_equipment（docs/335）の spec・certification・source に入れる",
+"品種によって片方の仕様しか認定が無い（トリプルのテラス引違い・オペレーターのすべり出し・上げ下げ・採風ドアは無い）",
+"そのサイズとガラスに認定が無いとき（fire_equipment の certification が空）は、その組み合わせは防火設備として使えない",
+"認定番号はメーカーの一覧（更新日 2026/10/1）の値。確認申請の前に最新の一覧・認定書で照合する"
+],
+"frames": {
+"複層ガラス（アルゴンガス入り）": [
+{
+"glass": "網6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.03,
+"U_by_accessory": {
+"付属部材無し": 2.03,
+"シャッター・雨戸付": 1.86,
+"風除室あり": 1.69,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.03,
+"U_by_accessory": {
+"付属部材無し": 2.03,
+"シャッター・雨戸付": 1.86,
+"風除室あり": 1.69,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.11,
+"U_by_accessory": {
+"付属部材無し": 2.11,
+"シャッター・雨戸付": 1.93,
+"風除室あり": 1.75,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+15+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.11,
+"U_by_accessory": {
+"付属部材無し": 2.11,
+"シャッター・雨戸付": 1.93,
+"風除室あり": 1.75,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+}
+]
+},
+"products": [
+{
+"id": "lixil-twf-saifu-door-zairai-standard-05718",
+"label": "TW防火戸 採風勝手口ドア 採風勝手口ドア 05718",
+"product": "LIXIL TW防火戸 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 05718",
+"use": "採風勝手口ドア",
+"nominal": "05718",
+"panels": 2,
+"W": 640,
+"H": 1830,
+"w": 570,
+"h": 1800,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "TW防火戸 05718",
+"schedule_kind": "扉",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 1.026,
+"ratio": 1.0,
+"basis": "内法寸法 570×1800 mm × 開き戸 1（表の両開きに準じる。片開きは表に無い）（1）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-saifu-door-zairai-standard-05720",
+"label": "TW防火戸 採風勝手口ドア 採風勝手口ドア 05720",
+"product": "LIXIL TW防火戸 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 05720",
+"use": "採風勝手口ドア",
+"nominal": "05720",
+"panels": 2,
+"W": 640,
+"H": 2030,
+"w": 570,
+"h": 2000,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "TW防火戸 05720",
+"schedule_kind": "扉",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 1.14,
+"ratio": 1.0,
+"basis": "内法寸法 570×2000 mm × 開き戸 1（表の両開きに準じる。片開きは表に無い）（1）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-saifu-door-zairai-standard-05722",
+"label": "TW防火戸 採風勝手口ドア 採風勝手口ドア 05722",
+"product": "LIXIL TW防火戸 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 05722",
+"use": "採風勝手口ドア",
+"nominal": "05722",
+"panels": 2,
+"W": 640,
+"H": 2230,
+"w": 570,
+"h": 2200,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "TW防火戸 05722",
+"schedule_kind": "扉",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 1.254,
+"ratio": 1.0,
+"basis": "内法寸法 570×2200 mm × 開き戸 1（表の両開きに準じる。片開きは表に無い）（1）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-saifu-door-zairai-standard-06618",
+"label": "TW防火戸 採風勝手口ドア 採風勝手口ドア 06618",
+"product": "LIXIL TW防火戸 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 06618",
+"use": "採風勝手口ドア",
+"nominal": "06618",
+"panels": 2,
+"W": 730,
+"H": 1830,
+"w": 660,
+"h": 1800,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "TW防火戸 06618",
+"schedule_kind": "扉",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 1.188,
+"ratio": 1.0,
+"basis": "内法寸法 660×1800 mm × 開き戸 1（表の両開きに準じる。片開きは表に無い）（1）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-saifu-door-zairai-standard-06620",
+"label": "TW防火戸 採風勝手口ドア 採風勝手口ドア 06620",
+"product": "LIXIL TW防火戸 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 06620",
+"use": "採風勝手口ドア",
+"nominal": "06620",
+"panels": 2,
+"W": 730,
+"H": 2030,
+"w": 660,
+"h": 2000,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "TW防火戸 06620",
+"schedule_kind": "扉",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 1.32,
+"ratio": 1.0,
+"basis": "内法寸法 660×2000 mm × 開き戸 1（表の両開きに準じる。片開きは表に無い）（1）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-saifu-door-zairai-standard-06622",
+"label": "TW防火戸 採風勝手口ドア 採風勝手口ドア 06622",
+"product": "LIXIL TW防火戸 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 06622",
+"use": "採風勝手口ドア",
+"nominal": "06622",
+"panels": 2,
+"W": 730,
+"H": 2230,
+"w": 660,
+"h": 2200,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "TW防火戸 06622",
+"schedule_kind": "扉",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 1.452,
+"ratio": 1.0,
+"basis": "内法寸法 660×2200 mm × 開き戸 1（表の両開きに準じる。片開きは表に無い）（1）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-saifu-door-zairai-standard-07118",
+"label": "TW防火戸 採風勝手口ドア 採風勝手口ドア 07118",
+"product": "LIXIL TW防火戸 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 07118",
+"use": "採風勝手口ドア",
+"nominal": "07118",
+"panels": 2,
+"W": 780,
+"H": 1830,
+"w": 710,
+"h": 1800,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "TW防火戸 07118",
+"schedule_kind": "扉",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 1.278,
+"ratio": 1.0,
+"basis": "内法寸法 710×1800 mm × 開き戸 1（表の両開きに準じる。片開きは表に無い）（1）",
+"note": 2,
+"source": 3
+}
+},
+{
+"id": "lixil-twf-saifu-door-zairai-standard-07120",
+"label": "TW防火戸 採風勝手口ドア 採風勝手口ドア 07120",
+"product": "LIXIL TW防火戸 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 07120",
+"use": "採風勝手口ドア",
+"nominal": "07120",
+"panels": 2,
+"W": 780,
+"H": 2030,
+"w": 710,
+"h": 2000,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "TW防火戸 07120",
+"schedule_kind": "扉",
+"spec": "TW防火戸（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 1.42,
+"ratio": 1.0,
+"basis": "内法寸法 710×2000 mm × 開き戸 1（表の両開きに準じる。片開きは表に無い）（1）",
+"note": 2,
+"source": 3
+}
+}
+],
+"fire_specs": [
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL TW防火戸）",
+"certification": "EB-1947-2",
+"source": 1,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "G",
+"室内": "Low-E 5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製片開き戸（上げ下げ窓付）"
+}
+],
+"documents": [
+"LIXIL RWG233（TW防火戸 複層ガラス（アルゴンガス入り）、採風勝手口ドア）",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 3 頁、認定書 sources/lixil/firedoor/certs/EB1947-2.pdf",
+"参考値。換気に有効な面積の数え方は審査機関の判断で変わることがある（すべり出し窓・片開き戸の扱いなど）",
+"第一法規「建築法規」p.207 図表1（sources/law/daiichihoki_065706_seigo2.pdf）、鳥取県「採光計算や壁量計算等の解説」p.56（sources/law/tottori_saikou_kanki_51-68.pdf）"
+]
+}

@@ -1,0 +1,2104 @@
+{
+"schema": "sbr-sash/1",
+"family": "fgh-vertical-casement-zairai",
+"maker": "LIXIL",
+"series": "防火戸FG-H",
+"kind": "縦すべり出し窓（オペレーター）T",
+"construction": "在来",
+"mounting": "半外付（ねじ付アングル）",
+"from": {
+"library": "wood-sash-library",
+"commit": "7e35cce",
+"export": "export/sketchbrep/fgh-vertical-casement-zairai.json",
+"catalog": "catalog/lixil/fgh-vertical-casement-zairai.json"
+},
+"notes": [
+"SketchBRep の開口寸法に、枠外形 W×H と内法基準寸法 w×h のどちらを入れるか（半外付は枠が壁の外に出る）",
+"ガラスの種類（網入り／安全合わせ／耐熱強化）で大臣認定番号が変わる。選んだガラスの fire_equipment を set_opening_fire_equipment（docs/335）の spec・certification・source に入れる。ガラスを選ぶまで 建具表の防火設備は空",
+"そのサイズとガラスに認定が無いとき（fire_equipment の certification が空）は、その組み合わせは防火設備として使えない",
+"認定番号はメーカーの一覧（更新日 2026/10/1）の値。確認申請の前に最新の一覧・認定書で照合する"
+],
+"frames": {
+"網入り": [
+{
+"glass": "網6.8+12+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+11+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+10+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+12+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+11+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+10+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+12+3",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+11+4",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+10+5",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.37,
+"U_by_accessory": {
+"付属部材無し": 2.37,
+"シャッター・雨戸付": 2.15,
+"和障子付": 2.02,
+"風除室あり": 1.92,
+"ガラス中央部の熱貫流率（以下）": 1.8
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+12+3",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+11+4",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+10+5",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.37,
+"U_by_accessory": {
+"付属部材無し": 2.37,
+"シャッター・雨戸付": 2.15,
+"和障子付": 2.02,
+"風除室あり": 1.92,
+"ガラス中央部の熱貫流率（以下）": 1.8
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+12+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+11+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+10+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+12+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+11+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+10+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+12+3",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+11+4",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+10+5",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.37,
+"U_by_accessory": {
+"付属部材無し": 2.37,
+"シャッター・雨戸付": 2.15,
+"和障子付": 2.02,
+"風除室あり": 1.92,
+"ガラス中央部の熱貫流率（以下）": 1.8
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+12+3",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+11+4",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.05,
+"U_by_accessory": {
+"付属部材無し": 2.05,
+"シャッター・雨戸付": 1.88,
+"和障子付": 1.78,
+"風除室あり": 1.71,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+10+5",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.37,
+"U_by_accessory": {
+"付属部材無し": 2.37,
+"シャッター・雨戸付": 2.15,
+"和障子付": 2.02,
+"風除室あり": 1.92,
+"ガラス中央部の熱貫流率（以下）": 1.8
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+}
+],
+"安全合わせ": [
+{
+"glass": "網6.8+8+(3+3)",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.33,
+"U_by_accessory": {
+"付属部材無し": 2.33,
+"シャッター・雨戸付": 2.11,
+"和障子付": 1.99,
+"風除室あり": 1.89,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+8+(3+3)",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.33,
+"U_by_accessory": {
+"付属部材無し": 2.33,
+"シャッター・雨戸付": 2.11,
+"和障子付": 1.99,
+"風除室あり": 1.89,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+8+(3+3)",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.83,
+"U_by_accessory": {
+"付属部材無し": 2.83,
+"シャッター・雨戸付": 2.52,
+"和障子付": 2.36,
+"風除室あり": 2.21,
+"ガラス中央部の熱貫流率（以下）": 2.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+8+(3+3)",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "型（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.83,
+"U_by_accessory": {
+"付属部材無し": 2.83,
+"シャッター・雨戸付": 2.52,
+"和障子付": 2.36,
+"風除室あり": 2.21,
+"ガラス中央部の熱貫流率（以下）": 2.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+8+(3+3)",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.33,
+"U_by_accessory": {
+"付属部材無し": 2.33,
+"シャッター・雨戸付": 2.11,
+"和障子付": 1.99,
+"風除室あり": 1.89,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.41,
+"eta_lattice": null,
+"eta_glass": 0.51,
+"doc": 1
+},
+{
+"glass": "網型6.8+8+(3+3)",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.33,
+"U_by_accessory": {
+"付属部材無し": 2.33,
+"シャッター・雨戸付": 2.11,
+"和障子付": 1.99,
+"風除室あり": 1.89,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.41,
+"eta_lattice": null,
+"eta_glass": 0.51,
+"doc": 1
+},
+{
+"glass": "網6.8+8+(3+3)",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.83,
+"U_by_accessory": {
+"付属部材無し": 2.83,
+"シャッター・雨戸付": 2.52,
+"和障子付": 2.36,
+"風除室あり": 2.21,
+"ガラス中央部の熱貫流率（以下）": 2.1
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+8+(3+3)",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "型（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.83,
+"U_by_accessory": {
+"付属部材無し": 2.83,
+"シャッター・雨戸付": 2.52,
+"和障子付": 2.36,
+"風除室あり": 2.21,
+"ガラス中央部の熱貫流率（以下）": 2.1
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+}
+],
+"耐熱強化": [
+{
+"glass": "耐熱5+14+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.8,
+"U_by_accessory": {
+"付属部材無し": 1.8,
+"シャッター・雨戸付": 1.67,
+"和障子付": 1.58,
+"風除室あり": 1.53,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 2
+},
+{
+"glass": "耐熱5+13+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.8,
+"U_by_accessory": {
+"付属部材無し": 1.8,
+"シャッター・雨戸付": 1.67,
+"和障子付": 1.58,
+"風除室あり": 1.53,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 2
+},
+{
+"glass": "耐熱5+12+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.91,
+"U_by_accessory": {
+"付属部材無し": 1.91,
+"シャッター・雨戸付": 1.76,
+"和障子付": 1.67,
+"風除室あり": 1.61,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 2
+},
+{
+"glass": "耐熱5+14+3",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 2.1,
+"U_by_accessory": {
+"付属部材無し": 2.1,
+"シャッター・雨戸付": 1.92,
+"和障子付": 1.82,
+"風除室あり": 1.74,
+"ガラス中央部の熱貫流率（以下）": 1.5
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 2
+},
+{
+"glass": "耐熱5+13+4",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 2.1,
+"U_by_accessory": {
+"付属部材無し": 2.1,
+"シャッター・雨戸付": 1.92,
+"和障子付": 1.82,
+"風除室あり": 1.74,
+"ガラス中央部の熱貫流率（以下）": 1.5
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 2
+},
+{
+"glass": "耐熱5+12+5",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 2.23,
+"U_by_accessory": {
+"付属部材無し": 2.23,
+"シャッター・雨戸付": 2.03,
+"和障子付": 1.92,
+"風除室あり": 1.83,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 2
+},
+{
+"glass": "耐熱5+14+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.8,
+"U_by_accessory": {
+"付属部材無し": 1.8,
+"シャッター・雨戸付": 1.67,
+"和障子付": 1.58,
+"風除室あり": 1.53,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.46,
+"eta_lattice": null,
+"eta_glass": 0.57,
+"doc": 2
+},
+{
+"glass": "耐熱5+13+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.91,
+"U_by_accessory": {
+"付属部材無し": 1.91,
+"シャッター・雨戸付": 1.76,
+"和障子付": 1.67,
+"風除室あり": 1.61,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.46,
+"eta_lattice": null,
+"eta_glass": 0.57,
+"doc": 2
+},
+{
+"glass": "耐熱5+12+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.91,
+"U_by_accessory": {
+"付属部材無し": 1.91,
+"シャッター・雨戸付": 1.76,
+"和障子付": 1.67,
+"風除室あり": 1.61,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.46,
+"eta_lattice": null,
+"eta_glass": 0.57,
+"doc": 2
+},
+{
+"glass": "耐熱5+14+3",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 2.1,
+"U_by_accessory": {
+"付属部材無し": 2.1,
+"シャッター・雨戸付": 1.92,
+"和障子付": 1.82,
+"風除室あり": 1.74,
+"ガラス中央部の熱貫流率（以下）": 1.5
+},
+"eta": 0.46,
+"eta_lattice": null,
+"eta_glass": 0.57,
+"doc": 2
+},
+{
+"glass": "耐熱5+13+4",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 2.23,
+"U_by_accessory": {
+"付属部材無し": 2.23,
+"シャッター・雨戸付": 2.03,
+"和障子付": 1.92,
+"風除室あり": 1.83,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.46,
+"eta_lattice": null,
+"eta_glass": 0.57,
+"doc": 2
+},
+{
+"glass": "耐熱5+12+5",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 2.23,
+"U_by_accessory": {
+"付属部材無し": 2.23,
+"シャッター・雨戸付": 2.03,
+"和障子付": 1.92,
+"風除室あり": 1.83,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.46,
+"eta_lattice": null,
+"eta_glass": 0.57,
+"doc": 2
+}
+]
+},
+"products": [
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02109",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02109",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02109",
+"use": "オペレーター",
+"nominal": "02109",
+"panels": 2,
+"W": 250,
+"H": 970,
+"w": 210,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02109",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.162,
+"ratio": 1.0,
+"basis": "内法寸法 180×900 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02111",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02111",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02111",
+"use": "オペレーター",
+"nominal": "02111",
+"panels": 2,
+"W": 250,
+"H": 1170,
+"w": 210,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02111",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.198,
+"ratio": 1.0,
+"basis": "内法寸法 180×1100 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02113",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02113",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02113",
+"use": "オペレーター",
+"nominal": "02113",
+"panels": 2,
+"W": 250,
+"H": 1370,
+"w": 210,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02113",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.234,
+"ratio": 1.0,
+"basis": "内法寸法 180×1300 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02115",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02115",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02115",
+"use": "オペレーター",
+"nominal": "02115",
+"panels": 2,
+"W": 250,
+"H": 1570,
+"w": 210,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02115",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 3
+},
+"not_certified": [
+"耐熱強化"
+],
+"ventilation": {
+"m2": 0.27,
+"ratio": 1.0,
+"basis": "内法寸法 180×1500 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02118",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02118",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02118",
+"use": "オペレーター",
+"nominal": "02118",
+"panels": 2,
+"W": 250,
+"H": 1870,
+"w": 210,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02118",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 4,
+"安全合わせ": 5,
+"耐熱強化": 3
+},
+"not_certified": [
+"安全合わせ",
+"耐熱強化"
+],
+"ventilation": {
+"m2": 0.324,
+"ratio": 1.0,
+"basis": "内法寸法 180×1800 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02120",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02120",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02120",
+"use": "オペレーター",
+"nominal": "02120",
+"panels": 2,
+"W": 250,
+"H": 2070,
+"w": 210,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02120",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 4,
+"安全合わせ": 5,
+"耐熱強化": 3
+},
+"not_certified": [
+"安全合わせ",
+"耐熱強化"
+],
+"ventilation": {
+"m2": 0.36,
+"ratio": 1.0,
+"basis": "内法寸法 180×2000 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02122",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02122",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02122",
+"use": "オペレーター",
+"nominal": "02122",
+"panels": 2,
+"W": 250,
+"H": 2270,
+"w": 210,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02122",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 4,
+"安全合わせ": 5,
+"耐熱強化": 3
+},
+"not_certified": [
+"安全合わせ",
+"耐熱強化"
+],
+"ventilation": {
+"m2": 0.396,
+"ratio": 1.0,
+"basis": "内法寸法 180×2200 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02309",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02309",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02309",
+"use": "オペレーター",
+"nominal": "02309",
+"panels": 2,
+"W": 275,
+"H": 970,
+"w": 235,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02309",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.184,
+"ratio": 1.0,
+"basis": "内法寸法 205×900 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02311",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02311",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02311",
+"use": "オペレーター",
+"nominal": "02311",
+"panels": 2,
+"W": 275,
+"H": 1170,
+"w": 235,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02311",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.226,
+"ratio": 1.0,
+"basis": "内法寸法 205×1100 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02313",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02313",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02313",
+"use": "オペレーター",
+"nominal": "02313",
+"panels": 2,
+"W": 275,
+"H": 1370,
+"w": 235,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02313",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.267,
+"ratio": 1.0,
+"basis": "内法寸法 205×1300 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02607",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02607",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02607",
+"use": "オペレーター",
+"nominal": "02607",
+"panels": 2,
+"W": 300,
+"H": 770,
+"w": 260,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02607",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.161,
+"ratio": 1.0,
+"basis": "内法寸法 230×700 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02609",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02609",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02609",
+"use": "オペレーター",
+"nominal": "02609",
+"panels": 2,
+"W": 300,
+"H": 970,
+"w": 260,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02609",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.207,
+"ratio": 1.0,
+"basis": "内法寸法 230×900 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02611",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02611",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02611",
+"use": "オペレーター",
+"nominal": "02611",
+"panels": 2,
+"W": 300,
+"H": 1170,
+"w": 260,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02611",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.253,
+"ratio": 1.0,
+"basis": "内法寸法 230×1100 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02613",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02613",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02613",
+"use": "オペレーター",
+"nominal": "02613",
+"panels": 2,
+"W": 300,
+"H": 1370,
+"w": 260,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02613",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.299,
+"ratio": 1.0,
+"basis": "内法寸法 230×1300 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02615",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02615",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02615",
+"use": "オペレーター",
+"nominal": "02615",
+"panels": 2,
+"W": 300,
+"H": 1570,
+"w": 260,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02615",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 3
+},
+"not_certified": [
+"耐熱強化"
+],
+"ventilation": {
+"m2": 0.345,
+"ratio": 1.0,
+"basis": "内法寸法 230×1500 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02618",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02618",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02618",
+"use": "オペレーター",
+"nominal": "02618",
+"panels": 2,
+"W": 300,
+"H": 1870,
+"w": 260,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02618",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 4,
+"安全合わせ": 5,
+"耐熱強化": 3
+},
+"not_certified": [
+"安全合わせ",
+"耐熱強化"
+],
+"ventilation": {
+"m2": 0.414,
+"ratio": 1.0,
+"basis": "内法寸法 230×1800 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02620",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02620",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02620",
+"use": "オペレーター",
+"nominal": "02620",
+"panels": 2,
+"W": 300,
+"H": 2070,
+"w": 260,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02620",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 4,
+"安全合わせ": 5,
+"耐熱強化": 3
+},
+"not_certified": [
+"安全合わせ",
+"耐熱強化"
+],
+"ventilation": {
+"m2": 0.46,
+"ratio": 1.0,
+"basis": "内法寸法 230×2000 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-02622",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 02622",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 02622",
+"use": "オペレーター",
+"nominal": "02622",
+"panels": 2,
+"W": 300,
+"H": 2270,
+"w": 260,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 02622",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 4,
+"安全合わせ": 5,
+"耐熱強化": 3
+},
+"not_certified": [
+"安全合わせ",
+"耐熱強化"
+],
+"ventilation": {
+"m2": 0.506,
+"ratio": 1.0,
+"basis": "内法寸法 230×2200 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-03109",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 03109",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 03109",
+"use": "オペレーター",
+"nominal": "03109",
+"panels": 2,
+"W": 350,
+"H": 970,
+"w": 310,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 03109",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.252,
+"ratio": 1.0,
+"basis": "内法寸法 280×900 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-03111",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 03111",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 03111",
+"use": "オペレーター",
+"nominal": "03111",
+"panels": 2,
+"W": 350,
+"H": 1170,
+"w": 310,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 03111",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.308,
+"ratio": 1.0,
+"basis": "内法寸法 280×1100 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-03113",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 03113",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 03113",
+"use": "オペレーター",
+"nominal": "03113",
+"panels": 2,
+"W": 350,
+"H": 1370,
+"w": 310,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 03113",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.364,
+"ratio": 1.0,
+"basis": "内法寸法 280×1300 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-03115",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 03115",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 03115",
+"use": "オペレーター",
+"nominal": "03115",
+"panels": 2,
+"W": 350,
+"H": 1570,
+"w": 310,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 03115",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 3
+},
+"not_certified": [
+"耐熱強化"
+],
+"ventilation": {
+"m2": 0.42,
+"ratio": 1.0,
+"basis": "内法寸法 280×1500 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-03118",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 03118",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 03118",
+"use": "オペレーター",
+"nominal": "03118",
+"panels": 2,
+"W": 350,
+"H": 1870,
+"w": 310,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 03118",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 4,
+"安全合わせ": 5,
+"耐熱強化": 3
+},
+"not_certified": [
+"安全合わせ",
+"耐熱強化"
+],
+"ventilation": {
+"m2": 0.504,
+"ratio": 1.0,
+"basis": "内法寸法 280×1800 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-03120",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 03120",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 03120",
+"use": "オペレーター",
+"nominal": "03120",
+"panels": 2,
+"W": 350,
+"H": 2070,
+"w": 310,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 03120",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 4,
+"安全合わせ": 5,
+"耐熱強化": 3
+},
+"not_certified": [
+"安全合わせ",
+"耐熱強化"
+],
+"ventilation": {
+"m2": 0.56,
+"ratio": 1.0,
+"basis": "内法寸法 280×2000 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-03122",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 03122",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 03122",
+"use": "オペレーター",
+"nominal": "03122",
+"panels": 2,
+"W": 350,
+"H": 2270,
+"w": 310,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 03122",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 4,
+"安全合わせ": 5,
+"耐熱強化": 3
+},
+"not_certified": [
+"安全合わせ",
+"耐熱強化"
+],
+"ventilation": {
+"m2": 0.616,
+"ratio": 1.0,
+"basis": "内法寸法 280×2200 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-03607",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 03607",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 03607",
+"use": "オペレーター",
+"nominal": "03607",
+"panels": 2,
+"W": 405,
+"H": 770,
+"w": 365,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 03607",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.234,
+"ratio": 1.0,
+"basis": "内法寸法 335×700 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-03609",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 03609",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 03609",
+"use": "オペレーター",
+"nominal": "03609",
+"panels": 2,
+"W": 405,
+"H": 970,
+"w": 365,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 03609",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.301,
+"ratio": 1.0,
+"basis": "内法寸法 335×900 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-03611",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 03611",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 03611",
+"use": "オペレーター",
+"nominal": "03611",
+"panels": 2,
+"W": 405,
+"H": 1170,
+"w": 365,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 03611",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.368,
+"ratio": 1.0,
+"basis": "内法寸法 335×1100 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-03613",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 03613",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 03613",
+"use": "オペレーター",
+"nominal": "03613",
+"panels": 2,
+"W": 405,
+"H": 1370,
+"w": 365,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 03613",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.435,
+"ratio": 1.0,
+"basis": "内法寸法 335×1300 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-06007",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 06007",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 06007",
+"use": "オペレーター",
+"nominal": "06007",
+"panels": 2,
+"W": 640,
+"H": 770,
+"w": 600,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 06007",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.399,
+"ratio": 1.0,
+"basis": "内法寸法 570×700 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-06009",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 06009",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 06009",
+"use": "オペレーター",
+"nominal": "06009",
+"panels": 2,
+"W": 640,
+"H": 970,
+"w": 600,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 06009",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.513,
+"ratio": 1.0,
+"basis": "内法寸法 570×900 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-06011",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 06011",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 06011",
+"use": "オペレーター",
+"nominal": "06011",
+"panels": 2,
+"W": 640,
+"H": 1170,
+"w": 600,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 06011",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.627,
+"ratio": 1.0,
+"basis": "内法寸法 570×1100 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+},
+{
+"id": "lixil-fgh-vertical-casement-zairai-operator-06013",
+"label": "防火戸FG-H 縦すべり出し窓（オペレーター）T オペレーター 06013",
+"product": "LIXIL 防火戸FG-H 縦すべり出し窓（オペレーター）T（在来・半外付）オペレーター 06013",
+"use": "オペレーター",
+"nominal": "06013",
+"panels": 2,
+"W": 640,
+"H": 1370,
+"w": 600,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "縦すべり出し"
+},
+"product_no": "防火戸FG-H 06013",
+"schedule_kind": "窓",
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.741,
+"ratio": 1.0,
+"basis": "内法寸法 570×1300 mm × すべり出し窓を回転窓として：開口寸法の図 H693A27203A_CADDS の開き角度（85° の小さい方） 85° ≥ 45° なので全面積（1）",
+"note": 6,
+"source": 7
+}
+}
+],
+"fire_specs": [
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-3230-1",
+"source": 3,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "A､G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製たてすべり出し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り・安全合わせ複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-3231-1",
+"source": 4,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "A､G",
+"室内": "Low-E 3・30mil・FL3"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製たてすべり出し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋耐熱強化複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-3232-1",
+"source": 5,
+"glass": {
+"室外": "耐熱強化5(透明)",
+"中空層": "A､G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製たてすべり出し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋耐熱強化複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "",
+"source": -1,
+"glass": {},
+"name": ""
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-3233-1",
+"source": 8,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "A､G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製たてすべり出し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り・安全合わせ複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "",
+"source": -1,
+"glass": {},
+"name": ""
+}
+],
+"documents": [
+"LIXIL RWG205（防火戸FG-H ※網入り複層ガラス、縦すべり出し窓（オペレーター）T、T/F、TF（FIX部 外押縁タイプ）、横すべり出し窓（オペレーター）、段窓排気ファン付横すべり出し窓、高所用横すべり出し窓）",
+"LIXIL RWG206（防火戸FG-H ※安全合わせ複層ガラス、縦すべり出し窓（オペレーター）、横すべり出し窓（オペレーター））",
+"LIXIL RWG207（防火戸FG-H ※耐熱強化透明複層ガラス、縦すべり出し窓（オペレーター）、横すべり出し窓（オペレーター）、縦すべり出し窓（オペレーター）TF（FIX部 内押縁タイプ）、高所用横すべり出し窓）",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 7 頁、認定書 sources/lixil/firedoor/certs/EB3230-1.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 7 頁、認定書 sources/lixil/firedoor/certs/EB3231-1.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 7 頁、認定書 sources/lixil/firedoor/certs/EB3232-1.pdf",
+"参考値。換気に有効な面積の数え方は審査機関の判断で変わることがある（すべり出し窓・片開き戸の扱いなど）",
+"第一法規「建築法規」p.207 図表1（sources/law/daiichihoki_065706_seigo2.pdf）、鳥取県「採光計算や壁量計算等の解説」p.56（sources/law/tottori_saikou_kanki_51-68.pdf）",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 7 頁、認定書 sources/lixil/firedoor/certs/EB3233-1.pdf"
+]
+}

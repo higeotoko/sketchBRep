@@ -1362,6 +1362,9 @@ void MainWindow::buildUi() {
   connect(panel_, &PropertiesPanel::openingPerformanceRequested, this, [this](const doc::ObjectId& id, int index) {
     QTimer::singleShot(0, this, [this, id, index] { showOpeningPerformanceDialog(id, index); });
   });
+  connect(panel_, &PropertiesPanel::openingSashRequested, this, [this](const doc::ObjectId& id, int index) {
+    QTimer::singleShot(0, this, [this, id, index] { showSashDialog(id, index); });  // docs/lanes/sash.md
+  });
   connect(panel_, &PropertiesPanel::openingFireRequested, this, [this](const doc::ObjectId& id, int index) {
     QTimer::singleShot(0, this, [this, id, index] { showOpeningFireDialog(id, index); });  // docs/367
   });
@@ -2583,6 +2586,20 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
                                "壁をクリックして配置し、開き方のある扉はマウスを動かしてもう一度クリック"));
     fittingKind->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     bar->addWidget(fittingKind);
+    // docs/lanes/sash.md: a catalog product for the openings to come, the usual ones first; a click on a wall then puts
+    // the opening at the product's size with the product on it (one undo step).
+    auto* sashButton = new QToolButton(bar);
+    sashButton->setObjectName(QStringLiteral("architectureSash"));
+    sashButton->setText(tr("サッシ製品"));
+    sashButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    sashButton->setPopupMode(QToolButton::InstantPopup);
+    sashButton->setToolTip(tr("サッシの製品を選んで置きます：よく使う製品から、またはカタログから。壁をクリックすると、"
+                              "製品の大きさで開口をあけ、品番・U 値・η・換気・防火設備まで入ります"));
+    auto* sashMenu = new QMenu(sashButton);
+    sashMenu->setObjectName(QStringLiteral("architectureSashMenu"));
+    sashButton->setMenu(sashMenu);
+    connect(sashMenu, &QMenu::aboutToShow, this, [this, sashMenu] { fillSashMenu(sashMenu); });
+    bar->addWidget(sashButton);
     auto applyType = [this](const std::string& name) {
       const auto registered = modeler_.fittingTypes();
       const auto type = registered.find(name);
@@ -2590,6 +2607,8 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
       auto fitting = nlohmann::json::parse(type->second);
       fitting["type_name"] = name;
       OpeningTool::Settings s = openingTool_->settings();
+      s.sash.clear();  // docs/lanes/sash.md: a type, not a product
+      s.sashLabel.clear();
       s.fitting = fitting.dump();
       if (const auto size = modeler_.fittingOpeningSize(name)) {
         s.width = size->width;
@@ -2629,6 +2648,8 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
       if (index < 1 || index > static_cast<int>(std::size(presets))) return;
       const Preset& p = presets[index - 1];
       OpeningTool::Settings s = openingTool_->settings();
+      s.sash.clear();  // docs/lanes/sash.md: a kind and size, not a product
+      s.sashLabel.clear();
       s.width = p.width;
       s.height = p.height;
       s.sill = p.sill;
@@ -2640,6 +2661,9 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     // The fitting types registered in the model (docs/171), from the opening button's menu: the
     // kind and sizes, at the opening tool's size.
     if (auto* opening = findChild<QToolButton*>(QStringLiteral("architectureOpening")); opening && opening->menu()) {
+      QMenu* products = opening->menu()->addMenu(tr("サッシ製品"));  // docs/lanes/sash.md
+      products->setObjectName(QStringLiteral("architectureOpeningSash"));
+      connect(products, &QMenu::aboutToShow, this, [this, products] { fillSashMenu(products); });
       QMenu* types = opening->menu()->addMenu(tr("登録した建具の型"));
       types->setObjectName(QStringLiteral("architectureOpeningTypes"));
       connect(types, &QMenu::aboutToShow, this, [this, types, applyType] {
@@ -3148,6 +3172,7 @@ void MainWindow::buildAiBridge() {
         {"site_road", [this] { showSiteRoadDialog(); }},
         {"site_drainage", [this] { showSiteDrainageDialog(); }},
         {"site_height_conditions", [this] { showSiteHeightConditionsDialog(); }},
+        {"sash", [this, a] { showSashDialog(a.value("host", std::string()), a.value("index", 1)); }},  // docs/lanes/sash.md
         {"site_ordinance", [this, a] { showSiteOrdinanceDialog(QString::fromStdString(a.value("part", std::string()))); }},
         {"road_zones", [this] { showRoadZonesDialog(); }},          // docs/lanes/height2.md
         {"shadow_conditions", [this] { showShadowConditionsDialog(); }},  // docs/lanes/height2.md
@@ -5300,6 +5325,27 @@ void MainWindow::showOpeningSettingsDialog() {
   kind->setToolTip(tr("あける開口の建具。平面（切断）と平面図に記号が出ます。外＝クリックした面の側。"
                       "あけた後はプロパティパネルの「開口 n」でも変えられます"));
   form->addRow(tr("建具"), kind);
+  {  // docs/lanes/sash.md: the size from a catalog product (the usual ones first)
+    auto* row = new QHBoxLayout;
+    auto* product = new QLabel(current.sash.empty()
+                                   ? tr("（なし：幅・高さだけの開口）")
+                                   : tr("製品「%1」（幅・高さ・建具を変えると製品は外れます）").arg(QString::fromStdString(current.sashLabel)),
+                               &dialog);
+    product->setWordWrap(true);
+    auto* fromProduct = new QToolButton(&dialog);
+    fromProduct->setObjectName(QStringLiteral("openingToolFromProduct"));
+    fromProduct->setText(tr("製品から..."));
+    fromProduct->setPopupMode(QToolButton::InstantPopup);
+    fromProduct->setToolTip(tr("よく使う製品・カタログから選ぶと、その大きさと品番・性能・防火設備で開口を置きます"));
+    auto* menu = new QMenu(fromProduct);
+    fromProduct->setMenu(menu);
+    connect(menu, &QMenu::aboutToShow, &dialog, [this, menu] { fillSashMenu(menu); });
+    // A product chosen here is the tool's setting already: the dialog closes without overwriting it.
+    connect(menu, &QMenu::triggered, &dialog, [&dialog] { QTimer::singleShot(0, &dialog, [&dialog] { dialog.done(QDialog::Rejected + 2); }); });
+    row->addWidget(product, 1);
+    row->addWidget(fromProduct);
+    form->addRow(tr("製品"), row);
+  }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
   form->addRow(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -5314,6 +5360,12 @@ void MainWindow::showOpeningSettingsDialog() {
   }
   OpeningTool::Settings next{*w, *h, *s};
   next.fitting = kind->currentData().toString().toStdString();
+  // docs/lanes/sash.md: the product stays while its size and kind do (the sill is the person's).
+  if (!current.sash.empty() && std::abs(*w - current.width) < 0.5 && std::abs(*h - current.height) < 0.5 &&
+      next.fitting == current.fitting) {
+    next.sash = current.sash;
+    next.sashLabel = current.sashLabel;
+  }
   openingTool_->setSettings(next);
   setStatus(openingTool_->settingsText());
 }

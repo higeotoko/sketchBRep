@@ -1,0 +1,4125 @@
+{
+"schema": "sbr-sash/1",
+"family": "ewf-fix-zairai",
+"maker": "LIXIL",
+"series": "EW防火戸",
+"kind": "FIX窓 F",
+"construction": "在来",
+"mounting": "アングル付・アングル無",
+"from": {
+"library": "wood-sash-library",
+"commit": "7e35cce",
+"export": "export/sketchbrep/ewf-fix-zairai.json",
+"catalog": "catalog/lixil/ewf-fix-zairai.json"
+},
+"notes": [
+"SketchBRep の開口寸法に、枠外形 W×H と内法基準寸法 w×h のどちらを入れるか（半外付は枠が壁の外に出る）",
+"ガラスの種類（網入り／安全合わせ／耐熱強化）で大臣認定番号が変わる。選んだガラスの fire_equipment を set_opening_fire_equipment（docs/335）の spec・certification・source に入れる。ガラスを選ぶまで 建具表の防火設備は空",
+"そのサイズとガラスに認定が無いとき（fire_equipment の certification が空）は、その組み合わせは防火設備として使えない",
+"認定番号はメーカーの一覧（更新日 2026/10/1）の値。確認申請の前に最新の一覧・認定書で照合する"
+],
+"frames": {
+"複層ガラス（アルゴンガス入り）・樹脂スペーサー": [
+{
+"glass": "網6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.26,
+"U_by_accessory": {
+"付属部材無し": 1.26,
+"シャッター・雨戸付": 1.19,
+"和障子付": 1.15,
+"風除室あり": 1.12,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.26,
+"U_by_accessory": {
+"付属部材無し": 1.26,
+"シャッター・雨戸付": 1.19,
+"和障子付": 1.15,
+"風除室あり": 1.12,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.3,
+"U_by_accessory": {
+"付属部材無し": 1.3,
+"シャッター・雨戸付": 1.23,
+"和障子付": 1.18,
+"風除室あり": 1.16,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.3,
+"U_by_accessory": {
+"付属部材無し": 1.3,
+"シャッター・雨戸付": 1.23,
+"和障子付": 1.18,
+"風除室あり": 1.16,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.3,
+"U_by_accessory": {
+"付属部材無し": 1.3,
+"シャッター・雨戸付": 1.23,
+"和障子付": 1.18,
+"風除室あり": 1.16,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 0
+},
+{
+"glass": "網型6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.3,
+"U_by_accessory": {
+"付属部材無し": 1.3,
+"シャッター・雨戸付": 1.23,
+"和障子付": 1.18,
+"風除室あり": 1.16,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 0
+}
+],
+"複層ガラス（アルゴンガス入り）・アルミスペーサー": [
+{
+"glass": "網6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.4,
+"U_by_accessory": {
+"付属部材無し": 1.4,
+"シャッター・雨戸付": 1.32,
+"和障子付": 1.26,
+"風除室あり": 1.23,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.4,
+"U_by_accessory": {
+"付属部材無し": 1.4,
+"シャッター・雨戸付": 1.32,
+"和障子付": 1.26,
+"風除室あり": 1.23,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.4,
+"U_by_accessory": {
+"付属部材無し": 1.4,
+"シャッター・雨戸付": 1.32,
+"和障子付": 1.26,
+"風除室あり": 1.23,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.4,
+"U_by_accessory": {
+"付属部材無し": 1.4,
+"シャッター・雨戸付": 1.32,
+"和障子付": 1.26,
+"風除室あり": 1.23,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.4,
+"U_by_accessory": {
+"付属部材無し": 1.4,
+"シャッター・雨戸付": 1.32,
+"和障子付": 1.26,
+"風除室あり": 1.23,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.4,
+"U_by_accessory": {
+"付属部材無し": 1.4,
+"シャッター・雨戸付": 1.32,
+"和障子付": 1.26,
+"風除室あり": 1.23,
+"ガラス中央部の熱貫流率（以下）": 1.1
+},
+"eta": 0.3,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.37,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 1
+},
+{
+"glass": "網6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 1
+},
+{
+"glass": "網6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 1
+},
+{
+"glass": "網型6.8+14+4",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 1
+},
+{
+"glass": "網型6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 1
+},
+{
+"glass": "網型6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E ブロンズ",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.46,
+"U_by_accessory": {
+"付属部材無し": 1.46,
+"シャッター・雨戸付": 1.37,
+"和障子付": 1.31,
+"風除室あり": 1.28,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.28,
+"eta_lattice": null,
+"eta_glass": 0.39,
+"doc": 1
+}
+]
+},
+"products": [
+{
+"id": "lixil-ewf-fix-zairai-f-021018",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 021018",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 021018",
+"use": "単窓 F 型・アングル付",
+"nominal": "021018",
+"panels": 2,
+"W": 250,
+"H": 250,
+"w": 210,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 021018",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-02105",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 02105",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 02105",
+"use": "単窓 F 型・アングル付",
+"nominal": "02105",
+"panels": 2,
+"W": 250,
+"H": 570,
+"w": 210,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02105",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-02107",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 02107",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 02107",
+"use": "単窓 F 型・アングル付",
+"nominal": "02107",
+"panels": 2,
+"W": 250,
+"H": 770,
+"w": 210,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02107",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-02109",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 02109",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 02109",
+"use": "単窓 F 型・アングル付",
+"nominal": "02109",
+"panels": 2,
+"W": 250,
+"H": 970,
+"w": 210,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02109",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-02111",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 02111",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 02111",
+"use": "単窓 F 型・アングル付",
+"nominal": "02111",
+"panels": 2,
+"W": 250,
+"H": 1170,
+"w": 210,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02111",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-02113",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 02113",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 02113",
+"use": "単窓 F 型・アングル付",
+"nominal": "02113",
+"panels": 2,
+"W": 250,
+"H": 1370,
+"w": 210,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02113",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-026023",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 026023",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 026023",
+"use": "単窓 F 型・アングル付",
+"nominal": "026023",
+"panels": 2,
+"W": 300,
+"H": 300,
+"w": 260,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 026023",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-02605",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 02605",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 02605",
+"use": "単窓 F 型・アングル付",
+"nominal": "02605",
+"panels": 2,
+"W": 300,
+"H": 570,
+"w": 260,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02605",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-02607",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 02607",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 02607",
+"use": "単窓 F 型・アングル付",
+"nominal": "02607",
+"panels": 2,
+"W": 300,
+"H": 770,
+"w": 260,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02607",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-02609",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 02609",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 02609",
+"use": "単窓 F 型・アングル付",
+"nominal": "02609",
+"panels": 2,
+"W": 300,
+"H": 970,
+"w": 260,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02609",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-02611",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 02611",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 02611",
+"use": "単窓 F 型・アングル付",
+"nominal": "02611",
+"panels": 2,
+"W": 300,
+"H": 1170,
+"w": 260,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02611",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-02613",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 02613",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 02613",
+"use": "単窓 F 型・アングル付",
+"nominal": "02613",
+"panels": 2,
+"W": 300,
+"H": 1370,
+"w": 260,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02613",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-03603",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 03603",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 03603",
+"use": "単窓 F 型・アングル付",
+"nominal": "03603",
+"panels": 2,
+"W": 400,
+"H": 370,
+"w": 360,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 03603",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-036033",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 036033",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 036033",
+"use": "単窓 F 型・アングル付",
+"nominal": "036033",
+"panels": 2,
+"W": 400,
+"H": 400,
+"w": 360,
+"h": 330,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 036033",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-036043",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 036043",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 036043",
+"use": "単窓 F 型・アングル付",
+"nominal": "036043",
+"panels": 2,
+"W": 400,
+"H": 500,
+"w": 360,
+"h": 430,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 036043",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-03605",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 03605",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 03605",
+"use": "単窓 F 型・アングル付",
+"nominal": "03605",
+"panels": 2,
+"W": 400,
+"H": 570,
+"w": 360,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 03605",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-03607",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 03607",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 03607",
+"use": "単窓 F 型・アングル付",
+"nominal": "03607",
+"panels": 2,
+"W": 400,
+"H": 770,
+"w": 360,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 03607",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-03609",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 03609",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 03609",
+"use": "単窓 F 型・アングル付",
+"nominal": "03609",
+"panels": 2,
+"W": 400,
+"H": 970,
+"w": 360,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 03609",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-03611",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 03611",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 03611",
+"use": "単窓 F 型・アングル付",
+"nominal": "03611",
+"panels": 2,
+"W": 400,
+"H": 1170,
+"w": 360,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 03611",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-03613",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 03613",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 03613",
+"use": "単窓 F 型・アングル付",
+"nominal": "03613",
+"panels": 2,
+"W": 400,
+"H": 1370,
+"w": 360,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 03613",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-04603",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 04603",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 04603",
+"use": "単窓 F 型・アングル付",
+"nominal": "04603",
+"panels": 2,
+"W": 500,
+"H": 370,
+"w": 460,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 04603",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-046033",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 046033",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 046033",
+"use": "単窓 F 型・アングル付",
+"nominal": "046033",
+"panels": 2,
+"W": 500,
+"H": 400,
+"w": 460,
+"h": 330,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 046033",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-046043",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 046043",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 046043",
+"use": "単窓 F 型・アングル付",
+"nominal": "046043",
+"panels": 2,
+"W": 500,
+"H": 500,
+"w": 460,
+"h": 430,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 046043",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-04605",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 04605",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 04605",
+"use": "単窓 F 型・アングル付",
+"nominal": "04605",
+"panels": 2,
+"W": 500,
+"H": 570,
+"w": 460,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 04605",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-04607",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 04607",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 04607",
+"use": "単窓 F 型・アングル付",
+"nominal": "04607",
+"panels": 2,
+"W": 500,
+"H": 770,
+"w": 460,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 04607",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-04609",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 04609",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 04609",
+"use": "単窓 F 型・アングル付",
+"nominal": "04609",
+"panels": 2,
+"W": 500,
+"H": 970,
+"w": 460,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 04609",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-04611",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 04611",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 04611",
+"use": "単窓 F 型・アングル付",
+"nominal": "04611",
+"panels": 2,
+"W": 500,
+"H": 1170,
+"w": 460,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 04611",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-04613",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 04613",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 04613",
+"use": "単窓 F 型・アングル付",
+"nominal": "04613",
+"panels": 2,
+"W": 500,
+"H": 1370,
+"w": 460,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 04613",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-060018",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 060018",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 060018",
+"use": "単窓 F 型・アングル付",
+"nominal": "060018",
+"panels": 2,
+"W": 640,
+"H": 250,
+"w": 600,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 060018",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-060023",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 060023",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 060023",
+"use": "単窓 F 型・アングル付",
+"nominal": "060023",
+"panels": 2,
+"W": 640,
+"H": 300,
+"w": 600,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 060023",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-06003",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 06003",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 06003",
+"use": "単窓 F 型・アングル付",
+"nominal": "06003",
+"panels": 2,
+"W": 640,
+"H": 370,
+"w": 600,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06003",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-060033",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 060033",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 060033",
+"use": "単窓 F 型・アングル付",
+"nominal": "060033",
+"panels": 2,
+"W": 640,
+"H": 400,
+"w": 600,
+"h": 330,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 060033",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-060043",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 060043",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 060043",
+"use": "単窓 F 型・アングル付",
+"nominal": "060043",
+"panels": 2,
+"W": 640,
+"H": 500,
+"w": 600,
+"h": 430,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 060043",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-06005",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 06005",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 06005",
+"use": "単窓 F 型・アングル付",
+"nominal": "06005",
+"panels": 2,
+"W": 640,
+"H": 570,
+"w": 600,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06005",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-06007",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 06007",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 06007",
+"use": "単窓 F 型・アングル付",
+"nominal": "06007",
+"panels": 2,
+"W": 640,
+"H": 770,
+"w": 600,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06007",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-06009",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 06009",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 06009",
+"use": "単窓 F 型・アングル付",
+"nominal": "06009",
+"panels": 2,
+"W": 640,
+"H": 970,
+"w": 600,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06009",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-06011",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 06011",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 06011",
+"use": "単窓 F 型・アングル付",
+"nominal": "06011",
+"panels": 2,
+"W": 640,
+"H": 1170,
+"w": 600,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06011",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-06013",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 06013",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 06013",
+"use": "単窓 F 型・アングル付",
+"nominal": "06013",
+"panels": 2,
+"W": 640,
+"H": 1370,
+"w": 600,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06013",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-069018",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 069018",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 069018",
+"use": "単窓 F 型・アングル付",
+"nominal": "069018",
+"panels": 2,
+"W": 730,
+"H": 250,
+"w": 690,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 069018",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-069023",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 069023",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 069023",
+"use": "単窓 F 型・アングル付",
+"nominal": "069023",
+"panels": 2,
+"W": 730,
+"H": 300,
+"w": 690,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 069023",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-06903",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 06903",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 06903",
+"use": "単窓 F 型・アングル付",
+"nominal": "06903",
+"panels": 2,
+"W": 730,
+"H": 370,
+"w": 690,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06903",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-069033",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 069033",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 069033",
+"use": "単窓 F 型・アングル付",
+"nominal": "069033",
+"panels": 2,
+"W": 730,
+"H": 400,
+"w": 690,
+"h": 330,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 069033",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-069043",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 069043",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 069043",
+"use": "単窓 F 型・アングル付",
+"nominal": "069043",
+"panels": 2,
+"W": 730,
+"H": 500,
+"w": 690,
+"h": 430,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 069043",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-06905",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 06905",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 06905",
+"use": "単窓 F 型・アングル付",
+"nominal": "06905",
+"panels": 2,
+"W": 730,
+"H": 570,
+"w": 690,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06905",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-06907",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 06907",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 06907",
+"use": "単窓 F 型・アングル付",
+"nominal": "06907",
+"panels": 2,
+"W": 730,
+"H": 770,
+"w": 690,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06907",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-06909",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 06909",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 06909",
+"use": "単窓 F 型・アングル付",
+"nominal": "06909",
+"panels": 2,
+"W": 730,
+"H": 970,
+"w": 690,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06909",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-06911",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 06911",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 06911",
+"use": "単窓 F 型・アングル付",
+"nominal": "06911",
+"panels": 2,
+"W": 730,
+"H": 1170,
+"w": 690,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06911",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-06913",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 06913",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 06913",
+"use": "単窓 F 型・アングル付",
+"nominal": "06913",
+"panels": 2,
+"W": 730,
+"H": 1370,
+"w": 690,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06913",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-074018",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 074018",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 074018",
+"use": "単窓 F 型・アングル付",
+"nominal": "074018",
+"panels": 2,
+"W": 780,
+"H": 250,
+"w": 740,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 074018",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-074023",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 074023",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 074023",
+"use": "単窓 F 型・アングル付",
+"nominal": "074023",
+"panels": 2,
+"W": 780,
+"H": 300,
+"w": 740,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 074023",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-07403",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 07403",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 07403",
+"use": "単窓 F 型・アングル付",
+"nominal": "07403",
+"panels": 2,
+"W": 780,
+"H": 370,
+"w": 740,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 07403",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-074033",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 074033",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 074033",
+"use": "単窓 F 型・アングル付",
+"nominal": "074033",
+"panels": 2,
+"W": 780,
+"H": 400,
+"w": 740,
+"h": 330,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 074033",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-074043",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 074043",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 074043",
+"use": "単窓 F 型・アングル付",
+"nominal": "074043",
+"panels": 2,
+"W": 780,
+"H": 500,
+"w": 740,
+"h": 430,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 074043",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-07405",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 07405",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 07405",
+"use": "単窓 F 型・アングル付",
+"nominal": "07405",
+"panels": 2,
+"W": 780,
+"H": 570,
+"w": 740,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 07405",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-07407",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 07407",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 07407",
+"use": "単窓 F 型・アングル付",
+"nominal": "07407",
+"panels": 2,
+"W": 780,
+"H": 770,
+"w": 740,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 07407",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-07409",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 07409",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 07409",
+"use": "単窓 F 型・アングル付",
+"nominal": "07409",
+"panels": 2,
+"W": 780,
+"H": 970,
+"w": 740,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 07409",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-07411",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 07411",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 07411",
+"use": "単窓 F 型・アングル付",
+"nominal": "07411",
+"panels": 2,
+"W": 780,
+"H": 1170,
+"w": 740,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 07411",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f-07413",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル付 07413",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル付 07413",
+"use": "単窓 F 型・アングル付",
+"nominal": "07413",
+"panels": 2,
+"W": 780,
+"H": 1370,
+"w": 740,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 07413",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-021018",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 021018",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 021018",
+"use": "単窓 F 型・アングル無",
+"nominal": "021018",
+"panels": 2,
+"W": 250,
+"H": 250,
+"w": 210,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 021018",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-02105",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 02105",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 02105",
+"use": "単窓 F 型・アングル無",
+"nominal": "02105",
+"panels": 2,
+"W": 250,
+"H": 570,
+"w": 210,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02105",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-02107",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 02107",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 02107",
+"use": "単窓 F 型・アングル無",
+"nominal": "02107",
+"panels": 2,
+"W": 250,
+"H": 770,
+"w": 210,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02107",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-02109",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 02109",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 02109",
+"use": "単窓 F 型・アングル無",
+"nominal": "02109",
+"panels": 2,
+"W": 250,
+"H": 970,
+"w": 210,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02109",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-02111",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 02111",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 02111",
+"use": "単窓 F 型・アングル無",
+"nominal": "02111",
+"panels": 2,
+"W": 250,
+"H": 1170,
+"w": 210,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02111",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-02113",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 02113",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 02113",
+"use": "単窓 F 型・アングル無",
+"nominal": "02113",
+"panels": 2,
+"W": 250,
+"H": 1370,
+"w": 210,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02113",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-026023",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 026023",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 026023",
+"use": "単窓 F 型・アングル無",
+"nominal": "026023",
+"panels": 2,
+"W": 300,
+"H": 300,
+"w": 260,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 026023",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-02605",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 02605",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 02605",
+"use": "単窓 F 型・アングル無",
+"nominal": "02605",
+"panels": 2,
+"W": 300,
+"H": 570,
+"w": 260,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02605",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-02607",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 02607",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 02607",
+"use": "単窓 F 型・アングル無",
+"nominal": "02607",
+"panels": 2,
+"W": 300,
+"H": 770,
+"w": 260,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02607",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-02609",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 02609",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 02609",
+"use": "単窓 F 型・アングル無",
+"nominal": "02609",
+"panels": 2,
+"W": 300,
+"H": 970,
+"w": 260,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02609",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-02611",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 02611",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 02611",
+"use": "単窓 F 型・アングル無",
+"nominal": "02611",
+"panels": 2,
+"W": 300,
+"H": 1170,
+"w": 260,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02611",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-02613",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 02613",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 02613",
+"use": "単窓 F 型・アングル無",
+"nominal": "02613",
+"panels": 2,
+"W": 300,
+"H": 1370,
+"w": 260,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 02613",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-03603",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 03603",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 03603",
+"use": "単窓 F 型・アングル無",
+"nominal": "03603",
+"panels": 2,
+"W": 400,
+"H": 370,
+"w": 360,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 03603",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-036033",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 036033",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 036033",
+"use": "単窓 F 型・アングル無",
+"nominal": "036033",
+"panels": 2,
+"W": 400,
+"H": 400,
+"w": 360,
+"h": 330,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 036033",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-036043",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 036043",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 036043",
+"use": "単窓 F 型・アングル無",
+"nominal": "036043",
+"panels": 2,
+"W": 400,
+"H": 500,
+"w": 360,
+"h": 430,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 036043",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-03605",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 03605",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 03605",
+"use": "単窓 F 型・アングル無",
+"nominal": "03605",
+"panels": 2,
+"W": 400,
+"H": 570,
+"w": 360,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 03605",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-03607",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 03607",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 03607",
+"use": "単窓 F 型・アングル無",
+"nominal": "03607",
+"panels": 2,
+"W": 400,
+"H": 770,
+"w": 360,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 03607",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-03609",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 03609",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 03609",
+"use": "単窓 F 型・アングル無",
+"nominal": "03609",
+"panels": 2,
+"W": 400,
+"H": 970,
+"w": 360,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 03609",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-03611",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 03611",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 03611",
+"use": "単窓 F 型・アングル無",
+"nominal": "03611",
+"panels": 2,
+"W": 400,
+"H": 1170,
+"w": 360,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 03611",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-03613",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 03613",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 03613",
+"use": "単窓 F 型・アングル無",
+"nominal": "03613",
+"panels": 2,
+"W": 400,
+"H": 1370,
+"w": 360,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 03613",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-04603",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 04603",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 04603",
+"use": "単窓 F 型・アングル無",
+"nominal": "04603",
+"panels": 2,
+"W": 500,
+"H": 370,
+"w": 460,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 04603",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-046033",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 046033",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 046033",
+"use": "単窓 F 型・アングル無",
+"nominal": "046033",
+"panels": 2,
+"W": 500,
+"H": 400,
+"w": 460,
+"h": 330,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 046033",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-046043",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 046043",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 046043",
+"use": "単窓 F 型・アングル無",
+"nominal": "046043",
+"panels": 2,
+"W": 500,
+"H": 500,
+"w": 460,
+"h": 430,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 046043",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-04605",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 04605",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 04605",
+"use": "単窓 F 型・アングル無",
+"nominal": "04605",
+"panels": 2,
+"W": 500,
+"H": 570,
+"w": 460,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 04605",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-04607",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 04607",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 04607",
+"use": "単窓 F 型・アングル無",
+"nominal": "04607",
+"panels": 2,
+"W": 500,
+"H": 770,
+"w": 460,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 04607",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-04609",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 04609",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 04609",
+"use": "単窓 F 型・アングル無",
+"nominal": "04609",
+"panels": 2,
+"W": 500,
+"H": 970,
+"w": 460,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 04609",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-04611",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 04611",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 04611",
+"use": "単窓 F 型・アングル無",
+"nominal": "04611",
+"panels": 2,
+"W": 500,
+"H": 1170,
+"w": 460,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 04611",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-04613",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 04613",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 04613",
+"use": "単窓 F 型・アングル無",
+"nominal": "04613",
+"panels": 2,
+"W": 500,
+"H": 1370,
+"w": 460,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 04613",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-060018",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 060018",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 060018",
+"use": "単窓 F 型・アングル無",
+"nominal": "060018",
+"panels": 2,
+"W": 640,
+"H": 250,
+"w": 600,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 060018",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-060023",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 060023",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 060023",
+"use": "単窓 F 型・アングル無",
+"nominal": "060023",
+"panels": 2,
+"W": 640,
+"H": 300,
+"w": 600,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 060023",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-06003",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 06003",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 06003",
+"use": "単窓 F 型・アングル無",
+"nominal": "06003",
+"panels": 2,
+"W": 640,
+"H": 370,
+"w": 600,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06003",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-060033",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 060033",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 060033",
+"use": "単窓 F 型・アングル無",
+"nominal": "060033",
+"panels": 2,
+"W": 640,
+"H": 400,
+"w": 600,
+"h": 330,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 060033",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-060043",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 060043",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 060043",
+"use": "単窓 F 型・アングル無",
+"nominal": "060043",
+"panels": 2,
+"W": 640,
+"H": 500,
+"w": 600,
+"h": 430,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 060043",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-06005",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 06005",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 06005",
+"use": "単窓 F 型・アングル無",
+"nominal": "06005",
+"panels": 2,
+"W": 640,
+"H": 570,
+"w": 600,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06005",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-06007",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 06007",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 06007",
+"use": "単窓 F 型・アングル無",
+"nominal": "06007",
+"panels": 2,
+"W": 640,
+"H": 770,
+"w": 600,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06007",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-06009",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 06009",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 06009",
+"use": "単窓 F 型・アングル無",
+"nominal": "06009",
+"panels": 2,
+"W": 640,
+"H": 970,
+"w": 600,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06009",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-06011",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 06011",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 06011",
+"use": "単窓 F 型・アングル無",
+"nominal": "06011",
+"panels": 2,
+"W": 640,
+"H": 1170,
+"w": 600,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06011",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-06013",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 06013",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 06013",
+"use": "単窓 F 型・アングル無",
+"nominal": "06013",
+"panels": 2,
+"W": 640,
+"H": 1370,
+"w": 600,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06013",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-069018",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 069018",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 069018",
+"use": "単窓 F 型・アングル無",
+"nominal": "069018",
+"panels": 2,
+"W": 730,
+"H": 250,
+"w": 690,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 069018",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-069023",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 069023",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 069023",
+"use": "単窓 F 型・アングル無",
+"nominal": "069023",
+"panels": 2,
+"W": 730,
+"H": 300,
+"w": 690,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 069023",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-06903",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 06903",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 06903",
+"use": "単窓 F 型・アングル無",
+"nominal": "06903",
+"panels": 2,
+"W": 730,
+"H": 370,
+"w": 690,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06903",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-069033",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 069033",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 069033",
+"use": "単窓 F 型・アングル無",
+"nominal": "069033",
+"panels": 2,
+"W": 730,
+"H": 400,
+"w": 690,
+"h": 330,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 069033",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-069043",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 069043",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 069043",
+"use": "単窓 F 型・アングル無",
+"nominal": "069043",
+"panels": 2,
+"W": 730,
+"H": 500,
+"w": 690,
+"h": 430,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 069043",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-06905",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 06905",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 06905",
+"use": "単窓 F 型・アングル無",
+"nominal": "06905",
+"panels": 2,
+"W": 730,
+"H": 570,
+"w": 690,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06905",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-06907",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 06907",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 06907",
+"use": "単窓 F 型・アングル無",
+"nominal": "06907",
+"panels": 2,
+"W": 730,
+"H": 770,
+"w": 690,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06907",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-06909",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 06909",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 06909",
+"use": "単窓 F 型・アングル無",
+"nominal": "06909",
+"panels": 2,
+"W": 730,
+"H": 970,
+"w": 690,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06909",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-06911",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 06911",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 06911",
+"use": "単窓 F 型・アングル無",
+"nominal": "06911",
+"panels": 2,
+"W": 730,
+"H": 1170,
+"w": 690,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06911",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-06913",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 06913",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 06913",
+"use": "単窓 F 型・アングル無",
+"nominal": "06913",
+"panels": 2,
+"W": 730,
+"H": 1370,
+"w": 690,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 06913",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-074018",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 074018",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 074018",
+"use": "単窓 F 型・アングル無",
+"nominal": "074018",
+"panels": 2,
+"W": 780,
+"H": 250,
+"w": 740,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 074018",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-074023",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 074023",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 074023",
+"use": "単窓 F 型・アングル無",
+"nominal": "074023",
+"panels": 2,
+"W": 780,
+"H": 300,
+"w": 740,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 074023",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-07403",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 07403",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 07403",
+"use": "単窓 F 型・アングル無",
+"nominal": "07403",
+"panels": 2,
+"W": 780,
+"H": 370,
+"w": 740,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 07403",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-074033",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 074033",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 074033",
+"use": "単窓 F 型・アングル無",
+"nominal": "074033",
+"panels": 2,
+"W": 780,
+"H": 400,
+"w": 740,
+"h": 330,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 074033",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-074043",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 074043",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 074043",
+"use": "単窓 F 型・アングル無",
+"nominal": "074043",
+"panels": 2,
+"W": 780,
+"H": 500,
+"w": 740,
+"h": 430,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 074043",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-07405",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 07405",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 07405",
+"use": "単窓 F 型・アングル無",
+"nominal": "07405",
+"panels": 2,
+"W": 780,
+"H": 570,
+"w": 740,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 07405",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-07407",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 07407",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 07407",
+"use": "単窓 F 型・アングル無",
+"nominal": "07407",
+"panels": 2,
+"W": 780,
+"H": 770,
+"w": 740,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 07407",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-07409",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 07409",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 07409",
+"use": "単窓 F 型・アングル無",
+"nominal": "07409",
+"panels": 2,
+"W": 780,
+"H": 970,
+"w": 740,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 07409",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-07411",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 07411",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 07411",
+"use": "単窓 F 型・アングル無",
+"nominal": "07411",
+"panels": 2,
+"W": 780,
+"H": 1170,
+"w": 740,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 07411",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+},
+{
+"id": "lixil-ewf-fix-zairai-f_no_angle-07413",
+"label": "EW防火戸 FIX窓 F 単窓 F 型・アングル無 07413",
+"product": "LIXIL EW防火戸 FIX窓 F（在来・アングル付・アングル無）単窓 F 型・アングル無 07413",
+"use": "単窓 F 型・アングル無",
+"nominal": "07413",
+"panels": 2,
+"W": 780,
+"H": 1370,
+"w": 740,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "EW防火戸 07413",
+"schedule_kind": "窓",
+"spec": "EW防火戸（樹脂）",
+"shown": true,
+"fire": {
+"複層": 0
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 3,
+"source": 4
+}
+}
+],
+"fire_specs": [
+{
+"spec": "樹脂サッシ＋網入り複層ガラス（LIXIL EW防火戸）",
+"certification": "EB-3777",
+"source": 2,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "G",
+"室内": "Low-E 4"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂製はめ殺し窓"
+}
+],
+"documents": [
+"LIXIL RWG380（EW防火戸(PG)（アルゴンガス入り）樹脂スペーサー仕様 アングル付き・アングルなし（アングル付き同等納まり）、FIX窓 F）",
+"LIXIL RWG379（EW防火戸(PG)（アルゴンガス入り）アルミスペーサー仕様 アングル付き・アングルなし（アングル付き同等納まり）、縦すべり出し窓 T、TF、横すべり出し窓 S、FIX窓 F）",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 1 頁、認定書 sources/lixil/firedoor/certs/EB3777.pdf",
+"参考値。換気に有効な面積の数え方は審査機関の判断で変わることがある（すべり出し窓・片開き戸の扱いなど）",
+"第一法規「建築法規」p.207 図表1（sources/law/daiichihoki_065706_seigo2.pdf）、鳥取県「採光計算や壁量計算等の解説」p.56（sources/law/tottori_saikou_kanki_51-68.pdf）"
+]
+}

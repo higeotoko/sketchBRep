@@ -351,6 +351,13 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showStructureInputsDialog(int tab = 0);
   void showBasementDialog();  // A4-4 (BasementDialog.cpp)
   void showSiteOrdinanceDialog(const QString& part = {});  // docs/lanes/region2.md (SiteOrdinanceDialog.cpp)
+  // docs/lanes/sash.md (SashDialog.cpp): a product for an opening; with no host, the product the opening tool places.
+  void showSashDialog(const doc::ObjectId& host, int index);
+  // The toolbar's 「サッシ製品」 menu: the person's usual products (QSettings sash/favourites, first the built-in
+  // usual ones), カタログから選ぶ..., and letting the product go.
+  void fillSashMenu(QMenu* menu);
+  // The opening tool places this product (its size, the sill given) on every wall clicked.
+  void useSashForOpenings(const std::string& choice, const QString& label, double sill);
   void showRoadZonesDialog();         // docs/lanes/height2.md (HeightTwoDialogs.cpp)
   void showShadowConditionsDialog();  // docs/lanes/height2.md (HeightTwoDialogs.cpp)
   // docs/367 (U1): the device tool with that kind (doc::Modeler::deviceKinds); a cooking appliance asks for its kind and

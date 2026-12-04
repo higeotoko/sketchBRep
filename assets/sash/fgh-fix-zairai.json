@@ -1,0 +1,8581 @@
+{
+"schema": "sbr-sash/1",
+"family": "fgh-fix-zairai",
+"maker": "LIXIL",
+"series": "防火戸FG-H",
+"kind": "FIX窓",
+"construction": "在来",
+"mounting": "半外付（ねじ付アングル）",
+"from": {
+"library": "wood-sash-library",
+"commit": "7e35cce",
+"export": "export/sketchbrep/fgh-fix-zairai.json",
+"catalog": "catalog/lixil/fgh-fix-zairai.json"
+},
+"notes": [
+"SketchBRep の開口寸法に、枠外形 W×H と内法基準寸法 w×h のどちらを入れるか（半外付は枠が壁の外に出る）",
+"ガラスの種類（網入り／安全合わせ／耐熱強化）で大臣認定番号が変わる。選んだガラスの fire_equipment を set_opening_fire_equipment（docs/335）の spec・certification・source に入れる。ガラスを選ぶまで 建具表の防火設備は空",
+"そのサイズとガラスに認定が無いとき（fire_equipment の certification が空）は、その組み合わせは防火設備として使えない",
+"認定番号はメーカーの一覧（更新日 2026/10/1）の値。確認申請の前に最新の一覧・認定書で照合する"
+],
+"frames": {
+"内押縁タイプ": [
+{
+"glass": "網6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "耐熱5+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 0
+},
+{
+"glass": "耐熱5+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 0
+},
+{
+"glass": "耐熱5+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 0
+},
+{
+"glass": "網型6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+12+(3+3)",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 1.89,
+"U_by_accessory": {
+"付属部材無し": 1.89,
+"シャッター・雨戸付": 1.74,
+"和障子付": 1.66,
+"風除室あり": 1.59,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.33,
+"eta_lattice": null,
+"eta_glass": 0.41,
+"doc": 0
+},
+{
+"glass": "網型6.8+12+(3+3)",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 1.89,
+"U_by_accessory": {
+"付属部材無し": 1.89,
+"シャッター・雨戸付": 1.74,
+"和障子付": 1.66,
+"風除室あり": 1.59,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.33,
+"eta_lattice": null,
+"eta_glass": 0.41,
+"doc": 0
+},
+{
+"glass": "網6.8+16+3",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.94,
+"U_by_accessory": {
+"付属部材無し": 1.94,
+"シャッター・雨戸付": 1.79,
+"和障子付": 1.69,
+"風除室あり": 1.63,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+15+4",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.94,
+"U_by_accessory": {
+"付属部材無し": 1.94,
+"シャッター・雨戸付": 1.79,
+"和障子付": 1.69,
+"風除室あり": 1.63,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+14+5",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.94,
+"U_by_accessory": {
+"付属部材無し": 1.94,
+"シャッター・雨戸付": 1.79,
+"和障子付": 1.69,
+"風除室あり": 1.63,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "耐熱5+16+3",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.94,
+"U_by_accessory": {
+"付属部材無し": 1.94,
+"シャッター・雨戸付": 1.79,
+"和障子付": 1.69,
+"風除室あり": 1.63,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 0
+},
+{
+"glass": "耐熱5+15+4",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.94,
+"U_by_accessory": {
+"付属部材無し": 1.94,
+"シャッター・雨戸付": 1.79,
+"和障子付": 1.69,
+"風除室あり": 1.63,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 0
+},
+{
+"glass": "耐熱5+14+5",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 2.03,
+"U_by_accessory": {
+"付属部材無し": 2.03,
+"シャッター・雨戸付": 1.86,
+"和障子付": 1.76,
+"風除室あり": 1.69,
+"ガラス中央部の熱貫流率（以下）": 1.5
+},
+"eta": 0.36,
+"eta_lattice": null,
+"eta_glass": 0.45,
+"doc": 0
+},
+{
+"glass": "網型6.8+16+3",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.94,
+"U_by_accessory": {
+"付属部材無し": 1.94,
+"シャッター・雨戸付": 1.79,
+"和障子付": 1.69,
+"風除室あり": 1.63,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+15+4",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.94,
+"U_by_accessory": {
+"付属部材無し": 1.94,
+"シャッター・雨戸付": 1.79,
+"和障子付": 1.69,
+"風除室あり": 1.63,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+14+5",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.94,
+"U_by_accessory": {
+"付属部材無し": 1.94,
+"シャッター・雨戸付": 1.79,
+"和障子付": 1.69,
+"風除室あり": 1.63,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+12+(3+3)",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.16,
+"U_by_accessory": {
+"付属部材無し": 2.16,
+"シャッター・雨戸付": 1.97,
+"和障子付": 1.86,
+"風除室あり": 1.78,
+"ガラス中央部の熱貫流率（以下）": 1.6
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網型6.8+12+(3+3)",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "型（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.16,
+"U_by_accessory": {
+"付属部材無し": 2.16,
+"シャッター・雨戸付": 1.97,
+"和障子付": 1.86,
+"風除室あり": 1.78,
+"ガラス中央部の熱貫流率（以下）": 1.6
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 0
+},
+{
+"glass": "網6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "耐熱5+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.46,
+"eta_lattice": null,
+"eta_glass": 0.57,
+"doc": 0
+},
+{
+"glass": "耐熱5+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.46,
+"eta_lattice": null,
+"eta_glass": 0.57,
+"doc": 0
+},
+{
+"glass": "耐熱5+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.46,
+"eta_lattice": null,
+"eta_glass": 0.57,
+"doc": 0
+},
+{
+"glass": "網型6.8+16+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+15+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+14+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.78,
+"U_by_accessory": {
+"付属部材無し": 1.78,
+"シャッター・雨戸付": 1.65,
+"和障子付": 1.57,
+"風除室あり": 1.52,
+"ガラス中央部の熱貫流率（以下）": 1.2
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+12+(3+3)",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 1.89,
+"U_by_accessory": {
+"付属部材無し": 1.89,
+"シャッター・雨戸付": 1.74,
+"和障子付": 1.66,
+"風除室あり": 1.59,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.41,
+"eta_lattice": null,
+"eta_glass": 0.51,
+"doc": 0
+},
+{
+"glass": "網型6.8+12+(3+3)",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 1.89,
+"U_by_accessory": {
+"付属部材無し": 1.89,
+"シャッター・雨戸付": 1.74,
+"和障子付": 1.66,
+"風除室あり": 1.59,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.41,
+"eta_lattice": null,
+"eta_glass": 0.51,
+"doc": 0
+},
+{
+"glass": "網6.8+16+3",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.94,
+"U_by_accessory": {
+"付属部材無し": 1.94,
+"シャッター・雨戸付": 1.79,
+"和障子付": 1.69,
+"風除室あり": 1.63,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+15+4",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.94,
+"U_by_accessory": {
+"付属部材無し": 1.94,
+"シャッター・雨戸付": 1.79,
+"和障子付": 1.69,
+"風除室あり": 1.63,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+14+5",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.03,
+"U_by_accessory": {
+"付属部材無し": 2.03,
+"シャッター・雨戸付": 1.86,
+"和障子付": 1.76,
+"風除室あり": 1.69,
+"ガラス中央部の熱貫流率（以下）": 1.5
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "耐熱5+16+3",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.94,
+"U_by_accessory": {
+"付属部材無し": 1.94,
+"シャッター・雨戸付": 1.79,
+"和障子付": 1.69,
+"風除室あり": 1.63,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.46,
+"eta_lattice": null,
+"eta_glass": 0.57,
+"doc": 0
+},
+{
+"glass": "耐熱5+15+4",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 1.94,
+"U_by_accessory": {
+"付属部材無し": 1.94,
+"シャッター・雨戸付": 1.79,
+"和障子付": 1.69,
+"風除室あり": 1.63,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.46,
+"eta_lattice": null,
+"eta_glass": 0.57,
+"doc": 0
+},
+{
+"glass": "耐熱5+14+5",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（耐熱）",
+"use": "一般",
+"spec": "",
+"U": 2.03,
+"U_by_accessory": {
+"付属部材無し": 2.03,
+"シャッター・雨戸付": 1.86,
+"和障子付": 1.76,
+"風除室あり": 1.69,
+"ガラス中央部の熱貫流率（以下）": 1.5
+},
+"eta": 0.46,
+"eta_lattice": null,
+"eta_glass": 0.57,
+"doc": 0
+},
+{
+"glass": "網型6.8+16+3",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.94,
+"U_by_accessory": {
+"付属部材無し": 1.94,
+"シャッター・雨戸付": 1.79,
+"和障子付": 1.69,
+"風除室あり": 1.63,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+15+4",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.94,
+"U_by_accessory": {
+"付属部材無し": 1.94,
+"シャッター・雨戸付": 1.79,
+"和障子付": 1.69,
+"風除室あり": 1.63,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網型6.8+14+5",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.03,
+"U_by_accessory": {
+"付属部材無し": 2.03,
+"シャッター・雨戸付": 1.86,
+"和障子付": 1.76,
+"風除室あり": 1.69,
+"ガラス中央部の熱貫流率（以下）": 1.5
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 0
+},
+{
+"glass": "網6.8+12+(3+3)",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.16,
+"U_by_accessory": {
+"付属部材無し": 2.16,
+"シャッター・雨戸付": 1.97,
+"和障子付": 1.86,
+"風除室あり": 1.78,
+"ガラス中央部の熱貫流率（以下）": 1.6
+},
+"eta": 0.41,
+"eta_lattice": null,
+"eta_glass": 0.51,
+"doc": 0
+},
+{
+"glass": "網型6.8+12+(3+3)",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "型（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.16,
+"U_by_accessory": {
+"付属部材無し": 2.16,
+"シャッター・雨戸付": 1.97,
+"和障子付": 1.86,
+"風除室あり": 1.78,
+"ガラス中央部の熱貫流率（以下）": 1.6
+},
+"eta": 0.41,
+"eta_lattice": null,
+"eta_glass": 0.51,
+"doc": 0
+}
+],
+"外押縁タイプ": [
+{
+"glass": "網6.8+12+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.74,
+"U_by_accessory": {
+"付属部材無し": 1.74,
+"シャッター・雨戸付": 1.62,
+"和障子付": 1.54,
+"風除室あり": 1.49,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+11+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.74,
+"U_by_accessory": {
+"付属部材無し": 1.74,
+"シャッター・雨戸付": 1.62,
+"和障子付": 1.54,
+"風除室あり": 1.49,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+10+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.81,
+"U_by_accessory": {
+"付属部材無し": 1.81,
+"シャッター・雨戸付": 1.68,
+"和障子付": 1.59,
+"風除室あり": 1.54,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+12+3",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.74,
+"U_by_accessory": {
+"付属部材無し": 1.74,
+"シャッター・雨戸付": 1.62,
+"和障子付": 1.54,
+"風除室あり": 1.49,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+11+4",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.74,
+"U_by_accessory": {
+"付属部材無し": 1.74,
+"シャッター・雨戸付": 1.62,
+"和障子付": 1.54,
+"風除室あり": 1.49,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+10+5",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.81,
+"U_by_accessory": {
+"付属部材無し": 1.81,
+"シャッター・雨戸付": 1.68,
+"和障子付": 1.59,
+"風除室あり": 1.54,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+8+(3+3)",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "透明（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.12,
+"U_by_accessory": {
+"付属部材無し": 2.12,
+"シャッター・雨戸付": 1.94,
+"和障子付": 1.83,
+"風除室あり": 1.75,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+8+(3+3)",
+"gas": "アルゴン",
+"low_e": "Low-E グリーン",
+"type": "型（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.12,
+"U_by_accessory": {
+"付属部材無し": 2.12,
+"シャッター・雨戸付": 1.94,
+"和障子付": 1.83,
+"風除室あり": 1.75,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+12+3",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.04,
+"U_by_accessory": {
+"付属部材無し": 2.04,
+"シャッター・雨戸付": 1.87,
+"和障子付": 1.77,
+"風除室あり": 1.7,
+"ガラス中央部の熱貫流率（以下）": 1.6
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+11+4",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.12,
+"U_by_accessory": {
+"付属部材無し": 2.12,
+"シャッター・雨戸付": 1.94,
+"和障子付": 1.83,
+"風除室あり": 1.75,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+10+5",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.23,
+"U_by_accessory": {
+"付属部材無し": 2.23,
+"シャッター・雨戸付": 2.03,
+"和障子付": 1.92,
+"風除室あり": 1.83,
+"ガラス中央部の熱貫流率（以下）": 1.9
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+12+3",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.04,
+"U_by_accessory": {
+"付属部材無し": 2.04,
+"シャッター・雨戸付": 1.87,
+"和障子付": 1.77,
+"風除室あり": 1.7,
+"ガラス中央部の熱貫流率（以下）": 1.6
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+11+4",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.12,
+"U_by_accessory": {
+"付属部材無し": 2.12,
+"シャッター・雨戸付": 1.94,
+"和障子付": 1.83,
+"風除室あり": 1.75,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+10+5",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.23,
+"U_by_accessory": {
+"付属部材無し": 2.23,
+"シャッター・雨戸付": 2.03,
+"和障子付": 1.92,
+"風除室あり": 1.83,
+"ガラス中央部の熱貫流率（以下）": 1.9
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+8+(3+3)",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "透明（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.42,
+"U_by_accessory": {
+"付属部材無し": 2.42,
+"シャッター・雨戸付": 2.19,
+"和障子付": 2.06,
+"風除室あり": 1.95,
+"ガラス中央部の熱貫流率（以下）": 2.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網型6.8+8+(3+3)",
+"gas": "乾燥空気",
+"low_e": "Low-E グリーン",
+"type": "型（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.42,
+"U_by_accessory": {
+"付属部材無し": 2.42,
+"シャッター・雨戸付": 2.19,
+"和障子付": 2.06,
+"風除室あり": 1.95,
+"ガラス中央部の熱貫流率（以下）": 2.1
+},
+"eta": 0.34,
+"eta_lattice": null,
+"eta_glass": 0.42,
+"doc": 1
+},
+{
+"glass": "網6.8+12+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.74,
+"U_by_accessory": {
+"付属部材無し": 1.74,
+"シャッター・雨戸付": 1.62,
+"和障子付": 1.54,
+"風除室あり": 1.49,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網6.8+11+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 1.81,
+"U_by_accessory": {
+"付属部材無し": 1.81,
+"シャッター・雨戸付": 1.68,
+"和障子付": 1.59,
+"風除室あり": 1.54,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網6.8+10+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.04,
+"U_by_accessory": {
+"付属部材無し": 2.04,
+"シャッター・雨戸付": 1.87,
+"和障子付": 1.77,
+"風除室あり": 1.7,
+"ガラス中央部の熱貫流率（以下）": 1.6
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+12+3",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.74,
+"U_by_accessory": {
+"付属部材無し": 1.74,
+"シャッター・雨戸付": 1.62,
+"和障子付": 1.54,
+"風除室あり": 1.49,
+"ガラス中央部の熱貫流率（以下）": 1.3
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+11+4",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 1.81,
+"U_by_accessory": {
+"付属部材無し": 1.81,
+"シャッター・雨戸付": 1.68,
+"和障子付": 1.59,
+"風除室あり": 1.54,
+"ガラス中央部の熱貫流率（以下）": 1.4
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+10+5",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.04,
+"U_by_accessory": {
+"付属部材無し": 2.04,
+"シャッター・雨戸付": 1.87,
+"和障子付": 1.77,
+"風除室あり": 1.7,
+"ガラス中央部の熱貫流率（以下）": 1.6
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網6.8+8+(3+3)",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "透明（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.12,
+"U_by_accessory": {
+"付属部材無し": 2.12,
+"シャッター・雨戸付": 1.94,
+"和障子付": 1.83,
+"風除室あり": 1.75,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.41,
+"eta_lattice": null,
+"eta_glass": 0.51,
+"doc": 1
+},
+{
+"glass": "網型6.8+8+(3+3)",
+"gas": "アルゴン",
+"low_e": "Low-E クリア",
+"type": "型（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.12,
+"U_by_accessory": {
+"付属部材無し": 2.12,
+"シャッター・雨戸付": 1.94,
+"和障子付": 1.83,
+"風除室あり": 1.75,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.41,
+"eta_lattice": null,
+"eta_glass": 0.51,
+"doc": 1
+},
+{
+"glass": "網6.8+12+3",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.12,
+"U_by_accessory": {
+"付属部材無し": 2.12,
+"シャッター・雨戸付": 1.94,
+"和障子付": 1.83,
+"風除室あり": 1.75,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網6.8+11+4",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.12,
+"U_by_accessory": {
+"付属部材無し": 2.12,
+"シャッター・雨戸付": 1.94,
+"和障子付": 1.83,
+"風除室あり": 1.75,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網6.8+10+5",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（網）",
+"use": "一般",
+"spec": "",
+"U": 2.23,
+"U_by_accessory": {
+"付属部材無し": 2.23,
+"シャッター・雨戸付": 2.03,
+"和障子付": 1.92,
+"風除室あり": 1.83,
+"ガラス中央部の熱貫流率（以下）": 1.9
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+12+3",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.12,
+"U_by_accessory": {
+"付属部材無し": 2.12,
+"シャッター・雨戸付": 1.94,
+"和障子付": 1.83,
+"風除室あり": 1.75,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+11+4",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.12,
+"U_by_accessory": {
+"付属部材無し": 2.12,
+"シャッター・雨戸付": 1.94,
+"和障子付": 1.83,
+"風除室あり": 1.75,
+"ガラス中央部の熱貫流率（以下）": 1.7
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+10+5",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "型（網）",
+"use": "一般",
+"spec": "",
+"U": 2.23,
+"U_by_accessory": {
+"付属部材無し": 2.23,
+"シャッター・雨戸付": 2.03,
+"和障子付": 1.92,
+"風除室あり": 1.83,
+"ガラス中央部の熱貫流率（以下）": 1.9
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網6.8+8+(3+3)",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "透明（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.42,
+"U_by_accessory": {
+"付属部材無し": 2.42,
+"シャッター・雨戸付": 2.19,
+"和障子付": 2.06,
+"風除室あり": 1.95,
+"ガラス中央部の熱貫流率（以下）": 2.1
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+},
+{
+"glass": "網型6.8+8+(3+3)",
+"gas": "乾燥空気",
+"low_e": "Low-E クリア",
+"type": "型（網・中間膜30mil）",
+"use": "防犯",
+"spec": "",
+"U": 2.42,
+"U_by_accessory": {
+"付属部材無し": 2.42,
+"シャッター・雨戸付": 2.19,
+"和障子付": 2.06,
+"風除室あり": 1.95,
+"ガラス中央部の熱貫流率（以下）": 2.1
+},
+"eta": 0.42,
+"eta_lattice": null,
+"eta_glass": 0.52,
+"doc": 1
+}
+]
+},
+"products": [
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-01609",
+"label": "防火戸FG-H FIX窓 マド・内押縁 01609",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 01609",
+"use": "マド・内押縁",
+"nominal": "01609",
+"panels": 2,
+"W": 200,
+"H": 970,
+"w": 160,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 01609",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-01611",
+"label": "防火戸FG-H FIX窓 マド・内押縁 01611",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 01611",
+"use": "マド・内押縁",
+"nominal": "01611",
+"panels": 2,
+"W": 200,
+"H": 1170,
+"w": 160,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 01611",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-01613",
+"label": "防火戸FG-H FIX窓 マド・内押縁 01613",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 01613",
+"use": "マド・内押縁",
+"nominal": "01613",
+"panels": 2,
+"W": 200,
+"H": 1370,
+"w": 160,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 01613",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-01615",
+"label": "防火戸FG-H FIX窓 マド・内押縁 01615",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 01615",
+"use": "マド・内押縁",
+"nominal": "01615",
+"panels": 2,
+"W": 200,
+"H": 1570,
+"w": 160,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 01615",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-01618M",
+"label": "防火戸FG-H FIX窓 マド・内押縁 01618M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 01618M",
+"use": "マド・内押縁",
+"nominal": "01618M",
+"panels": 2,
+"W": 200,
+"H": 1870,
+"w": 160,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 01618M",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 4,
+"耐熱強化": 5
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-01620M",
+"label": "防火戸FG-H FIX窓 マド・内押縁 01620M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 01620M",
+"use": "マド・内押縁",
+"nominal": "01620M",
+"panels": 2,
+"W": 200,
+"H": 2070,
+"w": 160,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 01620M",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 4,
+"耐熱強化": 5
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-01622M",
+"label": "防火戸FG-H FIX窓 マド・内押縁 01622M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 01622M",
+"use": "マド・内押縁",
+"nominal": "01622M",
+"panels": 2,
+"W": 200,
+"H": 2270,
+"w": 160,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 01622M",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 6,
+"耐熱強化": 5
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-021018",
+"label": "防火戸FG-H FIX窓 マド・内押縁 021018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 021018",
+"use": "マド・内押縁",
+"nominal": "021018",
+"panels": 2,
+"W": 250,
+"H": 250,
+"w": 210,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 021018",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02109",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02109",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02109",
+"use": "マド・内押縁",
+"nominal": "02109",
+"panels": 2,
+"W": 250,
+"H": 970,
+"w": 210,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02109",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02111",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02111",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02111",
+"use": "マド・内押縁",
+"nominal": "02111",
+"panels": 2,
+"W": 250,
+"H": 1170,
+"w": 210,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02111",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02113",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02113",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02113",
+"use": "マド・内押縁",
+"nominal": "02113",
+"panels": 2,
+"W": 250,
+"H": 1370,
+"w": 210,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02113",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02115",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02115",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02115",
+"use": "マド・内押縁",
+"nominal": "02115",
+"panels": 2,
+"W": 250,
+"H": 1570,
+"w": 210,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02115",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02118M",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02118M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02118M",
+"use": "マド・内押縁",
+"nominal": "02118M",
+"panels": 2,
+"W": 250,
+"H": 1870,
+"w": 210,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02118M",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 4,
+"耐熱強化": 5
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02120M",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02120M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02120M",
+"use": "マド・内押縁",
+"nominal": "02120M",
+"panels": 2,
+"W": 250,
+"H": 2070,
+"w": 210,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02120M",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 4,
+"耐熱強化": 5
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02122M",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02122M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02122M",
+"use": "マド・内押縁",
+"nominal": "02122M",
+"panels": 2,
+"W": 250,
+"H": 2270,
+"w": 210,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02122M",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 6,
+"耐熱強化": 5
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02309",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02309",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02309",
+"use": "マド・内押縁",
+"nominal": "02309",
+"panels": 2,
+"W": 275,
+"H": 970,
+"w": 235,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02309",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02311",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02311",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02311",
+"use": "マド・内押縁",
+"nominal": "02311",
+"panels": 2,
+"W": 275,
+"H": 1170,
+"w": 235,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02311",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02313",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02313",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02313",
+"use": "マド・内押縁",
+"nominal": "02313",
+"panels": 2,
+"W": 275,
+"H": 1370,
+"w": 235,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02313",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-026023",
+"label": "防火戸FG-H FIX窓 マド・内押縁 026023",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 026023",
+"use": "マド・内押縁",
+"nominal": "026023",
+"panels": 2,
+"W": 300,
+"H": 300,
+"w": 260,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 026023",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02609",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02609",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02609",
+"use": "マド・内押縁",
+"nominal": "02609",
+"panels": 2,
+"W": 300,
+"H": 970,
+"w": 260,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02609",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02611",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02611",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02611",
+"use": "マド・内押縁",
+"nominal": "02611",
+"panels": 2,
+"W": 300,
+"H": 1170,
+"w": 260,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02611",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02613",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02613",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02613",
+"use": "マド・内押縁",
+"nominal": "02613",
+"panels": 2,
+"W": 300,
+"H": 1370,
+"w": 260,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02613",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02615",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02615",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02615",
+"use": "マド・内押縁",
+"nominal": "02615",
+"panels": 2,
+"W": 300,
+"H": 1570,
+"w": 260,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02615",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02618M",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02618M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02618M",
+"use": "マド・内押縁",
+"nominal": "02618M",
+"panels": 2,
+"W": 300,
+"H": 1870,
+"w": 260,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02618M",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 4,
+"耐熱強化": 5
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02620M",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02620M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02620M",
+"use": "マド・内押縁",
+"nominal": "02620M",
+"panels": 2,
+"W": 300,
+"H": 2070,
+"w": 260,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02620M",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 4,
+"耐熱強化": 5
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-02622M",
+"label": "防火戸FG-H FIX窓 マド・内押縁 02622M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 02622M",
+"use": "マド・内押縁",
+"nominal": "02622M",
+"panels": 2,
+"W": 300,
+"H": 2270,
+"w": 260,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02622M",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 6,
+"耐熱強化": 5
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-031028",
+"label": "防火戸FG-H FIX窓 マド・内押縁 031028",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 031028",
+"use": "マド・内押縁",
+"nominal": "031028",
+"panels": 2,
+"W": 350,
+"H": 350,
+"w": 310,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 031028",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-03109",
+"label": "防火戸FG-H FIX窓 マド・内押縁 03109",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 03109",
+"use": "マド・内押縁",
+"nominal": "03109",
+"panels": 2,
+"W": 350,
+"H": 970,
+"w": 310,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03109",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-03111",
+"label": "防火戸FG-H FIX窓 マド・内押縁 03111",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 03111",
+"use": "マド・内押縁",
+"nominal": "03111",
+"panels": 2,
+"W": 350,
+"H": 1170,
+"w": 310,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03111",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-03113",
+"label": "防火戸FG-H FIX窓 マド・内押縁 03113",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 03113",
+"use": "マド・内押縁",
+"nominal": "03113",
+"panels": 2,
+"W": 350,
+"H": 1370,
+"w": 310,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03113",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-03115",
+"label": "防火戸FG-H FIX窓 マド・内押縁 03115",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 03115",
+"use": "マド・内押縁",
+"nominal": "03115",
+"panels": 2,
+"W": 350,
+"H": 1570,
+"w": 310,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03115",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-03118M",
+"label": "防火戸FG-H FIX窓 マド・内押縁 03118M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 03118M",
+"use": "マド・内押縁",
+"nominal": "03118M",
+"panels": 2,
+"W": 350,
+"H": 1870,
+"w": 310,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03118M",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 4,
+"耐熱強化": 5
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-03120M",
+"label": "防火戸FG-H FIX窓 マド・内押縁 03120M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 03120M",
+"use": "マド・内押縁",
+"nominal": "03120M",
+"panels": 2,
+"W": 350,
+"H": 2070,
+"w": 310,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03120M",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 4,
+"耐熱強化": 5
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-03122M",
+"label": "防火戸FG-H FIX窓 マド・内押縁 03122M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 03122M",
+"use": "マド・内押縁",
+"nominal": "03122M",
+"panels": 2,
+"W": 350,
+"H": 2270,
+"w": 310,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03122M",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 6,
+"耐熱強化": 5
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-03603",
+"label": "防火戸FG-H FIX窓 マド・内押縁 03603",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 03603",
+"use": "マド・内押縁",
+"nominal": "03603",
+"panels": 2,
+"W": 405,
+"H": 370,
+"w": 365,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03603",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-036033",
+"label": "防火戸FG-H FIX窓 マド・内押縁 036033",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 036033",
+"use": "マド・内押縁",
+"nominal": "036033",
+"panels": 2,
+"W": 405,
+"H": 405,
+"w": 365,
+"h": 335,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 036033",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-03605",
+"label": "防火戸FG-H FIX窓 マド・内押縁 03605",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 03605",
+"use": "マド・内押縁",
+"nominal": "03605",
+"panels": 2,
+"W": 405,
+"H": 570,
+"w": 365,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03605",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-03607",
+"label": "防火戸FG-H FIX窓 マド・内押縁 03607",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 03607",
+"use": "マド・内押縁",
+"nominal": "03607",
+"panels": 2,
+"W": 405,
+"H": 770,
+"w": 365,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03607",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-03609",
+"label": "防火戸FG-H FIX窓 マド・内押縁 03609",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 03609",
+"use": "マド・内押縁",
+"nominal": "03609",
+"panels": 2,
+"W": 405,
+"H": 970,
+"w": 365,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03609",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-03611",
+"label": "防火戸FG-H FIX窓 マド・内押縁 03611",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 03611",
+"use": "マド・内押縁",
+"nominal": "03611",
+"panels": 2,
+"W": 405,
+"H": 1170,
+"w": 365,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03611",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-03613",
+"label": "防火戸FG-H FIX窓 マド・内押縁 03613",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 03613",
+"use": "マド・内押縁",
+"nominal": "03613",
+"panels": 2,
+"W": 405,
+"H": 1370,
+"w": 365,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03613",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-03615",
+"label": "防火戸FG-H FIX窓 マド・内押縁 03615",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 03615",
+"use": "マド・内押縁",
+"nominal": "03615",
+"panels": 2,
+"W": 405,
+"H": 1570,
+"w": 365,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03615",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-041038",
+"label": "防火戸FG-H FIX窓 マド・内押縁 041038",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 041038",
+"use": "マド・内押縁",
+"nominal": "041038",
+"panels": 2,
+"W": 450,
+"H": 450,
+"w": 410,
+"h": 380,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 041038",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-06003",
+"label": "防火戸FG-H FIX窓 マド・内押縁 06003",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 06003",
+"use": "マド・内押縁",
+"nominal": "06003",
+"panels": 2,
+"W": 640,
+"H": 370,
+"w": 600,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06003",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-06005",
+"label": "防火戸FG-H FIX窓 マド・内押縁 06005",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 06005",
+"use": "マド・内押縁",
+"nominal": "06005",
+"panels": 2,
+"W": 640,
+"H": 570,
+"w": 600,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06005",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-060057",
+"label": "防火戸FG-H FIX窓 マド・内押縁 060057",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 060057",
+"use": "マド・内押縁",
+"nominal": "060057",
+"panels": 2,
+"W": 640,
+"H": 640,
+"w": 600,
+"h": 570,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 060057",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-06007",
+"label": "防火戸FG-H FIX窓 マド・内押縁 06007",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 06007",
+"use": "マド・内押縁",
+"nominal": "06007",
+"panels": 2,
+"W": 640,
+"H": 770,
+"w": 600,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06007",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-06009",
+"label": "防火戸FG-H FIX窓 マド・内押縁 06009",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 06009",
+"use": "マド・内押縁",
+"nominal": "06009",
+"panels": 2,
+"W": 640,
+"H": 970,
+"w": 600,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06009",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-06011",
+"label": "防火戸FG-H FIX窓 マド・内押縁 06011",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 06011",
+"use": "マド・内押縁",
+"nominal": "06011",
+"panels": 2,
+"W": 640,
+"H": 1170,
+"w": 600,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06011",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-06013",
+"label": "防火戸FG-H FIX窓 マド・内押縁 06013",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 06013",
+"use": "マド・内押縁",
+"nominal": "06013",
+"panels": 2,
+"W": 640,
+"H": 1370,
+"w": 600,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06013",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-06015",
+"label": "防火戸FG-H FIX窓 マド・内押縁 06015",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 06015",
+"use": "マド・内押縁",
+"nominal": "06015",
+"panels": 2,
+"W": 640,
+"H": 1570,
+"w": 600,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06015",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-069018",
+"label": "防火戸FG-H FIX窓 マド・内押縁 069018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 069018",
+"use": "マド・内押縁",
+"nominal": "069018",
+"panels": 2,
+"W": 730,
+"H": 250,
+"w": 690,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 069018",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-069023",
+"label": "防火戸FG-H FIX窓 マド・内押縁 069023",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 069023",
+"use": "マド・内押縁",
+"nominal": "069023",
+"panels": 2,
+"W": 730,
+"H": 300,
+"w": 690,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 069023",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-069028",
+"label": "防火戸FG-H FIX窓 マド・内押縁 069028",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 069028",
+"use": "マド・内押縁",
+"nominal": "069028",
+"panels": 2,
+"W": 730,
+"H": 350,
+"w": 690,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 069028",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-06905",
+"label": "防火戸FG-H FIX窓 マド・内押縁 06905",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 06905",
+"use": "マド・内押縁",
+"nominal": "06905",
+"panels": 2,
+"W": 730,
+"H": 570,
+"w": 690,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06905",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-06907",
+"label": "防火戸FG-H FIX窓 マド・内押縁 06907",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 06907",
+"use": "マド・内押縁",
+"nominal": "06907",
+"panels": 2,
+"W": 730,
+"H": 770,
+"w": 690,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06907",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-06909",
+"label": "防火戸FG-H FIX窓 マド・内押縁 06909",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 06909",
+"use": "マド・内押縁",
+"nominal": "06909",
+"panels": 2,
+"W": 730,
+"H": 970,
+"w": 690,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06909",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-06911",
+"label": "防火戸FG-H FIX窓 マド・内押縁 06911",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 06911",
+"use": "マド・内押縁",
+"nominal": "06911",
+"panels": 2,
+"W": 730,
+"H": 1170,
+"w": 690,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06911",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-06913",
+"label": "防火戸FG-H FIX窓 マド・内押縁 06913",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 06913",
+"use": "マド・内押縁",
+"nominal": "06913",
+"panels": 2,
+"W": 730,
+"H": 1370,
+"w": 690,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06913",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-06915",
+"label": "防火戸FG-H FIX窓 マド・内押縁 06915",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 06915",
+"use": "マド・内押縁",
+"nominal": "06915",
+"panels": 2,
+"W": 730,
+"H": 1570,
+"w": 690,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06915",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-074018",
+"label": "防火戸FG-H FIX窓 マド・内押縁 074018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 074018",
+"use": "マド・内押縁",
+"nominal": "074018",
+"panels": 2,
+"W": 780,
+"H": 250,
+"w": 740,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 074018",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-074023",
+"label": "防火戸FG-H FIX窓 マド・内押縁 074023",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 074023",
+"use": "マド・内押縁",
+"nominal": "074023",
+"panels": 2,
+"W": 780,
+"H": 300,
+"w": 740,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 074023",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-074028",
+"label": "防火戸FG-H FIX窓 マド・内押縁 074028",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 074028",
+"use": "マド・内押縁",
+"nominal": "074028",
+"panels": 2,
+"W": 780,
+"H": 350,
+"w": 740,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 074028",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-07403",
+"label": "防火戸FG-H FIX窓 マド・内押縁 07403",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 07403",
+"use": "マド・内押縁",
+"nominal": "07403",
+"panels": 2,
+"W": 780,
+"H": 370,
+"w": 740,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07403",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-07405",
+"label": "防火戸FG-H FIX窓 マド・内押縁 07405",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 07405",
+"use": "マド・内押縁",
+"nominal": "07405",
+"panels": 2,
+"W": 780,
+"H": 570,
+"w": 740,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07405",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-07407",
+"label": "防火戸FG-H FIX窓 マド・内押縁 07407",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 07407",
+"use": "マド・内押縁",
+"nominal": "07407",
+"panels": 2,
+"W": 780,
+"H": 770,
+"w": 740,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07407",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-07409",
+"label": "防火戸FG-H FIX窓 マド・内押縁 07409",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 07409",
+"use": "マド・内押縁",
+"nominal": "07409",
+"panels": 2,
+"W": 780,
+"H": 970,
+"w": 740,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07409",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-07411",
+"label": "防火戸FG-H FIX窓 マド・内押縁 07411",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 07411",
+"use": "マド・内押縁",
+"nominal": "07411",
+"panels": 2,
+"W": 780,
+"H": 1170,
+"w": 740,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07411",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-07413",
+"label": "防火戸FG-H FIX窓 マド・内押縁 07413",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 07413",
+"use": "マド・内押縁",
+"nominal": "07413",
+"panels": 2,
+"W": 780,
+"H": 1370,
+"w": 740,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07413",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-07415",
+"label": "防火戸FG-H FIX窓 マド・内押縁 07415",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 07415",
+"use": "マド・内押縁",
+"nominal": "07415",
+"panels": 2,
+"W": 780,
+"H": 1570,
+"w": 740,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07415",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 0,
+"安全合わせ": 1,
+"耐熱強化": 2
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-08313",
+"label": "防火戸FG-H FIX窓 マド・内押縁 08313",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 08313",
+"use": "マド・内押縁",
+"nominal": "08313",
+"panels": 2,
+"W": 870,
+"H": 1370,
+"w": 830,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 08313",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 7,
+"安全合わせ": 6,
+"耐熱強化": 2
+},
+"not_certified": [
+"網入り",
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-08315",
+"label": "防火戸FG-H FIX窓 マド・内押縁 08315",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 08315",
+"use": "マド・内押縁",
+"nominal": "08315",
+"panels": 2,
+"W": 870,
+"H": 1570,
+"w": 830,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 08315",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 7,
+"安全合わせ": 6,
+"耐熱強化": 2
+},
+"not_certified": [
+"網入り",
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-114018",
+"label": "防火戸FG-H FIX窓 マド・内押縁 114018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 114018",
+"use": "マド・内押縁",
+"nominal": "114018",
+"panels": 2,
+"W": 1185,
+"H": 250,
+"w": 1145,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 114018",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 10
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-114023",
+"label": "防火戸FG-H FIX窓 マド・内押縁 114023",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 114023",
+"use": "マド・内押縁",
+"nominal": "114023",
+"panels": 2,
+"W": 1185,
+"H": 300,
+"w": 1145,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 114023",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 10
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-114028",
+"label": "防火戸FG-H FIX窓 マド・内押縁 114028",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 114028",
+"use": "マド・内押縁",
+"nominal": "114028",
+"panels": 2,
+"W": 1185,
+"H": 350,
+"w": 1145,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 114028",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 10
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-119018",
+"label": "防火戸FG-H FIX窓 マド・内押縁 119018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 119018",
+"use": "マド・内押縁",
+"nominal": "119018",
+"panels": 2,
+"W": 1235,
+"H": 250,
+"w": 1195,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 119018",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 10
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-119023",
+"label": "防火戸FG-H FIX窓 マド・内押縁 119023",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 119023",
+"use": "マド・内押縁",
+"nominal": "119023",
+"panels": 2,
+"W": 1235,
+"H": 300,
+"w": 1195,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 119023",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 10
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-119028",
+"label": "防火戸FG-H FIX窓 マド・内押縁 119028",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 119028",
+"use": "マド・内押縁",
+"nominal": "119028",
+"panels": 2,
+"W": 1235,
+"H": 350,
+"w": 1195,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 119028",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 10
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-11903",
+"label": "防火戸FG-H FIX窓 マド・内押縁 11903",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 11903",
+"use": "マド・内押縁",
+"nominal": "11903",
+"panels": 2,
+"W": 1235,
+"H": 370,
+"w": 1195,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 11903",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 10
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-11905",
+"label": "防火戸FG-H FIX窓 マド・内押縁 11905",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 11905",
+"use": "マド・内押縁",
+"nominal": "11905",
+"panels": 2,
+"W": 1235,
+"H": 570,
+"w": 1195,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 11905",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 10
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-160018",
+"label": "防火戸FG-H FIX窓 マド・内押縁 160018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 160018",
+"use": "マド・内押縁",
+"nominal": "160018",
+"panels": 2,
+"W": 1640,
+"H": 250,
+"w": 1600,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 160018",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 11
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-160023",
+"label": "防火戸FG-H FIX窓 マド・内押縁 160023",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 160023",
+"use": "マド・内押縁",
+"nominal": "160023",
+"panels": 2,
+"W": 1640,
+"H": 300,
+"w": 1600,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 160023",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 11
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-160028",
+"label": "防火戸FG-H FIX窓 マド・内押縁 160028",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 160028",
+"use": "マド・内押縁",
+"nominal": "160028",
+"panels": 2,
+"W": 1640,
+"H": 350,
+"w": 1600,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 160028",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 11
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-16003",
+"label": "防火戸FG-H FIX窓 マド・内押縁 16003",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 16003",
+"use": "マド・内押縁",
+"nominal": "16003",
+"panels": 2,
+"W": 1640,
+"H": 370,
+"w": 1600,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 16003",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 11
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-16005",
+"label": "防火戸FG-H FIX窓 マド・内押縁 16005",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 16005",
+"use": "マド・内押縁",
+"nominal": "16005",
+"panels": 2,
+"W": 1640,
+"H": 570,
+"w": 1600,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 16005",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 11
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-165018",
+"label": "防火戸FG-H FIX窓 マド・内押縁 165018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 165018",
+"use": "マド・内押縁",
+"nominal": "165018",
+"panels": 2,
+"W": 1690,
+"H": 250,
+"w": 1650,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 165018",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 11
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-165023",
+"label": "防火戸FG-H FIX窓 マド・内押縁 165023",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 165023",
+"use": "マド・内押縁",
+"nominal": "165023",
+"panels": 2,
+"W": 1690,
+"H": 300,
+"w": 1650,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 165023",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 11
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-165028",
+"label": "防火戸FG-H FIX窓 マド・内押縁 165028",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 165028",
+"use": "マド・内押縁",
+"nominal": "165028",
+"panels": 2,
+"W": 1690,
+"H": 350,
+"w": 1650,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 165028",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 11
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-16503",
+"label": "防火戸FG-H FIX窓 マド・内押縁 16503",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 16503",
+"use": "マド・内押縁",
+"nominal": "16503",
+"panels": 2,
+"W": 1690,
+"H": 370,
+"w": 1650,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 16503",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 11
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_mado-16505",
+"label": "防火戸FG-H FIX窓 マド・内押縁 16505",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・内押縁 16505",
+"use": "マド・内押縁",
+"nominal": "16505",
+"panels": 2,
+"W": 1690,
+"H": 570,
+"w": 1650,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 16505",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 8,
+"安全合わせ": 9,
+"耐熱強化": 11
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_terrace-03618",
+"label": "防火戸FG-H FIX窓 テラス・内押縁 03618",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・内押縁 03618",
+"use": "テラス・内押縁",
+"nominal": "03618",
+"panels": 2,
+"W": 405,
+"H": 1830,
+"w": 365,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03618",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 4,
+"耐熱強化": 5
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_terrace-03620",
+"label": "防火戸FG-H FIX窓 テラス・内押縁 03620",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・内押縁 03620",
+"use": "テラス・内押縁",
+"nominal": "03620",
+"panels": 2,
+"W": 405,
+"H": 2030,
+"w": 365,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03620",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 4,
+"耐熱強化": 5
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_terrace-03622",
+"label": "防火戸FG-H FIX窓 テラス・内押縁 03622",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・内押縁 03622",
+"use": "テラス・内押縁",
+"nominal": "03622",
+"panels": 2,
+"W": 405,
+"H": 2230,
+"w": 365,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03622",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 6,
+"耐熱強化": 5
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_terrace-06018",
+"label": "防火戸FG-H FIX窓 テラス・内押縁 06018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・内押縁 06018",
+"use": "テラス・内押縁",
+"nominal": "06018",
+"panels": 2,
+"W": 640,
+"H": 1830,
+"w": 600,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06018",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 4,
+"耐熱強化": 5
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_terrace-06020",
+"label": "防火戸FG-H FIX窓 テラス・内押縁 06020",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・内押縁 06020",
+"use": "テラス・内押縁",
+"nominal": "06020",
+"panels": 2,
+"W": 640,
+"H": 2030,
+"w": 600,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06020",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 4,
+"耐熱強化": 5
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_terrace-06022",
+"label": "防火戸FG-H FIX窓 テラス・内押縁 06022",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・内押縁 06022",
+"use": "テラス・内押縁",
+"nominal": "06022",
+"panels": 2,
+"W": 640,
+"H": 2230,
+"w": 600,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06022",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 6,
+"耐熱強化": 5
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_terrace-07418",
+"label": "防火戸FG-H FIX窓 テラス・内押縁 07418",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・内押縁 07418",
+"use": "テラス・内押縁",
+"nominal": "07418",
+"panels": 2,
+"W": 780,
+"H": 1830,
+"w": 740,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07418",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 4,
+"耐熱強化": 5
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_terrace-07420",
+"label": "防火戸FG-H FIX窓 テラス・内押縁 07420",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・内押縁 07420",
+"use": "テラス・内押縁",
+"nominal": "07420",
+"panels": 2,
+"W": 780,
+"H": 2030,
+"w": 740,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07420",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 4,
+"耐熱強化": 5
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-inner_terrace-07422",
+"label": "防火戸FG-H FIX窓 テラス・内押縁 07422",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・内押縁 07422",
+"use": "テラス・内押縁",
+"nominal": "07422",
+"panels": 2,
+"W": 780,
+"H": 2230,
+"w": 740,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07422",
+"schedule_kind": "窓",
+"frames": [
+"内押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 3,
+"安全合わせ": 6,
+"耐熱強化": 5
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-016013",
+"label": "防火戸FG-H FIX窓 マド・外押縁 016013",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 016013",
+"use": "マド・外押縁",
+"nominal": "016013",
+"panels": 2,
+"W": 200,
+"H": 200,
+"w": 160,
+"h": 130,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 016013",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-01609",
+"label": "防火戸FG-H FIX窓 マド・外押縁 01609",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 01609",
+"use": "マド・外押縁",
+"nominal": "01609",
+"panels": 2,
+"W": 200,
+"H": 970,
+"w": 160,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 01609",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-01611",
+"label": "防火戸FG-H FIX窓 マド・外押縁 01611",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 01611",
+"use": "マド・外押縁",
+"nominal": "01611",
+"panels": 2,
+"W": 200,
+"H": 1170,
+"w": 160,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 01611",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-01613",
+"label": "防火戸FG-H FIX窓 マド・外押縁 01613",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 01613",
+"use": "マド・外押縁",
+"nominal": "01613",
+"panels": 2,
+"W": 200,
+"H": 1370,
+"w": 160,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 01613",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-01615",
+"label": "防火戸FG-H FIX窓 マド・外押縁 01615",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 01615",
+"use": "マド・外押縁",
+"nominal": "01615",
+"panels": 2,
+"W": 200,
+"H": 1570,
+"w": 160,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 01615",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-01618M",
+"label": "防火戸FG-H FIX窓 マド・外押縁 01618M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 01618M",
+"use": "マド・外押縁",
+"nominal": "01618M",
+"panels": 2,
+"W": 200,
+"H": 1870,
+"w": 160,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 01618M",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-01620M",
+"label": "防火戸FG-H FIX窓 マド・外押縁 01620M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 01620M",
+"use": "マド・外押縁",
+"nominal": "01620M",
+"panels": 2,
+"W": 200,
+"H": 2070,
+"w": 160,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 01620M",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-01622M",
+"label": "防火戸FG-H FIX窓 マド・外押縁 01622M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 01622M",
+"use": "マド・外押縁",
+"nominal": "01622M",
+"panels": 2,
+"W": 200,
+"H": 2270,
+"w": 160,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 01622M",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-021018",
+"label": "防火戸FG-H FIX窓 マド・外押縁 021018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 021018",
+"use": "マド・外押縁",
+"nominal": "021018",
+"panels": 2,
+"W": 250,
+"H": 250,
+"w": 210,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 021018",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02109",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02109",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02109",
+"use": "マド・外押縁",
+"nominal": "02109",
+"panels": 2,
+"W": 250,
+"H": 970,
+"w": 210,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02109",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02111",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02111",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02111",
+"use": "マド・外押縁",
+"nominal": "02111",
+"panels": 2,
+"W": 250,
+"H": 1170,
+"w": 210,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02111",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02113",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02113",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02113",
+"use": "マド・外押縁",
+"nominal": "02113",
+"panels": 2,
+"W": 250,
+"H": 1370,
+"w": 210,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02113",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02115",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02115",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02115",
+"use": "マド・外押縁",
+"nominal": "02115",
+"panels": 2,
+"W": 250,
+"H": 1570,
+"w": 210,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02115",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02118M",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02118M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02118M",
+"use": "マド・外押縁",
+"nominal": "02118M",
+"panels": 2,
+"W": 250,
+"H": 1870,
+"w": 210,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02118M",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02120M",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02120M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02120M",
+"use": "マド・外押縁",
+"nominal": "02120M",
+"panels": 2,
+"W": 250,
+"H": 2070,
+"w": 210,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02120M",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02122M",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02122M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02122M",
+"use": "マド・外押縁",
+"nominal": "02122M",
+"panels": 2,
+"W": 250,
+"H": 2270,
+"w": 210,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02122M",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02309",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02309",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02309",
+"use": "マド・外押縁",
+"nominal": "02309",
+"panels": 2,
+"W": 275,
+"H": 970,
+"w": 235,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02309",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02311",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02311",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02311",
+"use": "マド・外押縁",
+"nominal": "02311",
+"panels": 2,
+"W": 275,
+"H": 1170,
+"w": 235,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02311",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02313",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02313",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02313",
+"use": "マド・外押縁",
+"nominal": "02313",
+"panels": 2,
+"W": 275,
+"H": 1370,
+"w": 235,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02313",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-026023",
+"label": "防火戸FG-H FIX窓 マド・外押縁 026023",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 026023",
+"use": "マド・外押縁",
+"nominal": "026023",
+"panels": 2,
+"W": 300,
+"H": 300,
+"w": 260,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 026023",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02609",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02609",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02609",
+"use": "マド・外押縁",
+"nominal": "02609",
+"panels": 2,
+"W": 300,
+"H": 970,
+"w": 260,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02609",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02611",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02611",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02611",
+"use": "マド・外押縁",
+"nominal": "02611",
+"panels": 2,
+"W": 300,
+"H": 1170,
+"w": 260,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02611",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02613",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02613",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02613",
+"use": "マド・外押縁",
+"nominal": "02613",
+"panels": 2,
+"W": 300,
+"H": 1370,
+"w": 260,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02613",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02615",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02615",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02615",
+"use": "マド・外押縁",
+"nominal": "02615",
+"panels": 2,
+"W": 300,
+"H": 1570,
+"w": 260,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02615",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02618M",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02618M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02618M",
+"use": "マド・外押縁",
+"nominal": "02618M",
+"panels": 2,
+"W": 300,
+"H": 1870,
+"w": 260,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02618M",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02620M",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02620M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02620M",
+"use": "マド・外押縁",
+"nominal": "02620M",
+"panels": 2,
+"W": 300,
+"H": 2070,
+"w": 260,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02620M",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-02622M",
+"label": "防火戸FG-H FIX窓 マド・外押縁 02622M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 02622M",
+"use": "マド・外押縁",
+"nominal": "02622M",
+"panels": 2,
+"W": 300,
+"H": 2270,
+"w": 260,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 02622M",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-031028",
+"label": "防火戸FG-H FIX窓 マド・外押縁 031028",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 031028",
+"use": "マド・外押縁",
+"nominal": "031028",
+"panels": 2,
+"W": 350,
+"H": 350,
+"w": 310,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 031028",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-03109",
+"label": "防火戸FG-H FIX窓 マド・外押縁 03109",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 03109",
+"use": "マド・外押縁",
+"nominal": "03109",
+"panels": 2,
+"W": 350,
+"H": 970,
+"w": 310,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03109",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-03111",
+"label": "防火戸FG-H FIX窓 マド・外押縁 03111",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 03111",
+"use": "マド・外押縁",
+"nominal": "03111",
+"panels": 2,
+"W": 350,
+"H": 1170,
+"w": 310,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03111",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-03113",
+"label": "防火戸FG-H FIX窓 マド・外押縁 03113",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 03113",
+"use": "マド・外押縁",
+"nominal": "03113",
+"panels": 2,
+"W": 350,
+"H": 1370,
+"w": 310,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03113",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-03115",
+"label": "防火戸FG-H FIX窓 マド・外押縁 03115",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 03115",
+"use": "マド・外押縁",
+"nominal": "03115",
+"panels": 2,
+"W": 350,
+"H": 1570,
+"w": 310,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03115",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-03118M",
+"label": "防火戸FG-H FIX窓 マド・外押縁 03118M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 03118M",
+"use": "マド・外押縁",
+"nominal": "03118M",
+"panels": 2,
+"W": 350,
+"H": 1870,
+"w": 310,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03118M",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-03120M",
+"label": "防火戸FG-H FIX窓 マド・外押縁 03120M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 03120M",
+"use": "マド・外押縁",
+"nominal": "03120M",
+"panels": 2,
+"W": 350,
+"H": 2070,
+"w": 310,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03120M",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-03122M",
+"label": "防火戸FG-H FIX窓 マド・外押縁 03122M",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 03122M",
+"use": "マド・外押縁",
+"nominal": "03122M",
+"panels": 2,
+"W": 350,
+"H": 2270,
+"w": 310,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03122M",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-03603",
+"label": "防火戸FG-H FIX窓 マド・外押縁 03603",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 03603",
+"use": "マド・外押縁",
+"nominal": "03603",
+"panels": 2,
+"W": 405,
+"H": 370,
+"w": 365,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03603",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-036033",
+"label": "防火戸FG-H FIX窓 マド・外押縁 036033",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 036033",
+"use": "マド・外押縁",
+"nominal": "036033",
+"panels": 2,
+"W": 405,
+"H": 405,
+"w": 365,
+"h": 335,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 036033",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-03605",
+"label": "防火戸FG-H FIX窓 マド・外押縁 03605",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 03605",
+"use": "マド・外押縁",
+"nominal": "03605",
+"panels": 2,
+"W": 405,
+"H": 570,
+"w": 365,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03605",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-03607",
+"label": "防火戸FG-H FIX窓 マド・外押縁 03607",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 03607",
+"use": "マド・外押縁",
+"nominal": "03607",
+"panels": 2,
+"W": 405,
+"H": 770,
+"w": 365,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03607",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-03609",
+"label": "防火戸FG-H FIX窓 マド・外押縁 03609",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 03609",
+"use": "マド・外押縁",
+"nominal": "03609",
+"panels": 2,
+"W": 405,
+"H": 970,
+"w": 365,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03609",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-03611",
+"label": "防火戸FG-H FIX窓 マド・外押縁 03611",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 03611",
+"use": "マド・外押縁",
+"nominal": "03611",
+"panels": 2,
+"W": 405,
+"H": 1170,
+"w": 365,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03611",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-03613",
+"label": "防火戸FG-H FIX窓 マド・外押縁 03613",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 03613",
+"use": "マド・外押縁",
+"nominal": "03613",
+"panels": 2,
+"W": 405,
+"H": 1370,
+"w": 365,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03613",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-03615",
+"label": "防火戸FG-H FIX窓 マド・外押縁 03615",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 03615",
+"use": "マド・外押縁",
+"nominal": "03615",
+"panels": 2,
+"W": 405,
+"H": 1570,
+"w": 365,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03615",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-041038",
+"label": "防火戸FG-H FIX窓 マド・外押縁 041038",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 041038",
+"use": "マド・外押縁",
+"nominal": "041038",
+"panels": 2,
+"W": 450,
+"H": 450,
+"w": 410,
+"h": 380,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 041038",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-06003",
+"label": "防火戸FG-H FIX窓 マド・外押縁 06003",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 06003",
+"use": "マド・外押縁",
+"nominal": "06003",
+"panels": 2,
+"W": 640,
+"H": 370,
+"w": 600,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06003",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-06005",
+"label": "防火戸FG-H FIX窓 マド・外押縁 06005",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 06005",
+"use": "マド・外押縁",
+"nominal": "06005",
+"panels": 2,
+"W": 640,
+"H": 570,
+"w": 600,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06005",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-060057",
+"label": "防火戸FG-H FIX窓 マド・外押縁 060057",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 060057",
+"use": "マド・外押縁",
+"nominal": "060057",
+"panels": 2,
+"W": 640,
+"H": 640,
+"w": 600,
+"h": 570,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 060057",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-06007",
+"label": "防火戸FG-H FIX窓 マド・外押縁 06007",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 06007",
+"use": "マド・外押縁",
+"nominal": "06007",
+"panels": 2,
+"W": 640,
+"H": 770,
+"w": 600,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06007",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-06009",
+"label": "防火戸FG-H FIX窓 マド・外押縁 06009",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 06009",
+"use": "マド・外押縁",
+"nominal": "06009",
+"panels": 2,
+"W": 640,
+"H": 970,
+"w": 600,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06009",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-06011",
+"label": "防火戸FG-H FIX窓 マド・外押縁 06011",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 06011",
+"use": "マド・外押縁",
+"nominal": "06011",
+"panels": 2,
+"W": 640,
+"H": 1170,
+"w": 600,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06011",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-06013",
+"label": "防火戸FG-H FIX窓 マド・外押縁 06013",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 06013",
+"use": "マド・外押縁",
+"nominal": "06013",
+"panels": 2,
+"W": 640,
+"H": 1370,
+"w": 600,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06013",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-06015",
+"label": "防火戸FG-H FIX窓 マド・外押縁 06015",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 06015",
+"use": "マド・外押縁",
+"nominal": "06015",
+"panels": 2,
+"W": 640,
+"H": 1570,
+"w": 600,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06015",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-069018",
+"label": "防火戸FG-H FIX窓 マド・外押縁 069018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 069018",
+"use": "マド・外押縁",
+"nominal": "069018",
+"panels": 2,
+"W": 730,
+"H": 250,
+"w": 690,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 069018",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-069023",
+"label": "防火戸FG-H FIX窓 マド・外押縁 069023",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 069023",
+"use": "マド・外押縁",
+"nominal": "069023",
+"panels": 2,
+"W": 730,
+"H": 300,
+"w": 690,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 069023",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-069028",
+"label": "防火戸FG-H FIX窓 マド・外押縁 069028",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 069028",
+"use": "マド・外押縁",
+"nominal": "069028",
+"panels": 2,
+"W": 730,
+"H": 350,
+"w": 690,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 069028",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-06905",
+"label": "防火戸FG-H FIX窓 マド・外押縁 06905",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 06905",
+"use": "マド・外押縁",
+"nominal": "06905",
+"panels": 2,
+"W": 730,
+"H": 570,
+"w": 690,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06905",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-06907",
+"label": "防火戸FG-H FIX窓 マド・外押縁 06907",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 06907",
+"use": "マド・外押縁",
+"nominal": "06907",
+"panels": 2,
+"W": 730,
+"H": 770,
+"w": 690,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06907",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-06909",
+"label": "防火戸FG-H FIX窓 マド・外押縁 06909",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 06909",
+"use": "マド・外押縁",
+"nominal": "06909",
+"panels": 2,
+"W": 730,
+"H": 970,
+"w": 690,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06909",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-06911",
+"label": "防火戸FG-H FIX窓 マド・外押縁 06911",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 06911",
+"use": "マド・外押縁",
+"nominal": "06911",
+"panels": 2,
+"W": 730,
+"H": 1170,
+"w": 690,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06911",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-06913",
+"label": "防火戸FG-H FIX窓 マド・外押縁 06913",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 06913",
+"use": "マド・外押縁",
+"nominal": "06913",
+"panels": 2,
+"W": 730,
+"H": 1370,
+"w": 690,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06913",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-06915",
+"label": "防火戸FG-H FIX窓 マド・外押縁 06915",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 06915",
+"use": "マド・外押縁",
+"nominal": "06915",
+"panels": 2,
+"W": 730,
+"H": 1570,
+"w": 690,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06915",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-074018",
+"label": "防火戸FG-H FIX窓 マド・外押縁 074018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 074018",
+"use": "マド・外押縁",
+"nominal": "074018",
+"panels": 2,
+"W": 780,
+"H": 250,
+"w": 740,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 074018",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-074023",
+"label": "防火戸FG-H FIX窓 マド・外押縁 074023",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 074023",
+"use": "マド・外押縁",
+"nominal": "074023",
+"panels": 2,
+"W": 780,
+"H": 300,
+"w": 740,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 074023",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-074028",
+"label": "防火戸FG-H FIX窓 マド・外押縁 074028",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 074028",
+"use": "マド・外押縁",
+"nominal": "074028",
+"panels": 2,
+"W": 780,
+"H": 350,
+"w": 740,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 074028",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-07403",
+"label": "防火戸FG-H FIX窓 マド・外押縁 07403",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 07403",
+"use": "マド・外押縁",
+"nominal": "07403",
+"panels": 2,
+"W": 780,
+"H": 370,
+"w": 740,
+"h": 300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07403",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-07405",
+"label": "防火戸FG-H FIX窓 マド・外押縁 07405",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 07405",
+"use": "マド・外押縁",
+"nominal": "07405",
+"panels": 2,
+"W": 780,
+"H": 570,
+"w": 740,
+"h": 500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07405",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-07407",
+"label": "防火戸FG-H FIX窓 マド・外押縁 07407",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 07407",
+"use": "マド・外押縁",
+"nominal": "07407",
+"panels": 2,
+"W": 780,
+"H": 770,
+"w": 740,
+"h": 700,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07407",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-07409",
+"label": "防火戸FG-H FIX窓 マド・外押縁 07409",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 07409",
+"use": "マド・外押縁",
+"nominal": "07409",
+"panels": 2,
+"W": 780,
+"H": 970,
+"w": 740,
+"h": 900,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07409",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-07411",
+"label": "防火戸FG-H FIX窓 マド・外押縁 07411",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 07411",
+"use": "マド・外押縁",
+"nominal": "07411",
+"panels": 2,
+"W": 780,
+"H": 1170,
+"w": 740,
+"h": 1100,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07411",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-07413",
+"label": "防火戸FG-H FIX窓 マド・外押縁 07413",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 07413",
+"use": "マド・外押縁",
+"nominal": "07413",
+"panels": 2,
+"W": 780,
+"H": 1370,
+"w": 740,
+"h": 1300,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07413",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-07415",
+"label": "防火戸FG-H FIX窓 マド・外押縁 07415",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 07415",
+"use": "マド・外押縁",
+"nominal": "07415",
+"panels": 2,
+"W": 780,
+"H": 1570,
+"w": 740,
+"h": 1500,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07415",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 12,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-114018",
+"label": "防火戸FG-H FIX窓 マド・外押縁 114018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 114018",
+"use": "マド・外押縁",
+"nominal": "114018",
+"panels": 2,
+"W": 1185,
+"H": 250,
+"w": 1145,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 114018",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 15,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-114023",
+"label": "防火戸FG-H FIX窓 マド・外押縁 114023",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 114023",
+"use": "マド・外押縁",
+"nominal": "114023",
+"panels": 2,
+"W": 1185,
+"H": 300,
+"w": 1145,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 114023",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 15,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-114028",
+"label": "防火戸FG-H FIX窓 マド・外押縁 114028",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 114028",
+"use": "マド・外押縁",
+"nominal": "114028",
+"panels": 2,
+"W": 1185,
+"H": 350,
+"w": 1145,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 114028",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 15,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-119018",
+"label": "防火戸FG-H FIX窓 マド・外押縁 119018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 119018",
+"use": "マド・外押縁",
+"nominal": "119018",
+"panels": 2,
+"W": 1235,
+"H": 250,
+"w": 1195,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 119018",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 15,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-119023",
+"label": "防火戸FG-H FIX窓 マド・外押縁 119023",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 119023",
+"use": "マド・外押縁",
+"nominal": "119023",
+"panels": 2,
+"W": 1235,
+"H": 300,
+"w": 1195,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 119023",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 15,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-119028",
+"label": "防火戸FG-H FIX窓 マド・外押縁 119028",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 119028",
+"use": "マド・外押縁",
+"nominal": "119028",
+"panels": 2,
+"W": 1235,
+"H": 350,
+"w": 1195,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 119028",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 15,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-160018",
+"label": "防火戸FG-H FIX窓 マド・外押縁 160018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 160018",
+"use": "マド・外押縁",
+"nominal": "160018",
+"panels": 2,
+"W": 1640,
+"H": 250,
+"w": 1600,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 160018",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 15,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-160023",
+"label": "防火戸FG-H FIX窓 マド・外押縁 160023",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 160023",
+"use": "マド・外押縁",
+"nominal": "160023",
+"panels": 2,
+"W": 1640,
+"H": 300,
+"w": 1600,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 160023",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 15,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-160028",
+"label": "防火戸FG-H FIX窓 マド・外押縁 160028",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 160028",
+"use": "マド・外押縁",
+"nominal": "160028",
+"panels": 2,
+"W": 1640,
+"H": 350,
+"w": 1600,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 160028",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 15,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-165018",
+"label": "防火戸FG-H FIX窓 マド・外押縁 165018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 165018",
+"use": "マド・外押縁",
+"nominal": "165018",
+"panels": 2,
+"W": 1690,
+"H": 250,
+"w": 1650,
+"h": 180,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 165018",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 15,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-165023",
+"label": "防火戸FG-H FIX窓 マド・外押縁 165023",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 165023",
+"use": "マド・外押縁",
+"nominal": "165023",
+"panels": 2,
+"W": 1690,
+"H": 300,
+"w": 1650,
+"h": 230,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 165023",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 15,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_mado-165028",
+"label": "防火戸FG-H FIX窓 マド・外押縁 165028",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）マド・外押縁 165028",
+"use": "マド・外押縁",
+"nominal": "165028",
+"panels": 2,
+"W": 1690,
+"H": 350,
+"w": 1650,
+"h": 280,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 165028",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 15,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_terrace-03618",
+"label": "防火戸FG-H FIX窓 テラス・外押縁 03618",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・外押縁 03618",
+"use": "テラス・外押縁",
+"nominal": "03618",
+"panels": 2,
+"W": 405,
+"H": 1830,
+"w": 365,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03618",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_terrace-03620",
+"label": "防火戸FG-H FIX窓 テラス・外押縁 03620",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・外押縁 03620",
+"use": "テラス・外押縁",
+"nominal": "03620",
+"panels": 2,
+"W": 405,
+"H": 2030,
+"w": 365,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03620",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_terrace-03622",
+"label": "防火戸FG-H FIX窓 テラス・外押縁 03622",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・外押縁 03622",
+"use": "テラス・外押縁",
+"nominal": "03622",
+"panels": 2,
+"W": 405,
+"H": 2230,
+"w": 365,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 03622",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_terrace-06018",
+"label": "防火戸FG-H FIX窓 テラス・外押縁 06018",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・外押縁 06018",
+"use": "テラス・外押縁",
+"nominal": "06018",
+"panels": 2,
+"W": 640,
+"H": 1830,
+"w": 600,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06018",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_terrace-06020",
+"label": "防火戸FG-H FIX窓 テラス・外押縁 06020",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・外押縁 06020",
+"use": "テラス・外押縁",
+"nominal": "06020",
+"panels": 2,
+"W": 640,
+"H": 2030,
+"w": 600,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06020",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_terrace-06022",
+"label": "防火戸FG-H FIX窓 テラス・外押縁 06022",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・外押縁 06022",
+"use": "テラス・外押縁",
+"nominal": "06022",
+"panels": 2,
+"W": 640,
+"H": 2230,
+"w": 600,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 06022",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_terrace-07418",
+"label": "防火戸FG-H FIX窓 テラス・外押縁 07418",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・外押縁 07418",
+"use": "テラス・外押縁",
+"nominal": "07418",
+"panels": 2,
+"W": 780,
+"H": 1830,
+"w": 740,
+"h": 1800,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07418",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_terrace-07420",
+"label": "防火戸FG-H FIX窓 テラス・外押縁 07420",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・外押縁 07420",
+"use": "テラス・外押縁",
+"nominal": "07420",
+"panels": 2,
+"W": 780,
+"H": 2030,
+"w": 740,
+"h": 2000,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07420",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 13
+},
+"not_certified": [],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+},
+{
+"id": "lixil-fgh-fix-zairai-outer_terrace-07422",
+"label": "防火戸FG-H FIX窓 テラス・外押縁 07422",
+"product": "LIXIL 防火戸FG-H FIX窓（在来・半外付）テラス・外押縁 07422",
+"use": "テラス・外押縁",
+"nominal": "07422",
+"panels": 2,
+"W": 780,
+"H": 2230,
+"w": 740,
+"h": 2200,
+"fitting": {
+"type": "window",
+"opening": "FIX（開かない）"
+},
+"product_no": "防火戸FG-H 07422",
+"schedule_kind": "窓",
+"frames": [
+"外押縁タイプ"
+],
+"spec": "防火戸FG-H（アルミ樹脂複合）",
+"shown": true,
+"fire": {
+"網入り": 14,
+"安全合わせ": 6
+},
+"not_certified": [
+"安全合わせ"
+],
+"ventilation": {
+"m2": 0.0,
+"ratio": 0.0,
+"basis": "はめ殺し 0",
+"note": 5,
+"source": 6
+}
+}
+],
+"fire_specs": [
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-1492-2",
+"source": 2,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "A､G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り・安全合わせ複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-2063-1",
+"source": 3,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "A､G",
+"室内": "Low-E 3・30mil・FL3"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋耐熱強化複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-2979-2",
+"source": 4,
+"glass": {
+"室外": "耐熱強化 5(透明)",
+"中空層": "A､G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-2151-1",
+"source": 7,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "A､G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り・安全合わせ複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-2094-1",
+"source": 8,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "A､G",
+"室内": "Low-E 3・30mil・FL3"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋耐熱強化複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-3577",
+"source": 9,
+"glass": {
+"室外": "耐熱強化 5(透明)",
+"中空層": "A､G",
+"室内": "Low-E 4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り・安全合わせ複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "",
+"source": -1,
+"glass": {},
+"name": ""
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "",
+"source": -1,
+"glass": {},
+"name": ""
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-1454-2",
+"source": 10,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "A､G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り・安全合わせ複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-2095-1",
+"source": 11,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "A､G",
+"室内": "Low-E 3・30mil・FL3"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋耐熱強化複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-2979-2・EB-3578",
+"source": 12,
+"glass": {
+"室外": "耐熱強化 5(透明)",
+"中空層": "A､G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋耐熱強化複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-3578",
+"source": 13,
+"glass": {
+"室外": "耐熱強化 5(透明)",
+"中空層": "A､G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-1490-2",
+"source": 14,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "A､G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り・安全合わせ複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-2062-1",
+"source": 15,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "A､G",
+"室内": "Low-E 3・30mil・FL3"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-2150-1",
+"source": 16,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "A､G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+},
+{
+"spec": "アルミ樹脂複合サッシ＋網入り複層ガラス（LIXIL 防火戸FG-H）",
+"certification": "EB-1285-3",
+"source": 17,
+"glass": {
+"室外": "網入6.8(透明/型)",
+"中空層": "A､G",
+"室内": "Low-E 3・4・5"
+},
+"name": "複層ガラス入硬質塩化ビニル樹脂・アルミニウム合金複合製はめ殺し窓"
+}
+],
+"documents": [
+"LIXIL RWG076（防火戸FG-H、FIX窓（内押縁タイプ））",
+"LIXIL RWG162（防火戸FG-H、FIX窓（外押縁タイプ））",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 8 頁、認定書 sources/lixil/firedoor/certs/EB1492-2.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 8 頁、認定書 sources/lixil/firedoor/certs/EB2063-1.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 8 頁、認定書 sources/lixil/firedoor/certs/EB2979-2.pdf",
+"参考値。換気に有効な面積の数え方は審査機関の判断で変わることがある（すべり出し窓・片開き戸の扱いなど）",
+"第一法規「建築法規」p.207 図表1（sources/law/daiichihoki_065706_seigo2.pdf）、鳥取県「採光計算や壁量計算等の解説」p.56（sources/law/tottori_saikou_kanki_51-68.pdf）",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 8 頁、認定書 sources/lixil/firedoor/certs/EB2151-1.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 8 頁、認定書 sources/lixil/firedoor/certs/EB2094-1.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 8 頁、認定書 sources/lixil/firedoor/certs/EB3577.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 8 頁、認定書 sources/lixil/firedoor/certs/EB1454-2.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 8 頁、認定書 sources/lixil/firedoor/certs/EB2095-1.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 8 頁、認定書 sources/lixil/firedoor/certs/EB2979-2.pdf・LIXIL 大臣認定番号一覧（個別）2026/10/1 8 頁、認定書 sources/lixil/firedoor/certs/EB3578.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 8 頁、認定書 sources/lixil/firedoor/certs/EB3578.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 7 頁、認定書 sources/lixil/firedoor/certs/EB1490-2.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 7 頁、認定書 sources/lixil/firedoor/certs/EB2062-1.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 7 頁、認定書 sources/lixil/firedoor/certs/EB2150-1.pdf",
+"LIXIL 大臣認定番号一覧（個別）2026/10/1 7 頁、認定書 sources/lixil/firedoor/certs/EB1285-3.pdf"
+]
+}

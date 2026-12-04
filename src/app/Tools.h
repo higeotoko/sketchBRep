@@ -539,6 +539,9 @@ class OpeningTool : public Tool {
     double height = 2100.0;
     double sill = 0.0;
     std::string fitting = R"({"type":"none"})";  // door / window symbol of new openings
+    // docs/lanes/sash.md: a catalog product put on each new opening (doc::sashChoiceJson; empty: none), and its name.
+    std::string sash;
+    std::string sashLabel;
   };
   using Tool::Tool;
   QString constraintText() const override;

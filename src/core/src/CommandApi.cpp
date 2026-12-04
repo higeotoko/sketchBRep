@@ -1,6 +1,7 @@
 #include <ctime>
 #include "sbr/doc/Region.h"
 #include "sbr/doc/RegionOrdinances.h"  // docs/lanes/region2.md
+#include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
@@ -861,6 +862,55 @@ doc::BooleanKind booleanKind(const std::string& s) {
 }
 
 json idResult(const ObjectId& id) { return json{{"id", id}}; }
+
+// docs/lanes/sash.md: a product as set_opening_sash and place_openings' 'sash' give it.
+doc::SashChoice sashChoice(const json& a) {
+  doc::SashChoice c;
+  c.product = text(a, "product");
+  c.frame = textOr(a, "frame", "");
+  c.glass = a.value("glass", -1);
+  c.grade = textOr(a, "grade", "");
+  c.accessory = textOr(a, "accessory", "");
+  c.lattice = a.value("lattice", false);
+  c.size = textOr(a, "size", "inner");
+  return c;
+}
+
+// docs/lanes/sash.md: place_openings with 'sash': the openings at the product's size (unless given), then the product
+// on each new one (the last of the wall's list, as withFitting finds them), all one undo step.
+json placeOpeningsWithSash(doc::Modeler& m, const json& a, const std::function<json(const json&)>& place) {
+  if (!a.contains("sash")) {
+    if (!a.contains("width") || !a.contains("height")) throw ApiError("give 'width' and 'height' (or 'sash')");
+    return place(a);
+  }
+  if (!a.at("sash").is_object())
+    throw ApiError("'sash' must be an object as set_opening_sash takes it: product, frame, glass, grade, accessory, lattice, size");
+  const doc::SashChoice choice = sashChoice(a.at("sash"));
+  const doc::SashResolved r = doc::resolveSash(choice);
+  if (!r.refused.empty()) throw ApiError(r.refused);
+  json b = a;
+  b.erase("sash");
+  if (!b.contains("width")) b["width"] = r.width;
+  if (!b.contains("height")) b["height"] = r.height;
+  if (!b.contains("fitting")) b["fitting"] = json::parse(r.product->fitting);
+  auto& history = m.history();
+  history.beginGroup("Place Sash");
+  try {
+    json result = place(b);
+    const std::string host = result.contains("host") ? result.at("host").get<std::string>() : result.value("id", std::string());
+    const std::size_t fresh = b.contains("at") ? 1 : static_cast<std::size_t>(std::max(1, b.value("count", 1)));
+    const auto list = m.openings(host);
+    if (!list || list->size() < fresh) throw ApiError("the new openings were not found on " + host);
+    for (std::size_t i = list->size() - fresh + 1; i <= list->size(); ++i)
+      if (const Status s = doc::applySash(m, host, i, choice); !s) throw ApiError(s.message());
+    history.endGroup();
+    result["sashes"] = json::parse(doc::openingSashesJson(m.document(), host));
+    return result;
+  } catch (...) {
+    history.abortGroup();
+    throw;
+  }
+}
 
 // A member section: a catalog id, or {kind, width, depth[, web, flange, radius]}.
 std::string constructionPatch(const doc::Modeler& m, const std::string& system) {
@@ -5310,6 +5360,61 @@ const std::vector<CommandDef>& commands() {
          must(m.setProjectOutline({{"region", id == "auto" ? std::string() : id}}));
          return siteRegionJson(m.document());
        }},
+      // docs/lanes/sash.md: the sash catalog (wood-sash-library), and a product put on an opening.
+      {"sash_catalog",
+       "docs/lanes/sash.md: the sash catalog built in (LIXIL wood-house sashes from the wood-sash-library: the maker's "
+       "catalogs, performance sheets RWG and fire-door certification list, with their sources). No arguments: the "
+       "families (family, maker, series, kind, construction, mounting, products = how many shown, fire_rated). 'family': "
+       "its sizes (id, label, use マド/テラス, nominal, panels, W×H frame, w×h 内法基準寸法; 'all': true also the hidden "
+       "ones). 'product': its performance frames with each glass row (glass index, text, type, U, U_by_accessory, eta, "
+       "eta_lattice, document, and for a 防火設備 refused_by_grade: why each grade's certificate does not take it, null "
+       "when it does), fire_grades (grade, spec, certification, source, glass) and the ventilation area (m2, basis, "
+       "note, source). 'common': true: the usual windows offered first when placing an opening (label, sash = the "
+       "choice for place_openings' 'sash', sill, width, height, U, fire_rated, certification). Read only.",
+       SCHEMA({"type": "object", "properties": {"family": {"type": "string"}, "product": {"type": "string"},
+               "all": {"type": "boolean"}, "common": {"type": "boolean"}}}),
+       [](doc::Modeler&, const json& a) {
+         if (a.value("common", false)) return json::parse(doc::sashCommonJson());
+         return json::parse(doc::sashCatalogJson(textOr(a, "family", ""), textOr(a, "product", ""), a.value("all", false)));
+       }},
+      {"set_opening_sash",
+       "docs/lanes/sash.md: put a catalog product (sash_catalog) on an opening, as one undo step: the opening's size "
+       "(size 'inner' = 内法基準寸法 w×h, the framing opening, default; 'outer' = frame W×H), its fitting type (named "
+       "after the product; the opening's own hands kept), the 品番, the performance (U of the frame, glass row and "
+       "accessory column, η or with lattice, the glass's η, source = the RWG sheet), the area open for ventilation, and "
+       "for a 防火設備 the spec, 認定番号 and source of the grade (a glass its certificate does not list, or a size with "
+       "no certificate, is refused, nothing changed). A non-fire product takes away a fire record the opening had. "
+       "'host' wall id; 'index' (1-based) or 'opening_id'; 'product'; 'frame' / 'glass' (row) / 'grade' / "
+       "'accessory' when there is more than one (the refusal names them); 'lattice'. 'clear': true takes the record "
+       "of the product away (the values stay as typed ones). Only on the person's word. Answers as opening_sashes.",
+       SCHEMA({"type": "object", "properties": {"host": {"type": "string"}, "index": {"type": "integer", "minimum": 1},
+               "opening_id": {"type": "string"}, "product": {"type": "string"}, "frame": {"type": "string"},
+               "glass": {"type": "integer", "minimum": 0}, "grade": {"type": "string"}, "accessory": {"type": "string"},
+               "lattice": {"type": "boolean"}, "size": {"type": "string", "enum": ["inner", "outer"]},
+               "clear": {"type": "boolean"}}, "required": ["host"]}),
+       [](doc::Modeler& m, const json& a) {
+         const std::string host = text(a, "host");
+         std::size_t index = a.contains("index") ? a.at("index").get<std::size_t>() : 0;
+         if (a.contains("opening_id")) {
+           const auto found = must(m.openingIndices(host, {text(a, "opening_id")}));
+           if (found.empty()) throw ApiError("no opening " + text(a, "opening_id"));
+           index = found.front();
+         }
+         if (index == 0) throw ApiError("give 'index' (1-based) or 'opening_id'");
+         if (a.value("clear", false)) {
+           must(doc::clearSash(m, host, index));
+         } else {
+           must(doc::applySash(m, host, index, sashChoice(a)));
+         }
+         return json::parse(doc::openingSashesJson(m.document(), host));
+       }},
+      {"opening_sashes",
+       "docs/lanes/sash.md: read back what set_opening_sash put on a wall's openings: per opening (index, opening_id) "
+       "the product, label, series, kind, product_no, the choices (frame, glass row, grade, accessory, lattice, size), "
+       "the values it gave (glass_text, U, eta, ventilation_m2, certification), the RWG document and the library "
+       "version; stale: the catalog no longer has it. Read only.",
+       SCHEMA({"type": "object", "properties": {"host": {"type": "string"}}, "required": ["host"]}),
+       [](doc::Modeler& m, const json& a) { return json::parse(doc::openingSashesJson(m.document(), text(a, "host"))); }},
       // docs/lanes/region2.md: the region's rules on the site's shape and place, as stage 1 (and 3, 10) show them.
       {"site_ordinance",
        "docs/lanes/region2.md: the region's rules that need the site's shape or address, checked as the permit rows show "
@@ -6263,14 +6368,22 @@ const std::vector<CommandDef>& commands() {
        "give z inside the storey, e.g. FL+1000), as a person clicks on it; refused with the reason when no wall or two "
        "walls are there. 'face_normal' may be left out with 'at' (the wall's side to the left of its line). With a "
        "'host' whose line the point is on but past its end, in another wall on the same line (walls split where they "
-       "cross, docs/410), refused naming that wall. Returns 'host' and 'face_normal' used.",
+       "cross, docs/410), refused naming that wall. Returns 'host' and 'face_normal' used. docs/lanes/sash.md: 'sash' "
+       "(as set_opening_sash: product, frame, glass, grade, accessory, lattice, size; sash_catalog 'common' lists the "
+       "usual ones) puts a catalog product on each new opening in the same step: 'width' / 'height' may then be left "
+       "out (the product's size); a choice the catalog refuses places nothing. Then answers also 'sashes' (as "
+       "opening_sashes).",
        SCHEMA({"type": "object", "properties": {
          "host": {"type": "string"}, "face_normal": {"type": "array", "items": {"type": "number"}},
          "count": {"type": "integer"}, "width": {"type": "number"}, "height": {"type": "number"},
          "sill": {"type": "number"}, "spacing": {"type": "number"},
-         "at": {"type": "array", "items": {"type": "number"}}, "fitting": {"type": "object"}},
-         "required": ["width", "height"]}),
-       [](doc::Modeler& m, const json& a) {
+         "at": {"type": "array", "items": {"type": "number"}}, "fitting": {"type": "object"},
+         "sash": {"type": "object", "properties": {"product": {"type": "string"}, "frame": {"type": "string"},
+                  "glass": {"type": "integer", "minimum": 0}, "grade": {"type": "string"},
+                  "accessory": {"type": "string"}, "lattice": {"type": "boolean"},
+                  "size": {"type": "string", "enum": ["inner", "outer"]}}, "required": ["product"]}}}),
+       [](doc::Modeler& m, const json& sashArgs) {
+        return placeOpeningsWithSash(m, sashArgs, [&m](const json& a) -> json {
          // A door / window fitting for the new openings (as set_opening_fittings), same step.
          const std::string fitting = a.contains("fitting") ? a.at("fitting").dump() : R"({"type":"none"})";
          if (a.contains("fitting") && !a.at("fitting").is_object()) throw ApiError("'fitting' must be an object");
@@ -6358,6 +6471,7 @@ const std::vector<CommandDef>& commands() {
                                                     a.contains("spacing") ? std::optional<double>(number(a, "spacing"))
                                                                           : std::nullopt,
                                                     fitting))));
+        });
        }},
       {"place_on_grid",
        "Copy 'source' (e.g. a column) to crossings of grid lines (from create_grid): 'x' and 'y' are line "
@@ -7066,6 +7180,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "site_info", "fire_spread_conditions", "list_devices", "get_section",
       "site_region",  // docs/lanes/region-layers.md
       "site_ordinance",  // docs/lanes/region2.md
+      "sash_catalog", "opening_sashes",  // docs/lanes/sash.md
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
       "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
@@ -7162,6 +7277,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_fire_compartment_equipment", "fire_compartment_review"}, {"set_wall_calculation", "check_wall_quantity"},
       {"set_construction_overrides", "get_construction_guide"},
       {"set_site_ordinance", "site_ordinance"},  // docs/lanes/region2.md
+      {"set_opening_sash", "opening_sashes"},  // docs/lanes/sash.md
       // drawings
       {"set_drawing_pen", "set_drawing_pen"}, {"set_detail_drawings", "detail_drawings"},
       {"set_label_position", "drawing_labels"},
