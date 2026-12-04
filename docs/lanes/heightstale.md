@@ -109,7 +109,9 @@
 
 ## 7. CI・マージの注意
 
-（下に追記）
+- ローカル：コアのテスト全体 1250 本通る（8 本は飛ばし）。GUI は `sbr.py test gui --match Height` が 4 本通る
+  （`sbr_height2_gui_tests.exe` を offscreen で直接起動すると 500 秒で止まらなかった：ローカルの起動の仕方の問題と見て、CI に任せた）。
+- レーンの CI（ab11d39、run 47291102980）：**linux 成功**（39 分 30 秒）。windows のジョブは lane の push では走らない（skip）。
 
 - マージの注意：`savedHeightStudy` の意味（current の時だけ）は今までどおり。新しく保存した検討には `site_roads` が付く
   （古いアプリで開くと知らない項目は読み飛ばされる：`parseHeightStudy` はキーごとに読む）。
