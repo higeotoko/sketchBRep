@@ -458,6 +458,22 @@ std::optional<draw::ViewSpec::RoadSlant> roadSlantOf(const HeightLimitStudy& stu
 std::string heightStudyText(const Document& document, const HeightLimitStudy& study);
 // The stored study while the site is still the one it was typed for; empty otherwise (or none stored).
 std::optional<HeightLimitStudy> savedHeightStudy(const Document& document);
+// docs/lanes/heightstale.md: whether the stored study is still for this site and its roads. A study saved since this
+// lane keeps the roads it was typed for (each road's edge, width and kind); an older one (no such record) is held
+// against the first road's width only (its road slant's width was that road's). Stale: savedHeightStudy is empty and
+// the rows, road_zones and the site plan say so (issue) instead of using the old figures.
+enum class HeightStudyState { None, Current, SiteChanged, RoadChanged };
+struct HeightStudyStatus {
+  HeightStudyState state = HeightStudyState::None;
+  std::string issue;                 // the sentence to show (empty while current or none)
+  std::vector<std::string> changes;  // what differs, e.g. "道路1 の幅員 6.00 m → 8.00 m"
+  bool stale() const { return state == HeightStudyState::SiteChanged || state == HeightStudyState::RoadChanged; }
+};
+HeightStudyStatus heightStudyStatus(const Document& document);
+const char* heightStudyStateName(HeightStudyState state);  // none / current / site_changed / road_changed
+// The study to open again: the stored one while current, else (the roads changed, the site did not) the stored
+// figures with the first road's width taken from the road now; empty otherwise.
+std::optional<HeightLimitStudy> heightStudyToReopen(const Document& document);
 
 struct CombinedHeightPartRow {
   ObjectId id;

@@ -393,6 +393,9 @@ PermitCheck roadZonesPermitCheck(const Document& document, const std::optional<H
   }
   const std::string law = std::string("\n根拠　建築基準法施行令 第132条・第134条、建築基準法 第56条第1項第1号・第2項（e-Gov、") +
                           kRoadZonesLawCheckedOn + " 確認）";
+  if (!study)  // docs/lanes/heightstale.md: the stored study is for other roads (or another site)
+    if (const auto status = heightStudyStatus(document); status.stale())
+      return {kRoadZonesCheckItem, "条件変更", status.issue + roads + law, {}, true};
   if (!study || !study->road)
     return {kRoadZonesCheckItem, "未入力",
             "この敷地は道路 " + std::to_string(site ? site->otherRoads.size() + 1 : 0) +

@@ -300,7 +300,9 @@ void MainWindow::showRoadZonesDialog() {
       legendText = tr("区域はまだありません。");
     legend->setText(legendText);
     QString reviewText;
-    if (!study || !study->road)
+    if (const auto status = doc::heightStudyStatus(document); !study && status.stale())
+      reviewText = q(status.issue);  // docs/lanes/heightstale.md
+    else if (!study || !study->road)
       reviewText = tr("高さの検討に道路斜線の値がありません。「合成する条件を開く」で道路斜線（勾配・幅員・適用距離など）を入れると、区域に分けます。");
     else if (!zoning)
       reviewText = q(check.details.substr(0, check.details.find('\n')));

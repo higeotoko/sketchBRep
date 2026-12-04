@@ -1190,6 +1190,13 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         zoneLabels.push_back({std::move(t), std::move(spots)});
         view.calculationNotes.push_back("道路斜線の" + a.name + "：" + a.uses);
       }
+    } else if (spec.title != "地盤面算出表") {
+      // docs/lanes/heightstale.md: a study kept for other roads (or another site) is not drawn with its old figures.
+      const auto status = doc::heightStudyStatus(document);
+      if (status.state == doc::HeightStudyState::RoadChanged)
+        view.calculationNotes.push_back("道路の条件が変わりました：保存した高さの検討（道路斜線）は前の道路の物なので描いていません。高さの検討を開き直してください");
+      else if (status.state == doc::HeightStudyState::SiteChanged)
+        view.calculationNotes.push_back("敷地の条件が変わりました：保存した高さの検討は前の敷地の物なので描いていません。高さの検討を開き直してください");
     }
     // docs/369 (A8-4): the drainage (basins, pipes and the way the water goes, the public sewer) and the retaining walls,
     // as given (set_site_drainage): 規則第1条の3 表一 配置図 and 表五（三）.
