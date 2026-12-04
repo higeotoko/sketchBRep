@@ -105,6 +105,7 @@ AI（MCP）で同じ事：
 **Windows 実機確認（人の操作）**：していない。
 
 **CI**：run 47242509588（`lane/sash`、af5530d の push）：linux **success**（ctest 1296 本中 1296 成功。`gui_sash` を含む）。windows は skipped（いつもどおり）。
+2 回目：run 47280807764（aae7e16）：linux **success**（ctest 1305 本中 1305 成功）。windows は skipped。
 
 ## 5. オーナーに聞く事
 
