@@ -60,4 +60,21 @@ struct RoofFit {
 // a frame: plan through `toFrame` (the inverse of the grid's world placement: horizontal, unscaled), z as in the world.
 std::vector<RoofFit> roofsToFit(const doc::Document& document, const gp_Trsf& toFrame);
 
+// Lane roofdraw (docs/lanes/roofdraw.md): the members of a roof frame (垂木・隅木・谷木・母屋・棟木・小屋束) that stand
+// through the top of the roof drawn over them: seen from outside (an elevation, the plan from above) they would
+// show as lines on the roofing, which covers them. Per roof: the members, and how far the highest stands out (mm).
+// Hidden objects are not looked at.
+struct RoofCoverFinding {
+  doc::ObjectId roof;
+  std::string roofName;
+  std::vector<doc::ObjectId> members;
+  double most = 0.0;
+  std::string text;  // for a person
+};
+std::vector<RoofCoverFinding> membersThroughRoofs(const doc::Document& document);
+// The rafters (垂木・隅木・谷木) that lie wholly inside one of these roofs (between its underside and its top, in its
+// 垂木 layer): the roof stands for them where it is seen from outside, so a drawing that shows the roof leaves them
+// out of what is seen beyond (their ends lie in the roof's edge faces and would show as ticks along the eaves).
+std::vector<doc::ObjectId> raftersInsideRoofs(const doc::Document& document, const std::vector<doc::ObjectId>& roofs);
+
 }  // namespace sbr::construction
