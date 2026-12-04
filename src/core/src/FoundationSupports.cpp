@@ -290,6 +290,10 @@ Result<std::string> foundationSupports(const doc::Document& d,const std::string&
       bool ok=false,viaBeam=false;
       std::string text;                 // the way down, or what is missing
       std::vector<std::string> beams;   // the beams that carry it between supports
+      // Lane beamcheck: the span that carries it (null when it goes straight down): {beams, role, axis: x | y, line_mm,
+      // from_mm, to_mm, at_mm, top_mm, bottom_mm, left, right}: the supports at from / to, each null (a column that
+      // goes straight down) or the span it lands on in turn (its at_mm: where it lands).
+      json span;
     };
     const auto place=[](const Bnd_Box& b) {
       char text[64];
@@ -363,7 +367,7 @@ Result<std::string> foundationSupports(const doc::Document& d,const std::string&
       const auto leave=[&] {for(const auto k:chain) stack.erase(k);};
       const double at=beam.alongX?x:y,low=beam.box.CornerMin().Z(),high=beam.box.CornerMax().Z();
       const bool onJoint=std::any_of(joints.begin(),joints.end(),[&](double j){return std::abs(j-at)<=60;});
-      struct Support {double t;bool column;std::size_t index;double x,y;};
+      struct Support {double t;bool column;std::size_t index;double x,y;bool under=false;};
       std::vector<Support> supports;
       for(std::size_t k=0;k<members.size();++k) {
         const auto& c=members[k];
@@ -383,10 +387,21 @@ Result<std::string> foundationSupports(const doc::Document& d,const std::string&
         const double otherLow=other.box.CornerMin().Z(),otherHigh=other.box.CornerMax().Z();
         const bool framing=otherHigh>low+touch && otherLow<high-touch,under=std::abs(otherHigh-low)<=touch;
         if(!framing && !under) continue;
+        // Lane beamcheck: at a crossing on one level, the beam that ends there frames into the one that runs on: a
+        // beam that stops at this one's side (this one running on past it) is carried by this one, not a support of
+        // it. Both running on (crossed), or this one ending there: a support, as before.
+        if(framing && !under) {
+          const double a0=along(beam.box,false),a1=along(beam.box,true);
+          const double o0=beam.alongX?other.box.CornerMin().X():other.box.CornerMin().Y(),o1=beam.alongX?other.box.CornerMax().X():other.box.CornerMax().Y();
+          const double b0=beam.alongX?other.box.CornerMin().Y():other.box.CornerMin().X(),b1=beam.alongX?other.box.CornerMax().Y():other.box.CornerMax().X();
+          const double w0=beam.alongX?beam.box.CornerMin().Y():beam.box.CornerMin().X(),w1=beam.alongX?beam.box.CornerMax().Y():beam.box.CornerMax().X();
+          const bool runsOn=a0<o0-1 && a1>o1+1,otherRunsOn=b0<w0-1 && b1>w1+1;
+          if(runsOn && !otherRunsOn) continue;
+        }
         // Where the other beam's line crosses this one's.
         const double ox=(other.box.CornerMin().X()+other.box.CornerMax().X())/2,oy=(other.box.CornerMin().Y()+other.box.CornerMax().Y())/2;
         const double sx=beam.alongX?ox:(beam.box.CornerMin().X()+beam.box.CornerMax().X())/2,sy=beam.alongX?(beam.box.CornerMin().Y()+beam.box.CornerMax().Y())/2:oy;
-        supports.push_back({beam.alongX?ox:oy,false,k,sx,sy});
+        supports.push_back({beam.alongX?ox:oy,false,k,sx,sy,under});
       }
       std::sort(supports.begin(),supports.end(),[](const Support& a,const Support& b){return a.t<b.t;});
       const auto reach=[&](const Support& s) {return s.column?columnReach(s.index,level+1):beamReach(s.index,s.x,s.y,except,stack,level+1);};
@@ -394,6 +409,12 @@ Result<std::string> foundationSupports(const doc::Document& d,const std::string&
       for(const auto& s:supports)
         if(s.column && std::abs(s.t-at)<=60) {
           Reach r=reach(s);r.text=name+" → "+r.text;leave();return r;
+        }
+      // Lane beamcheck: a beam right under the point (a 受け梁 under this one) takes it on down, when it is held itself.
+      for(const auto& s:supports)
+        if(!s.column && s.under && std::abs(s.t-at)<=60) {
+          Reach r=reach(s);
+          if(r.ok) {r.text=name+" → 真下の"+r.text;leave();return r;}
         }
       // Between supports: the nearest on each side that reaches the foundation.
       Reach left,right;double leftAt=0,rightAt=0;std::string leftWhy,rightWhy;
@@ -409,6 +430,10 @@ Result<std::string> foundationSupports(const doc::Document& d,const std::string&
         out.text=name+span+(onJoint?"で受ける（2本の"+name+"の継ぎ目の上。継手の位置は仕様書で確かめる）":std::string("で受ける"))+"。両側の支え："+left.text+"、"+right.text;
         for(const auto k:chain) if(along(beams[k].box,false)<rightAt-1 && along(beams[k].box,true)>leftAt+1) out.beams.push_back(beams[k].object->id);
         for(const auto* side:{&left,&right}) out.beams.insert(out.beams.end(),side->beams.begin(),side->beams.end());
+        json pieces=json::array();
+        for(const auto k:chain) if(along(beams[k].box,false)<rightAt-1 && along(beams[k].box,true)>leftAt+1) pieces.push_back(beams[k].object->id);
+        out.span={{"beams",pieces},{"role",beam.role},{"axis",beam.alongX?"x":"y"},{"line_mm",across(beam.box)},{"from_mm",leftAt},
+                  {"to_mm",rightAt},{"at_mm",at},{"top_mm",high},{"bottom_mm",low},{"left",left.span},{"right",right.span}};
         return out;
       }
       if(left.ok || right.ok)
@@ -427,7 +452,7 @@ Result<std::string> foundationSupports(const doc::Document& d,const std::string&
         const Reach r=columnReach(index,0);
         row["status"]=!r.ok?"missing":r.viaBeam?"on_beam":"detected";
         row["reason"]=r.ok?std::string():r.text;
-        row["path"]=r.text;row["carried_by"]=r.beams;
+        row["path"]=r.text;row["carried_by"]=r.beams;row["beam_span"]=r.span;
         row["path_status"]=r.ok?"geometry_detected":"needs_review";
         const std::string status=row["status"];counts[status]=counts.value(status,0)+1;rows.push_back(row);
         continue;

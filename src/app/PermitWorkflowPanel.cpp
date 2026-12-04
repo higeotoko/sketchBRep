@@ -592,6 +592,16 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
                        noValue ? QStringLiteral("6") : QStringLiteral("7")});
       continue;
     }
+    // Lane beamcheck: the beams under the upper columns: to the structure inputs' 梁の材 / 荷重 tabs.
+    if (stage == 8 && c.item == "上の階の柱を受ける梁（参考）") {
+      const bool noTimber = c.details.find("梁の材（樹種・等級）が入っていません") != std::string::npos ||
+                            c.details.find("ヤング係数が入っていません") != std::string::npos;
+      const bool noLoad = c.details.find("令第84条の行が決まっていません") != std::string::npos;
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       noLoad && !noTimber ? translated("荷重を入れる") : translated("梁の材を入れる"), Action::StructureInputs, c.attention,
+                       noLoad && !noTimber ? QStringLiteral("7") : QStringLiteral("8")});
+      continue;
+    }
     // docs/lanes/permit-gaps.md: the 鋼製束 products: to the structure inputs' 鋼製束 tab.
     if (stage == 8 && c.item == "鋼製束の製品") {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),

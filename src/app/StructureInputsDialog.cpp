@@ -33,6 +33,7 @@
 #include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/Loads.h"  // docs/lanes/loads.md
+#include "sbr/doc/BeamCheck.h"  // docs/lanes/beamcheck.md
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::app {
@@ -463,9 +464,63 @@ void MainWindow::showStructureInputsDialog(int tab) {
     tabs->addTab(page, tr("荷重"));
   }
 
+  // 9. Lane beamcheck (docs/lanes/beamcheck.md): what the beams of each role are made of, for the reference check of
+  // the beams that carry an upper storey's column (段階8): a row of 告示第1452号, or the person's own Fb / Fs with their
+  // source; and the Young's modulus (never in the law's text) with its source.
+  const nlohmann::json timberBefore = nlohmann::json::parse(doc::beamTimberReport(document));
+  const nlohmann::json timberRoles = timberBefore.value("roles", nlohmann::json::array());
+  auto* timberTable = new QTableWidget(static_cast<int>(timberRoles.size()), 7);
+  timberTable->setObjectName(QStringLiteral("beamTimberTable"));
+  timberTable->setHorizontalHeaderLabels({tr("梁の役"), tr("木材の基準強度（告示第1452号の行を選ぶ）"), tr("自分の値 Fb N/mm²"), tr("自分の値 Fs N/mm²"),
+                                          tr("基準強度の出典（自分の値の時は必須）"), tr("ヤング係数 N/mm²（任意）"), tr("ヤング係数の出典")});
+  timberTable->horizontalHeader()->setStretchLastSection(true);
+  timberTable->setColumnWidth(0, 150);
+  timberTable->setColumnWidth(1, 330);
+  for (int r = 0; r < static_cast<int>(timberRoles.size()); ++r) {
+    const auto& p = timberRoles[static_cast<std::size_t>(r)];
+    auto* label = new QTableWidgetItem(q(p.value("label", std::string()) + (p.value("in_model", false) ? "" : "（モデルに無し）")));
+    label->setData(Qt::UserRole, q(p.value("role", std::string())));
+    label->setFlags(label->flags() & ~Qt::ItemIsEditable);
+    label->setToolTip(q(p.value("text", std::string())));
+    timberTable->setItem(r, 0, label);
+    auto* combo = new QComboBox;
+    combo->addItem(p.value("role", std::string()) == "default" ? tr("未入力（決まっていません）") : tr("「ほかの梁（まとめて）」と同じ"), QString());
+    for (const auto& row : timberBefore.value("table", nlohmann::json::array())) {
+      const std::string grade = row.value("grade", std::string());
+      combo->addItem(q(row.value("kind", std::string()) + " " + row.value("species", std::string()) + (grade.empty() ? "" : " " + grade) + "（Fb " +
+                       QString::number(row.value("fb", 0.0), 'f', 1).toStdString() + "・Fs " + QString::number(row.value("fs", 0.0), 'f', 1).toStdString() + "）"),
+                     q(row.value("id", std::string())));
+    }
+    combo->addItem(tr("自分の値を入れる（右の Fb・Fs と出典）"), QStringLiteral("custom"));
+    const bool given = p.contains("choice") && p.at("choice").is_object();
+    const std::string row = given ? p.at("choice").value("row", std::string()) : std::string();
+    combo->setCurrentIndex(std::max(0, combo->findData(!given ? QString() : row.empty() ? QStringLiteral("custom") : q(row))));
+    timberTable->setCellWidget(r, 1, combo);
+    const bool custom = given && row.empty();
+    timberTable->setItem(r, 2, new QTableWidgetItem(custom ? QString::number(p.at("choice").value("fb", 0.0), 'g', 10) : QString()));
+    timberTable->setItem(r, 3, new QTableWidgetItem(custom ? QString::number(p.at("choice").value("fs", 0.0), 'g', 10) : QString()));
+    timberTable->setItem(r, 4, new QTableWidgetItem(custom ? q(p.at("choice").value("source", std::string())) : QString()));
+    const bool young = given && p.at("choice").contains("e");
+    timberTable->setItem(r, 5, new QTableWidgetItem(young ? QString::number(p.at("choice").value("e", 0.0), 'g', 10) : QString()));
+    timberTable->setItem(r, 6, new QTableWidgetItem(young ? q(p.at("choice").value("e_source", std::string())) : QString()));
+  }
+  {
+    auto* page = new QWidget;
+    auto* box = new QVBoxLayout(page);
+    box->addWidget(note(tr("上の階の柱を受ける梁（胴差・床梁）の、曲げ・せん断・たわみの参考の照合（段階8「上の階の柱を受ける梁（参考）」）に使う、梁の材です。"
+                           "構造計算書ではありません。材の樹種・等級は、名前から決めつけず、ここで選んだ物だけを使います。"
+                           "いちばん上の「ほかの梁（まとめて）」に入れると、下で選んでいない役の梁にも使います。")));
+    box->addWidget(timberTable, 1);
+    box->addWidget(note(q(timberBefore.value("basis", std::string()))));
+    box->addWidget(note(tr("集成材など、表に無い材は「自分の値を入れる」で、曲げ Fb・せん断 Fs の基準強度と出典（告示の番号・材の規格）を入れます。"
+                           "ヤング係数は令・告示第1452号に値が無いので、材の規格や設計の規準の値を出典つきで入れます。"
+                           "入れない時は、たわみの検証が要る梁（梁せい÷支えの間 が 1/12 以下）のたわみを未評価にします。")));
+    tabs->addTab(page, tr("梁の材"));
+  }
+
   // docs/lanes/uifix.md: each column as wide as its header and its widest cell or choice (at 175 % the roles' and
   // the headers' words were cut), the rest of the width to the last column.
-  for (QTableWidget* t : {materials, interior, products, kitchens, postProducts, loadTable}) fitColumnsToContents(t);
+  for (QTableWidget* t : {materials, interior, products, kitchens, postProducts, loadTable, timberTable}) fitColumnsToContents(t);
   if (tab >= 0 && tab < tabs->count()) tabs->setCurrentIndex(tab);
   auto* message = new QLabel;
   message->setObjectName(QStringLiteral("structureInputsMessage"));
@@ -638,6 +693,44 @@ void MainWindow::showStructureInputsDialog(int tab) {
         const auto text = doc::loadInputsText(choices);
         if (!text) status = Status::failure(text.error());
         else if (*text != modeler_.document().settings().loadInputs) status = modeler_.setLoadInputs(*text);
+      }
+    }
+    if (status) {  // Lane beamcheck: the beams' timber, when changed
+      std::vector<std::pair<std::string, doc::BeamTimberChoice>> choices;
+      const auto value = [&](int r, int c, const char* what) {
+        bool ok = false;
+        const std::string text = cell(timberTable, r, c);
+        const double v = QString::fromStdString(text).toDouble(&ok);
+        if (!text.empty() && !ok) status = Status::failure(timberTable->item(r, 0)->text().toStdString() + "：" + what + " は数で入れます");
+        return text.empty() ? -1.0 : v;
+      };
+      for (int r = 0; r < timberTable->rowCount() && status; ++r) {
+        const std::string role = timberTable->item(r, 0)->data(Qt::UserRole).toString().toStdString();
+        const auto* combo = qobject_cast<QComboBox*>(timberTable->cellWidget(r, 1));
+        const std::string chosen = combo->currentData().toString().toStdString();
+        if (chosen.empty()) {
+          if (!cell(timberTable, r, 5).empty() || !cell(timberTable, r, 6).empty())
+            status = Status::failure(timberTable->item(r, 0)->text().toStdString() + "：ヤング係数は、木材の基準強度を選んだ行に入れます");
+          continue;
+        }
+        doc::BeamTimberChoice c;
+        if (chosen == "custom") {
+          c.fb = value(r, 2, "Fb");
+          c.fs = value(r, 3, "Fs");
+          c.source = cell(timberTable, r, 4);
+          if (c.fb < 0) c.fb = 0;  // told by beamTimberText
+          if (c.fs < 0) c.fs = 0;
+        } else {
+          c.row = chosen;
+        }
+        c.e = value(r, 5, "ヤング係数");
+        c.eSource = cell(timberTable, r, 6);
+        choices.emplace_back(role, c);
+      }
+      if (status) {
+        const auto text = doc::beamTimberText(choices);
+        if (!text) status = Status::failure(text.error());
+        else if (*text != modeler_.document().settings().beamTimber) status = modeler_.setBeamTimber(*text);
       }
     }
     if (!status) {

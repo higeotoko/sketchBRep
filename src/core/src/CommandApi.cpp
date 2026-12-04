@@ -20,6 +20,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/Loads.h"  // docs/lanes/loads.md
+#include "sbr/doc/BeamCheck.h"  // docs/lanes/beamcheck.md
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/ConstructionQuantity.h"
@@ -5055,6 +5056,53 @@ const std::vector<CommandDef>& commands() {
        "post only, never a pass. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::floorPostLoads(m.document())); }},
+      {"set_beam_timber",
+       "docs/lanes/beamcheck.md: what the beams are made of, for the reference check of the beams that carry an upper "
+       "storey's column (check_upper_column_beams, permit_checks stage 8): 'roles' {role: {row} | {fb, fs, source}, each "
+       "with optional e, e_source}. role: default (every role not given), rim_beam (胴差), floor_beam (床梁), eave_beam "
+       "(桁), roof_beam (小屋梁), beam, girder. row: a row of 平成12年建設省告示第1452号 (read beam_timber: its table lists "
+       "them, e.g. machine/sugi/E70, visual/beimatsu/ko2, ungraded/matsu); or fb / fs (曲げ・せん断の基準強度 N/mm2) with "
+       "their source, for a timber the table does not hold (集成材: its own notice). e: ヤング係数 N/mm2 with e_source "
+       "(never in the law's text: from the timber's standard or the design standard the person uses); without it the "
+       "たわみ is not worked out. Only what the person said: never guess a species, a grade or a value from a name. The "
+       "whole setting is replaced ({} takes all away). One undo step.",
+       SCHEMA({"type": "object", "properties": {"roles": {"type": "object"}}, "required": ["roles"]}),
+       [](doc::Modeler& m, const json& a) {
+         if (!a.at("roles").is_object()) throw ApiError("roles は {梁の役: {row} か {fb, fs, source}} の object です");
+         std::vector<std::pair<std::string, doc::BeamTimberChoice>> choices;
+         for (const auto& [role, j] : a.at("roles").items()) {
+           if (!j.is_object()) throw ApiError(role + ": {row} か {fb, fs, source} の object です");
+           doc::BeamTimberChoice c;
+           c.row = j.value("row", std::string());
+           if (j.contains("fb") && !j.at("fb").is_null()) c.fb = number(j, "fb");
+           if (j.contains("fs") && !j.at("fs").is_null()) c.fs = number(j, "fs");
+           c.source = j.value("source", std::string());
+           if (j.contains("e") && !j.at("e").is_null()) c.e = number(j, "e");
+           c.eSource = j.value("e_source", std::string());
+           choices.emplace_back(role, c);
+         }
+         const auto checked = doc::beamTimberText(choices);
+         if (!checked) throw ApiError(checked.error());
+         if (const auto done = m.setBeamTimber(*checked); !done) throw ApiError(done.message());
+         return json{{"roles", choices.size()}};
+       }},
+      {"beam_timber",
+       "docs/lanes/beamcheck.md: the beams' timber as it stands: every role (default, 胴差, 床梁, …) with whether the model "
+       "has such beams, what it takes now (from: given | default | none), its Fb / Fs / E and how it reads; the table "
+       "(告示第1452号 第一号・第二号・第五号: id, kind, species, grade, fb, fs) and where it is read from. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::beamTimberReport(m.document())); }},
+      {"check_upper_column_beams",
+       "docs/lanes/beamcheck.md: a reference check (参考値: not a 構造計算書, never a pass) of each beam that carries an upper "
+       "storey's column between supports (check_foundation_supports status on_beam): the column's load (the roof nearest "
+       "to it + もや + ceiling, 令84条 through load_inputs), the wall on the beam, the floor on both sides (half way to "
+       "the next beams; fixed + ceiling + 床ばり + live 令85条) and what the beams it carries hand down, on a beam simply "
+       "held at the two supports: bending M/Z and shear 1.5Q/A against 令89条's long-term 1.1F/3 (F: 告示第1452号 through "
+       "beam_timber), deflection as 告示第1459号 (not needed when D/l > 1/12; else x2 / l <= 1/250, needs e). beams[]: "
+       "status within | over | not_evaluated with reason / missing (what to enter), span_mm, section, columns, loads, "
+       "bending, shear, deflection, text; counts; assumptions (what is and is not counted). Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::upperColumnBeamChecks(m.document())); }},
       {"floor_post_products",
        "docs/lanes/permit-gaps.md: the 鋼製束 products listed (values and source), the one used for every steel floor post, "
        "and each steel floor post (id, frame_key, its product or none, its own or the one for all). Read only.",
@@ -7009,6 +7057,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
       "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
+      "beam_timber", "check_upper_column_beams",  // docs/lanes/beamcheck.md
       "road_zones", "shadow_regulation",  // docs/lanes/height2.md
       "envelope_performance",  // docs/lanes/energy2b.md
       "energy_document_review",  // docs/lanes/energy3.md
@@ -7096,6 +7145,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},
       {"set_floor_post_products", "floor_post_products"}, {"set_floor_post_product", "floor_post_products"},
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
+      {"set_beam_timber", "beam_timber"},  // docs/lanes/beamcheck.md
       {"set_fire_envelope", "fire_envelope"}, {"set_fire_compartment_boundary", "fire_compartment_review"},
       {"set_fire_compartment_equipment", "fire_compartment_review"}, {"set_wall_calculation", "check_wall_quantity"},
       {"set_construction_overrides", "get_construction_guide"},
