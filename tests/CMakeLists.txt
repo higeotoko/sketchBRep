@@ -41,6 +41,7 @@ add_executable(sbr_core_tests
   test_frame_roof_fit.cpp
   test_supports2.cpp
   test_loads.cpp
+  test_beamcheck.cpp
   test_foundation.cpp
   test_foundation_supports.cpp
   test_foundation_pads.cpp
@@ -333,6 +334,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_supports2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_supports2 COMMAND sbr_supports2_gui_tests)
   set_tests_properties(gui_supports2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_beamcheck_gui_tests test_beamcheck_gui.cpp)  # docs/lanes/beamcheck.md
+  set_target_properties(sbr_beamcheck_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_beamcheck_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_beamcheck COMMAND sbr_beamcheck_gui_tests)
+  set_tests_properties(gui_beamcheck PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_loads_gui_tests test_loads_gui.cpp)  # docs/lanes/loads.md
   set_target_properties(sbr_loads_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_loads_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

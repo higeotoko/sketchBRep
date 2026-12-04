@@ -480,6 +480,9 @@ def build(path: str) -> list[dict]:
             "wall_out:exterior_siding": {"n_m2": 200, "source": F}, "wall_in:exterior_siding": {"n_m2": 100, "source": F},
             "wall_out:interior_board": {"n_m2": 100, "source": F}, "wall_in:interior_board": {"n_m2": 100, "source": F},
             "ceiling": {"n_m2": 100, "source": F}, "floor": {"row": "floor_board"}}}),
+        # docs/lanes/beamcheck.md：上の階の柱を受ける梁の参考の照合に使う、梁の材（構造・材料の入力 › 梁の材 と同じ入力）。
+        # 使用構造材料の「すぎ E70 機械等級区分」に合わせて告示第1452号の行を選ぶ。ヤング係数は告示に無いので架空の値と出典。
+        call("set_beam_timber", {"roles": {"default": {"row": "machine/sugi/E70", "e": 7000, "e_source": F}}}),
         call("set_energy_route", {"route": "spec", "region": 6, "source": F}),
         # docs/lanes/smallfix3.md：1 階の床（床ツールの床、合板 24）と床の断熱（大引の間に充填）・工法。外皮の入力表の「床」の行が、
         # 室からの仮の行（「床ツールの床が無い」）でなく、この床と断熱から埋まる。値も製品も架空。
@@ -502,7 +505,8 @@ def build(path: str) -> list[dict]:
 
 def checks() -> list[dict]:
     """段階 1〜12 と図面一式（render_drawing_set・check_drawing_set）。"""
-    return ([call("permit_checks", {"stage": s}, stop=False) for s in range(1, 13)] +
+    return ([call("check_upper_column_beams", stop=False)] +  # docs/lanes/beamcheck.md
+            [call("permit_checks", {"stage": s}, stop=False) for s in range(1, 13)] +
             [call("render_drawing_set"), call("check_drawing_set", {"limit": 80}, stop=False)])
 
 

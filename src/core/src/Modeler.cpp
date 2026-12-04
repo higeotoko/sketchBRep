@@ -4621,6 +4621,14 @@ Status Modeler::setLoadInputs(const std::string& text) {
   return Status::success();
 }
 
+// docs/lanes/beamcheck.md.
+Status Modeler::setBeamTimber(const std::string& text) {
+  if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("梁の材の入力が読めません");
+  if (text == document_.settings().beamTimber) return Status::success();
+  editSettings(document_, history_, "Beam timber", [&](PersistentSettings& s) { s.beamTimber = text; });
+  return Status::success();
+}
+
 Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   for (const std::string* text : {&s.roofing, &s.frameMethod, &s.joints, &s.wallBase, &s.decay, &s.source})
     if (!oneLine(*text, 300)) return Status::failure("仕様の欄は1行、100 字までです");

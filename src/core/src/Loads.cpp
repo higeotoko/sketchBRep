@@ -168,6 +168,38 @@ double areaInside(std::vector<std::pair<double, double>> p, const std::array<dou
 }
 }  // namespace
 
+LoadValue loadValueFor(const Document& document, const std::string& key) {
+  const Value v = valueOf(loadInputsOf(document), key);
+  return {v.known, v.value, v.from, v.text};
+}
+std::string loadPartLabel(const std::string& key) { return labelOf(key); }
+
+std::pair<int, double> roofPurlinSupports(const Document& document, const construction::RoofFit& roof) {
+  std::vector<Box> purlinBoxes, postBoxes;
+  for (const auto& m : document.objects()) {
+    const std::string kind = attr(m, "kind");
+    if (!m.attributes.count("frame_key") || (kind != "purlin" && kind != "ridge" && kind != "roof_post")) continue;
+    if (const auto b = boxOf(document, m)) (kind == "roof_post" ? postBoxes : purlinBoxes).push_back(*b);
+  }
+  double widest = 0;
+  int purlins = 0;
+  for (const Box& box : purlinBoxes) {
+    const Box* b = &box;
+    if (roof.planeAt(b->cx(), b->cy()) < 0 || b->z1 < roof.bearing - 200) continue;
+    ++purlins;
+    const bool alongX = b->x1 - b->x0 >= b->y1 - b->y0;
+    std::vector<double> at{alongX ? b->x0 : b->y0, alongX ? b->x1 : b->y1};
+    for (const Box& post : postBoxes) {
+      const Box* q = &post;
+      if (q->cx() < b->x0 - 10 || q->cx() > b->x1 + 10 || q->cy() < b->y0 - 10 || q->cy() > b->y1 + 10) continue;
+      at.push_back(alongX ? q->cx() : q->cy());
+    }
+    std::sort(at.begin(), at.end());
+    for (std::size_t i = 1; i < at.size(); ++i) widest = std::max(widest, at[i] - at[i - 1]);
+  }
+  return {purlins, widest};
+}
+
 const std::vector<LoadRow>& loadTableRows() {
   // 建築基準法施行令 第84条の表 (the rows for timber buildings) and 第85条第1項の表 (一)(い). Read from the e-Gov
   // 法令 API (https://laws.e-gov.go.jp/api/2/law_data/325CO0000000338?elm=MainProvision-Article_84 and
@@ -329,14 +361,6 @@ std::string leanToLoad(const Document& document, const std::optional<std::array<
     roofs.push_back(std::move(roof));
   }
   if (roofs.empty()) missing.push_back("下屋の屋根（屋根ツールで描いた屋根が、上の階の外に見つかりません）");
-  // The frame's purlins / ridges and roof posts, once.
-  std::vector<Box> purlinBoxes, postBoxes;
-  if (!roofs.empty())
-    for (const auto& m : document.objects()) {
-      const std::string kind = attr(m, "kind");
-      if (!m.attributes.count("frame_key") || (kind != "purlin" && kind != "ridge" && kind != "roof_post")) continue;
-      if (const auto b = boxOf(document, m)) (kind == "roof_post" ? postBoxes : purlinBoxes).push_back(*b);
-    }
   for (const auto& roof : roofs) {
     const Object* o = document.find(roof.id);
     const std::string key = "roof:" + (o ? attr(*o, "roof_type") : std::string());
@@ -349,22 +373,7 @@ std::string leanToLoad(const Document& document, const std::optional<std::array<
     else
       part("屋根", roof.name + "（" + labelOf(key) + "）", v.value, slope, v.text + " × 屋根面 " + num(slope, 2) + "㎡（軒の出を含む）");
     // もや: the purlins and ridges under this roof, by the largest spacing of their supports (posts, and their ends).
-    double widest = 0;
-    int purlins = 0;
-    for (const Box& box : purlinBoxes) {
-      const Box* b = &box;
-      if (roof.planeAt(b->cx(), b->cy()) < 0 || b->z1 < roof.bearing - 200) continue;
-      ++purlins;
-      const bool alongX = b->x1 - b->x0 >= b->y1 - b->y0;
-      std::vector<double> at{alongX ? b->x0 : b->y0, alongX ? b->x1 : b->y1};
-      for (const Box& post : postBoxes) {
-        const Box* q = &post;
-        if (q->cx() < b->x0 - 10 || q->cx() > b->x1 + 10 || q->cy() < b->y0 - 10 || q->cy() > b->y1 + 10) continue;
-        at.push_back(alongX ? q->cx() : q->cy());
-      }
-      std::sort(at.begin(), at.end());
-      for (std::size_t i = 1; i < at.size(); ++i) widest = std::max(widest, at[i] - at[i - 1]);
-    }
+    const auto [purlins, widest] = roofPurlinSupports(document, roof);
     if (purlins == 0) {
       parts.push_back({{"part", "もや"}, {"name", roof.name}, {"unit_n_m2", 0}, {"area_m2", std::round(slope * 100) / 100}, {"kn", 0},
                        {"basis", "この屋根の下に母屋・棟木がありません（架構の小屋組を屋根に合わせて作ると数えます）"}});

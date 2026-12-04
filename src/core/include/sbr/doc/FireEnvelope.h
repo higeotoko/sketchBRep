@@ -4,8 +4,8 @@
 //
 // 1. The interior finish materials carry a fire class (不燃・準不燃・難燃・なし, Modeler::InteriorMaterial::fire) and a
 //    room with fire below the top floor of a house (令128条の4第4項) is compared: its walls and ceiling to be 準不燃材料
-//    or better (令128条の5第6項・第1項第2号イ), or the 一戸建ての住宅's combination of 平成21年国交省告示第225号
-//    (第1項第2号ロ: the こんろ zone in 特定不燃材料, the rest 難燃材料等), chosen per room.
+//    or better (令128条の5第6項・第1項第2号イ), or the combination of 平成21年国交省告示第225号 (第1項第2号ロ: the こんろ
+//    zone in 特定不燃材料, the rest 難燃材料等; since 令和2年告示第1593号 not only a 一戸建ての住宅), chosen per room.
 // 2. The outer walls', eaves' and roof's fire construction (告示の仕様 or 大臣認定) chosen from the options below and
 //    compared by the fire zone: 法22条 (roof), 法23条 (outer walls in 延焼のおそれのある部分: 準防火構造), 準防火地域
 //    (法61条・令136条の2第三号イ: outer walls and eaves there 防火構造; 法62条: roof). Only what the person chose:

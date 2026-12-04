@@ -5760,6 +5760,18 @@
   }
  },
  {
+  "tool": "set_beam_timber",
+  "args": {
+   "roles": {
+    "default": {
+     "row": "machine/sugi/E70",
+     "e": 7000,
+     "e_source": "架空（通し確認用の例題G）"
+    }
+   }
+  }
+ },
+ {
   "tool": "set_energy_route",
   "args": {
    "route": "spec",
@@ -5880,6 +5892,11 @@
   "args": {
    "path": "{example_g}"
   }
+ },
+ {
+  "tool": "check_upper_column_beams",
+  "args": {},
+  "stop_on_error": false
  },
  {
   "tool": "permit_checks",

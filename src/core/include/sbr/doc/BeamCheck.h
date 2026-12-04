@@ -1,0 +1,62 @@
+// Lane beamcheck (docs/lanes/beamcheck.md): a reference check (参考値: not a 構造計算書) of the beams that carry an
+// upper storey's column between supports (FoundationSupports' "on_beam", lane supports2):
+// - the column's load: the roof over it (the roof surface nearest to it x the roofing's row + もや, and the ceiling),
+//   令第84条 through the loads' inputs (Loads.h);
+// - on the beam: that column, the wall standing on the beam, the floor on both sides of it (half way to the next
+//   beams running the same way: the floor's fixed load + the ceiling under it + 床ばり, and the live load of 令第85条),
+//   and what the beams it carries hand down (the columns' and walls' part);
+// - compared, as a beam simply held at the two supports: 曲げ M/Z and せん断 1.5Q/A with the long-term allowable
+//   stresses of 令第89条 (1.1F/3) from the 基準強度 of 平成12年建設省告示第1452号, and たわみ as 平成12年建設省告示第1459号
+//   reads (木造のはり: not needed when D/l > 1/12; else たわみ x 2 / l <= 1/250).
+// The timber (which row of the notice, or the person's own Fb / Fs with their source) and the Young's modulus (never
+// in the law's text: the person's, with its source) are inputs: nothing is guessed from a name. What is missing is
+// said, and the check is then not made.
+#pragma once
+
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "sbr/Types.h"
+#include "sbr/doc/Document.h"
+
+namespace sbr::doc {
+
+struct TimberStrengthRow {
+  std::string id;       // e.g. "machine/sugi/E70"
+  std::string kind;     // 目視等級区分 | 機械等級区分 | 無等級材
+  std::string species;  // 樹種, as the notice names it
+  std::string grade;    // 区分・等級 ("甲種構造材 一級", "E70", "")
+  double fb = 0.0;      // 曲げの基準強度 N/mm2
+  double fs = 0.0;      // せん断の基準強度 N/mm2
+};
+// 平成12年建設省告示第1452号 第一号 (目視等級区分)・第二号 (機械等級区分)・第五号 (無等級材): Fb and Fs.
+const std::vector<TimberStrengthRow>& timberStrengthRows();
+const TimberStrengthRow* timberStrengthRow(const std::string& id);
+std::string timberStrengthBasis();
+
+// What the beams of a role are made of, for the check.
+struct BeamTimberChoice {
+  std::string row;         // a TimberStrengthRow id, or ""
+  double fb = -1.0;        // N/mm2 when no row (集成材 など: from its own notice or document)
+  double fs = -1.0;
+  std::string source;      // required with fb / fs
+  double e = -1.0;         // ヤング係数 N/mm2 (optional: without it the たわみ is not worked out)
+  std::string eSource;     // required with e
+};
+// The roles a choice may be given for ("default": every role not given).
+const std::vector<std::string>& beamTimberRoles();
+std::string beamRoleName(const std::string& role);
+std::vector<std::pair<std::string, BeamTimberChoice>> beamTimberOf(const Document& document);
+// The setting's text for these choices, checked.
+Result<std::string> beamTimberText(const std::vector<std::pair<std::string, BeamTimberChoice>>& choices);
+// {"roles": [{role, label, in_model, choice | null, fb, fs, e, text}], "table": [rows], "basis"}.
+std::string beamTimberReport(const Document& document);
+
+// {"beams": [{id, beams, role, name, status: within | over | not_evaluated, reason, missing, span_mm, section,
+// columns: [{id, name, at_mm, load_kn, text}], loads: {columns_kn, walls_kn, from_beams_kn, floor_dead_kn, live_kn},
+// bending: {m_knm, stress, allowable, ratio}, shear: {q_kn, stress, allowable, ratio}, deflection: {status, text,
+// ...}, text}], "counts": {within, over, not_evaluated}, "assumptions": [text], "basis", "notice"}.
+std::string upperColumnBeamChecks(const Document& document);
+
+}  // namespace sbr::doc

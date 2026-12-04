@@ -93,9 +93,15 @@ TEST_F(FireLane, RoomWithFireIsComparedByTheMaterialsFireClassOrNotice225) {
   ok("set_fire_envelope", {{"kitchens", {{kitchen, {{"method", "notice225"}, {"stove_zone", "難燃合板"}}}}}});
   EXPECT_EQ(check().state, "規定外");
   ok("set_fire_envelope", {{"kitchens", {{kitchen, {{"method", "notice225"}, {"stove_zone", "けい酸カルシウム板"}}}}}});
-  // Only a 一戸建ての住宅.
+  // Since 令和2年告示第1593号 not only a 一戸建ての住宅 (docs/research/notices_round2.md §2): a 長屋 as it, a 共同住宅
+  // 要確認 (whether 令128条の5第1〜5項 makes the room 準不燃, which the model cannot tell).
+  ASSERT_TRUE(modeler.setProjectOutline({{"main_use", "長屋住宅"}}));
+  EXPECT_EQ(check().state, "参考値内") << check().details;
   ASSERT_TRUE(modeler.setProjectOutline({{"main_use", "共同住宅"}}));
-  EXPECT_EQ(check().state, "規定外");
+  EXPECT_EQ(check().state, "要確認");
+  EXPECT_NE(check().details.find("第1〜5項で準不燃が要る室でないか"), std::string::npos);
+  EXPECT_NE(check().details.find("令和2年告示第1593号"), std::string::npos);
+  EXPECT_EQ(check().details.find("一戸建ての住宅だけ"), std::string::npos);
   ASSERT_TRUE(modeler.setProjectOutline({{"main_use", "一戸建ての住宅"}}));
   EXPECT_EQ(check().state, "参考値内");
   // Refused, nothing changed.

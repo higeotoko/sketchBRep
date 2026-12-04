@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "sbr/ConstructionRoofFit.h"
 #include "sbr/Types.h"
 #include "sbr/doc/Document.h"
 
@@ -51,6 +52,18 @@ Result<std::string> loadInputsText(const std::vector<std::pair<std::string, Load
 // default | none, n_m2, text}], "table": [rows], "basis"}: every part the model has (its roofs' and walls' types, the
 // ceiling, the floor), what it takes now and why. For the screen and the AI.
 std::string loadInputsReport(const Document& document);
+
+// Lane beamcheck: what one part takes now (loadInputsReport's row for a key) and its label; and a roof's もや: how
+// many purlins / ridges the frame has under it and the widest spacing of their supports (mm).
+struct LoadValue {
+  bool known = false;
+  double value = 0.0;  // N/m2
+  std::string from;    // given | default | none
+  std::string text;
+};
+LoadValue loadValueFor(const Document& document, const std::string& key);
+std::string loadPartLabel(const std::string& key);
+std::pair<int, double> roofPurlinSupports(const Document& document, const construction::RoofFit& roof);
 
 // The lean-to's weight from the model. `upperPlan`: the upper floor's plan (x0, x1, y0, y1; world mm): the roofs and
 // walls outside it are the lean-to's. `leanAreaM2`: its floor area (its ceiling's). {"status": ok | not_evaluated,

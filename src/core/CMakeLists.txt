@@ -8,6 +8,7 @@ add_library(sbr_core STATIC
   src/ConstructionFoundation.cpp
   src/FoundationSupports.cpp
   src/Loads.cpp
+  src/BeamCheck.cpp
   src/ConstructionCheck.cpp
   src/ConstructionDiagnostics.cpp
   src/ConstructionAssist.cpp

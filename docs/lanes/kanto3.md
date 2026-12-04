@@ -48,7 +48,7 @@
 
 **Windows 実機確認（人の操作）**：していない。
 
-**CI**：（push の後に書く）
+**CI**：run 47210579398（`lane/kanto3`、c54d4ab の push）：linux **success**（ctest 1290 本中 1290 成功。`gui_kanto3` を含む）。windows は skipped（いつもどおり）。
 
 ## 4. 残り
 
