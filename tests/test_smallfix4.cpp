@@ -150,12 +150,16 @@ TEST_F(Smallfix4, TheWallsEavesAndOpeningsOfTheFireSpreadAreOneTable) {
   ok("set_fire_envelope", {{"wall", "w_ho_siding"}, {"eave", "e_shielded"}, {"roof", "r_noncomb"}, {"source", "仕様書"}});
   t = table();
   EXPECT_EQ(t.rows[0][6], "参考値内");
-  EXPECT_NE(t.rows[0][3].find("サイディング"), std::string::npos) << t.rows[0][3];
+  EXPECT_NE(t.rows[0][3].find("告示1359号"), std::string::npos) << t.rows[0][3];
+  // The option's words once, in the notes (the cells stay short: one sheet wide).
+  EXPECT_TRUE(std::any_of(t.notes.begin(), t.notes.end(), [](const std::string& n) {
+    return n.rfind("外壁の仕様　", 0) == 0 && n.find("サイディング") != std::string::npos;
+  }));
   EXPECT_EQ(t.rows[1][6], "参考値内");
   EXPECT_NE(t.rows[1][7].find("第2 の除外"), std::string::npos) << t.rows[1][7];
   ok("set_fire_envelope", {{"wall", "w_1362"}, {"source", "仕様書"}});
   EXPECT_EQ(table().rows[0][6], "規定外");
-  EXPECT_NE(table().rows[0][7].find("防火構造が要ります"), std::string::npos);
+  EXPECT_NE(table().rows[0][7].find("防火構造が要る"), std::string::npos);
   // Stage 10's row says where to read them together.
   bool told = false;
   for (const auto& c : sbr::doc::permitElevationChecks(m.document()))

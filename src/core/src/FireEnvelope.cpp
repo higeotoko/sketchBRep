@@ -789,20 +789,23 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
   const FireSpreadWalls spread = fireSpreadWalls(document);
   if (!spread.configured || spread.walls.empty() || (!compared(wallRow) && !compared(eaveRow))) return table;
   const FireEnvelope e = fireEnvelopeOf(document);
+  // The cell: the notice's item (or the 認定's number), short so the table stays one sheet wide; the option's words
+  // once in the notes under it.
   const auto spec = [](const std::string& code, const std::string& cert) {
     const FireSpecOption* o = fireSpecOption(code);
     if (!o) return std::string("未入力");
-    return o->label + (o->certified ? "（認定 " + cert + "）" : std::string());
+    return o->certified ? "大臣認定 " + cert : o->basis;
   };
   // What to look at, short (the whole of it is stage 10's row).
   const auto what = [](const PermitCheck& c, const std::string& code) {
     const FireSpecOption* o = fireSpecOption(code);
     if (c.state == "規定外")
-      return std::string(c.details.find("防火構造が要ります") != std::string::npos ? "防火構造が要ります（準防火構造では足りない）"
-                                                                                : "準防火構造以上が要ります");
-    if (!o) return std::string("構造・材料の入力 › 構造の仕様で防火の仕様を選ぶ");
-    if (c.state == "未評価") return std::string("令第136条の2 の号の性能。ここでは照らしていない");
-    return o->basis + (o->level == "shielded" ? std::string("（小屋裏と遮る：告示1359号 第2 の除外）") : std::string());
+      return std::string(c.details.find("防火構造が要ります") != std::string::npos ? "防火構造が要る（準防火構造では足りない）"
+                                                                                : "準防火構造以上が要る");
+    if (!o) return std::string("構造の仕様（防火）で選ぶ");
+    if (c.state == "未評価") return std::string("令第136条の2 の号の性能（ここでは照らしていない）");
+    if (o->level == "shielded") return std::string("小屋裏と遮る（告示1359号 第2 の除外）");
+    return std::string("掛かる部分は立面図で確かめる");
   };
   std::vector<std::vector<std::string>> rows;
   if (compared(wallRow))
@@ -819,9 +822,16 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
   table.rows.insert(table.rows.begin(), rows.begin(), rows.end());
   table.title = "外壁・軒裏・開口部の延焼確認";
   table.headers = {"部位・符号", "階", "壁", "仕様・品番", "距離 (m)", "基準線", "状態", "確認事項"};
-  table.notes.insert(table.notes.begin(),
-                     "外壁・軒裏：構造・材料の入力 › 構造の仕様（防火）で選んだ仕様を、申請図の工程の段階10「外壁の防火」「軒裏の防火」と"
-                     "同じに照らした（距離は外壁の平面から延焼ラインまで。掛かる部分は立面図で確かめる）。");
+  std::vector<std::string> notes;
+  const auto words = [](const char* part, const std::string& code) {
+    const FireSpecOption* o = fireSpecOption(code);
+    return o ? std::string(part) + "の仕様　" + o->label : std::string();
+  };
+  if (compared(wallRow) && !words("外壁", e.wall).empty()) notes.push_back(words("外壁", e.wall));
+  if (compared(eaveRow) && !words("軒裏", e.eave).empty()) notes.push_back(words("軒裏", e.eave));
+  notes.push_back("外壁・軒裏は構造の仕様（防火）で選んだ仕様。段階10「外壁の防火」「軒裏の防火」と同じ照合。");
+  notes.push_back("外壁の距離は、外壁の平面から延焼ラインまで。");
+  table.notes.insert(table.notes.begin(), notes.begin(), notes.end());
   return table;
 }
 
