@@ -2420,11 +2420,31 @@ nlohmann::json heightStudySite(const Document& document) {
   site["district"] = conditions.district;
   return site;
 }
+
+// docs/lanes/heightstale.md: the site's roads as the study takes them (first, then the others): edge, width, kind.
+nlohmann::json heightStudyRoadRecord(const Document& document) {
+  nlohmann::json roads = nlohmann::json::array();
+  const auto& boundary = document.settings().siteBoundary;
+  if (!boundary) return roads;
+  const auto add = [&](const SiteRoad& r) {
+    nlohmann::json edge = nlohmann::json::array();
+    for (const auto& p : r.localEdge) edge.push_back({std::round(p[0]), std::round(p[1]), std::round(p[2])});
+    roads.push_back({{"edge", edge}, {"width", std::round(r.widthMm)}, {"kind", r.kind}});
+  };
+  if (boundary->road) add(*boundary->road);
+  for (const auto& r : boundary->otherRoads) add(r);
+  return roads;
+}
+
+std::string roadWidthText(double mm) { return mm > 0 ? number(mm / 1000.0, 2) + " m" : std::string("未入力"); }
+
+HeightLimitStudy parseHeightStudy(const nlohmann::json& j);
 }  // namespace
 
 std::string heightStudyText(const Document& document, const HeightLimitStudy& study) {
   nlohmann::json j = nlohmann::json::object();
   j["site"] = heightStudySite(document);
+  j["site_roads"] = heightStudyRoadRecord(document);  // docs/lanes/heightstale.md
   j["ground_z"] = study.groundZMm;
   if (study.road)
     j["road"] = {{"edge_z", study.road->edgeHeightMm}, {"slope", study.road->slope},
@@ -2452,8 +2472,83 @@ std::string heightStudyText(const Document& document, const HeightLimitStudy& st
 }
 
 std::optional<HeightLimitStudy> savedHeightStudy(const Document& document) {
+  if (heightStudyStatus(document).state != HeightStudyState::Current) return std::nullopt;
+  return parseHeightStudy(nlohmann::json::parse(document.settings().heightStudy, nullptr, false));
+}
+
+const char* heightStudyStateName(HeightStudyState state) {
+  switch (state) {
+    case HeightStudyState::Current: return "current";
+    case HeightStudyState::SiteChanged: return "site_changed";
+    case HeightStudyState::RoadChanged: return "road_changed";
+    default: return "none";
+  }
+}
+
+HeightStudyStatus heightStudyStatus(const Document& document) {
+  HeightStudyStatus out;
   const auto j = nlohmann::json::parse(document.settings().heightStudy, nullptr, false);
-  if (!j.is_object() || !j.contains("site") || j.at("site") != heightStudySite(document)) return std::nullopt;
+  if (!j.is_object() || !j.contains("site")) return out;  // none stored ("{}")
+  const std::string entry =
+      "「ファイル > 申請図の工程」の段階10「高さ制限の合成」の「合成する条件を選ぶ」で、道路斜線の値（幅員・後退距離など）を今の条件に合わせて"
+      "開き直し、「合成面を3Dで見る」で保存し直してください（AI は set_height_study）。それまで道路斜線・高さ制限の照合は古い値では照らしません。";
+  if (j.at("site") != heightStudySite(document)) {
+    out.state = HeightStudyState::SiteChanged;
+    out.changes.push_back("敷地境界の点・用途地域・高度地区のどれか");
+    out.issue = "敷地の条件（敷地境界・用途地域・高度地区）が変わりました。保存した高さの検討は前の敷地の物です。" + entry;
+    return out;
+  }
+  const auto now = heightStudyRoadRecord(document);
+  if (j.contains("site_roads") && j.at("site_roads").is_array()) {
+    // Saved since this lane: every road's edge, width and kind as they were.
+    const auto& was = j.at("site_roads");
+    if (was.size() != now.size())
+      out.changes.push_back("道路の数 " + std::to_string(was.size()) + " 本 → " + std::to_string(now.size()) + " 本");
+    for (std::size_t i = 0; i < std::min(was.size(), now.size()); ++i) {
+      const std::string name = "道路" + std::to_string(i + 1);
+      const double a = was[i].value("width", 0.0), b = now[i].value("width", 0.0);
+      if (std::abs(a - b) > 0.5) out.changes.push_back(name + " の幅員 " + roadWidthText(a) + " → " + roadWidthText(b));
+      if (was[i].value("kind", std::string()) != now[i].value("kind", std::string()))
+        out.changes.push_back(name + " の種別");
+      if (was[i].value("edge", nlohmann::json()) != now[i].value("edge", nlohmann::json()))
+        out.changes.push_back(name + " の接する辺");
+    }
+  } else if (j.contains("road") && j.at("road").is_object()) {
+    // Saved before this lane (no record of the roads): its road slant's width was the first road's; the other
+    // roads' widths are read from the roads as they are now (令132条), so only the first one can be out of date.
+    const auto& site = document.settings().siteBoundary;
+    const double a = j.at("road").value("width", 0.0);
+    const double b = site && site->road ? site->road->widthMm : 0.0;
+    if (a > 0 && b > 0 && std::abs(a - b) > 0.5)
+      out.changes.push_back("道路1 の幅員 " + roadWidthText(a) + "（高さの検討）→ " + roadWidthText(b) + "（道路・接道情報）");
+  }
+  if (out.changes.empty()) {
+    out.state = HeightStudyState::Current;
+    return out;
+  }
+  out.state = HeightStudyState::RoadChanged;
+  std::string list;
+  for (const auto& c : out.changes) list += (list.empty() ? "" : "、") + c;
+  out.issue = "道路の条件が変わりました（" + list + "）。保存した高さの検討は前の道路の物です。" + entry;
+  return out;
+}
+
+std::optional<HeightLimitStudy> heightStudyToReopen(const Document& document) {
+  const auto status = heightStudyStatus(document);
+  if (status.state == HeightStudyState::Current) return savedHeightStudy(document);
+  if (status.state != HeightStudyState::RoadChanged) return std::nullopt;
+  auto s = parseHeightStudy(nlohmann::json::parse(document.settings().heightStudy, nullptr, false));
+  const auto& site = document.settings().siteBoundary;
+  if (s.road && site && site->road && site->road->widthMm > 0) s.road->range.roadWidthMm = site->road->widthMm;
+  // A road taken away: its figures go with it.
+  const std::size_t count = site ? (site->road ? 1u : 0u) + site->otherRoads.size() : 0u;
+  s.roads.erase(std::remove_if(s.roads.begin(), s.roads.end(), [&](const HeightStudyRoad& r) { return r.road >= count; }),
+                s.roads.end());
+  return s;
+}
+
+namespace {
+HeightLimitStudy parseHeightStudy(const nlohmann::json& j) {
   HeightLimitStudy s;
   s.groundZMm = j.value("ground_z", 0.0);
   if (j.contains("road") && j.at("road").is_object()) {
@@ -2484,6 +2579,7 @@ std::optional<HeightLimitStudy> savedHeightStudy(const Document& document) {
                                 gp_Pnt(e[1][0].get<double>(), e[1][1].get<double>(), e[1][2].get<double>())});
   return s;
 }
+}  // namespace
 
 std::optional<draw::ViewSpec::RoadSlant> roadSlantOf(const HeightLimitStudy& study) {
   if (!study.road || !(study.road->slope > 0) || !(study.road->range.roadWidthMm > 0)) return std::nullopt;
@@ -4563,7 +4659,10 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
                    {}, true});
   }
   std::optional<CombinedHeightComparison> studyComparison;
-  if (!study) {
+  if (const auto status = settings.siteBoundary ? heightStudyStatus(document) : HeightStudyStatus{}; !study && status.stale()) {
+    // docs/lanes/heightstale.md: a study kept for other roads or another site is not used with its old figures.
+    out.push_back({"高さ制限との照合", "条件変更", status.issue, {}, true});
+  } else if (!study) {
     out.push_back({"高さ制限との照合", "未入力",
                    "高さの検討（道路斜線・隣地斜線・北側斜線・高度地区の値、set_height_study）を入れると、建物の部分ごとに制限と比べます。", {}, true});
   } else {
@@ -4775,7 +4874,8 @@ SitePlanTitle sitePlanTitle(const std::vector<PermitCheck>& stage1, const std::v
   SitePlanTitle t;
   const auto look = [&](const char* stage, const std::vector<PermitCheck>& rows) {
     for (const PermitCheck& c : rows)
-      if (c.state == "未入力" || c.state == "入力不足" || c.state == "規定外")
+      if (c.state == "未入力" || c.state == "入力不足" || c.state == "規定外" ||
+          c.state == "条件変更")  // docs/lanes/heightstale.md: a study or line kept for other conditions is not a check
         t.blocking.push_back(std::string(stage) + " " + c.item + "（" + c.state + "）");
   };
   look("段階1", stage1);

@@ -4914,17 +4914,24 @@ const std::vector<CommandDef>& commands() {
        }},
       {"height_study",
        "docs/318: the height study kept with the model: its figures and whether it is for the current site ('current': "
-       "false when the site's outline, zone or district changed since; it is then not used). Read only.",
+       "false when the site's outline, zone or district changed since, or (docs/lanes/heightstale.md) a road's edge, width or "
+       "kind; it is then not used). 'state' none / current / site_changed / road_changed, 'changes' what differs, 'issue' the "
+       "sentence the rows and the site plan show and where to open it again. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
          const auto stored = json::parse(m.document().settings().heightStudy, nullptr, false);
-         return json{{"stored", stored}, {"current", doc::savedHeightStudy(m.document()).has_value()}};
+         const auto status = doc::heightStudyStatus(m.document());
+         json out{{"stored", stored}, {"current", status.state == doc::HeightStudyState::Current},
+                  {"state", doc::heightStudyStateName(status.state)}, {"changes", status.changes}};
+         if (status.stale()) out["issue"] = status.issue;
+         return out;
        }},
       {"road_zones",
        "docs/lanes/height2.md (令132条・令134条): on a site with two or more front roads, the zones the stored height "
        "study cuts the site into: per zone (区域A, B ...) the article, which roads count and at which width, its area and "
        "polygons; the roads (number, side, width, setback, road_z, park), the cut lines, what is to be confirmed "
-       "(reviews) and stage 10's row ('check': the parts over the zoned road slant, their ids). Read only.",
+       "(reviews) and stage 10's row ('check': the parts over the zoned road slant, their ids). 'study_state' / 'issue' "
+       "(docs/lanes/heightstale.md): a stored study kept for other roads is not used (road_changed, the sentence to show). Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return height2::roadZones(m.document()); }},
       {"shadow_regulation",

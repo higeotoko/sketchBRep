@@ -211,6 +211,120 @@ TEST_F(Height2, SitePlanShowsTheZones) {
   EXPECT_TRUE(named);
 }
 
+// docs/lanes/heightstale.md (docs/417 A2): widening road 1 from 6 m to 8 m after the study was kept: the study is not
+// used with its old 6 m; stage 10's rows, road_zones, height_study and the site plan say the road changed and where
+// to open it again. Saved again: current; road 2 changed and back: stale, then current.
+TEST_F(Height2, ChangingARoadMakesTheKeptStudyStale) {
+  site();
+  study();
+  ok("create_wall", {{"points", {{0, 0}, {6000, 0}}}, {"thickness", 120}, {"height", 3000}});
+  EXPECT_EQ(doc::heightStudyStatus(m.document()).state, doc::HeightStudyState::Current);
+  const auto before = row(doc::permitElevationChecks(m.document()), "高さ制限との照合");
+  ASSERT_TRUE(before);
+  EXPECT_NE(before->state, "条件変更") << before->details;
+  EXPECT_NE(before->state, "未入力") << before->details;
+  EXPECT_EQ(ok("height_study")["state"], "current");
+
+  ok("set_site_road", {{"start", {-3000, -3500, 0}}, {"end", {15000, -3500, 0}}, {"kind", "法42条1項1号道路"},
+                       {"width_m", 8.0}, {"source", "架空"}});
+  const auto status = doc::heightStudyStatus(m.document());
+  EXPECT_EQ(status.state, doc::HeightStudyState::RoadChanged);
+  ASSERT_EQ(status.changes.size(), 1u);
+  EXPECT_EQ(status.changes[0], "道路1 の幅員 6.00 m → 8.00 m");
+  EXPECT_NE(status.issue.find("道路の条件が変わりました"), std::string::npos);
+  EXPECT_NE(status.issue.find("合成する条件を選ぶ"), std::string::npos) << status.issue;  // where to open it again
+  EXPECT_FALSE(doc::savedHeightStudy(m.document()));
+  const auto rows = doc::permitElevationChecks(m.document());
+  for (const std::string item : {std::string("高さ制限との照合"), std::string(doc::kRoadZonesCheckItem)}) {
+    const auto c = row(rows, item);
+    ASSERT_TRUE(c) << item;
+    EXPECT_EQ(c->state, "条件変更") << item;
+    EXPECT_NE(c->details.find("道路1 の幅員 6.00 m → 8.00 m"), std::string::npos) << c->details;
+    EXPECT_TRUE(c->attention);
+  }
+  EXPECT_TRUE(doc::sitePlanTitle(m.document()).study);  // not "配置図" while the heights are not checked
+  const json zones = ok("road_zones");
+  EXPECT_FALSE(zones["zoned"].get<bool>());
+  EXPECT_EQ(zones["study_state"], "road_changed");
+  EXPECT_EQ(zones["check"]["state"], "条件変更");
+  EXPECT_NE(zones["reason"].get<std::string>().find("道路の条件が変わりました"), std::string::npos);
+  const json kept = ok("height_study");
+  EXPECT_FALSE(kept["current"].get<bool>());
+  EXPECT_EQ(kept["state"], "road_changed");
+  EXPECT_EQ(kept["changes"][0], "道路1 の幅員 6.00 m → 8.00 m");
+  const auto plan = draw::makeView(m.document(), draw::sitePlanView());
+  ASSERT_TRUE(plan);
+  const auto has = [&](const std::string& text) {
+    return std::any_of(plan->items.begin(), plan->items.end(), [&](const auto& i) { return i.text.find(text) != std::string::npos; });
+  };
+  EXPECT_FALSE(has("区域A"));
+  EXPECT_TRUE(std::any_of(plan->calculationNotes.begin(), plan->calculationNotes.end(),
+                          [](const std::string& n) { return n.find("道路の条件が変わりました") != std::string::npos; }));
+  // To open again: the kept figures with road 1 at its width now.
+  const auto reopen = doc::heightStudyToReopen(m.document());
+  ASSERT_TRUE(reopen && reopen->road);
+  EXPECT_DOUBLE_EQ(reopen->road->range.roadWidthMm, 8000);
+
+  // Saved again for the 8 m road (as the dialog or the AI does): current, the zones at 8 m.
+  ok("set_height_study", {{"ground_z", 0}, {"road", {{"edge_z", 10000}, {"slope", 1.25}, {"width_m", 8}, {"distance_m", 20}}}});
+  EXPECT_EQ(doc::heightStudyStatus(m.document()).state, doc::HeightStudyState::Current);
+  const json again = ok("road_zones");
+  EXPECT_TRUE(again["zoned"].get<bool>());
+  EXPECT_DOUBLE_EQ(again["roads"][0]["width_m"].get<double>(), 8.0);
+
+  // Road 2 narrowed: the record of the roads tells it too; widened back: current.
+  ok("set_site_road", {{"start", {15000, -3500, 0}}, {"end", {15000, 10500, 0}}, {"kind", "法42条1項1号道路（東）"},
+                       {"width_m", 4.0}, {"source", "架空"}, {"another", true}});
+  EXPECT_EQ(doc::heightStudyStatus(m.document()).changes, std::vector<std::string>{"道路2 の幅員 4.50 m → 4.00 m"});
+  ok("set_site_road", {{"start", {15000, -3500, 0}}, {"end", {15000, 10500, 0}}, {"kind", "法42条1項1号道路（東）"},
+                       {"width_m", 4.5}, {"source", "架空"}, {"another", true}});
+  EXPECT_EQ(doc::heightStudyStatus(m.document()).state, doc::HeightStudyState::Current);
+}
+
+// A study kept before this lane (no record of the roads, as the distributed examples E, F and G): read as before
+// while road 1 is the width of its road slant; road 2 changed: still current (its width is read from the road as it
+// is now, as before); road 1 changed: stale.
+TEST_F(Height2, AStudyKeptBeforeTheRoadRecordReadsAsBefore) {
+  site();
+  study({{"roads", {{{"road", 2}, {"road_z", 0}}}}});
+  auto j = json::parse(m.document().settings().heightStudy);
+  ASSERT_TRUE(j.contains("site_roads"));
+  j.erase("site_roads");
+  ASSERT_TRUE(m.setHeightStudyText(j.dump()));
+  EXPECT_EQ(doc::heightStudyStatus(m.document()).state, doc::HeightStudyState::Current);
+  ASSERT_TRUE(doc::savedHeightStudy(m.document()));
+  EXPECT_TRUE(ok("road_zones")["zoned"].get<bool>());
+
+  ok("set_site_road", {{"start", {15000, -3500, 0}}, {"end", {15000, 10500, 0}}, {"kind", "法42条1項1号道路（東）"},
+                       {"width_m", 5.0}, {"source", "架空"}, {"another", true}});
+  EXPECT_EQ(doc::heightStudyStatus(m.document()).state, doc::HeightStudyState::Current);
+
+  ok("set_site_road", {{"start", {-3000, -3500, 0}}, {"end", {15000, -3500, 0}}, {"kind", "法42条1項1号道路"},
+                       {"width_m", 8.0}, {"source", "架空"}});
+  const auto status = doc::heightStudyStatus(m.document());
+  EXPECT_EQ(status.state, doc::HeightStudyState::RoadChanged);
+  EXPECT_EQ(status.changes, std::vector<std::string>{"道路1 の幅員 6.00 m（高さの検討）→ 8.00 m（道路・接道情報）"});
+  // set_height_study without 'roads' keeps the figures per road typed before.
+  ok("set_height_study", {{"ground_z", 0}, {"road", {{"edge_z", 10000}, {"slope", 1.25}, {"width_m", 8}, {"distance_m", 20}}}});
+  EXPECT_EQ(ok("height_study")["stored"]["roads"].size(), 1u);
+  EXPECT_EQ(ok("height_study")["state"], "current");
+}
+
+// The site itself changed (the study typed for another outline): stage 10 says so instead of 未入力.
+TEST_F(Height2, AnotherSiteIsToldToo) {
+  site(false);
+  study();
+  auto j = json::parse(m.document().settings().heightStudy);
+  j["site"]["points"][0][0] = -2000.0;
+  ASSERT_TRUE(m.setHeightStudyText(j.dump()));
+  EXPECT_EQ(doc::heightStudyStatus(m.document()).state, doc::HeightStudyState::SiteChanged);
+  const auto c = row(doc::permitElevationChecks(m.document()), "高さ制限との照合");
+  ASSERT_TRUE(c);
+  EXPECT_EQ(c->state, "条件変更");
+  EXPECT_NE(c->details.find("敷地の条件"), std::string::npos);
+  EXPECT_FALSE(doc::heightStudyToReopen(m.document()));
+}
+
 namespace {
 struct Shadow : Height2 {
   void building(double eave, double top) {

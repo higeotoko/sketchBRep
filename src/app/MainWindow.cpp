@@ -9977,8 +9977,10 @@ void MainWindow::showCombinedHeightDialog() {
   for (auto* box : {neighborBox, northBox, districtBox})
     connect(box, &QGroupBox::toggled, &dialog, updateBoundaries);
   // docs/318: the study typed before: this session's, else the one kept with the model for this site.
+  // docs/lanes/heightstale.md: after a road changed, the kept one with the first road's width as it is now.
+  const auto studyStatus = doc::heightStudyStatus(document);
   const std::optional<doc::HeightLimitStudy> previous = draft ? std::optional<doc::HeightLimitStudy>(draft->study)
-                                                              : doc::savedHeightStudy(document);
+                                                              : doc::heightStudyToReopen(document);
   if (previous) {
     const auto& saved = *previous;
     const auto display = [](QLineEdit* input, double value) { input->setText(QString::number(value, 'g', 15)); };
@@ -10012,6 +10014,8 @@ void MainWindow::showCombinedHeightDialog() {
     }
     intro->setText(draft && draft->sequence == sequence
         ? tr("前回の入力を表示しています。確認した条件で再試算できます。")
+        : !draft && studyStatus.state == doc::HeightStudyState::RoadChanged
+        ? tr("道路の条件が変わりました。前回の入力に今の道路1 の幅員を入れて表示しています。後退距離・道路斜線の高さなども確かめて「合成面を3Dで見る」で保存し直してください。")
         : tr("前回の入力を表示しています。建物の後退距離などを確認してから再試算してください。"));
   }
   updateBoundaries();
@@ -10067,7 +10071,7 @@ void MainWindow::showCombinedHeightDialog() {
     study.district = districtBox->isChecked();
     study.singleNorthRoadConfirmed = districtRoad->isChecked();
     study.boundaries = checkedHeightBoundaries(*geometry, picker.list);
-    if (const auto saved = doc::savedHeightStudy(document)) study.roads = saved->roads, study.park134 = saved->park134;  // docs/lanes/height2.md
+    if (const auto saved = doc::heightStudyToReopen(document)) study.roads = saved->roads, study.park134 = saved->park134;  // docs/lanes/height2.md, heightstale
     return study;
   };
   const auto showPreview = [&](const doc::HeightLimitPreview& preview) {
