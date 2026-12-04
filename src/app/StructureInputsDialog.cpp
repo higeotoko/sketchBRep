@@ -329,7 +329,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     kitchens->setItem(row, 0, name);
     auto* method = new QComboBox;
     method->addItem(tr("準不燃材料以上（令128条の5第1項第2号イ）"), QString());
-    method->addItem(tr("告示225号の組合せ（一戸建ての住宅）"), QStringLiteral("notice225"));
+    method->addItem(tr("告示225号の組合せ"), QStringLiteral("notice225"));
     method->addItem(tr("告示251号 第五号（スプリンクラー設備等＋排煙設備。資料が要る）"), QStringLiteral("notice251_5"));
     const auto k = fireBefore.kitchens.find(v.room);
     if (k != fireBefore.kitchens.end()) method->setCurrentIndex(std::max(0, method->findData(q(k->second.method))));
@@ -351,7 +351,8 @@ void MainWindow::showStructureInputsDialog(int tab) {
     form->addRow(tr("資料"), fireSource);
     form->addRow(note(tr("火を使用する室の壁・天井（内装制限、令128条の5第6項）。告示225号は、こんろ（一口 4.2 kW 以下）の加熱部から"
                          "水平 25 cm・上 80 cm の範囲を特定不燃材料、それ以外を難燃材料等にする方法です。こんろまわりの材料名は「内装材の区分」の"
-                         "表の名前と同じに書き、防火の性能もそこで入れます。")));
+                         "表の名前と同じに書き、防火の性能もそこで入れます。令和2年の改正から一戸建ての住宅に限りませんが、令128条の5第1〜5項で"
+                         "準不燃が要る室には使えません。")));
     form->addRow(kitchens);
     tabs->addTab(page, tr("防火の仕様"));
   }
