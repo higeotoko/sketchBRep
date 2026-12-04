@@ -87,6 +87,13 @@ FireSpreadWalls fireSpreadWalls(const Document& document);
 // Stage 10's rows: 外壁（延焼のおそれのある部分）, 軒裏, 屋根 by the fire zone.
 std::vector<PermitCheck> fireEnvelopeChecks(const Document& document);
 
+// docs/lanes/smallfix4.md (A8-7): the drawing set's one table of the 延焼のおそれのある部分: the outer walls in it (one
+// row each, with the construction chosen and the state of stage 10's 外壁 row), the eaves (one row) and the openings
+// (fireSpreadTable's rows), under the title 「外壁・軒裏・開口部の延焼確認」. Without walls or eaves to compare (no fire
+// zone asking for them, no wall in the 延焼のおそれのある部分): the openings' table as it was (「外壁開口部の延焼確認」).
+struct FireSpreadStudy;
+draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy& study);
+
 // Words to write on an elevation looking from `toViewer` (the side seen): on each outer wall in the 延焼のおそれの
 // ある部分 facing it, its construction as chosen; only when a construction is chosen.
 struct FireElevationLabel {

@@ -527,6 +527,61 @@ Result<std::string> checkFoundation(const doc::Document& document, const std::st
   } catch (const Standard_Failure& e) { return Result<std::string>::failure(kernelMessage(e)); }
     catch (const std::exception& e) { return Result<std::string>::failure(e.what()); }
 }
+
+namespace {
+// docs/lanes/smallfix4.md: one foundation plan's entry for foundationsOnFrame / foundationsNow.
+json frameFoundationEntry(const doc::Document& d, const doc::Object& root, const std::string& by) {
+  const auto manifest=json::parse(root.attributes.at(kManifest));
+  const json& in=manifest.at("inputs");
+  const std::string type=in.value("type",std::string("strip"));
+  json r=report(d,root);
+  json e={{"foundation",root.id},{"name",root.name},{"type",type},{"by",by},{"status",r.value("status",std::string())},
+          {"regenerable",false},{"args",nullptr}};
+  if (by=="frame" && type!="pads") {
+    if (r.value("status",std::string())=="modified")
+      e["why"]="基礎が手で直されています。作り直すと手の直しが消えるので、基礎の画面（布基礎計画）で確かめてから作り直します";
+    else { e["regenerable"]=true; e["args"]={{"replace",root.id}}; }
+  } else if (by=="sources") {
+    e["why"]="土台を 1 本ずつ選んで作った基礎です。架構を作り直すと土台が別の物になるので、基礎の画面で土台を選び直して作り直します";
+  } else {
+    e["why"]="床束・柱を選んで作った束石です。架構を作り直すと床束・柱が別の物になるので、基礎の画面で選び直して作り直します";
+  }
+  return e;
+}
+}  // namespace
+
+std::string foundationsOnFrame(const doc::Document& document, const std::string& frame) {
+  json out=json::array();
+  if (frame.empty() || !document.find(frame)) return out.dump();
+  const auto inside=document.subtree(frame);
+  const std::set<doc::ObjectId> members(inside.begin(),inside.end());
+  for (const auto& root : document.objects()) {
+    if (!root.attributes.count(kManifest)) continue;
+    try {
+      const auto manifest=json::parse(root.attributes.at(kManifest));
+      const json& in=manifest.at("inputs");
+      std::string by;
+      if (in.contains("frame") && in.at("frame").is_string() && in.at("frame").get<std::string>()==frame) by="frame";
+      else if (in.contains("sources") && in.at("sources").is_array() && !in.at("sources").empty()) {
+        bool all=true;
+        for (const auto& id : in.at("sources")) all=all && id.is_string() && members.count(id.get<std::string>());
+        if (all) by=in.value("type",std::string("strip"))=="pads"?"pads":"sources";
+      }
+      if (!by.empty()) out.push_back(frameFoundationEntry(document,root,by));
+    } catch (const std::exception&) {}
+  }
+  return out.dump();
+}
+
+std::string foundationsNow(const doc::Document& document, const std::string& before) {
+  json out=json::array();
+  for (const auto& b : json::parse(before)) {
+    const auto* root=document.find(b.value("foundation",std::string()));
+    if (!root || !root->attributes.count(kManifest)) continue;
+    try { out.push_back(frameFoundationEntry(document,*root,b.value("by",std::string()))); } catch (const std::exception&) {}
+  }
+  return out.dump();
+}
 }
 
 namespace sbr::doc {

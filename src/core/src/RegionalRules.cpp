@@ -535,7 +535,99 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     out.notes.push_back("付け方（天井付け・壁付け）は、感知器を選んでプロパティの「付け方」で入れます（AI は change_device の mount）。"
                         "天井付けは壁・はりから " + metres(fromWallMm) + " m 以上、壁付けは天井から下へ " + metres(belowMinMm) + "〜" +
                         metres(belowMaxMm) + " m で見ます。");
+  // docs/lanes/smallfix4.md (A2-4): a place the person exempted (a sprinkler's or an automatic fire alarm system's
+  // effective range): told as given, never a pass; its conditions from the region's ordinance when the data holds them.
+  const RegionHomeFireAlarms::Exemption* rule = local && !local->exemption.article.empty() ? &local->exemption : nullptr;
+  for (HomeFireAlarmPlace& p : out.places) {
+    const Object* o = document.find(p.target);
+    if (!o) continue;
+    const auto it = o->attributes.find(kHomeAlarmExemptionKey);
+    if (it == o->attributes.end() || it->second.empty()) continue;
+    const auto src = o->attributes.find(kHomeAlarmExemptionSourceKey);
+    const std::string source = src == o->attributes.end() ? std::string() : src->second;
+    bool named = false;
+    if (rule)
+      for (const auto& e : rule->equipment) named = named || e.first == it->second;
+    const std::string law = local ? (local->source.citation.empty() ? local->source.title : local->source.citation) : std::string();
+    p.exemption = it->second;
+    p.state = "免除（入力）";
+    p.note = "免除：" + homeFireAlarmExemptionLabel(document, it->second) +
+             (source.empty() ? "（資料が未入力）" : "（資料：" + source + "）") +
+             (named ? "。" + layer + "　" + law + " " + rule->article + "。その設備の有効範囲に入るかは、設備の図・仕様で確かめます"
+              : rule ? "。この設備は " + law + " " + rule->article + " に名前がありません。条件は条例の本文で確かめます"
+                     : "。地域のデータに火災予防条例の免除の本文が無いので、条件は条例で確かめます");
+  }
   return out;
+}
+
+const std::vector<std::pair<std::string, std::string>>& homeFireAlarmExemptionCodes() {
+  static const std::vector<std::pair<std::string, std::string>> codes = {
+      {"sprinkler", "スプリンクラー設備"},
+      {"auto_fire_alarm", "自動火災報知設備"},
+      {"alternative", "それらに代わる設備"},
+      {"special", "特殊消防用設備等（総務大臣の認定）"},
+      {"other", "その他の設備（条例で確かめる）"}};
+  return codes;
+}
+
+std::string homeFireAlarmExemptionLabel(const Document& document, const std::string& code) {
+  const Region* region = regionOf(document);
+  if (region && !region->homeFireAlarms.source.url.empty())
+    for (const auto& e : region->homeFireAlarms.exemption.equipment)
+      if (e.first == code && !e.second.empty()) return e.second;
+  for (const auto& c : homeFireAlarmExemptionCodes())
+    if (c.first == code) return c.second;
+  return code;
+}
+
+std::string homeFireAlarmExemptionRule(const Document& document) {
+  const Region* region = regionOf(document);
+  if (!region || region->homeFireAlarms.source.url.empty()) return {};
+  const RegionHomeFireAlarms& h = region->homeFireAlarms;
+  const std::string law = h.source.citation.empty() ? h.source.title : h.source.citation;
+  if (h.exemption.article.empty())
+    return law + "の免除の本文は地域のデータにありません。免除を入れても、条件は条例の本文で確かめます。";
+  return law + " " + h.exemption.article + "：" + h.exemption.text + "。";
+}
+
+Status Modeler::setHomeFireAlarmExemption(const std::vector<ObjectId>& ids, const std::string& equipment,
+                                          const std::string& source) {
+  if (ids.empty()) return Status::failure("免除を入れる室か階段を選んでください");
+  if (!equipment.empty()) {
+    bool known = false;
+    std::string list;
+    for (const auto& c : homeFireAlarmExemptionCodes()) {
+      known = known || c.first == equipment;
+      list += (list.empty() ? "" : "／") + c.first + "（" + c.second + "）";
+    }
+    if (!known) return Status::failure("設備は次のどれかです：" + list + "。外す時は空にします");
+  }
+  if (source.size() > 300 || source.find_first_of("\r\n") != std::string::npos)
+    return Status::failure("資料は 1 行、100 字以内で入れます");
+  if (equipment.empty() && !source.empty()) return Status::failure("資料だけは入れられません。設備を選んでください");
+  std::vector<ObjectDelta> deltas;
+  for (const ObjectId& id : ids) {
+    const Object* o = document_.find(id);
+    if (!o) return Status::failure("ありません：" + id);
+    const auto kind = o->attributes.find("kind");
+    const bool room = kind != o->attributes.end() && kind->second == "room" && std::holds_alternative<TextNote>(o->recipe.base);
+    const bool stair = kind != o->attributes.end() && kind->second == "stair";
+    if (!room && !stair) return Status::failure("免除は室（室の名前）か階段に入れます：" + o->name);
+    if (o->locked) return Status::failure("ロックされています：" + o->name);
+    Object changed = *o;
+    if (equipment.empty()) {
+      changed.attributes.erase(kHomeAlarmExemptionKey);
+      changed.attributes.erase(kHomeAlarmExemptionSourceKey);
+    } else {
+      changed.attributes[kHomeAlarmExemptionKey] = equipment;
+      if (source.empty()) changed.attributes.erase(kHomeAlarmExemptionSourceKey);
+      else changed.attributes[kHomeAlarmExemptionSourceKey] = source;
+    }
+    if (changed.attributes == o->attributes) continue;
+    deltas.push_back(ObjectDelta{id, *o, changed, document_.indexOf(id)});
+  }
+  if (!deltas.empty()) history_.execute(Command{"Home Fire Alarm Exemption", std::move(deltas), {}});
+  return Status::success();
 }
 
 namespace {
@@ -556,10 +648,12 @@ PermitCheck homeFireAlarmCheck(const Document& document) {
   std::vector<ObjectId> targets;
   std::string list;
   int short_ = 0;
+  int exempted = 0;
   for (const HomeFireAlarmPlace& p : a.places) {
     list += "\n・" + p.what + "：煙式 " + std::to_string(p.smoke) + "・熱式 " + std::to_string(p.heat) + " → " + p.state +
             (p.note.empty() ? std::string() : "（" + p.note + "）") + "［" + p.basis + "］";
-    if (p.state != "参考値内") {
+    if (!p.exemption.empty()) ++exempted;  // docs/lanes/smallfix4.md: not short, never a pass
+    else if (p.state != "参考値内") {
       ++short_;
       targets.push_back(p.target);
     }
@@ -591,12 +685,18 @@ PermitCheck homeFireAlarmCheck(const Document& document) {
     details += (region->layerOf("home_fire_alarms") == region->name ? std::string() : region->layerOf("home_fire_alarms") + "　") +
                region->homeFireAlarms.source.title + "（" + region->homeFireAlarms.source.url + "、" +
                region->homeFireAlarms.source.checkedOn + " に読んだ）。";
-  details += "\nスプリンクラー設備・自動火災報知設備の有効範囲の免除は見ていません。はりは、天井付けの感知器で、天井から下に出たはり（部材）"
-             "だけを見ています。";
+  // docs/lanes/smallfix4.md (A2-4): the exemption: where to give it and its conditions (the region's ordinance).
+  const std::string rule = homeFireAlarmExemptionRule(document);
+  if (exempted > 0)
+    details += "\n免除を入れた所 " + std::to_string(exempted) + " か所：設備の有効範囲に入るかはモデルから分からないので、設備の図・仕様で確かめます（要確認）。" + rule;
+  else
+    details += "\n免除（スプリンクラー設備・自動火災報知設備などの有効範囲）がある時は、室か階段を選んで、プロパティの「警報器の免除」で設備を選びます"
+               "（AI は set_home_fire_alarm_exemption）。" + (rule.empty() ? std::string("免除の条件は、その市町村の火災予防条例で確かめます。") : rule);
+  details += "\nはりは、天井付けの感知器で、天井から下に出たはり（部材）だけを見ています。";
 
   std::string state;
-  if (a.smoke + a.heat == 0) state = "未入力";
-  else if (a.places.empty() || short_ > 0 || !a.misplaced.empty() || !a.underRoof.empty() || !local) state = "要確認";
+  if (a.smoke + a.heat == 0 && (a.places.empty() || exempted < static_cast<int>(a.places.size()))) state = "未入力";
+  else if (a.places.empty() || short_ > 0 || exempted > 0 || !a.misplaced.empty() || !a.underRoof.empty() || !local) state = "要確認";
   else state = "参考値内";
   for (const std::string& n : a.notes)
     if (n.find("ここでは見ていません") != std::string::npos || n.find("未評価") != std::string::npos) state = state == "参考値内" ? "要確認" : state;

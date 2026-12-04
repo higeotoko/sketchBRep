@@ -279,6 +279,9 @@ class Modeler {
   Status setFireCompartmentBoundary(const std::vector<ObjectId>& ids, const FireCompartmentBoundary& boundary);
   Status setFireCompartmentEquipment(const ObjectId& host, const std::string& opening, const FireCompartmentEquipment&);
   Status setFireSpreadConditions(const FireSpreadConditions& conditions);
+  // docs/lanes/smallfix4.md (A2-4): the 住宅用防災機器 exemption on rooms or stairs (RegionalRules.h): `equipment` one of
+  // homeFireAlarmExemptionCodes() or "" (taken away), `source` one line (optional). One undo step.
+  Status setHomeFireAlarmExemption(const std::vector<ObjectId>& ids, const std::string& equipment, const std::string& source);
   static std::optional<gp_Dir> exteriorWallNormal(const Document& document, const Object& wall);
   Status setSiteHeightConditions(const std::string& zone, const std::string& district, const std::string& source);
   // docs/212: a person's mark that a permit workflow stage (1-12) was looked at, with the

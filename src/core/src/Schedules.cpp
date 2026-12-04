@@ -1492,15 +1492,22 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
     if (!row.contains("lean_to_load") || !row.at("lean_to_load").is_object()) continue;
     const nlohmann::json& load = row.at("lean_to_load");
     const std::string floor = row.value("floor", std::string());
-    double given = 0;
-    for (const auto& f : report.value("inputs", nlohmann::json::object()).value("floors", nlohmann::json::array()))
-      if (f.value("id", std::string()) == floor && f.contains("lean_to_weight_kn") && f.at("lean_to_weight_kn").is_number())
-        given = f.at("lean_to_weight_kn").get<double>();
+    double given = 0, direct = 0;
+    for (const auto& f : report.value("inputs", nlohmann::json::object()).value("floors", nlohmann::json::array())) {
+      if (f.value("id", std::string()) != floor) continue;
+      if (f.contains("lean_to_weight_kn") && f.at("lean_to_weight_kn").is_number()) given = f.at("lean_to_weight_kn").get<double>();
+      if (f.contains("lean_to_cm_m2") && f.at("lean_to_cm_m2").is_number()) direct = f.at("lean_to_cm_m2").get<double>();
+    }
     const bool modelled = load.value("status", std::string()) == "ok";
     std::string details;
-    if (given > 0) details = "入力の値 " + number(given, 1) + " kN（人が入れた値を先に使います）\n";
+    // docs/lanes/smallfix4.md (A1-9): which value the side part uses, said first: the single-storey value given by hand
+    // (lean_to_cm_m2) before any weight; else the weight given; else the sum from the model.
+    if (direct > 0)
+      details = "平屋としての必要壁量 " + number(direct, 1) + " cm/m² が入っています（lean_to_cm_m2。これを一番先に使い、下屋の重さからの計算は使いません。"
+                "重さから出すには、木造の壁量の階の表の「下屋の必要壁量 cm/m²」を空にします）\n";
+    if (given > 0) details += "入力の値 " + number(given, 1) + " kN（" + std::string(direct > 0 ? "参考" : "人が入れた値を先に使います") + "）\n";
     if (modelled) {
-      details += "モデルからの積み上げ " + number(load.at("weight_kn").get<double>(), 1) + " kN" + (given > 0 ? "（参考）" : "（必要壁量に使います）");
+      details += "モデルからの積み上げ " + number(load.at("weight_kn").get<double>(), 1) + " kN" + (given > 0 || direct > 0 ? "（参考）" : "（必要壁量に使います）");
       for (const auto& p : load.value("parts", nlohmann::json::array()))
         details += "\n　" + p.value("part", std::string()) + "　" + p.value("name", std::string()) + "：" + p.value("basis", std::string()) + " ＝ " +
                    number(p.value("kn", 0.0), 2) + " kN";
@@ -1508,11 +1515,11 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
       details += "モデルからの積み上げは未評価。足りない物：";
       for (const auto& m : load.value("missing", nlohmann::json::array())) details += "\n　・" + m.get<std::string>();
       details += "\nすること：" + load.value("how", std::string()) +
-                 (given > 0 ? "" : "。または、木造の壁量の階の表の「下屋の重さ kN」に値を入れます");
+                 (given > 0 || direct > 0 ? "" : "。または、木造の壁量の階の表の「下屋の重さ kN」に値を入れます");
     }
     details += "\n" + load.value("not_included", std::string()) + "\n" + load.value("basis", std::string());
-    out.push_back({row.value("name", floor) + " 下屋の重さ", given > 0 || modelled ? "入力済み" : "未入力", details, {},
-                   given <= 0 && !modelled});
+    out.push_back({row.value("name", floor) + " 下屋の重さ", given > 0 || direct > 0 || modelled ? "入力済み" : "未入力", details, {},
+                   given <= 0 && direct <= 0 && !modelled});
     break;  // one lean-to (the same for both directions)
   }
   if (report.value("stale_table", false))
@@ -4543,6 +4550,10 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
       if (opening.distance) details += "　" + number(*opening.distance / 1000, 3) + " m";
       targets.push_back(opening.row.host);
     }
+    // docs/lanes/smallfix4.md (A8-7): where the walls, eaves and openings are read together.
+    const std::string sheet = fireSpreadSheetTable(document, fire).title;
+    details += "\n図面一式の表「" + sheet + "」" +
+               (sheet == "外壁開口部の延焼確認" ? "に開口部を並べます。" : "に、延焼のおそれのある部分の外壁・軒裏の仕様と開口部を一つに並べます。");
     out.push_back({"延焼ライン・外壁開口部", fire.changed ? "条件変更" : "照合資料あり", std::move(details), std::move(targets), true});
   }
   for (auto& c : fireEnvelopeChecks(document)) out.push_back(std::move(c));  // docs/lanes/fire.md (A8-7)
@@ -7376,7 +7387,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   }
   const auto fire = fireSpreadStudy(document, false, true);
   if (fire.configured) {
-    auto table = fireSpreadTable(fire);
+    auto table = fireSpreadSheetTable(document, fire);  // docs/lanes/smallfix4.md (A8-7): walls, eaves and openings
     planned.push_back({table.title, std::nullopt, std::move(table), {}});
   }
   // docs/208: a plan of the bracing walls for each storey of the wall calculation (its n-th storey

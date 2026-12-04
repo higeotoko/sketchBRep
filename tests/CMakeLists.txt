@@ -88,6 +88,7 @@ add_executable(sbr_core_tests
   test_fire_lane.cpp
   test_fire_draw_lane.cpp
   test_rules_fire.cpp
+  test_smallfix4.cpp  # docs/lanes/smallfix4.md
   test_ventilation_calc.cpp
   test_drawsmall.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
   test_roof_layers.cpp  # A8-6, A3-4 (docs/lanes/rooflayers.md)
@@ -355,6 +356,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_smallfix_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_smallfix COMMAND sbr_smallfix_gui_tests)
   set_tests_properties(gui_smallfix PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_smallfix4_gui_tests test_smallfix4_gui.cpp)  # docs/lanes/smallfix4.md
+  set_target_properties(sbr_smallfix4_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_smallfix4_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_smallfix4 COMMAND sbr_smallfix4_gui_tests)
+  set_tests_properties(gui_smallfix4 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_smallrules_gui_tests test_smallrules_gui.cpp)  # docs/lanes/smallrules.md
   set_target_properties(sbr_smallrules_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_smallrules_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

@@ -20,6 +20,7 @@
 
 #include "AiBridge.h"
 #include "MainWindow.h"
+#include "sbr/ConstructionFoundation.h"  // docs/lanes/smallfix4.md
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionRoofFit.h"
 
@@ -27,7 +28,7 @@ namespace sbr::app {
 using nlohmann::json;
 
 bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string& replace,
-                                    bool preserveEdited) {
+                                    bool preserveEdited, const std::vector<std::string>& foundations) {
   json command = {{"command", "generate_frame"},
                   {"args",
                    {{"system", "timber"},
@@ -36,15 +37,31 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
                     {"preview", false}}}};
   if (!replace.empty()) command["args"]["replace"] = replace;
   if (preserveEdited) command["args"]["on_modified"] = "preserve";
+  json commands = json::array({command});
+  // docs/lanes/smallfix4.md: the foundations the person chose to make again, with the inputs they were made with.
+  for (const auto& id : foundations)
+    commands.push_back({{"command", "generate_foundation"}, {"args", {{"replace", id}, {"preview", false}}}});
   const json request = {
       {"command", "propose"},
-      {"args", {{"commands", json::array({command})}, {"description", "木造架構のプレビュー"}}}};
+      {"args", {{"commands", commands},
+                {"description", foundations.empty() ? "木造架構のプレビュー" : "木造架構と基礎のプレビュー"}}}};
   const json response = json::parse(aiBridge_->execute(request.dump()));
   if (!response.value("ok", false)) {
     lastError_ = QString::fromStdString(response.value("error", std::string("生成できませんでした")));
     return false;
   }
-  const auto warnings = response.at("result").value("warnings", json::array());
+  // The frame's word that its foundation is to be made again is answered by the foundation steps in the same proposal.
+  json warnings = json::array();
+  for (const auto& w : response.at("result").value("warnings", json::array()))
+    if (foundations.empty() || !w.is_string() || w.get<std::string>().find("作り直す前の土台から作られています") == std::string::npos)
+      warnings.push_back(w);
+  if (!foundations.empty()) {
+    QStringList lines = proposalLabel_->toolTip().split(QLatin1Char('\n'));
+    lines.erase(std::remove_if(lines.begin(), lines.end(),
+                               [](const QString& l) { return l.contains(QStringLiteral("作り直す前の土台から作られています")); }),
+                lines.end());
+    proposalLabel_->setToolTip(lines.join(QLatin1Char('\n')));
+  }
   // Lane struct3: the columns / 受け梁 added for the beam joints (beam_supports) are told, not added silently.
   const auto added = response.at("result").value("added_supports", json::array());
   QString supports = added.empty() ? QString()
@@ -57,9 +74,11 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
   for (const auto& zone : response.at("result").value("roof_fit", json::array()))
     if (zone.value("status", std::string()) == "fitted")
       supports += QStringLiteral(" ") + QString::fromStdString(zone.value("text", std::string()));
+  const QString what = foundations.empty() ? tr("木造架構のプレビュー")
+                                           : tr("木造架構と基礎（同じ入力で作り直し %1 件）のプレビュー").arg(static_cast<qulonglong>(foundations.size()));
   proposalLabel_->setText((warnings.empty()
-      ? tr("木造架構のプレビュー — 「適用」で確定、「却下」で取り消し")
-      : tr("木造架構のプレビュー — 警告 %1 件（カーソルを合わせると詳細）。「適用」／「却下」")
+      ? tr("%1 — 「適用」で確定、「却下」で取り消し").arg(what)
+      : tr("%1 — 警告 %2 件（カーソルを合わせると詳細）。「適用」／「却下」").arg(what)
           .arg(static_cast<qulonglong>(warnings.size()))) + supports);
   const auto aligned = response.at("result").value("opening_alignment", json::array());
   QString status = tr("木造架構を青色でプレビューしています。寸法・接合は概略値です。確認して「適用」を押してください");
@@ -124,6 +143,36 @@ void MainWindow::showTimberFrameDialog() {
   replacing->setChecked(!frame.empty());
   replacing->setEnabled(!frame.empty());
   form->addRow(replacing);
+  // docs/lanes/smallfix4.md: the foundation plans made from this frame's sills. Made again, the frame's sills are new
+  // objects and those plans ask to be made again (stage 8 「土台が変わりました」): the person may choose to make them again
+  // with the same inputs, in the same preview. Never chosen for them; a plan made from sills or posts picked one by
+  // one is told to be picked again in the foundation dialog.
+  std::vector<std::string> remakeIds;
+  QStringList remakeNames, pickedNames;
+  for (const auto& f : json::parse(construction::foundationsOnFrame(modeler_.document(), frame))) {
+    if (f.value("regenerable", false)) {
+      remakeIds.push_back(f.value("foundation", std::string()));
+      remakeNames << QString::fromStdString(f.value("name", std::string()));
+    } else {
+      pickedNames << QString::fromStdString(f.value("name", std::string()));
+    }
+  }
+  auto* remakeFoundations = new QCheckBox(tr("基礎（%1）も同じ入力で作り直す").arg(remakeNames.join(QStringLiteral("・"))));
+  remakeFoundations->setObjectName(QStringLiteral("timberRemakeFoundation"));
+  remakeFoundations->setChecked(false);
+  remakeFoundations->setToolTip(
+      tr("架構を作り直すと土台が別の物になり、土台から作った基礎は申請図の工程の段階8 で「土台が変わりました。基礎を作り直します」の要確認になります。"
+         "チェックすると、架構と一緒に基礎も前と同じ寸法・入力でプレビューします（「適用」も元に戻すも 1 回）。"
+         "チェックしなければ基礎はそのまま残り、あとで段階8 の行の「基礎を同じ入力で作り直す」から作り直せます。"));
+  remakeFoundations->setVisible(!remakeIds.empty());
+  form->addRow(remakeFoundations);
+  if (!pickedNames.isEmpty()) {
+    auto* picked = new QLabel(tr("基礎（%1）は土台・床束を 1 本ずつ選んで作った物です。架構を作り直した後、基礎の画面で選び直して作り直します。")
+                                  .arg(pickedNames.join(QStringLiteral("・"))));
+    picked->setObjectName(QStringLiteral("timberPickedFoundations"));
+    picked->setWordWrap(true);
+    form->addRow(picked);
+  }
   auto* x = new QSpinBox;
   x->setObjectName(QStringLiteral("timberXBays"));
   x->setRange(1, 40);
@@ -583,6 +632,7 @@ void MainWindow::showTimberFrameDialog() {
   form->addRow(innerNotice);
   auto update = [&] {
     const bool gridMode = useGrid->isChecked(), regen = replacing->isChecked();
+    remakeFoundations->setEnabled(regen);  // docs/lanes/smallfix4.md
     x->setEnabled(!gridMode);
     y->setEnabled(!gridMode);
     module->setEnabled(!gridMode);
@@ -708,7 +758,9 @@ void MainWindow::showTimberFrameDialog() {
     }
   }
   const std::string replace = replacing->isChecked() ? frame : std::string();
-  if (previewTimberFrame(inputs.dump(), replace)) return;
+  const std::vector<std::string> remake =  // docs/lanes/smallfix4.md
+      replacing->isChecked() && remakeFoundations->isChecked() ? remakeIds : std::vector<std::string>();
+  if (previewTimberFrame(inputs.dump(), replace, false, remake)) return;
   if (lastError_.contains(QStringLiteral("コンテナー"))) {
     const auto choice =
         QMessageBox::question(this, tr("架構全体が編集されています"),
@@ -722,7 +774,7 @@ void MainWindow::showTimberFrameDialog() {
                                               tr("手で編集・追加・削除した部材を保持して、残りを作り直します"
                                                  "か？\n保持した部材と同じ場所には新しい部材を重ねません。"),
                                               QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
-    if (choice == QMessageBox::Yes && previewTimberFrame(inputs.dump(), replace, true)) return;
+    if (choice == QMessageBox::Yes && previewTimberFrame(inputs.dump(), replace, true, remake)) return;
   }
   reportError(lastError_);
 }
