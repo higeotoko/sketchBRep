@@ -150,7 +150,8 @@ TEST_F(Smallfix4, TheWallsEavesAndOpeningsOfTheFireSpreadAreOneTable) {
   ok("set_fire_envelope", {{"wall", "w_ho_siding"}, {"eave", "e_shielded"}, {"roof", "r_noncomb"}, {"source", "仕様書"}});
   t = table();
   EXPECT_EQ(t.rows[0][6], "参考値内");
-  EXPECT_NE(t.rows[0][3].find("告示1359号"), std::string::npos) << t.rows[0][3];
+  EXPECT_EQ(t.rows[0][3], "防火構造");
+  EXPECT_NE(t.rows[0][7].find("告示1359号"), std::string::npos) << t.rows[0][7];
   // The option's words once, in the notes (the cells stay short: one sheet wide).
   EXPECT_TRUE(std::any_of(t.notes.begin(), t.notes.end(), [](const std::string& n) {
     return n.rfind("外壁の仕様　", 0) == 0 && n.find("サイディング") != std::string::npos;

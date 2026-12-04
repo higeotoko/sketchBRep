@@ -122,6 +122,14 @@ std::optional<double> ceilingOver(const std::vector<RoomCeiling>& ceilings, cons
   return std::nullopt;
 }
 
+// docs/lanes/smallfix4.md: the ordinance's name without its article (「横浜市火災予防条例 第35条の3」 → 「横浜市火災予防条例」),
+// for the exemption's own article after it.
+static std::string ordinanceName(const RegionSource& s) {
+  const std::string t = s.citation.empty() ? s.title : s.citation;
+  const auto at = t.find(" 第");
+  return at == std::string::npos ? t : t.substr(0, at);
+}
+
 HomeFireAlarms homeFireAlarms(const Document& document) {
   HomeFireAlarms out;
   const auto storeys = storeysOf(document);
@@ -548,13 +556,15 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     bool named = false;
     if (rule)
       for (const auto& e : rule->equipment) named = named || e.first == it->second;
-    const std::string law = local ? (local->source.citation.empty() ? local->source.title : local->source.citation) : std::string();
+    const std::string law = local ? ordinanceName(local->source) : std::string();
+    // An article that names its ordinance itself (東京都) is said as it is.
+    const auto cite = [&](const std::string& article) { return article.find("条例") != std::string::npos ? article : law + " " + article; };
     p.exemption = it->second;
     p.state = "免除（入力）";
     p.note = "免除：" + homeFireAlarmExemptionLabel(document, it->second) +
              (source.empty() ? "（資料が未入力）" : "（資料：" + source + "）") +
-             (named ? "。" + layer + "　" + law + " " + rule->article + "。その設備の有効範囲に入るかは、設備の図・仕様で確かめます"
-              : rule ? "。この設備は " + law + " " + rule->article + " に名前がありません。条件は条例の本文で確かめます"
+             (named ? "。" + layer + "　" + cite(rule->article) + "。その設備の有効範囲に入るかは、設備の図・仕様で確かめます"
+              : rule ? "。この設備は " + cite(rule->article) + " に名前がありません。条件は条例の本文で確かめます"
                      : "。地域のデータに火災予防条例の免除の本文が無いので、条件は条例で確かめます");
   }
   return out;
@@ -584,10 +594,11 @@ std::string homeFireAlarmExemptionRule(const Document& document) {
   const Region* region = regionOf(document);
   if (!region || region->homeFireAlarms.source.url.empty()) return {};
   const RegionHomeFireAlarms& h = region->homeFireAlarms;
-  const std::string law = h.source.citation.empty() ? h.source.title : h.source.citation;
+  const std::string law = ordinanceName(h.source);
+  const auto cite = [&](const std::string& article) { return article.find("条例") != std::string::npos ? article : law + " " + article; };
   if (h.exemption.article.empty())
     return law + "の免除の本文は地域のデータにありません。免除を入れても、条件は条例の本文で確かめます。";
-  return law + " " + h.exemption.article + "：" + h.exemption.text + "。";
+  return cite(h.exemption.article) + "：" + h.exemption.text + "。";
 }
 
 Status Modeler::setHomeFireAlarmExemption(const std::vector<ObjectId>& ids, const std::string& equipment,

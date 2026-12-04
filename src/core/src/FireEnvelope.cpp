@@ -789,12 +789,14 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
   const FireSpreadWalls spread = fireSpreadWalls(document);
   if (!spread.configured || spread.walls.empty() || (!compared(wallRow) && !compared(eaveRow))) return table;
   const FireEnvelope e = fireEnvelopeOf(document);
-  // The cell: the notice's item (or the 認定's number), short so the table stays one sheet wide; the option's words
-  // once in the notes under it.
+  // The cells short, so the table stays one sheet wide (the openings' 確認事項 is the widest column): what the choice
+  // is (防火構造 / 準防火構造 / 認定 and its number) in 仕様・品番, the notice's item in 確認事項; the option's words once in
+  // the notes under it.
   const auto spec = [](const std::string& code, const std::string& cert) {
     const FireSpecOption* o = fireSpecOption(code);
     if (!o) return std::string("未入力");
-    return o->certified ? "大臣認定 " + cert : o->basis;
+    if (o->certified) return "大臣認定 " + cert;
+    return std::string(o->level == "fire" ? "防火構造" : o->level == "quasi" ? "準防火構造" : o->level == "shielded" ? "小屋裏と遮る" : "告示の仕様");
   };
   // What to look at, short (the whole of it is stage 10's row).
   const auto what = [](const PermitCheck& c, const std::string& code) {
@@ -804,8 +806,8 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
                                                                                 : "準防火構造以上が要る");
     if (!o) return std::string("構造の仕様（防火）で選ぶ");
     if (c.state == "未評価") return std::string("令第136条の2 の号の性能（ここでは照らしていない）");
-    if (o->level == "shielded") return std::string("小屋裏と遮る（告示1359号 第2 の除外）");
-    return std::string("掛かる部分は立面図で確かめる");
+    if (o->level == "shielded") return std::string("告示1359号 第2 の除外（軒裏の防火被覆なし）");
+    return o->certified ? std::string("認定書で照合") : o->basis;
   };
   std::vector<std::vector<std::string>> rows;
   // One row per storey (the walls in it counted, the nearest distance): the openings' rows stay on the same sheet; the
