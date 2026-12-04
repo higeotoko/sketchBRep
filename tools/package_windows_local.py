@@ -84,6 +84,27 @@ def package(args):
         binaries[name] = sha256(stage / name)
         if binaries[name] != sha256(source):
             raise ValueError(f"Binary copy mismatch: {name}")
+    # docs/lanes/sash.md: the sash catalog (values read from LIXIL's public sheets by the wood-sash-library) is a data
+    # folder beside the program, not built in: for the owner's own use; left out (delete sash\) when giving it to others.
+    sash = []
+    for source in sorted((repo / "assets" / "sash").glob("*.json")):
+        target = stage / "sash" / source.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+        sash.append({"file": f"sash/{source.name}", "sha256": sha256(target)})
+    if sash:
+        (stage / "sash" / "README.md").write_text(
+            "# サッシのカタログ（sash）
+
+"
+            "LIXIL の木造用サッシの値（カタログ・性能の資料 RWG・防火設備の大臣認定の一覧から wood-sash-library が読み取った値と出典）。
+"
+            "SketchBRep はこのフォルダを読み、開口に製品を入れます（サッシ製品・サッシを選ぶ）。
+"
+            "オーナー自身が使うための物です。人に配る時は、このフォルダ（sash）を消してから渡してください
+"
+            "（無くても SketchBRep は動き、サッシの製品が選べないだけです）。
+", encoding="utf-8")
     for doc in sorted((repo / "docs").glob("*.md")):
         shutil.copy2(doc, stage / "manual" / doc.name)
     shutil.copytree(repo / "docs" / "validation", stage / "manual" / "validation", dirs_exist_ok=True)
@@ -118,7 +139,7 @@ def package(args):
                 raise ValueError(f"Unresolved dependency: {binary.name} -> {dep}")
     record = {"code_commit": commit, "kind": "local-windows-portable",
               "runtime_dlls_verified": len(manifest), "binary_dependencies_checked": checked, "sketchup_sdk": sketchup, "qt_plugins": qt_plugins,
-              "executables_sha256": binaries, "ci_verified": False, "human_windows_verified": False}
+              "executables_sha256": binaries, "sash_catalog": sash, "ci_verified": False, "human_windows_verified": False}
     (stage / "BUILD_INFO.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     output.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
