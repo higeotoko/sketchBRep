@@ -55,6 +55,7 @@
   - `sbr_beamcheck_gui_tests`・`sbr_loads_gui_tests`・`sbr_ventilation_calc_gui_tests`・`sbr_fire_lane_gui_tests`・`sbr_rules_fire_gui_tests`・`sbr_smallfix_gui_tests`：すべてパス。
   - `sbr_gui_tests` の構造・材料の入力まわり 4 本：パス。
 - コア全件：1252 本、パス 1244・スキップ 8・落ち 0。
+- **CI**：run 47247837482（8a86a42）linux success。1299 本すべてパス。
 - **実機の 175% の絵**（MCP の `ui_capture`、ブリッジ `sbr-lane-uifix2`、架空の例題F）：`docs/images/uifix2/beam_timber_175.png`。
   - 7 つの欄が横のスクロールなしで全部見える。
   - 役は 7 行とも違う名前。
