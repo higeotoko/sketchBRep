@@ -19,7 +19,10 @@ json row(const doc::PermitCheck& c) {
 
 json roadZones(const doc::Document& document) {
   const auto study = doc::savedHeightStudy(document);
-  json out{{"two_roads", doc::siteHasTwoRoads(document)}, {"study", study.has_value()}};
+  const auto status = doc::heightStudyStatus(document);  // docs/lanes/heightstale.md
+  json out{{"two_roads", doc::siteHasTwoRoads(document)}, {"study", study.has_value()},
+           {"study_state", doc::heightStudyStateName(status.state)}, {"study_changes", status.changes}};
+  if (status.stale()) out["issue"] = status.issue;
   if (!doc::siteHasTwoRoads(document)) {
     out["zoned"] = false;
     out["reason"] = "敷地の道路は 1 本です（令132条は 2 以上の前面道路の時）";
@@ -41,7 +44,7 @@ json roadZones(const doc::Document& document) {
   out["check"] = row(doc::roadZonesPermitCheck(document, study, comparison ? &*comparison : nullptr));
   if (!study) {
     out["zoned"] = false;
-    out["reason"] = "高さの検討（set_height_study の road）がありません";
+    out["reason"] = status.stale() ? status.issue : "高さの検討（set_height_study の road）がありません";
     return out;
   }
   const auto zoning = doc::roadZoning(document, *study);
@@ -81,7 +84,8 @@ json roadZones(const doc::Document& document) {
 }
 
 void readStudyRoads(const doc::Document& document, const json& args, doc::HeightLimitStudy& study) {
-  const auto saved = doc::savedHeightStudy(document);
+  // docs/lanes/heightstale.md: after a road changed, the figures per road typed before are kept (study to reopen).
+  const auto saved = doc::heightStudyToReopen(document);
   if (!args.contains("roads")) {
     if (saved) study.roads = saved->roads;
   } else {
