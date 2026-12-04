@@ -808,14 +808,32 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
     return std::string("掛かる部分は立面図で確かめる");
   };
   std::vector<std::vector<std::string>> rows;
-  if (compared(wallRow))
-    for (const FireSpreadWall& w : spread.walls) {
-      const Object* o = document.find(w.wall);
+  // One row per storey (the walls in it counted, the nearest distance): the openings' rows stay on the same sheet; the
+  // walls themselves are selected from stage 10's 外壁 row.
+  if (compared(wallRow)) {
+    std::vector<std::string> levels;
+    for (const FireSpreadWall& w : spread.walls)
+      if (std::find(levels.begin(), levels.end(), w.level) == levels.end()) levels.push_back(w.level);
+    for (const std::string& level : levels) {
+      int count = 0, metres = 0;
+      double nearest = std::numeric_limits<double>::max();
+      std::string name;
+      for (const FireSpreadWall& w : spread.walls)
+        if (w.level == level) {
+          ++count;
+          metres = w.metres;
+          if (w.distance < nearest) {
+            nearest = w.distance;
+            const Object* o = document.find(w.wall);
+            name = o ? o->name : w.wall;
+          }
+        }
       char distance[32];
-      std::snprintf(distance, sizeof distance, "%.3f", w.distance / 1000);
-      rows.push_back({"外壁", w.level, o ? o->name : w.wall, spec(e.wall, e.wallCert), distance,
-                      std::to_string(w.metres) + " m 以内", wallRow->state, what(*wallRow, e.wall)});
+      std::snprintf(distance, sizeof distance, "%.3f", nearest / 1000);
+      rows.push_back({"外壁", level, count == 1 ? name : std::to_string(count) + " 枚（一番近い " + name + "）",
+                      spec(e.wall, e.wallCert), distance, std::to_string(metres) + " m 以内", wallRow->state, what(*wallRow, e.wall)});
     }
+  }
   if (compared(eaveRow))
     rows.push_back({"軒裏", "", "延焼のおそれのある部分の軒裏", spec(e.eave, e.eaveCert), "", "", eaveRow->state,
                     what(*eaveRow, e.eave)});
@@ -830,7 +848,7 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
   if (compared(wallRow) && !words("外壁", e.wall).empty()) notes.push_back(words("外壁", e.wall));
   if (compared(eaveRow) && !words("軒裏", e.eave).empty()) notes.push_back(words("軒裏", e.eave));
   notes.push_back("外壁・軒裏は構造の仕様（防火）で選んだ仕様。段階10「外壁の防火」「軒裏の防火」と同じ照合。");
-  notes.push_back("外壁の距離は、外壁の平面から延焼ラインまで。");
+  notes.push_back("外壁は階ごと（掛かる枚数・一番近い外壁の距離）。どの壁かは段階10「外壁の防火」の行で選ぶ。");
   table.notes.insert(table.notes.begin(), notes.begin(), notes.end());
   return table;
 }

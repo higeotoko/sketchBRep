@@ -16,6 +16,16 @@
 #include "MainWindow.h"
 #include "Branding.h"
 
+#ifdef _WIN32
+// docs/lanes/smallfix4.md: on a laptop with two GPUs (NVIDIA Optimus / AMD PowerXpress and the CPU's own), ask the
+// drivers to draw this program on the high-performance one. Only SketchBRep.exe (not the test programs); read by the
+// drivers when the program starts. DWORD is an unsigned long on Windows.
+extern "C" {
+__declspec(dllexport) unsigned long NvOptimusEnablement = 1;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+#endif
+
 namespace {
 
 // Last line of defence: an exception escaping an event handler (a menu

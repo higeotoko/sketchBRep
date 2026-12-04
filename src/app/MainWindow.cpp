@@ -2867,6 +2867,14 @@ void MainWindow::showAbout() {
                                   .arg(QStringLiteral(OCC_VERSION_COMPLETE), QString::fromLatin1(qVersion())), &dialog);
   libraries->setTextInteractionFlags(Qt::TextSelectableByMouse);
   layout->addWidget(libraries);
+  // docs/lanes/smallfix4.md: the GPU the 3D view is drawn on (two-GPU laptops: the high-performance one is asked for).
+  auto* gpu = new QLabel(tr("3D の描画：%1").arg(viewport_ && !viewport_->graphicsDevice().isEmpty() ? viewport_->graphicsDevice()
+                                                                                                   : tr("（3D ビューがまだ有りません）")),
+                         &dialog);
+  gpu->setObjectName(QStringLiteral("aboutGraphicsDevice"));
+  gpu->setWordWrap(true);
+  gpu->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  layout->addWidget(gpu);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   layout->addWidget(buttons);
