@@ -94,17 +94,11 @@ def package(args):
         sash.append({"file": f"sash/{source.name}", "sha256": sha256(target)})
     if sash:
         (stage / "sash" / "README.md").write_text(
-            "# サッシのカタログ（sash）
-
-"
-            "LIXIL の木造用サッシの値（カタログ・性能の資料 RWG・防火設備の大臣認定の一覧から wood-sash-library が読み取った値と出典）。
-"
-            "SketchBRep はこのフォルダを読み、開口に製品を入れます（サッシ製品・サッシを選ぶ）。
-"
-            "オーナー自身が使うための物です。人に配る時は、このフォルダ（sash）を消してから渡してください
-"
-            "（無くても SketchBRep は動き、サッシの製品が選べないだけです）。
-", encoding="utf-8")
+            "# サッシのカタログ（sash）\n\n"
+            "LIXIL の木造用サッシの値（カタログ・性能の資料 RWG・防火設備の大臣認定の一覧から wood-sash-library が読み取った値と出典）。\n"
+            "SketchBRep はこのフォルダを読み、開口に製品を入れます（サッシ製品・サッシを選ぶ）。\n"
+            "オーナー自身が使うための物です。人に配る時は、このフォルダ（sash）を消してから渡してください\n"
+            "（無くても SketchBRep は動き、サッシの製品が選べないだけです）。\n", encoding="utf-8")
     for doc in sorted((repo / "docs").glob("*.md")):
         shutil.copy2(doc, stage / "manual" / doc.name)
     shutil.copytree(repo / "docs" / "validation", stage / "manual" / "validation", dirs_exist_ok=True)
