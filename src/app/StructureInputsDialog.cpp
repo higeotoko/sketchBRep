@@ -475,8 +475,6 @@ void MainWindow::showStructureInputsDialog(int tab) {
   timberTable->setHorizontalHeaderLabels({tr("梁の役"), tr("木材の基準強度（告示第1452号の行を選ぶ）"), tr("自分の値 Fb N/mm²"), tr("自分の値 Fs N/mm²"),
                                           tr("基準強度の出典（自分の値の時は必須）"), tr("ヤング係数 N/mm²（任意）"), tr("ヤング係数の出典")});
   timberTable->horizontalHeader()->setStretchLastSection(true);
-  timberTable->setColumnWidth(0, 150);
-  timberTable->setColumnWidth(1, 330);
   for (int r = 0; r < static_cast<int>(timberRoles.size()); ++r) {
     const auto& p = timberRoles[static_cast<std::size_t>(r)];
     auto* label = new QTableWidgetItem(q(p.value("label", std::string()) + (p.value("in_model", false) ? "" : "（モデルに無し）")));
@@ -741,8 +739,11 @@ void MainWindow::showStructureInputsDialog(int tab) {
     dialog.accept();
   });
   // docs/lanes/uifix.md: as wide as the widest table needs (no side scroll), within the screen.
+  // docs/lanes/uifix2.md: measured with the dialog's own style and fonts (the tables on hidden tabs were not polished yet).
+  dialog.ensurePolished();
+  for (QTableWidget* t : {materials, interior, products, kitchens, postProducts, loadTable, timberTable}) fitColumnsToContents(t);
   int tablesWidth = 0;
-  for (const QTableWidget* t : {materials, interior, products, kitchens, postProducts, loadTable})
+  for (const QTableWidget* t : {materials, interior, products, kitchens, postProducts, loadTable, timberTable})
     tablesWidth = std::max(tablesWidth, tableWidthNeeded(t));
   const int screenWidth = screen() ? screen()->availableGeometry().width() * 9 / 10 : 820;
   dialog.resize(std::clamp(tablesWidth + 80, 820, std::max(820, screenWidth)), 560);

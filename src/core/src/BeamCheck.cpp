@@ -176,9 +176,12 @@ const std::vector<std::string>& beamTimberRoles() {
   static const std::vector<std::string> roles = {"default", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "beam", "girder"};
   return roles;
 }
+// Lane uifix2 (docs/lanes/uifix2.md): every role its own words, as the properties panel names them (beam 梁, girder
+// 大梁; both from the member tool or create_member, not the frame). Before, beam and girder were both 「梁」 and the
+// 梁の材 tab showed two rows of the same name.
 std::string beamRoleName(const std::string& role) {
   return role == "default" ? "ほかの梁（まとめて）" : role == "rim_beam" ? "胴差" : role == "floor_beam" ? "床梁" : role == "eave_beam" ? "桁"
-       : role == "roof_beam" ? "小屋梁" : "梁";
+       : role == "roof_beam" ? "小屋梁" : role == "girder" ? "大梁" : role == "beam" ? "梁（胴差・床梁などに分けていない梁）" : role;
 }
 
 std::vector<std::pair<std::string, BeamTimberChoice>> beamTimberOf(const Document& document) {

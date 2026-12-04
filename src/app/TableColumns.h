@@ -7,7 +7,8 @@ class QTableView;
 
 namespace sbr::app {
 
-// Each column as wide as its header and its widest cell (a cell's widget, such as a combo box, included), so no
+// Each column as wide as its header and its widest cell (a cell's widget included; a combo box counts the choice it
+// shows, its list opening as wide as its longest choice: docs/lanes/uifix2.md), so no
 // word is cut; what is left of the table's width goes to the last column (it is sized here, as the header's own
 // stretch was not redone for a table on a tab opened later and the right stayed empty). Done now, again
 // when the table is first shown (the style and fonts are final then), and a column grows when a row is added or
