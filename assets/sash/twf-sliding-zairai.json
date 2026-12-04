@@ -8,7 +8,7 @@
 "mounting": "ねじ付アングル",
 "from": {
 "library": "wood-sash-library",
-"commit": "7e35cce",
+"commit": "a8b99da",
 "export": "export/sketchbrep/twf-sliding-zairai.json",
 "catalog": "catalog/lixil/twf-sliding-zairai.json"
 },

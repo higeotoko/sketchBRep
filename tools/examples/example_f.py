@@ -188,8 +188,19 @@ SASH_CHOICE = {"frame": "ブリッジ枠", "glass": 0, "grade": "網入り"}  # 
 SASH_GLASS = {"terrace-16520": 1}
 
 
+# docs/lanes/sash.md（3 回目、オーナー「両方立てて」）：玄関ドアと室内の開き戸も製品に。玄関は準防火地域なので防火設備のジエスタ2防火戸（k2仕様・
+# 採光なし、枠外形 924×2330）、室内の開き戸はラシッサ 標準ドア（780 幅 → 07720 の 778、800 幅 → 0820 の 824、高さ 2023）。
+# 吊元・開く向きは台本の建具のまま（玄関ドアの勝手の左右は資料で確かめていないので変えない）。引戸はまだ前のまま。
+ENTRANCE = {"product": "lixil-giesta2-fire-k2-katabiraki-9242330", "glass": 0}
+INTERIOR_DOOR = {780: "lixil-interior-rashissa-door-standard-hata-07720", 800: "lixil-interior-rashissa-door-standard-hata-0820"}
+
+
 def sash_for(host, w, h, fit):
-    """外壁の引違い（窓・掃き出し）なら、カタログの製品の選び方。それ以外は None。"""
+    """外壁の引違い（窓・掃き出し）・玄関の扉・室内の開き戸なら、カタログの製品の選び方。それ以外は None。"""
+    if fit is DOOR_OUT and host in SASH_HOSTS:
+        return dict(ENTRANCE)
+    if fit is DOOR_IN and w in INTERIOR_DOOR:
+        return {"product": INTERIOR_DOOR[w]}
     if fit is not SLIDE or host not in SASH_HOSTS:
         return None
     size = SASH_SIZES[(w, h)]

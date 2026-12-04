@@ -1,0 +1,123 @@
+{
+"schema": "sbr-sash/1",
+"family": "giesta2-k2",
+"maker": "LIXIL",
+"series": "ジエスタ2",
+"kind": "玄関ドア 片開き（k2仕様）",
+"construction": "戸建住宅用",
+"mounting": "アングル付",
+"from": {
+"library": "wood-sash-library",
+"commit": "a8b99da",
+"export": "export/sketchbrep/giesta2-k2.json",
+"catalog": "sources/lixil/entrance/giesta2_readings.json"
+},
+"notes": [
+"勝手（右勝手・左勝手）がどちらから見た左右かを、メーカーの資料でまだ確かめていない。吊元・開く向きは開口のまま使う",
+"壁の開口は枠外形 W×H（姿図の寸法）。下地の開口（柱・まぐさの内法）は納まり図でまだ決めていない",
+"換気に有効な面積は、有効開口の図（H200G15001）をまだ読んでいないので出さない",
+"特注寸法（デザインによって W≦973・H≦2330）と、親子・袖付・両開きはまだ"
+],
+"frames": {
+"k2仕様": [
+{
+"glass": "採光なし",
+"gas": "",
+"low_e": "",
+"type": "採光なし",
+"use": "玄関ドア",
+"spec": "",
+"U": 1.79,
+"U_by_accessory": {
+"付属部材無し": 1.79,
+"風除室あり": 1.52
+},
+"eta": 0.06,
+"eta_lattice": null,
+"eta_glass": null,
+"doc": 0
+},
+{
+"glass": "採光あり（C12型など）",
+"gas": "",
+"low_e": "",
+"type": "採光あり（C12型など）",
+"use": "玄関ドア",
+"spec": "",
+"U": 2.25,
+"U_by_accessory": {
+"付属部材無し": 2.25,
+"風除室あり": 1.84
+},
+"eta": 0.08,
+"eta_lattice": null,
+"eta_glass": null,
+"doc": 1
+},
+{
+"glass": "採光あり（S17・S18・M13〜M15・M91・P18型）",
+"gas": "",
+"low_e": "",
+"type": "採光あり（S17・S18・M13〜M15・M91・P18型）",
+"use": "玄関ドア",
+"spec": "",
+"U": 2.29,
+"U_by_accessory": {
+"付属部材無し": 2.29,
+"風除室あり": 1.87
+},
+"eta": 0.08,
+"eta_lattice": null,
+"eta_glass": null,
+"doc": 2
+},
+{
+"glass": "採風",
+"gas": "",
+"low_e": "",
+"type": "採風",
+"use": "玄関ドア",
+"spec": "",
+"U": 2.25,
+"U_by_accessory": {
+"付属部材無し": 2.25,
+"風除室あり": 1.84
+},
+"eta": 0.08,
+"eta_lattice": null,
+"eta_glass": null,
+"doc": 3
+}
+]
+},
+"products": [
+{
+"id": "lixil-giesta2-k2-katabiraki-9242330",
+"label": "ジエスタ2 k2仕様 片開き 924×2330",
+"product": "LIXIL ジエスタ2 k2仕様 片開き",
+"use": "玄関ドア",
+"nominal": "924×2330",
+"panels": 1,
+"W": 924,
+"H": 2330,
+"w": 924,
+"h": 2330,
+"fitting": {
+"type": "swing_single",
+"swing": "out"
+},
+"product_no": "ジエスタ2 k2仕様",
+"schedule_kind": "扉",
+"spec": "ジエスタ2 k2仕様（枠：金属製熱遮断構造、戸：金属製断熱フラッシュ構造）",
+"shown": true,
+"ventilation_missing": "有効開口の図をまだ読んでいない"
+}
+],
+"fire_specs": [],
+"documents": [
+"LIXIL 自己適合宣言書 LXEC-1607 附属書 DWG001（ジエスタ2 k2・k4仕様）更新 2024年1月31日 p.1（ジエスタ2 k2仕様 片開き 採光なし）",
+"LIXIL 自己適合宣言書 LXEC-1607 附属書 DWG001（ジエスタ2 k2・k4仕様）更新 2024年1月31日 p.1（ジエスタ2 k2仕様 片開き 採光あり（C12型など））",
+"LIXIL 自己適合宣言書 LXEC-1607 附属書 DWG001（ジエスタ2 k2・k4仕様）更新 2024年1月31日 p.1（ジエスタ2 k2仕様 片開き 採光あり（S17・S18・M13〜M15・M91・P18型））",
+"LIXIL 自己適合宣言書 LXEC-1607 附属書 DWG001（ジエスタ2 k2・k4仕様）更新 2024年1月31日 p.1（ジエスタ2 k2仕様 片開き 採風）"
+]
+}

@@ -1,0 +1,131 @@
+{
+"schema": "sbr-sash/1",
+"family": "interior-rashissa-sliding-outset-single-standard",
+"interior": true,
+"hand_confirmed": true,
+"maker": "LIXIL",
+"series": "ラシッサ",
+"kind": "室内引戸 アウトセット方式 片引戸 標準タイプ 片引戸 標準タイプ",
+"construction": "室内建具",
+"mounting": "",
+"from": {
+"library": "wood-sash-library",
+"commit": "a8b99da",
+"export": "export/sketchbrep/interior-rashissa.json",
+"catalog": "sources/lixil/interior/rashissa_readings.json"
+},
+"notes": [
+"開口の大きさは枠外寸法 W×H（床から、sill 0）。壁の下地の開口（柱・まぐさの内法）は枠の種類と納まりで決まる（カタログの納まり図）",
+"枠の種類（ケーシング付枠／ノンケーシング枠、枠見込み）は壁厚で選ぶ。まだ選んでいない（商品構成の頁）",
+"扉のデザイン・色は寸法に関係しないので持っていない"
+],
+"frames": {},
+"products": [
+{
+"id": "lixil-interior-rashissa-sliding-outset-single-standard-1320",
+"label": "ラシッサ アウトセット方式 片引戸 標準タイプ 1320",
+"product": "LIXIL ラシッサ 室内引戸 アウトセット方式 片引戸 標準タイプ 1320",
+"use": "片引戸 標準タイプ",
+"nominal": "1320",
+"panels": null,
+"W": 1324,
+"H": 2030,
+"w": 1324,
+"h": 2030,
+"fitting": {
+"type": "sliding_single"
+},
+"product_no": "ラシッサ アウトセット方式 片引戸 標準タイプ 1320",
+"schedule_kind": "引戸",
+"spec": "",
+"category": "室内引戸",
+"hands": [
+"左勝手（L）",
+"右勝手（R）"
+],
+"effective_width": 601,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-sliding-outset-single-standard-1520",
+"label": "ラシッサ アウトセット方式 片引戸 標準タイプ 1520",
+"product": "LIXIL ラシッサ 室内引戸 アウトセット方式 片引戸 標準タイプ 1520",
+"use": "片引戸 標準タイプ",
+"nominal": "1520",
+"panels": null,
+"W": 1560,
+"H": 2030,
+"w": 1560,
+"h": 2030,
+"fitting": {
+"type": "sliding_single"
+},
+"product_no": "ラシッサ アウトセット方式 片引戸 標準タイプ 1520",
+"schedule_kind": "引戸",
+"spec": "",
+"category": "室内引戸",
+"hands": [
+"左勝手（L）",
+"右勝手（R）"
+],
+"effective_width": 719,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-sliding-outset-single-standard-1620",
+"label": "ラシッサ アウトセット方式 片引戸 標準タイプ 1620",
+"product": "LIXIL ラシッサ 室内引戸 アウトセット方式 片引戸 標準タイプ 1620",
+"use": "片引戸 標準タイプ",
+"nominal": "1620",
+"panels": null,
+"W": 1644,
+"H": 2030,
+"w": 1644,
+"h": 2030,
+"fitting": {
+"type": "sliding_single"
+},
+"product_no": "ラシッサ アウトセット方式 片引戸 標準タイプ 1620",
+"schedule_kind": "引戸",
+"spec": "",
+"category": "室内引戸",
+"hands": [
+"左勝手（L）",
+"右勝手（R）"
+],
+"effective_width": 761,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-sliding-outset-single-standard-1820",
+"label": "ラシッサ アウトセット方式 片引戸 標準タイプ 1820",
+"product": "LIXIL ラシッサ 室内引戸 アウトセット方式 片引戸 標準タイプ 1820",
+"use": "片引戸 標準タイプ",
+"nominal": "1820",
+"panels": null,
+"W": 1824,
+"H": 2030,
+"w": 1824,
+"h": 2030,
+"fitting": {
+"type": "sliding_single"
+},
+"product_no": "ラシッサ アウトセット方式 片引戸 標準タイプ 1820",
+"schedule_kind": "引戸",
+"spec": "",
+"category": "室内引戸",
+"hands": [
+"左勝手（L）",
+"右勝手（R）"
+],
+"effective_width": 851,
+"shown": true,
+"ventilation_missing": "室内建具"
+}
+],
+"fire_specs": [],
+"documents": []
+}

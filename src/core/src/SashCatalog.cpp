@@ -67,6 +67,8 @@ SashFamily parseFamily(const json& j) {
   f.catalogPath = str(from, "catalog");
   for (const auto& n : j.value("notes", json::array()))
     if (n.is_string()) f.notes.push_back(n.get<std::string>());
+  f.handConfirmed = j.value("hand_confirmed", false);
+  const bool interior = j.value("interior", false);
   std::vector<std::string> docs;
   for (const auto& d : j.value("documents", json::array())) docs.push_back(d.is_string() ? d.get<std::string>() : std::string());
   const json frames = j.value("frames", json::object());
@@ -97,6 +99,7 @@ SashFamily parseFamily(const json& j) {
       g.etaLattice = num(o, "eta_lattice");
       g.etaGlass = num(o, "eta_glass");
       g.document = docAt(docs, o, "doc");
+      g.fireGrade = str(o, "fire_grade");
       f.frames[frame].push_back(std::move(g));
     }
   }
@@ -128,7 +131,13 @@ SashFamily parseFamily(const json& j) {
     q.productNo = str(p, "product_no");
     q.scheduleKind = str(p, "schedule_kind");
     q.spec = str(p, "spec");
-    if (p.contains("frames") && p.at("frames").is_array()) {
+    q.category = str(p, "category");
+    for (const auto& h : p.value("hands", json::array()))
+      if (h.is_string()) q.hands.push_back(h.get<std::string>());
+    q.effectiveWidth = num(p, "effective_width");
+    if (interior) {
+      // 室内建具: no glass rows
+    } else if (p.contains("frames") && p.at("frames").is_array()) {
       for (const auto& fr : p.at("frames"))
         if (fr.is_string()) q.frames.push_back(fr.get<std::string>());
     } else {
@@ -261,6 +270,9 @@ const SashProduct* sashProduct(const std::string& id, const SashFamily** family)
 std::string sashGlassRefusal(const SashProduct& product, const SashFireSpec& fire, const SashGlass& option) {
   (void)product;
   const std::string& grade = fire.grade;
+  // A door's design group goes with its own certificate only (docs/lanes/sash.md (3)).
+  if (!option.fireGrade.empty())
+    return option.fireGrade == grade ? std::string() : "「" + option.glass + "」は " + option.fireGrade + " の認定";
   const std::string& kind = option.type;
   // The panes of the row: "網6.8+12+3" (outside, gap, inside) or "4+10+耐熱5+10+4" (triple).
   std::vector<std::string> parts;
@@ -304,12 +316,32 @@ SashResolved resolveSash(const SashChoice& c) {
   }
   r.family = family;
   r.product = p;
+  // The maker's hand: one the product is sold in; it goes on the opening only where the maker's 左右 is checked.
+  if (!c.hand.empty()) {
+    if (c.hand != "L" && c.hand != "R") {
+      r.refused = "勝手は L（左）か R（右）です";
+      return r;
+    }
+    if (p->hands.empty() || !family->handConfirmed) {
+      r.refused = family->handConfirmed
+                      ? "この製品には勝手の選びがありません（開き方は開口のまま、開き勝手の道具で）"
+                      : "この製品の勝手（左右）がどちらから見た左右かを資料で確かめていないので、勝手は開口のまま（開き勝手の道具で）";
+      return r;
+    }
+  }
+  // A door's design group names its certificate (docs/lanes/sash.md (3)): the grade from the glass row.
+  std::string grade = c.grade;
+  if (grade.empty() && p->fireRated() && c.glass >= 0) {
+    const std::string fr = c.frame.empty() && p->frames.size() == 1 ? p->frames.front() : c.frame;
+    if (family->frames.count(fr) && c.glass < static_cast<int>(family->frames.at(fr).size()))
+      grade = family->frames.at(fr)[static_cast<std::size_t>(c.glass)].fireGrade;
+  }
   // The 防火設備's grade: the only one (a manual shutter before the electric ones).
   if (p->fireRated()) {
     std::vector<const SashFireSpec*> grades;
     for (const SashFireSpec& s : p->fire)
-      if (c.grade.empty() ? true : s.grade == c.grade) grades.push_back(&s);
-    if (c.grade.empty()) {
+      if (grade.empty() ? true : s.grade == grade) grades.push_back(&s);
+    if (grade.empty()) {
       std::vector<const SashFireSpec*> manual;
       bool allShutter = true;
       for (const SashFireSpec* s : grades) {
@@ -321,8 +353,8 @@ SashResolved resolveSash(const SashChoice& c) {
     if (grades.size() != 1) {
       std::string names;
       for (const SashFireSpec& s : p->fire) names += (names.empty() ? "" : "・") + s.grade;
-      r.refused = c.grade.empty() ? "防火設備：ガラスの種類（認定）を選びます（" + names + "）"
-                                  : "防火設備：" + c.grade + " はこの製品に無い（" + names + "）";
+      r.refused = grade.empty() ? "防火設備：ガラスの種類（認定）を選びます（" + names + "）"
+                                : "防火設備：" + grade + " はこの製品に無い（" + names + "）";
       return r;
     }
     r.fire = grades.front();
@@ -332,6 +364,17 @@ SashResolved resolveSash(const SashChoice& c) {
     }
   } else if (!c.grade.empty()) {
     r.refused = "この製品は防火設備ではありません（防火戸の製品を選びます）";
+    return r;
+  }
+  // 室内建具 (docs/lanes/sash.md (3)): the size and the kind only.
+  if (p->interior()) {
+    if (!c.frame.empty() || c.glass >= 0 || !c.accessory.empty() || c.lattice) {
+      r.refused = "室内建具にはガラス・枠・U の列はありません（U・η・防火設備の無い建具）";
+      return r;
+    }
+    r.width = c.size == "outer" ? p->W : p->w;
+    r.height = c.size == "outer" ? p->H : p->h;
+    if (!(r.width > 0) || !(r.height > 0)) r.refused = "この製品の寸法がカタログにありません";
     return r;
   }
   // The frame and the glass row.
@@ -416,7 +459,37 @@ nlohmann::json attributeJson(const Object& host, const char* key) {
 }
 }  // namespace
 
-Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, const SashChoice& choice) {
+std::string sashHandFitting(const std::string& type, const std::string& hand) {
+  if (hand != "L" && hand != "R") return {};
+  // LIXIL's 左吊元（L）: the hinge on the left seen from the side the door opens to (the catalog's plan: the knuckle on
+  // the viewer's side, the elevation showing the hinges), as SketchBRep's "hinge". Its 片引戸 左勝手（L）: the leaf's
+  // closing edge on the left, opening by sliding to the right, as SketchBRep's "slide" (the way it opens).
+  if (type == "swing_single" || type == "swing_unequal") return hand == "L" ? R"({"hinge":"left"})" : R"({"hinge":"right"})";
+  if (type == "sliding_single") return hand == "L" ? R"({"slide":"right"})" : R"({"slide":"left"})";
+  return {};
+}
+
+std::string sashHandOf(const std::string& fitting) {
+  const nlohmann::json f = nlohmann::json::parse(fitting, nullptr, false);
+  if (!f.is_object()) return {};
+  const std::string type = f.value("type", std::string());
+  if (type == "swing_single" || type == "swing_unequal") return f.value("hinge", std::string("left")) == "right" ? "R" : "L";
+  if (type == "sliding_single") return f.value("slide", std::string("left")) == "right" ? "L" : "R";
+  return {};
+}
+
+namespace {
+std::string wayText(const nlohmann::json& f) {
+  const std::string type = f.value("type", std::string());
+  if (type == "swing_single" || type == "swing_unequal")
+    return std::string(f.value("hinge", std::string("left")) == "right" ? "右吊元" : "左吊元") + "・" +
+           (f.value("swing", std::string("in")) == "out" ? "外開き" : "内開き");
+  if (type == "sliding_single") return f.value("slide", std::string("left")) == "right" ? "右へ引く" : "左へ引く";
+  return {};
+}
+}  // namespace
+
+Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, const SashChoice& choice, std::string* said) {
   const SashResolved r = resolveSash(choice);
   if (!r.refused.empty()) return Status::failure(r.refused);
   const Object* object = modeler.document().find(host);
@@ -430,9 +503,29 @@ Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, cons
   // The opening's own hands and mark stay.
   nlohmann::json fitting = nlohmann::json::parse(r.product->fitting, nullptr, false);
   if (!fitting.is_object()) fitting = nlohmann::json::object();
-  if (const nlohmann::json old = attributeJson(*object, "opening_fittings"); old.contains(key) && old.at(key).is_object())
+  nlohmann::json before = nlohmann::json::object();
+  if (const nlohmann::json old = attributeJson(*object, "opening_fittings"); old.contains(key) && old.at(key).is_object()) {
+    before = old.at(key);
     for (const char* hand : {"hinge", "swing", "slide"})
-      if (old.at(key).contains(hand)) fitting[hand] = old.at(key).at(hand);
+      if (before.contains(hand)) fitting[hand] = before.at(hand);
+  }
+  // docs/lanes/sash.md (3): the hand ordered goes on the opening (said when it changes the way it opened); without one,
+  // the opening's own way stays (said when the maker's 左右 is not checked for this product).
+  std::string note;
+  const std::string type = fitting.value("type", std::string());
+  if (!choice.hand.empty()) {
+    const std::string was = wayText(before.value("type", std::string()) == type ? before : fitting);
+    fitting.update(nlohmann::json::parse(sashHandFitting(type, choice.hand)));
+    const std::string now = wayText(fitting);
+    note = "勝手 " + std::string(choice.hand == "L" ? "左（L）" : "右（R）") + "：" + now +
+           (was != now && before.value("type", std::string()) == type ? "（開口は " + was + " だったので変えました）" : "");
+  } else if (!r.product->hands.empty() || type.rfind("swing", 0) == 0) {
+    const std::string now = wayText(fitting);
+    if (!now.empty())
+      note = r.family->handConfirmed ? "勝手は開口のまま：" + now + "（" + (sashHandOf(fitting.dump()) == "L" ? "左（L）" : "右（R）") + "）"
+                                     : "勝手は開口のまま：" + now + "（この製品の勝手の左右がどちらから見た左右か資料で確かめていないので、注文の時に確かめる）";
+  }
+  if (said) *said = note;
   std::string mark;
   if (const nlohmann::json marks = attributeJson(*object, "opening_marks"); marks.contains(key) && marks.at(key).is_object())
     mark = marks.at(key).value("mark", std::string());
@@ -447,7 +540,14 @@ Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, cons
     if (const Status s = modeler.setOpeningSize(host, {index}, r.width, r.height); !s) return fail(s);
   if (const auto s = modeler.defineFittingType(clip(r.product->label, 120), fitting.dump(), host, index); !s)
     return fail(Status::failure(s.error()));
-  if (const Status s = modeler.setOpeningMarks(host, {index}, mark, clip(r.product->productNo, 120)); !s) return fail(s);
+  const std::string productNo =
+      r.product->productNo + (choice.hand.empty() ? std::string() : choice.hand == "L" ? "（L）" : "（R）");
+  if (const Status s = modeler.setOpeningMarks(host, {index}, mark, clip(productNo, 120)); !s) return fail(s);
+  const nlohmann::json fireNow = attributeJson(*object, "opening_fire");
+  if (!r.glass) {  // 室内建具 (docs/lanes/sash.md (3)): no U, η, ventilation or 防火設備; an old fire record goes
+    if (fireNow.contains(key))
+      if (const Status s = modeler.setOpeningFireEquipment(host, {index}, "", "", ""); !s) return fail(s);
+  } else {
   const SashGlass& g = *r.glass;
   const std::string source = clip(g.document + "・" + g.frame + (r.accessory.empty() ? std::string() : "・" + r.accessory), 300);
   const std::string shading = has(r.accessory, "障子") ? "shoji" : std::string();
@@ -459,7 +559,6 @@ Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, cons
     if (const Status s = modeler.setOpeningDaylight(host, {index}, std::numeric_limits<double>::quiet_NaN(), "", r.product->ventilationM2);
         !s)
       return fail(s);
-  const nlohmann::json fireNow = attributeJson(*object, "opening_fire");
   if (r.fire) {
     if (const Status s = modeler.setOpeningFireEquipment(host, {index}, clip(r.fire->spec, 180), clip(r.fire->certification, 120),
                                                          clip(r.fire->source, 300));
@@ -469,12 +568,19 @@ Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, cons
     // Not a 防火設備: a record of another product's certification would be wrong for this one.
     if (const Status s = modeler.setOpeningFireEquipment(host, {index}, "", "", ""); !s) return fail(s);
   }
+  }
   // The choice, so the screen and the AI show where the values came from.
   const Object* now = modeler.document().find(host);
   nlohmann::json all = now ? attributeJson(*now, kAttribute) : nlohmann::json::object();
-  nlohmann::json one = {{"product", r.product->id}, {"frame", g.frame}, {"glass", g.row}, {"accessory", r.accessory},
-                        {"lattice", choice.lattice}, {"size", choice.size}, {"library", r.family->library},
+  nlohmann::json one = {{"product", r.product->id}, {"size", choice.size}, {"library", r.family->library},
                         {"commit", r.family->libraryCommit}};
+  if (r.glass) {
+    one["frame"] = r.glass->frame;
+    one["glass"] = r.glass->row;
+    one["accessory"] = r.accessory;
+    one["lattice"] = choice.lattice;
+  }
+  if (!choice.hand.empty()) one["hand"] = choice.hand;
   if (r.fire) one["grade"] = r.fire->grade;
   all[key] = one;
   if (const Status s = modeler.setAttribute({host}, kAttribute, all.dump()); !s) return fail(s);
@@ -516,9 +622,10 @@ std::vector<OpeningSash> openingSashes(const Document& document, const ObjectId&
     s.choice.accessory = one.value("accessory", std::string());
     s.choice.lattice = one.value("lattice", false);
     s.choice.size = one.value("size", std::string("inner"));
+    s.choice.hand = one.value("hand", std::string());
     s.library = one.value("library", std::string()) + " " + one.value("commit", std::string());
     const SashResolved r = resolveSash(s.choice);
-    if (!r.refused.empty() || !r.glass) {
+    if (!r.refused.empty() || (!r.glass && !(r.product && r.product->interior()))) {
       s.stale = true;
       s.label = s.choice.product;
     } else {
@@ -526,12 +633,20 @@ std::vector<OpeningSash> openingSashes(const Document& document, const ObjectId&
       s.series = r.family->series;
       s.kind = r.family->kind;
       s.productNo = r.product->productNo;
-      s.glassText = r.glass->text();
+      s.interior = r.product->interior();
+      s.effectiveWidth = r.product->effectiveWidth;
+      if (r.glass) {
+        s.glassText = r.glass->text();
+        s.document = r.glass->document;
+        s.u = r.u;
+        s.eta = r.eta;
+      }
       s.certification = r.fire ? r.fire->certification : std::string();
-      s.document = r.glass->document;
-      s.u = r.u;
-      s.eta = r.eta;
       s.ventilationM2 = r.product->ventilationM2;
+      if (r.family->handConfirmed) {
+        const nlohmann::json fittings = attributeJson(*object, "opening_fittings");
+        if (fittings.contains(key)) s.hand = sashHandOf(fittings.at(key).dump());
+      }
     }
     out.push_back(std::move(s));
   }
@@ -567,6 +682,7 @@ std::string sashCatalogJson(const std::string& family, const std::string& produc
             }
             row["refused_by_grade"] = refused;
           }
+          if (!g.fireGrade.empty()) row["fire_grade"] = g.fireGrade;
           rows.push_back(row);
         }
       frames[frame] = rows;
@@ -575,6 +691,9 @@ std::string sashCatalogJson(const std::string& family, const std::string& produc
            {"use", p->use}, {"nominal", p->nominal}, {"panels", p->panels},
            {"size_mm", {{"W", p->W}, {"H", p->H}, {"w", p->w}, {"h", p->h}}}, {"fitting", nlohmann::json::parse(p->fitting)},
            {"product_no", p->productNo}, {"frames", frames}, {"fire_grades", grades},
+           {"category", p->category}, {"interior", p->interior()}, {"hands", p->hands},
+           {"hand_confirmed", f->handConfirmed},
+           {"effective_width", p->effectiveWidth >= 0 ? nlohmann::json(p->effectiveWidth) : nlohmann::json(nullptr)},
            {"ventilation", p->ventilationM2 >= 0
                                ? nlohmann::json{{"m2", p->ventilationM2}, {"basis", p->ventilationBasis},
                                                 {"note", p->ventilationNote}, {"source", p->ventilationSource}}
@@ -595,6 +714,7 @@ std::string sashCatalogJson(const std::string& family, const std::string& produc
     }
     entry["products"] = shown;
     entry["fire_rated"] = fire;
+    if (!f.products.empty() && f.products.front().interior()) entry["interior"] = true;
     if (!family.empty()) {
       nlohmann::json products = nlohmann::json::array();
       for (const SashProduct& p : f.products) {
@@ -619,6 +739,13 @@ std::string openingSashesJson(const Document& document, const ObjectId& host) {
                           {"frame", s.choice.frame}, {"glass", s.choice.glass}, {"accessory", s.choice.accessory},
                           {"lattice", s.choice.lattice}, {"size", s.choice.size}, {"stale", s.stale}};
     if (!s.choice.grade.empty()) row["grade"] = s.choice.grade;
+    if (!s.choice.hand.empty()) row["hand_ordered"] = s.choice.hand;
+    if (!s.hand.empty()) row["hand"] = s.hand;
+    if (s.interior) {
+      row["interior"] = true;
+      row["no_performance"] = "室内建具：U・η・防火設備は無い";
+      if (s.effectiveWidth >= 0) row["effective_width"] = s.effectiveWidth;
+    }
     if (!s.stale) {
       row["series"] = s.series;
       row["kind"] = s.kind;
@@ -657,6 +784,10 @@ const std::vector<SashCommon>& sashCommonChoices() {
         {"防火 小窓 引違い 07407", "lixil-fgh-sliding-zairai-mado-07407", "ブリッジ枠", "網入り", 1300},
         {"防火 掃き出し 引違い 16520", "lixil-fgh-sliding-zairai-terrace-16520", "ブリッジ枠", "網入り", 0},
         {"防火 縦すべり出し 03611", "lixil-fgh-vertical-casement-zairai-operator-03611", "網入り", "網入り", 900},
+        // docs/lanes/sash.md (3): the entrance door (a 防火戸 in 防火・準防火地域) and the usual interior door.
+        {"玄関ドア 防火 ジエスタ2 k2 採光なし", "lixil-giesta2-fire-k2-katabiraki-9242330", "k2仕様", "", 0},
+        {"玄関ドア ジエスタ2 k2 採光なし", "lixil-giesta2-k2-katabiraki-9242330", "k2仕様", "", 0},
+        {"室内ドア ラシッサ 標準ドア 077", "lixil-interior-rashissa-door-standard-hata-07720", "", "", 0},
     };
     std::vector<SashCommon> out;
     for (const Row& r : rows) {
@@ -666,10 +797,16 @@ const std::vector<SashCommon>& sashCommonChoices() {
       c.choice.frame = r.frame;
       c.choice.grade = r.grade;
       c.sill = r.sill;
-      // The first glass row the product's certificate takes (the 16520 terrace's EB-2719-1 wants a 4 or 5 mm inner pane).
-      for (c.choice.glass = 0; c.choice.glass < 40; ++c.choice.glass)
-        if (resolveSash(c.choice).refused.empty()) break;
-      if (c.choice.glass >= 40) c.choice.glass = 0;  // refused: sash_catalog common says why
+      // The first glass row the product's certificate takes (the 16520 terrace's EB-2719-1 wants a 4 or 5 mm inner pane);
+      // none for a 室内建具.
+      const SashProduct* product = sashProduct(c.choice.product);
+      if (product && product->interior()) {
+        c.choice.glass = -1;
+      } else {
+        for (c.choice.glass = 0; c.choice.glass < 40; ++c.choice.glass)
+          if (resolveSash(c.choice).refused.empty()) break;
+        if (c.choice.glass >= 40) c.choice.glass = 0;  // refused: sash_catalog common says why
+      }
       out.push_back(c);
     }
     return out;
@@ -681,6 +818,7 @@ std::string sashChoiceJson(const SashChoice& c) {
   nlohmann::json j = {{"product", c.product}, {"frame", c.frame}, {"glass", c.glass}, {"accessory", c.accessory},
                       {"lattice", c.lattice}, {"size", c.size}};
   if (!c.grade.empty()) j["grade"] = c.grade;
+  if (!c.hand.empty()) j["hand"] = c.hand;
   return j.dump();
 }
 
@@ -695,6 +833,7 @@ std::optional<SashChoice> sashChoiceFromJson(const std::string& text) {
   c.accessory = j.value("accessory", std::string());
   c.lattice = j.value("lattice", false);
   c.size = j.value("size", std::string("inner"));
+  c.hand = j.value("hand", std::string());
   return c;
 }
 

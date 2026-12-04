@@ -873,6 +873,7 @@ doc::SashChoice sashChoice(const json& a) {
   c.accessory = textOr(a, "accessory", "");
   c.lattice = a.value("lattice", false);
   c.size = textOr(a, "size", "inner");
+  c.hand = textOr(a, "hand", "");
   return c;
 }
 
@@ -901,10 +902,12 @@ json placeOpeningsWithSash(doc::Modeler& m, const json& a, const std::function<j
     const std::size_t fresh = b.contains("at") ? 1 : static_cast<std::size_t>(std::max(1, b.value("count", 1)));
     const auto list = m.openings(host);
     if (!list || list->size() < fresh) throw ApiError("the new openings were not found on " + host);
+    std::string said;
     for (std::size_t i = list->size() - fresh + 1; i <= list->size(); ++i)
-      if (const Status s = doc::applySash(m, host, i, choice); !s) throw ApiError(s.message());
+      if (const Status s = doc::applySash(m, host, i, choice, &said); !s) throw ApiError(s.message());
     history.endGroup();
     result["sashes"] = json::parse(doc::openingSashesJson(m.document(), host));
+    if (!said.empty()) result["hand_note"] = said;
     return result;
   } catch (...) {
     history.abortGroup();
@@ -5385,13 +5388,18 @@ const std::vector<CommandDef>& commands() {
        "for a 防火設備 the spec, 認定番号 and source of the grade (a glass its certificate does not list, or a size with "
        "no certificate, is refused, nothing changed). A non-fire product takes away a fire record the opening had. "
        "'host' wall id; 'index' (1-based) or 'opening_id'; 'product'; 'frame' / 'glass' (row) / 'grade' / "
-       "'accessory' when there is more than one (the refusal names them); 'lattice'. 'clear': true takes the record "
-       "of the product away (the values stay as typed ones). Only on the person's word. Answers as opening_sashes.",
+       "'accessory' when there is more than one (the refusal names them); 'lattice'. docs/lanes/sash.md (3): a door's "
+       "design group (採光なし / 採光あり / 採風) is its glass row, which names its certificate; a 室内建具 (interior: no "
+       "frame, glass, U, η or 防火設備) takes the size and the kind only. 'hand' L / R: the maker's 左 / 右 (吊元・勝手) to "
+       "order, put on the opening as SketchBRep's hinge / slide where the maker's 左右 is checked (ラシッサ), refused "
+       "where it is not (the opening's own way is kept; the answer's 'hand_note' says so); without 'hand' the opening's "
+       "way stays. 'clear': true takes the record of the product away (the values stay as typed ones). Only on the "
+       "person's word. Answers as opening_sashes, with 'hand_note'.",
        SCHEMA({"type": "object", "properties": {"host": {"type": "string"}, "index": {"type": "integer", "minimum": 1},
                "opening_id": {"type": "string"}, "product": {"type": "string"}, "frame": {"type": "string"},
                "glass": {"type": "integer", "minimum": 0}, "grade": {"type": "string"}, "accessory": {"type": "string"},
                "lattice": {"type": "boolean"}, "size": {"type": "string", "enum": ["inner", "outer"]},
-               "clear": {"type": "boolean"}}, "required": ["host"]}),
+               "hand": {"type": "string", "enum": ["L", "R"]}, "clear": {"type": "boolean"}}, "required": ["host"]}),
        [](doc::Modeler& m, const json& a) {
          const std::string host = text(a, "host");
          std::size_t index = a.contains("index") ? a.at("index").get<std::size_t>() : 0;
@@ -5401,12 +5409,15 @@ const std::vector<CommandDef>& commands() {
            index = found.front();
          }
          if (index == 0) throw ApiError("give 'index' (1-based) or 'opening_id'");
+         std::string said;
          if (a.value("clear", false)) {
            must(doc::clearSash(m, host, index));
          } else {
-           must(doc::applySash(m, host, index, sashChoice(a)));
+           must(doc::applySash(m, host, index, sashChoice(a), &said));
          }
-         return json::parse(doc::openingSashesJson(m.document(), host));
+         json out = json::parse(doc::openingSashesJson(m.document(), host));
+         if (!said.empty()) out["hand_note"] = said;
+         return out;
        }},
       {"opening_sashes",
        "docs/lanes/sash.md: read back what set_opening_sash put on a wall's openings: per opening (index, opening_id) "
@@ -6381,7 +6392,8 @@ const std::vector<CommandDef>& commands() {
          "sash": {"type": "object", "properties": {"product": {"type": "string"}, "frame": {"type": "string"},
                   "glass": {"type": "integer", "minimum": 0}, "grade": {"type": "string"},
                   "accessory": {"type": "string"}, "lattice": {"type": "boolean"},
-                  "size": {"type": "string", "enum": ["inner", "outer"]}}, "required": ["product"]}}}),
+                  "size": {"type": "string", "enum": ["inner", "outer"]}, "hand": {"type": "string", "enum": ["L", "R"]}},
+                  "required": ["product"]}}}),
        [](doc::Modeler& m, const json& sashArgs) {
         return placeOpeningsWithSash(m, sashArgs, [&m](const json& a) -> json {
          // A door / window fitting for the new openings (as set_opening_fittings), same step.

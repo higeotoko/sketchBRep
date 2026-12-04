@@ -1,0 +1,50 @@
+{
+"schema": "sbr-sash/1",
+"family": "interior-rashissa-sliding-vrail-bi-standard",
+"interior": true,
+"hand_confirmed": true,
+"maker": "LIXIL",
+"series": "ラシッサ",
+"kind": "室内引戸 Vレール方式 引分け戸 引分け戸",
+"construction": "室内建具",
+"mounting": "",
+"from": {
+"library": "wood-sash-library",
+"commit": "a8b99da",
+"export": "export/sketchbrep/interior-rashissa.json",
+"catalog": "sources/lixil/interior/rashissa_readings.json"
+},
+"notes": [
+"開口の大きさは枠外寸法 W×H（床から、sill 0）。壁の下地の開口（柱・まぐさの内法）は枠の種類と納まりで決まる（カタログの納まり図）",
+"枠の種類（ケーシング付枠／ノンケーシング枠、枠見込み）は壁厚で選ぶ。まだ選んでいない（商品構成の頁）",
+"扉のデザイン・色は寸法に関係しないので持っていない"
+],
+"frames": {},
+"products": [
+{
+"id": "lixil-interior-rashissa-sliding-vrail-bi-standard-3220",
+"label": "ラシッサ Vレール方式 引分け戸 3220",
+"product": "LIXIL ラシッサ 室内引戸 Vレール方式 引分け戸 3220",
+"use": "引分け戸",
+"nominal": "3220",
+"panels": null,
+"W": 3253,
+"H": 2023,
+"w": 3253,
+"h": 2023,
+"fitting": {
+"type": "sliding_bi"
+},
+"product_no": "ラシッサ Vレール方式 引分け戸 3220",
+"schedule_kind": "引戸",
+"spec": "",
+"category": "室内引戸",
+"hands": [],
+"effective_width": 1571,
+"shown": false,
+"ventilation_missing": "室内建具"
+}
+],
+"fire_specs": [],
+"documents": []
+}

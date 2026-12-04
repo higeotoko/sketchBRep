@@ -1,0 +1,50 @@
+{
+"schema": "sbr-sash/1",
+"family": "interior-rashissa-ud-door-double-standard",
+"interior": true,
+"hand_confirmed": true,
+"maker": "LIXIL",
+"series": "ラシッサUD",
+"kind": "室内ドア 一般ドア 両開きドア 両開きドア",
+"construction": "室内建具",
+"mounting": "",
+"from": {
+"library": "wood-sash-library",
+"commit": "a8b99da",
+"export": "export/sketchbrep/interior-rashissa.json",
+"catalog": "sources/lixil/interior/rashissa_readings.json"
+},
+"notes": [
+"開口の大きさは枠外寸法 W×H（床から、sill 0）。壁の下地の開口（柱・まぐさの内法）は枠の種類と納まりで決まる（カタログの納まり図）",
+"枠の種類（ケーシング付枠／ノンケーシング枠、枠見込み）は壁厚で選ぶ。まだ選んでいない（商品構成の頁）",
+"扉のデザイン・色は寸法に関係しないので持っていない"
+],
+"frames": {},
+"products": [
+{
+"id": "lixil-interior-rashissa-ud-door-double-standard-1620",
+"label": "ラシッサUD 一般ドア 両開きドア 1620",
+"product": "LIXIL ラシッサUD 室内ドア 一般ドア 両開きドア 1620",
+"use": "両開きドア",
+"nominal": "1620",
+"panels": null,
+"W": 1683,
+"H": 2023,
+"w": 1683,
+"h": 2023,
+"fitting": {
+"type": "swing_double"
+},
+"product_no": "ラシッサUD 一般ドア 両開きドア 1620",
+"schedule_kind": "扉",
+"spec": "",
+"category": "室内ドア",
+"hands": [],
+"effective_width": 1524,
+"shown": true,
+"ventilation_missing": "室内建具"
+}
+],
+"fire_specs": [],
+"documents": []
+}

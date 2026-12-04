@@ -130,6 +130,52 @@
   "note": "AD3：準防火地域の外壁の窓を防火戸FG-H（docs/lanes/sash.md）"
  },
  {
+  "tool": "set_opening_sash",
+  "args": {
+   "host": "a1acc722-8524-401b-abc4-7570bce083f6",
+   "index": 1,
+   "product": "lixil-giesta2-fire-k2-katabiraki-9242330",
+   "glass": 0
+  },
+  "note": "AD1：玄関（準防火地域）をジエスタ2防火戸 k2仕様・採光なし（EB-1988-9）に。吊元は開口のまま（docs/lanes/sash.md 3 回目）"
+ },
+ {
+  "tool": "set_opening_sash",
+  "args": {
+   "host": "904f9fc2-d6c8-4e92-919e-1fb342de5afe",
+   "index": 1,
+   "product": "lixil-interior-rashissa-door-standard-hata-07720"
+  },
+  "note": "WD1：室内の開き戸をラシッサ 標準ドア 07720（778×2023）に。吊元は開口のまま（docs/lanes/sash.md 3 回目）"
+ },
+ {
+  "tool": "set_opening_sash",
+  "args": {
+   "host": "904f9fc2-d6c8-4e92-919e-1fb342de5afe",
+   "index": 2,
+   "product": "lixil-interior-rashissa-door-standard-hata-07720"
+  },
+  "note": "WD1：室内の開き戸をラシッサ 標準ドア 07720（778×2023）に。吊元は開口のまま（docs/lanes/sash.md 3 回目）"
+ },
+ {
+  "tool": "set_opening_sash",
+  "args": {
+   "host": "b9b0af3a-a145-4dd0-90de-d18e3a2be521",
+   "index": 1,
+   "product": "lixil-interior-rashissa-door-standard-hata-07720"
+  },
+  "note": "WD1：室内の開き戸をラシッサ 標準ドア 07720（778×2023）に。吊元は開口のまま（docs/lanes/sash.md 3 回目）"
+ },
+ {
+  "tool": "set_opening_sash",
+  "args": {
+   "host": "5453af6a-ec4f-432e-85e6-5e8b523747c3",
+   "index": 1,
+   "product": "lixil-interior-rashissa-door-standard-hata-07720"
+  },
+  "note": "WD1：室内の開き戸をラシッサ 標準ドア 07720（778×2023）に。吊元は開口のまま（docs/lanes/sash.md 3 回目）"
+ },
+ {
   "tool": "save",
   "args": {
    "path": "{example_e}"

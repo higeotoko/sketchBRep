@@ -1,0 +1,211 @@
+{
+"schema": "sbr-sash/1",
+"family": "interior-rashissa-closet-swing-double-standard",
+"interior": true,
+"hand_confirmed": true,
+"maker": "LIXIL",
+"series": "ラシッサ",
+"kind": "クローゼットドア 開き戸 両開き戸（標準タイプ） 両開き戸 H18・H20・H23",
+"construction": "室内建具",
+"mounting": "",
+"from": {
+"library": "wood-sash-library",
+"commit": "a8b99da",
+"export": "export/sketchbrep/interior-rashissa.json",
+"catalog": "sources/lixil/interior/rashissa_readings.json"
+},
+"notes": [
+"開口の大きさは枠外寸法 W×H（床から、sill 0）。壁の下地の開口（柱・まぐさの内法）は枠の種類と納まりで決まる（カタログの納まり図）",
+"枠の種類（ケーシング付枠／ノンケーシング枠、枠見込み）は壁厚で選ぶ。まだ選んでいない（商品構成の頁）",
+"扉のデザイン・色は寸法に関係しないので持っていない"
+],
+"frames": {},
+"products": [
+{
+"id": "lixil-interior-rashissa-closet-swing-double-standard-0718",
+"label": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 0718",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 開き戸 両開き戸（標準タイプ） 0718",
+"use": "両開き戸 H18・H20・H23",
+"nominal": "0718",
+"panels": null,
+"W": 734,
+"H": 1823,
+"w": 734,
+"h": 1823,
+"fitting": {
+"type": "swing_double"
+},
+"product_no": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 0718",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 612,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-swing-double-standard-0720",
+"label": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 0720",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 開き戸 両開き戸（標準タイプ） 0720",
+"use": "両開き戸 H18・H20・H23",
+"nominal": "0720",
+"panels": null,
+"W": 734,
+"H": 2023,
+"w": 734,
+"h": 2023,
+"fitting": {
+"type": "swing_double"
+},
+"product_no": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 0720",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 612,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-swing-double-standard-0723",
+"label": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 0723",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 開き戸 両開き戸（標準タイプ） 0723",
+"use": "両開き戸 H18・H20・H23",
+"nominal": "0723",
+"panels": null,
+"W": 734,
+"H": 2306,
+"w": 734,
+"h": 2306,
+"fitting": {
+"type": "swing_double"
+},
+"product_no": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 0723",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 612,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-swing-double-standard-08M18",
+"label": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 08M18",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 開き戸 両開き戸（標準タイプ） 08M18",
+"use": "両開き戸 H18・H20・H23",
+"nominal": "08M18",
+"panels": null,
+"W": 824,
+"H": 1823,
+"w": 824,
+"h": 1823,
+"fitting": {
+"type": "swing_double"
+},
+"product_no": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 08M18",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 702,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-swing-double-standard-08M20",
+"label": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 08M20",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 開き戸 両開き戸（標準タイプ） 08M20",
+"use": "両開き戸 H18・H20・H23",
+"nominal": "08M20",
+"panels": null,
+"W": 824,
+"H": 2023,
+"w": 824,
+"h": 2023,
+"fitting": {
+"type": "swing_double"
+},
+"product_no": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 08M20",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 702,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-swing-double-standard-08M23",
+"label": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 08M23",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 開き戸 両開き戸（標準タイプ） 08M23",
+"use": "両開き戸 H18・H20・H23",
+"nominal": "08M23",
+"panels": null,
+"W": 824,
+"H": 2306,
+"w": 824,
+"h": 2306,
+"fitting": {
+"type": "swing_double"
+},
+"product_no": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 08M23",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 702,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-swing-double-standard-1220",
+"label": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 1220",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 開き戸 両開き戸（標準タイプ） 1220",
+"use": "両開き戸 H18・H20・H23",
+"nominal": "1220",
+"panels": null,
+"W": 1188,
+"H": 2023,
+"w": 1188,
+"h": 2023,
+"fitting": {
+"type": "swing_double"
+},
+"product_no": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 1220",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 1066,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-swing-double-standard-1223",
+"label": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 1223",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 開き戸 両開き戸（標準タイプ） 1223",
+"use": "両開き戸 H18・H20・H23",
+"nominal": "1223",
+"panels": null,
+"W": 1188,
+"H": 2306,
+"w": 1188,
+"h": 2306,
+"fitting": {
+"type": "swing_double"
+},
+"product_no": "ラシッサ クローゼット 開き戸 両開き戸（標準タイプ） 1223",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 1066,
+"shown": true,
+"ventilation_missing": "室内建具"
+}
+],
+"fire_specs": [],
+"documents": []
+}

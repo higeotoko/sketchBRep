@@ -1,0 +1,105 @@
+{
+"schema": "sbr-sash/1",
+"family": "interior-rashissa-ud-hanging-single-soft",
+"interior": true,
+"hand_confirmed": true,
+"maker": "LIXIL",
+"series": "ラシッサUD",
+"kind": "室内引戸 上吊方式 片引戸 Wソフトモーション",
+"construction": "室内建具",
+"mounting": "",
+"from": {
+"library": "wood-sash-library",
+"commit": "a8b99da",
+"export": "export/sketchbrep/interior-rashissa.json",
+"catalog": "sources/lixil/interior/rashissa_readings.json"
+},
+"notes": [
+"開口の大きさは枠外寸法 W×H（床から、sill 0）。壁の下地の開口（柱・まぐさの内法）は枠の種類と納まりで決まる（カタログの納まり図）",
+"枠の種類（ケーシング付枠／ノンケーシング枠、枠見込み）は壁厚で選ぶ。まだ選んでいない（商品構成の頁）",
+"扉のデザイン・色は寸法に関係しないので持っていない"
+],
+"frames": {},
+"products": [
+{
+"id": "lixil-interior-rashissa-ud-hanging-single-soft-2020",
+"label": "ラシッサUD 上吊方式 片引戸 Wソフトモーション 2020",
+"product": "LIXIL ラシッサUD 室内引戸 上吊方式 片引戸 Wソフトモーション 2020",
+"use": "Wソフトモーション",
+"nominal": "2020",
+"panels": null,
+"W": 2024,
+"H": 2023,
+"w": 2024,
+"h": 2023,
+"fitting": {
+"type": "sliding_single"
+},
+"product_no": "ラシッサUD 上吊方式 片引戸 2020",
+"schedule_kind": "引戸",
+"spec": "",
+"category": "室内引戸",
+"hands": [
+"左勝手（L）",
+"右勝手（R）"
+],
+"effective_width": 900,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-ud-hanging-single-soft-2220",
+"label": "ラシッサUD 上吊方式 片引戸 Wソフトモーション 2220",
+"product": "LIXIL ラシッサUD 室内引戸 上吊方式 片引戸 Wソフトモーション 2220",
+"use": "Wソフトモーション",
+"nominal": "2220",
+"panels": null,
+"W": 2224,
+"H": 2023,
+"w": 2224,
+"h": 2023,
+"fitting": {
+"type": "sliding_single"
+},
+"product_no": "ラシッサUD 上吊方式 片引戸 2220",
+"schedule_kind": "引戸",
+"spec": "",
+"category": "室内引戸",
+"hands": [
+"左勝手（L）",
+"右勝手（R）"
+],
+"effective_width": 1000,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-ud-hanging-single-soft-2620",
+"label": "ラシッサUD 上吊方式 片引戸 Wソフトモーション 2620",
+"product": "LIXIL ラシッサUD 室内引戸 上吊方式 片引戸 Wソフトモーション 2620",
+"use": "Wソフトモーション",
+"nominal": "2620",
+"panels": null,
+"W": 2624,
+"H": 2023,
+"w": 2624,
+"h": 2023,
+"fitting": {
+"type": "sliding_single"
+},
+"product_no": "ラシッサUD 上吊方式 片引戸 2620",
+"schedule_kind": "引戸",
+"spec": "",
+"category": "室内引戸",
+"hands": [
+"左勝手（L）",
+"右勝手（R）"
+],
+"effective_width": 1200,
+"shown": true,
+"ventilation_missing": "室内建具"
+}
+],
+"fire_specs": [],
+"documents": []
+}

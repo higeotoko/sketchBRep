@@ -600,12 +600,9 @@
     1600.0
    ],
    "sill": 0,
-   "width": 780,
-   "height": 2000,
-   "fitting": {
-    "type": "swing_single",
-    "hinge": "left",
-    "swing": "out"
+   "sash": {
+    "product": "lixil-giesta2-k2-katabiraki-9242330",
+    "glass": 0
    }
   }
  },
@@ -734,12 +731,8 @@
     1600.0
    ],
    "sill": 0,
-   "width": 780,
-   "height": 2000,
-   "fitting": {
-    "type": "swing_single",
-    "hinge": "left",
-    "swing": "in"
+   "sash": {
+    "product": "lixil-interior-rashissa-door-standard-hata-07720"
    }
   }
  },
@@ -802,12 +795,8 @@
     1600.0
    ],
    "sill": 0,
-   "width": 780,
-   "height": 2000,
-   "fitting": {
-    "type": "swing_single",
-    "hinge": "left",
-    "swing": "in"
+   "sash": {
+    "product": "lixil-interior-rashissa-door-standard-hata-07720"
    }
   }
  },
@@ -848,12 +837,8 @@
     1600.0
    ],
    "sill": 0,
-   "width": 780,
-   "height": 2000,
-   "fitting": {
-    "type": "swing_single",
-    "hinge": "left",
-    "swing": "in"
+   "sash": {
+    "product": "lixil-interior-rashissa-door-standard-hata-07720"
    }
   }
  },
@@ -872,12 +857,8 @@
     1600.0
    ],
    "sill": 0,
-   "width": 800,
-   "height": 2000,
-   "fitting": {
-    "type": "swing_single",
-    "hinge": "left",
-    "swing": "in"
+   "sash": {
+    "product": "lixil-interior-rashissa-door-standard-hata-0820"
    }
   }
  },
@@ -1028,12 +1009,8 @@
     4500.0
    ],
    "sill": 0,
-   "width": 780,
-   "height": 2000,
-   "fitting": {
-    "type": "swing_single",
-    "hinge": "left",
-    "swing": "in"
+   "sash": {
+    "product": "lixil-interior-rashissa-door-standard-hata-07720"
    }
   }
  },
@@ -1052,12 +1029,8 @@
     4500.0
    ],
    "sill": 0,
-   "width": 780,
-   "height": 2000,
-   "fitting": {
-    "type": "swing_single",
-    "hinge": "left",
-    "swing": "in"
+   "sash": {
+    "product": "lixil-interior-rashissa-door-standard-hata-07720"
    }
   }
  },
@@ -4903,19 +4876,6 @@
    "host": "$w2.ids.0",
    "factor": 1.0,
    "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）"
-  }
- },
- {
-  "tool": "set_opening_performance",
-  "args": {
-   "host": "$w1.ids.5",
-   "openings": [
-    2
-   ],
-   "u_value": 2.33,
-   "glass": "Low-E 複層ガラス A12（架空）",
-   "source": "架空（通し確認用の例題G）",
-   "solar_gain": 0.6
   }
  },
  {

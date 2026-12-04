@@ -1880,17 +1880,19 @@ bool OpeningTool::place(const Target& t, bool chooseWay) {
   last_ = t;
   recent_.mark(host_.modeler());
   // docs/lanes/sash.md: the product chosen for placing goes on the new opening in the same undo step.
+  std::string said;  // the way it opens, when the person should know (docs/lanes/sash.md (3))
   if (const auto choice = settings_.sash.empty() ? std::nullopt : doc::sashChoiceFromJson(settings_.sash)) {
     doc::Modeler& m = host_.modeler();
     if (const auto list = m.openings(*r); list && !list->empty()) {
       const std::size_t index = list->back().index;
-      if (const Status s = recent_.revise(m, [&] { return doc::applySash(m, *r, index, *choice); }); !s) {
+      if (const Status s = recent_.revise(m, [&] { return doc::applySash(m, *r, index, *choice, &said); }); !s) {
         host_.reportError(QObject::tr("製品を入れられませんでした（開口はあきました）：%1").arg(QString::fromStdString(s.message())));
         return true;
       }
     }
   }
   QString status = QObject::tr("開口をあけました（%1）。続けて入力するとこの開口の大きさを変更").arg(settingsText());
+  if (!said.empty()) status += QStringLiteral("。") + QString::fromStdString(said);
   choosing_.reset();
   if (chooseWay && fitting.is_object() && !draw::fittingWays(fitting.value("type", std::string())).empty()) {
     // placeOpeningAt appends the new opening to the host's ordered openings.

@@ -1,0 +1,73 @@
+{
+"schema": "sbr-sash/1",
+"family": "interior-rashissa-door-center-fold-standard",
+"interior": true,
+"hand_confirmed": true,
+"maker": "LIXIL",
+"series": "ラシッサ",
+"kind": "室内ドア 中折れドア 中折れドア",
+"construction": "室内建具",
+"mounting": "",
+"from": {
+"library": "wood-sash-library",
+"commit": "a8b99da",
+"export": "export/sketchbrep/interior-rashissa.json",
+"catalog": "sources/lixil/interior/rashissa_readings.json"
+},
+"notes": [
+"開口の大きさは枠外寸法 W×H（床から、sill 0）。壁の下地の開口（柱・まぐさの内法）は枠の種類と納まりで決まる（カタログの納まり図）",
+"枠の種類（ケーシング付枠／ノンケーシング枠、枠見込み）は壁厚で選ぶ。まだ選んでいない（商品構成の頁）",
+"扉のデザイン・色は寸法に関係しないので持っていない"
+],
+"frames": {},
+"products": [
+{
+"id": "lixil-interior-rashissa-door-center-fold-standard-05520",
+"label": "ラシッサ 中折れドア 05520",
+"product": "LIXIL ラシッサ 室内ドア 中折れドア 05520",
+"use": "中折れドア",
+"nominal": "05520",
+"panels": null,
+"W": 648,
+"H": 2023,
+"w": 648,
+"h": 2023,
+"fitting": {
+"type": "folding"
+},
+"product_no": "ラシッサ 中折れドア 05520",
+"schedule_kind": "扉",
+"spec": "",
+"category": "室内ドア",
+"hands": [],
+"effective_width": 498.5,
+"shown": false,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-door-center-fold-standard-07720",
+"label": "ラシッサ 中折れドア 07720",
+"product": "LIXIL ラシッサ 室内ドア 中折れドア 07720",
+"use": "中折れドア",
+"nominal": "07720",
+"panels": null,
+"W": 778,
+"H": 2023,
+"w": 778,
+"h": 2023,
+"fitting": {
+"type": "folding"
+},
+"product_no": "ラシッサ 中折れドア 07720",
+"schedule_kind": "扉",
+"spec": "",
+"category": "室内ドア",
+"hands": [],
+"effective_width": 628.5,
+"shown": false,
+"ventilation_missing": "室内建具"
+}
+],
+"fire_specs": [],
+"documents": []
+}

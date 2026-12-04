@@ -119,6 +119,61 @@ class SashGui : public QObject {
     QCOMPARE(QString::fromStdString(row->fireCertification), QStringLiteral("EB-2718-1"));
     QTRY_COMPARE(w.findChild<QPushButton*>(QStringLiteral("openingSash1"))->text(), QStringLiteral("サッシ ✓"));
   }
+  // docs/lanes/sash.md (3): an interior door (ラシッサ) from 「サッシ...」: no frame, glass or U to choose, the result says it
+  // has no U, η or 防火設備, the hand row offers the maker's 左吊元（L）／右吊元（R）, and L goes on as the hinge on the left
+  // (said in the status when it changes the opening's way).
+  void interiorDoorWithItsHand() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    const auto ok = [&api](const std::string& command, const json& args) {
+      const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+      if (!r.value("ok", false)) qWarning("%s", r.dump().c_str());
+      return r.value("result", json());
+    };
+    const std::string wall = ok("create_wall", {{"points", {{0, 0}, {4000, 0}}}, {"thickness", 120}, {"height", 2700}})["ids"][0];
+    ok("place_openings", {{"host", wall}, {"face_normal", {0, -1, 0}}, {"count", 1}, {"width", 780}, {"height", 2000}, {"sill", 0},
+                          {"fitting", {{"type", "swing_single"}, {"hinge", "right"}, {"swing", "in"}}}});
+    w.setSelection({wall});
+    QApplication::processEvents();
+    auto* button = w.findChild<QPushButton*>(QStringLiteral("openingSash1"));
+    QVERIFY(button);
+    QString result, hands;
+    bool glassEmpty = false;
+    button->click();
+    QTimer::singleShot(0, &w, [&] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog) return;
+      auto* series = dialog->findChild<QComboBox*>(QStringLiteral("sashSeries"));
+      auto* kind = dialog->findChild<QComboBox*>(QStringLiteral("sashKind"));
+      auto* sizes = dialog->findChild<QComboBox*>(QStringLiteral("sashSize"));
+      auto* glass = dialog->findChild<QComboBox*>(QStringLiteral("sashGlass"));
+      auto* hand = dialog->findChild<QComboBox*>(QStringLiteral("sashHand"));
+      auto* apply = dialog->findChild<QPushButton*>(QStringLiteral("sashApply"));
+      if (!series || !kind || !sizes || !glass || !hand || !apply) return dialog->reject();
+      series->setCurrentIndex(series->findData(QStringLiteral("ラシッサ")));
+      kind->setCurrentIndex(kind->findData(QStringLiteral("interior-rashissa-door-standard-hata")));
+      sizes->setCurrentIndex(sizes->findData(QStringLiteral("lixil-interior-rashissa-door-standard-hata-07720")));
+      glassEmpty = glass->count() == 0;
+      for (int i = 0; i < hand->count(); ++i) hands += hand->itemText(i) + QStringLiteral("/");
+      hand->setCurrentIndex(hand->findData(QStringLiteral("L")));
+      result = dialog->findChild<QLabel*>(QStringLiteral("sashResult"))->text();
+      if (!apply->isEnabled()) return dialog->reject();  // refused: the result says why
+      apply->click();
+    });
+    QTest::qWait(50);
+    QTRY_VERIFY(!QApplication::activeModalWidget());
+    QVERIFY(glassEmpty);
+    QVERIFY2(hands.contains(QStringLiteral("左吊元（L）")) && hands.contains(QStringLiteral("右吊元（R）")), qPrintable(hands));
+    QVERIFY2(result.contains(QStringLiteral("U・η・防火設備は無い")) && result.contains(QStringLiteral("651.5")), qPrintable(result));
+    const json fittings = json::parse(m.document().find(wall)->attributes.at("opening_fittings"));
+    QCOMPARE(QString::fromStdString(fittings.begin().value().value("hinge", std::string())), QStringLiteral("left"));
+    QVERIFY2(w.statusText().contains(QStringLiteral("変えました")), qPrintable(w.statusText()));
+    QCOMPARE(m.openings(wall)->front().width, 778.0);
+  }
+
   // docs/lanes/sash.md (owner 2026-12-04): 開口を置く時に製品を選ぶ、よく使う物から. The toolbar's 「サッシ製品」 lists the
   // usual products (the fire ones apart); choosing one takes the opening tool at the product's size and sill, and a click
   // on a wall in plan puts the opening with the product on it, as one undo step. カタログから選ぶ... chooses any product
