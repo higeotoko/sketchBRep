@@ -26,6 +26,7 @@ add_library(sbr_ui STATIC
   EnergyHouseDialog.cpp  # docs/lanes/energy5.md
   DrawingPenDialog.cpp  # A6-2 (docs/lanes/drawsmall.md)
   SiteOrdinanceDialog.cpp  # docs/lanes/region2.md
+  SashDialog.cpp  # docs/lanes/sash.md
   DetailDrawingsDialog.cpp  # A6-6 (docs/lanes/kanabakari.md)
   FoundationSupportsDialog.cpp FoundationSupportsDialog.h
   FrameCheckPanel.cpp FrameCheckPanel.h

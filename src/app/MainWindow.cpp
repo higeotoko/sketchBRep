@@ -1362,6 +1362,9 @@ void MainWindow::buildUi() {
   connect(panel_, &PropertiesPanel::openingPerformanceRequested, this, [this](const doc::ObjectId& id, int index) {
     QTimer::singleShot(0, this, [this, id, index] { showOpeningPerformanceDialog(id, index); });
   });
+  connect(panel_, &PropertiesPanel::openingSashRequested, this, [this](const doc::ObjectId& id, int index) {
+    QTimer::singleShot(0, this, [this, id, index] { showSashDialog(id, index); });  // docs/lanes/sash.md
+  });
   connect(panel_, &PropertiesPanel::openingFireRequested, this, [this](const doc::ObjectId& id, int index) {
     QTimer::singleShot(0, this, [this, id, index] { showOpeningFireDialog(id, index); });  // docs/367
   });
@@ -3148,6 +3151,7 @@ void MainWindow::buildAiBridge() {
         {"site_road", [this] { showSiteRoadDialog(); }},
         {"site_drainage", [this] { showSiteDrainageDialog(); }},
         {"site_height_conditions", [this] { showSiteHeightConditionsDialog(); }},
+        {"sash", [this, a] { showSashDialog(a.value("host", std::string()), a.value("index", 1)); }},  // docs/lanes/sash.md
         {"site_ordinance", [this, a] { showSiteOrdinanceDialog(QString::fromStdString(a.value("part", std::string()))); }},
         {"road_zones", [this] { showRoadZonesDialog(); }},          // docs/lanes/height2.md
         {"shadow_conditions", [this] { showShadowConditionsDialog(); }},  // docs/lanes/height2.md

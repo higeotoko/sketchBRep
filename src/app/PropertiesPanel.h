@@ -109,6 +109,7 @@ class PropertiesPanel : public QWidget {
   // docs/lanes/energy1.md (A3-2 段1): an envelope input (key adjacent / method / earth_floor; "" back to the guess).
   void envelopeInputEdited(const doc::ObjectId& id, const QString& key, const QString& value);
   void openingFireRequested(const doc::ObjectId& id, int index);  // docs/367
+  void openingSashRequested(const doc::ObjectId& id, int index);  // docs/lanes/sash.md: a catalog product for it
   // The room's ceiling board made (again) at its ceiling height (docs/123).
   void roomCeilingRequested(const doc::ObjectId& id);
   // One opening put at `offset` from the wall's left end (seen from the side it was cut from)
