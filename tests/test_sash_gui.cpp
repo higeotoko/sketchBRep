@@ -6,17 +6,36 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
+#include <QCheckBox>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMouseEvent>
 #include <QPushButton>
+#include <QSettings>
+#include <QToolButton>
 #include <QStandardItemModel>
 #include <QStandardPaths>
 #include <nlohmann/json.hpp>
 #include "MainWindow.h"
+#include "Tools.h"
+#include "Viewport.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/SashCatalog.h"
 #include "sbr/doc/Schedules.h"
 using namespace sbr;
 using json = nlohmann::json;
+namespace {
+void clickAt(QWidget* w, const QPoint& pos) {
+  for (auto [type, button, buttons] : {std::tuple{QEvent::MouseMove, Qt::NoButton, Qt::MouseButtons(Qt::NoButton)},
+                                       std::tuple{QEvent::MouseButtonPress, Qt::LeftButton, Qt::MouseButtons(Qt::LeftButton)},
+                                       std::tuple{QEvent::MouseButtonRelease, Qt::LeftButton, Qt::MouseButtons(Qt::NoButton)}}) {
+    QMouseEvent event(type, QPointF(pos), QPointF(w->mapToGlobal(pos)), button, buttons, Qt::NoModifier);
+    QApplication::sendEvent(w, &event);
+  }
+  QTest::qWait(20);
+}
+}  // namespace
 class SashGui : public QObject {
   Q_OBJECT
  private slots:
@@ -94,6 +113,101 @@ class SashGui : public QObject {
     QCOMPARE(row->uValue, 2.18);
     QCOMPARE(QString::fromStdString(row->fireCertification), QStringLiteral("EB-2718-1"));
     QTRY_COMPARE(w.findChild<QPushButton*>(QStringLiteral("openingSash1"))->text(), QStringLiteral("サッシ ✓"));
+  }
+  // docs/lanes/sash.md (owner 2026-12-04): 開口を置く時に製品を選ぶ、よく使う物から. The toolbar's 「サッシ製品」 lists the
+  // usual products (the fire ones apart); choosing one takes the opening tool at the product's size and sill, and a click
+  // on a wall in plan puts the opening with the product on it, as one undo step. カタログから選ぶ... chooses any product
+  // for placing, with its sill, and its tick adds it to the usual ones.
+  void placeAProductFromTheToolbar() {
+    QSettings().remove(QStringLiteral("sash/favourites"));
+    app::MainWindow w;
+    w.resize(1280, 860);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    const auto wall = m.createWalls({{0, 0, 0}, {6000, 0, 0}}, 120, 2700);
+    QVERIFY(wall);
+    auto* vp = &w.viewport();
+    doc::CameraState cam;  // as the GUI tests' fixture: the wall in the middle of the view
+    cam.eye = {3000 - 6000, 0 - 8000, 9000};
+    cam.target = {3000, 0, 0};
+    cam.up = {0, 0, 1};
+    cam.perspective = false;
+    cam.scale = 16000;
+    vp->restoreCamera(cam);
+    QTest::qWait(50);
+    vp->lockView(app::Viewport::StandardView::Top);
+    vp->setWorkOffset(0);
+    auto* button = w.findChild<QToolButton*>(QStringLiteral("architectureSash"));
+    QVERIFY(button && button->menu());
+    QMenu* menu = button->menu();
+    emit menu->aboutToShow();
+    QAction* usual = nullptr;
+    QStringList texts;
+    bool fireSection = false;
+    for (QAction* a : menu->actions()) {
+      texts << a->text();
+      if (a->text().startsWith(QStringLiteral("防火 腰窓 引違い 16511"))) fireSection = true;
+      if (a->text().startsWith(QStringLiteral("腰窓 引違い 16511"))) usual = a;
+    }
+    QVERIFY2(usual && fireSection, qPrintable(texts.join(QStringLiteral(" / "))));
+    QVERIFY2(texts.contains(QStringLiteral("カタログから選ぶ...")), qPrintable(texts.join(QStringLiteral(" / "))));
+    usual->trigger();
+    QCOMPARE(w.openingTool().settings().width, 1650.0);  // 内法基準寸法 1650×1100
+    QCOMPARE(w.openingTool().settings().height, 1100.0);
+    QCOMPARE(w.openingTool().settings().sill, 900.0);
+    QVERIFY2(w.statusText().contains(QStringLiteral("腰窓 引違い 16511")), qPrintable(w.statusText()));
+    vp->syncNow();
+    QTest::qWait(50);
+    const int steps = m.history().undoCount();
+    clickAt(vp, vp->toWidget(gp_Pnt(2000, 0, 0)));
+    QVERIFY2(w.lastError().isEmpty(), qPrintable(w.lastError()));
+    // A sliding window has no way to choose; if one is asked, Esc keeps it as it is.
+    if (w.openingTool().choosingWay()) QTest::keyClick(vp, Qt::Key_Escape);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    auto sashes = doc::openingSashes(m.document(), wall->front());
+    QCOMPARE(sashes.size(), std::size_t(1));
+    QCOMPARE(QString::fromStdString(sashes.front().choice.product), QStringLiteral("lixil-thermos2h-sliding-zairai-mado-16511"));
+    QCOMPARE(m.openings(wall->front())->front().width, 1650.0);
+    QCOMPARE(m.openings(wall->front())->front().sill, 900.0);
+
+    // カタログから選ぶ...: any product for placing, its sill typed, the tick makes it a usual one.
+    emit menu->aboutToShow();
+    QAction* catalog = menu->findChild<QAction*>(QStringLiteral("sashMenuCatalog"));
+    QVERIFY(catalog);
+    QString title;
+    QTimer::singleShot(0, &w, [&] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog) return;
+      title = dialog->windowTitle();
+      auto* series = dialog->findChild<QComboBox*>(QStringLiteral("sashSeries"));
+      auto* kind = dialog->findChild<QComboBox*>(QStringLiteral("sashKind"));
+      auto* sizes = dialog->findChild<QComboBox*>(QStringLiteral("sashSize"));
+      auto* sill = dialog->findChild<QLineEdit*>(QStringLiteral("sashSill"));
+      auto* favourite = dialog->findChild<QCheckBox*>(QStringLiteral("sashFavourite"));
+      auto* apply = dialog->findChild<QPushButton*>(QStringLiteral("sashApply"));
+      if (!series || !kind || !sizes || !sill || !favourite || !apply) return dialog->reject();
+      series->setCurrentIndex(series->findData(QStringLiteral("サーモスⅡ-H")));
+      kind->setCurrentIndex(kind->findData(QStringLiteral("thermos2h-vertical-casement-zairai")));
+      sizes->setCurrentIndex(sizes->findData(QStringLiteral("lixil-thermos2h-vertical-casement-zairai-cam_latch-03613")));
+      sill->setText(QStringLiteral("700"));
+      favourite->setChecked(true);
+      apply->click();
+    });
+    catalog->trigger();
+    QTRY_VERIFY(!QApplication::activeModalWidget());
+    QCOMPARE(title, QStringLiteral("置くサッシを選ぶ"));
+    QCOMPARE(w.openingTool().settings().width, 365.0);
+    QCOMPARE(w.openingTool().settings().sill, 700.0);
+    emit menu->aboutToShow();
+    bool added = false;
+    for (QAction* a : menu->actions())
+      if (a->text().contains(QStringLiteral("縦すべり出し窓 カムラッチ 03613")) && a->isChecked()) added = true;
+    QVERIFY(added);
+    // A size typed by the person lets the product go.
+    w.openingTool().applyMeasurement(QStringLiteral("900,900"));
+    QVERIFY(w.openingTool().settings().sash.empty());
+    QSettings().remove(QStringLiteral("sash/favourites"));
   }
 };
 QTEST_MAIN(SashGui)

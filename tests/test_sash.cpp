@@ -174,3 +174,49 @@ TEST_F(Sash, TheAiDoesTheSame) {
   EXPECT_TRUE(r["openings"].empty());
   EXPECT_DOUBLE_EQ(row()->uValue, 2.18);
 }
+
+// docs/lanes/sash.md (owner 2026-12-04: 開口を置く時に製品を選べるように、よく使う物はいくつか選べる形で): the usual
+// products all resolve to a real catalog choice, and place_openings with 'sash' puts the opening at the product's size
+// with the product on it, as one undo step; a refused choice places nothing.
+TEST_F(Sash, UsualProductsAndPlacingWithAProduct) {
+  const auto& common = sbr::doc::sashCommonChoices();
+  ASSERT_GE(common.size(), 8u);
+  int fire = 0;
+  for (const auto& c : common) {
+    const auto r = sbr::doc::resolveSash(c.choice);
+    EXPECT_TRUE(r.refused.empty()) << c.label << ": " << r.refused;
+    if (r.fire) ++fire;
+    // Kept and read back the same.
+    const auto back = sbr::doc::sashChoiceFromJson(sbr::doc::sashChoiceJson(c.choice));
+    ASSERT_TRUE(back);
+    EXPECT_EQ(back->product, c.choice.product);
+    EXPECT_EQ(back->grade, c.choice.grade);
+  }
+  EXPECT_GE(fire, 3);
+  const json listed = ok("sash_catalog", {{"common", true}})["common"];
+  ASSERT_EQ(listed.size(), common.size());
+  EXPECT_FALSE(listed[0].contains("refused"));
+
+  const int steps = modeler.history().undoCount();
+  json r = ok("place_openings", {{"host", wall}, {"at", {3000, 0, 1000}}, {"face_normal", {0, -1, 0}}, {"sill", 900},
+                                 {"sash", {{"product", kFireWindow}, {"frame", "ブリッジ枠"}, {"glass", 0}, {"grade", "網入り"}}}});
+  EXPECT_EQ(modeler.history().undoCount(), steps + 1);
+  ASSERT_EQ(r["sashes"]["openings"].size(), 1u);
+  EXPECT_EQ(r["sashes"]["openings"][0]["index"], 2);
+  EXPECT_EQ(r["sashes"]["openings"][0]["certification"], "EB-2718-1");
+  const auto list = modeler.openings(wall);
+  ASSERT_TRUE(list);
+  ASSERT_EQ(list->size(), 2u);
+  EXPECT_NEAR(list->back().width, 740, 0.5);  // 内法基準寸法 740×700
+  EXPECT_NEAR(list->back().height, 700, 0.5);
+  // A refused choice: nothing placed.
+  const json refused = call("place_openings", {{"host", wall}, {"at", {1000, 0, 1000}}, {"face_normal", {0, -1, 0}},
+                                               {"sash", {{"product", kFireWindow}, {"frame", "ブリッジ枠"}, {"glass", 0}, {"grade", "耐熱強化"}}}});
+  EXPECT_FALSE(refused.value("ok", true));
+  EXPECT_EQ(modeler.openings(wall)->size(), 2u);
+  // One undo takes the opening and its product away.
+  ASSERT_TRUE(modeler.undo());
+  EXPECT_EQ(modeler.openings(wall)->size(), 1u);
+  // Without 'sash', width and height are still asked for.
+  EXPECT_FALSE(call("place_openings", {{"host", wall}, {"at", {3000, 0, 1000}}}).value("ok", true));
+}

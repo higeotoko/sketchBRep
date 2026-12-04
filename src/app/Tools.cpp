@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SashCatalog.h"
 
 #include "Messages.h"
 
@@ -1591,6 +1592,9 @@ QString OpeningTool::settingsText() const {
   for (const auto& c : draw::fittingChoices())
     if (nlohmann::json::parse(c.fitting) == nlohmann::json::parse(settings_.fitting, nullptr, false))
       kind = QString::fromStdString(c.label);
+  if (!settings_.sash.empty())  // docs/lanes/sash.md
+    return QObject::tr("製品「%1」・幅 %2 × 高さ %3・腰 %4")
+        .arg(QString::fromStdString(settings_.sashLabel), mm(settings_.width), mm(settings_.height), mm(settings_.sill));
   return QObject::tr("幅 %1 × 高さ %2・腰 %3").arg(mm(settings_.width), mm(settings_.height), mm(settings_.sill)) +
          (kind.isEmpty() ? QString() : QStringLiteral("・") + kind);
 }
@@ -1875,6 +1879,17 @@ bool OpeningTool::place(const Target& t, bool chooseWay) {
   host_.viewport().setRoleShapes({});
   last_ = t;
   recent_.mark(host_.modeler());
+  // docs/lanes/sash.md: the product chosen for placing goes on the new opening in the same undo step.
+  if (const auto choice = settings_.sash.empty() ? std::nullopt : doc::sashChoiceFromJson(settings_.sash)) {
+    doc::Modeler& m = host_.modeler();
+    if (const auto list = m.openings(*r); list && !list->empty()) {
+      const std::size_t index = list->back().index;
+      if (const Status s = recent_.revise(m, [&] { return doc::applySash(m, *r, index, *choice); }); !s) {
+        host_.reportError(QObject::tr("製品を入れられませんでした（開口はあきました）：%1").arg(QString::fromStdString(s.message())));
+        return true;
+      }
+    }
+  }
   QString status = QObject::tr("開口をあけました（%1）。続けて入力するとこの開口の大きさを変更").arg(settingsText());
   choosing_.reset();
   if (chooseWay && fitting.is_object() && !draw::fittingWays(fitting.value("type", std::string())).empty()) {
@@ -1970,8 +1985,15 @@ void OpeningTool::finishWay(const std::string& fitting) {
   const auto opening = std::find_if(openings->begin(), openings->end(), [&](const auto& op) { return op.id == id; });
   if (opening == openings->end()) return;
   if (const auto previous = draw::normalizeFitting(settings_.fitting); !previous || *previous != fitting) {
-    // Only the fitting changes. Amend the placement so one undo removes the whole opening.
-    const Status status = recent_.revise(modeler, [&] { return modeler.setOpeningFittings(host, {opening->index}, fitting); });
+    // Only the fitting changes. Amend the placement so one undo removes the whole opening. A product's opening keeps its
+    // type (named after the product, docs/lanes/sash.md).
+    std::string kept = fitting;
+    if (!settings_.sash.empty())
+      if (auto j = nlohmann::json::parse(fitting, nullptr, false); j.is_object()) {
+        j["type_name"] = settings_.sashLabel;
+        kept = j.dump();
+      }
+    const Status status = recent_.revise(modeler, [&] { return modeler.setOpeningFittings(host, {opening->index}, kept); });
     if (!status) {
       host_.reportError(QString::fromStdString(status.message()));
       return;
@@ -2005,6 +2027,10 @@ void OpeningTool::applyMeasurement(const QString& text) {
     return;
   }
   const Settings previous = settings_;
+  // docs/lanes/sash.md: a typed size is not the product's any more: the product is let go (said).
+  const bool droppedSash = !settings_.sash.empty();
+  settings_.sash.clear();
+  settings_.sashLabel.clear();
   settings_.width = (*values)[0];
   settings_.height = (*values)[1];
   if (values->size() == 3) settings_.sill = (*values)[2];
@@ -2021,7 +2047,8 @@ void OpeningTool::applyMeasurement(const QString& text) {
     }
     return;
   }
-  host_.setStatus(QObject::tr("開口の大きさ: %1").arg(settingsText()));
+  host_.setStatus(QObject::tr("開口の大きさ: %1").arg(settingsText()) +
+                 (droppedSash ? QObject::tr("（大きさを打ったので製品は外しました。製品はツールバーの「サッシ製品」から）") : QString()));
 }
 
 // --- Curve ----------------------------------------------------------------------

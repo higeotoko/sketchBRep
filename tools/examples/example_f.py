@@ -158,7 +158,8 @@ OPENINGS = [
     ("主寝室 南", S2, "S", [2275, 0], 1650, 1100, 900, SLIDE, True),
     # docs/lanes/smallfix3.md：子供室は採光の参考値を外れた（1.81／1.89 m²）ので、窓を 1650×1100 → 1650×1200 に（窓台 900 → 800、
     # 窓の上端 2000 はそのまま）。有効面積 1.65×1.20×1.0 = 1.98 m²。
-    ("子供室 南", S2, "S", [5005, 0], 1650, 1200, 800, SLIDE, True),
+    # docs/lanes/sash.md：カタログに 1650×1200 は無いので 1650×1300（16513）・窓台 700（上端 2000 のまま）。
+    ("子供室 南", S2, "S", [5005, 0], 1650, 1300, 700, SLIDE, True),
     # 2階 北
     ("納戸2 北", N2, "N", [1820, D], 780, 900, 1200, SLIDE, False),
     ("2階ホール 北", N2, "N", [5460, D], 780, 900, 1200, SLIDE, False),
@@ -171,6 +172,35 @@ OPENINGS = [
 ]
 
 # 開口のある壁（架構を開口つきで作り直す時の opening_hosts）
+
+
+# docs/lanes/sash.md（オーナー 2026-12-04「例題を実在の製品にしてほしい」）：外壁の引違い窓・掃き出し窓は、組み込みの
+# サッシのカタログ（wood-sash-library、LIXIL の木造用）の実在の製品を置く（place_openings の 'sash'）。開口は製品の
+# 内法基準寸法で、品番・U 値・η・換気に有効な面積・防火設備（大臣認定番号）が製品から入る。寸法は開口と同じ内法の物（1200 幅は 1195 の
+# 11911、1650×1300 は 16513）。扉・室内の建具はカタログに無いので、前のまま（架空の値）。
+SASH_PRODUCT = "lixil-fgh-sliding-zairai-"
+SASH_SIZES = {(1650, 2000): "terrace-16520", (1650, 1100): "mado-16511", (1650, 1300): "mado-16513",
+              (1200, 1100): "mado-11911", (780, 900): "mado-07809"}
+SASH_CHOICE = {"frame": "ブリッジ枠", "glass": 0, "grade": "網入り"}  # 準防火地域：防火戸FG-H、網入りの認定（EB-2718-1 など）
+
+
+def sash_for(host, w, h, fit):
+    """外壁の引違い（窓・掃き出し）なら、カタログの製品の選び方。それ以外は None。"""
+    if fit is not SLIDE or host not in SASH_HOSTS:
+        return None
+    return dict(SASH_CHOICE, product=SASH_PRODUCT + SASH_SIZES[(w, h)])
+
+
+def opening_indices(product: bool) -> dict:
+    """壁ごとの開口の番号（置いた順に 1 から）：製品を置いた物（product=True）か、そうでない物。"""
+    out, count = {}, {}
+    for o in OPENINGS:
+        host, w, h, fit = o[1], o[4], o[5], o[7]
+        count[host] = count.get(host, 0) + 1
+        if (sash_for(host, w, h, fit) is not None) == product:
+            out.setdefault(host, []).append(count[host])
+    return out
+SASH_HOSTS = (S1, S1L, E1, N1, N1L, W1_, S2, N2, W2_)  # 外壁
 HOSTS = [W1_, N1, N1L, E1, S1L, S1, Y5_1, X9_1, X9_1N, X5_1, W2_, N2, E2, S2, Y5_2, X5_2, X5_2N]
 
 # 配置図の排水・擁壁（A8-4、set_site_drainage）。汚水ますを建物の北と東に回し、東の道路の公共ますへ。
@@ -253,8 +283,10 @@ def build(path: str) -> list[dict]:
     # 3. 開口
     for name, host, side, at, w, h, sill, fit, _ in OPENINGS:
         base = FL1 if host in (S1, S1L, E1, N1, N1L, W1_, Y5_1, X9_1, X9_1N, X5_1) else FL2
-        c.append(call("place_openings", {"host": host, "face_normal": NORMAL[side], "at": [at[0], at[1], base + sill + h / 2],
-                                         "width": w, "height": h, "sill": sill, "fitting": fit}))
+        args = {"host": host, "face_normal": NORMAL[side], "at": [at[0], at[1], base + sill + h / 2], "sill": sill}
+        sash = sash_for(host, w, h, fit)
+        args.update({"sash": sash} if sash else {"width": w, "height": h, "fitting": fit})
+        c.append(call("place_openings", args))
     # 4. 室・仕上げ・採光の区分
     for key, name, at, base, use, fl, wl, cl, ch, kind, vent in ROOMS:
         c.append(call("create_room", {"at": at, "base": base, "name": name}, save=key))
@@ -404,16 +436,21 @@ def build(path: str) -> list[dict]:
         c.append(call("set_room_ventilation", {"id": f"${key}.id", "fan_unit": f"{storey}階 第3種換気（架空）", "fan_m3h": m3h,
                                                "method": "type3", "air_pressure": "f3star", "capacity": "obvious",
                                                "capacity_basis": basis}))
+    # 採光の係数は算定の値（架空）。換気に有効な面積は製品（カタログ）から入っているので、ここでは入れない。
     for h in (S1, S1L, W1_, S2, W2_):
         c.append(call("set_opening_daylight", {"host": h, "factor": 1.0,
-                                                "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 " + F,
-                                                "ventilation_m2": 0.9}))
+                                                "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 " + F}))
     c.append(call("set_opening_daylight", {"host": E1, "openings": [1], "factor": 1.0,
-                                           "basis": "道路の反対側の境界線までの水平距離から算定 " + F, "ventilation_m2": 0.66}))
+                                           "basis": "道路の反対側の境界線までの水平距離から算定 " + F}))
+    # 製品の無い外壁の開口（玄関の扉）だけ、前のとおり架空の性能と防火設備。
+    others = opening_indices(False)
     for h in win_hosts:
-        c.append(call("set_opening_performance", {"host": h, "u_value": 2.33, "glass": "Low-E 複層ガラス A12（架空）",
-                                                  "source": F, "solar_gain": 0.6}))
-        c.append(call("set_opening_fire_equipment", {"host": h, "spec": "アルミサッシ＋複層ガラス A12（網入厚6.8含）",
+        if not others.get(h):
+            continue
+        c.append(call("set_opening_performance", {"host": h, "openings": others[h], "u_value": 2.33,
+                                                  "glass": "Low-E 複層ガラス A12（架空）", "source": F, "solar_gain": 0.6}))
+        c.append(call("set_opening_fire_equipment", {"host": h, "openings": others[h],
+                                                     "spec": "アルミサッシ＋複層ガラス A12（網入厚6.8含）",
                                                      "certification": "EB-0000（架空）", "source": F}))
     # 12. 壁量・基礎・省エネ
     floors = [

@@ -489,11 +489,11 @@
     0,
     1600.0
    ],
-   "width": 1650,
-   "height": 2000,
    "sill": 0,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-terrace-16520"
    }
   }
  },
@@ -511,11 +511,11 @@
     0,
     1600.0
    ],
-   "width": 1650,
-   "height": 2000,
    "sill": 0,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-terrace-16520"
    }
   }
  },
@@ -533,11 +533,11 @@
     0,
     2050.0
    ],
-   "width": 1650,
-   "height": 1100,
    "sill": 900,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-mado-16511"
    }
   }
  },
@@ -555,11 +555,11 @@
     0,
     2250.0
    ],
-   "width": 780,
-   "height": 900,
    "sill": 1200,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-mado-07809"
    }
   }
  },
@@ -577,11 +577,11 @@
     1820,
     2250.0
    ],
-   "width": 780,
-   "height": 900,
    "sill": 1200,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-mado-07809"
    }
   }
  },
@@ -599,9 +599,9 @@
     4095,
     1600.0
    ],
+   "sill": 0,
    "width": 780,
    "height": 2000,
-   "sill": 0,
    "fitting": {
     "type": "swing_single",
     "hinge": "left",
@@ -623,11 +623,11 @@
     5460,
     2250.0
    ],
-   "width": 780,
-   "height": 900,
    "sill": 1200,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-mado-07809"
    }
   }
  },
@@ -645,11 +645,11 @@
     2730,
     2050.0
    ],
-   "width": 1650,
-   "height": 1100,
    "sill": 900,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-mado-16511"
    }
   }
  },
@@ -667,11 +667,11 @@
     7280,
     2050.0
    ],
-   "width": 1200,
-   "height": 1100,
    "sill": 900,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-mado-11911"
    }
   }
  },
@@ -689,11 +689,11 @@
     9100,
     2250.0
    ],
-   "width": 780,
-   "height": 900,
    "sill": 1200,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-mado-07809"
    }
   }
  },
@@ -711,11 +711,11 @@
     9100,
     2250.0
    ],
-   "width": 780,
-   "height": 900,
    "sill": 1200,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-mado-07809"
    }
   }
  },
@@ -733,9 +733,9 @@
     5460,
     1600.0
    ],
+   "sill": 0,
    "width": 780,
    "height": 2000,
-   "sill": 0,
    "fitting": {
     "type": "swing_single",
     "hinge": "left",
@@ -757,9 +757,9 @@
     5460,
     1600.0
    ],
+   "sill": 0,
    "width": 780,
    "height": 2000,
-   "sill": 0,
    "fitting": {
     "type": "sliding_single"
    }
@@ -779,9 +779,9 @@
     1820,
     1600.0
    ],
+   "sill": 0,
    "width": 1650,
    "height": 2000,
-   "sill": 0,
    "fitting": {
     "type": "sliding_double"
    }
@@ -801,9 +801,9 @@
     3640,
     1600.0
    ],
+   "sill": 0,
    "width": 780,
    "height": 2000,
-   "sill": 0,
    "fitting": {
     "type": "swing_single",
     "hinge": "left",
@@ -825,9 +825,9 @@
     2730,
     1600.0
    ],
+   "sill": 0,
    "width": 780,
    "height": 2000,
-   "sill": 0,
    "fitting": {
     "type": "sliding_single"
    }
@@ -847,9 +847,9 @@
     2730,
     1600.0
    ],
+   "sill": 0,
    "width": 780,
    "height": 2000,
-   "sill": 0,
    "fitting": {
     "type": "swing_single",
     "hinge": "left",
@@ -871,9 +871,9 @@
     3640,
     1600.0
    ],
+   "sill": 0,
    "width": 800,
    "height": 2000,
-   "sill": 0,
    "fitting": {
     "type": "swing_single",
     "hinge": "left",
@@ -895,11 +895,11 @@
     0,
     4950.0
    ],
-   "width": 1650,
-   "height": 1100,
    "sill": 900,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-mado-16511"
    }
   }
  },
@@ -917,11 +917,11 @@
     0,
     4950.0
    ],
-   "width": 1200,
-   "height": 1100,
    "sill": 900,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-mado-11911"
    }
   }
  },
@@ -939,11 +939,11 @@
     1365,
     4950.0
    ],
-   "width": 780,
-   "height": 1100,
    "sill": 900,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-mado-07411"
    }
   }
  },
@@ -961,11 +961,11 @@
     5460,
     5150.0
    ],
-   "width": 780,
-   "height": 900,
    "sill": 1200,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-mado-07809"
    }
   }
  },
@@ -983,11 +983,11 @@
     5460,
     5150.0
    ],
-   "width": 780,
-   "height": 900,
    "sill": 1200,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-mado-07809"
    }
   }
  },
@@ -1005,11 +1005,11 @@
     1820,
     5150.0
    ],
-   "width": 780,
-   "height": 900,
    "sill": 1200,
-   "fitting": {
-    "type": "sliding_double"
+   "sash": {
+    "frame": "ブリッジ枠",
+    "glass": 0,
+    "product": "lixil-thermos2h-sliding-zairai-mado-07809"
    }
   }
  },
@@ -1027,9 +1027,9 @@
     2730,
     4500.0
    ],
+   "sill": 0,
    "width": 780,
    "height": 2000,
-   "sill": 0,
    "fitting": {
     "type": "swing_single",
     "hinge": "left",
@@ -1051,9 +1051,9 @@
     2730,
     4500.0
    ],
+   "sill": 0,
    "width": 780,
    "height": 2000,
-   "sill": 0,
    "fitting": {
     "type": "swing_single",
     "hinge": "left",
@@ -4854,8 +4854,7 @@
   "args": {
    "host": "$w1.ids.6",
    "factor": 1.0,
-   "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）",
-   "ventilation_m2": 0.9
+   "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）"
   }
  },
  {
@@ -4863,8 +4862,7 @@
   "args": {
    "host": "$w1.ids.7",
    "factor": 1.0,
-   "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）",
-   "ventilation_m2": 0.9
+   "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）"
   }
  },
  {
@@ -4872,8 +4870,7 @@
   "args": {
    "host": "$w1.ids.0",
    "factor": 1.0,
-   "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）",
-   "ventilation_m2": 0.9
+   "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）"
   }
  },
  {
@@ -4881,8 +4878,7 @@
   "args": {
    "host": "$w1.ids.1",
    "factor": 1.0,
-   "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）",
-   "ventilation_m2": 0.9
+   "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）"
   }
  },
  {
@@ -4890,8 +4886,7 @@
   "args": {
    "host": "$w2.ids.3",
    "factor": 1.0,
-   "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）",
-   "ventilation_m2": 0.9
+   "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）"
   }
  },
  {
@@ -4899,8 +4894,7 @@
   "args": {
    "host": "$w2.ids.2",
    "factor": 1.0,
-   "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）",
-   "ventilation_m2": 0.9
+   "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）"
   }
  },
  {
@@ -4908,104 +4902,16 @@
   "args": {
    "host": "$w2.ids.0",
    "factor": 1.0,
-   "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）",
-   "ventilation_m2": 0.9
-  }
- },
- {
-  "tool": "set_opening_performance",
-  "args": {
-   "host": "$w1.ids.6",
-   "u_value": 2.33,
-   "glass": "Low-E 複層ガラス A12（架空）",
-   "source": "架空（通し確認用の例題G）",
-   "solar_gain": 0.6
-  }
- },
- {
-  "tool": "set_opening_performance",
-  "args": {
-   "host": "$w1.ids.7",
-   "u_value": 2.33,
-   "glass": "Low-E 複層ガラス A12（架空）",
-   "source": "架空（通し確認用の例題G）",
-   "solar_gain": 0.6
+   "basis": "隣地境界線・道路の反対側の境界線までの水平距離から算定 架空（通し確認用の例題G）"
   }
  },
  {
   "tool": "set_opening_performance",
   "args": {
    "host": "$w1.ids.5",
-   "u_value": 2.33,
-   "glass": "Low-E 複層ガラス A12（架空）",
-   "source": "架空（通し確認用の例題G）",
-   "solar_gain": 0.6
-  }
- },
- {
-  "tool": "set_opening_performance",
-  "args": {
-   "host": "$w1.ids.4",
-   "u_value": 2.33,
-   "glass": "Low-E 複層ガラス A12（架空）",
-   "source": "架空（通し確認用の例題G）",
-   "solar_gain": 0.6
-  }
- },
- {
-  "tool": "set_opening_performance",
-  "args": {
-   "host": "$w1.ids.0",
-   "u_value": 2.33,
-   "glass": "Low-E 複層ガラス A12（架空）",
-   "source": "架空（通し確認用の例題G）",
-   "solar_gain": 0.6
-  }
- },
- {
-  "tool": "set_opening_performance",
-  "args": {
-   "host": "$w1.ids.1",
-   "u_value": 2.33,
-   "glass": "Low-E 複層ガラス A12（架空）",
-   "source": "架空（通し確認用の例題G）",
-   "solar_gain": 0.6
-  }
- },
- {
-  "tool": "set_opening_performance",
-  "args": {
-   "host": "$w2.ids.3",
-   "u_value": 2.33,
-   "glass": "Low-E 複層ガラス A12（架空）",
-   "source": "架空（通し確認用の例題G）",
-   "solar_gain": 0.6
-  }
- },
- {
-  "tool": "set_opening_performance",
-  "args": {
-   "host": "$w2.ids.2",
-   "u_value": 2.33,
-   "glass": "Low-E 複層ガラス A12（架空）",
-   "source": "架空（通し確認用の例題G）",
-   "solar_gain": 0.6
-  }
- },
- {
-  "tool": "set_opening_performance",
-  "args": {
-   "host": "$w2.ids.1",
-   "u_value": 2.33,
-   "glass": "Low-E 複層ガラス A12（架空）",
-   "source": "架空（通し確認用の例題G）",
-   "solar_gain": 0.6
-  }
- },
- {
-  "tool": "set_opening_performance",
-  "args": {
-   "host": "$w2.ids.0",
+   "openings": [
+    2
+   ],
    "u_value": 2.33,
    "glass": "Low-E 複層ガラス A12（架空）",
    "source": "架空（通し確認用の例題G）",

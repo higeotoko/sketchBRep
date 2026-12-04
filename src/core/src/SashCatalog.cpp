@@ -585,4 +585,83 @@ std::string openingSashesJson(const Document& document, const ObjectId& host) {
   return nlohmann::json{{"host", host}, {"openings", rows}}.dump();
 }
 
+
+// docs/lanes/sash.md: the usual windows of a wood house, offered first when placing an opening (the person adds and
+// takes away their own on the screen). The products and glass rows are the catalog's; the sill is a layout default
+// only (the heads line up at 2000 above the floor, as the usual 16511 腰窓 at 900), changed as any opening's.
+const std::vector<SashCommon>& sashCommonChoices() {
+  static const std::vector<SashCommon> list = [] {
+    struct Row {
+      const char *label, *product, *frame, *grade;
+      double sill;
+    };
+    const Row rows[] = {
+        {"腰窓 引違い 16511", "lixil-thermos2h-sliding-zairai-mado-16511", "ブリッジ枠", "", 900},
+        {"腰窓 引違い 11909", "lixil-thermos2h-sliding-zairai-mado-11909", "ブリッジ枠", "", 1100},
+        {"小窓 引違い 07407", "lixil-thermos2h-sliding-zairai-mado-07407", "ブリッジ枠", "", 1300},
+        {"掃き出し 引違い 16520", "lixil-thermos2h-sliding-zairai-terrace-16520", "ブリッジ枠", "", 0},
+        {"縦すべり出し 03611", "lixil-thermos2h-vertical-casement-zairai-operator-03611", "21年11月発売品", "", 900},
+        {"高窓 FIX 16505", "lixil-thermos2h-fix-zairai-inner_bead-16505", "内押縁タイプ", "", 1500},
+        {"防火 腰窓 引違い 16511", "lixil-fgh-sliding-zairai-mado-16511", "ブリッジ枠", "網入り", 900},
+        {"防火 小窓 引違い 07407", "lixil-fgh-sliding-zairai-mado-07407", "ブリッジ枠", "網入り", 1300},
+        {"防火 掃き出し 引違い 16520", "lixil-fgh-sliding-zairai-terrace-16520", "ブリッジ枠", "網入り", 0},
+        {"防火 縦すべり出し 03611", "lixil-fgh-vertical-casement-zairai-operator-03611", "網入り", "網入り", 900},
+    };
+    std::vector<SashCommon> out;
+    for (const Row& r : rows) {
+      SashCommon c;
+      c.label = r.label;
+      c.choice.product = r.product;
+      c.choice.frame = r.frame;
+      c.choice.glass = 0;
+      c.choice.grade = r.grade;
+      c.sill = r.sill;
+      out.push_back(c);
+    }
+    return out;
+  }();
+  return list;
+}
+
+std::string sashChoiceJson(const SashChoice& c) {
+  nlohmann::json j = {{"product", c.product}, {"frame", c.frame}, {"glass", c.glass}, {"accessory", c.accessory},
+                      {"lattice", c.lattice}, {"size", c.size}};
+  if (!c.grade.empty()) j["grade"] = c.grade;
+  return j.dump();
+}
+
+std::optional<SashChoice> sashChoiceFromJson(const std::string& text) {
+  const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+  if (!j.is_object() || !j.contains("product") || !j.at("product").is_string()) return std::nullopt;
+  SashChoice c;
+  c.product = j.at("product").get<std::string>();
+  c.frame = j.value("frame", std::string());
+  c.glass = j.value("glass", -1);
+  c.grade = j.value("grade", std::string());
+  c.accessory = j.value("accessory", std::string());
+  c.lattice = j.value("lattice", false);
+  c.size = j.value("size", std::string("inner"));
+  return c;
+}
+
+std::string sashCommonJson() {
+  nlohmann::json list = nlohmann::json::array();
+  for (const SashCommon& c : sashCommonChoices()) {
+    const SashResolved r = resolveSash(c.choice);
+    nlohmann::json one = {{"label", c.label}, {"sash", nlohmann::json::parse(sashChoiceJson(c.choice))}, {"sill", c.sill}};
+    if (r.refused.empty()) {
+      one["width"] = r.width;
+      one["height"] = r.height;
+      one["U"] = r.u;
+      one["product_label"] = r.product->label;
+      one["fire_rated"] = r.fire != nullptr;
+      if (r.fire) one["certification"] = r.fire->certification;
+    } else {
+      one["refused"] = r.refused;
+    }
+    list.push_back(one);
+  }
+  return nlohmann::json{{"common", list}}.dump();
+}
+
 }  // namespace sbr::doc

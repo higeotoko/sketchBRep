@@ -2,6 +2,10 @@
 // 寸法 → 防火設備の種類 → 枠 → ガラス → 付属部材), every step narrowing the next. Below, in words, what will go into the
 // opening and where each value comes from (the maker's sheet, the certificate list, the ventilation rule); a glass the
 // certificate does not list cannot be chosen (greyed, the reason on it). Putting it in is one undo step.
+//
+// With no opening (the toolbar's 「サッシ製品」 → カタログから選ぶ...), the same steps choose the product the opening tool
+// places, with its sill. The person's usual products (よく使う製品) are kept for them (QSettings sash/favourites), first
+// the built-in usual ones (doc::sashCommonChoices); a tick in the dialog adds or takes one away.
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -13,11 +17,18 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
 #include <QPushButton>
+#include <QSettings>
 #include <QStandardItemModel>
 #include <QVBoxLayout>
 
+#include <nlohmann/json.hpp>
+
 #include "MainWindow.h"
+#include "Tools.h"
+#include "sbr/Units.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SashCatalog.h"
 
@@ -50,38 +61,143 @@ void pick(QComboBox* box, const QVariant& data) {
       }
   box->setCurrentIndex(at);
 }
+
+// The person's usual products: label, choice (doc::sashChoiceJson) and sill. Not written yet: the built-in ones.
+struct Favourite {
+  QString label;
+  std::string choice;
+  double sill = 0;
+};
+const char* kFavourites = "sash/favourites";
+std::vector<Favourite> favourites() {
+  std::vector<Favourite> out;
+  QSettings settings;
+  if (!settings.contains(QString::fromLatin1(kFavourites))) {
+    for (const auto& c : doc::sashCommonChoices()) out.push_back({q(c.label), doc::sashChoiceJson(c.choice), c.sill});
+    return out;
+  }
+  const auto list = nlohmann::json::parse(settings.value(QString::fromLatin1(kFavourites)).toString().toStdString(), nullptr, false);
+  if (list.is_array())
+    for (const auto& f : list)
+      if (f.is_object() && f.contains("sash") && f.at("sash").is_object())
+        if (const auto c = doc::sashChoiceFromJson(f.at("sash").dump()))
+          out.push_back({q(f.value("label", std::string())), doc::sashChoiceJson(*c), f.value("sill", 0.0)});
+  return out;
+}
+void saveFavourites(const std::vector<Favourite>& list) {
+  nlohmann::json out = nlohmann::json::array();
+  for (const auto& f : list)
+    out.push_back({{"label", f.label.toStdString()}, {"sash", nlohmann::json::parse(f.choice)}, {"sill", f.sill}});
+  QSettings().setValue(QString::fromLatin1(kFavourites), QString::fromStdString(out.dump()));
+}
 }  // namespace
 
-void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
-  if (index < 1) return;
-  const auto list = modeler_.openings(host);
-  if (!list) {
-    reportError(q(list.error()));
+void MainWindow::useSashForOpenings(const std::string& choice, const QString& label, double sill) {
+  const auto c = doc::sashChoiceFromJson(choice);
+  const doc::SashResolved r = c ? doc::resolveSash(*c) : doc::SashResolved{};
+  if (!c || !r.refused.empty() || !r.product) {
+    reportError(tr("この製品は置けません：%1").arg(q(r.refused)));
     return;
   }
-  const auto opening = std::find_if(list->begin(), list->end(), [&](const auto& o) { return static_cast<int>(o.index) == index; });
-  if (opening == list->end()) return;
+  OpeningTool::Settings s = openingTool_->settings();
+  s.width = r.width;
+  s.height = r.height;
+  s.sill = sill;
+  s.fitting = r.product->fitting;
+  s.sash = doc::sashChoiceJson(*c);
+  s.sashLabel = (label.isEmpty() ? q(r.product->label) : label).toStdString();
+  openingTool_->setSettings(s);
+  activateTool(ToolId::Opening);
+  setStatus(tr("%1：壁をクリックすると、この製品で開口をあけます").arg(openingTool_->settingsText()));
+}
+
+void MainWindow::fillSashMenu(QMenu* menu) {
+  menu->clear();
+  const std::string now = openingTool_->settings().sash;
+  const auto list = favourites();
+  const auto add = [&](bool fire) {
+    for (const auto& f : list) {
+      const auto c = doc::sashChoiceFromJson(f.choice);
+      if (!c) continue;
+      const doc::SashResolved r = doc::resolveSash(*c);
+      if (!r.refused.empty() || (r.fire != nullptr) != fire) continue;
+      QAction* a = menu->addAction(tr("%1　幅 %2 × 高さ %3・腰 %4・U %5")
+                                       .arg(f.label, mm(r.width), mm(r.height), mm(f.sill), num(r.u)));
+      a->setCheckable(true);
+      a->setChecked(f.choice == now);
+      a->setToolTip(q(r.product->label));
+      a->setData(f.label);
+      connect(a, &QAction::triggered, this, [this, f] { useSashForOpenings(f.choice, f.label, f.sill); });
+    }
+  };
+  menu->setToolTipsVisible(true);
+  menu->addSection(tr("よく使う製品"));
+  add(false);
+  menu->addSection(tr("防火設備（防火・準防火地域で延焼のおそれのある部分）"));
+  add(true);
+  menu->addSeparator();
+  QAction* pickOne = menu->addAction(tr("カタログから選ぶ..."), this, [this] { showSashDialog({}, 0); });
+  pickOne->setObjectName(QStringLiteral("sashMenuCatalog"));
+  if (!now.empty()) {
+    menu->addAction(tr("製品をやめる（大きさだけの開口に）"), this, [this] {
+      OpeningTool::Settings s = openingTool_->settings();
+      s.sash.clear();
+      s.sashLabel.clear();
+      openingTool_->setSettings(s);
+      setStatus(tr("製品をやめました：%1").arg(openingTool_->settingsText()));
+    });
+  }
+  if (QSettings().contains(QString::fromLatin1(kFavourites)))
+    menu->addAction(tr("よく使う製品を初めの形に戻す"), this, [] { QSettings().remove(QString::fromLatin1(kFavourites)); });
+  if (list.empty()) {
+    auto* none = new QAction(tr("（よく使う製品はありません：カタログから選んで「よく使う製品に入れる」）"), menu);
+    none->setEnabled(false);
+    menu->insertAction(pickOne, none);
+  }
+}
+
+void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
+  const bool placing = host.empty();  // the product the opening tool places
+  const OpeningTool::Settings tool = openingTool_->settings();
+  double openingWidth = tool.width, openingHeight = tool.height, openingSill = tool.sill;
+  std::optional<doc::SashChoice> current;
+  if (placing) {
+    if (!tool.sash.empty()) current = doc::sashChoiceFromJson(tool.sash);
+  } else {
+    if (index < 1) return;
+    const auto list = modeler_.openings(host);
+    if (!list) {
+      reportError(q(list.error()));
+      return;
+    }
+    const auto opening = std::find_if(list->begin(), list->end(), [&](const auto& o) { return static_cast<int>(o.index) == index; });
+    if (opening == list->end()) return;
+    openingWidth = opening->width;
+    openingHeight = opening->height;
+    openingSill = opening->sill;
+    for (const auto& s : doc::openingSashes(modeler_.document(), host))
+      if (static_cast<int>(s.index) == index && !s.stale) current = s.choice;
+  }
   const auto& catalog = doc::sashCatalog();
   if (catalog.empty()) {
     reportError(tr("サッシのカタログが組み込まれていません"));
     return;
   }
-  std::optional<doc::SashChoice> current;
-  for (const auto& s : doc::openingSashes(modeler_.document(), host))
-    if (static_cast<int>(s.index) == index && !s.stale) current = s.choice;
 
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("sashDialog"));
-  dialog.setWindowTitle(tr("サッシを選ぶ（開口 %1）").arg(index));
+  dialog.setWindowTitle(placing ? tr("置くサッシを選ぶ") : tr("サッシを選ぶ（開口 %1）").arg(index));
   dialog.resize(820, 660);
   auto* layout = new QVBoxLayout(&dialog);
   auto* head = new QLabel(tr("カタログ：%1 の木造用サッシ（%2 %3）。値はメーカーのカタログ・性能の資料（RWG）・防火設備の大臣認定の一覧から。"
-                             "上から順に選ぶと、下の欄の物が開口にまとめて入ります（Ctrl+Z 1 回で戻せます）。")
-                              .arg(q(catalog.front().maker), q(catalog.front().library), q(catalog.front().libraryCommit)));
+                             "上から順に選ぶと、下の欄の物が開口にまとめて入ります（Ctrl+Z 1 回で戻せます）。%4")
+                              .arg(q(catalog.front().maker), q(catalog.front().library), q(catalog.front().libraryCommit),
+                                   placing ? tr("選んだ後、壁をクリックすると製品の大きさで開口をあけます。") : QString()));
   head->setObjectName(QStringLiteral("sashSource"));
   head->setWordWrap(true);
   layout->addWidget(head);
-  auto* now = new QLabel(tr("今の開口：幅 %1 × 高さ %2 mm").arg(mm(opening->width), mm(opening->height)));
+  auto* now = new QLabel(placing ? tr("今の開口ツール：幅 %1 × 高さ %2 mm（これに近い寸法から）").arg(mm(openingWidth), mm(openingHeight))
+                                 : tr("今の開口：幅 %1 × 高さ %2 mm").arg(mm(openingWidth), mm(openingHeight)));
   layout->addWidget(now);
 
   auto* form = new QFormLayout;
@@ -114,6 +230,16 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
   form->addRow(tr("7 付属部材（U の列）"), accessory);
   form->addRow(QString(), lattice);
   form->addRow(tr("開口の大きさ"), basis);
+  QLineEdit* sill = nullptr;
+  if (placing) {
+    sill = new QLineEdit(QString::fromStdString(units::formatLength(tool.sill, 0)), &dialog);
+    sill->setObjectName(QStringLiteral("sashSill"));
+    sill->setToolTip(tr("壁の下端から開口の下端まで（腰窓はふつう 900、掃き出しは 0）"));
+    form->addRow(tr("腰高"), sill);
+  }
+  auto* favourite = new QCheckBox(tr("よく使う製品に入れる（ツールバーの「サッシ製品」に出ます）"), &dialog);
+  favourite->setObjectName(QStringLiteral("sashFavourite"));
+  form->addRow(QString(), favourite);
 
   auto* result = new QLabel(&dialog);
   result->setObjectName(QStringLiteral("sashResult"));
@@ -123,11 +249,12 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
   result->setAlignment(Qt::AlignTop | Qt::AlignLeft);
   layout->addWidget(result, 1);
   auto* buttons = new QDialogButtonBox(&dialog);
-  auto* apply = buttons->addButton(tr("開口に入れる"), QDialogButtonBox::AcceptRole);
+  auto* apply = buttons->addButton(placing ? tr("この製品で置く") : tr("開口に入れる"), QDialogButtonBox::AcceptRole);
   apply->setObjectName(QStringLiteral("sashApply"));
   auto* clear = buttons->addButton(tr("製品の記録を外す"), QDialogButtonBox::ResetRole);
   clear->setObjectName(QStringLiteral("sashClear"));
   clear->setEnabled(current.has_value());
+  clear->setVisible(!placing);
   clear->setToolTip(tr("カタログの製品の記録だけを外します（入った値はそのまま、手で入れた値として残ります）"));
   buttons->addButton(QDialogButtonBox::Close);
   layout->addWidget(buttons);
@@ -190,6 +317,10 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
         lines << tr("<span style='color:#666'>メーカー資料の注意：%1</span>").arg(q(n).toHtmlEscaped());
     result->setText(lines.join(QStringLiteral("<br>")));
     apply->setEnabled(true);
+    const std::string chosen = doc::sashChoiceJson(choice());
+    const auto list = favourites();
+    const QSignalBlocker block(favourite);
+    favourite->setChecked(std::any_of(list.begin(), list.end(), [&](const auto& f) { return f.choice == chosen; }));
   };
 
   const auto fillAccessory = [&] {
@@ -267,7 +398,7 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
                           .arg(q(p.use), q(p.nominal), mm(p.W), mm(p.H), mm(p.w), mm(p.h),
                                p.panels > 0 ? tr("・%1枚").arg(p.panels) : QString()),
                       q(p.id));
-        const double d = std::hypot(p.w - opening->width, p.h - opening->height);
+        const double d = std::hypot(p.w - openingWidth, p.h - openingHeight);
         if (d < best) best = d, nearest = size->count() - 1;
       }
     if (current && size->findData(q(current->product)) >= 0) size->setCurrentIndex(size->findData(q(current->product)));
@@ -327,7 +458,37 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
   filling = false;
   showResult();
 
+  // The tick adds the choice to the person's usual products or takes it away (kept when the dialog closes with it).
+  const auto keepFavourite = [&](double sillValue) -> QString {
+    const std::string chosen = doc::sashChoiceJson(choice());
+    auto list = favourites();
+    const auto at = std::find_if(list.begin(), list.end(), [&](const auto& f) { return f.choice == chosen; });
+    const auto* p = productOf();
+    if (favourite->isChecked() && at == list.end() && p) {
+      list.push_back({q(p->label), chosen, sillValue});
+      saveFavourites(list);
+      return q(p->label);
+    }
+    if (!favourite->isChecked() && at != list.end()) {
+      list.erase(at);
+      saveFavourites(list);
+      return {};
+    }
+    return at != list.end() ? at->label : QString();
+  };
   connect(apply, &QPushButton::clicked, &dialog, [&] {
+    if (placing) {
+      const auto s = units::parseLength(sill->text().toStdString());
+      if (!s || *s < 0) {
+        reportError(tr("腰高は 0 以上の長さで入力してください"));
+        return;
+      }
+      const QString label = keepFavourite(*s);
+      useSashForOpenings(doc::sashChoiceJson(choice()), label, *s);
+      dialog.accept();
+      return;
+    }
+    keepFavourite(openingSill);
     if (report(doc::applySash(modeler_, host, static_cast<std::size_t>(index), choice()))) {
       setStatus(tr("開口 %1 に %2 を入れました（Ctrl+Z で戻せます）").arg(index).arg(size->currentText().left(size->currentText().indexOf(QStringLiteral("　")))));
       refreshPanels();

@@ -123,4 +123,18 @@ std::vector<OpeningSash> openingSashes(const Document& document, const ObjectId&
 std::string sashCatalogJson(const std::string& family = {}, const std::string& product = {}, bool all = false);
 std::string openingSashesJson(const Document& document, const ObjectId& host);
 
+// A choice as kept (JSON: product, frame, glass, grade, accessory, lattice, size) and read back.
+std::string sashChoiceJson(const SashChoice& choice);
+std::optional<SashChoice> sashChoiceFromJson(const std::string& text);
+
+// The usual windows of a wood house, offered first when placing an opening: the choice made whole (frame, glass row,
+// grade) and a sill (a layout default: heads at 2000). sashCommonJson: them with the size and U they give.
+struct SashCommon {
+  std::string label;
+  SashChoice choice;
+  double sill = 0;
+};
+const std::vector<SashCommon>& sashCommonChoices();
+std::string sashCommonJson();
+
 }  // namespace sbr::doc
