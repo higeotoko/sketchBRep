@@ -354,7 +354,7 @@
    "sill": 0,
    "sash": {
     "frame": "ブリッジ枠",
-    "glass": 0,
+    "glass": 1,
     "grade": "網入り",
     "product": "lixil-fgh-sliding-zairai-terrace-16520"
    }
@@ -377,7 +377,7 @@
    "sill": 0,
    "sash": {
     "frame": "ブリッジ枠",
-    "glass": 0,
+    "glass": 1,
     "grade": "網入り",
     "product": "lixil-fgh-sliding-zairai-terrace-16520"
    }

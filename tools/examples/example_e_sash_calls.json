@@ -1,0 +1,138 @@
+[
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "ui_click",
+  "args": {
+   "window": "作業の復旧",
+   "widget": "#4"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "open",
+  "args": {
+   "path": "{example_e}"
+  }
+ },
+ {
+  "tool": "set_opening_sash",
+  "args": {
+   "host": "c4960dd5-09c1-463d-b7c2-841906077170",
+   "index": 1,
+   "product": "lixil-fgh-sliding-zairai-mado-16511",
+   "frame": "ブリッジ枠",
+   "glass": 0,
+   "grade": "網入り"
+  },
+  "note": "AW2：準防火地域の外壁の窓を防火戸FG-H（docs/lanes/sash.md）"
+ },
+ {
+  "tool": "set_opening_sash",
+  "args": {
+   "host": "5e18bd87-5f26-4ed4-af68-810a0171c71e",
+   "index": 1,
+   "product": "lixil-fgh-sliding-zairai-mado-16511",
+   "frame": "ブリッジ枠",
+   "glass": 0,
+   "grade": "網入り"
+  },
+  "note": "AW2：準防火地域の外壁の窓を防火戸FG-H（docs/lanes/sash.md）"
+ },
+ {
+  "tool": "set_opening_sash",
+  "args": {
+   "host": "b114b157-989a-4598-b899-7d1146a72fa9",
+   "index": 1,
+   "product": "lixil-fgh-sliding-zairai-mado-16511",
+   "frame": "ブリッジ枠",
+   "glass": 0,
+   "grade": "網入り"
+  },
+  "note": "AW2：準防火地域の外壁の窓を防火戸FG-H（docs/lanes/sash.md）"
+ },
+ {
+  "tool": "set_opening_sash",
+  "args": {
+   "host": "b114b157-989a-4598-b899-7d1146a72fa9",
+   "index": 2,
+   "product": "lixil-fgh-sliding-zairai-mado-16511",
+   "frame": "ブリッジ枠",
+   "glass": 0,
+   "grade": "網入り"
+  },
+  "note": "AW2：準防火地域の外壁の窓を防火戸FG-H（docs/lanes/sash.md）"
+ },
+ {
+  "tool": "set_opening_sash",
+  "args": {
+   "host": "a1acc722-8524-401b-abc4-7570bce083f6",
+   "index": 2,
+   "product": "lixil-fgh-sliding-zairai-mado-07809",
+   "frame": "ブリッジ枠",
+   "glass": 0,
+   "grade": "網入り"
+  },
+  "note": "AW1：準防火地域の外壁の窓を防火戸FG-H（docs/lanes/sash.md）"
+ },
+ {
+  "tool": "set_opening_sash",
+  "args": {
+   "host": "2083ca74-ecb2-4653-8b65-50e82d153866",
+   "index": 1,
+   "product": "lixil-fgh-sliding-zairai-terrace-16520",
+   "frame": "ブリッジ枠",
+   "glass": 1,
+   "grade": "網入り"
+  },
+  "note": "AD2：準防火地域の外壁の窓を防火戸FG-H（docs/lanes/sash.md）"
+ },
+ {
+  "tool": "set_opening_sash",
+  "args": {
+   "host": "2083ca74-ecb2-4653-8b65-50e82d153866",
+   "index": 2,
+   "product": "lixil-fgh-sliding-zairai-terrace-16520",
+   "frame": "ブリッジ枠",
+   "glass": 1,
+   "grade": "網入り"
+  },
+  "note": "AD2：準防火地域の外壁の窓を防火戸FG-H（docs/lanes/sash.md）"
+ },
+ {
+  "tool": "set_opening_sash",
+  "args": {
+   "host": "050a7a4c-c62f-41f1-ab5c-7d1ba257fa4a",
+   "index": 1,
+   "product": "lixil-fgh-shutter-sliding-zairai-mado-25613",
+   "frame": "ブリッジ枠",
+   "glass": 0,
+   "grade": "シャッター"
+  },
+  "note": "AW3：準防火地域の外壁の窓を防火戸FG-H（docs/lanes/sash.md）"
+ },
+ {
+  "tool": "set_opening_sash",
+  "args": {
+   "host": "050a7a4c-c62f-41f1-ab5c-7d1ba257fa4a",
+   "index": 2,
+   "product": "lixil-fgh-shutter-sliding-zairai-terrace-25620",
+   "frame": "ブリッジ枠",
+   "glass": 0,
+   "grade": "シャッター"
+  },
+  "note": "AD3：準防火地域の外壁の窓を防火戸FG-H（docs/lanes/sash.md）"
+ },
+ {
+  "tool": "save",
+  "args": {
+   "path": "{example_e}"
+  }
+ }
+]

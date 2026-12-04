@@ -68,8 +68,11 @@ struct SashFamily {
   std::vector<SashProduct> products;
 };
 
-// Every family, built into the program from assets/sash (in the order of their names).
+// Every family, read from the catalog folder (in the order of their names): SBR_SASH_DIR, else the program's folder's
+// sash\ (the distribution), else the source tree's assets/sash. Empty when none has the catalog (the screens say so).
 const std::vector<SashFamily>& sashCatalog();
+// The folder read (empty: none).
+std::string sashCatalogFolder();
 const SashProduct* sashProduct(const std::string& id, const SashFamily** family = nullptr);
 
 // What the person chooses for one product.

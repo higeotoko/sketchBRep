@@ -39,7 +39,12 @@ void clickAt(QWidget* w, const QPoint& pos) {
 class SashGui : public QObject {
   Q_OBJECT
  private slots:
-  void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+  void initTestCase() {
+    QStandardPaths::setTestModeEnabled(true);
+    // On Windows, settings without an organisation name are neither read nor written (the app sets it in main): the
+    // usual products (sash/favourites) are kept under the tests' own name.
+    QCoreApplication::setOrganizationName(QStringLiteral("SketchBRepTests"));
+  }
   void chooseAProductForAnOpening() {
     app::MainWindow w;
     w.show();
@@ -176,6 +181,7 @@ class SashGui : public QObject {
     QAction* catalog = menu->findChild<QAction*>(QStringLiteral("sashMenuCatalog"));
     QVERIFY(catalog);
     QString title;
+    bool ticked = false;
     QTimer::singleShot(0, &w, [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
@@ -192,18 +198,25 @@ class SashGui : public QObject {
       sizes->setCurrentIndex(sizes->findData(QStringLiteral("lixil-thermos2h-vertical-casement-zairai-cam_latch-03613")));
       sill->setText(QStringLiteral("700"));
       favourite->setChecked(true);
+      ticked = favourite->isChecked();
       apply->click();
     });
     catalog->trigger();
     QTRY_VERIFY(!QApplication::activeModalWidget());
     QCOMPARE(title, QStringLiteral("置くサッシを選ぶ"));
+    QVERIFY(ticked);
+    QVERIFY(QSettings().contains(QStringLiteral("sash/favourites")));
     QCOMPARE(w.openingTool().settings().width, 365.0);
     QCOMPARE(w.openingTool().settings().sill, 700.0);
     emit menu->aboutToShow();
     bool added = false;
-    for (QAction* a : menu->actions())
+    QStringList now;
+    for (QAction* a : menu->actions()) {
+      now << a->text() + (a->isChecked() ? QStringLiteral("✓") : QString());
       if (a->text().contains(QStringLiteral("縦すべり出し窓 カムラッチ 03613")) && a->isChecked()) added = true;
-    QVERIFY(added);
+    }
+    QVERIFY2(added, qPrintable(now.join(QStringLiteral(" / ")) + QStringLiteral(" | ") +
+                               QString::fromStdString(w.openingTool().settings().sash)));
     // A size typed by the person lets the product go.
     w.openingTool().applyMeasurement(QStringLiteral("900,900"));
     QVERIFY(w.openingTool().settings().sash.empty());

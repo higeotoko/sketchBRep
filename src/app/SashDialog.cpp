@@ -131,6 +131,10 @@ void MainWindow::fillSashMenu(QMenu* menu) {
     }
   };
   menu->setToolTipsVisible(true);
+  if (doc::sashCatalog().empty()) {  // docs/lanes/sash.md: the catalog is a data folder, which may be left out
+    menu->addAction(tr("（サッシのカタログがありません：SketchBRep.exe と同じフォルダの sash フォルダに置きます）"))->setEnabled(false);
+    return;
+  }
   menu->addSection(tr("よく使う製品"));
   add(false);
   menu->addSection(tr("防火設備（防火・準防火地域で延焼のおそれのある部分）"));
@@ -180,7 +184,7 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
   }
   const auto& catalog = doc::sashCatalog();
   if (catalog.empty()) {
-    reportError(tr("サッシのカタログが組み込まれていません"));
+    reportError(tr("サッシのカタログが見つかりません（SketchBRep.exe と同じフォルダの sash フォルダに置きます。配布の ZIP には入っています）"));
     return;
   }
 

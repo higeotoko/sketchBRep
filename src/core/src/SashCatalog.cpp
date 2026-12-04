@@ -3,7 +3,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <limits>
+#include <sstream>
 #include <regex>
 #include <set>
 
@@ -12,14 +16,16 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 
-namespace sbr::embedded {
-// docs/lanes/sash.md: every assets/sash/*.json, listed by src/core/CMakeLists.txt (SashFiles.cpp).
-struct SashFile {
-  const char* const* parts;
-  const unsigned* count;
-};
-const std::vector<SashFile>& sashFiles();
-}  // namespace sbr::embedded
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 
 namespace sbr::doc {
 namespace {
@@ -183,19 +189,64 @@ std::string SashGlass::text() const {
   return out;
 }
 
-const std::vector<SashFamily>& sashCatalog() {
-  static const std::vector<SashFamily> all = [] {
-    std::vector<SashFamily> out;
-    for (const auto& f : embedded::sashFiles()) {
-      std::string text;
-      for (unsigned i = 0; i < *f.count; ++i) text += f.parts[i];
-      const json j = json::parse(text, nullptr, false);
-      if (j.is_object()) out.push_back(parseFamily(j));
+namespace {
+namespace fs = std::filesystem;
+// docs/lanes/sash.md (owner 2026-12-04: 人に配る時に外せるよう、カタログを実行ファイルと別のデータファイルに): the
+// catalog is read from a folder, the first that has *.json of: SBR_SASH_DIR, the program's own folder's sash\ (the
+// distribution ZIP), the source tree's assets/sash (a developer build, the tests).
+std::vector<fs::path> sashFolders() {
+  std::vector<fs::path> out;
+  if (const char* env = std::getenv("SBR_SASH_DIR"); env && *env) out.push_back(fs::u8path(env));
+#ifdef _WIN32
+  std::wstring exe(32768, L'\0');
+  const DWORD n = GetModuleFileNameW(nullptr, exe.data(), static_cast<DWORD>(exe.size()));
+  if (n > 0 && n < exe.size()) {
+    exe.resize(n);
+    out.push_back(fs::path(exe).parent_path() / "sash");
+  }
+#else
+  std::error_code ec;
+  const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
+  if (!ec) out.push_back(exe.parent_path() / "sash");
+#endif
+#ifdef SBR_SASH_SOURCE_DIR
+  out.push_back(fs::u8path(SBR_SASH_SOURCE_DIR));
+#endif
+  return out;
+}
+struct Loaded {
+  std::vector<SashFamily> families;
+  std::string folder;
+};
+const Loaded& loaded() {
+  static const Loaded all = [] {
+    Loaded out;
+    for (const fs::path& folder : sashFolders()) {
+      std::error_code ec;
+      if (!fs::is_directory(folder, ec)) continue;
+      std::vector<fs::path> files;
+      for (const auto& e : fs::directory_iterator(folder, ec))
+        if (e.is_regular_file() && e.path().extension() == ".json") files.push_back(e.path());
+      if (files.empty()) continue;
+      std::sort(files.begin(), files.end());
+      for (const fs::path& f : files) {
+        std::ifstream in(f, std::ios::binary);
+        std::stringstream text;
+        text << in.rdbuf();
+        const json j = json::parse(text.str(), nullptr, false);
+        if (j.is_object() && j.contains("family")) out.families.push_back(parseFamily(j));
+      }
+      out.folder = folder.u8string();
+      break;
     }
     return out;
   }();
   return all;
 }
+}  // namespace
+
+const std::vector<SashFamily>& sashCatalog() { return loaded().families; }
+std::string sashCatalogFolder() { return loaded().folder; }
 
 const SashProduct* sashProduct(const std::string& id, const SashFamily** family) {
   for (const SashFamily& f : sashCatalog())
@@ -587,7 +638,7 @@ std::string openingSashesJson(const Document& document, const ObjectId& host) {
 
 
 // docs/lanes/sash.md: the usual windows of a wood house, offered first when placing an opening (the person adds and
-// takes away their own on the screen). The products and glass rows are the catalog's; the sill is a layout default
+// takes away their own on the screen). The products and glass rows (the first the certificate takes) are the catalog's; the sill is a layout default
 // only (the heads line up at 2000 above the floor, as the usual 16511 腰窓 at 900), changed as any opening's.
 const std::vector<SashCommon>& sashCommonChoices() {
   static const std::vector<SashCommon> list = [] {
@@ -613,9 +664,12 @@ const std::vector<SashCommon>& sashCommonChoices() {
       c.label = r.label;
       c.choice.product = r.product;
       c.choice.frame = r.frame;
-      c.choice.glass = 0;
       c.choice.grade = r.grade;
       c.sill = r.sill;
+      // The first glass row the product's certificate takes (the 16520 terrace's EB-2719-1 wants a 4 or 5 mm inner pane).
+      for (c.choice.glass = 0; c.choice.glass < 40; ++c.choice.glass)
+        if (resolveSash(c.choice).refused.empty()) break;
+      if (c.choice.glass >= 40) c.choice.glass = 0;  // refused: sash_catalog common says why
       out.push_back(c);
     }
     return out;

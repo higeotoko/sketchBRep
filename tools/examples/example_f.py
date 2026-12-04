@@ -184,11 +184,16 @@ SASH_SIZES = {(1650, 2000): "terrace-16520", (1650, 1100): "mado-16511", (1650, 
 SASH_CHOICE = {"frame": "ブリッジ枠", "glass": 0, "grade": "網入り"}  # 準防火地域：防火戸FG-H、網入りの認定（EB-2718-1 など）
 
 
+# ガラスの行：認定に合う最初の行（16520 の網入りの認定 EB-2719-1 は室内側 4・5 mm なので 2 行目の 網6.8+11+4）。
+SASH_GLASS = {"terrace-16520": 1}
+
+
 def sash_for(host, w, h, fit):
     """外壁の引違い（窓・掃き出し）なら、カタログの製品の選び方。それ以外は None。"""
     if fit is not SLIDE or host not in SASH_HOSTS:
         return None
-    return dict(SASH_CHOICE, product=SASH_PRODUCT + SASH_SIZES[(w, h)])
+    size = SASH_SIZES[(w, h)]
+    return dict(SASH_CHOICE, product=SASH_PRODUCT + size, glass=SASH_GLASS.get(size, SASH_CHOICE["glass"]))
 
 
 def opening_indices(product: bool) -> dict:
