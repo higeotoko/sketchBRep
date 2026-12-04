@@ -59,7 +59,7 @@ AI（MCP）で同じ事：
 
 **Windows 実機確認（人の操作）**：していない。
 
-**CI**：（push の後に書く）
+**CI**：run 47242509588（`lane/sash`、af5530d の push）：linux **success**（ctest 1296 本中 1296 成功。`gui_sash` を含む）。windows は skipped（いつもどおり）。
 
 ## 5. オーナーに聞く事
 
