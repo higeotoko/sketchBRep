@@ -363,7 +363,9 @@ std::vector<EarthFloorOnPlan> earthFloorsOnPlan(const doc::Document& document, c
   std::vector<EarthFloorOnPlan> out;
   const double z = spec.frame.Location().Z();
   for (doc::EarthFloorShape& s : doc::earthFloorsIn(document)) {
-    if (!document.isVisible(s.room) || s.floorZ > z + 1.0 || s.floorZ < z - 2500.0) continue;
+    // (the 基礎・土台伏図 is cut under the floor: the storey over it)
+    const bool under = spec.framingPreset == "foundation" && s.floorZ > z && s.floorZ < z + 2500.0;
+    if (!document.isVisible(s.room) || (!under && (s.floorZ > z + 1.0 || s.floorZ < z - 2500.0))) continue;
     EarthFloorOnPlan e;
     double u = 0, v = 0;
     for (const gp_Pnt& p : s.outline) {
@@ -3306,17 +3308,21 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       view.levels.push_back(m);
     }
   }
+  // docs/334: the room tags' line blocks and the devices drawn, so a tag can step off a device.
+  struct TagBlock {
+    std::size_t first, count;
+    doc::ObjectId room;  // docs/354
+    gp_Pnt2d at;         // the room's marker
+  };
+  std::vector<TagBlock> tagBlocks;
+  // Lane doma: the placing of the room tags (docs/354), once where it always was and once more after the marks drawn
+  // later (the bracing marks beside the walls): a tag stepped aside (off an earth floor's step, say) is not left on one.
+  std::function<void()> placeRoomTags;
+  bool roomTagsPlaced = false;
   if (spec.annotations) {
     std::optional<std::map<doc::ObjectId, std::string>> roomTags;
     std::map<doc::ObjectId, std::vector<std::string>> roomLines;  // docs/298
     std::map<doc::ObjectId, std::vector<gp_Pnt2d>> roomOutlines;
-    // docs/334: the room tags' line blocks and the devices drawn, so a tag can step off a device.
-    struct TagBlock {
-      std::size_t first, count;
-      doc::ObjectId room;  // docs/354
-      gp_Pnt2d at;         // the room's marker
-    };
-    std::vector<TagBlock> tagBlocks;
     std::vector<gp_Pnt2d> devicePoints;
     std::vector<doc::RoomCeiling> roomCeilingList;
     bool roomCeilingsRead = false;
@@ -3485,7 +3491,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     // devices): where it is when that is so; else the nearest place in the room that is; else, when the room has
     // no such place (a hall over its stair, a WC), its lines as one ("ホール・階段 (3.31 m²) (CH2400)") placed on the
     // sheet where it is clear, with a leader back to the room's marker. Nothing of it is left out.
-    if (!tagBlocks.empty()) {
+    placeRoomTags = [&view, &spec, &proj, &document, &tagBlocks, &roomTagsPlaced]() {
+      if (tagBlocks.empty()) return;
       const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
       std::map<doc::ObjectId, std::vector<gp_Pnt2d>> inside;
       for (const doc::RoomInfo& room : doc::Modeler::roomsIn(document)) {
@@ -3493,11 +3500,14 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         auto& outline = inside[room.id];
         for (const gp_Pnt& corner : room.inner) outline.push_back(proj.uv(corner));
       }
-      for (const auto& [id, outline] : inside)
-        if (outline.size() >= 3) view.roomAreas.push_back(outline);  // docs/366
+      if (!roomTagsPlaced)
+        for (const auto& [id, outline] : inside)
+          if (outline.size() >= 3) view.roomAreas.push_back(outline);  // docs/366
+      roomTagsPlaced = true;
       for (const TagBlock& b : tagBlocks) {
         const auto outline = inside.find(b.room);
         if (outline == inside.end() || outline->second.size() < 3) continue;
+        if (view.items[b.first].text.empty()) continue;  // written on the sheet with a leader already
         std::vector<Item> others;
         others.reserve(view.items.size());
         for (std::size_t k = 0; k < view.items.size(); ++k)
@@ -3530,7 +3540,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         }
         view.bracingMarks.push_back({b.at, one, 2.5, false, true});
       }
-    }
+    };
+    placeRoomTags();
   }
   // docs/247: each range's words where no line runs through them and no other words lie: tried along
   // the top of the range first (the cross's diagonals are near the corners there), then lower; the
@@ -3848,6 +3859,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         view.symbols.insert("brace");
       }
     }
+    if (placeRoomTags) placeRoomTags();  // lane doma: off the bracing marks too
   }
   if (spec.memberLabels) {
     const auto quantities = construction::takeOff(
