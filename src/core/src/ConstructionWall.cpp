@@ -189,6 +189,17 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
         if (f.contains("lean_to_cm_m2") && f.at("lean_to_cm_m2").get<double>() > 0) {
           leanLw = f.at("lean_to_cm_m2").get<double>();
           leanBasis = "下屋：平屋としての値（入力の値 lean_to_cm_m2、審査マニュアル p.99 図3-18）";
+          // docs/lanes/smallfix4.md (A1-9): the sum from the model still shown beside it (stage 7's 下屋の重さ row says
+          // the value given is used); only where the upper floor does not cover this one.
+          if (upper && upperPlan) {
+            const bool covered = (*upperPlan)[0] <= x0 + 1 && (*upperPlan)[1] >= x1 - 1 && (*upperPlan)[2] <= y0 + 1 &&
+                                 (*upperPlan)[3] >= y1 - 1;
+            double area = 0;
+            if (f.contains("lean_to_area_m2") && f.at("lean_to_area_m2").is_number()) area = f.at("lean_to_area_m2").get<double>();
+            else if (f.contains("area_m2") && upper->contains("area_m2") && f.at("area_m2").is_number() && upper->at("area_m2").is_number())
+              area = f.at("area_m2").get<double>() - upper->at("area_m2").get<double>();
+            if (!covered) row["lean_to_load"] = json::parse(doc::leanToLoad(d, upperPlan, area));
+          }
         } else if (upper) {
           const json table = in.value("table_snapshot", json());
           const json eq = table.is_object() ? table.value("earthquake", json()) : json();

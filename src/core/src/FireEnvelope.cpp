@@ -800,4 +800,84 @@ PermitCheck fireLayerCheck(const Document& document) {
   return {item, review.state, details, ids, review.state == "要確認"};
 }
 
+draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy& study) {
+  draw::Table table = fireSpreadTable(study);
+  const std::vector<PermitCheck> checks = fireEnvelopeChecks(document);
+  const auto stateOf = [&](const std::string& item) -> const PermitCheck* {
+    for (const PermitCheck& c : checks)
+      if (c.item == item) return &c;
+    return nullptr;
+  };
+  const PermitCheck* wallRow = stateOf("外壁の防火（延焼のおそれのある部分）");
+  const PermitCheck* eaveRow = stateOf("軒裏の防火（延焼のおそれのある部分）");
+  const auto compared = [](const PermitCheck* c) { return c && c->state != "対象外"; };
+  const FireSpreadWalls spread = fireSpreadWalls(document);
+  if (!spread.configured || spread.walls.empty() || (!compared(wallRow) && !compared(eaveRow))) return table;
+  const FireEnvelope e = fireEnvelopeOf(document);
+  // The cells short, so the table stays one sheet wide (the openings' 確認事項 is the widest column): what the choice
+  // is (防火構造 / 準防火構造 / 認定 and its number) in 仕様・品番, the notice's item in 確認事項; the option's words once in
+  // the notes under it.
+  const auto spec = [](const std::string& code, const std::string& cert) {
+    const FireSpecOption* o = fireSpecOption(code);
+    if (!o) return std::string("未入力");
+    if (o->certified) return "大臣認定 " + cert;
+    return std::string(o->level == "fire" ? "防火構造" : o->level == "quasi" ? "準防火構造" : o->level == "shielded" ? "小屋裏と遮る" : "告示の仕様");
+  };
+  // What to look at, short (the whole of it is stage 10's row).
+  const auto what = [](const PermitCheck& c, const std::string& code) {
+    const FireSpecOption* o = fireSpecOption(code);
+    if (c.state == "規定外")
+      return std::string(c.details.find("防火構造が要ります") != std::string::npos ? "防火構造が要る（準防火構造では足りない）"
+                                                                                : "準防火構造以上が要る");
+    if (!o) return std::string("構造の仕様（防火）で選ぶ");
+    if (c.state == "未評価") return std::string("令第136条の2 の号の性能（ここでは照らしていない）");
+    if (o->level == "shielded") return std::string("告示1359号 第2 の除外（軒裏の防火被覆なし）");
+    return o->certified ? std::string("認定書で照合") : o->basis;
+  };
+  std::vector<std::vector<std::string>> rows;
+  // One row per storey (the walls in it counted, the nearest distance): the openings' rows stay on the same sheet; the
+  // walls themselves are selected from stage 10's 外壁 row.
+  if (compared(wallRow)) {
+    std::vector<std::string> levels;
+    for (const FireSpreadWall& w : spread.walls)
+      if (std::find(levels.begin(), levels.end(), w.level) == levels.end()) levels.push_back(w.level);
+    for (const std::string& level : levels) {
+      int count = 0, metres = 0;
+      double nearest = std::numeric_limits<double>::max();
+      std::string name;
+      for (const FireSpreadWall& w : spread.walls)
+        if (w.level == level) {
+          ++count;
+          metres = w.metres;
+          if (w.distance < nearest) {
+            nearest = w.distance;
+            const Object* o = document.find(w.wall);
+            name = o ? o->name : w.wall;
+          }
+        }
+      char distance[32];
+      std::snprintf(distance, sizeof distance, "%.3f", nearest / 1000);
+      rows.push_back({"外壁", level, count == 1 ? name : std::to_string(count) + " 枚（一番近い " + name + "）",
+                      spec(e.wall, e.wallCert), distance, std::to_string(metres) + " m 以内", wallRow->state, what(*wallRow, e.wall)});
+    }
+  }
+  if (compared(eaveRow))
+    rows.push_back({"軒裏", "", "延焼のおそれのある部分の軒裏", spec(e.eave, e.eaveCert), "", "", eaveRow->state,
+                    what(*eaveRow, e.eave)});
+  table.rows.insert(table.rows.begin(), rows.begin(), rows.end());
+  table.title = "外壁・軒裏・開口部の延焼確認";
+  table.headers = {"部位・符号", "階", "壁", "仕様・品番", "距離 (m)", "基準線", "状態", "確認事項"};
+  std::vector<std::string> notes;
+  const auto words = [](const char* part, const std::string& code) {
+    const FireSpecOption* o = fireSpecOption(code);
+    return o ? std::string(part) + "の仕様　" + o->label : std::string();
+  };
+  if (compared(wallRow) && !words("外壁", e.wall).empty()) notes.push_back(words("外壁", e.wall));
+  if (compared(eaveRow) && !words("軒裏", e.eave).empty()) notes.push_back(words("軒裏", e.eave));
+  notes.push_back("外壁・軒裏は構造の仕様（防火）で選んだ仕様。段階10「外壁の防火」「軒裏の防火」と同じ照合。");
+  notes.push_back("外壁は階ごと（掛かる枚数・一番近い外壁の距離）。どの壁かは段階10「外壁の防火」の行で選ぶ。");
+  table.notes.insert(table.notes.begin(), notes.begin(), notes.end());
+  return table;
+}
+
 }  // namespace sbr::doc

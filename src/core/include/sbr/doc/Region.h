@@ -74,6 +74,13 @@ struct RegionHomeFireAlarms {
   RegionSource guidanceSource;
   double guidanceCeilingFromWallM = 0, guidanceFromAirOutletM = 0;
   std::string note;
+  // docs/lanes/smallfix4.md (A2-4): the ordinance's exemption (横浜市 第35条の5, 東京都 第55条の5の4第2項): its article,
+  // its words and the equipment it names (code, words). Empty `article`: the data has no exemption text (the person is
+  // told the conditions are read in the ordinance).
+  struct Exemption {
+    std::string article, text;
+    std::vector<std::pair<std::string, std::string>> equipment;
+  } exemption;
 };
 // docs/lanes/smallrules.md (A8-6): the region's 基準風速 V0 (令第87条第2項, 平成12年建設省告示第1454号 第2). 0: not in the
 // data (never the notice's (1) 30 m/s by default: which area a town is in is read from the notice's list).

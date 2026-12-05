@@ -164,6 +164,12 @@ Region parse(const json& j) {
     r.homeFireAlarms.guidanceCeilingFromWallM = guide.value("ceiling_from_wall_or_beam_m", 0.0);
     r.homeFireAlarms.guidanceFromAirOutletM = guide.value("from_air_outlet_m", 0.0);
     r.homeFireAlarms.note = h.value("note", std::string());
+    // docs/lanes/smallfix4.md (A2-4): the ordinance's exemption, when the data holds its text.
+    const json ex = h.value("exemption", json::object());
+    r.homeFireAlarms.exemption.article = ex.value("article", std::string());
+    r.homeFireAlarms.exemption.text = ex.value("text", std::string());
+    for (const auto& e : ex.value("equipment", json::array()))
+      r.homeFireAlarms.exemption.equipment.push_back({e.value("code", std::string()), e.value("label", std::string())});
   }
   // docs/lanes/height2.md: 日影規制 (the prefecture's or the city's table) and a municipality's exceptions to it.
   const auto ints = [](const json& o, const char* key) {

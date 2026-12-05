@@ -74,6 +74,9 @@ class Viewport : public QWidget {
   ~Viewport() override;
 
   QPaintEngine* paintEngine() const override { return nullptr; }
+  // docs/lanes/smallfix4.md: the OpenGL device the 3D view is drawn on ("vendor / device / version"), empty before the
+  // view is made.
+  QString graphicsDevice() const;
 
   void setTool(Tool* tool) {
     tool_ = tool;

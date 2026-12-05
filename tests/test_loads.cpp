@@ -312,3 +312,37 @@ TEST_F(Loads, ASteelFloorPostsLoadIsComparedWithItsProduct) {
     }
   EXPECT_TRUE(row);
 }
+
+// docs/lanes/smallfix4.md (A1-9): stage 7's 下屋の重さ row says which value the side part uses: the sum from the model
+// when nothing is given, the weight given by hand first, and the single-storey value given by hand (lean_to_cm_m2)
+// before any weight.
+TEST_F(Loads, TheStageRowSaysWhichValueTheSidePartUses) {
+  leanToModel();
+  ok("set_load_inputs", {{"parts", {{"ceiling", {{"row", "ceiling_board"}}},
+                                    {"wall_in:exterior_lath_mortar", {{"n_m2", 110}, {"source", "計算テストの仮の値"}}}}}});
+  const double leanArea = 4 * M * 8 * M / 1e6, upperArea = 8 * M * 8 * M / 1e6;
+  json in = {{"height_m", 6}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", "計算テストの仮想入力"},
+             {"floors", json::array({{{"id", "1"}, {"name", "1階"}, {"area_m2", leanArea + upperArea}, {"weight_kn", 150}, {"wind_x_m2", 30}, {"wind_y_m2", 30},
+                                      {"walls_complete", true}, {"plan", {{"x", {0, 12 * M}}, {"y", {0, 8 * M}}}}},
+                                     {{"id", "2"}, {"name", "2階"}, {"area_m2", upperArea}, {"weight_kn", 60}, {"wind_x_m2", 20}, {"wind_y_m2", 20},
+                                      {"walls_complete", true}, {"plan", {{"x", {0, 8 * M}}, {"y", {0, 8 * M}}}}}})},
+             {"walls", json::array()}};
+  const auto details = [&] {
+    ok("set_wall_calculation", {{"inputs", in}});
+    for (const auto& c : permitBraceChecks(m.document()))
+      if (c.item.find(" 下屋の重さ") != std::string::npos) return c.details;
+    return std::string();
+  };
+  std::string d = details();
+  ASSERT_FALSE(d.empty());
+  EXPECT_NE(d.find("（必要壁量に使います）"), std::string::npos) << d;
+  EXPECT_EQ(d.find("平屋としての必要壁量"), std::string::npos) << d;
+  in["floors"][0]["lean_to_weight_kn"] = 29.4;
+  d = details();
+  EXPECT_NE(d.find("入力の値 29.4 kN（人が入れた値を先に使います）"), std::string::npos) << d;
+  EXPECT_NE(d.find("（参考）"), std::string::npos) << d;
+  in["floors"][0]["lean_to_cm_m2"] = 12.0;
+  d = details();
+  EXPECT_EQ(d.rfind("平屋としての必要壁量 12.0 cm/m² が入っています", 0), 0u) << d;
+  EXPECT_NE(d.find("入力の値 29.4 kN（参考）"), std::string::npos) << d;
+}

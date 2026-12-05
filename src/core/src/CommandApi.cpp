@@ -24,6 +24,7 @@
 #include "sbr/doc/BeamCheck.h"  // docs/lanes/beamcheck.md
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FireCompartments.h"
+#include "sbr/doc/RegionalRules.h"  // docs/lanes/smallfix4.md
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/RoofTypes.h"  // docs/lanes/rooflayers.md
@@ -3495,6 +3496,45 @@ const std::vector<CommandDef>& commands() {
          must(m.setFireSpreadConditions(conditions));
          return json::object();
        }},
+      // docs/lanes/smallfix4.md (A2-4): the 住宅用防災機器 exemption (a sprinkler's / automatic fire alarm system's
+      // effective range) on rooms or stairs, and the read of the places with what was given.
+      {"set_home_fire_alarm_exemption",
+       "docs/lanes/smallfix4.md: mark rooms (their name marker ids, list_rooms) or stairs as in the effective range of "
+       "equipment that the region's fire prevention ordinance lets stand in for 住宅用防災警報器 (横浜市 第35条の5, "
+       "東京都 第55条の5の4第2項). equipment: sprinkler | auto_fire_alarm | alternative | special | other, or \"\" to take it "
+       "away; source: the drawing or document it is read from (one line, optional). Stage 3's row tells the places "
+       "exempted and stays 要確認 (the effective range is read from the equipment's drawings). One undo step.",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}},
+         "equipment": {"type": "string"}, "source": {"type": "string"}}, "required": ["ids", "equipment"]}),
+       [](doc::Modeler& m, const json& a) {
+         must(m.setHomeFireAlarmExemption(ids(a, "ids"), textOr(a, "equipment", ""), textOr(a, "source", "")));
+         return json::object();
+       }},
+      {"home_fire_alarms",
+       "docs/lanes/smallfix4.md: the places stage 3 asks a 住宅用防災機器 for (bedrooms, stair tops, the region's own: "
+       "台所 / 各居室), the smoke and heat detectors counted in each, its state and note, the exemption given "
+       "(set_home_fire_alarm_exemption) and the equipment codes, the region's exemption rule in words, and the row. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) {
+         const doc::HomeFireAlarms h = doc::homeFireAlarms(m.document());
+         json places = json::array();
+         for (const auto& p : h.places) {
+           json row = {{"what", p.what}, {"basis", p.basis}, {"target", p.target}, {"smoke", p.smoke}, {"heat", p.heat},
+                       {"state", p.state}, {"note", p.note}, {"exemption", p.exemption}};
+           if (const doc::Object* o = m.document().find(p.target)) {
+             const auto s = o->attributes.find(doc::kHomeAlarmExemptionSourceKey);
+             row["exemption_source"] = s == o->attributes.end() ? std::string() : s->second;
+           }
+           places.push_back(row);
+         }
+         json codes = json::array();
+         for (const auto& c : doc::homeFireAlarmExemptionCodes())
+           codes.push_back({{"code", c.first}, {"label", doc::homeFireAlarmExemptionLabel(m.document(), c.first)}});
+         const doc::PermitCheck row = doc::homeFireAlarmCheck(m.document());
+         return json{{"places", places}, {"smoke", h.smoke}, {"heat", h.heat}, {"notes", h.notes},
+                     {"exemption_codes", codes}, {"exemption_rule", doc::homeFireAlarmExemptionRule(m.document())},
+                     {"row", {{"item", row.item}, {"state", row.state}, {"details", row.details}}}};
+       }},
       {"fire_spread_review",
        "Read the model's configured exterior fire spread study and opening review. Distances are horizontal millimetres "
        "from an opening edge to a studied line. Equipment review is a candidate under the recorded conditions.",
@@ -5800,18 +5840,44 @@ const std::vector<CommandDef>& commands() {
        "preview defaults true: scratch copy, no changes; returns revision. Apply with preview:false and "
        "expected_revision from preview. One undo. replace: a prior frame group; edited/added/deleted parts "
        "require a user decision; on_modified:preserve keeps them and skips their generated counterparts. "
+       "With replace, the result's foundations lists the foundation plans made from the frame's old sills/posts "
+       "(docs/lanes/smallfix4.md: by frame|sources|pads, status after, regenerable, args for generate_foundation) and a "
+       "warning tells each one to make again (stage 8 says 土台が変わりました); the foundation is never remade here: "
+       "ask the person, then generate_foundation {replace} with the same inputs. "
        "No section safety or wall-quantity evaluation.",
        SCHEMA({"type":"object","properties":{"system":{"type":"string","enum":["timber"]},
          "recipe":{"type":"string","enum":["post_beam_2storey"]},"inputs":{"type":"object"},
          "preview":{"type":"boolean"},"expected_revision":{"type":"integer"},"replace":{"type":"string"},
          "on_modified":{"type":"string","enum":["ask","preserve"]},"name":{"type":"string"}}}),
        [](doc::Modeler& m, const json& a) {
+         // docs/lanes/smallfix4.md: made again (replace), the frame's sills are new objects and a foundation plan made
+         // from them asks to be made again (stage 8). Said in the answer with the command to do it; never done here.
+         const std::string replacing = a.value("replace", std::string());
+         const std::string before = construction::foundationsOnFrame(m.document(), replacing);
+         const auto foundations = [&](const doc::Document& after, json& result) {
+           const json now = json::parse(construction::foundationsNow(after, before));
+           if (now.empty()) return;
+           result["foundations"] = now;
+           for (const auto& f : now) {
+             if (f.value("status", std::string()) == "current") continue;
+             const std::string name = f.value("name", std::string("基礎"));
+             std::string text = "基礎「" + name + "」は作り直す前の土台から作られています（申請図の工程の段階8 が「土台が変わりました」の要確認になります）。";
+             if (f.value("regenerable", false))
+               text += "同じ入力で作り直すには generate_foundation " + json{{"replace", f.at("foundation")}}.dump() +
+                       "（プレビューしてから expected_revision で適用。画面では段階8 の行の「基礎を同じ入力で作り直す」）。基礎は自動では作り直していません。";
+             else
+               text += f.value("why", std::string());
+             if (!result.contains("warnings") || !result["warnings"].is_array()) result["warnings"] = json::array();
+             result["warnings"].push_back(text);
+           }
+         };
          if (a.value("preview", true)) {
            doc::Modeler scratch;scratch.copyFrom(m);
            if (a.contains("expected_revision") && a.at("expected_revision") != m.history().revision())
              throw ApiError("The model changed; preview the frame again");
            json trial=a;trial.erase("expected_revision");
            json result=json::parse(must(scratch.generateFrame(trial.dump())));
+           foundations(scratch.document(), result);
            result["preview"]=true;result["revision"]=m.history().revision();
            result["apply"]={{"preview",false},{"expected_revision",m.history().revision()}};
            return result;
@@ -5819,6 +5885,7 @@ const std::vector<CommandDef>& commands() {
          if (!a.contains("expected_revision") && !m.history().inGroup())
            throw ApiError("Preview first and supply expected_revision, or apply inside a revision-checked batch/proposal");
          json result=json::parse(must(m.generateFrame(a.dump())));
+         foundations(m.document(), result);
          result["preview"]=false;return result;
        }},
       {"take_off",
@@ -7261,6 +7328,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
       "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
+      "home_fire_alarms",  // docs/lanes/smallfix4.md
       "beam_timber", "check_upper_column_beams",  // docs/lanes/beamcheck.md
       "wall_sill_fits",  // docs/lanes/sillwall.md
       "road_zones", "shadow_regulation",  // docs/lanes/height2.md
@@ -7352,6 +7420,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},
       {"set_floor_post_products", "floor_post_products"}, {"set_floor_post_product", "floor_post_products"},
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
+      {"set_home_fire_alarm_exemption", "home_fire_alarms"},  // docs/lanes/smallfix4.md
       {"set_beam_timber", "beam_timber"},  // docs/lanes/beamcheck.md
       {"set_fire_envelope", "fire_envelope"}, {"set_fire_compartment_boundary", "fire_compartment_review"},
       {"set_fire_compartment_equipment", "fire_compartment_review"}, {"set_wall_calculation", "check_wall_quantity"},

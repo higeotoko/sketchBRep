@@ -2,6 +2,7 @@
 #include "Messages.h"
 
 #include <QSignalBlocker>
+#include <QPointer>
 
 #include <algorithm>
 #include <cmath>
@@ -40,6 +41,7 @@
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
+#include "sbr/doc/RegionalRules.h"   // docs/lanes/smallfix4.md
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Validation.h"
 
@@ -810,6 +812,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       storey->setObjectName(QStringLiteral("partStorey"));
       storey->setToolTip(tr("レベルの高さで作った階段は、そのレベルの高さを変えると付いてきます（段数が自動なら、段数も変わります）"));
       form_->addRow(tr("階"), storey);
+      addAlarmExemptionRows(modeler, *o);  // docs/lanes/smallfix4.md (A2-4)
       auto* reference = new QLabel(tr("描いた線が幅の真ん中。上がりきった所が、上の階の床の端"));
       reference->setObjectName(QStringLiteral("partReference"));
       reference->setWordWrap(true);
@@ -1131,6 +1134,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           });
           form_->addRow(tr("室の種類"), kind);
         }
+        addAlarmExemptionRows(modeler, *o);  // docs/lanes/smallfix4.md (A2-4)
         {
           // docs/lanes/energy1.md (A3-2 段1): 土間床等 (玄関・浴室の土間) for the envelope's input table.
           const doc::EnvelopeObjectInput in = doc::envelopeObjectInput(modeler.document(), id);
@@ -2584,6 +2588,45 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   idLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
   idLabel->setStyleSheet(QStringLiteral("color: gray; font-size: 9pt"));
   detailsForm->addRow(tr("ID"), idLabel);
+}
+
+// docs/lanes/smallfix4.md (A2-4): 「警報器の免除」: the equipment whose effective range stands in for the 住宅用防災警報器
+// here (the region's fire prevention ordinance), with the drawing it is read from. Stage 3 tells it and stays 要確認.
+void PropertiesPanel::addAlarmExemptionRows(const doc::Modeler& modeler, const doc::Object& o) {
+  const auto given = o.attributes.find(doc::kHomeAlarmExemptionKey);
+  const auto from = o.attributes.find(doc::kHomeAlarmExemptionSourceKey);
+  const QString code = given == o.attributes.end() ? QString() : QString::fromStdString(given->second);
+  const QString was = from == o.attributes.end() ? QString() : QString::fromStdString(from->second);
+  auto* box = new QComboBox;
+  box->setObjectName(QStringLiteral("homeAlarmExemption"));
+  box->addItem(tr("なし（感知器を付ける）"), QString());
+  for (const auto& c : doc::homeFireAlarmExemptionCodes())
+    box->addItem(QString::fromStdString(doc::homeFireAlarmExemptionLabel(modeler.document(), c.first)), QString::fromStdString(c.first));
+  box->setCurrentIndex(std::max(0, box->findData(code)));
+  const std::string rule = doc::homeFireAlarmExemptionRule(modeler.document());
+  box->setToolTip(tr("スプリンクラー設備・自動火災報知設備などの有効範囲は、住宅用防災警報器を付けなくてよい事があります。"
+                     "ここで設備を選ぶと、申請図の工程の段階3「住宅用防災機器」が、この所を免除として数えます（有効範囲は設備の図で確かめるので、要確認のまま）。\n%1")
+                      .arg(rule.empty() ? tr("免除の条件は、その市町村の火災予防条例で確かめます。") : QString::fromStdString(rule)));
+  box->setEnabled(!o.locked);
+  auto* source = new QLineEdit(was);
+  source->setObjectName(QStringLiteral("homeAlarmExemptionSource"));
+  source->setPlaceholderText(tr("資料（例：スプリンクラー設備図 S-01）"));
+  source->setMaxLength(100);
+  source->setEnabled(!o.locked && !code.isEmpty());
+  const doc::ObjectId id = o.id;
+  const QPointer<QLineEdit> line(source);
+  connect(box, qOverload<int>(&QComboBox::activated), this, [this, id, box, line, code] {
+    const QString now = box->currentData().toString();
+    if (now != code) emit homeAlarmExemptionEdited(id, now, now.isEmpty() || !line ? QString() : line->text().trimmed());
+  });
+  // The equipment as the form was built (the line is enabled only with one chosen): editingFinished also comes while
+  // the form is torn down, when the combo box may be gone already.
+  connect(source, &QLineEdit::editingFinished, this, [this, id, source, code, was] {
+    const QString text = source->text().trimmed();
+    if (!code.isEmpty() && text != was) emit homeAlarmExemptionEdited(id, code, text);
+  });
+  form_->addRow(tr("警報器の免除"), box);
+  form_->addRow(tr("免除の資料"), source);
 }
 
 }  // namespace sbr::app

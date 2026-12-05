@@ -29,14 +29,28 @@ class Document;
 
 inline constexpr const char* kHomeFireAlarmItem = "住宅用防災機器";
 
+// docs/lanes/smallfix4.md (A2-4): the exemption a person gives on a room or a stair (the ordinance's 有効範囲 of a
+// sprinkler or an automatic fire alarm system: 横浜市火災予防条例 第35条の5, 東京都 第55条の5の4第2項). Object
+// attributes: the equipment's code and the document it was read from. Never a pass: the effective range is read
+// from the equipment's drawings, which the model does not hold.
+inline constexpr const char* kHomeAlarmExemptionKey = "home_alarm_exemption";
+inline constexpr const char* kHomeAlarmExemptionSourceKey = "home_alarm_exemption_source";
+// The codes and words a person may choose (the region's own words replace them where its data names the equipment).
+const std::vector<std::pair<std::string, std::string>>& homeFireAlarmExemptionCodes();
+// The words for a code in this document's region (its ordinance's words where named, else the general ones).
+std::string homeFireAlarmExemptionLabel(const Document& document, const std::string& code);
+// The ordinance's exemption in words for the row and the screens ("" when the region has no fire ordinance data).
+std::string homeFireAlarmExemptionRule(const Document& document);
+
 // One place an alarm is needed and what was found there.
 struct HomeFireAlarmPlace {
   std::string what;     // 「2FL 寝室1」「2FL 階段の上端（階段1）」「1FL LDK（台所）」
   std::string basis;    // 令第5条の7第1項第1号イ, 横浜市火災予防条例 第35条の3第1項第6号 ...
   ObjectId target;      // the room or the stair
   int smoke = 0, heat = 0;
-  std::string state;    // 参考値内 / 要確認
+  std::string state;    // 参考値内 / 要確認 / 免除（入力）
   std::string note;
+  std::string exemption;  // docs/lanes/smallfix4.md: the equipment code given on the room or stair ("" none)
 };
 struct HomeFireAlarms {
   std::vector<HomeFireAlarmPlace> places;

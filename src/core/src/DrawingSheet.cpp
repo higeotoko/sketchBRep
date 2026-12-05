@@ -492,12 +492,19 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("stud_cut")) hatches.push_back({14, "間柱"});           // docs/340: one diagonal
   // docs/334: the devices drawn, each kind (and note) a row: the symbol and the manual's words with the note.
   std::vector<std::string> deviceKinds;
+  // docs/lanes/smallfix4.md (A2-4): the detectors' rows name the region's fire prevention ordinance (横浜市火災予防条例
+  // 第35条の3), when the drawing has it.
+  std::string alarmLaw;
+  for (const std::string& symbol : symbols)
+    if (symbol.rfind("home_fire_alarm_law|", 0) == 0) alarmLaw = symbol.substr(std::string("home_fire_alarm_law|").size());
   for (const auto& [key, label] : doc::Modeler::deviceKinds())
     for (const std::string& symbol : symbols) {
       if (symbol.rfind("device:" + key + "|", 0) != 0) continue;
       const std::string note = symbol.substr(std::string("device:" + key + "|").size());
       deviceKinds.push_back(key);
-      hatches.push_back({1000 + static_cast<int>(deviceKinds.size()) - 1, note.empty() ? label : label + "　" + note});
+      std::string words = note.empty() ? label : label + "　" + note;
+      if (!alarmLaw.empty() && (key == "smoke_detector" || key == "heat_detector")) words += "（" + alarmLaw + "）";
+      hatches.push_back({1000 + static_cast<int>(deviceKinds.size()) - 1, words});
     }
   if (symbols.count("airflow")) hatches.push_back({19, "空気の流れ（給気口から排気まで、換気経路の表の経路）"});  // A2-2
   // docs/335: the 防火設備 drawn, a row per specification.

@@ -21,6 +21,7 @@
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
+#include "sbr/doc/Region.h"  // docs/lanes/smallfix4.md
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/gfix.md
 #include "sbr/doc/Modeler.h"
 #include "sbr/geom/Measure.h"
@@ -3265,6 +3266,13 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           devicePoints.push_back(proj.uv(p));
           const auto note = o.attributes.find("device_note");
           view.symbols.insert("device:" + device->second + "|" + (note != o.attributes.end() ? note->second : std::string()));
+          // docs/lanes/smallfix4.md (A2-4): the 住宅用防災機器's ordinance (the region's fire prevention ordinance) for the
+          // legend, when the region's data holds it.
+          if (device->second == "smoke_detector" || device->second == "heat_detector")
+            if (const doc::Region* region = doc::regionOf(document); region && !region->homeFireAlarms.source.url.empty()) {
+              const auto& s = region->homeFireAlarms.source;
+              view.symbols.insert("home_fire_alarm_law|" + (s.citation.empty() ? s.title : s.citation));
+            }
           continue;
         }
         if (cutting && proj.local(p).Z() > kOnPlane) continue;

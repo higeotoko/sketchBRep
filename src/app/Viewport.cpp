@@ -1,4 +1,5 @@
 #include "Viewport.h"
+#include <TColStd_IndexedDataMapOfStringString.hxx>  // docs/lanes/smallfix4.md
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
@@ -295,6 +296,17 @@ Viewport::Viewport(doc::Modeler& modeler, QWidget* parent)
 
 Viewport::~Viewport() = default;
 
+// docs/lanes/smallfix4.md: which GPU draws the 3D view (OpenGL's vendor, renderer and version, from OCCT).
+QString Viewport::graphicsDevice() const {
+  if (view_.IsNull()) return {};
+  TColStd_IndexedDataMapOfStringString info;
+  view_->DiagnosticInformation(info, Graphic3d_DiagnosticInfo_Device);
+  QStringList parts;
+  for (const char* key : {"GLvendor", "GLdevice", "GLversion"})
+    if (info.Contains(key)) parts << QString::fromUtf8(info.FindFromKey(key).ToCString());
+  return parts.join(QStringLiteral(" / "));
+}
+
 void Viewport::initViewer() {
   try {
     Handle(Aspect_DisplayConnection) display = new Aspect_DisplayConnection();
@@ -324,6 +336,7 @@ void Viewport::initViewer() {
     return;
   }
 
+  qInfo("SketchBRep: 3D view on %s", qPrintable(graphicsDevice()));  // docs/lanes/smallfix4.md
   view_->SetBackgroundColor(rgb(0.95, 0.95, 0.96));  // behind the sky / ground backdrop
   view_->TriedronDisplay(Aspect_TOTP_LEFT_LOWER, Quantity_NOC_GRAY20, 0.08, V3d_ZBUFFER);
   view_->ChangeRenderingParams().IsAntialiasingEnabled = Standard_True;

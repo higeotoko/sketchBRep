@@ -21,7 +21,13 @@ namespace sbr::app {
 using json=nlohmann::json;
 bool MainWindow::previewFoundation(const std::string& inputs,const std::string& replace,bool replaceEdited) {
   json args={{"inputs",json::parse(inputs)},{"preview",true},{"expected_revision",modeler_.history().revision()}};
-  const auto type=args["inputs"].value("type",std::string("strip"));
+  auto type=args["inputs"].value("type",std::string("strip"));
+  // docs/lanes/smallfix4.md: made again with its own inputs ({}): its type from the plan.
+  if(!args["inputs"].contains("type") && !replace.empty())
+    if(const auto* plan=modeler_.document().find(replace); plan && plan->attributes.count("foundation_plan")) {
+      const auto manifest=json::parse(plan->attributes.at("foundation_plan"),nullptr,false);
+      if(manifest.is_object() && manifest.contains("inputs")) type=manifest["inputs"].value("type",std::string("strip"));
+    }
   const auto title=type=="pads"?tr("束石・独立基礎計画"):type=="mat"?tr("べた基礎計画"):tr("布基礎計画");
   if(!replace.empty()) args["replace"]=replace;
   if(replaceEdited) args["on_modified"]="replace";

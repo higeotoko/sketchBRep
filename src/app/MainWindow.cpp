@@ -724,6 +724,17 @@ void MainWindow::buildUi() {
       refreshPanels();
     });
   });
+  // docs/lanes/smallfix4.md (A2-4): the 住宅用防災機器 exemption of a room or a stair.
+  connect(panel_, &PropertiesPanel::homeAlarmExemptionEdited, this,
+          [this](const doc::ObjectId& id, const QString& equipment, const QString& source) {
+            QTimer::singleShot(0, this, [this, id, equipment, source] {
+              const Status s = modeler_.setHomeFireAlarmExemption({id}, utf8(equipment), utf8(source));
+              if (!s) reportError(tr("免除を入れられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+              else setStatus(equipment.isEmpty() ? tr("警報器の免除を外しました（Ctrl+Z で戻せます）")
+                                                 : tr("警報器の免除を入れました。段階3 の「住宅用防災機器」に出ます（Ctrl+Z で戻せます）"));
+              refreshPanels();
+            });
+          });
   connect(panel_, &PropertiesPanel::tagEdited, this, [this](const doc::ObjectId& id, const QString& tag) {
     const doc::Object* o = modeler_.document().find(id);
     if (!o || o->layer == utf8(tag)) return;
@@ -2917,6 +2928,14 @@ void MainWindow::showAbout() {
                                   .arg(QStringLiteral(OCC_VERSION_COMPLETE), QString::fromLatin1(qVersion())), &dialog);
   libraries->setTextInteractionFlags(Qt::TextSelectableByMouse);
   layout->addWidget(libraries);
+  // docs/lanes/smallfix4.md: the GPU the 3D view is drawn on (two-GPU laptops: the high-performance one is asked for).
+  auto* gpu = new QLabel(tr("3D の描画：%1").arg(viewport_ && !viewport_->graphicsDevice().isEmpty() ? viewport_->graphicsDevice()
+                                                                                                   : tr("（3D ビューがまだ有りません）")),
+                         &dialog);
+  gpu->setObjectName(QStringLiteral("aboutGraphicsDevice"));
+  gpu->setWordWrap(true);
+  gpu->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  layout->addWidget(gpu);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   layout->addWidget(buttons);
@@ -8671,6 +8690,24 @@ void MainWindow::showPermitWorkflow() {
       case Action::SiteDrainage: showSiteDrainageDialog(); break;  // docs/369
       case Action::Basement: showBasementDialog(); refreshPanels(); break;  // A4-4
       case Action::SiteOrdinance: showSiteOrdinanceDialog(target); refreshPanels(); break;  // docs/lanes/region2.md
+      // docs/lanes/smallfix4.md: stage 8's foundation plan whose sills changed: the same inputs, previewed; or its dialog.
+      case Action::RegenerateFoundation:
+        if (!previewFoundation("{}", target.toStdString())) reportError(lastError_);
+        break;
+      case Action::FoundationPlan: {
+        const doc::Object* plan = modeler_.document().find(target.toStdString());
+        std::string type = "strip";
+        if (plan && plan->attributes.count("foundation_plan")) {
+          const nlohmann::json manifest = nlohmann::json::parse(plan->attributes.at("foundation_plan"), nullptr, false);
+          if (manifest.is_object() && manifest.contains("inputs")) type = manifest.at("inputs").value("type", std::string("strip"));
+        }
+        setSelection({target.toStdString()});
+        if (type == "pads") showFoundationPadsDialog();
+        else if (type == "mat") showFoundationMatDialog();
+        else showFoundationDialog();
+        refreshPanels();
+        break;
+      }
       case Action::RoadZones: showRoadZonesDialog(); refreshPanels(); break;  // docs/lanes/height2.md
       case Action::ShadowConditions: showShadowConditionsDialog(); refreshPanels(); break;  // docs/lanes/height2.md
       case Action::VentilationCalc: showVentilationCalcDialog(target.toStdString()); break;  // A2-6 (docs/lanes/vent3.md)

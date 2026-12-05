@@ -41,7 +41,10 @@ class PermitWorkflowPanel : public QWidget {
                       // the panel does it itself.
                       GoToStage,
                       // docs/lanes/region2.md: 敷地の条例の条件 (`target` the part: flag_lot / cliff / corner / height).
-                      SiteOrdinance };
+                      SiteOrdinance,
+                      // docs/lanes/smallfix4.md: stage 8's foundation plan (`target` its id): made again with its own
+                      // inputs (a preview), or its dialog to pick the sills again.
+                      RegenerateFoundation, FoundationPlan };
   // ConfirmStage / ClearConfirmation (docs/212): `target` holds the stage number 1-12.
   PermitWorkflowPanel(doc::Document& document, std::function<void(Action, const QString&)> open,
                       QWidget* parent = nullptr);

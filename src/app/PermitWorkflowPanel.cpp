@@ -559,6 +559,20 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
                        zoneMissing ? Action::HeightConditions : Action::ShadowConditions, c.attention});
       continue;
     }
+    // docs/lanes/smallfix4.md: a foundation plan whose sills changed (the frame made again): made again with its own
+    // inputs in one press (a preview, then 適用); one whose sills are gone: its dialog, to pick them again.
+    if (stage == 8 && c.targets.size() == 1 && c.state == "要確認" &&
+        (c.details.rfind("土台が変わりました。", 0) == 0 || c.details.rfind("基礎の元の土台を読めません。", 0) == 0)) {
+      const bool same = c.details.rfind("土台が変わりました。", 0) == 0;
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
+                       QString::fromStdString(c.details) +
+                           (same ? translated("\n「基礎を同じ入力で作り直す」で、前と同じ寸法・入力の基礎をプレビューします（「適用」で確定）。")
+                                 : translated("\n「基礎の画面で作り直す」で、土台（床束）を選び直して作り直します。")),
+                       same ? translated("基礎を同じ入力で作り直す") : translated("基礎の画面で作り直す"),
+                       same ? Action::RegenerateFoundation : Action::FoundationPlan, c.attention,
+                       QString::fromStdString(c.targets.front())});
+      continue;
+    }
     // docs/397 (A7-2): the lowest floor's height and the underfloor ventilation: the structure inputs' 構造の仕様 tab.
     if (stage == 8 && c.item == "最下階の居室の床の高さ・防湿" && c.state != "対象外") {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),

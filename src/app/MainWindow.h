@@ -157,7 +157,10 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Structural grid from typed spacings ("3600*3, 2700"); false + error
   // message when the text cannot be read or the grid fails.
   bool createGrid(const QString& xSpacings, const QString& ySpacings);
-  bool previewTimberFrame(const std::string& inputs, const std::string& replace = {}, bool preserveEdited = false);
+  // docs/lanes/smallfix4.md: `foundations` the foundation plans to make again with their same inputs in the same
+  // proposal (one 適用, one undo), as the person chose in the frame dialog.
+  bool previewTimberFrame(const std::string& inputs, const std::string& replace = {}, bool preserveEdited = false,
+                          const std::vector<std::string>& foundations = {});
   bool previewFoundation(const std::string& inputs, const std::string& replace = {}, bool replaceEdited = false);
   // After opening, recipes are verified in the background (a few objects
   // per idle moment); true while that is still running.

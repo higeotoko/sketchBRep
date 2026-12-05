@@ -52,6 +52,8 @@ class PropertiesPanel : public QWidget {
                                double flowM3h, const QString& flowSource);
   // docs/lanes/smallfix.md (A2-4): a detector's mount ("ceiling", "wall", empty: not given).
   void deviceMountEdited(const doc::ObjectId& id, const QString& mount);
+  // docs/lanes/smallfix4.md (A2-4): a room's or a stair's 住宅用防災機器 exemption (equipment code, "" none; source).
+  void homeAlarmExemptionEdited(const doc::ObjectId& id, const QString& equipment, const QString& source);
   void curvePointEdited(const doc::ObjectId& id, int index, double x, double y, double z);
   // Opening (window/door cut) `index` of a host resized.
   void openingSizeEdited(const doc::ObjectId& id, int index, double width, double height);
@@ -150,6 +152,8 @@ class PropertiesPanel : public QWidget {
   void placementAction(const doc::ObjectId& instanceId, const QString& action);
 
  private:
+  // docs/lanes/smallfix4.md (A2-4): the 「警報器の免除」 rows of a room or a stair.
+  void addAlarmExemptionRows(const doc::Modeler& modeler, const doc::Object& o);
   void rebuildForm(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection,
                    const QString& elementSummary);
   std::size_t focusOpening_ = 0;  // see refresh
