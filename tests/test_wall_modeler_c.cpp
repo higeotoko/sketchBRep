@@ -597,5 +597,14 @@ TEST_F(ModelerC3, TheRoofsSheetMetalIsInTheLayerQuantities) {
   EXPECT_GT(q["sheet_metal"][0]["length_m"].get<double>(), 8.0);
   EXPECT_NE(q["csv"].get<std::string>().find("雨押さえ"), std::string::npos);
   EXPECT_NE(q["csv"].get<std::string>().find("屋根板金"), std::string::npos);
-  (void)flashed;
+  // The upper storey's east wall erased (the roof whole again: no side against a wall, no
+  // flashing) and drawn anew: the roof is cut again and has its flashing again.
+  ok("delete", {{"ids", {upper[1]}}});
+  EXPECT_FALSE(ok("roof_info", {{"id", roof}}).contains("flashing"));
+  EXPECT_FALSE(ok("layer_quantities").contains("sheet_metal"));
+  ok("create_wall", {{"points", {{8000, 0}, {8000, 8000}}}, {"thickness", 200}, {"height", 3000}, {"base", 3000}});
+  const json again = ok("roof_info", {{"id", roof}});
+  ASSERT_TRUE(again.contains("flashing")) << again.dump();
+  EXPECT_NEAR(again["flashing"]["length"].get<double>(), flashed["length"].get<double>(), 1e-6);
+  EXPECT_NEAR(again["flashing"]["rise"].get<double>(), 120, 1e-9);
 }

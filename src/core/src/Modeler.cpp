@@ -10603,6 +10603,9 @@ constexpr const char* kRoofJoins = "roof_joins";
 // Lane modeler-c (C1-1): on a roof cut by the upper storey (and still one roof): its sizes with
 // the outline it was drawn with, in its own coordinates. Cut again from it when walls change.
 constexpr const char* kRoofCutFrom = "roof_cut_from";
+// ...and the sizes of the flashing it had when it was made whole again (no side against a wall
+// left, so the flashing went): put back when it is cut again.
+constexpr const char* kRoofCutFlashing = "roof_cut_flashing";
 
 std::set<ObjectId> roofJoinIds(const Object& o) {
   std::set<ObjectId> out;
@@ -11673,8 +11676,26 @@ void Modeler::followRoofCuts(const Command& step) {
   const bool wasAmending = history_.amending();
   history_.beginAmend();
   std::vector<std::string> names;
-  for (const Recut& r : recuts)
-    if (changeRoof(r.id, r.to)) names.push_back(r.name);
+  for (const Recut& r : recuts) {
+    const auto had = roofFlashing(r.id);
+    if (!changeRoof(r.id, r.to)) continue;
+    names.push_back(r.name);
+    // Its flashing: gone with the last side against a wall, it is remembered; back with one, it is put back.
+    const Object* now = document_.find(r.id);
+    if (!now || roofFlashing(r.id)) continue;
+    Object roof = *now;
+    if (had) {
+      roof.attributes[kRoofCutFlashing] = nlohmann::json::array({had->rise, had->width}).dump();
+    } else if (const auto kept = numberPair(attributeText(roof, kRoofCutFlashing)); kept && flashRoof(r.id, kept->first, kept->second)) {
+      roof = *document_.find(r.id);
+      roof.attributes.erase(kRoofCutFlashing);
+    } else {
+      continue;
+    }
+    ChangeSet remembered(document_);
+    remembered.modify(roof);
+    history_.execute(remembered.build("Change Roof"));
+  }
   if (!wasAmending) history_.endAmend();
   followingRoofCuts_ = false;
   if (names.empty()) return;
