@@ -1,5 +1,6 @@
 // docs/lanes/energy1.md (A3-2 段1): the envelope's input table. See EnvelopeInputs.h.
 #include "sbr/doc/EnvelopeInputs.h"
+#include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 
 #include <algorithm>
 #include <cmath>
@@ -669,7 +670,12 @@ EnvelopeInputs envelopeInputs(const Document& document) {
     const std::string given = text(envelopeJson(*marker), "earth_floor");
     const bool guess = lowest && (row.kind == "entrance" || row.kind == "bath");
     // docs/lanes/energy3.md: 基礎断熱 (the whole house): every room of the lowest floor stands on the earth floor.
-    if (!(given == "yes" || (given.empty() && guess) || (lowest && wholeFoundation))) continue;
+    // Lane doma: a room made an earth floor as a shape (make_earth_floor) is one; a part of the room made one gives the
+    // row its own outline, area and top (the rest of the room stands on the floor).
+    const auto shaped = earthFloorOf(document, *marker);
+    if (!(given == "yes" || (given.empty() && guess) || (lowest && wholeFoundation) || shaped)) continue;
+    const bool partOnly = shaped && !shaped->whole && !wholeFoundation;
+    const std::vector<gp_Pnt>& outline = partOnly ? shaped->outline : r.centre;
     Earth e;
     EnvelopePart& p = e.part;
     p.part = "earth_floor";
@@ -678,20 +684,28 @@ EnvelopeInputs envelopeInputs(const Document& document) {
     p.level = row.level;
     p.direction = "bottom";
     p.adjacent = "outside";
-    p.earthGiven = given == "yes";
+    p.earthGiven = given == "yes" || shaped.has_value();
     p.areaM2 = round2(r.centreArea / 1e6);
     p.areaBasis = "室の壁芯の面積";
+    if (partOnly) {
+      double twice = 0.0;
+      for (std::size_t k = 0; k < outline.size(); ++k)
+        twice += outline[k].X() * outline[(k + 1) % outline.size()].Y() - outline[(k + 1) % outline.size()].X() * outline[k].Y();
+      p.name = r.name + "（土間）";
+      p.areaM2 = round2(std::abs(twice) / 2 / 1e6);
+      p.areaBasis = "土間の範囲の面積（室の一部）";
+    }
     // the perimeter along envelope walls (sampled), by the edges' outward directions (docs/lanes/energy3.md)
     double signedArea = 0.0;
-    for (std::size_t k = 0; k < r.centre.size(); ++k) {
-      const gp_Pnt& a = r.centre[k];
-      const gp_Pnt& b = r.centre[(k + 1) % r.centre.size()];
+    for (std::size_t k = 0; k < outline.size(); ++k) {
+      const gp_Pnt& a = outline[k];
+      const gp_Pnt& b = outline[(k + 1) % outline.size()];
       signedArea += a.X() * b.Y() - b.X() * a.Y();
     }
     double perimeter = 0.0;
-    for (std::size_t k = 0; k < r.centre.size(); ++k) {
-      const gp_Pnt& a = r.centre[k];
-      const gp_Pnt& b = r.centre[(k + 1) % r.centre.size()];
+    for (std::size_t k = 0; k < outline.size(); ++k) {
+      const gp_Pnt& a = outline[k];
+      const gp_Pnt& b = outline[(k + 1) % outline.size()];
       const double len = std::hypot(b.X() - a.X(), b.Y() - a.Y());
       if (len < 1.0) continue;
       int on = 0;
@@ -727,11 +741,14 @@ EnvelopeInputs envelopeInputs(const Document& document) {
         }
       }
     }
-    e.outline = r.centre;
+    e.outline = outline;
     p.perimeterM = std::round(perimeter) / 1000.0;
     // The earth floor's top: the room's 床の高さ given, or the mat foundation's slab top under it (第三節 §6.2.1:
     // 土間床等のコンクリートが打設されている場合はその上端).
-    if (row.floorOffset) {
+    if (partOnly) {
+      e.top = elevation + shaped->floorOffset;
+      p.earthTopBasis = "土間の床の高さ（FL" + std::string(shaped->floorOffset >= 0 ? "＋" : "−") + fixed(std::abs(shaped->floorOffset), 0) + "）";
+    } else if (row.floorOffset) {
       e.top = elevation + *row.floorOffset;
       p.earthTopBasis = "室の床の高さ（FL" + std::string(*row.floorOffset >= 0 ? "＋" : "−") + fixed(std::abs(*row.floorOffset), 0) + "）";
     } else if (const auto slabTop = slabTopAt(document, foundationSlabs, r.at.X(), r.at.Y())) {
@@ -769,6 +786,11 @@ EnvelopeInputs envelopeInputs(const Document& document) {
     for (const Earth& er : earths) {
       double x0, y0, z0, x1, y1, z1;
       box.Get(x0, y0, z0, x1, y1, z1);
+      // Lane doma: a floor opened for the earth floor (make_earth_floor) no longer lies over it: nothing to take off.
+      bool opened = false;
+      if (const auto* cut = std::get_if<BooleanFeature>(&o.recipe.base))
+        for (const BooleanOperand& op : cut->operands) opened |= op.id == "doma:" + er.part.id;
+      if (opened) continue;
       if (er.at.X() >= x0 && er.at.X() <= x1 && er.at.Y() >= y0 && er.at.Y() <= y1) earthArea += er.part.areaM2 * 1e6;
     }
     p.areaM2 = round2(std::max(0.0, area - earthArea) / 1e6);

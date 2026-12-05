@@ -549,6 +549,12 @@ def build(path: str) -> list[dict]:
                                 "thickness_mm": 105, "conductivity": 0.038, "placement": "fill", "source": F}),
         call("set_insulation", {"ids": ["$roof2.id", "$roof1.id"], "material": "グラスウール 16K", "thickness_mm": 155,
                                 "conductivity": 0.038, "placement": "fill", "source": F}),
+        # docs/lanes/doma.md（docs/428 P0'）：玄関の土間。玄関（3×3 間）のうち、玄関の扉（東の外壁、Y=4095）の前の 2×2 間
+        # （X12〜X14・Y4〜Y6 の通り）を土間にする（室の一部）。FL−180 は熊本県の作成例の玄関と同じ数字（法令の値ではない）、
+        # 土間コンクリートの厚さ 150 は架空。床組を抜き、周りに土台・立上り、土間コンクリート、上がり框。架構と基礎は同じ入力で
+        # 作り直される（1 手）。画面では、床に長方形を描いて選び、ツール › 基礎 ›「土間にする」。
+        call("make_earth_floor", {"room": "$rGEN.id", "outline": [[x(11), x(3)], [x(13), x(3)], [x(13), x(5)], [x(11), x(5)]],
+                                  "floor_offset": -180, "thickness": 150}, save="doma"),
         call("select", {"ids": []}, stop=False),
         call("pin_to_grid", stop=False),
         call("save", {"path": path}),
@@ -558,7 +564,8 @@ def build(path: str) -> list[dict]:
 
 def checks() -> list[dict]:
     """段階 1〜12 と図面一式（render_drawing_set・check_drawing_set）。"""
-    return ([call("check_upper_column_beams", stop=False)] +  # docs/lanes/beamcheck.md
+    return ([call("earth_floors", stop=False)] +  # docs/lanes/doma.md
+            [call("check_upper_column_beams", stop=False)] +  # docs/lanes/beamcheck.md
             [call("permit_checks", {"stage": s}, stop=False) for s in range(1, 13)] +
             [call("render_drawing_set"), call("check_drawing_set", {"limit": 80}, stop=False)])
 

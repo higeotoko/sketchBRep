@@ -66,6 +66,43 @@ struct Sources {
   std::string signature, key;
   double top=0, stemWidth=0, stemHeight=0, footWidth=0, footHeight=0, packing=0, slabThickness=0, edgeWidth=0, edgeDepth=0, innerWidth=0, innerDepth=0;
   double dampProof=0;  // docs/lanes/smallfix3.md: 防湿コンクリート (土間) inside a strip foundation, its thickness (0 = none)
+  // Lane doma (docs/428 P0'): the earth floors (玄関の土間) between the stems: each a concrete slab of `thickness` whose
+  // top is at `top` (world mm), over `outline` (plan mm), with the fill under it down to the foundation's floor (the
+  // mat's slab top; a strip foundation's footing top or 防湿コンクリート top) when `fill`.
+  struct EarthFloor { std::string room; std::vector<gp_Pnt> outline; double top=0, thickness=0; bool fill=true; };
+  std::vector<EarthFloor> earthFloors;
+  void readEarthFloors() {
+    if (!inputs.contains("earth_floors")) return;
+    need(inputs["earth_floors"].is_array() && inputs["earth_floors"].size()<=50, "earth_floorsは50個までの配列です");
+    json normalized=json::array();
+    for (const auto& e : inputs["earth_floors"]) {
+      allowed(e, {"room", "outline", "top_z", "thickness", "fill"});
+      need(e.contains("outline") && e["outline"].is_array() && e["outline"].size()>=3 && e["outline"].size()<=200,
+           "土間のoutlineは平面の点[x,y]（mm）を3〜200個です");
+      EarthFloor f; f.room=e.value("room",std::string());
+      json points=json::array();
+      for (const auto& p : e["outline"]) {
+        need(p.is_array() && p.size()==2 && p[0].is_number() && p[1].is_number(), "土間のoutlineは平面の点[x,y]（mm）です");
+        const double x=p[0].get<double>(), y=p[1].get<double>();
+        need(std::isfinite(x) && std::isfinite(y) && std::abs(x)<1e9 && std::abs(y)<1e9, "土間の位置が範囲外です");
+        f.outline.emplace_back(x,y,0); points.push_back({x,y});
+      }
+      double area=0; for (std::size_t i=0;i<f.outline.size();++i) { const auto& a=f.outline[i], &b=f.outline[(i+1)%f.outline.size()]; area+=a.X()*b.Y()-b.X()*a.Y(); }
+      need(std::abs(area)>1.0, "土間のoutlineが面になっていません");
+      if (area<0) { std::reverse(f.outline.begin(),f.outline.end()); std::reverse(points.begin(),points.end()); }
+      need(e.contains("top_z") && e["top_z"].is_number(), "土間のtop_z（土間の上端の高さmm）を指定してください");
+      f.top=e["top_z"].get<double>(); need(std::isfinite(f.top) && std::abs(f.top)<1e9, "土間の上端が範囲外です");
+      f.thickness=dimension(e,"thickness",150);
+      need(!e.contains("fill") || e["fill"].is_boolean(), "fillはtrue/falseです"); f.fill=e.value("fill",true);
+      const double floor=top-stemHeight+(mat?0:dampProof);
+      need(f.top-f.thickness>=floor-1e-6, mat ? "土間コンクリートの下端が耐圧盤の上端より下になります。土間の高さ・厚さか、立上りの高さを直してください"
+                                             : "土間コンクリートの下端が底盤（防湿コンクリート）の上端より下になります。土間の高さ・厚さか、立上りの高さを直してください");
+      json row={{"outline",points},{"top_z",f.top},{"thickness",f.thickness},{"fill",f.fill}};
+      if (!f.room.empty()) row["room"]=f.room;
+      normalized.push_back(row); earthFloors.push_back(std::move(f));
+    }
+    inputs["earth_floors"]=normalized;
+  }
   Sources(const Document& d, const json& requested) {
     inputs = requested;
     type=inputs.value("type",std::string("strip"));
@@ -107,9 +144,9 @@ struct Sources {
       return;
     }
     if (mat) allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "slab_thickness", "edge_width", "edge_depth", "inner_width", "inner_depth",
-                              "packing_mm", "top_z", "passages"});
+                              "packing_mm", "top_z", "passages", "earth_floors"});
     else allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "footing_width", "footing_thickness", "packing_mm", "top_z",
-                          "damp_proof_thickness"});
+                          "damp_proof_thickness", "earth_floors"});
     need(inputs.contains("frame") != inputs.contains("sources"), "frameまたはsources（土台ID）のどちらか一つを指定してください");
     std::set<ObjectId> ids;
     if (inputs.contains("frame")) {
@@ -201,6 +238,7 @@ struct Sources {
       need(std::isfinite(top) && std::abs(top)<1e9, "基礎天端が範囲外です");
     }
     inputs["stem_width"]=stemWidth; inputs["stem_height"]=stemHeight; inputs["packing_mm"]=packing;
+    readEarthFloors();
     // The type is part of the stored inputs so a later merge-patch cannot change it unnoticed.
     if (mat) inputs["type"]="mat";
     signature = codec::sha256Hex(rows.dump());
@@ -347,6 +385,34 @@ Object dampProofSlab(const Document& d, const Sources& plan, const ObjectId& roo
   cut.operands.push_back(operand(std::move(prism)));
   cut.operands.push_back(operand(unionOf(plan, plan.stemWidth, bottom, plan.dampProof)));
   return part(d, root, "foundation_damp_proof", "防湿コンクリート（土間・計画）", Recipe{cut,{}});
+}
+// Lane doma (docs/428 P0'): an earth floor's concrete (土間コンクリート) and the fill under it, between the stems (the
+// stems taken out of both, so no concrete is counted twice and nothing runs under a sill).
+std::vector<Object> earthFloorParts(const Document& d, const Sources& plan, const ObjectId& root) {
+  std::vector<Object> out;
+  const double floor=stemBase(plan)+(plan.mat?0:plan.dampProof);
+  for (const auto& f : plan.earthFloors) {
+    const auto between=[&](double base, double height) {
+      std::vector<gp_Pnt> points; for (auto p : f.outline) { p.SetZ(base); points.push_back(p); }
+      Recipe prism; prism.base=PolygonProfile{points}; prism.modifiers.push_back(ExtrudeOp{height});
+      BooleanFeature cut; cut.kind=BooleanKind::Subtract;
+      cut.operands.push_back(operand(std::move(prism)));
+      cut.operands.push_back(operand(unionOf(plan, plan.stemWidth, base, height)));
+      return Recipe{cut,{}};
+    };
+    const double bottom=f.top-f.thickness;
+    Object slab=part(d, root, "foundation_earth_floor", "土間コンクリート（計画）", between(bottom, f.thickness));
+    need(!slab.shape.IsNull() && geom::volume(slab.shape)>1.0, "土間の範囲が立上りの上だけです。土間の範囲を広げてください");
+    if (!f.room.empty()) slab.attributes["earth_floor_room"]=f.room;
+    out.push_back(std::move(slab));
+    if (f.fill && bottom-floor>1.0) {
+      Object fill=part(d, root, "foundation_earth_fill", "土間下の埋め戻し（計画）", between(floor, bottom-floor));
+      fill.attributes["material_class"]="fill";
+      if (!f.room.empty()) fill.attributes["earth_floor_room"]=f.room;
+      out.push_back(std::move(fill));
+    }
+  }
+  return out;
 }
 // A stem is outer when the ground just beside it, at its middle, is outside the outline.
 bool outerRun(const Sources& plan, const Sill& line, const std::vector<gp_Pnt>& loop) {
@@ -503,7 +569,7 @@ json report(const Document& d, const Object& root) {
     auto& q=result["quantities"][role];if(q.is_null()) q={{"volume_m3",0.0},{"solids",0},{"ids",json::array()}};
     q["volume_m3"]=q["volume_m3"].get<double>()+volume;q["solids"]=q["solids"].get<int>()+solids;q["ids"].push_back(id);
     if(q["ids"].size()==1) q["id"]=id;else q.erase("id");
-    total+=volume;
+    if(role!="foundation_earth_fill") total+=volume;  // lane doma: the fill is no concrete
   }
   result["known_parts_volume_m3"]=total;
   result["generated_parts_volume_m3"]=complete?json(total):json();
@@ -634,6 +700,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       parts.push_back(network(document_,plan,root.id,false));parts.push_back(network(document_,plan,root.id,true));
       if(plan.dampProof>0) parts.push_back(dampProofSlab(document_,plan,root.id,outline(document_,plan)));
     }
+    if(!plan.pads) for(auto& made:earthFloorParts(document_,plan,root.id)) parts.push_back(std::move(made));
     json manifest={{"version",1},{"inputs",plan.inputs},{"source_key",plan.key},{"source_signature",plan.signature},
                    {"roles",json::object()},{"top_z",plan.top},{"parts",json::object()}};
     if(plan.pads) {manifest["source_tops"]=sourceTops;for(const auto& value:sourceTops) if(std::abs(value.get<double>()-plan.top)>.000001) manifest["top_z"]=nullptr;}
@@ -653,7 +720,9 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     json r={{"foundation",root.id},{"name",root.name},{"inputs",plan.inputs},{"status","current"},
             {"verified",false},{"top_z",manifest["top_z"]},{"generated_parts_volume_m3",0.0},{"quantities",json::object()}};
     for(const auto& part:parts) {
-      const double volume=geom::volume(part.shape)/1e9;r["generated_parts_volume_m3"]=r["generated_parts_volume_m3"].get<double>()+volume;
+      const double volume=geom::volume(part.shape)/1e9;
+      // the fill under an earth floor is no concrete: its own quantity, not in the concrete's total
+      if(part.attributes.at("kind")!="foundation_earth_fill") r["generated_parts_volume_m3"]=r["generated_parts_volume_m3"].get<double>()+volume;
       auto& q=r["quantities"][part.attributes.at("kind")];if(q.is_null()) q={{"volume_m3",0.0},{"ids",json::array()}};
       q["volume_m3"]=q["volume_m3"].get<double>()+volume;q["ids"].push_back(part.id);
       if(q["ids"].size()==1) q["id"]=part.id;else q.erase("id");
@@ -668,6 +737,8 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       "外周の根入れ部の深さは耐圧盤の下面からの寸法です。地盤面からの根入れ深さ・凍結深度は確認していません。",
       "耐圧盤は指定した土台の外周の内側だけ。土台のない耐力壁の下や、外周の外の玄関・ポーチは含みません。",
       "人通口は指定した位置の内部立上りだけに開けます。補強や床下の点検経路は確認していません。"};
+    if(!plan.earthFloors.empty()) r["warnings"].push_back("土間コンクリートは、立上りの間を土間の上端から厚さ分だけ埋める計画形状です（仕上げの厚さは分けていません）。"
+      "下の埋め戻し（砕石・土）・防湿・断熱・配筋・立上りとの打ち継ぎは確認していません。厚さの初期値は設計値ではありません。");
     const auto result=r.dump();
     history_.execute(std::move(command));
     return result;

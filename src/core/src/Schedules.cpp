@@ -1,4 +1,5 @@
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
 #include "sbr/doc/GroundLevel.h"
@@ -1587,7 +1588,9 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
     for (const auto& [key, value] : quantities.items()) {
       const std::string part = key == "foundation_stem" ? "立上り" : key == "foundation_footing" ? "フーチング"
                                : key == "foundation_slab" ? "耐圧盤" : key == "foundation_pad" ? "束石"
-                               : key == "foundation_damp_proof" ? "防湿コンクリート" : key;
+                               : key == "foundation_damp_proof" ? "防湿コンクリート"
+                               : key == "foundation_earth_floor" ? "土間コンクリート"  // docs/lanes/doma.md
+                               : key == "foundation_earth_fill" ? "土間下の埋め戻し" : key;
       if (value.is_object() && value.contains("volume_m3") && value.at("volume_m3").is_number())
         details += "\n" + part + "　" + number(value.at("volume_m3").get<double>(), 3) + " m³";
     }
@@ -5681,6 +5684,18 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
       if (thickness < 1e-6) continue;
       row.slabArea += geom::volume(o.shape) / thickness;
       ++row.slabs;
+      // Lane doma (docs/lanes/doma.md): a floor opened for an earth floor (土間) is floor there too.
+      if (const auto* cut = std::get_if<BooleanFeature>(&o.recipe.base))
+        for (const EarthFloorShape& e : earthFloorsIn(document)) {
+          if (std::abs(e.floorZ - level.elevation) > 1.0) continue;
+          bool opened = false;
+          for (const BooleanOperand& op : cut->operands) opened |= op.id == "doma:" + e.room;
+          if (!opened) continue;
+          double twice = 0.0;
+          for (std::size_t k = 0; k < e.outline.size(); ++k)
+            twice += e.outline[k].X() * e.outline[(k + 1) % e.outline.size()].Y() - e.outline[(k + 1) % e.outline.size()].X() * e.outline[k].Y();
+          row.slabArea += std::abs(twice) / 2;
+        }
     }
     if (row.regions == 0 && row.rooms == 0 && row.slabs == 0 && row.unreadableWalls == 0) continue;
     row.regionsWithoutRoom = std::max(0, row.regions - row.rooms);
@@ -5716,6 +5731,11 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
       }
     }
     std::vector<TopoDS_Shape> floorParts;
+    // Lane doma (docs/lanes/doma.md): an earth floor (玄関の土間) is a floor of its storey: its floor area counts (the
+    // floor made by the slab tool is opened there, the 土間コンクリート is the floor).
+    for (const EarthFloorShape& e : earthFloorsIn(document))
+      if (std::abs(e.floorZ - level.elevation) < 1.0)
+        if (const auto s = slice(e.outline)) floorParts.push_back(*s);
     for (const Object& o : document.objects()) {
       const std::string kind = attribute(o, "kind");
       if (kind == "slab" && !o.shape.IsNull()) {

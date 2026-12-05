@@ -852,6 +852,10 @@ class Modeler {
   Result<std::vector<ObjectId>> openFloorForStair(const ObjectId& stair, const std::vector<ObjectId>& slabs = {},
                                                   double headroom = 2000.0);
   Status closeFloorForStair(const ObjectId& stair);
+  // Lane doma (docs/428 P0'): floors made by the slab tool with their top at `floorZ` opened over `outline` (world, plan)
+  // for the earth floor of `room` (one opening per room, made again when called again); an empty outline closes them.
+  // The slabs changed (none is no error). The rest of an earth floor: sbr/doc/EarthFloor.h.
+  Result<std::vector<ObjectId>> setEarthFloorOpenings(const ObjectId& room, const std::vector<gp_Pnt>& outline, double floorZ);
 
   // --- rooms (docs/90 G-07) -------------------------------------------------
   // The region `at` is in, bounded by the walls made by the wall tool that stand at its

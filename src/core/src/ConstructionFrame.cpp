@@ -1133,7 +1133,34 @@ struct Plan {
   // Interior sills: explicit grid runs, and (when asked) the runs under first-storey braces
   // on interior grid lines, so a bearing wall inside the house sits on a sill (and a
   // foundation can follow it). Each bay is one member, like the perimeter ring.
+  // Lane doma (docs/428 P0'): inputs.earth_floors:[{x:[i0,i1],y:[j0,j1]}] (first storey, grid indices): an earth floor
+  // (土間: a 玄関's). No floor framing inside it (girders, joists, boards, floor posts: cut like a floor opening, with
+  // no boundary girder), and a sill on each of its sides inside the plan, so the foundation made from the sills has a
+  // stem all round it (the stems hold the earth floor's concrete; the raised floor beside it rests on the sill).
+  std::vector<Rect> earthFloors() const {
+    std::vector<Rect> out;
+    const auto requested = inputs.value("earth_floors", json::array());
+    need(requested.is_array() && requested.size() <= 50, "earth_floors needs at most 50 rectangles");
+    for (const auto& entry : requested) {
+      const Rect rect = rectangle(entry, nx, ny);
+      need(full.covers(rect), "An earth floor is outside the first storey");
+      for (const Rect& other : out)
+        need(std::max(rect.x0, other.x0) >= std::min(rect.x1, other.x1) ||
+                 std::max(rect.y0, other.y0) >= std::min(rect.y1, other.y1),
+             "Earth floors must not overlap");
+      out.push_back(rect);
+    }
+    return out;
+  }
   void interiorSills() {
+    for (const Rect& r : earthFloors()) {
+      for (int k = r.x0; k < r.x1; ++k)
+        for (int j : {r.y0, r.y1})
+          if (full.bayX(k, j) == 2) innerSills.insert({k, j, k + 1, j});
+      for (int k = r.y0; k < r.y1; ++k)
+        for (int i : {r.x0, r.x1})
+          if (full.bayY(i, k) == 2) innerSills.insert({i, k, i, k + 1});
+    }
     auto run = [&](const json& from, const json& to, bool explicitRun) {
       need(from.is_array() && to.is_array() && from.size() == 2 && to.size() == 2 && from[0].is_number_integer() &&
                from[1].is_number_integer() && to[0].is_number_integer() && to[1].is_number_integer(),
@@ -1428,8 +1455,10 @@ struct Plan {
     struct Void {
       int storey;
       Rect area;
+      bool earth = false;  // lane doma: an earth floor (no boundary girder: sills stand on its sides)
     };
     std::vector<Void> holes;
+    for (const Rect& r : earthFloors()) holes.push_back({1, r, true});
     for (const auto& entry : requested) {
       const int floor = integer(entry, "storey", 2, 1, storeys);
       const Rect rect = rectangle(entry, nx, ny);
@@ -1438,8 +1467,8 @@ struct Plan {
       for (const auto& other : holes)
         need(other.storey != floor || std::max(rect.x0, other.area.x0) >= std::min(rect.x1, other.area.x1) ||
                  std::max(rect.y0, other.area.y0) >= std::min(rect.y1, other.area.y1),
-             "Floor openings must not overlap");
-      holes.push_back({floor, rect});
+             other.earth ? "A floor opening must not overlap an earth floor" : "Floor openings must not overlap");
+      holes.push_back({floor, rect, false});
     }
     if (holes.empty()) return;
     auto floorOf = [](const Piece& p) { return p.stage == "1階床組" ? 1 : p.stage == "2階床組" ? 2 : 0; };
@@ -1518,8 +1547,17 @@ struct Plan {
       }
       add(p);
     }
-    for (std::size_t n = 0; n < holes.size(); ++n) {
-      const auto& hole = holes[n];
+    // The openings keep their numbers in the keys ("floor/opening/<storey>/<n>") as before the earth floors.
+    for (std::size_t m = 0, n = 0; m < holes.size(); ++m) {
+      const auto& hole = holes[m];
+      if (hole.earth) {
+        warnings.push_back("土間（1階 X" + std::to_string(hole.area.x0) + "〜" + std::to_string(hole.area.x1) + "・Y" +
+                           std::to_string(hole.area.y0) + "〜" + std::to_string(hole.area.y1) +
+                           "）：床組（大引・根太・床板・床束）を抜き、周りに土台を入れました。土間コンクリートと立上りは"
+                           "基礎計画で作ります（基礎を作り直してください）。");
+        continue;
+      }
+      const std::size_t number = n++;
       const auto& a = hole.area;
       const std::string ref = hole.storey == 1 ? "first_fl" : "second_fl";
       const std::string stage = hole.storey == 1 ? "1階床組" : "2階床組";
@@ -1573,7 +1611,7 @@ struct Plan {
         int part = 0;
         for (const auto& gap : gaps)
           member(hole.storey == 1 ? "floor_girder" : "floor_beam",
-                 "floor/opening/" + std::to_string(hole.storey) + "/" + std::to_string(n) + "/edge/" +
+                 "floor/opening/" + std::to_string(hole.storey) + "/" + std::to_string(number) + "/edge/" +
                      std::to_string(edge) + "/" + std::to_string(part++),
                  alongX ? gp_Pnt(gap.first, start.Y(), z) : gp_Pnt(start.X(), gap.first, z),
                  alongX ? gp_Pnt(gap.second, start.Y(), z) : gp_Pnt(start.X(), gap.second, z), ref, ref,

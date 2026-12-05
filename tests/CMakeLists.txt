@@ -42,6 +42,7 @@ add_executable(sbr_core_tests
   test_supports2.cpp
   test_loads.cpp
   test_sillwall.cpp
+  test_earth_floor.cpp  # docs/lanes/doma.md
   test_roofdraw.cpp
   test_beamcheck.cpp
   test_foundation.cpp
@@ -369,6 +370,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_smallfix4_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_smallfix4 COMMAND sbr_smallfix4_gui_tests)
   set_tests_properties(gui_smallfix4 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_earth_floor_gui_tests test_earth_floor_gui.cpp)  # docs/lanes/doma.md
+  set_target_properties(sbr_earth_floor_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_earth_floor_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_earth_floor COMMAND sbr_earth_floor_gui_tests)
+  set_tests_properties(gui_earth_floor PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_smallrules_gui_tests test_smallrules_gui.cpp)  # docs/lanes/smallrules.md
   set_target_properties(sbr_smallrules_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_smallrules_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

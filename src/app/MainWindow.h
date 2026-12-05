@@ -121,6 +121,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showVentilationCalcDialog(const doc::ObjectId& room);  // A2-6 (docs/lanes/vent3.md): 換気能力の計算
   void showDrawingPenDialog();  // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン's pen
   void setDetailDrawingOf(const doc::ObjectId& id, bool on);  // the same for one wall / room, from its properties
+  void showEarthFloorDialog(const doc::ObjectId& room = {});  // docs/lanes/doma.md: 土間にする (the room, or the selection's)
+  void removeEarthFloorOf(const doc::ObjectId& room);
   void showDetailDrawingsDialog();  // A6-6 (docs/lanes/kanabakari.md): which walls the 矩計図 are cut across, which rooms get a 展開図
   void showSiteHeightConditionsDialog();
   void showFireSpreadReview();

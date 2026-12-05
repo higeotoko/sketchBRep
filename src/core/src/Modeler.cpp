@@ -6435,6 +6435,9 @@ BooleanOperand& writableOperand(Recipe& recipe, const std::vector<std::size_t>& 
 // A floor opened for a stair (docs/103): the slab's own recipe is operand 0 of a subtraction
 // whose other operands are the openings, each with the id "stair:<the stair's id>".
 constexpr const char* kStairHole = "stair:";
+// Lane doma (docs/428 P0'): and the openings for earth floors (玄関の土間), each with the id "doma:<the room's id>".
+constexpr const char* kEarthHole = "doma:";
+bool slabHoleId(const std::string& id) { return id.rfind(kStairHole, 0) == 0 || id.rfind(kEarthHole, 0) == 0; }
 
 // A slab's own outline and push: the recipe itself, or what its stair openings are cut from.
 // Null when it is cut by anything else.
@@ -6444,7 +6447,7 @@ const Recipe* slabCore(const Recipe& recipe) {
   if (cut->kind != BooleanKind::Subtract || cut->operands.size() < 2 || !recipe.modifiers.empty() || !cut->operands.front().recipe)
     return nullptr;
   for (std::size_t i = 1; i < cut->operands.size(); ++i)
-    if (cut->operands[i].id.rfind(kStairHole, 0) != 0) return nullptr;
+    if (!slabHoleId(cut->operands[i].id)) return nullptr;
   return cut->operands.front().recipe.get();
 }
 
@@ -11511,16 +11514,20 @@ std::optional<Recipe> stairHole(const Document& document, const Object& slab, co
 
 // `slab` with its opening for the stair set to `hole`, or taken away. False for a slab that
 // is no longer the slab its tool made.
+bool setSlabHole(Object& slab, const std::string& id, const char* label, std::optional<Recipe> hole);
 bool setStairHole(Object& slab, const ObjectId& stairId, std::optional<Recipe> hole) {
+  return setSlabHole(slab, kStairHole + stairId, "Stair", std::move(hole));
+}
+// The same for any opening of a slab by its id ("stair:<id>", "doma:<id>").
+bool setSlabHole(Object& slab, const std::string& id, const char* label, std::optional<Recipe> hole) {
   const Recipe* core = slabCore(slab.recipe);
   if (!core) return false;
-  const std::string id = kStairHole + stairId;
   if (core == &slab.recipe) {
     if (!hole) return true;
     BooleanFeature feature;
     feature.kind = BooleanKind::Subtract;
     feature.operands.push_back(BooleanOperand{std::make_shared<const Recipe>(slab.recipe), gp_Trsf(), slab.name, {}});
-    feature.operands.push_back(BooleanOperand{std::make_shared<const Recipe>(std::move(*hole)), gp_Trsf(), "Stair", id});
+    feature.operands.push_back(BooleanOperand{std::make_shared<const Recipe>(std::move(*hole)), gp_Trsf(), label, id});
     slab.recipe = Recipe{};
     slab.recipe.base = std::move(feature);
   } else {
@@ -11528,7 +11535,7 @@ bool setStairHole(Object& slab, const ObjectId& stairId, std::optional<Recipe> h
     const auto it = std::find_if(cut.operands.begin() + 1, cut.operands.end(), [&](const BooleanOperand& op) { return op.id == id; });
     if (hole) {
       if (it != cut.operands.end()) it->recipe = std::make_shared<const Recipe>(std::move(*hole));
-      else cut.operands.push_back(BooleanOperand{std::make_shared<const Recipe>(std::move(*hole)), gp_Trsf(), "Stair", id});
+      else cut.operands.push_back(BooleanOperand{std::make_shared<const Recipe>(std::move(*hole)), gp_Trsf(), label, id});
     } else if (it != cut.operands.end()) {
       cut.operands.erase(it);
       if (cut.operands.size() == 1) {
@@ -11547,8 +11554,18 @@ std::vector<ObjectId> stairsOpening(const Object& slab) {
   std::vector<ObjectId> out;
   const auto* cut = std::get_if<BooleanFeature>(&slab.recipe.base);
   if (!cut || !slabCore(slab.recipe)) return out;
-  for (std::size_t i = 1; i < cut->operands.size(); ++i) out.push_back(cut->operands[i].id.substr(std::strlen(kStairHole)));
+  for (std::size_t i = 1; i < cut->operands.size(); ++i)
+    if (cut->operands[i].id.rfind(kStairHole, 0) == 0) out.push_back(cut->operands[i].id.substr(std::strlen(kStairHole)));
   return out;
+}
+
+// Lane doma: does the slab have the opening `id` now?
+bool hasSlabHole(const Object& slab, const std::string& id) {
+  const auto* cut = std::get_if<BooleanFeature>(&slab.recipe.base);
+  if (!cut || !slabCore(slab.recipe)) return false;
+  for (std::size_t i = 1; i < cut->operands.size(); ++i)
+    if (cut->operands[i].id == id) return true;
+  return false;
 }
 
 void refitStairOpenings(const Document& document, ChangeSet& changes, const RegenContext& context) {
@@ -11740,6 +11757,50 @@ Result<std::vector<ObjectId>> Modeler::openFloorForStair(const ObjectId& stairId
   if (opened.empty()) return R::failure("No floor made by the slab tool lies over the top of this stair");
   history_.execute(changes.build("Open Floor For Stair"));
   return opened;
+}
+
+// Lane doma (docs/428 P0'): the floors made by the slab tool whose top is at `floorZ` (within 200 mm under it) are opened
+// over `outline` (world, plan) for the earth floor of `room`; an empty outline closes them. The slabs opened (closed).
+Result<std::vector<ObjectId>> Modeler::setEarthFloorOpenings(const ObjectId& room, const std::vector<gp_Pnt>& outline, double floorZ) {
+  using R = Result<std::vector<ObjectId>>;
+  const std::string id = kEarthHole + room;
+  TopoDS_Shape tool;
+  if (outline.size() >= 3) {
+    BRepBuilderAPI_MakePolygon polygon;
+    for (const gp_Pnt& p : outline) polygon.Add(gp_Pnt(p.X(), p.Y(), floorZ - 1000.0));
+    polygon.Close();
+    if (!polygon.IsDone()) return R::failure("The earth floor's outline is not a polygon");
+    BRepBuilderAPI_MakeFace face(polygon.Wire(), Standard_True);
+    if (!face.IsDone()) return R::failure("The earth floor's outline is not a flat polygon");
+    BRepPrimAPI_MakePrism prism(face.Face(), gp_Vec(0, 0, 2000.0));
+    if (!prism.IsDone()) return R::failure("The earth floor's opening could not be made");
+    tool = prism.Shape();
+  }
+  ChangeSet changes(document_);
+  std::vector<ObjectId> done;
+  for (const Object& o : document_.objects()) {
+    if (attributeText(o, "kind") != "slab" || o.locked) continue;
+    const bool had = hasSlabHole(o, id);
+    double bottom = 0, top = 0;
+    const bool here = slabLevels(document_, o, bottom, top) && top < floorZ + 1.0 && top > floorZ - 200.0;
+    if (!had && (tool.IsNull() || !here)) continue;
+    Object slab = o;
+    std::optional<Recipe> hole;
+    if (!tool.IsNull() && here) {
+      Recipe r;
+      r.base = ImportedShape{BRepBuilderAPI_Transform(tool, document_.worldTransform(slab).Inverted(), Standard_True).Shape(),
+                             "earth-floor-opening"};
+      hole = std::move(r);
+    }
+    const bool opening = hole.has_value();
+    const double before = had ? 0.0 : geom::volume(slab.shape);
+    if (!setSlabHole(slab, id, "Earth floor", std::move(hole)) || !rebuild(slab, document_.regenContext()) || slab.shape.IsNull()) continue;
+    if (opening && !had && geom::volume(slab.shape) > before - 1.0) continue;  // the slab does not lie over the earth floor
+    changes.modify(slab);
+    done.push_back(slab.id);
+  }
+  if (!done.empty()) history_.execute(changes.build(tool.IsNull() ? "Close Floor For Earth Floor" : "Open Floor For Earth Floor"));
+  return done;
 }
 
 Status Modeler::closeFloorForStair(const ObjectId& stairId) {

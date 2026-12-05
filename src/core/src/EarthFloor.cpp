@@ -1,0 +1,730 @@
+// Lane doma (docs/428 P0', docs/lanes/doma.md): an earth floor (土間) as a shape. See sbr/doc/EarthFloor.h.
+#include "sbr/doc/EarthFloor.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <set>
+
+#include <Bnd_Box.hxx>
+#include <nlohmann/json.hpp>
+
+#include "sbr/ConstructionFoundation.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
+
+namespace sbr::doc {
+namespace {
+using json = nlohmann::json;
+constexpr const char* kShape = "earth_floor_shape";
+constexpr const char* kStepKind = "entrance_step";
+constexpr const char* kStepRoom = "earth_floor_room";
+constexpr double kOn = 1.5;  // mm: a point this near a line is on it
+
+std::string attribute(const Document& d, const Object& o, const std::string& key) {
+  if (const auto it = o.attributes.find(key); it != o.attributes.end()) return it->second;
+  const auto* instance = std::get_if<ComponentInstance>(&o.recipe.base);
+  const auto* def = instance ? d.findDefinition(instance->definitionId) : nullptr;
+  if (def && def->objects.size() == 1) {
+    const auto it = def->objects[0].attributes.find(key);
+    if (it != def->objects[0].attributes.end()) return it->second;
+  }
+  return {};
+}
+bool isRoom(const Object& o) {
+  const auto it = o.attributes.find("kind");
+  return it != o.attributes.end() && it->second == "room" && std::holds_alternative<TextNote>(o.recipe.base);
+}
+double area2(const std::vector<gp_Pnt>& p) {
+  double a = 0;
+  for (std::size_t i = 0; i < p.size(); ++i) {
+    const gp_Pnt& s = p[i];
+    const gp_Pnt& e = p[(i + 1) % p.size()];
+    a += s.X() * e.Y() - e.X() * s.Y();
+  }
+  return a;
+}
+bool inside(const std::vector<gp_Pnt>& poly, double x, double y) {
+  bool in = false;
+  for (std::size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++) {
+    const gp_Pnt& a = poly[i];
+    const gp_Pnt& b = poly[j];
+    if ((a.Y() > y) != (b.Y() > y) && x < (b.X() - a.X()) * (y - a.Y()) / (b.Y() - a.Y()) + a.X()) in = !in;
+  }
+  return in;
+}
+double toSegment(double x, double y, const gp_Pnt& a, const gp_Pnt& b) {
+  const double dx = b.X() - a.X(), dy = b.Y() - a.Y(), len2 = dx * dx + dy * dy;
+  double t = len2 > 0 ? ((x - a.X()) * dx + (y - a.Y()) * dy) / len2 : 0;
+  t = std::clamp(t, 0.0, 1.0);
+  return std::hypot(x - (a.X() + t * dx), y - (a.Y() + t * dy));
+}
+double toOutline(const std::vector<gp_Pnt>& poly, double x, double y) {
+  double best = 1e300;
+  for (std::size_t i = 0; i < poly.size(); ++i) best = std::min(best, toSegment(x, y, poly[i], poly[(i + 1) % poly.size()]));
+  return best;
+}
+bool within(const std::vector<gp_Pnt>& poly, double x, double y) { return toOutline(poly, x, y) < kOn || inside(poly, x, y); }
+json points(const std::vector<gp_Pnt>& outline) {
+  json out = json::array();
+  for (const gp_Pnt& p : outline) out.push_back({std::round(p.X() * 1000) / 1000, std::round(p.Y() * 1000) / 1000});
+  return out;
+}
+std::string mm(double v) {
+  char buf[32];
+  std::snprintf(buf, sizeof buf, "%.0f", std::abs(v));
+  return buf;
+}
+std::string flText(double offset) {
+  return std::abs(offset) < 0.5 ? std::string("FL±0") : std::string("FL") + (offset > 0 ? "+" : "−") + mm(offset);
+}
+
+// --- the frames ---------------------------------------------------------------------------------------------------
+struct FrameGrid {
+  ObjectId frame;
+  std::string name;
+  json inputs;
+  gp_Trsf toGrid;
+  std::vector<double> xs, ys;
+};
+std::vector<FrameGrid> frameGrids(const Modeler& m) {
+  std::vector<FrameGrid> out;
+  const Document& d = m.document();
+  for (const Object& o : d.objects()) {
+    const auto* group = std::get_if<GroupNode>(&o.recipe.base);
+    if (!group || group->constructionFrame.empty()) continue;
+    const json manifest = json::parse(group->constructionFrame, nullptr, false);
+    if (!manifest.is_object() || !manifest.contains("grid") || !manifest.at("grid").is_string() || !manifest.contains("inputs")) continue;
+    const std::string gridId = manifest.at("grid").get<std::string>();
+    const Object* grid = d.find(gridId);
+    const GridSpec* spec = m.gridSpec(gridId);
+    if (!grid || !spec) continue;
+    FrameGrid f;
+    f.frame = o.id;
+    f.name = o.name;
+    f.inputs = manifest.at("inputs");
+    f.toGrid = d.worldTransform(*grid).Inverted();
+    for (const GridAxis& a : spec->x) f.xs.push_back(a.offset);
+    for (const GridAxis& a : spec->y) f.ys.push_back(a.offset);
+    if (f.xs.size() >= 2 && f.ys.size() >= 2) out.push_back(std::move(f));
+  }
+  return out;
+}
+// The outline as grid rectangles: "" and the rectangles; "outside" (not under this frame); "off_grid".
+std::string gridRectangles(const FrameGrid& f, const std::vector<gp_Pnt>& outline, std::vector<std::array<int, 4>>& rects) {
+  std::vector<gp_Pnt> local;
+  for (const gp_Pnt& p : outline) {
+    gp_Pnt q = gp_Pnt(p.X(), p.Y(), 0).Transformed(f.toGrid);
+    local.emplace_back(q.X(), q.Y(), 0);
+  }
+  const double x0 = f.xs.front(), x1 = f.xs.back(), y0 = f.ys.front(), y1 = f.ys.back();
+  bool anyIn = false, allIn = true;
+  for (const gp_Pnt& p : local) {
+    const bool in = p.X() > x0 - kOn && p.X() < x1 + kOn && p.Y() > y0 - kOn && p.Y() < y1 + kOn;
+    anyIn |= in;
+    allIn &= in;
+  }
+  if (!anyIn) return "outside";
+  if (!allIn) return "off_grid";
+  const auto index = [](const std::vector<double>& lines, double v) {
+    for (std::size_t i = 0; i < lines.size(); ++i)
+      if (std::abs(lines[i] - v) < kOn) return static_cast<int>(i);
+    return -1;
+  };
+  for (std::size_t i = 0; i < local.size(); ++i) {
+    const gp_Pnt& a = local[i];
+    const gp_Pnt& b = local[(i + 1) % local.size()];
+    if (index(f.xs, a.X()) < 0 || index(f.ys, a.Y()) < 0) return "off_grid";
+    if (std::abs(a.X() - b.X()) > kOn && std::abs(a.Y() - b.Y()) > kOn) return "off_grid";  // a slanted side
+  }
+  const int nx = static_cast<int>(f.xs.size()) - 1, ny = static_cast<int>(f.ys.size()) - 1;
+  std::vector<std::vector<bool>> cell(nx, std::vector<bool>(ny, false));
+  double cells = 0;
+  for (int i = 0; i < nx; ++i)
+    for (int j = 0; j < ny; ++j)
+      if (inside(local, (f.xs[i] + f.xs[i + 1]) / 2, (f.ys[j] + f.ys[j + 1]) / 2)) {
+        cell[i][j] = true;
+        cells += (f.xs[i + 1] - f.xs[i]) * (f.ys[j + 1] - f.ys[j]);
+      }
+  if (std::abs(cells - std::abs(area2(local)) / 2) > 1.0) return "off_grid";
+  // Rows of cells joined into rectangles: a run of a row goes on up while the rows above have the same run.
+  std::vector<std::vector<bool>> used(nx, std::vector<bool>(ny, false));
+  for (int j = 0; j < ny; ++j)
+    for (int i = 0; i < nx; ++i) {
+      if (!cell[i][j] || used[i][j]) continue;
+      int i1 = i;
+      while (i1 < nx && cell[i1][j] && !used[i1][j]) ++i1;
+      int j1 = j + 1;
+      for (; j1 < ny; ++j1) {
+        bool same = true;
+        for (int k = i; k < i1 && same; ++k) same = cell[k][j1] && !used[k][j1];
+        if (!same) break;
+      }
+      for (int a = i; a < i1; ++a)
+        for (int b = j; b < j1; ++b) used[a][b] = true;
+      rects.push_back({i, i1, j, j1});
+    }
+  return rects.empty() ? "off_grid" : "";
+}
+// The frame's earth floors without this room's, then with `rects` (when given).
+json frameEarthFloors(const FrameGrid& f, const ObjectId& room, const std::vector<std::array<int, 4>>* rects) {
+  json out = json::array();
+  for (const auto& e : f.inputs.value("earth_floors", json::array()))
+    if (!(e.is_object() && e.value("room", std::string()) == room)) out.push_back(e);
+  if (rects)
+    for (const auto& r : *rects) out.push_back({{"x", {r[0], r[1]}}, {"y", {r[2], r[3]}}, {"room", room}});
+  return out;
+}
+
+// --- the foundations ----------------------------------------------------------------------------------------------
+json foundationEarthFloors(const json& inputs, const ObjectId& room, const EarthFloorShape* shape) {
+  json out = json::array();
+  for (const auto& e : inputs.value("earth_floors", json::array()))
+    if (!(e.is_object() && e.value("room", std::string()) == room)) out.push_back(e);
+  if (shape)
+    out.push_back({{"room", room}, {"outline", points(shape->outline)}, {"top_z", shape->top()}, {"thickness", shape->thickness},
+                   {"fill", shape->fill}});
+  return out;
+}
+json foundationInputs(const Document& d, const ObjectId& plan) {
+  const Object* root = d.find(plan);
+  if (!root) return json::object();
+  const auto stored = root->attributes.find("foundation_plan");
+  if (stored == root->attributes.end()) return json::object();
+  const json manifest = json::parse(stored->second, nullptr, false);
+  return manifest.is_object() && manifest.contains("inputs") ? manifest.at("inputs") : json::object();
+}
+double foundationTop(const Document& d, const ObjectId& plan) {
+  const Object* root = d.find(plan);
+  const json manifest = root ? json::parse(root->attributes.count("foundation_plan") ? root->attributes.at("foundation_plan") : std::string("{}"), nullptr, false)
+                             : json();
+  return manifest.is_object() && manifest.contains("top_z") && manifest.at("top_z").is_number() ? manifest.at("top_z").get<double>() : 1e300;
+}
+
+// --- the steps ----------------------------------------------------------------------------------------------------
+std::vector<ObjectId> stepsOf(const Document& d, const ObjectId& room) {
+  std::vector<ObjectId> out;
+  for (const Object& o : d.objects()) {
+    const auto kind = o.attributes.find("kind"), of = o.attributes.find(kStepRoom);
+    if (kind != o.attributes.end() && kind->second == kStepKind && of != o.attributes.end() && of->second == room) out.push_back(o.id);
+  }
+  return out;
+}
+struct StepRun {
+  gp_Pnt a, b;        // on the outline, plan
+  double width = 0;   // across (見込み); 0: by the sill under it
+  std::string where;  // for the result
+};
+// The sill under a point: its top and its width across, when one of a frame lies there under the floor.
+bool sillUnder(const Document& d, double x, double y, double floorZ, double& top, double& width) {
+  bool found = false;
+  for (const Object& o : d.objects()) {
+    if (o.isContainer() || attribute(d, o, "kind") != "sill" || attribute(d, o, "display_only") == "true") continue;
+    const Bnd_Box box = d.worldBounds(o);
+    if (box.IsVoid()) continue;
+    const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+    if (x < lo.X() - 1 || x > hi.X() + 1 || y < lo.Y() - 1 || y > hi.Y() + 1) continue;
+    if (hi.Z() > floorZ + 1 || hi.Z() < floorZ - 400) continue;
+    if (!found || hi.Z() > top) {
+      top = hi.Z();
+      width = std::min(hi.X() - lo.X(), hi.Y() - lo.Y());
+    }
+    found = true;
+  }
+  return found;
+}
+std::vector<StepRun> stepRuns(const Document& d, const RoomInfo& room, const EarthFloorShape& shape) {
+  std::vector<StepRun> out;
+  const std::vector<gp_Pnt>& o = shape.outline;
+  const auto enclosed = Modeler::enclosedOutlines(d, room.at.Z());
+  const double side = area2(o) >= 0 ? 1.0 : -1.0;  // counter-clockwise: the outside is on the right
+  for (std::size_t i = 0; i < o.size(); ++i) {
+    const gp_Pnt& a = o[i];
+    const gp_Pnt& b = o[(i + 1) % o.size()];
+    const double len = std::hypot(b.X() - a.X(), b.Y() - a.Y());
+    if (len < 10.0) continue;
+    const double mx = (a.X() + b.X()) / 2, my = (a.Y() + b.Y()) / 2;
+    const double nx = side * (b.Y() - a.Y()) / len, ny = -side * (b.X() - a.X()) / len;  // outward
+    if (toOutline(room.centre, mx, my) > kOn) {  // a side inside the room: the raised floor of the same room beyond it
+      out.push_back({gp_Pnt(a.X(), a.Y(), 0), gp_Pnt(b.X(), b.Y(), 0), 0.0, "室の中の辺"});
+      continue;
+    }
+    // A side on the room's walls: a step across each door of an inner wall there (the other side is a room too).
+    bool inner = false;
+    for (const auto& region : enclosed) inner |= inside(region, mx + nx * 300.0, my + ny * 300.0);
+    if (!inner) continue;
+    for (const ObjectId& wallId : room.walls) {
+      const Object* wall = d.find(wallId);
+      if (!wall) continue;
+      const auto line = Modeler::wallReferenceLine(d, *wall);
+      if (!line) continue;
+      // the wall runs along this side
+      if (toSegment(line->first.X(), line->first.Y(), a, b) > 300.0 && toSegment(line->second.X(), line->second.Y(), a, b) > 300.0 &&
+          toSegment(mx, my, line->first, line->second) > 300.0)
+        continue;
+      const double wx = line->second.X() - line->first.X(), wy = line->second.Y() - line->first.Y(), wl = std::hypot(wx, wy);
+      if (wl < 1.0 || std::abs((wx * (b.Y() - a.Y()) - wy * (b.X() - a.X())) / (wl * len)) > 0.02) continue;  // not parallel
+      if (toSegment(mx, my, line->first, line->second) > 300.0 && toSegment(line->first.X(), line->first.Y(), a, b) > 300.0) continue;
+      const auto openings = Modeler::openingsIn(d, wallId);
+      if (!openings) continue;
+      const auto foot = Modeler::wallFootZ(d, *wall);
+      for (const auto& op : *openings) {
+        if (std::abs(op.normal.Z()) > 1e-6) continue;
+        if (std::abs(op.bottom - (foot ? *foot : room.at.Z())) > 5.0 && std::abs(op.bottom - room.at.Z()) > 5.0) continue;  // a window
+        // the opening's middle on this side
+        const double t = ((op.center.X() - a.X()) * (b.X() - a.X()) + (op.center.Y() - a.Y()) * (b.Y() - a.Y())) / (len * len);
+        if (t < 0 || t > 1 || toSegment(op.center.X(), op.center.Y(), a, b) > 300.0) continue;
+        const double half = op.along / 2, ux = (b.X() - a.X()) / len, uy = (b.Y() - a.Y()) / len;
+        const double cx = a.X() + t * (b.X() - a.X()), cy = a.Y() + t * (b.Y() - a.Y());
+        out.push_back({gp_Pnt(cx - ux * half, cy - uy * half, 0), gp_Pnt(cx + ux * half, cy + uy * half, 0), op.depth,
+                       "内壁の戸「" + (op.name.empty() ? wall->name : op.name) + "」"});
+      }
+    }
+  }
+  return out;
+}
+
+json shapeJson(const EarthFloorShape& s) {
+  return {{"outline", points(s.outline)}, {"whole", s.whole}, {"floor_offset", s.floorOffset}, {"thickness", s.thickness},
+          {"fill", s.fill}, {"step", s.step}};
+}
+const RoomInfo* findRoom(const std::vector<RoomInfo>& rooms, const ObjectId& id) {
+  for (const RoomInfo& r : rooms)
+    if (r.id == id) return &r;
+  return nullptr;
+}
+double lowestFloor(const std::vector<RoomInfo>& rooms) {
+  double z = 1e300;
+  for (const RoomInfo& r : rooms) z = std::min(z, r.at.Z());
+  return z;
+}
+bool sameOutline(const std::vector<gp_Pnt>& a, const std::vector<gp_Pnt>& b) {
+  if (a.size() != b.size()) return false;
+  if (std::abs(std::abs(area2(a)) - std::abs(area2(b))) > 2.0) return false;
+  for (const gp_Pnt& p : a) {
+    bool found = false;
+    for (const gp_Pnt& q : b) found |= std::hypot(p.X() - q.X(), p.Y() - q.Y()) < kOn;
+    if (!found) return false;
+  }
+  return true;
+}
+// Floor framing of a frame left inside the earth floor (girders, joists, boards, floor posts).
+int framingInside(const Document& d, const EarthFloorShape& s) {
+  static const std::set<std::string> kinds = {"floor_girder", "joist", "floor_sheathing", "floor_post"};
+  int n = 0;
+  for (const Object& o : d.objects()) {
+    if (o.isContainer() || !kinds.count(attribute(d, o, "kind"))) continue;
+    const Bnd_Box box = d.worldBounds(o);
+    if (box.IsVoid()) continue;
+    const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+    if (hi.Z() > s.floorZ + 1.0 || hi.Z() < s.floorZ - 800.0) continue;
+    // Along the member (a joist or a girder runs through the house): any part of its middle line inside counts.
+    const bool alongX = hi.X() - lo.X() >= hi.Y() - lo.Y();
+    const double length = alongX ? hi.X() - lo.X() : hi.Y() - lo.Y();
+    const int samples = std::clamp(static_cast<int>(length / 100.0), 1, 400);
+    for (int k = 0; k < samples; ++k) {
+      const double t = (k + 0.5) / samples;
+      const double x = alongX ? lo.X() + t * length : (lo.X() + hi.X()) / 2, y = alongX ? (lo.Y() + hi.Y()) / 2 : lo.Y() + t * length;
+      if (inside(s.outline, x, y) && toOutline(s.outline, x, y) > 30.0) {
+        ++n;
+        break;
+      }
+    }
+  }
+  return n;
+}
+ObjectId concreteOf(const Document& d, const ObjectId& room) {
+  for (const Object& o : d.objects()) {
+    const auto kind = o.attributes.find("kind"), of = o.attributes.find(kStepRoom);
+    if (kind != o.attributes.end() && kind->second == "foundation_earth_floor" && of != o.attributes.end() && of->second == room) return o.id;
+  }
+  return {};
+}
+bool anyFoundation(const Document& d) {
+  for (const Object& o : d.objects())
+    if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "foundation_stem") return true;
+  return false;
+}
+
+// Makes the frames and the foundations again for the room's earth floor (`shape` null: without it). Throws a
+// std::runtime_error to refuse the whole step; what was done and left is written to `result`.
+void remake(Modeler& m, const ObjectId& room, const EarthFloorShape* shape, bool frames, bool foundations, json& result) {
+  result["frames"] = json::array();
+  result["foundations"] = json::array();
+  std::set<ObjectId> covering, remade;
+  std::map<ObjectId, std::string> before;  // the frame's foundations before it is made again
+  for (const FrameGrid& f : frameGrids(m)) {
+    const json had = frameEarthFloors(f, room, nullptr);
+    const bool hadMine = had.size() != f.inputs.value("earth_floors", json::array()).size();
+    std::vector<std::array<int, 4>> rects;
+    const std::string why = shape ? gridRectangles(f, shape->outline, rects) : std::string();
+    if (shape && why == "outside" && !hadMine) continue;
+    covering.insert(f.frame);
+    before[f.frame] = construction::foundationsOnFrame(m.document(), f.frame);
+    json row = {{"frame", f.frame}, {"name", f.name}};
+    if (!frames) {
+      row["status"] = "left";
+      row["text"] = "架構は作り直していません（frame: false）。";
+      result["frames"].push_back(row);
+      continue;
+    }
+    const json next = frameEarthFloors(f, room, shape && why.empty() ? &rects : nullptr);
+    if (shape && !why.empty()) {
+      row["status"] = "off_grid";
+      row["text"] = "土間の外周が架構「" + f.name + "」の通り芯に乗っていないので、この架構の床組は抜いていません。土間の範囲を通り芯に"
+                    "合わせるか、架構の入力 earth_floors（通り芯の番号の長方形）を入れてください。";
+    }
+    if (next == f.inputs.value("earth_floors", json::array())) {
+      if (!row.contains("status")) {
+        row["status"] = "unchanged";
+        row["text"] = "架構「" + f.name + "」の土間は前と同じです（作り直していません）。";
+      }
+      result["frames"].push_back(row);
+      continue;
+    }
+    const auto made = m.generateFrame(json{{"replace", f.frame}, {"inputs", {{"earth_floors", next}}}}.dump());
+    if (!made) throw std::runtime_error("架構「" + f.name + "」を作り直せません: " + made.error());
+    remade.insert(f.frame);
+    if (!row.contains("status")) {
+      row["status"] = "remade";
+      row["text"] = shape ? "架構「" + f.name + "」を作り直しました：土間の中の床組（大引・根太・床板・床束）を抜き、周りに土台を入れました。"
+                          : "架構「" + f.name + "」を作り直しました：土間を外し、床組を戻しました。";
+      json list = json::array();
+      for (const auto& r : rects) list.push_back({{"x", {r[0], r[1]}}, {"y", {r[2], r[3]}}});
+      if (shape) row["earth_floors"] = list;
+    }
+    result["frames"].push_back(row);
+  }
+  for (const ObjectId& frame : covering) {
+    for (const auto& e : json::parse(before[frame])) {
+      const std::string id = e.value("foundation", std::string());
+      const std::string name = e.value("name", std::string("基礎"));
+      json row = {{"foundation", id}, {"name", name}};
+      const json inputs = foundationInputs(m.document(), id);
+      const json next = foundationEarthFloors(inputs, room, shape);
+      const bool same = next == inputs.value("earth_floors", json::array());
+      if (!foundations) {
+        row["status"] = "left";
+        row["text"] = "基礎は作り直していません（foundation: false）。";
+      } else if (e.value("by", std::string()) == "pads") {
+        continue;
+      } else if (e.value("status", std::string()) == "modified") {
+        row["status"] = "left";
+        row["text"] = "基礎「" + name + "」は手で直されているので、作り直していません（土間コンクリートは入っていません）。基礎の画面で確かめてから作り直し、"
+                      "もう一度「土間にする」を実行してください。";
+      } else if (e.value("by", std::string()) == "sources" && remade.count(frame)) {
+        row["status"] = "left";
+        row["text"] = "基礎「" + name + "」は土台を 1 本ずつ選んで作った基礎です。架構を作り直して土台が別の物になったので、基礎の画面で土台を選び直して"
+                      "作り直し、もう一度「土間にする」を実行してください。";
+      } else if (same && !remade.count(frame)) {
+        row["status"] = "unchanged";
+        row["text"] = "基礎「" + name + "」の土間は前と同じです（作り直していません）。";
+      } else {
+        const auto made = m.generateFoundation(json{{"replace", id}, {"inputs", {{"earth_floors", next}}}}.dump());
+        if (!made) throw std::runtime_error("基礎「" + name + "」を作り直せません: " + made.error());
+        row["status"] = "remade";
+        row["text"] = shape ? "基礎「" + name + "」を作り直しました：土間の周りの立上りと、土間コンクリート（厚さ " + mm(shape->thickness) + "）" +
+                                  (shape->fill ? "・その下の埋め戻し" : "") + "を入れました。"
+                            : "基礎「" + name + "」を作り直しました：土間コンクリートを外しました。";
+        if (shape) {
+          // Above the sill's underside (the foundation's top and the packing): the concrete would meet the sill.
+          const double top = foundationTop(m.document(), id) + foundationInputs(m.document(), id).value("packing_mm", 0.0);
+          if (top < 1e299 && shape->top() > top + 1.0)
+            row["text"] = row["text"].get<std::string>() + "土間の上端（" + flText(shape->floorOffset) + "）が土台の下端より " + mm(shape->top() - top) +
+                          " mm 高いので、土間コンクリートが土台の横に当たります（土間の高さか基礎天端を確かめてください）。";
+        }
+      }
+      result["foundations"].push_back(row);
+    }
+  }
+}
+
+}  // namespace
+
+std::optional<EarthFloorShape> earthFloorOf(const Document& document, const Object& marker) {
+  const auto stored = marker.attributes.find(kShape);
+  if (stored == marker.attributes.end() || !isRoom(marker)) return std::nullopt;
+  const json j = json::parse(stored->second, nullptr, false);
+  if (!j.is_object() || !j.contains("outline") || !j.at("outline").is_array()) return std::nullopt;
+  EarthFloorShape s;
+  s.room = marker.id;
+  const TextNote& note = std::get<TextNote>(marker.recipe.base);
+  s.name = note.text;
+  s.floorZ = note.position.Transformed(document.worldTransform(marker)).Z();
+  for (const auto& p : j.at("outline")) {
+    if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) return std::nullopt;
+    s.outline.emplace_back(p[0].get<double>(), p[1].get<double>(), 0.0);
+  }
+  if (s.outline.size() < 3) return std::nullopt;
+  s.whole = j.value("whole", true);
+  s.floorOffset = j.value("floor_offset", 0.0);
+  s.thickness = j.value("thickness", 150.0);
+  s.fill = j.value("fill", true);
+  s.step = j.value("step", true);
+  return s;
+}
+
+std::vector<EarthFloorShape> earthFloorsIn(const Document& document) {
+  std::vector<EarthFloorShape> out;
+  for (const Object& o : document.objects())
+    if (auto s = earthFloorOf(document, o)) out.push_back(std::move(*s));
+  return out;
+}
+
+Result<std::string> makeEarthFloor(Modeler& m, const std::string& argsJson) {
+  using R = Result<std::string>;
+  const json a = json::parse(argsJson, nullptr, false);
+  if (!a.is_object() || !a.contains("room") || !a.at("room").is_string()) return R::failure("土間にする室（room: 室の id）を指定してください");
+  for (const auto& [key, unused] : a.items()) {
+    (void)unused;
+    static const std::set<std::string> known = {"room", "outline", "floor_offset", "thickness", "fill", "step", "frame", "foundation"};
+    if (!known.count(key)) return R::failure("不明な項目: " + key);
+  }
+  const ObjectId roomId = a.at("room").get<std::string>();
+  const Object* marker = m.document().find(roomId);
+  if (!marker || !isRoom(*marker)) return R::failure("室ツールで作った室を指定してください: " + roomId);
+  if (marker->locked) return R::failure("室「" + marker->name + "」はロックされています");
+  const std::vector<RoomInfo> rooms = m.rooms();
+  const RoomInfo* room = findRoom(rooms, roomId);
+  if (!room || !room->closed || room->centre.size() < 3)
+    return R::failure("室「" + (room ? room->name : roomId) + "」が壁で閉じていません。壁で囲んでから土間にしてください");
+  if (room->at.Z() > lowestFloor(rooms) + 1.0)
+    return R::failure("土間は一番下の階（地面に接する階）の室に作れます。室「" + room->name + "」は上の階です");
+  const auto kept = earthFloorOf(m.document(), *marker);
+  const RoomFinish finish = roomFinishOf(*marker);
+  EarthFloorShape s;
+  s.room = roomId;
+  s.name = room->name;
+  s.floorZ = room->at.Z();
+  s.whole = !a.contains("outline") || a.at("outline").is_null();
+  if (s.whole) {
+    s.outline = room->centre;
+  } else {
+    if (!a.at("outline").is_array() || a.at("outline").size() < 3 || a.at("outline").size() > 200)
+      return R::failure("土間の範囲（outline）は平面の点 [x, y]（mm）を 3〜200 個です");
+    for (const auto& p : a.at("outline")) {
+      if (!p.is_array() || p.size() < 2 || !p[0].is_number() || !p[1].is_number())
+        return R::failure("土間の範囲（outline）は平面の点 [x, y]（mm）です");
+      s.outline.emplace_back(p[0].get<double>(), p[1].get<double>(), 0.0);
+    }
+    if (s.outline.size() > 3 && s.outline.front().Distance(s.outline.back()) < 1e-6) s.outline.pop_back();
+    if (std::abs(area2(s.outline)) < 2.0) return R::failure("土間の範囲（outline）が面になっていません");
+    for (const gp_Pnt& p : s.outline)
+      if (!within(room->centre, p.X(), p.Y()))
+        return R::failure("土間の範囲が室「" + room->name + "」（壁芯）の外に出ています。室の中に収めてください");
+    if (sameOutline(s.outline, room->centre)) s.whole = true;
+  }
+  for (gp_Pnt& p : s.outline) p.SetZ(0.0);
+  if (area2(s.outline) < 0) std::reverse(s.outline.begin(), s.outline.end());
+  if (a.contains("floor_offset") && !a.at("floor_offset").is_null()) {
+    if (!a.at("floor_offset").is_number()) return R::failure("床の高さ（floor_offset）は FL からの mm です（例：-180）");
+    s.floorOffset = a.at("floor_offset").get<double>();
+  } else if (kept) {
+    s.floorOffset = kept->floorOffset;
+  } else if (s.whole && finish.floorOffset) {
+    s.floorOffset = *finish.floorOffset;
+  } else {
+    return R::failure("土間の床の高さ（floor_offset：階の FL からの mm。例：-180）を指定してください");
+  }
+  if (!std::isfinite(s.floorOffset) || s.floorOffset > 0.0 || s.floorOffset < -2000.0)
+    return R::failure("土間の床の高さは FL から 0 〜 −2000 mm です（FL より上の床は土間にしません）");
+  s.thickness = kept ? kept->thickness : 150.0;
+  if (a.contains("thickness")) {
+    if (!a.at("thickness").is_number()) return R::failure("土間コンクリートの厚さ（thickness）は mm です");
+    s.thickness = a.at("thickness").get<double>();
+  }
+  if (!std::isfinite(s.thickness) || s.thickness < 30.0 || s.thickness > 1000.0) return R::failure("土間コンクリートの厚さは 30〜1000 mm です");
+  for (const char* key : {"fill", "step", "frame", "foundation"})
+    if (a.contains(key) && !a.at(key).is_boolean()) return R::failure(std::string(key) + " は true / false です");
+  s.fill = a.value("fill", kept ? kept->fill : true);
+  s.step = a.value("step", kept ? kept->step : true);
+  // No two earth floors over each other.
+  for (const EarthFloorShape& other : earthFloorsIn(m.document())) {
+    if (other.room == roomId || std::abs(other.floorZ - s.floorZ) > 1.0) continue;
+    for (const gp_Pnt& p : s.outline)
+      if (inside(other.outline, p.X(), p.Y()) && toOutline(other.outline, p.X(), p.Y()) > kOn)
+        return R::failure("室「" + other.name + "」の土間と重なります");
+  }
+
+  json result = {{"room", roomId}, {"name", s.name}, {"whole", s.whole}, {"outline", points(s.outline)}, {"floor_offset", s.floorOffset},
+                 {"top_z", s.top()}, {"thickness", s.thickness}, {"area_m2", std::round(std::abs(area2(s.outline)) / 2 / 1e4) / 100},
+                 {"notes", json::array()}};
+  m.history().beginGroup("Earth Floor");
+  try {
+    const auto fail = [](const Status& st) {
+      if (!st) throw std::runtime_error(st.message());
+    };
+    if (const auto old = stepsOf(m.document(), roomId); !old.empty()) fail(m.remove(old));
+    if (s.whole && (!finish.floorOffset || std::abs(*finish.floorOffset - s.floorOffset) > 1e-9)) {
+      RoomFinish next = finish;
+      next.floorOffset = s.floorOffset;
+      fail(m.setRoomFinish(roomId, next));
+    }
+    fail(m.setAttribute({roomId}, kShape, shapeJson(s).dump()));
+    const auto opened = m.setEarthFloorOpenings(roomId, s.outline, s.floorZ);
+    if (!opened) throw std::runtime_error(opened.error());
+    result["floors_opened"] = *opened;
+    remake(m, roomId, &s, a.value("frame", true), a.value("foundation", true), result);
+    // The steps, after the frames (the sills under them are the new ones).
+    result["steps"] = json::array();
+    if (s.step && s.floorOffset < -1.0) {
+      const std::vector<RoomInfo> now = m.rooms();
+      const RoomInfo* r = findRoom(now, roomId);
+      for (const StepRun& run : r ? stepRuns(m.document(), *r, s) : std::vector<StepRun>()) {
+        double sillTop = 0, sillWidth = 0;
+        const bool sill = sillUnder(m.document(), (run.a.X() + run.b.X()) / 2, (run.a.Y() + run.b.Y()) / 2, s.floorZ, sillTop, sillWidth);
+        Modeler::MemberSpec spec;
+        spec.start = gp_Pnt(run.a.X(), run.a.Y(), s.floorZ);
+        spec.end = gp_Pnt(run.b.X(), run.b.Y(), s.floorZ);
+        const auto tidy = [](double v) { return std::round(v * 10) / 10; };  // the bounds are a hair off the sizes
+        spec.section.width = tidy(run.width > 1.0 ? run.width : sill ? sillWidth : 120.0);
+        spec.section.depth = tidy(sill && s.floorZ - sillTop > 5.0 ? std::min(s.floorZ - sillTop, -s.floorOffset) : std::min(40.0, -s.floorOffset));
+        spec.anchor.up = 1;  // drawn on its top edge: the raised floor's FL
+        spec.role = kStepKind;
+        spec.name = "上がり框";
+        const auto made = m.createMember(spec);
+        if (!made) throw std::runtime_error("上がり框を作れません: " + made.error());
+        fail(m.setAttribute({*made}, kStepRoom, roomId));
+        result["steps"].push_back({{"id", *made}, {"where", run.where}, {"length", std::round(run.a.Distance(run.b))},
+                                   {"width", std::round(spec.section.width * 10) / 10}, {"depth", std::round(spec.section.depth * 10) / 10}});
+      }
+      if (result["steps"].empty())
+        result["notes"].push_back("上がり框は作っていません：土間の辺に、室の中の辺も、内壁の戸もありません（外壁の戸だけの土間）。");
+      else
+        result["notes"].push_back("上がり框は、段差の所の床の端の材を箱で描いた物です（天端は FL、見込みは下の土台の幅か壁の厚さ、成は床の厚さ）。"
+                                  "寸法は描くための目安で、製品・仕様書の寸法ではありません。");
+    }
+  } catch (const std::exception& e) {
+    m.history().abortGroup();
+    return R::failure(e.what());
+  }
+  m.history().endGroup();
+  if (result["frames"].empty())
+    result["notes"].push_back("この土間の下に、通り芯から作った木造架構がありません（床組は抜いていません）。");
+  if (result["foundations"].empty())
+    result["notes"].push_back(anyFoundation(m.document())
+                                  ? "この土間の下の架構から作った基礎がありません（土間コンクリートは作っていません）。"
+                                  : "基礎がまだありません。基礎を作った後に、もう一度「土間にする」を実行すると土間コンクリートが入ります。");
+  result["notes"].push_back("土間コンクリートの厚さ（" + mm(s.thickness) + " mm）は入力です。初期値 150 は描くための目安で、設計値・法令の値ではありません。");
+  if (!s.whole)
+    result["notes"].push_back("室の一部の土間です。室の「床の高さ」は変えていません（土間の所だけ " + flText(s.floorOffset) + "）。");
+  result["text"] = "室「" + s.name + "」" + (s.whole ? "" : "の一部") + "を土間（" + flText(s.floorOffset) + "）にしました。";
+  return result.dump();
+}
+
+Result<std::string> removeEarthFloor(Modeler& m, const std::string& argsJson) {
+  using R = Result<std::string>;
+  const json a = json::parse(argsJson, nullptr, false);
+  if (!a.is_object() || !a.contains("room") || !a.at("room").is_string()) return R::failure("土間を外す室（room: 室の id）を指定してください");
+  const ObjectId roomId = a.at("room").get<std::string>();
+  const Object* marker = m.document().find(roomId);
+  if (!marker || !isRoom(*marker)) return R::failure("室ツールで作った室を指定してください: " + roomId);
+  const auto kept = earthFloorOf(m.document(), *marker);
+  if (!kept) return R::failure("室「" + marker->name + "」に土間はありません");
+  json result = {{"room", roomId}, {"name", kept->name}, {"notes", json::array()}};
+  m.history().beginGroup("Remove Earth Floor");
+  try {
+    const auto fail = [](const Status& st) {
+      if (!st) throw std::runtime_error(st.message());
+    };
+    if (const auto old = stepsOf(m.document(), roomId); !old.empty()) fail(m.remove(old));
+    fail(m.setAttribute({roomId}, kShape, ""));
+    const auto closed = m.setEarthFloorOpenings(roomId, {}, kept->floorZ);
+    if (!closed) throw std::runtime_error(closed.error());
+    result["floors_closed"] = *closed;
+    remake(m, roomId, nullptr, true, true, result);
+  } catch (const std::exception& e) {
+    m.history().abortGroup();
+    return R::failure(e.what());
+  }
+  m.history().endGroup();
+  result["notes"].push_back("室の「床の高さ（FL から）」はそのままです。要らなければ室のプロパティで消してください。");
+  result["text"] = "室「" + kept->name + "」の土間を外しました。";
+  return result.dump();
+}
+
+std::string earthFloorsJson(const Document& document) {
+  json out = {{"earth_floors", json::array()}, {"candidates", json::array()}};
+  const std::vector<RoomInfo> rooms = Modeler::roomsIn(document);
+  const bool foundation = anyFoundation(document);
+  std::set<ObjectId> have;
+  for (const EarthFloorShape& s : earthFloorsIn(document)) {
+    have.insert(s.room);
+    json problems = json::array();
+    const RoomInfo* room = findRoom(rooms, s.room);
+    if (!room || !room->closed) problems.push_back("室が壁で閉じていません（土間の範囲を確かめられません）。");
+    else if (s.whole && !sameOutline(s.outline, room->centre))
+      problems.push_back("室の形が、土間にした時から変わっています。もう一度「土間にする」（make_earth_floor）で作り直してください。");
+    else if (!s.whole)
+      for (const gp_Pnt& p : s.outline)
+        if (!within(room->centre, p.X(), p.Y())) {
+          problems.push_back("土間の範囲が室の外に出ています（壁が動いた）。もう一度「土間にする」で範囲を入れ直してください。");
+          break;
+        }
+    const int framing = framingInside(document, s);
+    if (framing > 0)
+      problems.push_back("土間の中に床組（大引・根太・床板・床束）が " + std::to_string(framing) +
+                         " 本残っています。もう一度「土間にする」（make_earth_floor）で架構を作り直してください。");
+    const ObjectId concrete = concreteOf(document, s.room);
+    if (foundation && concrete.empty())
+      problems.push_back("基礎に土間コンクリートが入っていません。もう一度「土間にする」（make_earth_floor）で基礎を作り直してください。");
+    int floors = 0;
+    for (const Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      const auto* cut = std::get_if<BooleanFeature>(&o.recipe.base);
+      if (kind == o.attributes.end() || kind->second != "slab" || !cut) continue;
+      for (const BooleanOperand& op : cut->operands) floors += op.id == "doma:" + s.room;
+    }
+    out["earth_floors"].push_back({{"room", s.room}, {"name", s.name}, {"whole", s.whole}, {"outline", points(s.outline)},
+                                   {"floor_offset", s.floorOffset}, {"top_z", s.top()}, {"thickness", s.thickness},
+                                   {"area_m2", std::round(std::abs(area2(s.outline)) / 2 / 1e4) / 100}, {"floors_opened", floors},
+                                   {"floor_framing_inside", framing}, {"concrete", concrete.empty() ? json() : json(concrete)},
+                                   {"steps", stepsOf(document, s.room).size()}, {"problems", problems}});
+  }
+  // Rooms that look like an earth floor and are none yet.
+  const double lowest = lowestFloor(rooms);
+  const RoomSchedule schedule = roomSchedule(document);
+  for (std::size_t i = 0; i < rooms.size() && i < schedule.rows.size(); ++i) {
+    const RoomInfo& r = rooms[i];
+    const RoomRow& row = schedule.rows[i];
+    if (have.count(r.id) || !r.closed || r.at.Z() > lowest + 1.0) continue;
+    std::string why;
+    if (row.floorOffset && *row.floorOffset < -1.0) why = "床の高さが " + flText(*row.floorOffset) + "（FL より低い）";
+    else if (row.kind == "entrance") why = "玄関（室の種類から）";
+    if (why.empty()) continue;
+    out["candidates"].push_back({{"room", r.id}, {"name", r.name}, {"why", why},
+                                 {"floor_offset", row.floorOffset ? json(*row.floorOffset) : json()}});
+  }
+  const std::size_t n = out["earth_floors"].size(), c = out["candidates"].size();
+  out["text"] = n == 0 && c == 0 ? std::string("土間はありません。")
+                                 : "土間 " + std::to_string(n) + " 室" +
+                                       (c ? "。土間にしていない候補 " + std::to_string(c) + " 室（玄関、または床の高さが FL より低い室）。"
+                                              "室を選んで make_earth_floor（画面では室のプロパティの「土間にする」）。"
+                                          : std::string("。"));
+  return out.dump();
+}
+
+std::vector<std::string> earthFloorIssues(const Document& document) {
+  std::vector<std::string> out;
+  const json now = json::parse(earthFloorsJson(document));
+  for (const auto& e : now.at("earth_floors"))
+    for (const auto& p : e.at("problems")) out.push_back("土間「" + e.value("name", std::string()) + "」：" + p.get<std::string>());
+  // A room of the lowest storey whose floor the person put under the FL, with a frame's floor still under it.
+  for (const auto& c : now.at("candidates")) {
+    if (!c.at("floor_offset").is_number() || c.at("floor_offset").get<double>() > -1.0) continue;
+    const Object* marker = document.find(c.at("room").get<std::string>());
+    const std::vector<RoomInfo> rooms = Modeler::roomsIn(document);
+    const RoomInfo* room = marker ? findRoom(rooms, marker->id) : nullptr;
+    if (!room) continue;
+    EarthFloorShape s;
+    s.outline = room->centre;
+    s.floorZ = room->at.Z();
+    if (framingInside(document, s) > 0)
+      out.push_back("室「" + room->name + "」は床の高さが " + flText(c.at("floor_offset").get<double>()) +
+                    " ですが、下に床組があり、土間の形（床組を抜く・土間コンクリート・上がり框）になっていません。室のプロパティの「土間にする」"
+                    "（make_earth_floor）で土間にしてください。");
+  }
+  return out;
+}
+
+}  // namespace sbr::doc

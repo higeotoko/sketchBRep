@@ -44,6 +44,7 @@ add_library(sbr_core STATIC
   src/VentilationBasis.cpp
   src/VentilationCalc.cpp
   src/EnvelopeInputs.cpp  # docs/lanes/energy1.md
+  src/EarthFloor.cpp  # docs/lanes/doma.md
   src/EnvelopePerformance.cpp  # docs/lanes/energy2b.md
   src/EnergyDocuments.cpp  # docs/lanes/energy3.md
   src/EnergyWeb.cpp  # docs/lanes/energy4.md

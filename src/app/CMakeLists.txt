@@ -28,6 +28,7 @@ add_library(sbr_ui STATIC
   SiteOrdinanceDialog.cpp  # docs/lanes/region2.md
   SashDialog.cpp  # docs/lanes/sash.md
   DetailDrawingsDialog.cpp  # A6-6 (docs/lanes/kanabakari.md)
+  EarthFloorDialog.cpp  # docs/lanes/doma.md
   FoundationSupportsDialog.cpp FoundationSupportsDialog.h
   FrameCheckPanel.cpp FrameCheckPanel.h
   StructureDiagnosticsPanel.cpp StructureDiagnosticsPanel.h
