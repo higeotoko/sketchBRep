@@ -16,6 +16,7 @@
 #include "sbr/ConstructionRoofFit.h"
 #include "sbr/WallTypes.h"
 #include "sbr/doc/Loads.h"
+#include "sbr/doc/Modeler.h"
 
 namespace sbr::doc {
 namespace {
@@ -343,8 +344,10 @@ std::string upperColumnBeamChecks(const Document& document) {
     const std::string kind = attr(o, document, "kind");
     const bool column = kind == "column" || kind == "through_column";
     if (!column && !beamRole(kind) && kind != "wall") continue;
-    const auto b = boxOf(document, o);
+    auto b = boxOf(document, o);
     if (!b) continue;
+    if (kind == "wall" && o.attributes.count("sill_skirt"))  // lane sillwall: a wall is measured from its foot
+      if (const auto foot = Modeler::wallFootZ(document, o)) b->z0 = std::max(b->z0, *foot);
     const Piece p{o.id, kind, *b, b->x1 - b->x0 >= b->y1 - b->y0};
     names[o.id] = o.name;
     if (column) columns.push_back(p);

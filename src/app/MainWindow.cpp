@@ -2224,6 +2224,43 @@ void MainWindow::buildMenus() {
   foundations->addSeparator();
   foundations->addAction(tr("基礎までの支持先（柱・土台・床束）..."), this, &MainWindow::showFoundationSupportsDialog)
       ->setObjectName(QStringLiteral("foundationSupportsAction"));
+  // Lane sillwall (docs/lanes/sillwall.md): the outer walls' outer layers down past the sills, with the 水切り.
+  foundations->addSeparator();
+  foundations->addAction(tr("外壁を土台まで下ろす（水切り）"), this, [this] {
+    std::vector<doc::ObjectId> walls;  // the walls selected, or every outer wall
+    for (const doc::ObjectId& id : selection_) {
+      const doc::Object* o = modeler_.document().find(id);
+      if (o && o->attributes.count("kind") && o->attributes.at("kind") == "wall") walls.push_back(id);
+    }
+    const auto fits = modeler_.fitWallsToSill(walls);
+    if (!fits) {
+      reportError(tr("外壁を土台まで下ろせません: %1").arg(userMessage(QString::fromStdString(fits.error()))));
+      return;
+    }
+    int fitted = 0, noSill = 0;
+    for (const auto& f : *fits) {
+      if (f.status == "fitted") ++fitted;
+      else if (f.status == "no_sill") ++noSill;
+    }
+    if (fitted == 0)
+      reportError(tr("下ろせる外壁がありません（外壁の下に土台がありません。架構を作ってから、もう一度）"));
+    else
+      setStatus(tr("外壁 %1 枚の外側の層を、土台の外側を通して基礎天端まで下ろし、水切りを付けました（Ctrl+Z で戻せます）%2")
+                    .arg(fitted)
+                    .arg(noSill > 0 ? tr("。下に土台が無い外壁 %1 枚はそのままです").arg(noSill) : QString()));
+    refreshPanels();
+  })->setObjectName(QStringLiteral("wallsToSillAction"));
+  foundations->addAction(tr("外壁の裾を外す（土台まで下ろす前に戻す）"), this, [this] {
+    std::vector<doc::ObjectId> walls;
+    for (const doc::ObjectId& id : selection_) {
+      const doc::Object* o = modeler_.document().find(id);
+      if (o && o->attributes.count("kind") && o->attributes.at("kind") == "wall") walls.push_back(id);
+    }
+    const Status s = modeler_.releaseWallsFromSill(walls);
+    if (!s) reportError(tr("外壁の裾を外せません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+    else setStatus(tr("外壁の裾と水切りを外しました（Ctrl+Z で戻せます）"));
+    refreshPanels();
+  })->setObjectName(QStringLiteral("wallsFromSillAction"));
   tools->addSeparator();
   // Direct entries (spec §4.2): the member tool with each one's own last
   // settings; one palette button stays.
@@ -2768,7 +2805,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   timber->setPopupMode(QToolButton::InstantPopup);
   auto* timberMenu = new QMenu(timber);
   timberMenu->setObjectName(QStringLiteral("architectureTimberMenu"));
-  for (const char* name : {"timberFrameAction", "foundationAction", "foundationMatAction", "foundationPadsAction", "foundationSupportsAction", "frameCheckAction", "structureDiagnosticsAction", "wallBaysAction", "wallQuantityAction", "takeOffAction"})
+  for (const char* name : {"timberFrameAction", "foundationAction", "foundationMatAction", "foundationPadsAction", "foundationSupportsAction", "wallsToSillAction", "frameCheckAction", "structureDiagnosticsAction", "wallBaysAction", "wallQuantityAction", "takeOffAction"})
     timberMenu->addAction(findChild<QAction*>(QLatin1String(name)));
   timber->setMenu(timberMenu);
   bar->addWidget(timber);

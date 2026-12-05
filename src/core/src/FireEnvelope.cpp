@@ -9,7 +9,9 @@
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <TopoDS_Compound.hxx>
 #include <Bnd_Box.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -328,10 +330,33 @@ FireSpreadWalls fireSpreadWalls(const Document& document) {
     const auto floor = std::find_if(study.floors.begin(), study.floors.end(),
                                     [&](const auto& f) { return attr(o, "base_level") == f.id; });
     if (floor == study.floors.end()) continue;
-    const TopoDS_Shape shape = document.worldShape(o);
+    TopoDS_Shape shape = document.worldShape(o);
     const Bnd_Box box = document.worldBounds(o);
     if (shape.IsNull() || box.IsVoid()) continue;
-    const double z = box.CornerMin().Z() + 1.0;
+    double z = box.CornerMin().Z() + 1.0;
+    // Lane sillwall: a wall with its skirt past the sill is measured as the wall drawn from its foot (the skirt and
+    // the 水切り, 20 beyond the outer face, are not the wall's face for the distance): its faces above its foot.
+    if (o.attributes.count("sill_skirt"))
+      if (const auto foot = Modeler::wallFootZ(document, o)) {
+        BRep_Builder builder;
+        TopoDS_Compound above;
+        builder.MakeCompound(above);
+        bool any = false;
+        for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
+          double top = -1e300;
+          for (TopExp_Explorer v(f.Current(), TopAbs_VERTEX); v.More(); v.Next()) top = std::max(top, BRep_Tool::Pnt(TopoDS::Vertex(v.Current())).Z());
+          if (top > *foot + tolerance::kLinear) {
+            builder.Add(above, f.Current());
+            any = true;
+          }
+        }
+        if (any) {
+          // (a wall's end face runs down over the skirt and the 水切り as one face: the line is put at the wall's
+          // middle height, where the nearest of the wall is its outer face, not the 水切り's corner below)
+          shape = above;
+          z = *foot + std::min(1200.0, std::max(1.0, (box.CornerMax().Z() - *foot) / 2));
+        }
+      }
     double nearest = std::numeric_limits<double>::infinity();
     for (const auto& b : study.bases) {
       const gp_Pnt a(b.line[0].X(), b.line[0].Y(), z), c(b.line[1].X(), b.line[1].Y(), z);

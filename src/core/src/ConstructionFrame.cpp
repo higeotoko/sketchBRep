@@ -57,7 +57,12 @@ std::optional<gp_Ax1> wallReferenceLine(const Object& host, const Document& docu
   for (int depth = 0; depth < 64; ++depth) {
     const auto* cut = std::get_if<BooleanFeature>(&recipe->base);
     if (!cut) break;
-    if (!recipe->modifiers.empty() || cut->kind != BooleanKind::Subtract || cut->operands.empty() ||
+    // A cut (openings, the roof's trim, a corner's trim), or the wall's rectangle with pieces joined to it (a
+    // mitred corner's fill, the skirt past the sill of lane sillwall: operands "corner-fill…"): the wall as drawn
+    // is the first operand. (A wall with fills was not read as a wall here.)
+    bool fills = cut->kind == BooleanKind::Union && cut->operands.size() >= 2;
+    for (std::size_t i = 1; fills && i < cut->operands.size(); ++i) fills = cut->operands[i].id.rfind("corner-fill", 0) == 0;
+    if (!recipe->modifiers.empty() || (cut->kind != BooleanKind::Subtract && !fills) || cut->operands.empty() ||
         !cut->operands.front().recipe)
       return std::nullopt;
     placement = placement * cut->operands.front().placement;
