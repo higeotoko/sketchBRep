@@ -59,9 +59,12 @@ FixtureFamily parseFamily(const json& j) {
   f.issued = str(source, "issued");
   f.pages = str(source, "pages");
   f.readOn = str(source, "read_on");
-  for (const auto& n : j.value("notes", json::array()))
+  // Named copies: a temporary json's members must not be looped over (the temporary is gone first; Linux CI crashed).
+  const json notes = j.value("notes", json::array());
+  for (const auto& n : notes)
     if (n.is_string()) f.notes.push_back(n.get<std::string>());
-  for (const auto& [key, value] : j.value("common", json::object()).items()) {
+  const json common = j.value("common", json::object());
+  for (const auto& [key, value] : common.items()) {
     if (value.is_string()) f.common.emplace_back(key, value.get<std::string>());
     else if (value.is_number()) f.common.emplace_back(key, mm(value.get<double>()));
     else if (value.is_array()) {
@@ -71,7 +74,8 @@ FixtureFamily parseFamily(const json& j) {
       f.common.emplace_back(key, words);
     }
   }
-  for (const auto& p : j.value("products", json::array())) {
+  const json products = j.value("products", json::array());
+  for (const auto& p : products) {
     FixtureProduct d;
     d.id = str(p, "id");
     d.label = str(p, "label");
@@ -91,7 +95,8 @@ FixtureFamily parseFamily(const json& j) {
     std::tie(d.gridW, d.gridD) = pairOf(p, "grid_cc");
     d.tubWidth = num(p, "tub_width", -1);
     d.onGrid = p.value("on_910_grid", true);
-    for (const auto& t : p.value("types", json::array()))
+    const json types = p.value("types", json::array());
+    for (const auto& t : types)
       if (t.is_string()) d.types.push_back(t.get<std::string>());
     d.tank = p.value("tank", false);
     std::tie(d.spaceW, d.spaceD) = pairOf(p, "space_min");
