@@ -425,6 +425,8 @@ class Modeler {
   Status setLoadInputs(const std::string& text);
   // docs/lanes/beamcheck.md: the beams' timber for the reference check (BeamCheck.h beamTimberText's text). One undo step.
   Status setBeamTimber(const std::string& text);
+  // docs/lanes/rebarloft.md: the 小屋裏物置 as stored text (AtticStorage.h atticStoragesText's text). One undo step.
+  Status setAtticStoragesText(const std::string& text);
   // docs/318: the height study as stored text (doc::heightStudyText; "{}" takes it away). One undo step.
   Status setHeightStudyText(const std::string& text);
   // docs/233: where the vicinity map (付近見取図) is centred: latitude, longitude (WGS84 degrees), tile zoom

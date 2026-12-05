@@ -28,6 +28,8 @@
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/gfix.md
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
+#include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
+#include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Stair.h"
 
@@ -3861,6 +3863,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     }
     addUnderfloorVents(document, spec, proj, view);  // docs/lanes/struct2 (A7-2)
     addEarthFloors(document, spec, proj, view);  // docs/lanes/doma.md
+    for (Item& i : doc::foundationPassageMarks(document, spec, proj.toLocal)) view.items.push_back(std::move(i));  // docs/lanes/rebarloft.md
   }
   // docs/335: openings given as 防火設備: 防 in a small box just outside the wall by the opening, as the MLIT manual's
   // plan marks them, on the plan of the storey whose walls the cut passes; the legend names their specification.
@@ -4009,6 +4012,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   // keep off it), then the room tags once more: off the bracing marks and the earth floors' words too.
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation)
     addEarthFloors(document, spec, proj, view);
+  // Lane rebarloft (docs/lanes/rebarloft.md): the 小屋裏物置 on the plan of the storey it is used from and on the sections.
+  for (Item& i : doc::atticStorageItems(document, spec, proj.toLocal, view.bracingMarks)) view.items.push_back(std::move(i));
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && placeRoomTags) placeRoomTags();
   if (spec.memberLabels) {
     const auto quantities = construction::takeOff(

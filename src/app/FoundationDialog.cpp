@@ -146,8 +146,9 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
     const bool isMat=kind->currentData().toString()==QStringLiteral("mat");
     stemHeightLabel->setText(isMat?tr("立上り高さ（耐圧盤の上から）mm"):tr("立上り高さ mm"));
     for(QWidget* w:std::initializer_list<QWidget*>{footWidthLabel,footWidth,footHeightLabel,footHeight,dampProofLabel,dampProof}) w->setVisible(!isMat);
-    for(QWidget* w:std::initializer_list<QWidget*>{slabLabel,slabThickness,edgeLabel,edgeWidth,edgeDepth,innerLabel,innerWidth,innerDepth,
-                                                    passagesLabel,passages,passageSizeLabel,passageWidth,passageHeight}) w->setVisible(isMat);
+    for(QWidget* w:std::initializer_list<QWidget*>{slabLabel,slabThickness,edgeLabel,edgeWidth,edgeDepth,innerLabel,innerWidth,innerDepth}) w->setVisible(isMat);
+    // Lane rebarloft: a strip foundation's 人通口 too (cut from the stem's top down); the reinforcement in 配筋・人通口.
+    for(QWidget* w:std::initializer_list<QWidget*>{passagesLabel,passages,passageSizeLabel,passageWidth,passageHeight}) w->setVisible(true);
   };
   auto typeDefaults=[=]{
     // Planning placeholders per type (not design values); a loaded plan overwrites them.
@@ -186,8 +187,9 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
     for(const auto& reason:p["reasons"]) text<<QString::fromStdString(reason);
     text<<tr("地盤・構造・配筋・開口等の設計確認は含みません。");report->setPlainText(text.join(QStringLiteral("\n")));
   };
+  json loadedPassages=json::array();  // lane rebarloft: their from / reinforcement kept when the positions are kept
   auto loadPlan=[&] {
-    const auto id=plans->currentData().toString().toStdString();overwrite->setChecked(false);
+    const auto id=plans->currentData().toString().toStdString();overwrite->setChecked(false);loadedPassages=json::array();
     kind->setEnabled(id.empty());  // a plan keeps its type; make a new plan for another type
     if(id.empty()) { selectedSources=initialSources;if(pads) frames->setCurrentIndex(0);refreshReport();return; }
     const auto* root=modeler_.document().find(id);if(!root) return;
@@ -208,15 +210,19 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
       const bool isMat=in.value("type",std::string("strip"))=="mat";
       { const QSignalBlocker block(kind);kind->setCurrentIndex(isMat?1:0); }showType();
       stemWidth->setValue(in["stem_width"]);stemHeight->setValue(in["stem_height"]);packing->setValue(in["packing_mm"]);
-      if(isMat) {
-        slabThickness->setValue(in["slab_thickness"]);QStringList points;
-        edgeWidth->setValue(in.value("edge_width",300.0));edgeDepth->setValue(in.value("edge_depth",150.0));
-        innerWidth->setValue(in.value("inner_width",300.0));innerDepth->setValue(in.value("inner_depth",0.0));
-        for(const auto& p:in.value("passages",json::array())) {
+      {
+        QStringList points;
+        loadedPassages=in.value("passages",json::array());
+        for(const auto& p:loadedPassages) {
           points<<QStringLiteral("%1,%2").arg(p["at"][0].get<double>()).arg(p["at"][1].get<double>());
           passageWidth->setValue(p["width"]);passageHeight->setValue(p["height"]);
         }
         passages->setText(points.join(QStringLiteral("; ")));
+      }
+      if(isMat) {
+        slabThickness->setValue(in["slab_thickness"]);
+        edgeWidth->setValue(in.value("edge_width",300.0));edgeDepth->setValue(in.value("edge_depth",150.0));
+        innerWidth->setValue(in.value("inner_width",300.0));innerDepth->setValue(in.value("inner_depth",0.0));
       } else {footWidth->setValue(in["footing_width"]);footHeight->setValue(in["footing_thickness"]);
         dampProof->setValue(in.value("damp_proof_thickness",0.0));}
     }
@@ -238,15 +244,21 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
       {"footing_width",footWidth->value()},{"footing_thickness",footHeight->value()},{"packing_mm",packing->value()}};
   // 0 removes it (merge-patch null), so a plan made before keeps the same inputs when nothing is chosen.
   if(!pads) inputs["damp_proof_thickness"]=dampProof->value()>0?json(dampProof->value()):json();
+  json list=json::array();
+  if(!pads) for(const auto& item:passages->text().split(QLatin1Char(';'),Qt::SkipEmptyParts)) {
+    if(item.trimmed().isEmpty()) continue;
+    const auto xy=item.split(QRegularExpression(QStringLiteral("[,\\s]+")),Qt::SkipEmptyParts);
+    bool okX=false,okY=false;const double x=xy.value(0).toDouble(&okX),y=xy.value(1).toDouble(&okY);
+    if(xy.size()!=2 || !okX || !okY) { reportError(tr("人通口の位置は「X,Y」をセミコロンで区切って入力してください: %1").arg(item.trimmed()));return; }
+    json p={{"at",{x,y}},{"width",passageWidth->value()},{"height",passageHeight->value()}};
+    // lane rebarloft: a passage kept where it was keeps its cutting way and its reinforcement (配筋・人通口 の画面の値).
+    for(const auto& old:loadedPassages)
+      if(std::abs(old["at"][0].get<double>()-x)<0.5 && std::abs(old["at"][1].get<double>()-y)<0.5)
+        for(const char* key:{"from","reinforcement"}) if(old.contains(key)) p[key]=old[key];
+    list.push_back(p);
+  }
+  if(!pads && kind->currentData().toString()!=QStringLiteral("mat")) inputs["passages"]=list.empty()?json():list;  // lane rebarloft
   if(!pads && kind->currentData().toString()==QStringLiteral("mat")) {
-    json list=json::array();
-    for(const auto& item:passages->text().split(QLatin1Char(';'),Qt::SkipEmptyParts)) {
-      if(item.trimmed().isEmpty()) continue;
-      const auto xy=item.split(QRegularExpression(QStringLiteral("[,\\s]+")),Qt::SkipEmptyParts);
-      bool okX=false,okY=false;const double x=xy.value(0).toDouble(&okX),y=xy.value(1).toDouble(&okY);
-      if(xy.size()!=2 || !okX || !okY) { reportError(tr("人通口の位置は「X,Y」をセミコロンで区切って入力してください: %1").arg(item.trimmed()));return; }
-      list.push_back({{"at",{x,y}},{"width",passageWidth->value()},{"height",passageHeight->value()}});
-    }
     inputs={{"type","mat"},{"stem_width",stemWidth->value()},{"stem_height",stemHeight->value()},
             {"slab_thickness",slabThickness->value()},{"edge_width",edgeWidth->value()},{"edge_depth",edgeDepth->value()},
             {"inner_width",innerWidth->value()},{"inner_depth",innerDepth->value()},

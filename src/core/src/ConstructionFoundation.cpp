@@ -3,6 +3,7 @@
 #include "sbr/Codec.h"
 #include "sbr/KernelError.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/FoundationRebar.h"
 #include "sbr/geom/Measure.h"
 #include <TopExp_Explorer.hxx>
 #include <BRepAdaptor_Curve.hxx>
@@ -53,8 +54,9 @@ std::string attr(const Object& o, const Document& d, const std::string& key) {
 }
 struct Sill { ObjectId id; gp_Pnt a, b; double bottom; double width = 0; };  // width: the sill's own (docs/362)
 struct PadSite { ObjectId id; gp_Pnt center; double bottom; };
-// An opening through an interior stem of a mat foundation (人通口).
-struct Passage { double x=0, y=0, width=600, height=330; };
+// An opening through an interior stem (人通口). Lane rebarloft: a strip foundation's too; `fromTop`: cut from the stem's
+// top down (a strip foundation's, by default), else from its bottom up (a mat's, by default: as before).
+struct Passage { double x=0, y=0, width=600, height=330; bool fromTop=false; };
 struct Sources {
   json inputs, rows = json::array();
   std::vector<Sill> lines;
@@ -144,9 +146,9 @@ struct Sources {
       return;
     }
     if (mat) allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "slab_thickness", "edge_width", "edge_depth", "inner_width", "inner_depth",
-                              "packing_mm", "top_z", "passages", "earth_floors"});
+                              "packing_mm", "top_z", "passages", "earth_floors", "rebar"});
     else allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "footing_width", "footing_thickness", "packing_mm", "top_z",
-                          "damp_proof_thickness", "earth_floors"});
+                          "damp_proof_thickness", "earth_floors", "passages", "rebar"});
     need(inputs.contains("frame") != inputs.contains("sources"), "frameまたはsources（土台ID）のどちらか一つを指定してください");
     std::set<ObjectId> ids;
     if (inputs.contains("frame")) {
@@ -196,23 +198,52 @@ struct Sources {
     // Mat: the stem stands on the slab, so its default height is the rise above the slab top.
     stemWidth = dimension(inputs, "stem_width", 150); stemHeight = dimension(inputs, "stem_height", mat ? 400 : 600);
     packing = dimension(inputs, "packing_mm", 20, true);
+    if (inputs.contains("passages") && inputs["passages"].is_null()) inputs.erase("passages");
+    if (inputs.contains("passages")) {
+      need(inputs["passages"].is_array() && inputs["passages"].size() <= 20, "passagesは20個までの配列です");
+      json normalized = json::array();
+      for (const auto& p : inputs["passages"]) {
+        allowed(p, {"at", "width", "height", "from", "reinforcement", "along"});
+        need(p.contains("at") && p["at"].is_array() && p["at"].size() == 2 && p["at"][0].is_number() && p["at"][1].is_number(),
+             "人通口のatは平面の点[x,y]（mm）です");
+        Passage passage{p["at"][0].get<double>(), p["at"][1].get<double>(), dimension(p, "width", 600), dimension(p, "height", 330)};
+        need(std::isfinite(passage.x) && std::isfinite(passage.y) && std::abs(passage.x) < 1e9 && std::abs(passage.y) < 1e9, "人通口の位置が範囲外です");
+        need(passage.height < stemHeight, "人通口の高さは立上り高さ未満にしてください");
+        const std::string from = p.value("from", std::string(mat ? "bottom" : "top"));
+        need(from == "top" || from == "bottom", "人通口のfromはtop（立上りの天端から下へ）かbottom（立上りの下から上へ）です");
+        passage.fromTop = from == "top";
+        // The run it is on (along: its direction, written back for the drawings).
+        const Sill* best=nullptr; double bestDistance=1e300;
+        for (const auto& line : lines) {
+          const gp_Vec axis(line.a,line.b); const double length=axis.Magnitude();
+          const double s=gp_Vec(line.a,gp_Pnt(passage.x,passage.y,line.a.Z())).Dot(axis)/length;
+          if (s<-1e-6 || s>length+1e-6) continue;
+          const double distance=gp_Pnt(passage.x,passage.y,line.a.Z()).Distance(line.a.Translated(axis*(s/length)));
+          if (distance<=stemWidth/2+1e-6 && distance<bestDistance) { best=&line; bestDistance=distance; }
+        }
+        // (none: refused when the stems are made; a plan read back after its sills moved stays readable)
+        json row = {{"at", {passage.x, passage.y}}, {"width", passage.width}, {"height", passage.height}};
+        if (best) {
+          const gp_Dir along(gp_Vec(best->a,best->b));
+          row["along"] = {std::round(along.X()*1e6)/1e6, std::round(along.Y()*1e6)/1e6};
+        }
+        if (from != (mat ? "bottom" : "top")) row["from"] = from;
+        if (p.contains("reinforcement") && !p["reinforcement"].is_null()) {
+          json r = doc::normalizePassageReinforcement(p["reinforcement"]);
+          if (!r.empty()) row["reinforcement"] = r;
+        }
+        passages.push_back(passage);
+        normalized.push_back(row);
+      }
+      inputs["passages"] = normalized;
+    }
+    // Lane rebarloft: the rebar as given (告示1347号 第一 の照合は FoundationGround / FoundationRebar で).
+    if (inputs.contains("rebar")) {
+      json rebar = doc::normalizeFoundationRebar(inputs["rebar"], mat);
+      if (rebar.is_null() || rebar.empty()) inputs.erase("rebar"); else inputs["rebar"] = rebar;
+    }
     if (mat) {
       slabThickness = dimension(inputs, "slab_thickness", 150);
-      if (inputs.contains("passages")) {
-        need(inputs["passages"].is_array() && inputs["passages"].size() <= 20, "passagesは20個までの配列です");
-        json normalized = json::array();
-        for (const auto& p : inputs["passages"]) {
-          allowed(p, {"at", "width", "height"});
-          need(p.contains("at") && p["at"].is_array() && p["at"].size() == 2 && p["at"][0].is_number() && p["at"][1].is_number(),
-               "人通口のatは平面の点[x,y]（mm）です");
-          Passage passage{p["at"][0].get<double>(), p["at"][1].get<double>(), dimension(p, "width", 600), dimension(p, "height", 330)};
-          need(std::isfinite(passage.x) && std::isfinite(passage.y) && std::abs(passage.x) < 1e9 && std::abs(passage.y) < 1e9, "人通口の位置が範囲外です");
-          need(passage.height < stemHeight, "人通口の高さは立上り高さ未満にしてください");
-          passages.push_back(passage);
-          normalized.push_back({{"at", {passage.x, passage.y}}, {"width", passage.width}, {"height", passage.height}});
-        }
-        inputs["passages"] = normalized;
-      }
       inputs["slab_thickness"]=slabThickness;
       // 根入れ部: a band under the outer stems below the slab bottom (0 = none).
       edgeWidth = dimension(inputs, "edge_width", 300); edgeDepth = dimension(inputs, "edge_depth", 150, true);
@@ -462,7 +493,8 @@ std::optional<Object> groundBeams(const Document& d, const Sources& plan, const 
 }
 // The stems with each passage cut through one interior run. A passage on an
 // outer run, on a junction or off every run is refused (nothing is moved).
-Object matStems(const Document& d, const Sources& plan, const ObjectId& root, const std::vector<gp_Pnt>& loop) {
+// Lane rebarloft: a strip foundation's stems too (`loop` null when its outline cannot be read: no outer-run check).
+Object matStems(const Document& d, const Sources& plan, const ObjectId& root, const std::vector<gp_Pnt>* loop) {
   Recipe stems=unionOf(plan, plan.stemWidth, stemBase(plan), plan.stemHeight);
   if (plan.passages.empty()) return part(d, root, "foundation_stem", "基礎立上り（計画）", std::move(stems));
   BooleanFeature cut; cut.kind=BooleanKind::Subtract; cut.operands.push_back(operand(std::move(stems)));
@@ -479,16 +511,16 @@ Object matStems(const Document& d, const Sources& plan, const ObjectId& root, co
     need(best,"人通口の位置に立上りがありません。内部の立上りの上を指定してください");
     const gp_Dir along(gp_Vec(best->a,best->b)), normal=gp::DZ().Crossed(along);
     const gp_Pnt centre=best->a.Translated(gp_Vec(along)*at);
-    for (double side : {-1.0, 1.0}) {
+    if (loop) for (double side : {-1.0, 1.0}) {
       const gp_Pnt probe=centre.Translated(gp_Vec(normal)*(side*(plan.stemWidth/2+1)));
-      need(insideOutline(loop,probe.X(),probe.Y()),"外周の立上りには人通口を開けられません。内部の立上りを指定してください");
+      need(insideOutline(*loop,probe.X(),probe.Y()),"外周の立上りには人通口を開けられません。内部の立上りを指定してください");
     }
     Sill run{best->id, centre.Translated(-gp_Vec(along)*(p.width/2)), centre.Translated(gp_Vec(along)*(p.width/2)), best->bottom};
-    // The cutter is one stem width plus 1 mm each side, from the slab top up.
+    // The cutter is one stem width plus 1 mm each side, from the slab top up (from the stem's top down: 1 mm over it).
     Recipe cutter; {
-      auto origin=run.a.Translated(-gp_Vec(normal)*(plan.stemWidth/2+1)); origin.SetZ(stemBase(plan));
+      auto origin=run.a.Translated(-gp_Vec(normal)*(plan.stemWidth/2+1)); origin.SetZ(p.fromTop ? plan.top-p.height : stemBase(plan));
       geom::SketchPlane plane; plane.origin=origin; plane.normal=gp::DZ(); plane.xDir=along;
-      cutter.base=RectangleProfile{plane, p.width, plan.stemWidth+2}; cutter.modifiers.push_back(ExtrudeOp{p.height});
+      cutter.base=RectangleProfile{plane, p.width, plan.stemWidth+2}; cutter.modifiers.push_back(ExtrudeOp{p.height+(p.fromTop?1.0:0.0)});
     }
     Object probe; probe.recipe=cutter; const auto built=rebuild(probe,d.regenContext()); need(built.ok(),built.message());
     for (const auto& line : plan.lines) {
@@ -541,6 +573,10 @@ json report(const Document& d, const Object& root) {
   const bool mat=manifest.at("inputs").value("type",std::string("strip"))=="mat";
   if (mat) result["unassessed"]={"地盤・支持力・沈下","耐圧盤・立上りの構造計算","配筋・かぶり・定着","耐力壁と柱の荷重伝達",
                                   "地盤面からの根入れ深さ・凍結深度・地形","防湿・断熱・床下換気","人通口の補強・床下の点検経路","配管の貫通"};
+  // Lane rebarloft: with rebar given, it is compared with the notice (FoundationRebar.cpp): what is left unassessed.
+  if (manifest.at("inputs").contains("rebar"))
+    for (auto& u : result["unassessed"])
+      if (u=="配筋・かぶり・定着") u="配筋の構造計算・継手と定着の位置（配筋は告示1347号の数値と比べるだけ）";
   if (modified(root,d,manifest)) { result["status"]="modified"; result["reasons"].push_back("基礎の形状・配置・構成が手編集されています"); }
   try {
     Sources source(d,manifest.at("inputs"));
@@ -692,12 +728,18 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     if(plan.pads) parts=padObjects(document_,plan,root.id,sourceTops);
     else if(plan.mat) {
       const auto loop=outline(document_,plan);
-      parts.push_back(matStems(document_,plan,root.id,loop));parts.push_back(slab(document_,plan,root.id,loop));
+      parts.push_back(matStems(document_,plan,root.id,&loop));parts.push_back(slab(document_,plan,root.id,loop));
       if(auto edge=edges(document_,plan,root.id,loop)) parts.push_back(std::move(*edge));
       if(auto beams=groundBeams(document_,plan,root.id,loop)) parts.push_back(std::move(*beams));
     }
     else {
-      parts.push_back(network(document_,plan,root.id,false));parts.push_back(network(document_,plan,root.id,true));
+      if(plan.passages.empty()) parts.push_back(network(document_,plan,root.id,false));
+      else {  // lane rebarloft: 人通口 through a strip foundation's stems
+        std::optional<std::vector<gp_Pnt>> loop;
+        try { loop=outline(document_,plan); } catch(const std::exception&) {}
+        parts.push_back(matStems(document_,plan,root.id,loop?&*loop:nullptr));
+      }
+      parts.push_back(network(document_,plan,root.id,true));
       if(plan.dampProof>0) parts.push_back(dampProofSlab(document_,plan,root.id,outline(document_,plan)));
     }
     if(!plan.pads) for(auto& made:earthFloorParts(document_,plan,root.id)) parts.push_back(std::move(made));
@@ -737,6 +779,10 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       "外周の根入れ部の深さは耐圧盤の下面からの寸法です。地盤面からの根入れ深さ・凍結深度は確認していません。",
       "耐圧盤は指定した土台の外周の内側だけ。土台のない耐力壁の下や、外周の外の玄関・ポーチは含みません。",
       "人通口は指定した位置の内部立上りだけに開けます。補強や床下の点検経路は確認していません。"};
+    // Lane rebarloft: the rebar is compared with the notice in foundation_ground_table / stage 8; say so instead of 未照査.
+    if(plan.inputs.contains("rebar")) r["warnings"].push_back("配筋は入力の値です。告示1347号 第一の数値との照合は基礎・地盤説明書（foundation_ground_table）と段階8に出します。"
+      "構造計算ではありません。");
+    if(!plan.mat && !plan.passages.empty()) r["warnings"].push_back("人通口は立上りの天端から下へ切っています（from: bottom で下から）。補強は入力の値を描くだけで、告示に決まりが無いため照合していません。");
     if(!plan.earthFloors.empty()) r["warnings"].push_back("土間コンクリートは、立上りの間を土間の上端から厚さ分だけ埋める計画形状です（仕上げの厚さは分けていません）。"
       "下の埋め戻し（砕石・土）・防湿・断熱・配筋・立上りとの打ち継ぎは確認していません。厚さの初期値は設計値ではありません。");
     const auto result=r.dump();

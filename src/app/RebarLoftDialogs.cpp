@@ -1,0 +1,552 @@
+// Lane rebarloft (docs/lanes/rebarloft.md, docs/428 「致命傷になりうる物」の 2・3): the screens of
+// - 配筋・人通口（ツール › 基礎）: a strip or mat foundation plan's rebar and its 人通口 with their reinforcement, applied
+//   with Modeler::generateFoundation (replace: the plan made again with its own inputs and these; one undo step). The
+//   rows of the 基礎・地盤説明書 for the plan (告示1347号 第一 との照合) are shown under it and after each 適用;
+// - 小屋裏物置（ツール › 木造）: the attic storages in a table (a rectangle or polygon drawn on the storage's floor and
+//   selected gives a row's outline and floor height), applied with doc::setAtticStorages (one undo step); the checks
+//   (住指発第682号、地域の取扱い、告示1100号 第三 第2項) shown under it.
+// The AI does the same with generate_foundation (inputs.rebar / passages) and set_attic_storages.
+#include "MainWindow.h"
+#include "Messages.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QSpinBox>
+#include <QTableWidget>
+#include <QTextBrowser>
+#include <QVBoxLayout>
+
+#include <cmath>
+#include <nlohmann/json.hpp>
+
+#include "sbr/doc/AtticStorage.h"
+#include "sbr/doc/Document.h"
+#include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/FoundationRebar.h"
+#include "sbr/doc/Modeler.h"
+
+namespace sbr::app {
+using json = nlohmann::json;
+
+namespace {
+// A bar's name in an editable list (empty: not given).
+QComboBox* barBox(QWidget* parent, const QString& name) {
+  auto* box = new QComboBox(parent);
+  box->setObjectName(name);
+  box->setEditable(true);
+  box->addItems({QString(), QStringLiteral("D10"), QStringLiteral("D13"), QStringLiteral("D16"), QStringLiteral("D19")});
+  box->setToolTip(QObject::tr("鉄筋の名前：D13（異形鉄筋）、φ9（丸鋼）。空にすると未入力"));
+  return box;
+}
+QDoubleSpinBox* numberBox(QWidget* parent, const QString& name, double value, double low, double high, const QString& suffix,
+                          int decimals = 0) {
+  auto* spin = new QDoubleSpinBox(parent);
+  spin->setObjectName(name);
+  spin->setRange(low, high);
+  spin->setDecimals(decimals);
+  spin->setValue(value);
+  if (!suffix.isEmpty()) spin->setSuffix(suffix);
+  return spin;
+}
+QString text(const json& j, const char* key) { return j.contains(key) && j.at(key).is_string() ? QString::fromStdString(j.at(key).get<std::string>()) : QString(); }
+}  // namespace
+
+void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
+  // The strip and mat plans (pads have no rebar here).
+  std::vector<std::pair<doc::ObjectId, std::string>> plans;
+  for (const doc::Object& o : modeler_.document().objects()) {
+    const auto stored = o.attributes.find("foundation_plan");
+    if (stored == o.attributes.end()) continue;
+    const json manifest = json::parse(stored->second, nullptr, false);
+    if (!manifest.is_object() || !manifest.contains("inputs") || manifest.at("inputs").value("type", std::string("strip")) == "pads") continue;
+    plans.emplace_back(o.id, o.name);
+  }
+  if (plans.empty()) {
+    reportError(tr("布基礎・べた基礎の計画がありません。先に ツール › 基礎 で基礎を作ってください"));
+    return;
+  }
+  QDialog dialog(this);
+  dialog.setObjectName(QStringLiteral("foundationRebarDialog"));
+  dialog.setWindowTitle(tr("基礎の配筋・人通口（告示1347号 第一）"));
+  dialog.resize(900, 820);
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* notice = new QLabel(tr("基礎の鉄筋と人通口を入れます。値は図面・設計者の値を入れます（推測で埋めない）。\n"
+                               "照合は告示1347号 第一の数値との比較だけで、基礎の構造計算ではありません。令73・74・79条は参考として並べます。\n"
+                               "人通口の補強は告示に決まりが無く、設計の選びとして描くだけです。"),
+                            &dialog);
+  notice->setWordWrap(true);
+  layout->addWidget(notice);
+  auto* form = new QFormLayout;
+  auto* planBox = new QComboBox(&dialog);
+  planBox->setObjectName(QStringLiteral("rebarPlan"));
+  for (const auto& [id, name] : plans) planBox->addItem(QString::fromStdString(name), QString::fromStdString(id));
+  for (int i = 0; i < planBox->count(); ++i)
+    if (planBox->itemData(i).toString().toStdString() == chosen || (chosen.empty() && selection_.size() == 1 && planBox->itemData(i).toString().toStdString() == selection_[0]))
+      planBox->setCurrentIndex(i);
+  form->addRow(tr("基礎計画"), planBox);
+  // 立上り
+  auto* top = barBox(&dialog, QStringLiteral("rebarTopBar"));
+  auto* topCount = new QSpinBox(&dialog);
+  topCount->setObjectName(QStringLiteral("rebarTopCount"));
+  topCount->setRange(1, 20);
+  auto* bottom = barBox(&dialog, QStringLiteral("rebarBottomBar"));
+  auto* bottomCount = new QSpinBox(&dialog);
+  bottomCount->setObjectName(QStringLiteral("rebarBottomCount"));
+  bottomCount->setRange(1, 20);
+  auto* vertical = barBox(&dialog, QStringLiteral("rebarVerticalBar"));
+  auto* verticalPitch = numberBox(&dialog, QStringLiteral("rebarVerticalPitch"), 300, 10, 2000, tr(" mm 間隔"));
+  auto* verticalHook = new QCheckBox(tr("フック付き"), &dialog);
+  verticalHook->setObjectName(QStringLiteral("rebarVerticalHook"));
+  auto* web = barBox(&dialog, QStringLiteral("rebarWebBar"));
+  const auto row = [&](std::initializer_list<QWidget*> widgets) {
+    auto* h = new QHBoxLayout;
+    for (QWidget* w : widgets) h->addWidget(w);
+    h->addStretch(1);
+    return h;
+  };
+  form->addRow(tr("立上りの上端の主筋（本数）"), row({top, topCount}));
+  form->addRow(tr("立上りの下部の主筋（本数）"), row({bottom, bottomCount}));
+  form->addRow(tr("立上りの縦の補強筋"), row({vertical, verticalPitch, verticalHook}));
+  form->addRow(tr("腹筋（任意）"), web);
+  // 底盤
+  auto* slabLabel = new QLabel(tr("底盤の補強筋"), &dialog);
+  auto* slab = barBox(&dialog, QStringLiteral("rebarSlabBar"));
+  auto* slabPitch = numberBox(&dialog, QStringLiteral("rebarSlabPitch"), 300, 10, 2000, tr(" mm 間隔"));
+  auto* slabBoth = new QCheckBox(tr("縦横"), &dialog);
+  slabBoth->setObjectName(QStringLiteral("rebarSlabBothWays"));
+  slabBoth->setChecked(true);
+  auto* slabLayers = new QComboBox(&dialog);
+  slabLayers->setObjectName(QStringLiteral("rebarSlabLayers"));
+  slabLayers->addItem(tr("シングル"), 1);
+  slabLayers->addItem(tr("ダブル（上下 2 段）"), 2);
+  form->addRow(slabLabel, row({slab, slabPitch, slabBoth, slabLayers}));
+  auto* edgeLabel = new QLabel(tr("底盤の両端の鉄筋（布基礎）"), &dialog);
+  auto* edge = barBox(&dialog, QStringLiteral("rebarFootingEdgeBar"));
+  form->addRow(edgeLabel, edge);
+  auto* vent = barBox(&dialog, QStringLiteral("rebarVentBar"));
+  form->addRow(tr("換気口の周辺の補強筋"), vent);
+  // 材料・かぶり
+  auto* grade = new QLineEdit(&dialog);
+  grade->setObjectName(QStringLiteral("rebarGrade"));
+  grade->setPlaceholderText(tr("例：SD295"));
+  auto* fc = numberBox(&dialog, QStringLiteral("rebarConcreteFc"), 0, 0, 200, tr(" N/mm²"), 1);
+  fc->setSpecialValueText(tr("未入力"));
+  auto* slump = numberBox(&dialog, QStringLiteral("rebarSlump"), 0, 0, 30, tr(" cm"), 1);
+  slump->setSpecialValueText(tr("未入力"));
+  auto* coverStem = numberBox(&dialog, QStringLiteral("rebarCoverStem"), 0, 0, 300, tr(" mm"));
+  coverStem->setSpecialValueText(tr("未入力"));
+  auto* coverBase = numberBox(&dialog, QStringLiteral("rebarCoverBase"), 0, 0, 300, tr(" mm"));
+  coverBase->setSpecialValueText(tr("未入力"));
+  auto* lap = numberBox(&dialog, QStringLiteral("rebarLap"), 0, 0, 200, tr(" 倍（径の）"));
+  lap->setSpecialValueText(tr("未入力"));
+  auto* source = new QLineEdit(&dialog);
+  source->setObjectName(QStringLiteral("rebarSource"));
+  source->setPlaceholderText(tr("例：基礎伏図・構造詳細図（設計者）"));
+  form->addRow(tr("鉄筋の種類"), grade);
+  form->addRow(tr("コンクリートの設計基準強度・スランプ"), row({fc, slump}));
+  form->addRow(tr("かぶり厚さ（立上り・底盤）"), row({coverStem, coverBase}));
+  form->addRow(tr("継手の重ね長さ"), lap);
+  form->addRow(tr("配筋の出典"), source);
+  layout->addLayout(form);
+  // 人通口
+  auto* passageBox = new QGroupBox(tr("人通口（立上りを切る所。位置は内部の立上りの上の点）"), &dialog);
+  auto* passageLayout = new QVBoxLayout(passageBox);
+  auto* passages = new QTableWidget(0, 9, passageBox);
+  passages->setObjectName(QStringLiteral("rebarPassages"));
+  passages->setHorizontalHeaderLabels({tr("X mm"), tr("Y mm"), tr("幅"), tr("高さ"), tr("切る向き（上/下）"), tr("横筋"), tr("延ばし mm"),
+                                       tr("斜め筋"), tr("定着 mm")});
+  passages->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+  passageLayout->addWidget(passages);
+  auto* addPassage = new QPushButton(tr("人通口を足す"), passageBox);
+  addPassage->setObjectName(QStringLiteral("rebarAddPassage"));
+  auto* removePassage = new QPushButton(tr("選んだ行を消す"), passageBox);
+  removePassage->setObjectName(QStringLiteral("rebarRemovePassage"));
+  auto* examplePassage = new QPushButton(tr("補強に作成例の値（D13 550・D10 400）"), passageBox);
+  examplePassage->setObjectName(QStringLiteral("rebarExamplePassage"));
+  examplePassage->setToolTip(tr("国交省 審査マニュアル 図3-35 の補強の例の値です（法の値ではありません）。空の補強の欄に入れます"));
+  passageLayout->addLayout(row({addPassage, removePassage, examplePassage}));
+  layout->addWidget(passageBox);
+  auto* example = new QPushButton(tr("配筋に作成例の値を入れる（熊本県の作成例・審査マニュアル。法の値ではありません）"), &dialog);
+  example->setObjectName(QStringLiteral("rebarExample"));
+  layout->addWidget(example);
+  auto* report = new QTextBrowser(&dialog);
+  report->setObjectName(QStringLiteral("rebarReport"));
+  layout->addWidget(report, 1);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+  buttons->button(QDialogButtonBox::Close)->setText(tr("閉じる"));
+  auto* apply = buttons->addButton(tr("適用"), QDialogButtonBox::ApplyRole);
+  apply->setObjectName(QStringLiteral("rebarApply"));
+  layout->addWidget(buttons);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+  const auto cell = [&](int r, int c) {
+    const auto* item = passages->item(r, c);
+    return item ? item->text().trimmed() : QString();
+  };
+  const auto setCell = [&](int r, int c, const QString& value) { passages->setItem(r, c, new QTableWidgetItem(value)); };
+  const auto inputsOf = [&]() -> json {
+    const auto* root = modeler_.document().find(planBox->currentData().toString().toStdString());
+    if (!root || !root->attributes.count("foundation_plan")) return json();
+    return json::parse(root->attributes.at("foundation_plan"), nullptr, false).value("inputs", json());
+  };
+  const auto isMat = [&] { return inputsOf().value("type", std::string("strip")) == "mat"; };
+  const auto refreshReport = [&] {
+    const std::string name = planBox->currentText().toStdString();
+    QStringList lines;
+    for (const doc::FoundationRow& r : doc::foundationGroundStudy(modeler_.document()).rows) {
+      if (r.part != name) continue;
+      lines << QStringLiteral("%1：%2　［%3］%4").arg(QString::fromStdString(r.item), QString::fromStdString(r.value),
+                                                     QString::fromStdString(r.result.empty() ? std::string("—") : r.result),
+                                                     r.rule.empty() ? QString() : QStringLiteral("\n　") + QString::fromStdString(r.rule));
+    }
+    report->setPlainText(lines.join(QStringLiteral("\n")));
+  };
+  const auto load = [&] {
+    const json in = inputsOf();
+    const bool mat = in.value("type", std::string("strip")) == "mat";
+    slabLabel->setText(mat ? tr("耐圧盤（底盤）の補強筋") : tr("底盤の補強筋（布基礎、幅 240 mm を超える時）"));
+    slabBoth->setVisible(mat);
+    slabLayers->setVisible(mat);
+    edgeLabel->setVisible(!mat);
+    edge->setVisible(!mat);
+    const json r = in.value("rebar", json::object());
+    const json s = mat ? r.value("slab", json::object()) : r.value("footing", json::object());
+    top->setCurrentText(text(r.value("top", json::object()), "bar"));
+    topCount->setValue(r.value("top", json::object()).value("count", 1));
+    bottom->setCurrentText(text(r.value("bottom", json::object()), "bar"));
+    bottomCount->setValue(r.value("bottom", json::object()).value("count", 1));
+    vertical->setCurrentText(text(r.value("vertical", json::object()), "bar"));
+    verticalPitch->setValue(r.value("vertical", json::object()).value("pitch", 300.0));
+    verticalHook->setChecked(r.value("vertical", json::object()).value("hook", false));
+    web->setCurrentText(text(r.value("web", json::object()), "bar"));
+    slab->setCurrentText(text(s, "bar"));
+    slabPitch->setValue(s.value("pitch", 300.0));
+    slabBoth->setChecked(s.value("both_ways", true));
+    slabLayers->setCurrentIndex(s.value("layers", 1) == 2 ? 1 : 0);
+    edge->setCurrentText(text(r.value("footing_edge", json::object()), "bar"));
+    vent->setCurrentText(text(r.value("vent", json::object()), "bar"));
+    grade->setText(text(r, "grade"));
+    fc->setValue(r.value("concrete_fc", 0.0));
+    slump->setValue(r.value("slump", 0.0));
+    coverStem->setValue(r.value("cover_stem", 0.0));
+    coverBase->setValue(r.value("cover_base", 0.0));
+    lap->setValue(r.value("lap", 0.0));
+    source->setText(text(r, "source"));
+    passages->setRowCount(0);
+    for (const auto& p : in.value("passages", json::array())) {
+      const int k = passages->rowCount();
+      passages->insertRow(k);
+      setCell(k, 0, QString::number(p.at("at")[0].get<double>()));
+      setCell(k, 1, QString::number(p.at("at")[1].get<double>()));
+      setCell(k, 2, QString::number(p.value("width", 600.0)));
+      setCell(k, 3, QString::number(p.value("height", 330.0)));
+      setCell(k, 4, p.value("from", std::string(mat ? "bottom" : "top")) == "top" ? tr("上") : tr("下"));
+      const json rf = p.value("reinforcement", json::object());
+      setCell(k, 5, text(rf, "bar"));
+      setCell(k, 6, rf.contains("extend") ? QString::number(rf.at("extend").get<double>()) : QString());
+      setCell(k, 7, text(rf, "diagonal"));
+      setCell(k, 8, rf.contains("anchorage") ? QString::number(rf.at("anchorage").get<double>()) : QString());
+    }
+    refreshReport();
+  };
+  connect(planBox, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, [&] { load(); });
+  connect(addPassage, &QPushButton::clicked, &dialog, [&] {
+    const int k = passages->rowCount();
+    passages->insertRow(k);
+    setCell(k, 2, QStringLiteral("600"));
+    setCell(k, 3, QStringLiteral("330"));
+    setCell(k, 4, isMat() ? tr("下") : tr("上"));
+  });
+  connect(removePassage, &QPushButton::clicked, &dialog, [&] {
+    if (passages->currentRow() >= 0) passages->removeRow(passages->currentRow());
+  });
+  connect(examplePassage, &QPushButton::clicked, &dialog, [&] {
+    for (int k = 0; k < passages->rowCount(); ++k) {
+      if (cell(k, 5).isEmpty()) setCell(k, 5, QStringLiteral("D13"));
+      if (cell(k, 6).isEmpty()) setCell(k, 6, QStringLiteral("550"));
+      if (cell(k, 7).isEmpty()) setCell(k, 7, QStringLiteral("D10"));
+      if (cell(k, 8).isEmpty()) setCell(k, 8, QStringLiteral("400"));
+    }
+  });
+  connect(example, &QPushButton::clicked, &dialog, [&] {
+    // 熊本県の作成例・審査マニュアル PDF 34・48頁の値 (rebar-loft-source.md §1.4): a design choice, not the law's.
+    top->setCurrentText(QStringLiteral("D13"));
+    topCount->setValue(1);
+    bottom->setCurrentText(QStringLiteral("D13"));
+    bottomCount->setValue(1);
+    vertical->setCurrentText(QStringLiteral("D10"));
+    verticalPitch->setValue(300);
+    verticalHook->setChecked(true);
+    slab->setCurrentText(isMat() ? QStringLiteral("D13") : QStringLiteral("D10"));
+    slabPitch->setValue(300);
+    slabBoth->setChecked(true);
+    edge->setCurrentText(QStringLiteral("D10"));
+    grade->setText(QStringLiteral("SD295"));
+    fc->setValue(24);
+    slump->setValue(18);
+    if (source->text().isEmpty()) source->setText(tr("作成例の値（熊本県の作成例・国交省 審査マニュアル）。設計者が確かめる"));
+  });
+  connect(apply, &QPushButton::clicked, &dialog, [&] {
+    const bool mat = isMat();
+    // Every key named (null: taken away: generate_foundation merges the inputs, so a field emptied must say so).
+    json r = json::object();
+    for (const char* key : {"top", "bottom", "vertical", "web", "slab", "footing", "footing_edge", "vent", "grade", "source", "concrete_fc",
+                            "slump", "cover_stem", "cover_base", "lap"})
+      r[key] = nullptr;
+    const auto put = [&](const char* key, QComboBox* bar, json more) {
+      if (bar->currentText().trimmed().isEmpty()) return;
+      more["bar"] = bar->currentText().trimmed().toStdString();
+      r[key] = more;
+    };
+    put("top", top, {{"count", topCount->value()}});
+    put("bottom", bottom, {{"count", bottomCount->value()}});
+    put("vertical", vertical, {{"pitch", verticalPitch->value()}, {"hook", verticalHook->isChecked()}});
+    put("web", web, json::object());
+    if (mat) r.erase("footing"), r.erase("footing_edge");
+    else r.erase("slab");
+    if (mat) put("slab", slab, {{"pitch", slabPitch->value()}, {"both_ways", slabBoth->isChecked()}, {"layers", slabLayers->currentData().toInt()}});
+    else {
+      put("footing", slab, {{"pitch", slabPitch->value()}});
+      put("footing_edge", edge, json::object());
+    }
+    put("vent", vent, json::object());
+    if (!grade->text().trimmed().isEmpty()) r["grade"] = grade->text().trimmed().toStdString();
+    if (!source->text().trimmed().isEmpty()) r["source"] = source->text().trimmed().toStdString();
+    for (const auto& [key, spin] : {std::pair{"concrete_fc", fc}, std::pair{"slump", slump}, std::pair{"cover_stem", coverStem},
+                                    std::pair{"cover_base", coverBase}, std::pair{"lap", lap}})
+      if (spin->value() > 0) r[key] = spin->value();
+    json list = json::array();
+    for (int k = 0; k < passages->rowCount(); ++k) {
+      bool okX = false, okY = false;
+      const double x = cell(k, 0).toDouble(&okX), y = cell(k, 1).toDouble(&okY);
+      if (!okX || !okY) {
+        reportError(tr("人通口 %1 行目の位置（X・Y mm）を数値で入れてください").arg(k + 1));
+        return;
+      }
+      json p = {{"at", {x, y}}, {"width", cell(k, 2).toDouble()}, {"height", cell(k, 3).toDouble()},
+                {"from", cell(k, 4) == tr("上") ? "top" : "bottom"}};
+      json rf = json::object();
+      if (!cell(k, 5).isEmpty()) rf["bar"] = cell(k, 5).toStdString();
+      if (!cell(k, 6).isEmpty()) rf["extend"] = cell(k, 6).toDouble();
+      if (!cell(k, 7).isEmpty()) rf["diagonal"] = cell(k, 7).toStdString();
+      if (!cell(k, 8).isEmpty()) rf["anchorage"] = cell(k, 8).toDouble();
+      if (!rf.empty()) p["reinforcement"] = rf;
+      list.push_back(p);
+    }
+    // The plan made again with its own inputs, these replacing its rebar and passages (one undo step).
+    bool any = false;
+    for (const auto& [k, v] : r.items()) any |= !v.is_null();
+    json in = {{"rebar", any ? r : json()}, {"passages", list.empty() ? json() : list}};
+    const json args = {{"replace", planBox->currentData().toString().toStdString()}, {"inputs", in}};
+    const auto made = modeler_.generateFoundation(args.dump());
+    if (!made) {
+      reportError(tr("配筋・人通口を入れられません: %1").arg(userMessage(QString::fromStdString(made.error()))));
+      return;
+    }
+    setStatus(tr("配筋・人通口を入れました（告示1347号 第一と照合。Ctrl+Z で戻せます）"));
+    refreshPanels();
+    load();
+  });
+  load();
+  dialog.exec();
+}
+
+void MainWindow::showAtticStorageDialog() {
+  QDialog dialog(this);
+  dialog.setObjectName(QStringLiteral("atticStorageDialog"));
+  dialog.setWindowTitle(tr("小屋裏物置（ロフト）"));
+  dialog.resize(1000, 720);
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* notice = new QLabel(tr("小屋裏物置を置きます。範囲は、物置の床の高さに長方形（多角形）を描いて選び、「選んだ形を範囲に」で取れます。\n"
+                               "内法高さ（最高・平均）は屋根・天井の形から測って入れます（屋根を変えたら入れ直します）。\n"
+                               "照らす事：住指発第682号（1.4 m・1/2 で階にしない）、地域の取扱い（横浜市は神奈川県の取扱基準：床面積・窓 1/20・固定階段）、"
+                               "告示1100号 第三 第2項（壁量に小屋裏面積を足す。下の階にも）。"),
+                            &dialog);
+  notice->setWordWrap(true);
+  layout->addWidget(notice);
+  auto* table = new QTableWidget(0, 9, &dialog);
+  table->setObjectName(QStringLiteral("atticTable"));
+  table->setHorizontalHeaderLabels({tr("名前"), tr("利用する階"), tr("範囲（X,Y; …）"), tr("床の高さ Z mm"), tr("最高の内法高さ mm"),
+                                    tr("平均の内法高さ mm"), tr("出入り"), tr("固定階段の面積 m²"), tr("窓の面積 m²")});
+  table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+  layout->addWidget(table, 1);
+  QStringList levels;
+  for (const doc::FloorLevel& l : modeler_.document().settings().levels) levels << QString::fromStdString(l.name);
+  const auto setCell = [&](int r, int c, const QString& v) { table->setItem(r, c, new QTableWidgetItem(v)); };
+  const auto addRow = [&](const doc::AtticStorage* s) {
+    const int k = table->rowCount();
+    table->insertRow(k);
+    auto* level = new QComboBox(table);
+    level->addItems(levels);
+    auto* access = new QComboBox(table);
+    access->addItem(tr("はしご等"), QStringLiteral("ladder"));
+    access->addItem(tr("固定階段"), QStringLiteral("fixed_stair"));
+    table->setCellWidget(k, 1, level);
+    table->setCellWidget(k, 6, access);
+    if (!s) {
+      // The highest storey with a floor by default (a loft is usually over the top storey).
+      for (int i = levels.size() - 1; i >= 0; --i)
+        if (levels[i].endsWith(QStringLiteral("FL"))) {
+          level->setCurrentIndex(i);
+          break;
+        }
+      setCell(k, 0, tr("小屋裏物置%1").arg(k + 1));
+      setCell(k, 8, QStringLiteral("0"));
+      return;
+    }
+    setCell(k, 0, QString::fromStdString(s->name));
+    level->setCurrentText(QString::fromStdString(s->level));
+    QStringList pts;
+    for (const gp_Pnt& p : s->outline) pts << QStringLiteral("%1,%2").arg(p.X()).arg(p.Y());
+    setCell(k, 2, pts.join(QStringLiteral("; ")));
+    setCell(k, 3, QString::number(s->floorZ));
+    setCell(k, 4, QString::number(s->hMax));
+    setCell(k, 5, QString::number(s->hAvg));
+    access->setCurrentIndex(s->access == "fixed_stair" ? 1 : 0);
+    setCell(k, 7, s->access == "fixed_stair" ? QString::number(s->stairAreaM2) : QString());
+    setCell(k, 8, QString::number(s->windowAreaM2));
+  };
+  const doc::AtticStorages given = doc::atticStoragesOf(modeler_.document());
+  for (const auto& s : given.items) addRow(&s);
+  auto* add = new QPushButton(tr("物置を足す"), &dialog);
+  add->setObjectName(QStringLiteral("atticAdd"));
+  auto* remove = new QPushButton(tr("選んだ行を消す"), &dialog);
+  remove->setObjectName(QStringLiteral("atticRemove"));
+  auto* fromShape = new QPushButton(tr("選んだ形を範囲に（長方形・多角形）"), &dialog);
+  fromShape->setObjectName(QStringLiteral("atticFromSelection"));
+  fromShape->setToolTip(tr("物置の床の高さに描いて選んだ長方形・多角形の角を、選んでいる行（無ければ新しい行）の範囲と床の高さにします"));
+  auto* buttonsRow = new QHBoxLayout;
+  buttonsRow->addWidget(add);
+  buttonsRow->addWidget(remove);
+  buttonsRow->addWidget(fromShape);
+  buttonsRow->addStretch(1);
+  layout->addLayout(buttonsRow);
+  auto* form = new QFormLayout;
+  auto* eighth = new QCheckBox(tr("床面積の 1/8 以下なら小屋裏面積を 0 にする（告示「零とすることができる」）"), &dialog);
+  eighth->setObjectName(QStringLiteral("atticEighthZero"));
+  eighth->setChecked(given.eighthZero);
+  auto* source = new QLineEdit(QString::fromStdString(given.source), &dialog);
+  source->setObjectName(QStringLiteral("atticSource"));
+  source->setPlaceholderText(tr("例：矩計図・断面図（内法高さの測り方）"));
+  // 告示1100号 第四 一号の読み：既定は側端部分に掛かる分だけ（オーナーの決定 2026-12-05）。
+  auto* wholeSides = new QCheckBox(tr("四分割法の側端部分に、階全体の小屋裏面積 a を足す（告示の字のままの読み・安全側）"), &dialog);
+  wholeSides->setObjectName(QStringLiteral("atticWholeSideParts"));
+  wholeSides->setToolTip(tr("外すと（既定）、側端部分には、その側端部分に掛かる物置の分だけ a を足します（オーナーの決定 2026-12-05）"));
+  wholeSides->setChecked(given.sideParts == "whole");
+  form->addRow(eighth);
+  form->addRow(wholeSides);
+  form->addRow(tr("資料"), source);
+  layout->addLayout(form);
+  auto* report = new QTextBrowser(&dialog);
+  report->setObjectName(QStringLiteral("atticReport"));
+  layout->addWidget(report, 1);
+  const auto refreshReport = [&] {
+    const json j = json::parse(doc::atticStoragesJson(modeler_.document()));
+    QStringList lines;
+    for (const auto& i : j.at("items")) {
+      lines << QString::fromStdString(i.value("name", std::string()));
+      for (const auto& l : i.value("lines", json::array())) lines << QStringLiteral("　") + QString::fromStdString(l.get<std::string>());
+      if (i.contains("wall")) lines << QStringLiteral("　壁量：") + QString::fromStdString(i.at("wall").value("basis", std::string()));
+      for (const auto& l : i.value("to_check", json::array())) lines << QStringLiteral("　見る事：") + QString::fromStdString(l.get<std::string>());
+    }
+    if (lines.isEmpty()) lines << tr("小屋裏物置はまだありません。");
+    report->setPlainText(lines.join(QStringLiteral("\n")));
+  };
+  connect(add, &QPushButton::clicked, &dialog, [&] { addRow(nullptr); });
+  connect(remove, &QPushButton::clicked, &dialog, [&] {
+    if (table->currentRow() >= 0) table->removeRow(table->currentRow());
+  });
+  connect(fromShape, &QPushButton::clicked, &dialog, [&] {
+    std::vector<gp_Pnt> pts;
+    for (const doc::ObjectId& id : selection_) {
+      const doc::Object* o = modeler_.document().find(id);
+      if (!o) continue;
+      const gp_Trsf w = modeler_.document().worldTransform(*o);
+      if (const auto* r = std::get_if<doc::RectangleProfile>(&o->recipe.base)) {
+        const gp_Vec x(r->plane.xDir), y(r->plane.normal.Crossed(r->plane.xDir));
+        const gp_Pnt a = r->plane.origin;
+        pts = {a, a.Translated(x * r->width), a.Translated(x * r->width + y * r->height), a.Translated(y * r->height)};
+      } else if (const auto* p = std::get_if<doc::PolygonProfile>(&o->recipe.base)) {
+        pts = p->points;
+      }
+      for (gp_Pnt& p : pts) p.Transform(w);
+      if (!pts.empty()) break;
+    }
+    if (pts.size() < 3) {
+      reportError(tr("物置の床に描いた長方形・多角形を選んでから押してください"));
+      return;
+    }
+    if (table->currentRow() < 0) addRow(nullptr);
+    const int k = table->currentRow() >= 0 ? table->currentRow() : table->rowCount() - 1;
+    QStringList list;
+    for (const gp_Pnt& p : pts) list << QStringLiteral("%1,%2").arg(std::round(p.X())).arg(std::round(p.Y()));
+    setCell(k, 2, list.join(QStringLiteral("; ")));
+    setCell(k, 3, QString::number(std::round(pts.front().Z())));
+  });
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("適用"));
+  buttons->button(QDialogButtonBox::Cancel)->setText(tr("閉じる"));
+  layout->addWidget(buttons);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+    json items = json::array();
+    for (int k = 0; k < table->rowCount(); ++k) {
+      const auto cell = [&](int c) {
+        const auto* i = table->item(k, c);
+        return i ? i->text().trimmed() : QString();
+      };
+      json o = {{"name", cell(0).toStdString()}};
+      if (auto* level = qobject_cast<QComboBox*>(table->cellWidget(k, 1))) o["level"] = level->currentText().toStdString();
+      json outline = json::array();
+      for (const QString& p : cell(2).split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+        const auto xy = p.split(QRegularExpression(QStringLiteral("[,\\s]+")), Qt::SkipEmptyParts);
+        bool okX = false, okY = false;
+        const double x = xy.value(0).toDouble(&okX), y = xy.value(1).toDouble(&okY);
+        if (xy.size() != 2 || !okX || !okY) {
+          reportError(tr("%1 行目の範囲は「X,Y」をセミコロンで区切って入れます: %2").arg(k + 1).arg(p.trimmed()));
+          return;
+        }
+        outline.push_back({x, y});
+      }
+      o["outline"] = outline;
+      bool ok = false;
+      for (const auto& [key, c] : {std::pair{"floor_z", 3}, std::pair{"h_max", 4}, std::pair{"h_avg", 5}, std::pair{"window_area_m2", 8}}) {
+        const double v = cell(c).toDouble(&ok);
+        if (ok) o[key] = v;
+      }
+      if (auto* access = qobject_cast<QComboBox*>(table->cellWidget(k, 6))) o["access"] = access->currentData().toString().toStdString();
+      if (o.value("access", std::string()) == "fixed_stair") {
+        const double v = cell(7).toDouble(&ok);
+        if (ok) o["stair_area_m2"] = v;
+      }
+      items.push_back(o);
+    }
+    json in = {{"items", items}, {"eighth_zero", eighth->isChecked()}, {"side_parts", wholeSides->isChecked() ? "whole" : "covered"}};
+    if (!source->text().trimmed().isEmpty()) in["source"] = source->text().trimmed().toStdString();
+    const auto done = doc::setAtticStorages(modeler_, in.dump());
+    if (!done.ok()) {
+      reportError(tr("小屋裏物置を入れられません: %1").arg(userMessage(QString::fromStdString(done.message()))));
+      return;
+    }
+    setStatus(tr("小屋裏物置を入れました（Ctrl+Z で戻せます）"));
+    refreshPanels();
+    refreshReport();
+    dialog.accept();
+  });
+  refreshReport();
+  dialog.exec();
+}
+
+}  // namespace sbr::app

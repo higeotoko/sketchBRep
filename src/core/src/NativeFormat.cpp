@@ -1168,6 +1168,7 @@ std::string serializeDocument(const Document& document) {
       {"floorPostProducts", s.floorPostProducts},  // docs/lanes/permit-gaps.md
       {"loadInputs", s.loadInputs},  // docs/lanes/loads.md
       {"beamTimber", s.beamTimber},  // docs/lanes/beamcheck.md
+      {"atticStorages", s.atticStorages},  // docs/lanes/rebarloft.md
       {"sun",
        {{"month", s.sun.month},
         {"day", s.sun.day},
@@ -1409,6 +1410,11 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("workGrid").get<std::string>();
       parseWorkGrid(value);  // throws on a value out of range
       s.workGrid = value;
+    }
+    if (root.contains("atticStorages")) {  // docs/lanes/rebarloft.md
+      const auto value = root.at("atticStorages").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("atticStorages: not an object");
+      s.atticStorages = value;
     }
     if (root.contains("beamTimber")) {  // docs/lanes/beamcheck.md
       const auto value = root.at("beamTimber").get<std::string>();

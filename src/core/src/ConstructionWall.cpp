@@ -1,5 +1,6 @@
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/Loads.h"
+#include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
 
 #include <algorithm>
 #include <array>
@@ -140,7 +141,11 @@ struct Wall {
 // blockers: reasons that leave the whole calculation unevaluated (table not in force on the
 // date, another frame, no basis for the inputs). They hold for this comparison as well.
 json quarterBalance(const doc::Document& d, const json& in, const json& rows, const std::vector<Wall>& walls,
-                    const std::vector<std::string>& blockers) {
+                    const std::vector<std::string>& blockers, const std::vector<doc::AtticWallShare>& attics) {
+  const auto atticInput = doc::atticStoragesOf(d);
+  const auto& storages = atticInput.items;
+  // 告示1100号 第四 一号の読み（docs/lanes/rebarloft.md）：既定は掛かる分だけ（オーナー 2026-12-05）、whole は字のまま。
+  const bool wholeA = atticInput.sideParts == "whole";
   json out = json::array();
   const auto& floors = in.at("floors");
   auto rect = [](const json& f) -> std::optional<std::array<double, 4>> {
@@ -285,6 +290,32 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
             char basis[240];
             std::snprintf(basis, sizeof basis, "%.2fm²（入力の値 side_areas_m2。区画は平面の範囲の端から1/4）", s["area_m2"].get<double>());
             s["area_basis"] = basis;
+          }
+          // Lane rebarloft (docs/lanes/rebarloft.md): 告示1100号 第四 一号: the side part's floor area with the 小屋裏面積 of
+          // the attic storages over it (this storey's or an upper one's), each by the part of its outline in the side part.
+          {
+            double attic = 0;
+            std::string words;
+            for (const auto& share : attics) {
+              if (share.floor < static_cast<int>(i) || share.a <= 0 || share.item >= storages.size()) continue;
+              const double whole = storages[share.item].areaM2();
+              const double inside = whole > 0 ? doc::atticAreaIn(storages[share.item], strip[0], strip[1], strip[2], strip[3]) : 0.0;
+              if (!wholeA && inside <= 1e-9) continue;
+              const double part = wholeA ? share.a : share.a * inside / whole;
+              attic += part;
+              char text[200];
+              if (wholeA)
+                std::snprintf(text, sizeof text, "%s の小屋裏面積 %.2fm²（階全体の a：字のままの読み）", storages[share.item].name.c_str(), share.a);
+              else
+                std::snprintf(text, sizeof text, "%s の小屋裏面積 %.2fm² × 側端部分に掛かる %.2f/%.2fm² = %.2fm²", storages[share.item].name.c_str(),
+                              share.a, inside, whole, part);
+              words += (words.empty() ? "" : "、") + std::string(text);
+            }
+            if (attic > 0) {
+              s["attic_m2"] = attic;
+              s["area_m2"] = s["area_m2"].get<double>() + attic;
+              s["area_basis"] = s["area_basis"].get<std::string>() + "＋小屋裏面積（告示1100号 第四 一号）：" + words;
+            }
           }
           // Storeys counted per side part: the upper floor must cover this part entirely.
           if (upper) {
@@ -780,6 +811,17 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
     }
     json rows = json::array();
     const auto& floors = in.at("floors");
+    // Lane rebarloft (docs/lanes/rebarloft.md): 告示1100号 第三 第1項一号・第2項: the attic storages' 小屋裏面積 added to
+    // the floor area of their storey and every storey under it (Af of Lw and the area it is multiplied by).
+    const auto attics = doc::atticWallShares(d, floors);
+    std::vector<double> atticOf(floors.size(), 0.0);
+    std::vector<std::string> atticWords(floors.size());
+    for (const auto& share : attics)
+      for (int k = 0; k <= share.floor && k < static_cast<int>(floors.size()); ++k) {
+        if (share.a <= 0) continue;
+        atticOf[static_cast<std::size_t>(k)] += share.a;
+        atticWords[static_cast<std::size_t>(k)] += (atticWords[static_cast<std::size_t>(k)].empty() ? "" : "／") + share.basis;
+      }
     for (std::size_t i = 0; i < floors.size(); ++i) {
       const auto& f = floors[i];
       for (const auto* direction : {"X", "Y"}) {
@@ -829,13 +871,19 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
                 eq.at("period_per_height_m").get<double>() * in.at("height_m").get<double>();
             const double ai = 1 + (1 / std::sqrt(alpha) - alpha) * 2 * period / (1 + 3 * period);
             const double co = eq.at(in.at("co_designated").get<bool>() ? "co_designated" : "co_normal");
+            const double area = f.at("area_m2").get<double>() + atticOf[i];  // lane rebarloft: 床面積＋小屋裏面積
             const double coefficient =
                 ai * co * f.at("weight_kn").get<double>() /
-                (eq.at("denominator_cm").get<double>() * f.at("area_m2").get<double>());
+                (eq.at("denominator_cm").get<double>() * area);
             row["ai"] = ai;
             row["co"] = co;
             row["earthquake_cm_m2"] = coefficient;
-            row["earthquake_m"] = coefficient * f.at("area_m2").get<double>() / 100;
+            row["earthquake_m"] = coefficient * area / 100;
+            if (atticOf[i] > 0) {
+              row["attic_m2"] = atticOf[i];
+              row["attic_basis"] = "床面積 " + json(f.at("area_m2").get<double>()).dump() + "m² に小屋裏面積を加えた面積（告示1100号 第三 第1項一号・第2項）：" +
+                                   atticWords[i];
+            }
           }
           const char* windKey = direction == std::string("X") ? "wind_x_m2" : "wind_y_m2";
           if (wind.is_null())
@@ -891,7 +939,7 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
                 {"inputs", in},
                 {"rows", rows},
                 {"walls", parts},
-                {"quarter_balance", quarterBalance(d, in, rows, walls, blockers)},
+                {"quarter_balance", quarterBalance(d, in, rows, walls, blockers, attics)},
                 {"quarter_balance_basis",
                  {{"source", "昭和56年建設省告示第1100号 第四（令和6年国土交通省告示第447号で平成12年告示1352号から移行、令和7年4月施行）"},
                   {"url", "https://www.mlit.go.jp/common/001746169.pdf"},
