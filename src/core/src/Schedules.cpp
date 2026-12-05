@@ -12,6 +12,7 @@
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/Region.h"
 #include "sbr/doc/SiteDrainage.h"
+#include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/rules-fire.md
@@ -4792,6 +4793,7 @@ std::vector<PermitCheck> permitSetChecks(const Document& document) {
     }
   if (!twins.empty())
     out.push_back({"室名", "要確認", "同じ階に同じ名前の室があります：" + twinNames + "。表と図で見分けられるよう、名前を変えます。", twins, true});
+  out.push_back(siteFenceSetCheck(document));  // docs/lanes/fence.md
   out.push_back({"まだ確かめていない事", "未評価",
                  "図面と表と外部の添付資料の版、図番と図面リストの突合せ、法令の根拠と確認日、担当者の確認。"
                  "図面一式（ファイル → 図面一式を書き出す）で同じモデルから図と表をそろえて出し、申請先の図書一覧と照らします。",
@@ -5144,6 +5146,7 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
     const auto drainage = siteDrainageCheck(document);
     out.push_back({"配置図の排水・擁壁", drainage.state, drainage.details, {}, drainage.attention});
   }
+  for (PermitCheck& c : siteFenceChecks(document)) out.push_back(std::move(c));  // docs/lanes/fence.md
   for (PermitCheck& c : siteOrdinanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/region2.md
   out.push_back(regionCheck(document));  // docs/390
   out.push_back(projectOutlineCheck(document));
@@ -8333,7 +8336,8 @@ draw::Table specificationTable(const Document& document) {
   bool foundation = false;
   for (const FoundationRow& r : study.rows)
     foundation |= r.part != "地盤";
-  if (materials.rows.empty() && !foundation) return t;
+  const auto fenceRows = fenceSpecificationRows(document);  // docs/lanes/fence.md
+  if (materials.rows.empty() && !foundation && fenceRows.empty()) return t;
   // 1. The foundation: its rows of the 基礎・地盤説明書 (the ground's own rows stay there).
   const std::string base = "基礎の構造方法・寸法・材料";
   if (!foundation)
@@ -8401,6 +8405,9 @@ draw::Table specificationTable(const Document& document) {
       "（https://laws.e-gov.go.jp/law/325M50004000040 、2026-11-30 確認）。",
       "「詳しくは」の図書に、同じ値とその根拠があります。材料・構造方法は入力した値で、品質や製品の確認はしていません。",
   };
+  // docs/lanes/fence.md: the fences (熊本県 作成例 0-3 の形; the lane's decision 5: in place of a 構造詳細図).
+  t.rows.insert(t.rows.end(), fenceRows.begin(), fenceRows.end());
+  if (const auto note = fenceSpecificationNote(document); !note.empty()) t.notes.push_back(note);
   return t;
 }
 

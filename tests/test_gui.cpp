@@ -110,6 +110,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/SiteDrainage.h"
+#include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/ChangeSummary.h"
@@ -257,6 +258,7 @@ class GuiPhase1 : public QObject {
   void siteNorthFromTwoPlanPoints();
   void sitePlanFromASelectedBoundary();
   void cornerSiteRoadAndDrainageOnTheScreen();  // docs/369
+  void siteFenceFromSelectedLine();  // docs/lanes/fence.md
   void permitWorkflowTracksSiteInputsAndStaleGround();
   void permitWorkflowShowsRoomAndOpeningInputs();
   void permitWorkflowShowsGridAndPlanChecks();
@@ -804,6 +806,64 @@ void GuiPhase1::cornerSiteRoadAndDrainageOnTheScreen() {
   QCOMPARE(QString::fromStdString(given.source), QStringLiteral("架空の下水道台帳"));
   QVERIFY(modeler.undo());
   QVERIFY(doc::siteDrainageOf(modeler.document()).empty());
+}
+
+// docs/lanes/fence.md: a fence from a drawn line: select it, 敷地 > 塀を描く, choose the structure and heights; the
+// comparison shows on the screen as the values are typed and the fence is kept (one undo step).
+void GuiPhase1::siteFenceFromSelectedLine() {
+  Fixture f;
+  QVERIFY(f.setUp(5000, 6000));
+  auto& modeler = f.window.modeler();
+  const auto boundary = modeler.createRectangle(geom::SketchPlane::ground(), 10000, 12000);
+  QVERIFY(boundary);
+  QVERIFY(modeler.setSiteBoundary(doc::SiteBoundary{*boundary, "架空の測量図"}));
+  const auto line = modeler.createPolyline({gp_Pnt(0, 12000, 0), gp_Pnt(10000, 12000, 0)});
+  QVERIFY(line);
+  f.window.setSelection({*line});
+  auto* action = f.window.findChild<QAction*>(QStringLiteral("siteFenceAction"));
+  QVERIFY(action);
+  QString shown, listed;
+  QTimer::singleShot(0, &f.window, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    auto* list = dialog->findChild<QTableWidget*>(QStringLiteral("siteFenceList"));
+    auto* structure = dialog->findChild<QComboBox*>(QStringLiteral("siteFenceStructure"));
+    auto* height = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteFenceWallHeight"));
+    auto* thickness = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteFenceThickness"));
+    auto* noButtress = dialog->findChild<QCheckBox*>(QStringLiteral("siteFenceNoButtress"));
+    auto* diameter = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteFenceBarDiameter"));
+    auto* spacing = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteFenceBarSpacing"));
+    auto* edgeBars = dialog->findChild<QCheckBox*>(QStringLiteral("siteFenceEdgeBars"));
+    auto* anchor = dialog->findChild<QComboBox*>(QStringLiteral("siteFenceBarAnchor"));
+    auto* check = dialog->findChild<QLabel*>(QStringLiteral("siteFenceCheck"));
+    auto* buttons = dialog->findChild<QDialogButtonBox*>();
+    if (!list || !structure || !height || !thickness || !noButtress || !diameter || !spacing || !edgeBars || !anchor ||
+        !check || !buttons || list->rowCount() != 1)
+      return dialog->reject();
+    // the selected line is already a new fence (補強CB造), chosen in the list
+    structure->setCurrentIndex(structure->findData(QStringLiteral("reinforced_cb")));
+    height->setValue(1200);
+    thickness->setValue(150);
+    noButtress->setChecked(true);
+    diameter->setValue(10);
+    spacing->setValue(800);
+    edgeBars->setChecked(true);
+    anchor->setCurrentIndex(anchor->findData(QStringLiteral("hook")));
+    shown = check->text();
+    listed = list->item(0, 3)->text();
+    buttons->button(QDialogButtonBox::Ok)->click();
+    if (dialog->isVisible()) dialog->reject();
+  });
+  action->trigger();
+  QVERIFY2(shown.contains(QStringLiteral("令の値内")), qPrintable(shown));
+  QCOMPARE(listed, QStringLiteral("令の値内"));
+  const auto given = doc::siteFencesOf(modeler.document());
+  QCOMPARE(given.fences.size(), std::size_t(1));
+  QCOMPARE(given.fences.front().wallHeightMm, 1200.0);
+  QCOMPARE(given.fences.front().points.size(), std::size_t(2));
+  QVERIFY(given.fences.front().noButtress);
+  QVERIFY(modeler.undo());
+  QVERIFY(doc::siteFencesOf(modeler.document()).empty());
 }
 
 void GuiPhase1::permitWorkflowTracksSiteInputsAndStaleGround() {

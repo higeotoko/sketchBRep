@@ -27,6 +27,7 @@
 #include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/SiteDrainage.h"
+#include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/Modeler.h"
@@ -266,6 +267,11 @@ void PermitWorkflowPanel::readSiteChecks() {
                        translated("排水・擁壁を入力"), Action::SiteDrainage, drainage.attention});
     }
   }
+  // docs/lanes/fence.md: the fences (a row each, and the rows to look at), each to the fences' screen.
+  if (canPreview_)
+    for (const auto& c : doc::siteFenceChecks(document_))
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("塀を描く"), Action::SiteFence, c.attention});
   // docs/lanes/region2.md: the region's rules on the site (路地状・がけ・角敷地) and its fire areas, each to where it is
   // given: the site's conditions at its part, or the project outline at 防火地域 / 地名地番.
   for (const auto& c : doc::siteOrdinanceChecks(document_)) {

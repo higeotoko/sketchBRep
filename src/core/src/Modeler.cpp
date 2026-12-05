@@ -1,4 +1,5 @@
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/VentilationBasis.h"
@@ -4460,6 +4461,14 @@ Status Modeler::setSiteDrainage(const std::string& json) {
   if (!normalized) return Status::failure(normalized.error());
   if (*normalized == document_.settings().siteDrainage) return Status::success();
   editSettings(document_, history_, "Site Drainage", [&](PersistentSettings& s) { s.siteDrainage = *normalized; });
+  return Status::success();
+}
+
+Status Modeler::setSiteFences(const std::string& json) {  // docs/lanes/fence.md
+  const auto normalized = normalizeSiteFences(json);
+  if (!normalized) return Status::failure(normalized.error());
+  if (*normalized == document_.settings().siteFences) return Status::success();
+  editSettings(document_, history_, "Site Fences", [&](PersistentSettings& s) { s.siteFences = *normalized; });
   return Status::success();
 }
 

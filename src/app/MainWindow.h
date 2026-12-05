@@ -118,6 +118,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showOpeningFireDialog(const doc::ObjectId& host, int index);
   void showSiteRoadDialog();
   void showSiteDrainageDialog();  // docs/369 (A8-4)
+  void showSiteFenceDialog();     // docs/lanes/fence.md: 塀（線・構造・高さ）
   void showVentilationCalcDialog(const doc::ObjectId& room);  // A2-6 (docs/lanes/vent3.md): 換気能力の計算
   void showDrawingPenDialog();  // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン's pen
   void setDetailDrawingOf(const doc::ObjectId& id, bool on);  // the same for one wall / room, from its properties

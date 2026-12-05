@@ -1385,6 +1385,7 @@ json siteInfoJson(const doc::Document& document) {
     out["energy_route"] = nullptr;
     out["ground"] = nullptr;
     out["drainage"] = json::parse(settings.siteDrainage, nullptr, false);
+    out["fences"] = json::parse(settings.siteFences, nullptr, false);  // docs/lanes/fence.md
     out["fire_spread_conditions"] = fireSpreadConditionsJson(document);
     return out;
   }
@@ -1445,6 +1446,8 @@ json siteInfoJson(const doc::Document& document) {
   }
   // set_site_drainage (as kept, the keys it takes)
   out["drainage"] = json::parse(settings.siteDrainage, nullptr, false);
+  // set_site_fences (as kept): docs/lanes/fence.md
+  out["fences"] = json::parse(settings.siteFences, nullptr, false);
   // set_fire_spread_conditions
   out["fire_spread_conditions"] = fireSpreadConditionsJson(document);
   return out;
@@ -3627,7 +3630,8 @@ const std::vector<CommandDef>& commands() {
        "end, kind, source, width_m, frontage_m; 'first' the 前面道路), 'north' (set_site_north: angle, source, checked_on), "
        "'zone' (set_site_zone: zone, source), 'height_conditions' (set_site_height_conditions), 'energy_route' "
        "(set_energy_route: route, region, source), 'ground' (set_site_ground: outline, datum, source, samples, building, "
-       "datum_z, zones as set_ground_zones), 'drainage' (set_site_drainage, as given), 'fire_spread_conditions' "
+       "datum_z, zones as set_ground_zones), 'drainage' (set_site_drainage, as given), 'fences' (set_site_fences, as "
+       "given; the comparison in permit_checks stage 1), 'fire_spread_conditions' "
        "(set_fire_spread_conditions, as fire_spread_conditions) and 'vicinity_map' (set_vicinity_map). null: not given.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return siteInfoJson(m.document()); }},
@@ -4947,6 +4951,25 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          if (const auto done = m.setSiteDrainage(a.dump()); !done) throw ApiError(done.message());
          return json::parse(m.document().settings().siteDrainage);
+       }},
+      {"set_site_fences",  // docs/lanes/fence.md
+       "The site's fences (塀) for the site plan (配置図), the 仕様表 and the comparison with 令第62条の8 (補強コンクリートブロック造の"
+       "塀) and 令第61条 (組積造のへい) in permit_checks stage 1 (all replaced; {} takes them away): 'fences' [{points [[x, y], "
+       "...] mm (2 or more), structure reinforced_cb 補強CB造 / masonry 組積造 / fence フェンス / cb_fence 補強CB造＋フェンス, "
+       "status new 新設 / existing 既存 (not compared) / remove 撤去, base_existing (cb_fence: the block part is existing), "
+       "wall_height_mm (the block or masonry part, from the lower side's ground at the fence's foot; on a retaining wall from "
+       "its top), fence_height_mm (the fence part; a fence alone: its height), thickness_mm, no_buttress or "
+       "buttress_spacing_mm and buttress_projection_mm (控壁), bar_diameter_mm and bar_spacing_mm (壁内の縦横の鉄筋), "
+       "edge_bars (壁頂・基礎の横筋と端部・隅角部の縦筋を配置), bar_anchor hook / 40d, footing_depth_mm (基礎の丈), "
+       "embedment_mm (根入れ), block_class A / B / C, calculated (令62条の8 ただし書: checked by structural calculation), "
+       "on_retaining_wall, name, note}] or 'none': true (塀なし), and 'source' (optional). Sizes 0 or left out: not given "
+       "(入力不足 for a new fence that needs them). A comparison with the 令's values, never a structural approval. One undo "
+       "step.",
+       SCHEMA({"type": "object", "properties": {"fences": {"type": "array"}, "none": {"type": "boolean"},
+               "source": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         if (const auto done = m.setSiteFences(a.dump()); !done) throw ApiError(done.message());
+         return json::parse(m.document().settings().siteFences);
        }},
       {"foundation_ground_table",
        "docs/308: 基礎・地盤説明書: the ground survey's results given with set_foundation_ground and the model's "
@@ -7578,7 +7601,7 @@ const std::map<std::string, std::string>& readBacks() {
       // site
       {"set_site_boundary", "site_info"}, {"set_site_road", "site_info"}, {"set_site_north", "site_info"},
       {"set_site_zone", "site_info"}, {"set_site_ground", "site_info"}, {"set_ground_zones", "site_info"},
-      {"set_site_drainage", "site_info"}, {"set_energy_route", "site_info"}, {"set_vicinity_map", "site_info"},
+      {"set_site_drainage", "site_info"}, {"set_site_fences", "site_info"}, {"set_energy_route", "site_info"}, {"set_vicinity_map", "site_info"},
       {"set_fire_spread_conditions", "fire_spread_conditions"}, {"set_site_height_conditions", "site_height_conditions"},
       {"set_height_study", "height_study"}, {"set_sun", "get_sun"}, {"set_levels", "get_levels"},
       {"set_shadow_conditions", "shadow_regulation"},  // docs/lanes/height2.md

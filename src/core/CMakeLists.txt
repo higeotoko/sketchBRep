@@ -41,6 +41,7 @@ add_library(sbr_core STATIC
   src/HeightTwoApi.cpp  # docs/lanes/height2.md
   src/RegionalRules.cpp
   src/SiteDrainage.cpp
+  src/SiteFence.cpp
   src/VentilationBasis.cpp
   src/VentilationCalc.cpp
   src/EnvelopeInputs.cpp  # docs/lanes/energy1.md
