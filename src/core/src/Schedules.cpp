@@ -6223,6 +6223,33 @@ LayerQuantities layerQuantities(const Document& document) {
       row.volume += area * l.thickness;
     }
   }
+  // Lane modeler-c (C1-1): the roofs' sheet metal, by length.
+  {
+    std::map<std::pair<int, std::string>, std::size_t> metal;
+    for (const Object& o : document.objects()) {
+      if (attribute(o, "kind") != "roof_flashing" || o.shape.IsNull()) continue;
+      const nlohmann::json length = nlohmann::json::parse(attribute(o, "flashing_length"), nullptr, false);
+      const nlohmann::json spec = nlohmann::json::parse(attribute(o, "flashing_spec"), nullptr, false);
+      if (!length.is_array() || length.empty() || !length[0].is_number()) continue;
+      const double rise = spec.is_array() && spec.size() > 1 && spec[0].is_number() ? spec[0].get<double>() : 0.0;
+      const double width = spec.is_array() && spec.size() > 1 && spec[1].is_number() ? spec[1].get<double>() : 0.0;
+      const double valley = length.size() > 2 && length[2].is_number() ? length[2].get<double>() : 0.0;
+      auto add = [&](int order, const char* name, const std::string& sizes, double mm) {
+        if (mm < 1.0) return;
+        auto found = metal.find({order, sizes});
+        if (found == metal.end()) {
+          found = metal.emplace(std::make_pair(order, sizes), out.sheetMetal.size()).first;
+          out.sheetMetal.push_back({name, sizes, 0, 0.0});
+        }
+        ++out.sheetMetal[found->second].roofs;
+        out.sheetMetal[found->second].length += mm;
+      };
+      add(0, "雨押さえ", "立上り " + number(rise, 0) + "・幅 " + number(width, 0), length[0].get<double>());
+      add(1, "谷板金", "幅 " + number(width, 0) + "（谷の両側に）", valley);
+    }
+    if (!out.sheetMetal.empty())
+      out.notes.push_back("屋根板金（雨押さえ・谷板金）は長さ。屋根の上の面に沿って測った値で、重ね・継手・役物・ロスは入っていない。");
+  }
   std::stable_sort(out.rows.begin(), out.rows.end(), [](const LayerQuantityRow& a, const LayerQuantityRow& b) {
     auto rank = [](const std::string& p) { return p == "壁" ? 0 : p == "床" ? 1 : 2; };
     return rank(a.part) < rank(b.part);
@@ -6979,6 +7006,9 @@ draw::Table scheduleTable(const Document& document, int which) {
     for (const LayerQuantityRow& r : q.rows)
       t.rows.push_back({r.part, r.name, number(r.thickness, r.thickness == std::floor(r.thickness) ? 0 : 1), std::to_string(r.elements),
                         number(r.area / 1e6, 2), number(r.volume / 1e9, 3)});
+    // Lane modeler-c (C1-1): the roofs' sheet metal, by length (in the area column, with its unit).
+    for (const SheetMetalRow& r : q.sheetMetal)
+      t.rows.push_back({"屋根板金", r.name + "（" + r.sizes + "）", "—", std::to_string(r.roofs), "長さ " + number(r.length / 1000.0, 2) + " m", "—"});
     t.notes = q.notes;
   } else if (which == 4) {
     // Types of floors and roofs (docs/134, docs/136): read from the objects as they are now.

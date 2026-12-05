@@ -2980,11 +2980,15 @@ const std::vector<CommandDef>& commands() {
        "right angles to the slope (default 100). gable over one rectangle: 'ridge' long (default) or short. "
        "shed: 'fall' [x, y], the plan direction it falls towards (default [0, -1]). L / T shapes get valleys. "
        "Attribute kind=roof; sizes stay changeable (change_roof). Made at a level's height it follows that "
-       "level. Wall tops are not cut to it. One undo step.",
+       "level. Wall tops are not cut to it. 'cut_by_upper_storey': true cuts it at once by the storey standing "
+       "higher inside its outline (as cut_roof_by_upper_storey; 'cut': how many roofs it became, 0 when there was "
+       "nothing to cut it by; a roof cut this way and still one roof is cut again when that storey's walls are "
+       "moved or erased). One undo step.",
        SCHEMA({"type": "object", "properties": {
          "outline": {"type": "array"}, "grid": {"type": "object"}, "kind": {"enum": ["gable", "hip", "shed"]},
          "height": {"type": "number"}, "pitch": {"type": "number"}, "eave": {"type": "number"},
          "gable_eave": {"type": "number"}, "thickness": {"type": "number"}, "ridge": {"enum": ["long", "short"]},
+         "cut_by_upper_storey": {"type": "boolean"},
          "fall": {"type": "array"}, "gable_sides": {"type": "array", "items": {"type": "integer"}}, "sides": {"type": "array", "items": {"type": "object"}}, "wall_sides": {}, "holes": {"type": "array"}}, "required": ["height"]}),
        [](doc::Modeler& m, const json& a) {
          const GridLookup grid(m.document());
@@ -3000,9 +3004,12 @@ const std::vector<CommandDef>& commands() {
          }
          roofArgs(a, spec);
          wallSidesAuto(m, a, spec);
-         const std::string id = must(m.createRoof(spec));
+         std::size_t cut = 0;
+         const bool cutNow = a.value("cut_by_upper_storey", false);
+         const std::string id = cutNow ? must(m.createRoofCutByUpperStorey(spec, &cut)) : must(m.createRoof(spec));
          json result = roofJson(must(m.roofInfo(id)));
          result["id"] = id;
+         if (cutNow) result["cut"] = cut;
          return result;
        }},
       {"roof_info",
@@ -4253,7 +4260,8 @@ const std::vector<CommandDef>& commands() {
        "The quantities of the layers of walls (of a build-up), floors and roofs (of a registered type with layers), "
        "docs/172: per part and layer name and thickness, how many elements, area (m2: each element's volume over "
        "its thickness, openings out, roofs along the slope) and volume (m3). An estimate: corners' differences "
-       "between the outer and inner layers are not looked at. include_csv adds UTF-8 CSV (BOM).",
+       "between the outer and inner layers are not looked at. 'sheet_metal' (when roofs have flashings, flash_roof): "
+       "雨押さえ and 谷板金 by their sizes, how many roofs and length_m along the roof. include_csv adds UTF-8 CSV (BOM).",
        SCHEMA({"type": "object", "properties": {"include_csv": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {
          const doc::LayerQuantities q = doc::layerQuantities(m.document());
@@ -4262,6 +4270,12 @@ const std::vector<CommandDef>& commands() {
            rows.push_back({{"part", r.part}, {"layer", r.name}, {"thickness", r.thickness}, {"elements", r.elements},
                            {"area", r.area / 1e6}, {"volume", r.volume / 1e9}});
          json result{{"rows", rows}, {"without_layers", q.withoutLayers}, {"notes", q.notes}};
+         // Lane modeler-c (C1-1): the roofs' sheet metal (flash_roof), by length.
+         if (!q.sheetMetal.empty()) {
+           json metal = json::array();
+           for (const auto& r : q.sheetMetal) metal.push_back({{"name", r.name}, {"sizes", r.sizes}, {"roofs", r.roofs}, {"length_m", r.length / 1000.0}});
+           result["sheet_metal"] = metal;
+         }
          if (a.value("include_csv", false)) result["csv"] = doc::tableCsv(doc::scheduleTable(m.document(), 5));
          return result;
        }},
@@ -7631,8 +7645,11 @@ std::string CommandApi::execute(const std::string& requestJson) {
     return json{{"ok", false}, {"error", std::string("invalid JSON: ") + e.what()}}.dump();
   }
   const bool inGroup = modeler_.history().inGroup();
-  const std::size_t editedWalls = modeler_.editedWallsSerial();
+  const std::size_t editedWalls = modeler_.editedWallsSerial(), recutRoofs = modeler_.recutRoofsSerial();
   json result = run(Context{modeler_, options_, extensions_, *this}, request, 0);
+  // Lane modeler-c (C1-1): roofs cut by the upper storey, cut again because its walls changed in this edit.
+  if (modeler_.recutRoofsSerial() != recutRoofs && result.value("ok", false) && result.contains("result") && result["result"].is_object())
+    result["result"]["roofs_cut_again"] = modeler_.lastRecutRoofs();
   // docs/90 G-10 (lane modeler-c): an edit that left a wall as a shape that is a wall no longer says so, once.
   if (modeler_.editedWallsSerial() != editedWalls && result.value("ok", false) && result.contains("result") && result["result"].is_object())
     result["result"]["walls_edited_directly"] = {

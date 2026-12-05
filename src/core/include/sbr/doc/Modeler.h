@@ -736,6 +736,15 @@ class Modeler {
   // roof, its sizes kept (attribute roof_spec) so they can be changed later. Made at a level's
   // height its bearing height follows that level. One undo step.
   Result<ObjectId> createRoof(const geom::RoofSpec& spec);
+  // Lane modeler-c (C1-1): the same, cut by the storey standing higher at once when there is one
+  // inside its outline (cutRoofByUpperStorey, in the same undo step); the roof as drawn when
+  // there is none, or when it cannot be cut. `cut`: how many roofs it became (0: not cut).
+  Result<ObjectId> createRoofCutByUpperStorey(const geom::RoofSpec& spec, std::size_t* cut = nullptr);
+  // Roofs cut by the upper storey (and still one roof) are cut again from the outline they were
+  // drawn with when the walls change (moved, erased, added): the names of those of the last
+  // edit that did so, and a count that goes up with each (as for lastEditedWalls()).
+  const std::vector<std::string>& lastRecutRoofs() const { return recutRoofs_; }
+  std::size_t recutRoofsSerial() const { return recutRoofsSerial_; }
   // Refused for an object that is not such a roof any more (its shape edited, or tilted).
   Result<RoofInfo> roofInfo(const ObjectId& id) const;
   // docs/lanes/energy1.md: a roof's sizes in world coordinates from a document alone (as roofInfo's spec).
@@ -1726,6 +1735,10 @@ class Modeler {
   // are made again over their rooms as they are now, in the same undo step.
   void followCeilings(const Command& step);
   void noteEditedWalls(const Command& step);  // G-10
+  void followRoofCuts(const Command& step);   // C1-1: roofs cut by the upper storey, after walls changed
+  bool followingRoofCuts_ = false;
+  std::vector<std::string> recutRoofs_;
+  std::size_t recutRoofsSerial_ = 0;
   std::vector<std::string> editedWalls_;
   std::size_t editedWallsSerial_ = 0;
   bool followingCeilings_ = false;

@@ -704,7 +704,16 @@ struct LayerQuantityRow {
   double area = 0.0;    // mm2
   double volume = 0.0;  // mm3
 };
+// Lane modeler-c (C1-1): the sheet metal of the roofs (flash_roof): 雨押さえ along the walls and
+// 谷板金 in the valleys, by their sizes: how many roofs have it and how long it is.
+struct SheetMetalRow {
+  std::string name;   // 雨押さえ / 谷板金
+  std::string sizes;  // e.g. 立上り 120・幅 150
+  int roofs = 0;
+  double length = 0.0;  // mm, along the roof (sloping stretches at their true length)
+};
 struct LayerQuantities {
+  std::vector<SheetMetalRow> sheetMetal;
   std::vector<LayerQuantityRow> rows;
   int withoutLayers = 0;  // walls / floors / roofs with no layers, or layers that no longer add up
   std::vector<std::string> notes;
