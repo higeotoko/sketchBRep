@@ -37,8 +37,10 @@ void whenDialog(const QString& name, std::function<void(QDialog*)> step) {
   });
   timer->start(50);
 }
-void failOnMessageBoxes(QString* said) {
-  auto* timer = new QTimer;
+// The timer belongs to the window: it goes with it (a timer left running into the next test would write into this
+// test's string after it is gone).
+void failOnMessageBoxes(QObject* owner, QString* said) {
+  auto* timer = new QTimer(owner);
   QObject::connect(timer, &QTimer::timeout, [said] {
     if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
       *said += box->windowTitle() + QStringLiteral(": ") + box->text() + QStringLiteral("\n");
@@ -64,7 +66,7 @@ class Smallfix4Gui : public QObject {
     QVERIFY(QTest::qWaitForWindowExposed(&w));
     auto& m = w.modeler();
     QString boxes;
-    failOnMessageBoxes(&boxes);
+    failOnMessageBoxes(&w, &boxes);
     api::CommandApi api{m};
     const auto ok = [&api](const std::string& command, const json& args) {
       const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
@@ -157,6 +159,8 @@ class Smallfix4Gui : public QObject {
       if (!r.value("ok", false)) qWarning("%s", r.dump().c_str());
       return r.value("result", json());
     };
+    QString boxes;
+    failOnMessageBoxes(&w, &boxes);
     QVERIFY(m.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}}));
     ok("set_project_outline", {{"items", {{"region", "jp-14100"}, {"main_use", "一戸建ての住宅"}}}});
     ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 5000}, {0, 5000}, {0, 0}}}, {"thickness", 200}, {"height", 2800}});
@@ -186,6 +190,7 @@ class Smallfix4Gui : public QObject {
     QTRY_VERIFY((source = w.findChild<QLineEdit*>(QStringLiteral("homeAlarmExemptionSource"))) != nullptr && source->isEnabled());
     m.undo();
     QCOMPARE(given(), std::string());
+    QVERIFY2(boxes.isEmpty(), qPrintable(boxes));
     w.close();
   }
 };
