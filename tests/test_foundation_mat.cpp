@@ -310,7 +310,7 @@ TEST_F(FoundationMat, FoundationGroundStatementComparesWithTheNotice) {
   EXPECT_EQ(resultOf("立上りの厚さ"), "規定内");   // 150 >= 120
   EXPECT_EQ(resultOf("底盤の厚さ"), "規定内");     // 150 >= 120
   EXPECT_EQ(resultOf("根入れの深さ"), "未入力");   // no GL
-  EXPECT_EQ(resultOf("配筋"), "未評価");
+  EXPECT_EQ(resultOf("配筋"), "未入力");  // docs/lanes/rebarloft.md: rebar is an input now (generate_foundation inputs.rebar)
   ASSERT_TRUE(m.setLevels({{"gl", "GL", 0.0}, {"1fl", "1FL", 540.0}}));
   FoundationGround g;
   g.surveyMethod = "スクリューウエイト貫入試験";

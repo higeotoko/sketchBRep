@@ -238,6 +238,9 @@ struct DocumentSettings {
   // an upper storey's column (BeamCheck.h): {"roles": {"default": {"row": "machine/sugi/E70", "e": 6900, "e_source":
   // "..."}, "rim_beam": {"fb": 30.0, "fs": 3.0, "source": "..."}}}.
   std::string beamTimber = "{}";
+  // Lane rebarloft (docs/lanes/rebarloft.md): the 小屋裏物置 (attic storage) the person put (AtticStorage.h):
+  // {"items": [{"name", "level", "outline", "floor_z", "h_max", "h_avg", "access", ...}], "eighth_zero": true, "source"}.
+  std::string atticStorages = "{}";
 };
 
 // The part of the settings that belongs to the model's state (saved, undone
@@ -270,14 +273,15 @@ struct PersistentSettings {
   std::string workGrid = "{}";         // C9-1 (docs/lanes/ux4.md)
   std::string floorPostProducts = "{}";  // docs/lanes/permit-gaps.md (the list in of() is by position)
   std::string loadInputs = "{}";         // docs/lanes/loads.md
-  std::string beamTimber = "{}";         // docs/lanes/beamcheck.md (last)
+  std::string beamTimber = "{}";         // docs/lanes/beamcheck.md
+  std::string atticStorages = "{}";      // docs/lanes/rebarloft.md (last)
 
   static PersistentSettings of(const DocumentSettings& s) {
     return {s.scenes,         s.sections, s.sectionDisplay, s.hiddenTags, s.levels, s.constructionOverrides,
             s.wallCalculation, s.sun,     s.elementTypes, s.siteNorth, s.siteBoundary, s.permitConfirmations,
             s.projectOutline, s.equipment, s.vicinityMap, s.structuralMaterials, s.interiorMaterials,
             s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage, s.jointProducts,
-            s.drawingStyle, s.workGrid, s.floorPostProducts, s.loadInputs, s.beamTimber};
+            s.drawingStyle, s.workGrid, s.floorPostProducts, s.loadInputs, s.beamTimber, s.atticStorages};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -306,6 +310,7 @@ struct PersistentSettings {
     s.floorPostProducts = floorPostProducts;
     s.loadInputs = loadInputs;
     s.beamTimber = beamTimber;
+    s.atticStorages = atticStorages;
     s.drawingStyle = drawingStyle;
     s.workGrid = workGrid;
   }
@@ -320,7 +325,8 @@ struct PersistentSettings {
            foundationGround == o.foundationGround && structuralSpecs == o.structuralSpecs &&
            heightStudy == o.heightStudy && labelPlacements == o.labelPlacements && siteDrainage == o.siteDrainage &&
            jointProducts == o.jointProducts && drawingStyle == o.drawingStyle && workGrid == o.workGrid &&
-           floorPostProducts == o.floorPostProducts && loadInputs == o.loadInputs && beamTimber == o.beamTimber;
+           floorPostProducts == o.floorPostProducts && loadInputs == o.loadInputs && beamTimber == o.beamTimber &&
+           atticStorages == o.atticStorages;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
 };

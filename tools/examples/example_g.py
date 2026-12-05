@@ -538,7 +538,23 @@ def build(path: str) -> list[dict]:
         # 同じ入力。鋼製束はこの上に立つ（段階8「土台・柱の支え」）。厚さは架空。
         call("generate_foundation", {"inputs": {"frame": "$frame.frame", "damp_proof_thickness": 60}, "preview": True}, save="fd"),
         call("generate_foundation", {"inputs": {"frame": "$frame.frame", "damp_proof_thickness": 60}, "preview": False,
-                                     "expected_revision": "$fd.revision"}),
+                                     "expected_revision": "$fd.revision"}, save="fdA"),
+        # docs/lanes/rebarloft.md：基礎の配筋（告示1347号 第一と照らす）と人通口（内部の立上り、補強は設計の選び）。値は架空
+        # （熊本県の作成例・審査マニュアルの形）。画面では ツール › 基礎 › 配筋・人通口。
+        call("generate_foundation", {"replace": "$fdA.foundation", "preview": True, "inputs": {
+            "rebar": {"top": {"bar": "D13", "count": 1}, "bottom": {"bar": "D13", "count": 1},
+                      "vertical": {"bar": "D10", "pitch": 300, "hook": True}, "footing": {"bar": "D10", "pitch": 300},
+                      "footing_edge": {"bar": "D10"}, "grade": "SD295", "concrete_fc": 24, "slump": 18,
+                      "cover_stem": 40, "cover_base": 60, "source": F},
+            "passages": [{"at": [x(8), x(3)], "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}},
+             save="fdR"),
+        call("generate_foundation", {"replace": "$fdA.foundation", "preview": False, "expected_revision": "$fdR.revision", "inputs": {
+            "rebar": {"top": {"bar": "D13", "count": 1}, "bottom": {"bar": "D13", "count": 1},
+                      "vertical": {"bar": "D10", "pitch": 300, "hook": True}, "footing": {"bar": "D10", "pitch": 300},
+                      "footing_edge": {"bar": "D10"}, "grade": "SD295", "concrete_fc": 24, "slump": 18,
+                      "cover_stem": 40, "cover_base": 60, "source": F},
+            "passages": [{"at": [x(8), x(3)], "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}}),
+        call("foundation_ground_table", stop=False),
         # docs/lanes/permit-gaps.md：架構の床束（鋼製束・未選定）に使う製品。構造・材料の入力 › 鋼製束 と同じ入力（値も製品も架空）。
         call("set_floor_post_products", {"products": [{"name": "鋼製束（架空）", "adjust_min_mm": 200, "adjust_max_mm": 700,
                                                        "load_kn": 9.0, "source": F}], "use": "鋼製束（架空）"}),

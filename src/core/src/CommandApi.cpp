@@ -3,6 +3,7 @@
 #include "sbr/doc/RegionOrdinances.h"  // docs/lanes/region2.md
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
+#include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
@@ -4910,6 +4911,28 @@ const std::vector<CommandDef>& commands() {
          if (const auto done = m.setStructuralMaterials(items); !done) throw ApiError(done.message());
          return json{{"items", items.size()}};
        }},
+      // Lane rebarloft (docs/lanes/rebarloft.md): 小屋裏物置.
+      {"set_attic_storages",
+       "docs/lanes/rebarloft.md: the 小屋裏物置 (attic storage, ロフト), all replaced ({} or items [] takes them away): items "
+       "[{name, level (the storey it is used from: a level's name, e.g. 2FL), outline [[x,y],...] (plan mm), floor_z (its floor, world "
+       "mm), h_max (最高の内法高さ mm), h_avg (内法高さの平均 mm), access ladder | fixed_stair, stair_area_m2 (a fixed stair's plan "
+       "area, counted in the storage's), window_area_m2, wall_floor? (the wall quantity's storey id; else 2FL → 2F)}], eighth_zero "
+       "(default true: a = 0 when the storages are 1/8 of the storey's floor area or less, 「零とすることができる」), source. One undo "
+       "step. attic_storages reads them back with the checks: 住指発第682号 (1.4 m, 1/2: not a storey), the region's handling for "
+       "the floor area (横浜市: 神奈川県建築基準法取扱基準 第6章: windows 1/20, fixed stair), 告示1100号 第三 第2項 (a = h/2.1 × A "
+       "added to the wall quantity of its storey and the ones under it; the side parts by the part over them). Never guess heights.",
+       SCHEMA({"type": "object", "properties": {"items": {"type": "array"}, "eighth_zero": {"type": "boolean"},
+               "source": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         if (const auto done = doc::setAtticStorages(m, a.dump()); !done.ok()) throw ApiError(done.message());
+         return json::parse(doc::atticStoragesJson(m.document()));
+       }},
+      {"attic_storages",
+       "docs/lanes/rebarloft.md: the 小屋裏物置 put with set_attic_storages, each with its area (counted_m2 with a fixed stair), "
+       "the storey's floor area, not_a_storey (住指発第682号), floor_area_handling (値の内 / 要確認 / 未評価: the region's handling), "
+       "lines (the comparisons), to_check (見る事), wall {a, zeroed, basis} (告示1100号 第三 第2項). Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::atticStoragesJson(m.document())); }},
       {"set_foundation_ground",
        "docs/308: the ground survey's results for the 基礎・地盤説明書, as the person gives them (all replaced; "
        "{} takes them away): survey_method (e.g. スクリューウエイト貫入試験), survey_date, soil, allowable_kn_m2 (地盤の長期許容応力度, "
@@ -4951,8 +4974,9 @@ const std::vector<CommandDef>& commands() {
       {"foundation_ground_table",
        "docs/308: 基礎・地盤説明書: the ground survey's results given with set_foundation_ground and the model's "
        "foundation plans (kind, stem, slab or footing, depth under GL) beside the figures of 平成12年建設省告示第1347号, "
-       "each row 規定内 / 規定外 / 未入力 / 未評価. A comparison with the notice's figures only, not a structural check; "
-       "rebar is not in the model (未評価). Rows, notes and CSV. Read only.",
+       "each row 規定内 / 規定外 / 未入力 / 未評価 / 対象外, and 参考 rows for 令73・74・79. A comparison with the notice's figures only, "
+       "not a structural check; rebar as given in generate_foundation inputs.rebar (未入力 without it), the 人通口 listed (no rule to "
+       "compare with). Rows, notes and CSV. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
          const auto study = doc::foundationGroundStudy(m.document());
@@ -5754,6 +5778,9 @@ const std::vector<CommandDef>& commands() {
                      {"ratio_floor_area", t.ratioKnown ? json(t.ratioTotal / 1e6) : json("not_evaluated")},
                      {"ground", t.groundKnown ? json(t.ground) : json("not_evaluated")},
                      {"legal_notes", t.legalNotes}};
+         // docs/lanes/rebarloft.md: the 小屋裏物置 (not in the floor areas above when the handling says so).
+         if (const json attic = json::parse(doc::atticStoragesJson(m.document())); !attic.at("items").empty())
+           result["attic_storages"] = attic;
          // A4-4: the grounds the storeys were judged against, and 法52条3項's 住宅等 floor area and limit.
          json grounds = json::array();
          for (const auto& g : t.grounds.grounds) grounds.push_back({{"name", g.name}, {"z", g.z}});
@@ -5911,7 +5938,16 @@ const std::vector<CommandDef>& commands() {
        "packing_mm:20,top_z?,passages?:[{at:[x,y],width:600,height:330}]}: stems under the sills on a slab that fills "
        "the outer outline of the stems (the sills must form one closed loop). Passages cut one interior stem each; outer stems, "
        "junctions and overlaps are refused. Type cannot change on replace. "
-       "Geometry only: soil, capacity, reinforcement, frost, passages and ventilation remain unassessed.",
+       "Geometry only: soil, capacity, frost and ventilation remain unassessed. "
+       "docs/lanes/rebarloft.md: passages also on a strip foundation (cut from the stem's top down by default; from: \"bottom\" from its "
+       "bottom up, a mat's default), each with an optional reinforcement {bar:\"D13\", extend:550 (mm each side), diagonal:\"D10\", "
+       "anchorage:400 (mm)} (the designer's choice: the notice has no rule for a 人通口, drawn, never compared). "
+       "rebar (strip and mat; null takes it away): {top:{bar,count}, bottom:{bar,count} (立上りの主筋: 上端・下部の底盤), "
+       "vertical:{bar,pitch,hook} (立上りの縦の補強筋), web:{bar,count}, slab:{bar,pitch,both_ways,layers 1|2,hook} (mat), "
+       "footing:{bar,pitch}, footing_edge:{bar} (strip, 第4項三号), vent:{bar} (換気口の周辺), grade (SD295), concrete_fc, slump, "
+       "cover_stem, cover_base (mm), lap, anchorage (×径), source}. A bar is \"D13\" (異形鉄筋) or \"φ9\" (丸鋼). Compared with "
+       "告示1347号 第一 第3項五号・第4項三号 in foundation_ground_table and stage 8; 令73・74・79 for reference only. Never guess bars: "
+       "use the drawings' or the person's values.",
        SCHEMA({"type":"object","properties":{"inputs":{"type":"object"},"replace":{"type":"string"},
          "preview":{"type":"boolean"},"expected_revision":{"type":"integer"},
          "on_modified":{"enum":["ask","replace"]},"name":{"type":"string"}}}),
@@ -6102,7 +6138,7 @@ const std::vector<CommandDef>& commands() {
        "Replace timber wall calculation inputs and pin coefficient-table snapshot in project; one undo. "
        "inputs: {height_m,co_designated:bool,wind_coefficient_cm_m2,input_basis,frame?,"
        "floors:[{id,name,area_m2,weight_kn,wind_x_m2,wind_y_m2,walls_complete,plan?,side_areas_m2?,lean_to_cm_m2?,"
-       "lean_to_weight_kn?,lean_to_area_m2?}],"
+       "lean_to_weight_kn?,lean_to_area_m2?}] (area_m2 without the 小屋裏物置: set_attic_storages adds their 小屋裏面積 itself),"
        "walls:[{id,floor,direction:X|Y,spec,verified,height_mm,bay_mm?,start:[x,y],end:[x,y]}],table_snapshot?}. "
        "Floors are bottom to top; weight_kn is cumulative burden including upper floors. mm/m2/kN units. "
        "四分割法 side parts with no storey on them (下屋) take the single-storey value: lean_to_cm_m2 as given, else worked "
@@ -7500,6 +7536,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "beam_timber", "check_upper_column_beams",  // docs/lanes/beamcheck.md
       "wall_sill_fits",  // docs/lanes/sillwall.md
       "earth_floors",  // docs/lanes/doma.md
+      "attic_storages",  // docs/lanes/rebarloft.md
       "road_zones", "shadow_regulation",  // docs/lanes/height2.md
       "envelope_performance",  // docs/lanes/energy2b.md
       "energy_document_review",  // docs/lanes/energy3.md
@@ -7593,6 +7630,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
       {"set_home_fire_alarm_exemption", "home_fire_alarms"},  // docs/lanes/smallfix4.md
       {"set_beam_timber", "beam_timber"},  // docs/lanes/beamcheck.md
+      {"set_attic_storages", "attic_storages"},  // docs/lanes/rebarloft.md
       {"set_fire_envelope", "fire_envelope"}, {"set_fire_compartment_boundary", "fire_compartment_review"},
       {"set_fire_compartment_equipment", "fire_compartment_review"}, {"set_wall_calculation", "check_wall_quantity"},
       {"set_construction_overrides", "get_construction_guide"},

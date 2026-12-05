@@ -52,6 +52,9 @@ struct Member {
   bool steel=false;std::string product;double adjustMin=0,adjustMax=0,girderLow=0;
   Bnd_Box bounds;
   TopoDS_Shape bottom,top;
+  // Lane rebarloft (docs/lanes/rebarloft.md): a stem's 人通口 cut from its top down, as rectangles at its top: a sill over
+  // one spans it (counted as carried, said in the candidate's over_passage_mm2), and the notch's bottom is no second top.
+  TopoDS_Shape passageTop;
 };
 TopoDS_Shape horizontalFaces(const TopoDS_Shape& shape,double z) {
   BRep_Builder builder;TopoDS_Compound out;builder.MakeCompound(out);
@@ -109,11 +112,36 @@ Member member(const Object& o,const Document& d,const std::vector<Bnd_Box>& gird
   const auto shape=d.worldShape(o);if(shape.IsNull()) {out.reason="実形状がありません";return out;}
   out.bounds=geom::exactBounds(shape);if(out.bounds.IsVoid()) {out.reason="実形状がありません";return out;}
   out.low=out.bounds.CornerMin().Z();out.high=out.bounds.CornerMax().Z();
+  std::vector<double> notches;  // lane rebarloft: the bottoms of the 人通口 cut from the top
+  if(out.role=="foundation_stem") {
+    const auto* root=d.find(attribute(o,d,"foundation_owner"));
+    const auto stored=root?root->attributes.find("foundation_plan"):o.attributes.end();
+    if(root && stored!=root->attributes.end()) {
+      const auto manifest=nlohmann::json::parse(stored->second,nullptr,false);
+      const auto in=manifest.is_object()?manifest.value("inputs",nlohmann::json::object()):nlohmann::json::object();
+      const bool mat=in.value("type",std::string("strip"))=="mat";
+      const double width=in.value("stem_width",150.0)+2;
+      BRep_Builder builder;TopoDS_Compound tops;builder.MakeCompound(tops);bool any=false;
+      for(const auto& p:in.value("passages",nlohmann::json::array())) {
+        if(p.value("from",std::string(mat?"bottom":"top"))!="top" || !p.contains("along") || !p.contains("at")) continue;
+        notches.push_back(out.high-p.value("height",330.0));
+        const gp_Vec along(p["along"][0].get<double>(),p["along"][1].get<double>(),0),across(-along.Y(),along.X(),0);
+        const gp_Pnt c(p["at"][0].get<double>(),p["at"][1].get<double>(),out.high);
+        const double w=p.value("width",600.0)/2;
+        BRepBuilderAPI_MakePolygon polygon(c.Translated(-along*w-across*(width/2)),c.Translated(along*w-across*(width/2)),
+                                           c.Translated(along*w+across*(width/2)),c.Translated(-along*w+across*(width/2)),true);
+        if(polygon.IsDone()) {builder.Add(tops,BRepBuilderAPI_MakeFace(polygon.Wire(),true).Face());any=true;}
+      }
+      if(any) out.passageTop=tops;
+    }
+  }
   if(out.rc) for(TopExp_Explorer e(shape,TopAbs_FACE);e.More();e.Next()) {
     const auto face=TopoDS::Face(e.Current());BRepAdaptor_Surface surface(face);
     if(surface.GetType()!=GeomAbs_Plane) continue;
     auto normal=surface.Plane().Axis().Direction();if(face.Orientation()==TopAbs_REVERSED) normal.Reverse();
-    if(normal.IsEqual(gp::DZ(),1e-6) && std::abs(surface.Plane().Location().Z()-out.high)>1e-4) {
+    const double z=surface.Plane().Location().Z();
+    if(std::any_of(notches.begin(),notches.end(),[&](double n){return std::abs(z-n)<1e-4;})) continue;
+    if(normal.IsEqual(gp::DZ(),1e-6) && std::abs(z-out.high)>1e-4) {
       out.reason="段差・複数天端の基礎は未対応です";return out;
     }
   }
@@ -234,9 +262,20 @@ Result<std::string> foundationSupports(const doc::Document& d,const std::string&
         // pcurves to input edges; inspection must leave native B-reps unchanged.
         common.SetNonDestructive(true);common.Build();
         if(!common.IsDone()) {row["reason"]="下面と支持面の交差を計算できません";return row;}
-        const double overlap=geom::area(common.Shape());if(overlap<=1e-4) continue;
+        double overlap=geom::area(common.Shape());
+        // Lane rebarloft: the part of the base over a 人通口 of this stem (the sill spans it).
+        double bridged=0;
+        if(!target.passageTop.IsNull()) {
+          const auto opening=BRepBuilderAPI_Transform(target.passageTop,shift,true).Shape();
+          TopTools_ListOfShape a2,t2;a2.Append(own.bottom);t2.Append(opening);
+          BRepAlgoAPI_Common over;over.SetArguments(a2);over.SetTools(t2);over.SetNonDestructive(true);over.Build();
+          if(over.IsDone()) bridged=geom::area(over.Shape());
+          overlap+=bridged;
+        }
+        if(overlap<=1e-4) continue;
         nearest=std::min(nearest,gap);
         auto c=reference(target);c["gap_mm"]=gap;c["overlap_mm2"]=overlap;c["coverage_ratio"]=std::min(1.0,overlap/own.area);
+        if(bridged>1e-4) c["over_passage_mm2"]=bridged;  // lane rebarloft
         double expected=own.role=="sill"?packing:0;
         const auto owner=attribute(*target.object,d,"foundation_owner");
         c["foundation"]=owner.empty()?json():json(owner);c["plan_status"]=nullptr;

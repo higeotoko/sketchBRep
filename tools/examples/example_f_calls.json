@@ -4392,7 +4392,117 @@
    },
    "preview": false,
    "expected_revision": "$fd.revision"
+  },
+  "save": "fdA"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "$fdA.foundation",
+   "preview": true,
+   "inputs": {
+    "rebar": {
+     "top": {
+      "bar": "D13",
+      "count": 1
+     },
+     "bottom": {
+      "bar": "D13",
+      "count": 1
+     },
+     "vertical": {
+      "bar": "D10",
+      "pitch": 300,
+      "hook": true
+     },
+     "footing": {
+      "bar": "D10",
+      "pitch": 300
+     },
+     "footing_edge": {
+      "bar": "D10"
+     },
+     "grade": "SD295",
+     "concrete_fc": 24,
+     "slump": 18,
+     "cover_stem": 40,
+     "cover_base": 60,
+     "source": "架空（通し確認用の例題F）"
+    },
+    "passages": [
+     {
+      "at": [
+       1365.0,
+       3640
+      ],
+      "reinforcement": {
+       "bar": "D13",
+       "extend": 550,
+       "diagonal": "D10",
+       "anchorage": 400
+      }
+     }
+    ]
+   }
+  },
+  "save": "fdR"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "$fdA.foundation",
+   "preview": false,
+   "expected_revision": "$fdR.revision",
+   "inputs": {
+    "rebar": {
+     "top": {
+      "bar": "D13",
+      "count": 1
+     },
+     "bottom": {
+      "bar": "D13",
+      "count": 1
+     },
+     "vertical": {
+      "bar": "D10",
+      "pitch": 300,
+      "hook": true
+     },
+     "footing": {
+      "bar": "D10",
+      "pitch": 300
+     },
+     "footing_edge": {
+      "bar": "D10"
+     },
+     "grade": "SD295",
+     "concrete_fc": 24,
+     "slump": 18,
+     "cover_stem": 40,
+     "cover_base": 60,
+     "source": "架空（通し確認用の例題F）"
+    },
+    "passages": [
+     {
+      "at": [
+       1365.0,
+       3640
+      ],
+      "reinforcement": {
+       "bar": "D13",
+       "extend": 550,
+       "diagonal": "D10",
+       "anchorage": 400
+      }
+     }
+    ]
+   }
   }
+ },
+ {
+  "tool": "foundation_ground_table",
+  "args": {},
+  "stop_on_error": false
  },
  {
   "tool": "set_floor_post_products",

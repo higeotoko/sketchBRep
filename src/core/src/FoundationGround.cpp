@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Schedules.h"
 
@@ -156,10 +157,8 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
       }
       rows.push_back({part, "底盤の幅", mm(width), rule, result});
     }
-    rows.push_back({part, "配筋", "モデルに配筋の入力がありません",
-                    mat ? "第3項五号：立上り主筋 D12 以上上下各1本、補強筋 9 mm 以上 @300 以下、底盤 9 mm 以上縦横 @300 以下"
-                        : "第4項一号（第3項五号イ・ロ・ニ）・三号",
-                    "未評価"});
+    // Lane rebarloft: the rebar as given against 第3項五号・第4項三号 (FoundationRebar.cpp), and the 人通口.
+    addFoundationRebarRows(document, in, part, rows);
   }
   if (!study.hasFoundation)
     rows.push_back({"基礎", "種類", "モデルに基礎の計画がありません（generate_foundation）", "", "未入力"});
@@ -173,7 +172,7 @@ draw::Table foundationGroundTable(const FoundationGroundStudy& study) {
   for (const auto& r : study.rows) t.rows.push_back({r.part, r.item, r.value, r.rule, r.result});
   t.notes = {
       "地盤の欄は入力された調査結果、基礎の欄はモデルの基礎計画（generate_foundation）の寸法です。",
-      "照合は告示の数値との比較だけです。構造計算・地盤の安全を確かめたものではありません。配筋はモデルに無いため未評価です。",
+      "照合は告示の数値との比較だけです。構造計算・地盤の安全を確かめたものではありません。配筋は入力の値です。令第73・74・79条は参考です。",
       std::string("告示の本文：") + kFoundationNoticeSource + "（" + kFoundationNoticeCheckedOn + " 確認。その後の改正の有無は別途確認）",
   };
   return t;
@@ -347,7 +346,11 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
     dim(P(-sw / 2, *gl), P(-sw / 2, top), gp_Vec2d(-600, 0));       // 立上りの地上部分
     dim(P(-sw / 2, *gl), P(-sw / 2, bottom), gp_Vec2d(-600, 0));    // 根入れ
   }
-  view.calculationNotes.push_back("基礎計画（generate_foundation）の寸法から描いた断面です。配筋・かぶり・定着はモデルに無く、別途とします。");
+  // Lane rebarloft: the bars as given; without them, said as before.
+  if (!drawFoundationRebar(view, in, top, base))
+    view.calculationNotes.push_back("基礎計画（generate_foundation）の寸法から描いた断面です。配筋・かぶり・定着はモデルに無く、別途とします。");
+  else
+    view.calculationNotes.push_back("基礎計画（generate_foundation）の寸法と配筋の入力から描いた断面です。");
   view.calculationNotes.push_back("各寸法と平成12年建設省告示第1347号の数値との照合は、基礎・地盤説明書に示します。");
   return view;
 }

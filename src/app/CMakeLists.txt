@@ -29,6 +29,7 @@ add_library(sbr_ui STATIC
   SashDialog.cpp  # docs/lanes/sash.md
   DetailDrawingsDialog.cpp  # A6-6 (docs/lanes/kanabakari.md)
   EarthFloorDialog.cpp  # docs/lanes/doma.md
+  RebarLoftDialogs.cpp  # docs/lanes/rebarloft.md
   FoundationSupportsDialog.cpp FoundationSupportsDialog.h
   FrameCheckPanel.cpp FrameCheckPanel.h
   StructureDiagnosticsPanel.cpp StructureDiagnosticsPanel.h

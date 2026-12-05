@@ -2250,6 +2250,9 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("wallQuantityAction"));
   timber->addAction(tr("壁の区間候補（開口を除く）..."), this, &MainWindow::showWallBaysDialog)
       ->setObjectName(QStringLiteral("wallBaysAction"));
+  // Lane rebarloft (docs/lanes/rebarloft.md): 小屋裏物置 (階・床面積に入れない判定、壁量への加算).
+  timber->addAction(tr("小屋裏物置（ロフト）..."), this, &MainWindow::showAtticStorageDialog)
+      ->setObjectName(QStringLiteral("atticStorageAction"));
   timber->addAction(tr("架構チェック"), this, &MainWindow::showFrameCheckPanel)->setObjectName(QStringLiteral("frameCheckAction"));
   timber->addAction(tr("構造の診断（画面に重ねる）..."), this, &MainWindow::showStructureDiagnostics)
       ->setObjectName(QStringLiteral("structureDiagnosticsAction"));
@@ -2261,6 +2264,9 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("foundationMatAction"));
   foundations->addAction(tr("束石・独立基礎計画（床束・柱から）..."), this, &MainWindow::showFoundationPadsDialog)
       ->setObjectName(QStringLiteral("foundationPadsAction"));
+  // Lane rebarloft (docs/lanes/rebarloft.md): the rebar and the 人通口 of a strip or mat plan.
+  foundations->addAction(tr("配筋・人通口（告示1347号）..."), this, [this] { showFoundationRebarDialog(); })
+      ->setObjectName(QStringLiteral("foundationRebarAction"));
   foundations->addSeparator();
   foundations->addAction(tr("基礎までの支持先（柱・土台・床束）..."), this, &MainWindow::showFoundationSupportsDialog)
       ->setObjectName(QStringLiteral("foundationSupportsAction"));

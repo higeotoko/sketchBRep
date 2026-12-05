@@ -1,0 +1,623 @@
+// Lane rebarloft (docs/lanes/rebarloft.md): the rebar of a foundation plan and its 人通口. See FoundationRebar.h.
+#include "sbr/doc/FoundationRebar.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <regex>
+#include <set>
+#include <stdexcept>
+#include <tuple>
+
+#include <gp_Pnt.hxx>
+
+#include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/Document.h"
+#include "sbr/doc/Schedules.h"
+
+namespace sbr::doc {
+namespace {
+using nlohmann::json;
+
+void need(bool yes, const std::string& why) {
+  if (!yes) throw std::runtime_error(why);
+}
+std::string fmt(double v) {
+  char b[32];
+  std::snprintf(b, sizeof b, "%g", v);
+  return b;
+}
+std::string mm(double v) { return fmt(v) + " mm"; }
+
+// The words of the notice and of the order, as read (rebar-loft-source.md §1.1・§1.2, 2026-12-05).
+constexpr const char* kTop = "第3項五号イ：径12 mm 以上の異形鉄筋、立上りの上端に 1 本以上";
+constexpr const char* kBottom = "第3項五号イ：径12 mm 以上の異形鉄筋、下部の底盤に 1 本以上";
+constexpr const char* kVertical = "第3項五号ロ：径9 mm 以上を 30 cm 以下の間隔で縦に";
+constexpr const char* kSlab = "第3項五号ハ：径9 mm 以上を縦横に 30 cm 以下の間隔で";
+constexpr const char* kFooting = "第4項三号：幅 24 cm 超の時、径9 mm 以上 @30 cm 以下、両端の径9 mm 以上と緊結";
+constexpr const char* kVent = "第3項五号ニ：換気口の周辺に径9 mm 以上の補強筋";
+constexpr const char* kNoticeSource =
+    "平成12年建設省告示第1347号 第一（令和7年国土交通省告示第215号による改正後。https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006441.pdf 、"
+    "https://www.mlit.go.jp/jutakukentiku/build/content/001879919.pdf 、2026-12-05 確認。2017〜令和7年の間の改正の告示は本文を読んでいない）";
+constexpr const char* kOrderSource =
+    "建築基準法施行令（e-Gov 325CO0000000338、2026-11-01 施行の版、2026-12-05 確認）。第3章第6節（令73・74・79）が木造の家の基礎に"
+    "審査の項目として掛かるかは令第71条の本文では決めきれないため、参考として並べます";
+
+json bar(const json& j, const char* key, const std::string& what) {
+  need(j.contains(key) && j.at(key).is_string(), what + "の鉄筋（bar：\"D13\" や \"φ9\"）を指定してください");
+  const auto b = parseRebarBar(j.at(key).get<std::string>());
+  need(b.has_value(), what + "の鉄筋は \"D13\"（異形鉄筋）や \"φ9\"（丸鋼）の形で書きます: " + j.at(key).get<std::string>());
+  return b->text;
+}
+double positive(const json& j, const char* key, const std::string& what, double low, double high) {
+  need(j.at(key).is_number(), what + "は数値です");
+  const double v = j.at(key).get<double>();
+  need(std::isfinite(v) && v >= low && v <= high, what + "が範囲外です");
+  return v;
+}
+void keys(const json& j, const std::set<std::string>& allowed, const std::string& what) {
+  need(j.is_object(), what + "は {…} で指定します");
+  for (const auto& [k, v] : j.items()) {
+    (void)v;
+    need(allowed.count(k) > 0, what + "の不明な項目: " + k);
+  }
+}
+
+struct Plan {
+  std::string name;
+  json inputs;
+  bool mat = false;
+};
+std::vector<Plan> plansOf(const Document& document) {
+  std::vector<Plan> out;
+  for (const Object& root : document.objects()) {
+    const auto stored = root.attributes.find("foundation_plan");
+    if (stored == root.attributes.end()) continue;
+    const json manifest = json::parse(stored->second, nullptr, false);
+    if (!manifest.is_object() || !manifest.contains("inputs")) continue;
+    const json& in = manifest.at("inputs");
+    const std::string type = in.value("type", std::string("strip"));
+    if (type == "pads") continue;
+    out.push_back({root.name.empty() ? std::string("基礎") : root.name, in, type == "mat"});
+  }
+  return out;
+}
+std::optional<RebarBar> barOf(const json& part) {
+  if (!part.is_object() || !part.contains("bar") || !part.at("bar").is_string()) return std::nullopt;
+  return parseRebarBar(part.at("bar").get<std::string>());
+}
+std::string judged(bool ok) { return ok ? "規定内" : "規定外"; }
+// The bar as one line: "1-D13 SD295" / "D10@300（フック付き）".
+std::string countText(const json& part, const std::string& grade) {
+  return std::to_string(part.value("count", 1)) + "-" + part.value("bar", std::string()) + (grade.empty() ? "" : " " + grade);
+}
+std::string pitchText(const json& part, const std::string& grade) {
+  std::string s = part.value("bar", std::string()) + "@" + fmt(part.value("pitch", 0.0)) + (grade.empty() ? "" : " " + grade);
+  if (part.contains("hook")) s += part.at("hook").get<bool>() ? "（フック付き）" : "（フック無し）";
+  return s;
+}
+// The stage 8 / table summary of one plan's rebar, as the examples' 仕様表 write it.
+std::string summaryOf(const json& r, bool mat) {
+  const std::string grade = r.value("grade", std::string());
+  std::vector<std::string> parts;
+  if (r.contains("top")) parts.push_back("上端主筋 " + countText(r.at("top"), ""));
+  if (r.contains("bottom")) parts.push_back("下端主筋 " + countText(r.at("bottom"), ""));
+  if (r.contains("vertical")) parts.push_back("縦筋 " + pitchText(r.at("vertical"), ""));
+  if (r.contains("web")) parts.push_back("腹筋 " + countText(r.at("web"), ""));
+  if (mat && r.contains("slab")) {
+    const json& s = r.at("slab");
+    parts.push_back("底盤 " + pitchText(s, "") + (s.value("both_ways", false) ? " 縦横" : " 一方向") +
+                    (s.value("layers", 1) == 2 ? "・ダブル" : "・シングル"));
+  }
+  if (!mat && r.contains("footing")) parts.push_back("底盤 " + pitchText(r.at("footing"), ""));
+  if (!mat && r.contains("footing_edge")) parts.push_back("底盤の両端 " + r.at("footing_edge").value("bar", std::string()));
+  if (r.contains("vent")) parts.push_back("換気口の周辺 " + r.at("vent").value("bar", std::string()));
+  std::string s;
+  for (const auto& p : parts) s += (s.empty() ? "" : "、") + p;
+  if (!grade.empty()) s += "（" + grade + "）";
+  return s.empty() ? std::string("—") : s;
+}
+}  // namespace
+
+std::optional<RebarBar> parseRebarBar(const std::string& text) {
+  static const std::regex form(R"(^\s*(D|d|φ|Φ|ϕ|Ø|ø)\s*([0-9]+(?:\.[0-9]+)?)\s*$)");
+  std::smatch m;
+  if (!std::regex_match(text, m, form)) return std::nullopt;
+  RebarBar b;
+  b.deformed = m[1] == "D" || m[1] == "d";
+  b.dia = std::stod(m[2]);
+  if (!(b.dia >= 3 && b.dia <= 51)) return std::nullopt;
+  b.text = (b.deformed ? std::string("D") : std::string("φ")) + fmt(b.dia);
+  return b;
+}
+
+json normalizeFoundationRebar(const json& rebar, bool mat) {
+  if (rebar.is_null()) return json();
+  keys(rebar,
+       {"top", "bottom", "vertical", "web", "slab", "footing", "footing_edge", "vent", "grade", "concrete_fc", "slump",
+        "cover_stem", "cover_base", "lap", "anchorage", "source"},
+       "配筋（rebar）");
+  json out = json::object();
+  const auto counted = [&](const char* key, const std::string& what) {
+    if (!rebar.contains(key) || rebar.at(key).is_null()) return;
+    const json& p = rebar.at(key);
+    keys(p, {"bar", "count"}, what);
+    json o = {{"bar", bar(p, "bar", what)}, {"count", 1}};
+    if (p.contains("count")) {
+      need(p.at("count").is_number_integer() && p.at("count").get<int>() >= 1 && p.at("count").get<int>() <= 20, what + "の本数は 1〜20 です");
+      o["count"] = p.at("count").get<int>();
+    }
+    out[key] = o;
+  };
+  const auto pitched = [&](const char* key, const std::string& what, const std::set<std::string>& more) {
+    if (!rebar.contains(key) || rebar.at(key).is_null()) return;
+    const json& p = rebar.at(key);
+    std::set<std::string> allowed{"bar", "pitch", "hook"};
+    allowed.insert(more.begin(), more.end());
+    keys(p, allowed, what);
+    need(p.contains("pitch"), what + "の間隔（pitch mm）を指定してください");
+    json o = {{"bar", bar(p, "bar", what)}, {"pitch", positive(p, "pitch", what + "の間隔", 10, 2000)}};
+    if (p.contains("hook")) {
+      need(p.at("hook").is_boolean(), what + "のフック（hook）は true/false です");
+      o["hook"] = p.at("hook").get<bool>();
+    }
+    if (more.count("both_ways")) {
+      need(!p.contains("both_ways") || p.at("both_ways").is_boolean(), "底盤の縦横（both_ways）は true/false です");
+      o["both_ways"] = p.value("both_ways", true);
+      need(!p.contains("layers") || (p.at("layers").is_number_integer() && (p.at("layers") == 1 || p.at("layers") == 2)),
+           "底盤の段（layers）は 1（シングル）か 2（ダブル）です");
+      o["layers"] = p.value("layers", 1);
+    }
+    out[key] = o;
+  };
+  counted("top", "立上りの上端の主筋");
+  counted("bottom", "立上りの下部の主筋");
+  pitched("vertical", "立上りの縦の補強筋", {});
+  counted("web", "腹筋");
+  if (mat) {
+    need(!rebar.contains("footing") && !rebar.contains("footing_edge"), "べた基礎には footing・footing_edge（布基礎の底盤）はありません。slab を使います");
+    pitched("slab", "耐圧盤（底盤）の補強筋", {"both_ways", "layers"});
+  } else {
+    need(!rebar.contains("slab"), "布基礎には slab（べた基礎の底盤）はありません。footing・footing_edge を使います");
+    pitched("footing", "底盤の補強筋", {});
+    if (rebar.contains("footing_edge") && !rebar.at("footing_edge").is_null()) {
+      keys(rebar.at("footing_edge"), {"bar"}, "底盤の両端の鉄筋");
+      out["footing_edge"] = {{"bar", bar(rebar.at("footing_edge"), "bar", "底盤の両端の鉄筋")}};
+    }
+  }
+  if (rebar.contains("vent") && !rebar.at("vent").is_null()) {
+    keys(rebar.at("vent"), {"bar"}, "換気口の周辺の補強筋");
+    out["vent"] = {{"bar", bar(rebar.at("vent"), "bar", "換気口の周辺の補強筋")}};
+  }
+  for (const char* key : {"grade", "source"})
+    if (rebar.contains(key) && !rebar.at(key).is_null()) {
+      need(rebar.at(key).is_string(), std::string(key) + "は文字列です");
+      if (!rebar.at(key).get<std::string>().empty()) out[key] = rebar.at(key);
+    }
+  const auto value = [&](const char* key, const char* what, double low, double high) {
+    if (rebar.contains(key) && !rebar.at(key).is_null()) out[key] = positive(rebar, key, what, low, high);
+  };
+  value("concrete_fc", "コンクリートの設計基準強度（N/mm²）", 1, 200);
+  value("slump", "スランプ（cm）", 1, 30);
+  value("cover_stem", "立上りのかぶり厚さ（mm）", 1, 300);
+  value("cover_base", "底盤のかぶり厚さ（mm）", 1, 300);
+  value("lap", "継手の重ね長さ（鉄筋の径の倍数）", 1, 200);
+  value("anchorage", "定着の長さ（鉄筋の径の倍数）", 1, 200);
+  return out;
+}
+
+json normalizePassageReinforcement(const json& r) {
+  if (r.is_null()) return json();
+  keys(r, {"bar", "extend", "diagonal", "anchorage"}, "人通口の補強（reinforcement）");
+  json out = json::object();
+  if (r.contains("bar")) out["bar"] = bar(r, "bar", "人通口の横筋");
+  if (r.contains("extend")) out["extend"] = positive(r, "extend", "人通口の横筋の延ばし（mm）", 0, 5000);
+  if (r.contains("diagonal")) out["diagonal"] = bar(r, "diagonal", "人通口の斜め筋");
+  if (r.contains("anchorage")) out["anchorage"] = positive(r, "anchorage", "人通口の斜め筋の定着（mm）", 0, 5000);
+  return out;
+}
+
+void addFoundationRebarRows(const Document& document, const json& in, const std::string& part, std::vector<FoundationRow>& rows) {
+  const bool mat = in.value("type", std::string("strip")) == "mat";
+  const json r = in.value("rebar", json());
+  if (!r.is_object() || r.empty()) {
+    rows.push_back({part, "配筋", "モデルに配筋の入力がありません",
+                    mat ? std::string("第3項五号イ・ロ・ハ（・ニ）") : std::string("第4項一号（第3項五号イ・ロ・ニ）・三号"), "未入力"});
+  } else {
+    const std::string grade = r.value("grade", std::string());
+    // 五号イ: deformed, 12 mm or more, one or more, at the top and in the base under the stem.
+    for (const auto& [key, item, rule] : {std::tuple{"top", "立上りの主筋（上端）", kTop}, std::tuple{"bottom", "立上りの主筋（下部の底盤）", kBottom}}) {
+      if (!r.contains(key)) {
+        rows.push_back({part, item, "未入力", rule, "未入力"});
+        continue;
+      }
+      const auto b = barOf(r.at(key));
+      const bool ok = b && b->deformed && b->dia >= 12.0 - 1e-9 && r.at(key).value("count", 1) >= 1;
+      rows.push_back({part, item, countText(r.at(key), grade) + (b && !b->deformed ? "（丸鋼）" : ""), rule, judged(ok)});
+    }
+    if (!r.contains("vertical")) rows.push_back({part, "立上りの補強筋（縦）", "未入力", kVertical, "未入力"});
+    else {
+      const auto b = barOf(r.at("vertical"));
+      const bool ok = b && b->dia >= 9.0 - 1e-9 && r.at("vertical").value("pitch", 1e9) <= 300.0 + 1e-9;
+      rows.push_back({part, "立上りの補強筋（縦）", pitchText(r.at("vertical"), grade), kVertical, judged(ok)});
+    }
+    if (r.contains("web"))
+      rows.push_back({part, "腹筋", countText(r.at("web"), grade), "告示に決まり無し（設計の選び）", ""});
+    if (mat) {
+      if (!r.contains("slab")) rows.push_back({part, "耐圧盤（底盤）の補強筋", "未入力", kSlab, "未入力"});
+      else {
+        const json& s = r.at("slab");
+        const auto b = barOf(s);
+        const bool ok = b && b->dia >= 9.0 - 1e-9 && s.value("pitch", 1e9) <= 300.0 + 1e-9 && s.value("both_ways", false);
+        rows.push_back({part, "耐圧盤（底盤）の補強筋",
+                        pitchText(s, grade) + (s.value("both_ways", false) ? " 縦横" : " 一方向") +
+                            (s.value("layers", 1) == 2 ? "・ダブル（上下 2 段）" : "・シングル"),
+                        kSlab, judged(ok)});
+      }
+    } else {
+      const double width = in.value("footing_width", 450.0);
+      if (width <= 240.0 + 1e-9) {
+        rows.push_back({part, "底盤の補強筋", "底盤の幅 " + mm(width) + "（24 cm 以下）", kFooting, "対象外"});
+      } else {
+        const bool has = r.contains("footing"), edge = r.contains("footing_edge");
+        std::string value = has ? pitchText(r.at("footing"), grade) : std::string("未入力");
+        value += "／両端 " + (edge ? r.at("footing_edge").value("bar", std::string()) : std::string("未入力"));
+        std::string result = "未入力";
+        if (has && edge) {
+          const auto b = barOf(r.at("footing")), e = barOf(r.at("footing_edge"));
+          result = judged(b && e && b->dia >= 9.0 - 1e-9 && e->dia >= 9.0 - 1e-9 && r.at("footing").value("pitch", 1e9) <= 300.0 + 1e-9);
+        }
+        rows.push_back({part, "底盤の補強筋", value, kFooting, result});
+      }
+    }
+    // 五号ニ: the vents of the stems (令22条), from the structural specification's underfloor ventilation.
+    const std::string vent = structuralSpecsOf(document).underfloorVent;
+    if (r.contains("vent")) {
+      const auto b = barOf(r.at("vent"));
+      rows.push_back({part, "換気口の周辺の補強筋", r.at("vent").value("bar", std::string()), kVent,
+                      vent == "packing" ? std::string("対象外") : judged(b && b->dia >= 9.0 - 1e-9)});
+    } else if (vent == "packing") {
+      rows.push_back({part, "換気口の周辺の補強筋", "基礎パッキン（立上りに換気口なし）", kVent, "対象外"});
+    } else {
+      rows.push_back({part, "換気口の周辺の補強筋",
+                      vent == "vents" ? std::string("換気口あり・補強筋が未入力") : std::string("床下換気の方法が未入力（構造の入力 › 床下換気）"),
+                      kVent, "未入力"});
+    }
+    // For reference: 令73・74・79 (the bars' ends, the laps, the concrete's strength, the cover).
+    const auto ref = [](bool ok) { return std::string(ok ? "参考（以上）" : "参考（下回る）"); };
+    if (r.contains("concrete_fc"))
+      rows.push_back({part, "コンクリートの強度", "設計基準強度 " + fmt(r.at("concrete_fc").get<double>()) + " N/mm²" +
+                                                    (r.contains("slump") ? "、スランプ " + fmt(r.at("slump").get<double>()) + " cm" : ""),
+                      "令第74条1項：四週圧縮強度 12 N/mm² 以上（参考）", ref(r.at("concrete_fc").get<double>() >= 12.0 - 1e-9)});
+    else
+      rows.push_back({part, "コンクリートの強度", "未入力", "令第74条1項：四週圧縮強度 12 N/mm² 以上（参考）", "未入力"});
+    rows.push_back({part, "鉄筋の種類", grade.empty() ? std::string("未入力") : grade, "法第37条（指定建築材料）",
+                    grade.empty() ? "未入力" : ""});
+    {
+      std::string value, result;
+      if (r.contains("cover_stem") || r.contains("cover_base")) {
+        value = "立上り " + (r.contains("cover_stem") ? mm(r.at("cover_stem").get<double>()) : std::string("未入力")) + "、底盤 " +
+                (r.contains("cover_base") ? mm(r.at("cover_base").get<double>()) : std::string("未入力"));
+        const bool ok = r.contains("cover_stem") && r.contains("cover_base") && r.at("cover_stem").get<double>() >= 40.0 - 1e-9 &&
+                        r.at("cover_base").get<double>() >= 60.0 - 1e-9;
+        result = r.contains("cover_stem") && r.contains("cover_base") ? ref(ok) : "未入力";
+      } else {
+        value = "未入力";
+        result = "未入力";
+      }
+      rows.push_back({part, "かぶり厚さ", value, "令第79条1項：布基礎の立上り 4 cm、基礎（立上りを除く）6 cm 以上（参考）", result});
+    }
+    if (r.contains("lap")) {
+      const double lap = r.at("lap").get<double>();
+      rows.push_back({part, "継手の重ね長さ", "鉄筋の径の " + fmt(lap) + " 倍",
+                      "令第73条2項：引張力の最も小さい部分 25 倍・その他 40 倍以上（参考）",
+                      lap >= 40.0 - 1e-9 ? "参考（40 倍以上）" : lap >= 25.0 - 1e-9 ? "参考（25 倍以上：引張力の最も小さい部分だけ）" : "参考（下回る）"});
+    }
+    if (r.contains("anchorage"))
+      rows.push_back({part, "定着の長さ", "鉄筋の径の " + fmt(r.at("anchorage").get<double>()) + " 倍",
+                      "令第73条3項：はりの引張鉄筋の定着 40 倍以上（基礎では目安。参考）",
+                      ref(r.at("anchorage").get<double>() >= 40.0 - 1e-9)});
+    {
+      // 令73条1項: the ends hooked; a deformed bar need not be (but at the 出すみ of columns and beams other than 基礎ばり).
+      std::vector<std::string> round;
+      for (const char* key : {"top", "bottom", "vertical", "web", "slab", "footing", "footing_edge"})
+        if (r.contains(key))
+          if (const auto b = barOf(r.at(key)); b && !b->deformed && !r.at(key).value("hook", false)) round.push_back(b->text);
+      rows.push_back({part, "鉄筋の末端",
+                      round.empty() ? std::string("異形鉄筋") : "丸鋼でフックが無い物：" + round.front(),
+                      "令第73条1項：末端はかぎ状に。異形鉄筋は出すみ部分を除き省略可（参考）",
+                      round.empty() ? "参考（以上）" : "参考（下回る）"});
+    }
+    rows.push_back({part, "配筋のまとめ", summaryOf(r, mat), "仕様表・構造詳細図（基礎）に書く行", ""});
+  }
+  // 人通口: the notice has no rule; the reinforcement is shown as given.
+  const json passages = in.value("passages", json::array());
+  if (!passages.empty()) {
+    int reinforced = 0;
+    std::string widths;
+    for (const auto& p : passages) {
+      widths += (widths.empty() ? "" : "・") + fmt(p.value("width", 600.0));
+      if (p.contains("reinforcement") && p.at("reinforcement").is_object() && !p.at("reinforcement").empty()) ++reinforced;
+    }
+    rows.push_back({part, "人通口",
+                    std::to_string(passages.size()) + " か所（幅 " + widths + " mm）、補強の入力 " + std::to_string(reinforced) + " か所",
+                    "告示に決まり無し（補強は設計の選び。審査マニュアル 図3-35 の例）", ""});
+  }
+}
+
+draw::Table foundationRebarTable(const Document& document) {
+  draw::Table t;
+  t.title = "基礎の配筋表";
+  t.headers = {"部位", "鉄筋", "告示1347号 第一", "照合"};
+  const auto plans = plansOf(document);
+  if (plans.empty()) return t;
+  const Plan& p = plans.front();
+  const json r = p.inputs.value("rebar", json());
+  if (!r.is_object() || r.empty()) return t;
+  std::vector<FoundationRow> rows;
+  addFoundationRebarRows(document, p.inputs, p.name, rows);
+  for (const FoundationRow& row : rows) {
+    if (row.item == "配筋のまとめ") continue;
+    t.rows.push_back({row.item, row.value, row.rule, row.result});
+  }
+  t.notes = {std::string("告示の本文：") + kNoticeSource + "。",
+             std::string("令第73・74・79条の行は参考：") + kOrderSource + "。",
+             "鉄筋の名前の数字（D13 → 13）を径として告示の値と比べています。公称直径（JIS G 3112）は別に確かめます。",
+             "照合は告示の数値との比較だけです。基礎の構造計算・地盤の安全を確かめたものではありません。"};
+  if (r.contains("source")) t.notes.push_back("配筋の出典：" + r.at("source").get<std::string>());
+  return t;
+}
+
+bool drawFoundationRebar(draw::View& view, const json& in, double top, double base) {
+  using draw::Item;
+  using draw::Pen;
+  const json r = in.value("rebar", json());
+  if (!r.is_object() || r.empty()) return false;
+  const bool mat = in.value("type", std::string("strip")) == "mat";
+  const double sw = in.value("stem_width", 150.0);
+  const double cs = r.value("cover_stem", 40.0), cb = r.value("cover_base", 60.0);
+  const double inside = 900.0;
+  const auto dia = [&](const char* key) {
+    const auto b = r.contains(key) ? barOf(r.at(key)) : std::nullopt;
+    return b ? b->dia : 10.0;
+  };
+  const auto dot = [&](double u, double v, double d) {
+    Item c;
+    c.kind = Item::Kind::Fill;
+    c.pen = Pen::Visible;
+    const double radius = std::max(d / 2, 8.0);
+    for (int k = 0; k < 12; ++k) c.points.push_back(gp_Pnt2d(u + radius * std::cos(k * M_PI / 6), v + radius * std::sin(k * M_PI / 6)));
+    view.items.push_back(std::move(c));
+  };
+  const auto poly = [&](std::vector<gp_Pnt2d> points) {
+    Item l;
+    l.kind = Item::Kind::Polyline;
+    l.pen = Pen::Visible;
+    l.points = std::move(points);
+    view.items.push_back(std::move(l));
+  };
+  const auto label = [&](double u, double v, const std::string& text) {
+    view.bracingMarks.push_back({gp_Pnt2d(u, v), text, 2.0});
+  };
+  const std::string grade;
+  // The base under the stem: the slab's (mat, its edge footing when deeper) or the footing's bottom.
+  const double slab = mat ? in.value("slab_thickness", 150.0) : in.value("footing_thickness", 150.0);
+  const double edgeDepth = mat ? in.value("edge_depth", 150.0) : 0.0;
+  const double under = base - slab - std::max(0.0, edgeDepth);
+  const double vTop = top - cs - dia("top") / 2, vBottom = under + cb + dia("bottom") / 2;
+  if (r.contains("top")) {
+    dot(0, vTop, dia("top"));
+    label(0, vTop, "上端主筋 " + countText(r.at("top"), grade));
+  }
+  if (r.contains("bottom")) {
+    dot(0, vBottom, dia("bottom"));
+    label(0, vBottom, "下端主筋 " + countText(r.at("bottom"), grade));
+  }
+  if (r.contains("web")) {
+    dot(0, (top + base) / 2, dia("web"));
+    label(0, (top + base) / 2, "腹筋 " + countText(r.at("web"), grade));
+  }
+  if (r.contains("vertical")) {
+    // Beside the main bars, from the lower one up to the upper one, a hook round the upper one when it has one.
+    const double d = dia("vertical"), o = std::max(dia("top"), dia("bottom")) / 2 + d / 2;
+    const double v0 = r.contains("bottom") ? vBottom : under + cb, v1 = r.contains("top") ? vTop : top - cs;
+    std::vector<gp_Pnt2d> pts{gp_Pnt2d(-o, v0), gp_Pnt2d(-o, v1)};
+    if (r.at("vertical").value("hook", false)) {
+      for (int k = 1; k <= 6; ++k) pts.push_back(gp_Pnt2d(-o * std::cos(k * M_PI / 6), v1 + o * std::sin(k * M_PI / 6)));
+      pts.push_back(gp_Pnt2d(o, v1 - 4 * d));
+    }
+    poly(pts);
+    label(-o, (v0 + v1) / 2, "縦筋 " + pitchText(r.at("vertical"), grade));
+  }
+  if (mat && r.contains("slab")) {
+    const json& s = r.at("slab");
+    const double d = dia("slab"), pitch = s.value("pitch", 300.0);
+    const int layers = s.value("layers", 1);
+    const double edgeWidth = in.value("edge_width", 300.0);
+    for (int layer = 0; layer < layers; ++layer) {
+      const double v = layer == 0 ? base - slab + cb + d / 2 : base - cs - d / 2;
+      for (double u = sw / 2 + pitch / 2; u < inside - d; u += pitch) dot(u, v, d);  // the bars across the section
+      if (s.value("both_ways", false))
+        poly({gp_Pnt2d((edgeDepth > 0 ? -edgeWidth / 2 : -sw / 2) + cs, v + d), gp_Pnt2d(inside, v + d)});  // along it
+    }
+    label(sw / 2 + pitch / 2, base - slab + cb + d / 2,
+          "底盤筋 " + pitchText(s, grade) + (s.value("both_ways", false) ? " 縦横" : "") + (layers == 2 ? " ダブル" : " シングル"));
+  }
+  if (!mat && (r.contains("footing") || r.contains("footing_edge"))) {
+    const double fw = in.value("footing_width", 450.0);
+    const double d = dia("footing"), v = base - slab + cb + d / 2;
+    if (r.contains("footing")) {
+      poly({gp_Pnt2d(-fw / 2 + cb, v), gp_Pnt2d(fw / 2 - cb, v)});
+      label(fw / 4, v, "底盤筋 " + pitchText(r.at("footing"), grade));
+    }
+    if (r.contains("footing_edge")) {
+      const double e = dia("footing_edge");
+      dot(-fw / 2 + cb + e / 2, v + d / 2 + e / 2, e);
+      dot(fw / 2 - cb - e / 2, v + d / 2 + e / 2, e);
+      label(fw / 2 - cb, v + d, "両端の筋 " + r.at("footing_edge").value("bar", std::string()));
+    }
+  }
+  const auto coverDim = [&](gp_Pnt2d a, gp_Pnt2d b, gp_Vec2d offset) {
+    char text[32];
+    std::snprintf(text, sizeof text, "%.0f", a.Distance(b));
+    view.dimensions.push_back({a, b, offset, text});
+  };
+  if (r.contains("cover_stem") && r.contains("top")) coverDim(gp_Pnt2d(-sw / 2, top), gp_Pnt2d(-sw / 2, top - cs), gp_Vec2d(-250, 0));
+  view.calculationNotes.push_back(
+      "配筋は基礎計画の入力（generate_foundation の rebar）から描いています。鉄筋の位置はかぶり厚さの入力" +
+      std::string(r.contains("cover_stem") && r.contains("cover_base") ? "" : "（無い所は描くための目安：立上り 40・底盤 60 mm）") +
+      "によります。継手・定着の位置は描いていません。");
+  return true;
+}
+
+std::optional<draw::View> foundationPassageDetailView(const Document& document) {
+  using draw::Item;
+  using draw::Pen;
+  for (const Plan& plan : plansOf(document)) {
+    for (const auto& p : plan.inputs.value("passages", json::array())) {
+      const json rf = p.value("reinforcement", json());
+      if (!rf.is_object() || rf.empty()) continue;
+      const double w = p.value("width", 600.0), h = p.value("height", 330.0);
+      const double sh = plan.inputs.value("stem_height", plan.mat ? 400.0 : 600.0);
+      const bool fromTop = p.value("from", std::string(plan.mat ? "bottom" : "top")) == "top";
+      const double extend = rf.value("extend", 550.0), anchorage = rf.value("anchorage", 400.0);
+      draw::View view;
+      view.spec.kind = draw::ViewKind::Elevation;
+      view.spec.title = "構造詳細図（人通口まわりの補強）";
+      const double half = w / 2 + extend + 300;
+      const double o0 = fromTop ? sh - h : 0, o1 = fromTop ? sh : h;  // the opening's bottom and top on the stem
+      const auto P = [](double u, double v) { return gp_Pnt2d(u, v); };
+      // The stem as seen from the side, the opening cut through it, ended with break lines.
+      Item stem;
+      stem.kind = Item::Kind::Polyline;
+      stem.pen = Pen::Cut;
+      stem.closed = true;
+      if (fromTop)
+        stem.points = {P(-half, 0), P(half, 0), P(half, sh), P(w / 2, sh), P(w / 2, o0), P(-w / 2, o0), P(-w / 2, sh), P(-half, sh)};
+      else
+        stem.points = {P(-half, 0), P(-w / 2, 0), P(-w / 2, o1), P(w / 2, o1), P(w / 2, 0), P(half, 0), P(half, sh), P(-half, sh)};
+      view.items.push_back(stem);
+      const auto line = [&](Pen pen, gp_Pnt2d a, gp_Pnt2d b) {
+        Item l;
+        l.kind = Item::Kind::Line;
+        l.pen = pen;
+        l.points = {a, b};
+        view.items.push_back(std::move(l));
+      };
+      const auto dim = [&](gp_Pnt2d a, gp_Pnt2d b, gp_Vec2d offset) {
+        char text[32];
+        std::snprintf(text, sizeof text, "%.0f", a.Distance(b));
+        view.dimensions.push_back({a, b, offset, text});
+      };
+      // The horizontal bars over and under the opening (where there is concrete), w + 2 × extend long.
+      const double cover = 60;
+      if (rf.contains("bar")) {
+        const double v = fromTop ? o0 - cover : o1 + cover;
+        line(Pen::Visible, P(-w / 2 - extend, v), P(w / 2 + extend, v));
+        dim(P(-w / 2 - extend, v), P(-w / 2, v), gp_Vec2d(0, fromTop ? -180 : 180));
+        dim(P(w / 2, v), P(w / 2 + extend, v), gp_Vec2d(0, fromTop ? -180 : 180));
+        view.bracingMarks.push_back({P(w / 2 + extend / 2, v), "横筋 " + rf.value("bar", std::string()) + "（" + fmt(extend) + "＋幅＋" + fmt(extend) + "）", 2.0});
+      }
+      if (rf.contains("diagonal")) {
+        // At the opening's corners in the concrete, at 45°, `anchorage` each way from the corner.
+        const double a = anchorage / std::sqrt(2.0);
+        const double vc = fromTop ? o0 : o1;
+        const double s = fromTop ? -1 : 1;  // into the concrete
+        line(Pen::Visible, P(-w / 2 - a, vc + s * (cover - a) ), P(-w / 2 + a, vc + s * (cover + a)));
+        line(Pen::Visible, P(w / 2 + a, vc + s * (cover - a)), P(w / 2 - a, vc + s * (cover + a)));
+        view.bracingMarks.push_back({P(-w / 2, vc + s * cover), "斜め筋 " + rf.value("diagonal", std::string()) + "（定着 " + fmt(anchorage) + "）", 2.0});
+      }
+      dim(P(-w / 2, fromTop ? sh : 0), P(w / 2, fromTop ? sh : 0), gp_Vec2d(0, fromTop ? 250 : -250));
+      dim(P(w / 2, o0), P(w / 2, o1), gp_Vec2d(250, 0));
+      dim(P(half, 0), P(half, sh), gp_Vec2d(250, 0));
+      line(Pen::Text, P(-half - 40, sh / 2 - 60), P(-half + 40, sh / 2 + 60));  // break marks
+      line(Pen::Text, P(half - 40, sh / 2 - 60), P(half + 40, sh / 2 + 60));
+      view.bracingMarks.push_back({P(0, fromTop ? (o0 + 0.0) / 2 : (o1 + sh) / 2), "人通口 幅 " + fmt(w), 2.5});
+      view.calculationNotes.push_back("人通口の補強は設計の選びとして入れた値です。告示第1347号に人通口の決まりは無く、照合していません"
+                                      "（国交省 審査マニュアル 図3-35 の例：幅 600 以下、柱間 1.82 m 以下、横筋 550＋幅＋550、斜め筋の定着 400）。");
+      view.calculationNotes.push_back("立上りを横から見た図です（" + plan.name + "）。かぶりは描くための目安です。");
+      return view;
+    }
+  }
+  return std::nullopt;
+}
+
+std::vector<PermitCheck> foundationRebarChecks(const Document& document) {
+  std::vector<PermitCheck> out;
+  for (const Plan& plan : plansOf(document)) {
+    std::vector<FoundationRow> rows;
+    addFoundationRebarRows(document, plan.inputs, plan.name, rows);
+    std::string notice, reference, passage;
+    bool missing = false, outside = false, given = false;
+    for (const FoundationRow& r : rows) {
+      const bool isReference = r.rule.rfind("令第", 0) == 0 || r.rule.rfind("法第", 0) == 0;
+      const std::string line = "\n" + r.item + "：" + r.value + (r.result.empty() ? "" : "（" + r.result + "）");
+      if (r.item == "人通口") passage = r.value + "\n" + r.rule;
+      else if (r.item == "配筋のまとめ") continue;
+      else if (isReference) reference += line;
+      else {
+        notice += line;
+        missing |= r.result == "未入力";
+        outside |= r.result == "規定外";
+        given |= r.item != "配筋";
+      }
+    }
+    const std::string how = "\nすること：基礎の画面（ツール › 基礎 › 配筋・人通口）で入れます（AI は generate_foundation の inputs.rebar）。";
+    out.push_back({plan.name + " 配筋（告示1347号 第一）", outside ? "要確認" : missing ? "未入力" : "入力済み",
+                   (given ? "告示の数値と比べました（構造計算ではありません）。" : std::string("配筋の入力がありません。")) + notice +
+                       (outside || missing ? how : std::string()),
+                   {}, outside || missing});
+    if (!reference.empty())
+      out.push_back({plan.name + " 配筋（令73・74・79条、参考）", "参考", std::string(kOrderSource) + "。" + reference, {}});
+    if (!passage.empty())
+      out.push_back({plan.name + " 人通口", "入力済み", passage + "\n立上りを切る所。告示に決まりが無いため照合はしていません。人通口の上の土台は、人通口を"
+                                                                  "またぐ物として「土台・柱の支え」で支えに数えます（土台の断面・継手の位置は図書で確かめます）。",
+                     {}});
+  }
+  return out;
+}
+
+std::vector<draw::Item> foundationPassageMarks(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal) {
+  std::vector<draw::Item> out;
+  if (spec.kind != draw::ViewKind::Plan || spec.framingPreset != "foundation") return out;
+  const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
+  for (const Object& root : document.objects()) {
+    const auto stored = root.attributes.find("foundation_plan");
+    if (stored == root.attributes.end() || !document.isVisible(root.id)) continue;
+    if (!spec.within.empty() && root.id != spec.within && !document.isAncestor(spec.within, root.id)) continue;
+    const json manifest = json::parse(stored->second, nullptr, false);
+    if (!manifest.is_object() || !manifest.contains("inputs")) continue;
+    const json& in = manifest.at("inputs");
+    const double sw = in.value("stem_width", 150.0), z = manifest.value("top_z", 0.0);
+    for (const auto& p : in.value("passages", json::array())) {
+      if (!p.contains("at") || !p.at("at").is_array() || p.at("at").size() != 2 || !p.contains("along")) continue;
+      const double x = p.at("at")[0].get<double>(), y = p.at("at")[1].get<double>(), w = p.value("width", 600.0);
+      const json& d = p.at("along");
+      const gp_Vec along(d[0].get<double>(), d[1].get<double>(), 0), across(-d[1].get<double>(), d[0].get<double>(), 0);
+      const auto uv = [&](const gp_Pnt& q) {
+        const gp_Pnt l = q.Transformed(toLocal);
+        return gp_Pnt2d(l.X(), l.Y());
+      };
+      for (double s : {-1.0, 1.0}) {
+        const gp_Pnt c(x + along.X() * s * w / 2, y + along.Y() * s * w / 2, z);
+        draw::Item l;
+        l.kind = draw::Item::Kind::Line;
+        l.pen = draw::Pen::Visible;
+        l.points = {uv(c.Translated(across * (sw / 2 + 0.6 * sp))), uv(c.Translated(-across * (sw / 2 + 0.6 * sp)))};
+        out.push_back(std::move(l));
+      }
+      draw::Item t;
+      t.kind = draw::Item::Kind::Text;
+      t.pen = draw::Pen::Text;
+      t.height = 2.0;
+      t.hAlign = 1;
+      t.vAlign = 1;
+      t.text = "人通口 W" + fmt(w);
+      t.points = {uv(gp_Pnt(x, y, z).Translated(across * (sw / 2 + 2.5 * sp)))};
+      out.push_back(std::move(t));
+    }
+  }
+  return out;
+}
+
+}  // namespace sbr::doc

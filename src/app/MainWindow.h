@@ -122,6 +122,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showDrawingPenDialog();  // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン's pen
   void setDetailDrawingOf(const doc::ObjectId& id, bool on);  // the same for one wall / room, from its properties
   void showEarthFloorDialog(const doc::ObjectId& room = {});  // docs/lanes/doma.md: 土間にする (the room, or the selection's)
+  // docs/lanes/rebarloft.md: a foundation plan's rebar and 人通口 (告示1347号 第一), and the 小屋裏物置.
+  void showFoundationRebarDialog(const doc::ObjectId& plan = {});
+  void showAtticStorageDialog();
   void removeEarthFloorOf(const doc::ObjectId& room);
   void showDetailDrawingsDialog();  // A6-6 (docs/lanes/kanabakari.md): which walls the 矩計図 are cut across, which rooms get a 展開図
   void showSiteHeightConditionsDialog();

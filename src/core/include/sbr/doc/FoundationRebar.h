@@ -1,0 +1,74 @@
+#pragma once
+
+// Lane rebarloft (docs/428 「致命傷になりうる物」の 2, docs/lanes/rebarloft.md): the rebar (配筋) of a strip or mat
+// foundation plan and its 人通口, as the person gives them (generate_foundation inputs.rebar and inputs.passages[].
+// reinforcement), compared with 平成12年建設省告示第1347号 第一 (as amended by 令和7年国土交通省告示第215号) and, for
+// reference only, with 建築基準法施行令 第73条・第74条・第79条 (第3章第6節: whether it is a review item for a timber
+// house's foundation is not settled by the text: 令第71条).
+//
+// The notice's figures (read on 2026-12-05, research note rebar-loft-source.md §1.1):
+//   第3項五号イ: 立上りの主筋 径12 mm 以上の異形鉄筋を、立上りの上端と立上りの下部の底盤にそれぞれ 1 本以上
+//   第3項五号ロ: 立上りの補強筋 径9 mm 以上を 30 cm 以下の間隔で縦に
+//   第3項五号ハ: べた基礎の底盤の補強筋 径9 mm 以上を縦横に 30 cm 以下の間隔で
+//   第3項五号ニ: 換気口を設ける時は、その周辺に径9 mm 以上の補強筋
+//   第4項一号: 布基礎は第3項の各号（五号ハを除く）による
+//   第4項三号: 布基礎の底盤の幅が 24 cm を超える時、底盤に径9 mm 以上を 30 cm 以下の間隔で、底盤の両端の径9 mm 以上と緊結
+// The notice has nothing on a 人通口: its reinforcement is the designer's choice, shown as given and never compared.
+//
+// A bar is written as its name: "D13" (異形鉄筋, the number its 呼び名) or "φ9" (丸鋼, the diameter). The comparison
+// takes the number of the name as the diameter; the bar's nominal diameter (JIS G 3112) is not read here (見る事).
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <gp_Trsf.hxx>
+#include <nlohmann/json.hpp>
+
+#include "sbr/doc/FoundationGround.h"
+#include "sbr/draw/Drawing.h"
+
+namespace sbr::doc {
+class Document;
+struct PermitCheck;
+
+struct RebarBar {
+  bool deformed = true;
+  double dia = 0;     // the number of the name (mm)
+  std::string text;   // as written back: "D13" / "φ9"
+};
+std::optional<RebarBar> parseRebarBar(const std::string& text);
+
+// inputs.rebar checked and written back in one form; throws std::runtime_error with the words for the person.
+// Keys (all optional; {} or null takes it away):
+//   top {bar, count}, bottom {bar, count}           立上りの主筋（上端・下部の底盤）
+//   vertical {bar, pitch, hook}                     立上りの補強筋（縦）
+//   web {bar, count}                                腹筋（告示に決まり無し）
+//   slab {bar, pitch, both_ways, layers 1|2, hook}  べた基礎の底盤
+//   footing {bar, pitch}, footing_edge {bar}        布基礎の底盤（第4項三号）
+//   vent {bar}                                      換気口の周辺（五号ニ）
+//   grade, concrete_fc (N/mm2), slump (cm), cover_stem / cover_base (mm), lap (×径), anchorage (×径), source
+nlohmann::json normalizeFoundationRebar(const nlohmann::json& rebar, bool mat);
+// inputs.passages[].reinforcement: {bar, extend (mm each side), diagonal, anchorage (mm)} (designer's choice).
+nlohmann::json normalizePassageReinforcement(const nlohmann::json& reinforcement);
+
+// The rows of one strip or mat plan (its inputs and name) for the 基礎・地盤説明書 (FoundationGround.cpp).
+void addFoundationRebarRows(const Document& document, const nlohmann::json& inputs, const std::string& part,
+                            std::vector<FoundationRow>& rows);
+
+// 基礎の配筋表 beside the section detail (rows only when the first strip or mat plan has rebar).
+draw::Table foundationRebarTable(const Document& document);
+// Draws the bars into the section detail (foundationDetailView): the stem centred on u = 0, `top` its top, `base` its
+// bottom (the slab's or the footing's top). Returns false when the plan has no rebar.
+bool drawFoundationRebar(draw::View& view, const nlohmann::json& inputs, double top, double base);
+
+// 構造詳細図（人通口まわりの補強）: the stem in elevation at the first 人通口 given a reinforcement, at 1:30.
+std::optional<draw::View> foundationPassageDetailView(const Document& document);
+
+// Stage 8 (基礎): per strip or mat plan, its rebar against the notice, 令73・74・79 for reference, the 人通口.
+std::vector<PermitCheck> foundationRebarChecks(const Document& document);
+
+// The 基礎・土台伏図: each 人通口 (two short lines across the stem at its ends, 人通口 and its width).
+std::vector<draw::Item> foundationPassageMarks(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal);
+
+}  // namespace sbr::doc

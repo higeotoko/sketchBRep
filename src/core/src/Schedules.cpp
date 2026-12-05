@@ -77,6 +77,8 @@
 #include "sbr/ConstructionGuide.h"
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
+#include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
 #include "sbr/geom/Stair.h"
@@ -1312,6 +1314,7 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
   addPermitBasementCheck(document, out);  // A4-4 (docs/lanes/basement.md)
   addBasementDwellingCheck(document, out);  // docs/lanes/region2.md (世田谷区 第9条)
   for (PermitCheck& c : fixturePlanChecks(document)) out.push_back(std::move(c));  // docs/lanes/fixtures.md
+  for (PermitCheck& c : atticPlanChecks(document)) out.push_back(std::move(c));  // docs/lanes/rebarloft.md
   return out;
 }
 
@@ -1528,6 +1531,7 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
   if (report.value("stale_table", false))
     out.push_back({"係数表", "要確認", "保存した係数表が、今の版と違います。表を確かめて入れ直します。", {}, true});
   out.push_back({"照らした値", "参考", report.value("notice", std::string()), {}});
+  for (PermitCheck& c : atticWallChecks(document)) out.push_back(std::move(c));  // docs/lanes/rebarloft.md
   // docs/358: 柱頭・柱脚の接合方法 by the N value method, read with the walls above.
   if (const auto nv = construction::columnNValues(document)) {
     const nlohmann::json n = nlohmann::json::parse(*nv);
@@ -1769,6 +1773,7 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
     }
   }
   out.push_back(permitFloorHeightCheck(document));  // docs/368
+  for (PermitCheck& c : foundationRebarChecks(document)) out.push_back(std::move(c));  // docs/lanes/rebarloft.md
   std::string list;
   for (const auto& u : open) list += (list.empty() ? "" : "、") + u;
   out.push_back({"まだ確かめていない事", "未評価",
@@ -7798,7 +7803,15 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   // docs/309: the foundation's section detail at 1:20, from the plan's figures.
   if (auto detail = foundationDetailView(document)) {
     const std::string name = detail->spec.title;
-    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*detail), 20.0});
+    // docs/lanes/rebarloft.md: the rebar table beside it when the plan has rebar.
+    std::vector<draw::Table> beside;
+    if (auto rebar = foundationRebarTable(document); !rebar.rows.empty()) beside.push_back(std::move(rebar));
+    planned.push_back({name, std::nullopt, std::nullopt, std::move(beside), std::move(*detail), 20.0});
+  }
+  // docs/lanes/rebarloft.md: the 人通口 with its reinforcement, at 1:30.
+  if (auto passage = foundationPassageDetailView(document)) {
+    const std::string name = passage->spec.title;
+    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*passage), 30.0});
   }
   // docs/375 (A1-6 第2段): the connections' figures at 1:20 when the frame has hardware.
   for (auto& joints : jointDetailViews(document)) {
@@ -7833,6 +7846,8 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     planned.push_back({name, std::nullopt, std::nullopt, std::move(page.tables), std::move(page.view), spec.scale});
     for (auto& table : page.continuation) planned.push_back({table.title, std::nullopt, std::move(table), {}});
   }
+  // docs/lanes/rebarloft.md: the 小屋裏物置 (階・床面積・壁量の扱い) after the floor areas.
+  if (const auto attic = atticStorageTable(document); !attic.rows.empty()) planned.push_back({attic.title, std::nullopt, attic, {}});
   if (spec.heightEvidence) {
     const auto& evidence = *spec.heightEvidence;
     planned.push_back({evidence.section.spec.title, std::nullopt, std::nullopt, {},
