@@ -179,6 +179,7 @@ AtticStorages atticStoragesOf(const Document& document) {
   const json j = json::parse(document.settings().atticStorages, nullptr, false);
   if (!j.is_object()) return out;
   out.eighthZero = j.value("eighth_zero", true);
+  out.sideParts = j.value("side_parts", std::string("covered"));
   out.source = j.value("source", std::string());
   for (const auto& i : j.value("items", json::array())) {
     if (!i.is_object()) continue;
@@ -205,7 +206,7 @@ Result<std::string> atticStoragesText(const Document& document, const std::strin
   if (!in.is_object()) return R::failure("小屋裏物置は {items: [...]} で指定します");
   for (const auto& [k, v] : in.items()) {
     (void)v;
-    if (k != "items" && k != "eighth_zero" && k != "source") return R::failure("小屋裏物置の不明な項目: " + k);
+    if (k != "items" && k != "eighth_zero" && k != "source" && k != "side_parts") return R::failure("小屋裏物置の不明な項目: " + k);
   }
   json out = json::object();
   const json items = in.value("items", json::array());
@@ -293,6 +294,10 @@ Result<std::string> atticStoragesText(const Document& document, const std::strin
   } else {
     out["eighth_zero"] = true;
   }
+  // 告示1100号 第四 一号の読み（docs/lanes/rebarloft.md）：covered（掛かる分だけ、既定：オーナーの決定 2026-12-05）／whole（字のまま）。
+  const std::string sides = in.value("side_parts", std::string("covered"));
+  if (sides != "covered" && sides != "whole") return R::failure("side_parts は covered（側端部分に掛かる分だけ）か whole（階全体の a）です");
+  out["side_parts"] = sides;
   if (in.contains("source")) {
     if (!in.at("source").is_string()) return R::failure("source は文字列です");
     if (!in.at("source").get<std::string>().empty()) out["source"] = in.at("source");
@@ -425,6 +430,7 @@ std::string atticStoragesJson(const Document& document) {
   const json handling = regionHandling(document, &regionName);
   return json{{"items", items},
               {"eighth_zero", all.eighthZero},
+              {"side_parts", all.sideParts},
               {"source", all.source},
               {"region", regionName},
               {"region_handling", handling.is_null() ? json("この地域のデータに小屋裏物置の取扱いがありません（見る事）") : json(sourceText(handling))},
@@ -464,8 +470,10 @@ std::vector<PermitCheck> atticWallChecks(const Document& document) {
     }
     unmatched |= w.floor < 0 && w.a > 0;
   }
-  details += "\n階ごとの必要壁量は Lw の Af も「床面積＋小屋裏面積」なので変わりません。四分割法の側端部分には、その側端部分に掛かる物置の分の a を足します"
-             "（告示 第四。読みは記録 docs/lanes/rebarloft.md）。壁量の階の床面積（area_m2）には小屋裏物置を含めないで入れます。";
+  details += std::string("\n階ごとの必要壁量は Lw の Af も「床面積＋小屋裏面積」なので変わりません。四分割法の側端部分には、") +
+             (all.sideParts == "whole" ? "階全体の a を各側端部分に足します（告示 第四 一号の字のままの読み、安全側。side_parts: whole）"
+                                       : "その側端部分に掛かる物置の分の a を足します（告示 第四 一号の読み：オーナーの決定 2026-12-05「掛かる分だけ」）") +
+             "。壁量の階の床面積（area_m2）には小屋裏物置を含めないで入れます。";
   out.push_back({"小屋裏物置の壁量の加算", floors.empty() ? "未評価" : unmatched ? "要確認" : "参考", floors.empty() ? details + "\n壁量の入力がまだありません。" : details,
                  {}, floors.empty() || unmatched});
   return out;

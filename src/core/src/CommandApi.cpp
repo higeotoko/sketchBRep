@@ -4920,8 +4920,12 @@ const std::vector<CommandDef>& commands() {
        "(default true: a = 0 when the storages are 1/8 of the storey's floor area or less, 「零とすることができる」), source. One undo "
        "step. attic_storages reads them back with the checks: 住指発第682号 (1.4 m, 1/2: not a storey), the region's handling for "
        "the floor area (横浜市: 神奈川県建築基準法取扱基準 第6章: windows 1/20, fixed stair), 告示1100号 第三 第2項 (a = h/2.1 × A "
-       "added to the wall quantity of its storey and the ones under it; the side parts by the part over them). Never guess heights.",
+       "added to the wall quantity of its storey and the ones under it). side_parts: the 四分割法 side parts take the part of "
+       "each storage over them (\"covered\", the default: the owner's reading, 2026-12-05) or the storey's whole a (\"whole\": the "
+       "notice's words as they stand, on the safe side). Never guess heights.",
+       // docs/lanes/rebarloft.md: side_parts (告示1100号 第四 一号の読み)
        SCHEMA({"type": "object", "properties": {"items": {"type": "array"}, "eighth_zero": {"type": "boolean"},
+               "side_parts": {"type": "string", "enum": ["covered", "whole"]},
                "source": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          if (const auto done = doc::setAtticStorages(m, a.dump()); !done.ok()) throw ApiError(done.message());

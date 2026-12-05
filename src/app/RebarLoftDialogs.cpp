@@ -440,7 +440,13 @@ void MainWindow::showAtticStorageDialog() {
   auto* source = new QLineEdit(QString::fromStdString(given.source), &dialog);
   source->setObjectName(QStringLiteral("atticSource"));
   source->setPlaceholderText(tr("例：矩計図・断面図（内法高さの測り方）"));
+  // 告示1100号 第四 一号の読み：既定は側端部分に掛かる分だけ（オーナーの決定 2026-12-05）。
+  auto* wholeSides = new QCheckBox(tr("四分割法の側端部分に、階全体の小屋裏面積 a を足す（告示の字のままの読み・安全側）"), &dialog);
+  wholeSides->setObjectName(QStringLiteral("atticWholeSideParts"));
+  wholeSides->setToolTip(tr("外すと（既定）、側端部分には、その側端部分に掛かる物置の分だけ a を足します（オーナーの決定 2026-12-05）"));
+  wholeSides->setChecked(given.sideParts == "whole");
   form->addRow(eighth);
+  form->addRow(wholeSides);
   form->addRow(tr("資料"), source);
   layout->addLayout(form);
   auto* report = new QTextBrowser(&dialog);
@@ -527,7 +533,7 @@ void MainWindow::showAtticStorageDialog() {
       }
       items.push_back(o);
     }
-    json in = {{"items", items}, {"eighth_zero", eighth->isChecked()}};
+    json in = {{"items", items}, {"eighth_zero", eighth->isChecked()}, {"side_parts", wholeSides->isChecked() ? "whole" : "covered"}};
     if (!source->text().trimmed().isEmpty()) in["source"] = source->text().trimmed().toStdString();
     const auto done = doc::setAtticStorages(modeler_, in.dump());
     if (!done.ok()) {

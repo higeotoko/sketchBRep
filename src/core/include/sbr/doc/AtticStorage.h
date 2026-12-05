@@ -48,6 +48,10 @@ struct AtticStorage {
 struct AtticStorages {
   std::vector<AtticStorage> items;
   bool eighthZero = true;  // 「零とすることができる」: false adds a even at 1/8 or less
+  // 告示1100号 第四 一号 (四分割法): what a side part's floor area takes of a. "covered" (the default: the owner's word,
+  // 2026-12-05 「掛かる分だけ」): the part of each storage over the side part. "whole": the words as they stand (「当該階の
+  // 床面積に…小屋裏面積を加えた面積」): the storey's whole a added to every side part (on the safe side).
+  std::string sideParts = "covered";
   std::string source;
 };
 AtticStorages atticStoragesOf(const Document& document);

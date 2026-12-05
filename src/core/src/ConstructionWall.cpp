@@ -142,7 +142,10 @@ struct Wall {
 // date, another frame, no basis for the inputs). They hold for this comparison as well.
 json quarterBalance(const doc::Document& d, const json& in, const json& rows, const std::vector<Wall>& walls,
                     const std::vector<std::string>& blockers, const std::vector<doc::AtticWallShare>& attics) {
-  const auto storages = doc::atticStoragesOf(d).items;
+  const auto atticInput = doc::atticStoragesOf(d);
+  const auto& storages = atticInput.items;
+  // 告示1100号 第四 一号の読み（docs/lanes/rebarloft.md）：既定は掛かる分だけ（オーナー 2026-12-05）、whole は字のまま。
+  const bool wholeA = atticInput.sideParts == "whole";
   json out = json::array();
   const auto& floors = in.at("floors");
   auto rect = [](const json& f) -> std::optional<std::array<double, 4>> {
@@ -297,12 +300,15 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
               if (share.floor < static_cast<int>(i) || share.a <= 0 || share.item >= storages.size()) continue;
               const double whole = storages[share.item].areaM2();
               const double inside = whole > 0 ? doc::atticAreaIn(storages[share.item], strip[0], strip[1], strip[2], strip[3]) : 0.0;
-              if (inside <= 1e-9) continue;
-              const double part = share.a * inside / whole;
+              if (!wholeA && inside <= 1e-9) continue;
+              const double part = wholeA ? share.a : share.a * inside / whole;
               attic += part;
               char text[200];
-              std::snprintf(text, sizeof text, "%s の小屋裏面積 %.2fm² × 側端部分に掛かる %.2f/%.2fm² = %.2fm²", storages[share.item].name.c_str(),
-                            share.a, inside, whole, part);
+              if (wholeA)
+                std::snprintf(text, sizeof text, "%s の小屋裏面積 %.2fm²（階全体の a：字のままの読み）", storages[share.item].name.c_str(), share.a);
+              else
+                std::snprintf(text, sizeof text, "%s の小屋裏面積 %.2fm² × 側端部分に掛かる %.2f/%.2fm² = %.2fm²", storages[share.item].name.c_str(),
+                              share.a, inside, whole, part);
               words += (words.empty() ? "" : "、") + std::string(text);
             }
             if (attic > 0) {
