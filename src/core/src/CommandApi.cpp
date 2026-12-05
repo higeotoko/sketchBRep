@@ -3238,6 +3238,47 @@ const std::vector<CommandDef>& commands() {
          must(m.fitWallsToRoof(walls, roof));
          return json{{"roof", roof}, {"walls", walls}};
        }},
+      {"fit_walls_to_sill",
+       "docs/lanes/sillwall.md: outer walls (walls of an outer type) standing over a frame's 土台 get their outer layers "
+       "(what lies outside the core: 面材・胴縁・仕上げ) carried down past the sill to its underside (the top of the "
+       "foundation), with a 水切り at the foot: the sill and the floor frame are no longer bare in elevations and "
+       "sections. 'walls': ids, or omit for every outer wall. The wall stays the wall as drawn (its foot, height, "
+       "openings, rooms and every area as before); the skirt is made again when the wall changes. Outer walls drawn "
+       "by create_wall over sills get it from the start; walls drawn before the frame need this command. Returns per "
+       "wall: status fitted | no_sill | not_outer | nothing_to_lower | not_a_wall, drop_mm, text. Refused when none of "
+       "the walls named can be fitted. One undo step. wall_sill_fits reads it back.",
+       SCHEMA({"type": "object", "properties": {"walls": {"type": "array", "items": {"type": "string"}}}}),
+       [](doc::Modeler& m, const json& a) {
+         const auto fits = must(m.fitWallsToSill(a.contains("walls") ? ids(a, "walls") : std::vector<doc::ObjectId>{}));
+         json list = json::array();
+         int fitted = 0;
+         for (const auto& f : fits) {
+           list.push_back({{"id", f.wall}, {"name", f.name}, {"status", f.status}, {"drop_mm", f.drop}, {"text", f.text}});
+           if (f.status == "fitted") ++fitted;
+         }
+         return json{{"fitted", fitted}, {"walls", list}};
+       }},
+      {"release_walls_from_sill",
+       "docs/lanes/sillwall.md: the skirt past the sill (fit_walls_to_sill) taken away again: 'walls' ids, or omit for "
+       "every wall that has one. One undo step.",
+       SCHEMA({"type": "object", "properties": {"walls": {"type": "array", "items": {"type": "string"}}}}),
+       [](doc::Modeler& m, const json& a) {
+         must(m.releaseWallsFromSill(a.contains("walls") ? ids(a, "walls") : std::vector<doc::ObjectId>{}));
+         return json{{"released", true}};
+       }},
+      {"wall_sill_fits",
+       "docs/lanes/sillwall.md: every outer wall and its foot: status fitted (its outer layers come down past the sill "
+       "to the foundation's top, with the 水切り; drop_mm), open (a sill under it, not fitted yet: the sill shows from "
+       "outside; use fit_walls_to_sill), no_sill, nothing_to_lower, not_a_wall; text for a person; counts. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) {
+         json list = json::array(), counts = json::object();
+         for (const auto& f : doc::Modeler::wallSillFits(m.document())) {
+           list.push_back({{"id", f.wall}, {"name", f.name}, {"status", f.status}, {"drop_mm", f.drop}, {"text", f.text}});
+           counts[f.status] = counts.value(f.status, 0) + 1;
+         }
+         return json{{"walls", list}, {"counts", counts}};
+       }},
       {"release_walls_from_roof",
        "Walls fitted to a roof get flat tops again at the height they had before. 'walls': ids, or 'roof' for "
        "every wall fitted to it. One undo step.",
@@ -6807,7 +6848,8 @@ const std::vector<CommandDef>& commands() {
        "the paper (off_paper), words under 1.8 mm (tiny_text); each with the words and where on the paper (mm from "
        "the lower left). Estimates to look at, not a judgement. 'model' (the whole set only): what in the model shows "
        "wrongly on the sheets: frame_through_roof (rafters / hips / purlins standing through the top of the roof over "
-       "them: lines on the roofing in elevations and the site plan; text, roof, members, most_mm), counted in total. "
+       "them: lines on the roofing in elevations and the site plan; text, roof, members, most_mm) and wall_above_sill "
+       "(outer walls over a sill not carried down past it: the sill is bare in elevations; text, walls), counted in total. "
        "'sheet': only that one (number such as A-15, "
        "1-based index, or name); 'limit' per sheet (default 50). The vicinity map's picture is not fetched here.",
        SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "limit": {"type": "integer"},
@@ -6844,6 +6886,19 @@ const std::vector<CommandDef>& commands() {
                               {"most_mm", std::round(f.most * 10) / 10}});
              ++total;
            }
+         // Lane sillwall: outer walls over a sill that do not come down past it: the sill shows in elevations.
+         if (wanted.empty()) {
+           std::vector<doc::ObjectId> open;
+           for (const auto& f : doc::Modeler::wallSillFits(m.document()))
+             if (f.status == "open") open.push_back(f.wall);
+           if (!open.empty()) {
+             model.push_back({{"kind", "wall_above_sill"},
+                              {"text", "外壁 " + std::to_string(open.size()) + " 枚が、下の土台まで下りていません。立面図・断面図で、基礎の上の土台がむき出しに見えます。"
+                                       "建築 › 木造 › 「外壁を土台まで下ろす（水切り）」（AI では fit_walls_to_sill）で下ろします"},
+                              {"walls", open}});
+             ++total;
+           }
+         }
          return json{{"sheets", sheets}, {"model", model}, {"total", total}};
        }},
       {"drawing_labels",
@@ -7192,6 +7247,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "floor_post_products",  // docs/lanes/permit-gaps.md
       "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
       "beam_timber", "check_upper_column_beams",  // docs/lanes/beamcheck.md
+      "wall_sill_fits",  // docs/lanes/sillwall.md
       "road_zones", "shadow_regulation",  // docs/lanes/height2.md
       "envelope_performance",  // docs/lanes/energy2b.md
       "energy_document_review",  // docs/lanes/energy3.md
@@ -7238,7 +7294,9 @@ const std::map<std::string, std::string>& readBacks() {
       {"paint_faces", "material_at"}, {"clear_face_materials", "material_at"},
       // building elements
       {"create_wall", "get_object"}, {"set_wall_type", "get_object"}, {"mitre_wall_corners", "get_object"},
-      {"fit_walls_to_roof", "get_object"}, {"release_walls_from_roof", "get_object"}, {"set_insulation", "get_object"},
+      {"fit_walls_to_roof", "get_object"}, {"release_walls_from_roof", "get_object"},
+      {"fit_walls_to_sill", "wall_sill_fits"}, {"release_walls_from_sill", "wall_sill_fits"},  // docs/lanes/sillwall.md
+      {"set_insulation", "get_object"},
       {"create_slab", "get_object"}, {"set_type_name", "list_types"}, {"change_type", "list_types"},
       {"define_type", "list_types"}, {"remove_type", "list_types"},
       {"create_roof", "roof_info"}, {"change_roof", "roof_info"}, {"set_roof_type", "roof_info"}, {"set_roof_tiles", "roof_info"},

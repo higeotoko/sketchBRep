@@ -41,6 +41,7 @@ add_executable(sbr_core_tests
   test_frame_roof_fit.cpp
   test_supports2.cpp
   test_loads.cpp
+  test_sillwall.cpp
   test_roofdraw.cpp
   test_beamcheck.cpp
   test_foundation.cpp

@@ -31,10 +31,24 @@ bool supportedCuts(const doc::Object& wall, const doc::Document& document, std::
       const auto* rect = std::get_if<doc::RectangleProfile>(&recipe->base);
       return rect && rect->plane.normal.Transformed(placement).IsParallel(gp::DZ(), 1e-6);
     }
+    // Lane sillwall: the wall's skirt past the sill joined to its rectangle (operands "corner-fill-skirt…", below
+    // the wall's foot): not a cut, the wall as drawn is the first operand.
+    if (boolean->kind == doc::BooleanKind::Union && recipe->modifiers.empty() && boolean->operands.size() >= 2 &&
+        boolean->operands[0].recipe) {
+      // (and a mitred corner's fill: the wall's line and length are the rectangle's, as joins and rooms read it)
+      bool skirt = true;
+      for (std::size_t i = 1; i < boolean->operands.size(); ++i) skirt = skirt && boolean->operands[i].id.rfind("corner-fill", 0) == 0;
+      if (skirt) {
+        placement = placement * boolean->operands[0].placement;
+        recipe = boolean->operands[0].recipe.get();
+        continue;
+      }
+    }
     if (boolean->kind != doc::BooleanKind::Subtract || !recipe->modifiers.empty() ||
         boolean->operands.size() < 2 || !boolean->operands[0].recipe) return false;
     for (std::size_t i = 1; i < boolean->operands.size(); ++i) {
       const auto& operand = boolean->operands[i];
+      if (operand.id.rfind("corner-trim", 0) == 0) continue;  // a mitred corner's trim: beyond the wall's end, not a cut in it
       if (!operand.recipe || operand.recipe->modifiers.size() != 1 ||
           !std::holds_alternative<doc::ExtrudeOp>(operand.recipe->modifiers[0])) return false;
       const auto* rect = std::get_if<doc::RectangleProfile>(&operand.recipe->base);

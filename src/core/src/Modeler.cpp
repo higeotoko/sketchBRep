@@ -6456,6 +6456,14 @@ void ensureOpeningIds(Object& object) {
   if (object.attributes.count("opening_fittings")) object.attributes["opening_fittings"] = fittings.dump();
 }
 
+// Lane sillwall (docs/lanes/sillwall.md): how far a wall's skirt past the sill hangs below its foot (0: none).
+double skirtDropOf(const Object& wall) {
+  const auto it = wall.attributes.find("sill_skirt");
+  if (it == wall.attributes.end()) return 0.0;
+  const nlohmann::json j = nlohmann::json::parse(it->second, nullptr, false);
+  return j.is_object() ? std::max(0.0, j.value("drop", 0.0)) : 0.0;
+}
+
 // The host's extent along u and in Z (world), from its vertices.
 std::array<double, 4> hostExtent(const TopoDS_Shape& world, const gp_Vec& u) {
   std::array<double, 4> e{1e300, -1e300, 1e300, -1e300};
@@ -6551,7 +6559,8 @@ Result<Object> withOpeningMoved(const Document& document_, const ObjectId& hostI
   const TopoDS_Shape shape = document_.worldShape(*current);
   for (const OpeningExtent& e : extents) {
     if (e.index != index) continue;
-    const auto wall = hostExtent(shape, gp_Vec(gp::DZ().Crossed(e.normal)));
+    auto wall = hostExtent(shape, gp_Vec(gp::DZ().Crossed(e.normal)));
+    wall[2] += skirtDropOf(*current);  // lane sillwall: from the wall's foot
     if (e.u0 < wall[0] - tolerance::kLinear || e.u1 > wall[1] + tolerance::kLinear ||
         e.z0 < wall[2] - tolerance::kLinear || e.z1 > wall[3] + tolerance::kLinear)
       return R::failure("The opening does not fit on the wall there");
@@ -6746,7 +6755,8 @@ Result<std::vector<Modeler::OpeningInfo>> Modeler::openingsIn(const Document& do
     }
     info.along = a1 - a0;
     if (along.Magnitude() > 0.5) {
-      const auto wall = hostExtent(document_.worldShape(*host), along);
+      auto wall = hostExtent(document_.worldShape(*host), along);
+      wall[2] += skirtDropOf(*host);  // lane sillwall: the sill height is from the wall's foot
       info.offset = a0 - wall[0];
       info.sill = info.bottom - wall[2];
     }
@@ -7876,6 +7886,8 @@ std::optional<WallBand> wallBand(const Document& document, const Object& o) {
   if (box.IsVoid()) return std::nullopt;
   w.z0 = box.CornerMin().Z();
   w.z1 = box.CornerMax().Z();
+  // Lane sillwall: a wall with its skirt past the sill: its foot is where it was drawn, not the skirt's.
+  if (o.attributes.count("sill_skirt")) w.z0 = std::max(w.z0, w.start.Z());
   return w;
 }
 
@@ -9880,6 +9892,71 @@ const Recipe* firstOperandDown(const Recipe& root, std::size_t depth) {
   return r;
 }
 
+// Lane sillwall (docs/lanes/sillwall.md): an outer wall's skirt past the 土台 under it, and the 水切り at its foot.
+// Attribute sill_skirt: {"drop": mm from the wall's foot down to the sill's underside, "inner": mm from the wall's
+// line out to the skirt's inner face (the core's or the sill's outer face, the farther)}. The pieces are fills of the
+// wall's rectangle (ids "corner-fill-skirt-n"), so the rectangle stays the wall as drawn.
+constexpr const char* kSillSkirt = "sill_skirt";
+constexpr const char* kSkirtPiece = "corner-fill-skirt";
+constexpr double kDripOut = 20.0, kDripHigh = 30.0;  // the 水切り as drawn (目安: not a product's size)
+
+std::vector<TopoDS_Shape> skirtPieces(const Object& o, const WallBand& band) {
+  std::vector<TopoDS_Shape> out;
+  const auto it = o.attributes.find(kSillSkirt);
+  if (it == o.attributes.end()) return out;
+  const nlohmann::json j = nlohmann::json::parse(it->second, nullptr, false);
+  if (!j.is_object()) return out;
+  const double drop = j.value("drop", 0.0), inner = j.value("inner", 0.0);
+  const auto& rect = std::get<RectangleProfile>(band.recipe.base);
+  const double length = std::abs(rect.width), thick = std::abs(rect.height);
+  if (!(drop > 1) || !(length > 1)) return out;
+  // Across the wall's line (to its left +): the outer face, and the skirt's inner face.
+  const bool outsideRight = attributeOf(o, "wall_outside") == "right";
+  const double side = outsideRight ? -1.0 : 1.0;
+  const double face = outsideRight ? -band.lineOffset : thick - band.lineOffset;
+  const double innerAt = side * inner;
+  if (side * (face - innerAt) < 1) return out;
+  // Each end: square at the rectangle's end, or on the mitre line of its corner ("ends": [a0, c0, a1, c1] along /
+  // across the line, two points of that line; the corner's trim only reaches 50 below the wall's foot).
+  const nlohmann::json ends = j.value("ends", nlohmann::json::array());
+  const auto alongAt = [&](int end, double across) {
+    const double square = end == 0 ? 0.0 : length;
+    if (!ends.is_array() || ends.size() != 2 || !ends[static_cast<std::size_t>(end)].is_array() || ends[static_cast<std::size_t>(end)].size() != 4) return square;
+    const auto& e = ends[static_cast<std::size_t>(end)];
+    const double a0 = e[0].get<double>(), c0 = e[1].get<double>(), a1 = e[2].get<double>(), c1 = e[3].get<double>();
+    if (std::abs(c1 - c0) < 1e-6) return square;
+    return a0 + (a1 - a0) * (across - c0) / (c1 - c0);
+  };
+  const gp_Vec x(rect.plane.xDir), y(rect.plane.yDir()), z(rect.plane.normal);
+  const gp_Pnt lineStart = rect.plane.origin.Translated(y * band.lineOffset);  // the wall's line, at its start
+  const auto strip = [&](double ca, double cb, double za, double zb) -> TopoDS_Shape {
+    const auto at = [&](double along, double across) { return lineStart.Translated(x * along + y * across + z * za); };
+    BRepBuilderAPI_MakePolygon polygon;
+    polygon.Add(at(alongAt(0, ca), ca));
+    polygon.Add(at(alongAt(1, ca), ca));
+    polygon.Add(at(alongAt(1, cb), cb));
+    polygon.Add(at(alongAt(0, cb), cb));
+    polygon.Close();
+    if (!polygon.IsDone()) return {};
+    BRepBuilderAPI_MakeFace made(polygon.Wire(), Standard_True);
+    if (!made.IsDone()) return {};
+    return BRepPrimAPI_MakePrism(made.Face(), z * (zb - za)).Shape();
+  };
+  try {
+    const TopoDS_Shape skirt = strip(innerAt, face, -drop, 0.0);
+    if (skirt.IsNull()) return out;
+    out.push_back(skirt);
+    // 水切り: out from the outer face, at the foot of the skirt.
+    if (drop > kDripHigh + 1) {
+      const TopoDS_Shape drip = strip(face, face + side * kDripOut, -drop, -drop + kDripHigh);
+      if (!drip.IsNull()) out.push_back(drip);
+    }
+  } catch (const Standard_Failure&) {
+    out.clear();
+  }
+  return out;
+}
+
 // The wall's own rectangle with these corner pieces (given in its frame), or bare without any.
 void setCornerPieces(Object& o, const WallBand& band, const std::vector<TopoDS_Shape>& fills,
                      const std::vector<TopoDS_Shape>& trims) {
@@ -9900,11 +9977,13 @@ void setCornerPieces(Object& o, const WallBand& band, const std::vector<TopoDS_S
     r.base = ImportedShape{shape, id};
     return BooleanOperand{std::make_shared<const Recipe>(std::move(r)), gp_Trsf(), "Corner", std::string(id) + "-" + std::to_string(i)};
   };
-  if (!fills.empty()) {
+  const std::vector<TopoDS_Shape> skirt = skirtPieces(o, band);  // lane sillwall
+  if (!fills.empty() || !skirt.empty()) {
     BooleanFeature filled;
     filled.kind = BooleanKind::Union;
     filled.operands.push_back(BooleanOperand{std::make_shared<const Recipe>(std::move(node)), gp_Trsf(), o.name, {}});
     for (std::size_t i = 0; i < fills.size(); ++i) filled.operands.push_back(piece(fills[i], kCornerFill, i));
+    for (std::size_t i = 0; i < skirt.size(); ++i) filled.operands.push_back(piece(skirt[i], kSkirtPiece, i));
     node = Recipe{};
     node.base = std::move(filled);
   }
@@ -9918,6 +9997,176 @@ void setCornerPieces(Object& o, const WallBand& band, const std::vector<TopoDS_S
   }
   if (depth == 0) o.recipe = std::move(node);
   else replaceOperand(o.recipe, std::vector<std::size_t>(depth, 0), 0, std::move(node));
+}
+
+// Lane sillwall: the corner pieces the wall has now (not its skirt), read back from its recipe.
+void cornerPiecesNow(const Object& o, const WallBand& band, std::vector<TopoDS_Shape>& fills, std::vector<TopoDS_Shape>& trims) {
+  const auto read = [&](const Recipe* node, BooleanKind kind, const char* prefix, std::vector<TopoDS_Shape>& out) {
+    if (!node || !cornerNode(*node, kind, prefix)) return false;
+    const auto& b = std::get<BooleanFeature>(node->base);
+    for (std::size_t i = 1; i < b.operands.size(); ++i) {
+      if (b.operands[i].id.rfind(kSkirtPiece, 0) == 0 || !b.operands[i].recipe) continue;
+      if (const auto* shape = std::get_if<ImportedShape>(&b.operands[i].recipe->base)) out.push_back(shape->shape);
+    }
+    return true;
+  };
+  std::size_t depth = band.path.size();
+  if (depth > 0 && read(firstOperandDown(o.recipe, depth - 1), BooleanKind::Union, kCornerFill, fills)) --depth;
+  if (depth > 0) read(firstOperandDown(o.recipe, depth - 1), BooleanKind::Subtract, kCornerTrim, trims);
+}
+
+// The sill (土台) under a wall's line: {drop, inner} for its skirt, or why not.
+struct SillUnder {
+  bool found = false;
+  double drop = 0.0, inner = 0.0;
+  std::string status, text;
+};
+SillUnder sillUnder(const Document& document, const Object& o, const WallBand& band) {
+  SillUnder out;
+  const auto type = construction::wallType(attributeOf(o, "wall_type"));
+  const nlohmann::json layers = nlohmann::json::parse(attributeOf(o, "wall_layers"), nullptr, false);
+  if (!type || !type->exterior || !layers.is_array()) {
+    out.status = "not_outer";
+    out.text = "外壁の種類（窯業系サイディングなど）の壁ではありません";
+    return out;
+  }
+  // The layers outside the core, and the core's half (the wall's line is the core's middle).
+  double outer = 0, core = 0;
+  for (const auto& l : layers) {
+    if (l.value("role", std::string()) == "core") {
+      core = l.value("thickness", 0.0);
+      break;
+    }
+    outer += l.value("thickness", 0.0);
+  }
+  const bool outsideRight = attributeOf(o, "wall_outside") == "right";
+  const gp_Vec along(band.dir), outward = gp_Vec(band.left) * (outsideRight ? -1.0 : 1.0);
+  const double base = band.z0;
+  std::vector<std::pair<double, double>> covered;
+  double under = 1e300, sillOut = 0;
+  for (const Object& s : document.objects()) {
+    if (attributeOf(s, "kind") != "sill" || s.shape.IsNull()) continue;
+    const Bnd_Box box = document.worldBounds(s);
+    if (box.IsVoid()) continue;
+    double x0, y0, z0, x1, y1, z1;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    if (z1 > base + 1 || z1 < base - 400) continue;
+    double t0 = 1e300, t1 = -1e300, a0 = 1e300, a1 = -1e300;
+    for (const double px : {x0, x1})
+      for (const double py : {y0, y1}) {
+        const gp_Vec to(band.start, gp_Pnt(px, py, band.start.Z()));
+        t0 = std::min(t0, to.Dot(along));
+        t1 = std::max(t1, to.Dot(along));
+        a0 = std::min(a0, to.Dot(outward));
+        a1 = std::max(a1, to.Dot(outward));
+      }
+    if (a1 - a0 > 400 || std::abs((a0 + a1) / 2) > 60) continue;  // not along this wall's line
+    const double from = std::max(t0, 0.0), to = std::min(t1, band.length);
+    if (to - from < 1) continue;
+    covered.emplace_back(from, to);
+    under = std::min(under, z0);
+    sillOut = std::max(sillOut, a1);
+  }
+  std::sort(covered.begin(), covered.end());
+  double have = 0, at = 0;
+  for (const auto& [from, to] : covered) {
+    if (to <= at) continue;
+    have += to - std::max(from, at);
+    at = to;
+  }
+  if (covered.empty() || have < band.length * 0.9) {
+    out.status = "no_sill";
+    out.text = covered.empty() ? "壁の線の下に土台がありません（架構を作ってから、もう一度）"
+                               : "壁の下の土台が、壁の長さの一部にしかありません";
+    return out;
+  }
+  out.drop = base - under;
+  out.inner = std::max(core / 2, sillOut);
+  if (out.inner > core / 2 + outer - 1 || out.drop < 1) {
+    out.status = "nothing_to_lower";
+    out.text = "土台の外面が外壁の外面より外にあるか、壁の下端が土台の下端にあります（下ろす層がありません）";
+    return out;
+  }
+  out.found = true;
+  out.status = "fitted";
+  char text[200];
+  std::snprintf(text, sizeof text, "外壁の外側の層（%.0f mm）を、土台の外側を通して基礎天端まで %.0f mm 下ろし、水切りを付けます", core / 2 + outer - out.inner, out.drop);
+  out.text = text;
+  return out;
+}
+
+// The mitre lines of a wall's two ends, along / across its line ([a0, c0, a1, c1], or null: a square end), with the
+// walls as `changes` leaves them (null: as they stand).
+nlohmann::json skirtEnds(const Document& document, const ChangeSet* changes, const Object& wall) {
+  nlohmann::json out = nlohmann::json::array({nullptr, nullptr});
+  if (!wall.attributes.count(kMitre)) return out;
+  std::vector<const Object*> objects;
+  for (const Object& stored : document.objects()) {
+    if (changes && changes->erased(stored.id)) continue;
+    const Object* now = stored.id == wall.id ? &wall : changes ? changes->pending(stored.id) : nullptr;
+    if (!now) now = &stored;
+    if (attributeOf(*now, "kind") == "wall") objects.push_back(now);
+  }
+  std::vector<WallBand> bands;
+  std::optional<std::size_t> own;
+  for (const Object* o : objects)
+    if (const auto band = wallBand(document, *o)) {
+      if (o->id == wall.id) own = bands.size();
+      bands.push_back(*band);
+    }
+  if (!own) return out;
+  const auto ends = wallEnds(bands);
+  const WallBand& w = bands[*own];
+  for (int end = 0; end < 2; ++end) {
+    const auto partner = mitrePartner(bands, ends, *own, end);
+    if (!partner || !bands[*partner].object->attributes.count(kMitre)) continue;
+    const auto pieces = mitreAt(w, end, bands[*partner], ends[*own][static_cast<std::size_t>(end)].atNode);
+    if (!pieces) continue;
+    nlohmann::json line = nlohmann::json::array();
+    for (int k = 0; k < 2; ++k) {
+      const gp_Vec to(w.start, pieces->fill[static_cast<std::size_t>(k)]);
+      line.push_back(to.Dot(gp_Vec(w.dir)));
+      line.push_back(to.Dot(gp_Vec(w.left)));
+    }
+    out[static_cast<std::size_t>(end)] = line;
+  }
+  return out;
+}
+
+// The wall's skirt made (again) from its attribute and its rectangle as it is now.
+bool applyWallSkirt(const Document& document, Object& wall, const RegenContext& context, const ChangeSet* changes = nullptr) {
+  if (const auto it = wall.attributes.find(kSillSkirt); it != wall.attributes.end()) {
+    nlohmann::json j = nlohmann::json::parse(it->second, nullptr, false);
+    if (j.is_object()) {
+      j["ends"] = skirtEnds(document, changes, wall);
+      wall.attributes[kSillSkirt] = j.dump();
+    }
+  }
+  const auto band = wallBand(document, wall);
+  if (!band) return false;
+  std::vector<TopoDS_Shape> fills, trims;
+  cornerPiecesNow(wall, *band, fills, trims);
+  setCornerPieces(wall, *band, fills, trims);
+  wall.faceMaterials.clear();
+  wall.hiddenEdges.clear();
+  return rebuild(wall, context) && !wall.shape.IsNull();
+}
+
+// The skirts of the walls changed in `changes` (moved, longer, another build-up): made again; where the sill under
+// the wall is found, from it as it is now.
+void refitWallSkirts(const Document& document, ChangeSet& changes, const RegenContext& context) {
+  std::vector<ObjectId> walls;
+  for (const Object& o : document.objects())
+    if (o.attributes.count(kSillSkirt) && !changes.erased(o.id) && changes.pending(o.id)) walls.push_back(o.id);
+  for (const ObjectId& id : walls) {
+    Object wall = *changes.pending(id);
+    if (wall.locked || !wall.attributes.count(kSillSkirt)) continue;
+    if (const auto band = wallBand(document, wall)) {
+      const SillUnder sill = sillUnder(document, wall, *band);
+      if (sill.found) wall.attributes[kSillSkirt] = nlohmann::json{{"drop", sill.drop}, {"inner", sill.inner}}.dump();
+    }
+    if (applyWallSkirt(document, wall, context, &changes)) changes.modify(wall);
+  }
 }
 
 // Walls with mitred corners after the changes in `changes` (moved, longer, thicker, their
@@ -10439,6 +10688,7 @@ void refitWallsToRoofs(const Document& document, ChangeSet& changes, const Regen
   }
   // Mitred corners (docs/159) after the same changes; after the roofs, which set the walls' heights.
   refitWallCorners(document, changes, context);
+  refitWallSkirts(document, changes, context);  // lane sillwall: and the skirts past the sills
 }
 
 geom::RoofSpec roofInFrame(geom::RoofSpec s, const gp_Trsf& t) {
@@ -10576,8 +10826,121 @@ Result<int> Modeler::mitreWallCorners(const std::vector<ObjectId>& walls, bool o
     changes.modify(wall);
   }
   const int ends = refitWallCorners(document_, changes, document_.regenContext());
+  refitWallSkirts(document_, changes, document_.regenContext());  // lane sillwall: their skirts end on the mitres
   history_.execute(changes.build(on ? "Mitre Wall Corners" : "Square Wall Corners"));
   return ends / 2;
+}
+
+// docs/lanes/sillwall.md.
+Result<std::vector<Modeler::WallSillFit>> Modeler::fitWallsToSill(const std::vector<ObjectId>& walls) {
+  using R = Result<std::vector<WallSillFit>>;
+  std::vector<ObjectId> ids = walls;
+  const bool all = ids.empty();
+  if (all)
+    for (const Object& o : document_.objects())
+      if (attributeOf(o, "kind") == "wall" && !o.locked) {
+        const auto type = construction::wallType(attributeOf(o, "wall_type"));
+        if (type && type->exterior) ids.push_back(o.id);
+      }
+  if (ids.empty()) return R::failure("外壁（外壁の種類の壁）がありません");
+  std::vector<WallSillFit> out;
+  ChangeSet changes(document_);
+  int fitted = 0;
+  for (const ObjectId& id : ids) {
+    const Object* current = document_.find(id);
+    if (!current) return R::failure("Object not found");
+    WallSillFit fit;
+    fit.wall = id;
+    fit.name = current->name;
+    const auto band = wallBand(document_, *current);
+    if (!band) {
+      fit.status = "not_a_wall";
+      fit.text = "壁の道具で描いた壁ではありません（形を手で変えた壁は下ろせません）";
+      out.push_back(fit);
+      continue;
+    }
+    if (current->locked) return R::failure("'" + current->name + "' is locked");
+    const SillUnder sill = sillUnder(document_, *current, *band);
+    fit.status = sill.status;
+    fit.text = sill.text;
+    fit.drop = sill.drop;
+    if (sill.found) {
+      Object wall = *current;
+      wall.attributes[kSillSkirt] = nlohmann::json{{"drop", sill.drop}, {"inner", sill.inner}}.dump();
+      if (!applyWallSkirt(document_, wall, document_.regenContext()))
+        return R::failure("'" + current->name + "' の外壁を土台まで下ろせませんでした（何も変えていません）");
+      changes.modify(wall);
+      ++fitted;
+    }
+    out.push_back(fit);
+  }
+  if (fitted == 0 && !all) {
+    std::string why;
+    for (const auto& f : out) why += (why.empty() ? "" : "／") + f.name + "：" + f.text;
+    return R::failure("土台まで下ろせる外壁がありません（" + why + "）");
+  }
+  if (fitted > 0) history_.execute(changes.build("Fit Walls To Sill"));
+  return out;
+}
+
+Status Modeler::releaseWallsFromSill(const std::vector<ObjectId>& walls) {
+  std::vector<ObjectId> ids = walls;
+  if (ids.empty())
+    for (const Object& o : document_.objects())
+      if (o.attributes.count(kSillSkirt)) ids.push_back(o.id);
+  ChangeSet changes(document_);
+  int released = 0;
+  for (const ObjectId& id : ids) {
+    const Object* current = document_.find(id);
+    if (!current) return Status::failure("Object not found");
+    if (!current->attributes.count(kSillSkirt)) continue;
+    if (current->locked) return Status::failure("'" + current->name + "' is locked");
+    Object wall = *current;
+    wall.attributes.erase(kSillSkirt);
+    if (!applyWallSkirt(document_, wall, document_.regenContext()))
+      return Status::failure("'" + current->name + "' の裾を外せませんでした（何も変えていません）");
+    changes.modify(wall);
+    ++released;
+  }
+  if (released == 0) return Status::failure("土台まで下ろしてある外壁がありません");
+  history_.execute(changes.build("Release Walls From Sill"));
+  return Status::success();
+}
+
+std::optional<double> Modeler::wallFootZ(const Document& document, const Object& wall) {
+  const auto band = wallBand(document, wall);
+  return band ? std::optional<double>(band->start.Z()) : std::nullopt;
+}
+
+std::vector<Modeler::WallSillFit> Modeler::wallSillFits(const Document& document) {
+  std::vector<WallSillFit> out;
+  for (const Object& o : document.objects()) {
+    if (attributeOf(o, "kind") != "wall") continue;
+    const auto type = construction::wallType(attributeOf(o, "wall_type"));
+    if (!type || !type->exterior) continue;
+    WallSillFit fit;
+    fit.wall = o.id;
+    fit.name = o.name;
+    const auto band = wallBand(document, o);
+    if (const auto it = o.attributes.find(kSillSkirt); it != o.attributes.end()) {
+      const nlohmann::json j = nlohmann::json::parse(it->second, nullptr, false);
+      fit.status = "fitted";
+      fit.drop = j.is_object() ? j.value("drop", 0.0) : 0.0;
+      char text[160];
+      std::snprintf(text, sizeof text, "外側の層を基礎天端まで %.0f mm 下ろしてあります（水切りつき）", fit.drop);
+      fit.text = text;
+    } else if (!band) {
+      fit.status = "not_a_wall";
+      fit.text = "壁の道具で描いた壁ではありません";
+    } else {
+      const SillUnder sill = sillUnder(document, o, *band);
+      fit.status = sill.found ? "open" : sill.status;
+      fit.drop = sill.drop;
+      fit.text = sill.found ? "下に土台があります。外壁がまだ土台まで下りていません（土台が外から見えます）" : sill.text;
+    }
+    out.push_back(fit);
+  }
+  return out;
 }
 
 Status Modeler::fitWallsToRoof(const std::vector<ObjectId>& walls, const ObjectId& roofId) {
@@ -12851,6 +13214,16 @@ Result<std::vector<ObjectId>> Modeler::createWallBands(std::vector<gp_Pnt> point
       return R::failure(mitred.error());
     }
   }
+  // Lane sillwall: outer walls drawn over a frame's sills come down past them from the start (the same undo step).
+  {
+    std::vector<ObjectId> outer;
+    for (const ObjectId& id : walls) {
+      const Object* o = document_.find(id);
+      const auto band = o ? wallBand(document_, *o) : std::nullopt;
+      if (band && sillUnder(document_, *o, *band).found) outer.push_back(id);
+    }
+    if (!outer.empty()) (void)fitWallsToSill(outer);
+  }
   history_.endGroup();
   return walls;
 }
@@ -13431,11 +13804,20 @@ Result<ObjectId> Modeler::cutOpenings(const ObjectId& hostId, const gp_Dir& face
   const TopoDS_Shape world = document_.worldShape(*host);
   // The outermost plane facing that way: all its faces together (a wall
   // face split by a drawn line is still one wall side).
+  // Lane sillwall: a wall with its skirt past the sill: the wall's side is what stands from its foot up (the skirt
+  // and the 水切り below it are not where openings go, and sill heights are measured from the wall's foot).
+  const auto hostBand = wallBand(document_, *host);
+  const double foot = hostBand && host->attributes.count(kSillSkirt) ? hostBand->z0 : -1e300;
   std::vector<std::pair<double, TopoDS_Face>> facing;
   for (TopExp_Explorer e(world, TopAbs_FACE); e.More(); e.Next()) {
     const TopoDS_Face f = TopoDS::Face(e.Current());
     const auto ref = geom::FaceRef::fromFace(f);
     if (!ref || !ref->normal.IsEqual(faceNormal, 1e-6)) continue;
+    if (foot > -1e299) {
+      double top = -1e300;
+      for (TopExp_Explorer v(f, TopAbs_VERTEX); v.More(); v.Next()) top = std::max(top, BRep_Tool::Pnt(TopoDS::Vertex(v.Current())).Z());
+      if (top <= foot + tolerance::kLinear) continue;
+    }
     facing.emplace_back(gp_Vec(ref->centroid.XYZ()).Dot(gp_Vec(faceNormal)), f);
   }
   if (facing.empty()) return R::failure("No face of this object faces that way");
@@ -13462,12 +13844,15 @@ Result<ObjectId> Modeler::cutOpenings(const ObjectId& hostId, const gp_Dir& face
     z0 = std::min(z0, p.Z());
     z1 = std::max(z1, p.Z());
   }
+  z0 = std::max(z0, foot);
   for (TopExp_Explorer v(world, TopAbs_VERTEX); v.More(); v.Next()) {
+    if (BRep_Tool::Pnt(TopoDS::Vertex(v.Current())).Z() < foot - tolerance::kLinear) continue;  // the skirt, the 水切り
     const double d = gp_Vec(BRep_Tool::Pnt(TopoDS::Vertex(v.Current())).XYZ()).Dot(gp_Vec(faceNormal));
     n0 = std::min(n0, d);
     n1 = std::max(n1, d);
   }
   const double length = u1 - u0, depth = n1 - n0;
+
   // Openings go through a wall's thickness. From the edge of a slab (or a
   // block deeper than it is tall) the cut would tunnel through the whole
   // object instead.

@@ -747,6 +747,27 @@ class Modeler {
   // moves they are fitted again. Walls that cannot be fitted (reshaped by hand, wholly above
   // the roof) are refused by name and nothing changes. One undo step.
   Status fitWallsToRoof(const std::vector<ObjectId>& walls, const ObjectId& roof);
+  // docs/lanes/sillwall.md: an outer wall standing over a 土台 (a frame's sill under its line) has its outer layers
+  // (what lies outside its core: 面材・胴縁・仕上げ) carried down past the sill to the sill's underside (the top of
+  // the foundation), with a 水切り there. The wall stays the wall as drawn (its foot, height, openings, rooms, areas
+  // as before): the skirt is a part of its solid (attribute sill_skirt), made again when the wall changes.
+  struct WallSillFit {
+    ObjectId wall;
+    std::string name;
+    std::string status;  // fitted | no_sill | not_outer | nothing_to_lower | not_a_wall
+    double drop = 0.0;   // from the wall's foot down to the sill's underside (mm)
+    std::string text;    // for a person
+  };
+  // `walls` empty: every outer wall (a wall of an outer type). Walls that cannot be fitted are told, the others are
+  // fitted. One undo step.
+  Result<std::vector<WallSillFit>> fitWallsToSill(const std::vector<ObjectId>& walls);
+  // The skirt taken away again (`walls` empty: every wall that has one). One undo step.
+  Status releaseWallsFromSill(const std::vector<ObjectId>& walls);
+  // Every outer wall: whether it has its skirt, or could have one (status "open": a sill under it, not fitted yet).
+  static std::vector<WallSillFit> wallSillFits(const Document& document);
+  // The height of a wall's foot as it was drawn (its skirt past the sill, if any, hangs below it): for what measures
+  // a wall by its box. Nothing when it is not a wall as its tool made it.
+  static std::optional<double> wallFootZ(const Document& document, const Object& wall);
   // Mitred corners (docs/159): the walls (all when empty) are marked; where exactly two marked
   // walls meet at a corner, both end on the line through the inner and the outer corner point
   // instead of one butting against the other (no seam on the faces, no gap or overlap at corners

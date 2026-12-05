@@ -402,9 +402,10 @@ std::string leanToLoad(const Document& document, const std::optional<std::array<
   std::map<std::string, Sum> byType;
   for (const auto& o : document.objects()) {
     if (attr(o, "kind") != "wall") continue;
-    const auto b = boxOf(document, o);
+    auto b = boxOf(document, o);
     const auto line = construction::wallReferenceLine(o, document);
     if (!b || !line) continue;
+    if (o.attributes.count("sill_skirt")) b->z0 = std::max(b->z0, line->Location().Z());  // lane sillwall: from its foot
     const gp_Pnt p0 = line->Location();
     const gp_Dir dir = line->Direction();
     if (std::abs(dir.Z()) > 1e-6) continue;
