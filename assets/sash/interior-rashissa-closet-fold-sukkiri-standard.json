@@ -1,0 +1,119 @@
+{
+"schema": "sbr-sash/1",
+"family": "interior-rashissa-closet-fold-sukkiri-standard",
+"interior": true,
+"hand_confirmed": true,
+"maker": "LIXIL",
+"series": "ラシッサ",
+"kind": "クローゼットドア 折れ戸 すっきりタイプ すっきりタイプ",
+"construction": "室内建具",
+"mounting": "",
+"from": {
+"library": "wood-sash-library",
+"commit": "a8b99da",
+"export": "export/sketchbrep/interior-rashissa.json",
+"catalog": "sources/lixil/interior/rashissa_readings.json"
+},
+"notes": [
+"開口の大きさは枠外寸法 W×H（床から、sill 0）。壁の下地の開口（柱・まぐさの内法）は枠の種類と納まりで決まる（カタログの納まり図）",
+"枠の種類（ケーシング付枠／ノンケーシング枠、枠見込み）は壁厚で選ぶ。まだ選んでいない（商品構成の頁）",
+"扉のデザイン・色は寸法に関係しないので持っていない"
+],
+"frames": {},
+"products": [
+{
+"id": "lixil-interior-rashissa-closet-fold-sukkiri-standard-0723",
+"label": "ラシッサ クローゼット 折れ戸 すっきりタイプ 0723",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 折れ戸 すっきりタイプ 0723",
+"use": "すっきりタイプ",
+"nominal": "0723",
+"panels": null,
+"W": 734,
+"H": 2306,
+"w": 734,
+"h": 2306,
+"fitting": {
+"type": "folding"
+},
+"product_no": "ラシッサ クローゼット 折れ戸 すっきりタイプ 0723",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 621,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-fold-sukkiri-standard-1223",
+"label": "ラシッサ クローゼット 折れ戸 すっきりタイプ 1223",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 折れ戸 すっきりタイプ 1223",
+"use": "すっきりタイプ",
+"nominal": "1223",
+"panels": null,
+"W": 1188,
+"H": 2306,
+"w": 1188,
+"h": 2306,
+"fitting": {
+"type": "folding"
+},
+"product_no": "ラシッサ クローゼット 折れ戸 すっきりタイプ 1223",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 988,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-fold-sukkiri-standard-1623",
+"label": "ラシッサ クローゼット 折れ戸 すっきりタイプ 1623",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 折れ戸 すっきりタイプ 1623",
+"use": "すっきりタイプ",
+"nominal": "1623",
+"panels": null,
+"W": 1644,
+"H": 2306,
+"w": 1644,
+"h": 2306,
+"fitting": {
+"type": "folding"
+},
+"product_no": "ラシッサ クローゼット 折れ戸 すっきりタイプ 1623",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 1444,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-fold-sukkiri-standard-1723",
+"label": "ラシッサ クローゼット 折れ戸 すっきりタイプ 1723",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 折れ戸 すっきりタイプ 1723",
+"use": "すっきりタイプ",
+"nominal": "1723",
+"panels": null,
+"W": 1708,
+"H": 2306,
+"w": 1708,
+"h": 2306,
+"fitting": {
+"type": "folding"
+},
+"product_no": "ラシッサ クローゼット 折れ戸 すっきりタイプ 1723",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 1508,
+"shown": true,
+"ventilation_missing": "室内建具"
+}
+],
+"fire_specs": [],
+"documents": []
+}

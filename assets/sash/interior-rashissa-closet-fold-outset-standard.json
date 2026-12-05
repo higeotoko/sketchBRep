@@ -1,0 +1,165 @@
+{
+"schema": "sbr-sash/1",
+"family": "interior-rashissa-closet-fold-outset-standard",
+"interior": true,
+"hand_confirmed": true,
+"maker": "LIXIL",
+"series": "ラシッサ",
+"kind": "クローゼットドア 折れ戸 アウトセットタイプ アウトセットタイプ",
+"construction": "室内建具",
+"mounting": "",
+"from": {
+"library": "wood-sash-library",
+"commit": "a8b99da",
+"export": "export/sketchbrep/interior-rashissa.json",
+"catalog": "sources/lixil/interior/rashissa_readings.json"
+},
+"notes": [
+"開口の大きさは枠外寸法 W×H（床から、sill 0）。壁の下地の開口（柱・まぐさの内法）は枠の種類と納まりで決まる（カタログの納まり図）",
+"枠の種類（ケーシング付枠／ノンケーシング枠、枠見込み）は壁厚で選ぶ。まだ選んでいない（商品構成の頁）",
+"扉のデザイン・色は寸法に関係しないので持っていない"
+],
+"frames": {},
+"products": [
+{
+"id": "lixil-interior-rashissa-closet-fold-outset-standard-0820",
+"label": "ラシッサ クローゼット 折れ戸 アウトセットタイプ 0820",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 折れ戸 アウトセットタイプ 0820",
+"use": "アウトセットタイプ",
+"nominal": "0820",
+"panels": null,
+"W": 866,
+"H": 2077,
+"w": 866,
+"h": 2077,
+"fitting": {
+"type": "folding"
+},
+"product_no": "ラシッサ クローゼット 折れ戸 アウトセットタイプ 0820",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 686,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-fold-outset-standard-0823",
+"label": "ラシッサ クローゼット 折れ戸 アウトセットタイプ 0823",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 折れ戸 アウトセットタイプ 0823",
+"use": "アウトセットタイプ",
+"nominal": "0823",
+"panels": null,
+"W": 866,
+"H": 2360,
+"w": 866,
+"h": 2360,
+"fitting": {
+"type": "folding"
+},
+"product_no": "ラシッサ クローゼット 折れ戸 アウトセットタイプ 0823",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 686,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-fold-outset-standard-1320",
+"label": "ラシッサ クローゼット 折れ戸 アウトセットタイプ 1320",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 折れ戸 アウトセットタイプ 1320",
+"use": "アウトセットタイプ",
+"nominal": "1320",
+"panels": null,
+"W": 1320,
+"H": 2077,
+"w": 1320,
+"h": 2077,
+"fitting": {
+"type": "folding"
+},
+"product_no": "ラシッサ クローゼット 折れ戸 アウトセットタイプ 1320",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 1073,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-fold-outset-standard-1323",
+"label": "ラシッサ クローゼット 折れ戸 アウトセットタイプ 1323",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 折れ戸 アウトセットタイプ 1323",
+"use": "アウトセットタイプ",
+"nominal": "1323",
+"panels": null,
+"W": 1320,
+"H": 2360,
+"w": 1320,
+"h": 2360,
+"fitting": {
+"type": "folding"
+},
+"product_no": "ラシッサ クローゼット 折れ戸 アウトセットタイプ 1323",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 1073,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-fold-outset-standard-1720",
+"label": "ラシッサ クローゼット 折れ戸 アウトセットタイプ 1720",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 折れ戸 アウトセットタイプ 1720",
+"use": "アウトセットタイプ",
+"nominal": "1720",
+"panels": null,
+"W": 1776,
+"H": 2077,
+"w": 1776,
+"h": 2077,
+"fitting": {
+"type": "folding"
+},
+"product_no": "ラシッサ クローゼット 折れ戸 アウトセットタイプ 1720",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 1530,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-fold-outset-standard-1723",
+"label": "ラシッサ クローゼット 折れ戸 アウトセットタイプ 1723",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 折れ戸 アウトセットタイプ 1723",
+"use": "アウトセットタイプ",
+"nominal": "1723",
+"panels": null,
+"W": 1776,
+"H": 2360,
+"w": 1776,
+"h": 2360,
+"fitting": {
+"type": "folding"
+},
+"product_no": "ラシッサ クローゼット 折れ戸 アウトセットタイプ 1723",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 1530,
+"shown": true,
+"ventilation_missing": "室内建具"
+}
+],
+"fire_specs": [],
+"documents": []
+}

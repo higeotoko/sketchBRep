@@ -1,0 +1,53 @@
+{
+"schema": "sbr-sash/1",
+"family": "interior-rashissa-door-pet-hata",
+"interior": true,
+"hand_confirmed": true,
+"maker": "LIXIL",
+"series": "ラシッサ",
+"kind": "室内ドア ペットドア 旗丁番",
+"construction": "室内建具",
+"mounting": "",
+"from": {
+"library": "wood-sash-library",
+"commit": "a8b99da",
+"export": "export/sketchbrep/interior-rashissa.json",
+"catalog": "sources/lixil/interior/rashissa_readings.json"
+},
+"notes": [
+"開口の大きさは枠外寸法 W×H（床から、sill 0）。壁の下地の開口（柱・まぐさの内法）は枠の種類と納まりで決まる（カタログの納まり図）",
+"枠の種類（ケーシング付枠／ノンケーシング枠、枠見込み）は壁厚で選ぶ。まだ選んでいない（商品構成の頁）",
+"扉のデザイン・色は寸法に関係しないので持っていない"
+],
+"frames": {},
+"products": [
+{
+"id": "lixil-interior-rashissa-door-pet-hata-07720",
+"label": "ラシッサ ペットドア 07720",
+"product": "LIXIL ラシッサ 室内ドア ペットドア 07720",
+"use": "旗丁番",
+"nominal": "07720",
+"panels": null,
+"W": 778,
+"H": 2023,
+"w": 778,
+"h": 2023,
+"fitting": {
+"type": "swing_single"
+},
+"product_no": "ラシッサ ペットドア 07720",
+"schedule_kind": "扉",
+"spec": "",
+"category": "室内ドア",
+"hands": [
+"左吊元（L）",
+"右吊元（R）"
+],
+"effective_width": 651.5,
+"shown": true,
+"ventilation_missing": "室内建具"
+}
+],
+"fire_specs": [],
+"documents": []
+}

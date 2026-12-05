@@ -1,0 +1,119 @@
+{
+"schema": "sbr-sash/1",
+"family": "interior-rashissa-closet-swing-double-understair-standard",
+"interior": true,
+"hand_confirmed": true,
+"maker": "LIXIL",
+"series": "ラシッサ",
+"kind": "クローゼットドア 開き戸 両開き戸（階段下タイプ） 両開き戸 H09・H12",
+"construction": "室内建具",
+"mounting": "",
+"from": {
+"library": "wood-sash-library",
+"commit": "a8b99da",
+"export": "export/sketchbrep/interior-rashissa.json",
+"catalog": "sources/lixil/interior/rashissa_readings.json"
+},
+"notes": [
+"開口の大きさは枠外寸法 W×H（床から、sill 0）。壁の下地の開口（柱・まぐさの内法）は枠の種類と納まりで決まる（カタログの納まり図）",
+"枠の種類（ケーシング付枠／ノンケーシング枠、枠見込み）は壁厚で選ぶ。まだ選んでいない（商品構成の頁）",
+"扉のデザイン・色は寸法に関係しないので持っていない"
+],
+"frames": {},
+"products": [
+{
+"id": "lixil-interior-rashissa-closet-swing-double-understair-standard-0709",
+"label": "ラシッサ クローゼット 開き戸 両開き戸（階段下タイプ） 0709",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 開き戸 両開き戸（階段下タイプ） 0709",
+"use": "両開き戸 H09・H12",
+"nominal": "0709",
+"panels": null,
+"W": 734,
+"H": 878,
+"w": 734,
+"h": 878,
+"fitting": {
+"type": "swing_double"
+},
+"product_no": "ラシッサ クローゼット 開き戸 両開き戸（階段下タイプ） 0709",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 612,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-swing-double-understair-standard-0712",
+"label": "ラシッサ クローゼット 開き戸 両開き戸（階段下タイプ） 0712",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 開き戸 両開き戸（階段下タイプ） 0712",
+"use": "両開き戸 H09・H12",
+"nominal": "0712",
+"panels": null,
+"W": 734,
+"H": 1178,
+"w": 734,
+"h": 1178,
+"fitting": {
+"type": "swing_double"
+},
+"product_no": "ラシッサ クローゼット 開き戸 両開き戸（階段下タイプ） 0712",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 612,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-swing-double-understair-standard-08M09",
+"label": "ラシッサ クローゼット 開き戸 両開き戸（階段下タイプ） 08M09",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 開き戸 両開き戸（階段下タイプ） 08M09",
+"use": "両開き戸 H09・H12",
+"nominal": "08M09",
+"panels": null,
+"W": 824,
+"H": 878,
+"w": 824,
+"h": 878,
+"fitting": {
+"type": "swing_double"
+},
+"product_no": "ラシッサ クローゼット 開き戸 両開き戸（階段下タイプ） 08M09",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 702,
+"shown": true,
+"ventilation_missing": "室内建具"
+},
+{
+"id": "lixil-interior-rashissa-closet-swing-double-understair-standard-08M12",
+"label": "ラシッサ クローゼット 開き戸 両開き戸（階段下タイプ） 08M12",
+"product": "LIXIL ラシッサ クローゼットドア クローゼット 開き戸 両開き戸（階段下タイプ） 08M12",
+"use": "両開き戸 H09・H12",
+"nominal": "08M12",
+"panels": null,
+"W": 824,
+"H": 1178,
+"w": 824,
+"h": 1178,
+"fitting": {
+"type": "swing_double"
+},
+"product_no": "ラシッサ クローゼット 開き戸 両開き戸（階段下タイプ） 08M12",
+"schedule_kind": "収納扉",
+"spec": "",
+"category": "クローゼットドア",
+"hands": [],
+"effective_width": 702,
+"shown": true,
+"ventilation_missing": "室内建具"
+}
+],
+"fire_specs": [],
+"documents": []
+}

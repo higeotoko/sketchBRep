@@ -34,6 +34,8 @@ struct SashGlass {
   double glassCentreU = -1;  // 「ガラス中央部の熱貫流率（以下）」: the glass's, shown, never the opening's U
   double eta = -1, etaLattice = -1, etaGlass = -1;  // below 0: not in the sheet
   std::string document;                           // the RWG sheet as cited
+  // docs/lanes/sash.md (3): a 防火戸 door's design group (採光なし / 採光あり / 採風): the only certificate it goes with.
+  std::string fireGrade;
   std::string text() const;                       // 「網6.8+12+3 Low-E グリーン（アルゴン）」
 };
 
@@ -56,7 +58,13 @@ struct SashProduct {
   std::vector<std::string> notCertified;
   double ventilationM2 = -1, ventilationRatio = -1;  // below 0: not worked out (ventilationMissing says why)
   std::string ventilationBasis, ventilationNote, ventilationSource, ventilationMissing;
+  // docs/lanes/sash.md (3): 室内建具 (no glass rows: no U, η or 防火設備), its kind (室内ドア / 室内引戸 ...), the hands
+  // the maker sells it in (「左吊元（L）」「右吊元（R）」 ...) and its clear width (有効開口).
+  std::string category;
+  std::vector<std::string> hands;
+  double effectiveWidth = -1;
   bool fireRated() const { return !fire.empty(); }
+  bool interior() const { return frames.empty(); }
 };
 
 struct SashFamily {
@@ -66,6 +74,9 @@ struct SashFamily {
   std::vector<std::string> notes;
   std::map<std::string, std::vector<SashGlass>> frames;
   std::vector<SashProduct> products;
+  // docs/lanes/sash.md (3): the maker's L / R checked against SketchBRep's hinge / slide (from the catalog's own
+  // drawings): only then does a hand chosen with the product go on the opening.
+  bool handConfirmed = false;
 };
 
 // Every family, read from the catalog folder (in the order of their names): SBR_SASH_DIR, else the program's folder's
@@ -84,6 +95,8 @@ struct SashChoice {
   std::string accessory;  // the U column; empty: the first (付属部材無し)
   bool lattice = false;   // 格子入り: η × 0.9 where the sheet gives it
   std::string size = "inner";  // inner (w×h, the framing opening) / outer (W×H)
+  // docs/lanes/sash.md (3): "L" / "R", the maker's 左 / 右 (吊元・勝手) to order; empty: the opening's own way kept.
+  std::string hand;
 };
 
 // Why a glass row cannot go with a 防火設備's grade (empty: it can). The same rules as the library's
@@ -105,8 +118,15 @@ struct SashResolved {
 };
 SashResolved resolveSash(const SashChoice& choice);
 
-// Puts the product on the opening (one undo step). Fails with the refusal in words, nothing changed.
-Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, const SashChoice& choice);
+// Puts the product on the opening (one undo step). Fails with the refusal in words, nothing changed. `said`: what the
+// person should know about the way it opens (a hand changed, or kept because the maker's 左右 is not checked).
+Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, const SashChoice& choice,
+                 std::string* said = nullptr);
+// docs/lanes/sash.md (3): the maker's hand (L / R) as SketchBRep's fitting keys for a fitting type ({"hinge": "left"} for
+// a hinged leaf, {"slide": "right"} for a 片引き); empty when the type has no hand.
+std::string sashHandFitting(const std::string& fittingType, const std::string& hand);
+// The maker's hand (L / R) of an opening's fitting, empty when it has none.
+std::string sashHandOf(const std::string& fitting);
 // Takes the record of the product away (the values it gave stay, as typed values).
 Status clearSash(Modeler& modeler, const ObjectId& host, std::size_t index);
 
@@ -117,6 +137,9 @@ struct OpeningSash {
   SashChoice choice;
   std::string label, series, kind, productNo, glassText, certification, document, library;
   double u = -1, eta = -1, ventilationM2 = -1;
+  bool interior = false;      // 室内建具: no U, η or 防火設備
+  double effectiveWidth = -1;
+  std::string hand;           // the maker's L / R of the opening as it opens now (when the maker's 左右 is checked)
   bool stale = false;  // the catalog no longer has the product
 };
 std::vector<OpeningSash> openingSashes(const Document& document, const ObjectId& host);

@@ -220,3 +220,57 @@ TEST_F(Sash, UsualProductsAndPlacingWithAProduct) {
   // Without 'sash', width and height are still asked for.
   EXPECT_FALSE(call("place_openings", {{"host", wall}, {"at", {3000, 0, 1000}}}).value("ok", true));
 }
+
+// docs/lanes/sash.md (3): the entrance door (ジエスタ2防火戸: the design group names the certificate), the interior
+// fittings (ラシッサ: size and kind only, no U, η or 防火設備) and the maker's hand (L / R) as SketchBRep's hinge / slide
+// where it is checked, kept and said where it is not.
+TEST_F(Sash, EntranceDoorsInteriorFittingsAndHands) {
+  constexpr const char* kDoor = "lixil-giesta2-fire-k2-katabiraki-9242330";
+  constexpr const char* kInterior = "lixil-interior-rashissa-door-standard-hata-07720";
+  sbr::doc::SashChoice d;
+  d.product = kDoor;
+  d.glass = 0;
+  auto r = sbr::doc::resolveSash(d);
+  ASSERT_TRUE(r.refused.empty()) << r.refused;
+  EXPECT_EQ(r.fire->certification, "EB-1988-9");
+  EXPECT_DOUBLE_EQ(r.u, 1.79);
+  EXPECT_DOUBLE_EQ(r.width, 924);
+  d.glass = 1;
+  r = sbr::doc::resolveSash(d);
+  ASSERT_TRUE(r.refused.empty()) << r.refused;
+  EXPECT_EQ(r.fire->certification, "EB-1989-9");
+  EXPECT_DOUBLE_EQ(r.u, 2.23);
+  d.grade = "採光なし";  // the 採光あり design is not under the 採光なし certificate
+  EXPECT_FALSE(sbr::doc::resolveSash(d).refused.empty());
+  d.grade.clear();
+  d.hand = "L";  // the maker's 左右 not checked for this door
+  EXPECT_NE(sbr::doc::resolveSash(d).refused.find("確かめていない"), std::string::npos);
+
+  json placed = ok("place_openings", {{"host", wall}, {"at", {700, 0, 1165}}, {"face_normal", {0, -1, 0}}, {"sill", 0},
+                                      {"sash", {{"product", kDoor}, {"glass", 0}}}});
+  ASSERT_EQ(placed["sashes"]["openings"].size(), 1u);
+  EXPECT_EQ(placed["sashes"]["openings"][0]["certification"], "EB-1988-9");
+  EXPECT_NE(placed.value("hand_note", std::string()).find("確かめていない"), std::string::npos) << placed.dump();
+  EXPECT_NEAR(modeler.openings(wall)->back().width, 924, 0.5);
+
+  // ラシッサ 077: the size and kind, no performance; L is the hinge on the left seen from the side it opens to.
+  placed = ok("place_openings", {{"host", wall}, {"at", {3300, 0, 1100}}, {"face_normal", {0, -1, 0}}, {"sill", 0},
+                                 {"sash", {{"product", kInterior}, {"hand", "L"}}}});
+  const json last = placed["sashes"]["openings"].back();
+  EXPECT_EQ(last["product"], kInterior);
+  EXPECT_TRUE(last.value("interior", false));
+  EXPECT_EQ(last["hand"], "L");
+  EXPECT_TRUE(last["U"].is_null() || last["U"].get<double>() < 0);
+  const std::size_t index = last["index"].get<std::size_t>();
+  const auto fitting = [&] {
+    return json::parse(modeler.document().find(wall)->attributes.at("opening_fittings"))
+        .at(modeler.openings(wall)->back().id);
+  };
+  EXPECT_EQ(fitting().value("hinge", std::string()), "left");
+  // R: the hinge goes right, said.
+  json r2 = ok("set_opening_sash", {{"host", wall}, {"index", index}, {"product", kInterior}, {"hand", "R"}});
+  EXPECT_EQ(fitting().value("hinge", std::string()), "right");
+  EXPECT_NE(r2.value("hand_note", std::string()).find("変えました"), std::string::npos) << r2.dump();
+  EXPECT_EQ(sbr::doc::sashHandFitting("sliding_single", "L"), R"({"slide":"right"})");
+  EXPECT_EQ(sbr::doc::sashHandOf(R"({"type":"sliding_single","slide":"left"})"), "R");
+}

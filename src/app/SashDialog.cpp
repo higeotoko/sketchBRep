@@ -121,8 +121,9 @@ void MainWindow::fillSashMenu(QMenu* menu) {
       if (!c) continue;
       const doc::SashResolved r = doc::resolveSash(*c);
       if (!r.refused.empty() || (r.fire != nullptr) != fire) continue;
-      QAction* a = menu->addAction(tr("%1　幅 %2 × 高さ %3・腰 %4・U %5")
-                                       .arg(f.label, mm(r.width), mm(r.height), mm(f.sill), num(r.u)));
+      QAction* a = menu->addAction(tr("%1　幅 %2 × 高さ %3・腰 %4・%5")
+                                       .arg(f.label, mm(r.width), mm(r.height), mm(f.sill),
+                                            r.glass ? tr("U %1").arg(num(r.u)) : tr("室内建具")));
       a->setCheckable(true);
       a->setChecked(f.choice == now);
       a->setToolTip(q(r.product->label));
@@ -221,6 +222,7 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
   auto* accessory = combo("sashAccessory");
   auto* lattice = new QCheckBox(tr("格子入り（η を格子入りの値に）"), &dialog);
   lattice->setObjectName(QStringLiteral("sashLattice"));
+  auto* hand = combo("sashHand");  // docs/lanes/sash.md (3)
   auto* basis = combo("sashSizeBasis");
   basis->addItem(tr("内法基準寸法 w×h（軸組の開口。ふつうはこれ）"), QStringLiteral("inner"));
   basis->addItem(tr("枠外形 W×H"), QStringLiteral("outer"));
@@ -233,6 +235,7 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
   form->addRow(tr("6 ガラス"), glass);
   form->addRow(tr("7 付属部材（U の列）"), accessory);
   form->addRow(QString(), lattice);
+  form->addRow(tr("勝手"), hand);
   form->addRow(tr("開口の大きさ"), basis);
   QLineEdit* sill = nullptr;
   if (placing) {
@@ -282,19 +285,43 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
     c.accessory = accessory->currentData().toString().toStdString();
     c.lattice = lattice->isEnabled() && lattice->isChecked();
     c.size = basis->currentData().toString().toStdString();
+    c.hand = hand->currentData().toString().toStdString();
     return c;
   };
 
+  const auto c_hand = [&] { return hand->currentData().toString(); };
   // What will go in, in words, with where each value comes from.
   const auto showResult = [&] {
     const doc::SashResolved r = doc::resolveSash(choice());
-    if (!r.refused.empty() || !r.glass) {
+    if (!r.refused.empty() || (!r.glass && !(r.product && r.product->interior()))) {
       result->setText(tr("<b style='color:#b00'>入れられません：</b>%1").arg(q(r.refused).toHtmlEscaped()));
       apply->setEnabled(false);
       return;
     }
     const auto* p = r.product;
     QStringList lines;
+    const auto handLines = [&] {
+      if (!c_hand().isEmpty())
+        lines << tr("勝手：%1（メーカーの %2 を、開く側から見た左右として開口に入れます）")
+                     .arg(hand->currentText(), c_hand() == QStringLiteral("L") ? tr("左") : tr("右"));
+      else if (!p->hands.empty() && !r.family->handConfirmed)
+        lines << tr("勝手：開口のまま（この製品の勝手の左右がどちらから見た左右か資料で確かめていないので、注文の時に確かめる）");
+    };
+    if (!r.glass) {  // 室内建具
+      lines << tr("<b>%1</b>（%2・%3）").arg(q(p->label).toHtmlEscaped(), q(r.family->series), q(p->category));
+      lines << tr("開口の大きさ：幅 %1 × 高さ %2 mm（枠外寸法、床から）").arg(mm(r.width), mm(r.height));
+      lines << tr("建具：型「%1」・品番 %2").arg(q(p->label).toHtmlEscaped(), q(p->productNo).toHtmlEscaped());
+      if (p->effectiveWidth >= 0) lines << tr("有効開口（幅）：%1 mm").arg(QString::number(p->effectiveWidth));
+      lines << tr("<b>室内建具：U・η・防火設備は無い</b>（外皮の入力表・延焼の照合には入りません。開口に防火設備の記録があれば外します）");
+      handLines();
+      result->setText(lines.join(QStringLiteral("<br>")));
+      apply->setEnabled(true);
+      const std::string chosen = doc::sashChoiceJson(choice());
+      const auto list = favourites();
+      const QSignalBlocker block(favourite);
+      favourite->setChecked(std::any_of(list.begin(), list.end(), [&](const auto& f) { return f.choice == chosen; }));
+      return;
+    }
     lines << tr("<b>%1</b>（%2 %3・%4）").arg(q(p->label).toHtmlEscaped(), q(r.family->series), q(r.family->construction),
                                              q(r.family->mounting).toHtmlEscaped());
     lines << tr("開口の大きさ：幅 %1 × 高さ %2 mm（%3。枠外形 %4×%5、内法基準寸法 %6×%7）")
@@ -309,6 +336,7 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
             << tr("　%1").arg(q(p->ventilationNote).toHtmlEscaped());
     else
       lines << tr("換気に有効な面積：出せない（%1）。今の値のままにします").arg(q(p->ventilationMissing).toHtmlEscaped());
+    handLines();
     if (r.fire)
       lines << tr("防火設備：%1・認定 %2").arg(q(r.fire->spec).toHtmlEscaped(), q(r.fire->certification))
             << tr("　出典：%1").arg(q(r.fire->source).toHtmlEscaped());
@@ -368,7 +396,24 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
     pick(frame, current ? QVariant(q(current->frame)) : QVariant());
     fillGlass();
   };
+  const auto fillHands = [&] {
+    hand->clear();
+    hand->addItem(tr("開口のまま"), QString());
+    const auto* p = productOf();
+    const doc::SashFamily* f = familyOf();
+    if (p && f && f->handConfirmed)
+      for (const auto& h : p->hands) {
+        const QString label = q(h);
+        hand->addItem(label, label.contains(QStringLiteral("（L）")) ? QStringLiteral("L") : QStringLiteral("R"));
+      }
+    hand->setEnabled(hand->count() > 1);
+    hand->setToolTip(p && f && !f->handConfirmed && !p->hands.empty()
+                         ? tr("この製品の勝手の左右がどちらから見た左右か資料で確かめていないので、開口のままにします")
+                         : tr("メーカーの左右（吊元・勝手）。開く側から見た左右として開口に入れます"));
+    pick(hand, current ? QVariant(q(current->hand)) : QVariant(QString()));
+  };
   const auto fillGrades = [&] {
+    fillHands();
     grade->clear();
     const auto* p = productOf();
     const bool fire = p && p->fireRated();
@@ -432,7 +477,9 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
       fire = fire || p.fireRated();
     }
     if (shown == 0 || series->findData(q(f.series)) >= 0) continue;
-    series->addItem(fire ? tr("%1（防火設備）").arg(q(f.series)) : q(f.series), q(f.series));
+    const bool interiorSeries = !f.products.empty() && f.products.front().interior();
+    series->addItem(fire ? tr("%1（防火設備）").arg(q(f.series)) : interiorSeries ? tr("%1（室内建具）").arg(q(f.series)) : q(f.series),
+                    q(f.series));
   }
   const doc::SashFamily* currentFamily = nullptr;
   if (current && doc::sashProduct(current->product, &currentFamily)) pick(series, q(currentFamily->series));
@@ -457,6 +504,7 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
   connect(accessory, &QComboBox::currentIndexChanged, &dialog, [&] { if (!filling) showResult(); });
   connect(lattice, &QCheckBox::toggled, &dialog, [&] { if (!filling) showResult(); });
   connect(basis, &QComboBox::currentIndexChanged, &dialog, [&] { if (!filling) showResult(); });
+  connect(hand, &QComboBox::currentIndexChanged, &dialog, [&] { if (!filling) showResult(); });
   filling = true;
   fillKinds();
   filling = false;
@@ -493,8 +541,10 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
       return;
     }
     keepFavourite(openingSill);
-    if (report(doc::applySash(modeler_, host, static_cast<std::size_t>(index), choice()))) {
-      setStatus(tr("開口 %1 に %2 を入れました（Ctrl+Z で戻せます）").arg(index).arg(size->currentText().left(size->currentText().indexOf(QStringLiteral("　")))));
+    std::string said;
+    if (report(doc::applySash(modeler_, host, static_cast<std::size_t>(index), choice(), &said))) {
+      setStatus(tr("開口 %1 に %2 を入れました（Ctrl+Z で戻せます）").arg(index).arg(size->currentText().left(size->currentText().indexOf(QStringLiteral("　")))) +
+                (said.empty() ? QString() : QStringLiteral("。") + q(said)));
       refreshPanels();
       dialog.accept();
     }

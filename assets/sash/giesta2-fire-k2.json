@@ -1,0 +1,115 @@
+{
+"schema": "sbr-sash/1",
+"family": "giesta2-fire-k2",
+"maker": "LIXIL",
+"series": "ジエスタ2防火戸",
+"kind": "玄関ドア 片開き（k2仕様）",
+"construction": "戸建住宅用",
+"mounting": "アングル付",
+"from": {
+"library": "wood-sash-library",
+"commit": "a8b99da",
+"export": "export/sketchbrep/giesta2-fire-k2.json",
+"catalog": "sources/lixil/entrance/giesta2_readings.json"
+},
+"notes": [
+"勝手（右勝手・左勝手）がどちらから見た左右かを、メーカーの資料でまだ確かめていない。吊元・開く向きは開口のまま使う",
+"壁の開口は枠外形 W×H（姿図の寸法）。下地の開口（柱・まぐさの内法）は納まり図でまだ決めていない",
+"換気に有効な面積は、有効開口の図（H200G15001）をまだ読んでいないので出さない",
+"特注寸法（デザインによって W≦973・H≦2330）と、親子・袖付・両開きはまだ"
+],
+"frames": {
+"k2仕様": [
+{
+"glass": "採光なし",
+"gas": "",
+"low_e": "",
+"type": "採光なし",
+"use": "玄関ドア",
+"spec": "",
+"U": 1.79,
+"U_by_accessory": {
+"付属部材無し": 1.79,
+"風除室あり": 1.52
+},
+"eta": 0.06,
+"eta_lattice": null,
+"eta_glass": null,
+"doc": 0,
+"fire_grade": "採光なし"
+},
+{
+"glass": "採光あり",
+"gas": "",
+"low_e": "",
+"type": "採光あり",
+"use": "玄関ドア",
+"spec": "",
+"U": 2.23,
+"U_by_accessory": {
+"付属部材無し": 2.23,
+"風除室あり": 1.83
+},
+"eta": 0.08,
+"eta_lattice": null,
+"eta_glass": null,
+"doc": 1,
+"fire_grade": "採光あり"
+}
+]
+},
+"products": [
+{
+"id": "lixil-giesta2-fire-k2-katabiraki-9242330",
+"label": "ジエスタ2防火戸 k2仕様 片開き 924×2330",
+"product": "LIXIL ジエスタ2防火戸 k2仕様 片開き",
+"use": "玄関ドア",
+"nominal": "924×2330",
+"panels": 1,
+"W": 924,
+"H": 2330,
+"w": 924,
+"h": 2330,
+"fitting": {
+"type": "swing_single",
+"swing": "out"
+},
+"product_no": "ジエスタ2防火戸 k2仕様",
+"schedule_kind": "扉",
+"spec": "ジエスタ2防火戸 k2仕様（枠：金属製熱遮断構造、戸：金属製断熱フラッシュ構造）",
+"shown": true,
+"fire": {
+"採光なし": 0,
+"採光あり": 1
+},
+"not_certified": [],
+"ventilation_missing": "有効開口の図をまだ読んでいない"
+}
+],
+"fire_specs": [
+{
+"spec": "アルミ製玄関ドア（LIXIL ジエスタ2防火戸 k2仕様、採光なし：ガラス無し）",
+"certification": "EB-1988-9",
+"source": 2,
+"glass": {},
+"name": "防火設備（20 分間の遮炎性能）"
+},
+{
+"spec": "アルミ製玄関ドア（LIXIL ジエスタ2防火戸 k2仕様、採光あり：室外 5mm透明低放射・中空層 12mmG・室内 6.8mm網入型板）",
+"certification": "EB-1989-9",
+"source": 3,
+"glass": {
+"室外": "5mm透明低放射",
+"中空層": "12mmG",
+"室内": "6.8mm網入型板"
+},
+"name": "防火設備（20 分間の遮炎性能）"
+}
+],
+"documents": [
+"LIXIL 自己適合宣言書 LXEC-1607 附属書 DWG002（ジエスタ2防火戸 k2・k4仕様）更新 2024年1月31日 p.1（ジエスタ2防火戸 k2仕様 片開き 採光なし）",
+"LIXIL 自己適合宣言書 LXEC-1607 附属書 DWG002（ジエスタ2防火戸 k2・k4仕様）更新 2024年1月31日 p.1（ジエスタ2防火戸 k2仕様 片開き 採光あり）",
+"LIXIL「国土交通大臣認定 防火設備 個別認定番号一覧」ドア（certification_list_door.pdf）更新日 2026年5月21日 p.2・3（C11・C91・M17・M93・M94・D11・D12・D91・M18・M16・M92・S13・S14 型）",
+"LIXIL「国土交通大臣認定 防火設備 個別認定番号一覧」ドア（certification_list_door.pdf）更新日 2026年5月21日 p.2・3（C12・C13・C72・C73・C92・C93・M11・P11・D32〜・G11〜・M21〜・P13〜・D41〜・M12〜・P14・S11・S12・S19・S20 型など）"
+]
+}

@@ -8,7 +8,7 @@
 "mounting": "アングル付",
 "from": {
 "library": "wood-sash-library",
-"commit": "7e35cce",
+"commit": "a8b99da",
 "export": "export/sketchbrep/ew-double-vertical-casement-zairai.json",
 "catalog": "catalog/lixil/ew-double-vertical-casement-zairai.json"
 },
