@@ -480,3 +480,131 @@ TEST_F(ModelerC2, ABeamFromWallToWallFollowsTheWalls) {
   ok("move", {{"ids", {south}}, {"vector", {0, 300, 0}}, {"keep_joins", false}});
   EXPECT_NEAR(box(onLines).y0, -500, 1e-6);
 }
+
+// === stage 3: C1-1 (what docs/lanes/roof.md left) ====================================================
+
+namespace {
+struct ModelerC3 : ModelerC {
+  // A ground floor 12000 x 8000 (walls to 3000) with an upper storey over its west 8000 (walls 3000..6000).
+  json upper;
+  void storeys() {
+    walls({{0, 0}, {12000, 0}, {12000, 8000}, {0, 8000}, {0, 0}});
+    upper = ok("create_wall", {{"points", {{0, 0}, {8000, 0}, {8000, 8000}, {0, 8000}, {0, 0}}}, {"thickness", 200}, {"height", 3000}, {"base", 3000}})["ids"];
+  }
+  json roofArgs(bool cut) {
+    return {{"outline", {{0, 0}, {12000, 0}, {12000, 8000}, {0, 8000}}}, {"kind", "hip"}, {"height", 3000}, {"cut_by_upper_storey", cut}};
+  }
+  double x0(const json& info) {
+    double least = 1e300;
+    for (const json& p : info["outline"]) least = std::min(least, p[0].get<double>());
+    return least;
+  }
+};
+}  // namespace
+
+TEST_F(ModelerC3, ARoofDrawnOverTheWholeFloorIsCutByTheUpperStoreyAtOnce) {
+  storeys();
+  const auto steps = modeler.history().undoCount();
+  const json made = ok("create_roof", roofArgs(true));
+  EXPECT_EQ(modeler.history().undoCount(), steps + 1);  // drawn and cut: one step
+  EXPECT_EQ(made["cut"], 1);
+  const std::string roof = made["id"];
+  // What is left: east of the upper storey's wall line, that side against the wall.
+  EXPECT_NEAR(x0(made), 8000, 1e-3);
+  EXPECT_EQ(made["wall_sides"].size(), 1u);
+  // The same roof as one drawn there by hand and cut by the button.
+  ASSERT_TRUE(modeler.undo());
+  EXPECT_EQ(modeler.document().find(roof), nullptr);
+  const json plain = ok("create_roof", roofArgs(false));
+  EXPECT_FALSE(plain.contains("cut"));
+  EXPECT_NEAR(x0(plain), 0, 1e-3);
+  const json byHand = ok("cut_roof_by_upper_storey", {{"id", plain["id"]}})["roofs"][0];
+  EXPECT_NEAR(byHand["plan_area"].get<double>(), made["plan_area"].get<double>(), 1e-6);
+  EXPECT_NEAR(byHand["slope_area"].get<double>(), made["slope_area"].get<double>(), 1e-6);
+  // With no storey standing higher, the roof is as drawn (nothing refused).
+  sbr::doc::Modeler other;
+  CommandApi api2{other};
+  const json alone = json::parse(api2.execute(json{{"command", "create_roof"}, {"args", roofArgs(true)}}.dump()));
+  ASSERT_TRUE(alone.value("ok", false)) << alone.dump();
+  EXPECT_EQ(alone["result"]["cut"], 0);
+}
+
+TEST_F(ModelerC3, ACutRoofIsCutAgainWhenTheUpperStoreysWallMoves) {
+  storeys();
+  const std::string roof = ok("create_roof", roofArgs(true))["id"];
+  const double whole = [&] {
+    sbr::doc::Modeler other;
+    CommandApi api2{other};
+    return json::parse(api2.execute(json{{"command", "create_roof"}, {"args", roofArgs(false)}}.dump()))["result"]["plan_area"].get<double>();
+  }();
+  auto info = [&] { return ok("roof_info", {{"id", roof}}); };
+  const double before = info()["plan_area"].get<double>();
+  // The upper storey's east wall 1000 further east: the roof ends at it where it stands now. One undo step.
+  const auto steps = modeler.history().undoCount();
+  json moved = ok("move", {{"ids", {upper[1]}}, {"vector", {1000, 0, 0}}});
+  EXPECT_EQ(modeler.history().undoCount(), steps + 1);
+  // (Here the roof's corners stand in the moved wall and went with it already, docs/169:
+  // 'joined_walls.roofs'; where they do not, the cut is made again: 'roofs_cut_again', below.)
+  EXPECT_TRUE(moved.contains("roofs_cut_again") || moved["joined_walls"]["roofs"] == 1) << moved.dump();
+  EXPECT_NEAR(x0(info()), 9000, 1e-3);
+  EXPECT_LT(info()["plan_area"].get<double>(), before - 1.0);
+  ASSERT_TRUE(modeler.undo());
+  EXPECT_NEAR(x0(info()), 8000, 1e-3);
+  EXPECT_NEAR(info()["plan_area"].get<double>(), before, 1e-6);
+  // Back the other way, 2000 west: more roof.
+  moved = ok("move", {{"ids", {upper[1]}}, {"vector", {-2000, 0, 0}}});
+  EXPECT_NEAR(x0(info()), 6000, 1e-3);
+  // A pitch typed since holds when it is cut again.
+  ok("change_roof", {{"id", roof}, {"pitch", 5}});
+  ok("move", {{"ids", {upper[1]}}, {"vector", {500, 0, 0}}});
+  EXPECT_NEAR(x0(info()), 6500, 1e-3);
+  EXPECT_NEAR(info()["pitch"].get<double>(), 5, 1e-9);
+  // The upper storey erased: the roof whole again, as it was drawn; and undone, cut again.
+  const json erased = ok("delete", {{"ids", upper}});
+  EXPECT_TRUE(erased.contains("roofs_cut_again")) << erased.dump();
+  EXPECT_NEAR(x0(info()), 0, 1e-3);
+  EXPECT_EQ(info()["wall_sides"].size(), 0u);
+  ASSERT_TRUE(modeler.undo());
+  EXPECT_NEAR(x0(info()), 6500, 1e-3);
+  // The upper storey's wall is thicker than the roof's corner reaches: moved from inside the
+  // storey (a wall drawn anew 1500 further east, the old one erased), the cut is made again.
+  ok("delete", {{"ids", {upper[1]}}});
+  const json redrawn = ok("create_wall", {{"points", {{8000, 0}, {8000, 8000}}}, {"thickness", 200}, {"height", 3000}, {"base", 3000}});
+  ok("change_member", {{"id", upper[0]}, {"length", 8000 + 100}});
+  ok("change_member", {{"id", upper[2]}, {"length", 8000 + 100}, {"fixed_end", "end"}});
+  EXPECT_NEAR(x0(info()), 8000, 1e-3);
+  (void)redrawn;
+  // Its outline changed by hand: it is the roof as given from then on.
+  ok("change_roof", {{"id", roof}, {"outline", {{7000, 0}, {12000, 0}, {12000, 8000}, {7000, 8000}}}, {"wall_sides", {3}}});
+  moved = ok("move", {{"ids", redrawn["ids"]}, {"vector", {300, 0, 0}}});
+  EXPECT_FALSE(moved.contains("roofs_cut_again"));
+  EXPECT_NEAR(x0(info()), 7000, 1e-3);
+  (void)whole;
+}
+
+TEST_F(ModelerC3, TheRoofsSheetMetalIsInTheLayerQuantities) {
+  storeys();
+  const std::string roof = ok("create_roof", roofArgs(true))["id"];
+  EXPECT_FALSE(ok("layer_quantities")["sheet_metal"].is_array());
+  const json flashed = ok("flash_roof", {{"id", roof}});
+  const json q = ok("layer_quantities", {{"include_csv", true}});
+  ASSERT_TRUE(q["sheet_metal"].is_array()) << q.dump();
+  ASSERT_EQ(q["sheet_metal"].size(), 1u);
+  EXPECT_EQ(q["sheet_metal"][0]["name"], "雨押さえ");
+  EXPECT_EQ(q["sheet_metal"][0]["roofs"], 1);
+  // As long as the flashing itself says (along the wall, up and down the hips' slopes).
+  EXPECT_NEAR(q["sheet_metal"][0]["length_m"].get<double>(), ok("roof_info", {{"id", roof}})["flashing"]["length"].get<double>(), 1e-6);
+  EXPECT_GT(q["sheet_metal"][0]["length_m"].get<double>(), 8.0);
+  EXPECT_NE(q["csv"].get<std::string>().find("雨押さえ"), std::string::npos);
+  EXPECT_NE(q["csv"].get<std::string>().find("屋根板金"), std::string::npos);
+  // The upper storey's east wall erased (the roof whole again: no side against a wall, no
+  // flashing) and drawn anew: the roof is cut again and has its flashing again.
+  ok("delete", {{"ids", {upper[1]}}});
+  EXPECT_FALSE(ok("roof_info", {{"id", roof}}).contains("flashing"));
+  EXPECT_FALSE(ok("layer_quantities").contains("sheet_metal"));
+  ok("create_wall", {{"points", {{8000, 0}, {8000, 8000}}}, {"thickness", 200}, {"height", 3000}, {"base", 3000}});
+  const json again = ok("roof_info", {{"id", roof}});
+  ASSERT_TRUE(again.contains("flashing")) << again.dump();
+  EXPECT_NEAR(again["flashing"]["length"].get<double>(), flashed["length"].get<double>(), 1e-6);
+  EXPECT_NEAR(again["flashing"]["rise"].get<double>(), 120, 1e-9);
+}

@@ -439,6 +439,8 @@ class RoofTool : public PlanPolylineTool {
     double pitch = 4.0;          // rise per 10
     double eave = 600.0, gableEave = 300.0, thickness = 100.0;
     std::string typeName;  // a registered roof type (docs/150): each roof drawn gets it
+    // Lane modeler-c (C1-1): drawn over a storey that stands higher, the roof is cut by it at once.
+    bool cutByUpperStorey = true;
   };
   using PlanPolylineTool::PlanPolylineTool;
   QString name() const override;
@@ -458,6 +460,7 @@ class RoofTool : public PlanPolylineTool {
  private:
   geom::RoofSpec spec(const std::vector<gp_Pnt>& points) const;
   Settings settings_;
+  std::size_t cut_ = 0;  // how many roofs the last one became when it was cut (0: not cut)
 };
 
 // Stairs (docs/90 G-09, docs/103): click the walking line in plan (the middle of the width),

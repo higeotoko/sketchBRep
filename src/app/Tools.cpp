@@ -2504,7 +2504,14 @@ QString RoofTool::startText() const {
   return QObject::tr("屋根が載る壁の外周を、軒の高さの平面で順にクリック（最初の点で閉じる。斜めの辺がある時は、寄棟で、へこんだ角の無い形だけ）: %1").arg(settingsText());
 }
 
-QString RoofTool::finishedText(std::size_t) const { return QObject::tr("屋根を作成しました（Ctrl+Z で戻せます。勾配などはプロパティで直せます）"); }
+QString RoofTool::finishedText(std::size_t) const {
+  if (cut_ == 0) return QObject::tr("屋根を作成しました（Ctrl+Z で戻せます。勾配などはプロパティで直せます）");
+  // Lane modeler-c: cut by the upper storey at once.
+  const QString parts = cut_ > 1 ? QObject::tr("%1 つの屋根に分かれました。").arg(cut_) : QString();
+  return QObject::tr("屋根を作成し、上の階の形で切りました（切った所は「壁に付く辺」。上の階の壁を動かすと切り直します）。%1"
+                     "切りたくない時は Ctrl+Z で戻し、ツールバーの「屋根の設定」で「上の階の形で切る」を外します")
+      .arg(parts);
+}
 
 namespace {
 // docs/256 (owner 2026-11-22 "直して"): an outline drawn on the screen, its sides within half a
@@ -2556,7 +2563,10 @@ geom::RoofSpec RoofTool::spec(const std::vector<gp_Pnt>& points) const {
 }
 
 Result<std::size_t> RoofTool::commit(const std::vector<gp_Pnt>& points, bool) {
-  return madeAndNamed(host_.modeler(), settings_.typeName, [&] { return host_.modeler().createRoof(spec(points)); });
+  cut_ = 0;
+  return madeAndNamed(host_.modeler(), settings_.typeName, [&] {
+    return settings_.cutByUpperStorey ? host_.modeler().createRoofCutByUpperStorey(spec(points), &cut_) : host_.modeler().createRoof(spec(points));
+  });
 }
 
 TopoDS_Shape RoofTool::previewShape(const std::vector<gp_Pnt>& pts) const {

@@ -18,6 +18,7 @@
 #include "Viewport.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/geom/Measure.h"
+#include "sbr/geom/Roof.h"
 using namespace sbr;
 using namespace sbr::app;
 
@@ -418,6 +419,54 @@ class WallCornersGui : public QObject {
     QVERIFY(geom::exactBounds(r.vp->previewShape()).CornerMax().Y() < 1000);
     QTest::keyClick(r.vp, Qt::Key_Escape);
     joins->setChecked(true);
+  }
+
+  // Lane modeler-c (C1-1): a roof cut by the upper storey is cut again when that storey's wall
+  // is moved, and the status bar says so (with the way back); the roof tool cuts as it draws
+  // unless its setting is taken off.
+  void aCutRoofFollowsTheUpperStoreysWall() {
+    Room r;
+    QVERIFY(r.setUp());
+    auto& m = r.window.modeler();
+    QVERIFY(RoofTool::Settings().cutByUpperStorey);
+    m.setMitreNewWalls(false);
+    const auto upper = m.createWalls({gp_Pnt(0, 0, 3000), gp_Pnt(4000, 0, 3000), gp_Pnt(4000, 4000, 3000), gp_Pnt(0, 4000, 3000), gp_Pnt(0, 0, 3000)}, 200, 3000, 0);
+    QVERIFY(upper && upper->size() == 4);
+    geom::RoofSpec spec;
+    spec.kind = "hip";
+    spec.outline = {gp_Pnt(0, 0, 0), gp_Pnt(6000, 0, 0), gp_Pnt(6000, 4000, 0), gp_Pnt(0, 4000, 0)};
+    spec.height = 3000;
+    std::size_t cut = 0;
+    const auto roof = m.createRoofCutByUpperStorey(spec, &cut);
+    QVERIFY2(roof, roof ? "" : roof.error().c_str());
+    QCOMPARE(cut, std::size_t(1));
+    auto west = [&] {
+      double least = 1e300;
+      const auto info = m.roofInfo(*roof);
+      if (!info) return least;
+      for (const gp_Pnt& p : info->spec.outline) least = std::min(least, p.X());
+      return least;
+    };
+    QVERIFY2(std::abs(west() - 4000) < 1e-3, qPrintable(QString::number(west())));
+    QTest::qWait(100);
+    const auto steps = m.history().undoCount();
+    // The storey's east wall 500 further east: the roof ends at it where it is now.
+    QVERIFY(m.move({upper->at(1)}, gp_Vec(500, 0, 0)).ok());
+    QTest::qWait(150);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY2(std::abs(west() - 4500) < 1e-3, qPrintable(QString::number(west())));
+    QVERIFY(m.undo());
+    QVERIFY(std::abs(west() - 4000) < 1e-3);
+    // The upper storey erased: the roof whole again as it was drawn, and the status bar says so.
+    QVERIFY(m.remove(*upper).ok());
+    QTest::qWait(150);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY2(std::abs(west()) < 1e-3, qPrintable(QString::number(west())));
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("上の階の形で切り直しました")), qPrintable(r.window.statusText()));
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("Ctrl+Z")), qPrintable(r.window.statusText()));
+    QVERIFY(m.undo());
+    QVERIFY(std::abs(west() - 4000) < 1e-3);
+    m.setMitreNewWalls(true);
   }
 };
 

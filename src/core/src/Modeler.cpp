@@ -329,6 +329,7 @@ Modeler::Modeler() : history_(document_) {
   history_.setOnRecorded([this](const Command& step) {
     noteEditedWalls(step);
     followCeilings(step);
+    followRoofCuts(step);
   });
 }
 
@@ -10848,6 +10849,12 @@ bool fitWallToRoof(const Document& document, Object& o, const RoofCut& cut, cons
 // roof its sizes make without what is hidden under those roofs (geom::joinRoofSolids); its sizes
 // stay as they are, so it is still a roof (changed, moved, read as before).
 constexpr const char* kRoofJoins = "roof_joins";
+// Lane modeler-c (C1-1): on a roof cut by the upper storey (and still one roof): its sizes with
+// the outline it was drawn with, in its own coordinates. Cut again from it when walls change.
+constexpr const char* kRoofCutFrom = "roof_cut_from";
+// ...and the sizes of the flashing it had when it was made whole again (no side against a wall
+// left, so the flashing went): put back when it is cut again.
+constexpr const char* kRoofCutFlashing = "roof_cut_flashing";
 
 std::set<ObjectId> roofJoinIds(const Object& o) {
   std::set<ObjectId> out;
@@ -11202,6 +11209,29 @@ Status Modeler::changeRoof(const ObjectId& id, const geom::RoofSpec& spec) {
   object.attributes["roof_spec"] = roofSpecText(local);
   object.faceMaterials.clear();
   object.hiddenEdges.clear();
+  // Lane modeler-c: a roof cut by the upper storey remembers the outline it was drawn with.
+  // Changed by hand: its other sizes go into that too (a pitch typed later holds when it is cut
+  // again); with another outline or other sides of their own it is the roof as given from now on.
+  if (!followingRoofCuts_ && object.attributes.count(kRoofCutFrom)) {
+    auto drawn = roofSpecFrom(object.attributes.at(kRoofCutFrom));
+    const geom::RoofSpec& was = stored->first;
+    bool same = drawn && was.outline.size() == local.outline.size() && was.wallSides == local.wallSides && was.gableSides == local.gableSides &&
+                was.sidePitch == local.sidePitch && was.sideEave == local.sideEave && was.holes.size() == local.holes.size();
+    for (std::size_t i = 0; same && i < local.outline.size(); ++i)
+      same = std::hypot(was.outline[i].X() - local.outline[i].X(), was.outline[i].Y() - local.outline[i].Y()) < 1e-6;
+    if (same) {
+      drawn->kind = local.kind;
+      drawn->pitch = local.pitch;
+      drawn->eave = local.eave;
+      drawn->gableEave = local.gableEave;
+      drawn->thickness = local.thickness;
+      drawn->ridge = local.ridge;
+      if (drawn->kind != "shed") drawn->height = local.height;  // (a shed's bearing height is that of its low side as cut)
+      object.attributes[kRoofCutFrom] = roofSpecText(*drawn);
+    } else {
+      object.attributes.erase(kRoofCutFrom);
+    }
+  }
   // A bearing height typed in: the roof follows the level at that height, or none.
   if (std::abs(spec.height - roofInFrame(stored->first, stored->second).height) > 1e-6) {
     if (const FloorLevel* level = levelAtHeight(document_.settings().levels, spec.height)) object.attributes[kTopLevel] = level->id;
@@ -11925,6 +11955,13 @@ Result<std::vector<ObjectId>> Modeler::cutRoofByUpperStorey(const ObjectId& id) 
     }
     object.recipe.base = ImportedShape{roof->solid, "roof"};
     object.attributes["roof_spec"] = roofSpecText(local);
+    // Lane modeler-c: one roof still: it remembers the outline it was drawn with, and is cut
+    // again from it when the walls change (followRoofCuts). In parts, each is a roof as it is.
+    if (cut->pieces.size() == 1) {
+      if (!object.attributes.count(kRoofCutFrom)) object.attributes[kRoofCutFrom] = roofSpecText(stored->first);
+    } else {
+      object.attributes.erase(kRoofCutFrom);
+    }
     object.faceMaterials.clear();
     object.hiddenEdges.clear();
     // A shed roof whose low side was cut away bears higher now: it follows the level there, or none.
@@ -11941,6 +11978,92 @@ Result<std::vector<ObjectId>> Modeler::cutRoofByUpperStorey(const ObjectId& id) 
   refitWallsToRoofs(document_, changes, document_.regenContext());
   history_.execute(changes.build("Cut Roof By Upper Storey"));
   return ids;
+}
+
+Result<ObjectId> Modeler::createRoofCutByUpperStorey(const geom::RoofSpec& spec, std::size_t* cut) {
+  if (cut) *cut = 0;
+  history_.beginGroup("Roof");
+  const auto id = createRoof(spec);
+  if (!id) {
+    history_.abortGroup();
+    return id;
+  }
+  // (Nothing standing higher inside it, or no way to cut it: the roof as drawn.)
+  if (const auto pieces = cutRoofByUpperStorey(*id); pieces && cut) *cut = pieces->size();
+  history_.endGroup();
+  return id;
+}
+
+// Lane modeler-c (C1-1, "the roof looked at again when walls are moved"): after a step that
+// changed walls, each roof cut by the upper storey is cut again from the outline it was drawn
+// with, by the storey as it stands now, in the same undo step: the storey's wall moved, the cut
+// goes with it; the storey gone, the roof is whole again; back, cut again.
+void Modeler::followRoofCuts(const Command& step) {
+  if (followingRoofCuts_) return;
+  bool walls = false;
+  for (const ObjectDelta& d : step.deltas) {
+    for (const auto* o : {d.before ? &*d.before : nullptr, d.after ? &*d.after : nullptr})
+      walls = walls || (o && attributeOf(*o, "kind") == "wall");
+    if (walls) break;
+  }
+  if (!walls) return;
+  struct Recut {
+    ObjectId id;
+    geom::RoofSpec to;  // world
+    std::string name;
+  };
+  std::vector<Recut> recuts;
+  for (const Object& o : document_.objects()) {
+    const auto from = o.attributes.find(kRoofCutFrom);
+    if (from == o.attributes.end() || o.locked) continue;
+    const auto stored = storedRoofOf(document_, &o);
+    const auto drawn = roofSpecFrom(from->second);
+    if (!stored || !drawn) continue;
+    const geom::RoofSpec whole = roofInFrame(*drawn, stored->second);
+    geom::RoofSpec to = whole;
+    if (const auto regions = storeyShapesAbove(whole, o.id); !regions.empty()) {
+      const auto cut = geom::cutRoofOutline(whole, regions);
+      if (cut) {
+        if (cut->pieces.size() != 1) continue;  // it would be parts now: left as it is (cut it again by hand)
+        to = cut->pieces.front();
+      } else if (cut.error().find("Nothing stands higher") == std::string::npos) {
+        continue;  // no roof would be left, or it cannot be made: as it is
+      }
+      // (Else: nothing of the storey lies inside the outline any more: the roof whole.)
+    }
+    if (roofSpecText(roofInFrame(to, stored->second.Inverted())) == attributeOf(o, "roof_spec")) continue;
+    recuts.push_back({o.id, to, o.name});
+  }
+  if (recuts.empty()) return;
+  followingRoofCuts_ = true;
+  const bool wasAmending = history_.amending();
+  history_.beginAmend();
+  std::vector<std::string> names;
+  for (const Recut& r : recuts) {
+    const auto had = roofFlashing(r.id);
+    if (!changeRoof(r.id, r.to)) continue;
+    names.push_back(r.name);
+    // Its flashing: gone with the last side against a wall, it is remembered; back with one, it is put back.
+    const Object* now = document_.find(r.id);
+    if (!now || roofFlashing(r.id)) continue;
+    Object roof = *now;
+    if (had) {
+      roof.attributes[kRoofCutFlashing] = nlohmann::json::array({had->rise, had->width}).dump();
+    } else if (const auto kept = numberPair(attributeText(roof, kRoofCutFlashing)); kept && flashRoof(r.id, kept->first, kept->second)) {
+      roof = *document_.find(r.id);
+      roof.attributes.erase(kRoofCutFlashing);
+    } else {
+      continue;
+    }
+    ChangeSet remembered(document_);
+    remembered.modify(roof);
+    history_.execute(remembered.build("Change Roof"));
+  }
+  if (!wasAmending) history_.endAmend();
+  followingRoofCuts_ = false;
+  if (names.empty()) return;
+  recutRoofs_ = std::move(names);
+  ++recutRoofsSerial_;
 }
 
 // C1-1 (docs/lanes/roof.md): roofs that run into each other.

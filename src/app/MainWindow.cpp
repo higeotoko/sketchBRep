@@ -4292,6 +4292,15 @@ void MainWindow::onDocumentChanged() {
                    "壁のままにするには Ctrl+Z で戻し、プロパティの長さ・厚さ・高さか、壁の端・横・上の面のプッシュ/プルで変えます")
                     .arg(names.join(QStringLiteral("、"))));
     }
+    // Lane modeler-c (C1-1): roofs cut by the upper storey were cut again after its walls changed.
+    if (modeler_.recutRoofsSerial() != shownRecutRoofs_) {
+      shownRecutRoofs_ = modeler_.recutRoofsSerial();
+      QStringList names;
+      for (const std::string& n : modeler_.lastRecutRoofs()) names << QString::fromStdString(n);
+      setStatus(tr("上の階の壁が変わったので、屋根 %1 を上の階の形で切り直しました（同じ Ctrl+Z で一緒に戻ります。"
+                   "切り直したくない屋根は、プロパティで外周を直すと、描いたままの屋根になります）")
+                    .arg(names.join(QStringLiteral("、"))));
+    }
     // A pending AI proposal is based on the model as it was: once the user
     // edits, it is withdrawn (it would be refused anyway, spec 07 §9.2).
     if (hasPendingProposal() && modeler_.history().revision() != proposal_->revision) {
@@ -6120,6 +6129,14 @@ void MainWindow::showRoofSettingsDialog() {
   form->addRow(tr("軒の出"), eave);
   form->addRow(tr("けらばの出"), gableEave);
   form->addRow(tr("厚さ（勾配に直角）"), thickness);
+  // Lane modeler-c (C1-1): cut by the upper storey as it is drawn.
+  auto* cutUpper = new QCheckBox(tr("上の階の形で切る（描いた外周の中に、屋根より高い階がある時）"), &dialog);
+  cutUpper->setObjectName(QStringLiteral("roofToolCutByUpperStorey"));
+  cutUpper->setChecked(current.cutByUpperStorey);
+  cutUpper->setToolTip(tr("1 階の外周をそのままなぞって下屋を描いても、2 階の下に入る所が切り取られ、切った所は「壁に付く辺」になります。"
+                          "後から上の階の壁を動かす・消すと、屋根を切り直します。外すと、描いた外周どおりの屋根になります"
+                          "（後からでも、屋根のプロパティの「上の階の形で切る」で切れます）"));
+  form->addRow(cutUpper);
   auto* note = new QLabel(tr("屋根の下面が、描いた外周の線の上を、描いた平面の高さで通ります。片流れは、最初に描いた辺の側へ下ります。"), &dialog);
   note->setWordWrap(true);
   form->addRow(note);
@@ -6142,6 +6159,7 @@ void MainWindow::showRoofSettingsDialog() {
   next.gableEave = *g;
   next.thickness = *t;
   next.typeName = chooser->currentData().toString().toStdString();
+  next.cutByUpperStorey = cutUpper->isChecked();
   roofTool_->setSettings(next);
   setStatus(roofTool_->settingsText());
 }
