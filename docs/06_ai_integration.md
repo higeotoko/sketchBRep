@@ -119,6 +119,7 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 - 新しく足した読み返し（どれも読むだけ）：
   - `site_info`：敷地の命令が入れた物を、命令の名前の下に、その命令と同じキーで返す。`boundary`（set_site_boundary）・`roads`（set_site_road、`first` が前面道路）・`north`（set_site_north）・`zone`（set_site_zone）・`height_conditions`（set_site_height_conditions）・`energy_route`（set_energy_route）・`ground`（set_site_ground と set_ground_zones）・`drainage`（set_site_drainage）・`fire_spread_conditions`・`vicinity_map`（set_vicinity_map）。無い物は null。
   - `fire_spread_conditions`：延焼の基準線を set_fire_spread_conditions と同じキー（`boundaries` [{start, end}]・`parallel_road_confirmed`・`source`）で。読んだ物をそのまま書き戻しても何も変わらない。
+  - `list_fixtures`（docs/lanes/fixtures.md）：place_fixture で置いた水回りの器具。製品・位置（外形の中心、床）・正面の向き・左右反転・大きさ・外形・**室**・照合（ユニットバスは据付必要寸法と室の内法、便器は取付最小スペース＝目安）。`fixture_catalog` がカタログ（種類・系列・出典・サイズ）、`place_fixture`（`front` を省くと画面のクリックと同じ置き方）・`change_fixture`（サイズを選び直すと背の位置はそのまま、`refit` で置き直す）が書く命令。
   - `list_devices`：place_device で置いた機器。種類・凡例の名前・位置・風の向き・注記・付け方・燃料・発熱量・密閉式・フードの形・有効換気量とその資料、それと **室**（その階の閉じた室で、平面の中にある物）。`kind` で絞れる。（`list_equipment` は省エネの書類の機器表＝set_equipment の読み返し。別の物。）
   - `get_section`：set_section の断面。
   - `list_openings` に、各開口の `mark`・`product`（set_opening_mark）、`daylight` {factor, basis, ventilation_m2}・`veranda`（set_opening_daylight・set_opening_veranda）、`performance` {u_value, glass, source, solar_gain, glass_solar_gain, shading}（set_opening_performance）、`fire_equipment` {spec, certification, source}（set_opening_fire_equipment）を足した。
