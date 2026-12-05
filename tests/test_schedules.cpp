@@ -998,9 +998,9 @@ TEST(LayerQuantities, PerLayerAreasAndVolumes) {
     EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump();
     return r.value("result", json());
   };
-  const json sided = ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 2800}})["ids"];
-  const std::string partition = ok("create_wall", {{"points", {{3000, 65}, {3000, 3935}}}, {"type", "interior_board"}, {"height", 2800}})["ids"][0];
-  ok("create_wall", {{"points", {{0, -3000}, {4000, -3000}}}, {"thickness", 150}, {"height", 2800}});  // no layers
+  const json sided = ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 2800}, {"mitre", false}})["ids"];
+  const std::string partition = ok("create_wall", {{"points", {{3000, 65}, {3000, 3935}}}, {"type", "interior_board"}, {"height", 2800}, {"mitre", false}})["ids"][0];
+  ok("create_wall", {{"points", {{0, -3000}, {4000, -3000}}}, {"thickness", 150}, {"height", 2800}, {"mitre", false}});  // no layers
   ok("define_type", {{"name", "F1"}, {"part", "floor"}, {"layers", {{{"name", "flooring"}, {"thickness", 15}}, {{"name", "ply"}, {"thickness", 24}}, {{"name", "joist"}, {"thickness", 105}}}}});
   ok("batch", {{"commands", {{{"command", "create_slab"}, {"args", {{"outline", {{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}}}, {"top", 0}, {"thickness", 144}}}},
                              {{"command", "set_type_name"}, {"args", {{"ids", {"$1.id"}}, {"name", "F1"}}}}}}});
@@ -1882,10 +1882,10 @@ TEST(GridPinLater, WallsOnTheGridFollowItsSpacings) {
   ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}}));
   const json grid = ok("create_grid", {{"x_spacings", {3640, 3640}}, {"y_spacings", {3640}}});
   const json walls = ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 3640}, {0, 3640}, {0, 0}}},
-                                        {"thickness", 120}, {"height", 3000}})["ids"];
+                                        {"thickness", 120}, {"height", 3000}, {"mitre", false}})["ids"];
   const std::string south = walls[0], east = walls[1], north = walls[2];
-  const std::string partition = ok("create_wall", {{"points", {{3640, 0}, {3640, 3640}}}, {"thickness", 120}, {"height", 3000}})["ids"][0];
-  const std::string loose = ok("create_wall", {{"points", {{1000, 1000}, {2000, 1000}}}, {"thickness", 120}, {"height", 3000}})["ids"][0];
+  const std::string partition = ok("create_wall", {{"points", {{3640, 0}, {3640, 3640}}}, {"thickness", 120}, {"height", 3000}, {"mitre", false}})["ids"][0];
+  const std::string loose = ok("create_wall", {{"points", {{1000, 1000}, {2000, 1000}}}, {"thickness", 120}, {"height", 3000}, {"mitre", false}})["ids"][0];
   ok("place_openings", {{"host", east}, {"face_normal", {1, 0, 0}}, {"count", 1}, {"width", 900}, {"height", 1200}, {"sill", 900}});
   ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"count", 1}, {"width", 900}, {"height", 1200}, {"sill", 900}});
   ok("create_slab", {{"outline", {{-60, -60}, {7340, -60}, {7340, 3700}, {-60, 3700}}}, {"top", 0}, {"thickness", 150}});
@@ -2210,7 +2210,7 @@ TEST(WallLayerLines, NoSeamBetweenWallsOfOneBuildUpInPlans) {
     return total;
   };
   // exterior_siding: 160.5 thick, its line 95.5 in from the outer face (65 out from the inner).
-  const json room = ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 3000}});
+  const json room = ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 3000}, {"mitre", false}});
   const double outer = 2 * (6191.0 + 4191.0), inner = 2 * (5870.0 + 3870.0);
   EXPECT_NEAR(cutLength(), outer + inner, 0.5);  // butted corners: no seam
   ok("mitre_wall_corners", json::object());
@@ -2228,7 +2228,7 @@ TEST(WallLayerLines, NoSeamBetweenWallsOfOneBuildUpInPlans) {
   }
   // A partition of another build-up to the inner face: its own outline, and the wall's inner
   // face stays whole across its end (two build-ups: two parts).
-  ok("create_wall", {{"points", {{3000, 65}, {3000, 3935}}}, {"type", "interior_board"}, {"height", 3000}});
+  ok("create_wall", {{"points", {{3000, 65}, {3000, 3935}}}, {"type", "interior_board"}, {"height", 3000}, {"mitre", false}});
   EXPECT_NEAR(cutLength(), outer + inner + 2 * 3870.0 + 2 * 130.0, 0.5);
   // A wall in two pieces in one line, both of one build-up: one wall to read.
   sbr::doc::Modeler two;
@@ -2238,8 +2238,8 @@ TEST(WallLayerLines, NoSeamBetweenWallsOfOneBuildUpInPlans) {
     EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump();
     return r.value("result", json());
   };
-  ok2("create_wall", {{"points", {{0, 0}, {3000, 0}}}, {"type", "interior_board"}, {"height", 3000}});
-  ok2("create_wall", {{"points", {{3000, 0}, {6000, 0}}}, {"type", "interior_board"}, {"height", 3000}});
+  ok2("create_wall", {{"points", {{0, 0}, {3000, 0}}}, {"type", "interior_board"}, {"height", 3000}, {"mitre", false}});
+  ok2("create_wall", {{"points", {{3000, 0}, {6000, 0}}}, {"type", "interior_board"}, {"height", 3000}, {"mitre", false}});
   {
     const auto view = sbr::draw::makeView(two.document(), sbr::draw::planView(1100));
     ASSERT_TRUE(view) << view.error();

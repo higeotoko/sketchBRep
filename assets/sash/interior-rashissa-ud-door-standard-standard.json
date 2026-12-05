@@ -10,7 +10,7 @@
 "mounting": "",
 "from": {
 "library": "wood-sash-library",
-"commit": "a8b99da",
+"commit": "12f8fc2",
 "export": "export/sketchbrep/interior-rashissa.json",
 "catalog": "sources/lixil/interior/rashissa_readings.json"
 },

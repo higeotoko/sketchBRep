@@ -462,7 +462,7 @@ TEST(Transactions, WallsJoinExactlyAtCorners) {
   };
   const json loop = {{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}, {0, 0}};  // counter-clockwise
   // Centred: the band straddles the line, corners neither overlap nor gap.
-  json walls = a.ok("create_wall", {{"points", loop}, {"thickness", 200}, {"height", 3000}})["ids"];
+  json walls = a.ok("create_wall", {{"points", loop}, {"thickness", 200}, {"height", 3000}, {"mitre", false}})["ids"];
   ASSERT_EQ(walls.size(), 4u);
   EXPECT_NEAR(totalVolume(walls), (6200.0 * 4200 - 5800.0 * 3800) * 3000, 1.0);
   EXPECT_EQ(a.ok("get_object", {{"id", walls[0]}})["attributes"]["kind"], "wall");
@@ -470,7 +470,7 @@ TEST(Transactions, WallsJoinExactlyAtCorners) {
   a.ok("undo");
   EXPECT_TRUE(a.modeler.document().objects().empty());
   // Left of a counter-clockwise loop = inside: the line is the outer face.
-  walls = a.ok("create_wall", {{"points", loop}, {"thickness", 200}, {"height", 3000}, {"justification", "left"}})["ids"];
+  walls = a.ok("create_wall", {{"points", loop}, {"thickness", 200}, {"height", 3000}, {"justification", "left"}, {"mitre", false}})["ids"];
   EXPECT_NEAR(totalVolume(walls), (6000.0 * 4000 - 5600.0 * 3600) * 3000, 1.0);
   const json all = a.ok("query_objects", {{"attributes", {{"kind", "wall"}}}, {"fields", "bounds"}});
   double x0 = 1e9, x1 = -1e9;
@@ -484,7 +484,7 @@ TEST(Transactions, WallsJoinExactlyAtCorners) {
   // Open L, right of the line (outside of a left turn): the outer corner
   // is filled by the first wall.
   walls = a.ok("create_wall", {{"points", {{0, 0}, {5000, 0}, {5000, 3000}}}, {"thickness", 250},
-                               {"height", 2800}, {"justification", "right"}, {"base", 100}})["ids"];
+                               {"height", 2800}, {"justification", "right"}, {"base", 100}, {"mitre", false}})["ids"];
   ASSERT_EQ(walls.size(), 2u);
   EXPECT_NEAR(totalVolume(walls), (5250.0 * 250 + 3000.0 * 250) * 2800, 1.0);
   EXPECT_NEAR(a.ok("get_object", {{"id", walls[1]}})["bounds"]["min"][2].get<double>(), 100, 1e-6);
@@ -492,16 +492,16 @@ TEST(Transactions, WallsJoinExactlyAtCorners) {
   a.ok("set_parameter", {{"id", walls[0]}, {"key", "op0.distance"}, {"value", 3000}});
   EXPECT_NEAR(a.ok("get_object", {{"id", walls[0]}})["bounds"]["max"][2].get<double>(), 3100, 1e-6);
 
-  EXPECT_FALSE(a.call("create_wall", {{"points", {{0, 0}}}, {"thickness", 200}, {"height", 3000}})["ok"]);
-  EXPECT_FALSE(a.call("create_wall", {{"points", {{0, 0}, {0, 0}}}, {"thickness", 200}, {"height", 3000}})["ok"]);
-  EXPECT_FALSE(a.call("create_wall", {{"points", {{0, 0}, {10, 0}}}, {"thickness", -1}, {"height", 3000}})["ok"]);
+  EXPECT_FALSE(a.call("create_wall", {{"points", {{0, 0}}}, {"thickness", 200}, {"height", 3000}, {"mitre", false}})["ok"]);
+  EXPECT_FALSE(a.call("create_wall", {{"points", {{0, 0}, {0, 0}}}, {"thickness", 200}, {"height", 3000}, {"mitre", false}})["ok"]);
+  EXPECT_FALSE(a.call("create_wall", {{"points", {{0, 0}, {10, 0}}}, {"thickness", -1}, {"height", 3000}, {"mitre", false}})["ok"]);
 }
 
 TEST(Transactions, GridWallsSlabAndEvenlyPlacedOpenings) {
   Api a;
   a.ok("create_grid", {{"x_spacings", {6000}}, {"y_spacings", {4000}}});
   const json walls = a.ok("create_wall", {{"points", {"X1/Y1", "X2/Y1", "X2/Y2", "X1/Y2", "X1/Y1"}},
-                                          {"thickness", 200}, {"height", 3000}})["ids"];
+                                          {"thickness", 200}, {"height", 3000}, {"mitre", false}})["ids"];
   ASSERT_EQ(walls.size(), 4u);
   const json slab = a.ok("create_slab", {{"grid", {{"x", {"X1", "X2"}}, {"y", {"Y1", "Y2"}}}}, {"overhang", 100},
                                          {"top", 0}, {"thickness", 150}});

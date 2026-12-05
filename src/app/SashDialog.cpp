@@ -304,7 +304,7 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
       if (!c_hand().isEmpty())
         lines << tr("勝手：%1（メーカーの %2 を、開く側から見た左右として開口に入れます）")
                      .arg(hand->currentText(), c_hand() == QStringLiteral("L") ? tr("左") : tr("右"));
-      else if (!p->hands.empty() && !r.family->handConfirmed)
+      else if (!p->hands.empty() && !doc::sashHandConfirmed(*r.family, *p))
         lines << tr("勝手：開口のまま（この製品の勝手の左右がどちらから見た左右か資料で確かめていないので、注文の時に確かめる）");
     };
     if (!r.glass) {  // 室内建具
@@ -401,15 +401,24 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
     hand->addItem(tr("開口のまま"), QString());
     const auto* p = productOf();
     const doc::SashFamily* f = familyOf();
-    if (p && f && f->handConfirmed)
+    const bool confirmed = p && f && doc::sashHandConfirmed(*f, *p);
+    if (confirmed)
       for (const auto& h : p->hands) {
+        // 室内建具 list 「左吊元（L）」…; an outside door lists bare L / R (seen from outside = the side it opens to)
         const QString label = q(h);
-        hand->addItem(label, label.contains(QStringLiteral("（L）")) ? QStringLiteral("L") : QStringLiteral("R"));
+        const bool left = label == QStringLiteral("L") || label.contains(QStringLiteral("（L）"));
+        hand->addItem(label == QStringLiteral("L")   ? tr("左吊元（L）")
+                      : label == QStringLiteral("R") ? tr("右吊元（R）")
+                                                     : label,
+                      left ? QStringLiteral("L") : QStringLiteral("R"));
       }
     hand->setEnabled(hand->count() > 1);
-    hand->setToolTip(p && f && !f->handConfirmed && !p->hands.empty()
-                         ? tr("この製品の勝手の左右がどちらから見た左右か資料で確かめていないので、開口のままにします")
-                         : tr("メーカーの左右（吊元・勝手）。開く側から見た左右として開口に入れます"));
+    if (confirmed && !p->handSource.empty())
+      hand->setToolTip(q(p->handSource));
+    else
+      hand->setToolTip(p && f && !confirmed && !p->hands.empty()
+                           ? tr("この製品の勝手の左右がどちらから見た左右か資料で確かめていないので、開口のままにします")
+                           : tr("メーカーの左右（吊元・勝手）。開く側から見た左右として開口に入れます"));
     pick(hand, current ? QVariant(q(current->hand)) : QVariant(QString()));
   };
   const auto fillGrades = [&] {

@@ -8,7 +8,7 @@
 "mounting": "ねじ付タイプ",
 "from": {
 "library": "wood-sash-library",
-"commit": "a8b99da",
+"commit": "12f8fc2",
 "export": "export/sketchbrep/tw-concept-doma-sliding-zairai.json",
 "catalog": "catalog/lixil/tw-concept-doma-sliding-zairai.json"
 },

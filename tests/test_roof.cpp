@@ -535,8 +535,9 @@ struct WallsUnderRoof : Roofs {
     return 200.0 * (upTo(y1) - upTo(y0));
   }
   void SetUp() override {
+    // Butt-joined (smallfix5: create_wall mitres unless told not to): the gable walls' volumes below are of plain bands.
     const json ids = ok("create_wall", {{"points", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}, {0, 0}}},
-                                        {"thickness", 200}, {"height", 3000}})["ids"];
+                                        {"thickness", 200}, {"height", 3000}, {"mitre", false}})["ids"];
     south = ids[0];
     east = ids[1];
     north = ids[2];

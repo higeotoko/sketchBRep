@@ -243,14 +243,18 @@ TEST_F(Sash, EntranceDoorsInteriorFittingsAndHands) {
   d.grade = "採光なし";  // the 採光あり design is not under the 採光なし certificate
   EXPECT_FALSE(sbr::doc::resolveSash(d).refused.empty());
   d.grade.clear();
-  d.hand = "L";  // the maker's 左右 not checked for this door
-  EXPECT_NE(sbr::doc::resolveSash(d).refused.find("確かめていない"), std::string::npos);
+  // smallfix5: the maker's 左右 is checked for this door (MAM-932G: 右吊元・左吊元 seen from outside), L is taken.
+  d.hand = "L";
+  EXPECT_TRUE(sbr::doc::resolveSash(d).refused.empty()) << sbr::doc::resolveSash(d).refused;
+  EXPECT_TRUE(sbr::doc::sashHandConfirmed(*sbr::doc::resolveSash(d).family, *sbr::doc::resolveSash(d).product));
 
+  // Left out, the hand stays the opening's (まとめ役の決め 4), said with the maker's letter.
   json placed = ok("place_openings", {{"host", wall}, {"at", {700, 0, 1165}}, {"face_normal", {0, -1, 0}}, {"sill", 0},
                                       {"sash", {{"product", kDoor}, {"glass", 0}}}});
   ASSERT_EQ(placed["sashes"]["openings"].size(), 1u);
   EXPECT_EQ(placed["sashes"]["openings"][0]["certification"], "EB-1988-9");
-  EXPECT_NE(placed.value("hand_note", std::string()).find("確かめていない"), std::string::npos) << placed.dump();
+  EXPECT_NE(placed.value("hand_note", std::string()).find("勝手は開口のまま"), std::string::npos) << placed.dump();
+  EXPECT_EQ(placed.value("hand_note", std::string()).find("確かめていない"), std::string::npos) << placed.dump();
   EXPECT_NEAR(modeler.openings(wall)->back().width, 924, 0.5);
 
   // ラシッサ 077: the size and kind, no performance; L is the hinge on the left seen from the side it opens to.
@@ -273,4 +277,145 @@ TEST_F(Sash, EntranceDoorsInteriorFittingsAndHands) {
   EXPECT_NE(r2.value("hand_note", std::string()).find("変えました"), std::string::npos) << r2.dump();
   EXPECT_EQ(sbr::doc::sashHandFitting("sliding_single", "L"), R"({"slide":"right"})");
   EXPECT_EQ(sbr::doc::sashHandOf(R"({"type":"sliding_single","slide":"left"})"), "R");
+}
+
+// smallfix5 (勝手口の調べ物 §0 の 3): the back doors open outwards whatever the opening had, their L / R is LIXIL's
+// 外観 (seen from outside, the side they open to) as SketchBRep's hinge, the サーモスⅡ-H 採風勝手口ドアFS opens at its
+// 内法基準寸法 (600 / 690 / 740, IS9000 p.278), and the usual products have the back doors.
+TEST_F(Sash, BackDoorsOpenOutwardsWithTheirHand) {
+  constexpr const char* kBack = "lixil-thermos2h-doors-zairai-back_door-07420";
+  constexpr const char* kSaifu = "lixil-thermos2h-saifu-door-zairai-standard-06920";
+  constexpr const char* kFireSaifu = "lixil-fgh-saifu-door-zairai-standard-07420";
+  constexpr const char* kTerrace = "lixil-thermos2h-doors-zairai-terrace_door-07420";
+  // Every outside 片開き door of the catalog opens outwards.
+  int doors = 0;
+  for (const auto& f : sbr::doc::sashCatalog())
+    for (const auto& p : f.products) {
+      const json fit = json::parse(p.fitting);
+      if (p.interior() || fit.value("type", std::string()) != "swing_single") continue;
+      ++doors;
+      EXPECT_EQ(fit.value("swing", std::string()), "out") << p.id;
+    }
+  EXPECT_GT(doors, 100);
+  // The hand: checked for the 勝手口ドア and 採風勝手口ドア (with the source), not for the テラスドア.
+  const sbr::doc::SashFamily* f = nullptr;
+  for (const char* id : {kBack, kSaifu, kFireSaifu}) {
+    const auto* p = sbr::doc::sashProduct(id, &f);
+    ASSERT_TRUE(p) << id;
+    EXPECT_TRUE(sbr::doc::sashHandConfirmed(*f, *p)) << id;
+    EXPECT_NE(p->handSource.find("外観"), std::string::npos) << id;
+  }
+  const auto* terrace = sbr::doc::sashProduct(kTerrace, &f);
+  ASSERT_TRUE(terrace);
+  EXPECT_FALSE(sbr::doc::sashHandConfirmed(*f, *terrace));
+  // 採風勝手口ドアFS: 069 [066] is 690 wide (内法基準寸法), the frame 730.
+  const auto* saifu = sbr::doc::sashProduct(kSaifu, &f);
+  ASSERT_TRUE(saifu);
+  EXPECT_DOUBLE_EQ(saifu->w, 690);
+  EXPECT_DOUBLE_EQ(saifu->W, 730);
+  EXPECT_EQ(saifu->nominal, "06920");
+
+  // An opening drawn as an inward door, left hinge: the product makes it outward (said), the hinge stays.
+  json placed = ok("place_openings", {{"host", wall}, {"at", {3300, 0, 1015}}, {"face_normal", {0, -1, 0}},
+                                      {"width", 740}, {"height", 2000}, {"sill", 0}});
+  const auto list = modeler.openings(wall);
+  ASSERT_TRUE(list);
+  const std::size_t index = list->back().index;
+  const std::string id = list->back().id;
+  ok("set_opening_fittings", {{"host", wall}, {"openings", {index}},
+                              {"fitting", {{"type", "swing_single"}, {"hinge", "left"}, {"swing", "in"}}}});
+  const auto fitting = [&] {
+    return json::parse(modeler.document().find(wall)->attributes.at("opening_fittings")).at(id);
+  };
+  json r = ok("set_opening_sash", {{"host", wall}, {"index", index}, {"product", kBack}, {"frame", "全面ガラス"}, {"glass", 0}});
+  EXPECT_EQ(fitting().value("swing", std::string()), "out");
+  EXPECT_EQ(fitting().value("hinge", std::string()), "left");
+  const std::string note = r.value("hand_note", std::string());
+  EXPECT_NE(note.find("左吊元・外開き（左（L））"), std::string::npos) << r.dump();
+  EXPECT_NE(note.find("外開きなので"), std::string::npos) << r.dump();
+  // R: LIXIL's 右吊元 seen from outside = the hinge on the right seen from the side it opens to.
+  r = ok("set_opening_sash", {{"host", wall}, {"index", index}, {"product", kBack}, {"frame", "全面ガラス"}, {"glass", 0},
+                              {"hand", "R"}});
+  EXPECT_EQ(fitting().value("hinge", std::string()), "right");
+  EXPECT_EQ(fitting().value("swing", std::string()), "out");
+  EXPECT_NE(r.value("hand_note", std::string()).find("右吊元・外開き"), std::string::npos) << r.dump();
+  const json read = ok("opening_sashes", {{"host", wall}});
+  bool seen = false;
+  for (const auto& s : read["openings"])
+    if (s.value("product", std::string()) == kBack) {
+      seen = true;
+      EXPECT_EQ(s.value("hand", std::string()), "R") << s.dump();
+    }
+  EXPECT_TRUE(seen) << read.dump();
+  const json one = ok("sash_catalog", {{"product", kBack}});
+  EXPECT_TRUE(one.value("hand_confirmed", false));
+  EXPECT_NE(one.value("hand_source", std::string()).find("IS9000"), std::string::npos);
+
+  // The usual products: the back doors and the 防火設備 one (EB-2743-1).
+  int back = 0;
+  for (const auto& c : sbr::doc::sashCommonChoices()) {
+    if (c.choice.product != kBack && c.choice.product != kFireSaifu &&
+        c.choice.product != "lixil-thermos2h-doors-zairai-back_door_mid_rail-07420")
+      continue;
+    ++back;
+    const auto rr = sbr::doc::resolveSash(c.choice);
+    ASSERT_TRUE(rr.refused.empty()) << c.label << ": " << rr.refused;
+    EXPECT_DOUBLE_EQ(rr.width, 740) << c.label;
+    if (c.choice.product == kFireSaifu) {
+      ASSERT_TRUE(rr.fire);
+      EXPECT_EQ(rr.fire->certification, "EB-2743-1");
+    }
+  }
+  EXPECT_EQ(back, 3);
+}
+
+// smallfix5 (docs/431 の気づいた事): a door whose product has no glass (ジエスタ2 採光なし) is no 「採光のための窓その他の
+// 開口部」 (法 28 条 1 項): left out of the room's daylight area (said in the text), still counted for ventilation; the
+// same door with glass (採光あり) counts; a door without a product stays a candidate as before.
+TEST_F(Sash, ADoorWithoutGlassGivesNoDaylight) {
+  constexpr const char* kDoor = "lixil-giesta2-fire-k2-katabiraki-9242330";
+  ok("create_wall", {{"points", {{4000, 0}, {4000, 3000}, {0, 3000}, {0, 0}}}, {"thickness", 120}, {"height", 2700}});
+  const std::string room = ok("create_room", {{"at", {2000, 1500}}, {"name", "LDK"}})["id"];
+  ok("set_room_daylight", {{"id", room}, {"kind", "dwelling"}});
+  ok("place_openings", {{"host", wall}, {"at", {3400, 0, 1165}}, {"face_normal", {0, -1, 0}}, {"sill", 0},
+                        {"sash", {{"product", kDoor}, {"glass", 0}}}});
+  ok("set_opening_daylight", {{"host", wall}, {"factor", 1.0}, {"basis", "D/H"}, {"ventilation_m2", 0.5}});
+  const auto inputs = [&] {
+    const json all = ok("room_opening_inputs");
+    for (const auto& r : all["rooms"])
+      if (r["id"] == room) return r;
+    return json();
+  };
+  json r = inputs();
+  ASSERT_EQ(r["opening_candidates"].size(), 2u) << r.dump();
+  int without = 0;
+  for (const auto& o : r["opening_candidates"])
+    if (!o.value("no_daylight", std::string()).empty()) {
+      ++without;
+      EXPECT_NE(o["no_daylight"].get<std::string>().find("採光なし"), std::string::npos);
+    }
+  EXPECT_EQ(without, 1);
+  const auto check = [&] {
+    for (const auto& in : sbr::doc::roomOpeningInputs(modeler.document()).rooms)
+      if (in.room.id == room) return in;
+    return sbr::doc::RoomOpeningInput{};
+  };
+  auto in = check();
+  EXPECT_NEAR(in.daylightArea, 1000.0 * 1000.0, 1.0);    // the 1000 × 1000 window only
+  EXPECT_NEAR(in.ventilationArea, 2 * 0.5 * 1e6, 1.0);   // both, door included
+  EXPECT_EQ(in.noDaylightIndices.size(), 1u);
+  const std::string text = r["daylight_comparison"]["text"];
+  EXPECT_NE(text.find("ガラスの無い扉 1 は採光に数えない"), std::string::npos) << text;
+
+  // The 採光あり design group (glass): counted.
+  const auto list = modeler.openings(wall);
+  ok("set_opening_sash", {{"host", wall}, {"index", list->back().index}, {"product", kDoor}, {"glass", 1}});
+  in = check();
+  EXPECT_TRUE(in.noDaylightIndices.empty());
+  EXPECT_NEAR(in.daylightArea, 1000.0 * 1000.0 + 924.0 * 2330.0, 1.0);
+  // No product: a candidate as before.
+  ok("set_opening_sash", {{"host", wall}, {"index", list->back().index}, {"clear", true}});
+  in = check();
+  EXPECT_TRUE(in.noDaylightIndices.empty());
+  EXPECT_NEAR(in.daylightArea, 1000.0 * 1000.0 + 924.0 * 2330.0, 1.0);
 }

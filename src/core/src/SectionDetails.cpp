@@ -82,6 +82,9 @@ struct WallLine {
   gp_Vec outward;     // unit, across, away from the building
   double length = 0;
   double outer = 0, inner = 0;  // its faces from the drawn line, along `outward` (outer >= inner)
+  // smallfix5: where the wall as it stands begins and ends along its line, from `a` (its corner pieces too: a mitred
+  // wall reaches the outer corners, a butted one its own end)
+  double from = 0, to = 0;
   double z0 = 0, z1 = 0;
   bool isOuter = false;
   gp_Pnt mid() const { return gp_Pnt((a.XYZ() + b.XYZ()) / 2); }
@@ -138,15 +141,20 @@ Model readModel(const Document& document) {
     if (gp_Vec(centre, w.mid()).Dot(across) < 0) across.Reverse();
     w.outward = across;
     // Its faces: the shape's points across the line.
-    double lo = 1e300, hi = -1e300;
+    double lo = 1e300, hi = -1e300, first = 1e300, last = -1e300;
     const gp_Trsf world = document.worldTransform(*w.object);
     for (TopExp_Explorer e(w.object->shape, TopAbs_VERTEX); e.More(); e.Next()) {
       const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(e.Current())).Transformed(world);
       const double d = gp_Vec(w.a, gp_Pnt(p.X(), p.Y(), 0)).Dot(across);
       lo = std::min(lo, d);
       hi = std::max(hi, d);
+      const double s = gp_Vec(w.a, gp_Pnt(p.X(), p.Y(), 0)).Dot(w.along);
+      first = std::min(first, s);
+      last = std::max(last, s);
     }
     if (lo > hi) lo = hi = 0;
+    w.from = first <= last ? first : 0.0;
+    w.to = first <= last ? last : w.length;
     w.outer = hi;
     w.inner = lo;
     // An outer wall: a room on its inside and none on its outside; without rooms, a wall on the building's edge.
@@ -213,8 +221,18 @@ double cutAlong(const Document& document, const Model& m, const WallLine& w, boo
     std::vector<OpeningAt> windows;
     for (const auto& o : openings)
       if (o.window) windows.push_back(o);
-    std::sort(windows.begin(), windows.end(), [&](const OpeningAt& a, const OpeningAt& b) {
-      return std::abs(a.s - w.length / 2) < std::abs(b.s - w.length / 2);
+    // smallfix5: windows as near the middle as each other (to the millimetre: a symmetric row of windows) are taken
+    // by where they are in plan (west, then south), so the cut does not hang on how the wall's ends are joined
+    // (butted or mitred) or which way its line runs.
+    const auto plan = [&](const OpeningAt& o) {
+      const gp_Pnt p = w.a.Translated(w.along * o.s);
+      return std::make_pair(std::round(p.X()), std::round(p.Y()));
+    };
+    // The middle of the wall as it stands (its corners too), not of its rectangle: the windows were set out along it.
+    const double middle = (w.from + w.to) / 2;
+    std::stable_sort(windows.begin(), windows.end(), [&](const OpeningAt& a, const OpeningAt& b) {
+      const double da = std::round(std::abs(a.s - middle)), db = std::round(std::abs(b.s - middle));
+      return da != db ? da < db : plan(a) < plan(b);
     });
     for (const auto& o : windows) candidates.push_back({o.s, true});
   }

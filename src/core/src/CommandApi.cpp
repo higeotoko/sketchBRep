@@ -2912,8 +2912,8 @@ const std::vector<CommandDef>& commands() {
        "exterior_lath_mortar, exterior_lath_mortar_direct or interior_board (layers outside -> inside around "
        "the 'core', default 105 = column width); the outside is on the left of the line ('outside': right "
        "swaps), a closed outline turns so it faces out. Layer thicknesses are usual drawing values, not "
-       "product specifications. 'mitre': true mitres the corners (as mitre_wall_corners, also with walls "
-       "already mitred where they meet), as the wall tool does; default false (butt-joined). Where the "
+       "product specifications. 'mitre' (default true, as the wall tool) mitres the corners (as mitre_wall_corners, also "
+       "with walls already mitred where they meet); false butt-joins them. Where the "
        "run meets walls already there: a point on a free end makes a corner, on a wall's line a T; at the "
        "point where two or more walls already meet (a corner, two walls in one line) those stay and the "
        "new wall starts where it comes out of them (mitred walls: cut by their faces); a segment across a "
@@ -2927,13 +2927,14 @@ const std::vector<CommandDef>& commands() {
          "required": ["points", "height"]}),
        [](doc::Modeler& m, const json& a) {
          const GridLookup grid(m.document());
-         // docs/177: mitred corners only when asked; the setting is put back whatever happens.
+         // docs/177; smallfix5 (owner 2026-12-04: 「標準を止めにしておく方が良い」, docs/lanes/sillwall.md): mitred
+         // corners unless 'mitre': false, as the wall tool; the setting is put back whatever happens.
          struct Mitre {
            doc::Modeler& m;
            bool was;
            ~Mitre() { m.setMitreNewWalls(was); }
          } keep{m, m.mitreNewWalls()};
-         m.setMitreNewWalls(a.value("mitre", false));
+         m.setMitreNewWalls(a.value("mitre", true));
          const double base = numberOr(a, "base", 0.0);
          std::vector<gp_Pnt> pts;
          const json& list = arg(a, "points");
@@ -4571,7 +4572,9 @@ const std::vector<CommandDef>& commands() {
                        {"daylight_factor", o.daylightFactor >= 0 ? json(o.daylightFactor) : json(nullptr)},
                        {"daylight_basis", o.daylightBasis},
                        {"ventilation_m2", o.ventilationM2 >= 0 ? json(o.ventilationM2) : json(nullptr)},
-                       {"veranda", o.veranda}};
+                       {"veranda", o.veranda},
+                       // smallfix5: why it is left out of the daylight (a door without glass); empty: counted
+                       {"no_daylight", o.noDaylight}};
          };
          json rooms = json::array(), unmatched = json::array();
          for (const auto& entry : data.rooms) {

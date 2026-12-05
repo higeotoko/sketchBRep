@@ -8,7 +8,7 @@
 "mounting": "半外付（ねじ付アングル）",
 "from": {
 "library": "wood-sash-library",
-"commit": "a8b99da",
+"commit": "12f8fc2",
 "export": "export/sketchbrep/thermos2h-doors-zairai.json",
 "catalog": "catalog/lixil/thermos2h-doors-zairai.json"
 },
@@ -8391,7 +8391,8 @@
 "w": 600,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06018",
 "schedule_kind": "扉",
@@ -8400,6 +8401,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.026,
 "ratio": 1.0,
@@ -8420,7 +8426,8 @@
 "w": 600,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06020",
 "schedule_kind": "扉",
@@ -8429,6 +8436,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.14,
 "ratio": 1.0,
@@ -8449,7 +8461,8 @@
 "w": 600,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06022",
 "schedule_kind": "扉",
@@ -8458,6 +8471,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.254,
 "ratio": 1.0,
@@ -8478,7 +8496,8 @@
 "w": 690,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06918",
 "schedule_kind": "扉",
@@ -8487,6 +8506,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.188,
 "ratio": 1.0,
@@ -8507,7 +8531,8 @@
 "w": 690,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06920",
 "schedule_kind": "扉",
@@ -8516,6 +8541,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.32,
 "ratio": 1.0,
@@ -8536,7 +8566,8 @@
 "w": 690,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06922",
 "schedule_kind": "扉",
@@ -8545,6 +8576,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.452,
 "ratio": 1.0,
@@ -8565,7 +8601,8 @@
 "w": 740,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 07418",
 "schedule_kind": "扉",
@@ -8574,6 +8611,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.278,
 "ratio": 1.0,
@@ -8594,7 +8636,8 @@
 "w": 740,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 07420",
 "schedule_kind": "扉",
@@ -8603,6 +8646,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.42,
 "ratio": 1.0,
@@ -8623,7 +8671,8 @@
 "w": 740,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 07422",
 "schedule_kind": "扉",
@@ -8632,6 +8681,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.562,
 "ratio": 1.0,
@@ -8652,7 +8706,8 @@
 "w": 600,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06018",
 "schedule_kind": "扉",
@@ -8661,6 +8716,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.026,
 "ratio": 1.0,
@@ -8681,7 +8741,8 @@
 "w": 600,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06020",
 "schedule_kind": "扉",
@@ -8690,6 +8751,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.14,
 "ratio": 1.0,
@@ -8710,7 +8776,8 @@
 "w": 600,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06022",
 "schedule_kind": "扉",
@@ -8719,6 +8786,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.254,
 "ratio": 1.0,
@@ -8739,7 +8811,8 @@
 "w": 690,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06918",
 "schedule_kind": "扉",
@@ -8748,6 +8821,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.188,
 "ratio": 1.0,
@@ -8768,7 +8846,8 @@
 "w": 690,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06920",
 "schedule_kind": "扉",
@@ -8777,6 +8856,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.32,
 "ratio": 1.0,
@@ -8797,7 +8881,8 @@
 "w": 690,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06922",
 "schedule_kind": "扉",
@@ -8806,6 +8891,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.452,
 "ratio": 1.0,
@@ -8826,7 +8916,8 @@
 "w": 740,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 07418",
 "schedule_kind": "扉",
@@ -8835,6 +8926,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.278,
 "ratio": 1.0,
@@ -8855,7 +8951,8 @@
 "w": 740,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 07420",
 "schedule_kind": "扉",
@@ -8864,6 +8961,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.42,
 "ratio": 1.0,
@@ -8884,7 +8986,8 @@
 "w": 740,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 07422",
 "schedule_kind": "扉",
@@ -8893,6 +8996,11 @@
 ],
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.284〜289 勝手口ドアの表「姿図（外観）」の左吊(L)・右吊(R) の図、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.562,
 "ratio": 1.0,
@@ -8913,7 +9021,8 @@
 "w": 600,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06018",
 "schedule_kind": "扉",
@@ -8942,7 +9051,8 @@
 "w": 600,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06020",
 "schedule_kind": "扉",
@@ -8971,7 +9081,8 @@
 "w": 600,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06022",
 "schedule_kind": "扉",
@@ -9000,7 +9111,8 @@
 "w": 600,
 "h": 2400,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06024",
 "schedule_kind": "扉",
@@ -9029,7 +9141,8 @@
 "w": 690,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06918",
 "schedule_kind": "扉",
@@ -9058,7 +9171,8 @@
 "w": 690,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06920",
 "schedule_kind": "扉",
@@ -9087,7 +9201,8 @@
 "w": 690,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06922",
 "schedule_kind": "扉",
@@ -9116,7 +9231,8 @@
 "w": 690,
 "h": 2400,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 06924",
 "schedule_kind": "扉",
@@ -9145,7 +9261,8 @@
 "w": 740,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 07418",
 "schedule_kind": "扉",
@@ -9174,7 +9291,8 @@
 "w": 740,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 07420",
 "schedule_kind": "扉",
@@ -9203,7 +9321,8 @@
 "w": 740,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 07422",
 "schedule_kind": "扉",
@@ -9232,7 +9351,8 @@
 "w": 740,
 "h": 2400,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "サーモスⅡ-H 07424",
 "schedule_kind": "扉",

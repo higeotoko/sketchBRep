@@ -68,8 +68,10 @@ json describeSet() {
   };
   // The house of the hands-on scenarios (tools/handson/scenarios.json "house"), with the energy inputs.
   ok("set_levels", {{"levels", {{{"name", "1FL"}, {"elevation", 0}}, {{"name", "2FL"}, {"elevation", 3000}}}}});
-  const json walls = ok("create_wall", {{"points", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}, {0, 0}}}, {"thickness", 200}, {"height", 3000}})["ids"];
-  ok("create_wall", {{"points", {{4000, 0}, {4000, 6000}}}, {"thickness", 100}, {"height", 3000}});
+  // Butt-joined as when the set was recorded (smallfix5: create_wall mitres by default; the golden is the way drawings
+  // are drawn, not the walls' default, まとめ役 2026-12-05).
+  const json walls = ok("create_wall", {{"points", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}, {0, 0}}}, {"thickness", 200}, {"height", 3000}, {"mitre", false}})["ids"];
+  ok("create_wall", {{"points", {{4000, 0}, {4000, 6000}}}, {"thickness", 100}, {"height", 3000}, {"mitre", false}});
   ok("place_openings", {{"host", walls[0]}, {"face_normal", {0, -1, 0}}, {"count", 2}, {"width", 1600}, {"height", 1200}, {"sill", 900}});
   ok("set_opening_fittings", {{"host", walls[0]}, {"fitting", {{"type", "sliding_double"}}}});
   ok("place_openings", {{"host", walls[1]}, {"face_normal", {1, 0, 0}}, {"count", 1}, {"width", 900}, {"height", 2100}, {"sill", 0}});

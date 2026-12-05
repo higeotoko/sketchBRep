@@ -8,7 +8,7 @@
 "mounting": "ねじ付",
 "from": {
 "library": "wood-sash-library",
-"commit": "a8b99da",
+"commit": "12f8fc2",
 "export": "export/sketchbrep/tw-doors-zairai.json",
 "catalog": "catalog/lixil/tw-doors-zairai.json"
 },
@@ -4447,7 +4447,8 @@
 "w": 600,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 06018",
 "schedule_kind": "扉",
@@ -4473,7 +4474,8 @@
 "w": 600,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 06020",
 "schedule_kind": "扉",
@@ -4499,7 +4501,8 @@
 "w": 600,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 06022",
 "schedule_kind": "扉",
@@ -4525,7 +4528,8 @@
 "w": 600,
 "h": 2400,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 06024",
 "schedule_kind": "扉",
@@ -4551,7 +4555,8 @@
 "w": 690,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 06918",
 "schedule_kind": "扉",
@@ -4577,7 +4582,8 @@
 "w": 690,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 06920",
 "schedule_kind": "扉",
@@ -4603,7 +4609,8 @@
 "w": 690,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 06922",
 "schedule_kind": "扉",
@@ -4629,7 +4636,8 @@
 "w": 690,
 "h": 2400,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 06924",
 "schedule_kind": "扉",
@@ -4655,7 +4663,8 @@
 "w": 740,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 07418",
 "schedule_kind": "扉",
@@ -4681,7 +4690,8 @@
 "w": 740,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 07420",
 "schedule_kind": "扉",
@@ -4707,7 +4717,8 @@
 "w": 740,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 07422",
 "schedule_kind": "扉",
@@ -4733,7 +4744,8 @@
 "w": 740,
 "h": 2400,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 07424",
 "schedule_kind": "扉",
@@ -4759,7 +4771,8 @@
 "w": 600,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 06018",
 "schedule_kind": "扉",
@@ -4785,7 +4798,8 @@
 "w": 600,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 06020",
 "schedule_kind": "扉",
@@ -4811,7 +4825,8 @@
 "w": 600,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 06022",
 "schedule_kind": "扉",
@@ -4837,7 +4852,8 @@
 "w": 690,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 06918",
 "schedule_kind": "扉",
@@ -4863,7 +4879,8 @@
 "w": 690,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 06920",
 "schedule_kind": "扉",
@@ -4889,7 +4906,8 @@
 "w": 690,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 06922",
 "schedule_kind": "扉",
@@ -4915,7 +4933,8 @@
 "w": 740,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 07418",
 "schedule_kind": "扉",
@@ -4941,7 +4960,8 @@
 "w": 740,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 07420",
 "schedule_kind": "扉",
@@ -4967,7 +4987,8 @@
 "w": 740,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
 "product_no": "TW 07422",
 "schedule_kind": "扉",
