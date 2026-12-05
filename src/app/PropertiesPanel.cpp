@@ -2,6 +2,7 @@
 #include "Messages.h"
 
 #include <QSignalBlocker>
+#include <QPointer>
 
 #include <algorithm>
 #include <cmath>
@@ -2588,13 +2589,16 @@ void PropertiesPanel::addAlarmExemptionRows(const doc::Modeler& modeler, const d
   source->setMaxLength(100);
   source->setEnabled(!o.locked && !code.isEmpty());
   const doc::ObjectId id = o.id;
-  connect(box, qOverload<int>(&QComboBox::activated), this, [this, id, box, source, code] {
+  const QPointer<QLineEdit> line(source);
+  connect(box, qOverload<int>(&QComboBox::activated), this, [this, id, box, line, code] {
     const QString now = box->currentData().toString();
-    if (now != code) emit homeAlarmExemptionEdited(id, now, now.isEmpty() ? QString() : source->text().trimmed());
+    if (now != code) emit homeAlarmExemptionEdited(id, now, now.isEmpty() || !line ? QString() : line->text().trimmed());
   });
-  connect(source, &QLineEdit::editingFinished, this, [this, id, box, source, was] {
-    const QString now = box->currentData().toString();
-    if (!now.isEmpty() && source->text().trimmed() != was) emit homeAlarmExemptionEdited(id, now, source->text().trimmed());
+  // The equipment as the form was built (the line is enabled only with one chosen): editingFinished also comes while
+  // the form is torn down, when the combo box may be gone already.
+  connect(source, &QLineEdit::editingFinished, this, [this, id, source, code, was] {
+    const QString text = source->text().trimmed();
+    if (!code.isEmpty() && text != was) emit homeAlarmExemptionEdited(id, code, text);
   });
   form_->addRow(tr("警報器の免除"), box);
   form_->addRow(tr("免除の資料"), source);
