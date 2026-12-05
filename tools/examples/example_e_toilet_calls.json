@@ -1,0 +1,205 @@
+[
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "ui_click",
+  "args": {
+   "window": "作業の復旧",
+   "widget": "#4"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "open",
+  "args": {
+   "path": "{example_e}"
+  }
+ },
+ {
+  "tool": "create_wall",
+  "args": {
+   "points": [
+    [
+     6370,
+     7280
+    ],
+    [
+     6370,
+     6370
+    ],
+    [
+     8190,
+     6370
+    ],
+    [
+     8190,
+     7280
+    ]
+   ],
+   "type": "interior_board",
+   "base": 600,
+   "height": 2900
+  },
+  "save": "wc",
+  "note": "docs/lanes/fixtures.md（2、オーナー 2026-12-05「便所の室は壁で分けて足して」）：便所の室。洗面・浴室（X7〜X11・Y5〜Y9）の北の中ほど 2 間×1 間（X8〜X10・Y8〜Y9）を壁 3 枚（西・南・東）で分ける。北の外壁の窓（Wall 2 の開口 2、780×900）がこの中に入り、便所の「直接外気に接する窓」になる（令第28条）。玄関の土間（LDK の北西）・階段・和室には当たらない"
+ },
+ {
+  "tool": "pin_to_grid",
+  "args": {
+   "ids": [
+    "$wc.ids.0",
+    "$wc.ids.1",
+    "$wc.ids.2"
+   ]
+  },
+  "note": "docs/lanes/fixtures.md（2）：足した壁 3 枚を通り芯（X8・X10・Y8）に付ける（段階2「壁と通り芯」）"
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "host": "$wc.ids.1",
+   "face_normal": [
+    0,
+    -1,
+    0
+   ],
+   "at": [
+    6900,
+    6370,
+    1600
+   ],
+   "sill": 0,
+   "sash": {
+    "product": "lixil-interior-rashissa-door-standard-hata-07720"
+   }
+  },
+  "note": "docs/lanes/fixtures.md（2、オーナー 2026-12-05「便所の室は壁で分けて足して」）：便所の戸：南の壁（洗面・浴室の側）に室内の開き戸 ラシッサ 標準ドア 07720（例題の室内の開き戸と同じ製品）"
+ },
+ {
+  "tool": "create_room",
+  "args": {
+   "at": [
+    7280,
+    6825
+   ],
+   "base": 600,
+   "name": "便所"
+  },
+  "save": "rWC",
+  "note": "docs/lanes/fixtures.md（2、オーナー 2026-12-05「便所の室は壁で分けて足して」）：便所の室"
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "$rWC.id",
+   "use": "便所",
+   "floor": "クッションフロア",
+   "wall": "ビニルクロス",
+   "ceiling": "ビニルクロス",
+   "ceiling_height": 2200
+  }
+ },
+ {
+  "tool": "set_room_daylight",
+  "args": {
+   "id": "$rWC.id",
+   "kind": "none",
+   "ventilation": ""
+  }
+ },
+ {
+  "tool": "change_fixture",
+  "args": {
+   "id": "2ea92f1c-ea6f-48dc-ac87-023406e70b69",
+   "position": [
+    8800,
+    3900,
+    600
+   ],
+   "refit": true
+  },
+  "note": "docs/lanes/fixtures.md（2、オーナー 2026-12-05「便所の室は壁で分けて足して」）：UB リデア 1616 を洗面・浴室の南東の角へ置き直す（北東の角は便所に。画面の「室いっぱいに置き直す」を南東の角で）"
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "satis-s",
+   "position": [
+    8000,
+    6820,
+    600
+   ]
+  },
+  "note": "docs/lanes/fixtures.md（2、オーナー 2026-12-05「便所の室は壁で分けて足して」）：便器 サティス S（タンクレス）を便所の東の壁に背を付けて置く（西＝窓と戸の側を向く）"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "659ae9c3-a0c8-4a7a-86ab-e331a933e52d",
+   "preview": true
+  },
+  "save": "pf",
+  "note": "docs/lanes/fixtures.md（2、オーナー 2026-12-05「便所の室は壁で分けて足して」）：架構を同じ入力で作り直す（壁を足したので）"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "659ae9c3-a0c8-4a7a-86ab-e331a933e52d",
+   "preview": false,
+   "expected_revision": "$pf.revision"
+  }
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "d9f174a3-b9d2-4333-9ce3-a8b59417aee4",
+   "preview": true
+  },
+  "save": "fd",
+  "note": "docs/lanes/fixtures.md（2、オーナー 2026-12-05「便所の室は壁で分けて足して」）：布基礎計画を同じ入力で作り直す（土間はそのまま）"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "d9f174a3-b9d2-4333-9ce3-a8b59417aee4",
+   "preview": false,
+   "expected_revision": "$fd.revision"
+  }
+ },
+ {
+  "tool": "wall_sill_fits",
+  "args": {},
+  "stop_on_error": false,
+  "note": "docs/lanes/fixtures.md（2、オーナー 2026-12-05「便所の室は壁で分けて足して」）：外壁の裾（土台まで）を読み返す"
+ },
+ {
+  "tool": "earth_floors",
+  "args": {},
+  "stop_on_error": false,
+  "note": "docs/lanes/fixtures.md（2、オーナー 2026-12-05「便所の室は壁で分けて足して」）：土間を読み返す（problems が空であること）"
+ },
+ {
+  "tool": "list_fixtures",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "select",
+  "args": {
+   "ids": []
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "save",
+  "args": {
+   "path": "{example_e}"
+  }
+ }
+]

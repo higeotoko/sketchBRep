@@ -131,6 +131,9 @@ W2_, N2, E2, S2 = "$w2.ids.0", "$w2.ids.1", "$w2.ids.2", "$w2.ids.3"
 Y5_1, X9_1, X9_1N, X5_1 = "$y5a.ids.0", "$x9a.ids.0", "$x9a.ids.1", "$x5a.ids.0"
 Y5_2, X5_2, X5_2N = "$y5b.ids.0", "$x5b.ids.0", "$x5b.ids.1"
 NORMAL = {"S": [0, -1, 0], "E": [1, 0, 0], "N": [0, 1, 0], "W": [-1, 0, 0]}
+# docs/lanes/fixtures.md（2、オーナー 2026-12-05「便所の室は壁で分けて足して」）：便所の室の壁（南 → 東 → 北）。東が ids.1。
+WC_PTS = [[0, x(5)], [x(1), x(5)], [x(1), x(7)], [0, x(7)]]
+WC_E = "$wc.ids.1"
 
 # 開口：(名前, 壁, 向き, 平面の位置 [x, y], 幅, 高さ, 窓台, 建具, 居室の窓か)
 OPENINGS = [
@@ -147,9 +150,11 @@ OPENINGS = [
     ("納戸 北", N1L, "N", [8190, D], 780, 900, 1200, SLIDE, False),
     # 1階 西
     ("LDK 西", W1_, "W", [0, 1820], 1650, 1100, 900, SLIDE, True),
-    ("洗面 西", W1_, "W", [0, 5460], 780, 900, 1200, SLIDE, False),
+    ("洗面 西", W1_, "W", [0, 5460], 780, 900, 1200, SLIDE, False),  # docs/lanes/fixtures.md（2）：便所の窓になる
     # 1階 内部
     ("LDK-洗面", Y5_1, "S", [2730, x(4)], 780, 2000, 0, SLIDE1, False),
+    # docs/lanes/fixtures.md（2、オーナー「便所の室は壁で分けて足して」）：便所の戸（洗面・浴室から入る。室内の開き戸の製品）
+    ("便所", WC_E, "E", [910, 5050], 780, 2000, 0, DOOR_IN, False),  # 南の壁の厚みに掛からない所
     ("LDK-ホール", Y5_1, "S", [5005, x(4)], 780, 2000, 0, DOOR_IN, False),
     ("和室-納戸", Y5_1, "S", [9555, x(4)], 780, 2000, 0, SLIDE1, False),
     ("LDK-和室", X9_1, "W", [W2, 1820], 1650, 2000, 0, SLIDE, False),
@@ -217,7 +222,7 @@ def opening_indices(product: bool) -> dict:
             out.setdefault(host, []).append(count[host])
     return out
 SASH_HOSTS = (S1, S1L, E1, N1, N1L, W1_, S2, N2, W2_)  # 外壁
-HOSTS = [W1_, N1, N1L, E1, S1L, S1, Y5_1, X9_1, X9_1N, X5_1, W2_, N2, E2, S2, Y5_2, X5_2, X5_2N]
+HOSTS = [W1_, N1, N1L, E1, S1L, S1, Y5_1, X9_1, X9_1N, X5_1, WC_E, W2_, N2, E2, S2, Y5_2, X5_2, X5_2N]
 
 # 配置図の排水・擁壁（A8-4、set_site_drainage）。汚水ますを建物の北と東に回し、東の道路の公共ますへ。
 # 雨水は南の道路側の雨水ますへ。西の隣地境界に既存の擁壁（架空）。
@@ -247,6 +252,7 @@ ROOMS = [
     ("rLDK", "LDK", [x(3), x(2)], FL1, "居間・食事室・台所", "フローリング", "ビニルクロス", "ビニルクロス", 2400, "dwelling", "window"),
     ("rWA", "和室", [x(10), x(2)], FL1, "和室", "畳", "珪藻土塗り", "杉板張り", 2400, "dwelling", "window"),
     ("rSEN", "洗面・浴室", [x(2), x(6)], FL1, "洗面所・浴室", "クッションフロア", "ビニルクロス", "バスパネル", 2200, "none", "equipment"),
+    ("rWC", "便所", [455, 5460], FL1, "便所", "クッションフロア", "ビニルクロス", "ビニルクロス", 2200, "none", ""),  # docs/lanes/fixtures.md（2）
     ("rHALL", "ホール・階段", [x(6), x(6)], FL1, "廊下・階段", "フローリング", "ビニルクロス", "ビニルクロス", 2400, "none", ""),
     ("rGEN", "玄関・納戸", [x(10), x(6)], FL1, "玄関・納戸", "タイル", "ビニルクロス", "ビニルクロス", 2400, "none", ""),
     ("rMAS", "主寝室", [x(2), x(2)], FL2, "寝室", "フローリング", "ビニルクロス", "ビニルクロス", 2400, "dwelling", "window"),
@@ -260,9 +266,10 @@ ROOMS = [
 # こんろ等が西の端 x=910 にある）。
 FIXTURES = [
     ("lidea-1616", (3400, 7000)),
-    ("piara-750", (150, 4300)),
+    ("piara-750", (3500, 4300)),  # 西の壁の所が便所になったので、東の壁（X5）に
     ("pf-7464", (1400, 3750)),
     ("sierra-wall-2250", (1185, 3500)),
+    ("amage-tank", (455, 6200)),  # 便所（2）：北の壁に背を付け、南（戸の側）を向く。窓は西の「洗面 西」
 ]
 
 SX, SY, SW, SD = SITE
@@ -299,6 +306,8 @@ def build(path: str) -> list[dict]:
                              "height": FL2 - FL1}, save="x9a"),
         call("create_wall", {"points": [[x(4), x(4)], [x(4), D]], "type": "interior_board", "base": FL1,
                              "height": FL2 - FL1}, save="x5a"),
+        # docs/lanes/fixtures.md（2）：便所の室。洗面・浴室の西の端 1 間×2 間（X1〜X2、Y6〜Y8）を壁で分ける（南・東・北の 3 枚）。
+        call("create_wall", {"points": WC_PTS, "type": "interior_board", "base": FL1, "height": FL2 - FL1}, save="wc"),
         call("create_wall", {"points": [[0, 0], [0, D], [W2, D], [W2, 0], [0, 0]], "type": "exterior_siding",
                              "base": FL2, "height": PLATE - FL2}, save="w2"),
         call("create_wall", {"points": [[0, x(4)], [W2, x(4)]], "type": "interior_board", "base": FL2,
@@ -308,7 +317,7 @@ def build(path: str) -> list[dict]:
     ]
     # 3. 開口
     for name, host, side, at, w, h, sill, fit, _ in OPENINGS:
-        base = FL1 if host in (S1, S1L, E1, N1, N1L, W1_, Y5_1, X9_1, X9_1N, X5_1) else FL2
+        base = FL1 if host in (S1, S1L, E1, N1, N1L, W1_, Y5_1, X9_1, X9_1N, X5_1, WC_E) else FL2
         args = {"host": host, "face_normal": NORMAL[side], "at": [at[0], at[1], base + sill + h / 2], "sill": sill}
         sash = sash_for(host, w, h, fit)
         args.update({"sash": sash} if sash else {"width": w, "height": h, "fitting": fit})
@@ -443,7 +452,8 @@ def build(path: str) -> list[dict]:
         dev("supply_vent", [W1 - 150, x(1), FL1 + 2100], [-1, 0], "100φ・防火覆い付 FL+2100"),
         dev("supply_vent", [150, x(3), FL2 + 2100], [1, 0], "100φ・防火覆い付 FL+2100"),
         dev("supply_vent", [x(6), 150, FL2 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),
-        dev("exhaust_fan", [150, x(7), FL1 + 2100], [-1, 0], "100φ・防火覆い付 FL+2100"),
+        # docs/lanes/fixtures.md（2）：洗面・浴室の換気扇。前の x(7) は便所の北の壁の線の上になったので、300 北へ（洗面・浴室の中）。
+        dev("exhaust_fan", [150, x(7) + 300, FL1 + 2100], [-1, 0], "100φ・防火覆い付 FL+2100"),
         dev("exhaust_fan", [x(6), D - 150, FL2 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),
         dev("undercut", [2730, x(4), FL1 + 100], [0, 1]),
         dev("undercut", [3185, x(4), FL2 + 100], [0, 1]),
