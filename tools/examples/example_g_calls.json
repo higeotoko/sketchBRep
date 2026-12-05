@@ -5836,6 +5836,33 @@
   }
  },
  {
+  "tool": "make_earth_floor",
+  "args": {
+   "room": "$rGEN.id",
+   "outline": [
+    [
+     10010,
+     2730
+    ],
+    [
+     11830,
+     2730
+    ],
+    [
+     11830,
+     4550
+    ],
+    [
+     10010,
+     4550
+    ]
+   ],
+   "floor_offset": -180,
+   "thickness": 150
+  },
+  "save": "doma"
+ },
+ {
   "tool": "select",
   "args": {
    "ids": []
@@ -5852,6 +5879,11 @@
   "args": {
    "path": "{example_g}"
   }
+ },
+ {
+  "tool": "earth_floors",
+  "args": {},
+  "stop_on_error": false
  },
  {
   "tool": "check_upper_column_beams",

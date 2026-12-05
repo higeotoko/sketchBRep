@@ -21,6 +21,8 @@
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
+#include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
+#include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/doma.md (the 基礎断熱's scope)
 #include "sbr/doc/Region.h"  // docs/lanes/smallfix4.md
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/gfix.md
 #include "sbr/doc/Modeler.h"
@@ -350,6 +352,70 @@ Item line(Pen pen, const gp_Pnt2d& a, const gp_Pnt2d& b) {
 // middle of the nearest clear stretch; more vents when that opens a gap over the spacing): a small box across the stem
 // with its diagonals (3 × 1.2 mm on paper),
 // the legend naming them with the spacing and area. With 基礎パッキン: no marks, a note. Nothing without the input.
+// Lane doma (docs/lanes/doma.md): the earth floors (土間) of the storey a plan shows (their floor at or under the cut,
+// within a storey of it), each with its outline in the view and its middle.
+struct EarthFloorOnPlan {
+  doc::EarthFloorShape shape;
+  std::vector<gp_Pnt2d> outline;
+  gp_Pnt2d middle;
+};
+std::vector<EarthFloorOnPlan> earthFloorsOnPlan(const doc::Document& document, const ViewSpec& spec, const Projection& proj) {
+  std::vector<EarthFloorOnPlan> out;
+  const double z = spec.frame.Location().Z();
+  for (doc::EarthFloorShape& s : doc::earthFloorsIn(document)) {
+    if (!document.isVisible(s.room) || s.floorZ > z + 1.0 || s.floorZ < z - 2500.0) continue;
+    EarthFloorOnPlan e;
+    double u = 0, v = 0;
+    for (const gp_Pnt& p : s.outline) {
+      e.outline.push_back(proj.uv(gp_Pnt(p.X(), p.Y(), s.floorZ)));
+      u += e.outline.back().X();
+      v += e.outline.back().Y();
+    }
+    e.middle = gp_Pnt2d(u / static_cast<double>(e.outline.size()), v / static_cast<double>(e.outline.size()));
+    e.shape = std::move(s);
+    out.push_back(std::move(e));
+  }
+  return out;
+}
+std::string earthFloorLevelText(double offset) {
+  const long long f = std::llround(offset);
+  return f == 0 ? std::string("FL±0") : "FL" + std::string(f > 0 ? "+" : "-") + std::to_string(std::llabs(f));
+}
+// On a plan: a part of a room made an earth floor says so in itself (土間 and its floor from the FL; a whole room's is
+// in the room's tag). On the 基礎・土台伏図: the 土間コンクリート's thickness and its top, where the foundation has it.
+void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const Projection& proj, View& view) {
+  const bool foundation = spec.framingPreset == "foundation";
+  const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
+  for (const EarthFloorOnPlan& e : earthFloorsOnPlan(document, spec, proj)) {
+    std::vector<std::string> lines;
+    if (foundation) {
+      bool concrete = false;
+      for (const doc::Object& o : document.objects()) {
+        const auto kind = o.attributes.find("kind"), of = o.attributes.find("earth_floor_room");
+        concrete |= kind != o.attributes.end() && kind->second == "foundation_earth_floor" && of != o.attributes.end() &&
+                    of->second == e.shape.room && document.isVisible(o.id);
+      }
+      if (!concrete) continue;
+      char t[32];
+      std::snprintf(t, sizeof t, "%.0f", e.shape.thickness);
+      lines = {"土間コンクリート", std::string("t") + t + "（天端 " + earthFloorLevelText(e.shape.floorOffset) + "）"};
+    } else if (!e.shape.whole) {
+      lines = {"土間", "(" + earthFloorLevelText(e.shape.floorOffset) + ")"};
+    }
+    const double step = 3.0 * sp;
+    for (std::size_t k = 0; k < lines.size(); ++k) {
+      Item text;
+      text.kind = Item::Kind::Text;
+      text.pen = Pen::Text;
+      text.hAlign = 1;
+      text.vAlign = 1;
+      text.height = foundation ? 2.0 : 2.5;
+      text.text = lines[k];
+      text.points = {gp_Pnt2d(e.middle.X(), e.middle.Y() + step * (static_cast<double>(lines.size()) - 1) / 2 - step * static_cast<double>(k))};
+      view.items.push_back(std::move(text));
+    }
+  }
+}
 void addUnderfloorVents(const doc::Document& document, const ViewSpec& spec, const Projection& proj, View& view) {
   const doc::StructuralSpecs specs = doc::structuralSpecsOf(document);
   if (specs.underfloorVent == "packing") {
@@ -2436,6 +2502,41 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       rangeLabels.push_back({u0, v0, u1, v1, area.part + "断熱"});
       ++areas[area.part][area.text];
     }
+    // Lane doma (docs/lanes/doma.md): the earth floors of this storey as ranges too: the outline and 土間床等 in it (the
+    // floor's insulation range stops at it: the floor is opened there). Where the foundation's stems carry insulation
+    // for the earth floors only (基礎断熱 of the 土間床等: envelope_inputs foundation scope earth), the 断熱ライン goes round
+    // the earth floor along its stems.
+    {
+      const auto earths = earthFloorsOnPlan(document, spec, proj);
+      bool stemsInsulated = false;
+      if (!earths.empty()) {
+        const doc::EnvelopeInputs envelope = doc::envelopeInputs(document);
+        const doc::Object* stem = envelope.foundation.any ? document.find(envelope.foundation.stem) : nullptr;
+        stemsInsulated = stem && envelope.foundation.scope == "earth" && !doc::Modeler::insulationText(*stem).empty();
+      }
+      for (const EarthFloorOnPlan& e : earths) {
+        Item outline;
+        outline.kind = Item::Kind::Polyline;
+        outline.pen = Pen::Visible;
+        outline.closed = true;
+        outline.points = e.outline;
+        double u0 = 1e300, v0 = 1e300, u1 = -1e300, v1 = -1e300;
+        for (const gp_Pnt2d& p : e.outline) {
+          u0 = std::min(u0, p.X());
+          v0 = std::min(v0, p.Y());
+          u1 = std::max(u1, p.X());
+          v1 = std::max(v1, p.Y());
+        }
+        view.items.push_back(std::move(outline));
+        rangeLabels.push_back({u0, v0, u1, v1, "土間床等"});
+        if (stemsInsulated)
+          for (std::size_t k = 0; k < e.outline.size(); ++k)
+            insulationPieces.push_back({e.outline[k], e.outline[(k + 1) % e.outline.size()], e.shape.room});
+        view.calculationNotes.push_back("土間床等の範囲：「" + e.shape.name + "」の土間（" + earthFloorLevelText(e.shape.floorOffset) + "）。" +
+                                        (stemsInsulated ? "周りの基礎の立上りに断熱（基礎断熱）"
+                                                        : "周りの基礎の立上りの断熱は入力がありません（基礎の立上りに断熱を入れると、断熱ラインが土間を回ります）"));
+      }
+    }
     if (walls.empty()) view.calculationNotes.push_back("この階で切る壁に、断熱の入力はありません");
     for (const auto& [text, ids] : walls)
       view.calculationNotes.push_back("波線：壁の断熱　" + text + "（" + std::to_string(ids.size()) + " 枚）");
@@ -3601,7 +3702,10 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       view.items.push_back(std::move(mark));
     }
     addUnderfloorVents(document, spec, proj, view);  // docs/lanes/struct2 (A7-2)
+    addEarthFloors(document, spec, proj, view);  // docs/lanes/doma.md
   }
+  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation)
+    addEarthFloors(document, spec, proj, view);  // docs/lanes/doma.md
   // docs/335: openings given as 防火設備: 防 in a small box just outside the wall by the opening, as the MLIT manual's
   // plan marks them, on the plan of the storey whose walls the cut passes; the legend names their specification.
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation) {

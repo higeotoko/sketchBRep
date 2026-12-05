@@ -6,6 +6,7 @@
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
+#include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
 #include "sbr/doc/EnergyDocuments.h"  // docs/lanes/energy3.md
 #include "sbr/doc/EnergyWeb.h"  // docs/lanes/energy4.md
@@ -3305,6 +3306,44 @@ const std::vector<CommandDef>& commands() {
          }
          return json{{"walls", list}, {"counts", counts}};
        }},
+      {"make_earth_floor",
+       "docs/lanes/doma.md (docs/428 P0'): a room of the lowest storey, or a part of it, made an earth floor (土間: a 玄関's, "
+       "its floor under the storey's FL by a step) as a shape in the model, the frame, the foundation and the drawings. "
+       "'room': the room's id (create_room). 'outline' [[x, y], ...] (plan mm): a part of the room (a 玄関 that is one "
+       "room with its ホール); omit for the whole room. 'floor_offset': the earth floor's top from the FL in mm, 0 or "
+       "less (e.g. -180); omit to keep the one given before / the room's 床の高さ. 'thickness': the 土間コンクリート (mm, "
+       "default 150: a size for drawing, no design value). 'fill' (default true: the fill under the concrete), 'step' "
+       "(default true: 上がり框), 'frame' / 'foundation' (default true: make them again). What it does, in one undo "
+       "step (refused as a whole when a part fails): keeps the earth floor on the room (the whole room: also its "
+       "床の高さ); opens the floors made by create_slab over it; makes again each timber frame whose grid the outline "
+       "lies on with inputs.earth_floors (no 大引・根太・床板・床束 inside, a 土台 on every side) and each foundation "
+       "made from that frame with inputs.earth_floors (the 土間コンクリート between the stems, which now stand all round "
+       "it, and the fill under it); puts a 上がり框 (kind entrance_step) along each side inside the room and across each "
+       "door of an inner wall on the outline. The envelope's 土間床等 (envelope_inputs) takes its area, perimeter and "
+       "height from this earth floor. Returns outline, top_z, floors_opened, frames [{frame, status remade | unchanged | "
+       "off_grid | left, text}], foundations [{foundation, status remade | unchanged | left, text}], steps, notes and a "
+       "text; what could not be done (an outline off the frame's grid, a foundation edited by hand, no foundation yet) is "
+       "told there, not refused. Call it again after the walls, the frame or the foundation change. earth_floors reads "
+       "it back; remove_earth_floor takes it away.",
+       SCHEMA({"type": "object", "properties": {"room": {"type": "string"}, "outline": {"type": "array"},
+               "floor_offset": {"type": "number"}, "thickness": {"type": "number"}, "fill": {"type": "boolean"},
+               "step": {"type": "boolean"}, "frame": {"type": "boolean"}, "foundation": {"type": "boolean"}},
+               "required": ["room"]}),
+       [](doc::Modeler& m, const json& a) { return json::parse(must(doc::makeEarthFloor(m, a.dump()))); }},
+      {"remove_earth_floor",
+       "docs/lanes/doma.md: the earth floor of 'room' (make_earth_floor) taken away: the floors closed, the frames and "
+       "the foundations made again without it, the 上がり框 gone. The room's 床の高さ stays. One undo step.",
+       SCHEMA({"type": "object", "properties": {"room": {"type": "string"}}, "required": ["room"]}),
+       [](doc::Modeler& m, const json& a) { return json::parse(must(doc::removeEarthFloor(m, a.dump()))); }},
+      {"earth_floors",
+       "docs/lanes/doma.md: the earth floors (土間) of the model as they are now: 'earth_floors' [{room, name, whole, "
+       "outline, floor_offset, top_z, thickness, area_m2, floors_opened, floor_framing_inside (a frame's floor members "
+       "still in it), concrete (the foundation's 土間コンクリート, or null), steps (上がり框), problems [text]}] and "
+       "'candidates' [{room, name, why}]: rooms of the lowest storey that look like one (a 玄関 by its kind, or a floor "
+       "under the FL) with no earth floor yet; text. The problems are also counted by check_drawing_set (model, kind "
+       "earth_floor_not_shaped). Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::earthFloorsJson(m.document())); }},
       {"release_walls_from_roof",
        "Walls fitted to a roof get flat tops again at the height they had before. 'walls': ids, or 'roof' for "
        "every wall fitted to it. One undo step.",
@@ -5767,6 +5806,7 @@ const std::vector<CommandDef>& commands() {
       {"generate_foundation",
        "Plan concrete strip foundations from existing timber sills. inputs: frame (group) OR sources:[sillIds], "
        "stem_width:150,stem_height:600,footing_width:450,footing_thickness:150,packing_mm:20 (planning defaults in mm, not design values), "
+       "earth_floors [{outline:[[x,y],...], top_z, thickness (default 150), fill (default true), room}] (docs/lanes/doma.md, strip and mat: an earth floor's 土間コンクリート between the stems, its top at top_z, and the fill under it; kinds foundation_earth_floor / foundation_earth_fill; make_earth_floor fills it from a room), "
        "damp_proof_thickness (mm, 0 or absent = none; docs/lanes/smallfix3.md): a 防湿コンクリート (土間) filling the outer outline of "
        "the stems from the footing top, the stems taken out (the sills must form one closed loop); steel floor posts stand on it. "
        "top_z optional world elevation; omitted = sill bottom minus packing. Sources must be horizontal, coplanar rectangular sills. "
@@ -5858,6 +5898,7 @@ const std::vector<CommandDef>& commands() {
        "opening_hosts:[id] (omit_columns_in_openings:true then leaves out the columns standing in those openings, docs/343),"
        "opening_side_columns:none|auto (auto: a column each side of an opening_hosts opening wider than one module, on the half-module just clear of it, on a sill / a held 2nd-floor beam; listed in added_side_columns; the result's opening_alignment proposes moving an opening between two grid-line columns, never moves it),"
        "through_column_upper_in_openings:keep|drop (keep: a through column left out in a first-storey opening keeps its second-storey part as a 管柱; not held under it, it stands on the 胴差 and is told: kept_upper_columns, warnings, check_frame TMB-01 not_evaluated),braces:[{storey,from:[i,j],to:[i,j]}],levels:{first_fl:height_or_id,...}, "
+       "earth_floors:[{x:[i,j],y:[i,j]}] (docs/lanes/doma.md: first-storey earth floors, 土間: no girders, joists, boards or floor posts inside, a sill on each side; make_earth_floor fills it from a room), "
        "interior_sills:[{from:[i,j],to:[i,j]}] (interior grid runs; one sill per bay; a first-floor girder on the same "
        "line gives way there), sills_under_braces:true adds sills under first-storey braces on interior lines, "
        "spacing:{joist/rafter:{mode:equal_division|fixed_pitch,divisions:2,pitch:455}},sections:{role:catalog_id}}. "
@@ -7007,6 +7048,16 @@ const std::vector<CommandDef>& commands() {
              ++total;
            }
          }
+         // Lane doma: an earth floor (a room's floor under the FL) that is no shape yet, or out of date.
+         if (wanted.empty()) {
+           const auto issues = doc::earthFloorIssues(m.document());
+           if (!issues.empty()) {
+             std::string joined;
+             for (const std::string& t : issues) joined += (joined.empty() ? "" : "\n") + t;
+             model.push_back({{"kind", "earth_floor_not_shaped"}, {"text", joined}, {"count", issues.size()}});
+             ++total;
+           }
+         }
          return json{{"sheets", sheets}, {"model", model}, {"total", total}};
        }},
       {"drawing_labels",
@@ -7357,6 +7408,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "home_fire_alarms",  // docs/lanes/smallfix4.md
       "beam_timber", "check_upper_column_beams",  // docs/lanes/beamcheck.md
       "wall_sill_fits",  // docs/lanes/sillwall.md
+      "earth_floors",  // docs/lanes/doma.md
       "road_zones", "shadow_regulation",  // docs/lanes/height2.md
       "envelope_performance",  // docs/lanes/energy2b.md
       "energy_document_review",  // docs/lanes/energy3.md
@@ -7405,6 +7457,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"create_wall", "get_object"}, {"set_wall_type", "get_object"}, {"mitre_wall_corners", "get_object"},
       {"fit_walls_to_roof", "get_object"}, {"release_walls_from_roof", "get_object"},
       {"fit_walls_to_sill", "wall_sill_fits"}, {"release_walls_from_sill", "wall_sill_fits"},  // docs/lanes/sillwall.md
+      {"make_earth_floor", "earth_floors"}, {"remove_earth_floor", "earth_floors"},  // docs/lanes/doma.md
       {"set_insulation", "get_object"},
       {"create_slab", "get_object"}, {"set_type_name", "list_types"}, {"change_type", "list_types"},
       {"define_type", "list_types"}, {"remove_type", "list_types"},

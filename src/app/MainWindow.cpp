@@ -1394,6 +1394,11 @@ void MainWindow::buildUi() {
             QTimer::singleShot(0, this, [this, id, key, text, value] {
               const doc::Object* marker = modeler_.document().find(id);
               if (!marker) return;
+              if (key == QStringLiteral("earth_floor")) {  // docs/lanes/doma.md: 土間にする / 外す
+                if (text == QStringLiteral("remove")) removeEarthFloorOf(id);
+                else showEarthFloorDialog(id);
+                return;
+              }
               doc::RoomFinish finish = doc::roomFinishOf(*marker);
               const std::string word = text.trimmed().toStdString();
               if (key == QStringLiteral("use")) finish.use = word;
@@ -2238,6 +2243,10 @@ void MainWindow::buildMenus() {
   foundations->addSeparator();
   foundations->addAction(tr("基礎までの支持先（柱・土台・床束）..."), this, &MainWindow::showFoundationSupportsDialog)
       ->setObjectName(QStringLiteral("foundationSupportsAction"));
+  // Lane doma (docs/lanes/doma.md): a room (or the part a selected rectangle covers) made an earth floor.
+  foundations->addSeparator();
+  foundations->addAction(tr("土間にする（玄関の土間・上がり框）..."), this, [this] { showEarthFloorDialog(); })
+      ->setObjectName(QStringLiteral("earthFloorAction"));
   // Lane sillwall (docs/lanes/sillwall.md): the outer walls' outer layers down past the sills, with the 水切り.
   foundations->addSeparator();
   foundations->addAction(tr("外壁を土台まで下ろす（水切り）"), this, [this] {

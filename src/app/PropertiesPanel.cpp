@@ -41,6 +41,7 @@
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
+#include "sbr/doc/EarthFloor.h"      // docs/lanes/doma.md
 #include "sbr/doc/RegionalRules.h"   // docs/lanes/smallfix4.md
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Validation.h"
@@ -1412,6 +1413,36 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           if (floorLevel->text().trimmed() != f0) emit roomFinishEdited(id, QStringLiteral("floor_offset"), floorLevel->text().trimmed(), 0.0);
         });
         form_->addRow(tr("床の高さ（FL から）"), floorLevel);
+        {
+          // Lane doma (docs/lanes/doma.md): the room (or a part of it) as an earth floor: 土間にする / 作り直す / 外す.
+          const auto shaped = doc::earthFloorOf(modeler.document(), *o);
+          auto* row = new QWidget;
+          auto* line = new QHBoxLayout(row);
+          line->setContentsMargins(0, 0, 0, 0);
+          auto* make = new QPushButton(shaped ? tr("作り直す...") : tr("土間にする..."));
+          make->setObjectName(QStringLiteral("roomEarthFloorMake"));
+          make->setEnabled(!o->locked);
+          make->setToolTip(tr("この室を土間（玄関の土間など、階の床より一段低いコンクリートの床）にします。床組を抜き、周りに土台と基礎の立上りを回し、"
+                              "土間コンクリートと上がり框を入れます。室の一部だけの時は、床に長方形を描いて選んでから、ツール › 基礎 › 土間にする"));
+          connect(make, &QPushButton::clicked, this, [this, id] { emit roomFinishEdited(id, QStringLiteral("earth_floor"), QStringLiteral("make"), 0.0); });
+          line->addWidget(make);
+          if (shaped) {
+            auto* remove = new QPushButton(tr("外す"));
+            remove->setObjectName(QStringLiteral("roomEarthFloorRemove"));
+            remove->setEnabled(!o->locked);
+            remove->setToolTip(tr("土間を外して、床組と基礎を土間の無い形に作り直します（室の「床の高さ」はそのまま）"));
+            connect(remove, &QPushButton::clicked, this, [this, id] { emit roomFinishEdited(id, QStringLiteral("earth_floor"), QStringLiteral("remove"), 0.0); });
+            line->addWidget(remove);
+            auto* state = new QLabel(tr("土間 FL%1%2（%3）")
+                                         .arg(shaped->floorOffset > 0 ? QStringLiteral("+") : shaped->floorOffset < 0 ? QStringLiteral("−") : QStringLiteral("±"))
+                                         .arg(QString::number(std::abs(shaped->floorOffset), 'f', 0))
+                                         .arg(shaped->whole ? tr("室ぜんぶ") : tr("室の一部")));
+            state->setObjectName(QStringLiteral("roomEarthFloorState"));
+            line->addWidget(state);
+          }
+          line->addStretch(1);
+          form_->addRow(tr("土間"), row);
+        }
         // docs/325: the room's use for 第五面 7.用途別床面積 (a building of more than one use): the form's five-digit
         // code and its name in one field, e.g. "08440 物品販売業を営む店舗"; empty: the outline's main use.
         const QString use0 = finish.useCode.empty() ? QString()
