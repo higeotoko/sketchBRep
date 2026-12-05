@@ -404,18 +404,48 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
     } else if (!e.shape.whole) {
       lines = {"土間", "(" + earthFloorLevelText(e.shape.floorOffset) + ")"};
     }
+    if (lines.empty()) continue;
     const double step = 3.0 * sp;
-    for (std::size_t k = 0; k < lines.size(); ++k) {
-      Item text;
-      text.kind = Item::Kind::Text;
-      text.pen = Pen::Text;
-      text.hAlign = 1;
-      text.vAlign = 1;
-      text.height = foundation ? 2.0 : 2.5;
-      text.text = lines[k];
-      text.points = {gp_Pnt2d(e.middle.X(), e.middle.Y() + step * (static_cast<double>(lines.size()) - 1) / 2 - step * static_cast<double>(k))};
-      view.items.push_back(std::move(text));
+    const auto block = [&](const gp_Pnt2d& at) {
+      std::vector<Item> out;
+      for (std::size_t k = 0; k < lines.size(); ++k) {
+        Item text;
+        text.kind = Item::Kind::Text;
+        text.pen = Pen::Text;
+        text.hAlign = 1;
+        text.vAlign = 1;
+        text.height = foundation ? 2.0 : 2.5;
+        text.text = lines[k];
+        text.points = {gp_Pnt2d(at.X(), at.Y() + step * (static_cast<double>(lines.size()) - 1) / 2 - step * static_cast<double>(k))};
+        out.push_back(std::move(text));
+      }
+      return out;
+    };
+    // In the earth floor, off the lines and words drawn there (a door's swing, a device, an arrow): its middle when
+    // that is clear, else the nearest clear place in it, else its middle (the sheet's check then says so).
+    double u0 = 1e300, v0 = 1e300, u1 = -1e300, v1 = -1e300;
+    for (const gp_Pnt2d& p : e.outline) {
+      u0 = std::min(u0, p.X());
+      v0 = std::min(v0, p.Y());
+      u1 = std::max(u1, p.X());
+      v1 = std::max(v1, p.Y());
     }
+    std::vector<Item> chosen = block(e.middle);
+    bool placed = false;
+    for (int ring = 0; ring <= 12 && !placed; ++ring)
+      for (int i = -ring; i <= ring && !placed; ++i)
+        for (int j = -ring; j <= ring && !placed; ++j) {
+          if (std::max(std::abs(i), std::abs(j)) != ring) continue;
+          const gp_Pnt2d at(e.middle.X() + i * 1.5 * sp, e.middle.Y() + j * 1.5 * sp);
+          if (at.X() < u0 || at.X() > u1 || at.Y() < v0 || at.Y() > v1) continue;
+          std::vector<Item> tried = block(at);
+          bool clear = true;
+          for (const Item& t : tried) clear = clear && textFitsInside(t, e.outline, sp, 0.3) && textIsClear(t, view.items, sp, 0.3);
+          if (!clear) continue;
+          chosen = std::move(tried);
+          placed = true;
+        }
+    for (Item& t : chosen) view.items.push_back(std::move(t));
   }
 }
 void addUnderfloorVents(const doc::Document& document, const ViewSpec& spec, const Projection& proj, View& view) {
@@ -3715,8 +3745,6 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     addUnderfloorVents(document, spec, proj, view);  // docs/lanes/struct2 (A7-2)
     addEarthFloors(document, spec, proj, view);  // docs/lanes/doma.md
   }
-  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation)
-    addEarthFloors(document, spec, proj, view);  // docs/lanes/doma.md
   // docs/335: openings given as 防火設備: 防 in a small box just outside the wall by the opening, as the MLIT manual's
   // plan marks them, on the plan of the storey whose walls the cut passes; the legend names their specification.
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation) {
@@ -3859,8 +3887,12 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         view.symbols.insert("brace");
       }
     }
-    if (placeRoomTags) placeRoomTags();  // lane doma: off the bracing marks too
   }
+  // Lane doma (docs/lanes/doma.md): the earth floors' words on a plan, after everything drawn in the rooms (so they
+  // keep off it), then the room tags once more: off the bracing marks and the earth floors' words too.
+  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation)
+    addEarthFloors(document, spec, proj, view);
+  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && placeRoomTags) placeRoomTags();
   if (spec.memberLabels) {
     const auto quantities = construction::takeOff(
         document,

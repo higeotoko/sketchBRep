@@ -173,6 +173,13 @@ TEST_F(EarthFloors, AWalledRoomBecomesAnEarthFloorInOneStep) {
   ASSERT_FALSE(floor.is_null());
   EXPECT_NEAR(floor.at("area_m2").get<double>(), 20 * M * M / 1e6, 0.011) << floor.dump();
 
+  // The storey's floor area is as before: the earth floor is a floor (令 2 条 1 項 3 号: the opened slab does not take it off).
+  {
+    const json areas = ok("area_table");
+    ASSERT_TRUE(areas.contains("total_legal_floor") && areas.at("total_legal_floor").is_number()) << areas.dump().substr(0, 900);
+    EXPECT_NEAR(areas.at("total_legal_floor").get<double>(), 24 * M * M / 1e6, 0.011) << areas.dump().substr(0, 900);
+  }
+
   // Again with nothing changed: nothing is made again.
   const json again = ok("make_earth_floor", {{"room", entrance}});
   EXPECT_EQ(again.at("frames")[0].at("status"), "unchanged");
