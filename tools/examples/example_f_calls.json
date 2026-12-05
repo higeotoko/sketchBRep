@@ -270,6 +270,33 @@
    "points": [
     [
      0,
+     4550
+    ],
+    [
+     910,
+     4550
+    ],
+    [
+     910,
+     6370
+    ],
+    [
+     0,
+     6370
+    ]
+   ],
+   "type": "interior_board",
+   "base": 600,
+   "height": 2900
+  },
+  "save": "wc"
+ },
+ {
+  "tool": "create_wall",
+  "args": {
+   "points": [
+    [
+     0,
      0
     ],
     [
@@ -584,6 +611,26 @@
    "height": 2000,
    "fitting": {
     "type": "sliding_single"
+   }
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "host": "$wc.ids.1",
+   "face_normal": [
+    1,
+    0,
+    0
+   ],
+   "at": [
+    910,
+    5050,
+    1600.0
+   ],
+   "sill": 0,
+   "sash": {
+    "product": "lixil-interior-rashissa-door-standard-hata-07720"
    }
   }
  },
@@ -937,6 +984,37 @@
    "id": "$rSEN.id",
    "kind": "none",
    "ventilation": "equipment"
+  }
+ },
+ {
+  "tool": "create_room",
+  "args": {
+   "at": [
+    455,
+    5460
+   ],
+   "base": 600,
+   "name": "便所"
+  },
+  "save": "rWC"
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "$rWC.id",
+   "use": "便所",
+   "floor": "クッションフロア",
+   "wall": "ビニルクロス",
+   "ceiling": "ビニルクロス",
+   "ceiling_height": 2200
+  }
+ },
+ {
+  "tool": "set_room_daylight",
+  "args": {
+   "id": "$rWC.id",
+   "kind": "none",
+   "ventilation": ""
   }
  },
  {
@@ -1983,6 +2061,7 @@
      "$x9a.ids.0",
      "$x9a.ids.1",
      "$x5a.ids.0",
+     "$wc.ids.1",
      "$w2.ids.0",
      "$w2.ids.1",
      "$w2.ids.2",
@@ -2736,6 +2815,7 @@
      "$x9a.ids.0",
      "$x9a.ids.1",
      "$x5a.ids.0",
+     "$wc.ids.1",
      "$w2.ids.0",
      "$w2.ids.1",
      "$w2.ids.2",
@@ -3564,7 +3644,7 @@
    "kind": "exhaust_fan",
    "position": [
     150,
-    6370,
+    6670,
     2700
    ],
    "airflow": [
@@ -3703,7 +3783,7 @@
   "args": {
    "product": "piara-750",
    "position": [
-    150,
+    3500,
     4300,
     600
    ]
@@ -3727,6 +3807,17 @@
    "position": [
     1185,
     3500,
+    600
+   ]
+  }
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "amage-tank",
+   "position": [
+    455,
+    6200,
     600
    ]
   }
