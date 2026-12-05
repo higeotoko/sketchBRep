@@ -1186,6 +1186,7 @@ std::string serializeDocument(const Document& document) {
   // A6-2 (docs/lanes/drawsmall.md): the drawings' pens, only when the person set some (other files stay as they were).
   if (s.drawingStyle != "{}") root["drawingStyle"] = s.drawingStyle;
   if (s.workGrid != "{}") root["workGrid"] = s.workGrid;  // C9-1 (docs/lanes/ux4.md)
+  if (s.siteFences != "{}") root["siteFences"] = s.siteFences;  // docs/lanes/fence.md (other files stay as they were)
   if (s.siteNorth) {
     root["siteNorth"] = {{"angle", s.siteNorth->angle}, {"source", s.siteNorth->source},
                          {"checkedOn", s.siteNorth->checkedOn}};
@@ -1438,6 +1439,11 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("equipment").get<std::string>();
       if (!json::parse(value, nullptr, false).is_array()) throw std::runtime_error("equipment: not an array");
       s.equipment = value;
+    }
+    if (root.contains("siteFences")) {  // docs/lanes/fence.md
+      const auto value = root.at("siteFences").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("siteFences: not an object");
+      s.siteFences = value;
     }
     if (root.contains("siteDrainage")) {  // docs/369
       const auto value = root.at("siteDrainage").get<std::string>();

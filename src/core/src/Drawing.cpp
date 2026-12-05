@@ -16,6 +16,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/SiteDrainage.h"
+#include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireCompartments.h"
@@ -1436,6 +1437,96 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       if (!drainage.walls.empty()) view.calculationNotes.push_back("太線とひげ：擁壁（ひげの側が高い）");
       else if (drainage.noRetainingWall) view.calculationNotes.push_back("擁壁：なし");
       view.calculationNotes.push_back("排水・擁壁の根拠：" + drainage.source);
+    }
+    // docs/lanes/fence.md: the fences as given (set_site_fences): 規則第1条の3 表二（一） 配置図「補強コンクリートブロック造の
+    // 塀の位置」. The block (masonry) part as a double line its thickness apart (thick new, thin existing, dashed with
+    // crosses removed); the fence part as ticks across the line; its kind, heights and status in words beside it.
+    if (const auto fences = doc::siteFencesOf(document); !fences.fences.empty()) {
+      const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
+      const double z = boundary->vertices.front().Z();
+      const auto uv = [&](const std::array<double, 2>& p) {
+        all.Add(gp_Pnt(p[0], p[1], z));
+        return proj.uv(gp_Pnt(p[0], p[1], z));
+      };
+      const auto polyline = [&](const std::vector<std::array<double, 2>>& points, Pen pen) {
+        Item l;
+        l.kind = Item::Kind::Polyline;
+        l.pen = pen;
+        for (const auto& p : points) l.points.push_back(uv(p));
+        view.items.push_back(l);
+        return l.points;
+      };
+      bool removed = false, fence = false, wall = false;
+      for (const auto& f : fences.fences) {
+        const bool gone = f.status == "remove";
+        const bool wallExisting = f.status == "existing" || (f.structure == "cb_fence" && f.baseExisting);
+        const Pen wallPen = gone ? Pen::Hidden : wallExisting ? Pen::Visible : Pen::Cut;
+        const Pen fencePen = gone ? Pen::Hidden : f.status == "existing" ? Pen::Visible : Pen::Cut;
+        std::vector<gp_Pnt2d> centre;
+        for (const auto& p : f.points) centre.push_back(uv(p));
+        if (f.structure != "fence") {
+          wall = true;
+          // the wall's two faces (at least 1 mm apart on paper, so they read as two lines)
+          const double half = std::max(f.thicknessMm > 0 ? f.thicknessMm / 2 : 75.0, 0.5 * sp);
+          const auto side = doc::offsetFenceLine(f.points, half), other = doc::offsetFenceLine(f.points, -half);
+          polyline(side, wallPen);
+          polyline(other, wallPen);
+          // the ends closed
+          view.items.push_back(line(wallPen, uv(side.front()), uv(other.front())));
+          view.items.push_back(line(wallPen, uv(side.back()), uv(other.back())));
+        }
+        if (f.structure == "fence" || f.structure == "cb_fence") {
+          fence = true;
+          if (f.structure == "fence") polyline(f.points, fencePen);
+          // ticks across the line, about every 1.5 mm on paper
+          for (std::size_t i = 0; i + 1 < centre.size(); ++i) {
+            gp_Vec2d along(centre[i], centre[i + 1]);
+            const double length = along.Magnitude();
+            if (length < 1e-6) continue;
+            along /= length;
+            const gp_Vec2d left(-along.Y(), along.X());
+            for (double d = 0.75 * sp; d < length; d += 1.5 * sp) {
+              const gp_Pnt2d p = centre[i].Translated(along * d);
+              view.items.push_back(line(fencePen, p.Translated(left * (0.6 * sp)), p.Translated(-left * (0.6 * sp))));
+            }
+          }
+        }
+        if (gone) {  // crosses along a fence taken away
+          removed = true;
+          for (std::size_t i = 0; i + 1 < centre.size(); ++i) {
+            gp_Vec2d along(centre[i], centre[i + 1]);
+            const double length = along.Magnitude();
+            if (length < 1e-6) continue;
+            along /= length;
+            const gp_Vec2d left(-along.Y(), along.X());
+            for (double d = 1.5 * sp; d < length; d += 4.0 * sp) {
+              const gp_Pnt2d p = centre[i].Translated(along * d);
+              for (const double s : {1.0, -1.0})
+                view.items.push_back(line(Pen::Visible, p.Translated((along * s + left) * (0.7 * sp)),
+                                          p.Translated((-along * s - left) * (0.7 * sp))));
+            }
+          }
+        }
+        // the words beside the longest piece, on the right of the way it runs (retaining walls' words go on the left)
+        std::size_t best = 0;
+        for (std::size_t i = 1; i + 1 < centre.size(); ++i)
+          if (centre[i].Distance(centre[i + 1]) > centre[best].Distance(centre[best + 1])) best = i;
+        if (centre.size() >= 2) {
+          gp_Vec2d along(centre[best], centre[best + 1]);
+          if (along.Magnitude() > 1e-9) along.Normalize();
+          else along = gp_Vec2d(1, 0);
+          const gp_Vec2d right(along.Y(), -along.X());
+          const gp_Pnt2d mid((centre[best].XY() + centre[best + 1].XY()) / 2);
+          view.bracingMarks.push_back({mid.Translated(right * (2.5 * sp)), doc::fenceLabel(f), 2.5});
+        }
+      }
+      std::string legend = "塀：";
+      if (wall) legend += "二重線＝ブロック等の塀（壁の厚さ）";
+      if (fence) legend += std::string(wall ? "、" : "") + "線を横切るひげ＝フェンス";
+      legend += "。太線 新設・細線 既存" + std::string(removed ? "・破線と× 撤去" : "") +
+                "。高さは塀の足元の低い側の地盤から（擁壁の上は擁壁の天端から）";
+      view.calculationNotes.push_back(legend);
+      if (!fences.source.empty()) view.calculationNotes.push_back("塀の根拠：" + fences.source);
     }
     if (source->ground) {
       const auto& ground = *source->ground;

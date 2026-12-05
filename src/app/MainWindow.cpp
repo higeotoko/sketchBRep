@@ -1618,6 +1618,9 @@ void MainWindow::buildMenus() {
   // docs/369 (A8-4): the site plan's drainage and retaining walls.
   site->addAction(tr("配置図の排水・擁壁..."), this, &MainWindow::showSiteDrainageDialog)
       ->setObjectName(QStringLiteral("siteDrainageAction"));
+  // docs/lanes/fence.md: the fences (the selected lines become fences; structure and heights on the screen).
+  site->addAction(tr("塀を描く（選んだ線から）..."), this, &MainWindow::showSiteFenceDialog)
+      ->setObjectName(QStringLiteral("siteFenceAction"));
   site->addAction(tr("道路情報の指定を解除"), this, [this] {
     modeler_.clearSiteRoad();
     setStatus(tr("道路情報の指定を解除しました"));
@@ -3295,6 +3298,7 @@ void MainWindow::buildAiBridge() {
         {"levels", [this] { showLevelsDialog(); }},
         {"site_road", [this] { showSiteRoadDialog(); }},
         {"site_drainage", [this] { showSiteDrainageDialog(); }},
+        {"site_fence", [this] { showSiteFenceDialog(); }},  // docs/lanes/fence.md
         {"site_height_conditions", [this] { showSiteHeightConditionsDialog(); }},
         {"sash", [this, a] { showSashDialog(a.value("host", std::string()), a.value("index", 1)); }},  // docs/lanes/sash.md
         {"site_ordinance", [this, a] { showSiteOrdinanceDialog(QString::fromStdString(a.value("part", std::string()))); }},
@@ -8776,6 +8780,7 @@ void MainWindow::showPermitWorkflow() {
         [[fallthrough]];
       case Action::Ground: showSiteGroundDialog(); break;
       case Action::SiteDrainage: showSiteDrainageDialog(); break;  // docs/369
+      case Action::SiteFence: showSiteFenceDialog(); refreshPanels(); break;  // docs/lanes/fence.md
       case Action::Basement: showBasementDialog(); refreshPanels(); break;  // A4-4
       case Action::SiteOrdinance: showSiteOrdinanceDialog(target); refreshPanels(); break;  // docs/lanes/region2.md
       // docs/lanes/smallfix4.md: stage 8's foundation plan whose sills changed: the same inputs, previewed; or its dialog.

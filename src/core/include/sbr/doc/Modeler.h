@@ -384,6 +384,8 @@ class Modeler {
   Status setFoundationGround(const FoundationGround& ground);
   // docs/369 (A8-4): the site plan's drainage and retaining walls (SiteDrainage.h), as JSON; "{}" takes them away.
   Status setSiteDrainage(const std::string& json);
+  // docs/lanes/fence.md: the site's fences (SiteFence.h), as JSON; "{}" takes them away. One undo step.
+  Status setSiteFences(const std::string& json);
   // docs/311: the structural specifications for the 構造詳細図 (ColumnCheck.h); empty takes them away.
   Status setStructuralSpecs(const StructuralSpecs& specs);
   // docs/lanes/fire.md (A7-1・A8-7): the fire construction of the outer walls, eaves and roof and the kitchens'

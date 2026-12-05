@@ -120,6 +120,7 @@ add_executable(sbr_core_tests
   test_energy_house.cpp  # docs/lanes/energy5.md
   test_envelope_energy3.cpp  # docs/lanes/energy3.md
   test_example_f.cpp
+  test_site_fence.cpp  # docs/lanes/fence.md
   test_closing_faces.cpp
   test_follow_me.cpp
   test_ux_gate1.cpp

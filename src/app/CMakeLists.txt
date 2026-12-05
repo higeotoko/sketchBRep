@@ -19,6 +19,7 @@ add_library(sbr_ui STATIC
   HeightTwoDialogs.cpp  # docs/lanes/height2.md
   FoundationDialog.cpp
   SiteDrainageDialog.cpp
+  SiteFenceDialog.cpp
   VentilationCalcDialog.cpp
   EnvelopeInputDialog.cpp  # docs/lanes/energy1.md
   EnergyDocumentDialog.cpp  # docs/lanes/energy3.md
