@@ -121,9 +121,9 @@ TEST(WallTypes, DrawnWallsTakeABuildUpAroundTheirLine) {
   Api a;
   // A plain ring, 200 thick on the lines, drawn anticlockwise, and a partition across it.
   const json ring = a.ok("create_wall", {{"points", {{0, 0}, {5460, 0}, {5460, 3640}, {0, 3640}, {0, 0}}},
-                                         {"thickness", 200}, {"height", 2800}})["ids"];
+                                         {"thickness", 200}, {"height", 2800}, {"mitre", false}})["ids"];
   ASSERT_EQ(ring.size(), 4u);
-  const json part = a.ok("create_wall", {{"points", {{2730, 0}, {2730, 3640}}}, {"thickness", 120}, {"height", 2800}})["ids"];
+  const json part = a.ok("create_wall", {{"points", {{2730, 0}, {2730, 3640}}}, {"thickness", 120}, {"height", 2800}, {"mitre", false}})["ids"];
   ASSERT_EQ(part.size(), 1u);
   // A door in the south wall, cut from its outer face.
   const std::string south = ring[0];

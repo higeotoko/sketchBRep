@@ -8,7 +8,7 @@
 "mounting": "半外付（ねじ付アングル）",
 "from": {
 "library": "wood-sash-library",
-"commit": "a8b99da",
+"commit": "12f8fc2",
 "export": "export/sketchbrep/thermos2h-saifu-door-zairai.json",
 "catalog": "catalog/lixil/thermos2h-saifu-door-zairai.json"
 },
@@ -2904,23 +2904,29 @@
 },
 "products": [
 {
-"id": "lixil-thermos2h-saifu-door-zairai-standard-05718",
-"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 05718",
-"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 05718",
+"id": "lixil-thermos2h-saifu-door-zairai-standard-06018",
+"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 06018",
+"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 06018",
 "use": "採風勝手口ドア FS",
-"nominal": "05718",
+"nominal": "06018",
 "panels": 2,
 "W": 640,
 "H": 1830,
-"w": 570,
+"w": 600,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
-"product_no": "サーモスⅡ-H 05718",
+"product_no": "サーモスⅡ-H 06018",
 "schedule_kind": "扉",
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.278〜283 採風勝手口ドアFS の表「姿図（外観）」、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.026,
 "ratio": 1.0,
@@ -2930,23 +2936,29 @@
 }
 },
 {
-"id": "lixil-thermos2h-saifu-door-zairai-standard-05720",
-"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 05720",
-"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 05720",
+"id": "lixil-thermos2h-saifu-door-zairai-standard-06020",
+"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 06020",
+"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 06020",
 "use": "採風勝手口ドア FS",
-"nominal": "05720",
+"nominal": "06020",
 "panels": 2,
 "W": 640,
 "H": 2030,
-"w": 570,
+"w": 600,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
-"product_no": "サーモスⅡ-H 05720",
+"product_no": "サーモスⅡ-H 06020",
 "schedule_kind": "扉",
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.278〜283 採風勝手口ドアFS の表「姿図（外観）」、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.14,
 "ratio": 1.0,
@@ -2956,23 +2968,29 @@
 }
 },
 {
-"id": "lixil-thermos2h-saifu-door-zairai-standard-05722",
-"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 05722",
-"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 05722",
+"id": "lixil-thermos2h-saifu-door-zairai-standard-06022",
+"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 06022",
+"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 06022",
 "use": "採風勝手口ドア FS",
-"nominal": "05722",
+"nominal": "06022",
 "panels": 2,
 "W": 640,
 "H": 2230,
-"w": 570,
+"w": 600,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
-"product_no": "サーモスⅡ-H 05722",
+"product_no": "サーモスⅡ-H 06022",
 "schedule_kind": "扉",
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.278〜283 採風勝手口ドアFS の表「姿図（外観）」、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.254,
 "ratio": 1.0,
@@ -2982,23 +3000,29 @@
 }
 },
 {
-"id": "lixil-thermos2h-saifu-door-zairai-standard-06618",
-"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 06618",
-"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 06618",
+"id": "lixil-thermos2h-saifu-door-zairai-standard-06918",
+"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 06918",
+"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 06918",
 "use": "採風勝手口ドア FS",
-"nominal": "06618",
+"nominal": "06918",
 "panels": 2,
 "W": 730,
 "H": 1830,
-"w": 660,
+"w": 690,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
-"product_no": "サーモスⅡ-H 06618",
+"product_no": "サーモスⅡ-H 06918",
 "schedule_kind": "扉",
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.278〜283 採風勝手口ドアFS の表「姿図（外観）」、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.188,
 "ratio": 1.0,
@@ -3008,23 +3032,29 @@
 }
 },
 {
-"id": "lixil-thermos2h-saifu-door-zairai-standard-06620",
-"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 06620",
-"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 06620",
+"id": "lixil-thermos2h-saifu-door-zairai-standard-06920",
+"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 06920",
+"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 06920",
 "use": "採風勝手口ドア FS",
-"nominal": "06620",
+"nominal": "06920",
 "panels": 2,
 "W": 730,
 "H": 2030,
-"w": 660,
+"w": 690,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
-"product_no": "サーモスⅡ-H 06620",
+"product_no": "サーモスⅡ-H 06920",
 "schedule_kind": "扉",
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.278〜283 採風勝手口ドアFS の表「姿図（外観）」、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.32,
 "ratio": 1.0,
@@ -3034,23 +3064,29 @@
 }
 },
 {
-"id": "lixil-thermos2h-saifu-door-zairai-standard-06622",
-"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 06622",
-"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 06622",
+"id": "lixil-thermos2h-saifu-door-zairai-standard-06922",
+"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 06922",
+"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 06922",
 "use": "採風勝手口ドア FS",
-"nominal": "06622",
+"nominal": "06922",
 "panels": 2,
 "W": 730,
 "H": 2230,
-"w": 660,
+"w": 690,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
-"product_no": "サーモスⅡ-H 06622",
+"product_no": "サーモスⅡ-H 06922",
 "schedule_kind": "扉",
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.278〜283 採風勝手口ドアFS の表「姿図（外観）」、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.452,
 "ratio": 1.0,
@@ -3060,23 +3096,29 @@
 }
 },
 {
-"id": "lixil-thermos2h-saifu-door-zairai-standard-07118",
-"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 07118",
-"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 07118",
+"id": "lixil-thermos2h-saifu-door-zairai-standard-07418",
+"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 07418",
+"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 07418",
 "use": "採風勝手口ドア FS",
-"nominal": "07118",
+"nominal": "07418",
 "panels": 2,
 "W": 780,
 "H": 1830,
-"w": 710,
+"w": 740,
 "h": 1800,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
-"product_no": "サーモスⅡ-H 07118",
+"product_no": "サーモスⅡ-H 07418",
 "schedule_kind": "扉",
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.278〜283 採風勝手口ドアFS の表「姿図（外観）」、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.278,
 "ratio": 1.0,
@@ -3086,23 +3128,29 @@
 }
 },
 {
-"id": "lixil-thermos2h-saifu-door-zairai-standard-07120",
-"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 07120",
-"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 07120",
+"id": "lixil-thermos2h-saifu-door-zairai-standard-07420",
+"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 07420",
+"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 07420",
 "use": "採風勝手口ドア FS",
-"nominal": "07120",
+"nominal": "07420",
 "panels": 2,
 "W": 780,
 "H": 2030,
-"w": 710,
+"w": 740,
 "h": 2000,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
-"product_no": "サーモスⅡ-H 07120",
+"product_no": "サーモスⅡ-H 07420",
 "schedule_kind": "扉",
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.278〜283 採風勝手口ドアFS の表「姿図（外観）」、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.42,
 "ratio": 1.0,
@@ -3112,23 +3160,29 @@
 }
 },
 {
-"id": "lixil-thermos2h-saifu-door-zairai-standard-07122",
-"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 07122",
-"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 07122",
+"id": "lixil-thermos2h-saifu-door-zairai-standard-07422",
+"label": "サーモスⅡ-H 採風勝手口ドア 採風勝手口ドア FS 07422",
+"product": "LIXIL サーモスⅡ-H 採風勝手口ドア（在来・半外付）採風勝手口ドア FS 07422",
 "use": "採風勝手口ドア FS",
-"nominal": "07122",
+"nominal": "07422",
 "panels": 2,
 "W": 780,
 "H": 2230,
-"w": 710,
+"w": 740,
 "h": 2200,
 "fitting": {
-"type": "swing_single"
+"type": "swing_single",
+"swing": "out"
 },
-"product_no": "サーモスⅡ-H 07122",
+"product_no": "サーモスⅡ-H 07422",
 "schedule_kind": "扉",
 "spec": "サーモスⅡ-H（アルミ樹脂複合）",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL サーモスⅡ-H 業務用資料集 IS9000（2026年09月）p.278〜283 採風勝手口ドアFS の表「姿図（外観）」、品番の（L/R）。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.562,
 "ratio": 1.0,

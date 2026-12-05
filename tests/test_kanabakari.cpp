@@ -340,3 +340,31 @@ TEST(KanabakariBare, WithoutGroundRoofOrRooms) {
 }
 
 }  // namespace
+
+// smallfix5: two windows in a row as near the wall's middle as each other: the cut goes through the same one whether
+// the walls are butted or mitred (create_wall mitres by default now; the golden's house turned from 居間 to 洋室 when
+// the tie was broken by how the ends were joined).
+TEST(KanabakariTie, TheSameWindowWhetherTheCornersAreButtedOrMitred) {
+  std::vector<double> xs;  // the cut, from the window's centre (the windows sit apart in the two: set out along the wall)
+  for (const bool mitre : {false, true}) {
+    sbr::doc::Modeler modeler;
+    CommandApi api{modeler};
+    const auto ok = [&](const std::string& command, json args) {
+      const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+      EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump();
+      return r.value("result", json());
+    };
+    ok("set_levels", {{"levels", {{{"name", "1FL"}, {"elevation", 0}}, {{"name", "2FL"}, {"elevation", 3000}}}}});
+    const json walls = ok("create_wall", {{"points", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}, {0, 0}}}, {"thickness", 200},
+                                          {"height", 3000}, {"mitre", mitre}})["ids"];
+    ok("create_wall", {{"points", {{4000, 0}, {4000, 6000}}}, {"thickness", 100}, {"height", 3000}, {"mitre", mitre}});
+    ok("place_openings", {{"host", walls[0]}, {"face_normal", {0, -1, 0}}, {"count", 2}, {"width", 1600}, {"height", 1200}, {"sill", 900}});
+    const auto cuts = sbr::doc::kanabakariCuts(modeler.document());
+    ASSERT_EQ(cuts.size(), 1u) << mitre;
+    EXPECT_TRUE(cuts[0].throughWindow) << mitre;
+    xs.push_back(cuts[0].point.X());
+  }
+  ASSERT_EQ(xs.size(), 2u);
+  EXPECT_LT(xs[0], 4000.0);  // the west window (居間 in the golden's house), as the set was recorded
+  EXPECT_LT(xs[1], 4000.0);  // mitred: the same window
+}

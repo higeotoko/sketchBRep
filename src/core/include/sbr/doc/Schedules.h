@@ -52,6 +52,9 @@ struct OpeningRow {
   std::string glass, performanceSource;
   // docs/335: given as 防火設備 (Modeler::setOpeningFireEquipment); empty spec: not given.
   std::string fireSpec, fireCertification, fireSource;
+  // smallfix5: why it gives no daylight (法 28 条 1 項: 採光のための窓その他の開口部), from its product: a door whose
+  // product has no glass (LIXIL 「採光なし」). Empty: a candidate as before (a door without a product stays one).
+  std::string noDaylight;
 };
 
 // One line of the door and window schedule: a mark and how many there are.
@@ -133,6 +136,9 @@ struct RoomOpeningInput {
   // docs/lanes/permit-gaps.md: openings of the room that face no outside air (in an inner wall: a door to the next
   // room or the hall). Not candidates for 法 28 条 (rooms joined by fusuma stay one through joined_with).
   std::vector<std::size_t> innerIndices;
+  // smallfix5: candidates that give no daylight (OpeningRow::noDaylight): still counted for ventilation, left out of the
+  // daylight area and of the factors missing, and named in the text.
+  std::vector<std::size_t> noDaylightIndices;
   // docs/203: from the candidates and what was given for them. Areas in mm2.
   double daylightArea = 0.0;      // Σ width × height × daylight factor
   int factorsMissing = 0;         // candidates with no daylight factor given
@@ -158,6 +164,9 @@ struct RoomOpeningInputs {
   std::vector<OpeningRow> openings;
   std::vector<std::size_t> unmatched;
 };
+// smallfix5: the candidates of a room left out of the daylight (doors without glass), for the text: 「（AD1 は採光に
+// 数えない：…）」; empty when none.
+std::string noDaylightText(const RoomOpeningInput& input, const std::vector<OpeningRow>& openings);
 RoomOpeningInputs roomOpeningInputs(const Document& document);
 
 // docs/203: a room's daylight and ventilation against 法 28 条 1・2 項 and 令 19 条 3 項 (住宅の居住

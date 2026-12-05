@@ -37,6 +37,8 @@ struct SashGlass {
   // docs/lanes/sash.md (3): a 防火戸 door's design group (採光なし / 採光あり / 採風): the only certificate it goes with.
   std::string fireGrade;
   std::string text() const;                       // 「網6.8+12+3 Low-E グリーン（アルゴン）」
+  // smallfix5: a door's design group without glass (LIXIL's 「採光なし」, the library's glass row): no daylight through it.
+  bool noGlass() const { return glass == "採光なし"; }
 };
 
 struct SashFireSpec {
@@ -62,6 +64,9 @@ struct SashProduct {
   // the maker sells it in (「左吊元（L）」「右吊元（R）」 ...) and its clear width (有効開口).
   std::string category;
   std::vector<std::string> hands;
+  // smallfix5: an outside door (ジエスタ2, 勝手口ドア, 採風勝手口ドア) whose L / R the library checked against a source
+  // (LIXIL's 右吊元・左吊元 are seen from outside, the side an outward door opens to): that source, else empty.
+  std::string handSource;
   double effectiveWidth = -1;
   bool fireRated() const { return !fire.empty(); }
   bool interior() const { return frames.empty(); }
@@ -78,6 +83,10 @@ struct SashFamily {
   // drawings): only then does a hand chosen with the product go on the opening.
   bool handConfirmed = false;
 };
+
+// The maker's L / R of this product is checked (the family's drawings, or the product's own source): a hand chosen with
+// it goes on the opening.
+bool sashHandConfirmed(const SashFamily& family, const SashProduct& product);
 
 // Every family, read from the catalog folder (in the order of their names): SBR_SASH_DIR, else the program's folder's
 // sash\ (the distribution), else the source tree's assets/sash. Empty when none has the catalog (the screens say so).
@@ -140,6 +149,7 @@ struct OpeningSash {
   bool interior = false;      // 室内建具: no U, η or 防火設備
   double effectiveWidth = -1;
   std::string hand;           // the maker's L / R of the opening as it opens now (when the maker's 左右 is checked)
+  bool noGlass = false;       // smallfix5: the glass row chosen has no glass (a door 採光なし): not counted for daylight
   bool stale = false;  // the catalog no longer has the product
 };
 std::vector<OpeningSash> openingSashes(const Document& document, const ObjectId& host);

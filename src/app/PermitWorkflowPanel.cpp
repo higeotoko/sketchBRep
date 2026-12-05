@@ -379,6 +379,7 @@ void PermitWorkflowPanel::readRoomOpeningChecks() {
       bool wall = false;
       for (const std::size_t i : entry.openingIndices) {
         const auto& opening = data.openings[i];
+        if (daylight && !opening.noDaylight.empty()) continue;  // smallfix5: a door without glass
         if ((daylight ? opening.daylightFactor : opening.ventilationM2) < 0) {
           add(list, opening.host);
           wall = true;

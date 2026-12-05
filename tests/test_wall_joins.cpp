@@ -40,14 +40,15 @@ struct WallJoins : testing::Test {
   double volume(const std::string& id) { return sbr::geom::volume(modeler.document().find(id)->shape); }
   json opening(const std::string& host) { return ok("list_openings", {{"ids", {host}}})["hosts"][0]["openings"][0]; }
   void SetUp() override {
+    // Butt-joined (smallfix5: create_wall mitres unless told not to): these tests follow butt joints.
     const json ids = ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}, {0, 0}}},
-                                        {"thickness", 200}, {"height", 3000}})["ids"];
+                                        {"thickness", 200}, {"height", 3000}, {"mitre", false}})["ids"];
     ASSERT_EQ(ids.size(), 4u);
     south = ids[0];
     east = ids[1];
     north = ids[2];
     west = ids[3];
-    partition = ok("create_wall", {{"points", {{3000, 100}, {3000, 3900}}}, {"thickness", 100}, {"height", 3000}})["ids"][0];
+    partition = ok("create_wall", {{"points", {{3000, 100}, {3000, 3900}}}, {"thickness", 100}, {"height", 3000}, {"mitre", false}})["ids"][0];
   }
 };
 
@@ -532,8 +533,8 @@ TEST(MitredWalls, MitredAsTheyAreDrawn) {
   }
   EXPECT_TRUE(modeler.document().find(inner)->attributes.count("corner_mitre_made"));
   EXPECT_NEAR(bounds(inner).CornerMin().Y(), 52.5, 1e-6);  // the outer wall's core face (its board 12.5 inside it)
-  // Without 'mitre': butt-joined as before.
-  const json plain = ok("create_wall", {{"points", {{10000, 0}, {16000, 0}, {16000, 4000}}}, {"thickness", 200}, {"height", 3000}})["ids"];
+  // smallfix5: 'mitre': false butt-joins (the default is mitred now, as the wall tool).
+  const json plain = ok("create_wall", {{"points", {{10000, 0}, {16000, 0}, {16000, 4000}}}, {"thickness", 200}, {"height", 3000}, {"mitre", false}})["ids"];
   EXPECT_NEAR(volume(plain[0].get<std::string>()), 6100.0 * 200 * 3000, 1.0);
   EXPECT_NEAR(volume(plain[1].get<std::string>()), 3900.0 * 200 * 3000, 1.0);
   EXPECT_FALSE(modeler.document().find(plain[0].get<std::string>())->attributes.count("corner_mitre"));
@@ -554,11 +555,11 @@ TEST(MitredWalls, DrawnOnFromAWallsEnd) {
     return sbr::geom::exactBounds(modeler.document().worldShape(*modeler.document().find(id)));
   };
   // Butt-joined: an L, then the north wall drawn on from the east wall's end.
-  const json l = ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 4000}}}, {"thickness", 200}, {"height", 3000}})["ids"];
+  const json l = ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 4000}}}, {"thickness", 200}, {"height", 3000}, {"mitre", false}})["ids"];
   const std::string east = l[1];
   EXPECT_NEAR(bounds(east).CornerMax().Y(), 4000, 1e-6);
   const auto steps = modeler.history().undoCount();
-  const std::string north = ok("create_wall", {{"points", {{6000, 4000}, {0, 4000}}}, {"thickness", 200}, {"height", 3000}})["ids"][0];
+  const std::string north = ok("create_wall", {{"points", {{6000, 4000}, {0, 4000}}}, {"thickness", 200}, {"height", 3000}, {"mitre", false}})["ids"][0];
   EXPECT_EQ(modeler.history().undoCount(), steps + 1);
   // The east wall runs on to the north wall's outer face; the north wall starts at its inner face.
   EXPECT_NEAR(bounds(east).CornerMax().Y(), 4100, 1e-6);
@@ -567,7 +568,7 @@ TEST(MitredWalls, DrawnOnFromAWallsEnd) {
   EXPECT_NEAR(volume(north), 5900.0 * 200 * 3000, 1.0);
   // A room found where the walls close it (drawn on again, from the north wall's end to the
   // south wall's start: both ends joined).
-  const std::string west = ok("create_wall", {{"points", {{0, 4000}, {0, 0}}}, {"thickness", 200}, {"height", 3000}})["ids"][0];
+  const std::string west = ok("create_wall", {{"points", {{0, 4000}, {0, 0}}}, {"thickness", 200}, {"height", 3000}, {"mitre", false}})["ids"][0];
   EXPECT_NEAR(bounds(north).CornerMin().X(), -100, 1e-6);
   EXPECT_NEAR(bounds(west).CornerMax().Y(), 3900, 1e-6);
   EXPECT_NEAR(bounds(west).CornerMin().Y(), 100, 1e-6);
@@ -591,7 +592,7 @@ TEST(MitredWalls, DrawnOnFromAWallsEnd) {
   // Not at a free end (the end already at a wall): the two walls of the corner stay as they are.
   // The third wall starts where its line comes out of them (docs/lanes/corners.md, C2-2; until
   // then it started at the point itself, inside the corner).
-  const std::string again = ok("create_wall", {{"points", {{6000, 4000}, {6000, 6000}}}, {"thickness", 200}, {"height", 3000}})["ids"][0];
+  const std::string again = ok("create_wall", {{"points", {{6000, 4000}, {6000, 6000}}}, {"thickness", 200}, {"height", 3000}, {"mitre", false}})["ids"][0];
   EXPECT_NEAR(bounds(me).CornerMax().Y(), 4100, 1e-6);
   EXPECT_NEAR(bounds(again).CornerMin().Y(), 4100, 1e-6);
 }
@@ -651,9 +652,9 @@ TEST(MitredWalls, PartitionsCoreRunsIntoTheWallAtATee) {
   auto volume = [&](const std::string& id) { return sbr::geom::volume(modeler.document().find(id)->shape); };
   // Drawn clockwise: west, north, east, south; the partition from the south wall's inner face
   // (core 105 / 2 + board 12.5 = 65) to the north wall's.
-  const json room = ok("create_wall", {{"points", {{0, 0}, {0, 4000}, {6000, 4000}, {6000, 0}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 2700}})["ids"];
+  const json room = ok("create_wall", {{"points", {{0, 0}, {0, 4000}, {6000, 4000}, {6000, 0}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 2700}, {"mitre", false}})["ids"];
   const std::string north = room[1], south = room[3];
-  const std::string inner = ok("create_wall", {{"points", {{3000, 65}, {3000, 3935}}}, {"type", "interior_board"}, {"height", 2700}})["ids"][0];
+  const std::string inner = ok("create_wall", {{"points", {{3000, 65}, {3000, 3935}}}, {"type", "interior_board"}, {"height", 2700}, {"mitre", false}})["ids"][0];
   double total = volume(inner);
   for (const json& id : room) total += volume(id.get<std::string>());
   const double partition = volume(inner), southBefore = volume(south);
@@ -775,7 +776,7 @@ TEST(MitredWalls, WithARoofABuildUpAndSavedAgain) {
   };
   // Clockwise: the siding outside. A gable roof over it, the walls fitted to it.
   const json ids = ok("create_wall", {{"points", {{0, 0}, {0, 6000}, {8000, 6000}, {8000, 0}, {0, 0}}},
-                                      {"type", "exterior_siding"}, {"height", 3000}})["ids"];
+                                      {"type", "exterior_siding"}, {"height", 3000}, {"mitre", false}})["ids"];
   const std::string roof = ok("create_roof", {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"kind", "gable"}, {"height", 3000}})["id"];
   ok("fit_walls_to_roof", {{"roof", roof}});
   const double fitted = total(ids);
@@ -820,4 +821,46 @@ TEST(MitredWalls, WithARoofABuildUpAndSavedAgain) {
   const double wider = total(ids);
   ok("mitre_wall_corners", {{"on", false}});
   EXPECT_NEAR(total(ids), wider, 1e-6 * wider);
+}
+
+// smallfix5: create_wall mitres by default (owner 2026-12-04, docs/lanes/sillwall.md): mitred walls follow the grid when
+// it is stretched (the corners made again where the walls are now), and a mitred gable wall let go of its roof comes
+// back to its own height (its corner pieces too), as butt-joined walls always did.
+TEST(MitredWalls, DrawnByDefaultFollowTheGridAndLetGoOfTheRoof) {
+  sbr::doc::Modeler modeler;
+  CommandApi api{modeler};
+  auto ok = [&](const std::string& command, json args) {
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump();
+    return r.value("result", json());
+  };
+  const auto box = [&](const std::string& id) {
+    return sbr::geom::exactBounds(modeler.document().worldShape(*modeler.document().find(id)));
+  };
+  const json grid = ok("create_grid", {{"x_spacings", {3640, 3640}}, {"y_spacings", {3640}}});
+  const json walls = ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 3640}, {0, 3640}, {0, 0}}},
+                                        {"thickness", 120}, {"height", 3000}})["ids"];
+  const std::string south = walls[0], east = walls[1], north = walls[2];
+  EXPECT_TRUE(modeler.document().find(south)->attributes.count("corner_mitre"));  // mitred as drawn
+  EXPECT_NEAR(box(south).CornerMax().X() - box(south).CornerMin().X(), 7400, 1e-6);
+  EXPECT_EQ(ok("pin_to_grid", json::object())["walls"], 4);
+  const sbr::doc::GridSpec spec = *modeler.gridSpec(grid["grid"].get<std::string>());
+  json x = json::array(), y = json::array();
+  for (const auto& a : spec.x) x.push_back({{"id", a.id}, {"name", a.name}, {"position", a.offset + (a.offset > 7000 ? 910.0 : 0.0)}});
+  for (const auto& a : spec.y) y.push_back({{"id", a.id}, {"name", a.name}, {"position", a.offset}});
+  ok("set_grid", {{"grid", grid["grid"]}, {"x", x}, {"y", y}});
+  EXPECT_NEAR((box(east).CornerMin().X() + box(east).CornerMax().X()) / 2, 7280 + 910, 1e-6);
+  EXPECT_NEAR(box(south).CornerMax().X() - box(south).CornerMin().X(), 7400 + 910, 1e-6);  // longer, to the corner
+  EXPECT_NEAR(box(north).CornerMax().X() - box(north).CornerMin().X(), 7400 + 910, 1e-6);
+
+  const json r = ok("create_wall", {{"points", {{20000, 0}, {28000, 0}, {28000, 6000}, {20000, 6000}, {20000, 0}}},
+                                    {"thickness", 200}, {"height", 3000}})["ids"];
+  const std::string gable = r[1];
+  const std::string roof = ok("create_roof", {{"outline", {{20000, 0}, {28000, 0}, {28000, 6000}, {20000, 6000}}},
+                                              {"kind", "gable"}, {"height", 3000}})["id"];
+  ok("fit_walls_to_roof", {{"roof", roof}});
+  EXPECT_NEAR(box(gable).CornerMax().Z(), 4200, 1e-4);  // up to the ridge
+  ok("delete", {{"ids", {roof}}});
+  ok("release_walls_from_roof", {{"walls", {gable}}});
+  EXPECT_NEAR(box(gable).CornerMax().Z(), 3000, 1e-6);  // its own height, its corners with it
 }

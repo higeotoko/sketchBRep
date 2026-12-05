@@ -15,6 +15,9 @@ docs/lanes/sash.md (3): a door's design group row keeps its "fire_grade" (the ce
 fittings (室内建具, interior-rashissa: no glass, U or 防火設備) become one family per kind ("interior": true), with the
 hands each is sold in; their L / R are checked against SketchBRep's hinge / slide from the catalog's drawings
 ("hand_confirmed": true, see sbr::doc::sashHandFitting).
+
+smallfix5: an outside door (ジエスタ2, 勝手口ドア, 採風勝手口ドア) whose L / R the library checked carries its "hands"
+and "hand_source" (LIXIL's 右吊元・左吊元 are seen from outside: the side an outward door opens to).
 """
 import argparse
 import json
@@ -135,6 +138,9 @@ def main():
             }
             if p.get("hidden_reason"):
                 q["hidden_reason"] = text(p.get("hidden_reason"))
+            if p.get("hands"):  # smallfix5: a door whose L / R the library checked, with the source of how it is seen
+                q["hands"] = p["hands"]
+                q["hand_source"] = text(p.get("hand_source"))
             if fire:  # each certification written once per family ("fire_specs"), the sizes referring to it
                 q["fire"] = {}
                 for grade, e in (fire.get("by_glass") or {}).items():

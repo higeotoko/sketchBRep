@@ -982,6 +982,9 @@ Status Modeler::setGrid(const ObjectId& grid, const GridSpec& spec) {
   ChangeSet changes(document_);
   if (const Status made = regrid(document_, *g, next, changes, document_.regenContext()); !made) return made;
   if (const Status settled = settleMoves(document_, changes, document_.regenContext()); !settled) return settled;
+  // smallfix5: walls the grid moved or stretched: their mitred corners (and roofs) made again where they are now, as
+  // after a move (else a mitred wall's old corner trim cuts off what it grew by).
+  refitWallsToRoofs(document_, changes, document_.regenContext());
   history_.execute(changes.build("Edit Grid"));
   return Status::success();
 }
@@ -11869,6 +11872,9 @@ Status Modeler::releaseWallsFromRoof(const std::vector<ObjectId>& walls) {
       return Status::failure("'" + current->name + "': " + built.message());
     changes.modify(wall);
   }
+  // smallfix5: a mitred wall's corner pieces were made to the height it was raised to under the roof: made again to
+  // its own height (else its corners stay up at the roof's ridge).
+  refitWallCorners(document_, changes, document_.regenContext());
   history_.execute(changes.build("Release Walls From Roof"));
   return Status::success();
 }

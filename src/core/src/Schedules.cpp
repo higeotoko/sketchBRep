@@ -27,6 +27,7 @@
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
+#include "sbr/doc/SashCatalog.h"  // smallfix5: a door without glass gives no daylight
 #include "sbr/doc/Roofing.h"     // docs/lanes/smallrules.md
 #include "AreaEvidence.h"
 #include "sbr/WallTypes.h"
@@ -194,6 +195,11 @@ OpeningSchedule openingSchedule(const Document& document) {
       const nlohmann::json parsed = nlohmann::json::parse(stored, nullptr, false);
       if (parsed.is_object()) daylight = parsed;
     }
+    // smallfix5: the products on its openings (a door without glass gives no daylight).
+    std::map<std::string, std::string> withoutGlass;
+    if (!attribute(o, "opening_sash").empty())
+      for (const OpeningSash& s : openingSashes(document, o.id))
+        if (!s.stale && s.noGlass) withoutGlass[s.openingId] = s.label;
     for (const Modeler::OpeningInfo& op : *openings) {
       if (std::abs(op.normal.Z()) > 1e-6 || op.depth < 1.0) continue;
       OpeningRow row;
@@ -229,6 +235,8 @@ OpeningSchedule openingSchedule(const Document& document) {
         row.ventilationM2 = given->value("ventilation_m2", -1.0);
         row.veranda = given->value("veranda", false);
       }
+      if (const auto it = withoutGlass.find(op.id); it != withoutGlass.end())
+        row.noDaylight = "製品「" + it->second + "」はガラスの無い扉（採光なし）";
       row.width = op.width;
       row.height = op.height;
       row.sill = op.sill;
@@ -458,7 +466,8 @@ RoomOpeningInputs roomOpeningInputs(const Document& document) {
       }
       for (std::size_t i : row.openingIndices) {
         const OpeningRow& o = out.openings[i];
-        if (o.daylightFactor >= 0.0) row.daylightArea += o.width * o.height * o.daylightFactor;
+        if (!o.noDaylight.empty()) row.noDaylightIndices.push_back(i);  // smallfix5: no daylight through it
+        else if (o.daylightFactor >= 0.0) row.daylightArea += o.width * o.height * o.daylightFactor;
         else ++row.factorsMissing;
         if (o.ventilationM2 >= 0.0) row.ventilationArea += o.ventilationM2 * 1e6;
         else ++row.ventilationMissing;
@@ -507,6 +516,20 @@ std::optional<double> requiredAirflow(const RoomRow& room) {
   if (!route.mechanical) return std::nullopt;
   const double n = route.n ? *route.n : room.daylightKind == "dwelling" ? 0.5 : 0.3;
   return n * room.centreArea / 1e6 * room.ceilingHeight / 1000;
+}
+
+std::string noDaylightText(const RoomOpeningInput& input, const std::vector<OpeningRow>& openings) {
+  std::string out;
+  for (const std::size_t i : input.noDaylightIndices) {
+    if (i >= openings.size()) continue;
+    const OpeningRow& o = openings[i];
+    out += (out.empty() ? "" : "・") + (o.mark.empty() ? o.openingId : o.mark) + "（" + o.noDaylight + "）";
+  }
+  if (out.empty()) return out;
+  // 法 28 条 1 項 (e-Gov API 2026-12-05): 「採光のための窓その他の開口部を設け、その採光に有効な部分の面積は…」; 令 20 条
+  // 1 項: 「開口部ごとの面積に、それぞれ採光補正係数を乗じて得た面積を合計」. A door that lets no light through is read as
+  // not such an opening.
+  return "ガラスの無い扉 " + out + " は採光に数えない（法 28 条 1 項の「採光のための窓その他の開口部」に当たらないとして。換気には数える）";
 }
 
 RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
@@ -591,6 +614,11 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
                                  (input.innerIndices.empty() ? std::string()
                                                              : "（外気に面しない室の中の戸など " + std::to_string(input.innerIndices.size()) +
                                                                    " は数えない）");
+  // smallfix5: the doors without glass, named (the text has no openings list of its own).
+  const std::string noDaylight = input.noDaylightIndices.empty()
+                                     ? std::string()
+                                     : "。ガラスの無い扉 " + std::to_string(input.noDaylightIndices.size()) +
+                                           " は採光に数えない（法 28 条 1 項の「採光のための窓その他の開口部」に当たらないとして。換気には数える）";
   if (room.daylightKind.empty()) {
     out.daylightState = out.ventilationState = "未入力";
     out.daylightText = out.ventilationText = "居室の区分（住宅の居住のための居室／その他の居室／居室でない）を入れます。";
@@ -608,12 +636,12 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
   } else if (factorsMissing > 0) {
     out.daylightState = "未評価";
     out.daylightText = candidates + " のうち、採光補正係数が無い開口 " + std::to_string(factorsMissing) +
-                       "。開口ごとに、隣地境界線などまでの距離から求めた係数（令 20 条）と根拠を入れます。";
+                       "。開口ごとに、隣地境界線などまでの距離から求めた係数（令 20 条）と根拠を入れます" + noDaylight + "。";
   } else {
     const double required = floor / 7.0;
     out.daylightState = daylight + 1e-6 >= required ? "参考値内" : "参考値を外れる";
     out.daylightText = "採光に有効な面積 " + m2(daylight) + "／床面積 " + m2(floor) + " の 1/7 = " + m2(required) + together +
-                       "（" + candidates + "、令 19 条 3 項 表（三）。大臣の定める措置による 1/10 までの緩和は見ていない）";
+                       "（" + candidates + "、令 19 条 3 項 表（三）。大臣の定める措置による 1/10 までの緩和は見ていない" + noDaylight + "）";
   }
   // Ventilation.
   if (room.ventilation == "equipment") {
@@ -5172,13 +5200,14 @@ std::vector<PermitCheck> permitRoomChecks(const Document& document) {
     if (daylightOpen || ventilationOpen)
       for (const std::size_t i : entry.openingIndices) {
         const OpeningRow& o = data.openings[i];
-        if (!((daylightOpen && o.daylightFactor < 0) || (ventilationOpen && o.ventilationM2 < 0))) continue;
+        if (!((daylightOpen && o.daylightFactor < 0 && o.noDaylight.empty()) || (ventilationOpen && o.ventilationM2 < 0))) continue;
         lacking += (lacking.empty() ? "" : "・") + o.mark + "（" + o.hostName + "）";
         if (std::find(targets.begin(), targets.end(), o.host) == targets.end()) targets.push_back(o.host);
       }
     if (!lacking.empty())
       details += "\nすること：外気に面する開口 " + lacking +
                  " の壁を選び、プロパティの開口の「採光係数」「換気」で値と根拠を入れます（AI では set_opening_daylight）。";
+    if (const std::string text = noDaylightText(entry, data.openings); !text.empty()) details += "\n" + text + "。";
     if (!entry.innerIndices.empty()) {
       std::string inner;
       for (const std::size_t i : entry.innerIndices) inner += (inner.empty() ? "" : "・") + data.openings[i].mark;
@@ -5266,6 +5295,7 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
         for (const std::size_t i : entry.openingIndices) {
           if (i >= inputs.openings.size()) continue;
           const OpeningRow& o = inputs.openings[i];
+          if (!o.noDaylight.empty()) continue;  // smallfix5: a door without glass
           double f = o.daylightFactor;
           if (f < 0) {
             const auto it = estimated.find(o.openingId);
@@ -7009,10 +7039,12 @@ draw::Table scheduleTable(const Document& document, int which) {
       for (std::size_t i : entry.openingIndices) {
         const OpeningRow& o = inputs.openings[i];
         const double area = o.width * o.height / 1e6;
+        const bool none = !o.noDaylight.empty();  // smallfix5: a door without glass: not counted for daylight
         t.rows.push_back({first ? r.name : "", first ? r.level : "", first ? daylightKindName(r.daylightKind) : "", first ? floor : "",
-                          o.mark, number(area, 2), o.daylightFactor >= 0 ? number(o.daylightFactor, 2) : "未入力",
-                          o.daylightFactor >= 0 ? number(area * o.daylightFactor, 2) : "", o.ventilationM2 >= 0 ? number(o.ventilationM2, 2) : "未入力",
-                          "", o.daylightBasis});
+                          o.mark, number(area, 2), none ? "数えない" : o.daylightFactor >= 0 ? number(o.daylightFactor, 2) : "未入力",
+                          none ? "0" : o.daylightFactor >= 0 ? number(area * o.daylightFactor, 2) : "",
+                          o.ventilationM2 >= 0 ? number(o.ventilationM2, 2) : "未入力", "",
+                          none ? o.noDaylight + "。採光のための開口部に当たらない（法 28 条 1 項）" : o.daylightBasis});
         first = false;
       }
       if (first)

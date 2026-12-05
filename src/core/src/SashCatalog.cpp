@@ -134,6 +134,7 @@ SashFamily parseFamily(const json& j) {
     q.category = str(p, "category");
     for (const auto& h : p.value("hands", json::array()))
       if (h.is_string()) q.hands.push_back(h.get<std::string>());
+    q.handSource = str(p, "hand_source");
     q.effectiveWidth = num(p, "effective_width");
     if (interior) {
       // 室内建具: no glass rows
@@ -306,6 +307,10 @@ std::string sashGlassRefusal(const SashProduct& product, const SashFireSpec& fir
   return {};
 }
 
+bool sashHandConfirmed(const SashFamily& family, const SashProduct& product) {
+  return family.handConfirmed || !product.handSource.empty();
+}
+
 SashResolved resolveSash(const SashChoice& c) {
   SashResolved r;
   const SashFamily* family = nullptr;
@@ -322,8 +327,9 @@ SashResolved resolveSash(const SashChoice& c) {
       r.refused = "勝手は L（左）か R（右）です";
       return r;
     }
-    if (p->hands.empty() || !family->handConfirmed) {
-      r.refused = family->handConfirmed
+    const bool confirmed = sashHandConfirmed(*family, *p);
+    if (p->hands.empty() || !confirmed) {
+      r.refused = confirmed
                       ? "この製品には勝手の選びがありません（開き方は開口のまま、開き勝手の道具で）"
                       : "この製品の勝手（左右）がどちらから見た左右かを資料で確かめていないので、勝手は開口のまま（開き勝手の道具で）";
       return r;
@@ -500,14 +506,16 @@ Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, cons
   const auto it = std::find_if(list->begin(), list->end(), [&](const Modeler::OpeningInfo& o) { return o.index == index; });
   if (it == list->end()) return Status::failure("No opening " + std::to_string(index));
   const std::string key = it->id.empty() ? std::to_string(index) : it->id;
-  // The opening's own hands and mark stay.
+  // The opening's own hands and mark stay. smallfix5: a product that opens one way only (an outside door: "swing":
+  // "out") keeps its own way; the hinge side stays the opening's.
   nlohmann::json fitting = nlohmann::json::parse(r.product->fitting, nullptr, false);
   if (!fitting.is_object()) fitting = nlohmann::json::object();
+  const std::string productSwing = fitting.value("swing", std::string());
   nlohmann::json before = nlohmann::json::object();
   if (const nlohmann::json old = attributeJson(*object, "opening_fittings"); old.contains(key) && old.at(key).is_object()) {
     before = old.at(key);
     for (const char* hand : {"hinge", "swing", "slide"})
-      if (before.contains(hand)) fitting[hand] = before.at(hand);
+      if (before.contains(hand) && !(productSwing.size() && std::string(hand) == "swing")) fitting[hand] = before.at(hand);
   }
   // docs/lanes/sash.md (3): the hand ordered goes on the opening (said when it changes the way it opened); without one,
   // the opening's own way stays (said when the maker's 左右 is not checked for this product).
@@ -522,8 +530,13 @@ Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, cons
   } else if (!r.product->hands.empty() || type.rfind("swing", 0) == 0) {
     const std::string now = wayText(fitting);
     if (!now.empty())
-      note = r.family->handConfirmed ? "勝手は開口のまま：" + now + "（" + (sashHandOf(fitting.dump()) == "L" ? "左（L）" : "右（R）") + "）"
-                                     : "勝手は開口のまま：" + now + "（この製品の勝手の左右がどちらから見た左右か資料で確かめていないので、注文の時に確かめる）";
+      note = sashHandConfirmed(*r.family, *r.product)
+                 ? "勝手は開口のまま：" + now + "（" + (sashHandOf(fitting.dump()) == "L" ? "左（L）" : "右（R）") + "）"
+                 : "勝手は開口のまま：" + now + "（この製品の勝手の左右がどちらから見た左右か資料で確かめていないので、注文の時に確かめる）";
+    if (!now.empty() && !productSwing.empty() && before.value("type", std::string()) == type &&
+        before.value("swing", std::string("in")) != productSwing)
+      note += std::string("。この製品は") + (productSwing == "out" ? "外開き" : "内開き") + "なので、開口の" +
+              (productSwing == "out" ? "内開き" : "外開き") + "を変えました";
   }
   if (said) *said = note;
   std::string mark;
@@ -637,13 +650,14 @@ std::vector<OpeningSash> openingSashes(const Document& document, const ObjectId&
       s.effectiveWidth = r.product->effectiveWidth;
       if (r.glass) {
         s.glassText = r.glass->text();
+        s.noGlass = r.glass->noGlass();
         s.document = r.glass->document;
         s.u = r.u;
         s.eta = r.eta;
       }
       s.certification = r.fire ? r.fire->certification : std::string();
       s.ventilationM2 = r.product->ventilationM2;
-      if (r.family->handConfirmed) {
+      if (sashHandConfirmed(*r.family, *r.product)) {
         const nlohmann::json fittings = attributeJson(*object, "opening_fittings");
         if (fittings.contains(key)) s.hand = sashHandOf(fittings.at(key).dump());
       }
@@ -692,7 +706,7 @@ std::string sashCatalogJson(const std::string& family, const std::string& produc
            {"size_mm", {{"W", p->W}, {"H", p->H}, {"w", p->w}, {"h", p->h}}}, {"fitting", nlohmann::json::parse(p->fitting)},
            {"product_no", p->productNo}, {"frames", frames}, {"fire_grades", grades},
            {"category", p->category}, {"interior", p->interior()}, {"hands", p->hands},
-           {"hand_confirmed", f->handConfirmed},
+           {"hand_confirmed", sashHandConfirmed(*f, *p)}, {"hand_source", p->handSource},
            {"effective_width", p->effectiveWidth >= 0 ? nlohmann::json(p->effectiveWidth) : nlohmann::json(nullptr)},
            {"ventilation", p->ventilationM2 >= 0
                                ? nlohmann::json{{"m2", p->ventilationM2}, {"basis", p->ventilationBasis},
@@ -788,6 +802,11 @@ const std::vector<SashCommon>& sashCommonChoices() {
         {"玄関ドア 防火 ジエスタ2 k2 採光なし", "lixil-giesta2-fire-k2-katabiraki-9242330", "k2仕様", "", 0},
         {"玄関ドア ジエスタ2 k2 採光なし", "lixil-giesta2-k2-katabiraki-9242330", "k2仕様", "", 0},
         {"室内ドア ラシッサ 標準ドア 077", "lixil-interior-rashissa-door-standard-hata-07720", "", "", 0},
+        // smallfix5 (まとめ役の決め 2): the back door, and the 防火設備 one (防火戸FG-H 採風勝手口ドアFS, the only
+        // certified LIXIL back door).
+        {"勝手口ドア 全面ガラス 07420", "lixil-thermos2h-doors-zairai-back_door-07420", "全面ガラス", "", 0},
+        {"勝手口ドア 中桟付 07420", "lixil-thermos2h-doors-zairai-back_door_mid_rail-07420", "中桟腰パネル付", "", 0},
+        {"防火 採風勝手口ドア 07420", "lixil-fgh-saifu-door-zairai-standard-07420", "採風勝手口ドアFS", "網入り", 0},
     };
     std::vector<SashCommon> out;
     for (const Row& r : rows) {
