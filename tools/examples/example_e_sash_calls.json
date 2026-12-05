@@ -140,6 +140,19 @@
   "note": "AD1：玄関（準防火地域）をジエスタ2防火戸 k2仕様・採光なし（EB-1988-9）に。吊元は開口のまま（docs/lanes/sash.md 3 回目）"
  },
  {
+  "tool": "move_opening",
+  "args": {
+   "host": "a1acc722-8524-401b-abc4-7570bce083f6",
+   "opening": 1,
+   "by": [
+    62,
+    0,
+    0
+   ]
+  },
+  "note": "AD1 は 924 幅になると通し柱（x 850〜970）に 57 mm 掛かるので、柱から離れる向きへ 62 mm ずらす（x 975〜1899。800 幅の時と同じく柱の 5 mm 横）"
+ },
+ {
   "tool": "set_opening_sash",
   "args": {
    "host": "904f9fc2-d6c8-4e92-919e-1fb342de5afe",
@@ -174,6 +187,39 @@
    "product": "lixil-interior-rashissa-door-standard-hata-07720"
   },
   "note": "WD1：室内の開き戸をラシッサ 標準ドア 07720（778×2023）に。吊元は開口のまま（docs/lanes/sash.md 3 回目）"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "659ae9c3-a0c8-4a7a-86ab-e331a933e52d",
+   "preview": true
+  },
+  "save": "pf",
+  "note": "玄関 AD1 が 924×2330 に大きくなり、架構の柱・間柱・筋かいが開口を通るので、架構と基礎を同じ入力で作り直す（docs/lanes/sash.md 3 回目、smallfix3 と同じ手順）"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "659ae9c3-a0c8-4a7a-86ab-e331a933e52d",
+   "preview": false,
+   "expected_revision": "$pf.revision"
+  }
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "d9f174a3-b9d2-4333-9ce3-a8b59417aee4",
+   "preview": true
+  },
+  "save": "fd"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "d9f174a3-b9d2-4333-9ce3-a8b59417aee4",
+   "preview": false,
+   "expected_revision": "$fd.revision"
+  }
  },
  {
   "tool": "save",

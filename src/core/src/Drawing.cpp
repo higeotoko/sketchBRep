@@ -3612,10 +3612,18 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       if (cutZ < z0 || cutZ > z1) continue;
       gp_Dir outward = row.normal;
       gp_Pnt face(row.center.X(), row.center.Y(), cutZ);
+      bool cutFromOutside = true;
       if (const auto exterior = doc::Modeler::exteriorWallNormal(document, *host)) {
-        if (exterior->Dot(row.normal) < 0) face.Translate(gp_Vec(*exterior) * row.depth);
+        if (exterior->Dot(row.normal) < 0) {
+          face.Translate(gp_Vec(*exterior) * row.depth);
+          cutFromOutside = false;
+        }
         outward = *exterior;
       }
+      // docs/lanes/sash.md (3): a hinged leaf opening to the outside (a 玄関ドア) sweeps its arc out to its own width there:
+      // the box goes past the opening's end instead, clear of the arc and the open leaf.
+      const bool leafOutside = row.fitting.find("開き") != std::string::npos &&
+                               (row.fitting.find("外開き") != std::string::npos) == cutFromOutside;
       const gp_Dir local = proj.localDir(outward);
       if (std::hypot(local.X(), local.Y()) < 1e-9) continue;
       const gp_Vec2d out(local.X(), local.Y());
@@ -3624,7 +3632,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       // width (its characters 0.6 x 2.5 mm each) and the box's.
       const gp_Vec2d along(-out.Normalized().Y(), out.Normalized().X());
       const double markHalf = 0.6 * 2.5 * static_cast<double>(std::max<std::size_t>(row.mark.size(), 3)) / 2 * sp;
-      const gp_Pnt2d c = proj.uv(face).Translated(out.Normalized() * (half + 1.0 * sp) + along * (markHalf + half + 0.8 * sp));
+      const double past = leafOutside ? std::max(markHalf, row.width / 2) : markHalf;
+      const gp_Pnt2d c = proj.uv(face).Translated(out.Normalized() * (half + 1.0 * sp) + along * (past + half + 0.8 * sp));
       Item box;
       box.kind = Item::Kind::Polyline;
       box.pen = Pen::Visible;
