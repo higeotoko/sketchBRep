@@ -113,4 +113,4 @@ docs/406 決まった事・その 6 の 4。ブランチ `lane/sillwall`（main 
 
 ## CI
 
-（push の後で書く）
+Linux CI：成功（run 47460196783、コミット 2157dae）。
