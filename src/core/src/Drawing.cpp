@@ -26,6 +26,7 @@
 #include "sbr/doc/Region.h"  // docs/lanes/smallfix4.md
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/gfix.md
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Stair.h"
 
@@ -3375,6 +3376,31 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         view.dimensions.push_back(m);
       } else if (const auto* t = std::get_if<doc::TextNote>(&o.recipe.base)) {
         const gp_Pnt p = t->position.Transformed(w);
+        // docs/lanes/fixtures.md: a sanitary fixture, on the plan of its storey (as a device), drawn at its true size.
+        if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "fixture") {
+          if (spec.kind != ViewKind::Plan || !spec.framingPreset.empty() || !spec.bracingFloor.empty() || spec.insulation) continue;
+          const double cutZ = spec.frame.Location().Z();
+          double nextFloor = cutZ + 3000.0;
+          for (const doc::FloorLevel& l : document.settings().levels)
+            if (doc::isFloorLevelName(l.name) && l.elevation > cutZ + 1.0) nextFloor = std::min(nextFloor, l.elevation);
+          const double lowest = cutZ - (spec.depth > 0 ? spec.depth : 1500.0);
+          if (p.Z() < lowest || p.Z() >= nextFloor) continue;
+          const auto product = o.attributes.find("fixture_product");
+          const doc::FixtureProduct* fixture = product == o.attributes.end() ? nullptr : doc::fixtureProduct(product->second);
+          if (!fixture) continue;
+          gp_Vec2d front(0, -1);
+          if (const auto a = o.attributes.find("fixture_front"); a != o.attributes.end()) {
+            double x = 0, y = 0;
+            if (std::sscanf(a->second.c_str(), "%lf %lf", &x, &y) == 2 && std::hypot(x, y) > 1e-9) {
+              const gp_Dir d = proj.localDir(gp_Dir(x, y, 0).Transformed(w));
+              if (std::hypot(d.X(), d.Y()) > 1e-9) front = gp_Vec2d(d.X(), d.Y()).Normalized();
+            }
+          }
+          const auto mirror = o.attributes.find("fixture_mirror");
+          for (Item& item : fixtureSymbol(*fixture, proj.uv(p), front, mirror != o.attributes.end() && mirror->second == "1"))
+            view.items.push_back(std::move(item));
+          continue;
+        }
         // docs/334: a device, on the plan of its storey (from the floor the plan looks down to, up to the next floor
         // level above the cut), drawn as its symbol; on no other view.
         if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "device") {

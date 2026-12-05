@@ -4755,6 +4755,62 @@
   }
  },
  {
+  "tool": "place_fixture",
+  "args": {
+   "product": "lidea-1616",
+   "position": [
+    3640,
+    8900,
+    600
+   ]
+  }
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "piara-750",
+   "position": [
+    2850,
+    6200,
+    600
+   ]
+  }
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "pf-7464",
+   "position": [
+    4400,
+    6300,
+    600
+   ]
+  }
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "satis-s",
+   "position": [
+    11400,
+    2500,
+    600
+   ]
+  }
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "sierra-wall-2100",
+   "position": [
+    300,
+    4400,
+    600
+   ],
+   "mirrored": true
+  }
+ },
+ {
   "tool": "set_room_ventilation",
   "args": {
    "id": "$rSEN.id",

@@ -5,6 +5,7 @@
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SashCatalog.h"
+#include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 
 #include "Messages.h"
 
@@ -2783,6 +2784,88 @@ void DeviceTool::mouseRelease(const ToolEvent& e) {
     return;
   }
   place(from, gp_Dir(p->X() - from.X(), p->Y() - from.Y(), 0));
+}
+
+// --- Fixture (docs/lanes/fixtures.md) -----------------------------------------------
+
+QString FixtureTool::name() const { return QObject::tr("水回り"); }
+QCursor FixtureTool::cursor() const { return toolCursor(CursorKind::Text); }
+
+void FixtureTool::activate() {
+  resetTracking();
+  resetLock();
+  host_.viewport().setPickMode(PickMode::None);
+  host_.viewport().clearPreview();
+  const doc::FixtureProduct* p = doc::fixtureProduct(product_);
+  if (!p) {
+    host_.setStatus(QObject::tr("水回り：ツールバーの「水回り」の▼で器具とサイズを選びます"));
+    return;
+  }
+  host_.setStatus(p->kind == "unit_bath"
+                      ? QObject::tr("%1：浴室の室の中をクリック（室いっぱいに置き、浴槽はクリックした側。作業面の階の床）")
+                            .arg(QString::fromStdString(p->label))
+                      : QObject::tr("%1：付けたい壁の近くをクリック（壁に背を付けて室の中へ向けて置きます。作業面の階の床）")
+                            .arg(QString::fromStdString(p->label)));
+}
+
+void FixtureTool::cancel() {
+  host_.viewport().clearPreview();
+  host_.viewport().hideSnap();
+}
+
+std::optional<gp_Pnt> FixtureTool::floorPoint(const ToolEvent& e) {
+  const double floor = host_.viewport().workOffset();
+  const snap::Ray ray = host_.viewport().rayAt(e.pos);
+  if (std::abs(ray.direction.Z()) < 1e-6) return std::nullopt;
+  const double t = (floor - ray.origin.Z()) / ray.direction.Z();
+  return gp_Pnt(ray.origin.X() + ray.direction.X() * t, ray.origin.Y() + ray.direction.Y() * t, floor);
+}
+
+void FixtureTool::mouseMove(const ToolEvent& e) {
+  const doc::FixtureProduct* p = doc::fixtureProduct(product_);
+  const auto at = floorPoint(e);
+  if (!p || !at) return;
+  const doc::FixtureFit fit = doc::fitFixture(host_.modeler().document(), *p, *at);
+  doc::FixtureInfo shown;
+  shown.product = p;
+  shown.position = fit.position;
+  shown.front = fit.front;
+  const auto outline = shown.outline();
+  BRep_Builder builder;
+  TopoDS_Compound preview;
+  builder.MakeCompound(preview);
+  for (std::size_t i = 0; i < outline.size(); ++i)
+    builder.Add(preview, BRepBuilderAPI_MakeEdge(outline[i], outline[(i + 1) % outline.size()]).Edge());
+  // The front: a short line from the middle the way it faces.
+  const gp_Pnt tip = fit.position.Translated(gp_Vec(fit.front) * (p->depth / 2 + 200));
+  builder.Add(preview, BRepBuilderAPI_MakeEdge(fit.position, tip).Edge());
+  host_.viewport().setPreview(preview);
+  host_.setStatus(QObject::tr("%1（%2×%3）：%4").arg(QString::fromStdString(p->label)).arg(p->width).arg(p->depth)
+                      .arg(QString::fromStdString(fit.said)));
+}
+
+void FixtureTool::mousePress(const ToolEvent& e) {
+  const doc::FixtureProduct* p = doc::fixtureProduct(product_);
+  const auto at = floorPoint(e);
+  if (!at) return;
+  if (!p) {
+    host_.reportError(QObject::tr("器具が選ばれていません：ツールバーの「水回り」の▼で選びます"));
+    return;
+  }
+  doc::Modeler& m = host_.modeler();
+  const doc::FixtureFit fit = doc::fitFixture(m.document(), *p, *at);
+  const auto id = doc::placeFixture(m, product_, fit.position, fit.front);
+  host_.viewport().clearPreview();
+  if (!id) {
+    host_.reportError(QString::fromStdString(id.error()));
+    return;
+  }
+  host_.setSelection({id.value()});
+  QString check;
+  for (const doc::FixtureCheck& c : doc::fixtureChecks(m.document()))
+    if (c.fixture == id.value() && !c.state.empty()) check = QObject::tr("。%1：%2").arg(QString::fromStdString(c.state), QString::fromStdString(c.text));
+  host_.setStatus(QObject::tr("%1 を置きました（平面図に記号が出ます。サイズ・向きはプロパティで。Ctrl+Z で戻せます）%2")
+                      .arg(QString::fromStdString(p->label), check));
 }
 
 // --- Section ----------------------------------------------------------------------

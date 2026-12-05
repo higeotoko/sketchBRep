@@ -749,6 +749,26 @@ class DeviceTool : public DrawingTool {
   std::optional<gp_Pnt> pressed_;
 };
 
+// docs/lanes/fixtures.md: a sanitary fixture (衛生器具: ユニットバス・便器・洗面化粧台・キッチン・洗濯機パン) of the catalog,
+// put with a click in a room on the floor being drawn on: a unit bath fills the room from its middle (tub at the end
+// clicked), any other goes with its back to the room's wall nearest the click. Its outline follows the cursor before.
+class FixtureTool : public DrawingTool {
+ public:
+  using DrawingTool::DrawingTool;
+  void setProduct(const std::string& id) { product_ = id; }
+  const std::string& product() const { return product_; }
+  QString name() const override;
+  QCursor cursor() const override;
+  void activate() override;
+  void cancel() override;
+  void mousePress(const ToolEvent& e) override;
+  void mouseMove(const ToolEvent& e) override;
+
+ private:
+  std::optional<gp_Pnt> floorPoint(const ToolEvent& e);
+  std::string product_;
+};
+
 // Section plane: click a face, then move inwards (or type the depth). The
 // model is shown cut there, the side the face looks at removed.
 class SectionTool : public Tool {

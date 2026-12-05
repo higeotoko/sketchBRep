@@ -2,6 +2,7 @@
 #include "sbr/doc/Region.h"
 #include "sbr/doc/RegionOrdinances.h"  // docs/lanes/region2.md
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
+#include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
@@ -5582,6 +5583,95 @@ const std::vector<CommandDef>& commands() {
        "version; stale: the catalog no longer has it. Read only.",
        SCHEMA({"type": "object", "properties": {"host": {"type": "string"}}, "required": ["host"]}),
        [](doc::Modeler& m, const json& a) { return json::parse(doc::openingSashesJson(m.document(), text(a, "host"))); }},
+      // docs/lanes/fixtures.md: the sanitary fixtures (LIXIL, sizes only), placed like a device and drawn on the plans.
+      {"fixture_catalog",
+       "docs/lanes/fixtures.md: the sanitary fixtures' catalog (LIXIL's standard series, sizes only, read from the maker's public "
+       "catalogs: values and their sources). No arguments: the kinds (unit_bath ユニットバス / toilet 便器 / washbasin 洗面化粧台 / "
+       "kitchen キッチン / laundry_pan 洗濯機パン) and the families (series, source, notes, products as 'id：label'). 'kind': its "
+       "families with every product (id, label, width across the front, depth along it, height; a unit bath's inner, "
+       "install_min = 据付必要寸法 (the room's inner size it needs, short × long), grid_cc, on_910_grid, types; a toilet's "
+       "tank and space_min = 取付最小スペース (a guide, not a law value)). 'product': that one with its family. Read only.",
+       SCHEMA({"type": "object", "properties": {"kind": {"type": "string"}, "product": {"type": "string"}}}),
+       [](doc::Modeler&, const json& a) {
+         try {
+           return json::parse(doc::fixtureCatalogJson(textOr(a, "kind", ""), textOr(a, "product", "")));
+         } catch (const std::runtime_error& e) {
+           throw ApiError(e.what());
+         }
+       }},
+      {"place_fixture",
+       "docs/lanes/fixtures.md: place a sanitary fixture (fixture_catalog's product id), one undo step. 'position' [x, y, z] "
+       "(world mm; z the storey's FL). With 'front' [dx, dy] (the way it faces: from the wall behind it into the room; a "
+       "unit bath's from the tub's end to the washing place) 'position' is its outline's centre. Without 'front' it goes "
+       "as the screen's click there puts it: in the closed room around the point, a unit bath fills the room from its "
+       "middle, long side along the room's longer way, tub at the end nearer the point; any other has its back to the "
+       "room's inner wall nearest the point, facing into the room (outside a room: at the point, facing -Y). 'mirrored': "
+       "the other hand (a kitchen's cooktop end, a bath's tub side). The plan draws its symbol at true size; stage 3 "
+       "compares a unit bath with its room's inner size (据付必要寸法) and a toilet with its room's (取付最小スペース, a "
+       "guide); stage 4 compares a toilet's room with 令第28条 (a window to the outside, or a fan: the proviso). Answers "
+       "as list_fixtures for it (id, room, outline, check) with 'placed_as' in words.",
+       SCHEMA({"type": "object", "properties": {"product": {"type": "string"},
+               "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+               "front": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+               "mirrored": {"type": "boolean"}}, "required": ["product", "position"]}),
+       [](doc::Modeler& m, const json& a) {
+         const std::string productId = text(a, "product");
+         const doc::FixtureProduct* product = doc::fixtureProduct(productId);
+         if (!product)
+           throw ApiError(doc::fixtureCatalog().empty() ? "no fixture catalog (fixtures folder beside SketchBRep.exe)"
+                                                         : "no such product: " + productId + " (see fixture_catalog)");
+         gp_Pnt at = point(a, "position");
+         gp_Dir front(0, -1, 0);
+         std::string said;
+         if (a.contains("front")) {
+           const auto f = numbersOr(a, "front");
+           if (f.size() != 2 || std::hypot(f[0], f[1]) < 1e-9) throw ApiError("'front' must be [dx, dy], not zero");
+           front = gp_Dir(f[0], f[1], 0);
+         } else {
+           const doc::FixtureFit fit = doc::fitFixture(m.document(), *product, at);
+           at = fit.position;
+           front = fit.front;
+           said = fit.said;
+         }
+         const ObjectId id = must(doc::placeFixture(m, productId, at, front, a.value("mirrored", false)));
+         json out = json::parse(doc::fixtureJson(m.document(), id));
+         if (!said.empty()) out["placed_as"] = said;
+         return out;
+       }},
+      {"change_fixture",
+       "docs/lanes/fixtures.md: change a placed fixture ('id', list_fixtures), one undo step: 'product' another size of the "
+       "same kind (fixture_catalog; its back stays where it was), 'position' [x, y, z] its centre, 'front' [dx, dy], 'mirrored'; 'refit': true puts it "
+       "again as place_fixture without 'front' does at its position (after a product change, a unit bath fills its room "
+       "again). Keys left out stay. Answers as list_fixtures for it.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "product": {"type": "string"},
+               "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+               "front": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+               "mirrored": {"type": "boolean"}, "refit": {"type": "boolean"}}, "required": ["id"]}),
+       [](doc::Modeler& m, const json& a) {
+         const std::string id = text(a, "id");
+         doc::FixtureChange change;
+         if (a.contains("product")) change.product = text(a, "product");
+         if (a.contains("position")) change.position = point(a, "position");
+         if (a.contains("front")) {
+           const auto f = numbersOr(a, "front");
+           if (f.size() != 2 || std::hypot(f[0], f[1]) < 1e-9) throw ApiError("'front' must be [dx, dy], not zero");
+           change.front = gp_Dir(f[0], f[1], 0);
+         }
+         if (a.contains("mirrored")) change.mirrored = a.at("mirrored").get<bool>();
+         change.refit = a.value("refit", false);
+         std::string said;
+         must(doc::changeFixture(m, id, change, &said));
+         json out = json::parse(doc::fixtureJson(m.document(), id));
+         if (!said.empty()) out["placed_as"] = said;
+         return out;
+       }},
+      {"list_fixtures",
+       "docs/lanes/fixtures.md: the sanitary fixtures placed (place_fixture): id, kind, product, label, position (centre on "
+       "the floor), front, mirrored, size [width, depth, height], outline, the room it is in, and its check (a unit bath: the "
+       "room's inner size through its centre against 据付必要寸法; a toilet: against 取付最小スペース, a guide): state "
+       "参考値内 / 要確認 / 目安より狭い / 未評価, text, room_inner. stale: the catalog no longer has its product. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::fixturesJson(m.document())); }},
       // docs/lanes/region2.md: the region's rules on the site's shape and place, as stage 1 (and 3, 10) show them.
       {"site_ordinance",
        "docs/lanes/region2.md: the region's rules that need the site's shape or address, checked as the permit rows show "
@@ -7402,6 +7492,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "site_region",  // docs/lanes/region-layers.md
       "site_ordinance",  // docs/lanes/region2.md
       "sash_catalog", "opening_sashes",  // docs/lanes/sash.md
+      "fixture_catalog", "list_fixtures",  // docs/lanes/fixtures.md
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
       "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
@@ -7469,6 +7560,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"create_member", "member_info"}, {"change_member", "member_info"}, {"place_members_on_grid", "list_objects"},
       {"generate_frame", "check_frame"}, {"generate_foundation", "check_foundation"},
       {"place_device", "list_devices"}, {"change_device", "list_devices"},
+      {"place_fixture", "list_fixtures"}, {"change_fixture", "list_fixtures"},  // docs/lanes/fixtures.md
       // openings
       {"place_openings", "list_openings"}, {"set_opening_size", "list_openings"}, {"copy_opening", "list_openings"},
       {"move_opening", "list_openings"}, {"delete_openings", "list_openings"}, {"point_opening_fitting", "list_openings"},
