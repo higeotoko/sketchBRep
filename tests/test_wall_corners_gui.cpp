@@ -5,7 +5,10 @@
 #include <QAction>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QLabel>
 #include <QLineEdit>
+#include <nlohmann/json.hpp>
+#include "sbr/api/CommandApi.h"
 #include <QMouseEvent>
 #include <QStandardPaths>
 #include <cmath>
@@ -342,6 +345,79 @@ class WallCornersGui : public QObject {
     QCOMPARE(walls(), 5);
     QVERIFY2(r.window.statusText().contains(QStringLiteral("重なる所に開口がある")), qPrintable(r.window.statusText()));
     m.setMitreNewWalls(true);
+  }
+
+  // Lane modeler-c (docs/90 G-10): a wall edited into a shape that is a wall no longer: the status
+  // bar says so once, and its properties say it as long as it is so.
+  void aWallNoLongerAWallIsSaid() {
+    Room r;
+    QVERIFY(r.setUp());
+    auto& m = r.window.modeler();
+    api::CommandApi api{m};
+    auto run = [&](const nlohmann::json& request) { return nlohmann::json::parse(api.execute(request.dump())); };
+    // Its top face: it stays a wall, nothing is said.
+    QVERIFY(run({{"command", "push_pull"}, {"args", {{"id", r.south}, {"face", {{"normal", {0, 0, 1}}}}, {"distance", 300}}}}).value("ok", false));
+    QTest::qWait(100);
+    QVERIFY2(!r.window.statusText().contains(QStringLiteral("扱えなくなりました")), qPrintable(r.window.statusText()));
+    r.select(r.south);
+    QVERIFY(!r.window.findChild<QLabel*>(QStringLiteral("wallEditedNote")));
+    // Its bottom face: no wall any more.
+    QVERIFY(run({{"command", "push_pull"}, {"args", {{"id", r.south}, {"face", {{"normal", {0, 0, -1}}}}, {"distance", 200}}}}).value("ok", false));
+    QTest::qWait(100);
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("扱えなくなりました")), qPrintable(r.window.statusText()));
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("Ctrl+Z")), qPrintable(r.window.statusText()));
+    r.select(r.east);
+    r.select(r.south);
+    QTest::qWait(50);
+    auto* note = r.window.findChild<QLabel*>(QStringLiteral("wallEditedNote"));
+    QVERIFY(note);
+    QVERIFY(note->text().contains(QStringLiteral("形を直接変えた壁")));
+    QVERIFY(m.undo());
+    QTest::qWait(100);
+    r.select(r.east);
+    r.select(r.south);
+    QTest::qWait(50);
+    QVERIFY(!r.window.findChild<QLabel*>(QStringLiteral("wallEditedNote")));
+  }
+
+  // Lane modeler-c: while a wall is being moved, the walls that will follow are shown as they
+  // will be, with the ghost.
+  void whatFollowsIsShownWhileMoving() {
+    Room r;
+    QVERIFY(r.setUp());
+    auto& m = r.window.modeler();
+    const auto steps = m.history().undoCount();
+    r.window.activateTool(MainWindow::ToolId::Move);
+    r.window.setSelection({r.south});
+    click(r.vp, r.vp->toWidget(gp_Pnt(3000, -100, 0)));
+    move(r.vp, r.vp->toWidget(gp_Pnt(3000, -1100, 0)));
+    QTest::qWait(50);
+    const TopoDS_Shape ghost = r.vp->previewShape();
+    QVERIFY(!ghost.IsNull());
+    const Bnd_Box box = geom::exactBounds(ghost);
+    // The moved wall alone would end at its own inner face (about y = -900): the east and west
+    // walls, as long as they will be, reach up to the north wall.
+    QVERIFY2(box.CornerMax().Y() > 3800, qPrintable(QString::number(box.CornerMax().Y())));
+    QVERIFY2(box.CornerMin().Y() < -900, qPrintable(QString::number(box.CornerMin().Y())));
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("つながっている壁も付いて来ます")), qPrintable(r.window.statusText()));
+    QCOMPARE(m.history().undoCount(), steps);  // nothing changed yet
+    QTest::keyClick(r.vp, Qt::Key_Escape);
+    QTest::qWait(50);
+    QVERIFY(r.vp->previewShape().IsNull());
+    QCOMPARE(m.history().undoCount(), steps);
+    // With the joints not kept, the ghost is the wall alone.
+    auto* joins = r.window.findChild<QAction*>(QStringLiteral("keepWallJoinsAction"));
+    QVERIFY(joins);
+    joins->setChecked(false);
+    r.window.activateTool(MainWindow::ToolId::Move);
+    r.window.setSelection({r.south});
+    click(r.vp, r.vp->toWidget(gp_Pnt(3000, -100, 0)));
+    move(r.vp, r.vp->toWidget(gp_Pnt(3000, -1100, 0)));
+    QTest::qWait(50);
+    QVERIFY(!r.vp->previewShape().IsNull());
+    QVERIFY(geom::exactBounds(r.vp->previewShape()).CornerMax().Y() < 1000);
+    QTest::keyClick(r.vp, Qt::Key_Escape);
+    joins->setChecked(true);
   }
 };
 

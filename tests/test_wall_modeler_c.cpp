@@ -347,3 +347,136 @@ TEST_F(ModelerC, AWallMovedOrTurnedAcrossTwoWallsIsThreeWalls) {
   EXPECT_NEAR(box(beside).y1, -100, 1e-6);
   EXPECT_NEAR(box(beyond).y0, 100, 1e-6);
 }
+
+// === stage 2: C2-1 (what docs/lanes/corners.md left) ===============================================
+
+namespace {
+struct ModelerC2 : ModelerC {
+  // A 6000 x 4000 room of 200 walls (south, east, north, west), butted.
+  json room() { return walls({{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}, {0, 0}}); }
+  double field(const std::string& id, const std::string& key) {
+    const json info = ok("member_info", {{"id", id}});
+    for (const json& f : info["fields"])
+      if (f["key"] == key) return f["value"].get<double>();
+    return -1.0;
+  }
+};
+}  // namespace
+
+// --- a wall with openings made thicker ---------------------------------------------------------------
+
+TEST_F(ModelerC2, AWallWithOpeningsIsMadeThickerByItsSideFace) {
+  const json ids = room();
+  const std::string south = ids[0];
+  ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"count", 2}, {"width", 900}, {"height", 1200}, {"sill", 900}});
+  const double before = volume(south);
+  const double face = before / 200;  // the wall's face less its openings
+  // The outer face pulled 100: thickness 300; it stays a wall, the openings go through it.
+  const auto steps = modeler.history().undoCount();
+  const json pulled = ok("push_pull", {{"id", south}, {"face", {{"normal", {0, -1, 0}}}}, {"distance", 100}});
+  EXPECT_EQ(modeler.history().undoCount(), steps + 1);
+  EXPECT_EQ(pulled["parameter"], "wall.thickness");
+  EXPECT_FALSE(pulled.contains("walls_edited_directly"));
+  EXPECT_NEAR(field(south, "thickness"), 300, 1e-6);
+  EXPECT_NEAR(box(south).y0, -200, 1e-6);
+  EXPECT_NEAR(box(south).y1, 100, 1e-6);
+  // The corner walls run on to the new outer face: the wall's face area grows with them only
+  // by nothing (its own length is as it was); every opening is cut right through.
+  EXPECT_NEAR(volume(south), face * 300, 30.0);
+  EXPECT_EQ(openings(south), 2u);
+  EXPECT_NEAR(ok("list_openings", {{"ids", {south}}})["hosts"][0]["openings"][0]["depth"].get<double>(), 300, 1e-6);
+  EXPECT_NEAR(overlap(ids), 0.0, 30.0);
+  // The inner face pushed 50 into the room (thinner): 250.
+  ok("push_pull", {{"id", south}, {"face", {{"normal", {0, 1, 0}}}}, {"distance", -50}});
+  EXPECT_NEAR(field(south, "thickness"), 250, 1e-6);
+  EXPECT_NEAR(box(south).y1, 50, 1e-6);
+  EXPECT_NEAR(volume(south), face * 250, 30.0);
+  EXPECT_EQ(openings(south), 2u);
+  // The typed thickness too (it used to be refused for a wall with openings).
+  ok("change_member", {{"id", south}, {"thickness", 150}, {"keep", "left"}});
+  EXPECT_NEAR(box(south).y1, 50, 1e-6);
+  EXPECT_NEAR(box(south).y0, -100, 1e-6);
+  EXPECT_NEAR(volume(south), face * 150, 30.0);
+  ASSERT_TRUE(modeler.undo());
+  ASSERT_TRUE(modeler.undo());
+  ASSERT_TRUE(modeler.undo());
+  EXPECT_NEAR(volume(south), before, 30.0);
+}
+
+// --- G-10: said when a wall stops being a wall --------------------------------------------------------
+
+TEST_F(ModelerC2, AnEditThatLeavesAWallNoWallSaysSoOnce) {
+  const json ids = room();
+  const std::string south = ids[0];
+  EXPECT_FALSE(modeler.isEditedWall(south));
+  // Its end, side and top faces keep it a wall: nothing said.
+  json r = ok("push_pull", {{"id", south}, {"face", {{"normal", {0, 0, 1}}}}, {"distance", 300}});
+  EXPECT_FALSE(r.contains("walls_edited_directly"));
+  // Its bottom face pushed: no wall any more. Not refused (docs/90 B-08), but said.
+  const std::size_t serial = modeler.editedWallsSerial();
+  r = ok("push_pull", {{"id", south}, {"face", {{"normal", {0, 0, -1}}}}, {"distance", 200}});
+  ASSERT_TRUE(r.contains("walls_edited_directly")) << r.dump();
+  EXPECT_EQ(r["walls_edited_directly"]["names"][0], modeler.document().find(south)->name);
+  EXPECT_EQ(modeler.editedWallsSerial(), serial + 1);
+  EXPECT_TRUE(modeler.isEditedWall(south));
+  // Edited again: it was no wall already, nothing more is said.
+  r = ok("push_pull", {{"id", south}, {"face", {{"normal", {0, 0, -1}}}}, {"distance", 100}});
+  EXPECT_FALSE(r.contains("walls_edited_directly"));
+  EXPECT_EQ(modeler.editedWallsSerial(), serial + 1);
+  // Undone: a wall again.
+  ASSERT_TRUE(modeler.undo());
+  ASSERT_TRUE(modeler.undo());
+  EXPECT_FALSE(modeler.isEditedWall(south));
+  // Moving, turning in plan, openings, a roof's cut: still walls, nothing said.
+  r = ok("move", {{"ids", {south}}, {"vector", {0, -300, 0}}});
+  EXPECT_FALSE(r.contains("walls_edited_directly"));
+  ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"count", 1}, {"width", 900}, {"height", 1200}, {"sill", 900}});
+  EXPECT_EQ(modeler.editedWallsSerial(), serial + 1);
+  // Tipped over: no wall.
+  r = ok("rotate", {{"ids", {ids[2]}}, {"axis_origin", {0, 4000, 0}}, {"axis_direction", {1, 0, 0}}, {"angle", 30}});
+  EXPECT_TRUE(r.contains("walls_edited_directly")) << r.dump();
+}
+
+// --- beams from wall to wall ---------------------------------------------------------------------------
+
+TEST_F(ModelerC2, ABeamFromWallToWallFollowsTheWalls) {
+  const json ids = room();
+  const std::string south = ids[0], east = ids[1], north = ids[2];
+  auto beam = [&](const json& a, const json& b) {
+    return ok("create_member", {{"start", a}, {"end", b}, {"role", "beam"}, {"section", {{"kind", "rectangle"}, {"width", 105}, {"depth", 240}}}})["id"]
+        .get<std::string>();
+  };
+  // On the walls' lines, on top of the walls; one to the inner faces; one ending on a post in the room.
+  const std::string onLines = beam({2000, 0, 3000}, {2000, 4000, 3000});
+  const std::string toFaces = beam({4000, 100, 2700}, {4000, 3900, 2700});
+  const std::string toPost = beam({1000, 0, 3000}, {1000, 2000, 3000});
+  // The south wall 500 outwards: each beam's south end goes with it, the other end stays.
+  const auto steps = modeler.history().undoCount();
+  json moved = ok("move", {{"ids", {south}}, {"vector", {0, -500, 0}}});
+  EXPECT_EQ(modeler.history().undoCount(), steps + 1);
+  EXPECT_EQ(moved["joined_walls"]["beams"], 3) << moved.dump();
+  EXPECT_NEAR(box(onLines).y0, -500, 1e-6);
+  EXPECT_NEAR(box(onLines).y1, 4000, 1e-6);
+  EXPECT_NEAR(box(toFaces).y0, -400, 1e-6);
+  EXPECT_NEAR(box(toFaces).y1, 3900, 1e-6);
+  EXPECT_NEAR(box(toPost).y0, -500, 1e-6);
+  EXPECT_NEAR(box(toPost).y1, 2000, 1e-6);
+  EXPECT_NEAR(field(onLines, "length"), 4500, 1e-6);
+  EXPECT_NEAR(box(onLines).x0, 2000 - 52.5, 1e-6);  // on its own line still
+  // The north wall made 100 thicker towards the room: the beam to its face is shorter, the one on its line is as it was.
+  moved = ok("push_pull", {{"id", north}, {"face", {{"normal", {0, -1, 0}}}}, {"distance", 100}});
+  EXPECT_NEAR(box(toFaces).y1, 3800, 1e-6);
+  EXPECT_NEAR(box(onLines).y1, 4000, 1e-6);
+  // The east wall moved: the beams run along it, not across: they stay.
+  moved = ok("move", {{"ids", {east}}, {"vector", {700, 0, 0}}});
+  EXPECT_FALSE(moved["joined_walls"].contains("beams"));
+  EXPECT_NEAR(box(toFaces).x0, 4000 - 52.5, 1e-6);
+  // The south wall turned 5 degrees about its west end: the beams end on its line where it is now.
+  ok("rotate", {{"ids", {south}}, {"axis_origin", {0, -500, 0}}, {"angle", 5}});
+  EXPECT_NEAR(box(onLines).y0, -500 + 2000 * std::tan(5 * kPi / 180), 1e-6);
+  EXPECT_NEAR(box(onLines).x0, 2000 - 52.5, 1e-6);
+  // Asked not to keep joints: the beams stay.
+  ASSERT_TRUE(modeler.undo());
+  ok("move", {{"ids", {south}}, {"vector", {0, 300, 0}}, {"keep_joins", false}});
+  EXPECT_NEAR(box(onLines).y0, -500, 1e-6);
+}

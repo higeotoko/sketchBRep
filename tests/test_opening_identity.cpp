@@ -300,12 +300,18 @@ TEST(OpeningIdentity, AWallWithOpeningsKeepsItsOwnSizesEditable) {
   ASSERT_TRUE(a.modeler.undo());  // one step for both
   EXPECT_NEAR(a.volume(wall), 6000.0 * 200 * 3000 - 800.0 * 1200 * 200, 1);
 
-  // Refused, nothing changed: the window would stick out, or the thickness (the build-up's job).
+  // Refused, nothing changed: the window would stick out.
   const std::string saved = sbr::doc::serializeDocument(a.modeler.document());
   EXPECT_TRUE(a.refused("change_member", {{"id", wall}, {"length", 3000}}));  // ends inside the window
   EXPECT_TRUE(a.refused("change_member", {{"id", wall}, {"height", 2000}}));  // lower than its head
-  EXPECT_TRUE(a.refused("change_member", {{"id", wall}, {"thickness", 150}}));
   EXPECT_EQ(sbr::doc::serializeDocument(a.modeler.document()), saved);
+  // Its thickness too (lane modeler-c; it used to be the build-up's job alone): the window is
+  // cut through the wall as thick as it is now.
+  a.ok("change_member", {{"id", wall}, {"thickness", 150}});
+  EXPECT_NEAR(a.volume(wall), 6000.0 * 150 * 3000 - 800.0 * 1200 * 150, 1);
+  EXPECT_EQ(a.openings(wall)[0]["id"], id);
+  ASSERT_TRUE(a.modeler.undo());
+  EXPECT_NEAR(a.volume(wall), 6000.0 * 200 * 3000 - 800.0 * 1200 * 200, 1);
   // Exactly up to the window's edges is allowed.
   a.ok("change_member", {{"id", wall}, {"length", 3400}, {"height", 2100}});
   EXPECT_EQ(a.openings(wall).size(), 1u);

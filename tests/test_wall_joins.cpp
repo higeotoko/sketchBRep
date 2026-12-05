@@ -325,7 +325,7 @@ TEST_F(WallJoins, ColumnsBeamsAndRoofsGoWithAWallMovedSideways) {
   const std::string middle = member({1500, 0, 0}, {1500, 0, 3000}, "column", 105);   // in the south wall
   const std::string inside = member({1500, 2000, 0}, {1500, 2000, 3000}, "column", 105);  // in the room: stays
   const std::string along = member({0, 0, 3000}, {6000, 0, 3000}, "beam", 240);      // on the south wall
-  const std::string across = member({1500, 0, 3000}, {1500, 4000, 3000}, "beam", 240);  // from wall to wall: stays
+  const std::string across = member({1500, 0, 3000}, {1500, 4000, 3000}, "beam", 240);  // from wall to wall: its end goes along (lane modeler-c)
   const std::string roof = ok("create_roof", {{"outline", {{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}}}, {"kind", "hip"}, {"height", 3000}})["id"];
   const Box c0 = box(corner), m0 = box(middle), i0 = box(inside), a0 = box(along), x0 = box(across), r0 = box(roof);
   const auto steps = modeler.history().undoCount();
@@ -338,7 +338,10 @@ TEST_F(WallJoins, ColumnsBeamsAndRoofsGoWithAWallMovedSideways) {
   EXPECT_NEAR(box(middle).y0, m0.y0 - 455, 1e-6);
   EXPECT_NEAR(box(inside).y0, i0.y0, 1e-6);
   EXPECT_NEAR(box(along).y0, a0.y0 - 455, 1e-6);
-  EXPECT_NEAR(box(across).y0, x0.y0, 1e-6);
+  // The beam from wall to wall is made longer: its south end stays on the south wall's line
+  // (lane modeler-c; until then it stayed as it was and no longer reached the wall).
+  EXPECT_EQ(moved["joined_walls"]["beams"], 1);
+  EXPECT_NEAR(box(across).y0, x0.y0 - 455, 1e-6);
   EXPECT_NEAR(box(across).y1, x0.y1, 1e-6);
   // The roof's south eave 455 further south; its north eave where it was.
   EXPECT_NEAR(box(roof).y0, r0.y0 - 455, 1e-6);

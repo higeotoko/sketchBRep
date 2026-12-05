@@ -326,7 +326,10 @@ gp_Trsf localDelta(const gp_Trsf& parentWorld, const gp_Trsf& worldDelta) {
 }  // namespace
 
 Modeler::Modeler() : history_(document_) {
-  history_.setOnRecorded([this](const Command& step) { followCeilings(step); });
+  history_.setOnRecorded([this](const Command& step) {
+    noteEditedWalls(step);
+    followCeilings(step);
+  });
 }
 
 std::string Modeler::uniqueName(const std::string& base) const {
@@ -6126,6 +6129,45 @@ Status Modeler::transform(const std::vector<ObjectId>& ids, const gp_Trsf& world
   return Status::success();
 }
 
+TopoDS_Shape Modeler::followPreview(const std::vector<ObjectId>& ids, const gp_Trsf& worldDelta) const {
+  if (!keepWallJoins_) return {};
+  const bool moves = worldDelta.Form() == gp_Translation, turns = !moves && planTurn(worldDelta);
+  if (!moves && !turns) return {};
+  const std::vector<ObjectId> roots = topmost(ids);
+  std::set<ObjectId> moved;
+  bool anyWall = false;
+  for (const ObjectId& rootId : roots) {
+    const Object* root = document_.find(rootId);
+    if (!root || root->locked) return {};
+    for (const ObjectId& id : document_.subtree(rootId)) {
+      moved.insert(id);
+      if (const Object* o = document_.find(id)) anyWall = anyWall || attributeOf(*o, "kind") == "wall";
+    }
+  }
+  if (!anyWall) return {};
+  ChangeSet changes(document_);
+  for (const ObjectId& id : roots) {
+    Object o = *document_.find(id);
+    o.transform = localDelta(document_.parentTransform(o), worldDelta) * o.transform;
+    changes.modify(o);
+  }
+  JoinFollow report;
+  const RegenContext context = document_.regenContext();
+  if (moves) followWallJoins(document_, changes, context, roots, gp_Vec(worldDelta.TranslationPart()), report);
+  else followWallTurn(document_, changes, context, roots, worldDelta, report);
+  refitWallsToRoofs(document_, changes, context);
+  TopoDS_Compound all;
+  BRep_Builder builder;
+  builder.MakeCompound(all);
+  bool any = false;
+  for (const ObjectDelta& d : changes.build("Preview").deltas) {
+    if (!d.after || moved.count(d.id) || d.after->shape.IsNull()) continue;
+    builder.Add(all, d.after->shape.Moved(TopLoc_Location(document_.parentTransform(*d.after) * d.after->transform)));
+    any = true;
+  }
+  return any ? TopoDS_Shape(all) : TopoDS_Shape();
+}
+
 Status Modeler::scale(const std::vector<ObjectId>& ids, const gp_Pnt& center, double factor) {
   if (!std::isfinite(factor) || factor < 1e-6) return Status::failure("Scale factor must be positive");
   const std::vector<ObjectId> roots = topmost(ids);
@@ -8400,6 +8442,61 @@ void settleWallJoins(const Document& document, ChangeSet& changes, const RegenCo
     changes.modify(member);
     ++report.members;
   }
+  // Lane modeler-c (C2-1, what docs/169 left): a beam that ends in a wall it runs across (a beam
+  // from wall to wall, or from a wall to a post) keeps that end where it stood across the wall:
+  // on the face it reached, else as far from the wall's line. The beam stays on its own line and
+  // is made longer or shorter; a wall that only slides along itself changes nothing.
+  for (const Object& o : document.objects()) {
+    if (o.locked || movedObjects.count(o.id) || changes.erased(o.id) || changes.pending(o.id)) continue;
+    const auto* m = std::get_if<LinearMember>(&o.recipe.base);
+    if (!m) continue;
+    const gp_Trsf world = document.worldTransform(o);
+    if (std::abs(world.ScaleFactor() - 1.0) > 1e-9) continue;
+    const gp_Pnt ends2[2] = {m->start.Transformed(world), m->end.Transformed(world)};
+    const gp_Vec axis(ends2[0], ends2[1]);
+    if (axis.Magnitude() < tolerance::kLinear || std::abs(gp_Dir(axis).Z()) >= 1e-3) continue;
+    const gp_Dir dir(axis);
+    gp_Pnt now2[2] = {ends2[0], ends2[1]};
+    bool any = false;
+    for (int end = 0; end < 2; ++end) {
+      const gp_Pnt& p = ends2[end];
+      for (std::size_t index = 0; index < walls.size(); ++index) {
+        if (!after.count(index)) continue;
+        const WallBand& w = walls[index];
+        if (p.Z() < w.z0 - 1.0 || p.Z() > w.z1 + 600.0) continue;  // in the wall, or on it (as for beams along a wall)
+        if (std::abs(gp_Vec(dir).Crossed(gp_Vec(w.dir)).Z()) < 0.25) continue;  // along it: carried above
+        const gp_Vec to(w.start, gp_Pnt(p.X(), p.Y(), w.start.Z()));
+        const double along = to.Dot(gp_Vec(w.dir)), across = to.Dot(gp_Vec(w.left));
+        if (along < -1.0 || along > w.length + 1.0 || across < -w.right - 1.0 || across > w.leftExt + 1.0) continue;
+        const WallBand there = wallAfter(walls, after, index, gp_Trsf());
+        double offset = across;
+        if (std::abs(across - w.leftExt) <= 1.0) offset += there.leftExt - w.leftExt;
+        else if (std::abs(across + w.right) <= 1.0) offset -= there.right - w.right;
+        if (std::abs(gp_Vec(dir).Crossed(gp_Vec(there.dir)).Z()) < 0.25) break;  // turned alongside the beam: let go
+        const gp_Pnt on = there.start.Translated(gp_Vec(there.left) * offset);
+        const auto met = meet(gp_Pnt(p.X(), p.Y(), on.Z()), dir, on, there.dir);
+        if (!met || std::abs(met->first) < tolerance::kLinear) break;
+        now2[end] = p.Translated(gp_Vec(dir) * met->first);
+        any = true;
+        break;
+      }
+    }
+    if (!any) continue;
+    if (gp_Vec(now2[0], now2[1]).Dot(gp_Vec(dir)) < tolerance::kMinDimension) {
+      report.left.push_back(o.name);
+      continue;
+    }
+    Object member = o;
+    auto& own = std::get<LinearMember>(member.recipe.base);
+    own.start = now2[0].Transformed(world.Inverted());
+    own.end = now2[1].Transformed(world.Inverted());
+    if (!rebuild(member, context)) {
+      report.left.push_back(o.name);
+      continue;
+    }
+    changes.modify(member);
+    ++report.beams;
+  }
   // Roofs: an outline corner standing in a displaced wall (the roof bearing on it) goes with it.
   for (const Object& o : document.objects()) {
     const auto kind = o.attributes.find("kind");
@@ -8920,6 +9017,27 @@ std::vector<Tee> teeJoins(const std::vector<WallBand>& walls, const std::vector<
   return out;
 }
 }  // namespace
+
+// docs/90 G-10: walls this step left as shapes that are walls no longer.
+void Modeler::noteEditedWalls(const Command& step) {
+  std::vector<std::string> names;
+  for (const ObjectDelta& d : step.deltas) {
+    if (!d.before || !d.after || attributeOf(*d.after, "kind") != "wall" || attributeOf(*d.before, "kind") != "wall") continue;
+    if (d.after->shape.IsNull() || wallBand(document_, *d.after)) continue;
+    // (Read as it was before: with the placement it has now, which a reshaping edit leaves alone.)
+    Object before = *d.before;
+    before.transform = d.after->transform;
+    if (wallBand(document_, before) || wallBand(document_, *d.before)) names.push_back(d.after->name);
+  }
+  if (names.empty()) return;
+  editedWalls_ = std::move(names);
+  ++editedWallsSerial_;
+}
+
+bool Modeler::isEditedWall(const ObjectId& id) const {
+  const Object* o = document_.find(id);
+  return o && attributeOf(*o, "kind") == "wall" && !o->shape.IsNull() && !wallBand(document_, *o);
+}
 
 std::optional<gp_Dir> Modeler::exteriorWallNormal(const Document& document, const Object& wall) {
   const auto type = construction::wallType(attributeOf(wall, "wall_type"));
@@ -13257,6 +13375,30 @@ std::optional<Modeler::MemberInfo> Modeler::wallOrSlabInfo(const Object& o) cons
   return info;
 }
 
+namespace {
+// Lane modeler-c (C2-1): a wall's band made thicker or thinner (`right`, `leftExt` as they are
+// now; `was` the wall before): its openings stay where they are along it, start at the face
+// they were cut from where that face is now, and go through the new thickness (as set_wall_type
+// refits them, docs/79). `object`: the wall being changed, its openings still as in `was`.
+void refitOpeningsToBand(const Document& document, Object& object, const WallBand& was, double right, double leftExt) {
+  const gp_Trsf hostWorld = document.worldTransform(*was.object);
+  const double grown = right + leftExt - was.right - was.leftExt;
+  for (const OpeningRef& op : rectangularOpenings(*was.object)) {
+    Recipe cutter = *op.operand->recipe;
+    auto& face = std::get<RectangleProfile>(cutter.base);
+    const gp_Trsf cutterWorld = hostWorld * op.placement;
+    const gp_Dir n = face.plane.normal.Transformed(cutterWorld);
+    if (std::abs(n.Z()) > 1e-6) continue;
+    const bool fromLeft = gp_Vec(n).Dot(gp_Vec(was.left)) > 0;
+    const double move = fromLeft ? leftExt - was.leftExt : right - was.right;
+    face.plane.origin.Translate(gp_Vec(n).Transformed(cutterWorld.Inverted()) * move);
+    for (auto& m : cutter.modifiers)
+      if (auto* e = std::get_if<ExtrudeOp>(&m)) e->distance = std::copysign(std::abs(e->distance) + grown, e->distance);
+    replaceOperand(object.recipe, op.path, 0, std::move(cutter));
+  }
+}
+}  // namespace
+
 // A wall's own change committed; when its far end moved along its line by `lengthened`, the
 // walls at that corner go with it (docs/102), in the same undo step.
 Status Modeler::commitWallChange(Object object, const std::string& commandName) {
@@ -13311,9 +13453,6 @@ Result<Modeler::MemberInfo> Modeler::changeWallOrSlab(const ObjectId& id, const 
     // A wall with openings (or mitred corners): its rectangle and push inside the cuts change; the
     // openings stay where they are (in the world) and must still lie inside the wall.
     const std::vector<OpeningExtent> openings = openingExtents(*current, document_.worldTransform(*current));
-    if (change.thickness && !openings.empty())
-      return R::failure("A wall with openings changes thickness with its build-up (set_wall_type refits the "
-                        "openings); nothing was changed");
     const auto band = wallBand(document_, *current);
     if (!band || band->path.empty()) return R::failure("This wall is no longer the wall its tool made (nothing was changed)");
     Recipe recipe = band->recipe;
@@ -13334,7 +13473,12 @@ Result<Modeler::MemberInfo> Modeler::changeWallOrSlab(const ObjectId& id, const 
         return R::failure("Opening " + std::to_string(e.index) +
                           " would no longer be inside the wall: move or remove it first (nothing was changed)");
     }
+    // Lane modeler-c: with openings too: they are cut again from where their faces are now.
+    const double thickNow = std::abs(r.height);
+    const double rightNow = band->right + gp_Vec(std::get<RectangleProfile>(band->recipe.base).plane.origin, r.plane.origin)
+                                              .Dot(gp_Vec(std::get<RectangleProfile>(band->recipe.base).plane.yDir())) * -1.0;
     replaceOperand(object.recipe, band->path, 0, std::move(recipe));
+    if (change.thickness && !openings.empty()) refitOpeningsToBand(document_, object, *band, rightNow, thickNow - rightNow);
     const Status committed = commitWallChange(std::move(object), "Change wall");
     if (!committed) return R::failure("The wall was not changed: " + committed.message());
     return memberInfo(id);
@@ -13507,7 +13651,6 @@ std::optional<Result<PushPullResult>> Modeler::pushPullWall(const Object& wall, 
     // A side face: that face moves, the other one and the wall's line stay where they are.
     const bool leftFace = gp_Vec(*normal).Dot(gp_Vec(band->left)) > 0;
     if (!on(start.Translated(gp_Vec(band->left) * (leftFace ? band->leftExt : -band->right)))) return std::nullopt;
-    if (!rectangularOpenings(wall).empty()) return std::nullopt;  // with openings: by its build-up (set_wall_type)
     const double thickness = band->right + band->leftExt + distance;
     if (thickness < tolerance::kMinDimension) return R::failure("The wall would have no thickness left");
     Object object = wall;
@@ -13529,6 +13672,8 @@ std::optional<Result<PushPullResult>> Modeler::pushPullWall(const Object& wall, 
     }
     if (band->path.empty()) object.recipe = std::move(recipe);
     else replaceOperand(object.recipe, band->path, 0, std::move(recipe));
+    // Lane modeler-c: a wall with openings too: they start at the pushed face where it is now.
+    refitOpeningsToBand(document_, object, *band, band->right + (leftFace ? 0.0 : distance), band->leftExt + (leftFace ? distance : 0.0));
     if (const Status committed = commitWallChange(std::move(object), "Push/Pull"); !committed) return R::failure(committed.message());
     return R(PushPullResult{id, "wall.thickness"});
   } else {

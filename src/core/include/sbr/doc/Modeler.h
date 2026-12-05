@@ -200,6 +200,7 @@ struct JoinFollow {
   int split = 0;                     // moved walls that were parted
   std::vector<ObjectId> splitIds;    // the walls made of their far parts (the near part keeps the wall's id)
   std::vector<std::string> unsplit;  // names of moved walls that lie across a wall and could not be parted (an opening is in the way)
+  int beams = 0;                     // beams from wall to wall made longer / shorter with a wall they end in (C2-1)
 };
 
 class Modeler {
@@ -859,6 +860,20 @@ class Modeler {
   // The outlines of those regions on the wall lines (壁芯), at z 0 (docs/141).
   static std::vector<std::vector<gp_Pnt>> enclosedOutlines(const Document& document, double floor);
 
+  // Lane modeler-c (C2-1, "what goes along, seen while moving"): what a move or a turn in plan of
+  // `ids` by `worldDelta` would change besides the moved objects themselves - the walls joined
+  // to moved walls as they would be (longer, shorter, their ends cut again), floors, beams and
+  // roofs that go with them - as one shape in world coordinates; null when nothing would follow.
+  // Nothing is changed. The move tools show it with their ghost.
+  TopoDS_Shape followPreview(const std::vector<ObjectId>& ids, const gp_Trsf& worldDelta) const;
+  // docs/90 G-10 (lane modeler-c): walls that an edit turned into shapes that are no longer the
+  // walls their tool made (a face pushed that is not an end, side or top; tipped over; scaled):
+  // their names as of the last edit that did so, and a count that goes up with each such edit
+  // (so that each reader - the status bar, the command API - says it once).
+  const std::vector<std::string>& lastEditedWalls() const { return editedWalls_; }
+  std::size_t editedWallsSerial() const { return editedWallsSerial_; }
+  // Whether the object is such a wall now (kind "wall", but no longer read as one).
+  bool isEditedWall(const ObjectId& id) const;
   // Whether moves keep wall joints (on by default; a setting of the session, not saved).
   void setKeepWallJoins(bool on) { keepWallJoins_ = on; }
   bool keepWallJoins() const { return keepWallJoins_; }
@@ -1710,6 +1725,9 @@ class Modeler {
   // docs/142: after a step that changed walls or rooms, the ceiling boards still as they were made
   // are made again over their rooms as they are now, in the same undo step.
   void followCeilings(const Command& step);
+  void noteEditedWalls(const Command& step);  // G-10
+  std::vector<std::string> editedWalls_;
+  std::size_t editedWallsSerial_ = 0;
   bool followingCeilings_ = false;
   bool keepWallJoins_ = true;
   bool mitreNewWalls_ = false;

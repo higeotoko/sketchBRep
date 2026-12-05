@@ -174,7 +174,9 @@ class Viewport : public QWidget {
   void setPreview(const TopoDS_Shape& shape, bool solid = false, bool unclipped = false);
   // Transparent copy of the objects (and their children) moved by `delta`
   // in world space. Built from display copies, never from canonical shapes.
-  void setGhost(const std::vector<doc::ObjectId>& ids, const gp_Trsf& delta);
+  // (`also`, lane modeler-c: what goes along with the moved objects, as it would be, in world
+  // coordinates: shown with the ghost.)
+  void setGhost(const std::vector<doc::ObjectId>& ids, const gp_Trsf& delta, const TopoDS_Shape& also = TopoDS_Shape());
   void clearPreview();
   // docs/299: while a tool previews an opening's fitting another way, its symbol on the plan is left
   // out (it stayed and showed both ways at once). Empty: all drawn.

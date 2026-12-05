@@ -521,6 +521,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   bool refreshPending_ = false;
   HelpWindow* help_ = nullptr;
   long long loggedRevision_ = -1;  // last edit written to the crash log
+  std::size_t shownEditedWalls_ = 0;  // docs/90 G-10: the last "no longer a wall" notice shown
 
   std::unique_ptr<AiBridge> aiBridge_;
   QAction* aiAction_ = nullptr;
