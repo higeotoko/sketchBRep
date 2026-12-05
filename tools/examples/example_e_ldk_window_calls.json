@@ -1,0 +1,16 @@
+[
+ {"tool": "ui_windows", "args": {}},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_e}"}},
+ {"tool": "place_openings", "args": {"host": "c4960dd5-09c1-463d-b7c2-841906077170", "face_normal": [-1, 0, 0], "at": [-95.5, 2275, 1450], "sill": 900, "sash": {"product": "lixil-fgh-sliding-zairai-mado-07411", "frame": "ブリッジ枠", "glass": 0, "grade": "網入り"}}, "note": "docs/434：ガラスの無い玄関の扉を採光に数えなくなり（レーン smallfix5）、LDK の採光が 5.12 m²（必要 5.68 m²）に。LDK の西の壁、AW2 の南に引違い窓 740×1100（防火戸FG-H、AW2 と同じ枠・ガラス）を、通り芯 1820 と 2730 の柱の間に足す"},
+ {"tool": "set_opening_daylight", "args": {"host": "c4960dd5-09c1-463d-b7c2-841906077170", "factor": 1.0, "basis": "隣地境界線までの水平距離から算定 架空（通し確認用の例題）"}},
+ {"tool": "generate_frame", "args": {"replace": "659ae9c3-a0c8-4a7a-86ab-e331a933e52d", "preview": true}, "save": "pf", "note": "開口が増えたので、架構と布基礎を同じ入力で作り直す"},
+ {"tool": "generate_frame", "args": {"replace": "659ae9c3-a0c8-4a7a-86ab-e331a933e52d", "preview": false, "expected_revision": "$pf.revision"}},
+ {"tool": "generate_foundation", "args": {"replace": "d9f174a3-b9d2-4333-9ce3-a8b59417aee4", "preview": true}, "save": "fd"},
+ {"tool": "generate_foundation", "args": {"replace": "d9f174a3-b9d2-4333-9ce3-a8b59417aee4", "preview": false, "expected_revision": "$fd.revision"}},
+ {"tool": "wall_sill_fits", "args": {}, "stop_on_error": false},
+ {"tool": "earth_floors", "args": {}, "stop_on_error": false},
+ {"tool": "room_opening_inputs", "args": {}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_e}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]
