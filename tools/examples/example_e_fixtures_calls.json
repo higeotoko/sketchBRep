@@ -1,0 +1,78 @@
+[
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "ui_click",
+  "args": {
+   "window": "作業の復旧",
+   "widget": "#4"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "open",
+  "args": {
+   "path": "{example_e}"
+  }
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "sierra-wall-2550",
+   "position": [
+    2400,
+    7100,
+    600
+   ]
+  },
+  "note": "docs/lanes/fixtures.md：水回りの器具（LIXIL）。人が「水回り」でサイズを選び室をクリックするのと同じ置き方：LDK の北の壁にキッチン 壁付 I 型 2550（シンクは東の端。こんろは機器のこんろ等 x=1800）"
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "lidea-1616",
+   "position": [
+    8800,
+    7000,
+    600
+   ]
+  },
+  "note": "docs/lanes/fixtures.md：水回りの器具（LIXIL）。人が「水回り」でサイズを選び室をクリックするのと同じ置き方：洗面・浴室の北東の角に UB リデア 1616"
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "piara-750",
+   "position": [
+    5600,
+    4300,
+    600
+   ]
+  },
+  "note": "docs/lanes/fixtures.md：水回りの器具（LIXIL）。人が「水回り」でサイズを選び室をクリックするのと同じ置き方：洗面・浴室の西の壁に洗面化粧台 ピアラ 750"
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "pf-7464",
+   "position": [
+    6500,
+    3800,
+    600
+   ]
+  },
+  "note": "docs/lanes/fixtures.md：水回りの器具（LIXIL）。人が「水回り」でサイズを選び室をクリックするのと同じ置き方：洗面・浴室の南の壁に洗濯機パン 740×640"
+ },
+ {
+  "tool": "save",
+  "args": {
+   "path": "{example_e}"
+  }
+ }
+]

@@ -15,6 +15,7 @@
 #include "sbr/OpeningSymbols.h"
 #include <QTabWidget>
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/KernelError.h"
 #include "DrawingExport.h"
@@ -254,6 +255,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   textTool_ = std::make_unique<TextTool>(*this);
   roomTool_ = std::make_unique<RoomTool>(*this);
   deviceTool_ = std::make_unique<DeviceTool>(*this);  // docs/367
+  fixtureTool_ = std::make_unique<FixtureTool>(*this);  // docs/lanes/fixtures.md
   roofTool_ = std::make_unique<RoofTool>(*this);
   stairTool_ = std::make_unique<StairTool>(*this);
   sectionTool_ = std::make_unique<SectionTool>(*this);
@@ -715,6 +717,25 @@ void MainWindow::buildUi() {
               refreshPanels();
             });
           });
+  // docs/lanes/fixtures.md: a sanitary fixture's size, way, hand or place from the properties.
+  connect(panel_, &PropertiesPanel::fixtureEdited, this, [this](const doc::ObjectId& id, const QString& change) {
+    QTimer::singleShot(0, this, [this, id, change] {
+      const nlohmann::json a = nlohmann::json::parse(change.toStdString(), nullptr, false);
+      if (!a.is_object()) return;
+      doc::FixtureChange c;
+      if (a.contains("product") && a.at("product").is_string()) c.product = a.at("product").get<std::string>();
+      if (a.contains("front") && a.at("front").is_array() && a.at("front").size() == 2)
+        c.front = gp_Dir(a.at("front")[0].get<double>(), a.at("front")[1].get<double>(), 0);
+      if (a.contains("mirrored")) c.mirrored = a.value("mirrored", false);
+      c.refit = a.value("refit", false);
+      std::string said;
+      const Status s = doc::changeFixture(modeler_, id, c, &said);
+      if (!s) reportError(tr("器具を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+      else setStatus(said.empty() ? tr("器具を変えました（Ctrl+Z で戻せます）")
+                                  : tr("器具を置き直しました：%1（Ctrl+Z で戻せます）").arg(QString::fromStdString(said)));
+      refreshPanels();
+    });
+  });
   // docs/lanes/smallfix.md (A2-4): a detector's mount from the properties.
   connect(panel_, &PropertiesPanel::deviceMountEdited, this, [this](const doc::ObjectId& id, const QString& mount) {
     QTimer::singleShot(0, this, [this, id, mount] {
@@ -2824,6 +2845,44 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     button->setMenu(kinds);
     bar->addWidget(button);
   }
+  {
+    // docs/lanes/fixtures.md: the sanitary fixtures (LIXIL, sizes only): the kind and its size from the button's menu,
+    // then a click in the room. The button itself puts the last size chosen.
+    auto* fixture = new QAction(tr("水回り"), this);
+    fixture->setObjectName(QStringLiteral("architectureFixtureAction"));
+    fixture->setCheckable(true);
+    connect(fixture, &QAction::triggered, this, [this] { activateTool(ToolId::Fixture); });
+    toolGroup_->addAction(fixture);
+    toolActions_[static_cast<int>(ToolId::Fixture)] = fixture;
+    auto* button = new QToolButton(bar);
+    button->setObjectName(QStringLiteral("architectureFixture"));
+    button->setDefaultAction(fixture);
+    button->setPopupMode(QToolButton::MenuButtonPopup);
+    button->setToolTip(tr("水回り: ユニットバス・便器・洗面化粧台・キッチン・洗濯機パン（LIXIL）。右の矢印で器具とサイズを選び、"
+                          "室の中をクリック。ユニットバスは室いっぱいに、ほかは近くの壁に付けて置きます"));
+    auto* kinds = new QMenu(button);
+    kinds->setObjectName(QStringLiteral("fixtureMenu"));
+    if (doc::fixtureCatalog().empty()) {
+      kinds->addAction(tr("衛生器具のカタログがありません：SketchBRep.exe と同じフォルダの fixtures フォルダに置きます"))->setEnabled(false);
+    }
+    for (const auto& [key, label] : doc::fixtureKinds()) {
+      const auto products = doc::fixtureProductsOf(key);
+      if (products.empty()) continue;
+      QMenu* sizes = kinds->addMenu(QString::fromStdString(label));
+      sizes->setObjectName(QStringLiteral("fixtureKind_") + QString::fromStdString(key));
+      for (const doc::FixtureProduct* p : products) {
+        const std::string productId = p->id;
+        QString text = tr("%1　%2×%3").arg(QString::fromStdString(p->label)).arg(p->width).arg(p->depth);
+        if (key == "unit_bath") text += tr("（据付 %1×%2%3）").arg(p->installW).arg(p->installD).arg(p->onGrid ? QString() : tr("・910 に乗らない"));
+        sizes->addAction(text, this, [this, productId] {
+          fixtureTool_->setProduct(productId);
+          activateTool(ToolId::Fixture);
+        })->setObjectName(QStringLiteral("fixtureProduct_") + QString::fromStdString(productId));
+      }
+    }
+    button->setMenu(kinds);
+    bar->addWidget(button);
+  }
   for (const char* entry : {"sill", "column", "beam"}) {
     auto* button = new QToolButton(bar);
     button->setObjectName(QStringLiteral("architectureMember_") + QLatin1String(entry));
@@ -3437,7 +3496,8 @@ void MainWindow::buildAiBridge() {
         {"dimension", ToolId::Dimension}, {"text", ToolId::Text}, {"section", ToolId::Section}, {"polygon", ToolId::Polygon},
         {"scale", ToolId::Scale}, {"wall", ToolId::Wall}, {"slab", ToolId::Slab}, {"opening", ToolId::Opening},
         {"member", ToolId::Member}, {"room", ToolId::Room}, {"roof", ToolId::Roof}, {"stair", ToolId::Stair},
-        {"door_swing", ToolId::DoorSwing}, {"site_north", ToolId::SiteNorth}, {"device", ToolId::Device}};
+        {"door_swing", ToolId::DoorSwing}, {"site_north", ToolId::SiteNorth}, {"device", ToolId::Device},
+        {"fixture", ToolId::Fixture}};
     const std::string name = a.value("tool", std::string());
     const auto it = tools.find(name);
     if (it == tools.end()) {
@@ -3999,6 +4059,7 @@ void MainWindow::activateTool(ToolId id) {
     case ToolId::DoorSwing: active_ = doorSwingTool_.get(); break;
     case ToolId::Room: active_ = roomTool_.get(); break;
     case ToolId::Device: active_ = deviceTool_.get(); break;  // docs/367
+    case ToolId::Fixture: active_ = fixtureTool_.get(); break;  // docs/lanes/fixtures.md
     case ToolId::WorkAxis: active_ = workAxisTool_.get(); break;  // C9-1 段4 (docs/lanes/ux4.md)
     case ToolId::Roof: active_ = roofTool_.get(); break;
     case ToolId::Stair: active_ = stairTool_.get(); break;

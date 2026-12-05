@@ -3688,6 +3688,50 @@
   }
  },
  {
+  "tool": "place_fixture",
+  "args": {
+   "product": "lidea-1616",
+   "position": [
+    3400,
+    7000,
+    600
+   ]
+  }
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "piara-750",
+   "position": [
+    150,
+    4300,
+    600
+   ]
+  }
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "pf-7464",
+   "position": [
+    1400,
+    3750,
+    600
+   ]
+  }
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "sierra-wall-2250",
+   "position": [
+    1185,
+    3500,
+    600
+   ]
+  }
+ },
+ {
   "tool": "set_room_ventilation",
   "args": {
    "id": "$rSEN.id",

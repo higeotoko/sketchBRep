@@ -38,6 +38,7 @@
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
+#include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
@@ -1932,7 +1933,88 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       }
     }
   }
-  if (o->kind() == doc::ObjectKind::Annotation && !device) {
+  // docs/lanes/fixtures.md: a sanitary fixture: its size chosen again from the catalog, the way it faces, its hand, put
+  // again in its room, and what its room is compared with.
+  const bool fixture = doc::isFixture(*o);
+  if (fixture) {
+    std::optional<doc::FixtureInfo> info;
+    for (const doc::FixtureInfo& f : doc::fixturesIn(document))
+      if (f.id == id) info = f;
+    if (info) {
+      form_->addRow(new QLabel(tr("<b>水回り：%1</b>").arg(QString::fromStdString(doc::fixtureKindLabel(info->kind)).toHtmlEscaped())));
+      auto* product = new QComboBox;
+      product->setObjectName(QStringLiteral("fixtureProduct"));
+      for (const doc::FixtureProduct* p : doc::fixtureProductsOf(info->kind))
+        product->addItem(tr("%1（%2×%3）").arg(QString::fromStdString(p->label)).arg(p->width).arg(p->depth),
+                         QString::fromStdString(p->id));
+      if (!info->product) product->insertItem(0, tr("カタログに無い製品：%1").arg(QString::fromStdString(info->productId)), QString());
+      product->setCurrentIndex(std::max(0, product->findData(QString::fromStdString(info->productId))));
+      product->setToolTip(tr("サイズを選び直します（背の位置はそのまま）。値は LIXIL のカタログから（fixtures フォルダ）"));
+      connect(product, qOverload<int>(&QComboBox::activated), this, [this, id, product, info] {
+        const QString chosen = product->currentData().toString();
+        if (!chosen.isEmpty() && chosen.toStdString() != info->productId)
+          emit fixtureEdited(id, QStringLiteral("{\"product\": \"%1\"}").arg(chosen));
+      });
+      form_->addRow(tr("製品・サイズ"), product);
+      auto* angle = new QDoubleSpinBox;
+      angle->setObjectName(QStringLiteral("fixtureFront"));
+      angle->setRange(-180, 180);
+      angle->setDecimals(1);
+      angle->setSuffix(tr(" °"));
+      angle->setValue(std::atan2(info->front.Y(), info->front.X()) * 180.0 / 3.14159265358979323846);
+      angle->setToolTip(tr("器具の正面の向き（+X から反時計回り。壁から室の中へ。ユニットバスは浴槽の端から洗い場へ）"));
+      const double was = angle->value();
+      connect(angle, &QDoubleSpinBox::editingFinished, this, [this, id, angle, was] {
+        if (std::abs(angle->value() - was) < 1e-6) return;
+        const double r = angle->value() * 3.14159265358979323846 / 180.0;
+        emit fixtureEdited(id, QStringLiteral("{\"front\": [%1, %2]}").arg(std::cos(r), 0, 'g', 12).arg(std::sin(r), 0, 'g', 12));
+      });
+      auto* turn = new QPushButton(tr("90° 回す"));
+      turn->setObjectName(QStringLiteral("fixtureTurn"));
+      const gp_Dir front = info->front;
+      connect(turn, &QPushButton::clicked, this, [this, id, front] {
+        emit fixtureEdited(id, QStringLiteral("{\"front\": [%1, %2]}").arg(-front.Y(), 0, 'g', 12).arg(front.X(), 0, 'g', 12));
+      });
+      auto* ways = new QWidget;
+      auto* waysRow = new QHBoxLayout(ways);
+      waysRow->setContentsMargins(0, 0, 0, 0);
+      waysRow->addWidget(angle, 1);
+      waysRow->addWidget(turn);
+      form_->addRow(tr("正面の向き"), ways);
+      auto* mirror = new QCheckBox(info->kind == "kitchen" ? tr("左右反転（シンクを反対の端に）") : tr("左右反転"));
+      mirror->setObjectName(QStringLiteral("fixtureMirror"));
+      mirror->setChecked(info->mirrored);
+      connect(mirror, &QCheckBox::toggled, this, [this, id](bool on) {
+        emit fixtureEdited(id, on ? QStringLiteral("{\"mirrored\": true}") : QStringLiteral("{\"mirrored\": false}"));
+      });
+      form_->addRow(QString(), mirror);
+      auto* refit = new QPushButton(info->kind == "unit_bath" ? tr("室いっぱいに置き直す") : tr("近くの壁に付け直す"));
+      refit->setObjectName(QStringLiteral("fixtureRefit"));
+      refit->setToolTip(tr("置く時のクリックと同じ置き方で、今の位置で置き直します"));
+      connect(refit, &QPushButton::clicked, this, [this, id] { emit fixtureEdited(id, QStringLiteral("{\"refit\": true}")); });
+      form_->addRow(QString(), refit);
+      QString about;
+      if (info->product) {
+        const doc::FixtureFamily* family = nullptr;
+        doc::fixtureProduct(info->productId, &family);
+        about = tr("幅 %1 × 奥行 %2 × 高さ %3 mm").arg(info->product->width).arg(info->product->depth).arg(info->product->height);
+        if (info->kind == "unit_bath")
+          about += tr("。UB 内寸 %1×%2、据付必要寸法 %3×%4、天井高 2205").arg(info->product->innerW).arg(info->product->innerD)
+                       .arg(info->product->installW).arg(info->product->installD) +
+                   (info->product->onGrid ? QString() : tr("。910 のグリッドに乗らないサイズ（芯々 %1×%2）").arg(info->product->gridW).arg(info->product->gridD));
+        if (info->kind == "toilet")
+          about += tr("。取付最小スペース %1×%2（目安）").arg(info->product->spaceW).arg(info->product->spaceD);
+        if (family) about += tr("\n出典：%1").arg(QString::fromStdString(doc::fixtureSourceText(*family)));
+      }
+      for (const doc::FixtureCheck& c : doc::fixtureChecks(document))
+        if (c.fixture == id && !c.state.empty()) about += tr("\n%1：%2").arg(QString::fromStdString(c.state), QString::fromStdString(c.text));
+      auto* label = new QLabel(about);
+      label->setObjectName(QStringLiteral("fixtureAbout"));
+      label->setWordWrap(true);
+      form_->addRow(label);
+    }
+  }
+  if (o->kind() == doc::ObjectKind::Annotation && !device && !fixture) {
     // Dimensions: empty = measured value.
     const bool dimension = std::holds_alternative<doc::LinearDimension>(o->recipe.base);
     const auto* d = std::get_if<doc::LinearDimension>(&o->recipe.base);

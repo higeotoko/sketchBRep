@@ -99,6 +99,21 @@ def package(args):
             "SketchBRep はこのフォルダを読み、開口に製品を入れます（サッシ製品・サッシを選ぶ）。\n"
             "オーナー自身が使うための物です。人に配る時は、このフォルダ（sash）を消してから渡してください\n"
             "（無くても SketchBRep は動き、サッシの製品が選べないだけです）。\n", encoding="utf-8")
+    # docs/lanes/fixtures.md: the sanitary fixtures' catalog (values read from LIXIL's public catalogs), the same way:
+    # a data folder fixtures beside the program, deleted when giving it to others.
+    fixtures = []
+    for source in sorted((repo / "assets" / "fixtures").glob("*.json")):
+        target = stage / "fixtures" / source.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+        fixtures.append({"file": f"fixtures/{source.name}", "sha256": sha256(target)})
+    if fixtures:
+        (stage / "fixtures" / "README.md").write_text(
+            "# 衛生器具のカタログ（fixtures）\n\n"
+            "LIXIL のユニットバス・便器・洗面化粧台・キッチン・洗濯機パンの寸法（公開のカタログから読み取った値と出典）。\n"
+            "SketchBRep はこのフォルダを読み、水回りの器具をサイズで選んで置きます（ツールバーの「水回り」）。\n"
+            "オーナー自身が使うための物です。人に配る時は、このフォルダ（fixtures）を消してから渡してください\n"
+            "（無くても SketchBRep は動き、水回りの器具が選べないだけです）。\n", encoding="utf-8")
     for doc in sorted((repo / "docs").glob("*.md")):
         shutil.copy2(doc, stage / "manual" / doc.name)
     shutil.copytree(repo / "docs" / "validation", stage / "manual" / "validation", dirs_exist_ok=True)
@@ -133,7 +148,7 @@ def package(args):
                 raise ValueError(f"Unresolved dependency: {binary.name} -> {dep}")
     record = {"code_commit": commit, "kind": "local-windows-portable",
               "runtime_dlls_verified": len(manifest), "binary_dependencies_checked": checked, "sketchup_sdk": sketchup, "qt_plugins": qt_plugins,
-              "executables_sha256": binaries, "sash_catalog": sash, "ci_verified": False, "human_windows_verified": False}
+              "executables_sha256": binaries, "sash_catalog": sash, "fixture_catalog": fixtures, "ci_verified": False, "human_windows_verified": False}
     (stage / "BUILD_INFO.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     output.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:

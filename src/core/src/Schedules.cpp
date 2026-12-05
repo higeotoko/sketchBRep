@@ -1,4 +1,5 @@
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
 #include "sbr/doc/GroundLevel.h"
@@ -1309,6 +1310,7 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
   }
   addPermitBasementCheck(document, out);  // A4-4 (docs/lanes/basement.md)
   addBasementDwellingCheck(document, out);  // docs/lanes/region2.md (世田谷区 第9条)
+  for (PermitCheck& c : fixturePlanChecks(document)) out.push_back(std::move(c));  // docs/lanes/fixtures.md
   return out;
 }
 
@@ -5183,6 +5185,7 @@ std::vector<PermitCheck> permitRoomChecks(const Document& document) {
   if (!data.unmatched.empty())
     out.push_back({"室に入らない開口", "要確認", std::to_string(data.unmatched.size()) + " 個の開口が、どの室にも入りません。", {}, true});
   for (auto& c : permitRoomLawChecks(document)) out.push_back(std::move(c));  // docs/368
+  for (auto& c : toiletRoomChecks(document)) out.push_back(std::move(c));  // docs/lanes/fixtures.md (令第28条)
   return out;
 }
 

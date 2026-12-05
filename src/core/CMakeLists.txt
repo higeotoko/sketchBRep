@@ -96,6 +96,7 @@ add_library(sbr_core STATIC
   src/Collada.cpp
   src/RegionOrdinances.cpp  # docs/lanes/region2.md
   src/SashCatalog.cpp  # docs/lanes/sash.md
+  src/Fixtures.cpp  # docs/lanes/fixtures.md
   src/Skp.cpp
   src/DrawingLayout.cpp
   src/Drawing.cpp
@@ -163,6 +164,9 @@ target_sources(sbr_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/RegionFiles.cpp)
 # folder, not built in (owner 2026-12-04: 人に配る時に外せるよう別のデータファイルに): the ZIP has it as sash\ beside the
 # program (tools/package_windows_local.py); a developer build and the tests read the source tree's.
 target_compile_definitions(sbr_core PRIVATE SBR_SASH_SOURCE_DIR="${PROJECT_SOURCE_DIR}/assets/sash")
+# docs/lanes/fixtures.md: the sanitary fixtures' catalog (LIXIL; values and their sources only) the same way: a data
+# folder fixtures/ beside the program in the ZIP, the source tree's for a developer build and the tests.
+target_compile_definitions(sbr_core PRIVATE SBR_FIXTURE_SOURCE_DIR="${PROJECT_SOURCE_DIR}/assets/fixtures")
 
 target_include_directories(sbr_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # OCCT headers are third party: keep their warnings out of our build output.

@@ -50,6 +50,8 @@ class PropertiesPanel : public QWidget {
   // effective airflow (0: not given) with its source.
   void deviceVentilationEdited(const doc::ObjectId& id, const QString& fuel, double heat, bool sealed, const QString& hood,
                                double flowM3h, const QString& flowSource);
+  // docs/lanes/fixtures.md: a sanitary fixture changed: JSON with change_fixture's keys (product, front, mirrored, refit).
+  void fixtureEdited(const doc::ObjectId& id, const QString& change);
   // docs/lanes/smallfix.md (A2-4): a detector's mount ("ceiling", "wall", empty: not given).
   void deviceMountEdited(const doc::ObjectId& id, const QString& mount);
   // docs/lanes/smallfix4.md (A2-4): a room's or a stair's 住宅用防災機器 exemption (equipment code, "" none; source).

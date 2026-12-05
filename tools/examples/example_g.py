@@ -275,6 +275,17 @@ ROOMS = [
     ("rHALL2", "2階ホール", [x(9.5), x(4.5)], FL2, "廊下", "フローリング", "ビニルクロス", "ビニルクロス", 2400, "none", ""),
 ]
 
+# docs/lanes/fixtures.md：水回りの器具（製品、クリックする所、左右反転）。洗面・浴室（袖の東、2 間×4 間）に UB 1616（北の端）・
+# 洗面化粧台 750（西の壁）・洗濯機パン 740×640（東の壁）、納戸・トイレに便器 サティス S（北の壁）、LDK の西の壁にキッチン
+# 壁付 I 型 2100。
+FIXTURES = [
+    ("lidea-1616", (3640, 8900), False),
+    ("piara-750", (2850, 6200), False),
+    ("pf-7464", (4400, 6300), False),
+    ("satis-s", (11400, 2500), False),
+    ("sierra-wall-2100", (300, 4400), True),
+]
+
 SX, SY, SW, SD = SITE
 SITE_PTS = [[SX, SY, 0], [SX + SW, SY, 0], [SX + SW, SY + SD, 0], [SX, SY + SD, 0]]
 L_MM = [[x(i), x(j)] for i, j in L_OUTLINE]
@@ -482,6 +493,10 @@ def build(path: str) -> list[dict]:
         dev("floor_hatch", [6825, 3640, FL1]),
         dev("water_heater", [10465, YB + 300, FL1 + 400]),
     ]
+    # 10b. 水回りの器具（docs/lanes/fixtures.md：LIXIL、サイズ違いだけ）。人がツールバーの「水回り」でサイズを選び、室の中を
+    # クリックするのと同じ置き方（front を渡さない）。キッチンは左右反転（シンクを南の端に。こんろは機器のこんろ等が北の端）。
+    c += [call("place_fixture", {"product": p, "position": [px, py, FL1], **({"mirrored": True} if m else {})})
+          for p, (px, py), m in FIXTURES]
     # 11. 開口の採光・換気・省エネ（法22条区域なので、外壁開口部の防火設備は求められない＝入れない）
     win_hosts = [S1, S1L, E1, NB, W1_, NA, S2, E2, N2, W2_]
     c.append(call("set_room_ventilation", {"id": "$rSEN.id", "fan_m3h": 100, "fan_unit": "浴室換気扇（架空）"}))

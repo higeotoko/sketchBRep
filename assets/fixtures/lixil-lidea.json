@@ -1,0 +1,42 @@
+{
+  "family": "lixil-lidea",
+  "kind": "unit_bath",
+  "maker": "LIXIL",
+  "series": "リデア",
+  "source": {
+    "catalog": "ヨ-PU87A-7 26夏リデアカタログ（商品編）",
+    "issued": "2026-11",
+    "pages": "p170 表「住宅モジュールとシステムバスルーム寸法」、p150〜169 仕様図、p109・p172",
+    "read_on": "2026-12-04"
+  },
+  "notes": [
+    "幅・奥行は防水パン（UB の床）の外寸（短辺×長辺。浴槽がパールクォーツの時は 1〜2 mm 大きい）。",
+    "据付必要寸法は UB の外に要る内法（躯体の内面どうし）の最小。ドア部と給水給湯の接続部を含まない（p170 の注）。",
+    "天井高は壁高 2200・内組平天井 廻し縁なし（標準）の値。UB の据付に要る高さ（土間〜梁下）2730、天井裏 250 以上。",
+    "UB 壁の内面から躯体まで標準 35（1216 の短辺は 30）。オプション（壁貫通の給水給湯 50 など）で増える（p170）。",
+    "浴槽の線は平面の記号。浴槽の幅は 1620（795）と 1620-2（995）だけ仕様図から読んだ。ほかのサイズは記号として描く。"
+  ],
+  "common": {
+    "ceiling_height": 2205,
+    "ceiling_space_min": 250,
+    "install_height_required": 2730,
+    "slab_to_floor": 275,
+    "inspection_opening": "□450",
+    "fan": "UF-27A",
+    "door_angle_outer_width": 766,
+    "door_positions": ["RL", "LR", "RC", "LC"],
+    "high_insulation_tub": "サーモバスS（JIS 高断熱浴槽準拠）：H・B・M タイプは標準、C タイプはオプション（p94）"
+  },
+  "products": [
+    {"id": "lidea-1624", "size": "1624", "label": "リデア 1624（1.5坪）", "width": 1646, "depth": 2446, "height": 2205, "inner": [1600, 2400], "install_min": [1670, 2470], "grid_cc": [1820, 2730], "on_910_grid": true, "types": ["M", "C"]},
+    {"id": "lidea-1620", "size": "1620", "label": "リデア 1620（1.25坪）", "width": 1646, "depth": 2046, "height": 2205, "inner": [1600, 2000], "install_min": [1670, 2070], "grid_cc": [1820, 2275], "on_910_grid": true, "types": ["H", "B", "M", "C"], "tub_width": 795},
+    {"id": "lidea-1620-2", "size": "1620-2", "label": "リデア 1620-2（1.25坪・ワイド浴槽）", "width": 1646, "depth": 2046, "height": 2205, "inner": [1600, 2000], "install_min": [1670, 2070], "grid_cc": [1820, 2275], "on_910_grid": true, "types": ["H", "B", "M", "C"], "tub_width": 995},
+    {"id": "lidea-1616", "size": "1616", "label": "リデア 1616（1坪）", "width": 1646, "depth": 1646, "height": 2205, "inner": [1600, 1600], "install_min": [1670, 1670], "grid_cc": [1820, 1820], "on_910_grid": true, "types": ["H", "B", "M", "C"]},
+    {"id": "lidea-1316", "size": "1316", "label": "リデア 1316（0.75坪強）", "width": 1346, "depth": 1646, "height": 2205, "inner": [1300, 1600], "install_min": [1370, 1670], "grid_cc": [1517, 1820], "on_910_grid": false, "types": ["H", "B", "M", "C"]},
+    {"id": "lidea-1216", "size": "1216", "label": "リデア 1216（0.75坪）", "width": 1246, "depth": 1646, "height": 2205, "inner": [1200, 1600], "install_min": [1260, 1670], "grid_cc": [1365, 1820], "on_910_grid": true, "types": ["H", "B", "M", "C"]},
+    {"id": "lidea-s1216", "size": "S1216", "label": "リデア S1216（0.75坪）", "width": 1196, "depth": 1646, "height": 2205, "inner": [1150, 1600], "install_min": [1220, 1670], "grid_cc": [1365, 1820], "on_910_grid": true, "types": ["H", "B", "M", "C"]},
+    {"id": "lidea-s1818", "size": "S1818", "label": "リデア S1818（メーターモジュール）", "width": 1796, "depth": 1846, "height": 2205, "inner": [1750, 1800], "install_min": [1820, 1870], "grid_cc": [2000, 2000], "on_910_grid": false, "types": ["M", "C"]},
+    {"id": "lidea-1618", "size": "1618", "label": "リデア 1618（メーターモジュール）", "width": 1646, "depth": 1846, "height": 2205, "inner": [1600, 1800], "install_min": [1670, 1870], "grid_cc": [1820, 2000], "on_910_grid": false, "types": ["H", "B", "M", "C"]},
+    {"id": "lidea-1318", "size": "1318", "label": "リデア 1318（メーターモジュール）", "width": 1346, "depth": 1846, "height": 2205, "inner": [1300, 1800], "install_min": [1370, 1870], "grid_cc": [1500, 2000], "on_910_grid": false, "types": ["H", "B", "M", "C"]}
+  ]
+}
