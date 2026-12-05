@@ -5,7 +5,10 @@
 #include <QAction>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QLabel>
 #include <QLineEdit>
+#include <nlohmann/json.hpp>
+#include "sbr/api/CommandApi.h"
 #include <QMouseEvent>
 #include <QStandardPaths>
 #include <cmath>
@@ -294,6 +297,127 @@ class WallCornersGui : public QObject {
              qPrintable(QStringLiteral("%1 %2").arg(third.CornerMax().X()).arg(third.CornerMax().Y())));
     QVERIFY(m.undo());
     QCOMPARE(wallsNow().size(), std::size_t(5));
+  }
+
+  // Lane modeler-c: the move tool takes a wall across the room's south wall: it is two walls,
+  // one to each face, in the same undo step, and the status bar says so (with the way back).
+  // With an opening where the walls cross it stays whole, and the status bar names it.
+  void movedAcrossAWallItIsParted() {
+    Room r;
+    QVERIFY(r.setUp());
+    auto& m = r.window.modeler();
+    m.setMitreNewWalls(false);
+    const auto made = m.createWalls({gp_Pnt(8000, -1500, 0), gp_Pnt(8000, 2500, 0)}, 100, 3000, 0);
+    QVERIFY(made && made->size() == 1);
+    const doc::ObjectId wall = made->front();
+    r.vp->syncNow();
+    auto walls = [&] {
+      int n = 0;
+      for (const doc::Object& o : m.document().objects()) n += o.attributes.count("kind") && o.attributes.at("kind") == "wall";
+      return n;
+    };
+    auto across = [&] {
+      r.window.activateTool(MainWindow::ToolId::Move);
+      r.window.setSelection({wall});
+      click(r.vp, r.vp->toWidget(gp_Pnt(8000, -2000, 0)));
+      move(r.vp, r.vp->toWidget(gp_Pnt(7000, -2000, 0)));
+      type(r.vp, QStringLiteral("5000"));
+    };
+    const auto steps = m.history().undoCount();
+    QCOMPARE(walls(), 5);
+    across();
+    QVERIFY2(r.window.lastError().isEmpty(), qPrintable(r.window.lastError()));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QCOMPARE(walls(), 6);
+    QVERIFY(std::abs(r.high(wall).Y() + 100) < 1e-6);  // to the south wall's outer face
+    QVERIFY(std::abs(r.low(wall).X() - 2950) < 1e-6);
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("壁 1 枚を 2 枚に分けました")), qPrintable(r.window.statusText()));
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("Ctrl+Z")), qPrintable(r.window.statusText()));
+    QVERIFY(r.roomArea() < 0 || r.roomArea() > 0);  // (the room is read without trouble)
+    QVERIFY(m.undo());
+    QCOMPARE(walls(), 5);
+    QVERIFY(std::abs(r.high(wall).Y() - 2500) < 1e-6);
+    // An opening in its middle, over the place where it would cross.
+    QVERIFY(m.placeOpenings(wall, gp_Dir(1, 0, 0), 1, 1600, 1200, 900));
+    r.vp->syncNow();
+    across();
+    QVERIFY2(r.window.lastError().isEmpty(), qPrintable(r.window.lastError()));
+    QCOMPARE(walls(), 5);
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("重なる所に開口がある")), qPrintable(r.window.statusText()));
+    m.setMitreNewWalls(true);
+  }
+
+  // Lane modeler-c (docs/90 G-10): a wall edited into a shape that is a wall no longer: the status
+  // bar says so once, and its properties say it as long as it is so.
+  void aWallNoLongerAWallIsSaid() {
+    Room r;
+    QVERIFY(r.setUp());
+    auto& m = r.window.modeler();
+    api::CommandApi api{m};
+    auto run = [&](const nlohmann::json& request) { return nlohmann::json::parse(api.execute(request.dump())); };
+    // Its top face: it stays a wall, nothing is said.
+    QVERIFY(run({{"command", "push_pull"}, {"args", {{"id", r.south}, {"face", {{"normal", {0, 0, 1}}}}, {"distance", 300}}}}).value("ok", false));
+    QTest::qWait(100);
+    QVERIFY2(!r.window.statusText().contains(QStringLiteral("扱えなくなりました")), qPrintable(r.window.statusText()));
+    r.select(r.south);
+    QVERIFY(!r.window.findChild<QLabel*>(QStringLiteral("wallEditedNote")));
+    // Its bottom face: no wall any more.
+    QVERIFY(run({{"command", "push_pull"}, {"args", {{"id", r.south}, {"face", {{"normal", {0, 0, -1}}}}, {"distance", 200}}}}).value("ok", false));
+    QTest::qWait(100);
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("扱えなくなりました")), qPrintable(r.window.statusText()));
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("Ctrl+Z")), qPrintable(r.window.statusText()));
+    r.select(r.east);
+    r.select(r.south);
+    QTest::qWait(50);
+    auto* note = r.window.findChild<QLabel*>(QStringLiteral("wallEditedNote"));
+    QVERIFY(note);
+    QVERIFY(note->text().contains(QStringLiteral("形を直接変えた壁")));
+    QVERIFY(m.undo());
+    QTest::qWait(100);
+    r.select(r.east);
+    r.select(r.south);
+    QTest::qWait(50);
+    QVERIFY(!r.window.findChild<QLabel*>(QStringLiteral("wallEditedNote")));
+  }
+
+  // Lane modeler-c: while a wall is being moved, the walls that will follow are shown as they
+  // will be, with the ghost.
+  void whatFollowsIsShownWhileMoving() {
+    Room r;
+    QVERIFY(r.setUp());
+    auto& m = r.window.modeler();
+    const auto steps = m.history().undoCount();
+    r.window.activateTool(MainWindow::ToolId::Move);
+    r.window.setSelection({r.south});
+    click(r.vp, r.vp->toWidget(gp_Pnt(3000, -100, 0)));
+    move(r.vp, r.vp->toWidget(gp_Pnt(3000, -1100, 0)));
+    QTest::qWait(50);
+    const TopoDS_Shape ghost = r.vp->previewShape();
+    QVERIFY(!ghost.IsNull());
+    const Bnd_Box box = geom::exactBounds(ghost);
+    // The moved wall alone would end at its own inner face (about y = -900): the east and west
+    // walls, as long as they will be, reach up to the north wall.
+    QVERIFY2(box.CornerMax().Y() > 3800, qPrintable(QString::number(box.CornerMax().Y())));
+    QVERIFY2(box.CornerMin().Y() < -900, qPrintable(QString::number(box.CornerMin().Y())));
+    QVERIFY2(r.window.statusText().contains(QStringLiteral("つながっている壁も付いて来ます")), qPrintable(r.window.statusText()));
+    QCOMPARE(m.history().undoCount(), steps);  // nothing changed yet
+    QTest::keyClick(r.vp, Qt::Key_Escape);
+    QTest::qWait(50);
+    QVERIFY(r.vp->previewShape().IsNull());
+    QCOMPARE(m.history().undoCount(), steps);
+    // With the joints not kept, the ghost is the wall alone.
+    auto* joins = r.window.findChild<QAction*>(QStringLiteral("keepWallJoinsAction"));
+    QVERIFY(joins);
+    joins->setChecked(false);
+    r.window.activateTool(MainWindow::ToolId::Move);
+    r.window.setSelection({r.south});
+    click(r.vp, r.vp->toWidget(gp_Pnt(3000, -100, 0)));
+    move(r.vp, r.vp->toWidget(gp_Pnt(3000, -1100, 0)));
+    QTest::qWait(50);
+    QVERIFY(!r.vp->previewShape().IsNull());
+    QVERIFY(geom::exactBounds(r.vp->previewShape()).CornerMax().Y() < 1000);
+    QTest::keyClick(r.vp, Qt::Key_Escape);
+    joins->setChecked(true);
   }
 };
 

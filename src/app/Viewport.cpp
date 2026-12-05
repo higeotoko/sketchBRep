@@ -2616,7 +2616,7 @@ void Viewport::setDiagnosticShapes(const std::vector<std::pair<TopoDS_Shape, Qua
   redraw();
 }
 
-void Viewport::setGhost(const std::vector<doc::ObjectId>& ids, const gp_Trsf& delta) {
+void Viewport::setGhost(const std::vector<doc::ObjectId>& ids, const gp_Trsf& delta, const TopoDS_Shape& also) {
   const bool scaled = std::abs(delta.ScaleFactor() - 1.0) > 1e-12;
   TopoDS_Compound compound;
   BRep_Builder builder;
@@ -2632,6 +2632,10 @@ void Viewport::setGhost(const std::vector<doc::ObjectId>& ids, const gp_Trsf& de
     // are moved as a whole by the presentation's transformation instead.
     builder.Add(compound, scaled ? entry.displayShape.Moved(TopLoc_Location(entry.shown))
                                  : entry.displayShape.Moved(TopLoc_Location(delta * entry.shown)));
+    any = true;
+  }
+  if (!also.IsNull() && !scaled) {
+    builder.Add(compound, also);
     any = true;
   }
   setPreview(any ? TopoDS_Shape(compound) : TopoDS_Shape(), true);

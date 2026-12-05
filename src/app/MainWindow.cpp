@@ -4264,6 +4264,15 @@ void MainWindow::onDocumentChanged() {
                        .arg(QString::fromStdString(modeler_.history().undoName()))
                        .arg(loggedRevision_));
     }
+    // docs/90 G-10 (lane modeler-c): a wall edited into a shape that is a wall no longer: said once.
+    if (modeler_.editedWallsSerial() != shownEditedWalls_) {
+      shownEditedWalls_ = modeler_.editedWallsSerial();
+      QStringList names;
+      for (const std::string& n : modeler_.lastEditedWalls()) names << QString::fromStdString(n);
+      setStatus(tr("%1 は、形を直接変えたので「壁」として扱えなくなりました（長さ・厚さ・壁の種類は変えられず、壁のつながり・室・壁量が読みません）。"
+                   "壁のままにするには Ctrl+Z で戻し、プロパティの長さ・厚さ・高さか、壁の端・横・上の面のプッシュ/プルで変えます")
+                    .arg(names.join(QStringLiteral("、"))));
+    }
     // A pending AI proposal is based on the model as it was: once the user
     // edits, it is withdrawn (it would be refused anyway, spec 07 §9.2).
     if (hasPendingProposal() && modeler_.history().revision() != proposal_->revision) {

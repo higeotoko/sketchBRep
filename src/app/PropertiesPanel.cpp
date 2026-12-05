@@ -1481,6 +1481,14 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     storey->setToolTip(tr("「通り芯に柱・梁を配置」でレベルを選んで置いた部材は、階高を変えると付いてきます"));
     form_->addRow(tr("階"), storey);
   }
+  // docs/90 G-10 (lane modeler-c): a wall whose shape was edited directly says so here.
+  if (modeler.isEditedWall(id)) {
+    auto* edited = new QLabel(tr("形を直接変えた壁（長さ・厚さ・壁の種類は変えられません。壁のつながり・室・壁量も読みません。"
+                                 "変えた直後なら Ctrl+Z で壁に戻ります）"));
+    edited->setObjectName(QStringLiteral("wallEditedNote"));
+    edited->setWordWrap(true);
+    form_->addRow(tr("壁"), edited);
+  }
   // A wall's build-up on its drawn line (timber walls).
   if (const doc::Object* o = modeler.document().find(id);
       o && o->attributes.count("kind") && o->attributes.at("kind") == "wall") {

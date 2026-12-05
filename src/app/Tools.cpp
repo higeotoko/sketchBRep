@@ -130,6 +130,17 @@ QString joinFollowText(const doc::JoinFollow& joins) {
   if (joins.slabs > 0) parts << QObject::tr("床 %1 枚の外周を合わせました").arg(joins.slabs);
   if (joins.members > 0) parts << QObject::tr("柱・梁 %1 本を一緒に動かしました").arg(joins.members);
   if (joins.roofs > 0) parts << QObject::tr("屋根 %1 つの外周を合わせました").arg(joins.roofs);
+  if (joins.beams > 0) parts << QObject::tr("壁に掛かる梁 %1 本の長さを合わせました").arg(joins.beams);
+  // Lane modeler-c: a wall moved across another wall.
+  if (joins.split > 0)
+    parts << QObject::tr("横切った壁の所で、壁 %1 枚を %2 枚に分けました（分けたくない時は Ctrl+Z、または「ツール > 壁を動かすと、つながっている壁も付いてくる」を外す）")
+                 .arg(joins.split)
+                 .arg(joins.split + static_cast<int>(joins.splitIds.size()));
+  if (!joins.unsplit.empty()) {
+    QStringList names;
+    for (const std::string& n : joins.unsplit) names << QString::fromStdString(n);
+    parts << QObject::tr("%1 はほかの壁と重なっています。重なる所に開口があるので分けていません（開口を「開口を動かす」でずらすか、壁を動かし直してください）").arg(names.join(QStringLiteral("、")));
+  }
   if (!joins.left.empty()) {
     QStringList names;
     for (const std::string& n : joins.left) names << QString::fromStdString(n);
@@ -4272,10 +4283,12 @@ void MoveTool::mouseMove(const ToolEvent& e) {
   }
   gp_Trsf delta;
   delta.SetTranslation(gp_Vec(base_, current_));
-  host_.viewport().setGhost(targets_, delta);
+  // Lane modeler-c: the walls (floors, beams, roofs) that go along are shown as they would be.
+  const TopoDS_Shape along = copy_ ? TopoDS_Shape() : host_.modeler().followPreview(targets_, delta);
+  host_.viewport().setGhost(targets_, delta, along);
   host_.setMeasurement(QObject::tr("距離"), QString::number(base_.Distance(current_), 'f', 1));
   host_.setStatus(QObject::tr("移動先をクリック、または距離を入力  [%1]").arg(snapLabel(r.kind)) +
-                  lockSuffix() + copySuffix());
+                  (along.IsNull() ? QString() : QObject::tr("  つながっている壁も付いて来ます（影の形）")) + lockSuffix() + copySuffix());
 }
 
 bool MoveTool::edgeOnPlan() const {
@@ -4941,8 +4954,10 @@ void RotateTool::mouseMove(const ToolEvent& e) {
         }
         return;
       }
-      vp.setGhost(targets_, rotation(angle_));
-      host_.setStatus(QObject::tr("クリックで確定、または角度を入力") + copySuffix());
+      const TopoDS_Shape along = copy_ ? TopoDS_Shape() : host_.modeler().followPreview(targets_, rotation(angle_));
+      vp.setGhost(targets_, rotation(angle_), along);
+      host_.setStatus(QObject::tr("クリックで確定、または角度を入力") +
+                      (along.IsNull() ? QString() : QObject::tr("  つながっている壁も付いて来ます（影の形）")) + copySuffix());
       return;
     }
   }
