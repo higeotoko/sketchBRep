@@ -484,7 +484,18 @@ std::string normalizeWallInputs(const std::string& input) {
   require(in.at("floors").is_array() && in.at("floors").size() <= 2, "床の指定は1〜2階が対象です");
   for (const auto& f : in.at("floors")) {
     keys(f, {"id", "name", "area_m2", "weight_kn", "wind_x_m2", "wind_y_m2", "walls_complete", "plan", "side_areas_m2",
-             "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2"});
+             "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source"});
+    // Lane gridframe (docs/lanes/gridframe.md, 例題H の抜け 6): the storey's 「階の床面積に乗ずる数値」 Lw (cm/m2) given
+    // as it is (a value read from the 表計算ツール or a 早見表), with where it is from. It is the person's value: the
+    // formula of 告示1100号 第三 (Lw = Ai·Co·Σwi/(0.0196·Afi)) is then not worked out from weight_kn for this storey.
+    if (number(f, "lw_cm_m2")) {
+      require(f.contains("lw_source") && f.at("lw_source").is_string() && !f.at("lw_source").get<std::string>().empty(),
+              "床面積に乗ずる数値（lw_cm_m2）を直に入れる時は、その出典（lw_source：表計算ツールの出力・早見表など）が必要です");
+    } else {
+      require(!f.contains("lw_source") || f.at("lw_source").is_null() ||
+                  (f.at("lw_source").is_string() && f.at("lw_source").get<std::string>().empty()),
+              "lw_source は lw_cm_m2 と一緒に入れます");
+    }
     // docs/393 (A1-9): the single-storey value (cm/m2) for this storey's side parts with no storey on them (下屋).
     number(f, "lean_to_cm_m2", true);
     // docs/lanes/permit-gaps.md: or the lean-to's own load (kN) and floor area (m2), the value then worked out.
@@ -796,6 +807,21 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
         auto& b = walls[j];
         if (a.geometric && b.geometric && a.floor == b.floor && a.direction == b.direction &&
             std::abs(a.line - b.line) < .001 && std::min(a.b, b.b) - std::max(a.a, b.a) > .001) {
+          // Lane gridframe (docs/lanes/gridframe.md): one 耐力壁 and one 準耐力壁等 on the same interval are two walls of
+          // one frame (a braced bay with せっこうボード on its inner face: 熊本の作成例 0-10 の「A」と「a」), each counted -
+          // 告示1100号 第二: the ratios of 第一各号 (第十二号: 準耐力壁等) used together are summed, 7 at most (as read in
+          // docs/research/wood_walls_columns_2025.md §3). Two 耐力壁 or two 準耐力壁等 there still cannot earn twice.
+          if (a.semi != b.semi) {
+            const bool evaluable = a.result["reasons"].empty() && b.result["reasons"].empty() && a.result.contains("ratio") &&
+                                   b.result.contains("ratio") && a.result["ratio"].is_number() && b.result["ratio"].is_number();
+            if (!evaluable || a.result["ratio"].get<double>() + b.result["ratio"].get<double>() <= 7 + 1e-9) {
+              (a.semi ? a : b).result["with_bearing_wall"] = (a.semi ? b : a).result.value("id", std::string());
+              continue;
+            }
+            a.result["reasons"].push_back("耐力壁と準耐力壁等を併用した倍率の和が 7 を超えています（告示1100号 第二）");
+            b.result["reasons"].push_back("耐力壁と準耐力壁等を併用した倍率の和が 7 を超えています（告示1100号 第二）");
+            continue;
+          }
           a.result["reasons"].push_back("同じ区間に壁指定が重複しています");
           b.result["reasons"].push_back("同じ区間に壁指定が重複しています");
         }
@@ -863,7 +889,27 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
               loadOrder = false;
           if (eq.is_null())
             reason("必要壁量の地震係数表がありません");
-          else if (!eqInputs || !loadOrder)
+          else if (number(f, "lw_cm_m2")) {
+            // Lane gridframe: Lw as given (the person's value, its source beside it); Ai, Co and Σw are not used.
+            if (!number(f, "area_m2"))
+              reason("床面積が不足しています");
+            else {
+              const double lw = f.at("lw_cm_m2").get<double>();
+              const double area = f.at("area_m2").get<double>() + atticOf[i];
+              row["earthquake_cm_m2"] = lw;
+              row["earthquake_m"] = lw * area / 100;
+              row["lw_given"] = true;
+              row["lw_source"] = f.at("lw_source");
+              row["lw_basis"] = "階の床面積に乗ずる数値 Lw は入力した人の値（" + json(lw).dump() + " cm/m²。出典：" +
+                                f.at("lw_source").get<std::string>() +
+                                "）。告示1100号 第三の式 Lw = Ai·Co·Σwi/(0.0196·Afi) を Σw から計算していません（値の確かさは出典による）。";
+              if (atticOf[i] > 0) {
+                row["attic_m2"] = atticOf[i];
+                row["attic_basis"] = "床面積 " + json(f.at("area_m2").get<double>()).dump() + "m² に小屋裏面積を加えた面積（告示1100号 第三 第1項一号・第2項）：" +
+                                     atticWords[i];
+              }
+            }
+          } else if (!eqInputs || !loadOrder)
             reason("床面積・累積荷重・高さ・C0区域指定が不足または荷重の大小関係が不正です");
           else {
             const double alpha = f.at("weight_kn").get<double>() / floors[0].at("weight_kn").get<double>();

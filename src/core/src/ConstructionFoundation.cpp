@@ -748,10 +748,36 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       if(plan.dampProof>0) parts.push_back(dampProofSlab(document_,plan,root.id,outline(document_,plan)));
     }
     if(!plan.pads) for(auto& made:earthFloorParts(document_,plan,root.id)) parts.push_back(std::move(made));
+    // Lane gridframe (docs/lanes/gridframe.md, 例題H の抜け 8): made again (replace), the parts keep what was put on the
+    // old ones as inputs, not as shape: the insulation (基礎断熱, set_insulation) and the envelope inputs (its scope,
+    // set_envelope_inputs). They were lost before (the stems came back bare, and stage 9 lost the foundation's row).
+    // Matched by kind, in the order the parts are made (the stems are one part; earth floors keep their order).
+    json carried=json::array();
+    if(old) {
+      std::map<std::string,std::vector<const Object*>> before;
+      for(const auto& id:document_.subtree(old->id)) {
+        const Object* o=document_.find(id); if(!o || o->id==old->id) continue;
+        const auto kind=o->attributes.find("kind"); if(kind!=o->attributes.end()) before[kind->second].push_back(o);
+      }
+      for(auto& [kind,list]:before) std::sort(list.begin(),list.end(),[&](const Object* a,const Object* b){return document_.indexOf(a->id)<document_.indexOf(b->id);});
+      std::map<std::string,std::size_t> seen;
+      for(auto& part:parts) {
+        const std::string kind=part.attributes.at("kind"); const std::size_t n=seen[kind]++;
+        const auto list=before.find(kind); if(list==before.end() || n>=list->second.size()) continue;
+        json keys=json::array();
+        for(const char* key:{"insulation","envelope"}) {
+          const auto value=list->second[n]->attributes.find(key);
+          if(value==list->second[n]->attributes.end() || part.attributes.count(key)) continue;
+          part.attributes[key]=value->second; keys.push_back(key);
+        }
+        if(!keys.empty()) carried.push_back({{"id",part.id},{"kind",kind},{"from",list->second[n]->id},{"attributes",keys}});
+      }
+    }
     json manifest={{"version",1},{"inputs",plan.inputs},{"source_key",plan.key},{"source_signature",plan.signature},
                    {"roles",json::object()},{"top_z",plan.top},{"parts",json::object()}};
     if(plan.pads) {manifest["source_tops"]=sourceTops;for(const auto& value:sourceTops) if(std::abs(value.get<double>()-plan.top)>.000001) manifest["top_z"]=nullptr;}
-    for(const auto& part:parts) {manifest["roles"][part.id]=part.attributes.at("kind");manifest["parts"][part.id]=construction::frameFingerprint(part);}
+    for(const auto& part:parts) {manifest["roles"][part.id]=part.attributes.at("kind");Object bare=part;bare.attributes.erase("insulation");bare.attributes.erase("envelope");  // as modified() compares them
+      manifest["parts"][part.id]=construction::frameFingerprint(bare);}
     manifest["root_stamp"]=construction::frameFingerprint(root);
     root.attributes[kManifest]=manifest.dump();
     Command command; command.name="Generate Foundation Plan";
@@ -778,6 +804,11 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       "対象は指定した土台下のみ。床束下の束石・土台のない耐力壁下・べた基礎は別途計画してください。"};
     if(plan.dampProof>0) r["warnings"].push_back("防湿コンクリートは立上りの外周の内側を、底盤の上から厚さ分だけ埋める計画形状です。"
       "下の砕石・防湿フィルム・地盤面との高さの関係は確認していません。");
+    if(!carried.empty()) {
+      r["carried"]=carried;
+      r["warnings"].push_back("作り直す前の基礎に入れてあった断熱（基礎断熱）・外皮の入力を、新しい部品に引き継ぎました（"+std::to_string(carried.size())+
+        " 個）。立上りの位置や高さを変えた時は、断熱の範囲を確かめてください。");
+    }
     if(plan.pads) r["warnings"]={"束石・独立基礎の計画形状です。寸法・地盤・支持力・凍結・配筋・アンカー等は未照査です。",
       "選択部材の下面を参照します。地盤や荷重から基礎底・必要断面を決める機能ではありません。"};
     if(plan.mat) r["warnings"]={"べた基礎の計画形状です。耐圧盤・立上り・根入れ部の寸法、地盤・構造・配筋・防湿・換気は未照査。寸法の初期値は設計値ではありません。",

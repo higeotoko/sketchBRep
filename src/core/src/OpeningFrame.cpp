@@ -13,6 +13,7 @@
 #include <TopoDS.hxx>
 #include <gp_Ax2.hxx>
 #include <nlohmann/json.hpp>
+#include "sbr/ConstructionGuide.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/geom/Measure.h"
 
@@ -86,7 +87,63 @@ OpeningFrameProbe::OpeningFrameProbe(const Document& document, const ObjectId& w
     if (b - a < 0.5) continue;
     members_.push_back({o.id, kind, keyOf(o), a, b});
   }
+  // Lane gridframe: no frame in the model at all -> the columns foretold from the grid.
+  if (members_.empty()) {
+    bool anyFrame = false;
+    for (const Object& o : document.objects())
+      if (isFrameMember(kindOf(o))) { anyFrame = true; break; }
+    if (!anyFrame) foretell(document, (n0 + n1) / 2, (n1 - n0) / 2);
+  }
   std::sort(members_.begin(), members_.end(), [](const auto& l, const auto& r) { return l.from < r.from; });
+}
+
+// The wall's middle plane is at `middle` along the normal, `half` its half thickness. For each structural grid with a
+// line along the wall inside its thickness: the other family's lines crossing the face's length are where a column
+// will stand.
+void OpeningFrameProbe::foretell(const Document& document, double middle, double half) {
+  double width = 105.0;
+  try {
+    const auto& patches = document.settings().constructionOverrides;
+    const auto patch = patches.find("timber");
+    const std::string overrides = patch == patches.end() ? "{}" : patch->second;
+    const auto guide = nlohmann::json::parse(construction::guideData("timber", overrides));
+    width = construction::section(guide.at("roles").at("entries").at("column").at("default_section").get<std::string>(), overrides).width;
+  } catch (const std::exception&) {
+  }
+  for (const Object& o : document.objects()) {
+    const auto* group = std::get_if<GroupNode>(&o.recipe.base);
+    if (!group || !group->grid) continue;
+    const gp_Trsf world = document.worldTransform(o);
+    // family 0: the x lines (along the group's Y at x = offset); family 1: the y lines (along X at y = offset).
+    const auto lineOf = [&](int family, double offset) {
+      const gp_Pnt p = (family == 0 ? gp_Pnt(offset, 0, 0) : gp_Pnt(0, offset, 0)).Transformed(world);
+      const gp_Vec d = (family == 0 ? gp_Vec(0, 1, 0) : gp_Vec(1, 0, 0)).Transformed(world);
+      return std::make_pair(p, d);
+    };
+    for (int family = 0; family < 2; ++family) {
+      const auto& own = family == 0 ? group->grid->x : group->grid->y;
+      const auto& other = family == 0 ? group->grid->y : group->grid->x;
+      bool onLine = false;
+      for (const GridAxis& a : own) {
+        const auto [p, d] = lineOf(family, a.offset);
+        if (std::abs(d.Dot(gp_Vec(normal_))) > 1e-6 * d.Magnitude()) continue;  // not along the wall
+        if (std::abs(gp_Vec(p.XYZ()).Dot(gp_Vec(normal_)) - middle) <= half + 1.0) onLine = true;
+      }
+      if (!onLine) continue;
+      for (const GridAxis& a : other) {
+        const auto [p, d] = lineOf(1 - family, a.offset);
+        const double across = d.Dot(gp_Vec(normal_));
+        if (std::abs(across) < 1e-6 * d.Magnitude()) continue;
+        const double t = (middle - gp_Vec(p.XYZ()).Dot(gp_Vec(normal_))) / across;
+        const double s = along(p.Translated(d * t));
+        if (s < u0_ - 1.0 || s > u1_ + 1.0) continue;
+        bool known = false;
+        for (const OpeningFrameMember& m : members_) known = known || std::abs((m.from + m.to) / 2 - s) < 1.0;
+        if (!known) members_.push_back({o.id, "grid_column", a.name, s - width / 2, s + width / 2});
+      }
+    }
+  }
+  foretold_ = !members_.empty();
 }
 
 double OpeningFrameProbe::along(const gp_Pnt& p) const { return gp_Vec(p.XYZ()).Dot(gp_Vec(u_)); }
@@ -131,6 +188,20 @@ OpeningFrameCheck OpeningFrameProbe::check(double centre, double width, const st
   for (const auto& f : fits) out.bays.push_back(f.second);
   if (!fits.empty()) out.shift = fits.front().first;
   if (out.inOpening.empty()) return out;
+  if (foretold_) {  // lane gridframe: said as a forecast
+    std::string names;
+    for (const OpeningFrameMember& m : out.inOpening) names += (names.empty() ? "" : "・") + m.key;
+    out.text = "通り芯 " + names + " がこの開口の中を通ります（架構を作ると、外周の通り芯の交点には柱が立ちます）。";
+    if (out.shift) {
+      const double s = *out.shift * axisSign();
+      const auto& bay = out.bays.front();
+      out.text += directionName() + " " + std::string(s > 0 ? "+" : "-") + mmText(s) + " mm 動かすと、柱が立つ所の間（幅 " +
+                  mmText(bay.second - bay.first) + "）に収まります。";
+    } else {
+      out.text += "この壁には、開口の幅が収まる通り芯の間がありません（柱を立てない通りは、架構の「柱を自動で立てない通り芯」で決められます）。";
+    }
+    return out;
+  }
   int columns = 0, braces = 0;
   std::string keys;
   for (const OpeningFrameMember& m : out.inOpening) {
@@ -178,6 +249,7 @@ std::string openingFrameNotes(const Document& document, const ObjectId& host, st
     nlohmann::json members = nlohmann::json::array();
     for (const OpeningFrameMember& m : c.inOpening) members.push_back({{"id", m.id}, {"kind", m.kind}, {"key", m.key}});
     nlohmann::json row{{"opening", o.index}, {"id", o.id}, {"members_in_opening", members}, {"text", c.text}};
+    if (probe.foretold()) row["foretold_from_grid"] = true;  // lane gridframe: no frame yet
     if (c.shift) {
       const auto& bay = c.bays.front();
       row["clear_bay"] = {{"direction", std::abs(o.normal.Y()) > 0.99 ? "x" : std::abs(o.normal.X()) > 0.99 ? "y" : "along"},

@@ -511,11 +511,21 @@ struct Plan {
     const auto mode = inputs.value(
         "second_floor_system",
         data.at("presets").at("entries").at("second_floor_system").at("value").get<std::string>());
-    const std::string id = data.at("roles").at("entries").at("floor_sheathing").at("default_section");
-    const double subfloor = mode == "joistless"
-                                ? data.at("sections").at("entries").at(id).at("thickness").get<double>()
-                                : section("joist").depth;
+    const double subfloor = mode == "joistless" ? sheathingThickness() : section("joist").depth;
     return height(ref) - finish - subfloor;
+  }
+  // Lane gridframe (docs/lanes/gridframe.md, 例題H の抜け 9): the floor board's thickness (根太レスの床下地合板) is the
+  // section chosen for the role (inputs.sections.floor_sheathing, e.g. PLYWOOD-24), else the role's default (28).
+  // The floor levels, the beams under the board, the sheets and the holes all take this one value (they took the
+  // role's default before, so a 24 mm board left 1FL 4 mm high and the take-off said 28).
+  double sheathingThickness() const {
+    std::string id = data.at("roles").at("entries").at("floor_sheathing").at("default_section");
+    if (inputs.contains("sections") && inputs.at("sections").is_object() && inputs.at("sections").contains("floor_sheathing"))
+      id = inputs.at("sections").at("floor_sheathing").get<std::string>();
+    const auto& entries = data.at("sections").at("entries");
+    need(entries.contains(id) && entries.at(id).contains("thickness"),
+         "sections.floor_sheathing must be a sheet section (PLYWOOD-24, PLYWOOD-28): " + id);
+    return entries.at(id).at("thickness").get<double>();
   }
   // A1-15: roles that are one piece between two horizontal members (柱・間柱・束) or a sheet get no joint
   // mark however long they are (roles.json "jointless"; docs/lanes/frame-joints.md). A longer one is a
@@ -731,11 +741,7 @@ struct Plan {
         "first_floor_system",
         data.at("presets").at("entries").at("first_floor_system").at("value").get<std::string>());
     need(floor1 == "joist" || floor1 == "joistless", "first_floor_system must be joist or joistless");
-    const double ply =
-        data.at("sections")
-            .at("entries")
-            .at(data.at("roles").at("entries").at("floor_sheathing").at("default_section").get<std::string>())
-            .at("thickness");
+    const double ply = sheathingThickness();
     board1 = num(inputs, "first_floor_board", 0);
     need(board1 >= 0 && board1 <= 50, "first_floor_board must be 0 to 50 mm (0 = no board on the joists)");
     if (floor1 != "joist") board1 = 0;
@@ -831,7 +837,8 @@ struct Plan {
     if (spec.is_string() && spec.get<std::string>() == "perimeter") {
       for (int i = upper.x0; i <= upper.x1; ++i)
         for (int j = upper.y0; j <= upper.y1; ++j)
-          if (upper.boundary(i, j)) throughPoints.emplace(i, j);
+          // Lane gridframe: not where a secondary grid line crosses a side (no column of its own stands there).
+          if (upper.boundary(i, j) && !onSecondaryCrossing(Region::of(upper), i, j)) throughPoints.emplace(i, j);
     } else if (spec.is_string() && spec.get<std::string>() == "corners") {
       for (int i : {upper.x0, upper.x1})
         for (int j : {upper.y0, upper.y1}) throughPoints.emplace(i, j);
@@ -844,6 +851,19 @@ struct Plan {
         need(upper.boundary(i, j), "A through column must be on the second floor's outline");
         throughPoints.emplace(i, j);
       }
+    }
+    // Lane gridframe: no through column between a brace's ends (verticals() leaves the column out in that storey).
+    {
+      std::string demoted;
+      for (auto it = throughPoints.begin(); it != throughPoints.end();) {
+        if (!braceInner[1].count(*it) && !braceInner[2].count(*it)) { ++it; continue; }
+        need(spec.is_string(), "通し柱 " + pointName(it->first, it->second) +
+                                   "（through_columns）は、筋かいの区画の途中にあります。筋かいをその柱で分けるか、通し柱から外してください");
+        demoted += (demoted.empty() ? "" : "・") + pointName(it->first, it->second);
+        it = throughPoints.erase(it);
+      }
+      if (!demoted.empty())
+        warnings.push_back("筋かいの区画の途中の " + demoted + " は通し柱にせず、筋かいの無い階だけ管柱を立てました（胴差はそこを通します）。");
     }
     for (int i = upper.x0; i <= upper.x1; ++i)
       for (int j = upper.y0; j <= upper.y1; ++j) {
@@ -870,32 +890,159 @@ struct Plan {
       warnings.push_back("令第43条第5項の「隅柱に準ずる柱」に当たる柱があるかは未評価です（通し柱の指定: " +
                          (spec.is_string() ? spec.get<std::string>() : std::string("一覧")) + "）。");
   }
-  void verticals() {
-    std::set<std::pair<int, int>> points;
-    for (int i = 0; i <= nx; ++i)
-      for (int j = 0; j <= ny; ++j)
-        if (full.boundary(i, j) || (storeys == 2 && upper.boundary(i, j))) points.emplace(i, j);
-    for (const auto& p : throughPoints) points.insert(p);
-    for (const auto& node : inputs.value("columns", json::array())) {
-      need(node.is_array() && node.size() == 2 && node[0].is_number_integer() && node[1].is_number_integer(),
-           "columns needs grid index pairs");
-      const int i = node[0], j = node[1];
-      need(full.contains(i, j), "Column is outside the frame");
-      points.emplace(i, j);
+  // Lane gridframe (docs/lanes/gridframe.md, 例題H の抜け 5): a braced bay longer than one grid bay, with no column in it.
+  // - A brace (inputs.braces) from [i, j] to [u, v] over two grid bays or more (1,365 = 910 + 455, 1,820 = 910 + 910:
+  //   熊本の作成例 0-10) is one bay between two columns: the columns that would stand at the grid points between its
+  //   ends are not made in that storey; a stud (間柱, stud/<storey>/p/i/j) stands there instead. The frame put a column
+  //   on every grid point of the outline before, so such a brace ran through columns and the N value found no brace
+  //   at them.
+  //   - A through column (通し柱) between a brace's ends is not one: with the default (perimeter) it is made a 管柱
+  //     pair and its part in the braced storey left out, told; a point given by through_columns or columns there is
+  //     refused (the two inputs say opposite things).
+  //   - The other storey's column at that point stays (a second-storey 管柱 then stands on the 胴差 / floor beam over
+  //     the brace: check_upper_column_beams tells what carries it).
+  // - inputs.secondary_axes: {x: [name | index, ...], y: [...]}: grid lines that carry no column of their own (a 半間
+  //   line drawn for one wall, 熊本の X3.5・Y10.5). Where such a line crosses a straight side of the outline, no
+  //   column is made, unless a brace ends there or the point is given (columns, through_columns) or is a corner. The
+  //   lines stay in the grid (walls, braces and openings can use them); the outline's studs are where they were.
+  //   Nor do they carry a line of the floors or the roof frame of their own: the first floor's girders and floor
+  //   posts, the second floor's beams and the roof beams (小屋梁) are laid out on the other lines (floors(),
+  //   roofArea()); the floor's sheets and joists still follow every grid cell.
+  // The brace's length is told when outside 900 - 2,000 mm (a designer's rule of thumb, not a legal value; not checked
+  // against any notice).
+  std::set<std::pair<int, int>> braceInner[3], braceEnds[3];  // by storey (1, 2)
+  std::map<std::pair<int, int>, bool> braceInnerAlongX[3];
+  std::set<int> secondaryX, secondaryY;
+  json columnFreeBays = json::array(), secondaryNotes = json::array();
+  void braceBays() {
+    for (const auto& brace : inputs.value("braces", json::array())) {
+      if (!brace.is_object() || !brace.contains("from") || !brace.contains("to")) continue;  // braces() says what is wrong
+      const int floor = integer(brace, "storey", 1, 1, storeys);
+      const json a = brace.at("from"), b = brace.at("to");
+      if (!a.is_array() || !b.is_array() || a.size() != 2 || b.size() != 2 || !a[0].is_number_integer() ||
+          !a[1].is_number_integer() || !b[0].is_number_integer() || !b[1].is_number_integer())
+        continue;
+      const int i = a[0], j = a[1], u = b[0], v = b[1];
+      if (!full.contains(i, j) || !full.contains(u, v) || (i != u && j != v) || (i == u && j == v)) continue;
+      braceEnds[floor].insert({i, j});
+      braceEnds[floor].insert({u, v});
+      const bool alongX = j == v;
+      const int lo = alongX ? std::min(i, u) : std::min(j, v), hi = alongX ? std::max(i, u) : std::max(j, v);
+      const double length = alongX ? x(hi) - x(lo) : y(hi) - y(lo);
+      json inner = json::array();
+      for (int k = lo + 1; k < hi; ++k) {
+        const std::pair<int, int> p = alongX ? std::make_pair(k, j) : std::make_pair(i, k);
+        inner.push_back(pointName(p.first, p.second));
+        const Region plan = floor == 1 ? full : Region::of(upper);
+        need(!plan.convexCorner(p.first, p.second) && !plan.concaveCorner(p.first, p.second),
+             "筋かいの区画（" + pointName(i, j) + "〜" + pointName(u, v) + "）の途中に、外形の出隅・入隅 " +
+                 pointName(p.first, p.second) + " があります。筋かいは隅の柱で分けてください");
+        braceInner[floor].insert(p);
+        braceInnerAlongX[floor][p] = alongX;
+      }
+      if (hi - lo > 1)
+        columnFreeBays.push_back({{"storey", floor}, {"from", pointName(i, j)}, {"to", pointName(u, v)},
+                                  {"length_mm", std::llround(length)}, {"columns_left_out", json::array()},
+                                  {"studs", json::array()}, {"inner", inner}});
+      if (length < 900 - 1e-6 || length > 2000 + 1e-6)
+        warnings.push_back("筋かい " + pointName(i, j) + "〜" + pointName(u, v) + "（" + std::to_string(floor) + "階）の柱間は " +
+                           std::to_string(std::llround(length)) +
+                           " mm です。筋かいは 900〜2,000 mm の柱間に入れるのが普通です（設計の目安。法令の数値ではなく、照合していません）。");
     }
+    if (!inputs.contains("secondary_axes") || inputs.at("secondary_axes").is_null()) return;
+    const json& spec = inputs.at("secondary_axes");
+    need(spec.is_object(), "secondary_axes must be {x: [...], y: [...]} (grid line names or indices)");
+    for (const auto& [family, list] : spec.items()) {
+      need((family == "x" || family == "y") && list.is_array(), "secondary_axes must be {x: [...], y: [...]}");
+      const auto& axes = family == "x" ? grid.x : grid.y;
+      for (const auto& item : list) {
+        int index = -1;
+        if (item.is_number_integer()) index = item.get<int>();
+        else if (item.is_string())
+          for (std::size_t n = 0; n < axes.size(); ++n)
+            if (axes[n].name == item.get<std::string>() || axes[n].id == item.get<std::string>()) index = static_cast<int>(n);
+        need(index >= 0 && index < static_cast<int>(axes.size()),
+             "secondary_axes: no such grid line (" + family + "): " + item.dump());
+        (family == "x" ? secondaryX : secondaryY).insert(index);
+      }
+    }
+  }
+  // Whether the grid point is on a straight side of the region's outline crossed there by a secondary grid line (so
+  // the frame puts no column of its own on it). A corner never is.
+  bool onSecondaryCrossing(const Region& r, int i, int j) const {
+    if (r.around(i, j) != 2) return false;
+    const bool below = r.cell(i - 1, j - 1) && r.cell(i, j - 1), above = r.cell(i - 1, j) && r.cell(i, j);
+    const bool left = r.cell(i - 1, j - 1) && r.cell(i - 1, j), right = r.cell(i, j - 1) && r.cell(i, j);
+    if (below || above) return secondaryX.count(i) > 0;  // the side runs along X: crossed by the X line i
+    if (left || right) return secondaryY.count(j) > 0;
+    return false;  // two cells corner to corner
+  }
+  void verticals() {
+    std::set<std::pair<int, int>> points, given;
+    // Lane gridframe: a column asked for in one storey only - columns: [{at: [i, j], storey: 1 | 2}] (a brace's end on
+    // an inner line of the second storey, over a room of the first) - beside [i, j] (every storey there, as before).
+    // 1: the first storey, 2: the second, 3: both.
+    std::map<std::pair<int, int>, int> asked;
+    for (const auto& p : throughPoints) given.insert(p), asked[p] = 3;
+    for (const auto& node : inputs.value("columns", json::array())) {
+      const json& pair = node.is_object() && node.contains("at") ? node.at("at") : node;
+      need(pair.is_array() && pair.size() == 2 && pair[0].is_number_integer() && pair[1].is_number_integer(),
+           "columns needs grid index pairs");
+      const int i = pair[0], j = pair[1];
+      need(full.contains(i, j), "Column is outside the frame");
+      const bool above = storeys == 2 && upper.contains(i, j);
+      int mask = 3;
+      if (node.is_object()) {
+        mask = integer(node, "storey", 0, 1, storeys);
+        need(mask == 1 || (mask == 2 && above), "columns: storey 2 の柱 " + pointName(i, j) + " は 2 階の範囲の外です");
+      }
+      // Lane gridframe: between a brace's ends in every storey it would stand in, the two inputs say opposite things;
+      // between a brace's ends in one storey only, its part in the other storey is made (a brace's end there).
+      const bool first = (mask & 1) && !braceInner[1].count({i, j}), second = (mask & 2) && above && !braceInner[2].count({i, j});
+      need(first || second,
+           "columns の柱 " + pointName(i, j) + " は、筋かいの区画の途中にあります。筋かいをその柱で分けるか、columns から外してください");
+      given.emplace(i, j);
+      asked[{i, j}] |= mask;
+    }
+    for (int i = 0; i <= nx; ++i)
+      for (int j = 0; j <= ny; ++j) {
+        const bool outer = full.boundary(i, j), upperEdge = storeys == 2 && upper.boundary(i, j);
+        if (!outer && !upperEdge) continue;
+        // Lane gridframe: a secondary grid line's crossing of a straight side carries no column of its own.
+        const bool own = (outer && !onSecondaryCrossing(full, i, j)) || (upperEdge && !onSecondaryCrossing(Region::of(upper), i, j));
+        if (own || braceEnds[1].count({i, j}) || braceEnds[2].count({i, j})) points.emplace(i, j), asked[{i, j}] = 3;
+        else if (given.count({i, j})) points.emplace(i, j);
+        else secondaryNotes.push_back(pointName(i, j));
+      }
+    for (const auto& p : given) points.insert(p);
+    std::vector<std::tuple<int, int, int>> studsFor;  // storey, i, j: a stud where a column is left out
     for (const auto& [i, j] : points) {
       const bool upperColumn = storeys == 2 && upper.contains(i, j);
       const bool through = upperColumn && throughPoints.count({i, j});
+      // Lane gridframe: between a brace's ends no column stands in that storey (a through column kept by hand stays).
+      const bool no1 = !through && braceInner[1].count({i, j}) > 0;
+      const bool no2 = !through && upperColumn && braceInner[2].count({i, j}) > 0;
+      const int mask = asked.count({i, j}) ? asked.at({i, j}) : 3;  // which storeys it was asked for in
       const std::string key = "column/" + std::to_string(i) + "/" + std::to_string(j);
       const std::string end = storeys == 1 || through ? "eave_top" : "second_fl";
       const double ceiling =
           (upperColumn && !through ? supportTop(end) : height(end)) -
           (storeys == 1 || through ? section("eave_beam").depth : section("floor_beam").depth);
-      member(through ? "through_column" : "column", key + "/1", at(i, j, height("sill_top")),
-             at(i, j, ceiling), "sill_top", end, "1階軸組", 0);
-      hardware("column_connection", key + "/foot", at(i, j, height("sill_top")), "sill_top", "1階軸組");
-      hardware("column_connection", key + "/head", at(i, j, ceiling), end, "1階軸組");
-      if (upperColumn && !through) {
+      if (!(mask & 1)) {
+        // asked for in the second storey only
+      } else if (no1) {
+        studsFor.emplace_back(1, i, j);
+      } else {
+        member(through ? "through_column" : "column", key + "/1", at(i, j, height("sill_top")),
+               at(i, j, ceiling), "sill_top", end, "1階軸組", 0);
+        hardware("column_connection", key + "/foot", at(i, j, height("sill_top")), "sill_top", "1階軸組");
+        hardware("column_connection", key + "/head", at(i, j, ceiling), end, "1階軸組");
+      }
+      if (upperColumn && !through && !(mask & 2)) {
+        // asked for in the first storey only
+      } else if (upperColumn && !through && no2) {
+        studsFor.emplace_back(2, i, j);
+      } else if (upperColumn && !through) {
         member("column", key + "/2", at(i, j, supportTop("second_fl")),
                at(i, j, height("eave_top") - section("eave_beam").depth), "second_fl", "eave_top", "2階軸組",
                0);
@@ -904,6 +1051,33 @@ struct Plan {
                  at(i, j, height("eave_top") - section("eave_beam").depth), "eave_top", "2階軸組");
       }
     }
+    for (const auto& [floor, i, j] : studsFor) {
+      const std::string base = floor == 1 ? "sill_top" : "second_fl",
+                        top = floor == 1 && storeys == 2 ? "second_fl" : "eave_top";
+      const double z = height(base),
+                   h = supportTop(top) - section(top == "second_fl" ? "floor_beam" : "eave_beam").depth;
+      const std::string key = "stud/" + std::to_string(floor) + "/p/" + std::to_string(i) + "/" + std::to_string(j);
+      stud(at(i, j, z), floor, base, top, z, h, key, braceInnerAlongX[floor].at({i, j}) ? 0.0 : M_PI / 2);
+      for (auto& bay : columnFreeBays)
+        if (bay.at("storey") == floor &&
+            std::find(bay.at("inner").begin(), bay.at("inner").end(), json(pointName(i, j))) != bay.at("inner").end()) {
+          bay["columns_left_out"].push_back(pointName(i, j));
+          bay["studs"].push_back(key);
+          break;
+        }
+    }
+    for (auto& bay : columnFreeBays) bay.erase("inner");
+    if (!columnFreeBays.empty()) {
+      std::string bays;
+      for (const auto& bay : columnFreeBays)
+        bays += (bays.empty() ? "" : "、") + bay.at("from").get<std::string>() + "〜" + bay.at("to").get<std::string>() + "（" +
+                std::to_string(bay.at("storey").get<int>()) + "階・" + std::to_string(bay.at("length_mm").get<long long>()) + "）";
+      warnings.push_back("筋かいの長い区画 " + bays + " の途中には柱を立てず、間柱にしました（" + std::to_string(studsFor.size()) +
+                         " か所）。その上の階の柱は胴差・床梁の上に立ちます（受ける梁の大きさは check_upper_column_beams で見ます）。");
+    }
+    if (!secondaryNotes.empty())
+      warnings.push_back("補助の通り芯（secondary_axes）が外周を横切る " + std::to_string(secondaryNotes.size()) +
+                         " か所には、柱を自動で立てていません（筋かいの端・columns・通し柱の指定・隅は立てます）。");
     for (int floor = 1; floor <= storeys; ++floor) {
       const Region area = floor == 1 ? full : Region::of(upper);
       const std::string base = floor == 1 ? "sill_top" : "second_fl",
@@ -1260,11 +1434,7 @@ struct Plan {
   }
   void floors() {
     interiorSills();
-    const double ply =
-        data.at("sections")
-            .at("entries")
-            .at(data.at("roles").at("entries").at("floor_sheathing").at("default_section").get<std::string>())
-            .at("thickness");
+    const double ply = sheathingThickness();
     for (int floor = 1; floor <= storeys; ++floor) {
       const Region area = floor == 1 ? full : Region::of(upper);
       const std::string ref = floor == 1 ? "first_fl" : "second_fl",
@@ -1280,8 +1450,21 @@ struct Plan {
       const double board = floor == 1 ? board1 : 0;  // on the joists of a joist floor
       const double beamZ = height(ref) - finish - (system == "joistless" ? ply : section("joist").depth + board);
       if (floor == 2) ring(area, "rim_beam", ref, beamZ, stage, "floor2/rim", false, true);
-      for (int i = (floor == 1 ? area.y0 + 1 : area.x0 + 1); i < (floor == 1 ? area.y1 : area.x1);
-           i += (floor == 1 ? 2 : 1)) {
+      // Lane gridframe: the floor's lines are laid out on the grid lines that are not secondary (a 半間 line carries no
+      // girder, floor beam or floor post of its own): the first floor's girders on every second of them, as on every
+      // second grid line before; the second floor's beams on each. With no secondary line: the lines as before.
+      std::vector<int> floorLines;
+      {
+        const auto& skip = floor == 1 ? secondaryY : secondaryX;
+        int n = 0;
+        for (int i = (floor == 1 ? area.y0 : area.x0); i <= (floor == 1 ? area.y1 : area.x1); ++i) {
+          if (skip.count(i)) continue;
+          const bool inner = i > (floor == 1 ? area.y0 : area.x0) && i < (floor == 1 ? area.y1 : area.x1);
+          if (inner && (floor != 1 || n % 2 == 1)) floorLines.push_back(i);
+          ++n;
+        }
+      }
+      for (const int i : floorLines) {
         const auto role = floor == 1 ? "floor_girder" : "floor_beam";
         // A first-floor girder on the line of an interior sill gives way to it: the girder
         // is split into the runs between sill bays, and the sill carries the floor there.
@@ -1322,7 +1505,12 @@ struct Plan {
           for (const auto& [a, b] : runs) if (j >= a && j <= b) return true;
           return false;
         };
-        for (int j = area.x0; j <= area.x1; j += 2) {
+        std::vector<int> postLines;  // lane gridframe: every second X line that is not secondary
+        for (int j = area.x0, n = 0; j <= area.x1; ++j) {
+          if (secondaryX.count(j)) continue;
+          if (n++ % 2 == 0) postLines.push_back(j);
+        }
+        for (const int j : postLines) {
             if (!postAt(j)) continue;
             const auto& entry = data.at("roles").at("entries").at("floor_post");
             const std::string id = inputs.value("sections", json::object())
@@ -1349,11 +1537,55 @@ struct Plan {
         need(mode == "joist" || mode == "joistless", "Unknown floor zone system");
         zones.push_back({rect, mode});
       }
+      // Lane gridframe: a joistless floor's sheet is not cut at a secondary grid line (a 半間 line drawn for one wall):
+      // the cells between two lines that are not secondary are one sheet (keyed by their first cell), where all of
+      // them are in the plan and joistless and no floor opening or earth floor reaches into them; elsewhere, and with
+      // no secondary line, a sheet per grid cell as before.
+      std::set<std::pair<int, int>> sheeted;
+      if (!secondaryX.empty() || !secondaryY.empty()) {
+        std::vector<Rect> holes;
+        if (floor == 1)
+          for (const Rect& r : earthFloors()) holes.push_back(r);
+        for (const auto& entry : inputs.value("floor_openings", json::array()))
+          if (entry.is_object() && integer(entry, "storey", 2, 1, storeys) == floor) holes.push_back(rectangle(entry, nx, ny));
+        const auto lines = [&](int lo, int hi, const std::set<int>& skip) {
+          std::vector<int> out;
+          for (int n = lo; n <= hi; ++n)
+            if (n == lo || n == hi || !skip.count(n)) out.push_back(n);
+          return out;
+        };
+        const auto xs = lines(area.x0, area.x1, secondaryX), ys = lines(area.y0, area.y1, secondaryY);
+        for (std::size_t a = 0; a + 1 < xs.size(); ++a)
+          for (std::size_t b = 0; b + 1 < ys.size(); ++b) {
+            const int i0 = xs[a], i1 = xs[a + 1], j0 = ys[b], j1 = ys[b + 1];
+            if (i1 - i0 == 1 && j1 - j0 == 1) continue;  // one cell: as before
+            bool whole = true;
+            for (int i = i0; i < i1 && whole; ++i)
+              for (int j = j0; j < j1 && whole; ++j) {
+                whole = area.cell(i, j) && system == "joistless";
+                for (const auto& z : zones)
+                  if (i >= z.area.x0 && i < z.area.x1 && j >= z.area.y0 && j < z.area.y1) whole = whole && z.mode == "joistless";
+              }
+            for (const Rect& h : holes)
+              if (std::max(h.x0, i0) < std::min(h.x1, i1) && std::max(h.y0, j0) < std::min(h.y1, j1)) whole = false;
+            if (!whole) continue;
+            geom::Section s;
+            s.width = x(i1) - x(i0);
+            s.depth = ply;
+            const double mid = (x(i0) + x(i1)) / 2;
+            member("floor_sheathing",
+                   "floor/" + std::to_string(floor) + "/cell/" + std::to_string(i0) + "/" + std::to_string(j0) + "/ply",
+                   gp_Pnt(mid, y(j0), height(ref) - finish), gp_Pnt(mid, y(j1), height(ref) - finish), ref, ref, stage, 1, s);
+            for (int i = i0; i < i1; ++i)
+              for (int j = j0; j < j1; ++j) sheeted.emplace(i, j);
+          }
+      }
       // Plan every grid cell once. Boundaries get bearing members; mixed
       // systems keep their own depth, with the resulting step recorded.
       for (int i = area.x0; i < area.x1; ++i)
         for (int j = area.y0; j < area.y1; ++j) {
           if (!area.cell(i, j)) continue;  // lane lshape: outside an L
+          if (sheeted.count({i, j})) continue;  // lane gridframe: in a sheet over a secondary line
           std::string mode = system;
           int covered = 0;
           for (const auto& z : zones)
@@ -1568,14 +1800,7 @@ struct Plan {
                            .at(hole.storey == 1 ? "first_floor_system" : "second_floor_system")
                            .at("value")
                            .get<std::string>());
-      const double ply = data.at("sections")
-                             .at("entries")
-                             .at(data.at("roles")
-                                     .at("entries")
-                                     .at("floor_sheathing")
-                                     .at("default_section")
-                                     .get<std::string>())
-                             .at("thickness");
+      const double ply = sheathingThickness();
       const double z = height(ref) - finish - (mode == "joistless" ? ply : section("joist").depth);
       const gp_Pnt corners[] = {at(a.x0, a.y0, z), at(a.x1, a.y0, z), at(a.x1, a.y1, z), at(a.x0, a.y1, z)};
       for (int edge = 0; edge < 4; ++edge) {
@@ -1629,10 +1854,12 @@ struct Plan {
     const double z = height(ref);
     ring(area, "eave_beam", ref, z, stage, prefix + "/eaves", false, true);
     // Ties on the interior lines only: the end lines already have the eave beams of the ring.
-    for (int i = (alongX ? area.x0 : area.y0) + 1; i < (alongX ? area.x1 : area.y1); ++i)
+    for (int i = (alongX ? area.x0 : area.y0) + 1; i < (alongX ? area.x1 : area.y1); ++i) {
+      if ((alongX ? secondaryX : secondaryY).count(i)) continue;  // lane gridframe: no tie on a secondary line
       member("roof_beam", prefix + "/tie/" + std::to_string(i),
              alongX ? at(i, area.y0, z) : at(area.x0, i, z), alongX ? at(i, area.y1, z) : at(area.x1, i, z),
              ref, ref, stage);
+    }
     const double a0 = alongX ? x(area.x0) : y(area.y0), a1 = alongX ? x(area.x1) : y(area.y1);
     const double c0 = alongX ? y(area.y0) : x(area.x0), c1 = alongX ? y(area.y1) : x(area.x1),
                  middle = (c0 + c1) / 2;
@@ -1710,6 +1937,7 @@ struct Plan {
     ring(area, "eave_beam", ref, z, stage, prefix + "/eaves", false, true);
     for (int line = (axisX ? area.x0 : area.y0) + 1; line < (axisX ? area.x1 : area.y1); ++line)
       for (int k = axisX ? area.y0 : area.x0; k < (axisX ? area.y1 : area.x1);) {
+        if ((axisX ? secondaryX : secondaryY).count(line)) break;  // lane gridframe: no tie on a secondary line
         const auto inside = [&](int n) { return (axisX ? area.bayY(line, n) : area.bayX(n, line)) == 2; };
         if (!inside(k)) { ++k; continue; }
         const int start = k;
@@ -2047,6 +2275,7 @@ struct Plan {
       const bool ridgeX = alongXFall + alongYFall < 1 ? fallback : alongYFall >= alongXFall;
       const std::string prefix = zone.prefix + "/tie/" + (single ? std::string() : std::to_string(n) + "/");
       for (int i = (ridgeX ? r.x0 : r.y0) + 1; i < (ridgeX ? r.x1 : r.y1); ++i)
+        if (!(ridgeX ? secondaryX : secondaryY).count(i))  // lane gridframe: no tie on a secondary line
         member("roof_beam", prefix + std::to_string(i), ridgeX ? at(i, r.y0, z) : at(r.x0, i, z),
                ridgeX ? at(i, r.y1, z) : at(r.x1, i, z), zone.ref, zone.ref, stage);
       ++n;
@@ -2295,6 +2524,7 @@ struct Plan {
   void build() {
     prepareGrid();
     readOpenings();
+    braceBays();  // lane gridframe
     throughColumns();
     verticals();
     floors();
@@ -2614,6 +2844,7 @@ struct Plan {
     const std::string key = columnKey(i, j, storey);
     const std::string stem = "column/" + std::to_string(i) + "/" + std::to_string(j) + (storey == 1 ? "" : "/2");
     if (keys.count(key) || keys.count(stem + "/foot") || keys.count(stem + "/head") || top - base < 100) return false;
+    if (braceInner[storey].count({i, j})) return false;  // lane gridframe: no column between a brace's ends
     for (const auto& s : pieces)
       if (s.hardware.empty() && (s.role == "column" || s.role == "through_column") &&
           std::hypot(s.from.X() - x(i), s.from.Y() - y(j)) < 1 &&
@@ -3527,6 +3758,8 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"opening_alignment", plan.alignmentNotes},    // lane opening-columns: told only
              {"kept_upper_columns", plan.upperNotes},       // lane opening-columns: through_column_upper_in_openings
              {"roof_fit", plan.roofFitNotes},               // lane frame-roof: what each roof zone followed
+             {"column_free_bays", plan.columnFreeBays},     // lane gridframe: long braced bays, the columns left out
+             {"secondary_axis_points", plan.secondaryNotes},  // lane gridframe: outline points with no column of their own
              {"spacing", plan.spacing},
              {"generation_ms",
               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()}};

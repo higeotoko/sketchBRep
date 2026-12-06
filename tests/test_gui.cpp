@@ -261,6 +261,7 @@ class GuiPhase1 : public QObject {
   void siteFenceFromSelectedLine();  // docs/lanes/fence.md
   void fenceToolDrawsOnTheSite();    // lane smallfix6
   void openingToolTellsTheFrameBeforePlacing();  // lane smallfix6
+  void openingToolForetellsColumnsFromTheGrid();  // lane gridframe
   void permitWorkflowTracksSiteInputsAndStaleGround();
   void permitWorkflowShowsRoomAndOpeningInputs();
   void permitWorkflowShowsGridAndPlanChecks();
@@ -8006,6 +8007,34 @@ void GuiPhase1::openingToolTellsTheFrameBeforePlacing() {
   QVERIFY2(f.window.statusText().contains(QStringLiteral("柱・筋かいの無い区画の中央")), qPrintable(f.window.statusText()));
 }
 
+// Lane gridframe (smallfix6 の問いへの答え): before a frame is made, the opening tool over a grid line on a wall that stands
+// on a grid line says a column will stand there, and snaps into the bay between the lines.
+void GuiPhase1::openingToolForetellsColumnsFromTheGrid() {
+  Fixture f;
+  QVERIFY(f.setUp(2700, 0));
+  auto& m = f.window.modeler();
+  QVERIFY(m.createGridLines(gp_Pnt(0, 0, 0), {1820, 1820, 1820, 1820}, {3640}));
+  const auto wall = m.createWalls({{0, 0, 0}, {7280, 0, 0}}, 120, 2800);
+  QVERIFY(wall);
+  f.vp->lockView(Viewport::StandardView::Top);
+  f.vp->setWorkOffset(1000);
+  f.window.openingTool().setSettings({1600, 1200, 900});
+  f.window.activateTool(MainWindow::ToolId::Opening);
+  f.vp->syncNow();
+  QTest::qWait(50);
+  const auto revision = m.history().revision();
+  move(f.vp, f.vp->toWidget(gp_Pnt(2000, -30, 1000)));  // over X2 (1820)
+  QCOMPARE(m.history().revision(), revision);  // told, nothing placed
+  QVERIFY2(f.window.statusText().contains(QStringLiteral("通り芯 X2 がこの開口の中を通ります")), qPrintable(f.window.statusText()));
+  QVERIFY2(f.window.statusText().contains(QStringLiteral("柱が立ちます")), qPrintable(f.window.statusText()));
+  QVERIFY2(f.window.statusText().contains(QStringLiteral("動かすと")), qPrintable(f.window.statusText()));
+  // In the bay X3 - X4 (3640-5460): its middle 4550 snaps, nothing said.
+  move(f.vp, f.vp->toWidget(gp_Pnt(4560, -30, 1000)));
+  QVERIFY2(!f.window.statusText().contains(QStringLiteral("この開口の中を通ります")), qPrintable(f.window.statusText()));
+  QVERIFY2(f.window.statusText().contains(QStringLiteral("柱が立つ通り芯の間の中央")), qPrintable(f.window.statusText()));
+  QVERIFY2(f.window.statusText().contains(QStringLiteral("端から 3750")), qPrintable(f.window.statusText()));
+}
+
 void GuiPhase1::planOpeningChoosesFloorAndPreservesUndo() {
   Fixture f;
   QVERIFY(f.setUp(2000, 1000));
@@ -14711,7 +14740,7 @@ void GuiPhase1::leanToLoadOnTheWallQuantityScreen() {
     dialog.show();
     dialog.refreshNow();
     auto* floorsTable = dialog.findChild<QTableWidget*>(QStringLiteral("wallFloors"));
-    QVERIFY(floorsTable && floorsTable->columnCount() == 14);
+    QVERIFY(floorsTable && floorsTable->columnCount() == 16);  // lane gridframe: + Lw・出典
     QVERIFY(floorsTable->horizontalHeaderItem(12)->text().contains(QStringLiteral("下屋の重さ")));
     const auto yRow = [&] {
       const json report = json::parse(dialog.reportJson());  // a named value: a temporary's member dangles in range-for
@@ -14857,11 +14886,20 @@ void GuiPhase1::semiBearingWallOnTheWallQuantityScreen() {
     QCOMPARE(report["inputs"]["semi_brittle_basis"].get<std::string>(), std::string("試験の根拠"));
     // docs/393 (A1-9): the 下屋's single-storey value on the floors' table.
     auto* floorsTable = dialog.findChild<QTableWidget*>(QStringLiteral("wallFloors"));
-    QVERIFY(floorsTable && floorsTable->columnCount() == 14);  // docs/lanes/permit-gaps.md: + 下屋の重さ・床面積
+    QVERIFY(floorsTable && floorsTable->columnCount() == 16);  // docs/lanes/permit-gaps.md: + 下屋の重さ・床面積; lane gridframe: + Lw・出典
     floorsTable->item(0, 11)->setText(QStringLiteral("11"));
     dialog.refreshNow();
     report = json::parse(dialog.reportJson());
     QCOMPARE(report["inputs"]["floors"][0]["lean_to_cm_m2"].get<double>(), 11.0);
+    // Lane gridframe (例題H の抜け 6): the storey's 床面積に乗ずる数値 given as it is, with its source.
+    floorsTable->item(0, 14)->setText(QStringLiteral("35"));
+    floorsTable->item(0, 15)->setText(QStringLiteral("表計算ツールの出力（テスト）"));
+    dialog.refreshNow();
+    report = json::parse(dialog.reportJson());
+    QCOMPARE(report["inputs"]["floors"][0]["lw_cm_m2"].get<double>(), 35.0);
+    QCOMPARE(report["inputs"]["floors"][0]["lw_source"].get<std::string>(), std::string("表計算ツールの出力（テスト）"));
+    QVERIFY(report["rows"][0].value("lw_given", false));
+    QVERIFY(std::abs(report["rows"][0]["earthquake_cm_m2"].get<double>() - 35.0) < 1e-9);
   } catch (const std::exception& e) {
     QFAIL(e.what());
   }

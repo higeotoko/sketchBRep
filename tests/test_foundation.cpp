@@ -113,6 +113,27 @@ TEST_F(Foundation, StemInsulationIsNotAManualEdit) {
   EXPECT_EQ(check(root)["status"],"modified");
 }
 
+// Lane gridframe (例題H の抜け 8): made again, the stems keep the insulation and the envelope inputs put on them.
+TEST_F(Foundation, StemInsulationIsCarriedWhenMadeAgain) {
+  ring();auto r=generate();const std::string root=r["foundation"],part=r["quantities"]["foundation_stem"]["id"];
+  ASSERT_TRUE(m.setInsulation({part},"押出法ポリスチレンフォーム 3種bA",50,0.028,0,"inside","test"));
+  const auto scope=call("set_envelope_inputs",{{"items",json::array({{{"id",part},{"foundation","whole"}}})}});
+  ASSERT_TRUE(scope["ok"]) << scope.dump();
+  const std::string insulation=m.document().find(part)->attributes.at("insulation"),envelope=m.document().find(part)->attributes.at("envelope");
+  auto again=generate({{"replace",root},{"inputs",{{"stem_height",500}}}});
+  const std::string stem=again["quantities"]["foundation_stem"]["id"];
+  ASSERT_NE(m.document().find(stem),nullptr);
+  EXPECT_EQ(m.document().find(stem)->attributes.at("insulation"),insulation);
+  EXPECT_EQ(m.document().find(stem)->attributes.at("envelope"),envelope);
+  ASSERT_EQ(again["carried"].size(),1u) << again.dump();
+  EXPECT_EQ(again["carried"][0]["kind"],"foundation_stem");
+  EXPECT_EQ(check(root)["status"],"current");  // carried inputs are not a hand edit
+  // A foundation with nothing on it carries nothing.
+  ASSERT_TRUE(m.undo());ASSERT_TRUE(m.undo());ASSERT_TRUE(m.undo());
+  auto plain=generate({{"replace",root},{"inputs",{{"stem_height",500}}}});
+  EXPECT_FALSE(plain.contains("carried"));
+}
+
 TEST_F(Foundation, ManualConcreteAndRootEditsAreProtected) {
   ring();auto r=generate();const std::string root=r["foundation"],part=r["quantities"]["foundation_stem"]["id"];
   gp_Trsf move;move.SetTranslation(gp_Vec(50,0,0)); ASSERT_TRUE(m.transform({part},move,"Manual Edit"));

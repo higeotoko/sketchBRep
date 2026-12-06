@@ -176,7 +176,7 @@ gp_Pnt2d nearestOnWord(const Item& word, const gp_Pnt2d& from, double scale) {
 
 // A dimension: extension lines, the dimension line with ticks, the value.
 void dimension(std::vector<Item>& out, const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Vec2d& offset,
-               const std::string& value, double s) {
+               const std::string& value, double s, double valueHeight = 2.5) {
   const gp_Pnt2d da(a.XY() + offset.XY()), db(b.XY() + offset.XY());
   if (da.Distance(db) < 1e-9) return;
   if (offset.Magnitude() > 1e-9) {
@@ -196,7 +196,7 @@ void dimension(std::vector<Item>& out, const gp_Pnt2d& a, const gp_Pnt2d& b, con
   if (angle < -M_PI / 2 + 1e-9) angle += M_PI;
   const gp_Vec2d up(-std::sin(angle), std::cos(angle));
   const gp_Pnt2d mid((da.XY() + db.XY()) / 2 + up.XY() * (1.0 * s));
-  out.push_back(text(Pen::Dimension, mid, value, 2.5, 1, 0, angle));
+  out.push_back(text(Pen::Dimension, mid, value, valueHeight, 1, 0, angle));
 }
 
 constexpr double kLabelGap = 0.8;  // paper mm
@@ -753,7 +753,36 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const double bubble = 3.0 * s, margin = 6.0 * s;
   std::map<int, std::vector<std::pair<double, std::string>>> spans;  // family -> (coordinate, name)
   double gridLow = model.y0, gridLeft = model.x0;
+  // Lane gridframe (docs/lanes/gridframe.md, 例題H の抜け 4): grid lines closer than a bubble is wide (a 半間 line, 455 at
+  // 1/100 = 4.55 mm, between two 910 lines) had their bubbles on one another: the circles ran through the neighbours'
+  // names. Such a bubble steps out to the next row beyond the ones it would touch (a thin line from the grid line's
+  // end to its rim), row by row, so any spacing is drawn apart; lines a bubble or more apart stay in the first row,
+  // where they were.
+  const double rowStep = 2.0 * bubble + 0.5 * s;
+  std::vector<int> bubbleRow(view.grids.size(), 0);
+  int bubbleRows = 0;
+  for (int side = 0; side < 2; ++side) {
+    std::vector<std::pair<double, std::size_t>> order;
+    for (std::size_t n = 0; n < view.grids.size(); ++n) {
+      const GridMark& g = view.grids[n];
+      const bool byLeft = g.inPlan && g.family == 1;
+      if (byLeft != (side == 1)) continue;
+      order.push_back({byLeft ? g.point.Y() : g.point.X(), n});
+    }
+    std::sort(order.begin(), order.end());
+    std::vector<double> last;  // per row: the coordinate of its last bubble
+    for (const auto& [coordinate, n] : order) {
+      std::size_t row = 0;
+      while (row < last.size() && coordinate - last[row] < 2.0 * bubble - 1e-6 * s && coordinate - last[row] > 1e-6) ++row;
+      if (row == last.size()) last.push_back(coordinate);
+      else last[row] = coordinate;
+      bubbleRow[n] = static_cast<int>(row);
+      bubbleRows = std::max(bubbleRows, static_cast<int>(row));
+    }
+  }
+  std::size_t gridIndex = 0;
   for (const GridMark& g : view.grids) {
+    const int row = bubbleRow[gridIndex++];
     const gp_Vec2d d(g.direction.X(), g.direction.Y());
     double t0 = 1e300, t1 = -1e300;
     for (const gp_Pnt2d& c : {gp_Pnt2d(model.x0, model.y0), gp_Pnt2d(model.x1, model.y0), gp_Pnt2d(model.x0, model.y1),
@@ -769,10 +798,15 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     if (swap) std::swap(e0, e1);
     items.push_back(line(Pen::Grid, e0, e1));
     const gp_Vec2d away(e1, e0);
-    const gp_Pnt2d c(e0.XY() + away.Normalized().XY() * bubble);
+    const gp_Pnt2d c(e0.XY() + away.Normalized().XY() * (bubble + row * rowStep));
+    if (row > 0) items.push_back(line(Pen::Grid, e0, gp_Pnt2d(e0.XY() + away.Normalized().XY() * (row * rowStep))));
     const std::size_t bubbleFirst = items.size();
     items.push_back(circle(Pen::GridLabel, c, bubble));
-    items.push_back(text(Pen::GridLabel, c, g.name, 2.5, 1, 1));
+    // Lane gridframe: a name wider than the bubble (X3.5, Y10.5: 4 letters or more) is written smaller, to fit in it
+    // (it stood out of the circle, on the spans' values beside it); never under the smallest height a sheet may carry.
+    const double nameWide = textWidth(g.name, 1.0);
+    const double nameHeight = nameWide > 1e-9 ? std::clamp((2.0 * bubble / s - 0.6) / nameWide, kSmallestTextMm, 2.5) : 2.5;
+    items.push_back(text(Pen::GridLabel, c, g.name, nameHeight, 1, 1));
     // docs/392 (U5): the bubble (its circle and name) moved by hand; a thin line from the grid line's end to its rim.
     if (const auto moved = movableGroup(items, bubbleFirst, items.size(), items.size() - 1,
                                         labelKey(view.spec.title, "grid", g.name, c), c, spec.labelPlacements, s)) {
@@ -798,8 +832,13 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const double near = family == 0 ? model.y0 - 4.0 * s : (model.x0 + gridLeft) / 2;
     const double far = family == 0 ? model.y1 + 3.5 * s : model.x1 + 3.5 * s;
     const auto put = [&](double a, double b, double at) {
-      if (family == 0) dimension(items, gp_Pnt2d(a, at), gp_Pnt2d(b, at), gp_Vec2d(0, 0), mmGrouped(b - a), s);
-      else dimension(items, gp_Pnt2d(at, a), gp_Pnt2d(at, b), gp_Vec2d(0, 0), mmGrouped(b - a), s);
+      // Lane gridframe: a span shorter than its value is wide (455 at 1/100) has the value written smaller, to stay
+      // between its own ticks and off the bubbles beside it; a span as long as its value or longer is as before.
+      const std::string value = mmGrouped(b - a);
+      const double wide = textWidth(value, 1.0);
+      const double height = wide > 1e-9 ? std::clamp(((b - a) / s - 0.6) / wide, kSmallestTextMm, 2.5) : 2.5;
+      if (family == 0) dimension(items, gp_Pnt2d(a, at), gp_Pnt2d(b, at), gp_Vec2d(0, 0), value, s, height);
+      else dimension(items, gp_Pnt2d(at, a), gp_Pnt2d(at, b), gp_Vec2d(0, 0), value, s, height);
     };
     for (std::size_t k = 0; k + 1 < axes.size(); ++k) {
       const double a = axes[k].first, b = axes[k + 1].first;
@@ -824,7 +863,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     }
     // docs/255: with grids, the cut's ends go beyond the grid bubbles (a cut on a grid line put its
     // "A" / "B" on the bubble of Y1 / X1: the hands-on run's sheet check).
-    const double cutMargin = view.grids.empty() ? margin : margin + 2.0 * bubble + 3.0 * s;
+    // Lane gridframe: and beyond the bubbles' further rows, where there are any.
+    const double cutMargin = view.grids.empty() ? margin : margin + 2.0 * bubble + 3.0 * s + bubbleRows * rowStep;
     const gp_Pnt2d e0(c.point.XY() + d.XY() * (t0 - cutMargin)), e1(c.point.XY() + d.XY() * (t1 + cutMargin));
     // docs/250: the label below an end is written up from its baseline 4 mm beyond the end, so it
     // reaches 1 mm back over the end: there the line stops 1.5 mm short (the sheet check found the

@@ -564,9 +564,32 @@ Result<std::string> columnNValues(const doc::Document& d) {
         if (!isCorner || !upperCorner) row["reasons"].push_back("出隅かどうかを決める階の平面の範囲（plan）がありません");
         bool any = false;
         double best = -1e300;
+        // Lane gridframe (docs/lanes/gridframe.md): a first-storey column under the middle of a second-storey braced bay
+        // longer than one grid bay (1,820: no second-storey column stands over it, and the bay's wall passes over it
+        // without ending there) has no 「当該柱に連続する2階柱」 (manual p.101, 図3-19: A2 is that column's difference):
+        // A2 = 0 for it, said in the row. Where a second-storey wall ends over the column, A2 is read from the walls as
+        // before, a column standing there or not.
+        bool upperColumnHere = false;
+        if (upper)
+          for (const auto& c : columns[2]) upperColumnHere = upperColumnHere || c.first.Distance(p) < 1.0;
+        const auto underMidBay = [&](const std::string& dir) {
+          if (!upper || upperColumnHere) return false;
+          const bool x = dir == "X";
+          const double t = x ? p.X() : p.Y(), line = x ? p.Y() : p.X();
+          bool inside = false;
+          for (const WallPart& w : walls) {
+            if (w.floor != 2 || w.direction != dir || std::abs(w.line - line) > 1.0 || t < w.a - 1.0 || t > w.b + 1.0) continue;
+            if (t < w.a + 1.0 || t > w.b - 1.0) return false;  // a wall ends over the column
+            inside = true;
+          }
+          return inside;
+        };
         for (const std::string dir : {"X", "Y"}) {
           const Dir one = evaluate(f, p, dir);
-          const Dir two = upper ? evaluate(2, p, dir) : Dir{};
+          const bool midBay = underMidBay(dir);
+          const Dir two = upper && !midBay ? evaluate(2, p, dir) : Dir{};
+          if (midBay)
+            row["upper_bay_note"] = "この柱の上は 2 階の耐力壁の柱間の途中で、連続する 2 階の柱がありません（A2＝0 として計算。審査マニュアル p.101 の A2 は「当該柱に連続する2階柱」の値）";
           if (!one.walls && !two.walls) continue;
           any = true;
           json dj{{"wall_left", one.left}, {"wall_right", one.right}, {"brace_left", sideName(one.l.kind)},
