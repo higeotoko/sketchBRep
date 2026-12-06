@@ -251,7 +251,7 @@
 
 ## 9. 確かめ（3 段階）
 
-- **計算テスト済み**：基礎の直しのテスト `Foundation.StemInsulationIsNotAManualEdit` と、`Foundation*`・`FoundationMat*`・`*Energy3*` の 66 本、コア全件 1,325 本（成功 1,317・スキップ 8、このPC）。Linux CI は push の後（下）。
+- **計算テスト済み**：基礎の直しのテスト `Foundation.StemInsulationIsNotAManualEdit` と、`Foundation*`・`FoundationMat*`・`*Energy3*` の 66 本、コア全件 1,325 本（成功 1,317・スキップ 8、このPC）。**Linux CI：run 47622391852（60e8844）成功**（windows はスキップ）。
 - **GUI 自動確認済み**：レーンのビルドのアプリを MCP で動かし、台本 243 手を流した（失敗は作業の復旧の空振り 1 手）。途中の「建物の接地外周・高さ」のダイアログは ui_set／ui_click で操作した。
   図面一式 101 枚を出し、配置図・1 階平面図・南立面図・B-B 断面図を画像で見た（L 字の下屋の寄棟、ポーチ、勝手口の段、方位、塀の字、軒の高さ 6,441）。ほかの紙は PDF の字で項目を探した。
 - **Windows 実機確認（人の操作）**：していない。
