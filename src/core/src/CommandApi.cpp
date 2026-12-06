@@ -35,6 +35,7 @@
 #include "sbr/ConstructionWall.h"
 #include "sbr/RoofTypes.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/Roofing.h"  // docs/lanes/smallrules.md
+#include "sbr/doc/SheetNotes.h"  // docs/lanes/sheetnotes.md
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionDiagnostics.h"
 #include "sbr/ConstructionAssist.h"
@@ -4703,8 +4704,12 @@ const std::vector<CommandDef>& commands() {
        "(廊下・ホール・階段), storage (収納・納戸), other_habitable (その他の居室), other (その他の室); an empty string goes "
        "back to guessing it from the name and use (room_schedule gives kind and kind_given). 'no_ceiling' "
        "(docs/lanes/smallrules.md): true for a room with no ceiling (not with a ceiling height): the 住宅用防災機器 row (stage 3) "
-       "then reads the roof's underside above a detector as its ceiling (総務省令第138号 第7条第2号) and says 要確認. One undo step.",
+       "then reads the roof's underside above a detector as its ceiling (総務省令第138号 第7条第2号) and says 要確認. Lane sheetnotes: "
+       "'floor_base', 'wall_base', 'ceiling_base' (下地, e.g. 構造用合板 t24 / PB t12.5), 'skirting' (巾木), 'cornice' (廻り縁): the "
+       "finish schedule's columns (shown only when some room has one). One undo step.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "use": {"type": "string"}, "floor": {"type": "string"},
+               "floor_base": {"type": "string"}, "wall_base": {"type": "string"}, "ceiling_base": {"type": "string"},
+               "skirting": {"type": "string"}, "cornice": {"type": "string"},
                "wall": {"type": "string"}, "ceiling": {"type": "string"}, "ceiling_height": {"type": "number"},
                "ratio_part": {"type": "string"}, "floor_offset": {"type": ["number", "null"]},
                "use_code": {"type": "string"}, "use_name": {"type": "string"}, "kind": {"type": "string"},
@@ -4724,6 +4729,11 @@ const std::vector<CommandDef>& commands() {
          if (a.contains("use_name")) finish.useName = text(a, "use_name");
          if (a.contains("kind")) finish.kind = text(a, "kind");  // docs/lanes/energy2.md
          if (a.contains("no_ceiling")) finish.noCeiling = a.at("no_ceiling").get<bool>();  // docs/lanes/smallrules.md
+         if (a.contains("floor_base")) finish.floorBase = text(a, "floor_base");  // lane sheetnotes
+         if (a.contains("wall_base")) finish.wallBase = text(a, "wall_base");
+         if (a.contains("ceiling_base")) finish.ceilingBase = text(a, "ceiling_base");
+         if (a.contains("skirting")) finish.skirting = text(a, "skirting");
+         if (a.contains("cornice")) finish.cornice = text(a, "cornice");
          if (a.contains("floor_offset")) {  // docs/321
            if (a.at("floor_offset").is_null()) finish.floorOffset.reset();
            else finish.floorOffset = number(a, "floor_offset");
@@ -4733,7 +4743,8 @@ const std::vector<CommandDef>& commands() {
                      {"ceiling", finish.ceiling}, {"ceiling_height", finish.ceilingHeight}, {"ratio_part", finish.ratioPart},
                      {"floor_offset", finish.floorOffset ? json(*finish.floorOffset) : json()},
                      {"use_code", finish.useCode}, {"use_name", finish.useName}, {"kind", finish.kind},
-                     {"no_ceiling", finish.noCeiling}};
+                     {"no_ceiling", finish.noCeiling}, {"floor_base", finish.floorBase}, {"wall_base", finish.wallBase},
+                     {"ceiling_base", finish.ceilingBase}, {"skirting", finish.skirting}, {"cornice", finish.cornice}};
        }},
       {"make_ceilings",
        "Ceilings as boards (docs/123): for each room ('rooms': ids; default all) with a ceiling height "
@@ -5233,12 +5244,15 @@ const std::vector<CommandDef>& commands() {
        "構造方法, 令46条), joints (継手・仕口の構造方法, 令47条), wall_base (腐りやすい外壁の下地, 令49条1項), decay (地面から"
        "1m以内の防腐・防蟻, 令49条2項), source (required when anything is given). One line each. Never guess. One undo step. "
        "docs/397 (令22条): underfloor_vent (vents: 換気孔 / packing: 基礎パッキン), vent_spacing_mm, vent_area_cm2, "
-       "packing_cm2_per_m (the product's effective area per metre), rodent_guard (ねずみの侵入を防ぐ設備).",
+       "packing_cm2_per_m (the product's effective area per metre), rodent_guard (ねずみの侵入を防ぐ設備); airtight: 気密パッキン "
+       "(基礎断熱, no vents). Lane sheetnotes: rafter_tie (垂木と軒桁の留め付け, e.g. ひねり金物 ST-15: 接合金物の一覧), water_heater "
+       "(給湯設備の転倒防止, 令129条の2の3), supply_pipe (給水・給湯管の材料), drain_pipe (排水管・桝の材料, 勾配): 仕様表 (令129条の2の4).",
        SCHEMA({"type": "object", "properties": {"roofing": {"type": "string"}, "frame_method": {"type": "string"},
                "joints": {"type": "string"}, "wall_base": {"type": "string"}, "decay": {"type": "string"},
                "source": {"type": "string"}, "underfloor_vent": {"type": "string"}, "vent_spacing_mm": {"type": "number"},
                "vent_area_cm2": {"type": "number"}, "packing_cm2_per_m": {"type": "number"},
-               "rodent_guard": {"type": "boolean"}}}),
+               "rodent_guard": {"type": "boolean"}, "rafter_tie": {"type": "string"}, "water_heater": {"type": "string"},
+               "supply_pipe": {"type": "string"}, "drain_pipe": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          doc::StructuralSpecs s;
          s.roofing = a.value("roofing", std::string());
@@ -5252,6 +5266,10 @@ const std::vector<CommandDef>& commands() {
          s.ventAreaCm2 = a.value("vent_area_cm2", 0.0);
          s.packingCm2PerM = a.value("packing_cm2_per_m", 0.0);
          s.rodentGuard = a.value("rodent_guard", false);
+         s.rafterTie = a.value("rafter_tie", std::string());  // lane sheetnotes
+         s.waterHeater = a.value("water_heater", std::string());
+         s.supplyPipe = a.value("supply_pipe", std::string());
+         s.drainPipe = a.value("drain_pipe", std::string());
          if (const auto done = m.setStructuralSpecs(s); !done) throw ApiError(done.message());
          return json{{"ok", true}};
        }},
@@ -5628,6 +5646,34 @@ const std::vector<CommandDef>& commands() {
          const auto t = doc::specificationTable(m.document());
          return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}, {"csv", doc::tableCsv(t)}};
        }},
+      // docs/lanes/sheetnotes.md: the tables the drawing set gained (熊本県 作成例 の形), read as the sheets have them.
+      {"sheet_note_tables",
+       "docs/lanes/sheetnotes.md: the drawing set's tables added for the permit sheets: 'law_specification' (仕様表（建築基準法関係）: 令22・39・129条の2の3・2の4・法40), 'energy_checklist' (省エネ基準適否"
+       "チェックリスト, 仕様基準 告示第266号: 断熱材の熱抵抗・開口部・設備機器 each 適/不適/要確認/該当なし), 'ventilation_volume' "
+       "(必要換気量の計算（全体）: 気積・必要有効換気量・設計換気量・0.5 回/h、機器の品番・電源周波数), 'exterior_finishes' (外部仕上表), "
+       "'cover' (表紙の目的・凡例 on the sheet list), 'plan_notes' (per storey: the stairs' 有効幅・蹴上・踏面・手すり and the rooms with "
+       "fire: V＝N·K·Q and 内装制限, written under the plans), 'elevation_note' (仕上げ under the elevations). Each table: headers, "
+       "rows, notes (no rows: not drawn). Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) {
+         const auto table = [](const draw::Table& t) {
+           return json{{"title", t.title}, {"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}};
+         };
+         json plans = json::array();
+         std::set<long long> seen;
+         for (const doc::FloorLevel& l : m.document().settings().levels) {
+           if (!seen.insert(std::llround(l.elevation)).second) continue;
+           const auto notes = doc::planSheetNotes(m.document(), l.elevation);
+           if (!notes.empty()) plans.push_back({{"level", l.name}, {"notes", notes}});
+         }
+         return json{{"law_specification", table(doc::specificationLawTable(m.document()))},
+                     {"energy_checklist", table(doc::energySpecChecklist(m.document()))},
+                     {"ventilation_volume", table(doc::ventilationVolumeTable(m.document()))},
+                     {"exterior_finishes", table(doc::exteriorFinishTable(m.document()))},
+                     {"cover", doc::coverNotes(m.document())},
+                     {"plan_notes", plans},
+                     {"elevation_note", doc::elevationFinishNote(m.document())}};
+       }},
       {"set_interior_materials",
        "docs/292: the formaldehyde class (令 20 条の 7, read on e-Gov 2026-11-26) of the interior finish materials, per "
        "material name written exactly as on the rooms' finishes (set_room_finish), as the person gives them (the whole "
@@ -5728,7 +5774,9 @@ const std::vector<CommandDef>& commands() {
        "指定なし（法 22 条区域）), other_zones (その他の区域、地域、地区又は街区), main_use (主要用途), use_code (主要用途の区分), "
        "work_kind (new / extension / rebuild / relocation / use_change / major_repair / major_remodel), structure (構造), "
        "permissions (許可・認定等), start_date, finish_date, specific_process (特定工程), other_matters (その他必要な事項), "
-       "source (確認資料). Which of submitted / not_required applies is the person's call: never work it out. \"\" takes one away; "
+       "source (確認資料); docs/lanes/sheetnotes.md: power_frequency (電源周波数 50 / 60), ext_foundation, ext_soffit (軒天), "
+       "ext_fascia (破風・鼻隠し), ext_gutter (雨樋), ext_shutter (雨戸), ext_porch, ext_balcony (外部仕上表の言葉). Which of "
+       "submitted / not_required applies is the person's call: never work it out. \"\" takes one away; "
        "keys not given stay. Only what the person said: never guess a client or an address. One undo step. "
        "project_outline reads them.",
        SCHEMA({"type": "object", "properties": {"items": {"type": "object", "additionalProperties": {"type": "string"}}},
@@ -7775,7 +7823,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       name == "preview" || name == "query_objects" || name == "aggregate" || name == "get_changes" ||
       name == "list_openings" || name == "list_materials" || name == "material_at" ||
       name == "placement_parameters" || name == "list_sections" || name == "get_construction_guide" ||
-      name == "get_sun" || name == "get_site_ground_status" || name == "room_opening_inputs" || name == "permit_checks" || name == "permit_intake_review" || name == "ground_level_table" || name == "structural_material_table" || name == "foundation_ground_table" || name == "column_table" || name == "height_study" || name == "interior_area_table" || name == "structural_spec_table" || name == "specification_table" || name == "joint_hardware_table" || name == "used_hardware_table" || name == "interior_material_table" || name == "check_drawing_set" || name == "project_outline" || name == "daylight_factor_estimates" ||
+      name == "get_sun" || name == "get_site_ground_status" || name == "room_opening_inputs" || name == "permit_checks" || name == "permit_intake_review" || name == "ground_level_table" || name == "structural_material_table" || name == "foundation_ground_table" || name == "column_table" || name == "height_study" || name == "interior_area_table" || name == "structural_spec_table" || name == "specification_table" || name == "sheet_note_tables" || name == "joint_hardware_table" || name == "used_hardware_table" || name == "interior_material_table" || name == "check_drawing_set" || name == "project_outline" || name == "daylight_factor_estimates" ||
       name == "overhang_checks" ||  // docs/lanes/energy2.md
       name == "detail_drawings" ||  // docs/lanes/kanabakari.md
       name == "work_grid" ||  // docs/lanes/ux4.md

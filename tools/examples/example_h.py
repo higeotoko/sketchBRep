@@ -381,8 +381,18 @@ def build(path: str) -> list[dict]:
     # 4. 室・仕上げ・採光の区分
     for key, name, at, base, use, fl, wl, cl, ch, kind, vent in ROOMS:
         c.append(call("create_room", {"at": at, "base": base, "name": name}, save=key))
-        c.append(call("set_room_finish", {"id": f"${key}.id", "use": use, "floor": fl, "wall": wl, "ceiling": cl,
-                                          "ceiling_height": ch}))
+        finish = {"id": f"${key}.id", "use": use, "floor": fl, "wall": wl, "ceiling": cl, "ceiling_height": ch}
+        # 熊本 0-2 内部仕上表 2 の下地・巾木（docs/lanes/sheetnotes.md）：床 構造用合板 24、壁 PB 12.5、天井 PB 9.5、巾木は木製
+        # （和室は畳寄せ、床の間は雑巾摺り）。
+        if fl in ("フローリング", "スタイロ畳 55", "銘木貼地板", "塩ビ床材"):
+            finish["floor_base"] = "構造用合板 24mm"
+        finish.update({"フローリング": {"skirting": "木製巾木"}, "スタイロ畳 55": {"skirting": "畳寄せ"},
+                       "銘木貼地板": {"skirting": "雑巾摺り"}}.get(fl, {}))
+        if wl == "ビニルクロス":
+            finish["wall_base"] = "プラスターボード 12.5mm"
+        if cl == "ビニルクロス":
+            finish["ceiling_base"] = "プラスターボード 9.5mm"
+        c.append(call("set_room_finish", finish))
         c.append(call("set_room_daylight", {"id": f"${key}.id", "kind": kind, "ventilation": vent}))
     c += [
         # 5. 階段（熊本 0-6・0-7：折り返し、1階は Y8〜Y9 の帯を西へ、Y7〜Y8 を東へ戻って 2 階のホールへ。蹴上 210×14 段、
@@ -458,7 +468,15 @@ def build(path: str) -> list[dict]:
             "form_supervisor_name": "架空 監理者H", "form_supervisor_grade": "first",
             "form_supervisor_authority": "国土交通大臣", "form_supervisor_number": "00008",
             "form_designer_name": "架空 設計者H", "form_designer_grade": "first",
-            "form_designer_authority": "国土交通大臣", "form_designer_number": "00008"}}),
+            "form_designer_authority": "国土交通大臣", "form_designer_number": "00008",
+            # docs/lanes/sheetnotes.md：電源周波数（横浜は 50 Hz。熊本 0-8 は 60 Hz＝土地の違い）と外部仕上げ（熊本 0-2 外部仕上表）。
+            "power_frequency": "50",
+            "ext_foundation": "鉄筋コンクリート造べた基礎",
+            "ext_soffit": "繊維混入ケイ酸カルシウム板張 厚11mm（MN-8579）",
+            "ext_fascia": "ケイ酸カルシウム板サイディング張り 厚12mm",
+            "ext_gutter": "軒樋 塩ビ製 120角、縦樋 塩ビ製 φ50",
+            "ext_shutter": "雨戸付アルミサッシ 6か所",
+            "ext_porch": "300角タイル貼り"}}),
         # 熊本 0-12・添付3：給湯はエコキュート（0-1 はガス給湯器。§6 #6 で 0-12 を採った）。
         call("set_equipment", {"items": [
             {"kind": "ventilation", "name": "壁付式第三種換気設備（センサー24換気）", "value": "0.5 回/h", "source": K + " 0-8・0-12"},
@@ -484,7 +502,12 @@ def build(path: str) -> list[dict]:
                                       "joints": "告示1460号 表(1)〜(3)による金物",
                                       "wall_base": "透湿防水シート・通気胴縁 18",
                                       "decay": "1階床組・柱・間柱 GL+1 m まで防腐防蟻、土壌処理", "source": K + " 0-2・0-3",
-                                      "underfloor_vent": "packing", "packing_cm2_per_m": 75, "rodent_guard": True}),
+                                      # 熊本 0-3：基礎断熱工法・気密パッキン（docs/lanes/sheetnotes.md で入れられるようになった）。
+                                      "underfloor_vent": "airtight", "rodent_guard": True,
+                                      "rafter_tie": "ひねり金物 ST-15（たるき−軒桁）",
+                                      "water_heater": "平12建告第1388号の構造方法に従い設置（貯湯タンクをアンカーボルトで固定）",
+                                      "supply_pipe": "引込 ステンレス管、敷地内 耐衝撃性硬質塩化ビニル管、住戸内 架橋ポリエチレン管",
+                                      "drain_pipe": "硬質塩化ビニル製排水管 勾配 1/100 以上、コンクリート製桝・硬質塩化ビニル製桝"}),
         # 法22条区域：外壁は防火構造（窯業系サイディング 18、PC030BE-9201）、屋根は不燃（化粧スレート）。
         call("set_fire_envelope", {"wall": "w_ho_siding", "roof": "r_noncomb", "source": K + " 0-2・0-3"}),
     ]

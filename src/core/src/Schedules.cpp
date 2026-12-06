@@ -85,6 +85,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
+#include "sbr/doc/SheetNotes.h"       // docs/lanes/sheetnotes.md
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
 #include "sbr/geom/Stair.h"
@@ -364,6 +365,11 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
     row.floor = finish.floor;
     row.wall = finish.wall;
     row.ceiling = finish.ceiling;
+    row.floorBase = finish.floorBase;  // lane sheetnotes
+    row.wallBase = finish.wallBase;
+    row.ceilingBase = finish.ceilingBase;
+    row.skirting = finish.skirting;
+    row.cornice = finish.cornice;
     row.ceilingHeight = finish.ceilingHeight;
     row.noCeiling = finish.noCeiling;  // docs/lanes/smallrules.md
     row.floorOffset = finish.floorOffset;
@@ -2211,6 +2217,11 @@ draw::Table insulationSpecTable(const Document& document) {
 }
 }  // namespace
 
+// Lane sheetnotes: the tables above, for the checklist (SheetNotes.cpp).
+draw::Table insulationSpecificationTable(const Document& document) { return insulationSpecTable(document); }
+draw::Table openingSpecificationTable(const Document& document) { return openingSpecTable(document); }
+int energyRegion(const Document& document) { return energyRegionOf(document); }
+
 std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
   std::vector<PermitCheck> out;
   std::string route, region, source;
@@ -2365,10 +2376,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
   for (PermitCheck& c : energyHouseChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy5.md
   for (PermitCheck& c : energyDocumentChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy3.md
   for (PermitCheck& c : bayWindowEnergyChecks(document)) out.push_back(std::move(c));  // docs/lanes/baywindow.md
-  out.push_back({"まだ確かめていない事", "未評価",
-                 "仕様基準の値（地域ごとの断熱材の熱抵抗・開口部の熱貫流率など）との比較、外皮の性能・一次エネルギー消費量の計算、"
-                 "省エネ基準への適合。告示の原文を確かめてから照らします。",
-                 {}});
+  for (PermitCheck& c : energyChecklistStageRows(document)) out.push_back(std::move(c));  // docs/lanes/sheetnotes.md
   return out;
 }
 
@@ -5060,6 +5068,17 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       {"form_building_ratio_coverage", "建蔽率の基礎となる建築面積（㎡）", "特例軒等の取扱いを確認した値", {}, true},
       {"form_building_ratio_floor", "容積率の基礎となる延べ面積（㎡）", "不算入部分を控除した確認済みの値", {}, true},
       {"form_building_ratio_source", "建蔽率・容積率の確認資料", "面積・控除を確認した図書名など", {}, true},
+      // Lane sheetnotes (docs/lanes/sheetnotes.md): what the model does not draw, for the 外部仕上表 (熊本 0-2) and the
+      // ventilation table (熊本 0-8). Optional: each only when the person gives it.
+      {"power_frequency", "電源周波数", "換気設備の表に書く（東日本 50 Hz・西日本 60 Hz。電力会社で確かめる）",
+       {{"50", "50 Hz"}, {"60", "60 Hz"}}, true},
+      {"ext_foundation", "外部仕上げ：基礎", "例：モルタル刷毛引き（外部仕上表）", {}, true},
+      {"ext_soffit", "外部仕上げ：軒天", "例：ケイ酸カルシウム板 t6 EP（外部仕上表）", {}, true},
+      {"ext_fascia", "外部仕上げ：破風・鼻隠し", "例：窯業系 破風板（外部仕上表）", {}, true},
+      {"ext_gutter", "外部仕上げ：雨樋", "例：塩化ビニル製 半丸 105（外部仕上表）", {}, true},
+      {"ext_shutter", "外部仕上げ：雨戸・シャッター", "例：アルミ製 雨戸（外部仕上表）", {}, true},
+      {"ext_porch", "外部仕上げ：ポーチ", "例：磁器質タイル貼り（外部仕上表）", {}, true},
+      {"ext_balcony", "外部仕上げ：ベランダ・バルコニー", "例：FRP 防水 トップコート仕上げ（外部仕上表）", {}, true},
   };
   return fields;
 }
@@ -5429,6 +5448,10 @@ PermitCheck permitFloorHeightCheck(const Document& document) {
            (specs.rodentGuard ? "" : "（ねずみの侵入を防ぐ設備が要る）") +
            "。令第22条の「壁の長さ 5 m 以下ごとに 300 cm² 以上」を 1 m あたり 60 cm² 以上と読み替えて照らしました。"
            "読み替えは本文ではなく扱いなので、確認検査機関に確かめます";
+  } else if (specs.underfloorVent == "airtight") {  // lane sheetnotes: 基礎断熱, no vents
+    ventOk = false;
+    vent = "気密パッキン（基礎断熱）：床下に換気孔を設けません。令第22条ただし書き（床下をコンクリート等で覆う場合）に当たるかを"
+           "確かめます（べた基礎・土間コンクリートなど）";
   } else {
     vent = "外壁の床下部分の換気孔（壁の長さ 5 m 以下ごとに 300 cm² 以上、ねずみの侵入を防ぐ設備）が未入力です。"
            "構造・材料の入力の「構造の仕様」で、換気孔か基礎パッキンを入れます";
@@ -7253,6 +7276,7 @@ draw::Table scheduleTable(const Document& document, int which) {
       t.rows.push_back({r.name, r.level, r.use, r.floor, r.wall, r.ceiling, r.ceilingHeight > 0 ? number(r.ceilingHeight, 0) : "",
                         floorText(r.floorOffset)});
     t.notes = {"室ごとに入れた用途・仕上げ・天井高・床高です（空欄：まだ入れていない）。天井高は床から mm、床高は階の FL から mm。"};
+    finishScheduleColumns(document, s, t);  // lane sheetnotes: 下地・巾木・廻り縁・内装制限 (SheetNotes.cpp)
   } else {
     const AreaTable a = areaTable(document);
     t.title = "面積の表";
@@ -7621,13 +7645,26 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     // docs/lanes/energy1.md: the envelope's input tables go in the set when the route is 性能基準 (the web programs' inputs).
     if ((which == 17 || which == 18 || which == 19) && envelopeRoute(document) != "performance") continue;  // 19: energy2b
     draw::Table table = scheduleTable(document, which);
-    if (!tableHasContent(table, which)) continue;
+    // docs/lanes/sheetnotes.md: 外部仕上表 after the 仕上げ表, 必要換気量の計算（全体）after the ventilation paths, the 仕様基準
+    // checklist after the 省エネ仕様の表, the 見付面積算定図 after the 壁量計算表 (each when the model has what it needs).
+    const auto sheetNotesAfter = [&] {
+      draw::Table extra = which == 3 ? exteriorFinishTable(document) : which == 14 ? ventilationVolumeTable(document)
+                                     : which == 11 ? energySpecChecklist(document) : draw::Table{};
+      if (!extra.rows.empty()) planned.push_back({extra.title, std::nullopt, extra, {}});
+      if (which == 7)
+        for (auto& w : windAreaDrawings(document)) planned.push_back({w.name, std::nullopt, std::nullopt, {}, std::move(w.view), spec.scale});
+    };
+    if (!tableHasContent(table, which)) {
+      sheetNotesAfter();
+      continue;
+    }
     if (spec.tablesWithPlan) {
       planned.front().name += "・" + table.title;
       planned.front().beside.push_back(std::move(table));
     } else {
       planned.push_back({table.title, std::nullopt, table, {}});
     }
+    sheetNotesAfter();
     // docs/382 (A1-2): the 使用金物一覧 right after the 柱頭柱脚金物算定表, as the manual's sample sets them.
     if (which == 15)
       if (auto used = usedHardwareTable(document); !used.rows.empty()) {
@@ -7935,8 +7972,11 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   if (const auto table = jointHardwareTable(document); !table.rows.empty())
     planned.push_back({table.title, std::nullopt, table, {}});
   // docs/372 (A8-5): the 仕様表 of a 特定木造建築物, when there is a timber frame or a foundation plan.
-  if (const auto table = specificationTable(document); !table.rows.empty())
+  if (const auto table = specificationTable(document); !table.rows.empty()) {
     planned.push_back({table.title, std::nullopt, table, {}});
+    // docs/lanes/sheetnotes.md: 仕様表（建築基準法関係）, 熊本県 作成例 0-3 仕様表２ の形 (令22・39・129条の2の3・2の4・法40).
+    if (const auto law = specificationLawTable(document); !law.rows.empty()) planned.push_back({law.title, std::nullopt, law, {}});
+  }
   if (const auto columns = columnRows(document); !columns.empty()) {
     const auto table = columnTable(columns);
     planned.push_back({table.title, std::nullopt, table, {}});
@@ -8016,6 +8056,13 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       draw::View v = *view;
       v.spec.title = p.view->title;
       markDetailDrawings(document, v);  // A6-6 (docs/lanes/kanabakari.md): the 展開記号 and 矩計図 cuts on the plans
+      // docs/lanes/sheetnotes.md: the stairs' figures and the rooms with fire under a storey's plan; the finishes under the
+      // elevations.
+      if (p.view->kind == draw::ViewKind::Plan && p.view->bracingFloor.empty() && p.view->framingPreset.empty() &&
+          !p.view->insulation && !p.view->columnJoints && p.name.find("平面図") != std::string::npos)
+        for (std::string& note : planSheetNotes(document, p.view->frame.Location().Z() - 1100.0)) v.calculationNotes.push_back(std::move(note));
+      if (p.view->kind == draw::ViewKind::Elevation && p.name.size() >= 9 && p.name.compare(p.name.size() - 9, 9, "立面図") == 0)
+        if (std::string note = elevationFinishNote(document); !note.empty()) v.calculationNotes.push_back(std::move(note));
       if (planned[pi].groundTableApart) v.siteGroundTable.reset();
       return v;
     };
@@ -8273,6 +8320,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     list.rows.push_back({out.numbers[i], out.names[i], tableOnly[i] ? "" : scale, out.sheets[i].paper});
   }
   list.notes = {"モデルから作った図面です。図面を変えた時は、もう一度書き出してください。"};
+  for (std::string& note : coverNotes(document)) list.notes.push_back(std::move(note));  // docs/lanes/sheetnotes.md: 表紙
   draw::SheetSpec listSpec;
   listSpec.title = spec.title;
   listSpec.paper = spec.paper;
@@ -8395,6 +8443,7 @@ draw::Table jointHardwareTable(const Document& document) {
     for (const auto& [name, k] : chosen) t.rows.push_back({"床束", "鋼製束", std::to_string(k), name, "大引の下"});
     if (rest > 0) t.rows.push_back({"床束", "鋼製束", std::to_string(rest), unselected, "大引の下"});
   }
+  for (auto& row : rafterTieRows(document)) t.rows.push_back(std::move(row));  // docs/lanes/sheetnotes.md
   t.notes = {"数は架構の部品（表示用の簡略形）から数えています。柱頭・柱脚は N値計算の柱ごと（階ごと）の接合方法の数です。",
              "製品の選定と、製品の耐力が接合方法以上かの照合は、まだしていません（ロードマップ A1-2）。"};
   return t;

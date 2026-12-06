@@ -8,6 +8,7 @@
 #include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
 
+#include "sbr/doc/ColumnCheck.h"  // docs/lanes/sheetnotes.md: the packing's kind
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/GroundLevel.h"
@@ -320,8 +321,48 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
   // Packing and the sill above it.
   if (packing > 0) {
     concrete({P(-sw / 2 + 10, top), P(sw / 2 - 10, top), P(sw / 2 - 10, top + packing), P(-sw / 2 + 10, top + packing)});
-    // Above the sill, clear of the dimensions' extension lines at the stem's top.
-    note(P(-sw / 2 - 80, top + packing + std::max(sillD, 0.0) + 90), "基礎パッキン " + mm(packing), 2);
+    // Above the sill, clear of the dimensions' extension lines at the stem's top. docs/lanes/sheetnotes.md: its kind as given
+    // (構造の仕様 › 床下の換気: 気密パッキン for an insulated foundation).
+    const std::string vent = structuralSpecsOf(document).underfloorVent;
+    const std::string kind = vent == "airtight" ? "気密パッキン" : vent == "packing" ? "基礎パッキン（換気）" : "基礎パッキン";
+    note(P(-sw / 2 - 80, top + packing + std::max(sillD, 0.0) + 90), kind + " " + mm(packing), 2);
+  }
+  // docs/lanes/sheetnotes.md (熊本 0-3 基礎断面詳細図): the stems' insulation as given (set_insulation on the foundation's
+  // stems): a band on its face (inside unless given outside) from the slab's top up to the stem's top, named with a leader.
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    const auto given = o.attributes.find("insulation");
+    if (kind == o.attributes.end() || kind->second != "foundation_stem" || given == o.attributes.end()) continue;
+    const json j = json::parse(given->second, nullptr, false);
+    if (!j.is_object() || j.value("material", std::string()).empty()) continue;
+    const double t = std::clamp(j.value("thickness_mm", 50.0), 10.0, 300.0);
+    const bool outside = j.value("placement", std::string()) == "outside";
+    const double u0 = outside ? -sw / 2 - t : sw / 2, u1 = outside ? -sw / 2 : sw / 2 + t;
+    Item band;
+    band.kind = Item::Kind::Polyline;
+    band.pen = Pen::Insulation;
+    band.closed = true;
+    band.points = {P(u0, base), P(u1, base), P(u1, top), P(u0, top)};
+    view.items.push_back(band);
+    const double at = base + (top - base) * 0.35;
+    std::string words = "基礎断熱材 " + j.value("material", std::string()) + " " + mm(t);
+    double r = 0;
+    if (j.contains("resistance") && j.at("resistance").is_number()) r = j.at("resistance").get<double>();
+    else if (j.contains("conductivity") && j.at("conductivity").is_number() && j.at("conductivity").get<double>() > 0)
+      r = t / 1000 / j.at("conductivity").get<double>();
+    if (r > 0) {
+      char text[32];
+      std::snprintf(text, sizeof text, "（R=%.2f）", r);
+      words += text;
+    }
+    if (outside) {
+      line(Pen::Text, P(u0 - 20, at), P(-sw / 2 - 950, at));
+      note(P(-sw / 2 - 970, at), words, 2);
+    } else {
+      line(Pen::Text, P(u1 + 20, at), P(namesAt - 20, at));
+      note(P(namesAt, at), words);
+    }
+    break;  // one stem's: the section shows one
   }
   if (sillW > 0 && sillD > 0) {
     Item sill;

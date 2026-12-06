@@ -1472,8 +1472,14 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           form_->addRow(tr("火を使用する室"), fireRoom);
         }
         word(tr("床"), "floor", finish.floor, tr("例：フローリング t15"));
+        // Lane sheetnotes: the boards under each finish and the 巾木・廻り縁 (the finish schedule's columns).
+        word(tr("床の下地"), "floor_base", finish.floorBase, tr("例：構造用合板 t24"));
+        word(tr("巾木"), "skirting", finish.skirting, tr("例：木製 H60"));
         word(tr("壁"), "wall", finish.wall, tr("例：PB t12.5 クロス貼り"));
+        word(tr("壁の下地"), "wall_base", finish.wallBase, tr("例：PB t12.5"));
         word(tr("天井"), "ceiling", finish.ceiling, tr("例：PB t9.5 クロス貼り"));
+        word(tr("天井の下地"), "ceiling_base", finish.ceilingBase, tr("例：PB t9.5"));
+        word(tr("廻り縁"), "cornice", finish.cornice, tr("例：塩ビ製"));
         auto* height = lengthSpin(finish.ceilingHeight);
         height->setObjectName(QStringLiteral("roomFinish_ceiling_height"));
         height->setRange(0, 10000);

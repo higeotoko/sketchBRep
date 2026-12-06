@@ -4658,12 +4658,13 @@ Status Modeler::setAtticStoragesText(const std::string& text) {
 }
 
 Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
-  for (const std::string* text : {&s.roofing, &s.frameMethod, &s.joints, &s.wallBase, &s.decay, &s.source})
+  for (const std::string* text : {&s.roofing, &s.frameMethod, &s.joints, &s.wallBase, &s.decay, &s.source, &s.rafterTie,
+                                  &s.waterHeater, &s.supplyPipe, &s.drainPipe})
     if (!oneLine(*text, 300)) return Status::failure("仕様の欄は1行、100 字までです");
   if (!s.empty() && s.source.empty()) return Status::failure("資料（仕様書・設計図書など）が要ります");
   // docs/397 (A7-2)
-  if (!s.underfloorVent.empty() && s.underfloorVent != "vents" && s.underfloorVent != "packing")
-    return Status::failure("床下の換気は vents（換気孔）か packing（基礎パッキン）です");
+  if (!s.underfloorVent.empty() && s.underfloorVent != "vents" && s.underfloorVent != "packing" && s.underfloorVent != "airtight")
+    return Status::failure("床下の換気は vents（換気孔）・packing（基礎パッキン）・airtight（気密パッキン、基礎断熱）のどれかです");
   for (const double v : {s.ventSpacingMm, s.ventAreaCm2, s.packingCm2PerM})
     if (!std::isfinite(v) || v < 0 || v > 100000) return Status::failure("床下の換気の値は 0 以上の数値です");
   nlohmann::json j = nlohmann::json::object();
@@ -4681,6 +4682,10 @@ Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   if (s.ventAreaCm2 > 0) j["vent_area_cm2"] = s.ventAreaCm2;
   if (s.packingCm2PerM > 0) j["packing_cm2_per_m"] = s.packingCm2PerM;
   if (s.rodentGuard) j["rodent_guard"] = true;
+  put("rafter_tie", s.rafterTie);  // lane sheetnotes
+  put("water_heater", s.waterHeater);
+  put("supply_pipe", s.supplyPipe);
+  put("drain_pipe", s.drainPipe);
   // docs/lanes/fire.md: the fire construction kept with them is not one of these fields: it stays.
   if (const auto before = nlohmann::json::parse(document_.settings().structuralSpecs, nullptr, false);
       before.is_object() && before.contains("fire"))
@@ -12803,6 +12808,11 @@ RoomFinish roomFinishOf(const Object& marker) {
   out.useName = j.value("use_name", std::string());
   out.kind = j.value("kind", std::string());
   out.noCeiling = j.value("no_ceiling", false);  // docs/lanes/smallrules.md
+  out.floorBase = j.value("floor_base", std::string());  // lane sheetnotes
+  out.wallBase = j.value("wall_base", std::string());
+  out.ceilingBase = j.value("ceiling_base", std::string());
+  out.skirting = j.value("skirting", std::string());
+  out.cornice = j.value("cornice", std::string());
   return out;
 }
 
@@ -13082,7 +13092,8 @@ Status Modeler::setRoomFinish(const ObjectId& room, const RoomFinish& finish) {
   const Object* marker = document_.find(room);
   if (!marker || !isRoomMarker(*marker)) return Status::failure("Not a room made by the room tool");
   if (marker->locked) return Status::failure("The object is locked");
-  for (const std::string* word : {&finish.use, &finish.floor, &finish.wall, &finish.ceiling}) {
+  for (const std::string* word : {&finish.use, &finish.floor, &finish.wall, &finish.ceiling, &finish.floorBase, &finish.wallBase,
+                                  &finish.ceilingBase, &finish.skirting, &finish.cornice}) {
     if (word->size() > 180) return Status::failure("A finish is at most 60 characters");
     if (word->find_first_of("\r\n") != std::string::npos) return Status::failure("A finish is one line");
   }
@@ -13124,6 +13135,11 @@ Status Modeler::setRoomFinish(const ObjectId& room, const RoomFinish& finish) {
     if (!finish.useName.empty()) j["use_name"] = finish.useName;
     if (!finish.kind.empty()) j["kind"] = finish.kind;
     if (finish.noCeiling) j["no_ceiling"] = true;  // docs/lanes/smallrules.md
+    using Word = std::pair<const char*, const std::string*>;  // lane sheetnotes
+    const Word words[] = {{"floor_base", &finish.floorBase}, {"wall_base", &finish.wallBase}, {"ceiling_base", &finish.ceilingBase},
+                          {"skirting", &finish.skirting}, {"cornice", &finish.cornice}};
+    for (const auto& [key, word] : words)
+      if (!word->empty()) j[key] = *word;
     object.attributes["room_finish"] = j.dump();
   }
   ChangeSet changes(document_);

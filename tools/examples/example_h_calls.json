@@ -1516,7 +1516,11 @@
    "floor": "スタイロ畳 55",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "skirting": "畳寄せ",
+   "wall_base": "プラスターボード 12.5mm",
+   "ceiling_base": "プラスターボード 9.5mm"
   }
  },
  {
@@ -1578,7 +1582,11 @@
    "floor": "銘木貼地板",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "skirting": "雑巾摺り",
+   "wall_base": "プラスターボード 12.5mm",
+   "ceiling_base": "プラスターボード 9.5mm"
   }
  },
  {
@@ -1609,7 +1617,11 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "skirting": "木製巾木",
+   "wall_base": "プラスターボード 12.5mm",
+   "ceiling_base": "プラスターボード 9.5mm"
   }
  },
  {
@@ -1640,7 +1652,11 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "skirting": "木製巾木",
+   "wall_base": "プラスターボード 12.5mm",
+   "ceiling_base": "プラスターボード 9.5mm"
   }
  },
  {
@@ -1671,7 +1687,11 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "skirting": "木製巾木",
+   "wall_base": "プラスターボード 12.5mm",
+   "ceiling_base": "プラスターボード 9.5mm"
   }
  },
  {
@@ -1702,7 +1722,11 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "skirting": "木製巾木",
+   "wall_base": "プラスターボード 12.5mm",
+   "ceiling_base": "プラスターボード 9.5mm"
   }
  },
  {
@@ -1733,7 +1757,11 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "skirting": "木製巾木",
+   "wall_base": "プラスターボード 12.5mm",
+   "ceiling_base": "プラスターボード 9.5mm"
   }
  },
  {
@@ -1764,7 +1792,10 @@
    "floor": "塩ビ床材",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "wall_base": "プラスターボード 12.5mm",
+   "ceiling_base": "プラスターボード 9.5mm"
   }
  },
  {
@@ -1826,7 +1857,10 @@
    "floor": "塩ビ床材",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "wall_base": "プラスターボード 12.5mm",
+   "ceiling_base": "プラスターボード 9.5mm"
   }
  },
  {
@@ -1857,7 +1891,11 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "skirting": "木製巾木",
+   "wall_base": "プラスターボード 12.5mm",
+   "ceiling_base": "プラスターボード 9.5mm"
   }
  },
  {
@@ -1888,7 +1926,11 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "skirting": "木製巾木",
+   "wall_base": "プラスターボード 12.5mm",
+   "ceiling_base": "プラスターボード 9.5mm"
   }
  },
  {
@@ -1919,7 +1961,11 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "skirting": "木製巾木",
+   "wall_base": "プラスターボード 12.5mm",
+   "ceiling_base": "プラスターボード 9.5mm"
   }
  },
  {
@@ -1950,7 +1996,10 @@
    "floor": "塩ビ床材",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "wall_base": "プラスターボード 12.5mm",
+   "ceiling_base": "プラスターボード 9.5mm"
   }
  },
  {
@@ -1981,7 +2030,11 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "skirting": "木製巾木",
+   "wall_base": "プラスターボード 12.5mm",
+   "ceiling_base": "プラスターボード 9.5mm"
   }
  },
  {
@@ -2012,7 +2065,11 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "skirting": "木製巾木",
+   "wall_base": "プラスターボード 12.5mm",
+   "ceiling_base": "プラスターボード 9.5mm"
   }
  },
  {
@@ -4239,7 +4296,14 @@
     "form_designer_name": "架空 設計者H",
     "form_designer_grade": "first",
     "form_designer_authority": "国土交通大臣",
-    "form_designer_number": "00008"
+    "form_designer_number": "00008",
+    "power_frequency": "50",
+    "ext_foundation": "鉄筋コンクリート造べた基礎",
+    "ext_soffit": "繊維混入ケイ酸カルシウム板張 厚11mm（MN-8579）",
+    "ext_fascia": "ケイ酸カルシウム板サイディング張り 厚12mm",
+    "ext_gutter": "軒樋 塩ビ製 120角、縦樋 塩ビ製 φ50",
+    "ext_shutter": "雨戸付アルミサッシ 6か所",
+    "ext_porch": "300角タイル貼り"
    }
   }
  },
@@ -4372,9 +4436,12 @@
    "wall_base": "透湿防水シート・通気胴縁 18",
    "decay": "1階床組・柱・間柱 GL+1 m まで防腐防蟻、土壌処理",
    "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2・0-3",
-   "underfloor_vent": "packing",
-   "packing_cm2_per_m": 75,
-   "rodent_guard": true
+   "underfloor_vent": "airtight",
+   "rodent_guard": true,
+   "rafter_tie": "ひねり金物 ST-15（たるき−軒桁）",
+   "water_heater": "平12建告第1388号の構造方法に従い設置（貯湯タンクをアンカーボルトで固定）",
+   "supply_pipe": "引込 ステンレス管、敷地内 耐衝撃性硬質塩化ビニル管、住戸内 架橋ポリエチレン管",
+   "drain_pipe": "硬質塩化ビニル製排水管 勾配 1/100 以上、コンクリート製桝・硬質塩化ビニル製桝"
   }
  },
  {

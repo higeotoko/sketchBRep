@@ -210,7 +210,21 @@ void MainWindow::showStructureInputsDialog(int tab) {
   vent->addItem(tr("未入力"), QString());
   vent->addItem(tr("換気孔"), QStringLiteral("vents"));
   vent->addItem(tr("基礎パッキン"), QStringLiteral("packing"));
+  vent->addItem(tr("気密パッキン（基礎断熱）"), QStringLiteral("airtight"));  // lane sheetnotes
   vent->setCurrentIndex(std::max(0, vent->findData(q(specs.underfloorVent))));
+  // Lane sheetnotes (docs/lanes/sheetnotes.md): the 接合金物の一覧's rafter ties and the 仕様表's plumbing rows.
+  auto* rafterTie = new QLineEdit(q(specs.rafterTie));
+  rafterTie->setObjectName(QStringLiteral("specRafterTie"));
+  rafterTie->setPlaceholderText(tr("例：ひねり金物 ST-15（垂木ごと）"));
+  auto* waterHeater = new QLineEdit(q(specs.waterHeater));
+  waterHeater->setObjectName(QStringLiteral("specWaterHeater"));
+  waterHeater->setPlaceholderText(tr("例：貯湯タンクをアンカーボルトで基礎に固定（製品の据付説明書による）"));
+  auto* supplyPipe = new QLineEdit(q(specs.supplyPipe));
+  supplyPipe->setObjectName(QStringLiteral("specSupplyPipe"));
+  supplyPipe->setPlaceholderText(tr("例：屋外 耐衝撃性硬質塩化ビニル管、屋内 架橋ポリエチレン管"));
+  auto* drainPipe = new QLineEdit(q(specs.drainPipe));
+  drainPipe->setObjectName(QStringLiteral("specDrainPipe"));
+  drainPipe->setPlaceholderText(tr("例：硬質塩化ビニル管 勾配 1/100 以上、塩ビ製桝"));
   auto* ventSpacing = new QDoubleSpinBox;
   ventSpacing->setObjectName(QStringLiteral("specVentSpacing"));
   ventSpacing->setRange(0, 100000);
@@ -250,6 +264,10 @@ void MainWindow::showStructureInputsDialog(int tab) {
     form->addRow(tr("換気孔 1 か所の面積"), ventArea);
     form->addRow(tr("基礎パッキンの有効換気面積"), packing);
     form->addRow(QString(), rodent);
+    form->addRow(tr("垂木と軒桁の留め付け"), rafterTie);
+    form->addRow(tr("給湯設備の転倒防止（令129条の2の3）"), waterHeater);
+    form->addRow(tr("給水・給湯管（令129条の2の4）"), supplyPipe);
+    form->addRow(tr("排水管・排水桝（令129条の2の4）"), drainPipe);
     form->addRow(tr("資料"), specSource);
     tabs->addTab(page, tr("構造の仕様"));
   }
@@ -573,6 +591,10 @@ void MainWindow::showStructureInputsDialog(int tab) {
     sp.ventAreaCm2 = ventArea->value();
     sp.packingCm2PerM = packing->value();
     sp.rodentGuard = rodent->isChecked();
+    sp.rafterTie = s(rafterTie->text());  // lane sheetnotes
+    sp.waterHeater = s(waterHeater->text());
+    sp.supplyPipe = s(supplyPipe->text());
+    sp.drainPipe = s(drainPipe->text());
     // Each tab that changed: one undo step each; the first refusal stops (the dialog stays open with the reason).
     const auto sameMaterials = [&] {
       const auto before = doc::Modeler::structuralMaterialsOf(modeler_.document());
@@ -605,7 +627,9 @@ void MainWindow::showStructureInputsDialog(int tab) {
                            specsBefore.decay == sp.decay && specsBefore.source == sp.source &&
                            specsBefore.underfloorVent == sp.underfloorVent && specsBefore.ventSpacingMm == sp.ventSpacingMm &&
                            specsBefore.ventAreaCm2 == sp.ventAreaCm2 && specsBefore.packingCm2PerM == sp.packingCm2PerM &&
-                           specsBefore.rodentGuard == sp.rodentGuard;
+                           specsBefore.rodentGuard == sp.rodentGuard && specsBefore.rafterTie == sp.rafterTie &&
+                           specsBefore.waterHeater == sp.waterHeater && specsBefore.supplyPipe == sp.supplyPipe &&
+                           specsBefore.drainPipe == sp.drainPipe;
     Status status = Status::success();
     if (status && !sameMaterials()) status = modeler_.setStructuralMaterials(givenMaterials);
     if (status && !sameInterior()) status = modeler_.setInteriorMaterials(givenInterior);
