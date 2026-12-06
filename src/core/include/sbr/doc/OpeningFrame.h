@@ -8,6 +8,13 @@
 //
 // Read from the members as they stand (their solids), not the grid: a brace runs through an opening where its solid
 // does within the opening's height, so a window under a brace's low end is clear.
+//
+// Lane gridframe (docs/lanes/gridframe.md, smallfix6 の問いへの答え): before any frame is made (the model has no
+// column, through column or brace at all), the columns are foretold from the structural grid (通り芯): a wall standing
+// on a grid line gets a column where the other family's lines cross it once the frame is made (generate_frame puts one
+// on every grid point of the outline), so those crossings are told the same way - kind "grid_column", key the line's
+// name, as wide as the frame's default column - and the bays between them are snapped to. It is a forecast, said as
+// one: an inner wall's crossings get a column only where the designer asks for one.
 
 #include <optional>
 #include <string>
@@ -21,8 +28,8 @@ namespace sbr::doc {
 
 struct OpeningFrameMember {
   ObjectId id;
-  std::string kind;  // column, through_column, brace
-  std::string key;   // the frame's key (frame_key), e.g. column/3/2/1
+  std::string kind;  // column, through_column, brace; grid_column: foretold from the grid (no frame yet)
+  std::string key;   // the frame's key (frame_key), e.g. column/3/2/1; a grid_column: the grid line's name, e.g. X3
   double from = 0.0, to = 0.0;  // along the face (u), within the opening's height
 };
 
@@ -44,6 +51,8 @@ class OpeningFrameProbe {
   // An opening `width` wide centred at u = `centre`. `taken`: other openings along u (a bay over one is not clear).
   OpeningFrameCheck check(double centre, double width, const std::vector<std::pair<double, double>>& taken = {}) const;
   bool anyMembers() const { return !members_.empty(); }
+  // Lane gridframe: the members are foretold from the grid (no frame in the model yet).
+  bool foretold() const { return foretold_; }
   const std::vector<OpeningFrameMember>& members() const { return members_; }
   double faceFrom() const { return u0_; }
   double faceTo() const { return u1_; }
@@ -53,9 +62,11 @@ class OpeningFrameProbe {
   double axisSign() const;
 
  private:
+  void foretell(const Document& document, double middle, double half);
   gp_Dir normal_, u_;
   double u0_ = 0.0, u1_ = 0.0;
   std::vector<OpeningFrameMember> members_;
+  bool foretold_ = false;
 };
 
 // For place_openings' answer: a JSON array (text), one row per opening of `host` from index `first` (1-based) on -

@@ -1509,7 +1509,9 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
       continue;
     }
     const std::string details = "存在壁量 " + metres(row.value("existing_m", nlohmann::json())) + "　必要壁量 " +
-                                metres(row.value("required_m", nlohmann::json())) + reasons(row);
+                                metres(row.value("required_m", nlohmann::json())) + reasons(row) +
+                                // lane gridframe: Lw given as it is (the person's value, its source)
+                                (row.value("lw_given", false) ? "\n" + row.value("lw_basis", std::string()) : std::string());
     const std::string name = row.value("name", floor);  // the storey's name for people (floor: its id)
     out.push_back({name + " " + directionName(direction) + "の壁量", stateOf(status), details, wallsOf(floor, direction),
                    status != "pass"});
@@ -1597,6 +1599,12 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
                    (c.contains("number") ? std::to_string(c.at("number").get<int>()) : c.value("column", std::string())) + "：" + why;
       }
       for (const auto& why : n.value("reasons", nlohmann::json::array())) details += "\n" + why.get<std::string>();
+      // Lane gridframe: first-storey columns under the middle of a second-storey braced bay (no column over them).
+      int underBay = 0;
+      std::string underNote;
+      for (const auto& c : n.value("columns", nlohmann::json::array()))
+        if (c.contains("upper_bay_note")) ++underBay, underNote = c.value("upper_bay_note", std::string());
+      if (underBay > 0) details += "\n1階の柱 " + std::to_string(underBay) + " 本：" + underNote;
     }
     details += "\n" + n.value("basis", std::string()) + "\n金物の製品は選んでいません。架構の金物の実物との照合は未評価。";
     out.push_back({"柱頭・柱脚の接合（N値計算）", status == "evaluated" ? "参考" : "要確認", details, {}, status != "evaluated"});
@@ -7055,6 +7063,9 @@ draw::Table scheduleTable(const Document& document, int which) {
         t.rows.push_back({row.value("name", id), direction, num(floor, "area_m2", 2), num(row, "earthquake_cm_m2", 1), cm(row, "earthquake_m"),
                           num(floor, direction == "X" ? "wind_x_m2" : "wind_y_m2", 2), windCoefficient, cm(row, "wind_m"),
                           cm(row, "required_m"), cm(row, "existing_m"), state(row.value("status", std::string())), reasons(row)});
+        // Lane gridframe: Lw given as it is (the person's value and its source), said under the table once per storey.
+        if (row.value("lw_given", false) && direction == "X")
+          t.notes.push_back(row.value("name", id) + "：" + row.value("lw_basis", std::string()));
       }
     } else if (which == 8) {
       t.title = "耐力壁の一覧";

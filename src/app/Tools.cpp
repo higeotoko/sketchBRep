@@ -1762,9 +1762,10 @@ std::optional<OpeningTool::Target> OpeningTool::targetAt(const ToolEvent& e) {
   if (frame.anyMembers()) {
     // u here and the probe's u are the same direction (Z x normal) but may differ in origin: both are from the world origin.
     for (const auto& [a, b] : frame.check(0.5 * (u0 + u1), w, taken).bays) {
-      candidates.push_back({0.5 * (a + b), QObject::tr("柱・筋かいの無い区画の中央")});
-      candidates.push_back({a + w / 2, QObject::tr("柱・筋かいに接する")});
-      candidates.push_back({b - w / 2, QObject::tr("柱・筋かいに接する")});
+      // Lane gridframe: before the frame is made, the bays between the grid lines' columns-to-be.
+      candidates.push_back({0.5 * (a + b), frame.foretold() ? QObject::tr("柱が立つ通り芯の間の中央") : QObject::tr("柱・筋かいの無い区画の中央")});
+      candidates.push_back({a + w / 2, frame.foretold() ? QObject::tr("柱が立つ所に接する") : QObject::tr("柱・筋かいに接する")});
+      candidates.push_back({b - w / 2, frame.foretold() ? QObject::tr("柱が立つ所に接する") : QObject::tr("柱・筋かいに接する")});
     }
   }
   const double here = gp_Vec(t.at.XYZ()).Dot(u);
@@ -1800,7 +1801,8 @@ std::optional<OpeningTool::Target> OpeningTool::targetAt(const ToolEvent& e) {
   }
   if (frame.anyMembers()) {  // lane smallfix6: told before it is placed
     const doc::OpeningFrameCheck check = frame.check(c, w, taken);
-    for (const auto& m : check.inOpening) t.frameHits.push_back(m.id);
+    for (const auto& m : check.inOpening)
+      if (m.kind != "grid_column") t.frameHits.push_back(m.id);  // lane gridframe: a forecast has no member to show
     t.frameNote = QString::fromStdString(check.text);
   }
   return t;
@@ -1887,6 +1889,10 @@ void OpeningTool::mouseMove(const ToolEvent& e) {
   QString status = QObject::tr("クリックで開口をあける（%1）  端から %2 / %3")
                        .arg(settingsText(), mm(hover_->fromStart), mm(hover_->toEnd)) +
                    (hover_->snap.isEmpty() ? QString() : QStringLiteral("  [") + hover_->snap + QStringLiteral("]"));
+  if (hover_->frameHits.empty() && !hover_->frameNote.isEmpty()) {
+    // Lane gridframe: before the frame is made, the grid's columns-to-be are said (nothing to show in red).
+    status = QObject::tr("注意：%1  ").arg(hover_->frameNote) + status;
+  }
   if (!hover_->frameHits.empty()) {
     // Lane smallfix6: the frame's columns / braces in the way, in red, and said before the click (placing is not refused).
     std::vector<std::pair<TopoDS_Shape, Quantity_Color>> red;

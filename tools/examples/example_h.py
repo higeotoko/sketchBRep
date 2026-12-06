@@ -24,11 +24,31 @@ from pathlib import Path
 
 K = "熊本県 確認申請図書の作成例（熊本 太郎 邸）"   # 出典の頭。後ろに図面番号を付ける
 F = "例題H の作り（熊本の図に値が無い所）"          # 熊本の図に無いので例題として決めた値
+LW_SOURCE = K + " 0-10 表2・添付2（新しい壁量等の基準に対応した表計算ツール ver1.3 の出力、日本住宅・木材技術センター）"
 M = 910
 # 通り芯（熊本 0-10・0-9）：X1〜X9 は 910 間隔、X3.5 は X1 から 2,275。Y1〜Y13 は 910 間隔。
 # 玄関の土間の框（熊本 0-6 の Y10.5、8,645）を架構の土間の範囲にするため、Y10.5 の線も入れた。
-GX = [0, 910, 1820, 2275, 2730, 3640, 4550, 5460, 6370, 7280]
-GY = [0, 910, 1820, 2730, 3640, 4550, 5460, 6370, 7280, 8190, 8645, 9100, 10010, 10920]
+# レーン gridframe：熊本 0-10 の筋かいの端が通り芯の間にある所（Y13 の X7.5＝5,915、X9 の Y2.5＝1,365）の線も入れた。
+# 半間の線（X3.5・X7.5・Y2.5・Y10.5）は「柱を自動で立てない通り芯」（secondary_axes）にする：外周を横切る所に柱は立てず、
+# 筋かいの端と隅だけに立つ（熊本の柱の位置）。名前は熊本の書き方（set_grid で付ける）。
+GX = [0, 910, 1820, 2275, 2730, 3640, 4550, 5460, 5915, 6370, 7280]
+GY = [0, 910, 1365, 1820, 2730, 3640, 4550, 5460, 6370, 7280, 8190, 8645, 9100, 10010, 10920]
+HALF_X, HALF_Y = [2275, 5915], [1365, 8645]
+
+
+def axis_names(prefix: str, values: list[int], half: list[int]) -> list[str]:
+    """910 の線は 1, 2, …、半間の線は前の線の番号＋.5（熊本の X3.5・Y10.5 の書き方）。"""
+    names, n = [], 0
+    for v in values:
+        if v in half:
+            names.append(f"{prefix}{n}.5")
+        else:
+            n += 1
+            names.append(f"{prefix}{n}")
+    return names
+
+
+NAMES_X, NAMES_Y = axis_names("X", GX, HALF_X), axis_names("Y", GY, HALF_Y)
 W = 7280                      # 主部・2階の幅と奥行き
 YN = 10920                    # 北の張り出し（玄関・水回り）の北の外壁
 YE = 10010                    # 玄関の扉の壁（ポーチの奥）
@@ -65,55 +85,79 @@ L_MM = [[GX[i], GY[j]] for i, j in L_OUTLINE]
 # 建築面積の外形（熊本 0-5：7.280×7.280＋5.005×3.640。ポーチの凹みを含む）。下屋の屋根もこの形に描く。
 ROOF1_MM = [[0, 0], [W, 0], [W, YN], [XA, YN], [XA, W], [0, W]]
 
-# 耐力壁（熊本 0-10 の壁量平面図を目視。筋かい 45×90 シングル「A」、基準倍率 2.0）。準耐力壁（せっこうボード a・b）は
-# 入れていない（例題の作り：記録）。熊本には 1,365・1,820 の筋かい（途中に柱の無い柱間）があるが、SketchBRep の架構は
-# 通り芯の外周の交点すべてに柱を立てるので、910 の柱間に分けて置いた（長さの合計：1階 X 1,456（熊本 1,410.5）・
-# Y 1,274（熊本 1,274。X3.5 の 1,365 を 910 にし、X5 に 1 本足した）、2階 X 637・Y 728（熊本と同じ）。記録の「違い」）。((x0, y0), (x1, y1)) は mm。
+# 耐力壁（熊本 0-10 の壁量平面図を拡大して読んだ。筋かい 45×90 シングル「A」、基準倍率 2.0）。
+# レーン gridframe：熊本の柱間のまま入れる（途中に柱の無い 1,365・1,820 の筋かい。架構はその途中に柱を立てず、間柱にする）。
+# 長さの合計：1階 X 1,410.5 cm（熊本の表3 は 1,410.00）・Y 1,274（表3 と同じ）、2階 X 637・Y 728（表3 と同じ）。
+# Y9 の X5 からの筋かいは、図の「A」の字が X6 の上にあって 1,820（X5〜X7）にも読めるが、表3 の合計と合う 910（X5〜X6。
+# X6〜X7 は引戸）にした（記録の「熊本の図と表の違い」）。((x0, y0), (x1, y1)) は mm。
+# 3 つ目は準耐力壁（熊本の図で「a」「b」の字が付いている柱間）。a の合計は図の字のとおりで 1階 X 682.5・Y 819 cm
+# （表3 は X 819・Y 773.5：図の字からは合わせられない。記録）、b は 2階 X 637・Y 728（表3 と同じ）。
 BRACES_1 = [
     # X 方向（Y の通り）
-    ((0, 0), (910, 0)), ((2730, 0), (3640, 0)), ((3640, 0), (4550, 0)), ((6370, 0), (7280, 0)),        # Y1
-    ((0, 3640), (910, 3640)), ((910, 3640), (1820, 3640)),                                               # Y5
-    ((6370, 4550), (7280, 4550)),                                                                        # Y6
-    ((0, 5460), (910, 5460)), ((910, 5460), (1820, 5460)),                                               # Y7
-    ((0, 7280), (910, 7280)), ((910, 7280), (1820, 7280)), ((3640, 7280), (4550, 7280)), ((4550, 7280), (5460, 7280)),
-    ((6370, 7280), (7280, 7280)),                                                                        # Y9
-    ((5460, 10920), (6370, 10920)), ((6370, 10920), (7280, 10920)),                                      # Y13（熊本 1,365）
+    ((0, 0), (910, 0), False), ((2730, 0), (3640, 0), False), ((3640, 0), (4550, 0), True), ((6370, 0), (7280, 0), True),   # Y1
+    ((0, 3640), (910, 3640), False), ((910, 3640), (1820, 3640), False),                              # Y5
+    ((6370, 4550), (7280, 4550), True),                                                               # Y6
+    ((0, 5460), (910, 5460), True), ((910, 5460), (2275, 5460), True),                                # Y7（X2〜X3.5 は 1,365）
+    ((0, 7280), (910, 7280), False), ((910, 7280), (2275, 7280), False),                              # Y9（X2〜X3.5 は 1,365）
+    ((3640, 7280), (4550, 7280), True), ((6370, 7280), (7280, 7280), True),                           # Y9
+    ((5915, 10920), (7280, 10920), False),                                                            # Y13（X7.5〜X9、1,365）
     # Y 方向（X の通り）
-    ((0, 0), (0, 910)), ((0, 910), (0, 1820)), ((0, 3640), (0, 4550)), ((0, 6370), (0, 7280)),         # X1
-    ((3640, 0), (3640, 910)), ((3640, 910), (3640, 1820)), ((3640, 2730), (3640, 3640)),
-    ((3640, 6370), (3640, 7280)),                                                                        # X5（熊本 273）
-    ((7280, 0), (7280, 910)), ((7280, 910), (7280, 1820)), ((7280, 4550), (7280, 5460)),
-    ((7280, 10010), (7280, 10920)),                                                                      # X9
-    ((2275, 9100), (2275, 10010)),                                    # X3.5（熊本 1,365。Y10.5 の土間の框の線に柱が立つので 910）
-    ((4550, 10010), (4550, 10920)),                                                                      # X6
+    ((0, 0), (0, 1820), False), ((0, 3640), (0, 4550), True), ((0, 6370), (0, 7280), False),         # X1（Y1〜Y3 は 1,820）
+    ((3640, 0), (3640, 910), True), ((3640, 2730), (3640, 3640), True), ((3640, 6370), (3640, 7280), True),   # X5
+    ((7280, 0), (7280, 1365), True), ((7280, 4550), (7280, 5460), True),                              # X9（Y1〜Y2.5 は 1,365）
+    ((7280, 9100), (7280, 10920), False),                                                             # X9（Y11〜Y13、1,820）
+    ((2275, 8645), (2275, 10010), True),                                                              # X3.5（Y10.5〜Y12、1,365）
+    ((4550, 10010), (4550, 10920), True),                                                             # X6
 ]
 BRACES_2 = [
-    ((0, 7280), (910, 7280)), ((4550, 7280), (5460, 7280)),       # Y9
-    ((0, 0), (910, 0)), ((6370, 0), (7280, 0)),                   # Y1
-    ((5460, 4550), (6370, 4550)), ((6370, 4550), (7280, 4550)),   # Y6
-    ((0, 3640), (910, 3640)),                                     # Y5
-    ((0, 0), (0, 910)), ((0, 910), (0, 1820)), ((0, 6370), (0, 7280)),           # X1
-    ((7280, 0), (7280, 910)), ((7280, 910), (7280, 1820)), ((7280, 6370), (7280, 7280)),  # X9
-    ((3640, 0), (3640, 910)), ((3640, 6370), (3640, 7280)),       # X5
+    ((0, 7280), (910, 7280), True), ((4550, 7280), (5460, 7280), True),       # Y9
+    ((0, 0), (910, 0), True), ((6370, 0), (7280, 0), True),                   # Y1
+    ((5460, 4550), (7280, 4550), True),                                       # Y6（X7〜X9、1,820）
+    ((0, 3640), (910, 3640), True),                                           # Y5
+    ((0, 0), (0, 910), True), ((0, 6370), (0, 7280), True),                   # X1
+    ((7280, 0), (7280, 910), True), ((7280, 6370), (7280, 7280), True),       # X9
+    ((3640, 0), (3640, 1820), True), ((3640, 5460), (3640, 7280), True),      # X5（Y1〜Y3・Y7〜Y9、1,820）
 ]
 
 
 def braces():
     out = []
     for storey, bays in ((1, BRACES_1), (2, BRACES_2)):
-        for a, b in bays:
+        for a, b, _ in bays:
             out.append({"storey": storey, "from": [gi(a[0]), gj(a[1])], "to": [gi(b[0]), gj(b[1])]})
     return out
 
 
+def brace_columns():
+    """筋かいの両端の柱（通り芯の交点）。外周の交点は元から立つ。内部の通りの筋かいの端に、その階だけの柱を立てる
+    （熊本 0-10 の柱の位置。2 階の筋かいの端の下の 1 階は室や開口なので、1 階には立てない）。"""
+    points = []
+    for storey, bays in ((1, BRACES_1), (2, BRACES_2)):
+        for a, b, _ in bays:
+            for p in (a, b):
+                q = {"at": [gi(p[0]), gj(p[1])], "storey": storey}
+                if q not in points:
+                    points.append(q)
+    return points
+
+
 def wall_rows():
-    """壁量の入力（set_wall_calculation の walls）：筋かいと同じ柱間。高さは横架材間内法（熊本 表1）。"""
+    """壁量の入力（set_wall_calculation の walls）：筋かいと同じ柱間。高さは横架材間内法（熊本 表1）。
+    準耐力壁（熊本 表1 の a・b：石膏ボード 12.5 床勝ち大壁、基準倍率 0.9、係数 0.6、下地張材の実高さ 240 cm、
+    横架材間内法 1階 278.6・2階 270.0 cm）は、熊本の図で「a」「b」の付いた柱間に、筋かいと別の行で入れる。"""
     rows = []
     for storey, bays, h in ((1, BRACES_1, 2786), (2, BRACES_2, 2700)):
-        for a, b in bays:
+        for a, b, semi in bays:
             d = "X" if a[1] == b[1] else "Y"
             rows.append({"id": f"w{len(rows) + 1}", "floor": str(storey), "direction": d, "spec": "brace_45x90",
                          "start": list(a), "end": list(b), "height_mm": h, "verified": True})
+            if semi:
+                rows.append({"id": f"s{len(rows) + 1}", "floor": str(storey), "direction": d, "spec": "brace_45x90",
+                             "start": list(a), "end": list(b), "height_mm": h, "verified": True,
+                             "semi": {"clear_height_mm": h, "layers": [
+                                 {"material": "board", "table2_item": "12", "base_ratio": 0.9,
+                                  "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（" + K + " 0-10 表1）",
+                                  "faces": 1, "heights_mm": [2400]}]}})
     return rows
 
 
@@ -121,15 +165,18 @@ FRAME_BASE = {
     "grid": "$grid.grid", "storeys": 2, "roof": "gable", "ridge_axis": "x",
     "first_floor": {"outline": L_OUTLINE},
     "second_floor": {"x": [gi(0), gi(W)], "y": [gj(0), gj(W)]},
-    # 熊本 0-3：基礎の地上高さ 450、土台 桧 120、床 構造用合板 24（根太レス）＋フローリング 15 → 1FL 630。架構の床の高さは
-    # 合板の既定 28 で出すので、仕上げ厚を 12 にして 1FL 630 に合わせた（450＋20＋120＋28＋12。アプリの抜け：記録）。
-    "foundation_top": 450, "finish_thickness": 12, "storey_height": 2940, "eave_height": 2806, "roof_pitch": 4,
+    # 熊本 0-3：基礎の地上高さ 450、土台 桧 120、床 構造用合板 24（根太レス）＋フローリング 15 → 1FL 630。
+    # レーン gridframe：合板 24（sections.floor_sheathing）が床の高さに効くようになった。450＋20（パッキン）＋120＋24＋16＝630
+    # （仕上げ厚 16：フローリング 15 と、1FL 630 に合わせる 1。熊本の基礎パッキンの厚さは図に無い）。
+    "foundation_top": 450, "finish_thickness": 16, "storey_height": 2940, "eave_height": 2806, "roof_pitch": 4,
     "first_floor_system": "joistless", "second_floor_system": "joistless",
     # 熊本 0-2：横架材 杉 120×120〜240、通し柱 杉 120、管柱 杉 105。梁ごとの寸法は熊本に無いので、幅 120 にそろえた（例題の作り）。
     "sections": {"floor_sheathing": "PLYWOOD-24", "floor_beam": "TIMBER-120x240", "eave_beam": "TIMBER-120x240",
                  "rim_beam": "TIMBER-120x240", "roof_beam": "TIMBER-120x240"},
     # 熊本 0-6・0-10：通し柱は X1Y1・X1Y9・X9Y9 の 3 本（○）。X9Y1 は出隅柱（◇）。
     "through_columns": [[gi(0), gj(0)], [gi(0), gj(W)], [gi(W), gj(W)]],
+    # レーン gridframe：半間の線は柱を自動で立てない（筋かいの端・隅・columns だけ）。
+    "secondary_axes": {"x": [n for n, v in zip(NAMES_X, GX) if v in HALF_X], "y": [n for n, v in zip(NAMES_Y, GY) if v in HALF_Y]},
     "interior_sills": [
         {"from": [gi(3640), gj(0)], "to": [gi(3640), gj(7280)]},     # X5（和室・LD／食堂・キッチン）
         {"from": [gi(0), gj(3640)], "to": [gi(3640), gj(3640)]},     # Y5（和室の北）
@@ -337,6 +384,9 @@ def build(path: str) -> list[dict]:
         # 0. 通り芯（熊本 0-10：X1〜X9 と X3.5、Y1〜Y13 と Y10.5・Y11.5）
         call("create_grid", {"origin": [0, 0, 0], "x_spacings": [b - a for a, b in zip(GX, GX[1:])],
                              "y_spacings": [b - a for a, b in zip(GY, GY[1:])]}, save="grid"),
+        # 通り芯の名前を熊本の書き方に（X3.5・X7.5・Y2.5・Y10.5）。架構を作る前なので、線は作り直しで良い。
+        call("set_grid", {"grid": "$grid.grid", "x": [{"name": n, "position": v} for n, v in zip(NAMES_X, GX)],
+                          "y": [{"name": n, "position": v} for n, v in zip(NAMES_Y, GY)]}),
         # 1. 架構
         call("generate_frame", {"system": "timber", "recipe": "post_beam_2storey", "inputs": FRAME_BASE, "preview": True},
              save="pv"),
@@ -405,9 +455,9 @@ def build(path: str) -> list[dict]:
         call("create_balcony", {"host": S2, "at": [5460, -455], "width": 3640, "depth": 910, "top": FL2 - 100,
                                 "rail": "bars", "rail_height": 1100}),
         # 7. 架構を開口つき・筋かいつきで作り直す（docs/343）
-        call("generate_frame", {"replace": "$frame.frame", "inputs": dict(FRAME_BASE, braces=braces(),
+        call("generate_frame", {"replace": "$frame.frame", "inputs": dict(FRAME_BASE, braces=braces(), columns=brace_columns(),
              opening_hosts=EXT_1 + EXT_2, omit_columns_in_openings=True), "preview": True}, save="pv2"),
-        call("generate_frame", {"replace": "$frame.frame", "inputs": dict(FRAME_BASE, braces=braces(),
+        call("generate_frame", {"replace": "$frame.frame", "inputs": dict(FRAME_BASE, braces=braces(), columns=brace_columns(),
              opening_hosts=EXT_1 + EXT_2, omit_columns_in_openings=True), "preview": False,
              "expected_revision": "$pv2.apply.expected_revision"}, save="frame2"),
         # 8. 敷地（熊本 0-4 の形、横浜の地域：記録の「敷地の決め方」）
@@ -544,13 +594,13 @@ def build(path: str) -> list[dict]:
                                               "source": K + " 0-12", "solar_gain": 0.51}))
     # 12. 壁量・基礎・省エネ
     floors = [
-        # 重さ Σw は熊本に無い（熊本は表計算ツールの「床面積に乗ずる数値」1階 35・2階 23 を使う）。SketchBRep は Σw から
-        # 出すので、35・23 になる Σw を逆算して入れた（Lw＝Ai·C0·Σw/(0.0196·Af)、C0 0.2、T＝0.03h。例題の作り：記録）。
+        # レーン gridframe：熊本は表計算ツール（日本住宅・木材技術センター ver1.3、添付2）の「階の床面積に乗ずる数値」
+        # 1階 35・2階 23 を使う。その値を直に入れる（lw_cm_m2 と出典 lw_source）。Σw の逆算は止めた。
         # 1 階の北の側端（2 階が載らない）は熊本 0-11 の平屋扱いの係数 17 を lean_to_cm_m2 に。
-        {"id": "1", "name": "1階", "area_m2": area_m2(L_MM), "weight_kn": 237.2, "lean_to_cm_m2": 17,
+        {"id": "1", "name": "1階", "area_m2": area_m2(L_MM), "lw_cm_m2": 35, "lw_source": LW_SOURCE, "lean_to_cm_m2": 17,
          "wind_x_m2": 39.76, "wind_y_m2": 49.78,
          "walls_complete": True, "plan": {"x": [0, W], "y": [0, YN]}, "side_areas_m2": "$frame.first_floor.side_areas_m2"},
-        {"id": "2", "name": "2階", "area_m2": round(W * W / 1e6, 2), "weight_kn": 88.2, "wind_x_m2": 17.51, "wind_y_m2": 17.51,
+        {"id": "2", "name": "2階", "area_m2": round(W * W / 1e6, 2), "lw_cm_m2": 23, "lw_source": LW_SOURCE, "wind_x_m2": 17.51, "wind_y_m2": 17.51,
          "walls_complete": True, "plan": {"x": [0, W], "y": [0, W]}},
     ]
     mat = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 600, "slab_thickness": 150,
@@ -565,7 +615,7 @@ def build(path: str) -> list[dict]:
                            "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}
     c += [
         call("set_wall_calculation", {"inputs": {"height_m": 8.005, "co_designated": False, "wind_coefficient_cm_m2": 50,
-                                                 "input_basis": "見付面積は " + K + " 0-9。Σw は 0-10 表2・添付2 の係数 35・23 からの逆算（例題H の作り）",
+                                                 "input_basis": "見付面積は " + K + " 0-9。床面積に乗ずる数値は 0-10 表2・添付2 の 35・23（入力の値）",
                                                  "floors": floors,
                                                  "walls": wall_rows()}}),
         call("set_attic_storages", ATTIC),

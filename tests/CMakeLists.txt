@@ -45,6 +45,7 @@ add_executable(sbr_core_tests
   test_earth_floor.cpp  # docs/lanes/doma.md
   test_porch.cpp  # docs/lanes/porch.md
   test_smallfix6.cpp  # docs/lanes/smallfix6.md
+  test_gridframe.cpp  # docs/lanes/gridframe.md
   test_baywindow.cpp  # docs/lanes/baywindow.md
   test_rebarloft.cpp  # docs/lanes/rebarloft.md
   test_roofdraw.cpp
@@ -336,6 +337,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_frame_opening_side_columns_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_frame_opening_side_columns COMMAND sbr_frame_opening_side_columns_gui_tests)
   set_tests_properties(gui_frame_opening_side_columns PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_gridframe_gui_tests test_gridframe_gui.cpp)  # docs/lanes/gridframe.md
+  set_target_properties(sbr_gridframe_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_gridframe_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_gridframe COMMAND sbr_gridframe_gui_tests)
+  set_tests_properties(gui_gridframe PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_frame_lshape_gui_tests test_frame_lshape_gui.cpp)  # C2-5 (docs/lanes/lshape.md)
   set_target_properties(sbr_frame_lshape_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_frame_lshape_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

@@ -254,7 +254,16 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   floors_->setObjectName(QStringLiteral("wallFloors"));
   setup(floors_, {tr("階ID"), tr("階名"), tr("算定用床面積 m²"), tr("累積荷重 kN"), tr("X風見付 m²"),
                   tr("Y風見付 m²"), tr("壁入力完了"), tr("平面 X最小 mm"), tr("X最大 mm"), tr("Y最小 mm"),
-                  tr("Y最大 mm"), tr("下屋の必要壁量 cm/m²"), tr("下屋の重さ kN"), tr("下屋の床面積 m²")});
+                  tr("Y最大 mm"), tr("下屋の必要壁量 cm/m²"), tr("下屋の重さ kN"), tr("下屋の床面積 m²"),
+                  tr("床面積に乗ずる数値 cm/m²"), tr("乗ずる数値の出典")});
+  // Lane gridframe (例題H の抜け 6): Lw as read from the 表計算ツール / a 早見表, with where it is from.
+  floors_->horizontalHeaderItem(14)->setToolTip(
+      tr("この階の「階の床面積に乗ずる数値」Lw（cm/m²）を直に入れます（表計算ツールの出力・早見表の値など）。"
+         "入れると、累積荷重 kN からの計算（Lw = Ai·Co·Σw/(0.0196·Af)）の代わりにこの値を使い、"
+         "壁量計算表に「入力した人の値」と出典を書きます。右の「乗ずる数値の出典」も入れます。\n"
+         "空欄なら、累積荷重 kN から計算します。"));
+  floors_->horizontalHeaderItem(15)->setToolTip(
+      tr("左の値の出どころ（例：日本住宅・木材技術センター 表計算ツール ver1.3 の出力、早見表）。図面にそのまま出ます。"));
   // docs/393 (A1-9): the single-storey value for this storey's side parts with no storey on them (下屋).
   floors_->horizontalHeaderItem(11)->setToolTip(
       tr("上の階が載らない側端部分（下屋）は、平屋としての床面積あたり必要壁量で四分割法を計算します"
@@ -531,6 +540,8 @@ void WallQuantityDialog::addFloor(const std::string& value) {
   floors_->setItem(r, 11, item(f.value("lean_to_cm_m2", json())));  // docs/393
   floors_->setItem(r, 12, item(f.value("lean_to_weight_kn", json())));  // docs/lanes/permit-gaps.md
   floors_->setItem(r, 13, item(f.value("lean_to_area_m2", json())));
+  floors_->setItem(r, 14, item(f.value("lw_cm_m2", json())));  // lane gridframe
+  floors_->setItem(r, 15, new QTableWidgetItem(QString::fromStdString(f.value("lw_source", std::string()))));
   // The floor as it was, so the keys this table does not show (side_areas_m2) stay when the screen saves again.
   floors_->item(r, 0)->setData(Qt::UserRole, QString::fromStdString(f.dump()));
 }
@@ -663,7 +674,7 @@ std::string WallQuantityDialog::inputs() const {
       const json before = json::parse(first->data(Qt::UserRole).toString().toStdString(), nullptr, false);
       if (before.is_object()) f = before;
     }
-    for (const auto* shown : {"plan", "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2"}) f.erase(shown);
+    for (const auto* shown : {"plan", "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source"}) f.erase(shown);
     f.update(json{{"id", cell(floors_, r, 0).toStdString()},
                   {"name", cell(floors_, r, 1).toStdString()},
                   {"area_m2", numeric(cell(floors_, r, 2))},
@@ -683,6 +694,10 @@ std::string WallQuantityDialog::inputs() const {
     if (const auto leanTo = numeric(cell(floors_, r, 11)); !leanTo.is_null()) f["lean_to_cm_m2"] = leanTo;  // docs/393
     if (const auto weight = numeric(cell(floors_, r, 12)); !weight.is_null()) f["lean_to_weight_kn"] = weight;
     if (const auto area = numeric(cell(floors_, r, 13)); !area.is_null()) f["lean_to_area_m2"] = area;
+    if (const auto lw = numeric(cell(floors_, r, 14)); !lw.is_null()) {  // lane gridframe
+      f["lw_cm_m2"] = lw;
+      f["lw_source"] = cell(floors_, r, 15).trimmed().toStdString();
+    }
     in["floors"].push_back(f);
   }
   for (int r = 0; r < walls_->rowCount(); ++r) {

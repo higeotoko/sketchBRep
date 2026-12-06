@@ -8,6 +8,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSpinBox>
 #include <QVBoxLayout>
 #include <QTableWidget>
@@ -377,6 +378,23 @@ void MainWindow::showTimberFrameDialog() {
   int postIndex=floorPost->findData(QString::fromStdString(initialPost));
   if(postIndex<0) {floorPost->addItem(QString::fromStdString(initialPost),QString::fromStdString(initialPost));postIndex=floorPost->count()-1;}
   floorPost->setCurrentIndex(postIndex);form->addRow(tr("1階の床束"),floorPost);
+  // Lane gridframe (例題H の抜け 9): the floor board of a joistless floor (根太レス), 24 or 28 mm: the floor levels and
+  // the take-off follow it (inputs.sections.floor_sheathing, the same input the AI gives).
+  auto* sheathing=new QComboBox;
+  sheathing->setObjectName(QStringLiteral("timberFloorSheathing"));
+  const auto& sheathingRole=guide.at("roles").at("entries").at("floor_sheathing");
+  const auto initialSheathing=initial.value("sections",json::object()).value("floor_sheathing",sheathingRole.at("default_section").get<std::string>());
+  for(const auto& entry:sheathingRole.at("sections")) {
+    const auto id=entry.get<std::string>();
+    const auto& sections=guide.at("sections").at("entries");
+    const double thick=sections.contains(id)?sections.at(id).value("thickness",0.0):0.0;
+    sheathing->addItem(thick>0?tr("構造用合板 %1 mm").arg(thick):QString::fromStdString(id),QString::fromStdString(id));
+  }
+  int sheathingIndex=sheathing->findData(QString::fromStdString(initialSheathing));
+  if(sheathingIndex<0) {sheathing->addItem(QString::fromStdString(initialSheathing),QString::fromStdString(initialSheathing));sheathingIndex=sheathing->count()-1;}
+  sheathing->setCurrentIndex(sheathingIndex);
+  sheathing->setToolTip(tr("根太レスの床の下地合板の厚さ。床の高さ（1FL・2FL から下の梁の天端）と、拾い出し・仕様表の寸法に効きます。"));
+  form->addRow(tr("根太レスの床の合板"),sheathing);
   // Lane lshape (C2-5): the first floor's plan, a rectangle or an L (the box with one corner left out, so many bays
   // along X and along Y). The input first_floor is its outline (grid indices); one given by the AI in another form
   // is kept as it is.
@@ -547,6 +565,67 @@ void MainWindow::showTimberFrameDialog() {
   form->addRow(innerButtons);
   connect(addInner, &QPushButton::clicked, &dialog, [&] { addInnerSill({{"from", {0, 1}}, {"to", {1, 1}}}); });
   connect(removeInner, &QPushButton::clicked, &dialog, [&] { innerSills->removeRow(innerSills->currentRow()); });
+  // Lane gridframe (例題H の抜け 5): the braces (筋かい), as grid runs - the same input the AI gives (inputs.braces). A
+  // run over two grid bays or more (1,365, 1,820) is one bay: no column is made between its ends in that storey.
+  auto* braceTable = new QTableWidget(settings);
+  braceTable->setObjectName(QStringLiteral("timberBraces"));
+  braceTable->setColumnCount(5);
+  braceTable->setHorizontalHeaderLabels({tr("階"), tr("始点X"), tr("始点Y"), tr("終点X"), tr("終点Y")});
+  braceTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+  braceTable->setMaximumHeight(160);
+  braceTable->setToolTip(tr("筋かいを通り芯番号の区間で入れます（始点＝下の端、終点＝上の端）。通り芯 2 区間以上にまたがる筋かい"
+                            "（1,365・1,820 など）は 1 つの柱間として扱い、その途中の通り芯には柱を立てず、間柱にします。"));
+  auto addBrace = [&](const json& entry) {
+    if (!entry.is_object() || !entry.contains("from") || !entry.contains("to") || !entry.at("from").is_array() ||
+        !entry.at("to").is_array() || entry.at("from").size() != 2 || entry.at("to").size() != 2)
+      return;
+    const int row = braceTable->rowCount();
+    braceTable->insertRow(row);
+    const int values[] = {entry.value("storey", 1), entry.at("from")[0], entry.at("from")[1], entry.at("to")[0], entry.at("to")[1]};
+    for (int c = 0; c < 5; ++c) {
+      auto* spin = new QSpinBox(braceTable);
+      spin->setRange(c == 0 ? 1 : 0, c == 0 ? 2 : 40);
+      spin->setValue(values[c]);
+      braceTable->setCellWidget(row, c, spin);
+    }
+  };
+  const bool hadBraces = initial.contains("braces") && initial.at("braces").is_array();
+  for (const auto& entry : initial.value("braces", json::array())) addBrace(entry);
+  form->addRow(tr("筋かい（通り芯番号の区間）"), braceTable);
+  auto* braceButtons = new QWidget(settings);
+  auto* braceRow = new QHBoxLayout(braceButtons);
+  braceRow->setContentsMargins(0, 0, 0, 0);
+  auto* addBraceButton = new QPushButton(tr("筋かいを追加"), settings);
+  addBraceButton->setObjectName(QStringLiteral("timberAddBrace"));
+  auto* removeBraceButton = new QPushButton(tr("選択した筋かいを削除"), settings);
+  removeBraceButton->setObjectName(QStringLiteral("timberRemoveBrace"));
+  braceRow->addWidget(addBraceButton);
+  braceRow->addWidget(removeBraceButton);
+  form->addRow(braceButtons);
+  connect(addBraceButton, &QPushButton::clicked, &dialog, [&] { addBrace({{"storey", 1}, {"from", {0, 0}}, {"to", {1, 0}}}); });
+  connect(removeBraceButton, &QPushButton::clicked, &dialog, [&] { braceTable->removeRow(braceTable->currentRow()); });
+  // Lane gridframe: grid lines that carry no column of their own (a 半間 line drawn for one wall).
+  auto* secondary = new QLineEdit(settings);
+  secondary->setObjectName(QStringLiteral("timberSecondaryAxes"));
+  {
+    QStringList names;
+    const json given = initial.value("secondary_axes", json::object());
+    const auto* g = grid.empty() ? nullptr : modeler_.gridSpec(grid);
+    for (const char* family : {"x", "y"})
+      for (const auto& item : given.is_object() ? given.value(family, json::array()) : json::array()) {
+        if (item.is_string()) names << QString::fromStdString(item.get<std::string>());
+        else if (item.is_number_integer() && g) {
+          const auto& axes = family[0] == 'x' ? g->x : g->y;
+          const int n = item.get<int>();
+          if (n >= 0 && n < static_cast<int>(axes.size())) names << QString::fromStdString(axes[static_cast<std::size_t>(n)].name);
+        }
+      }
+    secondary->setText(names.join(QStringLiteral(", ")));
+  }
+  secondary->setPlaceholderText(tr("例：X3.5, Y10.5"));
+  secondary->setToolTip(tr("半間など、1 枚の壁のために足した通り芯の名前を、カンマで区切って入れます。その通りが外周を横切る所には、"
+                           "柱を自動で立てません（筋かいの端・「足す柱」・通し柱の指定・隅には立てます）。通り芯を使う時だけ効きます。"));
+  form->addRow(tr("柱を自動で立てない通り芯"), secondary);
   auto* underBraces = new QCheckBox(tr("1階の内部の筋かい壁の下にも土台を入れる"), settings);
   underBraces->setObjectName(QStringLiteral("timberSillsUnderBraces"));
   underBraces->setChecked(initial.value("sills_under_braces", false));
@@ -611,7 +690,13 @@ void MainWindow::showTimberFrameDialog() {
       columns->setCellWidget(row, c, spin);
     }
   };
-  for (const auto& point : initial.value("columns", json::array())) addColumn(point);
+  // Lane gridframe: the columns given for one storey only ({at, storey}: the AI's input) are not in this table; they
+  // are kept as they are when the frame is made again from here.
+  json storeyColumns = json::array();
+  for (const auto& point : initial.value("columns", json::array())) {
+    if (point.is_object()) storeyColumns.push_back(point);
+    else addColumn(point);
+  }
   form->addRow(tr("足す柱（通り芯番号の交点）"), columns);
   auto* columnButtons = new QWidget(settings);
   auto* columnRow = new QHBoxLayout(columnButtons);
@@ -680,6 +765,9 @@ void MainWindow::showTimberFrameDialog() {
   }
   const auto selectedPost=floorPost->currentData().toString().toStdString();
   if(selectedPost!=initialPost || initial.value("sections",json::object()).contains("floor_post")) inputs["sections"]["floor_post"]=selectedPost;
+  // Lane gridframe: written only when chosen away from what it was (an older frame's inputs stay as they were).
+  const auto selectedSheathing=sheathing->currentData().toString().toStdString();
+  if(selectedSheathing!=initialSheathing || initial.value("sections",json::object()).contains("floor_sheathing")) inputs["sections"]["floor_sheathing"]=selectedSheathing;
   if (!replacing->isChecked()) {
     inputs["storey_height"] = height->value();
     inputs["eave_height"] = eave->value();
@@ -728,6 +816,35 @@ void MainWindow::showTimberFrameDialog() {
     inputs["interior_sills"].push_back({{"from", {v[0], v[1]}}, {"to", {v[2], v[3]}}});
   }
   inputs["sills_under_braces"] = underBraces->isChecked();
+  // Lane gridframe: the braces as the table has them (not written when there were none and none is given).
+  if (hadBraces || braceTable->rowCount() > 0) {
+    inputs["braces"] = json::array();
+    for (int r = 0; r < braceTable->rowCount(); ++r) {
+      int v[5];
+      for (int c = 0; c < 5; ++c) v[c] = qobject_cast<QSpinBox*>(braceTable->cellWidget(r, c))->value();
+      inputs["braces"].push_back({{"storey", v[0]}, {"from", {v[1], v[2]}}, {"to", {v[3], v[4]}}});
+    }
+  }
+  {
+    const auto* g = useGrid->isChecked() ? modeler_.gridSpec(grid) : nullptr;
+    json axes = {{"x", json::array()}, {"y", json::array()}};
+    QStringList unknown;
+    for (const QString& part : secondary->text().split(QRegularExpression(QStringLiteral("[,、\\s]+")), Qt::SkipEmptyParts)) {
+      const std::string name = part.trimmed().toStdString();
+      bool found = false;
+      if (g) {
+        for (const auto& a : g->x) if (a.name == name) { axes["x"].push_back(name); found = true; }
+        for (const auto& a : g->y) if (a.name == name) { axes["y"].push_back(name); found = true; }
+      }
+      if (!found) unknown << part.trimmed();
+    }
+    if (!unknown.isEmpty()) {
+      reportError(tr("「柱を自動で立てない通り芯」の %1 は、この通り芯にありません（通り芯の名前をカンマで区切って入れます）。").arg(unknown.join(QStringLiteral("・"))));
+      return;
+    }
+    if (!axes["x"].empty() || !axes["y"].empty()) inputs["secondary_axes"] = axes;
+    else if (initial.contains("secondary_axes")) inputs["secondary_axes"] = nullptr;
+  }
   inputs["stock_length"] = stock->currentData().toInt();          // docs/366
   inputs["sill_joint_offset_mm"] = jointOffset->value();
   inputs["beam_joint_offset_mm"] = beamOffset->value();  // lane struct3
@@ -742,6 +859,7 @@ void MainWindow::showTimberFrameDialog() {
   for (int r = 0; r < columns->rowCount(); ++r)
     inputs["columns"].push_back({qobject_cast<QSpinBox*>(columns->cellWidget(r, 0))->value(),
                                  qobject_cast<QSpinBox*>(columns->cellWidget(r, 1))->value()});
+  for (const auto& kept : storeyColumns) inputs["columns"].push_back(kept);  // lane gridframe
   // Lane owner-small (A1-16): perimeter is the default and is not written (an older frame's inputs stay as they were;
   // on regeneration a given value is taken back to it).
   {
