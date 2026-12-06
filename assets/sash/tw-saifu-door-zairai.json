@@ -8,7 +8,7 @@
 "mounting": "ねじ付",
 "from": {
 "library": "wood-sash-library",
-"commit": "12f8fc2",
+"commit": "32a326c",
 "export": "export/sketchbrep/tw-saifu-door-zairai.json",
 "catalog": "catalog/lixil/tw-saifu-door-zairai.json"
 },
@@ -4436,24 +4436,29 @@
 },
 "products": [
 {
-"id": "lixil-tw-saifu-door-zairai-standard-05718",
-"label": "TW 採風勝手口ドア 採風勝手口ドア 05718",
-"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 05718",
+"id": "lixil-tw-saifu-door-zairai-standard-06018",
+"label": "TW 採風勝手口ドア 採風勝手口ドア 06018",
+"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 06018",
 "use": "採風勝手口ドア",
-"nominal": "05718",
+"nominal": "06018",
 "panels": 2,
 "W": 640,
 "H": 1830,
-"w": 570,
+"w": 600,
 "h": 1800,
 "fitting": {
 "type": "swing_single",
 "swing": "out"
 },
-"product_no": "TW 05718",
+"product_no": "TW 06018",
 "schedule_kind": "扉",
 "spec": "TW",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL TW・TW防火戸・TW WOOD 業務用資料集（完成品価格表）IS8600（2026年09月） p.168 採風勝手口ドアFS の品番の（L/R）（姿図は格子だけ）。L/R の見方は同じ資料集の p.165・p.178 の左吊(L)・右吊(R) の図。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.026,
 "ratio": 1.0,
@@ -4463,24 +4468,29 @@
 }
 },
 {
-"id": "lixil-tw-saifu-door-zairai-standard-05720",
-"label": "TW 採風勝手口ドア 採風勝手口ドア 05720",
-"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 05720",
+"id": "lixil-tw-saifu-door-zairai-standard-06020",
+"label": "TW 採風勝手口ドア 採風勝手口ドア 06020",
+"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 06020",
 "use": "採風勝手口ドア",
-"nominal": "05720",
+"nominal": "06020",
 "panels": 2,
 "W": 640,
 "H": 2030,
-"w": 570,
+"w": 600,
 "h": 2000,
 "fitting": {
 "type": "swing_single",
 "swing": "out"
 },
-"product_no": "TW 05720",
+"product_no": "TW 06020",
 "schedule_kind": "扉",
 "spec": "TW",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL TW・TW防火戸・TW WOOD 業務用資料集（完成品価格表）IS8600（2026年09月） p.168 採風勝手口ドアFS の品番の（L/R）（姿図は格子だけ）。L/R の見方は同じ資料集の p.165・p.178 の左吊(L)・右吊(R) の図。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.14,
 "ratio": 1.0,
@@ -4490,24 +4500,29 @@
 }
 },
 {
-"id": "lixil-tw-saifu-door-zairai-standard-05722",
-"label": "TW 採風勝手口ドア 採風勝手口ドア 05722",
-"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 05722",
+"id": "lixil-tw-saifu-door-zairai-standard-06022",
+"label": "TW 採風勝手口ドア 採風勝手口ドア 06022",
+"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 06022",
 "use": "採風勝手口ドア",
-"nominal": "05722",
+"nominal": "06022",
 "panels": 2,
 "W": 640,
 "H": 2230,
-"w": 570,
+"w": 600,
 "h": 2200,
 "fitting": {
 "type": "swing_single",
 "swing": "out"
 },
-"product_no": "TW 05722",
+"product_no": "TW 06022",
 "schedule_kind": "扉",
 "spec": "TW",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL TW・TW防火戸・TW WOOD 業務用資料集（完成品価格表）IS8600（2026年09月） p.168 採風勝手口ドアFS の品番の（L/R）（姿図は格子だけ）。L/R の見方は同じ資料集の p.165・p.178 の左吊(L)・右吊(R) の図。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.254,
 "ratio": 1.0,
@@ -4517,24 +4532,29 @@
 }
 },
 {
-"id": "lixil-tw-saifu-door-zairai-standard-06618",
-"label": "TW 採風勝手口ドア 採風勝手口ドア 06618",
-"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 06618",
+"id": "lixil-tw-saifu-door-zairai-standard-06918",
+"label": "TW 採風勝手口ドア 採風勝手口ドア 06918",
+"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 06918",
 "use": "採風勝手口ドア",
-"nominal": "06618",
+"nominal": "06918",
 "panels": 2,
 "W": 730,
 "H": 1830,
-"w": 660,
+"w": 690,
 "h": 1800,
 "fitting": {
 "type": "swing_single",
 "swing": "out"
 },
-"product_no": "TW 06618",
+"product_no": "TW 06918",
 "schedule_kind": "扉",
 "spec": "TW",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL TW・TW防火戸・TW WOOD 業務用資料集（完成品価格表）IS8600（2026年09月） p.168 採風勝手口ドアFS の品番の（L/R）（姿図は格子だけ）。L/R の見方は同じ資料集の p.165・p.178 の左吊(L)・右吊(R) の図。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.188,
 "ratio": 1.0,
@@ -4544,24 +4564,29 @@
 }
 },
 {
-"id": "lixil-tw-saifu-door-zairai-standard-06620",
-"label": "TW 採風勝手口ドア 採風勝手口ドア 06620",
-"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 06620",
+"id": "lixil-tw-saifu-door-zairai-standard-06920",
+"label": "TW 採風勝手口ドア 採風勝手口ドア 06920",
+"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 06920",
 "use": "採風勝手口ドア",
-"nominal": "06620",
+"nominal": "06920",
 "panels": 2,
 "W": 730,
 "H": 2030,
-"w": 660,
+"w": 690,
 "h": 2000,
 "fitting": {
 "type": "swing_single",
 "swing": "out"
 },
-"product_no": "TW 06620",
+"product_no": "TW 06920",
 "schedule_kind": "扉",
 "spec": "TW",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL TW・TW防火戸・TW WOOD 業務用資料集（完成品価格表）IS8600（2026年09月） p.168 採風勝手口ドアFS の品番の（L/R）（姿図は格子だけ）。L/R の見方は同じ資料集の p.165・p.178 の左吊(L)・右吊(R) の図。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.32,
 "ratio": 1.0,
@@ -4571,24 +4596,29 @@
 }
 },
 {
-"id": "lixil-tw-saifu-door-zairai-standard-06622",
-"label": "TW 採風勝手口ドア 採風勝手口ドア 06622",
-"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 06622",
+"id": "lixil-tw-saifu-door-zairai-standard-06922",
+"label": "TW 採風勝手口ドア 採風勝手口ドア 06922",
+"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 06922",
 "use": "採風勝手口ドア",
-"nominal": "06622",
+"nominal": "06922",
 "panels": 2,
 "W": 730,
 "H": 2230,
-"w": 660,
+"w": 690,
 "h": 2200,
 "fitting": {
 "type": "swing_single",
 "swing": "out"
 },
-"product_no": "TW 06622",
+"product_no": "TW 06922",
 "schedule_kind": "扉",
 "spec": "TW",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL TW・TW防火戸・TW WOOD 業務用資料集（完成品価格表）IS8600（2026年09月） p.168 採風勝手口ドアFS の品番の（L/R）（姿図は格子だけ）。L/R の見方は同じ資料集の p.165・p.178 の左吊(L)・右吊(R) の図。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.452,
 "ratio": 1.0,
@@ -4598,24 +4628,29 @@
 }
 },
 {
-"id": "lixil-tw-saifu-door-zairai-standard-07118",
-"label": "TW 採風勝手口ドア 採風勝手口ドア 07118",
-"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 07118",
+"id": "lixil-tw-saifu-door-zairai-standard-07418",
+"label": "TW 採風勝手口ドア 採風勝手口ドア 07418",
+"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 07418",
 "use": "採風勝手口ドア",
-"nominal": "07118",
+"nominal": "07418",
 "panels": 2,
 "W": 780,
 "H": 1830,
-"w": 710,
+"w": 740,
 "h": 1800,
 "fitting": {
 "type": "swing_single",
 "swing": "out"
 },
-"product_no": "TW 07118",
+"product_no": "TW 07418",
 "schedule_kind": "扉",
 "spec": "TW",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL TW・TW防火戸・TW WOOD 業務用資料集（完成品価格表）IS8600（2026年09月） p.168 採風勝手口ドアFS の品番の（L/R）（姿図は格子だけ）。L/R の見方は同じ資料集の p.165・p.178 の左吊(L)・右吊(R) の図。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.278,
 "ratio": 1.0,
@@ -4625,24 +4660,29 @@
 }
 },
 {
-"id": "lixil-tw-saifu-door-zairai-standard-07120",
-"label": "TW 採風勝手口ドア 採風勝手口ドア 07120",
-"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 07120",
+"id": "lixil-tw-saifu-door-zairai-standard-07420",
+"label": "TW 採風勝手口ドア 採風勝手口ドア 07420",
+"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 07420",
 "use": "採風勝手口ドア",
-"nominal": "07120",
+"nominal": "07420",
 "panels": 2,
 "W": 780,
 "H": 2030,
-"w": 710,
+"w": 740,
 "h": 2000,
 "fitting": {
 "type": "swing_single",
 "swing": "out"
 },
-"product_no": "TW 07120",
+"product_no": "TW 07420",
 "schedule_kind": "扉",
 "spec": "TW",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL TW・TW防火戸・TW WOOD 業務用資料集（完成品価格表）IS8600（2026年09月） p.168 採風勝手口ドアFS の品番の（L/R）（姿図は格子だけ）。L/R の見方は同じ資料集の p.165・p.178 の左吊(L)・右吊(R) の図。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.42,
 "ratio": 1.0,
@@ -4652,24 +4692,29 @@
 }
 },
 {
-"id": "lixil-tw-saifu-door-zairai-standard-07122",
-"label": "TW 採風勝手口ドア 採風勝手口ドア 07122",
-"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 07122",
+"id": "lixil-tw-saifu-door-zairai-standard-07422",
+"label": "TW 採風勝手口ドア 採風勝手口ドア 07422",
+"product": "LIXIL TW 採風勝手口ドア（在来・ねじ付）採風勝手口ドア 07422",
 "use": "採風勝手口ドア",
-"nominal": "07122",
+"nominal": "07422",
 "panels": 2,
 "W": 780,
 "H": 2230,
-"w": 710,
+"w": 740,
 "h": 2200,
 "fitting": {
 "type": "swing_single",
 "swing": "out"
 },
-"product_no": "TW 07122",
+"product_no": "TW 07422",
 "schedule_kind": "扉",
 "spec": "TW",
 "shown": true,
+"hands": [
+"L",
+"R"
+],
+"hand_source": "LIXIL の右吊元（R）・左吊元（L）は外観（室外側）から見た吊元の左右。外開きなので開く側から見た左右と同じ（L→吊元が左、R→吊元が右）。LIXIL TW・TW防火戸・TW WOOD 業務用資料集（完成品価格表）IS8600（2026年09月） p.168 採風勝手口ドアFS の品番の（L/R）（姿図は格子だけ）。L/R の見方は同じ資料集の p.165・p.178 の左吊(L)・右吊(R) の図。LIXIL 取付け説明書 MAM-739A（リシェント勝手口ドア断熱仕様、2023.3.31発行）p.8「※図は外観右吊元の場合です。」",
 "ventilation": {
 "m2": 1.562,
 "ratio": 1.0,

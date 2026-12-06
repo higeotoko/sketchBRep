@@ -12,6 +12,7 @@ add_library(sbr_ui STATIC
   StatusBarStyle.cpp StatusBarStyle.h  # C9-1 (docs/lanes/ux4.md)
   WorkGridUi.cpp WorkGridUi.h  # C9-1 (docs/lanes/ux4.md)
   WorkAxisTool.cpp WorkAxisTool.h  # C9-1 (docs/lanes/ux4.md)
+  FenceTool.cpp FenceTool.h  # lane smallfix6
   TimberFrameDialog.cpp
   StructureInputsDialog.cpp
   TableColumns.cpp TableColumns.h  # docs/lanes/uifix.md

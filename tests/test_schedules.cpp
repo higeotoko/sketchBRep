@@ -1318,7 +1318,9 @@ TEST_F(Schedules, ABalconyOnAWallAndTheAreas) {
   EXPECT_FALSE(modeler.document().find(id));
   id = made["id"];
   table = sbr::doc::areaTable(modeler.document());
-  EXPECT_NEAR(table.buildingArea / 1e6, 48.0 + 2.73 * 0.5, 1e-6);
+  // Lane smallfix6: inside the lines 1 m back from its ends - the front and both sides (令2条1項2号「その端から」,
+  // 神奈川 図2-8): 2730 - 2 x 1000 wide.
+  EXPECT_NEAR(table.buildingArea / 1e6, 48.0 + 0.73 * 0.5, 1e-6);
   // docs/175: by the notice (住指発第 115 号 1 (4)(5)): 3000 out (2900 beyond the wall's face plus
   // its 100 half) - open to the sky: only beyond 2 m from the wall's centre line counts (1100).
   id = ok("change_balcony", {{"id", id}, {"depth", 3000}})["id"];
@@ -1402,7 +1404,7 @@ TEST_F(Schedules, ABalconyOnAWallAndTheAreas) {
   EXPECT_NEAR(bounds(id).CornerMin().Z(), 0, 1e-4);  // the posts stand on 1FL
   EXPECT_NEAR(solidVolume(id), 2730.0 * 910 * 150 + (2730.0 * 100 + 2 * 100.0 * 810) * 1000 + 2 * 105.0 * 105 * 2850, 10.0);  // the rail 1000 high since above
   table = sbr::doc::areaTable(modeler.document());
-  EXPECT_NEAR(table.buildingArea / 1e6, 48.0 + 2.73 * (0.91 - 0.0525), 1e-6);  // face (y -100) to the posts' centre
+  EXPECT_NEAR(table.buildingArea / 1e6, 48.0 + (2.73 - 0.105) * (0.91 - 0.0525), 1e-6);  // within the posts' centre lines (lane smallfix6: the sides too)
   said = false;
   for (const auto& n : table.legalNotes) said |= n.find("柱で支えたバルコニー 1 個") != std::string::npos;
   EXPECT_TRUE(said);
@@ -1462,7 +1464,7 @@ TEST_F(Schedules, ABalconyGoesRoundACorner) {
   // 1500 out: both legs count, 500 beyond the faces.
   id = ok("change_balcony", {{"id", id}, {"depth", 1500}})["id"];
   table = sbr::doc::areaTable(modeler.document());
-  EXPECT_NEAR(table.buildingArea / 1e6, 48.0 + (5965.0 * 500 + 500.0 * 1820) / 1e6, 1e-6);
+  EXPECT_NEAR(table.buildingArea / 1e6, 48.0 + (4965.0 * 500 + 500.0 * 820) / 1e6, 1e-6);  // lane smallfix6: 1 m back from both ends too
   id = ok("change_balcony", {{"id", id}, {"depth", 910}})["id"];
   // It goes with both walls: the east wall 300 east, the south wall 300 south.
   auto before = modeler.history().undoCount();
@@ -1480,7 +1482,7 @@ TEST_F(Schedules, ABalconyGoesRoundACorner) {
   EXPECT_NEAR(solidVolume(id), floorArea * 150 + 3 * 105.0 * 105 * 2850, 10.0);
   EXPECT_NEAR(bounds(id).CornerMin().Z(), 0, 1e-4);
   table = sbr::doc::areaTable(modeler.document());
-  EXPECT_NEAR(table.buildingArea / 1e6, 48.0 + (6322.5 * 857.5 + 857.5 * 1820) / 1e6, 1e-6);  // to the posts' centre line
+  EXPECT_NEAR(table.buildingArea / 1e6, 48.0 + (6270.0 * 857.5 + 857.5 * 1767.5) / 1e6, 1e-6);  // within the posts' centre lines (the ends too)
   // Straight again.
   id = ok("change_balcony", {{"id", id}, {"wrap", ""}, {"posts", 0}})["id"];
   EXPECT_NEAR(bounds(id).CornerMax().X(), 4000 + 1365, 1e-4);

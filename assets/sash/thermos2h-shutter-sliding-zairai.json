@@ -8,7 +8,7 @@
 "mounting": "半外付（ねじ付アングル）",
 "from": {
 "library": "wood-sash-library",
-"commit": "12f8fc2",
+"commit": "32a326c",
 "export": "export/sketchbrep/thermos2h-shutter-sliding-zairai.json",
 "catalog": "catalog/lixil/thermos2h-shutter-sliding-zairai.json"
 },

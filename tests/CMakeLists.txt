@@ -44,6 +44,7 @@ add_executable(sbr_core_tests
   test_sillwall.cpp
   test_earth_floor.cpp  # docs/lanes/doma.md
   test_porch.cpp  # docs/lanes/porch.md
+  test_smallfix6.cpp  # docs/lanes/smallfix6.md
   test_rebarloft.cpp  # docs/lanes/rebarloft.md
   test_roofdraw.cpp
   test_beamcheck.cpp

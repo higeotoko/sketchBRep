@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -16,6 +17,7 @@
 #include <gp_Pln.hxx>
 
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/OpeningFrame.h"  // docs/lanes/smallfix6.md
 #include "sbr/geom/Profile.h"
 #include "sbr/snap/Inference.h"
 
@@ -574,6 +576,9 @@ class OpeningTool : public Tool {
     QString snap;  // what it snapped to, if anything
     double fromStart = 0.0, toEnd = 0.0;  // clear distance to the face's ends
     bool overlaps = false;                // with an opening already there
+    // Lane smallfix6: the frame's columns / braces running through it here (told, not refused), and the text.
+    std::vector<doc::ObjectId> frameHits;
+    QString frameNote;
   };
   std::optional<Target> targetAt(const ToolEvent& e);
   std::optional<FacePick> planFaceAt(const ToolEvent& e);
@@ -583,6 +588,17 @@ class OpeningTool : public Tool {
   Settings settings_;
   std::optional<Target> hover_;
   std::optional<Target> last_;  // as clicked (the host before the cut)
+  // Lane smallfix6: the frame's members in the hovered wall at the opening's height, read once per wall / face / height
+  // / model state (OpeningFrame.h).
+  struct FrameProbe {
+    doc::ObjectId host;
+    gp_Dir normal;
+    double bottom = 0, top = 0;
+    long long revision = -1;
+    std::shared_ptr<doc::OpeningFrameProbe> probe;
+  };
+  std::optional<FrameProbe> frame_;
+  const doc::OpeningFrameProbe& frameProbe(const doc::ObjectId& host, const gp_Dir& normal, double bottom, double top);
 };
 
 // Clicks control-through points of a NURBS curve; Enter/double-click

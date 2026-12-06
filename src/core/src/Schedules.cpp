@@ -14,6 +14,7 @@
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
+#include "sbr/doc/BalconyArea.h"  // docs/lanes/smallfix6.md
 #include <BRepClass3d_SolidClassifier.hxx>
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
@@ -1448,7 +1449,7 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
   for (PermitCheck& c : porchRoofChecks(document)) out.push_back(std::move(c));  // docs/lanes/porch.md
   const AreaTable areas = areaTable(document);
   if (areas.buildingKnown) {
-    std::string details = "建築面積 " + m2(areas.buildingArea) + "（壁芯の各階の平面と、1 m 以上出た軒・庇・バルコニーの先から 1 m を除いた部分を重ねた物）";
+    std::string details = "建築面積 " + m2(areas.buildingArea) + "（壁芯の各階の平面と、1 m 以上出た軒・庇・バルコニーの端から 1 m を除いた部分を重ねた物）";
     for (std::size_t i = 0; i < std::min<std::size_t>(areas.legalNotes.size(), 4); ++i) details += "\n" + areas.legalNotes[i];
     out.push_back({"建築面積", "参考値", details, {}});
   } else {
@@ -6027,44 +6028,22 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
       }
     canopies += any;
   }
-  // Balconies (はね出し縁の類, docs/163) standing out 1 m or more from the wall's line: back 1 m from their ends.
+  // Balconies (はね出し縁の類, docs/163) standing out 1 m or more from the wall's line. Lane smallfix6: back 1 m from every
+  // end (the front and both sides, 令2条1項2号「その端から」, 神奈川県取扱基準 図2-8) as canopies and porches, not the front
+  // alone (docs/168); on posts, to their centre lines (図2-9). BalconyArea.h.
   for (const Object& o : document.objects()) {
     if (attribute(o, "kind") != "balcony") continue;
-    const nlohmann::json b = nlohmann::json::parse(attribute(o, "balcony"), nullptr, false);
-    if (!b.is_object() || !b.contains("face") || !b.contains("out")) continue;
-    // docs/168: the part counted, as worked out when it was made (round a corner too).
-    if (b.contains("counted") && b.at("counted").is_array()) {
-      if (b.at("counted").size() < 3) continue;
-      std::vector<gp_Pnt> part;
-      for (const auto& q : b.at("counted")) part.emplace_back(q.at(0).get<double>(), q.at(1).get<double>(), 0.0);
+    const auto c = balconyCounted(document, o, inBuilding);
+    if (!c) continue;
+    bool any = false;
+    for (const auto& part : c->parts)
       if (const auto s = slice(part)) {
         plan.push_back(*s);
-        ++balconiesInBuilding;
-        if (b.value("posts", 0) > 0) ++balconiesOnPosts;
+        any = true;
       }
-      continue;
-    }
-    const double depth = b.value("depth", 0.0);
-    // docs/167: on posts, up to their centre line (柱の中心線); else as はね出し縁, back 1 m from its end.
-    const bool onPosts = b.value("posts", 0) > 0;
-    if (!onPosts && depth + b.value("behind", 0.0) < 1000.0) continue;
-    const double upTo = onPosts ? depth - b.value("post_size", 105.0) / 2 : depth - 1000.0;
-    if (upTo <= 0.0) continue;  // within the wall: already counted
-    if (onPosts) ++balconiesOnPosts;
-    const gp_Trsf world = document.worldTransform(o);
-    const gp_Pnt face = gp_Pnt(b.at("face")[0].get<double>(), b.at("face")[1].get<double>(), 0);
-    gp_Vec n(b.at("out")[0].get<double>(), b.at("out")[1].get<double>(), 0);
-    if (n.Magnitude() < 1e-9) continue;
-    n.Normalize();
-    const gp_Vec along = gp_Vec(0, 0, 1).Crossed(n);
-    const double half = b.value("width", 0.0) / 2;
-    (void)world;  // kept where it was made: a balcony moved by hand is read where its sizes say
-    const std::vector<gp_Pnt> part = {face.Translated(along * -half), face.Translated(along * half), face.Translated(along * half + n * upTo),
-                                      face.Translated(along * -half + n * upTo)};
-    if (const auto s = slice(part)) {
-      plan.push_back(*s);
-      ++balconiesInBuilding;
-    }
+    if (!any) continue;
+    ++balconiesInBuilding;
+    if (c->onPosts) ++balconiesOnPosts;
   }
   for (const PorchCount& c : porches)  // lane porch
     for (const auto& part : c.building)
@@ -6234,7 +6213,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
       out.legalNotes.push_back("建築面積：地階の " + names + " は、上の端（次のレベル）が地盤面から 1 m を超えるので入れた。");
     }
   }
-  if (balconiesInBuilding > balconiesOnPosts) out.legalNotes.push_back("建築面積：壁の中心線から 1 m 以上出たバルコニーは、その先から 1 m 下がった線まで入れた（はね出し縁の類として）。");
+  if (balconiesInBuilding > balconiesOnPosts) out.legalNotes.push_back("建築面積：壁の中心線から 1 m 以上出たバルコニーは、その端（先と両側）から 1 m 下がった線の内側を入れた（はね出し縁の類として。令 2 条 1 項 2 号「その端から」、神奈川県 建築基準法取扱基準 図2-8。建物に付く側は端としない）。");
   if (balconiesOnPosts > 0)
     out.legalNotes.push_back("建築面積：柱で支えたバルコニー " + std::to_string(balconiesOnPosts) + " 個は、柱の中心線まで全部入れた（令 2 条 1 項 2 号「外壁又はこれに代わる柱の中心線」。特定行政庁の取扱いを確かめてください）。");
   if (out.balconies > 0) {

@@ -64,15 +64,21 @@ std::optional<json> parsePoints(const QString& text) {
 }
 }  // namespace
 
-void MainWindow::showSiteFenceDialog() {
+void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<double, double>>>& drawn) {
   const auto& doc = modeler_.document();
   const json given = json::parse(doc.settings().siteFences, nullptr, false);
   auto rows = std::make_shared<std::vector<json>>();
   for (const auto& f : given.value("fences", json::array())) rows->push_back(f);
 
-  // The selected lines' points (world X, Y), one list per selected object, in the order of its edges.
+  // The selected lines' points (world X, Y), one list per selected object, in the order of its edges. Lane smallfix6:
+  // or the line just drawn with the 塀 tool (FenceTool.h), in place of the selection.
   std::vector<json> picked;
-  for (const auto& id : selection_) {
+  for (const auto& line : drawn) {
+    json points = json::array();
+    for (const auto& [x, y] : line) points.push_back({std::round(x), std::round(y)});
+    if (points.size() >= 2) picked.push_back(points);
+  }
+  for (const auto& id : drawn.empty() ? selection_ : decltype(selection_){}) {
     const auto* object = doc.find(id);
     if (!object || object->shape.IsNull()) continue;
     json points = json::array();
@@ -116,7 +122,7 @@ void MainWindow::showSiteFenceDialog() {
   dialog.setObjectName(QStringLiteral("siteFenceDialog"));
   dialog.setWindowTitle(tr("塀"));
   auto* layout = new QVBoxLayout(&dialog);
-  layout->addWidget(new QLabel(tr("敷地に線を描いて選び「選んだ線から足す」で塀にします。一覧で塀を選び、下で構造・高さなどを選びます。\n"
+  layout->addWidget(new QLabel(tr("「塀」の道具で敷地をクリックして描くか、線を描いて選び「選んだ線から足す」で塀にします。一覧で塀を選び、下で構造・高さなどを選びます。\n"
                                   "高さは塀の足元の低い側の地盤から（擁壁の上は擁壁の天端から）測ります。照合は令第62条の8・令第61条の値との照らし合わせで、構造の合格ではありません。")));
   auto* list = new QTableWidget(0, 4);
   list->setObjectName(QStringLiteral("siteFenceList"));
@@ -387,7 +393,7 @@ void MainWindow::showSiteFenceDialog() {
       for (const auto& r : *rows) known = known || r.value("points", json()) == line;
       if (!known) rows->push_back(newFence(line));
     }
-    if (picked.empty()) message->setText(tr("先に敷地に線を描いて選んでから開きます（今は線が選ばれていません）。"));
+    if (picked.empty()) message->setText(tr("先に敷地に線を描いて選んでから開きます（今は線が選ばれていません）。「塀」の道具なら敷地をクリックして直接描けます。"));
     fillList(first < static_cast<int>(rows->size()) ? first : list->currentRow());
     load(list->currentRow());
   });
@@ -420,7 +426,9 @@ void MainWindow::showSiteFenceDialog() {
 
   fillList(fromSelection > 0 ? static_cast<int>(rows->size()) - fromSelection : (rows->empty() ? -1 : 0));
   load(list->currentRow());
-  if (fromSelection > 0) message->setText(tr("選んだ線 %1 本を新設の塀にしました。構造・高さを選んでください。").arg(fromSelection));
+  if (fromSelection > 0)
+    message->setText(drawn.empty() ? tr("選んだ線 %1 本を新設の塀にしました。構造・高さを選んでください。").arg(fromSelection)
+                                   : tr("描いた線を新設の塀にしました。構造・高さを選んでください。"));
   dialog.resize(900, 760);
   if (dialog.exec() == QDialog::Accepted) setStatus(tr("塀を入れました（Ctrl+Z で戻せます）"));
 }

@@ -1,0 +1,65 @@
+#pragma once
+// Lane smallfix6 (docs/lanes/smallfix6.md, docs/434 の気づいた事): before an opening is placed in a wall, whether the
+// frame's columns (柱・通し柱) or braces (筋かい) made by generate_frame run through it there, and the clear bays
+// (between them, with no brace) it would fit in - told on the screen while the opening tool hovers (and snapped to),
+// and in place_openings' answer (members_in_opening, clear_bay). Nothing is moved or refused: as the frame's
+// opening_alignment (ConstructionFrame.cpp), which tells after the frame is made how far to move an opening to sit
+// between two grid-line columns, it is said only.
+//
+// Read from the members as they stand (their solids), not the grid: a brace runs through an opening where its solid
+// does within the opening's height, so a window under a brace's low end is clear.
+
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+#include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
+#include "sbr/doc/Document.h"
+
+namespace sbr::doc {
+
+struct OpeningFrameMember {
+  ObjectId id;
+  std::string kind;  // column, through_column, brace
+  std::string key;   // the frame's key (frame_key), e.g. column/3/2/1
+  double from = 0.0, to = 0.0;  // along the face (u), within the opening's height
+};
+
+struct OpeningFrameCheck {
+  bool frame = false;                        // any column or brace in this wall at that height
+  std::vector<OpeningFrameMember> inOpening;  // running through the opening
+  // The clear bays along the face (u from - to) as wide as the opening or wider, nearest first.
+  std::vector<std::pair<double, double>> bays;
+  std::optional<double> shift;               // the least move of the centre into a clear bay (0: already in one)
+  std::string text;                          // what to tell (empty when nothing runs through it)
+};
+
+class OpeningFrameProbe {
+ public:
+  // The wall's face facing `normal` (horizontal) and the opening's height from `bottom` to `top` (world Z).
+  OpeningFrameProbe(const Document& document, const ObjectId& wall, const gp_Dir& normal, double bottom, double top);
+  // u of a point along the face (left to right seen from outside: Z x normal).
+  double along(const gp_Pnt& p) const;
+  // An opening `width` wide centred at u = `centre`. `taken`: other openings along u (a bay over one is not clear).
+  OpeningFrameCheck check(double centre, double width, const std::vector<std::pair<double, double>>& taken = {}) const;
+  bool anyMembers() const { return !members_.empty(); }
+  const std::vector<OpeningFrameMember>& members() const { return members_; }
+  double faceFrom() const { return u0_; }
+  double faceTo() const { return u1_; }
+  // The direction along the face named for the text ("X 方向に", "Y 方向に", or "壁に沿って").
+  std::string directionName() const;
+  // +1 / -1: u runs along +world axis / against it (for the text's sign).
+  double axisSign() const;
+
+ private:
+  gp_Dir normal_, u_;
+  double u0_ = 0.0, u1_ = 0.0;
+  std::vector<OpeningFrameMember> members_;
+};
+
+// For place_openings' answer: a JSON array (text), one row per opening of `host` from index `first` (1-based) on -
+// members_in_opening, clear_bay (shift_mm etc.), text - where the frame has something to say; "[]" otherwise.
+std::string openingFrameNotes(const Document& document, const ObjectId& host, std::size_t first);
+
+}  // namespace sbr::doc

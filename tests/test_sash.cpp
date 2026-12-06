@@ -297,7 +297,7 @@ TEST_F(Sash, BackDoorsOpenOutwardsWithTheirHand) {
       EXPECT_EQ(fit.value("swing", std::string()), "out") << p.id;
     }
   EXPECT_GT(doors, 100);
-  // The hand: checked for the 勝手口ドア and 採風勝手口ドア (with the source), not for the テラスドア.
+  // The hand: checked for the 勝手口ドア and 採風勝手口ドア (with the source); lane smallfix6: the テラスドア too (IS9000 p.275).
   const sbr::doc::SashFamily* f = nullptr;
   for (const char* id : {kBack, kSaifu, kFireSaifu}) {
     const auto* p = sbr::doc::sashProduct(id, &f);
@@ -307,7 +307,8 @@ TEST_F(Sash, BackDoorsOpenOutwardsWithTheirHand) {
   }
   const auto* terrace = sbr::doc::sashProduct(kTerrace, &f);
   ASSERT_TRUE(terrace);
-  EXPECT_FALSE(sbr::doc::sashHandConfirmed(*f, *terrace));
+  EXPECT_TRUE(sbr::doc::sashHandConfirmed(*f, *terrace));
+  EXPECT_NE(terrace->handSource.find("p.275"), std::string::npos);
   // 採風勝手口ドアFS: 069 [066] is 690 wide (内法基準寸法), the frame 730.
   const auto* saifu = sbr::doc::sashProduct(kSaifu, &f);
   ASSERT_TRUE(saifu);
