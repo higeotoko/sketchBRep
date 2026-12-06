@@ -565,6 +565,13 @@ def build(path: str) -> list[dict]:
         call("make_porch", {"at": [W1, 5460], "width": 1820, "depth": 910, "canopy": {"depth": 1000, "extra": 510},
                             "finish": "300角タイル（架空）"}, save="porch"),
         call("porches", stop=False),
+        # docs/lanes/baywindow.md（docs/428 §4 の 5）：和室の南の窓（1650×1100、窓台 900、LIXIL の引違い 16511）を出窓にする。
+        # 箱の出窓、外壁面からの出 400（50 cm 未満）、台の上面 FL+900（30 cm 以上）、前面は開口と同じ引違い（見付けの 1/2 以上）、
+        # 屋根は下屋。住指発第115号 1(10) イ・ロ・ハと神奈川県取扱基準 1-2-10 を満たすので、床面積・建築面積に入らない
+        # （段階 3・6 の行と求積図の注に、満たした値が出る）。室の天井高は和室の仕上げから。出・壁の厚さなどの寸法は架空。
+        # 画面では、壁を選び、窓の開口の行の「この窓を出窓にする...」。
+        call("make_bay_window", {"at": [8190, 0], "z": FL1 + 900 + 550, "shape": "box", "depth": 400}, save="bay"),
+        call("bay_windows", stop=False),
         call("select", {"ids": []}, stop=False),
         call("pin_to_grid", stop=False),
         call("save", {"path": path}),

@@ -14,6 +14,7 @@
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
+#include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include <BRepClass3d_SolidClassifier.hxx>
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
@@ -747,7 +748,9 @@ std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& docu
   if (geometry) roads = document.siteRoadEdges(*geometry);
   std::vector<PartShape> parts;
   for (const Object& o : document.objects()) {
-    if (o.shape.IsNull() || !buildingPart(o) || !document.isVisible(o.id)) continue;
+    // Lane baywindow: a bay window (出窓) is a part of the building over its opening too (令20条2項1号: 開口部の直上に
+    // ある建築物の各部分); it is no wall, so the opening behind it still faces outside.
+    if (o.shape.IsNull() || !(buildingPart(o) || attribute(o, "kind") == "baywindow") || !document.isVisible(o.id)) continue;
     PartShape p{&o, document.worldShape(o), document.worldBounds(o)};
     if (!p.box.IsVoid()) parts.push_back(std::move(p));
   }
@@ -1347,6 +1350,7 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
   for (PermitCheck& c : fixturePlanChecks(document)) out.push_back(std::move(c));  // docs/lanes/fixtures.md
   for (PermitCheck& c : atticPlanChecks(document)) out.push_back(std::move(c));  // docs/lanes/rebarloft.md
   for (PermitCheck& c : porchFloorChecks(document)) out.push_back(std::move(c));  // docs/lanes/porch.md
+  for (PermitCheck& c : bayWindowFloorChecks(document)) out.push_back(std::move(c));  // docs/lanes/baywindow.md
   return out;
 }
 
@@ -1446,6 +1450,7 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
   }
 
   for (PermitCheck& c : porchRoofChecks(document)) out.push_back(std::move(c));  // docs/lanes/porch.md
+  for (PermitCheck& c : bayWindowRoofChecks(document)) out.push_back(std::move(c));  // docs/lanes/baywindow.md
   const AreaTable areas = areaTable(document);
   if (areas.buildingKnown) {
     std::string details = "建築面積 " + m2(areas.buildingArea) + "（壁芯の各階の平面と、1 m 以上出た軒・庇・バルコニーの先から 1 m を除いた部分を重ねた物）";
@@ -2358,6 +2363,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
   for (PermitCheck& c : energyWebChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy4.md
   for (PermitCheck& c : energyHouseChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy5.md
   for (PermitCheck& c : energyDocumentChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy3.md
+  for (PermitCheck& c : bayWindowEnergyChecks(document)) out.push_back(std::move(c));  // docs/lanes/baywindow.md
   out.push_back({"まだ確かめていない事", "未評価",
                  "仕様基準の値（地域ごとの断熱材の熱抵抗・開口部の熱貫流率など）との比較、外皮の性能・一次エネルギー消費量の計算、"
                  "省エネ基準への適合。告示の原文を確かめてから照らします。",
@@ -4724,7 +4730,8 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
     std::vector<ObjectId> parts;
     for (const Object& o : document.objects()) {
       const std::string kind = attribute(o, "kind");
-      if ((kind == "wall" || kind == "roof" || kind == "balcony" || kind == "canopy") && !o.shape.IsNull() && document.isVisible(o.id))
+      if ((kind == "wall" || kind == "roof" || kind == "balcony" || kind == "canopy" || kind == "baywindow") &&  // lane baywindow
+          !o.shape.IsNull() && document.isVisible(o.id))
         parts.push_back(o.id);
     }
     const auto compared = parts.empty() ? Result<CombinedHeightComparison>::failure("壁・屋根がありません")
@@ -4772,6 +4779,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
     out.push_back(roadZonesPermitCheck(document, study, studyComparison ? &*studyComparison : nullptr));
   out.push_back(shadowRegulationPermitCheck(document));  // docs/lanes/height2.md (法56条の2)
   for (PermitCheck& c : porchElevationChecks(document)) out.push_back(std::move(c));  // docs/lanes/porch.md
+  for (PermitCheck& c : bayWindowElevationChecks(document)) out.push_back(std::move(c));  // docs/lanes/baywindow.md
   out.push_back({"まだ確かめていない事", "未評価",
                  study ? "高さの検討の外の条件（天空率、緩和、道路の高低差）、法の高さ・軒の高さの測り方、平面・立面・断面の寸法の突合せ。申請先と申請時点の法令で確かめます。"
                        : "道路斜線・隣地斜線・北側斜線と高度地区の制限、法の高さ・軒の高さ、平面・立面・断面の寸法の突合せ。申請先と申請時点の法令で確かめます。",
@@ -5234,6 +5242,7 @@ std::vector<PermitCheck> permitRoomChecks(const Document& document) {
     out.push_back({"室に入らない開口", "要確認", std::to_string(data.unmatched.size()) + " 個の開口が、どの室にも入りません。", {}, true});
   for (auto& c : permitRoomLawChecks(document)) out.push_back(std::move(c));  // docs/368
   for (auto& c : toiletRoomChecks(document)) out.push_back(std::move(c));  // docs/lanes/fixtures.md (令第28条)
+  for (auto& c : bayWindowDaylightChecks(document)) out.push_back(std::move(c));  // docs/lanes/baywindow.md
   return out;
 }
 
@@ -5922,6 +5931,36 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     }
     out.porchAreas.push_back(std::move(a));
   }
+  // Lane baywindow (docs/lanes/baywindow.md): the bay windows (BayWindow.h). One that misses a condition of 住指発第115号
+  // 1(10) / 神奈川県取扱基準 1-2-10 (or its shelf's part) is added to its storey's floor area and joined to the building
+  // area below (同 2-2-6); one that meets them is in neither, and says the values it met.
+  const std::vector<BayWindowCount> bays = bayWindowCounts(document);
+  for (const BayWindowCount& c : bays) {
+    AreaTable::BayWindowArea a;
+    a.id = c.id;
+    a.name = c.name;
+    a.state = c.state;
+    a.text = c.text;
+    a.note = c.note;
+    a.lookAt = c.lookAt;
+    AreaRow* storey = nullptr;
+    for (AreaRow& r : out.rows)
+      if (r.enclosedKnown && std::abs(r.elevation - c.floorLevel) < 1.0) storey = &r;
+    if (storey) a.storey = storey->level;
+    if (c.floorMm2 > 0.0) {
+      if (storey) {
+        storey->legalFloor += c.floorMm2;
+        a.level = storey->level;
+        a.floorMm2 = c.floorMm2;
+        out.bayWindowFloorArea += c.floorMm2;
+        if (evidence) evidence->floors[storey->level].bayMm2 += c.floorMm2;
+      } else {
+        a.state = "要確認";
+        a.lookAt.push_back("床面積を足す階がありません（出窓の壁が階のレベルに載っていない）。");
+      }
+    }
+    out.bayWindowAreas.push_back(std::move(a));
+  }
   bool everyKnown = !out.rows.empty();
   for (const AreaRow& r : out.rows) {
     out.enclosedTotal += r.enclosedArea;
@@ -6069,6 +6108,9 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   for (const PorchCount& c : porches)  // lane porch
     for (const auto& part : c.building)
       if (const auto s = slice(part)) plan.push_back(*s);
+  for (const BayWindowCount& c : bays)  // lane baywindow: what counts as floor counts as building area
+    for (const auto& part : c.parts)
+      if (const auto s = slice(part)) plan.push_back(*s);
   if (const auto all = joined(plan)) {
     out.buildingArea = areaOf(all);
     out.buildingKnown = !eavesUnknown;
@@ -6101,6 +6143,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
       : "未評価：壁で囲まれていない所（バルコニー・ピロティなど、開放性による扱い）、ポーチ以外の柱だけで囲まれた部分、特例軒等、高い開放性の指定（同 2 号ただし書）。");
   for (const AreaTable::PorchArea& a : out.porchAreas)
     out.legalNotes.push_back(a.name + "（ポーチ）：床面積 " + a.floorText + "　建築面積 " + a.buildingText);
+  for (const AreaTable::BayWindowArea& a : out.bayWindowAreas) out.legalNotes.push_back(a.note);  // lane baywindow
   // docs/162: the total the floor area ratio is worked out from.
   std::vector<std::string> unreadRooms, notBasement, notDwelling;
   out.dwelling = dwellingShare(document, rooms.rows, out.legalTotal);  // A4-4: 法52条3項's limit from the uses

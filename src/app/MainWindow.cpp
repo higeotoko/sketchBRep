@@ -1215,6 +1215,9 @@ void MainWindow::buildUi() {
       refreshPanels();
     });
   });
+  connect(panel_, &PropertiesPanel::bayWindowRequested, this, [this](const doc::ObjectId& id, int index) {
+    QTimer::singleShot(0, this, [this, id, index] { showBayWindowDialog(id, index); });  // docs/lanes/baywindow.md
+  });
   connect(panel_, &PropertiesPanel::porchRequested, this, [this](const doc::ObjectId& id, int index, const QString& type) {
     QTimer::singleShot(0, this, [this, id, index, type] { showPorchDialog(id, index, type); });  // docs/lanes/porch.md
   });
@@ -3309,6 +3312,8 @@ void MainWindow::buildAiBridge() {
         {"site_drainage", [this] { showSiteDrainageDialog(); }},
         {"site_fence", [this] { showSiteFenceDialog(); }},  // docs/lanes/fence.md
         // docs/lanes/porch.md: {"id": a porch} or {"host": a wall, "index": its door's number, "type": canopy / ground}.
+        // docs/lanes/baywindow.md: {"id": a bay window} or {"host": a wall, "index": its window's number}.
+        {"bay_window", [this, a] { showBayWindowDialog(a.value("id", a.value("host", std::string())), a.value("index", 0)); }},
         {"porch", [this, a] {
            showPorchDialog(a.value("id", a.value("host", std::string())), a.value("index", 0),
                            QString::fromStdString(a.value("type", std::string())));

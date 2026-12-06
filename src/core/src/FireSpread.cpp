@@ -1,4 +1,5 @@
 #include "sbr/doc/FireSpread.h"
+#include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include "sbr/doc/Region.h"
 
 #include <algorithm>
@@ -201,7 +202,15 @@ void reviewOpenings(const Document& document, FireSpreadStudy& study) {
              (std::next(floor) != study.floors.end() && row.bottom + row.height > std::next(floor)->z + tolerance::kLinear))
       result.note = "開口の所属階を確認";
     else {
-      const auto opening = BRepBuilderAPI_MakeEdge(flat(a), flat(b)).Edge();
+      TopoDS_Shape opening = BRepBuilderAPI_MakeEdge(flat(a), flat(b)).Edge();
+      // Lane baywindow: an opening that carries a bay window (出窓): the bay is a part of the building too (法2条6号),
+      // so the distance is measured to the bay's outer outline.
+      if (const auto bay = bayWindowOutlineAt(document, row.host, row.openingId); bay.size() >= 3) {
+        BRepBuilderAPI_MakePolygon outlineOfBay;
+        for (const gp_Pnt& p : bay) outlineOfBay.Add(flat(p));
+        outlineOfBay.Close();
+        if (outlineOfBay.IsDone()) opening = outlineOfBay.Wire();
+      }
       double nearest = std::numeric_limits<double>::infinity();
       for (std::size_t i = 0; i < references.size(); ++i) {
         BRepExtrema_DistShapeShape measure(opening, references[i]);

@@ -309,9 +309,19 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
       } else if (lowest && p.floorMm2 <= 0)
         table.notes.push_back(p.name + "：" + p.floorText);
     }
+    // Lane baywindow (docs/lanes/baywindow.md): the bay windows of this storey: what counts as a row, each with the
+    // values it met or missed (住指発第115号 1(10)) as a note.
+    for (const auto& b : areas.bayWindowAreas) {
+      if (b.level == row.level && b.floorMm2 > 0) {
+        table.rows.push_back({"", b.name + " 加算", "出窓の加算（根拠は注）", sqm(b.floorMm2)});
+        table.notes.push_back(b.note);
+      } else if (b.floorMm2 <= 0 && b.storey == row.level)
+        table.notes.push_back(b.note);
+    }
     table.notes.push_back("塗り：算入。X・破線：床がなく除外した範囲。算式の寸法は mm、面積表示は丸めています。");
     std::string sum = floor.balconyMm2 > 0 ? "F の合計 ＋ バルコニー加算" : "F の合計";
     if (floor.porchMm2 > 0) sum += " ＋ ポーチ加算";
+    if (floor.bayMm2 > 0) sum += " ＋ 出窓加算";
     paginate(page, {"", "床面積 合計", sum,
                     row.legalKnown ? sqm(row.legalFloor) : "未評価"});
     if (!page.view.items.empty()) result.push_back(std::move(page));
@@ -331,6 +341,7 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
     auto& finalTable = page.tables.front();
     finalTable.notes.push_back("塗り：各階の算入範囲。E：軒・庇等の追加範囲。重複は一度だけ算入。適用条件は面積表を参照。");
     for (const auto& p : areas.porchAreas) finalTable.notes.push_back(p.name + "：" + p.buildingText);  // lane porch
+    for (const auto& b : areas.bayWindowAreas) finalTable.notes.push_back(b.note);  // lane baywindow
     if (!areas.buildingKnown) finalTable.notes.push_back("計算できた範囲を表示。建築面積の合計は未評価です。");
     paginate(page, {"", "建築面積 合計", "B・E の合計", areas.buildingKnown ? sqm(areas.buildingArea) : "未評価"});
     if (!page.view.items.empty()) result.push_back(std::move(page));

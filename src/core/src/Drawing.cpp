@@ -18,6 +18,7 @@
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
+#include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireCompartments.h"
@@ -3892,6 +3893,13 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         }
         outward = *exterior;
       }
+      // Lane baywindow: an opening that carries a bay window (出窓): outside the bay (its walls and its roof's edge).
+      {
+        double reach = 0.0;
+        for (const gp_Pnt& p : doc::bayWindowOutlineAt(document, row.host, row.openingId))
+          reach = std::max(reach, gp_Vec(gp_Pnt(face.X(), face.Y(), 0), gp_Pnt(p.X(), p.Y(), 0)).Dot(gp_Vec(outward)) + 100.0);
+        face.Translate(gp_Vec(outward) * reach);
+      }
       // docs/lanes/sash.md (3): a hinged leaf opening to the outside (a 玄関ドア) sweeps its arc out to its own width there:
       // the box goes past the opening's end instead, clear of the arc and the open leaf.
       const bool leafOutside = row.fitting.find("開き") != std::string::npos &&
@@ -4017,6 +4025,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   for (Item& i : doc::atticStorageItems(document, spec, proj.toLocal, view.bracingMarks)) view.items.push_back(std::move(i));
   // Lane porch (docs/lanes/porch.md): the porches' and outside steps' words and the steps' way up.
   for (Item& i : doc::porchItems(document, spec, proj.toLocal, view.bracingMarks)) view.items.push_back(std::move(i));
+  // Lane baywindow (docs/lanes/baywindow.md): the bay windows' words and the glass of their side windows.
+  for (Item& i : doc::bayWindowItems(document, spec, proj.toLocal, view.bracingMarks)) view.items.push_back(std::move(i));
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && placeRoomTags) placeRoomTags();
   if (spec.memberLabels) {
     const auto quantities = construction::takeOff(

@@ -4796,6 +4796,24 @@
   "stop_on_error": false
  },
  {
+  "tool": "make_bay_window",
+  "args": {
+   "at": [
+    8190,
+    0
+   ],
+   "z": 2050,
+   "shape": "box",
+   "depth": 400
+  },
+  "save": "bay"
+ },
+ {
+  "tool": "bay_windows",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
   "tool": "select",
   "args": {
    "ids": []

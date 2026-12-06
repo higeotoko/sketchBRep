@@ -592,6 +592,11 @@ def build(path: str) -> list[dict]:
         call("make_porch", {"at": [W, 4095], "width": 2000, "depth": 910, "posts": "front_corners",
                             "canopy": {"depth": 1500, "extra": 700}, "finish": "300角タイル（架空）"}, save="porch"),
         call("porches", stop=False),
+        # docs/lanes/baywindow.md（docs/428 §4 の 5）：和室の南の窓（1650×1100、窓台 900）を出窓にする。台形の出窓（袖は 45°で
+        # 窓）、外壁面からの出 400（50 cm 未満）、台の上面 FL+900（30 cm 以上）、前面と両袖の窓が見付けの 1/2 以上、屋根は下屋。
+        # 住指発第115号 1(10) イ・ロ・ハと神奈川県取扱基準 1-2-10 を満たすので、床面積・建築面積に入らない。寸法は架空。
+        call("make_bay_window", {"at": [7280, 0], "z": FL1 + 900 + 550, "shape": "trapezoid", "depth": 400}, save="bay"),
+        call("bay_windows", stop=False),
         call("select", {"ids": []}, stop=False),
         call("pin_to_grid", stop=False),
         call("save", {"path": path}),

@@ -12,6 +12,7 @@
 #include <gp_Vec.hxx>
 #include <nlohmann/json.hpp>
 
+#include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include "sbr/doc/Modeler.h"
 
 namespace sbr::draw {
@@ -167,6 +168,7 @@ const std::vector<FittingChoice>& fittingChoices() {
 
 std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOptions& options) {
   std::vector<TopoDS_Edge> out;
+  const doc::BayWindowFronts bays = doc::bayWindowFronts(d);  // lane baywindow
   for (const auto& host : d.objects()) {
     const auto stored = host.attributes.find("opening_fittings");
     if (stored == host.attributes.end()) continue;
@@ -175,7 +177,9 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOpti
     if (!fittings.is_object()) continue;
     const auto list = doc::Modeler::openingsIn(d, host.id);
     if (!list) continue;
-    for (const auto& o : *list) {
+    for (auto o : *list) {
+      // Lane baywindow: an opening that carries a bay window (出窓): its fitting is drawn at the bay's front.
+      if (!bays.adjust(host.id, o)) continue;
       if (!options.onlyOpening.empty() && o.id != options.onlyOpening) continue;
       if (!options.skipOpening.empty() && o.id == options.skipOpening) continue;  // docs/299
       const auto stored = fittings.find(o.id);  // the opening's id (its number for walls from before ids)
@@ -274,7 +278,10 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOpti
   return out;
 }
 std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<std::string>* only) {
-  std::vector<FittingSolid> out;
+  // Lane baywindow: the windows of the bay windows (出窓) the wall openings' fittings do not draw (their sides), and
+  // the openings that carry one: their fitting stands at the bay's front.
+  std::vector<FittingSolid> out = doc::bayWindowFittings(d, only);
+  const doc::BayWindowFronts bays = doc::bayWindowFronts(d);
   for (const auto& host : d.objects()) {
     const auto stored = host.attributes.find("opening_fittings");
     if (stored == host.attributes.end()) continue;
@@ -283,7 +290,8 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
     if (!fittings.is_object()) continue;
     const auto list = doc::Modeler::openingsIn(d, host.id);
     if (!list) continue;
-    for (const auto& o : *list) {
+    for (auto o : *list) {
+      if (!bays.adjust(host.id, o)) continue;  // lane baywindow
       const auto it = fittings.find(o.id);
       if (it == fittings.end() || !it->is_object()) continue;
       const std::string type = it->value("type", std::string("none"));

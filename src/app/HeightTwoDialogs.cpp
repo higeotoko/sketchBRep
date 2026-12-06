@@ -241,7 +241,8 @@ void MainWindow::showRoadZonesDialog() {
     std::vector<doc::ObjectId> parts;
     for (const doc::Object& o : document.objects()) {
       const auto k = o.attributes.find("kind");
-      if (k != o.attributes.end() && (k->second == "wall" || k->second == "roof" || k->second == "balcony" || k->second == "canopy") &&
+      if (k != o.attributes.end() && (k->second == "wall" || k->second == "roof" || k->second == "balcony" || k->second == "canopy" ||
+                                      k->second == "baywindow") &&  // lane baywindow
           !o.shape.IsNull() && document.isVisible(o.id))
         parts.push_back(o.id);
     }
