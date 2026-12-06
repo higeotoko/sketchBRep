@@ -578,7 +578,7 @@ def build(path: str) -> list[dict]:
 
         call("set_insulation", {"ids": [W1_, NA, EA, NBL, NB, E1, S1, S1L, W2_, N2, E2, S2], "material": "グラスウール 16K",
                                 "thickness_mm": 105, "conductivity": 0.038, "placement": "fill", "source": F}),
-        call("set_insulation", {"ids": ["$roof2.id", "$roof1.id"], "material": "グラスウール 16K", "thickness_mm": 155,
+        call("set_insulation", {"ids": ["$roof2.id", "$roof1.id"], "material": "グラスウール 16K", "thickness_mm": 180,
                                 "conductivity": 0.038, "placement": "fill", "source": F}),
         # docs/lanes/doma.md（docs/428 P0'）：玄関の土間。玄関（3×3 間）のうち、玄関の扉（東の外壁、Y=4095）の前の 2×2 間
         # （X12〜X14・Y4〜Y6 の通り）を土間にする（室の一部）。FL−180 は熊本県の作成例の玄関と同じ数字（法令の値ではない）、

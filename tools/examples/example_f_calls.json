@@ -4740,7 +4740,7 @@
     "$roof1.id"
    ],
    "material": "グラスウール 16K",
-   "thickness_mm": 155,
+   "thickness_mm": 180,
    "conductivity": 0.038,
    "placement": "fill",
    "source": "架空（通し確認用の例題F）"
