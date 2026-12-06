@@ -58,7 +58,8 @@
 
 - 新しいテスト `SheetNotes.*` 8 本（構造の仕様の新しい欄と気密パッキン、仕様表（建築基準法関係）の行、平面の階段・火気使用室・内装制限の字、仕上げ表の列（入れた時だけ）と準不燃、全体の換気の表と品番・周波数、外部仕上表と立面の字、チェックリストと段階9、表紙の字と AI の道具）：全部パス。
 - コア全件：1,344 本（パス 1,335・スキップ 8・**失敗 1＝golden だけ**、§5）。
-- **Linux CI：run 47644372622（60cd9e3）**：1,398 本のうち 1,397 本パス（Xvfb の GUI を含む）。**失敗は GoldenSheets.TheDrawingSetSaysWhatItSaidBefore の 1 本だけ**（golden を変えていなかったため。その後 §5 のとおり取り直した）。windows はスキップ。
+- **Linux CI：run 47644372622（60cd9e3）**：1,398 本のうち 1,397 本パス（Xvfb の GUI を含む）。**失敗は GoldenSheets.TheDrawingSetSaysWhatItSaidBefore の 1 本だけ**（golden を変えていなかったため。その後 §5 のとおり取り直した）。
+- **Linux CI：run 47648909149（bf07874、golden を取り直した後）成功**。windows はスキップ。
 - GUI：`test gui --match 'oom|inish|tructur|pec|roperties|chedule'`（室・仕上げ・構造の入力・仕様・プロパティ・表の 11 本）：全部パス。
 
 ### 例題 E・F・G・H（写しで、画面を出さない `sbr_cli --mcp`。`ui_*` と `render_drawing_set` は飛ばした）
