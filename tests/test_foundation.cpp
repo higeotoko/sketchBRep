@@ -100,6 +100,19 @@ TEST_F(Foundation, SourceMoveMarksStaleRegenerationFollowsAndPersistsRecipes) {
   for(const auto& o:reopened.objects()) if(o.parent==root) EXPECT_FALSE(checkRecipe(o,reopened.regenContext()).has_value());
 }
 
+// docs/lanes/exampleh.md: 基礎断熱 on the stems (set_insulation, set_envelope_inputs) is not a hand edit of the foundation; moving it still is.
+TEST_F(Foundation, StemInsulationIsNotAManualEdit) {
+  ring();auto r=generate();const std::string root=r["foundation"],part=r["quantities"]["foundation_stem"]["id"];
+  EXPECT_EQ(check(root)["status"],"current");
+  ASSERT_TRUE(m.setInsulation({part},"押出法ポリスチレンフォーム 3種bA",50,0.028,0,"inside","test"));
+  EXPECT_EQ(check(root)["status"],"current");
+  const auto scope=call("set_envelope_inputs",{{"items",json::array({{{"id",part},{"foundation","whole"}}})}});
+  ASSERT_TRUE(scope["ok"]) << scope.dump();
+  EXPECT_EQ(check(root)["status"],"current");
+  gp_Trsf move;move.SetTranslation(gp_Vec(50,0,0)); ASSERT_TRUE(m.transform({part},move,"Manual Edit"));
+  EXPECT_EQ(check(root)["status"],"modified");
+}
+
 TEST_F(Foundation, ManualConcreteAndRootEditsAreProtected) {
   ring();auto r=generate();const std::string root=r["foundation"],part=r["quantities"]["foundation_stem"]["id"];
   gp_Trsf move;move.SetTranslation(gp_Vec(50,0,0)); ASSERT_TRUE(m.transform({part},move,"Manual Edit"));

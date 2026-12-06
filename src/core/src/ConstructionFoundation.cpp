@@ -286,7 +286,12 @@ bool modified(const Object& root, const Document& d, const json& manifest) {
   if (children.size() != manifest.at("parts").size()+1) return true;
   for (const auto& [id, stamp] : manifest.at("parts").items()) {
     const auto* o = d.find(id);
-    if (!o || o->parent != root.id || construction::frameFingerprint(*o) != stamp) return true;
+    if (!o || o->parent != root.id) return true;
+    // docs/lanes/exampleh.md: the stems' insulation (基礎断熱, set_insulation) and envelope inputs (its scope,
+    // set_envelope_inputs; docs/lanes/energy3.md) are inputs on the part, not a change of the foundation's shape: they do
+    // not make the plan "modified".
+    Object part = *o; part.attributes.erase("insulation"); part.attributes.erase("envelope");
+    if (construction::frameFingerprint(part) != stamp) return true;
   }
   return false;
 }
