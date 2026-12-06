@@ -49,6 +49,8 @@ add_library(sbr_core STATIC
   src/EnvelopeInputs.cpp  # docs/lanes/energy1.md
   src/EarthFloor.cpp  # docs/lanes/doma.md
   src/Porch.cpp  # docs/lanes/porch.md
+  src/Zoning.cpp  # docs/lanes/sitedraw.md
+  src/SitePlanMarks.cpp  # docs/lanes/sitedraw.md
   src/BalconyArea.cpp  # docs/lanes/smallfix6.md
   src/OpeningFrame.cpp  # docs/lanes/smallfix6.md
   src/BayWindow.cpp  # docs/lanes/baywindow.md

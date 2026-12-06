@@ -526,7 +526,12 @@ def build(path: str) -> list[dict]:
             "ext_fascia": "ケイ酸カルシウム板サイディング張り 厚12mm",
             "ext_gutter": "軒樋 塩ビ製 120角、縦樋 塩ビ製 φ50",
             "ext_shutter": "雨戸付アルミサッシ 6か所",
-            "ext_porch": "300角タイル貼り"}}),
+            "ext_porch": "300角タイル貼り",
+            # レーン sitedraw：熊本 0-1 の都市計画の行（指定 50/100、高さ 10 m、外壁の後退 1.0 m、風致 指定なし）と設備概要。
+            # 例題H の敷地の決め（§1）で熊本と同じ条件にした値。給湯は 0-12 のエコキュート（0-1 はガス給湯器、§6 #6）。
+            "designated_coverage": "50", "designated_far": "100", "height_limit": "10", "wall_setback": "1.0",
+            "scenic_district": "指定なし", "supply_water": "給水本管より", "supply_hot_water": "電気ヒートポンプ給湯機（エコキュート）より",
+            "supply_drainage": "汚水雑排水〜下水道本管", "supply_gas": "厨房用〜都市ガス13A"}}),
         # 熊本 0-12・添付3：給湯はエコキュート（0-1 はガス給湯器。§6 #6 で 0-12 を採った）。
         call("set_equipment", {"items": [
             {"kind": "ventilation", "name": "壁付式第三種換気設備（センサー24換気）", "value": "0.5 回/h", "source": K + " 0-8・0-12"},

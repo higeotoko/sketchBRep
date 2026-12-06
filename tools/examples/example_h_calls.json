@@ -5113,7 +5113,16 @@
     "ext_fascia": "ケイ酸カルシウム板サイディング張り 厚12mm",
     "ext_gutter": "軒樋 塩ビ製 120角、縦樋 塩ビ製 φ50",
     "ext_shutter": "雨戸付アルミサッシ 6か所",
-    "ext_porch": "300角タイル貼り"
+    "ext_porch": "300角タイル貼り",
+    "designated_coverage": "50",
+    "designated_far": "100",
+    "height_limit": "10",
+    "wall_setback": "1.0",
+    "scenic_district": "指定なし",
+    "supply_water": "給水本管より",
+    "supply_hot_water": "電気ヒートポンプ給湯機（エコキュート）より",
+    "supply_drainage": "汚水雑排水〜下水道本管",
+    "supply_gas": "厨房用〜都市ガス13A"
    }
   }
  },

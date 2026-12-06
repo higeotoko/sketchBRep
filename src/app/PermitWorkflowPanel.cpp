@@ -573,6 +573,16 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
                        translated("区域を見る"), Action::RoadZones, c.attention});
       continue;
     }
+    // Lane sitedraw: 法54条's row: the zone first, then the limit in the project outline (the city plan's value).
+    if (stage == 10 && c.item == "外壁の後退距離（法54条）" &&
+        (doc::siteHeightConditions(document_).zone.empty() || c.state == "未入力")) {
+      const bool zoneMissing = doc::siteHeightConditions(document_).zone.empty();
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       zoneMissing ? translated("高さ制限の条件を編集") : translated("後退距離の限度を入れる"),
+                       zoneMissing ? Action::HeightConditions : Action::Outline, c.attention,
+                       zoneMissing ? QString() : QStringLiteral("wall_setback")});
+      continue;
+    }
     if (stage == 10 && c.item == doc::kShadowCheckItem) {
       const bool zoneMissing = doc::siteHeightConditions(document_).zone.empty() && c.state != "対象外";
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),

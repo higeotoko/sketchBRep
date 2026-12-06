@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <set>
 #include "sbr/draw/Drawing.h"
+#include "DrawingInternal.h"  // lane sitedraw
 #include "sbr/draw/SheetCheck.h"
 #include <map>
 #include <functional>
@@ -2107,13 +2108,24 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       }
     }
     if (visible.empty()) view.calculationNotes[1] = "一点鎖線：敷地境界　建物の上面投影なし";
+    // Lane sitedraw: with walls, the drawing's distances are from the boundary lines to the walls (SitePlanMarks.cpp); the
+    // distance to the projection stays a note then (drawn as before without walls).
+    std::vector<std::string> marksNotes;
+    bool wallDistances = false;
+    if (spec.title != "地盤面算出表") {
+      const auto before = view.calculationNotes.size();
+      wallDistances = detail::addSitePlanMarks(document, spec, view, all);
+      marksNotes.assign(view.calculationNotes.begin() + static_cast<std::ptrdiff_t>(before), view.calculationNotes.end());
+      view.calculationNotes.resize(before);
+    }
     if (clearance) {
       view.calculationNotes.push_back("道路側境界から建物上面投影線までの最短距離（参考） " + clearance->text);
-      if (clearance->a.Distance(clearance->b) > tolerance::kLinear) view.dimensions.push_back(*clearance);
+      if (!wallDistances && clearance->a.Distance(clearance->b) > tolerance::kLinear) view.dimensions.push_back(*clearance);
     } else if (roadEdge) {
       view.calculationNotes.push_back("道路側境界からの距離は未評価（建物投影を確認してください）");
     }
-    view.calculationNotes.push_back("法令上の道路・接道、離隔・後退は未評価（地盤面は地盤面算出表）");
+    view.calculationNotes.push_back("法令上の道路・接道は未評価（地盤面は地盤面算出表）");
+    for (auto& note : marksNotes) view.calculationNotes.push_back(std::move(note));
   }
   // A seen line lying on a cut line is that cut line: drawn once, thick.
   const double same = std::max(1e-3, diag * 1e-7);
@@ -3215,8 +3227,13 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
             for (const double u : us) {
               if (std::any_of(drawnBoundaries.begin(), drawnBoundaries.end(), [&](double d) { return std::abs(d - u) < 1.0; }))
                 continue;
+              // Lane sitedraw (例題H の抜け 13): a boundary within a few mm (paper) of one drawn with its name (a 2項 road's
+              // boundary at the site's end, a slanting side): its line, without a second name over the first.
+              const bool named = std::any_of(drawnBoundaries.begin(), drawnBoundaries.end(),
+                                             [&](double d) { return std::abs(d - u) < 4.0 * sp; });
               drawnBoundaries.push_back(u);
               view.items.push_back(line(Pen::Boundary, gp_Pnt2d(u, v), gp_Pnt2d(u, vTop)));
+              if (named) continue;
               Item name;
               name.kind = Item::Kind::Text;
               name.pen = Pen::Text;
@@ -3232,6 +3249,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
             }
           }
         }
+        detail::addElevationSiteMarks(document, spec, *gl, left, rightmost, view, u0, u1);  // lane sitedraw
         view.items.push_back(line(Pen::Ground, gp_Pnt2d(u0, v), gp_Pnt2d(u1, v)));
         const double step = 4.0 * sp, len = 2.0 * sp;
         // The symbol only past the building's ends: under the building the span dimensions are read.
