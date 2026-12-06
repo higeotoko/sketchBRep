@@ -44,6 +44,7 @@
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EarthFloor.h"      // docs/lanes/doma.md
 #include "sbr/doc/Porch.h"           // docs/lanes/porch.md
+#include "sbr/doc/BayWindow.h"       // docs/lanes/baywindow.md
 #include "sbr/doc/RegionalRules.h"   // docs/lanes/smallfix4.md
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Validation.h"
@@ -722,6 +723,63 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       size(tr("厚さ"), "thickness", spec->thickness, 10, 500, tr("板の厚さ"));
       size(tr("両側の長さ"), "extra", spec->extra, 0, 2000, tr("開口の幅より、片側でどれだけ長いか"));
       size(tr("開口の上から"), "above", spec->above, 0, 2000, tr("開口の上端から、庇の下の面まで"));
+    }
+  }
+
+  // ===== A bay window (出窓, docs/lanes/baywindow.md): what it is, how it counts, 「出窓を直す...」 and the front
+  // window's product (the wall opening's サッシ).
+  if (const auto kind = o->attributes.find("kind"); kind != o->attributes.end() && kind->second == "baywindow") {
+    auto* title = new QLabel(tr("<b>出窓</b>"));
+    title->setObjectName(QStringLiteral("partTitle"));
+    form_->addRow(title);
+    const nlohmann::json all = nlohmann::json::parse(doc::bayWindowsJson(modeler.document()), nullptr, false);
+    std::string host, opening;
+    for (const auto& b : all.value("bay_windows", nlohmann::json::array())) {
+      if (b.value("id", std::string()) != id) continue;
+      host = b.value("host", std::string());
+      opening = b.value("opening", std::string());
+      const double fl = b.value("floor_level", 0.0);
+      form_->addRow(tr("形"), new QLabel(QString::fromStdString(b.value("shape_label", std::string()))));
+      form_->addRow(tr("大きさ"), new QLabel(tr("幅 %1 × 出 %2 mm").arg(b.value("outer_width", 0.0), 0, 'f', 0).arg(b.value("depth", 0.0), 0, 'f', 0)));
+      form_->addRow(tr("台の上面"), new QLabel(tr("FL+%1").arg(b.value("sill_z", 0.0) - fl, 0, 'f', 0)));
+      form_->addRow(tr("屋根"), new QLabel(QString::fromStdString(b.value("roof_label", std::string()))));
+      QStringList windows;
+      for (const auto& w : b.value("windows", nlohmann::json::array()))
+        windows << tr("%1 %2×%3").arg(w.value("face", std::string()) == "front" ? tr("前面") : w.value("face", std::string()) == "left" ? tr("左の袖") : tr("右の袖"))
+                       .arg(w.value("width", 0.0), 0, 'f', 0).arg(w.value("height", 0.0), 0, 'f', 0);
+      form_->addRow(tr("窓"), new QLabel(windows.isEmpty() ? tr("なし") : windows.join(QStringLiteral("、"))));
+      const nlohmann::json j = b.value("judgement", nlohmann::json::object());
+      auto* state = new QLabel(QString::fromStdString(j.value("state", std::string())));
+      state->setObjectName(QStringLiteral("bay_state"));
+      form_->addRow(tr("床面積・建築面積"), state);
+      auto* why = new QLabel(QString::fromStdString(j.value("text", std::string())));
+      why->setWordWrap(true);
+      why->setObjectName(QStringLiteral("bay_judgement"));
+      form_->addRow(tr("判定"), why);
+      for (const auto& l : b.value("look_at", nlohmann::json::array())) {
+        auto* look = new QLabel(QString::fromStdString(l.get<std::string>()));
+        look->setWordWrap(true);
+        form_->addRow(tr("見る事"), look);
+      }
+    }
+    auto* change = new QToolButton;
+    change->setObjectName(QStringLiteral("bayWindowChange"));
+    change->setText(tr("出窓を直す..."));
+    change->setEnabled(!o->locked);
+    connect(change, &QToolButton::clicked, this, [this, id] { emit bayWindowRequested(id, 0); });
+    form_->addRow(change);
+    // The front window's product: the wall opening's (the catalog's window, docs/lanes/sash.md).
+    int index = 0;
+    if (const auto list = doc::Modeler::openingsIn(modeler.document(), host))
+      for (const auto& op : *list)
+        if (op.id == opening) index = static_cast<int>(op.index);
+    if (index > 0) {
+      auto* sash = new QToolButton;
+      sash->setObjectName(QStringLiteral("bayWindowSash"));
+      sash->setText(tr("前面の窓の製品（サッシ）を選ぶ..."));
+      sash->setToolTip(tr("出窓の前面の窓は、壁の開口の建具です。LIXIL のカタログから製品を選ぶと、建具表・採光・防火設備に入ります"));
+      connect(sash, &QToolButton::clicked, this, [this, host, index] { emit openingSashRequested(host, index); });
+      form_->addRow(sash);
     }
   }
 
@@ -2545,6 +2603,16 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         canopy->setEnabled(markEdit->isEnabled());
         connect(canopy, &QToolButton::clicked, this, [this, id, index] { emit canopyRequested(id, index); });
         lines->addWidget(canopy);
+        // docs/lanes/baywindow.md: a window (an opening with its foot above the floor): a bay window round it.
+        if (op.sill >= 1.0) {
+          auto* bay = new QToolButton;
+          bay->setObjectName(QStringLiteral("openingBayWindow"));
+          bay->setText(tr("この窓を出窓にする..."));
+          bay->setToolTip(tr("窓の外に出窓（台・袖・前面・屋根）を付けます。台の高さ・出・窓の割合で床面積・建築面積の扱いが決まります（AI からは make_bay_window）"));
+          bay->setEnabled(markEdit->isEnabled());
+          connect(bay, &QToolButton::clicked, this, [this, id, index] { emit bayWindowRequested(id, index); });
+          lines->addWidget(bay);
+        }
         // docs/lanes/porch.md: a door (an opening down to the floor): the porch or the steps in front of it.
         if (op.sill < 1.0) {
           auto* porch = new QToolButton;

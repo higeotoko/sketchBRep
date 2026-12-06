@@ -125,6 +125,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void setDetailDrawingOf(const doc::ObjectId& id, bool on);  // the same for one wall / room, from its properties
   void showEarthFloorDialog(const doc::ObjectId& room = {});
   // docs/lanes/porch.md: ポーチを付ける / 段を付ける (a wall and its door's number) or ポーチを直す (a porch's id).
+  // docs/lanes/baywindow.md: 出窓にする (a wall and its window's number) or 出窓を直す (a bay window's id).
+  void showBayWindowDialog(const doc::ObjectId& id = {}, int openingIndex = 0);
   void showPorchDialog(const doc::ObjectId& id = {}, int openingIndex = 0, const QString& type = {});  // docs/lanes/doma.md: 土間にする (the room, or the selection's)
   // docs/lanes/rebarloft.md: a foundation plan's rebar and 人通口 (告示1347号 第一), and the 小屋裏物置.
   void showFoundationRebarDialog(const doc::ObjectId& plan = {});

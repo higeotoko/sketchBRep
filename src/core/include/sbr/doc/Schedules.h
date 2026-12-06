@@ -650,6 +650,16 @@ struct AreaTable {
   };
   std::vector<PorchArea> porchAreas;
   double porchFloorArea = 0.0;  // mm2 added to the floor areas
+  // Lane baywindow (BayWindow.h): each bay window (出窓), how it counts (住指発第115号 1(10), 神奈川県取扱基準 1-2-10・
+  // 2-2-6): what counts is added to its storey's floor area and joined to the building area.
+  struct BayWindowArea {
+    std::string id, name, storey, level, state;  // storey: the one it is on; level: the one its floor part is added to ("" none)
+    double floorMm2 = 0.0;
+    std::string text, note;              // the judgement; the short line for the 求積図
+    std::vector<std::string> lookAt;
+  };
+  std::vector<BayWindowArea> bayWindowAreas;
+  double bayWindowFloorArea = 0.0;  // mm2 added to the floor areas
 };
 // Areas measured from the model, and the floor and building areas by the Building Standards Act
 // Enforcement Order art. 2 (1) ii-iv as read on e-Gov (version in force 2026-11-01) — docs/141 for

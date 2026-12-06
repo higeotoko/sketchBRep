@@ -11,6 +11,7 @@
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
 #include "sbr/doc/OpeningFrame.h"  // docs/lanes/smallfix6.md
+#include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
 #include "sbr/doc/EnergyDocuments.h"  // docs/lanes/energy3.md
 #include "sbr/doc/EnergyWeb.h"  // docs/lanes/energy4.md
@@ -3467,6 +3468,101 @@ const std::vector<CommandDef>& commands() {
        "table's (area_table) and permit_checks stages 1, 3, 6 and 10. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::porchesJson(m.document())); }},
+      {"make_bay_window",  // docs/lanes/baywindow.md
+       "docs/lanes/baywindow.md (docs/428 §4 の 5): a bay window (出窓) built round a window opening of a wall, out from "
+       "the wall's outer face, as one solid (attribute kind=baywindow): its base (台: its top at the opening's foot), its "
+       "walls with the holes of their windows, and its roof. 'host': the wall, 'opening': the opening (id or number); or "
+       "'at' [x, y]: the opening nearest to that plan point, within 1500 (of 'host' when given; 'z' picks among openings "
+       "one over another). The wall's opening stays: the hole from the room into the bay and the carrier of the front "
+       "window's fitting, mark, product (set_opening_sash), daylight factor, performance and 防火設備 - its fitting is "
+       "drawn at the bay's front. To change the base's height or the window's size, change the opening first "
+       "(set_opening_size / move_opening). 'shape': box (箱, default), trapezoid (台形: the sides run in by 'inset', "
+       "default as much as the depth) or triangle (三角: two faces meeting 'depth' out). 'depth' (d, from the wall's "
+       "outer face to the bay's outermost face, default 400), 'thickness' (its walls, 90), 'base_thickness' (100), "
+       "'ceiling_above' (its ceiling above the opening's head, 0), 'roof': lean_to (下屋, default) / flat / integrated "
+       "(runs up into the building's roof: counted as floor), 'roof_rise' (150), 'roof_thickness' (40), 'roof_overhang' "
+       "(50), 'under': open (default) / storage (地袋 under it: counted as floor), 'shelf': a width or {width, side "
+       "left/right} (棚等: a part that is a shelf of its own, counted as floor), 'front' / 'left' / 'right': true / false "
+       "or {window, width (0: the face's clear length), height (0: up to the ceiling), sill (above the base's top), "
+       "product (words)} - the sides seen from outside; default: the front a window, the sides windows for trapezoid / "
+       "triangle and walls for box. 'room_ceiling': the room's ceiling above its floor (default: the room's own from "
+       "its finish), 'name'. The sizes but d and the base's height are for drawing, not a law's values. How it counts "
+       "(area_table, permit_checks stages 3, 4, 6, 9, 10; 住指発第115号 1(10), 神奈川県建築基準法取扱基準 p34-35・p57): not "
+       "floor nor building area when イ the base's top is 300 or more above the floor, ロ d is under 500, ハ the windows "
+       "are half or more of its 見付け面積 (its outline's vertical projection), and its ceiling is under the room's, it "
+       "has a roof of its own and no cupboard under it; else all of it (within the walls' centre lines) is added to its "
+       "storey's floor area and the building area. One undo step. Returns {id} and the bay window as bay_windows reads it.",
+       SCHEMA({"type": "object", "properties": {"host": {"type": "string"}, "opening": {"type": ["string", "integer"]},
+               "at": {"type": "array"}, "z": {"type": "number"}, "shape": {"type": "string"}, "depth": {"type": "number"},
+               "inset": {"type": "number"}, "thickness": {"type": "number"}, "base_thickness": {"type": "number"},
+               "ceiling_above": {"type": "number"}, "roof": {"type": "string"}, "roof_rise": {"type": "number"},
+               "roof_thickness": {"type": "number"}, "roof_overhang": {"type": "number"}, "under": {"type": "string"},
+               "shelf": {}, "front": {}, "left": {}, "right": {}, "room_ceiling": {"type": ["number", "null"]},
+               "name": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         json args = a;
+         if (!a.contains("opening")) {
+           if (!a.contains("at") || !a.at("at").is_array() || a.at("at").size() < 2) throw ApiError("Give 'host' and 'opening', or 'at' [x, y]");
+           const double x = a.at("at")[0].get<double>(), y = a.at("at")[1].get<double>();
+           double best = 1500.0;
+           for (const doc::Object& o : m.document().objects()) {
+             const auto kind = o.attributes.find("kind");
+             if (kind == o.attributes.end() || kind->second != "wall" || (a.contains("host") && o.id != text(a, "host"))) continue;
+             const auto list = doc::Modeler::openingsIn(m.document(), o.id);
+             if (!list) continue;
+             for (const auto& op : *list) {
+               double d = std::hypot(op.center.X() - x, op.center.Y() - y);
+               if (a.contains("z")) d += std::abs(op.bottom + op.height / 2 - a.at("z").get<double>()) * 0.01;
+               if (std::abs(op.normal.Z()) < 1e-6 && d < best) {
+                 best = d;
+                 args["host"] = o.id;
+                 args["opening"] = op.id;
+               }
+             }
+           }
+           if (!args.contains("opening")) throw ApiError("No opening within 1500 of 'at'");
+         }
+         if (!args.contains("host")) throw ApiError("Give 'host'");
+         args.erase("at");
+         args.erase("z");
+         const doc::BayWindowSpec spec = must(doc::bayWindowSpecFromJson(args.dump()));
+         const std::string id = must(doc::makeBayWindow(m, spec));
+         json made{{"id", id}};
+         for (const json& b : json::parse(doc::bayWindowsJson(m.document())).at("bay_windows"))
+           if (b.value("id", std::string()) == id) made["bay_window"] = b;
+         return made;
+       }},
+      {"change_bay_window",  // docs/lanes/baywindow.md
+       "docs/lanes/baywindow.md: a bay window (make_bay_window) made again with other values: 'id', and any of "
+       "make_bay_window's values (the others kept; 'room_ceiling' null: back to the room's own). After its opening or "
+       "wall changed, 'id' alone builds it again on the opening as it is now. Its name stays; a new id is returned. One "
+       "undo step.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
+       [](doc::Modeler& m, const json& a) {
+         const doc::Object* o = m.document().find(text(a, "id"));
+         if (!o) throw ApiError("Object not found");
+         const auto info = doc::bayWindowOf(m.document(), *o);
+         if (!info) throw ApiError("It is not a bay window made by make_bay_window");
+         json args = a;
+         args.erase("id");
+         const doc::BayWindowSpec spec = must(doc::bayWindowSpecFromJson(args.dump(), info->spec));
+         const std::string id = must(doc::changeBayWindow(m, text(a, "id"), spec));
+         json made{{"id", id}};
+         for (const json& b : json::parse(doc::bayWindowsJson(m.document())).at("bay_windows"))
+           if (b.value("id", std::string()) == id) made["bay_window"] = b;
+         return made;
+       }},
+      {"bay_windows",  // docs/lanes/baywindow.md
+       "docs/lanes/baywindow.md: the bay windows (出窓, make_bay_window) as they are: 'bay_windows' [{id, name, host, "
+       "opening, shape, depth, inset, thickness, base_thickness, ceiling_above, roof, roof_rise, roof_thickness, "
+       "roof_overhang, under, shelf, outer_width, opening_width, floor_level, sill_z, ceiling_z, bottom_z, top_z, "
+       "windows [{face, width, height, sill, projected_width, product, drawn_by_opening}], judgement {h, d, face_m2, "
+       "window_m2, window_ratio, height_ok, depth_ok, window_ok, ceiling_ok (null: the room's ceiling is not known), "
+       "bay_ceiling, room_ceiling, roof_ok, under_ok, counted, shelf_m2, state, text, note}, floor_area {counted_m2, "
+       "level, state}, building_area {counted_m2}, envelope {side_windows_m2, walls_m2, base_m2, roof_m2, "
+       "in_envelope_table}, look_at [text], problems [text]}] and a text. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::bayWindowsJson(m.document())); }},
       {"release_walls_from_roof",
        "Walls fitted to a roof get flat tops again at the height they had before. 'walls': ids, or 'roof' for "
        "every wall fitted to it. One undo step.",
@@ -5937,6 +6033,15 @@ const std::vector<CommandDef>& commands() {
                                 {"look_at", p.lookAt}});
            result["porches"] = porches;
          }
+         // docs/lanes/baywindow.md: each bay window, how it counts (what counts is in legal_floor and building_area above).
+         if (!t.bayWindowAreas.empty()) {
+           json bays = json::array();
+           for (const auto& b : t.bayWindowAreas)
+             bays.push_back({{"id", b.id}, {"name", b.name}, {"storey", b.storey}, {"level", b.level}, {"state", b.state},
+                             {"floor_m2", b.floorMm2 / 1e6}, {"building_m2", b.floorMm2 / 1e6}, {"text", b.text}, {"note", b.note},
+                             {"look_at", b.lookAt}});
+           result["bay_windows"] = bays;
+         }
          // A4-4: the grounds the storeys were judged against, and 法52条3項's 住宅等 floor area and limit.
          json grounds = json::array();
          for (const auto& g : t.grounds.grounds) grounds.push_back({{"name", g.name}, {"z", g.z}});
@@ -7699,6 +7804,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "wall_sill_fits",  // docs/lanes/sillwall.md
       "earth_floors",  // docs/lanes/doma.md
       "porches",  // docs/lanes/porch.md
+      "bay_windows",  // docs/lanes/baywindow.md
       "attic_storages",  // docs/lanes/rebarloft.md
       "road_zones", "shadow_regulation",  // docs/lanes/height2.md
       "envelope_performance",  // docs/lanes/energy2b.md
@@ -7750,6 +7856,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"fit_walls_to_sill", "wall_sill_fits"}, {"release_walls_from_sill", "wall_sill_fits"},  // docs/lanes/sillwall.md
       {"make_earth_floor", "earth_floors"}, {"remove_earth_floor", "earth_floors"},  // docs/lanes/doma.md
       {"make_porch", "porches"}, {"change_porch", "porches"},  // docs/lanes/porch.md
+      {"make_bay_window", "bay_windows"}, {"change_bay_window", "bay_windows"},  // docs/lanes/baywindow.md
       {"set_insulation", "get_object"},
       {"create_slab", "get_object"}, {"set_type_name", "list_types"}, {"change_type", "list_types"},
       {"define_type", "list_types"}, {"remove_type", "list_types"},

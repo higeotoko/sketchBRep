@@ -51,6 +51,7 @@ add_library(sbr_core STATIC
   src/Porch.cpp  # docs/lanes/porch.md
   src/BalconyArea.cpp  # docs/lanes/smallfix6.md
   src/OpeningFrame.cpp  # docs/lanes/smallfix6.md
+  src/BayWindow.cpp  # docs/lanes/baywindow.md
   src/EnvelopePerformance.cpp  # docs/lanes/energy2b.md
   src/EnergyDocuments.cpp  # docs/lanes/energy3.md
   src/EnergyWeb.cpp  # docs/lanes/energy4.md

@@ -29,6 +29,7 @@
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
+#include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/Modeler.h"
@@ -480,6 +481,13 @@ void PermitWorkflowPanel::readRoomOpeningChecks() {
     rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                      ids.isEmpty() ? QString() : translated("モデルで %1 室を選択").arg(ids.size()),
                      ids.isEmpty() ? Action::None : Action::SelectObjects, c.attention, ids.join(QLatin1Char('\n'))});
+  }
+  // docs/lanes/baywindow.md: the bay windows' daylight (the window counted, where D is measured): each selects its bay.
+  for (const doc::PermitCheck& c : doc::bayWindowDaylightChecks(document_)) {
+    QStringList ids;
+    for (const auto& id : c.targets) ids << QString::fromStdString(id);
+    rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                     translated("出窓を選択"), Action::SelectObjects, c.attention, ids.join(QLatin1Char('\n'))});
   }
   {
     // docs/367 (U2): the interior materials' formaldehyde class (令20条の7), given on the structure inputs' tab.

@@ -34,7 +34,9 @@ json roadZones(const doc::Document& document) {
     for (const doc::Object& o : document.objects()) {
       const auto k = o.attributes.find("kind");
       if (k == o.attributes.end()) continue;
-      if ((k->second == "wall" || k->second == "roof" || k->second == "balcony" || k->second == "canopy") && !o.shape.IsNull() &&
+      if ((k->second == "wall" || k->second == "roof" || k->second == "balcony" || k->second == "canopy" ||
+           k->second == "baywindow") &&  // lane baywindow
+          !o.shape.IsNull() &&
           document.isVisible(o.id))
         parts.push_back(o.id);
     }

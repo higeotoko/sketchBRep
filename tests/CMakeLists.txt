@@ -45,6 +45,7 @@ add_executable(sbr_core_tests
   test_earth_floor.cpp  # docs/lanes/doma.md
   test_porch.cpp  # docs/lanes/porch.md
   test_smallfix6.cpp  # docs/lanes/smallfix6.md
+  test_baywindow.cpp  # docs/lanes/baywindow.md
   test_rebarloft.cpp  # docs/lanes/rebarloft.md
   test_roofdraw.cpp
   test_beamcheck.cpp
@@ -385,6 +386,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_rebarloft_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_rebarloft COMMAND sbr_rebarloft_gui_tests)
   set_tests_properties(gui_rebarloft PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_baywindow_gui_tests test_baywindow_gui.cpp)  # docs/lanes/baywindow.md
+  set_target_properties(sbr_baywindow_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_baywindow_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_baywindow COMMAND sbr_baywindow_gui_tests)
+  set_tests_properties(gui_baywindow PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_porch_gui_tests test_porch_gui.cpp)  # docs/lanes/porch.md
   set_target_properties(sbr_porch_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_porch_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
