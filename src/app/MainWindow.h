@@ -75,7 +75,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Used by tests and the command line.
   bool openFile(const QString& path);
   bool saveFile(const QString& path);
-  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Count };
+  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Count };
   void activateTool(ToolId id);
   // Component placement commands on the instances among `ids`: "unique",
   // "reset", "mirror0".."mirror2" (red / green / blue) or "axes" (tool).
@@ -118,7 +118,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showOpeningFireDialog(const doc::ObjectId& host, int index);
   void showSiteRoadDialog();
   void showSiteDrainageDialog();  // docs/369 (A8-4)
-  void showSiteFenceDialog();     // docs/lanes/fence.md: 塀（線・構造・高さ）
+  // docs/lanes/fence.md: 塀（線・構造・高さ）. Lane smallfix6: `drawn` (the 塀 tool's line) in place of the selected lines.
+  void showSiteFenceDialog(const std::vector<std::vector<std::pair<double, double>>>& drawn = {});
   void showVentilationCalcDialog(const doc::ObjectId& room);  // A2-6 (docs/lanes/vent3.md): 換気能力の計算
   void showDrawingPenDialog();  // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン's pen
   void setDetailDrawingOf(const doc::ObjectId& id, bool on);  // the same for one wall / room, from its properties
@@ -513,6 +514,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::unique_ptr<RoomTool> roomTool_;
   std::unique_ptr<DeviceTool> deviceTool_;  // docs/367
   std::unique_ptr<FixtureTool> fixtureTool_;  // docs/lanes/fixtures.md
+  std::unique_ptr<class FenceTool> fenceTool_;  // lane smallfix6 (FenceTool.h)
   std::unique_ptr<RoofTool> roofTool_;
   std::unique_ptr<StairTool> stairTool_;
   std::unique_ptr<SectionTool> sectionTool_;

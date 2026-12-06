@@ -10,6 +10,7 @@
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
+#include "sbr/doc/OpeningFrame.h"  // docs/lanes/smallfix6.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
 #include "sbr/doc/EnergyDocuments.h"  // docs/lanes/energy3.md
 #include "sbr/doc/EnergyWeb.h"  // docs/lanes/energy4.md
@@ -918,6 +919,20 @@ json placeOpeningsWithSash(doc::Modeler& m, const json& a, const std::function<j
     history.abortGroup();
     throw;
   }
+}
+
+// Lane smallfix6 (docs/lanes/smallfix6.md): the frame's columns / braces running through the new openings, and the clear
+// bay nearest (OpeningFrame.h), as 'members_in_opening' rows (nothing when none). `had`: the host's openings before
+// (unknown: the last one only, as with 'at').
+json withOpeningFrameNotes(const doc::Modeler& m, std::optional<std::size_t> had, json result) {
+  const std::string host = result.contains("host") ? result.at("host").get<std::string>() : result.value("id", std::string());
+  if (host.empty()) return result;
+  const auto list = m.openings(host);
+  if (!list || list->empty()) return result;
+  const std::size_t first = had && *had < list->size() ? *had + 1 : list->size();
+  json rows = json::parse(doc::openingFrameNotes(m.document(), host, first));
+  if (!rows.empty()) result["members_in_opening"] = std::move(rows);
+  return result;
 }
 
 // A member section: a catalog id, or {kind, width, depth[, web, flange, radius]}.
@@ -6835,7 +6850,10 @@ const std::vector<CommandDef>& commands() {
        "(as set_opening_sash: product, frame, glass, grade, accessory, lattice, size; sash_catalog 'common' lists the "
        "usual ones) puts a catalog product on each new opening in the same step: 'width' / 'height' may then be left "
        "out (the product's size); a choice the catalog refuses places nothing. Then answers also 'sashes' (as "
-       "opening_sashes).",
+       "opening_sashes). Lane smallfix6: where the frame's columns or braces (generate_frame) run through a new "
+       "opening, 'members_in_opening' lists it: {opening, id, members_in_opening:[{id, kind, key}], clear_bay: "
+       "{direction x|y|along, shift_mm (the least move into a bay with no column or brace, as wide as it), width_mm, "
+       "centre_shift_mm}, text}; the opening is placed anyway (told, never refused or moved).",
        SCHEMA({"type": "object", "properties": {
          "host": {"type": "string"}, "face_normal": {"type": "array", "items": {"type": "number"}},
          "count": {"type": "integer"}, "width": {"type": "number"}, "height": {"type": "number"},
@@ -6847,7 +6865,10 @@ const std::vector<CommandDef>& commands() {
                   "size": {"type": "string", "enum": ["inner", "outer"]}, "hand": {"type": "string", "enum": ["L", "R"]}},
                   "required": ["product"]}}}),
        [](doc::Modeler& m, const json& sashArgs) {
-        return placeOpeningsWithSash(m, sashArgs, [&m](const json& a) -> json {
+        // Lane smallfix6: the openings counted before, so the frame's columns / braces in the new ones are told after.
+        const std::string named = sashArgs.value("host", std::string());
+        const auto had = named.empty() ? std::nullopt : std::optional<std::size_t>(m.openings(named) ? m.openings(named)->size() : 0);
+        return withOpeningFrameNotes(m, had, placeOpeningsWithSash(m, sashArgs, [&m](const json& a) -> json {
          // A door / window fitting for the new openings (as set_opening_fittings), same step.
          const std::string fitting = a.contains("fitting") ? a.at("fitting").dump() : R"({"type":"none"})";
          if (a.contains("fitting") && !a.at("fitting").is_object()) throw ApiError("'fitting' must be an object");
@@ -6935,7 +6956,7 @@ const std::vector<CommandDef>& commands() {
                                                     a.contains("spacing") ? std::optional<double>(number(a, "spacing"))
                                                                           : std::nullopt,
                                                     fitting))));
-        });
+        }));
        }},
       {"place_on_grid",
        "Copy 'source' (e.g. a column) to crossings of grid lines (from create_grid): 'x' and 'y' are line "
@@ -8330,7 +8351,7 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
       {"ui_tool",
        "docs/252, the AI on this PC only: choose a drawing tool as a person would ('tool': select, line, rectangle, "
        "push_pull, move, rotate, offset, measure, circle, paint, eraser, arc, dimension, text, section, polygon, scale, "
-       "wall, slab, opening, member, room, roof, stair, door_swing, site_north).",
+       "wall, slab, opening, member, room, roof, stair, door_swing, site_north, fixture, fence).",
        R"({"type": "object", "properties": {"tool": {"type": "string"}}, "required": ["tool"]})", nullptr, Effect::ViewWrite},
       {"ui_view_click",
        "docs/252, the AI on this PC only: click in the 3D view at model points as the view shows them now ('at' "

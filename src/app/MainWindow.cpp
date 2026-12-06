@@ -34,6 +34,7 @@
 #include "StatusBarStyle.h"  // C9-1 段1 (docs/lanes/ux4.md)
 #include "WorkGridUi.h"      // C9-1 段2 (docs/lanes/ux4.md)
 #include "WorkAxisTool.h"    // C9-1 段4 (docs/lanes/ux4.md)
+#include "FenceTool.h"       // lane smallfix6
 #include <QTemporaryDir>
 
 #include <algorithm>
@@ -229,6 +230,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   measureTool_ = std::make_unique<MeasureTool>(*this);
   siteNorthTool_ = std::make_unique<SiteNorthTool>(*this);
   workAxisTool_ = std::make_unique<WorkAxisTool>(*this);  // C9-1 段4 (docs/lanes/ux4.md)
+  fenceTool_ = std::make_unique<FenceTool>(*this);  // lane smallfix6: the 塀 drawn on the site, then its window
+  fenceTool_->setOnDrawn([this](const std::vector<std::pair<double, double>>& line) {
+    showSiteFenceDialog({line});
+    refreshPanels();
+  });
   protractorTool_ = std::make_unique<ProtractorTool>(*this);
   pasteTool_ = std::make_unique<PasteTool>(*this);
   polygonTool_ = std::make_unique<PolygonTool>(*this);
@@ -1622,8 +1628,11 @@ void MainWindow::buildMenus() {
   site->addAction(tr("配置図の排水・擁壁..."), this, &MainWindow::showSiteDrainageDialog)
       ->setObjectName(QStringLiteral("siteDrainageAction"));
   // docs/lanes/fence.md: the fences (the selected lines become fences; structure and heights on the screen).
-  site->addAction(tr("塀を描く（選んだ線から）..."), this, &MainWindow::showSiteFenceDialog)
+  site->addAction(tr("塀を描く（選んだ線から）..."), this, [this] { showSiteFenceDialog(); })
       ->setObjectName(QStringLiteral("siteFenceAction"));
+  // Lane smallfix6 (docs/lanes/fence.md §7 の 1): click the fence's points on the site; its window opens when done.
+  site->addAction(tr("塀を描く（敷地でクリック）"), this, [this] { activateTool(ToolId::Fence); })
+      ->setObjectName(QStringLiteral("siteFenceToolAction"));
   site->addAction(tr("道路情報の指定を解除"), this, [this] {
     modeler_.clearSiteRoad();
     setStatus(tr("道路情報の指定を解除しました"));
@@ -2904,6 +2913,18 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     button->setMenu(kinds);
     bar->addWidget(button);
   }
+  {
+    // Lane smallfix6 (docs/lanes/fence.md §7 の 1): the 塀 tool - a site's fence clicked on the site; its window opens
+    // when done.
+    auto* fence = new QAction(tr("塀"), this);
+    fence->setObjectName(QStringLiteral("architectureFenceAction"));
+    fence->setCheckable(true);
+    fence->setToolTip(tr("塀: 敷地で塀の点をクリックし、Enter かダブルクリックで終わり。塀の画面で構造・高さを選びます"));
+    connect(fence, &QAction::triggered, this, [this] { activateTool(ToolId::Fence); });
+    toolGroup_->addAction(fence);
+    toolActions_[static_cast<int>(ToolId::Fence)] = fence;
+    bar->addAction(fence);
+  }
   for (const char* entry : {"sill", "column", "beam"}) {
     auto* button = new QToolButton(bar);
     button->setObjectName(QStringLiteral("architectureMember_") + QLatin1String(entry));
@@ -3524,7 +3545,7 @@ void MainWindow::buildAiBridge() {
         {"scale", ToolId::Scale}, {"wall", ToolId::Wall}, {"slab", ToolId::Slab}, {"opening", ToolId::Opening},
         {"member", ToolId::Member}, {"room", ToolId::Room}, {"roof", ToolId::Roof}, {"stair", ToolId::Stair},
         {"door_swing", ToolId::DoorSwing}, {"site_north", ToolId::SiteNorth}, {"device", ToolId::Device},
-        {"fixture", ToolId::Fixture}};
+        {"fixture", ToolId::Fixture}, {"fence", ToolId::Fence}};
     const std::string name = a.value("tool", std::string());
     const auto it = tools.find(name);
     if (it == tools.end()) {
@@ -4087,6 +4108,7 @@ void MainWindow::activateTool(ToolId id) {
     case ToolId::Room: active_ = roomTool_.get(); break;
     case ToolId::Device: active_ = deviceTool_.get(); break;  // docs/367
     case ToolId::Fixture: active_ = fixtureTool_.get(); break;  // docs/lanes/fixtures.md
+    case ToolId::Fence: active_ = fenceTool_.get(); break;  // lane smallfix6
     case ToolId::WorkAxis: active_ = workAxisTool_.get(); break;  // C9-1 段4 (docs/lanes/ux4.md)
     case ToolId::Roof: active_ = roofTool_.get(); break;
     case ToolId::Stair: active_ = stairTool_.get(); break;
@@ -7314,7 +7336,7 @@ void MainWindow::commitMeasurement() {
   // Enter without typing finishes a wall run / slab outline (the box only
   // shows the current length then).
   if (!typed && (active_ == wallTool_.get() || active_ == slabTool_.get() || active_ == roofTool_.get() || active_ == stairTool_.get() ||
-                 active_ == memberTool_.get() ||
+                 active_ == memberTool_.get() || active_ == fenceTool_.get() ||
                  dynamic_cast<SurfaceTool*>(active_))) {
     viewport_->toolCall([&] { active_->applyMeasurement(QString()); });
     viewport_->setFocus();
@@ -8794,7 +8816,16 @@ void MainWindow::showPermitWorkflow() {
         [[fallthrough]];
       case Action::Ground: showSiteGroundDialog(); break;
       case Action::SiteDrainage: showSiteDrainageDialog(); break;  // docs/369
-      case Action::SiteFence: showSiteFenceDialog(); refreshPanels(); break;  // docs/lanes/fence.md
+      case Action::SiteFence:  // docs/lanes/fence.md. Lane smallfix6: nothing selected and no fence yet: draw one on the site
+        if (const auto given = nlohmann::json::parse(modeler_.document().settings().siteFences, nullptr, false);
+            selection_.empty() && (!given.is_object() || given.value("fences", nlohmann::json::array()).empty())) {
+          viewport_->setStandardView(Viewport::StandardView::Top);
+          activateTool(ToolId::Fence);
+          break;
+        }
+        showSiteFenceDialog();
+        refreshPanels();
+        break;
       case Action::Porch:  // docs/lanes/porch.md: a porch's row: that porch; the empty row: how to add one
         if (!target.isEmpty() && modeler_.document().find(target.toStdString())) {
           setSelection({target.toStdString()});

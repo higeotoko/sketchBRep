@@ -1754,6 +1754,19 @@ std::optional<OpeningTool::Target> OpeningTool::targetAt(const ToolEvent& e) {
     from = std::max(from, b);
   }
   if (!taken.empty() && u1 > from + w) candidates.push_back({0.5 * (from + u1), QObject::tr("間の中央")});
+  // Lane smallfix6: the clear bays of the frame (no column, no brace at the opening's height), their middle and their
+  // ends flush with the members, are snapped to as well.
+  double zBottom = 1e300;
+  for (TopExp_Explorer v(side, TopAbs_VERTEX); v.More(); v.Next()) zBottom = std::min(zBottom, BRep_Tool::Pnt(TopoDS::Vertex(v.Current())).Z());
+  const doc::OpeningFrameProbe& frame = frameProbe(t.host, t.normal, zBottom + settings_.sill, zBottom + settings_.sill + settings_.height);
+  if (frame.anyMembers()) {
+    // u here and the probe's u are the same direction (Z x normal) but may differ in origin: both are from the world origin.
+    for (const auto& [a, b] : frame.check(0.5 * (u0 + u1), w, taken).bays) {
+      candidates.push_back({0.5 * (a + b), QObject::tr("柱・筋かいの無い区画の中央")});
+      candidates.push_back({a + w / 2, QObject::tr("柱・筋かいに接する")});
+      candidates.push_back({b - w / 2, QObject::tr("柱・筋かいに接する")});
+    }
+  }
   const double here = gp_Vec(t.at.XYZ()).Dot(u);
   const auto cursor = vp.project(t.at);
   double best = 12.0;  // pixels
@@ -1785,7 +1798,22 @@ std::optional<OpeningTool::Target> OpeningTool::targetAt(const ToolEvent& e) {
       t.overlaps = true;
     }
   }
+  if (frame.anyMembers()) {  // lane smallfix6: told before it is placed
+    const doc::OpeningFrameCheck check = frame.check(c, w, taken);
+    for (const auto& m : check.inOpening) t.frameHits.push_back(m.id);
+    t.frameNote = QString::fromStdString(check.text);
+  }
   return t;
+}
+
+const doc::OpeningFrameProbe& OpeningTool::frameProbe(const doc::ObjectId& host, const gp_Dir& normal, double bottom, double top) {
+  const long long revision = host_.modeler().history().revision();
+  if (!frame_ || frame_->host != host || !frame_->normal.IsEqual(normal, 1e-9) || std::abs(frame_->bottom - bottom) > 0.5 ||
+      std::abs(frame_->top - top) > 0.5 || frame_->revision != revision) {
+    frame_ = FrameProbe{host, normal, bottom, top, revision,
+                        std::make_shared<doc::OpeningFrameProbe>(host_.modeler().document(), host, normal, bottom, top)};
+  }
+  return *frame_->probe;
 }
 
 void OpeningTool::mouseMove(const ToolEvent& e) {
@@ -1856,9 +1884,19 @@ void OpeningTool::mouseMove(const ToolEvent& e) {
     const auto footprint = geom::makeRectangleFace(plan, settings_.width, depth);
     if (footprint) vp.setRoleShapes({{*footprint, Quantity_Color(.18, .42, .92, Quantity_TOC_RGB)}});
   }
-  host_.setStatus(QObject::tr("クリックで開口をあける（%1）  端から %2 / %3")
-                      .arg(settingsText(), mm(hover_->fromStart), mm(hover_->toEnd)) +
-                  (hover_->snap.isEmpty() ? QString() : QStringLiteral("  [") + hover_->snap + QStringLiteral("]")));
+  QString status = QObject::tr("クリックで開口をあける（%1）  端から %2 / %3")
+                       .arg(settingsText(), mm(hover_->fromStart), mm(hover_->toEnd)) +
+                   (hover_->snap.isEmpty() ? QString() : QStringLiteral("  [") + hover_->snap + QStringLiteral("]"));
+  if (!hover_->frameHits.empty()) {
+    // Lane smallfix6: the frame's columns / braces in the way, in red, and said before the click (placing is not refused).
+    std::vector<std::pair<TopoDS_Shape, Quantity_Color>> red;
+    for (const doc::ObjectId& id : hover_->frameHits)
+      if (const doc::Object* m = host_.modeler().document().find(id))
+        red.push_back({host_.modeler().document().worldShape(*m), Quantity_Color(.86, .12, .12, Quantity_TOC_RGB)});
+    vp.setRoleShapes(red);
+    status = QObject::tr("注意：%1  ").arg(hover_->frameNote) + status;
+  }
+  host_.setStatus(status);
 }
 
 bool OpeningTool::place(const Target& t, bool chooseWay) {
@@ -1905,6 +1943,7 @@ bool OpeningTool::place(const Target& t, bool chooseWay) {
   }
   QString status = QObject::tr("開口をあけました（%1）。続けて入力するとこの開口の大きさを変更").arg(settingsText());
   if (!said.empty()) status += QStringLiteral("。") + QString::fromStdString(said);
+  if (!t.frameNote.isEmpty()) status += QObject::tr("。注意：%1").arg(t.frameNote);  // lane smallfix6
   choosing_.reset();
   if (chooseWay && fitting.is_object() && !draw::fittingWays(fitting.value("type", std::string())).empty()) {
     // placeOpeningAt appends the new opening to the host's ordered openings.

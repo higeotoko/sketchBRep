@@ -259,6 +259,8 @@ class GuiPhase1 : public QObject {
   void sitePlanFromASelectedBoundary();
   void cornerSiteRoadAndDrainageOnTheScreen();  // docs/369
   void siteFenceFromSelectedLine();  // docs/lanes/fence.md
+  void fenceToolDrawsOnTheSite();    // lane smallfix6
+  void openingToolTellsTheFrameBeforePlacing();  // lane smallfix6
   void permitWorkflowTracksSiteInputsAndStaleGround();
   void permitWorkflowShowsRoomAndOpeningInputs();
   void permitWorkflowShowsGridAndPlanChecks();
@@ -862,6 +864,52 @@ void GuiPhase1::siteFenceFromSelectedLine() {
   QCOMPARE(given.fences.front().wallHeightMm, 1200.0);
   QCOMPARE(given.fences.front().points.size(), std::size_t(2));
   QVERIFY(given.fences.front().noButtress);
+  QVERIFY(modeler.undo());
+  QVERIFY(doc::siteFencesOf(modeler.document()).empty());
+}
+
+// Lane smallfix6 (docs/lanes/fence.md §7 の 1): the 塀 tool - clicks on the site, Enter, and the 塀 window opens with the
+// line drawn as a new fence; OK puts it in (one undo step), and no line is left in the model.
+void GuiPhase1::fenceToolDrawsOnTheSite() {
+  Fixture f;
+  QVERIFY(f.setUp(3000, 8000));
+  auto& modeler = f.window.modeler();
+  auto* tool = f.window.findChild<QAction*>(QStringLiteral("architectureFenceAction"));
+  QVERIFY(tool);
+  QVERIFY(f.window.findChild<QAction*>(QStringLiteral("siteFenceToolAction")));
+  tool->trigger();
+  int rows = -1;
+  QString message;
+  QTimer poll;
+  poll.setInterval(20);
+  QObject::connect(&poll, &QTimer::timeout, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    poll.stop();
+    auto* list = dialog->findChild<QTableWidget*>(QStringLiteral("siteFenceList"));
+    auto* said = dialog->findChild<QLabel*>(QStringLiteral("siteFenceMessage"));
+    auto* buttons = dialog->findChild<QDialogButtonBox*>();
+    if (!list || !said || !buttons) return dialog->reject();
+    rows = list->rowCount();
+    message = said->text();
+    buttons->button(QDialogButtonBox::Ok)->click();
+    if (dialog->isVisible()) dialog->reject();
+  });
+  poll.start();
+  click(f.vp, f.vp->toWidget(gp_Pnt(0, 8000, 0)));
+  click(f.vp, f.vp->toWidget(gp_Pnt(6000, 8000, 0)));
+  click(f.vp, f.vp->toWidget(gp_Pnt(6000, 11000, 0)));
+  QTest::keyClick(f.vp, Qt::Key_Return);
+  QTRY_VERIFY_WITH_TIMEOUT(rows >= 0, 3000);
+  poll.stop();
+  QVERIFY2(f.window.lastError().isEmpty(), qPrintable(f.window.lastError()));
+  QCOMPARE(rows, 1);
+  QVERIFY2(message.contains(QStringLiteral("描いた線")), qPrintable(message));
+  const auto given = doc::siteFencesOf(modeler.document());
+  QCOMPARE(given.fences.size(), std::size_t(1));
+  QCOMPARE(given.fences.front().points.size(), std::size_t(3));
+  QVERIFY(std::abs(given.fences.front().points[1][0] - 6000) < 60 && std::abs(given.fences.front().points[1][1] - 8000) < 60);
+  QCOMPARE(modeler.document().objects().size(), std::size_t(0));  // no line left: the fence is the site's
   QVERIFY(modeler.undo());
   QVERIFY(doc::siteFencesOf(modeler.document()).empty());
 }
@@ -7919,6 +7967,43 @@ void GuiPhase1::fixedElevationPansAndDrawsOnItsPlane() {
   f.window.findChild<QToolButton*>(QStringLiteral("viewButton0"))->click();
   QVERIFY(!f.vp->lockedView());
   QVERIFY(f.vp->constructionPlane().Axis().Direction().IsParallel(gp::DZ(), 1e-12));
+}
+
+// Lane smallfix6 (docs/434 の気づいた事): hovering the opening tool over a wall where the frame's brace runs, the status
+// says so (before any click) and the brace shows in red; over a clear bay nothing is said, and the bay's middle snaps.
+void GuiPhase1::openingToolTellsTheFrameBeforePlacing() {
+  Fixture f;
+  QVERIFY(f.setUp(2700, 0));
+  auto& m = f.window.modeler();
+  api::CommandApi api(m);
+  const auto wall = m.createWalls({{0, 0, 0}, {7280, 0, 0}}, 120, 2800);
+  QVERIFY(wall);
+  const auto member = [&](nlohmann::json a, nlohmann::json b, double w, double d, const char* kind) {
+    const auto r = nlohmann::json::parse(api.execute(nlohmann::json{{"command", "create_member"},
+        {"args", {{"start", a}, {"end", b}, {"section", {{"kind", "rectangle"}, {"width", w}, {"depth", d}}}}}}.dump()));
+    const std::string id = r["result"]["id"];
+    api.execute(nlohmann::json{{"command", "set_attribute"}, {"args", {{"ids", {id}}, {"key", "kind"}, {"value", kind}}}}.dump());
+    return id;
+  };
+  for (int i = 0; i < 5; ++i) member({1820.0 * i, 0, 0}, {1820.0 * i, 0, 2700}, 105, 105, "column");
+  member({1872.5, 0, 0}, {3587.5, 0, 2700}, 45, 90, "brace");
+  f.vp->lockView(Viewport::StandardView::Top);
+  f.vp->setWorkOffset(1000);
+  f.window.openingTool().setSettings({1600, 1200, 900});
+  f.window.activateTool(MainWindow::ToolId::Opening);
+  f.vp->syncNow();
+  QTest::qWait(50);
+  const auto revision = m.history().revision();
+  move(f.vp, f.vp->toWidget(gp_Pnt(2700, -30, 1000)));
+  QCOMPARE(m.history().revision(), revision);  // told, nothing placed
+  QVERIFY2(f.window.statusText().contains(QStringLiteral("筋かい 1 本")), qPrintable(f.window.statusText()));
+  QVERIFY2(f.window.statusText().contains(QStringLiteral("動かすと")), qPrintable(f.window.statusText()));
+  QVERIFY(f.vp->roleShapeCount() >= 1);
+  // In the clear bay 3640-5460 (the columns' faces 3692.5-5407.5): its middle 4550 snaps, nothing said.
+  move(f.vp, f.vp->toWidget(gp_Pnt(4560, -30, 1000)));
+  QVERIFY2(!f.window.statusText().contains(QStringLiteral("この開口の中を通ります")), qPrintable(f.window.statusText()));
+  QVERIFY2(f.window.statusText().contains(QStringLiteral("端から 3750")), qPrintable(f.window.statusText()));
+  QVERIFY2(f.window.statusText().contains(QStringLiteral("柱・筋かいの無い区画の中央")), qPrintable(f.window.statusText()));
 }
 
 void GuiPhase1::planOpeningChoosesFloorAndPreservesUndo() {

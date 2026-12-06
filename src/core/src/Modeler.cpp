@@ -13514,6 +13514,10 @@ Status Modeler::align(const std::vector<ObjectId>& ids, int axis, int edge, std:
     o.transform = localDelta(document_.parentTransform(o), delta) * o.transform;
     changes.modify(o);
   }
+  // Lane smallfix6 (smallfix5 §5 の 3): walls lined up: their mitred corners (and their neighbours') made again where
+  // they are now, as after a move (else the old mitre cut stays on the wall they left).
+  refitWallsToRoofs(document_, changes, document_.regenContext());
+  refitStairOpenings(document_, changes, document_.regenContext());
   if (const Status settled = settleMoves(document_, changes, document_.regenContext()); !settled) return settled;
   history_.execute(changes.build("Align"));
   return Status::success();
@@ -14869,6 +14873,8 @@ Status Modeler::setPosition(const ObjectId& id, const gp_Vec& translation) {
   o.transform.SetTranslationPart(translation);
   ChangeSet changes(document_);
   changes.modify(o);
+  refitWallsToRoofs(document_, changes, document_.regenContext());  // lane smallfix6: as align (the corners made again)
+  refitStairOpenings(document_, changes, document_.regenContext());
   if (const Status settled = settleMoves(document_, changes, document_.regenContext()); !settled) return settled;
   history_.execute(changes.build("Set Position"));
   return Status::success();
