@@ -1,0 +1,165 @@
+[
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "ui_click",
+  "args": {
+   "window": "作業の復旧",
+   "widget": "#4"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "open",
+  "args": {
+   "path": "{example_e}"
+  }
+ },
+ {
+  "tool": "make_porch",
+  "args": {
+   "at": [
+    1437,
+    7280
+   ],
+   "width": 1820,
+   "depth": 910,
+   "canopy": {
+    "depth": 1000,
+    "extra": 510
+   },
+   "finish": "300角タイル（架空）"
+  },
+  "save": "porch",
+  "note": "docs/lanes/porch.md（docs/428 §4 の 6）：例題E の玄関の扉 AD1（北の外壁、X=1437）の前のポーチ。扉の近くの点 at で扉を選ぶ（壁の id に頼らない）。ひさし型、庇 出 1,000（柱なし）、幅 1,820・奥行 910（熊本県の作成例のポーチの奥行と同じ数字）、床は扉の奥の土間（FL−180）に合わせて自動、段も自動。仕上げの 300 角タイルは熊本の作成例の書き方で、値は架空。庇の出が 1 m 未満なので建築面積にも床面積にも入らない（段階 3・6 の行）。画面では、壁を選び、扉の開口の行の「この扉にポーチを付ける...」"
+ },
+ {
+  "tool": "porches",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "save",
+  "args": {
+   "path": "{example_e}"
+  }
+ },
+ {
+  "tool": "earth_floors",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "check_upper_column_beams",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 1
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 2
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 3
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 4
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 5
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 6
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 7
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 8
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 9
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 10
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 11
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 12
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "render_drawing_set",
+  "args": {}
+ },
+ {
+  "tool": "check_drawing_set",
+  "args": {
+   "limit": 80
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_trigger",
+  "args": {
+   "action": "ファイル/終了"
+  },
+  "stop_on_error": false
+ }
+]

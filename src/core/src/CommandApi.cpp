@@ -9,6 +9,7 @@
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
+#include "sbr/doc/Porch.h"  // docs/lanes/porch.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
 #include "sbr/doc/EnergyDocuments.h"  // docs/lanes/energy3.md
 #include "sbr/doc/EnergyWeb.h"  // docs/lanes/energy4.md
@@ -3350,6 +3351,107 @@ const std::vector<CommandDef>& commands() {
        "earth_floor_not_shaped). Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::earthFloorsJson(m.document())); }},
+      {"make_porch",  // docs/lanes/porch.md
+       "docs/lanes/porch.md (docs/428 §4 の 6・8): a porch (ポーチ) in front of an entrance door, or steps on the ground in "
+       "front of a door (外の段: a 勝手口's), as one solid (attribute kind=porch): its floor from the ground up to its top, "
+       "the steps in front of it, and posts / wing walls standing on it up to the canopy. 'host': the wall, 'opening': the "
+       "door (id or number); or 'at' [x, y]: the door (an opening down to its wall's foot) nearest to that plan point, "
+       "within 1500 (of 'host' when given). 'type': canopy (ひさし型, default: under the canopy over the same door, or open to the sky when "
+       "there is none), recessed (寄り付き型: in a recess of the outer walls) or ground (地面の段: no roof, posts or walls). "
+       "'width' along the wall (default the door's width + 600; ground + 200), 'depth' out from the wall's face (default "
+       "910; ground 600), 'shift' (its middle from the door's middle, along the wall, + to the right seen from outside), "
+       "'top' (z of its floor; default the earth floor's (土間) just behind the door, else the door's foot - 180; ground: "
+       "one rise under the door's foot), 'ground' (z; default the level named GL, else 0), 'steps' (treads in front; "
+       "default as many as keep each rise at 180 or less), 'tread' (300), 'posts': front_corners, none or [[along, out], "
+       "...] (from its middle and the wall's face; [along, out, true] a wing wall from the face out to 'out'), "
+       "'wing_walls': left / right / both / none (袖壁 along its sides), 'post_size' (105), 'wall_thickness' (120), "
+       "'enclosed' (シャッター・扉・囲い等を常設: counted as floor), 'recess' {width, depth} (寄り付き型's b and a, the depth "
+       "from the wall's centre line; default the porch's own), 'canopy': a canopy's id, or {depth, thickness, extra, "
+       "above} to make one over the door in the same step (as make_canopy), 'finish' (タイル), 'name'. Posts and wing walls "
+       "need a canopy. The sizes are for drawing, not a law's values. How it counts (area_table, permit_checks stages 3 "
+       "and 6; 神奈川県建築基準法取扱基準 p11-12・p48-49, 住指発第115号 1(2), 令2条1項2号): floor area none unless enclosed, a "
+       "recessed porch's part deeper than wide (a:b = 1:1 を超える部分 c×b); building area: recessed within the walls' "
+       "lines, under a canopy the lines 1 m back from its ends with the posts' centre lines as walls (図2-9); steps and "
+       "terraces with no roof, posts or walls are not counted (法2条1号の読み). Drawn on the site plan (outline, GL+), the "
+       "plans (its words, the steps' way up), elevations and sections. One undo step. Returns {id} and the porch as "
+       "porches reads it.",
+       SCHEMA({"type": "object", "properties": {"host": {"type": "string"}, "opening": {"type": ["string", "integer"]},
+               "type": {"type": "string"}, "width": {"type": "number"}, "depth": {"type": "number"}, "shift": {"type": "number"},
+               "top": {"type": "number"}, "ground": {"type": "number"}, "steps": {"type": "integer"}, "tread": {"type": "number"},
+               "posts": {}, "wing_walls": {"type": "string"}, "post_size": {"type": "number"}, "wall_thickness": {"type": "number"},
+               "enclosed": {"type": "boolean"}, "recess": {"type": "object"}, "canopy": {}, "finish": {"type": "string"},
+               "name": {"type": "string"}, "at": {"type": "array"}}}),
+       [](doc::Modeler& m, const json& a) {
+         json args = a;
+         if (!a.contains("opening")) {
+           if (!a.contains("at") || !a.at("at").is_array() || a.at("at").size() < 2) throw ApiError("Give 'host' and 'opening', or 'at' [x, y]");
+           const double x = a.at("at")[0].get<double>(), y = a.at("at")[1].get<double>();
+           double best = 1500.0;
+           for (const doc::Object& o : m.document().objects()) {
+             const auto kind = o.attributes.find("kind");
+             if (kind == o.attributes.end() || kind->second != "wall" || (a.contains("host") && o.id != text(a, "host"))) continue;
+             const auto list = doc::Modeler::openingsIn(m.document(), o.id);
+             if (!list) continue;
+             for (const auto& op : *list) {
+               const double d = std::hypot(op.center.X() - x, op.center.Y() - y);
+               if (op.sill < 1.0 && std::abs(op.normal.Z()) < 1e-6 && d < best) {
+                 best = d;
+                 args["host"] = o.id;
+                 args["opening"] = op.id;
+               }
+             }
+           }
+           if (!args.contains("opening")) throw ApiError("No door within 1500 of 'at'");
+         }
+         if (!args.contains("host")) throw ApiError("Give 'host'");
+         m.history().beginGroup("Porch");
+         try {
+           if (a.contains("canopy") && a.at("canopy").is_object()) {
+             const auto which = openingNumbers(m, json{{"host", text(args, "host")}, {"openings", json::array({args.at("opening")})}});
+             if (which.size() != 1) throw ApiError("'opening': one opening");
+             const json& c = a.at("canopy");
+             doc::Modeler::CanopySpec spec;
+             spec.depth = numberOr(c, "depth", spec.depth);
+             spec.thickness = numberOr(c, "thickness", spec.thickness);
+             spec.extra = numberOr(c, "extra", spec.extra);
+             spec.above = numberOr(c, "above", spec.above);
+             args["canopy"] = must(m.makeCanopy(text(args, "host"), which.front(), spec));
+           }
+           const doc::PorchSpec spec = must(doc::porchSpecFromJson(args.dump()));
+           const std::string id = must(doc::makePorch(m, spec));
+           m.history().endGroup();
+           json out = json::parse(doc::porchesJson(m.document()));
+           json made{{"id", id}};
+           for (const json& p : out.at("porches"))
+             if (p.value("id", std::string()) == id) made["porch"] = p;
+           return made;
+         } catch (...) {
+           m.history().abortGroup();
+           throw;
+         }
+       }},
+      {"change_porch",  // docs/lanes/porch.md
+       "docs/lanes/porch.md: a porch (make_porch) made again with other values: 'id', and any of make_porch's values "
+       "(the others kept; 'top' / 'ground' null: back to the defaults). Its name stays; a new id is returned. One undo step.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
+       [](doc::Modeler& m, const json& a) {
+         const doc::Object* o = m.document().find(text(a, "id"));
+         if (!o) throw ApiError("Object not found");
+         const auto info = doc::porchOf(m.document(), *o);
+         if (!info) throw ApiError("It is not a porch made by make_porch");
+         json args = a;
+         args.erase("id");
+         const doc::PorchSpec spec = must(doc::porchSpecFromJson(args.dump(), info->spec));
+         return json{{"id", must(doc::changePorch(m, text(a, "id"), spec))}};
+       }},
+      {"porches",  // docs/lanes/porch.md
+       "docs/lanes/porch.md: the porches and outside steps (make_porch) as they are: 'porches' [{id, name, type, "
+       "type_label, host, opening, width, depth, shift, top_z, ground_z, gl_offset, fl_offset, steps, rise, tread, posts, "
+       "post_size, wall_thickness, enclosed, recess, canopy (the canopy over it), finish, floor_area {counted_m2, text}, "
+       "building_area {counted_m2, text}, look_at [text], problems [text]}] and a text. How they count is the area "
+       "table's (area_table) and permit_checks stages 1, 3, 6 and 10. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::porchesJson(m.document())); }},
       {"release_walls_from_roof",
        "Walls fitted to a roof get flat tops again at the height they had before. 'walls': ids, or 'roof' for "
        "every wall fitted to it. One undo step.",
@@ -5811,6 +5913,15 @@ const std::vector<CommandDef>& commands() {
          // docs/lanes/rebarloft.md: the 小屋裏物置 (not in the floor areas above when the handling says so).
          if (const json attic = json::parse(doc::atticStoragesJson(m.document())); !attic.at("items").empty())
            result["attic_storages"] = attic;
+         // docs/lanes/porch.md: each porch / outside steps, how it counts (in legal_floor and building_area above).
+         if (!t.porchAreas.empty()) {
+           json porches = json::array();
+           for (const auto& p : t.porchAreas)
+             porches.push_back({{"id", p.id}, {"name", p.name}, {"type", p.type}, {"level", p.level}, {"floor_m2", p.floorMm2 / 1e6},
+                                {"building_m2", p.buildingMm2 / 1e6}, {"floor_text", p.floorText}, {"building_text", p.buildingText},
+                                {"look_at", p.lookAt}});
+           result["porches"] = porches;
+         }
          // A4-4: the grounds the storeys were judged against, and 法52条3項's 住宅等 floor area and limit.
          json grounds = json::array();
          for (const auto& g : t.grounds.grounds) grounds.push_back({{"name", g.name}, {"z", g.z}});
@@ -7566,6 +7677,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "beam_timber", "check_upper_column_beams",  // docs/lanes/beamcheck.md
       "wall_sill_fits",  // docs/lanes/sillwall.md
       "earth_floors",  // docs/lanes/doma.md
+      "porches",  // docs/lanes/porch.md
       "attic_storages",  // docs/lanes/rebarloft.md
       "road_zones", "shadow_regulation",  // docs/lanes/height2.md
       "envelope_performance",  // docs/lanes/energy2b.md
@@ -7616,6 +7728,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"fit_walls_to_roof", "get_object"}, {"release_walls_from_roof", "get_object"},
       {"fit_walls_to_sill", "wall_sill_fits"}, {"release_walls_from_sill", "wall_sill_fits"},  // docs/lanes/sillwall.md
       {"make_earth_floor", "earth_floors"}, {"remove_earth_floor", "earth_floors"},  // docs/lanes/doma.md
+      {"make_porch", "porches"}, {"change_porch", "porches"},  // docs/lanes/porch.md
       {"set_insulation", "get_object"},
       {"create_slab", "get_object"}, {"set_type_name", "list_types"}, {"change_type", "list_types"},
       {"define_type", "list_types"}, {"remove_type", "list_types"},

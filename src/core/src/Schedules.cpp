@@ -13,6 +13,8 @@
 #include "sbr/doc/Region.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
+#include "sbr/doc/Porch.h"  // docs/lanes/porch.md
+#include <BRepClass3d_SolidClassifier.hxx>
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/rules-fire.md
@@ -1344,6 +1346,7 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
   addBasementDwellingCheck(document, out);  // docs/lanes/region2.md (世田谷区 第9条)
   for (PermitCheck& c : fixturePlanChecks(document)) out.push_back(std::move(c));  // docs/lanes/fixtures.md
   for (PermitCheck& c : atticPlanChecks(document)) out.push_back(std::move(c));  // docs/lanes/rebarloft.md
+  for (PermitCheck& c : porchFloorChecks(document)) out.push_back(std::move(c));  // docs/lanes/porch.md
   return out;
 }
 
@@ -1416,7 +1419,8 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
   if (!canopies.empty()) {
     std::string details = "庇 " + std::to_string(canopies.size()) + " 枚" + canopyDetails;
     if (canopies.size() > 5) details += "\nほか " + std::to_string(canopies.size() - 5) + " 枚";
-    if (canopiesOut > 0) details += "\n出が 1 m 以上の庇 " + std::to_string(canopiesOut) + " 枚：先から 1 m を除いた部分が建築面積に入ります";
+    if (canopiesOut > 0)  // lane porch: from every end
+      details += "\n出が 1 m 以上の庇 " + std::to_string(canopiesOut) + " 枚：端（先と両側）から 1 m 後退した線の内側が建築面積に入ります";
     out.push_back({"庇", "入力済み", details, canopies});
   }
 
@@ -1441,6 +1445,7 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
     out.push_back({"バルコニー", "入力済み", details, balconies});
   }
 
+  for (PermitCheck& c : porchRoofChecks(document)) out.push_back(std::move(c));  // docs/lanes/porch.md
   const AreaTable areas = areaTable(document);
   if (areas.buildingKnown) {
     std::string details = "建築面積 " + m2(areas.buildingArea) + "（壁芯の各階の平面と、1 m 以上出た軒・庇・バルコニーの先から 1 m を除いた部分を重ねた物）";
@@ -4766,6 +4771,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
   if (siteHasTwoRoads(document))
     out.push_back(roadZonesPermitCheck(document, study, studyComparison ? &*studyComparison : nullptr));
   out.push_back(shadowRegulationPermitCheck(document));  // docs/lanes/height2.md (法56条の2)
+  for (PermitCheck& c : porchElevationChecks(document)) out.push_back(std::move(c));  // docs/lanes/porch.md
   out.push_back({"まだ確かめていない事", "未評価",
                  study ? "高さの検討の外の条件（天空率、緩和、道路の高低差）、法の高さ・軒の高さの測り方、平面・立面・断面の寸法の突合せ。申請先と申請時点の法令で確かめます。"
                        : "道路斜線・隣地斜線・北側斜線と高度地区の制限、法の高さ・軒の高さ、平面・立面・断面の寸法の突合せ。申請先と申請時点の法令で確かめます。",
@@ -5121,6 +5127,7 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
   if (!geometry) {
     for (const char* item : {"道路・接道", "接地外周・高さ", "用途地域の区分"})
       out.push_back({item, "敷地境界待ち", "敷地境界を登録すると入力できます。", {}});
+    for (PermitCheck& c : porchSiteChecks(document)) out.push_back(std::move(c));  // docs/lanes/porch.md (no site needed)
     for (PermitCheck& c : siteOrdinanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/region2.md
     out.push_back(regionCheck(document));          // docs/390: just before the outline row
     out.push_back(projectOutlineCheck(document));  // the last row, as below (the panel reads it)
@@ -5180,6 +5187,7 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
     out.push_back({"配置図の排水・擁壁", drainage.state, drainage.details, {}, drainage.attention});
   }
   for (PermitCheck& c : siteFenceChecks(document)) out.push_back(std::move(c));  // docs/lanes/fence.md
+  for (PermitCheck& c : porchSiteChecks(document)) out.push_back(std::move(c));  // docs/lanes/porch.md
   for (PermitCheck& c : siteOrdinanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/region2.md
   out.push_back(regionCheck(document));  // docs/390
   out.push_back(projectOutlineCheck(document));
@@ -5880,6 +5888,40 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     out.balconyFloorArea += counted;
     ++out.balconiesCounted;
   }
+  // Lane porch (docs/lanes/porch.md): porches and outside steps (Porch.h). The floor part (enclosed, or a recess deeper than
+  // it is wide) is added to the lowest storey; the building part is joined below, in place of its canopy's own.
+  const std::optional<TopoDS_Shape> storeysJoined = joined(storeyPlans);
+  const PlanTest inBuilding = [&](double x, double y) {
+    if (!storeysJoined) return false;
+    BRepClass3d_SolidClassifier where(*storeysJoined, gp_Pnt(x, y, 0.5), 1e-3);
+    return where.State() == TopAbs_IN;
+  };
+  const std::vector<PorchCount> porches = porchCounts(document, inBuilding);
+  for (const PorchCount& c : porches) {
+    AreaTable::PorchArea a;
+    a.id = c.id;
+    a.name = c.name;
+    a.type = c.type;
+    a.floorMm2 = c.floorMm2;
+    a.buildingMm2 = c.buildingMm2;
+    a.floorText = c.floorText;
+    a.buildingText = c.buildingText;
+    a.lookAt = c.lookAt;
+    if (c.floorMm2 > 0.0) {
+      AreaRow* lowest = nullptr;
+      for (AreaRow& r : out.rows)
+        if (r.enclosedKnown && (!lowest || r.elevation < lowest->elevation)) lowest = &r;
+      if (lowest) {
+        lowest->legalFloor += c.floorMm2;
+        a.level = lowest->level;
+        out.porchFloorArea += c.floorMm2;
+        if (evidence) evidence->floors[lowest->level].porchMm2 += c.floorMm2;
+      } else {
+        a.lookAt.push_back("床面積を足す階がありません（壁で閉じた階が無い）。");
+      }
+    }
+    out.porchAreas.push_back(std::move(a));
+  }
   bool everyKnown = !out.rows.empty();
   for (const AreaRow& r : out.rows) {
     out.enclosedTotal += r.enclosedArea;
@@ -5968,29 +6010,22 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     }
   }
   // Canopies (ひさし, docs/147) standing out 1 m or more from the wall's line: back 1 m from their ends.
+  // Lane porch: from every end (令2条1項2号「その端から」, 神奈川県取扱基準 図2-8), not the front alone; a side against the
+  // building is not an end. A porch's canopy is counted with the porch (its posts, 図2-9).
+  std::set<std::string> canopiesOfPorches;
+  for (const PorchCount& c : porches)
+    if (!c.canopy.empty()) canopiesOfPorches.insert(c.canopy);
   int canopies = 0;
   for (const Object& o : document.objects()) {
     if (attribute(o, "kind") != "canopy") continue;
-    const nlohmann::json c = nlohmann::json::parse(attribute(o, "canopy"), nullptr, false);
-    if (!c.is_object()) continue;
-    const double reach = c.value("depth", 0.0) + c.value("behind", 0.0);
-    if (reach < 1000.0) continue;
-    const gp_Trsf world = document.worldTransform(o);
-    const gp_Pnt face = gp_Pnt(c.at("face")[0].get<double>(), c.at("face")[1].get<double>(), 0).Transformed(world);
-    gp_Vec out(c.at("out")[0].get<double>(), c.at("out")[1].get<double>(), 0);
-    out.Transform(world);
-    if (out.Magnitude() < 1e-9) continue;
-    out.Normalize();
-    const gp_Vec along = gp_Vec(0, 0, 1).Crossed(out);
-    const double half = c.value("width", 0.0) / 2, upTo = c.value("depth", 0.0) - 1000.0;
-    if (upTo <= 0.0) continue;  // within the wall: already counted
-    const std::vector<gp_Pnt> part = {gp_Pnt(face.X(), face.Y(), 0).Translated(along * -half), gp_Pnt(face.X(), face.Y(), 0).Translated(along * half),
-                                      gp_Pnt(face.X(), face.Y(), 0).Translated(along * half + out * upTo),
-                                      gp_Pnt(face.X(), face.Y(), 0).Translated(along * -half + out * upTo)};
-    if (const auto s = slice(part)) {
-      plan.push_back(*s);
-      ++canopies;
-    }
+    if (canopiesOfPorches.count(o.id)) continue;
+    bool any = false;
+    for (const auto& part : canopyCounted(document, o, inBuilding))
+      if (const auto s = slice(part)) {
+        plan.push_back(*s);
+        any = true;
+      }
+    canopies += any;
   }
   // Balconies (はね出し縁の類, docs/163) standing out 1 m or more from the wall's line: back 1 m from their ends.
   for (const Object& o : document.objects()) {
@@ -6031,6 +6066,9 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
       ++balconiesInBuilding;
     }
   }
+  for (const PorchCount& c : porches)  // lane porch
+    for (const auto& part : c.building)
+      if (const auto s = slice(part)) plan.push_back(*s);
   if (const auto all = joined(plan)) {
     out.buildingArea = areaOf(all);
     out.buildingKnown = !eavesUnknown;
@@ -6057,7 +6095,12 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     for (const auto& n : voids) names += (names.empty() ? "" : "・") + n;
     out.legalNotes.push_back(names + "：壁の中に床の無い所（吹抜けなど）があり、入れていない。");
   }
-  out.legalNotes.push_back("未評価：壁で囲まれていない所（バルコニー・ポーチ・ピロティなど、開放性による扱い）、柱だけで囲まれた部分、特例軒等、高い開放性の指定（同 2 号ただし書）。");
+  // Lane porch: the porches are worked out below when there are some (the note as it was when there are none).
+  out.legalNotes.push_back(porches.empty()
+      ? "未評価：壁で囲まれていない所（バルコニー・ポーチ・ピロティなど、開放性による扱い）、柱だけで囲まれた部分、特例軒等、高い開放性の指定（同 2 号ただし書）。"
+      : "未評価：壁で囲まれていない所（バルコニー・ピロティなど、開放性による扱い）、ポーチ以外の柱だけで囲まれた部分、特例軒等、高い開放性の指定（同 2 号ただし書）。");
+  for (const AreaTable::PorchArea& a : out.porchAreas)
+    out.legalNotes.push_back(a.name + "（ポーチ）：床面積 " + a.floorText + "　建築面積 " + a.buildingText);
   // docs/162: the total the floor area ratio is worked out from.
   std::vector<std::string> unreadRooms, notBasement, notDwelling;
   out.dwelling = dwellingShare(document, rooms.rows, out.legalTotal);  // A4-4: 法52条3項's limit from the uses
@@ -6152,7 +6195,9 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   }
   out.legalNotes.push_back("未評価：特定行政庁が認める機械室等（同 第 6 項 第 3 号）、同じ敷地のほかの建築物の床面積、容積率の最低限度の算定。");
   if (eaves > 0) out.legalNotes.push_back("建築面積：1 m 以上出た軒は、その先から 1 m 下がった線まで入れた（屋根を載せた線から測った）。");
-  if (canopies > 0) out.legalNotes.push_back("建築面積：壁の中心線から 1 m 以上出た庇は、その先から 1 m 下がった線まで入れた。");
+  if (canopies > 0)  // lane porch: from every end, not the front alone
+    out.legalNotes.push_back("建築面積：壁の中心線から 1 m 以上出た庇は、その端（先と両側。建物の壁に付く側を除く）から 1 m 後退した線の内側を入れた"
+                             "（令2条1項2号、神奈川県建築基準法取扱基準 p48 図2-8）。");
   // docs/166: the ground and the basements.
   if (!out.grounds.problem.empty()) out.legalNotes.push_back("地盤面の区分：" + out.grounds.problem + "。");
   if (out.grounds.grounds.empty()) {

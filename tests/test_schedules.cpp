@@ -1201,10 +1201,15 @@ TEST_F(Schedules, ACanopyOverADoorAndTheBuildingArea) {
   EXPECT_NEAR(sbr::doc::areaTable(modeler.document()).buildingArea, area0, 1e-3);
   ASSERT_TRUE(modeler.undo());
   EXPECT_FALSE(modeler.document().find(canopy));
-  // 1500 out: 1600 from the line; back 1 m from its end: 500 out x 1200 counts.
+  // 1500 out: 1600 from the line. Lane porch (docs/lanes/porch.md): 1 m back from every end, its sides too (令2条1項2号
+  // 「その端から」, 神奈川県建築基準法取扱基準 p48 図2-8), from the wall's line: 1200 wide, nothing; 2200 wide, 200 x 600.
+  // (docs/147 took the front alone: 500 out x 1200 counted.)
   canopy = ok("make_canopy", {{"host", east}, {"opening", 1}, {"depth", 1500}})["id"];
+  EXPECT_NEAR(sbr::doc::areaTable(modeler.document()).buildingArea, area0, 1.0);
+  ASSERT_TRUE(modeler.undo());
+  canopy = ok("make_canopy", {{"host", east}, {"opening", 1}, {"depth", 1500}, {"extra", 650}})["id"];
   const auto t = sbr::doc::areaTable(modeler.document());
-  EXPECT_NEAR(t.buildingArea, area0 + 500.0 * 1200, 1.0);
+  EXPECT_NEAR(t.buildingArea, area0 + 200.0 * 600, 1.0);
   bool said = false;
   for (const auto& n : t.legalNotes) said |= n.find("庇") != std::string::npos;
   EXPECT_TRUE(said);

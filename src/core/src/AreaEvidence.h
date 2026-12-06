@@ -8,6 +8,7 @@ struct AreaGeometry {
   struct Floor {
     TopoDS_Shape enclosed, counted;
     double balconyMm2 = 0.0;
+    double porchMm2 = 0.0;  // lane porch: porches counted as floor (Porch.h)
     bool assumedFloor = false;
   };
   std::map<std::string, Floor> floors;

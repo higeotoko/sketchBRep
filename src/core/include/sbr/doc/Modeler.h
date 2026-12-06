@@ -1082,6 +1082,9 @@ class Modeler {
     double depth = 600.0, thickness = 60.0, extra = 150.0, above = 100.0;
   };
   Result<ObjectId> makeCanopy(const ObjectId& host, std::size_t index, const CanopySpec& spec);
+  // Lane porch (Porch.h): an object built elsewhere (a porch's solid) added as one undo step, and a name not yet used.
+  Result<ObjectId> addMadeObject(Object object, const std::string& commandName) { return addObject(std::move(object), commandName); }
+  std::string freshName(const std::string& base) const { return uniqueName(base); }
   // A canopy's sizes as made (docs/154), and made again with other sizes over the same opening
   // (its name kept; a new id, returned). One undo step. Refused when its opening is gone.
   // A balcony on a wall (バルコニー, docs/97 N-03, docs/163): a floor out from one face of a wall

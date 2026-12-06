@@ -68,6 +68,8 @@ class PropertiesPanel : public QWidget {
   void openingTypeMatched(const doc::ObjectId& id, int index);
   // A canopy over this opening (docs/147).
   void canopyRequested(const doc::ObjectId& id, int index);
+  // docs/lanes/porch.md: a porch (type canopy) or steps (ground) at a wall's door; index 0: the porch `id` to change.
+  void porchRequested(const doc::ObjectId& id, int index, const QString& type);
   // This opening's fitting registered as a fitting type (docs/171): the name is asked for.
   void fittingTypeRegistered(const doc::ObjectId& id, int index, const QString& fitting);
   void canopyEdited(const doc::ObjectId& id, const QString& key, double value);
