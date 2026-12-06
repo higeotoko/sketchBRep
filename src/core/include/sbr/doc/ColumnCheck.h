@@ -56,12 +56,17 @@ struct StructuralSpecs {
   std::string source;
   // docs/397 (A7-2, 令第22条): the outer walls' underfloor ventilation: "vents" (換気孔: their spacing, mm, and each one's
   // area, cm2) or "packing" (基礎パッキン: its effective area per metre, cm2/m); with a guard against rats. Empty / 0: not given.
+  // Lane sheetnotes: "airtight" (気密パッキン: a foundation insulated on its stems, no underfloor vents).
   std::string underfloorVent;
   double ventSpacingMm = 0, ventAreaCm2 = 0, packingCm2PerM = 0;
   bool rodentGuard = false;
+  // Lane sheetnotes (docs/lanes/sheetnotes.md): one line each, as given. rafterTie 垂木と軒桁の留め付け (令第47条, 接合金物の
+  // 一覧), waterHeater 給湯設備の転倒防止 (令第129条の2の3第二号), supplyPipe 給水・給湯管 and drainPipe 排水管・排水桝
+  // (令第129条の2の4) for the 仕様表.
+  std::string rafterTie, waterHeater, supplyPipe, drainPipe;
   bool empty() const {
     return roofing.empty() && frameMethod.empty() && joints.empty() && wallBase.empty() && decay.empty() && source.empty() &&
-           underfloorVent.empty();
+           underfloorVent.empty() && rafterTie.empty() && waterHeater.empty() && supplyPipe.empty() && drainPipe.empty();
   }
 };
 // docs/397: the underfloor ventilation as one line for the tables ("" when not given).

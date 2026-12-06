@@ -1,0 +1,816 @@
+// Lane sheetnotes (docs/lanes/sheetnotes.md): the drawings' and tables' missing words. See sbr/doc/SheetNotes.h.
+#include "sbr/doc/SheetNotes.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <optional>
+#include <set>
+
+#include <nlohmann/json.hpp>
+
+#include "sbr/ConstructionAssist.h"
+#include "sbr/ConstructionQuantity.h"
+#include "sbr/RoofTypes.h"
+#include "sbr/WallTypes.h"
+#include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/Document.h"
+#include "sbr/doc/EnergyDocuments.h"
+#include "sbr/doc/EnvelopeInputs.h"
+#include "sbr/doc/FireEnvelope.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/Porch.h"
+#include "sbr/doc/Region.h"
+#include "sbr/doc/RegionOrdinances.h"
+#include "sbr/doc/RoofLayers.h"
+#include "sbr/doc/Roofing.h"
+#include "sbr/doc/SiteDrainage.h"
+#include "sbr/geom/Stair.h"
+
+namespace sbr::doc {
+namespace {
+using json = nlohmann::json;
+
+std::string attr(const Object& o, const std::string& key) {
+  const auto it = o.attributes.find(key);
+  return it == o.attributes.end() ? std::string() : it->second;
+}
+
+std::string fixed(double v, int digits) {
+  char buf[48];
+  std::snprintf(buf, sizeof buf, "%.*f", digits, v);
+  return buf;
+}
+
+std::string mm(double v) {
+  const long long r = std::llround(v);
+  std::string s = std::to_string(std::llabs(r));
+  for (int i = static_cast<int>(s.size()) - 3; i > 0; i -= 3) s.insert(static_cast<std::size_t>(i), ",");
+  return (r < 0 ? "-" : "") + s;
+}
+
+// The height of a level named or numbered `key` (a stair's base_level is an id, a room's level an id or a name).
+std::optional<double> levelZ(const Document& document, const std::string& key) {
+  if (key.empty()) return std::nullopt;
+  for (const FloorLevel& l : document.settings().levels)
+    if (l.id == key || l.name == key) return l.elevation;
+  return std::nullopt;
+}
+
+bool sameFloor(double a, double b) { return std::abs(a - b) < 1.0; }
+
+std::string firstLine(const std::string& s) { return s.substr(0, s.find('\n')); }
+
+// A table's cell is one line that the sheet does not wrap: at most `n` characters, cut with "…" (the rest is in the
+// stage's row, named in the 詳しくは column).
+std::string clip(const std::string& s, std::size_t n = 60) {
+  std::size_t chars = 0;
+  for (std::size_t k = 0; k < s.size(); ++k) {
+    if ((static_cast<unsigned char>(s[k]) & 0xC0) == 0x80) continue;
+    if (++chars > n) return s.substr(0, k) + "…";
+  }
+  return s;
+}
+
+// The first sentence (up to its "。", without it).
+std::string firstSentence(const std::string& s) {
+  const std::string line = firstLine(s);
+  const std::size_t end = line.find("。");
+  return end == std::string::npos ? line : line.substr(0, end);
+}
+
+// Words joined with "、", each once, in the order first seen.
+struct Words {
+  std::vector<std::string> list;
+  void add(const std::string& w) {
+    if (!w.empty() && std::find(list.begin(), list.end(), w) == list.end()) list.push_back(w);
+  }
+  std::string joined(const char* by = "、") const {
+    std::string out;
+    for (const auto& w : list) out += (out.empty() ? "" : by) + w;
+    return out;
+  }
+  bool empty() const { return list.empty(); }
+};
+
+}  // namespace
+
+// ---------------------------------------------------------------------------------------------------------------
+// 18・19: under the plans.
+
+std::vector<std::string> planSheetNotes(const Document& document, double floorZ) {
+  std::vector<std::string> out;
+  // 18: the stairs that start on this floor (the plan draws their walking line with 上).
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "stair") continue;
+    const auto spec = stairInWorld(document, o);
+    if (!spec) continue;
+    const auto base = levelZ(document, attr(o, "base_level"));
+    if (!sameFloor(base ? *base : spec->base, floorZ) && !sameFloor(spec->base, floorZ)) continue;
+    const auto shape = geom::makeStair(*spec);
+    if (!shape) continue;
+    std::string going, winder, rail;
+    for (const geom::StairCheck& c : shape->checks) {
+      if (c.item == "going" && c.value > 0) going = fixed(c.value, 1);
+      if (c.item == "winder_going" && c.value > 0) winder = fixed(c.value, 1);
+      if (c.item == "handrail") rail = c.state == "ok" ? "設ける" : c.state == "ng" ? "無い（要確認）" : "未評価";
+    }
+    std::string line = "階段" + (o.name.empty() || o.name == "階段" ? std::string() : "（" + o.name + "）") + "：";
+    line += "有効幅 " + mm(spec->width) + " mm";
+    line += "・蹴上 " + fixed(shape->riser, 1) + " mm";
+    if (!going.empty()) line += "・踏面 " + going + " mm";
+    if (!winder.empty()) line += "・回り段の踏面 " + winder + " mm（狭い方の端から 30 cm）";
+    line += "・" + std::to_string(shape->risers) + " 段";
+    const std::string sides = spec->handrail == "left"    ? "片側（上がって左）"
+                              : spec->handrail == "right" ? "片側（上がって右）"
+                              : spec->handrail == "both"  ? "両側"
+                                                          : "";
+    line += "・手すり " + (sides.empty() ? rail : sides + " 高さ " + mm(spec->handrailHeight) + " mm");
+    line += "（令第23条・第25条。段階5 の値）";
+    out.push_back(line);
+  }
+  // 19: the rooms with fire on this floor: V = N·K·Q against the hoods and fans, and the 内装制限 of their walls and ceiling.
+  std::string interior;
+  bool interiorRead = false;
+  for (const FireRoomRow& r : fireRoomVentilation(document)) {
+    const auto z = levelZ(document, r.level);
+    if (!z || !sameFloor(*z, floorZ)) continue;
+    const std::string first = firstLine(r.details);
+    if (r.state == "対象外") {
+      out.push_back("火気使用室（" + r.name + "）：" + first);
+      continue;
+    }
+    out.push_back("火気使用室（" + r.name + "）：" + first + "　→ " + r.state + "（令第20条の3）");
+    if (!interiorRead) {
+      interior = interiorFireCheck(document).details;
+      interiorRead = true;
+    }
+    // The room's own line of the stage's 内装制限 row ("・<level> <name>（…）：壁 … → state").
+    const std::string mark = "\n・";
+    for (std::size_t at = interior.find(mark); at != std::string::npos; at = interior.find(mark, at + 1)) {
+      const std::size_t from = at + mark.size();
+      const std::size_t end = interior.find('\n', from);
+      const std::string line = interior.substr(from, end == std::string::npos ? std::string::npos : end - from);
+      // The level's name may have spaces of its own ("木造架構 1 1FL"): the room's name is after " " and before "（".
+      const std::size_t named = line.find(" " + r.name + "（");
+      if (named == std::string::npos) continue;
+      const auto lz = levelZ(document, line.substr(0, named));
+      if (lz && !sameFloor(*lz, floorZ)) continue;
+      out.push_back("内装制限（令第128条の5第6項）：" + line.substr(named + 1));
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 24: the rafters' ties to the eave beams.
+
+std::vector<std::vector<std::string>> rafterTieRows(const Document& document) {
+  std::vector<std::vector<std::string>> out;
+  const auto made = construction::takeOff(document);
+  if (!made) return out;
+  const json report = json::parse(*made, nullptr, false);
+  if (!report.is_object()) return out;
+  int rafters = 0, eaves = 0;
+  for (const auto& row : report.value("rows", json::array())) {
+    const std::string role = row.value("role", std::string());
+    if (role == "rafter") rafters += row.value("count", 0);
+    if (role == "eave_beam") eaves += row.value("count", 0);
+  }
+  if (rafters == 0 || eaves == 0) return out;
+  const std::string given = structuralSpecsOf(document).rafterTie;
+  out.push_back({"垂木と軒桁", "ひねり金物等", std::to_string(rafters), given.empty() ? std::string("製品未選定") : clip(given, 40),
+                 "垂木ごとに 1 か所（令第47条、小屋組の接合）"});
+  return out;
+}
+
+draw::Table specificationLawTable(const Document& document) {
+  draw::Table t;
+  t.title = "仕様表（建築基準法関係）";
+  t.headers = {"区分", "事項", "内容", "状態", "詳しくは"};
+  t.rows = specificationLawRows(document);
+  if (!t.rows.empty()) t.notes = specificationLawNotes();
+  return t;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 16: the 仕様表's rows of the articles the sheet did not have.
+
+std::vector<std::vector<std::string>> specificationLawRows(const Document& document) {
+  std::vector<std::vector<std::string>> out;
+  const StructuralSpecs specs = structuralSpecsOf(document);
+  // 令第22条: the floor's height and the damp proofing, as stage 8 compares them (permitFloorHeightCheck).
+  {
+    const std::string part = "居室の床の高さ及び防湿方法（令第22条）";
+    const PermitCheck c = permitFloorHeightCheck(document);
+    // The floor's line of the stage's row ("木造の床：1FL は GL から 600 mm（…45 cm 以上…）") or, for a mat, its reason.
+    std::string text = firstSentence(c.details);
+    if (const std::size_t open = text.find("（直下の地面から床の上面まで"); open != std::string::npos)
+      text = text.substr(0, open) + (text.find("45 cm 未満", open) != std::string::npos ? "（45 cm 未満）" : "（45 cm 以上）");
+    // The ground under the floor: an insulated foundation's stems (基礎断熱) and the packing, as given.
+    bool stemInsulated = false;
+    for (const Object& o : document.objects())
+      if (attr(o, "kind") == "foundation_stem" && !attr(o, "insulation").empty()) stemInsulated = true;
+    if (stemInsulated) text += "。基礎断熱工法";
+    if (const std::string vent = underfloorVentText(specs); !vent.empty()) text += "。" + vent;
+    out.push_back({part, "床の高さ・防湿方法", clip(text, 90), c.state, "段階8・基礎断面詳細図"});
+  }
+  // 令第39条: how the roofing (and the walls' outer boards) are fixed against wind and quakes.
+  {
+    const std::string part = "屋根ふき材等（令第39条）";
+    Words fixing;
+    std::string state;
+    for (const Object& o : document.objects()) {
+      if (attr(o, "kind") != "roof") continue;
+      if (const construction::RoofType* t = roofTypeOf(o)) {
+        for (const std::string& f : t->fixing)
+          if (f.find("告示109号 第1 第1号") == std::string::npos && f.find("（同 第2号）") == std::string::npos) fixing.add(t->roofing + "：" + f);
+        const TileFastening tile = tileFastening(document, o);
+        if (tile.tile) {
+          fixing.add(tile.line);
+          if (tile.state == "要確認") state = "要確認";
+        }
+      }
+    }
+    const RoofingText roofing = roofingText(document, {});
+    if (fixing.empty()) {
+      if (roofing.state != "未入力")
+        out.push_back({part, "屋根ふき材の固定方法",
+                       roofing.text + "。屋根の構成（屋根の種類）が無いので留め付けの書き方は出していない（屋根の種類で選ぶ）", "要確認",
+                       "構造詳細図（仕様）"});
+    } else {
+      for (const std::string& f : fixing.list)
+        out.push_back({part, "屋根ふき材の固定方法", clip(f, 90), state.empty() ? "入力済み" : state, "構造詳細図（仕様）"});
+    }
+  }
+  // 令第129条の2の3第二号: equipment other than lifts fixed by the minister's way (給湯設備の転倒防止).
+  {
+    const std::string part = "建築設備の構造強度（令第129条の2の3）";
+    Words heaters;
+    for (const auto& e : Modeler::equipmentOf(document))
+      if (e.kind == "hot_water") heaters.add(e.name + (e.model.empty() ? std::string() : "（" + e.model + "）"));
+    bool placed = false;
+    for (const auto& d : Modeler::devicesIn(document)) placed = placed || d.kind == "water_heater";
+    if (!heaters.empty() || placed || !specs.waterHeater.empty()) {
+      const std::string what = heaters.empty() ? std::string("給湯設備") : heaters.joined();
+      out.push_back({part, "給湯設備の転倒防止",
+                     clip(specs.waterHeater.empty() ? what + "：転倒防止の留め方が未入力（構造の仕様）" : what + "：" + specs.waterHeater, 90),
+                     specs.waterHeater.empty() ? "未入力" : "入力済み", "機器表・平面図"});
+    }
+  }
+  // 令第129条の2の4: the pipes for water and drainage.
+  {
+    const std::string part = "給水、排水その他の配管設備（令第129条の2の4）";
+    const SiteDrainage drainage = siteDrainageOf(document);
+    Words routes;
+    for (const DrainageRoute& r : drainage.routes) {
+      const std::string kind = r.kind == "sewage" ? "汚水" : r.kind == "rain" ? "雨水" : r.kind == "combined" ? "合流" : r.kind;
+      std::string w = kind + (r.pipe.empty() ? std::string() : " " + r.pipe) + (r.slope.empty() ? std::string() : " 勾配 " + r.slope);
+      routes.add(w);
+    }
+    const bool any = !drainage.empty() || !specs.supplyPipe.empty() || !specs.drainPipe.empty();
+    if (any) {
+      out.push_back({part, "給水・給湯管", specs.supplyPipe.empty() ? std::string("未入力（構造の仕様）") : clip(specs.supplyPipe, 90),
+                     specs.supplyPipe.empty() ? "未入力" : "入力済み", "設備の図（別途）"});
+      std::string drain = specs.drainPipe;
+      if (!routes.empty()) drain += (drain.empty() ? "" : "。") + std::string("配置図の排水：") + routes.joined();
+      out.push_back({part, "排水管・排水桝", drain.empty() ? std::string("未入力（構造の仕様）") : clip(drain, 90),
+                     specs.drainPipe.empty() ? (routes.empty() ? "未入力" : "要確認") : "入力済み", "配置図（排水）"});
+    }
+  }
+  // 法第40条: the region's own ordinance rules for the site (がけ・路地状敷地・角敷地...), as stage 1 compares them.
+  {
+    const Region* region = regionOf(document);
+    const std::string title = region && !region->buildingOrdinance.title.empty() ? region->buildingOrdinance.title : std::string("条例");
+    const std::string fire = fireAreaCheck(document).item;
+    for (const PermitCheck& c : siteOrdinanceChecks(document)) {
+      if (c.item == fire) continue;
+      out.push_back({"条例による制限の附加（法第40条）", c.item, clip(firstSentence(c.details), 70), c.state, "段階1（敷地）・" + clip(title, 20)});
+    }
+  }
+  return out;
+}
+
+std::vector<std::string> specificationLawNotes() {
+  return {"令第22条・第39条・第47条・第129条の2の3・第129条の2の4、法第40条は e-Gov 法令検索の本文（建築基準法施行令 令和8年11月1日"
+          "施行版、建築基準法 令和8年11月24日施行版）で確かめた（2026-12-06）。条文が引く告示（建築設備の構造方法など）の本文は照合していない。",
+          "令第22条の行は段階8 の照合、法第40条の行は段階1 の条例の照合の要約です（長い所は「…」で切り、全文は段階の行にあります）。"
+          "令第39条：屋根ふき材は構造部材に取り付け、さび止め・防腐の措置をする（昭和46年告示第109号 第1）。"
+          "令第129条の2の3第二号：昇降機以外の建築設備は構造耐力上安全なものとして大臣が定めた構造方法による。"
+          "令第129条の2の4：給水・排水の配管設備（第1項・第2項・第3項。排水トラップ・通気管・公共下水道への接続などは設備の図で）。"};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 15: the finish schedule's extra columns.
+
+void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, draw::Table& table) {
+  if (table.rows.size() != rooms.rows.size()) return;
+  // The 内装制限 rooms (準不燃): the stage 4 row's targets.
+  std::set<ObjectId> restricted;
+  if (std::any_of(rooms.rows.begin(), rooms.rows.end(), [](const RoomRow& r) { return !r.name.empty(); })) {
+    const PermitCheck c = interiorFireCheck(document);
+    if (c.state != "対象外" && c.state != "未評価") restricted.insert(c.targets.begin(), c.targets.end());
+  }
+  // Insert after the finish each one belongs to (floor 3, wall 4, ceiling 5), right to left so the places hold.
+  struct Column {
+    std::size_t after;
+    std::string header;
+    std::string RoomRow::*field;
+  };
+  const Column columns[] = {{5, "廻り縁", &RoomRow::cornice}, {5, "天井の下地", &RoomRow::ceilingBase},
+                            {4, "壁の下地", &RoomRow::wallBase}, {3, "巾木", &RoomRow::skirting}, {3, "床の下地", &RoomRow::floorBase}};
+  bool added = false;
+  for (const Column& c : columns) {
+    if (std::none_of(rooms.rows.begin(), rooms.rows.end(), [&](const RoomRow& r) { return !(r.*c.field).empty(); })) continue;
+    table.headers.insert(table.headers.begin() + static_cast<std::ptrdiff_t>(c.after) + 1, c.header);
+    for (std::size_t i = 0; i < rooms.rows.size(); ++i)
+      table.rows[i].insert(table.rows[i].begin() + static_cast<std::ptrdiff_t>(c.after) + 1, rooms.rows[i].*c.field);
+    added = true;
+  }
+  if (added) table.notes.push_back("下地・巾木・廻り縁は室ごとに入れた物（室のプロパティ）。");
+  if (!restricted.empty()) {
+    table.headers.push_back("内装制限");
+    for (std::size_t i = 0; i < rooms.rows.size(); ++i)
+      table.rows[i].push_back(restricted.count(rooms.rows[i].id) ? "準不燃" : "");
+    table.notes.push_back("内装制限「準不燃」：階数が2以上の住宅の最上階以外の階で火を使用する室。壁・天井の室内に面する部分を準不燃材料"
+                          "（不燃材料を含む）でする（令第128条の4第4項・第128条の5第6項）。照合は段階4 の「内装制限（火を使用する室）」。");
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 21: the ventilation of the whole house.
+
+draw::Table ventilationVolumeTable(const Document& document) {
+  draw::Table t;
+  t.title = "必要換気量の計算（全体）";
+  t.headers = {"階", "室名", "床面積 (m²)", "天井高 (m)", "気積 (m³)", "換気回数 (回/h)", "必要有効換気量 (m³/h)", "設計換気量 (m³/h)"};
+  const RoomSchedule rooms = roomSchedule(document);
+  struct Row {
+    const RoomRow* room;
+    double area, height, volume, required;
+  };
+  std::vector<Row> rows;
+  for (const RoomRow& r : rooms.rows) {
+    const auto required = requiredAirflow(r);
+    if (!required || r.ceilingHeight <= 0 || r.centreArea <= 0) continue;
+    const double area = r.centreArea / 1e6, height = r.ceilingHeight / 1000;
+    rows.push_back({&r, area, height, area * height, *required});
+  }
+  if (rows.empty()) return t;
+  // 設計換気量: the fan units' airflows (each unit once), else the 24-hour fans placed (換気扇: not the range hoods).
+  std::map<std::string, double> units;
+  double loose = 0;
+  for (const Row& r : rows)
+    if (r.room->fanM3h > 0) {
+      if (r.room->fanUnit.empty()) loose += r.room->fanM3h;
+      else units[r.room->fanUnit] = std::max(units[r.room->fanUnit], r.room->fanM3h);
+    }
+  double design = loose;
+  for (const auto& [unit, flow] : units) design += flow;
+  std::string designFrom = "室の換気の機器の風量（換気の入力。同じ機器の名前の室は 1 回）";
+  if (design <= 0) {
+    for (const auto& d : Modeler::devicesIn(document))
+      if (d.kind == "exhaust_fan" && d.flowM3h) design += *d.flowM3h;
+    designFrom = "平面図に置いた換気扇の有効換気量（レンジフードを除く）";
+  }
+  if (design <= 0) return t;
+  std::map<std::string, std::vector<const Row*>> byLevel;
+  std::vector<std::string> levels;
+  for (const Row& r : rows) {
+    if (!byLevel.count(r.room->level)) levels.push_back(r.room->level);
+    byLevel[r.room->level].push_back(&r);
+  }
+  double area = 0, volume = 0, required = 0;
+  for (const std::string& level : levels) {
+    double a = 0, v = 0, q = 0;
+    for (const Row* r : byLevel[level]) {
+      t.rows.push_back({level, r->room->name, fixed(r->area, 2), fixed(r->height, 2), fixed(r->volume, 2),
+                        fixed(r->required / r->volume, 2), fixed(r->required, 2),
+                        r->room->fanM3h > 0 ? fixed(r->room->fanM3h, 1) + (r->room->fanUnit.empty() ? "" : "（" + r->room->fanUnit + "）") : ""});
+      a += r->area, v += r->volume, q += r->required;
+    }
+    t.rows.push_back({level, "小計", fixed(a, 2), "", fixed(v, 2), "", fixed(q, 2), ""});
+    area += a, volume += v, required += q;
+  }
+  const double rate = design / volume;
+  t.rows.push_back({"合計", "換気対象", fixed(area, 2), "", fixed(volume, 2), "", fixed(required, 2), fixed(design, 1)});
+  t.rows.push_back({"判定", "設計換気回数", "", "", "", fixed(rate, 2), "", design + 1e-9 >= required ? "必要量以上（参考）" : "必要量に足りない"});
+  t.notes = {"必要有効換気量 Vr ＝ n·A·h（令第20条の8 第1項第一号イ(1)。住宅等の居室 n＝0.5 回/h、その他の居室 0.3 回/h。"
+             "A は室の壁芯の面積、h は天井高）。室ごとの値は換気経路の表・採光・換気計算表と同じ。",
+             "設計換気量：" + designFrom + "。設計換気回数＝設計換気量÷換気対象気積。合否の判定ではありません。"};
+  // The equipment (品番) and the power's frequency.
+  Words machines;
+  for (const auto& e : Modeler::equipmentOf(document))
+    if (e.kind == "ventilation")
+      machines.add(e.name + (e.model.empty() ? "（品番 未入力）" : "　品番 " + e.model) + "　" + std::to_string(e.count) + " 台");
+  t.notes.push_back("換気設備の機器：" + (machines.empty() ? std::string("未入力（機器表の換気）") : machines.joined("、")));
+  const auto outline = projectOutline(document);
+  const auto hz = outline.find("power_frequency");
+  t.notes.push_back("電源周波数：" + (hz == outline.end() ? std::string("未入力（計画概要の項目で 50 Hz・60 Hz を選ぶ。機器の風量は周波数で違う）")
+                                                     : projectOutlineText("power_frequency", hz->second)));
+  return t;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 14: the outside finishes, the cover's words.
+
+namespace {
+struct ExteriorFinishes {
+  Words roofs, walls, windows, doors;
+  bool hasRoof = false, hasPorch = false, hasBalcony = false;
+};
+
+ExteriorFinishes exteriorFinishesOf(const Document& document) {
+  ExteriorFinishes out;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    if (kind == "roof") {
+      out.hasRoof = true;
+      if (const construction::RoofType* t = roofTypeOf(o)) out.roofs.add(t->roofing);
+    } else if (kind == "wall") {
+      const std::string type = attr(o, "wall_type");
+      const auto preset = type.empty() ? Result<construction::WallType>::failure("") : construction::wallType(type);
+      if (preset && !preset->exterior) continue;
+      const json layers = json::parse(attr(o, "wall_layers"), nullptr, false);
+      if (!layers.is_array() || layers.empty() || !layers.front().is_object()) continue;
+      const json& outer = layers.front();
+      if (outer.value("role", std::string()) != "finish") continue;
+      if (!preset) {
+        // A type of the person's own: an outside wall when its build-up has insulation or a board on the outside of the core.
+        const std::string name = attr(o, "wall_type_name");
+        if (name.find("外壁") == std::string::npos) continue;
+      }
+      out.walls.add(outer.value("name", std::string()) + " t" + fixed(outer.value("thickness", 0.0), 0));
+    } else if (kind == "balcony") {
+      out.hasBalcony = true;
+    }
+  }
+  out.hasPorch = !porchesIn(document).empty();
+  for (const OpeningRow& r : openingSchedule(document).rows) {
+    if (r.inner) continue;
+    std::string w = r.fitting;
+    // The product's series (its words before the size) and the glass: what the outside shows, not each size.
+    std::string series = r.product.substr(0, r.product.find_last_of(' ') == std::string::npos ? r.product.size() : r.product.find_last_of(' '));
+    if (!series.empty()) w = series;
+    if (!r.glass.empty()) w += (w.empty() ? "" : "　") + r.glass;
+    (r.kind == "door" ? out.doors : out.windows).add(w);
+  }
+  return out;
+}
+}  // namespace
+
+draw::Table exteriorFinishTable(const Document& document) {
+  draw::Table t;
+  t.title = "外部仕上表";
+  t.headers = {"部位", "仕上げ", "出どころ"};
+  const ExteriorFinishes f = exteriorFinishesOf(document);
+  const auto outline = projectOutline(document);
+  const auto given = [&](const char* key) {
+    const auto it = outline.find(key);
+    return it == outline.end() ? std::string() : it->second;
+  };
+  bool anyGiven = false;
+  for (const char* key : {"ext_foundation", "ext_soffit", "ext_fascia", "ext_gutter", "ext_shutter", "ext_porch", "ext_balcony"})
+    anyGiven = anyGiven || !given(key).empty();
+  if (f.roofs.empty() && f.walls.empty() && !anyGiven) return t;
+  const std::string open = "未入力";
+  const auto word = [&](const char* part, const char* key, bool needed) {
+    const std::string w = given(key);
+    if (!w.empty()) t.rows.push_back({part, w, "計画概要の項目（外部仕上げ）"});
+    else if (needed) t.rows.push_back({part, open, "計画概要の項目（外部仕上げ）で入れる"});
+  };
+  t.rows.push_back({"屋根", f.roofs.empty() ? open : f.roofs.joined(), f.roofs.empty() ? "屋根の種類（屋根の構成）で選ぶ" : "屋根の構成"});
+  t.rows.push_back({"外壁", f.walls.empty() ? open : f.walls.joined(), f.walls.empty() ? "外壁の種類で選ぶ" : "外壁の種類の層"});
+  word("基礎", "ext_foundation", true);
+  word("軒天", "ext_soffit", f.hasRoof);
+  word("破風・鼻隠し", "ext_fascia", f.hasRoof);
+  word("雨樋", "ext_gutter", f.hasRoof);
+  if (!f.windows.empty()) t.rows.push_back({"開口部（窓）", clip(f.windows.joined(), 50), "建具表・開口部仕様表"});
+  if (!f.doors.empty()) t.rows.push_back({"開口部（ドア）", clip(f.doors.joined(), 50), "建具表・開口部仕様表"});
+  word("雨戸・シャッター", "ext_shutter", false);
+  word("ポーチ", "ext_porch", f.hasPorch);
+  word("ベランダ・バルコニー", "ext_balcony", f.hasBalcony);
+  t.notes = {"モデルの屋根・外壁の構成と建具、計画概要の項目（外部仕上げ）から作った表です。防火の仕様は外壁・軒裏・開口部の延焼確認の表にあります。"};
+  return t;
+}
+
+std::string elevationFinishNote(const Document& document) {
+  const draw::Table t = exteriorFinishTable(document);
+  std::string out;
+  for (const auto& row : t.rows) {
+    if (row.size() < 2 || row[1] == "未入力" || row[0].rfind("開口部", 0) == 0) continue;
+    out += (out.empty() ? "" : "／") + row[0] + " " + row[1];
+  }
+  return out.empty() ? out : "仕上げ：" + out;
+}
+
+std::vector<std::string> coverNotes(const Document& document) {
+  std::vector<std::string> out;
+  const auto outline = projectOutline(document);
+  const auto get = [&](const char* key) {
+    const auto it = outline.find(key);
+    return it == outline.end() ? std::string() : projectOutlineText(key, it->second);
+  };
+  std::string what;
+  if (!get("main_use").empty()) what += get("main_use");
+  if (!get("structure").empty()) what += (what.empty() ? "" : "・") + get("structure");
+  std::set<long long> floors;  // the storeys: the levels named "...FL", one per height
+  for (const FloorLevel& l : document.settings().levels)
+    if (l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0 && l.basement != "yes") floors.insert(std::llround(l.elevation));
+  if (!floors.empty()) what += (what.empty() ? "" : "・") + std::string("地上 ") + std::to_string(floors.size()) + " 階";
+  const AreaTable areas = areaTable(document);
+  if (areas.legalTotal > 0) what += "・延べ面積 " + fixed(areas.legalTotal / 1e6, 2) + " m²";
+  out.push_back("目的：" + (what.empty() ? std::string() : what + "の") +
+                "建築確認申請（建築基準法第6条第1項）に添える図書です。構造は仕様規定（壁量・柱の小径・N値・四分割）、省エネは選んだ適用ルートで"
+                "確かめた値を、同じモデルから書きました。");
+  out.push_back("凡例（表の状態の語）：参考値内＝決まりの値と比べて内側／規定外・不足＝外側／要確認＝人が確かめる事が残る／未入力＝値が無い／"
+                "未評価＝比べていない／対象外＝決まりが掛からない。どれも審査の合否ではありません。");
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 22: 見付面積算定図.
+
+std::vector<WindAreaDrawing> windAreaDrawings(const Document& document) {
+  std::vector<WindAreaDrawing> out;
+  const json calc = json::parse(document.settings().wallCalculation, nullptr, false);
+  if (!calc.is_object() || !calc.contains("floors") || !calc.at("floors").is_array() || calc.at("floors").empty()) return out;
+  // The model's own estimate (the same 1,350 mm cut as 令第46条第4項 表3: the part above FL+1.35 m).
+  json assist;
+  if (const auto made = construction::structureAssist(document)) assist = json::parse(*made, nullptr, false);
+  if (!assist.is_object() || !assist.contains("storeys")) return out;
+  struct Storey {
+    std::string name;
+    double cut = 0;
+    std::optional<double> givenX, givenY, modelX, modelY;
+  };
+  std::vector<Storey> storeys;
+  const auto& floors = calc.at("floors");
+  std::size_t n = 0;
+  for (const auto& s : assist.value("storeys", json::array())) {
+    Storey st;
+    st.name = s.value("name", std::string());
+    st.cut = s.value("fl", 0.0) + 1350.0;
+    for (const auto& w : assist.value("wind", json::array()))
+      if (w.value("floor", std::string()) == s.value("id", std::string())) {
+        st.cut = w.value("cut_z", st.cut);
+        st.modelX = w.value("wind_x_m2", 0.0);
+        st.modelY = w.value("wind_y_m2", 0.0);
+      }
+    if (n < floors.size() && floors[n].is_object()) {
+      const auto& f = floors[n];
+      if (f.contains("wind_x_m2") && f.at("wind_x_m2").is_number()) st.givenX = f.at("wind_x_m2").get<double>();
+      if (f.contains("wind_y_m2") && f.at("wind_y_m2").is_number()) st.givenY = f.at("wind_y_m2").get<double>();
+      if (f.contains("name") && f.at("name").is_string()) st.name = f.at("name").get<std::string>();
+    }
+    storeys.push_back(st);
+    ++n;
+  }
+  if (storeys.empty()) return out;
+  for (const auto& [direction, side, viewer] : {std::tuple{"X", 1, "東立面"}, std::tuple{"Y", 0, "南立面"}}) {
+    draw::ViewSpec spec = draw::elevationView(document, side);
+    spec.title = std::string("見付面積算定図（") + direction + " 方向：" + viewer + "）";
+    auto made = draw::makeView(document, spec);
+    if (!made) continue;
+    draw::View view = std::move(*made);
+    // The areas are of the building's outline: the grid's marks (and the crowding of half-bay ones, docs/437 抜け 4) are
+    // not needed here; the elevation sheets have them.
+    view.grids.clear();
+    view.items.erase(std::remove_if(view.items.begin(), view.items.end(), [](const draw::Item& i) { return i.pen == draw::Pen::Grid || i.pen == draw::Pen::GridLabel; }),
+                     view.items.end());
+    const double u0 = view.minU - 600, u1 = view.maxU + 600;
+    for (const Storey& s : storeys) {
+      draw::Item cut;
+      cut.kind = draw::Item::Kind::Line;
+      cut.pen = draw::Pen::HeightReview;  // a dashed coloured line, as a limit drawn on the elevation
+      cut.points = {gp_Pnt2d(u0, s.cut), gp_Pnt2d(u1, s.cut)};
+      view.items.push_back(cut);
+      const auto given = std::string(direction) == "X" ? s.givenX : s.givenY;
+      const auto model = std::string(direction) == "X" ? s.modelX : s.modelY;
+      draw::Item label;
+      label.kind = draw::Item::Kind::Text;
+      label.pen = draw::Pen::Text;
+      label.height = 2.5;
+      label.hAlign = 0;
+      label.vAlign = 0;
+      label.points = {gp_Pnt2d(u1 + 200, s.cut + 100)};
+      label.text = s.name + "の見付面積（FL+1,350 より上）";
+      view.items.push_back(label);
+      std::string line = s.name + "：FL+1,350 の線より上の見付面積　壁量計算の入力 " +
+                         (given ? fixed(*given, 2) + " m²" : std::string("未入力")) + "　モデルの形からの概算 " +
+                         (model ? fixed(*model, 2) + " m²" : std::string("―"));
+      if (given && model && std::abs(*given - *model) > std::max(1.0, 0.1 * *given)) line += "（差が大きい：入力を確かめる）";
+      view.calculationNotes.push_back(line);
+    }
+    view.calculationNotes.push_back(std::string(direction) +
+                                    " 方向の風を受ける面（" + viewer + "に投影）。各階の床面から 1.35 m 以下の部分を除いた見付面積で、"
+                                    "壁量計算（令第46条第4項 表3）に使う。概算はモデルの見える形を投影した面積（" +
+                                    assist.value("wind_basis", std::string()) + "）。");
+    out.push_back({spec.title, std::move(view)});
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 25: the 仕様基準 checklist.
+
+namespace {
+struct ChecklistRow {
+  std::string section, part, need, value, verdict;
+};
+
+// The worst of the verdicts of one part, in the checklist's words.
+std::string checklistVerdict(const std::vector<std::string>& verdicts) {
+  bool fails = false, open = false, any = false;
+  for (const std::string& v : verdicts) {
+    any = true;
+    if (v.find("不足") != std::string::npos) fails = true;
+    else if (v.find("未評価") != std::string::npos || v.find("未入力") != std::string::npos || v.find("要確認") != std::string::npos ||
+             v.find("図で確認") != std::string::npos)
+      open = true;
+  }
+  return !any ? "該当なし" : fails ? "不適" : open ? "要確認" : "適";
+}
+
+std::vector<ChecklistRow> checklistRows(const Document& document) {
+  std::vector<ChecklistRow> out;
+  const int region = energyRegion(document);
+  if (envelopeRoute(document) != "spec" || region < 1 || region > 8) return out;
+  // 1. 断熱材の熱抵抗 (告示第266号 1(2)ロ(イ), 一戸建て・木造軸組構法).
+  const draw::Table insulation = insulationSpecificationTable(document);
+  for (const char* part : {"屋根", "天井", "壁", "床"}) {
+    std::vector<std::string> verdicts;
+    Words needs, values;
+    for (const auto& r : insulation.rows) {
+      if (r.size() < 7 || r[0].rfind(part, 0) != 0) continue;
+      verdicts.push_back(r[6]);
+      needs.add(r[5]);
+      values.add(r[1] + " " + r[2] + " mm " + r[3]);
+    }
+    out.push_back({"1 断熱材の熱抵抗", std::string(part) + (std::string(part) == "床" ? "（その他の部分）" : ""),
+                   needs.empty() ? "" : needs.joined("・"), values.empty() ? "該当部位なし" : values.joined("、"),
+                   checklistVerdict(verdicts)});
+  }
+  {
+    // 土間床等の外周部分の基礎壁 (外気に接する部分): 告示第266号 1(2)ロ(イ)の表 木造軸組構法 1・2 3.5、3 3.5、4 1.7、5〜7 1.7、8 なし
+    // (国土交通省の告示本文 PDF、最終改正 令和6年告示第975号、2026-12-06 読んだ).
+    const double need = region <= 3 ? 3.5 : region <= 7 ? 1.7 : -1;
+    std::vector<std::string> verdicts;
+    Words values;
+    for (const Object& o : document.objects()) {
+      if (attr(o, "kind") != "foundation_stem") continue;
+      const json j = json::parse(attr(o, "insulation"), nullptr, false);
+      if (!j.is_object() || j.value("material", std::string()).empty()) continue;
+      double r = -1;
+      if (j.contains("resistance") && j.at("resistance").is_number() && j.at("resistance").get<double>() > 0) r = j.at("resistance").get<double>();
+      else if (j.contains("conductivity") && j.at("conductivity").is_number() && j.at("conductivity").get<double>() > 0)
+        r = j.value("thickness_mm", 0.0) / 1000 / j.at("conductivity").get<double>();
+      values.add(j.value("material", std::string()) + " " + fixed(j.value("thickness_mm", 0.0), 0) + " mm " +
+                 (r > 0 ? "R=" + fixed(r, 2) : std::string("R 未入力")));
+      verdicts.push_back(need < 0 ? "対象外" : r <= 0 ? "未評価" : r + 1e-9 >= need ? "満たす" : "不足");
+    }
+    out.push_back({"1 断熱材の熱抵抗", "土間床等の外周部分の基礎壁（外気に接する部分）", need < 0 ? "基準なし" : "R≧" + fixed(need, 1),
+                   values.empty() ? "該当部位なし" : values.joined("、"),
+                   verdicts.empty() ? "該当なし" : need < 0 ? "該当なし" : checklistVerdict(verdicts)});
+  }
+  // 2. 開口部の熱貫流率・日射遮蔽 (告示第266号 1(3)).
+  const draw::Table openings = openingSpecificationTable(document);
+  for (const char* part : {"窓", "ドア"}) {
+    std::vector<std::string> verdicts;
+    Words needs, values;
+    for (const auto& r : openings.rows) {
+      if (r.size() < 8 || r[0] != part) continue;
+      verdicts.push_back(r[7]);
+      needs.add(r[6]);
+      values.add(r[1] + " " + r[3]);
+    }
+    out.push_back({"2 開口部", part, needs.empty() ? "" : needs.joined("・"), values.empty() ? "該当部位なし" : values.joined("、"),
+                   checklistVerdict(verdicts)});
+  }
+  // 3. 設備機器 (告示第266号 2): which machines meet the notice is in their catalogues; the words given are compared only
+  // where they name the machine the notice names.
+  const auto items = Modeler::equipmentOf(document);
+  const auto named = [&](const char* kind, std::initializer_list<const char*> words) {
+    for (const auto& e : items) {
+      if (e.kind != kind) continue;
+      const std::string all = e.name + " " + e.model + " " + e.value;
+      for (const char* w : words)
+        if (all.find(w) != std::string::npos) return true;
+    }
+    return false;
+  };
+  const auto listed = [&](const char* kind) {
+    Words w;
+    for (const auto& e : items)
+      if (e.kind == kind) w.add(e.name + (e.model.empty() ? "" : " " + e.model) + (e.value.empty() ? "" : " " + e.value));
+    return w;
+  };
+  // A number written after `label` in the words given ("モード熱効率 83.7%", "比消費電力 0.3"): the smallest (largest) of
+  // the machines of the kind, for the notice's lower (upper) bound; none when one machine of the kind does not say it.
+  const auto figure = [&](const char* kind, const char* label, bool lowest) -> std::optional<double> {
+    std::optional<double> out;
+    for (const auto& e : items) {
+      if (e.kind != kind) continue;
+      const std::string all = e.name + " " + e.model + " " + e.value;
+      const std::size_t at = all.find(label);
+      if (at == std::string::npos) return std::nullopt;
+      const char* from = all.c_str() + at + std::string(label).size();
+      while (*from == ' ' || *from == ':' || *from == '=') ++from;
+      char* end = nullptr;
+      const double v = std::strtod(from, &end);
+      if (end == from) return std::nullopt;
+      out = !out ? v : lowest ? std::min(*out, v) : std::max(*out, v);
+    }
+    return out;
+  };
+  for (const auto& [kind, part] : {std::pair{"heating_cooling", "暖冷房設備"}, std::pair{"ventilation", "換気設備"},
+                                   std::pair{"hot_water", "給湯設備"}, std::pair{"lighting", "照明設備"}}) {
+    const Words given = listed(kind);
+    std::string verdict = given.empty() ? "未入力" : "要確認";
+    std::string need;
+    if (std::string(kind) == "hot_water") {
+      need = region <= 4 ? "石油 81.3％・ガス 83.7％以上、又は CO2 冷媒の電気ヒートポンプ（効率の下限あり）"
+                         : "石油 77.8％・ガス 78.2％以上、又は CO2 冷媒の電気ヒートポンプ給湯機";
+      if (region >= 5 && named(kind, {"エコキュート", "CO2", "自然冷媒"})) verdict = "適";
+      // 石油・ガスの給湯機：モード熱効率が両方の下限（1〜4 地域 83.7、5〜7 地域 78.2）以上なら、燃料によらず満たす。
+      if (const auto eff = figure(kind, "モード熱効率", true); eff && verdict != "適" && *eff + 1e-9 >= (region <= 4 ? 83.7 : 78.2))
+        verdict = "適";
+    } else if (std::string(kind) == "lighting") {
+      need = "非居室に白熱灯又はこれと同等以下の照明を使わない";
+      if (named(kind, {"LED", "蛍光灯"})) verdict = "適";
+    } else if (std::string(kind) == "ventilation") {
+      need = "比消費電力 0.3 W/(m³/h) 以下、又は内径 75 mm 以上のダクト式第二種・第三種・壁付式第二種・第三種など";
+      if (const auto w = figure(kind, "比消費電力", false); w && *w <= 0.3 + 1e-9) verdict = "適";
+      if (named(kind, {"壁付式第二種", "壁付式第三種", "壁付け式第二種", "壁付け式第三種"})) verdict = "適";
+    } else {
+      need = "ルームエアコンは 能力÷消費電力 が告示の式以上、ほか告示の機器";
+    }
+    out.push_back({"3 設備機器", part, need, given.empty() ? "未入力（機器表）" : given.joined("、"), verdict});
+  }
+  return out;
+}
+}  // namespace
+
+draw::Table energySpecChecklist(const Document& document) {
+  draw::Table t;
+  t.title = "省エネ基準適否チェックリスト（仕様基準）";
+  t.headers = {"確認", "部位", "基準値", "この建物", "適否(参考)"};
+  const auto rows = checklistRows(document);
+  if (rows.empty()) return t;
+  bool fails = false, open = false;
+  for (const ChecklistRow& r : rows) {
+    t.rows.push_back({r.section, r.part, r.need, r.value, r.verdict});
+    fails = fails || r.verdict == "不適";
+    open = open || r.verdict == "要確認" || r.verdict == "未入力";
+  }
+  t.rows.push_back({"判定", "すべて「適」又は「該当なし」で適合", "", "", fails ? "不適あり" : open ? "要確認あり" : "適（参考）"});
+  t.notes = {"仕様基準（平成28年国土交通省告示第266号、最終改正 令和6年告示第975号）の 1(2) 断熱材の熱抵抗・1(3) 開口部・2 設備機器を、"
+             "断熱仕様表・開口部仕様表・機器表の値で一つの表にしました（熊本県の作成例 添付3 の形）。告示の本文は国土交通省の PDF で読んだ"
+             "（2026-11-21・2026-12-06。e-Gov には無い）。",
+             std::to_string(energyRegion(document)) +
+                 " 地域・一戸建て・木造軸組構法の値。床は「その他の部分」、基礎壁は「外気に接する部分」の値で比べています。",
+             "設備機器は、機器の種類と効率をカタログで確かめる物です。給湯（5〜7 地域の CO2 冷媒ヒートポンプ）と照明（LED・蛍光灯）は、"
+             "入れた名前に機器の種類が書いてある時、給湯（石油・ガス）のモード熱効率と換気の比消費電力は入れた数字が書いてある時だけ"
+             "「適」にしています。設備だけの「要確認」は、段階9 の残りに数えません（カタログで確かめる事）。",
+             "参考の照合で、適合の判定（審査）ではありません。"};
+  return t;
+}
+
+std::vector<PermitCheck> energyChecklistStageRows(const Document& document) {
+  std::vector<PermitCheck> out;
+  const auto rows = checklistRows(document);
+  if (rows.empty()) {
+    out.push_back({"まだ確かめていない事", "未評価",
+                   "仕様基準の値（地域ごとの断熱材の熱抵抗・開口部の熱貫流率など）との比較、外皮の性能・一次エネルギー消費量の計算、"
+                   "省エネ基準への適合。告示の原文を確かめてから照らします。",
+                   {}});
+    return out;
+  }
+  int ok = 0, fail = 0, open = 0, none = 0;
+  bool envelopeOpen = false, missing = false;
+  std::string lines;
+  for (const ChecklistRow& r : rows) {
+    if (r.verdict == "適") ++ok;
+    else if (r.verdict == "不適") ++fail;
+    else if (r.verdict == "該当なし") ++none;
+    else ++open;
+    if (r.verdict == "未入力") missing = true;
+    if (r.verdict == "要確認" && r.section.rfind("3", 0) != 0) envelopeOpen = true;
+    if (r.verdict != "適" && r.verdict != "該当なし") lines += "\n・" + r.part + "：" + r.verdict;
+  }
+  // The equipment's 要確認 (the catalogue's figures the words given do not carry) is the person's to check with the
+  // catalogue: told, not counted as left (it would never clear). A shortfall, a missing input or an envelope part not
+  // compared is.
+  const std::string state = fail > 0 ? "規定外" : missing ? "未入力" : envelopeOpen ? "要確認" : open > 0 ? "参考" : "参考値内";
+  out.push_back({"仕様基準の照合（チェックリスト）", state,
+                 "適 " + std::to_string(ok) + "・不適 " + std::to_string(fail) + "・要確認／未入力 " + std::to_string(open) + "・該当なし " +
+                     std::to_string(none) + "（省エネ基準適否チェックリストの表）。" + lines,
+                 {}, state != "参考値内" && state != "参考"});
+  out.push_back({"まだ確かめていない事", "参考",
+                 "設備機器の効率（カタログの値）と告示の機器の種類の照合、熱貫流率 U による部位の確かめ方。適合の判定は審査で行います。", {}});
+  return out;
+}
+
+}  // namespace sbr::doc

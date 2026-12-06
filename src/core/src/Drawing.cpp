@@ -461,6 +461,10 @@ void addUnderfloorVents(const doc::Document& document, const ViewSpec& spec, con
                                     "（令第22条の換気孔に代えて基礎パッキンによる。換気孔の印は描いていない）");
     return;
   }
+  if (specs.underfloorVent == "airtight") {  // lane sheetnotes
+    view.calculationNotes.push_back("床下：" + doc::underfloorVentText(specs) + "（換気孔の印は描いていない）");
+    return;
+  }
   if (specs.underfloorVent != "vents") return;
   const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
   // The outer sill runs (frame keys sill/x<at>/<n>, sill/y<at>/<n>; inner ones are sill/inner/...): per run, its line and

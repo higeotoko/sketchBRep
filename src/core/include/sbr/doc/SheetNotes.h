@@ -1,0 +1,74 @@
+#pragma once
+// Lane sheetnotes (docs/lanes/sheetnotes.md): the words the permit drawings and tables were missing when example H was
+// compared sheet by sheet with 熊本県's 確認申請図書の作成例 (docs/lanes/exampleh.md §7: 14-25). Everything is drawn from
+// what the model has; where a new value is needed, it has its place in the GUI and the AI (set_* tools) as well.
+// 熊本's sheets are the form only: no value of theirs is used. The law's words were read on e-Gov (2026-12-06):
+// 建築基準法 第40条, 同施行令 第22条・第39条・第47条・第129条の2の3・第129条の2の4; the 仕様基準 (告示第266号) from the
+// notice's own text (国土交通省, 最終改正 令和6年告示第975号; the notice is not on e-Gov).
+
+#include <string>
+#include <vector>
+
+#include "sbr/doc/Schedules.h"
+#include "sbr/draw/Drawing.h"
+
+namespace sbr::doc {
+class Document;
+
+// 18・19: the lines written under a storey's plan (its floor at `floorZ`): each stair starting on it (有効幅・蹴上・踏面・
+// 回り段・段数・手すり, from the stair's own figures), and each 火気使用室 on it (V＝N·K·Q against the hoods and fans, as the
+// room's check has it, and the 内装制限 of its walls and ceiling). Empty when there is none.
+std::vector<std::string> planSheetNotes(const Document& document, double floorZ);
+
+// 16: the 仕様表's rows for 令第22条 (床の高さ・防湿), 令第39条 (屋根ふき材等の固定), 令第129条の2の3 (建築設備の構造強度：
+// 給湯設備の転倒防止), 令第129条の2の4 (給水・排水の配管設備) and 法第40条 (条例による制限の附加). Rows of 5 cells: 区分・事項・
+// 内容・状態・詳しくは.
+std::vector<std::vector<std::string>> specificationLawRows(const Document& document);
+std::vector<std::string> specificationLawNotes();
+// The rows as a sheet of their own, after the 仕様表 (熊本 0-3 仕様表２ 建築基準法関係).
+draw::Table specificationLawTable(const Document& document);
+
+// 24: 接合金物の一覧's row for the rafters and the eave beams (垂木と軒桁：ひねり金物等), when the frame has both.
+std::vector<std::vector<std::string>> rafterTieRows(const Document& document);
+
+// 15: the finish schedule's (仕上げ表) columns 床の下地・巾木・壁の下地・天井の下地・廻り縁 (each only when some room has one)
+// and 内装制限 (準不燃, the rooms the stage 4 row 内装制限（火を使用する室）names), added to the table made from `rooms`.
+void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, draw::Table& table);
+
+// 21: 必要換気量の計算（全体）: per room (the 居室 whose 必要有効換気量 is worked out, requiredAirflow) its floor area,
+// ceiling height, 気積, 換気回数, 必要有効換気量 and the airflow of its fan unit; per storey and in all: 換気対象気積,
+// 必要有効換気量, 設計換気量 and the 設計換気回数 against 0.5 回/h; the ventilation equipment's 品番 and the power's frequency
+// (計画概要の項目 power_frequency). No rows when no room has a 必要有効換気量 or there is no airflow given.
+draw::Table ventilationVolumeTable(const Document& document);
+
+// 14: 外部仕上表 by part (屋根・外壁・基礎・軒天・破風・雨樋・開口部・玄関戸・雨戸・ポーチ・バルコニー), from the roofs' and
+// walls' build-ups, the openings' fittings and products, and the words given (計画概要の項目 ext_*). No rows when the model
+// has none of them.
+draw::Table exteriorFinishTable(const Document& document);
+// 14: one line for the elevations (仕上げ：屋根 …／外壁 …／軒天 …), empty when nothing is known.
+std::string elevationFinishNote(const Document& document);
+// 14: the 表紙's words (目的・凡例) for the sheet list, from the project outline and the model.
+std::vector<std::string> coverNotes(const Document& document);
+
+// 22: 見付面積算定図: for each direction (X: the east elevation, Y: the south elevation) the elevation with the line 1,350
+// above each storey's floor and the areas above it (as entered in the wall calculation, and the model's own estimate);
+// none without a wall calculation.
+struct WindAreaDrawing {
+  std::string name;
+  draw::View view;
+};
+std::vector<WindAreaDrawing> windAreaDrawings(const Document& document);
+
+// 25: 省エネ基準適否チェックリスト (仕様基準), as 熊本 添付3 lays it out: 断熱材の熱抵抗 by part, 開口部の熱貫流率・日射遮蔽,
+// 設備機器 (暖冷房・換気・給湯・照明), each 適 / 不適 / 該当なし / 要確認, from the insulation and opening tables' own
+// comparisons and the equipment given. No rows unless the route is 仕様基準 and the region is given.
+draw::Table energySpecChecklist(const Document& document);
+// Stage 9's last rows: the checklist's summary (when it has rows) and what is still not compared.
+std::vector<PermitCheck> energyChecklistStageRows(const Document& document);
+
+// Seen from Schedules.cpp (its own tables, for the checklist).
+draw::Table insulationSpecificationTable(const Document& document);
+draw::Table openingSpecificationTable(const Document& document);
+int energyRegion(const Document& document);
+
+}  // namespace sbr::doc

@@ -1438,6 +1438,11 @@ void MainWindow::buildUi() {
               else if (key == QStringLiteral("floor")) finish.floor = word;
               else if (key == QStringLiteral("wall")) finish.wall = word;
               else if (key == QStringLiteral("ceiling")) finish.ceiling = word;
+              else if (key == QStringLiteral("floor_base")) finish.floorBase = word;  // lane sheetnotes
+              else if (key == QStringLiteral("wall_base")) finish.wallBase = word;
+              else if (key == QStringLiteral("ceiling_base")) finish.ceilingBase = word;
+              else if (key == QStringLiteral("skirting")) finish.skirting = word;
+              else if (key == QStringLiteral("cornice")) finish.cornice = word;
               else if (key == QStringLiteral("ceiling_height")) finish.ceilingHeight = value;
               else if (key == QStringLiteral("no_ceiling")) finish.noCeiling = value > 0.5;  // docs/lanes/smallrules.md
               else if (key == QStringLiteral("use_class")) {  // docs/325: "08440 物品販売業を営む店舗", or empty

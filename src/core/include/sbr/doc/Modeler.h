@@ -109,9 +109,13 @@ struct RoomFinish {
   // docs/lanes/smallrules.md (A2-4): the room has no ceiling (the roof's underside is its ceiling: 総務省令第138号 第7条
   // 第2号 「天井のない場合にあつては、屋根又は壁」); not with a ceiling height.
   bool noCeiling = false;
+  // Lane sheetnotes (docs/lanes/sheetnotes.md, 熊本 0-2 内部仕上表): the boards under the finishes (下地) and the 巾木・廻り縁,
+  // words as on a finish schedule; empty: not given (the finish schedule then has no column for them).
+  std::string floorBase, wallBase, ceilingBase, skirting, cornice;
   bool empty() const {
     return use.empty() && floor.empty() && wall.empty() && ceiling.empty() && ceilingHeight <= 0.0 && ratioPart.empty() &&
-           !floorOffset && useCode.empty() && useName.empty() && kind.empty() && !noCeiling;
+           !floorOffset && useCode.empty() && useName.empty() && kind.empty() && !noCeiling && floorBase.empty() &&
+           wallBase.empty() && ceilingBase.empty() && skirting.empty() && cornice.empty();
   }
 };
 // A3-5 (docs/lanes/energy2.md): the kinds of room the rules look at, e.g. 告示第266号 2 ただし書き (浴室等・台所・洗面所)

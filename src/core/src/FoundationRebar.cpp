@@ -275,9 +275,10 @@ void addFoundationRebarRows(const Document& document, const json& in, const std:
     if (r.contains("vent")) {
       const auto b = barOf(r.at("vent"));
       rows.push_back({part, "換気口の周辺の補強筋", r.at("vent").value("bar", std::string()), kVent,
-                      vent == "packing" ? std::string("対象外") : judged(b && b->dia >= 9.0 - 1e-9)});
-    } else if (vent == "packing") {
-      rows.push_back({part, "換気口の周辺の補強筋", "基礎パッキン（立上りに換気口なし）", kVent, "対象外"});
+                      vent == "packing" || vent == "airtight" ? std::string("対象外") : judged(b && b->dia >= 9.0 - 1e-9)});
+    } else if (vent == "packing" || vent == "airtight") {
+      rows.push_back({part, "換気口の周辺の補強筋", (vent == "airtight" ? "気密パッキン" : "基礎パッキン") + std::string("（立上りに換気口なし）"),
+                      kVent, "対象外"});
     } else {
       rows.push_back({part, "換気口の周辺の補強筋",
                       vent == "vents" ? std::string("換気口あり・補強筋が未入力") : std::string("床下換気の方法が未入力（構造の入力 › 床下換気）"),

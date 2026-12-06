@@ -198,6 +198,10 @@ StructuralSpecs structuralSpecsOf(const Document& document) {
   s.ventAreaCm2 = j.value("vent_area_cm2", 0.0);
   s.packingCm2PerM = j.value("packing_cm2_per_m", 0.0);
   s.rodentGuard = j.value("rodent_guard", false);
+  s.rafterTie = j.value("rafter_tie", std::string());  // lane sheetnotes
+  s.waterHeater = j.value("water_heater", std::string());
+  s.supplyPipe = j.value("supply_pipe", std::string());
+  s.drainPipe = j.value("drain_pipe", std::string());
   return s;
 }
 
@@ -213,6 +217,8 @@ std::string underfloorVentText(const StructuralSpecs& s) {
           (s.ventAreaCm2 > 0 ? n(s.ventAreaCm2) + " cm²" : std::string("面積未入力"));
   else if (s.underfloorVent == "packing")
     out = "基礎パッキン 有効換気面積 " + (s.packingCm2PerM > 0 ? n(s.packingCm2PerM) + " cm²/m" : std::string("未入力"));
+  else if (s.underfloorVent == "airtight")  // lane sheetnotes: 基礎断熱 (no vents)
+    return "気密パッキン（基礎断熱・床下の換気孔なし）";
   else
     return {};
   return out + (s.rodentGuard ? "・ねずみの侵入を防ぐ設備あり" : "・ねずみよけ未入力");

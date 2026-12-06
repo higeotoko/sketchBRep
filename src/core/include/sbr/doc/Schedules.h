@@ -91,6 +91,7 @@ struct RoomRow {
   double innerArea = 0.0, innerPerimeter = 0.0;  // mm2, mm (内法)
   gp_Pnt at;
   std::string use, floor, wall, ceiling;  // docs/115: as given on the room
+  std::string floorBase, wallBase, ceilingBase, skirting, cornice;  // lane sheetnotes: 下地・巾木・廻り縁 as given
   double ceilingHeight = 0.0;              // 0: not given
   bool noCeiling = false;                  // docs/lanes/smallrules.md: no ceiling (the roof's underside is it)
   std::optional<double> floorOffset;       // docs/321: from the storey's FL (mm), empty: not given
