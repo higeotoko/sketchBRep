@@ -458,7 +458,12 @@ def build(path: str) -> list[dict]:
             "form_supervisor_name": "架空 監理者H", "form_supervisor_grade": "first",
             "form_supervisor_authority": "国土交通大臣", "form_supervisor_number": "00008",
             "form_designer_name": "架空 設計者H", "form_designer_grade": "first",
-            "form_designer_authority": "国土交通大臣", "form_designer_number": "00008"}}),
+            "form_designer_authority": "国土交通大臣", "form_designer_number": "00008",
+            # レーン sitedraw：熊本 0-1 の都市計画の行（指定 50/100、高さ 10 m、外壁の後退 1.0 m、風致 指定なし）と設備概要。
+            # 例題H の敷地の決め（§1）で熊本と同じ条件にした値。給湯は 0-12 のエコキュート（0-1 はガス給湯器、§6 #6）。
+            "designated_coverage": "50", "designated_far": "100", "height_limit": "10", "wall_setback": "1.0",
+            "scenic_district": "指定なし", "supply_water": "給水本管より", "supply_hot_water": "電気ヒートポンプ給湯機（エコキュート）より",
+            "supply_drainage": "汚水雑排水〜下水道本管", "supply_gas": "厨房用〜都市ガス13A"}}),
         # 熊本 0-12・添付3：給湯はエコキュート（0-1 はガス給湯器。§6 #6 で 0-12 を採った）。
         call("set_equipment", {"items": [
             {"kind": "ventilation", "name": "壁付式第三種換気設備（センサー24換気）", "value": "0.5 回/h", "source": K + " 0-8・0-12"},

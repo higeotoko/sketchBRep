@@ -1,0 +1,72 @@
+#pragma once
+// Lane sitedraw (docs/lanes/sitedraw.md, 例題H の抜け 1・2): the zoning rows of the 計画概要 (as 熊本県 作成例 0-1 has
+// them) and the 外壁の後退距離 of 建築基準法 第54条, read on e-Gov on 2026-12-06 (法：令和8年11月24日施行の版、令：令和8年11月1日
+// 施行の版):
+// - 法第54条第1項: 第一種低層住居専用地域・第二種低層住居専用地域・田園住居地域内で、都市計画に外壁の後退距離の限度が定められた
+//   時、建築物の外壁又はこれに代わる柱の面から敷地境界線までの距離は、政令で定める場合を除き、その限度以上。第2項: 限度は 1.5 m 又は
+//   1 m。
+// - 令第135条の22: 限度に満たない距離にある建築物又はその部分が、一 外壁又はこれに代わる柱の中心線の長さの合計が 3 m 以下、二 物置
+//   その他これに類する用途で軒の高さ 2.3 m 以下かつ床面積の合計 5 ㎡ 以内、のいずれかなら除く。
+// - 規則第1条の3 表二（二十六）配置図：都市計画において定められた外壁の後退距離の限度の線、建築物の外壁又はこれに代わる柱の面の位置、
+//   令135条の22 の部分の用途・高さ・床面積、外壁又はこれに代わる柱の中心線及びその長さ。
+// The limit is the person's (計画概要の項目「外壁の後退距離の限度（法第54条）」: 1.0 / 1.5 / none): never guessed from the
+// zone. A comparison of the model's walls with the limit, never a pass.
+#include <array>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <gp_Pnt.hxx>
+
+#include "sbr/Types.h"
+#include "sbr/doc/Schedules.h"
+
+namespace sbr::doc {
+class Document;
+
+// The zones of 法第54条・第55条 (第一種・第二種低層住居専用地域、田園住居地域).
+bool lowRiseResidentialZone(const std::string& zone);
+
+struct WallSetbackPart {
+  ObjectId id;
+  std::string name, kind;          // kind: wall / column / baywindow / balcony / porch
+  double distanceMm = 0.0;         // from its outer face (plan) to the nearest boundary line
+  std::array<gp_Pnt, 2> nearest{};  // the part's point and the boundary's point (world, z of the boundary)
+};
+struct WallSetbackResult {
+  // 対象外 / 未評価 / 未入力 / 参考値内 / 要確認 / 規定外
+  std::string state;
+  bool applies = false;     // the zone is one of 法54条's and a limit is given
+  double limitMm = 0.0;
+  std::string zoneName, limitText;  // 「第一種低層住居専用地域」、「1.0 m（計画概要の項目）」
+  std::optional<WallSetbackPart> closest;  // the walls' and columns' nearest
+  std::vector<WallSetbackPart> under;      // parts nearer than the limit (walls, columns, bay windows, balconies, porches)
+  double underLengthMm = 0.0;  // 令135条の22 第一号: the walls' centre lines nearer than the limit, in plan, all storeys
+  std::string summary;         // one line
+  std::vector<std::string> lines;
+  // The boundary lines measured from (a 法42条2項 road narrower than 4 m: its setback line), and the limit's line inside
+  // the site (closed, world plan points at the boundary's z): drawn on the site plan.
+  std::vector<std::array<gp_Pnt, 2>> boundaryLines;
+  std::vector<gp_Pnt> limitLine;
+};
+WallSetbackResult wallSetbackCheck(const Document& document);
+// Stage 10's row 「外壁の後退距離（法54条）」.
+PermitCheck wallSetbackPermitCheck(const Document& document);
+// The site's boundary lines as the distances are measured from: a 法42条2項 road narrower than 4 m by its setback line
+// (2 m from the road's centre line, docs/304); world points at the boundary's z, in the outline's order.
+std::vector<std::array<gp_Pnt, 2>> measuredBoundaryLines(const Document& document);
+// MCP wall_setback (read): the result as JSON.
+std::string wallSetbackJson(const Document& document);
+
+// The 計画概要's rows (項目・内容・根拠) for the zoning as 熊本 0-1 lists them: 用途地域、指定建蔽率・容積率、高さの限度、
+// 高度地区、日影規制、外壁の後退距離、風致地区、法の高さ（最高の高さ・最高の軒の高さ）and the 設備概要 given. The site's
+// coverage and floor area ratio (%, as the sheet works them out; none when unknown) are compared with the 指定 values
+// (参考: 緩和は見ていない).
+std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document, std::optional<double> coveragePercent,
+                                                         std::optional<double> floorAreaRatioPercent);
+
+// The 設備概要 given (給水・給湯・排水・ガス) as one line for the 計画概要's notes (a row would widen the table past
+// the sheet); empty when none is given.
+std::string supplyOutlineText(const Document& document);
+
+}  // namespace sbr::doc

@@ -1,4 +1,5 @@
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/Zoning.h"  // lane sitedraw
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
@@ -841,9 +842,14 @@ std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& docu
           e.horizontal = horizontal;
           e.vertical = vertical;
           e.over = top->second->name;
+          e.top = gp_Pnt(p.X(), p.Y(), top->first);  // lane sitedraw
         }
       }
     }
+    // Lane sitedraw: where it was measured (the site plan's D, the elevations' H).
+    e.centre = centre;
+    e.outward = gp_Dir(outward.X(), outward.Y(), 0);
+    e.boundaryPoint = gp_Pnt(face.X() + outward.X() * reach, face.Y() + outward.Y() * reach, geometry->vertices.front().Z());
     if (!found) {
       e.problem = "開口の上に建物の部分が見つかりません（採光関係比率を出せません）";
       out.push_back(e);
@@ -4779,6 +4785,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
   if (siteHasTwoRoads(document))
     out.push_back(roadZonesPermitCheck(document, study, studyComparison ? &*studyComparison : nullptr));
   out.push_back(shadowRegulationPermitCheck(document));  // docs/lanes/height2.md (法56条の2)
+  out.push_back(wallSetbackPermitCheck(document));  // lane sitedraw (法54条)
   for (PermitCheck& c : porchElevationChecks(document)) out.push_back(std::move(c));  // docs/lanes/porch.md
   for (PermitCheck& c : bayWindowElevationChecks(document)) out.push_back(std::move(c));  // docs/lanes/baywindow.md
   out.push_back({"まだ確かめていない事", "未評価",
@@ -4997,6 +5004,19 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       {"fire_zone", "防火地域", "（第三面 4。法 22 条区域は「その他の区域」に書く）",
        {{"fire", "防火地域"}, {"quasi_fire", "準防火地域"}, {"none", "指定なし"}, {"article22", "指定なし（法 22 条区域）"}}},
       {"other_zones", "その他の区域、地域、地区又は街区", "例：法 22 条区域、景観地区（第三面 5）", {}, true},
+      // Lane sitedraw (例題H の抜け 1・2, 熊本県 作成例 0-1 の行): the city plan's values, as the person reads them (never guessed).
+      {"designated_coverage", "指定建蔽率（%）", "都市計画で定めた建蔽率（例：50）。角地などの緩和は入れない", {}, true},
+      {"designated_far", "指定容積率（%）", "都市計画で定めた容積率（例：100）", {}, true},
+      {"height_limit", "建築物の高さの限度（法第55条）", "第一種・第二種低層住居専用地域、田園住居地域で都市計画に定めた値",
+       {{"10", "10 m"}, {"12", "12 m"}}, true},
+      {"wall_setback", "外壁の後退距離の限度（法第54条）",
+       "第一種・第二種低層住居専用地域、田園住居地域で都市計画に定めた値。定めが無ければ「定めなし」",
+       {{"1.0", "1.0 m"}, {"1.5", "1.5 m"}, {"none", "定めなし"}}, true},
+      {"scenic_district", "風致地区", "例：指定なし、〇〇風致地区 第2種", {}, true},
+      {"supply_water", "設備概要（給水）", "例：給水本管より", {}, true},
+      {"supply_hot_water", "設備概要（給湯）", "例：ガス給湯器より", {}, true},
+      {"supply_drainage", "設備概要（排水）", "例：汚水雑排水〜下水道本管", {}, true},
+      {"supply_gas", "設備概要（ガス）", "例：厨房用・給湯用〜都市ガス13A", {}, true},
       {"main_use", "主要用途", "例：一戸建ての住宅（第三面 8）", {}},
       {"use_code", "主要用途の区分", "様式の別紙の区分の番号（第三面 8）", {}, true},
       {"work_kind", "工事種別", "（第三面 9）",
@@ -6910,8 +6930,8 @@ draw::Table scheduleTable(const Document& document, int which) {
         zone = attribute(*outline, "use_zone");
         zoneSource = attribute(*outline, "use_zone_source");
       }
-    t.rows.push_back({"用途地域の区分", zone.empty() ? missing : zone == "residential" ? "住居系" : zone == "industrial" ? "工業系" : "商業系・指定なし",
-                      zone.empty() ? "どの地域かは申請先で確認" : "確認資料 " + zoneSource});
+    // Lane sitedraw: the 採光 zone (用途地域の区分) is said in the 用途地域 row's note (Zoning.h), the sheet kept to one page.
+    const std::string daylightZone = zone.empty() ? std::string() : zone == "residential" ? "住居系" : zone == "industrial" ? "工業系" : "商業系・指定なし";
     if (site && site->road) {
       const auto& road = *site->road;
       t.rows.push_back({"道路", (road.kind.empty() ? missing : road.kind) + "　幅員 " + (road.widthMm > 0 ? number(road.widthMm / 1000, 2) + " m" : missing) +
@@ -6924,16 +6944,22 @@ draw::Table scheduleTable(const Document& document, int which) {
                       settings.siteNorth ? "確認資料 " + settings.siteNorth->source : ""});
     if (areas.buildingKnown) {
       t.rows.push_back({"建築面積", m2(areas.buildingArea), "面積の表（令 2 条 1 項 2 号、docs/141）"});
-      if (geometry && geometry->areaMm2 > 0)
-        t.rows.push_back({"建蔽率（参考）", number(areas.buildingArea / geometry->areaMm2 * 100, 2) + " %", "建築面積÷敷地面積。上限との比較はしていません"});
     } else {
       t.rows.push_back({"建築面積", "未評価", "面積の表で出せません"});
     }
     t.rows.push_back({"延べ面積", m2(areas.legalTotal), "面積の表（令 2 条 1 項 4 号）"});
     if (areas.ratioKnown) {
       t.rows.push_back({"容積率の算定の延べ面積", m2(areas.ratioTotal), "面積の表（docs/162）"});
-      if (geometry && geometry->areaMm2 > 0)
-        t.rows.push_back({"容積率（参考）", number(areas.ratioTotal / geometry->areaMm2 * 100, 2) + " %", "÷敷地面積。上限との比較はしていません"});
+    }
+    // Lane sitedraw (例題H の抜け 1): the zoning rows of 熊本 0-1 (Zoning.h).
+    {
+      const bool siteArea = geometry && geometry->areaMm2 > 0;
+      const auto ratio = [&](bool known, double area) {
+        return known && siteArea ? std::optional<double>(area / geometry->areaMm2 * 100) : std::nullopt;
+      };
+      auto rows = zoningOutlineRows(document, ratio(areas.buildingKnown, areas.buildingArea), ratio(areas.ratioKnown, areas.ratioTotal));
+      if (!rows.empty() && !daylightZone.empty()) rows.front()[2] += "。採光の区分 " + daylightZone;
+      for (auto& row : rows) t.rows.push_back(std::move(row));
     }
     int storeys = 0, basements = 0;
     for (const AreaRow& row : areas.rows) {
@@ -6943,14 +6969,15 @@ draw::Table scheduleTable(const Document& document, int which) {
     }
     t.rows.push_back({"階数", storeys > 0 ? "地上 " + std::to_string(storeys - basements) + (basements > 0 ? "　地下 " + std::to_string(basements) : std::string()) : missing,
                       "壁で閉じた範囲のある階を数えた（法の階数の数え方ではありません）"});
-    for (const PermitCheck& c : permitElevationChecks(document))
-      if (c.item == "いちばん高い所（参考）") t.rows.push_back({"最も高い所（参考）", c.details.substr(0, c.details.find("（")), "法の建築物の高さ・軒の高さではありません"});
+    // Lane sitedraw: 「最も高い所（参考）」 (the model's top over GL) gave way to the heights from the 地盤面 (Zoning.h).
     if (given.count("structure"))  // docs/231: as given (第三面 13 ハ)
       t.rows.push_back({"構造", given.at("structure"), source});
     else
       t.rows.push_back({"構造", settings.wallCalculation != "{}" ? "木造（在来軸組、壁量の計算の入力から）" : missing, "構造の種別"});
-    t.notes = {"モデルから読んだ今の値です。法の制限（建蔽率・容積率の上限、高さの制限など）との比較はしていません。",
+    t.notes = {"モデルから読んだ今の値です。指定建蔽率・容積率、高さの限度との比べは参考（緩和は見ていません）。",
                "モデルに無い項目は「計画概要の項目」で入れた値です（申請書 第二面・第三面の項目から。様式の原文・申請先の様式と照らすのは申請時）。"};
+    // Lane sitedraw: on the first note's line (a note of its own takes a row's room off the sheet).
+    if (const std::string supply = supplyOutlineText(document); !supply.empty()) t.notes.front() += "　" + supply;
   } else if (which == 7 || which == 8 || which == 9 || which == 12 || which == 13) {
     // docs/208: the wall quantity forms, from the same calculation as check_wall_quantity.
     const auto made = construction::checkWallQuantity(document);

@@ -654,30 +654,66 @@ PermitCheck fireAreaCheck(const Document& document) {
   }
   if (areas.is_object()) {
     const json src = areas.value("source", json());
-    details += "\n新たな防火規制（" + lawOf(src) + "）：" + text(areas, "rule") + "。";
+    // Lane sitedraw: a region's own name for its rule (横浜市「不燃化推進地域」); 東京都 is 「新たな防火規制」.
+    const std::string ruleName = text(areas, "name").empty() ? std::string("新たな防火規制") : text(areas, "name");
+    details += "\n" + ruleName + "（" + lawOf(src) + "）：" + text(areas, "rule") + "。";
     const AddressChome where = addressChome(address);
+    // Lane sitedraw (横浜市): an area that is a whole town without 丁目 (「旭ケ丘」) or a town's part (「各一部」) is
+    // matched on the address's town (after the region's name, ヶ read as ケ) whatever number follows.
+    const auto plain = [](std::string s) {
+      for (std::size_t at; (at = s.find("ヶ")) != std::string::npos;) s.replace(at, std::string("ヶ").size(), "ケ");
+      return s;
+    };
+    const std::string tail = plain(afterRegion(address, regionOfAddress(address)));
+    const json* townMatch = nullptr;
+    const json areaList = areas.value("areas", json::array());  // named: townMatch points into it
+    for (const auto& a : areaList)
+      if (!a.contains("chome") && !text(a, "town").empty() && tail.rfind(plain(text(a, "town")), 0) == 0) townMatch = &a;
     if (address.empty()) {
       details += "\n→ 計画概要の地名地番を入れると、区域の候補か分かります。";
       worse("未入力");
+    } else if (townMatch) {
+      const std::string place = text(*townMatch, "town");
+      if (zone == "fire") {
+        details += "\n→ " + place + "は区域の一覧にありますが、" +
+                   (text(areas, "in_fire_district").empty() ? std::string("防火地域です") : text(areas, "in_fire_district")) + "。";
+      } else {
+        details += "\n→ " + place + "は区域の" + std::string(townMatch->value("part", false) ? "候補です（" : "一覧にあります（") +
+                   text(*townMatch, "area") + (text(*townMatch, "from").empty() ? "" : "、" + text(*townMatch, "from") + " から") + "）。" +
+                   (townMatch->value("part", false) ? text(areas, "partial_note") : text(areas, "whole_note")) + "。" +
+                   (text(areas, "applies").empty() ? "区域なら、延べ面積 500 ㎡ 以下でも準耐火建築物相当以上にします。" : text(areas, "applies") + "。");
+        if (const json page = areas.value("page", json()); page.is_object())
+          details += "\n区域図：" + text(page, "title") + "（" + text(page, "url") + "）";
+        worse("要確認");
+      }
     } else if (where.chome == 0) {
       details += "\n→ 地名地番（" + address + "）から丁目を読めません。「〇〇二丁目」か「〇〇2-3」の形で入れると、区域の候補か分かります。";
       worse("要確認");
     } else {
       std::string from;
+      const json* entry = nullptr;
       const json list = areas.value("areas", json::array());
       for (const auto& a : list) {
-        if (text(a, "town") != where.town) continue;
+        if (plain(text(a, "town")) != plain(where.town)) continue;
         for (const auto& c : a.value("chome", json::array()))
-          if (c.is_number_integer() && c.get<int>() == where.chome) from = text(a, "from");
+          if (c.is_number_integer() && c.get<int>() == where.chome) from = text(a, "from"), entry = &a;
       }
       const std::string place = where.town + chomeText(where.chome);
+      // Lane sitedraw: the region's own words when its data has them (横浜市); 東京都's otherwise.
+      // A whole 丁目 of a region whose data tells whole from part (横浜市); 東京都's list is of candidates only.
+      const bool wholeListed = entry && !entry->value("part", false) && !text(areas, "whole_note").empty();
+      const std::string note = wholeListed ? text(areas, "whole_note") : text(areas, "partial_note");
       if (from.empty()) {
         details += "\n→ " + place + "は区域の一覧（" + std::to_string(list.size()) + " 件）にありません。";
       } else if (zone == "fire") {
-        details += "\n→ " + place + "は区域の一覧にありますが（" + from + " から）、防火地域なので第7条の3（準防火地域の決まり）は掛かりません。";
+        details += "\n→ " + place + "は区域の一覧にありますが（" + from + " から）、" +
+                   (text(areas, "in_fire_district").empty() ? std::string("防火地域なので第7条の3（準防火地域の決まり）は掛かりません")
+                                                            : text(areas, "in_fire_district")) + "。";
       } else {
-        details += "\n→ " + place + "は区域の候補です（" + from + " から）。" + text(areas, "partial_note") +
-                   "。区域なら、延べ面積 500 ㎡ 以下でも準耐火建築物相当以上にします。";
+        details += "\n→ " + place + "は区域の" + (wholeListed ? "一覧にあります（" : "候補です（") +
+                   (entry && !text(*entry, "area").empty() ? text(*entry, "area") + "、" : std::string()) + from + " から）。" + note + "。" +
+                   (text(areas, "applies").empty() ? std::string("区域なら、延べ面積 500 ㎡ 以下でも準耐火建築物相当以上にします")
+                                                   : text(areas, "applies")) + "。";
         if (const json page = areas.value("page", json()); page.is_object())
           details += "\n区域図：" + text(page, "title") + "（" + text(page, "url") + "）";
         worse("要確認");

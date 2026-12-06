@@ -122,13 +122,14 @@ TEST_F(Region2, YokohamaUsesItsOwnValuesAndHasNoCornerRule) {
   const auto corner = row(sbr::doc::kCornerItem);
   EXPECT_EQ(corner.state, "対象外");
   EXPECT_NE(corner.details.find("隅切りの決まりは無い"), std::string::npos) << corner.details;
-  // Fire areas: not in 横浜市's data — 未確認, never a pass.
-  EXPECT_EQ(row(sbr::doc::kFireAreaItem).state, "未確認");
-  // The region's items: building ordinance with values, the rest of the new ones still 未確認.
+  // Fire areas (lane sitedraw): 横浜市's data has the 法22条区域 (横浜市一円) and the 不燃化推進地域; the 防火地域 not given
+  // yet: 未入力 (never a pass).
+  EXPECT_EQ(row(sbr::doc::kFireAreaItem).state, "未入力");
+  // The region's items: building ordinance and the fire areas with values, the rest still 未確認.
   const auto* yokohama = sbr::doc::regionById("jp-14100");
   for (const auto& i : sbr::doc::regionItems(*yokohama)) {
-    if (i.key == "building_ordinance") EXPECT_EQ(i.state, "データあり");
-    if (i.key == "law22_area" || i.key == "new_fire_rule_areas" || i.key == "basement_dwelling") EXPECT_EQ(i.state, "未確認") << i.key;
+    if (i.key == "building_ordinance" || i.key == "law22_area" || i.key == "new_fire_rule_areas") EXPECT_EQ(i.state, "データあり") << i.key;
+    if (i.key == "basement_dwelling") EXPECT_EQ(i.state, "未確認") << i.key;
   }
 }
 

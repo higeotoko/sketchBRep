@@ -4239,7 +4239,16 @@
     "form_designer_name": "架空 設計者H",
     "form_designer_grade": "first",
     "form_designer_authority": "国土交通大臣",
-    "form_designer_number": "00008"
+    "form_designer_number": "00008",
+    "designated_coverage": "50",
+    "designated_far": "100",
+    "height_limit": "10",
+    "wall_setback": "1.0",
+    "scenic_district": "指定なし",
+    "supply_water": "給水本管より",
+    "supply_hot_water": "電気ヒートポンプ給湯機（エコキュート）より",
+    "supply_drainage": "汚水雑排水〜下水道本管",
+    "supply_gas": "厨房用〜都市ガス13A"
    }
   }
  },

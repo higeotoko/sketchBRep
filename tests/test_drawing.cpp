@@ -393,7 +393,8 @@ TEST(Drawing, SiteRoadUsesTheSelectedEdgeAndSavedInput) {
   };
   const auto plan = makeView(m.document(), sitePlanView());
   ASSERT_TRUE(plan);
-  ASSERT_EQ(plan->dimensions.size(), 2u);
+  // Lane sitedraw: and the site's 3 sides' lengths (the road's side is in the notes).
+  ASSERT_EQ(plan->dimensions.size(), 5u);
   EXPECT_EQ(clearanceOf(plan).text, "2.500 m");
   EXPECT_NEAR(clearanceOf(plan).a.Y(), 0.0, 1e-6);
   EXPECT_NEAR(clearanceOf(plan).b.Y(), 2500.0, 1e-6);
@@ -405,13 +406,13 @@ TEST(Drawing, SiteRoadUsesTheSelectedEdgeAndSavedInput) {
   ASSERT_TRUE(m.transform({building}, move));
   const auto updated = makeView(m.document(), sitePlanView());
   ASSERT_TRUE(updated);
-  ASSERT_EQ(updated->dimensions.size(), 2u);
+  ASSERT_EQ(updated->dimensions.size(), 5u);
   EXPECT_EQ(clearanceOf(updated).text, "2.000 m");
   move.SetTranslation(gp_Vec(0, 400, 0));
   ASSERT_TRUE(m.transform({*outline}, move));
   const auto movedSite = makeView(m.document(), sitePlanView());
   ASSERT_TRUE(movedSite);
-  ASSERT_EQ(movedSite->dimensions.size(), 2u);
+  ASSERT_EQ(movedSite->dimensions.size(), 5u);
   EXPECT_EQ(clearanceOf(movedSite).text, "1.600 m");
 
   const std::string path = ::testing::TempDir() + "site-road.sbr";
@@ -444,10 +445,10 @@ TEST(Drawing, SiteRoadClearanceUsesTheVisibleCircularArc) {
   const auto plan = makeView(m.document(), sitePlanView());
   ASSERT_TRUE(plan);
   ASSERT_GT(count(*plan, Pen::Visible, Item::Kind::Arc), 0);
-  ASSERT_EQ(plan->dimensions.size(), 1u);
-  EXPECT_EQ(plan->dimensions[0].text, "2.400 m");
-  EXPECT_NEAR(plan->dimensions[0].b.X(), 4000.0, 1e-6);
-  EXPECT_NEAR(plan->dimensions[0].b.Y(), 2400.0, 1e-6);
+  ASSERT_EQ(plan->dimensions.size(), 4u);  // lane sitedraw: the clearance last, after the 3 sides' lengths
+  EXPECT_EQ(plan->dimensions.back().text, "2.400 m");
+  EXPECT_NEAR(plan->dimensions.back().b.X(), 4000.0, 1e-6);
+  EXPECT_NEAR(plan->dimensions.back().b.Y(), 2400.0, 1e-6);
 }
 
 TEST(Drawing, SiteGroundWeightsTheMeasuredPerimeterAndDetectsStalePoints) {

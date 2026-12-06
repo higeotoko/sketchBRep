@@ -203,6 +203,11 @@ struct DaylightFactorEstimate {
   std::string over;   // the part of the building that sets the ratio
   std::string basis;  // how it was worked out, for set_opening_daylight's basis
   std::string problem;
+  // Lane sitedraw (例題H の抜け 3): where they were measured, for the site plan's D and the elevations' H: the opening's
+  // centre, the top of the part that sets the ratio (its plan point, its z), the boundary's point (a road: its far side),
+  // and outwards (plan).
+  gp_Pnt centre, top, boundaryPoint;
+  gp_Dir outward{1, 0, 0};
 };
 std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& document);
 

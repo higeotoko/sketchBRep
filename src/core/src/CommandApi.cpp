@@ -10,6 +10,7 @@
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
+#include "sbr/doc/Zoning.h"  // lane sitedraw
 #include "sbr/doc/OpeningFrame.h"  // docs/lanes/smallfix6.md
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
@@ -3839,6 +3840,16 @@ const std::vector<CommandDef>& commands() {
          return json{{"zone", conditions.zone}, {"district", conditions.district}, {"source", conditions.source},
                      {"zones", doc::heightZoneChoices()}, {"districts", doc::heightDistrictChoices()}};
        }},
+      {"wall_setback",  // lane sitedraw (docs/lanes/sitedraw.md): 法54条
+       "Read only: the 外壁の後退距離 (建築基準法 第54条・令第135条の22) of the model: 'state' (対象外 / 未評価 / 未入力 / "
+       "参考値内 / 要確認 / 規定外), 'limit_mm' from the project outline item wall_setback (set_project_outline: \"1.0\", "
+       "\"1.5\" or \"none\"; the city plan's value, never guessed) in a 第一種・第二種低層住居専用地域 / 田園住居地域 "
+       "(set_site_height_conditions zone), 'closest' (the walls' and columns' nearest face to a boundary line, a 2項 road "
+       "under 4 m by its setback line), 'under' (parts nearer than the limit: walls, columns, bay windows, balconies, porch "
+       "posts and wing walls), 'under_length_mm' (令135条の22 第一号: the walls' centre lines nearer than the limit), "
+       "'limit_line' (the line drawn on the site plan) and 'summary' / 'lines'. Stage 10 has the same row.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::wallSetbackJson(m.document())); }},
       {"site_info",  // docs/lanes/mcp-thick.md: the read-back of the site's set_* commands
        "Read only (docs/lanes/mcp-thick.md): what the site's commands keep, each under its command's name and with the "
        "keys it takes: 'boundary' (set_site_boundary: outline, source; area_m2, vertices), 'roads' (set_site_road: start, "
@@ -7792,6 +7803,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "list_fitting_types", "layer_quantities", "opening_schedule", "room_schedule", "list_equipment", "fire_envelope",
       "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
       "site_info", "fire_spread_conditions", "list_devices", "get_section",
+      "wall_setback",  // lane sitedraw
       "site_region",  // docs/lanes/region-layers.md
       "site_ordinance",  // docs/lanes/region2.md
       "sash_catalog", "opening_sashes",  // docs/lanes/sash.md

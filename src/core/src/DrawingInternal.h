@@ -7,6 +7,11 @@
 
 #include "sbr/draw/Drawing.h"
 
+class Bnd_Box;
+namespace sbr::doc {
+class Document;
+}
+
 namespace sbr::draw::detail {
 
 // A fill (outer loop and holes) as triangles.
@@ -20,5 +25,12 @@ void textBaseline(const Item& text, double scale, gp_Pnt2d& start, gp_Pnt2d& end
 // items with, for each picture, its BMP written beside `path` (<stem>_付近見取図.bmp) and a note saying where it goes.
 bool writeBmp(const Item& picture, const std::string& path);
 std::vector<Item> withPictureNotes(const Sheet& sheet, const std::string& path);
+// Lane sitedraw (SitePlanMarks.cpp, 規則第1条の3): the site plan's sides, distances to the walls, eaves, highest part,
+// north slant's checked point, daylight's horizontal distances and wall setback line; the elevations' daylight vertical
+// distances and fences (from the ground line `groundZ`; `left`/`right` the building's ends, u0/u1 widened to the fences).
+// Returns whether it drew distances to the walls.
+bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View& view, Bnd_Box& all);
+void addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, double groundZ, double left, double right,
+                           View& view, double& u0, double& u1);
 
 }  // namespace sbr::draw::detail
