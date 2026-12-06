@@ -1215,6 +1215,9 @@ void MainWindow::buildUi() {
       refreshPanels();
     });
   });
+  connect(panel_, &PropertiesPanel::porchRequested, this, [this](const doc::ObjectId& id, int index, const QString& type) {
+    QTimer::singleShot(0, this, [this, id, index, type] { showPorchDialog(id, index, type); });  // docs/lanes/porch.md
+  });
   connect(panel_, &PropertiesPanel::canopyRequested, this, [this](const doc::ObjectId& id, int index) {
     QTimer::singleShot(0, this, [this, id, index] {
       if (index < 1) return;
@@ -3305,6 +3308,11 @@ void MainWindow::buildAiBridge() {
         {"site_road", [this] { showSiteRoadDialog(); }},
         {"site_drainage", [this] { showSiteDrainageDialog(); }},
         {"site_fence", [this] { showSiteFenceDialog(); }},  // docs/lanes/fence.md
+        // docs/lanes/porch.md: {"id": a porch} or {"host": a wall, "index": its door's number, "type": canopy / ground}.
+        {"porch", [this, a] {
+           showPorchDialog(a.value("id", a.value("host", std::string())), a.value("index", 0),
+                           QString::fromStdString(a.value("type", std::string())));
+         }},
         {"site_height_conditions", [this] { showSiteHeightConditionsDialog(); }},
         {"sash", [this, a] { showSashDialog(a.value("host", std::string()), a.value("index", 1)); }},  // docs/lanes/sash.md
         {"site_ordinance", [this, a] { showSiteOrdinanceDialog(QString::fromStdString(a.value("part", std::string()))); }},
@@ -8787,6 +8795,15 @@ void MainWindow::showPermitWorkflow() {
       case Action::Ground: showSiteGroundDialog(); break;
       case Action::SiteDrainage: showSiteDrainageDialog(); break;  // docs/369
       case Action::SiteFence: showSiteFenceDialog(); refreshPanels(); break;  // docs/lanes/fence.md
+      case Action::Porch:  // docs/lanes/porch.md: a porch's row: that porch; the empty row: how to add one
+        if (!target.isEmpty() && modeler_.document().find(target.toStdString())) {
+          setSelection({target.toStdString()});
+          showPorchDialog(target.toStdString());
+        } else {
+          setStatus(tr("玄関・勝手口の扉のある壁を選び、プロパティの開口の行の「この扉にポーチを付ける...」「この扉の外に段を付ける...」を押します"));
+        }
+        refreshPanels();
+        break;
       case Action::Basement: showBasementDialog(); refreshPanels(); break;  // A4-4
       case Action::SiteOrdinance: showSiteOrdinanceDialog(target); refreshPanels(); break;  // docs/lanes/region2.md
       // docs/lanes/smallfix4.md: stage 8's foundation plan whose sills changed: the same inputs, previewed; or its dialog.

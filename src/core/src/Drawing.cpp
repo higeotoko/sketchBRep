@@ -17,6 +17,7 @@
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
+#include "sbr/doc/Porch.h"  // docs/lanes/porch.md
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireCompartments.h"
@@ -4014,6 +4015,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     addEarthFloors(document, spec, proj, view);
   // Lane rebarloft (docs/lanes/rebarloft.md): the 小屋裏物置 on the plan of the storey it is used from and on the sections.
   for (Item& i : doc::atticStorageItems(document, spec, proj.toLocal, view.bracingMarks)) view.items.push_back(std::move(i));
+  // Lane porch (docs/lanes/porch.md): the porches' and outside steps' words and the steps' way up.
+  for (Item& i : doc::porchItems(document, spec, proj.toLocal, view.bracingMarks)) view.items.push_back(std::move(i));
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && placeRoomTags) placeRoomTags();
   if (spec.memberLabels) {
     const auto quantities = construction::takeOff(

@@ -43,6 +43,7 @@
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EarthFloor.h"      // docs/lanes/doma.md
+#include "sbr/doc/Porch.h"           // docs/lanes/porch.md
 #include "sbr/doc/RegionalRules.h"   // docs/lanes/smallfix4.md
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Validation.h"
@@ -722,6 +723,41 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       size(tr("両側の長さ"), "extra", spec->extra, 0, 2000, tr("開口の幅より、片側でどれだけ長いか"));
       size(tr("開口の上から"), "above", spec->above, 0, 2000, tr("開口の上端から、庇の下の面まで"));
     }
+  }
+
+  // ===== A porch / outside steps (docs/lanes/porch.md): what it is, how it counts, and 「ポーチを直す...」.
+  if (const auto kind = o->attributes.find("kind"); kind != o->attributes.end() && kind->second == "porch") {
+    auto* title = new QLabel(tr("<b>ポーチ・外の段</b>"));
+    title->setObjectName(QStringLiteral("partTitle"));
+    form_->addRow(title);
+    const nlohmann::json all = nlohmann::json::parse(doc::porchesJson(modeler.document()), nullptr, false);
+    for (const auto& p : all.value("porches", nlohmann::json::array())) {
+      if (p.value("id", std::string()) != id) continue;
+      auto text = [](const nlohmann::json& j, const char* key) { return QString::fromStdString(j.value(key, std::string())); };
+      form_->addRow(tr("種類"), new QLabel(text(p, "type_label")));
+      form_->addRow(tr("大きさ"), new QLabel(tr("%1 × %2 mm").arg(p.value("width", 0.0), 0, 'f', 0).arg(p.value("depth", 0.0), 0, 'f', 0)));
+      form_->addRow(tr("床の高さ"), new QLabel(tr("GL+%1（FL%2）").arg(p.value("gl_offset", 0.0), 0, 'f', 0)
+                                                     .arg(QString::number(p.value("fl_offset", 0.0), 'f', 0))));
+      form_->addRow(tr("段"), new QLabel(tr("%1 段（蹴上 %2・踏面 %3）").arg(p.value("steps", 0)).arg(p.value("rise", 0.0), 0, 'f', 0)
+                                            .arg(p.value("tread", 0.0), 0, 'f', 0)));
+      for (const auto& [label, key] : {std::pair{tr("床面積"), "floor_area"}, std::pair{tr("建築面積"), "building_area"}}) {
+        auto* why = new QLabel(QString::fromStdString(p.value(key, nlohmann::json::object()).value("text", std::string())));
+        why->setWordWrap(true);
+        why->setObjectName(QStringLiteral("porch_") + QLatin1String(key));
+        form_->addRow(label, why);
+      }
+      for (const auto& problem : p.value("problems", nlohmann::json::array())) {
+        auto* why = new QLabel(QString::fromStdString(problem.get<std::string>()));
+        why->setWordWrap(true);
+        form_->addRow(tr("要確認"), why);
+      }
+    }
+    auto* change = new QToolButton;
+    change->setObjectName(QStringLiteral("porchChange"));
+    change->setText(tr("ポーチを直す..."));
+    change->setEnabled(!o->locked);
+    connect(change, &QToolButton::clicked, this, [this, id] { emit porchRequested(id, 0, {}); });
+    form_->addRow(change);
   }
 
   // ===== A balcony (docs/163): its place on its wall, its sizes, its rail, how it counts as floor area.
@@ -2509,6 +2545,23 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         canopy->setEnabled(markEdit->isEnabled());
         connect(canopy, &QToolButton::clicked, this, [this, id, index] { emit canopyRequested(id, index); });
         lines->addWidget(canopy);
+        // docs/lanes/porch.md: a door (an opening down to the floor): the porch or the steps in front of it.
+        if (op.sill < 1.0) {
+          auto* porch = new QToolButton;
+          porch->setObjectName(QStringLiteral("openingPorch"));
+          porch->setText(tr("この扉にポーチを付ける..."));
+          porch->setToolTip(tr("玄関の外のポーチ（床・段・柱・袖壁）。庇の下か寄り付きか、囲いの有無で床面積・建築面積の扱いが決まります（AI からは make_porch）"));
+          porch->setEnabled(markEdit->isEnabled());
+          connect(porch, &QToolButton::clicked, this, [this, id, index] { emit porchRequested(id, index, QStringLiteral("canopy")); });
+          lines->addWidget(porch);
+          auto* steps = new QToolButton;
+          steps->setObjectName(QStringLiteral("openingSteps"));
+          steps->setText(tr("この扉の外に段を付ける（勝手口）..."));
+          steps->setToolTip(tr("地面に置く段（屋根・柱・壁なし）。床面積・建築面積には数えず、配置図・平面図に描きます"));
+          steps->setEnabled(markEdit->isEnabled());
+          connect(steps, &QToolButton::clicked, this, [this, id, index] { emit porchRequested(id, index, QStringLiteral("ground")); });
+          lines->addWidget(steps);
+        }
       }
       // docs/133: one picked, others of its mark elsewhere: make them all like this one.
       if (focusOpening_ > 0 && scheduled) {

@@ -640,6 +640,16 @@ struct AreaTable {
   std::vector<RatioPart> ratioParts;  // the kinds that have rooms
   bool ratioKnown = false;            // false: a floor area or a marked room cannot be read
   double ratioTotal = 0.0;            // mm2
+  // Lane porch (Porch.h): each porch / outside steps, how it counts (the floor part added to the lowest storey, the
+  // building part joined to the building area) with its rule and source.
+  struct PorchArea {
+    std::string id, name, type, level;  // level: the storey its floor part is added to ("" none)
+    double floorMm2 = 0.0, buildingMm2 = 0.0;
+    std::string floorText, buildingText;
+    std::vector<std::string> lookAt;
+  };
+  std::vector<PorchArea> porchAreas;
+  double porchFloorArea = 0.0;  // mm2 added to the floor areas
 };
 // Areas measured from the model, and the floor and building areas by the Building Standards Act
 // Enforcement Order art. 2 (1) ii-iv as read on e-Gov (version in force 2026-11-01) — docs/141 for

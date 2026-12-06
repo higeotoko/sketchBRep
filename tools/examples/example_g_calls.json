@@ -6029,6 +6029,29 @@
   "save": "doma"
  },
  {
+  "tool": "make_porch",
+  "args": {
+   "at": [
+    11830,
+    4095
+   ],
+   "width": 2000,
+   "depth": 910,
+   "posts": "front_corners",
+   "canopy": {
+    "depth": 1500,
+    "extra": 700
+   },
+   "finish": "300角タイル（架空）"
+  },
+  "save": "porch"
+ },
+ {
+  "tool": "porches",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
   "tool": "select",
   "args": {
    "ids": []

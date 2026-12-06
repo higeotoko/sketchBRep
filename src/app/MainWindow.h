@@ -122,7 +122,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showVentilationCalcDialog(const doc::ObjectId& room);  // A2-6 (docs/lanes/vent3.md): 換気能力の計算
   void showDrawingPenDialog();  // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン's pen
   void setDetailDrawingOf(const doc::ObjectId& id, bool on);  // the same for one wall / room, from its properties
-  void showEarthFloorDialog(const doc::ObjectId& room = {});  // docs/lanes/doma.md: 土間にする (the room, or the selection's)
+  void showEarthFloorDialog(const doc::ObjectId& room = {});
+  // docs/lanes/porch.md: ポーチを付ける / 段を付ける (a wall and its door's number) or ポーチを直す (a porch's id).
+  void showPorchDialog(const doc::ObjectId& id = {}, int openingIndex = 0, const QString& type = {});  // docs/lanes/doma.md: 土間にする (the room, or the selection's)
   // docs/lanes/rebarloft.md: a foundation plan's rebar and 人通口 (告示1347号 第一), and the 小屋裏物置.
   void showFoundationRebarDialog(const doc::ObjectId& plan = {});
   void showAtticStorageDialog();

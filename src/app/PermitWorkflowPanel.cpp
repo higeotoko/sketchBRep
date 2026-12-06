@@ -28,6 +28,7 @@
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
+#include "sbr/doc/Porch.h"  // docs/lanes/porch.md
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/Modeler.h"
@@ -272,6 +273,11 @@ void PermitWorkflowPanel::readSiteChecks() {
     for (const auto& c : doc::siteFenceChecks(document_))
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("塀を描く"), Action::SiteFence, c.attention});
+  // docs/lanes/porch.md: the porches and outside steps (a row each), each to its window; none: how to add one.
+  for (const auto& c : doc::porchSiteChecks(document_))
+    rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                     c.targets.empty() ? translated("付け方") : translated("ポーチを直す"), Action::Porch, c.attention,
+                     c.targets.empty() ? QString() : QString::fromStdString(c.targets.front())});
   // docs/lanes/region2.md: the region's rules on the site (路地状・がけ・角敷地) and its fire areas, each to where it is
   // given: the site's conditions at its part, or the project outline at 防火地域 / 地名地番.
   for (const auto& c : doc::siteOrdinanceChecks(document_)) {

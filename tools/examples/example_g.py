@@ -586,6 +586,12 @@ def build(path: str) -> list[dict]:
         # 作り直される（1 手）。画面では、床に長方形を描いて選び、ツール › 基礎 ›「土間にする」。
         call("make_earth_floor", {"room": "$rGEN.id", "outline": [[x(11), x(3)], [x(13), x(3)], [x(13), x(5)], [x(11), x(5)]],
                                   "floor_offset": -180, "thickness": 150}, save="doma"),
+        # docs/lanes/porch.md（docs/428 §4 の 6）：玄関の扉（東の外壁、Y=4095）の前のポーチ。ひさし型で、前の両角に柱（105 角）、
+        # 庇 出 1,500（柱の外の出は 1 m 未満）。神奈川県取扱基準 図2-9：柱の中心線で囲まれた部分が建築面積に入る
+        # （床面積には入れない）。幅 2,000・奥行 910・段は自動。値は架空。
+        call("make_porch", {"at": [W, 4095], "width": 2000, "depth": 910, "posts": "front_corners",
+                            "canopy": {"depth": 1500, "extra": 700}, "finish": "300角タイル（架空）"}, save="porch"),
+        call("porches", stop=False),
         call("select", {"ids": []}, stop=False),
         call("pin_to_grid", stop=False),
         call("save", {"path": path}),

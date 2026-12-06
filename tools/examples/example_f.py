@@ -558,6 +558,13 @@ def build(path: str) -> list[dict]:
         # 作り直される（1 手）。画面では、床に長方形を描いて選び、ツール › 基礎 ›「土間にする」。
         call("make_earth_floor", {"room": "$rGEN.id", "outline": [[x(10), x(5)], [x(12), x(5)], [x(12), x(7)], [x(10), x(7)]],
                                   "floor_offset": -180, "thickness": 150}, save="doma"),
+        # docs/lanes/porch.md（docs/428 §4 の 6）：玄関の扉（東の外壁、Y=5460）の前のポーチ。ひさし型（庇 出 1,000、柱なし）、
+        # 幅 1,820・奥行 910（熊本県の作成例のポーチの奥行と同じ数字）、床は扉の奥の土間に合わせる（GL+420＝FL−180）、
+        # 段は自動（蹴上 140 の 2 段）。仕上げの 300 角タイルは熊本の作成例の書き方で、値は架空。庇の出が 1 m 未満なので
+        # 建築面積にも床面積にも入らない（段階 3・6 の行）。画面では、壁を選び開口の行の「この扉にポーチを付ける...」。
+        call("make_porch", {"at": [W1, 5460], "width": 1820, "depth": 910, "canopy": {"depth": 1000, "extra": 510},
+                            "finish": "300角タイル（架空）"}, save="porch"),
+        call("porches", stop=False),
         call("select", {"ids": []}, stop=False),
         call("pin_to_grid", stop=False),
         call("save", {"path": path}),

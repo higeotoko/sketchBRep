@@ -297,8 +297,22 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
     if (floor.assumedFloor) table.notes.push_back("スラブがない階は、壁芯で囲まれた全面を床と仮定しています。");
     if (floor.balconyMm2 > 0)
       table.rows.push_back({"", "バルコニー加算", "面積表の加算値。算入範囲の図示は未評価", sqm(floor.balconyMm2)});
+    // Lane porch (docs/lanes/porch.md): the porches counted as floor on this storey, each with its rule; the others
+    // say why not, once, on the lowest storey's sheet.
+    bool lowest = true;
+    for (const auto& other : areas.rows)
+      if (other.enclosedKnown && other.elevation < row.elevation) lowest = false;
+    for (const auto& p : areas.porchAreas) {
+      if (p.level == row.level && p.floorMm2 > 0) {
+        table.rows.push_back({"", p.name + " 加算", "ポーチの加算（根拠は注）", sqm(p.floorMm2)});
+        table.notes.push_back(p.name + "：" + p.floorText);
+      } else if (lowest && p.floorMm2 <= 0)
+        table.notes.push_back(p.name + "：" + p.floorText);
+    }
     table.notes.push_back("塗り：算入。X・破線：床がなく除外した範囲。算式の寸法は mm、面積表示は丸めています。");
-    paginate(page, {"", "床面積 合計", floor.balconyMm2 > 0 ? "F の合計 ＋ バルコニー加算" : "F の合計",
+    std::string sum = floor.balconyMm2 > 0 ? "F の合計 ＋ バルコニー加算" : "F の合計";
+    if (floor.porchMm2 > 0) sum += " ＋ ポーチ加算";
+    paginate(page, {"", "床面積 合計", sum,
                     row.legalKnown ? sqm(row.legalFloor) : "未評価"});
     if (!page.view.items.empty()) result.push_back(std::move(page));
   }
@@ -316,6 +330,7 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
     } else areaParts(page.view, table, geometry.building, "B", "算入範囲", true, scale);
     auto& finalTable = page.tables.front();
     finalTable.notes.push_back("塗り：各階の算入範囲。E：軒・庇等の追加範囲。重複は一度だけ算入。適用条件は面積表を参照。");
+    for (const auto& p : areas.porchAreas) finalTable.notes.push_back(p.name + "：" + p.buildingText);  // lane porch
     if (!areas.buildingKnown) finalTable.notes.push_back("計算できた範囲を表示。建築面積の合計は未評価です。");
     paginate(page, {"", "建築面積 合計", "B・E の合計", areas.buildingKnown ? sqm(areas.buildingArea) : "未評価"});
     if (!page.view.items.empty()) result.push_back(std::move(page));
