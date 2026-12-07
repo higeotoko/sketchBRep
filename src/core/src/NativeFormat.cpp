@@ -1190,6 +1190,7 @@ std::string serializeDocument(const Document& document) {
   if (s.workGrid != "{}") root["workGrid"] = s.workGrid;  // C9-1 (docs/lanes/ux4.md)
   if (s.siteFences != "{}") root["siteFences"] = s.siteFences;  // docs/lanes/fence.md (other files stay as they were)
   if (s.sheetScales != "{}") root["sheetScales"] = s.sheetScales;  // lane hfinish (other files stay as they were)
+  if (s.districtPlan != "{}") root["districtPlan"] = s.districtPlan;  // lane district (other files stay as they were)
   if (s.siteNorth) {
     root["siteNorth"] = {{"angle", s.siteNorth->angle}, {"source", s.siteNorth->source},
                          {"checkedOn", s.siteNorth->checkedOn}};
@@ -1413,6 +1414,11 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("workGrid").get<std::string>();
       parseWorkGrid(value);  // throws on a value out of range
       s.workGrid = value;
+    }
+    if (root.contains("districtPlan")) {  // lane district
+      const auto value = root.at("districtPlan").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("districtPlan: not an object");
+      s.districtPlan = value;
     }
     if (root.contains("sheetScales")) {  // lane hfinish
       const auto value = root.at("sheetScales").get<std::string>();

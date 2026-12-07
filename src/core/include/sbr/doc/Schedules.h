@@ -421,6 +421,11 @@ Result<HeightDistrictPreview> heightDistrictPreview(
 Result<std::vector<NorthHeightPartRow>> compareHeightDistrict(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
     const std::vector<ObjectId>& ids, double groundZMm, bool singleNorthRoadConfirmed);
+// Lane district: the same with a rule the caller gives (地区計画の高さの最高限度: its absolute height and north slant) in
+// place of the site's height district.
+Result<std::vector<NorthHeightPartRow>> compareHeightDistrictRule(
+    const Document& document, const HeightDistrictRule& rule, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
+    const std::vector<ObjectId>& ids, double groundZMm, bool singleNorthRoadConfirmed);
 Result<std::vector<NorthHeightPartRow>> compareNorthHeight(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
     const std::vector<ObjectId>& ids, double groundZMm, double baseHeightMm);

@@ -22,6 +22,7 @@
 #include <QVBoxLayout>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
@@ -303,6 +304,14 @@ void PermitWorkflowPanel::readSiteChecks() {
                        c.item == doc::kCornerItem && !canPreview_ ? Action::Boundary : Action::SiteOrdinance, c.attention, part});
     }
   }
+  // Lane district: 地区計画・建築協定, each to their screen.
+  for (const auto& c : doc::districtSiteChecks(document_)) {
+    const bool agreement = c.item == doc::kAgreementItem;
+    const bool area = c.item == doc::kDistrictAreaItem;
+    rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                     agreement ? translated("建築協定を入れる") : translated("地区計画を入れる"), Action::DistrictPlan, c.attention,
+                     agreement ? QStringLiteral("agreement") : area ? QStringLiteral("area") : QStringLiteral("items")});
+  }
   // docs/390 (A10-2): the site's region: the button opens the project outline at 地域のデータ.
   {
     const auto c = doc::regionCheck(document_);
@@ -515,6 +524,12 @@ void PermitWorkflowPanel::readModelChecks(int stage) {
     QStringList ids;
     for (const auto& id : c.targets) ids << QString::fromStdString(id);
     const bool select = !ids.isEmpty();
+    // Lane district: 地区計画の壁面の位置・高さ・垣さく open its screen at the values.
+    if (stage == 10 && c.item.rfind(doc::kDistrictItemPrefix, 0) == 0) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("地区計画の値を開く"), Action::DistrictPlan, c.attention, QStringLiteral("items")});
+      continue;
+    }
     if (stage == 10 && c.item == "防火区画・開口部") {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("防火区画を開く"), Action::FireCompartment, c.attention});

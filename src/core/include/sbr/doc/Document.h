@@ -251,6 +251,9 @@ struct DocumentSettings {
   // Lane hfinish (docs/406 その 11 の 1): the drawing set's scales the person chose, per kind of sheet or per sheet name
   // (SheetScales.h): {"site": 200, "2FL 平面図": 50}. Kinds not given keep their defaults (the site plan 1:200).
   std::string sheetScales = "{}";
+  // Lane district (docs/406 その 13 の 2): 地区計画 and 建築協定 as given (DistrictPlan.h):
+  // {"district": {"status", "name", "subarea", "source", "items", ...}, "agreement": {"status", "name", "consulted", ...}}.
+  std::string districtPlan = "{}";
 };
 
 // The part of the settings that belongs to the model's state (saved, undone
@@ -286,7 +289,8 @@ struct PersistentSettings {
   std::string beamTimber = "{}";         // docs/lanes/beamcheck.md
   std::string siteFences = "{}";         // docs/lanes/fence.md
   std::string atticStorages = "{}";      // docs/lanes/rebarloft.md
-  std::string sheetScales = "{}";        // lane hfinish (last)
+  std::string sheetScales = "{}";        // lane hfinish
+  std::string districtPlan = "{}";       // lane district (last)
 
   static PersistentSettings of(const DocumentSettings& s) {
     return {s.scenes,         s.sections, s.sectionDisplay, s.hiddenTags, s.levels, s.constructionOverrides,
@@ -294,7 +298,7 @@ struct PersistentSettings {
             s.projectOutline, s.equipment, s.vicinityMap, s.structuralMaterials, s.interiorMaterials,
             s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage, s.jointProducts,
             s.drawingStyle, s.workGrid, s.floorPostProducts, s.loadInputs, s.beamTimber, s.siteFences, s.atticStorages,
-            s.sheetScales};
+            s.sheetScales, s.districtPlan};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -326,6 +330,7 @@ struct PersistentSettings {
     s.siteFences = siteFences;
     s.atticStorages = atticStorages;
     s.sheetScales = sheetScales;
+    s.districtPlan = districtPlan;
     s.drawingStyle = drawingStyle;
     s.workGrid = workGrid;
   }
@@ -342,7 +347,8 @@ struct PersistentSettings {
            jointProducts == o.jointProducts && drawingStyle == o.drawingStyle && workGrid == o.workGrid &&
            floorPostProducts == o.floorPostProducts && loadInputs == o.loadInputs && beamTimber == o.beamTimber &&
            siteFences == o.siteFences &&
-           atticStorages == o.atticStorages && sheetScales == o.sheetScales;
+           atticStorages == o.atticStorages && sheetScales == o.sheetScales &&
+           districtPlan == o.districtPlan;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
 };

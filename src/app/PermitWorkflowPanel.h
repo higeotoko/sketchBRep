@@ -46,7 +46,8 @@ class PermitWorkflowPanel : public QWidget {
                       // inputs (a preview), or its dialog to pick the sills again.
                       RegenerateFoundation, FoundationPlan,
                       SiteFence,  // docs/lanes/fence.md: the site's fences (塀を描く)
-                      Porch };  // docs/lanes/porch.md: a porch's row (its id in `part`)
+                      Porch,  // docs/lanes/porch.md: a porch's row (its id in `part`)
+                      DistrictPlan };  // lane district: 地区計画・建築協定 (`target`: area / items / agreement)
   // ConfirmStage / ClearConfirmation (docs/212): `target` holds the stage number 1-12.
   PermitWorkflowPanel(doc::Document& document, std::function<void(Action, const QString&)> open,
                       QWidget* parent = nullptr);

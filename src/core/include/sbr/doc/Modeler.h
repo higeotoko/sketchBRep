@@ -390,6 +390,8 @@ class Modeler {
   Status setSiteDrainage(const std::string& json);
   // docs/lanes/fence.md: the site's fences (SiteFence.h), as JSON; "{}" takes them away. One undo step.
   Status setSiteFences(const std::string& json);
+  // Lane district: 地区計画・建築協定 as kept (DistrictPlan.h normalizeDistrictPlan), one undo step.
+  Status setDistrictPlan(const std::string& json);
   // docs/311: the structural specifications for the 構造詳細図 (ColumnCheck.h); empty takes them away.
   Status setStructuralSpecs(const StructuralSpecs& specs);
   // docs/lanes/fire.md (A7-1・A8-7): the fire construction of the outer walls, eaves and roof and the kitchens'

@@ -1,5 +1,6 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
+#include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/VentilationBasis.h"
@@ -4472,6 +4473,14 @@ Status Modeler::setSiteFences(const std::string& json) {  // docs/lanes/fence.md
   if (!normalized) return Status::failure(normalized.error());
   if (*normalized == document_.settings().siteFences) return Status::success();
   editSettings(document_, history_, "Site Fences", [&](PersistentSettings& s) { s.siteFences = *normalized; });
+  return Status::success();
+}
+
+Status Modeler::setDistrictPlan(const std::string& json) {  // lane district
+  const auto normalized = normalizeDistrictPlan(json);
+  if (!normalized) return Status::failure(normalized.error());
+  if (*normalized == document_.settings().districtPlan) return Status::success();
+  editSettings(document_, history_, "District Plan", [&](PersistentSettings& s) { s.districtPlan = *normalized; });
   return Status::success();
 }
 
