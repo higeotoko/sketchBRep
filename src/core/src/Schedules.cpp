@@ -87,6 +87,8 @@
 #include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/SheetNotes.h"       // docs/lanes/sheetnotes.md
+#include "sbr/doc/SheetScales.h"      // lane hfinish
+#include "sbr/doc/SheetParts.h"       // lane hfinish
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
 #include "sbr/geom/Stair.h"
@@ -7563,7 +7565,13 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     std::optional<draw::View> made;   // docs/233: a drawing made here (the vicinity map), at its own scale
     double scale = 0.0;
     bool groundTableApart = false;    // docs/378: the site ground table (地盤面算出表) on a sheet of its own
+    // Lane hfinish (docs/406 その 11 の 1): the kind of sheet its scale is chosen by (SheetScales.h), the scale chosen
+    // (or the kind's default) and whether the person chose it.
+    std::string scaleKind;
+    double chosenScale = 0.0;
+    bool scaleGiven = false;
   };
+  const auto chosenScales = sheetScalesOf(document);  // lane hfinish
   std::vector<Planned> planned;
   // Plans: one per storey (levels at one height are one storey: the "...FL" one).
   std::vector<FloorLevel> levels = document.settings().levels;
@@ -7864,8 +7872,18 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     const auto framing = draw::framingView(document, preset, "", false, {});
     if (!framing) continue;
     // docs/295: at 1:50 (the member marks crowd at 1:100); not a plan the sections are marked on.
-    if (const auto made = draw::makeView(document, *framing)) {
-      Planned p{framing->title, std::nullopt, std::nullopt, {}, *made, std::min(spec.scale, 50.0)};
+    // Lane hfinish: or at the scale the person chose (its words placed for that scale).
+    bool given = false;
+    const double chosen = sheetScaleFor(chosenScales, "framing", framing->title, spec.scale, &given);
+    draw::ViewSpec at = *framing;
+    if (given) at.paperScale = chosen;
+    if (const auto made = draw::makeView(document, at)) {
+      Planned p{framing->title, std::nullopt, std::nullopt, {}, *made, chosen};
+      p.scaleKind = "framing";
+      p.chosenScale = chosen;
+      p.scaleGiven = given;
+      // Lane hfinish (docs/438): the member marks that crowd the grid's marks and dimensions, as symbols with a table.
+      memberMarksAsTable(p.made, p.beside, chosen, spec.paper);
       planned.push_back(std::move(p));
     }
   }
@@ -7895,8 +7913,16 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
         s.fill = false;
         s.title = axis.name + "通り軸組図";
         // Made here at 1:50 (the member marks crowd at 1:100), outside the sections' cut marks.
+        // Lane hfinish: or at the scale the person chose.
+        bool given = false;
+        const double chosen = sheetScaleFor(chosenScales, "frame_elevation", s.title, spec.scale, &given);
+        if (given) s.paperScale = chosen;
         if (const auto made = draw::makeView(document, s)) {
-          Planned p{s.title, std::nullopt, std::nullopt, {}, *made, std::min(spec.scale, 50.0)};
+          Planned p{s.title, std::nullopt, std::nullopt, {}, *made, chosen};
+          p.scaleKind = "frame_elevation";
+          p.chosenScale = chosen;
+          p.scaleGiven = given;
+          memberMarksAsTable(p.made, p.beside, chosen, spec.paper);  // lane hfinish (docs/438)
           planned.push_back(std::move(p));
         }
       };
@@ -8035,6 +8061,23 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     for (const auto& table : evidence.tables)
       planned.push_back({table.title, std::nullopt, table, {}});
   }
+  // Lane hfinish (docs/406 その 11 の 1): each drawing at the scale chosen for it (by its name or its kind), else its
+  // kind's default (the site plan 1:200); the words stay their size on the paper (paperScale, docs/219).
+  for (Planned& p : planned) {
+    if (!p.view) continue;
+    const draw::ViewSpec& v = *p.view;
+    p.scaleKind = v.kind == draw::ViewKind::SitePlan    ? "site"
+                  : v.kind == draw::ViewKind::Elevation ? "elevation"
+                  : v.kind == draw::ViewKind::Section   ? (v.insulation ? "insulation" : "section")
+                  : !v.bracingFloor.empty()             ? "bracing"
+                  : v.columnJoints                      ? "column_joints"
+                  : v.insulation                        ? "insulation"
+                  : v.kind == draw::ViewKind::Plan && v.framingPreset.empty() ? "plan"
+                                                                              : "";
+    if (p.scaleKind.empty()) continue;
+    p.chosenScale = sheetScaleFor(chosenScales, p.scaleKind, p.name, spec.scale, &p.scaleGiven);
+    if (std::abs(p.chosenScale - spec.scale) > 1e-9) p.scale = p.chosenScale;
+  }
   DrawingSet out;
   std::vector<draw::Sheet> sheets;
   std::vector<std::string> names;
@@ -8105,7 +8148,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       return v;
     };
     if (p.view) {
-      named = viewAt(spec.scale);
+      named = viewAt(sheetSpec.scale);  // lane hfinish: the scale chosen for it
       if (!named) continue;
     }
     if (named) {
@@ -8276,10 +8319,11 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       };
       laid = layAt(viewSpec);
       // As far as the first layout goes (3 times the scale asked for), not again from where that left it.
+      const double asked = p->chosenScale > 0 ? p->chosenScale : spec.scale;  // lane hfinish
       for (double step : {1.5, 2.0, 3.0}) {
         if (!fixedPaper || groupOf(i) != 0 || !laid || !laid->overflows) break;
-        if (spec.scale * step <= sheetSpec.scale + 1e-9) continue;
-        sheetSpec.scale = spec.scale * step;
+        if (asked * step <= sheetSpec.scale + 1e-9) continue;
+        sheetSpec.scale = asked * step;
         draw::ViewSpec smaller = viewSpec;
         smaller.paperScale = sheetSpec.scale;
         if (!smaller.insulation) smaller.hatchScale = sheetSpec.scale;
@@ -8294,6 +8338,10 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       continue;
     }
     out.sheets.push_back(laid ? *laid : sheets[i]);
+    // Lane hfinish: a sheet put at a smaller scale than the one chosen for it says so (the site plan's 1:200 too).
+    if (p && !p->scaleKind.empty() && (p->scaleGiven || p->scaleKind == "site"))
+      if (std::string note = sheetScaleNote(p->scaleKind, p->chosenScale, out.sheets.back().scale, out.sheets.back().paper); !note.empty())
+        out.sheets.back().notes.push_back(std::move(note));
     out.numbers.push_back(number(sheetOf[i] + 2));
     out.names.push_back(names[i]);
   }
@@ -8351,14 +8399,15 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   draw::Table list;
   list.title = "図面リスト";
   list.headers = {"図番", "図面名", "縮尺", "用紙"};
+  list.rows.push_back({number(0), "表紙", "", ""});  // lane hfinish (docs/406 その 11 の 2)
   list.rows.push_back({number(1), list.title, "", ""});
   for (std::size_t i = 0; i < out.sheets.size(); ++i) {
     char scale[32];
     std::snprintf(scale, sizeof scale, "1:%g", out.sheets[i].scale);
     list.rows.push_back({out.numbers[i], out.names[i], tableOnly[i] ? "" : scale, out.sheets[i].paper});
   }
-  list.notes = {"モデルから作った図面です。図面を変えた時は、もう一度書き出してください。"};
-  for (std::string& note : coverNotes(document)) list.notes.push_back(std::move(note));  // docs/lanes/sheetnotes.md: 表紙
+  // Lane hfinish (docs/406 その 11 の 2): the purpose and the legend are on the cover now.
+  list.notes = {"モデルから作った図面です。図面を変えた時は、もう一度書き出してください。表紙（" + number(0) + "）に目的・凡例があります。"};
   draw::SheetSpec listSpec;
   listSpec.title = spec.title;
   listSpec.paper = spec.paper;
@@ -8373,6 +8422,20 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     out.sheets.insert(out.sheets.begin(), std::move(*listSheet));
     out.numbers.insert(out.numbers.begin(), number(1));
     out.names.insert(out.names.begin(), listPages[k].title);
+  }
+  // Lane hfinish (docs/406 その 11 の 2): the cover first (熊本県's example 0-0), numbered 00.
+  {
+    draw::SheetSpec coverSpec;
+    coverSpec.title = spec.title;
+    coverSpec.paper = spec.paper;
+    coverSpec.labelPlacements = placements;
+    coverSpec.title.drawing = "表紙";
+    coverSpec.title.number = number(0);
+    auto cover = coverSheet(document, coverSpec, out.sheets.size() + 1, number(1));
+    if (!cover) return R::failure(cover.error());
+    out.sheets.insert(out.sheets.begin(), std::move(*cover));
+    out.numbers.insert(out.numbers.begin(), number(0));
+    out.names.insert(out.names.begin(), "表紙");
   }
   return out;
 }

@@ -1360,25 +1360,33 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
 
   // The paper: the smallest that holds it (paper mm = real / scale).
   const bool frame = spec.frame;
-  std::vector<std::string> calculationLines;
-  for (const auto& note : view.calculationNotes) {
-    std::string line;
-    int count = 0;
-    for (unsigned char c : note) {
-      if ((c & 0xC0) != 0x80 && count++ == 90) {
-        calculationLines.push_back(line);
-        line.clear();
-        count = 1;
+  const auto wrapped = [&](int perLine) {
+    std::vector<std::string> lines;
+    for (const auto& note : view.calculationNotes) {
+      std::string line;
+      int count = 0;
+      for (unsigned char c : note) {
+        if ((c & 0xC0) != 0x80 && count++ == perLine) {
+          lines.push_back(line);
+          line.clear();
+          count = 1;
+        }
+        line += static_cast<char>(c);
       }
-      line += static_cast<char>(c);
+      if (!line.empty()) lines.push_back(line);
     }
-    if (!line.empty()) calculationLines.push_back(line);
-  }
+    return lines;
+  };
+  std::vector<std::string> calculationLines = wrapped(90);
+  // Lane hfinish (docs/406 その 11 の 1): on a fixed paper, a drawing that does not fit under its notes may have them in a
+  // column on the right instead (from the top down to the title block): example H's site plan's 22 lines of notes took a
+  // third of an A3's height and put it at 1:300.
+  double besideW = 0.0;
   auto areaOf = [&](const Paper& p, double& x0, double& y0, double& x1, double& y1) {
     x0 = frame ? kLeftMargin : kMargin;
-    x1 = p.w - kMargin;
+    x1 = p.w - kMargin - (besideW > 0 ? besideW + 6 : 0.0);
     y0 = frame ? kMargin + kTitleH + 4 : kMargin;
-    y1 = p.h - kMargin - calculationLines.size() * 4.0;
+    y1 = p.h - kMargin - (besideW > 0 ? 0.0 : calculationLines.size() * 4.0);
   };
   const Paper* paper = nullptr;
   Sheet sheet;
@@ -1388,7 +1396,25 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     if (spec.paper != "auto" && spec.paper != p.name) continue;
     double x0, y0, x1, y1;
     areaOf(p, x0, y0, x1, y1);
-    const bool fits = width / s <= x1 - x0 - 2 * kPad && height / s <= y1 - y0 - 2 * kPad;
+    bool fits = width / s <= x1 - x0 - 2 * kPad && height / s <= y1 - y0 - 2 * kPad;
+    // The site plan only for now (the other sheets keep their scales: docs/lanes/hfinish.md).
+    if (!fits && spec.paper != "auto" && frame && !spec.compactDiagram && !calculationLines.empty() &&
+        view.spec.kind == ViewKind::SitePlan) {
+      std::vector<std::string> lines = wrapped(44);
+      double w = 0.0;
+      for (const std::string& l : lines) w = std::max(w, textWidth(l, 2.2));
+      const bool room = lines.size() * 4.0 + 3 <= p.h - 2 * kMargin - kTitleH - 4;
+      const double saved = besideW;
+      besideW = w * 1.1 + 4;  // the estimate runs short of what the PDF writes (half-width figures)
+      double bx0, by0, bx1, by1;
+      areaOf(p, bx0, by0, bx1, by1);
+      if (room && width / s <= bx1 - bx0 - 2 * kPad && height / s <= by1 - by0 - 2 * kPad) {
+        calculationLines = std::move(lines);
+        fits = true;
+      } else {
+        besideW = saved;
+      }
+    }
     if (spec.paper != "auto" || fits) {
       paper = &p;
       if (!fits) {
@@ -1422,7 +1448,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     items.push_back(text(Pen::Text,
                          spec.compactDiagram
                              ? gp_Pnt2d(std::min(kLeftMargin * s + 6 * s, all.x0 + dx), all.y1 + dy + (calculationLines.size() - i + 1) * 4.0 * s)
-                             : P(kLeftMargin + 2, paper->h - kMargin - 3 - i * 4.0),
+                             : besideW > 0 ? P(paper->w - kMargin - besideW, paper->h - kMargin - 3 - i * 4.0)  // lane hfinish
+                                           : P(kLeftMargin + 2, paper->h - kMargin - 3 - i * 4.0),
                          calculationLines[i], spec.compactDiagram ? 2.8 : 2.2, 0, 0));
   if (!spec.compactDiagram && spec.north && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
     appendNorthMark(items, P(ax1 - 15, ay1 - 16), s, view.trueNorth);

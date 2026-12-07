@@ -227,7 +227,7 @@ TEST_F(Kanabakari, InTheDrawingSetAfterTheElevations) {
       for (const Item& item : set->sheets[k].items) EXPECT_FALSE(item.kind == Item::Kind::Text && item.text == "矩計図") << set->names[k];
   // The list names it with its scale.
   bool listed = false;
-  for (const Item& item : set->sheets[0].items) listed = listed || (item.kind == Item::Kind::Text && item.text == "矩計図");
+  for (const Item& item : set->sheets[1].items) listed = listed || (item.kind == Item::Kind::Text && item.text == "矩計図");
   EXPECT_TRUE(listed);
 }
 

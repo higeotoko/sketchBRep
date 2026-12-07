@@ -2359,11 +2359,13 @@ TEST_F(Schedules, ASetOfDrawingsCarriesSheetNumbers) {
   // The list, the 1FL plan (2FL has nothing: its plan is left out with a note), 4 elevations,
   // the door / room / area tables (no finishes given).
   ASSERT_GE(set->sheets.size(), 9u);
-  EXPECT_EQ(set->numbers.front(), "A-01");
-  EXPECT_EQ(set->names.front(), "図面リスト");
+  // Lane hfinish: the cover (00) first, then the list (01).
+  EXPECT_EQ(set->numbers.front(), "A-00");
+  EXPECT_EQ(set->names.front(), "表紙");
+  EXPECT_EQ(set->names[1], "図面リスト");
   for (std::size_t i = 0; i < set->numbers.size(); ++i) {
     char want[8];
-    std::snprintf(want, sizeof want, "A-%02zu", i + 1);
+    std::snprintf(want, sizeof want, "A-%02zu", i);
     EXPECT_EQ(set->numbers[i], want);
   }
   auto has = [&](const std::string& name) { return std::find(set->names.begin(), set->names.end(), name) != set->names.end(); };
@@ -2378,7 +2380,7 @@ TEST_F(Schedules, ASetOfDrawingsCarriesSheetNumbers) {
     EXPECT_TRUE(numbered) << set->numbers[i];
   }
   int listed = 0;
-  for (const auto& item : set->sheets.front().items)
+  for (const auto& item : set->sheets[1].items)  // lane hfinish: the list after the cover
     for (const auto& n : set->numbers) listed += item.kind == sbr::draw::Item::Kind::Text && item.text == n ? 1 : 0;
   EXPECT_GE(listed, static_cast<int>(set->numbers.size()));
   // As files: one per sheet; written again they are refused (nothing replaced).
@@ -2404,11 +2406,11 @@ TEST_F(Schedules, ASetCanCarryItsTablesOnThePlan) {
   // docs/209: the sheet list, then the outline of the project, then the plan with its tables.
   EXPECT_EQ(set->sheets.size() + 3, apart->sheets.size());
   const std::string name = "1FL 平面図・建具表・室の表・面積の表";
-  ASSERT_EQ(set->names[2], name);
-  for (const std::string& n : set->names) EXPECT_EQ(n.find("表") == 0, false) << n;  // no sheet of a table alone
+  ASSERT_EQ(set->names[3], name);  // lane hfinish: after the cover
+  for (const std::string& n : set->names) EXPECT_EQ(n.find("表") == 0 && n != "表紙", false) << n;  // no sheet of a table alone
   // On that sheet: each table's title once, the drawing's own caption, the sheet's name and number in the title block.
   std::map<std::string, int> texts;
-  for (const auto& item : set->sheets[2].items)
+  for (const auto& item : set->sheets[3].items)
     if (item.kind == sbr::draw::Item::Kind::Text) ++texts[item.text];
   EXPECT_EQ(texts["建具表"], 1);
   EXPECT_EQ(texts["室の表"], 1);
@@ -2420,9 +2422,9 @@ TEST_F(Schedules, ASetCanCarryItsTablesOnThePlan) {
   EXPECT_TRUE(caption);
   // The list: the plan sheet with its scale, the paper big enough for it.
   bool listed = false;
-  for (const auto& item : set->sheets.front().items) listed |= item.kind == sbr::draw::Item::Kind::Text && item.text == name;
+  for (const auto& item : set->sheets[1].items) listed |= item.kind == sbr::draw::Item::Kind::Text && item.text == name;
   EXPECT_TRUE(listed);
-  EXPECT_NE(set->sheets[2].paper, "A4");
+  EXPECT_NE(set->sheets[3].paper, "A4");
   // By the API.
   const auto dir = std::filesystem::temp_directory_path() / "sbr_drawing_set_tables";
   std::filesystem::remove_all(dir);
@@ -2517,7 +2519,7 @@ TEST_F(Schedules, DrawingIndexUsesPaperAfterAddingSectionMarks) {
   const auto index = plan(*with);
   ASSERT_LT(index, static_cast<std::ptrdiff_t>(with->sheets.size()));
   ASSERT_EQ(with->sheets[index].paper, "A3");
-  const auto& items = with->sheets.front().items;
+  const auto& items = with->sheets[1].items;  // lane hfinish: the list after the cover
   const auto row = std::find_if(items.begin(), items.end(), [&](const auto& item) {
     return item.kind == sbr::draw::Item::Kind::Text && item.text == with->numbers[index];
   });
@@ -2999,7 +3001,7 @@ TEST_F(Schedules, CombinedHeightEvidenceKeepsSectionStationsAndDrawingSetInSync)
   ASSERT_EQ(included->sheets.size(), standard->sheets.size() + 4);
   EXPECT_EQ(included->names[included->names.size() - 4], "H-H 高さ制限断面図");
   EXPECT_EQ(included->names.back(), "高さ制限 採用条件");
-  EXPECT_TRUE(std::any_of(included->sheets.front().items.begin(), included->sheets.front().items.end(), [](const auto& item) {
+  EXPECT_TRUE(std::any_of(included->sheets[1].items.begin(), included->sheets[1].items.end(), [](const auto& item) {
     return item.text == "H-H 高さ制限計算表";
   }));
 }
@@ -3871,8 +3873,9 @@ TEST_F(Schedules, ProjectOutlineReadsTheSiteAndTheAreas) {
   const auto set = sbr::doc::drawingSet(modeler.document(), spec);
   ASSERT_TRUE(set) << set.error();
   ASSERT_GE(set->names.size(), 3u);
-  EXPECT_EQ(set->names[0], "図面リスト");
-  EXPECT_EQ(set->names[1], "計画概要");
+  EXPECT_EQ(set->names[0], "表紙");  // lane hfinish
+  EXPECT_EQ(set->names[1], "図面リスト");
+  EXPECT_EQ(set->names[2], "計画概要");
 }
 
 // docs/210: energy inputs (route and region, insulation, opening performance), the stage 9 rows
@@ -4840,8 +4843,8 @@ TEST_F(Schedules, VicinityMapSheet) {
     const auto set = sbr::doc::drawingSet(modeler.document(), {});
     ASSERT_TRUE(set);
     ASSERT_GE(set->names.size(), 3u);
-    EXPECT_EQ(set->names[2], "付近見取図");  // after the list and the outline
-    const auto t = texts(set->sheets[2]);
+    EXPECT_EQ(set->names[3], "付近見取図");  // after the cover, the list and the outline
+    const auto t = texts(set->sheets[3]);
     EXPECT_TRUE(contains(t, "地図は、画面の「図面一式を書き出す」で"));
     EXPECT_TRUE(contains(t, "出典：国土地理院「地理院タイル」（淡色地図）"));
     EXPECT_TRUE(contains(t, "基本測量成果"));
@@ -4859,7 +4862,7 @@ TEST_F(Schedules, VicinityMapSheet) {
   spec.vicinity = picture;
   const auto set = sbr::doc::drawingSet(modeler.document(), spec);
   ASSERT_TRUE(set);
-  const auto& sheet = set->sheets[2];
+  const auto& sheet = set->sheets[3];  // lane hfinish: after the cover
   const auto image = std::find_if(sheet.items.begin(), sheet.items.end(),
                                   [](const sbr::draw::Item& i) { return i.kind == sbr::draw::Item::Kind::Image; });
   ASSERT_NE(image, sheet.items.end());
