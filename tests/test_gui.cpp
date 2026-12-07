@@ -14740,7 +14740,7 @@ void GuiPhase1::leanToLoadOnTheWallQuantityScreen() {
     dialog.show();
     dialog.refreshNow();
     auto* floorsTable = dialog.findChild<QTableWidget*>(QStringLiteral("wallFloors"));
-    QVERIFY(floorsTable && floorsTable->columnCount() == 16);  // lane gridframe: + Lw・出典
+    QVERIFY(floorsTable && floorsTable->columnCount() == 18);  // lane gridframe: + Lw・出典; lane hfinish: + Wd・出典
     QVERIFY(floorsTable->horizontalHeaderItem(12)->text().contains(QStringLiteral("下屋の重さ")));
     const auto yRow = [&] {
       const json report = json::parse(dialog.reportJson());  // a named value: a temporary's member dangles in range-for
@@ -14886,7 +14886,7 @@ void GuiPhase1::semiBearingWallOnTheWallQuantityScreen() {
     QCOMPARE(report["inputs"]["semi_brittle_basis"].get<std::string>(), std::string("試験の根拠"));
     // docs/393 (A1-9): the 下屋's single-storey value on the floors' table.
     auto* floorsTable = dialog.findChild<QTableWidget*>(QStringLiteral("wallFloors"));
-    QVERIFY(floorsTable && floorsTable->columnCount() == 16);  // docs/lanes/permit-gaps.md: + 下屋の重さ・床面積; lane gridframe: + Lw・出典
+    QVERIFY(floorsTable && floorsTable->columnCount() == 18);  // docs/lanes/permit-gaps.md: + 下屋の重さ・床面積; lane gridframe: + Lw・出典; lane hfinish: + Wd・出典
     floorsTable->item(0, 11)->setText(QStringLiteral("11"));
     dialog.refreshNow();
     report = json::parse(dialog.reportJson());
@@ -14900,6 +14900,13 @@ void GuiPhase1::semiBearingWallOnTheWallQuantityScreen() {
     QCOMPARE(report["inputs"]["floors"][0]["lw_source"].get<std::string>(), std::string("表計算ツールの出力（テスト）"));
     QVERIFY(report["rows"][0].value("lw_given", false));
     QVERIFY(std::abs(report["rows"][0]["earthquake_cm_m2"].get<double>() - 35.0) < 1e-9);
+    // Lane hfinish: the 柱の小径's Wd given as it is, with its source.
+    floorsTable->setItem(0, 16, new QTableWidgetItem(QStringLiteral("1800")));
+    floorsTable->setItem(0, 17, new QTableWidgetItem(QStringLiteral("荷重の計算書（テスト）")));
+    dialog.refreshNow();
+    report = json::parse(dialog.reportJson());
+    QCOMPARE(report["inputs"]["floors"][0]["wd_n_m2"].get<double>(), 1800.0);
+    QCOMPARE(report["inputs"]["floors"][0]["wd_source"].get<std::string>(), std::string("荷重の計算書（テスト）"));
   } catch (const std::exception& e) {
     QFAIL(e.what());
   }
@@ -16302,7 +16309,7 @@ void GuiPhase1::schedulesAreReadFromTheModelAndTheirMarksShowOnThePlan() {
     const int sheets=f.window.saveDrawingSet(set);
     QVERIFY2(sheets>=8,qPrintable(QString::number(sheets)));
     QVERIFY(QFileInfo(set).size()>10000);
-    QVERIFY2(f.window.statusText().contains(QStringLiteral("A-01")),qPrintable(f.window.statusText()));
+    QVERIFY2(f.window.statusText().contains(QStringLiteral("A-00")),qPrintable(f.window.statusText()));  // lane hfinish: the cover
     // docs/131: the tables beside the 1FL plan: fewer sheets, in the File menu too.
     QVERIFY(f.window.findChild<QAction*>(QStringLiteral("exportDrawingSetWithTablesAction")));
     const QString together=dir.filePath(QStringLiteral("set_tables.pdf"));

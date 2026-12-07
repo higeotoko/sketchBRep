@@ -4,6 +4,7 @@
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
+#include "sbr/doc/SheetScales.h"   // lane hfinish
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
@@ -5173,6 +5174,26 @@ const std::vector<CommandDef>& commands() {
          if (const auto done = doc::setAtticStorages(m, a.dump()); !done.ok()) throw ApiError(done.message());
          return json::parse(doc::atticStoragesJson(m.document()));
        }},
+      {"set_sheet_scales",
+       "Lane hfinish (docs/406 その 11 の 1): the drawing set's scale per kind of sheet or per sheet, kept with the project (one "
+       "undo step; the File menu's 図面一式の縮尺 is the same). 'scales': {key: n} with key a kind (site 配置図 (default 1:200), "
+       "plan 平面図, elevation 立面図, section 断面図, bracing 耐力壁配置図, column_joints 柱頭柱脚金物算定平面図, insulation "
+       "断熱範囲図 (each default: the set's scale, 1:100), framing 伏図, frame_elevation 軸組図 (default 1:50)) or a sheet's name "
+       "as the set names it (「2FL 平面図」: that sheet only, before its kind); n the scale's denominator, one of 1 2 5 10 20 30 50 "
+       "100 150 200 250 300 400 500 600 1000; null puts the key back to its default. 'default': true puts all back first. "
+       "Words and marks keep their size on the paper at any scale. A drawing that does not fit its paper at the scale chosen "
+       "is drawn at the next smaller one and its sheet's notes say so (render_drawing_set's sheet notes). Returns what "
+       "sheet_scales returns.",
+       SCHEMA({"type": "object", "properties": {"scales": {"type": "object"}, "default": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) {
+         if (const auto done = doc::setSheetScales(m, a.dump()); !done.ok()) throw ApiError(done.message());
+         return json::parse(doc::sheetScalesJson(m.document()));
+       }},
+      {"sheet_scales",
+       "Lane hfinish: the drawing set's scales now: per kind (key, name, scale, default, given) and the sheets chosen by name, "
+       "with the scales offered. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::sheetScalesJson(m.document())); }},
       {"attic_storages",
        "docs/lanes/rebarloft.md: the 小屋裏物置 put with set_attic_storages, each with its area (counted_m2 with a fixed stair), "
        "the storey's floor area, not_a_storey (住指発第682号), floor_area_handling (値の内 / 要確認 / 未評価: the region's handling), "
@@ -6459,9 +6480,11 @@ const std::vector<CommandDef>& commands() {
        "Replace timber wall calculation inputs and pin coefficient-table snapshot in project; one undo. "
        "inputs: {height_m,co_designated:bool,wind_coefficient_cm_m2,input_basis,frame?,"
        "floors:[{id,name,area_m2,weight_kn,wind_x_m2,wind_y_m2,walls_complete,plan?,side_areas_m2?,lean_to_cm_m2?,"
-       "lean_to_weight_kn?,lean_to_area_m2?,lw_cm_m2?,lw_source?}] (area_m2 without the 小屋裏物置: set_attic_storages adds their 小屋裏面積 itself; "
+       "lean_to_weight_kn?,lean_to_area_m2?,lw_cm_m2?,lw_source?,wd_n_m2?,wd_source?}] (area_m2 without the 小屋裏物置: set_attic_storages adds their 小屋裏面積 itself; "
        "lw_cm_m2: the storey's 階の床面積に乗ずる数値 Lw given as it is - from the 表計算ツール or a 早見表 - with lw_source saying where "
-       "it is from: used instead of working Lw out from weight_kn, and written as the person's value; weight_kn may then be left out),"
+       "it is from: used instead of working Lw out from weight_kn, and written as the person's value; weight_kn may then be left out; "
+       "wd_n_m2: the storey's Wd (N/m2) for the 柱の小径 (告示1349号 第一) given as it is, with wd_source, used by the column "
+       "table instead of weight_kn / area_m2 and marked （入力）),"
        "walls:[{id,floor,direction:X|Y,spec,verified,height_mm,bay_mm?,start:[x,y],end:[x,y]}],table_snapshot?}. "
        "Floors are bottom to top; weight_kn is cumulative burden including upper floors. mm/m2/kN units. "
        "四分割法 side parts with no storey on them (下屋) take the single-storey value: lean_to_cm_m2 as given, else worked "
@@ -7869,6 +7892,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "porches",  // docs/lanes/porch.md
       "bay_windows",  // docs/lanes/baywindow.md
       "attic_storages",  // docs/lanes/rebarloft.md
+      "sheet_scales",  // lane hfinish
       "road_zones", "shadow_regulation",  // docs/lanes/height2.md
       "envelope_performance",  // docs/lanes/energy2b.md
       "energy_document_review",  // docs/lanes/energy3.md
@@ -7965,6 +7989,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_home_fire_alarm_exemption", "home_fire_alarms"},  // docs/lanes/smallfix4.md
       {"set_beam_timber", "beam_timber"},  // docs/lanes/beamcheck.md
       {"set_attic_storages", "attic_storages"},  // docs/lanes/rebarloft.md
+      {"set_sheet_scales", "sheet_scales"},  // lane hfinish
       {"set_fire_envelope", "fire_envelope"}, {"set_fire_compartment_boundary", "fire_compartment_review"},
       {"set_fire_compartment_equipment", "fire_compartment_review"}, {"set_wall_calculation", "check_wall_quantity"},
       {"set_construction_overrides", "get_construction_guide"},

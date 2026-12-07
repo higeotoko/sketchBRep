@@ -350,6 +350,7 @@ draw::Table ventilationVolumeTable(const Document& document) {
   struct Row {
     const RoomRow* room;
     double area, height, volume, required;
+    bool route = false;  // lane hfinish: not a 居室, on a 居室's way to the exhaust
   };
   std::vector<Row> rows;
   for (const RoomRow& r : rooms.rows) {
@@ -359,6 +360,34 @@ draw::Table ventilationVolumeTable(const Document& document) {
     rows.push_back({&r, area, height, area * height, *required});
   }
   if (rows.empty()) return t;
+  // Lane hfinish (docs/438, 熊本県 作成例 0-8): the rooms that are not 居室 but on a 居室's way to its exhaust (換気経路の表:
+  // the hall, the toilet, the stairs ...). 令第20条の7 第1項第一号 reads 居室 as 「常時開放された開口部を通じてこれと相互に通
+  // 気が確保される廊下その他の建築物の部分を含む」 for this 節 (令第20条の7〜20条の9; e-Gov API 2026-12-07): they are in the
+  // volume ventilated, at the n of the 居室 whose way it is.
+  int onRoute = 0;
+  {
+    std::map<ObjectId, double> rateOf;  // 居室 -> its n (Vr / its volume)
+    for (const Row& r : rows) rateOf[r.room->id] = r.required / r.volume;
+    std::set<ObjectId> taken;
+    for (const Row& r : rows) taken.insert(r.room->id);
+    for (const VentilationPathRow& p : ventilationPaths(document)) {
+      const auto rate = rateOf.find(p.room);
+      if (!p.habitable || rate == rateOf.end()) continue;
+      for (std::size_t k = 1; k < p.path.size(); ++k)
+        for (const RoomRow& r : rooms.rows) {
+          if (r.name != p.path[k] || r.level != p.level || taken.count(r.id) || requiredAirflow(r)) continue;
+          if (r.ceilingHeight <= 0 || r.centreArea <= 0 || !r.counted) continue;
+          const double area = r.centreArea / 1e6, height = r.ceilingHeight / 1000;
+          rows.push_back({&r, area, height, area * height, rate->second * area * height, true});
+          taken.insert(r.id);
+          ++onRoute;
+        }
+    }
+    // In the order of the room schedule (the 居室 and the others of a storey together).
+    std::map<ObjectId, std::size_t> order;
+    for (std::size_t k = 0; k < rooms.rows.size(); ++k) order[rooms.rows[k].id] = k;
+    std::stable_sort(rows.begin(), rows.end(), [&](const Row& a, const Row& b) { return order[a.room->id] < order[b.room->id]; });
+  }
   // 設計換気量: the fan units' airflows (each unit once), else the 24-hour fans placed (換気扇: not the range hoods).
   std::map<std::string, double> units;
   double loose = 0;
@@ -386,7 +415,7 @@ draw::Table ventilationVolumeTable(const Document& document) {
   for (const std::string& level : levels) {
     double a = 0, v = 0, q = 0;
     for (const Row* r : byLevel[level]) {
-      t.rows.push_back({level, r->room->name, fixed(r->area, 2), fixed(r->height, 2), fixed(r->volume, 2),
+      t.rows.push_back({level, r->room->name + (r->route ? "（経路）" : ""), fixed(r->area, 2), fixed(r->height, 2), fixed(r->volume, 2),
                         fixed(r->required / r->volume, 2), fixed(r->required, 2),
                         r->room->fanM3h > 0 ? fixed(r->room->fanM3h, 1) + (r->room->fanUnit.empty() ? "" : "（" + r->room->fanUnit + "）") : ""});
       a += r->area, v += r->volume, q += r->required;
@@ -400,6 +429,10 @@ draw::Table ventilationVolumeTable(const Document& document) {
   t.notes = {"必要有効換気量 Vr ＝ n·A·h（令第20条の8 第1項第一号イ(1)。住宅等の居室 n＝0.5 回/h、その他の居室 0.3 回/h。"
              "A は室の壁芯の面積、h は天井高）。室ごとの値は換気経路の表・採光・換気計算表と同じ。",
              "設計換気量：" + designFrom + "。設計換気回数＝設計換気量÷換気対象気積。合否の判定ではありません。"};
+  if (onRoute > 0)  // lane hfinish
+    t.notes.push_back("（経路）：居室ではないが、居室から排気までの換気経路（換気経路の表）に入る室。令第20条の7 第1項第一号の括弧書き"
+                      "（常時開放された開口部を通じて居室と相互に通気が確保される廊下その他の部分は居室に含む）により換気対象に入れ、"
+                      "その経路の居室と同じ換気回数で数えました。");
   // The equipment (品番) and the power's frequency.
   Words machines;
   for (const auto& e : Modeler::equipmentOf(document))

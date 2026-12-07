@@ -114,14 +114,22 @@ std::vector<ColumnRow> columnRows(const Document& document) {
   floors.erase(std::unique(floors.begin(), floors.end(), [](double a, double b) { return std::abs(a - b) < 1.0; }), floors.end());
   // docs/323: each storey's Wd (N/m²) from the wall calculation: its cumulative weight over its area.
   std::vector<std::optional<double>> wd;
+  std::vector<std::string> wdSource;  // lane hfinish: where a Wd given as it is is from (empty: worked out)
   const auto wall = nlohmann::json::parse(document.settings().wallCalculation, nullptr, false);
   if (wall.is_object() && wall.contains("floors") && wall.at("floors").is_array())
     for (const auto& f : wall.at("floors")) {
       std::optional<double> value;
+      std::string source;
       if (f.contains("weight_kn") && f.at("weight_kn").is_number() && f.contains("area_m2") && f.at("area_m2").is_number() &&
           f.at("area_m2").get<double>() > 0)
         value = f.at("weight_kn").get<double>() * 1000.0 / f.at("area_m2").get<double>();
+      // Lane hfinish (docs/438): Wd given as it is (with its source) wins.
+      if (f.contains("wd_n_m2") && f.at("wd_n_m2").is_number() && f.at("wd_n_m2").get<double>() > 0) {
+        value = f.at("wd_n_m2").get<double>();
+        source = f.value("wd_source", std::string());
+      }
       wd.push_back(value);
+      wdSource.push_back(source);
     }
   std::map<std::tuple<int, std::string, long long, long long, long long>, ColumnRow> groups;
   for (const ColumnPart& p : columnParts(document)) {
@@ -141,6 +149,7 @@ std::vector<ColumnRow> columnRows(const Document& document) {
     row.slenderness = distance / (std::min(p.width, p.depth) / std::sqrt(12.0));
     if (storey >= 1 && static_cast<std::size_t>(storey) <= wd.size() && wd[storey - 1]) {
       row.wdNm2 = wd[storey - 1];
+      row.wdSource = wdSource[storey - 1];
       row.requiredMm = 0.027 * distance + 22.5 * *row.wdNm2 / distance;
     }
     ++row.count;
@@ -161,7 +170,7 @@ draw::Table columnTable(const std::vector<ColumnRow>& rows) {
     std::snprintf(distance, sizeof distance, "%.0f", r.distanceMm);
     std::snprintf(ratio, sizeof ratio, "1/%.1f", r.distanceMm / std::min(r.widthMm, r.depthMm));
     std::snprintf(lambda, sizeof lambda, "%.1f", r.slenderness);
-    if (r.wdNm2) std::snprintf(wd, sizeof wd, "%.0f", *r.wdNm2);
+    if (r.wdNm2) std::snprintf(wd, sizeof wd, "%.0f%s", *r.wdNm2, r.wdSource.empty() ? "" : "（入力）");
     if (r.requiredMm) std::snprintf(need, sizeof need, "%.1f", *r.requiredMm);
     const std::string first = !r.requiredMm ? "未入力" : std::min(r.widthMm, r.depthMm) + 1e-9 >= *r.requiredMm ? "規定内" : "規定外";
     t.rows.push_back({r.storey > 0 ? std::to_string(r.storey) + "階" : "", r.role, section, std::to_string(r.count), distance, ratio,
@@ -173,12 +182,18 @@ draw::Table columnTable(const std::vector<ColumnRow>& rows) {
       "有効細長比は 座屈長さ ÷（小さい辺 ÷ √12）。令第43条第6項は 150 以下。",
       "令第43条第1項：平成12年建設省告示第1349号 第一（令和6年国土交通省告示第447号で新設、令和7年4月施行）の "
       "de/l = 0.027 + 22.5·Wd/l²。告示の本文（447号 新旧対照表 p.36）で確認（2026-12-01）。積雪荷重を含まないことは国住指第147号による。",
-      "Wd は壁量計算の入力（その階が負担する重さ weight_kn ÷ その階の床面積 area_m2）から。入力が無い階は未入力。",
+      "Wd は壁量計算の入力（その階が負担する重さ weight_kn ÷ その階の床面積 area_m2）から。Wd を直に入れた階（壁量計算の階の"
+      "「柱の小径の Wd」、出典つき）はその値で、「（入力）」と書きました。入力が無い階は未入力。",
       "告示1349号 第一のただし書きで、壁が柱に取り付く場合のその壁の方向の小径は除かれるが、その壁の条件は示されていない"
       "（国住指第147号：今後解説等で示す予定）ため、ここでは除かずに小さい辺で照合しています。",
       std::string("告示447号：") + kColumnNotice447Source + "　国住指第147号：" + kColumnNoticeSource,
       std::string("令第43条の本文：") + kColumnArticleSource + "（" + kColumnArticleCheckedOn + " 確認）",
   };
+  // Lane hfinish: where the Wd given as it is are from.
+  std::map<int, std::string> given;
+  for (const ColumnRow& r : rows)
+    if (!r.wdSource.empty()) given[r.storey] = r.wdSource;
+  for (const auto& [storey, source] : given) t.notes.push_back(std::to_string(storey) + "階の Wd（入力）の出典：" + source);
   return t;
 }
 

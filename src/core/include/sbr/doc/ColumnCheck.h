@@ -27,6 +27,7 @@ struct ColumnRow {
   int count = 0;
   double slenderness = 0;  // distance / (min side / sqrt 12)
   std::optional<double> wdNm2;       // docs/323: the storey's Wd from the wall calculation
+  std::string wdSource;              // lane hfinish: where the Wd given as it is is from (empty: worked out)
   std::optional<double> requiredMm;  // 0.027 l + 22.5 Wd / l
 };
 std::vector<ColumnRow> columnRows(const Document& document);

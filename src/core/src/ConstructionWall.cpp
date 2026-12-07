@@ -484,7 +484,17 @@ std::string normalizeWallInputs(const std::string& input) {
   require(in.at("floors").is_array() && in.at("floors").size() <= 2, "床の指定は1〜2階が対象です");
   for (const auto& f : in.at("floors")) {
     keys(f, {"id", "name", "area_m2", "weight_kn", "wind_x_m2", "wind_y_m2", "walls_complete", "plan", "side_areas_m2",
-             "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source"});
+             "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source", "wd_n_m2", "wd_source"});
+    // Lane hfinish (docs/438): the storey's Wd (N/m², 告示1349号 第一 the 柱の小径's 「当該階が負担する単位面積当たりの固定
+    // 荷重と積載荷重の和」) given as it is, with where it is from, as Lw is: used instead of weight_kn ÷ area_m2.
+    if (number(f, "wd_n_m2")) {
+      require(f.contains("wd_source") && f.at("wd_source").is_string() && !f.at("wd_source").get<std::string>().empty(),
+              "柱の小径の Wd（wd_n_m2）を直に入れる時は、その出典（wd_source：表計算ツールの出力・荷重の計算書など）が必要です");
+    } else {
+      require(!f.contains("wd_source") || f.at("wd_source").is_null() ||
+                  (f.at("wd_source").is_string() && f.at("wd_source").get<std::string>().empty()),
+              "wd_source は wd_n_m2 と一緒に入れます");
+    }
     // Lane gridframe (docs/lanes/gridframe.md, 例題H の抜け 6): the storey's 「階の床面積に乗ずる数値」 Lw (cm/m2) given
     // as it is (a value read from the 表計算ツール or a 早見表), with where it is from. It is the person's value: the
     // formula of 告示1100号 第三 (Lw = Ai·Co·Σwi/(0.0196·Afi)) is then not worked out from weight_kn for this storey.

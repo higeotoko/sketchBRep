@@ -1697,6 +1697,8 @@ void MainWindow::buildMenus() {
       });
     }
   }
+  file->addAction(tr("図面一式の縮尺..."), this, &MainWindow::showSheetScaleDialog)
+      ->setObjectName(QStringLiteral("sheetScaleAction"));  // lane hfinish (docs/406 その 11 の 1)
   file->addAction(tr("図面のペン（断熱ライン）..."), this, &MainWindow::showDrawingPenDialog)
       ->setObjectName(QStringLiteral("drawingPenAction"));  // A6-2 (docs/lanes/drawsmall.md)
   file->addAction(tr("矩計図・展開図の設定..."), this, &MainWindow::showDetailDrawingsDialog)

@@ -4657,6 +4657,14 @@ Status Modeler::setAtticStoragesText(const std::string& text) {
   return Status::success();
 }
 
+// Lane hfinish: the drawing set's scales (SheetScales.h sheetScalesText's text, checked there). One undo step.
+Status Modeler::setSheetScalesText(const std::string& text) {
+  if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("図面一式の縮尺の入力が読めません");
+  if (text == document_.settings().sheetScales) return Status::success();
+  editSettings(document_, history_, "Sheet scales", [&](PersistentSettings& s) { s.sheetScales = text; });
+  return Status::success();
+}
+
 Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   for (const std::string* text : {&s.roofing, &s.frameMethod, &s.joints, &s.wallBase, &s.decay, &s.source, &s.rafterTie,
                                   &s.waterHeater, &s.supplyPipe, &s.drainPipe})

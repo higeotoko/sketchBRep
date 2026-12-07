@@ -358,8 +358,8 @@ TEST(Drawing, SitePlanUsesTheLiveBoundaryAndBuildingProjection) {
 
   const auto group = doc::drawingSet(m.document(), {});
   ASSERT_TRUE(group);
-  // docs/209: the sheet list, the outline of the project, then the site plan.
-  EXPECT_EQ(group->names.at(2), site.title);
+  // docs/209: the sheet list, the outline of the project, then the site plan (lane hfinish: the cover first).
+  EXPECT_EQ(group->names.at(3), site.title);
   const std::string path = ::testing::TempDir() + "site-plan.sbr";
   ASSERT_TRUE(m.save(path));
   doc::Modeler loaded;
@@ -393,8 +393,8 @@ TEST(Drawing, SiteRoadUsesTheSelectedEdgeAndSavedInput) {
   };
   const auto plan = makeView(m.document(), sitePlanView());
   ASSERT_TRUE(plan);
-  // Lane sitedraw: and the site's 3 sides' lengths (the road's side is in the notes).
-  ASSERT_EQ(plan->dimensions.size(), 5u);
+  // Lane sitedraw: and the site's sides' lengths (lane hfinish: the road's side too, inside the site).
+  ASSERT_EQ(plan->dimensions.size(), 6u);
   EXPECT_EQ(clearanceOf(plan).text, "2.500 m");
   EXPECT_NEAR(clearanceOf(plan).a.Y(), 0.0, 1e-6);
   EXPECT_NEAR(clearanceOf(plan).b.Y(), 2500.0, 1e-6);
@@ -406,13 +406,13 @@ TEST(Drawing, SiteRoadUsesTheSelectedEdgeAndSavedInput) {
   ASSERT_TRUE(m.transform({building}, move));
   const auto updated = makeView(m.document(), sitePlanView());
   ASSERT_TRUE(updated);
-  ASSERT_EQ(updated->dimensions.size(), 5u);
+  ASSERT_EQ(updated->dimensions.size(), 6u);  // lane hfinish: with the road side
   EXPECT_EQ(clearanceOf(updated).text, "2.000 m");
   move.SetTranslation(gp_Vec(0, 400, 0));
   ASSERT_TRUE(m.transform({*outline}, move));
   const auto movedSite = makeView(m.document(), sitePlanView());
   ASSERT_TRUE(movedSite);
-  ASSERT_EQ(movedSite->dimensions.size(), 5u);
+  ASSERT_EQ(movedSite->dimensions.size(), 6u);  // lane hfinish: with the road side
   EXPECT_EQ(clearanceOf(movedSite).text, "1.600 m");
 
   const std::string path = ::testing::TempDir() + "site-road.sbr";
@@ -445,7 +445,7 @@ TEST(Drawing, SiteRoadClearanceUsesTheVisibleCircularArc) {
   const auto plan = makeView(m.document(), sitePlanView());
   ASSERT_TRUE(plan);
   ASSERT_GT(count(*plan, Pen::Visible, Item::Kind::Arc), 0);
-  ASSERT_EQ(plan->dimensions.size(), 4u);  // lane sitedraw: the clearance last, after the 3 sides' lengths
+  ASSERT_EQ(plan->dimensions.size(), 5u);  // lane sitedraw: the clearance last, after the 4 sides' lengths (lane hfinish)
   EXPECT_EQ(plan->dimensions.back().text, "2.400 m");
   EXPECT_NEAR(plan->dimensions.back().b.X(), 4000.0, 1e-6);
   EXPECT_NEAR(plan->dimensions.back().b.Y(), 2400.0, 1e-6);
@@ -489,9 +489,9 @@ TEST(Drawing, SiteGroundWeightsTheMeasuredPerimeterAndDetectsStalePoints) {
   EXPECT_TRUE(std::any_of(sheet->items.begin(), sheet->items.end(),
       [](const Item& item) { return item.text.find("0.075 m") != std::string::npos; }));
   const auto drawingSet = doc::drawingSet(m.document(), {});
-  // (docs/209: the third sheet, after the list and the outline of the project.)
+  // (docs/209: the fourth sheet, after the cover, the list and the outline of the project.)
   ASSERT_TRUE(drawingSet);
-  EXPECT_TRUE(std::any_of(drawingSet->sheets.at(2).items.begin(), drawingSet->sheets.at(2).items.end(),
+  EXPECT_TRUE(std::any_of(drawingSet->sheets.at(3).items.begin(), drawingSet->sheets.at(3).items.end(),
       [](const Item& item) { return item.text.find("0.075 m") != std::string::npos; }));
 
   const auto path = ::testing::TempDir() + "site-ground.sbr";
@@ -914,8 +914,8 @@ TEST(Drawing, GroundLevelTableFollowsTheOrder) {
   const auto set = doc::drawingSet(m.document(), {});
   ASSERT_TRUE(set) << set.error();
   ASSERT_GE(set->names.size(), 4u);
-  EXPECT_EQ(set->names[3], "地盤面算出表");
-  EXPECT_TRUE(std::any_of(set->sheets[3].items.begin(), set->sheets[3].items.end(),
+  EXPECT_EQ(set->names[4], "地盤面算出表");  // lane hfinish: after the cover
+  EXPECT_TRUE(std::any_of(set->sheets[4].items.begin(), set->sheets[4].items.end(),
       [](const Item& item) { return item.text.find("令2条") != std::string::npos ||
                                     item.text.find("第2条第2項") != std::string::npos; }));
   // docs/289: the site area sheet (10 m x 12 m).
@@ -1171,7 +1171,7 @@ TEST(Drawing, DrawingSetCombinesViewsOnOneSheet) {
   // The numbers run on without gaps.
   for (std::size_t i = 0; i < together->numbers.size(); ++i) {
     char want[16];
-    std::snprintf(want, sizeof want, "A-%02zu", i + 1);
+    std::snprintf(want, sizeof want, "A-%02zu", i);  // lane hfinish: from the cover's 00
     EXPECT_EQ(together->numbers[i], want);
   }
   // A plan's cut mark names the sheet the sections are on.

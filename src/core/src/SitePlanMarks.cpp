@@ -150,19 +150,21 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
     gp_Vec out(along.Y(), -along.X(), 0);
     const gp_Pnt mid((a.XYZ() + b.XYZ()) / 2);
     if (gp_Vec(gp_Pnt(centre), mid).Dot(out) < 0) out.Reverse();
-    // A road's side: in the notes (its dimension ran through the road's own words, a corner site's other road's name and
-    // its 令132条 zones: examples F and H).
+    // A road's side: outside, its dimension ran through the road's own words (its name and width, a corner site's other
+    // road's name and its 令132条 zones: examples F and H). Lane hfinish (docs/438): drawn as 熊本県's example 0-4 does,
+    // just inside the site, clear of the road's words.
     bool road = false;
     for (const auto& r : roads)
       road = road || (r.road && ((same(a, r.edge[0]) && same(b, r.edge[1])) || (same(a, r.edge[1]) && same(b, r.edge[0]))));
     if (road) {
       roadSides += (roadSides.empty() ? "" : "・") + grouped(length);
+      view.dimensions.push_back({uv(a), uv(b), offset(mid, out * -4.0 * sp), grouped(length)});
       continue;
     }
     view.dimensions.push_back({uv(a), uv(b), offset(mid, out * 6.0 * sp), grouped(length)});
     all.Add(mid.Translated(out * 9.0 * sp));
   }
-  notes.push_back("敷地の辺の長さ：敷地境界（指定輪郭）の各辺" + (roadSides.empty() ? std::string() : "。道路側の辺 " + roadSides + " mm"));
+  notes.push_back("敷地の辺の長さ：敷地境界（指定輪郭）の各辺" + (roadSides.empty() ? std::string() : "（道路側の辺は敷地の内側に書いた）"));
 
   // 2. From each boundary line (a 2項 road narrower than 4 m: its setback line) to the nearest wall line (壁芯).
   {

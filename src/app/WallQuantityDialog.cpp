@@ -255,7 +255,13 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   setup(floors_, {tr("階ID"), tr("階名"), tr("算定用床面積 m²"), tr("累積荷重 kN"), tr("X風見付 m²"),
                   tr("Y風見付 m²"), tr("壁入力完了"), tr("平面 X最小 mm"), tr("X最大 mm"), tr("Y最小 mm"),
                   tr("Y最大 mm"), tr("下屋の必要壁量 cm/m²"), tr("下屋の重さ kN"), tr("下屋の床面積 m²"),
-                  tr("床面積に乗ずる数値 cm/m²"), tr("乗ずる数値の出典")});
+                  tr("床面積に乗ずる数値 cm/m²"), tr("乗ずる数値の出典"), tr("柱の小径の Wd N/m²"), tr("Wd の出典")});
+  // Lane hfinish (docs/438): the 柱の小径's Wd given as it is, with where it is from (as Lw).
+  floors_->horizontalHeaderItem(16)->setToolTip(
+      tr("この階の柱の小径の Wd（N/m²：その階が負担する単位面積当たりの固定荷重と積載荷重の和、告示1349号 第一）を直に"
+         "入れます。入れると、累積荷重 kN ÷ 算定用床面積 の代わりにこの値で必要な小径を出し、構造詳細図に「（入力）」と"
+         "出典を書きます。右の「Wd の出典」も入れます。空欄なら、累積荷重 kN から出します。"));
+  floors_->horizontalHeaderItem(17)->setToolTip(tr("左の Wd の出どころ（例：表計算ツールの出力、荷重の計算書）。図面にそのまま出ます。"));
   // Lane gridframe (例題H の抜け 6): Lw as read from the 表計算ツール / a 早見表, with where it is from.
   floors_->horizontalHeaderItem(14)->setToolTip(
       tr("この階の「階の床面積に乗ずる数値」Lw（cm/m²）を直に入れます（表計算ツールの出力・早見表の値など）。"
@@ -542,6 +548,8 @@ void WallQuantityDialog::addFloor(const std::string& value) {
   floors_->setItem(r, 13, item(f.value("lean_to_area_m2", json())));
   floors_->setItem(r, 14, item(f.value("lw_cm_m2", json())));  // lane gridframe
   floors_->setItem(r, 15, new QTableWidgetItem(QString::fromStdString(f.value("lw_source", std::string()))));
+  floors_->setItem(r, 16, item(f.value("wd_n_m2", json())));  // lane hfinish
+  floors_->setItem(r, 17, new QTableWidgetItem(QString::fromStdString(f.value("wd_source", std::string()))));
   // The floor as it was, so the keys this table does not show (side_areas_m2) stay when the screen saves again.
   floors_->item(r, 0)->setData(Qt::UserRole, QString::fromStdString(f.dump()));
 }
@@ -674,7 +682,7 @@ std::string WallQuantityDialog::inputs() const {
       const json before = json::parse(first->data(Qt::UserRole).toString().toStdString(), nullptr, false);
       if (before.is_object()) f = before;
     }
-    for (const auto* shown : {"plan", "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source"}) f.erase(shown);
+    for (const auto* shown : {"plan", "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source", "wd_n_m2", "wd_source"}) f.erase(shown);
     f.update(json{{"id", cell(floors_, r, 0).toStdString()},
                   {"name", cell(floors_, r, 1).toStdString()},
                   {"area_m2", numeric(cell(floors_, r, 2))},
@@ -697,6 +705,10 @@ std::string WallQuantityDialog::inputs() const {
     if (const auto lw = numeric(cell(floors_, r, 14)); !lw.is_null()) {  // lane gridframe
       f["lw_cm_m2"] = lw;
       f["lw_source"] = cell(floors_, r, 15).trimmed().toStdString();
+    }
+    if (const auto wd = numeric(cell(floors_, r, 16)); !wd.is_null()) {  // lane hfinish
+      f["wd_n_m2"] = wd;
+      f["wd_source"] = cell(floors_, r, 17).trimmed().toStdString();
     }
     in["floors"].push_back(f);
   }
