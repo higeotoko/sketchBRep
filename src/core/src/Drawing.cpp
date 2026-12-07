@@ -1118,6 +1118,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   view.levelValueHeight = heights.levelValue;
   view.dimensionTextHeight = heights.dimension;
   view.noteTextHeight = heights.note;
+  view.leaderAngle = doc::leaderAngle(document);
   const bool sitePlan = spec.kind == ViewKind::SitePlan;
   std::vector<std::pair<Item, std::vector<gp_Pnt2d>>> zoneLabels;  // docs/lanes/height2.md: placed at the end, where clear
   if ((spec.kind == ViewKind::Plan || sitePlan) && document.settings().siteNorth) {

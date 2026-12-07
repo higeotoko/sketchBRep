@@ -4868,6 +4868,20 @@ Status Modeler::setTextHeights(const std::map<std::string, double>& heights, boo
   return Status::success();
 }
 
+Status Modeler::setLeaderAngle(int degrees) {  // lane hdraw
+  const auto& allowed = leaderAngles();
+  if (degrees != 0 && std::find(allowed.begin(), allowed.end(), degrees) == allowed.end())
+    return Status::failure("引出線の角度は 15・30・45・60・75 度のどれかです");
+  auto j = nlohmann::json::parse(document_.settings().drawingStyle, nullptr, false);
+  if (!j.is_object()) j = nlohmann::json::object();
+  if (degrees == 0) j.erase("leader_angle");
+  else j["leader_angle"] = degrees;
+  const std::string text = j.dump();
+  if (text == document_.settings().drawingStyle) return Status::success();
+  editSettings(document_, history_, "Leader Angle", [&](PersistentSettings& s) { s.drawingStyle = text; });
+  return Status::success();
+}
+
 Status Modeler::setDetailDrawings(const DetailDrawings& drawings) {  // A6-6 (docs/lanes/kanabakari.md)
   if (const std::string problem = detailDrawingsProblem(document_, drawings); !problem.empty()) return Status::failure(problem);
   auto j = nlohmann::json::parse(document_.settings().drawingStyle, nullptr, false);

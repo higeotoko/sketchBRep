@@ -44,5 +44,10 @@ const std::vector<std::pair<std::string, std::string>>& textHeightKinds();
 constexpr double kTextMinHeight = 1.8, kTextMaxHeight = 7.0;
 TextHeights textHeights(const Document& document);
 double textHeightOf(const TextHeights& heights, const std::string& key);  // NaN for an unknown key
+// Lane hdraw (オーナー 2026-12-07「10度 15度みたいな感じでいくつかちょうどいいのが選べるように」): the slant of the leaders'
+// bent lines (degrees from the horizontal), one of these, the person's choice kept in the drawing style ("leader_angle").
+const std::vector<int>& leaderAngles();  // 15, 30, 45, 60, 75
+constexpr int kDefaultLeaderAngle = 45;
+int leaderAngle(const Document& document);
 
 }  // namespace sbr::doc

@@ -15,6 +15,7 @@
 #include "DrawingLines.h"  // docs/lanes/drawsmall.md
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
+#include "sbr/doc/DrawingStyle.h"  // lane hdraw
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 
@@ -331,9 +332,52 @@ bool insidePolygon(const gp_Pnt2d& p, const std::vector<gp_Pnt2d>& polygon) {
   return in;
 }
 
+// Lane hdraw (オーナー 2026-12-07): a leader as a bent line of one knee, from the point `a` to the words in `box` (sheet
+// units): a straight line at the words' middle height out from their end nearer the point, and a slanted line from the
+// point at `angle` (else the next steeper of the angles on offer, else the next shallower) up to where it meets that
+// straight line. Each keeps its own angle however far the words are (moved by hand or laid out): the slant only grows
+// longer along its angle and the straight line along the horizontal, so leaders put in order stay parallel. Only the
+// slanted part stops short of other words; a small circle on the point.
+std::vector<Item> bentLeader(const gp_Pnt2d& a, const Box& box, int angle, double scale, const std::vector<const Item*>& words,
+                             bool dot = true) {
+  std::vector<Item> out;
+  const double y = (box.y0 + box.y1) / 2;
+  const bool left = a.X() < (box.x0 + box.x1) / 2;
+  const gp_Pnt2d start(left ? box.x0 - 1.0 * scale : box.x1 + 1.0 * scale, y);  // clear of its own words (the check's 0.8)
+  const double dy = std::abs(y - a.Y());
+  std::vector<int> order{angle};
+  for (const int g : doc::leaderAngles())
+    if (g > angle) order.push_back(g);
+  for (auto it = doc::leaderAngles().rbegin(); it != doc::leaderAngles().rend(); ++it)
+    if (*it < angle) order.push_back(*it);
+  gp_Pnt2d knee(a.X(), y);
+  for (const int g : order) {
+    const double run = dy / std::tan(g * M_PI / 180.0);
+    const double x = a.X() + (left ? run : -run);  // from the point towards the words
+    if ((left && start.X() - x >= 1.5 * scale) || (!left && x - start.X() >= 1.5 * scale)) {
+      knee.SetX(x);
+      break;
+    }
+  }
+  if (start.Distance(knee) > 1e-9)
+    for (const auto& [p, q] : clearOfText(knee, start, words, scale, 1.5)) out.push_back(line(Pen::Text, p, q));
+  if (a.Distance(knee) > 0.3 * scale)
+    for (const auto& [p, q] : clearOfText(a, knee, words, scale, 1.5)) out.push_back(line(Pen::Text, p, q));
+  // The circle only where it is clear of other words (a column's number, a grid's spacing stand on the points marked).
+  bool onWords = false;
+  for (const Item* w : words) {
+    Box wb;
+    extentOf(*w, scale, wb);
+    const double g = 1.5 * scale;
+    if (!wb.empty() && a.X() >= wb.x0 - g && a.X() <= wb.x1 + g && a.Y() >= wb.y0 - g && a.Y() <= wb.y1 + g) onWords = true;
+  }
+  if (dot && !onWords) out.push_back(circle(Pen::Text, a, 0.35 * scale));
+  return out;
+}
+
 void placeBracingMarks(std::vector<Item>& items, const std::vector<View::BracingMark>& marks, double scale,
                        const std::string& drawing, const std::map<std::string, gp_Vec2d>& placed,
-                       const std::vector<std::vector<gp_Pnt2d>>& roomAreas = {}) {
+                       const std::vector<std::vector<gp_Pnt2d>>& roomAreas = {}, int angle = 45) {
   if (marks.empty()) return;
   Box occupied;
   for (const Item& item : items) extentOf(item, scale, occupied);
@@ -423,10 +467,23 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
   std::vector<const Item*> words;
   for (const Item& item : items)
     if (item.kind == Item::Kind::Text) words.push_back(&item);
+  // Lane hdraw (オーナー 2026-12-07「直線と角度のついた折れ点の一個ある線で引き出す」、その絵): each leader a bent line of
+  // one knee, as a detail drawing's notes are led: from the words' end nearer the point a straight line out at the words'
+  // middle height (4 mm), then a slanted line from that knee to the point, a small circle on the point. Only the slanted
+  // part stops short of other words.
   std::vector<Item> leaderItems;
-  for (const auto& [a, b] : leaders)
-    for (const auto& [p, q] : clearOfText(a, b, words, scale, kLabelGap))
-      leaderItems.push_back(line(Pen::Text, p, q));
+  for (const auto& [a, b] : leaders) {
+    const Item* word = nullptr;
+    for (const Item* w : words)
+      if (!w->points.empty() && w->points.front().IsEqual(b, 1e-9)) word = w;
+    Box box;
+    if (word) extentOf(*word, scale, box);
+    if (!word || box.empty()) {
+      for (const auto& [p, q] : clearOfText(a, b, words, scale, kLabelGap)) leaderItems.push_back(line(Pen::Text, p, q));
+      continue;
+    }
+    for (Item& i : bentLeader(a, box, angle, scale, words)) leaderItems.push_back(std::move(i));
+  }
   items.insert(items.end(), leaderItems.begin(), leaderItems.end());
 }
 
@@ -965,14 +1022,14 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   };
   // docs/300: a level is marked with a triangle on its line (▽, the ground ▼) and its name beside it, as Japanese
   // elevations and sections write heights (▽2FL).
-  // Lane hdraw (docs/406 その 12 の 2): each level's words on a shouldered leader 「￣＼」: from its triangle up and to the
-  // left at one angle (60°) to a short horizontal shoulder, the words on the shoulder, the name and its height on one line
-  // (1FL +630). The shoulders are stacked from the lowest level up, one line apart (never under the level they name),
+  // Lane hdraw (docs/406 その 12 の 2, the owner's picture): each level's words led by a bent line of one knee: from its
+  // triangle up and to the left at one angle (60°) to the knee, a straight line 4 mm out, the words after it at its middle
+  // height, the name and its height on one line (1FL +630). The shoulders are stacked from the lowest level up, one line apart (never under the level they name),
   // and the triangles of levels closer than a triangle step to the right: then each leader starts right of and not
   // lower than the one under it, at the same angle, and no leader runs through another's shoulder or words.
   const double mark = 2.5 * s;  // the triangle's width on paper
   const double nameH = view.levelTextHeight, valueH = view.levelValueHeight;
-  const double slope = std::tan(60.0 * M_PI / 180.0);
+  const double slope = std::tan(view.leaderAngle * M_PI / 180.0);  // the project's angle (DrawingStyle.h)
   const double row = (std::max(nameH, valueH) + 1.6) * s, rise = 2.0 * s;
   const double start = leftmost - mark - 2.0 * s;  // the triangles, left of the dimensions and the drawing
   double previousV = -1e300, previousAt = start, previousShoulder = -1e300;
@@ -995,10 +1052,12 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const gp_Pnt2d from(at, l.v + 0.9 * mark);  // the triangle's upper left corner
     const double shoulderY = std::max(from.Y() + rise, previousShoulder + row);
     const gp_Pnt2d knee(from.X() - (shoulderY - from.Y()) / slope, shoulderY);
-    const double wordsW = (textWidth(l.name, nameH) + 1.0 + textWidth(h, valueH)) * s;
-    const gp_Pnt2d end(knee.X() - wordsW - 1.0 * s, shoulderY);
+    // The straight part 4 mm out from the knee, the words after it at its middle height (the owner's picture: a
+    // detail drawing's notes), the height first from the line's end, the name before it.
+    const gp_Pnt2d end(knee.X() - 4.0 * s, shoulderY);
+    const double valueW = textWidth(h, valueH) * s;
     // docs/392 (U5): the name and the height move together by hand (then a leader from the triangle to the name).
-    const gp_Pnt2d nameAt(end.X() + 0.5 * s, shoulderY + 0.5 * s);
+    const gp_Pnt2d nameAt(end.X() - 1.0 * s - valueW - 1.0 * s, shoulderY);
     const std::string levelKey = labelKey(view.spec.title, "level", l.name, nameAt);
     const bool byHand = spec.labelPlacements.count(levelKey) > 0;
     if (!byHand) {
@@ -1006,10 +1065,18 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       items.push_back(line(Pen::Text, knee, end));
     }
     const std::size_t wordsFirst = items.size();
-    items.push_back(text(Pen::Level, nameAt, l.name, nameH, 0, 0));
-    items.push_back(text(Pen::Level, gp_Pnt2d(nameAt.X() + (textWidth(l.name, nameH) + 1.0) * s, nameAt.Y()), h, valueH, 0, 0));
-    if (movableGroup(items, wordsFirst, items.size(), wordsFirst, levelKey, nameAt, spec.labelPlacements, s))
-      items.push_back(line(Pen::Text, from, nearestOnWord(items[wordsFirst], from, s)));
+    items.push_back(text(Pen::Level, nameAt, l.name, nameH, 2, 1));
+    items.push_back(text(Pen::Level, gp_Pnt2d(end.X() - 1.0 * s, shoulderY), h, valueH, 2, 1));
+    if (movableGroup(items, wordsFirst, items.size(), wordsFirst, levelKey, nameAt, spec.labelPlacements, s)) {
+      // Moved by hand: the same bent line, its slant and straight part each kept at its angle, to where the words are.
+      Box words;
+      extentOf(items[wordsFirst], s, words);
+      extentOf(items[wordsFirst + 1], s, words);
+      std::vector<const Item*> others;
+      for (const Item& i : items)
+        if (i.kind == Item::Kind::Text) others.push_back(&i);
+      for (Item& i : bentLeader(from, words, view.leaderAngle, s, others, false)) items.push_back(std::move(i));
+    }
     previousV = l.v;
     previousAt = at;
     previousShoulder = shoulderY;
@@ -1232,7 +1299,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     std::vector<std::vector<gp_Pnt2d>> floors = view.roomAreas;
     for (const auto& tag : view.roomTags)
       if (tag.outline.size() >= 3) floors.push_back(tag.outline);
-    placeBracingMarks(items, marks, s, view.spec.title, spec.labelPlacements, floors);
+    placeBracingMarks(items, marks, s, view.spec.title, spec.labelPlacements, floors, view.leaderAngle);
   }
   // docs/lanes/gfix.md (例題G 7): the members' words (伏図の部材符号) as if written on white: a line of the drawing still
   // running through them (on a crowded framing plan) stops short of them.

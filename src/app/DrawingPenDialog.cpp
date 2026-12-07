@@ -4,6 +4,7 @@
 #include "MainWindow.h"
 
 #include <QColorDialog>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -71,6 +72,13 @@ void MainWindow::showDrawingPenDialog() {
     textForm->addRow(QString::fromStdString(label), box);
     heightBoxes.emplace_back(key, box);
   }
+  // Lane hdraw: the leaders' slant, one of a few angles.
+  auto* angle = new QComboBox(&dialog);
+  angle->setObjectName(QStringLiteral("leaderAngle"));
+  for (const int a : doc::leaderAngles()) angle->addItem(tr("%1°").arg(a), a);
+  angle->setCurrentIndex(angle->findData(doc::leaderAngle(modeler_.document())));
+  angle->setToolTip(tr("引出線（指す点から斜めに出て、折れて水平に字へ行く線）の斜めの角度。レベルの字・動かした注などにそろえて使います"));
+  textForm->addRow(tr("引出線の角度"), angle);
   layout->addLayout(textForm);
   auto* sample = new QLabel(&dialog);
   sample->setObjectName(QStringLiteral("drawingPenSample"));
@@ -138,6 +146,14 @@ void MainWindow::showDrawingPenDialog() {
     if (!heights) {
       reportError(QString::fromStdString(heights.message()));
       return;
+    }
+    const int chosenAngle = backToDefault ? 0 : angle->currentData().toInt();
+    if (chosenAngle != doc::leaderAngle(modeler_.document()) || backToDefault) {
+      const Status a = modeler_.setLeaderAngle(chosenAngle);
+      if (!a) {
+        reportError(QString::fromStdString(a.message()));
+        return;
+      }
     }
   }
   const Status done = backToDefault ? modeler_.setInsulationLinePen(std::nullopt)

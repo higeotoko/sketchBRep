@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <nlohmann/json.hpp>
@@ -262,6 +263,27 @@ TEST_F(HDraw, TextHeightsAreChosenAndTheLevelsAreWrittenOnShoulders) {
   EXPECT_FALSE(call("set_text_heights", {{"heights", {{"title", 3.0}}}}).value("ok", true));
   ok("set_text_heights", {{"default", true}});
   EXPECT_DOUBLE_EQ(doc::textHeights(m.document()).level, 2.5);
+  // The leaders' slant (オーナー: a few good angles to choose from).
+  EXPECT_EQ(ok("text_heights")["leader_angle"], 45);
+  EXPECT_EQ(ok("set_text_heights", {{"leader_angle", 30}})["leader_angle"], 30);
+  EXPECT_FALSE(call("set_text_heights", {{"leader_angle", 37}}).value("ok", true));
+  EXPECT_EQ(doc::leaderAngle(m.document()), 30);
+  // The levels' leaders: a slant at that angle and a straight line (no other slant), each level one of each.
+  {
+    const auto set = drawingSet(m.document(), DrawingSetSpec{});
+    int slants = 0, flats = 0, others = 0;
+    for (const auto& item : set->sheets[index(*set, "南立面図")].items) {
+      if (item.kind != draw::Item::Kind::Line || item.pen != draw::Pen::Text || item.points.size() != 2) continue;
+      const double deg = std::abs(std::atan2(item.points[1].Y() - item.points[0].Y(), item.points[1].X() - item.points[0].X())) * 180 / std::acos(-1.0);
+      const double a = std::min(deg, 180 - deg);
+      if (a < 0.5) ++flats;
+      else if (std::abs(a - 30) < 0.5) ++slants;
+      else ++others;
+    }
+    EXPECT_GE(slants, 5);
+    EXPECT_GE(flats, 5);
+    EXPECT_EQ(others, 0);
+  }
 }
 
 // Not example H: an L-shaped house on a half-module grid (910 / 455), a site with a road on the east and a datum 300 under

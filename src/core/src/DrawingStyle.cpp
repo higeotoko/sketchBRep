@@ -62,6 +62,21 @@ double textHeightOf(const TextHeights& h, const std::string& key) {
   return std::nan("");
 }
 
+const std::vector<int>& leaderAngles() {
+  static const std::vector<int> angles = {15, 30, 45, 60, 75};
+  return angles;
+}
+
+int leaderAngle(const Document& document) {
+  const auto j = nlohmann::json::parse(document.settings().drawingStyle, nullptr, false);
+  if (j.is_object() && j.contains("leader_angle") && j.at("leader_angle").is_number_integer()) {
+    const int a = j.at("leader_angle").get<int>();
+    for (const int allowed : leaderAngles())
+      if (a == allowed) return a;
+  }
+  return kDefaultLeaderAngle;
+}
+
 TextHeights textHeights(const Document& document) {
   TextHeights h;
   const auto j = nlohmann::json::parse(document.settings().drawingStyle, nullptr, false);

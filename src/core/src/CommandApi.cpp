@@ -499,7 +499,7 @@ json textHeightsJson(const doc::Document& document) {
   json out = json::array();
   for (const auto& [key, label] : doc::textHeightKinds())
     out.push_back({{"kind", key}, {"label", label}, {"height", doc::textHeightOf(now, key)}, {"given", chosen.contains(key)}});
-  return json{{"heights", out}};
+  return json{{"heights", out}, {"leader_angle", doc::leaderAngle(document)}, {"leader_angles", doc::leaderAngles()}};
 }
 
 // A6-6 (docs/lanes/kanabakari.md): what detail_drawings and set_detail_drawings return.
@@ -7650,9 +7650,11 @@ const std::vector<CommandDef>& commands() {
        "Lane hdraw: the words' heights on the drawings by kind, mm on paper (1.8 to 7.0), kept with the project's drawing "
        "style (one undo step; the screen: 図面のペン). 'heights' {room: 室名 (3.0), level: レベルの名前 (2.5), level_value: "
        "its height after it (2.0), dimension: 寸法の値 and a room's area / ceiling height (2.5), note: 図の上の注 (2.2)}; a "
-       "kind given null goes back to its default; 'default' true puts all back. With neither: what they are now. Returns "
-       "every kind with its label, height and whether it was given.",
-       SCHEMA({"type": "object", "properties": {"heights": {"type": "object"}, "default": {"type": "boolean"}}}),
+       "kind given null goes back to its default; 'default' true puts all back. 'leader_angle': the slant of the leaders' "
+       "bent lines (引出線の折れ線の角度, degrees from the horizontal: 15, 30, 45 (default), 60 or 75; 0 the default). With "
+       "none: what they are now. Returns every kind with its label, height and whether it was given, and the angle.",
+       SCHEMA({"type": "object", "properties": {"heights": {"type": "object"}, "default": {"type": "boolean"},
+               "leader_angle": {"type": "integer"}}}),
        [](doc::Modeler& m, const json& a) {
          std::map<std::string, double> given;
          if (a.contains("heights")) {
@@ -7663,6 +7665,7 @@ const std::vector<CommandDef>& commands() {
            }
          }
          if (!given.empty() || a.value("default", false)) must(m.setTextHeights(given, a.value("default", false)));
+         if (a.contains("leader_angle")) must(m.setLeaderAngle(a.at("leader_angle").get<int>()));
          return textHeightsJson(m.document());
        }},
       {"text_heights",  // lane hdraw
