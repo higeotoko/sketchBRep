@@ -77,6 +77,7 @@
 
 ## 3. 確かめ
 
+- **Linux CI：run 47771620948（bd77c9e、コードは 487c91e まで）**：1,428 本のうち **失敗は GoldenSheets.TheDrawingSetSaysWhatItSaidBefore の 1 本だけ**（golden を取り直していないため。差は §4、取り直しはまとめ役）。Xvfb の GUI（新しい gui_hdraw を含む）はほかは全部パス。windows はスキップ。
 - **コア**：1,371 本のうち失敗は GoldenSheets.TheDrawingSetSaysWhatItSaidBefore の 1 本だけ（golden を取り直していない。§4）、スキップ 8。新しいテスト `tests/test_hdraw.cpp`：壁記号と 2 つの表（HDraw.WallSymbolsKeepBearingAndSemiWallsApart）、紙の注（SheetNotesStayOnTheSheetsOfTheSet）、断面の室名・CH（SectionsWriteTheRoomsAndTheirCeilingHeights）、全体の換気の選び方（WholeHouseVentilationTakesTheRoomsThePersonChose）。前のテストの直し：test_quarter_balance（表の列）、test_drawing（「道路境界線（向かい側）」）。
 - **GUI**：新しい `sbr_hdraw_gui_tests`（室のプロパティで「入れる」→ 1 回の元に戻す・この室だけ・表に出る・元に戻す）はローカルで通った。`sbr_gui_tests` は室・換気・図面に掛かる 28 件（`--match 'room|vent|draw|sheet'`）をローカルで流して全部通った。全件は CI。
 - **例題**（写し。E は配布の .sbr の写し、F・G は台本、H は配布の .sbr の写しをアプリで開いた。保存していない）：
