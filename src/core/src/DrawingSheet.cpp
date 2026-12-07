@@ -2,17 +2,20 @@
 // paper chosen, the view centred in the frame, the title block filled in.
 
 #include <algorithm>
+#include <cctype>
 #include <array>
 #include <cmath>
 #include <cstdio>
 #include <map>
 #include <optional>
+#include <regex>
 #include <tuple>
 #include <utility>
 
 #include "DrawingLines.h"  // docs/lanes/drawsmall.md
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
+#include "sbr/doc/DrawingStyle.h"  // lane hdraw
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 
@@ -58,12 +61,38 @@ Item circle(Pen pen, const gp_Pnt2d& c, double r) {
   i.sweep = 2 * M_PI;
   return i;
 }
+// Lane hdraw (例題H の最後の比べ #15): the words on the paper in the reader's words: the app's own record numbers
+// (docs/358) left off, and its input keys and tool names (side_areas_m2, set_wall_calculation ...) said as what they are.
+// The tables and reports the AI reads keep them (only the sheets are changed here).
+std::string paperWords(std::string s) {
+  if (s.find('_') == std::string::npos && s.find("docs/") == std::string::npos) return s;
+  static const std::vector<std::pair<std::string, std::string>> words = {
+      {"side_areas_m2", "側端部分の床面積"},
+      {"set_wall_calculation", "壁量の計算の入力"},
+      {"set_site_fences", "塀の入力"},
+      {"place_device", "平面図に置いた機器"},
+      {"generate_foundation", "基礎計画"},
+      {"table2_item", "別表第二の項"},
+      {"through_column", "通し柱"},
+      {"take_off", "拾い出し"},
+      {"weight_kn", "重さ"},
+      {"area_m2", "面積"},
+  };
+  static const std::regex inBrackets(R"((（|\()\s*(set_[a-z_]+|docs/[0-9A-Za-z_./-]+)\s*(）|\)))");
+  static const std::regex record(R"((、|，|・|\s)*docs/[0-9A-Za-z_./-]*[0-9A-Za-z])");
+  s = std::regex_replace(s, inBrackets, "");
+  s = std::regex_replace(s, record, "");
+  for (const auto& [key, said] : words)
+    for (std::size_t at = s.find(key); at != std::string::npos; at = s.find(key, at + said.size())) s.replace(at, key.size(), said);
+  return s;
+}
+
 Item text(Pen pen, const gp_Pnt2d& at, const std::string& s, double height, int h = 1, int v = 1, double angle = 0) {
   Item i;
   i.kind = Item::Kind::Text;
   i.pen = pen;
   i.points = {at};
-  i.text = s;
+  i.text = paperWords(s);
   i.height = height;
   i.hAlign = h;
   i.vAlign = v;
@@ -201,6 +230,20 @@ void dimension(std::vector<Item>& out, const gp_Pnt2d& a, const gp_Pnt2d& b, con
 
 constexpr double kLabelGap = 0.8;  // paper mm
 
+// Lane hdraw (例題H の最後の比べ #18): a line broken inside a number or a word ("6.9" / "5m") is broken before it: the run
+// of half-width letters and figures at the end of `line` (when `next` goes on with one) is taken off and returned, to
+// start the next line. Nothing taken when the run is most of the line (a long key or path is broken as it was).
+bool halfWidthWord(unsigned char c) { return std::isalnum(c) || c == '.' || c == ',' || c == '_' || c == '%' || c == '+' || c == '-'; }
+std::string carryWord(std::string& line, unsigned char next) {
+  if (line.empty() || !halfWidthWord(next) || !halfWidthWord(static_cast<unsigned char>(line.back()))) return {};
+  std::size_t start = line.size();
+  while (start > 0 && halfWidthWord(static_cast<unsigned char>(line[start - 1]))) --start;
+  if (start == 0 || line.size() - start > 16) return {};
+  std::string carry = line.substr(start);
+  line.erase(start);
+  return carry;
+}
+
 template <typename IsClear>
 bool findNearbyPosition(Item& label, double scale, int maxSteps, IsClear isClear) {
   const gp_Pnt2d original = label.points.front();
@@ -289,9 +332,52 @@ bool insidePolygon(const gp_Pnt2d& p, const std::vector<gp_Pnt2d>& polygon) {
   return in;
 }
 
+// Lane hdraw (オーナー 2026-12-07): a leader as a bent line of one knee, from the point `a` to the words in `box` (sheet
+// units): a straight line at the words' middle height out from their end nearer the point, and a slanted line from the
+// point at `angle` (else the next steeper of the angles on offer, else the next shallower) up to where it meets that
+// straight line. Each keeps its own angle however far the words are (moved by hand or laid out): the slant only grows
+// longer along its angle and the straight line along the horizontal, so leaders put in order stay parallel. Only the
+// slanted part stops short of other words; a small circle on the point.
+std::vector<Item> bentLeader(const gp_Pnt2d& a, const Box& box, int angle, double scale, const std::vector<const Item*>& words,
+                             bool dot = true) {
+  std::vector<Item> out;
+  const double y = (box.y0 + box.y1) / 2;
+  const bool left = a.X() < (box.x0 + box.x1) / 2;
+  const gp_Pnt2d start(left ? box.x0 - 1.0 * scale : box.x1 + 1.0 * scale, y);  // clear of its own words (the check's 0.8)
+  const double dy = std::abs(y - a.Y());
+  std::vector<int> order{angle};
+  for (const int g : doc::leaderAngles())
+    if (g > angle) order.push_back(g);
+  for (auto it = doc::leaderAngles().rbegin(); it != doc::leaderAngles().rend(); ++it)
+    if (*it < angle) order.push_back(*it);
+  gp_Pnt2d knee(a.X(), y);
+  for (const int g : order) {
+    const double run = dy / std::tan(g * M_PI / 180.0);
+    const double x = a.X() + (left ? run : -run);  // from the point towards the words
+    if ((left && start.X() - x >= 1.5 * scale) || (!left && x - start.X() >= 1.5 * scale)) {
+      knee.SetX(x);
+      break;
+    }
+  }
+  if (start.Distance(knee) > 1e-9)
+    for (const auto& [p, q] : clearOfText(knee, start, words, scale, 1.5)) out.push_back(line(Pen::Text, p, q));
+  if (a.Distance(knee) > 0.3 * scale)
+    for (const auto& [p, q] : clearOfText(a, knee, words, scale, 1.5)) out.push_back(line(Pen::Text, p, q));
+  // The circle only where it is clear of other words (a column's number, a grid's spacing stand on the points marked).
+  bool onWords = false;
+  for (const Item* w : words) {
+    Box wb;
+    extentOf(*w, scale, wb);
+    const double g = 1.5 * scale;
+    if (!wb.empty() && a.X() >= wb.x0 - g && a.X() <= wb.x1 + g && a.Y() >= wb.y0 - g && a.Y() <= wb.y1 + g) onWords = true;
+  }
+  if (dot && !onWords) out.push_back(circle(Pen::Text, a, 0.35 * scale));
+  return out;
+}
+
 void placeBracingMarks(std::vector<Item>& items, const std::vector<View::BracingMark>& marks, double scale,
                        const std::string& drawing, const std::map<std::string, gp_Vec2d>& placed,
-                       const std::vector<std::vector<gp_Pnt2d>>& roomAreas = {}) {
+                       const std::vector<std::vector<gp_Pnt2d>>& roomAreas = {}, int angle = 45) {
   if (marks.empty()) return;
   Box occupied;
   for (const Item& item : items) extentOf(item, scale, occupied);
@@ -381,10 +467,23 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
   std::vector<const Item*> words;
   for (const Item& item : items)
     if (item.kind == Item::Kind::Text) words.push_back(&item);
+  // Lane hdraw (オーナー 2026-12-07「直線と角度のついた折れ点の一個ある線で引き出す」、その絵): each leader a bent line of
+  // one knee, as a detail drawing's notes are led: from the words' end nearer the point a straight line out at the words'
+  // middle height (4 mm), then a slanted line from that knee to the point, a small circle on the point. Only the slanted
+  // part stops short of other words.
   std::vector<Item> leaderItems;
-  for (const auto& [a, b] : leaders)
-    for (const auto& [p, q] : clearOfText(a, b, words, scale, kLabelGap))
-      leaderItems.push_back(line(Pen::Text, p, q));
+  for (const auto& [a, b] : leaders) {
+    const Item* word = nullptr;
+    for (const Item* w : words)
+      if (!w->points.empty() && w->points.front().IsEqual(b, 1e-9)) word = w;
+    Box box;
+    if (word) extentOf(*word, scale, box);
+    if (!word || box.empty()) {
+      for (const auto& [p, q] : clearOfText(a, b, words, scale, kLabelGap)) leaderItems.push_back(line(Pen::Text, p, q));
+      continue;
+    }
+    for (Item& i : bentLeader(a, box, angle, scale, words)) leaderItems.push_back(std::move(i));
+  }
   items.insert(items.end(), leaderItems.begin(), leaderItems.end());
 }
 
@@ -392,7 +491,8 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
 
 namespace {
 // The frame and the title block (bottom right, 4 rows), in sheet units (paper mm x s).
-void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec& spec, const std::string& title, double s) {
+void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec& spec, const std::string& title, double s,
+                   bool scaled = true) {
   auto P = [&](double x, double y) { return gp_Pnt2d(x * s, y * s); };
     Item border;
     border.kind = Item::Kind::Polyline;
@@ -417,6 +517,8 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
     items.push_back(line(Pen::TitleBlock, P(xMidLabel + label, ty0), P(xMidLabel + label, ty0 + 2 * row)));
     char scaleRow[48];
     std::snprintf(scaleRow, sizeof scaleRow, "1:%g (%s)", s, paper->name);
+    // Lane hdraw (例題H の最後の比べ #16): a sheet of tables (the cover, the outline, the lists) has no scale: its paper only.
+    if (!scaled) std::snprintf(scaleRow, sizeof scaleRow, "— (%s)", paper->name);
     struct Cell {
       double x, y;
       const char* label;
@@ -898,7 +1000,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       if (!c.sheet.empty()) items.push_back(text(Pen::Text, gp_Pnt2d(at.X(), at.Y() - 1.0 * s), c.sheet, 2.5, 1, 2));
     }
   }
-  // Levels: a line across with its name above, the height below; levels
+  // Levels: a line across with its name above and its height after the name (lane hdraw); levels
   // at one height share the line ("GL・1FL").
   std::vector<LevelMark> levels;
   for (const LevelMark& l : view.levels) {
@@ -918,23 +1020,25 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const auto heightText = [](const LevelMark& l) {
     return std::abs(l.elevation) < 0.5 ? std::string("±0") : (l.elevation > 0 ? "+" : "") + mm(l.elevation);
   };
-  // docs/300: a level is marked with a triangle on its line (▽, the ground ▼) and its name beside it,
-  // as Japanese elevations and sections write heights (▽2FL); the height under the name.
+  // docs/300: a level is marked with a triangle on its line (▽, the ground ▼) and its name beside it, as Japanese
+  // elevations and sections write heights (▽2FL).
+  // Lane hdraw (docs/406 その 12 の 2, the owner's picture): each level's words led by a bent line of one knee: from its
+  // triangle up and to the left at one angle (60°) to the knee, a straight line 4 mm out, the words after it at its middle
+  // height, the name and its height on one line (1FL +630). The shoulders are stacked from the lowest level up, one line apart (never under the level they name),
+  // and the triangles of levels closer than a triangle step to the right: then each leader starts right of and not
+  // lower than the one under it, at the same angle, and no leader runs through another's shoulder or words.
   const double mark = 2.5 * s;  // the triangle's width on paper
-  // docs/357, 369: the names end short of the dimensions and of the drawing (written rightwards from the column).
-  double column = leftmost - 3 * margin;
-  for (const LevelMark& l : levels) {
-    const double width = mark + 0.8 * s + std::max(textWidth(l.name, 3.5), textWidth(heightText(l), 2.5)) * s;
-    column = std::min(column, leftmost - width - 2.0 * s);
-  }
-  double previousV = -1e300, previousAt = column, previousLabel = -1e300;
+  const double nameH = view.levelTextHeight, valueH = view.levelValueHeight;
+  const double slope = std::tan(view.leaderAngle * M_PI / 180.0);  // the project's angle (DrawingStyle.h)
+  const double row = (std::max(nameH, valueH) + 1.6) * s, rise = 2.0 * s;
+  const double start = leftmost - mark - 2.0 * s;  // the triangles, left of the dimensions and the drawing
+  double previousV = -1e300, previousAt = start, previousShoulder = -1e300;
   for (const LevelMark& l : levels) {
     const std::string h = heightText(l);
     const double u1 = model.x1 + margin;
-    double at = column;
-    if (l.v - previousV < 1.2 * mark) at = previousAt - mark - 0.6 * s;
-    const double label = std::max(l.v, previousLabel + 7.5 * s);
-    items.push_back(line(Pen::Level, gp_Pnt2d(at, l.v), gp_Pnt2d(u1, l.v)));
+    double at = start;
+    if (l.v - previousV < 1.2 * mark) at = previousAt + mark + 0.6 * s;
+    items.push_back(line(Pen::Level, gp_Pnt2d(start, l.v), gp_Pnt2d(u1, l.v)));
     {
       Item triangle;
       triangle.pen = Pen::Level;
@@ -945,22 +1049,37 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       triangle.closed = true;
       items.push_back(std::move(triangle));
     }
-    const double textAt = column + mark + 0.8 * s;
-    // docs/392 (U5): the name and the height move together by hand, a leader from the triangle to the name.
-    const gp_Pnt2d nameAt(textAt, label + 1.0 * s);
-    const gp_Pnt2d tip(at + mark, l.v + 0.9 * mark);
+    const gp_Pnt2d from(at, l.v + 0.9 * mark);  // the triangle's upper left corner
+    const double shoulderY = std::max(from.Y() + rise, previousShoulder + row);
+    const gp_Pnt2d knee(from.X() - (shoulderY - from.Y()) / slope, shoulderY);
+    // The straight part 4 mm out from the knee, the words after it at its middle height (the owner's picture: a
+    // detail drawing's notes), the height first from the line's end, the name before it.
+    const gp_Pnt2d end(knee.X() - 4.0 * s, shoulderY);
+    const double valueW = textWidth(h, valueH) * s;
+    // docs/392 (U5): the name and the height move together by hand (then a leader from the triangle to the name).
+    const gp_Pnt2d nameAt(end.X() - 1.0 * s - valueW - 1.0 * s, shoulderY);
     const std::string levelKey = labelKey(view.spec.title, "level", l.name, nameAt);
     const bool byHand = spec.labelPlacements.count(levelKey) > 0;
-    if (!byHand && (label > l.v + 1e-9 || at < column - 1e-9))  // the leader from the triangle to its name
-      items.push_back(line(Pen::Text, tip, gp_Pnt2d(textAt - 0.4 * s, label + 0.4 * s)));
+    if (!byHand) {
+      items.push_back(line(Pen::Text, from, knee));
+      items.push_back(line(Pen::Text, knee, end));
+    }
     const std::size_t wordsFirst = items.size();
-    items.push_back(text(Pen::Level, nameAt, l.name, 3.5, 0, 0));
-    items.push_back(text(Pen::Level, gp_Pnt2d(textAt, label - 1.0 * s), h, 2.5, 0, 2 /*top*/));
-    if (movableGroup(items, wordsFirst, items.size(), wordsFirst, levelKey, nameAt, spec.labelPlacements, s))
-      items.push_back(line(Pen::Text, tip, nearestOnWord(items[wordsFirst], tip, s)));
+    items.push_back(text(Pen::Level, nameAt, l.name, nameH, 2, 1));
+    items.push_back(text(Pen::Level, gp_Pnt2d(end.X() - 1.0 * s, shoulderY), h, valueH, 2, 1));
+    if (movableGroup(items, wordsFirst, items.size(), wordsFirst, levelKey, nameAt, spec.labelPlacements, s)) {
+      // Moved by hand: the same bent line, its slant and straight part each kept at its angle, to where the words are.
+      Box words;
+      extentOf(items[wordsFirst], s, words);
+      extentOf(items[wordsFirst + 1], s, words);
+      std::vector<const Item*> others;
+      for (const Item& i : items)
+        if (i.kind == Item::Kind::Text) others.push_back(&i);
+      for (Item& i : bentLeader(from, words, view.leaderAngle, s, others, false)) items.push_back(std::move(i));
+    }
     previousV = l.v;
     previousAt = at;
-    previousLabel = label;
+    previousShoulder = shoulderY;
   }
   // docs/369: a dimension's value that runs through a line drawn before it (a short overhang's "450" over the wall of the
   // storey above, example F's lean-to) goes under its line, or beyond one of its ends, where that is clear (of the other
@@ -975,7 +1094,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   std::vector<std::pair<std::size_t, gp_Pnt2d>> dimensionValues;
   for (const DimensionMark& d : view.dimensions) {
     const std::size_t first = items.size();
-    dimension(items, d.a, d.b, d.offset, d.text, s);
+    dimension(items, d.a, d.b, d.offset, d.text, s, view.dimensionTextHeight);  // lane hdraw: the project's size
     if (items.size() == first || items.back().kind != Item::Kind::Text || items.back().points.empty()) continue;
     dimensionValues.push_back({items.size() - 1, gp_Pnt2d((d.a.XY() + d.b.XY()) / 2 + d.offset.XY())});
     std::vector<Item> others, dimensions;
@@ -1180,7 +1299,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     std::vector<std::vector<gp_Pnt2d>> floors = view.roomAreas;
     for (const auto& tag : view.roomTags)
       if (tag.outline.size() >= 3) floors.push_back(tag.outline);
-    placeBracingMarks(items, marks, s, view.spec.title, spec.labelPlacements, floors);
+    placeBracingMarks(items, marks, s, view.spec.title, spec.labelPlacements, floors, view.leaderAngle);
   }
   // docs/lanes/gfix.md (例題G 7): the members' words (伏図の部材符号) as if written on white: a line of the drawing still
   // running through them (on a crowded framing plan) stops short of them.
@@ -1362,14 +1481,16 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const bool frame = spec.frame;
   const auto wrapped = [&](int perLine) {
     std::vector<std::string> lines;
-    for (const auto& note : view.calculationNotes) {
+    for (const auto& given : view.calculationNotes) {
+      const std::string note = paperWords(given);  // lane hdraw: wrapped as it is written
       std::string line;
       int count = 0;
       for (unsigned char c : note) {
         if ((c & 0xC0) != 0x80 && count++ == perLine) {
+          std::string carry = carryWord(line, c);  // lane hdraw: not inside a number
           lines.push_back(line);
-          line.clear();
-          count = 1;
+          count = 1 + static_cast<int>(carry.size());
+          line = std::move(carry);
         }
         line += static_cast<char>(c);
       }
@@ -1397,9 +1518,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     double x0, y0, x1, y1;
     areaOf(p, x0, y0, x1, y1);
     bool fits = width / s <= x1 - x0 - 2 * kPad && height / s <= y1 - y0 - 2 * kPad;
-    // The site plan only for now (the other sheets keep their scales: docs/lanes/hfinish.md).
-    if (!fits && spec.paper != "auto" && frame && !spec.compactDiagram && !calculationLines.empty() &&
-        view.spec.kind == ViewKind::SitePlan) {
+    // docs/439 (lane hdraw): every drawing with notes, not the site plan only (a plan, a bracing plan with its side parts'
+    // lines kept its scale only by going smaller).
+    if (!fits && spec.paper != "auto" && frame && !spec.compactDiagram && !calculationLines.empty()) {
       std::vector<std::string> lines = wrapped(44);
       double w = 0.0;
       for (const std::string& l : lines) w = std::max(w, textWidth(l, 2.2));
@@ -1450,7 +1571,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
                              ? gp_Pnt2d(std::min(kLeftMargin * s + 6 * s, all.x0 + dx), all.y1 + dy + (calculationLines.size() - i + 1) * 4.0 * s)
                              : besideW > 0 ? P(paper->w - kMargin - besideW, paper->h - kMargin - 3 - i * 4.0)  // lane hfinish
                                            : P(kLeftMargin + 2, paper->h - kMargin - 3 - i * 4.0),
-                         calculationLines[i], spec.compactDiagram ? 2.8 : 2.2, 0, 0));
+                         calculationLines[i], spec.compactDiagram ? 2.8 : view.noteTextHeight, 0, 0));  // lane hdraw
   if (!spec.compactDiagram && spec.north && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
     appendNorthMark(items, P(ax1 - 15, ay1 - 16), s, view.trueNorth);
   }
@@ -1517,8 +1638,9 @@ std::vector<std::string> wrapText(const std::string& text, double width, double 
     else if (c >= 0xC0) n = 2;
     const std::string ch = text.substr(i, n);
     if (!line.empty() && textWidth(line + ch, height) > width) {
+      std::string carry = carryWord(line, static_cast<unsigned char>(ch[0]));  // lane hdraw
       lines.push_back(line);
-      line.clear();
+      line = std::move(carry);
     }
     line += ch;
     i += n;
@@ -1534,7 +1656,7 @@ Table withWrappedNotes(const Table& table, double minimum = 250.0, double maximu
   const double width = std::min(std::max(tableSize(bare).tableW, minimum), maximum);
   Table out = bare;
   for (const std::string& n : table.notes)
-    for (auto& l : wrapText(n, width, 2.5)) out.notes.push_back(std::move(l));
+    for (auto& l : wrapText(paperWords(n), width, 2.5)) out.notes.push_back(std::move(l));  // lane hdraw
   return out;
 }
 
@@ -1619,7 +1741,7 @@ Result<Sheet> tableSheet(const Table& given, const SheetSpec& spec) {
   area(*paper, ax0, ay0, ax1, ay1);
   std::vector<Item> items;
   drawTable(table, size, ax0 + kPad, ay1 - kPad, s, items, spec.labelPlacements);
-  if (spec.frame) frameAndTitle(items, paper, spec, table.title, s);
+  if (spec.frame) frameAndTitle(items, paper, spec, table.title, s, false);  // lane hdraw: no scale on a table's sheet
   sheet.items = std::move(items);
   return sheet;
 }

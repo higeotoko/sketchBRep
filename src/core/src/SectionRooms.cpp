@@ -1,0 +1,218 @@
+// Lane hdraw (例題H の最後の比べ #3): the rooms on the sections, their names and ceiling heights (SectionRooms.h).
+#include "sbr/doc/SectionRooms.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cmath>
+#include <map>
+#include <optional>
+#include <string>
+
+#include <Bnd_Box.hxx>
+#include <nlohmann/json.hpp>
+
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
+
+namespace sbr::doc {
+
+namespace {
+std::string grouped(double v) {
+  char b[32];
+  std::snprintf(b, sizeof b, "%.0f", v);
+  std::string d = b;
+  for (int i = static_cast<int>(d.size()) - 3; i > 0 && d[static_cast<std::size_t>(i) - 1] != '-'; i -= 3) d.insert(static_cast<std::size_t>(i), ",");
+  return d;
+}
+}  // namespace
+
+void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal, const std::vector<draw::Item>& items,
+                     const std::vector<draw::DimensionMark>& dimensions, double valueHeight, std::vector<draw::View::BracingMark>& marks,
+                     std::vector<draw::Item>& out) {
+  if (spec.kind != draw::ViewKind::Section || !spec.heightDims || spec.insulation || !spec.framingPreset.empty()) return;
+  const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
+  const auto local = [&](const gp_Pnt& p) { return p.Transformed(toLocal); };
+  std::map<std::string, const RoomRow*> rows;
+  const RoomSchedule schedule = roomSchedule(document);
+  for (const RoomRow& r : schedule.rows) rows[r.id] = &r;
+  for (const RoomInfo& room : Modeler::roomsIn(document)) {
+    if (!room.closed || !room.problem.empty() || !document.isVisible(room.id)) continue;
+    const auto row = rows.find(room.id);
+    if (row == rows.end()) continue;
+    const RoomRow& r = *row->second;
+    // Its floor: its storey's level (else the marker's height), and its own offset from it when given (an entrance's -180).
+    double floor = room.at.Z();
+    for (const FloorLevel& l : document.settings().levels)
+      if (!r.level.empty() && l.name == r.level) floor = l.elevation;
+    if (r.floorOffset) floor += *r.floorOffset;
+    const std::vector<gp_Pnt>& outline = room.innerKnown && room.inner.size() >= 3 ? room.inner : room.centre;
+    if (outline.size() < 3) continue;
+    // Where the cut crosses its outline: pairs of crossings along the section (an L-shaped room may be cut twice).
+    std::vector<std::pair<double, gp_Pnt>> crossings;
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+      const gp_Pnt& a = outline[i];
+      const gp_Pnt& b = outline[(i + 1) % outline.size()];
+      const gp_Pnt la = local(a), lb = local(b);
+      if ((la.Z() > 0) == (lb.Z() > 0)) continue;
+      const double t = la.Z() / (la.Z() - lb.Z());
+      const gp_Pnt at(a.X() + (b.X() - a.X()) * t, a.Y() + (b.Y() - a.Y()) * t, floor);
+      crossings.push_back({local(at).X(), at});
+    }
+    std::sort(crossings.begin(), crossings.end(), [](const auto& l, const auto& m) { return l.first < m.first; });
+    const bool ceiling = !r.noCeiling && r.ceilingHeight > 0;
+    for (std::size_t k = 0; k + 1 < crossings.size(); k += 2) {
+      const gp_Pnt a = crossings[k].second, b = crossings[k + 1].second;
+      if (crossings[k + 1].first - crossings[k].first < 300.0) continue;  // grazed, not a room on the section
+      const double height = ceiling ? r.ceilingHeight : 2400.0;
+      const gp_Pnt mid((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2, floor + height * 0.45);
+      const gp_Pnt lm = local(mid);
+      // As a room's name: over the grid lines and the dashed ones (they stop at it), not off to the side.
+      marks.push_back({gp_Pnt2d(lm.X(), lm.Y()), r.name, 2.5, false, true});
+      if (!ceiling) continue;
+      // The ceiling's height drawn here, not as a dimension of the sheet (its value, stepping off a line through it, went
+      // past the line's ends onto the eaves' words): a line from the floor to the ceiling with its ticks and 「CH=2,400」
+      // written up along its left, at the first place across the room (a fifth in, then further) where no line of the
+      // drawing runs through that strip; none clear: the first.
+      const double u0 = crossings[k].first, u1 = crossings[k + 1].first;
+      const double v0 = local(a).Y(), v1 = local(gp_Pnt(a.X(), a.Y(), floor + r.ceilingHeight)).Y();
+      const std::string words = "CH=" + grouped(r.ceilingHeight);
+      const double textH = valueHeight * sp, textW = 0.6 * valueHeight * static_cast<double>(words.size()) * sp;
+      // How many of the drawing's lines and words lie in the strip the line and its words take at `u`.
+      const auto blockers = [&](double u) {
+        int count = 0;
+        const double x0 = u - 1.5 * sp - textH, x1 = u + 0.8 * sp, y0 = v0 + 0.5 * sp, y1 = v1 - 0.5 * sp;
+        // The dimensions the sheet draws (their lines and extension lines) as lines too.
+        std::vector<draw::Item> lines;
+        for (const draw::DimensionMark& d : dimensions) {
+          const gp_Pnt2d da(d.a.XY() + d.offset.XY()), db(d.b.XY() + d.offset.XY());
+          for (const auto& [p, q] : {std::pair{d.a, da}, std::pair{d.b, db}, std::pair{da, db}}) {
+            draw::Item l;
+            l.kind = draw::Item::Kind::Line;
+            l.points = {p, q};
+            lines.push_back(std::move(l));
+          }
+        }
+        std::vector<const draw::Item*> all;
+        for (const draw::Item& i : items) all.push_back(&i);
+        for (const draw::Item& i : lines) all.push_back(&i);
+        for (const draw::Item* each : all) {
+          const draw::Item& i = *each;
+          if (i.kind == draw::Item::Kind::Text && !i.points.empty()) {  // other words: their box, roughly
+            std::size_t chars = 0;
+            for (const unsigned char c : i.text) chars += (c & 0xC0) != 0x80;
+            const double hw = 0.6 * i.height * static_cast<double>(chars) * sp / 2 + 0.5 * sp, hh = i.height * sp / 2 + 0.5 * sp;
+            const gp_Pnt2d c = i.points.front();
+            if (c.X() + hw >= x0 && c.X() - hw <= x1 && c.Y() + hh >= y0 && c.Y() - hh <= y1) ++count;
+            continue;
+          }
+          if (i.kind != draw::Item::Kind::Line && i.kind != draw::Item::Kind::Polyline && i.kind != draw::Item::Kind::Fill) continue;
+          if (i.pen == draw::Pen::Grid || i.pen == draw::Pen::Level) continue;  // they stop at words
+          for (std::size_t n = 0; n + 1 < i.points.size() + (i.closed ? 1 : 0); ++n) {
+            const gp_Pnt2d& p = i.points[n];
+            const gp_Pnt2d& q = i.points[(n + 1) % i.points.size()];
+            // The segment against the strip (clipped on x, then its y range there).
+            const double lo = std::max(x0, std::min(p.X(), q.X())), hi = std::min(x1, std::max(p.X(), q.X()));
+            if (lo > hi) continue;
+            double ya, yb;
+            if (std::abs(q.X() - p.X()) < 1e-9) ya = std::min(p.Y(), q.Y()), yb = std::max(p.Y(), q.Y());
+            else {
+              const double ta = (lo - p.X()) / (q.X() - p.X()), tb = (hi - p.X()) / (q.X() - p.X());
+              ya = p.Y() + (q.Y() - p.Y()) * ta, yb = p.Y() + (q.Y() - p.Y()) * tb;
+              if (ya > yb) std::swap(ya, yb);
+            }
+            if (yb >= y0 && ya <= y1) {
+              ++count;
+              break;
+            }
+          }
+        }
+        return count;
+      };
+      // Across the room in steps of 3 mm on paper (from a fifth in), the first clear; none clear: the least crossed.
+      std::optional<double> at;
+      int fewest = 1 << 30;
+      std::vector<double> tries;
+      const double first = u0 + 0.2 * (u1 - u0);
+      for (double u = first; u < u1 - 2.0 * sp; u += 3.0 * sp) tries.push_back(u);
+      for (double u = first - 3.0 * sp; u > u0 + 2.5 * sp + textH; u -= 3.0 * sp) tries.push_back(u);
+      for (const double u : tries) {
+        const int n = blockers(u);
+        if (n < fewest) fewest = n, at = u;
+        if (n == 0) break;
+      }
+      const double u = at ? *at : u0 + std::clamp(0.2 * (u1 - u0), 4.0 * sp, 10.0 * sp);
+      const auto segment = [&](double xa, double ya, double xb, double yb) {
+        draw::Item l;
+        l.kind = draw::Item::Kind::Line;
+        l.pen = draw::Pen::Dimension;
+        l.points = {gp_Pnt2d(xa, ya), gp_Pnt2d(xb, yb)};
+        out.push_back(std::move(l));
+      };
+      segment(u, v0, u, v1);
+      for (const double v : {v0, v1}) segment(u - 0.85 * sp, v - 0.85 * sp, u + 0.85 * sp, v + 0.85 * sp);  // the ticks
+      draw::Item t;
+      t.kind = draw::Item::Kind::Text;
+      t.pen = draw::Pen::Dimension;
+      t.text = words;
+      t.height = valueHeight;
+      t.angle = std::acos(-1.0) / 2;
+      t.hAlign = 1;
+      t.vAlign = 0;  // up along the line, on its left
+      t.points = {gp_Pnt2d(u - 1.2 * sp, (v0 + v1) / 2)};
+      out.push_back(std::move(t));
+      (void)textW;
+    }
+  }
+}
+
+void addBalconyWords(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal,
+                     std::vector<draw::View::BracingMark>& marks) {
+  if (spec.kind != draw::ViewKind::Plan || !spec.framingPreset.empty() || !spec.bracingFloor.empty() || spec.insulation ||
+      spec.columnJoints)
+    return;
+  // The storey's floor: the highest floor level at or under the cut.
+  const double cutZ = spec.frame.Location().Z();
+  std::optional<double> storey;
+  for (const FloorLevel& l : document.settings().levels)
+    if (!isGroundLevelName(l.name) && l.elevation <= cutZ + 1.0 && (!storey || l.elevation > *storey)) storey = l.elevation;
+  if (!storey) return;
+  double next = 1e300;
+  for (const FloorLevel& l : document.settings().levels)
+    if (!isGroundLevelName(l.name) && l.elevation > *storey + 1.0) next = std::min(next, l.elevation);
+  const auto local = [&](const gp_Pnt& p) { const gp_Pnt l = p.Transformed(toLocal); return gp_Pnt2d(l.X(), l.Y()); };
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "balcony" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    const auto kept = o.attributes.find("balcony");
+    const nlohmann::json j = kept == o.attributes.end() ? nlohmann::json() : nlohmann::json::parse(kept->second, nullptr, false);
+    if (!j.is_object()) continue;
+    const double top = j.value("top", 0.0);
+    // Its floor on this storey (a balcony's floor is near the storey's FL: a step down for the rain).
+    if (top < *storey - 1000.0 || top >= next - 1000.0) continue;
+    const Bnd_Box box = document.worldBounds(o);
+    if (box.IsVoid()) continue;
+    double x0, y0, z0, x1, y1, z1;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    const long long offset = std::llround(top - *storey);
+    // The name the person gave; the app's own one ("Balcony 2", Modeler::createBalcony) said as バルコニー.
+    const bool ownName = !o.name.empty() && o.name.rfind("Balcony", 0) != 0;
+    std::string words = (ownName ? o.name : std::string("バルコニー")) + " FL" +
+                        (offset == 0 ? std::string("±0") : (offset > 0 ? "+" : "-") + std::to_string(std::llabs(offset)));
+    const std::string rail = j.value("rail", std::string("wall"));
+    if (rail != "none") words += " 手すり H" + grouped(j.value("rail_height", 1100.0));
+    double u0 = 1e300, v0 = 1e300, u1 = -1e300, v1 = -1e300;
+    for (const double x : {x0, x1})
+      for (const double y : {y0, y1}) {
+        const gp_Pnt2d a = local(gp_Pnt(x, y, cutZ));
+        u0 = std::min(u0, a.X()), v0 = std::min(v0, a.Y()), u1 = std::max(u1, a.X()), v1 = std::max(v1, a.Y());
+      }
+    draw::View::BracingMark m{gp_Pnt2d((u0 + u1) / 2, (v0 + v1) / 2), words, 2.5};
+    m.beside = true;
+    m.lo = gp_Pnt2d(u0, v0);
+    m.hi = gp_Pnt2d(u1, v1);
+    marks.push_back(m);
+  }
+}
+
+}  // namespace sbr::doc

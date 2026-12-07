@@ -1470,6 +1470,19 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           form_->addRow(tr("開口部等の換気の面積"), openArea);
           form_->addRow(tr("真壁造の条件"), shinkabe);
           form_->addRow(tr("火を使用する室"), fireRoom);
+          // Lane hdraw (docs/439): in the whole house's ventilation table or not (a room that is not a 居室).
+          const QString whole0 = stored("whole_house");
+          auto* whole = combo("roomWholeHouse", whole0,
+                              {{tr("入れる"), QStringLiteral("include")}, {tr("入れない"), QStringLiteral("exclude")}});
+          whole->setItemText(0, tr("換気経路から（居室から排気までの経路の室は入れる）"));
+          whole->setToolTip(tr("居室でない室（廊下・トイレ・階段など）を、必要換気量の計算（全体）の換気対象に入れるか。"
+                               "施行令 第 20 条の 7 第 1 項第一号は、常時開放された開口部で居室と通気が確保される廊下などを居室に含めます。"
+                               "初めは換気経路の表から決めます。この室だけに入ります"));
+          connect(whole, qOverload<int>(&QComboBox::activated), this, [this, id, whole, whole0] {
+            const QString v = whole->currentData().toString();
+            if (v != whole0) emit roomWholeHouseEdited(id, v);
+          });
+          form_->addRow(tr("全体の換気の計算"), whole);
         }
         word(tr("床"), "floor", finish.floor, tr("例：フローリング t15"));
         // Lane sheetnotes: the boards under each finish and the 巾木・廻り縁 (the finish schedule's columns).

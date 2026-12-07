@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <optional>
 #include <set>
 
 #include <BRep_Tool.hxx>
@@ -173,7 +174,23 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
     for (const doc::FloorLevel& l : document.settings().levels)
       for (const auto& outline : doc::Modeler::enclosedOutlines(document, l.elevation))
         for (const gp_Pnt& p : outline) corners.emplace_back(p.X(), p.Y(), z);
+    // Lane hdraw (例題H の最後の比べ #5): the building's whole footprint (its roofs' eaves too, a porch, a balcony), to draw
+    // each distance's dimension line clear of it: measured at the corner nearest the boundary, the line was crossed by the
+    // eaves, its value stepped off its ends into the building and read as another distance.
+    std::vector<gp_Pnt> footprint;
+    for (const doc::Object& o : document.objects()) {
+      if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
+      const std::string kind = attributeOf(o, "kind");
+      if (kind != "wall" && kind != "roof" && kind != "balcony" && kind != "canopy" && kind != "porch" && kind != "baywindow") continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      double x0, y0, z0, x1, y1, z1;
+      b.Get(x0, y0, z0, x1, y1, z1);
+      for (const double x : {x0, x1})
+        for (const double y : {y0, y1}) footprint.emplace_back(x, y, z);
+    }
     int drawn = 0;
+    std::vector<std::pair<gp_Pnt, gp_Pnt>> distanceLines;  // the distances' lines drawn (plan), not to cross
     for (const auto& line : doc::measuredBoundaryLines(document)) {
       gp_Vec along(line[0], line[1]);
       along.SetZ(0);
@@ -183,17 +200,108 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       gp_Vec in(-along.Y(), along.X(), 0);
       const gp_Pnt mid((line[0].XYZ() + line[1].XYZ()) / 2);
       if (gp_Vec(mid, gp_Pnt(centre)).Dot(in) < 0) in.Reverse();
+      const auto tOf = [&](const gp_Pnt& p) { return gp_Vec(line[0], gp_Pnt(p.X(), p.Y(), line[0].Z())).Dot(along); };
       std::optional<std::pair<double, gp_Pnt>> best;
+      double tLow = 1e300, tHigh = -1e300;  // the building's walls along the line
       for (const gp_Pnt& p : corners) {
         const gp_Vec w(line[0], gp_Pnt(p.X(), p.Y(), line[0].Z()));
         const double t = w.Dot(along), s = w.Dot(in);
+        tLow = std::min(tLow, t);
+        tHigh = std::max(tHigh, t);
         if (t < 0 || t > length || s <= 1.0) continue;
         if (!best || s < best->first - 0.5) best = std::make_pair(s, p);
       }
       if (!best) continue;
+      // Of the corners as near (a side parallel to the line), the one at an end of the building, the line drawn beyond that
+      // end, past the eaves (3 mm on paper beyond the footprint), where it stays on the site; else at the corner as it was.
+      const double tMid = (tLow + tHigh) / 2;
+      for (const gp_Pnt& p : corners) {
+        const gp_Vec w(line[0], gp_Pnt(p.X(), p.Y(), line[0].Z()));
+        const double t = w.Dot(along), s = w.Dot(in);
+        if (t < 0 || t > length || std::abs(s - best->first) > 0.5) continue;
+        if (std::abs(t - tMid) > std::abs(tOf(best->second) - tMid) + 0.5) best = std::make_pair(s, p);
+      }
+      const double tCorner = tOf(best->second);
+      // Beyond the footprint on the corner's side, else on the other side, where that is still along the line (the site)
+      // and does not cross a distance drawn before (two at one corner crossed each other). Only the footprint's corners
+      // between the line and the wall count (a porch on the far side does not).
+      const gp_Pnt foot0 = best->second.Translated(-in * best->first);
+      const auto crosses = [&](const gp_Pnt& p, const gp_Pnt& q) {
+        const auto orient = [](const gp_Pnt& a, const gp_Pnt& b, const gp_Pnt& c) {
+          return (b.X() - a.X()) * (c.Y() - a.Y()) - (b.Y() - a.Y()) * (c.X() - a.X());
+        };
+        for (const auto& [r, t] : distanceLines)
+          if (orient(p, q, r) * orient(p, q, t) < 0 && orient(r, t, p) * orient(r, t, q) < 0) return true;
+        // Nor the dimensions drawn before it (the sides' lengths: a road's is inside the site), on the view.
+        const gp_Pnt2d pu = uv(p), qu = uv(q);
+        const auto orient2 = [](const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Pnt2d& c) {
+          return (b.X() - a.X()) * (c.Y() - a.Y()) - (b.Y() - a.Y()) * (c.X() - a.X());
+        };
+        for (const DimensionMark& d : view.dimensions) {
+          const gp_Pnt2d r(d.a.XY() + d.offset.XY()), t(d.b.XY() + d.offset.XY());
+          if (orient2(pu, qu, r) * orient2(pu, qu, t) < 0 && orient2(r, t, pu) * orient2(r, t, qu) < 0) return true;
+        }
+        return false;
+      };
+      double side = 0, shift = 0;
+      std::optional<std::pair<double, double>> firstOnSite;
+      for (const double trySide : {tCorner >= tMid ? 1.0 : -1.0, tCorner >= tMid ? -1.0 : 1.0}) {
+        double beyond = tCorner;
+        for (const gp_Pnt& p : footprint) {
+          const double sAt = gp_Vec(line[0], gp_Pnt(p.X(), p.Y(), line[0].Z())).Dot(in);
+          if (sAt < -1.0 || sAt > best->first + 1000.0) continue;  // what lies between the line and the wall (eaves, a porch)
+          beyond = trySide > 0 ? std::max(beyond, tOf(p)) : std::min(beyond, tOf(p));
+        }
+        const double tryShift = std::abs(beyond - tCorner) + 3.0 * sp;
+        const double tLine = tCorner + trySide * tryShift;
+        if (footprint.empty() || tLine <= 0 || tLine >= length) continue;
+        if (!firstOnSite) firstOnSite = std::make_pair(trySide, tryShift);
+        const gp_Vec by = along * (trySide * tryShift);
+        if (!crosses(foot0.Translated(by), best->second.Translated(by))) {
+          side = trySide, shift = tryShift;
+          break;
+        }
+      }
+      // Where both cross another line, at the corner as it was (its value finds its own place on the sheet).
+      (void)firstOnSite;
+      const bool onSite = side != 0;
+      const gp_Vec2d along2 = offset(best->second, along * (side * shift));
+      if (onSite) distanceLines.emplace_back(foot0.Translated(along * (side * shift)), best->second.Translated(along * (side * shift)));
       const gp_Pnt foot = best->second.Translated(-in * best->first);
-      view.dimensions.push_back({uv(foot), uv(gp_Pnt(best->second.X(), best->second.Y(), z)), gp_Vec2d(0, 0), grouped(best->first)});
+      view.dimensions.push_back({uv(foot), uv(gp_Pnt(best->second.X(), best->second.Y(), z)), onSite ? along2 : gp_Vec2d(0, 0),
+                                 grouped(best->first)});
       ++drawn;
+    }
+    // Lane hdraw (例題H の最後の比べ #12, 熊本の作成例 0-4): the building's outer sizes on its wall lines (壁芯), outside the
+    // site as 熊本 0-4 writes its 10,920 (inside, they ran through the distances' values and the zones' names): beyond the
+    // sides' lengths (6 mm out) on a side that is not a road's.
+    if (!corners.empty()) {
+      double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300, sx0 = 1e300, sy0 = 1e300, sx1 = -1e300, sy1 = -1e300;
+      for (const gp_Pnt& p : corners) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+      for (const gp_Pnt& p : v) sx0 = std::min(sx0, p.X()), sy0 = std::min(sy0, p.Y()), sx1 = std::max(sx1, p.X()), sy1 = std::max(sy1, p.Y());
+      // Whether the site's side at this edge of its box (x or y = at) is a road's.
+      const auto roadAt = [&](bool alongX, double at) {
+        for (const auto& r : roads)
+          if (r.road && std::abs((alongX ? r.edge[0].Y() : r.edge[0].X()) - at) < 1000.0 &&
+              std::abs((alongX ? r.edge[1].Y() : r.edge[1].X()) - at) < 1000.0)
+            return true;
+        return false;
+      };
+      if (x1 - x0 > 300.0 && y1 - y0 > 300.0) {
+        const double out = 13.0 * sp;
+        const bool below = !roadAt(true, sy0);
+        const double yLine = below ? sy0 - out : sy1 + out;
+        // Measured from the site's edge (the walls' lines carried to it): the extension lines across the site ran through
+        // its words.
+        const gp_Pnt a(x0, below ? sy0 : sy1, z), b(x1, below ? sy0 : sy1, z);
+        view.dimensions.push_back({uv(a), uv(b), offset(a, gp_Vec(0, yLine - a.Y(), 0)), grouped(x1 - x0)});
+        const bool right = !roadAt(false, sx1);
+        const double xLine = right ? sx1 + out : sx0 - out;
+        const gp_Pnt c(right ? sx1 : sx0, y0, z), d(right ? sx1 : sx0, y1, z);
+        view.dimensions.push_back({uv(c), uv(d), offset(c, gp_Vec(xLine - c.X(), 0, 0)), grouped(y1 - y0)});
+        all.Add(gp_Pnt(right ? xLine + 3.0 * sp : xLine - 3.0 * sp, below ? yLine - 3.0 * sp : yLine + 3.0 * sp, z));
+        notes.push_back("建物の外形：壁芯の寸法（敷地の外に）");
+      }
     }
     if (drawn > 0) notes.push_back("建物の位置：敷地境界線（2項道路は後退線）から壁芯までの最短の寸法");
     wallDistances = drawn > 0;

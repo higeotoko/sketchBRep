@@ -419,29 +419,63 @@ json withCombinedEntries(json table, const json& in) {
 }
 }  // namespace
 
+namespace {
+const json* semiInput(const json& report, const json& wall) {
+  // (A reference into the report itself: the element pointed to lives as long as the report.)
+  if (!report.is_object() || !wall.contains("id") || !report.contains("inputs") || !report.at("inputs").is_object()) return nullptr;
+  const json& inputs = report.at("inputs");
+  if (!inputs.contains("walls") || !inputs.at("walls").is_array()) return nullptr;
+  for (const auto& w : inputs.at("walls"))
+    if (w.is_object() && w.contains("id") && w.at("id") == wall.at("id") && w.contains("semi") && w.at("semi").is_object())
+      return &w.at("semi");
+  return nullptr;
+}
+}  // namespace
+
+std::string wallSymbolKey(const json& report, const json& wall) {
+  const std::string spec = wall.contains("spec") && wall.at("spec").is_string() ? wall.at("spec").get<std::string>() : std::string();
+  if (wall.value("kind", std::string()) != "semi") return spec;
+  // Lane hdraw (例題H の最後の比べ #1・#2): a 準耐力壁等 is not its 'spec' (the input asks for one, and a person may give the
+  // braced bay's): its kind is its boards / laths (告示1100号 別表第十) and the ratio they come to, as 熊本の作成例 0-10's
+  // a (0.46) and b (0.48).
+  std::string key = "semi:";
+  if (const json* s = semiInput(report, wall))
+    for (const auto& l : s->value("layers", json::array()))
+      key += l.value("material", std::string()) + "/" + l.value("table2_item", std::string()) + "/" +
+             std::to_string(l.value("faces", 1)) + "/" + (l.value("material", std::string()) == "board" && l.contains("base_ratio") ? l.at("base_ratio").dump() : std::string()) + ";";
+  char ratio[32] = "";
+  if (wall.contains("ratio") && wall.at("ratio").is_number()) std::snprintf(ratio, sizeof ratio, "%.2f", wall.at("ratio").get<double>());
+  return key + "@" + ratio + "/" + wall.value("semi_part", std::string());
+}
+
 std::map<std::string, std::string> wallSymbols(const std::string& report) {
   std::map<std::string, std::string> out;
   const json r = json::parse(report, nullptr, false);
   if (!r.is_object()) return out;
   const json entries = r.value("table_snapshot", json::object()).value("entries", json::object());
-  // docs/339: 耐力壁 first (by ratio), then the 準耐力壁等 (by their worked-out ratio).
+  // docs/339: 耐力壁 first (by ratio), then the 準耐力壁等 (by their worked-out ratio). Lane hdraw: the 耐力壁 in capitals
+  // (A, B ...), the 準耐力壁等 in small letters (a, b ...) by their kind (wallSymbolKey), as 熊本の作成例 0-10.
   std::vector<std::pair<std::pair<int, double>, std::string>> used;
   for (const auto& w : r.value("walls", json::array())) {
     if (!w.is_object() || !w.contains("spec") || !w.at("spec").is_string()) continue;
+    const std::string key = wallSymbolKey(r, w);
+    if (std::any_of(used.begin(), used.end(), [&](const auto& u) { return u.second == key; })) continue;
     const std::string spec = w.at("spec").get<std::string>();
-    if (std::any_of(used.begin(), used.end(), [&](const auto& u) { return u.second == spec; })) continue;
     const bool semi = w.value("kind", std::string()) == "semi";
     const double ratio = semi ? (w.contains("ratio") && w.at("ratio").is_number() ? w.at("ratio").get<double>() : 0.0)
                          : entries.contains(spec) && entries.at(spec).contains("ratio") && entries.at(spec).at("ratio").is_number()
                              ? entries.at(spec).at("ratio").get<double>()
                              : 0.0;
-    used.push_back({{semi ? 1 : 0, ratio}, spec});
+    used.push_back({{semi ? 1 : 0, ratio}, key});
   }
   std::sort(used.begin(), used.end());
-  for (std::size_t i = 0; i < used.size(); ++i) {
+  std::size_t capitals = 0, smalls = 0;
+  for (const auto& u : used) {
+    const bool semi = u.first.first == 1;
+    const std::size_t i = semi ? smalls++ : capitals++;
     std::string letter;
-    for (std::size_t n = i + 1; n > 0; n = (n - 1) / 26) letter.insert(letter.begin(), static_cast<char>('A' + (n - 1) % 26));
-    out[used[i].second] = letter;
+    for (std::size_t n = i + 1; n > 0; n = (n - 1) / 26) letter.insert(letter.begin(), static_cast<char>((semi ? 'a' : 'A') + (n - 1) % 26));
+    out[u.second] = letter;
   }
   return out;
 }

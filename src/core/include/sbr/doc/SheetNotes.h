@@ -71,4 +71,9 @@ draw::Table insulationSpecificationTable(const Document& document);
 draw::Table openingSpecificationTable(const Document& document);
 int energyRegion(const Document& document);
 
+// Lane hdraw (例題H の最後の比べ #7, 熊本の作成例 0-1): the 計画概要's rows for the 住宅用防災機器 (the detectors placed, by kind,
+// and the region's ordinance) and the 換気 (the ventilation equipment given and the whole house's 必要・設計換気量). Rows of 3
+// cells: 項目・内容・根拠・注.
+std::vector<std::vector<std::string>> outlineEquipmentRows(const Document& document);
+
 }  // namespace sbr::doc

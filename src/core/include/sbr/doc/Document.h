@@ -49,9 +49,14 @@ struct SectionPlane {
   std::array<double, 3> normal{0, 0, -1};
   bool active = true;
   bool visible = true;  // plane marker; independent of clipping
+  // Lane hdraw (例題H の最後の比べ #9, docs/lanes/hexample.md): a section of the drawing set (断面図), independent of `active`
+  // (the one the view is cut by). When any vertical plane has it, the set draws every such plane (規則 第1条の3 表一 断面図
+  // 「二面以上」); when none has it, as before: the active vertical one, else A-A and B-B through the building's middle.
+  bool drawing = false;
 
   bool operator==(const SectionPlane& o) const {
-    return name == o.name && origin == o.origin && normal == o.normal && active == o.active && visible == o.visible;
+    return name == o.name && origin == o.origin && normal == o.normal && active == o.active && visible == o.visible &&
+           drawing == o.drawing;
   }
 };
 

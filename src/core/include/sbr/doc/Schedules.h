@@ -114,6 +114,7 @@ struct RoomRow {
   // docs/lanes/vent2.md (VentilationBasis.h): 告示273号 route, its open area (m2, below 0: not given), 真壁造 condition;
   // 令第20条の3: kitchen / other / "" (from the name).
   std::string hchoRoute, hchoShinkabe, fireRoom;
+  std::string wholeHouse;  // lane hdraw (docs/439): include / exclude in 必要換気量の計算（全体）, "" from the ventilation paths
   double hchoOpenM2 = -1.0;
 };
 

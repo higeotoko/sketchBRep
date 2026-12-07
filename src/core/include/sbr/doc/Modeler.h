@@ -450,6 +450,11 @@ class Modeler {
   Status setInsulationLinePen(std::optional<std::pair<int, double>> pen);
   // A6-6 (docs/lanes/kanabakari.md): which 矩計図 the drawing set has (SectionDetails.h), kept with the project
   // (drawingStyle "detail_drawings"). One undo step.
+  // Lane hdraw: the words' heights by kind (DrawingStyle.h textHeightKinds, mm on paper, 1.8 to 7); a key given null (NaN)
+  // goes back to its default, `reset` all of them. One undo step.
+  Status setTextHeights(const std::map<std::string, double>& heights, bool reset = false);
+  // Lane hdraw: the leaders' slant (one of leaderAngles(); 0 puts the default back). One undo step.
+  Status setLeaderAngle(int degrees);
   Status setDetailDrawings(const DetailDrawings& drawings);
   Status setPermitConfirmation(int stage, bool confirmed, const std::string& by = {}, const std::string& note = {},
                                const std::string& on = {});
@@ -653,6 +658,9 @@ class Modeler {
   void setSectionVisible(bool visible);
   void updateSection(std::size_t index, const SectionPlane& plane);
   void activateSection(std::size_t index);
+  // Lane hdraw: whether the saved section `index` is one of the drawing set's sections (SectionPlane::drawing); its cut and
+  // the others' are left as they are. One undo step; false when there is no such section.
+  bool setSectionDrawing(std::size_t index, bool drawing);
   void removeSection(std::size_t index);
   void setSectionPlanesVisible(bool visible);
   void setSectionFillVisible(bool visible);
@@ -1022,6 +1030,9 @@ class Modeler {
     std::optional<std::string> method, pressure, capacity, capacityBasis;
     std::optional<std::string> hchoRoute, hchoShinkabe, fireRoom;
     std::optional<double> hchoOpenM2;
+    // Lane hdraw (docs/439): whether a room that is not a 居室 is in 必要換気量の計算（全体）: include / exclude, "" from the
+    // ventilation paths (a room on a 居室's way to its exhaust is in). This room only.
+    std::optional<std::string> wholeHouse;
     bool any() const { return method || pressure || capacity || capacityBasis; }
   };
   Status setRoomVentilation(const ObjectId& room, const std::string& joinedWith, double fanM3h,

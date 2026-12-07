@@ -279,15 +279,19 @@ TEST(WallQuantityForms, TablesFollowTheCalculation) {
   EXPECT_EQ(specs.rows[0][0], "耐力壁");
   EXPECT_EQ(specs.rows[0][1], "A");
   EXPECT_EQ(specs.rows[0][3], "2.00");
+  EXPECT_EQ(specs.rows[0][7], "2.00");  // lane hdraw: 有効壁倍率
   const auto existing = doc::scheduleTable(m.document(), 13);
   EXPECT_EQ(existing.title, "存在壁量の算定");
   ASSERT_EQ(existing.rows.size(), 2u);  // X and Y, one symbol each
-  EXPECT_EQ(existing.rows[0][0], "1階／X 方向");
-  EXPECT_EQ(existing.rows[0][1], "A");
-  EXPECT_EQ(existing.rows[0][3], "250.00");  // 2 m + 0.5 m
-  EXPECT_EQ(existing.rows[0][4], "500.00");
+  EXPECT_EQ(existing.rows[0][0], "1階");  // lane hdraw: 熊本の作成例 0-10 表3's columns
+  EXPECT_EQ(existing.rows[0][1], "X");
+  EXPECT_EQ(existing.rows[0][2], "A");
+  EXPECT_EQ(existing.rows[0][3], "2.00");
+  EXPECT_EQ(existing.rows[0][4], "250.00");  // 2 m + 0.5 m
   EXPECT_EQ(existing.rows[0][5], "500.00");
-  EXPECT_EQ(existing.rows[1][5], "1600.00");
+  EXPECT_EQ(existing.rows[0][6], "");
+  EXPECT_EQ(existing.rows[0][7], "500.00");
+  EXPECT_EQ(existing.rows[1][7], "1600.00");
   const auto quarters = doc::scheduleTable(m.document(), 9);
   ASSERT_GE(quarters.rows.size(), 4u);  // X and Y, two side parts each
   EXPECT_EQ(quarters.rows[0][0], "1階");
@@ -489,8 +493,10 @@ TEST(SemiBearingWalls, SpecListNamesThem) {
   EXPECT_EQ(specs.rows[0][0], "耐力壁");
   EXPECT_EQ(specs.rows[0][1], "A");
   EXPECT_EQ(specs.rows[1][0], "準耐力壁等");
-  EXPECT_EQ(specs.rows[1][1], "B");
-  EXPECT_EQ(specs.rows[1][3], "1.50");  // 0.6 x 2.5 x 2600 / 2600
+  EXPECT_EQ(specs.rows[1][1], "a");      // lane hdraw: 準耐力壁等 in small letters (熊本の作成例 0-10)
+  EXPECT_EQ(specs.rows[1][3], "2.5");    // 基準倍率
+  EXPECT_EQ(specs.rows[1][4], "0.6");    // 係数
+  EXPECT_EQ(specs.rows[1][7], "1.50");  // 0.6 x 2.5 x 2600 / 2600
 }
 // docs/393 (A1-8): the boards of a 準耐力壁等 are 別表第二 (四), (五) or (十二) only (告示1100号 別表第十(一)); (十二)
 // せっこうボード is 0.9; a board without its item is not evaluated; under 90 cm wide is said (the technical advice's

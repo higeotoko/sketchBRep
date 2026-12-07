@@ -1378,6 +1378,23 @@ void MainWindow::buildUi() {
               refreshPanels();
             });
           });
+  // Lane hdraw (docs/439): a room in the whole house's ventilation table or not.
+  connect(panel_, &PropertiesPanel::roomWholeHouseEdited, this, [this](const doc::ObjectId& id, const QString& value) {
+    QTimer::singleShot(0, this, [this, id, value] {
+      std::string partner;
+      if (const doc::Object* o = modeler_.document().find(id)) {
+        const auto it = o->attributes.find("room_daylight");
+        const auto j = it == o->attributes.end() ? nlohmann::json() : nlohmann::json::parse(it->second, nullptr, false);
+        if (j.is_object()) partner = j.value("joined_with", std::string());
+      }
+      doc::Modeler::VentilationBasis given;
+      given.wholeHouse = value.toStdString();
+      const Status s = modeler_.setRoomVentilation(id, partner, std::numeric_limits<double>::quiet_NaN(), std::nullopt, given);
+      if (!s) reportError(tr("全体の換気の計算に入れるかを変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+      else setStatus(tr("全体の換気の計算に入れるかを決めました（この室だけ。Ctrl+Z で戻せます）"));
+      refreshPanels();
+    });
+  });
   connect(panel_, &PropertiesPanel::detailDrawingEdited, this, [this](const doc::ObjectId& id, bool on) {
     QTimer::singleShot(0, this, [this, id, on] { setDetailDrawingOf(id, on); });  // A6-6 (docs/lanes/kanabakari.md)
   });
@@ -1912,6 +1929,19 @@ void MainWindow::buildMenus() {
         auto p = modeler_.document().settings().sections.at(i);
         if (on) modeler_.activateSection(i);
         else { p.active = false; modeler_.updateSection(i, p); }
+        updateTitle();
+      });
+      // Lane hdraw: one of the drawing set's sections (断面図), apart from the cut.
+      auto* drawing = menu->addAction(tr("図面一式の断面図に出す"));
+      drawing->setObjectName(QStringLiteral("sectionDrawing_%1").arg(i));
+      drawing->setCheckable(true);
+      drawing->setChecked(plane.drawing);
+      drawing->setToolTip(tr("印を付けた縦の断面を全部、図面一式の断面図（A-A、B-B…）にします。印が無い時は今カットしている断面、"
+                             "それも無い時は建物の中ほどの A-A・B-B です"));
+      connect(drawing, &QAction::toggled, this, [this, i, revision](bool on) {
+        if (modeler_.history().revision() != revision) return;
+        modeler_.setSectionDrawing(i, on);
+        setStatus(on ? tr("この断面を図面一式の断面図に出します（Ctrl+Z で戻せます）") : tr("この断面を図面一式の断面図から外しました（Ctrl+Z で戻せます）"));
         updateTitle();
       });
       auto* visible = menu->addAction(tr("断面平面を表示"));

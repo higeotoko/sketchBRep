@@ -294,7 +294,8 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
       dim(P(-ew / 2, bottom), P(ew / 2, bottom), gp_Vec2d(0, -250));
       dim(P(-ew / 2, base - slab), P(-ew / 2, bottom), gp_Vec2d(-350, 0));
     }
-    note(P(inside / 2 + sw / 4, base - slab / 2), "耐圧盤（鉄筋コンクリート造）", 1);
+    // Lane hdraw (例題H の最後の比べ #14): placed clear of the slab's bars (a leader to the slab), not across them.
+    view.bracingMarks.push_back({P(inside / 2 + sw / 4, base - slab / 2), "耐圧盤（鉄筋コンクリート造）", 2.5});
   } else {
     const double fw = in.value("footing_width", 450.0), ft = in.value("footing_thickness", 150.0);
     concrete({P(-sw / 2, top), P(sw / 2, top), P(sw / 2, base), P(fw / 2, base), P(fw / 2, base - ft), P(-fw / 2, base - ft),

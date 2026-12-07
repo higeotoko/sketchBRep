@@ -491,6 +491,17 @@ void must(const Status& s) {
   if (!s) throw ApiError(s.message());
 }
 
+// Lane hdraw: what set_text_heights and text_heights return.
+json textHeightsJson(const doc::Document& document) {
+  const doc::TextHeights now = doc::textHeights(document);
+  const auto style = json::parse(document.settings().drawingStyle, nullptr, false);
+  const json chosen = style.is_object() && style.contains("text_heights") ? style.at("text_heights") : json::object();
+  json out = json::array();
+  for (const auto& [key, label] : doc::textHeightKinds())
+    out.push_back({{"kind", key}, {"label", label}, {"height", doc::textHeightOf(now, key)}, {"given", chosen.contains(key)}});
+  return json{{"heights", out}, {"leader_angle", doc::leaderAngle(document)}, {"leader_angles", doc::leaderAngles()}};
+}
+
 // A6-6 (docs/lanes/kanabakari.md): what detail_drawings and set_detail_drawings return.
 json detailDrawingsReport(const doc::Document& document) {
   const doc::DetailDrawings d = doc::detailDrawingsOf(document);
@@ -2584,10 +2595,14 @@ const std::vector<CommandDef>& commands() {
       // ---- view state (kept in the file, not in undo)
       {"set_section",
        "Show the model cut by a section plane through 'origin'; the side 'normal' points to is removed "
-       "(e.g. origin [0,0,1200], normal [0,0,1] = floor plan at 1.2 m). Omit both to remove the section.",
+       "(e.g. origin [0,0,1200], normal [0,0,1] = floor plan at 1.2 m). Omit both to remove the section. Lane hdraw: "
+       "'name' (optional) and 'drawing' true: the plane is also one of the drawing set's sections (断面図), kept when "
+       "another section is set later (the set draws every plane so marked; none marked: the active vertical one, else "
+       "A-A and B-B through the middle). set_section_drawing marks or unmarks a saved one.",
        SCHEMA({"type": "object", "properties": {
          "origin": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
-         "normal": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}}}),
+         "normal": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+         "name": {"type": "string"}, "drawing": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {
          if (!a.contains("origin")) {
            m.setSection(std::nullopt);
@@ -2598,8 +2613,29 @@ const std::vector<CommandDef>& commands() {
          const gp_Dir n = direction(a, "normal", gp::DZ());
          plane.origin = {o.X(), o.Y(), o.Z()};
          plane.normal = {n.X(), n.Y(), n.Z()};
+         if (a.contains("name")) plane.name = text(a, "name");
+         plane.drawing = a.value("drawing", false);  // lane hdraw
          m.setSection(plane);
-         return json{{"section", {{"origin", toJson(o)}, {"normal", toJson(n.XYZ())}}}};
+         return json{{"section", {{"origin", toJson(o)}, {"normal", toJson(n.XYZ())}, {"drawing", plane.drawing}}}};
+       }},
+      {"set_section_drawing",  // lane hdraw
+       "Lane hdraw: mark a saved section plane ('index' from 0 as get_section lists them, or its 'name') as one of the "
+       "drawing set's sections (断面図) or not ('drawing' true / false). Its cut (active) and the other planes stay. "
+       "When any vertical plane is marked, the set draws every marked one, labelled A-A, B-B ... in their order "
+       "(規則 第1条の3 表一: 断面図 二面以上); none marked: the active vertical one, else A-A and B-B through the "
+       "building's middle. One undo step.",
+       SCHEMA({"type": "object", "properties": {"index": {"type": "integer", "minimum": 0}, "name": {"type": "string"},
+               "drawing": {"type": "boolean"}}, "required": ["drawing"]}),
+       [](doc::Modeler& m, const json& a) {
+         const auto& planes = m.document().settings().sections;
+         std::size_t index = planes.size();
+         if (a.contains("index")) index = a.at("index").get<std::size_t>();
+         else if (a.contains("name"))
+           for (std::size_t i = 0; i < planes.size(); ++i)
+             if (planes[i].name == text(a, "name")) index = i;
+         if (index >= planes.size()) throw ApiError("その断面はありません（get_section の sections の番号か名前）");
+         m.setSectionDrawing(index, a.at("drawing").get<bool>());
+         return json{{"index", index}, {"name", planes[index].name}, {"drawing", planes[index].drawing}};
        }},
       {"get_section",  // docs/lanes/mcp-thick.md
        "Read only (docs/lanes/mcp-thick.md): the section set_section shows: 'section' {origin, normal, name} (null: none "
@@ -2609,7 +2645,7 @@ const std::vector<CommandDef>& commands() {
          const auto& s = m.document().settings();
          json active = nullptr, all = json::array();
          for (const doc::SectionPlane& p : s.sections) {
-           json j = {{"name", p.name}, {"origin", p.origin}, {"normal", p.normal}, {"active", p.active}};
+           json j = {{"name", p.name}, {"origin", p.origin}, {"normal", p.normal}, {"active", p.active}, {"drawing", p.drawing}};
            if (p.active && s.sectionDisplay.cuts && active.is_null())
              active = {{"origin", p.origin}, {"normal", p.normal}, {"name", p.name}};
            all.push_back(std::move(j));
@@ -4184,13 +4220,16 @@ const std::vector<CommandDef>& commands() {
        "使用時に開放 (住宅等の居室では家具等の売場だけ); n2_4: 第2四 真壁造; \"\" none), 'open_area_m2' the 換気上有効な面積 "
        "of n2_2 / n2_3 in m2 (below 0 takes it away), 'shinkabe' the 真壁造 condition of n2_4 (no_boards: 天井・床に板状の"
        "材料なし; wood_frames: 外壁の建具に木製枠), 'fire_room' for 令 20 条の 3 第 1 項第二号・第三号 (kitchen 調理室 / other "
-       "調理室以外 / \"\" from the room's name).",
+       "調理室以外 / \"\" from the room's name). Lane hdraw (docs/439): 'whole_house' whether a room that is not a 居室 is in "
+       "必要換気量の計算（全体） (include / exclude; \"\" from the ventilation paths: on a 居室's way to its exhaust, it is in), "
+       "this room only.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "joined_with": {"type": "string"},
                "fan_m3h": {"type": "number"}, "fan_unit": {"type": "string"},
                "method": {"enum": ["type1", "type2", "type3", ""]}, "air_pressure": {"enum": ["positive", "airtight", "f3star", ""]},
                "capacity": {"enum": ["calculated", "obvious", ""]}, "capacity_basis": {"type": "string"},
                "hcho_route": {"enum": ["n1", "n2_1", "n2_2", "n2_3", "n2_4", ""]}, "open_area_m2": {"type": "number"},
-               "shinkabe": {"enum": ["no_boards", "wood_frames", ""]}, "fire_room": {"enum": ["kitchen", "other", ""]}},
+               "shinkabe": {"enum": ["no_boards", "wood_frames", ""]}, "fire_room": {"enum": ["kitchen", "other", ""]},
+               "whole_house": {"enum": ["include", "exclude", ""]}},
                "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          std::string joined;
@@ -4208,6 +4247,7 @@ const std::vector<CommandDef>& commands() {
          basis.hchoRoute = given("hcho_route");
          basis.hchoShinkabe = given("shinkabe");
          basis.fireRoom = given("fire_room");
+         basis.wholeHouse = given("whole_house");  // lane hdraw (docs/439)
          if (a.contains("open_area_m2")) basis.hchoOpenM2 = numberOr(a, "open_area_m2", -1.0);
          must(m.setRoomVentilation(text(a, "id"), joined, numberOr(a, "fan_m3h", std::numeric_limits<double>::quiet_NaN()),
                                    given("fan_unit"), basis));
@@ -4839,7 +4879,7 @@ const std::vector<CommandDef>& commands() {
                {"fan_unit", room.fanUnit}, {"method", room.ventMethod}, {"air_pressure", room.ventPressure},
                {"capacity", room.ventCapacity}, {"capacity_basis", room.ventCapacityBasis},
                {"hcho_route", room.hchoRoute}, {"open_area_m2", room.hchoOpenM2 >= 0 ? json(room.hchoOpenM2) : json(nullptr)},
-               {"shinkabe", room.hchoShinkabe}, {"fire_room", room.fireRoom},
+               {"shinkabe", room.hchoShinkabe}, {"fire_room", room.fireRoom}, {"whole_house", room.wholeHouse},
                {"kitchen", doc::isKitchenRoom(room)}});
          }
          for (std::size_t index : data.unmatched) unmatched.push_back(openingJson(data.openings[index]));
@@ -7606,6 +7646,33 @@ const std::vector<CommandDef>& commands() {
          const doc::LinePen now = doc::insulationLinePen(m.document());
          return json{{"line", "insulation"}, {"color", doc::rgbText(now.rgb)}, {"width", now.width}};
        }},
+      {"set_text_heights",  // lane hdraw (docs/406 その 12 の 2)
+       "Lane hdraw: the words' heights on the drawings by kind, mm on paper (1.8 to 7.0), kept with the project's drawing "
+       "style (one undo step; the screen: 図面のペン). 'heights' {room: 室名 (3.0), level: レベルの名前 (2.5), level_value: "
+       "its height after it (2.0), dimension: 寸法の値 and a room's area / ceiling height (2.5), note: 図の上の注 (2.2)}; a "
+       "kind given null goes back to its default; 'default' true puts all back. 'leader_angle': the slant of the leaders' "
+       "bent lines (引出線の折れ線の角度, degrees from the horizontal: 15, 30, 45 (default), 60 or 75; 0 the default). With "
+       "none: what they are now. Returns every kind with its label, height and whether it was given, and the angle.",
+       SCHEMA({"type": "object", "properties": {"heights": {"type": "object"}, "default": {"type": "boolean"},
+               "leader_angle": {"type": "integer"}}}),
+       [](doc::Modeler& m, const json& a) {
+         std::map<std::string, double> given;
+         if (a.contains("heights")) {
+           if (!a.at("heights").is_object()) throw ApiError("'heights': {kind: mm}");
+           for (const auto& [key, value] : a.at("heights").items()) {
+             if (!value.is_null() && !value.is_number()) throw ApiError("'heights'." + key + ": mm or null");
+             given[key] = value.is_null() ? std::nan("") : value.get<double>();
+           }
+         }
+         if (!given.empty() || a.value("default", false)) must(m.setTextHeights(given, a.value("default", false)));
+         if (a.contains("leader_angle")) must(m.setLeaderAngle(a.at("leader_angle").get<int>()));
+         return textHeightsJson(m.document());
+       }},
+      {"text_heights",  // lane hdraw
+       "Read only (lane hdraw): the words' heights on the drawings by kind (set_text_heights): kind, label, height (mm on "
+       "paper), given (the person's, else the default).",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return textHeightsJson(m.document()); }},
       {"set_detail_drawings",  // A6-6 (docs/lanes/kanabakari.md)
        "Which 矩計図 (the wall section from the foundation to the eaves, 1:30 or 1:50, after the elevations) the drawing set "
        "has, kept with the project (one undo step). 'kanabakari' false: none; true (default): drawn. 'kanabakari_walls': "
@@ -7864,6 +7931,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       name == "overhang_checks" ||  // docs/lanes/energy2.md
       name == "detail_drawings" ||  // docs/lanes/kanabakari.md
       name == "work_grid" ||  // docs/lanes/ux4.md
+      name == "text_heights" ||  // lane hdraw
       name == "intake_sheets" ||  // A5-3 (docs/lanes/intake.md)
       name == "fire_compartment_review" || name == "fire_spread_review" || name == "site_height_conditions" || name == "yokohama_height_district_at" || name == "compare_yokohama_height_district" ||
       name == "height_district_at" || name == "compare_height_district" ||  // docs/lanes/smallfix3.md
@@ -7931,7 +7999,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_attribute", "get_object"}, {"set_follow", "get_object"}, {"align", "get_object"},
       {"assign_levels", "get_object"}, {"attach_to_levels", "get_object"}, {"place_on_grid", "get_object"},
       {"pin_to_grid", "get_object"}, {"unpin_from_grid", "get_object"}, {"copy_storey", "list_objects"},
-      {"create_grid", "get_object"}, {"set_grid", "get_object"}, {"set_section", "get_section"},
+      {"create_grid", "get_object"}, {"set_grid", "get_object"}, {"set_section", "get_section"}, {"set_section_drawing", "get_section"},
       {"go_to_scene", "list_scenes"}, {"undo", "get_changes"}, {"redo", "get_changes"},
       // materials
       {"paint", "get_object"}, {"create_material", "list_materials"}, {"update_material", "list_materials"},
@@ -7996,7 +8064,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_site_ordinance", "site_ordinance"},  // docs/lanes/region2.md
       {"set_opening_sash", "opening_sashes"},  // docs/lanes/sash.md
       // drawings
-      {"set_drawing_pen", "set_drawing_pen"}, {"set_detail_drawings", "detail_drawings"},
+      {"set_drawing_pen", "set_drawing_pen"}, {"set_text_heights", "text_heights"}, {"set_detail_drawings", "detail_drawings"},
       {"set_label_position", "drawing_labels"},
   };
   return table;
