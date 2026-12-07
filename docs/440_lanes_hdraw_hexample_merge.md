@@ -49,7 +49,7 @@
 
 ## Linux CI
 
-- （push 後に書く）
+- run 47844691873（1dec838、docs/440 のあとの最後の push）：success。
 
 ## 例題H の作り直し（99062fb）
 
