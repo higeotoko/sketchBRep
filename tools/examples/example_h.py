@@ -1,7 +1,7 @@
 """例題H（docs/lanes/exampleh.md）：熊本県「確認申請図書の作成例」の建物（熊本 太郎 邸、木造2階建・在来、新2号）を
 横浜市の敷地に置いた例題の台本を、MCP のコマンドの列（JSON）として書き出す。
 
-    python tools/examples/example_h.py [--save-to <保存先 .sbr>] [--out calls.json] [--keep-going] [--with-later]
+    python tools/examples/example_h.py [--save-to <保存先 .sbr>] [--out calls.json] [--keep-going] [--without-later]
 
 書き出した JSON は tools/handson/mcpcall.py で流す（example_g.py と同じ）：
 
@@ -17,8 +17,9 @@
 
 **後で足す所（LATER）**：断面の位置（docs/437 の決め「熊本に合わせる」）。今のアプリは図面一式に「有効な断面」を 1 つしか
 出せない（set_section が他の断面を外す）。2 つ決めると断面図が 1 枚になり、規則 第1条の3 表一の「二面以上」を割るので、
-台本には入れていない。キッチンの全般換気（室ごとの換気対象の入力）も同じ。アプリ（レーン hdraw）の
-set_section {drawing} と set_room_ventilation {whole_house} が main に入ったら、--with-later で入れる。
+台本には入れていなかった。キッチンの全般換気（室ごとの換気対象の入力）も同じ。アプリ（レーン hdraw）の
+set_section {drawing} と set_room_ventilation {whole_house} が main に入った（docs/440）ので、今は台本に入れる
+（入れない時は --without-later）。
 """
 from __future__ import annotations
 
@@ -726,10 +727,11 @@ def main():
     ap.add_argument("--save-to", default="{example_h}")
     ap.add_argument("--out", default=str(Path(__file__).with_name("example_h_calls.json")))
     ap.add_argument("--keep-going", action="store_true", help="失敗しても次へ進む（作り直しの調べ用）")
-    ap.add_argument("--with-later", action="store_true", help="後で足す所（断面 2 面・キッチンの全般換気）を保存の前に入れる")
+    ap.add_argument("--without-later", action="store_true",
+                    help="断面 2 面・キッチンの全般換気（hdraw の後に入った 3 手）を入れない（前の台本と比べる時だけ）")
     a = ap.parse_args()
     body = build(a.save_to)
-    if a.with_later:
+    if not a.without_later:
         body[-1:-1] = LATER
     calls = body + checks() + [call("ui_trigger", {"action": "ファイル/終了"}, stop=False)]
     if a.keep_going:

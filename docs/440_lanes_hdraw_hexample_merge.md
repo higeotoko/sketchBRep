@@ -50,3 +50,9 @@
 ## Linux CI
 
 - （push 後に書く）
+
+## 例題H の作り直し（99062fb）
+
+- 台本 `tools/examples/example_h.py` は、後で足す 3 手（断面 A-A・B-B を `drawing: true`、キッチンの `whole_house: "include"`）を今は既定で入れる（入れない時は `--without-later`）。example_h_calls.json は 249 手。
+- 99062fb の配布の写しで流した：失敗は「作業の復旧」の窓が無い 1 件だけ（いつもの物）。紙 115 枚（A-A・B-B 断面図の 2 枚）。図面の点検 12 件（字と線の重なり：配置図「4,000」、平面・断熱範囲図の室名・面積 9 件、A-A の CH 1 件、人通口 W600）。
+- 配布ファイル `例題H_熊本の作成例を横浜の敷地に.sbr` を置き換えた。前の物は `…_hdraw前.sbr`。

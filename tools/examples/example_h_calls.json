@@ -7877,6 +7877,47 @@
   "stop_on_error": false
  },
  {
+  "tool": "set_section",
+  "args": {
+   "origin": [
+    0,
+    6600,
+    0
+   ],
+   "normal": [
+    0,
+    -1,
+    0
+   ],
+   "name": "A-A",
+   "drawing": true
+  }
+ },
+ {
+  "tool": "set_section",
+  "args": {
+   "origin": [
+    4095,
+    0,
+    0
+   ],
+   "normal": [
+    1,
+    0,
+    0
+   ],
+   "name": "B-B",
+   "drawing": true
+  }
+ },
+ {
+  "tool": "set_room_ventilation",
+  "args": {
+   "id": "$rK.id",
+   "whole_house": "include"
+  }
+ },
+ {
   "tool": "save",
   "args": {
    "path": "{example_h}"
