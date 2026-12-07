@@ -1621,6 +1621,9 @@ void MainWindow::buildMenus() {
   // docs/lanes/region2.md: the region's rules on the site (路地状・がけ・角敷地・高度地区の緩和).
   site->addAction(tr("敷地の条例の条件..."), this, [this] { showSiteOrdinanceDialog(); })
       ->setObjectName(QStringLiteral("siteOrdinanceAction"));
+  // Lane district: 地区計画（条例の値・出典）と建築協定（状況）.
+  site->addAction(tr("地区計画・建築協定..."), this, [this] { showDistrictPlanDialog(); })
+      ->setObjectName(QStringLiteral("districtPlanAction"));
   // docs/214: the project's items that are not in the model, for the project outline.
   site->addAction(tr("確認申請のWord様式..."), this, [this] {
     showPermitForms(modeler_.document(), this, [this] { showProjectOutlineDialog(); });
@@ -3379,6 +3382,7 @@ void MainWindow::buildAiBridge() {
         {"site_height_conditions", [this] { showSiteHeightConditionsDialog(); }},
         {"sash", [this, a] { showSashDialog(a.value("host", std::string()), a.value("index", 1)); }},  // docs/lanes/sash.md
         {"site_ordinance", [this, a] { showSiteOrdinanceDialog(QString::fromStdString(a.value("part", std::string()))); }},
+        {"district_plan", [this, a] { showDistrictPlanDialog(QString::fromStdString(a.value("part", std::string()))); }},  // lane district
         {"road_zones", [this] { showRoadZonesDialog(); }},          // docs/lanes/height2.md
         {"shadow_conditions", [this] { showShadowConditionsDialog(); }},  // docs/lanes/height2.md
         {"site_ground", [this] { showSiteGroundDialog(); }},
@@ -8879,6 +8883,7 @@ void MainWindow::showPermitWorkflow() {
         break;
       case Action::Basement: showBasementDialog(); refreshPanels(); break;  // A4-4
       case Action::SiteOrdinance: showSiteOrdinanceDialog(target); refreshPanels(); break;  // docs/lanes/region2.md
+      case Action::DistrictPlan: showDistrictPlanDialog(target); refreshPanels(); break;  // lane district
       // docs/lanes/smallfix4.md: stage 8's foundation plan whose sills changed: the same inputs, previewed; or its dialog.
       case Action::RegenerateFoundation:
         if (!previewFoundation("{}", target.toStdString())) reportError(lastError_);

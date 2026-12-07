@@ -14,6 +14,7 @@
 #include "sbr/doc/Region.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
+#include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
 #include "sbr/doc/BalconyArea.h"  // docs/lanes/smallfix6.md
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
@@ -3603,8 +3604,10 @@ HeightPatches statutoryHeightPatches(const Document& document,
 
 HeightPatches heightDistrictPatches(const Document& document,
                                    const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
-                                   double groundZMm, bool singleNorthRoadConfirmed) {
-  const auto rule = siteHeightDistrictRule(document);  // docs/lanes/region2.md: with the relief
+                                   double groundZMm, bool singleNorthRoadConfirmed,
+                                   const HeightDistrictRule* given = nullptr) {
+  // Lane district: a rule given by the caller (地区計画の高さの最高限度), else the site's height district.
+  const auto rule = given ? std::optional<HeightDistrictRule>(*given) : siteHeightDistrictRule(document);  // docs/lanes/region2.md: with the relief
   if (!rule) return HeightPatches::failure(heightDistrictsKnown() + "のいずれかを登録してください");
   const double capZ = groundZMm + heightDistrictCapMm(*rule);
   if (!std::isfinite(capZ)) return HeightPatches::failure("地盤面の高さを確認してください");
@@ -3850,6 +3853,13 @@ Result<std::vector<NorthHeightPartRow>> compareHeightDistrict(
     const std::vector<ObjectId>& ids, double groundZMm, bool singleNorthRoadConfirmed) {
   return compareHeightPatches(document, ids,
       heightDistrictPatches(document, confirmedNeighbors, groundZMm, singleNorthRoadConfirmed));
+}
+
+Result<std::vector<NorthHeightPartRow>> compareHeightDistrictRule(
+    const Document& document, const HeightDistrictRule& rule, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
+    const std::vector<ObjectId>& ids, double groundZMm, bool singleNorthRoadConfirmed) {  // lane district
+  return compareHeightPatches(document, ids,
+      heightDistrictPatches(document, confirmedNeighbors, groundZMm, singleNorthRoadConfirmed, &rule));
 }
 
 namespace {
@@ -4806,6 +4816,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
     out.push_back(roadZonesPermitCheck(document, study, studyComparison ? &*studyComparison : nullptr));
   out.push_back(shadowRegulationPermitCheck(document));  // docs/lanes/height2.md (法56条の2)
   out.push_back(wallSetbackPermitCheck(document));  // lane sitedraw (法54条)
+  for (PermitCheck& c : districtElevationChecks(document)) out.push_back(std::move(c));  // lane district
   for (PermitCheck& c : porchElevationChecks(document)) out.push_back(std::move(c));  // docs/lanes/porch.md
   for (PermitCheck& c : bayWindowElevationChecks(document)) out.push_back(std::move(c));  // docs/lanes/baywindow.md
   out.push_back({"まだ確かめていない事", "未評価",
@@ -5189,6 +5200,7 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
       out.push_back({item, "敷地境界待ち", "敷地境界を登録すると入力できます。", {}});
     for (PermitCheck& c : porchSiteChecks(document)) out.push_back(std::move(c));  // docs/lanes/porch.md (no site needed)
     for (PermitCheck& c : siteOrdinanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/region2.md
+    for (PermitCheck& c : districtSiteChecks(document)) out.push_back(std::move(c));  // lane district
     out.push_back(regionCheck(document));          // docs/390: just before the outline row
     out.push_back(projectOutlineCheck(document));  // the last row, as below (the panel reads it)
     return out;
@@ -5249,6 +5261,7 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
   for (PermitCheck& c : siteFenceChecks(document)) out.push_back(std::move(c));  // docs/lanes/fence.md
   for (PermitCheck& c : porchSiteChecks(document)) out.push_back(std::move(c));  // docs/lanes/porch.md
   for (PermitCheck& c : siteOrdinanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/region2.md
+  for (PermitCheck& c : districtSiteChecks(document)) out.push_back(std::move(c));  // lane district
   out.push_back(regionCheck(document));  // docs/390
   out.push_back(projectOutlineCheck(document));
   return out;

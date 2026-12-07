@@ -50,6 +50,7 @@ add_library(sbr_core STATIC
   src/EarthFloor.cpp  # docs/lanes/doma.md
   src/Porch.cpp  # docs/lanes/porch.md
   src/Zoning.cpp  # docs/lanes/sitedraw.md
+  src/DistrictPlan.cpp  # lane district
   src/SitePlanMarks.cpp  # docs/lanes/sitedraw.md
   src/SheetScales.cpp  # lane hfinish (docs/406 その 11 の 1)
   src/SheetParts.cpp  # lane hfinish: the cover, the member marks' table

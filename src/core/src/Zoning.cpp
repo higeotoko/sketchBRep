@@ -16,6 +16,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Porch.h"
 #include "sbr/doc/ShadowRegulation.h"
+#include "sbr/doc/SiteFence.h"
 
 namespace sbr::doc {
 namespace {
@@ -112,6 +113,7 @@ std::vector<Segment2> planSegments(const TopoDS_Shape& shape) {
 struct Boundary {
   std::vector<Segment2> lines;  // the lines measured from (a 2項 road's setback line in place of its edge)
   std::vector<double> inset;    // per line: how far it was moved in from the outline's edge (mm)
+  std::vector<bool> road;       // per line: a road's edge (lane district: 地区計画 sets the road side apart)
   std::vector<gp_Pnt> vertices;
   double z = 0.0;
   bool ccw = true;
@@ -138,10 +140,12 @@ std::optional<Boundary> boundaryOf(const Document& document) {
     const gp_Pnt& p = b.vertices[i];
     const gp_Pnt& q = b.vertices[(i + 1) % n];
     double inset = 0;
+    bool road = false;
     // docs/304: a 法42条2項 road under 4 m: the boundary is the setback line, 2 m from the road's centre line.
     for (const auto& r : roads) {
       const auto same = [](const gp_Pnt& u, const gp_Pnt& v) { return std::hypot(u.X() - v.X(), u.Y() - v.Y()) < 1.0; };
       if (!r.road || !((same(p, r.edge[0]) && same(q, r.edge[1])) || (same(p, r.edge[1]) && same(q, r.edge[0])))) continue;
+      road = true;
       if (r.road->widthMm > 0 && r.road->widthMm < 4000.0 && r.road->kind.find("2項") != std::string::npos)
         inset = 2000.0 - r.road->widthMm / 2;
     }
@@ -153,22 +157,24 @@ std::optional<Boundary> boundaryOf(const Document& document) {
     const double ix = b.ccw ? -dy : dy, iy = b.ccw ? dx : -dx;
     b.lines.push_back({p.X() + ix * inset, p.Y() + iy * inset, q.X() + ix * inset, q.Y() + iy * inset});
     b.inset.push_back(inset);
+    b.road.push_back(road);
   }
   return b;
 }
 
-// The outline's lines moved in by `by` (plus each line's own inset), corners mitred: a closed line.
-std::vector<gp_Pnt> insetOutline(const Boundary& b, double by) {
+// The outline's lines moved in, each by its own amount (plus each line's own inset), corners mitred: a closed line.
+std::vector<gp_Pnt> insetOutline(const Boundary& b, const std::vector<double>& by) {
   std::vector<gp_Pnt> out;
   const std::size_t n = b.lines.size();
-  if (n < 3) return out;
+  if (n < 3 || by.size() != n) return out;
   std::vector<Segment2> moved;
-  for (const Segment2& s : b.lines) {
+  for (std::size_t i = 0; i < n; ++i) {
+    const Segment2& s = b.lines[i];
     double dx = s.bx - s.ax, dy = s.by - s.ay;
     const double len = std::hypot(dx, dy);
     dx /= len, dy /= len;
     const double ix = b.ccw ? -dy : dy, iy = b.ccw ? dx : -dx;
-    moved.push_back({s.ax + ix * by, s.ay + iy * by, s.bx + ix * by, s.by + iy * by});
+    moved.push_back({s.ax + ix * by[i], s.ay + iy * by[i], s.bx + ix * by[i], s.by + iy * by[i]});
   }
   for (std::size_t i = 0; i < n; ++i) {
     const Segment2& a = moved[(i + n - 1) % n];
@@ -209,61 +215,52 @@ bool lowRiseResidentialZone(const std::string& zone) {
   return zone == "low_1" || zone == "low_2" || zone == "rural_residential";
 }
 
-WallSetbackResult wallSetbackCheck(const Document& document) {
+WallSetbackResult measureWallPosition(const Document& document, double roadLimitMm, double neighborLimitMm,
+                                      bool highFences) {
   WallSetbackResult r;
-  const auto conditions = siteHeightConditions(document);
-  r.zoneName = conditions.zone.empty() ? std::string() : zoneNameOf(conditions.zone);
-  const auto outline = projectOutline(document);
-  const double limit = setbackLimitOf(outline);
-  if (conditions.zone.empty()) {
-    r.state = "未評価";
-    r.summary = "用途地域が未入力で、法54条（第一種・第二種低層住居専用地域、田園住居地域）が掛かるか分かりません";
-    r.lines.push_back("入力：高さ制限の条件の「用途地域」（set_site_height_conditions）。");
-    return r;
-  }
-  if (!lowRiseResidentialZone(conditions.zone)) {
-    r.state = "対象外";
-    r.summary = r.zoneName + "なので、法54条（外壁の後退距離）は掛かりません";
-    return r;
-  }
-  if (limit < 0) {
-    r.state = "未入力";
-    r.summary = r.zoneName + "：都市計画の外壁の後退距離の限度（1.0 m・1.5 m、又は定めなし）が未入力です";
-    r.lines.push_back("入力：計画概要の項目「外壁の後退距離の限度（法第54条）」。都市計画図・都市計画の決定の図書で確かめて入れます"
-                      "（法54条2項：限度は 1.5 m 又は 1 m）。推測では入れません。");
-    return r;
-  }
-  if (limit == 0) {
-    r.state = "対象外";
-    r.limitText = "定めなし（計画概要の項目）";
-    r.summary = r.zoneName + "：都市計画に外壁の後退距離の限度の定めなし（入力）";
-    return r;
-  }
   r.applies = true;
-  r.limitMm = limit;
-  r.limitText = fixed(limit / 1000.0, 1) + " m（計画概要の項目）";
+  r.limitMm = std::min(roadLimitMm, neighborLimitMm);
   const auto boundary = boundaryOf(document);
   if (!boundary) {
     r.state = "未評価";
-    r.summary = "敷地境界が無いので、外壁から境界線までを測れません（限度 " + r.limitText + "）";
+    r.summary = "敷地境界が無いので、外壁から境界線までを測れません";
     return r;
   }
+  std::vector<double> limits;
+  for (std::size_t i = 0; i < boundary->lines.size(); ++i) limits.push_back(boundary->road[i] ? roadLimitMm : neighborLimitMm);
   for (const Segment2& s : boundary->lines)
     r.boundaryLines.push_back({gp_Pnt(s.ax, s.ay, boundary->z), gp_Pnt(s.bx, s.by, boundary->z)});
-  r.limitLine = insetOutline(*boundary, limit);
+  r.limitLine = insetOutline(*boundary, limits);
+  // Per boundary line: the part's nearest; the part keeps its nearest of all and the line it falls shortest of.
   const auto measure = [&](const std::vector<Segment2>& segments) -> std::optional<WallSetbackPart> {
-    std::optional<WallSetbackPart> best;
-    for (const Segment2& p : segments)
-      for (const Segment2& b : boundary->lines) {
+    if (segments.empty()) return std::nullopt;
+    WallSetbackPart w;
+    double best = 1e300, worst = -1e300;
+    for (std::size_t i = 0; i < boundary->lines.size(); ++i) {
+      const Segment2& b = boundary->lines[i];
+      double lineBest = 1e300;
+      std::array<gp_Pnt, 2> lineAt{};
+      for (const Segment2& p : segments) {
         const auto [d, at, on] = segmentToSegment(p, b);
-        if (!best || d < best->distanceMm) {
-          WallSetbackPart w;
-          w.distanceMm = d;
-          w.nearest = {gp_Pnt(at[0], at[1], boundary->z), gp_Pnt(on[0], on[1], boundary->z)};
-          best = w;
+        if (d < lineBest) {
+          lineBest = d;
+          lineAt = {gp_Pnt(at[0], at[1], boundary->z), gp_Pnt(on[0], on[1], boundary->z)};
         }
       }
-    return best;
+      if (lineBest < best) {
+        best = lineBest;
+        w.distanceMm = lineBest;
+        w.nearest = lineAt;
+      }
+      if (limits[i] - lineBest > worst) {
+        worst = limits[i] - lineBest;
+        w.againstMm = lineBest;
+        w.limitMm = limits[i];
+        w.road = boundary->road[i];
+        w.against = lineAt;
+      }
+    }
+    return w;
   };
   // The walls' outer faces and the columns (法54条「外壁又はこれに代わる柱の面」); the bay windows, balconies and porches'
   // posts and wing walls apart (横浜市の取扱基準 5-6 counts the outer faces of 出窓・バルコニー等 as the wall's face; other
@@ -300,7 +297,6 @@ WallSetbackResult wallSetbackCheck(const Document& document) {
         segments.push_back({c4.X(), c4.Y(), c1.X(), c1.Y()});
       }
     }
-    if (segments.empty()) continue;
     const auto m = measure(segments);
     if (!m) continue;
     WallSetbackPart part = *m;
@@ -309,16 +305,32 @@ WallSetbackResult wallSetbackCheck(const Document& document) {
     part.kind = "porch";
     all.push_back(part);
   }
-  if (all.empty()) {
+  // Lane district (横浜市地区計画条例 第9条第1項・令第136条の2の5第1項第5号): 門・塀 over 2 m are held to the wall's line too.
+  if (highFences)
+    for (const SiteFence& f : siteFencesOf(document).fences) {
+      if (f.status == "remove" || fenceTotalHeight(f) <= 2000.0 + 0.5 || f.points.size() < 2) continue;
+      std::vector<Segment2> segments;
+      for (std::size_t i = 1; i < f.points.size(); ++i)
+        segments.push_back({f.points[i - 1][0], f.points[i - 1][1], f.points[i][0], f.points[i][1]});
+      const auto m = measure(segments);
+      if (!m) continue;
+      WallSetbackPart part = *m;
+      part.name = f.name.empty() ? "塀（高さ " + grouped(fenceTotalHeight(f)) + " mm）" : f.name;
+      part.kind = "fence";
+      all.push_back(part);
+    }
+  if (std::none_of(all.begin(), all.end(), [](const auto& p) { return p.kind != "fence"; })) {
     r.state = "未評価";
-    r.summary = "壁が無いので、外壁から境界線までを測れません（限度 " + r.limitText + "）";
+    r.summary = "壁が無いので、外壁から境界線までを測れません";
     return r;
   }
   for (const WallSetbackPart& p : all) {
     if ((p.kind == "wall" || p.kind == "column") && (!r.closest || p.distanceMm < r.closest->distanceMm)) r.closest = p;
-    if (p.distanceMm < limit - 0.5) r.under.push_back(p);
+    if (p.againstMm < p.limitMm - 0.5) r.under.push_back(p);
   }
-  std::sort(r.under.begin(), r.under.end(), [](const auto& a, const auto& b) { return a.distanceMm < b.distanceMm; });
+  std::sort(r.under.begin(), r.under.end(), [](const auto& a, const auto& b) {
+    return a.limitMm - a.againstMm > b.limitMm - b.againstMm;
+  });
   // 令135条の22 第一号: the walls' centre lines nearer than the limit (their faces), in plan, once each (all storeys).
   std::set<std::pair<long long, long long>> counted;
   const double step = 50.0;
@@ -338,13 +350,64 @@ WallSetbackResult wallSetbackCheck(const Document& document) {
       const double gap = std::max(0.0, centreMin - found->distanceMm);
       for (double s = step / 2; s < len; s += step) {
         const double x = run.a.X() + (run.b.X() - run.a.X()) * s / len, y = run.a.Y() + (run.b.Y() - run.a.Y()) * s / len;
-        double d = 1e300;
-        for (const Segment2& b : boundary->lines) d = std::min(d, pointToSegment(x, y, b).first);
-        if (d - gap >= limit - 0.5) continue;
+        bool short_ = false;
+        for (std::size_t i = 0; i < boundary->lines.size() && !short_; ++i)
+          short_ = pointToSegment(x, y, boundary->lines[i]).first - gap < limits[i] - 0.5;
+        if (!short_) continue;
         if (counted.insert({std::llround(x / step), std::llround(y / step)}).second) r.underLengthMm += step;
       }
     }
   }
+  for (std::size_t i = 0; i < boundary->inset.size(); ++i)
+    if (boundary->inset[i] > 0) {
+      r.lines.push_back("法42条2項道路の境界は、道路の中心線から 2 m の後退線（敷地の辺から " + grouped(boundary->inset[i]) + " mm）で測った。");
+      break;
+    }
+  return r;
+}
+
+WallSetbackResult wallSetbackCheck(const Document& document) {
+  WallSetbackResult r;
+  const auto conditions = siteHeightConditions(document);
+  r.zoneName = conditions.zone.empty() ? std::string() : zoneNameOf(conditions.zone);
+  const auto outline = projectOutline(document);
+  const double limit = setbackLimitOf(outline);
+  if (conditions.zone.empty()) {
+    r.state = "未評価";
+    r.summary = "用途地域が未入力で、法54条（第一種・第二種低層住居専用地域、田園住居地域）が掛かるか分かりません";
+    r.lines.push_back("入力：高さ制限の条件の「用途地域」（set_site_height_conditions）。");
+    return r;
+  }
+  if (!lowRiseResidentialZone(conditions.zone)) {
+    r.state = "対象外";
+    r.summary = r.zoneName + "なので、法54条（外壁の後退距離）は掛かりません";
+    return r;
+  }
+  if (limit < 0) {
+    r.state = "未入力";
+    r.summary = r.zoneName + "：都市計画の外壁の後退距離の限度（1.0 m・1.5 m、又は定めなし）が未入力です";
+    r.lines.push_back("入力：計画概要の項目「外壁の後退距離の限度（法第54条）」。都市計画図・都市計画の決定の図書で確かめて入れます"
+                      "（法54条2項：限度は 1.5 m 又は 1 m）。推測では入れません。");
+    return r;
+  }
+  if (limit == 0) {
+    r.state = "対象外";
+    r.limitText = "定めなし（計画概要の項目）";
+    r.summary = r.zoneName + "：都市計画に外壁の後退距離の限度の定めなし（入力）";
+    return r;
+  }
+  const std::string zoneName = r.zoneName;
+  const std::string limitText = fixed(limit / 1000.0, 1) + " m（計画概要の項目）";
+  // Lane district: the measuring is shared with 地区計画の壁面の位置 (a limit per side); here the same on every side.
+  r = measureWallPosition(document, limit, limit, false);
+  r.zoneName = zoneName;
+  r.limitText = limitText;
+  if (!r.state.empty()) {  // 未評価: no boundary or no walls
+    r.summary += "（限度 " + r.limitText + "）";
+    return r;
+  }
+  std::vector<std::string> measured = std::move(r.lines);
+  r.lines.clear();
   const bool wallsUnder = std::any_of(r.under.begin(), r.under.end(), [](const auto& p) { return p.kind == "wall" || p.kind == "column"; });
   const auto kindName = [](const std::string& k) {
     return k == "wall" ? "壁" : k == "column" ? "柱" : k == "baywindow" ? "出窓" : k == "balcony" ? "バルコニー" : "ポーチの柱・袖壁";
@@ -352,11 +415,7 @@ WallSetbackResult wallSetbackCheck(const Document& document) {
   r.lines.push_back("限度 " + r.limitText + "（" + r.zoneName + "、法54条1項。限度は 1.5 m 又は 1 m：同条2項）。");
   if (r.closest)
     r.lines.push_back("外壁・柱の面から敷地境界線までの最短 " + grouped(r.closest->distanceMm) + " mm（" + r.closest->name + "）。");
-  for (std::size_t i = 0; i < boundary->inset.size(); ++i)
-    if (boundary->inset[i] > 0) {
-      r.lines.push_back("法42条2項道路の境界は、道路の中心線から 2 m の後退線（敷地の辺から " + grouped(boundary->inset[i]) + " mm）で測った。");
-      break;
-    }
+  for (auto& l : measured) r.lines.push_back(std::move(l));
   for (const WallSetbackPart& p : r.under) {
     std::string line = "・" + std::string(kindName(p.kind)) + "「" + p.name + "」 " + grouped(p.distanceMm) + " mm ＜ " + grouped(limit) + " mm";
     if (p.kind == "baywindow" || p.kind == "balcony" || p.kind == "porch")

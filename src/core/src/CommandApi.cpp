@@ -12,6 +12,7 @@
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
 #include "sbr/doc/Zoning.h"  // lane sitedraw
+#include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/OpeningFrame.h"  // docs/lanes/smallfix6.md
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
@@ -6093,6 +6094,54 @@ const std::vector<CommandDef>& commands() {
          must(doc::setSiteOrdinance(m, a.dump()));
          return json::parse(doc::siteOrdinanceJson(m.document()));
        }},
+      // Lane district (docs/406 その 13 の 2): 地区計画・建築協定.
+      {"district_plan",
+       "Lane district: 地区計画 and 建築協定 as given (set_district_plan / set_building_agreement) and the permit rows they "
+       "make: 'district', 'agreement' (as kept), 'status' (unchecked / outside / inside_no_rules / inside), 'stage1_rows' "
+       "(地区計画の区域, and when inside 敷地面積の最低限度・用途の制限・建蔽率容積率・届出認定の知らせ; 建築協定) and 'stage10_rows' "
+       "(inside: 壁面の位置・高さの最高限度・垣又はさく), 'wall_position' (road_mm, neighbor_mm, limit_line [[x, y], ...], "
+       "closest, under, under_length_mm) and 'height' (height_mm, eave_mm, north_clause chosen by the eave). Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::districtPlanJson(m.document())); }},
+      {"set_district_plan",
+       "Lane district: whether the site is in a 地区計画 and, if so, the values of the city's ordinance (建築基準法 第68条の2の"
+       "条例: only what the ordinance made rules is checked; the rest is 届出 only). All replaced ({} back to unchecked). "
+       "'status' unchecked (確かめていない, the default: 未入力, never a pass) / outside (区域外) / inside_no_rules (区域内だが地区"
+       "整備計画なし) / inside; 'name' (…地区地区計画), 'subarea' (A地区), 'ordinance' (the ordinance's name); 'source' "
+       "{title, url, checked_on, version, note} (required for every answer: without it the row is 入力不足); 'items' (inside; "
+       "each an object, \"none\" for 定めなし, left out for 未入力): use {text (the ordinance's words), verdict ok / ng / \"\" "
+       "(the person's judgement)}, min_site_area {m2, per_unit_m2, units, exempt_text}, wall_position {road_m, neighbor_m, "
+       "text, exceptions [centerline_3m, storage_2_3m_5m2, carport_2_3m], exceptions_text}, max_height {abs_m, north "
+       "[{eave_max_m | eave_over_m, a, b_m}], north_ground_relief (the ordinance relieves a higher ground north: (差−1 m)/2), "
+       "exempt_text, text}, max_coverage_pct, max_far_pct, fence {open_required, road_only, text}, greening_min_pct, "
+       "design_text; 'notification_only' [{item, text}] (in the plan but not in the ordinance: listed as 届出で確認); "
+       "'procedures' {notification done / planned / not_required, notification_month}. Values only from the ordinance's "
+       "tables on the person's word, never guessed. One undo step. Answers as district_plan does.",
+       SCHEMA({"type": "object", "properties": {
+               "status": {"type": "string", "enum": ["unchecked", "outside", "inside_no_rules", "inside"]},
+               "name": {"type": "string"}, "subarea": {"type": "string"}, "ordinance": {"type": "string"},
+               "source": {"type": ["object", "string"]}, "items": {"type": "object"},
+               "notification_only": {"type": "array"}, "procedures": {"type": "object"}}}),
+       [](doc::Modeler& m, const json& a) {
+         const auto all = doc::withDistrictSection(m.document().settings().districtPlan, "district", a.dump());
+         if (!all) throw ApiError(all.error());
+         must(m.setDistrictPlan(*all));
+         return json::parse(doc::districtPlanJson(m.document()));
+       }},
+      {"set_building_agreement",
+       "Lane district: whether the site is in a 建築協定 (建築基準法 第69条〜第77条). Not a permit item (not a 建築基準関係規定): "
+       "kept for its state and the notice in stage 1, never compared. All replaced ({} back to unchecked). 'status' unchecked "
+       "/ outside / inside, 'name' (協定名), 'consulted' done (協議済) / in_progress (協議中), 'source' {title, url, "
+       "checked_on, note}. One undo step. Answers as district_plan does.",
+       SCHEMA({"type": "object", "properties": {
+               "status": {"type": "string", "enum": ["unchecked", "outside", "inside"]}, "name": {"type": "string"},
+               "consulted": {"type": "string", "enum": ["", "done", "in_progress"]}, "source": {"type": ["object", "string"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         const auto all = doc::withDistrictSection(m.document().settings().districtPlan, "agreement", a.dump());
+         if (!all) throw ApiError(all.error());
+         must(m.setDistrictPlan(*all));
+         return json::parse(doc::districtPlanJson(m.document()));
+       }},
       {"confirm_permit_stage",
        "docs/212: a person's mark that a permit workflow stage (1-12) was looked at. It keeps a fingerprint of the "
        "stage's rows now; when the model changes them, permit_checks shows the stage as 要再確認 with the rows that "
@@ -7948,6 +7997,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "wall_setback",  // lane sitedraw
       "site_region",  // docs/lanes/region-layers.md
       "site_ordinance",  // docs/lanes/region2.md
+      "district_plan",  // lane district
       "sash_catalog", "opening_sashes",  // docs/lanes/sash.md
       "fixture_catalog", "list_fixtures",  // docs/lanes/fixtures.md
       "envelope_inputs",  // docs/lanes/energy1.md
@@ -8062,6 +8112,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_fire_compartment_equipment", "fire_compartment_review"}, {"set_wall_calculation", "check_wall_quantity"},
       {"set_construction_overrides", "get_construction_guide"},
       {"set_site_ordinance", "site_ordinance"},  // docs/lanes/region2.md
+      {"set_district_plan", "district_plan"}, {"set_building_agreement", "district_plan"},  // lane district
       {"set_opening_sash", "opening_sashes"},  // docs/lanes/sash.md
       // drawings
       {"set_drawing_pen", "set_drawing_pen"}, {"set_text_heights", "text_heights"}, {"set_detail_drawings", "detail_drawings"},

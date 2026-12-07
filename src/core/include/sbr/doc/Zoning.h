@@ -32,6 +32,11 @@ struct WallSetbackPart {
   std::string name, kind;          // kind: wall / column / baywindow / balcony / porch
   double distanceMm = 0.0;         // from its outer face (plan) to the nearest boundary line
   std::array<gp_Pnt, 2> nearest{};  // the part's point and the boundary's point (world, z of the boundary)
+  // Lane district: the boundary line it falls shortest of its limit (a limit per side: road or neighbour), the distance
+  // to it and that limit. With one limit on every side these are the nearest line's (againstMm == distanceMm).
+  double againstMm = 0.0, limitMm = 0.0;
+  bool road = false;
+  std::array<gp_Pnt, 2> against{};
 };
 struct WallSetbackResult {
   // 対象外 / 未評価 / 未入力 / 参考値内 / 要確認 / 規定外
@@ -50,6 +55,12 @@ struct WallSetbackResult {
   std::vector<gp_Pnt> limitLine;
 };
 WallSetbackResult wallSetbackCheck(const Document& document);
+// Lane district: the measuring of wallSetbackCheck with a limit for the road's sides and one for the other sides (地区計画の
+// 壁面の位置): closest, under (parts whose face is nearer a line than that line's limit, the worst first), underLengthMm
+// (令135条の22 第一号 / 条例の除外の 3 m の形), boundaryLines and limitLine. `highFences`: 門・塀 over 2 m high (the site's
+// fences, kind "fence", no id) are measured too. state "" when measured, else 未評価 with the summary saying why.
+WallSetbackResult measureWallPosition(const Document& document, double roadLimitMm, double neighborLimitMm,
+                                      bool highFences);
 // Stage 10's row 「外壁の後退距離（法54条）」.
 PermitCheck wallSetbackPermitCheck(const Document& document);
 // The site's boundary lines as the distances are measured from: a 法42条2項 road narrower than 4 m by its setback line

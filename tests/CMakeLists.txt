@@ -130,6 +130,7 @@ add_executable(sbr_core_tests
   test_envelope_energy3.cpp  # docs/lanes/energy3.md
   test_example_f.cpp
   test_site_fence.cpp  # docs/lanes/fence.md
+  test_district_plan.cpp  # lane district
   test_closing_faces.cpp
   test_follow_me.cpp
   test_ux_gate1.cpp
@@ -276,6 +277,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_region2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_region2 COMMAND sbr_region2_gui_tests)
   set_tests_properties(gui_region2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_district_gui_tests test_district_gui.cpp)  # 地区計画・建築協定 (docs/lanes/district.md)
+  set_target_properties(sbr_district_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_district_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_district COMMAND sbr_district_gui_tests)
+  set_tests_properties(gui_district PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_kanto1_gui_tests test_kanto1_gui.cpp)  # 川崎市の地域データ (docs/lanes/kanto1.md)
   set_target_properties(sbr_kanto1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_kanto1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

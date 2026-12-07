@@ -29,6 +29,7 @@ add_library(sbr_ui STATIC
   DrawingPenDialog.cpp  # A6-2 (docs/lanes/drawsmall.md)
   SheetScaleDialog.cpp  # lane hfinish (docs/406 その 11 の 1)
   SiteOrdinanceDialog.cpp  # docs/lanes/region2.md
+  DistrictPlanDialog.cpp  # lane district
   SashDialog.cpp  # docs/lanes/sash.md
   DetailDrawingsDialog.cpp  # A6-6 (docs/lanes/kanabakari.md)
   EarthFloorDialog.cpp  # docs/lanes/doma.md
