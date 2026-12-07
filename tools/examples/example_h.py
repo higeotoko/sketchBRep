@@ -12,9 +12,12 @@
 - 建物（平面・高さ・仕様）は作成例のまま。横浜に移して変えたのは敷地の条件だけ（用途地域・高度地区・防火・道路・地名・地域区分）。
 - 熊本の図に無い物（梁の寸法・非居室の窓の幅・人通口の位置など）は「例題の作り」として決め、記録に書いた。
 
-**後で足す所（LATER）**：出窓（居間の東、W1.1×H0.7・FL+800・出幅 300）はまだ main に無い。台本では外壁の普通の開口
-（1,100×700、窓台 800）にしておき、出窓の命令が入ったら LATER の手で出窓に置き換える（--with-later で台本に入る）。
+出窓（居間の東、W1.1×H0.7・FL+800・出幅 300）は `make_bay_window`（docs/437）で入れた（レーン hexample）。
 ポーチは main に入った（docs/436）ので `make_porch`（寄り付き型）で入れた。
+
+**後で足す所（LATER）**：断面の位置（docs/437 の決め「熊本に合わせる」）。今のアプリは図面一式に「有効な断面」を 1 つしか
+出せない（set_section が他の断面を外す）。2 つ決めると断面図が 1 枚になり、規則 第1条の3 表一の「二面以上」を割るので、
+台本には入れていない。アプリ（レーン hdraw）が複数の断面を図面一式に出せるようになったら、--with-later で入れる。
 """
 from __future__ import annotations
 
@@ -226,8 +229,8 @@ OPENINGS = [
     # 1階 外壁（熊本 0-6・0-8）
     ("和室 南 掃出し", [1820, 0], FL1, 0, None, dict(SASH_CHOICE, product=SASH + "terrace-16018")),
     ("食堂・居間 南 掃出し", [5460, 0], FL1, 0, None, dict(SASH_CHOICE, product=SASH + "terrace-16018")),
-    # LATER：出窓（熊本 0-6：FL+800、出幅 300、W1.1×H0.7）。今は普通の開口（記録「後で足す所」）。
-    ("食堂・居間 東 出窓（後で出窓に）", [W, 3868], FL1, 800, (1100, 700), {"type": "window"}),
+    # 出窓（熊本 0-6：FL+800、出幅 300、W1.1×H0.7）。開口を置いてから、保存の前に make_bay_window で出窓にする（BAY）。
+    ("食堂・居間 東 出窓", [W, 3868], FL1, 800, (1100, 700), {"type": "window"}),
     ("勝手口", [W, 5915], FL1, 0, None, BACK_DOOR),
     ("納戸 西", [0, 5005], FL1, 1300, None, dict(SASH_CHOICE, product=SASH + "mado-07407")),
     ("玄関", [3185, YE], FL1, 0, None, ENTRANCE),
@@ -347,10 +350,19 @@ ATTIC = {"items": [{"name": "小屋裏物置（ロフト）", "level": "木造�
                     "floor_z": PLATE, "h_max": 1350, "h_avg": 1100, "access": "ladder", "window_area_m2": 0}],
          "source": K + " 0-6 平面図・0-7 断面図"}
 
+# 出窓（熊本 0-6・0-8・0-13：食堂・居間の東、窓台 FL+800（＞300）、出幅 外壁面より 300（＜500）、窓 1.1×0.7、出窓の天井 1.2 m）。
+# 窓台の高さと窓の大きさは開口（OPENINGS の「食堂・居間 東 出窓」）のまま。形は熊本の図から確定できない（台形にも見える）ので、
+# 正面の窓が熊本の採光の窓 1.1×0.7 と同じになる箱型にした（例題の作り）。屋根は出窓の下屋（既定）。
+BAY = call("make_bay_window", {"host": E1, "at": [W, 3868], "z": FL1 + 800 + 350, "shape": "box", "depth": 300,
+                               "name": "出窓（食堂・居間 東）"})
+
+# 断面の位置（docs/437：熊本 0-7 の 1面・2面に合わせ、階段と小屋裏物置を切る）。熊本の 1面は折れた切り方なので、直線で
+# A-A 東西：Y8.5 の少し南（y＝6,600、2 本目の段の歩行線の上。階段の段の形・2 階ホール・キッチン・洋室①）、
+# B-B 南北：X5〜X6 の間（x＝4,095。玄関・ホール・キッチン・食堂居間・洋室①・主寝室・小屋裏物置。熊本の 2面と同じ並び）。
+# 今のアプリは有効な断面を 1 つしか持てないので LATER（モジュールの説明）。
 LATER = [
-    # 出窓の命令が main に入ったら：食堂・居間の東の開口（E1 の 1 番目）を出窓に（熊本 0-6：FL+800、出幅 300＜500、W1.1×H0.7）。
-    call("make_bay_window", {"host": E1, "opening": 1, "projection": 300, "sill": 800, "width": 1100, "height": 700,
-                             "source": K + " 0-6"}),
+    call("set_section", {"origin": [0, 6600, 0], "normal": [0, -1, 0]}),
+    call("set_section", {"origin": [4095, 0, 0], "normal": [1, 0, 0]}),
 ]
 
 
@@ -511,6 +523,11 @@ def build(path: str) -> list[dict]:
             "project_name": "例題H 新築工事（熊本県作成例の建物・架空）", "client": "架空 建築主H", "designer": "架空設計事務所",
             "supervisor": "架空設計事務所", "contractor": "未定", "structural_review": "not_required",
             "review_exception": "no", "energy_plan": "not_required", "address": "横浜市青葉区架空町8番1",
+            # レーン hexample：熊本 0-1 の住居表示（熊本は地名地番と同じ形の伏字）。例題H の架空の地名で。
+            "residence": "横浜市青葉区架空町8番1号",
+            # 法22条区域は申請書 第三面 5「その他の区域、地域、地区又は街区」に書く（fire_zone の article22 と同じ決め。
+            # 熊本 0-1 は「その他の指定 なし」＋防火地域「指定なし」で、法22条区域は 0-3 の欄の見出しにある）。
+            "other_zones": "法第22条区域",
             "city_planning": "urbanization", "fire_zone": "article22", "main_use": "一戸建ての住宅", "use_code": "08010",
             "work_kind": "new", "structure": "木造", "start_date": "2027-06-01", "finish_date": "2027-12-20",
             "form_building_above": "2", "form_building_below": "0", "form_building_other": "0",
@@ -527,6 +544,8 @@ def build(path: str) -> list[dict]:
             "ext_gutter": "軒樋 塩ビ製 120角、縦樋 塩ビ製 φ50",
             "ext_shutter": "雨戸付アルミサッシ 6か所",
             "ext_porch": "300角タイル貼り",
+            # レーン hexample：熊本 0-2 外部仕上表の「ベランダ」の行（下地だけが書いてある）。
+            "ext_balcony": "床 T1構造用合板 厚12mm 二重張り下地",
             # レーン sitedraw：熊本 0-1 の都市計画の行（指定 50/100、高さ 10 m、外壁の後退 1.0 m、風致 指定なし）と設備概要。
             # 例題H の敷地の決め（§1）で熊本と同じ条件にした値。給湯は 0-12 のエコキュート（0-1 はガス給湯器、§6 #6）。
             "designated_coverage": "50", "designated_far": "100", "height_limit": "10", "wall_setback": "1.0",
@@ -681,6 +700,8 @@ def build(path: str) -> list[dict]:
         call("make_porch", {"at": [W, 5915], "type": "ground"}, stop=False),
         call("select", {"ids": []}, stop=False),
         call("pin_to_grid", stop=False),
+        BAY,
+        call("bay_windows", stop=False),
         call("save", {"path": path}),
     ]
     return c
