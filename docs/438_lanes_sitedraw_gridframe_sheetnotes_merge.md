@@ -49,4 +49,4 @@
 
 ## Linux CI
 
-- （push 後に書く）
+- run 47661656184（bafdc0a）：成功。
