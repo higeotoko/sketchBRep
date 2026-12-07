@@ -176,6 +176,12 @@ void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const
       };
       segment(u, v0, u, v1);
       for (const double v : {v0, v1}) segment(u - 0.85 * sp, v - 0.85 * sp, u + 0.85 * sp, v + 0.85 * sp);  // the ticks
+      // Lane layout: no band across the room clear of lines for the words: the line stays (it is the height), its words
+      // are led out by the sheet's one rule for words with no place (near the line where clear, else the margin's column).
+      if (fewest > 0) {
+        marks.push_back({gp_Pnt2d(u, (v0 + v1) / 2), words, valueHeight});
+        continue;
+      }
       draw::Item t;
       t.kind = draw::Item::Kind::Text;
       t.pen = draw::Pen::Dimension;

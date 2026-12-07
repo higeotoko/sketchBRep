@@ -12,6 +12,7 @@
 // - The fences (SiteFence.h) on the elevations, as the 熊本 作成例 0-7 draws the gate and fence.
 // What is drawn comes from the model and the person's inputs; nothing here is a judgement.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <optional>
@@ -24,6 +25,7 @@
 
 #include "DrawingInternal.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/DrawingStyle.h"  // lane layout
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ShadowRegulation.h"
@@ -290,17 +292,91 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       if (x1 - x0 > 300.0 && y1 - y0 > 300.0) {
         const double out = 13.0 * sp;
         const bool below = !roadAt(true, sy0);
-        const double yLine = below ? sy0 - out : sy1 + out;
+        const bool right = !roadAt(false, sx1);
+        // Lane layout: beyond every dimension already on that side (a distance to the wall drawn past the building's end
+        // stands out there too: 例題H's 1,860 and 2,500 on the east, under the chain), its value with it (4.5 mm). Not
+        // further: a value that steps off its line's end on the sheet (docs/369) may still meet the chain, but 14 mm out
+        // widened 例題H's site plan past A3 at 1:200 (the scale the owner chose, docs/406 その 11 の 1) to 1:300.
+        double farOut = 0, farSide = 0;  // plan mm beyond the site's edge, below / right
+        {
+          const gp_Pnt2d edge = uv(gp_Pnt(right ? sx1 : sx0, below ? sy0 : sy1, z));
+          for (const DimensionMark& d : view.dimensions)
+            for (const gp_Pnt2d& q : {gp_Pnt2d(d.a.XY() + d.offset.XY()), gp_Pnt2d(d.b.XY() + d.offset.XY())}) {
+              farOut = std::max(farOut, (below ? edge.Y() - q.Y() : q.Y() - edge.Y()));
+              farSide = std::max(farSide, (right ? q.X() - edge.X() : edge.X() - q.X()));
+            }
+        }
+        const double outY = std::max(out, farOut + 4.5 * sp), outX = std::max(out, farSide + 4.5 * sp);
+        const double yLine = below ? sy0 - outY : sy1 + outY;
         // Measured from the site's edge (the walls' lines carried to it): the extension lines across the site ran through
         // its words.
-        const gp_Pnt a(x0, below ? sy0 : sy1, z), b(x1, below ? sy0 : sy1, z);
-        view.dimensions.push_back({uv(a), uv(b), offset(a, gp_Vec(0, yLine - a.Y(), 0)), grouped(x1 - x0)});
-        const bool right = !roadAt(false, sx1);
-        const double xLine = right ? sx1 + out : sx0 - out;
-        const gp_Pnt c(right ? sx1 : sx0, y0, z), d(right ? sx1 : sx0, y1, z);
-        view.dimensions.push_back({uv(c), uv(d), offset(c, gp_Vec(xLine - c.X(), 0, 0)), grouped(y1 - y0)});
+        const double xLine = right ? sx1 + outX : sx0 - outX;
+        // Lane layout (docs/406 その 14 の 1): the person's choice; by default one line each way from the site's edge to
+        // the walls, at the outline's steps (the x / y where a storey's outline turns: 熊本 0-4's 1,860・2,275・5,005・
+        // 1,860), and on to the other edge. Steps closer than 300 to the last are left out (a wall's own thickness, a
+        // jog the dimension could not be read at).
+        if (doc::drawingChoices(document).siteOutlineDims == "overall") {
+          const gp_Pnt a(x0, below ? sy0 : sy1, z), b(x1, below ? sy0 : sy1, z);
+          view.dimensions.push_back({uv(a), uv(b), offset(a, gp_Vec(0, yLine - a.Y(), 0)), grouped(x1 - x0)});
+          const gp_Pnt c(right ? sx1 : sx0, y0, z), d(right ? sx1 : sx0, y1, z);
+          view.dimensions.push_back({uv(c), uv(d), offset(c, gp_Vec(xLine - c.X(), 0, 0)), grouped(y1 - y0)});
+          notes.push_back("建物の外形：壁芯の寸法（敷地の外に）");
+        } else {
+          // A step is a corner of the outline as seen from the dimension's side: just beyond it on that side is outside
+          // every enclosed part (a closet's or a partition's corner inside the building is not one).
+          std::vector<std::vector<gp_Pnt>> loops;
+          for (const doc::FloorLevel& l : document.settings().levels)
+            for (const auto& loop : doc::Modeler::enclosedOutlines(document, l.elevation)) loops.push_back(loop);
+          const auto inside = [&](double px, double py) {
+            for (const auto& loop : loops) {
+              bool in = false;
+              for (std::size_t i = 0, j = loop.size() - 1; i < loop.size(); j = i++)
+                if ((loop[i].Y() > py) != (loop[j].Y() > py) &&
+                    px < (loop[j].X() - loop[i].X()) * (py - loop[i].Y()) / (loop[j].Y() - loop[i].Y()) + loop[i].X())
+                  in = !in;
+              if (in) return true;
+            }
+            return false;
+          };
+          const auto stops = [&](bool alongX) {
+            const double lo = alongX ? x0 : y0, hi = alongX ? x1 : y1;
+            std::vector<double> at{alongX ? sx0 : sy0, lo, hi, alongX ? sx1 : sy1};  // the edges and the walls' ends, always
+            std::vector<double> steps;
+            // Where the outline turns: beyond the corner on the dimension's side is outside, and along the side the inside
+            // changes (just in from it, or just out from it); a partition's end on an outer wall is not a turn.
+            const double ox = alongX ? 0.0 : (right ? 50.0 : -50.0), oy = alongX ? (below ? -50.0 : 50.0) : 0.0;  // outward
+            const double ax = alongX ? 50.0 : 0.0, ay = alongX ? 0.0 : 50.0;  // along the side
+            for (const gp_Pnt& p : corners) {
+              if (inside(p.X() + ox, p.Y() + oy)) continue;
+              const bool turnsIn = inside(p.X() + ax - ox, p.Y() + ay - oy) != inside(p.X() - ax - ox, p.Y() - ay - oy);
+              const bool turnsOut = inside(p.X() + ax + ox, p.Y() + ay + oy) != inside(p.X() - ax + ox, p.Y() - ay + oy);
+              if (turnsIn || turnsOut) steps.push_back(alongX ? p.X() : p.Y());
+            }
+            std::sort(steps.begin(), steps.end());
+            for (const double s : steps)
+              if (std::all_of(at.begin(), at.end(), [&](double v) { return std::abs(s - v) >= 300.0; })) at.push_back(s);
+            std::sort(at.begin(), at.end());
+            at.erase(std::unique(at.begin(), at.end(), [](double a, double b) { return std::abs(a - b) < 1.0; }), at.end());
+            return at;
+          };
+          const std::vector<double> xs = stops(true), ys = stops(false);
+          // The extension lines start beyond the side's own length (6 mm out, its value over it): from the site's edge, the
+          // walls' and steps' lines ran through that value.
+          const double pastY = std::max(9.5 * sp, farOut + 3.5 * sp), pastX = std::max(9.5 * sp, farSide + 3.5 * sp);
+          const double yFrom = below ? sy0 - pastY : sy1 + pastY, xFrom = right ? sx1 + pastX : sx0 - pastX;
+          for (std::size_t k = 0; k + 1 < xs.size(); ++k) {
+            if (xs[k + 1] - xs[k] < 1.0) continue;
+            const gp_Pnt a(xs[k], yFrom, z), b(xs[k + 1], yFrom, z);
+            view.dimensions.push_back({uv(a), uv(b), offset(a, gp_Vec(0, yLine - a.Y(), 0)), grouped(xs[k + 1] - xs[k])});
+          }
+          for (std::size_t k = 0; k + 1 < ys.size(); ++k) {
+            if (ys[k + 1] - ys[k] < 1.0) continue;
+            const gp_Pnt c(xFrom, ys[k], z), d(xFrom, ys[k + 1], z);
+            view.dimensions.push_back({uv(c), uv(d), offset(c, gp_Vec(xLine - c.X(), 0, 0)), grouped(ys[k + 1] - ys[k])});
+          }
+          notes.push_back("建物の外形：敷地の端〜壁芯〜壁芯〜敷地の端のつながった寸法（敷地の外に）");
+        }
         all.Add(gp_Pnt(right ? xLine + 3.0 * sp : xLine - 3.0 * sp, below ? yLine - 3.0 * sp : yLine + 3.0 * sp, z));
-        notes.push_back("建物の外形：壁芯の寸法（敷地の外に）");
       }
     }
     if (drawn > 0) notes.push_back("建物の位置：敷地境界線（2項道路は後退線）から壁芯までの最短の寸法");
@@ -550,6 +626,67 @@ void addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, 
     if (seen) ++drawn;
   }
   if (drawn > 0) view.calculationNotes.push_back("塀：入力した塀（set_site_fences）の高さで、地盤線から描いた（撤去する塀は描かない）");
+}
+
+// Lane layout (例題H の 2 回目の比べ D「線の種類」、熊本の作成例 0-4): the building on the site plan as a site plan draws it: the
+// walls' outline (each storey's, on the wall lines 壁芯, as the outer sizes measure it) solid, the roofs seen from above
+// dashed (their eaves, hips and ridges over the walls). Before, the roofs were the solid lines and the walls under them
+// the hidden (grey dashed) ones: the outline and the roof could not be told apart. A line is the roof's when it lies on a
+// roof's plan box; the hidden lines there (the walls and floors under the roof) give way to the outline drawn here.
+void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std::vector<Item>& visible, std::vector<Item>& hidden,
+                       std::vector<Item>& outline) {
+  const Uv uv(spec.frame);
+  std::vector<std::array<double, 4>> roofs;  // u0, v0, u1, v1
+  for (const doc::Object& o : document.objects()) {
+    if (o.shape.IsNull() || !document.isVisible(o.id) || attributeOf(o, "kind") != "roof") continue;
+    const Bnd_Box b = document.worldBounds(o);
+    if (b.IsVoid()) continue;
+    double x0, y0, z0, x1, y1, z1;
+    b.Get(x0, y0, z0, x1, y1, z1);
+    std::array<double, 4> box{1e300, 1e300, -1e300, -1e300};
+    for (const double x : {x0, x1})
+      for (const double y : {y0, y1}) {
+        const gp_Pnt2d p = uv(gp_Pnt(x, y, z1));
+        box[0] = std::min(box[0], p.X()), box[1] = std::min(box[1], p.Y()), box[2] = std::max(box[2], p.X()), box[3] = std::max(box[3], p.Y());
+      }
+    roofs.push_back(box);
+  }
+  std::vector<std::vector<gp_Pnt2d>> walls;
+  for (const doc::FloorLevel& l : document.settings().levels)
+    for (const auto& loop : doc::Modeler::enclosedOutlines(document, l.elevation)) {
+      std::vector<gp_Pnt2d> points;
+      for (const gp_Pnt& p : loop) points.push_back(uv(p));
+      if (points.size() >= 3) walls.push_back(std::move(points));
+    }
+  if (roofs.empty() || walls.empty()) return;
+  const auto onRoof = [&](const gp_Pnt2d& p) {
+    for (const auto& r : roofs)
+      if (p.X() >= r[0] - 1.0 && p.X() <= r[2] + 1.0 && p.Y() >= r[1] - 1.0 && p.Y() <= r[3] + 1.0) return true;
+    return false;
+  };
+  const auto allOnRoof = [&](const Item& i) {
+    if (i.points.empty()) return false;
+    for (const gp_Pnt2d& p : i.points)
+      if (!onRoof(p)) return false;
+    return true;
+  };
+  for (Item& i : visible)
+    if (allOnRoof(i)) i.pen = Pen::Hidden;
+  hidden.erase(std::remove_if(hidden.begin(), hidden.end(), allOnRoof), hidden.end());
+  // The same outline twice (a storey's outline found at two levels) is drawn once.
+  std::set<std::vector<std::pair<long long, long long>>> drawn;
+  for (auto& points : walls) {
+    std::vector<std::pair<long long, long long>> key;
+    for (const gp_Pnt2d& p : points) key.emplace_back(std::llround(p.X()), std::llround(p.Y()));
+    std::sort(key.begin(), key.end());
+    if (!drawn.insert(key).second) continue;
+    Item i;
+    i.kind = Item::Kind::Polyline;
+    i.pen = Pen::Visible;
+    i.closed = true;
+    i.points = std::move(points);
+    outline.push_back(std::move(i));
+  }
 }
 
 }  // namespace sbr::draw::detail

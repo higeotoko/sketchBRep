@@ -457,6 +457,9 @@ class Modeler {
   Status setTextHeights(const std::map<std::string, double>& heights, bool reset = false);
   // Lane hdraw: the leaders' slant (one of leaderAngles(); 0 puts the default back). One undo step.
   Status setLeaderAngle(int degrees);
+  // Lane layout (docs/406 その 14): the drawing choices (DrawingStyle.h drawingChoiceKinds), key → value ("" back to the
+  // default), one undo step.
+  Status setDrawingChoices(const std::map<std::string, std::string>& choices);
   Status setDetailDrawings(const DetailDrawings& drawings);
   Status setPermitConfirmation(int stage, bool confirmed, const std::string& by = {}, const std::string& note = {},
                                const std::string& on = {});

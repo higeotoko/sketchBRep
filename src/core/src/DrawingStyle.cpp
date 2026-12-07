@@ -77,6 +77,35 @@ int leaderAngle(const Document& document) {
   return kDefaultLeaderAngle;
 }
 
+const std::vector<DrawingChoiceKind>& drawingChoiceKinds() {  // lane layout (docs/406 その 14)
+  static const std::vector<DrawingChoiceKind> kinds = {
+      {"site_outline_dims", "配置図の建物の外形寸法",
+       {{"chain", "境界〜壁〜壁〜境界のつながった寸法"}, {"overall", "全体の幅・奥行きの 2 本だけ"}}},
+      {"level_datum", "立面図・断面図の高さの ±0",
+       {{"site", "配置図の基準点にそろえる"}, {"building_gl", "建物の周りの GL を ±0"}}},
+  };
+  return kinds;
+}
+
+std::string drawingChoiceOf(const DrawingChoices& c, const std::string& key) {
+  if (key == "site_outline_dims") return c.siteOutlineDims;
+  if (key == "level_datum") return c.levelDatum;
+  return {};
+}
+
+DrawingChoices drawingChoices(const Document& document) {
+  DrawingChoices c;
+  const auto j = nlohmann::json::parse(document.settings().drawingStyle, nullptr, false);
+  if (!j.is_object()) return c;
+  for (const DrawingChoiceKind& kind : drawingChoiceKinds()) {
+    if (!j.contains(kind.key) || !j.at(kind.key).is_string()) continue;
+    const std::string v = j.at(kind.key).get<std::string>();
+    for (const auto& [value, label] : kind.values)
+      if (v == value) (kind.key == "site_outline_dims" ? c.siteOutlineDims : c.levelDatum) = v;
+  }
+  return c;
+}
+
 TextHeights textHeights(const Document& document) {
   TextHeights h;
   const auto j = nlohmann::json::parse(document.settings().drawingStyle, nullptr, false);

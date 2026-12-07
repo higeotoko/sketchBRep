@@ -30,6 +30,7 @@ class QLabel;
 class QLineEdit;
 class QTimer;
 class QListWidget;
+class QVBoxLayout;
 
 namespace sbr::doc {
 class Document;
@@ -74,6 +75,19 @@ class DrawingDialog : public QDialog {
   void setLabelMover(LabelMover mover) { labelMover_ = std::move(mover); }
   // For checks: the preview's point (widget pixels) where a movable word with this key is, if it is on the sheet.
   std::optional<QPointF> labelOnPreview(const std::string& key) const;
+  // Lane layout (docs/406 その 14 の 3, オーナー「直感的操作であることは忘れないでね」): the drawings' choices reachable
+  // from where the drawing is looked at: buttons above the preview open the words' heights and leaders (図面のペン), the
+  // sections of the set and the sheets' scales; the site plan's outer sizes and the levels' ±0 are chosen right there. The
+  // main window gives what each does (one undo step each); after it the drawing is made again from the model, so the
+  // change is seen on this sheet at once. Without them the row is not shown.
+  struct SettingsHooks {
+    std::function<void()> textHeights, sections, sheetScales;
+    std::function<Status(const std::string& key, const std::string& value)> choose;
+    std::function<std::string(const std::string& key)> chosen;
+  };
+  void setSettingsHooks(SettingsHooks hooks);
+  // The model changed (its drawing choices): the dialog's copy is taken again and the drawing made again.
+  void documentChanged();
 
  protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
@@ -156,6 +170,9 @@ class DrawingDialog : public QDialog {
   QPointF dragOffset_;     // the word's offset from its point when the drag began, paper mm
   QRectF dragBox_;         // the word's box on the preview when the drag began (widget pixels)
   QPixmap dragBase_;
+  // Lane layout: the drawing choices' row (setSettingsHooks).
+  QVBoxLayout* right_ = nullptr;
+  SettingsHooks settingsHooks_;
 };
 
 }  // namespace sbr::app

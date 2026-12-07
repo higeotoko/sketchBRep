@@ -366,12 +366,12 @@ TEST_F(FrameInteriorSills, MemberMarkMovedByHandStaysWhereItWasPut) {
   const gp_Pnt2d expected = anchor.Translated(gp_Vec2d(-30.0 * 50, 25.0 * 50));
   for (const auto& item : moved->items) {
     if (item.labelKey == key) there = item.points.front().Distance(expected) < 1e-6;
-    // The leader to the words' nearest corner: left of the member and above it, so the lower right corner.
-    // (it stops a little short of the words, kept clear of them)
+    // Lane layout: the bent leader (￣＼): its slant from the member up and to the left to the knee, at the words' middle
+    // height (the words left of the member and above it), the straight part on to the words' right end.
     if (item.kind == draw::Item::Kind::Line && item.pen == draw::Pen::Text && item.points.size() == 2 &&
         item.points[0].Distance(anchor) < 1e-6)
       leader = leader || (item.points[1].X() < anchor.X() && item.points[1].Y() > anchor.Y() &&
-                          item.points[1].Y() <= expected.Y() + 1e-6);
+                          item.points[1].Y() <= expected.Y() + 2.5 * 50 + 1e-6);
   }
   EXPECT_TRUE(there);
   EXPECT_TRUE(leader);

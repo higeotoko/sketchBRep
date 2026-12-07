@@ -28,6 +28,7 @@ add_library(sbr_ui STATIC
   EnergyHouseDialog.cpp  # docs/lanes/energy5.md
   DrawingPenDialog.cpp  # A6-2 (docs/lanes/drawsmall.md)
   SheetScaleDialog.cpp  # lane hfinish (docs/406 その 11 の 1)
+  DrawingChoicesUi.cpp  # lane layout (docs/406 その 14 の 3)
   SiteOrdinanceDialog.cpp  # docs/lanes/region2.md
   DistrictPlanDialog.cpp  # lane district
   SashDialog.cpp  # docs/lanes/sash.md

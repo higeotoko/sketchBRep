@@ -4891,6 +4891,32 @@ Status Modeler::setLeaderAngle(int degrees) {  // lane hdraw
   return Status::success();
 }
 
+Status Modeler::setDrawingChoices(const std::map<std::string, std::string>& choices) {  // lane layout (docs/406 その 14)
+  auto j = nlohmann::json::parse(document_.settings().drawingStyle, nullptr, false);
+  if (!j.is_object()) j = nlohmann::json::object();
+  for (const auto& [key, value] : choices) {
+    const auto& kinds = drawingChoiceKinds();
+    const auto kind = std::find_if(kinds.begin(), kinds.end(), [&](const DrawingChoiceKind& k) { return k.key == key; });
+    if (kind == kinds.end()) return Status::failure("選べる物は site_outline_dims・level_datum のどれかです（" + key + "）");
+    if (value.empty() || value == kind->values.front().first) {
+      j.erase(key);  // the default is not written
+      continue;
+    }
+    std::string allowed;
+    bool ok = false;
+    for (const auto& [v, label] : kind->values) {
+      ok = ok || v == value;
+      allowed += (allowed.empty() ? "" : "・") + v;
+    }
+    if (!ok) return Status::failure(kind->label + "は " + allowed + " のどれかです（" + value + "）");
+    j[key] = value;
+  }
+  const std::string text = j.dump();
+  if (text == document_.settings().drawingStyle) return Status::success();
+  editSettings(document_, history_, "Drawing Choices", [&](PersistentSettings& s) { s.drawingStyle = text; });
+  return Status::success();
+}
+
 Status Modeler::setDetailDrawings(const DetailDrawings& drawings) {  // A6-6 (docs/lanes/kanabakari.md)
   if (const std::string problem = detailDrawingsProblem(document_, drawings); !problem.empty()) return Status::failure(problem);
   auto j = nlohmann::json::parse(document_.settings().drawingStyle, nullptr, false);

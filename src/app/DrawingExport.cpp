@@ -10,6 +10,7 @@
 #include <set>
 #include "DrawingExport.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/DrawingStyle.h"  // lane layout
 
 #include <chrono>
 #include <cmath>
@@ -457,6 +458,7 @@ DrawingDialog::DrawingDialog(const doc::Document& document, QWidget* parent, boo
 
   auto* right = new QVBoxLayout;
   root->addLayout(right, 1);
+  right_ = right;  // lane layout: the drawing choices' row goes on top (setSettingsHooks)
   preview_ = new QLabel;
   preview_->setObjectName(QStringLiteral("drawingPreview"));
   preview_->setMinimumSize(560, 400);
@@ -628,6 +630,58 @@ draw::SheetSpec DrawingDialog::sheetSpec() const {
   s.labelPlacements = doc::labelPlacementsOf(document_);  // docs/365
   s.title.date = date_->text().toStdString();
   return s;
+}
+
+void DrawingDialog::setSettingsHooks(SettingsHooks hooks) {  // lane layout (docs/406 その 14 の 3)
+  settingsHooks_ = std::move(hooks);
+  if (!right_ || findChild<QGroupBox*>(QStringLiteral("drawingChoicesBox"))) return;
+  auto* box = new QGroupBox(tr("図面の描き方（プロジェクトに保存。変えるとこの図にすぐ出ます。Ctrl+Z で戻せます）"));
+  box->setObjectName(QStringLiteral("drawingChoicesBox"));
+  auto* rows = new QVBoxLayout(box);
+  auto* openers = new QHBoxLayout;
+  const auto opener = [&](const QString& label, const QString& name, const QString& tip, std::function<void()> open) {
+    if (!open) return;
+    auto* b = new QPushButton(label);
+    b->setObjectName(name);
+    b->setToolTip(tip);
+    connect(b, &QPushButton::clicked, this, [this, open] {
+      open();
+      documentChanged();
+    });
+    openers->addWidget(b);
+  };
+  opener(tr("字の高さ・引出線の角度..."), QStringLiteral("drawingTextHeightsButton"),
+         tr("室名・レベル・寸法・注の字の高さと、引出線（￣＼）の斜めの角度（図面のペン）"), settingsHooks_.textHeights);
+  opener(tr("図面一式に出す断面..."), QStringLiteral("drawingSectionsButton"),
+         tr("保存済みの断面のうち、図面一式の断面図（A-A、B-B…）にする物"), settingsHooks_.sections);
+  opener(tr("紙ごとの縮尺..."), QStringLiteral("drawingSheetScalesButton"), tr("図面一式の紙ごとの縮尺"), settingsHooks_.sheetScales);
+  openers->addStretch();
+  rows->addLayout(openers);
+  if (settingsHooks_.choose) {
+    auto* choices = new QHBoxLayout;
+    for (const doc::DrawingChoiceKind& kind : doc::drawingChoiceKinds()) {
+      auto* combo = new QComboBox;
+      combo->setObjectName(QStringLiteral("drawingChoice_") + QString::fromStdString(kind.key));
+      for (const auto& [value, label] : kind.values) combo->addItem(QString::fromStdString(label), QString::fromStdString(value));
+      const std::string now = settingsHooks_.chosen ? settingsHooks_.chosen(kind.key) : std::string();
+      if (const int at = combo->findData(QString::fromStdString(now)); at >= 0) combo->setCurrentIndex(at);
+      connect(combo, &QComboBox::currentIndexChanged, this, [this, combo, key = kind.key] {
+        if (const Status ok = settingsHooks_.choose(key, combo->currentData().toString().toStdString()); !ok)
+          error_ = QString::fromStdString(ok.message());
+        documentChanged();
+      });
+      choices->addWidget(new QLabel(QString::fromStdString(kind.label)));
+      choices->addWidget(combo, 1);
+    }
+    rows->addLayout(choices);
+  }
+  right_->insertWidget(0, box);
+}
+
+void DrawingDialog::documentChanged() {  // lane layout
+  if (job_.valid()) job_.wait();
+  snapshot_ = std::make_shared<const doc::Document>(document_);
+  viewChanged();
 }
 
 void DrawingDialog::viewChanged() {

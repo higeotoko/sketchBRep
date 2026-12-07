@@ -155,7 +155,14 @@ std::vector<double> penDashes(Pen pen) {
 
 namespace {
 // Lane hdraw: the model height of the site plan's ±0 (the site ground's datum, when its height in the model is given), else 0.
+// Lane layout (docs/406 その 14 の 2): or the GL round the building, when the person chose it ("level_datum":
+// "building_gl"): the model's GL level (one named GL), else the model's 0.
 double siteDatumZ(const doc::Document& document) {
+  if (doc::drawingChoices(document).levelDatum == "building_gl") {
+    for (const doc::FloorLevel& l : document.settings().levels)
+      if (doc::isGroundLevelName(l.name)) return l.elevation;
+    return 0.0;
+  }
   const auto& site = document.settings().siteBoundary;
   return site && site->ground && site->ground->datumZ ? *site->ground->datumZ : 0.0;
 }
@@ -2121,6 +2128,12 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       }
     }
     if (visible.empty()) view.calculationNotes[1] = "一点鎖線：敷地境界　建物の上面投影なし";
+    {  // lane layout: the walls' outline solid, the roofs dashed (SitePlanMarks.cpp)
+      std::vector<Item> outline;
+      detail::siteBuildingLines(document, spec, visible, hidden, outline);
+      if (!outline.empty()) view.calculationNotes[1] = "一点鎖線：敷地境界　実線：建物の外形（壁芯）　破線：屋根";
+      for (Item& i : outline) visible.push_back(std::move(i));
+    }
     // Lane sitedraw: with walls, the drawing's distances are from the boundary lines to the walls (SitePlanMarks.cpp); the
     // distance to the projection stays a note then (drawn as before without walls).
     std::vector<std::string> marksNotes;
@@ -3542,7 +3555,9 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           framePrefixes.insert(o.name + " ");
     // Lane hdraw (例題H の最後の比べ #6): one ±0 for the set: when the site's ground gives its datum's height in the model, the
     // levels are written from that datum, as the site plan's points are (熊本の作成例 0-7: GL+400 over the road's ±0).
-    if (const auto& site = document.settings().siteBoundary; site && site->ground && site->ground->datumZ)
+    if (doc::drawingChoices(document).levelDatum == "building_gl")  // lane layout (docs/406 その 14 の 2)
+      view.calculationNotes.push_back("高さの ±0：建物の周りの GL");
+    else if (const auto& site = document.settings().siteBoundary; site && site->ground && site->ground->datumZ)
       view.calculationNotes.push_back("高さの ±0：" + (site->ground->datum.empty() ? std::string("敷地の基準点") : site->ground->datum) + "（配置図と同じ）");
     for (const doc::FloorLevel& l : document.settings().levels) {
       LevelMark m;
@@ -3776,8 +3791,27 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       roomTagsPlaced = true;
       for (const TagBlock& b : tagBlocks) {
         const auto outline = inside.find(b.room);
-        if (outline == inside.end() || outline->second.size() < 3) continue;
+        // Lane layout: a room whose inner outline is not known (a hall open to its stair, a kitchen with its counter) is
+        // looked at too (it was passed over, its name left on the lines): kept off the other rooms' floors and within
+        // 9 mm of its marker instead of inside its outline.
+        const bool known = outline != inside.end() && outline->second.size() >= 3;
         if (view.items[b.first].text.empty()) continue;  // written on the sheet with a leader already
+        const auto onAnotherRoom = [&](const Item& t) {
+          const double hw = 0.6 * t.height * sp * static_cast<double>(t.text.size()) / 3.0, hh = t.height * sp / 2;  // roughly
+          const gp_Pnt2d c = t.points.front();
+          for (const gp_Pnt2d& q : {c, gp_Pnt2d(c.X() - hw, c.Y() - hh), gp_Pnt2d(c.X() + hw, c.Y() + hh), gp_Pnt2d(c.X() - hw, c.Y() + hh),
+                                    gp_Pnt2d(c.X() + hw, c.Y() - hh)})
+            for (const auto& [id, area] : inside) {
+              if (id == b.room || area.size() < 3) continue;
+              bool in = false;
+              for (std::size_t i = 0, j = area.size() - 1; i < area.size(); j = i++)
+                if ((area[i].Y() > q.Y()) != (area[j].Y() > q.Y()) &&
+                    q.X() < (area[j].X() - area[i].X()) * (q.Y() - area[i].Y()) / (area[j].Y() - area[i].Y()) + area[i].X())
+                  in = !in;
+              if (in) return true;
+            }
+          return false;
+        };
         std::vector<Item> others;
         others.reserve(view.items.size());
         for (std::size_t k = 0; k < view.items.size(); ++k)
@@ -3786,14 +3820,17 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           for (std::size_t k = b.first; k < b.first + b.count; ++k) {
             Item moved = view.items[k];
             moved.points.front().SetCoord(moved.points.front().X() + dx, moved.points.front().Y() + dy);
-            if (!textFitsInside(moved, outline->second, sp, 0.3) || !textIsClear(moved, others, sp, 0.3)) return false;
+            // Lane layout: clear of the lines by the sheet check's own gap (0.8 mm): at 0.3 a name was "placed" where the
+            // check then found a line through it (例題H's キッチン, 2 階ホール), and never went to the margin's column.
+            if (known ? !textFitsInside(moved, outline->second, sp, 0.3) : onAnotherRoom(moved)) return false;
+            if (!textIsClear(moved, others, sp, 0.8)) return false;
           }
           return true;
         };
         if (fits(0, 0)) continue;
         bool placed = false;
         const double step = 1.5 * sp;
-        for (int ring = 1; ring <= 16 && !placed; ++ring)
+        for (int ring = 1; ring <= (known ? 16 : 6) && !placed; ++ring)
           for (int i = -ring; i <= ring && !placed; ++i)
             for (int j = -ring; j <= ring && !placed; ++j) {
               if (std::max(std::abs(i), std::abs(j)) != ring || !fits(i * step, j * step)) continue;
