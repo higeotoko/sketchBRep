@@ -7673,6 +7673,15 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     if (view.kind == draw::ViewKind::Elevation && name.size() >= 9 && name.compare(name.size() - 9, 9, "立面図") == 0)
       if (std::string note = elevationFinishNote(document); !note.empty()) v.calculationNotes.push_back(std::move(note));
   };
+  // Lane hdraw: what is put on a made view before it is laid out, in one place: the set lays each drawing out twice (to choose
+  // its scale and paper, then again with the sheet numbers and the cut marks), and a step put in one of the two only (the
+  // sheet notes, before) was not on the sheets of the set. Both layouts call this.
+  const auto finishView = [&](const std::string& name, const draw::ViewSpec& spec, bool groundTableApart, draw::View& v) {
+    v.spec.title = spec.title;  // the drawing's own name in its caption; the sheet's (with its tables) in the title block
+    markDetailDrawings(document, v);  // A6-6 (docs/lanes/kanabakari.md): the 展開記号 and 矩計図 cuts on the plans
+    addSheetNotes(name, spec, v);
+    if (groundTableApart) v.siteGroundTable.reset();  // docs/378
+  };
   std::vector<Planned> planned;
   // Plans: one per storey (levels at one height are one storey: the "...FL" one).
   std::vector<FloorLevel> levels = document.settings().levels;
@@ -7705,9 +7714,16 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   };
   std::vector<Cut> cuts;
   if (spec.sections) {
-    for (const SectionPlane& sp : document.settings().sections) {
+    // Lane hdraw: the planes marked for the drawing set when any is (as many as marked), else the active one.
+    const auto vertical = [](const SectionPlane& sp) {
       const gp_Vec n(sp.normal[0], sp.normal[1], 0);
-      if (!sp.active || n.Magnitude() < 0.5 * std::hypot(n.Magnitude(), sp.normal[2])) continue;  // vertical planes only
+      return n.Magnitude() >= 0.5 * std::hypot(n.Magnitude(), sp.normal[2]);
+    };
+    const auto& planes = document.settings().sections;
+    const bool marked = std::any_of(planes.begin(), planes.end(), [&](const SectionPlane& sp) { return sp.drawing && vertical(sp); });
+    for (const SectionPlane& sp : planes) {
+      const gp_Vec n(sp.normal[0], sp.normal[1], 0);
+      if (!(marked ? sp.drawing : sp.active) || !vertical(sp)) continue;  // vertical planes only
       const std::string label(1, static_cast<char>('A' + std::min<std::size_t>(cuts.size(), 25)));
       cuts.push_back({label, label + "-" + label + " 断面図", gp_Pnt(sp.origin[0], sp.origin[1], sp.origin[2]), gp_Dir(n)});
     }
@@ -8236,10 +8252,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       }
       // The drawing's own name in its caption; the sheet's (with its tables) in the title block.
       draw::View v = *view;
-      v.spec.title = p.view->title;
-      markDetailDrawings(document, v);  // A6-6 (docs/lanes/kanabakari.md): the 展開記号 and 矩計図 cuts on the plans
-      addSheetNotes(p.name, *p.view, v);
-      if (planned[pi].groundTableApart) v.siteGroundTable.reset();
+      finishView(p.name, *p.view, planned[pi].groundTableApart, v);
       return v;
     };
     if (p.view) {
@@ -8386,10 +8399,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       Result<draw::Sheet> laid = Result<draw::Sheet>::failure("");
       if (view) {
         draw::View named = *view;
-        named.spec.title = p->view->title;
-        markDetailDrawings(document, named);  // A6-6 (docs/lanes/kanabakari.md), as when laid out the first time
-        addSheetNotes(names[i], *p->view, named);  // lane hdraw: as the first time too
-        if (p->groundTableApart) named.siteGroundTable.reset();  // docs/378
+        finishView(names[i], *p->view, p->groundTableApart, named);  // lane hdraw: the same as the first time
         if (viewSpec.kind == draw::ViewKind::Plan) northOf[i] = view->trueNorth;
         // docs/145: a section names the plan sheets it is marked on (where it is cut). docs/355: the floor plans
         // (平面図) only: with the bracing and insulation plans too, six sheets ran the title off the frame.

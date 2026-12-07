@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cmath>
 #include <map>
 #include <optional>
 #include <string>
@@ -26,8 +27,9 @@ std::string grouped(double v) {
 }
 }  // namespace
 
-void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal,
-                     std::vector<draw::View::BracingMark>& marks, std::vector<draw::DimensionMark>& dimensions) {
+void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal, const std::vector<draw::Item>& items,
+                     const std::vector<draw::DimensionMark>& dimensions, double valueHeight, std::vector<draw::View::BracingMark>& marks,
+                     std::vector<draw::Item>& out) {
   if (spec.kind != draw::ViewKind::Section || !spec.heightDims || spec.insulation || !spec.framingPreset.empty()) return;
   const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
   const auto local = [&](const gp_Pnt& p) { return p.Transformed(toLocal); };
@@ -68,13 +70,98 @@ void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const
       // As a room's name: over the grid lines and the dashed ones (they stop at it), not off to the side.
       marks.push_back({gp_Pnt2d(lm.X(), lm.Y()), r.name, 2.5, false, true});
       if (!ceiling) continue;
-      // The dimension a little inside its left wall, from the floor to the ceiling (熊本 0-7: CH=2,400 along it).
-      const gp_Pnt lf = local(a), lc = local(gp_Pnt(a.X(), a.Y(), floor + r.ceilingHeight));
-      // A fifth of the room's width in, 4 to 10 mm on paper (close to the wall, the eaves' and the walls' dimension values
-      // were on it).
-      const double inward = std::clamp(0.2 * (crossings[k + 1].first - crossings[k].first), 4.0 * sp, 10.0 * sp);
-      dimensions.push_back({gp_Pnt2d(lf.X() + inward, lf.Y()), gp_Pnt2d(lc.X() + inward, lc.Y()), gp_Vec2d(0, 0),
-                            "CH=" + grouped(r.ceilingHeight)});
+      // The ceiling's height drawn here, not as a dimension of the sheet (its value, stepping off a line through it, went
+      // past the line's ends onto the eaves' words): a line from the floor to the ceiling with its ticks and 「CH=2,400」
+      // written up along its left, at the first place across the room (a fifth in, then further) where no line of the
+      // drawing runs through that strip; none clear: the first.
+      const double u0 = crossings[k].first, u1 = crossings[k + 1].first;
+      const double v0 = local(a).Y(), v1 = local(gp_Pnt(a.X(), a.Y(), floor + r.ceilingHeight)).Y();
+      const std::string words = "CH=" + grouped(r.ceilingHeight);
+      const double textH = valueHeight * sp, textW = 0.6 * valueHeight * static_cast<double>(words.size()) * sp;
+      // How many of the drawing's lines and words lie in the strip the line and its words take at `u`.
+      const auto blockers = [&](double u) {
+        int count = 0;
+        const double x0 = u - 1.5 * sp - textH, x1 = u + 0.8 * sp, y0 = v0 + 0.5 * sp, y1 = v1 - 0.5 * sp;
+        // The dimensions the sheet draws (their lines and extension lines) as lines too.
+        std::vector<draw::Item> lines;
+        for (const draw::DimensionMark& d : dimensions) {
+          const gp_Pnt2d da(d.a.XY() + d.offset.XY()), db(d.b.XY() + d.offset.XY());
+          for (const auto& [p, q] : {std::pair{d.a, da}, std::pair{d.b, db}, std::pair{da, db}}) {
+            draw::Item l;
+            l.kind = draw::Item::Kind::Line;
+            l.points = {p, q};
+            lines.push_back(std::move(l));
+          }
+        }
+        std::vector<const draw::Item*> all;
+        for (const draw::Item& i : items) all.push_back(&i);
+        for (const draw::Item& i : lines) all.push_back(&i);
+        for (const draw::Item* each : all) {
+          const draw::Item& i = *each;
+          if (i.kind == draw::Item::Kind::Text && !i.points.empty()) {  // other words: their box, roughly
+            std::size_t chars = 0;
+            for (const unsigned char c : i.text) chars += (c & 0xC0) != 0x80;
+            const double hw = 0.6 * i.height * static_cast<double>(chars) * sp / 2 + 0.5 * sp, hh = i.height * sp / 2 + 0.5 * sp;
+            const gp_Pnt2d c = i.points.front();
+            if (c.X() + hw >= x0 && c.X() - hw <= x1 && c.Y() + hh >= y0 && c.Y() - hh <= y1) ++count;
+            continue;
+          }
+          if (i.kind != draw::Item::Kind::Line && i.kind != draw::Item::Kind::Polyline && i.kind != draw::Item::Kind::Fill) continue;
+          if (i.pen == draw::Pen::Grid || i.pen == draw::Pen::Level) continue;  // they stop at words
+          for (std::size_t n = 0; n + 1 < i.points.size() + (i.closed ? 1 : 0); ++n) {
+            const gp_Pnt2d& p = i.points[n];
+            const gp_Pnt2d& q = i.points[(n + 1) % i.points.size()];
+            // The segment against the strip (clipped on x, then its y range there).
+            const double lo = std::max(x0, std::min(p.X(), q.X())), hi = std::min(x1, std::max(p.X(), q.X()));
+            if (lo > hi) continue;
+            double ya, yb;
+            if (std::abs(q.X() - p.X()) < 1e-9) ya = std::min(p.Y(), q.Y()), yb = std::max(p.Y(), q.Y());
+            else {
+              const double ta = (lo - p.X()) / (q.X() - p.X()), tb = (hi - p.X()) / (q.X() - p.X());
+              ya = p.Y() + (q.Y() - p.Y()) * ta, yb = p.Y() + (q.Y() - p.Y()) * tb;
+              if (ya > yb) std::swap(ya, yb);
+            }
+            if (yb >= y0 && ya <= y1) {
+              ++count;
+              break;
+            }
+          }
+        }
+        return count;
+      };
+      // Across the room in steps of 3 mm on paper (from a fifth in), the first clear; none clear: the least crossed.
+      std::optional<double> at;
+      int fewest = 1 << 30;
+      std::vector<double> tries;
+      const double first = u0 + 0.2 * (u1 - u0);
+      for (double u = first; u < u1 - 2.0 * sp; u += 3.0 * sp) tries.push_back(u);
+      for (double u = first - 3.0 * sp; u > u0 + 2.5 * sp + textH; u -= 3.0 * sp) tries.push_back(u);
+      for (const double u : tries) {
+        const int n = blockers(u);
+        if (n < fewest) fewest = n, at = u;
+        if (n == 0) break;
+      }
+      const double u = at ? *at : u0 + std::clamp(0.2 * (u1 - u0), 4.0 * sp, 10.0 * sp);
+      const auto segment = [&](double xa, double ya, double xb, double yb) {
+        draw::Item l;
+        l.kind = draw::Item::Kind::Line;
+        l.pen = draw::Pen::Dimension;
+        l.points = {gp_Pnt2d(xa, ya), gp_Pnt2d(xb, yb)};
+        out.push_back(std::move(l));
+      };
+      segment(u, v0, u, v1);
+      for (const double v : {v0, v1}) segment(u - 0.85 * sp, v - 0.85 * sp, u + 0.85 * sp, v + 0.85 * sp);  // the ticks
+      draw::Item t;
+      t.kind = draw::Item::Kind::Text;
+      t.pen = draw::Pen::Dimension;
+      t.text = words;
+      t.height = valueHeight;
+      t.angle = std::acos(-1.0) / 2;
+      t.hAlign = 1;
+      t.vAlign = 0;  // up along the line, on its left
+      t.points = {gp_Pnt2d(u - 1.2 * sp, (v0 + v1) / 2)};
+      out.push_back(std::move(t));
+      (void)textW;
     }
   }
 }
@@ -108,7 +195,9 @@ void addBalconyWords(const Document& document, const draw::ViewSpec& spec, const
     double x0, y0, z0, x1, y1, z1;
     box.Get(x0, y0, z0, x1, y1, z1);
     const long long offset = std::llround(top - *storey);
-    std::string words = (o.name.empty() ? std::string("バルコニー") : o.name) + " FL" +
+    // The name the person gave; the app's own one ("Balcony 2", Modeler::createBalcony) said as バルコニー.
+    const bool ownName = !o.name.empty() && o.name.rfind("Balcony", 0) != 0;
+    std::string words = (ownName ? o.name : std::string("バルコニー")) + " FL" +
                         (offset == 0 ? std::string("±0") : (offset > 0 ? "+" : "-") + std::to_string(std::llabs(offset)));
     const std::string rail = j.value("rail", std::string("wall"));
     if (rail != "none") words += " 手すり H" + grouped(j.value("rail_height", 1100.0));

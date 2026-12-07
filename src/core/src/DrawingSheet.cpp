@@ -963,25 +963,25 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const auto heightText = [](const LevelMark& l) {
     return std::abs(l.elevation) < 0.5 ? std::string("±0") : (l.elevation > 0 ? "+" : "") + mm(l.elevation);
   };
-  // docs/300: a level is marked with a triangle on its line (▽, the ground ▼) and its name beside it,
-  // as Japanese elevations and sections write heights (▽2FL); the height under the name.
+  // docs/300: a level is marked with a triangle on its line (▽, the ground ▼) and its name beside it, as Japanese
+  // elevations and sections write heights (▽2FL).
+  // Lane hdraw (docs/406 その 12 の 2): each level's words on a shouldered leader 「￣＼」: from its triangle up and to the
+  // left at one angle (60°) to a short horizontal shoulder, the words on the shoulder, the name and its height on one line
+  // (1FL +630). The shoulders are stacked from the lowest level up, one line apart (never under the level they name),
+  // and the triangles of levels closer than a triangle step to the right: then each leader starts right of and not
+  // lower than the one under it, at the same angle, and no leader runs through another's shoulder or words.
   const double mark = 2.5 * s;  // the triangle's width on paper
-  // docs/357, 369: the names end short of the dimensions and of the drawing (written rightwards from the column).
-  double column = leftmost - 3 * margin;
-  for (const LevelMark& l : levels) {
-    // Lane hdraw (例題H の最後の比べ #6): the height on the name's line, after it (under the name, stacked levels put it
-    // over the next one's name: "+3570" read as the 1FL's).
-    const double width = mark + 0.8 * s + (textWidth(l.name, 3.5) + 1.5 + textWidth(heightText(l), 2.5)) * s;
-    column = std::min(column, leftmost - width - 2.0 * s);
-  }
-  double previousV = -1e300, previousAt = column, previousLabel = -1e300;
+  const double nameH = view.levelTextHeight, valueH = view.levelValueHeight;
+  const double slope = std::tan(60.0 * M_PI / 180.0);
+  const double row = (std::max(nameH, valueH) + 1.6) * s, rise = 2.0 * s;
+  const double start = leftmost - mark - 2.0 * s;  // the triangles, left of the dimensions and the drawing
+  double previousV = -1e300, previousAt = start, previousShoulder = -1e300;
   for (const LevelMark& l : levels) {
     const std::string h = heightText(l);
     const double u1 = model.x1 + margin;
-    double at = column;
-    if (l.v - previousV < 1.2 * mark) at = previousAt - mark - 0.6 * s;
-    const double label = std::max(l.v, previousLabel + 5.0 * s);  // lane hdraw: one line a level (the name 3.5 mm)
-    items.push_back(line(Pen::Level, gp_Pnt2d(at, l.v), gp_Pnt2d(u1, l.v)));
+    double at = start;
+    if (l.v - previousV < 1.2 * mark) at = previousAt + mark + 0.6 * s;
+    items.push_back(line(Pen::Level, gp_Pnt2d(start, l.v), gp_Pnt2d(u1, l.v)));
     {
       Item triangle;
       triangle.pen = Pen::Level;
@@ -992,22 +992,27 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       triangle.closed = true;
       items.push_back(std::move(triangle));
     }
-    const double textAt = column + mark + 0.8 * s;
-    // docs/392 (U5): the name and the height move together by hand, a leader from the triangle to the name.
-    const gp_Pnt2d nameAt(textAt, label + 1.0 * s);
-    const gp_Pnt2d tip(at + mark, l.v + 0.9 * mark);
+    const gp_Pnt2d from(at, l.v + 0.9 * mark);  // the triangle's upper left corner
+    const double shoulderY = std::max(from.Y() + rise, previousShoulder + row);
+    const gp_Pnt2d knee(from.X() - (shoulderY - from.Y()) / slope, shoulderY);
+    const double wordsW = (textWidth(l.name, nameH) + 1.0 + textWidth(h, valueH)) * s;
+    const gp_Pnt2d end(knee.X() - wordsW - 1.0 * s, shoulderY);
+    // docs/392 (U5): the name and the height move together by hand (then a leader from the triangle to the name).
+    const gp_Pnt2d nameAt(end.X() + 0.5 * s, shoulderY + 0.5 * s);
     const std::string levelKey = labelKey(view.spec.title, "level", l.name, nameAt);
     const bool byHand = spec.labelPlacements.count(levelKey) > 0;
-    if (!byHand && (label > l.v + 1e-9 || at < column - 1e-9))  // the leader from the triangle to its name
-      items.push_back(line(Pen::Text, tip, gp_Pnt2d(textAt - 0.4 * s, label + 0.4 * s)));
+    if (!byHand) {
+      items.push_back(line(Pen::Text, from, knee));
+      items.push_back(line(Pen::Text, knee, end));
+    }
     const std::size_t wordsFirst = items.size();
-    items.push_back(text(Pen::Level, nameAt, l.name, 3.5, 0, 0));
-    items.push_back(text(Pen::Level, gp_Pnt2d(textAt + (textWidth(l.name, 3.5) + 1.5) * s, label + 1.0 * s), h, 2.5, 0, 0));
+    items.push_back(text(Pen::Level, nameAt, l.name, nameH, 0, 0));
+    items.push_back(text(Pen::Level, gp_Pnt2d(nameAt.X() + (textWidth(l.name, nameH) + 1.0) * s, nameAt.Y()), h, valueH, 0, 0));
     if (movableGroup(items, wordsFirst, items.size(), wordsFirst, levelKey, nameAt, spec.labelPlacements, s))
-      items.push_back(line(Pen::Text, tip, nearestOnWord(items[wordsFirst], tip, s)));
+      items.push_back(line(Pen::Text, from, nearestOnWord(items[wordsFirst], from, s)));
     previousV = l.v;
     previousAt = at;
-    previousLabel = label;
+    previousShoulder = shoulderY;
   }
   // docs/369: a dimension's value that runs through a line drawn before it (a short overhang's "450" over the wall of the
   // storey above, example F's lean-to) goes under its line, or beyond one of its ends, where that is clear (of the other
@@ -1022,7 +1027,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   std::vector<std::pair<std::size_t, gp_Pnt2d>> dimensionValues;
   for (const DimensionMark& d : view.dimensions) {
     const std::size_t first = items.size();
-    dimension(items, d.a, d.b, d.offset, d.text, s);
+    dimension(items, d.a, d.b, d.offset, d.text, s, view.dimensionTextHeight);  // lane hdraw: the project's size
     if (items.size() == first || items.back().kind != Item::Kind::Text || items.back().points.empty()) continue;
     dimensionValues.push_back({items.size() - 1, gp_Pnt2d((d.a.XY() + d.b.XY()) / 2 + d.offset.XY())});
     std::vector<Item> others, dimensions;
@@ -1499,7 +1504,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
                              ? gp_Pnt2d(std::min(kLeftMargin * s + 6 * s, all.x0 + dx), all.y1 + dy + (calculationLines.size() - i + 1) * 4.0 * s)
                              : besideW > 0 ? P(paper->w - kMargin - besideW, paper->h - kMargin - 3 - i * 4.0)  // lane hfinish
                                            : P(kLeftMargin + 2, paper->h - kMargin - 3 - i * 4.0),
-                         calculationLines[i], spec.compactDiagram ? 2.8 : 2.2, 0, 0));
+                         calculationLines[i], spec.compactDiagram ? 2.8 : view.noteTextHeight, 0, 0));  // lane hdraw
   if (!spec.compactDiagram && spec.north && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
     appendNorthMark(items, P(ax1 - 15, ay1 - 16), s, view.trueNorth);
   }

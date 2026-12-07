@@ -46,4 +46,37 @@ LinePen insulationLinePen(const Document& document) {
   return pen;
 }
 
+const std::vector<std::pair<std::string, std::string>>& textHeightKinds() {
+  static const std::vector<std::pair<std::string, std::string>> kinds = {
+      {"room", "室名（平面図）"}, {"level", "レベルの名前（立面図・断面図）"}, {"level_value", "レベルの高さの値"},
+      {"dimension", "寸法の値"}, {"note", "図の上の注"}};
+  return kinds;
+}
+
+double textHeightOf(const TextHeights& h, const std::string& key) {
+  if (key == "room") return h.room;
+  if (key == "level") return h.level;
+  if (key == "level_value") return h.levelValue;
+  if (key == "dimension") return h.dimension;
+  if (key == "note") return h.note;
+  return std::nan("");
+}
+
+TextHeights textHeights(const Document& document) {
+  TextHeights h;
+  const auto j = nlohmann::json::parse(document.settings().drawingStyle, nullptr, false);
+  if (!j.is_object() || !j.contains("text_heights") || !j.at("text_heights").is_object()) return h;
+  for (const auto& [key, value] : j.at("text_heights").items()) {
+    if (!value.is_number()) continue;
+    const double v = value.get<double>();
+    if (!std::isfinite(v) || v < kTextMinHeight || v > kTextMaxHeight) continue;
+    if (key == "room") h.room = v;
+    else if (key == "level") h.level = v;
+    else if (key == "level_value") h.levelValue = v;
+    else if (key == "dimension") h.dimension = v;
+    else if (key == "note") h.note = v;
+  }
+  return h;
+}
+
 }  // namespace sbr::doc

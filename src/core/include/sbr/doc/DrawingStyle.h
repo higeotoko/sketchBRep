@@ -3,6 +3,8 @@
 // the project (DocumentSettings::drawingStyle, saved and undone with it). Now the 断熱ライン's colour and width.
 
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "sbr/Types.h"
 
@@ -25,5 +27,22 @@ constexpr double kLinePenMinWidth = 0.13, kLinePenMaxWidth = 3.0;
 // "#RRGGBB" for 0xRRGGBB, and back (nothing for anything else).
 std::string rgbText(int rgb);
 Result<int> rgbFromText(const std::string& text);
+
+// Lane hdraw (docs/406 その 12 の 2): the words' heights on the drawings by kind (mm on paper), the person's choice kept in
+// the drawing style ("text_heights"). The levels' names and heights smaller than before (3.5 / 2.5 mm: 「文字がでかすぎる」);
+// the others as they were until they are looked at again (docs/lanes/hdraw.md 「次」).
+struct TextHeights {
+  double room = 3.0;        // a room's name on a plan (its area and ceiling height under it: dimension's size)
+  double level = 2.5;       // a level's name on an elevation or a section (▽1FL)
+  double levelValue = 2.0;  // its height after the name (+630)
+  double dimension = 2.5;   // a dimension's value
+  double note = 2.2;        // the notes above a drawing
+};
+// key, label, for the screen and the AI: room, level, level_value, dimension, note.
+const std::vector<std::pair<std::string, std::string>>& textHeightKinds();
+// Heights the person may give: from the sheet check's smallest (tiny_text, 1.8 mm) to 7 mm.
+constexpr double kTextMinHeight = 1.8, kTextMaxHeight = 7.0;
+TextHeights textHeights(const Document& document);
+double textHeightOf(const TextHeights& heights, const std::string& key);  // NaN for an unknown key
 
 }  // namespace sbr::doc

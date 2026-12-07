@@ -1112,6 +1112,12 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     return R::failure("within must name a group");
   View view;
   view.spec = spec;
+  // Lane hdraw: the words' heights the project chose (DrawingStyle.h).
+  const doc::TextHeights heights = doc::textHeights(document);
+  view.levelTextHeight = heights.level;
+  view.levelValueHeight = heights.levelValue;
+  view.dimensionTextHeight = heights.dimension;
+  view.noteTextHeight = heights.note;
   const bool sitePlan = spec.kind == ViewKind::SitePlan;
   std::vector<std::pair<Item, std::vector<gp_Pnt2d>>> zoneLabels;  // docs/lanes/height2.md: placed at the end, where clear
   if ((spec.kind == ViewKind::Plan || sitePlan) && document.settings().siteNorth) {
@@ -3653,7 +3659,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
             for (std::size_t k = 0; k < lines->second.size(); ++k) {
               Item line = text;
               line.text = lines->second[k];
-              line.height = k == 0 ? 3.0 : 2.5;
+              line.height = k == 0 ? heights.room : heights.dimension;  // lane hdraw: the project's sizes (3.0 / 2.5 as before)
               line.points = {gp_Pnt2d(at.X(), top - step * static_cast<double>(k))};
               view.items.push_back(std::move(line));
             }
@@ -4112,7 +4118,6 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   // Lane baywindow (docs/lanes/baywindow.md): the bay windows' words and the glass of their side windows.
   for (Item& i : doc::bayWindowItems(document, spec, proj.toLocal, view.bracingMarks)) view.items.push_back(std::move(i));
   // Lane hdraw (例題H の最後の比べ #3): the sections' rooms, their names and ceiling heights (規則 第1条の3 表一).
-  doc::addSectionRooms(document, spec, proj.toLocal, view.bracingMarks, view.dimensions);
   doc::addBalconyWords(document, spec, proj.toLocal, view.bracingMarks);  // lane hdraw (#13)
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && placeRoomTags) placeRoomTags();
   if (spec.memberLabels) {
@@ -4256,6 +4261,13 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   // Lane hdraw (例題H の最後の比べ #14): the room tags looked at once more, the drawing finished (the lines drawn after they
   // were placed, a counter's or a stair's, the openings' marks, ran through a name or an area left where it was).
   if (placeRoomTags) placeRoomTags();
+  // Lane hdraw (例題H の最後の比べ #3): the sections' rooms, their names and ceiling heights (規則 第1条の3 表一), the drawing
+  // finished (the roofs' pitch marks were drawn after them and the CH was put on them).
+  {
+    std::vector<Item> ceilings;
+    doc::addSectionRooms(document, spec, proj.toLocal, view.items, view.dimensions, view.dimensionTextHeight, view.bracingMarks, ceilings);
+    for (Item& i : ceilings) view.items.push_back(std::move(i));
+  }
   if (spec.window) clipToWindow(view, *spec.window);  // docs/383
   if (view.items.empty() && view.grids.empty()) {
     return R::failure(cutting ? "Nothing on this side of the cut: check the cut height or the side looked at"

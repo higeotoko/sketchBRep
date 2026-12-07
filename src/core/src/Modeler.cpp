@@ -4845,6 +4845,29 @@ Status Modeler::setInsulationLinePen(std::optional<std::pair<int, double>> pen) 
   return Status::success();
 }
 
+Status Modeler::setTextHeights(const std::map<std::string, double>& heights, bool reset) {  // lane hdraw
+  for (const auto& [key, value] : heights) {
+    if (std::isnan(textHeightOf(TextHeights{}, key)))
+      return Status::failure("字の種類は room・level・level_value・dimension・note のどれかです（" + key + "）");
+    if (!std::isnan(value) && (!std::isfinite(value) || value < kTextMinHeight || value > kTextMaxHeight))
+      return Status::failure("字の高さは紙の上で 1.8〜7.0 mm です（" + key + "）");
+  }
+  auto j = nlohmann::json::parse(document_.settings().drawingStyle, nullptr, false);
+  if (!j.is_object()) j = nlohmann::json::object();
+  nlohmann::json given = reset || !j.contains("text_heights") || !j.at("text_heights").is_object() ? nlohmann::json::object()
+                                                                                                   : j.at("text_heights");
+  for (const auto& [key, value] : heights) {
+    if (std::isnan(value)) given.erase(key);
+    else given[key] = value;
+  }
+  if (given.empty()) j.erase("text_heights");
+  else j["text_heights"] = given;
+  const std::string text = j.dump();
+  if (text == document_.settings().drawingStyle) return Status::success();
+  editSettings(document_, history_, "Text Heights", [&](PersistentSettings& s) { s.drawingStyle = text; });
+  return Status::success();
+}
+
 Status Modeler::setDetailDrawings(const DetailDrawings& drawings) {  // A6-6 (docs/lanes/kanabakari.md)
   if (const std::string problem = detailDrawingsProblem(document_, drawings); !problem.empty()) return Status::failure(problem);
   auto j = nlohmann::json::parse(document_.settings().drawingStyle, nullptr, false);
@@ -5093,6 +5116,14 @@ void Modeler::activateSection(std::size_t index) {
     for (std::size_t i = 0; i < s.sections.size(); ++i) s.sections[i].active = i == index;
     s.sectionDisplay.cuts = true;
   });
+}
+
+bool Modeler::setSectionDrawing(std::size_t index, bool drawing) {
+  if (index >= document_.settings().sections.size()) return false;
+  if (document_.settings().sections[index].drawing == drawing) return true;
+  editSettings(document_, history_, drawing ? "Section In The Drawing Set" : "Section Out Of The Drawing Set",
+               [&](PersistentSettings& s) { s.sections[index].drawing = drawing; });
+  return true;
 }
 
 void Modeler::setSectionPlanesVisible(bool visible) {
