@@ -7026,7 +7026,7 @@ draw::Table scheduleTable(const Document& document, int which) {
       for (const AreaRow* s : storeys) written += std::floor(s->legalFloor / 1e6 * 100.0 + 1e-7) / 100.0;
       t.rows.push_back({"延べ面積", (storeys.size() > 1 ? number(written, 2) + " m²" : permitArea(areas.legalTotal)) +
                                         (each.empty() ? std::string() : "（" + each + "）"),
-                        "床面積求積図の各階の和（令 2 条 1 項 4 号・3 号）"});
+                        "床面積求積図の各階の和（令 2 条 1 項 4 号・3 号。面積は小数第3位以下を切り捨て）"});
     }
     if (areas.ratioKnown) {
       // Lane sectab (見12): the same as the total above when nothing is left out of it (the sum of the storeys as written).
@@ -7062,13 +7062,13 @@ draw::Table scheduleTable(const Document& document, int which) {
       t.rows.push_back({"構造", settings.wallCalculation != "{}" ? "木造（在来軸組、壁量の計算の入力から）" : missing, "構造の種別"});
     for (auto& row : outlineEquipmentRows(document)) t.rows.push_back(std::move(row));  // lane hdraw (#7)
     // Lane sectab (例題H の 2 回目の比べ 見7): the same basis down the rows written once (then 「同上」): sixteen rows of 「入力した
-    // 項目。確認資料 …」 read as one column of noise. And the notes on one line (each line of notes takes a row's room: the
-    // outline ran onto a second sheet for one row).
+    // 項目。確認資料 …」 read as one column of noise. And no general note (each line of notes takes a row's room: the outline
+    // ran onto a second sheet for one row): what it said is in the rows' bases (入力した項目・面積の表・参考。緩和は見ていない).
     for (std::size_t k = t.rows.size(); k-- > 1;)
       if (t.rows[k].size() > 2 && !t.rows[k][2].empty() && t.rows[k][2] == t.rows[k - 1][2]) t.rows[k][2] = "同上";
-    t.notes = {"モデルの値と、計画概要の項目で入れた値（申請書 第二面・第三面）。面積は小数第3位以下を切り捨て。建蔽率・容積率・高さの限度との比べは参考（緩和は見ていない）。"};
-    // Lane sitedraw: on the first note's line (a note of its own takes a row's room off the sheet).
-    if (const std::string supply = supplyOutlineText(document); !supply.empty()) t.notes.front() += "　" + supply;
+    t.notes.clear();
+    // Lane sitedraw: the supply's outline as a note (a row of its own takes a row's room off the sheet).
+    if (const std::string supply = supplyOutlineText(document); !supply.empty()) t.notes.push_back(supply);
   } else if (which == 7 || which == 8 || which == 9 || which == 12 || which == 13) {
     // docs/208: the wall quantity forms, from the same calculation as check_wall_quantity.
     const auto made = construction::checkWallQuantity(document);
@@ -7463,14 +7463,20 @@ draw::Table scheduleTable(const Document& document, int which) {
       t.rows.push_back({r.level.empty() ? "（レベルなし）" : r.level, r.enclosedKnown ? number(r.enclosedArea / 1e6, 2) : "",
                         std::to_string(r.rooms), r.enclosedKnown ? std::to_string(r.regionsWithoutRoom) : "",
                         number(r.roomCentre / 1e6, 2), r.innerMissing == 0 ? number(r.roomInner / 1e6, 2) : "未評価",
-                        number(r.slabArea / 1e6, 2), !r.enclosedKnown ? "" : r.legalKnown ? number(r.legalFloor / 1e6, 2) : "未評価"});
+                        number(r.slabArea / 1e6, 2), !r.enclosedKnown ? "" : r.legalKnown ? permitArea(r.legalFloor, false) : "未評価"});
+    // Lane sectab (例題H の 2 回目の比べ 見12): the legal areas as every permit paper writes them (permitArea), the total the
+    // sum of the storeys written (so it reads as the outline's and the 求積図's).
+    double written = 0;
+    for (const AreaRow& r : a.rows)
+      if (r.enclosedKnown && r.legalKnown) written += std::floor(r.legalFloor / 1e6 * 100.0 + 1e-7) / 100.0;
     bool allKnown = true;
     for (const AreaRow& r : a.rows) allKnown = allKnown && (!r.enclosedKnown || r.legalKnown);
     t.rows.push_back({"合計（延べ面積）", number(a.enclosedTotal / 1e6, 2), "", "", number(a.roomCentreTotal / 1e6, 2), "", number(a.slabTotal / 1e6, 2),
-                      allKnown ? number(a.legalTotal / 1e6, 2) : "未評価"});
-    t.rows.push_back({"容積率の算定の延べ面積", "", "", "", "", "", "", a.ratioKnown ? number(a.ratioTotal / 1e6, 2) : "未評価"});
-    t.rows.push_back({"建築面積", "", "", "", "", "", "", a.buildingKnown ? number(a.buildingArea / 1e6, 2) : "未評価"});
-    t.notes = {"モデルから測った面積です。法の床面積・延べ面積・建築面積は、下の決まりで出しました（確認申請に使う時は、特定行政庁・確認検査機関の取扱いを確かめてください）。"};
+                      allKnown ? number(written, 2) : "未評価"});
+    t.rows.push_back({"容積率の算定の延べ面積", "", "", "", "", "", "",
+                      !a.ratioKnown ? "未評価" : allKnown && std::abs(a.ratioTotal - a.legalTotal) < 1.0 ? number(written, 2) : permitArea(a.ratioTotal, false)});
+    t.rows.push_back({"建築面積", "", "", "", "", "", "", a.buildingKnown ? permitArea(a.buildingArea, false) : "未評価"});
+    t.notes = {"モデルから測った面積です。法の床面積・延べ面積・建築面積は、下の決まりで出しました（確認申請に使う時は、特定行政庁・確認検査機関の取扱いを確かめてください）。法の床面積の列は申請の紙の値（小数第3位以下を切り捨て、延べ面積は各階の和）。"};
     // On a sheet a note is one line: long ones are broken after a 。 or a 、 (about 100 characters a line).
     for (const std::string& n : a.legalNotes) {
       std::string line;
@@ -8855,6 +8861,13 @@ bool isFloorLevelName(const std::string& name) { return name.size() >= 2 && name
 std::string permitArea(double mm2, bool unit) {
   const double cut = std::floor(mm2 / 1e6 * 100.0 + 1e-7) / 100.0;
   return number(cut, 2) + (unit ? " m²" : "");
+}
+
+double permitTotalFloorArea(const AreaTable& areas) {
+  double written = 0;
+  for (const AreaRow& r : areas.rows)
+    if (r.legalKnown && r.regions > 0 && !r.basement) written += std::floor(r.legalFloor / 1e6 * 100.0 + 1e-7) / 100.0;
+  return written;
 }
 
 bool isAppDefaultName(const std::string& name) {

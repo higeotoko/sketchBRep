@@ -852,6 +852,8 @@ bool isAppDefaultName(const std::string& name);
 // Lane sectab (例題H の 2 回目の比べ 見12): an area as the permit's papers write it, one rule for them all: m² to two decimals,
 // the rest cut off (小数第3位以下を切り捨て, as 熊本の作成例 0-1・0-5 write 69.14 for 69.146). Without " m²" when `unit` is false.
 std::string permitArea(double mm2, bool unit = true);
+// The 延べ面積 as the permit's papers write it: the storeys' legal floor areas each cut as permitArea, added (m²).
+double permitTotalFloorArea(const struct AreaTable& areas);
 bool isGroundLevelName(const std::string& name);
 bool levelIsStorey(const std::vector<FloorLevel>& levels, const FloorLevel& level);
 
