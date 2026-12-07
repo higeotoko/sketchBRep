@@ -17,7 +17,8 @@
 
 **後で足す所（LATER）**：断面の位置（docs/437 の決め「熊本に合わせる」）。今のアプリは図面一式に「有効な断面」を 1 つしか
 出せない（set_section が他の断面を外す）。2 つ決めると断面図が 1 枚になり、規則 第1条の3 表一の「二面以上」を割るので、
-台本には入れていない。アプリ（レーン hdraw）が複数の断面を図面一式に出せるようになったら、--with-later で入れる。
+台本には入れていない。キッチンの全般換気（室ごとの換気対象の入力）も同じ。アプリ（レーン hdraw）の
+set_section {drawing} と set_room_ventilation {whole_house} が main に入ったら、--with-later で入れる。
 """
 from __future__ import annotations
 
@@ -359,10 +360,14 @@ BAY = call("make_bay_window", {"host": E1, "at": [W, 3868], "z": FL1 + 800 + 350
 # 断面の位置（docs/437：熊本 0-7 の 1面・2面に合わせ、階段と小屋裏物置を切る）。熊本の 1面は折れた切り方なので、直線で
 # A-A 東西：Y8.5 の少し南（y＝6,600、2 本目の段の歩行線の上。階段の段の形・2 階ホール・キッチン・洋室①）、
 # B-B 南北：X5〜X6 の間（x＝4,095。玄関・ホール・キッチン・食堂居間・洋室①・主寝室・小屋裏物置。熊本の 2面と同じ並び）。
-# 今のアプリは有効な断面を 1 つしか持てないので LATER（モジュールの説明）。
+# 今のアプリは有効な断面を 1 つしか持てないので LATER（モジュールの説明）。形はレーン hdraw の入力に合わせた
+# （set_section の drawing: true は、後の set_section でも図面一式に残る。並んだ順に A-A・B-B）。
+# キッチン（熊本では全般換気の対象。example-h-final-compare §2 #11。採光の表には無い）は、hdraw の set_room_ventilation で
+# 全般換気だけに入れる（採光の区分は「なし」のまま）。
 LATER = [
-    call("set_section", {"origin": [0, 6600, 0], "normal": [0, -1, 0]}),
-    call("set_section", {"origin": [4095, 0, 0], "normal": [1, 0, 0]}),
+    call("set_section", {"origin": [0, 6600, 0], "normal": [0, -1, 0], "name": "A-A", "drawing": True}),
+    call("set_section", {"origin": [4095, 0, 0], "normal": [1, 0, 0], "name": "B-B", "drawing": True}),
+    call("set_room_ventilation", {"id": "$rK.id", "whole_house": "include"}),
 ]
 
 
@@ -721,7 +726,7 @@ def main():
     ap.add_argument("--save-to", default="{example_h}")
     ap.add_argument("--out", default=str(Path(__file__).with_name("example_h_calls.json")))
     ap.add_argument("--keep-going", action="store_true", help="失敗しても次へ進む（作り直しの調べ用）")
-    ap.add_argument("--with-later", action="store_true", help="後で足す所（出窓）を保存の前に入れる")
+    ap.add_argument("--with-later", action="store_true", help="後で足す所（断面 2 面・キッチンの全般換気）を保存の前に入れる")
     a = ap.parse_args()
     body = build(a.save_to)
     if a.with_later:
