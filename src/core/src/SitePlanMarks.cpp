@@ -294,9 +294,9 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
         const bool below = !roadAt(true, sy0);
         const bool right = !roadAt(false, sx1);
         // Lane layout: beyond every dimension already on that side (a distance to the wall drawn past the building's end
-        // stands out there too: 例題H's 1,860 and 2,500 on the east, under the chain), and beyond where its value may go:
-        // a value with a line through it steps off its line's end on the sheet (docs/369), up to its width (5 figures at
-        // 2.5 mm, 7.5 mm) and 6.5 mm on. So 14 mm past the furthest line.
+        // stands out there too: 例題H's 1,860 and 2,500 on the east, under the chain), its value with it (4.5 mm). Not
+        // further: a value that steps off its line's end on the sheet (docs/369) may still meet the chain, but 14 mm out
+        // widened 例題H's site plan past A3 at 1:200 (the scale the owner chose, docs/406 その 11 の 1) to 1:300.
         double farOut = 0, farSide = 0;  // plan mm beyond the site's edge, below / right
         {
           const gp_Pnt2d edge = uv(gp_Pnt(right ? sx1 : sx0, below ? sy0 : sy1, z));
@@ -306,7 +306,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
               farSide = std::max(farSide, (right ? q.X() - edge.X() : edge.X() - q.X()));
             }
         }
-        const double outY = std::max(out, farOut + 14.0 * sp), outX = std::max(out, farSide + 14.0 * sp);
+        const double outY = std::max(out, farOut + 4.5 * sp), outX = std::max(out, farSide + 4.5 * sp);
         const double yLine = below ? sy0 - outY : sy1 + outY;
         // Measured from the site's edge (the walls' lines carried to it): the extension lines across the site ran through
         // its words.
@@ -362,7 +362,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
           const std::vector<double> xs = stops(true), ys = stops(false);
           // The extension lines start beyond the side's own length (6 mm out, its value over it): from the site's edge, the
           // walls' and steps' lines ran through that value.
-          const double pastY = std::max(9.5 * sp, farOut + 13.0 * sp), pastX = std::max(9.5 * sp, farSide + 13.0 * sp);
+          const double pastY = std::max(9.5 * sp, farOut + 3.5 * sp), pastX = std::max(9.5 * sp, farSide + 3.5 * sp);
           const double yFrom = below ? sy0 - pastY : sy1 + pastY, xFrom = right ? sx1 + pastX : sx0 - pastX;
           for (std::size_t k = 0; k + 1 < xs.size(); ++k) {
             if (xs[k + 1] - xs[k] < 1.0) continue;
