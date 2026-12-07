@@ -387,6 +387,9 @@ def build(path: str) -> list[dict]:
         # docs/lanes/region2.md: the region's rules on the site (横浜市建築基準条例 第3条・第4条): a flat site on its roads.
         call("set_site_ordinance", {"flag_lot": {"is": "no"}, "cliff": {"is": "no"}, "source": "架空の現況測量図（例題G）"}),
         call("set_site_zone", {"zone": "residential", "source": "架空の都市計画図（例題G）"}),
+        # 地区計画・建築協定（docs/406 その 13 の 2、docs/lanes/district.md §4）
+        call("set_district_plan", {"status": "outside", "source": {"title": "架空の地番のため照合していない（例題の前提）"}}),
+        call("set_building_agreement", {"status": "outside", "source": {"title": "架空の地番のため照合していない（例題の前提）"}}),
         call("create_polygon", {"points": [p + [0] for p in L_MM], "name": "接地外周"}, save="contact"),
         call("set_site_ground", {"outline": "$contact.id", "datum": "KBM（架空）", "source": "架空の高低測量（例題G）",
                                  # 測点は接地外周（L 字）の 6 つの隅と同じ点・同じ順（違うと断られる）。

@@ -512,6 +512,9 @@ def build(path: str) -> list[dict]:
                                     "side": "below", "measure": "none"},
                                     "source": K + " 0-4 配置図（南の隣地 −1,600・−1,700）"}),
         call("set_site_zone", {"zone": "residential", "source": "例題H の敷地の決め（第一種低層住居専用地域）"}),
+        # 地区計画・建築協定（docs/406 その 13 の 2、docs/lanes/district.md §4）
+        call("set_district_plan", {"status": "inside", "name": "栄長尾台地区地区計画（例題のために借りた値）", "subarea": "A地区", "ordinance": "横浜市地区計画の区域内における建築物等の制限に関する条例", "source": {"title": "横浜市地区計画の区域内における建築物等の制限に関する条例 別表第2・第6・第7・第10（栄長尾台地区 A地区）", "url": "https://cgi.city.yokohama.lg.jp/somu/reiki/reiki_honbun/g202RG00000907.html", "version": "2026.10.01 内容現在", "checked_on": "2026-12-07", "note": "例題のために実在の地区の値を借りた。この敷地（架空の地番）は実在の区域ではない"}, "items": {"use": {"text": "次に掲げる建築物以外のもの 1 住宅 2 住宅で事務所、店舗その他これらに類する用途を兼ねるもののうち令第130条の3に規定するもの 3 共同住宅 4 学校、図書館その他これらに類するもの 5 巡査派出所、公衆電話所その他これらに類する令第130条の4に規定する公益上必要なもの 6 前各号の建築物に附属するもの", "verdict": "ok"}, "min_site_area": {"m2": 150, "per_unit_m2": 75, "exempt_text": "公益上必要な建築物の敷地、居住者の共同の利便に供する建築物の敷地、土地区画整理法の換地処分・仮換地で全部を一の敷地として使用するもの"}, "wall_position": {"road_m": 1.0, "neighbor_m": 0.6, "exceptions": ["centerline_3m", "storage_2_3m_5m2", "carport_2_3m"]}, "max_height": "none", "max_coverage_pct": "none", "max_far_pct": "none", "fence": {"open_required": True, "road_only": True, "text": "生け垣、フェンスその他これらに類する開放性のあるもの(道路に面するものに限る。)"}}, "notification_only": [{"item": "形態又は意匠", "text": "1 建築物の屋根、外壁及び屋外広告物の色彩は、刺激的なものは用いないものとする。2 屋外広告物の大きさ及び形状は、景観に配慮したものとする。"}], "procedures": {"notification": "planned"}}),
+        call("set_building_agreement", {"status": "outside", "source": {"title": "架空の地番のため照合していない（例題の前提）"}}),
         call("create_polygon", {"points": [[p[0], p[1], 0] for p in CONTACT], "name": "接地外周"}, save="contact"),
         call("set_site_ground", {"outline": "$contact.id", "datum": "熊本 0-4 の ±0（道路側の低い所）",
                                  "source": K + " 0-4 配置図・平均地盤面の式",
