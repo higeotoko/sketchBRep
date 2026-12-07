@@ -1022,6 +1022,9 @@ class Modeler {
     std::optional<std::string> method, pressure, capacity, capacityBasis;
     std::optional<std::string> hchoRoute, hchoShinkabe, fireRoom;
     std::optional<double> hchoOpenM2;
+    // Lane hdraw (docs/439): whether a room that is not a 居室 is in 必要換気量の計算（全体）: include / exclude, "" from the
+    // ventilation paths (a room on a 居室's way to its exhaust is in). This room only.
+    std::optional<std::string> wholeHouse;
     bool any() const { return method || pressure || capacity || capacityBasis; }
   };
   Status setRoomVentilation(const ObjectId& room, const std::string& joinedWith, double fanM3h,

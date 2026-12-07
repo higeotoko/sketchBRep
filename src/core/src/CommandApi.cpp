@@ -4184,13 +4184,16 @@ const std::vector<CommandDef>& commands() {
        "使用時に開放 (住宅等の居室では家具等の売場だけ); n2_4: 第2四 真壁造; \"\" none), 'open_area_m2' the 換気上有効な面積 "
        "of n2_2 / n2_3 in m2 (below 0 takes it away), 'shinkabe' the 真壁造 condition of n2_4 (no_boards: 天井・床に板状の"
        "材料なし; wood_frames: 外壁の建具に木製枠), 'fire_room' for 令 20 条の 3 第 1 項第二号・第三号 (kitchen 調理室 / other "
-       "調理室以外 / \"\" from the room's name).",
+       "調理室以外 / \"\" from the room's name). Lane hdraw (docs/439): 'whole_house' whether a room that is not a 居室 is in "
+       "必要換気量の計算（全体） (include / exclude; \"\" from the ventilation paths: on a 居室's way to its exhaust, it is in), "
+       "this room only.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "joined_with": {"type": "string"},
                "fan_m3h": {"type": "number"}, "fan_unit": {"type": "string"},
                "method": {"enum": ["type1", "type2", "type3", ""]}, "air_pressure": {"enum": ["positive", "airtight", "f3star", ""]},
                "capacity": {"enum": ["calculated", "obvious", ""]}, "capacity_basis": {"type": "string"},
                "hcho_route": {"enum": ["n1", "n2_1", "n2_2", "n2_3", "n2_4", ""]}, "open_area_m2": {"type": "number"},
-               "shinkabe": {"enum": ["no_boards", "wood_frames", ""]}, "fire_room": {"enum": ["kitchen", "other", ""]}},
+               "shinkabe": {"enum": ["no_boards", "wood_frames", ""]}, "fire_room": {"enum": ["kitchen", "other", ""]},
+               "whole_house": {"enum": ["include", "exclude", ""]}},
                "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          std::string joined;
@@ -4208,6 +4211,7 @@ const std::vector<CommandDef>& commands() {
          basis.hchoRoute = given("hcho_route");
          basis.hchoShinkabe = given("shinkabe");
          basis.fireRoom = given("fire_room");
+         basis.wholeHouse = given("whole_house");  // lane hdraw (docs/439)
          if (a.contains("open_area_m2")) basis.hchoOpenM2 = numberOr(a, "open_area_m2", -1.0);
          must(m.setRoomVentilation(text(a, "id"), joined, numberOr(a, "fan_m3h", std::numeric_limits<double>::quiet_NaN()),
                                    given("fan_unit"), basis));
@@ -4839,7 +4843,7 @@ const std::vector<CommandDef>& commands() {
                {"fan_unit", room.fanUnit}, {"method", room.ventMethod}, {"air_pressure", room.ventPressure},
                {"capacity", room.ventCapacity}, {"capacity_basis", room.ventCapacityBasis},
                {"hcho_route", room.hchoRoute}, {"open_area_m2", room.hchoOpenM2 >= 0 ? json(room.hchoOpenM2) : json(nullptr)},
-               {"shinkabe", room.hchoShinkabe}, {"fire_room", room.fireRoom},
+               {"shinkabe", room.hchoShinkabe}, {"fire_room", room.fireRoom}, {"whole_house", room.wholeHouse},
                {"kitchen", doc::isKitchenRoom(room)}});
          }
          for (std::size_t index : data.unmatched) unmatched.push_back(openingJson(data.openings[index]));

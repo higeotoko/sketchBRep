@@ -2,11 +2,13 @@
 // paper chosen, the view centred in the frame, the title block filled in.
 
 #include <algorithm>
+#include <cctype>
 #include <array>
 #include <cmath>
 #include <cstdio>
 #include <map>
 #include <optional>
+#include <regex>
 #include <tuple>
 #include <utility>
 
@@ -58,12 +60,38 @@ Item circle(Pen pen, const gp_Pnt2d& c, double r) {
   i.sweep = 2 * M_PI;
   return i;
 }
+// Lane hdraw (例題H の最後の比べ #15): the words on the paper in the reader's words: the app's own record numbers
+// (docs/358) left off, and its input keys and tool names (side_areas_m2, set_wall_calculation ...) said as what they are.
+// The tables and reports the AI reads keep them (only the sheets are changed here).
+std::string paperWords(std::string s) {
+  if (s.find('_') == std::string::npos && s.find("docs/") == std::string::npos) return s;
+  static const std::vector<std::pair<std::string, std::string>> words = {
+      {"side_areas_m2", "側端部分の床面積"},
+      {"set_wall_calculation", "壁量の計算の入力"},
+      {"set_site_fences", "塀の入力"},
+      {"place_device", "平面図に置いた機器"},
+      {"generate_foundation", "基礎計画"},
+      {"table2_item", "別表第二の項"},
+      {"through_column", "通し柱"},
+      {"take_off", "拾い出し"},
+      {"weight_kn", "重さ"},
+      {"area_m2", "面積"},
+  };
+  static const std::regex inBrackets(R"((（|\()\s*(set_[a-z_]+|docs/[0-9A-Za-z_./-]+)\s*(）|\)))");
+  static const std::regex record(R"((、|，|・|\s)*docs/[0-9A-Za-z_./-]*[0-9A-Za-z])");
+  s = std::regex_replace(s, inBrackets, "");
+  s = std::regex_replace(s, record, "");
+  for (const auto& [key, said] : words)
+    for (std::size_t at = s.find(key); at != std::string::npos; at = s.find(key, at + said.size())) s.replace(at, key.size(), said);
+  return s;
+}
+
 Item text(Pen pen, const gp_Pnt2d& at, const std::string& s, double height, int h = 1, int v = 1, double angle = 0) {
   Item i;
   i.kind = Item::Kind::Text;
   i.pen = pen;
   i.points = {at};
-  i.text = s;
+  i.text = paperWords(s);
   i.height = height;
   i.hAlign = h;
   i.vAlign = v;
@@ -200,6 +228,20 @@ void dimension(std::vector<Item>& out, const gp_Pnt2d& a, const gp_Pnt2d& b, con
 }
 
 constexpr double kLabelGap = 0.8;  // paper mm
+
+// Lane hdraw (例題H の最後の比べ #18): a line broken inside a number or a word ("6.9" / "5m") is broken before it: the run
+// of half-width letters and figures at the end of `line` (when `next` goes on with one) is taken off and returned, to
+// start the next line. Nothing taken when the run is most of the line (a long key or path is broken as it was).
+bool halfWidthWord(unsigned char c) { return std::isalnum(c) || c == '.' || c == ',' || c == '_' || c == '%' || c == '+' || c == '-'; }
+std::string carryWord(std::string& line, unsigned char next) {
+  if (line.empty() || !halfWidthWord(next) || !halfWidthWord(static_cast<unsigned char>(line.back()))) return {};
+  std::size_t start = line.size();
+  while (start > 0 && halfWidthWord(static_cast<unsigned char>(line[start - 1]))) --start;
+  if (start == 0 || line.size() - start > 16) return {};
+  std::string carry = line.substr(start);
+  line.erase(start);
+  return carry;
+}
 
 template <typename IsClear>
 bool findNearbyPosition(Item& label, double scale, int maxSteps, IsClear isClear) {
@@ -392,7 +434,8 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
 
 namespace {
 // The frame and the title block (bottom right, 4 rows), in sheet units (paper mm x s).
-void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec& spec, const std::string& title, double s) {
+void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec& spec, const std::string& title, double s,
+                   bool scaled = true) {
   auto P = [&](double x, double y) { return gp_Pnt2d(x * s, y * s); };
     Item border;
     border.kind = Item::Kind::Polyline;
@@ -417,6 +460,8 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
     items.push_back(line(Pen::TitleBlock, P(xMidLabel + label, ty0), P(xMidLabel + label, ty0 + 2 * row)));
     char scaleRow[48];
     std::snprintf(scaleRow, sizeof scaleRow, "1:%g (%s)", s, paper->name);
+    // Lane hdraw (例題H の最後の比べ #16): a sheet of tables (the cover, the outline, the lists) has no scale: its paper only.
+    if (!scaled) std::snprintf(scaleRow, sizeof scaleRow, "— (%s)", paper->name);
     struct Cell {
       double x, y;
       const char* label;
@@ -1364,14 +1409,16 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const bool frame = spec.frame;
   const auto wrapped = [&](int perLine) {
     std::vector<std::string> lines;
-    for (const auto& note : view.calculationNotes) {
+    for (const auto& given : view.calculationNotes) {
+      const std::string note = paperWords(given);  // lane hdraw: wrapped as it is written
       std::string line;
       int count = 0;
       for (unsigned char c : note) {
         if ((c & 0xC0) != 0x80 && count++ == perLine) {
+          std::string carry = carryWord(line, c);  // lane hdraw: not inside a number
           lines.push_back(line);
-          line.clear();
-          count = 1;
+          count = 1 + static_cast<int>(carry.size());
+          line = std::move(carry);
         }
         line += static_cast<char>(c);
       }
@@ -1399,9 +1446,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     double x0, y0, x1, y1;
     areaOf(p, x0, y0, x1, y1);
     bool fits = width / s <= x1 - x0 - 2 * kPad && height / s <= y1 - y0 - 2 * kPad;
-    // The site plan only for now (the other sheets keep their scales: docs/lanes/hfinish.md).
-    if (!fits && spec.paper != "auto" && frame && !spec.compactDiagram && !calculationLines.empty() &&
-        view.spec.kind == ViewKind::SitePlan) {
+    // docs/439 (lane hdraw): every drawing with notes, not the site plan only (a plan, a bracing plan with its side parts'
+    // lines kept its scale only by going smaller).
+    if (!fits && spec.paper != "auto" && frame && !spec.compactDiagram && !calculationLines.empty()) {
       std::vector<std::string> lines = wrapped(44);
       double w = 0.0;
       for (const std::string& l : lines) w = std::max(w, textWidth(l, 2.2));
@@ -1519,8 +1566,9 @@ std::vector<std::string> wrapText(const std::string& text, double width, double 
     else if (c >= 0xC0) n = 2;
     const std::string ch = text.substr(i, n);
     if (!line.empty() && textWidth(line + ch, height) > width) {
+      std::string carry = carryWord(line, static_cast<unsigned char>(ch[0]));  // lane hdraw
       lines.push_back(line);
-      line.clear();
+      line = std::move(carry);
     }
     line += ch;
     i += n;
@@ -1536,7 +1584,7 @@ Table withWrappedNotes(const Table& table, double minimum = 250.0, double maximu
   const double width = std::min(std::max(tableSize(bare).tableW, minimum), maximum);
   Table out = bare;
   for (const std::string& n : table.notes)
-    for (auto& l : wrapText(n, width, 2.5)) out.notes.push_back(std::move(l));
+    for (auto& l : wrapText(paperWords(n), width, 2.5)) out.notes.push_back(std::move(l));  // lane hdraw
   return out;
 }
 
@@ -1621,7 +1669,7 @@ Result<Sheet> tableSheet(const Table& given, const SheetSpec& spec) {
   area(*paper, ax0, ay0, ax1, ay1);
   std::vector<Item> items;
   drawTable(table, size, ax0 + kPad, ay1 - kPad, s, items, spec.labelPlacements);
-  if (spec.frame) frameAndTitle(items, paper, spec, table.title, s);
+  if (spec.frame) frameAndTitle(items, paper, spec, table.title, s, false);  // lane hdraw: no scale on a table's sheet
   sheet.items = std::move(items);
   return sheet;
 }

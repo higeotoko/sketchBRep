@@ -523,14 +523,23 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
     // Short on the drawing: the notice's clause (the materials are on the 構造詳細図 and in the specification).
     return o.certified ? o.label + " " + cert : "（" + o.basis + "）";
   };
+  // Lane hdraw (例題H の最後の比べ #19): the largest wall first, each words once on the elevation (a wall each wrote the same
+  // 「延焼のおそれのある部分の外壁：防火構造」 twice and more).
+  std::sort(facing.begin(), facing.end(), [](const Seen& l, const Seen& r) {
+    const auto size = [](const Bnd_Box& b) { return b.CornerMin().Distance(b.CornerMax()); };
+    return size(l.box) > size(r.box);
+  });
+  const auto once = [&](const FireElevationLabel& label) {
+    if (std::none_of(out.begin(), out.end(), [&](const FireElevationLabel& o) { return o.text == label.text; })) out.push_back(label);
+  };
   for (const auto& f : facing) {
     const gp_Pnt lo = f.box.CornerMin(), hi = f.box.CornerMax();
     const gp_Pnt mid((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2);
     if (wall)
-      out.push_back({mid, std::string("延焼のおそれのある部分の外壁：") + (wall->level == "fire" ? "防火構造 " : "準防火構造 ") +
-                              name(*wall, e.wallCert)});
+      once({mid, std::string("延焼のおそれのある部分の外壁：") + (wall->level == "fire" ? "防火構造 " : "準防火構造 ") +
+                     name(*wall, e.wallCert)});
     if (eave && hi.Z() >= highest - 1.0)
-      out.push_back({gp_Pnt(mid.X(), mid.Y(), hi.Z() - 300.0),
+      once({gp_Pnt(mid.X(), mid.Y(), hi.Z() - 300.0),
                      eave->level == "shielded" ? std::string("軒裏：外壁で小屋裏と遮る（告示1359号 第2 の除外）")
                                                : "延焼のおそれのある部分の軒裏：防火構造 " + name(*eave, e.eaveCert)});
   }

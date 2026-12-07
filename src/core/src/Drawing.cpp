@@ -3115,7 +3115,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
               drawnBoundaries.push_back(u);
             };
             upright(0, Pen::Boundary, "道路境界線");
-            upright(road.widthMm, Pen::Boundary, "道路境界線");
+            upright(road.widthMm, Pen::Boundary, "道路境界線（向かい側）");  // lane hdraw (#19): which of the two
             const bool setback = road.widthMm < 4000.0 && road.kind.find("2項") != std::string::npos;
             if (setback) {
               upright(road.widthMm / 2 - 2000.0, Pen::Boundary, "道路後退線");
@@ -3767,6 +3767,19 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     probe.paperWidth = probe.paperHeight = 1e12;
     probe.items = view.items;
     probe.items.insert(probe.items.end(), crossLines.begin(), crossLines.end());  // the crosses avoided too
+    // Lane hdraw (例題H の最後の比べ #14): and the openings' marks (WD2), placed by their openings on the sheet later.
+    for (const View::BracingMark& m : view.bracingMarks) {
+      if (!m.opening) continue;
+      Item mark;
+      mark.kind = Item::Kind::Text;
+      mark.pen = Pen::Text;
+      mark.text = m.text;
+      mark.height = m.height;
+      mark.hAlign = 1;
+      mark.vAlign = 1;
+      mark.points = {m.at};
+      probe.items.push_back(std::move(mark));
+    }
     for (const RangeLabel& r : rangeLabels) {
       Item label;
       label.kind = Item::Kind::Text;
@@ -3803,6 +3816,14 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     probe.scale = spec.paperScale > 0 ? spec.paperScale : 100.0;
     probe.paperWidth = probe.paperHeight = 1e12;
     probe.items = view.items;
+    // Lane hdraw: and the dimensions' lines (drawn on the sheet later; a site plan's outer sizes ran through a zone's name).
+    for (const DimensionMark& d : view.dimensions) {
+      Item dimensionLine;
+      dimensionLine.kind = Item::Kind::Line;
+      dimensionLine.pen = Pen::Dimension;
+      dimensionLine.points = {gp_Pnt2d(d.a.XY() + d.offset.XY()), gp_Pnt2d(d.b.XY() + d.offset.XY())};
+      probe.items.push_back(std::move(dimensionLine));
+    }
     for (auto& [label, spots] : zoneLabels) {
       std::optional<gp_Pnt2d> chosen;
       for (const gp_Pnt2d& at : spots) {
@@ -4092,6 +4113,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   for (Item& i : doc::bayWindowItems(document, spec, proj.toLocal, view.bracingMarks)) view.items.push_back(std::move(i));
   // Lane hdraw (例題H の最後の比べ #3): the sections' rooms, their names and ceiling heights (規則 第1条の3 表一).
   doc::addSectionRooms(document, spec, proj.toLocal, view.bracingMarks, view.dimensions);
+  doc::addBalconyWords(document, spec, proj.toLocal, view.bracingMarks);  // lane hdraw (#13)
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && placeRoomTags) placeRoomTags();
   if (spec.memberLabels) {
     const auto quantities = construction::takeOff(
@@ -4231,6 +4253,9 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     if (spec.framingPreset == "foundation")
       view.notes.push_back("選択タグの形状だけを描きます。基礎形状の有無・寸法は別途確認してください");
   }
+  // Lane hdraw (例題H の最後の比べ #14): the room tags looked at once more, the drawing finished (the lines drawn after they
+  // were placed, a counter's or a stair's, the openings' marks, ran through a name or an area left where it was).
+  if (placeRoomTags) placeRoomTags();
   if (spec.window) clipToWindow(view, *spec.window);  // docs/383
   if (view.items.empty() && view.grids.empty()) {
     return R::failure(cutting ? "Nothing on this side of the cut: check the cut height or the side looked at"

@@ -397,6 +397,7 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
       row.hchoRoute = daylight.value("hcho_route", std::string());
       row.hchoShinkabe = daylight.value("hcho_shinkabe", std::string());
       row.fireRoom = daylight.value("fire_room", std::string());
+      row.wholeHouse = daylight.value("whole_house", std::string());  // lane hdraw
       if (daylight.contains("hcho_open_m2") && daylight.at("hcho_open_m2").is_number())
         row.hchoOpenM2 = daylight.at("hcho_open_m2").get<double>();
     }
@@ -6977,7 +6978,7 @@ draw::Table scheduleTable(const Document& document, int which) {
       t.rows.push_back({"道路", missing, "配置図の道路・接道情報"});
     }
     // Lane hdraw (#21): in the words of the sheets (the plans' up is the model's +Y), not the model's axis.
-    t.rows.push_back({"真北", settings.siteNorth ? "図面の上から東へ " + number(settings.siteNorth->angle, 1) + "°（配置図・平面図の方位記号）" : missing,
+    t.rows.push_back({"真北", settings.siteNorth ? "図面の上から東へ " + number(settings.siteNorth->angle, 1) + "°" : missing,
                       settings.siteNorth ? "確認資料 " + settings.siteNorth->source : ""});
     if (areas.buildingKnown) {
       t.rows.push_back({"建築面積", m2(areas.buildingArea), "面積の表（令 2 条 1 項 2 号、docs/141）"});

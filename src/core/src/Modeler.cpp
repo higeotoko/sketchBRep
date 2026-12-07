@@ -7753,6 +7753,8 @@ Status Modeler::setRoomVentilation(const ObjectId& room, const std::string& join
   if (basis.hchoShinkabe && !validHchoShinkabe(*basis.hchoShinkabe))
     return Status::failure("真壁造の条件は no_boards・wood_frames のどちらかです");
   if (basis.fireRoom && !validFireRoom(*basis.fireRoom)) return Status::failure("火を使用する室は kitchen・other のどちらかです");
+  if (basis.wholeHouse && !basis.wholeHouse->empty() && *basis.wholeHouse != "include" && *basis.wholeHouse != "exclude")
+    return Status::failure("全体の換気の計算に入れるかは include・exclude のどちらか（空で換気経路から）です");  // lane hdraw
   if (basis.hchoOpenM2 && (std::isnan(*basis.hchoOpenM2) || std::isinf(*basis.hchoOpenM2) || *basis.hchoOpenM2 > 100.0))
     return Status::failure("開口部等の換気上有効な面積は 0〜100 ㎡ です");
   const auto applyOwn = [&basis](nlohmann::json& j) {
@@ -7764,6 +7766,7 @@ Status Modeler::setRoomVentilation(const ObjectId& room, const std::string& join
     one(basis.hchoRoute, "hcho_route");
     one(basis.hchoShinkabe, "hcho_shinkabe");
     one(basis.fireRoom, "fire_room");
+    one(basis.wholeHouse, "whole_house");  // lane hdraw (docs/439)
     if (basis.hchoOpenM2) {
       if (*basis.hchoOpenM2 >= 0) j["hcho_open_m2"] = *basis.hchoOpenM2;
       else j.erase("hcho_open_m2");

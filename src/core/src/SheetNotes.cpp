@@ -377,12 +377,25 @@ draw::Table ventilationVolumeTable(const Document& document) {
       for (std::size_t k = 1; k < p.path.size(); ++k)
         for (const RoomRow& r : rooms.rows) {
           if (r.name != p.path[k] || r.level != p.level || taken.count(r.id) || requiredAirflow(r)) continue;
+          if (r.wholeHouse == "exclude") continue;  // lane hdraw (docs/439): left out by the person
           if (r.ceilingHeight <= 0 || r.centreArea <= 0 || !r.counted) continue;
           const double area = r.centreArea / 1e6, height = r.ceilingHeight / 1000;
           rows.push_back({&r, area, height, area * height, rate->second * area * height, true});
           taken.insert(r.id);
           ++onRoute;
         }
+    }
+    // Lane hdraw (docs/439): the rooms the person put in (not 居室, not on a way), at the highest n of the 居室 (the house's
+    // 0.5 回/h as the 居室's).
+    double highest = 0;
+    for (const auto& [id, n] : rateOf) highest = std::max(highest, n);
+    for (const RoomRow& r : rooms.rows) {
+      if (r.wholeHouse != "include" || taken.count(r.id) || requiredAirflow(r) || highest <= 0) continue;
+      if (r.ceilingHeight <= 0 || r.centreArea <= 0 || !r.counted) continue;
+      const double area = r.centreArea / 1e6, height = r.ceilingHeight / 1000;
+      rows.push_back({&r, area, height, area * height, highest * area * height, true});
+      taken.insert(r.id);
+      ++onRoute;
     }
     // In the order of the room schedule (the 居室 and the others of a storey together).
     std::map<ObjectId, std::size_t> order;
@@ -858,10 +871,11 @@ std::vector<std::vector<std::string>> outlineEquipmentRows(const Document& docum
     if (d.kind == "smoke_detector") ++smoke;
     if (d.kind == "heat_detector") ++heat;
   }
-  std::string alarms = "住宅用火災警報器";
-  if (smoke > 0) alarms += " 煙式 " + std::to_string(smoke) + " 個";
-  if (heat > 0) alarms += " 熱式 " + std::to_string(heat) + " 個";
-  if (smoke + heat == 0) alarms += " 未入力";
+  // Short: a wider cell pushed the outline's notes column onto sheets of their own (the table's columns do not wrap).
+  std::string alarms = "住警器";
+  if (smoke > 0) alarms += " 煙式 " + std::to_string(smoke);
+  if (heat > 0) alarms += (smoke > 0 ? "・" : " ") + std::string("熱式 ") + std::to_string(heat);
+  alarms += smoke + heat == 0 ? " 未入力" : " 個";
   std::string law = "消防法第9条の2";
   if (const Region* region = regionOf(document); region && !region->homeFireAlarms.source.url.empty()) {
     const auto& src = region->homeFireAlarms.source;
@@ -871,11 +885,8 @@ std::vector<std::vector<std::string>> outlineEquipmentRows(const Document& docum
   Words machines;
   for (const auto& e : Modeler::equipmentOf(document))
     if (e.kind == "ventilation") machines.add(e.name.empty() ? std::string("換気設備") : e.name);
-  std::string air = "換気 " + (machines.empty() ? std::string("未入力") : machines.joined("、"));
-  const draw::Table whole = ventilationVolumeTable(document);
-  for (const auto& row : whole.rows)
-    if (!row.empty() && row[0] == "合計" && row.size() >= 8) air += "（必要 " + row[6] + "・設計 " + row[7] + " m³/h）";
-  return {{"住宅用防災機器・換気設備", alarms + "／" + air, law + "（位置は平面図）。令第20条の8"}};
+  const std::string air = machines.empty() ? std::string("換気 未入力") : machines.joined("、");
+  return {{"住宅用防災機器・換気設備", alarms + "／" + air, law + "。令第20条の8（必要換気量の計算（全体））"}};
 }
 
 }  // namespace sbr::doc

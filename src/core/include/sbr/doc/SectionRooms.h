@@ -18,4 +18,9 @@ namespace sbr::doc {
 void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal,
                      std::vector<draw::View::BracingMark>& marks, std::vector<draw::DimensionMark>& dimensions);
 
+// Lane hdraw (例題H の最後の比べ #13, 熊本の作成例 0-6): on the plan of its storey, each balcony's words beside it: its name,
+// its floor's height from the storey's FL and its rail's height (バルコニー FL-100 手すり H1,100).
+void addBalconyWords(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal,
+                     std::vector<draw::View::BracingMark>& marks);
+
 }  // namespace sbr::doc

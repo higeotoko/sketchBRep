@@ -610,11 +610,21 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
       draw::Item t;
       t.kind = draw::Item::Kind::Text;
       t.pen = draw::Pen::Text;
-      t.height = 2.0;
-      t.hAlign = 1;
-      t.vAlign = 1;
+      // Lane hdraw (例題H の最後の比べ #14): 2.5 mm as the other words, and written away from the stem, its near end by the
+      // stem's face (centred 2.5 mm off, a wall up the sheet ran through 「W600」).
+      t.height = 2.5;
+      const gp_Pnt2d at = uv(gp_Pnt(x, y, z).Translated(across * (sw / 2 + 1.2 * sp)));
+      const gp_Pnt2d further = uv(gp_Pnt(x, y, z).Translated(across * (sw / 2 + 2.2 * sp)));
+      const double ax = further.X() - at.X(), ay = further.Y() - at.Y();
+      if (std::abs(ax) >= std::abs(ay)) {
+        t.hAlign = ax > 0 ? 0 : 2;
+        t.vAlign = 1;
+      } else {
+        t.hAlign = 1;
+        t.vAlign = ay > 0 ? 0 : 2;
+      }
       t.text = "人通口 W" + fmt(w);
-      t.points = {uv(gp_Pnt(x, y, z).Translated(across * (sw / 2 + 2.5 * sp)))};
+      t.points = {at};
       out.push_back(std::move(t));
     }
   }

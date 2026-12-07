@@ -1378,6 +1378,23 @@ void MainWindow::buildUi() {
               refreshPanels();
             });
           });
+  // Lane hdraw (docs/439): a room in the whole house's ventilation table or not.
+  connect(panel_, &PropertiesPanel::roomWholeHouseEdited, this, [this](const doc::ObjectId& id, const QString& value) {
+    QTimer::singleShot(0, this, [this, id, value] {
+      std::string partner;
+      if (const doc::Object* o = modeler_.document().find(id)) {
+        const auto it = o->attributes.find("room_daylight");
+        const auto j = it == o->attributes.end() ? nlohmann::json() : nlohmann::json::parse(it->second, nullptr, false);
+        if (j.is_object()) partner = j.value("joined_with", std::string());
+      }
+      doc::Modeler::VentilationBasis given;
+      given.wholeHouse = value.toStdString();
+      const Status s = modeler_.setRoomVentilation(id, partner, std::numeric_limits<double>::quiet_NaN(), std::nullopt, given);
+      if (!s) reportError(tr("全体の換気の計算に入れるかを変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+      else setStatus(tr("全体の換気の計算に入れるかを決めました（この室だけ。Ctrl+Z で戻せます）"));
+      refreshPanels();
+    });
+  });
   connect(panel_, &PropertiesPanel::detailDrawingEdited, this, [this](const doc::ObjectId& id, bool on) {
     QTimer::singleShot(0, this, [this, id, on] { setDetailDrawingOf(id, on); });  // A6-6 (docs/lanes/kanabakari.md)
   });

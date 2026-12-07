@@ -11,6 +11,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"
 #include "sbr/draw/Drawing.h"
 
 using namespace sbr;
@@ -152,4 +153,31 @@ TEST_F(HDraw, SectionsWriteTheRoomsAndTheirCeilingHeights) {
   const std::size_t south = index(*set, "南立面図");
   ASSERT_LT(south, set->names.size());
   EXPECT_FALSE(hasText(set->sheets[south], "CH="));
+}
+
+// docs/439: a room that is not a 居室 is put in or left out of 必要換気量の計算（全体） by the person (through the AI's
+// set_room_ventilation; the panel's 「全体の換気の計算」 makes the same call), the default from the ventilation paths.
+TEST_F(HDraw, WholeHouseVentilationTakesTheRoomsThePersonChose) {
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -500}}, {{"name", "1FL"}, {"elevation", 0}}, {{"name", "2FL"}, {"elevation", 3000}}}}});
+  ok("create_wall", {{"points", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}, {0, 0}}}, {"thickness", 200}, {"height", 2800}});
+  ok("create_wall", {{"points", {{5000, 0}, {5000, 6000}}}, {"thickness", 120}, {"height", 2800}});
+  const std::string living = ok("create_room", {{"at", {2500, 3000}}, {"name", "居間"}})["id"];
+  const std::string store = ok("create_room", {{"at", {6500, 3000}}, {"name", "納戸"}})["id"];
+  for (const auto& id : {living, store}) ok("set_room_finish", {{"id", id}, {"ceiling_height", 2400}});
+  ASSERT_TRUE(m.setRoomDaylight(living, "dwelling", "equipment"));
+  ASSERT_TRUE(m.setRoomVentilation(living, "", 60.0, std::string("第3種 換気扇")));
+  const auto hasRoom = [&](const std::string& name) {
+    const auto t = sbr::doc::ventilationVolumeTable(m.document());
+    return std::any_of(t.rows.begin(), t.rows.end(), [&](const auto& r) { return r.size() > 1 && r[1].find(name) != std::string::npos; });
+  };
+  EXPECT_TRUE(hasRoom("居間"));
+  EXPECT_FALSE(hasRoom("納戸"));  // not on a way: out by default
+  ok("set_room_ventilation", {{"id", store}, {"whole_house", "include"}});
+  EXPECT_TRUE(hasRoom("納戸"));
+  EXPECT_EQ(ok("room_opening_inputs").dump().find("\"whole_house\":\"include\"") != std::string::npos, true);
+  ok("set_room_ventilation", {{"id", store}, {"whole_house", "exclude"}});
+  EXPECT_FALSE(hasRoom("納戸"));
+  EXPECT_FALSE(call("set_room_ventilation", {{"id", store}, {"whole_house", "maybe"}}).value("ok", true));
+  ok("undo");
+  EXPECT_TRUE(hasRoom("納戸"));  // one undo step: back to include
 }

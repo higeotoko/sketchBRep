@@ -1120,7 +1120,7 @@ TEST(Drawing, ElevationsShowTheRoadInFront) {
     int boundaries = 0, setbacks = 0, widths = 0;
     if (view) {
       for (const auto& item : view->items) {
-        boundaries += item.text == "道路境界線";
+        boundaries += item.text.rfind("道路境界線", 0) == 0;  // lane hdraw: the far one 「道路境界線（向かい側）」
         setbacks += item.text == "道路後退線";
       }
       for (const auto& d : view->dimensions) widths += d.text == "3,600" || d.text == "4,000";
