@@ -157,7 +157,11 @@ TEST_F(District, NagaodaiAPassesAndItsRoadFenceIsToBeChecked) {
                                                   {"structure", "cb_fence"}, {"status", "existing"}, {"wall_height_mm", 400},
                                                   {"fence_height_mm", 1100}},
                                                  {{"points", json::array({json::array({-1860, -2500}), json::array({9140, -2500})})},
-                                                  {"structure", "fence"}, {"status", "new"}, {"fence_height_mm", 1200}}})}});
+                                                  {"structure", "fence"}, {"status", "new"}, {"fence_height_mm", 1200}},
+                                                 // the east side's CB: it ends at the road's corner but does not face the road
+                                                 {{"points", json::array({json::array({9140, -2500}), json::array({9140, 12350})})},
+                                                  {"structure", "reinforced_cb"}, {"status", "existing"}, {"wall_height_mm", 400},
+                                                  {"thickness_mm", 120}}})}});
   const auto rows = stage(1);
   EXPECT_EQ(row(rows, doc::kDistrictSiteAreaItem)->state, "参考値内");  // 163.35 ≧ 150
   EXPECT_EQ(row(rows, doc::kDistrictUseItem)->state, "適合（人の判定）");
@@ -169,6 +173,12 @@ TEST_F(District, NagaodaiAPassesAndItsRoadFenceIsToBeChecked) {
   ASSERT_TRUE(fence);
   EXPECT_EQ(fence->state, "要確認") << fence->details;
   EXPECT_NE(fence->details.find("道路に面しないので対象外"), std::string::npos) << fence->details;
+  // two fences do not face the road (south, east), one does (north)
+  std::size_t count = 0;
+  for (std::size_t at = fence->details.find("道路に面しないので対象外"); at != std::string::npos;
+       at = fence->details.find("道路に面しないので対象外", at + 1))
+    ++count;
+  EXPECT_EQ(count, 2u) << fence->details;
   // the AI reads the same, with the limit's line for lane B
   const json j = ok("district_plan");
   EXPECT_EQ(j.at("status"), "inside");

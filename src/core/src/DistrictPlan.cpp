@@ -402,7 +402,8 @@ std::string missingRow(const char* what) {
   return std::string(what) + "の値が未入力です。条例の別表から写して入れます（定めが無いなら「定めなし」）。推測では入れません。\n" + kInputWhere;
 }
 
-// The fences along a road (any point within 1 m of a road's edge).
+// The fences along a road: a piece of the fence whose middle is within 1 m of a road's edge (a fence that only ends at
+// the road's corner does not face it).
 bool fenceOnRoad(const Document& document, const SiteFence& f) {
   const auto& site = document.settings().siteBoundary;
   if (!site) return false;
@@ -413,9 +414,10 @@ bool fenceOnRoad(const Document& document, const SiteFence& f) {
     const double ax = r.edge[0].X(), ay = r.edge[0].Y(), bx = r.edge[1].X(), by = r.edge[1].Y();
     const double dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
     if (len2 < 1e-9) continue;
-    for (const auto& p : f.points) {
-      const double t = std::clamp(((p[0] - ax) * dx + (p[1] - ay) * dy) / len2, 0.0, 1.0);
-      if (std::hypot(p[0] - ax - dx * t, p[1] - ay - dy * t) <= 1000.0) return true;
+    for (std::size_t i = 1; i < f.points.size(); ++i) {
+      const double px = (f.points[i - 1][0] + f.points[i][0]) / 2, py = (f.points[i - 1][1] + f.points[i][1]) / 2;
+      const double t = std::clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0.0, 1.0);
+      if (std::hypot(px - ax - dx * t, py - ay - dy * t) <= 1000.0) return true;
     }
   }
   return false;
