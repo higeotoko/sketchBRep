@@ -20,6 +20,7 @@
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
+#include "sbr/doc/SectionRooms.h"  // lane hdraw
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireCompartments.h"
@@ -153,6 +154,11 @@ std::vector<double> penDashes(Pen pen) {
 }
 
 namespace {
+// Lane hdraw: the model height of the site plan's ±0 (the site ground's datum, when its height in the model is given), else 0.
+double siteDatumZ(const doc::Document& document) {
+  const auto& site = document.settings().siteBoundary;
+  return site && site->ground && site->ground->datumZ ? *site->ground->datumZ : 0.0;
+}
 // docs/351: the floor a stair comes up to, as the horizontal faces of its underside: the frame's floor boards
 // (floor_sheathing, cut around the stairwell by the frame's floor_openings: their plan rectangles) and the slabs
 // (create_slab, with the stairwell opened by open_floor_for_stair: their downward faces, holes and all). Only floors
@@ -2491,8 +2497,25 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       }
     }
     if (report.is_object()) {
-      for (const auto& w : report.value("walls", nlohmann::json::array())) {
-        if (w.value("floor", std::string()) != spec.bracingFloor || !w.contains("start") || !w.contains("end")) continue;
+      // Lane hdraw (例題H の最後の比べ #2): a 耐力壁 and a 準耐力壁等 on the same interval (熊本の作成例 0-10's A and a on one
+      // frame) take one mark, "A・a": two marks there stepped each other off the frame, out of the building.
+      const auto sameInterval = [](const nlohmann::json& l, const nlohmann::json& r) {
+        const auto near = [](const nlohmann::json& p, const nlohmann::json& q) {
+          return std::abs(p.at(0).get<double>() - q.at(0).get<double>()) < 1 && std::abs(p.at(1).get<double>() - q.at(1).get<double>()) < 1;
+        };
+        return (near(l.at("start"), r.at("start")) && near(l.at("end"), r.at("end"))) ||
+               (near(l.at("start"), r.at("end")) && near(l.at("end"), r.at("start")));
+      };
+      const auto drawnHere = [&](const nlohmann::json& w) {
+        return w.value("floor", std::string()) == spec.bracingFloor && w.contains("start") && w.contains("end");
+      };
+      const auto symbolOf = [&](const nlohmann::json& w) {
+        const std::string key = construction::wallSymbolKey(report, w);
+        return symbols.count(key) ? symbols.at(key) : w.value("spec", std::string());
+      };
+      const auto& allWalls = report.value("walls", nlohmann::json::array());
+      for (const auto& w : allWalls) {
+        if (!drawnHere(w)) continue;
         const gp_Pnt2d a = at(w.at("start")), b = at(w.at("end"));
         Item line;
         line.kind = Item::Kind::Line;
@@ -2501,8 +2524,14 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         view.items.push_back(line);
         // docs/332: the wall symbol (壁記号) of its specification beside the wall, on the side away from the brace
         // marks (docs/331); the specifications, ratios and lengths are in the tables 耐力壁仕様一覧 / 存在壁量の算定.
-        const std::string specId = w.value("spec", std::string());
-        const std::string label = symbols.count(specId) ? symbols.at(specId) : specId;
+        const bool semiWall = w.value("kind", std::string()) == "semi";
+        std::string label = symbolOf(w);
+        bool folded = false;  // a 準耐力壁等 whose letter is on its 耐力壁's mark
+        for (const auto& o : allWalls) {
+          if (&o == &w || !drawnHere(o) || (o.value("kind", std::string()) == "semi") == semiWall || !sameInterval(w, o)) continue;
+          if (semiWall) folded = true;
+          else if (const std::string small = symbolOf(o); label.find(small) == std::string::npos) label += "・" + small;
+        }
         gp_Vec2d wallDir(a, b);
         gp_Pnt2d at((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2);
         if (wallDir.Magnitude() > 1.0) {
@@ -2510,7 +2539,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           if (wallDir.X() < -1e-9 || (std::abs(wallDir.X()) <= 1e-9 && wallDir.Y() < 0)) wallDir.Reverse();
           at.Translate(gp_Vec2d(wallDir.Y(), -wallDir.X()) * (100.0 + 2.5 * paperScale));
         }
-        view.bracingMarks.push_back({at, label, 2.5});
+        if (!folded) view.bracingMarks.push_back({at, label, 2.5});
         // docs/397 (A1-8): a 準耐力壁等 (告示1100号 別表第十) drawn apart from the 耐力壁: its thick line with short ticks
         // across every 3 mm on paper.
         const bool semi = w.value("kind", std::string()) == "semi";
@@ -2977,7 +3006,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         LevelMark m;
         m.v = at(*ground);
         m.name = "平均地盤面";
-        m.elevation = *ground;
+        m.elevation = *ground - siteDatumZ(document);  // lane hdraw: from the site plan's ±0
         view.levels.push_back(m);
       }
     }
@@ -3448,11 +3477,23 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     }
   }
   if (spec.levels && spec.kind != ViewKind::Plan) {
+    // Lane hdraw (例題H の最後の比べ #17): a frame's own levels are named after it ("木造架構 1 2FL"); with one frame in the
+    // model its name is left off the sheet (2FL), with more it stays (which frame's 2FL).
+    std::set<std::string> framePrefixes;
+    for (const doc::FloorLevel& l : document.settings().levels)
+      for (const doc::Object& o : document.objects())
+        if (o.isContainer() && !o.name.empty() && l.name.size() > o.name.size() + 1 && l.name.compare(0, o.name.size() + 1, o.name + " ") == 0)
+          framePrefixes.insert(o.name + " ");
+    // Lane hdraw (例題H の最後の比べ #6): one ±0 for the set: when the site's ground gives its datum's height in the model, the
+    // levels are written from that datum, as the site plan's points are (熊本の作成例 0-7: GL+400 over the road's ±0).
+    if (const auto& site = document.settings().siteBoundary; site && site->ground && site->ground->datumZ)
+      view.calculationNotes.push_back("高さの ±0：" + (site->ground->datum.empty() ? std::string("敷地の基準点") : site->ground->datum) + "（配置図と同じ）");
     for (const doc::FloorLevel& l : document.settings().levels) {
       LevelMark m;
       m.v = proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), l.elevation)).Y();
       m.name = l.name;
-      m.elevation = l.elevation;
+      m.elevation = l.elevation - siteDatumZ(document);  // lane hdraw: from the site plan's ±0
+      if (framePrefixes.size() == 1 && m.name.rfind(*framePrefixes.begin(), 0) == 0) m.name.erase(0, framePrefixes.begin()->size());
       view.levels.push_back(m);
     }
   }
@@ -4049,6 +4090,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   for (Item& i : doc::porchItems(document, spec, proj.toLocal, view.bracingMarks)) view.items.push_back(std::move(i));
   // Lane baywindow (docs/lanes/baywindow.md): the bay windows' words and the glass of their side windows.
   for (Item& i : doc::bayWindowItems(document, spec, proj.toLocal, view.bracingMarks)) view.items.push_back(std::move(i));
+  // Lane hdraw (例題H の最後の比べ #3): the sections' rooms, their names and ceiling heights (規則 第1条の3 表一).
+  doc::addSectionRooms(document, spec, proj.toLocal, view.bracingMarks, view.dimensions);
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && placeRoomTags) placeRoomTags();
   if (spec.memberLabels) {
     const auto quantities = construction::takeOff(

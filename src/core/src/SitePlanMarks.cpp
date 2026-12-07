@@ -173,6 +173,21 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
     for (const doc::FloorLevel& l : document.settings().levels)
       for (const auto& outline : doc::Modeler::enclosedOutlines(document, l.elevation))
         for (const gp_Pnt& p : outline) corners.emplace_back(p.X(), p.Y(), z);
+    // Lane hdraw (例題H の最後の比べ #5): the building's whole footprint (its roofs' eaves too, a porch, a balcony), to draw
+    // each distance's dimension line clear of it: measured at the corner nearest the boundary, the line was crossed by the
+    // eaves, its value stepped off its ends into the building and read as another distance.
+    std::vector<gp_Pnt> footprint;
+    for (const doc::Object& o : document.objects()) {
+      if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
+      const std::string kind = attributeOf(o, "kind");
+      if (kind != "wall" && kind != "roof" && kind != "balcony" && kind != "canopy" && kind != "porch" && kind != "baywindow") continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      double x0, y0, z0, x1, y1, z1;
+      b.Get(x0, y0, z0, x1, y1, z1);
+      for (const double x : {x0, x1})
+        for (const double y : {y0, y1}) footprint.emplace_back(x, y, z);
+    }
     int drawn = 0;
     for (const auto& line : doc::measuredBoundaryLines(document)) {
       gp_Vec along(line[0], line[1]);
@@ -183,16 +198,38 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       gp_Vec in(-along.Y(), along.X(), 0);
       const gp_Pnt mid((line[0].XYZ() + line[1].XYZ()) / 2);
       if (gp_Vec(mid, gp_Pnt(centre)).Dot(in) < 0) in.Reverse();
+      const auto tOf = [&](const gp_Pnt& p) { return gp_Vec(line[0], gp_Pnt(p.X(), p.Y(), line[0].Z())).Dot(along); };
       std::optional<std::pair<double, gp_Pnt>> best;
+      double tLow = 1e300, tHigh = -1e300;  // the building's walls along the line
       for (const gp_Pnt& p : corners) {
         const gp_Vec w(line[0], gp_Pnt(p.X(), p.Y(), line[0].Z()));
         const double t = w.Dot(along), s = w.Dot(in);
+        tLow = std::min(tLow, t);
+        tHigh = std::max(tHigh, t);
         if (t < 0 || t > length || s <= 1.0) continue;
         if (!best || s < best->first - 0.5) best = std::make_pair(s, p);
       }
       if (!best) continue;
+      // Of the corners as near (a side parallel to the line), the one at an end of the building, the line drawn beyond that
+      // end, past the eaves (3 mm on paper beyond the footprint), where it stays on the site; else at the corner as it was.
+      const double tMid = (tLow + tHigh) / 2;
+      for (const gp_Pnt& p : corners) {
+        const gp_Vec w(line[0], gp_Pnt(p.X(), p.Y(), line[0].Z()));
+        const double t = w.Dot(along), s = w.Dot(in);
+        if (t < 0 || t > length || std::abs(s - best->first) > 0.5) continue;
+        if (std::abs(t - tMid) > std::abs(tOf(best->second) - tMid) + 0.5) best = std::make_pair(s, p);
+      }
+      const double tCorner = tOf(best->second);
+      const double side = tCorner >= tMid ? 1.0 : -1.0;
+      double beyond = tCorner;
+      for (const gp_Pnt& p : footprint) beyond = side > 0 ? std::max(beyond, tOf(p)) : std::min(beyond, tOf(p));
+      const double shift = std::abs(beyond - tCorner) + 3.0 * sp;
+      const double tLine = tCorner + side * shift;
+      const gp_Vec2d along2 = offset(best->second, along * (side * shift));
+      const bool onSite = tLine > 0 && tLine < length && footprint.size() > 0;
       const gp_Pnt foot = best->second.Translated(-in * best->first);
-      view.dimensions.push_back({uv(foot), uv(gp_Pnt(best->second.X(), best->second.Y(), z)), gp_Vec2d(0, 0), grouped(best->first)});
+      view.dimensions.push_back({uv(foot), uv(gp_Pnt(best->second.X(), best->second.Y(), z)), onSite ? along2 : gp_Vec2d(0, 0),
+                                 grouped(best->first)});
       ++drawn;
     }
     if (drawn > 0) notes.push_back("建物の位置：敷地境界線（2項道路は後退線）から壁芯までの最短の寸法");

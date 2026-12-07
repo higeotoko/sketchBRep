@@ -898,7 +898,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       if (!c.sheet.empty()) items.push_back(text(Pen::Text, gp_Pnt2d(at.X(), at.Y() - 1.0 * s), c.sheet, 2.5, 1, 2));
     }
   }
-  // Levels: a line across with its name above, the height below; levels
+  // Levels: a line across with its name above and its height after the name (lane hdraw); levels
   // at one height share the line ("GL・1FL").
   std::vector<LevelMark> levels;
   for (const LevelMark& l : view.levels) {
@@ -924,7 +924,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   // docs/357, 369: the names end short of the dimensions and of the drawing (written rightwards from the column).
   double column = leftmost - 3 * margin;
   for (const LevelMark& l : levels) {
-    const double width = mark + 0.8 * s + std::max(textWidth(l.name, 3.5), textWidth(heightText(l), 2.5)) * s;
+    // Lane hdraw (例題H の最後の比べ #6): the height on the name's line, after it (under the name, stacked levels put it
+    // over the next one's name: "+3570" read as the 1FL's).
+    const double width = mark + 0.8 * s + (textWidth(l.name, 3.5) + 1.5 + textWidth(heightText(l), 2.5)) * s;
     column = std::min(column, leftmost - width - 2.0 * s);
   }
   double previousV = -1e300, previousAt = column, previousLabel = -1e300;
@@ -933,7 +935,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const double u1 = model.x1 + margin;
     double at = column;
     if (l.v - previousV < 1.2 * mark) at = previousAt - mark - 0.6 * s;
-    const double label = std::max(l.v, previousLabel + 7.5 * s);
+    const double label = std::max(l.v, previousLabel + 5.0 * s);  // lane hdraw: one line a level (the name 3.5 mm)
     items.push_back(line(Pen::Level, gp_Pnt2d(at, l.v), gp_Pnt2d(u1, l.v)));
     {
       Item triangle;
@@ -955,7 +957,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       items.push_back(line(Pen::Text, tip, gp_Pnt2d(textAt - 0.4 * s, label + 0.4 * s)));
     const std::size_t wordsFirst = items.size();
     items.push_back(text(Pen::Level, nameAt, l.name, 3.5, 0, 0));
-    items.push_back(text(Pen::Level, gp_Pnt2d(textAt, label - 1.0 * s), h, 2.5, 0, 2 /*top*/));
+    items.push_back(text(Pen::Level, gp_Pnt2d(textAt + (textWidth(l.name, 3.5) + 1.5) * s, label + 1.0 * s), h, 2.5, 0, 0));
     if (movableGroup(items, wordsFirst, items.size(), wordsFirst, levelKey, nameAt, spec.labelPlacements, s))
       items.push_back(line(Pen::Text, tip, nearestOnWord(items[wordsFirst], tip, s)));
     previousV = l.v;

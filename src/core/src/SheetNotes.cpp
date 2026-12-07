@@ -23,6 +23,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Porch.h"
 #include "sbr/doc/Region.h"
+#include "sbr/doc/RegionalRules.h"  // lane hdraw
 #include "sbr/doc/RegionOrdinances.h"
 #include "sbr/doc/RoofLayers.h"
 #include "sbr/doc/Roofing.h"
@@ -844,6 +845,37 @@ std::vector<PermitCheck> energyChecklistStageRows(const Document& document) {
   out.push_back({"まだ確かめていない事", "参考",
                  "設備機器の効率（カタログの値）と告示の機器の種類の照合、熱貫流率 U による部位の確かめ方。適合の判定は審査で行います。", {}});
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Lane hdraw (#7): the 計画概要's rows for the 住宅用防災機器 and the 換気.
+
+std::vector<std::vector<std::string>> outlineEquipmentRows(const Document& document) {
+  // One row (住宅用防災機器／換気設備): a row each ran the outline onto a second sheet.
+  // 住宅用防災機器 (消防法第9条の2): the detectors placed in the model, by kind, under the region's ordinance.
+  int smoke = 0, heat = 0;
+  for (const auto& d : Modeler::devicesIn(document)) {
+    if (d.kind == "smoke_detector") ++smoke;
+    if (d.kind == "heat_detector") ++heat;
+  }
+  std::string alarms = "住宅用火災警報器";
+  if (smoke > 0) alarms += " 煙式 " + std::to_string(smoke) + " 個";
+  if (heat > 0) alarms += " 熱式 " + std::to_string(heat) + " 個";
+  if (smoke + heat == 0) alarms += " 未入力";
+  std::string law = "消防法第9条の2";
+  if (const Region* region = regionOf(document); region && !region->homeFireAlarms.source.url.empty()) {
+    const auto& src = region->homeFireAlarms.source;
+    law += "・" + (src.citation.empty() ? src.title : src.citation);
+  }
+  // 換気 (令第20条の8): the ventilation equipment given and the whole house's airflows (必要換気量の計算（全体）).
+  Words machines;
+  for (const auto& e : Modeler::equipmentOf(document))
+    if (e.kind == "ventilation") machines.add(e.name.empty() ? std::string("換気設備") : e.name);
+  std::string air = "換気 " + (machines.empty() ? std::string("未入力") : machines.joined("、"));
+  const draw::Table whole = ventilationVolumeTable(document);
+  for (const auto& row : whole.rows)
+    if (!row.empty() && row[0] == "合計" && row.size() >= 8) air += "（必要 " + row[6] + "・設計 " + row[7] + " m³/h）";
+  return {{"住宅用防災機器・換気設備", alarms + "／" + air, law + "（位置は平面図）。令第20条の8"}};
 }
 
 }  // namespace sbr::doc

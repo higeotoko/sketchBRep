@@ -44,6 +44,7 @@
 #include <cstdlib>
 #include <map>
 #include <optional>
+#include <cctype>
 #include <set>
 #include <sstream>
 #include <string_view>
@@ -6941,7 +6942,9 @@ draw::Table scheduleTable(const Document& document, int which) {
     if (given.count("energy_house_result")) item("energy_house_result", "省エネ計算の結果（一次エネ）", "国の Web プログラム（API）の結果");
     if (given.count("energy_report")) item("energy_report", "省エネ計算書（PDF）の在りか", source);
     item("address", "地名地番", source);
-    item("residence", "住居表示", source);
+    // Lane hdraw (例題H の最後の比べ #8・#7): 住居表示 only when given (申請書 第二面: where one is set; 「未入力」 was written on
+    // the sheet), its row's room taken by the 住宅用防災機器・換気設備 row (the outline is one sheet, as 熊本の作成例 0-1).
+    if (given.count("residence")) item("residence", "住居表示", source);
     item("city_planning", "都市計画区域等", source + "。法の区域の確認は申請先で");
     item("fire_zone", "防火地域", source + "。防火の規定との照合はしていません");
     item("other_zones", "その他の区域、地域、地区又は街区", source);
@@ -6973,14 +6976,27 @@ draw::Table scheduleTable(const Document& document, int which) {
     } else {
       t.rows.push_back({"道路", missing, "配置図の道路・接道情報"});
     }
-    t.rows.push_back({"真北", settings.siteNorth ? "モデルの +Y から時計回り " + number(settings.siteNorth->angle, 1) + "°" : missing,
+    // Lane hdraw (#21): in the words of the sheets (the plans' up is the model's +Y), not the model's axis.
+    t.rows.push_back({"真北", settings.siteNorth ? "図面の上から東へ " + number(settings.siteNorth->angle, 1) + "°（配置図・平面図の方位記号）" : missing,
                       settings.siteNorth ? "確認資料 " + settings.siteNorth->source : ""});
     if (areas.buildingKnown) {
       t.rows.push_back({"建築面積", m2(areas.buildingArea), "面積の表（令 2 条 1 項 2 号、docs/141）"});
     } else {
       t.rows.push_back({"建築面積", "未評価", "面積の表で出せません"});
     }
-    t.rows.push_back({"延べ面積", m2(areas.legalTotal), "面積の表（令 2 条 1 項 4 号）"});
+    // Lane hdraw (例題H の最後の比べ #7): each storey's floor area with it, as 熊本の作成例 0-1 writes them (in the row: a row of
+    // its own ran the outline onto a second sheet).
+    {
+      std::vector<const AreaRow*> storeys;
+      for (const AreaRow& row : areas.rows)
+        if (row.legalKnown && row.regions > 0 && !row.basement) storeys.push_back(&row);
+      std::sort(storeys.begin(), storeys.end(), [](const AreaRow* l, const AreaRow* r) { return l->elevation < r->elevation; });
+      std::string each;
+      for (std::size_t i = 0; i < storeys.size() && storeys.size() > 1; ++i)
+        each += (each.empty() ? "" : "・") + std::to_string(i + 1) + "階 " + m2(storeys[i]->legalFloor);
+      t.rows.push_back({"延べ面積", m2(areas.legalTotal) + (each.empty() ? std::string() : "（" + each + "）"),
+                        "面積の表（令 2 条 1 項 4 号・3 号）"});
+    }
     if (areas.ratioKnown) {
       t.rows.push_back({"容積率の算定の延べ面積", m2(areas.ratioTotal), "面積の表（docs/162）"});
     }
@@ -7007,6 +7023,7 @@ draw::Table scheduleTable(const Document& document, int which) {
       t.rows.push_back({"構造", given.at("structure"), source});
     else
       t.rows.push_back({"構造", settings.wallCalculation != "{}" ? "木造（在来軸組、壁量の計算の入力から）" : missing, "構造の種別"});
+    for (auto& row : outlineEquipmentRows(document)) t.rows.push_back(std::move(row));  // lane hdraw (#7)
     t.notes = {"モデルから読んだ今の値です。指定建蔽率・容積率、高さの限度との比べは参考（緩和は見ていません）。",
                "モデルに無い項目は「計画概要の項目」で入れた値です（申請書 第二面・第三面の項目から。様式の原文・申請先の様式と照らすのは申請時）。"};
     // Lane sitedraw: on the first note's line (a note of its own takes a row's room off the sheet).
@@ -7038,69 +7055,139 @@ draw::Table scheduleTable(const Document& document, int which) {
       return j.is_object() && j.contains(key) && j.at(key).is_number() ? number(j.at(key).get<double>() * 100, 2) : std::string();
     };
     const auto symbols = made ? construction::wallSymbols(*made) : std::map<std::string, std::string>();
+    // Lane hdraw (例題H の最後の比べ #1・#2): the symbols by wallSymbolKey (a 準耐力壁等 by its boards / laths and ratio, not by
+    // its 'spec'), the order capitals then small letters.
+    const auto symbolOf = [&](const nlohmann::json& w) {
+      const std::string key = construction::wallSymbolKey(report, w);
+      return symbols.count(key) ? symbols.at(key) : w.value("spec", std::string());
+    };
+    const auto symbolOrder = [](const std::string& l, const std::string& r) {
+      const bool ls = !l.empty() && std::islower(static_cast<unsigned char>(l[0])), rs = !r.empty() && std::islower(static_cast<unsigned char>(r[0]));
+      if (ls != rs) return rs;
+      return l.size() != r.size() ? l.size() < r.size() : l < r;
+    };
+    const auto semiOf = [&](const nlohmann::json& w) -> nlohmann::json {
+      for (const auto& i : inputs.value("walls", nlohmann::json::array()))
+        if (i.is_object() && w.contains("id") && i.value("id", nlohmann::json()) == w.at("id") && i.contains("semi")) return i.at("semi");
+      return nlohmann::json();
+    };
     if (which == 12) {
-      // docs/332: 耐力壁仕様一覧 (the manual's 8-8): 種類, 壁記号, 材種名, 壁倍率.
-      t.title = "耐力壁仕様一覧";
-      t.headers = {"種類", "壁記号", "材種名", "壁倍率"};
-      std::vector<std::pair<std::string, std::string>> rows;
-      for (const auto& [spec, letter] : symbols) rows.push_back({letter, spec});
-      std::sort(rows.begin(), rows.end(), [](const auto& l, const auto& r) {
-        return l.first.size() != r.first.size() ? l.first.size() < r.first.size() : l.first < r.first;
-      });
-      for (const auto& [letter, spec] : rows) {
-        const nlohmann::json entry = entries.contains(spec) ? entries.at(spec) : nlohmann::json::object();
-        // docs/339: a 準耐力壁等 has its ratio worked out per wall (告示1100号 別表第十): shown when its walls share one.
-        std::set<std::string> semiRatios;
-        bool semi = false;
-        for (const auto& w : report.value("walls", nlohmann::json::array()))
-          if (w.value("spec", std::string()) == spec && w.value("kind", std::string()) == "semi") {
-            semi = true;
-            semiRatios.insert(num(w, "ratio", 2));
-          }
-        if (semi)
-          t.rows.push_back({"準耐力壁等", letter, spec, semiRatios.size() == 1 ? *semiRatios.begin() : "壁ごと（存在壁量の算定）"});
-        else
-          t.rows.push_back({"耐力壁", letter, entry.value("name", spec), num(entry, "ratio", 2)});
+      // docs/332: 耐力壁仕様一覧 (the manual's 8-8). Lane hdraw: 熊本の作成例 0-10 表1 耐力壁・準耐力壁仕様一覧: a row per symbol,
+      // the 準耐力壁等's ratio worked out in the row (基準倍率 × 係数 × 面材の高さ ÷ 横架材間内法寸法, 告示1100号 別表第十).
+      t.title = "耐力壁仕様一覧";  // the name the set and its list use (its rows both kinds)
+      t.headers = {"種類", "壁記号", "仕様名", "基準倍率", "係数", "面材の高さ (cm)", "横架材間内法 (cm)", "有効壁倍率"};
+      std::vector<std::string> letters;
+      std::map<std::string, nlohmann::json> first;   // symbol -> its first wall
+      std::map<std::string, std::set<std::string>> ratios;  // symbol -> the ratios its walls come to
+      for (const auto& w : report.value("walls", nlohmann::json::array())) {
+        if (!w.is_object() || !w.contains("spec")) continue;
+        const std::string letter = symbolOf(w);
+        if (!first.count(letter)) {
+          first[letter] = w;
+          letters.push_back(letter);
+        }
+        if (w.contains("ratio") && w.at("ratio").is_number()) ratios[letter].insert(num(w, "ratio", 2));
       }
-      t.notes = {"壁記号は壁量の図（耐力壁図）で壁の脇に書いた英字。耐力壁を壁倍率の低い仕様から A、B…、その後に準耐力壁等。",
-                 "準耐力壁等の倍率は告示1100号 別表第十：面材 0.6×別表第二(は)欄の数値×壁の高さ÷横架材間内法寸法、木ずり 0.5×壁の高さ÷横架材間内法寸法（両面は2倍）。"};
+      std::sort(letters.begin(), letters.end(), symbolOrder);
+      const std::string none = "—";
+      for (const std::string& letter : letters) {
+        const nlohmann::json& w = first.at(letter);
+        const std::string effective = ratios[letter].size() == 1 ? *ratios[letter].begin() : ratios[letter].empty() ? std::string("未評価") : "壁ごと（存在壁量の算定）";
+        if (w.value("kind", std::string()) != "semi") {
+          const std::string spec = w.value("spec", std::string());
+          const nlohmann::json entry = entries.contains(spec) ? entries.at(spec) : nlohmann::json::object();
+          t.rows.push_back({"耐力壁", letter, entry.value("name", spec), num(entry, "ratio", 2), none, none, none, effective});
+          continue;
+        }
+        // The layers as given: their material (告示1100号 別表第十 (一) 面材 / (二) 木ずり), faces, heights; the clear height.
+        const nlohmann::json found = semiOf(w);
+        const nlohmann::json s = found.is_object() ? found : nlohmann::json::object();
+        std::string name, base, factor, heights;
+        for (const auto& l : s.value("layers", nlohmann::json::array())) {
+          const bool board = l.value("material", std::string()) == "board";
+          const std::string item = l.value("table2_item", std::string());
+          std::string words = !board ? std::string("木ずり")
+                              : item == "12" ? std::string("せっこうボード（別表第二(十二)項）")
+                              : item == "4"  ? std::string("構造用合板等（別表第二(四)項）")
+                              : item == "5"  ? std::string("パーティクルボード等（別表第二(五)項）")
+                                             : std::string("面材");
+          words += l.value("faces", 1) == 2 ? " 両面" : " 片面";
+          double h = 0;
+          for (const auto& x : l.value("heights_mm", nlohmann::json::array()))
+            if (x.is_number()) h += x.get<double>();
+          const auto join = [](std::string& to, const std::string& part) { to += (to.empty() ? "" : "＋") + part; };
+          join(name, words);
+          join(base, board ? num(l, "base_ratio", 1) : std::string("—"));
+          join(factor, board ? "0.6" : "0.5");
+          join(heights, number(h / 10, 2));
+        }
+        if (w.value("semi_part", std::string()) == "腰壁・垂れ壁") name += "（腰壁・垂れ壁）";
+        const std::string clear = s.contains("clear_height_mm") && s.at("clear_height_mm").is_number() ? number(s.at("clear_height_mm").get<double>() / 10, 2) : none;
+        t.rows.push_back({"準耐力壁等", letter, name.empty() ? w.value("spec", std::string()) : name, base.empty() ? none : base,
+                          factor.empty() ? none : factor, heights.empty() ? none : heights, clear, effective});
+      }
+      t.notes = {"壁記号は壁量の図（耐力壁図）で壁の脇に書いた英字。耐力壁は大文字（壁倍率の低い仕様から A、B…）、準耐力壁等は小文字（a、b…）。同じ区間の耐力壁と準耐力壁等は「A・a」。",
+                 "準耐力壁等の有効壁倍率＝基準倍率（別表第二(は)欄の数値）×係数×面材の高さ÷横架材間内法寸法（告示1100号 別表第十：面材 0.6、木ずり 0.5、両面は2倍、組み合わせは和）。"};
       return t;
     }
     if (which == 13) {
-      // docs/332: 存在壁量の算定 (the manual's 8-7, 8-10): per storey and direction and wall symbol, the length and the
-      // wall quantity (length x ratio, with the height factor as the calculation applied it), and their sum.
+      // docs/332: 存在壁量の算定 (the manual's 8-7, 8-10). Lane hdraw: 熊本の作成例 0-10 表3: a row per storey, direction, symbol and
+      // ratio (so 壁倍率 × 壁長 ＝ 存在壁量 on every row), the 耐力壁's and the 準耐力壁等's quantities in columns of their own,
+      // the sum per storey and direction.
       t.title = "存在壁量の算定";
-      t.headers = {"階・方向", "壁記号", "壁倍率", "壁長 (cm)", "存在壁量 (cm)", "存在壁量 合計 (cm)"};
+      t.headers = {"階", "方向", "壁記号", "有効壁倍率", "壁長 (cm)", "存在壁量 耐力壁 (cm)", "存在壁量 準耐力壁等 (cm)", "存在壁量 合計 (cm)"};
       struct Sum {
-        double length = 0, quantity = 0, ratio = 0;
+        double length = 0, quantity = 0;
+        bool semi = false;
       };
-      std::map<std::pair<std::string, std::string>, std::map<std::string, Sum>> sums;  // (floor, dir) -> symbol -> sum
+      using Row = std::pair<std::string, std::string>;  // symbol, ratio (2 decimals)
+      std::map<std::pair<std::string, std::string>, std::map<Row, Sum>> sums;  // (floor, dir) -> (symbol, ratio) -> sum
       std::vector<std::pair<std::string, std::string>> order;
       for (const auto& w : report.value("walls", nlohmann::json::array())) {
         if (w.value("status", std::string()) != "evaluated" || !w.contains("length_mm") || !w.at("length_mm").is_number() ||
-            !w.contains("effective_m") || !w.at("effective_m").is_number())
+            !w.contains("effective_m") || !w.at("effective_m").is_number() || !w.contains("ratio") || !w.at("ratio").is_number())
           continue;
         const std::pair<std::string, std::string> key{w.value("floor", std::string()), w.value("direction", std::string())};
         if (!sums.count(key)) order.push_back(key);
-        const std::string spec = w.value("spec", std::string());
-        Sum& s = sums[key][symbols.count(spec) ? symbols.at(spec) : spec];
+        Sum& s = sums[key][{symbolOf(w), num(w, "ratio", 2)}];
         s.length += w.at("length_mm").get<double>() / 10;
         s.quantity += w.at("effective_m").get<double>() * 100;
-        if (w.contains("ratio") && w.at("ratio").is_number()) s.ratio = w.at("ratio").get<double>();
+        s.semi = w.value("kind", std::string()) == "semi";
       }
+      // Storeys from the top down and X before Y, as the sample.
+      std::vector<std::string> floorOrder;
+      for (const auto& f : inputs.value("floors", nlohmann::json::array()))
+        if (f.is_object() && f.contains("id")) floorOrder.push_back(f.at("id").is_string() ? f.at("id").get<std::string>() : f.at("id").dump());
+      const auto rank = [&](const std::string& id) {
+        const auto it = std::find(floorOrder.begin(), floorOrder.end(), id);
+        return it == floorOrder.end() ? -1 : static_cast<int>(it - floorOrder.begin());
+      };
+      std::stable_sort(order.begin(), order.end(), [&](const auto& l, const auto& r) {
+        return rank(l.first) != rank(r.first) ? rank(l.first) > rank(r.first) : l.second < r.second;
+      });
       for (const auto& key : order) {
         const nlohmann::json floor = floors.count(key.first) ? floors.at(key.first) : nlohmann::json::object();
-        const std::string name = floor.value("name", key.first) + "／" + key.second + " 方向";
+        std::vector<std::pair<Row, Sum>> rows(sums.at(key).begin(), sums.at(key).end());
+        std::stable_sort(rows.begin(), rows.end(), [&](const auto& l, const auto& r) {
+          return l.first.first != r.first.first ? symbolOrder(l.first.first, r.first.first) : l.first.second < r.first.second;
+        });
         double total = 0;
-        for (const auto& [letter, s] : sums.at(key)) total += s.quantity;
-        bool first = true;
-        for (const auto& [letter, s] : sums.at(key)) {
-          t.rows.push_back({first ? name : std::string(), letter, number(s.ratio, 2), number(s.length, 2), number(s.quantity, 2),
-                            first ? number(total, 2) : std::string()});
-          first = false;
+        for (const auto& [row, s] : rows) total += s.quantity;
+        bool firstRow = true;
+        for (const auto& [row, s] : rows) {
+          // The quantity as 壁長 × 有効壁倍率 of the row (the calculation's own sum, the same to its digits).
+          t.rows.push_back({firstRow ? floor.value("name", key.first) : std::string(), firstRow ? key.second : std::string(), row.first,
+                            row.second, number(s.length, 2), s.semi ? std::string() : number(s.quantity, 2), s.semi ? number(s.quantity, 2) : std::string(),
+                            firstRow ? number(total, 2) : std::string()});
+          firstRow = false;
         }
       }
-      t.notes = {"壁量の計算に入れた耐力壁だけ。存在壁量は壁長×壁倍率（高さによる係数を掛けた壁は、その分を含む）。"};
+      t.notes = {"壁量の計算に入れた耐力壁・準耐力壁等だけ。存在壁量＝壁長×有効壁倍率（高さによる係数を掛けた壁は、掛けた倍率の行）。"};
+      // docs/339: 告示1100号 第三 第1項一号 後段: the 耐力壁 other than the 準耐力壁等 give half the required quantity at least.
+      for (const auto& row : report.value("rows", nlohmann::json::array()))
+        if (row.contains("semi_rule") && row.at("semi_rule").is_string())
+          t.notes.push_back(row.value("name", std::string()) + " " + row.value("direction", std::string()) + " 方向：" + row.at("semi_rule").get<std::string>() +
+                            "（耐力壁 " + cm(row, "bearing_m") + " cm、必要壁量 " + cm(row, "required_m") + " cm。告示1100号 第三 第1項一号）");
       return t;
     }
     if (which == 7) {
@@ -7126,10 +7213,13 @@ draw::Table scheduleTable(const Document& document, int which) {
         const std::string id = w.value("floor", std::string());
         const nlohmann::json floor = floors.count(id) ? floors.at(id) : nlohmann::json::object();
         const std::string spec = w.value("spec", std::string());
-        const std::string specName = entries.contains(spec) ? entries.at(spec).value("name", spec) : spec;
+        // Lane hdraw: a 準耐力壁等 is not named by its 'spec' (the braced bay's, as a person may give it).
+        const std::string specName = w.value("kind", std::string()) == "semi" ? "準耐力壁等（" + w.value("semi_part", std::string("準耐力壁")) + "）"
+                                     : entries.contains(spec)                 ? entries.at(spec).value("name", spec)
+                                                                              : spec;
         const std::string why = reasons(w);
         t.rows.push_back({floor.value("name", id), w.value("direction", std::string()), w.contains("id") && w.at("id").is_string() ? w.at("id").get<std::string>() : std::string(),
-                          symbols.count(spec) ? symbols.at(spec) : std::string(),
+                          symbols.count(construction::wallSymbolKey(report, w)) ? symbols.at(construction::wallSymbolKey(report, w)) : std::string(),
                           specName, w.contains("length_mm") && w.at("length_mm").is_number() ? number(w.at("length_mm").get<double>() / 10, 2) : std::string(),
                           num(w, "ratio", 1), num(w, "height_factor", 2), cm(w, "effective_m"),
                           w.value("status", std::string()) == "evaluated" ? "計算に入れた" : "未評価",
@@ -7572,6 +7662,16 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     bool scaleGiven = false;
   };
   const auto chosenScales = sheetScalesOf(document);  // lane hfinish
+  // docs/lanes/sheetnotes.md: the stairs' figures and the rooms with fire under a storey's plan; the finishes under the
+  // elevations. Lane hdraw: one place for both layouts (the first, and the second with the sheet numbers: the notes were
+  // added to the first only, so the sheets of the set had none of them).
+  const auto addSheetNotes = [&](const std::string& name, const draw::ViewSpec& view, draw::View& v) {
+    if (view.kind == draw::ViewKind::Plan && view.bracingFloor.empty() && view.framingPreset.empty() && !view.insulation &&
+        !view.columnJoints && name.find("平面図") != std::string::npos)
+      for (std::string& note : planSheetNotes(document, view.frame.Location().Z() - 1100.0)) v.calculationNotes.push_back(std::move(note));
+    if (view.kind == draw::ViewKind::Elevation && name.size() >= 9 && name.compare(name.size() - 9, 9, "立面図") == 0)
+      if (std::string note = elevationFinishNote(document); !note.empty()) v.calculationNotes.push_back(std::move(note));
+  };
   std::vector<Planned> planned;
   // Plans: one per storey (levels at one height are one storey: the "...FL" one).
   std::vector<FloorLevel> levels = document.settings().levels;
@@ -8137,13 +8237,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       draw::View v = *view;
       v.spec.title = p.view->title;
       markDetailDrawings(document, v);  // A6-6 (docs/lanes/kanabakari.md): the 展開記号 and 矩計図 cuts on the plans
-      // docs/lanes/sheetnotes.md: the stairs' figures and the rooms with fire under a storey's plan; the finishes under the
-      // elevations.
-      if (p.view->kind == draw::ViewKind::Plan && p.view->bracingFloor.empty() && p.view->framingPreset.empty() &&
-          !p.view->insulation && !p.view->columnJoints && p.name.find("平面図") != std::string::npos)
-        for (std::string& note : planSheetNotes(document, p.view->frame.Location().Z() - 1100.0)) v.calculationNotes.push_back(std::move(note));
-      if (p.view->kind == draw::ViewKind::Elevation && p.name.size() >= 9 && p.name.compare(p.name.size() - 9, 9, "立面図") == 0)
-        if (std::string note = elevationFinishNote(document); !note.empty()) v.calculationNotes.push_back(std::move(note));
+      addSheetNotes(p.name, *p.view, v);
       if (planned[pi].groundTableApart) v.siteGroundTable.reset();
       return v;
     };
@@ -8293,6 +8387,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
         draw::View named = *view;
         named.spec.title = p->view->title;
         markDetailDrawings(document, named);  // A6-6 (docs/lanes/kanabakari.md), as when laid out the first time
+        addSheetNotes(names[i], *p->view, named);  // lane hdraw: as the first time too
         if (p->groundTableApart) named.siteGroundTable.reset();  // docs/378
         if (viewSpec.kind == draw::ViewKind::Plan) northOf[i] = view->trueNorth;
         // docs/145: a section names the plan sheets it is marked on (where it is cut). docs/355: the floor plans

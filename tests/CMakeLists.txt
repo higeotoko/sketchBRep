@@ -51,6 +51,7 @@ add_executable(sbr_core_tests
   test_sitedraw.cpp  # docs/lanes/sitedraw.md
   test_rebarloft.cpp  # docs/lanes/rebarloft.md
   test_hfinish.cpp  # lane hfinish
+  test_hdraw.cpp  # lane hdraw (例題H の最後の比べ)
   test_roofdraw.cpp
   test_beamcheck.cpp
   test_foundation.cpp

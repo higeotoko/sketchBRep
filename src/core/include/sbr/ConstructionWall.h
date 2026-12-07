@@ -1,6 +1,7 @@
 #pragma once
 #include "sbr/doc/Document.h"
 #include <map>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <vector>
 #include <string>
@@ -22,6 +23,9 @@ std::string wallQuantityCsv(const std::string& report);
 // docs/332: the wall symbols (壁記号 A, B, ...) of the specifications the report's walls use, as the MLIT manual's
 // 耐力壁図 marks the walls and lists them in its 耐力壁仕様一覧: by wall ratio, lowest first (then the spec id).
 std::map<std::string, std::string> wallSymbols(const std::string& report);
+// Lane hdraw: the key wallSymbols gives a letter to, for one of the report's walls: a 耐力壁's specification (its 'spec'),
+// a 準耐力壁等's boards / laths and worked-out ratio ("semi:..."; its letter small: a, b ...).
+std::string wallSymbolKey(const nlohmann::json& report, const nlohmann::json& wall);
 // docs/358: 柱頭・柱脚の接合方法の N 値計算法 (令47条1項, 平12建告1460号) for the frame's columns at the bearing walls of
 // the wall calculation, the braces' correction (表3-14) from the frame's braces. JSON: status, columns [{floor, at,
 // column, corner, second_floor_above, directions {X, Y: wall_left, wall_right, brace_left, brace_right, correction,
