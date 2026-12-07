@@ -566,6 +566,33 @@ std::vector<draw::Item> atticStorageItems(const Document& document, const draw::
         box.closed = true;
         box.points = {gp_Pnt2d(at[k], vLow), gp_Pnt2d(at[k + 1], vLow), gp_Pnt2d(at[k + 1], vHigh), gp_Pnt2d(at[k], vHigh)};
         out.push_back(std::move(box));
+        // Lane sectab (例題H の 2 回目の比べ 申4): its floor cut (a solid line) and its highest inner height measured on it
+        // (the 1.4 m of the rule read off the section, as 熊本の作成例 0-7 draws it), a fifth in from its left end. On the
+        // sections that write heights (not the framing elevations).
+        if (spec.heightDims) {
+          const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
+          const auto line = [&](draw::Pen pen, double xa, double ya, double xb, double yb) {
+            draw::Item l;
+            l.kind = draw::Item::Kind::Line;
+            l.pen = pen;
+            l.points = {gp_Pnt2d(xa, ya), gp_Pnt2d(xb, yb)};
+            out.push_back(std::move(l));
+          };
+          line(draw::Pen::Visible, at[k], vLow, at[k + 1], vLow);
+          const double u = at[k] + std::clamp(0.2 * (at[k + 1] - at[k]), 3.0 * sp, 8.0 * sp);
+          line(draw::Pen::Dimension, u, vLow, u, vHigh);
+          for (const double v : {vLow, vHigh}) line(draw::Pen::Dimension, u - 0.85 * sp, v - 0.85 * sp, u + 0.85 * sp, v + 0.85 * sp);
+          draw::Item t;
+          t.kind = draw::Item::Kind::Text;
+          t.pen = draw::Pen::Dimension;
+          t.text = "内法 " + mmText(s.hMax);
+          t.height = 2.0;
+          t.angle = std::acos(-1.0) / 2;
+          t.hAlign = 1;
+          t.vAlign = 0;
+          t.points = {gp_Pnt2d(u - 1.2 * sp, (vLow + vHigh) / 2)};
+          out.push_back(std::move(t));
+        }
         draw::View::BracingMark m{gp_Pnt2d((at[k] + at[k + 1]) / 2, (vLow + vHigh) / 2), words + "（平均 " + mmText(s.hAvg) + "）", 2.5};
         m.beside = true;
         m.lo = gp_Pnt2d(at[k], vLow);

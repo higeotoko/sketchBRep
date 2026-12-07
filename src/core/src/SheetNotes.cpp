@@ -118,7 +118,7 @@ std::vector<std::string> planSheetNotes(const Document& document, double floorZ)
       if (c.item == "winder_going" && c.value > 0) winder = fixed(c.value, 1);
       if (c.item == "handrail") rail = c.state == "ok" ? "設ける" : c.state == "ng" ? "無い（要確認）" : "未評価";
     }
-    std::string line = "階段" + (o.name.empty() || o.name == "階段" ? std::string() : "（" + o.name + "）") + "：";
+    std::string line = "階段" + (o.name.empty() || o.name == "階段" || isAppDefaultName(o.name) ? std::string() : "（" + o.name + "）") + "：";
     line += "有効幅 " + mm(spec->width) + " mm";
     line += "・蹴上 " + fixed(shape->riser, 1) + " mm";
     if (!going.empty()) line += "・踏面 " + going + " mm";
@@ -568,7 +568,7 @@ std::vector<std::string> coverNotes(const Document& document) {
     if (l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0 && l.basement != "yes") floors.insert(std::llround(l.elevation));
   if (!floors.empty()) what += (what.empty() ? "" : "・") + std::string("地上 ") + std::to_string(floors.size()) + " 階";
   const AreaTable areas = areaTable(document);
-  if (areas.legalTotal > 0) what += "・延べ面積 " + fixed(areas.legalTotal / 1e6, 2) + " m²";
+  if (areas.legalTotal > 0) what += "・延べ面積 " + fixed(permitTotalFloorArea(areas), 2) + " m²";  // lane sectab: as the outline
   out.push_back("目的：" + (what.empty() ? std::string() : what + "の") +
                 "建築確認申請（建築基準法第6条第1項）に添える図書です。構造は仕様規定（壁量・柱の小径・N値・四分割）、省エネは選んだ適用ルートで"
                 "確かめた値を、同じモデルから書きました。");

@@ -494,7 +494,13 @@ std::string wallTables() {
 std::string normalizeWallInputs(const std::string& input) {
   json in = json::parse(input);
   keys(in, {"schema_version", "frame", "height_m", "co_designated", "wind_coefficient_cm_m2", "input_basis",
-            "floors", "walls", "table_snapshot", "semi_brittle_checked", "semi_brittle_basis"});
+            "floors", "walls", "table_snapshot", "semi_brittle_checked", "semi_brittle_basis", "ratio_rounding"});
+  // Lane sectab (例題H の 2 回目の比べ 申1): how the effective ratio is cut to the two decimals the tables write, before it is
+  // multiplied (so 壁長 × 倍率 ＝ 存在壁量 on the tables). Neither 令第46条 (e-Gov) nor 告示447号's comparison table gives a rule;
+  // the MLIT manual's examples cut it (切り捨て, the safe side, as 熊本の作成例 0-10): the default.
+  if (in.contains("ratio_rounding"))
+    require(in.at("ratio_rounding").is_string() && (in.at("ratio_rounding") == "floor" || in.at("ratio_rounding") == "round"),
+            "有効壁倍率の端数（ratio_rounding）は floor（小数第2位未満を切り捨て）か round（四捨五入）です");
   // docs/339: 準耐力壁等 past half the required quantity need the brittle-failure check (告示1100号 第三第一号).
   if (in.contains("semi_brittle_checked")) {
     require(in.at("semi_brittle_checked").is_boolean(), "準耐力壁等の脆性的な破壊の確認は真偽値です");
@@ -871,9 +877,17 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
         }
       }
     json parts = json::array();
+    const bool roundHalf = in.value("ratio_rounding", std::string("floor")) == "round";
     for (auto& w : walls) {
       if (w.result["reasons"].empty()) {
         w.result["status"] = "evaluated";
+        // Lane sectab (申1): the ratio as the tables write it (2 decimals: cut, or rounded when chosen), then multiplied.
+        if (w.result.contains("ratio") && w.result["ratio"].is_number()) {
+          const double raw = w.result["ratio"].get<double>();
+          const double hundredths = roundHalf ? std::floor(raw * 100 + 0.5 + 1e-9) : std::floor(raw * 100 + 1e-9);
+          if (std::abs(hundredths / 100 - raw) > 1e-12) w.result["ratio_unrounded"] = raw;
+          w.result["ratio"] = hundredths / 100;
+        }
         w.result["effective_m"] =
             w.result["length_mm"].get<double>() * w.result["ratio"].get<double>() / 1000;
       }

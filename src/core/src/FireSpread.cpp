@@ -360,7 +360,8 @@ draw::Table fireSpreadTable(const FireSpreadStudy& study) {
     const auto& row = opening.row;
     char distance[32]{};
     if (opening.distance) std::snprintf(distance, sizeof distance, "%.3f", *opening.distance / 1000);
-    table.rows.push_back({row.mark, row.level, row.hostName, row.product, distance, opening.basis,
+    // Lane sectab (見2): the app's own name of the wall (「Wall 24」) is not a reader's: the opening's mark and storey say where.
+    table.rows.push_back({row.mark, row.level, isAppDefaultName(row.hostName) ? std::string("外壁") : row.hostName, row.product, distance, opening.basis,
                           fireSpreadStatus(opening.status), opening.note});
   }
   table.notes = {"建築基準法 第2条第6号・第61条。1階 3 m、2階以上 5 m。開口の外壁面全幅からの水平最短距離。",

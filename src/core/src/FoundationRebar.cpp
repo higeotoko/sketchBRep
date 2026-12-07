@@ -549,13 +549,16 @@ std::vector<PermitCheck> foundationRebarChecks(const Document& document) {
     std::vector<FoundationRow> rows;
     addFoundationRebarRows(document, plan.inputs, plan.name, rows);
     std::string notice, reference, passage;
-    bool missing = false, outside = false, given = false;
+    bool missing = false, outside = false, given = false, referenceMissing = false;
     for (const FoundationRow& r : rows) {
       const bool isReference = r.rule.rfind("令第", 0) == 0 || r.rule.rfind("法第", 0) == 0;
       const std::string line = "\n" + r.item + "：" + r.value + (r.result.empty() ? "" : "（" + r.result + "）");
       if (r.item == "人通口") passage = r.value + "\n" + r.rule;
       else if (r.item == "配筋のまとめ") continue;
-      else if (isReference) reference += line;
+      else if (isReference) {
+        reference += line;
+        referenceMissing |= r.result == "未入力";  // lane sectab: the paper says 「未入力」 there; the stage says it too
+      }
       else {
         notice += line;
         missing |= r.result == "未入力";
@@ -568,8 +571,11 @@ std::vector<PermitCheck> foundationRebarChecks(const Document& document) {
                    (given ? "告示の数値と比べました（構造計算ではありません）。" : std::string("配筋の入力がありません。")) + notice +
                        (outside || missing ? how : std::string()),
                    {}, outside || missing});
+    // Lane sectab (例題H の 2 回目の比べ E): a value the paper writes 「未入力」 (かぶり厚さ, 令第79条) is 未入力 here too, with what
+    // to do, not 参考 (it was in the 仕様表 and the foundation's section only).
     if (!reference.empty())
-      out.push_back({plan.name + " 配筋（令73・74・79条、参考）", "参考", std::string(kOrderSource) + "。" + reference, {}});
+      out.push_back({plan.name + " 配筋（令73・74・79条、参考）", referenceMissing ? "未入力" : "参考",
+                     std::string(kOrderSource) + "。" + reference + (referenceMissing ? how : std::string()), {}, referenceMissing});
     if (!passage.empty())
       out.push_back({plan.name + " 人通口", "入力済み", passage + "\n立上りを切る所。告示に決まりが無いため照合はしていません。人通口の上の土台は、人通口を"
                                                                   "またぐ物として「土台・柱の支え」で支えに数えます（土台の断面・継手の位置は図書で確かめます）。",

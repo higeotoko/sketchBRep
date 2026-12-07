@@ -99,7 +99,7 @@ TEST_F(HDraw, WallSymbolsKeepBearingAndSemiWallsApart) {
   EXPECT_EQ(specs.rows[1][4], "0.6");
   EXPECT_EQ(specs.rows[1][5], "240.00");
   EXPECT_EQ(specs.rows[1][6], "278.60");
-  EXPECT_EQ(specs.rows[1][7], "0.47");  // 0.6 × 0.9 × 2400 / 2786 = 0.465
+  EXPECT_EQ(specs.rows[1][7], "0.46");  // 0.6 × 0.9 × 2400 / 2786 = 0.465, cut to the table's 0.46 (lane sectab)
 
   const auto existing = scheduleTable(m.document(), 13);
   ASSERT_EQ(existing.rows.size(), 3u);  // X: A and a; Y: A
@@ -112,12 +112,12 @@ TEST_F(HDraw, WallSymbolsKeepBearingAndSemiWallsApart) {
   EXPECT_EQ(existing.rows[0][4], "364.00");
   EXPECT_EQ(existing.rows[0][5], "728.00");
   EXPECT_EQ(existing.rows[0][6], "");
-  // X, a: 273 cm × 0.465 in the 準耐力壁等 column.
+  // X, a: 273 cm × 0.46 (the table's ratio, lane sectab) in the 準耐力壁等 column.
   EXPECT_EQ(existing.rows[1][0], "");
   EXPECT_EQ(existing.rows[1][2], "a");
   EXPECT_EQ(existing.rows[1][4], "273.00");
   EXPECT_EQ(existing.rows[1][5], "");
-  EXPECT_NEAR(value(existing.rows[1][6]), 273.0 * 0.6 * 0.9 * 2400 / 2786, 0.01);
+  EXPECT_NEAR(value(existing.rows[1][6]), 273.0 * 0.46, 0.001);
   EXPECT_NEAR(value(existing.rows[1][6]), value(existing.rows[1][3]) * value(existing.rows[1][4]), 273.0 * 0.005 + 0.01);
   EXPECT_NEAR(value(existing.rows[0][7]), 728.0 + value(existing.rows[1][6]), 0.011);
   EXPECT_EQ(existing.rows[2][1], "Y");

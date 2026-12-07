@@ -503,6 +503,7 @@ void addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, 
     const double fenceTop = blockTop + (f.structure == "fence" || f.structure == "cb_fence" ? f.fenceHeightMm : 0.0);
     if (!(fenceTop > 1.0)) continue;
     double labelU = 0, labelWidth = -1;
+    bool seen = false;
     for (std::size_t i = 0; i + 1 < f.points.size(); ++i) {
       const gp_Pnt a(f.points[i][0], f.points[i][1], groundZ), b(f.points[i + 1][0], f.points[i + 1][1], groundZ);
       double ua = uv(a).X(), ub = uv(b).X();
@@ -510,7 +511,10 @@ void addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, 
       const double depth = std::max(uv.depth(a), uv.depth(b));
       // Behind or beside the building: only past its ends.
       std::vector<std::pair<double, double>> spans;
-      if (depth >= front - 1.0 || right <= left) {
+      // Lane sectab (例題H の 2 回目の比べ 見8): named only where it stands before the building (or there is none). One
+      // behind it, seen past its ends, is drawn but named on the elevation that faces it (here it read as this side's).
+      const bool before = depth >= front - 1.0 || right <= left;
+      if (before) {
         spans.push_back({ua, ub});
       } else {
         if (ua < left) spans.push_back({ua, std::min(ub, left)});
@@ -533,7 +537,8 @@ void addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, 
         if (fenceTop > blockTop + 1.0)  // the fence's posts, about every 2 m
           for (double u = s0 + 2000.0; u < s1 - 200.0; u += 2000.0)
             view.items.push_back(segment(Pen::Visible, gp_Pnt2d(u, vb), gp_Pnt2d(u, vf)));
-        if (s1 - s0 > labelWidth) labelWidth = s1 - s0, labelU = (s0 + s1) / 2;
+        seen = true;
+        if (before && s1 - s0 > labelWidth) labelWidth = s1 - s0, labelU = (s0 + s1) / 2;
         u0 = std::min(u0, s0 - 2.0 * sp);
         u1 = std::max(u1, s1 + 2.0 * sp);
       }
@@ -541,8 +546,8 @@ void addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, 
     if (labelWidth >= 0) {
       std::string text = doc::fenceLabel(f);
       view.bracingMarks.push_back({gp_Pnt2d(labelU, vAt(groundZ + fenceTop) + 1.5 * sp), text, 2.5});
-      ++drawn;
     }
+    if (seen) ++drawn;
   }
   if (drawn > 0) view.calculationNotes.push_back("塀：入力した塀（set_site_fences）の高さで、地盤線から描いた（撤去する塀は描かない）");
 }

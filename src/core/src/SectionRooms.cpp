@@ -67,9 +67,34 @@ void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const
       const double height = ceiling ? r.ceilingHeight : 2400.0;
       const gp_Pnt mid((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2, floor + height * 0.45);
       const gp_Pnt lm = local(mid);
-      // As a room's name: over the grid lines and the dashed ones (they stop at it), not off to the side.
-      marks.push_back({gp_Pnt2d(lm.X(), lm.Y()), r.name, 2.5, false, true});
+      // As a room's name: over the grid lines and the dashed ones (they stop at it), not off to the side. Lane sectab (例題H
+      // の 2 回目の比べ 申2): kept within the room as cut, from its floor to its ceiling across its plan (searched clear only
+      // there): moved out it was written on the storey above or over the roof, and read as a room there.
+      draw::View::BracingMark name{gp_Pnt2d(lm.X(), lm.Y()), r.name, 2.5, false, true};
+      name.within = true;
+      name.lo = gp_Pnt2d(crossings[k].first, local(a).Y());
+      name.hi = gp_Pnt2d(crossings[k + 1].first, local(gp_Pnt(a.X(), a.Y(), floor + height)).Y());
+      marks.push_back(name);
       if (!ceiling) continue;
+      // Lane sectab (例題H の 2 回目の比べ 申4): the ceiling itself, a line across the room at its height (規則 第1条の3 表一
+      // 断面図「各階の床及び天井の高さ」: the height was given by CH only, the room open to the roof space over it), unless the
+      // model has the room's ceiling (make_ceilings: drawn cut with the model).
+      {
+        bool modelled = false;
+        for (const Object& o : document.objects()) {
+          const auto kind = o.attributes.find("kind"), of = o.attributes.find("room");
+          modelled |= kind != o.attributes.end() && kind->second == "ceiling" && of != o.attributes.end() && of->second == room.id &&
+                      document.isVisible(o.id);
+        }
+        if (!modelled) {
+          const double vc = local(gp_Pnt(a.X(), a.Y(), floor + r.ceilingHeight)).Y();
+          draw::Item c;
+          c.kind = draw::Item::Kind::Line;
+          c.pen = draw::Pen::Visible;
+          c.points = {gp_Pnt2d(crossings[k].first, vc), gp_Pnt2d(crossings[k + 1].first, vc)};
+          out.push_back(std::move(c));
+        }
+      }
       // The ceiling's height drawn here, not as a dimension of the sheet (its value, stepping off a line through it, went
       // past the line's ends onto the eaves' words): a line from the floor to the ceiling with its ticks and 「CH=2,400」
       // written up along its left, at the first place across the room (a fifth in, then further) where no line of the

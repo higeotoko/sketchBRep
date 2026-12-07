@@ -2738,8 +2738,17 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     for (const char* part : {"壁", "床", "天井", "桁上", "屋根"}) {  // docs/lanes/rooflayers.md: 桁上断熱
       const auto it = insulationMarked.find(part);
       if (it == insulationMarked.end()) continue;
-      for (const auto& [text, ids] : it->second)
+      for (const auto& [text, ids] : it->second) {
         view.calculationNotes.push_back(std::string("波線：") + part + "の断熱　" + text + "（" + std::to_string(ids.size()) + " 個）");
+        // Lane sectab (例題H の 2 回目の比べ 見11): the material and thickness written on the drawing too, led to the middle of
+        // the longest of its marks here (熊本の作成例 0-12 の断面：屋根 95＋95・外壁 95・基礎 50), placed clear as the other marks.
+        const InsulationPiece* longest = nullptr;
+        for (const InsulationPiece& p : insulationPieces)
+          if (ids.count(p.owner) && (!longest || p.a.Distance(p.b) > longest->a.Distance(longest->b))) longest = &p;
+        if (longest)
+          view.bracingMarks.push_back({gp_Pnt2d((longest->a.X() + longest->b.X()) / 2, (longest->a.Y() + longest->b.Y()) / 2),
+                                       std::string(part) + "の断熱　" + text, 2.5});
+      }
     }
     for (const std::string& t : insulationNotMarked)
       view.calculationNotes.push_back(t + "：この断面では印を描けませんでした（壁に沿って切っている等）");
@@ -3310,6 +3319,24 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         if (j.is_object() && j.contains("pitch") && j.at("pitch").is_number()) pitch = j.at("pitch").get<double>();
       }
       if (!(pitch > 0)) continue;
+      // Lane sectab (例題H の 2 回目の比べ 申3): the marks on what this drawing shows of the roof. A section: a roof the cut
+      // goes through, its slopes the cut crosses (a roof wholly past the cut stands behind the rooms cut, one before it
+      // is gone). An elevation: its slopes and ends seen, nothing else of the building before them (a lower roof behind
+      // the storey above or the building's other side, e.g. one cut away under the storey above, is not written on
+      // the walls in front of it).
+      const bool section = spec.kind == ViewKind::Section;
+      const auto depthOf = [&](const gp_Pnt& p) { return proj.local(p).Z(); };  // towards the viewer; the cut at 0
+      const auto shown = [&](const gp_Pnt& p) {
+        return detail::seenFromViewer(document, p, viewer, o.id, section ? std::max(0.0, -depthOf(p)) : 1e7);
+      };
+      if (section) {
+        double d0 = 1e300, d1 = -1e300;
+        for (TopExp_Explorer v(document.worldShape(o), TopAbs_VERTEX); v.More(); v.Next()) {
+          const double d = depthOf(BRep_Tool::Pnt(TopoDS::Vertex(v.Current())));
+          d0 = std::min(d0, d), d1 = std::max(d1, d);
+        }
+        if (!(d0 < -kOnPlane && d1 > kOnPlane)) continue;
+      }
       struct PitchAt {
         gp_Pnt2d at;     // the slope's centre
         int falls;       // which way the slope falls (+1: to the right)
@@ -3327,6 +3354,16 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         if (std::abs(h.Normalized().Dot(gp_Vec(viewer))) > 0.2) continue;  // not seen sideways here
         GProp_GProps props;
         BRepGProp::SurfaceProperties(face, props);
+        if (section) {  // a slope the cut crosses
+          double d0 = 1e300, d1 = -1e300;
+          for (TopExp_Explorer v(face, TopAbs_VERTEX); v.More(); v.Next()) {
+            const double d = depthOf(BRep_Tool::Pnt(TopoDS::Vertex(v.Current())));
+            d0 = std::min(d0, d), d1 = std::max(d1, d);
+          }
+          if (!(d0 < -kOnPlane && d1 > kOnPlane)) continue;
+        } else if (!shown(props.CentreOfMass())) {
+          continue;
+        }
         const gp_Pnt2d at = proj.uv(props.CentreOfMass());
         const int falls = h.Dot(gp_Vec(rightward)) > 0 ? 1 : -1;
         double u0 = at.X(), u1 = at.X();
@@ -3372,9 +3409,21 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
               for (int i = static_cast<int>(d.size()) - 3; i > 0; i -= 3) d.insert(static_cast<std::size_t>(i), ",");
               return d;
             };
-            if (o0 - r0 > 1.0)
+            // Lane sectab (申3): an end's overhang where that end is seen (its corner nearest the viewer, in an elevation).
+            const auto endSeen = [&](bool low) {
+              if (section) return true;
+              std::optional<gp_Pnt> best;
+              for (TopExp_Explorer v(document.worldShape(o), TopAbs_VERTEX); v.More(); v.Next()) {
+                const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+                const double u = proj.uv(p).X();
+                if (std::abs(u - (low ? r0 : r1)) > 1.0) continue;
+                if (!best || depthOf(p) > depthOf(*best)) best = p;
+              }
+              return !best || shown(*best);
+            };
+            if (o0 - r0 > 1.0 && endSeen(true))
               view.dimensions.push_back({gp_Pnt2d(r0, v), gp_Pnt2d(o0, v), gp_Vec2d(0, 5.0 * sp), grouped(o0 - r0)});
-            if (r1 - o1 > 1.0)
+            if (r1 - o1 > 1.0 && endSeen(false))
               view.dimensions.push_back({gp_Pnt2d(o1, v), gp_Pnt2d(r1, v), gp_Vec2d(0, 5.0 * sp), grouped(r1 - o1)});
           }
         }

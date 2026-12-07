@@ -4126,7 +4126,15 @@ TEST_F(Schedules, ProjectOutlineItemsGivenByThePerson) {
   EXPECT_EQ(rowOf("工事種別")[1], "新築");
   EXPECT_EQ(rowOf("防火地域")[1], "指定なし（法 22 条区域）");  // docs/231: the form's 防火地域 has no 法 22 条区域
   EXPECT_EQ(rowOf("主要用途")[1], "一戸建ての住宅");
-  EXPECT_NE(rowOf("主要用途")[2].find("架空の資料"), std::string::npos);
+  // Lane sectab: the same basis as the row above is written 「同上」: the basis is the first row up that says it.
+  {
+    const auto table = sbr::doc::scheduleTable(modeler.document(), 10);
+    std::size_t k = 0;
+    while (k < table.rows.size() && table.rows[k][0] != "主要用途") ++k;
+    ASSERT_LT(k, table.rows.size());
+    while (k > 0 && table.rows[k][2] == "同上") --k;
+    EXPECT_NE(table.rows[k][2].find("架空の資料"), std::string::npos) << table.rows[k][0];
+  }
   stage1 = ok("permit_checks", {{"stage", 1}})["rows"];
   EXPECT_EQ(stage1.back()["state"], "入力不足");
   EXPECT_NE(stage1.back()["details"].get<std::string>().find("地名地番"), std::string::npos);

@@ -333,7 +333,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
               {"継手 " + std::to_string(sillJoints) + " か所。形：" +
                    (specs.joints.empty() ? std::string("仕様未選定（図の段は記号）") : specs.joints),
                "柱から " + mm(jointOffset) + " 先で継ぎ、上木側の継手から 200 にアンカーボルト",
-               "（国交省マニュアル 図3-41、docs/362）"});
+               "（国交省マニュアル 図3-41）"});  // lane sectab: no record number on the paper
   }
 
   // 5. 梁端（plan）: a beam ending on a girder, with its end hardware.

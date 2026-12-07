@@ -861,12 +861,13 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
           if (w.distance < nearest) {
             nearest = w.distance;
             const Object* o = document.find(w.wall);
-            name = o ? o->name : w.wall;
+            name = o && !isAppDefaultName(o->name) ? o->name : std::string();  // lane sectab: not 「Wall 27」 on the paper
           }
         }
       char distance[32];
       std::snprintf(distance, sizeof distance, "%.3f", nearest / 1000);
-      rows.push_back({"外壁", level, count == 1 ? name : std::to_string(count) + " 枚（一番近い " + name + "）",
+      rows.push_back({"外壁", level, count == 1 ? (name.empty() ? std::string("1 枚") : name)
+                                                : std::to_string(count) + " 枚" + (name.empty() ? std::string() : "（一番近い " + name + "）"),
                       spec(e.wall, e.wallCert), distance, std::to_string(metres) + " m 以内", wallRow->state, what(*wallRow, e.wall)});
     }
   }

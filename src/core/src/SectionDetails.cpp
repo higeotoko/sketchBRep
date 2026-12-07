@@ -735,7 +735,23 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     t.rows.push_back({"", "寸法・配筋は基礎伏図と基礎の断面詳細図による", "", ""});
     if (baseTop) callout(core, *baseTop - 150.0, "基礎");
   }
-  t.notes = {"矩計図は、モデルを外壁「" + (cut.wallName.empty() ? cut.wall : cut.wallName) + "」の所で切った断面" +
+  // Lane sectab (例題H の 2 回目の比べ 見2): the wall named as a reader finds it (its side, by the true north when given), not
+  // by the app's own name for it (「Wall 27」) or its id; a name the person gave is kept.
+  std::string wallWords;
+  {
+    const bool ownName = !cut.wallName.empty() && !(cut.wallName.rfind("Wall ", 0) == 0 &&
+                                                   cut.wallName.find_first_not_of("0123456789", 5) == std::string::npos);
+    double bearing = std::atan2(cut.outward.X(), cut.outward.Y()) * 180.0 / std::acos(-1.0);
+    if (document.settings().siteNorth) bearing -= document.settings().siteNorth->angle;
+    bearing = std::fmod(std::fmod(bearing, 360.0) + 360.0, 360.0);
+    static const char* const kSides[] = {"北", "北東", "東", "南東", "南", "南西", "西", "北西"};
+    const std::string side = document.settings().siteNorth ? std::string(kSides[static_cast<int>(std::lround(bearing / 45.0)) % 8]) + "側"
+                                                           : std::string("図の") + (std::abs(cut.outward.Y()) >= std::abs(cut.outward.X())
+                                                                                        ? (cut.outward.Y() > 0 ? "上側" : "下側")
+                                                                                        : (cut.outward.X() > 0 ? "右側" : "左側"));
+    wallWords = side + "の外壁" + (ownName ? "「" + cut.wallName + "」" : std::string());
+  }
+  t.notes = {"矩計図は、モデルを" + wallWords + "の所で切った断面" +
                  (cut.throughWindow ? "（窓を通る位置）" : "") + "。高さ・層・仕上げはモデルの値で、モデルに無い物は「未入力」か、描いていません。",
              ground ? std::string("高さは地盤面（地盤面算出表の平均地盤面、無ければ GL）から。軒高はこの断面の外壁の上端（屋根が載る高さ）、"
                                   "最高の高さは建物全体の値です。")

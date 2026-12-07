@@ -246,6 +246,14 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   form->addRow(tr("区域の確認"), co_);
   form->addRow(tr("風係数 cm/m²"), wind_);
   form->addRow(tr("荷重・面積・区域の入力根拠"), basis_);
+  // Lane sectab (例題H の 2 回目の比べ 申1): how the effective ratio is cut to the tables' two decimals before it is multiplied.
+  ratioRounding_ = new QComboBox(this);
+  ratioRounding_->setObjectName(QStringLiteral("wallRatioRounding"));
+  ratioRounding_->addItem(tr("小数第2位未満を切り捨て（安全側・初めの値）"), QStringLiteral("floor"));
+  ratioRounding_->addItem(tr("小数第2位未満を四捨五入"), QStringLiteral("round"));
+  ratioRounding_->setToolTip(tr("耐力壁仕様一覧・存在壁量の算定に書く有効壁倍率の桁に丸めてから壁長に掛けます"
+                                "（表の上で 壁長×倍率＝存在壁量）。法令に端数の決まりは無いので、確認検査機関に合わせて選びます。"));
+  form->addRow(tr("有効壁倍率の端数"), ratioRounding_);
   layout->addLayout(form);
   auto* tabs = new QTabWidget(this);
   auto* floorsPage = new QWidget(tabs);
@@ -413,6 +421,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   for (auto* field : {height_, wind_, basis_, semiBrittleBasis_})
     connect(field, &QLineEdit::textChanged, this, [this] { changed(); });
   connect(semiBrittle_, &QCheckBox::toggled, this, [this] { changed(); });
+  connect(ratioRounding_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { changed(); });
   connect(co_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { changed(); });
   for (auto* table : {floors_, walls_})
     connect(table, &QTableWidget::itemChanged, this, [this] { changed(); });
@@ -657,6 +666,7 @@ void WallQuantityDialog::reload() {
   for (const auto& f : in.at("floors")) addFloor(f.dump());
   for (const auto& w : in.at("walls")) addWall(w.dump());
   semiBrittle_->setChecked(in.value("semi_brittle_checked", false));  // docs/393
+  ratioRounding_->setCurrentIndex(in.value("ratio_rounding", std::string("floor")) == "round" ? 1 : 0);  // lane sectab
   semiBrittleBasis_->setText(display(in.value("semi_brittle_basis", json())));
   filling_ = false;
   refreshNow();
@@ -670,6 +680,7 @@ std::string WallQuantityDialog::inputs() const {
              {"floors", json::array()},
              {"walls", json::array()}};
   if (!frame_.empty()) in["frame"] = frame_;
+  if (ratioRounding_->currentIndex() == 1) in["ratio_rounding"] = "round";  // lane sectab (the default floor is not written)
   // docs/393: kept (they were lost when the screen saved the inputs again).
   if (semiBrittle_->isChecked()) {
     in["semi_brittle_checked"] = true;
