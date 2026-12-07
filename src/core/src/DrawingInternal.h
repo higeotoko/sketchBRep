@@ -32,5 +32,8 @@ std::vector<Item> withPictureNotes(const Sheet& sheet, const std::string& path);
 bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View& view, Bnd_Box& all);
 void addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, double groundZ, double left, double right,
                            View& view, double& u0, double& u1);
+// Lane layout: the site plan's building: the walls' outline solid (into `outline`), the roofs' lines dashed.
+void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std::vector<Item>& visible, std::vector<Item>& hidden,
+                       std::vector<Item>& outline);
 
 }  // namespace sbr::draw::detail

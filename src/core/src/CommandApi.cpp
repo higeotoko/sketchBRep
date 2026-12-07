@@ -502,6 +502,20 @@ json textHeightsJson(const doc::Document& document) {
   return json{{"heights", out}, {"leader_angle", doc::leaderAngle(document)}, {"leader_angles", doc::leaderAngles()}};
 }
 
+// Lane layout: what set_drawing_choices and drawing_choices return.
+json drawingChoicesJson(const doc::Document& document) {
+  const doc::DrawingChoices now = doc::drawingChoices(document);
+  const auto style = json::parse(document.settings().drawingStyle, nullptr, false);
+  json out = json::array();
+  for (const doc::DrawingChoiceKind& k : doc::drawingChoiceKinds()) {
+    json values = json::array();
+    for (const auto& [value, label] : k.values) values.push_back({{"value", value}, {"label", label}});
+    out.push_back({{"key", k.key}, {"label", k.label}, {"value", doc::drawingChoiceOf(now, k.key)},
+                   {"given", style.is_object() && style.contains(k.key)}, {"values", values}});
+  }
+  return json{{"choices", out}};
+}
+
 // A6-6 (docs/lanes/kanabakari.md): what detail_drawings and set_detail_drawings return.
 json detailDrawingsReport(const doc::Document& document) {
   const doc::DetailDrawings d = doc::detailDrawingsOf(document);
@@ -7668,6 +7682,37 @@ const std::vector<CommandDef>& commands() {
          if (a.contains("leader_angle")) must(m.setLeaderAngle(a.at("leader_angle").get<int>()));
          return textHeightsJson(m.document());
        }},
+      {"set_drawing_choices",  // lane layout (docs/406 その 14 の 1・2)
+       "Lane layout: how the drawings are drawn where the person chooses, kept with the project's drawing style (one undo "
+       "step; the screen: the row 図面の描き方 above the preview of 図面を書き出す / 配置図をプレビュー). "
+       "'site_outline_dims': the building's outer sizes on the site plan, 'chain' (default: one line of dimensions each way "
+       "from the site's edge to the walls, at the outline's steps, on to the other edge, as 熊本の作成例 0-4) or 'overall' "
+       "(the whole width and depth only). 'level_datum': the ±0 of the elevations' and sections' levels, 'site' (default: "
+       "the site plan's datum, when the site ground gives its height in the model) or 'building_gl' (the GL round the "
+       "building: the GL level). null or \"\" puts one back to its default. With none: what they are now. Returns "
+       "drawing_choices.",
+       SCHEMA({"type": "object", "properties": {"site_outline_dims": {"type": ["string", "null"]},
+               "level_datum": {"type": ["string", "null"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         std::map<std::string, std::string> given;
+         for (const auto& [key, value] : a.items()) {
+           const auto& kinds = doc::drawingChoiceKinds();
+           if (std::none_of(kinds.begin(), kinds.end(), [&](const doc::DrawingChoiceKind& k) { return k.key == key; }))
+             throw ApiError("選べる物は site_outline_dims・level_datum のどれかです（" + key + "）");
+         }
+         for (const doc::DrawingChoiceKind& k : doc::drawingChoiceKinds()) {
+           if (!a.contains(k.key)) continue;
+           if (!a.at(k.key).is_null() && !a.at(k.key).is_string()) throw ApiError("'" + k.key + "': a string or null");
+           given[k.key] = a.at(k.key).is_null() ? std::string() : a.at(k.key).get<std::string>();
+         }
+         if (!given.empty()) must(m.setDrawingChoices(given));
+         return drawingChoicesJson(m.document());
+       }},
+      {"drawing_choices",  // lane layout
+       "Read only (lane layout): the drawing choices (set_drawing_choices): each key with its label, the value now, whether "
+       "the person gave it, and the values on offer with their labels.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return drawingChoicesJson(m.document()); }},
       {"text_heights",  // lane hdraw
        "Read only (lane hdraw): the words' heights on the drawings by kind (set_text_heights): kind, label, height (mm on "
        "paper), given (the person's, else the default).",
@@ -7932,6 +7977,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       name == "detail_drawings" ||  // docs/lanes/kanabakari.md
       name == "work_grid" ||  // docs/lanes/ux4.md
       name == "text_heights" ||  // lane hdraw
+      name == "drawing_choices" ||  // lane layout
       name == "intake_sheets" ||  // A5-3 (docs/lanes/intake.md)
       name == "fire_compartment_review" || name == "fire_spread_review" || name == "site_height_conditions" || name == "yokohama_height_district_at" || name == "compare_yokohama_height_district" ||
       name == "height_district_at" || name == "compare_height_district" ||  // docs/lanes/smallfix3.md
@@ -8064,7 +8110,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_site_ordinance", "site_ordinance"},  // docs/lanes/region2.md
       {"set_opening_sash", "opening_sashes"},  // docs/lanes/sash.md
       // drawings
-      {"set_drawing_pen", "set_drawing_pen"}, {"set_text_heights", "text_heights"}, {"set_detail_drawings", "detail_drawings"},
+      {"set_drawing_pen", "set_drawing_pen"}, {"set_text_heights", "text_heights"}, {"set_drawing_choices", "drawing_choices"}, {"set_detail_drawings", "detail_drawings"},
       {"set_label_position", "drawing_labels"},
   };
   return table;

@@ -50,4 +50,24 @@ const std::vector<int>& leaderAngles();  // 15, 30, 45, 60, 75
 constexpr int kDefaultLeaderAngle = 45;
 int leaderAngle(const Document& document);
 
+// Lane layout (docs/406 その 14 の 1・2, オーナー「その案で」): how the drawings are drawn where the person chooses, kept
+// in the drawing style beside the words' heights.
+// - "site_outline_dims": the building's outer sizes on the site plan. "chain" (default, 熊本の作成例 0-4): one line of
+//   dimensions boundary – wall – (the outline's steps) – wall – boundary each way; "overall": the whole width and depth
+//   only.
+// - "level_datum": the ±0 of the elevations' and sections' levels. "site" (default, as before): the site plan's datum
+//   (the site ground's datum, when its height in the model is given); "building_gl": the GL round the building.
+struct DrawingChoices {
+  std::string siteOutlineDims = "chain";
+  std::string levelDatum = "site";
+};
+// key, label, the values with their labels: for the screen and the AI.
+struct DrawingChoiceKind {
+  std::string key, label;
+  std::vector<std::pair<std::string, std::string>> values;
+};
+const std::vector<DrawingChoiceKind>& drawingChoiceKinds();
+DrawingChoices drawingChoices(const Document& document);
+std::string drawingChoiceOf(const DrawingChoices& choices, const std::string& key);  // "" for an unknown key
+
 }  // namespace sbr::doc

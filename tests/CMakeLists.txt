@@ -52,6 +52,7 @@ add_executable(sbr_core_tests
   test_rebarloft.cpp  # docs/lanes/rebarloft.md
   test_hfinish.cpp  # lane hfinish
   test_hdraw.cpp  # lane hdraw (例題H の最後の比べ)
+  test_layout.cpp  # lane layout (余白に並べる字、docs/406 その 14)
   test_roofdraw.cpp
   test_beamcheck.cpp
   test_foundation.cpp
@@ -331,6 +332,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_hdraw_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_hdraw COMMAND sbr_hdraw_gui_tests)
   set_tests_properties(gui_hdraw PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_layout_gui_tests test_layout_gui.cpp)  # lane layout (docs/406 その 14 の 3)
+  set_target_properties(sbr_layout_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_layout_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_layout COMMAND sbr_layout_gui_tests)
+  set_tests_properties(gui_layout PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_drawsmall_gui_tests test_drawsmall_gui.cpp)  # A2-2, A6-2 (docs/lanes/drawsmall.md)
   set_target_properties(sbr_drawsmall_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_drawsmall_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

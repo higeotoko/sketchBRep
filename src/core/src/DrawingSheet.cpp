@@ -375,6 +375,70 @@ std::vector<Item> bentLeader(const gp_Pnt2d& a, const Box& box, int angle, doubl
   return out;
 }
 
+// Lane layout (オーナー 2026-12-07「引出線の引っ張り方を ￣＼ こうして、引っ張ってきれいに並べれば全て解決する」「普通そうする」):
+// words that have no place in the drawing (a room's name in a room full of lines, a note with nothing clear near its
+// point) are laid in the margin, one under another in a column beside the drawing, in the order of the points they name,
+// each led back by the bent line of one knee (bentLeader). How it keeps the leaders from crossing:
+// - a word goes to the column on the side of the drawing its point is on (left / right of the middle), and above its
+//   point when the point is in the upper half (below it in the lower half): the four groups' leaders keep to their own
+//   quarter (left of / right of, above / below their points), so leaders of two groups never meet;
+// - in a group all slants are parallel (the one angle), so two slants never cross; the words are stacked in the order
+//   of the lines the slants lie on (the line furthest out and down lowest, for a group above its points): then a
+//   leader's straight part, running out from its knee to the column, passes only slants lying inside its own line (left
+//   of its knee for the right column), never one it would cut;
+// - the column stands beyond the drawing and every knee (4 mm), so each straight part is at least 1.5 mm long at the
+//   angle chosen and the slant keeps its angle (bentLeader takes the next angle only when that is not so).
+// Returns the leaders (point, the words' anchor) for the caller to draw with bentLeader; the words are added to items.
+std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> layInMargin(std::vector<Item>& items, std::vector<std::pair<gp_Pnt2d, Item>> words,
+                                                       double scale, int angle) {
+  std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> leaders;
+  if (words.empty()) return leaders;
+  Box drawing;
+  for (const Item& i : items) extentOf(i, scale, drawing);
+  for (const auto& w : words) drawing.add(w.first);
+  if (drawing.empty()) return leaders;
+  const double cot = 1.0 / std::tan(angle * M_PI / 180.0);
+  const double midX = (drawing.x0 + drawing.x1) / 2, midY = (drawing.y0 + drawing.y1) / 2;
+  const double gap = 1.0 * scale;  // between two words of the column (the sheet check looks at 0.8)
+  for (const bool right : {false, true}) {
+    std::vector<double> ys(words.size(), 0.0);
+    std::vector<std::size_t> side;
+    double reach = right ? drawing.x1 + 4.0 * scale : drawing.x0 - 4.0 * scale;  // the column's near edge
+    double downTop = -1e300;
+    for (const bool up : {false, true}) {
+      std::vector<std::size_t> group;
+      for (std::size_t k = 0; k < words.size(); ++k)
+        if ((words[k].first.X() >= midX) == right && (words[k].first.Y() >= midY) == up) group.push_back(k);
+      if (group.empty()) continue;
+      const double sx = right ? 1.0 : -1.0, sy = up ? 1.0 : -1.0;
+      // The line each slant lies on, measured across the slants: the largest is the one furthest out and down.
+      const auto across = [&](std::size_t k) { return sx * words[k].first.X() - sy * words[k].first.Y() * cot; };
+      std::stable_sort(group.begin(), group.end(), [&](std::size_t a, std::size_t b) { return across(a) > across(b); });
+      double edge = up ? downTop : 1e300;  // the last word's far edge (its top for a group going up)
+      for (const std::size_t k : group) {
+        const double h = words[k].second.height * scale;
+        const double a = words[k].first.Y();
+        double y = up ? std::max(a, edge + gap + h / 2) : std::min(a, edge - gap - h / 2);
+        ys[k] = y;
+        edge = up ? y + h / 2 : y - h / 2;
+        if (!up) downTop = std::max(downTop, y + h / 2);
+        const double knee = words[k].first.X() + sx * std::abs(y - a) * cot;
+        reach = right ? std::max(reach, knee + 4.0 * scale) : std::min(reach, knee - 4.0 * scale);
+        side.push_back(k);
+      }
+    }
+    for (const std::size_t k : side) {
+      Item label = words[k].second;
+      label.hAlign = right ? 0 : 2;
+      label.vAlign = 1;
+      label.points.front() = gp_Pnt2d(reach, ys[k]);
+      leaders.emplace_back(words[k].first, label.points.front());
+      items.push_back(std::move(label));
+    }
+  }
+  return leaders;
+}
+
 void placeBracingMarks(std::vector<Item>& items, const std::vector<View::BracingMark>& marks, double scale,
                        const std::string& drawing, const std::map<std::string, gp_Vec2d>& placed,
                        const std::vector<std::vector<gp_Pnt2d>>& roomAreas = {}, int angle = 45) {
@@ -382,6 +446,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
   Box occupied;
   for (const Item& item : items) extentOf(item, scale, occupied);
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> leaders;
+  std::vector<std::pair<gp_Pnt2d, Item>> margin;  // lane layout: the words laid in the margin's column
   for (const View::BracingMark& mark : marks) {
     Item label = text(mark.opening || mark.room ? Pen::Text : Pen::Visible, mark.at, mark.text, mark.height, 1, 1);
     // docs/365: where the person put it, if they did (a leader back to the point when it is away from it).
@@ -422,8 +487,11 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
         // lines; searched further out round the range (about 14 cm on paper), then the line over the drawing as the
         // other marks; a leader from the range's edge to the words.
         label.points.front() = spots.front();
-        if (!findNearbyPosition(label, scale, 40, isClear))
-          label.points.front() = gp_Pnt2d(xc, occupied.y1 + (mark.height / 2 + 2 * kLabelGap) * scale);
+        if (!findNearbyPosition(label, scale, 40, isClear)) {
+          // Lane layout: in the margin's column, led from the range's middle (before, a line over the drawing).
+          margin.emplace_back(gp_Pnt2d(xc, yc), std::move(label));
+          continue;
+        }
         const gp_Pnt2d c = label.points.front();
         const gp_Pnt2d edge(std::clamp(c.X(), mark.lo.X(), mark.hi.X()), std::clamp(c.Y(), mark.lo.Y(), mark.hi.Y()));
         leaders.emplace_back(edge, c);
@@ -455,15 +523,23 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     const auto isClear = [&](const Item& candidate) {
       return textIsClear(candidate, overGrid ? notGrid : items, scale, gap) && offTheFloors(candidate);
     };
-    const bool clear =
-        isClear(label) || findNearbyPosition(label, scale, mark.opening ? 4 : mark.room && !roomAreas.empty() ? 32 : 12, isClear);
-    // When the plan is dense, reserve another line above the drawing. The paper-fit calculation
-    // below includes it, just like the other annotations. An opening's mark stays by its opening.
-    if (!clear && !mark.opening) label.points.front().SetY(occupied.y1 + (mark.height / 2 + 2 * kLabelGap) * scale);
+    // Lane layout: on a plan (its rooms' floors known), a room's name that found no place in its room goes to the
+    // margin's column (searched for outside the building before, it was put wherever the search ended, its leader any
+    // length and way); the other words (a section's room name too) are looked for near their point first, as before.
+    const bool toMargin = mark.room && !roomAreas.empty();
+    const bool clear = !toMargin && (isClear(label) || findNearbyPosition(label, scale, mark.opening ? 4 : 12, isClear));
+    // Lane layout: nothing clear near it: in the margin's column (laid when every word in the drawing is placed); before,
+    // a line over the drawing at the point's x. An opening's mark stays by its opening.
+    if (!clear && !mark.opening) {
+      label.points.front() = mark.at;
+      margin.emplace_back(mark.at, std::move(label));
+      continue;
+    }
     if (!mark.at.IsEqual(label.points.front(), 1e-9)) leaders.emplace_back(mark.at, label.points.front());
     extentOf(label, scale, occupied);
     items.push_back(std::move(label));
   }
+  for (const auto& leader : layInMargin(items, std::move(margin), scale, angle)) leaders.push_back(leader);  // lane layout
   std::vector<const Item*> words;
   for (const Item& item : items)
     if (item.kind == Item::Kind::Text) words.push_back(&item);
@@ -1146,7 +1222,19 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> blanks = view.blanks;
   blanks.insert(blanks.end(), roomBlanks.begin(), roomBlanks.end());
   bool crowded = false;
+  // Lane layout: the members' leaders as the other words' (bentLeader, the project's angle).
+  const double cotAngle = 1.0 / std::tan(view.leaderAngle * M_PI / 180.0);
   for (const auto& mark : view.members) {
+    const auto pushBent = [&](Item words) {
+      Box wordsBox;
+      extentOf(words, s, wordsBox);
+      std::vector<const Item*> others;
+      for (const Item& i : items)
+        if (i.kind == Item::Kind::Text) others.push_back(&i);
+      std::vector<Item> leader = bentLeader(mark.at, wordsBox, view.leaderAngle, s, others, false);
+      for (Item& i : leader) items.push_back(std::move(i));
+      items.push_back(std::move(words));
+    };
     const double height = 2.5, width = textWidth(mark.text, height) * s;
     gp_Pnt2d at;
     Box box;
@@ -1159,20 +1247,22 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       above = at.Y() >= mark.at.Y();
       box = {at.X() - s, at.Y() - s, at.X() + width + s, at.Y() + height * s + s};
       labels.push_back(box);
-      const gp_Pnt2d corner(right ? at.X() : at.X() + width, above ? at.Y() : at.Y() + height * s);
-      items.push_back(line(Pen::Text, mark.at, corner));
       Item words = text(Pen::Text, at, mark.text, height, 0, 0);
       words.labelKey = key;
       words.labelAnchor = mark.at;
-      items.push_back(std::move(words));
+      pushBent(words);  // lane layout: the bent line, its slant at the project's angle, to where the person put it
       continue;
     }
+    // Lane layout: the words stand off the slant's run (at the project's angle, to their middle height) and the straight
+    // part (1.5 mm and the 1.0 mm gap), so the bent line of one knee (￣＼) fits as drawn: before, 2 mm beside the point
+    // with a straight leader to the words' corner.
     const auto place = [&](int attempt) {
       const int ring = attempt / 4;
       const double dy = (3 + ring * 4) * s;
       right = attempt % 4 < 2;
       above = attempt % 2 == 0;
-      at = gp_Pnt2d(mark.at.X() + (right ? 2 * s : -width - 2 * s),
+      const double out = (dy + height * s / 2) * cotAngle + 2.5 * s;
+      at = gp_Pnt2d(mark.at.X() + (right ? out : -width - out),
                     mark.at.Y() + (above ? dy : -dy - height * s));
       box = {at.X() - s, at.Y() - s, at.X() + width + s, at.Y() + height * s + s};
       return std::none_of(labels.begin(), labels.end(), [&](const Box& b) {
@@ -1188,10 +1278,15 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     std::vector<const Item*> written;
     for (const Item& i : items)
       if (i.kind == Item::Kind::Text) written.push_back(&i);
-    const auto leaderClear = [&] {
-      const gp_Pnt2d corner(right ? at.X() : at.X() + width, above ? at.Y() : at.Y() + height * s);
-      const auto parts = clearOfText(mark.at, corner, written, s, kLabelGap);
-      return parts.size() == 1 && parts.front().first.Distance(mark.at) < 1e-6 && parts.front().second.Distance(corner) < 1e-6;
+    const auto leaderClear = [&] {  // lane layout: both parts of the bent line
+      const double middle = at.Y() + height * s / 2;
+      const gp_Pnt2d knee(mark.at.X() + (right ? 1.0 : -1.0) * std::abs(middle - mark.at.Y()) * cotAngle, middle);
+      const gp_Pnt2d start(right ? at.X() - 1.0 * s : at.X() + width + 1.0 * s, middle);
+      for (const auto& [p, q] : {std::pair{mark.at, knee}, std::pair{knee, start}}) {
+        const auto parts = clearOfText(p, q, written, s, kLabelGap);
+        if (parts.size() != 1 || parts.front().first.Distance(p) > 1e-6 || parts.front().second.Distance(q) > 1e-6) return false;
+      }
+      return true;
     };
     for (int attempt = 0; attempt < 32 && !found; ++attempt)
       found = clear = place(attempt) && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap) &&
@@ -1215,14 +1310,12 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     labels.push_back(box);
     if (!clear) blanks.push_back({gp_Pnt2d(at.X() - 0.5 * s, at.Y() - 0.5 * s),
                                   gp_Pnt2d(at.X() + width + 0.5 * s, at.Y() + (height + 0.5) * s)});
-    // docs/356: the leader to the label's corner nearest the member (to the left-hand label's right end, to a label
-    // below its top): to the far corner it ran along under the label's own words.
-    const gp_Pnt2d corner(right ? at.X() : at.X() + width, above ? at.Y() : at.Y() + height * s);
-    items.push_back(line(Pen::Text, mark.at, corner));
+    // Lane layout: the bent line of one knee (￣＼) from the member to the words' end nearer it, at their middle height
+    // (docs/356 drew a straight line to the nearest corner).
     Item words = text(Pen::Text, at, mark.text, height, 0, 0);
     words.labelKey = key;  // docs/365
     words.labelAnchor = mark.at;
-    items.push_back(std::move(words));
+    pushBent(words);
   }
   // docs/333: lines stop at the view's blank boxes (as if the marks there were drawn on white). A polyline is
   // broken into its sides; a side along a box's edge (the mark's own outline) is kept.

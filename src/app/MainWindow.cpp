@@ -1673,6 +1673,7 @@ void MainWindow::buildMenus() {
     dialog.setLabelMover([this](const std::string& key, std::optional<std::pair<double, double>> offset) {
       return modeler_.setLabelPlacement(key, offset);  // docs/365
     });
+    connectDrawingSettings(dialog);  // lane layout
     dialog.resize(1100, 720);
     dialog.exec();
   })->setObjectName(QStringLiteral("showSitePlanAction"));
@@ -1716,7 +1717,9 @@ void MainWindow::buildMenus() {
   }
   file->addAction(tr("図面一式の縮尺..."), this, &MainWindow::showSheetScaleDialog)
       ->setObjectName(QStringLiteral("sheetScaleAction"));  // lane hfinish (docs/406 その 11 の 1)
-  file->addAction(tr("図面のペン（断熱ライン）..."), this, &MainWindow::showDrawingPenDialog)
+  file->addAction(tr("図面一式に出す断面..."), this, &MainWindow::showSectionDrawingsDialog)
+      ->setObjectName(QStringLiteral("sectionDrawingsAction"));  // lane layout (docs/406 その 14 の 3)
+  file->addAction(tr("図面のペン（断熱ライン・字の高さ・引出線の角度）..."), this, &MainWindow::showDrawingPenDialog)
       ->setObjectName(QStringLiteral("drawingPenAction"));  // A6-2 (docs/lanes/drawsmall.md)
   file->addAction(tr("矩計図・展開図の設定..."), this, &MainWindow::showDetailDrawingsDialog)
       ->setObjectName(QStringLiteral("detailDrawingsAction"));  // A6-6 (docs/lanes/kanabakari.md)
@@ -11230,6 +11233,7 @@ void MainWindow::showDrawingDialog() {
   dialog.setLabelMover([this](const std::string& key, std::optional<std::pair<double, double>> offset) {
     return modeler_.setLabelPlacement(key, offset);  // docs/365
   });
+  connectDrawingSettings(dialog);  // lane layout
   dialog.resize(1100, 720);
   dialog.exec();
 }
