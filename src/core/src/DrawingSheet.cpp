@@ -375,6 +375,29 @@ std::vector<Item> bentLeader(const gp_Pnt2d& a, const Box& box, int angle, doubl
   return out;
 }
 
+// Lane sectab (例題H の 2 回目の比べ 申2): a mark kept within its box (BracingMark::within): where it is when clear, else the
+// nearest clear place inside the box, else where it was (inside: clamped into the box). Never out of it.
+void placeWithinBox(Item& label, const View::BracingMark& mark, const std::vector<Item>& items, double scale) {
+  const double w = textWidth(label.text, label.height) * scale / 2 + 0.5 * scale, h = label.height * scale / 2 + 0.5 * scale;
+  const double bx0 = std::min(mark.lo.X(), mark.hi.X()), bx1 = std::max(mark.lo.X(), mark.hi.X());
+  const double by0 = std::min(mark.lo.Y(), mark.hi.Y()), by1 = std::max(mark.lo.Y(), mark.hi.Y());
+  // The centre's room (a name wider or taller than the box: its middle, across that way).
+  const double x0 = bx0 + w <= bx1 - w ? bx0 + w : (bx0 + bx1) / 2, x1 = bx0 + w <= bx1 - w ? bx1 - w : (bx0 + bx1) / 2;
+  const double y0 = by0 + h <= by1 - h ? by0 + h : (by0 + by1) / 2, y1 = by0 + h <= by1 - h ? by1 - h : (by0 + by1) / 2;
+  const auto inside = [&](const Item& candidate) {
+    const gp_Pnt2d& c = candidate.points.front();
+    return c.X() >= x0 - 1e-6 && c.X() <= x1 + 1e-6 && c.Y() >= y0 - 1e-6 && c.Y() <= y1 + 1e-6;
+  };
+  std::vector<Item> notGrid;  // as a room's name: over the grid and dashed lines (they stop at it)
+  for (const Item& i : items)
+    if (i.pen != Pen::Grid && i.pen != Pen::Hidden) notGrid.push_back(i);
+  const auto isClear = [&](const Item& candidate) { return inside(candidate) && textIsClear(candidate, notGrid, scale, kLabelGap); };
+  label.points.front() = gp_Pnt2d(std::clamp(mark.at.X(), x0, x1), std::clamp(mark.at.Y(), y0, y1));
+  const gp_Pnt2d start = label.points.front();
+  if (isClear(label) || findNearbyPosition(label, scale, 24, isClear)) return;
+  label.points.front() = start;
+}
+
 void placeBracingMarks(std::vector<Item>& items, const std::vector<View::BracingMark>& marks, double scale,
                        const std::string& drawing, const std::map<std::string, gp_Vec2d>& placed,
                        const std::vector<std::vector<gp_Pnt2d>>& roomAreas = {}, int angle = 45) {
@@ -390,6 +413,12 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     if (const auto it = placed.find(label.labelKey); it != placed.end()) {
       label.points.front() = mark.at.Translated(it->second * scale);
       if (it->second.Magnitude() > 3.0) leaders.emplace_back(mark.at, label.points.front());
+      extentOf(label, scale, occupied);
+      items.push_back(std::move(label));
+      continue;
+    }
+    if (mark.within) {
+      placeWithinBox(label, mark, items, scale);
       extentOf(label, scale, occupied);
       items.push_back(std::move(label));
       continue;
@@ -1005,8 +1034,19 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   std::vector<LevelMark> levels;
   for (const LevelMark& l : view.levels) {
     auto same = std::find_if(levels.begin(), levels.end(), [&](const LevelMark& m) { return std::abs(m.v - l.v) < 0.5; });
-    if (same != levels.end()) same->name += "・" + l.name;
-    else levels.push_back(l);
+    if (same == levels.end()) {
+      levels.push_back(l);
+      continue;
+    }
+    // Lane sectab (例題H の 2 回目の比べ 見10): a name already on that line is not written twice (the frame's level and
+    // the detail's own, both 基礎天端, read 「基礎天端・基礎天端」).
+    bool named = false;
+    for (std::size_t at = 0; at <= same->name.size();) {
+      const std::size_t end = std::min(same->name.find("・", at), same->name.size());
+      named |= same->name.compare(at, end - at, l.name) == 0;
+      at = end + std::string("・").size();
+    }
+    if (!named) same->name += "・" + l.name;
   }
   // docs/378: levels closer than their labels' height (GL・基礎天端・土台天端・1FL) keep one column for their names,
   // stacked upwards with a leader each from its triangle; the triangles of levels closer than a triangle step left.
@@ -1758,19 +1798,23 @@ std::vector<Table> splitTableOnce(const Table& given, double availW, double avai
   const Table table = withWrappedNotes(given, std::min(250.0, availW), availW);
   const TableSize size = tableSize(table);
   if (size.w <= availW && size.h <= availH) return {table};
-  // Columns: the first on every page, the others in groups that fit beside it.
+  // Columns: the row's name (its key columns, lane sectab) on every page, the others in groups that fit beside it.
   std::vector<std::vector<std::size_t>> groups;
+  const std::size_t keys = std::clamp<std::size_t>(table.keyColumns, 1, std::max<std::size_t>(1, size.widths.size() - 1));
   if (size.tableW <= availW) {
     groups.push_back({});
     for (std::size_t c = 0; c < size.widths.size(); ++c) groups.back().push_back(c);
   } else {
-    std::vector<std::size_t> current{0};
-    double w = size.widths[0];
-    for (std::size_t c = 1; c < size.widths.size(); ++c) {
-      if (current.size() > 1 && w + size.widths[c] > availW) {
+    std::vector<std::size_t> head;
+    double headW = 0;
+    for (std::size_t c = 0; c < keys; ++c) head.push_back(c), headW += size.widths[c];
+    std::vector<std::size_t> current = head;
+    double w = headW;
+    for (std::size_t c = keys; c < size.widths.size(); ++c) {
+      if (current.size() > keys && w + size.widths[c] > availW) {
         groups.push_back(current);
-        current = {0};
-        w = size.widths[0];
+        current = head;
+        w = headW;
       }
       current.push_back(c);
       w += size.widths[c];
@@ -1786,6 +1830,7 @@ std::vector<Table> splitTableOnce(const Table& given, double availW, double avai
   for (const auto& group : groups)
     for (std::size_t r = 0; r < runs; ++r) {
       Table page;
+      page.keyColumns = table.keyColumns;
       for (std::size_t c : group) page.headers.push_back(table.headers[c]);
       for (std::size_t k = r * perPage; k < std::min(table.rows.size(), (r + 1) * perPage); ++k) {
         std::vector<std::string> cells;

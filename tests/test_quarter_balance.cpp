@@ -421,7 +421,8 @@ TEST(SemiBearingWalls, RatiosFollowTheTableAndTheHalfRule) {
   for (const auto& w : r["walls"])
     if (w["id"] == "s") s = w;
   ASSERT_EQ(s["status"], "evaluated") << s.dump();
-  EXPECT_NEAR(s["ratio"].get<double>(), 0.6 * 2.5 * 2100 / 2600, 1e-12);
+  EXPECT_NEAR(s["ratio"].get<double>(), 1.21, 1e-12);  // 0.6 x 2.5 x 2100 / 2600 = 1.2115, cut to the tables' 1.21 (lane sectab)
+  EXPECT_NEAR(s["ratio_unrounded"].get<double>(), 0.6 * 2.5 * 2100 / 2600, 1e-12);
   EXPECT_EQ(s["semi_part"], "準耐力壁");
   // Both faces to the full clear height: 3.0, 2.1 m long -> 6.3 m; with the brace 2 m x 2 = 4 m: 10.3 m >= 10 m,
   // but the 耐力壁 give 4 m < 5 m (half): it fails on 第三第一号.

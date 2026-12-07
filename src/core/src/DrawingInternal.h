@@ -5,6 +5,9 @@
 #include <string>
 #include <vector>
 
+#include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
+
 #include "sbr/draw/Drawing.h"
 
 class Bnd_Box;
@@ -32,5 +35,10 @@ std::vector<Item> withPictureNotes(const Sheet& sheet, const std::string& path);
 bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View& view, Bnd_Box& all);
 void addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, double groundZ, double left, double right,
                            View& view, double& u0, double& u1);
+// Lane sectab (DrawingSeen.cpp, 例題H の 2 回目の比べ 申3): whether `point` is seen from the viewer: no other body of the
+// building (wall, roof, slab…; not the object `itself`) on the way towards the viewer within `keepBeyond` mm (a section:
+// up to the cut; an elevation: unbounded).
+bool seenFromViewer(const doc::Document& document, const gp_Pnt& point, const gp_Dir& towardsViewer, const std::string& itself,
+                    double keepBeyond);
 
 }  // namespace sbr::draw::detail

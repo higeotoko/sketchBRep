@@ -217,6 +217,9 @@ struct Table {
   std::vector<std::string> headers;
   std::vector<std::vector<std::string>> rows;
   std::vector<std::string> notes;
+  // Lane sectab (例題H の 2 回目の比べ 申5): the leading columns that name a row (a 区分 and its 事項), written again on each
+  // page when the columns are split over pages (only the first was: a page of 「150 mm」 under its 区分 did not say what).
+  std::size_t keyColumns = 1;
 };
 
 struct View {
@@ -245,6 +248,10 @@ struct View {
     bool room = false;
     bool beside = false;
     gp_Pnt2d lo, hi;
+    // Lane sectab (例題H の 2 回目の比べ 申2): kept wholly within the box `lo`–`hi` (a room cut on a section: from its
+    // floor to its ceiling, across its plan): looked for clear inside it only, and left at `at` (inside) when nothing in
+    // it is clear, never moved onto another storey or over the roof.
+    bool within = false;
   };
   std::vector<BracingMark> bracingMarks;
   // Lane hdraw: the words' heights the project chose (doc::textHeights), for the sheet's layout (mm on paper).

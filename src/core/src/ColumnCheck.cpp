@@ -43,9 +43,12 @@ std::vector<ColumnPart> columnParts(const Document& document) {
     if (!(length > 0 && width > 0 && depth > 0)) continue;
     const double mid = part.at("position")[2].get<double>();
     std::vector<double> stops{mid - length / 2};
+    // Lane sectab (例題H の 2 回目の比べ 申6): split at the upper storeys' floors (the 胴差 there), not at the lowest
+    // storey's: its floor is on the 大引, no 横架材 of the column, and a column from the sill split there left a 40 mm
+    // piece counted as a column of its own (横架材間 40 mm).
     if (role == "through_column")
-      for (double f : floors)
-        if (f > mid - length / 2 + 1 && f < mid + length / 2 - 1) stops.push_back(f);
+      for (std::size_t k = 1; k < floors.size(); ++k)
+        if (floors[k] > mid - length / 2 + 1 && floors[k] < mid + length / 2 - 1) stops.push_back(floors[k]);
     stops.push_back(mid + length / 2);
     const double px = part.at("position")[0].get<double>(), py = part.at("position")[1].get<double>();
     for (std::size_t i = 0; i + 1 < stops.size(); ++i) out.push_back({role, width, depth, stops[i], stops[i + 1], px, py});
@@ -177,12 +180,12 @@ draw::Table columnTable(const std::vector<ColumnRow>& rows) {
                       lambda, r.slenderness <= 150.0 + 1e-9 ? "規定内" : "規定外", wd, need, first});
   }
   t.notes = {
-      "木造架構の柱（take_off の column・through_column）を、断面と横架材間の垂直距離ごとにまとめました。",
-      "横架材間の垂直距離は柱の長さ（通し柱は各階の床レベルの間の最も長い部分）とし、座屈長さに同じとしました。",
+      "木造架構の柱（管柱・通し柱。通し柱は上の階の床の所で階ごとに分けた）を、断面と横架材間の垂直距離ごとにまとめました。",
+      "横架材間の垂直距離は柱の長さ（通し柱は上の階の床の所で分けた各部分。1 階の床は大引の上で柱の横架材ではない）とし、座屈長さに同じとしました。",
       "有効細長比は 座屈長さ ÷（小さい辺 ÷ √12）。令第43条第6項は 150 以下。",
       "令第43条第1項：平成12年建設省告示第1349号 第一（令和6年国土交通省告示第447号で新設、令和7年4月施行）の "
       "de/l = 0.027 + 22.5·Wd/l²。告示の本文（447号 新旧対照表 p.36）で確認（2026-12-01）。積雪荷重を含まないことは国住指第147号による。",
-      "Wd は壁量計算の入力（その階が負担する重さ weight_kn ÷ その階の床面積 area_m2）から。Wd を直に入れた階（壁量計算の階の"
+      "Wd は壁量計算の入力（その階が負担する重さ ÷ その階の床面積）から。Wd を直に入れた階（壁量計算の階の"
       "「柱の小径の Wd」、出典つき）はその値で、「（入力）」と書きました。入力が無い階は未入力。",
       "告示1349号 第一のただし書きで、壁が柱に取り付く場合のその壁の方向の小径は除かれるが、その壁の条件は示されていない"
       "（国住指第147号：今後解説等で示す予定）ため、ここでは除かずに小さい辺で照合しています。",

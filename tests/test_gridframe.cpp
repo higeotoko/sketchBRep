@@ -451,7 +451,7 @@ TEST_F(GridFrame, ABracedBayWithABoardOnItCountsBoth) {
   ASSERT_TRUE(m.setWallCalculation(in.dump()));
   json r = json::parse(*construction::checkWallQuantity(m.document()));
   for (const auto& w : r["walls"]) EXPECT_EQ(w["status"], "evaluated") << w.dump();
-  const double a = 0.6 * 0.9 * 2400 / 2786;  // 0.465 (熊本 表1: 0.46)
+  const double a = 0.46;  // 0.6 × 0.9 × 2400 / 2786 = 0.465, cut to the tables' 0.46 (熊本 表1; lane sectab)
   for (const auto& row : r["rows"]) {
     if (row["direction"] != "X") continue;
     EXPECT_NEAR(row["bearing_m"].get<double>(), 2 * 1.82 * 2.0, 1e-9);

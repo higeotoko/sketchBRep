@@ -118,7 +118,7 @@ std::vector<std::string> planSheetNotes(const Document& document, double floorZ)
       if (c.item == "winder_going" && c.value > 0) winder = fixed(c.value, 1);
       if (c.item == "handrail") rail = c.state == "ok" ? "設ける" : c.state == "ng" ? "無い（要確認）" : "未評価";
     }
-    std::string line = "階段" + (o.name.empty() || o.name == "階段" ? std::string() : "（" + o.name + "）") + "：";
+    std::string line = "階段" + (o.name.empty() || o.name == "階段" || isAppDefaultName(o.name) ? std::string() : "（" + o.name + "）") + "：";
     line += "有効幅 " + mm(spec->width) + " mm";
     line += "・蹴上 " + fixed(shape->riser, 1) + " mm";
     if (!going.empty()) line += "・踏面 " + going + " mm";

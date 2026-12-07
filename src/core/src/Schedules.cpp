@@ -1625,6 +1625,23 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
     details += "\n" + n.value("basis", std::string()) + "\n金物の製品は選んでいません。架構の金物の実物との照合は未評価。";
     out.push_back({"柱頭・柱脚の接合（N値計算）", status == "evaluated" ? "参考" : "要確認", details, {}, status != "evaluated"});
   }
+  // Lane sectab (例題H の 2 回目の比べ E): the 柱の小径 (令第43条第1項) the paper writes 「未入力」 where a storey's Wd is not
+  // known: said here too, with what to give.
+  {
+    const auto columns = columnRows(document);
+    int unknown = 0, outside = 0;
+    for (const ColumnRow& c : columns) {
+      if (!c.requiredMm) ++unknown;
+      else if (std::min(c.widthMm, c.depthMm) + 1e-9 < *c.requiredMm) ++outside;
+    }
+    if (!columns.empty())
+      out.push_back({"柱の小径（令第43条第1項）", unknown > 0 ? "未入力" : outside > 0 ? "規定外" : "参考値内",
+                     unknown > 0 ? "Wd（その階が負担する固定荷重と積載荷重の和、N/m²）の無い階の柱 " + std::to_string(unknown) +
+                                       " 行は、必要な小径を求めていません。\nすること：壁量の計算の入力の階の「柱の小径の Wd」（出典つき）か、"
+                                       "重さと床面積を入れます（AI は set_wall_calculation の floors の wd_n_m2・wd_source）。"
+                                 : "構造詳細図（柱の小径・有効細長比）の表のとおり（平成12年建設省告示第1349号 第一）。",
+                     {}, unknown > 0 || outside > 0});
+  }
   std::string open;
   for (const auto& u : report.value("unassessed", nlohmann::json::array()))
     if (u.is_string()) open += (open.empty() ? "" : "、") + u.get<std::string>();
@@ -2387,6 +2404,15 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
     } else {
       out.push_back({"設備", "入力済み", "入れた機器：" + listed + "\n性能値と基準値の照合・一次エネルギー消費量の計算はしていません。", {}, false});
     }
+    // Lane sectab (例題H の 2 回目の比べ E): the ventilation's units the paper writes 「品番 未入力」 (必要換気量の計算): said here too.
+    std::string unnamed;
+    for (const auto& e : items)
+      if (e.kind == "ventilation" && e.model.empty()) unnamed += (unnamed.empty() ? "" : "、") + e.name;
+    if (!unnamed.empty())
+      out.push_back({"換気設備の品番", "未入力",
+                     "品番の無い換気の機器：" + unnamed + "\nすること：機器の品番を入れます（AI は set_equipment の model）。"
+                     "必要換気量の計算（全体）の表に「品番 未入力」と出ています。",
+                     {}, true});
   }
   for (PermitCheck& c : envelopeInputChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy1.md
   for (PermitCheck& c : envelopePerformanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy2b.md
@@ -6957,7 +6983,7 @@ draw::Table scheduleTable(const Document& document, int which) {
     if (given.count("specific_process")) item("specific_process", "特定工程", source);  // docs/232
     if (given.count("other_matters")) item("other_matters", "その他必要な事項", source);
     if (geometry) {
-      t.rows.push_back({"敷地面積", m2(geometry->areaMm2), "指定した敷地境界の輪郭の面積。確認資料 " + site->source});
+      t.rows.push_back({"敷地面積", permitArea(geometry->areaMm2), "指定した敷地境界の輪郭の面積。確認資料 " + site->source});
     } else {
       t.rows.push_back({"敷地面積", missing, "敷地境界を登録します"});
     }
@@ -6981,7 +7007,7 @@ draw::Table scheduleTable(const Document& document, int which) {
     t.rows.push_back({"真北", settings.siteNorth ? "図面の上から東へ " + number(settings.siteNorth->angle, 1) + "°" : missing,
                       settings.siteNorth ? "確認資料 " + settings.siteNorth->source : ""});
     if (areas.buildingKnown) {
-      t.rows.push_back({"建築面積", m2(areas.buildingArea), "面積の表（令 2 条 1 項 2 号、docs/141）"});
+      t.rows.push_back({"建築面積", permitArea(areas.buildingArea), "建築面積求積図（令 2 条 1 項 2 号）"});
     } else {
       t.rows.push_back({"建築面積", "未評価", "面積の表で出せません"});
     }
@@ -6994,12 +7020,22 @@ draw::Table scheduleTable(const Document& document, int which) {
       std::sort(storeys.begin(), storeys.end(), [](const AreaRow* l, const AreaRow* r) { return l->elevation < r->elevation; });
       std::string each;
       for (std::size_t i = 0; i < storeys.size() && storeys.size() > 1; ++i)
-        each += (each.empty() ? "" : "・") + std::to_string(i + 1) + "階 " + m2(storeys[i]->legalFloor);
-      t.rows.push_back({"延べ面積", m2(areas.legalTotal) + (each.empty() ? std::string() : "（" + each + "）"),
-                        "面積の表（令 2 条 1 項 4 号・3 号）"});
+        each += (each.empty() ? "" : "・") + std::to_string(i + 1) + "階 " + permitArea(storeys[i]->legalFloor);
+      // Lane sectab (見12): the storeys as written, added (so the total is the sum of what is written beside it).
+      double written = 0;
+      for (const AreaRow* s : storeys) written += std::floor(s->legalFloor / 1e6 * 100.0 + 1e-7) / 100.0;
+      t.rows.push_back({"延べ面積", (storeys.size() > 1 ? number(written, 2) + " m²" : permitArea(areas.legalTotal)) +
+                                        (each.empty() ? std::string() : "（" + each + "）"),
+                        "床面積求積図の各階の和（令 2 条 1 項 4 号・3 号）"});
     }
     if (areas.ratioKnown) {
-      t.rows.push_back({"容積率の算定の延べ面積", m2(areas.ratioTotal), "面積の表（docs/162）"});
+      // Lane sectab (見12): the same as the total above when nothing is left out of it (the sum of the storeys as written).
+      double written = 0;
+      for (const AreaRow& row : areas.rows)
+        if (row.legalKnown && row.regions > 0 && !row.basement) written += std::floor(row.legalFloor / 1e6 * 100.0 + 1e-7) / 100.0;
+      t.rows.push_back({"容積率の算定の延べ面積",
+                        std::abs(areas.ratioTotal - areas.legalTotal) < 1.0 && written > 0 ? number(written, 2) + " m²" : permitArea(areas.ratioTotal),
+                        "面積の表"});
     }
     // Lane sitedraw (例題H の抜け 1): the zoning rows of 熊本 0-1 (Zoning.h).
     {
@@ -7025,8 +7061,12 @@ draw::Table scheduleTable(const Document& document, int which) {
     else
       t.rows.push_back({"構造", settings.wallCalculation != "{}" ? "木造（在来軸組、壁量の計算の入力から）" : missing, "構造の種別"});
     for (auto& row : outlineEquipmentRows(document)) t.rows.push_back(std::move(row));  // lane hdraw (#7)
-    t.notes = {"モデルから読んだ今の値です。指定建蔽率・容積率、高さの限度との比べは参考（緩和は見ていません）。",
-               "モデルに無い項目は「計画概要の項目」で入れた値です（申請書 第二面・第三面の項目から。様式の原文・申請先の様式と照らすのは申請時）。"};
+    // Lane sectab (例題H の 2 回目の比べ 見7): the same basis down the rows written once (then 「同上」): sixteen rows of 「入力した
+    // 項目。確認資料 …」 read as one column of noise. And the notes on one line (each line of notes takes a row's room: the
+    // outline ran onto a second sheet for one row).
+    for (std::size_t k = t.rows.size(); k-- > 1;)
+      if (t.rows[k].size() > 2 && !t.rows[k][2].empty() && t.rows[k][2] == t.rows[k - 1][2]) t.rows[k][2] = "同上";
+    t.notes = {"モデルの値と、計画概要の項目で入れた値（申請書 第二面・第三面）。面積は小数第3位以下を切り捨て。建蔽率・容積率・高さの限度との比べは参考（緩和は見ていない）。"};
     // Lane sitedraw: on the first note's line (a note of its own takes a row's room off the sheet).
     if (const std::string supply = supplyOutlineText(document); !supply.empty()) t.notes.front() += "　" + supply;
   } else if (which == 7 || which == 8 || which == 9 || which == 12 || which == 13) {
@@ -7072,6 +7112,10 @@ draw::Table scheduleTable(const Document& document, int which) {
         if (i.is_object() && w.contains("id") && i.value("id", nlohmann::json()) == w.at("id") && i.contains("semi")) return i.at("semi");
       return nlohmann::json();
     };
+    // Lane sectab (申1): the effective ratios are cut (or rounded) to these two decimals before they are multiplied.
+    const std::string ratioRoundingNote =
+        std::string("有効壁倍率は小数第2位未満を") + (inputs.value("ratio_rounding", std::string("floor")) == "round" ? "四捨五入" : "切り捨て") +
+        "、その倍率で存在壁量を計算（法令に端数の決まりは無い。壁量の計算の入力で選べる）。";
     if (which == 12) {
       // docs/332: 耐力壁仕様一覧 (the manual's 8-8). Lane hdraw: 熊本の作成例 0-10 表1 耐力壁・準耐力壁仕様一覧: a row per symbol,
       // the 準耐力壁等's ratio worked out in the row (基準倍率 × 係数 × 面材の高さ ÷ 横架材間内法寸法, 告示1100号 別表第十).
@@ -7128,7 +7172,8 @@ draw::Table scheduleTable(const Document& document, int which) {
                           factor.empty() ? none : factor, heights.empty() ? none : heights, clear, effective});
       }
       t.notes = {"壁記号は壁量の図（耐力壁図）で壁の脇に書いた英字。耐力壁は大文字（壁倍率の低い仕様から A、B…）、準耐力壁等は小文字（a、b…）。同じ区間の耐力壁と準耐力壁等は「A・a」。",
-                 "準耐力壁等の有効壁倍率＝基準倍率（別表第二(は)欄の数値）×係数×面材の高さ÷横架材間内法寸法（告示1100号 別表第十：面材 0.6、木ずり 0.5、両面は2倍、組み合わせは和）。"};
+                 "準耐力壁等の有効壁倍率＝基準倍率（別表第二(は)欄の数値）×係数×面材の高さ÷横架材間内法寸法（告示1100号 別表第十：面材 0.6、木ずり 0.5、両面は2倍、組み合わせは和）。",
+                 ratioRoundingNote};
       return t;
     }
     if (which == 13) {
@@ -7183,7 +7228,8 @@ draw::Table scheduleTable(const Document& document, int which) {
           firstRow = false;
         }
       }
-      t.notes = {"壁量の計算に入れた耐力壁・準耐力壁等だけ。存在壁量＝壁長×有効壁倍率（高さによる係数を掛けた壁は、掛けた倍率の行）。"};
+      t.notes = {"壁量の計算に入れた耐力壁・準耐力壁等だけ。存在壁量＝壁長×有効壁倍率（高さによる係数を掛けた壁は、掛けた倍率の行）。",
+                 ratioRoundingNote};
       // docs/339: 告示1100号 第三 第1項一号 後段: the 耐力壁 other than the 準耐力壁等 give half the required quantity at least.
       for (const auto& row : report.value("rows", nlohmann::json::array()))
         if (row.contains("semi_rule") && row.at("semi_rule").is_string())
@@ -7970,9 +8016,11 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     // docs/209: the outline of the project first, after the sheet list (its name from the title block).
     draw::Table summary = scheduleTable(document, 10);
     if (!spec.title.project.empty())
-      for (auto& row : summary.rows)
-        if (row[0] == "物件名") {
+      for (std::size_t k = 0; k < summary.rows.size(); ++k)
+        if (auto& row = summary.rows[k]; row[0] == "物件名") {
           row[1] = spec.title.project;
+          // Lane sectab: the row after it said 「同上」 to the basis replaced here: it gets that basis back.
+          if (k + 1 < summary.rows.size() && summary.rows[k + 1].size() > 2 && summary.rows[k + 1][2] == "同上") summary.rows[k + 1][2] = row[2];
           row[2] = "図面一式の物件名（表題欄）";
         }
     planned.insert(planned.begin(), {summary.title, std::nullopt, summary, {}});
@@ -8543,6 +8591,26 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     out.numbers.insert(out.numbers.begin(), number(0));
     out.names.insert(out.names.begin(), "表紙");
   }
+  // Lane sectab (例題H の 2 回目の比べ 見3): with one frame in the model its name is left off the paper everywhere a storey is
+  // named after it (the drawings' names, the tables' storeys, the walls' names: 「木造架構 1 1FL 平面図」→「1FL 平面図」), as
+  // the levels already are (lane hdraw); with two or more it stays (which frame's 1FL). The sheets' names the AI and the
+  // placements use are kept.
+  {
+    std::set<std::string> frames;
+    for (const FloorLevel& l : document.settings().levels)
+      for (const Object& o : document.objects())
+        if (o.isContainer() && !o.name.empty() && l.name.size() > o.name.size() + 1 && l.name.compare(0, o.name.size() + 1, o.name + " ") == 0)
+          frames.insert(o.name + " ");
+    if (frames.size() == 1) {
+      const std::string& prefix = *frames.begin();
+      for (draw::Sheet& sheet : out.sheets) {
+        for (draw::Item& i : sheet.items)
+          if (i.kind == draw::Item::Kind::Text)
+            for (std::size_t at = i.text.find(prefix); at != std::string::npos; at = i.text.find(prefix, at)) i.text.erase(at, prefix.size());
+        for (std::size_t at = sheet.title.find(prefix); at != std::string::npos; at = sheet.title.find(prefix, at)) sheet.title.erase(at, prefix.size());
+      }
+    }
+  }
   return out;
 }
 
@@ -8701,6 +8769,7 @@ draw::Table specificationTable(const Document& document) {
   draw::Table t;
   t.title = "仕様表";
   t.headers = {"区分", "事項", "内容", "状態", "詳しくは"};
+  t.keyColumns = 2;  // lane sectab: 区分 and 事項 name the row
   const auto materials = materialTableOf(document);
   const auto study = foundationGroundStudy(document);
   bool foundation = false;
@@ -8782,6 +8851,19 @@ draw::Table specificationTable(const Document& document) {
 }
 
 bool isFloorLevelName(const std::string& name) { return name.size() >= 2 && name.compare(name.size() - 2, 2, "FL") == 0; }
+
+std::string permitArea(double mm2, bool unit) {
+  const double cut = std::floor(mm2 / 1e6 * 100.0 + 1e-7) / 100.0;
+  return number(cut, 2) + (unit ? " m²" : "");
+}
+
+bool isAppDefaultName(const std::string& name) {
+  const std::size_t space = name.rfind(' ');
+  if (space == std::string::npos || space == 0 || space + 1 >= name.size()) return false;
+  if (name.find_first_not_of("0123456789", space + 1) != std::string::npos) return false;
+  return std::all_of(name.begin(), name.begin() + static_cast<std::ptrdiff_t>(space),
+                     [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == ' '; });
+}
 
 bool isGroundLevelName(const std::string& name) {
   std::string n = name;

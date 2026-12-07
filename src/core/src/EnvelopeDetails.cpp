@@ -145,14 +145,27 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   t.rows.push_back({"軒の出", mm(std::max(0.0, wallBox.y0 - roofBox.y0)) + "（外壁の外面から屋根の端まで、この断面で）", "", ""});
   // docs/lanes/firedraw.md (A8-6): the fire construction as chosen (構造・材料の入力 › 防火の仕様, set_fire_envelope).
   const FireEnvelope fire = fireEnvelopeOf(document);
-  const auto chosen = [](const std::string& code, const std::string& cert) {
+  // Lane sectab (例題H の 2 回目の比べ E・申7): nothing chosen where no rule applies (stage 10's row 対象外: a 法22条区域's eaves)
+  // is 「対象外（why）」, not 「未入力」 (there is nothing to give). 未入力 only where the rule applies or is not known.
+  const std::vector<PermitCheck> fireChecks = fireEnvelopeChecks(document);
+  const auto chosen = [&](const std::string& code, const std::string& cert, const std::string& checkItem) {
     const FireSpecOption* o = fireSpecOption(code);
-    if (!o) return std::string("未入力（構造・材料の入力 › 防火の仕様）");
+    if (!o) {
+      for (const PermitCheck& c : fireChecks)
+        if (c.item.rfind(checkItem, 0) == 0 && c.state == "対象外") {
+          std::string why = c.details.substr(0, c.details.find('\n'));
+          if (const auto said = why.find("この部分の構造の規定は掛かりません"); said != std::string::npos) why.erase(said);
+          if (const auto stop = why.find("。"); stop != std::string::npos) why.erase(stop);  // its first sentence: the zone and scale
+          while (why.size() >= 3 && why.compare(why.size() - 3, 3, "。") == 0) why.erase(why.size() - 3);
+          return "対象外（" + why + "）";
+        }
+      return std::string("未入力（構造・材料の入力 › 防火の仕様）");
+    }
     return o->label + "（" + o->basis + (o->certified ? "　認定 " + cert : std::string()) + "）";
   };
-  t.rows.push_back({"外壁の防火の仕様", chosen(fire.wall, fire.wallCert), "", ""});
-  t.rows.push_back({"軒裏の防火の仕様", chosen(fire.eave, fire.eaveCert), "", ""});
-  t.rows.push_back({"屋根の防火の仕様", chosen(fire.roof, fire.roofCert), "", ""});
+  t.rows.push_back({"外壁の防火の仕様", chosen(fire.wall, fire.wallCert, "外壁の防火"), "", ""});
+  t.rows.push_back({"軒裏の防火の仕様", chosen(fire.eave, fire.eaveCert, "軒裏の防火"), "", ""});
+  t.rows.push_back({"屋根の防火の仕様", chosen(fire.roof, fire.roofCert, "屋根の構造"), "", ""});
   const FireLayerReview review = fireLayerReview(document);
   if (review.state == "参考値内" || review.state == "要確認") {
     std::string text = "参考値内（" + review.compared + "）";

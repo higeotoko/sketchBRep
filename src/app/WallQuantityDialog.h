@@ -36,6 +36,7 @@ class WallQuantityDialog : public QDialog {
   QComboBox* co_;
   // docs/393 (A1-8): the 準耐力壁等 confirmed not to fail brittle (告示1100号 第三第一号) and its basis.
   QCheckBox* semiBrittle_ = nullptr;
+  QComboBox* ratioRounding_ = nullptr;  // lane sectab: 有効壁倍率の端数（切り捨て／四捨五入）
   QLineEdit* semiBrittleBasis_ = nullptr;
   QTableWidget *floors_, *walls_, *results_, *quarter_ = nullptr;
   QLabel* status_;
