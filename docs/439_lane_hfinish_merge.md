@@ -33,4 +33,4 @@
 
 ## Linux CI
 
-- （push 後に書く）
+- run 47736424077（8a6f9c1）：success。
