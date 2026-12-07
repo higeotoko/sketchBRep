@@ -140,4 +140,6 @@
 
 ## 7. Linux CI（最後の push）
 
-（push 後に書く）
+- c6d3ffc：run 47929553272。1,436 本のうち失敗は GoldenSheets.TheDrawingSetSaysWhatItSaidBefore の 1 本だけ（golden を取り直していないため。差は §4）。
+- 最後の形で例題H をもう一度流した：表紙・計画概要・面積の表の延べ面積 122.13、建築面積 71.21、紙 111 枚、点検 18、段階の行は §3 と同じ。
+- Windows 実機確認（人の操作）：していない。
