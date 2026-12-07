@@ -5087,6 +5087,8 @@
     "review_exception": "no",
     "energy_plan": "not_required",
     "address": "横浜市青葉区架空町8番1",
+    "residence": "横浜市青葉区架空町8番1号",
+    "other_zones": "法第22条区域",
     "city_planning": "urbanization",
     "fire_zone": "article22",
     "main_use": "一戸建ての住宅",
@@ -5114,6 +5116,7 @@
     "ext_gutter": "軒樋 塩ビ製 120角、縦樋 塩ビ製 φ50",
     "ext_shutter": "雨戸付アルミサッシ 6か所",
     "ext_porch": "300角タイル貼り",
+    "ext_balcony": "床 T1構造用合板 厚12mm 二重張り下地",
     "designated_coverage": "50",
     "designated_far": "100",
     "height_limit": "10",
@@ -7851,6 +7854,25 @@
  },
  {
   "tool": "pin_to_grid",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "make_bay_window",
+  "args": {
+   "host": "$wA.ids.0",
+   "at": [
+    7280,
+    3868
+   ],
+   "z": 1780,
+   "shape": "box",
+   "depth": 300,
+   "name": "出窓（食堂・居間 東）"
+  }
+ },
+ {
+  "tool": "bay_windows",
   "args": {},
   "stop_on_error": false
  },
