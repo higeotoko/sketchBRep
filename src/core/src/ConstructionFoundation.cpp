@@ -1058,13 +1058,109 @@ std::size_t pileNumber(const json& v, std::size_t count) {
   need(n>=1 && n<=count, "杭の番号が範囲外です: "+v.dump()+"（P1〜P"+std::to_string(count)+"）");
   return n-1;
 }
-}  // namespace
+// Lane pile3 (docs/lanes/pile3.md): the places a pile is usually put on a plan, offered on screen (薄い丸) and to the AI
+// (foundation_piles {candidates:true}); never put by themselves (no spacing rule is held here). Read from the plan's
+// own sources: where the sills' centre lines meet (角・交点), their free ends (端), the middles between those (中点),
+// a pad's centre (束石・独立基礎の中心), and the grid's crossings (通り芯の交点); only where the plan's concrete is over
+// the point, and not where a pile already is. A plan whose sills changed since (its sources unreadable): the grid only.
+json pileCandidates(const Document& d, const Object& root, const json& piles) {
+  const auto manifest=json::parse(root.attributes.at(kManifest));
+  const Concrete concrete=concreteOf(d,root);
+  json out=json::array();
+  std::vector<std::pair<double,double>> taken;
+  for (const auto& p : piles) taken.emplace_back(p["at"][0].get<double>(), p["at"][1].get<double>());
+  const auto add=[&](double x, double y, const char* why) {
+    if (out.size()>=400) return;
+    x=std::round(x*1000)/1000; y=std::round(y*1000)/1000;
+    for (const auto& c : out) if (std::hypot(c["at"][0].get<double>()-x, c["at"][1].get<double>()-y)<1.0) return;
+    for (const auto& [px,py] : taken) if (std::hypot(px-x,py-y)<1.0) return;
+    if (!overPoint(concrete,x,y).found) return;
+    out.push_back({{"at",{x,y}},{"why",why},{"grid",doc::pileGridReference(d,x,y)}});
+  };
+  struct Run { double ax, ay, bx, by, length, width; std::vector<double> nodes; };
+  std::vector<Run> runs;
+  std::vector<std::pair<double,double>> centres;
+  double stem=150;
+  try {
+    const Sources plan(d, manifest.at("inputs"));
+    stem=plan.stemWidth>0 ? plan.stemWidth : stem;
+    for (const auto& s : plan.sites) centres.emplace_back(s.center.X(), s.center.Y());
+    for (const auto& l : plan.lines) {
+      const double length=std::hypot(l.b.X()-l.a.X(), l.b.Y()-l.a.Y());
+      if (length>1) runs.push_back({l.a.X(),l.a.Y(),l.b.X(),l.b.Y(),length,l.width,{}});
+    }
+  } catch (...) {}  // the sills changed or are gone: the grid's crossings only
+  for (const auto& [x,y] : centres) add(x,y,"束石・独立基礎の中心");
+  // Where two centre lines meet: both at an end, a corner; else a T or a cross. A sill's end is often cut at the other
+  // sill's face (a butt joint) or runs past its centre line, so a meeting is taken within half the wider of the two
+  // sills and the stem (+1 mm) beyond an end, and an end that near the meeting is "at the end". A run's end met by no
+  // other run is a free end; two runs in one line meeting end to end are one run (neither).
+  constexpr double tol=1.0;
+  std::vector<std::array<bool,2>> joined(runs.size(),{false,false});
+  struct Meet { double x, y; bool corner; };
+  std::vector<Meet> meets;
+  for (std::size_t i=0;i<runs.size();++i) for (std::size_t j=i+1;j<runs.size();++j) {
+    Run& a=runs[i]; Run& b=runs[j];
+    const double ux=(a.bx-a.ax)/a.length, uy=(a.by-a.ay)/a.length, vx=(b.bx-b.ax)/b.length, vy=(b.by-b.ay)/b.length;
+    const double cross=ux*vy-uy*vx;
+    if (std::abs(cross)<1e-9) {  // parallel: joined end to end in one line
+      for (int ea=0;ea<2;++ea) for (int eb=0;eb<2;++eb) {
+        const double pax=ea?a.bx:a.ax, pay=ea?a.by:a.ay, pbx=eb?b.bx:b.ax, pby=eb?b.by:b.ay;
+        if (std::hypot(pax-pbx,pay-pby)<tol) { joined[i][ea]=true; joined[j][eb]=true; }
+      }
+      continue;
+    }
+    const double wx=b.ax-a.ax, wy=b.ay-a.ay;
+    const double s=(wx*vy-wy*vx)/cross, t=(wx*uy-wy*ux)/cross;
+    const double reach=std::max({a.width,b.width,stem})/2+tol;
+    if (s<-reach || s>a.length+reach || t<-reach || t>b.length+reach) continue;
+    const bool endA=s<reach || s>a.length-reach, endB=t<reach || t>b.length-reach;
+    if (endA) joined[i][s>a.length/2]=true;
+    if (endB) joined[j][t>b.length/2]=true;
+    a.nodes.push_back(s); b.nodes.push_back(t);
+    meets.push_back({a.ax+ux*s, a.ay+uy*s, endA && endB});
+  }
+  for (const auto& m : meets) if (m.corner) add(m.x,m.y,"立上りの角");
+  for (const auto& m : meets) if (!m.corner) add(m.x,m.y,"立上りの交点");
+  for (std::size_t i=0;i<runs.size();++i) {
+    if (!joined[i][0]) add(runs[i].ax,runs[i].ay,"立上りの端");
+    if (!joined[i][1]) add(runs[i].bx,runs[i].by,"立上りの端");
+  }
+  // The grid's crossings (the grids shown), in world.
+  for (const Object& o : d.objects()) {
+    const auto* node=std::get_if<GroupNode>(&o.recipe.base);
+    if (!node || !node->grid || !d.isVisible(o.id)) continue;
+    const gp_Trsf world=d.worldTransform(o);
+    for (const auto& gx : node->grid->x) for (const auto& gy : node->grid->y) {
+      const gp_Pnt p=gp_Pnt(gx.offset,gy.offset,0).Transformed(world);
+      add(p.X(),p.Y(),"通り芯の交点");
+    }
+  }
+  // The middles between the meeting points (and free ends) along each run (a part shorter than two stems' width: none).
+  for (std::size_t i=0;i<runs.size();++i) {
+    Run& r=runs[i];
+    if (!joined[i][0]) r.nodes.push_back(0.0);
+    if (!joined[i][1]) r.nodes.push_back(r.length);
+    std::sort(r.nodes.begin(),r.nodes.end());
+    const double ux=(r.bx-r.ax)/r.length, uy=(r.by-r.ay)/r.length;
+    for (std::size_t k=1;k<r.nodes.size();++k) {
+      const double gap=r.nodes[k]-r.nodes[k-1];
+      if (gap<2*stem) continue;
+      const double s=(r.nodes[k]+r.nodes[k-1])/2;
+      add(r.ax+ux*s, r.ay+uy*s, "立上りの中点");
+    }
+  }
+  return out;
+}
 
+}  // namespace
 namespace sbr::construction {
 Result<std::string> foundationPiles(const doc::Document& document, const std::string& options) {
   try {
-    const auto opt=json::parse(options); allowed(opt,{"foundation"});
+    const auto opt=json::parse(options); allowed(opt,{"foundation","candidates"});
     const std::string id=opt.value("foundation",std::string());
+    need(!opt.contains("candidates") || opt["candidates"].is_boolean(),"candidatesはtrue/falseです");
+    const bool candidates=opt.value("candidates",false);  // lane pile3: with each plan's candidate places
     if (!id.empty()) need(document.find(id) && document.find(id)->attributes.count(kManifest),"基礎計画がありません");
     json plans=json::array();
     for (const auto& root : document.objects()) {
@@ -1073,6 +1169,7 @@ Result<std::string> foundationPiles(const doc::Document& document, const std::st
       if (id.empty() && !manifest.at("inputs").contains("piles")) continue;
       json entry=pilesEntry(document,root);
       entry["checks"]=piles::checks(document,entry,plansWithoutPiles(document,root.id));
+      if (candidates) entry["candidates"]=pileCandidates(document,root,entry["piles"]);
       plans.push_back(entry);
     }
     return json{{"version","foundation-piles-1"},{"sequence",document.sequence()},{"plans",plans},{"sources",piles::sources()},

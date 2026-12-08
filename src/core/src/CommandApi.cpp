@@ -6499,8 +6499,11 @@ const std::vector<CommandDef>& commands() {
        "grid lines (X2+455・Y1: the distance from the nearest line). On paper (docs/lanes/pile2.md): the drawing set's "
        "杭位置図 after the 基礎・土台伏図 with the 杭の仕様表 and 杭の位置 tables, the ⊕ marks on the 基礎・土台伏図, the "
        "基礎ぐい rows of foundation_ground_table, the pile's head on the foundation's section detail, and the 杭位置図 row "
-       "of permit_intake_review; export_drawing kind:framing preset:foundation pile_plan:true draws the 杭位置図 alone.",
-       SCHEMA({"type":"object","properties":{"foundation":{"type":"string"}}}),
+       "of permit_intake_review; export_drawing kind:framing preset:foundation pile_plan:true draws the 杭位置図 alone. "
+       "candidates:true (docs/lanes/pile3.md) adds each plan's candidates [{at, why, grid}]: the places a pile is usually "
+       "put, read from the plan (立上りの角・交点・端・中点, 束石・独立基礎の中心, 通り芯の交点) under its concrete and "
+       "not where a pile is; offered, never put by themselves (no spacing rule): choose and put them with set_foundation_piles add.",
+       SCHEMA({"type":"object","properties":{"foundation":{"type":"string"},"candidates":{"type":"boolean"}}}),
        [](doc::Modeler& m,const json& a) { auto result=json::parse(must(construction::foundationPiles(m.document(),a.dump())));
          result["revision"]=m.history().revision();return result; }},
       {"check_foundation_supports",

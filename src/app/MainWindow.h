@@ -76,7 +76,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Used by tests and the command line.
   bool openFile(const QString& path);
   bool saveFile(const QString& path);
-  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Count };
+  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Pile, Count };
   void activateTool(ToolId id);
   // Component placement commands on the instances among `ids`: "unique",
   // "reset", "mirror0".."mirror2" (red / green / blue) or "axes" (tool).
@@ -136,6 +136,15 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showPorchDialog(const doc::ObjectId& id = {}, int openingIndex = 0, const QString& type = {});  // docs/lanes/doma.md: 土間にする (the room, or the selection's)
   // docs/lanes/rebarloft.md: a foundation plan's rebar and 人通口 (告示1347号 第一), and the 小屋裏物置.
   void showFoundationRebarDialog(const doc::ObjectId& plan = {});
+  // Lane pile3 (docs/lanes/pile3.md, PilePanel.cpp): a foundation plan's piles: the panel beside the view (配置・仕様・照合),
+  // the tool that puts / moves / takes them away on the view, the right-click menu's entry, Delete on the chosen pile,
+  // and the line the foundation dialog shows.
+  void showFoundationPilesPanel(const doc::ObjectId& plan = {});
+  void startPilePlacing(const doc::ObjectId& plan = {});
+  void addPileMenuActions(QMenu* menu, const doc::Object* single);
+  bool deleteChosenPile();
+  QString pileSummary(const doc::ObjectId& plan) const;
+  class PileTool* pileTool() const;
   void showAtticStorageDialog();
   void removeEarthFloorOf(const doc::ObjectId& room);
   void showDetailDrawingsDialog();  // A6-6 (docs/lanes/kanabakari.md): which walls the 矩計図 are cut across, which rooms get a 展開図
@@ -524,6 +533,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::unique_ptr<DeviceTool> deviceTool_;  // docs/367
   std::unique_ptr<FixtureTool> fixtureTool_;  // docs/lanes/fixtures.md
   std::unique_ptr<class FenceTool> fenceTool_;  // lane smallfix6 (FenceTool.h)
+  std::unique_ptr<class PileTool> pileTool_;  // lane pile3 (PileTool.h)
   std::unique_ptr<RoofTool> roofTool_;
   std::unique_ptr<StairTool> stairTool_;
   std::unique_ptr<SectionTool> sectionTool_;

@@ -36,6 +36,7 @@
 #include "WorkGridUi.h"      // C9-1 段2 (docs/lanes/ux4.md)
 #include "WorkAxisTool.h"    // C9-1 段4 (docs/lanes/ux4.md)
 #include "FenceTool.h"       // lane smallfix6
+#include "PileTool.h"        // lane pile3
 #include <QTemporaryDir>
 
 #include <algorithm>
@@ -236,6 +237,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     showSiteFenceDialog({line});
     refreshPanels();
   });
+  pileTool_ = std::make_unique<PileTool>(*this);  // lane pile3 (docs/lanes/pile3.md)
   protractorTool_ = std::make_unique<ProtractorTool>(*this);
   pasteTool_ = std::make_unique<PasteTool>(*this);
   polygonTool_ = std::make_unique<PolygonTool>(*this);
@@ -2330,6 +2332,12 @@ void MainWindow::buildMenus() {
   // Lane rebarloft (docs/lanes/rebarloft.md): the rebar and the 人通口 of a strip or mat plan.
   foundations->addAction(tr("配筋・人通口（告示1347号）..."), this, [this] { showFoundationRebarDialog(); })
       ->setObjectName(QStringLiteral("foundationRebarAction"));
+  // Lane pile3 (docs/lanes/pile3.md): the piles (基礎ぐい): the panel and the tool that puts them on the view.
+  foundations->addAction(tr("杭（基礎ぐい）を置く・仕様..."), this, [this] {
+        showFoundationPilesPanel();
+        startPilePlacing();
+      })
+      ->setObjectName(QStringLiteral("foundationPilesAction"));
   foundations->addSeparator();
   foundations->addAction(tr("基礎までの支持先（柱・土台・床束）..."), this, &MainWindow::showFoundationSupportsDialog)
       ->setObjectName(QStringLiteral("foundationSupportsAction"));
@@ -2989,7 +2997,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   timber->setPopupMode(QToolButton::InstantPopup);
   auto* timberMenu = new QMenu(timber);
   timberMenu->setObjectName(QStringLiteral("architectureTimberMenu"));
-  for (const char* name : {"timberFrameAction", "foundationAction", "foundationMatAction", "foundationPadsAction", "foundationSupportsAction", "wallsToSillAction", "frameCheckAction", "structureDiagnosticsAction", "wallBaysAction", "wallQuantityAction", "takeOffAction"})
+  for (const char* name : {"timberFrameAction", "foundationAction", "foundationMatAction", "foundationPadsAction", "foundationPilesAction", "foundationSupportsAction", "wallsToSillAction", "frameCheckAction", "structureDiagnosticsAction", "wallBaysAction", "wallQuantityAction", "takeOffAction"})
     timberMenu->addAction(findChild<QAction*>(QLatin1String(name)));
   timber->setMenu(timberMenu);
   bar->addWidget(timber);
@@ -3596,7 +3604,7 @@ void MainWindow::buildAiBridge() {
         {"scale", ToolId::Scale}, {"wall", ToolId::Wall}, {"slab", ToolId::Slab}, {"opening", ToolId::Opening},
         {"member", ToolId::Member}, {"room", ToolId::Room}, {"roof", ToolId::Roof}, {"stair", ToolId::Stair},
         {"door_swing", ToolId::DoorSwing}, {"site_north", ToolId::SiteNorth}, {"device", ToolId::Device},
-        {"fixture", ToolId::Fixture}, {"fence", ToolId::Fence}};
+        {"fixture", ToolId::Fixture}, {"fence", ToolId::Fence}, {"pile", ToolId::Pile}};
     const std::string name = a.value("tool", std::string());
     const auto it = tools.find(name);
     if (it == tools.end()) {
@@ -4160,6 +4168,7 @@ void MainWindow::activateTool(ToolId id) {
     case ToolId::Device: active_ = deviceTool_.get(); break;  // docs/367
     case ToolId::Fixture: active_ = fixtureTool_.get(); break;  // docs/lanes/fixtures.md
     case ToolId::Fence: active_ = fenceTool_.get(); break;  // lane smallfix6
+    case ToolId::Pile: active_ = pileTool_.get(); break;  // lane pile3
     case ToolId::WorkAxis: active_ = workAxisTool_.get(); break;  // C9-1 段4 (docs/lanes/ux4.md)
     case ToolId::Roof: active_ = roofTool_.get(); break;
     case ToolId::Stair: active_ = stairTool_.get(); break;
@@ -7461,6 +7470,7 @@ bool MainWindow::partOfObjectsSelected() const {
 }
 
 void MainWindow::deleteSelection() {
+  if (deleteChosenPile()) return;  // lane pile3: Delete with the pile tool takes the chosen pile away
   if (selection_.empty()) return;
   // What is selected, resolved now (selectionTargets). One shared Modeler
   // call (also the API's "delete"): one undo step, all or nothing, the
@@ -7584,6 +7594,7 @@ QMenu* MainWindow::buildContextMenu(const QPoint& pos) {
     // Locked (SketchUp): selected and shown red, only unlocked from here.
     menu->addAction(tr("ロック解除"), this, [this] { report(modeler_.setLocked(selection_, false)); });
   } else {
+    addPileMenuActions(menu, single);  // lane pile3: a foundation plan or a pile: 杭を置く・直す
     menu->addAction(tr("削除"), this, &MainWindow::deleteSelection);
     menu->addAction(tr("切り取り"), this, [this] { cutSelection(); });
     menu->addAction(tr("コピー"), this, [this] { copySelection(); });

@@ -45,6 +45,7 @@ add_executable(sbr_core_tests
   test_earth_floor.cpp  # docs/lanes/doma.md
   test_foundation_piles.cpp  # docs/lanes/pile1.md
   test_pile_sheets.cpp  # docs/lanes/pile2.md
+  test_pile3.cpp  # docs/lanes/pile3.md
   test_porch.cpp  # docs/lanes/porch.md
   test_smallfix6.cpp  # docs/lanes/smallfix6.md
   test_gridframe.cpp  # docs/lanes/gridframe.md
@@ -431,6 +432,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_smallfix4_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_smallfix4 COMMAND sbr_smallfix4_gui_tests)
   set_tests_properties(gui_smallfix4 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_pile3_gui_tests test_pile3_gui.cpp)  # docs/lanes/pile3.md
+  set_target_properties(sbr_pile3_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_pile3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_pile3 COMMAND sbr_pile3_gui_tests)
+  set_tests_properties(gui_pile3 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_rebarloft_gui_tests test_rebarloft_gui.cpp)  # docs/lanes/rebarloft.md
   set_target_properties(sbr_rebarloft_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_rebarloft_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
