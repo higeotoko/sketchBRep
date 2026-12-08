@@ -362,6 +362,7 @@ Status writeJww(const Sheet& sheet, const std::string& path) {
     JwPen pen = jwPen(e.pen);
     if (e.dash == 1) pen.type = 7;  // lane hlast: 二点鎖線
     if (e.dash == 2) pen.type = 4;  // lane hlast: 点線
+    if (e.dash == 3) pen.type = 3;  // lane smallfix8: 長い破線 (点線2)
     switch (e.kind) {
       case Element::Line:
         a.object("CDataSen");

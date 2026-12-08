@@ -166,13 +166,20 @@ void addDistrictSitePlanMarks(const doc::Document& document, const ViewSpec& spe
       const doc::WallSetbackResult law54 = doc::wallSetbackCheck(document);
       bool same = law54.applies && law54.limitLine.size() == r.limitLine.size();
       for (std::size_t i = 0; same && i < r.limitLine.size(); ++i) same = law54.limitLine[i].Distance(r.limitLine[i]) < 1.0;
+      // Lane smallfix8 (docs/444 見た目の小さな直し): its own dashes and legend row (it read as a hidden line or a roof's).
+      // When it is 法54条's line, that line's legend row names both.
       if (!same) {
         Item line;
         line.kind = Item::Kind::Polyline;
         line.pen = Pen::Hidden;
         line.closed = true;
+        line.dash = 3;
+        line.legend = kDistrictWallLimitLegend;
         for (const gp_Pnt& p : r.limitLine) line.points.push_back(uv(p));
         view.items.push_back(std::move(line));
+      } else {
+        for (Item& i : view.items)
+          if (i.legend == kWallSetbackLegend) i.legend = std::string(kWallSetbackLegend) + "・" + kDistrictWallLimitLegend;
       }
       // The words by the longest side, a quarter along (法54条's are three quarters along).
       std::size_t longest = 0;
@@ -223,7 +230,7 @@ void addDistrictSitePlanMarks(const doc::Document& document, const ViewSpec& spe
       // Short: the sheet's notes column decides its scale (a long note took 例題H's site plan from 1:200 to 1:300).
       // One short line: the sheet's notes column decides its scale (more lines took 例題H's site plan off A3 at 1:200).
       (void)faces;
-      std::string note = std::string(same ? "破線：外壁後退ライン・地区計画の壁面の位置の限度の線" : "破線（地区計画）：壁面の位置の限度の線") + "（" + sides +
+      std::string note = std::string(same ? "二点鎖線：外壁後退ライン・地区計画の壁面の位置の限度の線" : "長い破線（地区計画）：壁面の位置の限度の線") + "（" + sides +
                          "、細則 別表第1 (65)）。×：外壁又は柱の面の位置";
       if (law54.applies && !same) {
         const double law = law54.limitMm;
@@ -267,20 +274,25 @@ void addDistrictSitePlanMarks(const doc::Document& document, const ViewSpec& spe
   }
 }
 
-void addDistrictElevationMarks(const doc::Document& document, const ViewSpec& spec, View& view) {
+void addDistrictElevationMarks(const doc::Document& document, const ViewSpec& spec, View& view, const std::vector<bool>& named) {
   if (spec.kind != ViewKind::Elevation) return;
   const auto fenceRule = doc::districtFenceRule(document);
   if (!fenceRule) return;
   const auto fences = doc::siteFencesOf(document);
+  // Lane smallfix8 (docs/444 見た目の小さな直し): only the fences this elevation names (those standing before the building:
+  // the south elevation named the north fence behind the building), and by their short name: their whole words are at
+  // the fence already (the east elevation had the north fence's words twice).
   std::string listed;
-  for (const doc::SiteFence& f : fences.fences) {
-    if (f.status == "remove") continue;
+  for (std::size_t k = 0; k < fences.fences.size(); ++k) {
+    const doc::SiteFence& f = fences.fences[k];
+    if (f.status == "remove" || k >= named.size() || !named[k]) continue;
     if (fenceRule->roadOnly && !doc::districtFenceFacesRoad(document, f)) continue;
-    listed += std::string(listed.empty() ? "" : "、") + doc::fenceLabel(f);
+    const std::string name = f.name.empty() ? "図の" + doc::fenceStructureName(f.structure) : f.name;
+    if (listed.find(name) == std::string::npos) listed += std::string(listed.empty() ? "" : "、") + name;
   }
   if (listed.empty()) return;
   view.calculationNotes.push_back(std::string("垣又はさくの構造（地区計画、細則 別表第1 (68)）：") + (fenceRule->roadOnly ? "道路に面する物は" : "") +
-                                  "開放性のある物。" + listed);
+                                  "開放性のある物。掛かる塀：" + listed);
 }
 
 void addDistrictSectionNotes(const ViewSpec& spec, View& view) {

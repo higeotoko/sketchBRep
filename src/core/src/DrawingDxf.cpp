@@ -121,7 +121,7 @@ Status writeDxf(const Sheet& sheet, const std::string& path) {
   // Line types: dashes on paper, at the drawing's scale.
   o.code(0, "TABLE");
   o.code(2, "LTYPE");
-  o.code(70, 5);
+  o.code(70, 6);
   struct LT {
     const char* name;
     const char* text;
@@ -131,7 +131,8 @@ Status writeDxf(const Sheet& sheet, const std::string& path) {
                       {"HIDDEN", "Hidden __ __ __", penDashes(Pen::Hidden)},
                       {"DASHDOT", "Dash dot __ . __ .", penDashes(Pen::Grid)},
                       {"DIVIDE", "Dash dot dot __ . . __ . .", penDashes(Pen::FireCompartment)},
-                      {"DOT", "Dot . . . .", {0.4, 0.8}}};  // lane hlast
+                      {"DOT", "Dot . . . .", {0.4, 0.8}},  // lane hlast
+                      {"DASHED", "Dashed ____ ____", {4.0, 1.2}}};  // lane smallfix8
   for (const LT& t : types) {
     o.code(0, "LTYPE");
     o.code(2, t.name);
@@ -182,7 +183,7 @@ Status writeDxf(const Sheet& sheet, const std::string& path) {
         o.code(0, "LINE");
         o.code(8, layer);
         if (i.rgb >= 0) o.code(62, nearestAci(i.rgb));  // A6-2: the project's pen
-        if (i.dash != 0) o.code(6, i.dash == 1 ? "DIVIDE" : "DOT");  // lane hlast: the line's own dashes
+        if (i.dash != 0) o.code(6, i.dash == 1 ? "DIVIDE" : i.dash == 3 ? "DASHED" : "DOT");  // lane hlast: the line's own dashes
         o.point(10, i.points[0]);
         o.point(11, i.points[1]);
         break;
@@ -205,7 +206,7 @@ Status writeDxf(const Sheet& sheet, const std::string& path) {
         o.code(0, "POLYLINE");
         o.code(8, layer);
         if (i.rgb >= 0) o.code(62, nearestAci(i.rgb));  // A6-2: the project's pen
-        if (i.dash != 0) o.code(6, i.dash == 1 ? "DIVIDE" : "DOT");  // lane hlast: the line's own dashes
+        if (i.dash != 0) o.code(6, i.dash == 1 ? "DIVIDE" : i.dash == 3 ? "DASHED" : "DOT");  // lane hlast: the line's own dashes
         o.code(66, 1);
         o.point(10, gp_Pnt2d(0, 0));
         o.code(70, i.closed ? 1 : 0);

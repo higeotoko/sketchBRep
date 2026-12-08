@@ -55,6 +55,8 @@ struct OpeningRow {
   // smallfix5: why it gives no daylight (法 28 条 1 項: 採光のための窓その他の開口部), from its product: a door whose
   // product has no glass (LIXIL 「採光なし」). Empty: a candidate as before (a door without a product stays one).
   std::string noDaylight;
+  // Lane smallfix8 (docs/444): decided to have no fitting (建具なし, Modeler::setOpeningNoFitting): not "要確認" at 段階3.
+  bool noFitting = false;
 };
 
 // One line of the door and window schedule: a mark and how many there are.

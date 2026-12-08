@@ -116,6 +116,9 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
                                 bool focusSheets) {
   QDialog dialog(parent);
   std::optional<std::pair<std::string, std::string>> openAfter;  // A5-3: a row's screen, opened after the dialog
+  // Lane smallfix8 (smallfix7 §6 の 4): the tab the review was on when it closed to open another screen; coming back
+  // (focusSheets), that tab is shown again (before, always the forms' tab, even from 「添付を要しない図書」's button).
+  static QString returnTab;
   // docs/391: the site's region's forms and pages (region data); none: the rows are 未確認.
   const doc::Region* region = doc::regionOf(document);
   const QString regionName = region ? QString::fromStdString(region->name) : QString();
@@ -528,8 +531,13 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   refresh();
   refreshSheets();
-  if (focusSheets) tabs->setCurrentIndex(sheetsTab);
+  if (focusSheets) {
+    tabs->setCurrentIndex(sheetsTab);
+    for (int i = 0; i < tabs->count(); ++i)
+      if (!returnTab.isEmpty() && tabs->tabText(i) == returnTab) tabs->setCurrentIndex(i);
+  }
   dialog.exec();
+  returnTab = openAfter ? tabs->tabText(tabs->currentIndex()) : QString();
   if (openAfter && open) open(openAfter->first, openAfter->second);
 }
 

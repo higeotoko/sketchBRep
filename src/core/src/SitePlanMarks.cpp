@@ -534,7 +534,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       limit.closed = true;
       // Lane hlast (例題H の 3 回目の比べ 申9): 二点鎖線 with its own legend row: as a dashed line it read as the roof's.
       limit.dash = 1;
-      limit.legend = "外壁後退ライン（法54条）";
+      limit.legend = kWallSetbackLegend;
       for (const gp_Pnt& p : setback.limitLine) limit.points.push_back(uv(p));
       view.items.push_back(std::move(limit));
       // The words by the longest side, a quarter along.
@@ -558,9 +558,9 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
   return wallDistances;
 }
 
-void addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, double groundZ, double left, double right,
-                           View& view, double& u0, double& u1) {
-  if (spec.kind != ViewKind::Elevation) return;
+std::vector<bool> addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, double groundZ, double left, double right,
+                                        View& view, double& u0, double& u1) {
+  if (spec.kind != ViewKind::Elevation) return {};
   const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
   const Uv uv(spec.frame);
   const gp_Dir towards = spec.frame.Direction();  // to the viewer
@@ -585,7 +585,8 @@ void addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, 
   // The fences (塀) as given (set_site_fences): the block part and the fence above it, from the ground line; one behind the
   // building only where it is past the building's ends. A fence to be removed (撤去) is not drawn.
   const auto fences = doc::siteFencesOf(document);
-  if (fences.fences.empty()) return;
+  std::vector<bool> named(fences.fences.size(), false);
+  if (fences.fences.empty()) return named;
   double front = -1e300;  // the building's nearest depth to the viewer
   for (const doc::Object& o : document.objects()) {
     if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
@@ -599,7 +600,8 @@ void addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, 
       for (double y : {y0, y1}) front = std::max(front, uv.depth(gp_Pnt(x, y, z0)));
   }
   int drawn = 0;
-  for (const doc::SiteFence& f : fences.fences) {
+  for (std::size_t index = 0; index < fences.fences.size(); ++index) {
+    const doc::SiteFence& f = fences.fences[index];
     if (f.status == "remove" || f.points.size() < 2) continue;
     const bool block = f.structure != "fence";
     const double blockTop = block ? f.wallHeightMm : 0.0;
@@ -649,10 +651,12 @@ void addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, 
     if (labelWidth >= 0) {
       std::string text = doc::fenceLabel(f);
       view.bracingMarks.push_back({gp_Pnt2d(labelU, vAt(groundZ + fenceTop) + 1.5 * sp), text, 2.5});
+      named[index] = true;
     }
     if (seen) ++drawn;
   }
   if (drawn > 0) view.calculationNotes.push_back("塀：入力した塀（set_site_fences）の高さで、地盤線から描いた（撤去する塀は描かない）");
+  return named;
 }
 
 // Lane layout (例題H の 2 回目の比べ D「線の種類」、熊本の作成例 0-4): the building on the site plan as a site plan draws it: the
