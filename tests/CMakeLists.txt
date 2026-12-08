@@ -52,6 +52,7 @@ add_executable(sbr_core_tests
   test_sitedraw.cpp  # docs/lanes/sitedraw.md
   test_rebarloft.cpp  # docs/lanes/rebarloft.md
   test_hfinish.cpp  # lane hfinish
+  test_colsize.cpp  # lane colsize
   test_hdraw.cpp  # lane hdraw (例題H の最後の比べ)
   test_sectab.cpp  # lane sectab (例題H の 2 回目の比べ)
   test_layout.cpp  # lane layout (余白に並べる字、docs/406 その 14)

@@ -1634,17 +1634,34 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
   // known: said here too, with what to give.
   {
     const auto columns = columnRows(document);
+    const ColumnSizeRoute route = columnSizeRouteOf(document);  // lane colsize
+    const bool second = route.route == "actual_load";
     int unknown = 0, outside = 0;
     for (const ColumnRow& c : columns) {
       if (!c.requiredMm) ++unknown;
       else if (std::min(c.widthMm, c.depthMm) + 1e-9 < *c.requiredMm) ++outside;
     }
+    // Lane colsize: the way chosen, with Ae and Fc and where they are from.
+    std::string way = "平成12年建設省告示第1349号 第一" + std::string(second ? "第2項（荷重の実況に応じた計算。国住指第147号の座屈の式）" : "");
+    if (second) {
+      char ae[48] = "未入力", fc[48] = "未入力";
+      if (route.aeM2) std::snprintf(ae, sizeof ae, "%g m²", *route.aeM2);
+      if (route.fcNmm2) std::snprintf(fc, sizeof fc, "%.1f N/mm²", *route.fcNmm2);
+      way += "。Ae " + std::string(ae) + (route.aeM2 && !route.aeSource.empty() ? "（" + route.aeSource + "）" : std::string()) + "・Fc " + fc +
+             (!route.fcNmm2 ? std::string() : route.aeM2 && route.fcSource == route.aeSource ? std::string("（出典は Ae と同じ）") : "（" + route.fcSource + "）") +
+             "。荷重の実況に当たるかの判断は入力した人の物";
+    }
+    const bool missingInputs = second && (!route.aeM2 || !route.fcNmm2);
     if (!columns.empty())
       out.push_back({"柱の小径（令第43条第1項）", unknown > 0 ? "未入力" : outside > 0 ? "規定外" : "参考値内",
-                     unknown > 0 ? "Wd（その階が負担する固定荷重と積載荷重の和、N/m²）の無い階の柱 " + std::to_string(unknown) +
-                                       " 行は、必要な小径を求めていません。\nすること：壁量の計算の入力の階の「柱の小径の Wd」（出典つき）か、"
-                                       "重さと床面積を入れます（AI は set_wall_calculation の floors の wd_n_m2・wd_source）。"
-                                 : "構造詳細図（柱の小径・有効細長比）の表のとおり（平成12年建設省告示第1349号 第一）。",
+                     unknown > 0 ? (missingInputs ? way + "。\n必要な小径を求めていない柱 " + std::to_string(unknown) +
+                                                        " 行。\nすること：壁量の計算の窓の「柱の小径」で、荷重負担面積 Ae と圧縮基準強度 Fc"
+                                                        "（告示1452号の行か、値と出典）を入れます（AI は set_wall_calculation の column_size）。"
+                                                  : (second ? way + "。\n" : std::string()) +
+                                                        "Wd（その階が負担する固定荷重と積載荷重の和、N/m²）の無い階の柱 " + std::to_string(unknown) +
+                                                        " 行は、必要な小径を求めていません。\nすること：壁量の計算の入力の階の「柱の小径の Wd」（出典つき）か、"
+                                                        "重さと床面積を入れます（AI は set_wall_calculation の floors の wd_n_m2・wd_source）。")
+                                 : "構造詳細図（柱の小径・有効細長比）の表のとおり（" + way + "）。",
                      {}, unknown > 0 || outside > 0});
   }
   std::string open;
@@ -8361,7 +8378,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     if (const auto law = specificationLawTable(document); !law.rows.empty()) planned.push_back({law.title, std::nullopt, law, {}});
   }
   if (const auto columns = columnRows(document); !columns.empty()) {
-    const auto table = columnTable(columns);
+    const auto table = columnTable(columns, columnSizeRouteOf(document));  // lane colsize
     planned.push_back({table.title, std::nullopt, table, {}});
   }
   detail::AreaGeometry areaGeometry;

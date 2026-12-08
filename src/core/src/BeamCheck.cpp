@@ -116,7 +116,7 @@ const std::vector<TimberStrengthRow>& timberStrengthRows() {
   // (https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006531.pdf: amended up to 平成27年8月4日国土交通省告示第910号),
   // read on 2026-12-04. The amendment of 令和8年国土交通省告示第336号 (in force 2026-05-29) changes 第三号・第四号
   // (枠組壁工法) only, as 国住指第4367号 (令和8年3月3日) tells: the rows here (第一号・第二号・第五号) are not among them.
-  // Fb and Fs only (what the beam check uses). 第二号's Fs: "樹種に応じ、前号の表の基準強度による".
+  // Fb and Fs (what the beam check uses), and Fc (lane colsize: the 柱の小径 by 告示1349号 第一第2項). 第二号's Fs: "樹種に応じ、前号の表の基準強度による".
   static const std::vector<TimberStrengthRow> rows = [] {
     std::vector<TimberStrengthRow> out;
     struct Species {
@@ -125,36 +125,40 @@ const std::vector<TimberStrengthRow>& timberStrengthRows() {
       double fs;
       double visual[6];  // 甲種構造材 一級・二級・三級, 乙種構造材 一級・二級・三級: Fb
       int group;         // 第二号's 樹種 group: 0, 1, 2
+      double visualFc[6];  // lane colsize: the same rows' Fc (read on the same copy, 2026-12-08)
     };
     const Species species[] = {
-        {"akamatsu", "あかまつ", 2.4, {33.6, 20.4, 14.4, 26.4, 16.8, 11.4}, 0},
-        {"beimatsu", "べいまつ", 2.4, {34.2, 22.8, 17.4, 27.0, 18.0, 13.8}, 0},
-        {"karamatsu", "からまつ", 2.1, {29.4, 25.8, 23.4, 23.4, 20.4, 17.4}, 1},
-        {"dahurica_karamatsu", "ダフリカからまつ", 2.1, {36.0, 31.2, 27.6, 28.8, 25.2, 22.2}, 0},
-        {"hiba", "ひば", 2.1, {34.8, 34.8, 29.4, 28.2, 27.6, 20.4}, 1},
-        {"hinoki", "ひのき", 2.1, {38.4, 34.2, 28.8, 30.6, 27.0, 23.4}, 1},
-        {"beitsuga", "べいつが", 2.1, {26.4, 26.4, 21.6, 21.0, 21.0, 17.4}, 0},
-        {"ezomatsu_todomatsu", "えぞまつ及びとどまつ", 1.8, {34.2, 28.2, 17.4, 27.0, 22.8, 9.0}, 0},
-        {"sugi", "すぎ", 1.8, {27.0, 25.8, 22.2, 21.6, 20.4, 18.0}, 2},
+        {"akamatsu", "あかまつ", 2.4, {33.6, 20.4, 14.4, 26.4, 16.8, 11.4}, 0, {27.0, 16.8, 11.4, 27.0, 16.8, 11.4}},
+        {"beimatsu", "べいまつ", 2.4, {34.2, 22.8, 17.4, 27.0, 18.0, 13.8}, 0, {27.0, 18.0, 13.8, 27.0, 18.0, 13.8}},
+        {"karamatsu", "からまつ", 2.1, {29.4, 25.8, 23.4, 23.4, 20.4, 17.4}, 1, {23.4, 20.4, 18.6, 23.4, 20.4, 18.6}},
+        {"dahurica_karamatsu", "ダフリカからまつ", 2.1, {36.0, 31.2, 27.6, 28.8, 25.2, 22.2}, 0, {28.8, 25.2, 22.2, 28.8, 25.2, 22.2}},
+        {"hiba", "ひば", 2.1, {34.8, 34.8, 29.4, 28.2, 27.6, 20.4}, 1, {28.2, 27.6, 23.4, 28.2, 27.6, 23.4}},
+        {"hinoki", "ひのき", 2.1, {38.4, 34.2, 28.8, 30.6, 27.0, 23.4}, 1, {30.6, 27.0, 23.4, 30.6, 27.0, 23.4}},
+        {"beitsuga", "べいつが", 2.1, {26.4, 26.4, 21.6, 21.0, 21.0, 17.4}, 0, {21.0, 21.0, 17.4, 21.0, 21.0, 17.4}},
+        {"ezomatsu_todomatsu", "えぞまつ及びとどまつ", 1.8, {34.2, 28.2, 17.4, 27.0, 22.8, 9.0}, 0, {27.0, 22.8, 13.8, 27.0, 22.8, 13.8}},
+        {"sugi", "すぎ", 1.8, {27.0, 25.8, 22.2, 21.6, 20.4, 18.0}, 2, {21.6, 20.4, 18.0, 21.6, 20.4, 18.0}},
     };
     const char* visualId[6] = {"ko1", "ko2", "ko3", "otsu1", "otsu2", "otsu3"};
     const char* visualName[6] = {"甲種構造材 一級", "甲種構造材 二級", "甲種構造材 三級", "乙種構造材 一級", "乙種構造材 二級", "乙種構造材 三級"};
     for (const auto& s : species)
       for (int i = 0; i < 6; ++i)
-        out.push_back({std::string("visual/") + s.id + "/" + visualId[i], "目視等級区分", s.name, visualName[i], s.visual[i], s.fs});
+        out.push_back({std::string("visual/") + s.id + "/" + visualId[i], "目視等級区分", s.name, visualName[i], s.visual[i], s.fs, s.visualFc[i]});
     // 第二号: E50 … E150 (the first group has no E50).
     const char* grade[6] = {"E50", "E70", "E90", "E110", "E130", "E150"};
     const double machine[3][6] = {{0, 12.0, 21.0, 30.6, 39.6, 48.6}, {13.8, 22.2, 30.6, 38.4, 46.8, 55.2}, {24.0, 29.4, 34.8, 40.8, 46.2, 51.6}};
+    // Lane colsize: 第二号's Fc.
+    const double machineFc[3][6] = {{0, 9.6, 16.8, 24.6, 31.8, 39.0}, {11.4, 18.0, 24.6, 31.2, 37.8, 44.4}, {19.2, 23.4, 28.2, 32.4, 37.2, 41.4}};
     for (const auto& s : species)
       for (int i = 0; i < 6; ++i)
         if (machine[s.group][i] > 0)
-          out.push_back({std::string("machine/") + s.id + "/" + grade[i], "機械等級区分", s.name, grade[i], machine[s.group][i], s.fs});
-    out.push_back({"ungraded/matsu", "無等級材", "あかまつ、くろまつ及びべいまつ", "", 28.2, 2.4});
-    out.push_back({"ungraded/hinoki", "無等級材", "からまつ、ひば、ひのき、べいひ及びべいひば", "", 26.7, 2.1});
-    out.push_back({"ungraded/tsuga", "無等級材", "つが及びべいつが", "", 25.2, 2.1});
-    out.push_back({"ungraded/sugi", "無等級材", "もみ、えぞまつ、とどまつ、べにまつ、すぎ、べいすぎ及びスプルース", "", 22.2, 1.8});
-    out.push_back({"ungraded/kashi", "無等級材", "かし", "", 38.4, 4.2});
-    out.push_back({"ungraded/kuri", "無等級材", "くり、なら、ぶな、けやき", "", 29.4, 3.0});
+          out.push_back({std::string("machine/") + s.id + "/" + grade[i], "機械等級区分", s.name, grade[i], machine[s.group][i], s.fs,
+                         machineFc[s.group][i]});
+    out.push_back({"ungraded/matsu", "無等級材", "あかまつ、くろまつ及びべいまつ", "", 28.2, 2.4, 22.2});
+    out.push_back({"ungraded/hinoki", "無等級材", "からまつ、ひば、ひのき、べいひ及びべいひば", "", 26.7, 2.1, 20.7});
+    out.push_back({"ungraded/tsuga", "無等級材", "つが及びべいつが", "", 25.2, 2.1, 19.2});
+    out.push_back({"ungraded/sugi", "無等級材", "もみ、えぞまつ、とどまつ、べにまつ、すぎ、べいすぎ及びスプルース", "", 22.2, 1.8, 17.7});
+    out.push_back({"ungraded/kashi", "無等級材", "かし", "", 38.4, 4.2, 27.0});
+    out.push_back({"ungraded/kuri", "無等級材", "くり、なら、ぶな、けやき", "", 29.4, 3.0, 21.0});
     return out;
   }();
   return rows;

@@ -1,6 +1,7 @@
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/Loads.h"
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
+#include "sbr/doc/BeamCheck.h"  // lane colsize: 告示1452号 rows for the 柱の小径 Fc
 
 #include <algorithm>
 #include <array>
@@ -494,7 +495,29 @@ std::string wallTables() {
 std::string normalizeWallInputs(const std::string& input) {
   json in = json::parse(input);
   keys(in, {"schema_version", "frame", "height_m", "co_designated", "wind_coefficient_cm_m2", "input_basis",
-            "floors", "walls", "table_snapshot", "semi_brittle_checked", "semi_brittle_basis", "ratio_rounding"});
+            "floors", "walls", "table_snapshot", "semi_brittle_checked", "semi_brittle_basis", "ratio_rounding", "column_size"});
+  // Lane colsize (docs/406 その 19): the 柱の小径's way, 告示1349号 第一第1項 (notice) or 第2項 (actual_load) with Ae and Fc.
+  if (in.contains("column_size")) {
+    auto& c = in.at("column_size");
+    require(c.is_object(), "column_size は柱の小径の道（オブジェクト）です");
+    keys(c, {"route", "ae_m2", "ae_source", "fc_row", "fc_n_mm2", "fc_source"});
+    require(!c.contains("route") || (c.at("route").is_string() && (c.at("route") == "notice" || c.at("route") == "actual_load")),
+            "柱の小径の道（route）は notice（告示1349号 第一第1項）か actual_load（第2項：荷重の実況に応じた計算）です");
+    if (number(c, "ae_m2"))
+      require(c.contains("ae_source") && c.at("ae_source").is_string() && !c.at("ae_source").get<std::string>().empty(),
+              "荷重負担面積 Ae（ae_m2）には、その出典（ae_source：伏図の負担範囲・表計算ツールの前提など）が必要です");
+    if (number(c, "fc_n_mm2")) {
+      require(c.contains("fc_source") && c.at("fc_source").is_string() && !c.at("fc_source").get<std::string>().empty(),
+              "圧縮基準強度 Fc（fc_n_mm2）を値で入れる時は、その出典（fc_source）が必要です");
+      require(!c.contains("fc_row") || (c.at("fc_row").is_string() && c.at("fc_row").get<std::string>().empty()),
+              "Fc は告示1452号の行（fc_row）か値（fc_n_mm2）のどちらかで入れます");
+    }
+    if (c.contains("fc_row") && !(c.at("fc_row").is_string() && c.at("fc_row").get<std::string>().empty()))
+      require(c.at("fc_row").is_string() && doc::timberStrengthRow(c.at("fc_row").get<std::string>()) != nullptr,
+              "fc_row は告示1452号の行の名前です（beam_timber の table の id。例：ungraded/sugi、visual/hinoki/ko1、machine/sugi/E70）");
+    for (const auto* k : {"ae_source", "fc_source"})
+      if (c.contains(k)) require(c.at(k).is_string(), std::string(k) + " は文字列です");
+  }
   // Lane sectab (例題H の 2 回目の比べ 申1): how the effective ratio is cut to the two decimals the tables write, before it is
   // multiplied (so 壁長 × 倍率 ＝ 存在壁量 on the tables). Neither 令第46条 (e-Gov) nor 告示447号's comparison table gives a rule;
   // the MLIT manual's examples cut it (切り捨て, the safe side, as 熊本の作成例 0-10): the default.

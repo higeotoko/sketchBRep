@@ -913,7 +913,8 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "fittings": "木製建具"
   }
  },
  {
@@ -944,7 +945,8 @@
    "floor": "畳",
    "wall": "珪藻土塗り",
    "ceiling": "杉板張り",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "fittings": "木製建具"
   }
  },
  {
@@ -975,7 +977,8 @@
    "floor": "クッションフロア",
    "wall": "ビニルクロス",
    "ceiling": "バスパネル",
-   "ceiling_height": 2200
+   "ceiling_height": 2200,
+   "fittings": "木製建具"
   }
  },
  {
@@ -1006,7 +1009,8 @@
    "floor": "クッションフロア",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2200
+   "ceiling_height": 2200,
+   "fittings": "木製建具"
   }
  },
  {
@@ -1037,7 +1041,8 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "fittings": "木製建具"
   }
  },
  {
@@ -1068,7 +1073,8 @@
    "floor": "タイル",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "fittings": "木製建具"
   }
  },
  {
@@ -1099,7 +1105,8 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "fittings": "木製建具"
   }
  },
  {
@@ -1130,7 +1137,8 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "fittings": "木製建具"
   }
  },
  {
@@ -1161,7 +1169,8 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "fittings": "木製建具"
   }
  },
  {
@@ -1192,7 +1201,8 @@
    "floor": "フローリング",
    "wall": "ビニルクロス",
    "ceiling": "ビニルクロス",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "fittings": "木製建具"
   }
  },
  {
@@ -3438,6 +3448,12 @@
      "name": "バスパネル",
      "class": "exempt",
      "mark": "対象外",
+     "source": "架空（通し確認用の例題F）"
+    },
+    {
+     "name": "木製建具",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
      "source": "架空（通し確認用の例題F）"
     }
    ]

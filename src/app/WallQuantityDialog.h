@@ -7,6 +7,7 @@ class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QComboBox;
+class QTabWidget;
 class QTableWidget;
 class QTextBrowser;
 class QTimer;
@@ -38,6 +39,14 @@ class WallQuantityDialog : public QDialog {
   QCheckBox* semiBrittle_ = nullptr;
   QComboBox* ratioRounding_ = nullptr;  // lane sectab: 有効壁倍率の端数（切り捨て／四捨五入）
   QLineEdit* semiBrittleBasis_ = nullptr;
+  // Lane colsize (docs/406 その 19): the 柱の小径's way (告示1349号 第一第1項 / 第2項) with Ae and Fc, and what it gives.
+  void showColumns();
+  QTabWidget* tabs_ = nullptr;
+  QWidget* columnPage_ = nullptr;
+  QComboBox *columnRoute_ = nullptr, *columnFcRow_ = nullptr;
+  QLineEdit *columnAe_ = nullptr, *columnAeSource_ = nullptr, *columnFc_ = nullptr, *columnFcSource_ = nullptr;
+  QLabel* columnFcFromMaterials_ = nullptr;
+  QTableWidget* columnResults_ = nullptr;
   QTableWidget *floors_, *walls_, *results_, *quarter_ = nullptr;
   QLabel* status_;
   QTextBrowser* notice_;

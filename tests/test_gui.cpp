@@ -14910,6 +14910,29 @@ void GuiPhase1::semiBearingWallOnTheWallQuantityScreen() {
     report = json::parse(dialog.reportJson());
     QCOMPARE(report["inputs"]["floors"][0]["wd_n_m2"].get<double>(), 1800.0);
     QCOMPARE(report["inputs"]["floors"][0]["wd_source"].get<std::string>(), std::string("荷重の計算書（テスト）"));
+    // Lane colsize (docs/406 その 19): the 柱の小径's second way (告示1349号 第一第2項) with Ae and a row of 告示1452号.
+    auto* route = dialog.findChild<QComboBox*>(QStringLiteral("columnSizeRoute"));
+    auto* ae = dialog.findChild<QLineEdit*>(QStringLiteral("columnSizeAe"));
+    auto* aeSource = dialog.findChild<QLineEdit*>(QStringLiteral("columnSizeAeSource"));
+    auto* fcRow = dialog.findChild<QComboBox*>(QStringLiteral("columnSizeFcRow"));
+    QVERIFY(route && ae && aeSource && fcRow && dialog.findChild<QTableWidget*>(QStringLiteral("columnSizeResults")));
+    QVERIFY(!ae->isEnabled());  // 第1項 (the default): no Ae
+    route->setCurrentIndex(route->findData(QStringLiteral("actual_load")));
+    QVERIFY(ae->isEnabled());
+    ae->setText(QStringLiteral("5"));
+    aeSource->setText(QStringLiteral("負担範囲（テスト）"));
+    fcRow->setCurrentIndex(fcRow->findData(QStringLiteral("ungraded/sugi")));
+    dialog.refreshNow();
+    report = json::parse(dialog.reportJson());
+    QCOMPARE(report["inputs"]["column_size"]["route"].get<std::string>(), std::string("actual_load"));
+    QCOMPARE(report["inputs"]["column_size"]["ae_m2"].get<double>(), 5.0);
+    QCOMPARE(report["inputs"]["column_size"]["fc_row"].get<std::string>(), std::string("ungraded/sugi"));
+    // Saved and read back.
+    { const auto saved = dialog.applyInputs(); QVERIFY2(static_cast<bool>(saved), saved.message().c_str()); }
+    QCOMPARE(route->currentData().toString(), QStringLiteral("actual_load"));
+    QCOMPARE(ae->text().toDouble(), 5.0);
+    QCOMPARE(fcRow->currentData().toString(), QStringLiteral("ungraded/sugi"));
+    QCOMPARE(sbr::doc::columnSizeRouteOf(m.document()).route, std::string("actual_load"));
   } catch (const std::exception& e) {
     QFAIL(e.what());
   }
