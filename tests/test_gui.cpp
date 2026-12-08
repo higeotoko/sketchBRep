@@ -2452,6 +2452,9 @@ void GuiPhase1::permitWordFormsTransferAndEmbedDrawings() {
   QVERIFY(agreementText.contains(QStringLiteral("☑新築")));
   QVERIFY(agreementText.contains(QStringLiteral("☑横浜市")));
   QVERIFY(agreementText.contains(QStringLiteral("□市街化調整区域")));
+  // Lane smallfix7: the form from 令和7年4月1日 (0025_20250327.docx): no 建築物省エネ法第19条 row on the second face.
+  QVERIFY(!agreementText.contains(QStringLiteral("エネルギー消費性能の向上等に関する法律第19条")));
+  QVERIFY(agreementText.contains(QStringLiteral("都市計画法第58条の２に基づく地区計画区域内における行為の届出")));
   QVERIFY2(unfilled.isEmpty(), qPrintable(unfilled.join(',')));
 
   auto* action = f.window.findChild<QAction*>(QStringLiteral("permitWordForms"));

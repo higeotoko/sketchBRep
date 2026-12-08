@@ -4,6 +4,7 @@
 // against what the model gives. What is found or missing only: the sheets' "確認した" boxes stay the
 // designer's, and nothing here is a legal judgement.
 
+#include "sbr/doc/AttachmentExemption.h"  // lane smallfix7
 #include "sbr/doc/Schedules.h"
 
 #include <optional>
@@ -61,6 +62,9 @@ struct IntakeReview {
   // the region has none: then there are no rows).
   std::string region;
   std::string source;
+  // Lane smallfix7: the documents a 新3号 building designed by a 建築士 need not attach (法第6条の4第1項第3号); the rows
+  // of those kinds carry it in their note when it applies (適用 / 候補).
+  AttachmentExemption exemption;
 };
 
 // `set`: the model's drawing set (drawingSet()); nullopt when it could not be made (`setError`).
@@ -78,6 +82,9 @@ std::optional<IntakeFee::Line> changeOfPlanFee(const Document& document, double 
 
 // The drawing list in the form of 様式1-2's 別紙 (図面番号, 図面名, 図書の種類, 設計者 from the outline, docs/363).
 draw::Table intakeDrawingList(const IntakeReview& review);
+
+// Lane smallfix7: the set's sheets that stand for a 図書の種類 (by name, as the rows match them): "A-07 基礎伏図".
+std::vector<std::string> sheetsStandingFor(const DrawingSet& set, const std::string& kind);
 
 // Whether the area table gives the application floor area (each storey read, no walls left unread).
 bool applicationFloorAreaKnown(const AreaTable& area);

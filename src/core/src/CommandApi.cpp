@@ -5010,7 +5010,13 @@ const std::vector<CommandDef>& commands() {
        "docs/394: fee.inspections: the interim inspection (when the outline names a 特定工程), the completion inspection "
        "(after it or without it) and the energy review's addition for a detached house, each {item, bracket, fee_yen, "
        "applies, basis}, from the site's region's ordinance; 'change_area_m2' / 'change_added_m2' (a change of plan: the "
-       "changed part and the floor area it adds) give fee.change.",
+       "changed part and the floor area it adds) give fee.change. Lane smallfix7: 'attachment_exemption': the documents a "
+       "新3号 building (法第6条第1項第3号) designed by a 建築士 need not attach (法第6条の4第1項第3号, 令第10条第3号・第4号, "
+       "施行規則 第1条の3 第5項第2号 表二), {state 適用 / 候補 (class from the model only) / 要確認 / 適用しない, summary, "
+       "building_class (input), building_class_from_model with model_basis (storeys, floor area), architect_designed (input), "
+       "rule, reasons, plans_need_not_show, documents [{kind, state 添付不要 / 一部添付不要 / 添付が要る, basis, sheets}], "
+       "citation}; set the class and the 建築士 with set_project_outline building_class (1/2/3) and architect_designed "
+       "(yes/no): never guess them. The rows of those kinds carry it in their note.",
        SCHEMA({"type": "object", "properties": {"whole_floor_for_fee": {"type": "boolean"}, "scale": {"type": "number"},
                "change_area_m2": {"type": "number"}, "change_added_m2": {"type": "number"}}}),
        [](doc::Modeler& m, const json& a) {
@@ -5048,6 +5054,17 @@ const std::vector<CommandDef>& commands() {
                      {"forms_url", doc::regionOf(m.document()) ? doc::regionOf(m.document())->intakeFormsSource.url : std::string()},
                      {"region", review.region}};
          if (!review.drawingError.empty()) out["drawing_error"] = review.drawingError;
+         // Lane smallfix7: 新3号・建築士の設計 → the documents not to attach.
+         const auto& e = review.exemption;
+         json documents = json::array();
+         for (const auto& d : e.documents)
+           documents.push_back({{"kind", d.kind}, {"state", d.state}, {"basis", d.basis}, {"sheets", d.sheets}});
+         out["attachment_exemption"] = {
+             {"state", e.state}, {"summary", e.summary}, {"building_class", e.buildingClass.input},
+             {"building_class_from_model", e.buildingClass.model}, {"model_basis", e.buildingClass.modelBasis},
+             {"effective_class", e.effectiveClass}, {"architect_designed", e.architect}, {"rule", e.rule},
+             {"reasons", e.reasons}, {"plans_need_not_show", e.notShown}, {"documents", std::move(documents)},
+             {"citation", e.citation}};
          return out;
        }},
       {"intake_sheets",
@@ -5865,7 +5882,8 @@ const std::vector<CommandDef>& commands() {
        "指定なし（法 22 条区域）), other_zones (その他の区域、地域、地区又は街区), main_use (主要用途), use_code (主要用途の区分), "
        "work_kind (new / extension / rebuild / relocation / use_change / major_repair / major_remodel), structure (構造), "
        "permissions (許可・認定等), start_date, finish_date, specific_process (特定工程), other_matters (その他必要な事項), "
-       "source (確認資料); docs/lanes/sheetnotes.md: power_frequency (電源周波数 50 / 60), ext_foundation, ext_soffit (軒天), "
+       "source (確認資料); lane smallfix7: building_class (法第6条第1項の号 1 / 2 / 3), architect_designed (建築士の設計 yes / "
+       "no; permit_intake_review's attachment_exemption); docs/lanes/sheetnotes.md: power_frequency (電源周波数 50 / 60), ext_foundation, ext_soffit (軒天), "
        "ext_fascia (破風・鼻隠し), ext_gutter (雨樋), ext_shutter (雨戸), ext_porch, ext_balcony (外部仕上表の言葉). Which of "
        "submitted / not_required applies is the person's call: never work it out. \"\" takes one away; "
        "keys not given stay. Only what the person said: never guess a client or an address. One undo step. "

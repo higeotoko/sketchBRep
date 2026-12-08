@@ -72,6 +72,43 @@ QList<Requirement> requirements() {
   };
 }
 
+// Lane smallfix7: the 新3号 documents not to attach (doc::attachmentExemption) on their own tab.
+void fillExemption(QLabel* summary, QTableWidget* table, const doc::AttachmentExemption& e) {
+  QStringList lines;
+  lines << QObject::tr("【%1】%2").arg(QString::fromStdString(e.state), QString::fromStdString(e.summary));
+  lines << QObject::tr("建物の区分：%1　モデル：%2")
+               .arg(e.buildingClass.input.empty() ? QObject::tr("未入力")
+                                                  : QString::fromStdString(doc::projectOutlineText("building_class", e.buildingClass.input)),
+                    QString::fromStdString(e.buildingClass.modelBasis));
+  lines << QObject::tr("建築士の設計：%1%2")
+               .arg(e.architect.empty() ? QObject::tr("未入力")
+                                        : QString::fromStdString(doc::projectOutlineText("architect_designed", e.architect)),
+                    e.rule.empty() ? QString() : QObject::tr("　適用する号：%1").arg(QString::fromStdString(e.rule)));
+  for (const auto& r : e.reasons) lines << QObject::tr("・%1").arg(QString::fromStdString(r));
+  if (!e.notShown.empty()) {
+    QStringList items;
+    for (const auto& s : e.notShown) items << QString::fromStdString(s);
+    lines << QObject::tr("各階平面図に明示を要しない事項：%1").arg(items.join(QObject::tr("・")));
+  }
+  summary->setText(lines.join(QLatin1Char('\n')));
+  summary->setToolTip(QString::fromStdString(e.citation));
+  table->setRowCount(static_cast<int>(e.documents.size()));
+  for (int i = 0; i < static_cast<int>(e.documents.size()); ++i) {
+    const auto& d = e.documents[static_cast<std::size_t>(i)];
+    QStringList sheets;
+    for (const auto& s : d.sheets) sheets << QString::fromStdString(s);
+    const QString values[] = {QString::fromStdString(d.kind), QString::fromStdString(d.state), sheets.join(QObject::tr("・")),
+                              QString::fromStdString(d.basis)};
+    const QColor back = d.state == "添付不要" ? QColor(210, 240, 210) : d.state == "一部添付不要" ? QColor(235, 245, 210) : QColor();
+    for (int c = 0; c < 4; ++c) {
+      auto* cell = new QTableWidgetItem(values[c]);
+      cell->setToolTip(values[c]);
+      if (back.isValid()) cell->setBackground(back);
+      table->setItem(i, c, cell);
+    }
+  }
+}
+
 }  // namespace
 
 void showPermitSubmissionReview(const doc::Document& document, const doc::DrawingSetSpec& spec, QWidget* parent,
@@ -181,6 +218,41 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
   tabs->setObjectName(QStringLiteral("permitSubmissionTabs"));
   tabs->addTab(table, tr("提出図書"));
   tabs->addTab(intake, tr("受付チェックシートの図書の種類"));
+  // Lane smallfix7: 新3号・建築士の設計 → the documents not to attach (法第6条の4第1項第3号, 規則第1条の3第5項).
+  auto* exemptPage = new QWidget;
+  auto* exemptLayout = new QVBoxLayout(exemptPage);
+  auto* exemptSummary = new QLabel;
+  exemptSummary->setObjectName(QStringLiteral("permitExemptionSummary"));
+  exemptSummary->setWordWrap(true);
+  exemptSummary->setTextFormat(Qt::PlainText);
+  exemptLayout->addWidget(exemptSummary);
+  auto* exemptTable = new QTableWidget(0, 4);
+  exemptTable->setObjectName(QStringLiteral("permitExemptionTable"));
+  exemptTable->setHorizontalHeaderLabels({tr("図書の種類"), tr("扱い"), tr("図面一式"), tr("根拠")});
+  exemptTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  exemptTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+  exemptTable->verticalHeader()->hide();
+  exemptTable->horizontalHeader()->setStretchLastSection(true);
+  exemptTable->setColumnWidth(0, 260);
+  exemptTable->setColumnWidth(1, 100);
+  exemptTable->setColumnWidth(2, 200);
+  exemptLayout->addWidget(exemptTable, 1);
+  auto* exemptRow = new QHBoxLayout;
+  exemptRow->addStretch(1);
+  auto* exemptClass = new QPushButton(tr("建物の区分・建築士の設計を入れる…"));
+  exemptClass->setObjectName(QStringLiteral("permitExemptionInput"));
+  exemptClass->setToolTip(tr("計画概要の「建物の区分（法第6条第1項）」「建築士の設計」を開きます"));
+  exemptRow->addWidget(exemptClass);
+  exemptLayout->addLayout(exemptRow);
+  tabs->addTab(exemptPage, tr("添付を要しない図書（新3号）"));  // before the forms' tab (kept last)
+  fillExemption(exemptSummary, exemptTable, doc::attachmentExemption(document));
+  QObject::connect(exemptClass, &QPushButton::clicked, &dialog, [&] {
+    if (!open) return;
+    openAfter = std::make_pair(std::string("outline"),
+                               doc::projectOutline(document).count("building_class") ? std::string("architect_designed")
+                                                                                     : std::string("building_class"));
+    dialog.accept();
+  });
   // A5-3 (docs/lanes/intake.md): the forms' fields filled in from the case, compared with the application form and
   // the drawings; a row opens the screen where its value is put right.
   auto* sheetsPage = new QWidget;
@@ -403,6 +475,7 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
     lastSet = set ? std::optional<doc::DrawingSet>(*set) : std::nullopt;  // A5-3
     lastSetError = set ? std::string() : set.error();
     const auto review = doc::intakeReview(document, set ? &*set : nullptr, set ? std::string() : set.error(), false);
+    fillExemption(exemptSummary, exemptTable, review.exemption);  // lane smallfix7: with the set's sheets
     listCsvText = review.drawingList.empty() ? std::string() : doc::tableCsv(doc::intakeDrawingList(review));
     listCsv->setEnabled(!listCsvText.empty());
     intake->setRowCount(static_cast<int>(review.rows.size()));

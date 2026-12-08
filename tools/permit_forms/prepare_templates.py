@@ -14,8 +14,11 @@ import zipfile
 
 SECOND = "3f19f0666d8234d41f4cf7740c207d8a567316a019000340298ff95b8a40c7c5"
 THIRD = "6cd92ac9e8236af3e3ac13c8d89ef88cc6e1691232724df56e8a2d5a5f6f1b00"
-# 横浜市 建築協定等手続状況届出書 第１号様式 (0766_20240329.docx, taken 2026-11-26)
-AGREEMENT = "42fd2f928d26ab87e86ec7bf1bcf17e1446e56d1500e5b7e9cf8ac33fc4e816f"
+# 横浜市 建築協定等手続状況届出書 第１号様式, 令和7年4月1日から (0025_20250327.docx, taken 2026-12-08 from
+# https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/jorei/422todokede.files/0025_20250327.docx ;
+# page 422todokede.html, 最終更新日 2025年4月1日). The first face is the same as 0766_20240329.docx (2024); the second
+# face drops the 建築物省エネ法第19条 row (docs/lanes/smallfix7.md).
+AGREEMENT = "c559e894f708f9b26f35d307565848b54845307637376f2759df4babf4d13c26"
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 
@@ -426,7 +429,7 @@ def main():
     parser.add_argument("second", type=Path, nargs="?")
     parser.add_argument("third", type=Path, nargs="?")
     parser.add_argument("output", type=Path, nargs="?")
-    parser.add_argument("--agreement", type=Path, help="0766_20240329.docx (建築協定等手続状況届出書)")
+    parser.add_argument("--agreement", type=Path, help="0025_20250327.docx (建築協定等手続状況届出書、令和7年4月1日からの様式)")
     parser.add_argument("--add-side2", type=Path, help="an agreement.sbrform made before the second face's marks (lane district2)")
     args = parser.parse_args()
     if args.add_side2:
