@@ -92,6 +92,7 @@ struct RoomRow {
   gp_Pnt at;
   std::string use, floor, wall, ceiling;  // docs/115: as given on the room
   std::string floorBase, wallBase, ceilingBase, skirting, cornice;  // lane sheetnotes: 下地・巾木・廻り縁 as given
+  std::string fittings;  // lane hlast: the fittings' material on the room's side (RoomFinish::fittings)
   double ceilingHeight = 0.0;              // 0: not given
   bool noCeiling = false;                  // docs/lanes/smallrules.md: no ceiling (the roof's underside is it)
   std::optional<double> floorOffset;       // docs/321: from the storey's FL (mm), empty: not given
@@ -859,6 +860,17 @@ bool isAppDefaultName(const std::string& name);
 std::string permitArea(double mm2, bool unit = true);
 // The 延べ面積 as the permit's papers write it: the storeys' legal floor areas each cut as permitArea, added (m²).
 double permitTotalFloorArea(const struct AreaTable& areas);
+// Lane hlast (docs/406 その 15 の 2, 例題H の 3 回目の比べ 見12): the same, by the project's choice of how the figures are cut
+// (doc::DrawingChoices::areaRounding: 切り捨て, the default, or 四捨五入), for every paper that writes an area (計画概要・面積の
+// 表・求積図・室の表・外壁の構成・小屋裏物置・壁量の表の注・段階の字). The value in m² as written, and the rule's words.
+double permitAreaValue(const Document& document, double mm2);
+std::string permitArea(const Document& document, double mm2, bool unit = true);
+double permitTotalFloorArea(const Document& document, const struct AreaTable& areas);
+std::string permitAreaRule(const Document& document);
+// Lane hlast (例題H の 3 回目の比べ 見2): a stage row's words as the paper says them: the app's own names (Wall 8 → 壁 8),
+// the input keys a person reads (lean_to_cm_m2 → 下屋の必要壁量), and with one frame its name before the storeys. permitChecks
+// gives its rows so; the keys stay where the row names the AI's own way.
+std::string readerWords(const Document& document, std::string text);  // 「小数第3位以下を切り捨て」 or 「小数第3位を四捨五入」
 bool isGroundLevelName(const std::string& name);
 bool levelIsStorey(const std::vector<FloorLevel>& levels, const FloorLevel& level);
 

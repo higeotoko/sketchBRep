@@ -153,6 +153,12 @@ std::vector<double> penDashes(Pen pen) {
   }
 }
 
+std::vector<double> itemDashes(const Item& item) {  // lane hlast
+  if (item.dash == 1) return {6.0, 1.0, 0.45, 1.0, 0.45, 1.0};  // 二点鎖線
+  if (item.dash == 2) return {0.4, 0.8};                         // 点線
+  return penDashes(item.pen);
+}
+
 namespace {
 // Lane hdraw: the model height of the site plan's ±0 (the site ground's datum, when its height in the model is given), else 0.
 // Lane layout (docs/406 その 14 の 2): or the GL round the building, when the person chose it ("level_datum":
@@ -1570,6 +1576,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         contact.kind = Item::Kind::Polyline;
         contact.pen = Pen::Hidden;
         contact.closed = true;
+        contact.dash = 2;  // lane hlast (例題H の 3 回目の比べ 申9): 点線, its own legend row (not read as a roof's or the setback's)
+        contact.legend = "建物の接地外周（P：測点）";
         Table evidence{"接地外周の高さ（参考）", {"辺", "長さ (m)", "始点高 (m)", "終点高 (m)", "長さ×平均高 (m²)"}, {}, {}};
         const auto decimal = [](double value) {
           char buf[96];
@@ -1596,7 +1604,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
                                    decimal(length * (a / 2 + b / 2))});
         }
         view.items.push_back(std::move(contact));
-        view.calculationNotes.push_back("破線・P番号：建物の接地外周と測点（" + ground.datum + "からの高さ m）");
+        view.calculationNotes.push_back("点線・P番号：建物の接地外周と測点（" + ground.datum + "からの高さ m）");
         // docs/366 (A4-2): the 地盤面 itself, when the 地盤面算出表 has it.
         if (const auto study = doc::groundLevelStudy(document); study.state == "算出")
           view.calculationNotes.push_back("地盤面 " + ground.datum + (study.levelMm >= 0 ? "+" : "") + metres(study.levelMm) +
@@ -3434,10 +3442,34 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
               }
               return !best || shown(*best);
             };
-            if (o0 - r0 > 1.0 && endSeen(true))
-              view.dimensions.push_back({gp_Pnt2d(r0, v), gp_Pnt2d(o0, v), gp_Vec2d(0, 5.0 * sp), grouped(o0 - r0)});
-            if (r1 - o1 > 1.0 && endSeen(false))
-              view.dimensions.push_back({gp_Pnt2d(o1, v), gp_Pnt2d(r1, v), gp_Vec2d(0, 5.0 * sp), grouped(r1 - o1)});
+            // Lane hlast (例題H の 3 回目の比べ 申3): at the eave's height at that end (the top of the roof's edge there), not at
+            // the roof's highest point: a lean-to's overhang seen past the building's end was written at the storey
+            // above's wall height, in the air. Above it by 5 mm and by what the slope rises over the overhang, so the line
+            // stays over the roof's top between the wall's line and the eave.
+            const auto eaveV = [&](bool low) {
+              const double end = low ? r0 : r1;
+              double zLow = 1e300;
+              std::vector<double> zs;
+              for (TopExp_Explorer ex(document.worldShape(o), TopAbs_VERTEX); ex.More(); ex.Next()) {
+                const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(ex.Current()));
+                if (std::abs(proj.uv(p).X() - end) > 1.0) continue;
+                zs.push_back(p.Z());
+                zLow = std::min(zLow, p.Z());
+              }
+              if (zs.empty()) return v;
+              double zEave = zLow;  // the edge's top: the highest of the end's points within a roof's thickness of its lowest
+              for (const double z : zs)
+                if (z <= zLow + 400.0) zEave = std::max(zEave, z);
+              return proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), std::min(zEave, z1))).Y();
+            };
+            if (o0 - r0 > 1.0 && endSeen(true)) {
+              const double ve = eaveV(true);
+              view.dimensions.push_back({gp_Pnt2d(r0, ve), gp_Pnt2d(o0, ve), gp_Vec2d(0, 5.0 * sp + (o0 - r0) * pitch / 10.0), grouped(o0 - r0)});
+            }
+            if (r1 - o1 > 1.0 && endSeen(false)) {
+              const double ve = eaveV(false);
+              view.dimensions.push_back({gp_Pnt2d(o1, ve), gp_Pnt2d(r1, ve), gp_Vec2d(0, 5.0 * sp + (r1 - o1) * pitch / 10.0), grouped(r1 - o1)});
+            }
           }
         }
       }
@@ -3814,8 +3846,15 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         };
         std::vector<Item> others;
         others.reserve(view.items.size());
+        // Lane hlast (例題H の 3 回目の比べ 見17): not the lines the sheet stops short of words (the 延焼ライン's ranges, the
+        // grid and level lines, the height limits): counted, a 納戸 crossed by the 1 階 3 m line had its name put out of it
+        // though there was room (they are cut back at the words when the sheet is laid out, and the check does not see them).
+        const auto stopsAtWords = [](Pen pen) {
+          return pen == Pen::FireLimit3 || pen == Pen::FireLimit5 || pen == Pen::Grid || pen == Pen::Level || pen == Pen::HeightLimit ||
+                 pen == Pen::HeightReview || pen == Pen::Hidden;  // the dashed lines stop at the words too (docs/357)
+        };
         for (std::size_t k = 0; k < view.items.size(); ++k)
-          if (k < b.first || k >= b.first + b.count) others.push_back(view.items[k]);
+          if ((k < b.first || k >= b.first + b.count) && !stopsAtWords(view.items[k].pen)) others.push_back(view.items[k]);
         const auto fits = [&](double dx, double dy) {
           for (std::size_t k = b.first; k < b.first + b.count; ++k) {
             Item moved = view.items[k];

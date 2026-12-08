@@ -4897,7 +4897,11 @@ Status Modeler::setDrawingChoices(const std::map<std::string, std::string>& choi
   for (const auto& [key, value] : choices) {
     const auto& kinds = drawingChoiceKinds();
     const auto kind = std::find_if(kinds.begin(), kinds.end(), [&](const DrawingChoiceKind& k) { return k.key == key; });
-    if (kind == kinds.end()) return Status::failure("選べる物は site_outline_dims・level_datum のどれかです（" + key + "）");
+    if (kind == kinds.end()) {
+      std::string keys;
+      for (const DrawingChoiceKind& k : kinds) keys += (keys.empty() ? "" : "・") + k.key;
+      return Status::failure("選べる物は " + keys + " のどれかです（" + key + "）");
+    }
     if (value.empty() || value == kind->values.front().first) {
       j.erase(key);  // the default is not written
       continue;
@@ -12904,6 +12908,7 @@ RoomFinish roomFinishOf(const Object& marker) {
   out.ceilingBase = j.value("ceiling_base", std::string());
   out.skirting = j.value("skirting", std::string());
   out.cornice = j.value("cornice", std::string());
+  out.fittings = j.value("fittings", std::string());  // lane hlast
   return out;
 }
 
@@ -13184,7 +13189,7 @@ Status Modeler::setRoomFinish(const ObjectId& room, const RoomFinish& finish) {
   if (!marker || !isRoomMarker(*marker)) return Status::failure("Not a room made by the room tool");
   if (marker->locked) return Status::failure("The object is locked");
   for (const std::string* word : {&finish.use, &finish.floor, &finish.wall, &finish.ceiling, &finish.floorBase, &finish.wallBase,
-                                  &finish.ceilingBase, &finish.skirting, &finish.cornice}) {
+                                  &finish.ceilingBase, &finish.skirting, &finish.cornice, &finish.fittings}) {
     if (word->size() > 180) return Status::failure("A finish is at most 60 characters");
     if (word->find_first_of("\r\n") != std::string::npos) return Status::failure("A finish is one line");
   }
@@ -13228,7 +13233,7 @@ Status Modeler::setRoomFinish(const ObjectId& room, const RoomFinish& finish) {
     if (finish.noCeiling) j["no_ceiling"] = true;  // docs/lanes/smallrules.md
     using Word = std::pair<const char*, const std::string*>;  // lane sheetnotes
     const Word words[] = {{"floor_base", &finish.floorBase}, {"wall_base", &finish.wallBase}, {"ceiling_base", &finish.ceilingBase},
-                          {"skirting", &finish.skirting}, {"cornice", &finish.cornice}};
+                          {"skirting", &finish.skirting}, {"cornice", &finish.cornice}, {"fittings", &finish.fittings}};
     for (const auto& [key, word] : words)
       if (!word->empty()) j[key] = *word;
     object.attributes["room_finish"] = j.dump();

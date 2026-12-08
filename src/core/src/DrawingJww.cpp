@@ -310,19 +310,23 @@ Status writeJww(const Sheet& sheet, const std::string& path) {
     double radius = 0, start = 0, sweep = 0;
     std::string text;
     double size = 0, angle = 0;
+    int dash = 0;  // lane hlast: the line's own dashes (Item::dash)
   };
   std::vector<Element> elements;
   for (const Item& i : detail::withPictureNotes(sheet, path)) {  // A6-4: the map as a BMP beside it
     switch (i.kind) {
       case Item::Kind::Line:
         elements.push_back({Element::Line, i.pen, P(i.points[0]), P(i.points[1]), {}, {}});
+        elements.back().dash = i.dash;
         break;
       case Item::Kind::Polyline:
         for (std::size_t k = 1; k < i.points.size(); ++k) {
           elements.push_back({Element::Line, i.pen, P(i.points[k - 1]), P(i.points[k]), {}, {}});
+          elements.back().dash = i.dash;
         }
         if (i.closed && i.points.size() > 2) {
           elements.push_back({Element::Line, i.pen, P(i.points.back()), P(i.points.front()), {}, {}});
+          elements.back().dash = i.dash;
         }
         break;
       case Item::Kind::Arc: {
@@ -355,7 +359,9 @@ Status writeJww(const Sheet& sheet, const std::string& path) {
   header(a, sheet);
   a.count(elements.size());
   for (const Element& e : elements) {
-    const JwPen pen = jwPen(e.pen);
+    JwPen pen = jwPen(e.pen);
+    if (e.dash == 1) pen.type = 7;  // lane hlast: 二点鎖線
+    if (e.dash == 2) pen.type = 4;  // lane hlast: 点線
     switch (e.kind) {
       case Element::Line:
         a.object("CDataSen");

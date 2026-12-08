@@ -112,10 +112,13 @@ struct RoomFinish {
   // Lane sheetnotes (docs/lanes/sheetnotes.md, 熊本 0-2 内部仕上表): the boards under the finishes (下地) and the 巾木・廻り縁,
   // words as on a finish schedule; empty: not given (the finish schedule then has no column for them).
   std::string floorBase, wallBase, ceilingBase, skirting, cornice;
+  // Lane hlast (例題H の 3 回目の比べ 申7): the material of the room's fittings on its inner side (建具の室内側, e.g. 木製
+  // フラッシュ戸 F☆☆☆☆): 令第20条の7 counts it in the room's interior; the 使用建築材料表 gives it a row. Empty: not given.
+  std::string fittings;
   bool empty() const {
     return use.empty() && floor.empty() && wall.empty() && ceiling.empty() && ceilingHeight <= 0.0 && ratioPart.empty() &&
            !floorOffset && useCode.empty() && useName.empty() && kind.empty() && !noCeiling && floorBase.empty() &&
-           wallBase.empty() && ceilingBase.empty() && skirting.empty() && cornice.empty();
+           wallBase.empty() && ceilingBase.empty() && skirting.empty() && cornice.empty() && fittings.empty();
   }
 };
 // A3-5 (docs/lanes/energy2.md): the kinds of room the rules look at, e.g. 告示第266号 2 ただし書き (浴室等・台所・洗面所)

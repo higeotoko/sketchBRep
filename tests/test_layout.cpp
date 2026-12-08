@@ -183,7 +183,7 @@ TEST_F(MarginLayout, TheLevelsZeroIsChosen) {
 // nothing; null puts one back; one undo step; kept by the file.
 TEST_F(MarginLayout, DrawingChoicesForTheAi) {
   json r = ok("drawing_choices");
-  ASSERT_EQ(r["choices"].size(), 2u);
+  ASSERT_EQ(r["choices"].size(), 3u);  // lane hlast: and area_rounding
   EXPECT_EQ(r["choices"][0]["key"], "site_outline_dims");
   EXPECT_EQ(r["choices"][0]["value"], "chain");
   EXPECT_EQ(r["choices"][1]["value"], "site");

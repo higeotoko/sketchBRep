@@ -90,7 +90,9 @@ ArchitectCheck architectCheck(const Document& document) {
   if (storeys.empty()) missing.push_back("階（…FL のレベル）");
   const int all = static_cast<int>(storeys.size()), aboveGround = static_cast<int>(above.size());
   char basis[256];
-  std::snprintf(basis, sizeof basis, "延べ面積 %.2f m²、階数 %d（地階を除く %d）、高さ %s、構造 %s、主要用途 %s", area, all,
+  // Lane hlast (見12): the 延べ面積 as the outline writes it.
+  std::snprintf(basis, sizeof basis, "延べ面積 %.2f m²、階数 %d（地階を除く %d）、高さ %s、構造 %s、主要用途 %s",
+                area > 0 ? permitTotalFloorArea(document, areas) : area, all,
                 aboveGround, height ? (std::to_string(static_cast<long long>(std::llround(*height))) + " mm（" + groundName + "から）").c_str() : "未評価",
                 structure.empty() ? "未入力" : structure.c_str(), use.empty() ? "未入力" : use.c_str());
   out.basis = basis;

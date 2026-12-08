@@ -568,7 +568,7 @@ std::vector<std::string> coverNotes(const Document& document) {
     if (l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0 && l.basement != "yes") floors.insert(std::llround(l.elevation));
   if (!floors.empty()) what += (what.empty() ? "" : "・") + std::string("地上 ") + std::to_string(floors.size()) + " 階";
   const AreaTable areas = areaTable(document);
-  if (areas.legalTotal > 0) what += "・延べ面積 " + fixed(permitTotalFloorArea(areas), 2) + " m²";  // lane sectab: as the outline
+  if (areas.legalTotal > 0) what += "・延べ面積 " + fixed(permitTotalFloorArea(document, areas), 2) + " m²";  // lane sectab: as the outline
   out.push_back("目的：" + (what.empty() ? std::string() : what + "の") +
                 "建築確認申請（建築基準法第6条第1項）に添える図書です。構造は仕様規定（壁量・柱の小径・N値・四分割）、省エネは選んだ適用ルートで"
                 "確かめた値を、同じモデルから書きました。");

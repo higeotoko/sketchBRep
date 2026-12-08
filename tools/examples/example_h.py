@@ -25,10 +25,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 K = "熊本県 確認申請図書の作成例（熊本 太郎 邸）"   # 出典の頭。後ろに図面番号を付ける
 F = "例題H の作り（熊本の図に値が無い所）"          # 熊本の図に無いので例題として決めた値
+WD_SOURCE = (K + " 添付2（表計算ツール ver1.3）「床面積当たりの荷重（柱の小径用）」：1階 外周柱 4.628・内部柱 3.323、"
+             "2階 外周柱 1.627・内部柱 1.202 kN/m²。外周柱の値を入れた")
 LW_SOURCE = K + " 0-10 表2・添付2（新しい壁量等の基準に対応した表計算ツール ver1.3 の出力、日本住宅・木材技術センター）"
 M = 910
 # 通り芯（熊本 0-10・0-9）：X1〜X9 は 910 間隔、X3.5 は X1 から 2,275。Y1〜Y13 は 910 間隔。
@@ -391,10 +394,12 @@ def dev(kind, pos, air=None, note=None, mount=None, save=None):
 
 
 def area_m2(pts) -> float:
+    """面積（m²）を申請の紙の書き方で：小数第3位以下を切り捨て（熊本 0-1・0-5 の 69.14、レーン hlast：壁量計算表の床面積を
+    計画概要と同じ値に。四捨五入の 69.15 が壁量計算表にだけ出ていた）。"""
     s = 0.0
     for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
         s += x0 * y1 - x1 * y0
-    return round(abs(s) / 2 / 1e6, 2)
+    return math.floor(abs(s) / 2 / 1e4 + 1e-7) / 100
 
 
 def wall(points, base, height, kind="interior_board", save=None):
@@ -467,6 +472,9 @@ def build(path: str) -> list[dict]:
             finish["wall_base"] = "プラスターボード 12.5mm"
         if cl == "ビニルクロス":
             finish["ceiling_base"] = "プラスターボード 9.5mm"
+        # レーン hlast：建具の室内側の材料（使用建築材料表の行「建具」）。熊本 0-2 内部仕上表の備考「木製」と注「建築仕上げ材料に
+        # ついては、全て F☆☆☆☆ とする」。
+        finish["fittings"] = "木製建具"
         c.append(call("set_room_finish", finish))
         c.append(call("set_room_daylight", {"id": f"${key}.id", "kind": kind, "ventilation": vent}))
     c += [
@@ -572,7 +580,9 @@ def build(path: str) -> list[dict]:
             "supply_drainage": "汚水雑排水〜下水道本管", "supply_gas": "厨房用〜都市ガス13A"}}),
         # 熊本 0-12・添付3：給湯はエコキュート（0-1 はガス給湯器。§6 #6 で 0-12 を採った）。
         call("set_equipment", {"items": [
-            {"kind": "ventilation", "name": "壁付式第三種換気設備（センサー24換気）", "value": "0.5 回/h", "source": K + " 0-8・0-12"},
+            # レーン hlast（docs/406 その 16 の 2）：熊本 0-6 は品番を伏字（○○○-△△）にしているので、例題には架空の品番と書く。
+            {"kind": "ventilation", "name": "壁付式第三種換気設備（センサー24換気）", "model": "架空の品番（例題）", "value": "0.5 回/h",
+             "source": K + " 0-8・0-12"},
             {"kind": "hot_water", "name": "電気ヒートポンプ給湯機（エコキュート）", "value": "JIS 効率 3.8", "source": K + " 0-12"},
             {"kind": "heating_cooling", "name": "ルームエアコン", "value": "エネルギー消費効率の区分（い）", "count": 5,
              "source": K + " 0-12"},
@@ -585,7 +595,7 @@ def build(path: str) -> list[dict]:
             {"name": n, "class": "exempt", "mark": m, "source": K + " 0-2",
              **({"fire": "quasi_noncombustible"} if n == "ビニルクロス" else {})} for n, m in (
                 ("フローリング", "F☆☆☆☆"), ("ビニルクロス", "F☆☆☆☆"), ("塩ビ床材", "F☆☆☆☆"), ("スタイロ畳 55", "F☆☆☆☆"),
-                ("合板", "F☆☆☆☆"), ("銘木貼地板", "F☆☆☆☆"), ("システムバス", "対象外"))]}),
+                ("合板", "F☆☆☆☆"), ("銘木貼地板", "F☆☆☆☆"), ("システムバス", "対象外"), ("木製建具", "F☆☆☆☆"))]}),
         call("set_foundation_ground", {"survey_method": "スクリューウエイト貫入試験", "survey_date": "2026-11-20",
                                        "soil": "砂質地盤（GL−0.5 m）", "allowable_kn_m2": 30,
                                        "basis": "SWS試験の結果から（熊本 0-3 の値）", "improvement": "なし", "frost_depth_mm": 0,
@@ -666,9 +676,13 @@ def build(path: str) -> list[dict]:
         {"id": "1", "name": "1階", "area_m2": area_m2(L_MM), "lw_cm_m2": 35, "lw_source": LW_SOURCE, "lean_to_cm_m2": 17,
          # レーン sectab：熊本 0-10 表2 は X 方向の風の見付面積 49.78・Y 39.76（X 方向の壁が受ける風は、東西の面に当たる）。
          "wind_x_m2": 49.78, "wind_y_m2": 39.76,
-         "walls_complete": True, "plan": {"x": [0, W], "y": [0, YN]}, "side_areas_m2": "$frame.first_floor.side_areas_m2"},
-        {"id": "2", "name": "2階", "area_m2": round(W * W / 1e6, 2), "lw_cm_m2": 23, "lw_source": LW_SOURCE, "wind_x_m2": 17.51, "wind_y_m2": 17.51,
-         "walls_complete": True, "plan": {"x": [0, W], "y": [0, W]}},
+         "walls_complete": True, "plan": {"x": [0, W], "y": [0, YN]}, "side_areas_m2": "$frame.first_floor.side_areas_m2",
+         # レーン hlast：柱の小径の Wd（告示1349号）。熊本 添付2 の表計算ツール「床面積当たりの荷重（柱の小径用）」の外周柱の値
+         # （内部柱 3.323 より大きい方。アプリの入力は階に 1 つ）。
+         "wd_n_m2": 4628, "wd_source": WD_SOURCE},
+        {"id": "2", "name": "2階", "area_m2": area_m2([(0, 0), (W, 0), (W, W), (0, W)]), "lw_cm_m2": 23, "lw_source": LW_SOURCE, "wind_x_m2": 17.51, "wind_y_m2": 17.51,
+         "walls_complete": True, "plan": {"x": [0, W], "y": [0, W]},
+         "wd_n_m2": 1627, "wd_source": WD_SOURCE},   # 2 階 外周柱 1.627 kN/m²（内部柱 1.202）
     ]
     mat = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 600, "slab_thickness": 150,
            "passages": [{"at": [3640, 5005], "width": 600}],
@@ -677,7 +691,12 @@ def build(path: str) -> list[dict]:
     rebar = {"rebar": {"top": {"bar": "D13", "count": 1}, "bottom": {"bar": "D13", "count": 1},
                        "vertical": {"bar": "D10", "pitch": 300, "hook": True}, "web": {"bar": "D10", "count": 1},
                        "slab": {"bar": "D13", "pitch": 300, "both_ways": True, "layers": 2},
-                       "grade": "SD295", "concrete_fc": 24, "slump": 18, "source": K + " 0-3 基礎断面詳細図"},
+                       "grade": "SD295", "concrete_fc": 24, "slump": 18,
+                       # レーン hlast（docs/406 その 16 の 1）：熊本の図にかぶり厚さの値が無いので、令第79条の最低の値（土に接する
+                       # 立上り 4 cm・基礎 6 cm。e-Gov 法令 API 2026-12-08 で条文を読んだ）。
+                       "cover_stem": 40, "cover_base": 60,
+                       "source": K + " 0-3 基礎断面詳細図。かぶり厚さは建築基準法施行令 第79条第1項の最低の値（布基礎の立上り 4 cm・"
+                                     "基礎 6 cm。e-Gov 2026-12-08 確認。熊本の図に値が無い：例題の作り）"},
              "passages": [{"at": [3640, 5005], "width": 600,
                            "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}
     c += [

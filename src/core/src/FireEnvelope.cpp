@@ -378,10 +378,12 @@ std::vector<PermitCheck> fireEnvelopeChecks(const Document& document) {
   const bool woodKnown = !structure.empty();
   const bool wood = structure.find("木") != std::string::npos;
   const int floors = static_cast<int>(storeys(document).size());
-  const double total = areaTable(document).legalTotal / 1e6;
+  // Lane hlast (例題H の 3 回目の比べ 見12): the 延べ面積 as the outline writes it (the storeys as written, added).
+  const AreaTable areas = areaTable(document);
+  const double total = areas.legalTotal / 1e6;
   const FireEnvelope e = fireEnvelopeOf(document);
   char area[48];
-  std::snprintf(area, sizeof area, "%.2f", total);
+  std::snprintf(area, sizeof area, "%.2f", areas.legalTotal > 0 ? permitTotalFloorArea(document, areas) : total);
   const std::string scale = "地上 " + std::to_string(floors) + " 階・延べ " + area + " m²・構造 " + (structure.empty() ? "未入力" : structure);
 
   // What the walls and eaves must be ("" nothing; "fire" 防火構造; "quasi" 準防火構造; "open" not evaluated here).

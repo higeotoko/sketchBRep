@@ -1,4 +1,6 @@
 #include "sbr/doc/Schedules.h"
+#include <regex>  // lane hlast
+#include "sbr/doc/DrawingStyle.h"  // lane hlast: the areas' rounding
 #include "sbr/doc/Zoning.h"  // lane sitedraw
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
@@ -375,6 +377,7 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
     row.ceilingBase = finish.ceilingBase;
     row.skirting = finish.skirting;
     row.cornice = finish.cornice;
+    row.fittings = finish.fittings;  // lane hlast
     row.ceilingHeight = finish.ceilingHeight;
     row.noCeiling = finish.noCeiling;  // docs/lanes/smallrules.md
     row.floorOffset = finish.floorOffset;
@@ -2414,6 +2417,25 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
                      "品番の無い換気の機器：" + unnamed + "\nすること：機器の品番を入れます（AI は set_equipment の model）。"
                      "必要換気量の計算（全体）の表に「品番 未入力」と出ています。",
                      {}, true});
+  }
+  {
+    // Lane hlast (例題H の 3 回目の比べ 申7): the paper's 使用建築材料表 says which rooms' fittings have no material (令第20条
+    // の7 counts their inner side in the interior): said here too, with where to give it.
+    std::string without;
+    std::vector<ObjectId> targets;
+    bool anyFinish = false;
+    for (const RoomRow& r : roomSchedule(document).rows) {
+      if (r.daylightKind == "none" || (r.floor.empty() && r.wall.empty() && r.ceiling.empty())) continue;
+      anyFinish = true;
+      if (!r.fittings.empty()) continue;
+      without += (without.empty() ? "" : "、") + r.name;
+      targets.push_back(r.id);
+    }
+    if (anyFinish && !without.empty())
+      out.push_back({"建具の材料（令第20条の7）", "未入力",
+                     "建具の室内側の材料が無い室：" + without + "\nすること：室のプロパティの「建具」に材料を入れ、その区分を 内装の材料 で入れます"
+                     "（AI は set_room_finish の fittings と set_interior_materials）。使用建築材料表に「未入力」と出ています。",
+                     targets, true});
   }
   for (PermitCheck& c : envelopeInputChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy1.md
   for (PermitCheck& c : envelopePerformanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy2b.md
@@ -5430,7 +5452,7 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
     if (floors.size() >= 3) reasons.push_back("階数 " + std::to_string(floors.size()));
     if (total > 1000) reasons.push_back("延べ面積 1,000 m² 超");
     char area[64];
-    std::snprintf(area, sizeof area, "%.2f", total);
+    std::snprintf(area, sizeof area, "%.2f", total > 0 ? permitTotalFloorArea(document, areaTable(document)) : total);  // lane hlast (見12)
     if (!windowless.empty()) reasons.push_back("採光に有効な窓が床面積の1/20未満の居室：" + windowless);
     if (reasons.empty() && unknown.empty()) {
       out.push_back({"避難施設の規定（令第5章第2節）", "対象外",
@@ -5531,7 +5553,8 @@ PermitCheck permitFloorHeightCheck(const Document& document) {
   return {"最下階の居室の床の高さ・防湿", state, floorLine + "\n" + vent + law + "。", {}, state != "参考値内"};
 }
 
-std::vector<PermitCheck> permitChecks(const Document& document, int stage) {
+namespace {
+std::vector<PermitCheck> permitChecksAsMade(const Document& document, int stage) {
   switch (stage) {
     case 1: return permitSiteChecks(document);
     case 2: return permitGridChecks(document);
@@ -5547,6 +5570,66 @@ std::vector<PermitCheck> permitChecks(const Document& document, int stage) {
     case 12: return permitOutputChecks(document);
     default: return {};
   }
+}
+}  // namespace
+
+std::string readerWords(const Document& document, std::string s) {
+  // The app's own names: an English kind and a number (isAppDefaultName) said as the kind in Japanese, the number kept (the
+  // row's targets select it).
+  static const std::regex own(R"(\b(Wall|Roof|Stair|Slab|Column|Beam|Balcony|Porch|Canopy|Room|Ceiling|Opening) ([0-9]+)\b)");
+  static const std::map<std::string, std::string> kinds{{"Wall", "壁"},     {"Roof", "屋根"},   {"Stair", "階段"},     {"Slab", "床"},
+                                                        {"Column", "柱"},   {"Beam", "梁"},     {"Balcony", "バルコニー"}, {"Porch", "ポーチ"},
+                                                        {"Canopy", "庇"},   {"Room", "室"},     {"Ceiling", "天井"},   {"Opening", "開口"}};
+  std::string out;
+  auto begin = std::sregex_iterator(s.begin(), s.end(), own);
+  std::size_t last = 0;
+  for (auto it = begin; it != std::sregex_iterator(); ++it) {
+    out += s.substr(last, static_cast<std::size_t>(it->position()) - last);
+    out += kinds.at((*it)[1].str()) + " " + (*it)[2].str();
+    last = static_cast<std::size_t>(it->position() + it->length());
+  }
+  out += s.substr(last);
+  s = std::move(out);
+  // A member's key after its role's English name ("column column/0/1/2"): the role said, the key in brackets.
+  static const std::regex member(R"(\bcolumn (column/[0-9/]+))");
+  s = std::regex_replace(s, member, "柱（$1）");
+  // The input keys said as what they are, the key itself kept after them where the AI's way is named (「AI では …」).
+  static const std::vector<std::pair<std::string, std::string>> keys{
+      {"lean_to_cm_m2", "下屋の必要壁量（cm/m²）"}, {"wd_n_m2", "柱の小径の Wd"}, {"wd_source", "Wd の出典"},
+      {"side_areas_m2", "側端部分の床面積"},      {"foundation_edge_footing", "基礎の端の布基礎"}};
+  for (const auto& [key, said] : keys) {
+    if (s.find(key) == std::string::npos) continue;
+    std::string done;
+    std::size_t from = 0;
+    for (std::size_t at = s.find(key); at != std::string::npos; at = s.find(key, from)) {
+      // Kept as it is in the AI's own way (「AI は set_… の … の wd_n_m2」): the words a person reads come before it.
+      const std::size_t ai = s.rfind("AI", at);
+      const bool forAi = ai != std::string::npos && s.find("）", ai) > at && at - ai < 160;
+      done += s.substr(from, at - from) + (forAi ? key : said);
+      from = at + key.size();
+    }
+    s = done + s.substr(from);
+  }
+  // With one frame in the model, its name before the storeys' (「木造架構 1 1FL」) is left off, as on the paper.
+  std::set<std::string> frames;
+  for (const FloorLevel& l : document.settings().levels)
+    for (const Object& o : document.objects())
+      if (o.isContainer() && !o.name.empty() && l.name.size() > o.name.size() + 1 && l.name.compare(0, o.name.size() + 1, o.name + " ") == 0)
+        frames.insert(o.name + " ");
+  if (frames.size() == 1)
+    for (std::size_t at = s.find(*frames.begin()); at != std::string::npos; at = s.find(*frames.begin(), at)) s.erase(at, frames.begin()->size());
+  return s;
+}
+
+std::vector<PermitCheck> permitChecks(const Document& document, int stage) {
+  // Lane hlast (例題H の 3 回目の比べ 見2): the rows in the reader's words, as the paper (the app's own names, input keys
+  // and a lone frame's name were left in the rows: 「Wall 8」「lean_to_cm_m2」「木造架構 1 1FL」).
+  std::vector<PermitCheck> rows = permitChecksAsMade(document, stage);
+  for (PermitCheck& r : rows) {
+    r.item = readerWords(document, r.item);
+    r.details = readerWords(document, r.details);
+  }
+  return rows;
 }
 
 namespace {
@@ -6910,11 +6993,13 @@ draw::Table scheduleTable(const Document& document, int which) {
     t.title = "室の表";
     t.headers = {"室名", "階", "壁芯 (m2)", "内法 (m2)", "内法の周長 (m)", "状態"};
     for (const RoomRow& r : s.rows)
-      t.rows.push_back({r.name, r.level, r.closed ? number(r.centreArea / 1e6, 2) : "",
-                        r.closed ? (r.innerKnown ? number(r.innerArea / 1e6, 2) : "未評価") : "",
+      // Lane hlast (例題H の 3 回目の比べ 見12): the areas as every permit paper writes them (permitArea: the project's rule).
+      t.rows.push_back({r.name, r.level, r.closed ? permitArea(document, r.centreArea, false) : "",
+                        r.closed ? (r.innerKnown ? permitArea(document, r.innerArea, false) : "未評価") : "",
                         r.closed && r.innerKnown ? number(r.innerPerimeter / 1e3, 2) : "",
                         r.counted ? "閉じている" : !r.closed ? "閉じていない" : "ほかの室と同じ場所"});
-    t.rows.push_back({"合計（閉じている室だけ）", "", number(s.centreTotal / 1e6, 2), s.innerMissing == 0 ? number(s.innerTotal / 1e6, 2) : "未評価", "", ""});
+    t.rows.push_back({"合計（閉じている室だけ）", "", permitArea(document, s.centreTotal, false),
+                      s.innerMissing == 0 ? permitArea(document, s.innerTotal, false) : "未評価", "", ""});
     t.notes = {"壁芯＝壁を描いた線の内側、内法＝壁の面の内側。法の床面積（算入・不算入の決まり）ではありません。"};
   } else if (which == 11) {
     // docs/210: the energy specification as given: each part's insulation and each opening's performance.
@@ -6996,7 +7081,7 @@ draw::Table scheduleTable(const Document& document, int which) {
     if (given.count("specific_process")) item("specific_process", "特定工程", source);  // docs/232
     if (given.count("other_matters")) item("other_matters", "その他必要な事項", source);
     if (geometry) {
-      t.rows.push_back({"敷地面積", permitArea(geometry->areaMm2), "指定した敷地境界の輪郭の面積。確認資料 " + site->source});
+      t.rows.push_back({"敷地面積", permitArea(document, geometry->areaMm2), "指定した敷地境界の輪郭の面積。確認資料 " + site->source});
     } else {
       t.rows.push_back({"敷地面積", missing, "敷地境界を登録します"});
     }
@@ -7020,7 +7105,7 @@ draw::Table scheduleTable(const Document& document, int which) {
     t.rows.push_back({"真北", settings.siteNorth ? "図面の上から東へ " + number(settings.siteNorth->angle, 1) + "°" : missing,
                       settings.siteNorth ? "確認資料 " + settings.siteNorth->source : ""});
     if (areas.buildingKnown) {
-      t.rows.push_back({"建築面積", permitArea(areas.buildingArea), "建築面積求積図（令 2 条 1 項 2 号）"});
+      t.rows.push_back({"建築面積", permitArea(document, areas.buildingArea), "建築面積求積図（令 2 条 1 項 2 号）"});
     } else {
       t.rows.push_back({"建築面積", "未評価", "面積の表で出せません"});
     }
@@ -7033,21 +7118,21 @@ draw::Table scheduleTable(const Document& document, int which) {
       std::sort(storeys.begin(), storeys.end(), [](const AreaRow* l, const AreaRow* r) { return l->elevation < r->elevation; });
       std::string each;
       for (std::size_t i = 0; i < storeys.size() && storeys.size() > 1; ++i)
-        each += (each.empty() ? "" : "・") + std::to_string(i + 1) + "階 " + permitArea(storeys[i]->legalFloor);
+        each += (each.empty() ? "" : "・") + std::to_string(i + 1) + "階 " + permitArea(document, storeys[i]->legalFloor);
       // Lane sectab (見12): the storeys as written, added (so the total is the sum of what is written beside it).
       double written = 0;
-      for (const AreaRow* s : storeys) written += std::floor(s->legalFloor / 1e6 * 100.0 + 1e-7) / 100.0;
-      t.rows.push_back({"延べ面積", (storeys.size() > 1 ? number(written, 2) + " m²" : permitArea(areas.legalTotal)) +
+      for (const AreaRow* s : storeys) written += permitAreaValue(document, s->legalFloor);
+      t.rows.push_back({"延べ面積", (storeys.size() > 1 ? number(written, 2) + " m²" : permitArea(document, areas.legalTotal)) +
                                         (each.empty() ? std::string() : "（" + each + "）"),
-                        "床面積求積図の各階の和（令 2 条 1 項 4 号・3 号。面積は小数第3位以下を切り捨て）"});
+                        "床面積求積図の各階の和（令 2 条 1 項 4 号・3 号。面積は" + permitAreaRule(document) + "）"});
     }
     if (areas.ratioKnown) {
       // Lane sectab (見12): the same as the total above when nothing is left out of it (the sum of the storeys as written).
       double written = 0;
       for (const AreaRow& row : areas.rows)
-        if (row.legalKnown && row.regions > 0 && !row.basement) written += std::floor(row.legalFloor / 1e6 * 100.0 + 1e-7) / 100.0;
+        if (row.legalKnown && row.regions > 0 && !row.basement) written += permitAreaValue(document, row.legalFloor);
       t.rows.push_back({"容積率の算定の延べ面積",
-                        std::abs(areas.ratioTotal - areas.legalTotal) < 1.0 && written > 0 ? number(written, 2) + " m²" : permitArea(areas.ratioTotal),
+                        std::abs(areas.ratioTotal - areas.legalTotal) < 1.0 && written > 0 ? number(written, 2) + " m²" : permitArea(document, areas.ratioTotal),
                         "面積の表"});
     }
     // Lane sitedraw (例題H の抜け 1): the zoning rows of 熊本 0-1 (Zoning.h).
@@ -7476,20 +7561,20 @@ draw::Table scheduleTable(const Document& document, int which) {
       t.rows.push_back({r.level.empty() ? "（レベルなし）" : r.level, r.enclosedKnown ? number(r.enclosedArea / 1e6, 2) : "",
                         std::to_string(r.rooms), r.enclosedKnown ? std::to_string(r.regionsWithoutRoom) : "",
                         number(r.roomCentre / 1e6, 2), r.innerMissing == 0 ? number(r.roomInner / 1e6, 2) : "未評価",
-                        number(r.slabArea / 1e6, 2), !r.enclosedKnown ? "" : r.legalKnown ? permitArea(r.legalFloor, false) : "未評価"});
+                        number(r.slabArea / 1e6, 2), !r.enclosedKnown ? "" : r.legalKnown ? permitArea(document, r.legalFloor, false) : "未評価"});
     // Lane sectab (例題H の 2 回目の比べ 見12): the legal areas as every permit paper writes them (permitArea), the total the
     // sum of the storeys written (so it reads as the outline's and the 求積図's).
     double written = 0;
     for (const AreaRow& r : a.rows)
-      if (r.enclosedKnown && r.legalKnown) written += std::floor(r.legalFloor / 1e6 * 100.0 + 1e-7) / 100.0;
+      if (r.enclosedKnown && r.legalKnown) written += permitAreaValue(document, r.legalFloor);
     bool allKnown = true;
     for (const AreaRow& r : a.rows) allKnown = allKnown && (!r.enclosedKnown || r.legalKnown);
     t.rows.push_back({"合計（延べ面積）", number(a.enclosedTotal / 1e6, 2), "", "", number(a.roomCentreTotal / 1e6, 2), "", number(a.slabTotal / 1e6, 2),
                       allKnown ? number(written, 2) : "未評価"});
     t.rows.push_back({"容積率の算定の延べ面積", "", "", "", "", "", "",
-                      !a.ratioKnown ? "未評価" : allKnown && std::abs(a.ratioTotal - a.legalTotal) < 1.0 ? number(written, 2) : permitArea(a.ratioTotal, false)});
-    t.rows.push_back({"建築面積", "", "", "", "", "", "", a.buildingKnown ? permitArea(a.buildingArea, false) : "未評価"});
-    t.notes = {"モデルから測った面積です。法の床面積・延べ面積・建築面積は、下の決まりで出しました（確認申請に使う時は、特定行政庁・確認検査機関の取扱いを確かめてください）。法の床面積の列は申請の紙の値（小数第3位以下を切り捨て、延べ面積は各階の和）。"};
+                      !a.ratioKnown ? "未評価" : allKnown && std::abs(a.ratioTotal - a.legalTotal) < 1.0 ? number(written, 2) : permitArea(document, a.ratioTotal, false)});
+    t.rows.push_back({"建築面積", "", "", "", "", "", "", a.buildingKnown ? permitArea(document, a.buildingArea, false) : "未評価"});
+    t.notes = {"モデルから測った面積です。法の床面積・延べ面積・建築面積は、下の決まりで出しました（確認申請に使う時は、特定行政庁・確認検査機関の取扱いを確かめてください）。法の床面積の列は申請の紙の値（" + permitAreaRule(document) + "、延べ面積は各階の和）。"};
     // On a sheet a note is one line: long ones are broken after a 。 or a 、 (about 100 characters a line).
     for (const std::string& n : a.legalNotes) {
       std::string line;
@@ -8876,6 +8961,26 @@ std::string permitArea(double mm2, bool unit) {
   return number(cut, 2) + (unit ? " m²" : "");
 }
 
+double permitAreaValue(const Document& document, double mm2) {
+  if (drawingChoices(document).areaRounding == "round") return std::round(mm2 / 1e6 * 100.0) / 100.0;
+  return std::floor(mm2 / 1e6 * 100.0 + 1e-7) / 100.0;
+}
+
+std::string permitArea(const Document& document, double mm2, bool unit) {
+  return number(permitAreaValue(document, mm2), 2) + (unit ? " m²" : "");
+}
+
+double permitTotalFloorArea(const Document& document, const AreaTable& areas) {
+  double written = 0;
+  for (const AreaRow& r : areas.rows)
+    if (r.legalKnown && r.regions > 0 && !r.basement) written += permitAreaValue(document, r.legalFloor);
+  return written;
+}
+
+std::string permitAreaRule(const Document& document) {
+  return drawingChoices(document).areaRounding == "round" ? "小数第3位を四捨五入" : "小数第3位以下を切り捨て";
+}
+
 double permitTotalFloorArea(const AreaTable& areas) {
   double written = 0;
   for (const AreaRow& r : areas.rows)
@@ -8913,7 +9018,8 @@ draw::Table interiorMaterialTable(const Document& document) {
   int missing = 0, forbidden = 0, limited = 0;
   for (const RoomRow& r : roomSchedule(document).rows) {
     if (r.daylightKind == "none") continue;
-    const std::pair<const char*, const std::string*> parts[] = {{"床", &r.floor}, {"壁", &r.wall}, {"天井", &r.ceiling}};
+    // Lane hlast (例題H の 3 回目の比べ 申7): the fittings' inner side too (令第20条の7 counts it in the interior).
+    const std::pair<const char*, const std::string*> parts[] = {{"床", &r.floor}, {"壁", &r.wall}, {"天井", &r.ceiling}, {"建具", &r.fittings}};
     for (const auto& [part, finish] : parts) {
       if (finish->empty()) continue;
       const Modeler::InteriorMaterial* m = nullptr;
@@ -8939,7 +9045,15 @@ draw::Table interiorMaterialTable(const Document& document) {
   }
   if (t.rows.empty()) return t;
   t.notes = {"居室（居室でないと入れた室を除く）の床・壁・天井の仕上げと、材料ごとに入れたホルムアルデヒドの区分です。",
-             "根拠：建築基準法施行令 第20条の7（e-Gov で 2026-11-26 に確認）。建具の室内側も内装に含まれるが、建具の材料は未入力。"};
+             "根拠：建築基準法施行令 第20条の7（e-Gov で 2026-11-26 に確認）。建具の室内側も内装に含まれる（行「建具」）。"};
+  {
+    // Lane hlast: the rooms whose fittings' material is not given (室のプロパティの「建具」、AI は set_room_finish の fittings).
+    std::string without;
+    for (const RoomRow& r : roomSchedule(document).rows)
+      if (r.daylightKind != "none" && r.fittings.empty() && (!r.floor.empty() || !r.wall.empty() || !r.ceiling.empty()))
+        without += (without.empty() ? "" : "・") + r.name;
+    if (!without.empty()) t.notes.push_back("建具の室内側の材料が未入力の室：" + without + "（室のプロパティの「建具」）。");
+  }
   if (missing > 0) t.notes.push_back("区分が未入力の行が " + std::to_string(missing) + " 行あります（set_interior_materials）。");
   if (forbidden > 0) t.notes.push_back("第一種の材料を使う行が " + std::to_string(forbidden) + " 行あります。居室の内装には使えません。");
   if (limited > 0)

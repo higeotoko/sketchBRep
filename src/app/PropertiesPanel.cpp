@@ -1493,6 +1493,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         word(tr("天井"), "ceiling", finish.ceiling, tr("例：PB t9.5 クロス貼り"));
         word(tr("天井の下地"), "ceiling_base", finish.ceilingBase, tr("例：PB t9.5"));
         word(tr("廻り縁"), "cornice", finish.cornice, tr("例：塩ビ製"));
+        // Lane hlast: the fittings' material on the room's side (使用建築材料表の行「建具」、令第20条の7).
+        word(tr("建具"), "fittings", finish.fittings, tr("例：木製フラッシュ戸 F☆☆☆☆（材料の区分は 内装の材料 で）"));
         auto* height = lengthSpin(finish.ceilingHeight);
         height->setObjectName(QStringLiteral("roomFinish_ceiling_height"));
         height->setRange(0, 10000);

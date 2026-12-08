@@ -272,7 +272,7 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
         areaParts(page.view, table, face, "S", "敷地", true, scale);
         table.notes.push_back("登録した敷地境界の輪郭（確認資料：" + site->source + "）から求めた値。測量図の求積と照合する。");
         table.notes.push_back("曲線の境界は頂点を結んだ折れ線として扱う。算式の寸法は mm、面積表示は丸めています。合計の（　）は申請書・計画概要に書く値（小数第3位以下を切り捨て）。");
-        paginate(page, {"", "敷地面積 合計", "S の合計", sqm(boundary->areaMm2) + "（" + permitArea(boundary->areaMm2, false) + "）"});
+        paginate(page, {"", "敷地面積 合計", "S の合計", sqm(boundary->areaMm2) + "（" + permitArea(document, boundary->areaMm2, false) + "）"});
         if (!page.view.items.empty()) result.push_back(std::move(page));
       }
     }
@@ -323,7 +323,7 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
     if (floor.porchMm2 > 0) sum += " ＋ ポーチ加算";
     if (floor.bayMm2 > 0) sum += " ＋ 出窓加算";
     paginate(page, {"", "床面積 合計", sum,
-                    row.legalKnown ? sqm(row.legalFloor) + "（" + permitArea(row.legalFloor, false) + "）" : "未評価"});
+                    row.legalKnown ? sqm(row.legalFloor) + "（" + permitArea(document, row.legalFloor, false) + "）" : "未評価"});
     if (!page.view.items.empty()) result.push_back(std::move(page));
   }
   if (!geometry.building.IsNull()) {
@@ -344,7 +344,7 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
     for (const auto& b : areas.bayWindowAreas) finalTable.notes.push_back(b.note);  // lane baywindow
     if (!areas.buildingKnown) finalTable.notes.push_back("計算できた範囲を表示。建築面積の合計は未評価です。");
     paginate(page, {"", "建築面積 合計", "B・E の合計",
-                    areas.buildingKnown ? sqm(areas.buildingArea) + "（" + permitArea(areas.buildingArea, false) + "）" : "未評価"});
+                    areas.buildingKnown ? sqm(areas.buildingArea) + "（" + permitArea(document, areas.buildingArea, false) + "）" : "未評価"});
     if (!page.view.items.empty()) result.push_back(std::move(page));
   }
   return result;
