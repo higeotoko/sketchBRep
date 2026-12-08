@@ -14,15 +14,19 @@
 // - 確かめていない (the default) is never a pass: 未入力, which keeps the site plan a study (検討用).
 // Kept as JSON in DocumentSettings::districtPlan: {"district": {...}, "agreement": {...}}; one undo step per change.
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
+
+#include <gp_Pnt.hxx>
 
 #include "sbr/Types.h"
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::doc {
 class Document;
+struct SiteFence;
 
 // Row names (the panel finds its rows by them). Stage 1:
 inline constexpr const char* kDistrictAreaItem = "地区計画の区域";
@@ -59,5 +63,57 @@ std::string districtPlanJson(const Document& document);
 // Words for the choices.
 std::string districtStatusName(const std::string& status);
 std::string agreementStatusName(const std::string& status);
+
+// ---- Lane district2 (B: the drawings, tables and forms; docs/lanes/district2.md, DistrictPlanSheets.cpp) ----
+// The district's name and subarea as the papers write it (「栄長尾台地区地区計画　A地区」); empty unless inside.
+std::string districtTitle(const Document& document);
+// The wall position's limits (mm, 0: none on that side) when inside and given.
+struct DistrictWallLimits {
+  double roadMm = 0, neighborMm = 0;
+};
+std::optional<DistrictWallLimits> districtWallLimits(const Document& document);
+// The height's limit as a height district's rule (the absolute height, the north clause the eave chooses, the relief),
+// when inside and given; none otherwise, `why` saying what is missing when the item is given but cannot be made.
+std::optional<HeightDistrictRule> districtHeightRule(const Document& document, std::string* why = nullptr);
+// The fence item when inside and given (its words, for the road's fences only or all).
+struct DistrictFenceRule {
+  std::string text;
+  bool roadOnly = false;
+};
+std::optional<DistrictFenceRule> districtFenceRule(const Document& document);
+// Whether a fence faces a road (a piece whose middle is within 1 m of a road's edge; one that only ends at the corner
+// does not), as the stage 10 row reads 「道路に面するもの」.
+bool districtFenceFacesRoad(const Document& document, const SiteFence& fence);
+// 条例11条 (the site across the district's edge, or two subareas): the line across the site (plan points, the boundary's
+// z), its words (「地区計画の区域の境界（北側：区域外）」) and which side the site's greater part is (the input).
+struct DistrictStraddle {
+  std::vector<gp_Pnt> line;
+  std::string other;       // "outside" / the other subarea's name
+  std::string majority;    // "this" / "other"
+  std::string label;
+};
+std::optional<DistrictStraddle> districtStraddle(const Document& document);
+// The 計画概要's row 「地区計画・建築協定」 {item, value, basis}: the name and subarea, or 区域外 / 確かめていない; and the
+// agreement's state.
+std::vector<std::string> districtOutlineRow(const Document& document);
+// 第三面 5「その他の区域、地域、地区又は街区」: the words given, with the district's name added when inside and not in them.
+std::string districtOtherZones(const Document& document, const std::string& given);
+// 地区計画の照合表 (調べ物 §3.3; the 届出's 「制限に適合している状況」 too): one row per stage 1・10 row of the district, and
+// a 「届出で確認」 row per item the plan has and the ordinance has not. Empty unless inside.
+draw::Table districtCheckTable(const Document& document);
+// 提出図書: the 届出書 (都市計画法 第58条の2), the 緑化率の適合証明 and the 形態意匠の認定 when the input asks for them, with
+// the region's procedure page (the region data holds URLs only, never a district's values).
+struct DistrictSubmission {
+  std::string name, files, drawings, notes, url;
+};
+std::vector<DistrictSubmission> districtSubmissions(const Document& document);
+// 建築協定等手続状況届出書 第二面 (横浜市 第１号様式): the two rows' fields for the Word form: check_agreement_consulted_done /
+// _in_progress / _not_required, agreement_name; check_district_notified / _planned / _not_required, district_planned_month,
+// district_area_name. A row not known (確かめていない) is left blank.
+std::map<std::string, std::string> agreementFormSide2(const Document& document);
+// Sections: the district's height limit along the cut, added to view.heightEnvelope (source 「地区計画 高さの最高限度」, the
+// same pen and drawing as the height district's). Nothing when the district has no height limit.
+void appendDistrictHeightEnvelope(const Document& document, draw::ViewSpec& view);
+inline constexpr const char* kDistrictHeightSource = "地区計画 高さの最高限度";
 
 }  // namespace sbr::doc

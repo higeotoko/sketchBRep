@@ -37,6 +37,10 @@ struct WallSetbackPart {
   double againstMm = 0.0, limitMm = 0.0;
   bool road = false;
   std::array<gp_Pnt, 2> against{};
+  // Lane district2: the nearest road line and the nearest other line (-1: none), with their points (the part's, the
+  // line's): the site plan's 外壁又は柱の面の位置 on each side (細則 別表第1 (65)).
+  double roadMm = -1.0, neighborMm = -1.0;
+  std::array<gp_Pnt, 2> roadAt{}, neighborAt{};
 };
 struct WallSetbackResult {
   // 対象外 / 未評価 / 未入力 / 参考値内 / 要確認 / 規定外
@@ -53,6 +57,8 @@ struct WallSetbackResult {
   // the site (closed, world plan points at the boundary's z): drawn on the site plan.
   std::vector<std::array<gp_Pnt, 2>> boundaryLines;
   std::vector<gp_Pnt> limitLine;
+  // Lane district2: of the walls and columns, the nearest a road line and the nearest another line (roadMm / neighborMm).
+  std::optional<WallSetbackPart> closestRoad, closestNeighbor;
 };
 WallSetbackResult wallSetbackCheck(const Document& document);
 // Lane district: the measuring of wallSetbackCheck with a limit for the road's sides and one for the other sides (地区計画の

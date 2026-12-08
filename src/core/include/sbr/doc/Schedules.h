@@ -395,6 +395,10 @@ struct HeightDistrictSample {
 Result<std::vector<HeightDistrictSample>> heightDistrictAt(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
     const std::vector<gp_Pnt>& points, double groundZMm, bool singleNorthRoadConfirmed);
+// Lane district2: the same with a rule the caller gives (地区計画の高さの最高限度).
+Result<std::vector<HeightDistrictSample>> heightDistrictRuleAt(
+    const Document& document, const HeightDistrictRule& rule, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
+    const std::vector<gp_Pnt>& points, double groundZMm, bool singleNorthRoadConfirmed);
 struct NorthHeightPreview {
   TopoDS_Shape surface;
   TopoDS_Shape referenceLines;

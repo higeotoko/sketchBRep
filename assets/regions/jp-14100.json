@@ -431,6 +431,14 @@
   "links": [
     {"title": "確認申請の手続き", "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/tetsuzuki.html"}
   ],
+  "district_procedures": {
+    "ordinance": {"title": "横浜市地区計画の区域内における建築物等の制限に関する条例（地区ごとの値は別表。値はここに持たない）", "url": "https://cgi.city.yokohama.lg.jp/somu/reiki/reiki_honbun/g202RG00000907.html", "checked_on": "2026-12-07", "record": "共有ノート chikukeikaku-source.md §0"},
+    "notification": {"title": "地区計画の区域内における行為の届出制度", "url": "https://www.city.yokohama.lg.jp/kurashi/machizukuri-kankyo/toshiseibi/plan-rule/chikukeikaku/todokede.html", "checked_on": "2026-12-07", "record": "共有ノート chikukeikaku-source.md §0・§2.3"},
+    "list": {"title": "地区計画 地区一覧", "url": "https://www.city.yokohama.lg.jp/kurashi/machizukuri-kankyo/toshiseibi/plan-rule/chikukeikaku/tikukeikaku.html", "checked_on": "2026-12-07"},
+    "greening": {"title": "地区計画条例による建築物の緑化について", "url": "https://www.city.yokohama.lg.jp/kurashi/machizukuri-kankyo/midori-koen/midori/tikuryokka/tikuryokka.html", "checked_on": "2026-12-07"},
+    "design": {"title": "形態意匠制限の認定等", "url": "https://www.city.yokohama.lg.jp/kurashi/machizukuri-kankyo/toshiseibi/plan-rule/chikukeikaku/keitai.html", "checked_on": "2026-12-07"},
+    "agreement_form": {"title": "建築協定等手続状況届出書の提出", "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/jorei/422todokede.html", "checked_on": "2026-12-07"}
+  },
   "shadow_regulation": {
     "source": {
       "title": "横浜市建築基準条例 第4条の4",

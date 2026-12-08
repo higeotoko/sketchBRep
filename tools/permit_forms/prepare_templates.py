@@ -315,6 +315,74 @@ def patch_agreement(xml):
     return apply_edits(xml, spans, edits, insertions)
 
 
+def patch_agreement_side2(xml):
+    """Lane district2: the second face's two rows the 地区計画 input answers (建築協定に関する協議, 都市計画法第58条の２の届出).
+
+    The runs are found by their words (each once in the form), so this works on the original and on a template made
+    before it. The other rows of the second face stay for the person."""
+    def once(old, new):
+        nonlocal xml
+        assert xml.count(old) == 1, old
+        xml = xml.replace(old, new)
+
+    def nth(old, new, n):
+        nonlocal xml
+        parts = xml.split(old)
+        assert len(parts) > n + 1, old
+        xml = old.join(parts[:n + 1]) + new + old.join(parts[n + 1:])
+
+    if mark("check_agreement_consulted_done") in xml:
+        return xml
+    anchor = "地区計画区域内における行為の届出</w:t>"
+    head, tail = xml.split("建築協定に関する協議</w:t>", 1)
+    agreement, district = tail.split(anchor, 1)
+    # 建築協定に関する協議: 要［□協議済・□協議中］［協定名：］／□不要 (the first 不要 after the heading)
+    agreement = agreement.replace("<w:t>要［□協議済</w:t>", "<w:t>要［" + mark("check_agreement_consulted_done") + "協議済</w:t>", 1)
+    agreement = agreement.replace("<w:t>□協議中］</w:t>", "<w:t>" + mark("check_agreement_consulted_in_progress") + "協議中］</w:t>", 1)
+    agreement = agreement.replace('<w:t xml:space="preserve">[協定名：　</w:t>',
+                                  '<w:t xml:space="preserve">[協定名：' + mark("agreement_name") + '</w:t>', 1)
+    agreement = agreement.replace("<w:t>□不要</w:t>", "<w:t>" + mark("check_agreement_not_required") + "不要</w:t>", 1)
+    # 地区計画区域内における行為の届出: 要［□届出済・□　年　月 届出予定］［地区名：］／□不要
+    first, rest = district.split("緑の環境", 1)
+    first = first.replace("<w:t>要［□届出済</w:t>", "<w:t>要［" + mark("check_district_notified") + "届出済</w:t>", 1)
+    first = first.replace('<w:t xml:space="preserve">　・　□　年　月 届出予定</w:t>',
+                          '<w:t xml:space="preserve">　・　' + mark("check_district_planned") + mark("district_planned_month") + ' 届出予定</w:t>', 1)
+    first = first.replace('<w:t xml:space="preserve">[地区名：　　　　</w:t>',
+                          '<w:t xml:space="preserve">[地区名：' + mark("district_area_name") + '</w:t>', 1)
+    first = first.replace("<w:t>□不要</w:t>", "<w:t>" + mark("check_district_not_required") + "不要</w:t>", 1)
+    xml = head + "建築協定に関する協議</w:t>" + agreement + anchor + first + "緑の環境" + rest
+    for key in ["check_agreement_consulted_done", "check_agreement_consulted_in_progress", "agreement_name",
+                "check_agreement_not_required", "check_district_notified", "check_district_planned",
+                "district_planned_month", "district_area_name", "check_district_not_required"]:
+        assert xml.count(mark(key)) == 1, key
+    ET.fromstring(xml)
+    return xml
+
+
+def add_side2(path):
+    """Lane district2: the second face's marks added to an agreement template made before them (in place)."""
+    data = path.read_bytes()
+    count = struct.unpack_from("<I", data, 0)[0]
+    offset, entries = 4, []
+    for _ in range(count):
+        name_size, data_size = struct.unpack_from("<HI", data, offset)
+        offset += 6
+        name = data[offset:offset + name_size]
+        offset += name_size
+        body = data[offset:offset + data_size]
+        offset += data_size
+        if name == b"word/document.xml":
+            body = patch_agreement_side2(body.decode("utf-8")).encode("utf-8")
+        entries.append((name, body))
+    assert offset == len(data)
+    with path.open("wb") as out:
+        out.write(struct.pack("<I", len(entries)))
+        for name, body in entries:
+            out.write(struct.pack("<HI", len(name), len(body)))
+            out.write(name)
+            out.write(body)
+
+
 def wrap_fifth(xml):
     """Comments around the fifth face (from its page break to before the sixth face)."""
     spans = nested_spans(xml)
@@ -335,7 +403,7 @@ def prepare(source, target, third, agreement=False):
             data = archive.read(name)
             if name == "word/document.xml":
                 xml = data.decode("utf-8")
-                xml = patch_agreement(xml) if agreement else patch_document(xml, third)
+                xml = patch_agreement_side2(patch_agreement(xml)) if agreement else patch_document(xml, third)
                 if not agreement and not third:
                     xml = wrap_fifth(xml)
                 data = xml.encode("utf-8")
@@ -355,11 +423,15 @@ def prepare(source, target, third, agreement=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("second", type=Path)
-    parser.add_argument("third", type=Path)
-    parser.add_argument("output", type=Path)
+    parser.add_argument("second", type=Path, nargs="?")
+    parser.add_argument("third", type=Path, nargs="?")
+    parser.add_argument("output", type=Path, nargs="?")
     parser.add_argument("--agreement", type=Path, help="0766_20240329.docx (建築協定等手続状況届出書)")
+    parser.add_argument("--add-side2", type=Path, help="an agreement.sbrform made before the second face's marks (lane district2)")
     args = parser.parse_args()
+    if args.add_side2:
+        add_side2(args.add_side2)
+        return
     args.output.mkdir(parents=True, exist_ok=True)
     prepare(args.second, args.output / "second.sbrform", False)
     prepare(args.third, args.output / "third.sbrform", True)

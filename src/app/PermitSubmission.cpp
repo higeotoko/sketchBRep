@@ -2,6 +2,7 @@
 #include "PermitApplicationArea.h"
 #include "PermitForms.h"
 
+#include "sbr/doc/DistrictPlan.h"  // lane district2
 #include "sbr/doc/Region.h"
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/IntakeSheets.h"
@@ -99,6 +100,9 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
   if (region) {
     link(region->intakeFormsSource.url, tr("%1の受付書式").arg(regionName));
     for (const auto& page : region->links) link(page.url, QString::fromStdString(page.title));
+    if (doc::districtStatus(document) == "inside")  // lane district2: the district's procedures (URLs only)
+      for (const auto& [key, page] : region->districtProcedures)
+        if (key == "notification" || key == "greening" || key == "design") link(page.url, QString::fromStdString(page.title));
     link(region->feeSource.url, tr("手数料表"));
   }
   auto* links = new QLabel(linkTexts.join(QStringLiteral("　")));
@@ -227,7 +231,11 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
   agreement->setObjectName(QStringLiteral("permitSubmissionAgreement"));
   layout->addWidget(buttons);
 
-  const auto items = requirements();
+  auto items = requirements();
+  // Lane district2: the district's papers (届出書・緑化率の適合証明・形態意匠の認定) when the site is inside and asks for them.
+  for (const auto& s : doc::districtSubmissions(document))
+    items.push_back({QString::fromStdString(s.name), QString::fromStdString(s.files), QString::fromStdString(s.drawings),
+                     QString::fromStdString(s.notes) + (s.url.empty() ? QString() : QStringLiteral(" ") + QString::fromStdString(s.url)), true});
   const auto openedAt = document.sequence();
   table->setRowCount(items.size());
   QString folder, feeArea, feeYen, feeNote;

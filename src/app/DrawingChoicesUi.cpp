@@ -60,6 +60,7 @@ void MainWindow::connectDrawingSettings(DrawingDialog& dialog) {
   hooks.textHeights = [this] { showDrawingPenDialog(); };
   hooks.sections = [this] { showSectionDrawingsDialog(); };
   hooks.sheetScales = [this] { showSheetScaleDialog(); };
+  hooks.districtPlan = [this] { showDistrictPlanDialog(); };  // lane district2
   hooks.choose = [this](const std::string& key, const std::string& value) {
     const Status ok = modeler_.setDrawingChoices({{key, value}});
     if (ok) updateTitle();

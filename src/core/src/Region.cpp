@@ -141,6 +141,8 @@ Region parse(const json& j) {
   }
   if (j.contains("building_ordinance")) r.buildingOrdinance = sourceOf(j.at("building_ordinance").value("source", json()));
   for (const auto& link : j.value("links", json::array())) r.links.push_back(sourceOf(link));
+  if (j.contains("district_procedures") && j.at("district_procedures").is_object())  // lane district2
+    for (const auto& [key, page] : j.at("district_procedures").items()) r.districtProcedures[key] = sourceOf(page);
   // docs/lanes/rules-fire.md
   if (j.contains("home_fire_alarms")) {
     const json& h = j.at("home_fire_alarms");

@@ -6114,7 +6114,10 @@ const std::vector<CommandDef>& commands() {
        "make: 'district', 'agreement' (as kept), 'status' (unchecked / outside / inside_no_rules / inside), 'stage1_rows' "
        "(地区計画の区域, and when inside 敷地面積の最低限度・用途の制限・建蔽率容積率・届出認定の知らせ; 建築協定) and 'stage10_rows' "
        "(inside: 壁面の位置・高さの最高限度・垣又はさく), 'wall_position' (road_mm, neighbor_mm, limit_line [[x, y], ...], "
-       "closest, under, under_length_mm) and 'height' (height_mm, eave_mm, north_clause chosen by the eave). Read only.",
+       "closest, under, under_length_mm) and 'height' (height_mm, eave_mm, north_clause chosen by the eave); 'papers' (lane "
+       "district2: what the papers show: outline_row (計画概要), other_zones (第三面 5), site_plan_wall_limit, "
+       "section_height_limit, check_table (地区計画の照合表), agreement_form_side2 (建築協定等手続状況届出書 第二面), submissions "
+       "(提出図書)). Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::districtPlanJson(m.document())); }},
       {"set_district_plan",
@@ -6129,13 +6132,16 @@ const std::vector<CommandDef>& commands() {
        "[{eave_max_m | eave_over_m, a, b_m}], north_ground_relief (the ordinance relieves a higher ground north: (差−1 m)/2), "
        "exempt_text, text}, max_coverage_pct, max_far_pct, fence {open_required, road_only, text}, greening_min_pct, "
        "design_text; 'notification_only' [{item, text}] (in the plan but not in the ordinance: listed as 届出で確認); "
-       "'procedures' {notification done / planned / not_required, notification_month}. Values only from the ordinance's "
-       "tables on the person's word, never guessed. One undo step. Answers as district_plan does.",
+       "'procedures' {notification done / planned / not_required, notification_month}; 'straddle' (lane district2, 条例第11条: "
+       "the site across the district's edge or two subareas) {other: \"outside\" or the other subarea's name, majority this / "
+       "other (where the site's greater part is), line [[x, y], ...] (mm, the line across the site, drawn on the site plan), "
+       "note}. Values only from the ordinance's tables on the person's word, never guessed. One undo step. Answers as "
+       "district_plan does.",
        SCHEMA({"type": "object", "properties": {
                "status": {"type": "string", "enum": ["unchecked", "outside", "inside_no_rules", "inside"]},
                "name": {"type": "string"}, "subarea": {"type": "string"}, "ordinance": {"type": "string"},
                "source": {"type": ["object", "string"]}, "items": {"type": "object"},
-               "notification_only": {"type": "array"}, "procedures": {"type": "object"}}}),
+               "notification_only": {"type": "array"}, "procedures": {"type": "object"}, "straddle": {"type": "object"}}}),
        [](doc::Modeler& m, const json& a) {
          const auto all = doc::withDistrictSection(m.document().settings().districtPlan, "district", a.dump());
          if (!all) throw ApiError(all.error());

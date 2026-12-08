@@ -51,6 +51,7 @@ add_library(sbr_core STATIC
   src/Porch.cpp  # docs/lanes/porch.md
   src/Zoning.cpp  # docs/lanes/sitedraw.md
   src/DistrictPlan.cpp  # lane district
+  src/DistrictPlanSheets.cpp  # lane district2
   src/SitePlanMarks.cpp  # docs/lanes/sitedraw.md
   src/SheetScales.cpp  # lane hfinish (docs/406 その 11 の 1)
   src/SheetParts.cpp  # lane hfinish: the cover, the member marks' table

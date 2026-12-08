@@ -133,6 +133,7 @@ add_executable(sbr_core_tests
   test_example_f.cpp
   test_site_fence.cpp  # docs/lanes/fence.md
   test_district_plan.cpp  # lane district
+  test_district_papers.cpp  # lane district2
   test_closing_faces.cpp
   test_follow_me.cpp
   test_ux_gate1.cpp

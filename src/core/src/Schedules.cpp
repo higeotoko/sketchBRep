@@ -3425,6 +3425,14 @@ Result<std::vector<HeightDistrictSample>> heightDistrictAt(
   using R = Result<std::vector<HeightDistrictSample>>;
   const auto rule = siteHeightDistrictRule(document);  // docs/lanes/region2.md: with the relief
   if (!rule) return R::failure(heightDistrictsKnown() + "のいずれかを登録してください");
+  return heightDistrictRuleAt(document, *rule, confirmedNeighbors, points, groundZMm, singleNorthRoadConfirmed);
+}
+
+Result<std::vector<HeightDistrictSample>> heightDistrictRuleAt(  // lane district2: a rule the caller gives
+    const Document& document, const HeightDistrictRule& given, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
+    const std::vector<gp_Pnt>& points, double groundZMm, bool singleNorthRoadConfirmed) {
+  using R = Result<std::vector<HeightDistrictSample>>;
+  const HeightDistrictRule* rule = &given;
   if (points.empty()) return R::failure("照合する点を指定してください");
   const double capZ = groundZMm + heightDistrictCapMm(*rule);
   if (!std::isfinite(capZ)) return R::failure("地盤面の高さを確認してください");
@@ -6987,7 +6995,11 @@ draw::Table scheduleTable(const Document& document, int which) {
     if (given.count("residence")) item("residence", "住居表示", source);
     item("city_planning", "都市計画区域等", source + "。法の区域の確認は申請先で");
     item("fire_zone", "防火地域", source + "。防火の規定との照合はしていません");
-    item("other_zones", "その他の区域、地域、地区又は街区", source);
+    {  // lane district2: the district's name added to the words given (第三面 5)
+      const auto it = given.find("other_zones");
+      const std::string zones = districtOtherZones(document, it == given.end() ? std::string() : projectOutlineText("other_zones", it->second));
+      t.rows.push_back({"その他の区域、地域、地区又は街区", zones.empty() ? missing : zones, source});
+    }
     item("main_use", "主要用途", source + (given.count("use_code") ? "。区分 " + given.at("use_code") : std::string()));
     item("work_kind", "工事種別", source);
     if (given.count("permissions")) item("permissions", "許可・認定等", source);
@@ -7059,6 +7071,7 @@ draw::Table scheduleTable(const Document& document, int which) {
       auto rows = zoningOutlineRows(document, ratio(areas.buildingKnown, areas.buildingArea), ratio(areas.ratioKnown, areas.ratioTotal));
       if (!rows.empty() && !daylightZone.empty()) rows.front()[2] += "。採光の区分 " + daylightZone;
       for (auto& row : rows) t.rows.push_back(std::move(row));
+      t.rows.push_back(districtOutlineRow(document));  // lane district2: 地区計画・建築協定
     }
     int storeys = 0, basements = 0;
     for (const AreaRow& row : areas.rows) {
@@ -7853,6 +7866,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
         if (span.source) view.heightEnvelope.push_back({span.a, span.b, names[static_cast<int>(*span.source)]});
       if (!view.heightEnvelope.empty()) view.roadSlant.reset();  // the envelope has the road slant in it
     }
+    appendDistrictHeightEnvelope(document, view);  // lane district2: 地区計画の高さの最高限度 (DistrictPlanSheets.cpp)
     planned.push_back({view.title, view, std::nullopt, {}});
   }
   const char* sides[4] = {"南立面図", "東立面図", "北立面図", "西立面図"};
@@ -7915,6 +7929,8 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     auto table = fireSpreadSheetTable(document, fire);  // docs/lanes/smallfix4.md (A8-7): walls, eaves and openings
     planned.push_back({table.title, std::nullopt, std::move(table), {}});
   }
+  if (auto table = districtCheckTable(document); !table.rows.empty())  // lane district2: 地区計画の照合表
+    planned.push_back({table.title, std::nullopt, std::move(table), {}});
   // docs/208: a plan of the bracing walls for each storey of the wall calculation (its n-th storey
   // on the model's n-th floor level, or the ground when there are fewer levels).
   if (document.settings().wallCalculation != "{}") {
