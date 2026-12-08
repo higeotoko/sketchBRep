@@ -57,9 +57,13 @@ int leaderAngle(const Document& document);
 //   only.
 // - "level_datum": the ±0 of the elevations' and sections' levels. "site" (default, as before): the site plan's datum
 //   (the site ground's datum, when its height in the model is given); "building_gl": the GL round the building.
+// - "area_rounding" (lane hlast, docs/406 その 15 の 2): how the areas on the permit's papers are cut to two decimals.
+//   "floor" (default: 小数第3位以下を切り捨て, as 熊本の作成例 0-1・0-5 write 69.14 for 69.146) or "round" (四捨五入, for a
+//   審査機関 that asks for it). One rule for every paper (permitArea).
 struct DrawingChoices {
   std::string siteOutlineDims = "chain";
   std::string levelDatum = "site";
+  std::string areaRounding = "floor";
 };
 // key, label, the values with their labels: for the screen and the AI.
 struct DrawingChoiceKind {

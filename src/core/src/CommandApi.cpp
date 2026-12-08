@@ -4773,10 +4773,12 @@ const std::vector<CommandDef>& commands() {
        "(docs/lanes/smallrules.md): true for a room with no ceiling (not with a ceiling height): the 住宅用防災機器 row (stage 3) "
        "then reads the roof's underside above a detector as its ceiling (総務省令第138号 第7条第2号) and says 要確認. Lane sheetnotes: "
        "'floor_base', 'wall_base', 'ceiling_base' (下地, e.g. 構造用合板 t24 / PB t12.5), 'skirting' (巾木), 'cornice' (廻り縁): the "
-       "finish schedule's columns (shown only when some room has one). One undo step.",
+       "finish schedule's columns (shown only when some room has one). Lane hlast: 'fittings' (建具の室内側の材料, e.g. "
+       "木製フラッシュ戸 F☆☆☆☆, a name given in set_interior_materials for its class): the 使用建築材料表's row 建具 (令第20条の7 "
+       "counts the fittings' inner side in the room's interior); empty: 未入力 there. One undo step.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "use": {"type": "string"}, "floor": {"type": "string"},
                "floor_base": {"type": "string"}, "wall_base": {"type": "string"}, "ceiling_base": {"type": "string"},
-               "skirting": {"type": "string"}, "cornice": {"type": "string"},
+               "skirting": {"type": "string"}, "cornice": {"type": "string"}, "fittings": {"type": "string"},
                "wall": {"type": "string"}, "ceiling": {"type": "string"}, "ceiling_height": {"type": "number"},
                "ratio_part": {"type": "string"}, "floor_offset": {"type": ["number", "null"]},
                "use_code": {"type": "string"}, "use_name": {"type": "string"}, "kind": {"type": "string"},
@@ -4801,6 +4803,7 @@ const std::vector<CommandDef>& commands() {
          if (a.contains("ceiling_base")) finish.ceilingBase = text(a, "ceiling_base");
          if (a.contains("skirting")) finish.skirting = text(a, "skirting");
          if (a.contains("cornice")) finish.cornice = text(a, "cornice");
+         if (a.contains("fittings")) finish.fittings = text(a, "fittings");  // lane hlast
          if (a.contains("floor_offset")) {  // docs/321
            if (a.at("floor_offset").is_null()) finish.floorOffset.reset();
            else finish.floorOffset = number(a, "floor_offset");
@@ -4811,7 +4814,8 @@ const std::vector<CommandDef>& commands() {
                      {"floor_offset", finish.floorOffset ? json(*finish.floorOffset) : json()},
                      {"use_code", finish.useCode}, {"use_name", finish.useName}, {"kind", finish.kind},
                      {"no_ceiling", finish.noCeiling}, {"floor_base", finish.floorBase}, {"wall_base", finish.wallBase},
-                     {"ceiling_base", finish.ceilingBase}, {"skirting", finish.skirting}, {"cornice", finish.cornice}};
+                     {"ceiling_base", finish.ceilingBase}, {"skirting", finish.skirting}, {"cornice", finish.cornice},
+                     {"fittings", finish.fittings}};
        }},
       {"make_ceilings",
        "Ceilings as boards (docs/123): for each room ('rooms': ids; default all) with a ceiling height "
@@ -7746,16 +7750,22 @@ const std::vector<CommandDef>& commands() {
        "from the site's edge to the walls, at the outline's steps, on to the other edge, as 熊本の作成例 0-4) or 'overall' "
        "(the whole width and depth only). 'level_datum': the ±0 of the elevations' and sections' levels, 'site' (default: "
        "the site plan's datum, when the site ground gives its height in the model) or 'building_gl' (the GL round the "
-       "building: the GL level). null or \"\" puts one back to its default. With none: what they are now. Returns "
+       "building: the GL level). 'area_rounding' (lane hlast): the areas on the permit's papers (計画概要・面積の表・求積図・"
+       "室の表・外壁の構成・小屋裏物置・段階の字), 'floor' (default: 小数第3位以下を切り捨て) or 'round' (四捨五入). "
+       "null or \"\" puts one back to its default. With none: what they are now. Returns "
        "drawing_choices.",
        SCHEMA({"type": "object", "properties": {"site_outline_dims": {"type": ["string", "null"]},
-               "level_datum": {"type": ["string", "null"]}}}),
+               "level_datum": {"type": ["string", "null"]}, "area_rounding": {"type": ["string", "null"]}}}),
        [](doc::Modeler& m, const json& a) {
          std::map<std::string, std::string> given;
          for (const auto& [key, value] : a.items()) {
            const auto& kinds = doc::drawingChoiceKinds();
            if (std::none_of(kinds.begin(), kinds.end(), [&](const doc::DrawingChoiceKind& k) { return k.key == key; }))
-             throw ApiError("選べる物は site_outline_dims・level_datum のどれかです（" + key + "）");
+           {
+             std::string keys;
+             for (const doc::DrawingChoiceKind& k : kinds) keys += (keys.empty() ? "" : "・") + k.key;
+             throw ApiError("選べる物は " + keys + " のどれかです（" + key + "）");
+           }
          }
          for (const doc::DrawingChoiceKind& k : doc::drawingChoiceKinds()) {
            if (!a.contains(k.key)) continue;

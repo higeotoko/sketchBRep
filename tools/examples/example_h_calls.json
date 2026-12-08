@@ -1656,7 +1656,8 @@
    "floor_base": "構造用合板 24mm",
    "skirting": "畳寄せ",
    "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm"
+   "ceiling_base": "プラスターボード 9.5mm",
+   "fittings": "木製建具"
   }
  },
  {
@@ -1687,7 +1688,8 @@
    "floor": "合板",
    "wall": "合板",
    "ceiling": "合板",
-   "ceiling_height": 2400
+   "ceiling_height": 2400,
+   "fittings": "木製建具"
   }
  },
  {
@@ -1722,7 +1724,8 @@
    "floor_base": "構造用合板 24mm",
    "skirting": "雑巾摺り",
    "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm"
+   "ceiling_base": "プラスターボード 9.5mm",
+   "fittings": "木製建具"
   }
  },
  {
@@ -1757,7 +1760,8 @@
    "floor_base": "構造用合板 24mm",
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm"
+   "ceiling_base": "プラスターボード 9.5mm",
+   "fittings": "木製建具"
   }
  },
  {
@@ -1792,7 +1796,8 @@
    "floor_base": "構造用合板 24mm",
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm"
+   "ceiling_base": "プラスターボード 9.5mm",
+   "fittings": "木製建具"
   }
  },
  {
@@ -1827,7 +1832,8 @@
    "floor_base": "構造用合板 24mm",
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm"
+   "ceiling_base": "プラスターボード 9.5mm",
+   "fittings": "木製建具"
   }
  },
  {
@@ -1862,7 +1868,8 @@
    "floor_base": "構造用合板 24mm",
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm"
+   "ceiling_base": "プラスターボード 9.5mm",
+   "fittings": "木製建具"
   }
  },
  {
@@ -1897,7 +1904,8 @@
    "floor_base": "構造用合板 24mm",
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm"
+   "ceiling_base": "プラスターボード 9.5mm",
+   "fittings": "木製建具"
   }
  },
  {
@@ -1931,7 +1939,8 @@
    "ceiling_height": 2400,
    "floor_base": "構造用合板 24mm",
    "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm"
+   "ceiling_base": "プラスターボード 9.5mm",
+   "fittings": "木製建具"
   }
  },
  {
@@ -1962,7 +1971,8 @@
    "floor": "システムバス",
    "wall": "システムバス",
    "ceiling": "システムバス",
-   "ceiling_height": 2200
+   "ceiling_height": 2200,
+   "fittings": "木製建具"
   }
  },
  {
@@ -1996,7 +2006,8 @@
    "ceiling_height": 2400,
    "floor_base": "構造用合板 24mm",
    "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm"
+   "ceiling_base": "プラスターボード 9.5mm",
+   "fittings": "木製建具"
   }
  },
  {
@@ -2031,7 +2042,8 @@
    "floor_base": "構造用合板 24mm",
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm"
+   "ceiling_base": "プラスターボード 9.5mm",
+   "fittings": "木製建具"
   }
  },
  {
@@ -2066,7 +2078,8 @@
    "floor_base": "構造用合板 24mm",
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm"
+   "ceiling_base": "プラスターボード 9.5mm",
+   "fittings": "木製建具"
   }
  },
  {
@@ -2101,7 +2114,8 @@
    "floor_base": "構造用合板 24mm",
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm"
+   "ceiling_base": "プラスターボード 9.5mm",
+   "fittings": "木製建具"
   }
  },
  {
@@ -2135,7 +2149,8 @@
    "ceiling_height": 2400,
    "floor_base": "構造用合板 24mm",
    "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm"
+   "ceiling_base": "プラスターボード 9.5mm",
+   "fittings": "木製建具"
   }
  },
  {
@@ -2170,7 +2185,8 @@
    "floor_base": "構造用合板 24mm",
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm"
+   "ceiling_base": "プラスターボード 9.5mm",
+   "fittings": "木製建具"
   }
  },
  {
@@ -2205,7 +2221,8 @@
    "floor_base": "構造用合板 24mm",
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm"
+   "ceiling_base": "プラスターボード 9.5mm",
+   "fittings": "木製建具"
   }
  },
  {
@@ -5199,6 +5216,7 @@
     {
      "kind": "ventilation",
      "name": "壁付式第三種換気設備（センサー24換気）",
+     "model": "架空の品番（例題）",
      "value": "0.5 回/h",
      "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8・0-12"
     },
@@ -5294,6 +5312,12 @@
      "name": "システムバス",
      "class": "exempt",
      "mark": "対象外",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2"
+    },
+    {
+     "name": "木製建具",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
      "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2"
     }
    ]
@@ -5965,7 +5989,7 @@
      {
       "id": "1",
       "name": "1階",
-      "area_m2": 69.15,
+      "area_m2": 69.14,
       "lw_cm_m2": 35,
       "lw_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表2・添付2（新しい壁量等の基準に対応した表計算ツール ver1.3 の出力、日本住宅・木材技術センター）",
       "lean_to_cm_m2": 17,
@@ -5982,12 +6006,14 @@
         10920
        ]
       },
-      "side_areas_m2": "$frame.first_floor.side_areas_m2"
+      "side_areas_m2": "$frame.first_floor.side_areas_m2",
+      "wd_n_m2": 4628,
+      "wd_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 添付2（表計算ツール ver1.3）「床面積当たりの荷重（柱の小径用）」：1階 外周柱 4.628・内部柱 3.323、2階 外周柱 1.627・内部柱 1.202 kN/m²。外周柱の値を入れた"
      },
      {
       "id": "2",
       "name": "2階",
-      "area_m2": 53.0,
+      "area_m2": 52.99,
       "lw_cm_m2": 23,
       "lw_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表2・添付2（新しい壁量等の基準に対応した表計算ツール ver1.3 の出力、日本住宅・木材技術センター）",
       "wind_x_m2": 17.51,
@@ -6002,7 +6028,9 @@
         0,
         7280
        ]
-      }
+      },
+      "wd_n_m2": 1627,
+      "wd_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 添付2（表計算ツール ver1.3）「床面積当たりの荷重（柱の小径用）」：1階 外周柱 4.628・内部柱 3.323、2階 外周柱 1.627・内部柱 1.202 kN/m²。外周柱の値を入れた"
      }
     ],
     "walls": [
@@ -7676,7 +7704,9 @@
      "grade": "SD295",
      "concrete_fc": 24,
      "slump": 18,
-     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-3 基礎断面詳細図"
+     "cover_stem": 40,
+     "cover_base": 60,
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-3 基礎断面詳細図。かぶり厚さは建築基準法施行令 第79条第1項の最低の値（布基礎の立上り 4 cm・基礎 6 cm。e-Gov 2026-12-08 確認。熊本の図に値が無い：例題の作り）"
     }
    }
   },
@@ -7761,7 +7791,9 @@
      "grade": "SD295",
      "concrete_fc": 24,
      "slump": 18,
-     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-3 基礎断面詳細図"
+     "cover_stem": 40,
+     "cover_base": 60,
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-3 基礎断面詳細図。かぶり厚さは建築基準法施行令 第79条第1項の最低の値（布基礎の立上り 4 cm・基礎 6 cm。e-Gov 2026-12-08 確認。熊本の図に値が無い：例題の作り）"
     }
    }
   }

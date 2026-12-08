@@ -9,7 +9,14 @@
 #include <optional>
 #include <string>
 
+#include <array>
+
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepClass_FaceClassifier.hxx>
 #include <Bnd_Box.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Face.hxx>
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Modeler.h"
@@ -24,6 +31,97 @@ std::string grouped(double v) {
   std::string d = b;
   for (int i = static_cast<int>(d.size()) - 3; i > 0 && d[static_cast<std::size_t>(i) - 1] != '-'; i -= 3) d.insert(static_cast<std::size_t>(i), ",");
   return d;
+}
+
+// Lane hlast (例題H の 3 回目の比べ 申4): the parts of a room's ceiling line from `a` to `b` (plan points on the cut, 0..1
+// along it) that lie under the floor of the storey above `floor`: the frame's floor boards (floor_sheathing, cut round the
+// stairwell by the frame's floor_openings) and the slabs (create_slab, opened by open_floor_for_stair: their downward
+// faces, holes and all) whose underside is within 400 under the next storey's level. Where the model has no floor up there
+// at all (none drawn, or the top storey under its roof), the whole line, as before.
+std::vector<std::pair<double, double>> ceilingRuns(const Document& document, const gp_Pnt& a, const gp_Pnt& b, double floor) {
+  std::vector<std::pair<double, double>> whole{{0.0, 1.0}};
+  std::optional<double> above;
+  for (const FloorLevel& l : document.settings().levels)
+    if (isFloorLevelName(l.name) && l.elevation > floor + 1000.0 && (!above || l.elevation < *above)) above = l.elevation;
+  if (!above) return whole;
+  std::vector<std::array<double, 4>> boards;
+  std::vector<TopoDS_Face> slabs;
+  for (const Object& o : document.objects()) {
+    const auto k = o.attributes.find("kind");
+    if (k == o.attributes.end() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    if (k->second != "floor_sheathing" && k->second != "slab") continue;
+    const Bnd_Box box = document.worldBounds(o);
+    if (box.IsVoid()) continue;
+    double x0, y0, z0, x1, y1, z1;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    if (z0 < *above - 400.0 || z0 > *above + 50.0) continue;
+    if (k->second == "floor_sheathing") {
+      boards.push_back({x0, y0, x1, y1});
+      continue;
+    }
+    for (TopExp_Explorer e(document.worldShape(o), TopAbs_FACE); e.More(); e.Next()) {
+      const TopoDS_Face face = TopoDS::Face(e.Current());
+      BRepAdaptor_Surface surface(face);
+      if (surface.GetType() != GeomAbs_Plane) continue;
+      gp_Dir n = surface.Plane().Axis().Direction();
+      if (face.Orientation() == TopAbs_REVERSED) n.Reverse();
+      if (n.Z() > -1 + 1e-6) continue;  // the downward faces
+      slabs.push_back(face);
+    }
+  }
+  if (boards.empty() && slabs.empty()) return whole;
+  // Only inside the storey above's outline is a missing floor a well: past it (a lean-to's room under its own roof) the
+  // ceiling is there with no floor over it.
+  const auto storeyAbove = Modeler::enclosedOutlines(document, *above);
+  if (storeyAbove.empty()) return whole;
+  const auto underStorey = [&](double x, double y) {
+    for (const auto& loop : storeyAbove) {
+      bool in = false;
+      for (std::size_t i = 0, j = loop.size() - 1; i < loop.size(); j = i++)
+        if ((loop[i].Y() > y) != (loop[j].Y() > y) && x < (loop[j].X() - loop[i].X()) * (y - loop[i].Y()) / (loop[j].Y() - loop[i].Y()) + loop[i].X())
+          in = !in;
+      if (in) return true;
+    }
+    return false;
+  };
+  const auto covered = [&](double x, double y) {
+    if (!underStorey(x, y)) return true;
+    for (const auto& r : boards)
+      if (x >= r[0] - 1.0 && x <= r[2] + 1.0 && y >= r[1] - 1.0 && y <= r[3] + 1.0) return true;
+    for (const TopoDS_Face& f : slabs) {
+      BRepAdaptor_Surface s(f);
+      BRepClass_FaceClassifier inside(f, gp_Pnt(x, y, s.Plane().Location().Z()), 1e-3);
+      if (inside.State() == TopAbs_IN || inside.State() == TopAbs_ON) return true;
+    }
+    return false;
+  };
+  const double length = std::hypot(b.X() - a.X(), b.Y() - a.Y());
+  if (length < 1.0) return whole;
+  const int steps = std::max(2, static_cast<int>(std::ceil(length / 50.0)));
+  std::vector<std::pair<double, double>> runs;
+  std::optional<double> start;
+  for (int i = 0; i <= steps; ++i) {
+    const double t = static_cast<double>(i) / steps;
+    const bool in = covered(a.X() + (b.X() - a.X()) * t, a.Y() + (b.Y() - a.Y()) * t);
+    if (in && !start) start = t;
+    if ((!in || i == steps) && start) {
+      const double end = in ? 1.0 : static_cast<double>(i - 1) / steps;
+      if ((end - *start) * length >= 100.0) runs.push_back({*start, end});
+      start.reset();
+    }
+  }
+  // Runs a step apart (the joint between two boards) as one.
+  std::vector<std::pair<double, double>> merged;
+  for (const auto& r : runs) {
+    if (!merged.empty() && (r.first - merged.back().second) * length <= 120.0) merged.back().second = r.second;
+    else merged.push_back(r);
+  }
+  // The room's own ends: a run reaching within a step of an end goes to it (the boards stop at the walls' faces).
+  if (!merged.empty()) {
+    if (merged.front().first * length <= 300.0) merged.front().first = 0.0;
+    if ((1.0 - merged.back().second) * length <= 300.0) merged.back().second = 1.0;
+  }
+  return merged;
 }
 }  // namespace
 
@@ -88,11 +186,17 @@ void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const
         }
         if (!modelled) {
           const double vc = local(gp_Pnt(a.X(), a.Y(), floor + r.ceilingHeight)).Y();
-          draw::Item c;
-          c.kind = draw::Item::Kind::Line;
-          c.pen = draw::Pen::Visible;
-          c.points = {gp_Pnt2d(crossings[k].first, vc), gp_Pnt2d(crossings[k + 1].first, vc)};
-          out.push_back(std::move(c));
+          // Lane hlast (例題H の 3 回目の比べ 申4): only under the floor of the storey above: where that floor is open (a
+          // stairwell, a 吹抜け) there is no ceiling, the room goes up through it (the line ran across the stair's well).
+          for (const auto& [t0, t1] : ceilingRuns(document, a, b, floor)) {
+            draw::Item c;
+            c.kind = draw::Item::Kind::Line;
+            c.pen = draw::Pen::Visible;
+            const double ua = crossings[k].first + (crossings[k + 1].first - crossings[k].first) * t0;
+            const double ub = crossings[k].first + (crossings[k + 1].first - crossings[k].first) * t1;
+            c.points = {gp_Pnt2d(ua, vc), gp_Pnt2d(ub, vc)};
+            out.push_back(std::move(c));
+          }
         }
       }
       // The ceiling's height drawn here, not as a dimension of the sheet (its value, stepping off a line through it, went

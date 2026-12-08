@@ -2709,7 +2709,8 @@ TEST_F(Schedules, PermitChecksReadTheRoofStage) {
   EXPECT_EQ(rowOf(all, "まだ確かめていない事")["state"], "未評価");
   // A gable roof with eaves 1200 on the walls' top: no wall up to it yet.
   const std::string roof = ok("create_roof", {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"height", 3000}, {"eave", 1200}})["id"];
-  const std::string name = modeler.document().find(roof)->name;
+  // Lane hlast (見2): the stage rows say the app's own name in the reader's words (Roof 1 → 屋根 1).
+  const std::string name = sbr::doc::readerWords(modeler.document(), modeler.document().find(roof)->name);
   all = rows();
   json row = rowOf(all, name);
   EXPECT_EQ(row["state"], "要確認");

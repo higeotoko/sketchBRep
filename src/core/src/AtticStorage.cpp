@@ -83,9 +83,13 @@ std::string sourceText(const json& handling) {
 std::map<std::string, double> legalFloors(const Document& d) {
   std::map<std::string, double> out;
   for (const AreaRow& r : areaTable(d).rows)
-    if (r.enclosedKnown && r.legalKnown) out[r.level] = r.legalFloor / 1e6;
+    if (r.enclosedKnown && r.legalKnown) out[r.level] = permitAreaValue(d, r.legalFloor);  // lane hlast: as the outline writes it
   return out;
 }
+
+// Lane hlast (例題H の 3 回目の比べ 見12): half the storey's floor area as the permit's papers write an area (52.99 / 2 =
+// 26.495 written 26.49 when the figures are cut, not 26.50).
+double halfOf(const Document& d, double floorM2) { return permitAreaValue(d, floorM2 * 1e6 / 2); }
 
 struct Judged {
   AtticStorage s;
@@ -115,7 +119,7 @@ std::vector<Judged> judge(const Document& d) {
       const bool half = j.levelSum < *j.floorM2 / 2 - 1e-9;
       j.lines.push_back("水平投影面積 " + fmt(j.levelSum) + " m²（" + s.level + " の小屋裏物置の合計" +
                         (s.access == "fixed_stair" ? "、固定階段を含む" : "") + "）＜ " + s.level + " の床面積 " + fmt(*j.floorM2) + " m² × 1/2 = " +
-                        fmt(*j.floorM2 / 2) + " m²：" + (half ? "内" : "超える"));
+                        fmt(halfOf(d, *j.floorM2)) + " m²：" + (half ? "内" : "超える"));
       j.known = true;
       j.notStorey = low && half;
     } else {
@@ -491,7 +495,7 @@ draw::Table atticStorageTable(const Document& document) {
   for (std::size_t i = 0; i < judged.size(); ++i) {
     const Judged& j = judged[i];
     t.rows.push_back({j.s.name, j.s.level, fmt(j.s.countedM2()) + " m²", mmText(j.s.hMax) + " mm（平均 " + mmText(j.s.hAvg) + "）",
-                      j.floorM2 ? fmt(*j.floorM2 / 2) + " m²" : "未評価",
+                      j.floorM2 ? fmt(halfOf(document, *j.floorM2)) + " m²" : "未評価",
                       !j.known ? "未評価" : j.notStorey ? "扱わない" : "扱う（要確認）",
                       j.regionState == "値の内" ? "算入しない" : j.regionState == "要確認" ? "要確認" : "未評価（行政庁に確かめる）",
                       i < shares.size() ? (shares[i].zeroed ? "0（1/8 以下）" : fmt(shares[i].a) + " m²") : "—"});
@@ -582,16 +586,10 @@ std::vector<draw::Item> atticStorageItems(const Document& document, const draw::
           const double u = at[k] + std::clamp(0.2 * (at[k + 1] - at[k]), 3.0 * sp, 8.0 * sp);
           line(draw::Pen::Dimension, u, vLow, u, vHigh);
           for (const double v : {vLow, vHigh}) line(draw::Pen::Dimension, u - 0.85 * sp, v - 0.85 * sp, u + 0.85 * sp, v + 0.85 * sp);
-          draw::Item t;
-          t.kind = draw::Item::Kind::Text;
-          t.pen = draw::Pen::Dimension;
-          t.text = "内法 " + mmText(s.hMax);
-          t.height = 2.0;
-          t.angle = std::acos(-1.0) / 2;
-          t.hAlign = 1;
-          t.vAlign = 0;
-          t.points = {gp_Pnt2d(u - 1.2 * sp, (vLow + vHigh) / 2)};
-          out.push_back(std::move(t));
+          // Lane hlast (例題H の 3 回目の比べ 申4): its words led out to a clear place (written up along the line inside, 2 mm
+          // high, they lay among the roof framing's posts and purlins and could not be read): the sheet's rule for words,
+          // near the line where clear (horizontal), else the margin's column; the line itself stays in the storage.
+          marks.push_back({gp_Pnt2d(u, (vLow + vHigh) / 2), "内法 " + mmText(s.hMax), 2.5});
         }
         draw::View::BracingMark m{gp_Pnt2d((at[k] + at[k + 1]) / 2, (vLow + vHigh) / 2), words + "（平均 " + mmText(s.hAvg) + "）", 2.5};
         m.beside = true;

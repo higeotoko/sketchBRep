@@ -5,6 +5,8 @@
 //   (a = h/2.1 × A, to its storey and the ones under it; 1/8 → 0; the side parts by the part over them).
 #include <gtest/gtest.h>
 
+#include <cmath>
+
 #include <nlohmann/json.hpp>
 #include <string>
 
@@ -264,7 +266,8 @@ TEST_F(Attic, NotAStoreyByTheAdviceAndTheRegionsHandling) {
   ASSERT_EQ(r["items"].size(), 1u);
   const json& item = r["items"][0];
   EXPECT_NEAR(item["area_m2"].get<double>(), 6.6248, 1e-3);
-  EXPECT_NEAR(item["storey_floor_m2"].get<double>(), 6 * M * 4 * M / 1e6, 1e-3);
+  // Lane hlast: the storey's floor area as the permit's papers write it (小数第3位以下を切り捨て: 19.8744 → 19.87).
+  EXPECT_NEAR(item["storey_floor_m2"].get<double>(), std::floor(6 * M * 4 * M / 1e4) / 100, 1e-6);
   EXPECT_EQ(item["not_a_storey"], true);
   EXPECT_EQ(item["floor_area_handling"], "未評価");  // no region chosen: the handling is not in the data
   // 横浜市: 神奈川県建築基準法取扱基準 第6章 (windows 1/20).

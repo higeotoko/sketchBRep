@@ -94,7 +94,19 @@ struct Item {
   // 0xRRGGBB (-1: the pen's own) and width on paper in mm (0: the pen's own).
   int rgb = -1;
   double width = 0.0;
+  // Lane hlast (例題H の 3 回目の比べ 申9): where one pen draws lines of different meaning (the site plan's hidden lines:
+  // the roofs seen from above, the wall setback's limit line, the building's ground contact), each its own dashes and
+  // its own row in the legend: `dash` 0 the pen's own, 1 dash-dot-dot (二点鎖線), 2 dots (点線); `legend` the row's
+  // words (empty: the pen's own row).
+  int dash = 0;
+  std::string legend;
+  // Lane hlast (例題H の 3 回目の比べ 見13): words laid in the margin's column (layInMargin): when only they keep the drawing
+  // off its paper at the scale chosen, they are written as a key (注1) there and in full among the drawing's notes, so
+  // the scale is decided by the drawing itself, not by them.
+  bool aside = false;
 };
+// Lane hlast: the dashes an item is drawn with (its own `dash`, else its pen's), mm on paper.
+std::vector<double> itemDashes(const Item& item);
 
 // docs/365: the key of a movable word: the drawing's title, the kind of word (member, mark, room), the words and the
 // point it names (model mm in the view, rounded), so it is the same word when the drawing is made again.

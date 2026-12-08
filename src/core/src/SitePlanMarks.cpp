@@ -338,9 +338,33 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
             }
             return false;
           };
+          // Lane hlast (例題H の 3 回目の比べ 申10): the chain's ends are the ends of the site's side it is drawn along (the
+          // side facing the chain), not the site's box: on a site whose far sides are not square to it (例題H: the south
+          // side runs 100 lower in the west), the box's corner is another side's and the chain added up to more than the
+          // side it stands by (1,480 the west side's, 14,900 for an east side of 14,800).
+          const auto sideEnds = [&](bool alongX) -> std::pair<double, double> {
+            const gp_Vec facing = alongX ? gp_Vec(0, below ? -1.0 : 1.0, 0) : gp_Vec(right ? 1.0 : -1.0, 0, 0);
+            double lo = 1e300, hi = -1e300;
+            for (std::size_t i = 0; i < n; ++i) {
+              const gp_Pnt& p = v[i];
+              const gp_Pnt& q = v[(i + 1) % n];
+              gp_Vec d(p, q);
+              d.SetZ(0);
+              if (d.Magnitude() < 300.0) continue;
+              d.Normalize();
+              gp_Vec outward(d.Y(), -d.X(), 0);
+              const gp_Pnt mid((p.XYZ() + q.XYZ()) / 2);
+              if (gp_Vec(gp_Pnt(centre), mid).Dot(outward) < 0) outward.Reverse();
+              if (outward.Dot(facing) < 0.7) continue;
+              for (const gp_Pnt& e : {p, q}) lo = std::min(lo, alongX ? e.X() : e.Y()), hi = std::max(hi, alongX ? e.X() : e.Y());
+            }
+            if (lo > hi) return {alongX ? sx0 : sy0, alongX ? sx1 : sy1};
+            return {lo, hi};
+          };
           const auto stops = [&](bool alongX) {
             const double lo = alongX ? x0 : y0, hi = alongX ? x1 : y1;
-            std::vector<double> at{alongX ? sx0 : sy0, lo, hi, alongX ? sx1 : sy1};  // the edges and the walls' ends, always
+            const auto [edge0, edge1] = sideEnds(alongX);
+            std::vector<double> at{edge0, lo, hi, edge1};  // the side's ends and the walls' ends, always
             std::vector<double> steps;
             // Where the outline turns: beyond the corner on the dimension's side is outside, and along the side the inside
             // changes (just in from it, or just out from it); a partition's end on an outer wall is not a turn.
@@ -508,6 +532,9 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       limit.kind = Item::Kind::Polyline;
       limit.pen = Pen::Hidden;
       limit.closed = true;
+      // Lane hlast (例題H の 3 回目の比べ 申9): 二点鎖線 with its own legend row: as a dashed line it read as the roof's.
+      limit.dash = 1;
+      limit.legend = "外壁後退ライン（法54条）";
       for (const gp_Pnt& p : setback.limitLine) limit.points.push_back(uv(p));
       view.items.push_back(std::move(limit));
       // The words by the longest side, a quarter along.
@@ -522,7 +549,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       char text[64];
       std::snprintf(text, sizeof text, "外壁後退ライン %.1f m", setback.limitMm / 1000.0);
       view.bracingMarks.push_back({uv(gp_Pnt(a.X() + (b.X() - a.X()) * 0.75, a.Y() + (b.Y() - a.Y()) * 0.75, z)), text, 2.5});
-      notes.push_back("破線：外壁後退ライン（法54条、都市計画の限度 " + setback.limitText + "）　" + setback.state + "：" + setback.summary);
+      notes.push_back("二点鎖線：外壁後退ライン（法54条、都市計画の限度 " + setback.limitText + "）　" + setback.state + "：" + setback.summary);
     } else if (setback.state == "未入力") {
       notes.push_back("外壁の後退距離（法54条）：" + setback.summary);
     }
@@ -671,7 +698,10 @@ void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std:
     return true;
   };
   for (Item& i : visible)
-    if (allOnRoof(i)) i.pen = Pen::Hidden;
+    if (allOnRoof(i)) {
+      i.pen = Pen::Hidden;
+      i.legend = "屋根（軒・棟・隅棟）";  // lane hlast: its own legend row, apart from the other dashed lines
+    }
   hidden.erase(std::remove_if(hidden.begin(), hidden.end(), allOnRoof), hidden.end());
   // The same outline twice (a storey's outline found at two levels) is drawn once.
   std::set<std::vector<std::pair<long long, long long>>> drawn;

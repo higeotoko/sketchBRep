@@ -127,7 +127,7 @@ void renderSheet(QPainter& p, const draw::Sheet& sheet, const QRectF& target) {
       const double width = std::max(i.width > 0 ? i.width : draw::penWidth(i.pen), 0.05) * k;
       pen.setWidthF(width);
       pen.setCapStyle(Qt::FlatCap);
-      const std::vector<double> dashes = draw::penDashes(i.pen);
+      const std::vector<double> dashes = draw::itemDashes(i);  // lane hlast: a line's own dashes
       if (!dashes.empty()) {
         QList<qreal> pattern;
         for (double d : dashes) pattern << std::max(d * k / width, 0.5);
