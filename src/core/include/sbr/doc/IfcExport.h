@@ -20,6 +20,7 @@ struct IfcSummary {
   int canopies = 0;                // canopies (make_canopy) as IfcSlab USERDEFINED "CANOPY" (docs/155)
   int balconies = 0, railings = 0;
   int layerSets = 0;               // walls / floors / roofs with their layers as IfcMaterialLayerSetUsage (docs/170)  // balconies (create_balcony): IfcSlab "BALCONY", IfcRailing, posts as IfcColumn (docs/167)
+  int piles = 0;                   // a foundation plan's piles (foundation_pile) as IfcPile (docs/lanes/pile1.md)
   int skipped = 0;                 // visible objects without volume (lines, faces, notes, guides)
   std::vector<std::string> notes;  // what was assumed or left out, for the user
 };

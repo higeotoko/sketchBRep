@@ -18,6 +18,10 @@
 適用には `preview:false` と `expected_revision`、または既存のbatch/propose経路を使う。
 `check_foundation {foundation?}` は参照変更・手編集・土台下の隙間・生成部材の正味体積を読み取りで返す。
 いずれも地盤・構造・配筋等の合否ではない。入力・置換・未対応範囲は [布基礎計画](66_foundation_planning.md) を参照。
+杭（基礎ぐい・小口径鋼管杭、[docs/lanes/pile1.md](lanes/pile1.md)）：`generate_foundation` の `inputs.piles {spec, at}`（べた・布・独立基礎のどれにも）、
+杭だけを直す `set_foundation_piles {foundation, spec?, at?, move?, remove?, add?}`（コンクリートはそのまま、1 回の元に戻す）、
+読み返し `foundation_piles {foundation?}`（杭ごとの番号・位置・杭頭＝上のコンクリートの下面・先端・形、仕様の未入力、本数、照合の行と出典）。
+`check_foundation` の `piles`（本数・長さの計。コンクリートの量には入れない）。IFC は IfcPile。値は入力と出典だけで、支持力などは未評価。
 
 仕様書の「AI からの操作でも同じコマンド基盤を使用」を、**今の段階で配線まで通した**もの。
 AI 専用の裏口は作らず、GUI のツールと同じ `doc::Modeler` を JSON で呼べるようにしただけ、というのが基本方針。
