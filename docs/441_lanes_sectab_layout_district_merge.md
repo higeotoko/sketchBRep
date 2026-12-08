@@ -71,4 +71,4 @@
 
 ## Linux CI
 
-- （push 後に書く）
+- run 47946676301（8631c0f）：success。7ba875d・b8df458 ほか docs だけの push は CI を起こしていない。
