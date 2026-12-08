@@ -49,6 +49,12 @@ void PileTool::setShowCandidates(bool show) {
   draw();
 }
 
+void PileTool::setShowGridCandidates(bool show) {  // lane ifix
+  if (showGridCandidates_ == show) return;
+  showGridCandidates_ = show;
+  reload();
+}
+
 void PileTool::choose(int index) {
   current_ = index >= 0 && index < static_cast<int>(piles_.size()) ? index : -1;
   draw();
@@ -71,7 +77,8 @@ void PileTool::reload() {
   // The marks stand on the plan's top (seen over the concrete from above and in 3D).
   const Bnd_Box box = d.worldBounds(*root);
   top_ = box.IsVoid() ? 0.0 : box.CornerMax().Z() + 1.0;
-  const auto read = construction::foundationPiles(d, json{{"foundation", plan_}, {"candidates", true}}.dump());
+  const auto read = construction::foundationPiles(
+      d, json{{"foundation", plan_}, {"candidates", true}, {"grid_candidates", showGridCandidates_}}.dump());
   if (!read) {
     draw();
     return;
@@ -150,7 +157,7 @@ void PileTool::activate() {
     host_.setStatus(QObject::tr("杭：基礎の計画がありません。ツール › 基礎 › 杭（基礎ぐい）で基礎を選んでください"));
     return;
   }
-  host_.setStatus(QObject::tr("杭：クリックで置く（薄い丸は候補：立上りの角・交点・端・中点、通り芯の交点）。"
+  host_.setStatus(QObject::tr("杭：クリックで置く（薄い丸は候補：立上りの角・交点。通り芯の交点はパネルの切り替えで）。"
                               "杭をドラッグで動かす、選んで Delete で消す。どれも Ctrl+Z で 1 回で戻ります"));
 }
 

@@ -19,6 +19,8 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTimer>
+#include <QToolBar>
+#include <QActionGroup>
 #include <QVBoxLayout>
 #include <cmath>
 #include <map>
@@ -107,6 +109,28 @@ void MainWindow::startPilePlacing(const doc::ObjectId& plan) {
   activateTool(ToolId::Pile);
 }
 
+// Lane ifix (pile3 の聞く事 5, 直感操作が第一): a 杭 button on the architecture toolbar beside 塀: the panel and the tool in
+// one press (as ツール › 基礎 › 杭), checked while the tool is on.
+void MainWindow::addPileToolbarButton(QToolBar* bar) {
+  auto* pile = new QAction(tr("杭"), this);
+  pile->setObjectName(QStringLiteral("architecturePileAction"));
+  pile->setCheckable(true);
+  pile->setToolTip(tr("杭（基礎ぐい）: 杭のパネルを開き、図でクリックして置く・ドラッグで動かす・Delete で消す。"
+                      "薄い丸は立上りの角・交点の候補（通り芯の交点はパネルの切り替えで）"));
+  connect(pile, &QAction::triggered, this, [this, pile] {
+    showFoundationPilesPanel();  // without a plan: says to make one first
+    if (foundationPlans(modeler_.document()).empty()) {
+      pile->setChecked(false);
+      activateTool(ToolId::Select);
+      return;
+    }
+    startPilePlacing();
+  });
+  toolGroup_->addAction(pile);
+  toolActions_[static_cast<int>(ToolId::Pile)] = pile;
+  bar->addAction(pile);
+}
+
 void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
   const auto plans = foundationPlans(modeler_.document());
   if (plans.empty()) {
@@ -156,13 +180,19 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
   place->setObjectName(QStringLiteral("foundationPilesPlace"));
   place->setCheckable(true);
   place->setToolTip(tr("図でクリックして杭を置き、杭をドラッグで動かし、選んで Delete で消します。"
-                       "近くの候補（立上りの角・交点・端・中点、通り芯の交点）や端点・グリッドに吸い付きます"));
+                       "近くの候補（立上りの角・交点、切り替えで通り芯の交点）や端点・中点・グリッドに吸い付きます"));
   auto* candidates = new QCheckBox(tr("候補を表示"), placing);
   candidates->setObjectName(QStringLiteral("foundationPilesCandidates"));
   candidates->setChecked(pileTool_->showCandidates());
   candidates->setToolTip(tr("薄い丸：杭を置くことの多い所（自動では置きません。間隔の決まりは持っていません）"));
   toolRow->addWidget(place);
   toolRow->addWidget(candidates);
+  // Lane ifix (pile3 の聞く事 2): the grid's crossings as a second check (off at first: the stems' crossings only).
+  auto* gridCandidates = new QCheckBox(tr("通り芯の交点も"), placing);
+  gridCandidates->setObjectName(QStringLiteral("foundationPilesGridCandidates"));
+  gridCandidates->setChecked(pileTool_->showGridCandidates());
+  gridCandidates->setToolTip(tr("候補に通り芯の交点（基礎のコンクリートの上の所）も出します"));
+  toolRow->addWidget(gridCandidates);
   toolRow->addStretch(1);
   placingLayout->addLayout(toolRow);
   auto* table = new QTableWidget(0, 7, placing);
@@ -273,7 +303,9 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
       return;
     }
     if (pileTool_->plan() == plan && active_ == pileTool_.get()) pileTool_->reload();
-    const auto read = construction::foundationPiles(modeler_.document(), json{{"foundation", plan}, {"candidates", true}}.dump());
+    const auto read = construction::foundationPiles(
+        modeler_.document(),
+        json{{"foundation", plan}, {"candidates", true}, {"grid_candidates", pileTool_->showGridCandidates()}}.dump());
     if (!read) {
       count->setText(QString::fromStdString(read.error()));
       return;
@@ -348,7 +380,7 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
     for (const auto& c : offered) ++kinds[c.at("why").get<std::string>()];
     QStringList parts;
     for (const auto& [why, k] : kinds) parts << QStringLiteral("%1 %2").arg(QString::fromStdString(why)).arg(k);
-    candidateText->setText(offered.empty() ? tr("候補：なし（基礎の下で、まだ杭の無い角・交点・通り芯の交点がありません）")
+    candidateText->setText(offered.empty() ? tr("候補：なし（基礎の下で、まだ杭の無い立上りの角・交点がありません。通り芯の交点は「通り芯の交点も」で出します）")
                                            : tr("候補 %1 か所（%2）。図の薄い丸をクリックで置けます").arg(offered.size()).arg(parts.join(QStringLiteral("、"))));
     // The spec (codes as given; empty: 未入力).
     const json spec = entry.at("spec");
@@ -422,6 +454,10 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
     place->setChecked(on);
   });
   connect(candidates, &QCheckBox::toggled, panel, [this](bool on) { pileTool_->setShowCandidates(on); });
+  connect(gridCandidates, &QCheckBox::toggled, panel, [=](bool on) {  // lane ifix
+    pileTool_->setShowGridCandidates(on);
+    refresh();
+  });
   connect(table, &QTableWidget::itemSelectionChanged, panel, [=] {
     const auto rows = table->selectionModel()->selectedRows();
     pileTool_->choose(rows.isEmpty() ? -1 : rows.front().row());

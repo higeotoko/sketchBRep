@@ -6273,7 +6273,9 @@ const std::vector<CommandDef>& commands() {
            json porches = json::array();
            for (const auto& p : t.porchAreas)
              porches.push_back({{"id", p.id}, {"name", p.name}, {"type", p.type}, {"level", p.level}, {"floor_m2", p.floorMm2 / 1e6},
-                                {"building_m2", p.buildingMm2 / 1e6}, {"floor_text", p.floorText}, {"building_text", p.buildingText},
+                                {"building_m2", p.buildingMm2 / 1e6},
+                                {"building_added_m2", (p.buildingMm2 - p.buildingOverlapMm2) / 1e6},  // lane ifix (誤-5)
+                                {"floor_text", p.floorText}, {"building_text", p.buildingText},
                                 {"look_at", p.lookAt}});
            result["porches"] = porches;
          }
@@ -6517,9 +6519,11 @@ const std::vector<CommandDef>& commands() {
        "基礎ぐい rows of foundation_ground_table, the pile's head on the foundation's section detail, and the 杭位置図 row "
        "of permit_intake_review; export_drawing kind:framing preset:foundation pile_plan:true draws the 杭位置図 alone. "
        "candidates:true (docs/lanes/pile3.md) adds each plan's candidates [{at, why, grid}]: the places a pile is usually "
-       "put, read from the plan (立上りの角・交点・端・中点, 束石・独立基礎の中心, 通り芯の交点) under its concrete and "
-       "not where a pile is; offered, never put by themselves (no spacing rule): choose and put them with set_foundation_piles add.",
-       SCHEMA({"type":"object","properties":{"foundation":{"type":"string"},"candidates":{"type":"boolean"}}}),
+       "put, read from the plan (立上りの角・交点 on the stems, 束石・独立基礎の中心) under its concrete and "
+       "not where a pile is; with grid_candidates:true (lane ifix) the grid's crossings (通り芯の交点) too. Offered, never "
+       "put by themselves (no spacing rule): choose and put them with set_foundation_piles add.",
+       SCHEMA({"type":"object","properties":{"foundation":{"type":"string"},"candidates":{"type":"boolean"},
+               "grid_candidates":{"type":"boolean"}}}),
        [](doc::Modeler& m,const json& a) { auto result=json::parse(must(construction::foundationPiles(m.document(),a.dump())));
          result["revision"]=m.history().revision();return result; }},
       {"check_foundation_supports",
@@ -7865,10 +7869,14 @@ const std::vector<CommandDef>& commands() {
        "the site plan's datum, when the site ground gives its height in the model) or 'building_gl' (the GL round the "
        "building: the GL level). 'area_rounding' (lane hlast): the areas on the permit's papers (計画概要・面積の表・求積図・"
        "室の表・外壁の構成・小屋裏物置・段階の字), 'floor' (default: 小数第3位以下を切り捨て) or 'round' (四捨五入). "
+       "'daylight_height' (lane ifix): where the daylight factor's vertical distance (令20条2項1号) is measured to on the "
+       "parts over the opening, 'top' (default: their highest point, the roof's upper face: the safe side; the text names "
+       "no face) or 'underside' (the undersides of the roof, eaves and canopies over it). "
        "null or \"\" puts one back to its default. With none: what they are now. Returns "
        "drawing_choices.",
        SCHEMA({"type": "object", "properties": {"site_outline_dims": {"type": ["string", "null"]},
-               "level_datum": {"type": ["string", "null"]}, "area_rounding": {"type": ["string", "null"]}}}),
+               "level_datum": {"type": ["string", "null"]}, "area_rounding": {"type": ["string", "null"]},
+               "daylight_height": {"type": ["string", "null"]}}}),
        [](doc::Modeler& m, const json& a) {
          std::map<std::string, std::string> given;
          for (const auto& [key, value] : a.items()) {

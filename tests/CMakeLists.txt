@@ -59,6 +59,7 @@ add_executable(sbr_core_tests
   test_sectab.cpp  # lane sectab (例題H の 2 回目の比べ)
   test_layout.cpp  # lane layout (余白に並べる字、docs/406 その 14)
   test_hlast.cpp  # lane hlast (例題H の 3 回目の比べ)
+  test_ifix.cpp  # lane ifix (例題I の 1 回目の比べの誤り)
   test_roofdraw.cpp
   test_beamcheck.cpp
   test_foundation.cpp

@@ -10,6 +10,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QDockWidget>
+#include <QCheckBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -261,6 +262,41 @@ class Pile3Gui : public QObject {
     w.setSelection({plan});
     w.findChild<QAction*>(QStringLiteral("foundationAction"))->trigger();
     QVERIFY2(again.contains(QStringLiteral("杭 2 本（図書 2 本）")), qPrintable(again));
+  }
+
+  // Lane ifix (pile3 の聞く事 2・5): the 杭 button on the architecture toolbar opens the panel with the tool on; the
+  // candidates are the stems' crossings, the grid's crossings only with the panel's second check.
+  void toolbarButtonAndGridCheck() {
+    app::MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    const std::string plan = house(api, m, "mat");
+    auto* button = w.findChild<QAction*>(QStringLiteral("architecturePileAction"));
+    QVERIFY(button);
+    button->trigger();
+    QApplication::processEvents();
+    auto* dock = w.findChild<QDockWidget*>(QStringLiteral("foundationPilesDock"));
+    QVERIFY(dock && dock->isVisible());
+    QVERIFY(button->isChecked());
+    app::PileTool* tool = w.pileTool();
+    QCOMPARE(QString::fromStdString(tool->plan()), QString::fromStdString(plan));
+    const auto stems = tool->candidatePoints().size();
+    QVERIFY(stems >= 4);
+    auto* grid = dock->findChild<QCheckBox*>(QStringLiteral("foundationPilesGridCandidates"));
+    QVERIFY(grid);
+    QVERIFY(!grid->isChecked());
+    grid->setChecked(true);
+    QApplication::processEvents();
+    QVERIFY2(tool->candidatePoints().size() > stems,
+             qPrintable(QStringLiteral("%1 → %2").arg(stems).arg(tool->candidatePoints().size())));
+    auto* text = dock->findChild<QLabel*>(QStringLiteral("foundationPilesCandidateText"));
+    QVERIFY(text && text->text().contains(QStringLiteral("通り芯の交点")));
+    grid->setChecked(false);
+    QApplication::processEvents();
+    QCOMPARE(tool->candidatePoints().size(), stems);
   }
 
   // The right-click menu on a foundation has the piles' entry.

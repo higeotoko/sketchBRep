@@ -303,6 +303,23 @@ struct SeenRoad {
   doc::SiteRoad road;
   bool first = false;
 };
+// Lane ifix (例題I 誤-3): every road the view sees across (a site between two roads has one on each side), in the order of
+// site_info's roads. The section and the elevation draw each of them (not the first only, which left the other side's
+// road as 「敷地境界線」).
+std::vector<SeenRoad> roadsSeenAcross(const doc::Document& document, const ViewSpec& spec) {
+  std::vector<SeenRoad> out;
+  const auto& site = document.settings().siteBoundary;
+  if (!site) return out;
+  const auto boundary = document.siteBoundaryGeometry(site->outline);
+  if (!boundary) return out;
+  for (const auto& r : document.siteRoadEdges(*boundary)) {
+    if (!(r.road->widthMm > 0)) continue;
+    const gp_Vec along(r.edge[0], r.edge[1]);
+    if (along.Magnitude() > 1.0 && std::abs(along.Normalized().Dot(gp_Vec(spec.frame.Direction()))) > 0.9)
+      out.push_back(SeenRoad{*boundary, r.edge, *r.road, r.first});
+  }
+  return out;
+}
 std::optional<SeenRoad> roadSeenAcross(const doc::Document& document, const ViewSpec& spec) {
   const auto& site = document.settings().siteBoundary;
   if (!site) return std::nullopt;
@@ -3086,6 +3103,16 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           moved = true;
         }
       }
+      // Lane ifix (例題I 誤-3): a site between two roads seen across has a road on this side too (its boundaries, name and
+      // width are drawn now): the dimensions go past that road's far side, not through its words.
+      for (const SeenRoad& r : roadsSeenAcross(document, spec)) {
+        if (!r.edge) continue;
+        const double near = proj.uv(gp_Pnt(((*r.edge)[0].XYZ() + (*r.edge)[1].XYZ()) / 2)).X();
+        const double past = (near - side) * outward;
+        if (past < -1.0 || past > 40.0 * sp) continue;
+        side = near + outward * r.road.widthMm;
+        moved = true;
+      }
       if (moved && !roadRight) side += 4.0 * sp;
     }
     if (ground && top > *ground && right > -1e299) {
@@ -3193,7 +3220,11 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         // docs/305: the road in front, when this view sees it across (the road runs towards the viewer):
         // its boundary, the far side and, for a narrow 2項 road, the setback lines, upright from the ground,
         // with the road's width under the ground, as the submitted elevations show 前面道路.
-        if (const auto seen = roadSeenAcross(document, spec)) {
+        std::vector<SeenRoad> seenRoads = roadsSeenAcross(document, spec);  // lane ifix (誤-3): each road seen across
+        if (seenRoads.empty())
+          if (auto one = roadSeenAcross(document, spec)) seenRoads.push_back(std::move(*one));
+        for (const SeenRoad& seenRoad : seenRoads) {
+          const SeenRoad* seen = &seenRoad;
           const auto& boundary = seen->boundary;
           const auto& edge = seen->edge;
           const gp_Vec along = edge ? gp_Vec((*edge)[0], (*edge)[1]) : gp_Vec();
@@ -3810,7 +3841,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           if (!roomTags) {
             roomTags.emplace();
             for (const doc::RoomRow& r : doc::roomSchedule(document).rows) {
-              (*roomTags)[r.id] = doc::roomTagText(r);
+              (*roomTags)[r.id] = doc::roomTagText(document, r);  // lane ifix (誤-2): the permit's areas
               // docs/298: on a plan, the name with the area and the ceiling height under it, a line each,
               // as the submitted plans write them (one line ran over the walls).
               if (spec.bracingFloor.empty() && r.closed && r.counted) {
@@ -3819,7 +3850,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
                   std::snprintf(buf, sizeof buf, "%.*f", places, v);
                   return std::string(buf);
                 };
-                std::vector<std::string> lines{r.name, "(" + fixed(r.centreArea / 1e6, 2) + " m²)"};
+                std::vector<std::string> lines{r.name, "(" + doc::permitArea(document, r.centreArea) + ")"};  // lane ifix (誤-2)
                 if (r.ceilingHeight > 0) lines.push_back("(CH" + fixed(r.ceilingHeight, 0) + ")");
                 // docs/321: the room's floor from the storey's FL, when the person gave it (FL±0, FL-180).
                 if (r.floorOffset) {
@@ -4460,8 +4491,10 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       if (!done[k]) view.members.push_back(marks[k]);
   }
   // docs/344: the wall quantity's notice on the drawings of the structure only (bracing plans, framing plans and
-  // elevations), not on every plan, section and elevation.
-  if (!sitePlan && document.settings().wallCalculation != "{}" && (!spec.bracingFloor.empty() || !spec.framingPreset.empty())) {
+  // elevations), not on every plan, section and elevation. Lane ifix (例題I 誤-4): not on the 杭位置図 either (its notes are
+  // the piles' only: addPileMarks).
+  if (!sitePlan && !spec.pilePlan && document.settings().wallCalculation != "{}" &&
+      (!spec.bracingFloor.empty() || !spec.framingPreset.empty())) {
     const auto wall = construction::checkWallQuantity(document);
     if (wall) {
       const auto report = nlohmann::json::parse(*wall);
@@ -4471,7 +4504,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     } else
       view.calculationNotes.push_back("壁量は未評価: " + wall.error());
   }
-  if (!spec.framingPreset.empty()) {
+  if (!spec.framingPreset.empty() && !spec.pilePlan) {  // lane ifix (誤-4): the 杭位置図 has the piles' notes only
     view.notes.push_back(
         "意匠・概略の検討用。断面・接合の照査は行っていません。符号は同じ対象条件の拾い出し表に対応します");
     if (spec.framingPreset == "foundation")

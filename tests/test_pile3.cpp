@@ -34,8 +34,10 @@ struct PileCandidates : testing::Test {
     return ok("generate_foundation", {{"inputs", inputs}, {"preview", false}, {"expected_revision", m.history().revision()}})
         .at("foundation");
   }
-  json plan(const std::string& id, bool candidates = true) {
-    return ok("foundation_piles", {{"foundation", id}, {"candidates", candidates}}).at("plans").at(0);
+  json plan(const std::string& id, bool candidates = true, bool grid = false) {
+    json a = {{"foundation", id}, {"candidates", candidates}};
+    if (grid) a["grid_candidates"] = true;  // lane ifix
+    return ok("foundation_piles", a).at("plans").at(0);
   }
   static const json* near(const json& list, double x, double y) {
     for (const auto& c : list)
@@ -44,7 +46,7 @@ struct PileCandidates : testing::Test {
   }
 };
 
-TEST_F(PileCandidates, CornersMiddlesAndGridOfAMatPlan) {
+TEST_F(PileCandidates, CrossingsOnTheStemsAndTheGridOnlyWhenAsked) {
   const std::string id = foundation("mat");
   const json entry = plan(id);
   const json& c = entry.at("candidates");
@@ -55,12 +57,17 @@ TEST_F(PileCandidates, CornersMiddlesAndGridOfAMatPlan) {
     ASSERT_TRUE(corner) << x << "," << y << " " << c.dump().substr(0, 800);
     EXPECT_EQ(corner->at("why"), "立上りの角");
   }
-  bool middle = false;
+  // Lane ifix (pile3 の聞く事 2): only the crossings on the stems (and pads' centres) are offered; no ends, middles or
+  // grid crossings unless the grid's are asked for.
   for (const auto& k : c) {
-    middle = middle || k.at("why") == "立上りの中点";
+    EXPECT_TRUE(k.at("why") == "立上りの角" || k.at("why") == "立上りの交点") << k.dump();
     EXPECT_TRUE(k.contains("grid"));
   }
-  EXPECT_TRUE(middle) << c.dump().substr(0, 800);
+  const json withGrid = plan(id, true, true).at("candidates");
+  bool grid = false;
+  for (const auto& k : withGrid) grid = grid || k.at("why") == "通り芯の交点";
+  EXPECT_TRUE(grid) << withGrid.dump().substr(0, 800);
+  EXPECT_GT(withGrid.size(), c.size());
   // Without the option: no candidates (the reply as before).
   EXPECT_FALSE(plan(id, false).contains("candidates"));
 }

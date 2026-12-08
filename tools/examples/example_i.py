@@ -512,9 +512,11 @@ def build(path: str) -> list[dict]:
                                 "conductivity": 0.036, "placement": "fill", "source": S + " A-17（R＝2.2、JIS A 9521）"}),
         call("set_envelope_inputs", {"items": [{"id": "$floor1.id", "method": "rigid"}]}),
         # ポーチ（庄原 A-14・A-19：X 2,490〜3,880 × Y 7,280〜8,645、+315〜+285、150 角磁器タイル、独立柱 X 2,490）。主屋の屋根の下。
+        # shift は扉の中心からのずれで「外から見て右が＋」（北の外から見て右＝西）。中心 3,185 は扉 3,300 の西 115 なので +115
+        # （lane ifix：−115 だと東へずれて浴室の壁芯の内と 0.31 m² 重なり、建築面積の足し算が合わなかった：誤-5）。
         # 段は無い（スロープから入る）。スロープ（X −560〜2,490、1/12、手摺）と独立柱 2 本（X 0・X 2,490）はアプリで作れない
         # （ポーチの柱はひさし（make_canopy）の下だけ。主屋の屋根の下の柱は無い：抜-7）。
-        call("make_porch", {"at": [3300, D], "type": "recessed", "width": XB - 2490, "depth": YN - D, "shift": -115,
+        call("make_porch", {"at": [3300, D], "type": "recessed", "width": XB - 2490, "depth": YN - D, "shift": 115,
                             "recess": {"width": XB - 2490, "depth": YN - D}, "top": 315, "steps": 0,
                             "finish": "150角磁器質タイル"}, save="porch", stop=False),
         call("porches", stop=False),

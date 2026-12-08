@@ -237,6 +237,12 @@ INTERIOR_DOOR = {"product": "lixil-interior-rashissa-door-standard-hata-07720"}
 # 開口：(名前, 位置 [x, y], 階の床, 窓台, 寸法 (幅, 高さ) か None, 建具か製品)
 #  製品は dict（sash）、そうでなければ fitting。位置は壁の芯の上（host を省くと、その点の壁に置かれる：docs/lanes/mcp-thick.md）。
 #  置く順は、下の採光の係数（openings の番号）と合わせてある。
+# 建具なしと決める開口（lane ifix）：名前 → (place_openings の結果を保存する名前, その壁で建具なしにする番号。空：全部)
+NO_FITTING = {
+    "床の間": ("op_toko", (2,)),
+    "キッチン－食堂・居間（通り抜け）": ("op_kd", ()),
+}
+
 OPENINGS = [
     # 1階 外壁（熊本 0-6・0-8）
     ("和室 南 掃出し", [1820, 0], FL1, 0, None, dict(SASH_CHOICE, product=SASH + "terrace-16018")),
@@ -459,7 +465,15 @@ def build(path: str) -> list[dict]:
             args["sash"] = fit
         else:
             args.update({"width": size[0], "height": size[1], "fitting": fit})
-        c.append(call("place_openings", args))
+        c.append(call("place_openings", args, save=NO_FITTING.get(name, (None,))[0]))
+    # 建具の無い開口（熊本 0-6 で確かめた：床の間は框の線だけ、キッチン－食堂・居間は通り抜けとカウンターで戸が無い）を
+    # 「建具なし」と決める（lane ifix・smallfix8 §4。段階3「開口」の要確認から外れる。紙は変わらない）。番号は壁の開口の
+    # 置いた順（床の間の壁は押入が 1 番、床の間が 2 番。キッチンの境の壁は 2 つとも建具なし）。
+    for key, numbers in sorted(set(NO_FITTING.values())):
+        args = {"host": f"${key}.host", "no_fitting": True}
+        if numbers:
+            args["openings"] = list(numbers)
+        c.append(call("set_opening_no_fitting", args))
     # 4. 室・仕上げ・採光の区分
     for key, name, at, base, use, fl, wl, cl, ch, kind, vent in ROOMS:
         c.append(call("create_room", {"at": at, "base": base, "name": name}, save=key))
