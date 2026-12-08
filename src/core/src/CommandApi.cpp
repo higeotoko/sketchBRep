@@ -6490,7 +6490,11 @@ const std::vector<CommandDef>& commands() {
        "total length, and checks: the rows to compare with the law (令第38条 第2項・第3項・第5項, 告示1347号 第1第2項, "
        "令第93条・告示1113号, 規則第1条の3, 新3号 from the project outline's building_class), each {item, value, state "
        "(入力済み/一致/未入力/未評価/要確認/該当/対象外/注), basis, note}, and sources (URL, version, date checked). "
-       "Never a structural verdict: capacity and the head's joint are 未評価.",
+       "Never a structural verdict: capacity and the head's joint are 未評価. Each pile's 'grid' is its place from the "
+       "grid lines (X2+455・Y1: the distance from the nearest line). On paper (docs/lanes/pile2.md): the drawing set's "
+       "杭位置図 after the 基礎・土台伏図 with the 杭の仕様表 and 杭の位置 tables, the ⊕ marks on the 基礎・土台伏図, the "
+       "基礎ぐい rows of foundation_ground_table, the pile's head on the foundation's section detail, and the 杭位置図 row "
+       "of permit_intake_review; export_drawing kind:framing preset:foundation pile_plan:true draws the 杭位置図 alone.",
        SCHEMA({"type":"object","properties":{"foundation":{"type":"string"}}}),
        [](doc::Modeler& m,const json& a) { auto result=json::parse(must(construction::foundationPiles(m.document(),a.dump())));
          result["revision"]=m.history().revision();return result; }},
@@ -7540,7 +7544,9 @@ const std::vector<CommandDef>& commands() {
        "'project', 'number', 'author', 'date', 'hidden' (hidden lines), 'fill', 'grid', 'levels', "
        "'annotations', 'hatch' (default true: the cut layers of walls of a build-up and floors of a type with layers "
        "hatched for the scale - structural timber crossed, plywood single lines; docs/173). kind:framing with "
-       "preset:foundation|first_floor|second_floor|roof makes a tag-filtered framing plan. "
+       "preset:foundation|first_floor|second_floor|roof makes a tag-filtered framing plan; with preset:foundation and "
+       "pile_plan:true it is the 杭位置図 (the foundation's concrete, each pile's mark ⊕ and number, the distance of a pile off "
+       "the grid lines; docs/lanes/pile2.md). "
        "within scopes a group; tags filters leaf tags, include_hidden includes hidden objects, member_labels adds section marks. "
        "'tables' (docs/130): any of openings, rooms, areas, finishes, types, layers, daylight (docs/207), wall_quantity, bracing_walls, quarters (docs/208), put beside the drawing on the same sheet (to its "
        "right, or under it when that takes a smaller paper; empty tables are left out). "
@@ -7559,7 +7565,7 @@ const std::vector<CommandDef>& commands() {
                "tags":{"type":"array","items":{"type":"string"}},"include_hidden":{"type":"boolean"},"member_labels":{"type":"boolean"},
                "tables": {"type": "array", "items": {"enum": ["openings", "rooms", "areas", "finishes", "types", "layers", "daylight",
                                                                "wall_quantity", "bracing_walls", "quarters", "summary", "energy", "bracing_specs", "existing_walls", "ventilation_paths", "column_joints", "ventilation_capacity", "envelope_inputs", "floor_area_classes", "envelope_performance"]}},
-               "bracing_floor": {"type": "string"}, "insulation": {"type": "boolean"}}, "required": ["path", "kind"]}),
+               "bracing_floor": {"type": "string"}, "insulation": {"type": "boolean"}, "pile_plan": {"type": "boolean"}}, "required": ["path", "kind"]}),
        [](doc::Modeler& m, const json& a) {
          const std::string kind = text(a, "kind");
          draw::ViewSpec spec;
@@ -7581,6 +7587,14 @@ const std::vector<CommandDef>& commands() {
          if(a.contains("tags") && kind!="framing") spec.tags=a.at("tags").get<std::vector<std::string>>();
          spec.includeHidden=a.value("include_hidden",false);
          spec.memberLabels=a.value("member_labels",kind=="framing");
+         // Lane pile2 (docs/lanes/pile2.md): the 杭位置図 (framing preset foundation): the piles' marks, numbers and distances.
+         if (a.value("pile_plan", false)) {
+           if (kind != "framing" || spec.framingPreset != "foundation")
+             throw std::runtime_error("pile_plan は kind framing・preset foundation の時だけです");
+           spec.pilePlan = true;
+           spec.memberLabels = a.value("member_labels", false);
+           spec.title = "杭位置図";
+         }
          spec.title = textOr(a, "title", spec.title);
          spec.hidden = a.value("hidden", spec.hidden);
          spec.fill = a.value("fill", spec.fill);

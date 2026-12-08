@@ -1,4 +1,5 @@
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include <regex>  // lane hlast
 #include "sbr/doc/DrawingStyle.h"  // lane hlast: the areas' rounding
 #include "sbr/doc/Zoning.h"  // lane sitedraw
@@ -8204,6 +8205,27 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       // Lane hfinish (docs/438): the member marks that crowd the grid's marks and dimensions, as symbols with a table.
       memberMarksAsTable(p.made, p.beside, chosen, spec.paper);
       planned.push_back(std::move(p));
+    }
+    // Lane pile2 (docs/lanes/pile2.md): the 杭位置図 right after the 基礎・土台伏図, only when a foundation plan has piles:
+    // the foundation's concrete, the piles' marks with their numbers and distances from the grid lines, with the 杭の仕様表
+    // and the piles' places beside it. At the framing plans' scale (or the one chosen for it by its name).
+    if (std::string(preset) == "foundation" && hasPiles(document)) {
+      draw::ViewSpec piles = *framing;
+      piles.pilePlan = true;
+      piles.memberLabels = false;
+      piles.title = "杭位置図";
+      bool pileGiven = false;
+      const double pileScale = sheetScaleFor(chosenScales, "framing", piles.title, spec.scale, &pileGiven);
+      piles.paperScale = pileScale;
+      if (const auto made = draw::makeView(document, piles)) {
+        Planned p{piles.title, std::nullopt, std::nullopt, {}, *made, pileScale};
+        p.scaleKind = "framing";
+        p.chosenScale = pileScale;
+        p.scaleGiven = pileGiven;
+        if (auto table = pileSpecTable(document); !table.rows.empty()) p.beside.push_back(std::move(table));
+        if (auto table = pilePlaceTable(document); !table.rows.empty()) p.beside.push_back(std::move(table));
+        planned.push_back(std::move(p));
+      }
     }
   }
   // docs/290: frame elevations (軸組図) along the outer grid lines of the frame's grid, each seeing only

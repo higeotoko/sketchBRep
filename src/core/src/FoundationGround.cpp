@@ -12,6 +12,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/GroundLevel.h"
+#include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::doc {
@@ -30,6 +31,37 @@ std::string number(double v) {
   return b;
 }
 std::string atLeast(bool ok) { return ok ? "規定内" : "規定外"; }
+
+// Lane pile2: the plan's piles (nullptr: none).
+const PilePlan* pilesOf(const std::vector<PilePlan>& plans, const std::string& foundation) {
+  for (const PilePlan& p : plans)
+    if (p.foundation == foundation) return &p;
+  return nullptr;
+}
+// Lane pile2: the rows of the plan's piles (foundation_piles' checks, lane pile1) under the plan's own rows, the 基礎の
+// 種類 left out (said in the plan's own row).
+void addPileRows(const PilePlan& plan, const std::string& part, std::vector<FoundationRow>& rows) {
+  const json entry = json::parse(plan.json, nullptr, false);
+  if (!entry.is_object()) return;
+  for (const auto& c : entry.value("checks", json::array())) {
+    const std::string item = c.value("item", std::string());
+    if (item == "基礎の種類") continue;
+    std::string value = c.value("value", std::string()), basis = c.value("basis", std::string());
+    const std::string state = c.value("state", std::string());
+    // Short on the sheet (a long cell widened the table onto pages side by side): the spec's values are the 杭の仕様表's,
+    // the laws by their short names (the notes give them in full).
+    if (item == "杭の仕様") value = state == "入力済み" ? "杭の仕様表による" : "未入力の項目あり（杭の仕様表）";
+    for (const auto& [from, to] : {std::pair<std::string, std::string>{"平成12年建設省告示第1347号", "告示1347号"},
+                                   {"平成13年国土交通省告示第1113号", "告示1113号"},
+                                   {"建築基準法施行令", "令"},
+                                   {"建築基準法施行規則", "規則"},
+                                   {"建築基準法 ", "法"}})
+      for (std::size_t at; (at = basis.find(from)) != std::string::npos;) basis.replace(at, from.size(), to);
+    // 「−」 (U+2212) is not in Shift_JIS (DXF / JWW wrote 「?」): the full-width 「－」.
+    for (std::size_t at; (at = value.find("−")) != std::string::npos;) value.replace(at, 3, "－");
+    rows.push_back({part + "（基礎ぐい）", item, value, basis, state});
+  }
+}
 }  // namespace
 
 FoundationGround foundationGroundOf(const Document& document) {
@@ -80,6 +112,7 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
     timber |= c != o.attributes.end() && c->second == "timber";
   }
 
+  const std::vector<PilePlan> piled = pilePlans(document);  // lane pile2
   for (const Object& root : document.objects()) {
     const auto stored = root.attributes.find("foundation_plan");
     if (stored == root.attributes.end()) continue;
@@ -88,8 +121,19 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
     const json& in = manifest.at("inputs");
     const std::string type = in.value("type", std::string("strip"));
     const std::string part = root.name.empty() ? std::string("基礎") : root.name;
+    const PilePlan* piles = pilesOf(piled, root.id);
+    // Lane pile2: a plan with piles is 基礎ぐいを用いた構造 (告示1347号 第1第1項: it may be chosen at any 長期許容応力度;
+    // 20 kN/m² 未満 it is the one); the piles' own rows (第1第2項, 令第38条, 規則 表二) follow the plan's rows.
+    const std::string withPiles =
+        piles ? "＋基礎ぐい（鋼管杭 " + std::to_string(piles->piles.size()) + " 本）" : std::string();
     if (type == "pads") {
-      rows.push_back({part, "種類", "束石・独立基礎（床束の下）", "", "対象外"});
+      if (!piles) {
+        rows.push_back({part, "種類", "束石・独立基礎（床束の下）", "", "対象外"});
+        continue;
+      }
+      study.hasFoundation = true;
+      rows.push_back({part, "種類", "束石・独立基礎" + withPiles, "第1：基礎ぐいはどの区分でも可", g.allowableKNm2 ? "規定内" : "未入力"});
+      addPileRows(*piles, part, rows);
       continue;
     }
     study.hasFoundation = true;
@@ -100,6 +144,8 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
         (void)stamp;
         const Object* p = document.find(id);
         if (!p) continue;
+        // Lane pile2: the concrete's bottom: the piles (steel, below it) are not the foundation's 底 (根入れ 4,300 mm).
+        if (const auto kind = p->attributes.find("kind"); kind != p->attributes.end() && kind->second == "foundation_pile") continue;
         const Bnd_Box b = document.worldBounds(*p);
         if (b.IsVoid()) continue;
         double x0, y0, z0, x1, y1, z1;
@@ -107,9 +153,11 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
         bottom = std::min(bottom, z0);
       }
     const double top = manifest.value("top_z", 0.0);
-    rows.push_back({part, "種類", mat ? "べた基礎（鉄筋コンクリート造）" : "布基礎（鉄筋コンクリート造）",
-                    "第1：30 kN/m² 以上は布基礎も可、20 以上 30 未満は基礎ぐい又はべた基礎、20 未満は基礎ぐい",
+    rows.push_back({part, "種類", (mat ? "べた基礎（鉄筋コンクリート造）" : "布基礎（鉄筋コンクリート造）") + withPiles,
+                    piles ? std::string("第1：基礎ぐいはどの区分でも可")
+                          : std::string("第1：30 kN/m² 以上は布基礎も可、20 以上 30 未満は基礎ぐい又はべた基礎、20 未満は基礎ぐい"),
                     !g.allowableKNm2 ? "未入力"
+                    : piles          ? std::string("規定内")
                     : mat            ? atLeast(*g.allowableKNm2 >= 20.0)
                                      : atLeast(*g.allowableKNm2 >= 30.0)});
     const double stemWidth = in.value("stem_width", 150.0);
@@ -160,6 +208,7 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
     }
     // Lane rebarloft: the rebar as given against 第3項五号・第4項三号 (FoundationRebar.cpp), and the 人通口.
     addFoundationRebarRows(document, in, part, rows);
+    if (piles) addPileRows(*piles, part, rows);  // lane pile2
   }
   if (!study.hasFoundation)
     rows.push_back({"基礎", "種類", "モデルに基礎の計画がありません（generate_foundation）", "", "未入力"});
@@ -176,6 +225,14 @@ draw::Table foundationGroundTable(const FoundationGroundStudy& study) {
       "照合は告示の数値との比較だけです。構造計算・地盤の安全を確かめたものではありません。配筋は入力の値です。令第73・74・79条は参考です。",
       std::string("告示の本文：") + kFoundationNoticeSource + "（" + kFoundationNoticeCheckedOn + " 確認。その後の改正の有無は別途確認）",
   };
+  // Lane pile2: the piles' rows, when there are any.
+  if (std::any_of(study.rows.begin(), study.rows.end(), [](const FoundationRow& r) {
+        return r.part.find("（基礎ぐい）") != std::string::npos;
+      }))
+    t.notes.push_back(
+        "種類の行の「＋基礎ぐい」は基礎ぐいを用いた構造（告示1347号 第1第1項：地盤の長期許容応力度のどの区分でも選べる。20 kN/m² "
+        "未満はこれに限る）。基礎ぐいの行は杭の入力（工法・寸法・本数・支持層など、入力と出典のまま）の照合で、杭の構造は第1第2項の行です。杭の支持力・支持層・杭頭の接合と、"
+        "杭の本数×許容支持力と建物の荷重の比べはアプリが確かめていません（未評価）。根拠の欄の令・規則は e-Gov、告示は国土交通省の告示本文による。");
   return t;
 }
 
@@ -184,6 +241,7 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
   using draw::Pen;
   const json* chosen = nullptr;
   json manifest;
+  std::string chosenId;  // lane pile2
   for (const Object& root : document.objects()) {
     const auto stored = root.attributes.find("foundation_plan");
     if (stored == root.attributes.end()) continue;
@@ -191,6 +249,7 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
     if (!manifest.is_object() || !manifest.contains("inputs")) continue;
     if (manifest.at("inputs").value("type", std::string("strip")) == "pads") continue;
     chosen = &manifest;
+    chosenId = root.id;
     break;
   }
   if (!chosen) return std::nullopt;
@@ -387,6 +446,54 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
     note(P(u0, *gl + 60), "GL", 0);
     dim(P(-sw / 2, *gl), P(-sw / 2, top), gp_Vec2d(-600, 0));       // 立上りの地上部分
     dim(P(-sw / 2, *gl), P(-sw / 2, bottom), gp_Vec2d(-600, 0));    // 根入れ
+  }
+  // Lane pile2 (docs/lanes/pile2.md): the pile's head under the section, when the plan has piles: a pipe of the diameter
+  // given from the concrete's bottom over it (up into the concrete by spec.embed_mm when given), cut off by a break line
+  // 700 mm down; under the stem when a pile is under one, else under the slab. Without the diameter it is not drawn
+  // (said so); without the head's detail the note says it is the method's (別途).
+  if (const auto plans = pilePlans(document); const PilePlan* piles = pilesOf(plans, chosenId)) {
+    const json entry = json::parse(piles->json, nullptr, false);
+    const json spec = entry.is_object() ? entry.value("spec", json::object()) : json::object();
+    const auto num = [&](const char* key) { return spec.contains(key) && spec.at(key).is_number() ? spec.at(key).get<double>() : 0.0; };
+    const double d = num("pipe_d"), t = num("pipe_t"), embed = num("embed_mm");
+    const bool underStem = std::any_of(piles->piles.begin(), piles->piles.end(), [](const PilePoint& p) { return p.onStem; });
+    const double slab = mat ? in.value("slab_thickness", 150.0) : 0.0;
+    const double u = underStem || !mat ? 0.0 : inside * 0.6;
+    const double head = underStem || !mat ? bottom : base - slab;
+    if (d > 0) {
+      const double r = d / 2, low = head - 700.0, topZ = head + embed;
+      Item pipe;
+      pipe.kind = Item::Kind::Polyline;
+      pipe.pen = Pen::Cut;
+      pipe.points = {P(u - r, low), P(u - r, topZ), P(u + r, topZ), P(u + r, low)};
+      view.items.push_back(pipe);
+      if (t > 0 && t < r)  // the pipe's inside (hidden: the section is through its middle)
+        for (const double side : {-1.0, 1.0}) line(Pen::Hidden, P(u + side * (r - t), low), P(u + side * (r - t), topZ));
+      // The break line across the pipe's foot.
+      Item cut;
+      cut.kind = Item::Kind::Polyline;
+      cut.pen = Pen::Visible;
+      cut.points = {P(u - r - 40, low), P(u - r / 3, low), P(u - r / 6, low + 40), P(u + r / 6, low - 40), P(u + r / 3, low),
+                    P(u + r + 40, low)};
+      view.items.push_back(cut);
+      if (embed > 0) dim(P(u + r, head), P(u + r, topZ), gp_Vec2d(180, 0));
+      // The widths measured at the concrete's bottom (an edge footing's, a strip's footing) ran across the pile: below
+      // its break line instead.
+      for (draw::DimensionMark& m : view.dimensions)
+        if (std::abs(m.a.Y() - head) < 1 && std::abs(m.b.Y() - head) < 1 && m.offset.Y() < 0 &&
+            std::min(m.a.X(), m.b.X()) < u - r && std::max(m.a.X(), m.b.X()) > u + r)
+          m.offset = gp_Vec2d(0, low - head - 200);
+      std::string words = "鋼管杭 Φ" + number(d) + (t > 0 ? "×" + number(t) : std::string()) + "（杭の仕様表）";
+      view.bracingMarks.push_back({P(u, head - 350), words, 2.5});
+    } else {
+      view.calculationNotes.push_back("杭がありますが、鋼管の径が未入力のため杭頭を描いていません（杭の仕様表）。");
+    }
+    const std::string detail = spec.value("head_detail", std::string());
+    if (embed <= 0 && detail.empty())
+      view.calculationNotes.push_back("杭頭の納まりは工法の仕様によります（別途）。杭は基礎のコンクリートの下面で止めて描いています。");
+    else
+      view.calculationNotes.push_back("杭頭の納まり：" + (embed > 0 ? "埋込み " + mm(embed) : std::string()) +
+                                      (detail.empty() ? std::string() : (embed > 0 ? "、" : "") + detail) + "（入力の値）。");
   }
   // Lane rebarloft: the bars as given; without them, said as before.
   if (!drawFoundationRebar(view, in, top, base))

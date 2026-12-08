@@ -34,6 +34,7 @@
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
+#include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Stair.h"
 
@@ -337,6 +338,19 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
         kind != doc::ObjectKind::Face && kind != doc::ObjectKind::Instance) return false;
   }
   if (std::find(spec.excludeTags.begin(), spec.excludeTags.end(), o.layer) != spec.excludeTags.end()) return false;
+  // Lane pile2: the piles' solids (pipe and wing, under the ground) are not drawn on paper: a plan saw their wings, an
+  // elevation their pipes under GL. The 基礎・土台伏図 and the 杭位置図 mark them (addPileMarks); the foundation's
+  // section detail draws a pile's head.
+  if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "foundation_pile") return false;
+  if (spec.pilePlan) {  // the 杭位置図: the foundation plans' concrete only
+    bool part = false;
+    for (const doc::Object& root : d.objects())
+      if (root.attributes.count("foundation_plan") && (root.id == o.id || d.isAncestor(root.id, o.id))) {
+        part = true;
+        break;
+      }
+    if (!part) return false;
+  }
   if (!std::isnan(spec.wallsBelow) && !o.shape.IsNull()) {  // docs/298
     const auto kind = o.attributes.find("kind");
     if (kind != o.attributes.end() && kind->second == "wall") {
@@ -411,6 +425,66 @@ std::string earthFloorLevelText(double offset) {
 }
 // On a plan: a part of a room made an earth floor says so in itself (土間 and its floor from the FL; a whole room's is
 // in the room's tag). On the 基礎・土台伏図: the 土間コンクリート's thickness and its top, where the foundation has it.
+// Lane pile2 (docs/lanes/pile2.md): the piles (基礎ぐい) on the 基礎・土台伏図 and the 杭位置図: each pile's mark (⊕, its
+// place as given: also a pile whose size is not given and so has no solid), and on the 杭位置図 its number (P1...) and,
+// for a pile off a grid line, its distance from the nearest line each way (a pile on the lines is placed by the grid's
+// spans). The piles' solids themselves are not drawn (selected()).
+void addPileMarks(const doc::Document& document, const ViewSpec& spec, const Projection& proj, View& view) {
+  const auto plans = doc::pilePlans(document);
+  if (plans.empty()) return;
+  // On paper at the view's scale; a framing plan not given one is laid out at 1:50 (docs/295).
+  const double paper = spec.paperScale > 0 ? spec.paperScale : 50.0;
+  const double cutZ = spec.frame.Location().Z();
+  // The middle of all the piles: a distance's dimension line goes from its pile towards it (inside the plan, clear of the
+  // grid's spans and the overall dimensions outside).
+  gp_XY middle(0, 0);
+  int count = 0;
+  for (const doc::PilePlan& plan : plans)
+    for (const doc::PilePoint& p : plan.piles) middle += proj.uv(gp_Pnt(p.x, p.y, cutZ)).XY(), ++count;
+  if (count) middle /= count;
+  int marked = 0;
+  for (const doc::PilePlan& plan : plans) {
+    if (!spec.within.empty() && plan.foundation != spec.within && !document.isAncestor(spec.within, plan.foundation)) continue;
+    for (const doc::PilePoint& p : plan.piles) {
+      const gp_Pnt2d c = proj.uv(gp_Pnt(p.x, p.y, cutZ));
+      for (Item& i : doc::pileMark(c, paper)) view.items.push_back(std::move(i));
+      ++marked;
+      if (!spec.pilePlan) continue;
+      view.members.push_back({c, (plans.size() > 1 ? plan.name + " " : std::string()) + p.n});
+      // The distances from the nearest grid line of each family, when the pile is off it.
+      for (int family = 0; family < 2; ++family) {
+        const GridMark* best = nullptr;
+        double off = 0;
+        for (const GridMark& g : view.grids) {
+          if (g.family != family || !g.inPlan) continue;
+          const gp_Vec2d n(-g.direction.Y(), g.direction.X());
+          const double d = gp_Vec2d(g.point, c).Dot(n);
+          if (!best || std::abs(d) < std::abs(off)) best = &g, off = d;
+        }
+        if (!best || std::abs(off) < 1.0) continue;
+        const gp_Vec2d n(-best->direction.Y(), best->direction.X());
+        const gp_Pnt2d foot = c.Translated(-n * off);
+        char text[32];
+        std::snprintf(text, sizeof text, "%.0f", std::abs(off));
+        // The dimension line 4 mm on paper beside the pile, along the grid line, on the side of the piles' middle.
+        gp_Vec2d along(best->direction.X(), best->direction.Y());
+        if (along.Dot(gp_Vec2d(c.XY(), middle)) < 0) along.Reverse();
+        view.dimensions.push_back({foot, c, along * (4.0 * paper), text});
+      }
+    }
+  }
+  if (!marked) return;
+  view.symbols.insert("foundation_pile");
+  // The framing plan's two notes go up with the others: at the foot of the sheet they met the legend's third row (the
+  // pile's) (DrawingSheet leaves them out there when the pile's mark is drawn).
+  view.calculationNotes.push_back("概略検討用／断面・接合未照査");
+  view.calculationNotes.push_back(spec.pilePlan ? "杭の支持力・杭頭の接合は未照査（杭の仕様表）" : "基礎形状の有無・寸法は別途確認");
+  if (spec.pilePlan) {
+    view.calculationNotes.push_back("杭の位置は基礎の計画の入力（杭の中心）。通り芯に乗らない杭は一番近い通り芯からの寸法を示します。");
+    view.calculationNotes.push_back("杭の仕様は杭の仕様表、照合は基礎・地盤説明書の基礎ぐいの行によります。");
+  }
+}
+
 void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const Projection& proj, View& view) {
   const bool foundation = spec.framingPreset == "foundation";
   const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
@@ -4059,7 +4133,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   // docs/364: the 基礎・土台伏図 marks the anchor bolts (●, 0.8 mm radius on paper) and the sills' joints (▽ beside the sill) the
   // frame generator placed (docs/362: MLIT manual 本編 p.122 図3-41). The bolts are drawn as the sheet shows them,
   // not as their small model (a 12 mm cylinder under the sill would be lost at 1:50).
-  if (spec.kind == ViewKind::Plan && spec.framingPreset == "foundation") {
+  if (spec.kind == ViewKind::Plan && spec.framingPreset == "foundation") addPileMarks(document, spec, proj, view);  // lane pile2
+  if (spec.kind == ViewKind::Plan && spec.framingPreset == "foundation" && !spec.pilePlan) {
     const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
     for (const doc::Object& o : document.objects()) {
       const auto kind = o.attributes.find("kind");

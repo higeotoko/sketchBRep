@@ -1,6 +1,7 @@
 #include "sbr/doc/AttachmentExemption.h"
 
 #include "sbr/doc/PermitIntake.h"
+#include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 
 #include <algorithm>
 #include <cmath>
@@ -200,6 +201,16 @@ AttachmentExemption attachmentExemption(const Document& document, const DrawingS
 
   for (const Entry& e : entries()) {
     ExemptDocument d{e.kind, third ? e.state3 : e.state4, third ? e.basis3 : e.basis4, {}};
+    if (set) d.sheets = sheetsStandingFor(*set, d.kind);
+    out.documents.push_back(std::move(d));
+  }
+  // Lane pile2: a house with piles: its 杭位置図 shows the piles of 令第38条 (令第3章, 第8節でない), which are 令第10条 ロ's
+  // provisions, as the 基礎伏図 (表一（は）) does: not to attach. Only when there are piles (no row for a house without).
+  if (hasPiles(document)) {
+    ExemptDocument d{"杭位置図", kNot,
+                     "規則に名前の無い図書（杭の位置）。示す事項は令第38条（令第3章、第8節を除く）で令第10条の規定。"
+                     "基礎伏図（第1項 表一（は））と同じ扱い。令第38条に合わせる義務は残る",
+                     {}};
     if (set) d.sheets = sheetsStandingFor(*set, d.kind);
     out.documents.push_back(std::move(d));
   }

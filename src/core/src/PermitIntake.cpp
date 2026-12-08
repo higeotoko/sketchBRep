@@ -1,5 +1,6 @@
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/Region.h"
+#include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 
 #include <algorithm>
 #include <cmath>
@@ -29,6 +30,7 @@ const std::map<std::string, SheetMatch>& sheetMatches() {
       {"2面以上の断面図", {{"断面図"}, {"断熱範囲", "高さ制限"}, 2}},
       {"地盤面算出表", {{"地盤面算出"}, {}, 1}},
       {"基礎伏図", {{"基礎伏図", "基礎・土台伏図"}, {}, 1}},
+      {"杭位置図", {{"杭位置図"}, {}, 1}},  // lane pile2
       {"各階床伏図", {{"床伏図"}, {}, 1}},
       {"小屋伏図", {{"小屋伏図"}, {}, 1}},
       {"構造詳細図", {{"構造詳細図"}, {}, 1}},
@@ -219,6 +221,29 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
 
   // Lane smallfix7: 新3号・建築士の設計 → the rows of the documents not to attach say so (the need stays the form's).
   out.exemption = attachmentExemption(document, set);
+  // Lane pile2 (docs/lanes/pile2.md): a house with piles: the 杭位置図. 規則第1条の3 has no document of that name (the
+  // piles' matters are in the 仕様表・基礎・地盤説明書・施工方法等計画書 of 表二); the agency may ask for it. A row of its
+  // own when the region's forms have none, said by the building's class (lane smallfix7's).
+  if (hasPiles(document) &&
+      std::none_of(out.rows.begin(), out.rows.end(), [](const IntakeRow& r) { return r.kind == "杭位置図"; })) {
+    IntakeRow row;
+    row.form = "（杭のある建物）";
+    row.group = "基礎ぐい";
+    row.kind = "杭位置図";
+    row.need = "該当時（申請先の求め）";
+    if (set) row.sheets = sheetsStandingFor(*set, row.kind);
+    row.state = !set ? "図面一式を確認できない" : row.sheets.empty() ? "図面一式にない" : "図面あり";
+    const std::string cls = out.exemption.effectiveClass;
+    // 第3号: the exemption's note (added below) says it when it applies.
+    const bool exempt = out.exemption.state == "適用" || out.exemption.state == "候補";
+    row.note = cls == "3" ? (exempt ? std::string() : "第3号の建築物：杭の位置を示す図。建築士の設計なら添付を要しない")
+               : cls.empty()
+                   ? "建物の区分が未入力。第2号（新2号）の仕様規定の木造なら、杭の事項は仕様表・基礎・地盤説明書（基礎ぐいの先端の位置）・"
+                     "施工方法等計画書（打撃・圧力・振動で設ける基礎ぐい）に書く（規則第1条の3 表二）"
+                   : "第" + cls + "号：規則に杭位置図の名前は無い。杭の事項は仕様表・基礎・地盤説明書（基礎ぐいの先端の位置）・"
+                                  "施工方法等計画書（打撃・圧力・振動で設ける基礎ぐい）に書く（規則第1条の3 表二）。杭位置図は申請先が求める時";
+    out.rows.push_back(std::move(row));
+  }
   if (out.exemption.state == "適用" || out.exemption.state == "候補")
     for (IntakeRow& row : out.rows)
       if (const ExemptDocument* d = exemptDocument(out.exemption, row.kind); d && d->state != "添付が要る")

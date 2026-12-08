@@ -5,6 +5,7 @@
 #include "sbr/KernelError.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/FoundationRebar.h"
+#include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/geom/Measure.h"
 #include <TopExp_Explorer.hxx>
 #include <BRepAdaptor_Curve.hxx>
@@ -1015,7 +1016,7 @@ json pilesEntry(const Document& d, const Object& root) {
     bool onStem=false; for (const auto& k : over.kinds) onStem=onStem || k=="foundation_stem";
     json row={{"n",n},{"at",{p.x,p.y}},{"length",p.length>0 ? json(p.length) : json()},{"head_z",head},{"top_z",head+embed},
               {"tip_z",p.length>0 ? json(head+embed-p.length) : json()},{"under",over.kinds},{"on_stem",onStem},
-              {"off_foundation",!over.found}};
+              {"off_foundation",!over.found},{"grid",doc::pileGridReference(d,p.x,p.y)}};
     if (p.length>0) total+=p.length; else ++unknown;
     if (const auto it=made.find(n); it!=made.end()) {
       row["id"]=it->second->id; row["shape"]=true;
