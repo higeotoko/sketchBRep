@@ -87,6 +87,14 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
   if(!pads && frames->count()>1 && selection_.empty()) frames->setCurrentIndex(1);
   for(int i=1;i<frames->count();++i) if(selection_.size()==1 && frames->itemData(i).toString().toStdString()==selection_[0]) frames->setCurrentIndex(i);
   form->addRow(tr("基礎計画"),plans);if(!pads) form->addRow(tr("種別"),kind);form->addRow(pads?tr("対象の床束・柱"):tr("対象の土台"),frames);
+  // Lane pile3 (docs/lanes/pile3.md): the plan's piles (基礎ぐい) in one line, and the way to their panel and tool.
+  auto* pileSummaryLabel=new QLabel(&dialog);pileSummaryLabel->setObjectName(QStringLiteral("foundationPilesSummary"));pileSummaryLabel->setWordWrap(true);
+  auto* pileOpen=new QPushButton(tr("杭の画面を開く..."),&dialog);pileOpen->setObjectName(QStringLiteral("foundationPilesOpen"));
+  pileOpen->setToolTip(tr("この基礎の杭を、図でクリックして置く・動かす・消す画面と、仕様・照合の欄を開きます"));
+  auto* pileRow=new QHBoxLayout;pileRow->addWidget(pileSummaryLabel,1);pileRow->addWidget(pileOpen);
+  form->addRow(tr("杭（基礎ぐい）"),pileRow);
+  doc::ObjectId pilesFor;
+  connect(pileOpen,&QPushButton::clicked,&dialog,[&]{ pilesFor=plans->currentData().toString().toStdString();dialog.reject(); });
   auto number=[&](const QString& name,double value,double minimum,double maximum) {
     auto* spin=new QDoubleSpinBox(&dialog);spin->setObjectName(name);spin->setRange(minimum,maximum);spin->setDecimals(1);spin->setValue(value);return spin;
   };
@@ -191,6 +199,8 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
   auto loadPlan=[&] {
     const auto id=plans->currentData().toString().toStdString();overwrite->setChecked(false);loadedPassages=json::array();
     kind->setEnabled(id.empty());  // a plan keeps its type; make a new plan for another type
+    pileOpen->setEnabled(!id.empty());  // lane pile3
+    pileSummaryLabel->setText(id.empty()?tr("基礎を作った後に、杭の画面で杭を置けます"):pileSummary(id));
     if(id.empty()) { selectedSources=initialSources;if(pads) frames->setCurrentIndex(0);refreshReport();return; }
     const auto* root=modeler_.document().find(id);if(!root) return;
     const auto manifest=json::parse(root->attributes.at("foundation_plan"));const auto& in=manifest["inputs"];
@@ -238,7 +248,10 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
   connect(inspect,&QPushButton::clicked,&dialog,refreshReport);
   connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
   connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);layout->addWidget(buttons);
-  if(dialog.exec()!=QDialog::Accepted) return;
+  if(dialog.exec()!=QDialog::Accepted) {
+    if(!pilesFor.empty()) { showFoundationPilesPanel(pilesFor);startPilePlacing(pilesFor); }  // lane pile3
+    return;
+  }
   if(modeler_.history().revision()!=openedRevision) { reportError(tr("モデルが変更されました。基礎の設定を開き直してください"));return; }
   json inputs={{"stem_width",stemWidth->value()},{"stem_height",stemHeight->value()},
       {"footing_width",footWidth->value()},{"footing_thickness",footHeight->value()},{"packing_mm",packing->value()}};

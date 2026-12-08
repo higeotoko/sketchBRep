@@ -13,6 +13,7 @@ add_library(sbr_ui STATIC
   WorkGridUi.cpp WorkGridUi.h  # C9-1 (docs/lanes/ux4.md)
   WorkAxisTool.cpp WorkAxisTool.h  # C9-1 (docs/lanes/ux4.md)
   FenceTool.cpp FenceTool.h  # lane smallfix6
+  PileTool.cpp PileTool.h PilePanel.cpp  # lane pile3 (docs/lanes/pile3.md)
   TimberFrameDialog.cpp
   StructureInputsDialog.cpp
   TableColumns.cpp TableColumns.h  # docs/lanes/uifix.md
