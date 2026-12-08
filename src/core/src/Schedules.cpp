@@ -5,6 +5,7 @@
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
 #include "sbr/doc/GroundLevel.h"
+#include "sbr/doc/AttachmentExemption.h"  // lane smallfix7
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/Loads.h"  // docs/lanes/loads.md
 #include "sbr/doc/BeamCheck.h"  // docs/lanes/beamcheck.md
@@ -5049,6 +5050,15 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       // A5-3 (docs/lanes/intake.md): 第四面 11 イ (the form's text, second.txt 0340); the fee worksheet's ② (ルート２).
       {"review_exception", "審査の特例の適用（法第6条の3第1項ただし書等）", "（第四面 11 イ。横浜市の受付書式の「ルート２」）",
        {{"yes", "有"}, {"no", "無"}}, true},
+      // Lane smallfix7: 法第6条第1項 の号 and whether a 建築士 designed it (法第6条の4第1項第3号), the person's inputs (the
+      // model's storeys and floor area are told beside them in the submission review, never put in their place).
+      {"building_class", "建物の区分（法第6条第1項）",
+       "新2号・新3号など。提出図書の照合に、モデルの階数・延べ面積から読んだ区分も並べて出します",
+       {{"1", "第1号（特殊建築物で用途の床面積 200㎡超）"}, {"2", "第2号（2 階以上又は延べ 200㎡超）"},
+        {"3", "第3号（平屋かつ延べ 200㎡以下、都市計画区域等の内）"}}, true},
+      {"architect_designed", "建築士の設計（法第6条の4第1項第3号）",
+       "第3号の建築物を建築士が設計した時は、添付を要しない図書があります（施行規則 第1条の3 第5項）",
+       {{"yes", "建築士の設計"}, {"no", "建築士の設計でない"}}, true},
       {"address", "地名地番", "登記上の地名地番（第三面 1）", {}},
       // docs/390 (A10-2): which region's data (fees, height districts, intake forms ...) applies; not given: from
       // the 地名地番 (or the height district).
@@ -8581,6 +8591,8 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   }
   // Lane hfinish (docs/406 その 11 の 2): the purpose and the legend are on the cover now.
   list.notes = {"モデルから作った図面です。図面を変えた時は、もう一度書き出してください。表紙（" + number(0) + "）に目的・凡例があります。"};
+  // Lane smallfix7: 新3号・建築士の設計 (given): the documents not to attach (AttachmentExemption.cpp).
+  if (auto exempt = attachmentExemptionListNote(document, out.numbers, out.names); !exempt.empty()) list.notes.push_back(exempt);
   draw::SheetSpec listSpec;
   listSpec.title = spec.title;
   listSpec.paper = spec.paper;

@@ -58,6 +58,20 @@ bool contains(const std::string& s, const std::string& part) { return s.find(par
 
 }  // namespace
 
+std::vector<std::string> sheetsStandingFor(const DrawingSet& set, const std::string& kind) {
+  std::vector<std::string> out;
+  const auto it = sheetMatches().find(kind);
+  if (it == sheetMatches().end()) return out;
+  for (std::size_t i = 0; i < set.names.size() && i < set.numbers.size(); ++i) {
+    const std::string& name = set.names[i];
+    const bool hit = std::any_of(it->second.any.begin(), it->second.any.end(), [&](const std::string& p) { return contains(name, p); });
+    const bool skip =
+        std::any_of(it->second.exclude.begin(), it->second.exclude.end(), [&](const std::string& p) { return contains(name, p); });
+    if (hit && !skip) out.push_back(set.numbers[i] + " " + name);
+  }
+  return out;
+}
+
 draw::Table intakeDrawingList(const IntakeReview& review) {
   draw::Table t;
   t.title = "図面リスト（図書の種類）";
@@ -202,6 +216,14 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
     }
     out.rows.push_back(std::move(row));
   }
+
+  // Lane smallfix7: 新3号・建築士の設計 → the rows of the documents not to attach say so (the need stays the form's).
+  out.exemption = attachmentExemption(document, set);
+  if (out.exemption.state == "適用" || out.exemption.state == "候補")
+    for (IntakeRow& row : out.rows)
+      if (const ExemptDocument* d = exemptDocument(out.exemption, row.kind); d && d->state != "添付が要る")
+        row.note = std::string(out.exemption.state == "候補" ? "【新3号の候補】" : "【新3号・建築士の設計】") + d->state + "（" +
+                   d->basis + "）" + (row.note.empty() ? "" : "。" + row.note);
 
   // The drawing list (横浜市: 様式1-2 別紙「図面リストの記載例」): each sheet with the kinds of documents it stands for.
   if (set)
