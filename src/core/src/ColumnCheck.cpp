@@ -11,6 +11,7 @@
 
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
+#include "sbr/doc/BeamCheck.h"  // lane colsize: 告示1452号 (Fc)
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
 
@@ -108,6 +109,106 @@ std::optional<double> clearDistanceIn(const Document& document, double z0, doubl
   return out;
 }
 
+namespace {
+std::string withoutSpaces(std::string text) {
+  for (const char* space : {" ", "\u3000"})
+    for (std::size_t at; (at = text.find(space)) != std::string::npos;) text.erase(at, std::string(space).size());
+  return text;
+}
+// The species a row of 告示1452号 names ("あかまつ、くろまつ及びべいまつ" → each one).
+std::vector<std::string> speciesOf(const std::string& names) {
+  std::vector<std::string> out;
+  std::string rest = names;
+  for (const char* sep : {"及び"})
+    for (std::size_t at; (at = rest.find(sep)) != std::string::npos;) rest.replace(at, std::string(sep).size(), "、");
+  for (std::size_t from = 0;;) {
+    const std::size_t at = rest.find("、", from);
+    out.push_back(withoutSpaces(rest.substr(from, at == std::string::npos ? std::string::npos : at - from)));
+    if (at == std::string::npos) break;
+    from = at + std::string("、").size();
+  }
+  return out;
+}
+}  // namespace
+
+std::string timberRowFromMaterial(const std::string& material, const std::string& grade) {
+  const std::string species = withoutSpaces(material), g = withoutSpaces(grade);
+  if (species.empty() || g.empty()) return {};
+  std::vector<std::string> found;
+  for (const TimberStrengthRow& r : timberStrengthRows()) {
+    const auto names = speciesOf(r.species);
+    if (std::find(names.begin(), names.end(), species) == names.end()) continue;
+    bool same = false;
+    if (r.kind == "無等級材") same = g == "無等級" || g == "無等級材";
+    else if (r.kind == "機械等級区分") same = g == r.grade || g == "機械等級区分" + r.grade;
+    else {
+      const std::string rowGrade = withoutSpaces(r.grade);  // 甲種構造材一級
+      std::string shortGrade = rowGrade;                    // 甲種一級
+      if (const auto at = shortGrade.find("構造材"); at != std::string::npos) shortGrade.erase(at, std::string("構造材").size());
+      same = g == rowGrade || g == shortGrade || g == "目視等級区分" + rowGrade;
+    }
+    if (same) found.push_back(r.id);
+  }
+  return found.size() == 1 ? found.front() : std::string();
+}
+
+double bucklingDiameterMm(double l, double wd, double ae, double fc, int* range) {
+  // 国住指第147号 別紙 p.2〜3: P = Wd·Ae (N) over the long-term allowable compressive stress 1.1Fc/3 (N/mm²) is the area a
+  // column not buckling needs; u its square's side. de/l ≥ 1/8.66 (λ ≤ 30): de = u. 1/28.87 ≤ de/l < 1/8.66: de = l/75.05 +
+  // √((l/75.05)² + u²/1.3). de/l < 1/28.87 (λ > 100): de = ⁴√(12 l²/3000 · u²). The ranges are read on de; as functions of u
+  // they are u ≥ l/8.66 and u < l/52.70 (the 表計算ツール's own test, the same boundary: (12 l²/3000·u²)^¼ = l/28.87 there).
+  const double u2 = wd * ae / (1.1 / 3.0 * fc), u = std::sqrt(u2);
+  int which = 2;
+  double de = l / 75.05 + std::sqrt((l / 75.05) * (l / 75.05) + u2 / 1.3);
+  if (u >= l / 8.66) which = 1, de = u;
+  else if (u < l / 52.70) which = 3, de = std::pow(12.0 * l * l / 3000.0 * u2, 0.25);
+  if (range) *range = which;
+  return de;
+}
+
+ColumnSizeRoute columnSizeRouteOf(const Document& document) {
+  ColumnSizeRoute out;
+  const auto wall = nlohmann::json::parse(document.settings().wallCalculation, nullptr, false);
+  if (!wall.is_object() || !wall.contains("column_size") || !wall.at("column_size").is_object()) return out;
+  const auto& c = wall.at("column_size");
+  out.route = c.value("route", std::string("notice")) == "actual_load" ? "actual_load" : "notice";
+  if (c.contains("ae_m2") && c.at("ae_m2").is_number() && c.at("ae_m2").get<double>() > 0) {
+    out.aeM2 = c.at("ae_m2").get<double>();
+    out.aeSource = c.value("ae_source", std::string());
+  }
+  char text[64];
+  if (c.contains("fc_n_mm2") && c.at("fc_n_mm2").is_number() && c.at("fc_n_mm2").get<double>() > 0) {
+    out.fcNmm2 = c.at("fc_n_mm2").get<double>();
+    out.fcSource = c.value("fc_source", std::string());
+  } else if (const auto* row = timberStrengthRow(c.value("fc_row", std::string()))) {
+    out.fcRow = row->id;
+    out.fcNmm2 = row->fc;
+    std::snprintf(text, sizeof text, "%.1f", row->fc);
+    out.fcSource = "平成12年建設省告示第1452号 " + row->kind + " " + row->species + (row->grade.empty() ? "" : " " + row->grade) + "（Fc " + text + "）";
+  } else {
+    // The 構造材料 the person gave: the columns' own row (柱・通し柱), else 全般 (default).
+    const auto materials = nlohmann::json::parse(document.settings().structuralMaterials, nullptr, false);
+    if (materials.is_array())
+      for (const char* role : {"column", "through_column", "default"}) {
+        for (const auto& m : materials) {
+          if (!m.is_object() || m.value("role", std::string()) != role) continue;
+          const std::string id = timberRowFromMaterial(m.value("material", std::string()), m.value("grade", std::string()));
+          if (const auto* row = timberStrengthRow(id)) {
+            out.fcRow = row->id;
+            out.fcNmm2 = row->fc;
+            out.fcFromMaterials = true;
+            std::snprintf(text, sizeof text, "%.1f", row->fc);
+            out.fcSource = "構造材料の入力（" + std::string(std::string(role) == "default" ? "全般" : std::string(role) == "column" ? "柱" : "通し柱") +
+                           "：" + m.value("material", std::string()) + " " + m.value("grade", std::string()) + "）→ 平成12年建設省告示第1452号 " +
+                           row->kind + " " + row->species + (row->grade.empty() ? "" : " " + row->grade) + "（Fc " + text + "）";
+          }
+        }
+        if (out.fcNmm2) break;
+      }
+  }
+  return out;
+}
+
 std::vector<ColumnRow> columnRows(const Document& document) {
   std::vector<ColumnRow> out;
   std::vector<double> floors;
@@ -134,6 +235,7 @@ std::vector<ColumnRow> columnRows(const Document& document) {
       wd.push_back(value);
       wdSource.push_back(source);
     }
+  const ColumnSizeRoute route = columnSizeRouteOf(document);  // lane colsize
   std::map<std::tuple<int, std::string, long long, long long, long long>, ColumnRow> groups;
   for (const ColumnPart& p : columnParts(document)) {
     const double distance = p.to - p.from, mid = (p.from + p.to) / 2;
@@ -150,10 +252,13 @@ std::vector<ColumnRow> columnRows(const Document& document) {
     row.depthMm = p.depth;
     row.distanceMm = distance;
     row.slenderness = distance / (std::min(p.width, p.depth) / std::sqrt(12.0));
+    row.route = route.route;
     if (storey >= 1 && static_cast<std::size_t>(storey) <= wd.size() && wd[storey - 1]) {
       row.wdNm2 = wd[storey - 1];
       row.wdSource = wdSource[storey - 1];
-      row.requiredMm = 0.027 * distance + 22.5 * *row.wdNm2 / distance;
+      if (route.route == "notice") row.requiredMm = 0.027 * distance + 22.5 * *row.wdNm2 / distance;
+      else if (route.aeM2 && route.fcNmm2)  // lane colsize: 第2項 (Ae and Fc the person's; 未入力 without them)
+        row.requiredMm = bucklingDiameterMm(distance, *row.wdNm2, *route.aeM2, *route.fcNmm2, &row.bucklingRange);
     }
     ++row.count;
   }
@@ -162,11 +267,14 @@ std::vector<ColumnRow> columnRows(const Document& document) {
   return out;
 }
 
-draw::Table columnTable(const std::vector<ColumnRow>& rows) {
+draw::Table columnTable(const std::vector<ColumnRow>& rows) { return columnTable(rows, ColumnSizeRoute{}); }
+
+draw::Table columnTable(const std::vector<ColumnRow>& rows, const ColumnSizeRoute& route) {
+  const bool second = route.route == "actual_load";
   draw::Table t;
   t.title = "構造詳細図（柱の小径・有効細長比）";
   t.headers = {"階", "部位", "断面 (mm)", "本数", "横架材間の垂直距離 (mm)", "小径／距離", "有効細長比", "令43条6項（150以下）",
-               "Wd (N/m²)", "必要な小径 (mm)", "令43条1項"};
+               "Wd (N/m²)", second ? "必要な小径 (mm)（第2項 座屈式）" : "必要な小径 (mm)", "令43条1項"};
   for (const ColumnRow& r : rows) {
     char section[32], distance[32], ratio[32], lambda[32], wd[32] = "", need[32] = "";
     std::snprintf(section, sizeof section, "%.0f×%.0f", r.widthMm, r.depthMm);
@@ -183,8 +291,10 @@ draw::Table columnTable(const std::vector<ColumnRow>& rows) {
       "木造架構の柱（管柱・通し柱。通し柱は上の階の床の所で階ごとに分けた）を、断面と横架材間の垂直距離ごとにまとめました。",
       "横架材間の垂直距離は柱の長さ（通し柱は上の階の床の所で分けた各部分。1 階の床は大引の上で柱の横架材ではない）とし、座屈長さに同じとしました。",
       "有効細長比は 座屈長さ ÷（小さい辺 ÷ √12）。令第43条第6項は 150 以下。",
-      "令第43条第1項：平成12年建設省告示第1349号 第一（令和6年国土交通省告示第447号で新設、令和7年4月施行）の "
-      "de/l = 0.027 + 22.5·Wd/l²。告示の本文（447号 新旧対照表 p.36）で確認（2026-12-01）。積雪荷重を含まないことは国住指第147号による。",
+      second ? std::string("令第43条第1項：平成12年建設省告示第1349号 第一第2項（柱が負担する荷重の実況に応じて構造耐力上の安全性を"
+                           "適切に評価して計算する場合）による。告示の本文（447号 新旧対照表 p.36）で確認（2026-12-08）。")
+             : std::string("令第43条第1項：平成12年建設省告示第1349号 第一（令和6年国土交通省告示第447号で新設、令和7年4月施行）の "
+                           "de/l = 0.027 + 22.5·Wd/l²。告示の本文（447号 新旧対照表 p.36）で確認（2026-12-01）。積雪荷重を含まないことは国住指第147号による。"),
       "Wd は壁量計算の入力（その階が負担する重さ ÷ その階の床面積）から。Wd を直に入れた階（壁量計算の階の"
       "「柱の小径の Wd」、出典つき）はその値で、「（入力）」と書きました。入力が無い階は未入力。",
       "告示1349号 第一のただし書きで、壁が柱に取り付く場合のその壁の方向の小径は除かれるが、その壁の条件は示されていない"
@@ -192,6 +302,27 @@ draw::Table columnTable(const std::vector<ColumnRow>& rows) {
       std::string("告示447号：") + kColumnNotice447Source + "　国住指第147号：" + kColumnNoticeSource,
       std::string("令第43条の本文：") + kColumnArticleSource + "（" + kColumnArticleCheckedOn + " 確認）",
   };
+  // Lane colsize: the second way (第2項): the formula, Ae, Fc and their sources, and whose judgement the 実況 is.
+  if (second) {
+    char ae[48] = "未入力", fc[48] = "未入力";
+    if (route.aeM2) std::snprintf(ae, sizeof ae, "%g m²", *route.aeM2);
+    if (route.fcNmm2) std::snprintf(fc, sizeof fc, "%.1f N/mm²", *route.fcNmm2);
+    const std::vector<std::string> added = {
+        std::string("計算の式：") + kColumnRouteNotice147Page + "。u = √(Wd·Ae ÷ (1.1/3·Fc)) として、de/l ≥ 1/8.66 は de = u、"
+        "1/28.87 ≤ de/l < 1/8.66 は de = l/75.05 + √((l/75.05)² + u²/1.3)、de/l < 1/28.87 は de = ⁴√(12l²/3000 · u²)"
+        "（通知の 3 つめの式の「1/28.77」は 2 つめの式の 1/28.87 と同じ境と読みました：u = l/52.70 の所で式がつながる）。",
+        std::string("荷重負担面積 Ae：") + ae + (route.aeM2 ? "（出典：" + (route.aeSource.empty() ? std::string("未入力") : route.aeSource) + "）" : std::string()) +
+            "。圧縮基準強度 Fc：" + fc +
+            (!route.fcNmm2 ? std::string() : route.aeM2 && route.fcSource == route.aeSource ? std::string("（出典：Ae と同じ）") : "（出典：" + route.fcSource + "）") + "。",
+        "第2項（荷重の実況に応じた計算）に当たるか、Wd・Ae・Fc がその柱の実況か、の判断は入力した人がします。アプリは入力の値で式を計算しただけです。",
+        std::string("木材の基準強度：平成12年建設省告示第1452号（国土交通省 告示・通達データベースの本文、平成27年8月4日改正までの版、2026-12-08 確認）") +
+            kTimberStrengthSource,
+    };
+    t.notes.insert(t.notes.begin() + 4, added.begin(), added.end());
+    if (!route.aeM2 || !route.fcNmm2)
+      t.notes.push_back(std::string("第2項で計算するには ") + (!route.aeM2 ? "Ae" : "") + (!route.aeM2 && !route.fcNmm2 ? " と " : "") +
+                        (!route.fcNmm2 ? "Fc" : "") + " が要ります（壁量の計算の窓 › 柱の小径。AI は set_wall_calculation の column_size）。");
+  }
   // Lane hfinish: where the Wd given as it is are from.
   std::map<int, std::string> given;
   for (const ColumnRow& r : rows)

@@ -1,0 +1,139 @@
+[
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "ui_click",
+  "args": {
+   "window": "作業の復旧",
+   "widget": "#4"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "open",
+  "args": {
+   "path": "{example_e}"
+  }
+ },
+ {
+  "tool": "set_interior_materials",
+  "args": {
+   "items": [
+    {
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "name": "フローリング",
+     "source": "架空のカタログ"
+    },
+    {
+     "class": "exempt",
+     "fire": "quasi_noncombustible",
+     "mark": "F☆☆☆☆",
+     "name": "ビニルクロス",
+     "source": "架空のカタログ"
+    },
+    {
+     "class": "exempt",
+     "mark": "対象外",
+     "name": "畳",
+     "source": "架空のカタログ"
+    },
+    {
+     "class": "exempt",
+     "mark": "対象外",
+     "name": "珪藻土塗り",
+     "source": "架空のカタログ"
+    },
+    {
+     "class": "exempt",
+     "mark": "対象外",
+     "name": "杉板張り",
+     "source": "架空のカタログ"
+    },
+    {
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "name": "木製建具",
+     "source": "架空（通し確認用の例題）"
+    }
+   ]
+  },
+  "note": "レーン colsize：段階9「建具の材料（令第20条の7）」の未入力を埋める。建具の室内側の材料（使用建築材料表の行「建具」）を室に入れ、その区分を内装の材料に足す。値は架空（通し確認用の例題）。set_interior_materials は一覧ごと入れ替えるので、配布の例題E（2026-12-08 08:40）の 5 つをそのまま並べ、木製建具を足した"
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "e4a8b7e0-85bc-4604-a3eb-c1a1a0af213e",
+   "fittings": "木製建具"
+  },
+  "note": "レーン colsize：段階9「建具の材料（令第20条の7）」の未入力を埋める。建具の室内側の材料（使用建築材料表の行「建具」）を室に入れ、その区分を内装の材料に足す。値は架空（通し確認用の例題）。仕上げのある室 6 つ（LDK・和室・洗面所・浴室・寝室・子供室・便所）。ほかの仕上げは変えない（入れた項目だけ変わる）"
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "90438586-87bf-408c-b367-eeeb8965e662",
+   "fittings": "木製建具"
+  }
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "2237398a-e52b-4b7b-a944-15d9de278181",
+   "fittings": "木製建具"
+  }
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "a7dda308-8778-4c97-9d7a-9fa870185ce2",
+   "fittings": "木製建具"
+  }
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "0f197f0f-440c-40d8-8e26-0e41196150b9",
+   "fittings": "木製建具"
+  }
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "4d8bac14-495e-4429-97fa-f5378b78a850",
+   "fittings": "木製建具"
+  }
+ },
+ {
+  "tool": "interior_material_table",
+  "args": {},
+  "stop_on_error": false,
+  "note": "読み返し：使用建築材料表の行「建具」に 木製建具 F☆☆☆☆"
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 9
+  },
+  "stop_on_error": false,
+  "note": "読み返し：「建具の材料（令第20条の7）」の行が無いこと"
+ },
+ {
+  "tool": "select",
+  "args": {
+   "ids": []
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "save",
+  "args": {
+   "path": "{example_e}"
+  }
+ }
+]

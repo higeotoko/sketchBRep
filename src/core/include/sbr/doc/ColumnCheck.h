@@ -28,9 +28,37 @@ struct ColumnRow {
   double slenderness = 0;  // distance / (min side / sqrt 12)
   std::optional<double> wdNm2;       // docs/323: the storey's Wd from the wall calculation
   std::string wdSource;              // lane hfinish: where the Wd given as it is is from (empty: worked out)
-  std::optional<double> requiredMm;  // 0.027 l + 22.5 Wd / l
+  std::optional<double> requiredMm;  // 0.027 l + 22.5 Wd / l (第1項) or the buckling formula (第2項)
+  // Lane colsize (docs/406 その 19): which way the 柱の小径 is worked out: "notice" (第1項) or "actual_load" (第2項, the
+  // buckling formula of 国住指第147号 with Ae and Fc); with "actual_load" its range: 1 (de/l ≥ 1/8.66), 2, 3 (de/l < 1/28.87).
+  std::string route = "notice";
+  int bucklingRange = 0;
 };
 std::vector<ColumnRow> columnRows(const Document& document);
+
+// Lane colsize (docs/406 その 19): 平成12年建設省告示第1349号 第一第2項 (柱が負担する荷重の実況に応じた計算), as the
+// person chooses it in the wall calculation's inputs ("column_size": {route, ae_m2, ae_source, fc_row | fc_n_mm2 +
+// fc_source}). Ae and Fc are the person's: Fc from a row of 告示1452号 they choose, their own value with its source, or
+// (neither given) the row their 構造材料 (柱 / 全般 の 樹種・等級) names exactly. Missing: 未入力. Whether the load is
+// the 実況 is the person's judgement (said in the notes).
+struct ColumnSizeRoute {
+  std::string route = "notice";  // notice | actual_load
+  std::optional<double> aeM2;
+  std::string aeSource;
+  std::optional<double> fcNmm2;
+  std::string fcSource;  // where the Fc is from, as the tables write it
+  std::string fcRow;     // the 告示1452号 row (given or found from the 構造材料), "" for an own value
+  bool fcFromMaterials = false;
+};
+ColumnSizeRoute columnSizeRouteOf(const Document& document);
+// The row of 告示1452号 that the 構造材料's 樹種 and 等級 name exactly ("" when none, or more than one).
+std::string timberRowFromMaterial(const std::string& material, const std::string& grade);
+// 国住指第147号's buckling formula (de, mm) with Wd (N/m²), Ae (m²), Fc (N/mm²) and l (mm); range as ColumnRow.
+double bucklingDiameterMm(double lMm, double wdNm2, double aeM2, double fcNmm2, int* range = nullptr);
+// The table with the way chosen (第2項: the formula, Ae, Fc and their sources in the notes).
+draw::Table columnTable(const std::vector<ColumnRow>& rows, const ColumnSizeRoute& route);
+inline constexpr char kColumnRouteNotice147Page[] = "国住指第147号（令和6年6月27日、最終改正 国住指第501号 令和7年4月1日）別紙 p.2〜3「参考：座屈の理論式（オイラー式）」";
+inline constexpr char kTimberStrengthSource[] = "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006531.pdf";
 // docs/329: 令第43条第5項: in a building of two storeys or more, the corner columns are through columns (or their
 // joints are made as strong). Corners: the columns at the outer corners of all the columns' plan positions (the
 // convex hull's corners); re-entrant corners and "columns like them" are left to the person.

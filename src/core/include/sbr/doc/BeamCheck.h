@@ -29,6 +29,7 @@ struct TimberStrengthRow {
   std::string grade;    // 区分・等級 ("甲種構造材 一級", "E70", "")
   double fb = 0.0;      // 曲げの基準強度 N/mm2
   double fs = 0.0;      // せん断の基準強度 N/mm2
+  double fc = 0.0;      // lane colsize: 圧縮の基準強度 N/mm2 (告示1349号 第一第2項 for the 柱の小径)
 };
 // 平成12年建設省告示第1452号 第一号 (目視等級区分)・第二号 (機械等級区分)・第五号 (無等級材): Fb and Fs.
 const std::vector<TimberStrengthRow>& timberStrengthRows();

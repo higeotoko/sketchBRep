@@ -32,6 +32,8 @@ K = "熊本県 確認申請図書の作成例（熊本 太郎 邸）"   # 出典
 F = "例題H の作り（熊本の図に値が無い所）"          # 熊本の図に無いので例題として決めた値
 WD_SOURCE = (K + " 添付2（表計算ツール ver1.3）「床面積当たりの荷重（柱の小径用）」：1階 外周柱 4.628・内部柱 3.323、"
              "2階 外周柱 1.627・内部柱 1.202 kN/m²。外周柱の値を入れた")
+COLUMN_SOURCE = ("熊本県 確認申請図書の作成例 添付2 表計算ツール（ver1.3）の前提（2-1 算定式と有効細長比より柱の小径を求める場合："
+                 "柱の荷重負担面積 5 m²、すぎ 無等級材 Fc 17.7 N/mm²）")
 LW_SOURCE = K + " 0-10 表2・添付2（新しい壁量等の基準に対応した表計算ツール ver1.3 の出力、日本住宅・木材技術センター）"
 M = 910
 # 通り芯（熊本 0-10・0-9）：X1〜X9 は 910 間隔、X3.5 は X1 から 2,275。Y1〜Y13 は 910 間隔。
@@ -703,7 +705,13 @@ def build(path: str) -> list[dict]:
         call("set_wall_calculation", {"inputs": {"height_m": 8.005, "co_designated": False, "wind_coefficient_cm_m2": 50,
                                                  "input_basis": "見付面積は " + K + " 0-9。床面積に乗ずる数値は 0-10 表2・添付2 の 35・23（入力の値）",
                                                  "floors": floors,
-                                                 "walls": wall_rows()}}),
+                                                 "walls": wall_rows(),
+                                                 # レーン colsize（docs/406 その 19）：柱の小径は熊本の表計算ツールと同じ第2項
+                                                 # （告示1349号 第一第2項、国住指第147号の座屈の式）。Ae 5 m²・すぎ 無等級 Fc 17.7 は
+                                                 # ツールの前提（2-1）。Fc もツールの値として出典つきで入れる（告示1452号 第五号 すぎの
+                                                 # 無等級材の Fc と同じ値。構造材料の入力 すぎ 無等級 から出る値とも同じ）。
+                                                 "column_size": {"route": "actual_load", "ae_m2": 5, "ae_source": COLUMN_SOURCE,
+                                                                 "fc_n_mm2": 17.7, "fc_source": COLUMN_SOURCE}}}),
         call("set_attic_storages", ATTIC),
         # 玄関の土間（熊本 0-7：FL−180）。玄関の扉の内の X3.5〜X6・Y10.5〜Y12（框の線、熊本 0-6）。厚さ 150 は例題の作り。
         call("make_earth_floor", {"room": "$rHALL.id", "outline": [[XA, 8645], [XB, 8645], [XB, YE], [XA, YE]],

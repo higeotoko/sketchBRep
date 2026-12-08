@@ -325,8 +325,9 @@ def build(path: str) -> list[dict]:
     # 4. 室・仕上げ・採光の区分
     for key, name, at, base, use, fl, wl, cl, ch, kind, vent in ROOMS:
         c.append(call("create_room", {"at": at, "base": base, "name": name}, save=key))
+        # レーン colsize：建具の室内側の材料（令第20条の7、使用建築材料表の行「建具」）。架空の値（区分は set_interior_materials）。
         c.append(call("set_room_finish", {"id": f"${key}.id", "use": use, "floor": fl, "wall": wl, "ceiling": cl,
-                                          "ceiling_height": ch}))
+                                          "ceiling_height": ch, "fittings": "木製建具"}))
         c.append(call("set_room_daylight", {"id": f"${key}.id", "kind": kind, "ventilation": vent}))
     c += [
         # 5. 階段（ホール・階段の北の端、西から東へ上がる）
@@ -419,7 +420,8 @@ def build(path: str) -> list[dict]:
             {"name": n, "class": "exempt", "mark": m, "source": F,
              **({"fire": "quasi_noncombustible"} if n == "ビニルクロス" else {})} for n, m in (
                 ("フローリング", "F☆☆☆☆"), ("ビニルクロス", "F☆☆☆☆"), ("クッションフロア", "F☆☆☆☆"), ("畳", "対象外"),
-                ("珪藻土塗り", "対象外"), ("杉板張り", "対象外"), ("タイル", "対象外"), ("バスパネル", "対象外"))]}),
+                ("珪藻土塗り", "対象外"), ("杉板張り", "対象外"), ("タイル", "対象外"), ("バスパネル", "対象外"),
+                ("木製建具", "F☆☆☆☆"))]}),
         call("set_foundation_ground", {"survey_method": "スクリューウエイト貫入試験", "survey_date": "2026-10-15",
                                        "soil": "関東ローム（架空）", "allowable_kn_m2": 30,
                                        "basis": "SWS試験の結果から（架空）", "improvement": "なし", "frost_depth_mm": 0,

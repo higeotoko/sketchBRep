@@ -5495,8 +5495,13 @@ const std::vector<CommandDef>& commands() {
        "is not compared (未評価). Rows, notes and CSV. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
-         const auto t = doc::columnTable(doc::columnRows(m.document()));
-         return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}, {"csv", doc::tableCsv(t)}};
+         const auto route = doc::columnSizeRouteOf(m.document());
+         const auto t = doc::columnTable(doc::columnRows(m.document()), route);
+         // Lane colsize: the way read back (第1項 notice / 第2項 actual_load, Ae, Fc and where they are from).
+         json way = {{"route", route.route}, {"ae_m2", route.aeM2 ? json(*route.aeM2) : json()}, {"ae_source", route.aeSource},
+                     {"fc_n_mm2", route.fcNmm2 ? json(*route.fcNmm2) : json()}, {"fc_source", route.fcSource}, {"fc_row", route.fcRow},
+                     {"fc_from_materials", route.fcFromMaterials}};
+         return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}, {"column_size", way}, {"csv", doc::tableCsv(t)}};
        }},
       {"structural_material_table",
        "docs/291: 使用構造材料一覧表: the timber members by role and section with their count (from take_off) and "
@@ -6668,6 +6673,11 @@ const std::vector<CommandDef>& commands() {
        "it is from: used instead of working Lw out from weight_kn, and written as the person's value; weight_kn may then be left out; "
        "wd_n_m2: the storey's Wd (N/m2) for the 柱の小径 (告示1349号 第一) given as it is, with wd_source, used by the column "
        "table instead of weight_kn / area_m2 and marked （入力）),"
+       "column_size?:{route:notice|actual_load,ae_m2?,ae_source?,fc_row?|fc_n_mm2?+fc_source?} (lane colsize, docs/406 その 19: "
+       "the 柱の小径 by 告示1349号 第一第1項 (notice, the default) or 第2項 (actual_load: 国住指第147号's buckling formula with Ae, "
+       "the column's load-bearing area m2, with ae_source, and Fc N/mm2 - a 告示1452号 row id as beam_timber lists them, e.g. "
+       "ungraded/sugi, or a value with fc_source; neither: the row the 構造材料 (column / through_column / default) names exactly, "
+       "else 未入力). Whether the load is the 実況 is the person's call. column_table reads it back as column_size),"
        "walls:[{id,floor,direction:X|Y,spec,verified,height_mm,bay_mm?,start:[x,y],end:[x,y]}],table_snapshot?,"
        "ratio_rounding?:floor|round} (ratio_rounding, lane sectab: each wall's effective ratio cut (floor, the default) or "
        "rounded to 2 decimals, as the tables write it, before it is multiplied by its length; no law gives a rule). "

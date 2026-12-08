@@ -1,6 +1,8 @@
 #include "WallQuantityDialog.h"
 #include "MainWindow.h"
 #include "sbr/ConstructionWall.h"
+#include "sbr/doc/BeamCheck.h"    // lane colsize: 告示1452号 rows (Fc)
+#include "sbr/doc/ColumnCheck.h"  // lane colsize: the 柱の小径
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -20,6 +22,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <cmath>
 #include <optional>
 
@@ -366,6 +369,76 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
     changed();
   });
   tabs->addTab(wallPage, tr("耐力壁の指定"));
+  // Lane colsize (docs/406 その 19): 柱の小径 (令第43条第1項): 告示1349号 第一第1項 (the default) or 第2項 (荷重の実況に応じた
+  // 計算, 国住指第147号's buckling formula) with the column's load-bearing area Ae and Fc. The Wd of each storey is the
+  // 「階と荷重」 tab's 「柱の小径の Wd」 (or the weight over the area).
+  tabs_ = tabs;
+  columnPage_ = new QWidget(tabs);
+  {
+    auto* cl = new QVBoxLayout(columnPage_);
+    auto* help = new QLabel(
+        tr("柱の小径（令第43条第1項）の必要な値の出し方を選びます。\n"
+           "・第1項（初めの値）：告示1349号 第一の式 de/l = 0.027 + 22.5·Wd/l²。\n"
+           "・第2項：柱が負担する荷重の実況に応じた計算。国住指第147号の座屈の式に、荷重負担面積 Ae と圧縮基準強度 Fc を入れます。\n"
+           "Wd は「階と荷重」の「柱の小径の Wd」（無ければ 累積荷重 ÷ 算定用床面積）。荷重の実況に当たるかの判断は入力した人がします。"),
+        columnPage_);
+    help->setWordWrap(true);
+    cl->addWidget(help);
+    auto* cf = new QFormLayout;
+    columnRoute_ = new QComboBox(columnPage_);
+    columnRoute_->setObjectName(QStringLiteral("columnSizeRoute"));
+    columnRoute_->addItem(tr("第1項：告示1349号 第一の式（初めの値）"), QStringLiteral("notice"));
+    columnRoute_->addItem(tr("第2項：荷重の実況に応じた計算（座屈の式、Ae・Fc を入れる）"), QStringLiteral("actual_load"));
+    cf->addRow(tr("計算の道"), columnRoute_);
+    columnAe_ = new QLineEdit(columnPage_);
+    columnAe_->setObjectName(QStringLiteral("columnSizeAe"));
+    columnAe_->setPlaceholderText(tr("m²（柱 1 本が負担する床の面積。例：5）"));
+    cf->addRow(tr("荷重負担面積 Ae m²"), columnAe_);
+    columnAeSource_ = new QLineEdit(columnPage_);
+    columnAeSource_->setObjectName(QStringLiteral("columnSizeAeSource"));
+    columnAeSource_->setPlaceholderText(tr("Ae の出どころ（伏図の負担範囲、表計算ツールの前提など）。図面にそのまま出ます"));
+    cf->addRow(tr("Ae の出典"), columnAeSource_);
+    columnFcRow_ = new QComboBox(columnPage_);
+    columnFcRow_->setObjectName(QStringLiteral("columnSizeFcRow"));
+    columnFcRow_->addItem(tr("構造材料の入力（柱・全般の樹種・等級）から"), QString());
+    for (const auto& r : doc::timberStrengthRows())
+      columnFcRow_->addItem(QStringLiteral("%1 %2 %3（Fc %4）")
+                                .arg(QString::fromStdString(r.kind), QString::fromStdString(r.species), QString::fromStdString(r.grade))
+                                .arg(r.fc, 0, 'f', 1),
+                            QString::fromStdString(r.id));
+    columnFcRow_->addItem(tr("自分の値（下に Fc と出典）"), QStringLiteral("own"));
+    cf->addRow(tr("圧縮基準強度 Fc（告示1452号）"), columnFcRow_);
+    columnFcFromMaterials_ = new QLabel(columnPage_);
+    columnFcFromMaterials_->setObjectName(QStringLiteral("columnSizeFcFromMaterials"));
+    columnFcFromMaterials_->setWordWrap(true);
+    cf->addRow(QString(), columnFcFromMaterials_);
+    columnFc_ = new QLineEdit(columnPage_);
+    columnFc_->setObjectName(QStringLiteral("columnSizeFc"));
+    columnFc_->setPlaceholderText(tr("N/mm²（集成材など、告示1452号の表に無い材の時）"));
+    cf->addRow(tr("自分の値 Fc N/mm²"), columnFc_);
+    columnFcSource_ = new QLineEdit(columnPage_);
+    columnFcSource_->setObjectName(QStringLiteral("columnSizeFcSource"));
+    cf->addRow(tr("Fc の出典"), columnFcSource_);
+    cl->addLayout(cf);
+    columnResults_ = new QTableWidget(columnPage_);
+    columnResults_->setObjectName(QStringLiteral("columnSizeResults"));
+    setup(columnResults_, {tr("階"), tr("部位"), tr("断面 mm"), tr("横架材間 l mm"), tr("Wd N/m²"), tr("必要な小径 mm"), tr("令43条1項")});
+    columnResults_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    cl->addWidget(columnResults_, 1);
+    const auto update = [this] {
+      const bool second = columnRoute_->currentData().toString() == QStringLiteral("actual_load");
+      const bool own = columnFcRow_->currentData().toString() == QStringLiteral("own");
+      for (QWidget* w : std::initializer_list<QWidget*>{columnAe_, columnAeSource_, columnFcRow_}) w->setEnabled(second);
+      columnFc_->setEnabled(second && own);
+      columnFcSource_->setEnabled(second && own);
+      changed();
+    };
+    connect(columnRoute_, qOverload<int>(&QComboBox::currentIndexChanged), this, update);
+    connect(columnFcRow_, qOverload<int>(&QComboBox::currentIndexChanged), this, update);
+    for (QLineEdit* e : {columnAe_, columnAeSource_, columnFc_, columnFcSource_}) connect(e, &QLineEdit::textEdited, this, [this] { changed(); });
+  }
+  tabs->addTab(columnPage_, tr("柱の小径"));
+  connect(tabs, &QTabWidget::currentChanged, this, [this] { showColumns(); });
   layout->addWidget(tabs, 1);
   auto* tableButtons = new QHBoxLayout;
   auto* builtinButton = new QPushButton(tr("係数表を現在の同梱版へ切替"), this);
@@ -668,6 +741,32 @@ void WallQuantityDialog::reload() {
   semiBrittle_->setChecked(in.value("semi_brittle_checked", false));  // docs/393
   ratioRounding_->setCurrentIndex(in.value("ratio_rounding", std::string("floor")) == "round" ? 1 : 0);  // lane sectab
   semiBrittleBasis_->setText(display(in.value("semi_brittle_basis", json())));
+  {  // lane colsize: read back
+    const json c = in.value("column_size", json::object());
+    columnRoute_->setCurrentIndex(c.value("route", std::string("notice")) == "actual_load" ? 1 : 0);
+    columnAe_->setText(display(c.value("ae_m2", json())));
+    columnAeSource_->setText(display(c.value("ae_source", json())));
+    const bool own = c.contains("fc_n_mm2") && c.at("fc_n_mm2").is_number();
+    const int row = columnFcRow_->findData(own ? QStringLiteral("own") : QString::fromStdString(c.value("fc_row", std::string())));
+    columnFcRow_->setCurrentIndex(row < 0 ? 0 : row);
+    columnFc_->setText(display(c.value("fc_n_mm2", json())));
+    columnFcSource_->setText(display(c.value("fc_source", json())));
+    const bool second = columnRoute_->currentIndex() == 1;
+    for (QWidget* w : std::initializer_list<QWidget*>{columnAe_, columnAeSource_, columnFcRow_}) w->setEnabled(second);
+    columnFc_->setEnabled(second && own);
+    columnFcSource_->setEnabled(second && own);
+    // What the 構造材料 give (the first item of the Fc list).
+    doc::Document bare = *snapshot_;
+    json without = json::parse(bare.settings().wallCalculation, nullptr, false);
+    if (!without.is_object()) without = json::object();
+    without["column_size"] = {{"route", "actual_load"}};
+    bare.settings().wallCalculation = without.dump();
+    const auto fromMaterials = doc::columnSizeRouteOf(bare);
+    columnFcFromMaterials_->setText(fromMaterials.fcFromMaterials
+                                        ? tr("構造材料の入力から：%1").arg(QString::fromStdString(fromMaterials.fcSource))
+                                        : tr("構造材料の入力（柱・全般の樹種・等級）からは告示1452号の行が決まりません。行を選ぶか、自分の値を入れます"
+                                             "（ファイル › 構造・材料の入力 › 構造材料 の樹種を「すぎ」、等級を「無等級」のように入れると決まります）。"));
+  }
   filling_ = false;
   refreshNow();
 }
@@ -681,6 +780,24 @@ std::string WallQuantityDialog::inputs() const {
              {"walls", json::array()}};
   if (!frame_.empty()) in["frame"] = frame_;
   if (ratioRounding_->currentIndex() == 1) in["ratio_rounding"] = "round";  // lane sectab (the default floor is not written)
+  // Lane colsize: the 柱の小径's way (nothing written for 第1項 with nothing else given).
+  if (columnRoute_ && (columnRoute_->currentIndex() == 1 || !columnAe_->text().trimmed().isEmpty())) {
+    json c = {{"route", columnRoute_->currentData().toString().toStdString()}};
+    if (const auto ae = numeric(columnAe_->text()); !ae.is_null()) {
+      c["ae_m2"] = ae;
+      c["ae_source"] = columnAeSource_->text().trimmed().toStdString();
+    }
+    const QString row = columnFcRow_->currentData().toString();
+    if (row == QStringLiteral("own")) {
+      if (const auto fc = numeric(columnFc_->text()); !fc.is_null()) {
+        c["fc_n_mm2"] = fc;
+        c["fc_source"] = columnFcSource_->text().trimmed().toStdString();
+      }
+    } else if (!row.isEmpty()) {
+      c["fc_row"] = row.toStdString();
+    }
+    in["column_size"] = c;
+  }
   // docs/393: kept (they were lost when the screen saved the inputs again).
   if (semiBrittle_->isChecked()) {
     in["semi_brittle_checked"] = true;
@@ -819,11 +936,35 @@ void WallQuantityDialog::refreshNow() {
           status += " " + display(w.at("id")) + ": " + reasons(w.at("reasons"));
       results_->setItem(r++, c, new QTableWidgetItem(status));
     }
+    showColumns();  // lane colsize
     status_->setText(
         tr("開いた時点のモデル・編集中の入力による比較。入力をモデルに保存すると、保存・Undo・架構チェックに"
            "反映されます。"));
   } catch (const std::exception& e) {
     status_->setText(QString::fromUtf8(e.what()));
+  }
+}
+// Lane colsize: the columns' required sizes with the inputs being edited (only while the tab is shown: it takes off the frame).
+void WallQuantityDialog::showColumns() {
+  if (!columnResults_ || !tabs_ || tabs_->currentWidget() != columnPage_ || !snapshot_) return;
+  columnResults_->setRowCount(0);
+  try {
+    doc::Document edited = *snapshot_;
+    edited.settings().wallCalculation = construction::normalizeWallInputs(inputs());
+    const auto rows = doc::columnRows(edited);
+    columnResults_->setRowCount(static_cast<int>(rows.size()));
+    int r = 0;
+    for (const auto& c : rows) {
+      const QStringList cells = {
+          c.storey > 0 ? tr("%1階").arg(c.storey) : QString(), QString::fromStdString(c.role),
+          QStringLiteral("%1×%2").arg(c.widthMm, 0, 'f', 0).arg(c.depthMm, 0, 'f', 0), QString::number(c.distanceMm, 'f', 0),
+          c.wdNm2 ? QString::number(*c.wdNm2, 'f', 0) : tr("未入力"), c.requiredMm ? QString::number(*c.requiredMm, 'f', 1) : tr("未入力"),
+          !c.requiredMm ? tr("未入力") : std::min(c.widthMm, c.depthMm) + 1e-9 >= *c.requiredMm ? tr("規定内") : tr("規定外")};
+      for (int k = 0; k < cells.size(); ++k) columnResults_->setItem(r, k, new QTableWidgetItem(cells[k]));
+      ++r;
+    }
+  } catch (const std::exception&) {
+    // The status line says what is wrong with the inputs.
   }
 }
 Status WallQuantityDialog::applyInputs() {
