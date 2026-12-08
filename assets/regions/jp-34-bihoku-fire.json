@@ -1,0 +1,40 @@
+{
+  "id": "jp-34-bihoku-fire",
+  "name": "備北地区消防組合",
+  "kind": "fire",
+  "note": "docs/lanes/regionhiro.md: 三次市・庄原市の消防。値は調べ物 region-shobara-source.md §4（備北地区消防組合火災予防条例の本文、2026-12-08 に読んだ）から。",
+  "home_fire_alarms": {
+    "source": {
+      "title": "備北地区消防組合火災予防条例（昭和45年10月25日条例第18号）第29条の2〜第29条の7",
+      "url": "https://www.119-bihoku.jp/reiki/H345901010018/H345901010018_j.html",
+      "checked_on": "2026-12-08",
+      "record": "region-shobara-source.md §4・docs/lanes/regionhiro.md",
+      "citation": "備北地区消防組合火災予防条例 第29条の3（最終改正 令和8年1月29日条例第3号、例規集 令和8年4月10日現在）"
+    },
+    "extra_places": [],
+    "position": {
+      "ceiling_from_wall_or_beam_m": 0.6,
+      "wall_below_ceiling_m": [
+        0.15,
+        0.5
+      ],
+      "from_air_outlet_m": 1.5
+    },
+    "kind_note": "光電式（第29条の3第4項）。第1項第5号イの廊下だけイオン化式も可",
+    "exemption": {
+      "article": "第29条の5",
+      "text": "スプリンクラー設備・自動火災報知設備などを設けた時は、その有効範囲の部分に付けなくてよい（本文の言い換え）",
+      "equipment": [
+        {
+          "code": "sprinkler",
+          "label": "スプリンクラー設備"
+        },
+        {
+          "code": "auto_fire_alarm",
+          "label": "自動火災報知設備"
+        }
+      ]
+    },
+    "note": "就寝の用に供する居室（第1号）・階段（第2〜4号）・7㎡以上の居室が 5 以上ある階の廊下など（第5号）。国の基準と同じ数え方で上乗せは無い。台所などは努力義務（第29条の7第2項）で義務ではない"
+  }
+}

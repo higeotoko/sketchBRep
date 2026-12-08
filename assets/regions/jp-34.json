@@ -1,0 +1,138 @@
+{
+  "id": "jp-34",
+  "name": "広島県",
+  "kind": "prefecture",
+  "authorities": {
+    "building": "広島県（特定行政庁・建築主事。北部建設事務所 建築課が三次市・庄原市・安芸高田市を受け持つ。県内の限定特定行政庁は三次市だけ）"
+  },
+  "note": "docs/lanes/regionhiro.md: 値は調べ物 region-shobara-source.md §2（広島県法規集の本文、2026-12-08 に読んだ）から。庄原市に建築主事は無いので、県の細則・条例・手数料は県の層に置く。調べで確かめた値だけを入れ、確かめていない物は unknown（理由つき）にした。",
+  "building_ordinance": {
+    "source": {
+      "title": "広島県建築基準法施行条例（昭和47年条例第16号）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8B97723A&houcd=H347901010016",
+      "checked_on": "2026-12-08",
+      "record": "region-shobara-source.md §2・docs/lanes/regionhiro.md",
+      "citation": "広島県建築基準法施行条例（最終改正 令和6年3月18日条例第15号、令和6年4月1日施行）"
+    },
+    "cliff": {
+      "article": "第4条の2",
+      "height_over_m": 2,
+      "slope_over_deg": 30,
+      "distance_factor": 1.7,
+      "from": "above_toe_below_top",
+      "above": {
+        "height_over_m": 2
+      },
+      "below": {
+        "height_min_m": 5
+      }
+    },
+    "cliff_text": {
+      "rule": "住居の用に供する建築物。地表面が 30 度を超える角度をなす土地（がけ）。高さ 2 m を超えるがけの上に建てる時はがけの下端から、高さ 5 m 以上のがけの下に建てる時はがけの上端から（土砂災害特別警戒区域内を除く）、がけの高さの 1.7 倍以上の水平距離を保つ",
+      "exempt": "除く場合：第4条の2第2項第1号〜第6号（検査済証がある擁壁、特定行政庁が安全上支障ないと認める時など）"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "条例の第1〜22条に一戸建ての路地状敷地の幅員の決まりは無い（近い条：第17条 長屋の各戸・共同住宅の主要な出入口は道路に面する。2 階以下・300 ㎡以下で幅 1.5 m 以上の通路に面すれば除く）"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "条例に隅切りの決まりは無い（角地の建ぺい率の緩和は細則 第17条）"
+    }
+  },
+  "basement_ground": {
+    "none": true,
+    "source": {
+      "title": "広島県建築基準法施行条例・同施行細則（法52条5項の地盤面の定め）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8B97723A&houcd=H347901010016",
+      "checked_on": "2026-12-08",
+      "record": "region-shobara-source.md §2・docs/lanes/regionhiro.md",
+      "citation": "広島県建築基準法施行条例・同施行細則（法52条5項の定め無し）"
+    }
+  },
+  "law22_area": {
+    "source": {
+      "title": "広島県建築基準法施行細則（昭和53年規則第36号）第12条",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8B97723A&houcd=H353902100036",
+      "checked_on": "2026-12-08",
+      "record": "region-shobara-source.md §2・docs/lanes/regionhiro.md",
+      "citation": "広島県建築基準法施行細則 第12条（最後の改正 平成20年規則第1号）"
+    },
+    "rule": "outside_fire_districts",
+    "text": "都市計画区域などのうち、防火地域・準防火地域以外の区域（広島市・呉市・三原市・尾道市・福山市・東広島市・廿日市市の区域を除く）",
+    "note": "告示ではなく細則で指定。調べでは取得の道具の要約で読んだので、1 字ずつの照合はまだ。敷地が都市計画区域の内かは人が確かめる"
+  },
+  "local_regulations": {
+    "source": {
+      "title": "広島県建築基準法施行細則（昭和53年規則第36号）第12条の3（垂直積雪量）・第18条（道路の高低差）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8B97723A&houcd=H353902100036",
+      "checked_on": "2026-12-08",
+      "record": "region-shobara-source.md §2・docs/lanes/regionhiro.md",
+      "citation": "広島県建築基準法施行細則 第12条の3・第18条（最終改正 令和8年3月2日規則第8号、令和8年4月1日施行）"
+    },
+    "snow_note": "垂直積雪量は式（d＝do＋α×(敷地の標高−基準標高)、0.20 m を下回る時は 0.20 m）。do・基準標高は細則の区分（平成12年6月1日の市町村）ごと、α は告示1455号の区域ごと。値は市の層の区域（sub_areas の snow_formula）に置く。多雪区域の指定は無く、単位荷重は 1 cm ごとに 20 N/㎡ 以上（県「垂直積雪量の改正」）",
+    "road_height_relief": {
+      "article": "第18条",
+      "site_above_road_m": 3,
+      "minus_m": 2,
+      "text": "敷地の地盤面が前面道路より 3 m 以上高い時、前面道路は（高低差−2 m）だけ高い位置にあるとみなす（令135条の2第1項にかかわらず）"
+    },
+    "road_height_note": "第18条：敷地の地盤面が前面道路より 3 m 以上高い時、前面道路は（高低差−2 m）だけ高い位置にあるとみなす（ここでは照らしていない）",
+    "wind_roughness_note": "細則に基準風速・地表面粗度区分の定めは無い"
+  },
+  "seismic_z": {
+    "source": {
+      "title": "昭和55年建設省告示第1793号 第1（広島県は (2)）",
+      "url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006623.pdf",
+      "checked_on": "2026-12-08",
+      "record": "region-shobara-source.md §1・docs/lanes/regionhiro.md",
+      "citation": "昭和55年建設省告示第1793号 第1（改正 昭和62年第1918号・平成19年第597号まで）"
+    },
+    "value": 0.9,
+    "note": "県全体が (2) で同じ値。令和の改正は見つからなかった（無いとは言い切れない）。荷重・壁量の計算にはまだ使っていない"
+  },
+  "shadow_regulation": {
+    "unknown": true,
+    "note": "広島県建築基準法施行条例 第18条の2 の表は、第一種住居地域の行（測定面 4 m、法別表第4（に）欄の（二））だけ読んだ。表全体をまとめていないので入れていない"
+  },
+  "confirmation_fee": {
+    "unknown": true,
+    "note": "広島県の手数料条例の本文を読んでいない。県のページ「確認申請等の手数料」（2025年4月1日改正）の表の額は参考：30㎡以下 8,000、30〜100㎡ 19,000、100〜200㎡ 31,000、200〜300㎡ 34,000、300〜500㎡ 36,000 円。本文で確かめてから brackets に入れる"
+  },
+  "fire_spread": {
+    "unknown": true,
+    "note": "県の延焼のおそれのある部分の取扱いの公表資料は見つからなかった"
+  },
+  "links": [
+    {
+      "title": "広島県 確認申請等の窓口（2026年8月4日掲載）",
+      "url": "https://www.pref.hiroshima.lg.jp/soshiki/107/madoguchi-r07kenchikuene.html",
+      "checked_on": "2026-12-08"
+    },
+    {
+      "title": "広島県 垂直積雪量の改正",
+      "url": "https://www.pref.hiroshima.lg.jp/soshiki/107/r2sekisetsu.html",
+      "checked_on": "2026-12-08"
+    },
+    {
+      "title": "広島県 垂直積雪量一覧（令和2年1月1日施行）",
+      "url": "https://www.pref.hiroshima.lg.jp/uploaded/attachment/359246.pdf",
+      "checked_on": "2026-12-08"
+    },
+    {
+      "title": "広島県 がけ条例",
+      "url": "https://www.pref.hiroshima.lg.jp/soshiki/107/gakezyourei.html",
+      "checked_on": "2026-12-08"
+    },
+    {
+      "title": "広島県福祉のまちづくり条例（共同住宅は共同住宅等施設。長屋・一戸建ては規則別表第2 に無い。50 戸以下・国や地方公共団体は事前協議不要）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8B97723A&houcd=H407901010004",
+      "checked_on": "2026-12-08"
+    },
+    {
+      "title": "ふるさと広島の景観の保全と創造に関する条例 あらまし（大規模行為の届出：建築物は高さ 13 m か建築面積 1,000 ㎡ 超。国・地方公共団体の行為は除く）",
+      "url": "https://www.pref.hiroshima.lg.jp/uploaded/attachment/594323.pdf",
+      "checked_on": "2026-12-08"
+    }
+  ]
+}

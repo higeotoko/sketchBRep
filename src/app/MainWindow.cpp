@@ -7,6 +7,7 @@
 #include "StructureDiagnosticsPanel.h"
 #include "MainWindow.h"
 #include "sbr/doc/Region.h"
+#include "sbr/doc/RegionOrdinances.h"  // docs/lanes/regionhiro.md
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
 #include "sbr/doc/GroundLevel.h"
@@ -10665,6 +10666,18 @@ void MainWindow::showEnergyRouteDialog() {
   form->addRow(tr("適用ルート"), route);
   form->addRow(tr("地域の区分"), region);
   form->addRow(tr("確認資料"), source);
+  // docs/lanes/regionhiro.md: the region's data (告示の別表第10, by the part of the city): its value, put in at a click.
+  if (const auto zone = doc::siteEnergyZone(modeler_.document()); zone.zone > 0 || doc::regionOf(modeler_.document())) {
+    auto* fromData = new QPushButton(zone.zone > 0 ? tr("地域のデータの値（%1 地域）を入れる").arg(zone.zone) : tr("地域のデータの値は出せません"));
+    fromData->setObjectName(QStringLiteral("energyRegionFromData"));
+    fromData->setEnabled(zone.zone > 0);
+    fromData->setToolTip(QString::fromStdString(zone.zone > 0 ? zone.basis : zone.missing));
+    connect(fromData, &QPushButton::clicked, &dialog, [region, source, zone] {
+      region->setValue(zone.zone);
+      source->setText(QString::fromStdString(zone.basis).left(100));
+    });
+    form->addRow(tr("地域のデータ"), fromData);
+  }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);

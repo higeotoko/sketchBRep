@@ -45,6 +45,9 @@ struct SiteOrdinanceInputs {
   std::string minimumHeightArea;          // 高度地区: the site is in the area of the minimum height
   std::string area;                       // docs/lanes/kanto2.md: the part of the city (sub_areas) the site is in
   std::string source;                     // what it was read from (現況測量図 ...)
+  // docs/lanes/regionhiro.md: the site's height above sea level (m), for a 垂直積雪量 given by a formula of it (広島県
+  // 細則 第12条の3). None: not given.
+  std::optional<double> siteElevationM;
 };
 SiteOrdinanceInputs siteOrdinanceInputs(const Document& document);
 // The inputs as JSON text: {"flag_lot": {"is", "length_mm", "width_mm"}, "cliff": {"is", "height_mm", "distance_mm",
@@ -76,16 +79,40 @@ inline constexpr const char* kFireAreaItem = "防火の区域（法22条区域�
 // docs/lanes/kanto2.md: a city whose values differ by its parts (相模原市: V0 and 垂直積雪量 by the former towns; さいたま市:
 // V0 by the former cities): the region's "sub_areas" (each an id, a name, its values) and the part the person chose.
 inline constexpr const char* kSubAreaItem = "市の中の区域（基準風速・垂直積雪量）";
+// docs/lanes/regionhiro.md: a 垂直積雪量 given as a formula of the site's height above sea level (広島県建築基準法施行細則
+// 第12条の3): d = do + alpha × (elevation − base), never under `minM`. `doM` 0: none.
+struct RegionSnowFormula {
+  double doM = 0, baseElevationM = 0, alpha = 0, minM = 0;
+  std::string article;
+  bool known() const { return doM > 0; }
+};
 struct RegionSubArea {
   std::string id, name;
   double windV0 = 0, snowDepthM = 0;  // 0: the region's own value (or none)
   std::string note;  // docs/lanes/kanto3.md: the value in words where it is not a number (告示式による数値)
+  // docs/lanes/regionhiro.md: the 省エネ 地域の区分 of the part (告示265号 別表第10, 0: the region's own or none), the
+  // 垂直積雪量's formula of the part, and the town names (町名) the 地名地番 starts with after the city's name, so the
+  // part is found from the address (a town not listed: the person chooses).
+  int energyZone = 0;
+  RegionSnowFormula snowFormula;
+  std::vector<std::string> towns;
 };
 struct RegionSubAreas {
   std::string label, question, note, sourceText;
   std::vector<RegionSubArea> areas;
+  std::string townsSource;  // docs/lanes/regionhiro.md: where the towns of each part were read
 };
 RegionSubAreas regionSubAreas(const Region* region);
+// docs/lanes/regionhiro.md: the part of the city the site is in: the person's choice, else the one whose towns the
+// 地名地番 names (after the city's name); `how` 入力 / 地名地番から, "" (none).
+struct SiteSubArea {
+  std::optional<RegionSubArea> area;
+  std::string how;
+};
+SiteSubArea siteSubArea(const Document& document);
+// The town (町名) of a 地名地番 after the region's name: 「広島県庄原市三日市町496番地1」 → 三日市町496番地1 (the rest
+// is compared with the parts' towns by their start).
+std::string addressAfterRegion(const Region& region, const std::string& address);
 // The site's 基準風速 V0 (告示1454号): the chosen part's value, else the region's one; 0 when not known, with `missing`
 // saying why in words (no data, or the part not chosen); `basis` the source and the part.
 struct SiteWind {
@@ -94,6 +121,44 @@ struct SiteWind {
   std::string part;  // the part of the city it was taken for ("" when the city has one value)
 };
 SiteWind siteWind(const Document& document);
+// docs/lanes/regionhiro.md: the site's 省エネ 地域の区分 as the region's data gives it (告示265号 別表第10; the part of
+// the city where it differs): 0 when not known, `missing` saying why.
+inline constexpr const char* kEnergyZoneItem = "省エネの地域区分（地域のデータ）";
+struct SiteEnergyZone {
+  int zone = 0;
+  std::string basis, missing, part;
+};
+SiteEnergyZone siteEnergyZone(const Document& document);
+// docs/lanes/regionhiro.md: the site's 垂直積雪量 (令86条3項, the 特定行政庁's 細則): a number of the region (or its
+// part), or a formula of the site's height above sea level; 0 when not known, `missing` saying why (no data, the part
+// not chosen, or the height not given: 「敷地の標高の入力が要る」). `formula` the formula and the numbers in words.
+inline constexpr const char* kSnowItem = "垂直積雪量（特定行政庁の細則）";
+struct SiteSnow {
+  double depthM = 0;
+  std::string basis, missing, formula, part;
+  bool byFormula = false;  // the region gives a formula (the height is needed)
+  bool hasData = false;    // the region has a 垂直積雪量 at all (a number or a formula)
+};
+SiteSnow siteSnow(const Document& document);
+// docs/lanes/regionhiro.md: the cliff rule's height for the building's side (広島県: above, a cliff over 2 m; below, one
+// of 5 m or more): `heightM`, and whether a cliff of exactly that height is in (以上) or not (超). In the data:
+// "cliff": {"height_over_m": 2, "below": {"height_min_m": 5}} ("above" / "below", each "height_over_m" (超) or
+// "height_min_m" (以上), and "distance_factor" where the side's differs); a side left out takes "height_over_m".
+struct CliffThreshold {
+  double heightM = 0;
+  bool inclusive = false;
+  double factor = 0;
+  bool reaches(double cliffHeightMm) const;  // the cliff is in the rule on this side
+  std::string text() const;                  // 「2 m を超える」「5 m 以上の」
+};
+struct CliffRule {
+  bool known = false;  // the region's data has a cliff rule
+  CliffThreshold above, below;
+  bool belowFromTop = false;  // a building below: measured from the cliff's top (上端), else its foot (下端)
+  bool sidesDiffer() const;
+  std::string article;
+};
+CliffRule siteCliffRule(const Document& document);
 std::vector<PermitCheck> siteOrdinanceChecks(const Document& document);
 PermitCheck fireAreaCheck(const Document& document);
 // docs/lanes/kanto3.md: a 路地状 table's rows (JSON: [{length_up_to_m | length_under_m, width_m}, ...], 「以下」 or 「未満」):

@@ -463,6 +463,11 @@ std::vector<RegionItem> regionItems(const Region& r) {
     if (std::find(r.itemNone.begin(), r.itemNone.end(), key) != r.itemNone.end()) {
       i.state = "無し（確かめ済み）";
       i.text = title(s);
+    } else if (const json values = r.raw.count(key) ? json::parse(r.raw.at(key), nullptr, false) : json();
+               values.is_object() && values.value("unknown", false)) {
+      // docs/lanes/regionhiro.md: a layer says it was looked for and not confirmed ("unknown": true, with why).
+      i.state = "未確認";
+      i.text = "調べたが確かめていない：" + values.value("note", std::string("（理由の記載なし）"));
     } else if (has) {
       i.state = linkOnly ? "出典だけ" : "データあり";
       i.text = title(s) + (linkOnly ? "。値の照合はまだ（未確認）" : "");
@@ -513,7 +518,32 @@ std::vector<RegionItem> regionItems(const Region& r) {
   // docs/lanes/rebarloft.md: the 特定行政庁's handling of a 小屋裏物置 (床面積・窓・固定階段).
   item("attic_storage", "小屋裏物置等の取扱い（床面積・窓・固定階段）", r.raw.count("attic_storage") > 0, rawSource("attic_storage"),
        "特定行政庁の取扱い（小屋裏物置を床面積に入れない条件、窓の上限、固定階段の可否）");
+  // docs/lanes/regionhiro.md: the 省エネ 地域の区分 (告示265号 別表第10; by the part of the city where it differs) and
+  // the 地震地域係数 Z (告示1793号), each with its source where the region has them.
+  {
+    const json zone = r.raw.count("energy_zone") ? json::parse(r.raw.at("energy_zone"), nullptr, false) : json();
+    bool byArea = false;
+    if (r.raw.count("sub_areas")) {
+      const json parts = json::parse(r.raw.at("sub_areas"), nullptr, false);
+      const json areas = parts.is_object() ? parts.value("areas", json::array()) : json::array();
+      for (const auto& a : areas) byArea = byArea || (a.is_object() && a.value("energy_zone", 0) > 0);
+    }
+    item("energy_zone", "省エネの地域の区分（告示の別表第10）",
+         zone.is_object() && !zone.value("unknown", false) && (zone.value("value", 0) > 0 || byArea), rawSource("energy_zone"),
+         "市町村（市の中で分かれる時は区域ごと）の地域の区分");
+  }
+  item("seismic_z", "地震地域係数 Z（告示1793号）", r.raw.count("seismic_z") > 0, rawSource("seismic_z"), "都道府県・市町村の Z の値");
   pending("application_fee_other", "指定確認検査機関の料金", "地域の層ではなく申請先ごとの料金（区市の額は区市に出す時の額）");
+  // docs/lanes/regionhiro.md: what a layer looked for and could not confirm, beyond the items above ("unconfirmed":
+  // [{"label", "note"}]), each a 未確認 line with the layer's name.
+  if (r.raw.count("unconfirmed")) {
+    const json list = json::parse(r.raw.at("unconfirmed"), nullptr, false);
+    if (list.is_array())
+      for (const auto& u : list)
+        if (u.is_object())
+          out.push_back({"unconfirmed", u.value("label", std::string()), "未確認", r.layerOf("unconfirmed"),
+                         "調べたが確かめていない：" + u.value("note", std::string())});
+  }
   return out;
 }
 
