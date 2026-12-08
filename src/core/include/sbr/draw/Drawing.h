@@ -160,6 +160,10 @@ struct ViewSpec {
   bool includeHidden = false;
   bool memberLabels = false;
   std::string framingPreset;     // named framing plan, empty for ordinary views
+  // Lane pile2 (docs/lanes/pile2.md): with framingPreset "foundation", the 杭位置図: only the foundation plans' concrete
+  // (thin), the piles' marks with their numbers (P1...) and the off-grid piles' distances from the grid lines; the
+  // 基礎・土台伏図's own marks (bolts, joints, vents) left out.
+  bool pilePlan = false;
   // docs/208: a plan of the bracing walls of this storey of the wall calculation (its floor id):
   // the walls counted, thick, with their mark, ratio and effective length, and the side parts of
   // the quarter division, dashed, with what they need and have. Empty: none.

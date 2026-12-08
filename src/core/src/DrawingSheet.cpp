@@ -17,6 +17,7 @@
 #include "sbr/draw/SheetCheck.h"
 #include "sbr/doc/DrawingStyle.h"  // lane hdraw
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::draw {
@@ -874,6 +875,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   // docs/364: the 基礎・土台伏図's marks.
   if (symbols.count("anchor_bolt")) hatches.push_back({15, "アンカーボルト M12（継手の上木側・耐力壁の両端・間隔2.7 m以下）"});
   if (symbols.count("sill_joint")) hatches.push_back({16, "土台の継手"});
+  if (symbols.count("foundation_pile")) hatches.push_back({20, "杭（基礎ぐい）の中心。番号・位置は杭位置図、仕様は杭の仕様表"});  // lane pile2
   for (const std::string& symbol : symbols)  // docs/lanes/struct2 (A7-2): the 床下の換気孔 (令22条)
     if (symbol.rfind("underfloor_vent|", 0) == 0) hatches.push_back({18, "床下の換気孔（令第22条）　" + symbol.substr(16)});
   // docs/331: the MLIT manual's legend words for the brace marks.
@@ -931,6 +933,11 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       const std::size_t k = rows.size() + h;
       const auto [x, y] = at(k);
       const double y0 = y - 1.4, y1 = y + 1.4;
+      if (hatches[h].first == 20) {  // lane pile2: the pile's mark as drawn (⊕)
+        for (Item& i : doc::pileMark(P(x + sample / 2, y), s)) items.push_back(std::move(i));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
       if (hatches[h].first == 15 || hatches[h].first == 16) {  // docs/364: ● the anchor bolt, ▽ the sill's joint
         const double cx = x + sample / 2;
         Item mark;
@@ -1932,15 +1939,15 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     appendLegend(items, paper, s, view.hatchPatterns, view.symbols);
   // docs/364: a framing plan names only its marks (the bolts and joints of the 基礎・土台伏図), above its notes.
   if (frame && !spec.compactDiagram && !view.spec.framingPreset.empty() &&
-      (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint")))
+      (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile")))
     appendLegend(items, paper, s, {}, view.symbols, false);
   if (frame) frameAndTitle(items, paper, spec, title, s);
-  if (!view.spec.framingPreset.empty()) {
+  if (!view.spec.framingPreset.empty() && !view.symbols.count("foundation_pile")) {  // lane pile2: with the piles, in the notes
     items.push_back(
         text(Pen::Text, P(kLeftMargin + 2, kMargin + 4), "概略検討用／断面・接合未照査", 2.5, 0, 0));
     if (view.spec.framingPreset == "foundation")
-      items.push_back(
-          text(Pen::Text, P(kLeftMargin + 2, kMargin + 9), "基礎形状の有無・寸法は別途確認", 2.5, 0, 0));
+      items.push_back(text(Pen::Text, P(kLeftMargin + 2, kMargin + 9),
+                           view.spec.pilePlan ? "杭の支持力・杭頭の接合は未照査（杭の仕様表）" : "基礎形状の有無・寸法は別途確認", 2.5, 0, 0));
   }
   sheet.items = std::move(items);
   return sheet;
@@ -2394,7 +2401,8 @@ Result<Sheet> layoutSheetWithTables(const View& view, const std::vector<Table>& 
   sheet.hatchPatterns = view.hatchPatterns;  // docs/326
   sheet.symbols = view.symbols;              // docs/327
   if (spec.frame && view.spec.framingPreset.empty()) appendLegend(items, paper, s, view.hatchPatterns, view.symbols);
-  if (spec.frame && !view.spec.framingPreset.empty() && (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint")))
+  if (spec.frame && !view.spec.framingPreset.empty() &&
+      (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile")))
     appendLegend(items, paper, s, {}, view.symbols, false);  // docs/364
   if (spec.frame) frameAndTitle(items, paper, spec, sheetName, s);
   sheet.items = std::move(items);

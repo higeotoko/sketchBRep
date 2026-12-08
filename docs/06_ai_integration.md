@@ -22,6 +22,9 @@
 杭だけを直す `set_foundation_piles {foundation, spec?, at?, move?, remove?, add?}`（コンクリートはそのまま、1 回の元に戻す）、
 読み返し `foundation_piles {foundation?}`（杭ごとの番号・位置・杭頭＝上のコンクリートの下面・先端・形、仕様の未入力、本数、照合の行と出典）。
 `check_foundation` の `piles`（本数・長さの計。コンクリートの量には入れない）。IFC は IfcPile。値は入力と出典だけで、支持力などは未評価。
+紙（[docs/lanes/pile2.md](lanes/pile2.md)）：図面一式の基礎・土台伏図の次に「杭位置図」（⊕・P 番号・通り芯に乗らない杭の寸法、杭の仕様表・杭の位置の表）、
+基礎・土台伏図の ⊕、基礎・地盤説明書（`foundation_ground_table`）の「（基礎ぐい）」の行、断面詳細の杭頭、`permit_intake_review` の「杭位置図」の行。
+`foundation_piles` の杭ごとの `grid`（「X2+455・Y1」）。杭位置図だけは `export_drawing {kind: framing, preset: foundation, pile_plan: true}`。
 
 仕様書の「AI からの操作でも同じコマンド基盤を使用」を、**今の段階で配線まで通した**もの。
 AI 専用の裏口は作らず、GUI のツールと同じ `doc::Modeler` を JSON で呼べるようにしただけ、というのが基本方針。
