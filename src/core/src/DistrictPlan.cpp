@@ -1049,7 +1049,7 @@ draw::Table districtCheckTable(const Document& document) {
   std::map<std::string, std::string> states;
   for (const auto& rows : {districtSiteChecks(document), districtElevationChecks(document)})
     for (const auto& r : rows) states[r.item] = r.state;
-  const auto stateOf = [&](const char* item) { return states.count(item) ? states.at(item) : std::string("—"); };
+  const auto stateOf = [&](const char* item) { return states.count(item) ? states.at(item) : std::string("―"); };
   std::vector<std::string> notes;
   const auto noted = [&](const std::string& words, std::size_t max = 30) {
     bool cut = false;
@@ -1060,8 +1060,8 @@ draw::Table districtCheckTable(const Document& document) {
     }
     return s;
   };
-  const auto none = [&](const char* label) { t.rows.push_back({label, "定めなし", "—", "—", "○"}); };
-  const auto missing = [&](const char* label) { t.rows.push_back({label, "未入力", "—", "未入力", "○"}); };
+  const auto none = [&](const char* label) { t.rows.push_back({label, "定めなし", "―", "―", "○"}); };
+  const auto missing = [&](const char* label) { t.rows.push_back({label, "未入力", "―", "未入力", "○"}); };
   // 用途
   if (const json* v = item(d, "use"); !v) missing("建築物の用途");
   else if (isNone(*v)) none("建築物の用途");
@@ -1077,7 +1077,7 @@ draw::Table districtCheckTable(const Document& document) {
     std::string law = num(v->at("m2").get<double>()) + " ㎡";
     if (v->value("per_unit_m2", 0.0) > 0) law += "かつ住戸数×" + num(v->at("per_unit_m2").get<double>()) + " ㎡";
     const auto area = siteAreaM2(document);
-    t.rows.push_back({"敷地面積の最低限度", law, area ? fixed(*area, 2) + " ㎡（住戸 " + std::to_string(v->value("units", 1)) + "）" : std::string("—"),
+    t.rows.push_back({"敷地面積の最低限度", law, area ? fixed(*area, 2) + " ㎡（住戸 " + std::to_string(v->value("units", 1)) + "）" : std::string("―"),
                       stateOf(kDistrictSiteAreaItem), "○"});
   }
   // 壁面の位置
@@ -1085,13 +1085,13 @@ draw::Table districtCheckTable(const Document& document) {
   else if (isNone(*v)) none("壁面の位置");
   else {
     const double road = v->value("road_m", 0.0), neighbor = v->value("neighbor_m", 0.0);
-    std::string law = "道路側 " + (road > 0 ? num(road) + " m" : std::string("なし")) + "・隣地側 " + (neighbor > 0 ? num(neighbor) + " m" : std::string("なし"));
+    std::string law = "道路側 " + (road > 0 ? fixed(road, 1) + " m" : std::string("なし")) + "・隣地側 " + (neighbor > 0 ? fixed(neighbor, 1) + " m" : std::string("なし"));
     const WallSetbackResult r = measureWallPosition(document, road * 1000, neighbor * 1000, true);
-    std::string plan = "—";
+    std::string plan = "―";
     if (r.state.empty()) {
       plan = "外壁・柱の面から最短：";
-      plan += r.closestRoad ? "道路側 " + grouped(r.closestRoad->roadMm) + " mm" : std::string("道路側 —");
-      plan += r.closestNeighbor ? "・隣地側 " + grouped(r.closestNeighbor->neighborMm) + " mm" : std::string("・隣地側 —");
+      plan += r.closestRoad ? "道路側 " + grouped(r.closestRoad->roadMm) + " mm" : std::string("道路側 ―");
+      plan += r.closestNeighbor ? "・隣地側 " + grouped(r.closestNeighbor->neighborMm) + " mm" : std::string("・隣地側 ―");
     }
     t.rows.push_back({"壁面の位置", law, plan, stateOf(kDistrictWallItem), "○"});
   }
@@ -1104,8 +1104,8 @@ draw::Table districtCheckTable(const Document& document) {
     const HeightFigures fig = heightFigures(document, *v);
     if (!fig.clauseText.empty()) law += (law.empty() ? "" : "・") + fig.clauseText;
     else if (!v->value("north", json::array()).empty()) law += (law.empty() ? "" : "・") + std::string("真北方向の限度（軒で選ぶ）");
-    std::string plan = std::string("高さ ") + (fig.heightMm ? grouped(*fig.heightMm) + " mm" : std::string("—")) + "・軒 " +
-                       (fig.eaveMm ? grouped(*fig.eaveMm) + " mm" : std::string("—"));
+    std::string plan = std::string("高さ ") + (fig.heightMm ? grouped(*fig.heightMm) + " mm" : std::string("―")) + "・軒 " +
+                       (fig.eaveMm ? grouped(*fig.eaveMm) + " mm" : std::string("―"));
     t.rows.push_back({"高さの最高限度", law, plan, stateOf(kDistrictHeightItem), "○"});
   }
   // 建蔽率・容積率
@@ -1118,7 +1118,7 @@ draw::Table districtCheckTable(const Document& document) {
       const auto pct = [&](const json* v) { return !v ? std::string("未入力") : isNone(*v) ? std::string("定めなし") : num(v->get<double>()) + " %"; };
       const AreaTable areas = areaTable(document);
       const auto area = siteAreaM2(document);
-      std::string plan = "—";
+      std::string plan = "―";
       if (area && areas.buildingKnown && areas.ratioKnown)
         plan = fixed(areas.buildingArea / 1e6 / *area * 100, 2) + " %・" + fixed(areas.ratioTotal / 1e6 / *area * 100, 2) + " %";
       t.rows.push_back({"建蔽率・容積率の最高限度", pct(c) + "・" + pct(fa), plan, stateOf(kDistrictRatioItem), "○"});
@@ -1136,7 +1136,7 @@ draw::Table districtCheckTable(const Document& document) {
       if (v->value("road_only", false) && !fenceOnRoad(document, fe)) continue;
       plan += (plan.empty() ? "" : "・") + fenceLabel(fe);
     }
-    if (plan.empty()) plan = v->value("road_only", false) ? "道路に面する塀なし" : "—";
+    if (plan.empty()) plan = v->value("road_only", false) ? "道路に面する塀なし" : "―";
     t.rows.push_back({"垣又はさくの構造", noted(v->value("text", std::string("開放性のある物")) + (v->value("road_only", false) ? "（道路に面する物）" : "")),
                       noted(plan, 40), stateOf(kDistrictFenceItem), "○"});
   }
@@ -1144,9 +1144,9 @@ draw::Table districtCheckTable(const Document& document) {
   if (const json* v = item(d, "greening_min_pct"); v && !isNone(*v))
     t.rows.push_back({"緑化率の最低限度", num(v->get<double>()) + " %", "緑化率の適合証明で", "確認申請の前に証明", "○（都市緑地法）"});
   if (const json* v = item(d, "design_text"); v && !isNone(*v))
-    t.rows.push_back({"形態又は意匠", noted(v->get<std::string>()), "—", "市長の認定で確認", "×（認定）"});
+    t.rows.push_back({"形態又は意匠", noted(v->get<std::string>()), "―", "市長の認定で確認", "×（認定）"});
   for (const json& n : d.value("notification_only", json::array()))
-    t.rows.push_back({n.value("item", std::string()), noted(n.value("text", std::string())), "—", "届出で確認", "×（届出）"});
+    t.rows.push_back({n.value("item", std::string()), noted(n.value("text", std::string())), "―", "届出で確認", "×（届出）"});
   {
     const json p = d.value("procedures", json::object());
     const std::string n = p.value("notification", std::string());

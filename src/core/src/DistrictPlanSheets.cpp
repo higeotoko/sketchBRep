@@ -11,6 +11,7 @@
 #include <string>
 
 #include <gp_Ax3.hxx>
+#include <gp_Vec2d.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
@@ -27,7 +28,7 @@ namespace {
 
 std::string grouped(double mm) {
   char b[32];
-  std::snprintf(b, sizeof b, "%.0f", mm);
+  std::snprintf(b, sizeof b, "%.0f", std::round(mm));  // as the stage rows (DistrictPlan.cpp): half up
   std::string d = b;
   for (int i = static_cast<int>(d.size()) - 3; i > (d[0] == '-' ? 1 : 0); i -= 3) d.insert(static_cast<std::size_t>(i), ",");
   return d;
@@ -204,7 +205,19 @@ void addDistrictSitePlanMarks(const doc::Document& document, const ViewSpec& spe
         view.items.push_back(segment(Pen::Dimension, face.Translated(gp_Vec2d(-c, -c)), face.Translated(gp_Vec2d(c, c))));
         view.items.push_back(segment(Pen::Dimension, face.Translated(gp_Vec2d(-c, c)), face.Translated(gp_Vec2d(c, -c))));
         (void)limit;
-        view.dimensions.push_back({uv(at[1]), face, gp_Vec2d(0, 0), "面 " + grouped(mm)});
+        // Drawn beside the nearest point, away from the building's middle (at the corner it ran over the distances to
+        // the walls drawn there).
+        gp_Vec2d across(uv(at[1]), face);
+        gp_Vec2d side(0, 0);
+        if (across.Magnitude() > 1e-6) {
+          side = gp_Vec2d(-across.Y(), across.X()).Normalized();
+          gp_XY middle(0, 0);
+          for (const gp_Pnt& p : r.limitLine) middle += uv(p).XY();
+          middle /= static_cast<double>(r.limitLine.size());
+          if (side.Dot(gp_Vec2d(gp_Pnt2d(middle), face)) < 0) side.Reverse();
+          side *= 4.0 * sp;
+        }
+        view.dimensions.push_back({uv(at[1]), face, side, "面 " + grouped(mm)});
         faces += std::string(faces.empty() ? "" : "、") + (road ? "道路側 " : "隣地側 ") + grouped(mm) + " mm（" + part->name + "）";
       }
       // Short: the sheet's notes column decides its scale (a long note took 例題H's site plan from 1:200 to 1:300).

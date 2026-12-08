@@ -206,7 +206,11 @@ TEST_F(DistrictPapers, TheOutlineTheTableTheFormAndTheSubmissions) {
   EXPECT_EQ(rowOf("形態又は意匠")[4], "×（届出）");
   EXPECT_NE(rowOf("壁面の位置")[2].find("道路側"), std::string::npos);
   EXPECT_FALSE(rowOf("行為の届出（都市計画法 第58条の2）").empty());
-  for (const auto& r : t.rows) EXPECT_EQ(r.size(), t.headers.size());
+  for (const auto& r : t.rows) {
+    EXPECT_EQ(r.size(), t.headers.size());
+    for (const auto& c : r) EXPECT_EQ(c.find("—"), std::string::npos) << c;  // not in Shift_JIS (DXF): 「―」
+  }
+  EXPECT_EQ(rowOf("壁面の位置")[1], "道路側 1.0 m・隣地側 0.6 m");
   // the long words in a note
   EXPECT_TRUE(std::any_of(t.notes.begin(), t.notes.end(), [](const auto& n) { return n.rfind("注1：", 0) == 0; }));
   // in the drawing set
