@@ -719,6 +719,13 @@ BasementOrdinance basementOrdinance(const Document& document) {
   const Region* region = regionOf(document);
   const auto outlineItems = projectOutline(document);
   const std::string use = outlineItems.count("main_use") ? outlineItems.at("main_use") : std::string();
+  // docs/lanes/regionhiro.md: a layer that read the ordinances and found none ("none": true, 広島県).
+  if (region && std::find(region->itemNone.begin(), region->itemNone.end(), "basement_ground") != region->itemNone.end()) {
+    const RegionSource& s = region->basementGround.source;
+    out.text = "法52条5項（地方公共団体が条例で地盤面を別に定める）：" + region->name + "には、その条例は無い（" +
+               (s.citation.empty() ? s.title : s.citation) + "、確かめ済み）。地盤面は法52条4項のまま。";
+    return out;
+  }
   if (!region || region->basementGround.source.url.empty()) {
     out.text = "法52条5項（地方公共団体が条例で地盤面を別に定める）：" +
                (region ? region->name : std::string("この敷地の市町村")) + "の条例は地域のデータに無く、未確認です。";

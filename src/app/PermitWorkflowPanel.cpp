@@ -289,6 +289,17 @@ void PermitWorkflowPanel::readSiteChecks() {
                          : c.item == doc::kCliffItem ? QStringLiteral("cliff")
                          : c.item == doc::kSubAreaItem ? QStringLiteral("area")  // docs/lanes/kanto2.md
                                                      : QStringLiteral("corner");
+    // docs/lanes/regionhiro.md: the 省エネ 地域の区分 (to the part of the city when it is not found, else to where the
+    // 地域の区分 is given) and the 垂直積雪量 (to the part, or the site's height above sea level).
+    if (c.item == doc::kEnergyZoneItem || c.item == doc::kSnowItem) {
+      const bool needArea = c.details.find("区域がまだ決まっていません") != std::string::npos;
+      const bool zone = c.item == doc::kEnergyZoneItem;
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       needArea ? translated("区域を選ぶ") : zone ? translated("地域の区分を入れる") : c.details.find("標高") != std::string::npos ? translated("敷地の標高を入れる") : translated("敷地の条件を入れる"),
+                       needArea || !zone ? Action::SiteOrdinance : Action::EnergyRoute, c.attention,
+                       needArea ? QStringLiteral("area") : zone ? QString() : QStringLiteral("snow")});
+      continue;
+    }
     if (fire) {
       const auto outline = doc::projectOutline(document_);
       const bool noAddress = !outline.count("address") || outline.at("address").empty();

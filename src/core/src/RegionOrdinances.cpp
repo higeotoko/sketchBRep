@@ -13,6 +13,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Region.h"
+#include "sbr/doc/SheetNotes.h"
 
 namespace sbr::doc {
 namespace {
@@ -56,6 +57,26 @@ std::string lawOf(const json& source) {
   const std::string c = text(source, "citation");
   return c.empty() ? text(source, "title") : c;
 }
+// A small factor in full (0.0036), no trailing zeros.
+std::string fine(double v) {
+  char b[32];
+  std::snprintf(b, sizeof b, "%.6f", v);
+  std::string t = b;
+  t.erase(t.find_last_not_of('0') + 1);
+  if (!t.empty() && t.back() == '.') t.pop_back();
+  return t;
+}
+// docs/lanes/regionhiro.md: "snow_formula": {"do_m", "base_elevation_m", "alpha", "min_m", "article"}.
+RegionSnowFormula snowFormulaOf(const json& j) {
+  RegionSnowFormula f;
+  if (!j.is_object()) return f;
+  f.doM = num(j, "do_m");
+  f.baseElevationM = num(j, "base_elevation_m");
+  f.alpha = num(j, "alpha");
+  f.minM = num(j, "min_m");
+  f.article = text(j, "article");
+  return f;
+}
 // The building ordinance's name as the rows say it, with the layer it came from when that is not the region itself.
 // 「東京都建築安全条例 第3条（令和7年4月1日施行の版、例規集 2026-10-15 内容現在。東京都の層）」: the article right after
 // the name, the edition and the layer after it.
@@ -96,6 +117,7 @@ json inputsAsJson(const SiteOrdinanceInputs& i) {
   json area = json::object();
   put(area, "id", i.area);
   if (!area.empty()) out["area"] = area;
+  if (i.siteElevationM) out["snow"] = {{"site_elevation_m", *i.siteElevationM}};  // docs/lanes/regionhiro.md
   if (!flag.empty()) out["flag_lot"] = flag;
   if (!cliff.empty()) out["cliff"] = cliff;
   if (!corner.empty()) out["corner"] = corner;
@@ -123,6 +145,9 @@ SiteOrdinanceInputs inputsOf(const json& j) {
   i.minimumHeightArea = text(height, "minimum_area");
   i.area = text(j.value("area", json::object()), "id");
   i.source = text(j, "source");
+  if (const json snow = j.value("snow", json::object()); snow.is_object() && snow.contains("site_elevation_m") &&
+                                                          snow.at("site_elevation_m").is_number())
+    i.siteElevationM = snow.at("site_elevation_m").get<double>();
   return i;
 }
 
@@ -253,33 +278,79 @@ PermitCheck flagLotCheck(const Document& document, const SiteOrdinanceInputs& in
   return {kFlagLotItem, state, details + line + (in.source.empty() ? std::string() : "\n確認資料　" + in.source), {}, state != "参考値内"};
 }
 
+// docs/lanes/regionhiro.md: the rule's height and factor for each side (see CliffThreshold in the header).
+CliffRule cliffRuleOf(const json& cliff) {
+  CliffRule r;
+  if (!cliff.is_object()) return r;
+  r.known = true;
+  r.article = text(cliff, "article");
+  const auto side = [&](const char* key) {
+    CliffThreshold t{num(cliff, "height_over_m"), false, num(cliff, "distance_factor")};
+    const json s = cliff.value(key, json());
+    if (!s.is_object()) return t;
+    if (s.contains("height_min_m")) t = {num(s, "height_min_m"), true, t.factor};
+    else if (s.contains("height_over_m")) t = {num(s, "height_over_m"), false, t.factor};
+    if (num(s, "distance_factor") > 0) t.factor = num(s, "distance_factor");
+    return t;
+  };
+  r.above = side("above");
+  r.below = side("below");
+  // docs/lanes/kanto3.md: "from": "above_toe_below_top" (a building below the cliff measured from its top).
+  r.belowFromTop = text(cliff, "from") == "above_toe_below_top";
+  return r;
+}
+
 PermitCheck cliffCheck(const SiteOrdinanceInputs& in, const Region& region, const json& bo) {
   const json cliff = bo.value("cliff", json());
   if (!cliff.is_object())
     return {kCliffItem, "未確認", region.fullName + "のがけの決まり（擁壁の要る範囲）は、地域のデータにまだありません。", {}, false};
   const json words = bo.value("cliff_text", json::object());
-  const double over = num(cliff, "height_over_m") * 1000, factor = num(cliff, "distance_factor");
+  const CliffRule rule = cliffRuleOf(cliff);
   const std::string law = ordinanceName(region, bo, text(cliff, "article"));
+  // The side's rule: the side given, else (the sides the same) either; the sides differing and no side: the lower one
+  // says whether any rule can reach the cliff.
+  const bool sideGiven = in.cliffSide == "above" || in.cliffSide == "below";
+  const CliffThreshold& use = in.cliffSide == "below" ? rule.below : rule.above;
+  const double over = use.heightM * 1000, factor = use.factor;
   std::string details = "決まり（" + law + "）：" +
                         (text(words, "rule").empty() ? "高さ " + metres(over) + " を超えるがけの下端から、がけの高さの " + plain(factor) +
                                                            " 倍以内に建てる時は擁壁などを設ける"
                                                      : text(words, "rule")) + "。";
+  const std::string heights = rule.sidesDiffer() ? "がけの上に建てる時は高さ " + rule.above.text() + "がけ、下に建てる時は高さ " +
+                                                       rule.below.text() + "がけ"
+                                                 : "高さ " + use.text() + "がけ";
+  const std::string distanceWords = rule.sidesDiffer() || rule.belowFromTop
+                                        ? std::string("がけから建物までの水平距離（建物ががけの上なら下端から、下なら") +
+                                              (rule.belowFromTop ? "上端" : "下端") + "から）"
+                                        : std::string("がけの下端から建物までの水平距離");
   if (in.cliff.empty())
     return {kCliffItem, "未入力",
-            details + "\n敷地やそのまわりに高さ " + metres(over) + " を超えるがけ（急な斜面・段差）があるかを入れます。あれば高さと、がけの下端から建物までの水平距離も。\n" +
+            details + "\n敷地やそのまわりに" + heights + "（急な斜面・段差）があるかを入れます。あれば高さと、" + distanceWords + "も。\n" +
                 kInputWhere,
             {}, true};
   if (in.cliff == "no") return {kCliffItem, "対象外", "がけは無い（入力）。\n" + details, {}, false};
   if (!(in.cliffHeightMm > 0))
     return {kCliffItem, "入力不足", details + "\nがけの高さを入れます。\n" + kInputWhere, {}, true};
   const std::string where = in.cliffSide == "above" ? "（建物はがけの上）" : in.cliffSide == "below" ? "（建物はがけの下）" : "";
-  if (in.cliffHeightMm <= over + 1e-6)
-    return {kCliffItem, "対象外", "がけの高さ " + metres(in.cliffHeightMm) + " は " + metres(over) + " 以下なので掛かりません" + where + "。\n" + details, {}, false};
-  if (!(in.cliffDistanceMm > 0))
-    return {kCliffItem, "入力不足", details + "\nがけの下端から建物までの水平距離を入れます" + where + "。\n" + kInputWhere, {}, true};
-  const double reach = in.cliffHeightMm * factor;
+  if (rule.sidesDiffer() && !sideGiven) {
+    if (!rule.above.reaches(in.cliffHeightMm) && !rule.below.reaches(in.cliffHeightMm))
+      return {kCliffItem, "対象外", "がけの高さ " + metres(in.cliffHeightMm) + " は、上（" + rule.above.text() + "）にも下（" +
+                                         rule.below.text() + "）にも当たらないので掛かりません。\n" + details, {}, false};
+    return {kCliffItem, "入力不足",
+            details + "\nこの地域の決まりは、" + heights + "で、高さが違います。建物ががけの上か下かを入れます（がけの高さ " +
+                metres(in.cliffHeightMm) + "）。\n" + kInputWhere,
+            {}, true};
+  }
+  if (!use.reaches(in.cliffHeightMm))
+    return {kCliffItem, "対象外",
+            "がけの高さ " + metres(in.cliffHeightMm) + " は " + (use.inclusive ? metres(over) + " 未満" : metres(over) + " 以下") +
+                "なので掛かりません" + where + "。\n" + details,
+            {}, false};
   // docs/lanes/kanto3.md: "from": "above_toe_below_top" (a building below the cliff measured from its top).
-  const bool fromTop = text(cliff, "from") == "above_toe_below_top" && in.cliffSide == "below";
+  const bool fromTop = rule.belowFromTop && in.cliffSide == "below";
+  if (!(in.cliffDistanceMm > 0))
+    return {kCliffItem, "入力不足", details + "\nがけの" + (fromTop ? "上端" : "下端") + "から建物までの水平距離を入れます" + where + "。\n" + kInputWhere, {}, true};
+  const double reach = in.cliffHeightMm * factor;
   std::string line = "\nこの敷地：がけの高さ " + metres(in.cliffHeightMm) + "、" + (fromTop ? "上端" : "下端") + "から建物まで " +
                      metres(in.cliffDistanceMm) + where +
                      "。範囲（高さ×" + plain(factor) + "）は " + metres(reach) + "。";
@@ -422,7 +493,23 @@ std::string chomeText(int n) {
 namespace {
 const RegionSubArea* chosenArea(const RegionSubAreas& parts, const std::string& id);  // docs/lanes/kanto2.md (below)
 PermitCheck subAreaCheck(const Document& document, const Region& region);
+PermitCheck energyZoneCheck(const Document& document);  // docs/lanes/regionhiro.md (below)
+PermitCheck snowCheck(const Document& document);
 }  // namespace
+
+bool CliffThreshold::reaches(double cliffHeightMm) const {
+  const double t = heightM * 1000;
+  return inclusive ? cliffHeightMm + 1e-6 >= t : cliffHeightMm > t + 1e-6;
+}
+std::string CliffThreshold::text() const { return metres(heightM * 1000) + (inclusive ? " 以上の" : " を超える"); }
+bool CliffRule::sidesDiffer() const {
+  return std::abs(above.heightM - below.heightM) > 1e-9 || above.inclusive != below.inclusive || std::abs(above.factor - below.factor) > 1e-9;
+}
+CliffRule siteCliffRule(const Document& document) {
+  const json bo = rawOf(regionOf(document), "building_ordinance");
+  if (!bo.is_object() || bo.value("unknown", false)) return {};
+  return cliffRuleOf(bo.value("cliff", json()));
+}
 
 SiteOrdinanceInputs siteOrdinanceInputs(const Document& document) {
   const auto& site = document.settings().siteBoundary;
@@ -467,8 +554,26 @@ Status setSiteOrdinance(Modeler& modeler, const std::string& patchJson) {
       else current["source"] = s;
       continue;
     }
+    if (section == "snow") {  // docs/lanes/regionhiro.md: the site's height above sea level (m; may be 0 or below)
+      if (!value.is_object()) return Status::failure("snow はオブジェクトで渡します");
+      json merged = current.value("snow", json::object());
+      for (const auto& [key, v] : value.items()) {
+        if (key != "site_elevation_m") return Status::failure("snow に " + key + " はありません（site_elevation_m）");
+        if (v.is_null()) {
+          merged.erase(key);
+          continue;
+        }
+        if (!v.is_number() || !(v.get<double>() >= -500) || v.get<double>() > 4000)
+          return Status::failure("snow.site_elevation_m は敷地の標高（m、-500〜4,000）です。消す時は null");
+        merged[key] = v.get<double>();
+      }
+      if (merged.empty()) current.erase("snow");
+      else current["snow"] = merged;
+      continue;
+    }
     const auto known = keys.find(section);
-    if (known == keys.end()) return Status::failure("敷地の条例の条件に " + section + " はありません（flag_lot・cliff・corner・height・source）");
+    if (known == keys.end())
+      return Status::failure("敷地の条例の条件に " + section + " はありません（flag_lot・cliff・corner・height・area・snow・source）");
     if (!value.is_object()) return Status::failure(section + " はオブジェクトで渡します");
     json merged = current.value(section, json::object());
     for (const auto& [key, v] : value.items()) {
@@ -744,6 +849,13 @@ std::vector<PermitCheck> siteOrdinanceChecks(const Document& document) {
     }
   }
   if (region && !regionSubAreas(region).areas.empty()) out.push_back(subAreaCheck(document, *region));  // docs/lanes/kanto2.md
+  // docs/lanes/regionhiro.md: only where the region's data has them (a region without says so in 地域のデータ's items).
+  if (region) {
+    bool zoneData = rawOf(region, "energy_zone").is_object() && !rawOf(region, "energy_zone").value("unknown", false);
+    for (const RegionSubArea& a : regionSubAreas(region).areas) zoneData = zoneData || a.energyZone > 0;
+    if (zoneData) out.push_back(energyZoneCheck(document));
+    if (siteSnow(document).hasData) out.push_back(snowCheck(document));
+  }
   out.push_back(fireAreaCheck(document));
   return out;
 }
@@ -906,10 +1018,26 @@ RegionSubAreas regionSubAreas(const Region* region) {
   out.question = text(j, "question");
   out.note = text(j, "note");
   out.sourceText = lawOf(j.value("source", json()));
+  out.townsSource = lawOf(j.value("towns_source", json()));
   const json areas = j.value("areas", json::array());  // kept: a temporary's member dangles
-  for (const auto& a : areas)
-    out.areas.push_back({text(a, "id"), text(a, "name"), num(a, "wind_v0_mps"), num(a, "snow_depth_m"), text(a, "note")});
+  for (const auto& a : areas) {
+    RegionSubArea area{text(a, "id"), text(a, "name"), num(a, "wind_v0_mps"), num(a, "snow_depth_m"), text(a, "note")};
+    area.energyZone = static_cast<int>(num(a, "energy_zone"));  // docs/lanes/regionhiro.md
+    area.snowFormula = snowFormulaOf(a.value("snow_formula", json()));
+    for (const auto& t : a.value("towns", json::array()))
+      if (t.is_string() && !t.get<std::string>().empty()) area.towns.push_back(t.get<std::string>());
+    out.areas.push_back(std::move(area));
+  }
   return out;
+}
+
+std::string addressAfterRegion(const Region& region, const std::string& address) {
+  for (const std::string& name : {region.fullName, region.name}) {
+    if (name.empty()) continue;
+    const auto at = address.find(name);
+    if (at != std::string::npos) return address.substr(at + name.size());
+  }
+  return {};
 }
 
 namespace {
@@ -919,6 +1047,125 @@ const RegionSubArea* chosenArea(const RegionSubAreas& parts, const std::string& 
   return nullptr;
 }
 }  // namespace
+
+SiteSubArea siteSubArea(const Document& document) {
+  const Region* region = regionOf(document);
+  const RegionSubAreas parts = regionSubAreas(region);
+  if (parts.areas.empty()) return {};
+  if (const RegionSubArea* a = chosenArea(parts, siteOrdinanceInputs(document).area)) return {*a, "入力"};
+  // docs/lanes/regionhiro.md: the town the 地名地番 names after the city's name (the longest town that fits).
+  const auto outline = projectOutline(document);
+  const std::string rest = addressAfterRegion(*region, outline.count("address") ? outline.at("address") : std::string());
+  const RegionSubArea* best = nullptr;
+  std::size_t bestLength = 0;
+  for (const RegionSubArea& a : parts.areas)
+    for (const std::string& town : a.towns)
+      if (town.size() > bestLength && rest.rfind(town, 0) == 0) best = &a, bestLength = town.size();
+  if (best) return {*best, "地名地番から"};
+  return {};
+}
+
+SiteEnergyZone siteEnergyZone(const Document& document) {
+  SiteEnergyZone out;
+  const Region* region = regionOf(document);
+  if (!region) {
+    out.missing = "敷地の地域のデータが無く、省エネの地域の区分（告示265号 別表第10）を出せません";
+    return out;
+  }
+  const json ez = rawOf(region, "energy_zone");
+  const RegionSubAreas parts = regionSubAreas(region);
+  bool split = false;
+  for (const RegionSubArea& a : parts.areas) split = split || a.energyZone > 0;
+  if ((!ez.is_object() || ez.value("unknown", false)) && !split) {
+    out.missing = region->fullName + "の省エネの地域の区分（告示265号 別表第10）は、地域のデータにまだありません";
+    return out;
+  }
+  const std::string law = ez.is_object() ? lawOf(ez.value("source", json())) : std::string();
+  const int whole = ez.is_object() ? static_cast<int>(num(ez, "value")) : 0;
+  if (split) {
+    const SiteSubArea site = siteSubArea(document);
+    if (!site.area) {
+      out.missing = region->name + "の省エネの地域の区分は市の中で分かれ（" + parts.label + "）、敷地の区域がまだ決まっていません（敷地 › 敷地の条例の条件…の「市の中の区域」）";
+      return out;
+    }
+    out.zone = site.area->energyZone > 0 ? site.area->energyZone : whole;
+    out.part = site.area->name;
+    out.basis = region->name + "（" + site.area->name + "、" + site.how + "）　" + (law.empty() ? std::string("告示265号 別表第10") : law);
+  } else {
+    out.zone = whole;
+    out.basis = region->name + "　" + (law.empty() ? std::string("告示265号 別表第10") : law);
+  }
+  if (out.zone < 1 || out.zone > 8) {
+    out.zone = 0;
+    out.missing = region->fullName + (out.part.empty() ? std::string() : "（" + out.part + "）") + "の省エネの地域の区分は、地域のデータにまだありません";
+  }
+  return out;
+}
+
+SiteSnow siteSnow(const Document& document) {
+  SiteSnow out;
+  const Region* region = regionOf(document);
+  if (!region) {
+    out.missing = "敷地の地域のデータが無く、垂直積雪量（特定行政庁の細則）を出せません";
+    return out;
+  }
+  const json lr = rawOf(region, "local_regulations");
+  const RegionSnowFormula regionFormula = snowFormulaOf(lr.is_object() ? lr.value("snow_formula", json()) : json());
+  const double regionDepth = num(lr, "snow_depth_m");
+  const RegionSubAreas parts = regionSubAreas(region);
+  bool split = false;
+  for (const RegionSubArea& a : parts.areas) split = split || a.snowDepthM > 0 || a.snowFormula.known();
+  out.hasData = split || regionFormula.known() || regionDepth > 0;
+  if (!out.hasData) {
+    out.missing = region->fullName + "の垂直積雪量（特定行政庁の細則）は、地域のデータにまだありません";
+    return out;
+  }
+  const std::string regionLaw = lr.is_object() ? lawOf(lr.value("source", json())) : std::string();
+  RegionSnowFormula formula = regionFormula;
+  double depth = regionDepth;
+  std::string law = regionLaw, who = region->name;
+  if (split) {
+    const SiteSubArea site = siteSubArea(document);
+    if (!site.area) {
+      out.missing = region->name + "の垂直積雪量は市の中で分かれ（" + parts.label + "）、敷地の区域がまだ決まっていません（敷地 › 敷地の条例の条件…の「市の中の区域」）";
+      return out;
+    }
+    out.part = site.area->name;
+    who = region->name + "（" + site.area->name + "）";
+    if (site.area->snowFormula.known()) {
+      formula = site.area->snowFormula;
+      depth = 0;
+      law = formula.article.empty() ? parts.sourceText : formula.article;
+    } else if (site.area->snowDepthM > 0) {
+      formula = {};
+      depth = site.area->snowDepthM;
+      law = parts.sourceText;
+    }
+    if (!formula.known() && !(depth > 0)) {
+      out.missing = who + "の垂直積雪量は、地域のデータにまだありません（未確認）";
+      return out;
+    }
+  } else if (formula.known() && !formula.article.empty()) {
+    law = formula.article;
+  }
+  if (formula.known()) {
+    out.byFormula = true;
+    out.formula = "d ＝ " + plain(formula.doM) + " ＋ " + fine(formula.alpha) + " ×（敷地の標高 − " +
+                  plain(formula.baseElevationM) + " m）" + (formula.minM > 0 ? "、" + plain(formula.minM) + " m を下回る時は " + plain(formula.minM) + " m" : std::string());
+    const std::optional<double> elevation = siteOrdinanceInputs(document).siteElevationM;
+    if (!elevation) {
+      out.missing = who + "の垂直積雪量は敷地の標高から出す式（" + out.formula + "）なので、敷地の標高の入力が要ります（敷地 › 敷地の条例の条件…の「敷地の標高」、AI は set_site_ordinance の snow.site_elevation_m）";
+      out.basis = who + "　" + law;
+      return out;
+    }
+    out.depthM = std::max(formula.minM, formula.doM + formula.alpha * (*elevation - formula.baseElevationM));
+    out.basis = who + "　" + law + "（敷地の標高 " + plain(*elevation) + " m）";
+    return out;
+  }
+  out.depthM = depth;
+  out.basis = who + "　" + law;
+  return out;
+}
 
 SiteWind siteWind(const Document& document) {
   SiteWind out;
@@ -932,14 +1179,14 @@ SiteWind siteWind(const Document& document) {
   bool split = false;
   for (const RegionSubArea& a : parts.areas) split = split || a.windV0 > 0;
   if (split) {
-    const RegionSubArea* part = chosenArea(parts, siteOrdinanceInputs(document).area);
-    if (!part || !(part->windV0 > 0)) {
+    const SiteSubArea site = siteSubArea(document);  // docs/lanes/regionhiro.md: also found from the 地名地番's town
+    if (!site.area || !(site.area->windV0 > 0)) {
       out.missing = region->name + "の基準風速 V0 は市の中で分かれ（" + parts.label + "）、敷地の区域がまだ選ばれていない（敷地 › 敷地の条例の条件…の「市の中の区域」）ので";
       return out;
     }
-    out.v0 = part->windV0;
-    out.basis = region->name + "（" + part->name + "）　" + law;
-    out.part = part->name;
+    out.v0 = site.area->windV0;
+    out.basis = region->name + "（" + site.area->name + "）　" + law;
+    out.part = site.area->name;
     return out;
   }
   if (!(region->wind.v0Mps > 0)) {
@@ -960,18 +1207,61 @@ PermitCheck subAreaCheck(const Document& document, const Region& region) {
     std::string values;
     if (a.windV0 > 0) values += "基準風速 V0 " + plain(a.windV0) + " m/s";
     if (a.snowDepthM > 0) values += std::string(values.empty() ? "" : "・") + "垂直積雪量 " + plain(a.snowDepthM * 100) + " cm";
+    // docs/lanes/regionhiro.md: the 省エネ 地域の区分 and a 垂直積雪量 by formula.
+    if (a.energyZone > 0) values += std::string(values.empty() ? "" : "・") + "省エネの地域の区分 " + std::to_string(a.energyZone) + " 地域";
+    if (a.snowFormula.known())
+      values += std::string(values.empty() ? "" : "・") + "垂直積雪量 敷地の標高の式（do " + plain(a.snowFormula.doM) + " m・基準の標高 " +
+                plain(a.snowFormula.baseElevationM) + " m・α " + fine(a.snowFormula.alpha) + "）";
     if (!a.note.empty()) values += (values.empty() ? "" : "・") + a.note;  // docs/lanes/kanto3.md
     choices += values.empty() ? std::string("市の値") : values;
+    if (!a.towns.empty()) {
+      std::string towns;
+      for (const std::string& t : a.towns) towns += (towns.empty() ? "" : "・") + t;
+      choices += "（地名地番の町名 " + towns + " から決まります）";
+    }
   }
   const std::string head = region.fullName + "は、" + parts.label + "で値が分かれます（" + parts.sourceText + "）。";
-  const RegionSubArea* part = chosenArea(parts, siteOrdinanceInputs(document).area);
-  if (!part)
+  const std::string towns = parts.townsSource.empty() ? std::string() : "\n町名の出典：" + parts.townsSource;
+  const SiteSubArea site = siteSubArea(document);
+  if (!site.area)
     return {kSubAreaItem, "未入力",
-            head + "\n" + parts.question + choices + (parts.note.empty() ? std::string() : "\n" + parts.note) +
+            head + "\n" + parts.question + choices + (parts.note.empty() ? std::string() : "\n" + parts.note) + towns +
                 "\n入力：敷地 › 敷地の条例の条件…の「市の中の区域」（AI は set_site_ordinance の area）",
             {}, true};
-  return {kSubAreaItem, "入力済み",
-          "敷地の区域：" + part->name + "（入力）\n" + head + choices + (parts.note.empty() ? std::string() : "\n" + parts.note), {}, false};
+  return {kSubAreaItem, site.how == "入力" ? "入力済み" : "自動",
+          "敷地の区域：" + site.area->name + "（" + site.how + "）\n" + head + choices + (parts.note.empty() ? std::string() : "\n" + parts.note) +
+              towns + (site.how == "入力" ? std::string() : "\n違う時は、敷地 › 敷地の条例の条件…の「市の中の区域」で選びます。"),
+          {}, false};
+}
+
+// docs/lanes/regionhiro.md: the 省エネ 地域の区分 of the region's data against the one given (省エネの適用ルート・地域).
+PermitCheck energyZoneCheck(const Document& document) {
+  const SiteEnergyZone zone = siteEnergyZone(document);
+  if (!zone.zone)
+    return {kEnergyZoneItem, "未入力", zone.missing + "。", {}, true};
+  const int given = energyRegion(document);
+  const std::string data = "地域のデータ：" + std::to_string(zone.zone) + " 地域（" + zone.basis + "）。";
+  if (given == 0)
+    return {kEnergyZoneItem, "未入力",
+            data + "\n省エネの地域の区分がまだ入っていません。敷地 › 省エネの適用ルート・地域…で入れます（AI は set_energy_route の region）。",
+            {}, true};
+  if (given != zone.zone)
+    return {kEnergyZoneItem, "要確認",
+            data + "\n入れた地域の区分は " + std::to_string(given) + " 地域で、データと違います。告示の別表第10 と敷地の区域を確かめます。", {}, true};
+  return {kEnergyZoneItem, "参考値内", data + "\n入れた地域の区分（" + std::to_string(given) + " 地域）と合っています。", {}, false};
+}
+
+// docs/lanes/regionhiro.md: the 垂直積雪量 of the region's 細則 (a number, or a formula of the site's height).
+PermitCheck snowCheck(const Document& document) {
+  const SiteSnow snow = siteSnow(document);
+  if (snow.depthM > 0)
+    return {kSnowItem, "値あり",
+            "垂直積雪量 " + plain(snow.depthM) + " m（" + plain(snow.depthM * 100) + " cm）　" + snow.basis +
+                (snow.byFormula ? "\n式：" + snow.formula : std::string()) +
+                "\n荷重の計算（積雪荷重）には、まだ使っていません。構造の計算で使う時に照らします。",
+            {}, false};
+  const bool needArea = snow.missing.find("区域がまだ") != std::string::npos;
+  return {kSnowItem, needArea ? "未入力" : snow.byFormula ? "入力不足" : "未確認", snow.missing + "。", {}, needArea || snow.byFormula};
 }
 }  // namespace
 
@@ -1001,12 +1291,37 @@ std::string siteOrdinanceJson(const Document& document) {
   out["height_relief"] = heightDistrictReliefText(document);
   // docs/lanes/kanto2.md: the city's parts and the site's 基準風速.
   json parts = json::array();
-  for (const RegionSubArea& a : regionSubAreas(region).areas)
-    parts.push_back({{"id", a.id}, {"name", a.name}, {"wind_v0_mps", a.windV0 > 0 ? json(a.windV0) : json(nullptr)},
-                     {"snow_depth_m", a.snowDepthM > 0 ? json(a.snowDepthM) : json(nullptr)}});
+  for (const RegionSubArea& a : regionSubAreas(region).areas) {
+    json part{{"id", a.id}, {"name", a.name}, {"wind_v0_mps", a.windV0 > 0 ? json(a.windV0) : json(nullptr)},
+              {"snow_depth_m", a.snowDepthM > 0 ? json(a.snowDepthM) : json(nullptr)}};
+    // docs/lanes/regionhiro.md
+    part["energy_zone"] = a.energyZone > 0 ? json(a.energyZone) : json(nullptr);
+    part["snow_formula"] = a.snowFormula.known() ? json{{"do_m", a.snowFormula.doM}, {"base_elevation_m", a.snowFormula.baseElevationM},
+                                                         {"alpha", a.snowFormula.alpha}, {"min_m", a.snowFormula.minM}}
+                                                 : json(nullptr);
+    part["towns"] = a.towns;
+    parts.push_back(std::move(part));
+  }
   out["areas"] = parts;
   const SiteWind wind = siteWind(document);
   out["wind"] = {{"v0_mps", wind.v0 > 0 ? json(wind.v0) : json(nullptr)}, {"basis", wind.basis}, {"missing", wind.missing}};
+  // docs/lanes/regionhiro.md: the part found (chosen or from the address), the 省エネ 地域の区分, the 垂直積雪量 and the
+  // cliff rule by the building's side.
+  const SiteSubArea site = siteSubArea(document);
+  out["site_area"] = site.area ? json{{"id", site.area->id}, {"name", site.area->name}, {"how", site.how}} : json(nullptr);
+  const SiteEnergyZone zone = siteEnergyZone(document);
+  out["energy_zone"] = {{"zone", zone.zone > 0 ? json(zone.zone) : json(nullptr)}, {"basis", zone.basis}, {"missing", zone.missing},
+                        {"given", energyRegion(document) > 0 ? json(energyRegion(document)) : json(nullptr)}};
+  const SiteSnow snow = siteSnow(document);
+  out["snow"] = {{"depth_m", snow.depthM > 0 ? json(snow.depthM) : json(nullptr)}, {"basis", snow.basis}, {"missing", snow.missing},
+                 {"formula", snow.formula}, {"by_formula", snow.byFormula}};
+  const CliffRule cliff = siteCliffRule(document);
+  const auto sideJson = [](const CliffThreshold& t) {
+    return json{{"height_m", t.heightM}, {"inclusive", t.inclusive}, {"distance_factor", t.factor}, {"text", t.text()}};
+  };
+  out["cliff_rule"] = cliff.known ? json{{"article", cliff.article}, {"above", sideJson(cliff.above)}, {"below", sideJson(cliff.below)},
+                                         {"sides_differ", cliff.sidesDiffer()}, {"below_from", cliff.belowFromTop ? "top" : "toe"}}
+                                  : json(nullptr);
   return out.dump();
 }
 

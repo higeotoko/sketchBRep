@@ -114,6 +114,11 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
                                {{tr("未入力"), {}}, {tr("擁壁を設ける"), QStringLiteral("retaining_wall")},
                                 {tr("除く場合に当たる（資料あり）"), QStringLiteral("exempt")}, {tr("何もしない"), QStringLiteral("none")}});
   auto* cliffResult = resultLabel(cliffGroup, "siteOrdinanceCliffResult");
+  // docs/lanes/regionhiro.md: the region's heights by the building's side (広島県: above over 2 m, below 5 m or more).
+  auto* cliffRule = new QLabel(cliffGroup);
+  cliffRule->setObjectName(QStringLiteral("siteOrdinanceCliffRule"));
+  cliffRule->setWordWrap(true);
+  cliffForm->addRow(cliffRule);
   cliffForm->addRow(tr("がけ"), cliff);
   cliffForm->addRow(tr("がけの高さ"), cliffHeight);
   cliffForm->addRow(tr("がけの下端から建物まで"), cliffDistance);
@@ -171,6 +176,34 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   areaGroup->setVisible(!parts.areas.empty());  // only where the city's values differ by its parts
   layout->addWidget(areaGroup);
 
+  // docs/lanes/regionhiro.md: the region's 省エネ 地域の区分 and 垂直積雪量 (a formula of the site's height above sea
+  // level: the height is asked here), shown where the region's data has them.
+  bool hasZone = false, hasSnow = false;
+  for (const auto& c : doc::siteOrdinanceChecks(modeler_.document())) {
+    hasZone = hasZone || c.item == doc::kEnergyZoneItem;
+    hasSnow = hasSnow || c.item == doc::kSnowItem;
+  }
+  auto* valuesGroup = new QGroupBox(tr("地域の値（省エネの地域の区分・垂直積雪量）"), page);
+  valuesGroup->setObjectName(QStringLiteral("siteOrdinanceValuesGroup"));
+  auto* valuesForm = new QFormLayout(valuesGroup);
+  auto* elevation = new QDoubleSpinBox(valuesGroup);
+  elevation->setObjectName(QStringLiteral("siteOrdinanceElevation"));
+  elevation->setRange(-1, 4000);
+  elevation->setDecimals(1);
+  elevation->setSingleStep(1);
+  elevation->setSuffix(QStringLiteral(" m"));
+  elevation->setSpecialValueText(tr("未入力"));
+  elevation->setKeyboardTracking(false);
+  auto* zoneResult = resultLabel(valuesGroup, "siteOrdinanceEnergyZoneResult");
+  auto* snowResult = resultLabel(valuesGroup, "siteOrdinanceSnowResult");
+  valuesForm->addRow(tr("省エネの地域の区分"), zoneResult);
+  valuesForm->addRow(tr("敷地の標高（海抜）"), elevation);
+  valuesForm->addRow(tr("垂直積雪量"), snowResult);
+  zoneResult->setVisible(hasZone);
+  valuesForm->labelForField(zoneResult)->setVisible(hasZone);
+  valuesGroup->setVisible(hasZone || hasSnow);
+  layout->addWidget(valuesGroup);
+
   auto* sourceForm = new QFormLayout;
   auto* source = new QLineEdit(page);
   source->setObjectName(QStringLiteral("siteOrdinanceSource"));
@@ -204,6 +237,18 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
     if (!source->hasFocus()) source->setText(q(in.source));
     for (QWidget* w : std::initializer_list<QWidget*>{flagLength, flagWidth}) w->setEnabled(in.flagLot != "no");
     for (QWidget* w : std::initializer_list<QWidget*>{cliffHeight, cliffDistance, cliffSide, cliffMeasure}) w->setEnabled(in.cliff != "no");
+    // docs/lanes/regionhiro.md: where the distance is measured from, and the heights by side.
+    const doc::CliffRule rule = doc::siteCliffRule(document);
+    if (auto* distanceLabel = qobject_cast<QLabel*>(cliffForm->labelForField(cliffDistance)))
+      distanceLabel->setText(rule.belowFromTop && in.cliffSide == "below" ? tr("がけの上端から建物まで")
+                             : rule.belowFromTop && in.cliffSide.empty()  ? tr("がけから建物まで（上は下端・下は上端から）")
+                                                                          : tr("がけの下端から建物まで"));
+    cliffRule->setText(rule.known && rule.sidesDiffer()
+                           ? tr("この地域の決まり：建物ががけの上なら高さ %1がけ、下なら高さ %2がけに掛かります。建物の位置を入れます。")
+                                 .arg(q(rule.above.text()), q(rule.below.text()))
+                           : QString());
+    cliffRule->setVisible(!cliffRule->text().isEmpty());
+    elevation->setValue(in.siteElevationM ? *in.siteElevationM : -1);
     for (const auto& c : doc::siteOrdinanceChecks(document)) {
       if (c.item == doc::kFlagLotItem) flagResult->setText(rowText(c));
       else if (c.item == doc::kCliffItem) cliffResult->setText(rowText(c));
@@ -217,8 +262,11 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
       heightText = tr("この敷地の高度地区（高さ制限の条件）には、地域のデータに緩和・最低限度がありません。");
     heightResult->setText(heightText);
     select(area, in.area);
-    for (const auto& c : doc::siteOrdinanceChecks(document))
+    for (const auto& c : doc::siteOrdinanceChecks(document)) {
       if (c.item == doc::kSubAreaItem) areaResult->setText(rowText(c));
+      else if (c.item == doc::kEnergyZoneItem) zoneResult->setText(rowText(c));  // docs/lanes/regionhiro.md
+      else if (c.item == doc::kSnowItem) snowResult->setText(rowText(c));
+    }
     loading = false;
   };
   const auto apply = [&](const nlohmann::json& patch) {
@@ -241,6 +289,9 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   connect(higher, &QDoubleSpinBox::valueChanged, &dialog, [&] { apply({{"height", {{"north_ground_higher_mm", mm(higher)}}}}); });
   connect(minimum, &QComboBox::currentIndexChanged, &dialog, [&] { apply({{"height", {{"minimum_area", data(minimum)}}}}); });
   connect(area, &QComboBox::currentIndexChanged, &dialog, [&] { apply({{"area", {{"id", data(area)}}}}); });
+  connect(elevation, &QDoubleSpinBox::valueChanged, &dialog, [&] {  // docs/lanes/regionhiro.md
+    apply({{"snow", {{"site_elevation_m", elevation->value() < 0 ? nlohmann::json(nullptr) : nlohmann::json(elevation->value())}}}});
+  });
   connect(source, &QLineEdit::editingFinished, &dialog, [&] { apply({{"source", source->text().trimmed().toStdString()}}); });
   refresh();
 
@@ -249,6 +300,7 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
                    : part == QLatin1String("corner") ? static_cast<QWidget*>(cornerCut)
                    : part == QLatin1String("height") ? static_cast<QWidget*>(water)
                    : part == QLatin1String("area")   ? static_cast<QWidget*>(area)
+                   : part == QLatin1String("snow")   ? static_cast<QWidget*>(elevation)  // docs/lanes/regionhiro.md
                                                      : static_cast<QWidget*>(flag);
   QTimer::singleShot(0, &dialog, [scroll, focus] {
     scroll->ensureWidgetVisible(focus);

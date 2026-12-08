@@ -6085,7 +6085,12 @@ const std::vector<CommandDef>& commands() {
        "防火規制）, and when they apply 地階の住戸の居室 and 高さの最低限度), 'inputs' (what set_site_ordinance keeps), "
        "'building_ordinance' (the region's values used: flag_lot rows, cliff, corner_cut), 'corners' (where two roads meet: "
        "angle_deg, road_widths_mm, needs_cut, cut triangle, building_inside), 'address_chome' (town, chome read from the "
-       "地名地番) and 'height_relief' (the height district's relief in words). Read only.",
+       "地名地番) and 'height_relief' (the height district's relief in words). docs/lanes/regionhiro.md: 'areas' (the city's "
+       "parts with wind_v0_mps, snow_depth_m, energy_zone, snow_formula, towns), 'site_area' (the part found: id, name, how "
+       "入力 / 地名地番から), 'energy_zone' (zone from the region's data, basis, missing, given = the one set_energy_route "
+       "holds), 'snow' (depth_m, basis, missing — e.g. the site's height above sea level is needed —, formula, by_formula) "
+       "and 'cliff_rule' (the cliff rule by the building's side: above / below {height_m, inclusive (以上) or not (超), "
+       "distance_factor}, sides_differ, below_from top/toe). Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::siteOrdinanceJson(m.document())); }},
       {"set_site_ordinance",
@@ -6094,8 +6099,13 @@ const std::vector<CommandDef>& commands() {
        "length_mm, width_mm (the passage's narrowest)}, 'cliff' {is yes/no, height_mm, distance_mm (from the cliff's foot "
        "to the building), side above/below, measure retaining_wall/exempt/none}, 'corner' {cut yes/no: the corner's cut "
        "is made road-like}, 'height' {north_water_mm (water or railway north), north_ground_higher_mm (the ground north "
-       "is higher by), minimum_area yes/no (in the minimum height's area)}, 'source' (what it was read from). Only on the "
-       "person's word. Answers as site_ordinance does.",
+       "is higher by), minimum_area yes/no (in the minimum height's area)}, 'area' {id: the part of the city, one of "
+       "site_ordinance's areas; \"\" clears (then the part is found from the 地名地番's town where the data lists it)}, "
+       "'snow' {site_elevation_m: the site's height above sea level in m, for a 垂直積雪量 given as a formula of it "
+       "(広島県); null clears}, 'source' (what it was read from). The cliff's distance is from its foot for a building "
+       "above, and from its top for one below where the region's rule says so (cliff_rule.below_from); where the rule's "
+       "heights differ by side (cliff_rule.sides_differ), give side. Only on the person's word. Answers as site_ordinance "
+       "does.",
        SCHEMA({"type": "object", "properties": {
                "flag_lot": {"type": "object", "properties": {"is": {"type": "string", "enum": ["", "yes", "no"]},
                             "length_mm": {"type": ["number", "null"]}, "width_mm": {"type": ["number", "null"]}}},
@@ -6107,6 +6117,8 @@ const std::vector<CommandDef>& commands() {
                "height": {"type": "object", "properties": {"north_water_mm": {"type": ["number", "null"]},
                           "north_ground_higher_mm": {"type": ["number", "null"]},
                           "minimum_area": {"type": "string", "enum": ["", "yes", "no"]}}},
+               "area": {"type": "object", "properties": {"id": {"type": "string"}}},
+               "snow": {"type": "object", "properties": {"site_elevation_m": {"type": ["number", "null"]}}},
                "source": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          must(doc::setSiteOrdinance(m, a.dump()));
