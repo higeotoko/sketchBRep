@@ -245,7 +245,7 @@ EnergyDocumentReview energyDocumentReview(const Document& document, const Drawin
     EnergyDocumentRow& r = add("（い）", "各階平面図", "開口部の位置及び構造");
     std::vector<std::string> noFitting;
     for (const OpeningRow& o : openings.rows)
-      if (o.fitting.empty()) {
+      if (o.fitting.empty() && !o.noFitting) {  // lane smallfix8: not one decided to have none (建具なし)
         noFitting.push_back(o.mark.empty() ? std::string("開口") : o.mark);
         if (std::find(r.targets.begin(), r.targets.end(), o.host) == r.targets.end()) r.targets.push_back(o.host);
       }

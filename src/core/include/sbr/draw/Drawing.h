@@ -96,7 +96,7 @@ struct Item {
   double width = 0.0;
   // Lane hlast (例題H の 3 回目の比べ 申9): where one pen draws lines of different meaning (the site plan's hidden lines:
   // the roofs seen from above, the wall setback's limit line, the building's ground contact), each its own dashes and
-  // its own row in the legend: `dash` 0 the pen's own, 1 dash-dot-dot (二点鎖線), 2 dots (点線); `legend` the row's
+  // its own row in the legend: `dash` 0 the pen's own, 1 dash-dot-dot (二点鎖線), 2 dots (点線), 3 long dashes (長い破線, lane smallfix8); `legend` the row's
   // words (empty: the pen's own row).
   int dash = 0;
   std::string legend;

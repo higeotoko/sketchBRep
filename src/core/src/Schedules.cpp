@@ -212,6 +212,11 @@ OpeningSchedule openingSchedule(const Document& document) {
       if (parsed.is_object()) daylight = parsed;
     }
     // smallfix5: the products on its openings (a door without glass gives no daylight).
+    nlohmann::json decidedBare = nlohmann::json::object();  // lane smallfix8: 建具なし（決めた）
+    if (const std::string stored = attribute(o, "opening_no_fitting"); !stored.empty()) {
+      const nlohmann::json parsed = nlohmann::json::parse(stored, nullptr, false);
+      if (parsed.is_object()) decidedBare = parsed;
+    }
     std::map<std::string, std::string> withoutGlass;
     if (!attribute(o, "opening_sash").empty())
       for (const OpeningSash& s : openingSashes(document, o.id))
@@ -223,6 +228,7 @@ OpeningSchedule openingSchedule(const Document& document) {
       const std::string type = fitting != fittings.end() && fitting->is_object() ? fitting->value("type", std::string()) : std::string();
       if (type.empty() || type == "none") {
         row.kind = "opening";
+        row.noFitting = decidedBare.value(op.id, false);
       } else {
         row.kind = type != "window" && op.sill < 1.0 ? "door" : "window";
         row.fitting = fittingName(*fitting);
@@ -1212,9 +1218,13 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
 
   const auto openings = openingSchedule(document).rows;
   std::vector<ObjectId> bareHosts;
-  int bare = 0;
+  int bare = 0, decidedBare = 0;
   for (const OpeningRow& o : openings) {
     if (o.kind != "opening") continue;
+    if (o.noFitting) {  // lane smallfix8: decided by a person (建具なし)
+      ++decidedBare;
+      continue;
+    }
     ++bare;
     if (std::find(bareHosts.begin(), bareHosts.end(), o.host) == bareHosts.end()) bareHosts.push_back(o.host);
   }
@@ -1224,10 +1234,14 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
     out.push_back({"開口", "要確認",
                    "開口 " + std::to_string(openings.size()) + " 件のうち、建具（窓・扉）を決めていない開口 " +
                        std::to_string(bare) + " 件（壁：" + someNames(document, bareHosts) +
-                       "）。\n建具表と平面の記号に出ません。穴のままでよい物はそのままで構いません。",
+                       "）。\n建具表と平面の記号に出ません。戸の無い通路など穴のままの物は、開口の欄の「建具なし」に印を付けると"
+                       "この行から外れます（AI は set_opening_no_fitting）。",
                    bareHosts, true});
   } else {
-    out.push_back({"開口", "入力済み", "開口 " + std::to_string(openings.size()) + " 件。どれも建具が決まっています。", {}});
+    out.push_back({"開口", "入力済み",
+                   "開口 " + std::to_string(openings.size()) + " 件。どれも建具が決まっています" +
+                       (decidedBare > 0 ? "（うち建具なしと決めた開口 " + std::to_string(decidedBare) + " 件）" : std::string()) + "。",
+                   {}});
   }
   // docs/342: columns, studs and braces that run through a wall's opening (a door or window with a post in it): the
   // frame made before the openings, or an opening moved after, leaves them there.

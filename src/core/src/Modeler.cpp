@@ -6993,6 +6993,15 @@ Status Modeler::setOpeningFittings(const ObjectId& hostId, const std::vector<std
     else all[openingKey(*it)] = value;
   }
   object.attributes["opening_fittings"] = all.dump();
+  // Lane smallfix8: a fitting given takes away the decision "建具なし" (opening_no_fitting).
+  if (const auto stored = object.attributes.find("opening_no_fitting"); stored != object.attributes.end()) {
+    nlohmann::json without = nlohmann::json::parse(stored->second, nullptr, false);
+    if (without.is_object()) {
+      for (const auto& [key, unused] : all.items()) without.erase(key);
+      if (without.empty()) object.attributes.erase(stored);
+      else stored->second = without.dump();
+    }
+  }
   ChangeSet changes(document_);
   changes.modify(object);
   history_.execute(changes.build("Set Attribute"));
@@ -7763,6 +7772,41 @@ Status Modeler::setOpeningVeranda(const ObjectId& hostId, const std::vector<std:
   ChangeSet changes(document_);
   changes.modify(object);
   history_.execute(changes.build("Opening Veranda"));
+  return Status::success();
+}
+
+Status Modeler::setOpeningNoFitting(const ObjectId& hostId, const std::vector<std::size_t>& indices, bool noFitting) {
+  const Object* host = document_.find(hostId);
+  if (!host) return Status::failure("Object not found");
+  if (host->locked) return Status::failure("The object is locked");
+  const auto list = openings(hostId);
+  if (!list) return list.status();
+  if (list->empty()) return Status::failure("This object has no openings");
+  Object object = *host;
+  ensureOpeningIds(object);
+  nlohmann::json all = nlohmann::json::object();
+  if (const auto stored = object.attributes.find("opening_no_fitting"); stored != object.attributes.end()) {
+    const nlohmann::json parsed = nlohmann::json::parse(stored->second, nullptr, false);
+    if (parsed.is_object()) all = parsed;
+  }
+  const nlohmann::json fittings = storedFittings(object);
+  std::vector<std::size_t> targets = indices;
+  if (targets.empty())
+    for (const auto& o : *list) targets.push_back(o.index);
+  const std::vector<OpeningRef> refs = rectangularOpenings(object);
+  for (const std::size_t index : targets) {
+    const auto it = std::find_if(refs.begin(), refs.end(), [&](const OpeningRef& o) { return o.index == index; });
+    if (it == refs.end()) return Status::failure("No opening " + std::to_string(index));
+    if (noFitting && fittings.contains(openingKey(*it)))
+      return Status::failure("Opening " + std::to_string(index) + " has a fitting: set its fitting to none first (建具なしにするには、先に建具を外す)");
+    if (noFitting) all[openingKey(*it)] = true;
+    else all.erase(openingKey(*it));
+  }
+  if (all.empty()) object.attributes.erase("opening_no_fitting");
+  else object.attributes["opening_no_fitting"] = all.dump();
+  ChangeSet changes(document_);
+  changes.modify(object);
+  history_.execute(changes.build("Opening Without Fitting"));
   return Status::success();
 }
 

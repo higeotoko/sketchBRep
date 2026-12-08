@@ -157,6 +157,7 @@ std::vector<double> penDashes(Pen pen) {
 std::vector<double> itemDashes(const Item& item) {  // lane hlast
   if (item.dash == 1) return {6.0, 1.0, 0.45, 1.0, 0.45, 1.0};  // 二点鎖線
   if (item.dash == 2) return {0.4, 0.8};                         // 点線
+  if (item.dash == 3) return {4.0, 1.2};                         // lane smallfix8: 長い破線 (地区計画の壁面の位置の限度の線)
   return penDashes(item.pen);
 }
 
@@ -3391,8 +3392,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
             }
           }
         }
-        detail::addElevationSiteMarks(document, spec, *gl, left, rightmost, view, u0, u1);  // lane sitedraw
-        detail::addDistrictElevationMarks(document, spec, view);  // lane district2
+        const std::vector<bool> fencesNamed = detail::addElevationSiteMarks(document, spec, *gl, left, rightmost, view, u0, u1);  // lane sitedraw
+        detail::addDistrictElevationMarks(document, spec, view, fencesNamed);  // lane district2
         view.items.push_back(line(Pen::Ground, gp_Pnt2d(u0, v), gp_Pnt2d(u1, v)));
         const double step = 4.0 * sp, len = 2.0 * sp;
         // The symbol only past the building's ends: under the building the span dimensions are read.

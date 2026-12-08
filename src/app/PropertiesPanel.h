@@ -97,6 +97,8 @@ class PropertiesPanel : public QWidget {
   void roomVentilationEdited(const doc::ObjectId& id, const QString& joinedWith, double fanM3h, bool joinChanged);
   // docs/213: a veranda 90 cm wide or more outside the opening (令 20 条 2 項).
   void openingVerandaEdited(const doc::ObjectId& id, int index, bool veranda);
+  // Lane smallfix8 (docs/444): an opening without a fitting decided to have none (建具なし), or not decided.
+  void openingNoFittingEdited(const doc::ObjectId& id, int index, bool noFitting);
   // docs/213: the name of the ventilation unit serving the room (empty: none).
   void roomFanUnitEdited(const doc::ObjectId& id, const QString& unit);
   // A2-3: the kind of mechanical ventilation (type1-3), how 告示274号 第1 三 is met (positive / airtight / f3star),

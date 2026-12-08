@@ -1430,6 +1430,7 @@ void MainWindow::buildUi() {
   connect(panel_, &PropertiesPanel::openingFireRequested, this, [this](const doc::ObjectId& id, int index) {
     QTimer::singleShot(0, this, [this, id, index] { showOpeningFireDialog(id, index); });  // docs/367
   });
+  connectOpeningNoFitting();  // lane smallfix8
   connect(panel_, &PropertiesPanel::openingVerandaEdited, this, [this](const doc::ObjectId& id, int index, bool veranda) {
     QTimer::singleShot(0, this, [this, id, index, veranda] {
       if (index < 1) return;
@@ -11340,4 +11341,19 @@ bool MainWindow::importJwwFile(const QString& path) {
                 .arg(report.imported).arg(ids->size()));
   return true;
 }
+
+// Lane smallfix8 (docs/444 見た目の小さな直し): an opening left without a fitting, decided to have none (建具なし).
+void MainWindow::connectOpeningNoFitting() {
+  connect(panel_, &PropertiesPanel::openingNoFittingEdited, this, [this](const doc::ObjectId& id, int index, bool noFitting) {
+    QTimer::singleShot(0, this, [this, id, index, noFitting] {
+      if (index < 1) return;
+      const Status s = modeler_.setOpeningNoFitting(id, {static_cast<std::size_t>(index)}, noFitting);
+      if (!s) reportError(tr("建具なしを変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+      else setStatus(noFitting ? tr("開口 %1 を建具なしと決めました（申請の段階3 の要確認から外れます。Ctrl+Z で戻せます）").arg(index)
+                               : tr("開口 %1 の建具なしの印を外しました").arg(index));
+      refreshPanels();
+    });
+  });
+}
+
 }  // namespace sbr::app

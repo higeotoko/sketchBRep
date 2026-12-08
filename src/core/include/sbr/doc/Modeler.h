@@ -1049,6 +1049,9 @@ class Modeler {
   // docs/211: openings with a veranda 90 cm wide or more outside them (令 20 条 2 項: the daylight
   // factor worked out x 0.7), by opening id in "opening_daylight". One undo step.
   Status setOpeningVeranda(const ObjectId& host, const std::vector<std::size_t>& indices, bool veranda);
+  // Lane smallfix8 (docs/444): openings decided to have no fitting (建具なし: a passage without a door), by opening id in
+  // "opening_no_fitting"; false takes the decision away. Setting a fitting later takes it away too. One undo step.
+  Status setOpeningNoFitting(const ObjectId& host, const std::vector<std::size_t>& indices, bool noFitting);
   // Kinds of floors and roofs (docs/97 N-08, docs/134): slabs and roofs given one type name
   // (attribute type_name, e.g. "F1", "R1") are one type. setTypeName names them (empty: no type;
   // other objects refused); one undo step. changeElementType changes every one of that name:

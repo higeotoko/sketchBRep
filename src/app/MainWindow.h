@@ -128,6 +128,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // drawing dialog (the words' heights, the sections, the scales, the outer sizes, the ±0).
   void showSectionDrawingsDialog();
   void connectDrawingSettings(DrawingDialog& dialog);
+  void connectOpeningNoFitting();  // lane smallfix8 (docs/444): the opening's 「建具なし」 in the properties
   void setDetailDrawingOf(const doc::ObjectId& id, bool on);  // the same for one wall / room, from its properties
   void showEarthFloorDialog(const doc::ObjectId& room = {});
   // docs/lanes/porch.md: ポーチを付ける / 段を付ける (a wall and its door's number) or ポーチを直す (a porch's id).

@@ -2383,6 +2383,19 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         connect(pick, &QToolButton::clicked, this, [this] { emit doorSwingRequested(); });
         h->addWidget(pick);
       }
+      // Lane smallfix8 (docs/444): an opening left without a fitting: "建具なし" decided (a passage without a door), so the
+      // permit stage 3 does not ask about it again. Only while it has no fitting.
+      if (currentKind == "none") {
+        const auto decided = marks.find(op.id);
+        auto* bare = new QCheckBox(tr("建具なし"));
+        bare->setObjectName(QStringLiteral("openingNoFitting%1").arg(index));
+        bare->setChecked(decided != marks.end() && decided->second->noFitting);
+        bare->setEnabled(!o->locked);
+        bare->setToolTip(tr("戸の無い通路など、建具を付けないと決めた開口に印を付けます。申請の段階3「開口」の要確認から外れます。"
+                            "建具を選ぶと印は外れます"));
+        connect(bare, &QCheckBox::clicked, this, [this, id, index](bool on) { emit openingNoFittingEdited(id, index, on); });
+        h->addWidget(bare);
+      }
       row->setObjectName(QStringLiteral("opening%1").arg(index));
       // Its fitting's sizes (docs/157): the frame's face, a door leaf, the glass (3D and elevations).
       auto* sizesRow = new QWidget;

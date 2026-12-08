@@ -2700,13 +2700,15 @@ const std::vector<CommandDef>& commands() {
              return j.is_object() ? j : json::object();
            };
            const json marks = stored("opening_marks"), daylight = stored("opening_daylight"),
-                      performance = stored("opening_performance"), fire = stored("opening_fire");
+                      performance = stored("opening_performance"), fire = stored("opening_fire"),
+                      bare = stored("opening_no_fitting");  // lane smallfix8
            for (const auto& o : found) {
              json entry = {{"id", o.id}, {"index", o.index}, {"name", o.name}, {"width", o.width},
                            {"height", o.height}, {"center", toJson(o.center)}, {"sill", o.bottom},
                            {"offset", o.offset}, {"sill_height", o.sill}, {"depth", o.depth},
                            {"normal", toJson(o.normal.XYZ())}};
              if (fittings.is_object() && fittings.contains(o.id)) entry["fitting"] = fittings.at(o.id);
+             else if (bare.value(o.id, false)) entry["no_fitting"] = true;  // lane smallfix8: 建具なし（決めた）
              const auto of = [&](const json& all) {
                const std::string key = o.id.empty() ? std::to_string(o.index) : o.id;
                return all.contains(key) && all.at(key).is_object() ? all.at(key) : json();
@@ -4460,6 +4462,20 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          const std::vector<std::size_t> which = openingNumbers(m, a);
          must(m.setOpeningVeranda(text(a, "host"), which, a.at("veranda").get<bool>()));
+         return json::object();
+       }},
+      {"set_opening_no_fitting",
+       "Lane smallfix8 (docs/444): openings of 'host' ('openings': ids or indices, all when omitted) decided to have no "
+       "fitting ('no_fitting': true; 建具なし, e.g. a passage without a door), or not decided (false). Such an opening "
+       "is not '要確認' at the permit stage 3 (開口) and the energy documents' list. Only an opening without a fitting "
+       "(set_opening_fittings type none) can be marked; setting a fitting later takes the mark away. list_openings "
+       "shows it as 'no_fitting'. One undo step.",
+       SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
+               "openings": {"type": "array", "items": {"type": ["string", "integer"]}}, "no_fitting": {"type": "boolean"}},
+               "required": ["host", "no_fitting"]}),
+       [](doc::Modeler& m, const json& a) {
+         const std::vector<std::size_t> which = openingNumbers(m, a);
+         must(m.setOpeningNoFitting(text(a, "host"), which, a.at("no_fitting").get<bool>()));
          return json::object();
        }},
       {"set_room_daylight",
@@ -8238,7 +8254,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_opening_fittings", "list_openings"}, {"change_opening_type", "list_openings"},
       {"define_fitting_type", "list_fitting_types"}, {"remove_fitting_type", "list_fitting_types"},
       {"set_opening_mark", "list_openings"}, {"set_opening_daylight", "list_openings"},
-      {"set_opening_veranda", "list_openings"}, {"set_opening_performance", "list_openings"},
+      {"set_opening_veranda", "list_openings"}, {"set_opening_no_fitting", "list_openings"}, {"set_opening_performance", "list_openings"},
       {"set_opening_fire_equipment", "list_openings"}, {"apply_daylight_factors", "list_openings"},
       // rooms
       {"create_room", "list_rooms"}, {"set_room_finish", "room_schedule"}, {"set_room_daylight", "room_opening_inputs"},
