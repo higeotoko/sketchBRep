@@ -1,0 +1,5181 @@
+[
+ {
+  "tool": "ui_windows",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_click",
+  "args": {
+   "window": "作業の復旧",
+   "widget": "#4"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "create_grid",
+  "args": {
+   "origin": [
+    0,
+    0,
+    0
+   ],
+   "x_spacings": [
+    910,
+    910,
+    670,
+    240,
+    1150,
+    910,
+    910
+   ],
+   "y_spacings": [
+    910,
+    910,
+    910,
+    455,
+    455,
+    455,
+    455,
+    910,
+    910,
+    910,
+    1365
+   ]
+  },
+  "save": "grid"
+ },
+ {
+  "tool": "set_grid",
+  "args": {
+   "grid": "$grid.grid",
+   "x": [
+    {
+     "name": "1",
+     "position": 0
+    },
+    {
+     "name": "1a",
+     "position": 910
+    },
+    {
+     "name": "2",
+     "position": 1820
+    },
+    {
+     "name": "2b",
+     "position": 2490
+    },
+    {
+     "name": "3",
+     "position": 2730
+    },
+    {
+     "name": "5",
+     "position": 3880
+    },
+    {
+     "name": "5a",
+     "position": 4790
+    },
+    {
+     "name": "6",
+     "position": 5700
+    }
+   ],
+   "y": [
+    {
+     "name": "A",
+     "position": 0
+    },
+    {
+     "name": "Aa",
+     "position": 910
+    },
+    {
+     "name": "Ab",
+     "position": 1820
+    },
+    {
+     "name": "Ac",
+     "position": 2730
+    },
+    {
+     "name": "B",
+     "position": 3185
+    },
+    {
+     "name": "C",
+     "position": 3640
+    },
+    {
+     "name": "D",
+     "position": 4095
+    },
+    {
+     "name": "E",
+     "position": 4550
+    },
+    {
+     "name": "F",
+     "position": 5460
+    },
+    {
+     "name": "G",
+     "position": 6370
+    },
+    {
+     "name": "H",
+     "position": 7280
+    },
+    {
+     "name": "I",
+     "position": 8645
+    }
+   ]
+  }
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "system": "timber",
+   "recipe": "post_beam_2storey",
+   "inputs": {
+    "grid": "$grid.grid",
+    "storeys": 1,
+    "roof": "shed",
+    "ridge_axis": "y",
+    "first_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       7,
+       11
+      ],
+      [
+       5,
+       11
+      ],
+      [
+       5,
+       10
+      ],
+      [
+       0,
+       10
+      ]
+     ]
+    },
+    "foundation_top": 400,
+    "finish_thickness": 16,
+    "eave_height": 2895,
+    "roof_pitch": 2,
+    "eave_projection": 450,
+    "gable_projection": 400,
+    "first_floor_system": "joistless",
+    "sections": {
+     "sill": "TIMBER-105x105",
+     "floor_girder": "TIMBER-105x105",
+     "floor_sheathing": "PLYWOOD-24",
+     "column": "TIMBER-105x105",
+     "stud": "TIMBER-30x105",
+     "eave_beam": "TIMBER-105x240",
+     "roof_beam": "TIMBER-105x240",
+     "roof_post": "TIMBER-105x105",
+     "purlin": "TIMBER-105x105",
+     "rafter": "TIMBER-45x60"
+    },
+    "secondary_axes": {
+     "x": [
+      "1a",
+      "2b",
+      "5a"
+     ],
+     "y": [
+      "Aa",
+      "Ab",
+      "Ac"
+     ]
+    },
+    "interior_sills": [
+     {
+      "from": [
+       4,
+       0
+      ],
+      "to": [
+       4,
+       9
+      ]
+     },
+     {
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "from": [
+       0,
+       6
+      ],
+      "to": [
+       2,
+       6
+      ]
+     },
+     {
+      "from": [
+       2,
+       4
+      ],
+      "to": [
+       2,
+       6
+      ]
+     },
+     {
+      "from": [
+       4,
+       5
+      ],
+      "to": [
+       7,
+       5
+      ]
+     },
+     {
+      "from": [
+       5,
+       5
+      ],
+      "to": [
+       5,
+       10
+      ]
+     },
+     {
+      "from": [
+       5,
+       7
+      ],
+      "to": [
+       7,
+       7
+      ]
+     },
+     {
+      "from": [
+       5,
+       8
+      ],
+      "to": [
+       7,
+       8
+      ]
+     },
+     {
+      "from": [
+       5,
+       10
+      ],
+      "to": [
+       7,
+       10
+      ]
+     },
+     {
+      "from": [
+       3,
+       9
+      ],
+      "to": [
+       4,
+       9
+      ]
+     },
+     {
+      "from": [
+       3,
+       9
+      ],
+      "to": [
+       3,
+       10
+      ]
+     }
+    ]
+   },
+   "preview": true
+  },
+  "save": "pv"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "system": "timber",
+   "recipe": "post_beam_2storey",
+   "inputs": {
+    "grid": "$grid.grid",
+    "storeys": 1,
+    "roof": "shed",
+    "ridge_axis": "y",
+    "first_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       7,
+       11
+      ],
+      [
+       5,
+       11
+      ],
+      [
+       5,
+       10
+      ],
+      [
+       0,
+       10
+      ]
+     ]
+    },
+    "foundation_top": 400,
+    "finish_thickness": 16,
+    "eave_height": 2895,
+    "roof_pitch": 2,
+    "eave_projection": 450,
+    "gable_projection": 400,
+    "first_floor_system": "joistless",
+    "sections": {
+     "sill": "TIMBER-105x105",
+     "floor_girder": "TIMBER-105x105",
+     "floor_sheathing": "PLYWOOD-24",
+     "column": "TIMBER-105x105",
+     "stud": "TIMBER-30x105",
+     "eave_beam": "TIMBER-105x240",
+     "roof_beam": "TIMBER-105x240",
+     "roof_post": "TIMBER-105x105",
+     "purlin": "TIMBER-105x105",
+     "rafter": "TIMBER-45x60"
+    },
+    "secondary_axes": {
+     "x": [
+      "1a",
+      "2b",
+      "5a"
+     ],
+     "y": [
+      "Aa",
+      "Ab",
+      "Ac"
+     ]
+    },
+    "interior_sills": [
+     {
+      "from": [
+       4,
+       0
+      ],
+      "to": [
+       4,
+       9
+      ]
+     },
+     {
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "from": [
+       0,
+       6
+      ],
+      "to": [
+       2,
+       6
+      ]
+     },
+     {
+      "from": [
+       2,
+       4
+      ],
+      "to": [
+       2,
+       6
+      ]
+     },
+     {
+      "from": [
+       4,
+       5
+      ],
+      "to": [
+       7,
+       5
+      ]
+     },
+     {
+      "from": [
+       5,
+       5
+      ],
+      "to": [
+       5,
+       10
+      ]
+     },
+     {
+      "from": [
+       5,
+       7
+      ],
+      "to": [
+       7,
+       7
+      ]
+     },
+     {
+      "from": [
+       5,
+       8
+      ],
+      "to": [
+       7,
+       8
+      ]
+     },
+     {
+      "from": [
+       5,
+       10
+      ],
+      "to": [
+       7,
+       10
+      ]
+     },
+     {
+      "from": [
+       3,
+       9
+      ],
+      "to": [
+       4,
+       9
+      ]
+     },
+     {
+      "from": [
+       3,
+       9
+      ],
+      "to": [
+       3,
+       10
+      ]
+     }
+    ]
+   },
+   "preview": false,
+   "expected_revision": "$pv.revision"
+  },
+  "save": "frame"
+ },
+ {
+  "tool": "get_levels",
+  "args": {}
+ },
+ {
+  "tool": "create_wall",
+  "args": {
+   "points": [
+    [
+     5700,
+     7280
+    ],
+    [
+     5700,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     7280
+    ],
+    [
+     3880,
+     7280
+    ]
+   ],
+   "type": "exterior_siding",
+   "base": 565,
+   "height": 2895
+  },
+  "save": "wA"
+ },
+ {
+  "tool": "create_wall",
+  "args": {
+   "points": [
+    [
+     3880,
+     7280
+    ],
+    [
+     3880,
+     8645
+    ],
+    [
+     5700,
+     8645
+    ],
+    [
+     5700,
+     7280
+    ]
+   ],
+   "type": "exterior_siding",
+   "base": 565,
+   "height": 2895
+  },
+  "save": "wB"
+ },
+ {
+  "tool": "create_wall",
+  "args": {
+   "points": [
+    [
+     2730,
+     0
+    ],
+    [
+     2730,
+     6370
+    ]
+   ],
+   "type": "interior_board",
+   "base": 565,
+   "height": 2895
+  },
+  "save": "wX3"
+ },
+ {
+  "tool": "create_wall",
+  "args": {
+   "points": [
+    [
+     3880,
+     3640
+    ],
+    [
+     3880,
+     7280
+    ]
+   ],
+   "type": "interior_board",
+   "base": 565,
+   "height": 2895
+  },
+  "save": "wX5"
+ },
+ {
+  "tool": "create_wall",
+  "args": {
+   "points": [
+    [
+     0,
+     3185
+    ],
+    [
+     2730,
+     3185
+    ]
+   ],
+   "type": "interior_board",
+   "base": 565,
+   "height": 2895
+  },
+  "save": "wYB"
+ },
+ {
+  "tool": "create_wall",
+  "args": {
+   "points": [
+    [
+     2730,
+     3640
+    ],
+    [
+     5700,
+     3640
+    ]
+   ],
+   "type": "interior_board",
+   "base": 565,
+   "height": 2895
+  },
+  "save": "wYC"
+ },
+ {
+  "tool": "create_wall",
+  "args": {
+   "points": [
+    [
+     0,
+     4095
+    ],
+    [
+     1820,
+     4095
+    ],
+    [
+     1820,
+     3185
+    ]
+   ],
+   "type": "interior_board",
+   "base": 565,
+   "height": 2895
+  }
+ },
+ {
+  "tool": "create_wall",
+  "args": {
+   "points": [
+    [
+     3880,
+     4550
+    ],
+    [
+     5700,
+     4550
+    ]
+   ],
+   "type": "interior_board",
+   "base": 565,
+   "height": 2895
+  }
+ },
+ {
+  "tool": "create_wall",
+  "args": {
+   "points": [
+    [
+     3880,
+     5460
+    ],
+    [
+     5700,
+     5460
+    ]
+   ],
+   "type": "interior_board",
+   "base": 565,
+   "height": 2895
+  }
+ },
+ {
+  "tool": "create_wall",
+  "args": {
+   "points": [
+    [
+     3880,
+     7280
+    ],
+    [
+     5700,
+     7280
+    ]
+   ],
+   "type": "interior_board",
+   "base": 565,
+   "height": 2895
+  },
+  "save": "wYH"
+ },
+ {
+  "tool": "create_wall",
+  "args": {
+   "points": [
+    [
+     2730,
+     6370
+    ],
+    [
+     2490,
+     6370
+    ],
+    [
+     2490,
+     7280
+    ]
+   ],
+   "type": "interior_board",
+   "base": 565,
+   "height": 2895
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    1830,
+    0,
+    1565
+   ],
+   "sill": 0,
+   "width": 1650,
+   "height": 2000,
+   "fitting": {
+    "type": "sliding_double"
+   }
+  },
+  "save": "op0"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op0.host",
+   "openings": [
+    1
+   ],
+   "mark": "AW1"
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    3895,
+    0,
+    1565
+   ],
+   "sill": 0,
+   "width": 1650,
+   "height": 2000,
+   "fitting": {
+    "type": "sliding_double"
+   }
+  },
+  "save": "op1"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op1.host",
+   "openings": [
+    2
+   ],
+   "mark": "AW1"
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    0,
+    1820,
+    2015.0
+   ],
+   "sill": 900,
+   "width": 1650,
+   "height": 1100,
+   "fitting": {
+    "type": "sliding_double"
+   }
+  },
+  "save": "op2"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op2.host",
+   "openings": [
+    1
+   ],
+   "mark": "AW2"
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    0,
+    5460,
+    2015.0
+   ],
+   "sill": 900,
+   "width": 1650,
+   "height": 1100,
+   "fitting": {
+    "type": "sliding_double"
+   }
+  },
+  "save": "op3"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op3.host",
+   "openings": [
+    2
+   ],
+   "mark": "AW2"
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    5700,
+    1820,
+    2015.0
+   ],
+   "sill": 900,
+   "width": 1650,
+   "height": 1100,
+   "fitting": {
+    "type": "sliding_double"
+   }
+  },
+  "save": "op4"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op4.host",
+   "openings": [
+    1
+   ],
+   "mark": "AW2"
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    5700,
+    5005,
+    2215.0
+   ],
+   "sill": 1300,
+   "width": 260,
+   "height": 700,
+   "fitting": {
+    "type": "window"
+   }
+  },
+  "save": "op5"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op5.host",
+   "openings": [
+    2
+   ],
+   "mark": "AW3"
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    5700,
+    7962,
+    2315.0
+   ],
+   "sill": 1500,
+   "width": 690,
+   "height": 500,
+   "fitting": {
+    "type": "sliding_double"
+   }
+  },
+  "save": "op6"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op6.host",
+   "openings": [
+    1
+   ],
+   "mark": "AW4"
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    3300,
+    7280,
+    1565
+   ],
+   "sill": 0,
+   "width": 785,
+   "height": 2264,
+   "fitting": {
+    "type": "swing_single",
+    "hinge": "right",
+    "swing": "out"
+   }
+  },
+  "save": "op7"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op7.host",
+   "openings": [
+    1
+   ],
+   "mark": "AD1"
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    4350,
+    7280,
+    1565
+   ],
+   "sill": 0,
+   "width": 758,
+   "height": 1870,
+   "fitting": {
+    "type": "folding"
+   }
+  },
+  "save": "op8"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op8.host",
+   "openings": [
+    1
+   ],
+   "mark": "AD2"
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    3880,
+    5005,
+    1565
+   ],
+   "sill": 0,
+   "width": 770,
+   "height": 2000,
+   "fitting": {
+    "type": "swing_single",
+    "hinge": "left",
+    "swing": "in"
+   }
+  },
+  "save": "op9"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op9.host",
+   "openings": [
+    1
+   ],
+   "mark": "WD1"
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    2275,
+    3185,
+    1565
+   ],
+   "sill": 0,
+   "width": 770,
+   "height": 2000,
+   "fitting": {
+    "type": "swing_single",
+    "hinge": "left",
+    "swing": "in"
+   }
+  },
+  "save": "op10"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op10.host",
+   "openings": [
+    1
+   ],
+   "mark": "WD2"
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    3210,
+    3640,
+    1565
+   ],
+   "sill": 0,
+   "width": 770,
+   "height": 2000,
+   "fitting": {
+    "type": "swing_single",
+    "hinge": "left",
+    "swing": "in"
+   }
+  },
+  "save": "op11"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op11.host",
+   "openings": [
+    1
+   ],
+   "mark": "WD2"
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    2730,
+    4530,
+    1565
+   ],
+   "sill": 0,
+   "width": 1643,
+   "height": 2000,
+   "fitting": {
+    "type": "sliding_single"
+   }
+  },
+  "save": "op12"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op12.host",
+   "openings": [
+    1
+   ],
+   "mark": "WD3"
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    910,
+    3185,
+    1565
+   ],
+   "sill": 0,
+   "width": 1643,
+   "height": 2046,
+   "fitting": {
+    "type": "sliding_double"
+   }
+  },
+  "save": "op13"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op13.host",
+   "openings": [
+    2
+   ],
+   "mark": "WD4"
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    4790,
+    3640,
+    1565
+   ],
+   "sill": 0,
+   "width": 1643,
+   "height": 2046,
+   "fitting": {
+    "type": "sliding_double"
+   }
+  },
+  "save": "op14"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op14.host",
+   "openings": [
+    2
+   ],
+   "mark": "WD4"
+  }
+ },
+ {
+  "tool": "place_openings",
+  "args": {
+   "at": [
+    3880,
+    6370,
+    1565
+   ],
+   "sill": 0,
+   "width": 1643,
+   "height": 2000,
+   "fitting": {
+    "type": "sliding_single"
+   }
+  },
+  "save": "op15"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$op15.host",
+   "openings": [
+    2
+   ],
+   "mark": "WD5"
+  }
+ },
+ {
+  "tool": "create_room",
+  "args": {
+   "at": [
+    1365,
+    1590
+   ],
+   "base": 565,
+   "name": "洋室5.5帖"
+  },
+  "save": "rY55"
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "$rY55.id",
+   "use": "寝室",
+   "floor": "表面強化化粧合板フロアーパネル 12",
+   "wall": "ビニルクロス",
+   "ceiling": "ビニルクロス",
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "wall_base": "せっこうボード 12.5mm",
+   "skirting": "MDF 基材化粧巾木 H60〜65",
+   "ceiling_base": "せっこうボード 9.5mm",
+   "fittings": "既製品建具"
+  }
+ },
+ {
+  "tool": "set_room_daylight",
+  "args": {
+   "id": "$rY55.id",
+   "kind": "dwelling",
+   "ventilation": "window"
+  }
+ },
+ {
+  "tool": "create_room",
+  "args": {
+   "at": [
+    4215,
+    1820
+   ],
+   "base": 565,
+   "name": "洋室6.5帖"
+  },
+  "save": "rY65"
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "$rY65.id",
+   "use": "寝室",
+   "floor": "表面強化化粧合板フロアーパネル 12",
+   "wall": "ビニルクロス",
+   "ceiling": "ビニルクロス",
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "wall_base": "せっこうボード 12.5mm",
+   "skirting": "MDF 基材化粧巾木 H60〜65",
+   "ceiling_base": "せっこうボード 9.5mm",
+   "fittings": "既製品建具"
+  }
+ },
+ {
+  "tool": "set_room_daylight",
+  "args": {
+   "id": "$rY65.id",
+   "kind": "dwelling",
+   "ventilation": "window"
+  }
+ },
+ {
+  "tool": "create_room",
+  "args": {
+   "at": [
+    900,
+    5500
+   ],
+   "base": 565,
+   "name": "DK"
+  },
+  "save": "rDK"
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "$rDK.id",
+   "use": "台所・食事室",
+   "floor": "クッションフロア",
+   "wall": "ビニルクロス",
+   "ceiling": "ビニルクロス",
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "wall_base": "せっこうボード 12.5mm",
+   "skirting": "MDF 基材化粧巾木 H60〜65",
+   "ceiling_base": "せっこうボード 9.5mm",
+   "fittings": "既製品建具"
+  }
+ },
+ {
+  "tool": "set_room_daylight",
+  "args": {
+   "id": "$rDK.id",
+   "kind": "dwelling",
+   "ventilation": "window"
+  }
+ },
+ {
+  "tool": "create_room",
+  "args": {
+   "at": [
+    3300,
+    5000
+   ],
+   "base": 565,
+   "name": "廊下・玄関"
+  },
+  "save": "rHALL"
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "$rHALL.id",
+   "use": "玄関・廊下",
+   "floor": "化粧銘木柄合板フロアーパネル 12",
+   "wall": "ビニルクロス",
+   "ceiling": "ビニルクロス",
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "wall_base": "せっこうボード 12.5mm",
+   "skirting": "MDF 基材化粧巾木 H60〜65",
+   "ceiling_base": "せっこうボード 9.5mm",
+   "fittings": "既製品建具"
+  }
+ },
+ {
+  "tool": "set_room_daylight",
+  "args": {
+   "id": "$rHALL.id",
+   "kind": "none",
+   "ventilation": ""
+  }
+ },
+ {
+  "tool": "create_room",
+  "args": {
+   "at": [
+    4790,
+    5005
+   ],
+   "base": 565,
+   "name": "トイレ"
+  },
+  "save": "rWC"
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "$rWC.id",
+   "use": "便所",
+   "floor": "クッションフロア",
+   "wall": "ビニルクロス",
+   "ceiling": "ビニルクロス",
+   "ceiling_height": 2250,
+   "floor_base": "構造用合板 24mm",
+   "wall_base": "せっこうボード 12.5mm",
+   "skirting": "MDF 基材化粧巾木 H60〜65",
+   "ceiling_base": "せっこうボード 9.5mm",
+   "fittings": "既製品建具"
+  }
+ },
+ {
+  "tool": "set_room_daylight",
+  "args": {
+   "id": "$rWC.id",
+   "kind": "none",
+   "ventilation": "equipment"
+  }
+ },
+ {
+  "tool": "create_room",
+  "args": {
+   "at": [
+    4790,
+    6370
+   ],
+   "base": 565,
+   "name": "洗面・脱衣室"
+  },
+  "save": "rSEN"
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "$rSEN.id",
+   "use": "洗面所",
+   "floor": "クッションフロア",
+   "wall": "ビニルクロス",
+   "ceiling": "ビニルクロス",
+   "ceiling_height": 2250,
+   "floor_base": "構造用合板 24mm",
+   "wall_base": "せっこうボード 12.5mm",
+   "skirting": "MDF 基材化粧巾木 H60〜65",
+   "ceiling_base": "せっこうボード 9.5mm",
+   "fittings": "既製品建具"
+  }
+ },
+ {
+  "tool": "set_room_daylight",
+  "args": {
+   "id": "$rSEN.id",
+   "kind": "none",
+   "ventilation": "equipment"
+  }
+ },
+ {
+  "tool": "create_room",
+  "args": {
+   "at": [
+    4790,
+    7962
+   ],
+   "base": 565,
+   "name": "浴室"
+  },
+  "save": "rBATH"
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "$rBATH.id",
+   "use": "浴室",
+   "floor": "ユニットバス",
+   "wall": "ユニットバス",
+   "ceiling": "ユニットバス",
+   "fittings": "既製品建具"
+  }
+ },
+ {
+  "tool": "set_room_daylight",
+  "args": {
+   "id": "$rBATH.id",
+   "kind": "none",
+   "ventilation": "equipment"
+  }
+ },
+ {
+  "tool": "create_room",
+  "args": {
+   "at": [
+    910,
+    3640
+   ],
+   "base": 565,
+   "name": "収納"
+  },
+  "save": "rST1"
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "$rST1.id",
+   "use": "収納",
+   "floor": "フロアーパネル 12",
+   "wall": "化粧インシュレーションボード 6",
+   "ceiling": "化粧インシュレーションボード 6",
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "fittings": "既製品建具"
+  }
+ },
+ {
+  "tool": "set_room_daylight",
+  "args": {
+   "id": "$rST1.id",
+   "kind": "none",
+   "ventilation": ""
+  }
+ },
+ {
+  "tool": "create_room",
+  "args": {
+   "at": [
+    4790,
+    4095
+   ],
+   "base": 565,
+   "name": "収納"
+  },
+  "save": "rST2"
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "$rST2.id",
+   "use": "収納",
+   "floor": "フロアーパネル 12",
+   "wall": "化粧インシュレーションボード 6",
+   "ceiling": "化粧インシュレーションボード 6",
+   "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "fittings": "既製品建具"
+  }
+ },
+ {
+  "tool": "set_room_daylight",
+  "args": {
+   "id": "$rST2.id",
+   "kind": "none",
+   "ventilation": ""
+  }
+ },
+ {
+  "tool": "create_roof",
+  "args": {
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     5700,
+     0
+    ],
+    [
+     5700,
+     8645
+    ],
+    [
+     0,
+     8645
+    ]
+   ],
+   "kind": "shed",
+   "height": 3460,
+   "pitch": 2,
+   "fall": [
+    -1,
+    0
+   ],
+   "eave": 450,
+   "gable_eave": 400
+  },
+  "save": "roof"
+ },
+ {
+  "tool": "roof_info",
+  "args": {
+   "id": "$roof.id"
+  }
+ },
+ {
+  "tool": "fit_walls_to_roof",
+  "args": {
+   "roof": "$roof.id"
+  }
+ },
+ {
+  "tool": "set_roof_type",
+  "args": {
+   "ids": [
+    "$roof.id"
+   ],
+   "type": "metal_horizontal"
+  }
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "$frame.frame",
+   "inputs": {
+    "grid": "$grid.grid",
+    "storeys": 1,
+    "roof": "shed",
+    "ridge_axis": "y",
+    "first_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       7,
+       11
+      ],
+      [
+       5,
+       11
+      ],
+      [
+       5,
+       10
+      ],
+      [
+       0,
+       10
+      ]
+     ]
+    },
+    "foundation_top": 400,
+    "finish_thickness": 16,
+    "eave_height": 2895,
+    "roof_pitch": 2,
+    "eave_projection": 450,
+    "gable_projection": 400,
+    "first_floor_system": "joistless",
+    "sections": {
+     "sill": "TIMBER-105x105",
+     "floor_girder": "TIMBER-105x105",
+     "floor_sheathing": "PLYWOOD-24",
+     "column": "TIMBER-105x105",
+     "stud": "TIMBER-30x105",
+     "eave_beam": "TIMBER-105x240",
+     "roof_beam": "TIMBER-105x240",
+     "roof_post": "TIMBER-105x105",
+     "purlin": "TIMBER-105x105",
+     "rafter": "TIMBER-45x60"
+    },
+    "secondary_axes": {
+     "x": [
+      "1a",
+      "2b",
+      "5a"
+     ],
+     "y": [
+      "Aa",
+      "Ab",
+      "Ac"
+     ]
+    },
+    "interior_sills": [
+     {
+      "from": [
+       4,
+       0
+      ],
+      "to": [
+       4,
+       9
+      ]
+     },
+     {
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "from": [
+       0,
+       6
+      ],
+      "to": [
+       2,
+       6
+      ]
+     },
+     {
+      "from": [
+       2,
+       4
+      ],
+      "to": [
+       2,
+       6
+      ]
+     },
+     {
+      "from": [
+       4,
+       5
+      ],
+      "to": [
+       7,
+       5
+      ]
+     },
+     {
+      "from": [
+       5,
+       5
+      ],
+      "to": [
+       5,
+       10
+      ]
+     },
+     {
+      "from": [
+       5,
+       7
+      ],
+      "to": [
+       7,
+       7
+      ]
+     },
+     {
+      "from": [
+       5,
+       8
+      ],
+      "to": [
+       7,
+       8
+      ]
+     },
+     {
+      "from": [
+       5,
+       10
+      ],
+      "to": [
+       7,
+       10
+      ]
+     },
+     {
+      "from": [
+       3,
+       9
+      ],
+      "to": [
+       4,
+       9
+      ]
+     },
+     {
+      "from": [
+       3,
+       9
+      ],
+      "to": [
+       3,
+       10
+      ]
+     }
+    ],
+    "braces": [
+     {
+      "storey": 1,
+      "from": [
+       0,
+       0
+      ],
+      "to": [
+       1,
+       0
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       6,
+       0
+      ],
+      "to": [
+       7,
+       0
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       6
+      ],
+      "to": [
+       1,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       1,
+       6
+      ],
+      "to": [
+       2,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       5,
+       8
+      ],
+      "to": [
+       6,
+       8
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       6,
+       8
+      ],
+      "to": [
+       7,
+       8
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       10
+      ],
+      "to": [
+       1,
+       10
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       1,
+       10
+      ],
+      "to": [
+       2,
+       10
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       5,
+       11
+      ],
+      "to": [
+       6,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       6,
+       11
+      ],
+      "to": [
+       7,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       0
+      ],
+      "to": [
+       0,
+       1
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       0,
+       10
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       0
+      ],
+      "to": [
+       4,
+       1
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       2
+      ],
+      "to": [
+       4,
+       3
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       7,
+       0
+      ],
+      "to": [
+       7,
+       1
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       7,
+       3
+      ],
+      "to": [
+       7,
+       5
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       7,
+       5
+      ],
+      "to": [
+       7,
+       7
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       7,
+       9
+      ],
+      "to": [
+       7,
+       10
+      ]
+     }
+    ],
+    "columns": [
+     {
+      "at": [
+       0,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       11
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       11
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       11
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       1
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       1
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       2
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       3
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       1
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       3
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       10
+      ],
+      "storey": 1
+     }
+    ],
+    "opening_hosts": [
+     "$wA.ids.0",
+     "$wA.ids.1",
+     "$wA.ids.2",
+     "$wA.ids.3",
+     "$wB.ids.0",
+     "$wB.ids.1",
+     "$wB.ids.2",
+     "$wX3.ids.0",
+     "$wX5.ids.0",
+     "$wYB.ids.0",
+     "$wYC.ids.0",
+     "$wYH.ids.0"
+    ],
+    "omit_columns_in_openings": true
+   },
+   "preview": true
+  },
+  "save": "pv2"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "$frame.frame",
+   "inputs": {
+    "grid": "$grid.grid",
+    "storeys": 1,
+    "roof": "shed",
+    "ridge_axis": "y",
+    "first_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       7,
+       11
+      ],
+      [
+       5,
+       11
+      ],
+      [
+       5,
+       10
+      ],
+      [
+       0,
+       10
+      ]
+     ]
+    },
+    "foundation_top": 400,
+    "finish_thickness": 16,
+    "eave_height": 2895,
+    "roof_pitch": 2,
+    "eave_projection": 450,
+    "gable_projection": 400,
+    "first_floor_system": "joistless",
+    "sections": {
+     "sill": "TIMBER-105x105",
+     "floor_girder": "TIMBER-105x105",
+     "floor_sheathing": "PLYWOOD-24",
+     "column": "TIMBER-105x105",
+     "stud": "TIMBER-30x105",
+     "eave_beam": "TIMBER-105x240",
+     "roof_beam": "TIMBER-105x240",
+     "roof_post": "TIMBER-105x105",
+     "purlin": "TIMBER-105x105",
+     "rafter": "TIMBER-45x60"
+    },
+    "secondary_axes": {
+     "x": [
+      "1a",
+      "2b",
+      "5a"
+     ],
+     "y": [
+      "Aa",
+      "Ab",
+      "Ac"
+     ]
+    },
+    "interior_sills": [
+     {
+      "from": [
+       4,
+       0
+      ],
+      "to": [
+       4,
+       9
+      ]
+     },
+     {
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "from": [
+       0,
+       6
+      ],
+      "to": [
+       2,
+       6
+      ]
+     },
+     {
+      "from": [
+       2,
+       4
+      ],
+      "to": [
+       2,
+       6
+      ]
+     },
+     {
+      "from": [
+       4,
+       5
+      ],
+      "to": [
+       7,
+       5
+      ]
+     },
+     {
+      "from": [
+       5,
+       5
+      ],
+      "to": [
+       5,
+       10
+      ]
+     },
+     {
+      "from": [
+       5,
+       7
+      ],
+      "to": [
+       7,
+       7
+      ]
+     },
+     {
+      "from": [
+       5,
+       8
+      ],
+      "to": [
+       7,
+       8
+      ]
+     },
+     {
+      "from": [
+       5,
+       10
+      ],
+      "to": [
+       7,
+       10
+      ]
+     },
+     {
+      "from": [
+       3,
+       9
+      ],
+      "to": [
+       4,
+       9
+      ]
+     },
+     {
+      "from": [
+       3,
+       9
+      ],
+      "to": [
+       3,
+       10
+      ]
+     }
+    ],
+    "braces": [
+     {
+      "storey": 1,
+      "from": [
+       0,
+       0
+      ],
+      "to": [
+       1,
+       0
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       6,
+       0
+      ],
+      "to": [
+       7,
+       0
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       6
+      ],
+      "to": [
+       1,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       1,
+       6
+      ],
+      "to": [
+       2,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       5,
+       8
+      ],
+      "to": [
+       6,
+       8
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       6,
+       8
+      ],
+      "to": [
+       7,
+       8
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       10
+      ],
+      "to": [
+       1,
+       10
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       1,
+       10
+      ],
+      "to": [
+       2,
+       10
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       5,
+       11
+      ],
+      "to": [
+       6,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       6,
+       11
+      ],
+      "to": [
+       7,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       0
+      ],
+      "to": [
+       0,
+       1
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       0,
+       10
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       0
+      ],
+      "to": [
+       4,
+       1
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       2
+      ],
+      "to": [
+       4,
+       3
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       7,
+       0
+      ],
+      "to": [
+       7,
+       1
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       7,
+       3
+      ],
+      "to": [
+       7,
+       5
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       7,
+       5
+      ],
+      "to": [
+       7,
+       7
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       7,
+       9
+      ],
+      "to": [
+       7,
+       10
+      ]
+     }
+    ],
+    "columns": [
+     {
+      "at": [
+       0,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       11
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       11
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       11
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       1
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       1
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       2
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       3
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       1
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       3
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       10
+      ],
+      "storey": 1
+     }
+    ],
+    "opening_hosts": [
+     "$wA.ids.0",
+     "$wA.ids.1",
+     "$wA.ids.2",
+     "$wA.ids.3",
+     "$wB.ids.0",
+     "$wB.ids.1",
+     "$wB.ids.2",
+     "$wX3.ids.0",
+     "$wX5.ids.0",
+     "$wYB.ids.0",
+     "$wYC.ids.0",
+     "$wYH.ids.0"
+    ],
+    "omit_columns_in_openings": true
+   },
+   "preview": false,
+   "expected_revision": "$pv2.apply.expected_revision"
+  },
+  "save": "frame2"
+ },
+ {
+  "tool": "create_polygon",
+  "args": {
+   "points": [
+    [
+     -3440,
+     -850,
+     0
+    ],
+    [
+     6350,
+     -850,
+     0
+    ],
+    [
+     6350,
+     9873,
+     0
+    ],
+    [
+     -3440,
+     9873,
+     0
+    ]
+   ],
+   "name": "敷地"
+  },
+  "save": "site"
+ },
+ {
+  "tool": "set_site_boundary",
+  "args": {
+   "outline": "$site.id",
+   "source": "庄原 A タイプ A-13 敷地丈量図（⑦ 104.97 m²、形は例題の作り）"
+  }
+ },
+ {
+  "tool": "set_site_north",
+  "args": {
+   "angle": 5,
+   "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-12・A-13 の方位記号と区画の傾き（目視。数値は原図に無い）",
+   "checked_on": "2026-12-09"
+  }
+ },
+ {
+  "tool": "set_site_road",
+  "args": {
+   "start": [
+    -3440,
+    -850,
+    0
+   ],
+   "end": [
+    6350,
+    -850,
+    0
+   ],
+   "kind": "道路（法42条の種別は原図に無い）",
+   "width_m": 5.0,
+   "frontage_m": 9.79,
+   "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-12 配置図・敷地断面図（前面道路 5,000）"
+  }
+ },
+ {
+  "tool": "set_site_road",
+  "args": {
+   "start": [
+    -3440,
+    9873,
+    0
+   ],
+   "end": [
+    6350,
+    9873,
+    0
+   ],
+   "kind": "道路（法42条の種別は原図に無い）",
+   "width_m": 5.0,
+   "frontage_m": 9.79,
+   "another": true,
+   "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-12 配置図・敷地断面図（前面道路 5,000）"
+  }
+ },
+ {
+  "tool": "set_site_height_conditions",
+  "args": {
+   "zone": "residential_1",
+   "district": "",
+   "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-10 設計概要（第一種住居地域。市の都市計画図は読めなかった）"
+  }
+ },
+ {
+  "tool": "set_site_zone",
+  "args": {
+   "zone": "residential",
+   "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-10 設計概要（第一種住居地域）"
+  }
+ },
+ {
+  "tool": "set_site_ordinance",
+  "args": {
+   "flag_lot": {
+    "is": "no"
+   },
+   "cliff": {
+    "is": "no"
+   },
+   "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-12 配置図・敷地断面図（両面道路、敷地は平ら）"
+  }
+ },
+ {
+  "tool": "create_polygon",
+  "args": {
+   "points": [
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     5700,
+     0,
+     0
+    ],
+    [
+     5700,
+     8645,
+     0
+    ],
+    [
+     3880,
+     8645,
+     0
+    ],
+    [
+     3880,
+     7280,
+     0
+    ],
+    [
+     0,
+     7280,
+     0
+    ]
+   ],
+   "name": "接地外周"
+  },
+  "save": "contact"
+ },
+ {
+  "tool": "set_site_ground",
+  "args": {
+   "outline": "$contact.id",
+   "datum": "GL（原図の ±0）",
+   "source": "庄原 A タイプ A-12 敷地断面・A-17（敷地は平ら、GL ±0）",
+   "samples": [
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     5700,
+     0,
+     0
+    ],
+    [
+     5700,
+     8645,
+     0
+    ],
+    [
+     3880,
+     8645,
+     0
+    ],
+    [
+     3880,
+     7280,
+     0
+    ],
+    [
+     0,
+     7280,
+     0
+    ]
+   ],
+   "datum_z": 0
+  }
+ },
+ {
+  "tool": "select",
+  "args": {
+   "ids": []
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_trigger",
+  "args": {
+   "action": "siteGroundAction"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_set",
+  "args": {
+   "window": "建物の接地外周・高さ",
+   "widget": "siteGroundBuilding",
+   "value": "$frame2.frame"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_set",
+  "args": {
+   "window": "建物の接地外周・高さ",
+   "widget": "siteGroundConfirmPlacement",
+   "value": true
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_click",
+  "args": {
+   "window": "建物の接地外周・高さ",
+   "widget": "OK"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_district_plan",
+  "args": {
+   "status": "unchecked",
+   "source": {
+    "title": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-10 設計概要に地区計画の欄が無い（原図に無い）"
+   }
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_building_agreement",
+  "args": {
+   "status": "unchecked",
+   "source": {
+    "title": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-10 設計概要に建築協定の欄が無い（原図に無い）"
+   }
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_fire_spread_conditions",
+  "args": {
+   "boundaries": [
+    {
+     "start": [
+      6350,
+      -850,
+      0
+     ],
+     "end": [
+      6350,
+      9873,
+      0
+     ]
+    },
+    {
+     "start": [
+      -3440,
+      9873,
+      0
+     ],
+     "end": [
+      -3440,
+      -850,
+      0
+     ]
+    }
+   ],
+   "parallel_road_confirmed": true,
+   "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-12（東西は隣地、北南は前面道路 5,000。形は例題の作り）"
+  }
+ },
+ {
+  "tool": "set_height_study",
+  "args": {
+   "ground_z": 0,
+   "road": {
+    "edge_z": 6250.0,
+    "slope": 1.25,
+    "width_m": 5,
+    "distance_m": 20,
+    "setback_m": 0.45
+   },
+   "roads": [
+    {
+     "road": 2,
+     "road_z": 0,
+     "setback_m": 0.825
+    }
+   ],
+   "boundaries": [
+    [
+     [
+      6350,
+      -850,
+      0
+     ],
+     [
+      6350,
+      9873,
+      0
+     ]
+    ],
+    [
+     [
+      -3440,
+      9873,
+      0
+     ],
+     [
+      -3440,
+      -850,
+      0
+     ]
+    ]
+   ]
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_project_outline",
+  "args": {
+   "items": {
+    "project_name": "例題I 刈屋口公営住宅改築工事（2工区）A タイプ ⑦区画（庄原市 発注図の建物）",
+    "client": "庄原市",
+    "designer": "架空設計事務所（原図は一級建築士事務所）",
+    "supervisor": "未定",
+    "contractor": "未定",
+    "structural_review": "not_required",
+    "energy_plan": "not_required",
+    "address": "広島県庄原市三日市町496番地1",
+    "fire_zone": "article22",
+    "other_zones": "法第22条区域",
+    "main_use": "一戸建ての住宅",
+    "use_code": "08010",
+    "work_kind": "rebuild",
+    "structure": "木造",
+    "form_building_above": "1",
+    "form_building_below": "0",
+    "form_building_other": "0",
+    "building_class": "3",
+    "architect_designed": "yes",
+    "source": "庄原 A タイプ A-10 設計概要・表紙",
+    "designated_coverage": "60",
+    "designated_far": "200",
+    "wall_setback": "none",
+    "scenic_district": "特に無し",
+    "supply_hot_water": "ガス給湯器（LPG）より",
+    "supply_gas": "LPG（ボンベ 屋外置場）",
+    "ext_foundation": "鉄筋コンクリート造べた基礎 打放し補修（出隅 45° 面取り）",
+    "ext_soffit": "ダイライト軒天30 厚12（軒裏準耐火構造 QF030RS-0281・0336）",
+    "ext_fascia": "化粧窯業系不燃破風板 巾210 塗装品",
+    "ext_gutter": "角樋 Σ90 同等、竪樋 丸 60φ",
+    "ext_porch": "150角磁器質タイル張り"
+   }
+  }
+ },
+ {
+  "tool": "set_equipment",
+  "args": {
+   "items": [
+    {
+     "kind": "ventilation",
+     "name": "排気壁換気扇（トイレ）＋24H 自然給気ユニット（各洋室）",
+     "model": "V-12PD8／FY-GKF3A",
+     "value": "40 m³/h",
+     "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-19 平面詳細図"
+    },
+    {
+     "kind": "hot_water",
+     "name": "ガス給湯器（LPG）",
+     "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-19（効率の値は原図に無い）"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_structural_materials",
+  "args": {
+   "items": [
+    {
+     "role": "default",
+     "material": "すぎ",
+     "grade": "無等級",
+     "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 S-5・S-7（等級は構造特記の印で読めない：無等級にした＝作）"
+    },
+    {
+     "role": "sill",
+     "material": "ひのき",
+     "grade": "無等級",
+     "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 S-5 凡例「土台 105角 桧」（A-17 は杉と書く）"
+    },
+    {
+     "role": "floor_sheathing",
+     "material": "構造用合板",
+     "grade": "t24",
+     "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 S-5（構造用合板 厚24 の剛床）"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_interior_materials",
+  "args": {
+   "items": [
+    {
+     "name": "表面強化化粧合板フロアーパネル 12",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-10・A-19 特記（全室 F☆☆☆☆）"
+    },
+    {
+     "name": "化粧銘木柄合板フロアーパネル 12",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-10・A-19 特記（全室 F☆☆☆☆）"
+    },
+    {
+     "name": "フロアーパネル 12",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-10・A-19 特記（全室 F☆☆☆☆）"
+    },
+    {
+     "name": "クッションフロア",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-10・A-19 特記（全室 F☆☆☆☆）"
+    },
+    {
+     "name": "ビニルクロス",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-10・A-19 特記（全室 F☆☆☆☆）",
+     "fire": "quasi_noncombustible"
+    },
+    {
+     "name": "化粧インシュレーションボード 6",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-10・A-19 特記（全室 F☆☆☆☆）"
+    },
+    {
+     "name": "既製品建具",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-10・A-19 特記（全室 F☆☆☆☆）"
+    },
+    {
+     "name": "ユニットバス",
+     "class": "exempt",
+     "mark": "対象外",
+     "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-10"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_foundation_ground",
+  "args": {
+   "allowable_kn_m2": 30,
+   "basis": "S-4 基礎伏図の注記「地耐力30KN/㎡以上とする」（調査の方法・結果は原図に無い）",
+   "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 S-4"
+  }
+ },
+ {
+  "tool": "set_structural_specs",
+  "args": {
+   "roofing": "着色ガルバリウム鋼板 t0.4 182 横葺（吊り子無し）",
+   "frame_method": "在来軸組構法（令46条）",
+   "joints": "告示1460号 表による金物（S-8：かすがい・CP-L・VP・SB-F）",
+   "wall_base": "透湿防水シート・通気層 15",
+   "underfloor_vent": "packing",
+   "rafter_tie": "垂木 Z マーク捻金物止め",
+   "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-10・A-17・S-4・S-8"
+  }
+ },
+ {
+  "tool": "set_fire_envelope",
+  "args": {
+   "wall": "w_ho_siding",
+   "roof": "r_noncomb",
+   "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-10・A-17"
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "smoke_detector",
+   "position": [
+    2030,
+    1560,
+    2915
+   ],
+   "mount": "ceiling"
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "smoke_detector",
+   "position": [
+    3430,
+    1560,
+    2915
+   ],
+   "mount": "ceiling"
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "heat_detector",
+   "position": [
+    1300,
+    5500,
+    2915
+   ],
+   "mount": "ceiling"
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "cooking_appliance",
+   "position": [
+    400,
+    6950,
+    1415
+   ],
+   "note": "ガスこんろ LPG（庄原 A-19：Q＝8.6）"
+  },
+  "save": "stove"
+ },
+ {
+  "tool": "change_device",
+  "args": {
+   "id": "$stove.id",
+   "fuel": "lpg",
+   "heat": 8.6
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "range_hood",
+   "position": [
+    400,
+    6950,
+    2665
+   ],
+   "airflow": [
+    0,
+    -1
+   ],
+   "note": "FL+2100"
+  },
+  "save": "hood"
+ },
+ {
+  "tool": "change_device",
+  "args": {
+   "id": "$hood.id",
+   "hood": "i",
+   "flow_m3h": 480.0,
+   "flow_source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-19（使用換気扇 NBH-6387K サンウェーブ 480 m³/h）"
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "supply_vent",
+   "position": [
+    5550,
+    760,
+    2265
+   ],
+   "airflow": [
+    -1,
+    0
+   ],
+   "note": "24H 自然給気ユニット FY-GKF3A"
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "supply_vent",
+   "position": [
+    150,
+    760,
+    2265
+   ],
+   "airflow": [
+    1,
+    0
+   ],
+   "note": "24H 自然給気ユニット FY-GKF3A"
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "supply_vent",
+   "position": [
+    150,
+    4500,
+    1565
+   ],
+   "airflow": [
+    1,
+    0
+   ],
+   "note": "給気孔 ガラリ＋レジスター 150φ（実開口 120 cm²）"
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "exhaust_fan",
+   "position": [
+    5550,
+    5005,
+    2665
+   ],
+   "airflow": [
+    1,
+    0
+   ],
+   "note": "24h 100φ 40 m³/h V-12PD8"
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "undercut",
+   "position": [
+    2275,
+    3185,
+    665
+   ],
+   "airflow": [
+    0,
+    1
+   ]
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "undercut",
+   "position": [
+    3210,
+    3640,
+    665
+   ],
+   "airflow": [
+    0,
+    1
+   ]
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "undercut",
+   "position": [
+    3880,
+    5005,
+    665
+   ],
+   "airflow": [
+    1,
+    0
+   ]
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "floor_hatch",
+   "position": [
+    1300,
+    5800,
+    565
+   ]
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "water_heater",
+   "position": [
+    6200,
+    6400,
+    0
+   ]
+  }
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "lidea-1216",
+   "position": [
+    5300,
+    7962,
+    565
+   ]
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "sierra-wall-2100",
+   "position": [
+    1050,
+    7000,
+    565
+   ]
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "piara-600",
+   "position": [
+    5450,
+    5930,
+    565
+   ]
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "pf-6464",
+   "position": [
+    5300,
+    6820,
+    565
+   ]
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "product": "satis-s",
+   "position": [
+    5400,
+    5005,
+    565
+   ]
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_room_ventilation",
+  "args": {
+   "id": "$rBATH.id",
+   "fan_unit": "ユニットバス付属（AD2 上枠換気ダンパー 120 cm²）"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_room_ventilation",
+  "args": {
+   "id": "$rY55.id",
+   "fan_unit": "第3種換気（トイレの排気機 40 m³/h）",
+   "fan_m3h": 40,
+   "method": "type3",
+   "air_pressure": "f3star",
+   "capacity": "obvious",
+   "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-19）"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_room_ventilation",
+  "args": {
+   "id": "$rY65.id",
+   "fan_unit": "第3種換気（トイレの排気機 40 m³/h）",
+   "fan_m3h": 40,
+   "method": "type3",
+   "air_pressure": "f3star",
+   "capacity": "obvious",
+   "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-19）"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_room_ventilation",
+  "args": {
+   "id": "$rDK.id",
+   "fan_unit": "第3種換気（トイレの排気機 40 m³/h）",
+   "fan_m3h": 40,
+   "method": "type3",
+   "air_pressure": "f3star",
+   "capacity": "obvious",
+   "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-19）"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_opening_daylight",
+  "args": {
+   "host": "$wA.ids.1",
+   "openings": [
+    1,
+    2
+   ],
+   "ventilation_m2": 1.65
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_opening_daylight",
+  "args": {
+   "host": "$wA.ids.2",
+   "openings": [
+    1,
+    2
+   ],
+   "ventilation_m2": 0.9
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_opening_daylight",
+  "args": {
+   "host": "$wA.ids.0",
+   "openings": [
+    1
+   ],
+   "ventilation_m2": 0.9
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_opening_daylight",
+  "args": {
+   "host": "$wA.ids.1",
+   "openings": [
+    1,
+    2
+   ],
+   "factor": 3.0,
+   "basis": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-25：① 5.421/2.794×6−1.4＝10.24→3、③ 5.421/2.382×6−1.4＝12.25→3（上限 3）"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_opening_daylight",
+  "args": {
+   "host": "$wA.ids.0",
+   "openings": [
+    1
+   ],
+   "factor": 3.0,
+   "basis": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-25：④ 3.243/1.463×6−1.4＝11.90→3"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_opening_daylight",
+  "args": {
+   "host": "$wA.ids.2",
+   "openings": [
+    2
+   ],
+   "factor": 3.0,
+   "basis": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-25：⑤ 3.233/1.463×6−1.4＝11.85→3"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_wall_calculation",
+  "args": {
+   "inputs": {
+    "height_m": 4.804,
+    "co_designated": false,
+    "input_basis": "原図に壁量計算は無い（比べる相手が無い）。床面積は形から 43.98（原図の 43.68 は 5.70×7.28 の掛け算の誤り）",
+    "floors": [
+     {
+      "id": "1",
+      "name": "1階",
+      "area_m2": 43.98,
+      "walls_complete": true,
+      "plan": {
+       "x": [
+        0,
+        5700
+       ],
+       "y": [
+        0,
+        8645
+       ]
+      },
+      "side_areas_m2": "$frame.first_floor.side_areas_m2"
+     }
+    ],
+    "walls": [
+     {
+      "id": "w1",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       0
+      ],
+      "end": [
+       910,
+       0
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w2",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       4790,
+       0
+      ],
+      "end": [
+       5700,
+       0
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w3",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       4095
+      ],
+      "end": [
+       910,
+       4095
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w4",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       910,
+       4095
+      ],
+      "end": [
+       1820,
+       4095
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w5",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       3880,
+       5460
+      ],
+      "end": [
+       4790,
+       5460
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w6",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       4790,
+       5460
+      ],
+      "end": [
+       5700,
+       5460
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w7",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       7280
+      ],
+      "end": [
+       910,
+       7280
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w8",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       910,
+       7280
+      ],
+      "end": [
+       1820,
+       7280
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w9",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       3880,
+       8645
+      ],
+      "end": [
+       4790,
+       8645
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w10",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       4790,
+       8645
+      ],
+      "end": [
+       5700,
+       8645
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w11",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       0
+      ],
+      "end": [
+       0,
+       910
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w12",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       6370
+      ],
+      "end": [
+       0,
+       7280
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w13",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       2730,
+       0
+      ],
+      "end": [
+       2730,
+       910
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w14",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       2730,
+       1820
+      ],
+      "end": [
+       2730,
+       2730
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w15",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       5700,
+       0
+      ],
+      "end": [
+       5700,
+       910
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w16",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       5700,
+       2730
+      ],
+      "end": [
+       5700,
+       3640
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w17",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       5700,
+       3640
+      ],
+      "end": [
+       5700,
+       4550
+      ],
+      "height_mm": 2690,
+      "verified": true
+     },
+     {
+      "id": "w18",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       5700,
+       6370
+      ],
+      "end": [
+       5700,
+       7280
+      ],
+      "height_mm": 2690,
+      "verified": true
+     }
+    ]
+   }
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "make_earth_floor",
+  "args": {
+   "room": "$rHALL.id",
+   "outline": [
+    [
+     2490,
+     6370
+    ],
+    [
+     3880,
+     6370
+    ],
+    [
+     3880,
+     7280
+    ],
+    [
+     2490,
+     7280
+    ]
+   ],
+   "floor_offset": -240,
+   "thickness": 150
+  },
+  "save": "doma",
+  "stop_on_error": false
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "inputs": {
+    "type": "mat",
+    "frame": "$frame2.frame",
+    "stem_width": 150,
+    "stem_height": 350,
+    "slab_thickness": 150,
+    "edge_width": 150,
+    "edge_depth": 100,
+    "packing_mm": 20,
+    "passages": [
+     {
+      "at": [
+       2730,
+       1370
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       2730,
+       4530
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       3460,
+       3640
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       4420,
+       3640
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       4420,
+       5460
+      ],
+      "width": 600
+     }
+    ],
+    "earth_floors": [
+     {
+      "outline": [
+       [
+        2490,
+        6370
+       ],
+       [
+        3880,
+        6370
+       ],
+       [
+        3880,
+        7280
+       ],
+       [
+        2490,
+        7280
+       ]
+      ],
+      "top_z": 325,
+      "thickness": 150,
+      "room": "$rHALL.id"
+     }
+    ],
+    "piles": {
+     "spec": {
+      "kind": "steel_pipe",
+      "method": "アルファフォースパイラル工法",
+      "install": "rotary",
+      "approval": "certified",
+      "pipe_d": 114.3,
+      "pipe_t": 4.5,
+      "wing_d": 300,
+      "wing_t": 9,
+      "length": 4000,
+      "unit_length": 4000,
+      "count_spec": 27,
+      "source": "庄原 A タイプ S-4 杭位置図（定尺 4m×27本、黒丸 25）"
+     },
+     "at": [
+      [
+       0,
+       0
+      ],
+      [
+       2730,
+       0
+      ],
+      [
+       5700,
+       0
+      ],
+      [
+       0,
+       1650
+      ],
+      [
+       2700,
+       1890
+      ],
+      [
+       5710,
+       1890
+      ],
+      [
+       0,
+       3185
+      ],
+      [
+       1820,
+       3185
+      ],
+      [
+       2730,
+       3640
+      ],
+      [
+       3880,
+       3640
+      ],
+      [
+       5700,
+       3640
+      ],
+      [
+       0,
+       4095
+      ],
+      [
+       1820,
+       4095
+      ],
+      [
+       0,
+       5530
+      ],
+      [
+       2730,
+       5460
+      ],
+      [
+       3880,
+       5460
+      ],
+      [
+       5700,
+       5460
+      ],
+      [
+       0,
+       7280
+      ],
+      [
+       1330,
+       7280
+      ],
+      [
+       2490,
+       7280
+      ],
+      [
+       3880,
+       7280
+      ],
+      [
+       5700,
+       7280
+      ],
+      [
+       3880,
+       8645
+      ],
+      [
+       5700,
+       8645
+      ]
+     ]
+    }
+   },
+   "preview": true
+  },
+  "save": "fd"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "inputs": {
+    "type": "mat",
+    "frame": "$frame2.frame",
+    "stem_width": 150,
+    "stem_height": 350,
+    "slab_thickness": 150,
+    "edge_width": 150,
+    "edge_depth": 100,
+    "packing_mm": 20,
+    "passages": [
+     {
+      "at": [
+       2730,
+       1370
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       2730,
+       4530
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       3460,
+       3640
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       4420,
+       3640
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       4420,
+       5460
+      ],
+      "width": 600
+     }
+    ],
+    "earth_floors": [
+     {
+      "outline": [
+       [
+        2490,
+        6370
+       ],
+       [
+        3880,
+        6370
+       ],
+       [
+        3880,
+        7280
+       ],
+       [
+        2490,
+        7280
+       ]
+      ],
+      "top_z": 325,
+      "thickness": 150,
+      "room": "$rHALL.id"
+     }
+    ],
+    "piles": {
+     "spec": {
+      "kind": "steel_pipe",
+      "method": "アルファフォースパイラル工法",
+      "install": "rotary",
+      "approval": "certified",
+      "pipe_d": 114.3,
+      "pipe_t": 4.5,
+      "wing_d": 300,
+      "wing_t": 9,
+      "length": 4000,
+      "unit_length": 4000,
+      "count_spec": 27,
+      "source": "庄原 A タイプ S-4 杭位置図（定尺 4m×27本、黒丸 25）"
+     },
+     "at": [
+      [
+       0,
+       0
+      ],
+      [
+       2730,
+       0
+      ],
+      [
+       5700,
+       0
+      ],
+      [
+       0,
+       1650
+      ],
+      [
+       2700,
+       1890
+      ],
+      [
+       5710,
+       1890
+      ],
+      [
+       0,
+       3185
+      ],
+      [
+       1820,
+       3185
+      ],
+      [
+       2730,
+       3640
+      ],
+      [
+       3880,
+       3640
+      ],
+      [
+       5700,
+       3640
+      ],
+      [
+       0,
+       4095
+      ],
+      [
+       1820,
+       4095
+      ],
+      [
+       0,
+       5530
+      ],
+      [
+       2730,
+       5460
+      ],
+      [
+       3880,
+       5460
+      ],
+      [
+       5700,
+       5460
+      ],
+      [
+       0,
+       7280
+      ],
+      [
+       1330,
+       7280
+      ],
+      [
+       2490,
+       7280
+      ],
+      [
+       3880,
+       7280
+      ],
+      [
+       5700,
+       7280
+      ],
+      [
+       3880,
+       8645
+      ],
+      [
+       5700,
+       8645
+      ]
+     ]
+    }
+   },
+   "preview": false,
+   "expected_revision": "$fd.revision"
+  },
+  "save": "fdA"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "$fdA.foundation",
+   "preview": true,
+   "inputs": {
+    "type": "mat",
+    "frame": "$frame2.frame",
+    "stem_width": 150,
+    "stem_height": 350,
+    "slab_thickness": 150,
+    "edge_width": 150,
+    "edge_depth": 100,
+    "packing_mm": 20,
+    "passages": [
+     {
+      "at": [
+       2730,
+       1370
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       2730,
+       4530
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       3460,
+       3640
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       4420,
+       3640
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       4420,
+       5460
+      ],
+      "width": 600
+     }
+    ],
+    "earth_floors": [
+     {
+      "outline": [
+       [
+        2490,
+        6370
+       ],
+       [
+        3880,
+        6370
+       ],
+       [
+        3880,
+        7280
+       ],
+       [
+        2490,
+        7280
+       ]
+      ],
+      "top_z": 325,
+      "thickness": 150,
+      "room": "$rHALL.id"
+     }
+    ],
+    "piles": {
+     "spec": {
+      "kind": "steel_pipe",
+      "method": "アルファフォースパイラル工法",
+      "install": "rotary",
+      "approval": "certified",
+      "pipe_d": 114.3,
+      "pipe_t": 4.5,
+      "wing_d": 300,
+      "wing_t": 9,
+      "length": 4000,
+      "unit_length": 4000,
+      "count_spec": 27,
+      "source": "庄原 A タイプ S-4 杭位置図（定尺 4m×27本、黒丸 25）"
+     },
+     "at": [
+      [
+       0,
+       0
+      ],
+      [
+       2730,
+       0
+      ],
+      [
+       5700,
+       0
+      ],
+      [
+       0,
+       1650
+      ],
+      [
+       2700,
+       1890
+      ],
+      [
+       5710,
+       1890
+      ],
+      [
+       0,
+       3185
+      ],
+      [
+       1820,
+       3185
+      ],
+      [
+       2730,
+       3640
+      ],
+      [
+       3880,
+       3640
+      ],
+      [
+       5700,
+       3640
+      ],
+      [
+       0,
+       4095
+      ],
+      [
+       1820,
+       4095
+      ],
+      [
+       0,
+       5530
+      ],
+      [
+       2730,
+       5460
+      ],
+      [
+       3880,
+       5460
+      ],
+      [
+       5700,
+       5460
+      ],
+      [
+       0,
+       7280
+      ],
+      [
+       1330,
+       7280
+      ],
+      [
+       2490,
+       7280
+      ],
+      [
+       3880,
+       7280
+      ],
+      [
+       5700,
+       7280
+      ],
+      [
+       3880,
+       8645
+      ],
+      [
+       5700,
+       8645
+      ]
+     ]
+    },
+    "rebar": {
+     "top": {
+      "bar": "D13",
+      "count": 1
+     },
+     "bottom": {
+      "bar": "D13",
+      "count": 2
+     },
+     "vertical": {
+      "bar": "D10",
+      "pitch": 300
+     },
+     "slab": {
+      "bar": "D10",
+      "pitch": 150,
+      "both_ways": true,
+      "layers": 1
+     },
+     "grade": "SD295",
+     "concrete_fc": 24,
+     "slump": 18,
+     "cover_base": 70,
+     "source": "庄原 A タイプ S-4 基礎一般詳細図・凡例、S-1 かぶり厚さ"
+    }
+   }
+  },
+  "save": "fdR"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "$fdA.foundation",
+   "preview": false,
+   "expected_revision": "$fdR.revision",
+   "inputs": {
+    "type": "mat",
+    "frame": "$frame2.frame",
+    "stem_width": 150,
+    "stem_height": 350,
+    "slab_thickness": 150,
+    "edge_width": 150,
+    "edge_depth": 100,
+    "packing_mm": 20,
+    "passages": [
+     {
+      "at": [
+       2730,
+       1370
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       2730,
+       4530
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       3460,
+       3640
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       4420,
+       3640
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       4420,
+       5460
+      ],
+      "width": 600
+     }
+    ],
+    "earth_floors": [
+     {
+      "outline": [
+       [
+        2490,
+        6370
+       ],
+       [
+        3880,
+        6370
+       ],
+       [
+        3880,
+        7280
+       ],
+       [
+        2490,
+        7280
+       ]
+      ],
+      "top_z": 325,
+      "thickness": 150,
+      "room": "$rHALL.id"
+     }
+    ],
+    "piles": {
+     "spec": {
+      "kind": "steel_pipe",
+      "method": "アルファフォースパイラル工法",
+      "install": "rotary",
+      "approval": "certified",
+      "pipe_d": 114.3,
+      "pipe_t": 4.5,
+      "wing_d": 300,
+      "wing_t": 9,
+      "length": 4000,
+      "unit_length": 4000,
+      "count_spec": 27,
+      "source": "庄原 A タイプ S-4 杭位置図（定尺 4m×27本、黒丸 25）"
+     },
+     "at": [
+      [
+       0,
+       0
+      ],
+      [
+       2730,
+       0
+      ],
+      [
+       5700,
+       0
+      ],
+      [
+       0,
+       1650
+      ],
+      [
+       2700,
+       1890
+      ],
+      [
+       5710,
+       1890
+      ],
+      [
+       0,
+       3185
+      ],
+      [
+       1820,
+       3185
+      ],
+      [
+       2730,
+       3640
+      ],
+      [
+       3880,
+       3640
+      ],
+      [
+       5700,
+       3640
+      ],
+      [
+       0,
+       4095
+      ],
+      [
+       1820,
+       4095
+      ],
+      [
+       0,
+       5530
+      ],
+      [
+       2730,
+       5460
+      ],
+      [
+       3880,
+       5460
+      ],
+      [
+       5700,
+       5460
+      ],
+      [
+       0,
+       7280
+      ],
+      [
+       1330,
+       7280
+      ],
+      [
+       2490,
+       7280
+      ],
+      [
+       3880,
+       7280
+      ],
+      [
+       5700,
+       7280
+      ],
+      [
+       3880,
+       8645
+      ],
+      [
+       5700,
+       8645
+      ]
+     ]
+    },
+    "rebar": {
+     "top": {
+      "bar": "D13",
+      "count": 1
+     },
+     "bottom": {
+      "bar": "D13",
+      "count": 2
+     },
+     "vertical": {
+      "bar": "D10",
+      "pitch": 300
+     },
+     "slab": {
+      "bar": "D10",
+      "pitch": 150,
+      "both_ways": true,
+      "layers": 1
+     },
+     "grade": "SD295",
+     "concrete_fc": 24,
+     "slump": 18,
+     "cover_base": 70,
+     "source": "庄原 A タイプ S-4 基礎一般詳細図・凡例、S-1 かぶり厚さ"
+    }
+   }
+  }
+ },
+ {
+  "tool": "foundation_piles",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "foundation_ground_table",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_floor_post_products",
+  "args": {
+   "products": [
+    {
+     "name": "鋼製束（原図の品番なし）",
+     "adjust_min_mm": 200,
+     "adjust_max_mm": 700,
+     "load_kn": 9.0,
+     "source": "例題I の作り（原図に値が無い所）（S-5 凡例「鋼製束」。品番・調整範囲・耐力は原図に無い）"
+    }
+   ],
+   "use": "鋼製束（原図の品番なし）"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_beam_timber",
+  "args": {
+   "roles": {
+    "default": {
+     "row": "ungraded/sugi"
+    }
+   }
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_energy_route",
+  "args": {
+   "route": "spec",
+   "region": 5,
+   "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-17（地域区分 5 地域）"
+  }
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": [
+    "$wA.ids.0",
+    "$wA.ids.1",
+    "$wA.ids.2",
+    "$wA.ids.3",
+    "$wB.ids.0",
+    "$wB.ids.1",
+    "$wB.ids.2"
+   ],
+   "material": "高性能グラスウール 14K",
+   "thickness_mm": 105,
+   "conductivity": 0.038,
+   "placement": "fill",
+   "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-17（R＝2.8、ACN-00109080）"
+  }
+ },
+ {
+  "tool": "make_ceilings",
+  "args": {},
+  "save": "ceil",
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": "$ceil.ids",
+   "material": "高性能グラスウール 14K",
+   "thickness_mm": 155,
+   "conductivity": 0.038,
+   "position": "ceiling",
+   "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-17（R＝4.1、ACM-00109052）"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "create_slab",
+  "args": {
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     5700,
+     0
+    ],
+    [
+     5700,
+     8645
+    ],
+    [
+     3880,
+     8645
+    ],
+    [
+     3880,
+     7280
+    ],
+    [
+     0,
+     7280
+    ]
+   ],
+   "top": 565,
+   "thickness": 24
+  },
+  "save": "floor1"
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": [
+    "$floor1.id"
+   ],
+   "material": "フェノールフォーム（フクフォーム Eco）",
+   "thickness_mm": 80,
+   "conductivity": 0.036,
+   "placement": "fill",
+   "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-17（R＝2.2、JIS A 9521）"
+  }
+ },
+ {
+  "tool": "set_envelope_inputs",
+  "args": {
+   "items": [
+    {
+     "id": "$floor1.id",
+     "method": "rigid"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "make_porch",
+  "args": {
+   "at": [
+    3300,
+    7280
+   ],
+   "type": "recessed",
+   "width": 1390,
+   "depth": 1365,
+   "shift": -115,
+   "recess": {
+    "width": 1390,
+    "depth": 1365
+   },
+   "top": 315,
+   "steps": 0,
+   "finish": "150角磁器質タイル"
+  },
+  "save": "porch",
+  "stop_on_error": false
+ },
+ {
+  "tool": "porches",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_section",
+  "args": {
+   "origin": [
+    0,
+    2090,
+    0
+   ],
+   "normal": [
+    0,
+    -1,
+    0
+   ],
+   "name": "A-A",
+   "drawing": true
+  }
+ },
+ {
+  "tool": "set_section",
+  "args": {
+   "origin": [
+    1500,
+    0,
+    0
+   ],
+   "normal": [
+    1,
+    0,
+    0
+   ],
+   "name": "B-B",
+   "drawing": true
+  }
+ },
+ {
+  "tool": "select",
+  "args": {
+   "ids": []
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "pin_to_grid",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "save",
+  "args": {
+   "path": "{example_i}"
+  }
+ },
+ {
+  "tool": "site_ordinance",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "site_region",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "earth_floors",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "area_table",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "room_opening_inputs",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "check_wall_quantity",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "envelope_performance",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "foundation_piles",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_intake_review",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 1
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 2
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 3
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 4
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 5
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 6
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 7
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 8
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 9
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 10
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 11
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 12
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "render_drawing_set",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "check_drawing_set",
+  "args": {
+   "limit": 80
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_trigger",
+  "args": {
+   "action": "ファイル/終了"
+  },
+  "stop_on_error": false
+ }
+]
