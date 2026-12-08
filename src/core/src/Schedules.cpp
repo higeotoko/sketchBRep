@@ -1995,7 +1995,9 @@ draw::Table openingSpecTable(const Document& document) {
     t.notes.push_back("小さい窓の除外（床面積の 2％・4％以下）：床面積が出ないので見ていません。");
   } else {
     const double share = windows / floor * 100.0;
-    t.notes.push_back("窓の面積の合計 " + number(windows / 1e6, 2) + " m2（床面積 " + number(floor / 1e6, 2) + " m2 の " +
+    // Lane hlast (見12): the floor area as the outline writes it.
+    const double written = areas.legalTotal > 0.0 ? permitTotalFloorArea(document, areas) : permitAreaValue(document, floor);
+    t.notes.push_back("窓の面積の合計 " + number(windows / 1e6, 2) + " m2（床面積 " + number(written, 2) + " m2 の " +
                       number(share, 1) + "％）：" +
                       (share <= 2.0 ? "2％以下なので、熱貫流率の基準から除くことができます（告示 1(3)イ）。"
                                     : "2％を超えるので、熱貫流率の基準から除くことはできません。") +
@@ -6998,8 +7000,14 @@ draw::Table scheduleTable(const Document& document, int which) {
                         r.closed ? (r.innerKnown ? permitArea(document, r.innerArea, false) : "未評価") : "",
                         r.closed && r.innerKnown ? number(r.innerPerimeter / 1e3, 2) : "",
                         r.counted ? "閉じている" : !r.closed ? "閉じていない" : "ほかの室と同じ場所"});
-    t.rows.push_back({"合計（閉じている室だけ）", "", permitArea(document, s.centreTotal, false),
-                      s.innerMissing == 0 ? permitArea(document, s.innerTotal, false) : "未評価", "", ""});
+    // The totals the sums of what is written (of the rooms counted).
+    double centreWritten = 0, innerWritten = 0;
+    for (const RoomRow& r : s.rows)
+      if (r.counted) {
+        centreWritten += permitAreaValue(document, r.centreArea);
+        if (r.innerKnown) innerWritten += permitAreaValue(document, r.innerArea);
+      }
+    t.rows.push_back({"合計（閉じている室だけ）", "", number(centreWritten, 2), s.innerMissing == 0 ? number(innerWritten, 2) : "未評価", "", ""});
     t.notes = {"壁芯＝壁を描いた線の内側、内法＝壁の面の内側。法の床面積（算入・不算入の決まり）ではありません。"};
   } else if (which == 11) {
     // docs/210: the energy specification as given: each part's insulation and each opening's performance.
@@ -7557,11 +7565,19 @@ draw::Table scheduleTable(const Document& document, int which) {
     t.title = "面積の表";
     t.headers = {"階", "壁で囲まれた面積・壁芯 (m2)", "室の数", "室のない閉じた所", "室の合計・壁芯 (m2)", "室の合計・内法 (m2)",
                  "床スラブ (m2)", "法の床面積"};
-    for (const AreaRow& r : a.rows)
-      t.rows.push_back({r.level.empty() ? "（レベルなし）" : r.level, r.enclosedKnown ? number(r.enclosedArea / 1e6, 2) : "",
+    // Lane hlast (例題H の 3 回目の比べ 見12): every area column by the permit's rule (69.15 beside 69.14 read as two
+    // areas), the totals the sums of what is written.
+    const auto cut = [&](double mm2) { return permitArea(document, mm2, false); };
+    double enclosedWritten = 0, centreWritten = 0, slabWritten = 0;
+    for (const AreaRow& r : a.rows) {
+      t.rows.push_back({r.level.empty() ? "（レベルなし）" : r.level, r.enclosedKnown ? cut(r.enclosedArea) : "",
                         std::to_string(r.rooms), r.enclosedKnown ? std::to_string(r.regionsWithoutRoom) : "",
-                        number(r.roomCentre / 1e6, 2), r.innerMissing == 0 ? number(r.roomInner / 1e6, 2) : "未評価",
-                        number(r.slabArea / 1e6, 2), !r.enclosedKnown ? "" : r.legalKnown ? permitArea(document, r.legalFloor, false) : "未評価"});
+                        cut(r.roomCentre), r.innerMissing == 0 ? cut(r.roomInner) : "未評価",
+                        cut(r.slabArea), !r.enclosedKnown ? "" : r.legalKnown ? permitArea(document, r.legalFloor, false) : "未評価"});
+      if (r.enclosedKnown) enclosedWritten += permitAreaValue(document, r.enclosedArea);
+      centreWritten += permitAreaValue(document, r.roomCentre);
+      slabWritten += permitAreaValue(document, r.slabArea);
+    }
     // Lane sectab (例題H の 2 回目の比べ 見12): the legal areas as every permit paper writes them (permitArea), the total the
     // sum of the storeys written (so it reads as the outline's and the 求積図's).
     double written = 0;
@@ -7569,7 +7585,7 @@ draw::Table scheduleTable(const Document& document, int which) {
       if (r.enclosedKnown && r.legalKnown) written += permitAreaValue(document, r.legalFloor);
     bool allKnown = true;
     for (const AreaRow& r : a.rows) allKnown = allKnown && (!r.enclosedKnown || r.legalKnown);
-    t.rows.push_back({"合計（延べ面積）", number(a.enclosedTotal / 1e6, 2), "", "", number(a.roomCentreTotal / 1e6, 2), "", number(a.slabTotal / 1e6, 2),
+    t.rows.push_back({"合計（延べ面積）", number(enclosedWritten, 2), "", "", number(centreWritten, 2), "", number(slabWritten, 2),
                       allKnown ? number(written, 2) : "未評価"});
     t.rows.push_back({"容積率の算定の延べ面積", "", "", "", "", "", "",
                       !a.ratioKnown ? "未評価" : allKnown && std::abs(a.ratioTotal - a.legalTotal) < 1.0 ? number(written, 2) : permitArea(document, a.ratioTotal, false)});

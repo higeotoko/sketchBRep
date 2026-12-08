@@ -3523,6 +3523,20 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
             if (i.pen != Pen::Grid && i.pen != Pen::Level && i.pen != Pen::Hidden && i.pen != Pen::FireLimit3 &&
                 i.pen != Pen::FireLimit5 && i.pen != Pen::HeightLimit && i.pen != Pen::HeightReview)
               inTheWay.push_back(i);
+          // Lane hlast: and the dimensions drawn with the sheet (the overhangs now at their eaves, beside the slopes):
+          // their lines and values.
+          for (const DimensionMark& d : view.dimensions) {
+            const gp_Pnt2d da(d.a.XY() + d.offset.XY()), db(d.b.XY() + d.offset.XY());
+            for (const auto& [p, q] : {std::pair{d.a, da}, std::pair{d.b, db}, std::pair{da, db}}) inTheWay.push_back(line(Pen::Dimension, p, q));
+            Item value;
+            value.kind = Item::Kind::Text;
+            value.text = d.text;
+            value.height = view.dimensionTextHeight;
+            value.hAlign = 1;
+            value.vAlign = 1;
+            value.points = {gp_Pnt2d((da.X() + db.X()) / 2, (da.Y() + db.Y()) / 2 + (1.0 + view.dimensionTextHeight / 2) * sp)};
+            inTheWay.push_back(std::move(value));
+          }
           // Along the whole run of the slope and on past its low end, the eave (a lower roof under the storey above has
           // the storey's lines over the middle of its slopes, room past the eave), never past its high end (that climbs
           // beside the roof above, and would be read as that roof's); close over it first, then up to 16 mm above it;
