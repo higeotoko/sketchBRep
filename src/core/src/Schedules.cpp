@@ -6998,7 +6998,8 @@ draw::Table scheduleTable(const Document& document, int which) {
     {  // lane district2: the district's name added to the words given (第三面 5)
       const auto it = given.find("other_zones");
       const std::string zones = districtOtherZones(document, it == given.end() ? std::string() : projectOutlineText("other_zones", it->second));
-      t.rows.push_back({"その他の区域、地域、地区又は街区", zones.empty() ? missing : zones, source});
+      // the district's and the agreement's state in the basis (a row of its own ran the outline onto more sheets)
+      t.rows.push_back({"その他の区域、地域、地区又は街区", zones.empty() ? missing : zones, source + "。" + districtOutlineRow(document)[1]});
     }
     item("main_use", "主要用途", source + (given.count("use_code") ? "。区分 " + given.at("use_code") : std::string()));
     item("work_kind", "工事種別", source);
@@ -7071,7 +7072,6 @@ draw::Table scheduleTable(const Document& document, int which) {
       auto rows = zoningOutlineRows(document, ratio(areas.buildingKnown, areas.buildingArea), ratio(areas.ratioKnown, areas.ratioTotal));
       if (!rows.empty() && !daylightZone.empty()) rows.front()[2] += "。採光の区分 " + daylightZone;
       for (auto& row : rows) t.rows.push_back(std::move(row));
-      t.rows.push_back(districtOutlineRow(document));  // lane district2: 地区計画・建築協定
     }
     int storeys = 0, basements = 0;
     for (const AreaRow& row : areas.rows) {

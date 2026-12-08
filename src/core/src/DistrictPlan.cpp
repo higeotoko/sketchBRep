@@ -991,10 +991,12 @@ std::optional<DistrictStraddle> districtStraddle(const Document& document) {
 std::vector<std::string> districtOutlineRow(const Document& document) {
   const json d = districtOf(document);
   const std::string status = d.value("status", std::string("unchecked"));
-  std::string value = status == "inside" ? districtTitle(document)
-                      : status == "inside_no_rules" ? districtName(d) + "（地区整備計画なし）"
-                      : status == "outside" ? std::string("区域外")
-                                            : std::string("未確認");
+  // Short: the name goes in その他の区域 (districtOtherZones); this says the state.
+  std::string value = std::string("地区計画 ") +
+                      (status == "inside" ? "区域内" + (d.contains("subarea") ? "（" + d.at("subarea").get<std::string>() + "）" : std::string())
+                       : status == "inside_no_rules" ? std::string("区域内（地区整備計画なし）")
+                       : status == "outside" ? std::string("区域外")
+                                             : std::string("未確認"));
   if (status == "inside") {
     if (d.contains("straddle")) value += "（敷地の一部）";
     const std::string n = d.value("procedures", json::object()).value("notification", std::string());

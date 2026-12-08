@@ -139,7 +139,7 @@ class DistrictGui : public QObject {
                return i.kind == draw::Item::Kind::Text && i.text.find(part) != std::string::npos;
              });
     };
-    QVERIFY(!has("地区計画 壁面の位置"));
+    QVERIFY(!has("壁面の位置の限度の線"));
     bool opened = false;
     QTimer::singleShot(150, [&] {
       auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
@@ -173,7 +173,7 @@ class DistrictGui : public QObject {
     QVERIFY(opened);
     QCOMPARE(m.history().undoCount(), steps + 1);
     dialog.refreshNow();
-    QVERIFY(has("地区計画 壁面の位置 道路側 1.0 m・隣地側 0.6 m"));  // seen on this sheet at once
+    QVERIFY(has("破線（地区計画）：壁面の位置の限度の線"));  // seen on this sheet at once
     dialog.close();
     // 建築協定等手続状況届出書 第二面: 協定 不要, 地区計画 届出予定と地区名.
     QStringList unfilled;

@@ -93,8 +93,9 @@ struct DistrictStraddle {
   std::string label;
 };
 std::optional<DistrictStraddle> districtStraddle(const Document& document);
-// The 計画概要's row 「地区計画・建築協定」 {item, value, basis}: the name and subarea, or 区域外 / 確かめていない; and the
-// agreement's state.
+// 「地区計画・建築協定」 {item, value, basis}: 「地区計画 区域内（A地区）・届出予定／建築協定 区域外」 (or 区域外 / 未確認). The
+// 計画概要 writes the value in the basis of its その他の区域 row (whose value has the name): a row of its own ran the
+// outline onto more sheets (例題H).
 std::vector<std::string> districtOutlineRow(const Document& document);
 // 第三面 5「その他の区域、地域、地区又は街区」: the words given, with the district's name added when inside and not in them.
 std::string districtOtherZones(const Document& document, const std::string& given);

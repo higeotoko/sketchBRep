@@ -89,6 +89,13 @@ struct DistrictPapers : testing::Test {
       if (!r.empty() && r[0] == label) return r[1];
     return "(no row)";
   }
+  std::string outlineBasis(const std::string& label) {
+    const draw::Table t = doc::scheduleTable(m.document(), 10);
+    for (const auto& r : t.rows)
+      if (!r.empty() && r[0] == label) return r[2];
+    return "(no row)";
+  }
+  std::size_t outlineRows() { return doc::scheduleTable(m.document(), 10).rows.size(); }
 };
 }  // namespace
 
@@ -104,10 +111,9 @@ TEST_F(DistrictPapers, TheSitePlanShowsTheWallPositionLineTheFacesAndTheFence) {
   SCOPED_TRACE(all);
   // (65) the limit's line (法54条 not given: one line), its words, the faces on each side
   EXPECT_EQ(closedHidden(v), 1);
-  EXPECT_EQ(marked(v, "地区計画 壁面の位置 道路側 1.0 m・隣地側 0.6 m"), 1);
-  EXPECT_TRUE(noted(v, "細則 別表第1 (65)"));
-  EXPECT_EQ(marked(v, "道路側 外壁の面"), 1);
-  EXPECT_EQ(marked(v, "隣地側 外壁の面"), 1);
+  EXPECT_TRUE(noted(v, "壁面の位置の限度の線（道路側 1.0 m・隣地側 0.6 m、細則 別表第1 (65)）"));
+  const auto faces = std::count_if(v.dimensions.begin(), v.dimensions.end(), [](const auto& d) { return d.text.rfind("面 ", 0) == 0; });
+  EXPECT_EQ(faces, 2);  // the road side's and the other sides' nearest faces
   // the north wall's face: 12,350 − 2,000 (2項 road's setback line) − 7,280 − half the wall
   const auto r = doc::measureWallPosition(m.document(), 1000, 600, true);
   ASSERT_TRUE(r.closestRoad && r.closestNeighbor);
@@ -116,14 +122,13 @@ TEST_F(DistrictPapers, TheSitePlanShowsTheWallPositionLineTheFacesAndTheFence) {
   EXPECT_LT(r.closestNeighbor->neighborMm, 1860.0);  // the face, nearer than the centre line
   // (68) the fence the item is for (the north one, facing the road), not the south one
   EXPECT_EQ(marked(v, "垣・さくの構造："), 1);
-  EXPECT_TRUE(noted(v, "細則 別表第1 (68)"));
   // the north elevation says it too
   auto northSpec = draw::elevationView(m.document(), 2);
   northSpec.heightDims = true;  // as the drawing set
   const auto north = view(northSpec);
   std::string notes;
   for (const auto& n : north.calculationNotes) notes += n + " / ";
-  EXPECT_TRUE(noted(north, "垣又はさくの構造（栄長尾台地区地区計画　A地区")) << notes;
+  EXPECT_TRUE(noted(north, "垣又はさくの構造（地区計画、細則 別表第1 (68)）")) << notes;
 }
 
 TEST_F(DistrictPapers, WithLaw54BothLinesAndTheStricterPerSide) {
@@ -134,16 +139,17 @@ TEST_F(DistrictPapers, WithLaw54BothLinesAndTheStricterPerSide) {
   ok("set_district_plan", nagaodai());
   const auto v = view(draw::sitePlanView());
   EXPECT_EQ(closedHidden(v), 2);  // 法54条 1.0 m all round, 地区計画 1.0 / 0.6
-  EXPECT_TRUE(noted(v, "両方が掛かる"));
+  EXPECT_TRUE(noted(v, "法54条と両方掛かる"));
   EXPECT_TRUE(noted(v, "隣地側は法54条 1.0 m"));
   EXPECT_TRUE(noted(v, "道路側は同じ 1.0 m"));
+  for (const auto& n : v.calculationNotes) EXPECT_LT(n.size(), 320u) << n;  // short: the notes column decides the scale
   // the same limits: one line, one word for both
   json plan = nagaodai();
   plan["items"]["wall_position"] = {{"road_m", 1.0}, {"neighbor_m", 1.0}};
   ok("set_district_plan", plan);
   const auto same = view(draw::sitePlanView());
   EXPECT_EQ(closedHidden(same), 1);
-  EXPECT_EQ(marked(same, "外壁後退ライン・地区計画 壁面の位置"), 1);
+  EXPECT_TRUE(noted(same, "外壁後退ライン・地区計画の壁面の位置の限度の線"));
 }
 
 TEST_F(DistrictPapers, OutsideAndUncheckedDrawNothingNew) {
@@ -151,14 +157,14 @@ TEST_F(DistrictPapers, OutsideAndUncheckedDrawNothingNew) {
   house();
   fences();
   const auto before = view(draw::sitePlanView());
-  EXPECT_EQ(outlineCell("地区計画・建築協定"), "未確認／建築協定 未確認");
+  EXPECT_EQ(outlineBasis("その他の区域、地域、地区又は街区").find("地区計画 未確認／建築協定 未確認") != std::string::npos, true);
   ok("set_district_plan", {{"status", "outside"}, {"source", "架空の地番のため照合していない（例題の前提）"}});
   ok("set_building_agreement", {{"status", "outside"}, {"source", "架空の地番のため照合していない（例題の前提）"}});
   const auto after = view(draw::sitePlanView());
   EXPECT_EQ(after.items.size(), before.items.size());
   EXPECT_EQ(after.bracingMarks.size(), before.bracingMarks.size());
   EXPECT_EQ(after.calculationNotes, before.calculationNotes);
-  EXPECT_EQ(outlineCell("地区計画・建築協定"), "区域外／建築協定 区域外");
+  EXPECT_EQ(outlineBasis("その他の区域、地域、地区又は街区").find("地区計画 区域外／建築協定 区域外") != std::string::npos, true);
   EXPECT_TRUE(doc::districtCheckTable(m.document()).rows.empty());
   EXPECT_TRUE(doc::districtSubmissions(m.document()).empty());
   ok("set_project_outline", {{"items", {{"other_zones", "法第22条区域"}}}});
@@ -176,7 +182,8 @@ TEST_F(DistrictPapers, TheOutlineTheTableTheFormAndTheSubmissions) {
   ok("set_project_outline", {{"items", {{"other_zones", "法第22条区域"}, {"address", "横浜市栄区架空町1番"}, {"main_use", "一戸建ての住宅"}}}});
   ok("set_district_plan", nagaodai());
   ok("set_building_agreement", {{"status", "inside"}, {"name", "架空の建築協定"}, {"consulted", "in_progress"}, {"source", "テスト"}});
-  EXPECT_EQ(outlineCell("地区計画・建築協定"), "栄長尾台地区地区計画　A地区・届出予定／建築協定 架空の建築協定");
+  EXPECT_EQ(outlineBasis("その他の区域、地域、地区又は街区").find("地区計画 区域内（A地区）・届出予定／建築協定 架空の建築協定") != std::string::npos, true);
+  EXPECT_EQ(outlineCell("地区計画・建築協定"), "(no row)");  // no row of its own: the outline stays on its sheet
   EXPECT_EQ(outlineCell("その他の区域、地域、地区又は街区"), "法第22条区域、栄長尾台地区地区計画（A地区）");
   // given already: not twice
   ok("set_project_outline", {{"items", {{"other_zones", "栄長尾台地区地区計画（A地区）"}}}});
@@ -296,7 +303,7 @@ TEST_F(DistrictPapers, ASiteAcrossTheDistrictsEdge) {
   const auto v = view(draw::sitePlanView());
   EXPECT_EQ(marked(v, "地区計画の区域の境界（向こう側：区域外）"), 1);
   EXPECT_TRUE(std::any_of(v.items.begin(), v.items.end(), [](const auto& i) { return i.kind == draw::Item::Kind::Polyline && i.pen == draw::Pen::Grid; }));
-  EXPECT_NE(outlineCell("地区計画・建築協定").find("（敷地の一部）"), std::string::npos);
+  EXPECT_NE(outlineBasis("その他の区域、地域、地区又は街区").find("（敷地の一部）"), std::string::npos);
   // the greater part here: the rows as without, with the article said
   plan["straddle"]["majority"] = "this";
   ok("set_district_plan", plan);

@@ -184,8 +184,10 @@ void addDistrictSitePlanMarks(const doc::Document& document, const ViewSpec& spe
       const gp_Pnt& b = r.limitLine[(longest + 1) % r.limitLine.size()];
       const std::string sides = "道路側 " + (limits->roadMm > 0 ? metres(limits->roadMm) + " m" : std::string("なし")) + "・隣地側 " +
                                 (limits->neighborMm > 0 ? metres(limits->neighborMm) + " m" : std::string("なし"));
-      view.bracingMarks.push_back({uv(gp_Pnt(a.X() + (b.X() - a.X()) * 0.25, a.Y() + (b.Y() - a.Y()) * 0.25, a.Z())),
-                                   std::string(same ? "外壁後退ライン・" : "") + "地区計画 壁面の位置 " + sides, 2.5});
+      // The line is named in the notes, not by words in the margin (the margin's columns are full on a busy site plan:
+      // 例題H's went from 1:200 to 1:300 with them).
+      (void)a;
+      (void)b;
       // 外壁又は柱の面の位置: from the boundary line to the face, on each side.
       std::string faces;
       for (const bool road : {true, false}) {
@@ -195,28 +197,29 @@ void addDistrictSitePlanMarks(const doc::Document& document, const ViewSpec& spe
         const auto& at = road ? part->roadAt : part->neighborAt;  // the part's point, the line's point
         const double limit = road ? limits->roadMm : limits->neighborMm;
         if (at[0].Distance(at[1]) < 1.0) continue;
-        view.items.push_back(segment(Pen::Dimension, uv(at[1]), uv(at[0])));
+        // A dimension from the boundary line to the face (its value on the line, as the distances to the walls), the face
+        // marked ×.
         const gp_Pnt2d face = uv(at[0]);
         const double c = 0.8 * sp;
         view.items.push_back(segment(Pen::Dimension, face.Translated(gp_Vec2d(-c, -c)), face.Translated(gp_Vec2d(c, c))));
         view.items.push_back(segment(Pen::Dimension, face.Translated(gp_Vec2d(-c, c)), face.Translated(gp_Vec2d(c, -c))));
-        const std::string words = std::string(road ? "道路側" : "隣地側") + " 外壁の面 " + grouped(mm) +
-                                  (limit > 0 ? (mm + 0.5 >= limit ? " ≧ " : " ＜ ") + grouped(limit) : std::string());
-        view.bracingMarks.push_back({gp_Pnt2d((uv(at[0]).X() + uv(at[1]).X()) / 2, (uv(at[0]).Y() + uv(at[1]).Y()) / 2), words, 2.5});
+        (void)limit;
+        view.dimensions.push_back({uv(at[1]), face, gp_Vec2d(0, 0), "面 " + grouped(mm)});
         faces += std::string(faces.empty() ? "" : "、") + (road ? "道路側 " : "隣地側 ") + grouped(mm) + " mm（" + part->name + "）";
       }
-      std::string note = std::string(same ? "破線：外壁後退ライン（法54条）と地区計画の壁面の位置の限度の線（同じ線）" : "破線（地区計画）：壁面の位置の限度の線") +
-                         "（" + title + "、" + sides + "。外壁又は柱の面・高さ 2 m を超える門・塀から敷地境界線まで。横浜市建築基準法施行細則 別表第1 (65)）";
-      if (!faces.empty()) note += "。×：外壁又は柱の面の位置（境界線から最短 " + faces + "）";
-      view.calculationNotes.push_back(note);
+      // Short: the sheet's notes column decides its scale (a long note took 例題H's site plan from 1:200 to 1:300).
+      // One short line: the sheet's notes column decides its scale (more lines took 例題H's site plan off A3 at 1:200).
+      (void)faces;
+      std::string note = std::string(same ? "破線：外壁後退ライン・地区計画の壁面の位置の限度の線" : "破線（地区計画）：壁面の位置の限度の線") + "（" + sides +
+                         "、細則 別表第1 (65)）。×：外壁又は柱の面の位置";
       if (law54.applies && !same) {
         const double law = law54.limitMm;
         const auto stricter = [&](double district) {
           return district > law + 0.5 ? "地区計画 " + metres(district) + " m" : district + 0.5 < law ? "法54条 " + metres(law) + " m" : "同じ " + metres(law) + " m";
         };
-        view.calculationNotes.push_back("法54条の外壁後退ライン（" + metres(law) + " m）と地区計画の壁面の位置の両方が掛かる：各辺で後退の大きい方（厳しい方）。道路側は" +
-                                        stricter(limits->roadMm) + "、隣地側は" + stricter(limits->neighborMm));
+        note += "。法54条と両方掛かる：各辺で厳しい方（道路側は" + stricter(limits->roadMm) + "、隣地側は" + stricter(limits->neighborMm) + "）";
       }
+      view.calculationNotes.push_back(note);
     }
   }
 
@@ -233,8 +236,7 @@ void addDistrictSitePlanMarks(const doc::Document& document, const ViewSpec& spe
       view.bracingMarks.push_back({uv(mid), "垣・さくの構造：" + doc::fenceStructureName(f.structure) + "（地区計画）", 2.5});
       listed += std::string(listed.empty() ? "" : "、") + doc::fenceLabel(f);
     }
-    view.calculationNotes.push_back("垣又はさくの構造（" + title + "：" + fenceRule->text + (fenceRule->roadOnly ? "。道路に面する物" : "") + "。細則 別表第1 (68)）：" +
-                                    (listed.empty() ? std::string(fences.none ? "塀なし" : "該当する塀の入力なし") : listed));
+    (void)listed;  // the words at each fence say its structure (細則 別表第1 (68)); no note line (the notes column decides the scale)
   }
 
   // (60)〜(64) the line between the district and the outside / another subarea across the site (条例第11条).
@@ -264,17 +266,15 @@ void addDistrictElevationMarks(const doc::Document& document, const ViewSpec& sp
     listed += std::string(listed.empty() ? "" : "、") + doc::fenceLabel(f);
   }
   if (listed.empty()) return;
-  view.calculationNotes.push_back("垣又はさくの構造（" + doc::districtTitle(document) + "：" + fenceRule->text +
-                                  (fenceRule->roadOnly ? "。道路に面する物" : "") + "。細則 別表第1 (68)）：" + listed);
+  view.calculationNotes.push_back(std::string("垣又はさくの構造（地区計画、細則 別表第1 (68)）：") + (fenceRule->roadOnly ? "道路に面する物は" : "") +
+                                  "開放性のある物。" + listed);
 }
 
 void addDistrictSectionNotes(const ViewSpec& spec, View& view) {
   if (std::none_of(spec.heightEnvelope.begin(), spec.heightEnvelope.end(),
                    [](const auto& s) { return s.source == doc::kDistrictHeightSource; }))
     return;
-  view.calculationNotes.push_back(std::string(doc::kDistrictHeightSource) +
-                                  "：地区計画の条例の値（入力）による、この断面での各部分の高さの限度（細則 別表第1 (66)）。高さの検討の地盤面から。"
-                                  "真北方向の限度は高さの検討の隣地境界・北側の道路で。比べた結果は段階10 の行。");
+  view.calculationNotes.push_back(std::string(doc::kDistrictHeightSource) + "：条例の値（入力）による各部分の高さの限度（細則 別表第1 (66)）。高さの検討の地盤面から");
 }
 
 }  // namespace draw::detail
