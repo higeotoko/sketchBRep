@@ -124,12 +124,14 @@ std::string fittingName(const nlohmann::json& fitting) {
     }
     return out;
   }();
+  // Lane frameinputs (例題I 抜-5): a door with a 欄間 says so (欄間付き), as 建具表 name it.
+  const std::string transom = fitting.value("transom", 0.0) > 0 ? "・欄間付き" : "";
   for (const auto& [choice, label] : choices) {
     bool same = true;
     for (const auto& [key, value] : choice.items()) same &= fitting.contains(key) && fitting.at(key) == value;
-    if (same) return label;
+    if (same) return label + transom;
   }
-  return fitting.value("type", std::string());
+  return fitting.value("type", std::string()) + transom;
 }
 
 long tenths(double v) { return std::lround(v * 10.0); }

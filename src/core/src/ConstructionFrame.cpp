@@ -19,6 +19,7 @@
 #include "sbr/KernelError.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
+#include "sbr/geom/Measure.h"
 
 namespace sbr::construction {
 using namespace doc;
@@ -155,6 +156,60 @@ Status moveFrameInstance(doc::Object& o, const doc::Document& document, const gp
   if (std::abs(from.Distance(to) - original->start.Distance(original->end)) > 1e-6)
     overrides.push_back({stored->objects[0].id, "length", from.Distance(to)});
   return doc::rebuild(o, document.regenContext());
+}
+
+namespace {
+// The generated frame's group holding `id` (itself, or the nearest such parent), else null.
+const doc::Object* frameRootOf(const doc::Document& document, const doc::ObjectId& id) {
+  for (const doc::Object* o = document.find(id); o; o = o->parent.empty() ? nullptr : document.find(o->parent))
+    if (const auto* g = std::get_if<doc::GroupNode>(&o->recipe.base); g && !g->constructionFrame.empty()) return o;
+  return nullptr;
+}
+}  // namespace
+
+std::optional<double> framePacking(const doc::Document& document, const doc::ObjectId& id) {
+  const doc::Object* root = frameRootOf(document, id);
+  if (!root) return std::nullopt;
+  try {
+    const json manifest = json::parse(std::get<doc::GroupNode>(root->recipe.base).constructionFrame);
+    const std::string level = manifest.at("levels").value("foundation_top", std::string());
+    const auto& levels = document.settings().levels;
+    const auto found = std::find_if(levels.begin(), levels.end(), [&](const doc::FloorLevel& l) { return l.id == level; });
+    if (found == levels.end()) return std::nullopt;
+    double lowest = 1e300;
+    for (const auto& child : document.subtree(root->id)) {
+      const doc::Object* o = document.find(child);
+      if (!o || o->attributes.count("display_only")) continue;
+      const auto kind = o->attributes.find("kind");
+      if (kind == o->attributes.end() || kind->second != "sill") continue;
+      const auto bounds = geom::exactBounds(document.worldShape(*o));
+      if (!bounds.IsVoid()) lowest = std::min(lowest, bounds.CornerMin().Z());
+    }
+    if (lowest > 1e299) return std::nullopt;
+    return std::round((lowest - found->elevation) * 1e6) / 1e6;
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
+}
+
+std::pair<doc::ObjectId, std::vector<std::string>> frameMemberKeys(const doc::Document& document,
+                                                                  const std::vector<doc::ObjectId>& ids) {
+  doc::ObjectId frame;
+  std::vector<std::string> keys;
+  for (const auto& id : ids) {
+    const doc::Object* o = document.find(id);
+    if (!o) throw std::runtime_error("Object not found: " + id);
+    const auto key = o->attributes.find("frame_key");
+    const doc::Object* root = frameRootOf(document, id);
+    if (key == o->attributes.end() || !root || o->attributes.count("display_only") ||
+        !std::holds_alternative<doc::ComponentInstance>(o->recipe.base))
+      throw std::runtime_error("「" + o->name + "」は木造架構で作った部材ではありません（部材の断面は change_member / 部材の断面を変更 で）");
+    if (frame.empty()) frame = root->id;
+    if (frame != root->id) throw std::runtime_error("ひとつの架構の部材を選んでください（架構が 2 つ混ざっています）");
+    keys.push_back(key->second);
+  }
+  if (keys.empty()) throw std::runtime_error("架構の部材を選んでください");
+  return {frame, keys};
 }
 }  // namespace sbr::construction
 
@@ -416,6 +471,9 @@ struct Piece {
   std::string stagger;
   double roll = 0;  // radians about the member axis (studs on Y walls turn a quarter)
   std::map<std::string, std::string> attributes;
+  // Lane frameinputs (抜-2): the depth the plan gave it before inputs.member_sections chose its own section (0 = not
+  // overridden). The posts under it follow its new underside (followMemberSections()).
+  double plannedDepth = 0;
 };
 struct Opening {
   gp_Pnt center;
@@ -463,6 +521,11 @@ struct Plan {
   std::map<std::string, std::string> keptKinds;
   // Lane through-columns: the grid points of the through columns (通し柱), decided by inputs.through_columns.
   std::set<std::pair<int, int>> throughPoints;
+  // Lane frameinputs (抜-1): the 基礎パッキン under the sills (inputs.sill_packing, else the preset).
+  double packing = 20;
+  // Lane frameinputs (抜-2): the member_sections keys used by this plan, and what followed them.
+  std::set<std::string> usedMemberSections;
+  json memberSectionNotes = json::array();
 
   Plan(const Modeler& m, const json& args, std::string frameName, bool replacing = false)
       : modeler(m),
@@ -506,6 +569,60 @@ struct Plan {
     }
     return selected;
   }
+  // Lane frameinputs (抜-2, docs/lanes/frameinputs.md): a piece's own section, chosen by its frame key in
+  // inputs.member_sections ({"<frame_key>": "TIMBER-105x210"}). Kept in the frame's inputs, so a regeneration makes
+  // the piece again with it (a hand edit made with change_member is kept only as a foreign piece). Sills and sheets
+  // keep their role's section (the levels and the floors stand on them).
+  std::optional<geom::Section> memberSection(const std::string& role, const std::string& key) {
+    const json chosen = inputs.value("member_sections", json::object());
+    if (!chosen.is_object() || !chosen.contains(key) || chosen.at(key).is_null()) return std::nullopt;
+    need(chosen.at(key).is_string(), "member_sections." + key + " must be a section id such as TIMBER-105x210");
+    need(role != "sill" && role != "floor_sheathing" && role != "floor_post",
+         "member_sections: " + role + " keeps its role's section (use sections." + role + ")");
+    usedMemberSections.insert(key);
+    return construction::section(chosen.at(key).get<std::string>(), patch);
+  }
+  // After every piece is planned: a post standing under a beam whose own section changed its underside now stands up
+  // to the new underside (the lowest one over it), so a shallower 小屋梁 leaves no gap and a deeper one no overlap.
+  void followMemberSections() {
+    for (const auto& [key, unused] : inputs.value("member_sections", json::object()).items())
+      if (!usedMemberSections.count(key))
+        warnings.push_back("member_sections の " + key + " はこの架構にありません（通り芯・範囲を変えた時は選び直してください）");
+    static const std::set<std::string> posts{"column", "through_column", "stud", "roof_post"};
+    auto flatBeam = [](const Piece& b) {
+      return b.hardware.empty() && b.anchorUp == 1 && std::abs(b.roll) < 1e-9 && std::abs(b.from.Z() - b.to.Z()) < 1e-6 &&
+             gp_Pnt(b.from.X(), b.from.Y(), 0).Distance(gp_Pnt(b.to.X(), b.to.Y(), 0)) > 1;
+    };
+    bool any = false;
+    for (const auto& b : pieces) any |= b.plannedDepth > 0 && flatBeam(b);
+    if (!any) return;
+    for (auto& c : pieces) {
+      if (!c.hardware.empty() || !posts.count(c.role)) continue;
+      if (std::abs(c.from.X() - c.to.X()) > 1e-6 || std::abs(c.from.Y() - c.to.Y()) > 1e-6) continue;
+      gp_Pnt& top = c.to.Z() >= c.from.Z() ? c.to : c.from;
+      const double bottom = std::min(c.from.Z(), c.to.Z());
+      double underside = 1e300;
+      std::string by;
+      bool followed = false;
+      for (const auto& b : pieces) {
+        if (!flatBeam(b)) continue;
+        const double before = b.from.Z() - (b.plannedDepth > 0 ? b.plannedDepth : b.section.depth);
+        if (std::abs(before - top.Z()) > 0.5) continue;
+        const gp_Vec axis(gp_Pnt(b.from.X(), b.from.Y(), 0), gp_Pnt(b.to.X(), b.to.Y(), 0));
+        const gp_Vec to(gp_Pnt(b.from.X(), b.from.Y(), 0), gp_Pnt(top.X(), top.Y(), 0));
+        const double length = axis.Magnitude(), t = to.Dot(axis) / length;
+        if (t < -1e-3 || t > length + 1e-3) continue;
+        if (std::abs(to.Crossed(axis).Z()) / length > b.section.width / 2 + 1e-3) continue;
+        const double now = b.from.Z() - b.section.depth;
+        if (now < underside) { underside = now; by = b.key; }
+        followed |= b.plannedDepth > 0;
+      }
+      if (!followed || std::abs(underside - top.Z()) < 1e-6) continue;
+      need(underside > bottom + 1, "member_sections: " + by + " is too deep for the post under it (" + c.key + ")");
+      memberSectionNotes.push_back({{"post", c.key}, {"under", by}, {"top_before", top.Z()}, {"top", underside}});
+      top.SetZ(underside);
+    }
+  }
   double supportTop(const std::string& ref) const {
     if (ref != "second_fl") return height(ref);
     const auto mode = inputs.value(
@@ -538,6 +655,13 @@ struct Plan {
   // past_support) get them from supportJoints() once every member is planned, not at each stock length.
   bool jointOnSupport(const std::string& role) const { return jointMode(role) != "stock"; }
   double height(const std::string& key) const { return heights.at(key); }
+  // Lane frameinputs (抜-1, 例題I 抜-1): the 基礎パッキン under the sills, inputs.sill_packing (mm; the preset's 20 when
+  // not given). The foundation plan made from this frame takes the same gap by default (framePacking()).
+  double sillPacking() {
+    packing = num(inputs, "sill_packing", preset("sill_packing"));
+    need(packing >= 0 && packing <= 100, "sill_packing must be 0 to 100 mm (the 基礎パッキン under the sills)");
+    return packing;
+  }
   std::string level(const std::string& key) const { return levelIds.at(key); }
   gp_Pnt world(const gp_Pnt& local) const {
     gp_Pnt at(local.X(), local.Y(), 0);
@@ -586,6 +710,13 @@ struct Plan {
     p.endLevel = level(top);
     p.stage = p.layer = stage;
     p.section = custom ? *custom : section(role);
+    // Lane frameinputs (抜-2): the piece's own section (inputs.member_sections, by its frame key) over the role's.
+    if (const auto own = memberSection(role, key)) {
+      if (std::abs(own->depth - p.section.depth) > 1e-9 || std::abs(own->width - p.section.width) > 1e-9)
+        p.plannedDepth = p.section.depth;
+      p.section = *own;
+      p.attributes["section_override"] = own->catalog;
+    }
     p.anchorUp = anchor;
     p.roll = roll;
     p.catalog = p.section.catalog;
@@ -736,7 +867,16 @@ struct Plan {
     addLevel("foundation_top", "基礎天端",
              height("gl") + num(inputs, "foundation_top", preset("foundation_top")));
     addLevel("sill_top", "土台天端",
-             height("foundation_top") + preset("sill_packing") + section("sill").depth);
+             height("foundation_top") + sillPacking() + section("sill").depth);
+    // Lane frameinputs (抜-1): made again on its levels, the frame's sills stay on the 土台天端 level, so the packing
+    // is the gap the levels leave; one asked for that differs is told (moved with レベル編集 / set_levels).
+    if (const double gap = height("sill_top") - height("foundation_top") - section("sill").depth;
+        std::abs(gap - packing) > 0.5) {
+      if (inputs.contains("sill_packing"))
+        warnings.push_back("基礎パッキン " + keyNumber(packing) + " mm は、今のレベル（土台天端−基礎天端−土台せい＝" +
+                           keyNumber(gap) + " mm）と違います。土台はレベルの高さのままです。変えるには レベル編集 / set_levels で土台天端を動かしてください。");
+      packing = gap;
+    }
     const auto floor1 = inputs.value(
         "first_floor_system",
         data.at("presets").at("entries").at("first_floor_system").at("value").get<std::string>());
@@ -3446,6 +3586,8 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     // After the columns left out in openings are gone: they are no support, and a beam framing in where one was
     // lands between columns (lane rim-eave-runs).
     plan.supportJoints();
+    // Lane frameinputs (抜-2): the posts under a beam of its own section follow its underside.
+    plan.followMemberSections();
     if (!keep.empty() && !plan.openings.empty())
       plan.warnings.push_back("保持した手編集部材と開口の関係は未評価です。生成計画の競合警告とは別に確認してください。");
     Object root;
@@ -3761,6 +3903,8 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"column_free_bays", plan.columnFreeBays},     // lane gridframe: long braced bays, the columns left out
              {"secondary_axis_points", plan.secondaryNotes},  // lane gridframe: outline points with no column of their own
              {"spacing", plan.spacing},
+             {"sill_packing", plan.packing},                     // lane frameinputs (抜-1)
+             {"member_sections", plan.memberSectionNotes},       // lane frameinputs (抜-2): the posts that followed
              {"generation_ms",
               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()}};
     if (const json note = plan.planNote(); !note.is_null()) resultJson["first_floor"] = note;  // lane lshape

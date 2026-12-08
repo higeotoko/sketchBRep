@@ -28,6 +28,14 @@
       "depth": 105,
       "material_class": "timber"
     },
+    "TIMBER-33x105": {
+      "name": "33×105",
+      "kind": "rectangle",
+      "width": 33,
+      "depth": 105,
+      "material_class": "timber",
+      "note": "間柱。公共住宅の図面などで指定される厚 33。量販の在庫は 27・30 が主（docs/lanes/frameinputs.md §3）。"
+    },
     "TIMBER-30x120": {
       "name": "30×120",
       "kind": "rectangle",
@@ -63,6 +71,14 @@
       "depth": 105,
       "material_class": "timber"
     },
+    "TIMBER-50x75": {
+      "name": "50×75",
+      "kind": "rectangle",
+      "width": 50,
+      "depth": 75,
+      "material_class": "timber",
+      "note": "垂木。図面の指定（例題I S-5・A-17）。量販の在庫は 45×45・45×60 が主で、製材所への注文寸法（docs/lanes/frameinputs.md §3）。"
+    },
     "TIMBER-90x90": {
       "name": "90×90",
       "kind": "rectangle",
@@ -83,6 +99,14 @@
       "width": 105,
       "depth": 120,
       "material_class": "timber"
+    },
+    "TIMBER-105x135": {
+      "name": "105×135",
+      "kind": "rectangle",
+      "width": 105,
+      "depth": 135,
+      "material_class": "timber",
+      "note": "母屋・小屋梁。県のスパン表の断面（製材の JAS の寸法、docs/lanes/frameinputs.md §3）。"
     },
     "TIMBER-105x150": {
       "name": "105×150",

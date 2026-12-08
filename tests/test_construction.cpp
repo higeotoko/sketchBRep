@@ -133,7 +133,7 @@ TEST_F(Construction, ProductsAndSheetsDoNotInventMemberDimensions) {
 
 TEST_F(Construction, SearchPaginationAndReadEffects) {
   const auto a = ok("list_sections", {{"system", "timber"}, {"role", "rafter"}, {"limit", 1}, {"offset", 1}});
-  EXPECT_EQ(a["total_matches"], 4);
+  EXPECT_EQ(a["total_matches"], 5);  // lane frameinputs: 50x75 added
   EXPECT_EQ(a["matches"].size(), 1u);
   EXPECT_EQ(ok("list_sections", {{"query", "H-400x200x8x13"}})["exact"].size(), 1u);
   for (const char* command : {"list_sections", "get_construction_guide"})

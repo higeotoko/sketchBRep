@@ -261,6 +261,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   // The section of the selected members changed at once (one undo step),
   // chosen in the member settings dialog.
   void changeSelectedMembersSection();
+  // Lane frameinputs (例題I 抜-2): the section of some pieces of a generated timber frame, kept as the frame's input
+  // (inputs.member_sections) so a regeneration makes them again with it; previewed as the frame made again.
+  void changeFrameMemberSections(const std::vector<doc::ObjectId>& pieces);
   // Tools > Members > steel / column / beam: the member tool with that
   // entry's own settings.
   void startMember(const std::string& entry);
