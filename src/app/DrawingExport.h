@@ -84,6 +84,7 @@ class DrawingDialog : public QDialog {
     std::function<void()> textHeights, sections, sheetScales;
     std::function<Status(const std::string& key, const std::string& value)> choose;
     std::function<std::string(const std::string& key)> chosen;
+    std::function<void()> districtPlan;  // lane district2: 地区計画・建築協定… (DistrictPlanDialog.cpp)
   };
   void setSettingsHooks(SettingsHooks hooks);
   // The model changed (its drawing choices): the dialog's copy is taken again and the drawing made again.

@@ -191,6 +191,9 @@ struct Region {
   std::string energyReviewNote;
   RegionSource buildingOrdinance;           // the region's building ordinance (建築基準条例 ...)
   std::vector<RegionSource> links;          // more pages for the person (手続き ...)
+  // Lane district2 (docs/406 その 13 の 2 ①): the pages of the 地区計画 procedures (notification 行為の届出, greening 緑化率,
+  // design 形態意匠の認定, agreement_form 建築協定等手続状況届出書, ordinance 条例): URLs only, never a district's values.
+  std::map<std::string, RegionSource> districtProcedures;
 };
 
 // Every region with data (built into the program from assets/regions), the layers composed; the layers themselves

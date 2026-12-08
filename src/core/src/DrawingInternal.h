@@ -43,5 +43,10 @@ bool seenFromViewer(const doc::Document& document, const gp_Pnt& point, const gp
 // Lane layout: the site plan's building: the walls' outline solid (into `outline`), the roofs' lines dashed.
 void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std::vector<Item>& visible, std::vector<Item>& hidden,
                        std::vector<Item>& outline);
+// Lane district2 (DistrictPlanSheets.cpp, 細則 別表第1 (60)〜(68)): the 地区計画 on the site plan (壁面の位置の限度の線・外壁又は
+// 柱の面の位置・垣又はさくの構造・区域の境界線), on the elevations (垣又はさくの構造) and the sections' note of its height line.
+void addDistrictSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View& view);
+void addDistrictElevationMarks(const doc::Document& document, const ViewSpec& spec, View& view);
+void addDistrictSectionNotes(const ViewSpec& spec, View& view);
 
 }  // namespace sbr::draw::detail

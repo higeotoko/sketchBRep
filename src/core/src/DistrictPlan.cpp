@@ -199,7 +199,7 @@ json normalizeItems(const json& items) {
 
 json normalizeDistrict(const json& v) {
   if (v.is_null() || (v.is_object() && v.empty())) return json();
-  onlyKeys(v, "地区計画", {"status", "name", "subarea", "ordinance", "source", "items", "notification_only", "procedures"});
+  onlyKeys(v, "地区計画", {"status", "name", "subarea", "ordinance", "source", "items", "notification_only", "procedures", "straddle"});
   json o{{"status", choice(v.value("status", json("unchecked")), "status", {"unchecked", "outside", "inside_no_rules", "inside"})}};
   for (const char* k : {"name", "subarea", "ordinance"})
     if (v.contains(k)) {
@@ -224,6 +224,27 @@ json normalizeDistrict(const json& v) {
     q["notification"] = choice(p.value("notification", json("")), "届出（notification）", {"", "done", "planned", "not_required"});
     if (p.contains("notification_month")) q["notification_month"] = oneLine(p.at("notification_month"), "届出の予定");
     o["procedures"] = q;
+  }
+  // Lane district2 (横浜市地区計画条例 第11条): the site across the district's edge or two subareas.
+  if (v.contains("straddle") && !v.at("straddle").is_null()) {
+    const json& s = v.at("straddle");
+    onlyKeys(s, "区域・地区にまたがる敷地（straddle）", {"other", "majority", "line", "note"});
+    json q = json::object();
+    q["other"] = oneLine(s.value("other", json("")), "もう一方（other：outside か地区の名前）");
+    if (q["other"].get<std::string>().empty()) throw Fail{"straddle.other は \"outside\"（区域外）か、もう一方の地区の名前を入れます"};
+    q["majority"] = choice(s.value("majority", json("")), "敷地の過半（majority）", {"this", "other"});
+    if (s.contains("line") && !s.at("line").is_null()) {
+      if (!s.at("line").is_array() || s.at("line").size() < 2) throw Fail{"straddle.line は敷地を横切る線の点 [[x, y], …]（mm、2 点以上）です"};
+      json line = json::array();
+      for (const json& p : s.at("line")) {
+        if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number())
+          throw Fail{"straddle.line の点は [x, y]（mm）です"};
+        line.push_back({p[0].get<double>(), p[1].get<double>()});
+      }
+      q["line"] = line;
+    }
+    if (s.contains("note")) q["note"] = text(s.at("note"), "またがりの注");
+    o["straddle"] = q;
   }
   if (o["status"] == "unchecked" && o.size() == 1) return json();
   return o;
@@ -646,6 +667,42 @@ PermitCheck heightRow(const Document& document, const json& d, const json& v) {
   return {kDistrictHeightItem, state, details, targets, attention};
 }
 
+// Lane district2 (条例11条): the site across the district's edge or two subareas. Its words for the rows.
+std::string straddleText(const json& d) {
+  if (!d.contains("straddle")) return {};
+  const json& s = d.at("straddle");
+  const std::string other = s.value("other", std::string());
+  return std::string("敷地が") + (other == "outside" ? "地区計画の区域の内外" : "地区（" + other + "）") + "にまたがる（入力）。敷地の過半は" +
+         (s.value("majority", std::string()) == "this" ? "この地区" : other == "outside" ? "区域外" : other) + "。";
+}
+// 条例11条: 用途（5条）・敷地面積（8条）・建築面積（10条の2）は敷地の過半の属する区域・地区の規定を敷地の全部に（過半が区域外なら
+// 掛からない）. The other items: the ordinance says nothing (未確定; read as 部分ごと) — a row that passes is 要確認 then.
+void straddleWholeSite(PermitCheck& row, const json& d) {
+  if (!d.contains("straddle")) return;
+  const json& s = d.at("straddle");
+  const std::string other = s.value("other", std::string());
+  if (s.value("majority", std::string()) == "this") {
+    row.details += "\n" + straddleText(d) + "条例第11条：過半がこの地区なので、この地区の規定を敷地の全部に。";
+    return;
+  }
+  if (other == "outside") {
+    row = {row.item, "対象外", sitePrefix(d) + straddleText(d) + "\n条例第11条：敷地の過半が区域外なので、この項目は掛かりません（入力による）。\n" + kLawBasis, {}, false};
+  } else {
+    row.details += "\n" + straddleText(d) + "条例第11条：敷地の過半が別の地区（" + other + "）なので、その地区の規定を敷地の全部に。ここの値では決まりません。";
+    row.state = "要確認";
+    row.attention = true;
+  }
+}
+void straddleByParts(PermitCheck& row, const json& d, const char* how) {
+  if (!d.contains("straddle")) return;
+  row.details += "\n" + straddleText(d) + how;
+  if (row.state == "参考値内" || row.state == "知らせ") {
+    row.state = "要確認";
+    row.attention = true;
+  }
+}
+const char* kStraddleParts = "この項目の扱いは条例第11条に無い（未確定。部分ごとと読む案）。申請先に確かめます。配置図に区域・地区の境界線を描きます。";
+
 }  // namespace
 
 std::string districtStatusName(const std::string& status) {
@@ -725,20 +782,30 @@ std::vector<PermitCheck> districtSiteChecks(const Document& document) {
     }
     if (!none.empty()) details += "\n定めなし（入力）：" + none;
     if (!missing.empty()) details += "\n未入力：" + missing + "（それぞれの行）";
+    if (d.contains("straddle"))
+      details += "\n" + straddleText(d) + "条例第11条：用途・敷地面積の最低限度は敷地の過半の属する区域・地区の規定を敷地の全部に。"
+                 "ほかの項目は条例に無い（未確定）。" + (d.at("straddle").contains("line") ? "" : "配置図の境界線は straddle.line を入れると描きます。");
     details += "\n確認で照らすのは条例の字・値です（地区計画の計画書と違う事があります）。条例に無い項目は届出だけです。\n" + std::string(kLawBasis);
     out.push_back({kDistrictAreaItem, src ? "区域内" : "入力不足", details, {}, !src});
     if (const json* v = item(d, "min_site_area"); !v)
       out.push_back({kDistrictSiteAreaItem, "未入力", missingRow("敷地面積の最低限度"), {}, true});
-    else if (!isNone(*v))
+    else if (!isNone(*v)) {
       out.push_back(siteAreaRow(document, d, *v));
+      straddleWholeSite(out.back(), d);
+    }
     if (const json* v = item(d, "use"); !v)
       out.push_back({kDistrictUseItem, "未入力", missingRow("建築物の用途の制限"), {}, true});
-    else if (!isNone(*v))
+    else if (!isNone(*v)) {
       out.push_back(useRow(document, d, *v));
+      straddleWholeSite(out.back(), d);
+    }
     {
       const json* c = item(d, "max_coverage_pct");
       const json* f = item(d, "max_far_pct");
-      if (!(c && isNone(*c) && f && isNone(*f))) out.push_back(ratioRow(document, d));
+      if (!(c && isNone(*c) && f && isNone(*f))) {
+        out.push_back(ratioRow(document, d));
+        straddleByParts(out.back(), d, "建蔽率・容積率は法第68条の8 により敷地の部分の面積で按分します（この行は按分していません）。");
+      }
     }
     out.push_back(noticeRow(d));
   }
@@ -778,6 +845,8 @@ std::vector<PermitCheck> districtElevationChecks(const Document& document) {
     out.push_back({kDistrictFenceItem, "未入力", missingRow("垣又はさくの構造"), {}, true});
   else if (!isNone(*v))
     out.push_back(fenceRow(document, d, *v));
+  for (PermitCheck& row : out)
+    if (row.state != "未入力") straddleByParts(row, d, kStraddleParts);  // lane district2 (条例11条)
   return out;
 }
 
@@ -822,7 +891,330 @@ std::string districtPlanJson(const Document& document) {
     out["height"] = h;
   }
   out["input"] = "set_district_plan（地区計画）・set_building_agreement（建築協定）。画面：敷地 › 地区計画・建築協定…";
+  // Lane district2: what the papers show (配置図・断面図・立面図・計画概要・照合表・届出書 第二面・提出図書).
+  {
+    json papers = json::object();
+    const auto row = districtOutlineRow(document);
+    papers["outline_row"] = {{"item", row[0]}, {"value", row[1]}, {"basis", row[2]}};
+    const auto given = projectOutline(document);
+    papers["other_zones"] = districtOtherZones(document, given.count("other_zones") ? given.at("other_zones") : std::string());
+    if (const auto w = districtWallLimits(document)) papers["site_plan_wall_limit"] = {{"road_mm", w->roadMm}, {"neighbor_mm", w->neighborMm}};
+    std::string why;
+    if (const auto h = districtHeightRule(document, &why))
+      papers["section_height_limit"] = {{"abs_mm", h->heightCapMm}, {"north_b_mm", h->northRiseMm ? json(*h->northRiseMm) : json()},
+                                        {"north_a", h->slant.empty() ? json() : json(h->slant.front().slope)}};
+    else if (!why.empty())
+      papers["section_height_limit"] = {{"not_drawn", why}};
+    if (const auto s = districtStraddle(document)) papers["straddle_line_points"] = s->line.size();
+    const draw::Table table = districtCheckTable(document);
+    if (!table.rows.empty()) papers["check_table"] = {{"title", table.title}, {"headers", table.headers}, {"rows", table.rows}};
+    json side2 = json::object();
+    for (const auto& [k, v] : agreementFormSide2(document)) side2[k] = v;
+    papers["agreement_form_side2"] = side2;
+    json subs = json::array();
+    for (const auto& s : districtSubmissions(document)) subs.push_back({{"name", s.name}, {"notes", s.notes}, {"url", s.url}});
+    papers["submissions"] = subs;
+    out["papers"] = papers;
+  }
   return out.dump();
+}
+
+// ---- Lane district2 ----
+
+std::string districtTitle(const Document& document) {
+  const json d = districtOf(document);
+  if (d.value("status", std::string()) != "inside") return {};
+  std::string n = d.value("name", std::string());
+  if (d.contains("subarea")) n += (n.empty() ? "" : "　") + d.at("subarea").get<std::string>();
+  return n;
+}
+
+std::optional<DistrictWallLimits> districtWallLimits(const Document& document) {
+  const json d = districtOf(document);
+  if (d.value("status", std::string()) != "inside") return std::nullopt;
+  const json* v = item(d, "wall_position");
+  if (!v || isNone(*v)) return std::nullopt;
+  return DistrictWallLimits{v->value("road_m", 0.0) * 1000.0, v->value("neighbor_m", 0.0) * 1000.0};
+}
+
+std::optional<HeightDistrictRule> districtHeightRule(const Document& document, std::string* why) {
+  const json d = districtOf(document);
+  if (d.value("status", std::string()) != "inside") return std::nullopt;
+  const json* v = item(d, "max_height");
+  if (!v || isNone(*v)) return std::nullopt;
+  HeightDistrictRule rule;
+  rule.name = kDistrictHeightSource;
+  rule.roadOppositeSide = false;  // 前面道路の中心線から (the half width, on the study's word), as the stage 10 row
+  if (v->contains("abs_m")) rule.heightCapMm = v->at("abs_m").get<double>() * 1000.0;
+  if (!v->value("north", json::array()).empty()) {
+    const HeightFigures f = heightFigures(document, *v);
+    if (!f.clause) {
+      if (why) *why = "軒の高さが測れず、真北方向の限度のどの行が掛かるか決められない";
+      if (rule.heightCapMm <= 0) return std::nullopt;
+    } else {
+      const double b = f.clause->at("b_m").get<double>() * 1000.0 + f.reliefMm;
+      rule.northRiseMm = b;
+      rule.slant = {RegionSlantSegment{0, b, f.clause->at("a").get<double>()}};
+      rule.label = f.clauseText;
+    }
+  }
+  return rule;
+}
+
+std::optional<DistrictFenceRule> districtFenceRule(const Document& document) {
+  const json d = districtOf(document);
+  if (d.value("status", std::string()) != "inside") return std::nullopt;
+  const json* v = item(d, "fence");
+  if (!v || isNone(*v)) return std::nullopt;
+  DistrictFenceRule r;
+  r.text = v->value("text", std::string());
+  if (r.text.empty()) r.text = "開放性のある物（生け垣・フェンスなど）";
+  r.roadOnly = v->value("road_only", false);
+  return r;
+}
+
+std::optional<DistrictStraddle> districtStraddle(const Document& document) {
+  const json d = districtOf(document);
+  if (d.value("status", std::string()) != "inside" || !d.contains("straddle")) return std::nullopt;
+  const json& s = d.at("straddle");
+  DistrictStraddle out;
+  out.other = s.value("other", std::string());
+  out.majority = s.value("majority", std::string());
+  double z = 0;
+  if (const auto& site = document.settings().siteBoundary)
+    if (const auto g = document.siteBoundaryGeometry(site->outline); g && !g->vertices.empty()) z = g->vertices.front().Z();
+  for (const json& p : s.value("line", json::array())) out.line.emplace_back(p[0].get<double>(), p[1].get<double>(), z);
+  out.label = out.other == "outside" ? "地区計画の区域の境界（向こう側：区域外）" : "地区の境界（向こう側：" + out.other + "）";
+  return out;
+}
+
+std::vector<std::string> districtOutlineRow(const Document& document) {
+  const json d = districtOf(document);
+  const std::string status = d.value("status", std::string("unchecked"));
+  // Short: the name goes in その他の区域 (districtOtherZones); this says the state.
+  std::string value = std::string("地区計画 ") +
+                      (status == "inside" ? "区域内" + (d.contains("subarea") ? "（" + d.at("subarea").get<std::string>() + "）" : std::string())
+                       : status == "inside_no_rules" ? std::string("区域内（地区整備計画なし）")
+                       : status == "outside" ? std::string("区域外")
+                                             : std::string("未確認"));
+  if (status == "inside") {
+    if (d.contains("straddle")) value += "（敷地の一部）";
+    const std::string n = d.value("procedures", json::object()).value("notification", std::string());
+    value += n == "done" ? "・届出済" : n == "planned" ? "・届出予定" : "";
+  }
+  const std::string a = agreementStatus(document);
+  value += "／建築協定 " + (a == "inside" ? agreementOf(document).value("name", std::string("区域内")) : a == "outside" ? std::string("区域外") : std::string("未確認"));
+  std::string basis = "地区計画・建築協定の入力";
+  if (status == "inside" || status == "outside" || status == "inside_no_rules") {
+    const std::string title = d.contains("source") ? d.at("source").value("title", std::string()) : std::string();
+    if (!title.empty()) basis += "。出典 " + title;
+  }
+  return {"地区計画・建築協定", value, basis};
+}
+
+std::string districtOtherZones(const Document& document, const std::string& given) {
+  const json d = districtOf(document);
+  const std::string status = d.value("status", std::string());
+  if (status != "inside" && status != "inside_no_rules") return given;
+  std::string name = d.value("name", std::string());
+  if (name.empty()) return given;
+  // 「栄長尾台地区地区計画（A地区）」: the subarea in brackets (調べ物 §3.1 の読みの案).
+  std::string words = name + (d.contains("subarea") ? "（" + d.at("subarea").get<std::string>() + "）" : std::string());
+  if (given.find(name) != std::string::npos) return given;
+  return given.empty() ? words : given + "、" + words;
+}
+
+bool districtFenceFacesRoad(const Document& document, const SiteFence& fence) { return fenceOnRoad(document, fence); }
+
+namespace {
+// The first `max` characters of UTF-8 words (a table's cell is one line).
+std::string shortWords(const std::string& s, std::size_t max, bool* cut = nullptr) {
+  std::size_t chars = 0, i = 0;
+  while (i < s.size() && chars < max) {
+    const unsigned char c = static_cast<unsigned char>(s[i]);
+    i += c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+    ++chars;
+  }
+  if (cut) *cut = i < s.size();
+  return i < s.size() ? s.substr(0, i) + "…" : s;
+}
+}  // namespace
+
+draw::Table districtCheckTable(const Document& document) {
+  draw::Table t;
+  const json d = districtOf(document);
+  if (d.value("status", std::string()) != "inside") return t;
+  t.title = "地区計画の照合表";
+  t.headers = {"項目", "地区計画の値（" + d.value("subarea", std::string("地区")) + "）", "計画の値", "判定", "確認の対象"};
+  std::map<std::string, std::string> states;
+  for (const auto& rows : {districtSiteChecks(document), districtElevationChecks(document)})
+    for (const auto& r : rows) states[r.item] = r.state;
+  const auto stateOf = [&](const char* item) { return states.count(item) ? states.at(item) : std::string("―"); };
+  std::vector<std::string> notes;
+  const auto noted = [&](const std::string& words, std::size_t max = 30) {
+    bool cut = false;
+    std::string s = shortWords(words, max, &cut);
+    if (cut) {
+      notes.push_back("注" + std::to_string(notes.size() + 1) + "：" + words);
+      s += "（注" + std::to_string(notes.size()) + "）";
+    }
+    return s;
+  };
+  const auto none = [&](const char* label) { t.rows.push_back({label, "定めなし", "―", "―", "○"}); };
+  const auto missing = [&](const char* label) { t.rows.push_back({label, "未入力", "―", "未入力", "○"}); };
+  // 用途
+  if (const json* v = item(d, "use"); !v) missing("建築物の用途");
+  else if (isNone(*v)) none("建築物の用途");
+  else {
+    const auto outline = projectOutline(document);
+    t.rows.push_back({"建築物の用途", noted(v->value("text", std::string())), outline.count("main_use") ? outline.at("main_use") : std::string("未入力"),
+                      stateOf(kDistrictUseItem), "○"});
+  }
+  // 敷地面積の最低限度
+  if (const json* v = item(d, "min_site_area"); !v) missing("敷地面積の最低限度");
+  else if (isNone(*v)) none("敷地面積の最低限度");
+  else {
+    std::string law = num(v->at("m2").get<double>()) + " ㎡";
+    if (v->value("per_unit_m2", 0.0) > 0) law += "かつ住戸数×" + num(v->at("per_unit_m2").get<double>()) + " ㎡";
+    const auto area = siteAreaM2(document);
+    t.rows.push_back({"敷地面積の最低限度", law, area ? fixed(*area, 2) + " ㎡（住戸 " + std::to_string(v->value("units", 1)) + "）" : std::string("―"),
+                      stateOf(kDistrictSiteAreaItem), "○"});
+  }
+  // 壁面の位置
+  if (const json* v = item(d, "wall_position"); !v) missing("壁面の位置");
+  else if (isNone(*v)) none("壁面の位置");
+  else {
+    const double road = v->value("road_m", 0.0), neighbor = v->value("neighbor_m", 0.0);
+    std::string law = "道路側 " + (road > 0 ? fixed(road, 1) + " m" : std::string("なし")) + "・隣地側 " + (neighbor > 0 ? fixed(neighbor, 1) + " m" : std::string("なし"));
+    const WallSetbackResult r = measureWallPosition(document, road * 1000, neighbor * 1000, true);
+    std::string plan = "―";
+    if (r.state.empty()) {
+      plan = "外壁・柱の面から最短：";
+      plan += r.closestRoad ? "道路側 " + grouped(r.closestRoad->roadMm) + " mm" : std::string("道路側 ―");
+      plan += r.closestNeighbor ? "・隣地側 " + grouped(r.closestNeighbor->neighborMm) + " mm" : std::string("・隣地側 ―");
+    }
+    t.rows.push_back({"壁面の位置", law, plan, stateOf(kDistrictWallItem), "○"});
+  }
+  // 高さの最高限度
+  if (const json* v = item(d, "max_height"); !v) missing("高さの最高限度");
+  else if (isNone(*v)) none("高さの最高限度");
+  else {
+    std::string law;
+    if (v->contains("abs_m")) law = num(v->at("abs_m").get<double>()) + " m";
+    const HeightFigures fig = heightFigures(document, *v);
+    if (!fig.clauseText.empty()) law += (law.empty() ? "" : "・") + fig.clauseText;
+    else if (!v->value("north", json::array()).empty()) law += (law.empty() ? "" : "・") + std::string("真北方向の限度（軒で選ぶ）");
+    std::string plan = std::string("高さ ") + (fig.heightMm ? grouped(*fig.heightMm) + " mm" : std::string("―")) + "・軒 " +
+                       (fig.eaveMm ? grouped(*fig.eaveMm) + " mm" : std::string("―"));
+    t.rows.push_back({"高さの最高限度", law, plan, stateOf(kDistrictHeightItem), "○"});
+  }
+  // 建蔽率・容積率
+  {
+    const json* c = item(d, "max_coverage_pct");
+    const json* fa = item(d, "max_far_pct");
+    if (c && isNone(*c) && fa && isNone(*fa)) {
+      none("建蔽率・容積率の最高限度");
+    } else {
+      const auto pct = [&](const json* v) { return !v ? std::string("未入力") : isNone(*v) ? std::string("定めなし") : num(v->get<double>()) + " %"; };
+      const AreaTable areas = areaTable(document);
+      const auto area = siteAreaM2(document);
+      std::string plan = "―";
+      if (area && areas.buildingKnown && areas.ratioKnown)
+        plan = fixed(areas.buildingArea / 1e6 / *area * 100, 2) + " %・" + fixed(areas.ratioTotal / 1e6 / *area * 100, 2) + " %";
+      t.rows.push_back({"建蔽率・容積率の最高限度", pct(c) + "・" + pct(fa), plan, stateOf(kDistrictRatioItem), "○"});
+    }
+  }
+  // 垣又はさくの構造
+  if (const json* v = item(d, "fence"); !v) missing("垣又はさくの構造");
+  else if (isNone(*v)) none("垣又はさくの構造");
+  else {
+    std::string plan;
+    const SiteFences fences = siteFencesOf(document);
+    if (fences.none) plan = "塀なし";
+    for (const SiteFence& fe : fences.fences) {
+      if (fe.status == "remove") continue;
+      if (v->value("road_only", false) && !fenceOnRoad(document, fe)) continue;
+      plan += (plan.empty() ? "" : "・") + fenceLabel(fe);
+    }
+    if (plan.empty()) plan = v->value("road_only", false) ? "道路に面する塀なし" : "―";
+    t.rows.push_back({"垣又はさくの構造", noted(v->value("text", std::string("開放性のある物")) + (v->value("road_only", false) ? "（道路に面する物）" : "")),
+                      noted(plan, 40), stateOf(kDistrictFenceItem), "○"});
+  }
+  // 緑化率（都市緑地法：確認の対象）・形態意匠（認定）・届出だけの項目
+  if (const json* v = item(d, "greening_min_pct"); v && !isNone(*v))
+    t.rows.push_back({"緑化率の最低限度", num(v->get<double>()) + " %", "緑化率の適合証明で", "確認申請の前に証明", "○（都市緑地法）"});
+  if (const json* v = item(d, "design_text"); v && !isNone(*v))
+    t.rows.push_back({"形態又は意匠", noted(v->get<std::string>()), "―", "市長の認定で確認", "×（認定）"});
+  for (const json& n : d.value("notification_only", json::array()))
+    t.rows.push_back({n.value("item", std::string()), noted(n.value("text", std::string())), "―", "届出で確認", "×（届出）"});
+  {
+    const json p = d.value("procedures", json::object());
+    const std::string n = p.value("notification", std::string());
+    t.rows.push_back({"行為の届出（都市計画法 第58条の2）", "着手の 30 日前まで（確認申請の前）",
+                      n == "done" ? "届出済" : n == "planned" ? "届出予定" + (p.contains("notification_month") ? "（" + p.at("notification_month").get<std::string>() + "）" : std::string())
+                      : n == "not_required" ? "不要（入力）" : "未入力",
+                      n.empty() ? "要確認" : "知らせ", "×（届出）"});
+  }
+  t.notes.push_back(districtTitle(document) + "。出典：" + sourceText(d));
+  if (d.contains("straddle")) t.notes.push_back(straddleText(d) + "条例第11条（用途・敷地面積は過半の地区の規定を敷地の全部に。ほかの項目は部分ごと：未確定）。");
+  t.notes.push_back("判定は段階1・10 の行と同じ（比べただけで、適合の判断ではありません）。「届出で確認」は計画書にあって条例に無い項目：確認の対象でなく、届出で照らされます。");
+  for (auto& n : notes) t.notes.push_back(std::move(n));
+  t.notes.push_back(kLawBasis);
+  return t;
+}
+
+std::vector<DistrictSubmission> districtSubmissions(const Document& document) {
+  std::vector<DistrictSubmission> out;
+  const json d = districtOf(document);
+  if (d.value("status", std::string()) != "inside") return out;
+  const Region* region = regionOf(document);
+  const auto url = [&](const char* key) {
+    if (!region) return std::string();
+    const auto it = region->districtProcedures.find(key);
+    return it == region->districtProcedures.end() ? std::string() : it->second.url;
+  };
+  const json p = d.value("procedures", json::object());
+  const std::string n = p.value("notification", std::string());
+  if (n != "not_required")
+    out.push_back({"地区計画の区域内における行為の届出書（都市計画法 第58条の2）", "地区計画.*届出|行為の届出", "地区計画の照合表",
+                   std::string("確認申請の前に届出（") + (n == "done" ? "届出済" : n == "planned" ? "届出予定" : "状況は未入力") +
+                       "）。添付に照合表（制限に適合している状況）・配置図・立面図。届出先は地区ごとの担当課",
+                   url("notification")});
+  if (const json* v = item(d, "greening_min_pct"); v && !isNone(*v))
+    out.push_back({"緑化率の適合証明（都市緑地法 第41条）", "緑化", {}, "緑化率 " + num(v->get<double>()) + " % 以上。確認申請の前に証明を受ける",
+                   url("greening")});
+  if (const json* v = item(d, "design_text"); v && !isNone(*v))
+    out.push_back({"形態意匠の認定証（景観法 第76条の条例）", "形態意匠|認定", {}, "市長の認定。認定証の交付後でなければ工事できない", url("design")});
+  return out;
+}
+
+std::map<std::string, std::string> agreementFormSide2(const Document& document) {
+  std::map<std::string, std::string> v;
+  const json a = agreementOf(document);
+  const std::string as = a.value("status", std::string());
+  if (as == "outside") v["check_agreement_not_required"] = "1";
+  if (as == "inside") {
+    const std::string c = a.value("consulted", std::string());
+    if (c == "done") v["check_agreement_consulted_done"] = "1";
+    if (c == "in_progress") v["check_agreement_consulted_in_progress"] = "1";
+    if (a.contains("name")) v["agreement_name"] = a.at("name").get<std::string>();
+  }
+  const json d = districtOf(document);
+  const std::string ds = d.value("status", std::string());
+  if (ds == "outside" || ds == "inside_no_rules") v["check_district_not_required"] = "1";
+  if (ds == "inside") {
+    const json p = d.value("procedures", json::object());
+    const std::string n = p.value("notification", std::string());
+    if (n == "done") v["check_district_notified"] = "1";
+    if (n == "planned") {
+      v["check_district_planned"] = "1";
+      if (p.contains("notification_month")) v["district_planned_month"] = p.at("notification_month").get<std::string>();
+    }
+    if (n == "not_required") v["check_district_not_required"] = "1";
+    const std::string title = districtTitle(document);
+    if (!title.empty()) v["district_area_name"] = title;
+  }
+  return v;
 }
 
 }  // namespace sbr::doc

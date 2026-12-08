@@ -2141,6 +2141,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     if (spec.title != "地盤面算出表") {
       const auto before = view.calculationNotes.size();
       wallDistances = detail::addSitePlanMarks(document, spec, view, all);
+      detail::addDistrictSitePlanMarks(document, spec, view);  // lane district2
       marksNotes.assign(view.calculationNotes.begin() + static_cast<std::ptrdiff_t>(before), view.calculationNotes.end());
       view.calculationNotes.resize(before);
     }
@@ -3073,6 +3074,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
       view.calculationNotes.push_back(
           "高さ制限：高さ制限の確認で入力した値による、この断面での最も低い制限（道路・隣地・北側・高度地区）。"
           "隣地斜線は近似。未確認の範囲は描いていない。法規の適合は未評価。");
+      detail::addDistrictSectionNotes(spec, view);  // lane district2
     }
     // docs/303: the ground line (GL): the level named GL (or the study's GL), across the building and a
     // little past it, extra thick, with the ground symbol (short thin slanted strokes) under it, as the
@@ -3308,6 +3310,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           }
         }
         detail::addElevationSiteMarks(document, spec, *gl, left, rightmost, view, u0, u1);  // lane sitedraw
+        detail::addDistrictElevationMarks(document, spec, view);  // lane district2
         view.items.push_back(line(Pen::Ground, gp_Pnt2d(u0, v), gp_Pnt2d(u1, v)));
         const double step = 4.0 * sp, len = 2.0 * sp;
         // The symbol only past the building's ends: under the building the span dimensions are read.

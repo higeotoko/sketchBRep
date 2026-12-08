@@ -655,6 +655,9 @@ void DrawingDialog::setSettingsHooks(SettingsHooks hooks) {  // lane layout (doc
   opener(tr("図面一式に出す断面..."), QStringLiteral("drawingSectionsButton"),
          tr("保存済みの断面のうち、図面一式の断面図（A-A、B-B…）にする物"), settingsHooks_.sections);
   opener(tr("紙ごとの縮尺..."), QStringLiteral("drawingSheetScalesButton"), tr("図面一式の紙ごとの縮尺"), settingsHooks_.sheetScales);
+  opener(tr("地区計画・建築協定..."), QStringLiteral("drawingDistrictPlanButton"),  // lane district2
+         tr("地区計画の区域・条例の値（配置図の壁面の位置の線・断面の高さの限度の線・垣さくの字・計画概要・照合表に出ます）と建築協定"),
+         settingsHooks_.districtPlan);
   openers->addStretch();
   rows->addLayout(openers);
   if (settingsHooks_.choose) {

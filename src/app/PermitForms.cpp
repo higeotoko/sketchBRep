@@ -3,6 +3,7 @@
 
 #include "DrawingExport.h"
 #include "VicinityMapFetcher.h"
+#include "sbr/doc/DistrictPlan.h"  // lane district2
 #include "sbr/doc/Schedules.h"
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/doc/ColumnCheck.h"
@@ -711,6 +712,12 @@ QByteArray buildAgreementForm(const doc::Document& document, QStringList* unfill
   }
   if (values.value(QStringLiteral("building_above")).isEmpty()) missing.push_back(tr("階数"));
   values.insert(QStringLiteral("check_agreement_yokohama"), QStringLiteral("1"));
+  // Lane district2: 第二面 の 2 行（建築協定に関する協議・地区計画区域内における行為の届出）from the district plan's input;
+  // a row not known (確かめていない) is left for the person.
+  const auto side2 = doc::agreementFormSide2(document);
+  for (const auto& [key, value] : side2) values.insert(QString::fromStdString(key), QString::fromStdString(value));
+  values.insert(QStringLiteral("district_planned_month"),
+                side2.count("district_planned_month") ? QString::fromStdString(side2.at("district_planned_month")) : QStringLiteral("　年　月"));
   if (unfilled) *unfilled = missing;
   auto entries = readTemplate(QStringLiteral(":/permit_forms/agreement.sbrform"));
   if (entries.isEmpty()) return {};

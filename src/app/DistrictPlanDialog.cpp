@@ -242,6 +242,15 @@ void MainWindow::showDistrictPlanDialog(const QString& part) {
     row->addWidget(notificationMonth);
     itemsForm->addRow(tr("行為の届出（法58条の2）"), row);
   }
+  // Lane district2 (条例第11条): the site across the district's edge or two subareas, and the line to draw on the site plan.
+  auto* straddle = combo(itemsGroup, "districtStraddle", {{tr("またがらない（敷地の全部がこの地区）"), {}},
+                                                          {tr("またがる・敷地の過半がこの地区"), QStringLiteral("this")},
+                                                          {tr("またがる・敷地の過半がもう一方"), QStringLiteral("other")}});
+  auto* straddleOther = line(itemsGroup, "districtStraddleOther", tr("もう一方：区域外なら空のまま、別の地区ならその名前"));
+  auto* straddleLine = line(itemsGroup, "districtStraddleLine", tr("境界線の点（mm、配置図に描く）：x,y; x,y …"));
+  itemsForm->addRow(tr("区域・地区にまたがる敷地"), straddle);
+  itemsForm->addRow(QString(), straddleOther);
+  itemsForm->addRow(QString(), straddleLine);
   layout->addWidget(itemsGroup);
 
   // 建築協定
@@ -353,6 +362,16 @@ void MainWindow::showDistrictPlanDialog(const QString& part) {
     const json p = d.value("procedures", json::object());
     select(notification, str(p, "notification"));
     notificationMonth->setText(q(str(p, "notification_month")));
+    {
+      const json st = d.value("straddle", json::object());
+      select(straddle, str(st, "majority"));
+      const std::string other = str(st, "other");
+      straddleOther->setText(other == "outside" ? QString() : q(other));
+      QStringList points;
+      for (const json& pt : st.value("line", json::array()))
+        points << QStringLiteral("%1,%2").arg(pt[0].get<double>()).arg(pt[1].get<double>());
+      straddleLine->setText(points.join(QStringLiteral("; ")));
+    }
     const json a = all.value("agreement", json::object());
     select(aStatus, a.value("status", std::string("unchecked")));
     aName->setText(q(str(a, "name")));
@@ -426,6 +445,19 @@ void MainWindow::showDistrictPlanDialog(const QString& part) {
       json p{{"notification", s(notification->currentData().toString())}};
       if (!notificationMonth->text().trimmed().isEmpty()) p["notification_month"] = s(notificationMonth->text());
       d["procedures"] = p;
+      if (!straddle->currentData().toString().isEmpty()) {
+        json st{{"majority", s(straddle->currentData().toString())},
+                {"other", straddleOther->text().trimmed().isEmpty() ? std::string("outside") : s(straddleOther->text())}};
+        json points = json::array();
+        for (const QString& pair : straddleLine->text().split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+          const QStringList xy = pair.split(QLatin1Char(','));
+          bool okX = false, okY = false;
+          const double x = xy.size() == 2 ? xy[0].trimmed().toDouble(&okX) : 0, y = xy.size() == 2 ? xy[1].trimmed().toDouble(&okY) : 0;
+          if (okX && okY) points.push_back({x, y});
+        }
+        if (points.size() >= 2) st["line"] = points;
+        d["straddle"] = st;
+      }
     }
     json a{{"status", s(aStatus->currentData().toString())}};
     if (a["status"] == "inside") {

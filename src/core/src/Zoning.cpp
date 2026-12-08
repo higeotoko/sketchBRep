@@ -252,6 +252,11 @@ WallSetbackResult measureWallPosition(const Document& document, double roadLimit
         w.distanceMm = lineBest;
         w.nearest = lineAt;
       }
+      double& side = boundary->road[i] ? w.roadMm : w.neighborMm;
+      if (side < 0 || lineBest < side) {
+        side = lineBest;
+        (boundary->road[i] ? w.roadAt : w.neighborAt) = lineAt;
+      }
       if (limits[i] - lineBest > worst) {
         worst = limits[i] - lineBest;
         w.againstMm = lineBest;
@@ -326,6 +331,9 @@ WallSetbackResult measureWallPosition(const Document& document, double roadLimit
   }
   for (const WallSetbackPart& p : all) {
     if ((p.kind == "wall" || p.kind == "column") && (!r.closest || p.distanceMm < r.closest->distanceMm)) r.closest = p;
+    if ((p.kind == "wall" || p.kind == "column") && p.roadMm >= 0 && (!r.closestRoad || p.roadMm < r.closestRoad->roadMm)) r.closestRoad = p;
+    if ((p.kind == "wall" || p.kind == "column") && p.neighborMm >= 0 && (!r.closestNeighbor || p.neighborMm < r.closestNeighbor->neighborMm))
+      r.closestNeighbor = p;
     if (p.againstMm < p.limitMm - 0.5) r.under.push_back(p);
   }
   std::sort(r.under.begin(), r.under.end(), [](const auto& a, const auto& b) {
