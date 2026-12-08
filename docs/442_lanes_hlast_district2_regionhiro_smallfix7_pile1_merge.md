@@ -54,4 +54,4 @@
 
 ## Linux CI
 
-- （push 後に書く）
+- run 48016300460（e2fc7c5 の前後）：success。
