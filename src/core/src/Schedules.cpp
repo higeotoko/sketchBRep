@@ -1685,6 +1685,14 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
       if (value.is_object() && value.contains("volume_m3") && value.at("volume_m3").is_number())
         details += "\n" + part + "　" + number(value.at("volume_m3").get<double>(), 3) + " m³";
     }
+    // Lane pile1 (docs/lanes/pile1.md): the piles, counted apart from the concrete.
+    if (const nlohmann::json piles = plan.value("piles", nlohmann::json()); piles.is_object()) {
+      details += "\n杭　" +std::to_string(piles.value("count", 0)) + " 本";
+      if (piles.value("length_unknown", 0) < piles.value("count", 0))
+        details += "・長さの計 " + number(piles.value("total_length_mm", 0.0) / 1000.0, 2) + " m";
+      if (piles.value("length_unknown", 0) > 0) details += "（長さ未入力 " + std::to_string(piles.value("length_unknown", 0)) + " 本）";
+      details += "。照合の行は foundation_piles";
+    }
     addOpen(plan.value("unassessed", nlohmann::json::array()));
     std::vector<ObjectId> targets;
     if (!id.empty() && document.find(id)) targets.push_back(id);

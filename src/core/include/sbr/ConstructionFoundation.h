@@ -13,4 +13,9 @@ std::string foundationsOnFrame(const doc::Document& document, const std::string&
 std::string foundationsNow(const doc::Document& document, const std::string& before);
 // Read-only base-face overlap and gaps; does not establish load transfer/capacity.
 Result<std::string> foundationSupports(const doc::Document& document, const std::string& options = "{}");
+// Lane pile1 (docs/lanes/pile1.md): the piles (基礎ぐい) of the foundation plans ({foundation?} scopes one): each pile's
+// number, place, head (the bottom of the concrete over it) and tip, what it is under, the spec as given (未入力 where not
+// given: never guessed), the count and lengths, and the rows to compare them with the law (照合の行: what the notices
+// say, what is 未入力 / 未評価 / 要確認). JSON {version, plans:[...]}. The rows are for the 基礎・地盤説明書 (lane pile2).
+Result<std::string> foundationPiles(const doc::Document& document, const std::string& options = "{}");
 }

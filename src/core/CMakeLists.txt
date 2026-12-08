@@ -32,6 +32,7 @@ add_library(sbr_core STATIC
   src/Basement.cpp
   src/FoundationGround.cpp
   src/FoundationRebar.cpp  # docs/lanes/rebarloft.md
+  src/FoundationPiles.cpp  # docs/lanes/pile1.md
   src/AtticStorage.cpp  # docs/lanes/rebarloft.md
   src/JointDetails.cpp
   src/EnvelopeDetails.cpp

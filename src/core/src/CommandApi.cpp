@@ -6401,7 +6401,14 @@ const std::vector<CommandDef>& commands() {
        "footing:{bar,pitch}, footing_edge:{bar} (strip, 第4項三号), vent:{bar} (換気口の周辺), grade (SD295), concrete_fc, slump, "
        "cover_stem, cover_base (mm), lap, anchorage (×径), source}. A bar is \"D13\" (異形鉄筋) or \"φ9\" (丸鋼). Compared with "
        "告示1347号 第一 第3項五号・第4項三号 in foundation_ground_table and stage 8; 令73・74・79 for reference only. Never guess bars: "
-       "use the drawings' or the person's values.",
+       "use the drawings' or the person's values. "
+       "docs/lanes/pile1.md: piles (基礎ぐい, 小口径鋼管杭) under any type: piles:{spec:{kind:steel_pipe, method, install "
+       "(rotary|driven|pressed|vibrated|bored|other), approval (minister|certified|technical|none), approval_no, approval_by, pipe_d, "
+       "pipe_t, steel, wing_d, wing_t, length, unit_length, joints, joint_method, tip_depth_gl, bearing_layer, allowable_kn, "
+       "allowable_basis, count_spec, embed_mm, head_detail, source (needed with any value)}, at:[[x,y] | {at:[x,y], length}]} "
+       "(world mm): each pile (kind foundation_pile, steel, not in the concrete volumes) hangs from the bottom of the concrete "
+       "over it (+embed_mm up into it), a pipe with a wing at its tip; no diameter or length given: no shape (never a guessed "
+       "size). Change the piles alone with set_foundation_piles, read them with foundation_piles.",
        SCHEMA({"type":"object","properties":{"inputs":{"type":"object"},"replace":{"type":"string"},
          "preview":{"type":"boolean"},"expected_revision":{"type":"integer"},
          "on_modified":{"enum":["ask","replace"]},"name":{"type":"string"}}}),
@@ -6419,10 +6426,43 @@ const std::vector<CommandDef>& commands() {
        }},
       {"check_foundation",
        "Read-only generated strip-foundation plan status, live source changes, packing gaps and exact concrete volumes. "
+       "With piles (docs/lanes/pile1.md) a plan's piles {count, shaped, ids, total_length_mm, length_unknown, count_spec}. "
        "Optional foundation scopes one plan. current is recipe/geometry freshness, not a structural safety verdict. "
        "Missing sources and edited outputs are reported; no model changes.",
        SCHEMA({"type":"object","properties":{"foundation":{"type":"string"}}}),
        [](doc::Modeler& m,const json& a) { auto result=json::parse(must(construction::checkFoundation(m.document(),a.dump())));
+         result["revision"]=m.history().revision();return result; }},
+      // Lane pile1 (docs/lanes/pile1.md): the piles alone, and read back with the rows to compare them with the law.
+      {"set_foundation_piles",
+       "Change a foundation plan's piles (基礎ぐい: 小口径鋼管杭) without making the concrete again; one undo. "
+       "{foundation (plan id), spec? (merge: a key null takes it away; keys as generate_foundation inputs.piles.spec), "
+       "at? (all the places, replacing them), move? [{n: 3 | \"P3\", to:[x,y]}], remove? [n...], add? [[x,y] | {at:[x,y], length}], "
+       "preview? (default false), expected_revision?}. Order: spec, at, move, remove, add; numbers are P1.. of the list before. "
+       "A pile put or moved must be under the plan's concrete (its head is the concrete's bottom there). Never guess a value: "
+       "leave what the drawings do not give out (未入力). Returns foundation_piles' entry for the plan.",
+       SCHEMA({"type":"object","properties":{"foundation":{"type":"string"},"spec":{"type":"object"},"at":{"type":"array"},
+         "move":{"type":"array"},"remove":{"type":"array"},"add":{"type":"array"},"preview":{"type":"boolean"},
+         "expected_revision":{"type":"integer"}},"required":["foundation"]}),
+       [](doc::Modeler& m,const json& a) {
+         if(a.value("preview",false)) {
+           doc::Modeler scratch;scratch.copyFrom(m);json trial=a;trial.erase("expected_revision");trial.erase("preview");
+           auto result=json::parse(must(scratch.setFoundationPiles(trial.dump())));
+           result["preview"]=true;result["revision"]=m.history().revision();return result;
+         }
+         json applied=a;applied.erase("preview");
+         auto result=json::parse(must(m.setFoundationPiles(applied.dump())));result["preview"]=false;
+         result["revision"]=m.history().revision();return result;
+       }},
+      {"foundation_piles",
+       "Read the piles of the foundation plans ({foundation?} one plan; without it the plans with piles): each pile's number "
+       "(P1..), place, length, head / top / tip z, what concrete it is under (under, on_stem, off_foundation), its part id "
+       "(null: no shape, its size 未入力), spec as given and spec_fields (未入力 where not given), count against count_spec, "
+       "total length, and checks: the rows to compare with the law (令第38条 第2項・第3項・第5項, 告示1347号 第1第2項, "
+       "令第93条・告示1113号, 規則第1条の3, 新3号 from the project outline's building_class), each {item, value, state "
+       "(入力済み/一致/未入力/未評価/要確認/該当/対象外/注), basis, note}, and sources (URL, version, date checked). "
+       "Never a structural verdict: capacity and the head's joint are 未評価.",
+       SCHEMA({"type":"object","properties":{"foundation":{"type":"string"}}}),
+       [](doc::Modeler& m,const json& a) { auto result=json::parse(must(construction::foundationPiles(m.document(),a.dump())));
          result["revision"]=m.history().revision();return result; }},
       {"check_foundation_supports",
        "Read-only base-face support geometry for timber sills, vertical columns and floor posts. "
@@ -8008,7 +8048,7 @@ const std::vector<CommandDef>& commands() {
          const doc::IfcSummary s = must(doc::exportIfc(m, text(a, "path")));
          return json{{"storeys", s.storeys}, {"walls", s.walls}, {"slabs", s.slabs}, {"roofs", s.roofs}, {"stairs", s.stairs}, {"columns", s.columns},
                      {"beams", s.beams}, {"members", s.members}, {"openings", s.openings}, {"windows", s.windows},
-                     {"doors", s.doors}, {"spaces", s.spaces}, {"grids", s.grids}, {"proxies", s.proxies},
+                     {"doors", s.doors}, {"spaces", s.spaces}, {"grids", s.grids}, {"proxies", s.proxies}, {"piles", s.piles},
                      {"ceilings", s.coverings}, {"canopies", s.canopies}, {"balconies", s.balconies}, {"railings", s.railings}, {"layer_sets", s.layerSets}, {"skipped", s.skipped}, {"notes", s.notes}};
        }},
       {"export_step", "Export visible objects (or 'ids') to STEP with names and colours.",
@@ -8048,7 +8088,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       name == "intake_sheets" ||  // A5-3 (docs/lanes/intake.md)
       name == "fire_compartment_review" || name == "fire_spread_review" || name == "site_height_conditions" || name == "yokohama_height_district_at" || name == "compare_yokohama_height_district" ||
       name == "height_district_at" || name == "compare_height_district" ||  // docs/lanes/smallfix3.md
-      name == "neighbor_height_at" || name == "north_height_at" || name == "compare_north_height" || name == "compare_neighbor_height" || name == "road_height_datum" || name == "road_height_table_values" || name == "measure_road_building_setback" || name == "compare_road_height_plane" || name == "check_frame" || name == "take_off" || name == "check_wall_quantity" || name == "list_wall_bays" || name == "check_foundation" || name == "check_foundation_supports" || name == "check_structure" || name == "structure_assist") {
+      name == "neighbor_height_at" || name == "north_height_at" || name == "compare_north_height" || name == "compare_neighbor_height" || name == "road_height_datum" || name == "road_height_table_values" || name == "measure_road_building_setback" || name == "compare_road_height_plane" || name == "check_frame" || name == "take_off" || name == "check_wall_quantity" || name == "list_wall_bays" || name == "check_foundation" || name == "check_foundation_supports" || name == "foundation_piles" || name == "check_structure" || name == "structure_assist") {
     return E::Read;
   }
   // docs/lanes/mcp-thick.md: reads that were left out above (so the AI's client asked before each), and the new
@@ -8135,7 +8175,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"close_floor_for_stair", "stair_info"}, {"create_balcony", "balcony_info"}, {"change_balcony", "balcony_info"},
       {"make_canopy", "get_object"}, {"change_canopy", "get_object"}, {"make_ceilings", "list_objects"},
       {"create_member", "member_info"}, {"change_member", "member_info"}, {"place_members_on_grid", "list_objects"},
-      {"generate_frame", "check_frame"}, {"generate_foundation", "check_foundation"},
+      {"generate_frame", "check_frame"}, {"generate_foundation", "check_foundation"}, {"set_foundation_piles", "foundation_piles"},  // docs/lanes/pile1.md
       {"place_device", "list_devices"}, {"change_device", "list_devices"},
       {"place_fixture", "list_fixtures"}, {"change_fixture", "list_fixtures"},  // docs/lanes/fixtures.md
       // openings
@@ -8550,6 +8590,10 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
     const json a = request.value("args", json::object());
     return a.is_object() && (!a.contains("preview") || a["preview"] == true) ? Effect::Read
                                                                              : Effect::ModelWrite;
+  }
+  if (name == "set_foundation_piles") {  // docs/lanes/pile1.md: a preview only reads
+    const json a = request.value("args", json::object());
+    return a.is_object() && a.value("preview", false) == true ? Effect::Read : Effect::ModelWrite;
   }
   if (name == "batch") {
     const json args = request.value("args", json::object());

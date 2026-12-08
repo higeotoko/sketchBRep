@@ -1,5 +1,6 @@
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionFrame.h"
+#include "sbr/FoundationPiles.h"
 #include "sbr/Codec.h"
 #include "sbr/KernelError.h"
 #include "sbr/doc/Modeler.h"
@@ -11,6 +12,8 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
+#include <gp_Lin.hxx>
 #include <BRep_Tool.hxx>
 #include <TopoDS.hxx>
 #include <TopTools_ListOfShape.hxx>
@@ -105,12 +108,19 @@ struct Sources {
     }
     inputs["earth_floors"]=normalized;
   }
+  // Lane pile1 (docs/lanes/pile1.md): the piles (基礎ぐい) as given, normalized (FoundationPiles.cpp); none: no key.
+  void readPiles() {
+    if (!inputs.contains("piles")) return;
+    const json piles = construction::piles::normalize(inputs["piles"]);
+    if (piles.is_null() || (piles["spec"].empty() && piles["at"].empty())) inputs.erase("piles");
+    else inputs["piles"] = piles;
+  }
   Sources(const Document& d, const json& requested) {
     inputs = requested;
     type=inputs.value("type",std::string("strip"));
     need(type=="strip" || type=="pads" || type=="mat","typeはstrip/pads/matです");pads=type=="pads";mat=type=="mat";
     if(pads) {
-      allowed(inputs,{"type","sources","width","depth","height","top_z"});
+      allowed(inputs,{"type","sources","width","depth","height","top_z","piles"});readPiles();
       need(inputs.contains("sources") && inputs["sources"].is_array(),"実在する床束・柱のsources配列を指定してください");
       std::set<ObjectId> ids;for(const auto& id:inputs["sources"]) ids.insert(id.get<std::string>());
       need(!ids.empty() && ids.size()<=200,"床束・柱を1〜200本選択してください。未選定の目印は対象にできません");
@@ -146,9 +156,10 @@ struct Sources {
       return;
     }
     if (mat) allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "slab_thickness", "edge_width", "edge_depth", "inner_width", "inner_depth",
-                              "packing_mm", "top_z", "passages", "earth_floors", "rebar"});
+                              "packing_mm", "top_z", "passages", "earth_floors", "rebar", "piles"});
     else allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "footing_width", "footing_thickness", "packing_mm", "top_z",
-                          "damp_proof_thickness", "earth_floors", "passages", "rebar"});
+                          "damp_proof_thickness", "earth_floors", "passages", "rebar", "piles"});
+    readPiles();
     need(inputs.contains("frame") != inputs.contains("sources"), "frameまたはsources（土台ID）のどちらか一つを指定してください");
     std::set<ObjectId> ids;
     if (inputs.contains("frame")) {
@@ -569,6 +580,128 @@ std::vector<Object> padObjects(const Document& d,const Sources& plan,const Objec
   }
   return out;
 }
+// --- Piles (基礎ぐい), lane pile1 (docs/lanes/pile1.md) --------------------------
+// The concrete a pile stands under: these kinds of a plan (the 土間, its fill and the 防湿コンクリート are not).
+bool concreteKind(const std::string& kind) {
+  return kind=="foundation_stem" || kind=="foundation_footing" || kind=="foundation_slab" || kind=="foundation_edge_footing" ||
+         kind=="foundation_ground_beam" || kind=="foundation_pad";
+}
+using Concrete = std::vector<std::pair<std::string, TopoDS_Shape>>;  // kind, world shape
+// What is over a plan point: the kinds a vertical line through it meets and the lowest point it meets (the head).
+struct Over { double bottom=0; json kinds=json::array(); bool found=false; };
+Over overPoint(const Concrete& concrete, double x, double y) {
+  Over out; double bottom=1e300;
+  for (const auto& [kind, shape] : concrete) {
+    IntCurvesFace_ShapeIntersector cut; cut.Load(shape, 1e-6);
+    cut.Perform(gp_Lin(gp_Pnt(x,y,0), gp::DZ()), -1e9, 1e9);
+    if (!cut.IsDone() || cut.NbPnt()==0) continue;
+    bool seen=false; for (const auto& k : out.kinds) seen=seen || k==kind;
+    if (!seen) out.kinds.push_back(kind);
+    for (int i=1;i<=cut.NbPnt();++i) bottom=std::min(bottom, cut.Pnt(i).Z());
+  }
+  if (bottom<1e299) { out.bottom=std::round(bottom*1e6)/1e6; out.found=true; }
+  return out;
+}
+double lowestOf(const Concrete& concrete) {
+  double lowest=1e300;
+  for (const auto& [kind, shape] : concrete) { (void)kind; const auto b=geom::exactBounds(shape); if (!b.IsVoid()) lowest=std::min(lowest,b.CornerMin().Z()); }
+  return lowest<1e299 ? std::round(lowest*1e6)/1e6 : 0.0;
+}
+// One pile as the inputs give it: its place and length (its own, or the spec's; 0 = 未入力).
+struct PileAt { double x=0, y=0, length=0; };
+std::vector<PileAt> pilesAt(const json& piles) {
+  std::vector<PileAt> out;
+  if (!piles.is_object()) return out;
+  const json spec=piles.value("spec",json::object());
+  const double common=spec.contains("length") ? spec["length"].get<double>() : 0.0;
+  for (const auto& p : piles.value("at",json::array())) {
+    const json& point=p.is_object() ? p.at("at") : p;
+    out.push_back({point[0].get<double>(), point[1].get<double>(), p.is_object() && p.contains("length") ? p["length"].get<double>() : common});
+  }
+  return out;
+}
+Recipe cylinder(double x, double y, double z0, double radius, double height) {
+  geom::SketchPlane plane; plane.origin=gp_Pnt(x,y,z0); plane.normal=gp::DZ(); plane.xDir=gp::DX();
+  Recipe r; r.base=CircleProfile{plane, radius}; r.modifiers.push_back(ExtrudeOp{height}); return r;
+}
+// The piles' parts (kind foundation_pile): a pipe (hollow when its wall is given) from its top down its length, with a
+// wing (a disc) at its tip when the wing's diameter and thickness are given. A pile without a diameter or a length gets
+// no shape (it stays in the inputs: never a guessed size). `strict[i]`: a pile not under the concrete is refused (a
+// pile just put or moved); otherwise it is kept, under the lowest concrete, and told (the foundation changed after).
+std::vector<Object> pileObjects(const Document& d, const json& piles, const ObjectId& root, const Concrete& concrete,
+                                const gp_Trsf& toLocal, const std::vector<bool>& strict, json& warnings) {
+  std::vector<Object> out;
+  if (!piles.is_object()) return out;
+  const json spec=piles.value("spec",json::object());
+  const auto num=[&](const char* key){ return spec.contains(key) ? spec[key].get<double>() : 0.0; };
+  const double d0=num("pipe_d"), t=num("pipe_t"), wd=num("wing_d"), wt=num("wing_t"), embed=num("embed_mm");
+  const auto list=pilesAt(piles);
+  int off=0, shapeless=0;
+  for (std::size_t i=0;i<list.size();++i) {
+    const auto& p=list[i]; const std::string n="P"+std::to_string(i+1);
+    const Over over=overPoint(concrete,p.x,p.y);
+    if (!over.found) {
+      need(!(i<strict.size() && strict[i]), "杭 "+n+" の位置（"+std::to_string(std::lround(p.x))+", "+std::to_string(std::lround(p.y))+
+                                             "）の上に基礎のコンクリートがありません。基礎の下に置いてください");
+      ++off;
+    }
+    if (d0<=0 || p.length<=0) { ++shapeless; continue; }
+    need(p.length>embed+1, "杭 "+n+" の長さが杭頭の埋込み長さより短くなっています");
+    const double head=over.found ? over.bottom : lowestOf(concrete), top=head+embed, tip=top-p.length;
+    Recipe pipe=cylinder(p.x,p.y,tip,d0/2,p.length);
+    if (t>0) {
+      BooleanFeature hollow; hollow.kind=BooleanKind::Subtract;
+      hollow.operands.push_back(operand(std::move(pipe)));
+      hollow.operands.push_back(operand(cylinder(p.x,p.y,tip-1,d0/2-t,p.length+2)));
+      pipe=Recipe{hollow,{}};
+    }
+    if (wd>0 && wt>0) {
+      need(wt<p.length, "羽根の厚さが杭の長さ以上です");
+      BooleanFeature joined; joined.kind=BooleanKind::Union;
+      joined.operands.push_back(operand(std::move(pipe)));
+      joined.operands.push_back(operand(cylinder(p.x,p.y,tip,wd/2,wt)));
+      pipe=Recipe{joined,{}};
+    }
+    Object o; o.id=generateObjectId(); o.parent=root; o.layer="基礎・土台"; o.name="杭 "+n+"（計画）";
+    o.attributes={{"kind","foundation_pile"},{"material_class","steel"},{"foundation_owner",root},{"pile_no",n},
+                  {"pile_length",json(p.length).dump()},{"pile_head_z",json(head).dump()},{"pile_top_z",json(top).dump()}};
+    o.recipe=std::move(pipe); o.transform=toLocal;
+    const auto built=rebuild(o,d.regenContext()); need(built.ok(),built.message());
+    out.push_back(std::move(o));
+  }
+  if (off) warnings.push_back("基礎のコンクリートの下に無い杭が "+std::to_string(off)+" 本あります（基礎を作り直した後）。"
+                              "一番低いコンクリートの下面に杭頭を置いています。杭の位置を直してください（set_foundation_piles）。");
+  if (shapeless) warnings.push_back("鋼管の径か杭の長さが未入力の杭 "+std::to_string(shapeless)+" 本は、位置だけを持ち形を作っていません（推測の寸法で描きません）。");
+  return out;
+}
+Concrete concreteOf(const Document& d, const std::vector<Object>& parts) {
+  Concrete out;
+  for (const auto& part : parts) if (concreteKind(part.attributes.at("kind"))) out.push_back({part.attributes.at("kind"), part.shape});
+  return out;
+}
+Concrete concreteOf(const Document& d, const Object& root) {
+  Concrete out;
+  for (const auto& id : d.subtree(root.id)) {
+    const auto* o=d.find(id); if (!o || o->id==root.id) continue;
+    const auto kind=o->attributes.find("kind");
+    if (kind!=o->attributes.end() && concreteKind(kind->second)) out.push_back({kind->second, d.worldShape(*o)});
+  }
+  return out;
+}
+const std::vector<std::string> kPileWarnings={
+  "杭は入力の位置と寸法で描いた計画の形です。支持力・支持層・杭頭の接合・打込み時の外力は照合していません（未評価）。値は入力と出典のまま、推測で埋めていません。"};
+// The piles' line of a plan's report: count (as given), shaped, lengths.
+json pileSummary(const json& inputs, const json& ids) {
+  const json piles=inputs.value("piles",json());
+  if (!piles.is_object()) return nullptr;
+  double total=0; int unknown=0;
+  const auto list=pilesAt(piles);
+  for (const auto& p : list) { if (p.length>0) total+=p.length; else ++unknown; }
+  json r={{"count",list.size()},{"shaped",ids.size()},{"ids",ids},{"total_length_mm",total},{"length_unknown",unknown}};
+  const json spec=piles.value("spec",json::object());
+  r["count_spec"]=spec.contains("count_spec") ? spec["count_spec"] : json();
+  return r;
+}
 json report(const Document& d, const Object& root) {
   const auto manifest=json::parse(root.attributes.at(kManifest));
   json result={{"foundation",root.id},{"name",root.name},{"inputs",manifest.at("inputs")},
@@ -599,7 +732,7 @@ json report(const Document& d, const Object& root) {
       result["sources"].push_back(row);
     }
   } catch (const std::exception& e) { result["status"]="source_missing_or_unsupported"; result["reasons"].push_back(e.what()); }
-  double total=0; bool complete=true;
+  double total=0; bool complete=true; json pileIds=json::array();
   for (const auto& [id, stamp] : manifest.at("parts").items()) {
     (void)stamp;
     const auto* part=d.find(id); if (!part) { complete=false; continue; }
@@ -607,12 +740,17 @@ json report(const Document& d, const Object& root) {
     const double volume=geom::volume(shape)/1e9;
     int solids=0; for (TopExp_Explorer s(shape,TopAbs_SOLID);s.More();s.Next()) ++solids;
     const std::string role=manifest.at("roles").at(id);
+    if(role=="foundation_pile") { pileIds.push_back(id); continue; }  // lane pile1: steel, counted apart
     auto& q=result["quantities"][role];if(q.is_null()) q={{"volume_m3",0.0},{"solids",0},{"ids",json::array()}};
     q["volume_m3"]=q["volume_m3"].get<double>()+volume;q["solids"]=q["solids"].get<int>()+solids;q["ids"].push_back(id);
     if(q["ids"].size()==1) q["id"]=id;else q.erase("id");
     if(role!="foundation_earth_fill") total+=volume;  // lane doma: the fill is no concrete
   }
   result["known_parts_volume_m3"]=total;
+  if (const json piles=pileSummary(manifest.at("inputs"),pileIds); !piles.is_null()) {
+    result["piles"]=piles;
+    result["unassessed"].push_back("杭の支持力・支持層・杭頭の接合・打込み時の外力（foundation_piles の照合の行）");
+  }
   result["generated_parts_volume_m3"]=complete?json(total):json();
   result["top_z"]=manifest.at("top_z");
   result["notice"]=mat?"指定した土台の下の立上りと、その外周の内側の耐圧盤の計画です。地盤・構造・配筋・防湿・換気等は別途確認してください。数量は生成部材のみです。":
@@ -748,6 +886,14 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       if(plan.dampProof>0) parts.push_back(dampProofSlab(document_,plan,root.id,outline(document_,plan)));
     }
     if(!plan.pads) for(auto& made:earthFloorParts(document_,plan,root.id)) parts.push_back(std::move(made));
+    // Lane pile1: the piles under the concrete just made (given now in the arguments: each must be under it).
+    json pileWarnings=json::array();
+    if(plan.inputs.contains("piles")) {
+      const bool given=args.contains("inputs") && args["inputs"].is_object() && args["inputs"].contains("piles");
+      const auto count=pilesAt(plan.inputs["piles"]).size();
+      for(auto& made:pileObjects(document_,plan.inputs["piles"],root.id,concreteOf(document_,parts),gp_Trsf(),
+                                 std::vector<bool>(count,given),pileWarnings)) parts.push_back(std::move(made));
+    }
     // Lane gridframe (docs/lanes/gridframe.md, 例題H の抜け 8): made again (replace), the parts keep what was put on the
     // old ones as inputs, not as shape: the insulation (基礎断熱, set_insulation) and the envelope inputs (its scope,
     // set_envelope_inputs). They were lost before (the stems came back bare, and stage 9 lost the foundation's row).
@@ -792,7 +938,9 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     // A geometry/measurement failure must leave no partial foundation behind.
     json r={{"foundation",root.id},{"name",root.name},{"inputs",plan.inputs},{"status","current"},
             {"verified",false},{"top_z",manifest["top_z"]},{"generated_parts_volume_m3",0.0},{"quantities",json::object()}};
+    json pileIds=json::array();
     for(const auto& part:parts) {
+      if(part.attributes.at("kind")=="foundation_pile") { pileIds.push_back(part.id); continue; }  // lane pile1: not concrete
       const double volume=geom::volume(part.shape)/1e9;
       // the fill under an earth floor is no concrete: its own quantity, not in the concrete's total
       if(part.attributes.at("kind")!="foundation_earth_fill") r["generated_parts_volume_m3"]=r["generated_parts_volume_m3"].get<double>()+volume;
@@ -821,10 +969,180 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     if(!plan.mat && !plan.passages.empty()) r["warnings"].push_back("人通口は立上りの天端から下へ切っています（from: bottom で下から）。補強は入力の値を描くだけで、告示に決まりが無いため照合していません。");
     if(!plan.earthFloors.empty()) r["warnings"].push_back("土間コンクリートは、立上りの間を土間の上端から厚さ分だけ埋める計画形状です（仕上げの厚さは分けていません）。"
       "下の埋め戻し（砕石・土）・防湿・断熱・配筋・立上りとの打ち継ぎは確認していません。厚さの初期値は設計値ではありません。");
+    if(const json piles=pileSummary(plan.inputs,pileIds); !piles.is_null()) {
+      r["piles"]=piles;
+      for(const auto& w:kPileWarnings) r["warnings"].push_back(w);
+      for(const auto& w:pileWarnings) r["warnings"].push_back(w);
+    }
     const auto result=r.dump();
     history_.execute(std::move(command));
     return result;
   } catch(const Standard_Failure& e) { return Result<std::string>::failure(kernelMessage(e)); }
     catch(const std::exception& e) { return Result<std::string>::failure(e.what()); }
+}
+}
+
+// --- Lane pile1 (docs/lanes/pile1.md): the piles read back and changed ----------------------------------------------
+namespace {
+// One plan's foundation_piles entry, read now.
+json pilesEntry(const Document& d, const Object& root) {
+  const auto manifest=json::parse(root.attributes.at(kManifest));
+  const json& inputs=manifest.at("inputs");
+  const json piles=inputs.value("piles",json());
+  const json spec=piles.is_object() ? piles.value("spec",json::object()) : json::object();
+  json fields=json::array();
+  for (const auto& f : construction::piles::specFields()) {
+    json value=spec.contains(f.key) ? spec[f.key] : json("未入力");
+    if (spec.contains(f.key) && std::string(f.type)=="enum")
+      for (const auto& [code,label] : f.choices) if (spec[f.key]==code) value=label;
+    fields.push_back({{"key",f.key},{"label",f.label},{"value",value},{"given",spec.contains(f.key)}});
+  }
+  // The parts made, by their number.
+  std::map<std::string,const Object*> made;
+  for (const auto& id : d.subtree(root.id)) {
+    const auto* o=d.find(id); if (!o) continue;
+    const auto kind=o->attributes.find("kind"), no=o->attributes.find("pile_no");
+    if (kind!=o->attributes.end() && kind->second=="foundation_pile" && no!=o->attributes.end()) made[no->second]=o;
+  }
+  const Concrete concrete=concreteOf(d,root);
+  const double embed=spec.contains("embed_mm") ? spec["embed_mm"].get<double>() : 0.0;
+  json list=json::array(); double total=0; int unknown=0, stale=0;
+  const auto at=pilesAt(piles);
+  for (std::size_t i=0;i<at.size();++i) {
+    const auto& p=at[i]; const std::string n="P"+std::to_string(i+1);
+    const Over over=overPoint(concrete,p.x,p.y);
+    const double head=over.found ? over.bottom : lowestOf(concrete);
+    bool onStem=false; for (const auto& k : over.kinds) onStem=onStem || k=="foundation_stem";
+    json row={{"n",n},{"at",{p.x,p.y}},{"length",p.length>0 ? json(p.length) : json()},{"head_z",head},{"top_z",head+embed},
+              {"tip_z",p.length>0 ? json(head+embed-p.length) : json()},{"under",over.kinds},{"on_stem",onStem},
+              {"off_foundation",!over.found}};
+    if (p.length>0) total+=p.length; else ++unknown;
+    if (const auto it=made.find(n); it!=made.end()) {
+      row["id"]=it->second->id; row["shape"]=true;
+      const auto stored=it->second->attributes.find("pile_head_z");
+      if (stored!=it->second->attributes.end() && std::abs(json::parse(stored->second).get<double>()-head)>1) {
+        row["needs_regeneration"]=true; ++stale;
+      }
+    } else {
+      row["id"]=nullptr; row["shape"]=false;
+      row["why"]=std::string("鋼管の径か杭の長さが未入力のため形を作っていません");
+    }
+    list.push_back(row);
+  }
+  json entry={{"foundation",root.id},{"name",root.name},{"type",inputs.value("type",std::string("strip"))},{"spec",spec},
+              {"spec_fields",fields},{"piles",list},{"count",list.size()},
+              {"count_spec",spec.contains("count_spec") ? spec["count_spec"] : json()},{"shaped",made.size()},
+              {"total_length_mm",total},{"length_unknown",unknown}};
+  if (stale) entry["reasons"]=json::array({"基礎の形が変わり、杭頭の高さが合わない杭が "+std::to_string(stale)+
+                                          " 本あります。set_foundation_piles {foundation} で作り直してください"});
+  return entry;
+}
+std::vector<std::string> plansWithoutPiles(const Document& d, const ObjectId& except) {
+  std::vector<std::string> out;
+  for (const auto& o : d.objects()) {
+    if (o.id==except || !o.attributes.count(kManifest)) continue;
+    const auto manifest=json::parse(o.attributes.at(kManifest),nullptr,false);
+    if (!manifest.is_object() || !manifest.contains("inputs")) continue;
+    const json piles=manifest["inputs"].value("piles",json());
+    if (!piles.is_object() || piles.value("at",json::array()).empty()) out.push_back(o.name);
+  }
+  return out;
+}
+std::size_t pileNumber(const json& v, std::size_t count) {
+  std::size_t n=0;
+  if (v.is_number_integer()) n=v.get<std::size_t>();
+  else if (v.is_string() && v.get<std::string>().size()>1 && (v.get<std::string>()[0]=='P' || v.get<std::string>()[0]=='p')) {
+    try { n=std::stoul(v.get<std::string>().substr(1)); } catch (...) { n=0; }
+  }
+  need(n>=1 && n<=count, "杭の番号が範囲外です: "+v.dump()+"（P1〜P"+std::to_string(count)+"）");
+  return n-1;
+}
+}  // namespace
+
+namespace sbr::construction {
+Result<std::string> foundationPiles(const doc::Document& document, const std::string& options) {
+  try {
+    const auto opt=json::parse(options); allowed(opt,{"foundation"});
+    const std::string id=opt.value("foundation",std::string());
+    if (!id.empty()) need(document.find(id) && document.find(id)->attributes.count(kManifest),"基礎計画がありません");
+    json plans=json::array();
+    for (const auto& root : document.objects()) {
+      if (!root.attributes.count(kManifest) || (!id.empty() && id!=root.id)) continue;
+      const auto manifest=json::parse(root.attributes.at(kManifest));
+      if (id.empty() && !manifest.at("inputs").contains("piles")) continue;
+      json entry=pilesEntry(document,root);
+      entry["checks"]=piles::checks(document,entry,plansWithoutPiles(document,root.id));
+      plans.push_back(entry);
+    }
+    return json{{"version","foundation-piles-1"},{"sequence",document.sequence()},{"plans",plans},{"sources",piles::sources()},
+                {"notice","杭の値は入力と出典のままです。支持力・支持層・杭頭の接合は照合していません（未評価）。構造の合格ではありません。"}}.dump();
+  } catch (const Standard_Failure& e) { return Result<std::string>::failure(kernelMessage(e)); }
+    catch (const std::exception& e) { return Result<std::string>::failure(e.what()); }
+}
+}
+
+namespace sbr::doc {
+Result<std::string> Modeler::setFoundationPiles(const std::string& text) {
+  try {
+    const auto args=json::parse(text);
+    allowed(args,{"foundation","spec","at","add","remove","move","expected_revision","preview"});
+    if (args.contains("expected_revision")) need(args["expected_revision"]==history_.revision(),"モデルが変わりました。もう一度読んでから直してください");
+    const std::string id=args.value("foundation",std::string());
+    const Object* old=document_.find(id);
+    need(old && old->attributes.count(kManifest),"基礎計画がありません（foundation に基礎計画のIDを指定してください）");
+    json manifest=json::parse(old->attributes.at(kManifest));
+    json inputs=manifest.at("inputs");
+    json piles=inputs.value("piles",json{{"spec",json::object()},{"at",json::array()}});
+    json spec=piles.value("spec",json::object()), at=piles.value("at",json::array());
+    std::vector<bool> strict(at.size(),false);
+    if (args.contains("spec")) { need(args["spec"].is_object(),"specはobjectです（null の項目は消す）"); spec.merge_patch(args["spec"]); }
+    if (args.contains("at")) { need(args["at"].is_array(),"atは杭の位置の配列です（全部を置き換える）"); at=args["at"]; strict.assign(at.size(),true); }
+    if (args.contains("move")) {
+      need(args["move"].is_array(),"moveは[{n, to:[x,y]}]です");
+      for (const auto& m : args["move"]) {
+        allowed(m,{"n","to"}); need(m.contains("n") && m.contains("to"),"moveは{n, to:[x,y]}です");
+        const std::size_t i=pileNumber(m["n"],at.size());
+        if (at[i].is_object()) at[i]["at"]=m["to"]; else at[i]=m["to"];
+        strict[i]=true;
+      }
+    }
+    if (args.contains("remove")) {
+      need(args["remove"].is_array(),"removeは杭の番号の配列です（P1 または 1）");
+      std::set<std::size_t> gone; for (const auto& n : args["remove"]) gone.insert(pileNumber(n,at.size()));
+      for (auto it=gone.rbegin();it!=gone.rend();++it) { at.erase(at.begin()+static_cast<std::ptrdiff_t>(*it)); strict.erase(strict.begin()+static_cast<std::ptrdiff_t>(*it)); }
+    }
+    if (args.contains("add")) {
+      need(args["add"].is_array(),"addは杭の位置の配列です（[x,y] か {at:[x,y], length}）");
+      for (const auto& p : args["add"]) { at.push_back(p); strict.push_back(true); }
+    }
+    const json normalized=construction::piles::normalize(json{{"spec",spec},{"at",at}});
+    // The plan's root and its parts: the old piles out, the new in; the concrete as it is.
+    Object root=*old;
+    json pileWarnings=json::array();
+    const auto made=pileObjects(document_,normalized,root.id,concreteOf(document_,root),document_.worldTransform(root).Inverted(),strict,pileWarnings);
+    std::vector<ObjectId> gone;
+    for (const auto& [part, role] : manifest.at("roles").items()) if (role=="foundation_pile") gone.push_back(part);
+    for (const auto& part : gone) { manifest["roles"].erase(part); manifest["parts"].erase(part); }
+    if (normalized["spec"].empty() && normalized["at"].empty()) manifest["inputs"].erase("piles");
+    else manifest["inputs"]["piles"]=normalized;
+    for (const auto& part : made) {
+      manifest["roles"][part.id]="foundation_pile";
+      manifest["parts"][part.id]=construction::frameFingerprint(part);
+    }
+    root.attributes[kManifest]=manifest.dump();
+    Command command; command.name="Set Foundation Piles";
+    std::sort(gone.begin(),gone.end(),[&](const auto& a,const auto& b){return document_.indexOf(a)>document_.indexOf(b);});
+    for (const auto& part : gone) if (const auto* o=document_.find(part)) command.deltas.push_back({part,*o,std::nullopt,document_.indexOf(part)});
+    command.deltas.push_back({root.id,*old,root,document_.indexOf(root.id)});
+    for (const auto& part : made) command.deltas.push_back({part.id,std::nullopt,part,std::nullopt});
+    history_.execute(std::move(command));
+    json entry=pilesEntry(document_,*document_.find(root.id));
+    entry["checks"]=construction::piles::checks(document_,entry,plansWithoutPiles(document_,root.id));
+    json warnings=json::array(); for (const auto& w:kPileWarnings) warnings.push_back(w);
+    for (const auto& w:pileWarnings) warnings.push_back(w);
+    entry["warnings"]=warnings;
+    return entry.dump();
+  } catch (const Standard_Failure& e) { return Result<std::string>::failure(kernelMessage(e)); }
+    catch (const std::exception& e) { return Result<std::string>::failure(e.what()); }
 }
 }

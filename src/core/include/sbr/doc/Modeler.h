@@ -1403,6 +1403,9 @@ class Modeler {
   Result<std::string> generateFrame(const std::string& argsJson);
   // Concrete strip-foundation planning geometry from existing sills; one undo.
   Result<std::string> generateFoundation(const std::string& argsJson);
+  // Lane pile1 (docs/lanes/pile1.md): a foundation plan's piles (基礎ぐい: 小口径鋼管杭) put, moved, taken away and their
+  // spec changed, the concrete kept as it is; one undo. Arguments as set_foundation_piles (CommandApi JSON form).
+  Result<std::string> setFoundationPiles(const std::string& argsJson);
   // Members on a grid (docs/43), pinned to its crossings: columns standing
   // on the crossings, beams from crossing to neighbouring crossing along
   // the x lines (running along the grid's Y) and the y lines. Only the

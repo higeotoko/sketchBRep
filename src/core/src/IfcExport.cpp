@@ -560,6 +560,10 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
       element = f.add("IFCCOVERING(" + head + "$" + tail + ",.CEILING.)");
       ++summary.coverings;
       if (const std::string roomId = attribute(o, "room"); !roomId.empty()) ceilings.emplace_back(roomId, element);
+    } else if (kind == "foundation_pile") {
+      // Lane pile1 (docs/lanes/pile1.md): a pile (基礎ぐい) of a foundation plan; how it is made is not told (NOTDEFINED).
+      element = f.add("IFCPILE(" + head + text(kind) + tail + ",.NOTDEFINED.,$)");
+      ++summary.piles;
     } else if (columnRoles.count(kind)) {
       element = f.add("IFCCOLUMN(" + head + text(kind) + tail + ",.COLUMN.)");
       ++summary.columns;
@@ -699,7 +703,7 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
   if (meshedAny) summary.notes.push_back("Curved faces are written as triangles");
   if (summary.skipped > 0)
     summary.notes.push_back(std::to_string(summary.skipped) + " visible objects without volume (lines, faces, notes) are not exported");
-  const int elements = summary.stairs + summary.walls + summary.slabs + summary.roofs + summary.columns + summary.beams + summary.members + summary.proxies + summary.coverings +
+  const int elements = summary.stairs + summary.walls + summary.slabs + summary.roofs + summary.columns + summary.beams + summary.members + summary.proxies + summary.coverings + summary.piles +
                        summary.spaces + summary.grids;
   if (elements == 0) return R::failure("Nothing to export: the model has no solids, rooms or grids");
 
