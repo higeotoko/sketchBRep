@@ -31,4 +31,11 @@
 
 ## Linux CI
 
-- （push 後に書く）
+- run 48400918775 success e3bc295。
+
+## 追記：smallfix10（00cef63）
+
+- **lane/smallfix10**（docs/lanes/smallfix10.md、CI 48408099042 成功）：例題 E・F・G の換気扇の品番（架空の品番、例題）、基礎パッキンを変えたら土台天端と 1FL のレベルも一度に動かす、注文寸法の断面の印（`normative` を項ごと）。
+- 例題E の配布ファイルに `tools/examples/example_e_fan_calls.json` を入れた（前は `…_fan前.sbr`）。
+- verify_all（00cef63）：コア 1,507 通過、GUI いつもの 8 件、配布の確かめ ok。例題 E・F・G の段階9 の残りが無くなった（換気設備の品番）。H は前と同じ。
+- C:\Apps は 00cef63。
