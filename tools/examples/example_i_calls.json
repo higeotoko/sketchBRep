@@ -174,7 +174,8 @@
      ]
     },
     "foundation_top": 400,
-    "finish_thickness": 16,
+    "sill_packing": 25,
+    "finish_thickness": 11,
     "eave_height": 2895,
     "roof_pitch": 2,
     "eave_projection": 450,
@@ -185,7 +186,7 @@
      "floor_girder": "TIMBER-105x105",
      "floor_sheathing": "PLYWOOD-24",
      "column": "TIMBER-105x105",
-     "stud": "TIMBER-30x105",
+     "stud": "TIMBER-33x105",
      "eave_beam": "TIMBER-105x240",
      "roof_beam": "TIMBER-105x240",
      "roof_post": "TIMBER-105x105",
@@ -360,7 +361,8 @@
      ]
     },
     "foundation_top": 400,
-    "finish_thickness": 16,
+    "sill_packing": 25,
+    "finish_thickness": 11,
     "eave_height": 2895,
     "roof_pitch": 2,
     "eave_projection": 450,
@@ -371,7 +373,7 @@
      "floor_girder": "TIMBER-105x105",
      "floor_sheathing": "PLYWOOD-24",
      "column": "TIMBER-105x105",
-     "stud": "TIMBER-30x105",
+     "stud": "TIMBER-33x105",
      "eave_beam": "TIMBER-105x240",
      "roof_beam": "TIMBER-105x240",
      "roof_post": "TIMBER-105x105",
@@ -892,7 +894,9 @@
    "width": 260,
    "height": 700,
    "fitting": {
-    "type": "window"
+    "type": "projected",
+    "pivot": "vertical",
+    "hinge": "left"
    }
   },
   "save": "op5"
@@ -948,7 +952,8 @@
    "fitting": {
     "type": "swing_single",
     "hinge": "right",
-    "swing": "out"
+    "swing": "out",
+    "transom": 344
    }
   },
   "save": "op7"
@@ -1590,7 +1595,8 @@
      ]
     },
     "foundation_top": 400,
-    "finish_thickness": 16,
+    "sill_packing": 25,
+    "finish_thickness": 11,
     "eave_height": 2895,
     "roof_pitch": 2,
     "eave_projection": 450,
@@ -1601,7 +1607,7 @@
      "floor_girder": "TIMBER-105x105",
      "floor_sheathing": "PLYWOOD-24",
      "column": "TIMBER-105x105",
-     "stud": "TIMBER-30x105",
+     "stud": "TIMBER-33x105",
      "eave_beam": "TIMBER-105x240",
      "roof_beam": "TIMBER-105x240",
      "roof_post": "TIMBER-105x105",
@@ -2144,7 +2150,14 @@
      "$wYC.ids.0",
      "$wYH.ids.0"
     ],
-    "omit_columns_in_openings": true
+    "omit_columns_in_openings": true,
+    "member_sections": {
+     "roof/main/eaves/0,0-7,0": "TIMBER-105x210",
+     "roof/main/eaves/5,11-7,11": "TIMBER-105x210",
+     "roof/main/tie/0/6": "TIMBER-105x180",
+     "roof/main/tie/0/7": "TIMBER-105x180",
+     "roof/main/tie/0/8": "TIMBER-105x180"
+    }
    },
    "preview": true
   },
@@ -2188,7 +2201,8 @@
      ]
     },
     "foundation_top": 400,
-    "finish_thickness": 16,
+    "sill_packing": 25,
+    "finish_thickness": 11,
     "eave_height": 2895,
     "roof_pitch": 2,
     "eave_projection": 450,
@@ -2199,7 +2213,7 @@
      "floor_girder": "TIMBER-105x105",
      "floor_sheathing": "PLYWOOD-24",
      "column": "TIMBER-105x105",
-     "stud": "TIMBER-30x105",
+     "stud": "TIMBER-33x105",
      "eave_beam": "TIMBER-105x240",
      "roof_beam": "TIMBER-105x240",
      "roof_post": "TIMBER-105x105",
@@ -2742,12 +2756,85 @@
      "$wYC.ids.0",
      "$wYH.ids.0"
     ],
-    "omit_columns_in_openings": true
+    "omit_columns_in_openings": true,
+    "member_sections": {
+     "roof/main/eaves/0,0-7,0": "TIMBER-105x210",
+     "roof/main/eaves/5,11-7,11": "TIMBER-105x210",
+     "roof/main/tie/0/6": "TIMBER-105x180",
+     "roof/main/tie/0/7": "TIMBER-105x180",
+     "roof/main/tie/0/8": "TIMBER-105x180"
+    }
    },
    "preview": false,
    "expected_revision": "$pv2.apply.expected_revision"
   },
   "save": "frame2"
+ },
+ {
+  "tool": "query_objects",
+  "args": {
+   "attributes": {
+    "kind": "purlin"
+   },
+   "region": {
+    "min": [
+     2700,
+     -500,
+     0
+    ],
+    "max": [
+     2760,
+     9100,
+     6000
+    ]
+   }
+  },
+  "save": "qP3"
+ },
+ {
+  "tool": "query_objects",
+  "args": {
+   "attributes": {
+    "kind": "purlin"
+   },
+   "region": {
+    "min": [
+     3850,
+     -500,
+     0
+    ],
+    "max": [
+     3910,
+     9100,
+     6000
+    ]
+   }
+  },
+  "save": "qP5"
+ },
+ {
+  "tool": "set_frame_member_sections",
+  "args": {
+   "members": [
+    "$qP3.objects.0.id",
+    "$qP5.objects.0.id"
+   ],
+   "section": "TIMBER-105x135",
+   "preview": true
+  },
+  "save": "msP"
+ },
+ {
+  "tool": "set_frame_member_sections",
+  "args": {
+   "members": [
+    "$qP3.objects.0.id",
+    "$qP5.objects.0.id"
+   ],
+   "section": "TIMBER-105x135",
+   "preview": false,
+   "expected_revision": "$msP.revision"
+  }
  },
  {
   "tool": "create_polygon",
@@ -3997,7 +4084,9 @@
     "slab_thickness": 150,
     "edge_width": 150,
     "edge_depth": 100,
-    "packing_mm": 20,
+    "packing_mm": 25,
+    "inner_stem_width": 120,
+    "inner_stem_height": 350,
     "passages": [
      {
       "at": [
@@ -4190,7 +4279,9 @@
     "slab_thickness": 150,
     "edge_width": 150,
     "edge_depth": 100,
-    "packing_mm": 20,
+    "packing_mm": 25,
+    "inner_stem_width": 120,
+    "inner_stem_height": 350,
     "passages": [
      {
       "at": [
@@ -4386,7 +4477,9 @@
     "slab_thickness": 150,
     "edge_width": 150,
     "edge_depth": 100,
-    "packing_mm": 20,
+    "packing_mm": 25,
+    "inner_stem_width": 120,
+    "inner_stem_height": 350,
     "passages": [
      {
       "at": [
@@ -4606,7 +4699,9 @@
     "slab_thickness": 150,
     "edge_width": 150,
     "edge_depth": 100,
-    "packing_mm": 20,
+    "packing_mm": 25,
+    "inner_stem_width": 120,
+    "inner_stem_height": 350,
     "passages": [
      {
       "at": [
@@ -4958,23 +5053,514 @@
     3300,
     7280
    ],
-   "type": "recessed",
+   "type": "canopy",
    "width": 1390,
    "depth": 1365,
    "shift": 115,
-   "recess": {
-    "width": 1390,
-    "depth": 1365
-   },
    "top": 315,
    "steps": 0,
+   "posts": [
+    {
+     "at": [
+      2490,
+      8645
+     ]
+    }
+   ],
    "finish": "150角磁器質タイル"
   },
-  "save": "porch",
-  "stop_on_error": false
+  "save": "porch"
+ },
+ {
+  "tool": "make_slope",
+  "args": {
+   "porch": "$porch.id",
+   "side": "right",
+   "top": 285,
+   "gradient": "1/12",
+   "rails": "outer",
+   "non_slip": true,
+   "posts": [
+    {
+     "at": [
+      0,
+      8645
+     ]
+    }
+   ],
+   "finish": "コンクリート打放 金鏝押え（中央 モルタル串目荒引）"
+  },
+  "save": "slope"
  },
  {
   "tool": "porches",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "$fdA.foundation",
+   "preview": true,
+   "inputs": {
+    "type": "mat",
+    "frame": "$frame2.frame",
+    "stem_width": 150,
+    "stem_height": 350,
+    "slab_thickness": 150,
+    "edge_width": 150,
+    "edge_depth": 100,
+    "packing_mm": 25,
+    "inner_stem_width": 120,
+    "inner_stem_height": 350,
+    "passages": [
+     {
+      "at": [
+       2730,
+       1370
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       2730,
+       4530
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       3460,
+       3640
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       4420,
+       3640
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       4420,
+       5460
+      ],
+      "width": 600
+     }
+    ],
+    "earth_floors": [
+     {
+      "outline": [
+       [
+        2490,
+        6370
+       ],
+       [
+        3880,
+        6370
+       ],
+       [
+        3880,
+        7280
+       ],
+       [
+        2490,
+        7280
+       ]
+      ],
+      "top_z": 325,
+      "thickness": 150,
+      "room": "$rHALL.id"
+     }
+    ],
+    "piles": {
+     "spec": {
+      "kind": "steel_pipe",
+      "method": "アルファフォースパイラル工法",
+      "install": "rotary",
+      "approval": "certified",
+      "pipe_d": 114.3,
+      "pipe_t": 4.5,
+      "wing_d": 300,
+      "wing_t": 9,
+      "length": 4000,
+      "unit_length": 4000,
+      "count_spec": 27,
+      "source": "庄原 A タイプ S-4 杭位置図（定尺 4m×27本、黒丸 25）"
+     },
+     "at": [
+      [
+       0,
+       0
+      ],
+      [
+       2730,
+       0
+      ],
+      [
+       5700,
+       0
+      ],
+      [
+       0,
+       1650
+      ],
+      [
+       2700,
+       1890
+      ],
+      [
+       5710,
+       1890
+      ],
+      [
+       0,
+       3185
+      ],
+      [
+       1820,
+       3185
+      ],
+      [
+       2730,
+       3640
+      ],
+      [
+       3880,
+       3640
+      ],
+      [
+       5700,
+       3640
+      ],
+      [
+       0,
+       4095
+      ],
+      [
+       1820,
+       4095
+      ],
+      [
+       0,
+       5530
+      ],
+      [
+       2730,
+       5460
+      ],
+      [
+       3880,
+       5460
+      ],
+      [
+       5700,
+       5460
+      ],
+      [
+       0,
+       7280
+      ],
+      [
+       1330,
+       7280
+      ],
+      [
+       2490,
+       7280
+      ],
+      [
+       3880,
+       7280
+      ],
+      [
+       5700,
+       7280
+      ],
+      [
+       3230,
+       8050
+      ],
+      [
+       3880,
+       8645
+      ],
+      [
+       5700,
+       8645
+      ]
+     ]
+    },
+    "rebar": {
+     "top": {
+      "bar": "D13",
+      "count": 1
+     },
+     "bottom": {
+      "bar": "D13",
+      "count": 2
+     },
+     "vertical": {
+      "bar": "D10",
+      "pitch": 300
+     },
+     "slab": {
+      "bar": "D10",
+      "pitch": 150,
+      "both_ways": true,
+      "layers": 1
+     },
+     "grade": "SD295",
+     "concrete_fc": 24,
+     "slump": 18,
+     "cover_base": 70,
+     "source": "庄原 A タイプ S-4 基礎一般詳細図・凡例、S-1 かぶり厚さ"
+    },
+    "porch_footings": {
+     "post": {
+      "rebar": "POST D13-4本束ね・補強筋 D13×2",
+      "hardware": "PB-33 又は PB-42"
+     }
+    }
+   }
+  },
+  "save": "fdP"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "$fdA.foundation",
+   "preview": false,
+   "expected_revision": "$fdP.revision",
+   "inputs": {
+    "type": "mat",
+    "frame": "$frame2.frame",
+    "stem_width": 150,
+    "stem_height": 350,
+    "slab_thickness": 150,
+    "edge_width": 150,
+    "edge_depth": 100,
+    "packing_mm": 25,
+    "inner_stem_width": 120,
+    "inner_stem_height": 350,
+    "passages": [
+     {
+      "at": [
+       2730,
+       1370
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       2730,
+       4530
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       3460,
+       3640
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       4420,
+       3640
+      ],
+      "width": 600
+     },
+     {
+      "at": [
+       4420,
+       5460
+      ],
+      "width": 600
+     }
+    ],
+    "earth_floors": [
+     {
+      "outline": [
+       [
+        2490,
+        6370
+       ],
+       [
+        3880,
+        6370
+       ],
+       [
+        3880,
+        7280
+       ],
+       [
+        2490,
+        7280
+       ]
+      ],
+      "top_z": 325,
+      "thickness": 150,
+      "room": "$rHALL.id"
+     }
+    ],
+    "piles": {
+     "spec": {
+      "kind": "steel_pipe",
+      "method": "アルファフォースパイラル工法",
+      "install": "rotary",
+      "approval": "certified",
+      "pipe_d": 114.3,
+      "pipe_t": 4.5,
+      "wing_d": 300,
+      "wing_t": 9,
+      "length": 4000,
+      "unit_length": 4000,
+      "count_spec": 27,
+      "source": "庄原 A タイプ S-4 杭位置図（定尺 4m×27本、黒丸 25）"
+     },
+     "at": [
+      [
+       0,
+       0
+      ],
+      [
+       2730,
+       0
+      ],
+      [
+       5700,
+       0
+      ],
+      [
+       0,
+       1650
+      ],
+      [
+       2700,
+       1890
+      ],
+      [
+       5710,
+       1890
+      ],
+      [
+       0,
+       3185
+      ],
+      [
+       1820,
+       3185
+      ],
+      [
+       2730,
+       3640
+      ],
+      [
+       3880,
+       3640
+      ],
+      [
+       5700,
+       3640
+      ],
+      [
+       0,
+       4095
+      ],
+      [
+       1820,
+       4095
+      ],
+      [
+       0,
+       5530
+      ],
+      [
+       2730,
+       5460
+      ],
+      [
+       3880,
+       5460
+      ],
+      [
+       5700,
+       5460
+      ],
+      [
+       0,
+       7280
+      ],
+      [
+       1330,
+       7280
+      ],
+      [
+       2490,
+       7280
+      ],
+      [
+       3880,
+       7280
+      ],
+      [
+       5700,
+       7280
+      ],
+      [
+       3230,
+       8050
+      ],
+      [
+       3880,
+       8645
+      ],
+      [
+       5700,
+       8645
+      ]
+     ]
+    },
+    "rebar": {
+     "top": {
+      "bar": "D13",
+      "count": 1
+     },
+     "bottom": {
+      "bar": "D13",
+      "count": 2
+     },
+     "vertical": {
+      "bar": "D10",
+      "pitch": 300
+     },
+     "slab": {
+      "bar": "D10",
+      "pitch": 150,
+      "both_ways": true,
+      "layers": 1
+     },
+     "grade": "SD295",
+     "concrete_fc": 24,
+     "slump": 18,
+     "cover_base": 70,
+     "source": "庄原 A タイプ S-4 基礎一般詳細図・凡例、S-1 かぶり厚さ"
+    },
+    "porch_footings": {
+     "post": {
+      "rebar": "POST D13-4本束ね・補強筋 D13×2",
+      "hardware": "PB-33 又は PB-42"
+     }
+    }
+   }
+  }
+ },
+ {
+  "tool": "foundation_piles",
   "args": {},
   "stop_on_error": false
  },
@@ -5010,6 +5596,12 @@
    ],
    "name": "B-B",
    "drawing": true
+  }
+ },
+ {
+  "tool": "set_drawing_choices",
+  "args": {
+   "daylight_height": "underside"
   }
  },
  {

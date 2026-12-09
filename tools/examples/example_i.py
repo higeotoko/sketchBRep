@@ -111,16 +111,17 @@ FRAME_BASE = {
     "grid": "$grid.grid", "storeys": 1, "roof": "shed", "ridge_axis": "y",
     "first_floor": {"outline": L_OUTLINE},
     # 庄原 A-17：基礎天端 GL+400、基礎パッキン 25、土台 105、1FL GL+565（土台天 GL+530 から 35）。
-    # アプリの基礎パッキンは 20 で入力の欄が無い（記録 §5 抜-1）。土台天は 400＋20＋105＝525。1FL を原図の 565 に合わせるため、
-    # 合板 24 の上の仕上げ厚を 16 にした（原図はフロアーパネル 12：例題の作り）。
-    "foundation_top": 400, "finish_thickness": 16, "eave_height": 2895, "roof_pitch": 2,
+    # パッキン 25（lane frameinputs の sill_packing）で土台天 400＋25＋105＝530。1FL は図の 565 を正にして、合板 24 の上の
+    # 仕上げ厚を 11 にした（原図はフロアーパネル 12 で 566 になる：例題の作り、exi2 作-3）。
+    "foundation_top": 400, "sill_packing": 25, "finish_thickness": 11, "eave_height": 2895, "roof_pitch": 2,
     "eave_projection": 450, "gable_projection": 400,
     "first_floor_system": "joistless",
-    # 庄原 S-5・S-6・S-7：土台 105 角、大引 105 角、柱 105 角、桁梁 105×240。小屋梁は 210・240・180 が混ざるが、梁ごとの
-    # 寸法はアプリで選べないので 240 にそろえた（記録 §5 抜-2）。間柱 33×105 は一覧に無く 30×105、垂木 50×75 は一覧に無く
-    # 45×60（抜-3。45×90 にすると屋根の上面から 17 mm 出る：図面の点検）。
+    # 庄原 S-5・S-6・S-7：土台 105 角、大引 105 角、柱 105 角、桁梁 105×240、間柱 33×105（lane frameinputs で一覧に入った）。
+    # 梁ごとのせい（小屋梁 210・180・150、母屋 105×135）は下の MEMBER_SECTIONS。垂木は図の 50×75 にすると屋根の構成の
+    # 垂木の層（60）より厚く、図面の点検が「小屋組の部材が屋根の上面から出ています」と言う（frameinputs 聞く事 6）。
+    # 今は 45×60 のまま（例題の作り、作-4。exi2 で確かめた）。
     "sections": {"sill": "TIMBER-105x105", "floor_girder": "TIMBER-105x105", "floor_sheathing": "PLYWOOD-24",
-                 "column": "TIMBER-105x105", "stud": "TIMBER-30x105", "eave_beam": "TIMBER-105x240",
+                 "column": "TIMBER-105x105", "stud": "TIMBER-33x105", "eave_beam": "TIMBER-105x240",
                  "roof_beam": "TIMBER-105x240", "roof_post": "TIMBER-105x105", "purlin": "TIMBER-105x105",
                  "rafter": "TIMBER-45x60"},
     "secondary_axes": {"x": [n for n, v in zip(NAMES_X, GX) if v in HALF_X], "y": [n for n, v in zip(NAMES_Y, GY) if v in HALF_Y]},
@@ -140,6 +141,15 @@ FRAME_BASE = {
     ],
 }
 
+# 梁ごとのせい（庄原 S-5 小屋伏図・S-6・S-7、example-i-source.md §7.3 の目視。lane frameinputs の member_sections）。
+# キーは架構の部材の frame_key（通り芯の番号から決まる）。アプリの小屋梁は 1 本で端から端まで通る（原図は通りごとに継ぐ）。
+#  - 妻側（南 Y 0・北 Y 8,645）の桁 → 105×210。
+#  - 小屋梁 Y 4,095・4,550・5,460 → 105×180。Y 3,640 は 240（既定のまま）。
+#  原図の「X 2,730 の上の 210（Y 0〜3,640）」「北の屋根の下 210」「ポーチの所 150」は、アプリの架構にその梁が無い（記録 exi2 §3）。
+MEMBER_SECTIONS = {
+    "roof/main/eaves/0,0-7,0": "TIMBER-105x210", "roof/main/eaves/5,11-7,11": "TIMBER-105x210",
+    "roof/main/tie/0/6": "TIMBER-105x180", "roof/main/tie/0/7": "TIMBER-105x180", "roof/main/tie/0/8": "TIMBER-105x180",
+}
 SLIDE2 = {"type": "sliding_double"}
 SLIDE1 = {"type": "sliding_single"}
 DOOR_IN = {"type": "swing_single", "hinge": "left", "swing": "in"}
@@ -164,10 +174,10 @@ OPENINGS = [
     ("AW2", "DK 西", [0, 5460], 900, (1650, 1100), SLIDE2),
     ("AW2", "洋室6.5帖 東", [W, 1820], 900, (1650, 1100), SLIDE2),
     # AW3・AW4 の窓台の高さは原図の字に無い（展開図 A-20・A-21 は今回読んでいない）。上端を他の窓と同じ FL+2,000 にした（作）。
-    # AW3 縦辷り窓は建具の種類の一覧に無いので「窓」（記録 §5 抜-5）。
-    ("AW3", "トイレ 東", [W, 5005], 1300, (260, 700), WINDOW),
+    # AW3 縦辷り窓（lane frameinputs の projected）。吊元は A-14 で読み切れず left（作。frameinputs の写しと同じ）。
+    ("AW3", "トイレ 東", [W, 5005], 1300, (260, 700), {"type": "projected", "pivot": "vertical", "hinge": "left"}),
     ("AW4", "浴室 東", [W, 7962], 1500, (690, 500), SLIDE2),
-    ("AD1", "玄関", [3300, D], 0, (785, 2264), DOOR_OUT),                  # 欄間付き。扉 1,920（建具表）
+    ("AD1", "玄関", [3300, D], 0, (785, 2264), dict(DOOR_OUT, transom=2264 - 1920)),   # 欄間付き。扉 1,920（建具表）
     # AD2 は額縁開口 758×1,870.5（建具表）。0.5 は寸法の入力に入らないので 1,870（作）。
     ("AD2", "浴室 入口", [4350, D], 0, (758, 1870), FOLD),
     ("WD1", "トイレ 入口", [XB, 5005], 0, (770, 2000), DOOR_IN),
@@ -219,15 +229,14 @@ Y_N = Y_S + LOT_D
 SW_, SE_, NE_, NW_ = [X_W, Y_S, 0], [X_E, Y_S, 0], [X_E, Y_N, 0], [X_W, Y_N, 0]
 SITE_PTS = [SW_, SE_, NE_, NW_]
 
-# 杭（庄原 S-4 杭位置図 1/100、共有ノート pile-source.json）：黒丸 25 個の位置（目視 ±50）のうち 24 本。表は「定尺 4m×27本」。
+# 杭（庄原 S-4 杭位置図 1/100、共有ノート pile-source.json）：黒丸 25 個の位置（目視 ±50）。表は「定尺 4m×27本」。
 PILES_AT = [[0, 0], [2730, 0], [5700, 0], [0, 1650], [2700, 1890], [5710, 1890], [0, 3185], [1820, 3185],
             [2730, 3640], [3880, 3640], [5700, 3640], [0, 4095], [1820, 4095], [0, 5530], [2730, 5460], [3880, 5460],
             [5700, 5460], [0, 7280], [1330, 7280], [2490, 7280], [3880, 7280], [5700, 7280],
-            [3880, 8645], [5700, 8645]]
+            [3230, 8050], [3880, 8645], [5700, 8645]]
 # pile-source.md §3.2 が「合う通り」を挙げた杭は、その通りの交点に置いた（目視の ±50 の差で、杭位置図に 10・20 mm の寸法が
 # 出るのを避ける）。通りの字の無い杭（P4・P5・P6・P14・P19）は目視の値のまま。
-# 杭位置図の 23 番目（3,230・8,050、ポーチの中）は入れていない：ポーチの床はべた基礎の計画の外で、アプリは「上に基礎のコンクリートが
-# ありません」と断る（ポーチ・テラスの基礎を基礎の計画に入れる道が無い：記録 §5 抜-8）。モデルの杭は 24 本。
+# 23 番目（3,230・8,050）はポーチの中：ポーチの床の下のテラス基礎（porch_footings）の下に置く（lane porch2）。モデルの杭は 25 本。
 PILE_SPEC = {
     "kind": "steel_pipe", "method": "アルファフォースパイラル工法", "install": "rotary", "approval": "certified",
     "pipe_d": 114.3, "pipe_t": 4.5, "wing_d": 300, "wing_t": 9, "length": 4000, "unit_length": 4000,
@@ -323,10 +332,20 @@ def build(path: str) -> list[dict]:
         call("set_roof_type", {"ids": ["$roof.id"], "type": "metal_horizontal"}),
         # 6. 架構を開口つき・筋かいつきで作り直す（屋根に合わせて母屋・垂木も）
         call("generate_frame", {"replace": "$frame.frame", "inputs": dict(FRAME_BASE, braces=braces(), columns=brace_columns(),
-             opening_hosts=EXT + INNER_HOSTS, omit_columns_in_openings=True), "preview": True}, save="pv2"),
+             opening_hosts=EXT + INNER_HOSTS, omit_columns_in_openings=True, member_sections=MEMBER_SECTIONS), "preview": True}, save="pv2"),
         call("generate_frame", {"replace": "$frame.frame", "inputs": dict(FRAME_BASE, braces=braces(), columns=brace_columns(),
-             opening_hosts=EXT + INNER_HOSTS, omit_columns_in_openings=True), "preview": False,
+             opening_hosts=EXT + INNER_HOSTS, omit_columns_in_openings=True, member_sections=MEMBER_SECTIONS), "preview": False,
              "expected_revision": "$pv2.apply.expected_revision"}, save="frame2"),
+        # 母屋 105×135（S-5 母屋伏図の「105×135」は X 2,730・X 3,880 の 2 通りに 3 か所ずつ）。母屋のキーは屋根の id を含むので、
+        # 位置で探して set_frame_member_sections。アプリの母屋は 1 本で通る（原図の 6 か所＝2 本の全長：作）。
+        call("query_objects", {"attributes": {"kind": "purlin"}, "region": {"min": [2700, -500, 0], "max": [2760, 9100, 6000]}},
+             save="qP3"),
+        call("query_objects", {"attributes": {"kind": "purlin"}, "region": {"min": [3850, -500, 0], "max": [3910, 9100, 6000]}},
+             save="qP5"),
+        call("set_frame_member_sections", {"members": ["$qP3.objects.0.id", "$qP5.objects.0.id"], "section": "TIMBER-105x135",
+                                           "preview": True}, save="msP"),
+        call("set_frame_member_sections", {"members": ["$qP3.objects.0.id", "$qP5.objects.0.id"], "section": "TIMBER-105x135",
+                                           "preview": False, "expected_revision": "$msP.revision"}),
         # 7. 敷地（⑦区画。形は上の SITE_PTS の作り）
         call("create_polygon", {"points": SITE_PTS, "name": "敷地"}, save="site"),
         call("set_site_boundary", {"outline": "$site.id",
@@ -466,17 +485,20 @@ def build(path: str) -> list[dict]:
     floors = [{"id": "1", "name": "1階", "area_m2": 43.98, "walls_complete": True, "plan": {"x": [0, W], "y": [0, YN]},
                "side_areas_m2": "$frame.first_floor.side_areas_m2"}]
     # べた基礎（庄原 S-4・A-17）：外周 立上り 150、GL+400、GL−200。内部 立上り 120、スラブ上 350（A-17。S-4 は 340）。耐圧版 150。
-    # アプリのべた基礎は立上りの幅・高さが外周と内部で 1 つ（抜-6）：幅 150・スラブ上 350 にした。スラブ上 350 で耐圧版の上は GL+50、
-    # 下は GL−100。外周の下端 GL−200 は edge_depth 100（幅 150）で合わせた（作）。パッキンは架構の 20 に合わせた（抜-1）。
+    # 外周 幅 150・スラブ上 350（耐圧版の上 GL+50、下 GL−100）。外周の下端 GL−200 は edge_depth 100（幅 150）で合わせた（作）。
+    # 内部の立上りは lane porch2 の inner_stem_width 120・inner_stem_height 350（A-17。S-4 は 340）。パッキン 25（架構にそろう）。
     # 人通口（S-6 C通・F通、S-7 4通の「人通口」の位置を目視、幅 600 以下）。
     mat = {"type": "mat", "frame": "$frame2.frame", "stem_width": 150, "stem_height": 350, "slab_thickness": 150,
-           "edge_width": 150, "edge_depth": 100, "packing_mm": 20,
+           "edge_width": 150, "edge_depth": 100, "packing_mm": 25,
+           "inner_stem_width": 120, "inner_stem_height": 350,
            "passages": [{"at": [2730, 1370], "width": 600}, {"at": [2730, 4530], "width": 600},
                         {"at": [3460, 3640], "width": 600}, {"at": [4420, 3640], "width": 600},
                         {"at": [4420, 5460], "width": 600}],
            "earth_floors": [{"outline": [[2490, 6370], [XB, 6370], [XB, D], [2490, D]], "top_z": 325, "thickness": 150,
                              "room": "$rHALL.id"}],
-           "piles": {"spec": PILE_SPEC, "at": PILES_AT}}
+           "piles": {"spec": PILE_SPEC, "at": [p for p in PILES_AT if p != [3230, 8050]]}}
+    PORCH_FD = {"porch_footings": {"post": {"rebar": "POST D13-4本束ね・補強筋 D13×2", "hardware": "PB-33 又は PB-42"}},
+                "piles": {"spec": PILE_SPEC, "at": PILES_AT}}
     rebar = {"rebar": {"top": {"bar": "D13", "count": 1}, "bottom": {"bar": "D13", "count": 2},
                        "vertical": {"bar": "D10", "pitch": 300}, "slab": {"bar": "D10", "pitch": 150, "both_ways": True, "layers": 1},
                        "grade": "SD295", "concrete_fc": 24, "slump": 18, "cover_base": 70,
@@ -514,16 +536,30 @@ def build(path: str) -> list[dict]:
         # ポーチ（庄原 A-14・A-19：X 2,490〜3,880 × Y 7,280〜8,645、+315〜+285、150 角磁器タイル、独立柱 X 2,490）。主屋の屋根の下。
         # shift は扉の中心からのずれで「外から見て右が＋」（北の外から見て右＝西）。中心 3,185 は扉 3,300 の西 115 なので +115
         # （lane ifix：−115 だと東へずれて浴室の壁芯の内と 0.31 m² 重なり、建築面積の足し算が合わなかった：誤-5）。
-        # 段は無い（スロープから入る）。スロープ（X −560〜2,490、1/12、手摺）と独立柱 2 本（X 0・X 2,490）はアプリで作れない
-        # （ポーチの柱はひさし（make_canopy）の下だけ。主屋の屋根の下の柱は無い：抜-7）。
-        call("make_porch", {"at": [3300, D], "type": "recessed", "width": XB - 2490, "depth": YN - D, "shift": 115,
-                            "recess": {"width": XB - 2490, "depth": YN - D}, "top": 315, "steps": 0,
-                            "finish": "150角磁器質タイル"}, save="porch", stop=False),
+        # 段は無い（スロープから入る）。独立柱 X 2,490（柱脚金物 PB-33 又は PB-42）。主屋の屋根の下なので canopy 型（ひさしが
+        # 無い時は上の屋根）。lane porch2 §4。
+        call("make_porch", {"at": [3300, D], "type": "canopy", "width": XB - 2490, "depth": YN - D, "shift": 115,
+                            "top": 315, "steps": 0, "posts": [{"at": [2490, YN]}], "finish": "150角磁器質タイル"}, save="porch"),
+        # スロープ（A-19：+285・1/12・手摺 指定アルミ、A-14・S-4：独立柱 X 0）。長さは 285×12＝3,420（西の端 X −930。原図の目視の
+        # 西の端 X −560 とは 370 違う：まとめ役の決めで A-19 の 3,420 を採る）。
+        call("make_slope", {"porch": "$porch.id", "side": "right", "top": 285, "gradient": "1/12", "rails": "outer",
+                            "non_slip": True, "posts": [{"at": [0, YN]}],
+                            "finish": "コンクリート打放 金鏝押え（中央 モルタル串目荒引）"}, save="slope"),
         call("porches", stop=False),
+        # 基礎の作り直し（lane porch2 §4）：独立柱の基礎（S-4 独立柱基礎詳細図：POST D13−4本束ね・補強筋 D13×2、PB-33 又は PB-42）・
+        # テラス基礎と、その下の杭 P23 を入れる。
+        call("generate_foundation", {"replace": "$fdA.foundation", "preview": True, "inputs": dict(mat, **rebar, **PORCH_FD)},
+             save="fdP"),
+        call("generate_foundation", {"replace": "$fdA.foundation", "preview": False, "expected_revision": "$fdP.revision",
+                                     "inputs": dict(mat, **rebar, **PORCH_FD)}),
+        call("foundation_piles", stop=False),
         # 断面の位置（庄原 A-14 の A・B の印、目視）：A-A は東西（Y≈2,090、北を見る。左が西）、B-B は南北（X≈1,500、西を見る。
         # 左が南）。アプリは −normal の向きに見る（example_h.py と同じ）。
         call("set_section", {"origin": [0, 2090, 0], "normal": [0, -1, 0], "name": "A-A", "drawing": True}),
         call("set_section", {"origin": [1500, 0, 0], "normal": [1, 0, 0], "name": "B-B", "drawing": True}),
+        # 採光の垂直距離の測り先（lane ifix の図面の描き方）：原図 A-15・A-25 は軒裏の側まで測る（h 2,382・2,794）ので「下端」。
+        # 初めの「上端」（屋根の上面、安全側）だと 2,501・2,914 で約 120 大きい（exi 誤-7）。
+        call("set_drawing_choices", {"daylight_height": "underside"}),
         call("select", {"ids": []}, stop=False),
         call("pin_to_grid", stop=False),
         call("save", {"path": path}),
