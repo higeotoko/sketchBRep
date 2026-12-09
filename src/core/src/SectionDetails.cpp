@@ -1,5 +1,6 @@
 // docs/lanes/kanabakari.md (A6-6): the 矩計図 of the drawing set, from the model.
 #include "sbr/doc/SectionDetails.h"
+#include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 
 #include <algorithm>
 #include <array>
@@ -28,6 +29,15 @@
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::doc {
+namespace {
+// Lane nobori4: a room's sloped ceiling (勾配天井) over a plan point (world z of its underside), as worked out from the roofs;
+// nullopt for a flat ceiling or where it is not over the point.
+std::optional<double> slopedCeilingHere(const Document& document, const RoomInfo& room, const RoomFinish& finish, const gp_Pnt& at) {
+  if (!finish.slopedCeiling) return std::nullopt;
+  const auto c = slopedCeiling(document, room, finish);
+  return c ? slopedCeilingZ(*c, at.X(), at.Y()) : std::nullopt;
+}
+}  // namespace
 namespace {
 
 using nlohmann::json;
@@ -576,6 +586,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     const RoomInfo* room = nullptr;
     RoomFinish finish;
     std::optional<double> ceiling;  // world z of the ceiling's underside
+    std::optional<double> slopedHere;  // lane nobori4: a sloped ceiling's underside over the cut (world z)
   };
   std::vector<Storey> storeys;
   const gp_Pnt inside = cut.point.Translated(outward * (wall.inner - 600.0));
@@ -601,6 +612,8 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         if (const auto b = boxOf(document, o)) st.ceiling = b->z0;
       }
       if (!st.ceiling && st.finish.ceilingHeight > 0) st.ceiling = st.floor + st.finish.ceilingHeight;
+      st.slopedHere = slopedCeilingHere(document, *st.room, st.finish, inside);  // lane nobori4
+      if (st.slopedHere) st.ceiling = *st.slopedHere;
     }
     storeys.push_back(st);
   }
@@ -611,7 +624,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     view.items.push_back(textItem(gp_Pnt2d(face + 950.0, at((st.floor + top) / 2)), st.room->name, 3.0));
     if (st.ceiling && *st.ceiling > st.floor + 1.0)
       view.dimensions.push_back({gp_Pnt2d(face + 1450.0, at(st.floor)), gp_Pnt2d(face + 1450.0, at(*st.ceiling)), gp_Vec2d(2.0 * sp, 0),
-                                 "CH=" + mm(*st.ceiling - st.floor)});
+                                 (st.slopedHere ? "CH=" + mm(*st.ceiling - st.floor) + "（勾配天井）" : "CH=" + mm(*st.ceiling - st.floor))});
   }
   for (const WallLine* w : stack) {
     const double ws = gp_Vec(w->a, cut.point).Dot(w->along);

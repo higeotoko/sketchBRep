@@ -6,6 +6,7 @@
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/SheetScales.h"   // lane hfinish
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
@@ -3093,7 +3094,8 @@ const std::vector<CommandDef>& commands() {
          return json{{"changed", must(m.setRoofTiles(ids(a, "ids"), opt("shape"), opt("nails")))}};
        }},
       {"roof_types", "docs/lanes/rooflayers.md (A8-6): the roof build-ups to choose (set_roof_type): id, name, roofing (屋根ふき材の種別), layers top down {name, thickness, role} (thicknesses are values to draw with), fixing (屋根ふき材の取付け, 令39条2項・告示109号 第1). Read only.", SCHEMA({"type": "object", "properties": {}}), [](doc::Modeler&, const json&) { return json::parse(construction::roofTypesJson()); }},
-      {"set_roof_type", "docs/lanes/rooflayers.md (A8-6): roofs 'ids' take a build-up 'type' (an id of roof_types; \"\" takes it off): registered as a roof type of its name with its layers (define_type), the roofs get that type name and its thickness; the eave detail's table shows the layers, the roofing and how it is fixed. As the roof's properties 屋根の構成. One undo step. Returns how many roofs changed.", SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "type": {"type": "string"}}, "required": ["ids", "type"]}), [](doc::Modeler& m, const json& a) { return json{{"changed", must(m.setRoofType(ids(a, "ids"), text(a, "type")))}}; }},
+      {"set_roof_type", "docs/lanes/rooflayers.md (A8-6): roofs 'ids' take a build-up 'type' (an id of roof_types; \"\" takes it off): registered as a roof type of its name with its layers (define_type), the roofs get that type name and its thickness; the eave detail's table shows the layers, the roofing and how it is fixed. As the roof's properties 屋根の構成. Lane nobori4: every build-up on 垂木 also comes as \"<id>_nobori\" (登り梁＋野地直張り: no 垂木 layer; the roof's underside, where the 登り梁's top goes, is the 野地板's). One undo step. Returns how many roofs changed.", SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "type": {"type": "string"}}, "required": ["ids", "type"]}), [](doc::Modeler& m, const json& a) { return json{{"changed", must(m.setRoofType(ids(a, "ids"), text(a, "type")))}}; }},
+      {"set_roof_rafter_layer", "Lane nobori4 (docs/lanes/nobori4.md, frameinputs 聞く事 6): the 垂木 layer (role core) of the roofs' build-up (set_roof_type) made 'depth' mm thick, or, with no depth, as deep as the generated frame's 垂木 under the roof (else the timber guide's default 垂木 section with the drawing's overrides). The registered build-up changes, so every roof of it does (roof_info layers). One undo step. Returns the depth taken.", SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "depth": {"type": "number"}}, "required": ["ids"]}), [](doc::Modeler& m, const json& a) { return json{{"depth", must(m.fitRoofRafterLayer(ids(a, "ids"), a.contains("depth") ? std::optional<double>(number(a, "depth")) : std::nullopt))}}; }},
       {"create_roof",
        "A roof as one solid over a plan 'outline' ([x, y] or \"X1/Y1\" points: right-angled ones (rectangles, L, T, "
        "U shapes) or with slanted sides (docs/108, docs/138, docs/160: up to four inward corners; "
@@ -3171,6 +3173,12 @@ const std::vector<CommandDef>& commands() {
            result["roof_type"] = attr("roof_type");
            result["tile_shape"] = attr("tile_shape");
            result["tile_nails"] = attr("tile_nails");
+           // lane nobori4: the layers as registered (set_roof_rafter_layer changes the 垂木 layer's thickness), top down
+           if (const auto usage = doc::Modeler::layerUsage(m.document(), *o); usage && !usage->layers.empty()) {
+             json layers = json::array();
+             for (const auto& l : usage->layers) layers.push_back({{"name", l.name}, {"thickness", l.thickness}});
+             result["layers"] = layers;
+           }
            const doc::TileFastening tiles = doc::tileFastening(m.document(), *o);
            if (tiles.tile)
              result["tile_fastening"] = {{"state", tiles.state}, {"text", tiles.text},
@@ -4896,14 +4904,19 @@ const std::vector<CommandDef>& commands() {
        "'floor_base', 'wall_base', 'ceiling_base' (下地, e.g. 構造用合板 t24 / PB t12.5), 'skirting' (巾木), 'cornice' (廻り縁): the "
        "finish schedule's columns (shown only when some room has one). Lane hlast: 'fittings' (建具の室内側の材料, e.g. "
        "木製フラッシュ戸 F☆☆☆☆, a name given in set_interior_materials for its class): the 使用建築材料表's row 建具 (令第20条の7 "
-       "counts the fittings' inner side in the room's interior); empty: 未入力 there. One undo step.",
+       "counts the fittings' inner side in the room's interior); empty: 未入力 there. Lane nobori4: 'ceiling_shape' \"flat\" "
+       "(水平, the default) or \"sloped\" (勾配天井: make_ceilings lays the ceiling along the roof over the room: under its 登り梁 "
+       "(their top on the roof's underside less their plumb depth), or under the roof's underside where there are none; "
+       "a ceiling_height given as well is then the highest it goes, flat above that). The room's ceiling height for the rules "
+       "(令21条 2.1 m, 令20条の8 の気積) is then the average (volume under it / floor area; room_schedule sloped_ceiling, "
+       "sloped_ceiling). Not with no_ceiling. One undo step.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "use": {"type": "string"}, "floor": {"type": "string"},
                "floor_base": {"type": "string"}, "wall_base": {"type": "string"}, "ceiling_base": {"type": "string"},
                "skirting": {"type": "string"}, "cornice": {"type": "string"}, "fittings": {"type": "string"},
                "wall": {"type": "string"}, "ceiling": {"type": "string"}, "ceiling_height": {"type": "number"},
                "ratio_part": {"type": "string"}, "floor_offset": {"type": ["number", "null"]},
                "use_code": {"type": "string"}, "use_name": {"type": "string"}, "kind": {"type": "string"},
-               "no_ceiling": {"type": "boolean"}},
+               "no_ceiling": {"type": "boolean"}, "ceiling_shape": {"type": "string", "enum": ["flat", "sloped"]}},
                "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          const doc::Object* marker = m.document().find(text(a, "id"));
@@ -4919,6 +4932,11 @@ const std::vector<CommandDef>& commands() {
          if (a.contains("use_name")) finish.useName = text(a, "use_name");
          if (a.contains("kind")) finish.kind = text(a, "kind");  // docs/lanes/energy2.md
          if (a.contains("no_ceiling")) finish.noCeiling = a.at("no_ceiling").get<bool>();  // docs/lanes/smallrules.md
+         if (a.contains("ceiling_shape")) {  // lane nobori4
+           const std::string shape = text(a, "ceiling_shape");
+           if (shape != "flat" && shape != "sloped") throw ApiError("ceiling_shape is \"flat\" or \"sloped\"");
+           finish.slopedCeiling = shape == "sloped";
+         }
          if (a.contains("floor_base")) finish.floorBase = text(a, "floor_base");  // lane sheetnotes
          if (a.contains("wall_base")) finish.wallBase = text(a, "wall_base");
          if (a.contains("ceiling_base")) finish.ceilingBase = text(a, "ceiling_base");
@@ -4936,13 +4954,45 @@ const std::vector<CommandDef>& commands() {
                      {"use_code", finish.useCode}, {"use_name", finish.useName}, {"kind", finish.kind},
                      {"no_ceiling", finish.noCeiling}, {"floor_base", finish.floorBase}, {"wall_base", finish.wallBase},
                      {"ceiling_base", finish.ceilingBase}, {"skirting", finish.skirting}, {"cornice", finish.cornice},
-                     {"fittings", finish.fittings}};
+                     {"fittings", finish.fittings}, {"ceiling_shape", finish.slopedCeiling ? "sloped" : "flat"}};
+       }},
+      {"sloped_ceiling",
+       "Lane nobori4 (docs/lanes/nobori4.md): how a room's sloped ceiling (set_room_finish ceiling_shape \"sloped\") follows "
+       "the roofs over it, worked out as they stand: average (mm from the floor: 令21条2項 平均の高さ = volume / area), "
+       "lowest, highest, area_m2, volume_m3, uncovered_m2 (under no roof and with no ceiling height: no ceiling there), "
+       "under_beams (some part under 登り梁), pieces (per roof plane: roof, drop = the 登り梁's plumb depth taken off the "
+       "roof's underside, flat, area_m2, mean, outline [[x, y]...], plane {a, b, c}: z = a x + b y + c), notes. The roofs "
+       "looked at bear above the room's floor and below the next floor level. Read only.",
+       SCHEMA({"type": "object", "properties": {"room": {"type": "string"}}, "required": ["room"]}),
+       [](doc::Modeler& m, const json& a) {
+         const doc::Object* marker = m.document().find(text(a, "room"));
+         if (!marker) throw ApiError("Object not found");
+         if (!doc::roomFinishOf(*marker).slopedCeiling)
+           throw ApiError("この室は勾配天井ではありません（set_room_finish の ceiling_shape \"sloped\" で選びます）");
+         const auto c = doc::slopedCeilingOfRoom(m.document(), text(a, "room"));
+         if (!c) throw ApiError("勾配天井を出せません：室が閉じていないか、室の上に屋根がありません（roof_info）");
+         json pieces = json::array();
+         for (const auto& p : c->pieces) {
+           json outline = json::array();
+           for (const auto& q : p.outline) outline.push_back({std::round(q.X() * 10) / 10, std::round(q.Y() * 10) / 10});
+           pieces.push_back({{"roof", p.roof}, {"drop", std::round(p.drop * 10) / 10}, {"flat", p.flat},
+                             {"area_m2", p.area / 1e6}, {"mean", std::round(p.mean)}, {"outline", outline},
+                             {"plane", {{"a", p.a}, {"b", p.b}, {"c", p.c}}}});
+         }
+         return json{{"room", text(a, "room")}, {"average", std::round(c->average)}, {"lowest", std::round(c->lowest)},
+                     {"highest", std::round(c->highest)}, {"area_m2", c->area / 1e6}, {"volume_m3", c->volume / 1e9},
+                     {"uncovered_m2", c->uncovered / 1e6}, {"under_beams", c->underBeams}, {"pieces", pieces},
+                     {"notes", c->notes},
+                     {"basis", "令第21条（居室の天井の高さ 2.1 m 以上。一室で天井の高さの異なる部分がある場合は平均の高さ）、"
+                               "e-Gov 法令 API で 2026-12-09 に読んだ（令和8年11月24日施行の版）。平均＝天井の下の容積÷床面積"}};
        }},
       {"make_ceilings",
        "Ceilings as boards (docs/123): for each room ('rooms': ids; default all) with a ceiling height "
        "(set_room_finish) and an outline within its wall faces, a board 10 thick whose underside is at that "
        "height above the room's floor (attribute kind=ceiling, room=id). A room's ceiling made before is made "
-       "again (call again after moving walls or changing the height). Rooms left are named. One undo step.",
+       "again (call again after moving walls or changing the height). Lane nobori4: a room with ceiling_shape \"sloped\" "
+       "gets a board along the roof (sloped_ceiling; attribute ceiling_shape=sloped), made again only by calling this "
+       "again (after the roof or the frame changes). Rooms left are named. One undo step.",
        SCHEMA({"type": "object", "properties": {"rooms": {"type": "array", "items": {"type": "string"}}}}),
        [](doc::Modeler& m, const json& a) {
          const auto made = must(m.makeCeilings(a.contains("rooms") ? ids(a, "rooms") : std::vector<doc::ObjectId>{}));
@@ -4963,8 +5013,12 @@ const std::vector<CommandDef>& commands() {
                     {"problem", r.problem}, {"tag", doc::roomTagText(r)}, {"use", r.use}, {"floor", r.floor},
                     {"wall", r.wall}, {"ceiling", r.ceiling}, {"ceiling_height", r.ceilingHeight},
                     {"no_ceiling", r.noCeiling},  // docs/lanes/smallrules.md
+                    {"ceiling_shape", r.ceilingSloped ? "sloped" : "flat"},  // lane nobori4
                     {"kind", r.kind}, {"kind_given", r.kindGiven},  // A3-5 (docs/lanes/energy2.md)
                     {"daylight_kind", r.daylightKind}, {"daylight_kind_given", r.daylightKindGiven}};  // A3-5 (docs/lanes/intake.md)
+           if (r.ceilingSloped)  // lane nobori4: ceiling_height is then the average (令21条2項)
+             row["sloped_ceiling"] = {{"average", r.ceilingHeight}, {"lowest", r.ceilingLowest}, {"highest", r.ceilingHighest},
+                                      {"volume_m3", r.ceilingVolume / 1e9}};
            if (r.closed) {
              row["area_centre"] = r.centreArea / 1e6;
              row["area_inner"] = r.innerKnown ? json(r.innerArea / 1e6) : json(nullptr);
@@ -8290,7 +8344,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
   // docs/lanes/mcp-thick.md: reads that were left out above (so the AI's client asked before each), and the new
   // read-backs.
   static const std::set<std::string> reads = {
-      "roof_types", "roof_info", "sloped_beams" /* lane nobori1 */, "stair_info", "room_at", "ventilation_calc", "list_types", "balcony_info",
+      "roof_types", "roof_info", "sloped_beams" /* lane nobori1 */, "sloped_ceiling" /* lane nobori4 */, "stair_info", "room_at", "ventilation_calc", "list_types", "balcony_info",
       "list_fitting_types", "layer_quantities", "opening_schedule", "room_schedule", "list_equipment", "fire_envelope",
       "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
       "site_info", "fire_spread_conditions", "list_devices", "get_section",
@@ -8365,7 +8419,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_insulation", "get_object"},
       {"create_slab", "get_object"}, {"set_type_name", "list_types"}, {"change_type", "list_types"},
       {"define_type", "list_types"}, {"remove_type", "list_types"},
-      {"create_roof", "roof_info"}, {"change_roof", "roof_info"}, {"set_roof_type", "roof_info"}, {"set_roof_tiles", "roof_info"},
+      {"create_roof", "roof_info"}, {"change_roof", "roof_info"}, {"set_roof_type", "roof_info"}, {"set_roof_rafter_layer", "roof_info"}, {"set_roof_tiles", "roof_info"},
       {"cut_roof_by_upper_storey", "roof_info"}, {"join_roofs", "roof_info"}, {"flash_roof", "roof_info"},
       {"create_stair", "stair_info"}, {"change_stair", "stair_info"}, {"open_floor_for_stair", "stair_info"},
       {"close_floor_for_stair", "stair_info"}, {"create_balcony", "balcony_info"}, {"change_balcony", "balcony_info"},

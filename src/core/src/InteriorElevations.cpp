@@ -14,6 +14,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 
 namespace sbr::doc {
 namespace {
@@ -69,7 +70,19 @@ struct Room {
   std::optional<double> ceiling;
   double top = 0.0;             // how high the drawing goes: the ceiling, else the walls' top
   RoomFinish finish;
+  // Lane nobori4: a sloped ceiling (勾配天井): ceiling is then its average height (令21条2項), top its highest.
+  std::optional<SlopedCeiling> sloped;
 };
+
+// Lane nobori4: the room's sloped ceiling as the views need it: drawn up to its highest (the model's board is seen cut along
+// the walls), its height given as the average.
+void takeSlopedCeiling(const Document& document, Room& r) {
+  if (!r.finish.slopedCeiling) return;
+  r.sloped = slopedCeiling(document, r.info, r.finish);
+  if (!r.sloped) return;
+  r.ceiling = r.sloped->floorZ + r.sloped->average;
+  r.top = r.sloped->floorZ + r.sloped->highest + 10.0;
+}
 
 std::vector<FloorLevel> floorLevels(const Document& document) {
   std::vector<FloorLevel> out;
@@ -121,6 +134,7 @@ std::optional<Room> roomOf(const Document& document, const RoomInfo& info) {
     r.top = std::min(top, next);
     if (r.top < r.floor + 500.0) r.top = r.floor + 500.0;
   }
+  takeSlopedCeiling(document, r);  // lane nobori4: a sloped ceiling's average and highest instead
   return r;
 }
 
@@ -250,7 +264,7 @@ InteriorElevationDrawing drawingOf(const Document& document, const Room& r, cons
     const double left = m.u0, rightEdge = m.u1;
     if (r.ceiling && *r.ceiling > r.floor + 1.0)
       v.dimensions.push_back({gp_Pnt2d(rightEdge + kBeside, r.floor), gp_Pnt2d(rightEdge + kBeside, *r.ceiling), gp_Vec2d(5.0 * sp, 0),
-                              "CH=" + mm(*r.ceiling - r.floor)});
+                              (r.sloped ? "平均CH=" : "CH=") + mm(*r.ceiling - r.floor)});
     v.dimensions.push_back({gp_Pnt2d(left, r.floor - kBeside), gp_Pnt2d(rightEdge, r.floor - kBeside), gp_Vec2d(0, -5.0 * sp), mm(rightEdge - left)});
     for (const Seen& o : m.openings) {
       const double head = o.bottom + o.height;
@@ -300,7 +314,10 @@ InteriorElevationDrawing drawingOf(const Document& document, const Room& r, cons
   t.rows.push_back({"床", word(r.finish.floor)});
   t.rows.push_back({"壁", word(r.finish.wall)});
   t.rows.push_back({"天井", word(r.finish.ceiling)});
-  t.rows.push_back({"天井高", r.ceiling ? mm(*r.ceiling - r.floor) : "未入力（壁の上端まで描いています）"});
+  t.rows.push_back({"天井高", r.sloped ? "勾配天井 平均 " + mm(*r.ceiling - r.floor) + "（" + mm(r.sloped->lowest) + "〜" +
+                                           mm(r.sloped->highest) + "、令21条2項）"
+                    : r.ceiling ? mm(*r.ceiling - r.floor)
+                                : "未入力（壁の上端まで描いています）"});
   if (made[0] && made[1])
     t.rows.push_back({r.inner ? "大きさ（内法）" : "大きさ（壁芯）", mm(widths[0]) + " × " + mm(widths[1])});
   for (std::size_t k = 0; k < 4; ++k) {

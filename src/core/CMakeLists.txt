@@ -83,6 +83,7 @@ add_library(sbr_core STATIC
   src/WallTypes.cpp
   src/RoofTypes.cpp  # docs/lanes/rooflayers.md
   src/RoofLayers.cpp  # docs/lanes/rooflayers.md
+  src/SlopedCeiling.cpp  # docs/lanes/nobori4.md
   src/Roofing.cpp  # docs/lanes/owner-small.md
   src/ConstructionQuantity.cpp
   src/ConstructionWall.cpp

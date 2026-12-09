@@ -1,4 +1,5 @@
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/Schedules.h"
@@ -7227,6 +7228,87 @@ Result<int> Modeler::setRoofType(const std::vector<ObjectId>& ids, const std::st
   return changed;
 }
 
+std::optional<double> Modeler::frameRafterDepth(const Document& document, const Object& roof) {  // lane nobori4
+  const TopoDS_Shape shape = document.worldShape(roof);
+  if (shape.IsNull()) return std::nullopt;
+  const Bnd_Box box = geom::exactBounds(shape);
+  if (box.IsVoid()) return std::nullopt;
+  double deepest = 0.0;
+  for (const Object& o : document.objects()) {
+    if (attributeOf(o, "kind") != "rafter") continue;
+    const auto* instance = std::get_if<ComponentInstance>(&o.recipe.base);
+    const auto* d = instance ? document.findDefinition(instance->definitionId) : nullptr;
+    if (!d) continue;
+    const Bnd_Box at = document.worldBounds(o);
+    if (at.IsVoid()) continue;
+    const gp_Pnt mid((at.CornerMin().XYZ() + at.CornerMax().XYZ()) / 2);
+    if (mid.X() < box.CornerMin().X() || mid.X() > box.CornerMax().X() || mid.Y() < box.CornerMin().Y() ||
+        mid.Y() > box.CornerMax().Y())
+      continue;
+    for (const auto& inner : d->objects)
+      if (const auto* m = std::get_if<LinearMember>(&inner.recipe.base)) deepest = std::max(deepest, m->section.depth);
+  }
+  if (deepest > 0) return deepest;
+  try {
+    const auto patch = document.settings().constructionOverrides.find("timber");
+    const std::string overrides = patch == document.settings().constructionOverrides.end() ? "{}" : patch->second;
+    const nlohmann::json data = nlohmann::json::parse(construction::guideData("timber", overrides));
+    const std::string id = data.at("roles").at("entries").at("rafter").at("default_section").get<std::string>();
+    const double depth = construction::section(id, overrides).depth;
+    if (depth > 0) return depth;
+  } catch (const std::exception&) {
+  }
+  return std::nullopt;
+}
+
+Result<double> Modeler::fitRoofRafterLayer(const std::vector<ObjectId>& ids, std::optional<double> depth) {  // lane nobori4
+  using R = Result<double>;
+  if (ids.empty()) return R::failure("Nothing selected");
+  if (depth && (!std::isfinite(*depth) || *depth < 1 || *depth > 600)) return R::failure("垂木の層の厚さは 1〜600 mm です");
+  struct Job {
+    std::string name;
+    std::vector<TypeLayer> layers;
+  };
+  std::vector<Job> jobs;
+  double taken = 0.0;
+  const auto registered = elementTypes();
+  for (const ObjectId& id : ids) {
+    const Object* o = document_.find(id);
+    if (!o) return R::failure("Object not found");
+    if (attributeOf(*o, "kind") != "roof") return R::failure("垂木の層は屋根に合わせます（" + o->name + " は屋根ではありません）");
+    if (o->locked) return R::failure("'" + o->name + "' is locked");
+    const construction::RoofType* t = roofTypeOf(*o);
+    if (!t) return R::failure("屋根の構成を選んでから合わせます（" + o->name + "）");
+    std::vector<std::string> core;
+    for (const auto& l : t->layers)
+      if (l.role == "core") core.push_back(l.name);
+    if (core.empty()) return R::failure("「" + t->name + "」には垂木の層がありません（登り梁・野地直張り）");
+    const auto d = depth ? depth : frameRafterDepth(document_, *o);
+    if (!d) return R::failure("架構の垂木の断面が読めません（架構を作るか、厚さを入れます）");
+    taken = *d;
+    const auto type = std::find_if(registered.begin(), registered.end(), [&](const auto& e) { return e.name == t->name; });
+    std::vector<TypeLayer> layers;
+    if (type != registered.end() && !type->layers.empty()) layers = type->layers;
+    else
+      for (const auto& l : t->layers) layers.push_back({l.name, l.thickness});
+    for (TypeLayer& l : layers)
+      if (std::find(core.begin(), core.end(), l.name) != core.end()) l.thickness = *d;
+    const auto same = std::find_if(jobs.begin(), jobs.end(), [&](const Job& j) { return j.name == t->name; });
+    if (same == jobs.end()) jobs.push_back({t->name, layers});
+    else same->layers = layers;
+  }
+  history_.beginGroup("Rafter Layer");
+  for (const Job& j : jobs) {
+    const auto defined = defineElementType(j.name, "roof", {}, j.layers);
+    if (!defined) {
+      history_.abortGroup();
+      return R::failure(defined.error());
+    }
+  }
+  history_.endGroup();
+  return taken;
+}
+
 Result<int> Modeler::setRoofTiles(const std::vector<ObjectId>& ids, const std::optional<std::string>& shape,
                                   const std::optional<std::string>& nails) {  // docs/lanes/smallrules.md
   using R = Result<int>;
@@ -12953,6 +13035,7 @@ RoomFinish roomFinishOf(const Object& marker) {
   out.skirting = j.value("skirting", std::string());
   out.cornice = j.value("cornice", std::string());
   out.fittings = j.value("fittings", std::string());  // lane hlast
+  out.slopedCeiling = j.value("ceiling_shape", std::string()) == "sloped";  // lane nobori4
   return out;
 }
 
@@ -12999,14 +13082,16 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
   for (const RoomInfo& r : chosen) {
     const Object* marker = document_.find(r.id);
     const RoomFinish finish = marker ? roomFinishOf(*marker) : RoomFinish{};
-    if (finish.ceilingHeight <= 0 || !r.closed || !r.innerKnown || r.inner.size() < 3) {
+    // Lane nobori4: a sloped ceiling (勾配天井) follows the roofs over the room (doc::slopedCeiling).
+    const std::optional<SlopedCeiling> sloped = finish.slopedCeiling ? slopedCeiling(document_, r, finish) : std::nullopt;
+    if ((finish.slopedCeiling ? !sloped : finish.ceilingHeight <= 0) || !r.closed || !r.innerKnown || r.inner.size() < 3) {
       out.left.push_back(r.name);
       continue;
     }
     // The ceiling made before for this room goes; only one in this room's storey (a storey copied
     // before docs/186 left the upper ceilings naming the rooms below).
     std::vector<ObjectId> old;
-    const double top = r.at.Z() + finish.ceilingHeight;
+    const double top = r.at.Z() + (sloped ? sloped->highest : finish.ceilingHeight);
     for (const Object& o : document_.objects()) {
       const auto kind = o.attributes.find("kind"), of = o.attributes.find("room");
       if (kind == o.attributes.end() || kind->second != "ceiling" || of == o.attributes.end() || of->second != r.id) continue;
@@ -13019,6 +13104,28 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
         history_.abortGroup();
         return R::failure(gone.message());
       }
+    }
+    if (sloped) {  // lane nobori4: one board over every piece, as worked out (not followed when walls move)
+      const auto made = importShape(slopedCeilingBoard(*sloped, kBoard), uniqueName("Ceiling"), "sloped_ceiling");
+      if (!made) {
+        history_.abortGroup();
+        return R::failure("The ceiling of '" + r.name + "' could not be made: " + made.error());
+      }
+      Object board = *document_.find(*made);
+      board.attributes["kind"] = "ceiling";
+      board.attributes["room"] = r.id;
+      board.attributes["ceiling_shape"] = "sloped";
+      board.attributes["ceiling_made"] = nlohmann::json{{"sloped", true},
+                                                        {"average", std::round(sloped->average)},
+                                                        {"lowest", std::round(sloped->lowest)},
+                                                        {"highest", std::round(sloped->highest)},
+                                                        {"volume", std::round(sloped->volume / 1e6)}}
+                                             .dump();
+      ChangeSet changes(document_);
+      changes.modify(board);
+      history_.execute(changes.build("Ceiling"));
+      out.made.push_back(*made);
+      continue;
     }
     const double underside = r.at.Z() + finish.ceilingHeight;
     std::vector<gp_Pnt> outline;
@@ -13058,7 +13165,8 @@ void Modeler::followCeilings(const Command& step) {
     for (const auto* o : {d.before ? &*d.before : nullptr, d.after ? &*d.after : nullptr}) {
       if (!o) continue;
       const std::string kind = attributeOf(*o, "kind");
-      relevant |= kind == "wall" || isRoomMarker(*o);
+      // lane nobori4: a sloped ceiling follows the roofs and the 登り梁 too
+      relevant |= kind == "wall" || isRoomMarker(*o) || kind == "roof" || kind == "sloped_beam";
     }
     if (relevant) break;
   }
@@ -13182,6 +13290,26 @@ void Modeler::followCeilings(const Command& step) {
   for (const Object& o : document_.objects()) {
     if (attributeOf(o, "kind") != "ceiling" || o.locked) continue;
     const nlohmann::json made = nlohmann::json::parse(attributeOf(o, "ceiling_made"), nullptr, false);
+    if (made.is_object() && made.value("sloped", false)) {  // lane nobori4: a sloped ceiling, made again when it differs
+      if (!rooms) rooms = roomsIn(document_);
+      const std::string roomId = attributeOf(o, "room");
+      const auto r = std::find_if(rooms->begin(), rooms->end(), [&](const RoomInfo& x) { return x.id == roomId; });
+      if (r == rooms->end() || !r->closed || !r->innerKnown || r->inner.size() < 3) continue;
+      const Object* marker = document_.find(r->id);
+      const RoomFinish finish = marker ? roomFinishOf(*marker) : RoomFinish{};
+      if (!finish.slopedCeiling) {
+        if (finish.ceilingHeight > 0) follow.push_back({o.id, *r, r->at.Z() + finish.ceilingHeight});  // flat again
+        continue;
+      }
+      const auto now = slopedCeiling(document_, *r, finish);
+      if (!now) continue;  // no roof over it now: it stays
+      if (std::abs(std::round(now->average) - made.value("average", 0.0)) > 0.5 ||
+          std::abs(std::round(now->lowest) - made.value("lowest", 0.0)) > 0.5 ||
+          std::abs(std::round(now->highest) - made.value("highest", 0.0)) > 0.5 ||
+          std::abs(std::round(now->volume / 1e6) - made.value("volume", 0.0)) > 0.5)
+        follow.push_back({o.id, *r, 0.0});
+      continue;
+    }
     if (!made.is_object() || !made.contains("outline")) continue;  // made before docs/142, or not by makeCeilings
     // Still as made: its plan bounds, height and volume those of the outline it was made over.
     const double underside = made.value("underside", 0.0);
@@ -13209,6 +13337,10 @@ void Modeler::followCeilings(const Command& step) {
     if (r == rooms->end() || !r->closed || !r->innerKnown || r->inner.size() < 3) continue;  // nothing to follow: stays
     const Object* marker = document_.find(r->id);
     const RoomFinish finish = marker ? roomFinishOf(*marker) : RoomFinish{};
+    if (finish.slopedCeiling) {  // lane nobori4: chosen to follow the roof: made again as a sloped one
+      if (slopedCeiling(document_, *r, finish)) follow.push_back({o.id, *r, 0.0});
+      continue;
+    }
     if (finish.ceilingHeight <= 0) continue;
     const double now = r->at.Z() + finish.ceilingHeight;
     bool same = std::abs(now - underside) < 0.5 && r->inner.size() == was.size();
@@ -13259,6 +13391,8 @@ Status Modeler::setRoomFinish(const ObjectId& room, const RoomFinish& finish) {
   }
   if (finish.noCeiling && finish.ceilingHeight > 0)  // docs/lanes/smallrules.md
     return Status::failure("A room with no ceiling has no ceiling height (take the height away first)");
+  if (finish.noCeiling && finish.slopedCeiling)  // lane nobori4
+    return Status::failure("天井なしの室に勾配天井は張れません（天井なしを外してから選びます）");
   Object object = *marker;
   if (finish.empty()) {
     object.attributes.erase("room_finish");
@@ -13275,6 +13409,7 @@ Status Modeler::setRoomFinish(const ObjectId& room, const RoomFinish& finish) {
     if (!finish.useName.empty()) j["use_name"] = finish.useName;
     if (!finish.kind.empty()) j["kind"] = finish.kind;
     if (finish.noCeiling) j["no_ceiling"] = true;  // docs/lanes/smallrules.md
+    if (finish.slopedCeiling) j["ceiling_shape"] = "sloped";  // lane nobori4
     using Word = std::pair<const char*, const std::string*>;  // lane sheetnotes
     const Word words[] = {{"floor_base", &finish.floorBase}, {"wall_base", &finish.wallBase}, {"ceiling_base", &finish.ceilingBase},
                           {"skirting", &finish.skirting}, {"cornice", &finish.cornice}, {"fittings", &finish.fittings}};

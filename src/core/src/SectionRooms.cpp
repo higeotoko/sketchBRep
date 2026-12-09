@@ -21,6 +21,7 @@
 
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 
 namespace sbr::doc {
 
@@ -123,6 +124,36 @@ std::vector<std::pair<double, double>> ceilingRuns(const Document& document, con
   }
   return merged;
 }
+
+// Lane nobori4: a sloped ceiling (勾配天井) across the room on the section where the model has no board for it: short lines
+// along the ceiling as worked out from the roofs (doc::slopedCeiling), between where the cut enters (ua) and leaves (ub).
+template <class Local>
+void slopedCeilingLines(const SlopedCeiling& c, const gp_Pnt& a, const gp_Pnt& b, double ua, double ub, const Local& local,
+                        std::vector<draw::Item>& out) {
+  constexpr int kSteps = 96;
+  std::optional<gp_Pnt2d> last;
+  for (int i = 0; i <= kSteps; ++i) {
+    const double t = static_cast<double>(i) / kSteps;
+    const double x = a.X() + (b.X() - a.X()) * t, y = a.Y() + (b.Y() - a.Y()) * t;
+    // just inside the room at its two ends
+    const double xi = x + (i == 0 ? (b.X() - a.X()) * 1e-4 : i == kSteps ? (a.X() - b.X()) * 1e-4 : 0.0);
+    const double yi = y + (i == 0 ? (b.Y() - a.Y()) * 1e-4 : i == kSteps ? (a.Y() - b.Y()) * 1e-4 : 0.0);
+    const auto z = slopedCeilingZ(c, xi, yi);
+    if (!z) {
+      last.reset();
+      continue;
+    }
+    const gp_Pnt2d p(ua + (ub - ua) * t, local(gp_Pnt(x, y, *z)).Y());
+    if (last) {
+      draw::Item line;
+      line.kind = draw::Item::Kind::Line;
+      line.pen = draw::Pen::Visible;
+      line.points = {*last, p};
+      out.push_back(std::move(line));
+    }
+    last = p;
+  }
+}
 }  // namespace
 
 void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal, const std::vector<draw::Item>& items,
@@ -184,7 +215,9 @@ void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const
           modelled |= kind != o.attributes.end() && kind->second == "ceiling" && of != o.attributes.end() && of->second == room.id &&
                       document.isVisible(o.id);
         }
-        if (!modelled) {
+        const auto sloped = r.ceilingSloped && !modelled ? slopedCeilingOfRoom(document, room.id) : std::nullopt;
+        if (sloped) slopedCeilingLines(*sloped, a, b, crossings[k].first, crossings[k + 1].first, local, out);  // lane nobori4
+        else if (!modelled) {
           const double vc = local(gp_Pnt(a.X(), a.Y(), floor + r.ceilingHeight)).Y();
           // Lane hlast (例題H の 3 回目の比べ 申4): only under the floor of the storey above: where that floor is open (a
           // stairwell, a 吹抜け) there is no ceiling, the room goes up through it (the line ran across the stair's well).
@@ -205,7 +238,7 @@ void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const
       // drawing runs through that strip; none clear: the first.
       const double u0 = crossings[k].first, u1 = crossings[k + 1].first;
       const double v0 = local(a).Y(), v1 = local(gp_Pnt(a.X(), a.Y(), floor + r.ceilingHeight)).Y();
-      const std::string words = "CH=" + grouped(r.ceilingHeight);
+      const std::string words = (r.ceilingSloped ? "平均CH=" : "CH=") + grouped(r.ceilingHeight);  // lane nobori4
       const double textH = valueHeight * sp, textW = 0.6 * valueHeight * static_cast<double>(words.size()) * sp;
       // How many of the drawing's lines and words lie in the strip the line and its words take at `u`.
       const auto blockers = [&](double u) {

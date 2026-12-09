@@ -115,10 +115,15 @@ struct RoomFinish {
   // Lane hlast (例題H の 3 回目の比べ 申7): the material of the room's fittings on its inner side (建具の室内側, e.g. 木製
   // フラッシュ戸 F☆☆☆☆): 令第20条の7 counts it in the room's interior; the 使用建築材料表 gives it a row. Empty: not given.
   std::string fittings;
+  // Lane nobori4 (docs/406 その 22, docs/lanes/nobori4.md): the ceiling follows the roof (勾配天井): its underside under
+  // the 登り梁 (their top on the roof's underside less their plumb depth), or under the roof's underside where no 登り梁
+  // are. With a ceiling height too, no part of it is higher than that (the rest flat at that height). The room's
+  // ceiling height for the rules (令21条: the average) is then worked out (doc::slopedCeiling).
+  bool slopedCeiling = false;
   bool empty() const {
     return use.empty() && floor.empty() && wall.empty() && ceiling.empty() && ceilingHeight <= 0.0 && ratioPart.empty() &&
            !floorOffset && useCode.empty() && useName.empty() && kind.empty() && !noCeiling && floorBase.empty() &&
-           wallBase.empty() && ceilingBase.empty() && skirting.empty() && cornice.empty() && fittings.empty();
+           wallBase.empty() && ceilingBase.empty() && skirting.empty() && cornice.empty() && fittings.empty() && !slopedCeiling;
   }
 };
 // A3-5 (docs/lanes/energy2.md): the kinds of room the rules look at, e.g. 告示第266号 2 ただし書き (浴室等・台所・洗面所)
@@ -1095,6 +1100,13 @@ class Modeler {
   // "roof_type" (the id: how the roofing is fixed). "" takes the type name and "roof_type" off (sizes kept). Refused for
   // anything not a roof. One undo step; how many roofs changed (every roof of that type name).
   Result<int> setRoofType(const std::vector<ObjectId>& ids, const std::string& type);
+  // Lane nobori4 (frameinputs 聞く事 6): the 垂木 layer (role core) of the roofs' registered build-up made `depth` thick, or
+  // (none given) as deep as the frame's 垂木 under the roof (frameRafterDepth). Every roof of that build-up changes with
+  // it (the registered type). One undo step. Returns the depth taken.
+  Result<double> fitRoofRafterLayer(const std::vector<ObjectId>& ids, std::optional<double> depth = std::nullopt);
+  // The depth of the 垂木 (kind rafter) of the generated frames under the roof (the deepest), or else the timber guide's
+  // default 垂木 section (with the drawing's overrides); nullopt when neither is read.
+  static std::optional<double> frameRafterDepth(const Document& document, const Object& roof);
   // docs/lanes/smallrules.md (A8-6): a tile roof's 桟瓦 for 告示109号 第1 第3号ニ (tileFastening): `shape` "J" / "S" / "F"
   // (attribute tile_shape) and `nails` the くぎ等 per 平部 tile "1" / "2" (2 or more; attribute tile_nails); "" takes it
   // away, nullopt leaves it. Refused for anything not a roof or a bad word. One undo step; how many roofs changed.

@@ -34,6 +34,8 @@
 #include "sbr/Units.h"
 #include "sbr/WallTypes.h"
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
+#include "sbr/doc/SlopedCeiling.h"  // lane nobori4
+#include <QLocale>
 #include "sbr/doc/Roofing.h"     // docs/lanes/smallrules.md
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Schedules.h"
@@ -177,7 +179,7 @@ void addTypeRow(PropertiesPanel* panel, QFormLayout* form, const doc::Modeler& m
 }
 
 // docs/lanes/rooflayers.md (A8-6): the roof's build-up (屋根の構成) from construction::roofTypes(), and its layers.
-void addRoofBuildUpRow(PropertiesPanel* panel, QFormLayout* form, const doc::Object& o) {
+void addRoofBuildUpRow(PropertiesPanel* panel, QFormLayout* form, const doc::Object& o, const doc::Document& document) {
   auto* buildUps = new QComboBox;
   buildUps->setObjectName(QStringLiteral("roofBuildUp"));
   buildUps->addItem(QObject::tr("選ばない"), QString());
@@ -194,12 +196,43 @@ void addRoofBuildUpRow(PropertiesPanel* panel, QFormLayout* form, const doc::Obj
   form->addRow(QObject::tr("屋根の構成"), buildUps);
   if (!now) return;
   QStringList layers;
-  for (const auto& l : now->layers) layers << QObject::tr("%1 %2").arg(QString::fromStdString(l.name)).arg(l.thickness);
+  // Lane nobori4: the layers as registered (a 垂木 layer fitted to the frame's 垂木 shows its depth).
+  const auto usage = doc::Modeler::layerUsage(document, o);
+  if (usage && !usage->layers.empty())
+    for (const auto& l : usage->layers) layers << QObject::tr("%1 %2").arg(QString::fromStdString(l.name)).arg(l.thickness);
+  else
+    for (const auto& l : now->layers) layers << QObject::tr("%1 %2").arg(QString::fromStdString(l.name)).arg(l.thickness);
   auto* list = new QLabel(layers.join(QStringLiteral("／")));
   list->setObjectName(QStringLiteral("roofLayers"));
   list->setWordWrap(true);
   list->setToolTip(QObject::tr("上から。厚さ mm"));
   form->addRow(QObject::tr("層（上から）"), list);
+  // Lane nobori4 (frameinputs 聞く事 6): the 垂木 layer as deep as the frame's 垂木.
+  const bool hasCore = std::any_of(now->layers.begin(), now->layers.end(), [](const auto& l) { return l.role == "core"; });
+  if (hasCore) {
+    double layer = 0.0;
+    std::string coreName;
+    for (const auto& l : now->layers)
+      if (l.role == "core") coreName = l.name, layer = l.thickness;
+    if (usage)
+      for (const auto& l : usage->layers)
+        if (l.name == coreName) layer = l.thickness;
+    const auto frame = doc::Modeler::frameRafterDepth(document, o);
+    auto* fit = new QPushButton(frame ? QObject::tr("垂木の層を架構の垂木に合わせる（%1 → %2 mm）").arg(layer).arg(*frame)
+                                      : QObject::tr("垂木の層を架構の垂木に合わせる"));
+    fit->setObjectName(QStringLiteral("roofFitRafterLayer"));
+    fit->setEnabled(!o.locked && frame && std::abs(*frame - layer) > 0.5);
+    fit->setToolTip(QObject::tr("屋根の構成の垂木の層の厚さを、架構の垂木の断面のせいにします（架構が無い時は構造の表の垂木の既定の断面）。"
+                                "同じ構成の屋根がみな変わります。Ctrl+Z 1 回で戻せます"));
+    QObject::connect(fit, &QPushButton::clicked, panel,
+                     [panel, id] { emit panel->roofEdited(id, QStringLiteral("rafter_layer_fit"), 0.0, QString()); });
+    form->addRow(QString(), fit);
+  } else {
+    auto* none = new QLabel(QObject::tr("垂木の層なし：野地板を登り梁に直に張ります（登り梁の天端＝野地板の下）"));
+    none->setObjectName(QStringLiteral("roofNoRafterLayer"));
+    none->setWordWrap(true);
+    form->addRow(QString(), none);
+  }
   // docs/lanes/smallrules.md (A8-6): a tile roof's 桟瓦 (告示109号 第1 第3号ニ, against the region's V0).
   if (doc::roofingKind(now->roofing) != "瓦") return;
   const auto attr = [&](const char* key) {
@@ -442,7 +475,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         emit roofEdited(id, QStringLiteral("kind"), 0.0, kinds->currentData().toString());
       });
       form_->addRow(tr("種類"), kinds);
-      addRoofBuildUpRow(this, form_, *o);  // docs/lanes/rooflayers.md (A8-6)
+      addRoofBuildUpRow(this, form_, *o, modeler.document());  // docs/lanes/rooflayers.md (A8-6)
       QString level = tr("なし（レベルの高さにありません）");
       for (const doc::FloorLevel& l : modeler.levels())
         if (l.id == roof->level) level = tr("%1 に付いています").arg(QString::fromStdString(l.name));
@@ -1529,6 +1562,37 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           if (std::abs(height->value() - h0) > 1e-9) emit roomFinishEdited(id, QStringLiteral("ceiling_height"), QString(), height->value());
         });
         form_->addRow(tr("天井高"), height);
+        // Lane nobori4 (docs/406 その 22): 水平 or 勾配 (along the roof: under the 登り梁, or the roof's underside).
+        {
+          auto* shape = new QComboBox;
+          shape->setObjectName(QStringLiteral("roomFinish_ceiling_shape"));
+          shape->addItem(tr("水平"), QStringLiteral("flat"));
+          shape->addItem(tr("勾配（屋根なり）"), QStringLiteral("sloped"));
+          shape->setCurrentIndex(finish.slopedCeiling ? 1 : 0);
+          shape->setEnabled(!o->locked && !finish.noCeiling);
+          shape->setToolTip(tr("勾配：天井を屋根に沿わせて張ります。登り梁がある所は登り梁の下面、無い所は屋根の下面に沿います。"
+                               "天井高を入れると、それより上は水平（その高さ）になります。居室の天井高（令21条 2.1 m）と換気の気積は平均の高さ"
+                               "（天井の下の容積÷床面積）で照らします。天井を作ってある室はすぐ作り直します。Ctrl+Z で戻せます"));
+          connect(shape, &QComboBox::activated, this, [this, id, shape] {
+            emit roomFinishEdited(id, QStringLiteral("ceiling_shape"), shape->currentData().toString(), 0.0);
+          });
+          form_->addRow(tr("天井の形"), shape);
+          if (finish.slopedCeiling) {
+            height->setToolTip(tr("勾配天井：これより上は水平にします（mm、床から）。0 で屋根なりのまま"));
+            const auto sloped = doc::slopedCeilingOfRoom(modeler.document(), id);
+            auto* info = new QLabel(
+                sloped ? tr("平均 %1 mm（%2〜%3 mm）・%4")
+                             .arg(QLocale().toString(std::round(sloped->average), 'f', 0))
+                             .arg(QLocale().toString(std::round(sloped->lowest), 'f', 0))
+                             .arg(QLocale().toString(std::round(sloped->highest), 'f', 0))
+                             .arg(sloped->underBeams ? tr("登り梁の下面に沿う") : tr("屋根の下面に沿う"))
+                       : tr("室の上に屋根が無いか、室が閉じていません（屋根を作ると屋根なりにします）"));
+            info->setObjectName(QStringLiteral("roomFinish_sloped_info"));
+            info->setWordWrap(true);
+            info->setToolTip(tr("令第21条第2項：一室で天井の高さの異なる部分がある時は平均の高さ。ここでは天井の下の容積÷床面積"));
+            form_->addRow(tr("勾配天井"), info);
+          }
+        }
         // docs/lanes/smallrules.md (A2-4): a room with no ceiling (the roof's underside is its ceiling).
         auto* noCeiling = new QCheckBox(tr("天井なし（屋根の下面が天井）"));
         noCeiling->setObjectName(QStringLiteral("roomFinish_no_ceiling"));

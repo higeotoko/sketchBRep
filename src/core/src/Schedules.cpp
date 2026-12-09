@@ -1,4 +1,5 @@
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include <regex>  // lane hlast
 #include "sbr/doc/DrawingStyle.h"  // lane hlast: the areas' rounding
@@ -393,6 +394,14 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
     row.fittings = finish.fittings;  // lane hlast
     row.ceilingHeight = finish.ceilingHeight;
     row.noCeiling = finish.noCeiling;  // docs/lanes/smallrules.md
+    if (finish.slopedCeiling)  // lane nobori4: the average under the ceiling as it follows the roofs
+      if (const auto sloped = slopedCeiling(document, r, finish)) {
+        row.ceilingSloped = true;
+        row.ceilingHeight = std::round(sloped->average);
+        row.ceilingLowest = std::round(sloped->lowest);
+        row.ceilingHighest = std::round(sloped->highest);
+        row.ceilingVolume = sloped->volume;
+      }
     row.floorOffset = finish.floorOffset;
     row.useCode = finish.useCode;
     row.useName = finish.useName;
@@ -5469,7 +5478,7 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
   const auto habitable = [](const RoomRow& r) { return r.daylightKind == "dwelling" || r.daylightKind == "other"; };
   // 令21条: 2.1 m or more, from the floor (the average where it differs).
   {
-    std::string low, missing;
+    std::string low, missing, sloped;
     std::vector<ObjectId> ids;
     int count = 0;
     for (const RoomRow& r : rooms) {
@@ -5479,15 +5488,21 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
         missing += (missing.empty() ? "" : "、") + r.name;
         ids.push_back(r.id);
       } else if (r.ceilingHeight < 2100 - 1e-6) {
-        low += (low.empty() ? "" : "、") + r.name + "（" + std::to_string(std::llround(r.ceilingHeight)) + " mm）";
+        low += (low.empty() ? "" : "、") + r.name + "（" + (r.ceilingSloped ? "勾配天井の平均 " : "") +
+               std::to_string(std::llround(r.ceilingHeight)) + " mm）";
         ids.push_back(r.id);
       }
+      if (r.ceilingSloped)  // lane nobori4
+        sloped += (sloped.empty() ? "" : "、") + r.name + "（平均 " + std::to_string(std::llround(r.ceilingHeight)) + " mm、" +
+                  std::to_string(std::llround(r.ceilingLowest)) + "〜" + std::to_string(std::llround(r.ceilingHighest)) + " mm）";
     }
     const std::string state = count == 0 ? "未入力" : !low.empty() ? "規定外" : !missing.empty() ? "未入力" : "参考値内";
     std::string details = count == 0 ? "居室（採光の区分を住宅等の居室・その他の居室にした室）がありません。"
                                      : "居室 " + std::to_string(count) + " 室の天井の高さを 2.1 m 以上と照らしました。";
     if (!low.empty()) details += "\n2.1 m 未満：" + low;
     if (!missing.empty()) details += "\n天井高の入力が無い室：" + missing;
+    // lane nobori4: the rooms with a sloped ceiling use the average worked out from it (not the height typed in).
+    if (!sloped.empty()) details += "\n勾配天井の室（屋根なりの天井の下の容積÷床面積を平均の高さとした）：" + sloped;
     details += "\n一室で天井の高さが違う所（勾配天井など）は平均の高さによります。ここでは室に入れた天井高を使っています（令第21条、e-Gov 2026-11-30 確認）。";
     out.push_back({"居室の天井の高さ", state, details, ids, state != "参考値内"});
   }

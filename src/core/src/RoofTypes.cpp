@@ -1,5 +1,6 @@
 #include "sbr/RoofTypes.h"
 
+#include <algorithm>
 #include <nlohmann/json.hpp>
 
 namespace sbr::construction {
@@ -30,7 +31,8 @@ double RoofType::thickness() const {
 }
 
 const std::vector<RoofType>& roofTypes() {
-  static const std::vector<RoofType> types = {
+  static const std::vector<RoofType> types = [] {
+  std::vector<RoofType> base = {
       {"metal_standing_seam", "屋根 金属板 立平葺き", "金属板（立平葺き）",
        {{"金属板（立平葺き）", 0.4, "finish"}, kUnderlay, kSheathing, kRafters},
        {kAttach, kRust, kMaker},
@@ -64,6 +66,21 @@ const std::vector<RoofType>& roofTypes() {
         "使う時（2 本以上のくぎ等で緊結する時を除く）は、隣の桟瓦をフックなどで構造耐力上有効に組み合わせる。V0 は敷地の地域のデータの値"
         "（告示1454号 第2）で照らす（申請の工程の屋根の行。地域のデータに無い時は要確認）。平成12年建設省告示第1458号の構造計算で安全を確かめた時は、イ〜ニによらなくてよい。"}},
   };
+  // Lane nobori4 (docs/406 その 22): each build-up on 垂木 also as 登り梁＋野地直張り: the 野地板 laid on the 登り梁, no 垂木
+  // layer (the roof's underside is then the 野地板's, and the 登り梁's top is there).
+  std::vector<RoofType> all = base;
+  for (const RoofType& t : base) {
+    const auto rafters = std::find_if(t.layers.begin(), t.layers.end(), [](const WallLayer& l) { return l.name == kRafters.name; });
+    if (rafters == t.layers.end()) continue;
+    RoofType nobori = t;
+    nobori.id += "_nobori";
+    // the name as short as a registered type's name may be (40 bytes): 「登り梁 化粧スレート葺き」
+    nobori.name = "登り梁 " + (t.name.rfind("屋根 ", 0) == 0 ? t.name.substr(std::string("屋根 ").size()) : t.name);
+    nobori.layers.erase(nobori.layers.begin() + (rafters - t.layers.begin()));
+    all.push_back(std::move(nobori));
+  }
+  return all;
+  }();
   return types;
 }
 
