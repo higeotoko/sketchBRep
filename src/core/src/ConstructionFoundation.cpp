@@ -56,6 +56,13 @@ std::string attr(const Object& o, const Document& d, const std::string& key) {
   }
   return {};
 }
+// Lane frameinputs (抜-1): the packing a strip / mat plan takes when packing_mm is not given: the gap the sills' frame
+// leaves between its sills and its 基礎天端 level (sill_packing of generate_frame), else the planning 20 mm.
+double defaultPacking(const Document& d, const std::set<ObjectId>& sills) {
+  for (const auto& id : sills)
+    if (const auto gap = construction::framePacking(d, id); gap && *gap >= 0 && *gap <= 100) return *gap;
+  return 20;
+}
 struct Sill { ObjectId id; gp_Pnt a, b; double bottom; double width = 0; };  // width: the sill's own (docs/362)
 struct PadSite { ObjectId id; gp_Pnt center; double bottom; };
 // An opening through an interior stem (人通口). Lane rebarloft: a strip foundation's too; `fromTop`: cut from the stem's
@@ -209,7 +216,7 @@ struct Sources {
     need(highest-lowest < .001, "高さの異なる土台が混在しています。段差基礎は未対応です。対象を分けてください");
     // Mat: the stem stands on the slab, so its default height is the rise above the slab top.
     stemWidth = dimension(inputs, "stem_width", 150); stemHeight = dimension(inputs, "stem_height", mat ? 400 : 600);
-    packing = dimension(inputs, "packing_mm", 20, true);
+    packing = dimension(inputs, "packing_mm", defaultPacking(d, ids), true);
     if (inputs.contains("passages") && inputs["passages"].is_null()) inputs.erase("passages");
     if (inputs.contains("passages")) {
       need(inputs["passages"].is_array() && inputs["passages"].size() <= 20, "passagesは20個までの配列です");

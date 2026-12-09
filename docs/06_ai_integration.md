@@ -271,6 +271,7 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 壁量には自動計上しない。[65_wall_bay_member_references.md](65_wall_bay_member_references.md) を参照。
 
 `generate_frame` の `interior_sills:[{from:[i,j],to:[i,j]}]` は内部の通りの土台（1スパン1本、外周は拒否）。`sills_under_braces:true` で1階の内部の筋かいの下にも土台。
+`generate_frame` の `sill_packing`（mm、既定 20）は土台の下の基礎パッキン（土台天端＝基礎天端＋パッキン＋土台せい）。この架構から作る基礎は同じすき間を `packing_mm` にする。`member_sections:{frame_key:断面ID|null}` は部材ごとの断面（梁ごとのせい）で、作り直しても残り、下の柱・束・間柱は梁の下端まで伸び縮みする。選んだ部材の ID からは `set_frame_member_sections {members, section, preview?, expected_revision?}`（docs/lanes/frameinputs.md）。建具の種類 `projected`（すべり出し窓：`pivot` vertical＋`hinge`／horizontal）と、扉の `transom`（欄間付き、mm）。
 同じ通りの1階の大引はその区間を外す。べた基礎の `inner_depth` は内部の地中梁（初期0＝なし）。[詳細](73_interior_sills_and_ground_beams.md)。
 
 `check_structure {frame_rules?}` は読み取り専用の構造診断のまとめ（壁量の行・耐力壁の世界座標・架構チェックと支持先の印・未評価の一覧）。画面の重ね描きと同じ関数。四分割法・N値は未評価として返す。[詳細](74_structure_diagnostics_overlay.md)。

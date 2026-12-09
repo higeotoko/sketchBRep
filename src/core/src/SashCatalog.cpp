@@ -127,7 +127,16 @@ SashFamily parseFamily(const json& j) {
     q.H = num(p, "H", 0);
     q.w = num(p, "w", 0);
     q.h = num(p, "h", 0);
-    q.fitting = p.value("fitting", json::object()).dump();
+    // Lane frameinputs (例題I 抜-5): the catalog's way of opening ("opening", not a fitting field) as the fitting's kind:
+    // 縦・横すべり出し are すべり出し窓 (projected); FIX and 上げ下げ stay windows.
+    json fitting = p.value("fitting", json::object());
+    if (fitting.is_object() && fitting.contains("opening")) {
+      const std::string way = fitting.at("opening").is_string() ? fitting.at("opening").get<std::string>() : std::string();
+      fitting.erase("opening");
+      if (way == "縦すべり出し") fitting.update({{"type", "projected"}, {"pivot", "vertical"}});
+      if (way == "横すべり出し") fitting.update({{"type", "projected"}, {"pivot", "horizontal"}});
+    }
+    q.fitting = fitting.dump();
     q.productNo = str(p, "product_no");
     q.scheduleKind = str(p, "schedule_kind");
     q.spec = str(p, "spec");

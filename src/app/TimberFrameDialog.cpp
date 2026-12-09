@@ -22,6 +22,7 @@
 #include "AiBridge.h"
 #include "MainWindow.h"
 #include "sbr/ConstructionFoundation.h"  // docs/lanes/smallfix4.md
+#include "sbr/ConstructionFrame.h"  // lane frameinputs
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionRoofFit.h"
 
@@ -336,6 +337,13 @@ void MainWindow::showTimberFrameDialog() {
   auto* eave =
       numeric("timberEaveHeight", initial.value("eave_height", value("eave_height")), 100, 10000, tr(" mm"));
   form->addRow(tr("最上階FL→桁天端"), eave);
+  // Lane frameinputs (例題I 抜-1): the 基礎パッキン under the sills (土台天端 = 基礎天端 + パッキン + 土台せい); the
+  // foundation made from the frame takes the same gap. Made again, the heights follow the levels (as above).
+  auto* packing = numeric("timberSillPacking", initial.value("sill_packing", value("sill_packing")), 0, 100, tr(" mm"));
+  packing->setToolTip(tr("土台の下の基礎パッキンの厚さ。土台天端＝基礎天端＋パッキン＋土台のせい。\n"
+                         "この架構から作る基礎は、同じすき間を packing_mm にします。\n"
+                         "作り直す時は今のレベルの高さのままです（変えるには「レベル（GL・FL）を編集」で土台天端を動かします）。"));
+  form->addRow(tr("基礎パッキンの厚さ"), packing);
   auto floor = [&](const char* id, const char* preset) {
     auto* box = new QComboBox;
     box->setObjectName(QString::fromLatin1(id));
@@ -771,6 +779,7 @@ void MainWindow::showTimberFrameDialog() {
   if (!replacing->isChecked()) {
     inputs["storey_height"] = height->value();
     inputs["eave_height"] = eave->value();
+    inputs["sill_packing"] = packing->value();  // lane frameinputs
   }
   if (range->isChecked() && storeys->currentData().toInt() == 2)
     inputs["second_floor"] = {{"x", {limits[0]->value(), limits[1]->value()}},
@@ -893,6 +902,73 @@ void MainWindow::showTimberFrameDialog() {
                                                  "か？\n保持した部材と同じ場所には新しい部材を重ねません。"),
                                               QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
     if (choice == QMessageBox::Yes && previewTimberFrame(inputs.dump(), replace, true, remake)) return;
+  }
+  reportError(lastError_);
+}
+
+// Lane frameinputs (例題I 抜-2, docs/lanes/frameinputs.md): 梁ごとのせい. The pieces' own section is written into the
+// frame's inputs (member_sections, by frame key) and the frame is previewed made again, so the size stays an input:
+// every later regeneration makes them with it, and the posts under a beam follow its new underside.
+void MainWindow::changeFrameMemberSections(const std::vector<doc::ObjectId>& pieces) {
+  std::pair<doc::ObjectId, std::vector<std::string>> found;
+  try {
+    found = construction::frameMemberKeys(modeler_.document(), pieces);
+  } catch (const std::exception& e) {
+    reportError(QString::fromStdString(e.what()));
+    return;
+  }
+  const auto& patches = modeler_.document().settings().constructionOverrides;
+  const auto patch = patches.find("timber");
+  const auto guide = json::parse(construction::guideData("timber", patch == patches.end() ? "{}" : patch->second));
+  const doc::Object* first = modeler_.document().find(pieces.front());
+  const std::string role = first->attributes.count("kind") ? first->attributes.at("kind") : std::string();
+  const auto& roles = guide.at("roles").at("entries");
+  const auto& sections = guide.at("sections").at("entries");
+  QDialog dialog(this);
+  dialog.setObjectName(QStringLiteral("frameMemberSectionDialog"));
+  dialog.setWindowTitle(tr("架構の部材の断面（作り直しても残す）"));
+  auto* layout = new QVBoxLayout(&dialog);
+  const QString roleName = roles.contains(role) ? QString::fromStdString(roles.at(role).value("name", role)) : QString::fromStdString(role);
+  auto* intro = new QLabel(tr("選んだ %1 本（%2 など）の断面を、架構の入力として持ちます。\n"
+                              "架構を作り直してもこの断面で作られ、下の柱・束・間柱は梁の下端まで伸び縮みします。\n"
+                              "断面の安全性（たわみ・曲げ）は照査していません。")
+                               .arg(static_cast<qulonglong>(pieces.size())).arg(roleName), &dialog);
+  intro->setWordWrap(true);
+  layout->addWidget(intro);
+  auto* choice = new QComboBox(&dialog);
+  choice->setObjectName(QStringLiteral("frameMemberSection"));
+  const std::string fallback = roles.contains(role) ? roles.at(role).value("default_section", std::string()) : std::string();
+  choice->addItem(tr("役割の既定に戻す（%1）").arg(QString::fromStdString(sections.contains(fallback) ? sections.at(fallback).value("name", fallback) : fallback)), QString());
+  std::vector<std::string> ids;
+  if (roles.contains(role)) for (const auto& s : roles.at(role).at("sections")) ids.push_back(s.get<std::string>());
+  for (const auto& [id, entry] : sections.items())  // the other timber sizes after the role's own
+    if (entry.value("kind", std::string()) == "rectangle" && std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+  for (const auto& id : ids)
+    if (sections.contains(id) && sections.at(id).value("kind", std::string()) == "rectangle")
+      choice->addItem(QString::fromStdString(sections.at(id).value("name", id)), QString::fromStdString(id));
+  const auto current = first->attributes.find("section_override");
+  if (current != first->attributes.end()) choice->setCurrentIndex(std::max(0, choice->findData(QString::fromStdString(current->second))));
+  else if (const int index = choice->findData(QString::fromStdString(fallback)); index > 0) choice->setCurrentIndex(index);
+  auto* form = new QFormLayout;
+  form->addRow(tr("断面（幅×せい mm）"), choice);
+  layout->addLayout(form);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
+  buttons->addButton(tr("プレビュー"), QDialogButtonBox::AcceptRole)->setObjectName(QStringLiteral("frameMemberSectionPreview"));
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  layout->addWidget(buttons);
+  if (dialog.exec() != QDialog::Accepted) return;
+  const QString picked = choice->currentData().toString();
+  json chosen = json::object();
+  for (const auto& key : found.second) chosen[key] = picked.isEmpty() ? json() : json(picked.toStdString());
+  const json inputs = {{"member_sections", chosen}};
+  if (previewTimberFrame(inputs.dump(), found.first)) return;
+  if (lastError_.contains(QStringLiteral("requires_decision"))) {
+    const auto again = QMessageBox::question(this, tr("手で編集した部材があります"),
+                                             tr("手で編集・追加・削除した部材を保持して、残りを作り直しますか？"),
+                                             QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+    if (again == QMessageBox::Yes && previewTimberFrame(inputs.dump(), found.first, true)) return;
+    if (again != QMessageBox::Yes) return;
   }
   reportError(lastError_);
 }

@@ -6,6 +6,7 @@
 #include "FrameCheckPanel.h"
 #include "StructureDiagnosticsPanel.h"
 #include "MainWindow.h"
+#include "sbr/ConstructionFrame.h"  // lane frameinputs
 #include "sbr/doc/Region.h"
 #include "sbr/doc/RegionOrdinances.h"  // docs/lanes/regionhiro.md
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
@@ -7670,6 +7671,22 @@ QMenu* MainWindow::buildContextMenu(const QPoint& pos) {
         })) {
       QAction* stop = menu->addAction(tr("追従を止める"), this, [this] { report(modeler_.setFollow(selection_, std::nullopt)); });
       stop->setObjectName(QStringLiteral("stopFollowingAction"));
+    }
+    // Lane frameinputs (例題I 抜-2): pieces of a generated timber frame: their section kept as the frame's input.
+    {
+      bool framePieces = !ids.empty();
+      try {
+        if (framePieces) (void)construction::frameMemberKeys(document, ids);
+      } catch (const std::exception&) {
+        framePieces = false;
+      }
+      if (framePieces) {
+        menu->addAction(ids.size() == 1 ? tr("架構の部材の断面（作り直しても残す）...")
+                                        : tr("架構の部材 %1 本の断面（作り直しても残す）...").arg(ids.size()),
+                        this, [this] { changeFrameMemberSections(selection_); })
+            ->setObjectName(QStringLiteral("frameMemberSectionAction"));
+        menu->addSeparator();
+      }
     }
     // Members (columns, beams): their section changed together.
     if (std::all_of(ids.begin(), ids.end(), [&](const doc::ObjectId& id) {

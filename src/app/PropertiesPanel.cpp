@@ -2343,13 +2343,13 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       connect(kind, &QComboBox::activated, this, [this, id, index, kind, current] {
         nlohmann::json next = nlohmann::json::parse(kind->currentData().toString().toStdString());
         if (next.value("type", std::string("none")) != "none")
-          for (const char* key : {"frame", "leaf", "glass", "hinge", "swing", "slide", "fold", "child"})
+          for (const char* key : {"frame", "leaf", "glass", "hinge", "swing", "slide", "fold", "child", "pivot", "transom"})
             if (current.contains(key)) next[key] = current.at(key);
         if (next.value("type", std::string()) == "folding" && !next.contains("fold") && current.contains("hinge"))
           next["fold"] = current.at("hinge");
         const auto valid = draw::normalizeFitting(next.dump());
         if (!valid) {  // a way this kind does not have: its first
-          for (const char* key : {"hinge", "swing", "slide", "fold", "child"}) next.erase(key);
+          for (const char* key : {"hinge", "swing", "slide", "fold", "child", "pivot", "transom"}) next.erase(key);
         }
         // Another kind by hand: no longer its fitting type (docs/171).
         emit openingFittingEdited(id, index, QString::fromStdString(next.dump()));
@@ -2424,6 +2424,13 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       sizeSpin("frame", 30, 10, 200, tr("枠 "), tr("枠の見付（開口の内側に出る幅）。3D・立面の建具の形"));
       sizeSpin("leaf", 40, 10, 100, tr("扉 "), tr("扉の板の厚さ（下端が床の建具）"));
       sizeSpin("glass", 6, 3, 30, tr("ガラス "), tr("ガラスの厚さ（窓）"));
+      // Lane frameinputs (例題I 抜-5): a door's 欄間 (transom), the fixed glass over its leaves; 0 = none.
+      {
+        const std::string kindNow = current.value("type", std::string("none"));
+        if (kindNow != "none" && kindNow != "window" && kindNow != "projected")
+          sizeSpin("transom", 0, 0, 1500, tr("欄間 "), tr("扉の上の欄間（はめ殺しのガラス）の高さ。開口の上端から測ります。0 で欄間なし。"
+                                                         "建具表の種類に「欄間付き」と出ます"));
+      }
       sizesRow->setObjectName(QStringLiteral("openingSizes%1").arg(index));
       // Its fitting type (docs/171): one registered by name, or this one registered.
       auto* typeRow = new QWidget;

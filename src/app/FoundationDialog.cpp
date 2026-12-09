@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 #include "AiBridge.h"
 #include "sbr/ConstructionFoundation.h"
+#include "sbr/ConstructionFrame.h"  // lane frameinputs
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
@@ -196,12 +197,21 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
     text<<tr("地盤・構造・配筋・開口等の設計確認は含みません。");report->setPlainText(text.join(QStringLiteral("\n")));
   };
   json loadedPassages=json::array();  // lane rebarloft: their from / reinforcement kept when the positions are kept
+  // Lane frameinputs (例題I 抜-1): a new plan's packing starts at the gap its frame leaves (the frame's 基礎パッキン).
+  auto framePackingDefault=[&] {
+    if(pads || !plans->currentData().toString().isEmpty()) return;
+    doc::ObjectId from=frames->currentData().toString().toStdString();
+    if(from.empty() && !selectedSources.empty() && selectedSources.is_array()) from=selectedSources.front().get<std::string>();
+    if(from.empty()) return;
+    if(const auto gap=construction::framePacking(modeler_.document(),from); gap && *gap>=0 && *gap<=100) packing->setValue(*gap);
+  };
+  connect(frames,qOverload<int>(&QComboBox::currentIndexChanged),&dialog,[&]{framePackingDefault();});
   auto loadPlan=[&] {
     const auto id=plans->currentData().toString().toStdString();overwrite->setChecked(false);loadedPassages=json::array();
     kind->setEnabled(id.empty());  // a plan keeps its type; make a new plan for another type
     pileOpen->setEnabled(!id.empty());  // lane pile3
     pileSummaryLabel->setText(id.empty()?tr("基礎を作った後に、杭の画面で杭を置けます"):pileSummary(id));
-    if(id.empty()) { selectedSources=initialSources;if(pads) frames->setCurrentIndex(0);refreshReport();return; }
+    if(id.empty()) { selectedSources=initialSources;if(pads) frames->setCurrentIndex(0);framePackingDefault();refreshReport();return; }
     const auto* root=modeler_.document().find(id);if(!root) return;
     const auto manifest=json::parse(root->attributes.at("foundation_plan"));const auto& in=manifest["inputs"];
     if(in.contains("frame")) {

@@ -18,6 +18,10 @@ namespace sbr::draw {
 //   sliding_single  片引き: one leaf, "slide" left|right (the side it opens to)
 //   sliding_double  引違い: two leaves on two tracks
 //   sliding_bi      両引き: two leaves opening to both sides
+//   projected       すべり出し窓 (lane frameinputs, 例題I 抜-5): "pivot" vertical (縦すべり出し: "hinge" left|right, as
+//                   seen from the cut side) | horizontal (横すべり出し, hung at its top); opens outwards (the cut side).
+// Doors (a fitting other than window / projected): "transom" mm (lane frameinputs: 欄間付き扉), the height of the
+// fixed glass over the leaves, from the opening's top (a bar between; 0 = none).
 // "out" is the side the opening was cut from (its face normal), "in" the other side.
 // left / right are as seen from the side the door opens to (swing), or from the cut side
 // (sliding). Symbols are drawn to the opening's real width and wall thickness; their

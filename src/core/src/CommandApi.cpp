@@ -47,6 +47,7 @@
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/IfcExport.h"
 #include "sbr/ConstructionGuide.h"
+#include "sbr/ConstructionFrame.h"
 #include "sbr/KernelError.h"
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
@@ -1309,6 +1310,47 @@ json changesSince(const doc::Modeler& m, const json& a) {
 }
 
 json runPlaceOnGrid(doc::Modeler& m, const json& args);
+
+// generate_frame's run (preview or apply), shared with set_frame_member_sections (lane frameinputs).
+json generateFrameCommand(doc::Modeler& m, const json& a) {
+  // docs/lanes/smallfix4.md: made again (replace), the frame's sills are new objects and a foundation plan made
+  // from them asks to be made again (stage 8). Said in the answer with the command to do it; never done here.
+  const std::string replacing = a.value("replace", std::string());
+  const std::string before = construction::foundationsOnFrame(m.document(), replacing);
+  const auto foundations = [&](const doc::Document& after, json& result) {
+    const json now = json::parse(construction::foundationsNow(after, before));
+    if (now.empty()) return;
+    result["foundations"] = now;
+    for (const auto& f : now) {
+      if (f.value("status", std::string()) == "current") continue;
+      const std::string name = f.value("name", std::string("基礎"));
+      std::string text = "基礎「" + name + "」は作り直す前の土台から作られています（申請図の工程の段階8 が「土台が変わりました」の要確認になります）。";
+      if (f.value("regenerable", false))
+        text += "同じ入力で作り直すには generate_foundation " + json{{"replace", f.at("foundation")}}.dump() +
+                "（プレビューしてから expected_revision で適用。画面では段階8 の行の「基礎を同じ入力で作り直す」）。基礎は自動では作り直していません。";
+      else
+        text += f.value("why", std::string());
+      if (!result.contains("warnings") || !result["warnings"].is_array()) result["warnings"] = json::array();
+      result["warnings"].push_back(text);
+    }
+  };
+  if (a.value("preview", true)) {
+    doc::Modeler scratch;scratch.copyFrom(m);
+    if (a.contains("expected_revision") && a.at("expected_revision") != m.history().revision())
+      throw ApiError("The model changed; preview the frame again");
+    json trial=a;trial.erase("expected_revision");
+    json result=json::parse(must(scratch.generateFrame(trial.dump())));
+    foundations(scratch.document(), result);
+    result["preview"]=true;result["revision"]=m.history().revision();
+    result["apply"]={{"preview",false},{"expected_revision",m.history().revision()}};
+    return result;
+  }
+  if (!a.contains("expected_revision") && !m.history().inGroup())
+    throw ApiError("Preview first and supply expected_revision, or apply inside a revision-checked batch/proposal");
+  json result=json::parse(must(m.generateFrame(a.dump())));
+  foundations(m.document(), result);
+  result["preview"]=false;return result;
+}
 
 // Named grid lines (from create_grid): lines and their crossings. The same
 // name twice is ambiguous and refused rather than guessed.
@@ -2911,7 +2953,10 @@ const std::vector<CommandDef>& commands() {
        "\"swing\": in|out) | swing_double (\"swing\") | swing_unequal (親子開き: \"hinge\" of the parent leaf, "
        "\"swing\", \"child\" leaf width 150-900, default 300) | folding (折れ戸: \"fold\": left|right, the jamb it "
        "gathers at; \"swing\") | sliding_single (\"slide\": left|right; 片引き) | "
-       "sliding_double (引違い) | sliding_bi (両引き)}. point_opening_fitting chooses the way it opens by a point. \"out\" is the side the opening was cut from (its "
+       "sliding_double (引違い) | sliding_bi (両引き) | projected (すべり出し窓: \"pivot\": vertical (縦すべり出し, \"hinge\": "
+       "left|right seen from the cut side) | horizontal (横すべり出し); opens to the cut side; the elevation shows its mark)}; "
+       "a door may have \"transom\": mm (欄間付き: fixed glass over the leaves, from the opening's top; 0 = none; the "
+       "schedule says 欄間付き). point_opening_fitting chooses the way it opens by a point. \"out\" is the side the opening was cut from (its "
        "normal); left / right as seen from the side a door opens to, or from the cut side for sliding doors. "
        "\"none\" removes it. One undo step; combine with place_openings in a batch.",
        SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
@@ -6584,7 +6629,9 @@ const std::vector<CommandDef>& commands() {
        "earth_floors:[{x:[i,j],y:[i,j]}] (docs/lanes/doma.md: first-storey earth floors, 土間: no girders, joists, boards or floor posts inside, a sill on each side; make_earth_floor fills it from a room), "
        "interior_sills:[{from:[i,j],to:[i,j]}] (interior grid runs; one sill per bay; a first-floor girder on the same "
        "line gives way there), sills_under_braces:true adds sills under first-storey braces on interior lines, "
-       "spacing:{joist/rafter:{mode:equal_division|fixed_pitch,divisions:2,pitch:455}},sections:{role:catalog_id}}. "
+       "spacing:{joist/rafter:{mode:equal_division|fixed_pitch,divisions:2,pitch:455}},sections:{role:catalog_id}, "
+       "sill_packing:20 (mm, 基礎パッキン under the sills: 土台天端 = 基礎天端 + sill_packing + sill depth; a foundation made from the frame takes the same gap as its packing_mm; made again, the heights follow the levels and a differing value is told), "
+       "member_sections:{frame_key:catalog_id|null} (a piece's own section, e.g. one 小屋梁 105x210 or a 母屋 105x135, kept by every regeneration; the posts under it follow its underside, listed in the result's member_sections; easier: set_frame_member_sections with the pieces' ids)}. "
        "Shared component parts, six stage groups, levels and hardware (illustrative, products unselected). "
        "preview defaults true: scratch copy, no changes; returns revision. Apply with preview:false and "
        "expected_revision from preview. One undo. replace: a prior frame group; edited/added/deleted parts "
@@ -6598,44 +6645,41 @@ const std::vector<CommandDef>& commands() {
          "recipe":{"type":"string","enum":["post_beam_2storey"]},"inputs":{"type":"object"},
          "preview":{"type":"boolean"},"expected_revision":{"type":"integer"},"replace":{"type":"string"},
          "on_modified":{"type":"string","enum":["ask","preserve"]},"name":{"type":"string"}}}),
+       [](doc::Modeler& m, const json& a) { return generateFrameCommand(m, a); }},
+      {"set_frame_member_sections",
+       "Lane frameinputs (例題I 抜-2): give some pieces of a generated timber frame their own section (梁ごとのせい: "
+       "小屋梁 105x210 / 105x180 / 105x150 among 105x240, a 母屋 105x135), kept when the frame is made again. "
+       "members: ids of generated frame pieces (one frame; from list_objects / the selection), section: a catalog id "
+       "from get_construction_guide / list_sections (TIMBER-105x210), or null to give them back their role's section. "
+       "The frame is made again with inputs.member_sections (generate_frame replace): the posts and studs under such a "
+       "beam follow its new underside (result.member_sections). Sills, floor boards and floor posts keep their role's "
+       "section (inputs.sections). Preview first (default) and apply with preview:false and expected_revision. A "
+       "hand-edited frame asks for on_modified as generate_frame. change_member changes one placement only, and a "
+       "regeneration keeps it as a hand edit; use this to keep the size as an input. No section safety evaluation.",
+       SCHEMA({"type": "object", "properties": {
+         "members": {"type": "array", "items": {"type": "string"}}, "section": {"type": ["string", "null"]},
+         "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"},
+         "on_modified": {"type": "string", "enum": ["ask", "preserve"]}},
+         "required": ["members", "section"]}),
        [](doc::Modeler& m, const json& a) {
-         // docs/lanes/smallfix4.md: made again (replace), the frame's sills are new objects and a foundation plan made
-         // from them asks to be made again (stage 8). Said in the answer with the command to do it; never done here.
-         const std::string replacing = a.value("replace", std::string());
-         const std::string before = construction::foundationsOnFrame(m.document(), replacing);
-         const auto foundations = [&](const doc::Document& after, json& result) {
-           const json now = json::parse(construction::foundationsNow(after, before));
-           if (now.empty()) return;
-           result["foundations"] = now;
-           for (const auto& f : now) {
-             if (f.value("status", std::string()) == "current") continue;
-             const std::string name = f.value("name", std::string("基礎"));
-             std::string text = "基礎「" + name + "」は作り直す前の土台から作られています（申請図の工程の段階8 が「土台が変わりました」の要確認になります）。";
-             if (f.value("regenerable", false))
-               text += "同じ入力で作り直すには generate_foundation " + json{{"replace", f.at("foundation")}}.dump() +
-                       "（プレビューしてから expected_revision で適用。画面では段階8 の行の「基礎を同じ入力で作り直す」）。基礎は自動では作り直していません。";
-             else
-               text += f.value("why", std::string());
-             if (!result.contains("warnings") || !result["warnings"].is_array()) result["warnings"] = json::array();
-             result["warnings"].push_back(text);
-           }
-         };
-         if (a.value("preview", true)) {
-           doc::Modeler scratch;scratch.copyFrom(m);
-           if (a.contains("expected_revision") && a.at("expected_revision") != m.history().revision())
-             throw ApiError("The model changed; preview the frame again");
-           json trial=a;trial.erase("expected_revision");
-           json result=json::parse(must(scratch.generateFrame(trial.dump())));
-           foundations(scratch.document(), result);
-           result["preview"]=true;result["revision"]=m.history().revision();
-           result["apply"]={{"preview",false},{"expected_revision",m.history().revision()}};
-           return result;
+         std::vector<ObjectId> ids;
+         for (const auto& id : a.at("members")) ids.push_back(id.get<std::string>());
+         std::pair<ObjectId, std::vector<std::string>> found;
+         try {
+           found = construction::frameMemberKeys(m.document(), ids);
+         } catch (const std::exception& e) {
+           throw ApiError(e.what());
          }
-         if (!a.contains("expected_revision") && !m.history().inGroup())
-           throw ApiError("Preview first and supply expected_revision, or apply inside a revision-checked batch/proposal");
-         json result=json::parse(must(m.generateFrame(a.dump())));
-         foundations(m.document(), result);
-         result["preview"]=false;return result;
+         json chosen = json::object();
+         for (const auto& key : found.second) chosen[key] = a.at("section");
+         json args = {{"replace", found.first}, {"inputs", {{"member_sections", chosen}}},
+                      {"preview", a.value("preview", true)}};
+         for (const char* key : {"expected_revision", "on_modified"})
+           if (a.contains(key)) args[key] = a.at(key);
+         json result = generateFrameCommand(m, args);
+         result["frame"] = found.first;
+         result["keys"] = found.second;
+         return result;
        }},
       {"take_off",
        "Read-only timber quantities grouped by role, section and design length. Counts placements (not shared definitions or solids). "
@@ -8256,7 +8300,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"close_floor_for_stair", "stair_info"}, {"create_balcony", "balcony_info"}, {"change_balcony", "balcony_info"},
       {"make_canopy", "get_object"}, {"change_canopy", "get_object"}, {"make_ceilings", "list_objects"},
       {"create_member", "member_info"}, {"change_member", "member_info"}, {"place_members_on_grid", "list_objects"},
-      {"generate_frame", "check_frame"}, {"generate_foundation", "check_foundation"}, {"set_foundation_piles", "foundation_piles"},  // docs/lanes/pile1.md
+      {"generate_frame", "check_frame"}, {"set_frame_member_sections", "check_frame"}, {"generate_foundation", "check_foundation"}, {"set_foundation_piles", "foundation_piles"},  // docs/lanes/pile1.md
       {"place_device", "list_devices"}, {"change_device", "list_devices"},
       {"place_fixture", "list_fixtures"}, {"change_fixture", "list_fixtures"},  // docs/lanes/fixtures.md
       // openings
@@ -8667,7 +8711,7 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
     return Effect::ModelWrite;
   }
   const std::string name = request["command"].get<std::string>();
-  if (name == "generate_frame" || name == "generate_foundation") {
+  if (name == "generate_frame" || name == "generate_foundation" || name == "set_frame_member_sections") {
     const json a = request.value("args", json::object());
     return a.is_object() && (!a.contains("preview") || a["preview"] == true) ? Effect::Read
                                                                              : Effect::ModelWrite;
