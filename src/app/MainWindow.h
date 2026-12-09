@@ -559,6 +559,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::vector<ElementRef> elements_;
   QString currentPath_;
   QString lastError_;
+  // Lane nobori2: the construction overrides (the 登り梁's mark letters) the timber frame dialog changed, set in the
+  // same proposal as the frame (one undo step); empty: none.
+  std::string frameOverrides_;
   bool refreshPending_ = false;
   HelpWindow* help_ = nullptr;
   long long loggedRevision_ = -1;  // last edit written to the crash log

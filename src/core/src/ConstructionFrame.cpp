@@ -662,6 +662,13 @@ struct Plan {
   // A1-15: roles whose joints are placed from their supports (roles.json "joint_at": support /
   // past_support) get them from supportJoints() once every member is planned, not at each stock length.
   bool jointOnSupport(const std::string& role) const { return jointMode(role) != "stock"; }
+  // Lane nobori2 (docs/406 その 22, nobori1 の聞く事 4): a role's own stock length (roles.json "stock_length", the
+  // 登り梁's one 6 m piece) over the frame's; a member no longer than it gets no joint mark.
+  double stockOf(const std::string& role) const {
+    const auto& entries = data.at("roles").at("entries");
+    return entries.contains(role) && entries.at(role).contains("stock_length") ? entries.at(role).at("stock_length").get<double>()
+                                                                                 : stock;
+  }
   double height(const std::string& key) const { return heights.at(key); }
   // Lane frameinputs (抜-1, 例題I 抜-1): the 基礎パッキン under the sills, inputs.sill_packing (mm; the preset's 20 when
   // not given). The foundation plan made from this frame takes the same gap by default (framePacking()).
@@ -2441,6 +2448,7 @@ struct Plan {
     std::string names;
     for (const auto* roof : roofs) {
       const json counts = nobori ? fitRoofNobori(*roof, zone) : fitRoof(*roof, zone);
+      if (nobori) noboriBraces(*roof, zone);  // lane nobori2
       // The roof's underside in plan and along its slopes (overhangs included): what a load per roof surface is
       // multiplied by (told only; no load is worked out here).
       double plan = 0, slope = 0;
@@ -2490,6 +2498,31 @@ struct Plan {
                                          (nobori ? "（登り梁）。" : "。")}});
   }
 
+  // ---- Lane nobori2 (令46条3項・平28国交告691号 一): the 火打ち of a 登り梁 zone ----
+  // A 登り梁 zone has no 小屋梁 to brace: its level frame is the 桁's ring, braced at each outer corner (出隅) under
+  // this roof, at the 桁's top, across the corner inside (as the floors' 火打梁). The corners are kept in the frame's
+  // record (noboriCorners) for check_frame NOB-03 to look for a 火打ち at each, whatever is edited later.
+  json noboriCorners = json::array();
+  void noboriBraces(const construction::RoofFit& fit, const RoofZone& zone) {
+    const NoboriOptions opt = noboriOptions();
+    const double z = height(zone.ref);
+    const auto& area = zone.area;
+    const double d = std::min({module, x(area.x1) - x(area.x0), y(area.y1) - y(area.y0)}) * .7;
+    for (int i = area.x0; i <= area.x1; ++i)
+      for (int j = area.y0; j <= area.y1; ++j) {
+        if (!area.convexCorner(i, j)) continue;
+        const double sx = area.cell(i, j) || area.cell(i, j - 1) ? 1 : -1,
+                     sy = area.cell(i, j) || area.cell(i - 1, j) ? 1 : -1;
+        if (fit.planeAt(x(i) + sx * d / 2, y(j) + sy * d / 2) < 0) continue;  // not under this roof
+        const std::string key = zone.prefix + "/nobori/horizontal_brace/" + std::to_string(i) + "/" + std::to_string(j);
+        if (std::any_of(noboriCorners.begin(), noboriCorners.end(), [&](const json& c) { return c.at("key") == key; })) continue;
+        noboriCorners.push_back({{"zone", zone.name}, {"key", key}, {"at", {x(i), y(j), z}}, {"diaphragm", opt.diaphragm}});
+        if (opt.diaphragm != "hiuchi") continue;
+        member("horizontal_brace", key, gp_Pnt(x(i) + sx * d, y(j), z), gp_Pnt(x(i), y(j) + sy * d, z), zone.ref, zone.ref,
+               "小屋組");
+      }
+  }
+
   // ---- Lane nobori1 (docs/406 その 22, docs/lanes/nobori1.md): 登り梁 (sloped beams) ----
   // inputs.roof_framing: wagoya (the default: 小屋梁・小屋束・母屋・垂木) | noboribari, for the whole frame or per roof
   // zone ({"main": …, "lower": …}: main is the roof over the top storey (a one-storey house's roof), lower the 下屋).
@@ -2523,6 +2556,11 @@ struct Plan {
     std::string eaveJoint = "nosekake", ridgeJoint = "on_ridge", eaveHardware, ridgeHardware;
     std::string purlins = "none";
     std::set<std::string> purlinLines;  // grid names, when purlins is a list
+    // Lane nobori2 (令46条3項・平28国交告691号): the 小屋ばり組's level frame, 火打ち at the 桁's corners (hiuchi) or the
+    // roof's boards (roof_sheathing: no 火打ち; told as not evaluated), and the 振れ止め: 転び止め between the 登り梁
+    // over the 桁・棟木・母屋 they sit on (blocking).
+    std::string diaphragm = "hiuchi";
+    bool blocking = true;
   };
   NoboriOptions noboriOptions() const {
     NoboriOptions o;
@@ -2530,11 +2568,11 @@ struct Plan {
     const json spec = inputs.value("noboribari", json::object());
     need(spec.is_object(), "noboribari must be an object of the 登り梁's choices");
     static const std::set<std::string> keys = {"spacing", "eave_joint", "seat_depth", "eave_projection", "ridge_joint",
-                                               "purlins", "eave_hardware", "ridge_hardware"};
+                                               "purlins", "eave_hardware", "ridge_hardware", "diaphragm", "blocking"};
     for (const auto& [key, unused] : spec.items()) {
       (void)unused;
       need(keys.count(key) > 0, "noboribari." + key + " is not a choice (spacing, eave_joint, seat_depth, eave_projection, "
-                                "ridge_joint, purlins, eave_hardware, ridge_hardware)");
+                                "ridge_joint, purlins, eave_hardware, ridge_hardware, diaphragm, blocking)");
     }
     o.spacing = num(spec, "spacing", module);
     need(o.spacing >= 300 && o.spacing <= 2000, "noboribari.spacing must be 300 to 2000 mm (the 登り梁's @)");
@@ -2570,6 +2608,16 @@ struct Plan {
     };
     o.eaveHardware = text("eave_hardware");
     o.ridgeHardware = text("ridge_hardware");
+    if (spec.contains("diaphragm") && !spec.at("diaphragm").is_null()) {
+      need(spec.at("diaphragm").is_string(), "noboribari.diaphragm must be hiuchi or roof_sheathing");
+      o.diaphragm = spec.at("diaphragm").get<std::string>();
+      need(o.diaphragm == "hiuchi" || o.diaphragm == "roof_sheathing",
+           "noboribari.diaphragm must be hiuchi (桁の高さの火打ち) or roof_sheathing (屋根面の板材。火打ちは作らない)");
+    }
+    if (spec.contains("blocking") && !spec.at("blocking").is_null()) {
+      need(spec.at("blocking").is_boolean(), "noboribari.blocking must be true or false (転び止め＝振れ止め)");
+      o.blocking = spec.at("blocking").get<bool>();
+    }
     return o;
   }
   static const char* eaveJointName(const std::string& j) {
@@ -2945,7 +2993,7 @@ struct Plan {
     // divided equally), over the walls' extent (the verges are carried by the 棟木・母屋 running out).
     double outlineU0 = 0, outlineU1 = 0;
     double needed = -1e300;
-    int count = 0, skippedOnWalls = 0;
+    int count = 0, skippedOnWalls = 0, leftInEaves = 0;
     for (std::size_t k = 0; k < fit.planes.size(); ++k) {
       const auto& plane = fit.planes[k];
       const double s = plane.slope();
@@ -3016,6 +3064,13 @@ struct Plan {
             te = t1 - section("column").width / 2;
           }
           if (te - ts < 100) continue;
+          // Lane nobori2 (check_frame NOB-01 found them): at a 寄棟's corner the 登り梁 on the wall's line runs into the
+          // 隅木 over the eave before it reaches the 桁: nothing under it but its end on the 隅木. None there (the 隅木
+          // carries that bit of the eave).
+          if (z0 + s * t0 <= fit.bearing + 1 && te < tb + ringWidth / 2) {
+            ++leftInEaves;
+            continue;
+          }
           const std::string key = prefix + "/sloped/" + std::to_string(k) + "/" + std::to_string(number) +
                                   (part ? "/" + std::to_string(part) : std::string());
           sloped("sloped_beam", key, ox, oy, gx, gy, z0, s, ts, te, beam, true, true, ref, seats, conflicts);
@@ -3037,6 +3092,68 @@ struct Plan {
         }
       }
     }
+    // Lane nobori2 (令46条3項 振れ止め): 転び止め between two 登り梁 side by side over a 桁・棟木・母屋 they are both
+    // seated on: on its top, from the one's side to the other's, under the roof's underside (else left out, told).
+    int blockCount = 0, blockSkipped = 0;
+    if (opt.blocking && conflicts.empty()) {
+      const geom::Section block = section("blocking");
+      std::map<std::string, std::vector<std::pair<double, double>>> along;  // support key -> (station, 登り梁's width)
+      std::map<std::string, Piece> supportOf;  // copies: member() below grows the pieces
+      const auto pieceByKey = [&](const std::string& key) -> const Piece* {
+        for (std::size_t n = first; n < pieces.size(); ++n)
+          if (pieces[n].key == key && pieces[n].hardware.empty()) return &pieces[n];
+        for (const auto& p : pieces)
+          if (p.key == key && p.hardware.empty()) return &p;
+        return nullptr;
+      };
+      for (const auto& seat : seats) {
+        const std::string role = seat.at("role");
+        if (role != "eave_beam" && role != "ridge" && role != "purlin") continue;
+        const Piece* m = pieceByKey(seat.at("member"));
+        const Piece* q = pieceByKey(seat.at("support"));
+        if (!m || !q || m->role != "sloped_beam") continue;
+        const double qx = q->to.X() - q->from.X(), qy = q->to.Y() - q->from.Y(), qlen = std::hypot(qx, qy);
+        const double mx = m->to.X() - m->from.X(), my = m->to.Y() - m->from.Y(), mlen = std::hypot(mx, my);
+        if (qlen < 1 || mlen < 1 || std::abs(cross2(mx / mlen, my / mlen, qx / qlen, qy / qlen)) < .9) continue;  // across it
+        const double denom = cross2(mx, my, qx, qy);
+        const double wx = q->from.X() - m->from.X(), wy = q->from.Y() - m->from.Y();
+        const double v = cross2(wx, wy, mx, my) / denom;  // along q, 0..1
+        along[q->key].push_back({v * qlen, m->section.width});
+        supportOf.emplace(q->key, *q);
+      }
+      for (auto& [key, list] : along) {
+        const Piece* q = &supportOf.at(key);
+        std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        const double qx = q->to.X() - q->from.X(), qy = q->to.Y() - q->from.Y(), qlen = std::hypot(qx, qy);
+        const double ux = qx / qlen, uy = qy / qlen, top = q->from.Z();
+        for (std::size_t n = 0; n + 1 < list.size(); ++n) {
+          const double s0 = list[n].first, s1 = list[n + 1].first;
+          const double a = s0 + list[n].second / 2, b = s1 - list[n + 1].second / 2;
+          if (b - a < 20 || s1 - s0 > opt.spacing * 1.5 + 1) continue;  // touching, or not neighbours
+          const gp_Pnt pa(q->from.X() + ux * a, q->from.Y() + uy * a, top + block.depth),
+              pb(q->from.X() + ux * b, q->from.Y() + uy * b, top + block.depth);
+          // its top under the roof's underside over its whole width
+          bool under = true;
+          for (const auto& p : {pa, pb})
+            for (const double side : {-1.0, 1.0}) {
+              const double px = p.X() - uy * side * block.width / 2, py = p.Y() + ux * side * block.width / 2;
+              const int k = fit.planeAt(px, py);
+              const double roof = k >= 0 ? fit.planes[static_cast<std::size_t>(k)].z(px, py) : -1e300;
+              under = under && k >= 0 && p.Z() <= roof - .5;
+            }
+          if (!under) {
+            ++blockSkipped;
+            continue;
+          }
+          member("blocking", prefix + "/blocking/" + key + "/" + std::to_string(n), pa, pb, ref, ref, stage, 1, block);
+          ++blockCount;
+        }
+      }
+      if (blockSkipped)
+        warnings.push_back("登り梁の間の転び止め " + std::to_string(blockSkipped) +
+                           " か所は、屋根の下面に納まらないので作っていません（振れ止めは check_frame NOB-04 で確かめます）。");
+    }
+
     // What a person needs to do or know.
     json adjust = nullptr;
     const double height = std::ceil(needed - 1e-6);  // whole mm, up: never short of the seat
@@ -3096,8 +3213,13 @@ struct Plan {
                            {"purlin_count", purlinCount},
                            {"eave_hardware", opt.eaveHardware},
                            {"ridge_hardware", opt.ridgeHardware},
+                           {"diaphragm", opt.diaphragm},          // lane nobori2
+                           {"blocking", opt.blocking},
+                           {"blocks", blockCount},
+                           {"blocks_left_out", blockSkipped},
                            {"seats", seats.size()},
                            {"left_on_walls", skippedOnWalls},
+                           {"left_in_eaves", leftInEaves},  // lane nobori2
                            {"seat_conflicts", conflicts},
                            {"roof_adjust", adjust},
                            {"raised_columns", raised},
@@ -3396,7 +3518,7 @@ struct Plan {
       const auto& p = pieces[n];
       if (posts.count(p.role) && (p.hardware.empty() || p.hardware == "floor_post")) uprights.push_back(n);
       if (!p.hardware.empty()) continue;
-      if (jointMode(p.role) != "stock" && spliced(p.role) && p.from.Distance(p.to) > stock + 1e-6)
+      if (jointMode(p.role) != "stock" && spliced(p.role) && p.from.Distance(p.to) > stockOf(p.role) + 1e-6)
         members.push_back(n);
     }
     const auto cross = cross2;
@@ -3405,7 +3527,7 @@ struct Plan {
     for (const auto n : members) {
       const Piece m = pieces[n];  // a copy: hardware() grows the pieces
       const bool past = jointMode(m.role) == "past_support";
-      const double length = m.from.Distance(m.to);
+      const double length = m.from.Distance(m.to), pieceStock = stockOf(m.role);
       const double rx = m.to.X() - m.from.X(), ry = m.to.Y() - m.from.Y(), run = std::hypot(rx, ry);
       if (run < 1e-6) continue;
       const double slope = std::abs(m.to.Z() - m.from.Z()) / run;
@@ -3481,18 +3603,18 @@ struct Plan {
       }
       const gp_Vec axis(m.from, m.to);
       bool first = true;
-      for (double start = 0; length - start > stock + 1e-6;) {
+      for (double start = 0; length - start > pieceStock + 1e-6;) {
         std::vector<double> reach;
         for (const double a : places)
-          if (a > start + 1e-6 && a <= start + stock + 1e-6) reach.push_back(a);
+          if (a > start + 1e-6 && a <= start + pieceStock + 1e-6) reach.push_back(a);
         if (reach.empty())
           for (const double a : loadedPlaces)
-            if (a > start + 1e-6 && a <= start + stock + 1e-6) reach.push_back(a);
+            if (a > start + 1e-6 && a <= start + pieceStock + 1e-6) reach.push_back(a);
         if (!reach.empty() && std::find(loadedPlaces.begin(), loadedPlaces.end(), reach.back()) != loadedPlaces.end())
           ++inLoadedBay[m.role];
         double joint;
         if (reach.empty()) {
-          joint = start + stock;
+          joint = start + pieceStock;
           ++between[m.role];
         } else {
           joint = reach.back();
@@ -4485,6 +4607,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
                      {"definitions", json::object()},
                      {"keys", json::object()},
                      {"suppressed_keys", skipKeys}};
+    if (!plan.noboriCorners.empty()) manifest["nobori_corners"] = plan.noboriCorners;  // lane nobori2: check_frame NOB-03
     manifest["objects"][root.id] = construction::frameFingerprint(root);
     for (const auto& o : created) {
       // Preserved edits stay foreign to this generation, so another rebuild

@@ -69,7 +69,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     const auto guide = nlohmann::json::parse(construction::guideData("timber"), nullptr, false);
     if (guide.is_object() && guide.contains("roles") && guide["roles"].contains("entries"))
       for (const char* role : {"sill", "floor_girder", "floor_post", "joist", "floor_sheathing", "through_column", "column",
-                               "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "sloped_beam", "horizontal_brace", "brace",
+                               "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "sloped_beam", "blocking", "horizontal_brace", "brace",
                                "roof_post", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "lintel", "window_sill"})
         if (guide["roles"]["entries"].contains(role))
           roles.push_back({role, q(guide["roles"]["entries"][role].value("name", std::string(role)))});

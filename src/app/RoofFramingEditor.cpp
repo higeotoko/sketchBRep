@@ -13,6 +13,8 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QRegularExpression>
+#include <QRegularExpressionValidator>
 #include <QSpinBox>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -238,12 +240,38 @@ RoofFramingEditor makeRoofFramingEditor(QWidget* parent, const json& initial, co
   ridgeHardware->setObjectName(QStringLiteral("timberNoboriRidgeHardware"));
   ridgeHardware->setPlaceholderText(tr("任意（金物の製品名）"));
   form->addRow(tr("棟側の金物"), ridgeHardware);
+  // Lane nobori2: the level frame (令46条3項・平28国交告691号) and the 振れ止め, and the marks' letters.
+  auto* diaphragm = new QComboBox(options);
+  diaphragm->setObjectName(QStringLiteral("timberNoboriDiaphragm"));
+  diaphragm->addItem(tr("桁の隅に火打ち（告示691号 一）"), QStringLiteral("hiuchi"));
+  diaphragm->addItem(tr("屋根面の板材でとる（火打ちなし・照合は未評価）"), QStringLiteral("roof_sheathing"));
+  diaphragm->setCurrentIndex(std::max(0, diaphragm->findData(QString::fromStdString(spec.value("diaphragm", std::string("hiuchi"))))));
+  diaphragm->setToolTip(tr("登り梁の区域には小屋梁が無いので、小屋ばり組の水平構面は桁の高さの火打ちでとります（令46条3項・平28国交告691号）。\n"
+                           "屋根面の合板でとる時は、告示の「同等以上」を照らせないので、架構チェックは未評価と言います。"));
+  form->addRow(tr("水平構面"), diaphragm);
+  auto* blocking = new QCheckBox(tr("登り梁の間に転び止めを入れる（振れ止め）"), options);
+  blocking->setObjectName(QStringLiteral("timberNoboriBlocking"));
+  blocking->setChecked(spec.value("blocking", true));
+  blocking->setToolTip(tr("令46条3項は小屋組に振れ止めを求めます。登り梁が載る桁・棟木・母屋の上で、隣り合う登り梁の間に転び止めを入れます。"));
+  form->addRow(tr("振れ止め"), blocking);
+  auto* prefix = new QLineEdit(QString::fromStdString(role.value("mark_prefix", std::string("G"))), options);
+  prefix->setObjectName(QStringLiteral("timberNoboriMarkPrefix"));
+  prefix->setMaxLength(3);
+  prefix->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("[A-Za-z]{1,3}")), prefix));
+  QObject::connect(prefix, &QLineEdit::textEdited, prefix, [prefix](const QString& t) {
+    const int at = prefix->cursorPosition();
+    prefix->setText(t.toUpper());
+    prefix->setCursorPosition(at);
+  });
+  prefix->setToolTip(tr("拾い出し・伏図の登り梁の符号の頭文字（G01・G02…）。図面ごとに選べます（英大文字 1〜3 字）。"));
+  form->addRow(tr("符号の頭文字"), prefix);
   auto* picture = new QLabel(options);
   picture->setObjectName(QStringLiteral("timberNoboriPicture"));
   picture->setFixedSize(300, 120);  // the whole side view, never squeezed by the form
   form->addRow(picture);
   auto* note = new QLabel(tr("登り梁の上端は屋根の下面（野地の下）に合わせます。桁に載るには屋根を少し上げる必要があり、"
-                             "プレビューの時に上げるかを聞きます。照合（支え・仕口）と伏図・軸組図の描き方は後の版です。"),
+                             "プレビューの時に上げるかを聞きます。支え・水平構面・振れ止め・仕口は「架構チェック」の NOB の行で照らします"
+                             "（行を押すと、その部材が 3D で光ります）。"),
                           options);
   note->setWordWrap(true);
   form->addRow(note);
@@ -271,6 +299,11 @@ RoofFramingEditor makeRoofFramingEditor(QWidget* parent, const json& initial, co
   const bool hadFraming = initial.contains("roof_framing") && !initial.at("roof_framing").is_null();
   const bool hadOptions = initial.contains("noboribari") && !initial.at("noboribari").is_null();
   const bool hadSection = initial.value("sections", json::object()).contains("sloped_beam");
+  editor.markPrefix = [=]() -> std::string {
+    bool any = false;
+    for (const auto& z : zones) any |= z.group->checkedId() == 1;
+    return any && prefix->hasAcceptableInput() ? prefix->text().toUpper().toStdString() : std::string();
+  };
   editor.write = [=](json& inputs, bool replacing) {
     const QString main = zones[0].group->checkedId() == 1 ? QStringLiteral("noboribari") : QStringLiteral("wagoya");
     const QString lower = zones[1].group->checkedId() == 1 ? QStringLiteral("noboribari") : QStringLiteral("wagoya");
@@ -292,6 +325,10 @@ RoofFramingEditor makeRoofFramingEditor(QWidget* parent, const json& initial, co
     o["purlins"] = p == QStringLiteral("lines") ? initialPurlins : json(p.toStdString());
     o["eave_hardware"] = eaveHardware->text().trimmed().isEmpty() ? json(nullptr) : json(eaveHardware->text().trimmed().toStdString());
     o["ridge_hardware"] = ridgeHardware->text().trimmed().isEmpty() ? json(nullptr) : json(ridgeHardware->text().trimmed().toStdString());
+    // lane nobori2: the defaults (hiuchi, true) are not written, as the other choices' are
+    const QString dia = diaphragm->currentData().toString();
+    o["diaphragm"] = dia == QStringLiteral("hiuchi") ? json(nullptr) : json(dia.toStdString());
+    o["blocking"] = blocking->isChecked() ? json(nullptr) : json(false);
     if (replacing) inputs["noboribari"] = o;  // merge-patched into the kept inputs
     else {
       json clean = json::object();

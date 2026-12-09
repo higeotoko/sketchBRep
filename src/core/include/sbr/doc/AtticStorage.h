@@ -32,6 +32,7 @@ namespace sbr::doc {
 class Document;
 class Modeler;
 struct PermitCheck;
+struct FloorLevel;
 
 struct AtticStorage {
   std::string name, level;       // level: the storey it is used from (a level's name)
@@ -55,6 +56,11 @@ struct AtticStorages {
   std::string source;
 };
 AtticStorages atticStoragesOf(const Document& document);
+// Lane smallfix9 (owner 2026-12-09): whether a level is the floor of a 小屋裏物置: a level put at a storage's floor_z (within
+// 50 mm: 「ロフトFL」 for its slab) whose storage is no storey by its height (最高の内法高さ 1.4 m 以下, 住指発第682号). Such a
+// level is not one more floor to climb to (段階5 の階段: 平屋 stays 「対象外」), and a storage taken on it is used from the storey
+// under it (atticStoragesOf gives that storey's level). A storage over 1.4 m keeps its level a storey (stage 3 says 要確認).
+bool atticFloorLevel(const Document& document, const FloorLevel& level);
 // The input checked and written in one form (throws nothing: the failure's words).
 Result<std::string> atticStoragesText(const Document& document, const std::string& input);
 // set_attic_storages: checked, then one undo step.

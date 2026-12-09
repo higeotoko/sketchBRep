@@ -1,5 +1,6 @@
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDate>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
@@ -43,6 +44,9 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
   if (preserveEdited) command["args"]["on_modified"] = "preserve";
   // Lane nobori1: the roofs raised for the 登り梁 to sit on the 桁 go first, in the same proposal (one undo step).
   json commands = json::array();
+  if (!frameOverrides_.empty())  // lane nobori2: the marks' letters chosen in the dialog
+    commands.push_back({{"command", "set_construction_overrides"},
+                        {"args", {{"system", "timber"}, {"overrides", json::parse(frameOverrides_)}}}});
   for (const auto& change : json::parse(roofChanges.empty() ? std::string("[]") : roofChanges))
     commands.push_back({{"command", "change_roof"}, {"args", change}});
   commands.push_back(command);
@@ -817,6 +821,23 @@ void MainWindow::showTimberFrameDialog() {
   const auto selectedSheathing=sheathing->currentData().toString().toStdString();
   if(selectedSheathing!=initialSheathing || initial.value("sections",json::object()).contains("floor_sheathing")) inputs["sections"]["floor_sheathing"]=selectedSheathing;
   framing.write(inputs, replacing->isChecked());  // lane nobori1
+  // Lane nobori2 (nobori1 の聞く事 5): a changed mark letter goes into the project's overrides with the frame.
+  frameOverrides_.clear();
+  if (const std::string letters = framing.markPrefix();
+      !letters.empty() && letters != guide.at("roles").at("entries").at("sloped_beam").value("mark_prefix", std::string("G"))) {
+    const auto& patches = modeler_.document().settings().constructionOverrides;
+    const auto it = patches.find("timber");
+    json patch = it == patches.end() ? json::object() : json::parse(it->second);
+    if (!patch.contains("source"))
+      patch["source"] = {{"name", "架構の画面（小屋組の形・符号の頭文字）"}, {"version", "1"}, {"date", QDate::currentDate().toString(Qt::ISODate).toStdString()}, {"url", "local"}};
+    if (!patch.contains("normative")) patch["normative"] = "user";
+    patch["roles"]["entries"]["sloped_beam"]["mark_prefix"] = letters;
+    frameOverrides_ = patch.dump();
+  }
+  struct ClearOverrides {
+    std::string& s;
+    ~ClearOverrides() { s.clear(); }
+  } clearOverrides{frameOverrides_};  // only this dialog's previews carry them
   if (!replacing->isChecked()) {
     inputs["storey_height"] = height->value();
     inputs["eave_height"] = eave->value();
