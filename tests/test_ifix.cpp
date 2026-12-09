@@ -81,7 +81,13 @@ TEST_F(IFix, StairIsNotApplicableToAOneStoreyHouse) {
   EXPECT_EQ(rows[0].state, "対象外");
   EXPECT_FALSE(rows[0].attention);
   EXPECT_NE(rows[0].details.find("平屋"), std::string::npos);
+  // A 2FL given before its walls (a second storey to come; GuiPhase1 and the Schedules fixture build so): 未入力.
   ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -450}}, {{"name", "1FL"}, {"elevation", 0}}, {{"name", "2FL"}, {"elevation", 2700}}}}});
+  {
+    const auto upper = permitStairChecks(m.document());
+    ASSERT_EQ(upper.size(), 1u);
+    EXPECT_EQ(upper[0].state, "未入力");
+  }
   ok("create_wall", {{"points", {{0, 0}, {0, 4550}, {7280, 4550}, {7280, 0}, {0, 0}}}, {"thickness", 120}, {"base", 2700}, {"height", 2600}});
   const auto two = permitStairChecks(m.document());
   ASSERT_EQ(two.size(), 1u);

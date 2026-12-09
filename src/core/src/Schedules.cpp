@@ -5774,9 +5774,14 @@ PermitConfirmation permitConfirmation(const Document& document, int stage) {
 
 namespace {
 // Lane ifix (例題I 誤-1): the words of 「階段：対象外」 when the model has one storey with walls (the storeys counted the
-// way the outline's 階数 counts them: a level with a closed region of walls) and no attic storage (小屋裏物置) reached by
-// a fixed stair. Nothing when it has more storeys, none at all (not read yet) or such a storage: the line stays 未入力.
+// way the outline's 階数 counts them: a level with a closed region of walls), one floor level only (a level named …FL:
+// a 2FL given before its walls are drawn is a second storey to come, and a stair would climb to it), and no attic storage
+// (小屋裏物置) reached by a fixed stair. Nothing otherwise: the line stays 未入力.
 std::optional<std::string> singleStoreyWithoutStair(const Document& document) {
+  int floors = 0;
+  for (const FloorLevel& l : document.settings().levels)
+    if (isFloorLevelName(l.name)) ++floors;
+  if (floors > 1) return std::nullopt;
   int storeys = 0;
   for (const AreaRow& row : areaTable(document).rows)
     if (row.enclosedKnown && row.regions > 0) ++storeys;

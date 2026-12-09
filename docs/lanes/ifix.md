@@ -16,12 +16,25 @@
 
 ### 1-1 誤-1：平屋で段階5「階段」が未入力
 - 原因：階段が 0 の時は階の数を見ずに「2 階以上の建物は…」の未入力の行を出していた（`permitStairChecks`）。
-- 直し方：壁で閉じた範囲のある階（計画概要の「階数」と同じ数え方）が 1 つで、固定の階段で上がる小屋裏物置（`set_attic_storages`
-  の access `fixed_stair`）が無い時は「階段：対象外」（平屋で階段が無い旨と、小屋裏へ固定の階段を設ける時は階段ツールで置く事）。
-  階が 2 つ以上・階が読めない・固定の階段の小屋裏がある時は今のまま未入力。階段を置いた時の照合は今のまま。
-  関数を分けた（`singleStoreyWithoutStair`）。
-- 確かめ：T（`IFix.StairIsNotApplicableToAOneStoreyHouse`：平屋で対象外、2 階の壁を足すと未入力）、I（段階5 未入力 → 対象外、
-  段階11 の「5 階段」残り 1 → 残りなし）。既存のテスト `Schedules.PermitChecksReadTheStairStage`（平屋の家）の初めの行を対象外に直した。
+- 直し方：次の 3 つが全部そろう時だけ「階段：対象外」（平屋で階段が無い旨と、小屋裏へ固定の階段を設ける時は階段ツールで置く事）。
+  関数を分けた（`singleStoreyWithoutStair`）。階段を置いた時の照合は今のまま。
+  - 壁で閉じた範囲のある階（計画概要の「階数」と同じ数え方）が 1 つ。
+  - **床の階（名前が「…FL」の階：1FL・2FL・B1FL…）が 1 つだけ**（2 回目の直し。下の 1-1a）。
+  - 固定の階段で上がる小屋裏物置（`set_attic_storages` の access `fixed_stair`）が無い。
+- 確かめ：T（`IFix.StairIsNotApplicableToAOneStoreyHouse`：平屋で対象外、2FL を足しただけで未入力、2 階の壁を足しても未入力）、
+  I（段階5 未入力 → 対象外、段階11 の「5 階段」残り 1 → 残りなし。2 回目の直しの後も対象外）。
+
+### 1-1a 誤-1 の 2 回目：2FL がある作りかけの家まで対象外にしていた（Linux CI で分かった）
+- 何が起きたか：lane/ifix の Linux CI（run 48179343338、0ef2645）で `GuiPhase1::permitWorkflowShowsGridAndPlanChecks` が落ちた
+  （階段の行が「未入力」のはずが「対象外」）。
+- 原因（**作りの誤り**）：そのテストの家は階（レベル）が 1FL と 2FL で、壁は 1 階だけ（2 階はまだ作っていない）。階段も 2FL まで
+  上がる（rise 3,000）。1 回目の直しは「壁で閉じた階」だけを数えたので、2 階を作る前の 2 階建てを平屋と読んだ。
+  コアの `Schedules.PermitChecksReadTheStairStage` の家も同じ（1FL・2FL）で、1 回目にこのテストの期待を「対象外」に変えたのも
+  誤りだった（ローカルの全件で落ちたのを、平屋の家と思い込んで期待の方を直した）。
+- 直し方：床の階（…FL）が 2 つ以上あれば平屋としない（上の条件の 2 つ目）。`Schedules.PermitChecksReadTheStairStage` の期待は
+  元の「未入力」に戻した。例題I・H の階は「木造架構 1 1FL」だけが床の階（ほかは GL・基礎天端・土台天端・桁天端）。
+- 確かめ：T（2FL を足しただけで未入力）、`Schedules.*`・`IFix.*`・`GoldenSheets.*`（117 件）、GUI の
+  `permitWorkflowShowsGridAndPlanChecks`、I（CLI の写しで段階5 が今も対象外）。
 
 ### 1-2 誤-3：2 道路の敷地の断面図・立面図に向かいの道路が出ない
 - 原因：断面図・立面図の道路は `roadSeenAcross`（見る向きに走る道路の**最初の 1 本**）だけを描いていた。2 本目の道路の側は
@@ -127,11 +140,13 @@
 
 - 足した：`tests/test_ifix.cpp`（5 件）、`test_pile3.cpp` の候補のテストを直した（端・中点 → 角・交点だけ、通り芯は頼んだ時）、
   `test_pile3_gui.cpp` に `toolbarButtonAndGridCheck`。
-- 直した既存：`Schedules.PermitChecksReadTheStairStage`（平屋の初めの行が対象外）、`MarginLayout.DrawingChoicesForTheAi`（選べる物 4）。
+- 直した既存：`MarginLayout.DrawingChoicesForTheAi`（選べる物 4）。`Schedules.PermitChecksReadTheStairStage` は 1 回目に期待を
+  対象外に変えたが誤りで、2 回目に元の未入力に戻した（1-1a）。
 - コア全件（1,450 件）：上の 2 件を直す前に流して、落ちたのはその 2 件だけ。直した後に関係する 86 件・GoldenSheets を流して通った。
   GUI：`test gui --match`（22 件）・pile3・layout・smallfix8・hdraw の GUI テスト全部通った。
 - **golden の差は無い**（GoldenSheets が通った。golden の家は 2 道路・杭・ポーチの重なりが無い）。commit していない。
-- Linux CI は待たずに終えた（決まりどおり）。
+- 1 回目の push（0ef2645）は Linux CI を待たずに終え、run 48179343338 が `GuiPhase1::permitWorkflowShowsGridAndPlanChecks` で落ちた
+  （1-1a）。2 回目の push はまとめ役の頼みで Linux CI の終わりを待った（結果は §5）。
 
 ## 4. 聞く事
 
