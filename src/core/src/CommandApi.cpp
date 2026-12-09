@@ -6716,13 +6716,16 @@ const std::vector<CommandDef>& commands() {
        "results the app already has, no new calculation. kind: walls (each storey and direction's bearing walls by 必要壁量 "
        "÷ 存在壁量, the 四分割 side parts by 必要 ÷ 存在), columns (each column by N ÷ its 表三 joint's limit and 必要な小径 ÷ "
        "今の小径, the worse), rooms (each 居室's region filled by 法28条's 必要 ÷ 有効 of daylight 1/7 and ventilation 1/20, "
-       "as the rooms' comparison makes them), permit (the permit stages' rows 未入力・要確認・規定外 by their targets). low_from (0.5-1.0, "
+       "as the rooms' comparison makes them), height (the stored height study's limit surfaces, and each wall / roof / "
+       "balcony / canopy / bay window by its signed excess over them: over 赤, within near_mm (default 1000) 黄), fire (the "
+       "延焼のおそれのある部分 bands, and each opening by its distance to the lines: in the band 赤, within near_mm 黄), permit (the permit stages' rows 未入力・要確認・規定外 by their targets). low_from (0.5-1.0, "
        "default 0.9): the usage above which a margin is 少ない. Returns title, guide (余裕の目安: never a pass), thresholds, "
        "legend [{grade, words, rgb}], items [{group, grade, label, detail, usage, targets, lines, areas}], notes. Read only.",
-       SCHEMA({"type": "object", "properties": {"kind": {"enum": ["walls", "columns", "rooms", "permit"]},
-                                                "low_from": {"type": "number"}}, "required": ["kind"]}),
+       SCHEMA({"type": "object", "properties": {"kind": {"enum": ["walls", "columns", "rooms", "permit", "height", "fire"]},
+                                                "low_from": {"type": "number"}, "near_mm": {"type": "number"}}, "required": ["kind"]}),
        [](doc::Modeler& m, const json& a) {
-         const doc::Overlay o = doc::overlayOf(m.document(), a.at("kind").get<std::string>(), a.value("low_from", 0.9));
+         const doc::Overlay o = doc::overlayOf(m.document(), a.at("kind").get<std::string>(), a.value("low_from", 0.9),
+                                               a.value("near_mm", 1000.0));
          if (o.title.empty()) throw std::runtime_error(o.notes.empty() ? "kind が違います" : o.notes.front());
          const auto point = [](const gp_Pnt& p) { return json::array({p.X(), p.Y(), p.Z()}); };
          json legend = json::array(), items = json::array();
@@ -6737,10 +6740,13 @@ const std::vector<CommandDef>& commands() {
            }
            items.push_back({{"group", i.group}, {"grade", i.grade}, {"label", i.label}, {"detail", i.detail},
                             {"usage", i.usage ? json(*i.usage) : json(nullptr)}, {"targets", i.targets}, {"lines", lines},
-                            {"areas", areas}});
+                            {"areas", areas}, {"shapes", i.shapes.size()}});
          }
+         json surfaces = json::array();
+         for (const auto& s : o.surfaces) surfaces.push_back({{"name", s.name}, {"rgb", s.rgb}});
          return json{{"kind", o.kind}, {"title", o.title}, {"guide", o.guide}, {"thresholds", o.thresholds},
-                     {"low_from", o.lowFrom}, {"legend", legend}, {"items", items}, {"notes", o.notes},
+                     {"low_from", o.lowFrom}, {"legend", legend}, {"items", items}, {"surfaces", surfaces},
+                     {"near_mm", o.nearMm}, {"notes", o.notes},
                      {"revision", m.history().revision()}};
        }},
       {"structure_assist",

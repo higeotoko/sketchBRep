@@ -27,6 +27,7 @@ QString gradeWords(const std::string& grade) {
   if (grade == "low") return QStringLiteral("少ない");
   if (grade == "short") return QStringLiteral("足りない");
   if (grade == "unknown") return QStringLiteral("入力不足");
+  if (grade == "surface") return QStringLiteral("面");
   return text(grade);  // 未入力 / 要確認 / 規定外
 }
 }  // namespace
@@ -54,6 +55,20 @@ OverlayPanel::OverlayPanel(MainWindow* window)
   top->addWidget(lowFrom_);
   top->addWidget(new QLabel(tr("を超える時"), content));
   layout->addLayout(top);
+  auto* nearRow = new QHBoxLayout;
+  nearRow->addWidget(new QLabel(tr("高さ制限・延焼：「近い」は"), content));
+  nearMm_ = new QDoubleSpinBox(content);
+  nearMm_->setObjectName(QStringLiteral("overlayNearMm"));
+  nearMm_->setRange(100, 5000);
+  nearMm_->setSingleStep(100);
+  nearMm_->setDecimals(0);
+  nearMm_->setSuffix(QStringLiteral(" mm"));
+  nearMm_->setValue(1000);
+  nearMm_->setToolTip(tr("制限面・延焼の帯までがこの距離以内を「近い」（黄）にします。計算は変わりません"));
+  nearRow->addWidget(nearMm_);
+  nearRow->addWidget(new QLabel(tr("以内"), content));
+  nearRow->addStretch(1);
+  layout->addLayout(nearRow);
   guide_ = new QLabel(content);
   guide_->setObjectName(QStringLiteral("overlayGuide"));
   guide_->setStyleSheet(QStringLiteral("font-weight: bold;"));
@@ -93,6 +108,7 @@ OverlayPanel::OverlayPanel(MainWindow* window)
   connect(update, &QPushButton::clicked, this, &OverlayPanel::refresh);
   connect(kind_, &QComboBox::currentIndexChanged, this, [this] { refresh(); });
   connect(lowFrom_, &QDoubleSpinBox::valueChanged, this, [this] { refresh(); });
+  connect(nearMm_, &QDoubleSpinBox::valueChanged, this, [this] { refresh(); });
   connect(table_, &QTableWidget::currentCellChanged, this, [this](int row, int) { light(row); });
   connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
     if (row < 0 || row >= static_cast<int>(overlay_.items.size())) return;
@@ -126,7 +142,8 @@ void OverlayPanel::setKind(const std::string& kind) {
 }
 
 void OverlayPanel::refresh() {
-  overlay_ = doc::overlayOf(window_->modeler().document(), kind_->currentData().toString().toStdString(), lowFrom_->value());
+  overlay_ = doc::overlayOf(window_->modeler().document(), kind_->currentData().toString().toStdString(), lowFrom_->value(),
+                          nearMm_->value());
   sequence_ = window_->modeler().document().sequence();
   status_->setText(tr("%1 件").arg(overlay_.items.size()));
   populate();
@@ -145,7 +162,9 @@ void OverlayPanel::invalidate() {
 void OverlayPanel::populate() {
   guide_->setText(text(overlay_.guide));
   thresholds_->setText(text(overlay_.thresholds));
-  lowFrom_->setEnabled(overlay_.kind != "permit");
+  const bool nearKind = overlay_.kind == "height" || overlay_.kind == "fire";
+  lowFrom_->setEnabled(overlay_.kind != "permit" && !nearKind);
+  nearMm_->setEnabled(nearKind);
   while (QLayoutItem* item = legend_->takeAt(0)) {
     delete item->widget();
     delete item;
@@ -168,7 +187,11 @@ void OverlayPanel::populate() {
     if (i.usage) std::snprintf(usage, sizeof usage, "%.2f", *i.usage);
     QString detail = text(i.detail);
     detail.replace(QLatin1Char('\n'), QStringLiteral("　"));
-    const QStringList cells{gradeWords(i.grade), text(i.group), text(i.label), QString::fromLatin1(usage), detail};
+    // The grade in the kind's own words (its legend row's, up to 「（」): 余裕あり / 近い / 延焼のおそれのある部分の中 …
+    QString words = gradeWords(i.grade);
+    for (const auto& row : overlay_.legend)
+      if (row.grade == i.grade) words = text(row.words).section(QChar(0xFF08), 0, 0);
+    const QStringList cells{words, text(i.group), text(i.label), QString::fromUtf8(usage), detail};
     for (int c = 0; c < cells.size(); ++c) {
       auto* cell = new QTableWidgetItem(cells[c]);
       if (c == 0) {  // the grade's colour, its words in black (white on 余裕あり's white could not be read)
@@ -192,8 +215,12 @@ void OverlayPanel::draw() {
   }
   std::vector<std::pair<TopoDS_Shape, Quantity_Color>> shapes;
   const auto& d = window_->modeler().document();
+  // The limit surfaces and the 延焼 bands, half transparent, in their own colours (as 高さ制限の確認 and the 延焼 panel).
+  for (const auto& s : overlay_.surfaces)
+    if (!s.shape.IsNull()) shapes.emplace_back(s.shape, occ(s.rgb));
   for (const auto& i : overlay_.items) {
     const Quantity_Color color = occ(doc::overlayColor(i.grade));
+    for (const auto& shape : i.shapes) shapes.emplace_back(shape, color);
     for (const auto& id : i.targets)
       if (d.find(id)) shapes.emplace_back(d.worldShape(id), color);
     for (const auto& l : i.lines)
@@ -224,6 +251,7 @@ void OverlayPanel::light(int row) {
   const auto& d = window_->modeler().document();
   for (const auto& id : i.targets)
     if (d.find(id)) shapes.emplace_back(d.worldShape(id), lit);
+  for (const auto& shape : i.shapes) shapes.emplace_back(shape, lit);
   for (const auto& l : i.lines)
     if (l[0].Distance(l[1]) > 1.0) shapes.emplace_back(BRepBuilderAPI_MakeEdge(l[0], l[1]).Edge(), lit);
   for (const auto& area : i.areas) {

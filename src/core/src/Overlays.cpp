@@ -7,11 +7,14 @@
 #include <map>
 
 #include <Bnd_Box.hxx>
+#include <TopLoc_Location.hxx>
+#include <gp_Trsf.hxx>
 #include <nlohmann/json.hpp>
 
 #include "sbr/ConstructionDiagnostics.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/FireSpread.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -315,6 +318,107 @@ void roomsOverlay(const Document& d, Overlay& out) {
   if (out.items.empty()) out.notes.push_back("居室がありません（室を置いて居室の区分を入れると、室ごとに塗ります）");
 }
 
+std::string metresText(double mm) { return fixed(mm / 1000.0, 2) + " m"; }
+// (not 「near」「far」: windows.h makes macros of them)
+std::vector<OverlayLegendRow> nearLegend(double nearMm, const std::string& over, const std::string& close, const std::string& apart) {
+  return {{"ample", apart + "（" + metresText(nearMm) + " を超えて離れる）", overlayColor("ample")},
+          {"low", close + "（" + metresText(nearMm) + " 以内）", overlayColor("low")},
+          {"short", over, overlayColor("short")},
+          {"unknown", "出せない・要確認（理由は一覧）", overlayColor("unknown")}};
+}
+
+// 高さ制限: the stored study's combined limits (as 高さ制限の確認 shows them) and the parts against them.
+void heightOverlay(const Document& d, Overlay& out) {
+  const auto study = savedHeightStudy(d);
+  if (!study) {
+    out.notes.push_back("高さの検討がありません（高さ制限の確認で道路斜線・北側斜線などの値を入れて保存すると、面と近さを出します）");
+    return;
+  }
+  if (auto preview = heightLimitPreview(d, *study)) {
+    // The colours of 高さ制限の確認's surfaces (Viewport::combinedHeightColor).
+    static const char* const names[] = {"道路斜線", "隣地斜線", "北側斜線", "高度地区"};
+    static const std::array<int, 3> colours[] = {{0x38, 0x7b, 0xc8}, {0x97, 0x54, 0xca}, {0x18, 0x98, 0x73}, {0xc3, 0x55, 0x8b}};
+    for (std::size_t i = 0; i < preview->surfaces.size() && i < 4; ++i)
+      if (!preview->surfaces[i].IsNull()) out.surfaces.push_back({names[i], preview->surfaces[i], colours[i]});
+    if (!preview->unconfirmed.IsNull()) out.surfaces.push_back({"未確認の範囲", preview->unconfirmed, {0xdb, 0x79, 0x25}});
+  } else {
+    out.notes.push_back("高さの制限面を出せません：" + preview.error());
+  }
+  std::vector<ObjectId> parts;
+  for (const Object& o : d.objects()) {
+    const auto k = o.attributes.find("kind");
+    if (k == o.attributes.end() || o.shape.IsNull() || !d.isVisible(o.id)) continue;
+    if (k->second == "wall" || k->second == "roof" || k->second == "balcony" || k->second == "canopy" || k->second == "baywindow")
+      parts.push_back(o.id);
+  }
+  if (parts.empty()) return;
+  const auto compared = compareCombinedHeight(d, *study, parts);
+  if (!compared) {
+    out.notes.push_back("部分を照合できません：" + compared.error());
+    return;
+  }
+  static const char* const sources[] = {"道路斜線", "隣地斜線", "北側斜線", "高度地区"};
+  for (const auto& row : compared->rows) {
+    OverlayItem item;
+    item.group = "高さ制限";
+    item.label = row.name;
+    item.targets = {row.id};
+    const std::string by = row.controllingSource ? std::string("（") + sources[static_cast<int>(*row.controllingSource)] + "）" : std::string();
+    if (!row.excessMm) {
+      item.grade = "unknown";
+      item.detail = row.state + "：制限面との差を出せません";
+    } else {
+      const double excess = *row.excessMm;
+      item.grade = excess > 0.01 ? "short" : excess >= -out.nearMm ? "low" : "ample";
+      if (row.needsReview && item.grade != "short") item.grade = "unknown";
+      item.detail = row.state + by + "：" + (excess > 0.01 ? "制限面を " + grouped(excess) + " mm 超える" : "制限面まで " + grouped(-excess) + " mm");
+    }
+    out.items.push_back(std::move(item));
+  }
+  if (compared->approximate) out.notes.push_back("隣地斜線などの面は近似を含みます（高さ制限の確認と同じ）");
+}
+
+// 延焼のおそれのある部分: the bands of each storey and each opening's distance to the lines (延焼の画面と同じ).
+void fireOverlay(const Document& d, Overlay& out) {
+  const FireSpreadStudy study = fireSpreadStudy(d, true, true);
+  if (!study.configured) {
+    out.notes.push_back("延焼の基準線がありません（延焼のおそれのある部分の画面で、隣地境界線・道路中心線を決めると出します）" +
+                        (study.issue.empty() ? std::string() : "：" + study.issue));
+    return;
+  }
+  for (const auto& floor : study.floors) {
+    const TopoDS_Shape& band = floor.metres == 3 ? study.band3 : study.band5;
+    if (band.IsNull()) continue;
+    gp_Trsf shift;
+    shift.SetTranslation(gp_Vec(0, 0, floor.z + 10));
+    out.surfaces.push_back({"延焼のおそれのある部分（" + floor.name + " " + std::to_string(floor.metres) + " m）",
+                            band.Moved(TopLoc_Location(shift)),
+                            floor.metres == 3 ? std::array<int, 3>{0xde, 0x61, 0x1c} : std::array<int, 3>{0xab, 0x66, 0xde}});
+  }
+  for (const auto& entry : study.openings) {
+    OverlayItem item;
+    item.group = "延焼";
+    item.label = entry.row.hostName + " " + (entry.row.mark.empty() ? std::string("開口") : entry.row.mark);
+    if (!entry.marker.IsNull()) item.shapes.push_back(entry.marker);
+    // The band of the opening's storey: the highest storey floor at or under its centre.
+    int metres = 0;
+    double best = -1e300;
+    for (const auto& floor : study.floors)
+      if (floor.z <= entry.row.center.Z() + 1.0 && floor.z > best) best = floor.z, metres = floor.metres;
+    const std::string status = fireSpreadStatus(entry.status);
+    if (!entry.distance || metres == 0) {
+      item.grade = "unknown";
+      item.detail = status + "：" + entry.note;
+    } else {
+      const double limit = metres * 1000.0, distance = *entry.distance;
+      item.grade = distance <= limit + 1.0 ? "short" : distance <= limit + out.nearMm ? "low" : "ample";
+      item.detail = status + "：" + entry.basis + "まで " + grouped(distance) + " mm（" + std::to_string(metres) + " m の線から " +
+                    (distance <= limit + 1.0 ? "内に入る" : grouped(distance - limit) + " mm 外") + "）。" + entry.note;
+    }
+    out.items.push_back(std::move(item));
+  }
+}
+
 void permitOverlay(const Document& d, Overlay& out) {
   for (int stage = 1; stage <= 12; ++stage)
     for (const PermitCheck& c : permitChecks(d, stage)) {
@@ -338,7 +442,8 @@ void permitOverlay(const Document& d, Overlay& out) {
 const std::vector<std::pair<std::string, std::string>>& overlayKinds() {
   static const std::vector<std::pair<std::string, std::string>> kinds{
       {"walls", "構造の余裕：壁量・四分割"}, {"columns", "構造の余裕：柱（N値・小径）"}, {"rooms", "採光・換気の余裕（室の塗り）"},
-      {"permit", "段階の残り（未入力・要確認・規定外）"}};
+      {"permit", "段階の残り（未入力・要確認・規定外）"}, {"height", "高さ制限の面と屋根・壁の近さ"},
+      {"fire", "延焼のおそれのある部分と開口の近さ"}};
   return kinds;
 }
 
@@ -349,14 +454,15 @@ std::array<int, 3> overlayColor(const std::string& grade) {
   return {150, 150, 150};  // unknown / 未入力
 }
 
-Overlay overlayOf(const Document& document, const std::string& kind, double lowFrom) {
+Overlay overlayOf(const Document& document, const std::string& kind, double lowFrom, double nearMm) {
   Overlay out;
   out.kind = kind;
   out.lowFrom = std::clamp(lowFrom, 0.5, 1.0);
+  out.nearMm = std::clamp(nearMm, 100.0, 5000.0);
   for (const auto& [k, name] : overlayKinds())
     if (k == kind) out.title = name;
   if (out.title.empty()) {
-    out.notes.push_back("重ねて見せる物の種類が違います（walls / columns / rooms / permit）");
+    out.notes.push_back("重ねて見せる物の種類が違います（walls / columns / rooms / permit / height / fire）");
     return out;
   }
   if (kind == "permit") {
@@ -366,6 +472,29 @@ Overlay overlayOf(const Document& document, const std::string& kind, double lowF
                   {"要確認", "要確認（未評価・未確認を含む）", overlayColor("要確認")},
                   {"未入力", "未入力（未記入を含む）", overlayColor("未入力")}};
     permitOverlay(document, out);
+    return out;
+  }
+  if (kind == "height") {
+    out.guide = "近さの目安（合格とは言わない）";
+    out.thresholds = "保存した高さの検討の制限面（半透明）と、部分のいちばん高い所の差。制限面を超える：赤、" + metresText(out.nearMm) +
+                     " 以内で下：黄（近い）、それより下：白、出せない・要確認：灰。近さの幅は画面で変えられます（計算は変わりません）";
+    out.legend = nearLegend(out.nearMm, "制限面を超える", "近い", "離れている");
+    heightOverlay(document, out);
+    for (const auto& s : out.surfaces) out.legend.push_back({"surface", s.name + "の面（半透明）", s.rgb});
+    return out;
+  }
+  if (kind == "fire") {
+    out.guide = "近さの目安（合格とは言わない）";
+    out.thresholds = "延焼のおそれのある部分（1階 3 m・2階以上 5 m の帯、半透明）と、開口から基準線までの距離（延焼の画面と同じ）。帯の中：赤、帯の外 " +
+                     metresText(out.nearMm) + " 以内：黄（近い）、それより外：白、出せない：灰";
+    out.legend = nearLegend(out.nearMm, "帯の中（延焼のおそれのある部分）", "帯の外で近い", "離れている");
+    fireOverlay(document, out);
+    std::vector<std::string> seen;
+    for (const auto& s : out.surfaces)
+      if (std::find(seen.begin(), seen.end(), s.name) == seen.end()) {
+        seen.push_back(s.name);
+        out.legend.push_back({"surface", s.name + "（半透明）", s.rgb});
+      }
     return out;
   }
   out.thresholds = marginThresholds(out.lowFrom);

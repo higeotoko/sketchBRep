@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <map>
 #include <set>
 
 #include <Bnd_Box.hxx>
@@ -188,4 +189,83 @@ TEST(Visual1Rooms, EachRoomFilledByItsDaylightAndVentilation) {
   EXPECT_NEAR(*o.items[0].usage, 0.765, 0.01) << o.items[0].detail;
   EXPECT_EQ(o.items[0].grade, "ample") << o.items[0].detail;
   EXPECT_EQ(overlayOf(m.document(), "rooms", 0.5).items[0].grade, "low");
+}
+
+namespace {
+struct Visual1Site : testing::Test {
+  Modeler m;
+  api::CommandApi api{m};
+  json ok(const std::string& command, json args) {
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 500);
+    return r.value("result", json::object());
+  }
+  std::string wall(json from, json to, double height) {
+    return ok("create_wall", {{"points", {from, to}}, {"type", "exterior_siding"}, {"height", height}, {"base", 500}})["ids"][0];
+  }
+  // 13.000 × 16.000, the road (6.0 m) on the south.
+  void site() {
+    const std::string outline =
+        ok("create_polygon", {{"points", {{-2000, -3000, 0}, {11000, -3000, 0}, {11000, 13000, 0}, {-2000, 13000, 0}}}})["id"];
+    ok("set_site_boundary", {{"outline", outline}, {"source", "架空の測量図"}});
+    ok("set_site_road", {{"start", {-2000, -3000, 0}}, {"end", {11000, -3000, 0}}, {"width_m", 6.0}, {"kind", "法42条1項1号道路"},
+                         {"source", "架空の道路"}});
+    ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 500}}}}});
+  }
+};
+}  // namespace
+
+// 高さ制限: the road slant 1.25 from the far side of the road (9,000 from y = 0): 11,250 over the road's level at y = 0.
+// A wall there reaching 11,500 is over it, one reaching 10,800 is 450 under it (近い), a wall 7 m further in at 6,200 is
+// well under it. The limit surface is laid over the model.
+TEST_F(Visual1Site, PartsColouredByHowNearTheyComeToTheLimits) {
+  site();
+  const std::string over = wall({0, 0}, {3000, 0}, 11000), closeWall = wall({3000, 0}, {6000, 0}, 10300),
+                    apartWall = wall({0, 7000}, {6000, 7000}, 5700);
+  ok("set_height_study", {{"ground_z", 0}, {"road", {{"edge_z", 6000 * 1.25}, {"slope", 1.25}, {"width_m", 6}, {"distance_m", 20}}}});
+  const Overlay o = overlayOf(m.document(), "height");
+  EXPECT_EQ(o.title, "高さ制限の面と屋根・壁の近さ");
+  EXPECT_NE(o.guide.find("合格とは言わない"), std::string::npos);
+  ASSERT_FALSE(o.surfaces.empty());
+  EXPECT_EQ(o.surfaces[0].name, "道路斜線");
+  EXPECT_EQ(o.surfaces[0].rgb, (std::array<int, 3>{0x38, 0x7b, 0xc8}));  // 高さ制限の確認 の道路斜線の色
+  std::map<ObjectId, std::string> grade;
+  for (const auto& i : o.items) {
+    ASSERT_EQ(i.targets.size(), 1u);
+    grade[i.targets[0]] = i.grade;
+  }
+  EXPECT_EQ(grade[over], "short");
+  EXPECT_EQ(grade[closeWall], "low");
+  EXPECT_EQ(grade[apartWall], "ample");
+  // 「近い」の幅 300: the wall 450 under is no longer 近い.
+  for (const auto& i : overlayOf(m.document(), "height", 0.9, 300).items)
+    if (i.targets[0] == closeWall) EXPECT_EQ(i.grade, "ample") << i.detail;
+  // No study: says so.
+  Modeler empty;
+  EXPECT_FALSE(overlayOf(empty.document(), "height").notes.empty());
+}
+
+// 延焼: the east boundary (x = 11,000) as the line; a window in the east wall (x = 9,100: 1,900 from it) is in the 3 m
+// band, one in the west wall (11,000 from it) is far. The band is laid over the model at the storey.
+TEST_F(Visual1Site, OpeningsColouredByTheirDistanceToTheFireLines) {
+  site();
+  const std::string east = wall({9100, 0}, {9100, 9100}, 2700), west = wall({0, 0}, {0, 9100}, 2700);
+  ok("place_openings", {{"host", east}, {"at", {9100, 4000, 500}}, {"face_normal", {1, 0, 0}}, {"width", 800}, {"height", 1100}, {"sill", 900}});
+  ok("place_openings", {{"host", west}, {"at", {0, 4000, 500}}, {"face_normal", {-1, 0, 0}}, {"width", 800}, {"height", 1100}, {"sill", 900}});
+  ok("set_fire_spread_conditions", {{"boundaries", {{{"start", {11000, -3000, 0}}, {"end", {11000, 13000, 0}}}}}, {"source", "架空"}});
+  const Overlay o = overlayOf(m.document(), "fire");
+  ASSERT_FALSE(o.surfaces.empty()) << (o.notes.empty() ? "" : o.notes[0]);
+  EXPECT_NE(o.surfaces[0].name.find("延焼のおそれのある部分"), std::string::npos);
+  int in = 0, apartCount = 0;
+  for (const auto& i : o.items) {
+    EXPECT_FALSE(i.shapes.empty());
+    if (i.label.find(m.document().find(east)->name) == 0 && i.grade == "short") ++in;
+    if (i.label.find(m.document().find(west)->name) == 0 && i.grade == "ample") ++apartCount;
+  }
+  std::string seen;
+  for (const auto& i : o.items) seen += i.label + "=" + i.grade + "：" + i.detail + "\n";
+  EXPECT_EQ(in, 1) << seen;
+  EXPECT_EQ(apartCount, 1) << seen;
+  const json r = json::parse(api.execute(json{{"command", "overlay"}, {"args", {{"kind", "fire"}}}}.dump()));
+  EXPECT_FALSE(r["result"]["surfaces"].empty()) << r.dump().substr(0, 300);
 }

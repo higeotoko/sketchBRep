@@ -60,14 +60,16 @@ class Visual1Gui : public QObject {
     auto* guide = panel->findChild<QLabel*>(QStringLiteral("overlayGuide"));
     auto* thresholds = panel->findChild<QLabel*>(QStringLiteral("overlayThresholds"));
     QVERIFY(kind && table && guide && thresholds);
-    QCOMPARE(kind->count(), 4);
-    for (const char* k : {"walls", "columns", "permit"}) {  // rooms: the frame has none (core test)
+    QCOMPARE(kind->count(), 6);
+    for (const char* k : {"walls", "columns", "permit"}) {  // rooms, height, fire: the frame has none of their inputs (core tests)
       panel->setKind(k);
       QApplication::processEvents();
       QVERIFY2(table->rowCount() > 0, k);
       QVERIFY(guide->text().contains(QStringLiteral("合格とは言わない")));
       QVERIFY(!thresholds->text().isEmpty());
       QVERIFY2(w.viewport().overlayShapeCount() > 0, k);
+      for (int r = 0; r < table->rowCount(); ++r)  // a row without a usage shows 「—」 (it was garbled)
+        if (!panel->overlay().items[static_cast<std::size_t>(r)].usage) QCOMPARE(table->item(r, 3)->text(), QStringLiteral("—"));
       const int legendRows = std::string(k) == "permit" ? 3 : 4;
       QCOMPARE(panel->findChildren<QLabel*>(QRegularExpression(QStringLiteral("^overlayLegend_"))).size(), legendRows);
       table->setCurrentCell(0, 2);

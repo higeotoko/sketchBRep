@@ -36,6 +36,7 @@ class OverlayPanel : public PanelDock {
   QPointer<Viewport> viewport_;  // the viewport can go first when the window closes
   QComboBox* kind_;
   QDoubleSpinBox* lowFrom_;
+  QDoubleSpinBox* nearMm_;  // height / fire: how near counts as 「近い」
   QLabel* guide_;
   QLabel* thresholds_;
   QVBoxLayout* legend_;
