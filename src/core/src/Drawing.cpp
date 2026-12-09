@@ -3353,9 +3353,10 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
                   char text[160];
                   std::snprintf(text, sizeof text, "道路斜線（%s、勾配 %g、適用距離 %.0f m）", r->name.c_str(), zoning->slope,
                                 zoning->applicationMm / 1000.0);
-                  std::string note = "道路斜線（" + r->name + "）：保存した高さの検討の令132条の区域による。この図の位置の区域で幅員 " +
-                                     metresText(use.widthMm) + " m とみなす（道路自身は " + metresText(r->widthMm) + " m、建物の後退 " +
-                                     metresText(r->setbackMm) + " m）。法規の適合は未評価。";
+                  // One line (a longer one left its last 「。」 alone on the next line in 例題I's west elevation).
+                  std::string note = "道路斜線（" + r->name + "）：令132条の区域で幅員 " + metresText(use.widthMm) + " m とみなす（道路 " +
+                                     metresText(r->widthMm) + " m、建物の後退 " + metresText(r->setbackMm) +
+                                     " m、保存した高さの検討）。法規の適合は未評価。";
                   slant = Slant{use.widthMm + use.parkMm + r->setbackMm, r->roadZMm, zoning->slope, zoning->applicationMm, text,
                                 note};
                 }
