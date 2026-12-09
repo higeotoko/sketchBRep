@@ -805,6 +805,15 @@ std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& docu
       out.push_back(e);
       continue;
     }
+    // Lane smallfix9 (ifix §4 の 6): an opening of an inner wall (the opening schedule's WD / WW: an inner build-up, or
+    // rooms on its two sides) faces no outside air, whatever the rays below meet. They read only walls, at three
+    // heights: an inner door in line with the entrance door, its host wall fitted up to the roof (its top ray over the
+    // outer wall's top), was read as facing the road beyond. The overhang check (overhangChecks) skips these too.
+    if (row.inner) {
+      e.problem = "内壁の開口です（建具表で内壁の建具：外気に面しません）";
+      out.push_back(e);
+      continue;
+    }
     // Outwards: the side where a level ray from the opening's centre meets no other wall.
     const gp_Pnt centre = row.center;
     const gp_Dir n = row.normal;
@@ -5785,7 +5794,7 @@ namespace {
 std::optional<std::string> singleStoreyWithoutStair(const Document& document) {
   int floors = 0;
   for (const FloorLevel& l : document.settings().levels)
-    if (isFloorLevelName(l.name)) ++floors;
+    if (isFloorLevelName(l.name) && !atticFloorLevel(document, l)) ++floors;  // lane smallfix9: not a loft's floor (ロフトFL)
   if (floors > 1) return std::nullopt;
   int storeys = 0;
   for (const AreaRow& row : areaTable(document).rows)
