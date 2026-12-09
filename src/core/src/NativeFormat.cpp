@@ -353,7 +353,7 @@ json baseToJson(const BaseFeature& base) {
               section["label"] = m.section.label;
             }
             if (!m.section.catalog.empty()) section["catalog"] = m.section.catalog;
-            return json{{"type", "member"},
+            json member{{"type", "member"},
                         {"start", toJson(m.start)},
                         {"end", toJson(m.end)},
                         {"up", toJson(m.up)},
@@ -361,6 +361,9 @@ json baseToJson(const BaseFeature& base) {
                         {"section", section},
                         {"anchor", {m.anchor.across, m.anchor.up}},
                         {"origin", m.origin}};
+            // Lane nobori1: the cuts (a 登り梁's 水平切り・鉛直切り), only when there are any (older files have none).
+            if (!m.cuts.empty()) member["cuts"] = m.cuts;
+            return member;
           },
           [](const ComponentInstance& c) {
             json j = {{"type", "instance"}, {"definition", c.definitionId}};
@@ -502,6 +505,7 @@ BaseFeature baseFrom(const json& j) {
     const json& a = j.at("anchor");
     m.anchor = {a.at(0).get<int>(), a.at(1).get<int>()};
     m.origin = j.value("origin", std::string());
+    if (j.contains("cuts")) m.cuts = j.at("cuts").get<std::vector<geom::MemberCut>>();
     return m;
   }
   if (type == "sewn") {

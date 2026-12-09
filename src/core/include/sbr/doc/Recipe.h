@@ -199,6 +199,8 @@ struct LinearMember {
   // The catalog section it was last made from (kept when dimensions are
   // then changed by hand: "generated from", never "is").
   std::string origin;
+  // Lane nobori1: parts cut away, in the member's own (along, up) plane (geom::MemberCut). Empty for most members.
+  std::vector<geom::MemberCut> cuts = {};
 };
 
 // A parameter of one object of a component definition, changed for one

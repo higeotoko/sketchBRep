@@ -15,6 +15,7 @@ add_library(sbr_ui STATIC
   FenceTool.cpp FenceTool.h  # lane smallfix6
   PileTool.cpp PileTool.h PilePanel.cpp  # lane pile3 (docs/lanes/pile3.md)
   TimberFrameDialog.cpp
+  RoofFramingEditor.cpp  # lane nobori1
   StructureInputsDialog.cpp
   TableColumns.cpp TableColumns.h  # docs/lanes/uifix.md
   BasementDialog.cpp

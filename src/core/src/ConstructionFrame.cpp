@@ -474,6 +474,11 @@ struct Piece {
   // Lane frameinputs (抜-2): the depth the plan gave it before inputs.member_sections chose its own section (0 = not
   // overridden). The posts under it follow its new underside (followMemberSections()).
   double plannedDepth = 0;
+  // Lane nobori1: parts cut away (a 登り梁's 水平切り over its supports, 鉛直切り at its ends), in the member's own
+  // (along, up) plane from its axis line (geom::MemberCut). Part of its shared definition.
+  std::vector<geom::MemberCut> cuts;
+  // Lane nobori1: points told on the part (its attributes, "x,y,z" in world mm): a 登り梁's ends' tops.
+  std::map<std::string, gp_Pnt> marks;
 };
 struct Opening {
   gp_Pnt center;
@@ -2371,7 +2376,7 @@ struct Plan {
   // The beams of a zone that follows its roofs: the 桁 round its outline (not along the upper storey's wall, where
   // the 胴差 runs), a 小屋梁 where two of its rectangles meet, and in each rectangle the 小屋梁 on the grid lines,
   // along the fall of the roof over it (across its ridge), as roofArea()'s ties.
-  void fitBeams(const RoofZone& zone, const std::vector<const construction::RoofFit*>& roofs) {
+  void fitBeams(const RoofZone& zone, const std::vector<const construction::RoofFit*>& roofs, bool nobori = false) {
     const std::string stage = "小屋組";
     const double z = height(zone.ref);
     const Region top = Region::of(upper);
@@ -2395,11 +2400,11 @@ struct Plan {
       int end = start;
       for (; it != shared.end() && std::get<0>(*it) == alongX && std::get<1>(*it) == line && std::get<2>(*it) == end; ++it)
         ++end;
-      member("roof_beam",
-             zone.prefix + "/part/" + (alongX ? "x/" : "y/") + std::to_string(line) + "/" + std::to_string(start) + "-" +
-                 std::to_string(end),
-             alongX ? at(start, line, z) : at(line, start, z), alongX ? at(end, line, z) : at(line, end, z), zone.ref,
-             zone.ref, stage);
+      const std::string key = zone.prefix + "/part/" + (alongX ? "x/" : "y/") + std::to_string(line) + "/" +
+                              std::to_string(start) + "-" + std::to_string(end);
+      const gp_Pnt a = alongX ? at(start, line, z) : at(line, start, z), b = alongX ? at(end, line, z) : at(line, end, z);
+      if (nobori) spareTies.push_back({key, a, b, zone.ref});  // lane nobori1: only over a column that needs it
+      else member("roof_beam", key, a, b, zone.ref, zone.ref, stage);
     }
     int n = 0;
     for (const auto& [r, fallback] : zone.parts) {
@@ -2418,19 +2423,24 @@ struct Plan {
       const bool ridgeX = alongXFall + alongYFall < 1 ? fallback : alongYFall >= alongXFall;
       const std::string prefix = zone.prefix + "/tie/" + (single ? std::string() : std::to_string(n) + "/");
       for (int i = (ridgeX ? r.x0 : r.y0) + 1; i < (ridgeX ? r.x1 : r.y1); ++i)
-        if (!(ridgeX ? secondaryX : secondaryY).count(i))  // lane gridframe: no tie on a secondary line
-        member("roof_beam", prefix + std::to_string(i), ridgeX ? at(i, r.y0, z) : at(r.x0, i, z),
-               ridgeX ? at(i, r.y1, z) : at(r.x1, i, z), zone.ref, zone.ref, stage);
+        if (!(ridgeX ? secondaryX : secondaryY).count(i)) {  // lane gridframe: no tie on a secondary line
+          const gp_Pnt a = ridgeX ? at(i, r.y0, z) : at(r.x0, i, z), b = ridgeX ? at(i, r.y1, z) : at(r.x1, i, z);
+          if (nobori) spareTies.push_back({prefix + std::to_string(i), a, b, zone.ref});  // lane nobori1
+          else member("roof_beam", prefix + std::to_string(i), a, b, zone.ref, zone.ref, stage);
+        }
       ++n;
     }
   }
   void fitZone(const RoofZone& zone, const std::vector<const construction::RoofFit*>& roofs) {
     const double z = height(zone.ref);
-    fitBeams(zone, roofs);
+    // Lane nobori1: a 登り梁 zone has no 小屋梁 across it (only over a column that has nothing else on it).
+    const bool nobori = framingOf(zone.name) == "noboribari";
+    spareTies.clear();
+    fitBeams(zone, roofs, nobori);
     json list = json::array();
     std::string names;
     for (const auto* roof : roofs) {
-      const json counts = fitRoof(*roof, zone);
+      const json counts = nobori ? fitRoofNobori(*roof, zone) : fitRoof(*roof, zone);
       // The roof's underside in plan and along its slopes (overhangs included): what a load per roof surface is
       // multiplied by (told only; no load is worked out here).
       double plan = 0, slope = 0;
@@ -2446,7 +2456,7 @@ struct Plan {
                       {"plan_area_m2", std::round(plan / 1e4) / 100},
                       {"slope_area_m2", std::round(slope / 1e4) / 100}});
       names += (names.empty() ? "" : "・") + ("「" + roof->name + "」（" + roofKindName(roof->kind) + "）");
-      if (std::abs(roof->bearing - z) > 1)
+      if (!nobori && std::abs(roof->bearing - z) > 1)  // lane nobori1: a 登り梁 zone says its own (roof_adjust)
         warnings.push_back("屋根「" + roof->name + "」の載る高さ（" + mm(roof->bearing) + "）が、架構の" + zone.label + "の桁の天端（" +
                            mm(z) + "）より " + mm(std::abs(roof->bearing - z)) + (roof->bearing > z ? " 高い" : " 低い") +
                            "です。小屋束・母屋・垂木は屋根の面に合わせました。屋根の高さを桁の天端に合わせるか、"
@@ -2473,9 +2483,631 @@ struct Plan {
                          "）の上に屋根がありません。そこは桁と小屋梁までです。屋根を描いてから、架構を作り直してください。");
     roofFitNotes.push_back({{"zone", zone.name},
                             {"status", "fitted"},
+                            {"framing", nobori ? "noboribari" : "wagoya"},  // lane nobori1
                             {"roofs", list},
                             {"bays_without_roof", bare},
-                            {"text", zone.label + "の小屋組を、屋根" + names + "の形に合わせました。"}});
+                            {"text", zone.label + "の小屋組を、屋根" + names + "の形に合わせました" +
+                                         (nobori ? "（登り梁）。" : "。")}});
+  }
+
+  // ---- Lane nobori1 (docs/406 その 22, docs/lanes/nobori1.md): 登り梁 (sloped beams) ----
+  // inputs.roof_framing: wagoya (the default: 小屋梁・小屋束・母屋・垂木) | noboribari, for the whole frame or per roof
+  // zone ({"main": …, "lower": …}: main is the roof over the top storey (a one-storey house's roof), lower the 下屋).
+  // A noboribari zone follows its roofs (roof_fit, the roofs made by create_roof) as a 和小屋 zone does, but with no
+  // 小屋梁 across it and no 小屋束 on them: 登り梁 (role sloped_beam) at inputs.noboribari.spacing along each plane's fall,
+  // their tops on the roof's underside (野地の下), from the 桁 (水平切り over it, 鉛直切り at the end, out to the
+  // eave as far as eave_projection) to the 棟木 (on it or against it: ridge_joint); the 棟木 (and a 片流れ's top 母屋,
+  // and the 母屋 asked for by `purlins`) on 束 over the 桁 at the walls and on the columns under them (棟持ち柱, made
+  // to go up to them). The 仕口 are chosen by form only (eave_joint, ridge_joint); a product is a free text.
+  json noboriNotes = json::array();
+  std::vector<std::tuple<std::string, gp_Pnt, gp_Pnt, std::string>> spareTies;  // key, ends, level (a zone's 小屋梁)
+  std::string framingOf(const std::string& zone) const {
+    const json spec = inputs.value("roof_framing", json());
+    const auto known = [](const json& v) { return v.is_string() && (v == "wagoya" || v == "noboribari"); };
+    if (spec.is_null()) return "wagoya";
+    if (spec.is_string()) {
+      need(known(spec), "roof_framing must be wagoya (和小屋) or noboribari (登り梁), or per zone {\"main\": …, \"lower\": …}");
+      return spec.get<std::string>();
+    }
+    need(spec.is_object(), "roof_framing must be wagoya, noboribari or {\"main\": …, \"lower\": …}");
+    for (const auto& [key, value] : spec.items()) {
+      need(key == "main" || key == "lower",
+           "roof_framing: the zones are main (the roof over the top storey) and lower (下屋), not " + key);
+      need(value.is_null() || known(value), "roof_framing." + key + " must be wagoya or noboribari");
+    }
+    return spec.contains(zone) && spec.at(zone).is_string() ? spec.at(zone).get<std::string>() : "wagoya";
+  }
+  struct NoboriOptions {
+    double spacing = 910, seatDepth = 0;
+    std::optional<double> projection;  // from the 桁芯 (the roof's outline) outward; none: to the roof's eave edge
+    std::string eaveJoint = "nosekake", ridgeJoint = "on_ridge", eaveHardware, ridgeHardware;
+    std::string purlins = "none";
+    std::set<std::string> purlinLines;  // grid names, when purlins is a list
+  };
+  NoboriOptions noboriOptions() const {
+    NoboriOptions o;
+    o.spacing = module;
+    const json spec = inputs.value("noboribari", json::object());
+    need(spec.is_object(), "noboribari must be an object of the 登り梁's choices");
+    static const std::set<std::string> keys = {"spacing", "eave_joint", "seat_depth", "eave_projection", "ridge_joint",
+                                               "purlins", "eave_hardware", "ridge_hardware"};
+    for (const auto& [key, unused] : spec.items()) {
+      (void)unused;
+      need(keys.count(key) > 0, "noboribari." + key + " is not a choice (spacing, eave_joint, seat_depth, eave_projection, "
+                                "ridge_joint, purlins, eave_hardware, ridge_hardware)");
+    }
+    o.spacing = num(spec, "spacing", module);
+    need(o.spacing >= 300 && o.spacing <= 2000, "noboribari.spacing must be 300 to 2000 mm (the 登り梁's @)");
+    o.eaveJoint = spec.value("eave_joint", std::string("nosekake"));
+    need(o.eaveJoint == "nosekake" || o.eaveJoint == "watariago" || o.eaveJoint == "ookire",
+         "noboribari.eave_joint must be nosekake (乗せ掛け), watariago (渡り腮) or ookire (大入れ蟻掛け, 桁の内側に納める)");
+    o.seatDepth = num(spec, "seat_depth", o.eaveJoint == "watariago" ? 30.0 : 0.0);
+    need(o.seatDepth >= 0 && o.seatDepth <= 100, "noboribari.seat_depth must be 0 to 100 mm (渡り腮の欠きの深さ)");
+    if (o.eaveJoint != "watariago") o.seatDepth = 0;
+    if (spec.contains("eave_projection") && !spec.at("eave_projection").is_null()) {
+      o.projection = num(spec, "eave_projection", 0);
+      need(*o.projection >= 0 && *o.projection <= 2000,
+           "noboribari.eave_projection must be 0 to 2000 mm (from the 桁芯 outward), or null for the roof's eave");
+    }
+    o.ridgeJoint = spec.value("ridge_joint", std::string("on_ridge"));
+    need(o.ridgeJoint == "on_ridge" || o.ridgeJoint == "butt",
+         "noboribari.ridge_joint must be on_ridge (棟木に乗せる) or butt (棟木に突き付け)");
+    if (spec.contains("purlins") && spec.at("purlins").is_array()) {
+      o.purlins = "lines";
+      for (const auto& name : spec.at("purlins")) {
+        need(name.is_string(), "noboribari.purlins: grid line names such as \"X3\"");
+        o.purlinLines.insert(name.get<std::string>());
+      }
+    } else {
+      o.purlins = spec.value("purlins", std::string("none"));
+      need(o.purlins == "none" || o.purlins == "middle",
+           "noboribari.purlins must be none, middle or a list of grid line names (母屋 under the 登り梁)");
+    }
+    const auto text = [&](const char* key) {
+      if (!spec.contains(key) || spec.at(key).is_null()) return std::string();
+      need(spec.at(key).is_string(), std::string("noboribari.") + key + " must be text (the product's name)");
+      return spec.at(key).get<std::string>();
+    };
+    o.eaveHardware = text("eave_hardware");
+    o.ridgeHardware = text("ridge_hardware");
+    return o;
+  }
+  static const char* eaveJointName(const std::string& j) {
+    return j == "watariago" ? "渡り腮" : j == "ookire" ? "大入れ蟻掛け" : "乗せ掛け";
+  }
+  // A role's section in a 登り梁 zone: the one chosen in inputs.sections, else the 登り梁's (a 棟木・母屋・隅木・谷木
+  // carries 登り梁, it is not the 105 角 of a 和小屋).
+  geom::Section noboriSection(const std::string& role) const {
+    if (inputs.contains("sections") && inputs.at("sections").is_object() && inputs.at("sections").contains(role))
+      return section(role);
+    return section("sloped_beam");
+  }
+  void noboriWithoutRoof(const RoofZone& zone, bool off) {
+    warnings.push_back(zone.label + "は登り梁（roof_framing: noboribari）ですが、" +
+                       (off ? std::string("「屋根に合わせる」を切ってある（roof_fit: off）ので")
+                            : std::string("上に屋根の物がまだ無いので")) +
+                       "、和小屋で作りました。登り梁は屋根の面に合わせて架けます。屋根を描いて（create_roof）から作り直してください。");
+    noboriNotes.push_back({{"zone", zone.name}, {"status", off ? "roof_fit_off" : "no_roof"}, {"text", warnings.back()}});
+  }
+  // A sloped member along the plan line (ox, oy) + t (dx, dy) (unit, uphill), its top on z0 + s t, over [tStart, tEnd]:
+  // the ends cut plumb (鉛直切り) where asked, and a 水平切り over each flat beam already made that it passes over
+  // (桁・母屋・棟木・梁: the part of it below that beam's top, over its width). A seat it cannot be cut to (the beam's
+  // top at or over the member's top: the member would be cut through) is told in `conflicts` and not cut.
+  void sloped(const std::string& role, const std::string& key, double ox, double oy, double dx, double dy, double z0,
+              double s, double tStart, double tEnd, const geom::Section& given, bool plumbStart, bool plumbEnd,
+              const std::string& ref, json& seats, json& conflicts) {
+    const geom::Section sec = memberSection(role, key).value_or(given);  // lane frameinputs: its own section, by key
+    const double cosT = 1 / std::sqrt(1 + s * s), sinT = s * cosT, d = sec.depth, plumb = d / cosT;
+    const double tA = plumbStart ? tStart - d * sinT : tStart;
+    const auto zt = [&](double t) { return z0 + s * t; };
+    const std::size_t index = pieces.size();
+    member(role, key, gp_Pnt(ox + dx * tA, oy + dy * tA, zt(tA)), gp_Pnt(ox + dx * tEnd, oy + dy * tEnd, zt(tEnd)), ref,
+           ref, "小屋組", 1, sec);
+    // (along, up) in the member's frame: up from its axis line (the definition's), its top at +d/2.
+    const auto local = [&](double t, double z) -> std::array<double, 2> {
+      const double dt = t - tA, dz = z - zt(tA);
+      return {dt * cosT + dz * sinT, -dt * sinT + dz * cosT + d / 2};
+    };
+    const double big = 3 * plumb + 200;
+    const auto box = [&](double t0, double t1, double zlo, double zhi) {
+      return geom::MemberCut{local(t0, zlo), local(t1, zlo), local(t1, zhi), local(t0, zhi)};
+    };
+    std::vector<geom::MemberCut> cuts;
+    if (plumbStart) cuts.push_back(box(tA - big, tStart, zt(tStart) - big, zt(tStart) + big));
+    if (plumbEnd) cuts.push_back(box(tEnd, tEnd + big, zt(tEnd) - big, zt(tEnd) + big));
+    static const std::set<std::string> bearers = {"eave_beam", "roof_beam", "purlin", "ridge", "rim_beam", "floor_beam"};
+    for (std::size_t n = 0; n < index; ++n) {
+      const Piece& q = pieces[n];
+      if (!q.hardware.empty() || !bearers.count(q.role) || std::abs(q.from.Z() - q.to.Z()) > 1e-6) continue;
+      const double qx = q.to.X() - q.from.X(), qy = q.to.Y() - q.from.Y(), qlen = std::hypot(qx, qy);
+      if (qlen < 1) continue;
+      const double sinA = std::abs(cross2(dx, dy, qx / qlen, qy / qlen));
+      if (sinA < .05) {
+        // Along it, over it (a 登り梁 on a gable wall over its 桁): the part below its top over their common length.
+        const double off = std::abs(cross2(dx, dy, q.from.X() - ox, q.from.Y() - oy));
+        if (off > (q.section.width + sec.width) / 2 - .5) continue;
+        const double a0 = (q.from.X() - ox) * dx + (q.from.Y() - oy) * dy, a1 = (q.to.X() - ox) * dx + (q.to.Y() - oy) * dy;
+        const double p0 = std::max(std::min(a0, a1), tStart), p1 = std::min(std::max(a0, a1), tEnd);
+        if (p1 - p0 < .5) continue;
+        const double top = q.from.Z();
+        if (zt(p0) - plumb >= top - .5 || zt(p1) < top - q.section.depth) continue;  // over it / under it
+        // where its underside is below the beam's top: from p0 to where it rises over it
+        const double q1 = std::min(p1, (top + plumb - z0) / s);
+        if (q1 - p0 < .5) continue;
+        if (zt(p0) <= top + 1) {
+          conflicts.push_back({{"member", key}, {"support", q.key}, {"role", q.role}, {"depth", std::round(top - (zt(p0) - plumb))}});
+          continue;
+        }
+        cuts.push_back(box(p0, q1, top - big, top));
+        seats.push_back({{"member", key}, {"support", q.key}, {"role", q.role}, {"depth", std::round((top - (zt(p0) - plumb)) * 10) / 10}});
+        continue;
+      }
+      const double denom = cross2(dx, dy, qx, qy);
+      const double wx = q.from.X() - ox, wy = q.from.Y() - oy;
+      const double tc = cross2(wx, wy, qx, qy) / denom, v = cross2(wx, wy, dx, dy) / denom;
+      const double cosA = std::sqrt(std::max(0.0, 1 - sinA * sinA));
+      const double half = q.section.width / 2 / sinA + sec.width / 2 * cosA / sinA;
+      if (v * qlen < -half || v * qlen > qlen + half) continue;  // past its ends
+      const double p0 = std::max(tc - half, tStart), p1 = std::min(tc + half, tEnd);
+      if (p1 - p0 < .5) continue;
+      const double top = q.from.Z();
+      if (zt(p1) < top - q.section.depth) continue;          // passes under it
+      if (zt(p0) - plumb >= top - .5) continue;              // over it: no seat to cut
+      const double deepest = top - (zt(p0) - plumb);
+      if (zt(p0) <= top + 1) {  // its top under the beam's: it would be cut through
+        conflicts.push_back({{"member", key}, {"support", q.key}, {"role", q.role}, {"depth", std::round(deepest)}});
+        continue;
+      }
+      cuts.push_back(box(p0, p1, top - big, top));
+      seats.push_back({{"member", key}, {"support", q.key}, {"role", q.role}, {"depth", std::round(deepest * 10) / 10}});
+    }
+    pieces[index].cuts = std::move(cuts);
+    // What the read-back (sloped_beams, member_info) tells: the tops at its two cut ends (天端), its run and pitch.
+    pieces[index].marks["low_end_top"] = gp_Pnt(ox + dx * tStart, oy + dy * tStart, zt(tStart));
+    pieces[index].marks["high_end_top"] = gp_Pnt(ox + dx * tEnd, oy + dy * tEnd, zt(tEnd));
+    pieces[index].attributes["run_mm"] = keyNumber(std::round((tEnd - tStart) * 10) / 10);
+    pieces[index].attributes["pitch_sun"] = keyNumber(std::round(s * 1000) / 100);  // 寸 (rise per 10 of run)
+  }
+  // Where a member running along (dx, dy) ends against a member of width `width` along (lx, ly) that it meets at t:
+  // the nearer corner of its own width touches the other's face.
+  static double against(double t, double dx, double dy, double lx, double ly, double width, double own) {
+    const double l = std::hypot(lx, ly);
+    const double sinA = std::max(.05, std::abs(cross2(dx, dy, lx / l, ly / l)));
+    const double cosA = std::sqrt(std::max(0.0, 1 - sinA * sinA));
+    return t - width / 2 / sinA - own / 2 * cosA / sinA;
+  }
+  // The 小屋組 of one roof in a 登り梁 zone.
+  json fitRoofNobori(const construction::RoofFit& fit, const RoofZone& zone) {
+    const std::string stage = "小屋組", prefix = "roof/fit/" + fit.id, ref = zone.ref;
+    const NoboriOptions opt = noboriOptions();
+    const double zRing = height(ref), low = supportTop(ref) - 1;
+    const geom::Section beam = section("sloped_beam"), ridgeSec = noboriSection("ridge"),
+                        purlinSec = noboriSection("purlin");
+    const double ringWidth = section("eave_beam").width;
+    const std::size_t first = pieces.size();
+    json seats = json::array(), conflicts = json::array(), raised = json::array(), kept = json::array(),
+         unsupported = json::array(), shortEaves = json::array();
+    std::map<std::pair<long long, long long>, double> tops;  // crossings of 棟木・母屋 over grid lines: their underside
+    const auto carried = [&](const gp_Pnt& a, const gp_Pnt& b, double drop) {
+      const double dx = b.X() - a.X(), dy = b.Y() - a.Y();
+      const auto offer = [&](double t) {
+        if (t < -1e-9 || t > 1 + 1e-9) return;
+        const std::pair<long long, long long> k{std::llround((a.X() + t * dx) * 10), std::llround((a.Y() + t * dy) * 10)};
+        const double top = a.Z() + t * (b.Z() - a.Z()) - drop;
+        const auto it = tops.find(k);
+        if (it == tops.end()) tops[k] = top;
+        else it->second = std::min(it->second, top);
+      };
+      if (std::abs(dx) > 1e-6)
+        for (const auto& g : grid.x) offer((g.offset - a.X()) / dx);
+      if (std::abs(dy) > 1e-6)
+        for (const auto& g : grid.y) offer((g.offset - a.Y()) / dy);
+    };
+    const auto plumbOf = [&](int k) {
+      const double s = fit.planes[static_cast<std::size_t>(k)].slope();
+      return beam.depth * std::sqrt(1 + s * s);
+    };
+    // 棟木: on it, its top under the 登り梁's underside at the ridge line; against it, its top under the roof's
+    // underside at its sides (the 登り梁 end at its faces, their tops with its top).
+    struct LineMember { const construction::RoofFitLine* line; double width; };
+    std::vector<LineMember> lineMembers;
+    int ridges = 0, hips = 0, valleys = 0;
+    for (const auto& l : fit.lines) {
+      const double run = std::hypot(l.to.X() - l.from.X(), l.to.Y() - l.from.Y());
+      if (run < 100) continue;
+      if (l.kind != construction::RoofFitLine::Kind::Ridge) continue;
+      double drop = 0;
+      for (const int k : l.planes)
+        if (k >= 0 && k < static_cast<int>(fit.planes.size()))
+          drop = std::max(drop, opt.ridgeJoint == "on_ridge" ? plumbOf(k)
+                                                             : fit.planes[static_cast<std::size_t>(k)].slope() * ridgeSec.width / 2);
+      const gp_Pnt a = l.from.Translated(gp_Vec(0, 0, -drop)), b = l.to.Translated(gp_Vec(0, 0, -drop));
+      member("ridge", prefix + "/ridge/" + std::to_string(ridges++), a, b, ref, ref, stage, 1, ridgeSec);
+      if (!opt.ridgeHardware.empty()) pieces.back().attributes["joint_hardware"] = opt.ridgeHardware;
+      carried(a, b, pieces.back().section.depth);  // (its own section when member_sections chose one)
+      lineMembers.push_back({&l, ridgeSec.width});
+    }
+    // 隅木・谷木: their top on the roof's underside along the line (a 隅木's lowered by the planes' fall across half
+    // its width), cut plumb at both ends, seated on the 桁 they cross. The 登り梁 beside them end against them.
+    json hipSeats = json::array();
+    for (const auto& l : fit.lines) {
+      const double run = std::hypot(l.to.X() - l.from.X(), l.to.Y() - l.from.Y());
+      if (run < 100 || l.kind == construction::RoofFitLine::Kind::Ridge) continue;
+      const bool hip = l.kind == construction::RoofFitLine::Kind::Hip;
+      const geom::Section s = noboriSection(hip ? "hip_rafter" : "valley_rafter");
+      double fall = 0;
+      if (hip)
+        for (const int k : l.planes)
+          if (k >= 0 && k < static_cast<int>(fit.planes.size())) {
+            const auto& plane = fit.planes[static_cast<std::size_t>(k)];
+            fall = std::max(fall, std::abs(plane.a * -(l.to.Y() - l.from.Y()) + plane.b * (l.to.X() - l.from.X())) / run * s.width / 2);
+          }
+      const double dx = (l.to.X() - l.from.X()) / run, dy = (l.to.Y() - l.from.Y()) / run;
+      const double slope = (l.to.Z() - l.from.Z()) / run;
+      sloped(hip ? "hip_rafter" : "valley_rafter",
+             prefix + (hip ? "/hip/" + std::to_string(hips++) : "/valley/" + std::to_string(valleys++)), l.from.X(),
+             l.from.Y(), dx, dy, l.from.Z() - fall, slope, 0, run, s, true, true, ref, hipSeats, conflicts);
+      lineMembers.push_back({&l, s.width});
+    }
+    // (a 隅木・谷木 before the 棟木: at the 棟木's end, where the 隅木 meet, a 登り梁 ends against them)
+    std::stable_sort(lineMembers.begin(), lineMembers.end(), [](const LineMember& a, const LineMember& b) {
+      return (a.line->kind != construction::RoofFitLine::Kind::Ridge) > (b.line->kind != construction::RoofFitLine::Kind::Ridge);
+    });
+    const auto onLine = [&](double px, double py) -> const LineMember* {
+      for (const auto& m : lineMembers) {
+        const auto& l = *m.line;
+        const double lx = l.to.X() - l.from.X(), ly = l.to.Y() - l.from.Y(), l2 = lx * lx + ly * ly;
+        const double t = std::clamp(((px - l.from.X()) * lx + (py - l.from.Y()) * ly) / l2, 0.0, 1.0);
+        if (std::hypot(px - l.from.X() - t * lx, py - l.from.Y() - t * ly) < 1) return &m;
+      }
+      return nullptr;
+    };
+    const auto alongUpperWall = [&](const gp_Pnt& a, const gp_Pnt& b) {
+      if (!zone.lower) return false;
+      const double x0 = x(upper.x0), x1 = x(upper.x1), y0 = y(upper.y0), y1 = y(upper.y1);
+      for (const double wall : {x0, x1})
+        if (std::abs(a.X() - wall) < 1 && std::abs(b.X() - wall) < 1 && std::max(a.Y(), b.Y()) > y0 + 1 &&
+            std::min(a.Y(), b.Y()) < y1 - 1)
+          return true;
+      for (const double wall : {y0, y1})
+        if (std::abs(a.Y() - wall) < 1 && std::abs(b.Y() - wall) < 1 && std::max(a.X(), b.X()) > x0 + 1 &&
+            std::min(a.X(), b.X()) < x1 - 1)
+          return true;
+      return false;
+    };
+    // 母屋: on a grid line across a plane's fall that lies over a wall of the zone (a 片流れ's top, over the 桁) always;
+    // inside, as asked (purlins: none | middle | grid names). Their top under the 登り梁's underside.
+    const auto onOutline = [&](const gp_Pnt& a, const gp_Pnt& b) {
+      for (const auto& p : pieces)
+        if (p.hardware.empty() && p.role == "eave_beam" && std::abs(p.from.Z() - zRing) < 1e-6) {
+          const double px = p.to.X() - p.from.X(), py = p.to.Y() - p.from.Y(), len = std::hypot(px, py);
+          if (len < 1) continue;
+          const auto off = [&](const gp_Pnt& q) { return std::abs(cross2(px, py, q.X() - p.from.X(), q.Y() - p.from.Y())) / len; };
+          if (off(a) < 1 && off(b) < 1) return true;
+        }
+      return false;
+    };
+    int purlinCount = 0;
+    for (std::size_t k = 0; k < fit.planes.size(); ++k) {
+      const auto& plane = fit.planes[k];
+      const double s = plane.slope();
+      if (s < 1e-6) continue;
+      const double gx = plane.a / s, gy = plane.b / s;
+      double v1 = -1e300;
+      for (const auto& face : plane.faces)
+        for (const auto& loop : face)
+          for (const auto& q : loop) v1 = std::max(v1, gx * q.x + gy * q.y);
+      struct Line { double ox, oy; std::string name; };
+      std::vector<Line> origins;
+      if (std::abs(gy) < 1e-9)
+        for (const auto& g : grid.x) origins.push_back({g.offset, 0.0, g.name});
+      else if (std::abs(gx) < 1e-9)
+        for (const auto& g : grid.y) origins.push_back({0.0, g.offset, g.name});
+      else
+        for (double v = (fit.bearing - plane.c) / s + module; v < v1; v += module) origins.push_back({v * gx, v * gy, ""});
+      // middle: the line nearest the middle of the run from the 桁 to the top of the plane
+      std::optional<std::size_t> middle;
+      if (opt.purlins == "middle") {
+        const double vb = (fit.bearing - plane.c) / s, mid = (vb + v1) / 2;
+        double best = 1e300;
+        for (std::size_t n = 0; n < origins.size(); ++n) {
+          const double v = gx * origins[n].ox + gy * origins[n].oy;
+          if (plane.z(origins[n].ox, origins[n].oy) <= fit.bearing + 1 || v >= v1 - 1) continue;
+          if (std::abs(v - mid) < best) best = std::abs(v - mid), middle = n;
+        }
+      }
+      const double plumb = plumbOf(static_cast<int>(k));
+      for (std::size_t n = 0; n < origins.size(); ++n) {
+        const auto& [ox, oy, gridName] = origins[n];
+        const double zp = plane.z(ox, oy);
+        if (zp <= fit.bearing + 1) continue;  // the eave's line (the roof may stand over the 桁, raised for the 登り梁)
+        int part = 0;
+        for (const auto& [t0, t1] : plane.clip(ox, oy, -gy, gx)) {
+          if (t1 - t0 < 100) continue;
+          const gp_Pnt a(ox - gy * t0, oy + gx * t0, zp - plumb), b(ox - gy * t1, oy + gx * t1, zp - plumb);
+          if (onLine((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2) || alongUpperWall(a, b)) continue;
+          const bool wall = onOutline(a, b);
+          const bool asked = (opt.purlins == "middle" && middle && *middle == n) ||
+                             (opt.purlins == "lines" && opt.purlinLines.count(gridName));
+          if (!wall && !asked) continue;
+          member("purlin",
+                 prefix + "/purlin/" + std::to_string(k) + "/" + std::to_string(n) + (part ? "/" + std::to_string(part) : std::string()),
+                 a, b, ref, ref, stage, 1, purlinSec);
+          ++part;
+          ++purlinCount;
+          carried(a, b, pieces.back().section.depth);
+        }
+      }
+    }
+    // The supports of the 棟木・母屋 at the grid crossings: a column under it goes up to it (棟持ち柱); else a 束 on
+    // a beam (the 桁 at a wall, a 小屋梁 kept below); else the crossing is told (unsupported).
+    std::set<std::pair<long long, long long>> raisedAt;
+    const auto columnUnder = [&](double px, double py, double top) -> Piece* {
+      Piece* best = nullptr;
+      for (auto& c : pieces) {
+        if (!c.hardware.empty() || (c.role != "column" && c.role != "through_column")) continue;
+        if (std::hypot(c.from.X() - px, c.from.Y() - py) > 1 || std::hypot(c.to.X() - px, c.to.Y() - py) > 1) continue;
+        const double head = std::max(c.from.Z(), c.to.Z());
+        if (head > top - 1 || head < zRing - 1000) continue;
+        if (!best || head > std::max(best->from.Z(), best->to.Z())) best = &c;
+      }
+      return best;
+    };
+    for (const auto& [k, top] : tops) {
+      const double px = k.first / 10.0, py = k.second / 10.0;
+      if (bearerTop(px, py, low, top - 1)) continue;  // a 束 on the beam, below
+      Piece* c = columnUnder(px, py, top);
+      if (!c) continue;
+      gp_Pnt& head = c->to.Z() >= c->from.Z() ? c->to : c->from;
+      const double before = head.Z();
+      for (auto& h : pieces)
+        if (h.hardware == "column_connection" && std::hypot(h.from.X() - px, h.from.Y() - py) < 1 &&
+            std::abs(h.from.Z() - before) < 1)
+          h.from.SetZ(top), h.to.SetZ(top);
+      head.SetZ(top);
+      raisedAt.insert(k);
+      raised.push_back({{"column", c->key}, {"top_before", before}, {"top", top}});
+    }
+    // A column inside the zone with nothing on its head now (its 小屋梁 not made): the 小屋梁 over it is kept, cut at
+    // the columns raised through its line.
+    const auto interior = [&](double px, double py) {
+      for (int i = zone.area.x0; i <= zone.area.x1; ++i)
+        for (int j = zone.area.y0; j <= zone.area.y1; ++j)
+          if (std::abs(x(i) - px) < 1 && std::abs(y(j) - py) < 1)
+            return zone.area.around(i, j) == 4 && !(zone.lower && upper.x0 <= i && i <= upper.x1 && upper.y0 <= j && j <= upper.y1);
+      return false;
+    };
+    const auto capped = [&](double px, double py, double head) {
+      for (const auto& b : pieces) {
+        if (!b.hardware.empty() || std::abs(b.from.Z() - b.to.Z()) > 1e-6 || b.role == "sill" || b.role == "floor_sheathing")
+          continue;
+        const double bx = b.to.X() - b.from.X(), by = b.to.Y() - b.from.Y(), len = std::hypot(bx, by);
+        if (len < 1) continue;
+        const double t = ((px - b.from.X()) * bx + (py - b.from.Y()) * by) / len;
+        if (t < -1 || t > len + 1 || std::abs(cross2(bx, by, px - b.from.X(), py - b.from.Y())) / len > b.section.width / 2 + 1)
+          continue;
+        if (std::abs(b.from.Z() - b.section.depth - head) < 1.5) return true;
+      }
+      return false;
+    };
+    std::set<std::string> restored;
+    for (const auto& c : std::vector<Piece>(pieces)) {
+      if (!c.hardware.empty() || (c.role != "column" && c.role != "through_column")) continue;
+      if (std::hypot(c.from.X() - c.to.X(), c.from.Y() - c.to.Y()) > 1e-6) continue;
+      const double px = c.from.X(), py = c.from.Y(), head = std::max(c.from.Z(), c.to.Z());
+      if (head > zRing || head < zRing - 1000 || !interior(px, py) || capped(px, py, head)) continue;
+      bool done = false;
+      for (const auto& [key, a, b, level] : spareTies) {
+        const double bx = b.X() - a.X(), by = b.Y() - a.Y(), len = std::hypot(bx, by);
+        if (std::abs(cross2(bx, by, px - a.X(), py - a.Y())) / len > 1) continue;
+        const double t = ((px - a.X()) * bx + (py - a.Y()) * by) / len;
+        if (t < -1 || t > len + 1) continue;
+        done = true;
+        if (!restored.insert(key).second) break;
+        // cut at the columns raised through it
+        std::vector<double> cutsAt;
+        for (const auto& r : raisedAt) {
+          const double rx = r.first / 10.0, ry = r.second / 10.0;
+          const double u = ((rx - a.X()) * bx + (ry - a.Y()) * by) / len;
+          if (u > 1 && u < len - 1 && std::abs(cross2(bx, by, rx - a.X(), ry - a.Y())) / len < 1) cutsAt.push_back(u);
+        }
+        std::sort(cutsAt.begin(), cutsAt.end());
+        cutsAt.insert(cutsAt.begin(), 0.0);
+        cutsAt.push_back(len);
+        for (std::size_t m = 0; m + 1 < cutsAt.size(); ++m)
+          member("roof_beam", cutsAt.size() == 2 ? key : key + "/" + std::to_string(m),
+                 a.Translated(gp_Vec(bx, by, 0) * (cutsAt[m] / len)), a.Translated(gp_Vec(bx, by, 0) * (cutsAt[m + 1] / len)),
+                 level, level, stage);
+        kept.push_back({{"tie", key}, {"column", c.key}});
+        break;
+      }
+      if (!done) unsupported.push_back({{"column", c.key}, {"text", "上に横架材がありません"}});
+    }
+    // 束 on the beams under the other crossings.
+    for (const auto& [k, top] : tops) {
+      if (raisedAt.count(k)) continue;
+      const double px = k.first / 10.0, py = k.second / 10.0;
+      const auto base = bearerTop(px, py, low, top - 1);
+      if (!base) {
+        unsupported.push_back({{"at", {px, py}}, {"top", top}});
+        continue;
+      }
+      bool through = false;
+      for (const auto& s : pieces)
+        through |= s.hardware.empty() && (s.role == "column" || s.role == "through_column") &&
+                   std::hypot(s.from.X() - px, s.from.Y() - py) <= 1 && std::min(s.from.Z(), s.to.Z()) < top - 1 &&
+                   std::max(s.from.Z(), s.to.Z()) > *base + 1;
+      if (through) continue;
+      member("roof_post", prefix + "/post/" + keyNumber(px) + "," + keyNumber(py), gp_Pnt(px, py, *base),
+             gp_Pnt(px, py, top), ref, ref, stage, 0);
+    }
+    // 登り梁: along each plane's fall at the spacing (on the grid lines across it where they fall in, the bays between
+    // divided equally), over the walls' extent (the verges are carried by the 棟木・母屋 running out).
+    double outlineU0 = 0, outlineU1 = 0;
+    double needed = -1e300;
+    int count = 0, skippedOnWalls = 0;
+    for (std::size_t k = 0; k < fit.planes.size(); ++k) {
+      const auto& plane = fit.planes[k];
+      const double s = plane.slope();
+      if (s < 1e-6) continue;
+      const double gx = plane.a / s, gy = plane.b / s;
+      double u0 = 1e300, u1 = -1e300;
+      for (const auto& face : plane.faces)
+        for (const auto& loop : face)
+          for (const auto& q : loop) u0 = std::min(u0, -gy * q.x + gx * q.y), u1 = std::max(u1, -gy * q.x + gx * q.y);
+      outlineU0 = 1e300, outlineU1 = -1e300;
+      for (const auto& q : fit.outline)
+        outlineU0 = std::min(outlineU0, -gy * q.x + gx * q.y), outlineU1 = std::max(outlineU1, -gy * q.x + gx * q.y);
+      const double lo = std::max(u0, outlineU0), hi = std::min(u1, outlineU1);
+      if (hi - lo < 100) continue;
+      std::vector<double> stops{lo, hi};
+      if (std::abs(gx) < 1e-9)
+        for (const auto& g : grid.x) stops.push_back(-gy * g.offset);
+      else if (std::abs(gy) < 1e-9)
+        for (const auto& g : grid.y) stops.push_back(gx * g.offset);
+      std::sort(stops.begin(), stops.end());
+      std::vector<double> us;
+      for (std::size_t n = 0; n + 1 < stops.size(); ++n) {
+        const double a = std::max(lo, stops[n]), b = std::min(hi, stops[n + 1]);
+        if (b - a < 1) continue;
+        const int parts = std::max(1, static_cast<int>(std::ceil((b - a) / opt.spacing - 1e-6)));
+        for (int m = 0; m <= parts; ++m) us.push_back(a + (b - a) * m / parts);
+      }
+      std::sort(us.begin(), us.end());
+      us.erase(std::unique(us.begin(), us.end(), [](double p, double q) { return q - p < 1; }), us.end());
+      const double plumb = beam.depth * std::sqrt(1 + s * s);
+      // The roof's height (at its outline) for the 登り梁 to sit on the 桁: its underside at the 桁's inner face on the
+      // 桁's top (乗せ掛け), that less the notch (渡り腮), its top at the inner face with the 桁's (大入れ).
+      needed = std::max(needed, opt.eaveJoint == "ookire" ? zRing - s * ringWidth / 2
+                                                          : zRing + plumb - opt.seatDepth - s * ringWidth / 2);
+      int index = 0;
+      for (const double u : us) {
+        const int number = index++;
+        int part = 0;
+        const double ox = -gy * u, oy = gx * u, z0 = plane.z(ox, oy);
+        // 大入れ: its top is with the 桁's at the eave, so over a wall along the fall (a gable wall's 桁) it would lie
+        // in that 桁: none there (the wall carries the roof's edge).
+        if (opt.eaveJoint == "ookire" && (std::abs(u - outlineU0) < 1 || std::abs(u - outlineU1) < 1)) {
+          ++skippedOnWalls;
+          continue;
+        }
+        for (const auto& [t0, t1] : plane.clip(ox, oy, gx, gy)) {
+          if (t1 - t0 < 100) continue;
+          const double tb = (fit.bearing - z0) / s;  // over the 桁芯 (the roof's outline)
+          double ts = t0, te = t1;
+          // the lower end: at the eave (projection, or into the 桁), or against a 谷木
+          if (z0 + s * t0 <= fit.bearing + 1) {
+            if (opt.eaveJoint == "ookire") ts = tb + ringWidth / 2;
+            else if (opt.projection) ts = std::max(t0, tb - *opt.projection);
+            if (ts > t0 + 1) shortEaves.push_back(std::round(ts - t0));
+          } else if (const auto* m = onLine(ox + gx * t0, oy + gy * t0)) {
+            const auto& l = *m->line;
+            ts = -against(-t0, -gx, -gy, l.to.X() - l.from.X(), l.to.Y() - l.from.Y(), m->width, beam.width);
+          }
+          // the upper end: on or against the 棟木, against a 隅木・谷木, against the upper storey's wall, or the edge
+          const gp_Pnt top(ox + gx * t1, oy + gy * t1, 0);
+          if (const auto* m = onLine(top.X(), top.Y())) {
+            const auto& l = *m->line;
+            const bool ridge = l.kind == construction::RoofFitLine::Kind::Ridge;
+            if (!(ridge && opt.ridgeJoint == "on_ridge"))
+              te = against(t1, gx, gy, l.to.X() - l.from.X(), l.to.Y() - l.from.Y(), m->width, beam.width);
+          } else if (zone.lower && alongUpperWall(gp_Pnt(top.X() - gy * 10, top.Y() + gx * 10, 0),
+                                                  gp_Pnt(top.X() + gy * 10, top.Y() - gx * 10, 0))) {
+            te = t1 - section("column").width / 2;
+          }
+          if (te - ts < 100) continue;
+          const std::string key = prefix + "/sloped/" + std::to_string(k) + "/" + std::to_string(number) +
+                                  (part ? "/" + std::to_string(part) : std::string());
+          sloped("sloped_beam", key, ox, oy, gx, gy, z0, s, ts, te, beam, true, true, ref, seats, conflicts);
+          auto& placed = pieces.back().key == key ? pieces.back() : *std::find_if(pieces.begin(), pieces.end(), [&](const Piece& p) { return p.key == key; });
+          placed.attributes["eave_joint"] = opt.eaveJoint;
+          placed.attributes["ridge_joint"] = opt.ridgeJoint;
+          if (!opt.eaveHardware.empty()) placed.attributes["eave_hardware"] = opt.eaveHardware;
+          if (!opt.ridgeHardware.empty()) placed.attributes["ridge_hardware"] = opt.ridgeHardware;
+          placed.attributes["low_end"] = z0 + s * t0 <= fit.bearing + 1 ? "eave" : onLine(ox + gx * t0, oy + gy * t0) ? "valley" : "edge";
+          {
+            const auto* m = onLine(top.X(), top.Y());
+            placed.attributes["high_end"] =
+                m ? (m->line->kind == construction::RoofFitLine::Kind::Ridge ? "ridge"
+                     : m->line->kind == construction::RoofFitLine::Kind::Hip ? "hip" : "valley")
+                  : te < t1 - 1 ? "wall" : "edge";
+          }
+          ++part;
+          ++count;
+        }
+      }
+    }
+    // What a person needs to do or know.
+    json adjust = nullptr;
+    const double height = std::ceil(needed - 1e-6);  // whole mm, up: never short of the seat
+    if (needed > -1e299 && std::abs(height - fit.bearing) > .5) {
+      adjust = {{"roof", fit.id},
+                {"name", fit.name},
+                {"height", std::round(fit.bearing * 10) / 10},
+                {"height_needed", height},
+                {"raise_mm", std::round((height - fit.bearing) * 10) / 10},
+                {"change_roof", {{"id", fit.id}, {"height", height}}}};
+      warnings.push_back("登り梁が桁に" + std::string(eaveJointName(opt.eaveJoint)) + "で載るには、屋根「" + fit.name +
+                         "」の高さ（外周での屋根の下面）を " + mm(height) + " にしてください（今 " + mm(fit.bearing) + "、" +
+                         (height > fit.bearing ? "+" : "") + mm(height - fit.bearing) +
+                         " mm）。屋根の編集（change_roof）で高さを直してから、架構を作り直してください。" +
+                         (conflicts.empty() ? std::string() : "今は登り梁が桁などに食い込む所（" + std::to_string(conflicts.size()) +
+                                                                   " か所）の欠きを作っていません。"));
+    }
+    if (!unsupported.empty()) {
+      std::string list;
+      int n = 0;
+      for (const auto& u : unsupported)
+        if (u.contains("at") && n++ < 4)
+          list += (list.empty() ? "" : "、") + std::string("(") + mm(u.at("at")[0].get<double>()) + ", " + mm(u.at("at")[1].get<double>()) + ")";
+        else if (u.contains("column") && n++ < 4)
+          list += (list.empty() ? "" : "、") + u.at("column").get<std::string>();
+      warnings.push_back("登り梁の区域で、棟木・母屋の下に柱も束も無い通りの交点、上に横架材の無い柱が " +
+                         std::to_string(unsupported.size()) + " か所あります（" + list + (n > 4 ? " ほか" : "") +
+                         "）。棟木を受ける柱（columns）を足すか、受け方を確かめてください（支えの照合は未評価）。");
+    }
+    if (!kept.empty())
+      warnings.push_back("登り梁の区域の中の柱 " + std::to_string(kept.size()) +
+                         " 本の上に横架材が無いので、その通りの小屋梁を残しました。勾配天井で梁を見せたくない時は、柱を棟木・母屋の下へ動かすか、"
+                         "柱の位置を見直してください。");
+    if (!shortEaves.empty())
+      warnings.push_back("登り梁の軒の持ち出しが屋根の軒先より短い所があります（最大 " +
+                         mm(*std::max_element(shortEaves.begin(), shortEaves.end(), [](const json& a, const json& b) {
+                           return a.get<double>() < b.get<double>();
+                         })) +
+                         " mm 手前）。残りの軒を受ける垂木・鼻隠しは作っていません。");
+    json counts = json::object();
+    for (std::size_t n = first; n < pieces.size(); ++n)
+      if (pieces[n].hardware.empty()) counts[pieces[n].role] = counts.value(pieces[n].role, 0) + 1;
+    noboriNotes.push_back({{"zone", zone.name},
+                           {"status", "made"},
+                           {"roof", fit.id},
+                           {"roof_name", fit.name},
+                           {"sloped_beams", count},
+                           {"section", beam.catalog},
+                           {"spacing", opt.spacing},
+                           {"eave_joint", opt.eaveJoint},
+                           {"eave_joint_name", eaveJointName(opt.eaveJoint)},
+                           {"seat_depth", opt.seatDepth},
+                           {"eave_projection", opt.projection ? json(*opt.projection) : json(nullptr)},
+                           {"ridge_joint", opt.ridgeJoint},
+                           {"ridge_joint_name", opt.ridgeJoint == "butt" ? "棟木に突き付け" : "棟木に乗せる"},
+                           {"purlins", opt.purlins == "lines" ? json(opt.purlinLines) : json(opt.purlins)},
+                           {"purlin_count", purlinCount},
+                           {"eave_hardware", opt.eaveHardware},
+                           {"ridge_hardware", opt.ridgeHardware},
+                           {"seats", seats.size()},
+                           {"left_on_walls", skippedOnWalls},
+                           {"seat_conflicts", conflicts},
+                           {"roof_adjust", adjust},
+                           {"raised_columns", raised},
+                           {"kept_ties", kept},
+                           {"unsupported", unsupported},
+                           {"counts", counts},
+                           {"text", zone.label + "は登り梁（" + beam.catalog + " @" + mm(opt.spacing) + "、桁へ" +
+                                        eaveJointName(opt.eaveJoint) + "、" +
+                                        (opt.ridgeJoint == "butt" ? "棟木に突き付け" : "棟木に乗せる") + "）。垂木・小屋束は作っていません。"}});
+    return counts;
   }
   void roofParts() {
     const std::string mode = inputs.value("roof_fit", std::string("auto"));
@@ -2526,7 +3158,13 @@ struct Plan {
       roofFitNotes.push_back({{"zone", zone.name}, {"status", status}, {"roofs", json::array()}, {"text", text}});
     };
     const std::string off = "「屋根に合わせる」を切ってあります（roof_fit: off）。";
-    const bool own = !mainRoofs.empty() && top.area.rect && sameAsBuiltIn(top.area.box(), top.ref, mainRoofs);
+    framingOf("main");  // lane nobori1: the input is checked even with no roof
+    const bool noboriMain = framingOf(top.name) == "noboribari", noboriLower = framingOf(low.name) == "noboribari";
+    const bool own = !mainRoofs.empty() && top.area.rect && !noboriMain && sameAsBuiltIn(top.area.box(), top.ref, mainRoofs);
+    if (noboriMain && mainRoofs.empty())
+      noboriWithoutRoof(top, mode == "off");
+    if (noboriLower && lower && lowerRoofs.empty())
+      noboriWithoutRoof(low, mode == "off");
     if (mainRoofs.empty() || own) {
       if (storeys == 1 && !full.rect)
         roofOutline(full, "eave_top", "roof/main");
@@ -3685,6 +4323,16 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
                     {"length", keyNumber(p.from.Distance(p.to))}};
       else
         identity = plan.data.at("hardware").at("entries").at(p.hardware);
+      // Lane nobori1: a cut member is its own shape (to 0.01 mm), not the plain one of its length.
+      if (p.hardware.empty() && !p.cuts.empty()) {
+        json cuts = json::array();
+        for (const auto& cut : p.cuts) {
+          json c = json::array();
+          for (const auto& [a, u] : cut) c.push_back({std::llround(a * 100), std::llround(u * 100)});
+          cuts.push_back(c);
+        }
+        identity["cuts"] = cuts;
+      }
       const std::string digest = codec::sha256Hex(identity.dump());
       const auto known = definitions.find(digest);
       if (known != definitions.end()) return known->second;
@@ -3707,8 +4355,9 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       if (p.hardware.empty()) {
         geom::Section s = p.section;
         s.label.clear();
-        addPart(
-            LinearMember{gp::Origin(), gp_Pnt(0, 0, p.from.Distance(p.to)), gp::DY(), 0, s, {}, s.catalog});
+        LinearMember m{gp::Origin(), gp_Pnt(0, 0, p.from.Distance(p.to)), gp::DY(), 0, s, {}, s.catalog};
+        m.cuts = p.cuts;  // lane nobori1
+        addPart(std::move(m));
       } else {
         const std::string shape = identity.at("shape");
         if (shape == "marker") {
@@ -3770,6 +4419,14 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
                                                                : "steel";
       o.attributes["frame_key"] = p.key;
       if (p.hardware.empty()) o.attributes["member_anchor_up"] = std::to_string(p.anchorUp);
+      // Lane nobori1: a 登り梁 is seen as one in 3D (a warm colour; the other frame parts keep the plain one).
+      if (p.role == "sloped_beam") o.color = Color{0.86, 0.52, 0.22};
+      for (const auto& [mark, point] : p.marks) {
+        const gp_Pnt w = plan.world(point);
+        std::ostringstream text;
+        text << std::round(w.X() * 10) / 10 << "," << std::round(w.Y() * 10) / 10 << "," << std::round(w.Z() * 10) / 10;
+        o.attributes[mark] = text.str();
+      }
       o.recipe.base = ComponentInstance{def.id, {}, false};
       o.shape = def.shape;
       const gp_Pnt start = plan.world(p.from), end = plan.world(p.to);
@@ -3908,6 +4565,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"spacing", plan.spacing},
              {"sill_packing", plan.packing},                     // lane frameinputs (抜-1)
              {"member_sections", plan.memberSectionNotes},       // lane frameinputs (抜-2): the posts that followed
+             {"noboribari", plan.noboriNotes},                   // lane nobori1: the 登り梁 zones
              {"generation_ms",
               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()}};
     if (const json note = plan.planNote(); !note.is_null()) resultJson["first_floor"] = note;  // lane lshape

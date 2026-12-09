@@ -252,9 +252,15 @@
         "TIMBER-105x105",
         "TIMBER-105x135",
         "TIMBER-105x150",
-        "TIMBER-120x120"
+        "TIMBER-120x120",
+        "TIMBER-105x180",
+        "TIMBER-105x210",
+        "TIMBER-105x240",
+        "TIMBER-105x270",
+        "TIMBER-105x300",
+        "TIMBER-120x240"
       ],
-      "note": "",
+      "note": "登り梁の区域（generate_frame の roof_framing: noboribari）では、選ばない時は登り梁と同じ断面で作ります。",
       "joint_at": "past_support"
     },
     "ridge": {
@@ -264,9 +270,16 @@
         "TIMBER-90x90",
         "TIMBER-105x105",
         "TIMBER-105x135",
-        "TIMBER-120x120"
+        "TIMBER-120x120",
+        "TIMBER-105x150",
+        "TIMBER-105x180",
+        "TIMBER-105x210",
+        "TIMBER-105x240",
+        "TIMBER-105x270",
+        "TIMBER-105x300",
+        "TIMBER-120x240"
       ],
-      "note": "",
+      "note": "登り梁の区域（generate_frame の roof_framing: noboribari）では、選ばない時は登り梁と同じ断面で作ります。",
       "joint_at": "past_support"
     },
     "rafter": {
@@ -288,7 +301,14 @@
       "sections": [
         "TIMBER-90x90",
         "TIMBER-105x105",
-        "TIMBER-120x120"
+        "TIMBER-120x120",
+        "TIMBER-105x150",
+        "TIMBER-105x180",
+        "TIMBER-105x210",
+        "TIMBER-105x240",
+        "TIMBER-105x270",
+        "TIMBER-105x300",
+        "TIMBER-120x240"
       ],
       "note": "形を作るための仮の断面（母屋と同じ）。屋根の物（寄棟の隅棟）に合わせて作る時だけ出ます。断面照査は未実施。",
       "joint_at": "past_support"
@@ -299,10 +319,37 @@
       "sections": [
         "TIMBER-90x90",
         "TIMBER-105x105",
-        "TIMBER-120x120"
+        "TIMBER-120x120",
+        "TIMBER-105x150",
+        "TIMBER-105x180",
+        "TIMBER-105x210",
+        "TIMBER-105x240",
+        "TIMBER-105x270",
+        "TIMBER-105x300",
+        "TIMBER-120x240"
       ],
       "note": "形を作るための仮の断面（母屋と同じ）。屋根の物（谷）に合わせて作る時だけ出ます。断面照査は未実施。",
       "joint_at": "past_support"
+    },
+    "sloped_beam": {
+      "name": "登り梁",
+      "default_section": "TIMBER-105x240",
+      "sections": [
+        "TIMBER-105x150",
+        "TIMBER-105x180",
+        "TIMBER-105x210",
+        "TIMBER-105x240",
+        "TIMBER-105x270",
+        "TIMBER-105x300",
+        "TIMBER-120x180",
+        "TIMBER-120x210",
+        "TIMBER-120x240",
+        "TIMBER-120x270",
+        "TIMBER-120x300"
+      ],
+      "note": "桁から棟木（柱・束で受ける）へ屋根の勾配なりに架ける梁（docs/406 その 22）。せい240は形を作る仮の値。スパンから自動決定しない。断面照査は未実施。",
+      "joint_at": "past_support",
+      "mark_prefix": "G"
     },
     "lintel": {
       "name": "まぐさ",

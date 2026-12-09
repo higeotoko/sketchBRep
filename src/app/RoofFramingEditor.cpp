@@ -1,0 +1,311 @@
+// Lane nobori1 (docs/406 その 22, docs/lanes/nobori1.md): the 小屋組 choice of the timber frame dialog.
+#include "RoofFramingEditor.h"
+
+#include <QButtonGroup>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QCoreApplication>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPixmap>
+#include <QSpinBox>
+#include <QToolButton>
+#include <QVBoxLayout>
+#include <cmath>
+
+namespace sbr::app {
+using nlohmann::json;
+namespace {
+QString tr(const char* text) { return QCoreApplication::translate("RoofFramingEditor", text); }
+
+// The two pictures: a 和小屋 (a 小屋梁 across, 束 standing on it up to the roof) and a 登り梁 (thick beams along the
+// roof from the walls to the ridge, a post under the ridge only).
+QPixmap framingPicture(bool nobori) {
+  QPixmap pixmap(72, 48);
+  pixmap.fill(Qt::transparent);
+  QPainter p(&pixmap);
+  p.setRenderHint(QPainter::Antialiasing);
+  const QPointF left(6, 40), right(66, 40), ridge(36, 10);
+  p.setPen(QPen(QColor(110, 110, 110), 1.5));
+  p.drawLine(QPointF(4, 42), QPointF(68, 42));  // the walls' top (桁)
+  if (nobori) {
+    p.setPen(QPen(QColor(220, 132, 56), 6, Qt::SolidLine, Qt::FlatCap));
+    p.drawLine(left, ridge);
+    p.drawLine(right, ridge);
+    p.setPen(QPen(QColor(110, 110, 110), 3));
+    p.drawLine(QPointF(36, 42), QPointF(36, 17));  // the post under the 棟木
+  } else {
+    p.setPen(QPen(QColor(150, 150, 150), 1.5));
+    p.drawLine(left, ridge);
+    p.drawLine(right, ridge);
+    p.setPen(QPen(QColor(110, 110, 110), 4, Qt::SolidLine, Qt::FlatCap));
+    p.drawLine(QPointF(8, 37), QPointF(64, 37));  // 小屋梁
+    p.setPen(QPen(QColor(110, 110, 110), 2.5));
+    for (const double x : {21.0, 36.0, 51.0}) {
+      const double top = 40 - (30 - std::abs(x - 36)) * 1.0;  // under the roof line
+      p.drawLine(QPointF(x, 35), QPointF(x, top + 3));
+    }
+  }
+  return pixmap;
+}
+
+// The side view of one 登り梁 as chosen: the 桁 (a square), the 登り梁 seated over it (乗せ掛け・渡り腮) or framed into
+// its side (大入れ), out to the eave or not, and at the top on the 棟木 or against it.
+QPixmap seatPicture(const QString& eave, bool toRoofEdge, int projection, const QString& ridge) {
+  QPixmap pixmap(300, 120);
+  pixmap.fill(Qt::white);
+  QPainter p(&pixmap);
+  p.setRenderHint(QPainter::Antialiasing);
+  const double slope = .25, depth = 18, wallX = 60, plate = 20;  // drawing units (the slope flattened to fit)
+  const double plateTop = 96;
+  const double seat = eave == QStringLiteral("watariago") ? 5 : 0;
+  // The 登り梁's top line: z(x) = top0 - slope (x - wallX); its underside at the plate's inner face on the plate's top.
+  const double inner = wallX + plate / 2;
+  const double plumb = depth * std::sqrt(1 + slope * slope);
+  double top0;  // top at the wall line
+  if (eave == QStringLiteral("ookire"))
+    top0 = plateTop + slope * plate / 2;  // its top at the inner face with the plate's
+  else
+    top0 = plateTop - plumb + seat + slope * plate / 2;
+  const auto topAt = [&](double x) { return top0 - slope * (x - wallX); };
+  const double ridgeX = 262, ridgeW = 18;
+  double start = eave == QStringLiteral("ookire") ? inner : toRoofEdge ? 14 : std::max(14.0, wallX - projection / 20.0);
+  double end = ridge == QStringLiteral("butt") ? ridgeX - ridgeW / 2 : ridgeX;
+  // the roof
+  p.setPen(QPen(QColor(170, 170, 170), 1, Qt::DashLine));
+  p.drawLine(QPointF(8, topAt(8) - 1), QPointF(ridgeX, topAt(ridgeX) - 1));
+  // the plate (桁) and the wall under it
+  p.setPen(QPen(QColor(90, 90, 90), 1.2));
+  p.setBrush(QColor(225, 225, 225));
+  p.drawRect(QRectF(wallX - plate / 2, plateTop, plate, plate));
+  p.drawLine(QPointF(wallX, plateTop + plate), QPointF(wallX, 118));
+  // the 棟木
+  const double ridgeTop = ridge == QStringLiteral("butt") ? topAt(ridgeX - ridgeW / 2) : topAt(ridgeX) + plumb;
+  p.drawRect(QRectF(ridgeX - ridgeW / 2, ridgeTop, ridgeW, 26));
+  p.drawLine(QPointF(ridgeX, ridgeTop + 26), QPointF(ridgeX, 118));
+  // the 登り梁: plumb ends, cut level where it sits on the plate / the 棟木
+  QPainterPath beam;
+  const auto under = [&](double x) { return topAt(x) + plumb; };
+  beam.moveTo(start, topAt(start));
+  beam.lineTo(end, topAt(end));
+  beam.lineTo(end, under(end));
+  if (ridge != QStringLiteral("butt")) {  // the seat on the 棟木
+    beam.lineTo(std::max(start, ridgeX - ridgeW / 2), std::min(under(ridgeX - ridgeW / 2), ridgeTop));
+  }
+  if (eave != QStringLiteral("ookire") && start < wallX + plate / 2) {  // the seat on the plate
+    beam.lineTo(inner, std::min(under(inner), plateTop));
+    beam.lineTo(std::max(start, wallX - plate / 2), plateTop);
+    if (start < wallX - plate / 2) beam.lineTo(wallX - plate / 2, under(wallX - plate / 2));
+  }
+  beam.lineTo(start, under(start));
+  beam.closeSubpath();
+  p.setPen(QPen(QColor(150, 80, 20), 1.2));
+  p.setBrush(QColor(236, 160, 90));
+  p.drawPath(beam);
+  p.setPen(QColor(60, 60, 60));
+  p.setFont(QFont(p.font().family(), 8));
+  p.drawText(QPointF(wallX + plate / 2 + 3, 116), tr("桁"));
+  p.drawText(QPointF(ridgeX - ridgeW / 2 - 26, 116), tr("棟木"));
+  p.drawText(QPointF(130, topAt(130) - 6), tr("登り梁"));
+  return pixmap;
+}
+}  // namespace
+
+RoofFramingEditor makeRoofFramingEditor(QWidget* parent, const json& initial, const json& guide) {
+  auto* box = new QGroupBox(tr("小屋組の形（屋根の区域ごと）"), parent);
+  box->setObjectName(QStringLiteral("timberRoofFraming"));
+  auto* layout = new QVBoxLayout(box);
+  const json framing = initial.value("roof_framing", json());
+  const auto initialOf = [&](const char* zone) {
+    if (framing.is_string()) return QString::fromStdString(framing.get<std::string>());
+    if (framing.is_object() && framing.contains(zone) && framing.at(zone).is_string())
+      return QString::fromStdString(framing.at(zone).get<std::string>());
+    return QStringLiteral("wagoya");
+  };
+  struct Zone { const char* key; QButtonGroup* group; };
+  std::vector<Zone> zones;
+  for (const auto& [key, label] : {std::pair{"main", tr("2 階・平屋の屋根")}, std::pair{"lower", tr("下屋")}}) {
+    auto* row = new QHBoxLayout;
+    auto* name = new QLabel(label, box);
+    name->setMinimumWidth(110);
+    row->addWidget(name);
+    auto* group = new QButtonGroup(box);
+    group->setExclusive(true);
+    for (const bool nobori : {false, true}) {
+      auto* button = new QToolButton(box);
+      button->setObjectName(QStringLiteral("timberFraming_%1_%2").arg(QString::fromLatin1(key), nobori ? QStringLiteral("noboribari") : QStringLiteral("wagoya")));
+      button->setCheckable(true);
+      button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+      button->setIcon(QIcon(framingPicture(nobori)));
+      button->setIconSize(QSize(72, 48));
+      button->setText(nobori ? tr("登り梁") : tr("和小屋"));
+      button->setToolTip(nobori ? tr("登り梁：桁から棟木へ、屋根の勾配なりに梁を架けます。小屋梁・小屋束は作りません（勾配天井・現しの屋根）。\n"
+                                     "屋根ツールで描いた屋根に合わせて架けます（屋根が無い時は和小屋で作ります）。")
+                                : tr("和小屋：小屋梁の上に小屋束を立て、母屋・棟木・垂木を載せます（今までの形）。"));
+      button->setChecked(nobori == (initialOf(key) == QStringLiteral("noboribari")));
+      group->addButton(button, nobori ? 1 : 0);
+      row->addWidget(button);
+    }
+    row->addStretch(1);
+    layout->addLayout(row);
+    zones.push_back({key, group});
+  }
+  // The 登り梁's choices.
+  auto* options = new QWidget(box);
+  auto* form = new QFormLayout(options);
+  form->setContentsMargins(0, 0, 0, 0);
+  const json spec = initial.value("noboribari", json::object());
+  const auto& role = guide.at("roles").at("entries").at("sloped_beam");
+  auto* section = new QComboBox(options);
+  section->setObjectName(QStringLiteral("timberSlopedBeamSection"));
+  const std::string initialSection =
+      initial.value("sections", json::object()).value("sloped_beam", role.at("default_section").get<std::string>());
+  for (const auto& id : role.at("sections")) {
+    const std::string s = id.get<std::string>();
+    const auto& sections = guide.at("sections").at("entries");
+    section->addItem(QString::fromStdString(sections.contains(s) ? sections.at(s).value("name", s) : s), QString::fromStdString(s));
+  }
+  if (section->findData(QString::fromStdString(initialSection)) < 0)
+    section->addItem(QString::fromStdString(initialSection), QString::fromStdString(initialSection));
+  section->setCurrentIndex(section->findData(QString::fromStdString(initialSection)));
+  section->setToolTip(tr("登り梁の断面（せいは形を作る仮の値。スパンからは決めません）。棟木・母屋・隅木・谷木も、選ばない時はこの断面です。"));
+  form->addRow(tr("登り梁の断面"), section);
+  auto* spacing = new QSpinBox(options);
+  spacing->setObjectName(QStringLiteral("timberNoboriSpacing"));
+  spacing->setRange(300, 2000);
+  spacing->setSuffix(tr(" mm"));
+  spacing->setValue(static_cast<int>(spec.value("spacing", initial.value("module", 910.0))));
+  spacing->setToolTip(tr("登り梁の間隔（@）。通り芯の上に架け、その間を等分します。"));
+  form->addRow(tr("間隔（@）"), spacing);
+  auto* eave = new QComboBox(options);
+  eave->setObjectName(QStringLiteral("timberNoboriEaveJoint"));
+  eave->addItem(tr("乗せ掛け（桁に載せる）"), QStringLiteral("nosekake"));
+  eave->addItem(tr("渡り腮（欠いて桁に載せる）"), QStringLiteral("watariago"));
+  eave->addItem(tr("大入れ蟻掛け（桁の内側に納める・持ち出さない）"), QStringLiteral("ookire"));
+  eave->setCurrentIndex(std::max(0, eave->findData(QString::fromStdString(spec.value("eave_joint", std::string("nosekake"))))));
+  form->addRow(tr("桁との仕口"), eave);
+  auto* seat = new QSpinBox(options);
+  seat->setObjectName(QStringLiteral("timberNoboriSeatDepth"));
+  seat->setRange(0, 100);
+  seat->setSuffix(tr(" mm"));
+  seat->setValue(static_cast<int>(spec.value("seat_depth", 30.0)));
+  form->addRow(tr("渡り腮の欠きの深さ"), seat);
+  auto* projectionRow = new QWidget(options);
+  auto* projectionLayout = new QHBoxLayout(projectionRow);
+  projectionLayout->setContentsMargins(0, 0, 0, 0);
+  auto* toEdge = new QCheckBox(tr("屋根の軒先まで"), projectionRow);
+  toEdge->setObjectName(QStringLiteral("timberNoboriEaveToRoof"));
+  auto* projection = new QSpinBox(projectionRow);
+  projection->setObjectName(QStringLiteral("timberNoboriEaveProjection"));
+  projection->setRange(0, 2000);
+  projection->setSuffix(tr(" mm（桁芯から）"));
+  const bool hasProjection = spec.contains("eave_projection") && spec.at("eave_projection").is_number();
+  toEdge->setChecked(!hasProjection);
+  projection->setValue(hasProjection ? static_cast<int>(spec.at("eave_projection").get<double>()) : 600);
+  projectionLayout->addWidget(toEdge);
+  projectionLayout->addWidget(projection, 1);
+  form->addRow(tr("軒への持ち出し"), projectionRow);
+  auto* ridge = new QComboBox(options);
+  ridge->setObjectName(QStringLiteral("timberNoboriRidgeJoint"));
+  ridge->addItem(tr("棟木に乗せる"), QStringLiteral("on_ridge"));
+  ridge->addItem(tr("棟木に突き付け（金物で留める）"), QStringLiteral("butt"));
+  ridge->setCurrentIndex(std::max(0, ridge->findData(QString::fromStdString(spec.value("ridge_joint", std::string("on_ridge"))))));
+  form->addRow(tr("棟木との仕口"), ridge);
+  auto* purlins = new QComboBox(options);
+  purlins->setObjectName(QStringLiteral("timberNoboriPurlins"));
+  purlins->addItem(tr("なし（桁から棟木へ 1 本で架ける）"), QStringLiteral("none"));
+  purlins->addItem(tr("中ほどに 1 本（柱・束で受ける）"), QStringLiteral("middle"));
+  if (spec.contains("purlins") && spec.at("purlins").is_array()) {
+    QStringList names;
+    for (const auto& n : spec.at("purlins")) names << QString::fromStdString(n.get<std::string>());
+    purlins->addItem(tr("通り芯で指定（%1）").arg(names.join(QStringLiteral("・"))), QStringLiteral("lines"));
+    purlins->setCurrentIndex(2);
+  } else {
+    purlins->setCurrentIndex(std::max(0, purlins->findData(QString::fromStdString(spec.value("purlins", std::string("none"))))));
+  }
+  purlins->setToolTip(tr("登り梁の下の母屋。片流れの水上の壁の上の母屋は、いつも作ります。"));
+  form->addRow(tr("中間の母屋"), purlins);
+  auto* eaveHardware = new QLineEdit(QString::fromStdString(spec.value("eave_hardware", std::string())), options);
+  eaveHardware->setObjectName(QStringLiteral("timberNoboriEaveHardware"));
+  eaveHardware->setPlaceholderText(tr("任意（金物の製品名）"));
+  form->addRow(tr("桁側の金物"), eaveHardware);
+  auto* ridgeHardware = new QLineEdit(QString::fromStdString(spec.value("ridge_hardware", std::string())), options);
+  ridgeHardware->setObjectName(QStringLiteral("timberNoboriRidgeHardware"));
+  ridgeHardware->setPlaceholderText(tr("任意（金物の製品名）"));
+  form->addRow(tr("棟側の金物"), ridgeHardware);
+  auto* picture = new QLabel(options);
+  picture->setObjectName(QStringLiteral("timberNoboriPicture"));
+  picture->setFixedSize(300, 120);  // the whole side view, never squeezed by the form
+  form->addRow(picture);
+  auto* note = new QLabel(tr("登り梁の上端は屋根の下面（野地の下）に合わせます。桁に載るには屋根を少し上げる必要があり、"
+                             "プレビューの時に上げるかを聞きます。照合（支え・仕口）と伏図・軸組図の描き方は後の版です。"),
+                          options);
+  note->setWordWrap(true);
+  form->addRow(note);
+  layout->addWidget(options);
+  const auto sync = [=] {
+    bool any = false;
+    for (const auto& z : zones) any |= z.group->checkedId() == 1;
+    options->setVisible(any);
+    seat->setEnabled(eave->currentData().toString() == QStringLiteral("watariago"));
+    const bool housed = eave->currentData().toString() == QStringLiteral("ookire");
+    toEdge->setEnabled(!housed);
+    projection->setEnabled(!housed && !toEdge->isChecked());
+    picture->setPixmap(seatPicture(eave->currentData().toString(), toEdge->isChecked(), projection->value(),
+                                   ridge->currentData().toString()));
+  };
+  for (const auto& z : zones) QObject::connect(z.group, &QButtonGroup::idClicked, box, sync);
+  QObject::connect(eave, qOverload<int>(&QComboBox::currentIndexChanged), box, sync);
+  QObject::connect(ridge, qOverload<int>(&QComboBox::currentIndexChanged), box, sync);
+  QObject::connect(toEdge, &QCheckBox::toggled, box, sync);
+  QObject::connect(projection, qOverload<int>(&QSpinBox::valueChanged), box, sync);
+  sync();
+  RoofFramingEditor editor;
+  editor.widget = box;
+  const json initialPurlins = spec.value("purlins", json());
+  const bool hadFraming = initial.contains("roof_framing") && !initial.at("roof_framing").is_null();
+  const bool hadOptions = initial.contains("noboribari") && !initial.at("noboribari").is_null();
+  const bool hadSection = initial.value("sections", json::object()).contains("sloped_beam");
+  editor.write = [=](json& inputs, bool replacing) {
+    const QString main = zones[0].group->checkedId() == 1 ? QStringLiteral("noboribari") : QStringLiteral("wagoya");
+    const QString lower = zones[1].group->checkedId() == 1 ? QStringLiteral("noboribari") : QStringLiteral("wagoya");
+    const bool any = main == QStringLiteral("noboribari") || lower == QStringLiteral("noboribari");
+    if (!any) {
+      if (replacing && hadFraming) inputs["roof_framing"] = nullptr;
+      if (replacing && hadOptions) inputs["noboribari"] = nullptr;
+      return;
+    }
+    if (main == lower) inputs["roof_framing"] = main.toStdString();
+    else inputs["roof_framing"] = {{"main", main.toStdString()}, {"lower", lower.toStdString()}};
+    json o = {{"spacing", spacing->value()},
+              {"eave_joint", eave->currentData().toString().toStdString()},
+              {"ridge_joint", ridge->currentData().toString().toStdString()}};
+    if (eave->currentData().toString() == QStringLiteral("watariago")) o["seat_depth"] = seat->value();
+    if (!toEdge->isChecked() && eave->currentData().toString() != QStringLiteral("ookire")) o["eave_projection"] = projection->value();
+    else if (replacing) o["eave_projection"] = nullptr;
+    const QString p = purlins->currentData().toString();
+    o["purlins"] = p == QStringLiteral("lines") ? initialPurlins : json(p.toStdString());
+    o["eave_hardware"] = eaveHardware->text().trimmed().isEmpty() ? json(nullptr) : json(eaveHardware->text().trimmed().toStdString());
+    o["ridge_hardware"] = ridgeHardware->text().trimmed().isEmpty() ? json(nullptr) : json(ridgeHardware->text().trimmed().toStdString());
+    if (replacing) inputs["noboribari"] = o;  // merge-patched into the kept inputs
+    else {
+      json clean = json::object();
+      for (const auto& [k, v] : o.items())
+        if (!v.is_null()) clean[k] = v;
+      inputs["noboribari"] = clean;
+    }
+    const std::string chosen = section->currentData().toString().toStdString();
+    if (chosen != role.at("default_section").get<std::string>() || hadSection) {
+      if (!inputs.contains("sections") || !inputs.at("sections").is_object()) inputs["sections"] = json::object();
+      inputs["sections"]["sloped_beam"] = chosen;
+    }
+  };
+  return editor;
+}
+
+}  // namespace sbr::app

@@ -12,6 +12,8 @@
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <TopoDS.hxx>
 #include <Standard_Failure.hxx>
@@ -355,6 +357,41 @@ Result<TopoDS_Shape> makeMember(const gp_Pnt& start, const gp_Pnt& end, const gp
     return prism.Shape();
   } catch (const Standard_Failure& e) {
     return R::failure(std::string("The member could not be made: ") + sbr::kernelMessage(e));
+  }
+}
+
+Result<TopoDS_Shape> makeMember(const gp_Pnt& start, const gp_Pnt& end, const gp_Dir& up, double roll,
+                                const Section& section, const SectionAnchor& anchor,
+                                const std::vector<MemberCut>& cuts) {
+  using R = Result<TopoDS_Shape>;
+  auto solid = makeMember(start, end, up, roll, section, anchor);
+  if (!solid || cuts.empty()) return solid;
+  auto frame = memberFrame(start, end, up, roll);
+  if (!frame) return R::failure(frame.error());
+  const gp_Vec along(frame->Direction()), upward(frame->YDirection()), across(frame->XDirection());
+  const double reach = section.width + section.depth + 10;  // through the whole width, whatever the anchor
+  try {
+    TopoDS_Shape shape = solid.value();
+    for (const auto& cut : cuts) {
+      if (cut.size() < 3) return R::failure("A member cut needs three points or more");
+      BRepBuilderAPI_MakePolygon polygon;
+      for (const auto& [a, u] : cut) {
+        if (!std::isfinite(a) || !std::isfinite(u)) return R::failure("A member cut's points must be finite");
+        polygon.Add(start.Translated(along * a + upward * u - across * reach));
+      }
+      polygon.Close();
+      if (!polygon.IsDone()) return R::failure("A member cut could not be made");
+      BRepBuilderAPI_MakeFace face(polygon.Wire(), Standard_True);
+      if (!face.IsDone()) return R::failure("A member cut could not be made");
+      BRepPrimAPI_MakePrism tool(face.Face(), across * (2 * reach));
+      if (!tool.IsDone()) return R::failure("A member cut could not be made");
+      BRepAlgoAPI_Cut cutter(shape, tool.Shape());
+      if (!cutter.IsDone()) return R::failure("A member cut could not be made");
+      shape = cutter.Shape();
+    }
+    return shape;
+  } catch (const Standard_Failure& e) {
+    return R::failure(std::string("The member could not be cut: ") + sbr::kernelMessage(e));
   }
 }
 

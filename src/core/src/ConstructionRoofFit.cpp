@@ -348,7 +348,9 @@ std::vector<RoofCoverFinding> membersThroughRoofs(const doc::Document& document)
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
     const std::string& k = kind->second;
-    if (k != "rafter" && k != "hip_rafter" && k != "valley_rafter" && k != "purlin" && k != "ridge" && k != "roof_post") continue;
+    if (k != "rafter" && k != "hip_rafter" && k != "valley_rafter" && k != "purlin" && k != "ridge" && k != "roof_post" &&
+        k != "sloped_beam")  // lane nobori1: a 登り梁's top is on the roof's underside
+      continue;
     Part part{&o, {}};
     const TopoDS_Shape shape = document.worldShape(o);
     for (TopExp_Explorer e(shape, TopAbs_VERTEX); e.More(); e.Next()) part.corners.push_back(BRep_Tool::Pnt(TopoDS::Vertex(e.Current())));

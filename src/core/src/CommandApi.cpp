@@ -3141,6 +3141,19 @@ const std::vector<CommandDef>& commands() {
          if (cutNow) result["cut"] = cut;
          return result;
        }},
+      {"sloped_beams",
+       "Lane nobori1 (docs/406 その 22): the 登り梁 (role sloped_beam) of the generated frames, or of the one holding "
+       "`frame` (its group or any part of it): per frame its roof_framing (wagoya | noboribari, per zone main / lower) "
+       "and noboribari choices; per 登り梁 its id, frame key, section, pitch_sun (寸), run_mm, the tops of its two cut "
+       "ends (low_end_top / high_end_top, world mm: 天端) and what each end meets (eave, ridge, hip, valley, wall, edge), "
+       "the 仕口 forms (eave_joint, ridge_joint) and products given. mark_prefix: the letters of their marks (G by "
+       "default; set_construction_overrides roles.entries.sloped_beam.mark_prefix chooses them per drawing set). "
+       "Make or change them with generate_frame {inputs:{roof_framing, noboribari}}; a single one's section with "
+       "set_frame_member_sections. Checks of their supports and joints are not made here (not evaluated).",
+       SCHEMA({"type": "object", "properties": {"frame": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         return json::parse(construction::slopedBeams(m.document(), a.value("frame", std::string())));
+       }},
       {"roof_info",
        "A roof made by create_roof as it stands: kind, outline, height, pitch, eave, gable_eave, thickness, ridge, "
        "fall, plan_area / slope_area (m2, overhangs included; slope_area is its upper surface), ridge_height, "
@@ -6677,6 +6690,8 @@ const std::vector<CommandDef>& commands() {
        "interior_sills:[{from:[i,j],to:[i,j]}] (interior grid runs; one sill per bay; a first-floor girder on the same "
        "line gives way there), sills_under_braces:true adds sills under first-storey braces on interior lines, "
        "spacing:{joist/rafter:{mode:equal_division|fixed_pitch,divisions:2,pitch:455}},sections:{role:catalog_id}, "
+       "roof_framing:wagoya|noboribari or {main:…,lower:…} (lane nobori1, docs/406 その 22: per roof zone - main: the roof over the top storey, lower: the 下屋 - the 小屋組 is 和小屋 (wagoya, the default: 小屋梁・小屋束・母屋・垂木) or 登り梁 (noboribari: no 小屋梁 across and no 小屋束; 登り梁, role sloped_beam, along each roof plane's fall with their tops on the roof's underside, from the 桁 to the 棟木, the 棟木 on 束 over the 桁 at the walls and on the columns under it, raised to it; needs a roof made by create_roof over the zone, else 和小屋 and a warning). "
+       "noboribari:{spacing:910 (@), eave_joint:nosekake|watariago|ookire (桁: 乗せ掛け / 渡り腮 / 大入れ蟻掛け), seat_depth:30 (渡り腮の欠き), eave_projection:null|mm from the 桁芯 (null: to the roof's eave edge), ridge_joint:on_ridge|butt (棟木に乗せる / 突き付け), purlins:none|middle|[grid names] (母屋 under the 登り梁; a 片流れ's top over the wall is always made), eave_hardware, ridge_hardware (free product text)}: the ends are cut plumb (鉛直切り) and seated with a 水平切り over the 桁・棟木・母屋; the 棟木・母屋・隅木・谷木 take the sloped_beam section unless sections gives theirs. The result's noboribari lists each zone: roof_adjust (the roof height the 登り梁 sit on the 桁 at: change_roof {id, height}, then make the frame again), raised_columns, kept_ties (a 小屋梁 kept over a column with nothing else on it), unsupported, seat_conflicts. "
        "sill_packing:20 (mm, 基礎パッキン under the sills: 土台天端 = 基礎天端 + sill_packing + sill depth; a foundation made from the frame takes the same gap as its packing_mm; made again, the heights follow the levels and a differing value is told), "
        "member_sections:{frame_key:catalog_id|null} (a piece's own section, e.g. one 小屋梁 105x210 or a 母屋 105x135, kept by every regeneration; the posts under it follow its underside, listed in the result's member_sections; easier: set_frame_member_sections with the pieces' ids)}. "
        "Shared component parts, six stage groups, levels and hardware (illustrative, products unselected). "
@@ -8266,7 +8281,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
   // docs/lanes/mcp-thick.md: reads that were left out above (so the AI's client asked before each), and the new
   // read-backs.
   static const std::set<std::string> reads = {
-      "roof_types", "roof_info", "stair_info", "room_at", "ventilation_calc", "list_types", "balcony_info",
+      "roof_types", "roof_info", "sloped_beams" /* lane nobori1 */, "stair_info", "room_at", "ventilation_calc", "list_types", "balcony_info",
       "list_fitting_types", "layer_quantities", "opening_schedule", "room_schedule", "list_equipment", "fire_envelope",
       "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
       "site_info", "fire_spread_conditions", "list_devices", "get_section",

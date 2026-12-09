@@ -27,7 +27,9 @@ std::string attr(const Object& o, const std::string& key) {
 }
 double rounded(double v) { return std::round(v * 1000) / 1000; }
 json xyz(const gp_Pnt& p) { return {p.X(), p.Y(), p.Z()}; }
-std::string prefix(const std::string& role) {
+std::string prefix(const std::string& role, const json& roles) {
+  // Lane nobori1: a role's own letters (roles.json mark_prefix; the 登り梁's G, chosen per drawing set).
+  if (roles.contains(role) && roles.at(role).contains("mark_prefix")) return roles.at(role).at("mark_prefix").get<std::string>();
   if (role == "through_column") return "TC";
   if (role == "column" || role == "roof_post" || role == "floor_post") return "C";
   if (role == "joist") return "J";
@@ -284,7 +286,7 @@ Result<std::string> takeOff(const doc::Document& d, const std::string& text) {
     std::map<std::string, int> counters;
     std::map<std::string, std::string> marks;
     for (auto& [key, row] : grouped) {
-      const auto code = prefix(row.at("role"));
+      const auto code = prefix(row.at("role"), roles);
       std::ostringstream mark;
       mark << code << std::setfill('0') << std::setw(2) << ++counters[code];
       row["mark"] = mark.str();

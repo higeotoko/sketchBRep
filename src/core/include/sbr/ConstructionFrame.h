@@ -20,6 +20,11 @@ std::optional<double> framePacking(const doc::Document& document, const doc::Obj
 // placements of one frame). Throws a message for the person when a part is not one.
 std::pair<doc::ObjectId, std::vector<std::string>> frameMemberKeys(const doc::Document& document,
                                                                   const std::vector<doc::ObjectId>& ids);
+// Lane nobori1 (docs/lanes/nobori1.md): the 登り梁 of the generated frames (all, or the one holding `frame`): per frame
+// its roof_framing per zone and the noboribari choices, and per 登り梁 (role sloped_beam) its id, key, section, pitch,
+// run, the tops of its two ends (天端, world mm), what each end meets (eave / ridge / hip / valley / wall / edge), the
+// 仕口 forms and products, and its mark prefix. JSON text; throws a message for a person when `frame` is not one.
+std::string slopedBeams(const doc::Document& document, const std::string& frame);
 // Level / grid following for a generated shared part. The caller supplies
 // world endpoint displacements and this placement's current world frame.
 Status moveFrameInstance(doc::Object& object, const doc::Document& document, const gp_Trsf& world,

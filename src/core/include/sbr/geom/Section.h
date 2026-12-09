@@ -99,6 +99,14 @@ Result<gp_Ax3> memberFrame(const gp_Pnt& start, const gp_Pnt& end, const gp_Dir&
 // The member solid.
 Result<TopoDS_Shape> makeMember(const gp_Pnt& start, const gp_Pnt& end, const gp_Dir& up, double roll,
                                 const Section& section, const SectionAnchor& anchor);
+// Lane nobori1 (docs/lanes/nobori1.md): a part cut away from a member, seen from its side: a convex polygon in the
+// member's own (along, up) plane (along: from the start along the member; up: the frame's y, from the axis line),
+// taken through the whole width. A 登り梁's 水平切り over a 桁 and its 鉛直切り at the end are such cuts.
+using MemberCut = std::vector<std::array<double, 2>>;
+// The member solid with its cuts taken away (none: the one above).
+Result<TopoDS_Shape> makeMember(const gp_Pnt& start, const gp_Pnt& end, const gp_Dir& up, double roll,
+                                const Section& section, const SectionAnchor& anchor,
+                                const std::vector<MemberCut>& cuts);
 // The anchor point's offset from the section's middle, in the section's
 // own (x, y).
 std::pair<double, double> anchorOffset(const Section& section, const SectionAnchor& anchor);
