@@ -42,6 +42,7 @@ class HelpWindow;
 class DrawingDialog;  // lane layout
 class FrameCheckPanel;
 class StructureDiagnosticsPanel;
+class OverlayPanel;  // lane visual1
 
 class MainWindow : public QMainWindow, public ToolHost {
   Q_OBJECT
@@ -355,6 +356,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showFoundationSupportsDialog();
   void showFrameCheckPanel();
   void showStructureDiagnostics();
+  void showOverlayPanel();  // lane visual1: 表示 › 重ねて見せる
   void showTakeOffDialog();
   void showWallQuantityDialog();
   void showWallBaysDialog();
@@ -591,6 +593,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   QDockWidget* memberPanel_ = nullptr;
   FrameCheckPanel* frameCheckPanel_ = nullptr;
   StructureDiagnosticsPanel* structurePanel_ = nullptr;
+  OverlayPanel* overlayPanel_ = nullptr;  // lane visual1
   QLabel* memberSummary_ = nullptr;
   void showMemberPanel();
   void refreshMemberPanel();

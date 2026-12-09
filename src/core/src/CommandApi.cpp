@@ -42,6 +42,7 @@
 #include "sbr/doc/SheetNotes.h"  // docs/lanes/sheetnotes.md
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionDiagnostics.h"
+#include "sbr/doc/Overlays.h"  // lane visual1
 #include "sbr/ConstructionAssist.h"
 #include "sbr/ConstructionCheck.h"
 #include "sbr/api/CommandApi.h"
@@ -6710,6 +6711,37 @@ const std::vector<CommandDef>& commands() {
        SCHEMA({"type":"object","properties":{"frame_rules":{"type":"array","items":{"type":"string"}}}}),
        [](doc::Modeler& m,const json& a) {auto result=json::parse(must(construction::structuralDiagnostics(m.document(),a.dump())));
          result["revision"]=m.history().revision();return result;}},
+      {"overlay",
+       "Lane visual1 (docs/lanes/visual1.md): what the screen lays over the model in colour (表示 › 重ねて見せる), from "
+       "results the app already has, no new calculation. kind: walls (each storey and direction's bearing walls by 必要壁量 "
+       "÷ 存在壁量, the 四分割 side parts by 必要 ÷ 存在), columns (each column by N ÷ its 表三 joint's limit and 必要な小径 ÷ "
+       "今の小径, the worse), permit (the permit stages' rows 未入力・要確認・規定外 by their targets). low_from (0.5-1.0, "
+       "default 0.9): the usage above which a margin is 少ない. Returns title, guide (余裕の目安: never a pass), thresholds, "
+       "legend [{grade, words, rgb}], items [{group, grade, label, detail, usage, targets, lines, areas}], notes. Read only.",
+       SCHEMA({"type": "object", "properties": {"kind": {"enum": ["walls", "columns", "permit"]},
+                                                "low_from": {"type": "number"}}, "required": ["kind"]}),
+       [](doc::Modeler& m, const json& a) {
+         const doc::Overlay o = doc::overlayOf(m.document(), a.at("kind").get<std::string>(), a.value("low_from", 0.9));
+         if (o.title.empty()) throw std::runtime_error(o.notes.empty() ? "kind が違います" : o.notes.front());
+         const auto point = [](const gp_Pnt& p) { return json::array({p.X(), p.Y(), p.Z()}); };
+         json legend = json::array(), items = json::array();
+         for (const auto& l : o.legend) legend.push_back({{"grade", l.grade}, {"words", l.words}, {"rgb", l.rgb}});
+         for (const auto& i : o.items) {
+           json lines = json::array(), areas = json::array();
+           for (const auto& l : i.lines) lines.push_back({point(l[0]), point(l[1])});
+           for (const auto& area : i.areas) {
+             json pts = json::array();
+             for (const auto& p : area) pts.push_back(point(p));
+             areas.push_back(pts);
+           }
+           items.push_back({{"group", i.group}, {"grade", i.grade}, {"label", i.label}, {"detail", i.detail},
+                            {"usage", i.usage ? json(*i.usage) : json(nullptr)}, {"targets", i.targets}, {"lines", lines},
+                            {"areas", areas}});
+         }
+         return json{{"kind", o.kind}, {"title", o.title}, {"guide", o.guide}, {"thresholds", o.thresholds},
+                     {"low_from", o.lowFrom}, {"legend", legend}, {"items", items}, {"notes", o.notes},
+                     {"revision", m.history().revision()}};
+       }},
       {"structure_assist",
        "Read-only figures taken from the model's shape for the designer to check before the wall calculation "
        "(docs/87): wind projected areas per storey and direction (FL + wind_cut_mm, default 1350, left out), "
@@ -8338,7 +8370,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       name == "intake_sheets" ||  // A5-3 (docs/lanes/intake.md)
       name == "fire_compartment_review" || name == "fire_spread_review" || name == "site_height_conditions" || name == "yokohama_height_district_at" || name == "compare_yokohama_height_district" ||
       name == "height_district_at" || name == "compare_height_district" ||  // docs/lanes/smallfix3.md
-      name == "neighbor_height_at" || name == "north_height_at" || name == "compare_north_height" || name == "compare_neighbor_height" || name == "road_height_datum" || name == "road_height_table_values" || name == "measure_road_building_setback" || name == "compare_road_height_plane" || name == "check_frame" || name == "take_off" || name == "check_wall_quantity" || name == "list_wall_bays" || name == "check_foundation" || name == "check_foundation_supports" || name == "foundation_piles" || name == "check_structure" || name == "structure_assist") {
+      name == "neighbor_height_at" || name == "north_height_at" || name == "compare_north_height" || name == "compare_neighbor_height" || name == "road_height_datum" || name == "road_height_table_values" || name == "measure_road_building_setback" || name == "compare_road_height_plane" || name == "check_frame" || name == "take_off" || name == "check_wall_quantity" || name == "list_wall_bays" || name == "check_foundation" || name == "check_foundation_supports" || name == "foundation_piles" || name == "check_structure" || name == "overlay" || name == "structure_assist") {
     return E::Read;
   }
   // docs/lanes/mcp-thick.md: reads that were left out above (so the AI's client asked before each), and the new

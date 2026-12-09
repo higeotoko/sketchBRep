@@ -149,6 +149,7 @@ add_executable(sbr_core_tests
   test_district_papers.cpp  # lane district2
   test_smallfix8.cpp  # lane smallfix8 (docs/lanes/smallfix8.md)
   test_smallfix9.cpp  # lane smallfix9 (docs/lanes/smallfix9.md)
+  test_visual1.cpp  # lane visual1 (docs/lanes/visual1.md)
   test_attachment_exemption.cpp  # 新3号の添付を要しない図書 (docs/lanes/smallfix7.md)
   test_closing_faces.cpp
   test_follow_me.cpp
@@ -311,6 +312,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_smallfix8_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_smallfix8 COMMAND sbr_smallfix8_gui_tests)
   set_tests_properties(gui_smallfix8 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_visual1_gui_tests test_visual1_gui.cpp)  # 重ねて見せる (docs/lanes/visual1.md)
+  set_target_properties(sbr_visual1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_visual1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_visual1 COMMAND sbr_visual1_gui_tests)
+  set_tests_properties(gui_visual1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_kanto1_gui_tests test_kanto1_gui.cpp)  # 川崎市の地域データ (docs/lanes/kanto1.md)
   set_target_properties(sbr_kanto1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_kanto1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

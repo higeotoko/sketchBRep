@@ -215,6 +215,10 @@ class Viewport : public QWidget {
   void setFireSpreadShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes);
   void setFireCompartmentShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes);
   void setDiagnosticShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes);
+  // Lane visual1: the overlay (表示 › 重ねて見せる) on a layer of its own (faces half transparent, lines thick), so it
+  // stays apart from the structural diagnostics' and a check's lit members. Never picked; empty clears.
+  void setOverlayShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes);
+  std::size_t overlayShapeCount() const { return overlay_.size(); }
   // A plan of one level: hide everything above `z` (world mm), like a floor plan's cut, without
   // touching the model. Picking and snapping skip the hidden part. nullopt removes it; leaving the
   // plan view (3D or an elevation) removes it too.
@@ -606,6 +610,7 @@ class Viewport : public QWidget {
   Handle(AIS_Shape) inspectionMarker_;
   std::vector<Handle(AIS_Shape)> roles_;
   std::vector<Handle(AIS_Shape)> diagnostics_;
+  std::vector<Handle(AIS_Shape)> overlay_;  // lane visual1
   std::vector<Handle(AIS_Shape)> checkHighlight_;  // lane nobori2
   void setFireReviewShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes,
                            std::vector<Handle(AIS_Shape)>& display);

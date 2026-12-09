@@ -5,6 +5,7 @@
 #include "FoundationSupportsDialog.h"
 #include "FrameCheckPanel.h"
 #include "StructureDiagnosticsPanel.h"
+#include "OverlayPanel.h"  // lane visual1
 #include "MainWindow.h"
 #include "sbr/ConstructionFrame.h"  // lane frameinputs
 #include "sbr/doc/Region.h"
@@ -2510,6 +2511,10 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   addToolBarBreak(Qt::TopToolBarArea);
   addToolBar(Qt::TopToolBarArea, bar);
   viewMenu->addAction(bar->toggleViewAction());
+  // Lane visual1 (docs/406 その 20): 重ねて見せる, in the 表示 menu and on this bar (its last button).
+  auto* overlay = viewMenu->addAction(tr("重ねて見せる（余裕の目安・段階の残り）..."), this, &MainWindow::showOverlayPanel);
+  overlay->setObjectName(QStringLiteral("overlayAction"));
+  overlay->setToolTip(tr("壁量・四分割・柱（N値・小径）の余裕と、申請の段階の残りを、3D と平面に色で重ねます（合格とは言いません）"));
 
   auto* level = new QToolButton(bar);
   level->setObjectName(QStringLiteral("architecturePlanLevel"));
@@ -3015,6 +3020,14 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     timberMenu->addAction(findChild<QAction*>(QLatin1String(name)));
   timber->setMenu(timberMenu);
   bar->addWidget(timber);
+  bar->addSeparator();
+  if (auto* overlay = findChild<QAction*>(QStringLiteral("overlayAction"))) {  // lane visual1
+    auto* button = new QToolButton(bar);
+    button->setObjectName(QStringLiteral("architectureOverlay"));
+    button->setDefaultAction(overlay);
+    button->setText(tr("重ねて見せる"));
+    bar->addWidget(button);
+  }
 }
 
 void MainWindow::showHelp(const QString& topic) {
@@ -4454,6 +4467,7 @@ QString MainWindow::elementSummary() const {
 void MainWindow::onDocumentChanged() {
   if (frameCheckPanel_) frameCheckPanel_->invalidate();
   if (structurePanel_) structurePanel_->invalidate();
+  if (overlayPanel_) overlayPanel_->invalidate();  // lane visual1
   static_cast<GuiProgress*>(progress_.get())->finish();
   viewport_->scheduleSync();
   if (refreshPending_) return;
@@ -5230,6 +5244,12 @@ void MainWindow::showFoundationSupportsDialog() {
 void MainWindow::showStructureDiagnostics() {
   if (!structurePanel_) structurePanel_ = new StructureDiagnosticsPanel(this);
   structurePanel_->show(); structurePanel_->raise(); structurePanel_->refresh();
+}
+
+// Lane visual1 (docs/lanes/visual1.md): the margins and the stages' rows in colour over the model.
+void MainWindow::showOverlayPanel() {
+  if (!overlayPanel_) overlayPanel_ = new OverlayPanel(this);
+  overlayPanel_->show(); overlayPanel_->raise(); overlayPanel_->refresh();
 }
 
 void MainWindow::showFrameCheckPanel() {

@@ -75,6 +75,7 @@ add_library(sbr_core STATIC
   src/DrawingStyle.cpp  # A6-2 (docs/lanes/drawsmall.md)
   src/WorkGrid.cpp  # C9-1 (docs/lanes/ux4.md)
   src/ColumnCheck.cpp
+  src/Overlays.cpp  # lane visual1 (docs/lanes/visual1.md)
   src/ArchitectCheck.cpp
   src/FireCompartments.cpp
   src/AreaEvidence.cpp

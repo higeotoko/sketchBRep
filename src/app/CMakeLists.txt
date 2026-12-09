@@ -42,6 +42,7 @@ add_library(sbr_ui STATIC
   FoundationSupportsDialog.cpp FoundationSupportsDialog.h
   FrameCheckPanel.cpp FrameCheckPanel.h
   StructureDiagnosticsPanel.cpp StructureDiagnosticsPanel.h
+  OverlayPanel.cpp OverlayPanel.h  # lane visual1
   TakeOffDialog.cpp TakeOffDialog.h
   WallQuantityDialog.cpp WallQuantityDialog.h
   WallBaysDialog.cpp WallBaysDialog.h
