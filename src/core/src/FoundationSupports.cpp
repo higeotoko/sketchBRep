@@ -38,7 +38,8 @@ std::string attribute(const Object& o,const Document& d,const char* key) {
 }
 bool concrete(const std::string& role) {
   return role=="foundation_stem" || role=="foundation_footing" || role=="foundation_pad" || role=="foundation_slab" || role=="foundation_edge_footing" || role=="foundation_ground_beam" ||
-         role=="foundation_damp_proof";  // docs/lanes/smallfix3.md: a steel post stands on the 防湿コンクリート
+         role=="foundation_damp_proof" ||  // docs/lanes/smallfix3.md: a steel post stands on the 防湿コンクリート
+         role=="foundation_post_footing" || role=="foundation_terrace";  // lane porch2
 }
 bool subjectRole(const std::string& role) {
   return role=="sill" || role=="column" || role=="through_column" || role=="floor_post";

@@ -793,11 +793,21 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       if (p.value("id", std::string()) != id) continue;
       auto text = [](const nlohmann::json& j, const char* key) { return QString::fromStdString(j.value(key, std::string())); };
       form_->addRow(tr("種類"), new QLabel(text(p, "type_label")));
+      if (p.value("type", std::string()) == "slope") {  // docs/lanes/porch2.md
+        form_->addRow(tr("勾配"), new QLabel(tr("%1（高低差 %2・長さ %3 mm）").arg(text(p, "gradient")).arg(p.value("rise", 0.0), 0, 'f', 0)
+                                               .arg(p.value("length", 0.0), 0, 'f', 0)));
+        form_->addRow(tr("幅"), new QLabel(tr("%1 mm").arg(p.value("width", 0.0), 0, 'f', 0)));
+        const std::string r = p.value("rails", std::string("none"));
+        form_->addRow(tr("手摺"), new QLabel(r == "none" ? tr("なし") : r == "both" ? tr("両側") : r == "outer" ? tr("外側") : r == "wall" ? tr("壁側")
+                                             : r == "left" ? tr("左") : tr("右")));
+        form_->addRow(tr("柱"), new QLabel(tr("%1 本").arg(p.value("posts", nlohmann::json::array()).size())));
+      } else {
       form_->addRow(tr("大きさ"), new QLabel(tr("%1 × %2 mm").arg(p.value("width", 0.0), 0, 'f', 0).arg(p.value("depth", 0.0), 0, 'f', 0)));
       form_->addRow(tr("床の高さ"), new QLabel(tr("GL+%1（FL%2）").arg(p.value("gl_offset", 0.0), 0, 'f', 0)
                                                      .arg(QString::number(p.value("fl_offset", 0.0), 'f', 0))));
       form_->addRow(tr("段"), new QLabel(tr("%1 段（蹴上 %2・踏面 %3）").arg(p.value("steps", 0)).arg(p.value("rise", 0.0), 0, 'f', 0)
                                             .arg(p.value("tread", 0.0), 0, 'f', 0)));
+      }
       for (const auto& [label, key] : {std::pair{tr("床面積"), "floor_area"}, std::pair{tr("建築面積"), "building_area"}}) {
         auto* why = new QLabel(QString::fromStdString(p.value(key, nlohmann::json::object()).value("text", std::string())));
         why->setWordWrap(true);
@@ -810,12 +820,24 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         form_->addRow(tr("要確認"), why);
       }
     }
+    const auto info = doc::porchOf(modeler.document(), *o);
+    const bool slope = info && info->slope();
     auto* change = new QToolButton;
     change->setObjectName(QStringLiteral("porchChange"));
-    change->setText(tr("ポーチを直す..."));
+    change->setText(slope ? tr("スロープを直す...") : tr("ポーチを直す..."));
     change->setEnabled(!o->locked);
     connect(change, &QToolButton::clicked, this, [this, id] { emit porchRequested(id, 0, {}); });
     form_->addRow(change);
+    // docs/lanes/porch2.md: a slope down from this porch (its landing).
+    if (info && !slope && info->spec.type != "ground") {
+      auto* addSlope = new QToolButton;
+      addSlope->setObjectName(QStringLiteral("porchAddSlope"));
+      addSlope->setText(tr("スロープを付ける..."));
+      addSlope->setToolTip(tr("このポーチを踊り場にして、横か前へ地面まで下りるスロープ（勾配・幅・手摺・柱）を付けます（AI からは make_slope）"));
+      addSlope->setEnabled(!o->locked);
+      connect(addSlope, &QToolButton::clicked, this, [this, id] { emit porchRequested(id, 0, QStringLiteral("slope")); });
+      form_->addRow(addSlope);
+    }
   }
 
   // ===== A balcony (docs/163): its place on its wall, its sizes, its rail, how it counts as floor area.

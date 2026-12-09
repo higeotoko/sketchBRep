@@ -1,4 +1,5 @@
 #include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/FoundationOutdoor.h"  // docs/lanes/porch2.md
 
 #include <algorithm>
 #include <cmath>
@@ -146,6 +147,10 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
         if (!p) continue;
         // Lane pile2: the concrete's bottom: the piles (steel, below it) are not the foundation's 底 (根入れ 4,300 mm).
         if (const auto kind = p->attributes.find("kind"); kind != p->attributes.end() && kind->second == "foundation_pile") continue;
+        // Lane porch2: nor the porches' footings and terraces (their own rows).
+        if (const auto kind = p->attributes.find("kind");
+            kind != p->attributes.end() && (kind->second == "foundation_post_footing" || kind->second == "foundation_terrace"))
+          continue;
         const Bnd_Box b = document.worldBounds(*p);
         if (b.IsVoid()) continue;
         double x0, y0, z0, x1, y1, z1;
@@ -208,6 +213,7 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
     }
     // Lane rebarloft: the rebar as given against 第3項五号・第4項三号 (FoundationRebar.cpp), and the 人通口.
     addFoundationRebarRows(document, in, part, rows);
+    addFoundationOutdoorRows(document, manifest, part, rows);  // lane porch2
     if (piles) addPileRows(*piles, part, rows);  // lane pile2
   }
   if (!study.hasFoundation)
@@ -495,6 +501,7 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
       view.calculationNotes.push_back("杭頭の納まり：" + (embed > 0 ? "埋込み " + mm(embed) : std::string()) +
                                       (detail.empty() ? std::string() : (embed > 0 ? "、" : "") + detail) + "（入力の値）。");
   }
+  addInnerStemDetail(view, manifest, top, base, mat ? in.value("slab_thickness", 150.0) : 0.0);  // lane porch2
   // Lane rebarloft: the bars as given; without them, said as before.
   if (!drawFoundationRebar(view, in, top, base))
     view.calculationNotes.push_back("基礎計画（generate_foundation）の寸法から描いた断面です。配筋・かぶり・定着はモデルに無く、別途とします。");

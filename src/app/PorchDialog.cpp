@@ -49,6 +49,10 @@ void MainWindow::showPorchDialog(const doc::ObjectId& id, int openingIndex, cons
     return;
   }
   std::optional<doc::PorchInfo> current = doc::porchOf(document, *object);
+  if ((current && current->slope()) || (current && type == QStringLiteral("slope"))) {  // docs/lanes/porch2.md
+    showSlopeDialog(id);
+    return;
+  }
   doc::PorchSpec base;
   if (current) {
     base = current->spec;
@@ -85,7 +89,7 @@ void MainWindow::showPorchDialog(const doc::ObjectId& id, int openingIndex, cons
   auto* form = new QFormLayout;
   auto* kind = new QComboBox(&dialog);
   kind->setObjectName(QStringLiteral("porchType"));
-  kind->addItem(tr("ひさし型（庇の下、または屋根なし）"), QStringLiteral("canopy"));
+  kind->addItem(tr("ひさし型（庇の下・主屋の屋根の下、または屋根なし）"), QStringLiteral("canopy"));
   kind->addItem(tr("寄り付き型（外壁の凹みの中）"), QStringLiteral("recessed"));
   kind->addItem(tr("地面の段（勝手口の段・屋根の無いテラス）"), QStringLiteral("ground"));
   kind->setCurrentIndex(std::max(0, kind->findData(QString::fromStdString(base.type))));
@@ -124,6 +128,9 @@ void MainWindow::showPorchDialog(const doc::ObjectId& id, int openingIndex, cons
   posts->setObjectName(QStringLiteral("porchPosts"));
   posts->addItem(tr("なし"), QStringLiteral("none"));
   posts->addItem(tr("前の両角に柱"), QStringLiteral("front_corners"));
+  posts->addItem(tr("前の左の角に柱（外から見て）"), QStringLiteral("front_left"));  // docs/lanes/porch2.md
+  posts->addItem(tr("前の右の角に柱（外から見て）"), QStringLiteral("front_right"));
+  posts->setToolTip(tr("柱は庇の下か、主屋の屋根の下に立てます（屋根の下面まで）。屋根の下の柱と建物の壁の中心線で囲まれた所は建築面積に入ります"));
   bool hasPosts = false, wallLeft = false, wallRight = false;
   for (const auto& p : base.posts) {
     if (!p.wall) hasPosts = true;
@@ -131,7 +138,7 @@ void MainWindow::showPorchDialog(const doc::ObjectId& id, int openingIndex, cons
   }
   if (hasPosts) posts->addItem(tr("今のまま（%1 本）").arg(std::count_if(base.posts.begin(), base.posts.end(), [](const auto& p) { return !p.wall; })),
                                QStringLiteral("keep"));
-  posts->setCurrentIndex(hasPosts ? 2 : 0);
+  posts->setCurrentIndex(hasPosts ? posts->count() - 1 : 0);
   form->addRow(tr("柱"), posts);
   auto* walls = new QComboBox(&dialog);
   walls->setObjectName(QStringLiteral("porchWingWalls"));
@@ -248,6 +255,193 @@ void MainWindow::showPorchDialog(const doc::ObjectId& id, int openingIndex, cons
   refreshPanels();
   QMessageBox box(QMessageBox::Information, dialog.windowTitle(), lines.join(QLatin1Char('\n')), QMessageBox::Ok, this);
   box.setObjectName(QStringLiteral("porchResult"));
+  box.exec();
+}
+
+// docs/lanes/porch2.md (例題I 抜-7): スロープを付ける (from a porch: its landing) / スロープを直す (a slope). Its side, width, how far
+// out from the wall, its gradient (1/n) or length, its rails (手摺) and their height, whether its surface is 粗面・滑りにくい
+// (令26条1項二号), its posts (independent posts up to the roof's underside) and its finish. OK runs doc::makePorch /
+// doc::changePorch (type slope; one undo step) and says how it counts and how it stands against the law.
+void MainWindow::showSlopeDialog(const doc::ObjectId& id) {
+  const doc::Document& document = modeler_.document();
+  const doc::Object* object = document.find(id);
+  const auto info = object ? doc::porchOf(document, *object) : std::nullopt;
+  if (!info) {
+    reportError(tr("ポーチを選んでから「スロープを付ける」を押してください"));
+    return;
+  }
+  const bool editing = info->slope();
+  doc::PorchSpec base;
+  if (editing) {
+    base = info->spec;
+  } else {
+    base.type = "slope";
+    base.landing = id;
+    base.finish = "コンクリート";
+  }
+  const doc::Object* landingObject = document.find(base.landing);
+  const auto landing = landingObject ? doc::porchOf(document, *landingObject) : std::nullopt;
+  if (!landing) {
+    reportError(tr("スロープの踊り場のポーチがありません"));
+    return;
+  }
+  QDialog dialog(this);
+  dialog.setObjectName(QStringLiteral("slopeDialog"));
+  dialog.setWindowTitle(editing ? tr("スロープを直す") : tr("スロープを付ける"));
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* head = new QLabel(tr("ポーチ「%1」（GL+%2）を踊り場にして、地面までスロープを下ろします。勾配は 1/n で、長さは高低差 × n です。"
+                             "寸法は描くための値です。法令（令26条ほか）との照らし合わせは段階10 に出ます。Ctrl+Z 1 回で戻せます。")
+                              .arg(QString::fromStdString(landing->name))
+                              .arg(landing->topZ - landing->groundZ, 0, 'f', 0),
+                          &dialog);
+  head->setWordWrap(true);
+  layout->addWidget(head);
+  auto* form = new QFormLayout;
+  auto* side = new QComboBox(&dialog);
+  side->setObjectName(QStringLiteral("slopeSide"));
+  side->addItem(tr("右へ（壁に沿って、外から見て）"), QStringLiteral("right"));
+  side->addItem(tr("左へ（壁に沿って、外から見て）"), QStringLiteral("left"));
+  side->addItem(tr("前へ（ポーチの前から外へ）"), QStringLiteral("front"));
+  side->setCurrentIndex(std::max(0, side->findData(QString::fromStdString(base.side))));
+  form->addRow(tr("下りる向き"), side);
+  auto* width = lengthBox(base.width > 0 ? base.width : landing->spec.depth, 300, 5000, &dialog);
+  width->setObjectName(QStringLiteral("slopeWidth"));
+  form->addRow(tr("幅"), width);
+  auto* offset = lengthBox(base.offset, -5000, 5000, &dialog);
+  offset->setObjectName(QStringLiteral("slopeOffset"));
+  offset->setToolTip(tr("右・左へ：壁の面からスロープの手前の縁まで。前へ：ポーチの中心からのずれ"));
+  form->addRow(tr("壁の面から（前へ：ずれ）"), offset);
+  auto* gradient = new QDoubleSpinBox(&dialog);
+  gradient->setObjectName(QStringLiteral("slopeGradient"));
+  gradient->setRange(1.0, 50.0);
+  gradient->setDecimals(1);
+  gradient->setPrefix(QStringLiteral("1/"));
+  gradient->setValue(base.gradient > 0 ? base.gradient : 12.0);
+  gradient->setToolTip(tr("令26条（階段に代わる傾斜路）は 1/8 以下。1/12 はバリアフリー法施行令19条の移動等円滑化経路の値（一戸建ての住宅には掛からない）"));
+  form->addRow(tr("勾配"), gradient);
+  auto* byLength = new QCheckBox(tr("長さで決める（勾配は高低差 ÷ 長さ）"), &dialog);
+  byLength->setObjectName(QStringLiteral("slopeByLength"));
+  auto* length = lengthBox(base.length > 0 ? base.length : (landing->topZ - landing->groundZ) * 12.0, 300, 30000, &dialog);
+  length->setObjectName(QStringLiteral("slopeLength"));
+  byLength->setChecked(false);
+  length->setEnabled(false);
+  connect(byLength, &QCheckBox::toggled, &dialog, [=](bool on) {
+    length->setEnabled(on);
+    gradient->setEnabled(!on);
+  });
+  form->addRow(byLength);
+  form->addRow(tr("長さ"), length);
+  auto* rails = new QComboBox(&dialog);
+  rails->setObjectName(QStringLiteral("slopeRails"));
+  auto* railHeight = lengthBox(base.railHeight, 300, 1500, &dialog);
+  railHeight->setObjectName(QStringLiteral("slopeRailHeight"));
+  form->addRow(tr("手摺"), rails);
+  form->addRow(tr("手摺の高さ（床から）"), railHeight);
+  auto* nonSlip = new QComboBox(&dialog);
+  nonSlip->setObjectName(QStringLiteral("slopeNonSlip"));
+  nonSlip->addItem(tr("未入力"), -1);
+  nonSlip->addItem(tr("粗面・滑りにくい仕上げ"), 1);
+  nonSlip->addItem(tr("そうでない"), 0);
+  nonSlip->setCurrentIndex(std::max(0, nonSlip->findData(base.nonSlip)));
+  nonSlip->setToolTip(tr("令26条1項二号：表面は粗面とし、又はすべりにくい材料で仕上げる"));
+  form->addRow(tr("表面"), nonSlip);
+  auto* postHigh = new QCheckBox(tr("高い端（ポーチ側）の外の角に柱"), &dialog);
+  postHigh->setObjectName(QStringLiteral("slopePostHigh"));
+  auto* postLow = new QCheckBox(tr("低い端から次の距離に柱（外の縁）"), &dialog);
+  postLow->setObjectName(QStringLiteral("slopePostLow"));
+  auto* postLowAt = lengthBox(0, 0, 30000, &dialog);
+  postLowAt->setObjectName(QStringLiteral("slopePostLowAt"));
+  auto* keepPosts = new QCheckBox(tr("今の柱のまま（%1 本）").arg(base.posts.size()), &dialog);
+  keepPosts->setObjectName(QStringLiteral("slopeKeepPosts"));
+  keepPosts->setChecked(editing && !base.posts.empty());
+  keepPosts->setVisible(editing && !base.posts.empty());
+  const auto postsFollow = [=] {
+    postHigh->setEnabled(!keepPosts->isChecked());
+    postLow->setEnabled(!keepPosts->isChecked());
+    postLowAt->setEnabled(!keepPosts->isChecked() && postLow->isChecked());
+  };
+  connect(keepPosts, &QCheckBox::toggled, &dialog, postsFollow);
+  connect(postLow, &QCheckBox::toggled, &dialog, postsFollow);
+  postsFollow();
+  auto* postTip = new QLabel(tr("柱は主屋の屋根（か庇）の下に立て、屋根の下面まで伸ばします。屋根の下の柱とポーチの柱・建物の壁の中心線で囲まれた所は建築面積に入ります。"),
+                             &dialog);
+  postTip->setWordWrap(true);
+  form->addRow(tr("柱"), keepPosts);
+  form->addRow(QString(), postHigh);
+  form->addRow(postLow, postLowAt);
+  form->addRow(postTip);
+  auto* finish = new QLineEdit(QString::fromStdString(base.finish), &dialog);
+  finish->setObjectName(QStringLiteral("slopeFinish"));
+  form->addRow(tr("仕上げ"), finish);
+  layout->addLayout(form);
+  const auto railsFollow = [=] {
+    const bool front = side->currentData().toString() == QStringLiteral("front");
+    const QString was = rails->currentData().toString();
+    rails->clear();
+    rails->addItem(tr("なし"), QStringLiteral("none"));
+    if (front) {
+      rails->addItem(tr("左（外から見て）"), QStringLiteral("left"));
+      rails->addItem(tr("右（外から見て）"), QStringLiteral("right"));
+    } else {
+      rails->addItem(tr("外側（壁から遠い縁）"), QStringLiteral("outer"));
+      rails->addItem(tr("壁側"), QStringLiteral("wall"));
+    }
+    rails->addItem(tr("両側"), QStringLiteral("both"));
+    rails->setCurrentIndex(std::max(0, rails->findData(was.isEmpty() ? QString::fromStdString(base.rails) : was)));
+  };
+  connect(side, &QComboBox::currentIndexChanged, &dialog, railsFollow);
+  railsFollow();
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(editing ? tr("作り直す") : tr("付ける"));
+  layout->addWidget(buttons);
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  if (dialog.exec() != QDialog::Accepted) return;
+
+  json args{{"type", "slope"}, {"landing", base.landing}, {"side", side->currentData().toString().toStdString()},
+            {"width", width->value()}, {"offset", offset->value()}, {"rails", rails->currentData().toString().toStdString()},
+            {"rail_height", railHeight->value()}, {"finish", finish->text().trimmed().toStdString()}};
+  if (byLength->isChecked()) args["length"] = length->value();
+  else {
+    args["gradient"] = gradient->value();
+    args["length"] = 0.0;
+  }
+  const int slip = nonSlip->currentData().toInt();
+  args["non_slip"] = slip < 0 ? json() : json(slip == 1);
+  if (!keepPosts->isChecked()) {
+    json posts = json::array();
+    if (postHigh->isChecked()) posts.push_back("high");
+    if (postLow->isChecked()) posts.push_back(json{{"from_low", postLowAt->value()}});
+    args["posts"] = posts;
+  }
+  const auto spec = doc::porchSpecFromJson(args.dump(), base);
+  const auto done = !spec ? Result<doc::ObjectId>::failure(spec.error())
+                          : editing ? doc::changePorch(modeler_, id, *spec) : doc::makePorch(modeler_, *spec);
+  if (!done) {
+    reportError(tr("スロープを置けません: %1").arg(userMessage(QString::fromStdString(done.error()))));
+    refreshPanels();
+    return;
+  }
+  setSelection({*done});
+  QStringList lines;
+  const json all = json::parse(doc::porchesJson(modeler_.document()), nullptr, false);
+  for (const json& p : all.value("porches", json::array())) {
+    if (p.value("id", std::string()) != *done) continue;
+    lines << tr("%1：勾配 %2・長さ %3 mm・幅 %4 mm").arg(QString::fromStdString(p.value("name", std::string())),
+                                                     QString::fromStdString(p.value("gradient", std::string())))
+                 .arg(p.value("length", 0.0), 0, 'f', 0)
+                 .arg(p.value("width", 0.0), 0, 'f', 0);
+    lines << tr("床面積：") + QString::fromStdString(p.at("floor_area").value("text", std::string()));
+    lines << tr("建築面積：") + QString::fromStdString(p.at("building_area").value("text", std::string()));
+    for (const auto& l : p.value("look_at", json::array())) lines << tr("見る事：") + QString::fromStdString(l.get<std::string>());
+  }
+  for (const auto& row : doc::slopeLawChecks(modeler_.document()))
+    if (!row.targets.empty() && row.targets.front() == *done)
+      lines << tr("法令（%1）：").arg(QString::fromStdString(row.state)) + QString::fromStdString(row.details).section(QLatin1Char('\n'), 0, 4);
+  setStatus((editing ? tr("スロープを作り直しました") : tr("スロープを付けました")) + tr("（Ctrl+Z で戻せます）"));
+  refreshPanels();
+  QMessageBox box(QMessageBox::Information, dialog.windowTitle(), lines.join(QLatin1Char('\n')), QMessageBox::Ok, this);
+  box.setObjectName(QStringLiteral("slopeResult"));
   box.exec();
 }
 
