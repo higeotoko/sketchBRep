@@ -23,6 +23,7 @@ struct ColumnPart {
   std::string role;
   double width, depth, from, to;
   double x = 0, y = 0;  // docs/329: where it stands
+  std::string id;       // lane visual1: the member (take_off's part id)
 };
 std::vector<ColumnPart> columnParts(const Document& document) {
   std::vector<ColumnPart> out;
@@ -52,7 +53,8 @@ std::vector<ColumnPart> columnParts(const Document& document) {
         if (floors[k] > mid - length / 2 + 1 && floors[k] < mid + length / 2 - 1) stops.push_back(floors[k]);
     stops.push_back(mid + length / 2);
     const double px = part.at("position")[0].get<double>(), py = part.at("position")[1].get<double>();
-    for (std::size_t i = 0; i + 1 < stops.size(); ++i) out.push_back({role, width, depth, stops[i], stops[i + 1], px, py});
+    for (std::size_t i = 0; i + 1 < stops.size(); ++i)
+      out.push_back({role, width, depth, stops[i], stops[i + 1], px, py, part.value("id", std::string())});
   }
   return out;
 }
@@ -261,6 +263,7 @@ std::vector<ColumnRow> columnRows(const Document& document) {
         row.requiredMm = bucklingDiameterMm(distance, *row.wdNm2, *route.aeM2, *route.fcNmm2, &row.bucklingRange);
     }
     ++row.count;
+    if (!p.id.empty()) row.ids.push_back(p.id);  // lane visual1
   }
   for (auto& [key, row] : groups) out.push_back(row);
   std::sort(out.begin(), out.end(), [](const ColumnRow& a, const ColumnRow& b) { return a.slenderness > b.slenderness; });

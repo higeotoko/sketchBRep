@@ -33,6 +33,7 @@ struct ColumnRow {
   // buckling formula of 国住指第147号 with Ae and Fc); with "actual_load" its range: 1 (de/l ≥ 1/8.66), 2, 3 (de/l < 1/28.87).
   std::string route = "notice";
   int bucklingRange = 0;
+  std::vector<std::string> ids;  // lane visual1: the members of the row (take_off's part ids), for the screen's colours
 };
 std::vector<ColumnRow> columnRows(const Document& document);
 

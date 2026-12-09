@@ -91,6 +91,9 @@ struct RoomInfo {
 
 // What a room is used for and its finishes (docs/97 N-02, docs/115): words as people write them
 // on a finish schedule; the ceiling height from the floor (0: not given).
+// Lane visual1: Modeler::roomAt on a document alone (the outlines of the region a room's marker is in, for the screen).
+RoomInfo roomRegionAt(const Document& document, const gp_Pnt& at);
+
 struct RoomFinish {
   std::string use, floor, wall, ceiling;
   double ceilingHeight = 0.0;
