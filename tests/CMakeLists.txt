@@ -49,6 +49,7 @@ add_executable(sbr_core_tests
   test_frameinputs.cpp  # docs/lanes/frameinputs.md
   test_nobori1.cpp  # docs/lanes/nobori1.md
   test_nobori2.cpp  # docs/lanes/nobori2.md
+  test_nobori7.cpp  # docs/lanes/nobori7.md
   test_nobori3.cpp  # docs/lanes/nobori3.md
   test_nobori4.cpp  # docs/lanes/nobori4.md
   test_porch.cpp  # docs/lanes/porch.md

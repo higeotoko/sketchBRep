@@ -2561,6 +2561,9 @@ struct Plan {
     // over the 桁・棟木・母屋 they sit on (blocking).
     std::string diaphragm = "hiuchi";
     bool blocking = true;
+    // Lane nobori7 (nobori5 §4 B3): the section of a column raised up to the 棟木 (棟持ち柱): longer, its 小径 (令43条)
+    // is asked of the longer height; none: it keeps its own.
+    std::optional<geom::Section> ridgePost;
   };
   NoboriOptions noboriOptions() const {
     NoboriOptions o;
@@ -2568,11 +2571,12 @@ struct Plan {
     const json spec = inputs.value("noboribari", json::object());
     need(spec.is_object(), "noboribari must be an object of the 登り梁's choices");
     static const std::set<std::string> keys = {"spacing", "eave_joint", "seat_depth", "eave_projection", "ridge_joint",
-                                               "purlins", "eave_hardware", "ridge_hardware", "diaphragm", "blocking"};
+                                               "purlins", "eave_hardware", "ridge_hardware", "diaphragm", "blocking",
+                                               "ridge_post_section"};
     for (const auto& [key, unused] : spec.items()) {
       (void)unused;
       need(keys.count(key) > 0, "noboribari." + key + " is not a choice (spacing, eave_joint, seat_depth, eave_projection, "
-                                "ridge_joint, purlins, eave_hardware, ridge_hardware, diaphragm, blocking)");
+                                "ridge_joint, purlins, eave_hardware, ridge_hardware, diaphragm, blocking, ridge_post_section)");
     }
     o.spacing = num(spec, "spacing", module);
     need(o.spacing >= 300 && o.spacing <= 2000, "noboribari.spacing must be 300 to 2000 mm (the 登り梁's @)");
@@ -2617,6 +2621,15 @@ struct Plan {
     if (spec.contains("blocking") && !spec.at("blocking").is_null()) {
       need(spec.at("blocking").is_boolean(), "noboribari.blocking must be true or false (転び止め＝振れ止め)");
       o.blocking = spec.at("blocking").get<bool>();
+    }
+    if (spec.contains("ridge_post_section") && !spec.at("ridge_post_section").is_null()) {
+      need(spec.at("ridge_post_section").is_string(), "noboribari.ridge_post_section must be a section id such as TIMBER-120x120");
+      const std::string id = spec.at("ridge_post_section").get<std::string>();
+      bool listed = false;
+      for (const char* role : {"column", "through_column"})
+        for (const auto& s : data.at("roles").at("entries").at(role).at("sections")) listed |= s == id;
+      need(listed, "noboribari.ridge_post_section must be one of the columns' sections (管柱・通し柱), not " + id);
+      o.ridgePost = construction::section(id, patch);
     }
     return o;
   }
@@ -2914,7 +2927,19 @@ struct Plan {
           h.from.SetZ(top), h.to.SetZ(top);
       head.SetZ(top);
       raisedAt.insert(k);
-      raised.push_back({{"column", c->key}, {"top_before", before}, {"top", top}});
+      // Lane nobori7 (nobori5 §4 B3): its section as chosen for the 棟持ち柱 (its own member_sections first), and
+      // how long it is now, for the 柱の小径 (令43条: the height between the 横架材 it stands between).
+      const bool own = inputs.value("member_sections", json::object()).contains(c->key);
+      if (opt.ridgePost && !own) {
+        c->section = *opt.ridgePost;
+        c->catalog = c->section.catalog;
+      }
+      raised.push_back({{"column", c->key},
+                        {"top_before", before},
+                        {"top", top},
+                        {"raised_mm", std::round(top - before)},
+                        {"length", std::round(top - std::min(c->from.Z(), c->to.Z()))},
+                        {"section", c->catalog.empty() ? geom::sectionName(c->section) : c->catalog}});
     }
     // A column inside the zone with nothing on its head now (its 小屋梁 not made): the 小屋梁 over it is kept, cut at
     // the columns raised through its line.
@@ -3171,6 +3196,62 @@ struct Plan {
                          (conflicts.empty() ? std::string() : "今は登り梁が桁などに食い込む所（" + std::to_string(conflicts.size()) +
                                                                    " か所）の欠きを作っていません。"));
     }
+    // Lane nobori7 (nobori5 §4 B2): a 棟木・母屋 is carried at its supports (a column raised to it, a 束) and spans
+    // between them by bending: a crossing between two supports of the same member is a span, not an unsupported
+    // point. The spans are told per member, and one longer than 令84条's table (もや 4 m) is warned of, as the loads
+    // (段階8) and check_frame NOB-02 count it.
+    json ridgeSpans = json::array();
+    {
+      std::set<std::pair<long long, long long>> lacking, spanned;
+      for (const auto& u : unsupported)
+        if (u.contains("at")) lacking.insert({std::llround(u.at("at")[0].get<double>() * 10), std::llround(u.at("at")[1].get<double>() * 10)});
+      for (std::size_t n = first; n < pieces.size(); ++n) {
+        const Piece& r = pieces[n];
+        if (!r.hardware.empty() || (r.role != "ridge" && r.role != "purlin")) continue;
+        const double dx = r.to.X() - r.from.X(), dy = r.to.Y() - r.from.Y(), len = std::hypot(dx, dy);
+        if (len < 1) continue;
+        std::vector<double> held, open;
+        std::vector<std::pair<long long, long long>> openKeys;
+        for (const auto& [k, unusedTop] : tops) {
+          (void)unusedTop;
+          const double px = k.first / 10.0, py = k.second / 10.0;
+          if (std::abs(cross2(dx, dy, px - r.from.X(), py - r.from.Y())) / len > 1) continue;
+          const double t = ((px - r.from.X()) * dx + (py - r.from.Y()) * dy) / len;
+          if (t < -1 || t > len + 1) continue;
+          if (lacking.count(k)) open.push_back(t), openKeys.push_back(k);
+          else held.push_back(t);
+        }
+        std::sort(held.begin(), held.end());
+        json spans = json::array();
+        double widest = 0;
+        for (std::size_t m = 0; m + 1 < held.size(); ++m) {
+          spans.push_back(std::round(held[m + 1] - held[m]));
+          widest = std::max(widest, held[m + 1] - held[m]);
+        }
+        if (held.size() >= 2)
+          for (std::size_t m = 0; m < open.size(); ++m)
+            if (open[m] > held.front() && open[m] < held.back()) spanned.insert(openKeys[m]);
+        ridgeSpans.push_back({{"member", r.key}, {"role", r.role}, {"supports", held.size()}, {"spans", spans}, {"max_span", std::round(widest)}});
+        if (held.size() >= 2 && widest > 4000 + 1)
+          warnings.push_back(std::string(r.role == "ridge" ? "棟木" : "母屋") + " " + r.key + " の支点間が " + mm(widest) +
+                             " mm です。令84条の表（もやの支点間 4 m 以下）に行が無く、屋根の重さを決められません。棟木の下に柱（columns、"
+                             "棟持ち柱）か束を足すか、構造計算で確かめてください（check_frame NOB-02）。");
+      }
+      json still = json::array();
+      for (const auto& u : unsupported)
+        if (!u.contains("at") ||
+            !spanned.count({std::llround(u.at("at")[0].get<double>() * 10), std::llround(u.at("at")[1].get<double>() * 10)}))
+          still.push_back(u);
+      unsupported = still;
+    }
+    if (!raised.empty()) {
+      std::string list;
+      for (const auto& r : raised) list += (list.empty() ? "" : "、") + r.at("column").get<std::string>() + "（" + mm(r.at("length").get<double>()) + "）";
+      warnings.push_back("棟木の下の柱 " + std::to_string(raised.size()) + " 本を棟木まで伸ばしました（棟持ち柱：" + list + "、断面 " +
+                         raised[0].at("section").get<std::string>() +
+                         "）。柱の小径（令43条）は横架材の相互間の垂直距離で決まるので、伸ばした柱は要る太さが変わります。断面は "
+                         "noboribari.ridge_post_section（1 本ごとは member_sections）で選べます。");
+    }
     if (!unsupported.empty()) {
       std::string list;
       int n = 0;
@@ -3225,6 +3306,7 @@ struct Plan {
                            {"raised_columns", raised},
                            {"kept_ties", kept},
                            {"unsupported", unsupported},
+                           {"ridge_spans", ridgeSpans},  // lane nobori7
                            {"counts", counts},
                            {"text", zone.label + "は登り梁（" + beam.catalog + " @" + mm(opt.spacing) + "、桁へ" +
                                         eaveJointName(opt.eaveJoint) + "、" +
@@ -4123,6 +4205,20 @@ struct Plan {
                            "。支持条件を確認してください。部材は自動削除していません。");
         break;
       }
+    }
+    // Lane nobori7 (nobori5 §4 B'4): a column raised to a 棟木 and then left out in an opening is no 棟持ち柱: it
+    // leaves the 登り梁 zone's raised_columns, is told there (omitted_in_openings), and the 棟木 loses that support.
+    for (auto& note : noboriNotes) {
+      if (!note.contains("raised_columns")) continue;
+      json kept = json::array(), gone = json::array();
+      for (const auto& r : note.at("raised_columns")) (omitted.count(r.at("column").get<std::string>()) ? gone : kept).push_back(r);
+      if (gone.empty()) continue;
+      note["raised_columns"] = kept;
+      note["omitted_in_openings"] = gone;
+      std::string list;
+      for (const auto& r : gone) list += (list.empty() ? "" : "、") + r.at("column").get<std::string>();
+      warnings.push_back("棟木まで伸ばした柱 " + list + " は開口の中にあるので省きました（omit_columns_in_openings）。棟木はそこで受けられません"
+                         "（check_frame NOB-02 で支点間を確かめてください）。");
     }
     if (!omitted.empty())
       pieces.erase(std::remove_if(pieces.begin(), pieces.end(),

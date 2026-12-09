@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cmath>
 #include <map>
+#include <optional>
 #include <nlohmann/json.hpp>
 #include <set>
 #include <tuple>
@@ -271,6 +272,56 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
       }
       return supports;
     };
+    // Lane nobori2 (nobori7: also the cantilever ends of COM-02 / TMB-02). Where the line p-q (a member's underside) runs in or touches the members `take` accepts: per member, the
+    // stretch of it (mm from p) found at 10 mm steps.
+    struct Contact {
+      const Member* other;
+      double from, to;
+    };
+    const auto contacts = [&](const Member& m, const gp_Pnt& p, const gp_Pnt& q, const auto& take) {
+      std::vector<Contact> out;
+      const double length = p.Distance(q);
+      if (length < 1) return out;
+      const gp_Vec unit = gp_Vec(p, q) / length;
+      Bnd_Box line;
+      line.Add(p);
+      line.Add(q);
+      line.Enlarge(tol);
+      const int steps = std::max(1, static_cast<int>(std::ceil(length / 10)));
+      for (const auto& other : members) {
+        if (other.object == m.object || other.shape.IsNull() || other.bounds.IsVoid() || !take(other)) continue;
+        if (other.bounds.IsOut(line)) continue;
+        double x0, y0, z0, x1, y1, z1;
+        other.bounds.Get(x0, y0, z0, x1, y1, z1);
+        double lo = 1e300, hi = -1e300;
+        for (int k = 0; k <= steps; ++k) {
+          const double s = length * k / steps;
+          const gp_Pnt at = p.Translated(unit * s);
+          if (at.X() < x0 - tol || at.X() > x1 + tol || at.Y() < y0 - tol || at.Y() > y1 + tol || at.Z() < z0 - tol ||
+              at.Z() > z1 + tol)
+            continue;
+          if (includesPoint(other.shape, at, tol)) lo = std::min(lo, s), hi = std::max(hi, s);
+        }
+        if (lo <= hi) out.push_back({&other, lo, hi});
+      }
+      return out;
+    };
+    const auto along = [](const gp_Pnt& p, const gp_Pnt& q, double s) {
+      const double length = p.Distance(q);
+      return length < 1e-9 ? p : p.Translated(gp_Vec(p, q) * (s / length));
+    };
+    // Lane nobori7 (nobori5 §4 B'5): the supports under a level member (columns, posts, beams, sills under its
+    // underside), as stretches along it from its bottomA; an end past the outermost of two or more is a cantilever.
+    const auto supportsUnder = [&](const Member& m) {
+      std::vector<std::pair<double, double>> held;
+      for (const auto& c : contacts(m, m.bottomA, m.bottomB, [&](const Member& o) {
+             return column(o.role) || o.role == "roof_post" || o.role == "floor_post" || o.role == "sill" ||
+                    (beam(o.role) && o.role != "sloped_beam");
+           }))
+        held.push_back({c.from, c.to});
+      std::sort(held.begin(), held.end());
+      return held;
+    };
     for (const auto& m : members) {
       stop();
       if (!m.selected) continue;
@@ -444,10 +495,46 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
             missing(rule, m, "編集後の形や斜材の支えは未対応です");
             continue;
           }
+          std::optional<std::vector<std::pair<double, double>>> held;  // lane nobori7: the supports along it, when asked
           for (const auto& p :
                vertical ? std::vector<gp_Pnt>{base} : std::vector<gp_Pnt>{m.bottomA, m.bottomB}) {
             const auto found = support(m, p, vertical);
             const bool side = found.known.empty() && found.unknown.empty() && !found.side.empty();
+            // Lane nobori7 (nobori5 §4 B'5): an end with nothing under it, past the outermost of two or more supports
+            // along the member (a 棟木・母屋 run out to the verge, a 桁 out to the eave): a cantilever (片持ち), whose end
+            // needs no support. Its overhang and the span inside it are told for reference (no law value: the section
+            // decides; SEC-01).
+            if (!vertical && found.known.empty() && found.unknown.empty() && !side) {
+              if (!held) held = supportsUnder(m);
+              const double length = m.bottomA.Distance(m.bottomB);
+              const bool atA = p.Distance(m.bottomA) < p.Distance(m.bottomB);
+              if (held->size() >= 2) {
+                const double over = atA ? held->front().first : length - held->back().second;
+                const auto& near = atA ? held->front() : held->back();
+                const auto& next = atA ? (*held)[1] : (*held)[held->size() - 2];
+                const double inside = std::abs((near.first + near.second) / 2 - (next.first + next.second) / 2);
+                if (over > tol) {
+                  // longer than the span inside it: not a verge's run-out but a beam reaching out; its section decides
+                  const bool reach = over > inside;
+                  emit(rule, ids, reach ? "not_evaluated" : "pass", reach ? "long_cantilever" : "cantilever_end",
+                       std::string(reach ? "持ち出しの端（片持ち）ですが、内側の支点間より長く持ち出しています。断面で確かめてください。"
+                                         : "持ち出しの端（片持ち）で、受けは要りません。") +
+                           "参考：持ち出し " + std::to_string(static_cast<long long>(std::llround(over))) +
+                           " mm、内側の支点間 " + std::to_string(static_cast<long long>(std::llround(inside))) +
+                           " mm（持ち出しの長さの法の値は無く、断面で確かめます）",
+                       {{"at", point(p)},
+                        {"supports", json::array()},
+                        {"unclassified", json::array()},
+                        {"side_joints", json::array()},
+                        {"cantilever", std::round(over)},
+                        {"back_span", std::round(inside)},
+                        {"ratio", inside > 1 ? std::round(over / inside * 100) / 100 : 0.0},
+                        {"unit", "mm"}},
+                       {{"contact_tolerance", tol}, {"unit", "mm"}, {"reference", "持ち出しの長さの目安は法に無い（断面照査 SEC-01 は未実施）"}});
+                  continue;
+                }
+              }
+            }
             emit(rule, ids,
                  !found.known.empty()     ? "pass"
                  : !found.unknown.empty() || side ? "not_evaluated"
@@ -512,44 +599,6 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
          {{"name", "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法）"},
           {"url", "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf"}}}};
     if (anySloped) {
-      // Where the line p-q (a member's underside) runs in or touches the members `take` accepts: per member, the
-      // stretch of it (mm from p) found at 10 mm steps.
-      struct Contact {
-        const Member* other;
-        double from, to;
-      };
-      const auto contacts = [&](const Member& m, const gp_Pnt& p, const gp_Pnt& q, const auto& take) {
-        std::vector<Contact> out;
-        const double length = p.Distance(q);
-        if (length < 1) return out;
-        const gp_Vec unit = gp_Vec(p, q) / length;
-        Bnd_Box line;
-        line.Add(p);
-        line.Add(q);
-        line.Enlarge(tol);
-        const int steps = std::max(1, static_cast<int>(std::ceil(length / 10)));
-        for (const auto& other : members) {
-          if (other.object == m.object || other.shape.IsNull() || other.bounds.IsVoid() || !take(other)) continue;
-          if (other.bounds.IsOut(line)) continue;
-          double x0, y0, z0, x1, y1, z1;
-          other.bounds.Get(x0, y0, z0, x1, y1, z1);
-          double lo = 1e300, hi = -1e300;
-          for (int k = 0; k <= steps; ++k) {
-            const double s = length * k / steps;
-            const gp_Pnt at = p.Translated(unit * s);
-            if (at.X() < x0 - tol || at.X() > x1 + tol || at.Y() < y0 - tol || at.Y() > y1 + tol || at.Z() < z0 - tol ||
-                at.Z() > z1 + tol)
-              continue;
-            if (includesPoint(other.shape, at, tol)) lo = std::min(lo, s), hi = std::max(hi, s);
-          }
-          if (lo <= hi) out.push_back({&other, lo, hi});
-        }
-        return out;
-      };
-      const auto along = [](const gp_Pnt& p, const gp_Pnt& q, double s) {
-        const double length = p.Distance(q);
-        return length < 1e-9 ? p : p.Translated(gp_Vec(p, q) * (s / length));
-      };
       const auto touching = [&](const Member& a, const Member& b) {
         if (a.bounds.IsVoid() || b.bounds.IsVoid() || a.shape.IsNull() || b.shape.IsNull()) return false;
         Bnd_Box box = a.bounds;
@@ -631,8 +680,10 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
               {"unit", "mm"}},
              {{"contact_tolerance", tol}, {"unit", "mm"}, {"law", "令3章3節（木造）の横架材の支え：形の確かめ。接合耐力は未評価"}});
       }
-      // NOB-02: the 棟木・母屋 that carry 登り梁, carried in turn at each grid crossing between their first and last
-      // support (a column, a 束 or a beam under them); the spans and the overhangs told.
+      // NOB-02: the 棟木・母屋 that carry 登り梁, carried by two supports or more (a column, a 束 or a beam under them);
+      // lane nobori7 (nobori5 §4 B2・B'6): between them the member spans by bending, so what is judged is the distance
+      // between supports, as 段階8 (loads: 令84条 のもや, 支点間 4 m 以下) counts it: the grid crossings between are
+      // told, not failed.
       for (const auto& [frame, set] : carriers)
         for (const Member* r : set) {
           if (!r->selected || !wanted.count("NOB-02")) continue;
@@ -655,14 +706,15 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
             if (column(c.other->role) || c.other->role == "roof_post") targets.push_back(c.other->object->id);
           }
           std::sort(held.begin(), held.end());
-          json spans = json::array(), unsupported = json::array(), points = json::array();
+          json spans = json::array();
           double longest = 0;
           for (std::size_t k = 0; k + 1 < held.size(); ++k) {
             const double span = (held[k + 1].first + held[k + 1].second) / 2 - (held[k].first + held[k].second) / 2;
             spans.push_back(std::round(span));
             longest = std::max(longest, span);
           }
-          // the grid's crossings between the first and the last support
+          // the grid's crossings between supports (where a post could go): told
+          json crossings = json::array(), points = json::array();
           if (held.size() >= 2)
             if (const auto* grid = gridFor(*r); grid)
               if (const auto* g = std::get_if<GroupNode>(&grid->recipe.base); g && g->grid) {
@@ -677,29 +729,39 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
                   if (s <= held.front().second + tol || s >= held.back().first - tol) continue;
                   if (std::any_of(held.begin(), held.end(), [&](const auto& h) { return s >= h.first - tol && s <= h.second + tol; }))
                     continue;
-                  unsupported.push_back({{"at", point(along(p, q, s))}});
-                  points.push_back(point(along(p, q, s)));
+                  crossings.push_back({{"at", point(along(p, q, s))}});
                 }
               }
-          const bool two = held.size() >= 2;
-          emit("NOB-02", targets, two && unsupported.empty() ? "pass" : "fail",
-               !two ? "fewer_than_two_supports" : unsupported.empty() ? "supported_at_crossings" : "crossing_without_post",
-               !two ? "登り梁を受ける" + std::string(r->role == "ridge" ? "棟木" : "母屋") + "を下で受ける柱・束・梁が 2 か所より少ないです"
-               : unsupported.empty()
-                   ? "登り梁を受ける" + std::string(r->role == "ridge" ? "棟木" : "母屋") +
-                         "は、通りの交点ごとに柱・束・梁で受けています（断面・たわみは SEC-01 で未評価）"
-                   : "登り梁を受ける" + std::string(r->role == "ridge" ? "棟木" : "母屋") + "の下の通りの交点 " +
-                         std::to_string(unsupported.size()) +
-                         " か所に柱も束もありません（柱・束を足すか、棟木の断面を構造計算で確かめてください）",
+          // the long spans' middles, to see where they are
+          constexpr double table = 4000;  // 令84条 表「木造のもや」：支点間の距離 4 m 以下まで（Loads.cpp purlin_4m）
+          for (std::size_t k = 0; k + 1 < held.size(); ++k) {
+            const double a0 = (held[k].first + held[k].second) / 2, a1 = (held[k + 1].first + held[k + 1].second) / 2;
+            if (a1 - a0 > table + 1) points.push_back(point(along(p, q, (a0 + a1) / 2)));
+          }
+          const bool two = held.size() >= 2, within = longest <= table + 1;
+          const std::string name = r->role == "ridge" ? "棟木" : "母屋";
+          emit("NOB-02", targets, !two ? "fail" : within ? "pass" : "not_evaluated",
+               !two ? "fewer_than_two_supports" : within ? "span_within_load_table" : "span_beyond_load_table",
+               !two ? "登り梁を受ける" + name + "を下で受ける柱・束・梁が 2 か所より少ないです"
+               : within
+                   ? "登り梁を受ける" + name + "は柱・束・梁 " + std::to_string(held.size()) + " か所で受け、支点間は最大 " +
+                         std::to_string(static_cast<long long>(std::llround(longest))) +
+                         " mm です（令84条のもやの表の範囲。断面・たわみは SEC-01 で未評価）"
+                   : "登り梁を受ける" + name + "の支点間が " + std::to_string(static_cast<long long>(std::llround(longest))) +
+                         " mm で、令84条の表（もやの支点間 4 m 以下まで）に行が無く、屋根の重さを決められません。棟持ち柱・束を足すか、"
+                         "構造計算で確かめてください",
                {{"supports", supports},
                 {"spans", spans},
                 {"max_span", std::round(longest)},
                 {"overhang_start", held.empty() ? json(nullptr) : json(std::round(held.front().first))},
                 {"overhang_end", held.empty() ? json(nullptr) : json(std::round(length - held.back().second))},
-                {"unsupported", unsupported},
+                {"crossings_between", crossings},
                 {"points", points},
                 {"unit", "mm"}},
-               {{"contact_tolerance", tol}, {"unit", "mm"}});
+               {{"contact_tolerance", tol},
+                {"unit", "mm"},
+                {"load_table_span", table},
+                {"law", "令84条 表（木造のもや：支点間の距離が四メートル以下の場合）。段階8 の屋根の重さと同じ数え方"}});
         }
       // NOB-03, NOB-04, NOB-05, NOB-06: per frame with 登り梁.
       for (const auto& [frame, beams] : slopedByFrame) {

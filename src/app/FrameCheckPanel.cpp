@@ -42,6 +42,8 @@ QString measures(const json& row) {
         .arg(number(m.at("max_plan_offset")), number(r.at("tolerance")));
   if (m.contains("intersection_volume"))
     return QStringLiteral("重複体積 %1 mm³").arg(number(m.at("intersection_volume")));
+  if (m.contains("cantilever"))  // lane nobori7: a cantilever end, told for reference
+    return QStringLiteral("持ち出し %1 mm ／ 内側の支点間 %2 mm（参考）").arg(number(m.at("cantilever")), number(m.at("back_span")));
   if (m.contains("at")) {
     const auto& at = m.at("at");
     return QStringLiteral("端部 (%1, %2, %3) mm ／ 受け材 %4件")
@@ -55,10 +57,10 @@ QString measures(const json& row) {
   // lane nobori2: the 登り梁 rows
   if (row.at("rule").get<std::string>().rfind("NOB-", 0) == 0) {
     if (m.contains("max_span"))
-      return QStringLiteral("スパン最大 %1 mm ／ 受け %2 か所 ／ 受けの無い交点 %3 か所")
+      return QStringLiteral("支点間 最大 %1 mm ／ 支点 %2 か所 ／ 支点の間の柱の無い交点 %3 か所")
           .arg(number(m.at("max_span")))
           .arg(m.at("supports").size())
-          .arg(m.at("unsupported").size());
+          .arg(m.at("crossings_between").size());
     if (m.contains("unsupported_ends"))
       return QStringLiteral("受け %1 か所 ／ 受けの無い端 %2").arg(m.at("supports").size()).arg(m.at("unsupported_ends").size());
     if (m.contains("lacking"))
