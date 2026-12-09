@@ -254,6 +254,11 @@ class Viewport : public QWidget {
   // The drawn cut lines of the walls (world, 1 mm under the cut); null when there are none.
   TopoDS_Shape wallOutlineShape() const { return wallOutlines_.IsNull() ? TopoDS_Shape() : wallOutlines_->Shape(); }
   std::size_t diagnosticShapeCount() const { return diagnostics_.size(); }
+  // Lane nobori2: the members of the 架構チェック row clicked, lit over the model in the row's colour (their solids
+  // half see-through, their edges thick, on top), and the places the row names (measured.points) as small balls;
+  // their own layer, cleared with an empty list.
+  void setCheckHighlight(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes);
+  std::size_t checkHighlightCount() const { return checkHighlight_.size(); }
   std::size_t fireSpreadShapeCount() const { return fireSpread_.size(); }
   std::size_t fireCompartmentShapeCount() const { return fireCompartments_.size(); }
   std::size_t roleShapeCount() const { return roles_.size(); }
@@ -601,6 +606,7 @@ class Viewport : public QWidget {
   Handle(AIS_Shape) inspectionMarker_;
   std::vector<Handle(AIS_Shape)> roles_;
   std::vector<Handle(AIS_Shape)> diagnostics_;
+  std::vector<Handle(AIS_Shape)> checkHighlight_;  // lane nobori2
   void setFireReviewShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes,
                            std::vector<Handle(AIS_Shape)>& display);
   std::vector<Handle(AIS_Shape)> fireSpread_, fireCompartments_;

@@ -22,6 +22,9 @@ class FrameCheckPanel : public PanelDock {
   bool computing() const { return dirty_ || job_.valid(); }
   const std::string& resultJson() const { return result_; }
   bool exportCsv(const QString& path) const;
+  // Lane nobori2: lights row `row`'s members (and its points) in 3D; -1 clears. How many shapes are lit (tests).
+  void highlightRow(int row);
+  int highlighted() const { return highlighted_; }
 
  private:
   void launch();
@@ -38,5 +41,6 @@ class FrameCheckPanel : public PanelDock {
   long long epoch_ = 0, jobEpoch_ = 0, jobRevision_ = 0;
   bool dirty_ = true;
   std::string result_;
+  int highlighted_ = 0;
 };
 }  // namespace sbr::app

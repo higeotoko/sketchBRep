@@ -109,7 +109,7 @@ std::string slopedBeams(const doc::Document& document, const std::string& frame)
               {"role", {{"name", role.at("name")}, {"default_section", role.at("default_section")}, {"sections", role.at("sections")}}},
               {"note", "登り梁の天端は、両端の切った所（鉛直切り）での上端の高さ（屋根の下面）。符号の頭文字は "
                        "set_construction_overrides の roles.entries.sloped_beam.mark_prefix で図面ごとに選べます。"
-                       "支え・仕口の照合は check_frame の受け持ち（このレーンでは未評価）。"}}
+                       "支え・水平構面・振れ止め・仕口の照合は check_frame NOB-01〜06。"}}
       .dump();
 }
 }  // namespace sbr::construction

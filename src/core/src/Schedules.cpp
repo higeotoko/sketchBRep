@@ -2098,7 +2098,7 @@ draw::Table materialTableOf(const Document& document) {
   // (as roles.json lists them; the parsed object would sort the keys)
   std::map<std::string, std::size_t> rank;
   for (const char* role : {"sill", "floor_girder", "floor_post", "joist", "floor_sheathing", "through_column", "column",
-                           "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "sloped_beam", "horizontal_brace", "brace",
+                           "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "sloped_beam", "blocking", "horizontal_brace", "brace",
                            "roof_post", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "lintel", "window_sill"})
     rank.emplace(role, rank.size());
   std::stable_sort(order.begin(), order.end(), [&](const auto& a, const auto& b) {
