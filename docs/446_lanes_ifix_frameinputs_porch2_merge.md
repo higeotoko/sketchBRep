@@ -36,4 +36,4 @@
 
 ## Linux CI
 
-- （push 後に書く）
+- run 48240233485 success 5272811。
