@@ -36,4 +36,4 @@
 
 ## Linux CI
 
-- （push 後に書く）
+- run 48384521324 success 9dd586e。
