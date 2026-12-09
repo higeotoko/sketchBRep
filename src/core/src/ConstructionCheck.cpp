@@ -16,6 +16,7 @@
 #include <map>
 #include <nlohmann/json.hpp>
 #include <set>
+#include <tuple>
 
 #include "sbr/ConstructionFrame.h"
 #include "sbr/ConstructionGuide.h"
@@ -28,7 +29,9 @@ using namespace doc;
 using json = nlohmann::json;
 constexpr const char* kVersion = "construction-check-1";
 const std::vector<std::string> kRules = {"COM-01", "COM-02", "COM-03", "MOD-01", "MOD-02", "TMB-01", "TMB-02",
-                                         "TMB-03", "TMB-04", "LAT-01", "LAT-02", "LAT-03", "SEC-01"};
+                                         "TMB-03", "TMB-04", "LAT-01", "LAT-02", "LAT-03", "SEC-01",
+                                         // lane nobori2: the 登り梁
+                                         "NOB-01", "NOB-02", "NOB-03", "NOB-04", "NOB-05", "NOB-06"};
 std::string attr(const Object& o, const std::string& key) {
   const auto it = o.attributes.find(key);
   return it == o.attributes.end() ? "" : it->second;
@@ -36,7 +39,8 @@ std::string attr(const Object& o, const std::string& key) {
 bool column(const std::string& role) { return role == "column" || role == "through_column"; }
 bool beam(const std::string& role) {
   return std::set<std::string>{"floor_beam", "rim_beam", "eave_beam", "roof_beam", "floor_girder",
-                               "lintel",     "beam",     "girder",    "purlin",    "ridge"}
+                               "lintel",     "beam",     "girder",    "purlin",    "ridge",
+                               "sloped_beam"}  // lane nobori2: 登り梁 (its own supports: NOB-01)
       .count(role);
 }
 struct Member {
@@ -68,7 +72,9 @@ bool includesPoint(const TopoDS_Shape& shape, const gp_Pnt& p, double tol) {
 // and the purlins' ends. That wedge is the seat (小返り・垂木欠き, not modelled), not two timbers in one place:
 // the shared solid lies at the support's top, no deeper than that rise (a rafter) or the member's own depth.
 bool rafterSeat(const Member& a, const Member& b, const Bnd_Box& overlap) {
-  const auto sloped = [](const Member& m) { return m.role == "rafter" || m.role == "hip_rafter" || m.role == "valley_rafter"; };
+  const auto sloped = [](const Member& m) {
+    return m.role == "rafter" || m.role == "hip_rafter" || m.role == "valley_rafter" || m.role == "sloped_beam";  // nobori2
+  };
   const Member* rafter = sloped(a) && !sloped(b) ? &a : sloped(b) && !sloped(a) ? &b : nullptr;
   if (!rafter) return false;
   const Member& support = rafter == &a ? b : a;
@@ -80,7 +86,9 @@ bool rafterSeat(const Member& a, const Member& b, const Bnd_Box& overlap) {
   double x0, y0, z0, x1, y1, z1, sx0, sy0, sz0, sx1, sy1, sz1;
   overlap.Get(x0, y0, z0, x1, y1, z1);
   support.bounds.Get(sx0, sy0, sz0, sx1, sy1, sz1);
-  const double deepest = rafter->role == "rafter" ? slope * support.recipe->section.width / 2
+  // (a 登り梁 is seated with a 水平切り over its supports; what is left is at most the slope's rise across half the
+  // support's width, as a 垂木's)
+  const double deepest = rafter->role == "rafter" || rafter->role == "sloped_beam" ? slope * support.recipe->section.width / 2
                                                   : rafter->recipe->section.depth * std::sqrt(1 + slope * slope);
   return z1 >= sz1 - 1 && z1 <= sz1 + 1 && z1 - z0 <= deepest + 1;
 }
@@ -279,6 +287,12 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
             stock = it->second.at("inputs").at("stock_length");
             basis = "frame_input";
           }
+          // Lane nobori2: a role's own stock length (roles.json "stock_length", the 登り梁's one 6 m piece), as the
+          // frame generator joins it.
+          if (const auto& r = guide.at("roles").at("entries"); r.contains(m.role) && r.at(m.role).contains("stock_length")) {
+            stock = r.at(m.role).at("stock_length");
+            basis = "role_stock";
+          }
           const double length = m.a.Distance(m.b);
           // A1-15: a one-piece role (roles.json "jointless": 通し柱・管柱・間柱・束) is not spliced. Longer
           // than the stock, it needs one long piece: fine while a stock choice (presets stock_length
@@ -315,7 +329,10 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
                   {"unit", "mm"},
                   {"basis", basis},
                   {"source", basis == "frame_input" ? json{{"type", "user_input"}, {"frame", m.frame}}
-                                                    : guide.at("presets").at("source")},
+                             : basis == "role_stock"
+                                 ? json{{"type", "role_table"}, {"role", m.role},
+                                        {"note", guide.at("roles").at("entries").at(m.role).value("stock_note", std::string())}}
+                                 : guide.at("presets").at("source")},
                   {"override_source",
                    guide.value("overrides", json::object()).value("source", json::object())}});
           }
@@ -421,6 +438,7 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
         }
         for (const auto& rule : {std::string("COM-02"), std::string("TMB-02")}) {
           if (!wanted.count(rule) || (rule == "TMB-02" && vertical)) continue;
+          if (m.role == "sloped_beam") break;  // lane nobori2: a 登り梁's ends are NOB-01
           if (!m.recipe || m.edited || (vertical && xyDistance(m.a, m.b) > tol) ||
               (!vertical && std::abs(m.a.Z() - m.b.Z()) > tol)) {
             missing(rule, m, "編集後の形や斜材の支えは未対応です");
@@ -477,6 +495,373 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
             emit("MOD-02", {id}, "fail", "allocation_member_missing", "割付に記録した部材が削除されています",
                  {{"missing_id", target}});
       }
+    // ---- Lane nobori2 (docs/406 その 22, docs/lanes/nobori2.md): the 登り梁 (sloped_beam) ----
+    // NOB-01 both ends carried; NOB-02 the 棟木・母屋 under them carried at the grid crossings; NOB-03 the level
+    // frame (令46条3項・平28国交告691号) with the 品確法 roof-face row for reference; NOB-04 振れ止め (令46条3項);
+    // NOB-05 the joints' fastening (令47条・平12建告1460号 三号); NOB-06 the interior columns' load (a notice).
+    const bool anySloped = std::any_of(members.begin(), members.end(), [](const Member& m) { return m.role == "sloped_beam"; });
+    // A frame without 登り梁 (a 和小屋) reads as before: the NOB rules only when asked for by name.
+    if (!anySloped && !options.contains("rules"))
+      for (auto it = wanted.begin(); it != wanted.end();) it = it->rfind("NOB-", 0) == 0 ? wanted.erase(it) : std::next(it);
+    const json lawSource = {
+        {"order", {{"name", "建築基準法施行令"}, {"url", "https://laws.e-gov.go.jp/law/325CO0000000338"}, {"read", "2026-12-09"}}},
+        {"notice_691",
+         {{"name", "平成28年国土交通省告示第691号（床組及び小屋ばり組に木板その他これに類するものを打ち付ける基準）"},
+          {"url", "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006586.pdf"}}},
+        {"notice_1460",
+         {{"name", "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法）"},
+          {"url", "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf"}}}};
+    if (anySloped) {
+      // Where the line p-q (a member's underside) runs in or touches the members `take` accepts: per member, the
+      // stretch of it (mm from p) found at 10 mm steps.
+      struct Contact {
+        const Member* other;
+        double from, to;
+      };
+      const auto contacts = [&](const Member& m, const gp_Pnt& p, const gp_Pnt& q, const auto& take) {
+        std::vector<Contact> out;
+        const double length = p.Distance(q);
+        if (length < 1) return out;
+        const gp_Vec unit = gp_Vec(p, q) / length;
+        Bnd_Box line;
+        line.Add(p);
+        line.Add(q);
+        line.Enlarge(tol);
+        const int steps = std::max(1, static_cast<int>(std::ceil(length / 10)));
+        for (const auto& other : members) {
+          if (other.object == m.object || other.shape.IsNull() || other.bounds.IsVoid() || !take(other)) continue;
+          if (other.bounds.IsOut(line)) continue;
+          double x0, y0, z0, x1, y1, z1;
+          other.bounds.Get(x0, y0, z0, x1, y1, z1);
+          double lo = 1e300, hi = -1e300;
+          for (int k = 0; k <= steps; ++k) {
+            const double s = length * k / steps;
+            const gp_Pnt at = p.Translated(unit * s);
+            if (at.X() < x0 - tol || at.X() > x1 + tol || at.Y() < y0 - tol || at.Y() > y1 + tol || at.Z() < z0 - tol ||
+                at.Z() > z1 + tol)
+              continue;
+            if (includesPoint(other.shape, at, tol)) lo = std::min(lo, s), hi = std::max(hi, s);
+          }
+          if (lo <= hi) out.push_back({&other, lo, hi});
+        }
+        return out;
+      };
+      const auto along = [](const gp_Pnt& p, const gp_Pnt& q, double s) {
+        const double length = p.Distance(q);
+        return length < 1e-9 ? p : p.Translated(gp_Vec(p, q) * (s / length));
+      };
+      const auto touching = [&](const Member& a, const Member& b) {
+        if (a.bounds.IsVoid() || b.bounds.IsVoid() || a.shape.IsNull() || b.shape.IsNull()) return false;
+        Bnd_Box box = a.bounds;
+        box.Enlarge(tol);
+        if (box.IsOut(b.bounds)) return false;
+        BRepExtrema_DistShapeShape distance(a.shape, b.shape);
+        return distance.IsDone() && distance.Value() <= tol;
+      };
+      const auto attribute = [](const Member& m, const char* key) { return attr(*m.object, key); };
+      std::map<std::string, std::set<const Member*>> carriers;  // 棟木・母屋 under the 登り梁, per frame
+      std::map<std::string, std::vector<const Member*>> slopedByFrame;
+      // NOB-01: each 登り梁 carried towards both its ends (a 桁・母屋・棟木・梁 it sits on or a 棟木・隅木・谷木・梁 it
+      // frames into, on each side of its middle).
+      static const std::set<std::string> passing = {"sloped_beam", "blocking", "horizontal_brace", "rafter", "brace", "stud"};
+      for (const auto& m : members) {
+        if (m.role != "sloped_beam") continue;
+        slopedByFrame[m.frame].push_back(&m);
+        // (the contacts are also what NOB-02 and NOB-06 start from: the 棟木・母屋 under the 登り梁)
+        if (!m.selected || !(wanted.count("NOB-01") || wanted.count("NOB-02") || wanted.count("NOB-06"))) continue;
+        if (!m.recipe || m.edited) {
+          missing("NOB-01", m, "編集した登り梁の支えは未対応です");
+          continue;
+        }
+        const bool aLow = m.bottomA.Z() <= m.bottomB.Z();
+        const gp_Pnt low = aLow ? m.bottomA : m.bottomB, high = aLow ? m.bottomB : m.bottomA;
+        const double length = low.Distance(high);
+        auto found = contacts(m, low, high, [&](const Member& o) { return !passing.count(o.role); });
+        // An end framed in at an angle (a 配付け against a 隅木・谷木: its nearer corner at the other's face, its
+        // middle line short of it) touches by its solid, not its middle line: the nearest point, along the beam.
+        {
+          Bnd_Box box = m.bounds;
+          box.Enlarge(tol);
+          const gp_Vec unit = length > 1 ? gp_Vec(low, high) / length : gp_Vec(0, 0, 1);
+          for (const auto& other : members) {
+            if (other.object == m.object || passing.count(other.role) || other.shape.IsNull() || other.bounds.IsVoid() ||
+                box.IsOut(other.bounds) ||
+                std::any_of(found.begin(), found.end(), [&](const Contact& c) { return c.other == &other; }))
+              continue;
+            BRepExtrema_DistShapeShape distance(m.shape, other.shape);
+            if (!distance.IsDone() || distance.NbSolution() < 1 || distance.Value() > tol) continue;
+            const double s = std::clamp(gp_Vec(low, distance.PointOnShape1(1)).Dot(unit), 0.0, length);
+            found.push_back({&other, s, s});
+          }
+        }
+        json supports = json::array(), points = json::array();
+        bool lowKnown = false, highKnown = false, lowAny = false, highAny = false;
+        for (const auto& c : found) {
+          const bool known = column(c.other->role) || beam(c.other->role) || c.other->role == "roof_post" ||
+                             c.other->role == "hip_rafter" || c.other->role == "valley_rafter";
+          const bool lowSide = c.from <= length / 2, highSide = c.to >= length / 2;
+          (lowSide ? (known ? lowKnown : lowAny) : (known ? highKnown : highAny)) = true;
+          if (lowSide && highSide) (known ? highKnown : highAny) = true;
+          const gp_Pnt at = along(low, high, (c.from + c.to) / 2);
+          supports.push_back({{"id", c.other->object->id},
+                              {"role", c.other->role},
+                              {"from_mm", std::round(c.from)},
+                              {"to_mm", std::round(c.to)},
+                              {"end", c.to - c.from < 2 * tol + 10 ? "framed_in" : "bearing"},
+                              {"at", point(at)}});
+          points.push_back(point(at));
+          if (c.other->role == "ridge" || c.other->role == "purlin") carriers[m.frame].insert(c.other);
+        }
+        const bool ok = lowKnown && highKnown;
+        const bool unknown = !ok && (lowKnown || lowAny) && (highKnown || highAny);
+        json ends = json::array();
+        if (!lowKnown && !lowAny) ends.push_back(point(low)), points.push_back(point(low));
+        if (!highKnown && !highAny) ends.push_back(point(high)), points.push_back(point(high));
+        emit("NOB-01", {m.object->id}, ok ? "pass" : unknown ? "not_evaluated" : "fail",
+             ok ? "both_ends_supported" : unknown ? "support_role_unknown" : "end_without_support",
+             ok ? "登り梁の下側（水下）と上側（水上）の両方に、載る・取り付く横架材があります（仕口の緊結は NOB-05、耐力は未評価）"
+             : unknown ? "登り梁の端の受けの役割が分かりません（架構で作った部材でない物に当たっています）"
+                       : "登り梁の端（水下か水上）に、載る・取り付く横架材がありません",
+             {{"supports", supports},
+              {"unsupported_ends", ends},
+              {"points", points},
+              {"low_end", attribute(m, "low_end")},
+              {"high_end", attribute(m, "high_end")},
+              {"length", std::round(length)},
+              {"unit", "mm"}},
+             {{"contact_tolerance", tol}, {"unit", "mm"}, {"law", "令3章3節（木造）の横架材の支え：形の確かめ。接合耐力は未評価"}});
+      }
+      // NOB-02: the 棟木・母屋 that carry 登り梁, carried in turn at each grid crossing between their first and last
+      // support (a column, a 束 or a beam under them); the spans and the overhangs told.
+      for (const auto& [frame, set] : carriers)
+        for (const Member* r : set) {
+          if (!r->selected || !wanted.count("NOB-02")) continue;
+          if (!r->recipe || r->edited) {
+            missing("NOB-02", *r, "編集した棟木・母屋の支えは未対応です");
+            continue;
+          }
+          const gp_Pnt p = r->bottomA, q = r->bottomB;
+          const double length = p.Distance(q);
+          const auto found = contacts(*r, p, q, [&](const Member& o) {
+            return column(o.role) || o.role == "roof_post" || (beam(o.role) && o.role != "ridge" && o.role != "purlin" &&
+                                                                 o.role != "sloped_beam");
+          });
+          std::vector<std::pair<double, double>> held;
+          json supports = json::array();
+          std::vector<std::string> targets{r->object->id};
+          for (const auto& c : found) {
+            held.push_back({c.from, c.to});
+            supports.push_back({{"id", c.other->object->id}, {"role", c.other->role}, {"at", point(along(p, q, (c.from + c.to) / 2))}});
+            if (column(c.other->role) || c.other->role == "roof_post") targets.push_back(c.other->object->id);
+          }
+          std::sort(held.begin(), held.end());
+          json spans = json::array(), unsupported = json::array(), points = json::array();
+          double longest = 0;
+          for (std::size_t k = 0; k + 1 < held.size(); ++k) {
+            const double span = (held[k + 1].first + held[k + 1].second) / 2 - (held[k].first + held[k].second) / 2;
+            spans.push_back(std::round(span));
+            longest = std::max(longest, span);
+          }
+          // the grid's crossings between the first and the last support
+          if (held.size() >= 2)
+            if (const auto* grid = gridFor(*r); grid)
+              if (const auto* g = std::get_if<GroupNode>(&grid->recipe.base); g && g->grid) {
+                const auto toGrid = d.worldTransform(*grid).Inverted();
+                const gp_Pnt a = p.Transformed(toGrid), b = q.Transformed(toGrid);
+                std::vector<double> stations;
+                for (const auto& axis : g->grid->x)
+                  if (std::abs(b.X() - a.X()) > 1e-6) stations.push_back((axis.offset - a.X()) / (b.X() - a.X()) * length);
+                for (const auto& axis : g->grid->y)
+                  if (std::abs(b.Y() - a.Y()) > 1e-6) stations.push_back((axis.offset - a.Y()) / (b.Y() - a.Y()) * length);
+                for (const double s : stations) {
+                  if (s <= held.front().second + tol || s >= held.back().first - tol) continue;
+                  if (std::any_of(held.begin(), held.end(), [&](const auto& h) { return s >= h.first - tol && s <= h.second + tol; }))
+                    continue;
+                  unsupported.push_back({{"at", point(along(p, q, s))}});
+                  points.push_back(point(along(p, q, s)));
+                }
+              }
+          const bool two = held.size() >= 2;
+          emit("NOB-02", targets, two && unsupported.empty() ? "pass" : "fail",
+               !two ? "fewer_than_two_supports" : unsupported.empty() ? "supported_at_crossings" : "crossing_without_post",
+               !two ? "登り梁を受ける" + std::string(r->role == "ridge" ? "棟木" : "母屋") + "を下で受ける柱・束・梁が 2 か所より少ないです"
+               : unsupported.empty()
+                   ? "登り梁を受ける" + std::string(r->role == "ridge" ? "棟木" : "母屋") +
+                         "は、通りの交点ごとに柱・束・梁で受けています（断面・たわみは SEC-01 で未評価）"
+                   : "登り梁を受ける" + std::string(r->role == "ridge" ? "棟木" : "母屋") + "の下の通りの交点 " +
+                         std::to_string(unsupported.size()) +
+                         " か所に柱も束もありません（柱・束を足すか、棟木の断面を構造計算で確かめてください）",
+               {{"supports", supports},
+                {"spans", spans},
+                {"max_span", std::round(longest)},
+                {"overhang_start", held.empty() ? json(nullptr) : json(std::round(held.front().first))},
+                {"overhang_end", held.empty() ? json(nullptr) : json(std::round(length - held.back().second))},
+                {"unsupported", unsupported},
+                {"points", points},
+                {"unit", "mm"}},
+               {{"contact_tolerance", tol}, {"unit", "mm"}});
+        }
+      // NOB-03, NOB-04, NOB-05, NOB-06: per frame with 登り梁.
+      for (const auto& [frame, beams] : slopedByFrame) {
+        if (std::none_of(beams.begin(), beams.end(), [](const Member* b) { return b->selected; })) continue;
+        const auto manifest = manifests.find(frame);
+        const json inputs = manifest != manifests.end() && manifest->second.is_object()
+                                ? manifest->second.value("inputs", json::object()).value("noboribari", json::object())
+                                : json::object();
+        std::vector<std::string> beamIds;
+        double steepest = 0;
+        for (const auto* b : beams) {
+          beamIds.push_back(b->object->id);
+          const double run = xyDistance(b->a, b->b);
+          if (run > 1) steepest = std::max(steepest, std::atan(std::abs(b->a.Z() - b->b.Z()) / run) * 180 / std::acos(-1.0));
+        }
+        // NOB-03: a 火打ち at each outer corner of the 桁 recorded for the zone, or the roof's boards (not evaluated).
+        if (wanted.count("NOB-03")) {
+          const json corners = manifest != manifests.end() && manifest->second.is_object()
+                                   ? manifest->second.value("nobori_corners", json::array())
+                                   : json::array();
+          const std::string diaphragm = inputs.is_object() ? inputs.value("diaphragm", std::string("hiuchi")) : "hiuchi";
+          if (corners.empty())
+            emit("NOB-03", beamIds, "not_evaluated", "corners_not_recorded",
+                 "登り梁の区域の桁の隅角が架構の記録にありません（この版より前に作った架構）。架構を作り直すと照らせます",
+                 {}, {{"law", "令46条3項・平28国交告691号 一"}, {"source", lawSource}});
+          else if (diaphragm == "roof_sheathing")
+            emit("NOB-03", beamIds, "not_evaluated", "roof_sheathing_equivalence_not_evaluated",
+                 "水平構面を屋根面の板材でとる選び（火打ちなし）。平28国交告691号 二は根太・はり（間隔 500 mm 以下）に厚さ 30・幅 "
+                 "180 mm 以上の板材を N90 @60 以下で打ち、横架材の上端と根太等の上端を同じ高さにする形で、登り梁の屋根面の合板がこれと"
+                 "「同等以上」かは照らせません（構造計算か、評価の資料で確かめてください）",
+                 {{"corners", corners.size()}, {"diaphragm", diaphragm}}, {{"law", "令46条3項・平28国交告691号 二"}, {"source", lawSource}});
+          else {
+            json found = json::array(), lacking = json::array(), points = json::array();
+            std::vector<std::string> targets;
+            for (const auto& c : corners) {
+              const gp_Pnt at(c.at("at")[0].get<double>(), c.at("at")[1].get<double>(), c.at("at")[2].get<double>());
+              // the corner in the world (the record is in the frame's coordinates)
+              gp_Pnt world = at;
+              if (const auto* f = d.find(frame)) world = at.Transformed(d.worldTransform(*f));
+              const Member* brace = nullptr;
+              for (const auto& o : members) {
+                if (o.role != "horizontal_brace" || !o.recipe) continue;
+                if (xyDistance(o.a, world) > 1500 || xyDistance(o.b, world) > 1500) continue;
+                if (std::abs(o.a.Z() - world.Z()) > 150 || std::abs(o.b.Z() - world.Z()) > 150) continue;
+                brace = &o;
+                break;
+              }
+              if (brace) {
+                found.push_back({{"at", point(world)}, {"brace", brace->object->id}});
+                targets.push_back(brace->object->id);
+              } else {
+                lacking.push_back({{"at", point(world)}});
+                points.push_back(point(world));
+              }
+            }
+            if (targets.empty()) targets = beamIds;
+            emit("NOB-03", targets, lacking.empty() ? "pass" : "fail",
+                 lacking.empty() ? "corner_braces_found" : "corner_brace_missing",
+                 lacking.empty() ? "登り梁の区域の桁の隅角（出隅）に火打ちがあります（平28国交告691号 一）"
+                                 : "登り梁の区域の桁の隅角（出隅） " + std::to_string(lacking.size()) +
+                                       " か所に火打ちがありません（平28国交告691号 一。小屋梁が無いので桁の高さで入れます）",
+                 {{"corners", found}, {"lacking", lacking}, {"points", points}, {"diaphragm", diaphragm}},
+                 {{"law", "令46条3項・平28国交告691号 一（隅角に火打ち材）"}, {"source", lawSource}});
+          }
+          // For reference only: the 品確法 (評価方法基準) roof-face rows; not a building-standard rule.
+          emit("NOB-03", beamIds, "not_evaluated", "reference_housing_performance",
+               "参考（品確法の評価方法基準。建築基準法の仕様規定ではありません）：屋根面の存在床倍率は、構造用合板等 9 mm 以上を"
+               "たる木に N50 @150 以下で打つ時 勾配 30° 以下 0.7・45° 以下 0.5、板材（厚さ 9・幅 180 以上）0.2・0.1。"
+               "登り梁に直に張る屋根面がこの行に入るかは字からは決まりません",
+               {{"steepest_pitch_deg", std::round(steepest * 10) / 10},
+                {"band", steepest <= 30 + 1e-9 ? "30°以下" : steepest <= 45 + 1e-9 ? "45°以下" : "45°超（表に無い）"}},
+               {{"reference",
+                 {{"name", "評価方法基準（平13国交告1347号、令6国交告1000号まで）1-1(3)ホ 屋根面の存在床倍率"},
+                  {"url", "https://www1.mlit.go.jp/jutakukentiku/house/content/001753323.pdf"},
+                  {"page", "PDF p16"},
+                  {"rows",
+                   {{{"row", "(11)"}, {"what", "構造用合板等 9 mm 以上・たる木に N50 @150 以下・勾配 45° 以下"}, {"factor", 0.5}},
+                    {{"row", "(12)"}, {"what", "同・勾配 30° 以下"}, {"factor", 0.7}},
+                    {{"row", "(13)"}, {"what", "板材 9 mm 以上・幅 180 mm 以上・勾配 45° 以下"}, {"factor", 0.1}},
+                    {{"row", "(14)"}, {"what", "同・勾配 30° 以下"}, {"factor", 0.2}}}}}},
+                {"normative", "reference"}});
+        }
+        // NOB-04: 振れ止め: a 転び止め against each 登り梁.
+        if (wanted.count("NOB-04")) {
+          std::vector<std::string> without, blocks;
+          json points = json::array();
+          for (const auto* b : beams) {
+            bool held = false;
+            for (const auto& o : members)
+              if (o.role == "blocking" && touching(*b, o)) {
+                held = true;
+                if (std::find(blocks.begin(), blocks.end(), o.object->id) == blocks.end()) blocks.push_back(o.object->id);
+              }
+            if (!held) {
+              without.push_back(b->object->id);
+              points.push_back(point(gp_Pnt((b->a.X() + b->b.X()) / 2, (b->a.Y() + b->b.Y()) / 2, (b->a.Z() + b->b.Z()) / 2)));
+            }
+          }
+          const bool off = inputs.is_object() && inputs.contains("blocking") && inputs.at("blocking") == false;
+          emit("NOB-04", without.empty() ? blocks : without, without.empty() ? "pass" : "fail",
+               without.empty() ? "blocking_found" : "blocking_missing",
+               without.empty() ? "登り梁のどれにも転び止め（振れ止め）が取り付いています（令46条3項）"
+                               : "転び止め（振れ止め）が取り付いていない登り梁が " + std::to_string(without.size()) + " 本あります" +
+                                     (off ? "（転び止めを作らない選び：noboribari.blocking false）" : "") +
+                                     "。令46条3項は小屋組に振れ止めを求めます（構造計算で確かめた時を除く）",
+               {{"sloped_beams", beams.size()}, {"without", without.size()}, {"blocks", blocks.size()}, {"points", points}},
+               {{"law", "令46条3項（小屋組には振れ止めを設ける）"}, {"source", lawSource}});
+        }
+        // NOB-05: the joints at each end: the fastening (a hardware product) is the input that 告示1460号 三号 asks
+        // for (ボルト締・かすがい打・込み栓打その他で存在応力を伝える緊結); the form alone (乗せ掛け…) is not it.
+        if (wanted.count("NOB-05")) {
+          std::map<std::tuple<std::string, std::string, std::string>, std::vector<std::string>> groups;
+          for (const auto* b : beams) {
+            const std::string lowEnd = attribute(*b, "low_end"), highEnd = attribute(*b, "high_end");
+            groups[{lowEnd == "eave" ? "eave:" + attribute(*b, "eave_joint") : "upper:" + lowEnd,
+                    lowEnd == "eave" ? attribute(*b, "eave_hardware") : attribute(*b, "ridge_hardware"), "low"}]
+                .push_back(b->object->id);
+            groups[{"upper:" + highEnd + (highEnd == "ridge" ? "/" + attribute(*b, "ridge_joint") : std::string()),
+                    attribute(*b, "ridge_hardware"), "high"}]
+                .push_back(b->object->id);
+          }
+          for (const auto& [key, ids] : groups) {
+            const auto& [joint, hardware, side] = key;
+            const bool given = !hardware.empty();
+            const std::string place = joint.rfind("eave:", 0) == 0 ? "軒（桁）側" : "棟・上端側";
+            emit("NOB-05", ids, given ? "pass" : "not_evaluated", given ? "fastening_given" : "fastening_missing",
+                 given ? "登り梁の" + place + "の仕口に緊結の方法（金物「" + hardware +
+                             "」）の入力があります（製品の耐力と存在応力の比べは未評価）"
+                       : "登り梁の" + place + "の仕口の緊結の方法（金物）が入力されていません。仕口の形だけでは平12建告1460号 三号の緊結になりません",
+                 {{"joint", joint}, {"hardware", hardware}, {"end", side}, {"count", ids.size()}},
+                 {{"law", "令47条1項・平12建告1460号 三号（ボルト締、かすがい打、込み栓打その他の構造方法で存在応力を伝えるように緊結）"},
+                  {"source", lawSource},
+                  {"input", side == "low" && joint.rfind("eave:", 0) == 0 ? "noboribari.eave_hardware" : "noboribari.ridge_hardware"}});
+          }
+        }
+        // NOB-06: the roof's load goes to the outer walls through the 登り梁 and to the columns under the 棟木・母屋:
+        // a load per floor area (負担面積) under-counts these interior columns (平成30年度 建築基準整備促進事業 S25).
+        if (wanted.count("NOB-06")) {
+          std::vector<std::string> posts;
+          for (const Member* r : carriers[frame])
+            for (const auto& o : members)
+              if ((column(o.role) || o.role == "roof_post") && o.recipe && xyDistance(o.a, o.b) <= tol) {
+                const double top = std::max(o.a.Z(), o.b.Z());
+                if (std::abs(top - std::min(r->bottomA.Z(), r->bottomB.Z())) > tol + 1) continue;
+                const double rx = r->b.X() - r->a.X(), ry = r->b.Y() - r->a.Y(), rl = std::hypot(rx, ry);
+                if (rl < 1) continue;
+                const double off = std::abs(rx * (o.a.Y() - r->a.Y()) - ry * (o.a.X() - r->a.X())) / rl;
+                const double t = (rx * (o.a.X() - r->a.X()) + ry * (o.a.Y() - r->a.Y())) / (rl * rl);
+                if (off <= tol + 1 && t > -1e-3 && t < 1 + 1e-3 && column(o.role)) posts.push_back(o.object->id);
+              }
+          if (!posts.empty())
+            emit("NOB-06", posts, "not_evaluated", "interior_column_tributary_notice",
+                 "注意：登り梁の屋根は荷重が外周の壁と棟木・母屋の下の柱へ流れます。内部の柱の負担を床面積（負担面積）で配ると危険側に"
+                 "なる事があります。柱の負担・N値・柱の小径は、棟木・母屋からの荷重で確かめてください",
+                 {{"columns", posts.size()}},
+                 {{"reference",
+                   {{"name", "平成30年度 建築基準整備促進事業 S25「断面の大きい軸材料等を用いる木造建築物の技術基準に関する検討」"},
+                    {"url", "https://www.mlit.go.jp/common/001288915.pdf"},
+                    {"page", "PDF p12"}}}});
+        }
+      }
+    }
     bool complete = true;
     if (wanted.count("COM-01") && selectedCount > 0) {
       int pairs = 0, hits = 0, exempt = 0, unknown = 0, seats = 0;

@@ -3149,7 +3149,7 @@ const std::vector<CommandDef>& commands() {
        "the 仕口 forms (eave_joint, ridge_joint) and products given. mark_prefix: the letters of their marks (G by "
        "default; set_construction_overrides roles.entries.sloped_beam.mark_prefix chooses them per drawing set). "
        "Make or change them with generate_frame {inputs:{roof_framing, noboribari}}; a single one's section with "
-       "set_frame_member_sections. Checks of their supports and joints are not made here (not evaluated).",
+       "set_frame_member_sections. Their supports, level frame, 振れ止め and joints are checked by check_frame NOB-01..06.",
        SCHEMA({"type": "object", "properties": {"frame": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          return json::parse(construction::slopedBeams(m.document(), a.value("frame", std::string())));
@@ -6691,7 +6691,7 @@ const std::vector<CommandDef>& commands() {
        "line gives way there), sills_under_braces:true adds sills under first-storey braces on interior lines, "
        "spacing:{joist/rafter:{mode:equal_division|fixed_pitch,divisions:2,pitch:455}},sections:{role:catalog_id}, "
        "roof_framing:wagoya|noboribari or {main:…,lower:…} (lane nobori1, docs/406 その 22: per roof zone - main: the roof over the top storey, lower: the 下屋 - the 小屋組 is 和小屋 (wagoya, the default: 小屋梁・小屋束・母屋・垂木) or 登り梁 (noboribari: no 小屋梁 across and no 小屋束; 登り梁, role sloped_beam, along each roof plane's fall with their tops on the roof's underside, from the 桁 to the 棟木, the 棟木 on 束 over the 桁 at the walls and on the columns under it, raised to it; needs a roof made by create_roof over the zone, else 和小屋 and a warning). "
-       "noboribari:{spacing:910 (@), eave_joint:nosekake|watariago|ookire (桁: 乗せ掛け / 渡り腮 / 大入れ蟻掛け), seat_depth:30 (渡り腮の欠き), eave_projection:null|mm from the 桁芯 (null: to the roof's eave edge), ridge_joint:on_ridge|butt (棟木に乗せる / 突き付け), purlins:none|middle|[grid names] (母屋 under the 登り梁; a 片流れ's top over the wall is always made), eave_hardware, ridge_hardware (free product text)}: the ends are cut plumb (鉛直切り) and seated with a 水平切り over the 桁・棟木・母屋; the 棟木・母屋・隅木・谷木 take the sloped_beam section unless sections gives theirs. The result's noboribari lists each zone: roof_adjust (the roof height the 登り梁 sit on the 桁 at: change_roof {id, height}, then make the frame again), raised_columns, kept_ties (a 小屋梁 kept over a column with nothing else on it), unsupported, seat_conflicts. "
+       "noboribari:{spacing:910 (@), eave_joint:nosekake|watariago|ookire (桁: 乗せ掛け / 渡り腮 / 大入れ蟻掛け), seat_depth:30 (渡り腮の欠き), eave_projection:null|mm from the 桁芯 (null: to the roof's eave edge), ridge_joint:on_ridge|butt (棟木に乗せる / 突き付け), purlins:none|middle|[grid names] (母屋 under the 登り梁; a 片流れ's top over the wall is always made), eave_hardware, ridge_hardware (free product text; the fastening 告示1460号 三号 asks for, check_frame NOB-05), diaphragm:hiuchi|roof_sheathing (lane nobori2: 火打ち at the 桁's outer corners of the zone, or none: the roof's boards, NOB-03 not evaluated), blocking:true|false (転び止め between the 登り梁 over the 桁・棟木・母屋 they sit on: the 振れ止め of 令46条3項, NOB-04)}. A 登り梁 is one 6 m piece (roles.json stock_length 6000): a joint mark only when longer: the ends are cut plumb (鉛直切り) and seated with a 水平切り over the 桁・棟木・母屋; the 棟木・母屋・隅木・谷木 take the sloped_beam section unless sections gives theirs. The result's noboribari lists each zone: roof_adjust (the roof height the 登り梁 sit on the 桁 at: change_roof {id, height}, then make the frame again), raised_columns, kept_ties (a 小屋梁 kept over a column with nothing else on it), unsupported, seat_conflicts. "
        "sill_packing:20 (mm, 基礎パッキン under the sills: 土台天端 = 基礎天端 + sill_packing + sill depth; a foundation made from the frame takes the same gap as its packing_mm; made again, the heights follow the levels and a differing value is told), "
        "member_sections:{frame_key:catalog_id|null} (a piece's own section, e.g. one 小屋梁 105x210 or a 母屋 105x135, kept by every regeneration; the posts under it follow its underside, listed in the result's member_sections; easier: set_frame_member_sections with the pieces' ids)}. "
        "Shared component parts, six stage groups, levels and hardware (illustrative, products unselected). "
@@ -6834,6 +6834,12 @@ const std::vector<CommandDef>& commands() {
        }},
       {"check_frame",
        "Read-only timber diagnosis: COM-01..03, MOD-01..02, TMB-01..04, LAT-* placeholders and SEC-* outside scope. "
+       "Lane nobori2, the 登り梁 (sloped_beam; only when the frames have them, or asked for by name): NOB-01 both ends carried, "
+       "NOB-02 the 棟木・母屋 under them carried at each grid crossing (unsupported crossings, spans, overhangs), NOB-03 "
+       "令46条3項・平28国交告691号 一 a 火打ち at each outer corner of the 桁 (diaphragm roof_sheathing: not evaluated) plus a "
+       "品確法 roof-face row for reference, NOB-04 振れ止め (a 転び止め on each), NOB-05 令47条・平12建告1460号 三号 the "
+       "fastening product given at each end (none: not_evaluated), NOB-06 interior columns' load notice. Rows carry "
+       "measured.points (world mm) to show where; the GUI lights the targets in 3D when a row is clicked. "
        "Returns four outcomes, reason codes, measurements/units, provenance and checker version. "
        "Optional frame scopes the diagnosis to one generated group; rules filters IDs or prefixes with *. "
        "Geometry contact does not establish connection capacity or structural safety. No model changes, no undo.",

@@ -1,5 +1,6 @@
 #include "FrameCheckPanel.h"
 
+#include <BRepPrimAPI_MakeSphere.hxx>
 #include <QCheckBox>
 #include <QFileDialog>
 #include <QHeaderView>
@@ -12,6 +13,7 @@
 #include <nlohmann/json.hpp>
 
 #include "MainWindow.h"
+#include "Viewport.h"
 #include "sbr/ConstructionCheck.h"
 #include "sbr/ConstructionGuide.h"
 
@@ -50,6 +52,27 @@ QString measures(const json& row) {
     return QStringLiteral("柱 %1〜%2 mm ／ 1FL %3・2FL %4 mm")
         .arg(number(m.at("start_z")), number(m.at("end_z")), number(r.at("first_fl")),
              number(r.at("second_fl")));
+  // lane nobori2: the 登り梁 rows
+  if (row.at("rule").get<std::string>().rfind("NOB-", 0) == 0) {
+    if (m.contains("max_span"))
+      return QStringLiteral("スパン最大 %1 mm ／ 受け %2 か所 ／ 受けの無い交点 %3 か所")
+          .arg(number(m.at("max_span")))
+          .arg(m.at("supports").size())
+          .arg(m.at("unsupported").size());
+    if (m.contains("unsupported_ends"))
+      return QStringLiteral("受け %1 か所 ／ 受けの無い端 %2").arg(m.at("supports").size()).arg(m.at("unsupported_ends").size());
+    if (m.contains("lacking"))
+      return QStringLiteral("火打ち %1 か所 ／ 無い隅角 %2 か所").arg(m.at("corners").size()).arg(m.at("lacking").size());
+    if (m.contains("without"))
+      return QStringLiteral("登り梁 %1 本 ／ 転び止めの無い物 %2 本").arg(m.at("sloped_beams").get<int>()).arg(m.at("without").get<int>());
+    if (m.contains("hardware"))
+      return QStringLiteral("%1 本 ／ 金物 %2")
+          .arg(m.at("count").get<int>())
+          .arg(m.at("hardware").get<std::string>().empty() ? QStringLiteral("（未入力）") : string(m.at("hardware")));
+    if (m.contains("steepest_pitch_deg"))
+      return QStringLiteral("最も急な勾配 %1° ／ %2").arg(number(m.at("steepest_pitch_deg")), string(m.at("band")));
+    return {};
+  }
   if (m.contains("candidate_pairs"))
     return QStringLiteral("候補 %1組 ／ 衝突 %2組 ／ 接合候補 %3組")
         .arg(m.at("candidate_pairs").get<int>())
@@ -104,6 +127,10 @@ FrameCheckPanel::FrameCheckPanel(MainWindow* window)
         QFileDialog::getSaveFileName(this, tr("チェック結果を保存"), QString(), tr("CSV (*.csv)"));
     if (!path.isEmpty() && !exportCsv(path)) status_->setText(tr("CSVを保存できませんでした"));
   });
+  // Lane nobori2 (直感操作: 見た目で分かる): a row clicked lights its members in 3D in the row's colour, and the
+  // places it names (an end with nothing under it, a crossing without a post, a corner without a 火打ち) as balls;
+  // double-click also brings them into view.
+  connect(table_, &QTableWidget::currentCellChanged, this, [this](int row, int) { highlightRow(row); });
   connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
     const auto ids = table_->item(row, 0)->data(Qt::UserRole).toStringList();
     std::vector<doc::ObjectId> targets;
@@ -127,8 +154,10 @@ FrameCheckPanel::FrameCheckPanel(MainWindow* window)
   connect(this, &QDockWidget::visibilityChanged, this, [this](bool visible) {
     if (visible)
       invalidate();
-    else if (cancel_)
-      *cancel_ = true;
+    else {
+      if (cancel_) *cancel_ = true;
+      window_->viewport().setCheckHighlight({});  // lane nobori2
+    }
   });
   invalidate();
 }
@@ -141,6 +170,7 @@ void FrameCheckPanel::invalidate() {
   dirty_ = true;
   result_.clear();
   table_->setRowCount(0);
+  window_->viewport().setCheckHighlight({});  // lane nobori2: the lit members may have changed
   status_->setText(tr("モデル変更後の結果は未評価です。更新を待っています…"));
   if (cancel_) *cancel_ = true;
   if (isVisible()) debounce_->start();
@@ -223,8 +253,36 @@ void FrameCheckPanel::populate() {
       table_->setItem(row, col, item);
     }
     table_->item(row, 0)->setData(Qt::UserRole, ids);
+    // lane nobori2: what lights in 3D when the row is clicked
+    table_->item(row, 0)->setData(Qt::UserRole + 1, string(state));
+    table_->item(row, 0)->setData(Qt::UserRole + 2,
+                                  string(r.at("measured").is_object() ? r.at("measured").value("points", json::array()).dump() : "[]"));
   }
   table_->setUpdatesEnabled(true);
+}
+void FrameCheckPanel::highlightRow(int row) {
+  std::vector<std::pair<TopoDS_Shape, Quantity_Color>> shapes;
+  if (row >= 0 && row < table_->rowCount() && table_->item(row, 0)) {
+    const auto state = table_->item(row, 0)->data(Qt::UserRole + 1).toString();
+    const Quantity_Color tone = state == QStringLiteral("fail")            ? Quantity_Color(0.95, 0.15, 0.10, Quantity_TOC_sRGB)
+                                : state == QStringLiteral("not_evaluated") ? Quantity_Color(1.00, 0.65, 0.00, Quantity_TOC_sRGB)
+                                : state == QStringLiteral("pass")          ? Quantity_Color(0.10, 0.75, 0.30, Quantity_TOC_sRGB)
+                                                                           : Quantity_Color(0.40, 0.55, 0.95, Quantity_TOC_sRGB);
+    const auto& d = window_->modeler().document();
+    for (const auto& id : table_->item(row, 0)->data(Qt::UserRole).toStringList()) {
+      const auto* o = d.find(id.toStdString());
+      if (!o) continue;
+      const TopoDS_Shape shape = d.worldShape(*o);
+      if (!shape.IsNull()) shapes.push_back({shape, tone});
+    }
+    const auto points = json::parse(table_->item(row, 0)->data(Qt::UserRole + 2).toString().toStdString());
+    for (const auto& p : points)
+      if (p.is_array() && p.size() == 3)
+        shapes.push_back({BRepPrimAPI_MakeSphere(gp_Pnt(p[0].get<double>(), p[1].get<double>(), p[2].get<double>()), 90).Shape(),
+                          Quantity_Color(0.95, 0.15, 0.10, Quantity_TOC_sRGB)});
+  }
+  highlighted_ = static_cast<int>(shapes.size());
+  window_->viewport().setCheckHighlight(shapes);
 }
 bool FrameCheckPanel::exportCsv(const QString& path) const {
   if (result_.empty()) return false;

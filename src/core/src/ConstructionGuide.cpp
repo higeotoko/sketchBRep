@@ -127,6 +127,10 @@ void validate(const json& data) {
             id + ": joint_avoid_loaded_bays must be true or false");
     require(!role.contains("joint_avoid_braced_bays") || role.at("joint_avoid_braced_bays").is_boolean(),
             id + ": joint_avoid_braced_bays must be true or false");
+    // Lane nobori2: a role's own stock length (登り梁 6000), over the preset and the frame's stock_length.
+    require(!role.contains("stock_length") || (role.at("stock_length").is_number() && role.at("stock_length").get<double>() >= 100),
+            id + ": stock_length must be a number of at least 100 (mm)");
+    require(!role.contains("stock_note") || role.at("stock_note").is_string(), id + ": stock_note must be text");
     // Lane nobori1 (docs/406 その 22-1): the letters a role's marks start with (登り梁 G01…), chosen per drawing set
     // with set_construction_overrides ({"roles":{"entries":{"sloped_beam":{"mark_prefix":"T"}}}}).
     if (role.contains("mark_prefix")) {

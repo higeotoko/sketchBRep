@@ -48,6 +48,7 @@ add_executable(sbr_core_tests
   test_pile3.cpp  # docs/lanes/pile3.md
   test_frameinputs.cpp  # docs/lanes/frameinputs.md
   test_nobori1.cpp  # docs/lanes/nobori1.md
+  test_nobori2.cpp  # docs/lanes/nobori2.md
   test_porch.cpp  # docs/lanes/porch.md
   test_porch2.cpp  # docs/lanes/porch2.md
   test_smallfix6.cpp  # docs/lanes/smallfix6.md
@@ -393,6 +394,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_nobori1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_nobori1 COMMAND sbr_nobori1_gui_tests)
   set_tests_properties(gui_nobori1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_nobori2_gui_tests test_nobori2_gui.cpp)  # docs/lanes/nobori2.md
+  set_target_properties(sbr_nobori2_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_nobori2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_nobori2 COMMAND sbr_nobori2_gui_tests)
+  set_tests_properties(gui_nobori2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_frame_beam_supports_gui_tests test_frame_beam_supports_gui.cpp)  # A1-15 (docs/lanes/struct3.md)
   set_target_properties(sbr_frame_beam_supports_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_frame_beam_supports_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

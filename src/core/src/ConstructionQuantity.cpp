@@ -148,6 +148,11 @@ Result<std::string> takeOff(const doc::Document& d, const std::string& text) {
         if (!p) break;
         parent = p->parent;
       }
+      // Lane nobori2: a role's own stock length (roles.json "stock_length", the 登り梁's 6 m piece).
+      if (roles.contains(role) && roles.at(role).contains("stock_length")) {
+        stock = roles.at(role).at("stock_length").get<double>();
+        stockBasis = "role_stock";
+      }
       if (options.contains("stock_length")) {
         stock = options.at("stock_length").get<double>();
         stockBasis = "take_off_input";

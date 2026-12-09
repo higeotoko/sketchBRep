@@ -349,7 +349,20 @@
       ],
       "note": "桁から棟木（柱・束で受ける）へ屋根の勾配なりに架ける梁（docs/406 その 22）。せい240は形を作る仮の値。スパンから自動決定しない。断面照査は未実施。",
       "joint_at": "past_support",
+      "stock_length": 6000,
+      "stock_note": "登り梁は一本物で使う事が多いので、既定の定尺を 6 m 材にする（docs/406 その 22、nobori1 の聞く事 4 のまとめ役の決め）。斜めの長さがこれを超える時だけ継手の目印を置き、check_frame COM-03 が継手の行を出す。市場の長さで法の値ではない。",
       "mark_prefix": "G"
+    },
+    "blocking": {
+      "name": "転び止め",
+      "default_section": "TIMBER-45x105",
+      "sections": [
+        "TIMBER-45x90",
+        "TIMBER-45x105",
+        "TIMBER-105x105"
+      ],
+      "note": "登り梁の振れ止め（令46条3項）。登り梁が載る桁・棟木・母屋の上で、隣り合う登り梁の間に入れる（docs/lanes/nobori2.md）。",
+      "jointless": true
     },
     "lintel": {
       "name": "まぐさ",
