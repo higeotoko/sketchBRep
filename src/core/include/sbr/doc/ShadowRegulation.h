@@ -57,6 +57,10 @@ struct ShadowMeasure {
   std::vector<std::string> notes;
 };
 ShadowMeasure shadowMeasure(const Document& document);
+// Lane nobori6 (令2条1項7号「小屋組又はこれに代わる横架材を支持する壁、敷桁又は柱の上端」): the top of the highest eave beam
+// (敷桁・軒桁, role eave_beam) of the visible frame, the one 軒の高さ of the rows, the sections and the elevations. None: no
+// frame with one (the walls' tops where a roof bears on them are taken then). A 登り梁 roof raised over the 桁 is not it.
+std::optional<double> eaveBeamTopZ(const Document& document, ObjectId* part = nullptr);
 
 // An exception of the region the site may be in (東京都 別表第三〜第五: 丁目の各地内の区域), with the person's answer.
 struct ShadowCandidate {

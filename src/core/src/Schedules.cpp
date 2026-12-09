@@ -8004,6 +8004,9 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     std::string scaleKind;
     double chosenScale = 0.0;
     bool scaleGiven = false;
+    // Lane nobori6 (例題N C7): the sheets of one plan read over one another (the split 小屋伏図): laid out at one scale,
+    // the smallest any of them needs.
+    std::string scaleGroup;
   };
   const auto chosenScales = sheetScalesOf(document);  // lane hfinish
   // docs/lanes/sheetnotes.md: the stairs' figures and the rooms with fire under a storey's plan; the finishes under the
@@ -8337,7 +8340,9 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     const auto whole = draw::framingView(document, preset, "", false, {});
     if (!whole) continue;
     // lane nobori3: the 小屋伏図 of a frame with 登り梁 split in two when chosen (drawing choice roof_framing_sheets)
-    for (const draw::ViewSpec& sheet : draw::detail::roofFramingSheets(document, *whole)) {
+    const auto presetSheets = draw::detail::roofFramingSheets(document, *whole);
+    const std::size_t presetFirst = planned.size();
+    for (const draw::ViewSpec& sheet : presetSheets) {
     const std::optional<draw::ViewSpec> framing = sheet;
     // docs/295: at 1:50 (the member marks crowd at 1:100); not a plan the sections are marked on.
     // Lane hfinish: or at the scale the person chose (its words placed for that scale).
@@ -8377,6 +8382,23 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       }
     }
     }  // lane nobori3: each sheet of the preset
+    // Lane nobori6 (例題N C7): the split 小屋伏図's two sheets at one scale and framed alike (the extent of both), so the
+    // 桁の高さ's and the 登り梁's read over one another as 西ノ島町 S-17・S-18.
+    if (presetSheets.size() > 1) {
+      std::optional<std::array<double, 4>> both;
+      std::vector<Planned*> group;
+      for (std::size_t k = presetFirst; k < planned.size(); ++k)
+        if (planned[k].made && planned[k].scaleKind == "framing" && planned[k].name.rfind(whole->title, 0) == 0) {
+          const draw::View& v = *planned[k].made;
+          if (!both) both = std::array<double, 4>{v.minU, v.minV, v.maxU, v.maxV};
+          else *both = {std::min((*both)[0], v.minU), std::min((*both)[1], v.minV), std::max((*both)[2], v.maxU), std::max((*both)[3], v.maxV)};
+          group.push_back(&planned[k]);
+        }
+      for (Planned* q : group) {
+        q->made->frameExtent = both;
+        q->scaleGroup = whole->title;
+      }
+    }
   }
   // docs/290: frame elevations (軸組図) along the outer grid lines of the frame's grid, each seeing only
   // the members within 300 mm of its line (1:50), when the frame has wall-frame members.
@@ -8697,6 +8719,15 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     tableOnly.push_back(!p.view && !p.made);
   }
   if (sheets.empty()) return R::failure("Nothing to draw: the model is empty");
+  // Lane nobori6 (例題N C7): the sheets of one plan at the smallest scale any of them was put at to fit (1:75 for both,
+  // not 1:50 and 1:75), laid out so below.
+  {
+    std::map<std::string, double> groupScale;
+    for (const Planned& q : planned)
+      if (!q.scaleGroup.empty()) groupScale[q.scaleGroup] = std::max(groupScale[q.scaleGroup], q.scale > 0 ? q.scale : spec.scale);
+    for (Planned& q : planned)
+      if (!q.scaleGroup.empty()) q.scale = groupScale.at(q.scaleGroup);
+  }
   // Numbers: the list is 01, the drawings 02, 03, ...
   auto number = [&](std::size_t k) {
     char text[16];

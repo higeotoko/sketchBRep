@@ -174,10 +174,7 @@ ShadowMeasure shadowMeasure(const Document& document) {
     const Bnd_Box b = document.worldBounds(o);
     if (b.IsVoid()) continue;
     const double z1 = b.CornerMax().Z();
-    if (k == "eave_beam") {  // 令2条1項7号: the 敷桁's top, when the frame has one
-      if (z1 > beamEave) beamEave = z1, beamId = o.id;
-      continue;
-    }
+    if (k == "eave_beam") continue;  // 令2条1項7号: the 敷桁's top (eaveBeamTopZ, below)
     if (z1 > top) top = z1, topId = o.id;
     // docs/345 (as the elevations' 軒の高さ): a wall fitted up to a roof has its eaves where the roof bears on it.
     if (k == "wall") {
@@ -191,6 +188,7 @@ ShadowMeasure shadowMeasure(const Document& document) {
     m.heightMm = top - m.groundZ;
     m.heightPart = topId;
   }
+  if (const auto beam = eaveBeamTopZ(document, &beamId)) beamEave = *beam;
   if (beamEave > -1e299) {
     m.eaveMm = beamEave - m.groundZ;
     m.eavePart = beamId;
@@ -209,6 +207,23 @@ ShadowMeasure shadowMeasure(const Document& document) {
   m.storeys = static_cast<int>(heights.size());
   m.known = m.heightMm.has_value() && m.eaveMm.has_value();
   return m;
+}
+
+std::optional<double> eaveBeamTopZ(const Document& document, ObjectId* part) {
+  std::optional<double> best;
+  for (const Object& o : document.objects()) {
+    if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "eave_beam") continue;
+    const Bnd_Box b = document.worldBounds(o);
+    if (b.IsVoid()) continue;
+    const double z1 = b.CornerMax().Z();
+    if (!best || z1 > *best) {
+      best = z1;
+      if (part) *part = o.id;
+    }
+  }
+  return best;
 }
 
 ShadowRegulationResult shadowRegulationCheck(const Document& document) {

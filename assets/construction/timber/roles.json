@@ -361,8 +361,9 @@
         "TIMBER-45x105",
         "TIMBER-105x105"
       ],
-      "note": "登り梁の振れ止め（令46条3項）。登り梁が載る桁・棟木・母屋の上で、隣り合う登り梁の間に入れる（docs/lanes/nobori2.md）。",
-      "jointless": true
+      "note": "登り梁の振れ止め（令46条3項）。登り梁が載る桁・棟木・母屋の上で、隣り合う登り梁の間に入れる（docs/lanes/nobori2.md）。符号の頭文字は K（転び止め。梁の B と分ける、docs/lanes/nobori6.md。set_construction_overrides で図面ごとに選べる）。",
+      "jointless": true,
+      "mark_prefix": "K"
     },
     "lintel": {
       "name": "まぐさ",

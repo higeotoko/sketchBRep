@@ -196,6 +196,9 @@ struct ViewSpec {
   // with no role are kept only when withoutRoles. Empty: no filter (the split 小屋伏図, roofFramingSheets).
   std::vector<std::string> roles;
   bool withoutRoles = false;
+  // Lane nobori6 (例題N C9): with `roles`, a member counts as listed only when its frame key (frame_key) starts with one of
+  // these too (the 登り梁's roofs "roof/fit/<roof>/": a 和小屋 下屋's 垂木・母屋 stay on the 桁の高さ's sheet). Empty: any.
+  std::vector<std::string> rolesInKeys;
 };
 
 // The usual views. Plans: cut at `cutZ`, seen from above. Sections: cut on
@@ -291,6 +294,9 @@ struct View {
   };
   std::vector<Airflow> airflows;
   double minU = 0, minV = 0, maxU = 0, maxV = 0;  // extent of the model's lines
+  // Lane nobori6 (例題N C7): laid out as if its lines reached at least this box (u0, v0, u1, v1; view units): the sheets of
+  // one plan read over one another (the split 小屋伏図) are framed alike, their grids where the other's are.
+  std::optional<std::array<double, 4>> frameExtent;
   ViewSpec spec;
   int objects = 0;            // objects drawn
   std::vector<std::string> notes;  // what was left out, with the reason

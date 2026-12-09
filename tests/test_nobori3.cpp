@@ -14,6 +14,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/ShadowRegulation.h"
 #include "sbr/draw/Drawing.h"
 
 using namespace sbr;
@@ -183,8 +184,8 @@ TEST_F(Nobori3Test, ALeanToHasItsOwnRow) {
   const draw::View v = roofPlan();
   EXPECT_EQ(legendLines(v, "登り梁の流れの向き（矢の先が軒の側）"), 3);
   EXPECT_EQ(legendLines(v, "棟ライン"), 0);
-  EXPECT_EQ(marks(v, "天端 1FL+"), 1) << dump(v);
-  EXPECT_EQ(marks(v, "天端 2FL+"), 1);
+  // lane nobori6 (C8): from the sheets' one ±0 (the model's 0 here: no site datum), as the level marks
+  EXPECT_EQ(marks(v, "天端 +"), 2) << dump(v);
 }
 
 // The 軸組図 on the gable's grid line (seen from -X, within 300 mm as the drawing set draws it): the two 登り梁 on it, each
@@ -199,9 +200,16 @@ TEST_F(Nobori3Test, TheGableEndFrameElevationWritesTopsAndOverhang) {
   const auto v = draw::makeView(m.document(), s);
   ASSERT_TRUE(v) << v.error();
   EXPECT_EQ(marks(*v, "勾配 4/10"), 2);
-  EXPECT_EQ(marks(*v, "天端 "), 3) << dump(*v);
-  EXPECT_EQ(marks(*v, "桁天端 "), 0);  // the frame's level 桁天端 marks it
-  EXPECT_EQ(marks(*v, "棟木天端 "), 1);
+  // lane nobori6 (C8): the tops are rungs of the sheet's one ladder of levels, from its ±0, not words of their own
+  EXPECT_EQ(marks(*v, "天端 "), 0) << dump(*v);
+  const auto rung = [&](const std::string& name) {
+    return std::count_if(v->levels.begin(), v->levels.end(), [&](const draw::LevelMark& l) { return l.name == name; });
+  };
+  EXPECT_EQ(rung("登り梁天端（軒先）"), 1);
+  EXPECT_EQ(rung("登り梁天端（棟）"), 1);
+  EXPECT_EQ(rung("棟木天端"), 1);
+  for (const auto& l : v->levels)
+    if (l.name == "登り梁天端（棟）") EXPECT_GT(l.elevation, 3500);
   int overhang = 0;
   for (const auto& d : v->dimensions)
     if (d.text.rfind("持ち出し ", 0) == 0) {
@@ -225,4 +233,79 @@ TEST_F(Nobori3Test, WagoyaDrawingsAreUnchanged) {
   ASSERT_TRUE(spec);
   EXPECT_EQ(draw::detail::roofFramingSheets(m.document(), *spec).size(), 1u);
   EXPECT_TRUE(draw::detail::slopedBeamTable(m.document(), *spec).rows.empty());
+}
+
+// Lane nobori6 (例題N A): the sections' 軒の高さ is the 桁's top (令2条1項7号), the one the rows measure, not the roof raised
+// over it for the 登り梁 (6,405 for 6,200 in 例題N); a 和小屋 house's the same as before (its roof on the 桁).
+TEST_F(Nobori3Test, TheSectionsEaveHeightIsThePlatesTop) {
+  house(8, 6, "gable", "noboribari");
+  const auto plate = doc::eaveBeamTopZ(m.document());
+  ASSERT_TRUE(plate);
+  const auto measure = doc::shadowMeasure(m.document());
+  ASSERT_TRUE(measure.eaveMm);
+  EXPECT_NEAR(*measure.eaveMm + measure.groundZ, *plate, 0.5);
+  draw::ViewSpec s = draw::sectionView(gp_Pnt(4 * M + 455, 3 * M, 1000), gp_Dir(-1, 0, 0));
+  const auto v = draw::makeView(m.document(), s);
+  ASSERT_TRUE(v) << v.error();
+  bool found = false;
+  for (const auto& d : v->dimensions)
+    if (d.text.rfind("軒の高さ ", 0) == 0) {
+      found = true;
+      std::string n = d.text.substr(std::string("軒の高さ ").size());
+      n.erase(std::remove(n.begin(), n.end(), ','), n.end());
+      EXPECT_NEAR(std::stod(n), *measure.eaveMm, 0.5) << d.text;
+    }
+  (void)found;  // the dimension is drawn when the model has a ground level (GL)
+}
+
+// Lane nobori6 (例題N C9・C10・C11): split, a 和小屋 下屋's 垂木・母屋 stay on the 桁の高さ's sheet (by roof, not by role);
+// the 転び止め go with the 登り梁 and are marked K; the 桁の高さ's sheet marks the columns under it; both sheets have
+// the line of heights.
+TEST_F(Nobori3Test, SplitByRoofWithBlockingAndColumns) {
+  json r = frame({{"x_bays", 8}, {"y_bays", 6}, {"storeys", 2}, {"roof", "gable"}, {"ridge_axis", "x"},
+                  {"second_floor", {{"x", {0, 8}}, {"y", {0, 4}}}}});
+  call("create_roof", {{"outline", json::array({{0, 0}, {8 * M, 0}, {8 * M, 4 * M}, {0, 4 * M}})}, {"kind", "gable"},
+                       {"height", level(r, "eave_top")}, {"pitch", 4}, {"eave", 600}, {"gable_eave", 450}});
+  raiseAndRemake(frame({{"roof_framing", {{"main", "noboribari"}, {"lower", "wagoya"}}}}));
+  ASSERT_GT(beams(), 0);
+  call("set_drawing_choices", {{"roof_framing_sheets", "split"}});
+  const auto spec = draw::framingView(m.document(), "roof");
+  ASSERT_TRUE(spec);
+  const auto sheets = draw::detail::roofFramingSheets(m.document(), *spec);
+  ASSERT_EQ(sheets.size(), 2u);
+  const auto plates = draw::makeView(m.document(), sheets[0]);
+  const auto upper = draw::makeView(m.document(), sheets[1]);
+  ASSERT_TRUE(plates && upper);
+  const auto has = [](const draw::View& v, const char* letter) {
+    return std::any_of(v.members.begin(), v.members.end(), [&](const auto& k) { return k.text.rfind(letter, 0) == 0; });
+  };
+  bool lowerRafters = false;
+  for (const auto& o : m.document().objects())
+    lowerRafters |= o.attributes.count("frame_key") && o.attributes.at("frame_key").rfind("roof/lower/", 0) == 0 &&
+                    o.attributes.at("kind") == "rafter";
+  if (lowerRafters) {
+    EXPECT_TRUE(has(*plates, "R"));   // the 下屋's 垂木 on the 桁の高さ's sheet
+    EXPECT_FALSE(has(*upper, "R"));  // not with the 登り梁
+  }
+  bool blocking = false;
+  for (const auto& o : m.document().objects()) blocking |= o.attributes.count("kind") && o.attributes.at("kind") == "blocking";
+  if (blocking) {
+    EXPECT_TRUE(has(*upper, "K"));
+    EXPECT_FALSE(has(*plates, "K"));
+  }
+  EXPECT_TRUE(plates->symbols.count("column_cut") || plates->symbols.count("through_column"));
+  EXPECT_FALSE(upper->symbols.count("column_cut"));
+  for (const draw::View* v : {&*plates, &*upper})
+    EXPECT_TRUE(std::any_of(v->calculationNotes.begin(), v->calculationNotes.end(),
+                            [](const std::string& n) { return n.rfind("高さ（", 0) == 0 && n.find("桁天端 +") != std::string::npos; }));
+  // the drawing set lays both at one scale
+  const auto set = doc::drawingSet(m.document(), {});
+  ASSERT_TRUE(set) << set.error();
+  double a = 0, b = 0;
+  for (std::size_t k = 0; k < set->names.size(); ++k) {
+    if (set->names[k] == "小屋伏図（桁の高さ）") a = set->sheets[k].scale;
+    if (set->names[k] == "小屋伏図（登り梁）") b = set->sheets[k].scale;
+  }
+  EXPECT_GT(a, 0);
+  EXPECT_EQ(a, b);
 }
