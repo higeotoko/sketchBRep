@@ -833,8 +833,10 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   std::vector<int> rowDash;
   for (const auto& row : kLegend)
     if (pens && used[static_cast<int>(row.first)]) rows.push_back(row), rowDash.push_back(0);
+  // lane nobori3: a line with its own legend words has its row on a framing plan too (the 登り梁's ridge line and arrows;
+  // the pens' own rows stay off there)
   for (const Named& n : named)
-    if (pens) {
+    if (pens || symbols.count("sloped_beam")) {
       rows.push_back({n.pen, n.words});
       rowDash.push_back(n.dash);
     }
@@ -1731,7 +1733,14 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         for (const auto& [p, q] : clearOfText(item.points[0], item.points[1], others, s, 0.8)) kept.push_back(line(pen, p, q));
         continue;
       }
-      for (const auto& [p, q] : clearOfText(item.points[0], item.points[1], words, s, 0.8)) kept.push_back(line(pen, p, q));
+      for (const auto& [p, q] : clearOfText(item.points[0], item.points[1], words, s, 0.8)) {
+        Item piece = line(pen, p, q);
+        piece.dash = item.dash;  // lane nobori3: its own dashes and legend row kept (the 登り梁's ridge line)
+        piece.legend = item.legend;
+        piece.rgb = item.rgb;
+        piece.width = item.width;
+        kept.push_back(std::move(piece));
+      }
     }
     items = std::move(kept);
   }
@@ -1939,7 +1948,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     appendLegend(items, paper, s, view.hatchPatterns, view.symbols);
   // docs/364: a framing plan names only its marks (the bolts and joints of the 基礎・土台伏図), above its notes.
   if (frame && !spec.compactDiagram && !view.spec.framingPreset.empty() &&
-      (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile")))
+      (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") ||
+       view.symbols.count("sloped_beam")))  // lane nobori3: the 登り梁's ridge line and fall arrows
     appendLegend(items, paper, s, {}, view.symbols, false);
   if (frame) frameAndTitle(items, paper, spec, title, s);
   if (!view.spec.framingPreset.empty() && !view.symbols.count("foundation_pile")) {  // lane pile2: with the piles, in the notes
@@ -2402,7 +2412,8 @@ Result<Sheet> layoutSheetWithTables(const View& view, const std::vector<Table>& 
   sheet.symbols = view.symbols;              // docs/327
   if (spec.frame && view.spec.framingPreset.empty()) appendLegend(items, paper, s, view.hatchPatterns, view.symbols);
   if (spec.frame && !view.spec.framingPreset.empty() &&
-      (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile")))
+      (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") ||
+       view.symbols.count("sloped_beam")))  // lane nobori3
     appendLegend(items, paper, s, {}, view.symbols, false);  // docs/364
   if (spec.frame) frameAndTitle(items, paper, spec, sheetName, s);
   sheet.items = std::move(items);

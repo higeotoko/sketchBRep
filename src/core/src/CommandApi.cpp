@@ -7978,11 +7978,14 @@ const std::vector<CommandDef>& commands() {
        "'daylight_height' (lane ifix): where the daylight factor's vertical distance (令20条2項1号) is measured to on the "
        "parts over the opening, 'top' (default: their highest point, the roof's upper face: the safe side; the text names "
        "no face) or 'underside' (the undersides of the roof, eaves and canopies over it). "
+       "'roof_framing_sheets' (lane nobori3, docs/406 その 22): a frame with 登り梁 (generate_frame roof_framing): the 小屋伏図 as "
+       "'one' sheet (default) or 'split' into 小屋伏図（桁の高さ） (the members other than the roof plane's) and 小屋伏図（登り梁） "
+       "(登り梁・棟木・母屋・隅木・谷木・垂木), as 西ノ島町 S-17・S-18; a frame without 登り梁 keeps one. "
        "null or \"\" puts one back to its default. With none: what they are now. Returns "
        "drawing_choices.",
        SCHEMA({"type": "object", "properties": {"site_outline_dims": {"type": ["string", "null"]},
                "level_datum": {"type": ["string", "null"]}, "area_rounding": {"type": ["string", "null"]},
-               "daylight_height": {"type": ["string", "null"]}}}),
+               "daylight_height": {"type": ["string", "null"]}, "roof_framing_sheets": {"type": ["string", "null"]}}}),
        [](doc::Modeler& m, const json& a) {
          std::map<std::string, std::string> given;
          for (const auto& [key, value] : a.items()) {
