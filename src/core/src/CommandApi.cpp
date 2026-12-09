@@ -1336,12 +1336,27 @@ json generateFrameCommand(doc::Modeler& m, const json& a) {
       result["warnings"].push_back(text);
     }
   };
+  // Lane smallfix10 (frameinputs 聞く事 2): move_levels: made again with another sill_packing, the 土台天端 and the
+  // frame's levels above it move by the difference first (set_levels: what stands on them follows), in the same step.
+  json movedLevels = nullptr;
+  const auto moveLevels = [&](doc::Modeler& target) {
+    if (!a.value("move_levels", false)) return;
+    const json asked = a.value("inputs", json::object());
+    if (replacing.empty() || !asked.contains("sill_packing") || !asked.at("sill_packing").is_number())
+      throw ApiError("move_levels needs replace (the frame made again) and inputs.sill_packing");
+    json moved;
+    const auto levels = construction::levelsForPacking(target.document(), replacing, asked.at("sill_packing").get<double>(), moved);
+    movedLevels = moved;
+    if (levels) must(target.setLevels(*levels));
+  };
   if (a.value("preview", true)) {
     doc::Modeler scratch;scratch.copyFrom(m);
     if (a.contains("expected_revision") && a.at("expected_revision") != m.history().revision())
       throw ApiError("The model changed; preview the frame again");
     json trial=a;trial.erase("expected_revision");
+    moveLevels(scratch);
     json result=json::parse(must(scratch.generateFrame(trial.dump())));
+    if (!movedLevels.is_null()) result["moved_levels"] = movedLevels;
     foundations(scratch.document(), result);
     result["preview"]=true;result["revision"]=m.history().revision();
     result["apply"]={{"preview",false},{"expected_revision",m.history().revision()}};
@@ -1349,6 +1364,22 @@ json generateFrameCommand(doc::Modeler& m, const json& a) {
   }
   if (!a.contains("expected_revision") && !m.history().inGroup())
     throw ApiError("Preview first and supply expected_revision, or apply inside a revision-checked batch/proposal");
+  if (a.value("move_levels", false)) {
+    // the levels and the frame: one undo step, nothing changed when either fails
+    m.history().beginGroup("基礎パッキンとレベル");
+    try {
+      moveLevels(m);
+      json result = json::parse(must(m.generateFrame(a.dump())));
+      m.history().endGroup();
+      result["moved_levels"] = movedLevels;
+      foundations(m.document(), result);
+      result["preview"] = false;
+      return result;
+    } catch (...) {
+      m.history().abortGroup();
+      throw;
+    }
+  }
   json result=json::parse(must(m.generateFrame(a.dump())));
   foundations(m.document(), result);
   result["preview"]=false;return result;
@@ -6546,7 +6577,7 @@ const std::vector<CommandDef>& commands() {
              json e = s;
              e["id"] = id; e["family"] = entryFamily;
              e["source"] = data.at("sections").at("source");
-             e["normative"] = data.at("sections").at("normative");
+             e["normative"] = construction::sectionNormative(data.at("sections"), id);  // lane smallfix10: per entry
              e["creatable_member"] = kind == "rectangle";
              if (kind == "rectangle") e["section"] = {{"kind", "rectangle"}, {"width", s.at("width")}, {"depth", s.at("depth")}};
              if (!query.empty() && (id == query || name == query)) { exact.push_back(e); continue; }
@@ -6785,7 +6816,7 @@ const std::vector<CommandDef>& commands() {
        "spacing:{joist/rafter:{mode:equal_division|fixed_pitch,divisions:2,pitch:455}},sections:{role:catalog_id}, "
        "roof_framing:wagoya|noboribari or {main:…,lower:…} (lane nobori1, docs/406 その 22: per roof zone - main: the roof over the top storey, lower: the 下屋 - the 小屋組 is 和小屋 (wagoya, the default: 小屋梁・小屋束・母屋・垂木) or 登り梁 (noboribari: no 小屋梁 across and no 小屋束; 登り梁, role sloped_beam, along each roof plane's fall with their tops on the roof's underside, from the 桁 to the 棟木, the 棟木 on 束 over the 桁 at the walls and on the columns under it, raised to it; needs a roof made by create_roof over the zone, else 和小屋 and a warning). "
        "noboribari:{spacing:910 (@), eave_joint:nosekake|watariago|ookire (桁: 乗せ掛け / 渡り腮 / 大入れ蟻掛け), seat_depth:30 (渡り腮の欠き), eave_projection:null|mm from the 桁芯 (null: to the roof's eave edge), ridge_joint:on_ridge|butt (棟木に乗せる / 突き付け), purlins:none|middle|[grid names] (母屋 under the 登り梁; a 片流れ's top over the wall is always made), eave_hardware, ridge_hardware (free product text; the fastening 告示1460号 三号 asks for, check_frame NOB-05), diaphragm:hiuchi|roof_sheathing (lane nobori2: 火打ち at the 桁's outer corners of the zone, or none: the roof's boards, NOB-03 not evaluated), blocking:true|false (転び止め between the 登り梁 over the 桁・棟木・母屋 they sit on: the 振れ止め of 令46条3項, NOB-04), ridge_post_section:null|TIMBER-120x120 (lane nobori7: the section of the columns raised to the 棟木, 棟持ち柱; their 小径 (令43条) is asked of the longer height; one by one: member_sections)}. The result's zone tells raised_columns (with length and section), ridge_spans (per 棟木・母屋: supports, spans, max_span; a crossing between two supports is spanned, not unsupported), omitted_in_openings (a raised column left out in an opening). A 登り梁 is one 6 m piece (roles.json stock_length 6000): a joint mark only when longer: the ends are cut plumb (鉛直切り) and seated with a 水平切り over the 桁・棟木・母屋; the 棟木・母屋・隅木・谷木 take the sloped_beam section unless sections gives theirs. The result's noboribari lists each zone: roof_adjust (the roof height the 登り梁 sit on the 桁 at: change_roof {id, height}, then make the frame again), raised_columns, kept_ties (a 小屋梁 kept over a column with nothing else on it), unsupported, seat_conflicts. "
-       "sill_packing:20 (mm, 基礎パッキン under the sills: 土台天端 = 基礎天端 + sill_packing + sill depth; a foundation made from the frame takes the same gap as its packing_mm; made again, the heights follow the levels and a differing value is told), "
+       "sill_packing:20 (mm, 基礎パッキン under the sills: 土台天端 = 基礎天端 + sill_packing + sill depth; a foundation made from the frame takes the same gap as its packing_mm; made again, the heights follow the levels and a differing value is told; with move_levels:true beside replace the 土台天端 and the frame's own levels above it (1FL, 2FL, 軒高) move by the difference first, what stands on them following, in the same undo step: the result's moved_levels), "
        "member_sections:{frame_key:catalog_id|null} (a piece's own section, e.g. one 小屋梁 105x210 or a 母屋 105x135, kept by every regeneration; the posts under it follow its underside, listed in the result's member_sections; easier: set_frame_member_sections with the pieces' ids)}. "
        "Shared component parts, six stage groups, levels and hardware (illustrative, products unselected). "
        "preview defaults true: scratch copy, no changes; returns revision. Apply with preview:false and "
@@ -6799,7 +6830,8 @@ const std::vector<CommandDef>& commands() {
        SCHEMA({"type":"object","properties":{"system":{"type":"string","enum":["timber"]},
          "recipe":{"type":"string","enum":["post_beam_2storey"]},"inputs":{"type":"object"},
          "preview":{"type":"boolean"},"expected_revision":{"type":"integer"},"replace":{"type":"string"},
-         "on_modified":{"type":"string","enum":["ask","preserve"]},"name":{"type":"string"}}}),
+         "on_modified":{"type":"string","enum":["ask","preserve"]},"name":{"type":"string"},
+         "move_levels":{"type":"boolean"}}}),
        [](doc::Modeler& m, const json& a) { return generateFrameCommand(m, a); }},
       {"set_frame_member_sections",
        "Lane frameinputs (例題I 抜-2): give some pieces of a generated timber frame their own section (梁ごとのせい: "

@@ -1,6 +1,8 @@
 // Lane nobori1 (docs/406 その 22, docs/lanes/nobori1.md): the 小屋組 choice of the timber frame dialog.
 #include "RoofFramingEditor.h"
 
+#include "sbr/ConstructionGuide.h"
+
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
@@ -171,7 +173,7 @@ RoofFramingEditor makeRoofFramingEditor(QWidget* parent, const json& initial, co
   for (const auto& id : role.at("sections")) {
     const std::string s = id.get<std::string>();
     const auto& sections = guide.at("sections").at("entries");
-    section->addItem(QString::fromStdString(sections.contains(s) ? sections.at(s).value("name", s) : s), QString::fromStdString(s));
+    section->addItem(QString::fromStdString(construction::sectionLabel(guide.at("sections"), s)), QString::fromStdString(s));
   }
   if (section->findData(QString::fromStdString(initialSection)) < 0)
     section->addItem(QString::fromStdString(initialSection), QString::fromStdString(initialSection));
@@ -266,7 +268,7 @@ RoofFramingEditor makeRoofFramingEditor(QWidget* parent, const json& initial, co
         const std::string s = id.get<std::string>();
         if (!seen.insert(s).second) continue;
         const auto& sections = guide.at("sections").at("entries");
-        ridgePost->addItem(QString::fromStdString(sections.contains(s) ? sections.at(s).value("name", s) : s), QString::fromStdString(s));
+        ridgePost->addItem(QString::fromStdString(construction::sectionLabel(guide.at("sections"), s)), QString::fromStdString(s));
       }
   }
   if (spec.contains("ridge_post_section") && spec.at("ridge_post_section").is_string())

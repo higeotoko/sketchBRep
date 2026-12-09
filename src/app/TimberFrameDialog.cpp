@@ -42,6 +42,7 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
                     {"preview", false}}}};
   if (!replace.empty()) command["args"]["replace"] = replace;
   if (preserveEdited) command["args"]["on_modified"] = "preserve";
+  if (frameMoveLevels_ && !replace.empty()) command["args"]["move_levels"] = true;  // lane smallfix10
   // Lane nobori1: the roofs raised for the 登り梁 to sit on the 桁 go first, in the same proposal (one undo step).
   json commands = json::array();
   if (!frameOverrides_.empty())  // lane nobori2: the marks' letters chosen in the dialog
@@ -386,8 +387,20 @@ void MainWindow::showTimberFrameDialog() {
   auto* packing = numeric("timberSillPacking", initial.value("sill_packing", value("sill_packing")), 0, 100, tr(" mm"));
   packing->setToolTip(tr("土台の下の基礎パッキンの厚さ。土台天端＝基礎天端＋パッキン＋土台のせい。\n"
                          "この架構から作る基礎は、同じすき間を packing_mm にします。\n"
-                         "作り直す時は今のレベルの高さのままです（変えるには「レベル（GL・FL）を編集」で土台天端を動かします）。"));
+                         "作り直す時は、下の「レベルも同じだけ動かす」で土台天端から上のレベルも一緒に動かせます（切ると今のレベルのまま）。"));
   form->addRow(tr("基礎パッキンの厚さ"), packing);
+  // Lane smallfix10 (frameinputs 聞く事 2): made again, the packing starts from the gap the frame has, and another one
+  // moves the 土台天端 and the frame's levels above it (1FL, 2FL, 軒高) with it, in the same undo step.
+  std::optional<double> gapNow;
+  if (!frame.empty()) gapNow = construction::framePacking(modeler_.document(), frame);
+  if (gapNow && *gapNow >= 0 && *gapNow <= 100) packing->setValue(*gapNow);
+  auto* moveLevels = new QCheckBox(tr("作り直す時、土台天端と 1FL・2FL・軒高のレベルも同じだけ動かす"), settings);
+  moveLevels->setObjectName(QStringLiteral("timberMoveLevels"));
+  moveLevels->setChecked(true);
+  moveLevels->setToolTip(tr("基礎パッキンの厚さを変えて作り直す時、この架構のレベル（土台天端から上）を、変えた分だけ上げ下げします。\n"
+                            "レベルに付いた壁・床なども一緒に動きます。GL と基礎天端は動きません。1 回の「元に戻す」で戻ります。\n"
+                            "切ると、レベルは今のままで、違うパッキンは警告になります。"));
+  form->addRow(moveLevels);
   auto floor = [&](const char* id, const char* preset) {
     auto* box = new QComboBox;
     box->setObjectName(QString::fromLatin1(id));
@@ -424,7 +437,7 @@ void MainWindow::showTimberFrameDialog() {
   for(const auto& entry:postRole.at("sections")) {
     const auto id=entry.get<std::string>();
     const auto& sections=guide.at("sections").at("entries");
-    const auto name=sections.contains(id)?sections.at(id).value("name",id):id;
+    const auto name=construction::sectionLabel(guide.at("sections"),id);  // lane smallfix10
     floorPost->addItem(id=="STEEL-POST-UNSELECTED"?tr("鋼製束（製品未選定の目印）"):tr("木製床束 %1（実形状・耐力未照査）").arg(QString::fromStdString(name)),QString::fromStdString(id));
   }
   int postIndex=floorPost->findData(QString::fromStdString(initialPost));
@@ -775,6 +788,7 @@ void MainWindow::showTimberFrameDialog() {
     module->setEnabled(!gridMode);
     height->setEnabled(!regen);
     eave->setEnabled(!regen);
+    moveLevels->setEnabled(regen && gapNow.has_value());  // lane smallfix10
     second->setEnabled(storeys->currentData().toInt() == 2);
     range->setEnabled(storeys->currentData().toInt() == 2);
     const bool twoStoreys = storeys->currentData().toInt() == 2,
@@ -838,6 +852,15 @@ void MainWindow::showTimberFrameDialog() {
     std::string& s;
     ~ClearOverrides() { s.clear(); }
   } clearOverrides{frameOverrides_};  // only this dialog's previews carry them
+  frameMoveLevels_ = false;
+  if (replacing->isChecked() && gapNow && std::abs(packing->value() - *gapNow) > 0.5) {  // lane smallfix10
+    inputs["sill_packing"] = packing->value();
+    frameMoveLevels_ = moveLevels->isChecked();
+  }
+  struct ClearMove {
+    bool& b;
+    ~ClearMove() { b = false; }
+  } clearMove{frameMoveLevels_};
   if (!replacing->isChecked()) {
     inputs["storey_height"] = height->value();
     inputs["eave_height"] = eave->value();
@@ -1007,7 +1030,11 @@ void MainWindow::changeFrameMemberSections(const std::vector<doc::ObjectId>& pie
     if (entry.value("kind", std::string()) == "rectangle" && std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
   for (const auto& id : ids)
     if (sections.contains(id) && sections.at(id).value("kind", std::string()) == "rectangle")
-      choice->addItem(QString::fromStdString(sections.at(id).value("name", id)), QString::fromStdString(id));
+    {
+      choice->addItem(QString::fromStdString(construction::sectionLabel(guide.at("sections"), id)), QString::fromStdString(id));
+      if (sections.at(id).contains("note"))  // lane smallfix10: where the size comes from
+        choice->setItemData(choice->count() - 1, QString::fromStdString(sections.at(id).at("note").get<std::string>()), Qt::ToolTipRole);
+    }
   const auto current = first->attributes.find("section_override");
   if (current != first->attributes.end()) choice->setCurrentIndex(std::max(0, choice->findData(QString::fromStdString(current->second))));
   else if (const int index = choice->findData(QString::fromStdString(fallback)); index > 0) choice->setCurrentIndex(index);

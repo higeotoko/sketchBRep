@@ -564,6 +564,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Lane nobori2: the construction overrides (the 登り梁's mark letters) the timber frame dialog changed, set in the
   // same proposal as the frame (one undo step); empty: none.
   std::string frameOverrides_;
+  // Lane smallfix10: the frame dialog's 「レベルも合わせて動かす」: its previews pass generate_frame move_levels.
+  bool frameMoveLevels_ = false;
   bool refreshPending_ = false;
   HelpWindow* help_ = nullptr;
   long long loggedRevision_ = -1;  // last edit written to the crash log

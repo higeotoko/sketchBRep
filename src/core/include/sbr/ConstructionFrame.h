@@ -1,5 +1,8 @@
 #pragma once
 #include <gp_Ax1.hxx>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <vector>
 #include "sbr/doc/Document.h"
 
 namespace sbr::construction {
@@ -16,6 +19,12 @@ std::string frameDefinitionFingerprint(const doc::ComponentDefinition& definitio
 // frame's group or any part in it): its lowest sill's underside minus the frame's 基礎天端 level. None when `id` is in
 // no generated frame or the frame has no sill. A foundation plan made from the frame takes it as its packing_mm.
 std::optional<double> framePacking(const doc::Document& document, const doc::ObjectId& id);
+// Lane smallfix10 (frameinputs 聞く事 2): the levels after the generated frame holding `id` is given the 基礎パッキン
+// `packing`: its 土台天端 and every level of its own above that (1FL, 2FL, 軒高 ...) up or down by the difference from
+// the gap it has now (GL and 基礎天端 stay), so the storeys keep their heights. `moved` gets [{id, name, from, to}].
+// None when the frame is not one or the gap is already that.
+std::optional<std::vector<doc::FloorLevel>> levelsForPacking(const doc::Document& document, const doc::ObjectId& id,
+                                                             double packing, nlohmann::json& moved);
 // Lane frameinputs (抜-2): the generated frame and the frame keys of the given parts (generated, not hand-edited
 // placements of one frame). Throws a message for the person when a part is not one.
 std::pair<doc::ObjectId, std::vector<std::string>> frameMemberKeys(const doc::Document& document,
