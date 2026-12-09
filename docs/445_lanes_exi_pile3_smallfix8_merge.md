@@ -28,4 +28,4 @@
 
 ## Linux CI
 
-- （push 後に書く）
+- run 48135513200 success e6daa76。
