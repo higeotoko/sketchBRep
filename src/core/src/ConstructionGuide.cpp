@@ -127,6 +127,15 @@ void validate(const json& data) {
             id + ": joint_avoid_loaded_bays must be true or false");
     require(!role.contains("joint_avoid_braced_bays") || role.at("joint_avoid_braced_bays").is_boolean(),
             id + ": joint_avoid_braced_bays must be true or false");
+    // Lane nobori1 (docs/406 その 22-1): the letters a role's marks start with (登り梁 G01…), chosen per drawing set
+    // with set_construction_overrides ({"roles":{"entries":{"sloped_beam":{"mark_prefix":"T"}}}}).
+    if (role.contains("mark_prefix")) {
+      const auto& m = role.at("mark_prefix");
+      bool letters = m.is_string() && !m.get<std::string>().empty() && m.get<std::string>().size() <= 3;
+      if (letters)
+        for (const char c : m.get<std::string>()) letters = letters && c >= 'A' && c <= 'Z';
+      require(letters, id + ": mark_prefix must be 1 to 3 capital letters (A-Z)");
+    }
   }
   for (const auto& [id, p] : data.at("presets").at("entries").items()) {
     const auto& value = p.at("value");

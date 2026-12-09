@@ -1628,12 +1628,42 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           {"floor_beam", tr("床梁")}, {"rim_beam", tr("胴差")}, {"eave_beam", tr("軒桁")}, {"roof_beam", tr("小屋梁")},
           {"sill", tr("土台")}, {"joist", tr("根太")}, {"rafter", tr("垂木")}, {"stud", tr("間柱")},
           {"brace", tr("筋かい")}, {"purlin", tr("母屋")}, {"ridge", tr("棟木")}, {"hip_rafter", tr("隅木")}, {"valley_rafter", tr("谷木")}, {"roof_post", tr("小屋束")},
+          {"sloped_beam", tr("登り梁")},  // lane nobori1
           {"floor_post", tr("床束")}, {"floor_girder", tr("大引")}, {"lintel", tr("まぐさ")}};
       if (const auto found = names.find(role); found != names.end()) what = found->second;
     }
     auto* title = new QLabel(QStringLiteral("<b>%1</b>").arg(what));
     title->setObjectName(QStringLiteral("partTitle"));
     form_->addRow(title);
+    // Lane nobori1: a 登り梁 says its pitch, its two ends' tops (天端) and what they meet, and the 仕口 chosen (made by
+    // generate_frame; its section is chosen with the frame's 部材の断面, its 仕口 in the frame's dialog).
+    if (partKind == "member" && o->attributes.count("kind") && o->attributes.at("kind") == "sloped_beam") {
+      const auto attr = [&](const char* key) {
+        const auto it = o->attributes.find(key);
+        return it == o->attributes.end() ? QString() : QString::fromStdString(it->second);
+      };
+      const auto end = [&](const char* place, const char* meets) {
+        const QStringList xyz = attr(place).split(QLatin1Char(','));
+        const QString m = attr(meets);
+        const QString name = m == QStringLiteral("eave") ? tr("軒（桁）") : m == QStringLiteral("ridge") ? tr("棟木")
+                           : m == QStringLiteral("hip") ? tr("隅木") : m == QStringLiteral("valley") ? tr("谷木")
+                           : m == QStringLiteral("wall") ? tr("上の階の壁") : tr("屋根の端");
+        return xyz.size() == 3 ? tr("%1　天端 %2").arg(name, xyz[2]) : name;
+      };
+      const QString eave = attr("eave_joint"), ridge = attr("ridge_joint");
+      auto* info = new QLabel(tr("勾配 %1 寸・水平の長さ %2 mm<br>下端：%3<br>上端：%4<br>桁との仕口：%5　棟木との仕口：%6%7")
+                                  .arg(attr("pitch_sun"), attr("run_mm"), end("low_end_top", "low_end"), end("high_end_top", "high_end"),
+                                       eave == QStringLiteral("watariago") ? tr("渡り腮") : eave == QStringLiteral("ookire") ? tr("大入れ蟻掛け") : tr("乗せ掛け"),
+                                       ridge == QStringLiteral("butt") ? tr("突き付け") : tr("乗せる"),
+                                       attr("eave_hardware").isEmpty() && attr("ridge_hardware").isEmpty()
+                                           ? QString()
+                                           : tr("<br>金物：%1 / %2").arg(attr("eave_hardware"), attr("ridge_hardware"))));
+      info->setObjectName(QStringLiteral("slopedBeamInfo"));
+      info->setWordWrap(true);
+      info->setToolTip(tr("登り梁は架構の入力（木造架構の画面の「小屋組の形」、AI は generate_frame の roof_framing・noboribari）で作ります。"
+                          "1 本の断面は右クリックの「架構の部材の断面」で変えられ、作り直しても残ります。"));
+      form_->addRow(info);
+    }
   }
   if (partKind == "member") {
     const auto info = modeler.memberInfo(id);

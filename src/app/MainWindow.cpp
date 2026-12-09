@@ -3825,6 +3825,7 @@ void MainWindow::buildAiBridge() {
     const json& changes = tried["result"]["changes"];
     json warnings = json::array(), supports = json::array(), sideColumns = json::array(), alignment = json::array();
     json roofFit = json::array();  // lane frame-roof (generate_frame): what each roof zone followed
+    json nobori = json::array();   // lane nobori1 (generate_frame): the 登り梁 zones
     for (const auto& step : tried["result"].value("results", json::array())) {
       const auto result = step.value("result", json::object());
       if (result.is_object() && result.contains("warnings") && result["warnings"].is_array())
@@ -3839,6 +3840,8 @@ void MainWindow::buildAiBridge() {
         for (const auto& s : result["opening_alignment"]) alignment.push_back(s);
       if (result.is_object() && result.contains("roof_fit") && result["roof_fit"].is_array())
         for (const auto& s : result["roof_fit"]) roofFit.push_back(s);
+      if (result.is_object() && result.contains("noboribari") && result["noboribari"].is_array())
+        for (const auto& s : result["noboribari"]) nobori.push_back(s);
     }
     BRep_Builder builder;
     TopoDS_Compound ghost, removedGhost;
@@ -3903,7 +3906,8 @@ void MainWindow::buildAiBridge() {
                 {"added_supports", supports},
                 {"added_side_columns", sideColumns},
                 {"opening_alignment", alignment},
-                {"roof_fit", roofFit}}
+                {"roof_fit", roofFit},
+                {"noboribari", nobori}}
         .dump();
   };
   handlers["proposal_status"] = [this](const std::string&) {

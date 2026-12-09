@@ -30,7 +30,7 @@ struct Construction : testing::Test {
 
 TEST_F(Construction, CatalogAndGuideComeFromSameTables) {
   const json data = json::parse(construction::guideData("timber"));
-  EXPECT_EQ(data["roles"]["entries"].size(), 22u);
+  EXPECT_EQ(data["roles"]["entries"].size(), 23u);  // lane nobori1: + sloped_beam (登り梁)
   EXPECT_EQ(data["roles"]["entries"]["column"]["default_section"], "TIMBER-105x105");
   const std::string md = construction::guideMarkdown("timber");
   for (const auto& [id, entry] : data["sections"]["entries"].items()) {

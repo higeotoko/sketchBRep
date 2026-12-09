@@ -151,7 +151,7 @@ Result<TopoDS_Shape> buildBase(const BaseFeature& base, const RegenContext& cont
   return std::visit(
       Overloaded{
           [](const LinearMember& m) -> Result<TopoDS_Shape> {
-            return geom::makeMember(m.start, m.end, m.up, m.roll, m.section, m.anchor);
+            return geom::makeMember(m.start, m.end, m.up, m.roll, m.section, m.anchor, m.cuts);
           },
           [](const RectangleProfile& r) -> Result<TopoDS_Shape> {
             auto face = geom::makeRectangleFace(r.plane, r.width, r.height);

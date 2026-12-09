@@ -189,8 +189,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   bool createGrid(const QString& xSpacings, const QString& ySpacings);
   // docs/lanes/smallfix4.md: `foundations` the foundation plans to make again with their same inputs in the same
   // proposal (one 適用, one undo), as the person chose in the frame dialog.
+  // roofChanges (lane nobori1): change_roof args (a JSON array) put before the frame in the same proposal.
   bool previewTimberFrame(const std::string& inputs, const std::string& replace = {}, bool preserveEdited = false,
-                          const std::vector<std::string>& foundations = {});
+                          const std::vector<std::string>& foundations = {}, const std::string& roofChanges = {});
   bool previewFoundation(const std::string& inputs, const std::string& replace = {}, bool replaceEdited = false);
   // After opening, recipes are verified in the background (a few objects
   // per idle moment); true while that is still running.

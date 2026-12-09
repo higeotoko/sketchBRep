@@ -21,6 +21,7 @@
 
 #include "AiBridge.h"
 #include "MainWindow.h"
+#include "RoofFramingEditor.h"  // lane nobori1
 #include "sbr/ConstructionFoundation.h"  // docs/lanes/smallfix4.md
 #include "sbr/ConstructionFrame.h"  // lane frameinputs
 #include "sbr/ConstructionGuide.h"
@@ -30,7 +31,8 @@ namespace sbr::app {
 using nlohmann::json;
 
 bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string& replace,
-                                    bool preserveEdited, const std::vector<std::string>& foundations) {
+                                    bool preserveEdited, const std::vector<std::string>& foundations,
+                                    const std::string& roofChanges) {
   json command = {{"command", "generate_frame"},
                   {"args",
                    {{"system", "timber"},
@@ -39,7 +41,11 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
                     {"preview", false}}}};
   if (!replace.empty()) command["args"]["replace"] = replace;
   if (preserveEdited) command["args"]["on_modified"] = "preserve";
-  json commands = json::array({command});
+  // Lane nobori1: the roofs raised for the 登り梁 to sit on the 桁 go first, in the same proposal (one undo step).
+  json commands = json::array();
+  for (const auto& change : json::parse(roofChanges.empty() ? std::string("[]") : roofChanges))
+    commands.push_back({{"command", "change_roof"}, {"args", change}});
+  commands.push_back(command);
   // docs/lanes/smallfix4.md: the foundations the person chose to make again, with the inputs they were made with.
   for (const auto& id : foundations)
     commands.push_back({{"command", "generate_foundation"}, {"args", {{"replace", id}, {"preview", false}}}});
@@ -51,6 +57,34 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
   if (!response.value("ok", false)) {
     lastError_ = QString::fromStdString(response.value("error", std::string("生成できませんでした")));
     return false;
+  }
+  // Lane nobori1: the 登り梁 want their roofs higher (their tops are on the roof's underside, the roof was made on the
+  // 桁): asked once; yes previews again with the roofs raised in the same proposal.
+  if (roofChanges.empty()) {
+    json raise = json::array();
+    QStringList lines;
+    for (const auto& zone : response.at("result").value("noboribari", json::array()))
+      if (zone.contains("roof_adjust") && zone.at("roof_adjust").is_object()) {
+        const auto& a = zone.at("roof_adjust");
+        raise.push_back(a.at("change_roof"));
+        lines << tr("屋根「%1」：%2 → %3（%4 mm）")
+                     .arg(QString::fromStdString(a.value("name", std::string())))
+                     .arg(a.value("height", 0.0), 0, 'f', 0)
+                     .arg(a.value("height_needed", 0.0), 0, 'f', 0)
+                     .arg(a.value("raise_mm", 0.0), 0, 'f', 0);
+      }
+    if (!raise.empty()) {
+      const auto answer = QMessageBox::question(
+          this, tr("登り梁を桁に載せる"),
+          tr("登り梁の上端は屋根の下面に合わせます。登り梁が桁に載るには、屋根を次の高さにします。\n%1\n\n"
+             "屋根の高さを合わせて、架構と一緒にプレビューしますか？（「いいえ」はそのまま。登り梁が桁に食い込む所は欠きを作りません）")
+              .arg(lines.join(QStringLiteral("\n"))),
+          QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+      if (answer == QMessageBox::Yes) {
+        rejectProposal();
+        return previewTimberFrame(inputs, replace, preserveEdited, foundations, raise.dump());
+      }
+    }
   }
   // The frame's word that its foundation is to be made again is answered by the foundation steps in the same proposal.
   json warnings = json::array();
@@ -82,6 +116,9 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
       ? tr("%1 — 「適用」で確定、「却下」で取り消し").arg(what)
       : tr("%1 — 警告 %2 件（カーソルを合わせると詳細）。「適用」／「却下」").arg(what)
           .arg(static_cast<qulonglong>(warnings.size()))) + supports);
+  // Lane nobori1: the 登り梁 zones said in the bar.
+  for (const auto& zone : response.at("result").value("noboribari", json::array()))
+    if (zone.value("status", std::string()) == "made") supports += QStringLiteral(" ") + QString::fromStdString(zone.value("text", std::string()));
   const auto aligned = response.at("result").value("opening_alignment", json::array());
   QString status = tr("木造架構を青色でプレビューしています。寸法・接合は概略値です。確認して「適用」を押してください");
   if (!aligned.empty())
@@ -306,6 +343,9 @@ void MainWindow::showTimberFrameDialog() {
     tell();
   }
   form->addRow(roofFitNote);
+  // Lane nobori1 (docs/406 その 22): per roof zone 和小屋 / 登り梁, with the 登り梁's choices.
+  const RoofFramingEditor framing = makeRoofFramingEditor(settings, initial, guide);
+  form->addRow(framing.widget);
   auto* roof = new QComboBox;
   roof->setObjectName(QStringLiteral("timberRoof"));
   roof->addItem(tr("切妻"), "gable");
@@ -776,6 +816,7 @@ void MainWindow::showTimberFrameDialog() {
   // Lane gridframe: written only when chosen away from what it was (an older frame's inputs stay as they were).
   const auto selectedSheathing=sheathing->currentData().toString().toStdString();
   if(selectedSheathing!=initialSheathing || initial.value("sections",json::object()).contains("floor_sheathing")) inputs["sections"]["floor_sheathing"]=selectedSheathing;
+  framing.write(inputs, replacing->isChecked());  // lane nobori1
   if (!replacing->isChecked()) {
     inputs["storey_height"] = height->value();
     inputs["eave_height"] = eave->value();
