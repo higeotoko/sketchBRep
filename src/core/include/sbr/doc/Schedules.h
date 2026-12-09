@@ -97,6 +97,10 @@ struct RoomRow {
   std::string fittings;  // lane hlast: the fittings' material on the room's side (RoomFinish::fittings)
   double ceilingHeight = 0.0;              // 0: not given
   bool noCeiling = false;                  // docs/lanes/smallrules.md: no ceiling (the roof's underside is it)
+  // Lane nobori4: a sloped ceiling (勾配天井, RoomFinish::slopedCeiling) as worked out from the roofs: ceilingHeight is
+  // then its average (令21条2項, volume / area), lowest and highest from the floor (mm), the volume under it (mm3).
+  bool ceilingSloped = false;
+  double ceilingLowest = 0.0, ceilingHighest = 0.0, ceilingVolume = 0.0;
   std::optional<double> floorOffset;       // docs/321: from the storey's FL (mm), empty: not given
   std::string useCode, useName;            // docs/324: the room's 用途の区分 and its name, empty: the main use
   // A3-5 (docs/lanes/energy2.md): its kind (a code of roomKinds()), given or else guessed from its name and use (empty:

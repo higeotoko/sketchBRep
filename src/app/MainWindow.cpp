@@ -940,6 +940,13 @@ void MainWindow::buildUi() {
                 refreshPanels();
                 return;
               }
+              if (key == QStringLiteral("rafter_layer_fit")) {  // lane nobori4: the 垂木 layer as deep as the frame's 垂木
+                const auto done = modeler_.fitRoofRafterLayer({id});
+                if (!done) reportError(tr("垂木の層を合わせられません: %1").arg(userMessage(QString::fromStdString(done.error()))));
+                else setStatus(tr("垂木の層を %1 mm にしました（同じ構成の屋根がみな変わります。Ctrl+Z で戻せます）").arg(*done));
+                refreshPanels();
+                return;
+              }
               if (key == QStringLiteral("tile_shape") || key == QStringLiteral("tile_nails")) {  // docs/lanes/smallrules.md
                 const std::optional<std::string> word = kind.toStdString();
                 const auto done = key == QStringLiteral("tile_shape") ? modeler_.setRoofTiles({id}, word, std::nullopt)
@@ -1468,6 +1475,10 @@ void MainWindow::buildUi() {
               else if (key == QStringLiteral("fittings")) finish.fittings = word;  // lane hlast
               else if (key == QStringLiteral("ceiling_height")) finish.ceilingHeight = value;
               else if (key == QStringLiteral("no_ceiling")) finish.noCeiling = value > 0.5;  // docs/lanes/smallrules.md
+              else if (key == QStringLiteral("ceiling_shape")) {  // lane nobori4: 水平／勾配
+                if (finish.slopedCeiling == (word == "sloped")) return;
+                finish.slopedCeiling = word == "sloped";
+              }
               else if (key == QStringLiteral("use_class")) {  // docs/325: "08440 物品販売業を営む店舗", or empty
                 const QString all = QString::fromStdString(word);
                 static const QRegularExpression blank(QStringLiteral("[ \\t\\x{3000}]"));  // a space, also full-width
