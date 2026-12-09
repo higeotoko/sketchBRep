@@ -115,3 +115,10 @@ docs/90 の約束：B-02（入力は持ち続け、作り直しても消えな�
 - 例題 E・F・G は流していない（まとめ役が流す）。サッシのカタログのすべり出し窓を使っている例題があれば、建具表の種類の名前が「縦すべり出し …」になる見込み。
 
 **Windows 実機確認（人の操作）**：していない。見てほしい所：木造架構の画面の「基礎パッキンの厚さ」の場所、右クリック「架構の部材の断面（作り直しても残す）...」の画面、開口の欄の「すべり出し窓」と「欄間」、立面のすべり出しの印の見え方。
+
+## 7. Linux CI の失敗の直し（2026-12-09、まとめ役から）
+
+- **起きた事**：Linux CI（run 48176611291、56099108）で `FrameInputs.APieceOfItsOwnSectionIsKeptByRegeneration`・`FrameInputs.ADeeperFloorBeamOfATwoStoreyL`・`gui_frameinputs` の 3 本が SegFault。Windows では通っていた。
+- **原因**：`Plan::followMemberSections()` の最初の行が `for (... : inputs.value("member_sections", json::object()).items())`。`value()` が返す一時の json は、範囲 for の初めの式の評価が終わると消える（寿命が延びるのは `items()` が返す小さな物だけ）。ループの中では消えた json を読んでいた（未定義の動作）。`member_sections` を入れた 3 本だけが落ち、入れない試験は空の json で何も読まずに通った。MSVC では消えた場所がたまたま残っていた。
+- **直し**：その json を局所の変数（`const json asked = ...`）に持ってから回す。ほかの新しいコードに同じ形（一時の物の `items()` を回す）が無いことを grep で確かめた。
+- 確かめ：Windows で `FrameInputs.*`・`Construction.*` 15 件、`sbr_frameinputs_gui_tests` 通過。Linux CI の結果は下に書く。

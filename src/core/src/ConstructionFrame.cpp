@@ -585,7 +585,10 @@ struct Plan {
   // After every piece is planned: a post standing under a beam whose own section changed its underside now stands up
   // to the new underside (the lowest one over it), so a shallower 小屋梁 leaves no gap and a deeper one no overlap.
   void followMemberSections() {
-    for (const auto& [key, unused] : inputs.value("member_sections", json::object()).items())
+    // The json kept in a local: a range-for over items() of the temporary value() returns would read it after it is
+    // gone (the CI's Linux build crashed there; lane frameinputs).
+    const json asked = inputs.value("member_sections", json::object());
+    for (const auto& [key, unused] : asked.items())
       if (!usedMemberSections.count(key))
         warnings.push_back("member_sections の " + key + " はこの架構にありません（通り芯・範囲を変えた時は選び直してください）");
     static const std::set<std::string> posts{"column", "through_column", "stud", "roof_post"};
