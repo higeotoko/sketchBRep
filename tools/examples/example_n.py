@@ -6,8 +6,11 @@
   登り梁 105×240 @910、桁へ渡り腮（欠き 30）、棟木に乗せる、中間の母屋なし（値は例題の作り。断面はスパンから決めていない）。
 - 登り梁が桁に載る高さへ屋根を上げる（プレビューの noboribari[0].roof_adjust.change_roof をそのまま change_roof に渡す。
   docs/lanes/nobori1.md §1-3）。上げた屋根に 2階の壁を合わせ直してから、架構を作る。
-- 主寝室（2階 南西 4×4 間）を勾配天井にする：天井を登り梁の下面に沿わせる入力は並行のレーン nobori4 が作っている。
-  main に入るまで LATER（下）に置く（例題H の hexample と同じやり方）。
+- 主寝室（2階 南西 4×4 間）を勾配天井にする（nobori4 の set_room_finish ceiling_shape: sloped、docs/lanes/exn2.md）。
+  LATER（下）に置き、既定で入れる。入れない時は --without-later（例題H と同じ形）。
+- 2階の屋根の構成は「登り梁 金属板 立平葺き」（metal_standing_seam_nobori、野地を登り梁に直張り、垂木の層なし）。
+  下屋（和小屋）は「屋根 金属板 立平葺き」のまま。構成は架構（登り梁）を作る前に選ぶ（屋根の厚さで roof_adjust が変わる）。
+- 棟持ち柱 3 本（2階 Y5 の X3・X5・X8）は 120 角（member_sections。105 角では柱の小径が規定外。まとめ役の答え 2026-12-10）。
 
 元の例題F の説明：
 例題F（A9-1、docs/369）：一から作る架空の木造2階建ての台本を、MCP のコマンドの列（JSON）として書き出す。
@@ -245,15 +248,23 @@ HOSTS = [W1_, N1, N1L, E1, S1L, S1, Y5_1, X9_1, X9_1N, X5_1, WC_E, W2_, N2, E2, 
 # （小屋束で受ける）。1 回目の写しの run で unsupported 7 か所と言われたので足した（docs/lanes/nobori5.md §2）。
 # 柱は棟木の下端まで伸びる（nobori1 の棟持ち柱、結果の raised_columns）。
 RIDGE_POSTS = [{"at": [i, 4], "storey": 2} for i in (2, 4, 7)]
+# 棟持ち柱は 120 角（まとめ役の答え、2026-12-10）：2FL から棟木の下まで約 3.9 m で、105 角では柱の小径（令43条1項）が規定外。
+POST_SECTIONS = {f"column/{i}/4/2": "TIMBER-120x120" for i in (2, 4, 7)}
 NOBORI_INPUTS = dict(FRAME_BASE, braces=braces(), opening_hosts=HOSTS, omit_columns_in_openings=True,
-                     roof_framing=ROOF_FRAMING, noboribari=NOBORI, columns=RIDGE_POSTS)
+                     roof_framing=ROOF_FRAMING, noboribari=NOBORI, columns=RIDGE_POSTS, member_sections=POST_SECTIONS)
 
-# 例題N：主寝室（2階 南西 X1〜X5・Y1〜Y5）を勾配天井にする。天井を登り梁の下面に沿わせる入力は並行のレーン nobori4 が
-# 作っている（main に入っていない）。入るまで LATER に置き、--with-later の時だけ入れる（例題H の hexample と同じやり方）。
-# 形は仮：nobori4 が main に入ったら、その道具の名前・引数に合わせて直す（docs/lanes/nobori5.md §5）。
-# 勾配天井にしたら、主寝室の天井高（set_room_finish の 2,400）と感知器の高さ（C2）も天井の面から決め直す。
+# 例題N：主寝室（2階 南西 X1〜X5・Y1〜Y5）を勾配天井にする（nobori4、docs/lanes/nobori4.md §1-3）。天井の下面＝屋根の下面から
+# 登り梁のせい（鉛直）を引いた所。天井高（ROOMS の 2,400）を残すとそれより上が水平になる（台形の天井）ので 0（入れない）にする。
+# 平均天井高（令21条2項、容積÷床面積）は室の表・照合の行に出る。天井の板は make_ceilings（主寝室だけ）。
+# 感知器（主寝室の中央 X3・Y3）は勾配天井の面から 50 下へ動かす（SLOPED_DETECTOR_Z、写しで読んだ天井の高さから）。
+# LATER は既定で入れる。入れない時は --without-later（例題H と同じ形）。
+# 写しの sloped_ceiling：天井の面 z = 6,146.5 + 0.4·y（world mm、主寝室の面は 1 枚）。中央 (1,820, 1,820) で 6,874.5、その 50 下。
+SLOPED_DETECTOR_Z = 6825
 LATER = [
-    call("set_room_ceiling", {"id": "$rMAS.id", "ceiling": "sloped", "follow": "sloped_beams"}, save="slopedCeiling"),
+    call("set_room_finish", {"id": "$rMAS.id", "ceiling_shape": "sloped", "ceiling_height": 0}),
+    call("make_ceilings", {"rooms": ["$rMAS.id"]}),
+    call("sloped_ceiling", {"room": "$rMAS.id"}, stop=False),
+    call("change_device", {"id": "$sdMAS.id", "position": [x(2), x(2), SLOPED_DETECTOR_Z]}),
 ]
 
 # 配置図の排水・擁壁（A8-4、set_site_drainage）。汚水ますを建物の北と東に回し、東の道路の公共ますへ。
@@ -308,13 +319,13 @@ SX, SY, SW, SD = SITE
 SITE_PTS = [[SX, SY, 0], [SX + SW, SY, 0], [SX + SW, SY + SD, 0], [SX, SY + SD, 0]]
 
 
-def dev(kind, pos, air=None, note=None):
+def dev(kind, pos, air=None, note=None, save=None):
     a = {"kind": kind, "position": pos}
     if air:
         a["airflow"] = air
     if note:
         a["note"] = note
-    return call("place_device", a)
+    return call("place_device", a, save=save)
 
 
 def build(path: str) -> list[dict]:
@@ -377,7 +388,9 @@ def build(path: str) -> list[dict]:
         call("cut_roof_by_upper_storey", {"id": "$roof1.id"}),
         # 屋根の構成（docs/lanes/rooflayers.md、docs/406 決まった事・その 2 の 2）：2 枚とも「屋根 金属板 立平葺き」。
         # 屋根の厚さが層の合計になるので、壁を屋根に合わせる前に入れる。
-        call("set_roof_type", {"ids": ["$roof2.id", "$roof1.id"], "type": "metal_standing_seam"}),
+        # 例題N：2階の屋根は登り梁＋野地直張りの構成（nobori4、垂木の層なし。登り梁の天端＝野地板の下）。下屋は和小屋の構成。
+        call("set_roof_type", {"ids": ["$roof2.id"], "type": "metal_standing_seam_nobori"}),
+        call("set_roof_type", {"ids": ["$roof1.id"], "type": "metal_standing_seam"}),
         call("fit_walls_to_roof", {"roof": "$roof2.id"}),
         # 下屋の下の壁（北・東・南）を下屋の屋根まで立ち上げる（妻側が三角になる）。
         call("fit_walls_to_roof", {"roof": "$roof1.id", "walls": [N1L, E1, S1L]}),
@@ -480,7 +493,7 @@ def build(path: str) -> list[dict]:
         dev("heat_detector", [x(1), x(1), C1]),
         dev("smoke_detector", [x(10), x(2), C1]),
         dev("smoke_detector", [x(6), x(6), C1]),
-        dev("smoke_detector", [x(2), x(2), C2]),
+        dev("smoke_detector", [x(2), x(2), C2], save="sdMAS"),
         dev("smoke_detector", [x(6), x(2), C2]),
         # docs/410: 2 階の階段の上端（階段とまわり 0.9 m、消防法施行令 第5条の7・省令第7条第1号）の中で、
         # 東・北の壁から 0.91 m（天井付けは壁から 0.6 m 以上）。前は (x6, x5) で上端の範囲の外だった。
@@ -580,7 +593,10 @@ def build(path: str) -> list[dict]:
         call("set_load_inputs", {"parts": {
             "wall_out:exterior_siding": {"n_m2": 200, "source": F}, "wall_in:exterior_siding": {"n_m2": 100, "source": F},
             "wall_out:interior_board": {"n_m2": 100, "source": F}, "wall_in:interior_board": {"n_m2": 100, "source": F},
-            "ceiling": {"n_m2": 100, "source": F}, "floor": {"row": "floor_board"}}}),
+            "ceiling": {"n_m2": 100, "source": F}, "floor": {"row": "floor_board"},
+            # 例題N：登り梁の構成（metal_standing_seam_nobori）には既定の行が無い（アプリは金属板＝薄鉄板ぶきを元の構成だけに当てる）。
+            # 例題の作りとして元と同じ「薄鉄板ぶき」を選ぶ（行の字は「下地及びたるきを含み」。登り梁の重さは別：docs/lanes/exn2.md）。
+            "roof:metal_standing_seam_nobori": {"row": "roof_thin_steel"}}}),
         # docs/lanes/beamcheck.md：上の階の柱を受ける梁の参考の照合に使う、梁の材（構造・材料の入力 › 梁の材 と同じ入力）。
         # 使用構造材料の「すぎ E70 機械等級区分」に合わせて告示第1452号の行を選ぶ。ヤング係数は告示に無いので架空の値と出典。
         call("set_beam_timber", {"roles": {"default": {"row": "machine/sugi/E70", "e": 7000, "e_source": F}}}),
@@ -639,11 +655,11 @@ def main():
     ap.add_argument("--save-to", default="{example_n}")
     ap.add_argument("--out", default=str(Path(__file__).with_name("example_n_calls.json")))
     ap.add_argument("--keep-going", action="store_true", help="失敗しても次へ進む（作り直しの調べ用）")
-    ap.add_argument("--with-later", action="store_true",
-                    help="勾配天井（nobori4 の入力、LATER）を入れる。nobori4 が main に入ってから")
+    ap.add_argument("--without-later", action="store_true",
+                    help="勾配天井（主寝室、LATER）を入れない（例題F と同じ水平の天井で比べる時だけ）")
     a = ap.parse_args()
     body = build(a.save_to)
-    if a.with_later:
+    if not a.without_later:
         body[-1:-1] = LATER  # 保存の前
     calls = body + checks() + [call("ui_trigger", {"action": "ファイル/終了"}, stop=False)]
     if a.keep_going:
