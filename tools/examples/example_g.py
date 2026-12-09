@@ -431,7 +431,9 @@ def build(path: str) -> list[dict]:
             "form_designer_name": "架空 設計者G", "form_designer_grade": "second",
             "form_designer_authority": "神奈川県知事", "form_designer_number": "00005"}}),
         call("set_equipment", {"items": [
-            {"kind": "ventilation", "name": "第3種換気（架空）", "value": "比消費電力 0.3 W/(m3/h)", "source": F},
+            # レーン smallfix10（docs/406 その 16 の 2 と同じ考え）：段階9「換気設備の品番」。例題は架空の品番と書き、出典もそう書く。
+            {"kind": "ventilation", "name": "第3種換気（架空）", "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)",
+             "source": F + "（品番も架空の品番（例題））"},
             {"kind": "hot_water", "name": "潜熱回収型給湯器（架空）", "value": "モード熱効率 83.7%", "source": F},
             {"kind": "heating_cooling", "name": "ルームエアコン（架空）", "value": "エネルギー消費効率の区分（い）", "count": 5,
              "source": F},

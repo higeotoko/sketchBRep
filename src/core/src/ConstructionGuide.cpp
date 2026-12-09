@@ -108,6 +108,13 @@ void validate(const json& data) {
       require(geom::validateSection(asSection(id, entry)).ok(), "invalid section '" + id + "'");
     }
     if (kind == "sheet") positive(entry.at("thickness"), id + ".thickness");
+    // Lane smallfix10 (frameinputs 聞く事 3): an entry's own normative over the table's (specification: a size a
+    // drawing specifies / ordered from a sawmill, not found in the stock of the market).
+    if (entry.contains("normative")) {
+      const auto& n = entry.at("normative");
+      require(n.is_string() && (n == "market_practice" || n == "specification" || n == "law" || n == "user"),
+              id + ".normative must be market_practice, specification, law or user");
+    }
   }
   for (const auto& [id, role] : data.at("roles").at("entries").items()) {
     const std::string def = role.at("default_section").get<std::string>();
@@ -209,6 +216,17 @@ void sourceText(std::ostream& out, const json& table) {
 }  // namespace
 
 std::string guideData(const std::string& system, const std::string& overrides) { return effective(system, overrides).dump(); }
+std::string sectionNormative(const nlohmann::json& sections, const std::string& id) {
+  if (sections.contains("entries") && sections.at("entries").contains(id) && sections.at("entries").at(id).contains("normative"))
+    return sections.at("entries").at(id).at("normative").get<std::string>();
+  return sections.value("normative", std::string());
+}
+std::string sectionLabel(const nlohmann::json& sections, const std::string& id) {
+  const auto& entries = sections.at("entries");
+  std::string name = entries.contains(id) ? entries.at(id).value("name", id) : id;
+  if (sectionNormative(sections, id) == "specification") name += "（図面の指定・注文寸法：量販で未確認）";
+  return name;
+}
 void validateOverrides(const std::string& system, const std::string& overrides) { (void)effective(system, overrides); }
 
 geom::Section section(const std::string& id, const std::string& overrides) {

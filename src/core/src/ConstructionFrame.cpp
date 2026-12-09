@@ -192,6 +192,30 @@ std::optional<double> framePacking(const doc::Document& document, const doc::Obj
   }
 }
 
+std::optional<std::vector<doc::FloorLevel>> levelsForPacking(const doc::Document& document, const doc::ObjectId& id,
+                                                             double packing, json& moved) {
+  moved = json::array();
+  const doc::Object* root = frameRootOf(document, id);
+  const auto now = framePacking(document, id);
+  if (!root || !now || std::abs(*now - packing) < 0.5) return std::nullopt;
+  const json manifest = json::parse(std::get<doc::GroupNode>(root->recipe.base).constructionFrame);
+  const json bindings = manifest.value("levels", json::object());
+  const std::string sill = bindings.value("sill_top", std::string());
+  std::vector<doc::FloorLevel> levels = document.settings().levels;
+  const auto sillLevel = std::find_if(levels.begin(), levels.end(), [&](const doc::FloorLevel& l) { return l.id == sill; });
+  if (sillLevel == levels.end()) return std::nullopt;
+  const double from = sillLevel->elevation, delta = packing - *now;
+  std::set<std::string> own;
+  for (const auto& [key, value] : bindings.items())
+    if (value.is_string() && key != "gl" && key != "foundation_top") own.insert(value.get<std::string>());
+  for (auto& l : levels)
+    if (own.count(l.id) && l.elevation >= from - 1e-6) {
+      moved.push_back({{"id", l.id}, {"name", l.name}, {"from", l.elevation}, {"to", l.elevation + delta}});
+      l.elevation += delta;
+    }
+  return levels;
+}
+
 std::pair<doc::ObjectId, std::vector<std::string>> frameMemberKeys(const doc::Document& document,
                                                                   const std::vector<doc::ObjectId>& ids) {
   doc::ObjectId frame;

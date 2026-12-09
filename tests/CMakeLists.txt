@@ -47,6 +47,7 @@ add_executable(sbr_core_tests
   test_pile_sheets.cpp  # docs/lanes/pile2.md
   test_pile3.cpp  # docs/lanes/pile3.md
   test_frameinputs.cpp  # docs/lanes/frameinputs.md
+  test_smallfix10.cpp  # docs/lanes/smallfix10.md
   test_nobori1.cpp  # docs/lanes/nobori1.md
   test_nobori2.cpp  # docs/lanes/nobori2.md
   test_nobori7.cpp  # docs/lanes/nobori7.md
@@ -162,6 +163,7 @@ add_executable(sbr_core_tests
 set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
   COMPILE_DEFINITIONS SBR_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 set_source_files_properties(test_frame_opening_side_columns.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_json GTest::gtest_main)
 if(SBR_WITH_OPENNURBS)
   # The 3DM import report tests write their fixture with openNURBS itself.
@@ -398,6 +400,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_frameinputs_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_frameinputs COMMAND sbr_frameinputs_gui_tests)
   set_tests_properties(gui_frameinputs PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_smallfix10_gui_tests test_smallfix10_gui.cpp)  # docs/lanes/smallfix10.md
+  set_target_properties(sbr_smallfix10_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_smallfix10_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_smallfix10 COMMAND sbr_smallfix10_gui_tests)
+  set_tests_properties(gui_smallfix10 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_nobori1_gui_tests test_nobori1_gui.cpp)  # docs/lanes/nobori1.md
   set_target_properties(sbr_nobori1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_nobori1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
