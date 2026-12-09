@@ -55,6 +55,9 @@ inline constexpr const char* kDistrictWallLimitLegend = "壁面の位置の限�
 // their short name, not their whole words a second time).
 void addDistrictElevationMarks(const doc::Document& document, const ViewSpec& spec, View& view, const std::vector<bool>& named);
 void addDistrictSectionNotes(const ViewSpec& spec, View& view);
+// Lane nobori6 (例題N C8): the model height of the levels' ±0 on the sheets (the site plan's datum, or the GL as chosen):
+// one ladder of heights for the level marks and the 登り梁's tops.
+double levelDatumZ(const doc::Document& document);
 // Lane nobori3 (DrawingSlopedBeams.cpp, docs/406 その 22): the 登り梁 the view drew (`drawn`). The 小屋伏図: per roof plane's
 // row the fall (an arrow, its head at the eave), its pitch, the tops (天端) at the two ends, the ridge line (棟ライン). A
 // section (軸組図・断面図・矩計図) seeing one along its length: the tops at its two ends, its pitch, the overhang from the 桁,

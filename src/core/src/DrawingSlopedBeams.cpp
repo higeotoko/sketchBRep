@@ -20,6 +20,7 @@
 
 #include "DrawingInternal.h"
 #include "sbr/ConstructionQuantity.h"
+#include "sbr/doc/ShadowRegulation.h"  // lane nobori6: eaveBeamTopZ
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
 
@@ -89,23 +90,14 @@ std::vector<Beam> beamsDrawn(const doc::Document& document, const std::set<doc::
   return out;
 }
 
-// "1FL+2,968": a height from the floor level under it (the highest level named …FL at or below it; else the highest
-// level at or below it; else the model's ±0).
+// Lane nobori6 (例題N C8): a height as the level marks of the sheets write it, from their one ±0 (levelDatumZ: the site
+// plan's datum, or the GL as chosen): "+6165", "±0". Before, "2FL+2,665" beside level marks from the datum ("+6300").
 std::string heightWords(const doc::Document& document, double z) {
-  const doc::FloorLevel* floor = nullptr;
-  const doc::FloorLevel* any = nullptr;
-  for (const doc::FloorLevel& l : document.settings().levels) {
-    if (l.elevation > z + 0.5) continue;
-    if (!any || l.elevation > any->elevation) any = &l;
-    if (l.name.find("FL") != std::string::npos && (!floor || l.elevation > floor->elevation)) floor = &l;
-  }
-  const doc::FloorLevel* base = floor ? floor : any;
-  if (!base) return "±0+" + grouped(z);
-  // a frame's levels are named with the frame ("木造架構 1 1FL"): the level's own word, as the drawings write it
-  std::string name = base->name;
-  if (const auto space = name.rfind(' '); space != std::string::npos && name.find("FL", space) != std::string::npos)
-    name = name.substr(space + 1);
-  return name + "+" + grouped(z - base->elevation);
+  const double v = z - levelDatumZ(document);
+  if (std::abs(v) < 0.5) return "±0";
+  char buf[32];
+  std::snprintf(buf, sizeof buf, "%+.0f", v);
+  return buf;
 }
 
 std::string pitchWords(double sun) {
@@ -227,10 +219,26 @@ void sideMarks(const doc::Document& document, const ViewSpec& spec, const std::v
   std::vector<Bnd_Box> plates;
   for (const doc::Object& o : document.objects())
     if (attribute(o, "kind") == "eave_beam") plates.push_back(document.worldBounds(o));
+  // Lane nobori6 (例題N C8): the tops on the sheet's one ladder of heights (the level marks, a named rung each: 西ノ島町
+  // S-19's 棟桁天端・水下桁天端), where the view has its levels; else written by them from the same ±0.
+  const double datum = levelDatumZ(document);
+  const auto rung = [&](const gp_Pnt& p, const std::string& name) {
+    if (spec.levels) {
+      LevelMark m;
+      m.v = proj.uv(p).Y();
+      m.name = name;
+      m.elevation = p.Z() - datum;
+      for (const LevelMark& l : view.levels)
+        if (std::abs(l.v - m.v) < 0.5 && l.name == m.name) return;
+      view.levels.push_back(m);
+    } else {
+      markOnce(view, proj.uv(p), name + " " + heightWords(document, p.Z()));
+    }
+  };
   for (const auto& [key, found] : nearest) {
     const Beam& b = *found.second;
-    markOnce(view, proj.uv(b.low), "天端 " + heightWords(document, b.low.Z()));
-    markOnce(view, proj.uv(b.high), "天端 " + heightWords(document, b.high.Z()));
+    rung(b.low, b.lowEnd == "eave" ? "登り梁天端（軒先）" : "登り梁天端（下端）");
+    rung(b.high, b.highEnd == "ridge" ? "登り梁天端（棟）" : "登り梁天端（上端）");
     if (b.pitch > 0) view.bracingMarks.push_back({proj.uv(gp_Pnt((b.low.XYZ() + b.high.XYZ()) / 2)), pitchWords(b.pitch), 2.5});
     if (b.lowEnd != "eave") continue;
     // the 桁 under it: the first plate box its plan line passes through from the eave end
@@ -278,26 +286,122 @@ void sideMarks(const doc::Document& document, const ViewSpec& spec, const std::v
     if (std::max(l0.Z(), l1.Z()) < -reach || std::min(l0.Z(), l1.Z()) > 200.0) continue;  // not within the view's depth
     const gp_Pnt2d at = proj.uv(top);
     if (!written.insert({std::lround(at.X() / 10), std::lround(at.Y() / 10)}).second) continue;
-    // a level of the model at its top (the frame's 桁天端) is marked by the view's level marks already
+    // a level of the model at its top (the frame's 桁天端) is a rung already (one name a height)
     if (std::any_of(document.settings().levels.begin(), document.settings().levels.end(),
                     [&](const doc::FloorLevel& l) { return std::abs(l.elevation - z1) < 1.0; }))
       continue;
-    view.bracingMarks.push_back({at, std::string(name) + "天端 " + heightWords(document, z1), 2.5});
+    rung(top, std::string(name) + "天端");
   }
 }
 
 }  // namespace
 
+namespace {
+// The frame's 登り梁 roofs' keys ("roof/fit/<roof>/"; "" for a 登り梁 not in a fitted roof).
+std::set<std::string> slopedBeamRoofs(const doc::Document& document) {
+  std::set<std::string> roofs;
+  for (const doc::Object& o : document.objects()) {
+    if (attribute(o, "kind") != "sloped_beam" || !document.isVisible(o.id)) continue;
+    const std::string key = attribute(o, "frame_key");
+    const std::string head = "roof/fit/";
+    if (key.rfind(head, 0) == 0 && key.find('/', head.size()) != std::string::npos)
+      roofs.insert(key.substr(0, key.find('/', head.size()) + 1));
+    else
+      roofs.insert(std::string());
+  }
+  return roofs;
+}
+bool inRoofs(const std::string& key, const std::set<std::string>& roofs) {
+  return roofs.count(std::string()) || std::any_of(roofs.begin(), roofs.end(), [&](const std::string& r) { return key.rfind(r, 0) == 0; });
+}
+
+// Lane nobori6 (例題N C11): the 小屋伏図's line of its heights (西ノ島町 S-17・S-18 write one under the drawing): the 桁's
+// top, the 登り梁's tops at the eaves and the ridge, the 棟木's and 母屋's tops, from the sheets' one ±0.
+void roofHeightsLine(const doc::Document& document, const std::set<std::string>& roofs, View& view) {
+  std::optional<double> plate = doc::eaveBeamTopZ(document), eaveEnd, ridgeEnd, ridge, purlin;
+  for (const doc::Object& o : document.objects()) {
+    if (!document.isVisible(o.id)) continue;
+    const std::string kind = attribute(o, "kind");
+    if (kind == "sloped_beam") {
+      const auto low = pointOf(attribute(o, "low_end_top")), high = pointOf(attribute(o, "high_end_top"));
+      if (low && attribute(o, "low_end") == "eave") eaveEnd = eaveEnd ? std::min(*eaveEnd, low->Z()) : low->Z();
+      if (high) ridgeEnd = ridgeEnd ? std::max(*ridgeEnd, high->Z()) : high->Z();
+    } else if ((kind == "ridge" || kind == "purlin") && inRoofs(attribute(o, "frame_key"), roofs)) {
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      std::optional<double>& at = kind == "ridge" ? ridge : purlin;
+      at = at ? std::max(*at, b.CornerMax().Z()) : b.CornerMax().Z();
+    }
+  }
+  std::string line;
+  const auto add = [&](const char* name, const std::optional<double>& z) {
+    if (z) line += (line.empty() ? "" : "・") + std::string(name) + " " + heightWords(document, *z);
+  };
+  add("桁天端", plate);
+  add("登り梁天端（軒先）", eaveEnd);
+  add("登り梁天端（棟）", ridgeEnd);
+  add("棟木天端", ridge);
+  add("母屋天端", purlin);
+  if (!line.empty()) view.calculationNotes.push_back("高さ（立面・断面・軸組図の高さの印と同じ ±0 から）：" + line);
+}
+
+// Lane nobori6 (例題N C11): the columns under the 小屋伏図 (those up to the 桁 of the roof's storey): a crossed square, a
+// 通し柱 in its ring (the plans' symbols, the legend's 管柱・通し柱), and the 棟持ち柱 (a column raised over the 桁 to the
+// 棟木・母屋) named.
+void columnsUnder(const doc::Document& document, const ViewSpec& spec, View& view) {
+  const auto plate = doc::eaveBeamTopZ(document);
+  if (!plate) return;
+  const Projector proj(spec.frame);
+  for (const doc::Object& o : document.objects()) {
+    const std::string kind = attribute(o, "kind");
+    if ((kind != "column" && kind != "through_column") || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    const Bnd_Box b = document.worldBounds(o);
+    if (b.IsVoid()) continue;
+    double x0, y0, z0, x1, y1, z1;
+    b.Get(x0, y0, z0, x1, y1, z1);
+    if (z1 < *plate - 600.0) continue;  // a column of a storey below the roof's
+    const gp_Pnt2d c00 = proj.uv(gp_Pnt(x0, y0, z1)), c11 = proj.uv(gp_Pnt(x1, y1, z1)), c01 = proj.uv(gp_Pnt(x0, y1, z1)),
+                   c10 = proj.uv(gp_Pnt(x1, y0, z1));
+    for (const auto& [p, q] : {std::pair{c00, c10}, std::pair{c10, c11}, std::pair{c11, c01}, std::pair{c01, c00}, std::pair{c00, c11},
+                               std::pair{c01, c10}})
+      view.items.push_back(lineItem(Pen::Visible, p, q));
+    if (kind == "through_column") {
+      Item ring;
+      ring.kind = Item::Kind::Arc;
+      ring.pen = Pen::Visible;
+      ring.centre = proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z1));
+      ring.radius = 0.5 * std::hypot(x1 - x0, y1 - y0) * 1.08;
+      ring.start = 0;
+      ring.sweep = 2 * std::acos(-1.0);
+      view.items.push_back(std::move(ring));
+      view.symbols.insert("through_column");
+    } else {
+      view.symbols.insert("column_cut");
+    }
+    if (z1 > *plate + 50.0) markOnce(view, proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z1)), "棟持ち柱");
+  }
+}
+}  // namespace
+
 void addSlopedBeamMarks(const doc::Document& document, const ViewSpec& spec, const std::set<doc::ObjectId>& drawn, View& view) {
-  const std::vector<Beam> beams = beamsDrawn(document, drawn);
-  if (beams.empty()) return;
-  if (spec.kind == ViewKind::Plan && spec.framingPreset == "roof") planMarks(document, spec, beams, drawn, view);
-  else if (spec.kind == ViewKind::Section) sideMarks(document, spec, beams, drawn, view);
+  if (spec.kind == ViewKind::Plan && spec.framingPreset == "roof") {
+    const std::set<std::string> roofs = slopedBeamRoofs(document);
+    if (roofs.empty()) return;  // a 和小屋 frame: as before
+    view.symbols.insert("sloped_beam");  // the framing plan's legend
+    roofHeightsLine(document, roofs, view);
+    if (spec.roles.empty() || spec.withoutRoles) columnsUnder(document, spec, view);  // the one sheet, or the 桁の高さ's
+    const std::vector<Beam> beams = beamsDrawn(document, drawn);
+    if (!beams.empty()) planMarks(document, spec, beams, drawn, view);
+  } else if (spec.kind == ViewKind::Section) {
+    const std::vector<Beam> beams = beamsDrawn(document, drawn);
+    if (!beams.empty()) sideMarks(document, spec, beams, drawn, view);
+  }
 }
 
 // The roof plane's members: on the 登り梁's sheet when the 小屋伏図 is split.
 const std::vector<std::string>& roofPlaneRoles() {
-  static const std::vector<std::string> roles = {"sloped_beam", "ridge", "purlin", "hip_rafter", "valley_rafter", "rafter"};
+  // lane nobori6 (例題N C10): and the 転び止め between the 登り梁 (on the 棟木's top as well as the 桁's)
+  static const std::vector<std::string> roles = {"sloped_beam", "ridge", "purlin", "hip_rafter", "valley_rafter", "rafter", "blocking"};
   return roles;
 }
 
@@ -343,17 +447,21 @@ Table slopedBeamTable(const doc::Document& document, const ViewSpec& spec) {
 
 std::vector<ViewSpec> roofFramingSheets(const doc::Document& document, const ViewSpec& roof) {
   if (roof.framingPreset != "roof" || doc::drawingChoices(document).roofFramingSheets != "split") return {roof};
-  bool any = false;
-  for (const doc::Object& o : document.objects())
-    if (attribute(o, "kind") == "sloped_beam" && document.isVisible(o.id)) any = true;
-  if (!any) return {roof};
+  // Lane nobori6 (例題N C9): by the roof (区域) the 登り梁 are in, not by role alone: the roofs of 登り梁 ("roof/fit/<roof>/"),
+  // a 和小屋 下屋's 垂木・母屋 left on the 桁の高さ's sheet.
+  const std::set<std::string> roofs = slopedBeamRoofs(document);
+  if (roofs.empty()) return {roof};
+  std::vector<std::string> keys;
+  if (!roofs.count(std::string())) keys.assign(roofs.begin(), roofs.end());
   ViewSpec plates = roof, beams = roof;
   plates.title = roof.title + "（桁の高さ）";
   plates.roles = roofPlaneRoles();
   plates.withoutRoles = true;
+  plates.rolesInKeys = keys;
   beams.title = roof.title + "（登り梁）";
   beams.roles = roofPlaneRoles();
   beams.withoutRoles = false;
+  beams.rolesInKeys = keys;
   return {plates, beams};
 }
 

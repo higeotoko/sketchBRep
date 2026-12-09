@@ -14,6 +14,7 @@
 
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/GroundLevel.h"
+#include "sbr/doc/ShadowRegulation.h"  // lane nobori6: eaveBeamTopZ
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/SiteDrainage.h"
@@ -374,10 +375,15 @@ std::optional<SeenRoad> roadSeenAcross(const doc::Document& document, const View
 bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec) {
   if (!spec.includeHidden && !d.isVisible(o.id)) return false;
   if (!spec.roles.empty()) {  // lane nobori3: the split 小屋伏図 (roofFramingSheets): by the member's role
-    std::string role;
-    for (const doc::Object* p = &o; p && role.empty(); p = p->parent.empty() ? nullptr : d.find(p->parent))
-      if (const auto it = p->attributes.find("kind"); it != p->attributes.end()) role = it->second;
-    const bool listed = std::find(spec.roles.begin(), spec.roles.end(), role) != spec.roles.end();
+    std::string role, key;
+    for (const doc::Object* p = &o; p && (role.empty() || key.empty()); p = p->parent.empty() ? nullptr : d.find(p->parent)) {
+      if (const auto it = p->attributes.find("kind"); it != p->attributes.end() && role.empty()) role = it->second;
+      if (const auto it = p->attributes.find("frame_key"); it != p->attributes.end() && key.empty()) key = it->second;
+    }
+    const bool inKeys = spec.rolesInKeys.empty() || std::any_of(spec.rolesInKeys.begin(), spec.rolesInKeys.end(), [&](const std::string& k) {
+                          return key.rfind(k, 0) == 0;
+                        });  // lane nobori6: the 登り梁's roofs only
+    const bool listed = inKeys && std::find(spec.roles.begin(), spec.roles.end(), role) != spec.roles.end();
     if (listed == spec.withoutRoles) return false;
   }
   if (!spec.within.empty() && o.id != spec.within && !d.isAncestor(spec.within, o.id)) return false;
@@ -1050,6 +1056,10 @@ std::string formatMm(double v) {
 }
 
 }  // namespace
+
+namespace detail {
+double levelDatumZ(const doc::Document& document) { return siteDatumZ(document); }  // lane nobori6
+}  // namespace detail
 
 ViewSpec planView(double cutZ) {
   ViewSpec s;
@@ -3091,6 +3101,9 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
           leftEdge = std::min(leftEdge, proj.uv(gp_Pnt(x, y, 0)).X());
         }
     }
+    // Lane nobori6 (例題N A): the 軒の高さ as the rows measure it (令2条1項7号: the 敷桁・軒桁's top when the frame has one),
+    // not where the roof bears on the wall: a 登り梁 roof raised over the 桁 wrote the roof's height (6,405 for 6,200).
+    if (const auto beam = doc::eaveBeamTopZ(document)) eave = *beam;
     // docs/320: where this view meets the site's boundary (a section: where the cut crosses the outline; an
     // elevation: the outline's ends), in view U.
     const auto siteBoundaryUs = [&]() {

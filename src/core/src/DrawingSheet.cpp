@@ -1111,6 +1111,10 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   for (const Item& i : view.items) extentOf(i, s, model);
   for (const GridMark& g : view.grids) model.add(g.point);
   for (const LevelMark& l : view.levels) model.add((model.empty() ? 0.0 : model.x0), l.v);
+  if (view.frameExtent) {  // lane nobori6: framed as the other sheets of its plan
+    model.add((*view.frameExtent)[0], (*view.frameExtent)[1]);
+    model.add((*view.frameExtent)[2], (*view.frameExtent)[3]);
+  }
   if (model.empty()) return R::failure("Nothing to lay out");
 
   // Grids: lines over the model with a margin, bubbles beyond one end.
