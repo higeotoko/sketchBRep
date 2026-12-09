@@ -40,6 +40,7 @@
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/SashCatalog.h"  // smallfix5: a door without glass gives no daylight
 #include "sbr/doc/Roofing.h"     // docs/lanes/smallrules.md
+#include "DrawingInternal.h"     // lane nobori3: roofFramingSheets
 #include "sbr/doc/AtticStorage.h"  // lane ifix: 誤-1
 #include "AreaEvidence.h"
 #include "sbr/WallTypes.h"
@@ -8318,8 +8319,11 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   }
   // docs/289: the timber framing plans (伏図) when the frame has members under their tags.
   for (const char* preset : {"foundation", "first_floor", "second_floor", "roof"}) {
-    const auto framing = draw::framingView(document, preset, "", false, {});
-    if (!framing) continue;
+    const auto whole = draw::framingView(document, preset, "", false, {});
+    if (!whole) continue;
+    // lane nobori3: the 小屋伏図 of a frame with 登り梁 split in two when chosen (drawing choice roof_framing_sheets)
+    for (const draw::ViewSpec& sheet : draw::detail::roofFramingSheets(document, *whole)) {
+    const std::optional<draw::ViewSpec> framing = sheet;
     // docs/295: at 1:50 (the member marks crowd at 1:100); not a plan the sections are marked on.
     // Lane hfinish: or at the scale the person chose (its words placed for that scale).
     bool given = false;
@@ -8333,6 +8337,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       p.scaleGiven = given;
       // Lane hfinish (docs/438): the member marks that crowd the grid's marks and dimensions, as symbols with a table.
       memberMarksAsTable(p.made, p.beside, chosen, spec.paper);
+      if (auto table = draw::detail::slopedBeamTable(document, at); !table.rows.empty()) p.beside.push_back(std::move(table));  // lane nobori3
       planned.push_back(std::move(p));
     }
     // Lane pile2 (docs/lanes/pile2.md): the 杭位置図 right after the 基礎・土台伏図, only when a foundation plan has piles:
@@ -8356,6 +8361,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
         planned.push_back(std::move(p));
       }
     }
+    }  // lane nobori3: each sheet of the preset
   }
   // docs/290: frame elevations (軸組図) along the outer grid lines of the frame's grid, each seeing only
   // the members within 300 mm of its line (1:50), when the frame has wall-frame members.

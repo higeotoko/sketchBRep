@@ -192,6 +192,10 @@ struct ViewSpec {
   // docs/lanes/rooflayers.md: > 0: the lines between the layers of walls, floors and roofs on paper this wide (mm), for
   // a detail drawn large (1:20) where the pen's own width does not tell the layers apart; 0: the pen's own.
   double layerLineWidth = 0.0;
+  // Lane nobori3: only the members whose role (attribute kind) is in `roles` (withoutRoles: all but those); objects
+  // with no role are kept only when withoutRoles. Empty: no filter (the split 小屋伏図, roofFramingSheets).
+  std::vector<std::string> roles;
+  bool withoutRoles = false;
 };
 
 // The usual views. Plans: cut at `cutZ`, seen from above. Sections: cut on

@@ -373,6 +373,13 @@ std::optional<SeenRoad> roadSeenAcross(const doc::Document& document, const View
 
 bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec) {
   if (!spec.includeHidden && !d.isVisible(o.id)) return false;
+  if (!spec.roles.empty()) {  // lane nobori3: the split 小屋伏図 (roofFramingSheets): by the member's role
+    std::string role;
+    for (const doc::Object* p = &o; p && role.empty(); p = p->parent.empty() ? nullptr : d.find(p->parent))
+      if (const auto it = p->attributes.find("kind"); it != p->attributes.end()) role = it->second;
+    const bool listed = std::find(spec.roles.begin(), spec.roles.end(), role) != spec.roles.end();
+    if (listed == spec.withoutRoles) return false;
+  }
   if (!spec.within.empty() && o.id != spec.within && !d.isAncestor(spec.within, o.id)) return false;
   // docs/260 (owner 2026-11-22 "書かないようにする"): a plan at 1:50 or larger (1:20...) leaves out
   // the site's outline: drawn, it took the paper (at 1:20 the drawing did not fit A1).
@@ -4239,6 +4246,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   // frame generator placed (docs/362: MLIT manual 本編 p.122 図3-41). The bolts are drawn as the sheet shows them,
   // not as their small model (a 12 mm cylinder under the sill would be lost at 1:50).
   if (spec.kind == ViewKind::Plan && spec.framingPreset == "foundation") addPileMarks(document, spec, proj, view);  // lane pile2
+  detail::addSlopedBeamMarks(document, spec, drawn, view);  // lane nobori3: the 登り梁's fall, ridge line, tops and pitch
   if (spec.kind == ViewKind::Plan && spec.framingPreset == "foundation" && !spec.pilePlan) {
     const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
     for (const doc::Object& o : document.objects()) {

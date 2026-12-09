@@ -69,6 +69,9 @@ struct DrawingChoices {
   // roof's upper face, the smallest ratio of all the parts' points: the safe side) or "underside" (the lowest face above
   // the opening of the parts other than its wall: the roof's, the eaves' and canopies' undersides, as many drawings measure).
   std::string daylightHeight = "top";
+  // Lane nobori3 (docs/406 その 22, 西ノ島町 S-17・S-18): a frame with 登り梁: the 小屋伏図 as "one" sheet (default) or "split"
+  // into the 桁の高さ's and the 登り梁's (with the roof plane's 棟木・母屋・隅木・谷木・垂木).
+  std::string roofFramingSheets = "one";
 };
 // key, label, the values with their labels: for the screen and the AI.
 struct DrawingChoiceKind {

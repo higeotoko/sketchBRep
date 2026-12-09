@@ -2,6 +2,7 @@
 // Shared by the drawing writers (not public).
 
 #include <array>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -54,5 +55,17 @@ inline constexpr const char* kDistrictWallLimitLegend = "壁面の位置の限�
 // their short name, not their whole words a second time).
 void addDistrictElevationMarks(const doc::Document& document, const ViewSpec& spec, View& view, const std::vector<bool>& named);
 void addDistrictSectionNotes(const ViewSpec& spec, View& view);
+// Lane nobori3 (DrawingSlopedBeams.cpp, docs/406 その 22): the 登り梁 the view drew (`drawn`). The 小屋伏図: per roof plane's
+// row the fall (an arrow, its head at the eave), its pitch, the tops (天端) at the two ends, the ridge line (棟ライン). A
+// section (軸組図・断面図・矩計図) seeing one along its length: the tops at its two ends, its pitch, the overhang from the 桁,
+// and the tops of the 桁・棟木・母屋 it cuts across. Nothing for a frame without 登り梁.
+void addSlopedBeamMarks(const doc::Document& document, const ViewSpec& spec, const std::set<std::string>& drawn, View& view);
+// The roof plane's members (登り梁・棟木・母屋・隅木・谷木・垂木): the 登り梁's sheet of a split 小屋伏図.
+const std::vector<std::string>& roofPlaneRoles();
+// The 小屋伏図 as one sheet, or (drawing choice roof_framing_sheets: split, and the frame has 登り梁) two: the 桁の高さ (the
+// members other than the roof plane's) and the 登り梁 (the roof plane's), as 西ノ島町 S-17・S-18 draw them.
+std::vector<ViewSpec> roofFramingSheets(const doc::Document& document, const ViewSpec& roof);
+// The 登り梁の表 (符号・断面・本数・材長・勾配・両端の天端・受け) beside a 小屋伏図 that draws them; no rows: none.
+Table slopedBeamTable(const doc::Document& document, const ViewSpec& spec);
 
 }  // namespace sbr::draw::detail
