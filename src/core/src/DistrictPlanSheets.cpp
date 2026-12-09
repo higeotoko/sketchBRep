@@ -198,9 +198,16 @@ void addDistrictSitePlanMarks(const doc::Document& document, const ViewSpec& spe
       (void)b;
       // 外壁又は柱の面の位置: from the boundary line to the face, on each side.
       std::string faces;
+      // Lane smallfix9 (docs/406 その 18 の 1, district2 §7 の 1): when the line is 法54条's too, one distance (the same
+      // on every side) is checked: the nearest face only, one dimension and one ×, not one per side (at a corner the
+      // two ran over each other and over the distances to the wall lines).
+      std::optional<bool> only;
+      if (same && r.closestRoad && r.closestNeighbor)
+        only = r.closestRoad->roadMm <= r.closestNeighbor->neighborMm + 0.5;
       for (const bool road : {true, false}) {
         const auto& part = road ? r.closestRoad : r.closestNeighbor;
         if (!part) continue;
+        if (only && *only != road) continue;
         const double mm = road ? part->roadMm : part->neighborMm;
         const auto& at = road ? part->roadAt : part->neighborAt;  // the part's point, the line's point
         const double limit = road ? limits->roadMm : limits->neighborMm;

@@ -144,6 +144,7 @@ add_executable(sbr_core_tests
   test_district_plan.cpp  # lane district
   test_district_papers.cpp  # lane district2
   test_smallfix8.cpp  # lane smallfix8 (docs/lanes/smallfix8.md)
+  test_smallfix9.cpp  # lane smallfix9 (docs/lanes/smallfix9.md)
   test_attachment_exemption.cpp  # 新3号の添付を要しない図書 (docs/lanes/smallfix7.md)
   test_closing_faces.cpp
   test_follow_me.cpp

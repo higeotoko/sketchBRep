@@ -321,6 +321,40 @@ std::vector<SeenRoad> roadsSeenAcross(const doc::Document& document, const ViewS
   }
   return out;
 }
+// Lane smallfix9: a road other than the first, in the 令132条 zoning of the stored study (matched by its boundary), and
+// the width the zone crossed by this view (just inside that boundary, where the view's plane meets it) gives it. Empty
+// when the road is not in the zoning or no zone there uses it.
+std::optional<std::pair<const doc::RoadZoneRoad*, doc::RoadZoneUse>> zonedRoadSlant(const doc::RoadZoning& zoning,
+                                                                                  const std::array<gp_Pnt, 2>& edge,
+                                                                                  const ViewSpec& spec) {
+  const auto same = [](const gp_Pnt& a, const gp_Pnt& b) { return std::hypot(a.X() - b.X(), a.Y() - b.Y()) < 1.0; };
+  for (const doc::RoadZoneRoad& r : zoning.roads) {
+    if (!((same(r.edge[0], edge[0]) && same(r.edge[1], edge[1])) || (same(r.edge[0], edge[1]) && same(r.edge[1], edge[0]))))
+      continue;
+    const gp_Vec along(edge[0], edge[1]);
+    const gp_Vec normal(spec.frame.Direction());
+    const double d = along.Dot(normal);
+    double t = 0.5;
+    if (std::abs(d) > 1e-9) t = gp_Vec(edge[0], spec.frame.Location()).Dot(normal) / d;
+    t = std::clamp(t, 0.0, 1.0);
+    const gp_Pnt at(edge[0].X() + along.X() * t + r.inward.X(), edge[0].Y() + along.Y() * t + r.inward.Y(), 0);
+    for (const doc::RoadZonePiece& piece : zoning.pieces) {
+      bool inside = true;
+      for (const auto& h : piece.halves) {
+        const double st = zoning.roads[h.road].station(at);
+        if (h.within ? st > h.atMm + 1.0 : st < h.atMm - 1.0) {
+          inside = false;
+          break;
+        }
+      }
+      if (!inside) continue;
+      for (const auto& use : piece.uses)
+        if (use.road == r.index) return std::make_pair(&r, use);
+    }
+    return std::nullopt;
+  }
+  return std::nullopt;
+}
 std::optional<SeenRoad> roadSeenAcross(const doc::Document& document, const ViewSpec& spec) {
   const auto& site = document.settings().siteBoundary;
   if (!site) return std::nullopt;
@@ -3222,6 +3256,8 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
         // its boundary, the far side and, for a narrow 2項 road, the setback lines, upright from the ground,
         // with the road's width under the ground, as the submitted elevations show 前面道路.
         std::vector<SeenRoad> seenRoads = roadsSeenAcross(document, spec);  // lane ifix (誤-3): each road seen across
+        std::optional<doc::RoadZoning> zoning;  // lane smallfix9: read once, for a road other than the first
+        bool zoningRead = false;
         if (seenRoads.empty())
           if (auto one = roadSeenAcross(document, spec)) seenRoads.push_back(std::move(*one));
         for (const SeenRoad& seenRoad : seenRoads) {
@@ -3281,11 +3317,52 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
               const double sa = uAt(road.widthMm / 2 - 2000.0), sb = uAt(road.widthMm / 2 + 2000.0);
               view.dimensions.push_back({gp_Pnt2d(std::min(sa, sb), v), gp_Pnt2d(std::max(sa, sb), v), gp_Vec2d(0, -14.0 * sp), "4,000"});
             }
-            // docs/317: the road slant of the person's height study, up to a little above the building. docs/369: the
-            // study is the first road's; another road of a corner site (seen here instead) gets no slant of it.
+            // docs/317: the road slant of the person's height study, up to a little above the building. docs/369 gave
+            // another road of a corner site no slant; lane smallfix9: it gets its own, from the 令132条 zoning of the
+            // stored study (RoadZones.h), at the width the zone crossed by this view gives that road.
+            struct Slant {
+              double start = 0, datumZ = 0, slope = 0, applicationMm = 0;
+              std::string label, note;
+            };
+            std::optional<Slant> slant;
             if (seen->first && spec.roadSlant && spec.roadSlant->slope > 0 && spec.roadSlant->applicationMm > 0) {
               const auto& s = *spec.roadSlant;
-              const double start = road.widthMm + s.setbackMm;  // across, from the site-side boundary outwards
+              char text[96];
+              std::snprintf(text, sizeof text, "道路斜線（勾配 %g、適用距離 %.0f m）", s.slope, s.applicationMm / 1000.0);
+              char note[400];
+              std::snprintf(note, sizeof note,
+                            "道路斜線：高さ制限の確認で入力した値（勾配 %g、適用距離 %.1f m、建物の後退 %.2f m）による。法規の適合は未評価。",
+                            s.slope, s.applicationMm / 1000.0, s.setbackMm / 1000.0);
+              slant = Slant{road.widthMm + s.setbackMm, s.datumZ, s.slope, s.applicationMm, text, note};
+            } else if (!seen->first && spec.roadSlant) {
+              if (!zoningRead) {
+                zoningRead = true;
+                zoning = doc::savedRoadZoning(document);
+              }
+              if (zoning && zoning->slope > 0 && zoning->applicationMm > 0)
+                if (auto zoned = zonedRoadSlant(*zoning, *edge, spec)) {
+                  const auto& [r, use] = *zoned;
+                  const auto metresText = [](double mm) {
+                    char b[32];
+                    std::snprintf(b, sizeof b, "%.2f", mm / 1000.0);
+                    std::string t = b;
+                    while (t.back() == '0') t.pop_back();
+                    if (t.back() == '.') t.pop_back();
+                    return t;
+                  };
+                  char text[160];
+                  std::snprintf(text, sizeof text, "道路斜線（%s、勾配 %g、適用距離 %.0f m）", r->name.c_str(), zoning->slope,
+                                zoning->applicationMm / 1000.0);
+                  std::string note = "道路斜線（" + r->name + "）：保存した高さの検討の令132条の区域による。この図の位置の区域で幅員 " +
+                                     metresText(use.widthMm) + " m とみなす（道路自身は " + metresText(r->widthMm) + " m、建物の後退 " +
+                                     metresText(r->setbackMm) + " m）。法規の適合は未評価。";
+                  slant = Slant{use.widthMm + use.parkMm + r->setbackMm, r->roadZMm, zoning->slope, zoning->applicationMm, text,
+                                note};
+                }
+            }
+            if (slant) {
+              const Slant& s = *slant;
+              const double start = s.start;  // across, from the site-side boundary outwards
               double run = s.applicationMm;
               // Up to a little above the building, but at least past the building's face on the road side (where
               // the slant is read against it), and never past the application distance.
@@ -3306,9 +3383,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
                 Item label;
                 label.kind = Item::Kind::Text;
                 label.pen = Pen::HeightLimit;
-                char text[96];
-                std::snprintf(text, sizeof text, "道路斜線（勾配 %g、適用距離 %.0f m）", s.slope, s.applicationMm / 1000.0);
-                label.text = text;
+                label.text = s.label;
                 label.height = 2.5;
                 label.hAlign = 1;
                 label.vAlign = 0;
@@ -3317,11 +3392,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
                 if (label.angle < -M_PI / 2) label.angle += M_PI;
                 label.points = {gp_Pnt2d((from.X() + to.X()) / 2, (from.Y() + to.Y()) / 2 + 1.0 * sp)};
                 view.items.push_back(std::move(label));
-                char note[400];
-                std::snprintf(note, sizeof note,
-                              "道路斜線：高さ制限の確認で入力した値（勾配 %g、適用距離 %.1f m、建物の後退 %.2f m）による。法規の適合は未評価。",
-                              s.slope, s.applicationMm / 1000.0, s.setbackMm / 1000.0);
-                view.calculationNotes.push_back(note);
+                view.calculationNotes.push_back(s.note);
                 u0 = std::min({u0, from.X(), to.X()});
                 u1 = std::max({u1, from.X(), to.X()});
               }

@@ -46,6 +46,12 @@ std::optional<double> nextStoreyAbove(const Document& d, double z) {
     if (levelIsStorey(d.settings().levels, l) && l.elevation > z + 1.0 && (!best || l.elevation < *best)) best = l.elevation;
   return best;
 }
+// Lane smallfix9: a level at the floor of a storage that is no storey by its height (atticFloorLevel).
+bool atticFloorOf(const AtticStorages& all, const FloorLevel& level) {
+  for (const AtticStorage& s : all.items)
+    if (s.hMax <= 1400.0 + 1e-6 && std::abs(s.floorZ - level.elevation) <= 50.0) return true;
+  return false;
+}
 // The wall calculation's storey id for a level's name: 「2FL」 → 「2F」 (structure_assist's ids), else the name.
 int wallFloorIndex(const AtticStorage& s, const json& floors) {
   std::vector<std::string> want;
@@ -201,8 +207,22 @@ AtticStorages atticStoragesOf(const Document& document) {
     s.wallFloor = i.value("wall_floor", std::string());
     if (s.outline.size() >= 3) out.items.push_back(std::move(s));
   }
+  // Lane smallfix9: a storage taken on the loft's own level (its floor, 「ロフトFL」) is used from the storey under it.
+  const auto& levels = document.settings().levels;
+  for (AtticStorage& s : out.items) {
+    const FloorLevel* on = levelNamed(document, s.level);
+    if (!on || !atticFloorOf(out, *on)) continue;
+    const FloorLevel* under = nullptr;
+    for (const FloorLevel& l : levels)
+      if (l.elevation < on->elevation - 1.0 && levelIsStorey(levels, l) && !isGroundLevelName(l.name) && !atticFloorOf(out, l) &&
+          (!under || l.elevation > under->elevation))
+        under = &l;
+    if (under) s.level = under->name;
+  }
   return out;
 }
+
+bool atticFloorLevel(const Document& document, const FloorLevel& level) { return atticFloorOf(atticStoragesOf(document), level); }
 
 Result<std::string> atticStoragesText(const Document& document, const std::string& input) {
   using R = Result<std::string>;
