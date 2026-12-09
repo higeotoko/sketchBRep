@@ -169,7 +169,7 @@ TEST_F(Nobori2Test, ALongerSlopedBeamIsJoined) {
 }
 
 // The 切妻 8×6: both ends of every 登り梁 carried (the 桁, the 棟木); the 棟木 on the gable walls' 束 only: the seven
-// crossings between are told (the generator's unsupported); 火打ち at the four corners; 転び止め on every 登り梁; the
+// crossings between are told (nobori7: as a span of 7,280, longer than 令84条's table); 火打ち at the four corners; 転び止め on every 登り梁; the
 // joints with no product not evaluated, with one passing; no timbers in one another.
 TEST_F(Nobori2Test, AGableHouseIsChecked) {
   roof(house(8, 6), 8, 6, "gable");
@@ -182,10 +182,12 @@ TEST_F(Nobori2Test, AGableHouseIsChecked) {
   EXPECT_EQ(rows(r, "NOB-01", "pass").size(), 18u) << say(r);
   const auto ridge = rows(r, "NOB-02");
   ASSERT_EQ(ridge.size(), 1u) << say(r);
-  EXPECT_EQ(ridge[0].at("status"), "fail");
-  EXPECT_EQ(ridge[0].at("reason_code"), "crossing_without_post");
-  EXPECT_EQ(ridge[0].at("measured").at("unsupported").size(), 7u);  // X1..X7
-  EXPECT_EQ(ridge[0].at("measured").at("points").size(), 7u);
+  // nobori7: the 棟木 spans 7,280 between the gable 束, longer than 令84条's もや table (4 m): not evaluated; the
+  // crossings X1..X7 between are told, not failed
+  EXPECT_EQ(ridge[0].at("status"), "not_evaluated");
+  EXPECT_EQ(ridge[0].at("reason_code"), "span_beyond_load_table");
+  EXPECT_EQ(ridge[0].at("measured").at("crossings_between").size(), 7u);
+  EXPECT_EQ(ridge[0].at("measured").at("points").size(), 1u);
   EXPECT_NEAR(ridge[0].at("measured").at("max_span").get<double>(), 8 * M, 1);
   const auto corners = rowsWith(r, "NOB-03", "corner_braces_found");
   ASSERT_EQ(corners.size(), 1u) << say(r);
@@ -211,8 +213,8 @@ TEST_F(Nobori2Test, ColumnsUnderTheRidgeCarryItAndAreNoticed) {
   const json r = check({"NOB-02", "NOB-06"});
   const auto ridge = rows(r, "NOB-02");
   ASSERT_EQ(ridge.size(), 1u) << say(r);
-  ASSERT_TRUE(ridge[0].at("measured").contains("unsupported")) << say(r);
-  EXPECT_EQ(ridge[0].at("measured").at("unsupported").size(), 4u) << ridge[0].dump();  // X1, X3, X5, X7
+  EXPECT_EQ(ridge[0].at("status"), "pass") << say(r);  // nobori7: spans of 1,820 between supports
+  EXPECT_EQ(ridge[0].at("measured").at("crossings_between").size(), 4u) << ridge[0].dump();  // X1, X3, X5, X7: told
   EXPECT_NEAR(ridge[0].at("measured").at("max_span").get<double>(), 2 * M, 1);
   const auto notice = rows(r, "NOB-06");
   ASSERT_EQ(notice.size(), 1u);

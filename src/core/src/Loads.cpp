@@ -178,8 +178,11 @@ std::pair<int, double> roofPurlinSupports(const Document& document, const constr
   std::vector<Box> purlinBoxes, postBoxes;
   for (const auto& m : document.objects()) {
     const std::string kind = attr(m, "kind");
-    if (!m.attributes.count("frame_key") || (kind != "purlin" && kind != "ridge" && kind != "roof_post")) continue;
-    if (const auto b = boxOf(document, m)) (kind == "roof_post" ? postBoxes : purlinBoxes).push_back(*b);
+    // lane nobori7 (nobori5 §4 B'6): a column under it (棟持ち柱, raised to a 登り梁 zone's 棟木) is a support too, as
+    // check_frame NOB-02 counts them
+    const bool post = kind == "roof_post" || kind == "column" || kind == "through_column";
+    if (!m.attributes.count("frame_key") || (kind != "purlin" && kind != "ridge" && !post)) continue;
+    if (const auto b = boxOf(document, m)) (post ? postBoxes : purlinBoxes).push_back(*b);
   }
   double widest = 0;
   int purlins = 0;
@@ -192,6 +195,7 @@ std::pair<int, double> roofPurlinSupports(const Document& document, const constr
     for (const Box& post : postBoxes) {
       const Box* q = &post;
       if (q->cx() < b->x0 - 10 || q->cx() > b->x1 + 10 || q->cy() < b->y0 - 10 || q->cy() > b->y1 + 10) continue;
+      if (q->z1 < b->z0 - 10 || q->z0 > b->z0 + 10) continue;  // its head under the member's underside (lane nobori7)
       at.push_back(alongX ? q->cx() : q->cy());
     }
     std::sort(at.begin(), at.end());

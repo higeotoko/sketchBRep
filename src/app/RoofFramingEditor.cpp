@@ -19,6 +19,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <cmath>
+#include <set>
 
 namespace sbr::app {
 using nlohmann::json;
@@ -254,6 +255,24 @@ RoofFramingEditor makeRoofFramingEditor(QWidget* parent, const json& initial, co
   blocking->setChecked(spec.value("blocking", true));
   blocking->setToolTip(tr("令46条3項は小屋組に振れ止めを求めます。登り梁が載る桁・棟木・母屋の上で、隣り合う登り梁の間に転び止めを入れます。"));
   form->addRow(tr("振れ止め"), blocking);
+  // Lane nobori7 (nobori5 §4 B3): the columns raised up to the 棟木 (棟持ち柱) are longer: their section.
+  auto* ridgePost = new QComboBox(options);
+  ridgePost->setObjectName(QStringLiteral("timberNoboriRidgePost"));
+  ridgePost->addItem(tr("管柱と同じ"), QString());
+  {
+    std::set<std::string> seen;
+    for (const char* r : {"column", "through_column"})
+      for (const auto& id : guide.at("roles").at("entries").at(r).at("sections")) {
+        const std::string s = id.get<std::string>();
+        if (!seen.insert(s).second) continue;
+        const auto& sections = guide.at("sections").at("entries");
+        ridgePost->addItem(QString::fromStdString(sections.contains(s) ? sections.at(s).value("name", s) : s), QString::fromStdString(s));
+      }
+  }
+  if (spec.contains("ridge_post_section") && spec.at("ridge_post_section").is_string())
+    ridgePost->setCurrentIndex(std::max(0, ridgePost->findData(QString::fromStdString(spec.at("ridge_post_section").get<std::string>()))));
+  ridgePost->setToolTip(tr("棟木の下の柱は棟木まで伸ばします（棟持ち柱）。長くなるので、柱の小径（令43条）に合う断面を選びます。1 本ごとは「架構の部材の断面」で。"));
+  form->addRow(tr("棟持ち柱の断面"), ridgePost);
   auto* prefix = new QLineEdit(QString::fromStdString(role.value("mark_prefix", std::string("G"))), options);
   prefix->setObjectName(QStringLiteral("timberNoboriMarkPrefix"));
   prefix->setMaxLength(3);
@@ -329,6 +348,7 @@ RoofFramingEditor makeRoofFramingEditor(QWidget* parent, const json& initial, co
     const QString dia = diaphragm->currentData().toString();
     o["diaphragm"] = dia == QStringLiteral("hiuchi") ? json(nullptr) : json(dia.toStdString());
     o["blocking"] = blocking->isChecked() ? json(nullptr) : json(false);
+    o["ridge_post_section"] = ridgePost->currentData().toString().isEmpty() ? json(nullptr) : json(ridgePost->currentData().toString().toStdString());
     if (replacing) inputs["noboribari"] = o;  // merge-patched into the kept inputs
     else {
       json clean = json::object();

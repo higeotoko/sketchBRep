@@ -101,6 +101,10 @@ class Nobori2Gui : public QObject {
       prefix->clear();
       QTest::keyClicks(prefix, QStringLiteral("t"));  // typed small, kept capital
       seen = seen && prefix->text() == QStringLiteral("T");
+      // lane nobori7: the 棟持ち柱's section (管柱と同じ, then the columns' sections)
+      auto* ridgePost = dialog->findChild<QComboBox*>(QStringLiteral("timberNoboriRidgePost"));
+      seen = seen && ridgePost && ridgePost->count() >= 3 && ridgePost->currentData().toString().isEmpty() &&
+             ridgePost->findData(QStringLiteral("TIMBER-120x120")) > 0;
       if (const QByteArray shots = qgetenv("SBR_NOBORI_SHOTS"); !shots.isEmpty()) {
         QApplication::processEvents();
         if (auto* box = dialog->findChild<QWidget*>(QStringLiteral("timberRoofFraming")))
