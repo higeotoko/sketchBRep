@@ -52,6 +52,7 @@ add_library(sbr_core STATIC
   src/EnvelopeInputs.cpp  # docs/lanes/energy1.md
   src/EarthFloor.cpp  # docs/lanes/doma.md
   src/Porch.cpp  # docs/lanes/porch.md
+  src/FoundationOutdoor.cpp  # docs/lanes/porch2.md
   src/Zoning.cpp  # docs/lanes/sitedraw.md
   src/DistrictPlan.cpp  # lane district
   src/DistrictPlanSheets.cpp  # lane district2

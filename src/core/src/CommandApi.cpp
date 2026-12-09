@@ -3485,7 +3485,10 @@ const std::vector<CommandDef>& commands() {
        "'enclosed' (シャッター・扉・囲い等を常設: counted as floor), 'recess' {width, depth} (寄り付き型's b and a, the depth "
        "from the wall's centre line; default the porch's own), 'canopy': a canopy's id, or {depth, thickness, extra, "
        "above} to make one over the door in the same step (as make_canopy), 'finish' (タイル), 'name'. Posts and wing walls "
-       "need a canopy. The sizes are for drawing, not a law's values. How it counts (area_table, permit_checks stages 3 "
+       "need a canopy, or (lane porch2) the house's roof over them: with no canopy they stand up to the roof's underside "
+       "(posts: front_left / front_right too, or {at: [x, y]}); porches and slopes under the roof along one wall line count "
+       "together (the posts' and the building's walls' centre lines with the wall's: 令2条1項2号, 図2-9). 'type': slope "
+       "makes a slope (see make_slope). The sizes are for drawing, not a law's values. How it counts (area_table, permit_checks stages 3 "
        "and 6; 神奈川県建築基準法取扱基準 p11-12・p48-49, 住指発第115号 1(2), 令2条1項2号): floor area none unless enclosed, a "
        "recessed porch's part deeper than wide (a:b = 1:1 を超える部分 c×b); building area: recessed within the walls' "
        "lines, under a canopy the lines 1 m back from its ends with the posts' centre lines as walls (図2-9); steps and "
@@ -3497,9 +3500,20 @@ const std::vector<CommandDef>& commands() {
                "top": {"type": "number"}, "ground": {"type": "number"}, "steps": {"type": "integer"}, "tread": {"type": "number"},
                "posts": {}, "wing_walls": {"type": "string"}, "post_size": {"type": "number"}, "wall_thickness": {"type": "number"},
                "enclosed": {"type": "boolean"}, "recess": {"type": "object"}, "canopy": {}, "finish": {"type": "string"},
-               "name": {"type": "string"}, "at": {"type": "array"}}}),
+               "name": {"type": "string"}, "at": {"type": "array"}, "roof": {"type": "string"}, "landing": {"type": "string"},
+               "side": {"type": "string"}, "length": {"type": "number"}, "gradient": {}, "offset": {"type": "number"},
+               "rails": {"type": "string"}, "rail_height": {"type": "number"}, "non_slip": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {
          json args = a;
+         if (a.value("type", std::string()) == "slope" || a.contains("landing")) {  // lane porch2
+           args["type"] = "slope";
+           const std::string id = must(doc::makePorch(m, must(doc::porchSpecFromJson(args.dump()))));
+           json out = json::parse(doc::porchesJson(m.document()));
+           json made{{"id", id}};
+           for (const json& p : out.at("porches"))
+             if (p.value("id", std::string()) == id) made["porch"] = p;
+           return made;
+         }
          if (!a.contains("opening")) {
            if (!a.contains("at") || !a.at("at").is_array() || a.at("at").size() < 2) throw ApiError("Give 'host' and 'opening', or 'at' [x, y]");
            const double x = a.at("at")[0].get<double>(), y = a.at("at")[1].get<double>();
@@ -3560,6 +3574,39 @@ const std::vector<CommandDef>& commands() {
          args.erase("id");
          const doc::PorchSpec spec = must(doc::porchSpecFromJson(args.dump(), info->spec));
          return json{{"id", must(doc::changePorch(m, text(a, "id"), spec))}};
+       }},
+      {"make_slope",  // docs/lanes/porch2.md
+       "docs/lanes/porch2.md (例題I 抜-7): a slope (スロープ) going down from a porch (make_porch, its landing) to the ground, "
+       "as one solid (kind=porch, type slope): its ramp, its rails (手摺) and its posts (独立柱, up to the roof's or a "
+       "canopy's underside). 'porch': the landing's id. 'side': right / left (along the wall from the landing, seen from "
+       "outside; default right) or front (out from the landing's front). 'width' (across; default the landing's depth, front: "
+       "its width), 'offset' (right / left: its near edge out from the wall's face; front: its middle along), 'gradient' "
+       "(12, \"1/12\" or 0.0833; default 12) or 'length' (its run; then the gradient is rise / length), 'top' / 'ground' "
+       "(z; default the landing's), 'rails': none / outer / wall / both (front: none / left / right / both), 'rail_height' "
+       "(800), 'non_slip' (粗面・滑りにくい仕上げ: true / false, for 令26条1項二号), 'posts': high / low / ends (the outer "
+       "corner at that end; front: both sides), [{from_low: mm}] (on the outer edge), [{at: [x, y]}], 'post_size' (105), "
+       "'finish', 'name'. The sizes are for drawing (1/12 is バリアフリー法施行令19条's, not a house's duty). Counts: floor "
+       "area none; building area, under the roof, what its posts enclose with the wall's and the building's centre lines "
+       "(together with the porch's: 令2条1項2号, 図2-9); with no roof nothing (法2条1号の読み). Stage 10 adds its law row "
+       "(令26条: 1/8 以下・粗面, 令23条: 幅 60 cm (屋外), 令25条: 手すり (高さ 1 m 以下は適用しない); バリアフリー法 for "
+       "reference; the region's 福祉のまちづくり条例 when its data has it). Drawn on the site plan, the plans (its gradient, "
+       "the way up), elevations and sections. change_porch changes it; a landing made again takes its slopes along. One "
+       "undo step. Returns {id, porch}.",
+       SCHEMA({"type": "object", "properties": {"porch": {"type": "string"}, "side": {"type": "string"}, "width": {"type": "number"},
+               "offset": {"type": "number"}, "gradient": {}, "length": {"type": "number"}, "top": {"type": "number"},
+               "ground": {"type": "number"}, "rails": {"type": "string"}, "rail_height": {"type": "number"},
+               "non_slip": {"type": "boolean"}, "posts": {}, "post_size": {"type": "number"}, "finish": {"type": "string"},
+               "name": {"type": "string"}}, "required": ["porch"]}),
+       [](doc::Modeler& m, const json& a) {
+         json args = a;
+         args["type"] = "slope";
+         if (!args.contains("finish")) args["finish"] = "コンクリート";
+         const std::string id = must(doc::makePorch(m, must(doc::porchSpecFromJson(args.dump()))));
+         json out = json::parse(doc::porchesJson(m.document()));
+         json made{{"id", id}};
+         for (const json& p : out.at("porches"))
+           if (p.value("id", std::string()) == id) made["porch"] = p;
+         return made;
        }},
       {"porches",  // docs/lanes/porch.md
        "docs/lanes/porch.md: the porches and outside steps (make_porch) as they are: 'porches' [{id, name, type, "
@@ -8289,7 +8336,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"fit_walls_to_roof", "get_object"}, {"release_walls_from_roof", "get_object"},
       {"fit_walls_to_sill", "wall_sill_fits"}, {"release_walls_from_sill", "wall_sill_fits"},  // docs/lanes/sillwall.md
       {"make_earth_floor", "earth_floors"}, {"remove_earth_floor", "earth_floors"},  // docs/lanes/doma.md
-      {"make_porch", "porches"}, {"change_porch", "porches"},  // docs/lanes/porch.md
+      {"make_porch", "porches"}, {"change_porch", "porches"}, {"make_slope", "porches"},  // docs/lanes/porch.md, porch2
       {"make_bay_window", "bay_windows"}, {"change_bay_window", "bay_windows"},  // docs/lanes/baywindow.md
       {"set_insulation", "get_object"},
       {"create_slab", "get_object"}, {"set_type_name", "list_types"}, {"change_type", "list_types"},

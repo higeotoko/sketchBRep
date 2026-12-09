@@ -34,6 +34,7 @@
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
+#include "sbr/doc/FoundationOutdoor.h"  // docs/lanes/porch2.md
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Stair.h"
@@ -4206,6 +4207,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     addUnderfloorVents(document, spec, proj, view);  // docs/lanes/struct2 (A7-2)
     addEarthFloors(document, spec, proj, view);  // docs/lanes/doma.md
     for (Item& i : doc::foundationPassageMarks(document, spec, proj.toLocal)) view.items.push_back(std::move(i));  // docs/lanes/rebarloft.md
+    for (Item& i : doc::foundationOutdoorMarks(document, spec, proj.toLocal, view.calculationNotes)) view.items.push_back(std::move(i));  // docs/lanes/porch2.md
   }
   // docs/335: openings given as 防火設備: 防 in a small box just outside the wall by the opening, as the MLIT manual's
   // plan marks them, on the plan of the storey whose walls the cut passes; the legend names their specification.

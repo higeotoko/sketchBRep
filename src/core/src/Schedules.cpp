@@ -10,6 +10,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/AttachmentExemption.h"  // lane smallfix7
 #include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/FoundationOutdoor.h"  // docs/lanes/porch2.md
 #include "sbr/doc/Loads.h"  // docs/lanes/loads.md
 #include "sbr/doc/BeamCheck.h"  // docs/lanes/beamcheck.md
 #include "sbr/doc/JointDetails.h"
@@ -1729,7 +1730,9 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
                                : key == "foundation_slab" ? "耐圧盤" : key == "foundation_pad" ? "束石"
                                : key == "foundation_damp_proof" ? "防湿コンクリート"
                                : key == "foundation_earth_floor" ? "土間コンクリート"  // docs/lanes/doma.md
-                               : key == "foundation_earth_fill" ? "土間下の埋め戻し" : key;
+                               : key == "foundation_earth_fill" ? "土間下の埋め戻し"
+                               : key == "foundation_post_footing" ? "独立柱の基礎"  // lane porch2
+                               : key == "foundation_terrace" ? "テラス基礎" : key;
       if (value.is_object() && value.contains("volume_m3") && value.at("volume_m3").is_number())
         details += "\n" + part + "　" + number(value.at("volume_m3").get<double>(), 3) + " m³";
     }
@@ -8473,6 +8476,11 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   if (auto passage = foundationPassageDetailView(document)) {
     const std::string name = passage->spec.title;
     planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*passage), 30.0});
+  }
+  // docs/lanes/porch2.md: the porches' post footings and terrace foundations, at 1:20.
+  if (auto outdoor = outdoorFoundationDetailView(document)) {
+    const std::string name = outdoor->spec.title;
+    planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*outdoor), 20.0});
   }
   // docs/375 (A1-6 第2段): the connections' figures at 1:20 when the frame has hardware.
   for (auto& joints : jointDetailViews(document)) {

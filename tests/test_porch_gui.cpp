@@ -186,6 +186,82 @@ class PorchGui : public QObject {
     QVERIFY2(stuck.isEmpty(), qPrintable(stuck));
     w.close();
   }
+
+  // docs/lanes/porch2.md: a porch under the house's roof picked: 「スロープを付ける...」 opens the slope window; OK makes the
+  // slope with a post at its high end (up to the roof) in one undo step and says how it counts and the law's row.
+  void aSlopeFromThePorchsProperties() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    QString stuck;
+    closeStuckWindows(&w, &stuck);
+    api::CommandApi api{m};
+    const auto ok = [&api](const std::string& command, const json& args) {
+      const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+      if (!r.value("ok", false)) qWarning("%s", r.dump().c_str());
+      return r.value("result", json());
+    };
+    ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 600}}}}});
+    const json walls = ok("create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})},
+                                          {"type", "exterior_siding"}, {"height", 2700}, {"base", 600}});
+    const std::string south = walls.at("ids")[3];
+    ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"at", {3 * M, 0, 1600}}, {"width", 800}, {"height", 2000}, {"sill", 0}});
+    // The roof runs out 1,365 over the south (where the porch and the slope go).
+    ok("create_roof", {{"outline", json::array({{0, -1365}, {6 * M, -1365}, {6 * M, 4 * M}, {0, 4 * M}})}, {"kind", "shed"}, {"height", 3300},
+                       {"pitch", 2}, {"fall", {-1, 0}}, {"eave", 450}, {"gable_eave", 400}});
+    const std::string porchId = ok("make_porch", {{"host", south}, {"opening", 1}, {"width", 1820}, {"depth", 1200}, {"steps", 0}}).at("id");
+    w.setSelection({porchId});
+    QToolButton* add = nullptr;
+    QTRY_VERIFY((add = w.findChild<QToolButton*>(QStringLiteral("porchAddSlope"))) != nullptr);
+    const auto steps = m.history().undoCount();
+    bool offered = false;
+    QString told;
+    whenDialog(&w, QStringLiteral("slopeDialog"), [&](QDialog* dialog) {
+      auto* side = dialog->findChild<QComboBox*>(QStringLiteral("slopeSide"));
+      auto* gradient = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("slopeGradient"));
+      auto* rails = dialog->findChild<QComboBox*>(QStringLiteral("slopeRails"));
+      auto* high = dialog->findChild<QCheckBox*>(QStringLiteral("slopePostHigh"));
+      auto* slip = dialog->findChild<QComboBox*>(QStringLiteral("slopeNonSlip"));
+      offered = side && gradient && std::abs(gradient->value() - 12.0) < 1e-6 && rails && high && slip;
+      if (!offered) {
+        dialog->reject();
+        return;
+      }
+      side->setCurrentIndex(side->findData(QStringLiteral("left")));
+      rails->setCurrentIndex(rails->findData(QStringLiteral("outer")));
+      slip->setCurrentIndex(slip->findData(1));
+      high->setChecked(true);
+      whenDialog(&w, QStringLiteral("slopeResult"), [&](QDialog* box) {
+        told = static_cast<QMessageBox*>(box)->text();
+        box->accept();
+      });
+      dialog->accept();
+    });
+    add->click();
+    QTRY_VERIFY2(!told.isEmpty(), qPrintable(w.lastError() + stuck));
+    QVERIFY2(offered, qPrintable(stuck));
+    QVERIFY2(told.contains(QStringLiteral("1/12")), qPrintable(told));
+    QVERIFY2(told.contains(QStringLiteral("建築面積：主屋の屋根の下")), qPrintable(told));
+    QVERIFY2(told.contains(QStringLiteral("令26条")), qPrintable(told));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    std::optional<doc::PorchInfo> slope;
+    for (const auto& p : doc::porchesIn(m.document()))
+      if (p.slope()) slope = p;
+    QVERIFY(slope.has_value());
+    QCOMPARE(slope->spec.posts.size(), std::size_t(1));
+    QCOMPARE(slope->spec.rails, std::string("outer"));
+    QVERIFY(!slope->roof.empty());
+    // The slope picked: 「スロープを直す...」 is offered; undo takes it away.
+    w.setSelection({slope->id});
+    QToolButton* change = nullptr;
+    QTRY_VERIFY((change = w.findChild<QToolButton*>(QStringLiteral("porchChange"))) != nullptr);
+    QCOMPARE(change->text(), QStringLiteral("スロープを直す..."));
+    QVERIFY(m.undo());
+    QCOMPARE(doc::porchesIn(m.document()).size(), std::size_t(1));
+    QVERIFY2(stuck.isEmpty(), qPrintable(stuck));
+    w.close();
+  }
 };
 
 QTEST_MAIN(PorchGui)

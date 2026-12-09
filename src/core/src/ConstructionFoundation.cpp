@@ -6,6 +6,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
+#include "sbr/doc/Porch.h"  // docs/lanes/porch2.md
 #include "sbr/geom/Measure.h"
 #include <TopExp_Explorer.hxx>
 #include <BRepAdaptor_Curve.hxx>
@@ -79,6 +80,95 @@ struct Sources {
   std::string signature, key;
   double top=0, stemWidth=0, stemHeight=0, footWidth=0, footHeight=0, packing=0, slabThickness=0, edgeWidth=0, edgeDepth=0, innerWidth=0, innerDepth=0;
   double dampProof=0;  // docs/lanes/smallfix3.md: 防湿コンクリート (土間) inside a strip foundation, its thickness (0 = none)
+  // Lane porch2 (例題I 抜-6): the interior stems' own width and height (0: as the outer ones'); the runs found interior
+  // (set when the outline is known).
+  double innerStemWidth=0, innerStemHeight=0;
+  std::set<ObjectId> innerRuns;
+  double innerWidthOf() const { return innerStemWidth>0?innerStemWidth:stemWidth; }
+  double innerHeightOf() const { return innerStemHeight>0?innerStemHeight:stemHeight; }
+  bool innerDiffers() const { return std::abs(innerWidthOf()-stemWidth)>1e-6 || std::abs(innerHeightOf()-stemHeight)>1e-6; }
+  // Lane porch2 (例題I 抜-7・抜-8): the footings of the porches' and slopes' posts (独立柱の基礎) and the terrace
+  // foundations under their floors (テラス基礎), from the porches as they are now ("porch_footings") and from points
+  // given ("post_footings"). Each a plan polygon with its top and bottom (world mm); a terrace also its edge bands.
+  struct Outdoor { std::string kind, from; std::vector<gp_Pnt> outline; double top=0, bottom=0; std::vector<std::vector<gp_Pnt>> edges; double edgeBottom=0; };
+  std::vector<Outdoor> outdoor;
+  json outdoorRows=json::array();
+  std::string outdoorSignature;
+  void readOutdoor(const Document& d) {
+    for (const char* key : {"inner_stem_width","inner_stem_height"})
+      if (inputs.contains(key) && inputs[key].is_null()) inputs.erase(key);
+    if (inputs.contains("inner_stem_width")) {
+      innerStemWidth=dimension(inputs,"inner_stem_width",0); need(innerStemWidth>=60 && innerStemWidth<=600,"内部の立上りの幅は60〜600mmです");
+      inputs["inner_stem_width"]=innerStemWidth;
+    }
+    if (inputs.contains("inner_stem_height")) {
+      innerStemHeight=dimension(inputs,"inner_stem_height",0);
+      need(innerStemHeight<=stemHeight+1e-6,"内部の立上りの高さは外周の立上り以下にしてください（天端は土台の下）");
+      inputs["inner_stem_height"]=innerStemHeight;
+    }
+    if (inputs.contains("porch_footings") && (inputs["porch_footings"].is_null() || inputs["porch_footings"]==false)) inputs.erase("porch_footings");
+    if (inputs.contains("post_footings") && inputs["post_footings"].is_null()) inputs.erase("post_footings");
+    if (inputs.contains("porch_footings")) {
+      json given=inputs["porch_footings"].is_object()?inputs["porch_footings"]:json::object();
+      need(inputs["porch_footings"].is_object() || inputs["porch_footings"]==true,"porch_footingsはtrueか{post,terrace}です");
+      allowed(given,{"post","terrace","posts_only","source"});
+      json post=given.value("post",json::object()), terrace=given.value("terrace",json::object());
+      allowed(post,{"width","depth","rebar","hardware"}); allowed(terrace,{"thickness","edge_width","edge_depth"});
+      // Planning sizes (for drawing; no law's values): a 600 square footing 400 deep under GL, a 150 slab with 150 × 250 edges.
+      const double pw=dimension(post,"width",600), pd=dimension(post,"depth",400);
+      const double tt=dimension(terrace,"thickness",150), ew=dimension(terrace,"edge_width",150), ed=dimension(terrace,"edge_depth",250,true);
+      need(pw>=150 && pw<=3000 && pd>=100 && pd<=3000,"独立柱の基礎は幅150〜3000・深さ100〜3000mmです");
+      need(tt>=50 && tt<=1000 && ew>=60 && ew<=1000 && ed<=3000,"テラス基礎は厚さ50〜1000・縁の幅60〜1000・深さ0〜3000mmです");
+      post["width"]=pw; post["depth"]=pd; terrace["thickness"]=tt; terrace["edge_width"]=ew; terrace["edge_depth"]=ed;
+      given["post"]=post; given["terrace"]=terrace;
+      const bool postsOnly=given.value("posts_only",false);
+      inputs["porch_footings"]=given;
+      for (const PorchInfo& p : porchesIn(d)) {
+        if (p.spec.type=="ground") continue;  // steps on the ground: no foundation
+        const gp_Vec out(p.out), along(p.along);
+        const auto at=[&](double u, double v){ return gp_Pnt(p.face.X()+along.X()*u+out.X()*v, p.face.Y()+along.Y()*u+out.Y()*v, 0); };
+        for (const PorchPost& q : p.spec.posts) {
+          if (q.wall) continue;
+          const gp_Pnt c=at(q.along,q.out);
+          Outdoor f; f.kind="foundation_post_footing"; f.from=p.id; f.top=p.groundZ; f.bottom=p.groundZ-pd;
+          f.outline={gp_Pnt(c.X()-pw/2*along.X()-pw/2*out.X(), c.Y()-pw/2*along.Y()-pw/2*out.Y(),0),
+                     gp_Pnt(c.X()+pw/2*along.X()-pw/2*out.X(), c.Y()+pw/2*along.Y()-pw/2*out.Y(),0),
+                     gp_Pnt(c.X()+pw/2*along.X()+pw/2*out.X(), c.Y()+pw/2*along.Y()+pw/2*out.Y(),0),
+                     gp_Pnt(c.X()-pw/2*along.X()+pw/2*out.X(), c.Y()-pw/2*along.Y()+pw/2*out.Y(),0)};
+          outdoorRows.push_back({{"kind","post"},{"from",p.id},{"name",p.name},{"at",{std::round(c.X()*1e3)/1e3,std::round(c.Y()*1e3)/1e3}},
+                                 {"top_z",f.top},{"bottom_z",f.bottom},{"width",pw}});
+          outdoor.push_back(std::move(f));
+        }
+        if (postsOnly) continue;
+        Outdoor t; t.kind="foundation_terrace"; t.from=p.id; t.top=p.groundZ; t.bottom=p.groundZ-tt; t.edgeBottom=t.bottom-ed;
+        t.outline={at(p.u0,p.v0),at(p.u1,p.v0),at(p.u1,p.v1),at(p.u0,p.v1)};
+        if (ed>0) {  // edge bands inside its sides, but not along the wall's face (the house's own foundation is there)
+          const auto band=[&](double u0, double v0, double u1, double v1){ t.edges.push_back({at(u0,v0),at(u1,v0),at(u1,v1),at(u0,v1)}); };
+          band(p.u0,p.v1-ew,p.u1,p.v1);
+          if (p.v0>1.0) band(p.u0,p.v0,p.u1,p.v0+ew);
+          band(p.u0,p.v0,p.u0+ew,p.v1); band(p.u1-ew,p.v0,p.u1,p.v1);
+        }
+        json corners=json::array(); for (const auto& c : t.outline) corners.push_back({std::round(c.X()*1e3)/1e3,std::round(c.Y()*1e3)/1e3});
+        outdoorRows.push_back({{"kind","terrace"},{"from",p.id},{"name",p.name},{"outline",corners},{"top_z",t.top},{"bottom_z",t.bottom},
+                               {"edge_bottom_z",t.edgeBottom}});
+        outdoor.push_back(std::move(t));
+      }
+    }
+    if (inputs.contains("post_footings")) {
+      need(inputs["post_footings"].is_array() && inputs["post_footings"].size()<=50,"post_footingsは50個までの配列です");
+      for (const auto& e : inputs["post_footings"]) {
+        allowed(e,{"at","width","depth","top_z","rebar","hardware"});
+        need(e.contains("at") && e["at"].is_array() && e["at"].size()==2 && e["at"][0].is_number() && e["at"][1].is_number(),"独立柱の基礎のatは平面の点[x,y]（mm）です");
+        const double x=e["at"][0].get<double>(), y=e["at"][1].get<double>(), w=dimension(e,"width",600), dp=dimension(e,"depth",400);
+        need(e.contains("top_z") && e["top_z"].is_number(),"独立柱の基礎のtop_z（天端の高さmm）を指定してください");
+        Outdoor f; f.kind="foundation_post_footing"; f.from="post_footings"; f.top=e["top_z"].get<double>(); f.bottom=f.top-dp;
+        f.outline={gp_Pnt(x-w/2,y-w/2,0),gp_Pnt(x+w/2,y-w/2,0),gp_Pnt(x+w/2,y+w/2,0),gp_Pnt(x-w/2,y+w/2,0)};
+        outdoorRows.push_back({{"kind","post"},{"from","post_footings"},{"at",{x,y}},{"top_z",f.top},{"bottom_z",f.bottom},{"width",w}});
+        outdoor.push_back(std::move(f));
+      }
+    }
+    outdoorSignature=outdoorRows.empty()?std::string():codec::sha256Hex(outdoorRows.dump());
+  }
   // Lane doma (docs/428 P0'): the earth floors (玄関の土間) between the stems: each a concrete slab of `thickness` whose
   // top is at `top` (world mm), over `outline` (plan mm), with the fill under it down to the foundation's floor (the
   // mat's slab top; a strip foundation's footing top or 防湿コンクリート top) when `fill`.
@@ -164,9 +254,11 @@ struct Sources {
       return;
     }
     if (mat) allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "slab_thickness", "edge_width", "edge_depth", "inner_width", "inner_depth",
-                              "packing_mm", "top_z", "passages", "earth_floors", "rebar", "piles"});
+                              "packing_mm", "top_z", "passages", "earth_floors", "rebar", "piles",
+                              "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings"});  // lane porch2
     else allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "footing_width", "footing_thickness", "packing_mm", "top_z",
-                          "damp_proof_thickness", "earth_floors", "passages", "rebar", "piles"});
+                          "damp_proof_thickness", "earth_floors", "passages", "rebar", "piles",
+                          "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings"});  // lane porch2
     readPiles();
     need(inputs.contains("frame") != inputs.contains("sources"), "frameまたはsources（土台ID）のどちらか一つを指定してください");
     std::set<ObjectId> ids;
@@ -289,6 +381,7 @@ struct Sources {
     }
     inputs["stem_width"]=stemWidth; inputs["stem_height"]=stemHeight; inputs["packing_mm"]=packing;
     readEarthFloors();
+    readOutdoor(d);  // lane porch2
     // The type is part of the stored inputs so a later merge-patch cannot change it unnoticed.
     if (mat) inputs["type"]="mat";
     signature = codec::sha256Hex(rows.dump());
@@ -365,6 +458,16 @@ Recipe unionOf(const std::vector<Sill>& lines, double width, double base, double
   return unioned.operands.size()==1 ? *unioned.operands[0].recipe : Recipe{unioned,{}};
 }
 Recipe unionOf(const Sources& plan, double width, double base, double height) { return unionOf(plan.lines, width, base, height, plan.lines); }
+// Lane porch2: the stems, the interior runs at their own width and height (on the same base); `grow` widens both.
+Recipe stemsOf(const Sources& plan, double base, double outerHeight, double innerHeight, double grow=0) {
+  if (plan.innerRuns.empty() || !plan.innerDiffers()) return unionOf(plan, plan.stemWidth+grow, base, outerHeight);
+  std::vector<Sill> outer, inner;
+  for (const auto& line : plan.lines) (plan.innerRuns.count(line.id) ? inner : outer).push_back(line);
+  BooleanFeature both; both.kind=BooleanKind::Union;
+  if (!outer.empty()) both.operands.push_back(operand(unionOf(outer, plan.stemWidth+grow, base, outerHeight, plan.lines)));
+  if (!inner.empty()) both.operands.push_back(operand(unionOf(inner, plan.innerWidthOf()+grow, base, innerHeight, plan.lines)));
+  return both.operands.size()==1 ? *both.operands[0].recipe : Recipe{both,{}};
+}
 double stemBase(const Sources& plan) { return plan.top-plan.stemHeight; }
 Object part(const Document& d, const ObjectId& root, const std::string& kind, const std::string& name, Recipe recipe) {
   Object o; o.id=generateObjectId(); o.parent=root; o.layer="基礎・土台"; o.name=name;
@@ -377,6 +480,7 @@ Object network(const Document& d, const Sources& plan, const ObjectId& root, boo
   const double width = footing ? plan.footWidth : plan.stemWidth;
   const double height = footing ? plan.footHeight : plan.stemHeight;
   const double base = stemBase(plan)-(footing ? plan.footHeight : 0);
+  if (!footing) return part(d, root, "foundation_stem", "基礎立上り（計画）", stemsOf(plan, base, plan.stemHeight, plan.innerHeightOf()));
   return part(d, root, footing ? "foundation_footing" : "foundation_stem",
               footing ? "基礎底盤（計画）" : "基礎立上り（計画）", unionOf(plan, width, base, height));
 }
@@ -438,7 +542,7 @@ Object dampProofSlab(const Document& d, const Sources& plan, const ObjectId& roo
   Recipe prism; prism.base=PolygonProfile{points}; prism.modifiers.push_back(ExtrudeOp{plan.dampProof});
   BooleanFeature cut; cut.kind=BooleanKind::Subtract;
   cut.operands.push_back(operand(std::move(prism)));
-  cut.operands.push_back(operand(unionOf(plan, plan.stemWidth, bottom, plan.dampProof)));
+  cut.operands.push_back(operand(stemsOf(plan, bottom, plan.dampProof, plan.dampProof)));
   return part(d, root, "foundation_damp_proof", "防湿コンクリート（土間・計画）", Recipe{cut,{}});
 }
 // Lane doma (docs/428 P0'): an earth floor's concrete (土間コンクリート) and the fill under it, between the stems (the
@@ -452,7 +556,7 @@ std::vector<Object> earthFloorParts(const Document& d, const Sources& plan, cons
       Recipe prism; prism.base=PolygonProfile{points}; prism.modifiers.push_back(ExtrudeOp{height});
       BooleanFeature cut; cut.kind=BooleanKind::Subtract;
       cut.operands.push_back(operand(std::move(prism)));
-      cut.operands.push_back(operand(unionOf(plan, plan.stemWidth, base, height)));
+      cut.operands.push_back(operand(stemsOf(plan, base, height, height)));
       return Recipe{cut,{}};
     };
     const double bottom=f.top-f.thickness;
@@ -466,6 +570,52 @@ std::vector<Object> earthFloorParts(const Document& d, const Sources& plan, cons
       if (!f.room.empty()) fill.attributes["earth_floor_room"]=f.room;
       out.push_back(std::move(fill));
     }
+  }
+  return out;
+}
+// Lane porch2 (例題I 抜-7・抜-8): the porches' posts' footings (独立柱の基礎) and the terrace foundations (テラス基礎: a slab
+// under each porch / slope floor from the ground down, with edge bands under its sides). The house's own foundation is
+// taken out of them (a band round every sill as wide as its widest part, all the way down), and the post footings out of
+// the terraces, so no concrete is counted twice. A pile may stand under them (concreteKind).
+std::vector<Object> outdoorParts(const Document& d, const Sources& plan, const ObjectId& root) {
+  std::vector<Object> out;
+  if (plan.outdoor.empty()) return out;
+  double low=1e300, high=-1e300;
+  for (const auto& o : plan.outdoor) { low=std::min({low,o.bottom,o.edges.empty()?o.bottom:o.edgeBottom}); high=std::max(high,o.top); }
+  const double wide=std::max({plan.stemWidth, plan.innerWidthOf(), plan.mat?plan.edgeWidth:plan.footWidth, plan.mat?plan.innerWidth:0.0});
+  const auto house=[&]{ return unionOf(plan, wide, low-10, high-low+20); };
+  const auto prismOf=[&](const std::vector<gp_Pnt>& outline, double z0, double z1) {
+    std::vector<gp_Pnt> points; for (auto q : outline) { q.SetZ(z0); points.push_back(q); }
+    double area=0; for (std::size_t i=0;i<points.size();++i) { const auto& a=points[i], &b=points[(i+1)%points.size()]; area+=a.X()*b.Y()-b.X()*a.Y(); }
+    if (area<0) std::reverse(points.begin(),points.end());
+    Recipe r; r.base=PolygonProfile{points}; r.modifiers.push_back(ExtrudeOp{z1-z0}); return r;
+  };
+  BooleanFeature posts; posts.kind=BooleanKind::Union;
+  BooleanFeature terraces; terraces.kind=BooleanKind::Union;
+  for (const auto& o : plan.outdoor) {
+    if (o.kind=="foundation_post_footing") posts.operands.push_back(operand(prismOf(o.outline,o.bottom,o.top)));
+    else {
+      terraces.operands.push_back(operand(prismOf(o.outline,o.bottom,o.top)));
+      for (const auto& e : o.edges) terraces.operands.push_back(operand(prismOf(e,o.edgeBottom,o.bottom+1)));
+    }
+  }
+  const auto joined=[](BooleanFeature f){ return f.operands.size()==1 ? *f.operands[0].recipe : Recipe{f,{}}; };
+  std::optional<Recipe> postRecipe;
+  if (!posts.operands.empty()) {
+    BooleanFeature cut; cut.kind=BooleanKind::Subtract;
+    cut.operands.push_back(operand(joined(posts))); cut.operands.push_back(operand(house()));
+    postRecipe=Recipe{cut,{}};
+    Object made=part(d, root, "foundation_post_footing", "独立柱の基礎（計画）", *postRecipe);
+    need(!made.shape.IsNull() && geom::volume(made.shape)>1.0, "独立柱の基礎が家の基礎の中だけです。柱の位置を確かめてください");
+    out.push_back(std::move(made));
+  }
+  if (!terraces.operands.empty()) {
+    BooleanFeature cut; cut.kind=BooleanKind::Subtract;
+    cut.operands.push_back(operand(joined(terraces))); cut.operands.push_back(operand(house()));
+    if (postRecipe) cut.operands.push_back(operand(joined(posts)));
+    Object made=part(d, root, "foundation_terrace", "テラス基礎（計画）", Recipe{cut,{}});
+    need(!made.shape.IsNull() && geom::volume(made.shape)>1.0, "テラス基礎が家の基礎の中だけです。ポーチ・スロープの形を確かめてください");
+    out.push_back(std::move(made));
   }
   return out;
 }
@@ -519,7 +669,7 @@ std::optional<Object> groundBeams(const Document& d, const Sources& plan, const 
 // outer run, on a junction or off every run is refused (nothing is moved).
 // Lane rebarloft: a strip foundation's stems too (`loop` null when its outline cannot be read: no outer-run check).
 Object matStems(const Document& d, const Sources& plan, const ObjectId& root, const std::vector<gp_Pnt>* loop) {
-  Recipe stems=unionOf(plan, plan.stemWidth, stemBase(plan), plan.stemHeight);
+  Recipe stems=stemsOf(plan, stemBase(plan), plan.stemHeight, plan.innerHeightOf());  // lane porch2: interior runs their own
   if (plan.passages.empty()) return part(d, root, "foundation_stem", "基礎立上り（計画）", std::move(stems));
   BooleanFeature cut; cut.kind=BooleanKind::Subtract; cut.operands.push_back(operand(std::move(stems)));
   std::vector<TopoDS_Shape> boxes;
@@ -533,6 +683,7 @@ Object matStems(const Document& d, const Sources& plan, const ObjectId& root, co
       if (distance<=plan.stemWidth/2+1e-6 && distance<bestDistance) { best=&line; bestDistance=distance; at=s; }
     }
     need(best,"人通口の位置に立上りがありません。内部の立上りの上を指定してください");
+    if (plan.innerRuns.count(best->id)) need(p.height<plan.innerHeightOf(),"人通口の高さは内部の立上りの高さ未満にしてください");  // lane porch2
     const gp_Dir along(gp_Vec(best->a,best->b)), normal=gp::DZ().Crossed(along);
     const gp_Pnt centre=best->a.Translated(gp_Vec(along)*at);
     if (loop) for (double side : {-1.0, 1.0}) {
@@ -542,9 +693,12 @@ Object matStems(const Document& d, const Sources& plan, const ObjectId& root, co
     Sill run{best->id, centre.Translated(-gp_Vec(along)*(p.width/2)), centre.Translated(gp_Vec(along)*(p.width/2)), best->bottom};
     // The cutter is one stem width plus 1 mm each side, from the slab top up (from the stem's top down: 1 mm over it).
     Recipe cutter; {
-      auto origin=run.a.Translated(-gp_Vec(normal)*(plan.stemWidth/2+1)); origin.SetZ(p.fromTop ? plan.top-p.height : stemBase(plan));
+      // Lane porch2: as wide as the wider stems; from the top of an interior run at its own height.
+      const double cutWidth=std::max(plan.stemWidth, plan.innerWidthOf());
+      const double runTop=plan.innerRuns.count(best->id) ? stemBase(plan)+plan.innerHeightOf() : plan.top;
+      auto origin=run.a.Translated(-gp_Vec(normal)*(cutWidth/2+1)); origin.SetZ(p.fromTop ? runTop-p.height : stemBase(plan));
       geom::SketchPlane plane; plane.origin=origin; plane.normal=gp::DZ(); plane.xDir=along;
-      cutter.base=RectangleProfile{plane, p.width, plan.stemWidth+2}; cutter.modifiers.push_back(ExtrudeOp{p.height+(p.fromTop?1.0:0.0)});
+      cutter.base=RectangleProfile{plane, p.width, cutWidth+2}; cutter.modifiers.push_back(ExtrudeOp{p.height+(p.fromTop?1.0:0.0)});
     }
     Object probe; probe.recipe=cutter; const auto built=rebuild(probe,d.regenContext()); need(built.ok(),built.message());
     for (const auto& line : plan.lines) {
@@ -592,7 +746,8 @@ std::vector<Object> padObjects(const Document& d,const Sources& plan,const Objec
 // The concrete a pile stands under: these kinds of a plan (the 土間, its fill and the 防湿コンクリート are not).
 bool concreteKind(const std::string& kind) {
   return kind=="foundation_stem" || kind=="foundation_footing" || kind=="foundation_slab" || kind=="foundation_edge_footing" ||
-         kind=="foundation_ground_beam" || kind=="foundation_pad";
+         kind=="foundation_ground_beam" || kind=="foundation_pad" ||
+         kind=="foundation_post_footing" || kind=="foundation_terrace";  // lane porch2
 }
 using Concrete = std::vector<std::pair<std::string, TopoDS_Shape>>;  // kind, world shape
 // What is over a plan point: the kinds a vertical line through it meets and the lowest point it meets (the head).
@@ -730,13 +885,22 @@ json report(const Document& d, const Object& root) {
       if (result["status"]=="current") result["status"]="needs_regeneration";
       result["reasons"].push_back("参照土台が変更されています。基礎を作り直してください");
     }
+    // Lane porch2: the porches' posts and floors the outdoor footings were made from.
+    if (source.outdoorSignature!=manifest.value("outdoor_signature",std::string())) {
+      if (result["status"]=="current") result["status"]="needs_regeneration";
+      result["reasons"].push_back("ポーチ・スロープの柱・床が変わりました（独立柱の基礎・テラス基礎）。基礎を作り直してください");
+    }
+    if (manifest.contains("outdoor")) result["outdoor"]=manifest["outdoor"];
     for (const auto& line : source.rows) {
       auto row=line; row.erase("stamp");
-      const double plannedTop=source.pads?manifest.at("source_tops").at(line["id"].get<std::string>()).get<double>():manifest.at("top_z").get<double>();
+      double plannedTop=source.pads?manifest.at("source_tops").at(line["id"].get<std::string>()).get<double>():manifest.at("top_z").get<double>();
+      if (manifest.contains("inner_runs") && manifest.contains("inner_top_z"))  // lane porch2: an interior run at its own height
+        for (const auto& id : manifest["inner_runs"]) if (id==line["id"]) plannedTop=manifest["inner_top_z"].get<double>();
       const double gap=line[source.pads?"base_z":"sill_bottom_z"].get<double>()-plannedTop;
       row["planned_top_z"]=plannedTop;
       row["packing_gap_mm"]=gap;
       row["packing_gap_matches"] = result["status"]=="current" ? json(std::abs(gap-source.packing)<=1) : json();
+      if (manifest.contains("inner_runs")) for (const auto& id : manifest["inner_runs"]) if (id==line["id"]) row["inner"]=true;  // lane porch2
       result["sources"].push_back(row);
     }
   } catch (const std::exception& e) { result["status"]="source_missing_or_unsupported"; result["reasons"].push_back(e.what()); }
@@ -879,11 +1043,16 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     if(plan.pads) parts=padObjects(document_,plan,root.id,sourceTops);
     else if(plan.mat) {
       const auto loop=outline(document_,plan);
+      for(const auto& line:plan.lines) if(!outerRun(plan,line,loop)) plan.innerRuns.insert(line.id);  // lane porch2
       parts.push_back(matStems(document_,plan,root.id,&loop));parts.push_back(slab(document_,plan,root.id,loop));
       if(auto edge=edges(document_,plan,root.id,loop)) parts.push_back(std::move(*edge));
       if(auto beams=groundBeams(document_,plan,root.id,loop)) parts.push_back(std::move(*beams));
     }
     else {
+      if(plan.innerDiffers()) {  // lane porch2: the interior runs, when the outline can be read
+        try { const auto loop=outline(document_,plan); for(const auto& line:plan.lines) if(!outerRun(plan,line,loop)) plan.innerRuns.insert(line.id); }
+        catch(const std::exception&) {}
+      }
       if(plan.passages.empty()) parts.push_back(network(document_,plan,root.id,false));
       else {  // lane rebarloft: 人通口 through a strip foundation's stems
         std::optional<std::vector<gp_Pnt>> loop;
@@ -894,6 +1063,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       if(plan.dampProof>0) parts.push_back(dampProofSlab(document_,plan,root.id,outline(document_,plan)));
     }
     if(!plan.pads) for(auto& made:earthFloorParts(document_,plan,root.id)) parts.push_back(std::move(made));
+    if(!plan.pads) for(auto& made:outdoorParts(document_,plan,root.id)) parts.push_back(std::move(made));  // lane porch2
     // Lane pile1: the piles under the concrete just made (given now in the arguments: each must be under it).
     json pileWarnings=json::array();
     if(plan.inputs.contains("piles")) {
@@ -929,6 +1099,12 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     }
     json manifest={{"version",1},{"inputs",plan.inputs},{"source_key",plan.key},{"source_signature",plan.signature},
                    {"roles",json::object()},{"top_z",plan.top},{"parts",json::object()}};
+    // Lane porch2: the interior runs (their own size), the outdoor footings as made and what they were made from.
+    if(!plan.innerRuns.empty() && plan.innerDiffers()) {
+      manifest["inner_runs"]=plan.innerRuns;
+      manifest["inner_top_z"]=stemBase(plan)+plan.innerHeightOf();
+    }
+    if(!plan.outdoorRows.empty()) { manifest["outdoor"]=plan.outdoorRows; manifest["outdoor_signature"]=plan.outdoorSignature; }
     if(plan.pads) {manifest["source_tops"]=sourceTops;for(const auto& value:sourceTops) if(std::abs(value.get<double>()-plan.top)>.000001) manifest["top_z"]=nullptr;}
     for(const auto& part:parts) {manifest["roles"][part.id]=part.attributes.at("kind");Object bare=part;bare.attributes.erase("insulation");bare.attributes.erase("envelope");  // as modified() compares them
       manifest["parts"][part.id]=construction::frameFingerprint(bare);}
@@ -975,6 +1151,11 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     if(plan.inputs.contains("rebar")) r["warnings"].push_back("配筋は入力の値です。告示1347号 第一の数値との照合は基礎・地盤説明書（foundation_ground_table）と段階8に出します。"
       "構造計算ではありません。");
     if(!plan.mat && !plan.passages.empty()) r["warnings"].push_back("人通口は立上りの天端から下へ切っています（from: bottom で下から）。補強は入力の値を描くだけで、告示に決まりが無いため照合していません。");
+    if(!plan.outdoor.empty()) r["warnings"].push_back("独立柱の基礎・テラス基礎は、ポーチ・スロープの柱と床の形から作った計画形状です（寸法の初期値は描くための値で、"
+      "設計値ではありません）。地盤・支持力・配筋・柱脚金物との納まりは確認していません。家の基礎と重なる所は除いています。");  // lane porch2
+    if(!plan.innerRuns.empty() && plan.innerDiffers()) r["warnings"].push_back("内部の立上りは幅 "+std::to_string(std::lround(plan.innerWidthOf()))+
+      "・高さ "+std::to_string(std::lround(plan.innerHeightOf()))+" で作りました（外周 "+std::to_string(std::lround(plan.stemWidth))+"・"+
+      std::to_string(std::lround(plan.stemHeight))+"）。内部の立上りの天端が外周より低い所は、土台の下の隙間をパッキン等で埋めます（照合していません）。");
     if(!plan.earthFloors.empty()) r["warnings"].push_back("土間コンクリートは、立上りの間を土間の上端から厚さ分だけ埋める計画形状です（仕上げの厚さは分けていません）。"
       "下の埋め戻し（砕石・土）・防湿・断熱・配筋・立上りとの打ち継ぎは確認していません。厚さの初期値は設計値ではありません。");
     if(const json piles=pileSummary(plan.inputs,pileIds); !piles.is_null()) {

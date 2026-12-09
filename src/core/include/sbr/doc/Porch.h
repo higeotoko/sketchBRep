@@ -10,7 +10,8 @@
 // - "canopy"   ひさし型: under a canopy (庇, kind=canopy, docs/147: the one over the same door, or the one named) or, with
 //              no canopy, open to the sky;
 // - "recessed" 寄り付き型: in a recess of the outer walls (its mouth on the walls' line);
-// - "ground"   地面の段: steps (or a terrace) on the ground with no roof, posts or walls (a 勝手口's).
+// - "ground"   地面の段: steps (or a terrace) on the ground with no roof, posts or walls (a 勝手口's);
+// - "slope"    スロープ (lane porch2): a ramp down from a porch (its landing) to the ground, with rails.
 //
 // How it counts (神奈川県 建築基準法取扱基準 令和7年4月1日版・同年12月1日一部改訂 = what 横浜市's 取扱基準集 points to,
 // read in this lane on 2026-12-06: p11-12 (床面積, 図1-10), p48-49 (建築面積, 図2-7・2-8・2-9); 住指発第115号 1(2)):
@@ -45,6 +46,10 @@ class Modeler;
 struct PorchPost {
   double along = 0.0, out = 0.0;
   bool wall = false;
+  // Lane porch2: given before it is made as a plan point (`at`: world x, y) or a shortcut of a slope's ("high", "low":
+  // the outer corner at that end; "from_low": on the outer edge `param` mm from the low end); placed in the frame then.
+  std::string shortcut;
+  double param = 0.0, x = 0.0, y = 0.0;
 };
 
 struct PorchSpec {
@@ -65,6 +70,17 @@ struct PorchSpec {
   std::string canopy;        // the canopy over it; empty: the one over the same door, if any
   std::string finish = "タイル";
   std::string name;
+  // Lane porch2 (docs/lanes/porch2.md, 例題I 抜-7): a porch under the house's own roof (no canopy: posts stand up to the
+  // roof's underside), and the slope (スロープ, type "slope") going down from a porch (its landing).
+  std::string roof;            // the roof over it; empty: the one found over it (when it has no canopy)
+  std::string landing;         // slope: the porch it goes down from (its id)
+  std::string side = "right";  // slope: right / left (along the wall, seen from outside) or front (out from the landing)
+  double length = 0.0;         // slope: its run; 0: its rise × gradient
+  double gradient = 12.0;      // slope: 1 / gradient (12: 1/12) when no length is given (for drawing, not a law's value)
+  double offset = 0.0;         // slope: right / left: its near edge out from the wall's face; front: its middle along
+  std::string rails = "none";  // slope: none / outer / wall / both (front: none / left / right / both)
+  double railHeight = 800.0;   // slope: the rail's top above its surface (for drawing)
+  int nonSlip = -1;            // slope: 粗面・滑りにくい材料の仕上げ (令26条1項二号): 1 yes, 0 no, -1 not given
 };
 
 // A porch as made (read from its object).
@@ -80,6 +96,12 @@ struct PorchInfo {
   double floorLevel = 0.0;   // the FL of the storey behind the door (the door's foot when unknown)
   std::string canopy;        // the canopy found over it (empty: none)
   std::vector<std::string> problems;  // what no longer matches (the door gone, the canopy gone, moved by hand)
+  // Lane porch2: the roof over it (when no canopy; empty: none); its plan in its frame (along from its middle, out from
+  // the wall's face: u0..u1 × v0..v1); a slope's run (its high and low ends' middles in the frame) and rise.
+  std::string roof;
+  double u0 = 0.0, v0 = 0.0, u1 = 0.0, v1 = 0.0;
+  double highU = 0.0, highV = 0.0, lowU = 0.0, lowV = 0.0;
+  bool slope() const { return spec.type == "slope"; }
 };
 std::optional<PorchInfo> porchOf(const Document& document, const Object& object);
 std::vector<PorchInfo> porchesIn(const Document& document);
@@ -134,6 +156,10 @@ std::vector<PermitCheck> porchElevationChecks(const Document& document);
 // them towards the door with 上). The words go to the marks (placed clear on the sheet).
 std::vector<draw::Item> porchItems(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal,
                                    std::vector<draw::View::BracingMark>& marks);
+// Lane porch2: the lowest underside of a roof (kind roof) or canopy over the plan point (x, y) above `above` (none: none).
+std::optional<double> coverAbove(const Document& document, double x, double y, double above, std::string* id = nullptr);
+// The slope's rows of the law (令26条・23条・25条, バリアフリー法, the region's 福祉のまちづくり条例 when its data has it).
+std::vector<PermitCheck> slopeLawChecks(const Document& document);
 // "GL+420" / "FL−180" style texts.
 std::string porchLevelText(double z, double datum, const char* name);
 }  // namespace sbr::doc

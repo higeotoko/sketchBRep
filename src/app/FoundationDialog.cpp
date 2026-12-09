@@ -149,6 +149,31 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
     form->addRow(passagesLabel,passages);form->addRow(passageSizeLabel,passageSize);}
   else {for(QWidget* w:std::initializer_list<QWidget*>{slabLabel,slabThickness,edgeLabel,edgeWidth,edgeDepth,innerLabel,innerWidth,innerDepth,
                                                       passagesLabel,passages,passageSizeLabel,passageWidth,passageHeight,stemHeightLabel}) w->hide();}
+  // docs/lanes/porch2.md (例題I 抜-6・抜-7・抜-8): the interior stems' own size, and the porches' post footings and terraces.
+  auto* innerStemWidth=number("foundationInnerStemWidth",0,0,600);innerStemWidth->setSpecialValueText(tr("外周と同じ"));
+  auto* innerStemHeight=number("foundationInnerStemHeight",0,0,10000);innerStemHeight->setSpecialValueText(tr("外周と同じ"));
+  auto* innerStemSize=new QHBoxLayout;innerStemSize->addWidget(innerStemWidth);innerStemSize->addWidget(innerStemHeight);
+  auto* innerStemLabel=new QLabel(tr("内部の立上り 幅・高さ mm"),&dialog);
+  innerStemLabel->setToolTip(tr("外周でない立上り（家の中を仕切る立上り）の幅と高さ。0 は外周と同じ。べた基礎の高さは耐圧盤の上から"));
+  auto* porchFootings=new QCheckBox(tr("ポーチ・スロープの柱の基礎とテラス基礎も作る"),&dialog);
+  porchFootings->setObjectName(QStringLiteral("foundationPorchFootings"));
+  porchFootings->setToolTip(tr("ポーチ・スロープ（make_porch・make_slope）の独立柱の下に独立基礎、床の下にテラス基礎を作ります。杭をその下に置けます"));
+  auto* postFootWidth=number("foundationPostFootingWidth",600,150,3000);auto* postFootDepth=number("foundationPostFootingDepth",400,100,3000);
+  auto* postFootSize=new QHBoxLayout;postFootSize->addWidget(postFootWidth);postFootSize->addWidget(postFootDepth);
+  auto* postFootLabel=new QLabel(tr("独立柱の基礎 幅・GL からの深さ mm"),&dialog);
+  auto* terraceThick=number("foundationTerraceThickness",150,50,1000);auto* terraceEdge=number("foundationTerraceEdgeDepth",250,0,3000);
+  auto* terraceSize=new QHBoxLayout;terraceSize->addWidget(terraceThick);terraceSize->addWidget(terraceEdge);
+  auto* terraceLabel=new QLabel(tr("テラス基礎 厚さ・縁の深さ mm"),&dialog);
+  if(!pads) {form->addRow(innerStemLabel,innerStemSize);form->addRow(porchFootings);form->addRow(postFootLabel,postFootSize);
+    form->addRow(terraceLabel,terraceSize);}
+  else for(QWidget* w:std::initializer_list<QWidget*>{innerStemLabel,innerStemWidth,innerStemHeight,porchFootings,postFootLabel,postFootWidth,
+                                                       postFootDepth,terraceLabel,terraceThick,terraceEdge}) w->hide();
+  {
+    bool anyPorch=false;
+    for(const auto& o:modeler_.document().objects()) { const auto k=o.attributes.find("kind"); anyPorch|=k!=o.attributes.end() && k->second=="porch"; }
+    porchFootings->setEnabled(anyPorch);
+    if(!anyPorch) porchFootings->setText(tr("ポーチ・スロープの柱の基礎とテラス基礎も作る（ポーチがありません）"));
+  }
   // Show the fields of the chosen type; the mat stem height is its rise above the slab top.
   auto showType=[=]{
     if(pads) return;
@@ -188,7 +213,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
     text<<(p["top_z"].is_number()?tr("基礎天端 Z=%1 mm").arg(p["top_z"].get<double>()):tr("基礎天端：各部材の下面に合わせた高さ"));
     if(p["generated_parts_volume_m3"].is_number()) text<<tr("コンクリート %1 m³").arg(p["generated_parts_volume_m3"].get<double>(),0,'f',3);
     for(const auto& [role,q]:p["quantities"].items()) text<<tr("%1：%2 m³／連続体 %3 個").arg(
-        role=="foundation_stem"?tr("立上り"):role=="foundation_pad"?tr("束石・独立基礎"):role=="foundation_slab"?tr("耐圧盤"):role=="foundation_edge_footing"?tr("外周の根入れ部"):role=="foundation_ground_beam"?tr("内部の地中梁"):role=="foundation_damp_proof"?tr("防湿コンクリート（土間）"):role=="foundation_earth_floor"?tr("土間コンクリート"):role=="foundation_earth_fill"?tr("土間下の埋め戻し（コンクリートの量に入れていません）"):tr("底盤")).arg(q["volume_m3"].get<double>(),0,'f',3).arg(q["solids"].get<int>());
+        role=="foundation_stem"?tr("立上り"):role=="foundation_pad"?tr("束石・独立基礎"):role=="foundation_slab"?tr("耐圧盤"):role=="foundation_edge_footing"?tr("外周の根入れ部"):role=="foundation_ground_beam"?tr("内部の地中梁"):role=="foundation_damp_proof"?tr("防湿コンクリート（土間）"):role=="foundation_earth_floor"?tr("土間コンクリート"):role=="foundation_earth_fill"?tr("土間下の埋め戻し（コンクリートの量に入れていません）"):role=="foundation_post_footing"?tr("独立柱の基礎"):role=="foundation_terrace"?tr("テラス基礎"):tr("底盤")).arg(q["volume_m3"].get<double>(),0,'f',3).arg(q["solids"].get<int>());
     for(const auto& s:p["sources"]) {
       text<<tr("%1：部材下面から基礎天端 %2 mm").arg(QString::fromStdString(s["name"])).arg(s["packing_gap_mm"].get<double>(),0,'f',1);
       if(s["packing_gap_matches"]==false) text<<(pads?tr("  要確認：部材下面と基礎天端が一致しません。"):tr("  要確認：設定したパッキン高さと一致しません。"));
@@ -246,6 +271,14 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
       } else {footWidth->setValue(in["footing_width"]);footHeight->setValue(in["footing_thickness"]);
         dampProof->setValue(in.value("damp_proof_thickness",0.0));}
     }
+    if(!pads) {  // docs/lanes/porch2.md
+      innerStemWidth->setValue(in.value("inner_stem_width",0.0));innerStemHeight->setValue(in.value("inner_stem_height",0.0));
+      porchFootings->setChecked(in.contains("porch_footings"));
+      const auto pf=in.value("porch_footings",json::object());
+      postFootWidth->setValue(pf.value("post",json::object()).value("width",600.0));postFootDepth->setValue(pf.value("post",json::object()).value("depth",400.0));
+      terraceThick->setValue(pf.value("terrace",json::object()).value("thickness",150.0));
+      terraceEdge->setValue(pf.value("terrace",json::object()).value("edge_depth",250.0));
+    }
     automatic->setChecked(!in.contains("top_z"));if(manifest["top_z"].is_number()) top->setValue(manifest["top_z"]);refreshReport();
   };
   connect(plans,qOverload<int>(&QComboBox::currentIndexChanged),&dialog,[&]{loadPlan();});
@@ -286,6 +319,13 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
             {"slab_thickness",slabThickness->value()},{"edge_width",edgeWidth->value()},{"edge_depth",edgeDepth->value()},
             {"inner_width",innerWidth->value()},{"inner_depth",innerDepth->value()},
             {"packing_mm",packing->value()},{"passages",list}};
+  }
+  if(!pads) {  // docs/lanes/porch2.md: 0 / unticked removes them (merge-patch null)
+    inputs["inner_stem_width"]=innerStemWidth->value()>0?json(innerStemWidth->value()):json();
+    inputs["inner_stem_height"]=innerStemHeight->value()>0?json(innerStemHeight->value()):json();
+    inputs["porch_footings"]=porchFootings->isChecked()
+      ?json{{"post",{{"width",postFootWidth->value()},{"depth",postFootDepth->value()}}},
+            {"terrace",{{"thickness",terraceThick->value()},{"edge_depth",terraceEdge->value()}}}}:json();
   }
   const auto source=frames->currentData().toString().toStdString();
   if(pads) inputs={{"type","pads"},{"width",footWidth->value()},{"depth",padDepth->value()},{"height",footHeight->value()}};
