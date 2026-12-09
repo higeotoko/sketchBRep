@@ -240,10 +240,11 @@ def opening_indices(product: bool) -> dict:
     return out
 SASH_HOSTS = (S1, S1L, E1, N1, N1L, W1_, S2, N2, W2_)  # 外壁
 HOSTS = [W1_, N1, N1L, E1, S1L, S1, Y5_1, X9_1, X9_1N, X5_1, WC_E, W2_, N2, E2, S2, Y5_2, X5_2, X5_2N]
-# 棟木（Y5、7,280 の通し）を受ける 2 階の柱：2 階の間仕切り（Y5）の上の X3・X5・X7（2 間ごと）。和小屋の例題F には要らない
+# 棟木（Y5、7,280 の通し）を受ける 2 階の柱：2 階の間仕切り（Y5）の上の X3・X5・X8。X7 は子供室の戸（Y5、X 5,070〜5,850）の中で、
+# omit_columns_in_openings に省かれる（3 回目の写し。記録 §4 の 4）ので X8 にした。和小屋の例題F には要らない
 # （小屋束で受ける）。1 回目の写しの run で unsupported 7 か所と言われたので足した（docs/lanes/nobori5.md §2）。
 # 柱は棟木の下端まで伸びる（nobori1 の棟持ち柱、結果の raised_columns）。
-RIDGE_POSTS = [{"at": [i, 4], "storey": 2} for i in (2, 4, 6)]
+RIDGE_POSTS = [{"at": [i, 4], "storey": 2} for i in (2, 4, 7)]
 NOBORI_INPUTS = dict(FRAME_BASE, braces=braces(), opening_hosts=HOSTS, omit_columns_in_openings=True,
                      roof_framing=ROOF_FRAMING, noboribari=NOBORI, columns=RIDGE_POSTS)
 
@@ -391,6 +392,8 @@ def build(path: str) -> list[dict]:
                                 "expected_revision": "$pv2.apply.expected_revision"}, save="frameN"),
         # 読み返し：1 本ごとの勾配・水平の長さ・両端の天端（nobori1 の sloped_beams）。
         call("sloped_beams", stop=False),
+        # 小屋伏図を「桁の高さ」と「登り梁」の 2 枚に分ける（docs/lanes/nobori3.md。西ノ島 S-17／S-18 の分け方）。
+        call("set_drawing_choices", {"roof_framing_sheets": "split"}),
         # 8. 敷地：18 m × 14 m の角地。南に幅員 6 m、東に幅員 4.5 m の道路。
         call("create_polygon", {"points": SITE_PTS, "name": "敷地"}, save="site"),
         call("set_site_boundary", {"outline": "$site.id", "source": "架空の地積測量図（例題N）"}),
@@ -625,6 +628,8 @@ def checks() -> list[dict]:
     """段階 1〜12 と図面一式（render_drawing_set・check_drawing_set）。"""
     return ([call("earth_floors", stop=False)] +  # docs/lanes/doma.md
             [call("check_upper_column_beams", stop=False)] +  # docs/lanes/beamcheck.md
+            # 例題N：登り梁の照合 NOB-01〜06（docs/lanes/nobori2.md）。読むだけ。
+            [call("check_frame", {"system": "timber", "frame": "$frame.frame"}, stop=False)] +
             [call("permit_checks", {"stage": s}, stop=False) for s in range(1, 13)] +
             [call("render_drawing_set"), call("check_drawing_set", {"limit": 80}, stop=False)])
 

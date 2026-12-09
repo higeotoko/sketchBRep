@@ -2109,7 +2109,7 @@
      },
      {
       "at": [
-       6,
+       7,
        4
       ],
       "storey": 2
@@ -2910,7 +2910,7 @@
      },
      {
       "at": [
-       6,
+       7,
        4
       ],
       "storey": 2
@@ -3698,7 +3698,7 @@
      },
      {
       "at": [
-       6,
+       7,
        4
       ],
       "storey": 2
@@ -3714,6 +3714,12 @@
   "tool": "sloped_beams",
   "args": {},
   "stop_on_error": false
+ },
+ {
+  "tool": "set_drawing_choices",
+  "args": {
+   "roof_framing_sheets": "split"
+  }
  },
  {
   "tool": "create_polygon",
@@ -5748,6 +5754,14 @@
  {
   "tool": "check_upper_column_beams",
   "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "check_frame",
+  "args": {
+   "system": "timber",
+   "frame": "$frame.frame"
+  },
   "stop_on_error": false
  },
  {
