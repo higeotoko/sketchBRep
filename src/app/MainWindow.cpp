@@ -2982,6 +2982,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     toolActions_[static_cast<int>(ToolId::Fence)] = fence;
     bar->addAction(fence);
   }
+  addPileToolbarButton(bar);  // lane ifix (pile3 の聞く事 5)
   for (const char* entry : {"sill", "column", "beam"}) {
     auto* button = new QToolButton(bar);
     button->setObjectName(QStringLiteral("architectureMember_") + QLatin1String(entry));

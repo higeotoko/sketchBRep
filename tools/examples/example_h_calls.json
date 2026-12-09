@@ -1314,7 +1314,8 @@
    "fitting": {
     "type": "none"
    }
-  }
+  },
+  "save": "op_toko"
  },
  {
   "tool": "place_openings",
@@ -1372,7 +1373,8 @@
    "fitting": {
     "type": "none"
    }
-  }
+  },
+  "save": "op_kd"
  },
  {
   "tool": "place_openings",
@@ -1630,6 +1632,23 @@
    "fitting": {
     "type": "sliding_double"
    }
+  }
+ },
+ {
+  "tool": "set_opening_no_fitting",
+  "args": {
+   "host": "$op_kd.host",
+   "no_fitting": true
+  }
+ },
+ {
+  "tool": "set_opening_no_fitting",
+  "args": {
+   "host": "$op_toko.host",
+   "no_fitting": true,
+   "openings": [
+    2
+   ]
   }
  },
  {

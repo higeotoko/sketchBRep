@@ -25,6 +25,9 @@ class PileTool : public DrawingTool {
   const std::string& plan() const { return plan_; }
   void setShowCandidates(bool show);
   bool showCandidates() const { return showCandidates_; }
+  // Lane ifix (pile3 の聞く事 2): the grid's crossings offered too (off at first: the stems' crossings only).
+  void setShowGridCandidates(bool show);
+  bool showGridCandidates() const { return showGridCandidates_; }
   // Told after every change the tool made (the panel reads the plan again), and when a pile is chosen (-1: none).
   void setOnChanged(std::function<void()> changed) { changed_ = std::move(changed); }
   void setOnChosen(std::function<void(int)> chosen) { chosen_ = std::move(chosen); }
@@ -67,6 +70,7 @@ class PileTool : public DrawingTool {
 
   std::string plan_;
   bool showCandidates_ = true;
+  bool showGridCandidates_ = false;  // lane ifix
   std::function<void()> changed_;
   std::function<void(int)> chosen_;
   std::function<void(bool)> active_;

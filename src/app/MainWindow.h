@@ -144,6 +144,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void startPilePlacing(const doc::ObjectId& plan = {});
   void addPileMenuActions(QMenu* menu, const doc::Object* single);
   bool deleteChosenPile();
+  void addPileToolbarButton(class QToolBar* bar);  // lane ifix: the 杭 button on the architecture toolbar
   QString pileSummary(const doc::ObjectId& plan) const;
   class PileTool* pileTool() const;
   void showAtticStorageDialog();

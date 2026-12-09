@@ -39,6 +39,7 @@
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/SashCatalog.h"  // smallfix5: a door without glass gives no daylight
 #include "sbr/doc/Roofing.h"     // docs/lanes/smallrules.md
+#include "sbr/doc/AtticStorage.h"  // lane ifix: 誤-1
 #include "AreaEvidence.h"
 #include "sbr/WallTypes.h"
 
@@ -760,8 +761,15 @@ bool meetsAnotherWall(const std::vector<PartShape>& parts, const ObjectId& host,
 }
 }  // namespace
 
+namespace {
+std::optional<std::pair<double, const Object*>> lowestOver(const std::vector<PartShape>& parts, const ObjectId& host,
+                                                           double x, double y, double zMin, double reach);
+}  // namespace
+
 std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& document) {
   std::vector<DaylightFactorEstimate> out;
+  // Lane ifix (例題I 誤-7): where the vertical distance is measured to (drawingChoices "daylight_height").
+  const bool underside = drawingChoices(document).daylightHeight == "underside";
   const auto& site = document.settings().siteBoundary;
   std::string zone;
   if (site)
@@ -853,7 +861,11 @@ std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& docu
     for (double s : {-half, 0.0, half}) {
       for (double d = -1.0; d < std::min(reach, 6000.0); d += 100.0) {  // -1: the host wall itself
         const gp_Pnt p = face.Translated(gp_Vec(outward) * d + along * s);
-        const auto top = highestOver(parts, p.X(), p.Y(), centre.Z());
+        // Lane ifix (誤-7): "underside" takes, at each point, the lowest face above the opening of the parts other than
+        // its own wall (the roof's, the eaves' and canopies' undersides); by default the highest point (令20条2項1号:
+        // each part's points, the smallest ratio).
+        const auto top = underside ? lowestOver(parts, row.host, p.X(), p.Y(), centre.Z(), 20000.0)
+                                   : highestOver(parts, p.X(), p.Y(), centre.Z());
         if (!top) continue;
         const double horizontal = reach - d, vertical = top->first - centre.Z();
         if (vertical <= 1.0) continue;
@@ -905,6 +917,7 @@ std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& docu
     }
     e.factor = f;
     e.basis = "令 20 条 2 項 " + item + "：" + rule + (e.facesRoad ? "。道の反対側の境界線まで" : "") +
+              (underside ? "。垂直距離は直上の部分（屋根・軒・ひさし）の下端まで（図面の描き方で選んだ）" : "。垂直距離は直上の部分の上端まで") +
               "。天窓・公園や川に面する場合は見ていない";
     out.push_back(e);
   }
@@ -5759,6 +5772,27 @@ PermitConfirmation permitConfirmation(const Document& document, int stage) {
   return out;
 }
 
+namespace {
+// Lane ifix (例題I 誤-1): the words of 「階段：対象外」 when the model has one storey with walls (the storeys counted the
+// way the outline's 階数 counts them: a level with a closed region of walls), one floor level only (a level named …FL:
+// a 2FL given before its walls are drawn is a second storey to come, and a stair would climb to it), and no attic storage
+// (小屋裏物置) reached by a fixed stair. Nothing otherwise: the line stays 未入力.
+std::optional<std::string> singleStoreyWithoutStair(const Document& document) {
+  int floors = 0;
+  for (const FloorLevel& l : document.settings().levels)
+    if (isFloorLevelName(l.name)) ++floors;
+  if (floors > 1) return std::nullopt;
+  int storeys = 0;
+  for (const AreaRow& row : areaTable(document).rows)
+    if (row.enclosedKnown && row.regions > 0) ++storeys;
+  if (storeys != 1) return std::nullopt;
+  for (const AtticStorage& a : atticStoragesOf(document).items)
+    if (a.access == "fixed_stair") return std::nullopt;
+  return std::string("平屋（壁で閉じた範囲のある階が 1 つ）で、階段がありません。照らす階段がありません。"
+                     "小屋裏などへ固定の階段を設ける時は、階段ツールで置くと照らします。");
+}
+}  // namespace
+
 std::vector<PermitCheck> permitStairChecks(const Document& document) {
   std::vector<PermitCheck> out;
   const auto label = [](const std::string& item) -> std::string {
@@ -5810,6 +5844,11 @@ std::vector<PermitCheck> permitStairChecks(const Document& document) {
     out.push_back({name, off ? "要確認" : open ? "未評価あり" : "参考値内", details, {o.id}, off || open});
   }
   if (stairs == 0) {
+    // Lane ifix (例題I 誤-1): a one-storey building with no stair is 対象外 (nothing to climb), not 未入力.
+    if (const auto one = singleStoreyWithoutStair(document)) {
+      out.push_back({"階段", "対象外", *one, {}, false});
+      return out;
+    }
     out.push_back({"階段", "未入力", "2 階以上の建物は、階段ツールで階段を置くと、段・幅・踊場・手すりを照らせます。", {}, true});
     return out;
   }
@@ -5866,6 +5905,40 @@ std::optional<TopoDS_Shape> joined(const std::vector<TopoDS_Shape>& parts) {
 }
 
 double areaOf(const std::optional<TopoDS_Shape>& slice) { return slice ? geom::volume(*slice) : 0.0; }
+
+// Lane ifix (例題I 誤-5): how much of the plan parts lies within the storeys' wall-core plan (mm2).
+double overlapWith(const std::vector<std::vector<gp_Pnt>>& parts, const std::optional<TopoDS_Shape>& storeys) {
+  if (!storeys) return 0.0;
+  double overlap = 0.0;
+  for (const auto& part : parts) {
+    const auto s = slice(part);
+    if (!s) continue;
+    BRepAlgoAPI_Common common(*s, *storeys);
+    if (!common.IsDone() || common.HasErrors()) continue;
+    overlap += geom::volume(common.Shape());
+  }
+  return overlap;
+}
+
+// Lane ifix (例題I 誤-5): a porch's building part that lies within the storeys' wall-core plan is counted there once
+// (the building area is the union); the porch adds only the rest. Its words say both numbers, so that the area table's
+// porch row, the 求積図's E and the total can be followed. A recessed porch reaching into the walls is a thing to look
+// at (its place, its width, or the sign of its shift: 「外から見て右が＋」), and so is a floor part added over the walls.
+void porchOverlapWithStoreys(const PorchCount& c, const std::optional<TopoDS_Shape>& storeys, AreaTable::PorchArea& a) {
+  const double building = overlapWith(c.building, storeys);
+  if (building >= 1e4) {  // 0.01 m2 and more
+    a.buildingOverlapMm2 = building;
+    a.buildingText += "うち " + m2(building) + " は各階の壁芯の範囲と重なり、そちらで一度だけ数えた（ポーチとして足すのは " +
+                      m2(std::max(0.0, c.buildingMm2 - building)) + "）。";
+    if (c.type == "recessed")
+      a.lookAt.push_back("寄り付き型のポーチの範囲が、壁芯の内側に " + m2(building) +
+                         " 入っています。ポーチの位置・間口・扉の中心からのずれ（外から見て右が＋）を確かめてください。");
+  }
+  const double floor = overlapWith(c.floorParts, storeys);
+  if (floor >= 1e4)
+    a.lookAt.push_back("床面積に足したポーチの部分 " + m2(c.floorMm2) + " のうち " + m2(floor) +
+                       " が、壁芯で囲まれた範囲と重なっています（二重に数えています）。ポーチの位置を確かめてください。");
+}
 
 // The outline with each side moved out by its offset (corners where the moved sides meet).
 std::vector<gp_Pnt> grownOutline(std::vector<gp_Pnt> p, std::vector<double> offsets) {
@@ -6167,6 +6240,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
         a.lookAt.push_back("床面積を足す階がありません（壁で閉じた階が無い）。");
       }
     }
+    porchOverlapWithStoreys(c, storeysJoined, a);  // lane ifix (例題I 誤-5)
     out.porchAreas.push_back(std::move(a));
   }
   // Lane baywindow (docs/lanes/baywindow.md): the bay windows (BayWindow.h). One that misses a condition of 住指発第115号
@@ -6554,6 +6628,11 @@ std::string roomTagText(const RoomRow& room) {
   if (!room.closed) return room.name + "（閉じていない）";
   if (!room.counted) return room.name;
   return room.name + "  " + number(room.centreArea / 1e6, 2) + " m²";
+}
+// Lane ifix (例題I 誤-2): on the permit's papers, the area as they write it (permitArea: 切り捨て or as chosen).
+std::string roomTagText(const Document& document, const RoomRow& room) {
+  if (!room.closed || !room.counted) return roomTagText(room);
+  return room.name + "  " + permitArea(document, room.centreArea);
 }
 
 bool tableHasContent(const draw::Table& table, int which) {
@@ -7475,16 +7554,21 @@ draw::Table scheduleTable(const Document& document, int which) {
       const RoomRow& r = entry.room;
       if (r.daylightKind.empty() || r.daylightKind == "none") continue;
       const RoomDaylightCheck check = roomDaylightCheck(entry);
-      const std::string floor = r.counted ? number(r.centreArea / 1e6, 2) : "未評価";
+      // Lane ifix (例題I 誤-2): the areas as the permit's papers write them (permitArea: 小数第3位以下切り捨て, or as chosen);
+      // what is needed (1/7, 1/20 of the floor as written) rounded up, on the safe side.
+      const std::string floor = r.counted ? permitArea(document, r.centreArea, false) : "未評価";
+      const auto need = [&](double part) {
+        return number(std::ceil(permitAreaValue(document, r.centreArea) / part * 100.0 - 1e-7) / 100.0, 2);
+      };
       bool first = true;
       for (std::size_t i : entry.openingIndices) {
         const OpeningRow& o = inputs.openings[i];
         const double area = o.width * o.height / 1e6;
         const bool none = !o.noDaylight.empty();  // smallfix5: a door without glass: not counted for daylight
         t.rows.push_back({first ? r.name : "", first ? r.level : "", first ? daylightKindName(r.daylightKind) : "", first ? floor : "",
-                          o.mark, number(area, 2), none ? "数えない" : o.daylightFactor >= 0 ? number(o.daylightFactor, 2) : "未入力",
-                          none ? "0" : o.daylightFactor >= 0 ? number(area * o.daylightFactor, 2) : "",
-                          o.ventilationM2 >= 0 ? number(o.ventilationM2, 2) : "未入力", "",
+                          o.mark, permitArea(document, area * 1e6, false), none ? "数えない" : o.daylightFactor >= 0 ? number(o.daylightFactor, 2) : "未入力",
+                          none ? "0" : o.daylightFactor >= 0 ? permitArea(document, area * o.daylightFactor * 1e6, false) : "",
+                          o.ventilationM2 >= 0 ? permitArea(document, o.ventilationM2 * 1e6, false) : "未入力", "",
                           none ? o.noDaylight + "。採光のための開口部に当たらない（法 28 条 1 項）" : o.daylightBasis});
         first = false;
       }
@@ -7493,14 +7577,14 @@ draw::Table scheduleTable(const Document& document, int which) {
       const bool dwelling = r.daylightKind == "dwelling";
       t.rows.push_back({"", "", "", "", "計", "", "",
                         dwelling && entry.factorsMissing == 0 && r.counted
-                            ? number(entry.daylightArea / 1e6, 2) + "／必要 " + number(r.centreArea / 7.0 / 1e6, 2)
+                            ? permitArea(document, entry.daylightArea, false) + "／必要 " + need(7.0)
                             : "",
                         r.ventilation != "equipment" && entry.ventilationMissing == 0 && r.counted
-                            ? number(entry.ventilationArea / 1e6, 2) + "／必要 " + number(r.centreArea / 20.0 / 1e6, 2)
+                            ? permitArea(document, entry.ventilationArea, false) + "／必要 " + need(20.0)
                             : "",
                         "採光 " + check.daylightState + "・換気 " + check.ventilationState + "・機械換気 " + check.mechanicalState, ""});
     }
-    t.notes = {"床面積は室の壁芯の面積。開口は、室の壁の区間に収まる矩形の開口（候補）で、外気に面する物（内壁の戸など室の中の開口は数えない）。開口の面積は建具表の幅×高さ。",
+    t.notes = {"面積は" + permitAreaRule(document) + "（必要な面積は切り上げ）。床面積は室の壁芯の面積。開口は、室の壁の区間に収まる矩形の開口（候補）で、外気に面する物（内壁の戸など室の中の開口は数えない）。開口の面積は建具表の幅×高さ。",
                "採光：住宅の居住のための居室は、採光に有効な面積の合計を床面積の 1/7 と比べる（建築基準法 第 28 条 1 項、施行令 第 19 条 3 項 表（三））。"
                "有効な面積＝開口の面積×採光補正係数（施行令 第 20 条）。",
                "換気：換気に有効な面積の合計を床面積の 1/20 と比べる（建築基準法 第 28 条 2 項）。換気設備の室は、設備の基準を見ていない。",

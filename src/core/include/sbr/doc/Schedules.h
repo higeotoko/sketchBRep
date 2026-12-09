@@ -666,6 +666,7 @@ struct AreaTable {
     double floorMm2 = 0.0, buildingMm2 = 0.0;
     std::string floorText, buildingText;
     std::vector<std::string> lookAt;
+    double buildingOverlapMm2 = 0.0;  // lane ifix: of buildingMm2, the part within the storeys' wall-core plan (counted there)
   };
   std::vector<PorchArea> porchAreas;
   double porchFloorArea = 0.0;  // mm2 added to the floor areas
@@ -690,6 +691,8 @@ Result<std::vector<draw::Sheet>> areaEvidenceSheets(const Document& document, do
 // lines (壁芯) as the walls are now; a room no longer enclosed says so. The unit is written
 // "m²": the view's font has no glyph for the one-character square metre sign.
 std::string roomTagText(const RoomRow& room);
+// Lane ifix (例題I 誤-2): the drawings' tag, the area as the permit's papers write it (permitArea).
+std::string roomTagText(const Document& document, const RoomRow& room);
 
 // The tables for a sheet of their own (docs/113): 0 the door and window schedule (one line per
 // mark), 1 the room schedule, 2 the area table, 3 the finish schedule (docs/115), 4 the types of

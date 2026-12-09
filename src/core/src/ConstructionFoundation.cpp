@@ -1063,7 +1063,11 @@ std::size_t pileNumber(const json& v, std::size_t count) {
 // own sources: where the sills' centre lines meet (角・交点), their free ends (端), the middles between those (中点),
 // a pad's centre (束石・独立基礎の中心), and the grid's crossings (通り芯の交点); only where the plan's concrete is over
 // the point, and not where a pile already is. A plan whose sills changed since (its sources unreadable): the grid only.
-json pileCandidates(const Document& d, const Object& root, const json& piles) {
+// Lane ifix (pile3 の聞く事 2・オーナーの答え): the places offered are the crossings on the stems (立上りの角・交点) and the
+// pads' centres; the grid's crossings only when asked (grid: the screen's second check, foundation_piles
+// {grid_candidates:true}). A stem's free end and the middles between crossings are no longer offered (the screen's own
+// snapping still finds ends and middles).
+json pileCandidates(const Document& d, const Object& root, const json& piles, bool grid) {
   const auto manifest=json::parse(root.attributes.at(kManifest));
   const Concrete concrete=concreteOf(d,root);
   json out=json::array();
@@ -1122,32 +1126,14 @@ json pileCandidates(const Document& d, const Object& root, const json& piles) {
   }
   for (const auto& m : meets) if (m.corner) add(m.x,m.y,"立上りの角");
   for (const auto& m : meets) if (!m.corner) add(m.x,m.y,"立上りの交点");
-  for (std::size_t i=0;i<runs.size();++i) {
-    if (!joined[i][0]) add(runs[i].ax,runs[i].ay,"立上りの端");
-    if (!joined[i][1]) add(runs[i].bx,runs[i].by,"立上りの端");
-  }
-  // The grid's crossings (the grids shown), in world.
-  for (const Object& o : d.objects()) {
+  // The grid's crossings (the grids shown), in world: only when asked (lane ifix).
+  if (grid) for (const Object& o : d.objects()) {
     const auto* node=std::get_if<GroupNode>(&o.recipe.base);
     if (!node || !node->grid || !d.isVisible(o.id)) continue;
     const gp_Trsf world=d.worldTransform(o);
     for (const auto& gx : node->grid->x) for (const auto& gy : node->grid->y) {
       const gp_Pnt p=gp_Pnt(gx.offset,gy.offset,0).Transformed(world);
       add(p.X(),p.Y(),"通り芯の交点");
-    }
-  }
-  // The middles between the meeting points (and free ends) along each run (a part shorter than two stems' width: none).
-  for (std::size_t i=0;i<runs.size();++i) {
-    Run& r=runs[i];
-    if (!joined[i][0]) r.nodes.push_back(0.0);
-    if (!joined[i][1]) r.nodes.push_back(r.length);
-    std::sort(r.nodes.begin(),r.nodes.end());
-    const double ux=(r.bx-r.ax)/r.length, uy=(r.by-r.ay)/r.length;
-    for (std::size_t k=1;k<r.nodes.size();++k) {
-      const double gap=r.nodes[k]-r.nodes[k-1];
-      if (gap<2*stem) continue;
-      const double s=(r.nodes[k]+r.nodes[k-1])/2;
-      add(r.ax+ux*s, r.ay+uy*s, "立上りの中点");
     }
   }
   return out;
@@ -1157,10 +1143,12 @@ json pileCandidates(const Document& d, const Object& root, const json& piles) {
 namespace sbr::construction {
 Result<std::string> foundationPiles(const doc::Document& document, const std::string& options) {
   try {
-    const auto opt=json::parse(options); allowed(opt,{"foundation","candidates"});
+    const auto opt=json::parse(options); allowed(opt,{"foundation","candidates","grid_candidates"});
     const std::string id=opt.value("foundation",std::string());
     need(!opt.contains("candidates") || opt["candidates"].is_boolean(),"candidatesはtrue/falseです");
     const bool candidates=opt.value("candidates",false);  // lane pile3: with each plan's candidate places
+    need(!opt.contains("grid_candidates") || opt["grid_candidates"].is_boolean(),"grid_candidatesはtrue/falseです");
+    const bool gridCandidates=opt.value("grid_candidates",false);  // lane ifix: the grid's crossings too
     if (!id.empty()) need(document.find(id) && document.find(id)->attributes.count(kManifest),"基礎計画がありません");
     json plans=json::array();
     for (const auto& root : document.objects()) {
@@ -1169,7 +1157,7 @@ Result<std::string> foundationPiles(const doc::Document& document, const std::st
       if (id.empty() && !manifest.at("inputs").contains("piles")) continue;
       json entry=pilesEntry(document,root);
       entry["checks"]=piles::checks(document,entry,plansWithoutPiles(document,root.id));
-      if (candidates) entry["candidates"]=pileCandidates(document,root,entry["piles"]);
+      if (candidates) entry["candidates"]=pileCandidates(document,root,entry["piles"],gridCandidates);
       plans.push_back(entry);
     }
     return json{{"version","foundation-piles-1"},{"sequence",document.sequence()},{"plans",plans},{"sources",piles::sources()},

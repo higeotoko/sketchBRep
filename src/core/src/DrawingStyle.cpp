@@ -85,6 +85,8 @@ const std::vector<DrawingChoiceKind>& drawingChoiceKinds() {  // lane layout (do
        {{"site", "配置図の基準点にそろえる"}, {"building_gl", "建物の周りの GL を ±0"}}},
       {"area_rounding", "申請の紙の面積の端数",  // lane hlast (docs/406 その 15 の 2)
        {{"floor", "小数第3位以下を切り捨て"}, {"round", "小数第3位を四捨五入"}}},
+      {"daylight_height", "採光の垂直距離の測り先",  // lane ifix (例題I 誤-7, 令20条2項1号)
+       {{"top", "直上の部分の上端（屋根の上面。安全側）"}, {"underside", "直上の部分（屋根・軒・ひさし）の下端"}}},
   };
   return kinds;
 }
@@ -93,6 +95,7 @@ std::string drawingChoiceOf(const DrawingChoices& c, const std::string& key) {
   if (key == "site_outline_dims") return c.siteOutlineDims;
   if (key == "level_datum") return c.levelDatum;
   if (key == "area_rounding") return c.areaRounding;
+  if (key == "daylight_height") return c.daylightHeight;
   return {};
 }
 
@@ -108,6 +111,7 @@ DrawingChoices drawingChoices(const Document& document) {
         if (kind.key == "site_outline_dims") c.siteOutlineDims = v;
         else if (kind.key == "level_datum") c.levelDatum = v;
         else if (kind.key == "area_rounding") c.areaRounding = v;
+        else if (kind.key == "daylight_height") c.daylightHeight = v;
       }
   }
   return c;

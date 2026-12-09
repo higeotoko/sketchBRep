@@ -64,6 +64,11 @@ struct DrawingChoices {
   std::string siteOutlineDims = "chain";
   std::string levelDatum = "site";
   std::string areaRounding = "floor";
+  // Lane ifix (例題I 誤-7): where the daylight's vertical distance (令20条2項1号「その部分から開口部の中心までの垂直距離」)
+  // is measured to on the parts over the opening. The text names no face: "top" (default: each part's highest point, the
+  // roof's upper face, the smallest ratio of all the parts' points: the safe side) or "underside" (the lowest face above
+  // the opening of the parts other than its wall: the roof's, the eaves' and canopies' undersides, as many drawings measure).
+  std::string daylightHeight = "top";
 };
 // key, label, the values with their labels: for the screen and the AI.
 struct DrawingChoiceKind {

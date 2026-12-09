@@ -2669,7 +2669,7 @@ TEST_F(Schedules, PermitChecksReadTheStairStage) {
   json none = rows();
   ASSERT_EQ(none.size(), 1u);
   EXPECT_EQ(none[0]["item"], "階段");
-  EXPECT_EQ(none[0]["state"], "未入力");
+  EXPECT_EQ(none[0]["state"], "未入力");  // the fixture has 1FL and 2FL (a second storey to come): not a 平屋
   // A straight stair 800 wide, risers within 200 (the default limit), with handrails.
   const std::string stair = ok("create_stair", {{"path", {{7000, 500}, {7000, 4000}}}, {"rise", 3000}, {"width", 800},
                                                 {"handrail", "both"}})["id"];

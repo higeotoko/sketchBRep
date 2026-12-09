@@ -4961,7 +4961,7 @@
    "type": "recessed",
    "width": 1390,
    "depth": 1365,
-   "shift": -115,
+   "shift": 115,
    "recess": {
     "width": 1390,
     "depth": 1365
