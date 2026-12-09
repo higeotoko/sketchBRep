@@ -10,6 +10,7 @@
 //              必要 ÷ 存在 of each part (the 壁率比 rule in the words).
 // - "columns": each column by N ÷ the N its joint (告示1460号 表三) holds, and by 必要な小径 ÷ 今の小径 (令43条1項);
 //              a column takes the worse of the two.
+// - "rooms":   each 居室's region by 法28条's 必要 ÷ 有効 (daylight 1/7, ventilation 1/20, as roomDaylightCheck), the worse.
 // - "permit":  the targets of the permit stages' rows by their state: 未入力 / 要確認 / 規定外 (others are not shown).
 //
 // Grades of the margins (使用率 u = 必要 ÷ 今): "ample" (u ≤ lowFrom), "low" (lowFrom < u ≤ 1), "short" (u > 1),

@@ -2644,6 +2644,15 @@ void Viewport::setOverlayShapes(const std::vector<std::pair<TopoDS_Shape, Quanti
     context_->Display(d, face ? AIS_Shaded : AIS_WireFrame, -1, Standard_False);
     context_->Deactivate(d);
     overlay_.push_back(d);
+    if (face) {  // its edges in a darker tone of its colour: a white (余裕あり) one shows on a white model too
+      Handle(AIS_Shape) e = new AIS_Shape(shape);
+      e->SetColor(Quantity_Color(color.Red() * 0.55, color.Green() * 0.55, color.Blue() * 0.55, Quantity_TOC_RGB));
+      e->SetWidth(2.0);
+      e->SetZLayer(Graphic3d_ZLayerId_Topmost);
+      context_->Display(e, AIS_WireFrame, -1, Standard_False);
+      context_->Deactivate(e);
+      overlay_.push_back(e);
+    }
   }
   redraw();
 }

@@ -4,6 +4,8 @@
 #include <nlohmann/json.hpp>
 
 #include <set>
+
+#include <Bnd_Box.hxx>
 #include <string>
 
 #include "sbr/api/CommandApi.h"
@@ -126,7 +128,7 @@ struct Visual1 : testing::Test {
     EXPECT_EQ(r["items"].size(), columns.items.size());
     EXPECT_EQ(r["guide"], "余裕の目安（合格とは言わない）");
     EXPECT_EQ(r["legend"][1]["rgb"], json::array({245, 200, 40}));  // 少ない＝黄
-    call("overlay", {{"kind", "rooms"}}, false);
+    call("overlay", {{"kind", "other"}}, false);
     EXPECT_EQ(m.history().revision(), revision);
   }
 };
@@ -144,4 +146,46 @@ TEST(Visual1Empty, NothingToShowSaysWhy) {
   const Overlay columns = overlayOf(m.document(), "columns");
   EXPECT_TRUE(columns.items.empty());
   EXPECT_FALSE(overlayOf(m.document(), "other").notes.empty());
+}
+
+// 採光・換気: a 居室 of 3,640 × 2,730 (9.94 m²) with one window 1,690 × 1,100 (1.86 m², ventilation 0.93 m²): factor 0.5
+// gives 0.93 m² for 1.42 needed → 足りない; factor 1.0 gives 1.42 / 1.86 = 0.76 → 余裕あり at 0.9, 少ない at 0.5. The room's
+// region is the band filled.
+TEST(Visual1Rooms, EachRoomFilledByItsDaylightAndVentilation) {
+  Modeler m;
+  api::CommandApi api{m};
+  const auto ok = [&](const std::string& command, json args) {
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 500);
+    return r.value("result", json::object());
+  };
+  ASSERT_TRUE(m.setLevels({{"", "1FL", 0}}));
+  const json walls = ok("create_wall", {{"points", json::array({{0, 0}, {3640, 0}, {3640, 2730}, {0, 2730}, {0, 0}})},
+                                        {"type", "exterior_siding"}, {"height", 2400}, {"base", 0}});
+  std::string south;  // the wall along y = 0
+  for (const auto& id : walls["ids"]) {
+    const Bnd_Box b = m.document().worldBounds(*m.document().find(id.get<std::string>()));
+    if (b.CornerMax().Y() < 200 && b.CornerMax().X() > 3000) south = id.get<std::string>();
+  }
+  ASSERT_FALSE(south.empty()) << walls.dump();
+  ok("place_openings", {{"host", south}, {"at", {1820, 0, 0}}, {"face_normal", {0, -1, 0}}, {"width", 1690}, {"height", 1100}, {"sill", 900}});
+  const std::string room = ok("create_room", {{"at", {1820, 1365}}, {"name", "洋室"}})["id"];
+  ok("set_room_daylight", {{"id", room}, {"kind", "dwelling"}, {"ventilation", "window"}});
+  ok("set_opening_daylight", {{"host", south}, {"factor", 0.5}, {"basis", "テスト"}, {"ventilation_m2", 0.93}});
+  Overlay o = overlayOf(m.document(), "rooms");
+  ASSERT_EQ(o.items.size(), 1u) << (o.notes.empty() ? "" : o.notes[0]);
+  EXPECT_EQ(o.items[0].group, "採光・換気");
+  EXPECT_EQ(o.items[0].label, "洋室");
+  EXPECT_EQ(o.items[0].grade, "short") << o.items[0].detail;
+  ASSERT_EQ(o.items[0].areas.size(), 1u);
+  EXPECT_GE(o.items[0].areas[0].size(), 4u);
+  EXPECT_NE(o.items[0].detail.find("採光"), std::string::npos);
+  EXPECT_NE(o.items[0].detail.find("換気"), std::string::npos);
+  ok("set_opening_daylight", {{"host", south}, {"factor", 1.0}, {"basis", "テスト"}});
+  o = overlayOf(m.document(), "rooms");
+  ASSERT_EQ(o.items.size(), 1u);
+  ASSERT_TRUE(o.items[0].usage);
+  EXPECT_NEAR(*o.items[0].usage, 0.765, 0.01) << o.items[0].detail;
+  EXPECT_EQ(o.items[0].grade, "ample") << o.items[0].detail;
+  EXPECT_EQ(overlayOf(m.document(), "rooms", 0.5).items[0].grade, "low");
 }

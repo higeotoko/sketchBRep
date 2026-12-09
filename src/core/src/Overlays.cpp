@@ -13,6 +13,7 @@
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::doc {
@@ -268,6 +269,52 @@ void columnsOverlay(const Document& d, Overlay& out) {
   (void)matched;
 }
 
+// 採光・換気 (法28条): each 居室's comparison as roomDaylightCheck makes it (1/7 of the floor for a dwelling's room, 1/20
+// for the ventilation), as a usage: 必要 ÷ 有効. The room's region (壁芯) is filled at its marker's height.
+void roomsOverlay(const Document& d, Overlay& out) {
+  const RoomOpeningInputs inputs = roomOpeningInputs(d);
+  for (const RoomOpeningInput& input : inputs.rooms) {
+    const RoomRow& room = input.room;
+    if (room.daylightKind == "none") continue;  // not a 居室: no colour
+    const RoomDaylightCheck check = roomDaylightCheck(input);
+    const bool paired = !room.joinedWith.empty() && !input.pairedName.empty();
+    const double floor = room.centreArea + (paired ? input.pairedFloor : 0.0);
+    OverlayItem item;
+    item.group = "採光・換気";
+    item.label = room.name.empty() ? std::string("室") : room.name;
+    item.grade = "ample";
+    const auto take = [&](const std::string& state, double have, double ratio, const std::string& words, const std::string& what) {
+      std::string grade = "unknown";
+      std::optional<double> usage;
+      if (state == "参考値内" || state == "参考値を外れる") {
+        const double need = floor * ratio;
+        usage = have > 0 ? std::optional<double>(need / have) : std::nullopt;
+        grade = state == "参考値を外れる" ? "short" : usage ? gradeOf(*usage, out.lowFrom) : "short";
+      } else if (state == "換気設備" || state == "対象外") {
+        grade = "ample";
+      }
+      if (rank(grade) > rank(item.grade)) item.grade = grade;
+      if (usage && (!item.usage || *usage > *item.usage)) item.usage = usage;
+      item.detail += (item.detail.empty() ? "" : "\n") + what + "（" + state + (usage ? "、必要÷有効 " + fixed(*usage) : std::string()) + "）：" + words;
+    };
+    take(check.daylightState, input.daylightArea + (paired ? input.pairedDaylight : 0.0), 1.0 / 7.0, check.daylightText, "採光");
+    take(check.ventilationState, input.ventilationArea + (paired ? input.pairedVentilation : 0.0), 1.0 / 20.0, check.ventilationText,
+         "換気");
+    if (check.ventilationState == "換気設備" && !check.mechanicalState.empty())
+      take(check.mechanicalState == "参考値を外れる" ? "参考値を外れる" : check.mechanicalState == "参考値内" ? "換気設備" : check.mechanicalState,
+           0.0, 0.0, check.mechanicalText, "換気設備");
+    if (!room.id.empty() && d.find(room.id)) item.targets.push_back(room.id);
+    const RoomInfo region = roomRegionAt(d, room.at);
+    if (region.closed && region.centre.size() >= 3) {
+      std::vector<gp_Pnt> area;
+      for (const gp_Pnt& p : region.centre) area.emplace_back(p.X(), p.Y(), room.at.Z());
+      item.areas.push_back(std::move(area));
+    }
+    out.items.push_back(std::move(item));
+  }
+  if (out.items.empty()) out.notes.push_back("居室がありません（室を置いて居室の区分を入れると、室ごとに塗ります）");
+}
+
 void permitOverlay(const Document& d, Overlay& out) {
   for (int stage = 1; stage <= 12; ++stage)
     for (const PermitCheck& c : permitChecks(d, stage)) {
@@ -290,7 +337,8 @@ void permitOverlay(const Document& d, Overlay& out) {
 
 const std::vector<std::pair<std::string, std::string>>& overlayKinds() {
   static const std::vector<std::pair<std::string, std::string>> kinds{
-      {"walls", "構造の余裕：壁量・四分割"}, {"columns", "構造の余裕：柱（N値・小径）"}, {"permit", "段階の残り（未入力・要確認・規定外）"}};
+      {"walls", "構造の余裕：壁量・四分割"}, {"columns", "構造の余裕：柱（N値・小径）"}, {"rooms", "採光・換気の余裕（室の塗り）"},
+      {"permit", "段階の残り（未入力・要確認・規定外）"}};
   return kinds;
 }
 
@@ -308,7 +356,7 @@ Overlay overlayOf(const Document& document, const std::string& kind, double lowF
   for (const auto& [k, name] : overlayKinds())
     if (k == kind) out.title = name;
   if (out.title.empty()) {
-    out.notes.push_back("重ねて見せる物の種類が違います（walls / columns / permit）");
+    out.notes.push_back("重ねて見せる物の種類が違います（walls / columns / rooms / permit）");
     return out;
   }
   if (kind == "permit") {
@@ -323,6 +371,7 @@ Overlay overlayOf(const Document& document, const std::string& kind, double lowF
   out.thresholds = marginThresholds(out.lowFrom);
   out.legend = marginLegend(out.lowFrom);
   if (kind == "walls") wallsOverlay(document, out);
+  else if (kind == "rooms") roomsOverlay(document, out);
   else columnsOverlay(document, out);
   return out;
 }

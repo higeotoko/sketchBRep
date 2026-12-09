@@ -6715,10 +6715,11 @@ const std::vector<CommandDef>& commands() {
        "Lane visual1 (docs/lanes/visual1.md): what the screen lays over the model in colour (表示 › 重ねて見せる), from "
        "results the app already has, no new calculation. kind: walls (each storey and direction's bearing walls by 必要壁量 "
        "÷ 存在壁量, the 四分割 side parts by 必要 ÷ 存在), columns (each column by N ÷ its 表三 joint's limit and 必要な小径 ÷ "
-       "今の小径, the worse), permit (the permit stages' rows 未入力・要確認・規定外 by their targets). low_from (0.5-1.0, "
+       "今の小径, the worse), rooms (each 居室's region filled by 法28条's 必要 ÷ 有効 of daylight 1/7 and ventilation 1/20, "
+       "as the rooms' comparison makes them), permit (the permit stages' rows 未入力・要確認・規定外 by their targets). low_from (0.5-1.0, "
        "default 0.9): the usage above which a margin is 少ない. Returns title, guide (余裕の目安: never a pass), thresholds, "
        "legend [{grade, words, rgb}], items [{group, grade, label, detail, usage, targets, lines, areas}], notes. Read only.",
-       SCHEMA({"type": "object", "properties": {"kind": {"enum": ["walls", "columns", "permit"]},
+       SCHEMA({"type": "object", "properties": {"kind": {"enum": ["walls", "columns", "rooms", "permit"]},
                                                 "low_from": {"type": "number"}}, "required": ["kind"]}),
        [](doc::Modeler& m, const json& a) {
          const doc::Overlay o = doc::overlayOf(m.document(), a.at("kind").get<std::string>(), a.value("low_from", 0.9));

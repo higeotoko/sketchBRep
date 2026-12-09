@@ -171,7 +171,10 @@ void OverlayPanel::populate() {
     const QStringList cells{gradeWords(i.grade), text(i.group), text(i.label), QString::fromLatin1(usage), detail};
     for (int c = 0; c < cells.size(); ++c) {
       auto* cell = new QTableWidgetItem(cells[c]);
-      if (c == 0) cell->setBackground(qcolor(doc::overlayColor(i.grade)));
+      if (c == 0) {  // the grade's colour, its words in black (white on 余裕あり's white could not be read)
+        cell->setBackground(qcolor(doc::overlayColor(i.grade)));
+        cell->setForeground(QColor(20, 20, 20));
+      }
       cell->setToolTip(text(i.detail));
       table_->setItem(r, c, cell);
     }

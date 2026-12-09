@@ -12940,6 +12940,7 @@ Result<ObjectId> Modeler::changeBalcony(const ObjectId& id, const BalconySpec& s
 }
 
 RoomInfo Modeler::roomAt(const gp_Pnt& at) const { return regionInfo(document_, at); }
+RoomInfo roomRegionAt(const Document& document, const gp_Pnt& at) { return regionInfo(document, at); }  // lane visual1
 
 std::vector<RoomInfo> Modeler::rooms() const { return roomsIn(document_); }
 

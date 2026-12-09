@@ -60,8 +60,8 @@ class Visual1Gui : public QObject {
     auto* guide = panel->findChild<QLabel*>(QStringLiteral("overlayGuide"));
     auto* thresholds = panel->findChild<QLabel*>(QStringLiteral("overlayThresholds"));
     QVERIFY(kind && table && guide && thresholds);
-    QCOMPARE(kind->count(), 3);
-    for (const char* k : {"walls", "columns", "permit"}) {
+    QCOMPARE(kind->count(), 4);
+    for (const char* k : {"walls", "columns", "permit"}) {  // rooms: the frame has none (core test)
       panel->setKind(k);
       QApplication::processEvents();
       QVERIFY2(table->rowCount() > 0, k);
