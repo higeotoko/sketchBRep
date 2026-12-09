@@ -1309,7 +1309,15 @@
   "tool": "set_roof_type",
   "args": {
    "ids": [
-    "$roof2.id",
+    "$roof2.id"
+   ],
+   "type": "metal_standing_seam_nobori"
+  }
+ },
+ {
+  "tool": "set_roof_type",
+  "args": {
+   "ids": [
     "$roof1.id"
    ],
    "type": "metal_standing_seam"
@@ -2114,7 +2122,12 @@
       ],
       "storey": 2
      }
-    ]
+    ],
+    "member_sections": {
+     "column/2/4/2": "TIMBER-120x120",
+     "column/4/4/2": "TIMBER-120x120",
+     "column/7/4/2": "TIMBER-120x120"
+    }
    },
    "preview": true
   },
@@ -2915,7 +2928,12 @@
       ],
       "storey": 2
      }
-    ]
+    ],
+    "member_sections": {
+     "column/2/4/2": "TIMBER-120x120",
+     "column/4/4/2": "TIMBER-120x120",
+     "column/7/4/2": "TIMBER-120x120"
+    }
    },
    "preview": true
   },
@@ -3703,7 +3721,12 @@
       ],
       "storey": 2
      }
-    ]
+    ],
+    "member_sections": {
+     "column/2/4/2": "TIMBER-120x120",
+     "column/4/4/2": "TIMBER-120x120",
+     "column/7/4/2": "TIMBER-120x120"
+    }
    },
    "preview": false,
    "expected_revision": "$pv2.apply.expected_revision"
@@ -4418,7 +4441,8 @@
     1820,
     5850
    ]
-  }
+  },
+  "save": "sdMAS"
  },
  {
   "tool": "place_device",
@@ -5551,6 +5575,9 @@
     },
     "floor": {
      "row": "floor_board"
+    },
+    "roof:metal_standing_seam_nobori": {
+     "row": "roof_thin_steel"
     }
    }
   }
@@ -5739,6 +5766,40 @@
   "tool": "pin_to_grid",
   "args": {},
   "stop_on_error": false
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "$rMAS.id",
+   "ceiling_shape": "sloped",
+   "ceiling_height": 0
+  }
+ },
+ {
+  "tool": "make_ceilings",
+  "args": {
+   "rooms": [
+    "$rMAS.id"
+   ]
+  }
+ },
+ {
+  "tool": "sloped_ceiling",
+  "args": {
+   "room": "$rMAS.id"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "change_device",
+  "args": {
+   "id": "$sdMAS.id",
+   "position": [
+    1820,
+    1820,
+    6825
+   ]
+  }
  },
  {
   "tool": "save",
