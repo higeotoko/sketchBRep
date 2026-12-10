@@ -1570,10 +1570,7 @@ void MainWindow::buildMenus() {
     sync->setToolTip(tr("SketchBRep から書き出した .skp を SketchUp で直した後に選ぶと、動かした物は同じだけ動かし（壁は壁のまま）、"
                         "新しく描いた物は足します。形を変えた物と消した物は、どうするか聞きます"));
   }
-  file->addAction(tr("床面積・建築面積の求積図…"), this, &MainWindow::showAreaEvidence)
-      ->setObjectName(QStringLiteral("areaEvidenceAction"));
-  file->addAction(tr("図面を書き出す（平面・断面・立面・伏図）..."), this, &MainWindow::showDrawingDialog)
-      ->setObjectName(QStringLiteral("exportDrawingAction"));
+  addDrawingSetMenu(file);  // lane drawhub: 図面一式... (the one door of the drawing set: its preview; DrawingSetMenu.cpp)
   auto* site = file->addMenu(tr("敷地・配置図"));
   site->addAction(tr("選択した輪郭を敷地境界に指定..."), this, [this] {
     if (selection_.size() != 1) {
@@ -1690,64 +1687,12 @@ void MainWindow::buildMenus() {
     modeler_.clearSiteGround();
     setStatus(tr("接地外周の指定を解除しました"));
   });
-  site->addAction(tr("配置図をプレビュー..."), this, [this] {
-    DrawingDialog dialog(modeler_.document(), this, true);
-    dialog.setLabelMover([this](const std::string& key, std::optional<std::pair<double, double>> offset) {
-      return modeler_.setLabelPlacement(key, offset);  // docs/365
-    });
-    connectDrawingSettings(dialog);  // lane layout
-    dialog.resize(1100, 720);
-    dialog.exec();
-  })->setObjectName(QStringLiteral("showSitePlanAction"));
+  // Lane drawhub: 配置図をプレビュー is in the preview of ファイル › 図面一式... › 1 枚ずつの図面 (showSitePlanAction).
   file->addAction(tr("申請図の工程..."), this, &MainWindow::showPermitWorkflow)
       ->setObjectName(QStringLiteral("permitWorkflowAction"));
   file->addAction(tr("構造・材料の入力（使用構造材料・内装材・地盤・構造の仕様）..."), this, [this] { showStructureInputsDialog(); })
       ->setObjectName(QStringLiteral("structureInputsAction"));  // docs/367
-  file->addAction(tr("図面一式を書き出す（図番つき、1 つの PDF）..."), this, [this] {
-    const QString path = QFileDialog::getSaveFileName(this, tr("図面一式を書き出す"), tr("図面一式.pdf"), tr("PDF (*.pdf)"));
-    if (!path.isEmpty()) saveDrawingSet(path);
-  })->setObjectName(QStringLiteral("exportDrawingSetAction"));
-  file->addAction(tr("図面一式を書き出す（表は 1 階の平面図に並べる、1 つの PDF）..."), this, [this] {
-    const QString path = QFileDialog::getSaveFileName(this, tr("図面一式を書き出す"), tr("図面一式.pdf"), tr("PDF (*.pdf)"));
-    if (!path.isEmpty()) saveDrawingSet(path, true);
-  })->setObjectName(QStringLiteral("exportDrawingSetWithTablesAction"));
-  // docs/306: the storeys' plans on one sheet, the elevations and sections on another.
-  file->addAction(tr("図面一式を書き出す（平面図・立面図と断面図をそれぞれ 1 枚にまとめる、1 つの PDF）..."), this, [this] {
-    const QString path = QFileDialog::getSaveFileName(this, tr("図面一式を書き出す"), tr("図面一式.pdf"), tr("PDF (*.pdf)"));
-    if (!path.isEmpty()) saveDrawingSet(path, false, true);
-  })->setObjectName(QStringLiteral("exportDrawingSetCombinedAction"));
-  {
-    // docs/378: the drawing set's paper: A3 as permit sets are submitted (横浜市: 原則として図面はA2以下), A2, or each sheet
-    // on the smallest paper that holds it.
-    auto* paper = file->addMenu(tr("図面一式の用紙"));
-    paper->setObjectName(QStringLiteral("drawingPaperMenu"));
-    auto* group = new QActionGroup(paper);
-    const QString chosen = QSettings().value(QStringLiteral("drawing/paper"), QStringLiteral("A3")).toString();
-    for (const auto& [key, label] : {std::pair{QStringLiteral("A3"), tr("A3（申請図書の標準）")},
-                                     std::pair{QStringLiteral("A2"), tr("A2")},
-                                     std::pair{QStringLiteral("auto"), tr("自動（シートごとに入る一番小さい紙、A4〜A1）")}}) {
-      auto* action = paper->addAction(label);
-      action->setObjectName(QStringLiteral("drawingPaper_") + key);
-      action->setCheckable(true);
-      action->setChecked(chosen == key);
-      group->addAction(action);
-      connect(action, &QAction::triggered, this, [this, key = key] {
-        QSettings().setValue(QStringLiteral("drawing/paper"), key);
-        setStatus(tr("図面一式の用紙：%1").arg(key == QStringLiteral("auto") ? tr("自動") : key));
-      });
-    }
-  }
-  file->addAction(tr("図面一式の縮尺..."), this, &MainWindow::showSheetScaleDialog)
-      ->setObjectName(QStringLiteral("sheetScaleAction"));  // lane hfinish (docs/406 その 11 の 1)
-  // Lane f6 (docs/428 F6): the papers of the set finished by hand (words moved and broken, leaders, the drawings' places).
-  file->addAction(tr("紙のレイアウトを仕上げる（字を動かす・改行・引出線）..."), this, &MainWindow::showSheetLayoutDialog)
-      ->setObjectName(QStringLiteral("sheetLayoutAction"));
-  file->addAction(tr("図面一式に出す断面..."), this, &MainWindow::showSectionDrawingsDialog)
-      ->setObjectName(QStringLiteral("sectionDrawingsAction"));  // lane layout (docs/406 その 14 の 3)
-  file->addAction(tr("図面のペン（断熱ライン・字の高さ・引出線の角度）..."), this, &MainWindow::showDrawingPenDialog)
-      ->setObjectName(QStringLiteral("drawingPenAction"));  // A6-2 (docs/lanes/drawsmall.md)
-  file->addAction(tr("矩計図・展開図の設定..."), this, &MainWindow::showDetailDrawingsDialog)
-      ->setObjectName(QStringLiteral("detailDrawingsAction"));  // A6-6 (docs/lanes/kanabakari.md)
+  // Lane drawhub: the drawing set's PDF, paper, scales, sections, pens and 矩計・展開 are in the preview (ファイル › 図面一式...).
   file->addAction(tr("DWG 変換ソフトの設定..."), this, &MainWindow::configureDwgConverter);
   file->addSeparator();
   file->addAction(tr("自動保存とバックアップの設定..."), this, &MainWindow::showAutosaveDialog);
@@ -6749,7 +6694,7 @@ namespace {
 doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tablesWithPlan, QString* tilesMessage) {
   doc::DrawingSetSpec spec;
   spec.tablesWithPlan = tablesWithPlan;
-  // docs/378: the paper chosen in File > 図面一式の用紙 (A3, the permit set's, unless the person chose another).
+  // docs/378: the paper chosen in ファイル › 図面一式... › 紙と縮尺 (A3, the permit set's, unless the person chose another).
   spec.paper = QSettings().value(QStringLiteral("drawing/paper"), QStringLiteral("A3")).toString().toStdString();
   spec.title.project = QSettings().value(QStringLiteral("drawing/project")).toString().toStdString();
   spec.title.author = QSettings().value(QStringLiteral("drawing/author")).toString().toStdString();
@@ -11315,16 +11260,33 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   refreshPanels();
 }
 
-void MainWindow::showSheetLayoutDialog() {  // lane f6 (docs/428 F6)
+void MainWindow::showSheetLayoutDialog(int arrangement) {  // lane f6 (docs/428 F6); lane drawhub: 図面一式
   noteActivity(QStringLiteral("sheet layout dialog"));
   QString tilesMessage;
+  if (doc::vicinityMapOf(modeler_.document())) {
+    setStatus(tr("付近見取図の地図タイルを国土地理院から取っています..."));
+    QApplication::processEvents();
+  }
   doc::DrawingSetSpec spec = drawingSetSpecFor(modeler_.document(), false, &tilesMessage);
+  // Lane drawhub: what is written from here is what saveDrawingSet writes (the height study's evidence too).
+  if (combinedHeightDraft_ && combinedHeightDraft_->sequence == modeler_.document().sequence() && combinedHeightDraft_->evidence)
+    spec.heightEvidence = &*combinedHeightDraft_->evidence;
   if (combinedHeightDraft_ && combinedHeightDraft_->sequence == modeler_.document().sequence()) {
     spec.roadSlant = doc::roadSlantOf(combinedHeightDraft_->study);  // docs/317
     spec.heightStudy = combinedHeightDraft_->study;                  // docs/319
   }
   SheetLayoutDialog dialog(modeler_, spec, this);
-  dialog.resize(1320, 820);
+  DrawingSetHub hub;
+  hub.sheetScales = [this] { showSheetScaleDialog(); };
+  hub.sections = [this] { showSectionDrawingsDialog(); };
+  hub.pen = [this] { showDrawingPenDialog(); };
+  hub.detail = [this] { showDetailDrawingsDialog(); };
+  hub.singleDrawing = [this] { showDrawingDialog(); };
+  hub.sitePlan = [this] { showSitePlanPreview(); };
+  hub.areaEvidence = [this] { showAreaEvidence(); };
+  dialog.setHub(std::move(hub));
+  dialog.setArrangement(arrangement);
+  dialog.resize(1440, 900);
   dialog.exec();
   refreshPanels();
 }
