@@ -569,6 +569,10 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document);
 // docs/368 (A7-2): the lowest 居室's wooden floor: its height over the ground and the vents under it (令22条). Stage 8.
 PermitCheck permitFloorHeightCheck(const Document& document);
 std::vector<PermitCheck> permitChecks(const Document& document, int stage);
+// Lane permitspeed (docs/lanes/permitspeed.md): stage 1-12's rows as the permit*Checks above make them (before
+// permitChecks' reader's words: what the permit workflow's screen shows for stages 2, 3 and 5-12), kept with the document
+// while it is the same (Document::kept). permitChecks is kept the same way.
+std::vector<PermitCheck> permitStageRows(const Document& document, int stage);
 // docs/212: what a person's mark on a stage means now. The mark keeps a fingerprint of the rows
 // they saw (item, state, details, targets); when the rows read from the model differ, the stage
 // goes back to 要再確認 with the rows that changed. state: 未確認 / 確認済み / 要再確認. A record

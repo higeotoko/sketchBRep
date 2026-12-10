@@ -618,6 +618,8 @@ class Viewport : public QWidget {
   Handle(AIS_Shape) openingSymbols_;
   std::size_t openingSymbolEdges_ = 0;
   std::vector<Handle(AIS_Shape)> fittings_;  // frame, glass, leaf (docs/146)
+  // Lane permitspeed: the document's sequence and the openings the fittings above were made for.
+  std::optional<std::pair<std::uint64_t, std::set<std::string>>> fittingsShown_;
   std::size_t fittingSolidCount_ = 0;
   void syncFittings();
   void syncOpeningSymbols();

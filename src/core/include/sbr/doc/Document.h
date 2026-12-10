@@ -1,10 +1,13 @@
 #pragma once
 // The document: object hierarchy, component definitions and settings.
 
+#include <any>
 #include <array>
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
@@ -383,9 +386,67 @@ Result<TopoDS_Shape> buildInstanceShape(const ComponentDefinition& definition, c
 // overrides, its own stretches): placements with the same key share it.
 std::string placementKey(const ComponentInstance& instance);
 
+// Lane permitspeed (docs/lanes/permitspeed.md): results worked out from a document alone, kept while it is the same (its
+// changes counted, its persistent settings and the day): the permit workflow's rows take seconds on a whole house and its
+// screen asks for them on every click. A copy of the document starts without them (it changes on its own).
+struct KeptState {
+  std::uint64_t sequence = 0;  // the changes counted (Document::keptState)
+  std::string day;  // UTC, as the checks that look at a date take it
+  PersistentSettings settings;
+  bool operator==(const KeptState& o) const { return sequence == o.sequence && day == o.day && settings == o.settings; }
+};
+class KeptResults {
+ public:
+  KeptResults() = default;
+  KeptResults(const KeptResults&) {}
+  KeptResults& operator=(const KeptResults&) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    entries_.clear();
+    state_.reset();
+    return *this;
+  }
+  // The value kept under `name` for the state `now`; nothing when the state changed since.
+  std::optional<std::any> find(const std::string& name, const KeptState& now) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    if (!state_ || !(*state_ == now)) return std::nullopt;
+    const auto it = entries_.find(name);
+    if (it == entries_.end()) return std::nullopt;
+    return it->second;
+  }
+  // Kept for `now`; the values of another state are dropped.
+  void put(const std::string& name, const KeptState& now, std::any value) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    if (!state_ || !(*state_ == now)) {
+      entries_.clear();
+      state_ = now;
+    }
+    entries_[name] = std::move(value);
+  }
+
+ private:
+  std::mutex mutex_;
+  std::optional<KeptState> state_;  // the state the entries were worked out of
+  std::map<std::string, std::any> entries_;
+};
+
 class Document {
  public:
   using Listener = std::function<void()>;
+
+  // Lane permitspeed: `make()` worked out once while the document stays the same (KeptResults). `make` must depend on
+  // the document alone (its objects, definitions, materials and persistent settings); it runs without a lock held, so it
+  // may ask for other kept results. The drawings' hand work (labelPlacements) and, unless `readsMarks`, the permit
+  // workflow's marks (permitConfirmations) are not counted: only the drawings and the marks' own rows read them.
+  template <class T>
+  T kept(const std::string& name, const std::function<T()>& make, bool readsMarks = false) const {
+    const KeptState now = keptState(readsMarks);
+    KeptResults& store = readsMarks ? keptWithMarks_ : kept_;
+    if (auto found = store.find(name, now))
+      if (const T* value = std::any_cast<T>(&*found)) return *value;
+    T value = make();
+    store.put(name, now, value);
+    return value;
+  }
 
   const std::vector<Object>& objects() const { return objects_; }
   const Object* find(const ObjectId& id) const;
@@ -482,7 +543,8 @@ class Document {
   // place: notifies listeners. Section-only view changes need no object
   // resynchronisation; tag visibility and other global changes still do.
   // Lane f6: `layoutOnly`: only the hand work on the drawings' papers changed (labelPlacements).
-  void settingsChanged(bool affectsObjects = true, bool layoutOnly = false);
+  // Lane permitspeed: `marksOnly`: only the permit workflow's marks changed (permitConfirmations).
+  void settingsChanged(bool affectsObjects = true, bool layoutOnly = false, bool marksOnly = false);
   // Lane f6: counts up with every change but those that only put the drawings' words by hand: while it is the same,
   // the model the drawings are made of is the same (the drawing set keeps its views by it, Schedules.h DrawingSetCache).
   std::uint64_t modelStamp() const { return sequence_ - layoutOnly_; }
@@ -522,7 +584,11 @@ class Document {
   std::vector<LogEntry> log_;
   std::uint64_t sequence_ = 0;
   std::uint64_t layoutOnly_ = 0;  // lane f6
+  std::uint64_t marksOnly_ = 0;   // lane permitspeed
   std::uint64_t fullChangeSequence_ = 0;  // last change that affects everything
+
+  KeptState keptState(bool withMarks) const;  // lane permitspeed
+  mutable KeptResults kept_, keptWithMarks_;
 };
 
 }  // namespace sbr::doc

@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <iterator>
+#include <memory>
+#include <string>
 #include <set>
 #include <vector>
 #include <utility>
@@ -521,16 +523,9 @@ void PermitWorkflowPanel::readRoomOpeningChecks() {
 
 // docs/194, 197-201: stages 2 (通り芯), 3 (平面), 5 (階段), 6 (屋根・庇・バルコニー), 7 (耐力壁), 8 (基礎), 9 (省エネ・設備) and 10 (立面・断面) from the model (doc::permit*Checks).
 void PermitWorkflowPanel::readModelChecks(int stage) {
-  const auto checks = stage == 2   ? doc::permitGridChecks(document_)
-                      : stage == 3 ? doc::permitPlanChecks(document_)
-                      : stage == 5 ? doc::permitStairChecks(document_)
-                      : stage == 6 ? doc::permitRoofChecks(document_)
-                      : stage == 7 ? doc::permitBraceChecks(document_)
-                      : stage == 8 ? doc::permitFoundationChecks(document_)
-                      : stage == 9 ? doc::permitEnergyChecks(document_)
-                      : stage == 10 ? doc::permitElevationChecks(document_)
-                      : stage == 11 ? doc::permitSetChecks(document_)
-                                    : doc::permitOutputChecks(document_);
+  // Lane permitspeed: permitGridChecks ... permitOutputChecks by stage, kept with the document (stages 11 and 12 and the
+  // marks ask for the same rows again).
+  const auto checks = doc::permitStageRows(document_, stage);
   for (const auto& c : checks) {
     QStringList ids;
     for (const auto& id : c.targets) ids << QString::fromStdString(id);
@@ -830,15 +825,29 @@ void PermitWorkflowPanel::refresh() {
   int selected = phase == previousPhase_ ? checks_->indexOfTopLevelItem(checks_->currentItem()) : -1;
   const QString selectedRoom = selected >= 0 ? rows_[static_cast<std::size_t>(selected)].target : QString();
   previousPhase_ = phase;
-  rows_.clear();
-  canPreview_ = false;
-  if (phase == 0) {
-    readSiteChecks();
-  } else if (phase == 3) {
-    readRoomOpeningChecks();
-  } else {
-    readModelChecks(phase + 1);  // docs/194, 197-202: stages 2, 3 and 5-12 from the model
-  }
+  // Lane permitspeed (docs/lanes/permitspeed.md): the stage's rows are read from the document alone: kept with it while it
+  // is the same (Document::kept), so going back to a stage, a mark shown again or a refresh with nothing changed does not
+  // work them out again (seconds on a whole house).
+  struct Made {
+    std::vector<Check> rows;
+    bool canPreview = false;
+  };
+  const auto made = document_.kept<std::shared_ptr<const Made>>(
+      "permit_workflow_panel:" + std::to_string(phase), [this, phase] {
+        rows_.clear();
+        canPreview_ = false;
+        if (phase == 0) {
+          readSiteChecks();
+        } else if (phase == 3) {
+          readRoomOpeningChecks();
+        } else {
+          readModelChecks(phase + 1);  // docs/194, 197-202: stages 2, 3 and 5-12 from the model
+        }
+        return std::make_shared<const Made>(Made{rows_, canPreview_});
+      },
+      phase == 11);  // stage 12 shows the marks of stages 1-11 (人の確認)
+  rows_ = made->rows;
+  canPreview_ = made->canPreview;
   if (!selectedRoom.isEmpty()) {
     const auto found = std::find_if(rows_.begin(), rows_.end(), [&](const Check& row) { return row.target == selectedRoom; });
     selected = found != rows_.end() ? static_cast<int>(std::distance(rows_.begin(), found)) : -1;
