@@ -1478,9 +1478,12 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("labelPlacements").get<std::string>();
       const auto parsed = json::parse(value, nullptr, false);
       if (!parsed.is_object()) throw std::runtime_error("labelPlacements: not an object");
-      for (const auto& [key, at] : parsed.items())
-        if (!at.is_array() || at.size() != 2 || !at[0].is_number() || !at[1].is_number())
+      // Lane f6: [dx, dy], or an object (the place "o" and the line breaks, the leader, the order).
+      for (const auto& [key, at] : parsed.items()) {
+        const auto pair = [](const json& v) { return v.is_array() && v.size() == 2 && v[0].is_number() && v[1].is_number(); };
+        if (!(pair(at) || (at.is_object() && (!at.contains("o") || pair(at.at("o"))))))
           throw std::runtime_error("labelPlacements: " + key + " is not [dx, dy]");
+      }
       s.labelPlacements = value;
     }
     if (root.contains("vicinityMap")) {  // docs/233

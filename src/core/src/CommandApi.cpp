@@ -4,7 +4,8 @@
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
-#include "sbr/doc/SheetScales.h"   // lane hfinish
+#include "sbr/doc/SheetScales.h"  // lane hfinish
+#include "sbr/doc/LabelEdits.h"   // lane f6
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/VentilationBasis.h"
@@ -7883,6 +7884,7 @@ const std::vector<CommandDef>& commands() {
          sheetSpec.paper = textOr(a, "paper", "auto");
          sheetSpec.frame = a.value("frame", true);
          sheetSpec.labelPlacements = doc::labelPlacementsOf(m.document());  // docs/365
+         sheetSpec.labelEdits = doc::labelEditsOf(m.document());  // lane f6
          sheetSpec.title = {textOr(a, "project", {}), spec.title, textOr(a, "number", {}), textOr(a, "author", {}),
                             textOr(a, "date", {})};
          std::vector<draw::Table> tables;
@@ -8015,14 +8017,23 @@ const std::vector<CommandDef>& commands() {
        "heights, dimensions' values, and tables by their titles), per sheet: 'key' (for set_label_position), the "
        "words, where they are and the point they name (paper mm from the lower left), 'offset' (where they are from that "
        "point, paper mm) and 'moved' (true: placed by hand, false: placed automatically). 'sheet': only that one (number "
-       "such as A-35, 1-based index, or name). Read only.",
-       SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "scale": {"type": "number"}}}),
+       "such as A-35, 1-based index, or name). Lane f6: every word is listed: 'kind' (member, mark, room, opening, grid, "
+       "level, dimension, table, airflow, text: the drawing's other words, note: the paper's notes and captions, cell: "
+       "tables' cells and the title block, view: a drawing's caption, which moves the drawing on its paper), 'by_hand' "
+       "(moved, broken into lines, or its leader changed), and what was changed ('angle', 'side', 'leader', 'order'; 'text' "
+       "with its line feeds). Filters: 'kind', 'contains' (part of the words), 'by_hand' true (only those). Each sheet's "
+       "'by_hand': how many of its words are by hand. Read only.",
+       SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "scale": {"type": "number"},
+               "kind": {"type": "string"}, "contains": {"type": "string"}, "by_hand": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
          const auto set = doc::drawingSet(m.document(), setSpec);
          if (!set) throw ApiError(set.error());
          const auto placed = doc::labelPlacementsOf(m.document());
+         const auto edits = doc::labelEditsOf(m.document());  // lane f6
+         const std::string kindWanted = textOr(a, "kind", {}), containsWanted = textOr(a, "contains", {});
+         const bool byHandOnly = a.value("by_hand", false);
          std::string wanted;
          if (a.contains("sheet")) wanted = a["sheet"].is_number() ? std::to_string(a["sheet"].get<int>()) : a["sheet"].get<std::string>();
          const auto mm = [](double v) { return std::round(v * 10) / 10; };
@@ -8032,8 +8043,18 @@ const std::vector<CommandDef>& commands() {
            const auto& sheet = set->sheets[i];
            const double s = sheet.scale > 0 ? sheet.scale : 1.0;
            json labels = json::array();
+           int byHand = 0;
            for (const auto& item : sheet.items) {
              if (item.labelKey.empty() || item.points.empty()) continue;
+             // Lane f6: words broken into lines are one word (its first line's place); a leader is not a word.
+             if (item.labelLine > 0 || (item.kind != draw::Item::Kind::Text && doc::labelKeyKind(item.labelKey) != "airflow")) continue;
+             const bool hand = placed.count(item.labelKey) > 0 || edits.count(item.labelKey) > 0;
+             byHand += hand ? 1 : 0;
+             const std::string kind = doc::labelKeyKind(item.labelKey);
+             if ((!kindWanted.empty() && kind != kindWanted) || (byHandOnly && !hand)) continue;
+             if (!containsWanted.empty() && doc::labelKeyWords(item.labelKey).find(containsWanted) == std::string::npos &&
+                 item.text.find(containsWanted) == std::string::npos)
+               continue;
              // A2-2 (docs/lanes/drawsmall.md): an airflow arrow is moved by its line: its words are its key's.
              std::string words = item.text;
              if (words.empty()) {
@@ -8043,13 +8064,27 @@ const std::vector<CommandDef>& commands() {
                words = item.labelKey.substr(k2 + 1, k3 - k2 - 1);
              }
              const gp_Pnt2d at = item.points.front();
-             labels.push_back({{"key", item.labelKey}, {"text", words},
-                               {"at", {mm(at.X() / s), mm(at.Y() / s)}},
-                               {"names", {mm(item.labelAnchor.X() / s), mm(item.labelAnchor.Y() / s)}},
-                               {"offset", {mm((at.X() - item.labelAnchor.X()) / s), mm((at.Y() - item.labelAnchor.Y()) / s)}},
-                               {"moved", placed.count(item.labelKey) > 0}});
+             json label = {{"key", item.labelKey}, {"kind", kind}, {"text", words},
+                           {"at", {mm(at.X() / s), mm(at.Y() / s)}},
+                           {"names", {mm(item.labelAnchor.X() / s), mm(item.labelAnchor.Y() / s)}},
+                           {"offset", {mm((at.X() - item.labelAnchor.X()) / s), mm((at.Y() - item.labelAnchor.Y()) / s)}},
+                           {"moved", placed.count(item.labelKey) > 0},
+                           {"by_hand", hand}};
+             // Lane f6: the words the key was made of, where the paper writes them otherwise (a frame's name left off):
+             // 'text' with line feeds is checked against these.
+             if (const std::string keyWords = doc::labelKeyWords(item.labelKey); !keyWords.empty() && keyWords != words)
+               label["words"] = keyWords;
+             if (const auto e = edits.find(item.labelKey); e != edits.end()) {  // lane f6
+               if (!e->second.text.empty()) label["text"] = e->second.text;
+               if (e->second.angle) label["angle"] = e->second.angle;
+               if (e->second.side) label["side"] = e->second.side == 1 ? "left" : "right";
+               if (e->second.leader) label["leader"] = e->second.leader == 1 ? "on" : "off";
+               if (e->second.order) label["order"] = e->second.order;
+             }
+             labels.push_back(std::move(label));
            }
-           sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->names[i]}, {"labels", labels}});
+           sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->names[i]}, {"by_hand", byHand},
+                             {"labels", labels}});
          }
          if (!wanted.empty() && sheets.empty()) throw ApiError("no sheet '" + wanted + "' in the set");
          return json{{"sheets", sheets}};
@@ -8211,20 +8246,50 @@ const std::vector<CommandDef>& commands() {
        "docs/365 (U4): put a drawing's word (a 'key' from drawing_labels) where the person wants it: 'offset' [dx, dy] "
        "paper mm from the point it names (as drawing_labels gives it), or 'by' [dx, dy] paper mm from where it is now; "
        "'auto' true puts it back to the automatic place. 'all' true puts every moved word back (or only those whose key "
-       "starts with 'prefix', e.g. a drawing's title). The place is kept with the project (saved, one undo step) and used "
-       "whenever the drawings are made again.",
+       "starts with 'prefix', e.g. a drawing's title); 'keys' [..] puts those back in one undo step. Lane f6 (紙のレイアウトを人が"
+       "仕上げる): every word on the drawings has a key (the drawing's own words kind text, the paper's notes kind note, the "
+       "tables' cells and the title block kind cell), and a drawing is moved on its paper by its caption's key (kind view). "
+       "'text': the same words with line feeds (\\n) where the person wants them broken (null: unbroken; other words are "
+       "refused). The bent leader (￣＼): 'angle' 15, 30, 45, 60 or 75 (null: the project's), 'side' left / right: the end "
+       "of the words it comes out of (null: the nearer), 'leader' on / off: drawn for a word moved that has none / not "
+       "drawn (null: as the drawing decides). 'order' 1.. : a drawing's place among the drawings of a shared sheet (null: "
+       "as made). A drawing's scale is set_sheet_scales (per sheet name). The place is kept with the project (saved, one "
+       "undo step) and used whenever the drawings are made again.",
        SCHEMA({"type": "object", "properties": {"key": {"type": "string"}, "offset": {"type": "array", "items": {"type": "number"}},
                "by": {"type": "array", "items": {"type": "number"}}, "auto": {"type": "boolean"}, "all": {"type": "boolean"},
-               "prefix": {"type": "string"}}}),
+               "prefix": {"type": "string"}, "keys": {"type": "array", "items": {"type": "string"}},
+               "text": {"type": ["string", "null"]}, "angle": {"type": ["integer", "null"]},
+               "side": {"type": ["string", "null"]}, "leader": {"type": ["string", "null"]},
+               "order": {"type": ["integer", "null"]}}}),
        [](doc::Modeler& m, const json& a) {
          if (a.value("all", false)) {
            must(m.clearLabelPlacements(textOr(a, "prefix", {})));
            return json{{"cleared", true}};
          }
+         if (a.contains("keys")) {  // lane f6: those words back to automatic, in one undo step
+           std::vector<std::string> keys;
+           for (const auto& k : a.at("keys")) keys.push_back(k.get<std::string>());
+           must(doc::clearLabelEdits(m, keys));
+           return json{{"cleared", keys.size()}};
+         }
          const std::string key = text(a, "key");
          if (a.value("auto", false)) {
-           must(m.setLabelPlacement(key, std::nullopt));
-           return json{{"key", key}, {"moved", false}};
+           doc::LabelEditPatch all;
+           all.automatic = true;
+           must(doc::setLabelEdit(m, key, all));
+           return json{{"key", key}, {"moved", false}, {"by_hand", false}};
+         }
+         // Lane f6: the line breaks, the leader, the order (each alone or with a place, one undo step).
+         doc::LabelEditPatch patch;
+         bool more = false;
+         if (a.contains("text")) patch.text = a.at("text").is_null() ? std::string() : a.at("text").get<std::string>(), more = true;
+         if (a.contains("angle")) patch.angle = a.at("angle").is_null() ? 0 : a.at("angle").get<int>(), more = true;
+         if (a.contains("side")) patch.side = a.at("side").is_null() ? std::string() : a.at("side").get<std::string>(), more = true;
+         if (a.contains("leader")) patch.leader = a.at("leader").is_null() ? std::string() : a.at("leader").get<std::string>(), more = true;
+         if (a.contains("order")) patch.order = a.at("order").is_null() ? 0 : a.at("order").get<int>(), more = true;
+         if (more && !a.contains("offset") && !a.contains("by")) {
+           must(doc::setLabelEdit(m, key, patch));
+           return json{{"key", key}, {"by_hand", true}};
          }
          std::pair<double, double> offset;
          if (a.contains("offset")) {
@@ -8248,10 +8313,11 @@ const std::vector<CommandDef>& commands() {
                }
            if (!found) throw ApiError("no word with that key on the drawing set (drawing_labels lists them)");
          } else {
-           throw ApiError("give 'offset', 'by', 'auto' or 'all'");
+           throw ApiError("give 'offset', 'by', 'text', 'angle', 'side', 'leader', 'order', 'auto', 'keys' or 'all'");
          }
-         must(m.setLabelPlacement(key, offset));
-         return json{{"key", key}, {"offset", {offset.first, offset.second}}, {"moved", true}};
+         patch.offset = std::optional<std::pair<double, double>>(offset);
+         must(doc::setLabelEdit(m, key, patch));
+         return json{{"key", key}, {"offset", {offset.first, offset.second}}, {"moved", true}, {"by_hand", true}};
        }},
       {"export_drawing_set",
        "A set of drawings with sheet numbers (docs/125) as DXF or JWW files in 'folder' (which must exist): a "

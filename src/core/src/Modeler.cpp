@@ -4834,9 +4834,24 @@ Status Modeler::setLabelPlacement(const std::string& key, std::optional<std::pai
     return Status::failure("文字の位置は紙の上で ±2000 mm までの数で指定してください");
   auto j = nlohmann::json::parse(document_.settings().labelPlacements, nullptr, false);
   if (!j.is_object()) j = nlohmann::json::object();
-  if (offsetMm) j[key] = {offsetMm->first, offsetMm->second};
-  else j.erase(key);
+  // Lane f6: a word with more kept than its place (its line breaks, its leader) keeps the rest.
+  if (j.contains(key) && j[key].is_object()) {
+    if (offsetMm) j[key]["o"] = {offsetMm->first, offsetMm->second};
+    else j[key].erase("o");
+    if (j[key].empty()) j.erase(key);
+  } else if (offsetMm) {
+    j[key] = {offsetMm->first, offsetMm->second};
+  } else {
+    j.erase(key);
+  }
   const std::string text = j.dump();
+  editSettings(document_, history_, "Label Position", [&](PersistentSettings& s) { s.labelPlacements = text; });
+  return Status::success();
+}
+
+Status Modeler::setLabelPlacementsText(const std::string& text) {  // lane f6
+  if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("紙の手直しの入力が読めません");
+  if (text == document_.settings().labelPlacements) return Status::success();
   editSettings(document_, history_, "Label Position", [&](PersistentSettings& s) { s.labelPlacements = text; });
   return Status::success();
 }

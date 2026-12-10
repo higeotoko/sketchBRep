@@ -133,15 +133,24 @@ void appendNorthMark(std::vector<Item>& items, const gp_Pnt2d& centre, double sc
 }
 
 // Characters, for the width text takes (UTF-8: count lead bytes; wide ones twice).
+// Lane f6: words the person broke into lines (line feeds in the text until splitLines makes each line its own item):
+// the widest line.
 double textWidth(const std::string& s, double height) {
-  double n = 0;
+  double n = 0, widest = 0;
   for (std::size_t i = 0; i < s.size(); ++i) {
     const unsigned char c = static_cast<unsigned char>(s[i]);
+    if (c == '\n') {
+      widest = std::max(widest, n);
+      n = 0;
+      continue;
+    }
     if ((c & 0xC0) == 0x80) continue;
     n += c >= 0xE0 ? 1.0 : 0.6;
   }
-  return n * height;
+  return std::max(widest, n) * height;
 }
+int lineCount(const std::string& s) { return 1 + static_cast<int>(std::count(s.begin(), s.end(), '\n')); }
+constexpr double kLineStep = 1.4;  // lane f6: from one line of broken words to the next, in heights
 
 }  // namespace
 
@@ -161,6 +170,15 @@ void extentOf(const Item& i, double scale, Box& box) {
     case Item::Kind::Text: {
       const double w = textWidth(i.text, i.height) * scale, h = i.height * scale;
       const double x = i.points[0].X() - w * i.hAlign / 2.0, y = i.points[0].Y() - h * i.vAlign / 2.0;
+      if (const int lines = lineCount(i.text); lines > 1) {
+        // Lane f6: broken words: the first line's top where one line's would be (on the baseline, from the top) or the
+        // block about the point (middle).
+        const double block = h * (1 + (lines - 1) * kLineStep);
+        const double top = i.vAlign == 1 ? i.points[0].Y() + block / 2 : y + h;
+        box.add(x, top - block);
+        box.add(x + w, top);
+        break;
+      }
       box.add(x, y);
       box.add(x + w, y + h);
       break;
@@ -191,9 +209,76 @@ std::optional<gp_Vec2d> movableGroup(std::vector<Item>& items, std::size_t first
   const auto it = placed.find(key);
   if (it == placed.end()) return std::nullopt;
   const gp_Vec2d delta(items[word].points.front(), anchor.Translated(it->second * scale));
-  for (std::size_t i = first; i < last && i < items.size(); ++i) translate(items[i], delta.X(), delta.Y());
+  for (std::size_t i = first; i < last && i < items.size(); ++i) {
+    translate(items[i], delta.X(), delta.Y());
+    items[i].byHand = true;  // lane f6
+  }
   items[word].labelAnchor = anchor;
   return delta;
+}
+
+// Lane f6 (docs/lanes/f6.md): what the person changed of a word besides its place, if anything.
+const LabelEdit* editOf(const std::map<std::string, LabelEdit>& edits, const std::string& key) {
+  if (key.empty() || edits.empty()) return nullptr;
+  const auto it = edits.find(key);
+  return it == edits.end() ? nullptr : &it->second;
+}
+std::string keyKind(const std::string& key) {
+  const auto a = key.find('|'), b = a == std::string::npos ? a : key.find('|', a + 1);
+  return b == std::string::npos ? std::string() : key.substr(a + 1, b - a - 1);
+}
+// The words broken where the person broke them (the same words, only with line feeds; anything else is left as written:
+// the drawing says what the model says).
+void breakWords(Item& word, const std::map<std::string, LabelEdit>& edits) {
+  const LabelEdit* e = editOf(edits, word.labelKey);
+  if (!e || e->text.empty() || word.text.find('\n') != std::string::npos) return;
+  std::string joined;
+  for (const char c : e->text)
+    if (c != '\n') joined += c;
+  if (joined == word.text) word.text = e->text;
+}
+// Each line of broken words made an item of its own (the writers and the sheet check know words of one line): the lines
+// one under another across the words' own direction, each aligned as the words were; they share the key, and each
+// keeps its anchor as far from it as the first, so every line says the same place from the point named.
+void splitLines(std::vector<Item>& items, double scale) {
+  if (std::none_of(items.begin(), items.end(), [](const Item& i) { return i.kind == Item::Kind::Text && i.text.find('\n') != std::string::npos; }))
+    return;
+  std::vector<Item> out;
+  out.reserve(items.size() + 8);
+  for (Item& i : items) {
+    if (i.kind != Item::Kind::Text || i.points.empty() || i.text.find('\n') == std::string::npos) {
+      out.push_back(std::move(i));
+      continue;
+    }
+    std::vector<std::string> lines(1);
+    for (const char c : i.text) {
+      if (c == '\n') lines.emplace_back();
+      else lines.back() += c;
+    }
+    const double h = i.height * scale, step = kLineStep * h;
+    // Up by half the block for words about their point's height; else the first line where one line would be.
+    const double first = i.vAlign == 1 ? (static_cast<double>(lines.size()) - 1) * step / 2 : 0.0;
+    const gp_Vec2d up(-std::sin(i.angle), std::cos(i.angle));
+    for (std::size_t k = 0; k < lines.size(); ++k) {
+      Item line = i;
+      line.text = lines[k];
+      line.labelLine = static_cast<int>(k);
+      const gp_Vec2d shift = up * (first - static_cast<double>(k) * step);
+      line.points.front().Translate(shift);
+      line.labelAnchor.Translate(shift);
+      out.push_back(std::move(line));
+    }
+  }
+  items = std::move(out);
+}
+// The extent a drawing is laid on its paper by: what the person moved by hand does not count (the point it names does),
+// so moving a word moves that word only, never the whole drawing on its paper.
+void layoutExtentOf(const Item& i, double scale, Box& box) {
+  if (i.byHand) {
+    if (!i.labelKey.empty()) box.add(i.labelAnchor);
+    return;
+  }
+  extentOf(i, scale, box);
 }
 
 // The point of a word's box nearest to `from` (for a leader to a word moved by hand).
@@ -267,7 +352,8 @@ bool findNearbyPosition(Item& label, double scale, int maxSteps, IsClear isClear
 
 void placeRoomTags(std::vector<Item>& items, const std::vector<View::RoomTag>& tags, double scale,
                    std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>>& blanks, std::vector<View::BracingMark>& outside,
-                   const std::string& drawing, const std::map<std::string, gp_Vec2d>& placed) {
+                   const std::string& drawing, const std::map<std::string, gp_Vec2d>& placed,
+                   const std::map<std::string, LabelEdit>& edits = {}) {
   for (const auto& tag : tags) {
     Item& slot = items[tag.item];
     Item label = std::exchange(slot, Item{});
@@ -276,6 +362,8 @@ void placeRoomTags(std::vector<Item>& items, const std::vector<View::RoomTag>& t
     label.labelKey = labelKey(drawing, "room", label.text, label.labelAnchor);
     if (const auto it = placed.find(label.labelKey); it != placed.end()) {
       label.points.front() = label.labelAnchor.Translated(it->second * scale);
+      label.byHand = true;  // lane f6
+      breakWords(label, edits);
       slot = std::move(label);
       continue;
     }
@@ -339,11 +427,14 @@ bool insidePolygon(const gp_Pnt2d& p, const std::vector<gp_Pnt2d>& polygon) {
 // straight line. Each keeps its own angle however far the words are (moved by hand or laid out): the slant only grows
 // longer along its angle and the straight line along the horizontal, so leaders put in order stay parallel. Only the
 // slanted part stops short of other words; a small circle on the point.
+// Lane f6: `side` 1 / 2: out of the words' left / right end whichever side the point is (the person's choice); 0: the
+// end nearer the point.
 std::vector<Item> bentLeader(const gp_Pnt2d& a, const Box& box, int angle, double scale, const std::vector<const Item*>& words,
-                             bool dot = true) {
+                             bool dot = true, int side = 0) {
   std::vector<Item> out;
   const double y = (box.y0 + box.y1) / 2;
-  const bool left = a.X() < (box.x0 + box.x1) / 2;
+  const bool nearerLeft = a.X() < (box.x0 + box.x1) / 2;
+  const bool left = side == 1 || (side != 2 && nearerLeft);
   const gp_Pnt2d start(left ? box.x0 - 1.0 * scale : box.x1 + 1.0 * scale, y);  // clear of its own words (the check's 0.8)
   const double dy = std::abs(y - a.Y());
   std::vector<int> order{angle};
@@ -352,6 +443,20 @@ std::vector<Item> bentLeader(const gp_Pnt2d& a, const Box& box, int angle, doubl
   for (auto it = doc::leaderAngles().rbegin(); it != doc::leaderAngles().rend(); ++it)
     if (*it < angle) order.push_back(*it);
   gp_Pnt2d knee(a.X(), y);
+  if (left != nearerLeft) {
+    // Lane f6: out of the end away from the point (the person's choice): the slant runs on past the words to a knee
+    // beyond that end, the straight part comes back to the end: still one knee. At the angle chosen when the knee then
+    // lies beyond the end (else the next angle that does; else just beyond the end, as steep as that makes it).
+    knee.SetX(start.X() + (left ? -1.5 : 1.5) * scale);
+    for (const int g : order) {
+      const double run = dy / std::tan(g * M_PI / 180.0);
+      const double x = a.X() + (left ? -run : run);
+      if ((left && x <= start.X() - 1.5 * scale) || (!left && x >= start.X() + 1.5 * scale)) {
+        knee.SetX(x);
+        break;
+      }
+    }
+  } else
   for (const int g : order) {
     const double run = dy / std::tan(g * M_PI / 180.0);
     const double x = a.X() + (left ? run : -run);  // from the point towards the words
@@ -542,9 +647,82 @@ bool crossesAny(const gp_Pnt2d& p, const gp_Pnt2d& q, const std::vector<std::pai
   return false;
 }
 
+// Lane f6 (docs/428 F6「どの字も動かせる」): every word of the drawing that has no key yet is given one, so the person can
+// move it, break it, and (for a word moved away from where it was written) ask for a leader back to there. `byPlace`:
+// the key from where the word is written (a drawing's own words, in the drawing's own millimetres: the same word when
+// the drawing is made again); else from its count among the same words (the paper's words: notes, tables' cells, the
+// title block, which move with the paper's size). Then the words the person broke are broken, and every broken word
+// made lines.
+void handWords(std::vector<Item>& items, const std::string& title, const char* kind, const SheetSpec& spec, double scale,
+               int angle, bool byPlace) {
+  std::map<std::string, int> seen;
+  std::vector<std::pair<gp_Pnt2d, std::size_t>> led;
+  for (std::size_t k = 0; k < items.size(); ++k) {
+    Item& i = items[k];
+    if (i.kind != Item::Kind::Text || i.points.empty() || i.text.empty()) continue;
+    if (i.labelKey.empty()) {
+      std::string key = byPlace ? labelKey(title, kind, i.text, i.points.front()) : title + "|" + kind + "|" + i.text + "|n";
+      const int n = ++seen[key];
+      if (!byPlace) key += std::to_string(n);
+      else if (n > 1) key += "#" + std::to_string(n);
+      i.labelKey = std::move(key);
+      i.labelAnchor = i.points.front();
+      if (const auto it = spec.labelPlacements.find(i.labelKey); it != spec.labelPlacements.end()) {
+        i.points.front() = i.labelAnchor.Translated(it->second * scale);
+        i.byHand = true;
+        const LabelEdit* e = editOf(spec.labelEdits, i.labelKey);
+        if (e && e->leader == 1) led.emplace_back(i.labelAnchor, k);
+      }
+    }
+    breakWords(i, spec.labelEdits);
+  }
+  if (!led.empty()) {
+    std::vector<Item> leaders;
+    std::vector<const Item*> words;
+    for (const Item& i : items)
+      if (i.kind == Item::Kind::Text) words.push_back(&i);
+    for (const auto& [from, k] : led) {
+      Box box;
+      extentOf(items[k], scale, box);
+      const LabelEdit* e = editOf(spec.labelEdits, items[k].labelKey);
+      for (Item& l : bentLeader(from, box, e && e->angle ? e->angle : angle, scale, words, true, e ? e->side : 0)) {
+        l.byHand = true;
+        leaders.push_back(std::move(l));
+      }
+    }
+    items.insert(items.end(), std::make_move_iterator(leaders.begin()), std::make_move_iterator(leaders.end()));
+  }
+  splitLines(items, scale);
+}
+// The paper's own words (after the drawing's): keys, breaks, and the mark of what is by hand.
+void finishWords(std::vector<Item>& items, const std::string& title, const char* kind, const SheetSpec& spec, double scale) {
+  handWords(items, title, kind, spec, scale, 45, false);
+  if (spec.labelPlacements.empty() && spec.labelEdits.empty()) return;
+  for (Item& i : items)
+    if (!i.labelKey.empty() && (spec.labelPlacements.count(i.labelKey) || spec.labelEdits.count(i.labelKey))) i.byHand = true;
+}
+// A drawing moved on its paper by hand (items[first, last): the drawing with its caption, which carries the key of
+// kind "view" and is what the person grabs): all of it goes; the caption's anchor stays where the paper put it.
+void moveViewByHand(std::vector<Item>& items, std::size_t first, std::size_t last, const SheetSpec& spec, double scale) {
+  last = std::min(last, items.size());
+  for (std::size_t c = first; c < last; ++c) {
+    if (keyKind(items[c].labelKey) != "view") continue;
+    const auto it = spec.labelPlacements.find(items[c].labelKey);
+    if (it == spec.labelPlacements.end()) return;
+    const gp_Pnt2d anchor = items[c].labelAnchor;
+    const gp_Vec2d d = it->second * scale;
+    for (std::size_t i = first; i < last; ++i) translate(items[i], d.X(), d.Y());
+    items[c].labelAnchor = anchor;
+    items[c].byHand = true;
+    return;
+  }
+}
+std::string viewKey(const std::string& title) { return title + "|view||0,0"; }
+
 void placeBracingMarks(std::vector<Item>& items, const std::vector<View::BracingMark>& marks, double scale,
                        const std::string& drawing, const std::map<std::string, gp_Vec2d>& placed,
-                       const std::vector<std::vector<gp_Pnt2d>>& roomAreas = {}, int angle = 45, bool sitePlan = false) {
+                       const std::vector<std::vector<gp_Pnt2d>>& roomAreas = {}, int angle = 45, bool sitePlan = false,
+                       const std::map<std::string, LabelEdit>& edits = {}) {
   if (marks.empty()) return;
   // Lane hlast (例題H の 3 回目の比べ 申9・見5・見15, 熊本の作成例 0-4): on a site plan a point's or a line's words (the heights ★D,
   // the highest part, the wall setback's line) are first looked for just outside what they name, on the side away from the
@@ -562,9 +740,12 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     // docs/365: where the person put it, if they did (a leader back to the point when it is away from it).
     label.labelAnchor = mark.at;
     label.labelKey = labelKey(drawing, mark.room ? "room" : mark.opening ? "opening" : "mark", mark.text, mark.at);
+    breakWords(label, edits);  // lane f6
     if (const auto it = placed.find(label.labelKey); it != placed.end()) {
       label.points.front() = mark.at.Translated(it->second * scale);
-      if (it->second.Magnitude() > 3.0) leaders.emplace_back(mark.at, label.points.front());
+      label.byHand = true;  // lane f6
+      const LabelEdit* e = editOf(edits, label.labelKey);
+      if (it->second.Magnitude() > 3.0 || (e && e->leader == 1)) leaders.emplace_back(mark.at, label.points.front());
       extentOf(label, scale, occupied);
       items.push_back(std::move(label));
       continue;
@@ -714,7 +895,13 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       for (const auto& [p, q] : clearOfText(a, b, words, scale, kLabelGap)) leaderItems.push_back(line(Pen::Text, p, q));
       continue;
     }
-    for (Item& i : bentLeader(a, box, angle, scale, words)) leaderItems.push_back(std::move(i));
+    // Lane f6: the leader as the person changed it (its angle, the end it comes out of, none at all).
+    const LabelEdit* e = editOf(edits, word->labelKey);
+    if (e && e->leader == 2) continue;
+    for (Item& i : bentLeader(a, box, e && e->angle ? e->angle : angle, scale, words, true, e ? e->side : 0)) {
+      i.byHand = word->byHand;
+      leaderItems.push_back(std::move(i));
+    }
   }
   items.insert(items.end(), leaderItems.begin(), leaderItems.end());
 }
@@ -1219,7 +1406,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   }
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> roomBlanks;  // docs/356
   std::vector<View::BracingMark> marks = view.bracingMarks;  // docs/357: and the room names written outside
-  placeRoomTags(items, view.roomTags, s, roomBlanks, marks, view.spec.title, spec.labelPlacements);
+  placeRoomTags(items, view.roomTags, s, roomBlanks, marks, view.spec.title, spec.labelPlacements, spec.labelEdits);
   // Section cuts (docs/132): a line across the drawing, at each end an arrow the way the section
   // looks, the label and (under it) the sheet it is on.
   for (const View::CutLine& c : view.cuts) {
@@ -1348,13 +1535,20 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     items.push_back(text(Pen::Level, gp_Pnt2d(end.X() - 1.0 * s, shoulderY), h, valueH, 2, 1));
     if (movableGroup(items, wordsFirst, items.size(), wordsFirst, levelKey, nameAt, spec.labelPlacements, s)) {
       // Moved by hand: the same bent line, its slant and straight part each kept at its angle, to where the words are.
+      breakWords(items[wordsFirst], spec.labelEdits);  // lane f6
       Box words;
       extentOf(items[wordsFirst], s, words);
       extentOf(items[wordsFirst + 1], s, words);
       std::vector<const Item*> others;
       for (const Item& i : items)
         if (i.kind == Item::Kind::Text) others.push_back(&i);
-      for (Item& i : bentLeader(from, words, view.leaderAngle, s, others, false)) items.push_back(std::move(i));
+      // Lane f6: its angle and the end it comes out of as the person chose (else the project's, the nearer end).
+      const LabelEdit* e = editOf(spec.labelEdits, levelKey);
+      if (!e || e->leader != 2)
+        for (Item& i : bentLeader(from, words, e && e->angle ? e->angle : view.leaderAngle, s, others, false, e ? e->side : 0)) {
+          i.byHand = true;
+          items.push_back(std::move(i));
+        }
     }
     previousV = l.v;
     previousAt = at;
@@ -1429,13 +1623,22 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const double cotAngle = 1.0 / std::tan(view.leaderAngle * M_PI / 180.0);
   for (const auto& mark : view.members) {
     const auto pushBent = [&](Item words) {
+      breakWords(words, spec.labelEdits);  // lane f6
       Box wordsBox;
       extentOf(words, s, wordsBox);
       std::vector<const Item*> others;
       for (const Item& i : items)
         if (i.kind == Item::Kind::Text) others.push_back(&i);
-      std::vector<Item> leader = bentLeader(mark.at, wordsBox, view.leaderAngle, s, others, false);
-      for (Item& i : leader) items.push_back(std::move(i));
+      // Lane f6: the leader as the person changed it (its angle, the end it comes out of, none at all).
+      const LabelEdit* e = editOf(spec.labelEdits, words.labelKey);
+      if (!e || e->leader != 2) {
+        std::vector<Item> leader =
+            bentLeader(mark.at, wordsBox, e && e->angle ? e->angle : view.leaderAngle, s, others, false, e ? e->side : 0);
+        for (Item& i : leader) {
+          i.byHand = words.byHand;
+          items.push_back(std::move(i));
+        }
+      }
       items.push_back(std::move(words));
     };
     const double height = 2.5, width = textWidth(mark.text, height) * s;
@@ -1453,6 +1656,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       Item words = text(Pen::Text, at, mark.text, height, 0, 0);
       words.labelKey = key;
       words.labelAnchor = mark.at;
+      words.byHand = true;  // lane f6
       pushBent(words);  // lane layout: the bent line, its slant at the project's angle, to where the person put it
       continue;
     }
@@ -1610,7 +1814,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     for (const auto& tag : view.roomTags)
       if (tag.outline.size() >= 3) floors.push_back(tag.outline);
     placeBracingMarks(items, marks, s, view.spec.title, spec.labelPlacements, floors, view.leaderAngle,
-                      view.spec.kind == ViewKind::SitePlan);  // lane hlast
+                      view.spec.kind == ViewKind::SitePlan, spec.labelEdits);  // lane hlast, lane f6
   }
   // docs/lanes/gfix.md (例題G 7): the members' words (伏図の部材符号) as if written on white: a line of the drawing still
   // running through them (on a crowded framing plan) stops short of them.
@@ -1656,6 +1860,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       items = std::move(kept);
     }
   }
+  // Lane f6: every other word of the drawing may be moved and broken by hand too (before the lines are stopped at the
+  // words, so they stop at the words where the person put them).
+  handWords(items, view.spec.title, "text", spec, s, view.leaderAngle, true);
   // docs/352, docs/353: the grid lines stop short of the words on the drawing (as the section cuts do, docs/250): with
   // an even number of bays the middle grid line ran through the whole length's value ("9,100"); on plans they ran
   // through the room names, the opening marks, the 防 of fire doors and the detectors' symbols. The bubbles' own
@@ -1734,7 +1941,11 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         for (const Item* w : words)
           if (!w->points.front().IsEqual(item.points[0], 1e-6) && !w->points.front().IsEqual(item.points[1], 1e-6))
             others.push_back(w);
-        for (const auto& [p, q] : clearOfText(item.points[0], item.points[1], others, s, 0.8)) kept.push_back(line(pen, p, q));
+        for (const auto& [p, q] : clearOfText(item.points[0], item.points[1], others, s, 0.8)) {
+          Item piece = line(pen, p, q);
+          piece.byHand = item.byHand;  // lane f6: a leader to a word put by hand stays marked so
+          kept.push_back(std::move(piece));
+        }
         continue;
       }
       for (const auto& [p, q] : clearOfText(item.points[0], item.points[1], words, s, 0.8)) {
@@ -1743,6 +1954,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         piece.legend = item.legend;
         piece.rgb = item.rgb;
         piece.width = item.width;
+        piece.byHand = item.byHand;  // lane f6
         kept.push_back(std::move(piece));
       }
     }
@@ -1774,7 +1986,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     items = std::move(kept);
   }
   Box all;
-  for (const Item& i : items) extentOf(i, s, all);
+  for (const Item& i : items) layoutExtentOf(i, s, all);  // lane f6: not by what was moved by hand
+  if (all.empty())
+    for (const Item& i : items) extentOf(i, s, all);
   if (spec.compactDiagram && spec.north && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
     appendNorthMark(items, gp_Pnt2d(all.x1 + 10 * s, all.y1 - 8 * s), s, view.trueNorth);
     // A scale bar remains correct when the diagram is resized in another document.
@@ -1934,6 +2148,11 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   for (Item& i : items) translate(i, dx, dy);
   (void)width;
   items.push_back(text(Pen::Text, gp_Pnt2d((all.x0 + all.x1) / 2 + dx, all.y0 + dy - captionGap / 2), caption, 5.0, 1, 1));
+  // Lane f6: the drawing is moved on its paper by its caption (kind "view"); on a paper of its own, here; put on a
+  // paper with tables or other drawings, there (layoutSheetWithTables, combineSheets).
+  items.back().labelKey = viewKey(title);
+  items.back().labelAnchor = items.back().points.front();
+  if (frame) moveViewByHand(items, 0, items.size(), spec, s);
 
   auto P = [&](double x, double y) { return gp_Pnt2d(x * s, y * s); };  // paper mm -> sheet
   for (std::size_t i = 0; i < calculationLines.size(); ++i)
@@ -1963,6 +2182,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       items.push_back(text(Pen::Text, P(kLeftMargin + 2, kMargin + 9),
                            view.spec.pilePlan ? "杭の支持力・杭頭の接合は未照査（杭の仕様表）" : "基礎形状の有無・寸法は別途確認", 2.5, 0, 0));
   }
+  finishWords(items, title, "note", spec, s);  // lane f6
   sheet.items = std::move(items);
   return sheet;
 }
@@ -2114,8 +2334,13 @@ Result<Sheet> tableSheet(const Table& given, const SheetSpec& spec) {
   std::vector<Item> items;
   drawTable(table, size, ax0 + kPad, ay1 - kPad, s, items, spec.labelPlacements);
   if (spec.frame) frameAndTitle(items, paper, spec, table.title, s, false);  // lane hdraw: no scale on a table's sheet
+  finishWords(items, table.title, "cell", spec, s);  // lane f6
   sheet.items = std::move(items);
   return sheet;
+}
+
+void finishSheetByHand(Sheet& sheet, const std::string& title, const SheetSpec& spec) {  // lane f6
+  finishWords(sheet.items, title, "cell", spec, sheet.scale > 0 ? sheet.scale : 1.0);
 }
 
 Result<Sheet> layoutSheet(const View& view, const SheetSpec& spec) {
@@ -2216,16 +2441,40 @@ std::vector<Table> fitTable(const Table& given, const SheetSpec& spec) {
   return pages;
 }
 
-Result<Sheet> combineSheets(const std::vector<Sheet>& drawings, const SheetSpec& spec, const std::optional<gp_Dir2d>& trueNorth) {
+Result<Sheet> combineSheets(const std::vector<Sheet>& given, const SheetSpec& spec, const std::optional<gp_Dir2d>& trueNorth) {
   using R = Result<Sheet>;
   const double s = spec.scale;
   if (!(s > 0) || !std::isfinite(s)) return R::failure("The scale must be positive");
-  if (drawings.empty()) return R::failure("No drawing to put on the sheet");
+  if (given.empty()) return R::failure("No drawing to put on the sheet");
+  // Lane f6: the drawings in the order the person gave them (a drawing's place in the row, kept under its caption's
+  // key), the others where they were.
+  std::vector<Sheet> reordered;
+  if (!spec.labelEdits.empty()) {
+    std::vector<std::pair<double, std::size_t>> rank;
+    bool any = false;
+    for (std::size_t k = 0; k < given.size(); ++k) {
+      double at = static_cast<double>(k) + 1;
+      for (const Item& i : given[k].items)
+        if (keyKind(i.labelKey) == "view") {
+          if (const LabelEdit* e = editOf(spec.labelEdits, i.labelKey); e && e->order > 0) {
+            at = e->order + (e->order > static_cast<int>(k) + 1 ? 0.5 : -0.5);
+            any = true;
+          }
+          break;
+        }
+      rank.push_back({at, k});
+    }
+    if (any) {
+      std::stable_sort(rank.begin(), rank.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+      for (const auto& [at, k] : rank) reordered.push_back(given[k]);
+    }
+  }
+  const std::vector<Sheet>& drawings = reordered.empty() ? given : reordered;
   // Each drawing's extent (paper mm).
   std::vector<Box> boxes;
   for (const Sheet& d : drawings) {
     Box box;
-    for (const Item& i : d.items) extentOf(i, s, box);
+    for (const Item& i : d.items) layoutExtentOf(i, s, box);  // lane f6: not by what was moved by hand
     if (box.x1 < box.x0) box = Box{0, 0, 0, 0};
     boxes.push_back(box);
   }
@@ -2308,10 +2557,12 @@ Result<Sheet> combineSheets(const std::vector<Sheet>& drawings, const SheetSpec&
   for (std::size_t k = 0; k < drawings.size(); ++k) {
     const double dx = (left + placed.at[k].first) * s - boxes[k].x0;
     const double dy = rowTop[static_cast<std::size_t>(placed.at[k].second)] * s - boxes[k].y1;
+    const std::size_t first = items.size();
     for (Item i : drawings[k].items) {
       translate(i, dx, dy);
       items.push_back(std::move(i));
     }
+    moveViewByHand(items, first, items.size(), spec, s);  // lane f6
   }
   if (spec.north) appendNorthMark(items, gp_Pnt2d((ax1 - 15) * s, (ay1 - 16) * s), s, trueNorth);
   for (const Sheet& d : drawings) {
@@ -2322,6 +2573,7 @@ Result<Sheet> combineSheets(const std::vector<Sheet>& drawings, const SheetSpec&
     appendLegend(items, paper, s, sheet.hatchPatterns, sheet.symbols);
     frameAndTitle(items, paper, spec, sheet.title, s);
   }
+  finishWords(items, sheet.title, "cell", spec, s);  // lane f6
   sheet.items = std::move(items);
   return sheet;
 }
@@ -2345,7 +2597,9 @@ Result<Sheet> layoutSheetWithTables(const View& view, const std::vector<Table>& 
   if (!drawn) return drawn;
   std::vector<Item> items = drawn->items;
   Box box;
-  for (const Item& i : items) extentOf(i, s, box);
+  for (const Item& i : items) layoutExtentOf(i, s, box);  // lane f6: not by what was moved by hand
+  if (box.empty())
+    for (const Item& i : items) extentOf(i, s, box);
   if (spec.north && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
     const std::size_t first = items.size();
     appendNorthMark(items, gp_Pnt2d(box.x1 + 14 * s, box.y1 - 8 * s), s, view.trueNorth);
@@ -2406,6 +2660,7 @@ Result<Sheet> layoutSheetWithTables(const View& view, const std::vector<Table>& 
   const double left = ax0 + kPad, top = ay1 - kPad;
   const double dx = left * s - box.x0, dy = top * s - box.y1;
   for (Item& i : items) translate(i, dx, dy);
+  moveViewByHand(items, 0, items.size(), spec, s);  // lane f6
   // The tables to its right, or under it.
   double tx = below ? left : left + dW + gap, ty = below ? top - dH - gap : top;
   for (std::size_t k = 0; k < tables.size(); ++k) {
@@ -2420,6 +2675,7 @@ Result<Sheet> layoutSheetWithTables(const View& view, const std::vector<Table>& 
        view.symbols.count("sloped_beam")))  // lane nobori3
     appendLegend(items, paper, s, {}, view.symbols, false);  // docs/364
   if (spec.frame) frameAndTitle(items, paper, spec, sheetName, s);
+  finishWords(items, sheetName, "cell", spec, s);  // lane f6
   sheet.items = std::move(items);
   return sheet;
 }

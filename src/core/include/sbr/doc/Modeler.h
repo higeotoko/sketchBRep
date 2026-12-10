@@ -458,6 +458,8 @@ class Modeler {
   Status setLabelPlacement(const std::string& key, std::optional<std::pair<double, double>> offsetMm);
   // All of them back to the automatic places (or those whose key starts with `prefix`, e.g. one drawing's title).
   Status clearLabelPlacements(const std::string& prefix = {});
+  // Lane f6: the whole of what was changed by hand on the drawings (LabelEdits.h's text, checked there). One undo step.
+  Status setLabelPlacementsText(const std::string& text);
   // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン's pen on the drawings: colour 0xRRGGBB and width (paper mm,
   // DrawingStyle.h's range); nullopt puts it back to the default. One undo step.
   Status setInsulationLinePen(std::optional<std::pair<int, double>> pen);

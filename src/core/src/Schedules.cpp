@@ -98,6 +98,7 @@
 #include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/SheetNotes.h"       // docs/lanes/sheetnotes.md
 #include "sbr/doc/SheetScales.h"      // lane hfinish
+#include "sbr/doc/LabelEdits.h"       // lane f6
 #include "sbr/doc/SheetParts.h"       // lane hfinish
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
@@ -6633,6 +6634,7 @@ Result<std::vector<draw::Sheet>> areaEvidenceSheets(const Document& document, do
   if (const auto name = project.find("project_name"); name != project.end()) spec.title.project = name->second;
   spec.title.author = designerOnDrawings(document);  // docs/363
   spec.labelPlacements = labelPlacementsOf(document);   // docs/392
+  spec.labelEdits = labelEditsOf(document);  // lane f6
   const auto advance = [&](const std::string& title) {
     spec.title.drawing = title;
     const auto number = sheets.size() + 1;
@@ -7973,14 +7975,18 @@ std::map<std::string, gp_Vec2d> labelPlacementsOf(const Document& document) {
   std::map<std::string, gp_Vec2d> out;
   const auto j = nlohmann::json::parse(document.settings().labelPlacements, nullptr, false);
   if (!j.is_object()) return out;
-  for (const auto& [key, at] : j.items())
+  for (const auto& [key, given] : j.items()) {
+    // Lane f6: an object keeps the place under "o" (with the line breaks, the leader: LabelEdits.h).
+    const auto& at = given.is_object() && given.contains("o") ? given.at("o") : given;
     if (at.is_array() && at.size() == 2 && at[0].is_number() && at[1].is_number())
       out[key] = gp_Vec2d(at[0].get<double>(), at[1].get<double>());
+  }
   return out;
 }
 
 Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& given) {
   const auto placements = labelPlacementsOf(document);  // docs/365
+  const auto labelEdits = labelEditsOf(document);  // lane f6
   // docs/214: the project's name from its outline when the title block has none.
   DrawingSetSpec spec = given;
   if (spec.title.project.empty()) {
@@ -8634,6 +8640,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     sheetSpec.paper = spec.paper;
     sheetSpec.title = spec.title;
     sheetSpec.labelPlacements = placements;  // docs/365
+    sheetSpec.labelEdits = labelEdits;  // lane f6
     sheetSpec.title.drawing = p.name;
     Result<draw::Sheet> laid = Result<draw::Sheet>::failure("");
     std::optional<draw::View> named;
@@ -8768,6 +8775,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     sheetSpec.paper = p && p->table && !fixedPaper ? "auto" : spec.paper;
     sheetSpec.title = spec.title;
     sheetSpec.labelPlacements = placements;  // docs/365
+    sheetSpec.labelEdits = labelEdits;  // lane f6
     sheetSpec.title.drawing = names[i];
     sheetSpec.title.number = number(sheetOf[i] + 2);
     if (groupOf(i) != 0) {  // laid out without its frame here, put on the shared sheet below
@@ -8891,6 +8899,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
       sheetSpec.paper = spec.paper;
       sheetSpec.title = spec.title;
       sheetSpec.labelPlacements = placements;  // docs/365
+      sheetSpec.labelEdits = labelEdits;  // lane f6
       sheetSpec.title.drawing = name;
       sheetSpec.title.number = number(sheetOf[i] + 2);
       sheetSpec.north = groupOf(i) == 1;
@@ -8930,6 +8939,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   listSpec.title = spec.title;
   listSpec.paper = spec.paper;
   listSpec.labelPlacements = placements;  // docs/392: the list (a table) may be moved by hand too
+  listSpec.labelEdits = labelEdits;  // lane f6
   // docs/378: the list in pages on a fixed paper, each numbered as the list (01).
   const auto listPages = fixedPaper ? draw::fitTable(list, listSpec) : std::vector<draw::Table>{list};
   for (std::size_t k = listPages.size(); k-- > 0;) {
@@ -8947,6 +8957,7 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
     coverSpec.title = spec.title;
     coverSpec.paper = spec.paper;
     coverSpec.labelPlacements = placements;
+    coverSpec.labelEdits = labelEdits;  // lane f6
     coverSpec.title.drawing = "表紙";
     coverSpec.title.number = number(0);
     auto cover = coverSheet(document, coverSpec, out.sheets.size() + 1, number(1));
@@ -8974,6 +8985,14 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
         for (std::size_t at = sheet.title.find(prefix); at != std::string::npos; at = sheet.title.find(prefix, at)) sheet.title.erase(at, prefix.size());
       }
     }
+  }
+  // Lane f6: the sheets made item by item (the cover, the pictures' sheets) carry keys for their words too, so every
+  // word of the set can be moved by hand.
+  {
+    draw::SheetSpec byHand;
+    byHand.labelPlacements = placements;
+    byHand.labelEdits = labelEdits;
+    for (std::size_t i = 0; i < out.sheets.size(); ++i) draw::finishSheetByHand(out.sheets[i], out.names[i], byHand);
   }
   return out;
 }

@@ -9,6 +9,7 @@
 #include <QSignalBlocker>
 #include <set>
 #include "DrawingExport.h"
+#include "sbr/doc/LabelEdits.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/DrawingStyle.h"  // lane layout
 
@@ -628,6 +629,7 @@ draw::SheetSpec DrawingDialog::sheetSpec() const {
   s.title.author = author_->text().toStdString();
   if (s.title.author.empty()) s.title.author = doc::designerOnDrawings(document_);  // docs/363
   s.labelPlacements = doc::labelPlacementsOf(document_);  // docs/365
+  s.labelEdits = doc::labelEditsOf(document_);  // lane f6
   s.title.date = date_->text().toStdString();
   return s;
 }
@@ -969,7 +971,7 @@ void DrawingDialog::showPreview() {
     notes.prepend(tr("%1 横・1:%2").arg(QString::fromStdString(sheet_->paper)).arg(sheet_->scale));
     // docs/365: say so when there are words that can be moved.
     if (labelMover_ && std::any_of(sheet_->items.begin(), sheet_->items.end(), [](const draw::Item& i) { return !i.labelKey.empty(); }))
-      notes << tr("符号・室名・通り芯の記号・レベル・寸法の値・表の題名・空気の流れの矢印は、ドラッグで動かせます（右クリックで自動の位置に戻す）");
+      notes << tr("どの字もドラッグで動かせます（図の名前をつかむと図ごと、表の題名をつかむと表ごと。右クリックで自動の位置に戻す）。改行・引出線の手直しは ファイル › 紙のレイアウトを仕上げる で");
   }
   notes_->setText(notes.join(QStringLiteral("\n")));
   QImage image(preview_->size() * devicePixelRatioF(), QImage::Format_RGB32);
