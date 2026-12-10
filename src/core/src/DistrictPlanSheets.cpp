@@ -229,9 +229,11 @@ void addDistrictSitePlanMarks(const doc::Document& document, const ViewSpec& spe
           for (const gp_Pnt& p : r.limitLine) middle += uv(p).XY();
           middle /= static_cast<double>(r.limitLine.size());
           if (side.Dot(gp_Vec2d(gp_Pnt2d(middle), face)) < 0) side.Reverse();
-          side *= 4.0 * sp;
+          side *= SiteDimensionTiers::faceBeside * sp;
         }
-        view.dimensions.push_back({uv(at[1]), face, side, "面 " + grouped(mm)});
+        DimensionMark faceMark{uv(at[1]), face, side, "面 " + grouped(mm)};
+        faceMark.keep = +1;  // lane sitedims: inside the site (段 i3)
+        view.dimensions.push_back(std::move(faceMark));
         faces += std::string(faces.empty() ? "" : "、") + (road ? "道路側 " : "隣地側 ") + grouped(mm) + " mm（" + part->name + "）";
       }
       // Short: the sheet's notes column decides its scale (a long note took 例題H's site plan from 1:200 to 1:300).

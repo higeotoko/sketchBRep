@@ -237,6 +237,10 @@ struct DimensionMark {
   gp_Pnt2d a, b;    // measured points
   gp_Vec2d offset;  // to the dimension line
   std::string text;
+  // Lane sitedims (docs/406 その 24, the site plan's dimension tiers): where the value may go when it is moved off its
+  // line, with View::dimensionZone: +1 inside the zone (the site: a distance to a wall, a face's distance, a road's
+  // side), -1 outside it (the tiers out from the site's edge: the sides' lengths, the building's outer sizes), 0 anywhere.
+  int keep = 0;
 };
 
 // Cells are text as shown; the first row of rows comes under headers.
@@ -261,6 +265,13 @@ struct View {
   std::vector<CutLine> cuts;  // plans: spec.cutMarks on the view (docs/132)
   std::vector<LevelMark> levels;
   std::vector<DimensionMark> dimensions;
+  // Lane sitedims: the site's outline on the view (a site plan). With it, the dimensions' values are placed after every
+  // dimension's lines are drawn (clear of the tiers drawn after them too), each kept on its side of the outline
+  // (DimensionMark::keep), and taken out on a leader when no place by its line is clear.
+  std::vector<gp_Pnt2d> dimensionZone;
+  // And the building's outlines (壁芯, each storey's): a value kept inside the site is not taken into them (it read as one
+  // of the building's own sizes: lane hdraw #5).
+  std::vector<std::vector<gp_Pnt2d>> dimensionKeepOut;
   struct MemberMark { gp_Pnt2d at; std::string text; };
   std::vector<MemberMark> members;
   // Words placed on the sheet where they are clear (a leader back to `at` when moved). `opening`: an opening's mark
