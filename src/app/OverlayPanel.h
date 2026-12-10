@@ -22,12 +22,14 @@ class OverlayPanel : public PanelDock {
  public:
   explicit OverlayPanel(MainWindow* window);
   ~OverlayPanel() override;
-  void refresh();
+  void refresh();    // the colours of the kind chosen: kept while the model is unchanged, else worked out
+  void recompute();  // worked out from the model whatever (モデルから更新, another kind)
   void invalidate();
   void setKind(const std::string& kind);  // walls / columns / permit (as overlayKinds)
   const doc::Overlay& overlay() const { return overlay_; }
 
  private:
+  void regrade();  // new bounds: the grades follow, nothing worked out again
   void populate();
   void draw();
   void light(int row);
