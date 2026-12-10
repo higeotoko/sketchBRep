@@ -61,6 +61,7 @@ add_library(sbr_ui STATIC
   Messages.cpp Messages.h
   ProgressDialog.cpp ProgressDialog.h
   DrawingExport.cpp DrawingExport.h
+  SheetLayoutDialog.cpp SheetLayoutDialog.h  # lane f6 (docs/428 F6)
   PermitWorkflowPanel.cpp PermitWorkflowPanel.h
   PermitForms.cpp PermitForms.h PermitApplicationArea.h
   PermitSubmission.cpp PermitSubmission.h

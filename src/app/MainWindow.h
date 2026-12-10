@@ -128,6 +128,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Lane layout (docs/406 その 14 の 3, DrawingChoicesUi.cpp): 図面一式に出す断面, and the drawing choices' row of a
   // drawing dialog (the words' heights, the sections, the scales, the outer sizes, the ±0).
   void showSectionDrawingsDialog();
+  void showSheetLayoutDialog();  // lane f6 (docs/428 F6): 紙のレイアウトを仕上げる
   void connectDrawingSettings(DrawingDialog& dialog);
   void connectOpeningNoFitting();  // lane smallfix8 (docs/444): the opening's 「建具なし」 in the properties
   void setDetailDrawingOf(const doc::ObjectId& id, bool on);  // the same for one wall / room, from its properties

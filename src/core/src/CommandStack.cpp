@@ -13,8 +13,12 @@ void applySettings(Document& document, const PersistentSettings& settings) {
   const auto before = PersistentSettings::of(document.settings());
   if (before == settings) return;
   const bool sectionOnly = before.scenes == settings.scenes && before.hiddenTags == settings.hiddenTags;
+  // Lane f6: only the hand work on the drawings' papers (labelPlacements): the model is as it was.
+  PersistentSettings butLabels = settings;
+  butLabels.labelPlacements = before.labelPlacements;
+  const bool layoutOnly = butLabels == before;
   settings.applyTo(document.settings());
-  document.settingsChanged(!sectionOnly);
+  document.settingsChanged(!sectionOnly, layoutOnly);
 }
 
 // One object state to apply: the object as it should be, or removed.

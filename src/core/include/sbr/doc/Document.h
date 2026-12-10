@@ -481,7 +481,11 @@ class Document {
   // Persistent settings (tag visibility, sections, scenes) were changed in
   // place: notifies listeners. Section-only view changes need no object
   // resynchronisation; tag visibility and other global changes still do.
-  void settingsChanged(bool affectsObjects = true);
+  // Lane f6: `layoutOnly`: only the hand work on the drawings' papers changed (labelPlacements).
+  void settingsChanged(bool affectsObjects = true, bool layoutOnly = false);
+  // Lane f6: counts up with every change but those that only put the drawings' words by hand: while it is the same,
+  // the model the drawings are made of is the same (the drawing set keeps its views by it, Schedules.h DrawingSetCache).
+  std::uint64_t modelStamp() const { return sequence_ - layoutOnly_; }
 
  private:
   void touch(const ObjectId& id);
@@ -517,6 +521,7 @@ class Document {
   };
   std::vector<LogEntry> log_;
   std::uint64_t sequence_ = 0;
+  std::uint64_t layoutOnly_ = 0;  // lane f6
   std::uint64_t fullChangeSequence_ = 0;  // last change that affects everything
 };
 

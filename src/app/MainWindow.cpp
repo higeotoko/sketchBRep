@@ -22,6 +22,7 @@
 #include "sbr/doc/FireSpread.h"
 #include "sbr/KernelError.h"
 #include "DrawingExport.h"
+#include "SheetLayoutDialog.h"  // lane f6
 #include "UiDriver.h"
 #include "VicinityMapFetcher.h"
 #include "VicinityMapPreview.h"
@@ -1738,6 +1739,9 @@ void MainWindow::buildMenus() {
   }
   file->addAction(tr("図面一式の縮尺..."), this, &MainWindow::showSheetScaleDialog)
       ->setObjectName(QStringLiteral("sheetScaleAction"));  // lane hfinish (docs/406 その 11 の 1)
+  // Lane f6 (docs/428 F6): the papers of the set finished by hand (words moved and broken, leaders, the drawings' places).
+  file->addAction(tr("紙のレイアウトを仕上げる（字を動かす・改行・引出線）..."), this, &MainWindow::showSheetLayoutDialog)
+      ->setObjectName(QStringLiteral("sheetLayoutAction"));
   file->addAction(tr("図面一式に出す断面..."), this, &MainWindow::showSectionDrawingsDialog)
       ->setObjectName(QStringLiteral("sectionDrawingsAction"));  // lane layout (docs/406 その 14 の 3)
   file->addAction(tr("図面のペン（断熱ライン・字の高さ・引出線の角度）..."), this, &MainWindow::showDrawingPenDialog)
@@ -11308,6 +11312,20 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
     edit.frame = frame->currentData().toString().toStdString();
     report(doc::setEnvelopeInputs(modeler_, {edit}));
   }
+  refreshPanels();
+}
+
+void MainWindow::showSheetLayoutDialog() {  // lane f6 (docs/428 F6)
+  noteActivity(QStringLiteral("sheet layout dialog"));
+  QString tilesMessage;
+  doc::DrawingSetSpec spec = drawingSetSpecFor(modeler_.document(), false, &tilesMessage);
+  if (combinedHeightDraft_ && combinedHeightDraft_->sequence == modeler_.document().sequence()) {
+    spec.roadSlant = doc::roadSlantOf(combinedHeightDraft_->study);  // docs/317
+    spec.heightStudy = combinedHeightDraft_->study;                  // docs/319
+  }
+  SheetLayoutDialog dialog(modeler_, spec, this);
+  dialog.resize(1320, 820);
+  dialog.exec();
   refreshPanels();
 }
 

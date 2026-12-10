@@ -90,6 +90,11 @@ struct Item {
   // the place it is moved to is kept as an offset from that point.
   std::string labelKey;
   gp_Pnt2d labelAnchor;
+  // Lane f6: the line of the words this item is, when the person broke them into lines (0: the first, or unbroken; the
+  // lines share the key and are moved as one); whether the words are as the person put them (moved, broken, their
+  // leader changed), so the screen can mark them.
+  int labelLine = 0;
+  bool byHand = false;
   // A6-2 (docs/lanes/drawsmall.md): the pen as the project's drawing style sets it (the 断熱ライン): its colour
   // 0xRRGGBB (-1: the pen's own) and width on paper in mm (0: the pen's own).
   int rgb = -1;
@@ -313,6 +318,24 @@ struct View {
 // The view of the visible model. Heavy for large models (hidden lines):
 // call once and lay it out again for other scales or papers.
 Result<View> makeView(const doc::Document& document, const ViewSpec& spec);
+// Lane f6: the views of one run of drawings kept, to be given again when the same drawings are asked for in the same
+// order of the same model (the drawing set made again after a word was moved by hand: only the papers are laid out
+// again, the hidden lines are not computed again). While a ViewReplay is alive on a thread, makeView on that thread
+// gives the n-th view it is asked for as it was made the last time under the same `key` (checked by the view's title,
+// kind, scales and framing preset; from the first that differs on, views are made anew), and keeps what it makes.
+struct ViewCache;
+std::shared_ptr<ViewCache> newViewCache();
+class ViewReplay {
+ public:
+  ViewReplay(std::shared_ptr<ViewCache> cache, const std::string& key);
+  ~ViewReplay();
+  ViewReplay(const ViewReplay&) = delete;
+  ViewReplay& operator=(const ViewReplay&) = delete;
+
+ private:
+  std::shared_ptr<ViewCache> cache_;
+  ViewCache* outer_ = nullptr;
+};
 // docs/334: a device's symbol as the MLIT manual's plan legend draws it, centred at `at`, its air going along
 // `airflow` (unit; ignored by the kinds without), `unit` the length of 1 mm on paper in the coordinates of `at`.
 std::vector<Item> deviceSymbol(const std::string& kind, const gp_Pnt2d& at, const gp_Vec2d& airflow, double unit);
@@ -337,6 +360,15 @@ struct TitleBlock {
   std::string date;     // 日付 (e.g. 2026-11-02)
 };
 
+// Lane f6 (docs/lanes/f6.md): what the person changed of a word by hand besides its place: where its lines break
+// (`text`: the same words with line feeds, empty: as written), its bent leader's angle (0: the project's), the end of
+// the words the leader comes out of (0: the nearer, 1: left, 2: right), whether it has a leader (0: as the drawing
+// decides, 1: yes, 2: no), and for a drawing on a shared sheet its place in the row (0: as made).
+struct LabelEdit {
+  std::string text;
+  int angle = 0, side = 0, leader = 0, order = 0;
+};
+
 struct SheetSpec {
   double scale = 100.0;       // 1:scale
   std::string paper = "auto";  // "auto", "A4", "A3", "A2", "A1" (landscape)
@@ -346,6 +378,7 @@ struct SheetSpec {
   bool compactDiagram = false;  // embedded plan: north beside the drawing and a graphic scale
   // docs/365 (U4): words moved by hand: labelKey -> offset from the point they name, in paper mm.
   std::map<std::string, gp_Vec2d> labelPlacements;
+  std::map<std::string, LabelEdit> labelEdits;  // lane f6
 };
 
 struct Sheet {
@@ -389,6 +422,11 @@ Result<Sheet> layoutSheetWithTables(const View& view, const std::vector<Table>& 
 // spec.north: a north mark (trueNorth, else up) at the top right of the frame.
 Result<Sheet> combineSheets(const std::vector<Sheet>& drawings, const SheetSpec& spec,
                             const std::optional<gp_Dir2d>& trueNorth = std::nullopt);
+
+// Lane f6: a sheet made outside these functions (the cover, a sheet drawn item by item): its words given keys (kind
+// cell, by their count among the same words of `title`), moved and broken as the person did, and marked by hand. A
+// sheet these functions made is left as it is (its words have their keys).
+void finishSheetByHand(Sheet& sheet, const std::string& title, const SheetSpec& spec);
 
 // Writers. DXF: R12 (AC1009), real size, layers per pen, Japanese text in
 // Shift_JIS ($DWGCODEPAGE ANSI_932) as Jw_cad and AutoCAD read it. JWW:
