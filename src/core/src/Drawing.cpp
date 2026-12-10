@@ -1502,11 +1502,15 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         t.vAlign = 1;
         // Where to try it: the zone's middle, then spots inside its pieces (clear of the building, at the end).
         std::vector<gp_Pnt2d> spots{proj.uv(a.label)};
+        // Lane sitedims (例題F「区域B（令132条3項）」): then a finer grid (the zone a strip beside the building, crossed by the
+        // distances' and the checked points' lines: none of the first 25 was clear).
+        const std::vector<double> coarse{0.5, 0.3, 0.7, 0.15, 0.85}, fine{0.1, 0.2, 0.4, 0.6, 0.8, 0.9};
+        for (const auto& grid : {std::pair{&coarse, &coarse}, std::pair{&fine, &coarse}, std::pair{&coarse, &fine}, std::pair{&fine, &fine}})
         for (const auto& plan : a.plans) {
           double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
           for (const auto& p : plan) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
-          for (const double fv : {0.5, 0.3, 0.7, 0.15, 0.85})
-            for (const double fu : {0.5, 0.3, 0.7, 0.15, 0.85}) {
+          for (const double fv : *grid.first)
+            for (const double fu : *grid.second) {
               const double x = x0 + fu * (x1 - x0), y = y0 + fv * (y1 - y0);
               bool in = false;
               for (std::size_t i = 0, j = plan.size() - 1; i < plan.size(); j = i++)
@@ -4212,18 +4216,36 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     Sheet probe;
     probe.scale = spec.paperScale > 0 ? spec.paperScale : 100.0;
     probe.paperWidth = probe.paperHeight = 1e12;
-    probe.items = view.items;
+    // Lane sitedims (例題F): not the height limits' lines (the zones' own cut lines among them), which stop short of the
+    // words on the sheet (DrawingSheet.cpp, docs/341): in a thin zone every spot was refused for them.
+    for (const Item& i : view.items)
+      if (!(i.kind == Item::Kind::Line && i.points.size() == 2 && (i.pen == Pen::HeightLimit || i.pen == Pen::HeightReview)))
+        probe.items.push_back(i);
     // Lane hdraw: and the dimensions' lines (drawn on the sheet later; a site plan's outer sizes ran through a zone's name).
     for (const DimensionMark& d : view.dimensions) {
       Item dimensionLine;
       dimensionLine.kind = Item::Kind::Line;
       dimensionLine.pen = Pen::Dimension;
       dimensionLine.points = {gp_Pnt2d(d.a.XY() + d.offset.XY()), gp_Pnt2d(d.b.XY() + d.offset.XY())};
-      probe.items.push_back(std::move(dimensionLine));
+      probe.items.push_back(dimensionLine);
+      // Lane sitedims (例題F・I「区域B（令132条3項）」): and its extension lines, as DrawingSheet.cpp draws them (1 mm off
+      // the measured point to 1.5 mm past the dimension line): a distance's ran through the zone's name.
+      if (d.offset.Magnitude() > 1e-9) {
+        const gp_Vec2d o = d.offset.Normalized();
+        for (const gp_Pnt2d& p : {d.a, d.b}) {
+          dimensionLine.points = {gp_Pnt2d(p.XY() + o.XY() * (1.0 * probe.scale)),
+                                  gp_Pnt2d(p.XY() + d.offset.XY() + o.XY() * (1.5 * probe.scale))};
+          probe.items.push_back(dimensionLine);
+        }
+      }
     }
     for (auto& [label, spots] : zoneLabels) {
       std::optional<gp_Pnt2d> chosen;
-      for (const gp_Pnt2d& at : spots) {
+      // Lane sitedims (例題F「区域B（令132条3項）」): level first, then upright (a zone along a road running up the sheet is a
+      // tall strip, its level width crossed by the road's side's dimension inside the site).
+      for (std::size_t k = 0; k < 2 * spots.size() && !chosen; ++k) {
+        const gp_Pnt2d& at = spots[k % spots.size()];
+        label.angle = k < spots.size() ? 0.0 : M_PI / 2;
         label.points = {at};
         probe.items.push_back(label);
         bool clear = true;
@@ -4235,6 +4257,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           break;
         }
       }
+      if (!chosen) label.angle = 0.0;
       label.points = {chosen ? *chosen : spots.front()};
       probe.items.push_back(label);
       view.items.push_back(label);

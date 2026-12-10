@@ -35,6 +35,26 @@ std::vector<Item> withPictureNotes(const Sheet& sheet, const std::string& path);
 // Returns whether it drew distances to the walls. addElevationSiteMarks returns, per fence of siteFencesOf (same order),
 // whether it was named on this elevation (it stands before the building: lane smallfix8, for the 地区計画's note).
 bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View& view, Bnd_Box& all);
+// Lane sitedims (docs/406 その 24, その 14 の 1): the site plan's dimension tiers (段), by kind, in paper mm (on the sheet
+// the same at every scale). Outside the site, out from the edge of a side that is not a road's (keep -1):
+//   段 1  the side's length (敷地の辺), its line `sideOut`, its value over it (`valueRoom`);
+//   段 2  the building's outer sizes (the chain from the site's edge to the walls, or the 2 overall), its extension lines
+//         from past 段 1's value, its line at least `outlineOut` and `tierGap` beyond every line already on that side.
+// Inside the site (keep +1), measured from a boundary across to the building:
+//   段 i1 a road's side's length, `roadSideIn` in from the edge (the road's own words are outside);
+//   段 i2 the distances from each boundary line to the wall lines (壁芯), `distanceBeyond` past the building's footprint;
+//   段 i3 the 地区計画's / 法54条's faces (外壁又は柱の面の位置), `faceBeside` beside the face's nearest point.
+// 法54条's setback is a line with its words (no dimension). A value stays in its own tier's side of the site's edge; when
+// it cannot sit over its line, it is taken out on a leader (DrawingSheet.cpp), never into another tier's lines.
+struct SiteDimensionTiers {
+  static constexpr double sideOut = 6.0;
+  static constexpr double valueRoom = 3.5;  // 1.0 over the line + 2.5 high
+  static constexpr double outlineOut = 13.0;
+  static constexpr double tierGap = 4.5;
+  static constexpr double roadSideIn = 4.0;
+  static constexpr double distanceBeyond = 3.0;
+  static constexpr double faceBeside = 4.0;
+};
 std::vector<bool> addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, double groundZ, double left, double right,
                                         View& view, double& u0, double& u1);
 // Lane sectab (DrawingSeen.cpp, 例題H の 2 回目の比べ 申3): whether `point` is seen from the viewer: no other body of the

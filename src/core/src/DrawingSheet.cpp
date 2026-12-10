@@ -1288,6 +1288,141 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
 
 }  // namespace
 
+// Lane sitedims: a word's four corners on the view, turned with it (extentOf keeps words level).
+static std::array<gp_Pnt2d, 4> wordCorners(const Item& word, double scale) {
+  const double w = textWidth(word.text, word.height) * scale, h = word.height * scale;
+  const gp_Vec2d u(std::cos(word.angle), std::sin(word.angle)), up(-std::sin(word.angle), std::cos(word.angle));
+  const double x0 = -w * word.hAlign / 2.0, y0 = -h * word.vAlign / 2.0;
+  const gp_XY o = word.points.front().XY();
+  return {gp_Pnt2d(o + u.XY() * x0 + up.XY() * y0), gp_Pnt2d(o + u.XY() * (x0 + w) + up.XY() * y0),
+          gp_Pnt2d(o + u.XY() * (x0 + w) + up.XY() * (y0 + h)), gp_Pnt2d(o + u.XY() * x0 + up.XY() * (y0 + h))};
+}
+
+static bool insideOutline(const gp_Pnt2d& p, const std::vector<gp_Pnt2d>& outline) {
+  bool in = false;
+  for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++)
+    if ((outline[i].Y() > p.Y()) != (outline[j].Y() > p.Y()) &&
+        p.X() < (outline[j].X() - outline[i].X()) * (p.Y() - outline[i].Y()) / (outline[j].Y() - outline[i].Y()) + outline[i].X())
+      in = !in;
+  return in;
+}
+
+// Lane sitedims (docs/406 その 24・その 12 の 5, the site plan's dimension tiers): each value, with every dimension's lines
+// already drawn (`values`: the value's index in `items`, its own lines just before it from `firsts`):
+//  1. over its line where nothing crosses it (another tier's extension line included);
+//  2. else under its line or beyond one of its ends, as docs/369, where clear of every line and word;
+//  3. else taken out (引き出し) on a leader from the middle of its line to the nearest clear place;
+// in 2 and 3 only on its own tier's side of the site's edge (DimensionMark::keep): a distance's value stays in the site,
+// an outer size's outside it. Where nothing is clear it stays over its line (the sheet check then names it, for F6).
+static void placeTieredValues(std::vector<Item>& items, const View& view, const std::vector<std::pair<std::size_t, const DimensionMark*>>& values,
+                       const std::vector<std::size_t>& firsts, const SheetSpec& spec, double s) {
+  const auto stopsAtWords = [](Pen pen) {
+    return pen == Pen::Grid || pen == Pen::Level || pen == Pen::Hidden || pen == Pen::Text || pen == Pen::FireLimit3 ||
+           pen == Pen::FireLimit5 || pen == Pen::HeightLimit || pen == Pen::HeightReview;
+  };
+  const std::vector<gp_Pnt2d>& zone = view.dimensionZone;
+  // `led`: taken out on a leader, it may go into the building (the leader says whose value it is).
+  const auto onItsSide = [&](const Item& value, int keep, bool led = false) {
+    if (keep == 0) return true;
+    const auto c = wordCorners(value, s);
+    for (const gp_Pnt2d& p : c)
+      if (insideOutline(p, zone) != (keep > 0)) return false;
+    if (keep > 0 && !led) {
+      const gp_Pnt2d middle((c[0].XY() + c[2].XY()) / 2);
+      for (const auto& out : view.dimensionKeepOut)
+        if (out.size() >= 3 && (insideOutline(middle, out) || std::any_of(c.begin(), c.end(), [&](const gp_Pnt2d& p) { return insideOutline(p, out); })))
+          return false;
+    }
+    return true;
+  };
+  for (std::size_t k = 0; k < values.size(); ++k) {
+    const std::size_t index = values[k].first, first = firsts[k];
+    const DimensionMark& d = *values[k].second;
+    Item& value = items[index];
+    // The lines and words in the way: every word but its own; the lines that do not stop at words; every dimension's
+    // lines (its own too: a value wider than its dimension runs through its extension lines).
+    std::vector<Item> others, lines;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+      if (i == index) continue;
+      const Item& it = items[i];
+      if (it.kind == Item::Kind::Text) others.push_back(it);
+      else if (it.pen == Pen::Dimension) {
+        // Its own dimension line and ticks stand under its value (1 mm), not in the way where it was put.
+        if (i >= first && i < index && i >= first + (d.offset.Magnitude() > 1e-9 ? 2 : 0)) continue;
+        lines.push_back(it);
+      } else if (!stopsAtWords(it.pen)) others.push_back(it);
+    }
+    std::vector<Item> all = others;
+    all.insert(all.end(), lines.begin(), lines.end());
+    if (textIsClear(value, others, s, 0.3) && textIsClear(value, lines, s, 0.0)) continue;
+    for (std::size_t i = first; i < index; ++i) all.push_back(items[i]);  // and its own line, moved off it
+    const gp_Pnt2d da(d.a.XY() + d.offset.XY()), db(d.b.XY() + d.offset.XY());
+    const double length = da.Distance(db);
+    if (length < 1e-9) continue;
+    const gp_Vec2d along = gp_Vec2d(da, db) / length;
+    const gp_Vec2d up(-std::sin(value.angle), std::cos(value.angle));
+    const gp_Pnt2d original = value.points.front();
+    const double halfText = textWidth(value.text, value.height) * s / 2;
+    const gp_Pnt2d mid((da.XY() + db.XY()) / 2);
+    std::vector<gp_Pnt2d> candidates{gp_Pnt2d(mid.XY() - up.XY() * ((1.0 + value.height + 0.6) * s))};  // under the line
+    for (const double lift : {0.0, value.height + 0.8})
+      for (const double further : {1.5, 4.0, 6.5})
+        for (const double side : {1.0, -1.0})
+          candidates.emplace_back(original.XY() + along.XY() * (side * (length / 2 + halfText + further * s)) + up.XY() * (lift * s));
+    bool placed = false;
+    for (const gp_Pnt2d& at : candidates) {
+      value.points.front() = at;
+      if (onItsSide(value, d.keep) && textIsClear(value, all, s, 0.3)) {
+        placed = true;
+        break;
+      }
+    }
+    if (placed) continue;
+    value.points.front() = original;
+    // 3. Taken out: rings 2.5 mm apart about the middle of its line (8 ways each), the leader across no word. Not where
+    // the person put it by hand (docs/392 draws that one's leader).
+    if (spec.labelPlacements.count(labelKey(view.spec.title, "dimension", value.text, mid))) continue;
+    std::vector<const Item*> words;
+    for (const Item& o : others)
+      if (o.kind == Item::Kind::Text) words.push_back(&o);
+    const double step = 2.5 * s;
+    std::optional<gp_Pnt2d> leaderEnd;
+    // First in the yard near by (8 rings 2.5 mm apart), then into the building too (12 rings): the leader says whose value it is. Each
+    // place on the value's own slant, then level (a value taken out is written level: an upright one did not fit the
+    // narrow yard by the road, 例題H's 面 1,280).
+    const double ownAngle = value.angle;
+    const auto search = [&](int rings, bool intoBuilding) {
+      for (int ring = 1; ring <= rings && !leaderEnd; ++ring)
+        for (int a = 0; a < 32 && !leaderEnd; ++a) {
+          const double t = (a / 2) * M_PI / 8;
+          value.angle = a % 2 == 0 ? ownAngle : 0.0;
+          if (a % 2 == 1 && std::abs(ownAngle) < 1e-9) continue;
+          value.points.front() = original.Translated(gp_Vec2d(std::cos(t) * ring * step, std::sin(t) * ring * step));
+          if (!onItsSide(value, d.keep, intoBuilding) || !textIsClear(value, all, s, 0.3)) continue;
+          // The leader to the middle of the word's side nearest its line.
+          const auto c = wordCorners(value, s);
+          const std::array<gp_Pnt2d, 4> sides{gp_Pnt2d((c[0].XY() + c[1].XY()) / 2), gp_Pnt2d((c[1].XY() + c[2].XY()) / 2),
+                                              gp_Pnt2d((c[2].XY() + c[3].XY()) / 2), gp_Pnt2d((c[3].XY() + c[0].XY()) / 2)};
+          gp_Pnt2d near = sides[0];
+          for (const gp_Pnt2d& m : sides)
+            if (m.Distance(mid) < near.Distance(mid)) near = m;
+          const auto parts = clearOfText(mid, near, words, s, 0.3);
+          if (parts.size() != 1 || parts.front().first.Distance(mid) > 1e-6 || parts.front().second.Distance(near) > 1e-6) continue;
+          leaderEnd = near;
+        }
+    };
+    search(8, false);
+    if (!leaderEnd) search(12, true);
+    if (!leaderEnd) {
+      value.points.front() = original;
+      value.angle = ownAngle;
+      continue;
+    }
+    Item leader = line(Pen::Text, mid, *leaderEnd);
+    items.push_back(std::move(leader));
+  }
+}
+
 static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   using R = Result<Sheet>;
   const double s = spec.scale;
@@ -1565,11 +1700,23 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   };
   // docs/392 (U5): each dimension's value (its index) and the middle of its line, to move by hand after the loop.
   std::vector<std::pair<std::size_t, gp_Pnt2d>> dimensionValues;
+  // Lane sitedims (docs/406 その 24): a site plan (its site's outline given) has its dimensions on tiers by kind
+  // (SitePlanMarks.cpp). Its values are placed once every dimension's lines are drawn: one at a time, a distance's value
+  // stepped off its line's end beyond the site's edge, where the tiers drawn after it (the sides' lengths, the building's
+  // outer sizes) then ran their extension lines through it (例題E・F・H・I). See placeTieredValues below.
+  const bool tiered = view.dimensionZone.size() >= 3;
+  std::vector<std::pair<std::size_t, const DimensionMark*>> tieredValues;  // the value's index (its lines before it)
+  std::vector<std::size_t> dimensionFirsts;
   for (const DimensionMark& d : view.dimensions) {
     const std::size_t first = items.size();
     dimension(items, d.a, d.b, d.offset, d.text, s, view.dimensionTextHeight);  // lane hdraw: the project's size
     if (items.size() == first || items.back().kind != Item::Kind::Text || items.back().points.empty()) continue;
     dimensionValues.push_back({items.size() - 1, gp_Pnt2d((d.a.XY() + d.b.XY()) / 2 + d.offset.XY())});
+    if (tiered) {
+      dimensionFirsts.push_back(first);
+      tieredValues.push_back({items.size() - 1, &d});
+      continue;
+    }
     std::vector<Item> others, dimensions;
     for (std::size_t i = 0; i < first; ++i) {
       if (items[i].kind == Item::Kind::Text) others.push_back(items[i]);
@@ -1605,6 +1752,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       value.points.front() = original;
     }
   }
+  if (tiered) placeTieredValues(items, view, tieredValues, dimensionFirsts, spec, s);
   // docs/392 (U5): a value moved by hand: there, with a leader from the middle of its line when it left the line.
   for (const auto& [index, middle] : dimensionValues) {
     const std::string key = labelKey(view.spec.title, "dimension", items[index].text, middle);

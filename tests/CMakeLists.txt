@@ -66,6 +66,7 @@ add_executable(sbr_core_tests
   test_hdraw.cpp  # lane hdraw (例題H の最後の比べ)
   test_sectab.cpp  # lane sectab (例題H の 2 回目の比べ)
   test_layout.cpp  # lane layout (余白に並べる字、docs/406 その 14)
+  test_sitedims.cpp  # lane sitedims (配置図の寸法の段、docs/406 その 24)
   test_f6.cpp  # lane f6 (紙のレイアウトを人が仕上げる、docs/428 F6)
   test_permitspeed.cpp  # lane permitspeed (申請の工程の画面の反応)
   test_perfdrawings.cpp  # lane perfdrawings (docs/lanes/perfdrawings.md)
