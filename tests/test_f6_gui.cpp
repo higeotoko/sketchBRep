@@ -5,7 +5,9 @@
 #include <QAction>
 #include <QComboBox>
 #include <QDateTime>
+#include <QApplication>
 #include <QListWidget>
+#include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -62,8 +64,14 @@ class F6Gui : public QObject {
     QVERIFY2(!key.empty(), "物入2 is not in the margin's column");
     const auto at = dialog.wordOnCanvas(key);
     QVERIFY(at.has_value());
-    QTest::mouseMove(canvas, *at);
-    QTRY_COMPARE(dialog.hoveredKey(), key);
+    {
+      // The pointer over the word, no button down (sent to the canvas itself: a move without a button is not always
+      // passed on by the test's window system).
+      QMouseEvent over(QEvent::MouseMove, QPointF(*at), canvas->mapToGlobal(QPointF(*at)), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+      QApplication::sendEvent(canvas, &over);
+    }
+    QCOMPARE(dialog.hoveredKey(), key);
+    QVERIFY(dialog.statusText().contains(QStringLiteral("つかんで動かせます")));
     const auto steps = m.history().undoCount();
     const double before = [&] {
       for (const draw::Item& i : dialog.sheet()->items)
@@ -84,6 +92,9 @@ class F6Gui : public QObject {
     QVERIFY(moved && moved->byHand);
     QVERIFY(moved->points.front().X() > before);
     QVERIFY(list->currentItem() && list->currentItem()->text().contains(QStringLiteral("✎1")));
+    // For looking at it (not checked): the window as the person sees it, when a folder is given.
+    const QString shots = qEnvironmentVariable("SBR_F6_SHOTS");
+    if (!shots.isEmpty()) dialog.grab().save(shots + QStringLiteral("/f6-1-moved-and-chosen.png"));
 
     // Its bent leader's knee dragged along the words' height, far from the point named: the flattest angle on offer.
     const auto knee = dialog.kneeOnCanvas(key);
@@ -117,6 +128,7 @@ class F6Gui : public QObject {
     for (const draw::Item& i : dialog.sheet()->items)
       if (i.labelKey == key && i.kind == draw::Item::Kind::Text) ++lines;
     QCOMPARE(lines, 2);
+    if (!shots.isEmpty()) dialog.grab().save(shots + QStringLiteral("/f6-2-broken-and-angle.png"));
     // Other words are refused, and said so.
     text->setPlainText(QStringLiteral("押入"));
     apply->click();

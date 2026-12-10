@@ -5,6 +5,7 @@
 
 #include "sbr/doc/VicinityMap.h"
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -788,6 +789,14 @@ std::string areaTableCsv(const AreaTable& table);
 // and the tables (doors and windows, rooms, areas, finishes when given). Each sheet's title
 // block carries its number (prefix + 01, 02, ...) and name; the list names them all. Views with
 // nothing to draw are left out (said in `notes`).
+// Lane f6: what a drawing set keeps between two makings for the one who asks (a window, the AI's commands): the views
+// of the model as it was. When the set is made again of the same model (only the hand work on the papers changed: words
+// moved, broken, leaders; DrawingSetSpec as before), the views are not computed again, only laid out. Any change to the
+// model, or another spec, makes them anew. Not used with the app's live height study (heightEvidence, roadSlant,
+// heightStudy given).
+struct DrawingSetCache;
+std::shared_ptr<DrawingSetCache> newDrawingSetCache();
+
 struct DrawingSetSpec {
   double scale = 100.0;
   // docs/378 (A8-9): A3 for every sheet, as permit sets are submitted (横浜市: 「原則として、図面はA2以下」; docs/376):
@@ -815,6 +824,7 @@ struct DrawingSetSpec {
   std::optional<draw::ViewSpec::RoadSlant> roadSlant;
   // docs/319: the app's live height study (else the one kept with the model) for the sections' limits.
   std::optional<HeightLimitStudy> heightStudy;
+  std::shared_ptr<DrawingSetCache> cache;  // lane f6: kept by the caller between makings; none: everything made anew
 };
 struct DrawingSet {
   std::vector<draw::Sheet> sheets;

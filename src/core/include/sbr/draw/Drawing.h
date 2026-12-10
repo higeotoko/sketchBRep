@@ -318,6 +318,24 @@ struct View {
 // The view of the visible model. Heavy for large models (hidden lines):
 // call once and lay it out again for other scales or papers.
 Result<View> makeView(const doc::Document& document, const ViewSpec& spec);
+// Lane f6: the views of one run of drawings kept, to be given again when the same drawings are asked for in the same
+// order of the same model (the drawing set made again after a word was moved by hand: only the papers are laid out
+// again, the hidden lines are not computed again). While a ViewReplay is alive on a thread, makeView on that thread
+// gives the n-th view it is asked for as it was made the last time under the same `key` (checked by the view's title,
+// kind, scales and framing preset; from the first that differs on, views are made anew), and keeps what it makes.
+struct ViewCache;
+std::shared_ptr<ViewCache> newViewCache();
+class ViewReplay {
+ public:
+  ViewReplay(std::shared_ptr<ViewCache> cache, const std::string& key);
+  ~ViewReplay();
+  ViewReplay(const ViewReplay&) = delete;
+  ViewReplay& operator=(const ViewReplay&) = delete;
+
+ private:
+  std::shared_ptr<ViewCache> cache_;
+  ViewCache* outer_ = nullptr;
+};
 // docs/334: a device's symbol as the MLIT manual's plan legend draws it, centred at `at`, its air going along
 // `airflow` (unit; ignored by the kinds without), `unit` the length of 1 mm on paper in the coordinates of `at`.
 std::vector<Item> deviceSymbol(const std::string& kind, const gp_Pnt2d& at, const gp_Vec2d& airflow, double unit);

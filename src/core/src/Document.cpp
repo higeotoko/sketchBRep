@@ -599,9 +599,10 @@ std::optional<std::vector<ObjectId>> Document::changedSince(std::uint64_t sequen
   return ids;
 }
 
-void Document::settingsChanged(bool affectsObjects) {
+void Document::settingsChanged(bool affectsObjects, bool layoutOnly) {
   if (affectsObjects) fullChangeSequence_ = ++sequence_;
   else touch({});  // A view-only revision, without invalidating object displays.
+  if (layoutOnly) ++layoutOnly_;  // lane f6: the model's stamp stays
   notify();
 }
 

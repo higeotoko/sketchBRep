@@ -1263,7 +1263,56 @@ void clipToWindow(View& view, const std::array<double, 4>& w) {
 }
 }  // namespace
 
+// Lane f6 (ViewReplay): the views kept of one run.
+struct ViewCache {
+  struct Kept {
+    std::string title, preset;
+    ViewKind kind;
+    double paperScale, hatchScale;
+    Result<View> view;
+  };
+  std::string key;
+  std::vector<Kept> views;
+  std::size_t next = 0;
+};
+static thread_local ViewCache* tViewCache = nullptr;
+static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& spec);
+std::shared_ptr<ViewCache> newViewCache() { return std::make_shared<ViewCache>(); }
+ViewReplay::ViewReplay(std::shared_ptr<ViewCache> cache, const std::string& key) : cache_(std::move(cache)) {
+  if (!cache_) return;
+  if (cache_->key != key) {
+    cache_->views.clear();
+    cache_->key = key;
+  }
+  cache_->next = 0;
+  outer_ = tViewCache;
+  tViewCache = cache_.get();
+}
+ViewReplay::~ViewReplay() {
+  if (!cache_) return;
+  if (cache_->next < cache_->views.size())  // fewer were asked for
+    cache_->views.erase(cache_->views.begin() + static_cast<std::ptrdiff_t>(cache_->next), cache_->views.end());
+  tViewCache = outer_;
+}
 Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
+  ViewCache* cache = tViewCache;
+  if (!cache) return makeViewNow(document, spec);
+  const std::size_t n = cache->next++;
+  if (n < cache->views.size()) {
+    const ViewCache::Kept& k = cache->views[n];
+    if (k.title == spec.title && k.kind == spec.kind && k.paperScale == spec.paperScale && k.hatchScale == spec.hatchScale &&
+        k.preset == spec.framingPreset)
+      return k.view;
+    cache->views.erase(cache->views.begin() + static_cast<std::ptrdiff_t>(n), cache->views.end());  // asked differently from here on
+  }
+  tViewCache = nullptr;  // a view made of other views keeps none of them here
+  Result<View> made = makeViewNow(document, spec);
+  tViewCache = cache;
+  if (n == cache->views.size()) cache->views.push_back({spec.title, spec.framingPreset, spec.kind, spec.paperScale, spec.hatchScale, made});
+  return made;
+}
+
+static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& spec) {
   using R = Result<View>;
   if (!spec.within.empty() && (!document.find(spec.within) || !document.find(spec.within)->isContainer()))
     return R::failure("within must name a group");

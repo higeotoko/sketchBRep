@@ -509,7 +509,10 @@ struct SheetLayoutDialog::Impl {
   QString message;
   bool failed = false;
 
-  explicit Impl(doc::Modeler& m, doc::DrawingSetSpec s) : modeler(m), spec(std::move(s)) {}
+  explicit Impl(doc::Modeler& m, doc::DrawingSetSpec s) : modeler(m), spec(std::move(s)) {
+    // The views kept while only the papers' hand work changes: a word moved is drawn again in a moment.
+    if (!spec.cache) spec.cache = doc::newDrawingSetCache();
+  }
 
   int index() const {
     if (!set) return -1;
@@ -834,6 +837,8 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   d->status->setObjectName(QStringLiteral("sheetLayoutStatus"));
   d->status->setWordWrap(true);
   d->status->setTextFormat(Qt::PlainText);
+  d->status->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+  d->status->setMinimumHeight(d->status->fontMetrics().lineSpacing() * 3 + 4);  // three lines: what was done, the paper, its note
   all->addWidget(d->status);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
   auto* undo = buttons->addButton(QStringLiteral("元に戻す（Ctrl+Z）"), QDialogButtonBox::ActionRole);

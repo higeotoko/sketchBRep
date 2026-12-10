@@ -89,6 +89,13 @@
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
 
+// Lane f6: the views of the drawing set kept between the commands of the AI (Schedules.h DrawingSetCache): a word moved by hand
+// and the sheet checked again lays the papers out again without computing the views again.
+static std::shared_ptr<sbr::doc::DrawingSetCache> apiDrawingSetCache() {
+  static const std::shared_ptr<sbr::doc::DrawingSetCache> cache = sbr::doc::newDrawingSetCache();
+  return cache;
+}
+
 namespace sbr::api {
 namespace {
 
@@ -5198,6 +5205,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
+         setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
          json out = json::parse(doc::energyDocumentReviewJson(doc::energyDocumentReview(m.document(), set ? &*set : nullptr)));
          if (!set) out["drawing_set_error"] = set.error();
@@ -5230,6 +5238,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
+         setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
          const auto review = doc::intakeReview(m.document(), set ? &*set : nullptr, set ? std::string() : set.error(),
                                                a.value("whole_floor_for_fee", false));
@@ -5288,6 +5297,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
+         setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
          const auto sheets = doc::intakeSheets(m.document(), set ? &*set : nullptr, set ? std::string() : set.error(),
                                                a.value("whole_floor_for_fee", false));
@@ -7956,7 +7966,8 @@ const std::vector<CommandDef>& commands() {
                "scale": {"type": "number"}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
-         setSpec.scale = numberOr(a, "scale", 100.0);  // docs/250
+         setSpec.scale = numberOr(a, "scale", 100.0);
+         setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes  // docs/250
          const auto set = doc::drawingSet(m.document(), setSpec);
          if (!set) throw ApiError(set.error());
          std::string wanted;
@@ -8028,6 +8039,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
+         setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
          if (!set) throw ApiError(set.error());
          const auto placed = doc::labelPlacementsOf(m.document());
@@ -8300,7 +8312,9 @@ const std::vector<CommandDef>& commands() {
            const auto& by = a.at("by");
            if (!by.is_array() || by.size() != 2) throw ApiError("'by': [dx, dy] in paper mm");
            // From where it is now: the drawing set made to find the word's present offset.
-           const auto set = doc::drawingSet(m.document(), doc::DrawingSetSpec{});
+           doc::DrawingSetSpec bySpec;
+           bySpec.cache = apiDrawingSetCache();  // lane f6
+           const auto set = doc::drawingSet(m.document(), bySpec);
            if (!set) throw ApiError(set.error());
            bool found = false;
            for (const auto& sheet : set->sheets)

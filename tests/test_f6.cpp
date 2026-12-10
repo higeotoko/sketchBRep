@@ -356,3 +356,45 @@ TEST_F(PaperByHand, ADrawingIsMovedOnItsPaperAndPutInOrder) {
     EXPECT_EQ(reading(*now).front(), second);
   }
 }
+
+// The drawing set made again after the papers' hand work changed gives the views as they were (not computed again),
+// and says the same as a set made from nothing; a change to the model makes them anew.
+TEST_F(PaperByHand, TheViewsAreKeptWhileOnlyThePapersChange) {
+  DrawingSetSpec kept;
+  kept.cache = newDrawingSetCache();
+  const auto describe = [](const DrawingSet& s) {
+    std::vector<std::string> out;
+    for (std::size_t i = 0; i < s.sheets.size(); ++i)
+      for (const draw::Item& item : s.sheets[i].items) {
+        std::string line = s.names[i] + "/" + std::to_string(static_cast<int>(item.kind)) + "/" + item.text + "/" + item.labelKey;
+        for (const gp_Pnt2d& p : item.points) line += "/" + std::to_string(std::llround(p.X())) + "," + std::to_string(std::llround(p.Y()));
+        out.push_back(std::move(line));
+      }
+    return out;
+  };
+  const std::uint64_t stamp = m.document().modelStamp();
+  const auto first = drawingSet(m.document(), kept);
+  ASSERT_TRUE(first);
+  EXPECT_EQ(describe(*first), describe(set()));
+  // A word moved by hand: the model's stamp stays, and the set made with the kept views is the set made from nothing.
+  const draw::Sheet* plan = sheetNamed(*first, "1FL 平面図");
+  ASSERT_NE(plan, nullptr);
+  std::string key;
+  for (const auto& [k, item] : words(*plan))
+    if (kindOf(k) == "text" && key.empty()) key = k;
+  ok("set_label_position", {{"key", key}, {"offset", {9.0, 4.0}}});
+  EXPECT_EQ(m.document().modelStamp(), stamp);
+  const auto second = drawingSet(m.document(), kept);
+  ASSERT_TRUE(second);
+  EXPECT_EQ(describe(*second), describe(set()));
+  EXPECT_NE(describe(*second), describe(*first));
+  ASSERT_TRUE(m.undo());
+  EXPECT_EQ(m.document().modelStamp(), stamp);
+  // The model changed (a wall more): the set made with the same cache is the set made from nothing, not the old one.
+  ok("create_wall", {{"points", {{6000, 1000}, {7500, 1000}}}, {"thickness", 105}, {"height", 2800}});
+  EXPECT_NE(m.document().modelStamp(), stamp);
+  const auto third = drawingSet(m.document(), kept);
+  ASSERT_TRUE(third);
+  EXPECT_EQ(describe(*third), describe(set()));
+  EXPECT_NE(describe(*third), describe(*first));
+}

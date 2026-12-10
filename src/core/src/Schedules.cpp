@@ -99,6 +99,7 @@
 #include "sbr/doc/SheetNotes.h"       // docs/lanes/sheetnotes.md
 #include "sbr/doc/SheetScales.h"      // lane hfinish
 #include "sbr/doc/LabelEdits.h"       // lane f6
+#include <mutex>                      // lane f6 (DrawingSetCache)
 #include "sbr/doc/SheetParts.h"       // lane hfinish
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
@@ -7984,7 +7985,77 @@ std::map<std::string, gp_Vec2d> labelPlacementsOf(const Document& document) {
   return out;
 }
 
+// Lane f6: the model a drawing set was made of, to know it again (the same objects, shapes and settings but for the
+// hand work on the papers), and its views.
+struct DrawingSetCache {
+  std::mutex busy;
+  std::shared_ptr<draw::ViewCache> views = draw::newViewCache();
+  std::shared_ptr<const Document> model;
+  std::optional<PersistentSettings> settings;
+  std::string spec;
+  std::uint64_t generation = 0;
+  // The set as it was last made, given again when nothing at all changed since (the same model, hand work and title
+  // block): the AI lists a sheet's words and checks it one call after the other.
+  std::optional<DrawingSet> last;
+  std::string lastKey;
+};
+std::shared_ptr<DrawingSetCache> newDrawingSetCache() { return std::make_shared<DrawingSetCache>(); }
+namespace {
+bool sameModelForDrawings(const Document& a, const Document& b) {
+  if (a.modelStamp() != b.modelStamp()) return false;
+  const auto& as = a.objects();
+  const auto& bs = b.objects();
+  if (as.size() != bs.size() || a.definitions().size() != b.definitions().size() || a.materials().size() != b.materials().size())
+    return false;
+  for (std::size_t i = 0; i < as.size(); ++i) {
+    const Object& x = as[i];
+    const Object& y = bs[i];
+    if (x.id != y.id || x.parent != y.parent || x.name != y.name || x.layer != y.layer || x.visible != y.visible ||
+        x.material != y.material || x.attributes != y.attributes || !x.shape.IsEqual(y.shape))
+      return false;
+    for (int r = 1; r <= 3; ++r)
+      for (int c = 1; c <= 4; ++c)
+        if (x.transform.Value(r, c) != y.transform.Value(r, c)) return false;
+  }
+  return true;
+}
+}  // namespace
+
+static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given);
+
 Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& given) {
+  // Lane f6: made again of the same model (only the papers' hand work changed): the views as they were made.
+  std::unique_lock<std::mutex> cacheBusy;
+  std::optional<draw::ViewReplay> replay;
+  std::string wholeKey;
+  if (given.cache && !given.heightEvidence && !given.roadSlant && !given.heightStudy) {
+    DrawingSetCache& c = *given.cache;
+    cacheBusy = std::unique_lock<std::mutex>(c.busy);
+    PersistentSettings now = PersistentSettings::of(document.settings());
+    now.labelPlacements = "{}";
+    const std::string specKey = std::to_string(given.scale) + "|" + given.paper + "|" + given.prefix + "|" +
+                                (given.tablesWithPlan ? "t" : "-") + (given.sections ? "s" : "-") + (given.combineViews ? "c" : "-") +
+                                (given.vicinity ? "v" : "-");
+    if (!c.model || !c.settings || c.spec != specKey || !(*c.settings == now) || !sameModelForDrawings(*c.model, document)) {
+      ++c.generation;
+      c.model = std::make_shared<const Document>(document);
+      c.settings = now;
+      c.spec = specKey;
+    }
+    wholeKey = std::to_string(c.generation) + "|" + document.settings().labelPlacements + "|" + given.title.project + "|" +
+               given.title.author + "|" + given.title.date + "|" + given.title.drawing + "|" + given.title.number;
+    if (c.last && c.lastKey == wholeKey) return *c.last;
+    replay.emplace(c.views, std::to_string(c.generation));
+  }
+  Result<DrawingSet> made = drawingSetMade(document, given);
+  if (given.cache && !wholeKey.empty()) {
+    if (made) given.cache->last = *made, given.cache->lastKey = wholeKey;
+    else given.cache->last.reset();
+  }
+  return made;
+}
+
+static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given) {
   const auto placements = labelPlacementsOf(document);  // docs/365
   const auto labelEdits = labelEditsOf(document);  // lane f6
   // docs/214: the project's name from its outline when the title block has none.
