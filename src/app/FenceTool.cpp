@@ -1,6 +1,7 @@
 #include "FenceTool.h"
 
 #include "Cursors.h"
+#include "Viewport.h"
 
 #include <cmath>
 
@@ -9,6 +10,19 @@
 #include <QTimer>
 
 namespace sbr::app {
+
+void FenceTool::activate() {
+  PlanPolylineTool::activate();
+  double ground = 0.0;  // the level named GL, else the model's zero
+  for (const auto& level : host_.modeler().levels())
+    if (level.name == "GL") ground = level.elevation;
+  host_.viewport().setSnapCeiling(ground + 2500.0);  // a fence or a gate is lower; a roof or an upper floor is higher
+}
+
+void FenceTool::deactivate() {
+  PlanPolylineTool::deactivate();
+  host_.viewport().setSnapCeiling(std::nullopt);
+}
 
 QString FenceTool::name() const { return QObject::tr("塀"); }
 QCursor FenceTool::cursor() const { return toolCursor(CursorKind::Pencil); }

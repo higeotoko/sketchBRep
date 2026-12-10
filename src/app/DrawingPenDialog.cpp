@@ -29,10 +29,11 @@ void MainWindow::showDrawingPenDialog() {
   const doc::LinePen now = doc::insulationLinePen(modeler_.document());
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("drawingPenDialog"));
-  dialog.setWindowTitle(tr("図面のペン（断熱ライン・字の高さ）"));
+  dialog.setWindowTitle(tr("図面のペン（断熱ライン・字の高さ・引出線の角度）"));
   auto* layout = new QVBoxLayout(&dialog);
-  auto* head = new QLabel(tr("断熱範囲図（平面・断面）に、断熱材の位置を一続きの太線で描きます（熊本県の省エネ仕様基準適合説明図の"
-                             "記載例のとおり）。その線の色と太さ（紙の上の mm）です。案件に保存され、元に戻せます。"));
+  auto* head = new QLabel(tr("図面一式の線と字の決まりです。断熱ライン：断熱範囲図（平面・断面）に、断熱材の位置を一続きの太線で描きます"
+                             "（熊本県の省エネ仕様基準適合説明図の記載例のとおり）。その線の色と太さ（紙の上の mm）。"
+                             "字の高さと引出線の角度は下の欄で。結果は図面一式を描き直すと見えます。案件に保存され、元に戻せます。"));
   head->setWordWrap(true);
   layout->addWidget(head);
   auto* form = new QFormLayout;

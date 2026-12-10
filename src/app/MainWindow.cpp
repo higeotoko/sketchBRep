@@ -2823,6 +2823,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     toolActions_[static_cast<int>(ToolId::Roof)] = roof;
     auto* button = new QToolButton(bar);
     button->setObjectName(QStringLiteral("architectureRoof"));
+    roof->setToolTip(tr("屋根: 軒の高さの平面で、屋根が載る壁の外周を順にクリック。右の矢印から種類・勾配・軒の出を設定"));
     button->setDefaultAction(roof);
     button->setPopupMode(QToolButton::MenuButtonPopup);
     button->setToolTip(tr("屋根: 軒の高さの平面で、屋根が載る壁の外周を順にクリック。右の矢印から種類・勾配・軒の出を設定"));
@@ -2843,6 +2844,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     toolActions_[static_cast<int>(ToolId::Stair)] = stair;
     auto* button = new QToolButton(bar);
     button->setObjectName(QStringLiteral("architectureStair"));
+    stair->setToolTip(tr("階段: 下の階の平面で、歩く線（幅の真ん中）を上がり始めから順にクリックして Enter。右の矢印から形と寸法"));
     button->setDefaultAction(stair);
     button->setPopupMode(QToolButton::MenuButtonPopup);
     button->setToolTip(tr("階段: 下の階の平面で、歩く線（幅の真ん中）を上がり始めから順にクリックして Enter。"
@@ -2863,6 +2865,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     toolActions_[static_cast<int>(ToolId::Room)] = room;
     auto* button = new QToolButton(bar);
     button->setObjectName(QStringLiteral("architectureRoom"));
+    room->setToolTip(tr("室: 壁で囲まれた所をクリック。壁芯・内法の面積が出ます。右の矢印から室の一覧"));
     button->setDefaultAction(room);
     button->setPopupMode(QToolButton::MenuButtonPopup);
     button->setToolTip(tr("室: 壁で囲まれた所をクリック。壁芯・内法の面積が出ます。右の矢印から室の一覧"));
@@ -2885,6 +2888,8 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     toolActions_[static_cast<int>(ToolId::Device)] = device;
     auto* button = new QToolButton(bar);
     button->setObjectName(QStringLiteral("architectureDevice"));
+    device->setToolTip(tr("機器: 給気口・換気扇・レンジフード・感知器・こんろなど（右の矢印で種類）。"
+                          "クリックで置く。空気の向きがある物は、押して空気の向きへドラッグ"));
     button->setDefaultAction(device);
     button->setPopupMode(QToolButton::MenuButtonPopup);
     button->setToolTip(tr("機器: 給気口・換気扇・レンジフード・感知器・こんろなど（右の矢印で種類）。"
@@ -2898,6 +2903,14 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     button->setMenu(kinds);
     bar->addWidget(button);
   }
+  // Lane handfix (handson-pre §3 の 3): the rest on a second row. On one row, a plan's level and cut buttons pushed
+  // 水回り・塀・杭・土台・柱・梁 into the toolbar's overflow (…), where the status bar's "▼" could not be seen.
+  bar = new QToolBar(tr("建築（水回り・敷地・部材）"), this);
+  bar->setObjectName(QStringLiteral("architectureToolbar2"));
+  bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  addToolBarBreak(Qt::TopToolBarArea);
+  addToolBar(Qt::TopToolBarArea, bar);
+  viewMenu->addAction(bar->toggleViewAction());
   {
     // docs/lanes/fixtures.md: the sanitary fixtures (LIXIL, sizes only): the kind and its size from the button's menu,
     // then a click in the room. The button itself puts the last size chosen.
@@ -2909,6 +2922,8 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     toolActions_[static_cast<int>(ToolId::Fixture)] = fixture;
     auto* button = new QToolButton(bar);
     button->setObjectName(QStringLiteral("architectureFixture"));
+    fixture->setToolTip(tr("水回り: ユニットバス・便器・洗面化粧台・キッチン・洗濯機パン（LIXIL）。右の矢印（▼）で器具とサイズを選び、"
+                           "室の中をクリック。ユニットバスは室いっぱいに、ほかは近くの壁に付けて置きます"));
     button->setDefaultAction(fixture);
     button->setPopupMode(QToolButton::MenuButtonPopup);
     button->setToolTip(tr("水回り: ユニットバス・便器・洗面化粧台・キッチン・洗濯機パン（LIXIL）。右の矢印で器具とサイズを選び、"
@@ -2952,11 +2967,14 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   for (const char* entry : {"sill", "column", "beam"}) {
     auto* button = new QToolButton(bar);
     button->setObjectName(QStringLiteral("architectureMember_") + QLatin1String(entry));
-    button->setDefaultAction(findChild<QAction*>(QStringLiteral("memberEntry_") + QLatin1String(entry)));
     const QString key = QLatin1String(entry);
-    button->setText(key == QStringLiteral("sill") ? tr("土台") : key == QStringLiteral("column") ? tr("柱") : tr("梁"));
-    if (key == QStringLiteral("sill"))
-      button->setToolTip(tr("土台: 土台天端のレベルの平面に切り替えて、通り芯の交点を2点クリック。布基礎・べた基礎の対象になります"));
+    // Its own action (lane handfix): text and tooltip set on a button are overwritten from the menu's action.
+    auto* act = new QAction(key == QStringLiteral("sill") ? tr("土台") : key == QStringLiteral("column") ? tr("柱") : tr("梁"), button);
+    act->setToolTip(key == QStringLiteral("sill")     ? tr("土台: 土台天端のレベルの平面に切り替えて、通り芯の交点を2点クリック。布基礎・べた基礎の対象になります")
+                    : key == QStringLiteral("column") ? tr("柱: 柱の脚の点をクリック（高さは部材の設定）。通り芯の交点に吸い付きます")
+                                                      : tr("梁: 上端の高さの平面で、両端の 2 点をクリック（断面は部材の設定）"));
+    connect(act, &QAction::triggered, this, [this, e = std::string(entry)] { startMember(e); });
+    button->setDefaultAction(act);
     bar->addWidget(button);
   }
   bar->addSeparator();
@@ -8896,7 +8914,7 @@ void MainWindow::showPermitWorkflow() {
           setSelection({target.toStdString()});
           showPorchDialog(target.toStdString());
         } else {
-          setStatus(tr("玄関・勝手口の扉のある壁を選び、プロパティの開口の行の「この扉にポーチを付ける...」「この扉の外に段を付ける...」を押します"));
+          setStatus(tr("玄関・勝手口の扉を選びます（平面なら扉の記号をクリック、または扉のある壁を選ぶ）。プロパティの開口の行の「この扉に付ける ▾」から「ポーチを付ける...」「外に段を付ける...」を押します"));
         }
         refreshPanels();
         break;

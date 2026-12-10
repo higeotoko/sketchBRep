@@ -18,6 +18,7 @@
 #include <set>
 
 #include <QKeyEvent>
+#include <QToolTip>
 #include <Standard_Failure.hxx>
 #include <Geom_Surface.hxx>
 #include <Geom_OffsetSurface.hxx>
@@ -268,12 +269,63 @@ doc::ObjectId addressedIn(const doc::Document& document, const doc::ObjectId& le
   return {};  // outside the edited group
 }
 
+// In a plan (docs/114, lane handfix): the opening whose place in the plan is under the cursor, where its
+// symbol and mark are drawn: within its width, from a little outside the wall to a little inside it, and cut by
+// the plan. The move tool grabs it; the select tool picks it before what lies over it (the frame's joists).
+std::optional<std::pair<doc::ObjectId, std::size_t>> planOpeningAt(ToolHost& host, const QPoint& pos) {
+  const auto cut = host.viewport().planCut();
+  if (!cut) return std::nullopt;
+  const doc::Modeler& m = host.modeler();
+  const snap::Ray ray = host.viewport().rayAt(pos);
+  if (std::abs(ray.direction.Z()) <= 1e-6) return std::nullopt;
+  const double t = (*cut - ray.origin.Z()) / ray.direction.Z();
+  const gp_Pnt p = ray.origin.Translated(gp_Vec(ray.direction) * t);
+  double best = 1e300;
+  std::optional<std::pair<doc::ObjectId, std::size_t>> found;
+  for (const doc::OpeningRow& r : doc::openingSchedule(m.document()).rows) {
+    if (*cut < r.bottom || *cut > r.bottom + r.height) continue;
+    if (addressedIn(m.document(), r.host, host.editingGroup()) != r.host) continue;
+    const gp_Vec to(r.center, gp_Pnt(p.X(), p.Y(), r.center.Z()));
+    const double along = to.Dot(gp_Vec(gp::DZ().Crossed(r.normal))), out = to.Dot(gp_Vec(r.normal));
+    if (std::abs(along) > r.width / 2 + 50.0 || out > 150.0 || out < -r.depth - 150.0) continue;
+    const double d = std::abs(along) + std::abs(out + r.depth / 2);
+    if (d < best) best = d, found = std::make_pair(r.host, r.index);
+  }
+  return found;
+}
+
 doc::ObjectId SelectTool::target(const doc::ObjectId& leaf) const {
   return addressedIn(host_.modeler().document(), leaf, host_.editingGroup());
 }
 
 void SelectTool::mousePress(const ToolEvent& e) {
   const Mode mode = modeOf(e.modifiers);
+  // Lane handfix: in a plan, a click on a door / window's place picks that opening (its hole's faces), before
+  // the frame's joists drawn over it, so its row in the properties (ポーチ・段・出窓・庇) is one click away.
+  // Alt picks what lies there as before.
+  if (!(e.modifiers & Qt::AltModifier)) {
+    if (const auto under = planOpeningAt(host_, e.pos)) {
+      std::vector<ElementRef> hole;
+      const doc::Modeler& m = host_.modeler();
+      for (const ElementRef& r : host_.viewport().allElements(under->first)) {
+        if (r.type != TopAbs_FACE) continue;
+        const TopoDS_Shape face = host_.viewport().elementShape(r);
+        if (face.IsNull() || face.ShapeType() != TopAbs_FACE) continue;
+        if (const auto index = m.openingOfFace(r.objectId, TopoDS::Face(face)); index && *index == under->second)
+          hole.push_back(r);
+      }
+      if (!hole.empty()) {
+        beforeElements_ = host_.elementSelection();
+        beforeWhole_ = host_.wholeSelection();
+        boxStart_ = e.pos;
+        boxMode_ = mode;
+        boxOverElement_ = true;
+        sinceDoubleClick_.invalidate();
+        apply(hole, {}, mode);
+        return;
+      }
+    }
+  }
   const auto picked = host_.viewport().pickElement(e.pos);
   if (!picked) {
     // Empty space: a click clears the selection, a drag selects a box.
@@ -1619,6 +1671,7 @@ void OpeningTool::activate() {
 }
 
 void OpeningTool::cancel() {
+  QToolTip::hideText();  // lane handfix
   if (choosing_) {  // docs/189: kept as placed, with the way it was given
     choosing_.reset();
     host_.viewport().clearPreview();
@@ -1826,6 +1879,12 @@ void OpeningTool::mouseMove(const ToolEvent& e) {
   hover_ = targetAt(e);
   Viewport& vp = host_.viewport();
   vp.setRoleShapes({});
+  // Lane handfix (handson-pre §3 の 6): the frame's note by the cursor as well; at 175 % the status bar shows only its
+  // first words (the bar's other widgets take the rest).
+  if (hover_ && !hover_->overlaps && !hover_->frameNote.isEmpty())
+    QToolTip::showText(vp.mapToGlobal(e.pos + QPoint(16, 16)), hover_->frameNote, &vp);
+  else
+    QToolTip::hideText();
   if (!hover_) {
     vp.clearPreview();
     host_.setStatus(ambiguousPlan_ ? QObject::tr("壁が重なっています。交点から離すか、3D・立面で壁面を選んでください") :
@@ -1886,8 +1945,11 @@ void OpeningTool::mouseMove(const ToolEvent& e) {
     const auto footprint = geom::makeRectangleFace(plan, settings_.width, depth);
     if (footprint) vp.setRoleShapes({{*footprint, Quantity_Color(.18, .42, .92, Quantity_TOC_RGB)}});
   }
-  QString status = QObject::tr("クリックで開口をあける（%1）  端から %2 / %3")
-                       .arg(settingsText(), mm(hover_->fromStart), mm(hover_->toEnd)) +
+  // Lane handfix (handson-pre §3 の 6): with a note about the frame, the note first and the opening's settings left out
+  // (they are on the toolbar), so the note fits the status bar at 175 %.
+  QString status = (hover_->frameNote.isEmpty()
+                        ? QObject::tr("クリックで開口をあける（%1）  端から %2 / %3").arg(settingsText(), mm(hover_->fromStart), mm(hover_->toEnd))
+                        : QObject::tr("クリックであける  端から %1 / %2").arg(mm(hover_->fromStart), mm(hover_->toEnd))) +
                    (hover_->snap.isEmpty() ? QString() : QStringLiteral("  [") + hover_->snap + QStringLiteral("]"));
   if (hover_->frameHits.empty() && !hover_->frameNote.isEmpty()) {
     // Lane gridframe: before the frame is made, the grid's columns-to-be are said (nothing to show in red).
@@ -4474,26 +4536,9 @@ std::optional<MoveTool::OpeningGrab> MoveTool::openingAt(const ToolEvent& e) {
     }
     if (index) hostId = element->objectId;
   }
-  // In a plan (docs/114): the opening whose place in the plan is under the cursor, where its
-  // symbol and mark are drawn: within its width, from a little outside the wall to a little
-  // inside it, and cut by the plan.
-  const auto cut = host_.viewport().planCut();
-  if (!index && cut && elements.empty() && host_.selection().empty()) {
-    const snap::Ray ray = host_.viewport().rayAt(e.pos);
-    if (std::abs(ray.direction.Z()) > 1e-6) {
-      const double t = (*cut - ray.origin.Z()) / ray.direction.Z();
-      const gp_Pnt p = ray.origin.Translated(gp_Vec(ray.direction) * t);
-      double best = 1e300;
-      for (const doc::OpeningRow& r : doc::openingSchedule(m.document()).rows) {
-        if (*cut < r.bottom || *cut > r.bottom + r.height) continue;
-        if (addressedIn(m.document(), r.host, host_.editingGroup()) != r.host) continue;
-        const gp_Vec to(r.center, gp_Pnt(p.X(), p.Y(), r.center.Z()));
-        const double along = to.Dot(gp_Vec(gp::DZ().Crossed(r.normal))), out = to.Dot(gp_Vec(r.normal));
-        if (std::abs(along) > r.width / 2 + 50.0 || out > 150.0 || out < -r.depth - 150.0) continue;
-        const double d = std::abs(along) + std::abs(out + r.depth / 2);
-        if (d < best) best = d, hostId = r.host, index = r.index;
-      }
-    }
+  // In a plan (docs/114): the opening whose place in the plan is under the cursor.
+  if (!index && elements.empty() && host_.selection().empty()) {
+    if (const auto under = planOpeningAt(host_, e.pos)) hostId = under->first, index = under->second;
   }
   if (!index) return std::nullopt;
   const auto list = m.openings(hostId);

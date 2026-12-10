@@ -30,6 +30,34 @@
 
 namespace sbr::app {
 using nlohmann::json;
+namespace {
+// Lane handfix (handson-pre §3 の 13): a grid number shown as its axis's name (X3.5, Y2) where the grid has one; the
+// value stays the number (the input the AI gives). Typing a name or a number works.
+class GridIndexSpin : public QSpinBox {
+ public:
+  GridIndexSpin(QWidget* parent, QStringList names) : QSpinBox(parent), names_(std::move(names)) {
+    if (!names_.isEmpty()) setToolTip(tr("通り芯 %1（番号 0 から %2）").arg(names_.join(QStringLiteral("・"))).arg(names_.size() - 1));
+  }
+ protected:
+  QString textFromValue(int value) const override {
+    return value >= 0 && value < names_.size() ? names_[value] : QString::number(value);
+  }
+  int valueFromText(const QString& text) const override {
+    const int at = names_.indexOf(text.trimmed());
+    return at >= 0 ? at : text.trimmed().toInt();
+  }
+  QValidator::State validate(QString& text, int&) const override {
+    bool number = false;
+    text.trimmed().toInt(&number);
+    if (number || names_.contains(text.trimmed())) return QValidator::Acceptable;
+    for (const QString& n : names_)
+      if (n.startsWith(text.trimmed())) return QValidator::Intermediate;
+    return text.trimmed().isEmpty() ? QValidator::Intermediate : QValidator::Invalid;
+  }
+ private:
+  QStringList names_;
+};
+}  // namespace
 
 bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string& replace,
                                     bool preserveEdited, const std::vector<std::string>& foundations,
@@ -154,6 +182,16 @@ void MainWindow::showTimberFrameDialog() {
       o = o->parent.empty() ? nullptr : modeler_.document().find(o->parent);
     }
   }
+  // Lane handfix (handson-pre §3 の 4): opened with nothing of a frame picked, the model's one frame is the one to make
+  // again (not a second frame beside it). With several, the person picks one first: said in the window.
+  int frames = 0;
+  if (frame.empty()) {
+    std::string only;
+    for (const doc::Object& o : modeler_.document().objects())
+      if (const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty() && o.parent.empty())
+        ++frames, only = o.id;
+    if (frames == 1) frame = only;
+  }
   json initial = guide.at("recipes").at("entries").at("post_beam_2storey").at("defaults");
   if (!frame.empty()) {
     const auto& state =
@@ -161,13 +199,23 @@ void MainWindow::showTimberFrameDialog() {
     initial.merge_patch(json::parse(state).at("inputs"));
     if (grid.empty() && initial.contains("grid")) grid = initial.at("grid").get<std::string>();
   }
+  // Lane handfix: the grid's axis names, for the tables given in grid numbers.
+  QStringList xNames, yNames;
+  if (const auto* g = grid.empty() ? nullptr : modeler_.gridSpec(grid)) {
+    for (const auto& a : g->x) xNames << QString::fromStdString(a.name);
+    for (const auto& a : g->y) yNames << QString::fromStdString(a.name);
+  }
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("timberFrameDialog"));
-  dialog.setWindowTitle(tr("木造架構を作成"));
+  const QString frameName = frame.empty() ? QString() : QString::fromStdString(modeler_.document().find(frame)->name);
+  dialog.setWindowTitle(frame.empty() ? tr("木造架構を作成") : tr("木造架構を作り直す（%1）").arg(frameName));
   auto* layout = new QVBoxLayout(&dialog);
-  auto* intro =
-      new QLabel(tr("在来軸組・和小屋の概略形を作ります。プレビューしてから確定できます。<br>"
-                    "梁せいは仮の値、金物の製品と継手は未選定です。構造の照査は行いません。"));
+  QString head = frame.empty()
+      ? tr("在来軸組と小屋組（和小屋・登り梁）の概略形を作ります。プレビューしてから確定できます。<br>")
+      : tr("今の架構「%1」を、下の入力で作り直します（入力は今の架構の物）。プレビューしてから確定できます。<br>").arg(frameName);
+  if (frame.empty() && frames > 1)
+    head += tr("<b>架構が %1 個あります。作り直す時は、その架構を選んでから開いてください（このままでは新しく作ります）。</b><br>").arg(frames);
+  auto* intro = new QLabel(head + tr("梁せいは仮の値、金物の製品と継手は未選定です。構造の照査は行いません。"));
   intro->setWordWrap(true);
   layout->addWidget(intro);
   auto* settings = new QWidget(&dialog);
@@ -182,7 +230,7 @@ void MainWindow::showTimberFrameDialog() {
   useGrid->setChecked(!grid.empty());
   useGrid->setEnabled(!grid.empty());
   form->addRow(useGrid);
-  auto* replacing = new QCheckBox(tr("選択した架構を作り直す"));
+  auto* replacing = new QCheckBox(frame.empty() ? tr("選択した架構を作り直す") : tr("架構「%1」を作り直す（外すと、もう 1 つ新しく作ります）").arg(frameName));
   replacing->setObjectName(QStringLiteral("timberReplace"));
   replacing->setChecked(!frame.empty());
   replacing->setEnabled(!frame.empty());
@@ -281,11 +329,11 @@ void MainWindow::showTimberFrameDialog() {
   throughPoints->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
   throughPoints->setMaximumHeight(140);
   throughPoints->setToolTip(through->itemData(2, Qt::ToolTipRole).toString());
-  auto addThroughPoint = [throughPoints](int i, int j) {
+  auto addThroughPoint = [throughPoints, xNames, yNames](int i, int j) {
     const int row = throughPoints->rowCount();
     throughPoints->insertRow(row);
     for (int c = 0; c < 2; ++c) {
-      auto* spin = new QSpinBox(throughPoints);
+      auto* spin = new GridIndexSpin(throughPoints, c == 0 ? xNames : yNames);
       spin->setRange(0, 40);
       spin->setValue(c == 0 ? i : j);
       throughPoints->setCellWidget(row, c, spin);
@@ -307,7 +355,7 @@ void MainWindow::showTimberFrameDialog() {
       if (inFrame && std::sscanf(key->second.c_str(), "column/%d/%d/1", &i, &j) == 2) addThroughPoint(i, j);
     }
   }
-  form->addRow(tr("通し柱の点（通り芯番号の交点）"), throughPoints);
+  form->addRow(tr("通し柱の点（通り芯の交点）"), throughPoints);
   auto* throughButtons = new QWidget(settings);
   auto* throughRow = new QHBoxLayout(throughButtons);
   throughRow->setContentsMargins(0, 0, 0, 0);
@@ -574,7 +622,7 @@ void MainWindow::showTimberFrameDialog() {
     const int values[] = {entry.value("storey", 2), entry.at("x")[0], entry.at("x")[1], entry.at("y")[0],
                           entry.at("y")[1]};
     for (int c = 0; c < 5; ++c) {
-      auto* spin = new QSpinBox(apertures);
+      auto* spin = c == 0 ? new QSpinBox(apertures) : new GridIndexSpin(apertures, c <= 2 ? xNames : yNames);
       spin->setRange(c == 0 ? 1 : 0, c == 0 ? 2 : 40);
       spin->setValue(values[c]);
       apertures->setCellWidget(row, c, spin);
@@ -611,7 +659,7 @@ void MainWindow::showTimberFrameDialog() {
     innerSills->insertRow(row);
     const int values[] = {entry.at("from")[0], entry.at("from")[1], entry.at("to")[0], entry.at("to")[1]};
     for (int c = 0; c < 4; ++c) {
-      auto* spin = new QSpinBox(innerSills);
+      auto* spin = new GridIndexSpin(innerSills, c % 2 == 0 ? xNames : yNames);
       spin->setRange(0, 40);
       spin->setValue(values[c]);
       innerSills->setCellWidget(row, c, spin);
@@ -648,7 +696,7 @@ void MainWindow::showTimberFrameDialog() {
     braceTable->insertRow(row);
     const int values[] = {entry.value("storey", 1), entry.at("from")[0], entry.at("from")[1], entry.at("to")[0], entry.at("to")[1]};
     for (int c = 0; c < 5; ++c) {
-      auto* spin = new QSpinBox(braceTable);
+      auto* spin = c == 0 ? new QSpinBox(braceTable) : new GridIndexSpin(braceTable, c % 2 == 1 ? xNames : yNames);
       spin->setRange(c == 0 ? 1 : 0, c == 0 ? 2 : 40);
       spin->setValue(values[c]);
       braceTable->setCellWidget(row, c, spin);
@@ -656,7 +704,7 @@ void MainWindow::showTimberFrameDialog() {
   };
   const bool hadBraces = initial.contains("braces") && initial.at("braces").is_array();
   for (const auto& entry : initial.value("braces", json::array())) addBrace(entry);
-  form->addRow(tr("筋かい（通り芯番号の区間）"), braceTable);
+  form->addRow(tr("筋かい（通り芯の区間）"), braceTable);
   auto* braceButtons = new QWidget(settings);
   auto* braceRow = new QHBoxLayout(braceButtons);
   braceRow->setContentsMargins(0, 0, 0, 0);
@@ -749,7 +797,7 @@ void MainWindow::showTimberFrameDialog() {
     const int row = columns->rowCount();
     columns->insertRow(row);
     for (int c = 0; c < 2; ++c) {
-      auto* spin = new QSpinBox(columns);
+      auto* spin = new GridIndexSpin(columns, c == 0 ? xNames : yNames);
       spin->setRange(0, 40);
       spin->setValue(point.is_array() && point.size() == 2 && point[c].is_number_integer() ? point[c].get<int>() : 0);
       columns->setCellWidget(row, c, spin);

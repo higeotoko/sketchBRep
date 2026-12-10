@@ -11,6 +11,7 @@
 #include <functional>
 #include <optional>
 
+#include <QRegularExpression>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
@@ -226,14 +227,15 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
   auto* basis = combo("sashSizeBasis");
   basis->addItem(tr("内法基準寸法 w×h（軸組の開口。ふつうはこれ）"), QStringLiteral("inner"));
   basis->addItem(tr("枠外形 W×H"), QStringLiteral("outer"));
-  form->addRow(tr("1 シリーズ"), series);
-  form->addRow(tr("2 開き方"), kind);
-  form->addRow(tr("3 寸法"), size);
-  auto* gradeLabel = new QLabel(tr("4 防火設備の種類"), &dialog);
+  // Lane handfix: no numbers (the fire row is hidden for most products, which left a gap at 4; 勝手 had none).
+  form->addRow(tr("シリーズ"), series);
+  form->addRow(tr("開き方"), kind);
+  form->addRow(tr("寸法"), size);
+  auto* gradeLabel = new QLabel(tr("防火設備の種類"), &dialog);
   form->addRow(gradeLabel, grade);
-  form->addRow(tr("5 枠（性能の区分）"), frame);
-  form->addRow(tr("6 ガラス"), glass);
-  form->addRow(tr("7 付属部材（U の列）"), accessory);
+  form->addRow(tr("枠（性能の区分）"), frame);
+  form->addRow(tr("ガラス"), glass);
+  form->addRow(tr("付属部材（U の列）"), accessory);
   form->addRow(QString(), lattice);
   form->addRow(tr("勝手"), hand);
   form->addRow(tr("開口の大きさ"), basis);
@@ -346,7 +348,9 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
     // its own fields, e.g. fire_equipment): the AI reads them all (sash_catalog's notes).
     for (const auto& n : r.family->notes)
       if (n.find("SketchBRep") == std::string::npos && n.find('_') == std::string::npos)
-        lines << tr("<span style='color:#666'>メーカー資料の注意：%1</span>").arg(q(n).toHtmlEscaped());
+        // Lane handfix: the library's pointers to SketchBRep's own records (（docs/14）) are not for the person.
+        lines << tr("<span style='color:#666'>メーカー資料の注意：%1</span>")
+                     .arg(q(n).remove(QRegularExpression(QStringLiteral("（docs/[^）]*）"))).toHtmlEscaped());
     result->setText(lines.join(QStringLiteral("<br>")));
     apply->setEnabled(true);
     const std::string chosen = doc::sashChoiceJson(choice());
