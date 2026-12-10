@@ -105,10 +105,11 @@ OverlayPanel::OverlayPanel(MainWindow* window)
   auto* update = new QPushButton(tr("モデルから更新"), content);
   update->setObjectName(QStringLiteral("overlayRefresh"));
   layout->addWidget(update);
-  connect(update, &QPushButton::clicked, this, &OverlayPanel::refresh);
-  connect(kind_, &QComboBox::currentIndexChanged, this, [this] { refresh(); });
-  connect(lowFrom_, &QDoubleSpinBox::valueChanged, this, [this] { refresh(); });
-  connect(nearMm_, &QDoubleSpinBox::valueChanged, this, [this] { refresh(); });
+  connect(update, &QPushButton::clicked, this, &OverlayPanel::recompute);
+  connect(kind_, &QComboBox::currentIndexChanged, this, [this] { recompute(); });
+  // The bounds only sort the figures into grades: recolour what is there (lane perfoverlay; it took 20 s per step).
+  connect(lowFrom_, &QDoubleSpinBox::valueChanged, this, [this] { regrade(); });
+  connect(nearMm_, &QDoubleSpinBox::valueChanged, this, [this] { regrade(); });
   connect(table_, &QTableWidget::currentCellChanged, this, [this](int row, int) { light(row); });
   connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
     if (row < 0 || row >= static_cast<int>(overlay_.items.size())) return;
@@ -141,11 +142,27 @@ void OverlayPanel::setKind(const std::string& kind) {
   if (index >= 0) kind_->setCurrentIndex(index);
 }
 
+// Lane perfoverlay: the window opened again over an unchanged model shows the colours it has (the walls were worked out
+// again on each opening, 11 s on 例題H); a changed model, or another kind, works them out.
 void OverlayPanel::refresh() {
+  if (sequence_ >= 0 && sequence_ == static_cast<long long>(window_->modeler().document().sequence()) &&
+      overlay_.kind == kind_->currentData().toString().toStdString()) {
+    populate();
+    return;
+  }
+  recompute();
+}
+
+void OverlayPanel::recompute() {
   overlay_ = doc::overlayOf(window_->modeler().document(), kind_->currentData().toString().toStdString(), lowFrom_->value(),
                           nearMm_->value());
   sequence_ = window_->modeler().document().sequence();
   status_->setText(tr("%1 件").arg(overlay_.items.size()));
+  populate();
+}
+
+void OverlayPanel::regrade() {
+  doc::regradeOverlay(overlay_, lowFrom_->value(), nearMm_->value());
   populate();
 }
 
@@ -194,7 +211,7 @@ void OverlayPanel::populate() {
     const QStringList cells{words, text(i.group), text(i.label), QString::fromUtf8(usage), detail};
     for (int c = 0; c < cells.size(); ++c) {
       auto* cell = new QTableWidgetItem(cells[c]);
-      if (c == 0) {  // the grade's colour, its words in black (white on 余裕あり's white could not be read)
+      if (c == 0) {  // the grade's colour, its words in black (readable on the pale colours)
         cell->setBackground(qcolor(doc::overlayColor(i.grade)));
         cell->setForeground(QColor(20, 20, 20));
       }
