@@ -84,6 +84,10 @@ class PermitSpeedGui : public QObject {
       settle();
       const auto& document = w.modeler().document();
       qInfo().noquote() << "== " << QFileInfo(path).fileName();
+      // SBR_PERMITSPEED_MARKS="1,2,3": those stages marked 確認済み first (as the owner's file has them; on the copy only).
+      for (const QString& n : qEnvironmentVariable("SBR_PERMITSPEED_MARKS").split(QLatin1Char(','), Qt::SkipEmptyParts))
+        QVERIFY(w.modeler().setPermitConfirmation(n.toInt(), true));
+      settle();
       // The core's rows per stage, alone.
       for (int s = 1; s <= 12 && qEnvironmentVariable("SBR_PERMITSPEED_CORE") != QStringLiteral("0"); ++s) {
         QElapsedTimer t;
@@ -108,13 +112,17 @@ class PermitSpeedGui : public QObject {
                                  .arg(shown.size()).arg(solids.size()).arg(t.elapsed());
         for (int s = 0; s < 12; ++s) {
           doc::Document copy = document;
+          // The constructor reads stage 1 and the marks' stages (their ✓ / 要再確認), as every refresh did before.
+          t.restart();
           app::PermitWorkflowPanel panel(copy, [](app::PermitWorkflowPanel::Action, const QString&) {});
+          const auto marks = t.elapsed();
           auto* phases = panel.findChild<QListWidget*>(QStringLiteral("permitWorkflowPhases"));
           t.restart();
           if (s == 0) phases->setCurrentRow(1);  // stage 1 was read by the constructor: read it again
           phases->setCurrentRow(s);
           const auto ms = t.elapsed();
-          qInfo().noquote() << QStringLiteral("uncached stage %1: %2 ms").arg(s + 1).arg(ms);
+          qInfo().noquote() << QStringLiteral("uncached stage %1: %2 ms; with stage 1 and the marked stages as a refresh did: %3 ms")
+                                   .arg(s + 1).arg(ms).arg(ms + marks);
         }
       }
       t.start();
@@ -172,8 +180,11 @@ class PermitSpeedGui : public QObject {
         times["stage again"].push_back(t.elapsed());
         qInfo().noquote() << QStringLiteral("stage %1 again: %2 ms").arg(s + 1).arg(times["stage again"].back());
       }
-      // The mark given and taken away (stage 3), each one undo step and a refresh.
-      p.phases->setCurrentRow(2);
+      // The mark given (この工程を確認した) at stage SBR_PERMITSPEED_MARK_STAGE (3), the next stage opened, back, and the mark
+      // taken away: each mark one undo step and a refresh.
+      const int markStage = std::clamp(qEnvironmentVariableIntValue("SBR_PERMITSPEED_MARK_STAGE") > 0
+                                           ? qEnvironmentVariableIntValue("SBR_PERMITSPEED_MARK_STAGE") : 3, 1, 11);
+      p.phases->setCurrentRow(markStage - 1);
       settle();
       for (int k = 0; k < 2; ++k) {
         t.restart();
@@ -181,7 +192,15 @@ class PermitSpeedGui : public QObject {
         settle();
         const auto mark = t.elapsed();
         times["mark"].push_back(mark);
-        qInfo().noquote() << QStringLiteral("mark %1: %2 ms").arg(k == 0 ? "given" : "taken").arg(mark);
+        qInfo().noquote() << QStringLiteral("mark %1 at stage %2: %3 ms").arg(k == 0 ? "given" : "taken").arg(markStage).arg(mark);
+        if (k == 0) {
+          t.restart();
+          p.phases->setCurrentRow(markStage);
+          settle();
+          qInfo().noquote() << QStringLiteral("then stage %1: %2 ms").arg(markStage + 1).arg(t.elapsed());
+          p.phases->setCurrentRow(markStage - 1);
+          settle();
+        }
       }
       for (const auto& [what, list] : times) {
         qint64 sum = 0, top = 0;
