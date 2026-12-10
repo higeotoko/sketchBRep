@@ -318,7 +318,7 @@ PermitCheck interiorFireCheck(const Document& document) {
 // ---------------------------------------------------------------------------------------------------------------
 // A8-7: the outer walls in the 延焼のおそれのある部分.
 
-FireSpreadWalls fireSpreadWalls(const Document& document) {
+static FireSpreadWalls fireSpreadWallsMade(const Document& document) {
   FireSpreadWalls out;
   const FireSpreadStudy study = fireSpreadStudy(document, false, false);
   out.configured = study.configured && !study.changed && !study.bases.empty() && !study.floors.empty();
@@ -370,7 +370,7 @@ FireSpreadWalls fireSpreadWalls(const Document& document) {
   return out;
 }
 
-std::vector<PermitCheck> fireEnvelopeChecks(const Document& document) {
+static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document) {
   std::vector<PermitCheck> out;
   const auto outline = projectOutline(document);
   const auto value = [&](const char* key) { return outline.count(key) ? outline.at(key) : std::string(); };
@@ -689,7 +689,7 @@ bool hasAny(const std::string& name, const std::vector<std::string>& words) {
 
 }  // namespace
 
-FireLayerReview fireLayerReview(const Document& document) {
+static FireLayerReview fireLayerReviewMade(const Document& document) {
   FireLayerReview out;
   const FireEnvelope e = fireEnvelopeOf(document);
   const FireSpecOption* option = fireSpecOption(e.wall);
@@ -890,6 +890,18 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
   notes.push_back("外壁は階ごと（掛かる枚数・一番近い外壁の距離）。どの壁かは段階10「外壁の防火」の行で選ぶ。");
   table.notes.insert(table.notes.begin(), notes.begin(), notes.end());
   return table;
+}
+
+// Lane permitspeed (docs/lanes/permitspeed.md): stage 10 of the permit workflow asks for these again and again (the walls
+// 5 times): kept with the document while it is the same (Document::kept).
+FireSpreadWalls fireSpreadWalls(const Document& document) {
+  return document.kept<FireSpreadWalls>("fire_spread_walls", [&] { return fireSpreadWallsMade(document); });
+}
+std::vector<PermitCheck> fireEnvelopeChecks(const Document& document) {
+  return document.kept<std::vector<PermitCheck>>("fire_envelope_checks", [&] { return fireEnvelopeChecksMade(document); });
+}
+FireLayerReview fireLayerReview(const Document& document) {
+  return document.kept<FireLayerReview>("fire_layer_review", [&] { return fireLayerReviewMade(document); });
 }
 
 }  // namespace sbr::doc

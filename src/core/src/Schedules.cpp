@@ -170,7 +170,7 @@ struct Csv {
 std::string kindName(const std::string& kind) { return kind == "window" ? "窓" : kind == "door" ? "扉" : "開口"; }
 }  // namespace
 
-OpeningSchedule openingSchedule(const Document& document) {
+static OpeningSchedule openingScheduleMade(const Document& document) {
   OpeningSchedule out;
   // docs/260 (owner 2026-11-22 "wd にして"): a wall without a build-up with a closed room on both
   // sides of an opening is an inner wall (WD / WW). The rooms read once, when such a wall is met.
@@ -476,7 +476,7 @@ RoomSchedule roomSchedule(const Document& document) {
   return out;
 }
 
-RoomOpeningInputs roomOpeningInputs(const Document& document) {
+static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
   const auto rooms = Modeler::roomsIn(document);
   RoomOpeningInputs out;
   out.openings = openingSchedule(document).rows;
@@ -781,7 +781,7 @@ std::optional<std::pair<double, const Object*>> lowestOver(const std::vector<Par
                                                            double x, double y, double zMin, double reach);
 }  // namespace
 
-std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& document) {
+static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Document& document) {
   std::vector<DaylightFactorEstimate> out;
   // Lane ifix (例題I 誤-7): where the vertical distance is measured to (drawingChoices "daylight_height").
   const bool underside = drawingChoices(document).daylightHeight == "underside";
@@ -4965,12 +4965,13 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
 }
 
 namespace {
-// The stages read from the model alone (the site stage is read in the app: it shows its own rows).
+// The stages read from the model alone (the site stage is read in the app: it shows its own rows). Lane permitspeed: the
+// rows kept with the document (permitStageRows): stages 11 and 12 and the marks ask for every stage.
 std::vector<std::pair<std::string, std::vector<PermitCheck>>> modelStages(const Document& document) {
-  return {{"2 通り芯", permitGridChecks(document)},   {"3 平面", permitPlanChecks(document)},
-          {"5 階段", permitStairChecks(document)},     {"6 屋根・庇・バルコニー", permitRoofChecks(document)},
-          {"7 耐力壁", permitBraceChecks(document)},    {"8 基礎", permitFoundationChecks(document)},
-          {"9 省エネ・設備", permitEnergyChecks(document)}, {"10 立面・断面", permitElevationChecks(document)}};
+  return {{"2 通り芯", permitStageRows(document, 2)},   {"3 平面", permitStageRows(document, 3)},
+          {"5 階段", permitStageRows(document, 5)},     {"6 屋根・庇・バルコニー", permitStageRows(document, 6)},
+          {"7 耐力壁", permitStageRows(document, 7)},    {"8 基礎", permitStageRows(document, 8)},
+          {"9 省エネ・設備", permitStageRows(document, 9)}, {"10 立面・断面", permitStageRows(document, 10)}};
 }
 }  // namespace
 
@@ -5109,7 +5110,8 @@ std::vector<PermitCheck> permitOutputChecks(const Document& document) {
 }
 
 SitePlanTitle sitePlanTitle(const Document& document) {
-  return sitePlanTitle(permitSiteChecks(document), permitElevationChecks(document));
+  // Lane permitspeed: stages 1 and 10 as made (permitSiteChecks, permitElevationChecks), kept with the document.
+  return sitePlanTitle(permitStageRows(document, 1), permitStageRows(document, 10));
 }
 
 SitePlanTitle sitePlanTitle(const std::vector<PermitCheck>& stage1, const std::vector<PermitCheck>& stage10) {
@@ -5659,7 +5661,7 @@ PermitCheck permitFloorHeightCheck(const Document& document) {
 }
 
 namespace {
-std::vector<PermitCheck> permitChecksAsMade(const Document& document, int stage) {
+std::vector<PermitCheck> permitChecksMade(const Document& document, int stage) {
   switch (stage) {
     case 1: return permitSiteChecks(document);
     case 2: return permitGridChecks(document);
@@ -5677,6 +5679,13 @@ std::vector<PermitCheck> permitChecksAsMade(const Document& document, int stage)
   }
 }
 }  // namespace
+
+// Lane permitspeed: kept with the document while it is the same (Document::kept): the rows of a stage do not change unless
+// the model does. Stage 12 reads the marks of stages 1-11 (人の確認): a mark given or taken makes it again, not the others.
+std::vector<PermitCheck> permitStageRows(const Document& document, int stage) {
+  return document.kept<std::vector<PermitCheck>>(
+      "permit_stage_rows:" + std::to_string(stage), [&] { return permitChecksMade(document, stage); }, stage == 12);
+}
 
 std::string readerWords(const Document& document, std::string s) {
   // The app's own names: an English kind and a number (isAppDefaultName) said as the kind in Japanese, the number kept (the
@@ -5729,12 +5738,15 @@ std::string readerWords(const Document& document, std::string s) {
 std::vector<PermitCheck> permitChecks(const Document& document, int stage) {
   // Lane hlast (例題H の 3 回目の比べ 見2): the rows in the reader's words, as the paper (the app's own names, input keys
   // and a lone frame's name were left in the rows: 「Wall 8」「lean_to_cm_m2」「木造架構 1 1FL」).
-  std::vector<PermitCheck> rows = permitChecksAsMade(document, stage);
-  for (PermitCheck& r : rows) {
-    r.item = readerWords(document, r.item);
-    r.details = readerWords(document, r.details);
-  }
-  return rows;
+  // Lane permitspeed: kept with the document as the stage's rows are (the marks ask for them on every refresh).
+  return document.kept<std::vector<PermitCheck>>("permit_checks:" + std::to_string(stage), [&] {
+    std::vector<PermitCheck> rows = permitStageRows(document, stage);
+    for (PermitCheck& r : rows) {
+      r.item = readerWords(document, r.item);
+      r.details = readerWords(document, r.details);
+    }
+    return rows;
+  }, stage == 12);
 }
 
 namespace {
@@ -6621,7 +6633,10 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   return out;
 }
 
-AreaTable areaTable(const Document& document) { return measureAreas(document); }
+// Lane permitspeed: kept with the document (Document::kept): the permit workflow's stages ask for it 7-16 times each.
+AreaTable areaTable(const Document& document) {
+  return document.kept<AreaTable>("area_table", [&] { return measureAreas(document); });
+}
 
 Result<std::vector<draw::Sheet>> areaEvidenceSheets(const Document& document, double scale) {
   using R = Result<std::vector<draw::Sheet>>;
@@ -9580,4 +9595,19 @@ std::string areaTableCsv(const AreaTable& table) {
   return csv.out.str();
 }
 
+}  // namespace sbr::doc
+
+namespace sbr::doc {
+// Lane permitspeed (docs/lanes/permitspeed.md): read from the document alone and asked for again and again by the permit
+// workflow's stages (each stage several times): kept with the document while it is the same (Document::kept).
+OpeningSchedule openingSchedule(const Document& document) {
+  return document.kept<OpeningSchedule>("opening_schedule", [&] { return openingScheduleMade(document); });
+}
+RoomOpeningInputs roomOpeningInputs(const Document& document) {
+  return document.kept<RoomOpeningInputs>("room_opening_inputs", [&] { return roomOpeningInputsMade(document); });
+}
+std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& document) {
+  return document.kept<std::vector<DaylightFactorEstimate>>("daylight_factor_estimates",
+                                                            [&] { return daylightFactorEstimatesMade(document); });
+}
 }  // namespace sbr::doc

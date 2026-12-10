@@ -160,7 +160,7 @@ json reference(const Member& m) {
 }
 }
 
-Result<std::string> foundationSupports(const doc::Document& d,const std::string& options) {
+static Result<std::string> foundationSupportsMade(const doc::Document& d,const std::string& options) {
   try {
     const auto opt=json::parse(options);
     if(!opt.is_object()) throw std::runtime_error("objectが必要です");
@@ -521,5 +521,10 @@ Result<std::string> foundationSupports(const doc::Document& d,const std::string&
       {"notice","実形状の下面と支持面の重なり・高さの診断です。接合・アンカー・パッキン実体・支持耐力・地盤は未照査です。部分支持を合算して全面支持とは扱いません。"}}.dump();
   } catch(const Standard_Failure& e) {return Result<std::string>::failure(kernelMessage(e));}
     catch(const std::exception& e) {return Result<std::string>::failure(e.what());}
+}
+// Lane permitspeed (docs/lanes/permitspeed.md): stage 8 of the permit workflow asks for it twice (the foundation's rows and
+// the beams under the upper columns), about 1 s each on 例題H: kept with the document while it is the same (Document::kept).
+Result<std::string> foundationSupports(const doc::Document& d, const std::string& options) {
+  return d.kept<Result<std::string>>("foundation_supports:" + options, [&] { return foundationSupportsMade(d, options); });
 }
 }

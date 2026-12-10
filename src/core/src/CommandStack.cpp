@@ -17,8 +17,13 @@ void applySettings(Document& document, const PersistentSettings& settings) {
   PersistentSettings butLabels = settings;
   butLabels.labelPlacements = before.labelPlacements;
   const bool layoutOnly = butLabels == before;
+  // Lane permitspeed: only the permit workflow's marks (permitConfirmations): the stages' rows are as they were, and no
+  // object looks different (the 3D view does not show its objects again).
+  PersistentSettings butMarks = settings;
+  butMarks.permitConfirmations = before.permitConfirmations;
+  const bool marksOnly = butMarks == before;
   settings.applyTo(document.settings());
-  document.settingsChanged(!sectionOnly, layoutOnly);
+  document.settingsChanged(!sectionOnly && !marksOnly, layoutOnly, marksOnly);
 }
 
 // One object state to apply: the object as it should be, or removed.

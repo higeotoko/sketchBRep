@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ctime>
 #include <unordered_set>
 
 #include <sstream>
@@ -599,10 +600,11 @@ std::optional<std::vector<ObjectId>> Document::changedSince(std::uint64_t sequen
   return ids;
 }
 
-void Document::settingsChanged(bool affectsObjects, bool layoutOnly) {
+void Document::settingsChanged(bool affectsObjects, bool layoutOnly, bool marksOnly) {
   if (affectsObjects) fullChangeSequence_ = ++sequence_;
   else touch({});  // A view-only revision, without invalidating object displays.
   if (layoutOnly) ++layoutOnly_;  // lane f6: the model's stamp stays
+  if (marksOnly) ++marksOnly_;    // lane permitspeed: the kept results that do not read the marks stay
   notify();
 }
 
@@ -708,6 +710,33 @@ void Document::clear() {
 
 void Document::notify() const {
   for (const Listener& listener : listeners_) listener();
+}
+
+}  // namespace sbr::doc
+
+namespace sbr::doc {
+
+// Lane permitspeed: the document's state for the results kept with it (KeptResults): its sequence counts every change of
+// the objects, definitions, materials and settings made through it, but the drawings' hand work and (without `withMarks`)
+// the permit workflow's marks; the persistent settings are compared as well, those two left out the same way (a copy may
+// have its settings written directly), and the day (UTC) for the checks that look at the date.
+KeptState Document::keptState(bool withMarks) const {
+  KeptState state;
+  state.sequence = sequence_ - layoutOnly_ - (withMarks ? 0 : marksOnly_);
+  const std::time_t now = std::time(nullptr);
+  std::tm utc{};
+#ifdef _WIN32
+  gmtime_s(&utc, &now);
+#else
+  gmtime_r(&now, &utc);
+#endif
+  char day[16];
+  std::strftime(day, sizeof day, "%Y-%m-%d", &utc);
+  state.day = day;
+  state.settings = PersistentSettings::of(settings_);
+  state.settings.labelPlacements.clear();
+  if (!withMarks) state.settings.permitConfirmations.clear();
+  return state;
 }
 
 }  // namespace sbr::doc

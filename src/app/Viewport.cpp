@@ -3260,13 +3260,21 @@ void Viewport::syncRoomTags() {
 }
 
 void Viewport::syncFittings() {
+  std::set<std::string> shown;
+  if (!planCutZ_)  // plans draw their symbols instead
+    for (const doc::Object& o : modeler_.document().objects())
+      if (o.attributes.count("opening_fittings") && modeler_.document().isVisible(o.id) && !hiddenInView(o)) shown.insert(o.id);
+  // Lane permitspeed: the frames and glass are made of the document's objects and the openings shown alone: while no
+  // object changed (a selection, a row of the permit workflow pressed, a mark given) and the same openings are shown, the
+  // ones shown stay (they took 0.4-0.6 s per click on 例題H).
+  if (fittingsShown_ && fittingsShown_->second == shown) {
+    const auto changed = modeler_.document().changedSince(fittingsShown_->first);
+    if (changed && changed->empty()) return;
+  }
+  fittingsShown_ = std::make_pair(modeler_.document().sequence(), shown);
   for (const Handle(AIS_Shape)& f : fittings_) context_->Remove(f, Standard_False);
   fittings_.clear();
   fittingSolidCount_ = 0;
-  if (planCutZ_) return;  // plans draw their symbols instead
-  std::set<std::string> shown;
-  for (const doc::Object& o : modeler_.document().objects())
-    if (o.attributes.count("opening_fittings") && modeler_.document().isVisible(o.id) && !hiddenInView(o)) shown.insert(o.id);
   if (shown.empty()) return;
   const auto solids = draw::fittingSolids(modeler_.document(), &shown);
   struct Look {
