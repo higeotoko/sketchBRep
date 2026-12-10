@@ -68,6 +68,8 @@ class SheetLayoutDialog : public QDialog {
   int pages() const;
   // The drawings are made on another thread (the window stays usable); for checks: wait for them.
   bool computing() const;
+  // Lane perfdrawings: the sheets shown are the ones made before (shown at once, marked old) while they are made again.
+  bool showingOld() const;
   void refreshNow();
   // For checks and the AI: the sheet shown (by number such as A-04, or name), the words on it.
   bool showSheet(const QString& numberOrName);

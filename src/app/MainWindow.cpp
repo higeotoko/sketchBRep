@@ -6700,6 +6700,8 @@ doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tables
   spec.title.author = QSettings().value(QStringLiteral("drawing/author")).toString().toStdString();
   spec.title.date = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")).toStdString();
   if (const auto map = doc::vicinityMapOf(document)) spec.vicinity = fetchVicinityPicture(*map, tilesMessage);
+  // Lane perfdrawings: the app's one cache: what F6 made is what is written, and written again while nothing changed.
+  spec.cache = doc::sharedDrawingSetCache();
   return spec;
 }
 }  // namespace
@@ -6707,6 +6709,7 @@ doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tables
 void MainWindow::showPermitSubmission() {
   // The file list can be checked offline. A registered map is a drawing candidate until export.
   doc::DrawingSetSpec spec;
+  spec.cache = doc::sharedDrawingSetCache();  // lane perfdrawings
   std::optional<doc::HeightLimitEvidence> evidence;
   if (combinedHeightDraft_ && combinedHeightDraft_->sequence == modeler_.document().sequence())
     evidence = combinedHeightDraft_->evidence;
