@@ -16,6 +16,9 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTimer>
+#include <QImage>
+#include <functional>
 #include <nlohmann/json.hpp>
 #include "MainWindow.h"
 #include "SheetLayoutDialog.h"
@@ -30,30 +33,52 @@ class DrawHubGui : public QObject {
  private slots:
   void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
-  // Every door of the set is under ファイル › 図面一式 (the names the tests and the AI use are kept), none left beside it.
-  void theDoorsAreInOnePlace() {
+  // オーナー 2026-12-11「一旦はプレビューを通して、諸々修正確認してから、それぞれの書き出しがあるようにしたい」: the File menu
+  // has one door of the set, 図面一式..., which opens the preview; no menu item writes the set. The actions the menu had
+  // keep their names (in no menu); the ones that wrote the set open the preview, put together the same way.
+  void theOneDoorOpensThePreview() {
     app::MainWindow w;
     w.show();
     QVERIFY(QTest::qWaitForWindowExposed(&w));
-    auto* menu = w.findChild<QMenu*>(QStringLiteral("drawingSetMenu"));
-    QVERIFY(menu);
-    for (const char* name : {"sheetLayoutAction", "exportDrawingSetAction", "exportDrawingSetWithTablesAction",
-                             "exportDrawingSetCombinedAction", "exportDrawingSetFilesAction", "drawingPaper_A3", "drawingPaper_A2",
-                             "drawingPaper_auto", "sheetScaleAction", "drawingPenAction", "sectionDrawingsAction",
-                             "detailDrawingsAction", "exportDrawingAction", "showSitePlanAction", "areaEvidenceAction"}) {
-      auto* a = menu->findChild<QAction*>(QString::fromLatin1(name));
-      QVERIFY2(a, name);
-      QCOMPARE(w.findChildren<QAction*>(QString::fromLatin1(name)).size(), qsizetype(1));  // nowhere else
-    }
-    // The File menu itself holds no other door of the set.
+    auto* door = w.findChild<QAction*>(QStringLiteral("sheetLayoutAction"));
+    QVERIFY(door);
+    QCOMPARE(door->text(), QStringLiteral("図面一式..."));
     QMenu* file = nullptr;
     for (QAction* a : w.menuBar()->actions())
-      if (a->menu() && a->menu()->actions().contains(menu->menuAction())) file = a->menu();
-    QVERIFY(file);
-    for (QAction* a : file->actions()) {
-      QVERIFY2(!a->text().contains(QStringLiteral("図面一式を書き出す")), qPrintable(a->text()));
-      QVERIFY2(!a->text().contains(QStringLiteral("紙のレイアウト")), qPrintable(a->text()));
+      if (a->menu() && a->menu()->actions().contains(door)) file = a->menu();
+    QVERIFY2(file, "図面一式... is not in a menu of the bar");
+    for (const char* name : {"exportDrawingSetAction", "exportDrawingSetWithTablesAction", "exportDrawingSetCombinedAction",
+                             "drawingPaper_A3", "drawingPaper_A2", "drawingPaper_auto", "sheetScaleAction", "drawingPenAction",
+                             "sectionDrawingsAction", "detailDrawingsAction", "exportDrawingAction", "showSitePlanAction",
+                             "areaEvidenceAction"}) {
+      const auto found = w.findChildren<QAction*>(QString::fromLatin1(name));
+      QVERIFY2(found.size() == 1, name);
+      QVERIFY2(found.front()->associatedObjects().isEmpty(), name);  // in no menu, no bar
     }
+    // No item of any menu writes the set (図面一式を書き出す) or opens the old layout window by its old name.
+    std::function<void(QMenu*)> look = [&look](QMenu* menu) {
+      for (QAction* a : menu->actions()) {
+        QVERIFY2(!a->text().contains(QStringLiteral("図面一式を書き出す")), qPrintable(a->text()));
+        QVERIFY2(!a->text().contains(QStringLiteral("紙のレイアウト")), qPrintable(a->text()));
+        if (a->menu()) look(a->menu());
+      }
+    };
+    for (QAction* a : w.menuBar()->actions())
+      if (a->menu()) look(a->menu());
+    // What wrote the set at once now opens the preview (put together the same way).
+    QTimer::singleShot(0, &w, [&w] {
+      for (QWidget* top : QApplication::topLevelWidgets())
+        if (auto* d = qobject_cast<QDialog*>(top); d && d->objectName() == QStringLiteral("sheetLayoutDialog") && d->isVisible()) {
+          auto* box = d->findChild<QComboBox*>(QStringLiteral("sheetLayoutArrangement"));
+          if (box && box->currentData().toInt() == 2) d->setProperty("seenCombined", true);
+          static_cast<app::SheetLayoutDialog*>(d)->refreshNow();
+          w.setProperty("previewOpened", d->property("seenCombined"));
+          d->reject();
+          return;
+        }
+    });
+    w.findChild<QAction*>(QStringLiteral("exportDrawingSetCombinedAction"))->trigger();
+    QVERIFY(w.property("previewOpened").toBool());
   }
 
   void theSetIsLookedAtClearedAndWritten() {
@@ -216,6 +241,16 @@ class DrawHubGui : public QObject {
     QVERIFY(!dialog.exportFiles(out.filePath(QStringLiteral("dxf")), QStringLiteral("dxf")));  // there already
     QDir(out.path()).mkdir(QStringLiteral("jww"));
     QVERIFY(dialog.exportFiles(out.filePath(QStringLiteral("jww")), QStringLiteral("jww")));
+    // Pictures of the papers (200 dpi): an A3 sheet about 3307 x 2339 dots.
+    QDir(out.path()).mkdir(QStringLiteral("png"));
+    QVERIFY(dialog.exportFiles(out.filePath(QStringLiteral("png")), QStringLiteral("png")));
+    const QStringList pictures = QDir(out.filePath(QStringLiteral("png"))).entryList({QStringLiteral("*.png")});
+    QCOMPARE(pictures.size(), dialog.pages());
+    const QImage picture(out.filePath(QStringLiteral("png/")) + pictures.front());
+    QVERIFY(!picture.isNull() && picture.width() > 1500);
+    // Beside the buttons that write: what is left of the check.
+    auto* badge = dialog.findChild<QLabel*>(QStringLiteral("sheetLayoutBarIssues"));
+    QVERIFY(badge && !badge->text().isEmpty());
 
     // Put together otherwise (the plans on one sheet, the elevations and sections on another): fewer sheets.
     const int sheets = dialog.pages();

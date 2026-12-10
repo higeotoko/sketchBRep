@@ -630,6 +630,7 @@ struct SheetLayoutDialog::Impl {
   QToolButton* settingsButton = nullptr;
   QToolButton* drawnButton = nullptr;
   QToolButton* singleButton = nullptr;
+  QLabel* barIssues = nullptr;
   bool running = false, dirty = false, keepView = false;
   QTimer* timer = nullptr;
   QListWidget* list = nullptr;
@@ -868,6 +869,13 @@ struct SheetLayoutDialog::Impl {
       issuesLabel->setText(QStringLiteral("残り %1 件").arg(left));
       issuesLabel->setStyleSheet(QStringLiteral("color: #c01a28; font-weight: bold; font-size: 15px;"));
     }
+    if (barIssues) {
+      barIssues->setText(left == 0 ? QStringLiteral("✓ 重なりなし") : QStringLiteral("⚠ 重なり %1 件").arg(left));
+      barIssues->setStyleSheet(left == 0 ? QStringLiteral("color: #1b7f3b; font-weight: bold;")
+                                         : QStringLiteral("color: #c01a28; font-weight: bold;"));
+      barIssues->setToolTip(left == 0 ? QStringLiteral("点検で見つかった字の重なりは、全部直っています")
+                                      : QStringLiteral("書き出す前に、紙の上の赤い丸の所を直せます（右の「次の重なり」）"));
+    }
     const int first = std::max(firstTotal, left);
     progress->setRange(0, std::max(1, first));
     progress->setValue(first - left);
@@ -954,7 +962,8 @@ struct SheetLayoutDialog::Impl {
     return static_cast<int>(set->sheets.size());
   }
   Result<int> writeFiles(const QString& folder, const QString& format) {
-    if (format != QLatin1String("dxf") && format != QLatin1String("jww")) return Result<int>::failure("dxf か jww を選んでください");
+    if (format != QLatin1String("dxf") && format != QLatin1String("jww") && format != QLatin1String("png"))
+      return Result<int>::failure("dxf・jww・png のどれかを選んでください");
     if (running) poll(true);
     if (!set) return Result<int>::failure("図面一式がまだできていません");
     const std::filesystem::path dir = std::filesystem::u8path(folder.toStdString());
@@ -971,17 +980,35 @@ struct SheetLayoutDialog::Impl {
     }
     for (std::size_t i = 0; i < set->sheets.size(); ++i) {
       const std::string path = paths[i].u8string();
+      if (format == QLatin1String("png")) {  // the paper as it prints, 200 dots an inch, on white
+        const draw::Sheet& sheet = set->sheets[i];
+        const double dots = 200.0 / 25.4;
+        QImage image(std::max(1, static_cast<int>(std::lround(sheet.paperWidth * dots))),
+                     std::max(1, static_cast<int>(std::lround(sheet.paperHeight * dots))), QImage::Format_RGB32);
+        image.fill(Qt::white);
+        QPainter painter(&image);
+        painter.setRenderHint(QPainter::Antialiasing);
+        renderSheet(painter, sheet, QRectF(0, 0, image.width(), image.height()));
+        painter.end();
+        image.setDotsPerMeterX(static_cast<int>(std::lround(200.0 / 0.0254)));
+        image.setDotsPerMeterY(static_cast<int>(std::lround(200.0 / 0.0254)));
+        if (!image.save(QString::fromStdString(path), "PNG")) return Result<int>::failure("画像を保存できません：" + path);
+        continue;
+      }
       const Status s = format == QLatin1String("jww") ? draw::writeJww(set->sheets[i], path) : draw::writeDxf(set->sheets[i], path);
       if (!s) return Result<int>::failure(s.message());
     }
     return static_cast<int>(set->sheets.size());
   }
+  // Before writing: what is left of the check, said once more.
+  bool goAhead(const QString& title) {
+    return total() == 0 ||
+           QMessageBox::question(q, title,
+                                 QStringLiteral("字の重なりなどが %1 件残っています（紙の上の赤い丸）。このまま書き出しますか？").arg(total())) ==
+               QMessageBox::Yes;
+  }
   void askPdf() {
-    if (total() > 0 &&
-        QMessageBox::question(q, QStringLiteral("PDF で書き出す"),
-                              QStringLiteral("字の重なりなどが %1 件残っています（紙の上の赤い丸）。このまま書き出しますか？").arg(total())) !=
-            QMessageBox::Yes)
-      return;
+    if (!goAhead(QStringLiteral("PDF で書き出す"))) return;
     const QString path = QFileDialog::getSaveFileName(q, QStringLiteral("図面一式を PDF で書き出す"), QStringLiteral("図面一式.pdf"),
                                                       QStringLiteral("PDF (*.pdf)"));
     if (path.isEmpty()) return;
@@ -990,6 +1017,7 @@ struct SheetLayoutDialog::Impl {
     else say(QStringLiteral("図面一式（%1 枚）を PDF に書き出しました：%2").arg(*done).arg(QDir::toNativeSeparators(path)));
   }
   void askFiles(const QString& format) {
+    if (!goAhead(QStringLiteral("%1 で書き出す").arg(format.toUpper()))) return;
     const QString folder = QFileDialog::getExistingDirectory(q, QStringLiteral("図面一式を %1 で書き出すフォルダ").arg(format.toUpper()));
     if (folder.isEmpty()) return;
     const auto done = writeFiles(folder, format);
@@ -1188,16 +1216,14 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   d->arrangementBox->addItem(QStringLiteral("平面図・立面図と断面図をそれぞれ 1 枚にまとめる"), 2);
   d->arrangementBox->setToolTip(QStringLiteral("書き出す時も、このまとめ方で書き出します"));
   bar->addWidget(d->arrangementBox);
-  bar->addSpacing(12);
   auto* pdf = new QPushButton(QStringLiteral("PDF で書き出す..."));
   pdf->setObjectName(QStringLiteral("sheetLayoutPdf"));
   pdf->setToolTip(QStringLiteral("いま見ている図面一式を、1 つの PDF に書き出します（手直しも入ります）"));
   pdf->setAutoDefault(false);
   pdf->setStyleSheet(QStringLiteral("QPushButton { font-weight: bold; padding: 4px 12px; }"));
-  bar->addWidget(pdf);
   auto* files = new QToolButton;
   files->setObjectName(QStringLiteral("sheetLayoutFiles"));
-  files->setText(QStringLiteral("DXF・JWW で書き出す"));
+  files->setText(QStringLiteral("ほかの形式で書き出す"));
   files->setPopupMode(QToolButton::InstantPopup);
   files->setToolButtonStyle(Qt::ToolButtonTextOnly);
   auto* filesMenu = new QMenu(files);
@@ -1205,9 +1231,9 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
       ->setObjectName(QStringLiteral("sheetLayoutDxf"));
   filesMenu->addAction(QStringLiteral("JWW で書き出す（紙ごとに 1 ファイル）..."), this, [this] { d->askFiles(QStringLiteral("jww")); })
       ->setObjectName(QStringLiteral("sheetLayoutJww"));
+  filesMenu->addAction(QStringLiteral("画像（PNG、200 dpi）で書き出す（紙ごとに 1 ファイル）..."), this, [this] { d->askFiles(QStringLiteral("png")); })
+      ->setObjectName(QStringLiteral("sheetLayoutPng"));
   files->setMenu(filesMenu);
-  bar->addWidget(files);
-  bar->addSpacing(12);
   // The paper (A3 / A2 / each sheet its own) and the sheets' scales.
   d->settingsButton = new QToolButton;
   d->settingsButton->setObjectName(QStringLiteral("sheetLayoutPaperMenu"));
@@ -1265,10 +1291,18 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
       ->setObjectName(QStringLiteral("sheetLayoutAreaEvidence"));
   d->singleButton->setMenu(singleMenu);
   bar->addWidget(d->singleButton);
+  // The writing out at the right end, after what is looked at and chosen (as the last step of a print window), with what
+  // is left of the check beside it: seen before the set is written.
   bar->addStretch(1);
+  d->barIssues = new QLabel;
+  d->barIssues->setObjectName(QStringLiteral("sheetLayoutBarIssues"));
+  bar->addWidget(d->barIssues);
+  bar->addSpacing(6);
+  bar->addWidget(pdf);
+  bar->addWidget(files);
 
   auto* hint = new QLabel(QStringLiteral(
-      "赤い丸＝字の重なり（押すとその字をつかみます）。字をつかんで空いている所へ動かすと、丸が消えて残りの数が減ります。"
+      "紙を確かめて直してから、右上のボタンで書き出します。赤い丸＝字の重なり（押すとその字をつかみます）。字をつかんで空いている所へ動かすと、丸が消えて残りの数が減ります。"
       "どの字も、青く光る所をつかめば動かせます（矢印キーで 0.5 mm、Shift で 5 mm）。図の名前をつかむと図ごと、表の題名で表ごと。"
       "ホイールで拡大、右ボタンのドラッグで紙を動かし、何も無い所のダブルクリックで全体に戻ります。"));
   hint->setObjectName(QStringLiteral("sheetLayoutHint"));
@@ -1644,10 +1678,6 @@ std::optional<QPoint> SheetLayoutDialog::issueOnCanvas(int index) const {
 bool SheetLayoutDialog::goToIssue(bool next) { return d->goToIssue(next); }
 bool SheetLayoutDialog::showPage(int index) { return d->goToPage(index); }
 int SheetLayoutDialog::page() const { return d->index(); }
-void SheetLayoutDialog::askToWrite(const QString& format) {
-  if (format == QLatin1String("pdf")) d->askPdf();
-  else d->askFiles(format);
-}
 int SheetLayoutDialog::pages() const { return d->set ? static_cast<int>(d->set->sheets.size()) : 0; }
 
 }  // namespace sbr::app

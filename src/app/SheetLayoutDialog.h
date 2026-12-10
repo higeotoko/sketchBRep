@@ -66,8 +66,6 @@ class SheetLayoutDialog : public QDialog {
   bool showPage(int index);
   int page() const;
   int pages() const;
-  // Asks where to write the set (pdf / dxf / jww) and writes it as soon as it is made (the menu's 書き出す).
-  void askToWrite(const QString& format);
   // The drawings are made on another thread (the window stays usable); for checks: wait for them.
   bool computing() const;
   void refreshNow();

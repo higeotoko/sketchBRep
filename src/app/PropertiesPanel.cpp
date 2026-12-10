@@ -1209,9 +1209,9 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       drawn->setEnabled(!wall || asked.kanabakari);
       drawn->setToolTip(wall ? tr("図面一式の矩計図（外壁を基礎から軒まで切った断面）を、この壁の所で切ります。窓があれば窓を通る位置。"
                                   "平面図に切断位置が出ます。どの壁にもチェックが無ければ、プログラムが選んだ壁で 1 枚描きます"
-                                  "（ファイル › 図面一式 › 描き方 › 矩計図・展開図の設定 でまとめて選べます）")
+                                  "（ファイル › 図面一式... の「描き方 › 矩計図・展開図の設定」でまとめて選べます）")
                              : tr("図面一式に、この室の展開図（室の中から四方の壁 a・b・c・d を見た図）を 1 枚入れます。"
-                                  "この階の平面図に展開記号が付きます（ファイル › 図面一式 › 描き方 › 矩計図・展開図の設定 でまとめて選べます）"));
+                                  "この階の平面図に展開記号が付きます（ファイル › 図面一式... の「描き方 › 矩計図・展開図の設定」でまとめて選べます）"));
       connect(drawn, &QCheckBox::clicked, this, [this, id](bool on) { emit detailDrawingEdited(id, on); });
       form_->addRow(tr("図面一式"), drawn);
     }

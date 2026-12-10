@@ -129,10 +129,11 @@ class MainWindow : public QMainWindow, public ToolHost {
   // drawing dialog (the words' heights, the sections, the scales, the outer sizes, the ±0).
   void showSectionDrawingsDialog();
   // lane f6 (docs/428 F6): 紙のレイアウトを仕上げる. Lane drawhub (docs/lanes/drawhub.md): the same window is 図面一式 (the
-  // preview of every sheet, the check's marks cleared by hand, the writing out); `thenWrite` (pdf / dxf / jww): asks where
-  // to write it at once.
-  void showSheetLayoutDialog(const QString& thenWrite = {});
-  void addDrawingSetMenu(QMenu* file);  // lane drawhub: ファイル › 図面一式 (DrawingSetMenu.cpp)
+  // preview of every sheet, the check's marks cleared by hand, the settings, and the writing out: the set is written only
+  // from here); `arrangement`: how it is put together at first (0 a drawing per sheet, 1 the tables beside the lowest
+  // plan, 2 the plans / the elevations and sections on one sheet each).
+  void showSheetLayoutDialog(int arrangement = 0);
+  void addDrawingSetMenu(QMenu* file);  // lane drawhub: ファイル › 図面一式... (DrawingSetMenu.cpp)
   void showSitePlanPreview();           // lane drawhub: the site plan alone (was a lambda of the 敷地 menu)
   void connectDrawingSettings(DrawingDialog& dialog);
   void connectOpeningNoFitting();  // lane smallfix8 (docs/444): the opening's 「建具なし」 in the properties

@@ -1570,7 +1570,7 @@ void MainWindow::buildMenus() {
     sync->setToolTip(tr("SketchBRep から書き出した .skp を SketchUp で直した後に選ぶと、動かした物は同じだけ動かし（壁は壁のまま）、"
                         "新しく描いた物は足します。形を変えた物と消した物は、どうするか聞きます"));
   }
-  addDrawingSetMenu(file);  // lane drawhub: 図面一式 (every door of the drawing set in one place; DrawingSetMenu.cpp)
+  addDrawingSetMenu(file);  // lane drawhub: 図面一式... (the one door of the drawing set: its preview; DrawingSetMenu.cpp)
   auto* site = file->addMenu(tr("敷地・配置図"));
   site->addAction(tr("選択した輪郭を敷地境界に指定..."), this, [this] {
     if (selection_.size() != 1) {
@@ -1687,12 +1687,12 @@ void MainWindow::buildMenus() {
     modeler_.clearSiteGround();
     setStatus(tr("接地外周の指定を解除しました"));
   });
-  // Lane drawhub: 配置図をプレビュー is in ファイル › 図面一式 › 1 枚ずつの図面 (showSitePlanAction).
+  // Lane drawhub: 配置図をプレビュー is in the preview of ファイル › 図面一式... › 1 枚ずつの図面 (showSitePlanAction).
   file->addAction(tr("申請図の工程..."), this, &MainWindow::showPermitWorkflow)
       ->setObjectName(QStringLiteral("permitWorkflowAction"));
   file->addAction(tr("構造・材料の入力（使用構造材料・内装材・地盤・構造の仕様）..."), this, [this] { showStructureInputsDialog(); })
       ->setObjectName(QStringLiteral("structureInputsAction"));  // docs/367
-  // Lane drawhub: the drawing set's PDF, paper, scales, sections, pens and 矩計・展開 are in ファイル › 図面一式.
+  // Lane drawhub: the drawing set's PDF, paper, scales, sections, pens and 矩計・展開 are in the preview (ファイル › 図面一式...).
   file->addAction(tr("DWG 変換ソフトの設定..."), this, &MainWindow::configureDwgConverter);
   file->addSeparator();
   file->addAction(tr("自動保存とバックアップの設定..."), this, &MainWindow::showAutosaveDialog);
@@ -6694,7 +6694,7 @@ namespace {
 doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tablesWithPlan, QString* tilesMessage) {
   doc::DrawingSetSpec spec;
   spec.tablesWithPlan = tablesWithPlan;
-  // docs/378: the paper chosen in ファイル › 図面一式 › 紙と縮尺 (A3, the permit set's, unless the person chose another).
+  // docs/378: the paper chosen in ファイル › 図面一式... › 紙と縮尺 (A3, the permit set's, unless the person chose another).
   spec.paper = QSettings().value(QStringLiteral("drawing/paper"), QStringLiteral("A3")).toString().toStdString();
   spec.title.project = QSettings().value(QStringLiteral("drawing/project")).toString().toStdString();
   spec.title.author = QSettings().value(QStringLiteral("drawing/author")).toString().toStdString();
@@ -11260,7 +11260,7 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   refreshPanels();
 }
 
-void MainWindow::showSheetLayoutDialog(const QString& thenWrite) {  // lane f6 (docs/428 F6); lane drawhub: 図面一式
+void MainWindow::showSheetLayoutDialog(int arrangement) {  // lane f6 (docs/428 F6); lane drawhub: 図面一式
   noteActivity(QStringLiteral("sheet layout dialog"));
   QString tilesMessage;
   if (doc::vicinityMapOf(modeler_.document())) {
@@ -11285,11 +11285,8 @@ void MainWindow::showSheetLayoutDialog(const QString& thenWrite) {  // lane f6 (
   hub.sitePlan = [this] { showSitePlanPreview(); };
   hub.areaEvidence = [this] { showAreaEvidence(); };
   dialog.setHub(std::move(hub));
+  dialog.setArrangement(arrangement);
   dialog.resize(1440, 900);
-  if (!thenWrite.isEmpty()) {
-    dialog.show();
-    dialog.askToWrite(thenWrite);
-  }
   dialog.exec();
   refreshPanels();
 }
