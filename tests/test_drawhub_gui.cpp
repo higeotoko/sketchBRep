@@ -1,0 +1,264 @@
+// Lane drawhub (docs/lanes/drawhub.md) on the screen: ファイル › 図面一式 is the one door of the drawing set: its window
+// shows every sheet (small pictures, ◀ ▶), the check's marks on the paper (a red disc clicked takes the word; cleared, the
+// count goes down), writes the set as it is shown (PDF, DXF, JWW) and opens the set's settings (paper, scales, pens).
+#include <QtTest/QtTest>
+#include <QAction>
+#include <QApplication>
+#include <QComboBox>
+#include <QDateTime>
+#include <QDir>
+#include <QLabel>
+#include <QListWidget>
+#include <QMenu>
+#include <QMenuBar>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <nlohmann/json.hpp>
+#include "MainWindow.h"
+#include "SheetLayoutDialog.h"
+#include "sbr/api/CommandApi.h"
+#include "sbr/doc/LabelEdits.h"
+#include "sbr/doc/Schedules.h"
+using namespace sbr;
+using json = nlohmann::json;
+
+class DrawHubGui : public QObject {
+  Q_OBJECT
+ private slots:
+  void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+  // Every door of the set is under ファイル › 図面一式 (the names the tests and the AI use are kept), none left beside it.
+  void theDoorsAreInOnePlace() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto* menu = w.findChild<QMenu*>(QStringLiteral("drawingSetMenu"));
+    QVERIFY(menu);
+    for (const char* name : {"sheetLayoutAction", "exportDrawingSetAction", "exportDrawingSetWithTablesAction",
+                             "exportDrawingSetCombinedAction", "exportDrawingSetFilesAction", "drawingPaper_A3", "drawingPaper_A2",
+                             "drawingPaper_auto", "sheetScaleAction", "drawingPenAction", "sectionDrawingsAction",
+                             "detailDrawingsAction", "exportDrawingAction", "showSitePlanAction", "areaEvidenceAction"}) {
+      auto* a = menu->findChild<QAction*>(QString::fromLatin1(name));
+      QVERIFY2(a, name);
+      QCOMPARE(w.findChildren<QAction*>(QString::fromLatin1(name)).size(), qsizetype(1));  // nowhere else
+    }
+    // The File menu itself holds no other door of the set.
+    QMenu* file = nullptr;
+    for (QAction* a : w.menuBar()->actions())
+      if (a->menu() && a->menu()->actions().contains(menu->menuAction())) file = a->menu();
+    QVERIFY(file);
+    for (QAction* a : file->actions()) {
+      QVERIFY2(!a->text().contains(QStringLiteral("図面一式を書き出す")), qPrintable(a->text()));
+      QVERIFY2(!a->text().contains(QStringLiteral("紙のレイアウト")), qPrintable(a->text()));
+    }
+  }
+
+  void theSetIsLookedAtClearedAndWritten() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    const auto ok = [&api](const std::string& command, const json& args) {
+      const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+      if (!r.value("ok", false)) qWarning("%s", r.dump().c_str());
+      return r.value("result", json());
+    };
+    // A U open to the south with a row of closets (their names go to the margin) and a living room.
+    ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -400}}, {{"name", "1FL"}, {"elevation", 0}}}}});
+    ok("create_wall", {{"points", {{0, 0}, {2730, 0}, {2730, 3640}, {5460, 3640}, {5460, 0}, {8190, 0}, {8190, 6370}, {0, 6370}, {0, 0}}},
+                       {"thickness", 120}, {"height", 2800}});
+    ok("create_wall", {{"points", {{0, 5460}, {8190, 5460}}}, {"thickness", 105}, {"height", 2800}});
+    for (const double x : {910.0, 1820.0, 2730.0, 3640.0})
+      ok("create_wall", {{"points", {{x, 5460}, {x, 6370}}}, {"thickness", 105}, {"height", 2800}});
+    for (int k = 0; k < 4; ++k) ok("create_room", {{"at", {455 + 910 * k, 5915}}, {"name", "物入" + std::to_string(k + 1)}});
+    ok("create_room", {{"at", {6800, 3000}}, {"name", "居間"}});
+    const QString plan = QStringLiteral("1FL 平面図");
+    const QString shots = qEnvironmentVariable("SBR_DRAWHUB_SHOTS");
+
+    // As it is made: the plan's marks, before anything is moved.
+    int baseSheet = 0, baseAll = 0;
+    {
+      app::SheetLayoutDialog dialog(m, doc::DrawingSetSpec{}, &w);
+      dialog.resize(1440, 900);
+      dialog.show();
+      QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+      dialog.refreshNow();
+      QVERIFY(dialog.showSheet(plan));
+      baseSheet = dialog.issuesOnSheet();
+      baseAll = dialog.issuesInAll();
+      QCOMPARE(dialog.issuesAtFirst(), baseAll);
+    }
+
+    // A word put on another (as an overlap the automatic places leave): the living room's name onto a closet's.
+    const json labels = ok("drawing_labels", {{"sheet", plan.toStdString()}});
+    json living, closet;
+    for (const json& l : labels.at("sheets").at(0).at("labels")) {
+      const std::string text = l.value("text", "");
+      if (living.is_null() && text.find("居間") != std::string::npos) living = l;
+      if (closet.is_null() && text.find("物入3") != std::string::npos) closet = l;
+    }
+    QVERIFY(!living.is_null() && !closet.is_null());
+    const std::string key = living.at("key");
+    const double dx = closet.at("at")[0].get<double>() - living.at("at")[0].get<double>();
+    const double dy = closet.at("at")[1].get<double>() - living.at("at")[1].get<double>();
+    ok("set_label_position", {{"key", key}, {"offset", {living.at("offset")[0].get<double>() + dx, living.at("offset")[1].get<double>() + dy}}});
+
+    app::SheetLayoutDialog dialog(m, doc::DrawingSetSpec{}, &w);
+    int scalesOpened = 0;
+    app::DrawingSetHub hub;
+    hub.sheetScales = [&scalesOpened] { ++scalesOpened; };
+    dialog.setHub(hub);
+    dialog.resize(1440, 900);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    dialog.refreshNow();
+    QVERIFY(dialog.pages() > 3);
+
+    // Every sheet as a small picture; paging with ◀ ▶.
+    auto* list = dialog.findChild<QListWidget*>(QStringLiteral("sheetLayoutSheets"));
+    QVERIFY(list && list->count() == dialog.pages());
+    QTRY_VERIFY_WITH_TIMEOUT(!list->item(list->count() - 1)->icon().isNull(), 20000);
+    QVERIFY(dialog.showPage(0));
+    auto* next = dialog.findChild<QPushButton*>(QStringLiteral("sheetLayoutNextPage"));
+    auto* prev = dialog.findChild<QPushButton*>(QStringLiteral("sheetLayoutPrevPage"));
+    auto* page = dialog.findChild<QLabel*>(QStringLiteral("sheetLayoutPage"));
+    QVERIFY(next && prev && page);
+    QVERIFY(!prev->isEnabled());
+    next->click();
+    QCOMPARE(dialog.page(), 1);
+    QCOMPARE(page->text(), QStringLiteral("2 / %1 枚").arg(dialog.pages()));
+    prev->click();
+    QCOMPARE(dialog.page(), 0);
+
+    // The plan: one mark more than as made; its row says so.
+    QVERIFY(dialog.showSheet(plan));
+    QVERIFY2(dialog.issuesOnSheet() > baseSheet, qPrintable(QStringLiteral("%1 <= %2").arg(dialog.issuesOnSheet()).arg(baseSheet)));
+    QVERIFY(dialog.issuesInAll() > baseAll);
+    const int first = dialog.issuesAtFirst();
+    QCOMPARE(first, dialog.issuesInAll());
+    QVERIFY(list->currentItem() && list->currentItem()->text().contains(QStringLiteral("⚠")));
+    auto* left = dialog.findChild<QLabel*>(QStringLiteral("sheetLayoutIssues"));
+    QVERIFY(left && left->text().contains(QString::number(first)));
+
+    // A red disc clicked: its word is taken (the one moved onto the other: its mark, or the closet's, which it covers).
+    QWidget* canvas = dialog.canvas();
+    int taken = -1;
+    for (int i = 0; i < dialog.issuesOnSheet() && taken < 0; ++i) {
+      const auto at = dialog.issueOnCanvas(i);
+      QVERIFY(at.has_value());
+      if (!canvas->rect().contains(*at)) continue;
+      QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, *at);
+      if (dialog.selectedKey() == key) taken = i;
+    }
+    if (taken < 0) {  // the living room's own words may not carry the mark: then the mark is on what it covers
+      for (int i = 0; i < 2 * dialog.issuesInAll() && dialog.selectedKey() != key; ++i) dialog.goToIssue(true);
+      QVERIFY2(dialog.selectedKey() == key || dialog.currentIssue() >= 0, "no mark takes the word");
+    } else {
+      QCOMPARE(dialog.currentIssue(), taken);
+      QVERIFY(dialog.statusText().contains(QStringLiteral("件目")));
+    }
+    if (!shots.isEmpty()) dialog.grab().save(shots + QStringLiteral("/drawhub-1-mark-taken.png"));
+
+    // Dragged away by the mouse: off the closet's name, onto the open floor of the living room (down and right).
+    dialog.canvas()->setFocus();
+    if (const auto word = dialog.wordOnCanvas(key)) {
+      const auto steps = m.history().undoCount();
+      QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, *word);
+      QTest::mouseMove(canvas, *word + QPoint(10, 10));
+      QTest::mouseMove(canvas, *word + QPoint(30, 30));
+      QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, *word + QPoint(30, 30));
+      QCOMPARE(m.history().undoCount(), steps + 1);
+    }
+    // Then back where the drawing puts it (the panel's button): the overlap is gone, the count goes down, the bar fills.
+    dialog.refreshNow();
+    QVERIFY(dialog.showSheet(plan));
+    auto* canvasWord = dialog.canvas();
+    Q_UNUSED(canvasWord);
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, *dialog.wordOnCanvas(key));
+    QCOMPARE(dialog.selectedKey(), key);
+    auto* automatic = dialog.findChild<QPushButton*>(QStringLiteral("sheetLayoutAutomatic"));
+    QVERIFY(automatic && automatic->isEnabled());
+    automatic->click();
+    dialog.refreshNow();
+    QVERIFY(dialog.showSheet(plan));
+    QCOMPARE(dialog.issuesOnSheet(), baseSheet);
+    QCOMPARE(dialog.issuesInAll(), baseAll);
+    QCOMPARE(dialog.issuesAtFirst(), first);
+    auto* bar = dialog.findChild<QProgressBar*>(QStringLiteral("sheetLayoutProgress"));
+    QVERIFY(bar && bar->value() == first - baseAll && bar->value() > 0);
+    QVERIFY(left->text().contains(baseAll ? QString::number(baseAll) : QStringLiteral("残っていません")));
+    if (!shots.isEmpty()) dialog.grab().save(shots + QStringLiteral("/drawhub-2-cleared.png"));
+
+    // The settings of the set from the row above the paper: the window asked for, the set made again.
+    auto* scales = dialog.findChild<QAction*>(QStringLiteral("sheetLayoutScales"));
+    QVERIFY(scales && scales->isEnabled());
+    QVERIFY(!dialog.findChild<QAction*>(QStringLiteral("sheetLayoutPen"))->isEnabled());  // not given: not offered
+    scales->trigger();
+    QCOMPARE(scalesOpened, 1);
+    QVERIFY(dialog.computing());
+    dialog.refreshNow();
+
+    // Written as shown: one PDF; a DXF and a JWW per sheet (not over files that are there).
+    QTemporaryDir out;
+    QVERIFY(out.isValid());
+    const auto pdf = dialog.exportPdf(out.filePath(QStringLiteral("set.pdf")));
+    QVERIFY2(pdf, pdf ? "" : pdf.error().c_str());
+    QCOMPARE(*pdf, dialog.pages());
+    QVERIFY(QFileInfo(out.filePath(QStringLiteral("set.pdf"))).size() > 1000);
+    QDir(out.path()).mkdir(QStringLiteral("dxf"));
+    const auto dxf = dialog.exportFiles(out.filePath(QStringLiteral("dxf")), QStringLiteral("dxf"));
+    QVERIFY2(dxf, dxf ? "" : dxf.error().c_str());
+    QCOMPARE(QDir(out.filePath(QStringLiteral("dxf"))).entryList({QStringLiteral("*.dxf")}).size(), dialog.pages());
+    QVERIFY(!dialog.exportFiles(out.filePath(QStringLiteral("dxf")), QStringLiteral("dxf")));  // there already
+    QDir(out.path()).mkdir(QStringLiteral("jww"));
+    QVERIFY(dialog.exportFiles(out.filePath(QStringLiteral("jww")), QStringLiteral("jww")));
+
+    // Put together otherwise (the plans on one sheet, the elevations and sections on another): fewer sheets.
+    const int sheets = dialog.pages();
+    dialog.setArrangement(2);
+    QCOMPARE(dialog.arrangement(), 2);
+    dialog.refreshNow();
+    QVERIFY(dialog.pages() < sheets);
+    if (!shots.isEmpty()) dialog.grab().save(shots + QStringLiteral("/drawhub-3-combined.png"));
+  }
+
+  // For looking at a real project (not run unless SBR_DRAWHUB_EXAMPLE names a copy of one, and SBR_DRAWHUB_SHOTS a folder):
+  // the window on it, the first mark taken; nothing saved.
+  void anExampleIsLookedAt() {
+    const QString path = qEnvironmentVariable("SBR_DRAWHUB_EXAMPLE"), shots = qEnvironmentVariable("SBR_DRAWHUB_SHOTS");
+    if (path.isEmpty() || shots.isEmpty()) QSKIP("SBR_DRAWHUB_EXAMPLE / SBR_DRAWHUB_SHOTS not given");
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QVERIFY(w.openFile(path));
+    app::SheetLayoutDialog dialog(w.modeler(), doc::DrawingSetSpec{}, &w);
+    dialog.resize(1440, 900);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    dialog.refreshNow();
+    auto* list = dialog.findChild<QListWidget*>(QStringLiteral("sheetLayoutSheets"));
+    QTRY_VERIFY_WITH_TIMEOUT(!list->item(list->count() - 1)->icon().isNull(), 120000);
+    qInfo("sheets %d, marks %d", dialog.pages(), dialog.issuesInAll());
+    dialog.grab().save(shots + QStringLiteral("/example-1-opened.png"));
+    if (dialog.goToIssue(true)) {
+      qInfo("first mark on page %d (%d on it)", dialog.page() + 1, dialog.issuesOnSheet());
+      dialog.grab().save(shots + QStringLiteral("/example-2-mark-taken.png"));
+    }
+  }
+};
+
+// docs/204: the window's AI bridge gets a name of its own, so the person's open app never gets this test's traffic.
+namespace {
+const bool kOwnBridgeName = [] {
+  qputenv("SBR_AI_BRIDGE_NAME",
+          QByteArray("sketchbrep-ai-test-drawhub-") + QByteArray::number(static_cast<qint64>(QDateTime::currentMSecsSinceEpoch())));
+  return true;
+}();
+}  // namespace
+
+QTEST_MAIN(DrawHubGui)
+#include "test_drawhub_gui.moc"

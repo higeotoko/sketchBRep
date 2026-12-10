@@ -2,7 +2,16 @@
 #include "SheetLayoutDialog.h"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QCheckBox>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QIcon>
+#include <QMessageBox>
+#include <QProgressBar>
+#include <QSettings>
+#include <QToolButton>
 #include <QComboBox>
 #include <QCursor>
 #include <QDialogButtonBox>
@@ -21,6 +30,7 @@
 #include <QPolygonF>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QScrollArea>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QTimer>
@@ -29,6 +39,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
 #include <functional>
 #include <future>
 #include <map>
@@ -42,6 +53,7 @@
 #include "sbr/doc/LabelEdits.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SheetScales.h"
+#include "sbr/draw/SheetCheck.h"
 
 namespace sbr::app {
 
@@ -102,6 +114,23 @@ struct Bent {
   double middle = 0;  // the words' middle across
 };
 
+// Lane drawhub: one word the check points at (draw::checkSheet), with what it found on it (words on words, a line
+// through it, off the paper / frame); `key`: the word's (to take it), `box`: where it is on the paper (mm).
+struct IssueMark {
+  std::string key, text;
+  QStringList what;
+  QPointF at;
+  PaperBox box;
+};
+
+QString issueWhat(const draw::SheetFinding& f) {
+  if (f.kind == "text_on_text") return QStringLiteral("「%1」と重なっています").arg(QString::fromStdString(f.other));
+  if (f.kind == "line_through_text") return QStringLiteral("線（%1）が字を通っています").arg(QString::fromStdString(f.other));
+  if (f.kind == "off_paper") return QStringLiteral("紙の外に出ています");
+  if (f.kind == "off_frame") return QStringLiteral("図面枠の外に出ています");
+  return QString::fromStdString(f.kind);
+}
+
 // The paper, large: the sheet painted once into a picture, the marks of the pointer over it.
 class Canvas : public QWidget {
  public:
@@ -122,6 +151,31 @@ class Canvas : public QWidget {
   std::function<void(const std::string& key, QPointF offsetMm, QPointF byMm)> onMove;
   std::function<void(const std::string& key, int angle, int side)> onLeader;
   std::function<void(const std::string& key, const QPoint& global)> onMenu;
+  // Lane drawhub: the check's marks on this sheet (red, numbered), the one taken, and what a click on one does.
+  const std::vector<IssueMark>* issues = nullptr;
+  int currentIssue = -1;
+  bool showIssues = true;
+  std::function<void(int)> onIssue;
+
+  // Where mark i is drawn (widget pixels): at the top right corner of its words, so the words stay free to grab.
+  QPointF issueAt(int i) const {
+    const IssueMark& m = (*issues)[static_cast<std::size_t>(i)];
+    if (m.box.empty()) return toWidget(m.at);
+    return toWidget(QPointF(m.box.x1, m.box.y1)) + QPointF(7, -7);
+  }
+  int issueUnder(const QPointF& widget) const {
+    if (!issues || !showIssues || !sheet) return -1;
+    for (int i = static_cast<int>(issues->size()) - 1; i >= 0; --i)
+      if (QLineF(issueAt(i), widget).length() <= 10.0) return i;
+    return -1;
+  }
+  // The paper brought round a point (mm) and closer, if it was further.
+  void focusOn(const QPointF& paper) {
+    if (!sheet) return;
+    zoom_ = std::max(zoom_, 3.0);
+    pan_ += QPointF(width() / 2.0, height() / 2.0) - toWidget(paper);
+    repaintSheet();
+  }
 
   void setSheet(const draw::Sheet* s, bool keepView) {
     sheet = s;
@@ -177,13 +231,16 @@ class Canvas : public QWidget {
     const QPointF at = toPaper(widget);
     const double s = scaleOfSheet(), reach = std::max(0.6, 4.0 / k());  // 4 pixels round the words at least
     std::string best;
-    double bestArea = 1e300;
+    double bestArea = 1e300, bestOff = 1e300;
     for (const draw::Item& i : sheet->items) {
       if (i.kind != draw::Item::Kind::Text || i.labelKey.empty() || i.points.empty() || i.text.empty()) continue;
       const PaperBox b = boxOf(i, s);
       if (at.x() < b.x0 - reach || at.x() > b.x1 + reach || at.y() < b.y0 - reach || at.y() > b.y1 + reach) continue;
       const double area = (b.x1 - b.x0) * (b.y1 - b.y0);
-      if (area < bestArea) best = i.labelKey, bestArea = area;  // the smaller word of two on one another
+      // Lane drawhub: the word the pointer is on before one it is only near (lines set close at a small zoom); then the
+      // smaller word of two on one another.
+      const double off = std::hypot(std::max({b.x0 - at.x(), 0.0, at.x() - b.x1}), std::max({b.y0 - at.y(), 0.0, at.y() - b.y1}));
+      if (off < bestOff - 1e-9 || (off <= bestOff + 1e-9 && area < bestArea)) best = i.labelKey, bestArea = area, bestOff = off;
     }
     return best;
   }
@@ -273,6 +330,35 @@ class Canvas : public QWidget {
         p.drawPolygon(QPolygonF({c, c + QPointF(e, 0), c + QPointF(0, e)}));
       }
     }
+    // Lane drawhub: the check's marks: the words framed in red, a red disc with its number at their corner (the one
+    // taken larger, ringed).
+    if (issues && showIssues) {
+      QFont font = p.font();
+      font.setBold(true);
+      font.setPixelSize(10);
+      p.setFont(font);
+      for (int n = 0; n < static_cast<int>(issues->size()); ++n) {
+        const IssueMark& m = (*issues)[static_cast<std::size_t>(n)];
+        const bool taken = n == currentIssue;
+        if (!m.box.empty()) {
+          p.setPen(QPen(QColor(0xd0, 0x1f, 0x2e), taken ? 2.0 : 1.2, taken ? Qt::SolidLine : Qt::DashLine));
+          p.setBrush(QColor(0xd0, 0x1f, 0x2e, taken ? 36 : 18));
+          p.drawRect(toWidget(m.box).adjusted(-2, -2, 2, 2));
+        }
+        const QPointF c = issueAt(n);
+        const double r = taken ? 10.0 : 8.0;
+        if (taken) {
+          p.setPen(QPen(QColor(0xff, 0xd4, 0x00), 3.0));
+          p.setBrush(Qt::NoBrush);
+          p.drawEllipse(c, r + 3, r + 3);
+        }
+        p.setPen(QPen(Qt::white, 1.5));
+        p.setBrush(QColor(0xd0, 0x1f, 0x2e));
+        p.drawEllipse(c, r, r);
+        p.setPen(Qt::white);
+        p.drawText(QRectF(c - QPointF(r, r), QSizeF(2 * r, 2 * r)), Qt::AlignCenter, QString::number(n + 1));
+      }
+    }
     const auto frame = [&](const std::string& key, const QColor& line, const QColor& fill, double width) {
       p.setPen(QPen(line, width));
       p.setBrush(fill);
@@ -334,6 +420,11 @@ class Canvas : public QWidget {
       return;
     }
     if (e->button() != Qt::LeftButton) return;
+    // Lane drawhub: a mark of the check: its word taken (then dragged as any word).
+    if (const int n = issueUnder(e->position()); n >= 0) {
+      if (onIssue) onIssue(n);
+      return;
+    }
     // The knee's handle of the word chosen first.
     if (!selected.empty()) {
       const Bent bent = bentOf(selected);
@@ -391,7 +482,8 @@ class Canvas : public QWidget {
       const Bent bent = bentOf(selected);
       onKnee = bent.has && QLineF(toWidget(bent.knee), e->position()).length() <= 7.0;
     }
-    setCursor(onKnee ? Qt::SizeHorCursor : key.empty() ? Qt::ArrowCursor : Qt::OpenHandCursor);
+    const bool onIssue = issueUnder(e->position()) >= 0;
+    setCursor(onIssue ? Qt::PointingHandCursor : onKnee ? Qt::SizeHorCursor : key.empty() ? Qt::ArrowCursor : Qt::OpenHandCursor);
     if (key != hovered) {
       hovered = key;
       if (onHover) onHover(key);
@@ -455,7 +547,7 @@ class Canvas : public QWidget {
     update();
   }
 
- private:
+ public:
   void select(const std::string& key) {
     if (key == selected) return;
     selected = key;
@@ -474,6 +566,7 @@ class Canvas : public QWidget {
     onMove(key, offset, by);
   }
 
+ private:
   QPixmap picture_;
   double zoom_ = 1.0;
   QPointF pan_, panFrom_, dragFrom_, dragBy_;
@@ -481,6 +574,30 @@ class Canvas : public QWidget {
   int dragAngle_ = 45, dragSide_ = 0;
   std::string dragKey_;
 };
+
+// Lane drawhub: what the other thread makes: the set and the check of each of its sheets.
+struct Made {
+  std::optional<doc::DrawingSet> set;
+  std::string error;
+  std::vector<std::vector<draw::SheetFinding>> findings;
+};
+
+// A sheet's fingerprint: its small picture is painted again only when this changes.
+std::size_t fingerprint(const draw::Sheet& s) {
+  std::size_t h = std::hash<std::string>{}(s.paper);
+  const auto mix = [&h](std::size_t v) { h ^= v + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2); };
+  mix(s.items.size());
+  for (const draw::Item& i : s.items) {
+    mix(static_cast<std::size_t>(i.kind));
+    mix(i.points.size());
+    if (!i.points.empty()) {
+      mix(static_cast<std::size_t>(std::llround(i.points.front().X() * 10)));
+      mix(static_cast<std::size_t>(std::llround(i.points.front().Y() * 10)));
+    }
+    if (i.kind == draw::Item::Kind::Text) mix(std::hash<std::string>{}(i.text));
+  }
+  return h;
+}
 
 }  // namespace
 
@@ -490,7 +607,29 @@ struct SheetLayoutDialog::Impl {
   doc::DrawingSetSpec spec;
   std::optional<doc::DrawingSet> set;
   std::string currentNumber, currentName;
-  std::future<Result<doc::DrawingSet>> job;
+  std::future<Made> job;
+  // Lane drawhub.
+  DrawingSetHub hub;
+  std::vector<std::vector<draw::SheetFinding>> findings;
+  std::vector<std::vector<IssueMark>> issues;
+  int firstTotal = -1, currentIssue = -1;
+  bool lines = true;
+  std::map<std::string, std::pair<std::size_t, QIcon>> thumbs;  // number|name -> fingerprint, picture
+  std::vector<int> thumbsToPaint;
+  QTimer* thumbTimer = nullptr;
+  QComboBox* arrangementBox = nullptr;
+  QLabel* pageLabel = nullptr;
+  QPushButton* prevPage = nullptr;
+  QPushButton* nextPage = nullptr;
+  QLabel* issuesLabel = nullptr;
+  QLabel* sheetIssues = nullptr;
+  QLabel* issueText = nullptr;
+  QProgressBar* progress = nullptr;
+  QPushButton* prevIssue = nullptr;
+  QPushButton* nextIssue = nullptr;
+  QToolButton* settingsButton = nullptr;
+  QToolButton* drawnButton = nullptr;
+  QToolButton* singleButton = nullptr;
   bool running = false, dirty = false, keepView = false;
   QTimer* timer = nullptr;
   QListWidget* list = nullptr;
@@ -558,7 +697,17 @@ struct SheetLayoutDialog::Impl {
       return;
     }
     auto snapshot = std::make_shared<const doc::Document>(modeler.document());
-    job = std::async(std::launch::async, [snapshot, spec = spec] { return doc::drawingSet(*snapshot, spec); });
+    job = std::async(std::launch::async, [snapshot, spec = spec] {
+      Made made;
+      auto s = doc::drawingSet(*snapshot, spec);
+      if (!s) {
+        made.error = s.error();
+        return made;
+      }
+      made.set = std::move(s.value());
+      for (const draw::Sheet& sheet : made.set->sheets) made.findings.push_back(draw::checkSheet(sheet, 500));  // lane drawhub
+      return made;
+    });
     running = true;
     timer->start();
     showStatus();
@@ -575,34 +724,298 @@ struct SheetLayoutDialog::Impl {
       return;
     }
     timer->stop();
-    if (!made) {
-      say(QStringLiteral("図面一式を作れませんでした：%1").arg(QString::fromStdString(made.error())), true);
+    if (!made.set) {
+      say(QStringLiteral("図面一式を作れませんでした：%1").arg(QString::fromStdString(made.error)), true);
       return;
     }
-    set = std::move(*made);
+    set = std::move(*made.set);
+    findings = std::move(made.findings);
+    buildIssues();
+    if (firstTotal < 0) firstTotal = total();
     fillList();
     showCurrent(keepView);
     keepView = true;
   }
+
+  // Lane drawhub: the check's findings as marks on the words (one mark per word, with all that was found on it).
+  void buildIssues() {
+    issues.assign(set ? set->sheets.size() : 0, {});
+    if (!set) return;
+    for (std::size_t i = 0; i < set->sheets.size() && i < findings.size(); ++i) {
+      const draw::Sheet& sheet = set->sheets[i];
+      const double s = sheet.scale > 0 ? sheet.scale : 1.0;
+      std::map<std::string, std::size_t> seen;
+      for (const draw::SheetFinding& f : findings[i]) {
+        if (f.kind != "text_on_text" && f.kind != "off_paper" && f.kind != "off_frame" &&
+            !(lines && f.kind == "line_through_text"))
+          continue;
+        const QPointF at(f.at.X(), f.at.Y());
+        const draw::Item* word = nullptr;
+        double best = 1.0;  // mm
+        for (const draw::Item& item : sheet.items) {
+          if (item.kind != draw::Item::Kind::Text || item.points.empty() || item.text != f.text) continue;
+          const double d = std::hypot(item.points.front().X() / s - at.x(), item.points.front().Y() / s - at.y());
+          if (d < best) best = d, word = &item;
+        }
+        const std::string key = word ? word->labelKey : std::string();
+        const std::string id = !key.empty() ? key : f.text + "@" + std::to_string(std::lround(at.x() * 10)) + "," +
+                                                       std::to_string(std::lround(at.y() * 10));
+        const QString what = issueWhat(f);
+        auto it = seen.find(id);
+        if (it != seen.end()) {
+          IssueMark& m = issues[i][it->second];
+          if (!m.what.contains(what)) m.what << what;
+          continue;
+        }
+        IssueMark m;
+        m.key = key;
+        m.text = f.text;
+        m.at = at;
+        m.what << what;
+        if (!key.empty())
+          for (const draw::Item& item : sheet.items)
+            if (item.kind == draw::Item::Kind::Text && item.labelKey == key && !item.points.empty()) m.box.add(boxOf(item, s));
+        if (m.box.empty() && word) m.box = boxOf(*word, s);
+        seen[id] = issues[i].size();
+        issues[i].push_back(std::move(m));
+      }
+    }
+  }
+  int total() const {
+    int n = 0;
+    for (const auto& marks : issues) n += static_cast<int>(marks.size());
+    return n;
+  }
+  const std::vector<IssueMark>* marksHere() const {
+    const int i = index();
+    return i < 0 || static_cast<std::size_t>(i) >= issues.size() ? nullptr : &issues[static_cast<std::size_t>(i)];
+  }
+  int issuesHere() const {
+    const auto* m = marksHere();
+    return m ? static_cast<int>(m->size()) : 0;
+  }
+
   void fillList() {
     const QSignalBlocker block(list);
     const int was = index();
     list->clear();
+    thumbsToPaint.clear();
     if (!set) return;
     for (std::size_t i = 0; i < set->sheets.size(); ++i) {
       const int n = byHand(set->sheets[i]);
+      const int k = i < issues.size() ? static_cast<int>(issues[i].size()) : 0;
+      QString marks;
+      if (k) marks += QStringLiteral("　⚠%1").arg(k);
+      if (n) marks += QStringLiteral("　✎%1").arg(n);
       auto* item = new QListWidgetItem(QStringLiteral("%1　%2%3")
-                                           .arg(QString::fromStdString(set->numbers[i]), QString::fromStdString(set->names[i]),
-                                                n ? QStringLiteral("　✎%1").arg(n) : QString()));
-      if (n) item->setForeground(QColor(0xc2, 0x5e, 0x00));
-      item->setToolTip(n ? QStringLiteral("手で仕上げた字が %1 つあります").arg(n) : QString());
+                                           .arg(QString::fromStdString(set->numbers[i]), QString::fromStdString(set->names[i]), marks));
+      if (k) item->setForeground(QColor(0xc0, 0x1a, 0x28));
+      else if (n) item->setForeground(QColor(0xc2, 0x5e, 0x00));
+      QStringList tip;
+      if (k) tip << QStringLiteral("字の重なりなど %1 件（赤い丸の所）").arg(k);
+      if (n) tip << QStringLiteral("手で仕上げた字が %1 つあります").arg(n);
+      item->setToolTip(tip.join(QStringLiteral("\n")));
+      const std::string id = set->numbers[i] + "|" + set->names[i];
+      const auto t = thumbs.find(id);
+      if (t != thumbs.end()) item->setIcon(t->second.second);
+      if (t == thumbs.end() || t->second.first != fingerprint(set->sheets[i])) thumbsToPaint.push_back(static_cast<int>(i));
       list->addItem(item);
     }
     if (was >= 0) list->setCurrentRow(was);
+    if (!thumbsToPaint.empty()) thumbTimer->start();
   }
+  // A few small pictures at a time (the window stays usable while a large set is painted).
+  void paintThumbs() {
+    if (!set) {
+      thumbTimer->stop();
+      return;
+    }
+    const QSize size = list->iconSize();
+    const qreal ratio = list->devicePixelRatioF();
+    for (int n = 0; n < 3 && !thumbsToPaint.empty(); ++n) {
+      const int i = thumbsToPaint.front();
+      thumbsToPaint.erase(thumbsToPaint.begin());
+      if (i < 0 || static_cast<std::size_t>(i) >= set->sheets.size()) continue;
+      const draw::Sheet& sheet = set->sheets[static_cast<std::size_t>(i)];
+      QImage image(size * ratio, QImage::Format_RGB32);
+      image.setDevicePixelRatio(ratio);
+      image.fill(list->palette().base().color());
+      QPainter painter(&image);
+      const double fit = std::min(size.width() / sheet.paperWidth, size.height() / sheet.paperHeight);
+      const QSizeF paper(sheet.paperWidth * fit, sheet.paperHeight * fit);
+      renderSheet(painter, sheet, QRectF(QPointF((size.width() - paper.width()) / 2, (size.height() - paper.height()) / 2), paper));
+      painter.setPen(QColor(0x9a, 0xa0, 0xa6));
+      painter.setBrush(Qt::NoBrush);
+      painter.drawRect(QRectF(QPointF((size.width() - paper.width()) / 2, (size.height() - paper.height()) / 2), paper));
+      painter.end();
+      const QIcon icon(QPixmap::fromImage(image));
+      thumbs[set->numbers[static_cast<std::size_t>(i)] + "|" + set->names[static_cast<std::size_t>(i)]] = {fingerprint(sheet), icon};
+      if (QListWidgetItem* item = list->item(i)) item->setIcon(icon);
+    }
+    if (thumbsToPaint.empty()) thumbTimer->stop();
+  }
+
+  // The panel of the check: how many are left (and how many were cleared since the window opened), this sheet's, the
+  // mark taken.
+  void showIssues() {
+    const int left = total(), here = issuesHere();
+    canvas->issues = marksHere();
+    canvas->currentIssue = currentIssue;
+    if (left == 0) {
+      issuesLabel->setText(QStringLiteral("重なりは残っていません ✓"));
+      issuesLabel->setStyleSheet(QStringLiteral("color: #1b7f3b; font-weight: bold; font-size: 15px;"));
+    } else {
+      issuesLabel->setText(QStringLiteral("残り %1 件").arg(left));
+      issuesLabel->setStyleSheet(QStringLiteral("color: #c01a28; font-weight: bold; font-size: 15px;"));
+    }
+    const int first = std::max(firstTotal, left);
+    progress->setRange(0, std::max(1, first));
+    progress->setValue(first - left);
+    progress->setFormat(first > 0 ? QStringLiteral("はじめ %1 件のうち %2 件 直しました").arg(first).arg(first - left)
+                                  : QStringLiteral("はじめから重なりはありません"));
+    sheetIssues->setText(QStringLiteral("この紙：%1 件").arg(here));
+    prevIssue->setEnabled(left > 0);
+    nextIssue->setEnabled(left > 0);
+    const auto* marks = marksHere();
+    if (marks && currentIssue >= 0 && currentIssue < static_cast<int>(marks->size())) {
+      const IssueMark& m = (*marks)[static_cast<std::size_t>(currentIssue)];
+      issueText->setText(QStringLiteral("%1.「%2」：%3\n%4")
+                             .arg(currentIssue + 1)
+                             .arg(QString::fromStdString(m.text), m.what.join(QStringLiteral("・")),
+                                  m.key.empty() ? QStringLiteral("この字は動かせません（図の作りで直します）")
+                                                : QStringLiteral("字をつかんで、空いている所へ動かします。")));
+    } else {
+      issueText->setText(here ? QStringLiteral("紙の上の赤い丸を押すと、その字をつかみます。") : QString());
+    }
+    canvas->update();
+  }
+  // Mark n of this sheet taken: its word selected, the paper brought to it.
+  void takeIssue(int n) {
+    const auto* marks = marksHere();
+    if (!marks || n < 0 || n >= static_cast<int>(marks->size())) return;
+    currentIssue = n;
+    const IssueMark& m = (*marks)[static_cast<std::size_t>(n)];
+    canvas->select(m.key);
+    canvas->focusOn(m.box.empty() ? m.at : m.box.centre());
+    showPanel();
+    showIssues();
+    message = QStringLiteral("%1 件目：「%2」%3").arg(n + 1).arg(QString::fromStdString(m.text), m.what.join(QStringLiteral("・")));
+    failed = false;
+    showStatus();
+  }
+  // The next (or previous) mark, through the set from the sheet shown.
+  bool goToIssue(bool next) {
+    if (!set || total() == 0) return false;
+    const int count = static_cast<int>(set->sheets.size());
+    int sheetAt = std::max(0, index());
+    int at = currentIssue;
+    for (int step = 0; step <= count; ++step) {
+      const int k = static_cast<int>(issues[static_cast<std::size_t>(sheetAt)].size());
+      const int want = next ? at + 1 : (at < 0 ? k - 1 : at - 1);
+      if (want >= 0 && want < k) {
+        if (sheetAt != index()) {
+          currentNumber = set->numbers[static_cast<std::size_t>(sheetAt)];
+          currentName = set->names[static_cast<std::size_t>(sheetAt)];
+          canvas->selected.clear();
+          currentIssue = -1;
+          showCurrent(false);
+        }
+        takeIssue(want);
+        return true;
+      }
+      sheetAt = (sheetAt + (next ? 1 : count - 1)) % count;
+      at = -1;
+    }
+    return false;
+  }
+  void showPage() {
+    const int i = index(), n = set ? static_cast<int>(set->sheets.size()) : 0;
+    pageLabel->setText(i < 0 ? QString() : QStringLiteral("%1 / %2 枚").arg(i + 1).arg(n));
+    prevPage->setEnabled(i > 0);
+    nextPage->setEnabled(i >= 0 && i + 1 < n);
+  }
+  bool goToPage(int i) {
+    if (!set || i < 0 || static_cast<std::size_t>(i) >= set->sheets.size()) return false;
+    currentNumber = set->numbers[static_cast<std::size_t>(i)];
+    currentName = set->names[static_cast<std::size_t>(i)];
+    canvas->selected.clear();
+    currentIssue = -1;
+    message.clear();
+    showCurrent(false);
+    return true;
+  }
+
+  // Lane drawhub: the set written out as it is shown.
+  Result<int> writePdf(const QString& path) {
+    if (running) poll(true);
+    if (!set) return Result<int>::failure("図面一式がまだできていません");
+    const Status s = writePdfPages(set->sheets, path);
+    if (!s) return Result<int>::failure(s.message());
+    return static_cast<int>(set->sheets.size());
+  }
+  Result<int> writeFiles(const QString& folder, const QString& format) {
+    if (format != QLatin1String("dxf") && format != QLatin1String("jww")) return Result<int>::failure("dxf か jww を選んでください");
+    if (running) poll(true);
+    if (!set) return Result<int>::failure("図面一式がまだできていません");
+    const std::filesystem::path dir = std::filesystem::u8path(folder.toStdString());
+    std::error_code error;
+    if (!std::filesystem::is_directory(dir, error)) return Result<int>::failure("フォルダがありません");
+    std::vector<std::filesystem::path> paths;
+    for (std::size_t i = 0; i < set->sheets.size(); ++i) {
+      std::string name = set->numbers[i] + "_" + set->names[i] + "." + format.toStdString();
+      for (char& c : name)
+        if (std::string("\\/:*?\"<>|").find(c) != std::string::npos) c = '_';
+      paths.push_back(dir / std::filesystem::u8path(name));
+      if (std::filesystem::exists(paths.back(), error))
+        return Result<int>::failure("「" + paths.back().filename().u8string() + "」がもうあります（何も書いていません）");
+    }
+    for (std::size_t i = 0; i < set->sheets.size(); ++i) {
+      const std::string path = paths[i].u8string();
+      const Status s = format == QLatin1String("jww") ? draw::writeJww(set->sheets[i], path) : draw::writeDxf(set->sheets[i], path);
+      if (!s) return Result<int>::failure(s.message());
+    }
+    return static_cast<int>(set->sheets.size());
+  }
+  void askPdf() {
+    if (total() > 0 &&
+        QMessageBox::question(q, QStringLiteral("PDF で書き出す"),
+                              QStringLiteral("字の重なりなどが %1 件残っています（紙の上の赤い丸）。このまま書き出しますか？").arg(total())) !=
+            QMessageBox::Yes)
+      return;
+    const QString path = QFileDialog::getSaveFileName(q, QStringLiteral("図面一式を PDF で書き出す"), QStringLiteral("図面一式.pdf"),
+                                                      QStringLiteral("PDF (*.pdf)"));
+    if (path.isEmpty()) return;
+    const auto done = writePdf(path);
+    if (!done) say(QStringLiteral("PDF を書き出せませんでした：%1").arg(QString::fromStdString(done.error())), true);
+    else say(QStringLiteral("図面一式（%1 枚）を PDF に書き出しました：%2").arg(*done).arg(QDir::toNativeSeparators(path)));
+  }
+  void askFiles(const QString& format) {
+    const QString folder = QFileDialog::getExistingDirectory(q, QStringLiteral("図面一式を %1 で書き出すフォルダ").arg(format.toUpper()));
+    if (folder.isEmpty()) return;
+    const auto done = writeFiles(folder, format);
+    if (!done) say(QStringLiteral("%1 を書き出せませんでした：%2").arg(format.toUpper(), QString::fromStdString(done.error())), true);
+    else say(QStringLiteral("図面一式（%1 枚）を %2 で書き出しました（紙ごとに 1 ファイル）：%3")
+                 .arg(*done).arg(format.toUpper(), QDir::toNativeSeparators(folder)));
+  }
+  // A window of the main one (a setting of the set): afterwards the set made again.
+  void openAndRemake(const std::function<void()>& open) {
+    if (!open) return;
+    open();
+    showPanel();
+    start();
+  }
+  void setArrangement(int a) {
+    spec.tablesWithPlan = a == 1;
+    spec.combineViews = a == 2;
+    firstTotal = -1;
+    currentIssue = -1;
+    start();
+  }
+  int arrangement() const { return spec.combineViews ? 2 : spec.tablesWithPlan ? 1 : 0; }
   void showCurrent(bool keep) {
     const int i = index();
     if (i < 0) {
+      canvas->issues = nullptr;
       canvas->setSheet(nullptr, false);
       return;
     }
@@ -615,7 +1028,14 @@ struct SheetLayoutDialog::Impl {
     canvas->projectAngle = doc::leaderAngle(modeler.document());
     canvas->setSheet(sheet(), keep);
     if (!canvas->selected.empty() && canvas->linesOf(canvas->selected).empty()) canvas->selected.clear();
+    // Lane drawhub: the mark taken stays taken while its word is still pointed at (else it was cleared).
+    currentIssue = -1;
+    if (const auto* marks = marksHere(); marks && !canvas->selected.empty())
+      for (std::size_t n = 0; n < marks->size(); ++n)
+        if ((*marks)[n].key == canvas->selected) currentIssue = static_cast<int>(n);
     showPanel();
+    showIssues();
+    showPage();
     showStatus();
   }
 
@@ -752,13 +1172,106 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
     : QDialog(parent), d(std::make_unique<Impl>(modeler, std::move(spec))) {
   d->q = this;
   setObjectName(QStringLiteral("sheetLayoutDialog"));
-  setWindowTitle(QStringLiteral("紙のレイアウトを仕上げる"));
+  setWindowTitle(QStringLiteral("図面一式（プレビュー・重なりの手直し・書き出し）"));
   auto* all = new QVBoxLayout(this);
+
+  // Lane drawhub: the one row of what is done with the set: how it is put together, write it out, its paper and
+  // scales, how it is drawn, the single drawings.
+  auto* bar = new QHBoxLayout;
+  bar->setObjectName(QStringLiteral("drawingSetHubBar"));
+  all->addLayout(bar);
+  bar->addWidget(new QLabel(QStringLiteral("まとめ方")));
+  d->arrangementBox = new QComboBox;
+  d->arrangementBox->setObjectName(QStringLiteral("sheetLayoutArrangement"));
+  d->arrangementBox->addItem(QStringLiteral("1 枚に 1 つの図（図番つき）"), 0);
+  d->arrangementBox->addItem(QStringLiteral("表を 1 階の平面図に並べる"), 1);
+  d->arrangementBox->addItem(QStringLiteral("平面図・立面図と断面図をそれぞれ 1 枚にまとめる"), 2);
+  d->arrangementBox->setToolTip(QStringLiteral("書き出す時も、このまとめ方で書き出します"));
+  bar->addWidget(d->arrangementBox);
+  bar->addSpacing(12);
+  auto* pdf = new QPushButton(QStringLiteral("PDF で書き出す..."));
+  pdf->setObjectName(QStringLiteral("sheetLayoutPdf"));
+  pdf->setToolTip(QStringLiteral("いま見ている図面一式を、1 つの PDF に書き出します（手直しも入ります）"));
+  pdf->setAutoDefault(false);
+  pdf->setStyleSheet(QStringLiteral("QPushButton { font-weight: bold; padding: 4px 12px; }"));
+  bar->addWidget(pdf);
+  auto* files = new QToolButton;
+  files->setObjectName(QStringLiteral("sheetLayoutFiles"));
+  files->setText(QStringLiteral("DXF・JWW で書き出す"));
+  files->setPopupMode(QToolButton::InstantPopup);
+  files->setToolButtonStyle(Qt::ToolButtonTextOnly);
+  auto* filesMenu = new QMenu(files);
+  filesMenu->addAction(QStringLiteral("DXF で書き出す（紙ごとに 1 ファイル）..."), this, [this] { d->askFiles(QStringLiteral("dxf")); })
+      ->setObjectName(QStringLiteral("sheetLayoutDxf"));
+  filesMenu->addAction(QStringLiteral("JWW で書き出す（紙ごとに 1 ファイル）..."), this, [this] { d->askFiles(QStringLiteral("jww")); })
+      ->setObjectName(QStringLiteral("sheetLayoutJww"));
+  files->setMenu(filesMenu);
+  bar->addWidget(files);
+  bar->addSpacing(12);
+  // The paper (A3 / A2 / each sheet its own) and the sheets' scales.
+  d->settingsButton = new QToolButton;
+  d->settingsButton->setObjectName(QStringLiteral("sheetLayoutPaperMenu"));
+  d->settingsButton->setText(QStringLiteral("紙と縮尺"));
+  d->settingsButton->setPopupMode(QToolButton::InstantPopup);
+  auto* paperMenu = new QMenu(d->settingsButton);
+  auto* paperGroup = new QActionGroup(paperMenu);
+  for (const auto& [key, label] : {std::pair{QStringLiteral("A3"), QStringLiteral("用紙 A3（申請図書の標準）")},
+                                   std::pair{QStringLiteral("A2"), QStringLiteral("用紙 A2")},
+                                   std::pair{QStringLiteral("auto"), QStringLiteral("用紙 自動（紙ごとに入る一番小さい紙）")}}) {
+    QAction* a = paperMenu->addAction(label);
+    a->setObjectName(QStringLiteral("sheetLayoutPaper_") + key);
+    a->setCheckable(true);
+    a->setChecked(QString::fromStdString(d->spec.paper) == key);
+    paperGroup->addAction(a);
+    connect(a, &QAction::triggered, this, [this, key = key] {
+      QSettings().setValue(QStringLiteral("drawing/paper"), key);  // the same choice as ファイル › 図面一式 › 紙と縮尺
+      d->spec.paper = key.toStdString();
+      d->firstTotal = -1;
+      d->say(QStringLiteral("用紙を %1 にしました。描き直しています").arg(key == QStringLiteral("auto") ? QStringLiteral("自動") : key));
+      d->start();
+    });
+  }
+  paperMenu->addSeparator();
+  QAction* scales = paperMenu->addAction(QStringLiteral("紙ごとの縮尺..."), this, [this] { d->openAndRemake(d->hub.sheetScales); });
+  scales->setObjectName(QStringLiteral("sheetLayoutScales"));
+  d->settingsButton->setMenu(paperMenu);
+  bar->addWidget(d->settingsButton);
+  // How the drawings are drawn.
+  d->drawnButton = new QToolButton;
+  d->drawnButton->setObjectName(QStringLiteral("sheetLayoutDrawnMenu"));
+  d->drawnButton->setText(QStringLiteral("描き方"));
+  d->drawnButton->setPopupMode(QToolButton::InstantPopup);
+  auto* drawnMenu = new QMenu(d->drawnButton);
+  drawnMenu->addAction(QStringLiteral("図面のペン（字の高さ・引出線の角度・断熱ライン）..."), this, [this] { d->openAndRemake(d->hub.pen); })
+      ->setObjectName(QStringLiteral("sheetLayoutPen"));
+  drawnMenu->addAction(QStringLiteral("図面一式に出す断面..."), this, [this] { d->openAndRemake(d->hub.sections); })
+      ->setObjectName(QStringLiteral("sheetLayoutSections"));
+  drawnMenu->addAction(QStringLiteral("矩計図・展開図の設定..."), this, [this] { d->openAndRemake(d->hub.detail); })
+      ->setObjectName(QStringLiteral("sheetLayoutDetail"));
+  d->drawnButton->setMenu(drawnMenu);
+  bar->addWidget(d->drawnButton);
+  // The drawings one by one (not the set).
+  d->singleButton = new QToolButton;
+  d->singleButton->setObjectName(QStringLiteral("sheetLayoutSingleMenu"));
+  d->singleButton->setText(QStringLiteral("1 枚ずつの図面"));
+  d->singleButton->setPopupMode(QToolButton::InstantPopup);
+  auto* singleMenu = new QMenu(d->singleButton);
+  singleMenu->addAction(QStringLiteral("平面・断面・立面・伏図を 1 枚ずつ（縮尺・切る位置を選ぶ）..."), this,
+                        [this] { d->openAndRemake(d->hub.singleDrawing); })
+      ->setObjectName(QStringLiteral("sheetLayoutSingle"));
+  singleMenu->addAction(QStringLiteral("配置図だけ..."), this, [this] { d->openAndRemake(d->hub.sitePlan); })
+      ->setObjectName(QStringLiteral("sheetLayoutSitePlan"));
+  singleMenu->addAction(QStringLiteral("床面積・建築面積の求積図..."), this, [this] { d->openAndRemake(d->hub.areaEvidence); })
+      ->setObjectName(QStringLiteral("sheetLayoutAreaEvidence"));
+  d->singleButton->setMenu(singleMenu);
+  bar->addWidget(d->singleButton);
+  bar->addStretch(1);
+
   auto* hint = new QLabel(QStringLiteral(
-      "字の上に来ると青く光ります。つかんで動かすと、そこに置けます（矢印キーで 0.5 mm、Shift で 5 mm）。図の名前（図の下の字）を"
-      "つかむと図ごと、表の題名をつかむと表ごと動きます。選んだ字の引出線は、折れ点の □ を横に動かすと角度と出る側が変わります。"
-      "ホイールで拡大、右ボタン（または中ボタン）のドラッグで紙を動かし、何も無い所のダブルクリックで全体に戻ります。"
-      "手で仕上げた字にはオレンジの印が付きます（印は画面だけで、紙には出ません）。"));
+      "赤い丸＝字の重なり（押すとその字をつかみます）。字をつかんで空いている所へ動かすと、丸が消えて残りの数が減ります。"
+      "どの字も、青く光る所をつかめば動かせます（矢印キーで 0.5 mm、Shift で 5 mm）。図の名前をつかむと図ごと、表の題名で表ごと。"
+      "ホイールで拡大、右ボタンのドラッグで紙を動かし、何も無い所のダブルクリックで全体に戻ります。"));
+  hint->setObjectName(QStringLiteral("sheetLayoutHint"));
   hint->setWordWrap(true);
   all->addWidget(hint);
   auto* row = new QHBoxLayout;
@@ -766,14 +1279,101 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
 
   d->list = new QListWidget;
   d->list->setObjectName(QStringLiteral("sheetLayoutSheets"));
-  d->list->setFixedWidth(250);
+  d->list->setFixedWidth(280);
+  d->list->setIconSize(QSize(96, 68));
+  d->list->setWordWrap(true);
+  d->list->setSpacing(1);
+  d->list->setToolTip(QStringLiteral("全部の紙。⚠ は字の重なりなどの数、✎ は手で仕上げた字の数"));
   row->addWidget(d->list);
 
-  d->canvas = new Canvas;
-  row->addWidget(d->canvas, 1);
+  auto* middle = new QVBoxLayout;
+  row->addLayout(middle, 1);
+  auto* pages = new QHBoxLayout;
+  middle->addLayout(pages);
+  d->prevPage = new QPushButton(QStringLiteral("◀ 前の紙"));
+  d->prevPage->setObjectName(QStringLiteral("sheetLayoutPrevPage"));
+  d->prevPage->setAutoDefault(false);
+  d->nextPage = new QPushButton(QStringLiteral("次の紙 ▶"));
+  d->nextPage->setObjectName(QStringLiteral("sheetLayoutNextPage"));
+  d->nextPage->setAutoDefault(false);
+  d->pageLabel = new QLabel;
+  d->pageLabel->setObjectName(QStringLiteral("sheetLayoutPage"));
+  d->pageLabel->setAlignment(Qt::AlignCenter);
+  d->pageLabel->setMinimumWidth(90);
+  pages->addStretch(1);
+  pages->addWidget(d->prevPage);
+  pages->addWidget(d->pageLabel);
+  pages->addWidget(d->nextPage);
+  pages->addStretch(1);
 
-  auto* side = new QVBoxLayout;
-  row->addLayout(side);
+  d->canvas = new Canvas;
+  middle->addWidget(d->canvas, 1);
+
+  // Lane drawhub: the column beside the paper scrolls when the window is low (the check, the word, the paper).
+  auto* sideArea = new QScrollArea;
+  sideArea->setObjectName(QStringLiteral("sheetLayoutSide"));
+  sideArea->setWidgetResizable(true);
+  sideArea->setFrameShape(QFrame::NoFrame);
+  sideArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  sideArea->setFixedWidth(296);
+  auto* sideWidget = new QWidget;
+  auto* side = new QVBoxLayout(sideWidget);
+  side->setContentsMargins(0, 0, 6, 0);
+  sideArea->setWidget(sideWidget);
+  row->addWidget(sideArea);
+  // Lane drawhub: the check, counted down.
+  auto* checkBox = new QGroupBox(QStringLiteral("字の重なり（図面の点検）"));
+  checkBox->setObjectName(QStringLiteral("sheetLayoutCheck"));
+  checkBox->setFixedWidth(270);
+  auto* check = new QVBoxLayout(checkBox);
+  d->issuesLabel = new QLabel;
+  d->issuesLabel->setObjectName(QStringLiteral("sheetLayoutIssues"));
+  check->addWidget(d->issuesLabel);
+  d->progress = new QProgressBar;
+  d->progress->setObjectName(QStringLiteral("sheetLayoutProgress"));
+  d->progress->setTextVisible(true);
+  check->addWidget(d->progress);
+  d->sheetIssues = new QLabel;
+  d->sheetIssues->setObjectName(QStringLiteral("sheetLayoutSheetIssues"));
+  check->addWidget(d->sheetIssues);
+  auto* goRow = new QHBoxLayout;
+  d->prevIssue = new QPushButton(QStringLiteral("◀ 前の重なり"));
+  d->prevIssue->setObjectName(QStringLiteral("sheetLayoutPrevIssue"));
+  d->prevIssue->setAutoDefault(false);
+  d->nextIssue = new QPushButton(QStringLiteral("次の重なり ▶"));
+  d->nextIssue->setObjectName(QStringLiteral("sheetLayoutNextIssue"));
+  d->nextIssue->setAutoDefault(false);
+  goRow->addWidget(d->prevIssue);
+  goRow->addWidget(d->nextIssue);
+  check->addLayout(goRow);
+  d->issueText = new QLabel;
+  d->issueText->setObjectName(QStringLiteral("sheetLayoutIssueText"));
+  d->issueText->setWordWrap(true);
+  d->issueText->setTextFormat(Qt::PlainText);
+  d->issueText->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+  d->issueText->setMinimumHeight(d->issueText->fontMetrics().lineSpacing() * 4 + 4);
+  check->addWidget(d->issueText);
+  auto* showMarks = new QCheckBox(QStringLiteral("赤い丸を出す"));
+  showMarks->setObjectName(QStringLiteral("sheetLayoutShowIssues"));
+  showMarks->setChecked(true);
+  check->addWidget(showMarks);
+  auto* withLines = new QCheckBox(QStringLiteral("線が字を通る物も数える"));
+  withLines->setObjectName(QStringLiteral("sheetLayoutIssueLines"));
+  withLines->setChecked(true);
+  check->addWidget(withLines);
+  side->addWidget(checkBox);
+  connect(showMarks, &QCheckBox::toggled, this, [this](bool on) {
+    d->canvas->showIssues = on;
+    d->canvas->update();
+  });
+  connect(withLines, &QCheckBox::toggled, this, [this](bool on) {
+    d->lines = on;
+    d->buildIssues();
+    d->firstTotal = d->total();
+    d->currentIssue = -1;
+    d->fillList();
+    d->showCurrent(true);
+  });
   d->wordBox = new QGroupBox(QStringLiteral("選んだ字"));
   d->wordBox->setFixedWidth(270);
   auto* panel = new QVBoxLayout(d->wordBox);
@@ -784,7 +1384,7 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   panel->addWidget(new QLabel(QStringLiteral("改行（切りたい所で Enter。字は変えられません）")));
   d->text = new QPlainTextEdit;
   d->text->setObjectName(QStringLiteral("sheetLayoutText"));
-  d->text->setFixedHeight(90);
+  d->text->setFixedHeight(64);
   panel->addWidget(d->text);
   d->applyText = new QPushButton(QStringLiteral("この改行で描く"));
   d->applyText->setObjectName(QStringLiteral("sheetLayoutApplyText"));
@@ -859,13 +1459,39 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   d->timer = new QTimer(this);
   d->timer->setInterval(60);
   connect(d->timer, &QTimer::timeout, this, [this] { d->poll(false); });
+  // Lane drawhub.
+  d->thumbTimer = new QTimer(this);
+  d->thumbTimer->setInterval(15);
+  connect(d->thumbTimer, &QTimer::timeout, this, [this] { d->paintThumbs(); });
+  connect(pdf, &QPushButton::clicked, this, [this] { d->askPdf(); });
+  connect(d->arrangementBox, &QComboBox::currentIndexChanged, this, [this](int) {
+    d->setArrangement(d->arrangementBox->currentData().toInt());
+    d->say(QStringLiteral("まとめ方を変えました。描き直しています"));
+  });
+  connect(d->prevPage, &QPushButton::clicked, this, [this] { d->goToPage(d->index() - 1); });
+  connect(d->nextPage, &QPushButton::clicked, this, [this] { d->goToPage(d->index() + 1); });
+  connect(new QShortcut(QKeySequence(Qt::Key_PageUp), this), &QShortcut::activated, this, [this] { d->goToPage(d->index() - 1); });
+  connect(new QShortcut(QKeySequence(Qt::Key_PageDown), this), &QShortcut::activated, this, [this] { d->goToPage(d->index() + 1); });
+  connect(d->prevIssue, &QPushButton::clicked, this, [this] { d->goToIssue(false); });
+  connect(d->nextIssue, &QPushButton::clicked, this, [this] { d->goToIssue(true); });
+  connect(new QShortcut(QKeySequence(Qt::Key_F8), this), &QShortcut::activated, this, [this] { d->goToIssue(true); });
+  connect(new QShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F8), this), &QShortcut::activated, this, [this] { d->goToIssue(false); });
+  d->canvas->onIssue = [this](int n) { d->takeIssue(n); };
 
   d->canvas->editOf = [this](const std::string& key) {
     const auto edits = doc::labelEditsOf(d->modeler.document());
     const auto it = edits.find(key);
     return it == edits.end() ? draw::LabelEdit{} : it->second;
   };
-  d->canvas->onSelect = [this](const std::string&) { d->showPanel(); };
+  d->canvas->onSelect = [this](const std::string& key) {
+    // Lane drawhub: a word with a mark chosen by hand takes its mark too.
+    d->currentIssue = -1;
+    if (const auto* marks = d->marksHere(); marks && !key.empty())
+      for (std::size_t n = 0; n < marks->size(); ++n)
+        if ((*marks)[n].key == key) d->currentIssue = static_cast<int>(n);
+    d->showPanel();
+    d->showIssues();
+  };
   d->canvas->onHover = [this](const std::string& key) {
     if (key.empty() || d->running) return;
     const std::string words = doc::labelKeyWords(key);
@@ -885,6 +1511,7 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
     d->currentNumber = d->set->numbers[static_cast<std::size_t>(row)];
     d->currentName = d->set->names[static_cast<std::size_t>(row)];
     d->canvas->selected.clear();
+    d->currentIssue = -1;
     d->message.clear();
     d->showCurrent(false);
   });
@@ -962,6 +1589,7 @@ bool SheetLayoutDialog::showSheet(const QString& numberOrName) {
       d->currentNumber = d->set->numbers[i];
       d->currentName = d->set->names[i];
       d->canvas->selected.clear();
+      d->currentIssue = -1;
       d->showCurrent(false);
       return true;
     }
@@ -980,5 +1608,46 @@ std::optional<QPoint> SheetLayoutDialog::kneeOnCanvas(const std::string& key) co
   if (!bent.has) return std::nullopt;
   return d->canvas->toWidget(bent.knee).toPoint();
 }
+
+// Lane drawhub.
+void SheetLayoutDialog::setHub(DrawingSetHub hub) {
+  d->hub = std::move(hub);
+  const auto offer = [this](const char* name, bool on) {
+    if (auto* a = findChild<QAction*>(QString::fromLatin1(name))) a->setEnabled(on);
+  };
+  offer("sheetLayoutScales", bool(d->hub.sheetScales));
+  offer("sheetLayoutPen", bool(d->hub.pen));
+  offer("sheetLayoutSections", bool(d->hub.sections));
+  offer("sheetLayoutDetail", bool(d->hub.detail));
+  offer("sheetLayoutSingle", bool(d->hub.singleDrawing));
+  offer("sheetLayoutSitePlan", bool(d->hub.sitePlan));
+  offer("sheetLayoutAreaEvidence", bool(d->hub.areaEvidence));
+}
+void SheetLayoutDialog::setArrangement(int arrangement) {
+  const int row = d->arrangementBox->findData(arrangement);
+  if (row < 0) return;
+  if (row == d->arrangementBox->currentIndex()) return;
+  d->arrangementBox->setCurrentIndex(row);  // made again
+}
+int SheetLayoutDialog::arrangement() const { return d->arrangement(); }
+Result<int> SheetLayoutDialog::exportPdf(const QString& path) { return d->writePdf(path); }
+Result<int> SheetLayoutDialog::exportFiles(const QString& folder, const QString& format) { return d->writeFiles(folder, format); }
+int SheetLayoutDialog::issuesOnSheet() const { return d->issuesHere(); }
+int SheetLayoutDialog::issuesInAll() const { return d->total(); }
+int SheetLayoutDialog::issuesAtFirst() const { return d->firstTotal; }
+int SheetLayoutDialog::currentIssue() const { return d->currentIssue; }
+std::optional<QPoint> SheetLayoutDialog::issueOnCanvas(int index) const {
+  const auto* marks = d->marksHere();
+  if (!marks || index < 0 || index >= static_cast<int>(marks->size()) || !d->canvas->sheet) return std::nullopt;
+  return d->canvas->issueAt(index).toPoint();
+}
+bool SheetLayoutDialog::goToIssue(bool next) { return d->goToIssue(next); }
+bool SheetLayoutDialog::showPage(int index) { return d->goToPage(index); }
+int SheetLayoutDialog::page() const { return d->index(); }
+void SheetLayoutDialog::askToWrite(const QString& format) {
+  if (format == QLatin1String("pdf")) d->askPdf();
+  else d->askFiles(format);
+}
+int SheetLayoutDialog::pages() const { return d->set ? static_cast<int>(d->set->sheets.size()) : 0; }
 
 }  // namespace sbr::app

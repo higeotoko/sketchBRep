@@ -1,4 +1,4 @@
-// Lane hfinish (docs/406 その 11 の 1): 図面一式の縮尺 on the screen (ファイル › 図面一式の縮尺...). Per kind of sheet (配置図,
+// Lane hfinish (docs/406 その 11 の 1): 図面一式の縮尺 on the screen (ファイル › 図面一式 › 紙と縮尺 › 紙ごとの縮尺...; lane drawhub). Per kind of sheet (配置図,
 // 平面図, 立面図 ...) a list of scales with 「既定」 first (the site plan 1:200, the framing plans and frame elevations 1:50,
 // the others the set's 1:100), and the sheets chosen by name (the AI's set_sheet_scales may choose one sheet) shown under
 // it. OK keeps it with the project (doc::setSheetScales, one undo step); 全部を既定に puts them all back.

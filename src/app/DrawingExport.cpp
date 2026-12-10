@@ -971,7 +971,7 @@ void DrawingDialog::showPreview() {
     notes.prepend(tr("%1 横・1:%2").arg(QString::fromStdString(sheet_->paper)).arg(sheet_->scale));
     // docs/365: say so when there are words that can be moved.
     if (labelMover_ && std::any_of(sheet_->items.begin(), sheet_->items.end(), [](const draw::Item& i) { return !i.labelKey.empty(); }))
-      notes << tr("どの字も、空気の流れの矢印も、ドラッグで動かせます（図の名前をつかむと図ごと、表の題名をつかむと表ごと。右クリックで自動の位置に戻す）。改行・引出線の手直しは ファイル › 紙のレイアウトを仕上げる で");
+      notes << tr("どの字も、空気の流れの矢印も、ドラッグで動かせます（図の名前をつかむと図ごと、表の題名をつかむと表ごと。右クリックで自動の位置に戻す）。改行・引出線の手直しと字の重なりの点検は ファイル › 図面一式 › プレビューで見る・重なりを直す・書き出す で");
   }
   notes_->setText(notes.join(QStringLiteral("\n")));
   QImage image(preview_->size() * devicePixelRatioF(), QImage::Format_RGB32);
