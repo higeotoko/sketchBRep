@@ -140,6 +140,13 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
   };
   std::vector<std::string> notes;
   std::string roadSides;
+  using T = SiteDimensionTiers;  // lane sitedims: the tiers (DrawingInternal.h)
+  for (const gp_Pnt& p : v) view.dimensionZone.push_back(uv(p));
+  // A dimension on its tier: its value kept on that side of the site's edge (+1 inside, -1 outside).
+  const auto onTier = [&](DimensionMark d, int keep) {
+    d.keep = keep;
+    view.dimensions.push_back(std::move(d));
+  };
 
   // 1. The sides' lengths, outside the site (a road's beyond the road's far side).
   for (std::size_t i = 0; i < n; ++i) {
@@ -161,11 +168,11 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       road = road || (r.road && ((same(a, r.edge[0]) && same(b, r.edge[1])) || (same(a, r.edge[1]) && same(b, r.edge[0]))));
     if (road) {
       roadSides += (roadSides.empty() ? "" : "・") + grouped(length);
-      view.dimensions.push_back({uv(a), uv(b), offset(mid, out * -4.0 * sp), grouped(length)});
+      onTier({uv(a), uv(b), offset(mid, out * -T::roadSideIn * sp), grouped(length)}, +1);
       continue;
     }
-    view.dimensions.push_back({uv(a), uv(b), offset(mid, out * 6.0 * sp), grouped(length)});
-    all.Add(mid.Translated(out * 9.0 * sp));
+    onTier({uv(a), uv(b), offset(mid, out * T::sideOut * sp), grouped(length)}, -1);
+    all.Add(mid.Translated(out * (T::sideOut + 3.0) * sp));
   }
   notes.push_back("敷地の辺の長さ：敷地境界（指定輪郭）の各辺" + (roadSides.empty() ? std::string() : "（道路側の辺は敷地の内側に書いた）"));
 
@@ -174,8 +181,12 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
     // The storeys' outlines on the wall lines (壁芯), as the area table takes them (Modeler::enclosedOutlines).
     std::vector<gp_Pnt> corners;
     for (const doc::FloorLevel& l : document.settings().levels)
-      for (const auto& outline : doc::Modeler::enclosedOutlines(document, l.elevation))
+      for (const auto& outline : doc::Modeler::enclosedOutlines(document, l.elevation)) {
         for (const gp_Pnt& p : outline) corners.emplace_back(p.X(), p.Y(), z);
+        if (outline.size() < 3) continue;
+        view.dimensionKeepOut.emplace_back();  // lane sitedims
+        for (const gp_Pnt& p : outline) view.dimensionKeepOut.back().push_back(uv(gp_Pnt(p.X(), p.Y(), z)));
+      }
     // Lane hdraw (例題H の最後の比べ #5): the building's whole footprint (its roofs' eaves too, a porch, a balcony), to draw
     // each distance's dimension line clear of it: measured at the corner nearest the boundary, the line was crossed by the
     // eaves, its value stepped off its ends into the building and read as another distance.
@@ -254,9 +265,12 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
           if (sAt < -1.0 || sAt > best->first + 1000.0) continue;  // what lies between the line and the wall (eaves, a porch)
           beyond = trySide > 0 ? std::max(beyond, tOf(p)) : std::min(beyond, tOf(p));
         }
-        const double tryShift = std::abs(beyond - tCorner) + 3.0 * sp;
+        const double tryShift = std::abs(beyond - tCorner) + T::distanceBeyond * sp;
         const double tLine = tCorner + trySide * tryShift;
-        if (footprint.empty() || tLine <= 0 || tLine >= length) continue;
+        // Lane sitedims: and its value's room (段 i2) short of the line's ends: drawn at the site's corner (例題H's 1,860
+        // on the east, past the porch's roof by the road), its value stood beyond the site's edge, in another tier.
+        const double room = T::valueRoom * sp;
+        if (footprint.empty() || tLine <= room || tLine >= length - room) continue;
         if (!firstOnSite) firstOnSite = std::make_pair(trySide, tryShift);
         const gp_Vec by = along * (trySide * tryShift);
         if (!crosses(foot0.Translated(by), best->second.Translated(by))) {
@@ -270,8 +284,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       const gp_Vec2d along2 = offset(best->second, along * (side * shift));
       if (onSite) distanceLines.emplace_back(foot0.Translated(along * (side * shift)), best->second.Translated(along * (side * shift)));
       const gp_Pnt foot = best->second.Translated(-in * best->first);
-      view.dimensions.push_back({uv(foot), uv(gp_Pnt(best->second.X(), best->second.Y(), z)), onSite ? along2 : gp_Vec2d(0, 0),
-                                 grouped(best->first)});
+      onTier({uv(foot), uv(gp_Pnt(best->second.X(), best->second.Y(), z)), onSite ? along2 : gp_Vec2d(0, 0), grouped(best->first)}, +1);
       ++drawn;
     }
     // Lane hdraw (例題H の最後の比べ #12, 熊本の作成例 0-4): the building's outer sizes on its wall lines (壁芯), outside the
@@ -281,16 +294,31 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300, sx0 = 1e300, sy0 = 1e300, sx1 = -1e300, sy1 = -1e300;
       for (const gp_Pnt& p : corners) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
       for (const gp_Pnt& p : v) sx0 = std::min(sx0, p.X()), sy0 = std::min(sy0, p.Y()), sx1 = std::max(sx1, p.X()), sy1 = std::max(sy1, p.Y());
-      // Whether the site's side at this edge of its box (x or y = at) is a road's.
+      // Whether the site's side at this edge of its box (x or y = at) is a road's. Lane sitedims: also a side facing that
+      // way that is not square to the box (a road on a slant side of an irregular site: the outer sizes' chain was put
+      // beyond the road, across its words): a road's side whose outward way is within 45° of the box's edge's.
       const auto roadAt = [&](bool alongX, double at) {
         for (const auto& r : roads)
           if (r.road && std::abs((alongX ? r.edge[0].Y() : r.edge[0].X()) - at) < 1000.0 &&
               std::abs((alongX ? r.edge[1].Y() : r.edge[1].X()) - at) < 1000.0)
             return true;
+        const double mid = alongX ? (sy0 + sy1) / 2 : (sx0 + sx1) / 2;
+        const gp_Vec facing = alongX ? gp_Vec(0, at < mid ? -1.0 : 1.0, 0) : gp_Vec(at < mid ? -1.0 : 1.0, 0, 0);
+        for (const auto& r : roads) {
+          if (!r.road) continue;
+          gp_Vec d(r.edge[0], r.edge[1]);
+          d.SetZ(0);
+          if (d.Magnitude() < 300.0) continue;
+          d.Normalize();
+          gp_Vec outward(d.Y(), -d.X(), 0);
+          const gp_Pnt mid2((r.edge[0].XYZ() + r.edge[1].XYZ()) / 2);
+          if (gp_Vec(gp_Pnt(centre), mid2).Dot(outward) < 0) outward.Reverse();
+          if (outward.Dot(facing) >= std::sqrt(0.5)) return true;
+        }
         return false;
       };
       if (x1 - x0 > 300.0 && y1 - y0 > 300.0) {
-        const double out = 13.0 * sp;
+        const double out = T::outlineOut * sp;
         const bool below = !roadAt(true, sy0);
         const bool right = !roadAt(false, sx1);
         // Lane layout: beyond every dimension already on that side (a distance to the wall drawn past the building's end
@@ -306,7 +334,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
               farSide = std::max(farSide, (right ? q.X() - edge.X() : edge.X() - q.X()));
             }
         }
-        const double outY = std::max(out, farOut + 4.5 * sp), outX = std::max(out, farSide + 4.5 * sp);
+        const double outY = std::max(out, farOut + T::tierGap * sp), outX = std::max(out, farSide + T::tierGap * sp);
         const double yLine = below ? sy0 - outY : sy1 + outY;
         // Measured from the site's edge (the walls' lines carried to it): the extension lines across the site ran through
         // its words.
@@ -317,9 +345,9 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
         // jog the dimension could not be read at).
         if (doc::drawingChoices(document).siteOutlineDims == "overall") {
           const gp_Pnt a(x0, below ? sy0 : sy1, z), b(x1, below ? sy0 : sy1, z);
-          view.dimensions.push_back({uv(a), uv(b), offset(a, gp_Vec(0, yLine - a.Y(), 0)), grouped(x1 - x0)});
+          onTier({uv(a), uv(b), offset(a, gp_Vec(0, yLine - a.Y(), 0)), grouped(x1 - x0)}, -1);
           const gp_Pnt c(right ? sx1 : sx0, y0, z), d(right ? sx1 : sx0, y1, z);
-          view.dimensions.push_back({uv(c), uv(d), offset(c, gp_Vec(xLine - c.X(), 0, 0)), grouped(y1 - y0)});
+          onTier({uv(c), uv(d), offset(c, gp_Vec(xLine - c.X(), 0, 0)), grouped(y1 - y0)}, -1);
           notes.push_back("建物の外形：壁芯の寸法（敷地の外に）");
         } else {
           // A step is a corner of the outline as seen from the dimension's side: just beyond it on that side is outside
@@ -386,17 +414,18 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
           const std::vector<double> xs = stops(true), ys = stops(false);
           // The extension lines start beyond the side's own length (6 mm out, its value over it): from the site's edge, the
           // walls' and steps' lines ran through that value.
-          const double pastY = std::max(9.5 * sp, farOut + 3.5 * sp), pastX = std::max(9.5 * sp, farSide + 3.5 * sp);
+          const double past = T::sideOut + T::valueRoom;
+          const double pastY = std::max(past * sp, farOut + T::valueRoom * sp), pastX = std::max(past * sp, farSide + T::valueRoom * sp);
           const double yFrom = below ? sy0 - pastY : sy1 + pastY, xFrom = right ? sx1 + pastX : sx0 - pastX;
           for (std::size_t k = 0; k + 1 < xs.size(); ++k) {
             if (xs[k + 1] - xs[k] < 1.0) continue;
             const gp_Pnt a(xs[k], yFrom, z), b(xs[k + 1], yFrom, z);
-            view.dimensions.push_back({uv(a), uv(b), offset(a, gp_Vec(0, yLine - a.Y(), 0)), grouped(xs[k + 1] - xs[k])});
+            onTier({uv(a), uv(b), offset(a, gp_Vec(0, yLine - a.Y(), 0)), grouped(xs[k + 1] - xs[k])}, -1);
           }
           for (std::size_t k = 0; k + 1 < ys.size(); ++k) {
             if (ys[k + 1] - ys[k] < 1.0) continue;
             const gp_Pnt c(xFrom, ys[k], z), d(xFrom, ys[k + 1], z);
-            view.dimensions.push_back({uv(c), uv(d), offset(c, gp_Vec(xLine - c.X(), 0, 0)), grouped(ys[k + 1] - ys[k])});
+            onTier({uv(c), uv(d), offset(c, gp_Vec(xLine - c.X(), 0, 0)), grouped(ys[k + 1] - ys[k])}, -1);
           }
           notes.push_back("建物の外形：敷地の端〜壁芯〜壁芯〜敷地の端のつながった寸法（敷地の外に）");
         }
