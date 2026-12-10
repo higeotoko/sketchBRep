@@ -1561,7 +1561,9 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         connect(height, &QDoubleSpinBox::editingFinished, this, [this, id, height, h0] {
           if (std::abs(height->value() - h0) > 1e-9) emit roomFinishEdited(id, QStringLiteral("ceiling_height"), QString(), height->value());
         });
-        form_->addRow(tr("天井高"), height);
+        // Lane handfix (handson-pre §3 の 18): with a sloped ceiling this field is the height above which it is flat, said so.
+        if (finish.slopedCeiling) height->setSpecialValueText(tr("なし（屋根なりのまま）"));
+        form_->addRow(finish.slopedCeiling ? tr("水平にする高さ") : tr("天井高"), height);
         // Lane nobori4 (docs/406 その 22): 水平 or 勾配 (along the roof: under the 登り梁, or the roof's underside).
         {
           auto* shape = new QComboBox;
@@ -2788,6 +2790,36 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           connect(steps, &QToolButton::clicked, this, [this, id, index] { emit porchRequested(id, index, QStringLiteral("ground")); });
           lines->addWidget(steps);
         }
+      } else {
+        // Lane handfix: the whole wall picked (the usual way, and what the porch / bay window tools say): each
+        // opening's row has one 「付ける ▾」 with the same things as the row of one opening picked.
+        auto* attach = new QToolButton;
+        attach->setObjectName(QStringLiteral("openingAttach%1").arg(index));
+        attach->setText(op.sill < 1.0 ? tr("この扉に付ける ▾") : tr("この窓に付ける ▾"));
+        attach->setToolTip(op.sill < 1.0 ? tr("この扉（開口 %1）に、庇・ポーチ・勝手口の段を付けます").arg(index)
+                                         : tr("この窓（開口 %1）に、庇を付けるか出窓にします").arg(index));
+        attach->setPopupMode(QToolButton::InstantPopup);
+        attach->setEnabled(markEdit->isEnabled());
+        auto* menu = new QMenu(attach);
+        QAction* canopy = menu->addAction(tr("庇を付ける（出 600）"));
+        canopy->setObjectName(QStringLiteral("openingCanopy%1").arg(index));
+        connect(canopy, &QAction::triggered, this, [this, id, index] { emit canopyRequested(id, index); });
+        if (op.sill >= 1.0) {
+          QAction* bay = menu->addAction(tr("出窓にする..."));
+          bay->setObjectName(QStringLiteral("openingBayWindow%1").arg(index));
+          connect(bay, &QAction::triggered, this, [this, id, index] { emit bayWindowRequested(id, index); });
+        } else {
+          QAction* porch = menu->addAction(tr("ポーチを付ける..."));
+          porch->setObjectName(QStringLiteral("openingPorch%1").arg(index));
+          connect(porch, &QAction::triggered, this,
+                  [this, id, index] { emit porchRequested(id, index, QStringLiteral("canopy")); });
+          QAction* steps = menu->addAction(tr("外に段を付ける（勝手口）..."));
+          steps->setObjectName(QStringLiteral("openingSteps%1").arg(index));
+          connect(steps, &QAction::triggered, this,
+                  [this, id, index] { emit porchRequested(id, index, QStringLiteral("ground")); });
+        }
+        attach->setMenu(menu);
+        lines->addWidget(attach);
       }
       // docs/133: one picked, others of its mark elsewhere: make them all like this one.
       if (focusOpening_ > 0 && scheduled) {

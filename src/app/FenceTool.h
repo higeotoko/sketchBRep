@@ -20,6 +20,9 @@ class FenceTool : public PlanPolylineTool {
   QString settingsText() const override;
   // Called (after the click that finished, from the event loop) with the line in plan (world x, y).
   void setOnDrawn(Drawn drawn) { drawn_ = std::move(drawn); }
+  // Lane handfix: snaps only to what is low on the site (not the building's roof or upper floors).
+  void activate() override;
+  void deactivate() override;
 
  protected:
   QString startText() const override;

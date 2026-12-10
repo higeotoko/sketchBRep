@@ -53,7 +53,7 @@ void MainWindow::showBayWindowDialog(const doc::ObjectId& id, int openingIndex) 
   } else {
     const auto kind = object->attributes.find("kind");
     if (kind == object->attributes.end() || kind->second != "wall" || openingIndex < 1) {
-      reportError(tr("窓（開口）を選んでから「出窓にする」を押してください（壁を選び、プロパティの開口の行から）"));
+      reportError(tr("窓（開口）を選んでから「出窓にする」を押してください（平面で窓をクリックするか壁を選び、プロパティの開口の行の「この窓に付ける ▾」から）"));
       return;
     }
     base.host = id;
@@ -80,7 +80,8 @@ void MainWindow::showBayWindowDialog(const doc::ObjectId& id, int openingIndex) 
   dialog.setWindowTitle(current ? tr("出窓を直す") : tr("出窓にする"));
   auto* layout = new QVBoxLayout(&dialog);
   auto* head = new QLabel(
-      tr("この窓の外に出窓（台・袖・前面・屋根）を付けます。壁の開口（幅 %1 × 高さ %2、下端は壁の足元から %3）はそのまま出窓の奥の穴になり、"
+      (current ? tr("この窓の出窓（台・袖・前面・屋根）を直します。") : tr("この窓の外に出窓（台・袖・前面・屋根）を付けます。")) +
+      tr("壁の開口（幅 %1 × 高さ %2、下端は壁の足元から %3）はそのまま出窓の奥の穴になり、"
          "建具（記号・製品・採光）は出窓の前面に描きます。台の高さ・窓の大きさを変える時は、先に開口を直します。"
          "床面積に入れない条件：台の上面が床から 30 cm 以上、外壁面からの出が 50 cm 未満、見付け面積の 1/2 以上が窓"
          "（住指発第115号 1(10)、神奈川県建築基準法取扱基準 1-2-10）。Ctrl+Z 1 回で戻せます。")

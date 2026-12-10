@@ -498,6 +498,9 @@ struct Fixture {
       // former area without it, then grow the window by its row instead of
       // shrinking the modeling area (coarser pixels miss edge picks).
       auto* architecture = window.findChild<QToolBar*>(QStringLiteral("architectureToolbar"));
+      // Lane handfix: the architecture bar's second row (水回り・塀・杭・部材) is not used here; hidden, the window
+      // keeps the size these pixel-rounded tests were made with (taller, it is clamped by a 175 % screen).
+      if (auto* second = window.findChild<QToolBar*>(QStringLiteral("architectureToolbar2"))) second->hide();
       const bool architectureShown = architecture && architecture->isVisible();
       if (architectureShown) architecture->hide();
       QToolBar reference;
@@ -8002,10 +8005,11 @@ void GuiPhase1::openingToolTellsTheFrameBeforePlacing() {
   QCOMPARE(m.history().revision(), revision);  // told, nothing placed
   QVERIFY2(f.window.statusText().contains(QStringLiteral("筋かい 1 本")), qPrintable(f.window.statusText()));
   QVERIFY2(f.window.statusText().contains(QStringLiteral("動かすと")), qPrintable(f.window.statusText()));
+  QVERIFY2(!f.window.statusText().contains(QStringLiteral("brace/")), qPrintable(f.window.statusText()));  // lane handfix: no keys
   QVERIFY(f.vp->roleShapeCount() >= 1);
   // In the clear bay 3640-5460 (the columns' faces 3692.5-5407.5): its middle 4550 snaps, nothing said.
   move(f.vp, f.vp->toWidget(gp_Pnt(4560, -30, 1000)));
-  QVERIFY2(!f.window.statusText().contains(QStringLiteral("この開口の中を通ります")), qPrintable(f.window.statusText()));
+  QVERIFY2(!f.window.statusText().contains(QStringLiteral("この開口に掛かります")), qPrintable(f.window.statusText()));
   QVERIFY2(f.window.statusText().contains(QStringLiteral("端から 3750")), qPrintable(f.window.statusText()));
   QVERIFY2(f.window.statusText().contains(QStringLiteral("柱・筋かいの無い区画の中央")), qPrintable(f.window.statusText()));
 }
@@ -8320,7 +8324,7 @@ void GuiPhase1::architectureToolbarDrawsAtChosenLevel() {
   QVERIFY(m.document().objects().empty());
   // The menu offers the existing timber actions, including the exact
   // same preview/apply entry; it does not create a second command path.
-  auto* timber = bar->findChild<QMenu*>(QStringLiteral("architectureTimberMenu"));
+  auto* timber = f.window.findChild<QMenu*>(QStringLiteral("architectureTimberMenu"));  // on the second row (lane handfix)
   QVERIFY(timber);
   QVERIFY(timber->actions().contains(f.window.findChild<QAction*>(QStringLiteral("timberFrameAction"))));
   f.window.findChild<QAction*>(QStringLiteral("architecture3D"))->trigger();

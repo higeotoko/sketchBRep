@@ -406,6 +406,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_frameinputs_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_frameinputs COMMAND sbr_frameinputs_gui_tests)
   set_tests_properties(gui_frameinputs PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_handfix_gui_tests test_handfix_gui.cpp)  # docs/lanes/handfix.md
+  set_target_properties(sbr_handfix_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_handfix_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_handfix COMMAND sbr_handfix_gui_tests)
+  set_tests_properties(gui_handfix PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_smallfix10_gui_tests test_smallfix10_gui.cpp)  # docs/lanes/smallfix10.md
   set_target_properties(sbr_smallfix10_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_smallfix10_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

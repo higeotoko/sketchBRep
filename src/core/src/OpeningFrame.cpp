@@ -202,23 +202,21 @@ OpeningFrameCheck OpeningFrameProbe::check(double centre, double width, const st
     }
     return out;
   }
+  // Lane handfix (handson-pre §3 の 6): the members by count only. Their keys (column/0/5/1) are the program's, not the
+  // person's; the members themselves are shown in red, and the keys stay in inOpening for the AI.
   int columns = 0, braces = 0;
-  std::string keys;
-  for (const OpeningFrameMember& m : out.inOpening) {
-    (m.kind == "brace" ? braces : columns) += 1;
-    keys += (keys.empty() ? "" : "・") + m.key;
-  }
+  for (const OpeningFrameMember& m : out.inOpening) (m.kind == "brace" ? braces : columns) += 1;
   std::string what;
   if (columns > 0) what += "柱 " + std::to_string(columns) + " 本";
   if (braces > 0) what += std::string(what.empty() ? "" : "・") + "筋かい " + std::to_string(braces) + " 本";
-  out.text = what + "（" + keys + "）がこの開口の中を通ります。";
+  out.text = what + "がこの開口に掛かります（赤）。";
   if (out.shift) {
     const double s = *out.shift * axisSign();
     const auto& bay = out.bays.front();
     out.text += directionName() + " " + std::string(s > 0 ? "+" : "-") + mmText(s) + " mm 動かすと、柱・筋かいの無い区画（幅 " +
-                mmText(bay.second - bay.first) + "）に収まります。";
+                mmText(bay.second - bay.first) + "）に入ります。";
   } else {
-    out.text += "この壁のこの高さには、開口の幅が収まる柱・筋かいの無い区画がありません。";
+    out.text += "この壁には、この幅が入る柱・筋かいの無い区画がありません。";
   }
   return out;
 }

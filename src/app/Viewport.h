@@ -328,6 +328,10 @@ class Viewport : public QWidget {
   // along the line of sight (default), so drawing keeps the chosen depth;
   // off: they keep their own depth (drawing on what was clicked).
   void setProjectSnaps(bool on) { projectSnaps_ = on; }
+  // Lane handfix (handson-pre §3 の 9): a site tool (塀) snaps to nothing of the model above this height (a roof's
+  // corner seen from above pulled the click 1.3 m towards the building); there the point is where the cursor is on the
+  // work plane. None: every height.
+  void setSnapCeiling(std::optional<double> z) { snapCeiling_ = z; }
   bool projectSnaps() const { return projectSnaps_; }
   // What a fixed elevation adds (docs/45): the levels as horizontal
   // dash-dot lines named "▽1FL", and the grid lines facing it as vertical
@@ -485,6 +489,7 @@ class Viewport : public QWidget {
   std::array<double, 3> workOffsets_{};
   std::array<QString, 3> workNames_;
   bool projectSnaps_ = true;
+  std::optional<double> snapCeiling_;  // see setSnapCeiling
   snap::SnapResult shownSnap_;
   // Elevation datums (docs/45).
   bool hiddenInView(const doc::Object& o) const;
