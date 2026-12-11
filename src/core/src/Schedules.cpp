@@ -8163,6 +8163,46 @@ std::shared_ptr<DrawingSetCache::Entry> entryOf(DrawingSetCache& cache, const st
   it->second->used = ++cache.uses;
   return it->second;
 }
+// The place brought up to the document (its model, settings and generations); the key of the whole set made of it.
+std::string broughtUpTo(DrawingSetCache::Entry& c, const Document& document, const DrawingSetSpec& given) {
+  const PersistentSettings now = settingsForDrawings(document);
+  if (!c.model || !c.settings || !(*c.settings == now) || !sameModelForDrawings(*c.model, document)) {
+    const auto forViews = [](PersistentSettings s) {
+      s.sheetScales = "{}";  // read by the set alone (sheetScalesOf), which asks for each view at its scale
+      return s;
+    };
+    if (!c.model || !c.settings || !(forViews(*c.settings) == forViews(now)) || !sameModelForDrawings(*c.model, document))
+      ++c.viewsGeneration;
+    ++c.generation;
+    c.model = std::make_shared<const Document>(document);
+    c.settings = now;
+    c.last.reset();
+  }
+  return wholeKeyOf(c, document, given);
+}
+// What the set's drawings are planned of (drawingSetMade): the model and the settings (with the sheets' scales), the
+// spec, the title block, the vicinity map's picture, the day; not the words put by hand.
+std::string planKeyOf(const DrawingSetCache::Entry& c, const Document& document, const DrawingSetSpec& given) {
+  std::string planKey = specKeyOf(document, given) + "|" + std::to_string(c.viewsGeneration) + "|" + document.settings().sheetScales + "|" +
+                        given.title.project + "|" + given.title.author + "|" + given.title.date + "|" + given.title.drawing + "|" +
+                        given.title.number + "|" + vicinityKey(given);
+  const std::time_t now = std::time(nullptr);
+  char day[16] = "";
+  std::tm utc{};
+#ifdef _WIN32
+  gmtime_s(&utc, &now);
+#else
+  gmtime_r(&now, &utc);
+#endif
+  std::strftime(day, sizeof day, "%Y-%m-%d", &utc);
+  return planKey + "|" + day;
+}
+// Lane perfdrawings2: one sheet asked for (drawingSetSheet): its name; `gaveUp`: it can be given only as part of the
+// whole set (see drawingSetMade).
+struct OnlySheet {
+  std::string name;
+  bool gaveUp = false;
+};
 }  // namespace
 
 KeptDrawingSet keptDrawingSet(const std::shared_ptr<DrawingSetCache>& cache, const Document& document,
@@ -8188,7 +8228,8 @@ draw::DrawingsKept drawingSetKept(const std::shared_ptr<DrawingSetCache>& cache,
   return draw::drawingsKept(*entry->views);
 }
 
-static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given, const std::string* planKey = nullptr);
+static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given, const std::string* planKey = nullptr,
+                                         OnlySheet* only = nullptr);
 
 Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& given) {
   // Lane f6: made again of the same model (only the papers' hand work changed): the views as they were made.
@@ -8196,48 +8237,82 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   const auto entry = entryOf(*given.cache, specKeyOf(document, given), true);
   DrawingSetCache::Entry& c = *entry;
   std::lock_guard<std::mutex> cacheBusy(c.busy);
-  const PersistentSettings now = settingsForDrawings(document);
-  if (!c.model || !c.settings || !(*c.settings == now) || !sameModelForDrawings(*c.model, document)) {
-    const auto forViews = [](PersistentSettings s) {
-      s.sheetScales = "{}";  // read by the set alone (sheetScalesOf), which asks for each view at its scale
-      return s;
-    };
-    if (!c.model || !c.settings || !(forViews(*c.settings) == forViews(now)) || !sameModelForDrawings(*c.model, document))
-      ++c.viewsGeneration;
-    ++c.generation;
-    c.model = std::make_shared<const Document>(document);
-    c.settings = now;
-    c.last.reset();
-  }
-  const std::string wholeKey = wholeKeyOf(c, document, given);
+  const std::string wholeKey = broughtUpTo(c, document, given);
   if (c.last && c.lastKey == wholeKey) return *c.last;
   // Lane perfdrawings2: the views of this model as made before, by their whole spec; of the views made again, the hidden
   // lines, cuts and papers that are made of the same things (draw::ViewReplay, DrawMemo.h).
   draw::ViewReplay replay(c.views, std::to_string(c.viewsGeneration), &document);
-  // What the set's drawings are planned of (drawingSetMade): the model and the settings (with the sheets' scales), the
-  // spec, the title block, the vicinity map's picture, the day; not the words put by hand.
-  std::string planKey = specKeyOf(document, given) + "|" + std::to_string(c.viewsGeneration) + "|" + document.settings().sheetScales + "|" +
-                        given.title.project + "|" + given.title.author + "|" + given.title.date + "|" + given.title.drawing + "|" +
-                        given.title.number + "|" + vicinityKey(given);
-  {
-    const std::time_t now = std::time(nullptr);
-    char day[16] = "";
-    std::tm utc{};
-#ifdef _WIN32
-    gmtime_s(&utc, &now);
-#else
-    gmtime_r(&now, &utc);
-#endif
-    std::strftime(day, sizeof day, "%Y-%m-%d", &utc);
-    planKey += std::string("|") + day;
-  }
+  const std::string planKey = planKeyOf(c, document, given);
   Result<DrawingSet> made = drawingSetMade(document, given, &planKey);
   if (made) c.last = std::make_shared<const DrawingSet>(*made), c.lastKey = wholeKey;
   else c.last.reset();
   return made;
 }
 
-static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given, const std::string* planKey) {
+// Lane perfdrawings2 (docs/lanes/perfdrawings2.md): one sheet of the set. A sheet's number is its place in the set, and
+// its place is known only when every drawing before it has been made once (a drawing with nothing to draw drops out, a
+// drawing whose tables do not fit its paper gives sheets more): so the drawings before it are made, the ones after it
+// are not, and of the ones before it only the first layout (the one that chooses the paper) is done. Given from the
+// whole set instead when the sheet's place cannot be known that way (see `whole`).
+Result<DrawingSetSheet> drawingSetSheet(const Document& document, const DrawingSetSpec& given, const std::string& wanted) {
+  using R = Result<DrawingSetSheet>;
+  const auto fromSet = [&](const DrawingSet& set) -> R {
+    for (std::size_t i = 0; i < set.sheets.size(); ++i)
+      if (wanted == set.numbers[i] || wanted == std::to_string(i + 1) || wanted == set.names[i])
+        return DrawingSetSheet{set.numbers[i], set.names[i], set.sheets[i], true};
+    return R::failure("no sheet '" + wanted + "' in the set");
+  };
+  const auto whole = [&]() -> R {
+    const auto set = drawingSet(document, given);
+    if (!set) return R::failure(set.error());
+    return fromSet(*set);
+  };
+  // By its place in the set (1, 2, ...): the list's pages before it are counted of all the sheets.
+  if (wanted.empty() || std::all_of(wanted.begin(), wanted.end(), [](unsigned char ch) { return std::isdigit(ch) != 0; })) return whole();
+  const auto alone = [&](const std::string& name, const std::string* planKey) -> std::optional<R> {
+    OnlySheet only{name};
+    const auto made = drawingSetMade(document, given, planKey, &only);
+    if (only.gaveUp) return std::nullopt;
+    if (!made) return R::failure(made.error());
+    if (made->sheets.size() != 1) return std::nullopt;
+    return R(DrawingSetSheet{made->numbers.front(), made->names.front(), made->sheets.front(), false});
+  };
+  // By its number: the name the sheet of that number had in the set made last, checked against the number it gets.
+  const auto checked = [&](std::optional<R> one, bool byNumber) -> std::optional<R> {
+    if (one && *one && byNumber && (*one)->number != wanted) return std::nullopt;
+    return one;
+  };
+  // A number (A-08) with no set made before to tell its name: the whole set.
+  const bool numberLike = wanted.size() > given.prefix.size() && wanted.compare(0, given.prefix.size(), given.prefix) == 0 &&
+                          std::all_of(wanted.begin() + static_cast<std::ptrdiff_t>(given.prefix.size()), wanted.end(),
+                                      [](unsigned char ch) { return std::isdigit(ch) != 0; });
+  if (!given.cache) {
+    if (numberLike) return whole();
+    if (const auto one = alone(wanted, nullptr)) return *one;
+    return whole();
+  }
+  {
+    const auto entry = entryOf(*given.cache, specKeyOf(document, given), true);
+    DrawingSetCache::Entry& c = *entry;
+    std::lock_guard<std::mutex> cacheBusy(c.busy);
+    const std::shared_ptr<const DrawingSet> before = c.last;  // of the model as it was, for the name of a number
+    const std::string wholeKey = broughtUpTo(c, document, given);
+    if (c.last && c.lastKey == wholeKey) return fromSet(*c.last);
+    std::string name = wanted;
+    bool byNumber = false;
+    if (before)
+      for (std::size_t i = 0; i < before->sheets.size() && !byNumber; ++i)
+        if (before->numbers[i] == wanted && before->names[i] != wanted) name = before->names[i], byNumber = true;
+    if (byNumber || !numberLike) {
+      draw::ViewReplay replay(c.views, std::to_string(c.viewsGeneration), &document);
+      const std::string planKey = planKeyOf(c, document, given);
+      if (const auto one = checked(alone(name, &planKey), byNumber)) return *one;
+    }
+  }
+  return whole();
+}
+
+static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given, const std::string* planKey, OnlySheet* only) {
   const auto placements = labelPlacementsOf(document);  // docs/365
   const auto labelEdits = labelEditsOf(document);  // lane f6
   // docs/214: the project's name from its outline when the title block has none.
@@ -8250,6 +8325,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // one the title block was given (a setting of the computer).
   if (const auto designer = designerOnDrawings(document); !designer.empty()) spec.title.author = designer;
   using R = Result<DrawingSet>;
+  // Lane perfdrawings2 (one sheet asked for): given only as part of the whole set when sheets are put together (the
+  // tables beside the plan, the shared sheets) or a sheet at the set's end is named on the plans (the height evidence).
+  const auto giveUp = [&]() -> R {
+    only->gaveUp = true;
+    return R::failure("the sheet is given from the whole set");
+  };
+  if (only && (spec.tablesWithPlan || spec.combineViews || spec.heightEvidence)) return giveUp();
   struct Planned {
     std::string name;
     std::optional<draw::ViewSpec> view;
@@ -8310,6 +8392,28 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (planStore)
     if (const std::any* before = planStore->others.find(planMemoKey, planStore->run))
       planKept = std::any_cast<std::shared_ptr<const PlanKept>>(*before);
+  // Lane perfdrawings2 (one sheet asked for): once the sheet is among the drawings planned, the drawings that come
+  // after it in the set are not planned (their tables not worked out, their views not made): each of them only adds
+  // sheets after it. The drawings put before the others whatever comes (the outline, the vicinity map, the site plan
+  // and the ground level's table) are planned always; a sheet named as one of them needs none of the others.
+  std::optional<std::set<std::string>> frontNames;
+  const auto enough = [&] {
+    if (!only) return false;
+    if (std::any_of(planned.begin(), planned.end(), [&](const Planned& p) { return p.name == only->name; })) return true;
+    if (!frontNames) {
+      frontNames.emplace();
+      frontNames->insert(scheduleTable(document, 10).title);
+      if (document.settings().siteBoundary) {
+        frontNames->insert(sitePlanTitle(document).title);
+        frontNames->insert("地盤面算出表");
+      }
+      if (const auto map = vicinityMapOf(document)) {
+        double mapScale = 0.0;
+        frontNames->insert(vicinityView(document, *map, spec.vicinity, mapScale).spec.title);
+      }
+    }
+    return frontNames->count(only->name) > 0;
+  };
   if (planKept) {
     planned = planKept->planned;
     cuts = planKept->cuts;
@@ -8416,7 +8520,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     planned.push_back({view.title, view, std::nullopt, {}});
   }
   const char* sides[4] = {"南立面図", "東立面図", "北立面図", "西立面図"};
-  for (int side = 0; side < 4; ++side) {
+  for (int side = 0; side < 4 && !enough(); ++side) {
     draw::ViewSpec view = draw::elevationView(document, side);
     view.title = sides[side];
     view.heightDims = true;  // docs/296
@@ -8424,11 +8528,14 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     planned.push_back({view.title, view, std::nullopt, {}});
   }
   // A6-6 (docs/lanes/kanabakari.md): the 矩計図 after the elevations, at 1:30 or 1:50, its build-ups beside it.
+  if (!enough())
   for (auto& k : kanabakariDrawings(document, spec.paper))
     planned.push_back({k.name, std::nullopt, std::nullopt, {k.table}, std::move(k.view), k.scale});
+  if (!enough())
   for (auto& e : interiorElevationDrawings(document, spec.paper))  // the 展開図 of the rooms asked for
     planned.push_back({e.name, std::nullopt, std::nullopt, {e.table}, std::move(e.view), e.scale});
   // The first planned is the lowest storey's plan.
+  if (!enough())
   for (int which : {0, 1, 2, 3, 4, 6, 14, 16, 7, 12, 13, 15, 8, 9, 11, 17, 18, 19}) {  // docs/lanes/energy1.md: 17・18 after 省エネ仕様  // A2-6: 16 換気能力の計算書 after the ventilation paths  // docs/358: 柱頭柱脚金物算定表 after 存在壁量の算定  // docs/338: the ventilation paths after daylight / ventilation  // docs/332: 耐力壁仕様一覧 and 存在壁量の算定 after the wall quantity  // docs/210: and the energy specification when given  // docs/208: and the wall quantity forms when there is a calculation  // docs/207: and daylight / ventilation when rooms have a kind
     // docs/lanes/energy1.md: the envelope's input tables go in the set when the route is 性能基準 (the web programs' inputs).
     if ((which == 17 || which == 18 || which == 19) && envelopeRoute(document) != "performance") continue;  // 19: energy2b
@@ -8464,22 +8571,23 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         }
       }
   }
-  const auto compartments = fireCompartmentReview(document);
+  const auto compartments = enough() ? decltype(fireCompartmentReview(document)){} : fireCompartmentReview(document);
   if (!compartments.empty()) {
     const Region* region = regionOf(document);  // docs/391
     auto table = fireCompartmentTable(compartments, region ? region->buildingOrdinance.title : std::string());
     planned.push_back({table.title, std::nullopt, std::move(table), {}});
   }
   const auto fire = fireSpreadStudy(document, false, true);
-  if (fire.configured) {
+  if (fire.configured && !enough()) {
     auto table = fireSpreadSheetTable(document, fire);  // docs/lanes/smallfix4.md (A8-7): walls, eaves and openings
     planned.push_back({table.title, std::nullopt, std::move(table), {}});
   }
+  if (!enough())
   if (auto table = districtCheckTable(document); !table.rows.empty())  // lane district2: 地区計画の照合表
     planned.push_back({table.title, std::nullopt, std::move(table), {}});
   // docs/208: a plan of the bracing walls for each storey of the wall calculation (its n-th storey
   // on the model's n-th floor level, or the ground when there are fewer levels).
-  if (document.settings().wallCalculation != "{}") {
+  if (!enough() && document.settings().wallCalculation != "{}") {
     std::vector<double> floors;
     for (const FloorLevel& l : levels)
       if (isFloor(l) && (floors.empty() || std::abs(floors.back() - l.elevation) > 1e-6)) floors.push_back(l.elevation);
@@ -8517,7 +8625,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   }
   // docs/216: a plan of the insulation for each storey whose walls have some given; docs/217: a
   // section of it for each cut.
-  {
+  if (!enough()) {
     std::vector<Planned> insulated;
     for (const Planned& p : planned) {
       if (!p.view || p.view->kind != draw::ViewKind::Plan || !p.view->bracingFloor.empty() ||
@@ -8614,6 +8722,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     planned.insert(planned.begin() + 1, std::move(p));
   }
   // docs/289: the timber framing plans (伏図) when the frame has members under their tags.
+  if (!enough())
   for (const char* preset : {"foundation", "first_floor", "second_floor", "roof"}) {
     const auto whole = draw::framingView(document, preset, "", false, {});
     if (!whole) continue;
@@ -8680,7 +8789,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   }
   // docs/290: frame elevations (軸組図) along the outer grid lines of the frame's grid, each seeing only
   // the members within 300 mm of its line (1:50), when the frame has wall-frame members.
-  if (draw::framingView(document, "foundation", "", false, {"1階軸組"})) {
+  if (!enough() && draw::framingView(document, "foundation", "", false, {"1階軸組"})) {
     const doc::Object* gridObject = nullptr;
     for (const doc::Object& o : document.objects()) {
       const auto* node = std::get_if<GroupNode>(&o.recipe.base);
@@ -8781,20 +8890,25 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     }
   }
   // docs/292: the interior materials (使用建築材料表) when rooms have finishes.
+  if (!enough())
   if (const auto interior = interiorMaterialTable(document); !interior.rows.empty())
     planned.push_back({interior.title, std::nullopt, interior, {}});
   // docs/314: the 第二種・第三種 materials' areas against the rooms' floor areas.
+  if (!enough())
   if (const auto areas = interiorAreaTable(document); !areas.rows.empty())
     planned.push_back({areas.title, std::nullopt, areas, {}});
   // docs/291: the structural materials of the timber frame.
+  if (!enough())
   if (const auto materials = structuralMaterialTable(document); !materials.rows.empty())
     planned.push_back({materials.title, std::nullopt, materials, {}});
   // docs/308: the 基礎・地盤説明書 when the model has a foundation plan or the survey's results are given.
+  if (!enough())
   if (const auto study = foundationGroundStudy(document); study.hasFoundation || !study.ground.empty()) {
     const auto table = foundationGroundTable(study);
     planned.push_back({table.title, std::nullopt, table, {}});
   }
   // docs/309: the foundation's section detail at 1:20, from the plan's figures.
+  if (!enough())
   if (auto detail = foundationDetailView(document)) {
     const std::string name = detail->spec.title;
     // docs/lanes/rebarloft.md: the rebar table beside it when the plan has rebar.
@@ -8803,53 +8917,65 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     planned.push_back({name, std::nullopt, std::nullopt, std::move(beside), std::move(*detail), 20.0});
   }
   // docs/lanes/rebarloft.md: the 人通口 with its reinforcement, at 1:30.
+  if (!enough())
   if (auto passage = foundationPassageDetailView(document)) {
     const std::string name = passage->spec.title;
     planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*passage), 30.0});
   }
   // docs/lanes/porch2.md: the porches' post footings and terrace foundations, at 1:20.
+  if (!enough())
   if (auto outdoor = outdoorFoundationDetailView(document)) {
     const std::string name = outdoor->spec.title;
     planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*outdoor), 20.0});
   }
   // docs/375 (A1-6 第2段): the connections' figures at 1:20 when the frame has hardware.
+  if (!enough())
   for (auto& joints : jointDetailViews(document)) {
     const std::string name = joints.spec.title;
     planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(joints), 20.0});
   }
   // docs/383 (A8-6 第1段): the outer wall and the eave in section at 1:20, with the build-ups beside it.
+  if (!enough())
   if (auto eave = eaveDetail(document)) {
     const std::string name = eave->view.spec.title;
     planned.push_back({name, std::nullopt, std::nullopt, {eave->table}, std::move(eave->view), 20.0});
   }
   // docs/310: the columns' sizes and slenderness (構造詳細図) when the model has timber columns.
   // docs/311: the 構造詳細図's specifications when the model has timber columns or any are given.
+  if (!enough())
   if (!columnRows(document).empty() || !structuralSpecsOf(document).empty()) {
     const auto table = structuralSpecTable(document);
     planned.push_back({table.title, std::nullopt, table, {}});
   }
   // docs/373 (A1-6): the frame's joints and hardware.
+  if (!enough())
   if (const auto table = jointHardwareTable(document); !table.rows.empty())
     planned.push_back({table.title, std::nullopt, table, {}});
   // docs/372 (A8-5): the 仕様表 of a 特定木造建築物, when there is a timber frame or a foundation plan.
+  if (!enough())
   if (const auto table = specificationTable(document); !table.rows.empty()) {
     planned.push_back({table.title, std::nullopt, table, {}});
     // docs/lanes/sheetnotes.md: 仕様表（建築基準法関係）, 熊本県 作成例 0-3 仕様表２ の形 (令22・39・129条の2の3・2の4・法40).
     if (const auto law = specificationLawTable(document); !law.rows.empty()) planned.push_back({law.title, std::nullopt, law, {}});
   }
+  if (!enough())
   if (const auto columns = columnRows(document); !columns.empty()) {
     const auto table = columnTable(columns, columnSizeRouteOf(document));  // lane colsize
     planned.push_back({table.title, std::nullopt, table, {}});
   }
-  detail::AreaGeometry areaGeometry;
-  const auto areas = measureAreas(document, &areaGeometry);
-  for (auto& page : detail::areaEvidencePages(document, areas, areaGeometry, spec.scale)) {
-    const auto name = page.view.spec.title;
-    planned.push_back({name, std::nullopt, std::nullopt, std::move(page.tables), std::move(page.view), spec.scale});
-    for (auto& table : page.continuation) planned.push_back({table.title, std::nullopt, std::move(table), {}});
+  if (!enough()) {
+    detail::AreaGeometry areaGeometry;
+    const auto areas = measureAreas(document, &areaGeometry);
+    for (auto& page : detail::areaEvidencePages(document, areas, areaGeometry, spec.scale)) {
+      const auto name = page.view.spec.title;
+      planned.push_back({name, std::nullopt, std::nullopt, std::move(page.tables), std::move(page.view), spec.scale});
+      for (auto& table : page.continuation) planned.push_back({table.title, std::nullopt, std::move(table), {}});
+    }
   }
   // docs/lanes/rebarloft.md: the 小屋裏物置 (階・床面積・壁量の扱い) after the floor areas.
+  if (!enough())
   if (const auto attic = atticStorageTable(document); !attic.rows.empty()) planned.push_back({attic.title, std::nullopt, attic, {}});
+  if (!enough())
   if (spec.heightEvidence) {
     const auto& evidence = *spec.heightEvidence;
     planned.push_back({evidence.section.spec.title, std::nullopt, std::nullopt, {},
@@ -8874,9 +9000,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     p.chosenScale = sheetScaleFor(chosenScales, p.scaleKind, p.name, spec.scale, &p.scaleGiven);
     if (std::abs(p.chosenScale - spec.scale) > 1e-9) p.scale = p.chosenScale;
   }
-  if (planStore) planStore->others.put(planMemoKey, std::any(std::make_shared<const PlanKept>(PlanKept{planned, cuts})), planStore->run);
-  if (memoStore) memoStore->full = true;  // everything kept was asked for: what was not ages
+  if (planStore && !only) planStore->others.put(planMemoKey, std::any(std::make_shared<const PlanKept>(PlanKept{planned, cuts})), planStore->run);
+  if (memoStore && !only) memoStore->full = true;  // everything kept was asked for: what was not ages
   }  // lane perfdrawings2: planned
+  if (only && std::none_of(planned.begin(), planned.end(), [&](const Planned& p) { return p.name == only->name; })) return giveUp();
   DrawingSet out;
   std::vector<draw::Sheet> sheets;
   std::vector<std::string> names;
@@ -8950,6 +9077,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         // A sheet of its own (once for a table that is beside several drawings), under a name no other sheet has
         // (the drawing may be named after its table).
         const auto apart = [&](const draw::Table& t) {
+          // Lane perfdrawings2 (one sheet asked for): the name a table put apart gets is checked against every sheet's
+          // name, the later ones too: not known here unless all the drawings were planned.
+          if (only && !planKept) only->gaveUp = true;
           if (!apartTables.insert(signature(t)).second) return;
           // A drawing named after its table (地盤面算出表) is named as the drawing; the table keeps the name.
           if (t.title == planned[pi].name) planned[pi].name += "（図）";
@@ -8999,7 +9129,29 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     for (const std::string& n : sheets.back().notes) out.notes.push_back(planned[pi].name + ": " + n);
     names.push_back(planned[pi].name);
     tableOnly.push_back(!p.view && !p.made);
+    if (only) {
+      // Lane perfdrawings2: laid out as far as the sheet asked for, the sections a plan marks (their sheet numbers on
+      // its cut marks) and the sheets it shares its scale with; the drawings after them are not made.
+      if (only->gaveUp) return giveUp();
+      if (std::find(names.begin(), names.end(), only->name) == names.end()) continue;
+      const Planned* asked = nullptr;
+      for (const Planned& q : planned)
+        if (q.name == only->name) {
+          asked = &q;
+          break;
+        }
+      bool more = false;
+      for (std::size_t k = pi + 1; asked && k < planned.size() && !more; ++k) {
+        const Planned& q = planned[k];
+        if (asked->view && asked->view->kind == draw::ViewKind::Plan &&
+            std::any_of(cuts.begin(), cuts.end(), [&](const Cut& c) { return c.name == q.name; }))
+          more = true;
+        if (!asked->scaleGroup.empty() && q.scaleGroup == asked->scaleGroup) more = true;
+      }
+      if (!more) break;
+    }
   }
+  if (only && (only->gaveUp || std::find(names.begin(), names.end(), only->name) == names.end())) return giveUp();
   if (sheets.empty()) return R::failure("Nothing to draw: the model is empty");
   // Lane nobori6 (例題N C7): the sheets of one plan at the smallest scale any of them was put at to fit (1:75 for both,
   // not 1:50 and 1:75), laid out so below.
@@ -9073,6 +9225,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   };
   // The drawings again with their numbers in the title block and with the cut marks.
   for (std::size_t i = 0; i < sheets.size(); ++i) {
+    if (only && (names[i] != only->name || !out.sheets.empty())) continue;  // lane perfdrawings2: the sheet asked for alone
     // Lay out again with the number (the title block is drawn in the layout).
     const Planned* p = plannedOf(i);
     draw::SheetSpec sheetSpec;
@@ -9173,11 +9326,16 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         out.sheets.back().notes.push_back(std::move(note));
     out.numbers.push_back(number(sheetOf[i] + 2));
     out.names.push_back(names[i]);
-    if (given.onSheet && !spec.combineViews) {  // lane perfdrawings2: the sheet as it will be in the set
+    if (given.onSheet && !spec.combineViews && !only) {  // lane perfdrawings2: the sheet as it will be in the set
       draw::Sheet done = out.sheets.back();
       finishSheet(done, names[i]);
       given.onSheet(out.numbers.back(), names[i], done);
     }
+  }
+  if (only) {  // lane perfdrawings2: the sheet asked for, as it is in the set (the list and the cover are of all the sheets)
+    if (out.sheets.size() != 1) return giveUp();
+    finishSheet(out.sheets.front(), out.names.front());
+    return out;
   }
   // docs/306: the shared sheets, in their place in the set.
   if (spec.combineViews) {

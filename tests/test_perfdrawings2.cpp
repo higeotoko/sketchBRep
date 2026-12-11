@@ -278,6 +278,69 @@ TEST_F(PerfDrawings2House, OnlyWhatChangedIsMadeAndTheSetIsAsMadeAfresh) {
   }
 }
 
+// One sheet asked for alone (drawingSetSheet) is the sheet of the whole set, by its name and by its number.
+TEST_F(PerfDrawings2House, ASheetAskedForAloneIsTheSetsSheet) {
+  const auto textOfOne = [](const DrawingSetSheet& one) {
+    DrawingSet s;
+    s.sheets = {one.sheet};
+    s.numbers = {one.number};
+    s.names = {one.name};
+    return textOf(s, 0);
+  };
+  const auto whole = drawingSet(m.document(), spec);
+  ASSERT_TRUE(whole) << whole.error();
+  int alone = 0;
+  for (std::size_t i = 0; i < whole->sheets.size(); ++i) {
+    const auto one = drawingSetSheet(m.document(), spec, whole->names[i]);
+    ASSERT_TRUE(one) << whole->names[i] << ": " << one.error();
+    EXPECT_EQ(one->number, whole->numbers[i]) << whole->names[i];
+    EXPECT_EQ(textOfOne(*one), textOf(*whole, i)) << whole->names[i];
+    alone += one->whole ? 0 : 1;
+  }
+  EXPECT_GT(alone, 3) << "the drawings (the site plan apart: no site here) were given without the whole set";
+  EXPECT_LT(alone, static_cast<int>(whole->sheets.size())) << "the cover and the list are of all the sheets";
+  // By its place (1, 2, ...): from the whole set.
+  const auto second = drawingSetSheet(m.document(), spec, "2");
+  ASSERT_TRUE(second);
+  EXPECT_TRUE(second->whole);
+  EXPECT_EQ(second->name, whole->names[1]);
+  EXPECT_FALSE(drawingSetSheet(m.document(), spec, "Z-99"));
+  EXPECT_FALSE(drawingSetSheet(m.document(), spec, "無い図"));
+
+  // Through a cache, after the model changed: by its number (the name it had in the set made before), with what the
+  // views and papers kept; a number with no set before is given from the whole set.
+  const Object* room = firstOf({"room"});
+  ASSERT_TRUE(room);
+  for (const char* part : {"平面図", "南立面図", "A-A 断面図", "室"}) {
+    std::size_t at = whole->names.size();
+    for (std::size_t i = 0; i < whole->names.size() && at == whole->names.size(); ++i)
+      if (whole->names[i].find(part) != std::string::npos) at = i;
+    if (at == whole->names.size()) continue;
+    DrawingSetSpec cached = spec;
+    cached.cache = newDrawingSetCache();
+    ASSERT_TRUE(drawingSet(m.document(), cached));
+    ok("rename", {{"id", room->id}, {"name", "食堂"}});
+    const auto changed = drawingSet(m.document(), spec);
+    ASSERT_TRUE(changed);
+    ASSERT_EQ(changed->names[at], whole->names[at]);
+    const auto one = drawingSetSheet(m.document(), cached, whole->numbers[at]);
+    ASSERT_TRUE(one) << part << ": " << one.error();
+    EXPECT_EQ(one->number, changed->numbers[at]) << part;
+    EXPECT_EQ(textOfOne(*one), textOf(*changed, at)) << part;
+    // And the whole set made after it through the same cache is the set made afresh.
+    const auto after = drawingSet(m.document(), cached);
+    ASSERT_TRUE(after);
+    EXPECT_EQ(differences(*after, *changed), "") << part;
+    ok("undo");
+  }
+  DrawingSetSpec fresh = spec;
+  fresh.cache = newDrawingSetCache();
+  const auto numbered = drawingSetSheet(m.document(), fresh, whole->numbers[3]);
+  ASSERT_TRUE(numbered);
+  EXPECT_TRUE(numbered->whole);
+  EXPECT_EQ(textOfOne(*numbered), textOf(*whole, 3));
+}
+
 TEST(PerfDrawings2, ExamplesThroughSmallChanges) {
   const char* files = std::getenv("SBR_PERFDRAWINGS2_FILES");
   if (!files) GTEST_SKIP() << "SBR_PERFDRAWINGS2_FILES not given (measurement only)";
@@ -317,6 +380,30 @@ TEST(PerfDrawings2, ExamplesThroughSmallChanges) {
     if (const std::string word = t.movableWord(); !word.empty()) {
       t.ok("set_label_position", {{"key", word}, {"by", {6, 4}}});
       say("(f) a word moved by hand", t.step());
+    }
+    // One sheet asked for alone, each with a cache of its own (nothing kept): the seconds, and the sheet checked against
+    // the whole set's.
+    if (t.compare && t.last) {
+      const auto afresh = drawingSet(t.m.document(), t.spec);
+      ASSERT_TRUE(afresh) << afresh.error();
+      for (const char* part : {"配置図", "平面図", "A-A 断面図", "南立面図", "耐力壁配置図", "伏図", "軸組図", "求積図"}) {
+        std::size_t at = afresh->names.size();
+        for (std::size_t i = 0; i < afresh->names.size() && at == afresh->names.size(); ++i)
+          if (afresh->names[i].find(part) != std::string::npos) at = i;
+        if (at == afresh->names.size()) continue;
+        DrawingSetSpec alone = t.spec;
+        alone.cache = newDrawingSetCache();
+        const auto t0 = std::chrono::steady_clock::now();
+        const auto one = drawingSetSheet(t.m.document(), alone, afresh->names[at]);
+        const double took = seconds(t0);
+        ASSERT_TRUE(one) << afresh->names[at] << ": " << one.error();
+        DrawingSet s;
+        s.sheets = {one->sheet}, s.numbers = {one->number}, s.names = {one->name};
+        const bool same = textOf(s, 0) == textOf(*afresh, at);
+        std::fprintf(stderr, "ONE|%s|%s %s|%.1f s|%s|%s\n", path.c_str(), afresh->numbers[at].c_str(), afresh->names[at].c_str(), took,
+                     one->whole ? "from the whole set" : "alone", same ? "the same as in the set" : "DIFFERS");
+        EXPECT_TRUE(same) << afresh->names[at];
+      }
     }
     if (const Object* wall = t.firstOf({"wall"})) {
       t.ok("move", {{"ids", {wall->id}}, {"vector", {0, 0, 10}}});
