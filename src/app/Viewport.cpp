@@ -230,6 +230,8 @@ Quantity_Color rgb(double r, double g, double b) { return Quantity_Color(r, g, b
 const Quantity_Color kAxisColors[3] = {rgb(0.85, 0.1, 0.1), rgb(0.1, 0.65, 0.1), rgb(0.1, 0.2, 0.9)};
 const Quantity_Color kSelectedColor = rgb(0.45, 0.62, 0.95);
 const Quantity_Color kSelectedEdgeColor = rgb(0.05, 0.15, 0.80);
+// Lane perfviewport (handson-pre 8): the lines of what lies under the floor of a plan (its framing, the boards).
+const Quantity_Color kUnderFloorEdgeColor = rgb(0.70, 0.70, 0.72);
 const Quantity_Color kLockedColor = rgb(0.9, 0.05, 0.05);
 
 Quantity_Color snapColor(snap::SnapKind kind) {
@@ -1199,7 +1201,16 @@ void Viewport::syncLabel(const doc::ObjectId& id) {
   }
   // docs/256 (owner 2026-11-22 "隠れるようにして"): a room's tag is hidden behind what stands in
   // front of it (roofs, walls), like the model; other notes stay on top as before.
-  text->SetZLayer(room ? Graphic3d_ZLayerId_Default : Graphic3d_ZLayerId_TopOSD);
+  // Lane perfviewport (handson-pre 15): so is the name of a placed thing (a device, a fixture) in 3D: they all showed
+  // through the walls and the roof, one over another. A plan shows its storey only, and keeps them on top.
+  const bool thing = !planCutZ_ && labelOfAThing(*o);
+  if (thing) {
+    // Over the thing itself, so its own body does not hide it.
+    const Bnd_Box box = modeler_.document().worldBounds(*o);
+    if (!box.IsVoid()) at.SetZ(std::max(at.Z(), box.CornerMax().Z() - box.GetGap() + 50.0));
+    text->SetPosition(at);
+  }
+  text->SetZLayer(room || thing ? Graphic3d_ZLayerId_Default : Graphic3d_ZLayerId_TopOSD);
   // Selection mode -1: labels are not pickable; their lines are.
   context_->Display(text, 0, -1, Standard_False);
   labels_.emplace(o->id, text);
@@ -1601,9 +1612,10 @@ bool Viewport::syncObject(const doc::ObjectId& id) {
     applyPhysicalMaterial(entry, *o);
     // SetColor() also recolours the face boundaries; black, or blue when
     // selected (red when locked: selected but not to be edited).
-    const Quantity_Color line = !selected  ? Quantity_Color(Quantity_NOC_BLACK)
-                                : locked    ? kLockedColor
-                                            : kSelectedEdgeColor;
+    entry.shownUnder = hasFaces && underPlanFloor(*o);
+    const Quantity_Color line = !selected        ? (entry.shownUnder ? kUnderFloorEdgeColor : Quantity_Color(Quantity_NOC_BLACK))
+                                : locked         ? kLockedColor
+                                                 : kSelectedEdgeColor;
     entry.ais->Attributes()->FaceBoundaryAspect()->SetColor(line);
     entry.ais->SynchronizeAspects();
     if (!entry.edgeOverlay.IsNull()) entry.edgeOverlay->SetColor(line);
@@ -1630,17 +1642,7 @@ bool Viewport::syncObject(const doc::ObjectId& id) {
     found->second.locked = o->locked;
     applyPickMode(found->second.ais, o->locked);
   }
-  const bool faded = !editContext_.empty() && !document.isAncestor(editContext_, id);
-  // A see-through material shows through (glass), whatever else applies.
-  const double own = hasFaces ? 1.0 - document.displayOpacity(*o) : 0.0;
-  const double transparency = std::max(own, faded ? 0.8 : (xRay_ ? 0.5 : 0.0));
-  // Fading in / out (group edit, X-ray) only changes the aspects of the
-  // computed presentation (SetTransparency synchronises them): nothing is
-  // tessellated again, so entering a group among thousands stays quick.
-  if (std::abs(found->second.ais->Transparency() - transparency) > 1e-6) {
-    found->second.ais->SetTransparency(transparency);
-    if (!found->second.edgeOverlay.IsNull()) found->second.edgeOverlay->SetTransparency(transparency);
-  }
+  applyTransparency(id);
   if (created) {
     displayWithPickMode(entry);
   } else if (recompute) {
@@ -1721,13 +1723,18 @@ void Viewport::syncSome(std::optional<double> budgetMs) {
   syncWorkGrid();  // C9-1 (docs/lanes/ux4.md)
   syncSection();
   syncOpenEnds();
-  if (!queue.empty()) {
-    syncOpeningSymbols();
-    if (planCutZ_) syncWallCuts();
+  // Lane perfviewport: a selection changes colours only. The fittings, the plan's symbols and the walls' cut lines
+  // follow the model's changes (they were all made again on every click and every slice).
+  const bool modelChanged = !changed || !changed->empty();
+  if (modelChanged) wallLinesStale_ = true;
+  if (modelChanged) syncOpeningSymbols();
+  if (planCutZ_) syncWallCuts();  // walls displayed in this slice are cut open too
+  if (wallLinesStale_ && pendingSync_.empty()) {
     syncWallOutlines();
-    // The ground follows the model's extent (docs/81_realistic_display).
-    if (realistic_ && pendingSync_.empty()) updateRealisticGround();
+    wallLinesStale_ = false;
   }
+  // The ground follows the model's extent (docs/81_realistic_display).
+  if (!queue.empty() && realistic_ && pendingSync_.empty()) updateRealisticGround();
   // The sun follows the document's date, time and place (docs/82).
   if (realistic_ && (!shownSun_ || *shownSun_ != (previewSun_ ? *previewSun_ : modeler_.document().settings().sun))) {
     applySun();
@@ -1745,9 +1752,34 @@ void Viewport::syncSome(std::optional<double> budgetMs) {
   }
   setHighlightedElements(still);
   if (!pendingSync_.empty()) {
-    redraw();  // show what is done so far
+    // Show what is done so far, but not after every 50 ms slice: drawing the whole model each time made a sync of
+    // every object (a tag hidden, a file opened) last several times longer (lane perfviewport).
+    if (!partialRedrawClock_.isValid() || partialRedrawClock_.elapsed() >= 200) {
+      redraw();
+      partialRedrawClock_.start();
+      ++partialRedraws_;
+    }
     syncTimer_.start();
+  } else {
+    // The last slice: what it did is drawn (a skipped in-between drawing is not left out).
+    if (partialRedrawClock_.isValid()) redraw();
+    partialRedrawClock_.invalidate();
   }
+  traceSync(QStringLiteral("sync %1 objects in %2 ms, %3 left%4")
+                .arg(done.size())
+                .arg(clock.nsecsElapsed() / 1e6, 0, 'f', 1)
+                .arg(pendingSync_.size())
+                .arg(modelChanged ? QStringLiteral(", model changed") : QString()));
+}
+
+void Viewport::traceSync(const QString& line) const {
+  static const QByteArray path = qgetenv("SBR_VIEWPORT_TRACE");
+  if (path.isEmpty()) return;
+  QFile file(QString::fromLocal8Bit(path));
+  if (!file.open(QIODevice::Append | QIODevice::Text)) return;
+  static QElapsedTimer since;
+  if (!since.isValid()) since.start();
+  file.write(QStringLiteral("%1 %2\n").arg(since.elapsed()).arg(line).toUtf8());
 }
 
 void Viewport::setSelection(const std::vector<doc::ObjectId>& ids) {
@@ -1787,11 +1819,48 @@ void Viewport::setDisplayQuality(const display::DisplayQuality& quality) {
   syncNow();
 }
 
+void Viewport::applyTransparency(const doc::ObjectId& id) {
+  const auto found = entries_.find(id);
+  const doc::Document& document = modeler_.document();
+  const doc::Object* o = document.find(id);
+  if (found == entries_.end() || !o || found->second.ais.IsNull()) return;
+  const bool hasFaces = o->kind() != doc::ObjectKind::Curve && o->kind() != doc::ObjectKind::Annotation &&
+                        o->kind() != doc::ObjectKind::Guide;
+  const bool faded = !editContext_.empty() && !document.isAncestor(editContext_, id);
+  // A see-through material shows through (glass), whatever else applies.
+  const double own = hasFaces ? 1.0 - document.displayOpacity(*o) : 0.0;
+  // Lane perfviewport (handson-pre 8): in a plan, the floor's framing and boards (at or under the floor shown) faint,
+  // so what stands on the floor (fixtures, a 框, doors' symbols) reads over them.
+  const bool isUnder = hasFaces && underPlanFloor(*o);
+  const double under = isUnder ? 0.75 : 0.0;
+  Entry& entry = found->second;
+  if (isUnder != entry.shownUnder) {
+    // Their lines grey too (the joists' black outlines were the stripes over the plan).
+    entry.shownUnder = isUnder;
+    if (!entry.shownSelected) {
+      const Quantity_Color line = isUnder ? kUnderFloorEdgeColor : Quantity_Color(Quantity_NOC_BLACK);
+      entry.ais->Attributes()->FaceBoundaryAspect()->SetColor(line);
+      entry.ais->SynchronizeAspects();
+      if (!entry.edgeOverlay.IsNull()) entry.edgeOverlay->SetColor(line);
+    }
+  }
+  const double transparency = std::max({own, under, faded ? 0.8 : (xRay_ ? 0.5 : 0.0)});
+  // Fading in / out (group edit, X-ray) only changes the aspects of the
+  // computed presentation (SetTransparency synchronises them): nothing is
+  // tessellated again, so entering a group among thousands stays quick.
+  if (std::abs(found->second.ais->Transparency() - transparency) > 1e-6) {
+    found->second.ais->SetTransparency(transparency);
+    if (!found->second.edgeOverlay.IsNull()) found->second.edgeOverlay->SetTransparency(transparency);
+  }
+}
+
 void Viewport::setXRay(bool on) {
   xRay_ = on;
   inference_.setSeeThrough(on);
-  fullSync_ = true;  // every transparency changes
-  syncNow();
+  // Lane perfviewport: only the see-through changes; every object was synchronised again (0.4-1.7 s on 例題H).
+  for (const auto& [id, entry] : entries_)
+    if (!entry.erased) applyTransparency(id);
+  redraw();
 }
 
 void Viewport::setShaded(bool shaded) {
@@ -2227,10 +2296,69 @@ std::optional<doc::ObjectId> Viewport::pickObject(const QPoint& pos) {
   const QPoint p = devicePos(pos);
   context_->MoveTo(p.x(), p.y(), view_, Standard_False);
   redraw();
+  // Lane perfviewport (handson-pre 8): in a plan, what stands on the floor is picked before the floor's framing under
+  // it: a fixture or a device first, then an opening's wall (its door or window symbol), then anything above the floor,
+  // and the framing (joists, sills, the boards) only when nothing else is there.
+  if (planCutZ_) {
+    const doc::Document& document = modeler_.document();
+    const Handle(StdSelect_ViewerSelector3d)& selector = context_->MainSelector();
+    std::optional<doc::ObjectId> first, standing, thing;
+    for (int i = 1; i <= selector->NbPicked() && !thing; ++i) {
+      const auto id = idOf(Handle(AIS_InteractiveObject)::DownCast(selector->Picked(i)->Selectable()));
+      const doc::Object* o = id ? document.find(*id) : nullptr;
+      if (!o) continue;
+      if (!first) first = id;
+      const auto kind = o->attributes.find("kind");
+      if (kind != o->attributes.end() && (kind->second == "fixture" || kind->second == "device")) thing = id;
+      else if (!standing && !underPlanFloor(*o)) standing = id;
+    }
+    std::optional<doc::ObjectId> chosen = thing;
+    if (!chosen && (!standing || underPlanFloor(*document.find(*standing)))) {
+      // The point on the plan at the cut; an opening cut there whose gap it lies in gives its wall.
+      const snap::Ray ray = rayAt(pos);
+      if (std::abs(ray.direction.Z()) > 1e-6) {
+        const double t = (*planCutZ_ - 1.0 - ray.origin.Z()) / ray.direction.Z();
+        const gp_Pnt at = ray.origin.Translated(gp_Vec(ray.direction) * t);
+        for (const doc::OpeningRow& r : doc::openingSchedule(document).rows) {
+          if (*planCutZ_ < r.bottom || *planCutZ_ >= r.bottom + r.height || !document.find(r.host)) continue;
+          const gp_Vec n(r.normal.X(), r.normal.Y(), 0);
+          if (n.Magnitude() < 1e-9) continue;
+          const gp_Vec u = gp_Vec(0, 0, 1).Crossed(n.Normalized());
+          const gp_Vec d(r.center, gp_Pnt(at.X(), at.Y(), r.center.Z()));
+          const double across = d.Dot(n.Normalized());
+          if (std::abs(d.Dot(u)) <= r.width / 2 && across <= 100.0 && across >= -r.depth - 100.0) {
+            chosen = r.host;
+            break;
+          }
+        }
+      }
+    }
+    if (!chosen) chosen = standing ? standing : first;
+    if (chosen) {
+      if (freshen(*chosen)) return pickObject(pos);
+      return chosen;
+    }
+  }
   if (!context_->HasDetected()) return std::nullopt;
   const auto id = idOf(context_->DetectedInteractive());
   if (id && freshen(*id)) return pickObject(pos);
   return id;
+}
+
+bool Viewport::underPlanFloor(const doc::Object& o) const {
+  if (!planCutZ_ || !planFloorZ_) return false;
+  const doc::ObjectKind kind = o.kind();
+  if (kind != doc::ObjectKind::Solid && kind != doc::ObjectKind::Shell && kind != doc::ObjectKind::Face &&
+      kind != doc::ObjectKind::Instance)
+    return false;  // lines, notes, fixtures' symbols: drawn as they are
+  const Bnd_Box box = modeler_.document().worldBounds(o);
+  if (box.IsVoid()) return false;
+  return box.CornerMax().Z() - box.GetGap() <= *planFloorZ_ + 1.0;
+}
+
+bool Viewport::labelOfAThing(const doc::Object& o) const {
+  const auto kind = o.attributes.find("kind");
+  return kind != o.attributes.end() && kind->second != "room";
 }
 
 std::optional<ElementRef> Viewport::elementAt(const QPoint& pos) {
@@ -3048,6 +3176,12 @@ void Viewport::setPlanCut(std::optional<double> z) {
   syncOpeningSymbols();
   syncWallCuts();
   syncWallOutlines();
+  // Lane perfviewport: the floor's framing faint in a plan only; the names of things on top in a plan only.
+  for (const auto& [id, entry] : entries_)
+    if (!entry.erased) applyTransparency(id);
+  std::vector<doc::ObjectId> named;
+  for (const auto& [id, label] : labels_) named.push_back(id);
+  for (const doc::ObjectId& id : named) syncLabel(id);
   redraw();
 }
 
@@ -3055,14 +3189,18 @@ void Viewport::syncWallCuts() {
   if (view_.IsNull()) return;
   // In a plan cut, walls are cut open (no filled cap) so the columns and studs inside them
   // show; everything else keeps the view's filled cut.
-  Handle(Graphic3d_SequenceOfHClipPlane) planes;
-  if (planCutZ_) {
+  // Lane perfviewport: one set of planes per cut height, so the walls already cut open are left as they are.
+  if (!planCutZ_) {
+    wallCutPlanes_.Nullify();
+  } else if (wallCutPlanes_.IsNull() || wallCutPlanesZ_ != *planCutZ_) {
     Handle(Graphic3d_ClipPlane) open = new Graphic3d_ClipPlane(gp_Pln(gp_Pnt(0, 0, *planCutZ_), gp::DZ().Reversed()));
     open->SetCapping(false);
-    planes = new Graphic3d_SequenceOfHClipPlane();
-    planes->SetOverrideGlobal(true);
-    planes->Append(open);
+    wallCutPlanes_ = new Graphic3d_SequenceOfHClipPlane();
+    wallCutPlanes_->SetOverrideGlobal(true);
+    wallCutPlanes_->Append(open);
+    wallCutPlanesZ_ = *planCutZ_;
   }
+  const Handle(Graphic3d_SequenceOfHClipPlane) planes = wallCutPlanes_;
   const doc::Document& document = modeler_.document();
   wallCutCount_ = 0;
   for (auto& [id, entry] : entries_) {
@@ -3073,7 +3211,7 @@ void Viewport::syncWallCuts() {
     for (const Handle(AIS_InteractiveObject)& shown :
          {Handle(AIS_InteractiveObject)(entry.ais), Handle(AIS_InteractiveObject)(entry.edgeOverlay),
           Handle(AIS_InteractiveObject)(entry.textureOverlay)}) {
-      if (shown.IsNull() || (shown->ClipPlanes().IsNull() && want.IsNull())) continue;
+      if (shown.IsNull() || shown->ClipPlanes() == want) continue;
       shown->SetClipPlanes(want);
     }
   }
@@ -3109,45 +3247,66 @@ void Viewport::syncWallOutlines() {
     std::vector<TopoDS_Edge> edges;
   };
   std::vector<WallCut> cuts;
+  // Lane perfviewport: each wall's section is kept while its world shape and the cut stay: an edit cuts again only the
+  // walls it changed (all of them were cut on every edit and every selection in a plan).
+  std::map<doc::ObjectId, WallCutCache> kept;
   for (const auto& [id, entry] : entries_) {
     const doc::Object* o = document.find(id);
     if (!o || o->shape.IsNull() || !o->attributes.count("kind") || o->attributes.at("kind") != "wall") continue;
     if (!document.isVisible(id) || hiddenInView(*o)) continue;
     const TopoDS_Shape world = document.worldShape(*o);
-    Bnd_Box box;
-    BRepBndLib::Add(world, box);
-    if (box.IsVoid()) continue;
-    double x0, y0, z0, x1, y1, z1;
-    box.Get(x0, y0, z0, x1, y1, z1);
-    if (*planCutZ_ <= z0 || *planCutZ_ >= z1) continue;
-    BRepAlgoAPI_Section section(world, cut, Standard_False);
-    section.Approximation(Standard_False);
-    section.Build();
-    if (!section.IsDone()) continue;
-    WallCut wall;
-    if (const auto layers = o->attributes.find("wall_layers"); layers != o->attributes.end()) wall.layers = layers->second;
-    Handle(TopTools_HSequenceOfShape) loose = new TopTools_HSequenceOfShape();
-    for (TopExp_Explorer e(section.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
-      wall.edges.push_back(TopoDS::Edge(e.Current()));
-      loose->Append(e.Current());
+    std::string layers;
+    if (const auto found = o->attributes.find("wall_layers"); found != o->attributes.end()) layers = found->second;
+    const auto before = wallCutCache_.find(id);
+    if (before != wallCutCache_.end() && before->second.cut == *planCutZ_ && before->second.layers == layers &&
+        sameLocatedShape(before->second.world, world)) {
+      kept[id] = std::move(before->second);
+    } else {
+      WallCutCache made;
+      made.world = world;
+      made.cut = *planCutZ_;
+      made.layers = layers;
+      Bnd_Box box;
+      BRepBndLib::Add(world, box);
+      double x0 = 0, y0, z0 = 0, x1, y1, z1 = 0;
+      if (!box.IsVoid()) box.Get(x0, y0, z0, x1, y1, z1);
+      if (!box.IsVoid() && *planCutZ_ > z0 && *planCutZ_ < z1) {
+        ++wallSections_;
+        BRepAlgoAPI_Section section(world, cut, Standard_False);
+        section.Approximation(Standard_False);
+        section.Build();
+        if (section.IsDone()) {
+          Handle(TopTools_HSequenceOfShape) loose = new TopTools_HSequenceOfShape();
+          for (TopExp_Explorer e(section.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
+            made.edges.push_back(TopoDS::Edge(e.Current()));
+            loose->Append(e.Current());
+          }
+          // docs/196: the cut's shape laid at the wall's foot (1 mm up), so that a floor painted under
+          // the open wall does not show through it (nor do the wall's own bottom edges); what stands in
+          // the wall (columns, studs) is above it and still shows.
+          Handle(TopTools_HSequenceOfShape) wires;
+          ShapeAnalysis_FreeBounds::ConnectEdgesToWires(loose, 1e-3, Standard_False, wires);
+          gp_Trsf foot;
+          foot.SetTranslation(gp_Vec(0, 0, z0 + 1.0 - *planCutZ_));
+          for (int w = 1; !wires.IsNull() && w <= wires->Length(); ++w) {
+            const TopoDS_Wire wire = TopoDS::Wire(wires->Value(w));
+            if (!BRep_Tool::IsClosed(wire)) continue;
+            BRepBuilderAPI_MakeFace face(wire, Standard_True);
+            if (face.IsDone()) made.feet.push_back(face.Face().Moved(TopLoc_Location(foot)));
+          }
+        }
+      }
+      kept[id] = std::move(made);
     }
-    // docs/196: the cut's shape laid at the wall's foot (1 mm up), so that a floor painted under
-    // the open wall does not show through it (nor do the wall's own bottom edges); what stands in
-    // the wall (columns, studs) is above it and still shows.
-    Handle(TopTools_HSequenceOfShape) wires;
-    ShapeAnalysis_FreeBounds::ConnectEdgesToWires(loose, 1e-3, Standard_False, wires);
-    gp_Trsf foot;
-    foot.SetTranslation(gp_Vec(0, 0, z0 + 1.0 - *planCutZ_));
-    for (int w = 1; !wires.IsNull() && w <= wires->Length(); ++w) {
-      const TopoDS_Wire wire = TopoDS::Wire(wires->Value(w));
-      if (!BRep_Tool::IsClosed(wire)) continue;
-      BRepBuilderAPI_MakeFace face(wire, Standard_True);
-      if (!face.IsDone()) continue;
-      builder.Add(floors, face.Face().Moved(TopLoc_Location(foot)));
+    const WallCutCache& c = kept[id];
+    if (c.edges.empty()) continue;  // not cut here
+    for (const TopoDS_Shape& f : c.feet) {
+      builder.Add(floors, f);
       ++wallFloorFaces_;
     }
-    cuts.push_back(std::move(wall));
+    cuts.push_back(WallCut{c.layers, c.edges});
   }
+  wallCutCache_ = std::move(kept);
   constexpr double same = 0.01;  // mm
   const auto straight = [](const TopoDS_Edge& edge, gp_Pnt& p, gp_Pnt& q) {
     BRepAdaptor_Curve curve(edge);
@@ -3264,43 +3423,86 @@ void Viewport::syncFittings() {
   if (!planCutZ_)  // plans draw their symbols instead
     for (const doc::Object& o : modeler_.document().objects())
       if (o.attributes.count("opening_fittings") && modeler_.document().isVisible(o.id) && !hiddenInView(o)) shown.insert(o.id);
-  // Lane permitspeed: the frames and glass are made of the document's objects and the openings shown alone: while no
-  // object changed (a selection, a row of the permit workflow pressed, a mark given) and the same openings are shown, the
-  // ones shown stay (they took 0.4-0.6 s per click on 例題H).
-  if (fittingsShown_ && fittingsShown_->second == shown) {
-    const auto changed = modeler_.document().changedSince(fittingsShown_->first);
-    if (changed && changed->empty()) return;
+  // Lane permitspeed: the frames and glass are made of the document's objects and the openings shown alone: a selection,
+  // a row of the permit workflow pressed, a mark given change none of them (0.4-0.6 s per click on 例題H).
+  // Lane perfviewport: and an edit only those of the walls it touched (a beam moved: none; 0.3 s per edit on 例題H).
+  // A wall's fittings are made of the wall (its world shape and openings), its fittings' settings and what stands on
+  // it (a bay window: its shape and inputs): kept while those stay. A setting of the document (a tag hidden, a mark)
+  // makes none again.
+  const doc::Document& document = modeler_.document();
+  std::map<doc::ObjectId, std::vector<const doc::Object*>> standing;
+  for (const doc::Object& o : document.objects())
+    if (const auto host = o.attributes.find("host"); host != o.attributes.end() && shown.count(host->second))
+      standing[host->second].push_back(&o);
+  std::map<doc::ObjectId, WallFittings::Key> keys;
+  for (const std::string& id : shown) {
+    const doc::Object* wall = document.find(id);
+    if (!wall) continue;
+    WallFittings::Key key;
+    key.world = document.worldShape(*wall);
+    key.fittings = wall->attributes.at("opening_fittings");
+    for (const doc::Object* on : standing[id]) {
+      key.standing.push_back(document.worldShape(*on));
+      key.standingInputs += on->id;
+      for (const auto& [k, v] : on->attributes) key.standingInputs += "\n" + k + "=" + v;
+    }
+    keys.emplace(id, std::move(key));
   }
-  fittingsShown_ = std::make_pair(modeler_.document().sequence(), shown);
-  for (const Handle(AIS_Shape)& f : fittings_) context_->Remove(f, Standard_False);
-  fittings_.clear();
-  fittingSolidCount_ = 0;
-  if (shown.empty()) return;
-  const auto solids = draw::fittingSolids(modeler_.document(), &shown);
-  struct Look {
-    const char* part;
-    Quantity_Color color;
-    float transparency;
+  const auto same = [](const WallFittings::Key& a, const WallFittings::Key& b) {
+    if (a.fittings != b.fittings || a.standingInputs != b.standingInputs || a.standing.size() != b.standing.size() ||
+        !sameLocatedShape(a.world, b.world))
+      return false;
+    for (std::size_t k = 0; k < a.standing.size(); ++k)
+      if (!sameLocatedShape(a.standing[k], b.standing[k])) return false;
+    return true;
   };
-  const Look looks[] = {{"frame", Quantity_Color(0.30, 0.30, 0.32, Quantity_TOC_RGB), 0.0f},
-                        {"glass", Quantity_Color(0.62, 0.80, 0.92, Quantity_TOC_RGB), 0.55f},
-                        {"leaf", Quantity_Color(0.72, 0.56, 0.38, Quantity_TOC_RGB), 0.0f}};
-  for (const Look& look : looks) {
-    TopoDS_Compound compound;
-    BRep_Builder builder;
-    builder.MakeCompound(compound);
-    std::size_t n = 0;
-    for (const auto& s : solids)
-      if (s.part == look.part) builder.Add(compound, s.shape), ++n;
-    if (n == 0) continue;
-    Handle(AIS_Shape) shape = new AIS_Shape(compound);
-    shape->SetColor(look.color);
-    if (look.transparency > 0) shape->SetTransparency(look.transparency);
-    context_->Display(shape, AIS_Shaded, -1, Standard_False);
-    context_->Deactivate(shape);
-    fittings_.push_back(shape);
-    fittingSolidCount_ += n;
+  // Off the screen: the walls no longer shown, and those changed.
+  for (auto it = fittings_.begin(); it != fittings_.end();) {
+    const auto key = keys.find(it->first);
+    if (key == keys.end() || !same(key->second, it->second.key)) {
+      for (const Handle(AIS_Shape)& f : it->second.shapes) context_->Remove(f, Standard_False);
+      it = fittings_.erase(it);
+    } else {
+      ++it;
+    }
   }
+  std::set<std::string> make;
+  for (const auto& [id, key] : keys)
+    if (!fittings_.count(id)) make.insert(id);
+  if (!make.empty()) {
+    const auto solids = draw::fittingSolids(document, &make);
+    struct Look {
+      const char* part;
+      Quantity_Color color;
+      float transparency;
+    };
+    const Look looks[] = {{"frame", Quantity_Color(0.30, 0.30, 0.32, Quantity_TOC_RGB), 0.0f},
+                          {"glass", Quantity_Color(0.62, 0.80, 0.92, Quantity_TOC_RGB), 0.55f},
+                          {"leaf", Quantity_Color(0.72, 0.56, 0.38, Quantity_TOC_RGB), 0.0f}};
+    for (const std::string& wall : make) {
+      WallFittings& kept = fittings_[wall];  // kept even without any: nothing to make next time
+      kept.key = keys.at(wall);
+      ++fittingWallBuilds_;
+      for (const Look& look : looks) {
+        TopoDS_Compound compound;
+        BRep_Builder builder;
+        builder.MakeCompound(compound);
+        std::size_t n = 0;
+        for (const auto& s : solids)
+          if (s.host == wall && s.part == look.part) builder.Add(compound, s.shape), ++n;
+        if (n == 0) continue;
+        Handle(AIS_Shape) shape = new AIS_Shape(compound);
+        shape->SetColor(look.color);
+        if (look.transparency > 0) shape->SetTransparency(look.transparency);
+        context_->Display(shape, AIS_Shaded, -1, Standard_False);
+        context_->Deactivate(shape);
+        kept.shapes.push_back(shape);
+        kept.solids += n;
+      }
+    }
+  }
+  fittingSolidCount_ = 0;
+  for (const auto& [wall, kept] : fittings_) fittingSolidCount_ += kept.solids;
 }
 
 void Viewport::syncOpeningSymbols() {
@@ -3494,6 +3696,8 @@ void Viewport::resyncForPlanFloor(std::optional<double> before, double depthBefo
   syncOpeningSymbols();
   syncWallCuts();
   syncWallOutlines();
+  for (const auto& [id, entry] : entries_)  // lane perfviewport: the new floor's framing faint
+    if (!entry.erased) applyTransparency(id);
   redraw();
 }
 

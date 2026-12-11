@@ -34,6 +34,7 @@
 #include <AIS_RubberBand.hxx>
 #include <AIS_TextLabel.hxx>
 #include <Graphic3d_ClipPlane.hxx>
+#include <Graphic3d_SequenceOfHClipPlane.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <V3d_View.hxx>
 #include <V3d_Viewer.hxx>
@@ -274,6 +275,11 @@ class Viewport : public QWidget {
   bool sectionCutApplied() const { return !section_.IsNull(); }
   bool sectionFillApplied() const { return !section_.IsNull() && section_->IsCapping(); }
   std::uint64_t sectionMarkerBuilds() const { return sectionMarkerBuilds_; }
+  // Lane perfviewport: how often the work was done (for the tests): walls whose fittings were made, walls cut for the
+  // plan's lines, views drawn in the middle of a sliced sync.
+  std::uint64_t fittingWallBuilds() const { return fittingWallBuilds_; }
+  std::uint64_t wallSections() const { return wallSections_; }
+  std::uint64_t partialRedraws() const { return partialRedraws_; }
   std::uint64_t sectionBoundsScans() const { return sectionBoundsScans_; }
   TopoDS_Shape previewShape() const { return preview_.IsNull() ? TopoDS_Shape() : preview_->Shape(); }
   // The marker, guide lines and a small label next to the cursor naming
@@ -361,6 +367,17 @@ class Viewport : public QWidget {
   bool isInitialized() const { return !view_.IsNull(); }
   // Text drawn for an annotation (empty if none is shown).
   QString annotationText(const doc::ObjectId& id) const;
+  // Lane perfviewport (for the tests): the see-through an object is shown with (none when not shown), and whether an
+  // annotation's text is drawn over everything (TopOSD) rather than hidden behind what stands in front of it.
+  std::optional<double> shownTransparency(const doc::ObjectId& id) const {
+    const auto it = entries_.find(id);
+    if (it == entries_.end() || it->second.erased || it->second.ais.IsNull()) return std::nullopt;
+    return it->second.ais->Transparency();
+  }
+  bool labelOnTop(const doc::ObjectId& id) const {
+    const auto it = labels_.find(id);
+    return it != labels_.end() && it->second->ZLayer() == Graphic3d_ZLayerId_TopOSD;
+  }
   // Marks the open ends of loose lines/arcs (while drawing outlines).
   void setShowOpenEnds(bool show);
   // Selection rectangle overlay (widget coordinates); empty hides it.
@@ -434,6 +451,7 @@ class Viewport : public QWidget {
     // and whether the object is shown selected (no face colours then).
     std::vector<std::pair<int, std::array<double, 4>>> faceColors;  // RGB + opacity
     bool shownSelected = false;
+    bool shownUnder = false;  // lane perfviewport: drawn faint, under the floor of a plan
     bool shownFaceSelection = false;  // raw geometry selected, rather than its enclosing group
     bool shownLocked = false;
     bool locked = false;  // not pickable
@@ -617,10 +635,22 @@ class Viewport : public QWidget {
   std::vector<Handle(AIS_Shape)> fireSpread_, fireCompartments_;
   Handle(AIS_Shape) openingSymbols_;
   std::size_t openingSymbolEdges_ = 0;
-  std::vector<Handle(AIS_Shape)> fittings_;  // frame, glass, leaf (docs/146)
-  // Lane permitspeed: the document's sequence and the openings the fittings above were made for.
-  std::optional<std::pair<std::uint64_t, std::set<std::string>>> fittingsShown_;
+  // Lane perfviewport (docs/lanes/perfviewport.md): the fittings (docs/146) kept per wall: frame, glass and leaf of its
+  // openings, with what they were made of. An edit makes again only the walls whose shape, fittings or bay windows
+  // changed; a selection or a setting (a tag hidden) none.
+  struct WallFittings {
+    struct Key {
+      TopoDS_Shape world;                  // the wall where it stands (shape + placement)
+      std::string fittings;                // its opening_fittings
+      std::vector<TopoDS_Shape> standing;  // what stands on it (bay windows), where they stand
+      std::string standingInputs;          // their ids and attributes
+    } key;
+    std::vector<Handle(AIS_Shape)> shapes;
+    std::size_t solids = 0;
+  };
+  std::map<doc::ObjectId, WallFittings> fittings_;
   std::size_t fittingSolidCount_ = 0;
+  std::uint64_t fittingWallBuilds_ = 0;
   void syncFittings();
   void syncOpeningSymbols();
   std::string hiddenOpeningSymbol_;  // docs/299
@@ -635,6 +665,30 @@ class Viewport : public QWidget {
   void syncWallOutlines();
   Handle(AIS_Shape) wallOutlines_;
   std::size_t wallOutlineEdges_ = 0;
+  // Lane perfviewport: each wall's cut by the plan, kept while its world shape and the cut stay.
+  struct WallCutCache {
+    TopoDS_Shape world;
+    double cut = 0;
+    std::string layers;
+    std::vector<TopoDS_Edge> edges;
+    std::vector<TopoDS_Shape> feet;
+  };
+  std::map<doc::ObjectId, WallCutCache> wallCutCache_;
+  std::uint64_t wallSections_ = 0;
+  // Lane perfviewport: while a sync runs in slices, the view is drawn at most every 200 ms in between.
+  QElapsedTimer partialRedrawClock_;
+  std::uint64_t partialRedraws_ = 0;
+  bool wallLinesStale_ = false;
+  Handle(Graphic3d_SequenceOfHClipPlane) wallCutPlanes_;
+  double wallCutPlanesZ_ = 0;  // the plan's wall lines wait for the end of a sliced sync
+  void applyTransparency(const doc::ObjectId& id);
+  // Lane perfviewport (handson-pre 8): in a plan, what lies at or under the floor shown (the floor's framing, its
+  // boards) is drawn faint and is picked after what stands on the floor.
+  bool underPlanFloor(const doc::Object& o) const;
+  // Lane perfviewport (handson-pre 15): a note that names a thing of a group (a device's, a fixture's name) hides behind
+  // walls and roofs in 3D, as a room's tag does; notes of their own (text, grid names) stay on top.
+  bool labelOfAThing(const doc::Object& o) const;
+  void traceSync(const QString& line) const;  // SBR_VIEWPORT_TRACE=<file>: one line per sync, for measuring
   // docs/196: the cut walls' shapes laid at their feet (plan cut), so floors do not show through.
   Handle(AIS_Shape) wallFloors_;
   std::size_t wallFloorFaces_ = 0;
