@@ -18,6 +18,7 @@ Use::Use(std::shared_ptr<Store> store, const keys::Key& model, const doc::Docume
   if (!store_) return;
   store_->model = model;
   store_->document = document;
+  store_->full = false;
   outer_ = tStore;
   tStore = store_.get();
 }
@@ -25,6 +26,8 @@ Use::~Use() {
   if (!store_) return;
   tStore = outer_;
   Store& s = *store_;
+  s.document = nullptr;
+  if (!s.full) return;
   s.views.sweep(s.run);
   s.hiddenLines.sweep(s.run);
   s.sections.sweep(s.run);
@@ -32,7 +35,6 @@ Use::~Use() {
   s.papers.sweep(s.run);
   s.bounds.sweep(s.run);
   s.others.sweep(s.run);
-  s.document = nullptr;
   s.shapes.sweep(s.run);
   ++s.run;
 }

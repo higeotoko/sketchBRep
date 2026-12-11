@@ -1,6 +1,8 @@
+#include "DrawMemo.h"  // lane perfdrawings2
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
+#include <ctime>
 #include <regex>  // lane hlast
 #include "sbr/doc/DrawingStyle.h"  // lane hlast: the areas' rounding
 #include "sbr/doc/Zoning.h"  // lane sitedraw
@@ -8186,7 +8188,7 @@ draw::DrawingsKept drawingSetKept(const std::shared_ptr<DrawingSetCache>& cache,
   return draw::drawingsKept(*entry->views);
 }
 
-static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given);
+static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given, const std::string* planKey = nullptr);
 
 Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& given) {
   // Lane f6: made again of the same model (only the papers' hand work changed): the views as they were made.
@@ -8212,13 +8214,30 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   // Lane perfdrawings2: the views of this model as made before, by their whole spec; of the views made again, the hidden
   // lines, cuts and papers that are made of the same things (draw::ViewReplay, DrawMemo.h).
   draw::ViewReplay replay(c.views, std::to_string(c.viewsGeneration), &document);
-  Result<DrawingSet> made = drawingSetMade(document, given);
+  // What the set's drawings are planned of (drawingSetMade): the model and the settings (with the sheets' scales), the
+  // spec, the title block, the vicinity map's picture, the day; not the words put by hand.
+  std::string planKey = specKeyOf(document, given) + "|" + std::to_string(c.viewsGeneration) + "|" + document.settings().sheetScales + "|" +
+                        given.title.project + "|" + given.title.author + "|" + given.title.date + "|" + given.title.drawing + "|" +
+                        given.title.number + "|" + vicinityKey(given);
+  {
+    const std::time_t now = std::time(nullptr);
+    char day[16] = "";
+    std::tm utc{};
+#ifdef _WIN32
+    gmtime_s(&utc, &now);
+#else
+    gmtime_r(&now, &utc);
+#endif
+    std::strftime(day, sizeof day, "%Y-%m-%d", &utc);
+    planKey += std::string("|") + day;
+  }
+  Result<DrawingSet> made = drawingSetMade(document, given, &planKey);
   if (made) c.last = std::make_shared<const DrawingSet>(*made), c.lastKey = wholeKey;
   else c.last.reset();
   return made;
 }
 
-static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given) {
+static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given, const std::string* planKey) {
   const auto placements = labelPlacementsOf(document);  // docs/365
   const auto labelEdits = labelEditsOf(document);  // lane f6
   // docs/214: the project's name from its outline when the title block has none.
@@ -8269,6 +8288,32 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     if (groundTableApart) v.siteGroundTable.reset();  // docs/378
   };
   std::vector<Planned> planned;
+  // Sections (docs/132).
+  struct Cut {
+    std::string label, name;
+    gp_Pnt point;
+    gp_Dir toward;
+  };
+  std::vector<Cut> cuts;
+  // Lane perfdrawings2 (docs/lanes/perfdrawings2.md): the drawings planned (all that follows down to the scales chosen:
+  // every drawing and table of the set, before any paper is laid out) are the ones planned before when the model, its
+  // settings and the spec are the same (planKey: only the words put by hand changed since): the tables are not worked
+  // out again and the drawings made on the way are not asked for again.
+  struct PlanKept {
+    std::vector<Planned> planned;
+    std::vector<Cut> cuts;
+  };
+  draw::memo::Store* const memoStore = draw::memo::current();
+  draw::memo::Store* const planStore = planKey && memoStore && memoStore->document == &document ? memoStore : nullptr;
+  const draw::keys::Key planMemoKey = planStore ? draw::keys::keyOf("plan", *planKey) : draw::keys::Key();
+  std::shared_ptr<const PlanKept> planKept;
+  if (planStore)
+    if (const std::any* before = planStore->others.find(planMemoKey, planStore->run))
+      planKept = std::any_cast<std::shared_ptr<const PlanKept>>(*before);
+  if (planKept) {
+    planned = planKept->planned;
+    cuts = planKept->cuts;
+  } else {
   // Plans: one per storey (levels at one height are one storey: the "...FL" one).
   std::vector<FloorLevel> levels = document.settings().levels;
   std::stable_sort(levels.begin(), levels.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
@@ -8292,13 +8337,6 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     view.title = "平面図";
     planned.push_back({view.title, view, std::nullopt, {}});
   }
-  // Sections (docs/132).
-  struct Cut {
-    std::string label, name;
-    gp_Pnt point;
-    gp_Dir toward;
-  };
-  std::vector<Cut> cuts;
   if (spec.sections) {
     // Lane hdraw: the planes marked for the drawing set when any is (as many as marked), else the active one.
     const auto vertical = [](const SectionPlane& sp) {
@@ -8836,6 +8874,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     p.chosenScale = sheetScaleFor(chosenScales, p.scaleKind, p.name, spec.scale, &p.scaleGiven);
     if (std::abs(p.chosenScale - spec.scale) > 1e-9) p.scale = p.chosenScale;
   }
+  if (planStore) planStore->others.put(planMemoKey, std::any(std::make_shared<const PlanKept>(PlanKept{planned, cuts})), planStore->run);
+  if (memoStore) memoStore->full = true;  // everything kept was asked for: what was not ages
+  }  // lane perfdrawings2: planned
   DrawingSet out;
   std::vector<draw::Sheet> sheets;
   std::vector<std::string> names;

@@ -82,6 +82,9 @@ struct Store {
   keys::Key model;  // the model and settings the views are of
   const doc::Document* document = nullptr;  // the document they are made of in this use (none: no view is kept)
   std::uint64_t run = 1;
+  // Whether this use asked for everything it keeps (the drawing set planned its drawings anew): only then does what was
+  // not asked for age (a set made of the drawings planned before does not ask for the views they were made of).
+  bool full = false;
   Counts counts;
   Kept<std::shared_ptr<const Result<View>>> views;
   Kept<HiddenLines> hiddenLines;
