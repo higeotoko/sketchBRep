@@ -64,7 +64,9 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 
 `sbr_cli --schema` で JSON Schema 付きの一覧が出る（そのまま LLM の tool 定義になる）。
 
-- 調べる: `list_objects`, `get_object`（面の番号・法線・重心・面積、パラメータ一覧つき）
+- 調べる: `list_objects`, `get_object`（面の番号・法線・重心・面積、パラメータ一覧つき。辺 `edges`（番号・始点・終点・中点・長さ）と角 `corners`（番号・点）も。`elements: false` で省く。docs/lanes/pointref.md）
+- 点を「モデルの物」で言う（docs/lanes/pointref.md）: 点を受ける所はどこでも `[x, y, z]` の代わりに参照が書ける。`{"id", "corner": "min"|"max"|"center" か 軸ごとに [x, y, z]}`（外接箱）、`{"id", "vertex": n}`、`{"id", "face": n か {normal, near}}`（面の中心）、`{"id", "edge": n か {near}, "at": "start"|"mid"|"end" か "t": 0〜1}`、`{"grid": "X1/Y2"}`、`{"from": 点, "to": 点, "t": 0.5}`（間の点）。どれにも `"level": "2FL"`（高さ＝そのレベル、`z` はその上）・`"z"`（絶対）・`"offset": [dx, dy, dz]` を足せる。ベクトル・方向は `{"from", "to"}`・`{"id", "edge"}`（始点→終点）・`{"id", "face"}`（平らな面の法線）、`length`・`reverse`。`move` / `copy_array` / `move_vertices` は `vector`・`delta` の代わりに `from` と `to`（その点をこの点へ）、`rotate` は `angle` の代わりに `from_direction` と `to_direction`（結果に使った `angle`）、`move_vertices` は `vertices`（corners の番号）。読めない参照は何も変えずに、何が無いかを言って断る
+- 測る: `measure {a, b}`（点・物の id・`{id, face}`・`{id, edge}` の最短距離、両側の点、`delta`、触れている／重なっていれば `touching`、まっすぐな辺・平らな面どうしなら `angle`（鋭角）・`parallel`・`perpendicular`。読むだけ。絵を撮らずに置き場所を確かめる）
 - 大きいモデルを読む: `query_objects`（種類・タグ・名前・親・グループ配下・部品定義・可視・範囲で絞り込み、`fields` で返す項目を指定、`limit` と `next_cursor` でページ分け）, `aggregate`（件数・体積・面積の合計、`group_by` で種類・タグ・定義ごと）, `get_changes`（`sequence` 以降に変わった／消えた ID。`full: true` なら読み直し）。体積・面積・外接箱は形状ごとにキャッシュし、同じ部品の配置では 1 回だけ計算
 - 作る: `create_line`, `face_from_loop`（線・円弧で囲んだ輪郭を面に）, `create_rectangle`, `create_circle`, `create_regular_polygon`（正多角形。半径・辺の数を後から変更可）, `create_arc`（正確な円弧・弓形の面）, `create_polygon`, `create_curve`, `create_box`
 - 注記: `create_dimension`, `create_text`, `set_text`（寸法・部屋名や面積のラベル。`get_object` で文字も読める）
@@ -74,7 +76,7 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 - 編集: `split_face`（面を線で分割）, `extrude`, `push_pull`（面は番号か `{"normal": [0,0,1]}`）, `set_parameter`, `offset`, `move`, `rotate`, `scale`（等倍・パラメトリック）, `copy_array`（直線・円形）, `boolean`, `revolve`, `loft`, `sweep`、ライノ的操作（docs/47）: `sweep2`（レール 2 本と断面）, `edge_surface`（2〜4 本の縁から面）, `patch`（閉じた輪郭に曲面）, `fillet_edges` / `chamfer_edges`（辺を `{"near": [x,y,z]}` などで指定。結果の `parameter` で後から寸法を変えられる）, `shell`（`open` に開ける面。空ならば閉じた空洞）, `fillet_corners`（平らな面の角）, `fillet_lines`（AutoCAD 風に線どうしをつなぐ。`near` の側が残る）
 - 構造・属性: `group`, `ungroup`, `make_component`, `set_definition_parameter`, `rename`, `set_tag`, `paint`, `delete`
 - コンポーネントの配置: `placement_parameters`（読み取り）, `set_placement_parameter`, `clear_placement_parameters`, `make_unique`, `mirror_placement {ids, axis}`, `set_component_axes {id, origin, x_axis?}`（docs/14_components.md）
-- 形の変形: `move_vertices {id, points | edge, delta}`（面を平らに保てない動きは拒否、docs/15_reshape.md）
+- 形の変形: `move_vertices {id, points | vertices | edge, delta | from+to}`（面を平らに保てない動きは拒否、docs/15_reshape.md）
 - 線の非表示: `set_edges_hidden {id, edges, hidden}`, `show_hidden_edges {ids}`（表示だけ、面は分かれたまま）
 - 消しゴム（線）: `erase_line {id, edge}`（区間だけ消す / 面の外周なら面を消して線を残す / ソリッドの角なら 2 面を消して開いた形に）
 - 表示状態: `hide` / `unhide_all`（非表示は描画・吸着・出力の対象外）, `set_section`（断面。平面図・断面図の切断）, `list_tags`, `set_tag_visible`

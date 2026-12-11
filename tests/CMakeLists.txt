@@ -71,6 +71,7 @@ add_executable(sbr_core_tests
   test_f6.cpp  # lane f6 (紙のレイアウトを人が仕上げる、docs/428 F6)
   test_permitspeed.cpp  # lane permitspeed (申請の工程の画面の反応)
   test_perfdrawings.cpp  # lane perfdrawings (docs/lanes/perfdrawings.md)
+  test_pointref.cpp  # lane pointref (docs/lanes/pointref.md)
   test_hlast.cpp  # lane hlast (例題H の 3 回目の比べ)
   test_ifix.cpp  # lane ifix (例題I の 1 回目の比べの誤り)
   test_roofdraw.cpp

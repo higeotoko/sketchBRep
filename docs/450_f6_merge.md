@@ -24,4 +24,4 @@
 
 ## Linux CI
 
-- （push 後に書く）
+- docs/450 の push（03af0ba）：CI 48499359050 成功。
