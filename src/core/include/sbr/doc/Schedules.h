@@ -867,9 +867,9 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& sp
 // one with nothing to draw drops out, one whose tables do not fit gives sheets more), the ones after it are not, and
 // only the sheet itself is laid out with its number. `whole`: the whole set was made (or was kept) and the sheet taken
 // from it: when asked for by its place, or by a number with no set made before to tell the number's name; for the list
-// and the cover (made of all the sheets); with tablesWithPlan, combineViews or a height evidence; when a table of a
-// drawing before it is put on a sheet of its own (its name is checked against every sheet's); when the name is not a
-// drawing's (a table's page). With a cache, what is made is kept for the whole set made later.
+// and the cover (made of all the sheets); with tablesWithPlan, combineViews or a height evidence; when the sheet is a
+// table put apart from its drawing (its name is checked against every sheet's); when the name is not a drawing's (a
+// table's page). With a cache, what is made is kept for the whole set made later.
 struct DrawingSetSheet {
   std::string number, name;
   draw::Sheet sheet;

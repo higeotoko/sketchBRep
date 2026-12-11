@@ -9041,6 +9041,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   const bool fixedPaper = spec.paper != "auto";
   // docs/378: the tables already put on sheets of their own (the same table beside several drawings goes once).
   std::set<std::string> apartTables;
+  std::set<std::string> onlyApartNames;  // lane perfdrawings2
   const auto signature = [](const draw::Table& t) {
     std::string s = t.title + '';
     for (const auto& h : t.headers) s += h + '';
@@ -9104,9 +9105,6 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         // A sheet of its own (once for a table that is beside several drawings), under a name no other sheet has
         // (the drawing may be named after its table).
         const auto apart = [&](const draw::Table& t) {
-          // Lane perfdrawings2 (one sheet asked for): the name a table put apart gets is checked against every sheet's
-          // name, the later ones too: not known here unless all the drawings were planned.
-          if (only && !planKept) only->gaveUp = true;
           if (!apartTables.insert(signature(t)).second) return;
           // A drawing named after its table (地盤面算出表) is named as the drawing; the table keeps the name.
           if (t.title == planned[pi].name) planned[pi].name += "（図）";
@@ -9118,6 +9116,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           for (int k = 2; taken(name); ++k) name = t.title + "（" + std::to_string(k) + "）";
           draw::Table renamed = t;
           renamed.title = name;
+          // Lane perfdrawings2 (one sheet asked for): the name a table put apart gets is checked against every sheet's
+          // name, the later ones too, which are not planned here: the sheets' count (so every later sheet's number) is
+          // the same whatever the name, but a sheet asked for by such a name is given from the whole set.
+          if (only && !planKept) onlyApartNames.insert(name);
           moved.push_back(Planned{name, std::nullopt, renamed, {}});
         };
         if (named->siteGroundTable) {
@@ -9178,7 +9180,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       if (!more) break;
     }
   }
-  if (only && (only->gaveUp || std::find(names.begin(), names.end(), only->name) == names.end())) return giveUp();
+  if (only && (only->gaveUp || onlyApartNames.count(only->name) || std::find(names.begin(), names.end(), only->name) == names.end()))
+    return giveUp();
   if (sheets.empty()) return R::failure("Nothing to draw: the model is empty");
   // Lane nobori6 (例題N C7): the sheets of one plan at the smallest scale any of them was put at to fit (1:75 for both,
   // not 1:50 and 1:75), laid out so below.

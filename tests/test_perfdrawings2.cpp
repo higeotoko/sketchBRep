@@ -361,23 +361,27 @@ TEST(PerfDrawings2, ExamplesThroughSmallChanges) {
       EXPECT_EQ(s.differs, "") << what;
     };
     say("first", t.step());
-    say("(a) nothing changed", t.step());
-    if (const Object* beam = t.firstOf({"floor_beam", "beam", "girder", "lintel", "joist"})) {
+    const char* onesOnly = std::getenv("SBR_PERFDRAWINGS2_ONES");  // "1": only the sheets asked for alone are measured
+    const bool steps = !(onesOnly && std::string(onesOnly) == "1");
+    if (steps) say("(a) nothing changed", t.step());
+    if (const Object* beam = steps ? t.firstOf({"floor_beam", "beam", "girder", "lintel", "joist"}) : nullptr) {
       std::fprintf(stderr, "INFO|beam: %s (%s)\n", beam->name.c_str(), beam->attributes.at("kind").c_str());
       t.ok("move", {{"ids", {beam->id}}, {"vector", {0, 0, 10}}});
       say("(b) a beam moved 10 mm", t.step());
     }
-    if (const Object* room = t.firstOf({"room"})) {
+    if (const Object* room = steps ? t.firstOf({"room"}) : nullptr) {
       t.ok("rename", {{"id", room->id}, {"name", room->name + "２"}});
       say("(c) a room renamed", t.step());
     }
-    if (const std::string plan = t.sheetNamed("平面図"); !plan.empty()) {
+    if (const std::string plan = steps ? t.sheetNamed("平面図") : std::string(); !plan.empty()) {
       t.ok("set_sheet_scales", {{"scales", {{plan, 50}}}});
       say("(d) one sheet's scale", t.step());
     }
-    t.ok("set_drawing_pen", {{"line", "insulation"}, {"color", "#e60012"}, {"width", 0.7}});
-    say("(e) the drawings' pen", t.step());
-    if (const std::string word = t.movableWord(); !word.empty()) {
+    if (steps) {
+      t.ok("set_drawing_pen", {{"line", "insulation"}, {"color", "#e60012"}, {"width", 0.7}});
+      say("(e) the drawings' pen", t.step());
+    }
+    if (const std::string word = steps ? t.movableWord() : std::string(); !word.empty()) {
       t.ok("set_label_position", {{"key", word}, {"by", {6, 4}}});
       say("(f) a word moved by hand", t.step());
     }
@@ -405,7 +409,7 @@ TEST(PerfDrawings2, ExamplesThroughSmallChanges) {
         EXPECT_TRUE(same) << afresh->names[at];
       }
     }
-    if (const Object* wall = t.firstOf({"wall"})) {
+    if (const Object* wall = steps ? t.firstOf({"wall"}) : nullptr) {
       t.ok("move", {{"ids", {wall->id}}, {"vector", {0, 0, 10}}});
       say("(g) a wall moved 10 mm", t.step());
       t.ok("undo");
