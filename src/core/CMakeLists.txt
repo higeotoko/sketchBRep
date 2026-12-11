@@ -134,6 +134,7 @@ add_library(sbr_core STATIC
   src/DrawingPicture.cpp  # A6-4 (docs/lanes/intake.md)
   src/DrawingInternal.cpp
   src/TextEncoding.cpp
+  src/Probe.cpp
   src/JwwRead.cpp
   src/Surfaces.cpp
   src/Progress.cpp

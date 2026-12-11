@@ -88,6 +88,7 @@
 #include "sbr/geom/Operations.h"
 #include "sbr/geom/Rhino3dm.h"
 #include "sbr/geom/ShapeIO.h"
+#include "sbr/Probe.h"
 
 namespace sbr::doc {
 namespace {
@@ -6215,6 +6216,7 @@ Status Modeler::remove(const std::vector<ObjectId>& ids) {
 
 Status Modeler::transform(const std::vector<ObjectId>& ids, const gp_Trsf& worldDelta,
                           const std::string& commandName) {
+  SBR_PROBE("Modeler::transform");
   const std::vector<ObjectId> roots = topmost(ids);
   if (roots.empty()) return Status::failure("Nothing selected");
   for (const ObjectId& id : roots) {
@@ -6227,14 +6229,17 @@ Status Modeler::transform(const std::vector<ObjectId>& ids, const gp_Trsf& world
     changes.modify(o);
   }
   lastJoins_ = JoinFollow{};
-  if (keepWallJoins_ && worldDelta.Form() == gp_Translation)
+  if (keepWallJoins_ && worldDelta.Form() == gp_Translation) {
+    SBR_PROBE("followWallJoins");
     followWallJoins(document_, changes, document_.regenContext(), roots, gp_Vec(worldDelta.TranslationPart()),
                     lastJoins_);
+  }
   else if (keepWallJoins_ && planTurn(worldDelta))  // docs/lanes/corners.md: a wall turned keeps its corners
     followWallTurn(document_, changes, document_.regenContext(), roots, worldDelta, lastJoins_);
   // Lane modeler-c: moved across a wall that stands: two walls, one to each of its faces.
   if (keepWallJoins_ && (worldDelta.Form() == gp_Translation || planTurn(worldDelta))) {
     int made = 0;
+    SBR_PROBE("splitWallsAcross");
     splitWallsAcross(document_, changes, document_.regenContext(), roots,
                      [&] {
                        const std::string name = uniqueName("Wall");
@@ -6242,11 +6247,23 @@ Status Modeler::transform(const std::vector<ObjectId>& ids, const gp_Trsf& world
                      },
                      lastJoins_);
   }
-  refitWallsToRoofs(document_, changes, document_.regenContext());
-  refitStairOpenings(document_, changes, document_.regenContext());
-  if (const Status settled = settleMoves(document_, changes, document_.regenContext()); !settled) return settled;
+  {
+    SBR_PROBE("transform refitWallsToRoofs");
+    refitWallsToRoofs(document_, changes, document_.regenContext());
+  }
+  {
+    SBR_PROBE("refitStairOpenings");
+    refitStairOpenings(document_, changes, document_.regenContext());
+  }
+  {
+    SBR_PROBE("settleMoves");
+    if (const Status settled = settleMoves(document_, changes, document_.regenContext()); !settled) return settled;
+  }
   history_.beginGroup(commandName);
-  history_.execute(changes.build(commandName));
+  {
+    SBR_PROBE("transform build+execute");
+    history_.execute(changes.build(commandName));
+  }
   if (!lastJoins_.splitIds.empty()) {
     // The new walls are in the document now: their ends, and the ends beside them, fitted.
     ChangeSet fitted(document_);
@@ -6255,6 +6272,7 @@ Status Modeler::transform(const std::vector<ObjectId>& ids, const gp_Trsf& world
     if (!fit.deltas.empty()) history_.execute(std::move(fit));
   }
   // Moved onto lines or faces already there: not stacked twice.
+  SBR_PROBE("settleOverlaps");
   if (auto settled = settleOverlaps(roots); !settled) {
     history_.abortGroup();
     return Status::failure(settled.error());
@@ -10819,6 +10837,7 @@ void refitWallSkirts(const Document& document, ChangeSet& changes, const RegenCo
 // neighbour gone, the flag set or taken off): their corner pieces made again. A corner is
 // mitred when exactly two walls meet there and both have the flag. Returns the wall ends mitred.
 int refitWallCorners(const Document& document, ChangeSet& changes, const RegenContext& context) {
+  probe::Laps laps("refitWallCorners");
   std::vector<const Object*> objects;
   for (const Object& stored : document.objects()) {
     if (changes.erased(stored.id)) continue;
@@ -10833,8 +10852,10 @@ int refitWallCorners(const Document& document, ChangeSet& changes, const RegenCo
   std::vector<WallBand> bands;
   for (const Object* o : objects)
     if (const auto band = wallBand(document, *o)) bands.push_back(*band);
+  laps("bands");
   const auto ends = wallEnds(bands);
   const auto tees = teeJoins(bands, ends);
+  laps("ends and tees");
   auto pushOf = [](const WallBand& b) {
     const double foot = b.start.Z(), push = std::get<ExtrudeOp>(b.recipe.modifiers.front()).distance;
     return std::make_pair(std::min(foot, foot + push), std::max(foot, foot + push));
@@ -11004,6 +11025,7 @@ int refitWallCorners(const Document& document, ChangeSet& changes, const RegenCo
     if (plan.made == attributeOf(*w.object, kMitreMade)) continue;  // as it is
     plans.push_back(std::move(plan));
   }
+  laps("plans");
   for (const Plan& plan : plans) {
     const Object* now = changes.pending(plan.id);
     Object wall = now ? *now : *document.find(plan.id);
@@ -11017,6 +11039,7 @@ int refitWallCorners(const Document& document, ChangeSet& changes, const RegenCo
     if (!rebuild(wall, context) || wall.shape.IsNull() || !TopExp_Explorer(wall.shape, TopAbs_SOLID).More()) continue;
     changes.modify(wall);
   }
+  laps("walls made again");
   return mitred;
 }
 
@@ -11343,8 +11366,15 @@ void reflashRoofs(const Document& document, ChangeSet& changes, const RegenConte
 }
 
 void refitWallsToRoofs(const Document& document, ChangeSet& changes, const RegenContext& context) {
-  rejoinRoofs(document, changes, context);  // roofs joined to a roof that changed: before the walls under them
-  reflashRoofs(document, changes, context);  // and the flashings on them
+  {
+    SBR_PROBE("rejoinRoofs");
+    rejoinRoofs(document, changes, context);  // roofs joined to a roof that changed: before the walls under them
+  }
+  {
+    SBR_PROBE("reflashRoofs");
+    reflashRoofs(document, changes, context);  // and the flashings on them
+  }
+  SBR_PROBE("fitWallsToRoof+corners+skirts");
   std::map<ObjectId, std::optional<RoofCut>> cuts;
   std::vector<ObjectId> walls;
   for (const Object& o : document.objects())
@@ -11359,16 +11389,22 @@ void refitWallsToRoofs(const Document& document, ChangeSet& changes, const Regen
     const Object* roof = roofNow ? roofNow : document.find(roofId);
     if (!roof) continue;
     if (!cuts.count(roofId)) {
+      SBR_PROBE("roofCut");
       const auto cut = roofCut(document, roof);
       cuts[roofId] = cut ? std::optional<RoofCut>(cut.value()) : std::nullopt;
     }
     if (!cuts[roofId]) continue;  // a roof reshaped by hand: the walls stay as they are
     Object wall = wallNow ? *wallNow : *was;
     if (wall.locked) continue;
+    SBR_PROBE("fitWallToRoof");
     if (fitWallToRoof(document, wall, *cuts[roofId], context)) changes.modify(wall);
   }
   // Mitred corners (docs/159) after the same changes; after the roofs, which set the walls' heights.
-  refitWallCorners(document, changes, context);
+  {
+    SBR_PROBE("refitWallCorners");
+    refitWallCorners(document, changes, context);
+  }
+  SBR_PROBE("refitWallSkirts");
   refitWallSkirts(document, changes, context);  // lane sillwall: and the skirts past the sills
 }
 
@@ -15989,8 +16025,14 @@ std::vector<std::string> Modeler::verifyRecipes(std::size_t& cursor, std::size_t
 }
 
 Status Modeler::load(const std::string& path, std::vector<std::string>* warnings, bool verifyRecipes) {
+  SBR_PROBE("Modeler::load");
+  probe::Laps laps("Modeler::load");
   Document loaded;
-  const Status status = loadDocument(loaded, path, warnings, verifyRecipes);
+  // Lane perfprobe: checking the recipes against the stored shapes only gives warnings; with nobody to read them (the AI's
+  // open, sbr_cli) it is not done (3-4 s on 例題H). The stored shapes are what is kept either way, and a shape that cannot
+  // be read is still made from its recipe.
+  const Status status = loadDocument(loaded, path, warnings, verifyRecipes && warnings);
+  laps("read");
   if (!status) return status;
   activeGroup_.clear();
   history_.clear();
@@ -16000,6 +16042,7 @@ Status Modeler::load(const std::string& path, std::vector<std::string>* warnings
   for (const auto& [hash, image] : loaded.images()) document_.addImage(image.bytes, image.name);
   for (const ComponentDefinition& d : loaded.definitions()) document_.putDefinition(d);
   for (const Object& o : loaded.objects()) document_.insert(o);
+  laps("into the modeler's document");
   return Status::success();
 }
 

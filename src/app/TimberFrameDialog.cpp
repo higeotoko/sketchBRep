@@ -27,6 +27,7 @@
 #include "sbr/ConstructionFrame.h"  // lane frameinputs
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionRoofFit.h"
+#include "sbr/Probe.h"
 
 namespace sbr::app {
 using nlohmann::json;
@@ -163,6 +164,7 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
 }
 
 void MainWindow::showTimberFrameDialog() {
+  sbr::probe::Laps laps("timber frame dialog");
   const auto& patches = modeler_.document().settings().constructionOverrides;
   const auto found = patches.find("timber");
   const auto guide =
@@ -241,6 +243,7 @@ void MainWindow::showTimberFrameDialog() {
   // one is told to be picked again in the foundation dialog.
   std::vector<std::string> remakeIds;
   QStringList remakeNames, pickedNames;
+  laps("guide, grid, frame");
   for (const auto& f : json::parse(construction::foundationsOnFrame(modeler_.document(), frame))) {
     if (f.value("regenerable", false)) {
       remakeIds.push_back(f.value("foundation", std::string()));
@@ -345,6 +348,7 @@ void MainWindow::showTimberFrameDialog() {
         addThroughPoint(p[0].get<int>(), p[1].get<int>());
   } else if (!frame.empty()) {
     // The through columns the selected frame has now, so 点を指定 starts from them.
+    laps("foundations on the frame and after");
     for (const auto& o : modeler_.document().objects()) {
       const auto kind = o.attributes.find("kind"), key = o.attributes.find("frame_key");
       if (kind == o.attributes.end() || kind->second != "through_column" || key == o.attributes.end()) continue;
@@ -382,6 +386,7 @@ void MainWindow::showTimberFrameDialog() {
   roofFitNote->setWordWrap(true);
   {
     QStringList names;
+    laps("up to roofsToFit");
     for (const auto& r : construction::roofsToFit(modeler_.document(), gp_Trsf()))
       names << tr("「%1」（%2）").arg(QString::fromStdString(r.name),
                                      r.kind == "hip" ? tr("寄棟") : r.kind == "shed" ? tr("片流れ") : tr("切妻"));
@@ -440,7 +445,9 @@ void MainWindow::showTimberFrameDialog() {
   // Lane smallfix10 (frameinputs 聞く事 2): made again, the packing starts from the gap the frame has, and another one
   // moves the 土台天端 and the frame's levels above it (1FL, 2FL, 軒高) with it, in the same undo step.
   std::optional<double> gapNow;
+  laps("up to framePacking");
   if (!frame.empty()) gapNow = construction::framePacking(modeler_.document(), frame);
+  laps("framePacking");
   if (gapNow && *gapNow >= 0 && *gapNow <= 100) packing->setValue(*gapNow);
   auto* moveLevels = new QCheckBox(tr("作り直す時、土台天端と 1FL・2FL・軒高のレベルも同じだけ動かす"), settings);
   moveLevels->setObjectName(QStringLiteral("timberMoveLevels"));
@@ -860,6 +867,7 @@ void MainWindow::showTimberFrameDialog() {
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttons);
+  laps("rest of the widgets");
   if (dialog.exec() != QDialog::Accepted) return;
   json inputs = {{"storeys", storeys->currentData().toInt()},
                  {"roof", roof->currentData().toString().toStdString()},

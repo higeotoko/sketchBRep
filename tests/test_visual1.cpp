@@ -23,7 +23,8 @@ namespace {
 // and thresholds as an overlay made with those bounds.
 void expectRegradeMatches(const Document& d, const std::string& kind, double low, double nearMm, double low2, double near2) {
   Overlay o = overlayOf(d, kind, low, nearMm);
-  const Overlay fresh = overlayOf(d, kind, low2, near2);
+  const Document copy = d;  // nothing kept with it (lane perfprobe): worked out afresh with the new bounds
+  const Overlay fresh = overlayOf(copy, kind, low2, near2);
   const long long runs = overlayRuns();
   regradeOverlay(o, low2, near2);
   EXPECT_EQ(overlayRuns(), runs) << kind;
@@ -163,6 +164,33 @@ struct Visual1 : testing::Test {
       expectRegradeMatches(m.document(), kind, 0.5, 1000, 1.0, 1000);
     }
     wallsAsTheDiagnosisPlacedThem();
+    keptPerKind();
+  }
+  // Lane perfprobe (A-2): each kind is worked out once while the model is the same (kept with the document), whatever the
+  // bounds; what is kept is what working it out afresh gives. An edit works it out again.
+  void keptPerKind() {
+    for (const char* kind : {"walls", "columns", "permit", "rooms", "height", "fire"}) {
+      (void)overlayOf(m.document(), kind);
+      const long long worked = overlayComputations();
+      const Overlay again = overlayOf(m.document(), kind, 0.6, 2000);
+      EXPECT_EQ(overlayComputations(), worked) << kind;
+      const Document copy = m.document();
+      const Overlay fresh = overlayOf(copy, kind, 0.6, 2000);
+      EXPECT_EQ(overlayComputations(), worked + 1) << kind;
+      EXPECT_EQ(again.notes, fresh.notes) << kind;
+      ASSERT_EQ(again.items.size(), fresh.items.size()) << kind;
+      for (std::size_t k = 0; k < again.items.size(); ++k) {
+        EXPECT_EQ(again.items[k].label, fresh.items[k].label) << kind;
+        EXPECT_EQ(again.items[k].grade, fresh.items[k].grade) << kind;
+        EXPECT_EQ(again.items[k].detail, fresh.items[k].detail) << kind;
+        EXPECT_EQ(again.items[k].targets, fresh.items[k].targets) << kind;
+      }
+    }
+    const long long before = overlayComputations();
+    call("create_box", {{"origin", {9000, 9000, 0}}, {"width", 100}, {"depth", 100}, {"height", 100}});
+    (void)overlayOf(m.document(), "walls");
+    EXPECT_EQ(overlayComputations(), before + 1);
+    call("undo", json::object());
   }
   // Lane perfoverlay: the walls read from the wall calculation itself are drawn where the structural diagnosis (the way
   // they were read before) places them: the same rows, walls and side parts at the same heights.

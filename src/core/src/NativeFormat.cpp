@@ -25,6 +25,7 @@
 #include "sbr/ConstructionGuide.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/ShapeIO.h"
+#include "sbr/Probe.h"
 
 namespace sbr::doc {
 namespace {
@@ -900,6 +901,9 @@ struct ShapeTable {
   }
 };
 
+// Lane perfprobe: the parts of reading the objects, under SBR_PROBE.
+probe::Tally shapesRead("shapes read (BRep text)"), recipesRead("recipes read"), recipesChecked("recipes made to check the stored shapes");
+
 struct ShapeReader {
   const json* entries = nullptr;
   std::vector<std::optional<Result<TopoDS_Shape>>> parsed;
@@ -1024,15 +1028,26 @@ Object objectFrom(const json& j, const RegenContext& context, std::vector<std::s
       o.gridPin->endLevel = p.at("levels").at(1).get<std::string>();
     }
   }
-  o.recipe = recipeFrom(j.at("recipe"));
+  {
+    probe::Tally::Timed timed(recipesRead);
+    o.recipe = recipeFrom(j.at("recipe"));
+  }
 
   Result<TopoDS_Shape> stored = Result<TopoDS_Shape>::failure("no stored geometry");
-  if (j.contains("geometry")) stored = shapes.read(j.at("geometry"));
+  if (j.contains("geometry")) {
+    probe::Tally::Timed timed(shapesRead);
+    stored = shapes.read(j.at("geometry"));
+  }
   if (!regenerate && stored) {
     o.shape = stored.value();
     return o;
   }
-  const Result<TopoDS_Shape> regenerated = doc::regenerate(o.recipe, context);
+  std::optional<Result<TopoDS_Shape>> made;
+  {
+    probe::Tally::Timed timed(recipesChecked);
+    made = doc::regenerate(o.recipe, context);
+  }
+  const Result<TopoDS_Shape>& regenerated = *made;
 
   auto warn = [&](const std::string& message) {
     if (warnings) warnings->push_back("'" + o.name + "': " + message);
@@ -1226,7 +1241,9 @@ std::string serializeDocument(const Document& document) {
 Status deserializeDocument(const std::string& text, Document& document,
                            std::vector<std::string>* warnings, bool regenerate) {
   try {
+    probe::Laps laps("deserializeDocument");
     const json root = json::parse(text);
+    laps("json parsed");
     if (root.value("format", std::string()) != kNativeFormatMagic) {
       return Status::failure("Not a SketchBRep file");
     }
@@ -1503,6 +1520,7 @@ Status deserializeDocument(const std::string& text, Document& document,
       }
     }
 
+    laps("settings");
     ShapeReader shapes;
     if (root.contains("shapes")) shapes.entries = &root.at("shapes");
     RecipeReader recipes;
@@ -1526,9 +1544,14 @@ Status deserializeDocument(const std::string& text, Document& document,
         loaded.putDefinition(definition);
       }
     }
+    laps("definitions");
     for (const json& j : root.at("objects")) {
       loaded.insert(objectFrom(j, loaded.regenContext(), warnings, shapes, regenerate));
     }
+    laps("objects");
+    shapesRead.flush();
+    recipesRead.flush();
+    recipesChecked.flush();
     for (const Object& o : loaded.objects()) {
       if (!o.parent.empty() && !loaded.find(o.parent)) {
         return Status::failure("Object '" + o.name + "' refers to a missing parent");
@@ -1601,12 +1624,14 @@ Status deserializeDocument(const std::string& text, Document& document,
         m.texture.reset();
       }
     }
+    laps("materials and images");
     document.clear();
     document.settings() = loaded.settings();
     for (const Material& m : library) document.putMaterial(m);
     for (const auto& [hash, image] : images) document.addImage(image.bytes, image.name);
     for (const ComponentDefinition& d : loaded.definitions()) document.putDefinition(d);
     for (const Object& o : loaded.objects()) document.insert(o);
+    laps("into the document");
     return Status::success();
   } catch (const std::exception& e) {
     return Status::failure(std::string("Corrupt project file: ") + e.what());
