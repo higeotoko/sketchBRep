@@ -96,6 +96,12 @@ TEST_F(Nobori3Test, AGablePlanMarksItsRowsAndRidge) {
   const draw::View v = roofPlan();
   EXPECT_EQ(legendLines(v, "登り梁の流れの向き（矢の先が軒の側）"), 2 * 3);
   EXPECT_EQ(legendLines(v, "棟ライン"), 1);
+  // Lane drawfix (handson-pre 16): not in the grid's pen (red dash-dot, read as a 通り芯): black, 二点鎖線.
+  for (const draw::Item& i : v.items)
+    if (i.legend == "棟ライン") {
+      EXPECT_NE(i.pen, draw::Pen::Grid);
+      EXPECT_EQ(i.dash, 1);
+    }
   EXPECT_EQ(marks(v, "勾配 4/10"), 2);
   EXPECT_EQ(marks(v, "天端 "), 3);  // the two eaves' and the ridge's once
   EXPECT_TRUE(v.symbols.count("sloped_beam"));
