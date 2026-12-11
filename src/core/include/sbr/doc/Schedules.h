@@ -815,6 +815,10 @@ struct KeptDrawingSet {
 };
 KeptDrawingSet keptDrawingSet(const std::shared_ptr<DrawingSetCache>& cache, const Document& document,
                               const DrawingSetSpec& spec);
+// Lane perfdrawings2 (docs/lanes/perfdrawings2.md): how much of the sets made through `cache` with this spec was made
+// and how much was given again (views, hidden lines, cuts, papers), since the cache was made.
+draw::DrawingsKept drawingSetKept(const std::shared_ptr<DrawingSetCache>& cache, const Document& document,
+                                  const DrawingSetSpec& spec);
 
 struct DrawingSetSpec {
   double scale = 100.0;

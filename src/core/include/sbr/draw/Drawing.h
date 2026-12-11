@@ -334,19 +334,32 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec);
 // again, the hidden lines are not computed again). While a ViewReplay is alive on a thread, makeView on that thread
 // gives the n-th view it is asked for as it was made the last time under the same `key` (checked by the view's title,
 // kind, scales and framing preset; from the first that differs on, views are made anew), and keeps what it makes.
+// Lane perfdrawings2 (docs/lanes/perfdrawings2.md): kept by what they are made of, not by their order: a view is given
+// again when its whole spec is the same and the model is (`key` names the model and its settings; `document`: the
+// document the views are of, a view of another document is made as ever). When the model changed, the views are made
+// again, but of each the heavy parts are given again where what they are made of is the same: the hidden lines (the
+// same bodies before the viewer), each body's cut and the part of it kept; and the papers laid out of the same view,
+// tables and sheet spec (layoutSheetWithTables, tableSheet, fitTable, combineSheets) are the ones laid out before.
 struct ViewCache;
 std::shared_ptr<ViewCache> newViewCache();
 class ViewReplay {
  public:
-  ViewReplay(std::shared_ptr<ViewCache> cache, const std::string& key);
+  ViewReplay(std::shared_ptr<ViewCache> cache, const std::string& key, const doc::Document* document = nullptr);
   ~ViewReplay();
   ViewReplay(const ViewReplay&) = delete;
   ViewReplay& operator=(const ViewReplay&) = delete;
 
  private:
-  std::shared_ptr<ViewCache> cache_;
-  ViewCache* outer_ = nullptr;
+  std::shared_ptr<void> use_;
 };
+// How much was made and how much was given again through a cache since it was made (tests, the lanes' records).
+struct DrawingsKept {
+  int viewsMade = 0, viewsKept = 0;
+  int hiddenLinesMade = 0, hiddenLinesKept = 0;
+  int cutsMade = 0, cutsKept = 0;
+  int papersMade = 0, papersKept = 0;
+};
+DrawingsKept drawingsKept(const ViewCache& cache);
 // docs/334: a device's symbol as the MLIT manual's plan legend draws it, centred at `at`, its air going along
 // `airflow` (unit; ignored by the kinds without), `unit` the length of 1 mm on paper in the coordinates of `at`.
 std::vector<Item> deviceSymbol(const std::string& kind, const gp_Pnt2d& at, const gp_Vec2d& airflow, double unit);

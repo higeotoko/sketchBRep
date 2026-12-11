@@ -8010,6 +8010,9 @@ struct DrawingSetCache {
     std::shared_ptr<const Document> model;
     std::optional<PersistentSettings> settings;
     std::uint64_t generation = 0;
+    // Lane perfdrawings2: the model and the settings the views read (not the sheets' scales: a view is asked for at its
+    // scale, so the views of the sheets whose scale did not change are the ones kept).
+    std::uint64_t viewsGeneration = 0;
     // The set as it was last made, given again when nothing at all changed since (the same model, hand work and title
     // block): the AI lists a sheet's words and checks it one call after the other.
     std::shared_ptr<const DrawingSet> last;
@@ -8174,6 +8177,15 @@ KeptDrawingSet keptDrawingSet(const std::shared_ptr<DrawingSetCache>& cache, con
   return out;
 }
 
+draw::DrawingsKept drawingSetKept(const std::shared_ptr<DrawingSetCache>& cache, const Document& document,
+                                  const DrawingSetSpec& given) {
+  if (!cache) return {};
+  const auto entry = entryOf(*cache, specKeyOf(document, given), false);
+  if (!entry) return {};
+  std::lock_guard<std::mutex> lock(entry->busy);
+  return draw::drawingsKept(*entry->views);
+}
+
 static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given);
 
 Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& given) {
@@ -8184,6 +8196,12 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   std::lock_guard<std::mutex> cacheBusy(c.busy);
   const PersistentSettings now = settingsForDrawings(document);
   if (!c.model || !c.settings || !(*c.settings == now) || !sameModelForDrawings(*c.model, document)) {
+    const auto forViews = [](PersistentSettings s) {
+      s.sheetScales = "{}";  // read by the set alone (sheetScalesOf), which asks for each view at its scale
+      return s;
+    };
+    if (!c.model || !c.settings || !(forViews(*c.settings) == forViews(now)) || !sameModelForDrawings(*c.model, document))
+      ++c.viewsGeneration;
     ++c.generation;
     c.model = std::make_shared<const Document>(document);
     c.settings = now;
@@ -8191,7 +8209,9 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   }
   const std::string wholeKey = wholeKeyOf(c, document, given);
   if (c.last && c.lastKey == wholeKey) return *c.last;
-  draw::ViewReplay replay(c.views, std::to_string(c.generation));
+  // Lane perfdrawings2: the views of this model as made before, by their whole spec; of the views made again, the hidden
+  // lines, cuts and papers that are made of the same things (draw::ViewReplay, DrawMemo.h).
+  draw::ViewReplay replay(c.views, std::to_string(c.viewsGeneration), &document);
   Result<DrawingSet> made = drawingSetMade(document, given);
   if (made) c.last = std::make_shared<const DrawingSet>(*made), c.lastKey = wholeKey;
   else c.last.reset();
