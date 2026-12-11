@@ -211,7 +211,14 @@ ColumnSizeRoute columnSizeRouteOf(const Document& document) {
   return out;
 }
 
+// Lane perfdrawings2 (docs/lanes/perfdrawings2.md): the drawing set asks for the columns' rows three times (whether
+// there are any, the 構造詳細図's specifications, the 柱の小径's table; 0.6 s each on 例題H): kept with the document while
+// it is the same (Document::kept).
+static std::vector<ColumnRow> columnRowsMade(const Document& document);
 std::vector<ColumnRow> columnRows(const Document& document) {
+  return document.kept<std::vector<ColumnRow>>("column_rows", [&] { return columnRowsMade(document); });
+}
+static std::vector<ColumnRow> columnRowsMade(const Document& document) {
   std::vector<ColumnRow> out;
   std::vector<double> floors;
   for (const FloorLevel& l : document.settings().levels)

@@ -43,6 +43,7 @@
 #include <functional>
 #include <future>
 #include <map>
+#include <mutex>
 #include <nlohmann/json.hpp>
 #include <utility>
 #include <vector>
@@ -581,6 +582,17 @@ struct Made {
   std::string error;
   std::vector<std::vector<draw::SheetFinding>> findings;
 };
+// Lane perfdrawings2: the sheets the other thread has finished so far (DrawingSetSpec::onSheet), each with its check, for
+// the window to put in place of the old ones while the rest is made.
+struct Fresh {
+  struct One {
+    std::string number, name;
+    draw::Sheet sheet;
+    std::vector<draw::SheetFinding> findings;
+  };
+  std::mutex mutex;
+  std::vector<One> sheets;
+};
 
 // A sheet's fingerprint: its small picture is painted again only when this changes.
 std::size_t fingerprint(const draw::Sheet& s) {
@@ -615,6 +627,8 @@ struct SheetLayoutDialog::Impl {
   std::optional<doc::DrawingSet> set;
   std::string currentNumber, currentName;
   std::future<Made> job;
+  std::shared_ptr<Fresh> fresh;  // lane perfdrawings2
+  int replaced = 0, replacedNow = 0;
   // Lane drawhub.
   DrawingSetHub hub;
   std::vector<std::vector<draw::SheetFinding>> findings;
@@ -692,7 +706,9 @@ struct SheetLayoutDialog::Impl {
   }
   void showStatus() {
     QStringList lines;
-    if (running && stale)
+    if (running && stale && replacedNow > 0)
+      lines << QStringLiteral("【古い図】描き直しています…（描き直した図から順に入れ替えています：%1 枚。その間も続けて動かせます）").arg(replacedNow);
+    else if (running && stale)
       lines << QStringLiteral("【古い図】いま出ているのは前に作った図です。描き直しています…（描き終わると入れ替わります。その間も続けて動かせます）");
     else if (running) lines << QStringLiteral("図面を描き直しています…（その間も続けて動かせます）");
     if (!message.isEmpty()) lines << message;
@@ -733,26 +749,75 @@ struct SheetLayoutDialog::Impl {
     showKept();
     if (shown) stale = true;  // what is shown is made again: old until the new one comes
     auto snapshot = std::make_shared<const doc::Document>(modeler.document());
-    job = std::async(std::launch::async, [snapshot, spec = spec] {
+    fresh = std::make_shared<Fresh>();
+    replacedNow = 0;
+    job = std::async(std::launch::async, [snapshot, spec = spec, fresh = fresh] {
       Made made;
-      auto s = doc::drawingSet(*snapshot, spec);
+      // Lane perfdrawings2: each sheet as it is finished, checked, for the window to show in place of the old one.
+      std::map<std::string, std::vector<draw::SheetFinding>> checked;
+      doc::DrawingSetSpec making = spec;
+      making.onSheet = [&](const std::string& number, const std::string& name, const draw::Sheet& sheet) {
+        std::vector<draw::SheetFinding> found = draw::checkSheet(sheet, 500);
+        checked[number + "|" + name] = found;
+        std::lock_guard<std::mutex> lock(fresh->mutex);
+        fresh->sheets.push_back({number, name, sheet, std::move(found)});
+      };
+      auto s = doc::drawingSet(*snapshot, making);
       if (!s) {
         made.error = s.error();
         return made;
       }
       made.set = std::move(s.value());
-      for (const draw::Sheet& sheet : made.set->sheets) made.findings.push_back(draw::checkSheet(sheet, 500));  // lane drawhub
+      for (std::size_t i = 0; i < made.set->sheets.size(); ++i) {  // lane drawhub
+        const auto before = checked.find(made.set->numbers[i] + "|" + made.set->names[i]);
+        made.findings.push_back(before != checked.end() ? std::move(before->second) : draw::checkSheet(made.set->sheets[i], 500));
+      }
       return made;
     });
     running = true;
     timer->start();
     showStatus();
   }
+  // Lane perfdrawings2: the sheets made again so far put in place of the old ones shown (the same number and name; a
+  // sheet that came out as it was stays). `show`: the list and the paper shown again.
+  void takeFresh(bool show) {
+    if (!fresh) return;
+    std::vector<Fresh::One> got;
+    {
+      std::lock_guard<std::mutex> lock(fresh->mutex);
+      got.swap(fresh->sheets);
+    }
+    if (!set || got.empty()) return;
+    const int shown = index();
+    bool any = false, current = false;
+    for (Fresh::One& one : got)
+      for (std::size_t i = 0; i < set->sheets.size(); ++i) {
+        if (set->numbers[i] != one.number || set->names[i] != one.name) continue;
+        if (fingerprint(set->sheets[i]) != fingerprint(one.sheet)) {
+          set->sheets[i] = std::move(one.sheet);
+          if (findings.size() < set->sheets.size()) findings.resize(set->sheets.size());
+          findings[i] = std::move(one.findings);
+          ++replaced, ++replacedNow;
+          any = true;
+          current = current || static_cast<int>(i) == shown;
+        }
+        break;
+      }
+    if (!any || !show) return;
+    buildIssues();
+    fillList();
+    if (current) showCurrent(true);
+    else showStatus();
+  }
   void poll(bool wait) {
     if (!running) return;
-    if (!wait && job.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) return;
+    if (!wait && job.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
+      takeFresh(true);
+      return;
+    }
     auto made = job.get();
     running = false;
+    takeFresh(false);  // counted; the whole set comes below
     if (dirty) {  // changed again meanwhile: what was made is already old
       dirty = false;
       start();
@@ -1648,6 +1713,7 @@ SheetLayoutDialog::~SheetLayoutDialog() {
 
 bool SheetLayoutDialog::computing() const { return d->running; }
 bool SheetLayoutDialog::showingOld() const { return d->running && d->stale; }
+int SheetLayoutDialog::sheetsReplacedWhileMaking() const { return d->replaced; }
 void SheetLayoutDialog::refreshNow() { d->poll(true); }
 const draw::Sheet* SheetLayoutDialog::sheet() const { return d->sheet(); }
 QWidget* SheetLayoutDialog::canvas() const { return d->canvas; }

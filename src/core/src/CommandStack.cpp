@@ -16,6 +16,10 @@ void applySettings(Document& document, const PersistentSettings& settings) {
   // Lane f6: only the hand work on the drawings' papers (labelPlacements): the model is as it was.
   PersistentSettings butLabels = settings;
   butLabels.labelPlacements = before.labelPlacements;
+  // Lane perfdrawings2: and the sheets' scales (sheetScales): read by the drawing set alone, which asks for each
+  // drawing at its scale, so the drawings of the sheets whose scale did not change stay (the results kept with the
+  // document still see the settings change: KeptState compares them).
+  butLabels.sheetScales = before.sheetScales;
   const bool layoutOnly = butLabels == before;
   // Lane permitspeed: only the permit workflow's marks (permitConfirmations): the stages' rows are as they were, and no
   // object looks different (the 3D view does not show its objects again).

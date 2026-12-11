@@ -3289,6 +3289,46 @@ void MainWindow::buildAiBridge() {
     }
     if (a.contains("scale")) spec.scale = a["scale"].get<double>();  // docs/250: e.g. 20 to look at corners
     spec.combineViews = a.value("combine_views", false);  // docs/306
+    // Lane perfdrawings2 (docs/lanes/perfdrawings2.md): one sheet asked for by its number or name (no PDF): that sheet
+    // alone is made where its place in the set can be known without the rest (doc::drawingSetSheet: the drawings before
+    // it are made once, the ones after it are not); 'sheets' then lists it alone and 'partial' is true. Otherwise the
+    // whole set, as before (made or kept by then: nothing is made twice).
+    if (a.contains("sheet") && a["sheet"].is_string() && !a.value("pdf", false)) {
+      const auto one = doc::drawingSetSheet(modeler_.document(), spec, a["sheet"].get<std::string>());
+      if (one && !one->whole) {
+        QDir folder(QDir(QDir::tempPath()).filePath(QStringLiteral("sketchbrep-drawing-set")));
+        if (folder.exists()) folder.removeRecursively();
+        if (!QDir().mkpath(folder.path())) throw std::runtime_error("the folder for the drawings could not be made");
+        const draw::Sheet& sheet = one->sheet;
+        const double w = std::max(sheet.paperWidth, 1.0), h = std::max(sheet.paperHeight, 1.0);
+        const int width = 2400, height = static_cast<int>(std::lround(width * h / w));
+        QImage image(width, height, QImage::Format_RGB32);
+        image.fill(Qt::white);
+        {
+          QPainter painter(&image);
+          painter.setRenderHint(QPainter::Antialiasing);
+          renderSheet(painter, sheet, QRectF(0, 0, width, height));
+        }
+        const QString png = folder.filePath(QStringLiteral("sheet.png"));
+        if (!image.save(png)) throw std::runtime_error("a sheet's picture could not be written");
+        const std::string native = QDir::toNativeSeparators(png).toStdString();
+        json out = {{"sheets", json::array({json{{"number", one->number}, {"name", one->name}, {"paper", sheet.paper},
+                                                 {"notes", sheet.notes}, {"png", native}}})},
+                    {"notes", json::array()},
+                    {"partial", true},
+                    {"image_path", native}};
+        if (!tilesMessage.isEmpty()) out["tiles"] = tilesMessage.toStdString();
+        json picked = {{"number", one->number}, {"name", one->name}};
+        if (a.value("texts", false)) {
+          json texts = json::array();
+          for (const auto& item : sheet.items)
+            if (item.kind == draw::Item::Kind::Text && !item.text.empty()) texts.push_back(item.text);
+          picked["texts"] = texts;
+        }
+        out["sheet"] = picked;
+        return out.dump();
+      }
+    }
     const auto set = doc::drawingSet(modeler_.document(), spec);
     if (!set) throw std::runtime_error(set.error());
     QDir dir(QDir(QDir::tempPath()).filePath(QStringLiteral("sketchbrep-drawing-set")));

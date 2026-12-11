@@ -48,7 +48,14 @@ std::string csv(const std::string& s) {
   return out + '"';
 }
 }  // namespace
+// Lane perfdrawings2 (docs/lanes/perfdrawings2.md): one drawing set asks for the same take-off again and again (every
+// 軸組図 for its members' marks, the tables of materials, joints and hardware: 21 times on 例題H, 0.6 s each): kept with
+// the document while it is the same, per options (Document::kept, as foundationSupports).
+static Result<std::string> takeOffMade(const doc::Document& d, const std::string& text);
 Result<std::string> takeOff(const doc::Document& d, const std::string& text) {
+  return d.kept<Result<std::string>>("take_off:" + text, [&] { return takeOffMade(d, text); });
+}
+static Result<std::string> takeOffMade(const doc::Document& d, const std::string& text) {
   try {
     const auto options = json::parse(text);
     if (!options.is_object()) throw std::runtime_error("take_off options must be an object");

@@ -14,6 +14,8 @@
 
 #include "DrawingLines.h"  // docs/lanes/drawsmall.md
 #include "sbr/draw/Drawing.h"
+
+#include "DrawMemo.h"  // lane perfdrawings2
 #include "sbr/draw/SheetCheck.h"
 #include "sbr/doc/DrawingStyle.h"  // lane hdraw
 #include "sbr/doc/Modeler.h"
@@ -2744,7 +2746,22 @@ Result<Sheet> combineSheets(const std::vector<Sheet>& given, const SheetSpec& sp
   return sheet;
 }
 
+// Lane perfdrawings2 (DrawMemo.h): the paper laid out of the same view, tables and sheet spec (every field of them) is
+// the one laid out before: the layout reads nothing else.
+static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vector<Table>& additionalTables, const SheetSpec& spec);
 Result<Sheet> layoutSheetWithTables(const View& view, const std::vector<Table>& additionalTables, const SheetSpec& spec) {
+  memo::Store* store = memo::current();
+  if (!store) return layoutSheetWithTablesNow(view, additionalTables, spec);
+  const keys::Key key = keys::keyOf("paper", view, additionalTables, spec);
+  if (const auto* kept = store->papers.find(key, store->run)) {
+    ++store->counts.papersKept;
+    return **kept;
+  }
+  auto made = std::make_shared<const Result<Sheet>>(layoutSheetWithTablesNow(view, additionalTables, spec));
+  ++store->counts.papersMade;
+  return *store->papers.put(key, std::move(made), store->run);
+}
+static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vector<Table>& additionalTables, const SheetSpec& spec) {
   using R = Result<Sheet>;
   if (!view.siteGroundTable && additionalTables.empty()) return layoutViewOnly(view, spec);
   std::vector<Table> tables;

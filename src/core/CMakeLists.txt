@@ -127,6 +127,7 @@ add_library(sbr_core STATIC
   src/Skp.cpp
   src/DrawingLayout.cpp
   src/Drawing.cpp
+  src/DrawMemo.cpp  # lane perfdrawings2 (docs/lanes/perfdrawings2.md)
   src/DrawingSheet.cpp
   src/SheetCheck.cpp
   src/DrawingDxf.cpp

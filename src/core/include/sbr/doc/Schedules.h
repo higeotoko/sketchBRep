@@ -4,6 +4,7 @@
 #pragma once
 
 #include "sbr/doc/VicinityMap.h"
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -815,6 +816,10 @@ struct KeptDrawingSet {
 };
 KeptDrawingSet keptDrawingSet(const std::shared_ptr<DrawingSetCache>& cache, const Document& document,
                               const DrawingSetSpec& spec);
+// Lane perfdrawings2 (docs/lanes/perfdrawings2.md): how much of the sets made through `cache` with this spec was made
+// and how much was given again (views, hidden lines, cuts, papers), since the cache was made.
+draw::DrawingsKept drawingSetKept(const std::shared_ptr<DrawingSetCache>& cache, const Document& document,
+                                  const DrawingSetSpec& spec);
 
 struct DrawingSetSpec {
   double scale = 100.0;
@@ -844,6 +849,11 @@ struct DrawingSetSpec {
   // docs/319: the app's live height study (else the one kept with the model) for the sections' limits.
   std::optional<HeightLimitStudy> heightStudy;
   std::shared_ptr<DrawingSetCache> cache;  // lane f6: kept by the caller between makings; none: everything made anew
+  // Lane perfdrawings2: each drawing's sheet as it is finished (its number, name and the sheet as it will be in the
+  // set), in the set's order, on the thread that makes the set: the window puts the sheets made again in place of the
+  // old ones one by one. Not called when the set kept is given (nothing is made), for the list and the cover (made
+  // last, of all the others), nor with combineViews (the shared sheets are put together at the end).
+  std::function<void(const std::string& number, const std::string& name, const draw::Sheet& sheet)> onSheet;
 };
 struct DrawingSet {
   std::vector<draw::Sheet> sheets;
@@ -851,6 +861,21 @@ struct DrawingSet {
   std::vector<std::string> notes;
 };
 Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& spec);
+// Lane perfdrawings2 (docs/lanes/perfdrawings2.md): one sheet of the set, by its number (A-08), its name (1FL 平面図) or
+// its place (1, 2, ...), as it is in the whole set, made without the rest where that can be: the drawings that come
+// before it in the set are made (a sheet's number is its place, known only when each drawing before it was made once:
+// one with nothing to draw drops out, one whose tables do not fit gives sheets more), the ones after it are not, and
+// only the sheet itself is laid out with its number. `whole`: the whole set was made (or was kept) and the sheet taken
+// from it: when asked for by its place, or by a number with no set made before to tell the number's name; for the list
+// and the cover (made of all the sheets); with tablesWithPlan, combineViews or a height evidence; when the sheet is a
+// table put apart from its drawing (its name is checked against every sheet's); when the name is not a drawing's (a
+// table's page). With a cache, what is made is kept for the whole set made later.
+struct DrawingSetSheet {
+  std::string number, name;
+  draw::Sheet sheet;
+  bool whole = false;
+};
+Result<DrawingSetSheet> drawingSetSheet(const Document& document, const DrawingSetSpec& spec, const std::string& wanted);
 // The tags the drawing set's floor plans leave out: the timber frame's floor and roof framing (docs/295) and its
 // joints and hardware (継手・金物, docs/353); the columns, studs and braces (軸組) stay.
 const std::vector<std::string>& planExcludedTags();
