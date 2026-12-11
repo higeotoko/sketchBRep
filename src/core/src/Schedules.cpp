@@ -8001,20 +8001,30 @@ std::map<std::string, gp_Vec2d> labelPlacementsOf(const Document& document) {
 }
 
 // Lane f6: the model a drawing set was made of, to know it again (the same objects, shapes and settings but for the
-// hand work on the papers), and its views.
+// hand work on the papers), and its views. Lane perfdrawings: one place per spec (the AI's set and the window's are
+// made with different specs: neither throws the other's views away), the app's one cache shared by all who make the set.
 struct DrawingSetCache {
-  std::mutex busy;
-  std::shared_ptr<draw::ViewCache> views = draw::newViewCache();
-  std::shared_ptr<const Document> model;
-  std::optional<PersistentSettings> settings;
-  std::string spec;
-  std::uint64_t generation = 0;
-  // The set as it was last made, given again when nothing at all changed since (the same model, hand work and title
-  // block): the AI lists a sheet's words and checks it one call after the other.
-  std::optional<DrawingSet> last;
-  std::string lastKey;
+  struct Entry {
+    std::mutex busy;
+    std::shared_ptr<draw::ViewCache> views = draw::newViewCache();
+    std::shared_ptr<const Document> model;
+    std::optional<PersistentSettings> settings;
+    std::uint64_t generation = 0;
+    // The set as it was last made, given again when nothing at all changed since (the same model, hand work and title
+    // block): the AI lists a sheet's words and checks it one call after the other.
+    std::shared_ptr<const DrawingSet> last;
+    std::string lastKey;
+    std::uint64_t used = 0;
+  };
+  std::mutex entries;
+  std::map<std::string, std::shared_ptr<Entry>> bySpec;
+  std::uint64_t uses = 0;
 };
 std::shared_ptr<DrawingSetCache> newDrawingSetCache() { return std::make_shared<DrawingSetCache>(); }
+std::shared_ptr<DrawingSetCache> sharedDrawingSetCache() {
+  static const std::shared_ptr<DrawingSetCache> cache = newDrawingSetCache();
+  return cache;
+}
 namespace {
 bool sameModelForDrawings(const Document& a, const Document& b) {
   if (a.modelStamp() != b.modelStamp()) return false;
@@ -8034,39 +8044,157 @@ bool sameModelForDrawings(const Document& a, const Document& b) {
   }
   return true;
 }
+
+// Lane perfdrawings: what is given beside the model, by its figures, so a set made with them is kept too (the app's
+// height study: its evidence section and tables, road slant and study; the vicinity map's picture).
+struct KeyHash {
+  std::uint64_t h = 1469598103934665603ULL;
+  void bytes(const void* p, std::size_t n) {
+    const auto* c = static_cast<const unsigned char*>(p);
+    for (std::size_t i = 0; i < n; ++i) h = (h ^ c[i]) * 1099511628211ULL;
+  }
+  void add(double v) { bytes(&v, sizeof v); }
+  void add(std::int64_t v) { bytes(&v, sizeof v); }
+  void add(const std::string& s) {
+    add(static_cast<std::int64_t>(s.size()));
+    bytes(s.data(), s.size());
+  }
+  void add(const gp_Pnt2d& p) { add(p.X()), add(p.Y()); }
+};
+void hashItems(KeyHash& k, const std::vector<draw::Item>& items) {
+  k.add(static_cast<std::int64_t>(items.size()));
+  for (const draw::Item& i : items) {
+    k.add(static_cast<std::int64_t>(i.kind));
+    k.add(static_cast<std::int64_t>(i.pen));
+    k.add(static_cast<std::int64_t>(i.closed));
+    k.add(static_cast<std::int64_t>(i.points.size()));
+    for (const auto& p : i.points) k.add(p);
+    for (const auto& hole : i.holes)
+      for (const auto& p : hole) k.add(p);
+    k.add(i.centre), k.add(i.radius), k.add(i.start), k.add(i.sweep);
+    k.add(i.text), k.add(i.height), k.add(i.angle);
+    k.add(static_cast<std::int64_t>(i.hAlign * 4 + i.vAlign));
+    k.add(i.labelKey), k.add(static_cast<std::int64_t>(i.rgb)), k.add(i.width), k.add(static_cast<std::int64_t>(i.dash)), k.add(i.legend);
+  }
+}
+void hashTable(KeyHash& k, const draw::Table& t) {
+  k.add(t.title);
+  for (const auto& s : t.headers) k.add(s);
+  for (const auto& row : t.rows) {
+    k.add(static_cast<std::int64_t>(row.size()));
+    for (const auto& s : row) k.add(s);
+  }
+  for (const auto& s : t.notes) k.add(s);
+}
+std::string givenKey(const Document& document, const DrawingSetSpec& given) {
+  KeyHash k;
+  if (given.heightEvidence) {
+    const auto& e = *given.heightEvidence;
+    k.add(std::string("evidence"));
+    k.add(e.scale);
+    k.add(e.section.spec.title);
+    hashItems(k, e.section.items);
+    for (const auto& l : e.section.levels) k.add(l.name), k.add(l.v), k.add(l.elevation);
+    for (const auto& n : e.section.notes) k.add(n);
+    k.add(e.section.minU), k.add(e.section.minV), k.add(e.section.maxU), k.add(e.section.maxV);
+    k.add(static_cast<std::int64_t>(e.tables.size()));
+    for (const auto& t : e.tables) hashTable(k, t);
+  }
+  if (given.roadSlant) {
+    const auto& r = *given.roadSlant;
+    k.add(std::string("slant"));
+    k.add(r.datumZ), k.add(r.slope), k.add(r.roadWidthMm), k.add(r.setbackMm), k.add(r.applicationMm);
+  }
+  if (given.heightStudy) k.add(std::string("study")), k.add(heightStudyText(document, *given.heightStudy));
+  char out[17];
+  std::snprintf(out, sizeof out, "%016llx", static_cast<unsigned long long>(k.h));
+  return out;
+}
+// The vicinity map's picture: drawn on its own sheet (not one of the views kept), so it is part of the set's key only.
+std::string vicinityKey(const DrawingSetSpec& given) {
+  if (!given.vicinity) return "-";
+  KeyHash k;
+  {
+    const auto& v = *given.vicinity;
+    k.add(std::string("map"));
+    k.add(static_cast<std::int64_t>(v.width)), k.add(static_cast<std::int64_t>(v.height));
+    k.add(v.siteX), k.add(v.siteY), k.add(v.metresPerPixel), k.add(static_cast<std::int64_t>(v.missingTiles));
+    if (v.rgba) k.bytes(v.rgba->data(), v.rgba->size());
+  }
+  char out[17];
+  std::snprintf(out, sizeof out, "%016llx", static_cast<unsigned long long>(k.h));
+  return out;
+}
+std::string specKeyOf(const Document& document, const DrawingSetSpec& given) {
+  return std::to_string(given.scale) + "|" + given.paper + "|" + given.prefix + "|" + (given.tablesWithPlan ? "t" : "-") +
+         (given.sections ? "s" : "-") + (given.combineViews ? "c" : "-") + "|" +
+         givenKey(document, given);
+}
+PersistentSettings settingsForDrawings(const Document& document) {
+  PersistentSettings now = PersistentSettings::of(document.settings());
+  now.labelPlacements = "{}";
+  return now;
+}
+std::string wholeKeyOf(const DrawingSetCache::Entry& c, const Document& document, const DrawingSetSpec& given) {
+  return std::to_string(c.generation) + "|" + document.settings().labelPlacements + "|" + given.title.project + "|" +
+         given.title.author + "|" + given.title.date + "|" + given.title.drawing + "|" + given.title.number + "|" +
+         vicinityKey(given);
+}
+std::shared_ptr<DrawingSetCache::Entry> entryOf(DrawingSetCache& cache, const std::string& specKey, bool make) {
+  std::lock_guard<std::mutex> lock(cache.entries);
+  auto it = cache.bySpec.find(specKey);
+  if (it == cache.bySpec.end()) {
+    if (!make) return nullptr;
+    // A few specs at a time (the window's, the AI's, a scale looked at): the one used longest ago goes.
+    constexpr std::size_t kept = 4;
+    while (cache.bySpec.size() >= kept) {
+      auto oldest = cache.bySpec.begin();
+      for (auto e = cache.bySpec.begin(); e != cache.bySpec.end(); ++e)
+        if (e->second->used < oldest->second->used) oldest = e;
+      cache.bySpec.erase(oldest);
+    }
+    it = cache.bySpec.emplace(specKey, std::make_shared<DrawingSetCache::Entry>()).first;
+  }
+  it->second->used = ++cache.uses;
+  return it->second;
+}
 }  // namespace
+
+KeptDrawingSet keptDrawingSet(const std::shared_ptr<DrawingSetCache>& cache, const Document& document,
+                              const DrawingSetSpec& given) {
+  KeptDrawingSet out;
+  if (!cache) return out;
+  const auto entry = entryOf(*cache, specKeyOf(document, given), false);
+  if (!entry) return out;
+  std::unique_lock<std::mutex> lock(entry->busy, std::try_to_lock);
+  if (!lock.owns_lock()) return out;  // being made: what it had is about to change
+  out.set = entry->last;
+  out.current = entry->last && entry->model && entry->settings && *entry->settings == settingsForDrawings(document) &&
+                sameModelForDrawings(*entry->model, document) && entry->lastKey == wholeKeyOf(*entry, document, given);
+  return out;
+}
 
 static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given);
 
 Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& given) {
   // Lane f6: made again of the same model (only the papers' hand work changed): the views as they were made.
-  std::unique_lock<std::mutex> cacheBusy;
-  std::optional<draw::ViewReplay> replay;
-  std::string wholeKey;
-  if (given.cache && !given.heightEvidence && !given.roadSlant && !given.heightStudy) {
-    DrawingSetCache& c = *given.cache;
-    cacheBusy = std::unique_lock<std::mutex>(c.busy);
-    PersistentSettings now = PersistentSettings::of(document.settings());
-    now.labelPlacements = "{}";
-    const std::string specKey = std::to_string(given.scale) + "|" + given.paper + "|" + given.prefix + "|" +
-                                (given.tablesWithPlan ? "t" : "-") + (given.sections ? "s" : "-") + (given.combineViews ? "c" : "-") +
-                                (given.vicinity ? "v" : "-");
-    if (!c.model || !c.settings || c.spec != specKey || !(*c.settings == now) || !sameModelForDrawings(*c.model, document)) {
-      ++c.generation;
-      c.model = std::make_shared<const Document>(document);
-      c.settings = now;
-      c.spec = specKey;
-    }
-    wholeKey = std::to_string(c.generation) + "|" + document.settings().labelPlacements + "|" + given.title.project + "|" +
-               given.title.author + "|" + given.title.date + "|" + given.title.drawing + "|" + given.title.number;
-    if (c.last && c.lastKey == wholeKey) return *c.last;
-    replay.emplace(c.views, std::to_string(c.generation));
+  if (!given.cache) return drawingSetMade(document, given);
+  const auto entry = entryOf(*given.cache, specKeyOf(document, given), true);
+  DrawingSetCache::Entry& c = *entry;
+  std::lock_guard<std::mutex> cacheBusy(c.busy);
+  const PersistentSettings now = settingsForDrawings(document);
+  if (!c.model || !c.settings || !(*c.settings == now) || !sameModelForDrawings(*c.model, document)) {
+    ++c.generation;
+    c.model = std::make_shared<const Document>(document);
+    c.settings = now;
+    c.last.reset();
   }
+  const std::string wholeKey = wholeKeyOf(c, document, given);
+  if (c.last && c.lastKey == wholeKey) return *c.last;
+  draw::ViewReplay replay(c.views, std::to_string(c.generation));
   Result<DrawingSet> made = drawingSetMade(document, given);
-  if (given.cache && !wholeKey.empty()) {
-    if (made) given.cache->last = *made, given.cache->lastKey = wholeKey;
-    else given.cache->last.reset();
-  }
+  if (made) c.last = std::make_shared<const DrawingSet>(*made), c.lastKey = wholeKey;
+  else c.last.reset();
   return made;
 }
 

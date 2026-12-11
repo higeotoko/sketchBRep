@@ -796,10 +796,25 @@ std::string areaTableCsv(const AreaTable& table);
 // Lane f6: what a drawing set keeps between two makings for the one who asks (a window, the AI's commands): the views
 // of the model as it was. When the set is made again of the same model (only the hand work on the papers changed: words
 // moved, broken, leaders; DrawingSetSpec as before), the views are not computed again, only laid out. Any change to the
-// model, or another spec, makes them anew. Not used with the app's live height study (heightEvidence, roadSlant,
-// heightStudy given).
+// model makes them anew. Lane perfdrawings (docs/lanes/perfdrawings.md): each spec has its own place (a few at a time),
+// and the app's live height study (heightEvidence, roadSlant, heightStudy) and the vicinity map's picture are part of the
+// spec by their figures, so a set made with them is kept too.
 struct DrawingSetCache;
 std::shared_ptr<DrawingSetCache> newDrawingSetCache();
+// Lane perfdrawings: the app's one cache: F6 (図面一式), the set written from it, the app's render_drawing_set and the AI's
+// commands (export_drawing_set too) make the set through it, so a set made once is not made again while the model is
+// the same.
+std::shared_ptr<DrawingSetCache> sharedDrawingSetCache();
+struct DrawingSetSpec;
+struct DrawingSet;
+// The set last made through `cache` with this spec (of whatever model it was then), to show at once while it is made
+// again; `current`: it is the set of `document` as it is now (nothing to make). Empty while it is being made.
+struct KeptDrawingSet {
+  std::shared_ptr<const DrawingSet> set;
+  bool current = false;
+};
+KeptDrawingSet keptDrawingSet(const std::shared_ptr<DrawingSetCache>& cache, const Document& document,
+                              const DrawingSetSpec& spec);
 
 struct DrawingSetSpec {
   double scale = 100.0;

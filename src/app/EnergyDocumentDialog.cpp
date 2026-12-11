@@ -22,6 +22,7 @@ namespace sbr::app {
 void MainWindow::showEnergyDocumentReview() {
   QApplication::setOverrideCursor(Qt::WaitCursor);
   doc::DrawingSetSpec spec;  // the names of the sheets are what is matched (no map picture fetched)
+  spec.cache = doc::sharedDrawingSetCache();  // lane perfdrawings
   const auto set = doc::drawingSet(modeler_.document(), spec);
   const doc::EnergyDocumentReview review = doc::energyDocumentReview(modeler_.document(), set ? &*set : nullptr);
   QApplication::restoreOverrideCursor();
