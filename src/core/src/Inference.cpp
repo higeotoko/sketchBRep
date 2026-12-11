@@ -752,12 +752,25 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
       r.point = p;
       candidates.emplace_back(d, r);
     }
-    addEdgePoints(q, nearby, candidates);  // lane snaps: crossings, perpendicular feet, tangents
     std::sort(candidates.begin(), candidates.end(),nearerCandidate);
     for (const auto& [score, r] : candidates) {
       if (seenThrough(r) || isVisible(r.point, q.ray)) {
         pointSnap = r;
         break;
+      }
+    }
+    // Lane snaps: points made from edges (crossings, perpendicular feet, tangents) only where no corner, midpoint,
+    // centre or guide crossing is there to take: those keep coming first (a wall drawn from a corner's point took a
+    // crossing of the corner's edges next to it instead, gui_wall_corners).
+    if (!pointSnap) {
+      std::vector<std::pair<double, SnapResult>> fromEdges;
+      addEdgePoints(q, nearby, fromEdges);
+      std::sort(fromEdges.begin(), fromEdges.end(), nearerCandidate);
+      for (const auto& [score, r] : fromEdges) {
+        if (isVisible(r.point, q.ray)) {
+          pointSnap = r;
+          break;
+        }
       }
     }
   }

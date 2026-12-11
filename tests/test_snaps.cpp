@@ -186,3 +186,20 @@ TEST(Snaps, ToggleIdsRoundTrip) {
   f.set(SnapToggle::Grid, true);
   EXPECT_EQ(f, SnapFilter{});
 }
+
+// Corners, midpoints and centres keep coming first: a crossing of edges right beside a midpoint does not take it
+// (gui_wall_corners: a wall drawn from a corner's point went to a crossing next to it).
+TEST(Snaps, PointsComeBeforeCrossingsBesideThem) {
+  InferenceEngine engine;
+  // A's midpoint (1000, 1000); B crosses A 30 mm (3 px) beside it.
+  engine.setShapes({line(gp_Pnt(0, 1000, 0), gp_Pnt(2000, 1000, 0)), line(gp_Pnt(1030, 0, 0), gp_Pnt(1030, 3000, 0))});
+  SnapQuery q = top(101.5, -100);
+  SnapResult r = engine.snap(q);
+  EXPECT_EQ(r.kind, SnapKind::Midpoint);
+  near(r.point, 1000, 1000, 0);
+  // without midpoints the crossing is offered there
+  q.filter.set(SnapToggle::Midpoint, false);
+  r = engine.snap(q);
+  EXPECT_EQ(r.kind, SnapKind::Intersection);
+  near(r.point, 1030, 1000, 0);
+}
