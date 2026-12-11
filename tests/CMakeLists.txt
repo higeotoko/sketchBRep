@@ -9,6 +9,7 @@ add_executable(sbr_core_tests
   test_document.cpp
   test_native_format.cpp
   test_inference.cpp
+  test_snaps.cpp  # lane snaps (docs/lanes/snaps.md)
   test_display.cpp
   test_phase2.cpp
   test_freeform.cpp
@@ -559,6 +560,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_wall_corners_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_wall_corners COMMAND sbr_wall_corners_gui_tests)
   set_tests_properties(gui_wall_corners PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_snaps_gui_tests test_snaps_gui.cpp)  # lane snaps (docs/lanes/snaps.md)
+  set_target_properties(sbr_snaps_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_snaps_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_snaps COMMAND sbr_snaps_gui_tests)
+  set_tests_properties(gui_snaps PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_ux4_gui_tests test_ux4_gui.cpp)  # C9-1 (docs/lanes/ux4.md)
   set_target_properties(sbr_ux4_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_ux4_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

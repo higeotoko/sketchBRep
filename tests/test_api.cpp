@@ -234,7 +234,7 @@ TEST(McpServer, InitializeListAndCallTools) {
 
 TEST(McpServer, AppCommandSpecsAreValidSchemas) {
   const auto specs = CommandApi::appCommandSpecs();
-  EXPECT_EQ(specs.size(), 26u);  // docs/241: render_drawing_set, capture_window; docs/242: ui_* (7); docs/252: 5; docs/262: ui_plan; docs/lanes/energy4.md: send_envelope_xml; energy5: send_house_xml
+  EXPECT_EQ(specs.size(), 28u);  // docs/241: render_drawing_set, capture_window; docs/242: ui_* (7); docs/252: 5; docs/262: ui_plan; docs/lanes/energy4.md: send_envelope_xml; energy5: send_house_xml; lane snaps: snap_settings, set_snap_settings
   for (const auto& s : specs) {
     EXPECT_EQ(json::parse(s.inputSchema)["type"], "object") << s.name;
     EXPECT_FALSE(s.description.empty());

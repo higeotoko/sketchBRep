@@ -11,6 +11,8 @@
 #include <Bnd_Box.hxx>
 #include <BRepGProp_Face.hxx>
 #include <BRep_Tool.hxx>
+#include <ElCLib.hxx>
+#include <gp_Circ.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <TopExp.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
@@ -39,8 +41,59 @@ const char* toString(SnapKind kind) {
     case SnapKind::WorkPlane: return "On Plane";
     case SnapKind::Intersection: return "Intersection";
     case SnapKind::GridPoint: return "Grid";
+    case SnapKind::Center: return "Center";
+    case SnapKind::ApparentIntersection: return "Apparent Intersection";
+    case SnapKind::Extension: return "Extension";
+    case SnapKind::PerpendicularFoot: return "Perpendicular Foot";
+    case SnapKind::Tangent: return "Tangent";
   }
   return "None";
+}
+
+// Lane snaps (docs/lanes/snaps.md).
+namespace {
+constexpr const char* kToggleIds[kSnapToggleCount] = {
+    "endpoint", "midpoint", "center", "intersection", "extension", "perpendicular_foot", "tangent", "on_edge",
+    "on_face", "axis", "parallel", "perpendicular", "guide", "grid", "origin"};
+}  // namespace
+
+const char* toggleId(SnapToggle toggle) {
+  const int i = static_cast<int>(toggle);
+  return i >= 0 && i < kSnapToggleCount ? kToggleIds[i] : "";
+}
+
+std::optional<SnapToggle> toggleFromId(const std::string& id) {
+  for (int i = 0; i < kSnapToggleCount; ++i)
+    if (id == kToggleIds[i]) return static_cast<SnapToggle>(i);
+  return std::nullopt;
+}
+
+std::optional<SnapToggle> toggleOf(const SnapResult& r) {
+  const bool guide = r.shapeIndex < 0;  // guides carry no shape
+  switch (r.kind) {
+    case SnapKind::Endpoint: return SnapToggle::Endpoint;
+    case SnapKind::Midpoint: return SnapToggle::Midpoint;
+    case SnapKind::Center: return SnapToggle::Center;
+    case SnapKind::Intersection: return guide ? SnapToggle::Guide : SnapToggle::Intersection;
+    case SnapKind::ApparentIntersection: return SnapToggle::Intersection;
+    case SnapKind::Extension: return SnapToggle::Extension;
+    case SnapKind::PerpendicularFoot: return SnapToggle::PerpendicularFoot;
+    case SnapKind::Tangent: return SnapToggle::Tangent;
+    case SnapKind::OnEdge: return guide ? SnapToggle::Guide : SnapToggle::OnEdge;
+    case SnapKind::OnFace: return SnapToggle::OnFace;
+    case SnapKind::AxisX:
+    case SnapKind::AxisY:
+    case SnapKind::AxisZ:
+    case SnapKind::FromPoint: return SnapToggle::Axis;
+    case SnapKind::Parallel: return SnapToggle::Parallel;
+    case SnapKind::Perpendicular: return SnapToggle::Perpendicular;
+    case SnapKind::GridPoint: return SnapToggle::Grid;
+    case SnapKind::Origin: return SnapToggle::Origin;
+    case SnapKind::None:
+    case SnapKind::Locked:
+    case SnapKind::WorkPlane: break;
+  }
+  return std::nullopt;
 }
 
 gp_Pnt closestPointOnLineToRay(const gp_Pnt& p, const gp_Dir& dir, const Ray& ray) {
@@ -63,6 +116,9 @@ struct InferenceEngine::EdgeEntry {
   bool isLine = false;
   gp_Pnt a, b;                 // ends of straight edges
   std::vector<gp_Pnt> samples; // samples of curved edges
+  // Lane snaps: a circle / arc (for tangents) and its parameter range.
+  std::optional<gp_Circ> circle;
+  double first = 0.0, last = 0.0;
 };
 
 // Index data of one shape. The face intersector is built on first use, and
@@ -267,6 +323,21 @@ void indexPointsAndEdges(const Slot& slot) {
       constexpr int kSamples = 64;
       for (int k = 0; k <= kSamples; ++k) entry.samples.push_back(curve.Value(f + (l - f) * k / kSamples));
     }
+    // Lane snaps: the centre of a circle / arc / ellipse (once per centre).
+    std::optional<gp_Pnt> centre;
+    if (curve.GetType() == GeomAbs_Circle) {
+      entry.circle = curve.Circle();
+      entry.first = f;
+      entry.last = l;
+      centre = curve.Circle().Location();
+    } else if (curve.GetType() == GeomAbs_Ellipse) {
+      centre = curve.Ellipse().Location();
+    }
+    if (centre && std::none_of(slot.points.begin(), slot.points.end(), [&](const auto& pe) {
+          return pe.kind == SnapKind::Center && pe.point.Distance(*centre) < 1e-6;
+        })) {
+      slot.points.push_back({*centre, SnapKind::Center, shapeIndex});
+    }
     slot.edges.push_back(std::move(entry));
   }
 }
@@ -450,6 +521,169 @@ bool fromGuide(const SnapResult& r) {
 
 }  // namespace
 
+// Lane snaps: empty lists for the kinds turned off (no copies of the real ones).
+const std::vector<gp_Pnt> kNoPoints;
+const std::vector<gp_Lin> kNoLines;
+const std::vector<InferenceEngine::EdgeEntry>& InferenceEngine::noEdges() {
+  static const std::vector<EdgeEntry> none;
+  return none;
+}
+
+// Lane snaps: points on the edges passing near the cursor: where two straight edges cross (really, or on the screen
+// only: then on the nearer one), the foot of the perpendicular from the anchor, where a line from the anchor
+// touches a circle. Scored as the point candidates are (distance on the screen + a small bias: corners first).
+void InferenceEngine::addEdgePoints(const SnapQuery& q, const std::vector<std::reference_wrapper<const Slot>>& nearby,
+                                    std::vector<std::pair<double, SnapResult>>& out) const {
+  const SnapFilter& f = q.filter;
+  const bool crossings = f.on(SnapToggle::Intersection);
+  const bool feet = q.anchor && f.on(SnapToggle::PerpendicularFoot);
+  const bool tangents = q.anchor && f.on(SnapToggle::Tangent);
+  if (!crossings && !feet && !tangents) return;
+  const double tol = q.pixelTolerance;
+  struct Near {
+    const EdgeEntry* e;
+    int shapeIndex;
+  };
+  std::vector<Near> lines, circles;
+  for (const Slot& slot : nearby) {
+    for (const EdgeEntry& e : slot.edges) {
+      if (e.isLine) {
+        const gp_Vec ab(e.a, e.b);
+        const double len = ab.Magnitude();
+        if (len < 1e-9) continue;
+        const gp_Dir dir(ab);
+        const double t = std::clamp(gp_Vec(e.a, closestPointOnLineToRay(e.a, dir, q.ray)).Dot(gp_Vec(dir)), 0.0, len);
+        if (screenDistance(q.project, e.a.Translated(gp_Vec(dir) * t), q.cursor) < tol) lines.push_back({&e, slot.shapeIndex});
+      } else if (e.circle && tangents) {
+        for (const gp_Pnt& s : e.samples) {
+          if (screenDistance(q.project, s, q.cursor) < 2.0 * tol) {
+            circles.push_back({&e, slot.shapeIndex});
+            break;
+          }
+        }
+      }
+    }
+  }
+  const auto add = [&](SnapKind kind, const gp_Pnt& p, int shapeIndex, double bias, bool towardsAnchor) {
+    const double d = screenDistance(q.project, p, q.cursor);
+    if (d >= tol) return;
+    SnapResult r;
+    r.kind = kind;
+    r.point = p;
+    r.shapeIndex = shapeIndex;
+    if (towardsAnchor && q.anchor && q.anchor->Distance(p) > 1e-6) r.axis = gp_Dir(gp_Vec(*q.anchor, p));
+    out.emplace_back(d + bias, r);
+  };
+  const auto isEnd = [](const EdgeEntry& e, const gp_Pnt& p) { return p.Distance(e.a) < 1e-6 || p.Distance(e.b) < 1e-6; };
+  if (crossings) {
+    const std::size_t n = std::min<std::size_t>(lines.size(), 48);
+    for (std::size_t i = 0; i < n; ++i) {
+      for (std::size_t j = i + 1; j < n; ++j) {
+        const EdgeEntry& e1 = *lines[i].e;
+        const EdgeEntry& e2 = *lines[j].e;
+        const gp_Vec v1(e1.a, e1.b), v2(e2.a, e2.b);
+        const double l1 = v1.Magnitude(), l2 = v2.Magnitude();
+        if (gp_Dir(v1).IsParallel(gp_Dir(v2), 1e-9)) continue;
+        if (const auto c = crossing(e1.a, gp_Dir(v1), e2.a, gp_Dir(v2))) {
+          if (c->first < -1e-6 || c->first > l1 + 1e-6 || c->second < -1e-6 || c->second > l2 + 1e-6) continue;
+          const gp_Pnt p = e1.a.Translated(gp_Vec(gp_Dir(v1)) * c->first);
+          if (isEnd(e1, p) || isEnd(e2, p)) continue;  // a corner: the endpoint is offered already
+          add(SnapKind::Intersection, p, lines[i].shapeIndex, 0.25, false);
+          continue;
+        }
+        // Crossing on the screen only (one passes in front of the other): the point on the nearer edge.
+        const ScreenPoint a0 = q.project(e1.a), a1 = q.project(e1.b), b0 = q.project(e2.a), b1 = q.project(e2.b);
+        const double rx = a1.x - a0.x, ry = a1.y - a0.y, sx = b1.x - b0.x, sy = b1.y - b0.y;
+        const double den = rx * sy - ry * sx;
+        if (std::abs(den) < 1e-9) continue;
+        const double s = ((b0.x - a0.x) * sy - (b0.y - a0.y) * sx) / den;
+        const double t = ((b0.x - a0.x) * ry - (b0.y - a0.y) * rx) / den;
+        if (s <= 1e-6 || s >= 1 - 1e-6 || t <= 1e-6 || t >= 1 - 1e-6) continue;
+        const gp_Pnt p1 = e1.a.Translated(v1 * s), p2 = e2.a.Translated(v2 * t);
+        const gp_Vec forward(q.viewDirection.value_or(q.ray.direction));
+        const bool firstNearer = gp_Vec(q.ray.origin, p1).Dot(forward) <= gp_Vec(q.ray.origin, p2).Dot(forward);
+        add(SnapKind::ApparentIntersection, firstNearer ? p1 : p2, lines[firstNearer ? i : j].shapeIndex, 0.35, false);
+      }
+    }
+  }
+  if (feet) {
+    for (const Near& n : lines) {
+      const EdgeEntry& e = *n.e;
+      const gp_Vec ab(e.a, e.b);
+      const double len = ab.Magnitude();
+      const gp_Dir dir(ab);
+      const double t = gp_Vec(e.a, *q.anchor).Dot(gp_Vec(dir));
+      if (t < -1e-6 || t > len + 1e-6) continue;
+      const gp_Pnt foot = e.a.Translated(gp_Vec(dir) * t);
+      if (foot.Distance(*q.anchor) < 1e-6) continue;  // the anchor is on the edge's line
+      add(SnapKind::PerpendicularFoot, foot, n.shapeIndex, 0.75, true);
+    }
+  }
+  if (tangents) {
+    for (const Near& n : circles) {
+      const EdgeEntry& e = *n.e;
+      const gp_Circ& c = *e.circle;
+      const gp_Dir normal = c.Axis().Direction();
+      gp_Vec w(c.Location(), *q.anchor);
+      w -= gp_Vec(normal) * w.Dot(gp_Vec(normal));  // the anchor brought into the circle's plane
+      const double d = w.Magnitude(), r = c.Radius();
+      if (d <= r + 1e-6) continue;  // inside or on the circle: no tangent
+      const gp_Vec u = w / d;
+      const gp_Vec v = gp_Vec(normal).Crossed(u);
+      const double cosA = r / d, sinA = std::sqrt(std::max(0.0, 1 - cosA * cosA));
+      for (const double sign : {1.0, -1.0}) {
+        const gp_Pnt p = c.Location().Translated(u * (r * cosA) + v * (sign * r * sinA));
+        double param = ElCLib::Parameter(c, p);
+        while (param < e.first - 1e-9) param += 2 * M_PI;
+        if (param > e.last + 1e-9) continue;  // not on this arc
+        add(SnapKind::Tangent, p, n.shapeIndex, 0.75, true);
+      }
+    }
+  }
+}
+
+// Lane snaps: on the line of a straight edge, beyond the end the cursor paused on (a tracked point).
+std::optional<SnapResult> InferenceEngine::extensionSnap(const SnapQuery& q) const {
+  if (!q.filter.on(SnapToggle::Extension) || !q.snapToGeometry || !cache_ || q.trackedPoints.empty()) return std::nullopt;
+  double best = q.pixelTolerance;
+  std::optional<SnapResult> out;
+  for (const gp_Pnt& tracked : q.trackedPoints) {
+    cache_->query([&](const Bnd_Box& box) { return box.IsVoid() || !box.IsOut(tracked); },
+                  [&](const Slot& slot) {
+                    slot.ensureIndexed();
+                    for (const EdgeEntry& e : slot.edges) {
+                      if (!e.isLine) continue;
+                      gp_Pnt from, end;
+                      if (e.b.Distance(tracked) < 1e-6) {
+                        from = e.a;
+                        end = e.b;
+                      } else if (e.a.Distance(tracked) < 1e-6) {
+                        from = e.b;
+                        end = e.a;
+                      } else {
+                        continue;
+                      }
+                      const gp_Vec v(from, end);
+                      if (v.Magnitude() < 1e-9) continue;
+                      const gp_Dir dir(v);
+                      const gp_Pnt p = closestPointOnLineToRay(end, dir, q.ray);
+                      if (gp_Vec(end, p).Dot(gp_Vec(dir)) < 1e-6) continue;  // beyond the end only
+                      const double d = screenDistance(q.project, p, q.cursor);
+                      if (d >= best) continue;
+                      best = d;
+                      SnapResult r;
+                      r.kind = SnapKind::Extension;
+                      r.point = p;
+                      r.referencePoint = end;
+                      r.edgeDirection = dir;
+                      r.shapeIndex = slot.shapeIndex;
+                      out = r;
+                    }
+                  });
+  }
+  return out;
+}
+
 SnapResult InferenceEngine::snap(const SnapQuery& q) const {
   if (guidePointsDirty_) rebuildGuidePoints();
   SnapResult result;
@@ -468,6 +702,11 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
   // Shapes that can have a point or edge under the cursor (sticky points
   // are kept within 1.5x the tolerance).
   const Cache::Slots nearby = cache_ ? cache_->nearCursor(q, 1.5 * tol) : Cache::Slots{};
+  // Lane snaps: the kinds turned off are left out.
+  const SnapFilter& f = q.filter;
+  const auto pointToggle = [](SnapKind k) {
+    return k == SnapKind::Endpoint ? SnapToggle::Endpoint : k == SnapKind::Midpoint ? SnapToggle::Midpoint : SnapToggle::Center;
+  };
 
   // 1. Exact points: endpoints, midpoints, origin. Points hidden behind
   //    faces are skipped (they may project right next to visible ones).
@@ -477,6 +716,7 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
     for (const Slot& slot : nearby) slot.ensureIndexed();
     for (const Slot& slot : nearby)
     for (const auto& entry : slot.points) {
+      if (!f.on(pointToggle(entry.kind))) continue;
       const double d = screenDistance(q.project, entry.point, q.cursor);
       const bool sticky = q.stickyPoint && q.stickyPoint->Distance(entry.point) < 1e-6;
       if (sticky && d < 1.5 * tol) {
@@ -504,7 +744,7 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
       r.shapeIndex = entry.shapeIndex;
       candidates.emplace_back(d + bias, r);
     }
-    for (const gp_Pnt& p : guidePoints_) {
+    for (const gp_Pnt& p : f.on(SnapToggle::Guide) ? guidePoints_ : kNoPoints) {
       const double d = screenDistance(q.project, p, q.cursor) + 0.25;
       if (d >= tol) continue;
       SnapResult r;
@@ -512,6 +752,7 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
       r.point = p;
       candidates.emplace_back(d, r);
     }
+    addEdgePoints(q, nearby, candidates);  // lane snaps: crossings, perpendicular feet, tangents
     std::sort(candidates.begin(), candidates.end(),nearerCandidate);
     for (const auto& [score, r] : candidates) {
       if (seenThrough(r) || isVisible(r.point, q.ray)) {
@@ -520,7 +761,7 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
       }
     }
   }
-  if (!pointSnap && q.snapToGeometry) {
+  if (!pointSnap && q.snapToGeometry && f.on(SnapToggle::Origin)) {
     const gp_Pnt origin(0, 0, 0);
     if (screenDistance(q.project, origin, q.cursor) < tol && isVisible(origin, q.ray)) {
       SnapResult r;
@@ -551,7 +792,7 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
     std::vector<std::pair<double, SnapResult>> candidates;
     for (const Slot& slot : nearby) slot.ensureIndexed();
     for (const Slot& slot : nearby)
-    for (const EdgeEntry& e : slot.edges) {
+    for (const EdgeEntry& e : f.on(SnapToggle::OnEdge) ? slot.edges : noEdges()) {
       gp_Pnt candidate;
       if (e.isLine) {
         const gp_Vec ab(e.a, e.b);
@@ -581,7 +822,7 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
       if (e.isLine && e.a.Distance(e.b) > 1e-9) r.edgeDirection = gp_Dir(gp_Vec(e.a, e.b));
       candidates.emplace_back(d, r);
     }
-    for (const gp_Lin& g : guides_) {
+    for (const gp_Lin& g : f.on(SnapToggle::Guide) ? guides_ : kNoLines) {
       const gp_Pnt p = closestPointOnLineToRay(g.Location(), g.Direction(), q.ray);
       const double d = screenDistance(q.project, p, q.cursor);
       if (d >= tol) continue;
@@ -617,7 +858,7 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
   if (q.anchor) {
     double best = tol;
     std::optional<SnapResult> axisSnap;
-    for (int a = 0; a < 3; ++a) {
+    for (int a = 0; a < (f.on(SnapToggle::Axis) ? 3 : 0); ++a) {
       for (const gp_Pnt& tracked : q.trackedPoints) {
         for (int b = 0; b < 3; ++b) {
           if (a == b) continue;
@@ -641,7 +882,7 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
       }
     }
     if (axisSnap) return *axisSnap;
-    for (int a = 0; a < 3; ++a) {
+    for (int a = 0; a < (f.on(SnapToggle::Axis) ? 3 : 0); ++a) {
       const gp_Pnt p = closestPointOnLineToRay(*q.anchor, axes[a], q.ray);
       if (p.Distance(*q.anchor) < 1e-6) continue;
       const double d = screenDistance(q.project, p, q.cursor);
@@ -655,6 +896,7 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
       }
     }
     if (axisSnap) return onGridSteps(*axisSnap);
+    if (const auto e = extensionSnap(q)) return *e;  // lane snaps: beyond an edge's end, before parallels
 
     // Parallel / perpendicular to tracked edges.
     const gp_Dir planeNormal = q.workPlane.Axis().Direction();
@@ -663,6 +905,7 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
       const gp_Vec perp = gp_Vec(dir).Crossed(gp_Vec(planeNormal));
       if (perp.Magnitude() > 1e-9) candidates.push_back({gp_Dir(perp), SnapKind::Perpendicular});
       for (const auto& [d, kind] : candidates) {
+        if (!f.on(kind == SnapKind::Parallel ? SnapToggle::Parallel : SnapToggle::Perpendicular)) continue;
         bool isAxis = false;
         for (const gp_Dir& ax : axes) isAxis |= d.IsParallel(ax, 1e-9);
         if (isAxis) continue;  // already covered by axis inference
@@ -682,8 +925,12 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
     if (axisSnap) return *axisSnap;
   }
 
+  // Lane snaps: beyond an edge's end paused on (without an anchor; with one it came after the axes).
+  if (!q.anchor) {
+    if (const auto e = extensionSnap(q)) return *e;
+  }
   // 3b. Axis lines through tracked points ("from point").
-  if (!q.trackedPoints.empty()) {
+  if (!q.trackedPoints.empty() && f.on(SnapToggle::Axis)) {
     double best = tol;
     std::optional<SnapResult> fromPoint;
     for (const gp_Pnt& tracked : q.trackedPoints) {
@@ -707,7 +954,7 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
 
   // 3c. C9-1: the drawing grid. A point on nothing in particular goes to the nearest node, before the faces: in the
   //     plan the floors and roofs seen from above would otherwise take it.
-  if (q.grid && q.grid->pitch > 0.0) {
+  if (q.grid && q.grid->pitch > 0.0 && f.on(SnapToggle::Grid)) {
     if (const auto p = intersectPlane(q.ray, gp_Pln(q.grid->frame))) {
       result.kind = SnapKind::GridPoint;
       result.point = nearestNode(*q.grid, *p);
@@ -717,7 +964,7 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
   }
 
   // 4. On face (nearest hit along the ray).
-  if (q.snapToGeometry && cache_) {
+  if (q.snapToGeometry && cache_ && f.on(SnapToggle::OnFace)) {
     double bestParam = std::numeric_limits<double>::max();
     std::optional<SnapResult> faceSnap;
     const gp_Lin line(q.ray.origin, q.ray.direction);

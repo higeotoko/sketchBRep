@@ -5,10 +5,12 @@
 // display mesh nodes. Screen-space tolerances are applied through a projector
 // supplied by the viewport, which keeps this module independent from the GUI.
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gp_Ax3.hxx>
@@ -38,8 +40,40 @@ enum class SnapKind {
   WorkPlane,
   Intersection,   // where a guide crosses another guide or an edge
   GridPoint,      // a node of the drawing grid (C9-1, docs/lanes/ux4.md)
+  // Lane snaps (docs/lanes/snaps.md):
+  Center,                // the centre of a circle / arc / ellipse
+  ApparentIntersection,  // two edges that cross on the screen only (one in front of the other): on the nearer one
+  Extension,             // on the line of a straight edge, beyond its end (the end paused on: referencePoint)
+  PerpendicularFoot,     // the foot of the perpendicular from the anchor onto a straight edge
+  Tangent,               // where a line from the anchor touches a circle / arc
 };
 const char* toString(SnapKind kind);
+
+// Lane snaps: the kinds of inference a person (or the AI) can turn on and off, as AutoCAD's object snaps.
+// Several SnapKinds may fall under one switch (Axis: the red / green / blue axes and "from point";
+// Intersection: real and apparent ones); guides (their lines and crossings) have a switch of their own.
+enum class SnapToggle : int {
+  Endpoint, Midpoint, Center, Intersection, Extension, PerpendicularFoot, Tangent, OnEdge, OnFace,
+  Axis, Parallel, Perpendicular, Guide, Grid, Origin,
+  Count
+};
+constexpr int kSnapToggleCount = static_cast<int>(SnapToggle::Count);
+// A stable id for settings and the AI ("endpoint", "midpoint", "center", "intersection", "extension",
+// "perpendicular_foot", "tangent", "on_edge", "on_face", "axis", "parallel", "perpendicular", "guide", "grid",
+// "origin"), and back.
+const char* toggleId(SnapToggle toggle);
+std::optional<SnapToggle> toggleFromId(const std::string& id);
+
+struct SnapFilter {
+  bool enabled = true;      // the master switch: off = no inference at all (the work plane only)
+  std::uint32_t off = 0;    // kinds turned off (bit = SnapToggle)
+  bool on(SnapToggle t) const { return enabled && !(off & (1u << static_cast<int>(t))); }
+  void set(SnapToggle t, bool on) {
+    const std::uint32_t bit = 1u << static_cast<int>(t);
+    off = on ? (off & ~bit) : (off | bit);
+  }
+  bool operator==(const SnapFilter& o) const { return enabled == o.enabled && off == o.off; }
+};
 
 struct Ray {
   gp_Pnt origin;
@@ -87,6 +121,8 @@ struct SnapQuery {
   std::optional<Grid> grid;
   // Guides (grid lines) snap where faces hide them too: in the plan the walls stand on the grid lines.
   bool guidesSeeThrough = false;
+  // Lane snaps: the kinds turned off are not offered (the person's / the AI's choice, docs/lanes/snaps.md).
+  SnapFilter filter;
 };
 
 struct SnapResult {
@@ -101,6 +137,9 @@ struct SnapResult {
 
   bool valid() const { return kind != SnapKind::None; }
 };
+
+// Lane snaps: which switch a result falls under (none for the work plane and the Shift lock, always there).
+std::optional<SnapToggle> toggleOf(const SnapResult& result);
 
 class InferenceEngine {
  public:
@@ -129,6 +168,11 @@ class InferenceEngine {
   struct Slot;
   struct Cache;
   void rebuildGuidePoints() const;
+  // Lane snaps (docs/lanes/snaps.md): crossings / perpendicular feet / tangents near the cursor, and extensions.
+  void addEdgePoints(const SnapQuery& q, const std::vector<std::reference_wrapper<const Slot>>& nearby,
+                     std::vector<std::pair<double, SnapResult>>& out) const;
+  std::optional<SnapResult> extensionSnap(const SnapQuery& q) const;
+  static const std::vector<EdgeEntry>& noEdges();
   std::shared_ptr<Cache> cache_;
   std::vector<gp_Lin> guides_;
   mutable std::vector<gp_Pnt> guidePoints_;

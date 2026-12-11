@@ -338,6 +338,9 @@ class Viewport : public QWidget {
   // corner seen from above pulled the click 1.3 m towards the building); there the point is where the cursor is on the
   // work plane. None: every height.
   void setSnapCeiling(std::optional<double> z) { snapCeiling_ = z; }
+  // Lane snaps (docs/lanes/snaps.md): the kinds of inference the drawing tools snap to (the status bar's スナップ).
+  void setSnapFilter(const snap::SnapFilter& filter) { snapFilter_ = filter; }
+  const snap::SnapFilter& snapFilter() const { return snapFilter_; }
   bool projectSnaps() const { return projectSnaps_; }
   // What a fixed elevation adds (docs/45): the levels as horizontal
   // dash-dot lines named "▽1FL", and the grid lines facing it as vertical
@@ -508,6 +511,7 @@ class Viewport : public QWidget {
   std::array<QString, 3> workNames_;
   bool projectSnaps_ = true;
   std::optional<double> snapCeiling_;  // see setSnapCeiling
+  snap::SnapFilter snapFilter_;        // lane snaps: see setSnapFilter
   snap::SnapResult shownSnap_;
   // Elevation datums (docs/45).
   bool hiddenInView(const doc::Object& o) const;

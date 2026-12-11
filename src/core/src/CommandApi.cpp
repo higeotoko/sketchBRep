@@ -9120,6 +9120,21 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        R"({"type": "object", "properties": {"realistic": {"type": "boolean"}, "edges": {"type": "boolean"},
            "shadows_on_ground": {"type": "boolean"}}})",
        nullptr, Effect::ViewWrite},
+      // Lane snaps (docs/lanes/snaps.md): which kinds of inference the app's drawing tools snap to (as AutoCAD's
+      // object snaps), the same switches as the status bar's スナップ button; an app setting, kept on this PC.
+      {"snap_settings",
+       "The app's snapping (inference) switches: 'enabled' (all of it on / off) and 'kinds' {id: on} for endpoint, "
+       "midpoint, center, intersection (also apparent ones), extension, perpendicular_foot, tangent, on_edge, on_face, "
+       "axis (red / green / blue and from a point), parallel, perpendicular, guide, grid, origin; 'labels' {id: the "
+       "screen's name}. Turned-off kinds are not snapped to when a person draws (and by ui_view_click).",
+       R"({"type": "object", "properties": {}})", nullptr, Effect::Read},
+      {"set_snap_settings",
+       "Change the app's snapping switches (as snap_settings reads them): 'enabled' (all of it), 'kinds' {id: true / "
+       "false} (the others stay), 'all': true / false (every kind on / off first). Kept as an app setting (next start "
+       "too). Returns the switches as snap_settings. Unknown ids are refused (nothing changes).",
+       R"({"type": "object", "properties": {"enabled": {"type": "boolean"}, "all": {"type": "boolean"},
+           "kinds": {"type": "object", "additionalProperties": {"type": "boolean"}}}})",
+       nullptr, Effect::ViewWrite},
       {"capture_view", "Capture the current 3D view as a PNG image so you can look at the model.",
        R"({"type": "object", "properties": {}})", nullptr, Effect::Read},
       {"render_drawing_set",
