@@ -483,7 +483,7 @@ std::vector<Item> bentLeader(const gp_Pnt2d& a, const Box& box, int angle, doubl
 
 // Lane sectab (例題H の 2 回目の比べ 申2): a mark kept within its box (BracingMark::within): where it is when clear, else the
 // nearest clear place inside the box, else where it was (inside: clamped into the box). Never out of it.
-bool placeWithinBox(Item& label, const View::BracingMark& mark, const std::vector<Item>& items, double scale) {
+bool placeWithinBox(Item& label, const View::BracingMark& mark, const std::vector<Item>& items, double scale, bool fine = true) {
   const double w = textWidth(label.text, label.height) * scale / 2 + 0.5 * scale, h = label.height * scale / 2 + 0.5 * scale;
   const double bx0 = std::min(mark.lo.X(), mark.hi.X()), bx1 = std::max(mark.lo.X(), mark.hi.X());
   const double by0 = std::min(mark.lo.Y(), mark.hi.Y()), by1 = std::max(mark.lo.Y(), mark.hi.Y());
@@ -501,6 +501,10 @@ bool placeWithinBox(Item& label, const View::BracingMark& mark, const std::vecto
   label.points.front() = gp_Pnt2d(std::clamp(mark.at.X(), x0, x1), std::clamp(mark.at.Y(), y0, y1));
   const gp_Pnt2d start = label.points.front();
   if (isClear(label) || findNearbyPosition(label, scale, 24, isClear)) return true;
+  if (!fine) {  // lane drawfix: near its place only
+    label.points.front() = start;
+    return false;
+  }
   // Lane hlast (例題H の 3 回目の比べ 見1): the whole box, finely (1 mm across, 0.5 mm up and down), the nearest clear place to
   // the point: the steps of 3.5 mm went over the narrow bands a room's name fits in (over a door's head, under the ceiling,
   // beside the door), and the name stayed on the door's frame or the stair. Only the lines near the box are looked at.
@@ -753,7 +757,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     if (mark.within) {
       // Lane hlast (見1): no clear place anywhere in the room as cut: laid in the margin's column with a leader to the room
       // (the sheet's one rule for words with no place), not left on the room's lines.
-      if (!placeWithinBox(label, mark, items, scale)) {
+      if (!placeWithinBox(label, mark, items, scale, !mark.nearOnly)) {
         label.points.front() = mark.at;
         margin.emplace_back(mark.at, std::move(label));
         continue;
@@ -1632,13 +1636,29 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const double nameH = view.levelTextHeight, valueH = view.levelValueHeight;
   const double slope = std::tan(view.leaderAngle * M_PI / 180.0);  // the project's angle (DrawingStyle.h)
   const double row = (std::max(nameH, valueH) + 1.6) * s, rise = 2.0 * s;
-  const double start = leftmost - mark - 2.0 * s;  // the triangles, left of the dimensions and the drawing
-  double previousV = -1e300, previousAt = start, previousShoulder = -1e300;
-  for (const LevelMark& l : levels) {
+  // Lane drawfix (handson-pre 17, 例題H の立面・断面): a triangle under the shoulder of the level below it steps right
+  // of that one's triangle, not only one closer than a triangle: GL's stepped right, 基礎天端 (4.5 mm over it) came back
+  // to the first column, under GL's leader rising to its shoulder, and the leader ran through its triangle. The steps
+  // worked out first and the column moved left by the most of them, the triangles staying left of the dimensions and the
+  // drawing (before, the steps went right into the dimensions).
+  const double stepW = mark + 0.6 * s;
+  std::vector<int> stepOf(levels.size(), 0);
+  {
+    double v = -1e300, shoulder = -1e300;
+    for (std::size_t i = 0; i < levels.size(); ++i) {
+      if (i > 0 && (levels[i].v - v < 1.2 * mark || levels[i].v < shoulder + 0.5 * s)) stepOf[i] = stepOf[i - 1] + 1;
+      shoulder = std::max(levels[i].v + 0.9 * mark + rise, shoulder + row);
+      v = levels[i].v;
+    }
+  }
+  const int steps = levels.empty() ? 0 : *std::max_element(stepOf.begin(), stepOf.end());
+  const double start = leftmost - mark - 2.0 * s - steps * stepW;  // the triangles, left of the dimensions and the drawing
+  double previousShoulder = -1e300;
+  for (std::size_t li = 0; li < levels.size(); ++li) {
+    const LevelMark& l = levels[li];
     const std::string h = heightText(l);
     const double u1 = model.x1 + margin;
-    double at = start;
-    if (l.v - previousV < 1.2 * mark) at = previousAt + mark + 0.6 * s;
+    const double at = start + stepOf[li] * stepW;
     items.push_back(line(Pen::Level, gp_Pnt2d(start, l.v), gp_Pnt2d(u1, l.v)));
     {
       Item triangle;
@@ -1685,8 +1705,6 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
           items.push_back(std::move(i));
         }
     }
-    previousV = l.v;
-    previousAt = at;
     previousShoulder = shoulderY;
   }
   // docs/369: a dimension's value that runs through a line drawn before it (a short overhang's "450" over the wall of the

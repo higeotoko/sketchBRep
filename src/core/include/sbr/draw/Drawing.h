@@ -291,6 +291,10 @@ struct View {
     // floor to its ceiling, across its plan): looked for clear inside it only, and left at `at` (inside) when nothing in
     // it is clear, never moved onto another storey or over the roof.
     bool within = false;
+    // Lane drawfix (handson-pre 17): with `within`, looked for near `at` only (not over the whole box, finely), then the
+    // margin's column with its leader as other words with no place: a section's 「CH=」, placed after the rooms' names,
+    // from the place SectionRooms.cpp found clear (the fine search over every room took the drawing set hours).
+    bool nearOnly = false;
   };
   std::vector<BracingMark> bracingMarks;
   // Lane hdraw: the words' heights the project chose (doc::textHeights), for the sheet's layout (mm on paper).
