@@ -2185,6 +2185,22 @@ snap::SnapResult Viewport::snap(const QPoint& pos, std::optional<gp_Pnt> anchor,
     if (grid.snap) query.grid = snap::SnapQuery::Grid{doc::workAxisFrame(grid, workOffsets_[0]), grid.pitch};
   }
   snap::SnapResult r = inference_.snap(query);
+  if (snapCeiling_ && r.valid() && r.point.Z() > *snapCeiling_ &&
+      (r.kind == snap::SnapKind::Endpoint || r.kind == snap::SnapKind::Midpoint || r.kind == snap::SnapKind::OnEdge ||
+       r.kind == snap::SnapKind::OnFace || r.kind == snap::SnapKind::Intersection)) {
+    // Lane handfix: above the site tool's ceiling: the cursor's point on the work plane instead.
+    const gp_Pln plane = query.workPlane;
+    const gp_Dir n = plane.Axis().Direction();
+    const double along = gp_Vec(query.ray.direction).Dot(gp_Vec(n));
+    if (std::abs(along) > 1e-9) {
+      const double t = gp_Vec(query.ray.origin, plane.Location()).Dot(gp_Vec(n)) / along;
+      snap::SnapResult free;
+      free.kind = snap::SnapKind::WorkPlane;
+      free.point = query.ray.origin.Translated(gp_Vec(query.ray.direction) * t);
+      free.faceNormal = n;
+      r = free;
+    }
+  }
   // A fixed plan / elevation draws on its work plane (docs/44): a point
   // snapped to something in front of it or behind it is brought onto the
   // plane along the line of sight (Rhino's "project" snap). It stays where

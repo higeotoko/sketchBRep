@@ -2,6 +2,7 @@
 #include "sbr/doc/Overlays.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -11,7 +12,6 @@
 #include <gp_Trsf.hxx>
 #include <nlohmann/json.hpp>
 
-#include "sbr/ConstructionDiagnostics.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FireSpread.h"
@@ -54,9 +54,6 @@ std::string joined(const json& reasons) {
 double number(const json& j, const char* key, double fallback = -1.0) {
   return j.contains(key) && j.at(key).is_number() ? j.at(key).get<double>() : fallback;
 }
-gp_Pnt pointOf(const json& p) {
-  return gp_Pnt(p.at(0).get<double>(), p.at(1).get<double>(), p.size() > 2 ? p.at(2).get<double>() : 0.0);
-}
 
 std::vector<OverlayLegendRow> marginLegend(double lowFrom) {
   return {{"ample", "余裕あり（必要÷今 ≦ " + fixed(lowFrom) + "）", overlayColor("ample")},
@@ -87,19 +84,45 @@ int storeyNumber(const std::string& id) {  // 「1F」「2階」 → 1, 2; 0 whe
   return n;
 }
 
-void wallsOverlay(const Document& d, Overlay& out) {
-  const auto made = construction::structuralDiagnostics(d);
-  if (!made) {
-    out.notes.push_back("構造の診断を読めません：" + made.error());
-    return;
+// The storey's drawing height as construction::structuralDiagnostics places it: the lowest level whose name ends with
+// the word "<n>FL" ("<frame> 1FL"), Z=0 without one (a display position, not a structural input).
+double storeyElevation(const Document& d, const std::string& floor) {
+  const std::string token = floor + "FL";
+  bool found = false;
+  double z = 0;
+  for (const auto& level : d.settings().levels) {
+    const auto& n = level.name;
+    const auto at = n.rfind(token);
+    const bool starts = at == 0 || (at != std::string::npos && n[at - 1] == ' ');
+    if (!starts || at + token.size() != n.size()) continue;
+    if (!found || level.elevation < z) z = level.elevation;
+    found = true;
   }
-  const json r = json::parse(*made, nullptr, false);
-  const json wq = r.value("wall_quantity", json::object());
-  if (!wq.value("entered", false)) {
+  return z;
+}
+
+// Lane perfoverlay: from the wall calculation itself (check_wall_quantity, 0.02 s on 例題H), no longer through the
+// whole structural diagnosis, which also runs the frame check and the support paths (13-16 s) that are not shown here.
+void wallsOverlay(const Document& d, Overlay& out) {
+  bool entered = false;
+  if (!d.settings().wallCalculation.empty()) {
+    const json stored = json::parse(d.settings().wallCalculation, nullptr, false);
+    entered = stored.is_object() && (!stored.value("floors", json::array()).empty() || !stored.value("walls", json::array()).empty());
+  }
+  if (!entered) {
     out.notes.push_back("壁量の入力がありません（木造の壁量…で階と壁を入れると、壁量と四分割が色で出ます）");
     return;
   }
-  if (wq.contains("error")) out.notes.push_back("壁量：" + wq.value("error", std::string()));
+  const auto report = construction::checkWallQuantity(d);
+  if (!report) {
+    out.notes.push_back("壁量：" + report.error());
+    return;
+  }
+  const json wq = json::parse(*report, nullptr, false);
+  if (!wq.is_object()) {
+    out.notes.push_back("壁量：計算の結果を読めません");
+    return;
+  }
   // 壁量: one item per storey and direction, with its walls as lines.
   std::map<std::pair<std::string, std::string>, std::size_t> rowItem;
   for (const auto& row : wq.value("rows", json::array())) {
@@ -110,13 +133,14 @@ void wallsOverlay(const Document& d, Overlay& out) {
     const double existing = number(row, "existing_m"), required = number(row, "required_m");
     const std::string status = row.value("status", std::string("not_evaluated"));
     if (status == "not_evaluated" || required < 0 || existing < 0) {
-      item.grade = "unknown";
+      item.grading.least = "unknown";
       item.detail = "未評価：" + joined(row.value("reasons", json::array()));
     } else {
       const double usage = existing > 0 ? required / existing : 1e9;
       item.usage = existing > 0 ? std::optional<double>(usage) : std::nullopt;
-      item.grade = gradeOf(usage, out.lowFrom);
-      if (status == "fail") item.grade = "short";  // 準耐力壁等の 1/2 の決まり（docs/339）
+      item.grading.by = OverlayGrading::By::usage;
+      item.grading.value = usage;
+      if (status == "fail") item.grading.least = "short";  // 準耐力壁等の 1/2 の決まり（docs/339）
       item.detail = "必要壁量 " + fixed(required) + " m ÷ 存在壁量 " + fixed(existing) + " m" +
                     (existing > 0 ? " ＝ " + fixed(usage) : std::string("（存在壁量 0）")) +
                     (row.contains("semi_rule") ? "。" + row.value("semi_rule", std::string()) : std::string());
@@ -124,19 +148,24 @@ void wallsOverlay(const Document& d, Overlay& out) {
     rowItem[{floor, direction}] = out.items.size();
     out.items.push_back(std::move(item));
   }
-  for (const auto& w : r.value("walls", json::array())) {
-    const auto it = rowItem.find({w.value("floor", std::string()), w.value("direction", std::string())});
-    if (it == rowItem.end() || !w.contains("start") || !w.contains("end")) continue;
+  for (const auto& w : wq.value("walls", json::array())) {
+    const std::string floor = w.value("floor", std::string());
+    const auto it = rowItem.find({floor, w.value("direction", std::string())});
+    if (it == rowItem.end() || !w.contains("start") || !w.contains("end") || !w["start"].is_array() || !w["end"].is_array())
+      continue;
     OverlayItem& item = out.items[it->second];
-    item.lines.push_back({pointOf(w.at("start")), pointOf(w.at("end"))});
+    const double z = storeyElevation(d, floor);
+    item.lines.push_back({gp_Pnt(w["start"][0].get<double>(), w["start"][1].get<double>(), z),
+                          gp_Pnt(w["end"][0].get<double>(), w["end"][1].get<double>(), z)});
     const std::string id = w.value("id", std::string());
     if (!id.empty() && d.find(id)) item.targets.push_back(id);
   }
   // 四分割: each side part as a band at its storey.
-  for (const auto& row : wq.value("quarter", json::array())) {
+  for (const auto& row : wq.value("quarter_balance", json::array())) {
     const std::string floor = row.value("floor", std::string()), direction = row.value("direction", std::string());
     const std::string status = row.value("status", std::string("not_evaluated"));
     const double wallRatio = number(row, "wall_ratio");
+    const double z = storeyElevation(d, floor);
     for (const auto& s : row.value("strips", json::array())) {
       OverlayItem item;
       item.group = "四分割";
@@ -144,20 +173,21 @@ void wallsOverlay(const Document& d, Overlay& out) {
       item.label = floor + " " + direction + " 方向の側端（" + (direction == "X" ? "Y" : "X") + " の" + (low ? "小さい" : "大きい") + "側）";
       const double ratio = number(s, "ratio"), required = number(s, "required_m"), existing = number(s, "existing_m");
       if (status == "not_evaluated" || ratio < 0) {
-        item.grade = "unknown";
+        item.grading.least = "unknown";
         item.detail = "未評価：" + joined(row.value("reasons", json::array()));
       } else {
         const std::optional<double> usage = ratio > 0 ? std::optional<double>(1.0 / ratio) : std::nullopt;
         item.usage = usage;
-        item.grade = usage ? gradeOf(*usage, out.lowFrom) : "short";
+        item.grading.by = OverlayGrading::By::usage;
+        item.grading.value = usage;
+        if (!usage) item.grading.least = "short";
         // A side part short of its own quantity is still within the rule when the 壁率比 is 0.5 or more: 少ない.
-        if (item.grade == "short" && status == "pass") item.grade = "low";
+        if (status == "pass") item.grading.most = "low";
         item.detail = "側端の必要壁量 " + fixed(required) + " m ÷ 存在壁量 " + fixed(existing) + " m" +
                       (usage ? " ＝ " + fixed(*usage) : std::string()) + "（充足率 " + fixed(ratio) + "）。壁率比 " +
                       (wallRatio >= 0 ? fixed(wallRatio) : std::string("—")) + "：" + (status == "pass" ? "0.5 以上か両側が 1 を超える" : "0.5 未満");
       }
       if (s.contains("rect") && s.at("rect").is_array() && s.at("rect").size() == 2) {
-        const double z = number(s, "z", 0.0);
         const double x0 = s["rect"][0][0].get<double>(), y0 = s["rect"][0][1].get<double>();
         const double x1 = s["rect"][1][0].get<double>(), y1 = s["rect"][1][1].get<double>();
         item.areas.push_back({gp_Pnt(x0, y0, z), gp_Pnt(x1, y0, z), gp_Pnt(x1, y1, z), gp_Pnt(x0, y1, z)});
@@ -183,7 +213,7 @@ void columnsOverlay(const Document& d, Overlay& out) {
     c.box = d.worldBounds(*o);
     if (c.box.IsVoid()) return nullptr;
     c.item.group = "柱";
-    c.item.grade = "ample";
+    c.item.grading.by = OverlayGrading::By::usage;
     c.item.targets = {id};
     double x0, y0, z0, x1, y1, z1;
     c.box.Get(x0, y0, z0, x1, y1, z1);
@@ -191,9 +221,10 @@ void columnsOverlay(const Document& d, Overlay& out) {
     order.push_back(id);
     return &columns.emplace(id, std::move(c)).first->second;
   };
+  // A part without a figure (未評価) holds the column down whatever the bound; the worst figure grades the rest.
   const auto worse = [](OverlayItem& item, const std::string& grade, std::optional<double> usage) {
-    if (rank(grade) > rank(item.grade)) item.grade = grade;
-    if (usage && (!item.usage || *usage > *item.usage)) item.usage = usage;
+    if (!usage && rank(grade) > rank(item.grading.least)) item.grading.least = grade;
+    if (usage && (!item.usage || *usage > *item.usage)) item.usage = item.grading.value = usage;
   };
   // 柱の小径 (令43条1項): 必要な小径 ÷ 今の小径 of the column's row.
   bool anyDiameter = false;
@@ -265,7 +296,7 @@ void columnsOverlay(const Document& d, Overlay& out) {
   else if (rows == 0) out.notes.push_back("N値：耐力壁の端の柱がありません（壁量の計算の壁と架構の柱から出ます）");
   for (const ObjectId& id : order) {
     OverlayItem& item = columns.at(id).item;
-    if (item.detail.empty()) item.grade = "unknown";
+    if (item.detail.empty()) item.grading.least = "unknown";
     out.items.push_back(std::move(item));
   }
   if (columns.empty()) out.notes.push_back("柱がありません（架構の柱・通し柱を色で出します）");
@@ -285,19 +316,19 @@ void roomsOverlay(const Document& d, Overlay& out) {
     OverlayItem item;
     item.group = "採光・換気";
     item.label = room.name.empty() ? std::string("室") : room.name;
-    item.grade = "ample";
+    item.grading.by = OverlayGrading::By::usage;
     const auto take = [&](const std::string& state, double have, double ratio, const std::string& words, const std::string& what) {
-      std::string grade = "unknown";
+      std::string grade = "unknown";  // the grade whatever the bound; a figure within the 参考値 is graded by the bound
       std::optional<double> usage;
       if (state == "参考値内" || state == "参考値を外れる") {
         const double need = floor * ratio;
         usage = have > 0 ? std::optional<double>(need / have) : std::nullopt;
-        grade = state == "参考値を外れる" ? "short" : usage ? gradeOf(*usage, out.lowFrom) : "short";
+        grade = state == "参考値を外れる" || !usage ? "short" : "ample";
       } else if (state == "換気設備" || state == "対象外") {
         grade = "ample";
       }
-      if (rank(grade) > rank(item.grade)) item.grade = grade;
-      if (usage && (!item.usage || *usage > *item.usage)) item.usage = usage;
+      if (rank(grade) > rank(item.grading.least)) item.grading.least = grade;
+      if (usage && (!item.usage || *usage > *item.usage)) item.usage = item.grading.value = usage;
       item.detail += (item.detail.empty() ? "" : "\n") + what + "（" + state + (usage ? "、必要÷有効 " + fixed(*usage) : std::string()) + "）：" + words;
     };
     take(check.daylightState, input.daylightArea + (paired ? input.pairedDaylight : 0.0), 1.0 / 7.0, check.daylightText, "採光");
@@ -365,12 +396,15 @@ void heightOverlay(const Document& d, Overlay& out) {
     item.targets = {row.id};
     const std::string by = row.controllingSource ? std::string("（") + sources[static_cast<int>(*row.controllingSource)] + "）" : std::string();
     if (!row.excessMm) {
-      item.grade = "unknown";
+      item.grading.least = "unknown";
       item.detail = row.state + "：制限面との差を出せません";
     } else {
       const double excess = *row.excessMm;
-      item.grade = excess > 0.01 ? "short" : excess >= -out.nearMm ? "low" : "ample";
-      if (row.needsReview && item.grade != "short") item.grade = "unknown";
+      // over the surface: more than 0.01 mm above it; 近い: within nearMm under it
+      item.grading.by = OverlayGrading::By::gap;
+      item.grading.value = -excess;
+      item.grading.overUpTo = std::nextafter(-0.01, -1.0);
+      item.grading.review = row.needsReview;
       item.detail = row.state + by + "：" + (excess > 0.01 ? "制限面を " + grouped(excess) + " mm 超える" : "制限面まで " + grouped(-excess) + " mm");
     }
     out.items.push_back(std::move(item));
@@ -407,11 +441,14 @@ void fireOverlay(const Document& d, Overlay& out) {
       if (floor.z <= entry.row.center.Z() + 1.0 && floor.z > best) best = floor.z, metres = floor.metres;
     const std::string status = fireSpreadStatus(entry.status);
     if (!entry.distance || metres == 0) {
-      item.grade = "unknown";
+      item.grading.least = "unknown";
       item.detail = status + "：" + entry.note;
     } else {
       const double limit = metres * 1000.0, distance = *entry.distance;
-      item.grade = distance <= limit + 1.0 ? "short" : distance <= limit + out.nearMm ? "low" : "ample";
+      // in the band: within 1 mm beyond its line; 近い: within nearMm beyond it
+      item.grading.by = OverlayGrading::By::gap;
+      item.grading.value = distance - limit;
+      item.grading.overUpTo = 1.0;
       item.detail = status + "：" + entry.basis + "まで " + grouped(distance) + " mm（" + std::to_string(metres) + " m の線から " +
                     (distance <= limit + 1.0 ? "内に入る" : grouped(distance - limit) + " mm 外") + "）。" + entry.note;
     }
@@ -429,7 +466,7 @@ void permitOverlay(const Document& d, Overlay& out) {
       if (grade.empty()) continue;
       OverlayItem item;
       item.group = "段階" + std::to_string(stage);
-      item.grade = grade;
+      item.grading.least = grade;  // the row's state: no bound
       item.label = "段階" + std::to_string(stage) + " " + c.item + "（" + c.state + "）";
       item.detail = c.details;
       for (const ObjectId& id : c.targets)
@@ -437,6 +474,59 @@ void permitOverlay(const Document& d, Overlay& out) {
       out.items.push_back(std::move(item));
     }
 }
+
+// The grade of an item under the bounds (the one place grades are made, for overlayOf and regradeOverlay alike).
+std::string gradeFor(const OverlayGrading& g, double lowFrom, double nearMm) {
+  std::string grade = g.least;
+  const auto worsen = [&](const std::string& other) {
+    if (rank(other) > rank(grade)) grade = other;
+  };
+  if (g.by == OverlayGrading::By::usage && g.value) worsen(gradeOf(*g.value, lowFrom));
+  if (g.by == OverlayGrading::By::gap && g.value) {
+    worsen(*g.value <= g.overUpTo ? "short" : *g.value <= nearMm ? "low" : "ample");
+    if (g.review && grade != "short") grade = "unknown";
+  }
+  if (!g.most.empty() && rank(grade) > rank(g.most)) grade = g.most;
+  return grade;
+}
+
+// The guide, the thresholds in words and the legend of the kind under the overlay's bounds.
+void describe(Overlay& out) {
+  if (out.kind == "permit") {
+    out.guide = "段階の残りの目安（行の状態のまま。合格とは言わない）";
+    out.thresholds = "申請の段階（permit_checks）の行の状態：規定外＝赤、要確認（未評価・未確認を含む）＝黄、未入力（未記入を含む）＝灰。それ以外の行は色を付けません";
+    out.legend = {{"規定外", "規定外（参考値を外れる・食い違いを含む）", overlayColor("規定外")},
+                  {"要確認", "要確認（未評価・未確認を含む）", overlayColor("要確認")},
+                  {"未入力", "未入力（未記入を含む）", overlayColor("未入力")}};
+    return;
+  }
+  if (out.kind == "height") {
+    out.guide = "近さの目安（合格とは言わない）";
+    out.thresholds = "保存した高さの検討の制限面（半透明）と、部分のいちばん高い所の差。制限面を超える：赤、" + metresText(out.nearMm) +
+                     " 以内で下：黄（近い）、それより下：緑、出せない・要確認：灰。近さの幅は画面で変えられます（計算は変わりません）";
+    out.legend = nearLegend(out.nearMm, "制限面を超える", "近い", "離れている");
+    for (const auto& s : out.surfaces) out.legend.push_back({"surface", s.name + "の面（半透明）", s.rgb});
+    return;
+  }
+  if (out.kind == "fire") {
+    out.guide = "近さの目安（合格とは言わない）";
+    out.thresholds = "延焼のおそれのある部分（1階 3 m・2階以上 5 m の帯、半透明）と、開口から基準線までの距離（延焼の画面と同じ）。帯の中：赤、帯の外 " +
+                     metresText(out.nearMm) + " 以内：黄（近い）、それより外：緑、出せない：灰";
+    out.legend = nearLegend(out.nearMm, "帯の中（延焼のおそれのある部分）", "帯の外で近い", "離れている");
+    std::vector<std::string> seen;
+    for (const auto& s : out.surfaces)
+      if (std::find(seen.begin(), seen.end(), s.name) == seen.end()) {
+        seen.push_back(s.name);
+        out.legend.push_back({"surface", s.name + "（半透明）", s.rgb});
+      }
+    return;
+  }
+  out.guide = kOverlayGuide;
+  out.thresholds = marginThresholds(out.lowFrom);
+  out.legend = marginLegend(out.lowFrom);
+}
+
+std::atomic<long long> runs{0};
 }  // namespace
 
 const std::vector<std::pair<std::string, std::string>>& overlayKinds() {
@@ -448,13 +538,25 @@ const std::vector<std::pair<std::string, std::string>>& overlayKinds() {
 }
 
 std::array<int, 3> overlayColor(const std::string& grade) {
-  if (grade == "ample") return {250, 250, 250};
+  // 余裕あり: a pale green, not white, so it shows against the white model (lane perfoverlay, handson-pre).
+  if (grade == "ample") return {150, 215, 150};
   if (grade == "low" || grade == "要確認") return {245, 200, 40};
   if (grade == "short" || grade == "規定外") return {225, 45, 35};
   return {150, 150, 150};  // unknown / 未入力
 }
 
+void regradeOverlay(Overlay& overlay, double lowFrom, double nearMm) {
+  overlay.lowFrom = std::clamp(lowFrom, 0.5, 1.0);
+  overlay.nearMm = std::clamp(nearMm, 100.0, 5000.0);
+  if (overlay.title.empty()) return;  // an unknown kind: nothing to grade
+  describe(overlay);
+  for (OverlayItem& item : overlay.items) item.grade = gradeFor(item.grading, overlay.lowFrom, overlay.nearMm);
+}
+
+long long overlayRuns() { return runs.load(); }
+
 Overlay overlayOf(const Document& document, const std::string& kind, double lowFrom, double nearMm) {
+  ++runs;
   Overlay out;
   out.kind = kind;
   out.lowFrom = std::clamp(lowFrom, 0.5, 1.0);
@@ -465,43 +567,13 @@ Overlay overlayOf(const Document& document, const std::string& kind, double lowF
     out.notes.push_back("重ねて見せる物の種類が違います（walls / columns / rooms / permit / height / fire）");
     return out;
   }
-  if (kind == "permit") {
-    out.guide = "段階の残りの目安（行の状態のまま。合格とは言わない）";
-    out.thresholds = "申請の段階（permit_checks）の行の状態：規定外＝赤、要確認（未評価・未確認を含む）＝黄、未入力（未記入を含む）＝灰。それ以外の行は色を付けません";
-    out.legend = {{"規定外", "規定外（参考値を外れる・食い違いを含む）", overlayColor("規定外")},
-                  {"要確認", "要確認（未評価・未確認を含む）", overlayColor("要確認")},
-                  {"未入力", "未入力（未記入を含む）", overlayColor("未入力")}};
-    permitOverlay(document, out);
-    return out;
-  }
-  if (kind == "height") {
-    out.guide = "近さの目安（合格とは言わない）";
-    out.thresholds = "保存した高さの検討の制限面（半透明）と、部分のいちばん高い所の差。制限面を超える：赤、" + metresText(out.nearMm) +
-                     " 以内で下：黄（近い）、それより下：白、出せない・要確認：灰。近さの幅は画面で変えられます（計算は変わりません）";
-    out.legend = nearLegend(out.nearMm, "制限面を超える", "近い", "離れている");
-    heightOverlay(document, out);
-    for (const auto& s : out.surfaces) out.legend.push_back({"surface", s.name + "の面（半透明）", s.rgb});
-    return out;
-  }
-  if (kind == "fire") {
-    out.guide = "近さの目安（合格とは言わない）";
-    out.thresholds = "延焼のおそれのある部分（1階 3 m・2階以上 5 m の帯、半透明）と、開口から基準線までの距離（延焼の画面と同じ）。帯の中：赤、帯の外 " +
-                     metresText(out.nearMm) + " 以内：黄（近い）、それより外：白、出せない：灰";
-    out.legend = nearLegend(out.nearMm, "帯の中（延焼のおそれのある部分）", "帯の外で近い", "離れている");
-    fireOverlay(document, out);
-    std::vector<std::string> seen;
-    for (const auto& s : out.surfaces)
-      if (std::find(seen.begin(), seen.end(), s.name) == seen.end()) {
-        seen.push_back(s.name);
-        out.legend.push_back({"surface", s.name + "（半透明）", s.rgb});
-      }
-    return out;
-  }
-  out.thresholds = marginThresholds(out.lowFrom);
-  out.legend = marginLegend(out.lowFrom);
-  if (kind == "walls") wallsOverlay(document, out);
+  if (kind == "permit") permitOverlay(document, out);
+  else if (kind == "height") heightOverlay(document, out);
+  else if (kind == "fire") fireOverlay(document, out);
+  else if (kind == "walls") wallsOverlay(document, out);
   else if (kind == "rooms") roomsOverlay(document, out);
   else columnsOverlay(document, out);
+  regradeOverlay(out, out.lowFrom, out.nearMm);
   return out;
 }
 

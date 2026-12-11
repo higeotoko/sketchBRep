@@ -59,7 +59,7 @@ void MainWindow::showPorchDialog(const doc::ObjectId& id, int openingIndex, cons
   } else {
     const auto kind = object->attributes.find("kind");
     if (kind == object->attributes.end() || kind->second != "wall" || openingIndex < 1) {
-      reportError(tr("扉（開口）を選んでから「ポーチを付ける」を押してください（壁を選び、プロパティの開口の行から）"));
+      reportError(tr("扉（開口）を選んでから「ポーチを付ける」を押してください（平面で扉をクリックするか壁を選び、プロパティの開口の行の「この扉に付ける ▾」から）"));
       return;
     }
     base.host = id;
@@ -82,7 +82,7 @@ void MainWindow::showPorchDialog(const doc::ObjectId& id, int openingIndex, cons
   dialog.setWindowTitle(current ? tr("ポーチを直す") : ground0 ? tr("段を付ける") : tr("ポーチを付ける"));
   auto* layout = new QVBoxLayout(&dialog);
   auto* head = new QLabel(tr("扉の前に、ポーチ（土間・タイルの床と段）または地面の段を置きます。床は地面（GL）から上端まで、段は前に並びます。"
-                             "寸法は描くための値で、法令の値ではありません。床面積・建築面積の扱いは OK の後に出ます。Ctrl+Z 1 回で戻せます。"),
+                             "寸法は描くための値で、法令の値ではありません。床面積・建築面積の扱いは、下のボタンを押した後に出ます。Ctrl+Z 1 回で戻せます。"),
                           &dialog);
   head->setWordWrap(true);
   layout->addWidget(head);

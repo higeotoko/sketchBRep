@@ -88,13 +88,63 @@ class Visual1Gui : public QObject {
     QCOMPARE(panel->overlay().lowFrom, 0.5);
     QVERIFY(thresholds->text().contains(QStringLiteral("0.50")));
     QCOMPARE(m.history().revision(), revision);
+    // Lane perfoverlay: the bounds recolour what is there, nothing is worked out again (20 s per step on 例題H).
+    panel->setKind("walls");
+    QApplication::processEvents();
+    const long long runs = doc::overlayRuns();
+    const int rows = table->rowCount();
+    for (double v : {0.85, 0.6, 1.0, 0.9}) {
+      low->setValue(v);
+      QApplication::processEvents();
+    }
+    auto* nearMm = panel->findChild<QDoubleSpinBox*>(QStringLiteral("overlayNearMm"));
+    QVERIFY(nearMm);
+    nearMm->setValue(2000);
+    QApplication::processEvents();
+    QCOMPARE(doc::overlayRuns(), runs);
+    QCOMPARE(table->rowCount(), rows);
+    QVERIFY(thresholds->text().contains(QStringLiteral("0.90")));
+    // The grades follow the bound as a fresh overlay's would.
+    low->setValue(0.5);
+    QApplication::processEvents();
+    const doc::Overlay fresh = doc::overlayOf(m.document(), "walls", 0.5);
+    QCOMPARE(panel->overlay().items.size(), fresh.items.size());
+    for (std::size_t k = 0; k < fresh.items.size(); ++k) QCOMPARE(panel->overlay().items[k].grade, fresh.items[k].grade);
+    low->setValue(0.9);
+    QApplication::processEvents();
+    // 余裕あり in a pale green (white could not be told from the white model), in the legend and the table alike.
+    auto* ample = panel->findChild<QLabel*>(QStringLiteral("overlayLegend_ample"));
+    QVERIFY(ample);
+    QVERIFY2(ample->text().contains(QStringLiteral("#96d796")), qPrintable(ample->text()));
+    for (int r = 0; r < table->rowCount(); ++r)
+      if (panel->overlay().items[static_cast<std::size_t>(r)].grade == "ample")
+        QCOMPARE(table->item(r, 0)->background().color(), QColor(150, 215, 150));
+    // Opened again over the unchanged model: the colours it has, nothing worked out (11 s on 例題H).
+    const long long beforeReopen = doc::overlayRuns();
+    panel->close();
+    QApplication::processEvents();
+    action->trigger();
+    QTRY_VERIFY(panel->isVisible());
+    QApplication::processEvents();
+    QCOMPARE(doc::overlayRuns(), beforeReopen);
+    QCOMPARE(table->rowCount(), rows);
+    QVERIFY(w.viewport().overlayShapeCount() > 0);
+    // モデルから更新 works it out whatever.
+    panel->findChild<QPushButton*>(QStringLiteral("overlayRefresh"))->click();
+    QApplication::processEvents();
+    QCOMPARE(doc::overlayRuns(), beforeReopen + 1);
+    panel->setKind("columns");
+    QApplication::processEvents();
     // An edit clears the colours until 更新.
     run("create_box", {{"origin", {5000, 5000, 0}}, {"width", 100}, {"depth", 100}, {"height", 100}});
     QApplication::processEvents();
     QCOMPARE(w.viewport().overlayShapeCount(), std::size_t(0));
     QCOMPARE(table->rowCount(), 0);
-    panel->findChild<QPushButton*>(QStringLiteral("overlayRefresh"))->click();
+    // Opened over a changed model: worked out again, once.
+    const long long beforeEdit = doc::overlayRuns();
+    action->trigger();
     QApplication::processEvents();
+    QCOMPARE(doc::overlayRuns(), beforeEdit + 1);
     QVERIFY(table->rowCount() > 0);
     QVERIFY(w.viewport().overlayShapeCount() > 0);
     // Closed: nothing left on the model.

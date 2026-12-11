@@ -160,6 +160,8 @@ QString joinFollowText(const doc::JoinFollow& joins);
 // top level): the child of `context` holding it (the root at top level);
 // empty when the leaf lies outside the edited group.
 doc::ObjectId addressedIn(const doc::Document& document, const doc::ObjectId& leaf, const doc::ObjectId& context);
+// In a plan: the opening (its wall, its number) whose place in the plan is under `pos` (docs/114, lane handfix).
+std::optional<std::pair<doc::ObjectId, std::size_t>> planOpeningAt(ToolHost& host, const QPoint& pos);
 
 // Click: face or edge. Double-click: plus its neighbours (face -> bounding
 // edges, edge -> adjacent faces). Triple-click: the whole object. Geometry

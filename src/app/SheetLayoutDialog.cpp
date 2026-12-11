@@ -599,6 +599,13 @@ std::size_t fingerprint(const draw::Sheet& s) {
   return h;
 }
 
+// Lane perfdrawings: the check's findings of the sheets last made (by number and name, with the sheet's fingerprint), so
+// the set kept from before is shown at once with its marks while it is made again (the marks are worked out again then).
+std::map<std::string, std::pair<std::size_t, std::vector<draw::SheetFinding>>>& lastFindings() {
+  static std::map<std::string, std::pair<std::size_t, std::vector<draw::SheetFinding>>> kept;
+  return kept;
+}
+
 }  // namespace
 
 struct SheetLayoutDialog::Impl {
@@ -632,6 +639,8 @@ struct SheetLayoutDialog::Impl {
   QToolButton* singleButton = nullptr;
   QLabel* barIssues = nullptr;
   bool running = false, dirty = false, keepView = false;
+  // Lane perfdrawings: the sheets shown are of the model as it was (shown while they are made again).
+  bool stale = false;
   QTimer* timer = nullptr;
   QListWidget* list = nullptr;
   Canvas* canvas = nullptr;
@@ -651,7 +660,8 @@ struct SheetLayoutDialog::Impl {
 
   explicit Impl(doc::Modeler& m, doc::DrawingSetSpec s) : modeler(m), spec(std::move(s)) {
     // The views kept while only the papers' hand work changes: a word moved is drawn again in a moment.
-    if (!spec.cache) spec.cache = doc::newDrawingSetCache();
+    // Lane perfdrawings: the app's one cache (the set written from the File menu, the AI's commands).
+    if (!spec.cache) spec.cache = doc::sharedDrawingSetCache();
   }
 
   int index() const {
@@ -682,14 +692,36 @@ struct SheetLayoutDialog::Impl {
   }
   void showStatus() {
     QStringList lines;
-    if (running) lines << QStringLiteral("図面を描き直しています…（その間も続けて動かせます）");
+    if (running && stale)
+      lines << QStringLiteral("【古い図】いま出ているのは前に作った図です。描き直しています…（描き終わると入れ替わります。その間も続けて動かせます）");
+    else if (running) lines << QStringLiteral("図面を描き直しています…（その間も続けて動かせます）");
     if (!message.isEmpty()) lines << message;
     if (const draw::Sheet* s = sheet()) {
       lines << QStringLiteral("%1 横・1:%2　手で仕上げた字：%3").arg(QString::fromStdString(s->paper)).arg(s->scale).arg(byHand(*s));
       for (const std::string& n : s->notes) lines << QString::fromStdString(n);
     }
     status->setText(lines.join(QStringLiteral("\n")));
-    status->setStyleSheet(failed ? QStringLiteral("color: #b00020;") : QString());
+    status->setStyleSheet(failed ? QStringLiteral("color: #b00020;") : running && stale ? QStringLiteral("color: #c25e00;") : QString());
+    const QString title = QStringLiteral("図面一式（プレビュー・重なりの手直し・書き出し）");
+    q->setWindowTitle(running && stale ? title + QStringLiteral("　― 古い図（描き直し中）") : title);
+  }
+  // Lane perfdrawings: on opening, the set the app made last with this spec shown at once (marked old while it is not
+  // the model's as it is now and is made again).
+  void showKept() {
+    if (set) return;
+    const auto kept = doc::keptDrawingSet(spec.cache, modeler.document(), spec);
+    if (!kept.set) return;
+    set = *kept.set;
+    findings.assign(set->sheets.size(), {});
+    for (std::size_t i = 0; i < set->sheets.size(); ++i) {
+      const auto it = lastFindings().find(set->numbers[i] + "|" + set->names[i]);
+      if (it != lastFindings().end() && it->second.first == fingerprint(set->sheets[i])) findings[i] = it->second.second;
+    }
+    stale = !kept.current;
+    buildIssues();
+    fillList();
+    showCurrent(false);
+    keepView = true;
   }
 
   void start() {
@@ -697,6 +729,9 @@ struct SheetLayoutDialog::Impl {
       dirty = true;
       return;
     }
+    const bool shown = set.has_value();
+    showKept();
+    if (shown) stale = true;  // what is shown is made again: old until the new one comes
     auto snapshot = std::make_shared<const doc::Document>(modeler.document());
     job = std::async(std::launch::async, [snapshot, spec = spec] {
       Made made;
@@ -725,12 +760,16 @@ struct SheetLayoutDialog::Impl {
       return;
     }
     timer->stop();
+    stale = false;
     if (!made.set) {
       say(QStringLiteral("図面一式を作れませんでした：%1").arg(QString::fromStdString(made.error)), true);
       return;
     }
     set = std::move(*made.set);
     findings = std::move(made.findings);
+    lastFindings().clear();
+    for (std::size_t i = 0; i < set->sheets.size() && i < findings.size(); ++i)
+      lastFindings()[set->numbers[i] + "|" + set->names[i]] = {fingerprint(set->sheets[i]), findings[i]};
     buildIssues();
     if (firstTotal < 0) firstTotal = total();
     fillList();
@@ -1608,6 +1647,7 @@ SheetLayoutDialog::~SheetLayoutDialog() {
 }
 
 bool SheetLayoutDialog::computing() const { return d->running; }
+bool SheetLayoutDialog::showingOld() const { return d->running && d->stale; }
 void SheetLayoutDialog::refreshNow() { d->poll(true); }
 const draw::Sheet* SheetLayoutDialog::sheet() const { return d->sheet(); }
 QWidget* SheetLayoutDialog::canvas() const { return d->canvas; }

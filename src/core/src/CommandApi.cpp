@@ -90,11 +90,9 @@
 #include "sbr/geom/Operations.h"
 
 // Lane f6: the views of the drawing set kept between the commands of the AI (Schedules.h DrawingSetCache): a word moved by hand
-// and the sheet checked again lays the papers out again without computing the views again.
-static std::shared_ptr<sbr::doc::DrawingSetCache> apiDrawingSetCache() {
-  static const std::shared_ptr<sbr::doc::DrawingSetCache> cache = sbr::doc::newDrawingSetCache();
-  return cache;
-}
+// and the sheet checked again lays the papers out again without computing the views again. Lane perfdrawings: the app's
+// one cache (F6 and the set written from the File menu make it through the same).
+static std::shared_ptr<sbr::doc::DrawingSetCache> apiDrawingSetCache() { return sbr::doc::sharedDrawingSetCache(); }
 
 namespace sbr::api {
 namespace {
@@ -8343,7 +8341,7 @@ const std::vector<CommandDef>& commands() {
        "sections after the plans, one per active vertical section plane (set_section) or else A-A (cut east-west, seen "
        "from the south) and B-B (cut north-south, seen from the east) through the middle; the plans mark where they are "
        "cut, with the sections' sheet numbers. Files that are there are not replaced: "
-       "refused, nothing written. (One PDF of all the sheets: from the app's File menu.) 'format' layout (docs/185): "
+       "refused, nothing written (a set of the same prefix in the folder is refused before the set is made). (One PDF of all the sheets: from the app's File menu.) 'format' layout (docs/185): "
        "one LayOut document '<prefix>drawings.layout' in 'folder', a page per sheet named by its number and name "
        "(needs the LayOut part of the SketchUp SDK).",
        SCHEMA({"type": "object", "properties": {"folder": {"type": "string"}, "format": {"enum": ["dxf", "jww", "layout"]},
@@ -8364,12 +8362,28 @@ const std::vector<CommandDef>& commands() {
          spec.sections = a.value("sections", true);
          const std::string format = textOr(a, "format", "dxf");
          if (format != "dxf" && format != "jww" && format != "layout") throw ApiError("'format': dxf, jww or layout");
-         const auto set = must(doc::drawingSet(m.document(), spec));
+         // Lane perfdrawings: the folder looked at before the set is made (making it takes a minute or more): a set of
+         // this prefix there already (a file named <prefix><number>_... of this format) is refused at once.
          const std::filesystem::path folder = std::filesystem::u8path(text(a, "folder"));
          std::error_code error;
          if (!std::filesystem::is_directory(folder, error)) throw ApiError("The folder does not exist");
+         const std::filesystem::path layoutFile = folder / std::filesystem::u8path(spec.prefix + "drawings.layout");
+         if (format == "layout" && std::filesystem::exists(layoutFile, error))
+           throw ApiError("'" + layoutFile.filename().u8string() + "' is there already (nothing was written)");
+         if (format != "layout")
+           for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
+             const std::string name = entry.path().filename().u8string();
+             if (entry.path().extension().u8string() != "." + format || name.rfind(spec.prefix, 0) != 0) continue;
+             std::size_t at = spec.prefix.size(), digits = 0;
+             while (at + digits < name.size() && std::isdigit(static_cast<unsigned char>(name[at + digits]))) ++digits;
+             if (digits > 0 && at + digits < name.size() && name[at + digits] == '_')
+               throw ApiError("'" + name + "' is there already: a drawing set numbered " + spec.prefix +
+                              " is in the folder (nothing was written)");
+           }
+         spec.cache = apiDrawingSetCache();  // lane perfdrawings: the set made once for the app
+         const auto set = must(doc::drawingSet(m.document(), spec));
          if (format == "layout") {
-           const std::filesystem::path file = folder / std::filesystem::u8path(spec.prefix + "drawings.layout");
+           const std::filesystem::path& file = layoutFile;
            if (std::filesystem::exists(file, error)) throw ApiError("'" + file.filename().u8string() + "' is there already (nothing was written)");
            std::vector<std::string> names;
            json pages = json::array();

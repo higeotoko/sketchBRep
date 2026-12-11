@@ -9,6 +9,7 @@
 #include <Bnd_Box.hxx>
 #include <string>
 
+#include "sbr/ConstructionDiagnostics.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Overlays.h"
@@ -18,6 +19,31 @@ using namespace sbr::doc;
 using nlohmann::json;
 
 namespace {
+// Lane perfoverlay: new bounds recolour the overlay already made without working it out again, to the same grades, legend
+// and thresholds as an overlay made with those bounds.
+void expectRegradeMatches(const Document& d, const std::string& kind, double low, double nearMm, double low2, double near2) {
+  Overlay o = overlayOf(d, kind, low, nearMm);
+  const Overlay fresh = overlayOf(d, kind, low2, near2);
+  const long long runs = overlayRuns();
+  regradeOverlay(o, low2, near2);
+  EXPECT_EQ(overlayRuns(), runs) << kind;
+  EXPECT_EQ(o.lowFrom, fresh.lowFrom);
+  EXPECT_EQ(o.nearMm, fresh.nearMm);
+  EXPECT_EQ(o.thresholds, fresh.thresholds) << kind;
+  EXPECT_EQ(o.guide, fresh.guide) << kind;
+  ASSERT_EQ(o.legend.size(), fresh.legend.size()) << kind;
+  for (std::size_t k = 0; k < o.legend.size(); ++k) {
+    EXPECT_EQ(o.legend[k].words, fresh.legend[k].words) << kind;
+    EXPECT_EQ(o.legend[k].rgb, fresh.legend[k].rgb) << kind;
+  }
+  ASSERT_EQ(o.items.size(), fresh.items.size()) << kind;
+  for (std::size_t k = 0; k < o.items.size(); ++k) {
+    EXPECT_EQ(o.items[k].grade, fresh.items[k].grade) << kind << " " << o.items[k].label << "：" << o.items[k].detail;
+    EXPECT_EQ(o.items[k].usage, fresh.items[k].usage) << kind;
+    EXPECT_EQ(o.items[k].detail, fresh.items[k].detail) << kind;
+  }
+}
+
 struct Visual1 : testing::Test {
   Modeler m;
   api::CommandApi api{m};
@@ -62,7 +88,7 @@ struct Visual1 : testing::Test {
     EXPECT_EQ(walls.guide, "余裕の目安（合格とは言わない）");
     EXPECT_NE(walls.thresholds.find("0.90"), std::string::npos);
     ASSERT_EQ(walls.legend.size(), 4u);
-    EXPECT_EQ(walls.legend[0].rgb, (std::array<int, 3>{250, 250, 250}));  // 余裕あり＝白
+    EXPECT_EQ(walls.legend[0].rgb, (std::array<int, 3>{150, 215, 150}));  // 余裕あり＝薄い緑（白では白い建物と見分けられない）
     int rows = 0, bands = 0;
     for (const auto& i : walls.items) {
       if (i.group == "壁量") {
@@ -131,6 +157,49 @@ struct Visual1 : testing::Test {
     EXPECT_EQ(r["legend"][1]["rgb"], json::array({245, 200, 40}));  // 少ない＝黄
     call("overlay", {{"kind", "other"}}, false);
     EXPECT_EQ(m.history().revision(), revision);
+    // Lane perfoverlay: a new bound recolours without working out again, both ways.
+    for (const char* kind : {"walls", "columns", "permit"}) {
+      expectRegradeMatches(m.document(), kind, 0.9, 1000, 0.5, 1000);
+      expectRegradeMatches(m.document(), kind, 0.5, 1000, 1.0, 1000);
+    }
+    wallsAsTheDiagnosisPlacedThem();
+  }
+  // Lane perfoverlay: the walls read from the wall calculation itself are drawn where the structural diagnosis (the way
+  // they were read before) places them: the same rows, walls and side parts at the same heights.
+  void wallsAsTheDiagnosisPlacedThem() {
+    const auto made = construction::structuralDiagnostics(m.document());
+    ASSERT_TRUE(made) << made.error();
+    const json r = json::parse(*made);
+    const json wq = r.at("wall_quantity");
+    const Overlay walls = overlayOf(m.document(), "walls");
+    std::map<std::string, const OverlayItem*> byLabel;
+    std::vector<const OverlayItem*> strips;
+    for (const auto& i : walls.items) {
+      if (i.group == "壁量") byLabel[i.label] = &i;
+      if (i.group == "四分割") strips.push_back(&i);
+    }
+    ASSERT_EQ(byLabel.size(), wq.at("rows").size());
+    std::map<std::string, std::size_t> lines;
+    for (const auto& w : r.at("walls")) {
+      const std::string label = w.value("floor", std::string()) + " " + w.value("direction", std::string()) + " 方向";
+      ASSERT_TRUE(byLabel.count(label)) << label;
+      const OverlayItem& item = *byLabel[label];
+      const std::size_t k = lines[label]++;
+      ASSERT_LT(k, item.lines.size()) << label;
+      for (int e = 0; e < 2; ++e)
+        for (int c = 0; c < 3; ++c)
+          EXPECT_DOUBLE_EQ(item.lines[k][e].Coord(c + 1), w.at(e == 0 ? "start" : "end").at(c).get<double>()) << label;
+    }
+    for (const auto& [label, item] : byLabel) EXPECT_EQ(item->lines.size(), lines[label]) << label;
+    std::size_t s = 0;
+    for (const auto& row : wq.at("quarter"))
+      for (const auto& strip : row.at("strips")) {
+        ASSERT_LT(s, strips.size());
+        ASSERT_EQ(strips[s]->areas.size(), 1u);
+        EXPECT_DOUBLE_EQ(strips[s]->areas[0][0].Z(), strip.at("z").get<double>());
+        ++s;
+      }
+    EXPECT_EQ(s, strips.size());
   }
 };
 }  // namespace
@@ -189,6 +258,8 @@ TEST(Visual1Rooms, EachRoomFilledByItsDaylightAndVentilation) {
   EXPECT_NEAR(*o.items[0].usage, 0.765, 0.01) << o.items[0].detail;
   EXPECT_EQ(o.items[0].grade, "ample") << o.items[0].detail;
   EXPECT_EQ(overlayOf(m.document(), "rooms", 0.5).items[0].grade, "low");
+  expectRegradeMatches(m.document(), "rooms", 0.9, 1000, 0.5, 1000);
+  expectRegradeMatches(m.document(), "rooms", 0.5, 1000, 0.9, 1000);
 }
 
 namespace {
@@ -240,6 +311,8 @@ TEST_F(Visual1Site, PartsColouredByHowNearTheyComeToTheLimits) {
   // 「近い」の幅 300: the wall 450 under is no longer 近い.
   for (const auto& i : overlayOf(m.document(), "height", 0.9, 300).items)
     if (i.targets[0] == closeWall) EXPECT_EQ(i.grade, "ample") << i.detail;
+  expectRegradeMatches(m.document(), "height", 0.9, 1000, 0.9, 300);  // the same through regradeOverlay
+  expectRegradeMatches(m.document(), "height", 0.9, 300, 0.9, 2000);
   // No study: says so.
   Modeler empty;
   EXPECT_FALSE(overlayOf(empty.document(), "height").notes.empty());
@@ -266,6 +339,8 @@ TEST_F(Visual1Site, OpeningsColouredByTheirDistanceToTheFireLines) {
   for (const auto& i : o.items) seen += i.label + "=" + i.grade + "：" + i.detail + "\n";
   EXPECT_EQ(in, 1) << seen;
   EXPECT_EQ(apartCount, 1) << seen;
+  expectRegradeMatches(m.document(), "fire", 0.9, 1000, 0.9, 5000);
+  expectRegradeMatches(m.document(), "fire", 0.9, 5000, 0.9, 100);
   const json r = json::parse(api.execute(json{{"command", "overlay"}, {"args", {{"kind", "fire"}}}}.dump()));
   EXPECT_FALSE(r["result"]["surfaces"].empty()) << r.dump().substr(0, 300);
 }

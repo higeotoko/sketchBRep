@@ -13,13 +13,18 @@
 // - "rooms":   each 居室's region by 法28条's 必要 ÷ 有効 (daylight 1/7, ventilation 1/20, as roomDaylightCheck), the worse.
 // - "height":  the combined height limits (道路斜線・隣地斜線・北側斜線・高度地区, the stored study) as half-transparent
 //              surfaces, and each building part (walls, roofs, balconies, canopies, bay windows) by how near it comes to
-//              them (compareCombinedHeight's signed excess: over → 赤, within nearMm under → 黄, further → 白).
+//              them (compareCombinedHeight's signed excess: over → 赤, within nearMm under → 黄, further → 緑).
 // - "fire":    the 延焼のおそれのある部分 (3 m / 5 m bands at each storey) as surfaces, and each opening by its distance
-//              to the lines (fireSpreadStudy): in the band → 赤, within nearMm beyond → 黄, further → 白.
+//              to the lines (fireSpreadStudy): in the band → 赤, within nearMm beyond → 黄, further → 緑.
 // - "permit":  the targets of the permit stages' rows by their state: 未入力 / 要確認 / 規定外 (others are not shown).
 //
 // Grades of the margins (使用率 u = 必要 ÷ 今): "ample" (u ≤ lowFrom), "low" (lowFrom < u ≤ 1), "short" (u > 1),
-// "unknown" (not worked out: what is missing in the words). Colours as the owner's example: 白・黄・赤・灰.
+// "unknown" (not worked out: what is missing in the words). Colours as the owner's example (黄・赤・灰), but 余裕あり in
+// a pale green, not white: a white margin could not be told from the white model in 3D (lane perfoverlay, handson-pre).
+//
+// Lane perfoverlay (docs/lanes/perfoverlay.md): the bounds (lowFrom, nearMm) only sort the figures into grades, so each
+// item keeps its figure (OverlayGrading) and regradeOverlay recolours it for new bounds without working anything out
+// again (a new bound of the walls took 20 s on 例題H).
 
 #include <array>
 #include <optional>
@@ -43,6 +48,18 @@ struct OverlayLegendRow {
   std::array<int, 3> rgb{};
 };
 
+// How an item's grade follows the bounds: the worst of `least` and the grade of `value` under the bounds, never worse
+// than `most` when that is set.
+struct OverlayGrading {
+  enum class By { fixed, usage, gap };
+  By by = By::fixed;
+  std::optional<double> value;  // usage: 必要 ÷ 今 (the worst of the item's parts); gap: mm beyond the line (< 0: over)
+  double overUpTo = 0;          // gap: at or under this the item is over the line (赤)
+  std::string least = "ample";  // the grade whatever the bounds (未評価 parts, a rule's 不足, a permit row's state)
+  std::string most;             // the grade it never goes beyond (四分割 within the 壁率比 rule: 少ない); empty: none
+  bool review = false;          // gap: anything not over the line is 要確認 (unknown)
+};
+
 struct OverlayItem {
   std::string group;  // 壁量 / 四分割 / N値 / 柱の小径 / 段階1 …
   std::string grade;
@@ -53,6 +70,7 @@ struct OverlayItem {
   std::vector<std::array<gp_Pnt, 2>> lines;      // drawn lines (walls of the wall calculation), world
   std::vector<std::vector<gp_Pnt>> areas;        // drawn bands (side parts), world, closed
   std::vector<TopoDS_Shape> shapes;              // drawn shapes of their own (an opening's marker), world
+  OverlayGrading grading;                        // how `grade` follows the bounds
 };
 
 // A surface laid over the model half transparent (height limits, the 延焼 bands), with its name for the legend.
@@ -82,5 +100,10 @@ std::array<int, 3> overlayColor(const std::string& grade);
 // a note.
 // `nearMm` (height, fire): the distance within which a part is 「近い」 (100–5000 mm).
 Overlay overlayOf(const Document& document, const std::string& kind, double lowFrom = 0.9, double nearMm = 1000);
+// New bounds for an overlay already made: the grades, the legend and the thresholds in words follow, nothing is worked
+// out again (the same as overlayOf with these bounds while the model is unchanged).
+void regradeOverlay(Overlay& overlay, double lowFrom, double nearMm);
+// How many times overlayOf has worked an overlay out (for the tests: a new bound must not).
+long long overlayRuns();
 
 }  // namespace sbr::doc

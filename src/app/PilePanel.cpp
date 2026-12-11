@@ -283,7 +283,14 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
   checkLayout->addWidget(sources);
   tabs->addTab(checkPage, tr("照合"));
 
-  dock->setWidget(panel);
+  // Lane handfix (handson-pre §3 の 5): in a scroll area. Squeezed under the other panels (175 %), the layout drew the
+  // add-by-coordinates row over the table's rows; now the panel keeps its size and scrolls instead.
+  auto* panelScroll = new QScrollArea(dock);
+  panelScroll->setObjectName(QStringLiteral("foundationPilesScroll"));
+  panelScroll->setWidgetResizable(true);
+  panelScroll->setFrameShape(QFrame::NoFrame);
+  panelScroll->setWidget(panel);
+  dock->setWidget(panelScroll);
   addDockWidget(Qt::RightDockWidgetArea, dock);
   // Opened under the other panels on the right: given most of the height (the list and the tabs read at once).
   resizeDocks({dock}, {std::max(560, height() * 3 / 5)}, Qt::Vertical);

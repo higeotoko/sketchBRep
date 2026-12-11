@@ -49,6 +49,13 @@ QString pointsText(const json& points) {
     parts << QStringLiteral("%1,%2").arg(p[0].get<double>(), 0, 'f', 0).arg(p[1].get<double>(), 0, 'f', 0);
   return parts.join(QStringLiteral("; "));
 }
+// The list's cell (lane handfix): the length first, so a fence can be told apart without reading coordinates.
+QString fenceListText(const json& points) {
+  double length = 0.0;
+  for (std::size_t i = 1; i < points.size(); ++i)
+    length += std::hypot(points[i][0].get<double>() - points[i - 1][0].get<double>(), points[i][1].get<double>() - points[i - 1][1].get<double>());
+  return QObject::tr("長さ %1 m（%2 点）  %3").arg(length / 1000.0, 0, 'f', 2).arg(points.size()).arg(pointsText(points));
+}
 std::optional<json> parsePoints(const QString& text) {
   json out = json::array();
   for (const auto& part : text.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
@@ -126,7 +133,7 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
                                   "高さは塀の足元の低い側の地盤から（擁壁の上は擁壁の天端から）測ります。照合は令第62条の8・令第61条の値との照らし合わせで、構造の合格ではありません。")));
   auto* list = new QTableWidget(0, 4);
   list->setObjectName(QStringLiteral("siteFenceList"));
-  list->setHorizontalHeaderLabels({tr("位置（x,y; x,y …）"), tr("構造"), tr("状態"), tr("照合")});
+  list->setHorizontalHeaderLabels({tr("長さ・位置（x,y; x,y …）"), tr("構造"), tr("状態"), tr("照合")});
   list->horizontalHeader()->setStretchLastSection(true);
   list->verticalHeader()->setVisible(false);
   list->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -265,7 +272,7 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
     for (const auto& r : *rows) {
       const int at = list->rowCount();
       list->insertRow(at);
-      list->setItem(at, 0, new QTableWidgetItem(pointsText(r.value("points", json::array()))));
+      list->setItem(at, 0, new QTableWidgetItem(fenceListText(r.value("points", json::array()))));
       list->setItem(at, 1, new QTableWidgetItem(structureName(r)));
       list->setItem(at, 2, new QTableWidgetItem(QString::fromStdString(doc::fenceStatusName(r.value("status", std::string("new"))))));
       const auto c = checkOf(r);
@@ -369,7 +376,7 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
     if (!note->text().trimmed().isEmpty()) r["note"] = note->text().trimmed().toStdString();
     (*rows)[static_cast<std::size_t>(at)] = r;
     // the list's row in place (not rebuilt: the selection stays)
-    list->item(at, 0)->setText(pointsText(r["points"]));
+    list->item(at, 0)->setText(fenceListText(r["points"]));
     list->item(at, 1)->setText(structureName(r));
     list->item(at, 2)->setText(QString::fromStdString(doc::fenceStatusName(r.value("status", std::string("new")))));
     const auto c = checkOf(r);
@@ -431,6 +438,7 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
                                    : tr("描いた線を新設の塀にしました。構造・高さを選んでください。"));
   dialog.resize(900, 760);
   if (dialog.exec() == QDialog::Accepted) setStatus(tr("塀を入れました（Ctrl+Z で戻せます）"));
+  else setStatus(tr("塀の画面を閉じました（塀は変えていません）"));  // lane handfix: not the drawing tool's old words
 }
 
 }  // namespace sbr::app
