@@ -187,7 +187,11 @@ void planMarks(const doc::Document& document, const ViewSpec& spec, const std::v
     const double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, reach = 4.0 * sp;
     const gp_Pnt2d a = proj.uv(alongX ? gp_Pnt(x0 - reach, cy, z1) : gp_Pnt(cx, y0 - reach, z1));
     const gp_Pnt2d e = proj.uv(alongX ? gp_Pnt(x1 + reach, cy, z1) : gp_Pnt(cx, y1 + reach, z1));
-    view.items.push_back(lineItem(Pen::Grid, a, e, kRidgeLegend));
+    // Lane drawfix (handson-pre 16): not the grid's red dash-dot (it read as a 通り芯): a black 二点鎖線 in the seen lines'
+    // pen, its legend row drawn the same (DrawingSheet.cpp takes the item's dashes).
+    Item ridge = lineItem(Pen::Visible, a, e, kRidgeLegend);
+    ridge.dash = 1;
+    view.items.push_back(std::move(ridge));
     view.bracingMarks.push_back({e, "棟ライン", 2.5});
   }
 }
