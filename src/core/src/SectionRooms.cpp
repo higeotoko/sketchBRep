@@ -241,9 +241,8 @@ void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const
       const std::string words = (r.ceilingSloped ? "平均CH=" : "CH=") + grouped(r.ceilingHeight);  // lane nobori4
       const double textH = valueHeight * sp, textW = 0.6 * valueHeight * static_cast<double>(words.size()) * sp;
       // How many of the drawing's lines and words lie in the strip the line and its words take at `u`.
-      const auto blockers = [&](double u) {
+      const auto crossedBox = [&](const double x0, const double x1, const double y0, const double y1) {
         int count = 0;
-        const double x0 = u - 1.5 * sp - textH, x1 = u + 0.8 * sp, y0 = v0 + 0.5 * sp, y1 = v1 - 0.5 * sp;
         // The dimensions the sheet draws (their lines and extension lines) as lines too.
         std::vector<draw::Item> lines;
         for (const draw::DimensionMark& d : dimensions) {
@@ -291,6 +290,7 @@ void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const
         }
         return count;
       };
+      const auto blockers = [&](double u) { return crossedBox(u - 1.5 * sp - textH, u + 0.8 * sp, v0 + 0.5 * sp, v1 - 0.5 * sp); };
       // Across the room in steps of 3 mm on paper (from a fifth in), the first clear; none clear: the least crossed.
       std::optional<double> at;
       int fewest = 1 << 30;
@@ -313,10 +313,33 @@ void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const
       };
       segment(u, v0, u, v1);
       for (const double v : {v0, v1}) segment(u - 0.85 * sp, v - 0.85 * sp, u + 0.85 * sp, v + 0.85 * sp);  // the ticks
-      // Lane layout: no band across the room clear of lines for the words: the line stays (it is the height), its words
-      // are led out by the sheet's one rule for words with no place (near the line where clear, else the margin's column).
+      // Lane layout: no band across the room clear of lines for the words: the line stays (it is the height). Lane
+      // drawfix (handson-pre 17, 例題H の A-A 1 階左): its words written level inside the room as cut (from its floor to
+      // its ceiling, across its plan), at the clear place nearest the line (2 mm across, 1 mm up and down); none clear:
+      // the least crossed there. Before, they went by the sheet's rule for words with no place, near the line, and stood
+      // beyond the outer wall, read as a height outside the building. (The sheet's search over the whole room as a room's
+      // name, 1 mm by 0.5 mm, took the drawing set hours.)
       if (fewest > 0) {
-        marks.push_back({gp_Pnt2d(u, (v0 + v1) / 2), words, valueHeight});
+        const double vLo = std::min(v0, v1), vHi = std::max(v0, v1);
+        std::optional<gp_Pnt2d> spot;
+        int least = 1 << 30;
+        double nearest = 1e300;
+        for (double x = u0 + textW / 2 + 1.0 * sp; x <= u1 - textW / 2 - 1.0 * sp + 1e-6; x += 2.0 * sp)
+          for (double y = vLo + textH / 2 + 1.0 * sp; y <= vHi - textH / 2 - 1.0 * sp + 1e-6; y += 1.0 * sp) {
+            const double d = std::hypot(x - u, y - (v0 + v1) / 2);
+            const int n = crossedBox(x - textW / 2 - 0.3 * sp, x + textW / 2 + 0.3 * sp, y - textH / 2 - 0.3 * sp, y + textH / 2 + 0.3 * sp);
+            if (n < least || (n == least && d < nearest)) least = n, nearest = d, spot = gp_Pnt2d(x, y);
+          }
+        if (!spot) spot = gp_Pnt2d((u0 + u1) / 2, (v0 + v1) / 2);  // a room narrower than its words: its middle
+        // Placed on the sheet after the room's name (the name first: written here, it took the one clear band and the
+        // name went to the margin's column), from this place, near it only; none clear there (the name took it): the
+        // margin's column with a leader into the room (never loose beyond the outer wall).
+        draw::View::BracingMark ch{*spot, words, valueHeight};
+        ch.within = true;
+        ch.nearOnly = true;
+        ch.lo = gp_Pnt2d(u0, vLo);
+        ch.hi = gp_Pnt2d(u1, vHi);
+        marks.push_back(ch);
         continue;
       }
       draw::Item t;

@@ -215,8 +215,8 @@ inline void add(Hasher& h, const View::MemberMark& x) {
   addAll(h, at, text);
 }
 inline void add(Hasher& h, const View::BracingMark& x) {
-  const auto& [at, text, height, opening, room, beside, lo, hi, within] = x;
-  addAll(h, at, text, height, opening, room, beside, lo, hi, within);
+  const auto& [at, text, height, opening, room, beside, lo, hi, within, nearOnly] = x;
+  addAll(h, at, text, height, opening, room, beside, lo, hi, within, nearOnly);
 }
 inline void add(Hasher& h, const View::RoomTag& x) {
   const auto& [item, outline] = x;

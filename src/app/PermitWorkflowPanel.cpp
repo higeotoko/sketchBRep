@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <iterator>
+#include <chrono>
+#include <future>
 #include <memory>
 #include <string>
 #include <set>
@@ -9,6 +11,7 @@
 #include <utility>
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QFont>
 #include <QGridLayout>
 #include <QHeaderView>
@@ -125,11 +128,19 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   });
   connect(confirm_, &QPushButton::clicked, this, [this, open] {
     const int phase = phases_->currentRow();
+    // A mark changes no row but stage 12's (kept with the document): shown on the spot, as before (lane perfviewport).
+    const auto before = document_.sequence();
     if (phase >= 0) open(confirmed_ ? Action::ClearConfirmation : Action::ConfirmStage, QString::number(phase + 1));
+    markGiven_ = document_.sequence() != before;  // taken by modelChanged, which runs next
   });
   connect(preview_, &QPushButton::clicked, this, [open = std::move(open)] { open(Action::Preview, {}); });
   refreshTimer_->setSingleShot(true);
-  connect(refreshTimer_, &QTimer::timeout, this, [this] { refresh(); });
+  connect(refreshTimer_, &QTimer::timeout, this, [this] { modelChanged(); });
+  jobPoll_ = new QTimer(this);
+  jobPoll_->setInterval(30);
+  connect(jobPoll_, &QTimer::timeout, this, [this] {
+    if (job_.valid() && job_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) jobDone();
+  });
   document_.addListener([panel = QPointer<PermitWorkflowPanel>(this)] {
     if (panel && panel->isVisible() && !panel->refreshTimer_->isActive()) panel->refreshTimer_->start(0);
   });
@@ -141,7 +152,7 @@ void PermitWorkflowPanel::showEvent(QShowEvent* event) {
   refresh();
 }
 
-void PermitWorkflowPanel::readSiteChecks() {
+void PermitWorkflowPanel::Reading::readSiteChecks() {
   const auto& settings = document_.settings();
   const auto& site = settings.siteBoundary;
   const auto missing = translated("未入力");
@@ -350,7 +361,7 @@ void PermitWorkflowPanel::readSiteChecks() {
       translated("申請先・適用ルートと最新の法令を確認します。道路・接道と、高低差が3mを超える時の地盤面の区分の確認が残っています（地盤面算出表は図面一式に入ります）。"), {}});
 }
 
-void PermitWorkflowPanel::readRoomOpeningChecks() {
+void PermitWorkflowPanel::Reading::readRoomOpeningChecks() {
   const auto data = doc::roomOpeningInputs(document_);
   const auto missing = translated("未入力");
   const auto unevaluated = translated("未評価");
@@ -522,7 +533,7 @@ void PermitWorkflowPanel::readRoomOpeningChecks() {
 }
 
 // docs/194, 197-201: stages 2 (通り芯), 3 (平面), 5 (階段), 6 (屋根・庇・バルコニー), 7 (耐力壁), 8 (基礎), 9 (省エネ・設備) and 10 (立面・断面) from the model (doc::permit*Checks).
-void PermitWorkflowPanel::readModelChecks(int stage) {
+void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
   // Lane permitspeed: permitGridChecks ... permitOutputChecks by stage, kept with the document (stages 11 and 12 and the
   // marks ask for the same rows again).
   const auto checks = doc::permitStageRows(document_, stage);
@@ -828,26 +839,16 @@ void PermitWorkflowPanel::refresh() {
   // Lane permitspeed (docs/lanes/permitspeed.md): the stage's rows are read from the document alone: kept with it while it
   // is the same (Document::kept), so going back to a stage, a mark shown again or a refresh with nothing changed does not
   // work them out again (seconds on a whole house).
-  struct Made {
-    std::vector<Check> rows;
-    bool canPreview = false;
-  };
   const auto made = document_.kept<std::shared_ptr<const Made>>(
       "permit_workflow_panel:" + std::to_string(phase), [this, phase] {
-        rows_.clear();
-        canPreview_ = false;
-        if (phase == 0) {
-          readSiteChecks();
-        } else if (phase == 3) {
-          readRoomOpeningChecks();
-        } else {
-          readModelChecks(phase + 1);  // docs/194, 197-202: stages 2, 3 and 5-12 from the model
-        }
-        return std::make_shared<const Made>(Made{rows_, canPreview_});
+        return read(document_, phase);
       },
       phase == 11);  // stage 12 shows the marks of stages 1-11 (人の確認)
   rows_ = made->rows;
   canPreview_ = made->canPreview;
+  stale_ = false;
+  checks_->setEnabled(true);
+  edit_->setEnabled(true);
   if (!selectedRoom.isEmpty()) {
     const auto found = std::find_if(rows_.begin(), rows_.end(), [&](const Check& row) { return row.target == selectedRoom; });
     selected = found != rows_.end() ? static_cast<int>(std::distance(rows_.begin(), found)) : -1;
@@ -876,23 +877,122 @@ void PermitWorkflowPanel::refresh() {
   preview_->setEnabled(canPreview_);
   showConfirmations(phase);
   showSelectedCheck();
+  // What reading it again costs (lane perfviewport): kept with the rows, so a panel opened afresh on rows read before
+  // (another panel, the AI) knows it too.
+  readCost_[phase] = made->readMs;
 }
 
 // docs/212: the person's marks. The list shows ✓ / 要再確認 after a stage; the current stage's mark
 // with what changed, and the button to give, renew or take it away.
+std::shared_ptr<const PermitWorkflowPanel::Made> PermitWorkflowPanel::read(const doc::Document& document, int phase) {
+  QElapsedTimer clock;
+  clock.start();
+  Reading reading{document};
+  if (phase == 0) {
+    reading.readSiteChecks();
+  } else if (phase == 3) {
+    reading.readRoomOpeningChecks();
+  } else {
+    reading.readModelChecks(phase + 1);  // docs/194, 197-202: stages 2, 3 and 5-12 from the model
+  }
+  return std::make_shared<const Made>(Made{std::move(reading.rows_), reading.canPreview_, clock.elapsed()});
+}
+
+std::shared_ptr<const PermitWorkflowPanel::Marks> PermitWorkflowPanel::readMarks(const doc::Document& document) {
+  auto marks = std::make_shared<Marks>();
+  marks->sequence = document.sequence();
+  for (int stage = 1; stage <= 12; ++stage) marks->stages.push_back(doc::permitConfirmation(document, stage));
+  return marks;
+}
+
+std::shared_ptr<const PermitWorkflowPanel::Marks> PermitWorkflowPanel::marks() {
+  // A marked stage reads its rows again to tell whether they changed since: kept for the document's sequence.
+  if (!marks_ || marks_->sequence != document_.sequence()) marks_ = readMarks(document_);
+  return marks_;
+}
+
+// Lane perfviewport (docs/lanes/perfviewport.md): an edit while the panel is shown no longer stops the screen while the
+// stage shown is read again (5.6-7.9 s per edit on 例題H with stage 12 shown). The rows and the marks are read on another
+// thread from a copy of the document; until then the rows shown stay, greyed, under 「モデルが変わりました。読み直しています」.
+// Edits coming in while it reads are taken by one more reading when it ends. Opening a stage (or the panel) still reads
+// it on the spot, as before: the rows are there when it shows (kept with the document, permitspeed).
+void PermitWorkflowPanel::modelChanged() {
+  const int phase = phases_->currentRow();
+  if (phase < 0 || !isVisible()) return;
+  if (markGiven_ && !job_.valid()) {
+    markGiven_ = false;
+    refresh();
+    return;
+  }
+  markGiven_ = false;
+  // A stage read quickly last time (a small model, or a stage with little to read) is read on the spot, as before:
+  // no greyed rows for a moment. Only a slow one goes to the other thread.
+  const auto cost = readCost_.find(phase);
+  if (!job_.valid() && cost != readCost_.end() && cost->second < backgroundFromMs_) {
+    refresh();
+    return;
+  }
+  if (job_.valid()) {
+    jobAgain_ = true;
+  } else {
+    startJob(phase);
+  }
+  if (!stale_) {
+    stale_ = true;
+    checks_->setEnabled(false);
+    edit_->setEnabled(false);
+    next_->setText(translated("モデルが変わりました。読み直しています（表示は変わる前の結果）"));
+  }
+}
+
+void PermitWorkflowPanel::startJob(int phase) {
+  auto snapshot = std::make_shared<const doc::Document>(document_);
+  jobPhase_ = phase;
+  jobSequence_ = document_.sequence();
+  jobAgain_ = false;
+  ++jobsStarted_;
+  job_ = std::async(std::launch::async, [snapshot, phase] {
+    return Job{read(*snapshot, phase), readMarks(*snapshot)};
+  });
+  jobPoll_->start();
+}
+
+void PermitWorkflowPanel::jobDone() {
+  jobPoll_->stop();
+  Job done = job_.get();
+  readCost_[jobPhase_] = done.made->readMs;
+  if (!jobAgain_ && document_.sequence() == jobSequence_) {
+    // Still the model it read: kept with the document, as if read here.
+    const auto made = done.made;
+    document_.kept<std::shared_ptr<const Made>>(
+        "permit_workflow_panel:" + std::to_string(jobPhase_), [made] { return made; }, jobPhase_ == 11);
+    auto marks = std::make_shared<Marks>(*done.marks);
+    marks->sequence = jobSequence_;
+    marks_ = marks;
+  }
+  const int phase = phases_->currentRow();
+  if (phase < 0 || !isVisible()) return;
+  if (jobAgain_ || document_.sequence() != jobSequence_) {
+    startJob(phase);  // changed again meanwhile: read the latest
+    return;
+  }
+  if (phase == jobPhase_ || stale_) refresh();  // another stage chosen meanwhile was read on the spot
+}
+
 void PermitWorkflowPanel::showConfirmations(int phase) {
   const QSignalBlocker block(phases_);
+  const auto read = marks();
   for (int i = 0; i < phases_->count(); ++i) {
     auto* item = phases_->item(i);
     QString text = item->text();
     const int cut = text.indexOf(QStringLiteral("　"));
     if (cut > 0) text.truncate(cut);
-    const auto mark = doc::permitConfirmation(document_, i + 1);
+    const auto& mark = read->stages[static_cast<std::size_t>(i)];
     if (mark.state == "確認済み") text += QStringLiteral("　✓");
     else if (mark.state == "要再確認") text += QStringLiteral("　") + translated("要再確認");
     item->setText(text);
   }
-  const auto mark = doc::permitConfirmation(document_, phase + 1);
+  const auto& mark = read->stages[static_cast<std::size_t>(phase)];
   confirmed_ = mark.state == "確認済み";
   QString text;
   if (mark.state == "確認済み") {

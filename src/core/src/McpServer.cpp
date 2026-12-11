@@ -81,7 +81,15 @@ const char* McpServer::instructions() {
          "(select faces by index or {\"normal\": [x,y,z]}). Dimensions stay editable through set_parameter "
          "(keys from get_object.parameters). Use batch for multi-step edits: it is one undo step and is "
          "reverted as a whole if a step fails; \"$1.id\" refers to step 1's result. Prefer editing "
-         "parameters over rebuilding geometry. After timber edits use check_frame: missing information is not_evaluated, never a safety approval. Before structural modeling read get_construction_guide {system} "
+         "parameters over rebuilding geometry. Points need not be computed: wherever a point is asked for, name "
+         "it by the model instead of [x, y, z]: {\"id\", \"corner\": \"min\"|\"max\"|\"center\" or [x, y, z] of those} "
+         "(bounds), {\"id\", \"vertex\": n} / {\"id\", \"edge\": n, \"at\": \"start\"|\"mid\"|\"end\" or \"t\": 0..1} / "
+         "{\"id\", \"face\": n} (numbers from get_object.corners / edges / faces), {\"grid\": \"X1/Y2\"} or "
+         "{\"from\": point, \"to\": point, \"t\": 0.5}, each with optional \"level\": \"2FL\", \"z\", \"offset\": [dx, dy, dz]; "
+         "vectors and directions also take {\"from\": point, \"to\": point} or {\"id\", \"edge\"}. move, copy_array "
+         "and move_vertices take 'from' and 'to' instead of a vector (that point lands on this one); rotate takes "
+         "from_direction / to_direction instead of an angle. Check results with measure (distances, gaps, "
+         "angles) rather than screenshots. After timber edits use check_frame: missing information is not_evaluated, never a safety approval. Before structural modeling read get_construction_guide {system} "
          "and choose dimensions from list_sections {system, role}, rather than general knowledge.";
 }
 

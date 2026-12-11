@@ -8489,7 +8489,34 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           }
           return (lo + hi) / 2;
         };
-        const double cy = clearOfWalls(y0, y1, true), cx = clearOfWalls(x0, x1, false);
+        double cy = clearOfWalls(y0, y1, true), cx = clearOfWalls(x0, x1, false);
+        // Lane drawfix (handson-pre 10, 例題N の主寝室): a room with a sloped ceiling (勾配天井) is cut across its slope by
+        // one of the two (the cut running down the slope, square to the ridge), so its shape is on the drawing: through
+        // the middle both ran past it, or along the ridge, and showed only its average height. The room with the largest
+        // sloped part; its cut moved to that part's middle (off the walls' lines as above, within the part).
+        {
+          double bestArea = 0.0;
+          std::optional<std::pair<bool, double>> across;  // {cut runs along x, where across}
+          for (const RoomInfo& r : Modeler::roomsIn(document)) {
+            const Object* marker = document.find(r.id);
+            if (!marker) continue;
+            const RoomFinish finish = roomFinishOf(*marker);
+            if (!finish.slopedCeiling) continue;
+            const auto ceiling = slopedCeiling(document, r, finish);
+            if (!ceiling) continue;
+            for (const SlopedCeilingPiece& piece : ceiling->pieces) {
+              if (piece.flat || piece.area <= bestArea || piece.outline.size() < 3) continue;
+              if (std::hypot(piece.a, piece.b) < 1e-3) continue;  // level
+              double px0 = 1e300, py0 = 1e300, px1 = -1e300, py1 = -1e300;
+              for (const gp_Pnt& p : piece.outline)
+                px0 = std::min(px0, p.X()), py0 = std::min(py0, p.Y()), px1 = std::max(px1, p.X()), py1 = std::max(py1, p.Y());
+              const bool alongX = std::abs(piece.a) >= std::abs(piece.b);  // the slope runs along x: the cut along x (A-A)
+              bestArea = piece.area;
+              across = std::make_pair(alongX, alongX ? clearOfWalls(py0, py1, true) : clearOfWalls(px0, px1, false));
+            }
+          }
+          if (across) (across->first ? cy : cx) = across->second;
+        }
         cuts.push_back({"A", "A-A 断面図", gp_Pnt(cx, cy, 0), gp_Dir(0, -1, 0)});
         cuts.push_back({"B", "B-B 断面図", gp_Pnt(cx, cy, 0), gp_Dir(1, 0, 0)});
       }
