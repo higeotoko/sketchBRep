@@ -103,7 +103,10 @@ Overlay overlayOf(const Document& document, const std::string& kind, double lowF
 // New bounds for an overlay already made: the grades, the legend and the thresholds in words follow, nothing is worked
 // out again (the same as overlayOf with these bounds while the model is unchanged).
 void regradeOverlay(Overlay& overlay, double lowFrom, double nearMm);
-// How many times overlayOf has worked an overlay out (for the tests: a new bound must not).
+// How many times overlayOf has been asked for an overlay (for the tests: a new bound must not ask).
 long long overlayRuns();
+// Lane perfprobe (A-2): how many of those worked it out; the others took what was kept with the document for that kind
+// while the model is the same (Document::kept).
+long long overlayComputations();
 
 }  // namespace sbr::doc

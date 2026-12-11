@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <memory>
 
 #include <Bnd_Box.hxx>
 #include <TopLoc_Location.hxx>
@@ -526,7 +527,7 @@ void describe(Overlay& out) {
   out.legend = marginLegend(out.lowFrom);
 }
 
-std::atomic<long long> runs{0};
+std::atomic<long long> runs{0}, computations{0};
 }  // namespace
 
 const std::vector<std::pair<std::string, std::string>>& overlayKinds() {
@@ -554,6 +555,7 @@ void regradeOverlay(Overlay& overlay, double lowFrom, double nearMm) {
 }
 
 long long overlayRuns() { return runs.load(); }
+long long overlayComputations() { return computations.load(); }
 
 Overlay overlayOf(const Document& document, const std::string& kind, double lowFrom, double nearMm) {
   ++runs;
@@ -567,13 +569,26 @@ Overlay overlayOf(const Document& document, const std::string& kind, double lowF
     out.notes.push_back("重ねて見せる物の種類が違います（walls / columns / rooms / permit / height / fire）");
     return out;
   }
-  if (kind == "permit") permitOverlay(document, out);
-  else if (kind == "height") heightOverlay(document, out);
-  else if (kind == "fire") fireOverlay(document, out);
-  else if (kind == "walls") wallsOverlay(document, out);
-  else if (kind == "rooms") roomsOverlay(document, out);
-  else columnsOverlay(document, out);
-  regradeOverlay(out, out.lowFrom, out.nearMm);
+  // Lane perfprobe (A-2): worked out once per kind while the model is the same, kept with the document; the bounds only
+  // grade what was worked out (regradeOverlay, as a fresh overlay with them: test_visual1). 段階の残り reads the marks (its
+  // stage 12 does), the others do not.
+  const auto made = document.kept<std::shared_ptr<const Overlay>>(
+      "overlay:" + kind,
+      [&] {
+        ++computations;
+        Overlay worked = out;
+        if (kind == "permit") permitOverlay(document, worked);
+        else if (kind == "height") heightOverlay(document, worked);
+        else if (kind == "fire") fireOverlay(document, worked);
+        else if (kind == "walls") wallsOverlay(document, worked);
+        else if (kind == "rooms") roomsOverlay(document, worked);
+        else columnsOverlay(document, worked);
+        return std::make_shared<const Overlay>(std::move(worked));
+      },
+      kind == "permit");
+  const double lowBound = out.lowFrom, nearBound = out.nearMm;
+  out = *made;
+  regradeOverlay(out, lowBound, nearBound);
   return out;
 }
 

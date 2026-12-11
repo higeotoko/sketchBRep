@@ -149,8 +149,9 @@ json measure(const std::string& fixture, int n) {
   });
   r["file_bytes"] = std::filesystem::file_size(path);
   doc::Modeler loaded;
+  std::vector<std::string> warnings;  // the recipes checked against the stored shapes (only done for someone to read)
   r["load_ms"] = millis([&] {
-    if (!loaded.load(path)) std::exit(4);
+    if (!loaded.load(path, &warnings)) std::exit(4);
   });
   // The app's open: stored geometry now, recipes verified in the background.
   doc::Modeler fast;

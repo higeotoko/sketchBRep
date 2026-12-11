@@ -104,6 +104,7 @@
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
 #include "sbr/geom/Stair.h"
+#include "sbr/Probe.h"
 
 namespace sbr::doc {
 namespace {
@@ -5662,6 +5663,10 @@ PermitCheck permitFloorHeightCheck(const Document& document) {
 
 namespace {
 std::vector<PermitCheck> permitChecksMade(const Document& document, int stage) {
+  static const char* const names[] = {"permit stage ?", "permit stage 1", "permit stage 2", "permit stage 3", "permit stage 4",
+                                      "permit stage 5", "permit stage 6", "permit stage 7", "permit stage 8", "permit stage 9",
+                                      "permit stage 10", "permit stage 11", "permit stage 12"};
+  SBR_PROBE(names[stage >= 1 && stage <= 12 ? stage : 0]);  // lane perfprobe
   switch (stage) {
     case 1: return permitSiteChecks(document);
     case 2: return permitGridChecks(document);
