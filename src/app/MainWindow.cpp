@@ -37,6 +37,7 @@
 #include "Branding.h"
 #include "StatusBarStyle.h"  // C9-1 段1 (docs/lanes/ux4.md)
 #include "WorkGridUi.h"      // C9-1 段2 (docs/lanes/ux4.md)
+#include "SnapUi.h"  // lane snaps (docs/lanes/snaps.md)
 #include "WorkAxisTool.h"    // C9-1 段4 (docs/lanes/ux4.md)
 #include "FenceTool.h"       // lane smallfix6
 #include "PileTool.h"        // lane pile3
@@ -608,6 +609,14 @@ void MainWindow::buildUi() {
   constraintLabel_->setToolTip(tr("今かかっている固定（対象・作業面・方向ロック）"));
   constraintLabel_->hide();
   statusBar()->addPermanentWidget(constraintLabel_);
+  // Lane snaps (docs/lanes/snaps.md, owner 2026-12-11): one small スナップ button (all on / off; ▾ the kinds), kept
+  // as an app setting; the view snaps only to the kinds left on.
+  snaps_ = std::make_shared<SnapSwitches>();
+  viewport_->setSnapFilter(snaps_->filter());
+  snaps_->onChange([v = QPointer<Viewport>(viewport_)](const snap::SnapFilter& f) {
+    if (v) v->setSnapFilter(f);
+  });
+  statusBar()->addPermanentWidget(snaps_->makeButton(statusBar(), [this](const QString& text) { setStatus(text); }));
   statusBar()->addPermanentWidget(measurementLabel_);
   statusBar()->addPermanentWidget(measurement_);
   statusBar()->addPermanentWidget(measurementUnit_);
@@ -3210,6 +3219,12 @@ void MainWindow::buildAiBridge() {
   using nlohmann::json;
   using Extension = api::CommandApi::Extension;
   std::map<std::string, std::function<std::string(const std::string&)>> handlers;
+  // Lane snaps (docs/lanes/snaps.md): the status bar's スナップ switches.
+  handlers["snap_settings"] = [this](const std::string&) { return snapSettingsJson(snaps_->filter()).dump(); };
+  handlers["set_snap_settings"] = [this](const std::string& args) {
+    snaps_->setFilter(snapSettingsApplied(snaps_->filter(), args.empty() ? json::object() : json::parse(args)));
+    return snapSettingsJson(snaps_->filter()).dump();
+  };
   handlers["get_selection"] = [this](const std::string&) {
     json elements = json::array();
     for (const ElementRef& e : elements_) {

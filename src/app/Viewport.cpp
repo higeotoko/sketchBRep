@@ -247,6 +247,12 @@ Quantity_Color snapColor(snap::SnapKind kind) {
     case snap::SnapKind::Locked: return rgb(0.6, 0.1, 0.7);
     case snap::SnapKind::Intersection: return rgb(0.0, 0.55, 0.3);
     case snap::SnapKind::GridPoint: return rgb(0.55, 0.35, 0.0);  // C9-1 (docs/lanes/ux4.md)
+    // Lane snaps (docs/lanes/snaps.md)
+    case snap::SnapKind::Center: return rgb(0.8, 0.0, 0.6);
+    case snap::SnapKind::ApparentIntersection: return rgb(0.0, 0.55, 0.3);
+    case snap::SnapKind::Extension: return rgb(0.55, 0.0, 0.8);
+    case snap::SnapKind::PerpendicularFoot: return rgb(0.85, 0.35, 0.0);
+    case snap::SnapKind::Tangent: return rgb(0.0, 0.45, 0.75);
     default: return rgb(0.3, 0.3, 0.3);
   }
 }
@@ -2172,6 +2178,7 @@ snap::SnapResult Viewport::snap(const QPoint& pos, std::optional<gp_Pnt> anchor,
   query.workPlane = workPlane ? *workPlane : constructionPlane();
   query.trackedPoints = trackedPoints;
   query.trackedDirections = trackedDirections;
+  query.filter = snapFilter_;  // lane snaps: the kinds the person turned off are not offered
   // C9-1 段4 (docs/lanes/ux4.md): red and green follow the work axis, in every view.
   if (const doc::WorkGrid axes = doc::workGridOf(modeler_.document()); axes.rotated()) {
     const gp_Ax3 frame = doc::workAxisFrame(axes);
@@ -2872,8 +2879,18 @@ void Viewport::showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> an
     snapMarker_ = new AIS_Shape(BRepBuilderAPI_MakeVertex(result.point).Vertex());
     const bool strong = result.kind != snap::SnapKind::WorkPlane &&
                         result.kind != snap::SnapKind::OnFace;
-    snapMarker_->Attributes()->SetPointAspect(
-        new Prs3d_PointAspect(strong ? Aspect_TOM_O_POINT : Aspect_TOM_PLUS, color, 2.5));
+    // Lane snaps: each new kind its own mark (AutoCAD-like): centre ⊕, crossings ×, extension ○, foot ⊗, tangent ◎.
+    Aspect_TypeOfMarker mark = strong ? Aspect_TOM_O_POINT : Aspect_TOM_PLUS;
+    switch (result.kind) {
+      case snap::SnapKind::Center: mark = Aspect_TOM_O_PLUS; break;
+      case snap::SnapKind::Intersection:
+      case snap::SnapKind::ApparentIntersection: mark = Aspect_TOM_X; break;
+      case snap::SnapKind::Extension: mark = Aspect_TOM_O; break;
+      case snap::SnapKind::PerpendicularFoot: mark = Aspect_TOM_O_X; break;
+      case snap::SnapKind::Tangent: mark = Aspect_TOM_RING1; break;
+      default: break;
+    }
+    snapMarker_->Attributes()->SetPointAspect(new Prs3d_PointAspect(mark, color, 2.5));
     snapMarker_->SetZLayer(Graphic3d_ZLayerId_Topmost);
     context_->Display(snapMarker_, AIS_WireFrame, -1, Standard_False);
 

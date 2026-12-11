@@ -32,6 +32,7 @@ class QListWidget;
 namespace sbr::app {
 
 class AiBridge;
+class SnapSwitches;  // lane snaps
 struct EnergyWebSend;  // docs/lanes/energy4.md (EnergyWebClient.h)
 struct HouseWebSend;   // docs/lanes/energy5.md (EnergyWebClient.h)
 class MaterialsPanel;
@@ -580,6 +581,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::size_t shownEditedWalls_ = 0;  // docs/90 G-10: the last "no longer a wall" notice shown
 
   std::unique_ptr<AiBridge> aiBridge_;
+  std::shared_ptr<SnapSwitches> snaps_;  // lane snaps (docs/lanes/snaps.md): the status bar's スナップ
   QAction* aiAction_ = nullptr;
   QLabel* aiLabel_ = nullptr;
   QTabBar* sceneBar_ = nullptr;

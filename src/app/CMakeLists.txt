@@ -11,6 +11,7 @@ add_library(sbr_ui STATIC
   UiDriver.cpp UiDriver.h
   StatusBarStyle.cpp StatusBarStyle.h  # C9-1 (docs/lanes/ux4.md)
   WorkGridUi.cpp WorkGridUi.h  # C9-1 (docs/lanes/ux4.md)
+  SnapUi.cpp SnapUi.h  # lane snaps (docs/lanes/snaps.md)
   WorkAxisTool.cpp WorkAxisTool.h  # C9-1 (docs/lanes/ux4.md)
   FenceTool.cpp FenceTool.h  # lane smallfix6
   PileTool.cpp PileTool.h PilePanel.cpp  # lane pile3 (docs/lanes/pile3.md)

@@ -168,6 +168,12 @@ QString snapLabel(snap::SnapKind kind) {
     case snap::SnapKind::WorkPlane: return QObject::tr("作業平面上");
     case snap::SnapKind::Intersection: return QObject::tr("交点");
     case snap::SnapKind::GridPoint: return QObject::tr("グリッド");  // C9-1 (docs/lanes/ux4.md)
+    // Lane snaps (docs/lanes/snaps.md)
+    case snap::SnapKind::Center: return QObject::tr("中心");
+    case snap::SnapKind::ApparentIntersection: return QObject::tr("見かけの交点");
+    case snap::SnapKind::Extension: return QObject::tr("延長");
+    case snap::SnapKind::PerpendicularFoot: return QObject::tr("垂線の足");
+    case snap::SnapKind::Tangent: return QObject::tr("接点");
     case snap::SnapKind::None: break;
   }
   return {};
@@ -591,7 +597,7 @@ snap::SnapResult DrawingTool::snapAt(const ToolEvent& e, std::optional<gp_Pnt> a
   lastEvent_ = e;
   std::optional<gp_Pnt> sticky;
   if (last_.kind == snap::SnapKind::Endpoint || last_.kind == snap::SnapKind::Midpoint ||
-      last_.kind == snap::SnapKind::Origin) {
+      last_.kind == snap::SnapKind::Origin || last_.kind == snap::SnapKind::Center) {  // lane snaps: centres too
     sticky = last_.point;
   }
   last_ = host_.viewport().snap(e.pos, anchor, anchor ? locked_ : std::nullopt, plane,
@@ -601,7 +607,9 @@ snap::SnapResult DrawingTool::snapAt(const ToolEvent& e, std::optional<gp_Pnt> a
   // Remember hovered points / edges for later inference (SketchUp tracking).
   const bool isPoint = last_.kind == snap::SnapKind::Endpoint ||
                        last_.kind == snap::SnapKind::Midpoint ||
-                       last_.kind == snap::SnapKind::Origin;
+                       last_.kind == snap::SnapKind::Origin ||
+                       last_.kind == snap::SnapKind::Center ||        // lane snaps: tracked too
+                       last_.kind == snap::SnapKind::Intersection;
   if (isPoint && (!anchor || anchor->Distance(last_.point) > 1e-6)) {
     const bool known = std::any_of(trackedPoints_.begin(), trackedPoints_.end(),
                                    [&](const gp_Pnt& p) { return p.Distance(last_.point) < 1e-6; });
