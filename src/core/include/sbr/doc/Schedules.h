@@ -4,6 +4,7 @@
 #pragma once
 
 #include "sbr/doc/VicinityMap.h"
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -848,6 +849,11 @@ struct DrawingSetSpec {
   // docs/319: the app's live height study (else the one kept with the model) for the sections' limits.
   std::optional<HeightLimitStudy> heightStudy;
   std::shared_ptr<DrawingSetCache> cache;  // lane f6: kept by the caller between makings; none: everything made anew
+  // Lane perfdrawings2: each drawing's sheet as it is finished (its number, name and the sheet as it will be in the
+  // set), in the set's order, on the thread that makes the set: the window puts the sheets made again in place of the
+  // old ones one by one. Not called when the set kept is given (nothing is made), for the list and the cover (made
+  // last, of all the others), nor with combineViews (the shared sheets are put together at the end).
+  std::function<void(const std::string& number, const std::string& name, const draw::Sheet& sheet)> onSheet;
 };
 struct DrawingSet {
   std::vector<draw::Sheet> sheets;

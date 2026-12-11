@@ -9000,6 +9000,36 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   }
   std::vector<std::optional<draw::Sheet>> bare(names.size());
   std::vector<std::optional<gp_Dir2d>> northOf(names.size());
+  // Lane perfdrawings2: the last steps of every sheet in one place (they were two loops at the end), so a sheet can be
+  // given as it will be in the set as soon as it is laid out (DrawingSetSpec::onSheet):
+  //  - lane sectab (例題H の 2 回目の比べ 見3): with one frame in the model its name is left off the paper everywhere a
+  //    storey is named after it (the drawings' names, the tables' storeys, the walls' names: 「木造架構 1 1FL 平面図」→
+  //    「1FL 平面図」), as the levels already are (lane hdraw); with two or more it stays (which frame's 1FL). The sheets'
+  //    names the AI and the placements use are kept.
+  //  - lane f6: the sheets made item by item (the cover, the pictures' sheets) carry keys for their words too, so every
+  //    word of the set can be moved by hand.
+  std::string framePrefix;
+  {
+    std::set<std::string> frames;
+    for (const FloorLevel& l : document.settings().levels)
+      for (const Object& o : document.objects())
+        if (o.isContainer() && !o.name.empty() && l.name.size() > o.name.size() + 1 && l.name.compare(0, o.name.size() + 1, o.name + " ") == 0)
+          frames.insert(o.name + " ");
+    if (frames.size() == 1) framePrefix = *frames.begin();
+  }
+  draw::SheetSpec byHand;
+  byHand.labelPlacements = placements;
+  byHand.labelEdits = labelEdits;
+  const auto finishSheet = [&](draw::Sheet& sheet, const std::string& name) {
+    if (!framePrefix.empty()) {
+      const std::string& prefix = framePrefix;
+      for (draw::Item& i : sheet.items)
+        if (i.kind == draw::Item::Kind::Text)
+          for (std::size_t at = i.text.find(prefix); at != std::string::npos; at = i.text.find(prefix, at)) i.text.erase(at, prefix.size());
+      for (std::size_t at = sheet.title.find(prefix); at != std::string::npos; at = sheet.title.find(prefix, at)) sheet.title.erase(at, prefix.size());
+    }
+    draw::finishSheetByHand(sheet, name, byHand);
+  };
   // The drawings again with their numbers in the title block and with the cut marks.
   for (std::size_t i = 0; i < sheets.size(); ++i) {
     // Lay out again with the number (the title block is drawn in the layout).
@@ -9102,6 +9132,11 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         out.sheets.back().notes.push_back(std::move(note));
     out.numbers.push_back(number(sheetOf[i] + 2));
     out.names.push_back(names[i]);
+    if (given.onSheet && !spec.combineViews) {  // lane perfdrawings2: the sheet as it will be in the set
+      draw::Sheet done = out.sheets.back();
+      finishSheet(done, names[i]);
+      given.onSheet(out.numbers.back(), names[i], done);
+    }
   }
   // docs/306: the shared sheets, in their place in the set.
   if (spec.combineViews) {
@@ -9200,34 +9235,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     out.numbers.insert(out.numbers.begin(), number(0));
     out.names.insert(out.names.begin(), "表紙");
   }
-  // Lane sectab (例題H の 2 回目の比べ 見3): with one frame in the model its name is left off the paper everywhere a storey is
-  // named after it (the drawings' names, the tables' storeys, the walls' names: 「木造架構 1 1FL 平面図」→「1FL 平面図」), as
-  // the levels already are (lane hdraw); with two or more it stays (which frame's 1FL). The sheets' names the AI and the
-  // placements use are kept.
-  {
-    std::set<std::string> frames;
-    for (const FloorLevel& l : document.settings().levels)
-      for (const Object& o : document.objects())
-        if (o.isContainer() && !o.name.empty() && l.name.size() > o.name.size() + 1 && l.name.compare(0, o.name.size() + 1, o.name + " ") == 0)
-          frames.insert(o.name + " ");
-    if (frames.size() == 1) {
-      const std::string& prefix = *frames.begin();
-      for (draw::Sheet& sheet : out.sheets) {
-        for (draw::Item& i : sheet.items)
-          if (i.kind == draw::Item::Kind::Text)
-            for (std::size_t at = i.text.find(prefix); at != std::string::npos; at = i.text.find(prefix, at)) i.text.erase(at, prefix.size());
-        for (std::size_t at = sheet.title.find(prefix); at != std::string::npos; at = sheet.title.find(prefix, at)) sheet.title.erase(at, prefix.size());
-      }
-    }
-  }
-  // Lane f6: the sheets made item by item (the cover, the pictures' sheets) carry keys for their words too, so every
-  // word of the set can be moved by hand.
-  {
-    draw::SheetSpec byHand;
-    byHand.labelPlacements = placements;
-    byHand.labelEdits = labelEdits;
-    for (std::size_t i = 0; i < out.sheets.size(); ++i) draw::finishSheetByHand(out.sheets[i], out.names[i], byHand);
-  }
+  // The last steps of every sheet (the frame's name left off, the words by hand: finishSheet above).
+  for (std::size_t i = 0; i < out.sheets.size(); ++i) finishSheet(out.sheets[i], out.names[i]);
   return out;
 }
 

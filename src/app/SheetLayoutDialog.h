@@ -70,6 +70,9 @@ class SheetLayoutDialog : public QDialog {
   bool computing() const;
   // Lane perfdrawings: the sheets shown are the ones made before (shown at once, marked old) while they are made again.
   bool showingOld() const;
+  // Lane perfdrawings2: while the set is made again, each sheet made is put in place of the old one (by number and
+  // name) as it comes: how many were, since the window was opened (the sheets that came out the same are not counted).
+  int sheetsReplacedWhileMaking() const;
   void refreshNow();
   // For checks and the AI: the sheet shown (by number such as A-04, or name), the words on it.
   bool showSheet(const QString& numberOrName);
