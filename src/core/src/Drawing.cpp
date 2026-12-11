@@ -1272,6 +1272,25 @@ struct ViewCache {
   std::shared_ptr<memo::Store> store = std::make_shared<memo::Store>();
 };
 static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& spec);
+// Section cut marks (docs/132), plans only: the marks of spec.cutMarks on the view. Nothing else of a view is made of
+// the cut marks (they are added to it, and left out again of a view cut to a window: clipToWindow).
+static void addCutLines(const ViewSpec& spec, View& view) {
+  if (spec.kind != ViewKind::Plan) return;
+  const Projection proj(spec.frame);
+  for (const ViewSpec::CutMark& c : spec.cutMarks) {
+    const gp_Dir toward(c.towardsViewer.X(), c.towardsViewer.Y(), 0);
+    const gp_Dir right = gp::DZ().Crossed(toward);
+    const gp_Dir a = proj.localDir(right), l = proj.localDir(toward.Reversed());
+    if (std::hypot(a.X(), a.Y()) < 1e-6 || std::hypot(l.X(), l.Y()) < 1e-6) continue;
+    View::CutLine cut;
+    cut.point = proj.uv(c.point);
+    cut.along = gp_Dir2d(a.X(), a.Y());
+    cut.look = gp_Dir2d(l.X(), l.Y());
+    cut.label = c.label;
+    cut.sheet = c.sheet;
+    view.cuts.push_back(cut);
+  }
+}
 std::shared_ptr<ViewCache> newViewCache() { return std::make_shared<ViewCache>(); }
 ViewReplay::ViewReplay(std::shared_ptr<ViewCache> cache, const std::string& key, const doc::Document* document) {
   if (cache) use_ = std::make_shared<memo::Use>(cache->store, keys::keyOf("model", key), document);
@@ -1289,6 +1308,18 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
   if (const auto* kept = store->views.find(key, store->run)) {
     ++store->counts.viewsKept;
     return **kept;
+  }
+  // Lane perfdrawings2: a plan with cut marks is the plan made without them (asked for before, to choose its paper)
+  // with the marks put on it: the marks are only added to a view (addCutLines), nothing else of it is made of them.
+  if (!spec.cutMarks.empty()) {
+    ViewSpec bare = spec;
+    bare.cutMarks.clear();
+    Result<View> marked = makeView(document, bare);
+    if (marked) {
+      marked.value().spec.cutMarks = spec.cutMarks;  // the view's spec is the one asked for
+      if (!spec.window) addCutLines(spec, marked.value());
+    }
+    return *store->views.put(key, std::make_shared<const Result<View>>(std::move(marked)), store->run);
   }
   auto made = std::make_shared<const Result<View>>(makeViewNow(document, spec));
   ++store->counts.viewsMade;
@@ -3122,20 +3153,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   }
 
   // Section cut marks (docs/132): plans only.
-  if (spec.kind == ViewKind::Plan)
-    for (const ViewSpec::CutMark& c : spec.cutMarks) {
-      const gp_Dir toward(c.towardsViewer.X(), c.towardsViewer.Y(), 0);
-      const gp_Dir right = gp::DZ().Crossed(toward);
-      const gp_Dir a = proj.localDir(right), l = proj.localDir(toward.Reversed());
-      if (std::hypot(a.X(), a.Y()) < 1e-6 || std::hypot(l.X(), l.Y()) < 1e-6) continue;
-      View::CutLine cut;
-      cut.point = proj.uv(c.point);
-      cut.along = gp_Dir2d(a.X(), a.Y());
-      cut.look = gp_Dir2d(l.X(), l.Y());
-      cut.label = c.label;
-      cut.sheet = c.sheet;
-      view.cuts.push_back(cut);
-    }
+  addCutLines(spec, view);
   // Grids: lines across the view with their names; spans between them.
   if (spec.grid) {
     for (const doc::Object& o : document.objects()) {
