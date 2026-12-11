@@ -29,6 +29,7 @@
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/IntakeSheets.h"
 #include "HeightTwoApi.h"  // docs/lanes/height2.md
+#include "PointRef.h"  // docs/lanes/pointref.md
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/Loads.h"  // docs/lanes/loads.md
@@ -146,14 +147,40 @@ std::string textOr(const json& args, const char* key, const std::string& fallbac
   return args.contains(key) ? text(args, key) : fallback;
 }
 
+// Lane pointref: the model the running command reads references in (set by run()); its hooks (defined below).
+thread_local const doc::Modeler* tRefModeler = nullptr;
+const pointref::Hooks& refHooks();
+
 gp_XYZ xyz(const json& v, const char* key) {
-  if (!v.is_array() || v.size() != 3 || !v[0].is_number() || !v[1].is_number() || !v[2].is_number()) {
+  // Lane pointref: a point / vector written as a reference to the model ({"id", "corner"}, {"from", "to"}, ...).
+  if (v.is_object() && tRefModeler) {
+    return pointref::isVectorKey(key) ? pointref::vector(v, refHooks(), key).XYZ() : pointref::point(v, refHooks(), key).XYZ();
+  }
+  if (!v.is_array()|| v.size() != 3 || !v[0].is_number() || !v[1].is_number() || !v[2].is_number()) {
     throw ApiError(std::string("'") + key + "' must be [x, y, z]");
   }
   return gp_XYZ(v[0].get<double>(), v[1].get<double>(), v[2].get<double>());
 }
 
 gp_Pnt point(const json& args, const char* key) { return gp_Pnt(xyz(arg(args, key), key)); }
+
+// Lane pointref: a move's vector as `key`, or as 'from' and 'to' (points or references): to - from.
+gp_Vec vectorArg(const json& args, const char* key) {
+  if (args.contains(key)) {
+    if (args.contains("from") || args.contains("to")) throw ApiError(std::string("give '") + key + "' or 'from' and 'to', not both");
+    return gp_Vec(xyz(args.at(key), key));
+  }
+  if (args.contains("from") != args.contains("to")) throw ApiError("'from' and 'to' go together (the move is to - from)");
+  if (!args.contains("from")) throw ApiError(std::string("missing argument '") + key + "' (or 'from' and 'to')");
+  return gp_Vec(point(args, "from"), point(args, "to"));
+}
+
+// Lane pointref: a plan point [x, y] (z = 0) or a point reference (its x, y and z); `shape` says the form on error.
+gp_Pnt planAt(const json& v, const char* key, const char* shape) {
+  if (v.is_object()) return gp_Pnt(xyz(v, key));
+  if (!v.is_array() || v.size() < 2 || !v[0].is_number() || !v[1].is_number()) throw ApiError(shape);
+  return gp_Pnt(v[0].get<double>(), v[1].get<double>(), 0.0);
+}
 
 // The roof sizes given in `a` put into `s` (the others stay).
 void roofArgs(const json& a, geom::RoofSpec& s) {
@@ -250,9 +277,8 @@ void wallSidesAuto(const doc::Modeler& m, const json& a, geom::RoofSpec& s) {
 // docs/163: the balcony sizes given in `a` put into `s` (the others stay).
 void balconyArgs(const doc::Modeler& m, const json& a, doc::Modeler::BalconySpec& s) {
   if (a.contains("at")) {
-    const json& v = a.at("at");
-    if (!v.is_array() || v.size() < 2 || !v[0].is_number() || !v[1].is_number()) throw ApiError("'at' is [x, y]");
-    const auto near = m.balconyNear(s.host, gp_Pnt(v[0].get<double>(), v[1].get<double>(), 0.0));
+    const gp_Pnt at = planAt(a.at("at"), "at", "'at' is [x, y] or a point reference");
+    const auto near = m.balconyNear(s.host, gp_Pnt(at.X(), at.Y(), 0.0));
     if (!near) throw ApiError(near.error());
     s.along = near->first;
     s.side = near->second;
@@ -1432,6 +1458,10 @@ struct GridLookup {
   }
   // A plan point: [x, y(, z)] or a crossing name "X1/Y2"; z = base.
   gp_Pnt point(const json& v, double base) const {
+    if (v.is_object()) {  // lane pointref: a reference; its plan place, at the base
+      const gp_XYZ p = xyz(v, "point");
+      return gp_Pnt(p.X(), p.Y(), base);
+    }
     if (v.is_string()) {
       const std::string s = v.get<std::string>();
       const auto slash = s.find('/');
@@ -1442,6 +1472,53 @@ struct GridLookup {
     if (!v.is_array() || v.size() < 2) throw ApiError("a point is [x, y] or a grid crossing \"X1/Y2\"");
     return gp_Pnt(v.at(0).get<double>(), v.at(1).get<double>(), base);
   }
+};
+
+// Lane pointref: how a reference reads the model (faces / edges numbered as every command numbers them).
+const pointref::Hooks& refHooks() {
+  static const pointref::Hooks hooks = [] {
+    pointref::Hooks h;
+    auto modeler = []() -> const doc::Modeler& {
+      if (!tRefModeler) throw ApiError("references to the model are read only inside a command");
+      return *tRefModeler;
+    };
+    h.shape = [modeler](const std::string& id) {
+      const doc::Modeler& m = modeler();
+      const TopoDS_Shape s = m.document().worldShape(object(m, id));
+      if (s.IsNull()) throw ApiError("object '" + id + "' has no shape to point at");
+      return s;
+    };
+    h.bounds = [modeler](const std::string& id) {
+      const doc::Modeler& m = modeler();
+      const json b = worldBounds(m.document(), object(m, id));
+      if (b.is_null()) throw ApiError("object '" + id + "' has no bounds (no shape)");
+      return std::pair<gp_Pnt, gp_Pnt>(gp_Pnt(xyz(b["min"], "min")), gp_Pnt(xyz(b["max"], "max")));
+    };
+    h.face = [modeler](const std::string& id, const json& sel) { return selectFace(modeler(), id, sel); };
+    h.edge = [modeler](const std::string& id, const json& sel) { return selectEdge(modeler(), id, sel); };
+    h.grid = [modeler](const std::string& crossing) {
+      const auto slash = crossing.find('/');
+      if (slash == std::string::npos) throw ApiError("a grid crossing is written like \"X1/Y2\"");
+      return GridLookup(modeler().document()).crossing(crossing.substr(0, slash), crossing.substr(slash + 1));
+    };
+    h.level = [modeler](const std::string& name) {
+      std::string names;
+      for (const doc::FloorLevel& l : modeler().levels()) {
+        if (l.name == name || l.id == name) return l.elevation;
+        names += (names.empty() ? "" : ", ") + l.name;
+      }
+      throw ApiError("no level '" + name + "' (" + (names.empty() ? std::string("no levels yet: set_levels") : "levels: " + names) + ")");
+    };
+    return h;
+  }();
+  return hooks;
+}
+
+// The model references are read in while a command runs (nested runs restore the outer one).
+struct RefModelerScope {
+  const doc::Modeler* before;
+  explicit RefModelerScope(const doc::Modeler& m) : before(tRefModeler) { tRefModeler = &m; }
+  ~RefModelerScope() { tRefModeler = before; }
 };
 
 // --- read-backs (docs/lanes/mcp-thick.md): what the set_* commands wrote, with their keys ------------------
@@ -1690,9 +1767,30 @@ const std::vector<CommandDef>& commands() {
          return json{{"objects", list}};
        }},
       {"get_object",
-       "Describe one object including its numbered faces (index, normal, centroid, area) for push_pull.",
-       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
-       [](doc::Modeler& m, const json& a) { return describeObject(m, object(m, text(a, "id")), true); }},
+       "Describe one object including its numbered faces (index, normal, centroid, area) for push_pull, and its "
+       "numbered edges (index, start, end, mid, length; straight: false for curves) and corners (index, point): "
+       "the numbers 'face', 'edge' and 'vertex' take in selectors and point references. 'elements': false leaves "
+       "the edges and corners out; at most 400 of each are listed (edges_more / corners_more say how many more).",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "elements": {"type": "boolean"}},
+               "required": ["id"]}),
+       [](doc::Modeler& m, const json& a) {
+         const doc::Object& o = object(m, text(a, "id"));
+         json j = describeObject(m, o, true);
+         if (a.value("elements", true)) {  // lane pointref
+           const TopoDS_Shape world = m.document().worldShape(o);
+           if (!world.IsNull()) pointref::describeElements(world, j, 400);
+         }
+         return j;
+       }},
+      {"measure",
+       "Measure without changing anything (lane pointref): the shortest distance between 'a' and 'b', each a "
+       "point ([x, y, z] or a point reference such as {\"id\", \"corner\": \"max\"} or {\"grid\": \"X1/Y2\"}), an "
+       "object id (its whole shape), {\"id\", \"face\": n or {\"normal\"...}} or {\"id\", \"edge\": n or {\"near\"...}}. "
+       "Returns distance (mm), the nearest points a.point / b.point, delta (b.point - a.point, per axis), touching "
+       "(true when they touch or overlap) and, for two straight edges / flat faces, angle (degrees, the acute one: "
+       "0 = parallel), parallel and perpendicular. Use it to check a placement instead of a screenshot.",
+       SCHEMA({"type": "object", "properties": {"a": {}, "b": {}}, "required": ["a", "b"]}),
+       [](doc::Modeler&, const json& a) { return pointref::measure(arg(a, "a"), arg(a, "b"), refHooks()); }},
 
       // ---- creation
       {"create_rectangle",
@@ -2060,26 +2158,34 @@ const std::vector<CommandDef>& commands() {
        "folded into flat pieces along new edges (SketchUp Autofold; only where needed, convex faces without "
        "holes) unless autofold is false, then the move is refused. Refused when a face would turn over or "
        "collapse, or the solid would cross itself; nothing changes then. Or pass edge (index or "
-       "{\"near\": [x,y,z]}) instead of points to move that edge. One undo step; the distance becomes a "
-       "parameter (opN.distance).",
-       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "points": {"type": "array"},
-               "edge": {}, "delta": {"type": "array"}, "autofold": {"type": "boolean"}},
-               "required": ["id", "delta"]}),
+       "{\"near\": [x,y,z]}) instead of points to move that edge, or 'vertices': corner numbers from "
+       "get_object.corners. The move is 'delta', or 'from' and 'to' (points or references: to - from, e.g. "
+       "from the corner to a grid crossing). One undo step; the distance becomes a parameter (opN.distance).",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"},
+               "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
+               "vertices": {"type": "array", "items": {"type": "integer"}},
+               "edge": {}, "delta": {"type": "array", "items": {"type": "number"}}, "from": {"type": "array"},
+               "to": {"type": "array"}, "autofold": {"type": "boolean"}},
+               "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          const ObjectId id = text(a, "id");
          std::vector<gp_Pnt> corners;
+         if (a.contains("vertices")) {  // lane pointref: get_object.corners numbers
+           for (const json& n : arg(a, "vertices")) corners.push_back(xyz(json{{"id", id}, {"vertex", n}}, "vertices"));
+         }
          if (a.contains("edge")) {
            const TopoDS_Edge edge = selectEdge(m, id, a.at("edge"));
            TopoDS_Vertex v1, v2;
            TopExp::Vertices(edge, v1, v2);
-           corners = {BRep_Tool::Pnt(v1), BRep_Tool::Pnt(v2)};
+           corners.push_back(BRep_Tool::Pnt(v1));
+           corners.push_back(BRep_Tool::Pnt(v2));
          }
          if (a.contains("points")) {
            const std::vector<gp_Pnt> more = points(a, "points");
            corners.insert(corners.end(), more.begin(), more.end());
          }
-         if (corners.empty()) throw ApiError("give points or edge");
-         must(m.moveVertices(id, corners, gp_Vec(xyz(arg(a, "delta"), "delta")), a.value("autofold", true)));
+         if (corners.empty()) throw ApiError("give points, vertices or edge");
+         must(m.moveVertices(id, corners, vectorArg(a, "delta"), a.value("autofold", true)));
          return idResult(id);
        }},
       {"set_edges_hidden",
@@ -2160,14 +2266,17 @@ const std::vector<CommandDef>& commands() {
        "wall to each of that wall's faces, as a wall drawn across one (its openings go with their part): "
        "'joined_walls.split' {walls, new_ids: [the walls made of the far parts; the moved id keeps the near "
        "part]}; with an opening where the walls cross it stays whole and is named in 'joined_walls.unsplit' "
-       "(move the opening with move_opening, or the wall). keep_joins: false moves the objects alone. One undo step.",
+       "(move the opening with move_opening, or the wall). keep_joins: false moves the objects alone. One undo step. "
+       "Instead of 'vector' give 'from' and 'to' (points or references, e.g. from {\"id\": box, \"corner\": \"min\"} "
+       "to {\"id\": wall, \"vertex\": 3}): the move is to - from, so that point lands on this one.",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}},
-               "vector": {"type": "array", "items": {"type": "number"}}, "keep_joins": {"type": "boolean"}},
-               "required": ["ids", "vector"]}),
+               "vector": {"type": "array", "items": {"type": "number"}}, "from": {"type": "array"},
+               "to": {"type": "array"}, "keep_joins": {"type": "boolean"}},
+               "required": ["ids"]}),
        [](doc::Modeler& m, const json& a) {
          const bool was = m.keepWallJoins();
          m.setKeepWallJoins(a.value("keep_joins", true));
-         const Status moved = m.move(ids(a, "ids"), gp_Vec(xyz(arg(a, "vector"), "vector")));
+         const Status moved = m.move(ids(a, "ids"), vectorArg(a, "vector"));
          m.setKeepWallJoins(was);
          must(moved);
          json result = idsResult(ids(a, "ids"));
@@ -2178,19 +2287,32 @@ const std::vector<CommandDef>& commands() {
        "Rotate objects about an axis (degrees). A wall turned in plan (about an upright axis) keeps its corners "
        "and T joints: the walls joined to it, and the wall itself, are made longer or shorter to where their "
        "lines meet now ('joined_walls' as for move; a corner turned until the walls run alongside is let go). "
-       "keep_joins: false turns the objects alone. One undo step.",
+       "keep_joins: false turns the objects alone. One undo step. Instead of 'angle' give 'from_direction' and "
+       "'to_direction' (vectors or references such as {\"id\", \"edge\"}): the turn about the axis that brings the "
+       "first onto the second as seen along the axis (e.g. a box's edge onto a slanted wall's edge); the result "
+       "says the 'angle' used.",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}},
                "axis_origin": {"type": "array"}, "axis_direction": {"type": "array"}, "angle": {"type": "number"},
+               "from_direction": {"type": "array"}, "to_direction": {"type": "array"},
                "keep_joins": {"type": "boolean"}},
-               "required": ["ids", "axis_origin", "angle"]}),
+               "required": ["ids", "axis_origin"]}),
        [](doc::Modeler& m, const json& a) {
+         const gp_Dir axis = direction(a, "axis_direction", gp::DZ());
+         double angle = 0.0;
+         if (a.contains("from_direction") || a.contains("to_direction")) {  // lane pointref
+           if (a.contains("angle")) throw ApiError("give 'angle' or 'from_direction' and 'to_direction', not both");
+           angle = pointref::turnAngle(gp_Vec(xyz(arg(a, "from_direction"), "from_direction")),
+                                       gp_Vec(xyz(arg(a, "to_direction"), "to_direction")), gp_Vec(axis));
+         } else {
+           angle = number(a, "angle") * kDegree;
+         }
          const bool was = m.keepWallJoins();
          m.setKeepWallJoins(a.value("keep_joins", true));
-         const Status turned = m.rotate(ids(a, "ids"), gp_Ax1(point(a, "axis_origin"), direction(a, "axis_direction", gp::DZ())),
-                                        number(a, "angle") * kDegree);
+         const Status turned = m.rotate(ids(a, "ids"), gp_Ax1(point(a, "axis_origin"), axis), angle);
          m.setKeepWallJoins(was);
          must(turned);
          json result = idsResult(ids(a, "ids"));
+         if (a.contains("from_direction")) result["angle"] = std::round(angle / kDegree * 1e6) / 1e6;
          addJoinedWalls(m, result);
          return result;
        }},
@@ -2223,10 +2345,11 @@ const std::vector<CommandDef>& commands() {
        "between copies, or with 'divide': true the whole distance divided into 'count' steps (SketchUp '/3'). "
        "Polar: give axis_origin, axis_direction and 'angle' (step, degrees; 'divide' divides it too). "
        "'elements' (as in delete: faces / edges picked on an object) copies just those faces (each a face of "
-       "its own) and edges (lines), never the object they belong to. One undo step.",
+       "its own) and edges (lines), never the object they belong to. One undo step. Instead of 'vector' give "
+       "'from' and 'to' (points or references): the step is to - from (with divide, the whole distance).",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}},
                "edges": {"type": "array"}, "elements": {"type": "array"}, "count": {"type": "integer"},
-               "vector": {"type": "array"},
+               "vector": {"type": "array"}, "from": {"type": "array"}, "to": {"type": "array"},
                "divide": {"type": "boolean"}, "axis_origin": {"type": "array"},
                "axis_direction": {"type": "array"}, "angle": {"type": "number"}}}),
        [](doc::Modeler& m, const json& a) {
@@ -2234,8 +2357,8 @@ const std::vector<CommandDef>& commands() {
          if (count < 1 || count > 10000) throw ApiError("count must be between 1 and 10000");
          const double share = a.value("divide", false) ? 1.0 / count : 1.0;
          gp_Trsf step;
-         if (a.contains("vector")) {
-           step.SetTranslation(gp_Vec(xyz(a.at("vector"), "vector")) * share);
+         if (a.contains("vector") || a.contains("from")) {
+           step.SetTranslation(vectorArg(a, "vector") * share);
          } else {
            step.SetRotation(gp_Ax1(point(a, "axis_origin"), direction(a, "axis_direction", gp::DZ())),
                             number(a, "angle") * kDegree * share);
@@ -2891,9 +3014,8 @@ const std::vector<CommandDef>& commands() {
          if (by == to) throw ApiError("Give either 'by' (the same wall) or 'to_host' and 'at'");
          json made = json::array();
          if (to) {
-           const json& p = arg(a, "at");
-           if (!p.is_array() || p.size() < 2 || !p[0].is_number() || !p[1].is_number()) throw ApiError("'at' is [x, y] or [x, y, z]");
-           made.push_back(must(m.copyOpening(text(a, "host"), index, gp_Vec(p[0].get<double>(), p[1].get<double>(), 0.0),
+           const gp_Pnt p = planAt(arg(a, "at"), "at", "'at' is [x, y], [x, y, z] or a point reference");
+           made.push_back(must(m.copyOpening(text(a, "host"), index, gp_Vec(p.X(), p.Y(), 0.0),
                                              text(a, "to_host"))));
            return json{{"ids", made}};
          }
@@ -2978,10 +3100,9 @@ const std::vector<CommandDef>& commands() {
          const json fittings = stored == host->attributes.end() ? json() : json::parse(stored->second, nullptr, false);
          if (!fittings.is_object() || !fittings.contains(op->id))
            throw ApiError("The opening has no door yet: give it one with set_opening_fittings first");
-         const json& p = arg(a, "point");
-         if (!p.is_array() || p.size() < 2 || !p[0].is_number() || !p[1].is_number()) throw ApiError("'point' is [x, y]");
+         const gp_Pnt p = planAt(arg(a, "point"), "point", "'point' is [x, y] or a point reference");
          const std::string fitting = must(draw::fittingTowards(fittings.at(op->id).dump(), op->center, op->normal, op->depth,
-                                                               gp_Pnt(p[0].get<double>(), p[1].get<double>(), op->center.Z())));
+                                                               gp_Pnt(p.X(), p.Y(), op->center.Z())));
          must(m.setOpeningFittings(text(a, "host"), {op->index}, fitting));
          return json{{"fitting", json::parse(fitting)}};
        }},
@@ -3574,8 +3695,9 @@ const std::vector<CommandDef>& commands() {
            return made;
          }
          if (!a.contains("opening")) {
-           if (!a.contains("at") || !a.at("at").is_array() || a.at("at").size() < 2) throw ApiError("Give 'host' and 'opening', or 'at' [x, y]");
-           const double x = a.at("at")[0].get<double>(), y = a.at("at")[1].get<double>();
+           if (!a.contains("at")) throw ApiError("Give 'host' and 'opening', or 'at' [x, y]");
+           const gp_Pnt atPoint = planAt(a.at("at"), "at", "Give 'host' and 'opening', or 'at' [x, y] (or a point reference)");  // lane pointref
+           const double x = atPoint.X(), y = atPoint.Y();
            double best = 1500.0;
            for (const doc::Object& o : m.document().objects()) {
              const auto kind = o.attributes.find("kind");
@@ -3709,8 +3831,9 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          json args = a;
          if (!a.contains("opening")) {
-           if (!a.contains("at") || !a.at("at").is_array() || a.at("at").size() < 2) throw ApiError("Give 'host' and 'opening', or 'at' [x, y]");
-           const double x = a.at("at")[0].get<double>(), y = a.at("at")[1].get<double>();
+           if (!a.contains("at")) throw ApiError("Give 'host' and 'opening', or 'at' [x, y]");
+           const gp_Pnt atPoint = planAt(a.at("at"), "at", "Give 'host' and 'opening', or 'at' [x, y] (or a point reference)");  // lane pointref
+           const double x = atPoint.X(), y = atPoint.Y();
            double best = 1500.0;
            for (const doc::Object& o : m.document().objects()) {
              const auto kind = o.attributes.find("kind");
@@ -7126,9 +7249,8 @@ const std::vector<CommandDef>& commands() {
          }
          if (a.contains("from") || a.contains("to")) {
            const auto point = [&](const char* key) {
-             const json& p = a.at(key);
-             if (!p.is_array() || p.size() < 2) throw ApiError(std::string("'") + key + "' is [x, y]");
-             return gp_Pnt(p[0].get<double>(), p[1].get<double>(), 0.0);
+             const gp_Pnt p = planAt(a.at(key), key, (std::string("'") + key + "' is [x, y]").c_str());
+             return gp_Pnt(p.X(), p.Y(), 0.0);
            };
            must(m.setSiteNorthFromPoints(point("from"), point("to"), source, checkedOn));
          } else {
@@ -8492,7 +8614,7 @@ bool isFileCommand(const std::string& name) {
 
 CommandApi::Effect builtinEffect(const std::string& name) {
   using E = CommandApi::Effect;
-  if (name == "list_objects" || name == "get_object" || name == "list_tags" || name == "describe" ||
+  if (name == "list_objects" || name == "get_object" || name == "list_tags" || name == "describe" || name == "measure" ||
       name == "preview" || name == "query_objects" || name == "aggregate" || name == "get_changes" ||
       name == "list_openings" || name == "list_materials" || name == "material_at" ||
       name == "placement_parameters" || name == "list_sections" || name == "get_construction_guide" ||
@@ -8919,6 +9041,7 @@ json runPreview(const Context& c, const json& args) {
 
 json run(const Context& c, const json& request, int depth) {
   try {
+    const RefModelerScope refScope(c.modeler);  // lane pointref
     if (!request.is_object()) throw ApiError("request must be an object");
     const std::string name = request.value("command", std::string());
     const json args = request.value("args", json::object());
@@ -9040,6 +9163,7 @@ std::string CommandApi::schemaJson() const {
                   {"description", c.description},
                   {"input_schema", json::parse(c.schema)},
                   {"effect", toString(builtinEffect(c.name))}};
+    pointref::widenSchema(entry["input_schema"]);  // lane pointref: points / vectors also take references
     if (const std::string back = readBackOf(c.name); !back.empty()) entry["read_back"] = back;  // docs/lanes/mcp-thick.md
     list.push_back(std::move(entry));
   }
