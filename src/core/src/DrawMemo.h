@@ -8,8 +8,8 @@
 //    is (the model's own shape and where it stands, or the part of it kept behind the cut), in their order, and the
 //    way they are looked at;
 //  - an object's cut by a view's plane, and the part of it kept: the shape and the plane / the box;
-//  - a paper laid out (layoutSheetWithTables, tableSheet, combineSheets, fitTable): the view, the tables and the
-//    SheetSpec, every field (DrawKeys.h).
+//  - a paper laid out (layoutSheetWithTables, and layoutSheet through it): the view, the tables and the SheetSpec,
+//    every field (DrawKeys.h). (A table's own sheet and its pages are quick to lay out: made each time.)
 // Everything else of makeView and of the drawing set (the words, the marks, the tables: all that reads the model
 // through the schedules) is made again each time, so a change of the model is never missed: when it leads to the same
 // bodies, the hidden lines are the ones kept; when it leads to the same view and tables, the paper is the one kept.

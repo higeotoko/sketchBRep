@@ -342,8 +342,9 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec);
 // again when its whole spec is the same and the model is (`key` names the model and its settings; `document`: the
 // document the views are of, a view of another document is made as ever). When the model changed, the views are made
 // again, but of each the heavy parts are given again where what they are made of is the same: the hidden lines (the
-// same bodies before the viewer), each body's cut and the part of it kept; and the papers laid out of the same view,
-// tables and sheet spec (layoutSheetWithTables, tableSheet, fitTable, combineSheets) are the ones laid out before.
+// same bodies before the viewer), each body's cut and the part of it kept; and a paper laid out of the same view,
+// tables and sheet spec (layoutSheetWithTables, layoutSheet) is the one laid out before. A plan asked for with cut
+// marks is the plan made without them with the marks put on it.
 struct ViewCache;
 std::shared_ptr<ViewCache> newViewCache();
 class ViewReplay {
