@@ -5963,6 +5963,35 @@ TEST_F(Schedules, MembersThroughOpeningsAreFound) {
                        {"start", {x + window.width / 2 + 200, y, 0}}, {"end", {x + window.width / 2 + 200, y, 2800}}, {"role", "column"},
                        {"material_class", "timber"}});
   EXPECT_EQ(rowOf().state, "入力済み");
+  // framegen G-6: a column whose section the window's edge lies in (the window wider than the clear span, or off the
+  // middle), its centre just outside or just inside: a column beside it, listed on its own row with what to change.
+  const auto edgeRow = [&]() {
+    for (const auto& c : sbr::doc::permitPlanChecks(modeler.document()))
+      if (c.item == "開口の縁がかかる柱") return c;
+    return sbr::doc::PermitCheck{};
+  };
+  EXPECT_TRUE(edgeRow().item.empty());
+  for (const double off : {-30.0, 20.0}) {
+    const double at = x - window.width / 2 + off;
+    const std::string side = ok("create_member", {{"section", {{"kind", "rectangle"}, {"width", 105}, {"depth", 105}}},
+                                                  {"start", {at, y, 0}}, {"end", {at, y, 2800}},
+                                                  {"role", "column"}, {"material_class", "timber"}})["id"];
+    EXPECT_EQ(rowOf().state, "入力済み") << off;
+    const auto edged = edgeRow();
+    EXPECT_EQ(edged.state, "要確認") << off;
+    ASSERT_EQ(edged.targets.size(), 1u);
+    EXPECT_EQ(edged.targets[0], side);
+    EXPECT_NE(edged.details.find("内法"), std::string::npos) << edged.details;
+    ok("delete", {{"ids", {side}}});
+    EXPECT_TRUE(edgeRow().item.empty());
+  }
+  // Wholly inside, by the edge: through it.
+  const std::string inside = ok("create_member", {{"section", {{"kind", "rectangle"}, {"width", 105}, {"depth", 105}}},
+                                                  {"start", {x - window.width / 2 + 60, y, 0}}, {"end", {x - window.width / 2 + 60, y, 2800}},
+                                                  {"role", "column"}, {"material_class", "timber"}})["id"];
+  EXPECT_EQ(rowOf().state, "要確認");
+  EXPECT_TRUE(edgeRow().item.empty());
+  ok("delete", {{"ids", {inside}}});
   // One in the window's middle: through it.
   const std::string post = ok("create_member", {{"section", {{"kind", "rectangle"}, {"width", 105}, {"depth", 105}}},
                                                 {"start", {x, y, 0}}, {"end", {x, y, 2800}}, {"role", "column"},
