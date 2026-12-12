@@ -154,9 +154,11 @@ TEST_F(Nobori2Test, ALongerSlopedBeamIsJoined) {
   int over = 0;
   for (const auto* b : ofKind("sloped_beam"))
     for (const auto& row : rows(r, "COM-03"))
-      if (row.at("targets")[0] == b->id && row.at("status") == "fail") {
+      if (row.at("targets")[0] == b->id && row.at("status") != "pass") {
         ++over;
-        EXPECT_EQ(row.at("reason_code"), "joint_required");
+        // Lane frame238 (A): joint marks that cut it within the 6 m stock make it "not evaluated" until the joint's
+        // form and fastening are chosen (never a pass from the marks alone); otherwise a fail as before.
+        EXPECT_EQ(row.at("reason_code"), row.at("status") == "fail" ? "joint_required" : "joint_specification_missing");
         EXPECT_GT(row.at("measured").at("length").get<double>(), 6000);
       }
   EXPECT_GT(over, 0);

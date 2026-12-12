@@ -52,6 +52,7 @@
 #include "sbr/doc/IfcExport.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionFrame.h"
+#include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/KernelError.h"
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
@@ -6039,6 +6040,45 @@ const std::vector<CommandDef>& commands() {
        "(告示第1452号 第一号・第二号・第五号: id, kind, species, grade, fb, fs) and where it is read from. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::beamTimberReport(m.document())); }},
+      {"frame_joints",
+       "docs/lanes/frame238.md (B): the joints' form and fastening (継手の形・緊結, 令47条1項) and the cross braces' "
+       "reinforcement (たすき掛けの補強, 令45条4項ただし書) one may choose: specs (checks.json joint_specs: id, name, use "
+       "splice | cross_brace, roles, needs product / source, status pass | not_evaluated, basis), the input (roles, members "
+       "by frame_key) and, for 'ids' (members or joint marks), what each takes now and the rows it may take. Read only.",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}}}),
+       [](doc::Modeler& m, const json& a) {
+         std::vector<ObjectId> ids;
+         for (const auto& id : a.value("ids", json::array())) ids.push_back(id.get<std::string>());
+         return construction::frameJointsReport(m.document(), ids);
+       }},
+      {"set_frame_joints",
+       "docs/lanes/frame238.md (B): choose a row of the joints table (read frame_joints) for members: 'ids' (members, or "
+       "joint marks 継手候補 standing for their member), 'spec' (a row id; \"\" takes the choice away), 'product' and "
+       "'source' when the row needs them (a hardware product and its catalogue / certificate: only what the person chose, "
+       "never pick one), 'whole_role' true to set it for every member of their roles (a member's own choice comes first). "
+       "Or 'input' {roles: {role: {spec, product?, source?}}, members: {frame_key: {...}}} replaces the whole input. A 継手 "
+       "row (use splice) is read by COM-03 for a member longer than the stock whose joint marks cut every piece within it "
+       "(no choice: not_evaluated; a pass row: pass, the strength not computed); a たすき掛け row (use cross_brace, on "
+       "either brace) by COM-01's cross_brace crossings. Kept by frame_key, so it stays when the frame is made again. "
+       "One undo step.",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "spec": {"type": "string"},
+                   "product": {"type": "string"}, "source": {"type": "string"}, "whole_role": {"type": "boolean"},
+                   "input": {"type": "object"}}}),
+       [](doc::Modeler& m, const json& a) {
+         Result<std::string> joints = std::string();
+         if (a.contains("input")) {
+           joints = construction::frameJointsText(m.document(), a.at("input"));
+         } else {
+           if (!a.contains("ids") || !a.contains("spec")) throw ApiError("ids と spec（か input）を入れます");
+           std::vector<ObjectId> ids;
+           for (const auto& id : a.at("ids")) ids.push_back(id.get<std::string>());
+           joints = construction::frameJointsWith(m.document(), ids, text(a, "spec"), textOr(a, "product", ""),
+                                                  textOr(a, "source", ""), a.value("whole_role", false));
+         }
+         if (!joints) throw ApiError(joints.error());
+         if (const auto done = m.setFrameJointsText(*joints); !done) throw ApiError(done.message());
+         return construction::frameJointsReport(m.document(), {});
+       }},
       {"check_upper_column_beams",
        "docs/lanes/beamcheck.md: a reference check (参考値: not a 構造計算書, never a pass) of each beam that carries an upper "
        "storey's column between supports (check_foundation_supports status on_beam): the column's load (the roof nearest "
@@ -8668,6 +8708,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
       "home_fire_alarms",  // docs/lanes/smallfix4.md
       "beam_timber", "check_upper_column_beams",  // docs/lanes/beamcheck.md
+      "frame_joints",  // lane frame238 (B)
       "wall_sill_fits",  // docs/lanes/sillwall.md
       "earth_floors",  // docs/lanes/doma.md
       "porches",  // docs/lanes/porch.md
@@ -8766,6 +8807,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_foundation_ground", "foundation_ground_table"}, {"set_structural_specs", "structural_spec_table"},
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},
       {"set_floor_post_products", "floor_post_products"}, {"set_floor_post_product", "floor_post_products"},
+      {"set_frame_joints", "frame_joints"},  // lane frame238 (B)
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
       {"set_home_fire_alarm_exemption", "home_fire_alarms"},  // docs/lanes/smallfix4.md
       {"set_beam_timber", "beam_timber"},  // docs/lanes/beamcheck.md

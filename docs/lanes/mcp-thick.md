@@ -82,6 +82,7 @@
 | set_foundation_ground | foundation_ground_table | 形が違う（表） |
 | set_structural_specs | structural_spec_table | 形が違う（表） |
 | set_joint_products | used_hardware_table | 形が違う（使用金物一覧） |
+| set_frame_joints | frame_joints | 同じキー（input の roles・members）に、表と選んだ部材の今の行（レーン frame238） |
 | set_interior_materials | interior_material_table | 形が違う（表） |
 | set_fire_envelope | fire_envelope | 前から（chosen に選んだ物、options・延焼の部分の外壁・段階10 の行） |
 | set_fire_compartment_boundary・set_fire_compartment_equipment | fire_compartment_review | 前から（mark, kind, requirement, source / 機器は equipment, reference。行の表の形） |

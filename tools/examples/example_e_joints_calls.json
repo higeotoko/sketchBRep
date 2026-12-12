@@ -1,0 +1,25 @@
+[
+ {"tool": "ui_windows", "args": {}},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_e}"}},
+ {"tool": "check_structure", "args": {}, "stop_on_error": false, "note": "レーン frame238 §12〜§13：入れる前。継手の目印で定尺以内に割れた材の COM-03 は未評価（joint_specification_missing、目印だけでは合格にしない）"},
+ {"tool": "frame_joints", "args": {}, "stop_on_error": false, "note": "選べる行（checks.json joint_specs、各行に令47条1項・平12建告1460号 第三号などの根拠）"},
+ {"tool": "set_frame_joints", "args": {"input": {"roles": {
+   "sill": {"spec": "koshikake_kama_bolt"},
+   "floor_girder": {"spec": "koshikake_kama_bolt"},
+   "rim_beam": {"spec": "koshikake_kama_bolt"},
+   "floor_beam": {"spec": "koshikake_kama_bolt"},
+   "eave_beam": {"spec": "koshikake_kama_bolt"},
+   "roof_beam": {"spec": "koshikake_kama_bolt"},
+   "purlin": {"spec": "koshikake_kama_bolt"},
+   "ridge": {"spec": "koshikake_kama_bolt"},
+   "hip_rafter": {"spec": "koshikake_kama_bolt"},
+   "valley_rafter": {"spec": "koshikake_kama_bolt"},
+   "lintel": {"spec": "koshikake_kama_bolt"},
+   "window_sill": {"spec": "koshikake_kama_bolt"}}}},
+  "note": "横架材の継手を役割ごとに「腰掛け鎌継ぎ＋ボルト締（座金つき）」に（表の合格の行、耐力は計算しない）。既定の行は入れない（オーナー 2026-12-12）。根太・垂木の金物の行と、筋かいのたすき掛けの補強の行は、製品名と資料が要るので、オーナーが製品を決めるまで入れない（未評価のまま）"},
+ {"tool": "frame_joints", "args": {}, "stop_on_error": false},
+ {"tool": "check_structure", "args": {}, "stop_on_error": false, "note": "入れた後：横架材の継手（例題E で 33 本）が合格に移る。不合格は 0 のまま"},
+ {"tool": "save", "args": {"path": "{example_e}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]
