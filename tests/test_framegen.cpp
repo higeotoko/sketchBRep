@@ -170,6 +170,10 @@ TEST_F(FrameGen, LintelsAndSillsBearOnUprights) {
   for (const auto& [key, p] : all) {
     if (!p.o->attributes.count("opening_jack")) continue;
     made.insert(p.o->id);
+    // A jack names its opening in opening_jack_of; opening_side stays for the optional side columns
+    // (opening_side_columns: auto), so "no side columns" still counts none.
+    EXPECT_FALSE(p.o->attributes.at("opening_jack_of").empty()) << key;
+    EXPECT_FALSE(p.o->attributes.count("opening_side")) << key;
     if (std::abs((p.b.CornerMin().Y() + p.b.CornerMax().Y()) / 2 - 1820) > 1) continue;
     EXPECT_EQ(p.kind, "stud") << key;
     EXPECT_EQ(p.o->attributes.at("opening_jack"), "まぐさ受け") << key;

@@ -4316,7 +4316,7 @@ struct Plan {
           if (z1 - z0 <= 1) return;
           member("stud", key, plan(t, z0), plan(t, z1), from, to, stage, 0, std::nullopt, roll);
           pieces.back().attributes["opening_jack"] = name;
-          pieces.back().attributes["opening_side"] = what;
+          pieces.back().attributes["opening_jack_of"] = what;  // not opening_side: that marks an opening side column (opening_side_columns)
           made.push_back(key);
           ++jacks;
         };
