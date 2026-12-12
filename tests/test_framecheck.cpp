@@ -31,7 +31,13 @@ struct FrameCheck : testing::Test {
     return r.value("result", json::object());
   }
   std::string frameId;
+  bool edited = false;
   json frame(json inputs) {
+    if (edited) {  // a frame with members taken out by hand would ask on_modified: start a new one instead
+      ok("delete", {{"ids", json::array({frameId})}});
+      frameId.clear();
+      edited = false;
+    }
     json args = {{"inputs", inputs}, {"preview", false}, {"expected_revision", m.history().revision()}};
     if (!frameId.empty()) args["replace"] = frameId;
     const json r = ok("generate_frame", args);
@@ -42,6 +48,18 @@ struct FrameCheck : testing::Test {
     for (const auto& o : m.document().objects())
       if (o.attributes.count("frame_key") && o.attributes.at("frame_key") == key) return o.id;
     return {};
+  }
+  // Since lane framegen the generator stands a column at every brace end and a jack beside every opening, so a
+  // check's fail is made here by taking those members out again (as a person might).
+  void remove(std::initializer_list<const char*> keys) {
+    json ids = json::array();
+    for (const char* key : keys) {
+      const std::string id = idOf(key);
+      EXPECT_FALSE(id.empty()) << key;
+      if (!id.empty()) ids.push_back(id);
+    }
+    ok("delete", {{"ids", ids}});
+    edited = true;
   }
   json rows(const std::string& rule) {
     const auto r = construction::checkFrame(m.document(), json{{"rules", {rule}}}.dump());
@@ -85,10 +103,12 @@ struct FrameCheck : testing::Test {
 const json kOuter = {{"storey", 1}, {"from", {0, 0}}, {"to", {1, 0}}};  // Y1 X1-X2: both ends on the outline
 const json kInner = {{"storey", 1}, {"from", {1, 1}}, {"to", {2, 1}}};  // Y2 X2-X3: an interior line
 
-// C-1: a brace on an interior line has no column at its ends (the frame stands columns on the outline only): BRC-01
-// fails, by 令45条3項; the outline's brace passes. With the columns given, it passes; with one, the 1460号 row.
+// C-1: a brace on an interior line with no column at its ends fails BRC-01, by 令45条3項; the outline's brace
+// passes. The generator stands both (framegen G-4); with both taken out it fails, with one, the 1460号 row.
 TEST_F(FrameCheck, BraceEndsNeedColumns) {
   frame({{"x_bays", 4}, {"y_bays", 3}, {"storeys", 1}, {"braces", json::array({kOuter, kInner})}});
+  EXPECT_EQ(rowOf(rows("BRC-01"), "brace/1")["status"], "pass");
+  remove({"column/1/1/1", "column/2/1/1"});
   json r = rows("BRC-01");
   const json outer = rowOf(r, "brace/0"), inner = rowOf(r, "brace/1");
   ASSERT_FALSE(outer.is_null()) << r.dump().substr(0, 900);
@@ -101,8 +121,9 @@ TEST_F(FrameCheck, BraceEndsNeedColumns) {
   EXPECT_EQ(inner["measured"]["ends"].size(), 2u);
   EXPECT_EQ(inner["required"]["law"].get<std::string>().find("第45条第3項") != std::string::npos, true);
 
-  // One end given: the other end's row names 告示1460号.
-  frame({{"x_bays", 4}, {"y_bays", 3}, {"storeys", 1}, {"braces", json::array({kOuter, kInner})}, {"columns", json::array({{1, 1}})}});
+  // One end's column back: the other end's row names 告示1460号.
+  frame({{"x_bays", 4}, {"y_bays", 3}, {"storeys", 1}, {"braces", json::array({kOuter, kInner})}});
+  remove({"column/2/1/1"});
   r = rows("BRC-01");
   const json half = rowOf(r, "brace/1");
   EXPECT_EQ(half["status"], "fail") << half.dump();
@@ -149,6 +170,7 @@ TEST_F(FrameCheck, WallQuantityFollowsTheFrame) {
   EXPECT_EQ(wallOf(report, "A")["status"], "evaluated") << wallOf(report, "A").dump();
 
   frame({{"x_bays", 4}, {"y_bays", 3}, {"storeys", 1}, {"braces", json::array({kOuter, kInner})}});
+  remove({"column/1/1/1", "column/2/1/1"});  // the interior brace's end columns (framegen G-4) taken out
   report = quantity(json::array({wall("A", {0, 0}, {910, 0}), wall("B", {910, 910}, {1820, 910}), wall("C", {2730, 0}, {3640, 0})}));
   const json a = wallOf(report, "A"), b = wallOf(report, "B"), c = wallOf(report, "C");
   EXPECT_EQ(a["status"], "evaluated") << a.dump();
@@ -194,7 +216,11 @@ TEST_F(FrameCheck, LintelAndWindowSillNeedSomethingUnderTheirEnds) {
       if (!r["targets"].empty() && r["targets"][0] == id) out += r["status"].get<std::string>() + ",";
     return out;
   };
-  // Floating (the generator makes them as wide as the opening): both ends of both fail.
+  // The generator runs them to the centres of the columns beside the opening (framegen G-1): both ends bear.
+  EXPECT_EQ(statusOf(lintel), "pass,pass,");
+  EXPECT_EQ(statusOf(sill), "pass,pass,");
+  // Those columns taken out: floating, both ends of both fail.
+  remove({"column/1/0/1", "column/2/0/1"});
   EXPECT_EQ(statusOf(lintel), "fail,fail,");
   EXPECT_EQ(statusOf(sill), "fail,fail,");
   // Studs beside the opening (まぐさ受け・窓台受け), touching the ends.
@@ -216,6 +242,7 @@ TEST_F(FrameCheck, LintelAndWindowSillNeedSomethingUnderTheirEnds) {
 // M-4: check_structure returns the rows in one shape, the fails first with where and how to fix, and a verdict.
 TEST_F(FrameCheck, StructureCheckPutsTheFailsFirst) {
   frame({{"x_bays", 4}, {"y_bays", 3}, {"storeys", 1}, {"braces", json::array({kOuter, kInner})}});
+  remove({"column/1/1/1", "column/2/1/1"});  // the interior brace's end columns (framegen G-4) taken out
   auto made = construction::structuralDiagnostics(m.document());
   ASSERT_TRUE(made) << made.error();
   json r = json::parse(*made);

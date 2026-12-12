@@ -235,7 +235,8 @@ TEST_F(Frames, ExistingGridAndOpeningHeadersUseWorldCoordinates) {
   EXPECT_EQ(made["counts"]["lintel"], 1);
   EXPECT_EQ(made["counts"]["window_sill"], 1);
   const auto lintel = role("lintel").front();
-  EXPECT_NEAR(endpoint(lintel, false).Distance(endpoint(lintel, true)), 800, 1e-6);
+  // Lane framegen (G-1): the 800 window (965-1,765 on the grid) runs to the columns beside it, X2 and X3 (910 apart).
+  EXPECT_NEAR(endpoint(lintel, false).Distance(endpoint(lintel, true)), 910, 1e-6);
   EXPECT_GT(endpoint(lintel, false).X(), 1000);
   gp_Trsf delta;
   delta.SetTranslation(gp_Vec(100, 200, 0));
@@ -340,7 +341,7 @@ TEST_F(Frames, RotatedWallReferenceKeepsOpeningFramingOnItsOwnLine) {
     const auto b = endpoint(id, true).Transformed(placement.Inverted());
     EXPECT_NEAR(a.Y(), 0, 1e-6);
     EXPECT_NEAR(b.Y(), 0, 1e-6);
-    EXPECT_NEAR(a.Distance(b), 800, 1e-6);
+    EXPECT_NEAR(a.Distance(b), 910, 1e-6);  // lane framegen (G-1): column centre to column centre
   }
 }
 
@@ -417,7 +418,8 @@ TEST_F(Frames, ColumnsInOpeningsCanBeLeftOut) {
   ASSERT_TRUE(cut);
   const auto made = frame({{"x_bays", 3}, {"y_bays", 2}, {"storeys", 1}, {"opening_hosts", {*cut}}, {"omit_columns_in_openings", true},
                            {"braces", json::array({{{"storey", 1}, {"from", {1, 0}}, {"to", {2, 0}}}})}});
-  EXPECT_EQ(made["counts"]["column"], 8);  // 10 less the 2 in the opening
+  // Lane framegen (G-5): the two columns in the opening are the brace's ends: they stay (told); the brace stays flagged.
+  EXPECT_EQ(made["counts"]["column"], 10);
   int flaggedColumns = 0, flaggedBraces = 0, connections = 0;
   for (const auto& object : m.document().objects()) {
     const auto kind = object.attributes.find("kind");
@@ -426,11 +428,21 @@ TEST_F(Frames, ColumnsInOpeningsCanBeLeftOut) {
     if (object.attributes.at("kind") == "column") ++flaggedColumns;
     if (object.attributes.at("kind") == "brace") ++flaggedBraces;
   }
-  EXPECT_EQ(flaggedColumns, 0);
+  EXPECT_EQ(flaggedColumns, 2);
   EXPECT_EQ(flaggedBraces, 1);
-  int omittedWarnings = 0;
-  for (const auto& w : made["warnings"]) omittedWarnings += w.get<std::string>().rfind("開口の中の柱を省きました", 0) == 0;
-  EXPECT_EQ(omittedWarnings, 2);
-  EXPECT_EQ(made["counts"]["column_connection"], 16);  // 8 columns' feet and heads: the left-out ones' went with them
-  EXPECT_EQ(connections, 16);
+  const auto count = [](const json& r, const std::string& text) {
+    int n = 0;
+    for (const auto& w : r["warnings"]) n += w.get<std::string>().rfind(text, 0) == 0;
+    return n;
+  };
+  EXPECT_EQ(count(made, "開口の中の柱を省きました"), 0);
+  EXPECT_EQ(count(made, "開口と筋かいの競合"), 2);
+  EXPECT_EQ(made["counts"]["column_connection"], 20);
+  EXPECT_EQ(connections, 20);
+  // With no brace there, the two columns in the opening are left out (docs/343), with their connections.
+  ASSERT_TRUE(m.undo());
+  const auto plain = frame({{"x_bays", 3}, {"y_bays", 2}, {"storeys", 1}, {"opening_hosts", {*cut}}, {"omit_columns_in_openings", true}});
+  EXPECT_EQ(plain["counts"]["column"], 8);  // 10 less the 2 in the opening
+  EXPECT_EQ(count(plain, "開口の中の柱を省きました"), 2);
+  EXPECT_EQ(plain["counts"]["column_connection"], 16);  // 8 columns' feet and heads: the left-out ones' went with them
 }
