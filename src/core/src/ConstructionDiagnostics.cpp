@@ -44,6 +44,141 @@ std::string supportMessage(const std::string& status, const std::string& reason)
   if (status == "ambiguous") return "支持の候補が複数あります";
   return "支持経路を評価していません";
 }
+// Lane framecheck (docs/lanes/framecheck.md, framerules §5.5.3 M-4): "成り立っているか" in one call. Every check the
+// app works out, as rows of one shape {item, rule, status pass|fail|not_evaluated, message, fix, targets, at, count},
+// the fails first (each one, with where and how to put it right), then the not evaluated (grouped by rule and
+// reason), then the passes (one row per rule with its count, or each one with include_pass). Missing information is
+// not_evaluated, never a pass; the N value chooses a joint and is never a pass by itself.
+struct ItemOf {
+  const char* item;
+  int order;
+};
+ItemOf itemOf(const std::string& rule) {
+  if (rule == "BRC-01") return {"筋かいの端の柱と横架材", 0};
+  if (rule == "BRC-02") return {"筋かいの端の高さ", 1};
+  if (rule == "COM-02" || rule == "TMB-02") return {"横架材・柱の受け（梁・まぐさ・窓台・柱脚）", 2};
+  if (rule == "TMB-01") return {"上の階の柱の下の支え", 3};
+  if (rule == "TMB-03") return {"通し柱", 4};
+  if (rule == "LAT-01") return {"壁量", 5};
+  if (rule == "LAT-02") return {"釣り合い（四分割法）", 6};
+  if (rule == "N-VALUE") return {"柱頭・柱脚の接合（N値）", 7};
+  if (rule == "SUPPORT") return {"柱→土台→基礎の支え", 8};
+  if (rule.rfind("NOB-", 0) == 0) return {"登り梁", 9};
+  if (rule == "COM-01") return {"部材のぶつかり", 10};
+  return {"架構のそのほか", 11};
+}
+// The "直し方：" part of a message, else a fix by the reason.
+std::string fixOf(const std::string& message, const std::string& reason) {
+  const std::string mark = "直し方：";
+  if (const auto at = message.find(mark); at != std::string::npos) return message.substr(at + mark.size());
+  if (reason == "bearing_not_found") return "端の下に柱・受け材（まぐさ・窓台は開口の脇の柱か間柱）を入れるか、部材を受けまで伸ばします";
+  if (reason == "no_lower_bearing") return "その柱の真下に下の階の柱を立てるか、受ける梁を入れます";
+  if (reason == "solid_intersection") return "部材が重なっています。位置か仕口を確かめます（たすき掛けの筋かいの交差は令45条4項の補強で確かめます）";
+  if (reason == "insufficient_design_information") return "足りない情報を入れると評価できます";
+  return "";
+}
+json atOf(const json& measured) {
+  json at = json::array();
+  if (!measured.is_object()) return at;
+  if (measured.contains("at") && measured.at("at").is_array()) at.push_back(measured.at("at"));
+  if (measured.contains("ends") && measured.at("ends").is_array())
+    for (const auto& e : measured.at("ends"))
+      if (e.contains("at")) at.push_back(e.at("at"));
+  return at;
+}
+json standingChecks(const doc::Document& d, const json& frame, const json& supports, bool includePass) {
+  json fails = json::array(), open = json::array(), passes = json::array();
+  std::map<std::pair<std::string, std::string>, json> openGroups;  // (rule, reason) -> row
+  std::map<std::string, json> passGroups;                          // rule -> row
+  const auto add = [&](const std::string& rule, const std::string& status, const std::string& reason, const std::string& message,
+                       const json& targets, const json& at) {
+    const auto item = itemOf(rule);
+    json row = {{"item", item.item}, {"order", item.order}, {"rule", rule},      {"status", status},
+                {"reason_code", reason}, {"message", message}, {"targets", targets}, {"at", at}, {"count", 1}};
+    if (status == "fail") {
+      row["fix"] = fixOf(message, reason);
+      fails.push_back(std::move(row));
+    } else if (status == "not_evaluated") {
+      auto [it, fresh] = openGroups.try_emplace({rule, reason}, row);
+      if (!fresh) {
+        it->second["count"] = it->second["count"].get<int>() + 1;
+        for (const auto& t : targets)
+          if (it->second["targets"].size() < 50) it->second["targets"].push_back(t);
+      }
+      it->second["fix"] = fixOf(message, reason);
+    } else if (status == "pass") {
+      if (includePass) {
+        passes.push_back(std::move(row));
+        return;
+      }
+      auto [it, fresh] = passGroups.try_emplace(rule, row);
+      if (!fresh) it->second["count"] = it->second["count"].get<int>() + 1;
+      it->second["message"] = std::string(item.item) + "：" + std::to_string(it->second["count"].get<int>()) + " 件 合格（形・入力した範囲の確かめ）";
+      it->second["targets"] = json::array();
+      it->second["at"] = json::array();
+    }
+  };
+  if (frame.is_object() && frame.contains("results"))
+    for (const auto& r : frame.at("results")) {
+      const std::string status = r.value("status", std::string());
+      if (status != "pass" && status != "fail" && status != "not_evaluated") continue;
+      add(r.value("rule", std::string()), status, r.value("reason_code", std::string()), r.value("message", std::string()),
+          r.value("targets", json::array()), atOf(r.value("measured", json::object())));
+    }
+  // N value: it chooses each column's joint (告示1460号 表三); matching it with the frame's hardware is not done, so the
+  // row stays not_evaluated with what was worked out.
+  if (const auto n = columnNValues(d)) {
+    const json report = json::parse(*n);
+    const int done = report.value("evaluated", 0), left = report.value("not_evaluated", 0);
+    std::string message = "N値で柱頭・柱脚の接合方法を選んだ柱 " + std::to_string(done) + " 本、未評価 " + std::to_string(left) +
+                          " 本。選んだ接合方法と架構の金物の実物の照合は未実装（合格とは言わない）";
+    for (const auto& why : report.value("reasons", json::array())) message += "／" + why.get<std::string>();
+    add("N-VALUE", "not_evaluated", "joint_match_not_implemented", message, json::array(), json::array());
+  }
+  if (supports.is_object() && supports.contains("rows"))
+    for (const auto& r : supports.at("rows")) {
+      const std::string status = r.value("status", std::string());
+      const std::string mapped = status == "detected" ? "pass" : status == "missing" ? "fail" : "not_evaluated";
+      std::string message = supportMessage(status, r.value("reason", std::string()));
+      if (mapped == "fail") message += "。直し方：その下に土台・基礎（床束は束石）を入れます";
+      add("SUPPORT", mapped, status, message, json::array({r.value("id", std::string())}), json::array());
+    }
+  for (auto& [key, row] : openGroups) open.push_back(row);
+  for (auto& [key, row] : passGroups) passes.push_back(row);
+  const auto byItem = [](const json& a, const json& b) { return a.at("order").get<int>() < b.at("order").get<int>(); };
+  std::stable_sort(fails.begin(), fails.end(), byItem);
+  std::stable_sort(open.begin(), open.end(), byItem);
+  std::stable_sort(passes.begin(), passes.end(), byItem);
+  json all = json::array();
+  for (auto* part : {&fails, &open, &passes})
+    for (auto& row : *part) {
+      row.erase("order");
+      all.push_back(std::move(row));
+    }
+  return all;
+}
+json verdictOf(const json& checks) {
+  int fail = 0, open = 0, pass = 0;
+  std::map<std::string, int> failItems;
+  for (const auto& r : checks) {
+    const std::string s = r.at("status");
+    const int n = r.value("count", 1);
+    if (s == "fail") fail += n, failItems[r.at("item").get<std::string>()] += n;
+    else if (s == "not_evaluated") open += n;
+    else pass += n;
+  }
+  std::string text = fail > 0  ? "成り立っていない所があります（不合格 " + std::to_string(fail) + " 件）。上から直してください"
+                     : open > 0 ? "不合格はありませんが、未評価が " + std::to_string(open) + " 件あります（合格とは言えません）"
+                                : "計算した項目は合格です（建物全体の安全・法適合の判定ではありません）";
+  json items = json::object();
+  for (const auto& [k, v] : failItems) items[k] = v;
+  return {{"status", fail > 0 ? "fail" : open > 0 ? "not_evaluated" : "pass"},
+          {"fail", fail},
+          {"not_evaluated", open},
+          {"pass", pass},
+          {"fail_items", items},
+          {"text", text}};
+}
 }  // namespace
 
 Result<std::string> structuralDiagnostics(const doc::Document& d, const std::string& options) {
@@ -51,7 +186,8 @@ Result<std::string> structuralDiagnostics(const doc::Document& d, const std::str
     const json opt = json::parse(options);
     if (!opt.is_object()) throw std::runtime_error("options must be an object");
     for (const auto& [key, unused] : opt.items())
-      if (key != "frame_rules") throw std::runtime_error("unknown option: " + key);
+      if (key != "frame_rules" && key != "include_pass") throw std::runtime_error("unknown option: " + key);
+    const bool includePass = opt.value("include_pass", false);
     json out = {{"version", kVersion},
                 {"sequence", d.sequence()},
                 {"verified", false},
@@ -122,9 +258,11 @@ Result<std::string> structuralDiagnostics(const doc::Document& d, const std::str
     json frameOptions = json::object();
     if (opt.contains("frame_rules")) frameOptions["rules"] = opt.at("frame_rules");
     int frameFail = 0, frameOpen = 0;
+    json frameReport;  // lane framecheck: kept for the checks below
     if (const auto frame = checkFrame(d, frameOptions.dump())) {
       // Keep the parsed report alive for the loop (a temporary's member would dangle).
-      const json report = json::parse(*frame);
+      frameReport = json::parse(*frame);
+      const json& report = frameReport;
       for (const auto& row : report.at("results")) {
         const std::string status = row.value("status", std::string());
         if (status != "fail" && status != "not_evaluated") continue;
@@ -141,8 +279,10 @@ Result<std::string> structuralDiagnostics(const doc::Document& d, const std::str
 
     // 3. Support paths: members without a detected support below.
     int supportOpen = 0;
+    json supportReport;  // lane framecheck
     if (const auto supports = foundationSupports(d)) {
-      const json report = json::parse(*supports);
+      supportReport = json::parse(*supports);
+      const json& report = supportReport;
       for (const auto& row : report.at("rows")) {
         const std::string status = row.value("status", std::string());
         if (status == "detected") continue;
@@ -156,11 +296,13 @@ Result<std::string> structuralDiagnostics(const doc::Document& d, const std::str
     } else {
       out["foundation_supports_error"] = supports.error();
     }
+    out["checks"] = standingChecks(d, frameReport, supportReport, includePass);
+    out["verdict"] = verdictOf(out["checks"]);
     out["counts"] = {{"frame_fail", frameFail}, {"frame_not_evaluated", frameOpen}, {"support_issues", supportOpen},
                      {"walls", out["walls"].size()}};
     // Checks this app does not compute yet: shown as unassessed, never as passing.
     out["unassessed"] = {"四分割法の下屋・一部だけ上階が載る側端部分", "N値で選んだ柱頭・柱脚の接合方法と金物の実物の照合", "柱の小径・直下率",
-                         "横架材の断面", "地盤・基礎の構造計算"};
+                         "横架材の断面", "地盤・基礎の構造計算", "筋かい・面材の金物と仕口の耐力"};
     return out.dump();
   } catch (const std::exception& e) {
     return Result<std::string>::failure(e.what());
