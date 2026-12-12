@@ -27,6 +27,7 @@
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -275,7 +276,11 @@ TEST_F(FrameGen, DoorAlittleWiderThanTheClearSpanKeepsItsSideColumns) {
   EXPECT_TRUE(all.count("column/4/0/1") && all.count("column/5/0/1")) << r.at("warnings").dump();
   EXPECT_TRUE(warns(r, "開口の幅が柱の内法を超えます")) << r.at("warnings").dump();
   int told = 0;
-  for (const auto& n : r.at("opening_columns")) told += n.at("kind") == "opening_edge_in_column";
+  for (const auto& n : r.at("opening_columns"))
+    if (n.at("kind") == "opening_edge_in_column") {
+      ++told;
+      EXPECT_EQ(n.at("overlap_mm"), 67) << n.dump();  // the door reaches (924 - 790) / 2 = 67 into each 120 column
+    }
   EXPECT_EQ(told, 2) << r.at("opening_columns").dump();
   ASSERT_TRUE(all.count("opening/0/head"));
   const Bnd_Box lintel = all.at("opening/0/head").b;
@@ -286,6 +291,31 @@ TEST_F(FrameGen, DoorAlittleWiderThanTheClearSpanKeepsItsSideColumns) {
   const auto checked = rows("COM-02", {all.at("opening/0/head").o->id});
   ASSERT_EQ(checked.size(), 2u);
   for (const auto& row : checked) EXPECT_EQ(row.at("status"), "pass") << row.dump();
+}
+
+// G-6 the other way: a window off the middle of X2-X3 (1,015-1,795) reaches 35 into X3's 120 column (1,760-1,880),
+// whose centre is outside it: told too (example E's Y1 window), as the plan stage's 開口の縁がかかる柱 row lists it.
+TEST_F(FrameGen, WindowOffTheMiddleReachingIntoAColumnIsTold) {
+  const ObjectId south = wallX(0, 0, 7280, 1, {{{1405, 780, 1100, 900}}});
+  const auto r = regenerate({south});
+  const auto all = parts();
+  ASSERT_TRUE(all.count("column/2/0/1"));
+  EXPECT_TRUE(all.at("column/2/0/1").o->attributes.count("opening_edge_in_column"));
+  EXPECT_FALSE(all.at("column/1/0/1").o->attributes.count("opening_edge_in_column"));
+  int told = 0;
+  for (const auto& n : r.at("opening_columns"))
+    if (n.at("kind") == "opening_edge_in_column") {
+      ++told;
+      EXPECT_EQ(n.at("at"), "X3Y1") << n.dump();
+      EXPECT_EQ(n.at("overlap_mm"), 35) << n.dump();
+    }
+  EXPECT_EQ(told, 1) << r.at("opening_columns").dump();
+  EXPECT_TRUE(warns(r, "開口の幅が柱の内法を超えます")) << r.at("warnings").dump();
+  bool listed = false;
+  for (const auto& c : sbr::doc::permitPlanChecks(m.document()))
+    if (c.item == "開口の縁がかかる柱")
+      listed = std::find(c.targets.begin(), c.targets.end(), all.at("column/2/0/1").o->id) != c.targets.end();
+  EXPECT_TRUE(listed);
 }
 
 // G-7: a deeper second-floor beam over an interior first-storey brace (member_sections) lowers the columns under it;

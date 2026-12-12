@@ -1284,10 +1284,13 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
                    {}});
   }
   // docs/342: columns, studs and braces that run through a wall's opening (a door or window with a post in it): the
-  // frame made before the openings, or an opening moved after, leaves them there.
+  // frame made before the openings, or an opening moved after, leaves them there. A post whose section the opening's
+  // edge lies in (part of it outside the opening: the opening wider than the clear span between the posts beside it,
+  // or set off their middle) is a post beside the opening, as generate_frame takes it (docs/lanes/framegen.md G-6):
+  // it is listed on its own row, with what to change, not as one running through.
   {
-    std::vector<ObjectId> through;
-    std::set<std::string> places;
+    std::vector<ObjectId> through, edged;
+    std::set<std::string> places, edgePlaces;
     int members = 0;
     for (const Object& o : document.objects()) {
       const std::string kind = attribute(o, "kind");
@@ -1316,25 +1319,40 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
         const gp_Dir along = gp::DZ().Crossed(r.normal);
         const double top = r.bottom + r.height;
         // The opening's void: its width along the wall, through the wall (from its face, depth into it), its height.
+        const auto alongOf = [&](const gp_Pnt& p) { return gp_Vec(r.center, gp_Pnt(p.X(), p.Y(), r.center.Z())).Dot(gp_Vec(along)); };
         const auto inVoid = [&](const gp_Pnt& p, double halfAlong) {
           const gp_Vec d(r.center, gp_Pnt(p.X(), p.Y(), r.center.Z()));
           const double s = d.Dot(gp_Vec(along)), t = d.Dot(gp_Vec(r.normal));
           return std::abs(s) < r.width / 2 + halfAlong - 2.0 && t > -r.depth - 50.0 && t < 50.0;
         };
-        bool hit = false;
+        bool hit = false, edge = false;
         if (brace) {
           for (const gp_Pnt& p : samples)
             if (p.Z() > r.bottom + 2.0 && p.Z() < top - 2.0 && inVoid(p, 0.0)) hit = true;
         } else {
           const double halfAlong = (std::abs(along.X()) * (x1 - x0) + std::abs(along.Y()) * (y1 - y0)) / 2;
-          hit = std::min(z1, top) - std::max(z0, r.bottom) > 2.0 && inVoid(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, 0), halfAlong);
+          const gp_Pnt mid((x0 + x1) / 2, (y0 + y1) / 2, 0);
+          hit = std::min(z1, top) - std::max(z0, r.bottom) > 2.0 && inVoid(mid, halfAlong);
+          edge = hit && std::abs(alongOf(mid)) + halfAlong > r.width / 2 + 2.0;  // the edge lies in its section (G-6)
         }
         if (!hit) continue;
-        through.push_back(o.id);
-        places.insert(r.hostName + " の " + (r.mark.empty() ? "開口" + std::to_string(r.index) : r.mark));
+        (edge ? edged : through).push_back(o.id);
+        (edge ? edgePlaces : places).insert(r.hostName + " の " + (r.mark.empty() ? "開口" + std::to_string(r.index) : r.mark));
         break;
       }
     }
+    const auto listed = [](const std::set<std::string>& names) {
+      std::string where;
+      int n = 0;
+      for (const std::string& p : names) {
+        if (n++ == 4) {
+          where += "　ほか";
+          break;
+        }
+        where += (where.empty() ? "" : "、") + p;
+      }
+      return where;
+    };
     if (members > 0) {
       if (through.empty()) {
         out.push_back({"開口を通る柱・間柱・筋かい", "入力済み", "壁の開口（窓・戸）の中を通る柱・間柱・筋かいはありません。", {}});
@@ -1355,6 +1373,13 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
                        through, true});
       }
     }
+    if (!edged.empty())
+      out.push_back({"開口の縁がかかる柱", "要確認",
+                     "開口の縁が脇の柱・間柱の断面にかかります " + std::to_string(edged.size()) + " 本（" + listed(edgePlaces) +
+                         "）。柱は開口の脇の柱で、開口の中を通る物ではありません（架構の作り直しでは直りません）。\n"
+                         "開口の幅が脇の柱の内法より広いか、開口が柱の間の真ん中からずれています。建具の寸法と開口の位置を、"
+                         "柱の内法に収まるように設計で確かめます。",
+                     edged, true});
   }
   // docs/334: the devices the plan is to show where they are (規則第1条の3 表1 の平面図).
   {

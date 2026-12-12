@@ -4437,13 +4437,15 @@ struct Plan {
           const double across = start.X() * along.Y() - start.Y() * along.X();
           if (std::abs(across) > 1e-6) continue;
           const double at = start.Dot(along);
-          if (std::abs(at) >= opening.width / 2 - 1e-6) continue;
+          // How far the opening reaches into the column's section along the wall (the stage-3 plan check's 2 mm).
+          const double into = opening.width / 2 - std::abs(at) + piece.section.width / 2;
+          if (into <= 2.0) continue;
           const double low = std::min(piece.from.Z(), piece.to.Z()), high = std::max(piece.from.Z(), piece.to.Z());
           if (high <= opening.bottom + 1e-6 || low >= opening.top - 1e-6) continue;
-          // G-6: the opening's edge within the column's section.
+          // G-6: the opening's edge within the column's section (its centre just inside the opening or just outside).
           if (opening.width / 2 - std::abs(at) < piece.section.width / 2 - 1e-6) {
             piece.attributes["opening_edge_in_column"] = opening.host + " " + std::to_string(opening.index);
-            const long long over = std::llround(piece.section.width / 2 - (opening.width / 2 - std::abs(at)));
+            const long long over = std::llround(into);
             warnings.push_back("開口の幅が柱の内法を超えます: " + hostLabel(opening.host) + " 開口" + std::to_string(opening.index) +
                                "（幅 " + std::to_string(std::llround(opening.width)) + "）の縁が柱 " + pointName(ci, cj) + " の断面に " +
                                std::to_string(over) + " mm かかります。柱は開口の脇の柱として残しました。開口の幅か位置を設計で確かめてください。");
