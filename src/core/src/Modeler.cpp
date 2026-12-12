@@ -4486,6 +4486,14 @@ Status Modeler::setDistrictPlan(const std::string& json) {  // lane district
   return Status::success();
 }
 
+// Lane frame238 (B): the joints' form and fastening (FrameJoints.h frameJointsText's text, checked there).
+Status Modeler::setFrameJointsText(const std::string& text) {
+  if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("継手の形・緊結の入力が読めません");
+  if (text == document_.settings().frameJoints) return Status::success();
+  editSettings(document_, history_, "Frame joints", [&](PersistentSettings& s) { s.frameJoints = text; });
+  return Status::success();
+}
+
 Status Modeler::setFoundationGround(const FoundationGround& g) {
   for (const std::string* text : {&g.surveyMethod, &g.surveyDate, &g.soil, &g.basis, &g.improvement, &g.source})
     if (!oneLine(*text, 300)) return Status::failure("地盤の欄は1行、100 字までです");

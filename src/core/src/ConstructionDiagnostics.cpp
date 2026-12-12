@@ -76,7 +76,14 @@ std::string fixOf(const std::string& message, const std::string& reason) {
   if (reason == "solid_intersection") return "部材が重なっています。位置か仕口を確かめます";
   // lane frame238: the たすき掛け crossings have their own row (令45条4項 ただし書)
   if (reason == "cross_brace_reinforcement_missing")
-    return "たすき掛けの交差の補強（欠込みの所の金物など）を決めます。補強を入れる入力はまだ無く、未評価のままです";
+    return "筋かいを選んで、属性パネルの「たすき掛けの補強」で補強（金物の製品と資料）を選びます（AI は set_frame_joints）";
+  // lane frame238 (A, B): the joints' form and fastening (令47条1項)
+  if (reason == "joint_specification_missing")
+    return "部材か継手の目印を選んで、属性パネルの「継手の形・緊結」で表の行を選びます（同じ役割の全部にも。AI は set_frame_joints）";
+  if (reason == "joint_specification_mismatch" || reason == "reinforcement_specification_mismatch")
+    return "選んだ行がこの部材に合いません。属性パネルで選び直します（frame_joints で選べる行が読めます）";
+  if (reason == "joint_fastening_unverified")
+    return "この継手の緊結が法の字で照らせない行です。表の他の行（ボルト締・かすがい打・込み栓打）を選ぶか、扱いをオーナーが決めます";
   if (reason == "insufficient_design_information") return "足りない情報を入れると評価できます";
   return "";
 }

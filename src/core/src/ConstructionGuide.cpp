@@ -2,6 +2,7 @@
 #include "sbr/ConstructionWall.h"
 
 #include <cmath>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <nlohmann/json.hpp>
@@ -176,6 +177,33 @@ void validate(const json& data) {
                   e.at("basis").value("type", std::string()).size(),
               id + ": basis needs type and text");
       require(!e.contains("exclude_attributes") || e.at("exclude_attributes").is_array(), id + ": exclude_attributes must be a list");
+      require(!e.contains("resolved_by") || e.at("resolved_by") == "cross_brace", id + ": resolved_by must be cross_brace");
+    }
+  }
+  // Lane frame238 (B): the joints' form and fastening and the cross braces' reinforcement one may choose (checks.json
+  // joint_specs), each row with its basis; COM-03 and COM-01 read the choice through it.
+  if (data.contains("checks") && data.at("checks").contains("joint_specs")) {
+    const auto& specs = data.at("checks").at("joint_specs");
+    require(specs.contains("entries") && specs.at("entries").is_array(), "joint_specs: entries must be a list");
+    const auto& roles = data.at("roles").at("entries");
+    std::set<std::string> ids;
+    for (const auto& e : specs.at("entries")) {
+      require(e.is_object() && e.value("id", std::string()).size() && e.value("name", std::string()).size(),
+              "joint_specs: entries need id and name");
+      const std::string id = e.at("id");
+      require(ids.insert(id).second, id + ": the same id twice");
+      const std::string use = e.value("use", std::string()), status = e.value("status", std::string());
+      require(use == "splice" || use == "cross_brace", id + ": use must be splice or cross_brace");
+      require(e.contains("roles") && e.at("roles").is_array() && !e.at("roles").empty(), id + ": roles must name roles");
+      for (const auto& r : e.at("roles")) require(r.is_string() && roles.contains(r.get<std::string>()), id + ": unknown role");
+      require(status == "pass" || status == "not_evaluated", id + ": status must be pass or not_evaluated");
+      require(status != "not_evaluated" || (e.value("reason", std::string()).size() && e.value("message", std::string()).size()),
+              id + ": a not_evaluated entry needs reason and message");
+      require(!e.contains("needs") || e.at("needs").is_array(), id + ": needs must be a list");
+      for (const auto& n : e.value("needs", json::array())) require(n == "product" || n == "source", id + ": needs product or source");
+      require(e.contains("basis") && e.at("basis").is_object() && e.at("basis").value("text", std::string()).size() &&
+                  e.at("basis").value("type", std::string()).size(),
+              id + ": basis needs type and text");
     }
   }
   for (const auto& [id, p] : data.at("presets").at("entries").items()) {
@@ -343,6 +371,13 @@ std::string guideMarkdown(const std::string& system, const std::string& override
     for (const auto& e : data.at("checks").at("clash_allowances").at("entries"))
       out << "- `" << cell(e.at("id")) << "` " << cell(e.at("name")) << "（" << cell(e.at("status")) << "）："
           << cell(e.at("range")) << "。根拠：" << cell(e.at("basis").at("text")) << "\n";
+  }
+  // Lane frame238 (B): the joints and reinforcements one may choose (set_frame_joints; the properties panel).
+  if (data.at("checks").contains("joint_specs")) {
+    out << "\n継手の形・緊結とたすき掛けの補強の表（set_frame_joints で部材か役割ごとに選ぶ。COM-03・COM-01 が読む）：\n";
+    for (const auto& e : data.at("checks").at("joint_specs").at("entries"))
+      out << "- `" << cell(e.at("id")) << "` " << cell(e.at("name")) << "（" << cell(e.at("use")) << "・" << cell(e.at("status"))
+          << "）。根拠：" << cell(e.at("basis").at("text")) << "\n";
   }
   out << "\ncheck_frame {system: timber, rules: [\"MOD-01\",\"TMB-01\"]} はモデルを変えません。"
          "判定は合格・不適合・未評価・対象外。画面の架構チェックは編集後に自動更新します。"

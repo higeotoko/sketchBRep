@@ -80,6 +80,11 @@ class PropertiesPanel : public QWidget {
   void balconyEdited(const doc::ObjectId& id, const QString& key, double value, const QString& text);
   // docs/lanes/permit-gaps.md: the 鋼製束 product for the selected steel floor posts ("": the one for all).
   void floorPostProductChosen(const std::vector<doc::ObjectId>& ids, const QString& product);
+  // Lane frame238 (B): the joint (継手の形・緊結) or the cross brace's reinforcement for the selected members or joint
+  // marks: a row of checks.json joint_specs ("": none), its product and source when it needs them, for the members or
+  // (wholeRole) every member of their roles.
+  void frameJointChosen(const std::vector<doc::ObjectId>& ids, const QString& spec, const QString& product,
+                        const QString& source, bool wholeRole);
   // A slab's / roof's type name typed in, and the others of its name made like it (docs/134).
   void typeNameEdited(const doc::ObjectId& id, const QString& name);
   void typeMatched(const doc::ObjectId& id);

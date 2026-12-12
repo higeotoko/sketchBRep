@@ -38,6 +38,7 @@
 #include <QLocale>
 #include "sbr/doc/Roofing.h"     // docs/lanes/smallrules.md
 #include "sbr/OpeningSymbols.h"
+#include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
@@ -439,11 +440,102 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       form_->addRow(hint);
     }
   };
+  // Lane frame238 (B): timber members or their joint marks (one or many, of one use): the joint's form and fastening
+  // (継手, 令47条1項) or, for 筋かい, the たすき掛け reinforcement (令45条4項ただし書), a row of the joints table.
+  const auto jointRow = [&] {
+    const doc::Document& d = modeler.document();
+    if (selection.empty()) return;
+    const nlohmann::json report = construction::frameJointsReport(d, selection);
+    const auto& picked = report.at("selected");
+    if (picked.size() != selection.size()) return;
+    const std::string use = picked.front().at("use");
+    std::set<std::string> current, allowed;
+    for (const auto& s : picked) {
+      if (s.at("use") != use) return;
+      current.insert(s.value("spec", std::string()));
+      for (const auto& c : s.at("choices")) allowed.insert(c.get<std::string>());
+    }
+    if (allowed.empty()) return;
+    const bool brace = use == "cross_brace";
+    auto* title = new QLabel(brace ? tr("<b>たすき掛けの補強</b>") : tr("<b>継手の形・緊結</b>"));
+    title->setObjectName(QStringLiteral("partTitle"));
+    form_->addRow(title);
+    auto* combo = new QComboBox;
+    combo->setObjectName(QStringLiteral("frameJointSpec"));
+    combo->addItem(tr("（未入力）"), QString());
+    std::map<QString, bool> needs;
+    for (const auto& e : report.at("specs")) {
+      const std::string id = e.at("id");
+      if (!allowed.count(id)) continue;
+      QString name = QString::fromStdString(e.at("name").get<std::string>());
+      if (e.at("status") == "not_evaluated") name += tr("（未評価の行）");
+      combo->addItem(name, QString::fromStdString(id));
+      combo->setItemData(combo->count() - 1, QString::fromStdString(e.at("basis").at("text").get<std::string>()), Qt::ToolTipRole);
+      needs[QString::fromStdString(id)] = !e.value("needs", nlohmann::json::array()).empty();
+    }
+    if (current.size() == 1) combo->setCurrentIndex(std::max(0, combo->findData(QString::fromStdString(*current.begin()))));
+    else combo->setCurrentIndex(-1);  // the selected members take different ones
+    combo->setToolTip(brace ? tr("たすき掛けの筋かいの交差の補強（令45条4項ただし書）。表の行から選びます。耐力は計算しません")
+                            : tr("定尺より長い部材の継手の形と緊結（令47条1項）。表の行から選びます。耐力は計算しません。"
+                                 "継手の目印を選んでも、その部材に入ります"));
+    form_->addRow(brace ? tr("補強") : tr("継手"), combo);
+    auto* product = new QLineEdit;
+    product->setObjectName(QStringLiteral("frameJointProduct"));
+    product->setPlaceholderText(tr("金物の製品名（その行で要る時）"));
+    auto* source = new QLineEdit;
+    source->setObjectName(QStringLiteral("frameJointSource"));
+    source->setPlaceholderText(tr("資料（カタログ・認定書など）"));
+    if (picked.size() == 1 || current.size() == 1) {
+      product->setText(QString::fromStdString(picked.front().value("product", std::string())));
+      source->setText(QString::fromStdString(picked.front().value("source", std::string())));
+    }
+    form_->addRow(tr("製品"), product);
+    form_->addRow(tr("資料"), source);
+    auto* whole = new QCheckBox(tr("同じ役割の部材の全部に（部材ごとの選びが先）"));
+    whole->setObjectName(QStringLiteral("frameJointWholeRole"));
+    form_->addRow(whole);
+    auto* apply = new QPushButton(tr("決める"));
+    apply->setObjectName(QStringLiteral("frameJointApply"));
+    form_->addRow(apply);
+    const auto ready = [combo, product, source, apply, needs] {
+      const QString id = combo->currentData().toString();
+      const bool need = needs.count(id) && needs.at(id);
+      product->setEnabled(need);
+      source->setEnabled(need);
+      apply->setEnabled(combo->currentIndex() >= 0 && (!need || (!product->text().trimmed().isEmpty() && !source->text().trimmed().isEmpty())));
+    };
+    ready();
+    connect(product, &QLineEdit::textChanged, this, ready);
+    connect(source, &QLineEdit::textChanged, this, ready);
+    const std::vector<doc::ObjectId> ids = selection;
+    const auto send = [this, ids, combo, product, source, whole, needs] {
+      const QString id = combo->currentData().toString();
+      const bool need = needs.count(id) && needs.at(id);
+      emit frameJointChosen(ids, id, need ? product->text().trimmed() : QString(), need ? source->text().trimmed() : QString(),
+                            whole->isChecked());
+    };
+    // A row that needs nothing more is chosen at once; one with a product waits for 決める.
+    connect(combo, &QComboBox::activated, this, [combo, needs, send, ready] {
+      ready();
+      const QString id = combo->currentData().toString();
+      if (!(needs.count(id) && needs.at(id))) send();
+    });
+    connect(apply, &QPushButton::clicked, this, send);
+    for (const auto& s : picked)
+      if (s.contains("problem")) {
+        auto* hint = new QLabel(QString::fromStdString(s.at("problem").get<std::string>()));
+        hint->setObjectName(QStringLiteral("frameJointProblem"));
+        hint->setWordWrap(true);
+        form_->addRow(hint);
+        break;
+      }
+  };
   if (selection.size() != 1) {
     QString text = selection.empty() ? tr("未選択") : tr("%1 個のオブジェクト").arg(selection.size());
     if (!elementSummary.isEmpty()) text = tr("選択: %1").arg(elementSummary) + QStringLiteral("\n") + text;
     form_->addRow(new QLabel(text));
     floorPostRow();
+    jointRow();
     return;
   }
   const doc::Document& document = modeler.document();
@@ -451,6 +543,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   if (!o) return;
   const doc::ObjectId id = o->id;
   floorPostRow();  // docs/lanes/permit-gaps.md: a steel floor post: its product first
+  jointRow();      // lane frame238 (B): a member's joint / a brace's cross reinforcement
 
   // ===== A roof (docs/90 G-08): kind, storey, reference, sizes - the same order as other parts.
   if (const auto kind = o->attributes.find("kind"); kind != o->attributes.end() && kind->second == "roof") {

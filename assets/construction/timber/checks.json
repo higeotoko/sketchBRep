@@ -18,7 +18,7 @@
     },
     "COM-03": {
       "name": "定尺超過",
-      "scope": "世界座標の設計芯長と架構の指定定尺、またはプロジェクトの定尺初期値を比較。継手目印で合格にはしない。継がない役割（roles.json の jointless：通し柱・管柱・間柱・束）は継手でなく一本材として、定尺の選択肢の最長と比較する。"
+      "scope": "世界座標の設計芯長と架構の指定定尺、またはプロジェクトの定尺初期値を比較。継手目印だけで合格にはしない：目印で全部の材が定尺以内に割れていれば、継手の形・緊結（下の joint_specs の表から部材か役割ごとに選ぶ、令47条1項）が無い間は未評価、表の行が入っていればその行の判定（pass の行は合格、耐力は計算しない）。目印が無い・定尺より長い材が残る時は不合格（レーン frame238）。継がない役割（roles.json の jointless：通し柱・管柱・間柱・束）は継手でなく一本材として、定尺の選択肢の最長と比較する。"
     },
     "MOD-01": {
       "name": "柱芯と通り芯",
@@ -133,7 +133,75 @@
         "status": "not_evaluated",
         "reason": "cross_brace_reinforcement_missing",
         "message": "たすき掛けの筋かいの交差です。令45条4項は筋かいの欠込みを禁じ、ただし書で、たすき掛けのためにやむを得ない時は必要な補強をすれば認めます。補強の仕様の入力が無いので未評価です",
+        "resolved_by": "cross_brace",
         "basis": {"type": "law", "text": "建築基準法施行令 第45条第4項（ただし書：たすき掛けの必要な補強）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      }
+    ]
+  },
+  "joint_specs": {
+    "note": "レーン frame238（B）：継手の形と緊結（令47条1項）、たすき掛けの補強（令45条4項ただし書）の、選べる組み合わせの表。部材か役割ごとに 1 行を選ぶ（set_frame_joints、画面は属性パネル）。use：splice は COM-03 の継手（目印で定尺以内に割れた材）、cross_brace は COM-01 のたすき掛けの交差。status：pass は表の組として合格（存在応力・耐力は計算していない）、not_evaluated は根拠が e-Gov の原文で照らせないので未評価。法の字は e-Gov の原文だけ。原文に無い物は「慣行・要確認」。",
+    "entries": [
+      {
+        "id": "koshikake_kama_kasugai",
+        "name": "腰掛け鎌継ぎ＋かすがい打",
+        "use": "splice",
+        "roles": ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "hip_rafter", "valley_rafter", "sloped_beam", "lintel", "window_sill"],
+        "status": "pass",
+        "basis": {"type": "law_and_practice", "text": "緊結の方法（かすがい打）は建築基準法施行令 第47条第1項の字（ボルト締、かすがい打、込み栓打その他…によりその部分の存在応力を伝えるように緊結）。継手の形（腰掛け鎌継ぎ）と、それで存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      },
+      {
+        "id": "koshikake_kama_bolt",
+        "name": "腰掛け鎌継ぎ＋ボルト締（座金つき）",
+        "use": "splice",
+        "roles": ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "hip_rafter", "valley_rafter", "sloped_beam", "lintel", "window_sill"],
+        "status": "pass",
+        "basis": {"type": "law_and_practice", "text": "緊結の方法（ボルト締）は建築基準法施行令 第47条第1項の字、座金は同条第2項（ボルトの径に応じ有効な大きさと厚さの座金）。継手の形と、それで存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      },
+      {
+        "id": "koshikake_ari_kasugai",
+        "name": "腰掛け蟻継ぎ＋かすがい打",
+        "use": "splice",
+        "roles": ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "hip_rafter", "valley_rafter", "sloped_beam", "lintel", "window_sill"],
+        "status": "pass",
+        "basis": {"type": "law_and_practice", "text": "緊結の方法（かすがい打）は建築基準法施行令 第47条第1項の字。継手の形（腰掛け蟻継ぎ）と、それで存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      },
+      {
+        "id": "okkake_daisen",
+        "name": "追掛け大栓継ぎ（込み栓打）",
+        "use": "splice",
+        "roles": ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "hip_rafter", "valley_rafter", "sloped_beam", "lintel", "window_sill"],
+        "status": "pass",
+        "basis": {"type": "law_and_practice", "text": "緊結の方法（込み栓打）は建築基準法施行令 第47条第1項の字。大栓を込み栓とみなす事と、継手の形で存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      },
+      {
+        "id": "hardware_product",
+        "name": "金物（製品）で緊結した継手",
+        "use": "splice",
+        "roles": ["sill", "floor_girder", "joist", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "sloped_beam", "lintel", "window_sill"],
+        "needs": ["product", "source"],
+        "status": "not_evaluated",
+        "reason": "joint_fastening_unverified",
+        "message": "金物（製品）の継手です。令47条1項の「その他の国土交通大臣が定める構造方法」に当たるかは告示（平12建告1460号）で決まりますが、告示は e-Gov に無く、この表では照らしていないので未評価です",
+        "basis": {"type": "law", "text": "建築基準法施行令 第47条第1項（その他の国土交通大臣が定める構造方法）。告示の本文は e-Gov に無く未照合", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      },
+      {
+        "id": "butt_nailed_on_support",
+        "name": "受け材の上で突付け・そぎ継ぎ＋釘打ち（根太・垂木）",
+        "use": "splice",
+        "roles": ["joist", "rafter"],
+        "status": "not_evaluated",
+        "reason": "joint_fastening_unverified",
+        "message": "受け材の上の突付け・そぎ継ぎと釘打ちです。令47条1項の字（ボルト締、かすがい打、込み栓打）に釘打ちは無く、根太・垂木の継手が「構造耐力上主要な部分」の継手か、告示の方法に当たるかは、e-Gov の原文だけでは決められないので未評価です（慣行・要確認）",
+        "basis": {"type": "law_and_practice", "text": "建築基準法施行令 第47条第1項・第1条第3号（構造耐力上主要な部分）。釘打ちの継手は字に無く慣行・要確認", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      },
+      {
+        "id": "cross_brace_hardware",
+        "name": "たすき掛けの交差部の補強（金物・製品）",
+        "use": "cross_brace",
+        "roles": ["brace"],
+        "needs": ["product", "source"],
+        "status": "pass",
+        "basis": {"type": "law_and_practice", "text": "建築基準法施行令 第45条第4項ただし書（たすき掛けにするためにやむを得ない場合において、必要な補強を行つたとき）。補強の方法と強さは字に無く慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
       }
     ]
   }

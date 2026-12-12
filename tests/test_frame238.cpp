@@ -14,6 +14,7 @@
 #include <array>
 #include <cmath>
 #include <map>
+#include <set>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -22,6 +23,7 @@
 #include "sbr/ConstructionGuide.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/NativeFormat.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -232,21 +234,29 @@ TEST_F(Frame238, LeanToEdgeRafterStandsAgainstTheUpperWall) {
 TEST_F(Frame238, StockCheckTellsTheJointMarksPieces) {
   frame({{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 2}, {"stock_length", 3000}}}});
   const auto report = check({{"rules", {"COM-03"}}});
-  int covered = 0, rowsFailed = 0;
+  int covered = 0;
   for (const auto& r : report.at("results")) {
-    if (r.at("rule") != "COM-03" || r.at("status") != "fail" || r.at("reason_code") != "joint_required") continue;
-    ++rowsFailed;
+    if (r.at("rule") != "COM-03") continue;
+    const std::string reason = r.at("reason_code");
+    if (reason != "joint_required" && reason != "joint_specification_missing") continue;
     const auto& measured = r.at("measured");
     ASSERT_TRUE(measured.contains("joint_marks")) << r.dump();
     ASSERT_TRUE(measured.contains("longest_piece")) << r.dump();
     EXPECT_LE(measured.at("longest_piece").get<double>(), measured.at("length").get<double>() + 1e-6);
-    EXPECT_NE(r.at("message").get<std::string>().find("継手の目印だけでは仕様確定になりません"), std::string::npos);
-    if (measured.at("joint_marks").get<int>() > 0 && measured.at("longest_piece").get<double>() <= 3000 + 1) {
+    const bool split = measured.at("joint_marks").get<int>() > 0 && measured.at("longest_piece").get<double>() <= 3000 + 1;
+    // A (owner, 2026-12-12): marks that cut every piece within the stock: not evaluated (the joint's form and
+    // fastening, 令47条1項, not given), never a pass from the marks alone; otherwise a fail as before.
+    if (split) {
       ++covered;
+      EXPECT_EQ(r.at("status"), "not_evaluated") << r.dump();
+      EXPECT_EQ(reason, "joint_specification_missing") << r.dump();
       EXPECT_NE(r.at("message").get<std::string>().find("定尺以内に割れています"), std::string::npos) << r.dump();
+      EXPECT_NE(r.at("message").get<std::string>().find("目印だけでは合格にしません"), std::string::npos) << r.dump();
+    } else {
+      EXPECT_EQ(r.at("status"), "fail") << r.dump();
+      EXPECT_EQ(reason, "joint_required") << r.dump();
     }
   }
-  EXPECT_GT(rowsFailed, 0);
   EXPECT_GT(covered, 0);
 }
 
@@ -268,4 +278,144 @@ TEST_F(Frame238, OnlyTheTablesRolePairsAreExcused) {
     const std::string type = e.at("basis").at("type");
     EXPECT_TRUE(type == "law" || type == "law_and_practice") << e.dump();
   }
+}
+
+// ---- Lane frame238 (B): the joints' form and fastening (令47条1項) and the たすき掛け reinforcement (令45条4項ただし書),
+// chosen from the table checks.json joint_specs (each row with its basis), by member (frame_key) or by role.
+namespace {
+std::vector<json> com03(const json& report, const std::string& status, const std::string& reason) {
+  std::vector<json> out;
+  for (const auto& r : report.at("results"))
+    if (r.at("rule") == "COM-03" && r.at("status") == status && r.at("reason_code") == reason) out.push_back(r);
+  return out;
+}
+}  // namespace
+
+// Every row of the table names its use, roles, status and a basis read from e-Gov (law text, or practice to confirm).
+TEST_F(Frame238, TheJointTableHasABasisForEveryRow) {
+  const json guide = json::parse(construction::guideData("timber", "{}"));
+  const auto& rows = guide.at("checks").at("joint_specs").at("entries");
+  ASSERT_GE(rows.size(), 5u);
+  for (const auto& e : rows) {
+    EXPECT_TRUE(e.at("use") == "splice" || e.at("use") == "cross_brace") << e.dump();
+    EXPECT_NE(e.at("basis").at("url").get<std::string>().find("laws.e-gov.go.jp"), std::string::npos) << e.dump();
+    const std::string text = e.at("basis").at("text");
+    EXPECT_TRUE(text.find("第47条第1項") != std::string::npos || text.find("第45条第4項") != std::string::npos) << e.dump();
+    if (e.at("basis").at("type") == "law_and_practice") EXPECT_NE(text.find("慣行・要確認"), std::string::npos) << e.dump();
+  }
+  EXPECT_NE(construction::guideMarkdown("timber").find("joint_specs"), std::string::npos);
+}
+
+// B: a pass row chosen for the roles makes the split members pass; a row whose fastening the law text does not name
+// (釘打ち on the 根太・垂木) stays not evaluated with its own reason. Undo takes the choice away in one step.
+TEST_F(Frame238, JointsChosenByRolePassTheSplitMembers) {
+  frame({{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 2}, {"stock_length", 3000}}}});
+  const auto before = check({{"rules", {"COM-03"}}});
+  const auto missing = com03(before, "not_evaluated", "joint_specification_missing");
+  ASSERT_FALSE(missing.empty());
+  std::set<std::string> roles;
+  for (const auto& r : missing) roles.insert(m.document().find(r.at("targets")[0])->attributes.at("kind"));
+  json input = {{"roles", json::object()}, {"members", json::object()}};
+  for (const auto& role : roles)
+    input["roles"][role] = {{"spec", role == "joist" || role == "rafter" ? "butt_nailed_on_support" : "koshikake_kama_bolt"}};
+  const auto revision = m.history().revision();
+  call("set_frame_joints", {{"input", input}});
+  EXPECT_EQ(m.history().revision(), revision + 1);
+  const auto after = check({{"rules", {"COM-03"}}});
+  EXPECT_TRUE(com03(after, "not_evaluated", "joint_specification_missing").empty()) << after.dump().substr(0, 2000);
+  const auto passed = com03(after, "pass", "joint_specified");
+  const auto nailed = com03(after, "not_evaluated", "joint_fastening_unverified");
+  EXPECT_EQ(passed.size() + nailed.size(), missing.size());
+  ASSERT_FALSE(passed.empty());
+  EXPECT_EQ(passed[0].at("measured").at("joint_spec"), "koshikake_kama_bolt");
+  EXPECT_EQ(passed[0].at("measured").at("joint_spec_from"), "role");
+  EXPECT_NE(passed[0].at("required").at("joint_basis").at("text").get<std::string>().find("第47条第1項"), std::string::npos);
+  for (const auto& r : nailed)
+    EXPECT_TRUE(m.document().find(r.at("targets")[0])->attributes.at("kind") == "joist" ||
+                m.document().find(r.at("targets")[0])->attributes.at("kind") == "rafter");
+  ASSERT_TRUE(m.undo());
+  EXPECT_EQ(com03(check({{"rules", {"COM-03"}}}), "not_evaluated", "joint_specification_missing").size(), missing.size());
+}
+
+// B: a member's own choice, given through one of its joint marks (what the person clicks), comes before its role's,
+// is kept by frame_key when the frame is made again, and is saved with the file.
+TEST_F(Frame238, AJointMarkChoosesItsMembersJoint) {
+  const auto made = frame({{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 2}, {"stock_length", 3000}}}});
+  const auto missing = com03(check({{"rules", {"COM-03"}}}), "not_evaluated", "joint_specification_missing");
+  ASSERT_FALSE(missing.empty());
+  std::string target, mark, key;
+  for (const auto& r : missing) {
+    const auto* o = m.document().find(r.at("targets")[0]);
+    const std::string k = o->attributes.at("frame_key");
+    if (o->attributes.at("kind") == "joist" || o->attributes.at("kind") == "rafter") continue;
+    for (const auto& j : m.document().objects())
+      if (j.attributes.count("kind") && j.attributes.at("kind") == "joint" && j.attributes.count("frame_key") &&
+          j.attributes.at("frame_key").rfind(k + "/joint/", 0) == 0) {
+        target = o->id, mark = j.id, key = k;
+        break;
+      }
+    if (!mark.empty()) break;
+  }
+  ASSERT_FALSE(mark.empty());
+  const auto shown = call("frame_joints", {{"ids", {mark}}});
+  ASSERT_EQ(shown.at("selected").size(), 1u);
+  EXPECT_EQ(shown.at("selected")[0].at("member"), target);
+  EXPECT_EQ(shown.at("selected")[0].at("use"), "splice");
+  call("set_frame_joints", {{"ids", {mark}}, {"spec", "koshikake_kama_kasugai"}});
+  const auto statusOf = [&](const json& report, const std::string& key) {
+    for (const auto& r : report.at("results"))
+      if (r.at("rule") == "COM-03" && m.document().find(r.at("targets")[0]) &&
+          m.document().find(r.at("targets")[0])->attributes.at("frame_key") == key)
+        return r;
+    return json::object();
+  };
+  auto row = statusOf(check({{"rules", {"COM-03"}}}), key);
+  EXPECT_EQ(row.value("status", ""), "pass") << row.dump();
+  EXPECT_EQ(row.at("measured").at("joint_spec_from"), "member");
+  // Made again: the same frame_key keeps the choice.
+  frame({{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 2}, {"stock_length", 3000}}}, {"replace", made.at("frame")}});
+  row = statusOf(check({{"rules", {"COM-03"}}}), key);
+  EXPECT_EQ(row.value("status", ""), "pass") << row.dump();
+  // Saved and opened again.
+  Document copy;
+  ASSERT_TRUE(deserializeDocument(serializeDocument(m.document()), copy));
+  EXPECT_EQ(copy.settings().frameJoints, m.document().settings().frameJoints);
+  EXPECT_NE(copy.settings().frameJoints.find("koshikake_kama_kasugai"), std::string::npos);
+}
+
+// B: what the table asks is checked when chosen: a hardware row needs the product and its source; a 筋かい row is not
+// a joint for a beam, nor a joint row a 筋かい's reinforcement; a row not in the table is refused. Nothing changes.
+TEST_F(Frame238, AChoiceTheTableDoesNotAllowIsRefused) {
+  const auto beam = member({0, 0, 3000}, {5000, 0, 3000}, "floor_beam", 120, 240, gp_Dir(0, 0, 1));
+  const auto b = brace({0, 0, 0}, {M, 0, 2700});
+  const auto revision = m.history().revision();
+  const auto refused = [&](json args) {
+    const auto r = json::parse(api.execute(json{{"command", "set_frame_joints"}, {"args", args}}.dump()));
+    EXPECT_FALSE(r.value("ok", true)) << args.dump();
+  };
+  refused({{"ids", {beam}}, {"spec", "hardware_product"}});
+  refused({{"ids", {beam}}, {"spec", "hardware_product"}, {"product", "x"}});
+  refused({{"ids", {beam}}, {"spec", "cross_brace_hardware"}, {"product", "x"}, {"source", "y"}});
+  refused({{"ids", {b}}, {"spec", "koshikake_kama_bolt"}});
+  refused({{"ids", {beam}}, {"spec", "no_such_row"}});
+  refused({{"input", {{"roles", {{"stud", {{"spec", "koshikake_kama_bolt"}}}}}}}});
+  EXPECT_EQ(m.history().revision(), revision);
+  call("set_frame_joints", {{"ids", {beam}}, {"spec", "hardware_product"}, {"product", "短冊金物 S"}, {"source", "カタログ"}});
+  EXPECT_EQ(m.history().revision(), revision + 1);
+}
+
+// 3 (a): the たすき掛け reinforcement chosen on either brace takes the crossing out of "not evaluated" (a pass row of the
+// table, the strength not computed); the summary counts it by the row.
+TEST_F(Frame238, CrossBraceReinforcementResolvesTheCrossing) {
+  column(0);
+  column(M);
+  const auto a = brace({0, 0, 0}, {M, 0, 2700});
+  brace({M, 0, 0}, {0, 0, 2700});
+  ASSERT_EQ(rows(check(), "not_evaluated", "cross_brace_reinforcement_missing").size(), 1u);
+  call("set_frame_joints", {{"ids", {a}}, {"spec", "cross_brace_hardware"}, {"product", "筋かい交差金物 X"}, {"source", "カタログ"}});
+  const auto report = check();
+  EXPECT_TRUE(rows(report, "not_evaluated", "cross_brace_reinforcement_missing").empty()) << report.dump();
+  EXPECT_TRUE(rows(report, "fail").empty()) << report.dump();
+  EXPECT_EQ(summary(report).at("measured").at("reinforced").value("cross_brace_hardware", 0), 1);
+  EXPECT_NE(summary(report).at("message").get<std::string>().find("補強「"), std::string::npos);
 }

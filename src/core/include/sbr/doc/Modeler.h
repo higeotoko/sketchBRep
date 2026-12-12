@@ -403,6 +403,8 @@ class Modeler {
   Status setSiteFences(const std::string& json);
   // Lane district: 地区計画・建築協定 as kept (DistrictPlan.h normalizeDistrictPlan), one undo step.
   Status setDistrictPlan(const std::string& json);
+  // Lane frame238 (B): the joints' form and fastening (FrameJoints.h frameJointsText's text, checked there). One undo step.
+  Status setFrameJointsText(const std::string& text);
   // docs/311: the structural specifications for the 構造詳細図 (ColumnCheck.h); empty takes them away.
   Status setStructuralSpecs(const StructuralSpecs& specs);
   // docs/lanes/fire.md (A7-1・A8-7): the fire construction of the outer walls, eaves and roof and the kitchens'

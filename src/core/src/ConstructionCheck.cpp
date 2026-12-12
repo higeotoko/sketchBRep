@@ -24,6 +24,7 @@
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/FrameBraces.h"
+#include "sbr/FrameJoints.h"
 #include "sbr/KernelError.h"
 
 namespace sbr::construction {
@@ -228,6 +229,9 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
         guideData("timber", patch == d.settings().constructionOverrides.end() ? "{}" : patch->second));
     const json& table = guide.at("checks");
     const double tol = table.at("tolerance_mm");
+    // Lane frame238 (B): the joints and cross-brace reinforcements chosen (FrameJoints.h), read through the table.
+    const json jointTable = table.contains("joint_specs") ? table.at("joint_specs").at("entries") : json::array();
+    const json jointInput = frameJointsInput(d);
     std::set<std::string> wanted;
     const auto rules = options.value("rules", json(kRules));
     if (!rules.is_array()) throw std::runtime_error("rules must be an array");
@@ -488,6 +492,11 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
           } else {
             json measured = {{"length", length}, {"unit", "mm"}};
             std::string told;
+            // Lane frame238 (A, B): marks that cut every piece within the stock make the member a matter of the
+            // joints' form and fastening (令47条1項): not evaluated until chosen (a mark alone never passes), then the
+            // chosen row of the table (joint_specs) decides. Marks that leave a piece too long, or none: a fail.
+            std::optional<JointChoice> chosen;
+            bool split = false;
             if (length > stock + tol) {
               // Lane frame238: the pieces the joint marks on this member cut it into (along its axis).
               const auto it = jointMarks.find(attr(*m.object, "frame_key"));
@@ -500,17 +509,50 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
               for (std::size_t k = 1; k < cuts.size(); ++k) longest = std::max(longest, cuts[k] - cuts[k - 1]);
               measured["joint_marks"] = cuts.size() - 2;
               measured["longest_piece"] = longest;
+              split = cuts.size() > 2 && longest <= stock + tol;
+              if (split) chosen = jointChoice(jointTable, jointInput, memberJointKey(*m.object), m.role, "splice");
               told = cuts.size() > 2 && longest <= stock + tol
                          ? "（継手の目印 " + std::to_string(cuts.size() - 2) + " か所で、どの材も定尺以内に割れています。継手の形・緊結は未入力）"
                      : cuts.size() > 2 ? "（継手の目印はありますが、定尺より長い材が残ります）"
                                        : "（継手の目印がありません）";
             }
-            emit("COM-03", ids, length <= stock + tol ? "pass" : "fail",
-                 length <= stock + tol ? "within_stock" : "joint_required",
-                 length <= stock + tol ? "指定定尺内です"
-                                       : "指定定尺を超えています。継手の目印だけでは仕様確定になりません" + told,
+            const bool within = length <= stock + tol;
+            std::string status = within ? "pass" : "fail", reason = within ? "within_stock" : "joint_required";
+            std::string message = within ? "指定定尺内です" : "指定定尺を超えています。継手の目印だけでは仕様確定になりません" + told;
+            json jointBasis;
+            if (!within && split) {
+              status = "not_evaluated";
+              reason = "joint_specification_missing";
+              message = "指定定尺を超えています" + told +
+                        "。継手の形・緊結（令47条1項）を選ぶまで未評価です（目印だけでは合格にしません。属性パネルの「継手の形・緊結」、AI は set_frame_joints）";
+              if (chosen) {
+                measured["joint_spec"] = chosen->input.value("spec", std::string());
+                measured["joint_spec_from"] = chosen->where;
+                if (chosen->input.contains("product")) measured["joint_product"] = chosen->input.at("product");
+                if (chosen->input.contains("source")) measured["joint_source"] = chosen->input.at("source");
+                if (!chosen->problem.empty()) {
+                  reason = "joint_specification_mismatch";
+                  message = "指定定尺を超えています。選んだ継手が使えません：" + chosen->problem;
+                } else {
+                  jointBasis = chosen->entry.at("basis");
+                  const std::string name = chosen->entry.at("name");
+                  if (chosen->entry.at("status") == "pass") {
+                    status = "pass";
+                    reason = "joint_specified";
+                    message = "指定定尺を超え、継手の目印で定尺以内に割れています。継手は「" + name +
+                              "」（表 joint_specs の組。存在応力・耐力は計算していません）";
+                  } else {
+                    reason = chosen->entry.at("reason").get<std::string>();
+                    message = "指定定尺を超え、継手の目印で定尺以内に割れています。継手は「" + name + "」：" +
+                              chosen->entry.at("message").get<std::string>();
+                  }
+                }
+              }
+            }
+            emit("COM-03", ids, status, reason, message,
                  measured,
                  {{"stock_length", stock},
+                  {"joint_basis", jointBasis},
                   {"unit", "mm"},
                   {"basis", basis},
                   {"source", basis == "frame_input" ? json{{"type", "user_input"}, {"frame", m.frame}}
@@ -1064,7 +1106,7 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
       int pairs = 0, hits = 0, exempt = 0, unknown = 0, seats = 0, opens = 0;
       // Lane frame238: the table of overlaps read as a 納まり (checks.json clash_allowances), and how many each took.
       const json& allowances = table.at("clash_allowances").at("entries");
-      std::map<std::string, int> allowedBy;
+      std::map<std::string, int> allowedBy, resolvedBy;
       for (const auto& m : members)
         if (m.selected && !TopExp_Explorer(m.shape, TopAbs_SOLID).More()) {
           ++unknown;
@@ -1124,8 +1166,36 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
             // the range its shape allows; nothing else is excused here.
             if (volume > 1.0) {
               if (const json* allowed = clashAllowance(allowances, a, b, sharedPoints(common.Shape()))) {
-                const std::string status = allowed->at("status");
+                std::string status = allowed->at("status");
                 ++allowedBy[allowed->at("id").get<std::string>()];
+                // Lane frame238 (B): an entry a chosen row resolves (たすき掛けの補強 on either brace, joint_specs).
+                if (allowed->contains("resolved_by") && status == "not_evaluated") {
+                  const std::string use = allowed->at("resolved_by");
+                  std::optional<JointChoice> chosen = jointChoice(jointTable, jointInput, memberJointKey(*a.object), a.role, use);
+                  if (!chosen || !chosen->problem.empty()) {
+                    const auto other = jointChoice(jointTable, jointInput, memberJointKey(*b.object), b.role, use);
+                    if (other && (!chosen || other->problem.empty())) chosen = other;
+                  }
+                  if (chosen && chosen->problem.empty()) {
+                    ++resolvedBy[chosen->entry.at("id").get<std::string>()];
+                    if (chosen->entry.at("status") == "pass") continue;
+                    ++opens;
+                    emit("COM-01", {a.object->id, b.object->id}, "not_evaluated", chosen->entry.at("reason").get<std::string>(),
+                         chosen->entry.at("message").get<std::string>(),
+                         {{"intersection_volume", volume}, {"unit", "mm3"}, {"allowance", allowed->at("id")},
+                          {"resolved_by", chosen->entry.at("id")}},
+                         {{"law", chosen->entry.at("basis").at("text")}, {"basis", chosen->entry.at("basis")}});
+                    continue;
+                  }
+                  if (chosen) {
+                    ++opens;
+                    emit("COM-01", {a.object->id, b.object->id}, "not_evaluated", "reinforcement_specification_mismatch",
+                         "たすき掛けの交差です。選んだ補強が使えません：" + chosen->problem,
+                         {{"intersection_volume", volume}, {"unit", "mm3"}, {"allowance", allowed->at("id")}},
+                         {{"law", allowed->at("basis").at("text")}, {"basis", allowed->at("basis")}});
+                    continue;
+                  }
+                }
                 if (status == "end_connection") ++exempt;
                 if (status == "not_evaluated") {
                   ++opens;
@@ -1158,6 +1228,13 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
           told += "。" + e.at("name").get<std::string>() + " " + std::to_string(it->second) + " か所を表（" +
                   e.at("id").get<std::string>() + "）の納まりとして数えました（根拠：" + e.at("basis").at("text").get<std::string>() + "）";
         }
+      json resolved = json::object();
+      for (const auto& e : jointTable)
+        if (const auto it = resolvedBy.find(e.at("id").get<std::string>()); it != resolvedBy.end()) {
+          resolved[it->first] = it->second;
+          told += "。うち " + std::to_string(it->second) + " か所は補強「" + e.at("name").get<std::string>() + "」の入力あり（" +
+                  (e.at("status") == "pass" ? "表の組として合格。耐力は計算していません" : "未評価の行") + "）";
+        }
       emit("COM-01", {},
            !complete ? "not_evaluated"
            : hits    ? "fail"
@@ -1176,6 +1253,7 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
             {"excluded_end_connections", exempt},
             {"rafter_seats", seats},  // lane roofdraw
             {"allowances", taken},  // lane frame238: by the table's id
+            {"reinforced", resolved},  // lane frame238 (B): by the joint_specs row chosen
             {"geometry_failures", unknown}},
            {{"pair_budget", budget}});
     }
