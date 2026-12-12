@@ -2,6 +2,7 @@
 #include "sbr/doc/Loads.h"
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/BeamCheck.h"  // lane colsize: 告示1452号 rows for the 柱の小径 Fc
+#include "sbr/FrameBraces.h"    // lane framecheck: the frame's braces under the walls
 
 #include <algorithm>
 #include <array>
@@ -871,6 +872,106 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
         }
       }
       walls.push_back(std::move(wall));
+    }
+    // Lane framecheck (docs/lanes/framerules.md §5.3 W-1・W-2): a 筋かい wall is counted only as the frame has it.
+    // When the model has a timber frame (columns or braces; inputs.frame scopes it), each wall whose specification is
+    // a brace (or a 筋かい and 面材等 wall) is compared with the frame's braces on its line in its storey:
+    // - W-2: the braces must fill the wall's interval; else it is not counted (理由: 架構に、この区間の筋かいがない).
+    // - W-1: every such brace has a column at both ends (FrameBraces, check_frame BRC-01; 建築基準法施行令 第45条第3項・
+    //   平12建告1460号 第一号, read 2026-12-11); else it is not counted.
+    // A wall not counted has a reason, so its storey and direction stay not_evaluated (W-3, as for any wall with a
+    // reason). A model with no timber frame keeps the person's word (verified) as before: there is nothing to compare.
+    // Storeys of the braces: by the levels named "<floor id>FL" (as check_structure draws the walls: the timber recipe
+    // names them "<frame> 1FL", "<frame> 2FL"): a brace whose lower end is from 400 mm under that floor's level to
+    // 400 mm under the next floor's is in it. Without such levels, the braces' lower ends grouped by height (400 mm
+    // apart at least), lowest first, matched to the floors in their order (bottom to top).
+    if (hasTimberFrame(d, scoped ? frame : std::string())) {
+      const auto braces = frameBraces(d, scoped ? frame : std::string());
+      std::vector<double> storeyFeet;
+      {
+        std::vector<double> feet;
+        for (const auto& b : braces)
+          if (b.evaluable) feet.push_back(b.low.at.Z());
+        std::sort(feet.begin(), feet.end());
+        for (double z : feet)
+          if (storeyFeet.empty() || z - storeyFeet.back() > 400) storeyFeet.push_back(z);
+      }
+      const auto& floorList = in.at("floors");
+      const auto levelOf = [&](const std::string& floor) -> std::optional<double> {
+        const std::string token = floor + "FL";
+        std::optional<double> z;
+        for (const auto& level : d.settings().levels) {
+          const auto& n = level.name;
+          const auto at = n.rfind(token);
+          if (at == std::string::npos || at + token.size() != n.size() || (at != 0 && n[at - 1] != ' ')) continue;
+          if (!z || level.elevation < *z) z = level.elevation;
+        }
+        return z;
+      };
+      std::vector<std::optional<double>> floorLevels;
+      bool byLevels = !floorList.empty();
+      for (const auto& fl : floorList) {
+        floorLevels.push_back(levelOf(fl.value("id", std::string())));
+        byLevels = byLevels && floorLevels.back().has_value();
+      }
+      const auto storeyOf = [&](double z) {
+        int k = -1;
+        if (byLevels) {
+          for (std::size_t i = 0; i < floorLevels.size(); ++i)
+            if (z >= *floorLevels[i] - 400) k = static_cast<int>(i);
+          return k;
+        }
+        for (std::size_t i = 0; i < storeyFeet.size(); ++i)
+          if (z >= storeyFeet[i] - 400) k = static_cast<int>(i);
+        return k;
+      };
+      const auto isBrace = [&](const json& w) {
+        if (table.is_null() || !table.contains("entries")) return false;
+        for (const char* key : {"spec", "spec2"}) {
+          if (!w.contains(key) || !w.at(key).is_string()) continue;
+          const auto& entries = table.at("entries");
+          const std::string spec = w.at(key);
+          if (entries.contains(spec) && entries.at(spec).value("brace", false)) return true;
+        }
+        return false;
+      };
+      std::size_t index = 0;
+      for (const auto& w : in.at("walls")) {
+        Wall& wall = walls[index++];
+        if (!wall.geometric || wall.semi || !isBrace(w)) continue;
+        int floorIndex = -1;
+        for (std::size_t i = 0; i < floorList.size(); ++i)
+          if (floorList[i].value("id", std::string()) == wall.floor) floorIndex = static_cast<int>(i);
+        const bool alongX = wall.direction == "X";
+        std::vector<std::pair<double, double>> spans;
+        json found = json::array();
+        std::string missingPosts;
+        for (const auto& b : braces) {
+          if (!b.evaluable || b.alongX != alongX || storeyOf(b.low.at.Z()) != floorIndex) continue;
+          const double acrossA = alongX ? b.a.Y() : b.a.X(), acrossB = alongX ? b.b.Y() : b.b.X();
+          if (std::abs(acrossA - wall.line) > 60 || std::abs(acrossB - wall.line) > 60) continue;
+          const double s0 = std::min(alongX ? b.a.X() : b.a.Y(), alongX ? b.b.X() : b.b.Y());
+          const double s1 = std::max(alongX ? b.a.X() : b.a.Y(), alongX ? b.b.X() : b.b.Y());
+          if (std::min(s1, wall.b) - std::max(s0, wall.a) < 1) continue;
+          spans.push_back({std::max(s0, wall.a), std::min(s1, wall.b)});
+          found.push_back(b.id);
+          for (const auto* e : {&b.low, &b.high})
+            if (e->posts.empty())
+              missingPosts += (missingPosts.empty() ? "" : "、") + b.name + "（" + std::to_string(std::llround(e->at.X())) + ", " +
+                              std::to_string(std::llround(e->at.Y())) + "）";
+        }
+        std::sort(spans.begin(), spans.end());
+        double reach = wall.a;
+        for (const auto& [s0, s1] : spans)
+          if (s0 <= reach + 2) reach = std::max(reach, s1);
+        wall.result["frame_braces"] = found;
+        if (reach < wall.b - 2)
+          wall.result["reasons"].push_back(
+              "架構に、この区間を埋める筋かいがありません（壁量は架構の筋かいと照らして数えます。generate_frame の braces で入れます）");
+        if (!missingPosts.empty())
+          wall.result["reasons"].push_back("筋かいの端に柱がありません（建築基準法施行令 第45条第3項・平12建告1460号 第一号）：" +
+                                           missingPosts);
+      }
     }
     // Two designations on the same physical interval cannot earn twice the
     // resistance, even with different specifications or reversed endpoints.

@@ -12,6 +12,7 @@ add_library(sbr_core STATIC
   src/BeamCheck.cpp
   src/ConstructionCheck.cpp
   src/ConstructionDiagnostics.cpp
+  src/FrameBraces.cpp
   src/ConstructionAssist.cpp
   src/OpeningSymbols.cpp
   src/RoomRegions.cpp

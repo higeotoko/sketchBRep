@@ -6870,8 +6870,15 @@ const std::vector<CommandDef>& commands() {
        "direction, with the coefficient-table caveat), designated walls with world coordinates (drawn at the nFL level), "
        "and markers from check_frame (fail / not_evaluated) and check_foundation_supports (no detected support). "
        "frame_rules optionally limits the frame rules. Quarter-division balance, N-value joints, post size and member "
-       "sections are listed as unassessed, never as passing. Changes nothing.",
-       SCHEMA({"type":"object","properties":{"frame_rules":{"type":"array","items":{"type":"string"}}}}),
+       "sections are listed as unassessed, never as passing. "
+       "Lane framecheck: checks answers 'does it stand' in one call: every row of check_frame (BRC-01 brace ends, COM-02/TMB-02 "
+       "bearing of beams, lintels and window sills, TMB-01 upper columns, LAT-01 wall quantity, LAT-02 四分割法, ...), the N "
+       "value (column_n_values: never a pass, the hardware match is not done) and check_foundation_supports, in one shape "
+       "{item, rule, status pass|fail|not_evaluated, reason_code, message, fix, targets, at, count}: the fails first, each with "
+       "where (at) and how to put it right (fix), then the not evaluated grouped by rule and reason, then the passes one row "
+       "per rule (include_pass:true lists each). verdict: {status, fail, not_evaluated, pass, fail_items, text}. "
+       "Changes nothing.",
+       SCHEMA({"type":"object","properties":{"frame_rules":{"type":"array","items":{"type":"string"}},"include_pass":{"type":"boolean"}}}),
        [](doc::Modeler& m,const json& a) {auto result=json::parse(must(construction::structuralDiagnostics(m.document(),a.dump())));
          result["revision"]=m.history().revision();return result;}},
       {"overlay",
@@ -7033,6 +7040,10 @@ const std::vector<CommandDef>& commands() {
        "Read-only 1-2-storey timber wall-quantity comparison. Uses saved inputs or optional inputs draft. "
        "Returns X/Y floor rows, individual wall reasons, provenance, pinned table and date notice. "
        "include_csv:true adds UTF-8 BOM CSV. Missing loads, specifications or tables remain not_evaluated. "
+       "Lane framecheck: when the model has a timber frame (inputs.frame scopes it), a brace wall (spec, or spec2, a brace "
+       "entry) counts only if the frame's braces on its line in its storey fill its interval and each has a column at both "
+       "ends (建築基準法施行令 第45条第3項・平12建告1460号 第一号; check_frame BRC-01); otherwise the wall has a reason "
+       "(walls[].frame_braces lists those found) and its storey and direction stay not_evaluated. "
        "Not a building safety or code-compliance assessment. Read get_construction_guide first.",
        SCHEMA({"type":"object","properties":{"inputs":{"type":"object"},"include_csv":{"type":"boolean"}}}),
        [](doc::Modeler& m, const json& a) {
@@ -7091,6 +7102,10 @@ const std::vector<CommandDef>& commands() {
        }},
       {"check_frame",
        "Read-only timber diagnosis: COM-01..03, MOD-01..02, TMB-01..04, LAT-* placeholders and SEC-* outside scope. "
+       "Lane framecheck: BRC-01 each brace's two ends have a column standing through its storey and touch a 横架材 "
+       "(建築基準法施行令 第45条第3項: no column at either end fails; 平12建告1460号 第一号: one end without one fails too); "
+       "BRC-02 the brace's ends lie within the column's height (not into the beam over it). COM-02/TMB-02 also take window "
+       "sills (窓台), and a stud beside the opening carries a lintel's or window sill's end. "
        "COM-02/TMB-02: a level member's end past the outermost of two supports or more is a cantilever (pass, cantilever_end; "
        "the overhang and the span inside it told for reference). "
        "Lane nobori2, the 登り梁 (sloped_beam; only when the frames have them, or asked for by name): NOB-01 both ends carried, "
