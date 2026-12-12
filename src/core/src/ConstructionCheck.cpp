@@ -6,6 +6,7 @@
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
+#include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ListOfShape.hxx>
@@ -116,6 +117,80 @@ bool localConnection(const Member& a, const Member& b, const Bnd_Box& overlap) {
     if (far <= radius) return true;
   }
   return false;
+}
+
+// Lane frame238: the vertices of the shared solid of two members.
+std::vector<gp_Pnt> sharedPoints(const TopoDS_Shape& common) {
+  std::vector<gp_Pnt> out;
+  for (TopExp_Explorer ex(common, TopAbs_VERTEX); ex.More(); ex.Next())
+    out.push_back(BRep_Tool::Pnt(TopoDS::Vertex(ex.Current())));
+  return out;
+}
+double diagonal(const Member& m) { return std::hypot(m.recipe->section.width, m.recipe->section.depth); }
+// Lane frame238: an end of `m` that stops inside `o` (a 仕口: a brace's end in the column at the column-beam
+// joint, 令45条3項; a member framed into another's side), read from the real shared solid, not its box. The far-point
+// test of localConnection() measures the box's corners from the end: a steep member (a 筋かい of one bay, ~71°) runs
+// through a column's half-width over a long stretch of its own axis, so its end connection was counted as a clash.
+// Here: the end lies in `o`, and every point of the shared solid lies along m's axis within the stretch where m can be
+// inside `o` from that end (a point s along the axis from the end is at least s·sinθ − (its half-diagonal) from the
+// line through the end along o; bounded with the full diagonals, which also covers an axis off the section's centre).
+bool endStopsInside(const Member& m, const Member& o, const std::vector<gp_Pnt>& shared) {
+  if (!m.recipe || !o.recipe || m.edited || o.edited || shared.empty()) return false;
+  gp_Vec u(m.a, m.b), v(o.a, o.b);
+  if (u.Magnitude() < 1e-6 || v.Magnitude() < 1e-6) return false;
+  u.Normalize();
+  v.Normalize();
+  const double sine = u.Crossed(v).Magnitude();
+  if (sine < 1e-3) return false;  // parallel: never an end connection
+  const double reach = (diagonal(m) + diagonal(o)) / sine;
+  for (const auto& [end, inward] : {std::pair{m.a, u}, std::pair{m.b, -u}}) {
+    if (!includesPoint(o.shape, end, diagonal(m) / 2)) continue;
+    bool local = true;
+    for (const auto& q : shared) {
+      const double s = gp_Vec(end, q).Dot(inward);
+      if (s < -diagonal(m) / 2 || s > reach + 1) {
+        local = false;
+        break;
+      }
+    }
+    if (local) return true;
+  }
+  return false;
+}
+// The extent of the points along a direction.
+std::pair<double, double> extent(const std::vector<gp_Pnt>& points, const gp_Vec& n) {
+  double lo = 1e300, hi = -1e300;
+  for (const auto& p : points) {
+    const double s = gp_Vec(p.XYZ()).Dot(n);
+    lo = std::min(lo, s), hi = std::max(hi, s);
+  }
+  return {lo, hi};
+}
+std::vector<gp_Pnt> shapePoints(const TopoDS_Shape& shape) { return sharedPoints(shape); }
+// Lane frame238: a 間柱 crossing a 筋かい in the same wall. 令45条4項 forbids notching the brace (筋かいには欠込みを
+// してはならない), so it is the stud that is cut there (間柱の欠き取り; the model keeps the stud whole). Only a stud that
+// carries nothing (not a まぐさ受け・窓台受け, opening_jack) and that keeps some wood across the wall.
+bool studCutForBrace(const Member& a, const Member& b, const std::vector<gp_Pnt>& shared) {
+  const Member* stud = a.role == "stud" && b.role == "brace" ? &a : b.role == "stud" && a.role == "brace" ? &b : nullptr;
+  if (!stud || shared.empty()) return false;
+  const Member& brace = stud == &a ? b : a;
+  if (!stud->recipe || !brace.recipe || stud->edited || brace.edited) return false;
+  if (!attr(*stud->object, "opening_jack").empty()) return false;
+  gp_Vec n = gp_Vec(stud->a, stud->b).Crossed(gp_Vec(brace.a, brace.b));
+  if (n.Magnitude() < 1e-6) return false;
+  n.Normalize();
+  const auto [c0, c1] = extent(shared, n);
+  const auto [s0, s1] = extent(shapePoints(stud->shape), n);
+  return c1 - c0 < s1 - s0 - 1;
+}
+// Lane frame238: two braces crossing in one wall (たすき掛け): 令45条4項 ただし書 allows the notch only with the
+// necessary reinforcement (必要な補強), which the model has no input for.
+bool braceCrossing(const Member& a, const Member& b) {
+  if (a.role != "brace" || b.role != "brace" || !a.recipe || !b.recipe) return false;
+  gp_Vec n = gp_Vec(a.a, a.b).Crossed(gp_Vec(b.a, b.b));
+  if (n.Magnitude() < 1e-6) return false;
+  n.Normalize();
+  return std::abs(gp_Vec(a.a, b.a).Dot(n)) <= 1;  // their axes in one plane
 }
 }  // namespace
 
@@ -328,6 +403,19 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
       std::sort(held.begin(), held.end());
       return held;
     };
+    // Lane frame238: the frame's joint marks (継手候補, display-only points keyed "<member key>/joint/..."), by the member
+    // they are on: COM-03 tells how the marks cut a long member (its longest piece), for reading only (the status is
+    // as before: a mark is not the joint's specification).
+    std::map<std::string, std::vector<gp_Pnt>> jointMarks;
+    if (wanted.count("COM-03"))
+      for (const auto& o : d.objects()) {
+        const std::string key = attr(o, "frame_key");
+        const auto at = key.find("/joint/");
+        if (attr(o, "kind") != "joint" || at == std::string::npos) continue;
+        const auto b = d.worldBounds(o);
+        if (b.IsVoid()) continue;
+        jointMarks[key.substr(0, at)].push_back(gp_Pnt((b.CornerMin().XYZ() + b.CornerMax().XYZ()) / 2));
+      }
     for (const auto& m : members) {
       stop();
       if (!m.selected) continue;
@@ -377,11 +465,30 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
                   {"override_source",
                    guide.value("overrides", json::object()).value("source", json::object())}});
           } else {
+            json measured = {{"length", length}, {"unit", "mm"}};
+            std::string told;
+            if (length > stock + tol) {
+              // Lane frame238: the pieces the joint marks on this member cut it into (along its axis).
+              const auto it = jointMarks.find(attr(*m.object, "frame_key"));
+              std::vector<double> cuts{0, length};
+              const gp_Vec u = gp_Vec(m.a, m.b) / std::max(length, 1e-9);
+              if (it != jointMarks.end() && !attr(*m.object, "frame_key").empty())
+                for (const auto& p : it->second) cuts.push_back(std::clamp(gp_Vec(m.a, p).Dot(u), 0.0, length));
+              std::sort(cuts.begin(), cuts.end());
+              double longest = 0;
+              for (std::size_t k = 1; k < cuts.size(); ++k) longest = std::max(longest, cuts[k] - cuts[k - 1]);
+              measured["joint_marks"] = cuts.size() - 2;
+              measured["longest_piece"] = longest;
+              told = cuts.size() > 2 && longest <= stock + tol
+                         ? "（継手の目印 " + std::to_string(cuts.size() - 2) + " か所で、どの材も定尺以内に割れています。継手の形・緊結は未入力）"
+                     : cuts.size() > 2 ? "（継手の目印はありますが、定尺より長い材が残ります）"
+                                       : "（継手の目印がありません）";
+            }
             emit("COM-03", ids, length <= stock + tol ? "pass" : "fail",
                  length <= stock + tol ? "within_stock" : "joint_required",
                  length <= stock + tol ? "指定定尺内です"
-                                       : "指定定尺を超えています。継手の目印だけでは仕様確定になりません",
-                 {{"length", length}, {"unit", "mm"}},
+                                       : "指定定尺を超えています。継手の目印だけでは仕様確定になりません" + told,
+                 measured,
                  {{"stock_length", stock},
                   {"unit", "mm"},
                   {"basis", basis},
@@ -933,7 +1040,7 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
     }
     bool complete = true;
     if (wanted.count("COM-01") && selectedCount > 0) {
-      int pairs = 0, hits = 0, exempt = 0, unknown = 0, seats = 0;
+      int pairs = 0, hits = 0, exempt = 0, unknown = 0, seats = 0, studCuts = 0, crossings = 0;
       for (const auto& m : members)
         if (m.selected && !TopExp_Explorer(m.shape, TopAbs_SOLID).More()) {
           ++unknown;
@@ -989,6 +1096,28 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
               ++exempt;
               continue;
             }
+            // Lane frame238: the brace's 納まり read from the shared solid.
+            const auto shared = volume > 1.0 ? sharedPoints(common.Shape()) : std::vector<gp_Pnt>{};
+            if (volume > 1.0 && (endStopsInside(a, b, shared) || endStopsInside(b, a, shared))) {
+              ++exempt;
+              continue;
+            }
+            if (volume > 1.0 && studCutForBrace(a, b, shared)) {
+              ++studCuts;
+              continue;
+            }
+            if (volume > 1.0 && braceCrossing(a, b)) {
+              ++crossings;
+              emit("COM-01", {a.object->id, b.object->id}, "not_evaluated", "cross_brace_reinforcement_missing",
+                   "たすき掛けの筋かいの交差です。令45条4項は筋かいの欠込みを禁じ、ただし書で、たすき掛けのためにやむを得ない時は"
+                   "必要な補強をすれば認めます。補強の仕様の入力が無いので未評価です",
+                   {{"intersection_volume", volume}, {"unit", "mm3"}},
+                   {{"law", "建築基準法施行令 第45条第4項（ただし書：たすき掛けの必要な補強）"},
+                    {"source", {{"name", "建築基準法施行令"},
+                                {"url", "https://laws.e-gov.go.jp/law/325CO0000000338"},
+                                {"read", "2026-12-12"}}}});
+              continue;
+            }
             if (volume > 1.0) {
               ++hits;
               emit("COM-01", {a.object->id, b.object->id}, "fail", "solid_intersection",
@@ -1006,19 +1135,25 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
       emit("COM-01", {},
            !complete ? "not_evaluated"
            : hits    ? "fail"
-           : exempt  ? "not_evaluated"
+           : exempt || crossings ? "not_evaluated"
                      : "pass",
            !complete ? "collision_check_incomplete"
            : hits    ? "collisions_found"
            : exempt  ? "end_connection_specification_missing"
+           : crossings ? "cross_brace_reinforcement_missing"
                      : "no_collision_found",
            !complete ? "ぶつかり検査が完了していません。上限または形状演算の未完了があります"
                      : "木材の実形状を検査しました。局所的な端部接合の範囲は除外し、その接合仕様・耐力は評価"
-                       "しません",
+                       "しません" +
+                           std::string(studCuts ? "。筋かいと交わる間柱は、間柱を欠き取る納まり（筋かいは欠き込まない：令45条4項）として数えました"
+                                                : "") +
+                           (crossings ? "。たすき掛けの交差は、令45条4項ただし書の補強が未入力のため未評価です" : ""),
            {{"candidate_pairs", std::min(pairs, budget)},
             {"collisions", hits},
             {"excluded_end_connections", exempt},
             {"rafter_seats", seats},  // lane roofdraw
+            {"stud_cuts_at_braces", studCuts},      // lane frame238
+            {"cross_brace_crossings", crossings},  // lane frame238
             {"geometry_failures", unknown}},
            {{"pair_budget", budget}});
     }
