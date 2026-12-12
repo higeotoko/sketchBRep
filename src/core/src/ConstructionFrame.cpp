@@ -1194,6 +1194,22 @@ struct Plan {
         else secondaryNotes.push_back(pointName(i, j));
       }
     for (const auto& p : given) points.insert(p);
+    // Lane framegen (G-4, docs/lanes/framerules.md §5.1): a brace's end has a column in the brace's storey, inside the
+    // plan as on its outline (令45条3項: one end at a 柱と横架材の仕口; 平12建告1460号 第一号: the end's joint is made on
+    // the 柱 and the 横架材). Before, only the outline's points had columns, so an interior brace stood on none.
+    for (int floor = 1; floor <= storeys; ++floor)
+      for (const auto& p : braceEnds[floor]) {
+        if (braceInner[floor].count(p)) continue;  // another brace's inner point: told by braceBays() / verticals()
+        if (floor == 2 && !upper.contains(p.first, p.second)) continue;
+        const int bit = floor == 1 ? 1 : 2;
+        if (!points.count(p)) {
+          points.insert(p);
+          asked[p] = bit;
+          interiorBraceColumns.push_back({{"at", pointName(p.first, p.second)}, {"storey", floor}});
+        } else if (asked.count(p)) {
+          asked[p] |= bit;
+        }
+      }
     std::vector<std::tuple<int, int, int>> studsFor;  // storey, i, j: a stud where a column is left out
     for (const auto& [i, j] : points) {
       const bool upperColumn = storeys == 2 && upper.contains(i, j);
@@ -1275,21 +1291,10 @@ struct Plan {
             stud(gp_Pnt(x(i), (y(j) + y(j + 1)) / 2, z), floor, base, top, z, h,
                  "stud/" + std::to_string(floor) + "/y/" + std::to_string(i) + "/" + std::to_string(j), M_PI / 2);
     }
-    int n = 0;
-    for (const auto& o : openings) {
-      const auto sec = section("lintel");
-      const gp_Vec half = gp_Vec(o.along) * (o.width / 2);
-      gp_Pnt a = o.center.Translated(-half), b = o.center.Translated(half);
-      a.SetZ(o.top + sec.depth);
-      b.SetZ(a.Z());
-      const std::string ref = o.storey == 2 ? "second_fl" : "first_fl",
-                        stage = o.storey == 2 ? "2階軸組" : "1階軸組";
-      member("lintel", "opening/" + std::to_string(n) + "/head", a, b, ref, ref, stage, 1, sec);
-      a.SetZ(o.bottom);
-      b.SetZ(o.bottom);
-      member("window_sill", "opening/" + std::to_string(n++) + "/sill", a, b, ref, ref, stage);
-    }
+    // The lintels and the window sills: openingFraming(), once the columns in openings are left out and the side
+    // columns added (lane framegen).
   }
+  json interiorBraceColumns = json::array();  // lane framegen (G-4): the columns stood at interior brace ends
   static std::string spanKey(const std::string& prefix, int i, int j, int k, int l) {
     return prefix + "/" + std::to_string(i) + "," + std::to_string(j) + "-" + std::to_string(k) + "," +
            std::to_string(l);
@@ -3887,6 +3892,7 @@ struct Plan {
         return false;
     std::array<std::pair<int, int>, 2> ends;
     std::array<std::optional<double>, 2> bases;
+    std::array<bool, 2> standing{false, false};  // lane framegen: a column there already reaching the 受け梁's top
     for (int side = 0; side < 2; ++side) {
       const int step = side == 0 ? -1 : 1;
       for (int k = 1;; ++k) {
@@ -3901,8 +3907,18 @@ struct Plan {
               std::hypot(s.from.X() - q.X(), s.from.Y() - q.Y()) < 1 && std::max(s.from.Z(), s.to.Z()) > bottom + 1 &&
               std::min(s.from.Z(), s.to.Z()) < top - 1)
             there = &s;
-        if (there && (!there->attributes.count("beam_support") || std::abs(std::max(there->from.Z(), there->to.Z()) - top) > 1))
+        if (there && (!there->attributes.count("beam_support") || std::abs(std::max(there->from.Z(), there->to.Z()) - top) > 1)) {
+          // Lane framegen: a column of the frame standing there from the storey's base up to the 受け梁's top (a brace's
+          // end, G-4): the 受け梁 frames into its side there, as a beam into a column; no column is added.
+          const double low = std::min(there->from.Z(), there->to.Z()), high = std::max(there->from.Z(), there->to.Z());
+          if (!there->attributes.count("beam_support") && high >= top - 1 && supportBase(storey, q) &&
+              low <= *supportBase(storey, q) + 1) {
+            ends[side] = {u, v};
+            bases[side] = low;
+            standing[side] = true;
+          }
           break;
+        }
         if (const auto base = supportBase(storey, q)) {
           ends[side] = {u, v};
           bases[side] = base;
@@ -3922,6 +3938,7 @@ struct Plan {
                             {"storey", storey}, {"over", o->host}, {"for", m.key}});
     for (int side = 0; side < 2; ++side) {
       const auto [u, v] = ends[side];
+      if (standing[side]) continue;  // lane framegen: framed into the column standing there
       if (Piece* there = pieceByKey(columnKey(u, v, storey)); there && there->attributes.count("beam_support")) {
         there->to.SetZ(bottom);  // shortened under the 受け梁 (added for another beam at this height)
         if (Piece* head = pieceByKey("column/" + std::to_string(u) + "/" + std::to_string(v) + (storey == 1 ? "" : "/2") + "/head"))
@@ -4191,12 +4208,296 @@ struct Plan {
                                 {"text", text}});
     }
   }
+  // Lane framegen (G-1, G-2, G-3; A1-11 案 A; docs/lanes/framerules.md §5.1, the owner's answer 2026-12-11 「法規に沿って、
+  // 合理的な対応をして」): the lintel (まぐさ) and the window sill (窓台) of each opening, once the columns in openings
+  // are left out and the side columns added.
+  // - G-1: both run past the opening's edges to the centre of the upright beside each edge (they bear on it), no longer
+  //   the opening's width exactly (which reached nothing: 120 pairs over the examples, framerules §0).
+  // - G-2: the upright is a column there (its section reaching the edge, or less than an upright's width from it), else
+  //   an upright made for it (まぐさ受け・窓台受け) with its face on the edge, of the stud's section (no new size): under
+  //   the sill (窓台受け) from the storey's base, and between the sill and the lintel (まぐさ受け); for a door, one from the
+  //   base to the lintel. Inside the house as on the outline. A stud (間柱) where it stands gives way (its part over
+  //   the lintel stays).
+  // - G-3: a door (its bottom at the storey's floor level, FL; or below) has no window sill.
+  // - A1-11 案 A: whether the sides are columns stays the designer's (opening_side_columns; none by default). An opening
+  //   wider than one module (910) with a side that is no column is told 要確認 (not evaluated).
+  // How the lintel and the sill are joined and what their sections should be is not in the public sources read
+  // (framerules §4.3): no value is made; the sections are the roles' (the guide's, as before).
+  json openingFramingNotes = json::array();
+  bool isDoor(const Opening& o) const { return o.bottom <= height(o.storey == 2 ? "second_fl" : "first_fl") + 1; }
+  void openingFraming() {
+    const auto lintelSec = section("lintel");
+    const double lintelDepth = lintelSec.depth, sillDepth = section("window_sill").depth, jackW = section("stud").width;
+    int jacks = 0;
+    std::string wide;
+    for (std::size_t n = 0; n < openings.size(); ++n) {
+      const Opening& o = openings[n];
+      const std::string ref = o.storey == 2 ? "second_fl" : "first_fl", stage = o.storey == 2 ? "2階軸組" : "1階軸組";
+      const std::string head = "opening/" + std::to_string(n) + "/head", sill = "opening/" + std::to_string(n) + "/sill";
+      const bool door = isDoor(o);
+      const bool alongX = std::abs(o.along.X()) > 0.99, alongY = std::abs(o.along.Y()) > 0.99;
+      if (!alongX && !alongY) {
+        // A wall at an angle: as before (the opening's width), told.
+        const gp_Vec half = gp_Vec(o.along) * (o.width / 2);
+        gp_Pnt a = o.center.Translated(-half), b = o.center.Translated(half);
+        a.SetZ(o.top + lintelDepth);
+        b.SetZ(a.Z());
+        member("lintel", head, a, b, ref, ref, stage, 1, lintelSec);
+        if (!door) {
+          a.SetZ(o.bottom);
+          b.SetZ(o.bottom);
+          member("window_sill", sill, a, b, ref, ref, stage);
+        }
+        warnings.push_back("斜めの壁の " + hostLabel(o.host) + " 開口" + std::to_string(o.index) +
+                           " のまぐさ・窓台は、開口の幅のままです（脇の縦材・受けは作っていません。未評価）。");
+        continue;
+      }
+      const double s = alongX ? o.center.X() : o.center.Y(), c = alongX ? o.center.Y() : o.center.X();
+      const double lo = s - o.width / 2, hi = s + o.width / 2;
+      const auto station = [&](const gp_Pnt& p) { return alongX ? p.X() : p.Y(); };
+      const auto onLine = [&](const gp_Pnt& p) { return std::abs((alongX ? p.Y() : p.X()) - c) < 1; };
+      const auto plan = [&](double t, double z) { return alongX ? gp_Pnt(t, c, z) : gp_Pnt(c, t, z); };
+      const std::string what = hostLabel(o.host) + " 開口" + std::to_string(o.index);
+      const double base = o.storey == 1 ? height("sill_top") : supportTop("second_fl");
+      double ends[2] = {lo, hi};
+      json sides = json::array();
+      bool columnSides = true;
+      for (int side = 0; side < 2; ++side) {
+        const double sign = side == 0 ? -1 : 1, edge = side == 0 ? lo : hi;
+        // A column beside the edge (its section on the edge, or less than an upright's width from it).
+        const Piece* beside = nullptr;
+        double nearest = 1e300;
+        for (const auto& p : pieces) {
+          if (!p.hardware.empty() || (p.role != "column" && p.role != "through_column") || !onLine(p.from)) continue;
+          if (std::abs(p.from.X() - p.to.X()) > 1e-6 || std::abs(p.from.Y() - p.to.Y()) > 1e-6) continue;
+          const double low = std::min(p.from.Z(), p.to.Z()), high = std::max(p.from.Z(), p.to.Z());
+          if (low > o.top - 1 || high < o.top + 1) continue;
+          const double w = p.section.width, d = sign * (station(p.from) - edge);
+          if (d <= -w / 2 + 1e-6 || d - w / 2 >= jackW - 1e-6) continue;
+          if (d < nearest) nearest = d, beside = &p;
+        }
+        if (beside) {
+          ends[side] = station(beside->from);
+          sides.push_back({{"side", side == 0 ? "start" : "end"}, {"upright", "column"}, {"key", beside->key}});
+          continue;
+        }
+        columnSides = false;
+        const double t = edge + sign * jackW / 2;
+        ends[side] = t;
+        // A stud (間柱) where it stands gives way below the lintel's top (its part over the lintel stays).
+        const double clear = o.top + lintelDepth;
+        for (auto it = pieces.begin(); it != pieces.end();) {
+          Piece& p = *it;
+          const bool there = p.hardware.empty() && p.role == "stud" && !p.attributes.count("opening_jack") && onLine(p.from) &&
+                             std::abs(station(p.from) - t) < (p.section.width + jackW) / 2 - 1e-6;
+          const double low = std::min(p.from.Z(), p.to.Z()), high = std::max(p.from.Z(), p.to.Z());
+          if (!there || high <= base + 1e-6 || low >= clear - 1e-6) { ++it; continue; }
+          if (high > clear + 1) {
+            (p.from.Z() <= p.to.Z() ? p.from : p.to).SetZ(clear);
+            ++it;
+          } else {
+            keys.erase(p.key);
+            it = pieces.erase(it);
+          }
+        }
+        const bool twice = std::any_of(pieces.begin(), pieces.end(), [&](const Piece& p) {
+          return p.hardware.empty() && p.attributes.count("opening_jack") && onLine(p.from) &&
+                 std::abs(station(p.from) - t) < jackW - 1e-6 && std::min(p.from.Z(), p.to.Z()) < o.top - 1 &&
+                 std::max(p.from.Z(), p.to.Z()) > base + 1;
+        });
+        if (twice)
+          warnings.push_back(what + " の" + (side == 0 ? "始め" : "終わり") + "の脇の受けが、隣の開口の受けと重なります。開口の間隔を設計で確かめてください。");
+        const std::string stem = "opening/" + std::to_string(n) + "/jack/" + std::to_string(side);
+        const std::string baseRef = o.storey == 1 ? "sill_top" : "second_fl";
+        const double roll = alongX ? 0.0 : M_PI / 2;
+        json made = json::array();
+        const auto jack = [&](const std::string& key, double z0, double z1, const char* name, const std::string& from,
+                              const std::string& to) {
+          if (z1 - z0 <= 1) return;
+          member("stud", key, plan(t, z0), plan(t, z1), from, to, stage, 0, std::nullopt, roll);
+          pieces.back().attributes["opening_jack"] = name;
+          pieces.back().attributes["opening_side"] = what;
+          made.push_back(key);
+          ++jacks;
+        };
+        if (door) {
+          jack(stem + "/head", base, o.top, "まぐさ受け", baseRef, ref);
+        } else {
+          jack(stem + "/sill", base, o.bottom - sillDepth, "窓台受け", baseRef, ref);
+          jack(stem + "/head", o.bottom, o.top, "まぐさ受け", ref, ref);
+        }
+        sides.push_back({{"side", side == 0 ? "start" : "end"}, {"upright", "jack"}, {"keys", made}});
+      }
+      member("lintel", head, plan(ends[0], o.top + lintelDepth), plan(ends[1], o.top + lintelDepth), ref, ref, stage, 1, lintelSec);
+      if (!door) member("window_sill", sill, plan(ends[0], o.bottom), plan(ends[1], o.bottom), ref, ref, stage);
+      json note = {{"opening", o.host}, {"index", o.index}, {"storey", o.storey}, {"width", o.width},
+                   {"door", door}, {"lintel", head}, {"window_sill", door ? json(nullptr) : json(sill)}, {"sides", sides}};
+      if (o.width > module + 1e-6 && !columnSides) {
+        note["side_columns"] = "not_evaluated";
+        wide += (wide.empty() ? "" : "、") + what + "（" + std::to_string(o.storey) + "階・幅 " + std::to_string(std::llround(o.width)) + "）";
+      }
+      openingFramingNotes.push_back(note);
+    }
+    if (jacks)
+      warnings.push_back("開口の脇に柱が無い所に、まぐさ受け・窓台受け（間柱の断面）を " + std::to_string(jacks) +
+                         " 本立て、まぐさ・窓台をその芯まで伸ばしました。受けの仕口・断面は設計で確かめてください（慣行。公的な資料に寸法の値はありません）。");
+    if (!wide.empty())
+      warnings.push_back("要確認（未評価）：幅 " + std::to_string(std::llround(module)) + " を超える開口 " + wide +
+                         " の脇が柱ではありません（受けで受けています）。脇を柱にするかは設計で確かめてください（opening_side_columns: auto で柱を足せます）。");
+  }
+  // Lane framegen (G-7): a brace's head at the underside of the horizontal member that sets the head of the column at
+  // that end (the column's top), not at the 胴差's or the floor beam's depth taken for the whole line: a deeper beam
+  // over the column (例題F の Y5 X3) left the brace 254 mm into it (framerules §2.3). A through column passing on to the
+  // storey over it is left as before (the beam frames into its side there).
+  json braceHeadNotes = json::array();
+  void braceHeads() {
+    for (auto& b : pieces) {
+      if (!b.hardware.empty() || b.role != "brace") continue;
+      gp_Pnt& head = b.to.Z() >= b.from.Z() ? b.to : b.from;
+      const double foot = std::min(b.from.Z(), b.to.Z());
+      const double ceiling = b.stage == "1階軸組" && storeys == 2 ? height("second_fl") : height("eave_top");
+      const Piece* column = nullptr;
+      for (const auto& p : pieces)
+        if (p.hardware.empty() && (p.role == "column" || p.role == "through_column") &&
+            std::hypot(p.from.X() - head.X(), p.from.Y() - head.Y()) < 1 && std::hypot(p.to.X() - head.X(), p.to.Y() - head.Y()) < 1 &&
+            std::min(p.from.Z(), p.to.Z()) <= foot + 1 && std::max(p.from.Z(), p.to.Z()) > foot + 100)
+          column = &p;
+      if (!column) continue;
+      const double top = std::max(column->from.Z(), column->to.Z());
+      if (top > ceiling + 1 || std::abs(top - head.Z()) < 0.5) continue;
+      braceHeadNotes.push_back({{"brace", b.key}, {"column", column->key}, {"head_before", std::round(head.Z())}, {"head", std::round(top)}});
+      head.SetZ(top);
+      if (Piece* plate = pieceByKey(b.key + "/head")) {
+        plate->from.SetZ(top);
+        plate->to.SetZ(top);
+      }
+    }
+    if (!braceHeadNotes.empty())
+      warnings.push_back("筋かいの頭 " + std::to_string(braceHeadNotes.size()) +
+                         " 本を、その位置の柱の頭（柱の頭を決めた横架材の下端）にそろえました（平12建告1460号 第一号：柱と横架材の仕口に留める）。");
+  }
+  // Lane framegen (G-5, G-6; docs/lanes/framerules.md §5.1): which columns an opening takes, storey by storey.
+  // - G-6: an opening whose edge lies within a column's section (wider than the columns' clear span by less than half
+  //   a column: 例題G's 924 door between 910 columns) does not take that column: it stays as the opening's side column,
+  //   told ("開口の幅が柱の内法を超えます").
+  // - G-5: with omit_columns_in_openings, a column at a brace's end in the opening's storey stays (令45条3項), told as a
+  //   conflict of the opening and the brace (which to move is the designer's call). A through column (通し柱) loses only
+  //   the part in the storey of the opening: in a second-storey opening its first-storey part stays as a 管柱 (as
+  //   keepUpperColumns() keeps the upper part of one in a first-storey opening); a corner one is told (令43条5項).
+  // No value is made: the column's own section decides "within its section".
+  json openingColumnNotes = json::array();
+  std::set<std::pair<int, int>> upperDropped;
+  bool upperCorner(int i, int j) const {
+    return storeys == 2 && (i == upper.x0 || i == upper.x1) && (j == upper.y0 || j == upper.y1);
+  }
+  // A through column whose second-storey part is in an opening: its first-storey part as a 管柱 under the beam over it.
+  void lowerPartOnly(Piece& piece, int i, int j, const Opening& opening) {
+    const gp_Pnt foot = piece.from.Z() <= piece.to.Z() ? piece.from : piece.to;
+    gp_Pnt plan = foot;
+    plan.SetZ(0);
+    const auto over = beamOver(plan, foot.Z());
+    const double top = over ? over->first : supportTop("second_fl") - section("rim_beam").depth;
+    piece.role = "column";
+    piece.section = section("column");
+    piece.catalog = piece.section.catalog;
+    piece.from = foot;
+    piece.to = foot;
+    piece.to.SetZ(top);
+    piece.endLevel = over ? over->second : level("second_fl");
+    piece.attributes["kept_from_through_column"] = piece.key;
+    if (Piece* head = pieceByKey("column/" + std::to_string(i) + "/" + std::to_string(j) + "/head")) {
+      head->from.SetZ(top);
+      head->to.SetZ(top);
+      head->startLevel = head->endLevel = piece.endLevel;
+    }
+    std::string text = "2階の開口（" + opening.host + " 開口" + std::to_string(opening.index) + "）にかかる通し柱 " + pointName(i, j) +
+                       " は、2階の部分だけを省き、1階の部分を管柱 " + piece.key + " として残しました（omit_columns_in_openings）。";
+    if (upperCorner(i, j))
+      text += "2階の隅の柱です。令第43条第5項（2階建ての隅柱は通し柱。接合部を同等以上に補強した時を除く）に当たるので、開口の位置か補強を設計で確かめてください。";
+    warnings.push_back(text);
+    openingColumnNotes.push_back({{"key", piece.key}, {"at", pointName(i, j)}, {"kind", "through_column_lower_kept"},
+                                  {"opening", opening.host}, {"index", opening.index}, {"corner", upperCorner(i, j)}});
+  }
   void openingConflicts(const std::set<std::string>& suppressed) {
     const bool omitColumns = inputs.value("omit_columns_in_openings", false);
     std::set<std::string> omitted;
     for (auto& piece : pieces) {
       if (piece.role != "column" && piece.role != "through_column" && piece.role != "brace") continue;
       if (suppressed.count(piece.key)) continue;
+      // Lane framegen: a column (by its grid key column/i/j/s), storey by storey.
+      int ci = -1, cj = -1, cs = 0;
+      const bool gridColumn = (piece.role == "column" || piece.role == "through_column") &&
+                              std::sscanf(piece.key.c_str(), "column/%d/%d/%d", &ci, &cj, &cs) == 3 &&
+                              piece.key == columnKey(ci, cj, cs);
+      if (gridColumn) {
+        const Opening* hit[3] = {nullptr, nullptr, nullptr};  // by storey: an opening that takes it
+        bool told = false;
+        for (const auto& opening : openings) {
+          const gp_Vec along(opening.along), start(opening.center, piece.from);
+          const double across = start.X() * along.Y() - start.Y() * along.X();
+          if (std::abs(across) > 1e-6) continue;
+          const double at = start.Dot(along);
+          if (std::abs(at) >= opening.width / 2 - 1e-6) continue;
+          const double low = std::min(piece.from.Z(), piece.to.Z()), high = std::max(piece.from.Z(), piece.to.Z());
+          if (high <= opening.bottom + 1e-6 || low >= opening.top - 1e-6) continue;
+          // G-6: the opening's edge within the column's section.
+          if (opening.width / 2 - std::abs(at) < piece.section.width / 2 - 1e-6) {
+            piece.attributes["opening_edge_in_column"] = opening.host + " " + std::to_string(opening.index);
+            const long long over = std::llround(piece.section.width / 2 - (opening.width / 2 - std::abs(at)));
+            warnings.push_back("開口の幅が柱の内法を超えます: " + hostLabel(opening.host) + " 開口" + std::to_string(opening.index) +
+                               "（幅 " + std::to_string(std::llround(opening.width)) + "）の縁が柱 " + pointName(ci, cj) + " の断面に " +
+                               std::to_string(over) + " mm かかります。柱は開口の脇の柱として残しました。開口の幅か位置を設計で確かめてください。");
+            openingColumnNotes.push_back({{"key", piece.key}, {"at", pointName(ci, cj)}, {"kind", "opening_edge_in_column"},
+                                          {"opening", opening.host}, {"index", opening.index}, {"overlap_mm", over}});
+            continue;
+          }
+          if (!hit[opening.storey]) hit[opening.storey] = &opening;
+        }
+        const bool through = piece.role == "through_column";
+        for (int s = 1; s <= 2; ++s) {
+          const Opening* o = hit[s];
+          if (!o || (!through && s != cs)) continue;
+          if (!omitColumns || braceEnds[s].count({ci, cj})) {
+            // As before (not asked to leave columns out), or G-5: a brace's end stays.
+            piece.attributes["opening_conflict"] = omitColumns ? "brace_end" : "design_axis";
+            piece.attributes["opening_host"] = o->host;
+            piece.attributes["opening_index"] = std::to_string(o->index);
+            if (omitColumns) {
+              warnings.push_back("開口と筋かいの競合: 柱 " + pointName(ci, cj) + "（" + std::to_string(s) + "階）は筋かいの端なので、" +
+                                 hostLabel(o->host) + " 開口" + std::to_string(o->index) +
+                                 " の中でも残しました（令45条3項）。開口か筋かいのどちらを動かすかを設計で決めてください。");
+              openingColumnNotes.push_back({{"key", piece.key}, {"at", pointName(ci, cj)}, {"kind", "brace_end_in_opening"},
+                                            {"storey", s}, {"opening", o->host}, {"index", o->index}});
+            } else if (!told) {
+              warnings.push_back("開口と柱・筋かいの設計芯が競合: " + piece.key + " / " + o->host + " 開口" + std::to_string(o->index) +
+                                 "。支持条件を確認してください。部材は自動削除していません。");
+            }
+            told = true;
+          }
+        }
+        if (!omitColumns) continue;
+        const bool drop1 = hit[1] && !braceEnds[1].count({ci, cj}) && (through || cs == 1);
+        const bool drop2 = hit[2] && !braceEnds[2].count({ci, cj}) && (through || cs == 2);
+        if (!through) {
+          if ((cs == 1 && drop1) || (cs == 2 && drop2)) {
+            omitted.insert(piece.key);
+            const Opening* o = hit[cs];
+            warnings.push_back("開口の中の柱を省きました: " + piece.key + " / " + o->host + " 開口" + std::to_string(o->index) +
+                               "。開口の両側の柱・まぐさの支え方は設計で確かめてください。");
+          }
+          continue;
+        }
+        if (drop1) {
+          // The whole through column goes; keepUpperColumns() keeps its second-storey part unless that is taken too.
+          omitted.insert(piece.key);
+          warnings.push_back("開口の中の柱を省きました: " + piece.key + " / " + hit[1]->host + " 開口" + std::to_string(hit[1]->index) +
+                             "。開口の両側の柱・まぐさの支え方は設計で確かめてください。");
+          if (drop2) upperDropped.insert({ci, cj});  // its upper part is in an opening too (G-5: unless a brace's end)
+        } else if (drop2) {
+          lowerPartOnly(piece, ci, cj, *hit[2]);
+        }
+        continue;
+      }
       for (const auto& opening : openings) {
         const gp_Vec along(opening.along), delta(piece.from, piece.to);
         const gp_Vec start(opening.center, piece.from), endOffset(opening.center, piece.to);
@@ -4280,7 +4581,7 @@ struct Plan {
       int i = -1, j = -1;
       if (std::sscanf(key.c_str(), "column/%d/%d/1", &i, &j) != 2 || !throughPoints.count({i, j})) continue;
       const gp_Pnt p = at(i, j, height("eave_top"));
-      if (openingAt(2, p)) continue;  // its upper part is in an opening too: left out as before
+      if (upperDropped.count({i, j})) continue;  // its upper part is in an opening too: left out (lane framegen: by openingConflicts' rule)
       const std::string upper = columnKey(i, j, 2);
       if (keys.count(upper)) continue;
       std::optional<double> base = supportBase(2, p);
@@ -4466,11 +4767,16 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     // Lane struct3: a column (or a 受け梁 over a door) for a long floor / roof beam with nowhere to be joined, once
     // the columns in openings are gone, before the joints are placed.
     plan.beamSupports();
+    // Lane framegen (G-1〜G-3): the lintels and the sills on the uprights beside the openings, once every column is
+    // known (the side columns, and those beamSupports() adds: a まぐさ受け made before one would stand in its place).
+    plan.openingFraming();
     // After the columns left out in openings are gone: they are no support, and a beam framing in where one was
     // lands between columns (lane rim-eave-runs).
     plan.supportJoints();
     // Lane frameinputs (抜-2): the posts under a beam of its own section follow its underside.
     plan.followMemberSections();
+    // Lane framegen (G-7): the braces' heads at their columns' tops, once every post has its final height.
+    plan.braceHeads();
     if (!keep.empty() && !plan.openings.empty())
       plan.warnings.push_back("保持した手編集部材と開口の関係は未評価です。生成計画の競合警告とは別に確認してください。");
     Object root;
@@ -4802,6 +5108,10 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"added_side_columns", plan.sideColumnNotes},  // lane opening-columns: opening_side_columns
              {"opening_alignment", plan.alignmentNotes},    // lane opening-columns: told only
              {"kept_upper_columns", plan.upperNotes},       // lane opening-columns: through_column_upper_in_openings
+             {"opening_framing", plan.openingFramingNotes},      // lane framegen (G-1〜G-3): lintels, sills, their uprights
+             {"opening_columns", plan.openingColumnNotes},       // lane framegen (G-5, G-6): columns kept in / beside openings
+             {"interior_brace_columns", plan.interiorBraceColumns},  // lane framegen (G-4)
+             {"brace_heads", plan.braceHeadNotes},               // lane framegen (G-7)
              {"roof_fit", plan.roofFitNotes},               // lane frame-roof: what each roof zone followed
              {"column_free_bays", plan.columnFreeBays},     // lane gridframe: long braced bays, the columns left out
              {"secondary_axis_points", plan.secondaryNotes},  // lane gridframe: outline points with no column of their own

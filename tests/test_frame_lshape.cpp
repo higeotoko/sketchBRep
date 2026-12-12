@@ -307,8 +307,12 @@ TEST_F(LShape, BracesOnTheNotchAndAcrossIt) {
   frame(lInputs({{"second_floor", {{"x", {0, 4}}, {"y", {0, 6}}}},
                  {"braces", json::array({{{"storey", 1}, {"from", {5, 3}}, {"to", {6, 3}}},
                                          {{"storey", 1}, {"from", {0, 0}}, {"to", {1, 0}}}})}}));
-  const Bnd_Box notch = bounds("brace/0"), box = bounds("brace/1");
-  EXPECT_NEAR(notch.CornerMax().Z(), box.CornerMax().Z(), 1e-6);
+  // Lane framegen (G-7): each brace's head at the top of the column at its head (the underside of the beam over it):
+  // on the notch (one storey) the 下屋's eave beam at 2FL (before: the 胴差's height, 28 mm under that beam). On the
+  // box, at a through column, it stays under the 胴差 as before.
+  const Bnd_Box notchHead = bounds("brace/0/head");
+  EXPECT_NEAR(notchHead.CornerMin().Z(), bounds("column/6/3/1").CornerMax().Z(), 1);  // the plate mark stands on its point
+  EXPECT_LT(bounds("brace/1").CornerMax().Z(), bounds("brace/0").CornerMax().Z());
   EXPECT_NE(refused(lInputs({{"braces", json::array({{{"storey", 1}, {"from", {5, 4}}, {"to", {6, 4}}}})}})).find("brace"),
             std::string::npos);
 }

@@ -4665,14 +4665,28 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             .dump());
     if (!quantities) return R::failure(quantities.error());
     const auto report = nlohmann::json::parse(*quantities);
+    // Lane framegen (M-8, framerules §5.4): the letters of the lintels' and the window sills' marks (roles.json
+    // mark_prefix, MG・MD) are not the usual ones, so the drawing says what they are.
+    std::map<std::string, std::string> openingLetters;
     for (const auto& part : report.at("parts")) {
       if (!drawn.count(part.at("id").get<std::string>())) continue;
       const auto& at = part.at("position");
       const gp_Pnt p(at[0].get<double>(), at[1].get<double>(), at[2].get<double>());
       const double depth = proj.local(p).Z();
       if (cutting && (depth > kOnPlane || depth < -keepDepth)) continue;
-      view.members.push_back(
-          {proj.uv(p), part.at("mark").get<std::string>() + " " + part.at("section").get<std::string>()});
+      const std::string mark = part.at("mark").get<std::string>();
+      const std::string role = part.value("role", std::string());
+      if (role == "lintel" || role == "window_sill") {
+        std::string letters = mark;
+        while (!letters.empty() && std::isdigit(static_cast<unsigned char>(letters.back()))) letters.pop_back();
+        openingLetters[letters] = part.value("role_name", role);
+      }
+      view.members.push_back({proj.uv(p), mark + " " + part.at("section").get<std::string>()});
+    }
+    if (!openingLetters.empty()) {
+      std::string legend;
+      for (const auto& [letters, name] : openingLetters) legend += (legend.empty() ? "" : "　") + letters + "：" + name;
+      view.calculationNotes.push_back("部材符号の頭の字　" + legend);
     }
     if (!report.at("complete").get<bool>())
       view.notes.push_back("部材情報の不足・編集後の寸法など、拾い出しに未評価があります");

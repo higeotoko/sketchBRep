@@ -165,7 +165,10 @@ TEST_F(TimberWorkflow, HouseWithLowerRoofWindowStairwellAndRemovedColumnSurvives
       EXPECT_NE(o.attributes.at("frame_key"), "column/2/2/2");
       if (o.attributes.count("kind") && o.attributes.at("kind") == "lintel") {
         const auto [a, b] = axis(o);
-        EXPECT_NEAR(a.Distance(b), 1800, 1e-6);
+        // Lane framegen (G-1): the 1,800 opening's lintel runs on to the uprights beside it (a column, or a まぐさ受け
+        // whose face is on the opening's edge): longer than the opening by at most a column's width.
+        EXPECT_GE(a.Distance(b), 1800 - 1e-6);
+        EXPECT_LE(a.Distance(b), 1800 + 105 + 1e-6);
       }
     }
   const auto q = quantity();
