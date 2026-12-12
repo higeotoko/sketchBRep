@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "sbr/ConstructionCheck.h"
+#include "sbr/ConstructionGuide.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 
@@ -126,14 +127,14 @@ TEST_F(Frame238, AStudCrossingABraceIsCutButAJackIsNot) {
   stud(M / 2);
   auto report = check();
   EXPECT_TRUE(rows(report, "fail").empty()) << report.dump();
-  EXPECT_EQ(summary(report).at("measured").at("stud_cuts_at_braces"), 1);
-  EXPECT_NE(summary(report).at("message").get<std::string>().find("令45条4項"), std::string::npos);
+  EXPECT_EQ(summary(report).at("measured").at("allowances").value("stud_cut_at_brace", 0), 1);
+  EXPECT_NE(summary(report).at("message").get<std::string>().find("第45条第4項"), std::string::npos);
 
   const auto jack = stud(M / 4);
   ASSERT_TRUE(m.setAttribute({jack}, "opening_jack", "まぐさ受け"));
   report = check();
   ASSERT_EQ(rows(report, "fail", "solid_intersection").size(), 1u) << report.dump();
-  EXPECT_EQ(summary(report).at("measured").at("stud_cuts_at_braces"), 1);
+  EXPECT_EQ(summary(report).at("measured").at("allowances").value("stud_cut_at_brace", 0), 1);
 }
 
 // A stud thinner across the wall than the brace would be cut through: a clash, not a notch.
@@ -160,7 +161,7 @@ TEST_F(Frame238, CrossBracesAreNotEvaluatedUnder45_4) {
   ASSERT_EQ(crossing.size(), 1u) << report.dump();
   EXPECT_EQ(crossing[0].at("targets"), json::array({a, b}));
   EXPECT_NE(crossing[0].at("required").at("law").get<std::string>().find("第45条第4項"), std::string::npos);
-  EXPECT_EQ(summary(report).at("measured").at("cross_brace_crossings"), 1);
+  EXPECT_EQ(summary(report).at("measured").at("allowances").value("cross_brace", 0), 1);
   EXPECT_EQ(summary(report).at("status"), "not_evaluated");
 }
 
@@ -247,4 +248,24 @@ TEST_F(Frame238, StockCheckTellsTheJointMarksPieces) {
   }
   EXPECT_GT(rowsFailed, 0);
   EXPECT_GT(covered, 0);
+}
+
+// The overlaps read as a 納まり come only from the table (checks.json clash_allowances): the same steep member ending in
+// a column, given a role pair the table does not name (a 方づえ-like "beam"), is a clash; every entry says its kind, the
+// range its shape allows and its basis (law, or practice to be confirmed).
+TEST_F(Frame238, OnlyTheTablesRolePairsAreExcused) {
+  column(0);
+  column(M);
+  member({0, 0, 0}, {M, 0, 2700}, "beam", 90, 45, gp_Dir(0, 1, 0));
+  EXPECT_FALSE(rows(check(), "fail", "solid_intersection").empty());
+
+  const json guide = json::parse(construction::guideData("timber", "{}"));
+  const auto& entries = guide.at("checks").at("clash_allowances").at("entries");
+  ASSERT_EQ(entries.size(), 4u);
+  for (const auto& e : entries) {
+    EXPECT_FALSE(e.at("range").get<std::string>().empty()) << e.dump();
+    EXPECT_FALSE(e.at("basis").at("text").get<std::string>().empty()) << e.dump();
+    const std::string type = e.at("basis").at("type");
+    EXPECT_TRUE(type == "law" || type == "law_and_practice") << e.dump();
+  }
 }

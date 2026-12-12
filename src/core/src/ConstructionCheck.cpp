@@ -167,30 +167,51 @@ std::pair<double, double> extent(const std::vector<gp_Pnt>& points, const gp_Vec
   return {lo, hi};
 }
 std::vector<gp_Pnt> shapePoints(const TopoDS_Shape& shape) { return sharedPoints(shape); }
-// Lane frame238: a 間柱 crossing a 筋かい in the same wall. 令45条4項 forbids notching the brace (筋かいには欠込みを
-// してはならない), so it is the stud that is cut there (間柱の欠き取り; the model keeps the stud whole). Only a stud that
-// carries nothing (not a まぐさ受け・窓台受け, opening_jack) and that keeps some wood across the wall.
-bool studCutForBrace(const Member& a, const Member& b, const std::vector<gp_Pnt>& shared) {
-  const Member* stud = a.role == "stud" && b.role == "brace" ? &a : b.role == "stud" && a.role == "brace" ? &b : nullptr;
-  if (!stud || shared.empty()) return false;
-  const Member& brace = stud == &a ? b : a;
-  if (!stud->recipe || !brace.recipe || stud->edited || brace.edited) return false;
-  if (!attr(*stud->object, "opening_jack").empty()) return false;
-  gp_Vec n = gp_Vec(stud->a, stud->b).Crossed(gp_Vec(brace.a, brace.b));
+// Lane frame238: what shape allows each kind of checks.json clash_allowances. `p` is the member of the entry's first
+// role, `q` of its second.
+// notch_crossing: `p` crosses `q` and is cut there (a 間柱 at a 筋かい: 令45条4項 forbids notching the brace). The overlap
+// across the wall (perpendicular to both axes) is no more than `q`'s own thickness that way, and `p` keeps wood there.
+bool notchFits(const Member& p, const Member& q, const std::vector<gp_Pnt>& shared) {
+  if (shared.empty() || !p.recipe || !q.recipe || p.edited || q.edited) return false;
+  gp_Vec n = gp_Vec(p.a, p.b).Crossed(gp_Vec(q.a, q.b));
   if (n.Magnitude() < 1e-6) return false;
   n.Normalize();
   const auto [c0, c1] = extent(shared, n);
-  const auto [s0, s1] = extent(shapePoints(stud->shape), n);
-  return c1 - c0 < s1 - s0 - 1;
+  const auto [p0, p1] = extent(shapePoints(p.shape), n);
+  const auto [q0, q1] = extent(shapePoints(q.shape), n);
+  return c1 - c0 <= q1 - q0 + 1 && c1 - c0 < p1 - p0 - 1;
 }
-// Lane frame238: two braces crossing in one wall (たすき掛け): 令45条4項 ただし書 allows the notch only with the
-// necessary reinforcement (必要な補強), which the model has no input for.
-bool braceCrossing(const Member& a, const Member& b) {
-  if (a.role != "brace" || b.role != "brace" || !a.recipe || !b.recipe) return false;
-  gp_Vec n = gp_Vec(a.a, a.b).Crossed(gp_Vec(b.a, b.b));
+// coplanar_crossing: two members whose axes lie in one plane (two braces of one wall: たすき掛け).
+bool coplanar(const Member& p, const Member& q) {
+  if (!p.recipe || !q.recipe) return false;
+  gp_Vec n = gp_Vec(p.a, p.b).Crossed(gp_Vec(q.a, q.b));
   if (n.Magnitude() < 1e-6) return false;
   n.Normalize();
-  return std::abs(gp_Vec(a.a, b.a).Dot(n)) <= 1;  // their axes in one plane
+  return std::abs(gp_Vec(p.a, q.a).Dot(n)) <= 1;
+}
+bool roleIn(const json& side, const std::string& role) {
+  if (side.is_string()) return side == role;
+  for (const auto& r : side)
+    if (r == role) return true;
+  return false;
+}
+// The first entry of the table that the pair's roles and shape fit, or none (then the overlap is a clash).
+const json* clashAllowance(const json& entries, const Member& a, const Member& b, const std::vector<gp_Pnt>& shared) {
+  for (const auto& e : entries) {
+    const auto& roles = e.at("roles");
+    for (const auto& [p, q] : {std::pair<const Member*, const Member*>{&a, &b}, std::pair<const Member*, const Member*>{&b, &a}}) {
+      if (!roleIn(roles[0], p->role) || !roleIn(roles[1], q->role)) continue;
+      bool excluded = false;
+      for (const auto& key : e.value("exclude_attributes", json::array()))
+        excluded = excluded || !attr(*p->object, key.get<std::string>()).empty();
+      if (excluded) continue;
+      const std::string kind = e.at("kind");
+      if ((kind == "end_in_member" && endStopsInside(*p, *q, shared)) || (kind == "notch_crossing" && notchFits(*p, *q, shared)) ||
+          (kind == "coplanar_crossing" && coplanar(*p, *q)))
+        return &e;
+    }
+  }
+  return nullptr;
 }
 }  // namespace
 
@@ -1040,7 +1061,10 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
     }
     bool complete = true;
     if (wanted.count("COM-01") && selectedCount > 0) {
-      int pairs = 0, hits = 0, exempt = 0, unknown = 0, seats = 0, studCuts = 0, crossings = 0;
+      int pairs = 0, hits = 0, exempt = 0, unknown = 0, seats = 0, opens = 0;
+      // Lane frame238: the table of overlaps read as a 納まり (checks.json clash_allowances), and how many each took.
+      const json& allowances = table.at("clash_allowances").at("entries");
+      std::map<std::string, int> allowedBy;
       for (const auto& m : members)
         if (m.selected && !TopExp_Explorer(m.shape, TopAbs_SOLID).More()) {
           ++unknown;
@@ -1096,27 +1120,21 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
               ++exempt;
               continue;
             }
-            // Lane frame238: the brace's 納まり read from the shared solid.
-            const auto shared = volume > 1.0 ? sharedPoints(common.Shape()) : std::vector<gp_Pnt>{};
-            if (volume > 1.0 && (endStopsInside(a, b, shared) || endStopsInside(b, a, shared))) {
-              ++exempt;
-              continue;
-            }
-            if (volume > 1.0 && studCutForBrace(a, b, shared)) {
-              ++studCuts;
-              continue;
-            }
-            if (volume > 1.0 && braceCrossing(a, b)) {
-              ++crossings;
-              emit("COM-01", {a.object->id, b.object->id}, "not_evaluated", "cross_brace_reinforcement_missing",
-                   "たすき掛けの筋かいの交差です。令45条4項は筋かいの欠込みを禁じ、ただし書で、たすき掛けのためにやむを得ない時は"
-                   "必要な補強をすれば認めます。補強の仕様の入力が無いので未評価です",
-                   {{"intersection_volume", volume}, {"unit", "mm3"}},
-                   {{"law", "建築基準法施行令 第45条第4項（ただし書：たすき掛けの必要な補強）"},
-                    {"source", {{"name", "建築基準法施行令"},
-                                {"url", "https://laws.e-gov.go.jp/law/325CO0000000338"},
-                                {"read", "2026-12-12"}}}});
-              continue;
+            // Lane frame238: an overlap the table (checks.json clash_allowances) takes as a 納まり, by the pair's roles and
+            // the range its shape allows; nothing else is excused here.
+            if (volume > 1.0) {
+              if (const json* allowed = clashAllowance(allowances, a, b, sharedPoints(common.Shape()))) {
+                const std::string status = allowed->at("status");
+                ++allowedBy[allowed->at("id").get<std::string>()];
+                if (status == "end_connection") ++exempt;
+                if (status == "not_evaluated") {
+                  ++opens;
+                  emit("COM-01", {a.object->id, b.object->id}, "not_evaluated", allowed->at("reason").get<std::string>(), allowed->at("message").get<std::string>(),
+                       {{"intersection_volume", volume}, {"unit", "mm3"}, {"allowance", allowed->at("id")}},
+                       {{"law", allowed->at("basis").at("text")}, {"basis", allowed->at("basis")}});
+                }
+                continue;
+              }
             }
             if (volume > 1.0) {
               ++hits;
@@ -1132,28 +1150,32 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
         if (!complete) break;
       }
       if (unknown) complete = false;
+      json taken = json::object();
+      std::string told;
+      for (const auto& e : allowances)
+        if (const auto it = allowedBy.find(e.at("id").get<std::string>()); it != allowedBy.end()) {
+          taken[it->first] = it->second;
+          told += "。" + e.at("name").get<std::string>() + " " + std::to_string(it->second) + " か所を表（" +
+                  e.at("id").get<std::string>() + "）の納まりとして数えました（根拠：" + e.at("basis").at("text").get<std::string>() + "）";
+        }
       emit("COM-01", {},
            !complete ? "not_evaluated"
            : hits    ? "fail"
-           : exempt || crossings ? "not_evaluated"
+           : exempt || opens ? "not_evaluated"
                      : "pass",
            !complete ? "collision_check_incomplete"
            : hits    ? "collisions_found"
            : exempt  ? "end_connection_specification_missing"
-           : crossings ? "cross_brace_reinforcement_missing"
+           : opens   ? "allowance_not_evaluated"
                      : "no_collision_found",
            !complete ? "ぶつかり検査が完了していません。上限または形状演算の未完了があります"
                      : "木材の実形状を検査しました。局所的な端部接合の範囲は除外し、その接合仕様・耐力は評価"
-                       "しません" +
-                           std::string(studCuts ? "。筋かいと交わる間柱は、間柱を欠き取る納まり（筋かいは欠き込まない：令45条4項）として数えました"
-                                                : "") +
-                           (crossings ? "。たすき掛けの交差は、令45条4項ただし書の補強が未入力のため未評価です" : ""),
+                       "しません" + told,
            {{"candidate_pairs", std::min(pairs, budget)},
             {"collisions", hits},
             {"excluded_end_connections", exempt},
             {"rafter_seats", seats},  // lane roofdraw
-            {"stud_cuts_at_braces", studCuts},      // lane frame238
-            {"cross_brace_crossings", crossings},  // lane frame238
+            {"allowances", taken},  // lane frame238: by the table's id
             {"geometry_failures", unknown}},
            {{"pair_budget", budget}});
     }
