@@ -22,6 +22,7 @@
 #include "sbr/ConstructionFrame.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionWall.h"
+#include "sbr/FrameBraces.h"
 #include "sbr/KernelError.h"
 
 namespace sbr::construction {
@@ -32,7 +33,9 @@ constexpr const char* kVersion = "construction-check-1";
 const std::vector<std::string> kRules = {"COM-01", "COM-02", "COM-03", "MOD-01", "MOD-02", "TMB-01", "TMB-02",
                                          "TMB-03", "TMB-04", "LAT-01", "LAT-02", "LAT-03", "SEC-01",
                                          // lane nobori2: the 登り梁
-                                         "NOB-01", "NOB-02", "NOB-03", "NOB-04", "NOB-05", "NOB-06"};
+                                         "NOB-01", "NOB-02", "NOB-03", "NOB-04", "NOB-05", "NOB-06",
+                                         // lane framecheck: the brace's ends (令45条3項・平12建告1460号 第一号)
+                                         "BRC-01", "BRC-02"};
 std::string attr(const Object& o, const std::string& key) {
   const auto it = o.attributes.find(key);
   return it == o.attributes.end() ? "" : it->second;
@@ -252,8 +255,11 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
       Bearing supports;
       for (const auto& other : members) {
         if (other.object == m.object || other.shape.IsNull()) continue;
+        // Lane framecheck (framerules §5.2 C-2): a lintel's or window sill's end bears on the post or stud beside the
+        // opening (まぐさ受け・窓台受け) as well.
+        const bool opening = m.role == "lintel" || m.role == "window_sill";
         const bool roleKnown = column(other.role) || beam(other.role) || other.role == "sill" ||
-                               (!belowColumn && other.role == "roof_post");
+                               (!belowColumn && other.role == "roof_post") || (opening && other.role == "stud");
         if (other.bounds.IsVoid()) continue;
         double x0, y0, z0, x1, y1, z1;
         other.bounds.Get(x0, y0, z0, x1, y1, z1);
@@ -439,7 +445,8 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
                {{"allocation", expected}, {"tolerance", tol}, {"unit", "mm"}});
         }
       }
-      if (column(m.role) || beam(m.role) || m.role == "roof_post" || m.role == "floor_post") {
+      // Lane framecheck (framerules §5.2 C-2): a window sill's ends as a lintel's (COM-02・TMB-02).
+      if (column(m.role) || beam(m.role) || m.role == "roof_post" || m.role == "floor_post" || m.role == "window_sill") {
         const bool vertical = column(m.role) || m.role == "roof_post" || m.role == "floor_post";
         const auto base = m.recipe ? (m.a.Z() < m.b.Z() ? m.a : m.b) : gp::Origin();
         const auto upper = level(m, "second_fl");
@@ -1064,6 +1071,90 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
           if (report.at("quarter_balance").empty())
             emit("LAT-02", {}, "not_evaluated", "quarter_inputs_incomplete", "計算する階が未登録です");
         }
+      }
+    }
+    // Lane framecheck (framerules §5.2 C-1・C-3): each brace's two ends.
+    // BRC-01: a column standing through the brace's storey at each end, and a 横架材 (土台・胴差・梁・桁) the end touches.
+    //   建築基準法施行令 第45条第3項 (e-Gov, read 2026-12-11): 筋かいは、その両端の端部を、柱又ははりその他の横架材に
+    //   金物で緊結; そのいずれか一方の端部を緊結する位置は、当該柱と当該横架材との仕口の部分. 平12建告1460号 第一号
+    //   (筋かいの端部における仕口, read 2026-12-11) ロ・ニ: 柱及び横架材に対してそれぞれ; ハ: 柱に対して…横架材に対して.
+    //   No column at either end: 令45条3項 is not met (no end at a 柱と横架材の仕口). One end without: the 仕口 of
+    //   1460号 第一号 cannot be made there. Both fail (never not_evaluated): the shape itself lacks the column.
+    // BRC-02: at an end with a column, the brace's end lies on it: its upper end no higher than the column's top (the
+    //   underside of the 横架材 over it), its lower end no lower than the column's foot. Geometry only.
+    if (wanted.count("BRC-01") || wanted.count("BRC-02")) {
+      const auto braces = frameBraces(d, scope);
+      const auto where = [](const gp_Pnt& p) {
+        return "(" + std::to_string(std::llround(p.X())) + ", " + std::to_string(std::llround(p.Y())) + ", " +
+               std::to_string(std::llround(p.Z())) + ")";
+      };
+      for (const auto& b : braces) {
+        stop();
+        const std::vector<std::string> ids{b.id};
+        if (!b.evaluable) {
+          emit("BRC-01", ids, "not_evaluated", "insufficient_design_information", "編集した筋かい、または軸の無い筋かいの端は未対応です");
+          emit("BRC-02", ids, "not_evaluated", "insufficient_design_information", "編集した筋かい、または軸の無い筋かいの端は未対応です");
+          continue;
+        }
+        json ends = json::array();
+        int noPost = 0, noBeam = 0;
+        std::vector<std::string> targets = ids;
+        for (const auto* e : {&b.low, &b.high}) {
+          ends.push_back({{"at", point(e->at)},
+                          {"end", e == &b.low ? "lower" : "upper"},
+                          {"posts", e->posts},
+                          {"horizontals", e->horizontals}});
+          noPost += e->posts.empty() ? 1 : 0;
+          noBeam += e->horizontals.empty() ? 1 : 0;
+          for (const auto& id : e->posts) targets.push_back(id);
+        }
+        const json measured = {{"ends", ends}, {"unit", "mm"}};
+        const json required = {{"law", "建築基準法施行令 第45条第3項、平成12年建設省告示第1460号 第一号"},
+                               {"checked_on", "2026-12-11"}};
+        if (noPost == 2)
+          emit("BRC-01", targets, "fail", "brace_without_columns",
+               "筋かい " + b.name + " の両端に柱がありません（下端 " + where(b.low.at) + "・上端 " + where(b.high.at) +
+                   "）。令45条3項：筋かいの一方の端部は柱と横架材の仕口に緊結します。直し方：両端の通り芯の交点に柱を立てるか、筋かいを柱のある区間へ移します",
+               measured, required);
+        else if (noPost == 1) {
+          const auto& e = b.low.posts.empty() ? b.low : b.high;
+          emit("BRC-01", targets, "fail", "brace_end_without_column",
+               "筋かい " + b.name + " の" + (&e == &b.low ? "下端 " : "上端 ") + where(e.at) +
+                   " に柱がありません。告示1460号 第一号の筋かい端部の仕口（柱及び横架材に緊結）が作れません。直し方：その端に柱を立てます",
+               measured, required);
+        } else if (noBeam > 0) {
+          const auto& e = b.low.horizontals.empty() ? b.low : b.high;
+          // How far: to the column's top (the underside of the 横架材 over it) or foot.
+          std::string gap;
+          const double off = &e == &b.high ? (e.postTop ? *e.postTop - e.at.Z() : 0) : (e.postFoot ? e.at.Z() - *e.postFoot : 0);
+          if (off > tol) gap = "（柱の" + std::string(&e == &b.high ? "頭" : "脚") + "まで " + std::to_string(std::llround(off)) + " mm）";
+          emit("BRC-01", targets, "fail", "brace_end_without_horizontal",
+               "筋かい " + b.name + " の" + (&e == &b.low ? "下端 " : "上端 ") + where(e.at) +
+                   " が土台・胴差・梁・桁に届いていません" + gap + "（令45条3項：柱と横架材の仕口）。直し方：筋かいの端を横架材の面に合わせます",
+               measured, required);
+        } else
+          emit("BRC-01", targets, "pass", "brace_ends_on_columns",
+               "筋かい " + b.name + " の両端に柱と横架材があります（形の確かめ。金物・仕口の耐力は未評価）", measured, required);
+        // BRC-02: the end on its column.
+        std::string off;
+        json gaps = json::array();
+        for (const auto* e : {&b.low, &b.high}) {
+          if (e->posts.empty()) continue;
+          const bool upper = e == &b.high;
+          const double gap = upper ? e->at.Z() - *e->postTop : *e->postFoot - e->at.Z();
+          gaps.push_back({{"end", upper ? "upper" : "lower"}, {"at", point(e->at)}, {"beyond_column_mm", std::round(gap)}});
+          if (gap > tol)
+            off += std::string(off.empty() ? "" : "、") + (upper ? "上端が柱の頭より " : "下端が柱の脚より ") +
+                   std::to_string(std::llround(gap)) + " mm " + (upper ? "上" : "下");
+        }
+        if (gaps.empty()) continue;  // no column at either end: BRC-01 tells it
+        if (off.empty())
+          emit("BRC-02", targets, "pass", "brace_ends_on_column_heights", "筋かい " + b.name + " の端は柱の高さの中にあります",
+               {{"ends", gaps}, {"unit", "mm"}}, {{"contact_tolerance", tol}, {"unit", "mm"}});
+        else
+          emit("BRC-02", targets, "fail", "brace_end_past_column",
+               "筋かい " + b.name + " の" + off + "にあります（横架材の中に入っています）。柱と横架材の仕口に届く高さにします。直し方：筋かいの端をその位置の横架材の下端に合わせます",
+               {{"ends", gaps}, {"unit", "mm"}}, {{"contact_tolerance", tol}, {"unit", "mm"}});
       }
     }
     emit("LAT-03", {}, "not_evaluated", "joint_match_not_implemented",

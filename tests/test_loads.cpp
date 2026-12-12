@@ -204,12 +204,23 @@ TEST_F(Loads, TheQuarterBalanceUsesTheSumAndThePersonsValueComesFirst) {
   const auto wall = [](std::string id, json a, json b) {
     return json{{"id", id}, {"floor", "1"}, {"direction", "Y"}, {"spec", "brace_45x90"}, {"start", a}, {"end", b}, {"height_mm", 2800}, {"verified", true}};
   };
+  // Lane framecheck: the frame has the braces of the two walls (the wall quantity counts a brace wall as the frame has it).
+  {
+    const auto br = [](int i, int j, int u, int v) { return json{{"storey", 1}, {"from", {i, j}}, {"to", {u, v}}}; };
+    std::string frameId;
+    for (const auto& o : m.document().objects())
+      if (const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) frameId = o.id;
+    ASSERT_FALSE(frameId.empty());
+    const json inputs = {{"x_bays", 12}, {"y_bays", 8}, {"storeys", 2}, {"second_floor", {{"x", {0, 8}}, {"y", {0, 8}}}},
+                         {"braces", json::array({br(0, 0, 0, 1), br(0, 1, 0, 2), br(12, 0, 12, 1), br(12, 1, 12, 2)})}};
+    ok("generate_frame", {{"replace", frameId}, {"inputs", inputs}, {"preview", false}, {"expected_revision", m.history().revision()}});
+  }
   json in = {{"height_m", 6}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", "計算テストの仮想入力"},
              {"floors", json::array({{{"id", "1"}, {"name", "1階"}, {"area_m2", leanArea + upperArea}, {"weight_kn", 150}, {"wind_x_m2", 30}, {"wind_y_m2", 30},
                                       {"walls_complete", true}, {"plan", {{"x", {0, 12 * M}}, {"y", {0, 8 * M}}}}},
                                      {{"id", "2"}, {"name", "2階"}, {"area_m2", upperArea}, {"weight_kn", 60}, {"wind_x_m2", 20}, {"wind_y_m2", 20},
                                       {"walls_complete", true}, {"plan", {{"x", {0, 8 * M}}, {"y", {0, 8 * M}}}}}})},
-             {"walls", json::array({wall("l", {0, 0}, {0, 2000}), wall("r", {12 * M, 0}, {12 * M, 2000})})}};
+             {"walls", json::array({wall("l", {0, 0}, {0, 2 * M}), wall("r", {12 * M, 0}, {12 * M, 2 * M})})}};
   const auto row = [&] {
     const auto r = construction::checkWallQuantity(m.document(), json{{"inputs", in}}.dump());
     EXPECT_TRUE(r) << r.error();

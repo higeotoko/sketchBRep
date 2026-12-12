@@ -662,6 +662,9 @@ Result<std::string> columnNValues(const doc::Document& d) {
       }
     }
     out["status"] = notEvaluated == 0 && evaluatedColumns > 0 ? "evaluated" : evaluatedColumns > 0 ? "partial" : "not_evaluated";
+    // Lane framecheck: a wall the wall quantity left out (e.g. a brace wall the frame does not have, docs/lanes/framecheck.md)
+    // is missing from the columns at it: not all evaluated.
+    if (unevaluated > 0 && out["status"] == "evaluated") out["status"] = "partial";
     out["evaluated"] = evaluatedColumns;
     out["not_evaluated"] = notEvaluated;
     out["joints"] = counts;

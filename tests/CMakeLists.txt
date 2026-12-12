@@ -58,6 +58,7 @@ add_executable(sbr_core_tests
   test_porch2.cpp  # docs/lanes/porch2.md
   test_smallfix6.cpp  # docs/lanes/smallfix6.md
   test_gridframe.cpp  # docs/lanes/gridframe.md
+  test_framecheck.cpp  # docs/lanes/framecheck.md
   test_baywindow.cpp  # docs/lanes/baywindow.md
   test_sheetnotes.cpp  # docs/lanes/sheetnotes.md
   test_sitedraw.cpp  # docs/lanes/sitedraw.md

@@ -286,7 +286,8 @@ TEST_F(TimberWorkflow, ColumnNValuesFollowTheManualsFormula) {
   EXPECT_EQ(under["second_floor_above"], true);
   EXPECT_NEAR(under["N"].get<double>(), 0.2, 1e-9) << under.dump();
   EXPECT_EQ(under["joint"], "(ろ)");
-  // A brace wall in the calculation with no frame brace: its correction cannot be told.
+  // A brace wall in the calculation with no frame brace: the wall quantity leaves it out (lane framecheck, W-2) and
+  // the N value says a wall is missing (partial).
   json more = in;
   more["walls"].push_back({{"id", "v"}, {"floor", "2"}, {"direction", "Y"}, {"spec", "brace_45x90"}, {"start", {3640, 0}},
                            {"end", {3640, 910}}, {"height_mm", 2700}, {"verified", true}});
@@ -296,6 +297,7 @@ TEST_F(TimberWorkflow, ColumnNValuesFollowTheManualsFormula) {
   for (const auto& c : r2["columns"])
     if (c["status"] == "not_evaluated")
       for (const auto& why : c["reasons"]) missing = missing || why.get<std::string>().find("架構の筋かいが見つかりません") != std::string::npos;
+  for (const auto& why : r2["reasons"]) missing = missing || why.get<std::string>().find("未評価の壁が 1 枚") != std::string::npos;
   EXPECT_TRUE(missing) << r2.dump();
   EXPECT_EQ(r2["status"], "partial");
   // Stage 7 of the permit checks reads it in a row of its own.

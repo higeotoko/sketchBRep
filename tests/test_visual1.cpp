@@ -62,7 +62,14 @@ struct Visual1 : testing::Test {
             {"end", end}, {"height_mm", 2700}, {"verified", true}};
   }
   void house(const std::string& roof) {
-    json inputs = {{"x_bays", 4}, {"y_bays", 2}};
+    // Lane framecheck: the frame has the braces of the walls below (the wall quantity counts a brace wall as the frame has it).
+    const auto br = [](int storey, int i, int j, int u, int v) {
+      return json{{"storey", storey}, {"from", {i, j}}, {"to", {u, v}}};
+    };
+    json inputs = {{"x_bays", 4}, {"y_bays", 2},
+                   {"braces", json::array({br(1, 0, 0, 1, 0), br(1, 1, 0, 2, 0), br(1, 2, 2, 3, 2), br(1, 3, 2, 4, 2),
+                                           br(1, 0, 0, 0, 1), br(1, 0, 1, 0, 2), br(1, 4, 0, 4, 1), br(1, 4, 1, 4, 2),
+                                           br(2, 0, 0, 1, 0)})}};
     if (!roof.empty()) inputs["roof_framing"] = roof;
     call("generate_frame", {{"inputs", inputs}, {"preview", false}, {"expected_revision", m.history().revision()}});
     // X: plenty on the first storey, little on the second; Y: none on the second (short).
