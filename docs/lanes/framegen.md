@@ -24,7 +24,7 @@
 | 番号 | 決まり | 作り方 | 結果に出る所 |
 |---|---|---|---|
 | G-1 | まぐさ・窓台は縦材に掛ける | 両端を、開口の脇の縦材（柱か受け）の**芯**まで伸ばす。長さが開口の幅ちょうど、をやめた | `opening_framing[].sides` |
-| G-2 | 開口の脇に縦材を必ず置く | 脇の柱の断面が開口の縁にかかるか、縁から受けの幅（間柱の幅 30）より近ければ、その柱を使う。無ければ、面を開口の縁にそろえて**受け**を立てる（kind `stud`・間柱の断面・属性 `opening_jack`）。窓：窓台受け＝階の足元〜窓台の下端、まぐさ受け＝窓台の上端〜まぐさの下端。戸：まぐさ受け 1 本＝足元〜まぐさの下端。内部の壁でも同じ。そこに間柱があれば、まぐさより下の部分を受けに譲る（まぐさより上は残す） | `opening_framing[].sides[].keys`、警告「まぐさ受け・窓台受け…」 |
+| G-2 | 開口の脇に縦材を必ず置く | 脇の柱の断面が開口の縁にかかるか、縁から受けの幅（間柱の幅 30）より近ければ、その柱を使う。無ければ、面を開口の縁にそろえて**受け**を立てる（kind `stud`・間柱の断面・属性 `opening_jack`・`opening_jack_of`＝開口）。窓：窓台受け＝階の足元〜窓台の下端、まぐさ受け＝窓台の上端〜まぐさの下端。戸：まぐさ受け 1 本＝足元〜まぐさの下端。内部の壁でも同じ。そこに間柱があれば、まぐさより下の部分を受けに譲る（まぐさより上は残す） | `opening_framing[].sides[].keys`、警告「まぐさ受け・窓台受け…」 |
 | G-3 | 戸には窓台を作らない | 開口の下端が階の床の高さ（FL）以下なら窓台を作らない | `opening_framing[].door` |
 | G-4 | 筋かいの端には、その階の柱 | 外周だけでなく内部の点でも、筋かいの階に柱を立てる（1 階の筋かいなら 1 階だけ、2 階なら 2 階だけ） | `interior_brace_columns` |
 | G-5 | 開口で柱を省く時も、筋かいの端は残す | `omit_columns_in_openings` でも、その階の筋かいの端の柱は残し「開口と筋かいの競合」と警告（属性 `opening_conflict` = `brace_end`）。通し柱は開口のある階の部分だけを省く：2 階の開口なら 1 階の部分を管柱にして（属性 `kept_from_through_column`）胴差の下まで、1 階の開口なら今までどおり 2 階の部分を残す（keepUpperColumns）。2 階の隅なら令43条5項の警告 | `opening_columns`（`brace_end_in_opening`・`through_column_lower_kept`） |
@@ -119,3 +119,14 @@ golden はコミットしていない。変わる見込み：開口のある架�
 - core 全件：1548 件、成功 1537・スキップ 11・失敗 0。そのあと generate_frame の説明（CommandApi.cpp の文だけ）を直して、Frames・FrameGen・CommandApi などの 43 件を流し直して成功。
 - GUI のテスト：流していない（CI に任せる。軸組図の画像も見ていない）。
 - CI：push したが、結果は見ていない（待たずに報告、の決まり）。
+
+## 8. CI の失敗（run 48927189806）の直し・framecheck との突き合わせ（2026-12-12）
+
+- **失敗**：`FrameOpeningSideColumnsGui::dialogChoosesTheSideColumns` で、脇の柱の数（属性 `opening_side` を持つ部品）が 0 のはずが 8。
+- **原因**：開口の受け（まぐさ受け・窓台受け）に、脇の柱と同じ属性名 `opening_side` を付けていた。`opening_side` は「`opening_side_columns: auto` で立てた脇の柱」の印なので、受けが脇の柱と数えられた。
+- **直し（テストの期待値は変えていない）**：受けの開口名は `opening_jack_of` に移した。`opening_jack`（まぐさ受け／窓台受け）はそのまま。`FrameGen.LintelsAndSillsBearOnUprights` で、受けが `opening_jack_of` を持ち、`opening_side` を持たない事を押さえた。
+- **lane/framecheck（c396b88a）の取り込み**：merge コミットで取り込んだ。ぶつかりは無し（CommandApi.cpp・test_timber_workflow.cpp も自動で合わさった）。取り込み後、`FrameCheck` の 4 件が落ちた。この 4 件は「生成が筋かいの端に柱を立てない／まぐさ・窓台が浮く」前提で、検査の fail を作っていた。framegen で生成がその形を作らなくなったので、テストの作りを次のように変えた（照合の期待は同じ）。
+  - `BraceEndsNeedColumns`・`WallQuantityFollowsTheFrame`・`StructureCheckPutsTheFailsFirst`：まず生成が筋かいの端に柱を立てる事を押さえ（BRC-01 が pass）、そのあとテストの中で端の柱（`column/1/1/1`・`column/2/1/1`）を消して fail を作る。片側だけ消して 1460号の行。
+  - `LintelAndWindowSillNeedSomethingUnderTheirEnds`：生成のままだと両端が pass（脇の柱の芯まで伸びる）。脇の柱を消して fail、受けを足して pass。
+  - 手で消した架構は作り直しで `on_modified` を聞かれるので、テストの補助は、消したあとの作り直しでは架構を新しく作る。
+- **結果（このPC）**：core 全件 1553 件、成功 1542・スキップ 11・失敗 0。GUI：sbr_frame_opening_side_columns_gui_tests・frame_beam_supports・frame_lshape・frame_roof_fit・frameinputs・gridframe の各 3 件と、`test gui --match 'Frame|frame|timber|Timber'` の 10 件が成功。GUI の全件と CI は見ていない。
