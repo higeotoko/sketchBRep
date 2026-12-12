@@ -1660,19 +1660,39 @@ struct Plan {
         auto sillBay = [&](int k) { return innerSills.count({k, i, k + 1, i}) > 0; };
         // Lane lshape: and only inside the plan (an L's girder line stops at its outline, on the perimeter sill).
         auto open = [&](int k) { return !sillBay(k) && area.bayX(k, i) == 2; };
+        // Lane frame238: and where an interior sill crosses the girder's line (a sill bay along Y touching the grid
+        // point): the sill's top is the girder's, so the girder cannot pass over it; it ends in the sill's side there
+        // (its 仕口: 大入れ蟻掛け and the like, as practice frames a 大引 into a 土台 — 慣行・要確認, not a law value).
+        // Before, only a sill along the girder's own line split it, and a crossing one ran through it (COM-01).
+        auto crossed = [&](int k) { return innerSills.count({k, i - 1, k, i}) > 0 || innerSills.count({k, i, k, i + 1}) > 0; };
         std::vector<std::pair<int, int>> runs;  // girder runs between sill bays, in grid indices
         for (int k = area.x0; k < area.x1;) {
           if (!open(k)) { ++k; continue; }
           const int start = k;
-          while (k < area.x1 && open(k)) ++k;
+          while (k < area.x1 && open(k) && (k == start || !crossed(k))) ++k;
           runs.push_back({start, k});
         }
         const bool split = !(runs.size() == 1 && runs[0].first == area.x0 && runs[0].second == area.x1);
+        // Lane frame238: a girder's end at a sill on its own line stops at that sill's end face. A sill run reaches past
+        // its first grid point where it meets a crossing sill (docs/362: one run through the T), so the girder's last
+        // half-width lay in the sill's end (COM-01, parallel members: never an end connection).
+        const auto stopAtSill = [&](gp_Pnt end, const gp_Pnt& other) {
+          for (const auto& p : pieces) {
+            if (!p.hardware.empty() || p.role != "sill" || std::abs(p.from.Y() - end.Y()) > 1 ||
+                std::abs(p.to.Y() - end.Y()) > 1)
+              continue;
+            const double lo = std::min(p.from.X(), p.to.X()), hi = std::max(p.from.X(), p.to.X());
+            if (end.X() <= lo + 1e-6 || end.X() >= hi - 1e-6) continue;
+            end.SetX(other.X() > end.X() ? hi : lo);
+          }
+          return end;
+        };
         for (const auto& [a, b] : runs) {
           // Unchanged key when nothing is split, so existing frames regenerate the same parts.
           const std::string key = "floor/1/beam/" + std::to_string(i) +
                                   (split ? "/" + std::to_string(a) + "-" + std::to_string(b) : std::string());
-          member(role, key, at(a, i, beamZ), at(b, i, beamZ), ref, ref, stage);
+          const gp_Pnt from = at(a, i, beamZ), to = at(b, i, beamZ);
+          member(role, key, stopAtSill(from, to), stopAtSill(to, from), ref, ref, stage);
         }
         // docs/lanes/smallfix3.md: no floor post where a sill runs under the girder (the outline's sill at the girder's
         // ends, or an interior sill across it): the girder rests on the sill there. A post there stood on the stem just
@@ -2379,7 +2399,25 @@ struct Plan {
       const double lift = rafter.depth * std::sqrt(1 + s * s);
       number = 0;
       // (the outermost ones' outer faces on the plane's edge: lane roofdraw)
-      for (const double u : positions(u0 + rafter.width / 2, u1 - rafter.width / 2, divisions, "rafter")) {
+      // Lane frame238: an edge of a lean-to's plane along its fall that lies on the upper storey's wall (the 下屋's side
+      // against the 2nd storey's side wall): the outermost rafter there stands against the wall's face, not in the wall
+      // (it ran through the wall's columns, studs and braces: COM-01). The wall's half-thickness: its columns' and studs'.
+      double inset0 = 0, inset1 = 0;
+      if (zone.lower) {
+        double half = section("stud").depth / 2;
+        for (const char* role : {"column", "through_column"})
+          half = std::max(half, std::max(section(role).width, section(role).depth) / 2);
+        const auto onWall = [&](double u) {
+          for (const auto& [t0, t1] : plane.clip(-gy * u, gx * u, gx, gy))
+            if (t1 - t0 >= 100 &&
+                alongUpperWall(gp_Pnt(-gy * u + gx * t0, gx * u + gy * t0, 0), gp_Pnt(-gy * u + gx * t1, gx * u + gy * t1, 0)))
+              return true;
+          return false;
+        };
+        if (onWall(u0)) inset0 = half;
+        if (onWall(u1)) inset1 = half;
+      }
+      for (const double u : positions(u0 + inset0 + rafter.width / 2, u1 - inset1 - rafter.width / 2, divisions, "rafter")) {
         const int index = number++;
         int part = 0;
         for (const auto& [t0, t1] : plane.clip(-gy * u, gx * u, gx, gy)) {

@@ -148,6 +148,36 @@ void validate(const json& data) {
       require(letters, id + ": mark_prefix must be 1 to 3 capital letters (A-Z)");
     }
   }
+  // Lane frame238: the role pairs whose overlap COM-01 reads as a 納まり (checks.json clash_allowances), each with its
+  // kind (what shape decides the allowed range) and its basis. Only these kinds; a pair not in the table stays a clash.
+  if (data.contains("checks") && data.at("checks").contains("clash_allowances")) {
+    const auto& allowances = data.at("checks").at("clash_allowances");
+    require(allowances.contains("entries") && allowances.at("entries").is_array(), "clash_allowances: entries must be a list");
+    const auto& roles = data.at("roles").at("entries");
+    for (const auto& e : allowances.at("entries")) {
+      require(e.is_object() && e.value("id", std::string()).size() && e.value("name", std::string()).size(),
+              "clash_allowances: entries need id and name");
+      const std::string id = e.at("id");
+      require(e.contains("roles") && e.at("roles").is_array() && e.at("roles").size() == 2, id + ": roles must be two");
+      for (const auto& side : e.at("roles")) {
+        const json names = side.is_array() ? side : json::array({side});
+        require(!names.empty(), id + ": roles must name roles");
+        for (const auto& r : names) require(r.is_string() && roles.contains(r.get<std::string>()), id + ": unknown role");
+      }
+      const std::string kind = e.value("kind", std::string()), status = e.value("status", std::string());
+      require(kind == "end_in_member" || kind == "notch_crossing" || kind == "coplanar_crossing",
+              id + ": kind must be end_in_member, notch_crossing or coplanar_crossing");
+      require(status == "end_connection" || status == "cut" || status == "not_evaluated",
+              id + ": status must be end_connection, cut or not_evaluated");
+      require(status != "not_evaluated" || (e.value("reason", std::string()).size() && e.value("message", std::string()).size()),
+              id + ": a not_evaluated entry needs reason and message");
+      require(e.value("range", std::string()).size(), id + ": range must say what the shape allows");
+      require(e.contains("basis") && e.at("basis").is_object() && e.at("basis").value("text", std::string()).size() &&
+                  e.at("basis").value("type", std::string()).size(),
+              id + ": basis needs type and text");
+      require(!e.contains("exclude_attributes") || e.at("exclude_attributes").is_array(), id + ": exclude_attributes must be a list");
+    }
+  }
   for (const auto& [id, p] : data.at("presets").at("entries").items()) {
     const auto& value = p.at("value");
     require(value.is_number() || value.is_string(), id + ": value must be a number or text");
@@ -307,6 +337,13 @@ std::string guideMarkdown(const std::string& system, const std::string& override
   sourceText(out, data.at("checks"));
   for (const auto& [id, rule] : data.at("checks").at("entries").items())
     out << "- `" << id << "` " << cell(rule.at("name")) << "：" << cell(rule.at("scope")) << "\n";
+  // Lane frame238: the table COM-01 reads (the only overlaps it takes as a 納まり).
+  if (data.at("checks").contains("clash_allowances")) {
+    out << "\nCOM-01 で納まりとみなす重なり（表に無い組はぶつかり）：\n";
+    for (const auto& e : data.at("checks").at("clash_allowances").at("entries"))
+      out << "- `" << cell(e.at("id")) << "` " << cell(e.at("name")) << "（" << cell(e.at("status")) << "）："
+          << cell(e.at("range")) << "。根拠：" << cell(e.at("basis").at("text")) << "\n";
+  }
   out << "\ncheck_frame {system: timber, rules: [\"MOD-01\",\"TMB-01\"]} はモデルを変えません。"
          "判定は合格・不適合・未評価・対象外。画面の架構チェックは編集後に自動更新します。"
          "接触は支えの形の確認だけで、接合耐力・構造の安全を評価しません。\n";

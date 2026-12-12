@@ -38,6 +38,7 @@ add_executable(sbr_core_tests
   test_frame_beam_supports.cpp
   test_frame_opening_side_columns.cpp  # A1-11 (docs/lanes/opening-columns.md)
   test_framegen.cpp  # docs/lanes/framegen.md
+  test_frame238.cpp  # docs/lanes/frame238.md
   test_frame_through_columns.cpp
   test_frame_lshape.cpp
   test_frame_roof_fit.cpp

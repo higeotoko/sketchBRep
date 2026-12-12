@@ -6,6 +6,7 @@
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
+#include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ListOfShape.hxx>
@@ -116,6 +117,101 @@ bool localConnection(const Member& a, const Member& b, const Bnd_Box& overlap) {
     if (far <= radius) return true;
   }
   return false;
+}
+
+// Lane frame238: the vertices of the shared solid of two members.
+std::vector<gp_Pnt> sharedPoints(const TopoDS_Shape& common) {
+  std::vector<gp_Pnt> out;
+  for (TopExp_Explorer ex(common, TopAbs_VERTEX); ex.More(); ex.Next())
+    out.push_back(BRep_Tool::Pnt(TopoDS::Vertex(ex.Current())));
+  return out;
+}
+double diagonal(const Member& m) { return std::hypot(m.recipe->section.width, m.recipe->section.depth); }
+// Lane frame238: an end of `m` that stops inside `o` (a 仕口: a brace's end in the column at the column-beam
+// joint, 令45条3項; a member framed into another's side), read from the real shared solid, not its box. The far-point
+// test of localConnection() measures the box's corners from the end: a steep member (a 筋かい of one bay, ~71°) runs
+// through a column's half-width over a long stretch of its own axis, so its end connection was counted as a clash.
+// Here: the end lies in `o`, and every point of the shared solid lies along m's axis within the stretch where m can be
+// inside `o` from that end (a point s along the axis from the end is at least s·sinθ − (its half-diagonal) from the
+// line through the end along o; bounded with the full diagonals, which also covers an axis off the section's centre).
+bool endStopsInside(const Member& m, const Member& o, const std::vector<gp_Pnt>& shared) {
+  if (!m.recipe || !o.recipe || m.edited || o.edited || shared.empty()) return false;
+  gp_Vec u(m.a, m.b), v(o.a, o.b);
+  if (u.Magnitude() < 1e-6 || v.Magnitude() < 1e-6) return false;
+  u.Normalize();
+  v.Normalize();
+  const double sine = u.Crossed(v).Magnitude();
+  if (sine < 1e-3) return false;  // parallel: never an end connection
+  const double reach = (diagonal(m) + diagonal(o)) / sine;
+  for (const auto& [end, inward] : {std::pair{m.a, u}, std::pair{m.b, -u}}) {
+    if (!includesPoint(o.shape, end, diagonal(m) / 2)) continue;
+    bool local = true;
+    for (const auto& q : shared) {
+      const double s = gp_Vec(end, q).Dot(inward);
+      if (s < -diagonal(m) / 2 || s > reach + 1) {
+        local = false;
+        break;
+      }
+    }
+    if (local) return true;
+  }
+  return false;
+}
+// The extent of the points along a direction.
+std::pair<double, double> extent(const std::vector<gp_Pnt>& points, const gp_Vec& n) {
+  double lo = 1e300, hi = -1e300;
+  for (const auto& p : points) {
+    const double s = gp_Vec(p.XYZ()).Dot(n);
+    lo = std::min(lo, s), hi = std::max(hi, s);
+  }
+  return {lo, hi};
+}
+std::vector<gp_Pnt> shapePoints(const TopoDS_Shape& shape) { return sharedPoints(shape); }
+// Lane frame238: what shape allows each kind of checks.json clash_allowances. `p` is the member of the entry's first
+// role, `q` of its second.
+// notch_crossing: `p` crosses `q` and is cut there (a 間柱 at a 筋かい: 令45条4項 forbids notching the brace). The overlap
+// across the wall (perpendicular to both axes) is no more than `q`'s own thickness that way, and `p` keeps wood there.
+bool notchFits(const Member& p, const Member& q, const std::vector<gp_Pnt>& shared) {
+  if (shared.empty() || !p.recipe || !q.recipe || p.edited || q.edited) return false;
+  gp_Vec n = gp_Vec(p.a, p.b).Crossed(gp_Vec(q.a, q.b));
+  if (n.Magnitude() < 1e-6) return false;
+  n.Normalize();
+  const auto [c0, c1] = extent(shared, n);
+  const auto [p0, p1] = extent(shapePoints(p.shape), n);
+  const auto [q0, q1] = extent(shapePoints(q.shape), n);
+  return c1 - c0 <= q1 - q0 + 1 && c1 - c0 < p1 - p0 - 1;
+}
+// coplanar_crossing: two members whose axes lie in one plane (two braces of one wall: たすき掛け).
+bool coplanar(const Member& p, const Member& q) {
+  if (!p.recipe || !q.recipe) return false;
+  gp_Vec n = gp_Vec(p.a, p.b).Crossed(gp_Vec(q.a, q.b));
+  if (n.Magnitude() < 1e-6) return false;
+  n.Normalize();
+  return std::abs(gp_Vec(p.a, q.a).Dot(n)) <= 1;
+}
+bool roleIn(const json& side, const std::string& role) {
+  if (side.is_string()) return side == role;
+  for (const auto& r : side)
+    if (r == role) return true;
+  return false;
+}
+// The first entry of the table that the pair's roles and shape fit, or none (then the overlap is a clash).
+const json* clashAllowance(const json& entries, const Member& a, const Member& b, const std::vector<gp_Pnt>& shared) {
+  for (const auto& e : entries) {
+    const auto& roles = e.at("roles");
+    for (const auto& [p, q] : {std::pair<const Member*, const Member*>{&a, &b}, std::pair<const Member*, const Member*>{&b, &a}}) {
+      if (!roleIn(roles[0], p->role) || !roleIn(roles[1], q->role)) continue;
+      bool excluded = false;
+      for (const auto& key : e.value("exclude_attributes", json::array()))
+        excluded = excluded || !attr(*p->object, key.get<std::string>()).empty();
+      if (excluded) continue;
+      const std::string kind = e.at("kind");
+      if ((kind == "end_in_member" && endStopsInside(*p, *q, shared)) || (kind == "notch_crossing" && notchFits(*p, *q, shared)) ||
+          (kind == "coplanar_crossing" && coplanar(*p, *q)))
+        return &e;
+    }
+  }
+  return nullptr;
 }
 }  // namespace
 
@@ -328,6 +424,19 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
       std::sort(held.begin(), held.end());
       return held;
     };
+    // Lane frame238: the frame's joint marks (継手候補, display-only points keyed "<member key>/joint/..."), by the member
+    // they are on: COM-03 tells how the marks cut a long member (its longest piece), for reading only (the status is
+    // as before: a mark is not the joint's specification).
+    std::map<std::string, std::vector<gp_Pnt>> jointMarks;
+    if (wanted.count("COM-03"))
+      for (const auto& o : d.objects()) {
+        const std::string key = attr(o, "frame_key");
+        const auto at = key.find("/joint/");
+        if (attr(o, "kind") != "joint" || at == std::string::npos) continue;
+        const auto b = d.worldBounds(o);
+        if (b.IsVoid()) continue;
+        jointMarks[key.substr(0, at)].push_back(gp_Pnt((b.CornerMin().XYZ() + b.CornerMax().XYZ()) / 2));
+      }
     for (const auto& m : members) {
       stop();
       if (!m.selected) continue;
@@ -377,11 +486,30 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
                   {"override_source",
                    guide.value("overrides", json::object()).value("source", json::object())}});
           } else {
+            json measured = {{"length", length}, {"unit", "mm"}};
+            std::string told;
+            if (length > stock + tol) {
+              // Lane frame238: the pieces the joint marks on this member cut it into (along its axis).
+              const auto it = jointMarks.find(attr(*m.object, "frame_key"));
+              std::vector<double> cuts{0, length};
+              const gp_Vec u = gp_Vec(m.a, m.b) / std::max(length, 1e-9);
+              if (it != jointMarks.end() && !attr(*m.object, "frame_key").empty())
+                for (const auto& p : it->second) cuts.push_back(std::clamp(gp_Vec(m.a, p).Dot(u), 0.0, length));
+              std::sort(cuts.begin(), cuts.end());
+              double longest = 0;
+              for (std::size_t k = 1; k < cuts.size(); ++k) longest = std::max(longest, cuts[k] - cuts[k - 1]);
+              measured["joint_marks"] = cuts.size() - 2;
+              measured["longest_piece"] = longest;
+              told = cuts.size() > 2 && longest <= stock + tol
+                         ? "（継手の目印 " + std::to_string(cuts.size() - 2) + " か所で、どの材も定尺以内に割れています。継手の形・緊結は未入力）"
+                     : cuts.size() > 2 ? "（継手の目印はありますが、定尺より長い材が残ります）"
+                                       : "（継手の目印がありません）";
+            }
             emit("COM-03", ids, length <= stock + tol ? "pass" : "fail",
                  length <= stock + tol ? "within_stock" : "joint_required",
                  length <= stock + tol ? "指定定尺内です"
-                                       : "指定定尺を超えています。継手の目印だけでは仕様確定になりません",
-                 {{"length", length}, {"unit", "mm"}},
+                                       : "指定定尺を超えています。継手の目印だけでは仕様確定になりません" + told,
+                 measured,
                  {{"stock_length", stock},
                   {"unit", "mm"},
                   {"basis", basis},
@@ -933,7 +1061,10 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
     }
     bool complete = true;
     if (wanted.count("COM-01") && selectedCount > 0) {
-      int pairs = 0, hits = 0, exempt = 0, unknown = 0, seats = 0;
+      int pairs = 0, hits = 0, exempt = 0, unknown = 0, seats = 0, opens = 0;
+      // Lane frame238: the table of overlaps read as a 納まり (checks.json clash_allowances), and how many each took.
+      const json& allowances = table.at("clash_allowances").at("entries");
+      std::map<std::string, int> allowedBy;
       for (const auto& m : members)
         if (m.selected && !TopExp_Explorer(m.shape, TopAbs_SOLID).More()) {
           ++unknown;
@@ -989,6 +1120,22 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
               ++exempt;
               continue;
             }
+            // Lane frame238: an overlap the table (checks.json clash_allowances) takes as a 納まり, by the pair's roles and
+            // the range its shape allows; nothing else is excused here.
+            if (volume > 1.0) {
+              if (const json* allowed = clashAllowance(allowances, a, b, sharedPoints(common.Shape()))) {
+                const std::string status = allowed->at("status");
+                ++allowedBy[allowed->at("id").get<std::string>()];
+                if (status == "end_connection") ++exempt;
+                if (status == "not_evaluated") {
+                  ++opens;
+                  emit("COM-01", {a.object->id, b.object->id}, "not_evaluated", allowed->at("reason").get<std::string>(), allowed->at("message").get<std::string>(),
+                       {{"intersection_volume", volume}, {"unit", "mm3"}, {"allowance", allowed->at("id")}},
+                       {{"law", allowed->at("basis").at("text")}, {"basis", allowed->at("basis")}});
+                }
+                continue;
+              }
+            }
             if (volume > 1.0) {
               ++hits;
               emit("COM-01", {a.object->id, b.object->id}, "fail", "solid_intersection",
@@ -1003,22 +1150,32 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
         if (!complete) break;
       }
       if (unknown) complete = false;
+      json taken = json::object();
+      std::string told;
+      for (const auto& e : allowances)
+        if (const auto it = allowedBy.find(e.at("id").get<std::string>()); it != allowedBy.end()) {
+          taken[it->first] = it->second;
+          told += "。" + e.at("name").get<std::string>() + " " + std::to_string(it->second) + " か所を表（" +
+                  e.at("id").get<std::string>() + "）の納まりとして数えました（根拠：" + e.at("basis").at("text").get<std::string>() + "）";
+        }
       emit("COM-01", {},
            !complete ? "not_evaluated"
            : hits    ? "fail"
-           : exempt  ? "not_evaluated"
+           : exempt || opens ? "not_evaluated"
                      : "pass",
            !complete ? "collision_check_incomplete"
            : hits    ? "collisions_found"
            : exempt  ? "end_connection_specification_missing"
+           : opens   ? "allowance_not_evaluated"
                      : "no_collision_found",
            !complete ? "ぶつかり検査が完了していません。上限または形状演算の未完了があります"
                      : "木材の実形状を検査しました。局所的な端部接合の範囲は除外し、その接合仕様・耐力は評価"
-                       "しません",
+                       "しません" + told,
            {{"candidate_pairs", std::min(pairs, budget)},
             {"collisions", hits},
             {"excluded_end_connections", exempt},
             {"rafter_seats", seats},  // lane roofdraw
+            {"allowances", taken},  // lane frame238: by the table's id
             {"geometry_failures", unknown}},
            {{"pair_budget", budget}});
     }

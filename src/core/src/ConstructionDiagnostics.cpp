@@ -73,7 +73,10 @@ std::string fixOf(const std::string& message, const std::string& reason) {
   if (const auto at = message.find(mark); at != std::string::npos) return message.substr(at + mark.size());
   if (reason == "bearing_not_found") return "端の下に柱・受け材（まぐさ・窓台は開口の脇の柱か間柱）を入れるか、部材を受けまで伸ばします";
   if (reason == "no_lower_bearing") return "その柱の真下に下の階の柱を立てるか、受ける梁を入れます";
-  if (reason == "solid_intersection") return "部材が重なっています。位置か仕口を確かめます（たすき掛けの筋かいの交差は令45条4項の補強で確かめます）";
+  if (reason == "solid_intersection") return "部材が重なっています。位置か仕口を確かめます";
+  // lane frame238: the たすき掛け crossings have their own row (令45条4項 ただし書)
+  if (reason == "cross_brace_reinforcement_missing")
+    return "たすき掛けの交差の補強（欠込みの所の金物など）を決めます。補強を入れる入力はまだ無く、未評価のままです";
   if (reason == "insufficient_design_information") return "足りない情報を入れると評価できます";
   return "";
 }
