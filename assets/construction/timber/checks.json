@@ -78,7 +78,7 @@
     },
     "NOB-05": {
       "name": "登り梁の仕口の緊結",
-      "scope": "令47条1項・平12建告1460号 三号：登り梁の両端の仕口に緊結の方法（金物の製品）の入力があるか。入力が無い物は未評価。製品の耐力と存在応力の比べは評価しない。"
+      "scope": "令47条1項・平12建告1460号 三号：登り梁の両端の仕口に緊結の方法（金物の製品）の入力があるか。入力が無い物は未評価。製品の耐力と存在応力の比べは評価しない。継手の表 joint_specs の金物の行（hardware_product）と同じ扱い（平12建告1460号は国交省の告示の PDF、2026-12-12 に読んだ）。"
     },
     "NOB-06": {
       "name": "内部柱の負担の注意",
@@ -139,7 +139,7 @@
     ]
   },
   "joint_specs": {
-    "note": "レーン frame238（B）：継手の形と緊結（令47条1項）、たすき掛けの補強（令45条4項ただし書）の、選べる組み合わせの表。部材か役割ごとに 1 行を選ぶ（set_frame_joints、画面は属性パネル）。use：splice は COM-03 の継手（目印で定尺以内に割れた材）、cross_brace は COM-01 のたすき掛けの交差。status：pass は表の組として合格（存在応力・耐力は計算していない）、not_evaluated は根拠が e-Gov の原文で照らせないので未評価。法の字は e-Gov の原文だけ。原文に無い物は「慣行・要確認」。",
+    "note": "レーン frame238（B）：継手の形と緊結（令47条1項）、たすき掛けの補強（令45条4項ただし書）の、選べる組み合わせの表。部材か役割ごとに 1 行を選ぶ（set_frame_joints、画面は属性パネル）。use：splice は COM-03 の継手（目印で定尺以内に割れた材）、cross_brace は COM-01 のたすき掛けの交差。status：pass は表の組として合格（存在応力・耐力は計算していない）、not_evaluated は法・告示の字で決められないので未評価。法の字は e-Gov の原文、e-Gov に無い告示は国交省の告示の PDF（平12建告1460号：行の notice・notice_url・notice_read）。どちらにも無い物は「慣行・要確認」。",
     "entries": [
       {
         "id": "koshikake_kama_kasugai",
@@ -147,7 +147,7 @@
         "use": "splice",
         "roles": ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "hip_rafter", "valley_rafter", "sloped_beam", "lintel", "window_sill"],
         "status": "pass",
-        "basis": {"type": "law_and_practice", "text": "緊結の方法（かすがい打）は建築基準法施行令 第47条第1項の字（ボルト締、かすがい打、込み栓打その他…によりその部分の存在応力を伝えるように緊結）。継手の形（腰掛け鎌継ぎ）と、それで存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+        "basis": {"type": "law_and_practice", "text": "緊結の方法（かすがい打）は建築基準法施行令 第47条第1項と平12建告1460号 第三号（その他の構造耐力上主要な部分の継手又は仕口は、ボルト締、かすがい打、込み栓打その他の構造方法によりその部分の存在応力を伝えるように緊結）の字（ボルト締、かすがい打、込み栓打その他…によりその部分の存在応力を伝えるように緊結）。継手の形（腰掛け鎌継ぎ）と、それで存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第三号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
       },
       {
         "id": "koshikake_kama_bolt",
@@ -155,7 +155,7 @@
         "use": "splice",
         "roles": ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "hip_rafter", "valley_rafter", "sloped_beam", "lintel", "window_sill"],
         "status": "pass",
-        "basis": {"type": "law_and_practice", "text": "緊結の方法（ボルト締）は建築基準法施行令 第47条第1項の字、座金は同条第2項（ボルトの径に応じ有効な大きさと厚さの座金）。継手の形と、それで存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+        "basis": {"type": "law_and_practice", "text": "緊結の方法（ボルト締）は建築基準法施行令 第47条第1項と平12建告1460号 第三号（その他の構造耐力上主要な部分の継手又は仕口は、ボルト締、かすがい打、込み栓打その他の構造方法によりその部分の存在応力を伝えるように緊結）の字、座金は同条第2項（ボルトの径に応じ有効な大きさと厚さの座金）。継手の形と、それで存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第三号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
       },
       {
         "id": "koshikake_ari_kasugai",
@@ -163,7 +163,7 @@
         "use": "splice",
         "roles": ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "hip_rafter", "valley_rafter", "sloped_beam", "lintel", "window_sill"],
         "status": "pass",
-        "basis": {"type": "law_and_practice", "text": "緊結の方法（かすがい打）は建築基準法施行令 第47条第1項の字。継手の形（腰掛け蟻継ぎ）と、それで存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+        "basis": {"type": "law_and_practice", "text": "緊結の方法（かすがい打）は建築基準法施行令 第47条第1項と平12建告1460号 第三号（その他の構造耐力上主要な部分の継手又は仕口は、ボルト締、かすがい打、込み栓打その他の構造方法によりその部分の存在応力を伝えるように緊結）の字。継手の形（腰掛け蟻継ぎ）と、それで存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第三号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
       },
       {
         "id": "okkake_daisen",
@@ -171,7 +171,7 @@
         "use": "splice",
         "roles": ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "hip_rafter", "valley_rafter", "sloped_beam", "lintel", "window_sill"],
         "status": "pass",
-        "basis": {"type": "law_and_practice", "text": "緊結の方法（込み栓打）は建築基準法施行令 第47条第1項の字。大栓を込み栓とみなす事と、継手の形で存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+        "basis": {"type": "law_and_practice", "text": "緊結の方法（込み栓打）は建築基準法施行令 第47条第1項と平12建告1460号 第三号（その他の構造耐力上主要な部分の継手又は仕口は、ボルト締、かすがい打、込み栓打その他の構造方法によりその部分の存在応力を伝えるように緊結）の字。大栓を込み栓とみなす事と、継手の形で存在応力を伝えるかは慣行・要確認（耐力は計算していない）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第三号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
       },
       {
         "id": "hardware_product",
@@ -179,10 +179,8 @@
         "use": "splice",
         "roles": ["sill", "floor_girder", "joist", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "sloped_beam", "lintel", "window_sill"],
         "needs": ["product", "source"],
-        "status": "not_evaluated",
-        "reason": "joint_fastening_unverified",
-        "message": "金物（製品）の継手です。令47条1項の「その他の国土交通大臣が定める構造方法」に当たるかは告示（平12建告1460号）で決まりますが、告示は e-Gov に無く、この表では照らしていないので未評価です",
-        "basis": {"type": "law", "text": "建築基準法施行令 第47条第1項（その他の国土交通大臣が定める構造方法）。告示の本文は e-Gov に無く未照合", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+        "status": "pass",
+        "basis": {"type": "law_and_practice", "text": "建築基準法施行令 第47条第1項と平12建告1460号 第三号（その他の構造耐力上主要な部分の継手又は仕口は、ボルト締、かすがい打、込み栓打その他の構造方法によりその部分の存在応力を伝えるように緊結）の「その他の構造方法」として、金物（製品）で緊結する。製品名と資料（カタログ・認定書）の入力を要る物とする。その製品で存在応力を伝えるか（耐力と存在応力の比べ）は計算していない（慣行・要確認）。登り梁の金物（NOB-05）と同じ扱い", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第三号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
       },
       {
         "id": "butt_nailed_on_support",
@@ -191,8 +189,8 @@
         "roles": ["joist", "rafter"],
         "status": "not_evaluated",
         "reason": "joint_fastening_unverified",
-        "message": "受け材の上の突付け・そぎ継ぎと釘打ちです。令47条1項の字（ボルト締、かすがい打、込み栓打）に釘打ちは無く、根太・垂木の継手が「構造耐力上主要な部分」の継手か、告示の方法に当たるかは、e-Gov の原文だけでは決められないので未評価です（慣行・要確認）",
-        "basis": {"type": "law_and_practice", "text": "建築基準法施行令 第47条第1項・第1条第3号（構造耐力上主要な部分）。釘打ちの継手は字に無く慣行・要確認", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+        "message": "受け材の上の突付け・そぎ継ぎと釘打ちです。根太（床版）・垂木（小屋組）は令1条3号の構造耐力上主要な部分に当たると読めるので、継手には平12建告1460号 第三号の緊結が要ります。第三号はボルト締・かすがい打・込み栓打を挙げて「その他の構造方法」も認めますが、釘打ちで存在応力を伝えるかの決まり（釘の種類・本数など）は告示にありません。製品・資料の入力も無いので未評価です（慣行・要確認）",
+        "basis": {"type": "law_and_practice", "text": "建築基準法施行令 第1条第3号（構造耐力上主要な部分：小屋組・床版）・第47条第1項と平12建告1460号 第三号（その他の構造耐力上主要な部分の継手又は仕口は、ボルト締、かすがい打、込み栓打その他の構造方法によりその部分の存在応力を伝えるように緊結）。釘打ちの継手で存在応力を伝えるかは告示に決まりが無く慣行・要確認", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第三号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
       },
       {
         "id": "cross_brace_hardware",

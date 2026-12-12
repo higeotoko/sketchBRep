@@ -774,7 +774,8 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
           {"url", "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006586.pdf"}}},
         {"notice_1460",
          {{"name", "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法）"},
-          {"url", "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf"}}}};
+          {"url", "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf"},
+          {"read", "2026-12-12"}}}};  // lane frame238: read again (第三号), the same as joint_specs' hardware row
     if (anySloped) {
       const auto touching = [&](const Member& a, const Member& b) {
         if (a.bounds.IsVoid() || b.bounds.IsVoid() || a.shape.IsNull() || b.shape.IsNull()) return false;
@@ -1068,6 +1069,8 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
                  given ? "登り梁の" + place + "の仕口に緊結の方法（金物「" + hardware +
                              "」）の入力があります（製品の耐力と存在応力の比べは未評価）"
                        : "登り梁の" + place + "の仕口の緊結の方法（金物）が入力されていません。仕口の形だけでは平12建告1460号 三号の緊結になりません",
+                 // (lane frame238: the same reading as joint_specs' hardware_product row: a product given passes, its
+                 // strength against the existing stress is not computed)
                  {{"joint", joint}, {"hardware", hardware}, {"end", side}, {"count", ids.size()}},
                  {{"law", "令47条1項・平12建告1460号 三号（ボルト締、かすがい打、込み栓打その他の構造方法で存在応力を伝えるように緊結）"},
                   {"source", lawSource},

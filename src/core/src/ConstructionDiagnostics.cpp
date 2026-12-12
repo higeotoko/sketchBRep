@@ -83,7 +83,7 @@ std::string fixOf(const std::string& message, const std::string& reason) {
   if (reason == "joint_specification_mismatch" || reason == "reinforcement_specification_mismatch")
     return "選んだ行がこの部材に合いません。属性パネルで選び直します（frame_joints で選べる行が読めます）";
   if (reason == "joint_fastening_unverified")
-    return "この継手の緊結が法の字で照らせない行です。表の他の行（ボルト締・かすがい打・込み栓打）を選ぶか、扱いをオーナーが決めます";
+    return "この継手の緊結は、法・告示（平12建告1460号 第三号）の字では決められない行です。表の他の行（ボルト締・かすがい打・込み栓打・金物の製品）を選びます";
   if (reason == "insufficient_design_information") return "足りない情報を入れると評価できます";
   return "";
 }

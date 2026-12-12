@@ -204,6 +204,12 @@ void validate(const json& data) {
       require(e.contains("basis") && e.at("basis").is_object() && e.at("basis").value("text", std::string()).size() &&
                   e.at("basis").value("type", std::string()).size(),
               id + ": basis needs type and text");
+      // A notice not on e-Gov is read from MLIT's PDF: its name, where and when (lane frame238, owner's rule).
+      const auto& b = e.at("basis");
+      require(!(b.contains("notice") || b.contains("notice_url") || b.contains("notice_read")) ||
+                  (b.value("notice", std::string()).size() && b.value("notice_url", std::string()).size() &&
+                   b.value("notice_read", std::string()).size()),
+              id + ": a notice needs notice, notice_url and notice_read");
     }
   }
   for (const auto& [id, p] : data.at("presets").at("entries").items()) {

@@ -302,6 +302,17 @@ TEST_F(Frame238, TheJointTableHasABasisForEveryRow) {
     const std::string text = e.at("basis").at("text");
     EXPECT_TRUE(text.find("第47条第1項") != std::string::npos || text.find("第45条第4項") != std::string::npos) << e.dump();
     if (e.at("basis").at("type") == "law_and_practice") EXPECT_NE(text.find("慣行・要確認"), std::string::npos) << e.dump();
+    // §13: a 継手 row reads 平12建告1460号 第三号 from MLIT's PDF (not on e-Gov), with where and when.
+    if (e.at("use") == "splice") {
+      EXPECT_NE(text.find("1460号 第三号"), std::string::npos) << e.dump();
+      EXPECT_NE(e.at("basis").at("notice_url").get<std::string>().find("www.mlit.go.jp/notice"), std::string::npos) << e.dump();
+      EXPECT_EQ(e.at("basis").at("notice_read"), "2026-12-12") << e.dump();
+    }
+  }
+  // The hardware row passes like NOB-05's 金物; the nailed 根太・垂木 row stays not evaluated (the notice sets nothing).
+  for (const auto& e : rows) {
+    if (e.at("id") == "hardware_product") EXPECT_EQ(e.at("status"), "pass");
+    if (e.at("id") == "butt_nailed_on_support") EXPECT_EQ(e.at("status"), "not_evaluated");
   }
   EXPECT_NE(construction::guideMarkdown("timber").find("joint_specs"), std::string::npos);
 }
@@ -402,6 +413,9 @@ TEST_F(Frame238, AChoiceTheTableDoesNotAllowIsRefused) {
   EXPECT_EQ(m.history().revision(), revision);
   call("set_frame_joints", {{"ids", {beam}}, {"spec", "hardware_product"}, {"product", "短冊金物 S"}, {"source", "カタログ"}});
   EXPECT_EQ(m.history().revision(), revision + 1);
+  const auto shown = call("frame_joints", {{"ids", {beam}}});
+  EXPECT_EQ(shown.at("selected")[0].at("spec"), "hardware_product");
+  EXPECT_FALSE(shown.at("selected")[0].contains("problem"));
 }
 
 // 3 (a): the たすき掛け reinforcement chosen on either brace takes the crossing out of "not evaluated" (a pass row of the
