@@ -760,6 +760,8 @@ void sizeWallFrameBeams(const doc::Modeler& m, json& args, json& report) {
   if (!report.value("options", json::object()).value("size_beams", true)) return;
   json& inputs = args["inputs"];
   json chosen = inputs.value("member_sections", json::object());
+  const json given = chosen;  // the sections asked for: kept where the table decides nothing
+  std::map<std::string, json> givenUp;  // beams no section of the table holds: their last row
   const json& roles = rolesData().at("roles").at("entries");
   for (int round = 0; round < 6; ++round) {
     doc::Modeler scratch;
@@ -789,6 +791,10 @@ void sizeWallFrameBeams(const doc::Modeler& m, json& args, json& report) {
       const std::string status = row.value("status", std::string());
       json entry = {{"beams", keys}, {"role", role}, {"span_mm", row.value("span_mm", json())},
                     {"section", row.value("section", json())}, {"check", status}, {"text", row.value("text", std::string())}};
+      if (givenUp.count(keys.front())) {
+        beams.push_back(givenUp.at(keys.front()));
+        continue;
+      }
       if (status == "over" && roles.contains(role)) {
         // the next deeper section of the same width in the role's table
         const double w = row.at("section").value("width_mm", 0.0), dep = row.at("section").value("depth_mm", 0.0);
@@ -803,8 +809,17 @@ void sizeWallFrameBeams(const doc::Modeler& m, json& args, json& report) {
           bumped = true;
           entry["status"] = "deeper";
         } else {
+          // no section of the table holds it: the beam keeps the section it had before sizing (never the deepest
+          // tried, which would look decided)
           entry["status"] = "要確認";
-          entry["why"] = "表（roles.json の " + role + "）の一番深い断面でも参考値を超えます";
+          entry["why"] = "表（roles.json の " + role + "）の一番深い断面（" + mm(w) + "×" + mm(dep) +
+                         "）でも参考値を超えます。断面は元のままにしました。梁の下に柱・壁を足すか、断面を設計で決めます";
+          for (const auto& k : keys) {
+            if (given.contains(k)) chosen[k] = given.at(k);
+            else chosen.erase(k);
+          }
+          givenUp[keys.front()] = entry;
+          bumped = true;  // made once more with the section it had
         }
       } else if (status == "within") {
         entry["status"] = "chosen";
