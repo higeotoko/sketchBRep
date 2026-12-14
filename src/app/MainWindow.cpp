@@ -1307,6 +1307,10 @@ void MainWindow::buildUi() {
               refreshPanels();
             });
           });
+  // Lane bearingwall (M-5): 耐力壁を入れる from the properties panel (the selected wall's interval or two columns).
+  connect(panel_, &PropertiesPanel::bearingWallRequested, this, [this](const QString& args) {
+    QTimer::singleShot(0, this, [this, args] { putBearingWall(args.toStdString()); });
+  });
   // Lane frame238 (B): the joint (継手の形・緊結) or the cross brace's reinforcement for the selected members.
   connect(panel_, &PropertiesPanel::frameJointChosen, this,
           [this](const std::vector<doc::ObjectId>& ids, const QString& spec, const QString& product, const QString& source,
@@ -2303,6 +2307,9 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("wallQuantityAction"));
   timber->addAction(tr("壁の区間候補（開口を除く）..."), this, &MainWindow::showWallBaysDialog)
       ->setObjectName(QStringLiteral("wallBaysAction"));
+  // Lane bearingwall (M-5): one bearing wall on the selected wall (or between two columns), as add_bearing_wall.
+  timber->addAction(tr("耐力壁を入れる..."), this, &MainWindow::showBearingWallDialog)
+      ->setObjectName(QStringLiteral("bearingWallAction"));
   // Lane rebarloft (docs/lanes/rebarloft.md): 小屋裏物置 (階・床面積に入れない判定、壁量への加算).
   timber->addAction(tr("小屋裏物置（ロフト）..."), this, &MainWindow::showAtticStorageDialog)
       ->setObjectName(QStringLiteral("atticStorageAction"));
@@ -3008,7 +3015,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   timber->setPopupMode(QToolButton::InstantPopup);
   auto* timberMenu = new QMenu(timber);
   timberMenu->setObjectName(QStringLiteral("architectureTimberMenu"));
-  for (const char* name : {"timberFrameAction", "foundationAction", "foundationMatAction", "foundationPadsAction", "foundationPilesAction", "foundationSupportsAction", "wallsToSillAction", "frameCheckAction", "structureDiagnosticsAction", "wallBaysAction", "wallQuantityAction", "takeOffAction"})
+  for (const char* name : {"timberFrameAction", "foundationAction", "foundationMatAction", "foundationPadsAction", "foundationPilesAction", "foundationSupportsAction", "wallsToSillAction", "frameCheckAction", "structureDiagnosticsAction", "wallBaysAction", "bearingWallAction", "wallQuantityAction", "takeOffAction"})
     timberMenu->addAction(findChild<QAction*>(QLatin1String(name)));
   timber->setMenu(timberMenu);
   bar->addWidget(timber);

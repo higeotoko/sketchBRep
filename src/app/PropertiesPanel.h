@@ -83,6 +83,8 @@ class PropertiesPanel : public QWidget {
   // Lane frame238 (B): the joint (継手の形・緊結) or the cross brace's reinforcement for the selected members or joint
   // marks: a row of checks.json joint_specs ("": none), its product and source when it needs them, for the members or
   // (wholeRole) every member of their roles.
+  // Lane bearingwall (M-5): 耐力壁を入れる for the selected wall's interval (or two columns): add_bearing_wall's args.
+  void bearingWallRequested(const QString& args);
   void frameJointChosen(const std::vector<doc::ObjectId>& ids, const QString& spec, const QString& product,
                         const QString& source, bool wholeRole);
   // A slab's / roof's type name typed in, and the others of its name made like it (docs/134).

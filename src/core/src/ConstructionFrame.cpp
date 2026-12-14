@@ -1546,13 +1546,15 @@ struct Plan {
     };
     for (const auto& s : inputs.value("interior_sills", json::array())) {
       need(s.is_object() && s.contains("from") && s.contains("to"), "interior_sills entries need from and to");
-      run(s.at("from"), s.at("to"), true);
+      // Lane bearingwall (M-5): add_bearing_wall's run (if_inside) is a sill where its bays are inside the plan only.
+      run(s.at("from"), s.at("to"), !s.value("if_inside", false));
     }
     const bool underBraces = inputs.value("sills_under_braces", false);
     std::size_t missing = 0;
     for (const auto& brace : inputs.value("braces", json::array())) {
       if (integer(brace, "storey", 1, 1, storeys) != 1) continue;
-      if (underBraces) { run(brace.at("from"), brace.at("to"), false); continue; }
+      // Lane bearingwall (M-5): a brace put in by add_bearing_wall (sill: true) has its sill like sills_under_braces.
+      if (underBraces || brace.value("sill", false)) { run(brace.at("from"), brace.at("to"), false); continue; }
       const json a = brace.at("from"), b = brace.at("to");
       const int i = a[0], j = a[1], u = b[0], v = b[1];
       // Lane lshape: the bays on the outline stand on the perimeter sill; the others need an interior one.
@@ -3507,7 +3509,20 @@ struct Plan {
                                             : supportTop("second_fl") - section(outer ? "rim_beam" : "floor_beam").depth;
       const auto from = at(i, j, bottom), to = at(u, v, head);
       const std::string key = "brace/" + std::to_string(k++);
-      member("brace", key, from, to, base, top, stage, 0);
+      // Lane bearingwall (M-5): a brace of its own section (one of roles.json brace's sections: add_bearing_wall's kind
+      // 30×90 / 45×90 / 90×90) over sections.brace, and the bearing wall it belongs to (wall: the wall calculation's id).
+      std::optional<geom::Section> own;
+      if (brace.contains("section") && !brace.at("section").is_null()) {
+        need(brace.at("section").is_string(), "brace section must be a section id such as TIMBER-45x90");
+        const std::string id = brace.at("section");
+        const auto& allowed = data.at("roles").at("entries").at("brace").at("sections");
+        need(std::find(allowed.begin(), allowed.end(), json(id)) != allowed.end(),
+             "brace section " + id + " is not one of the brace sections (roles.json brace)");
+        own = construction::section(id, patch);
+      }
+      member("brace", key, from, to, base, top, stage, 0, own);
+      if (brace.contains("wall") && brace.at("wall").is_string())
+        pieces.back().attributes["bearing_wall"] = brace.at("wall").get<std::string>();
       hardware("brace_plate", key + "/foot", from, base, stage);
       hardware("brace_plate", key + "/head", to, top, stage);
     }
@@ -4262,6 +4277,7 @@ struct Plan {
   // How the lintel and the sill are joined and what their sections should be is not in the public sources read
   // (framerules §4.3): no value is made; the sections are the roles' (the guide's, as before).
   json openingFramingNotes = json::array();
+  json mergedStuds = json::array();  // lane bearingwall: the studs taken into an opening's upright (one each side)
   bool isDoor(const Opening& o) const { return o.bottom <= height(o.storey == 2 ? "second_fl" : "first_fl") + 1; }
   void openingFraming() {
     const auto lintelSec = section("lintel");
@@ -4337,6 +4353,56 @@ struct Plan {
             keys.erase(p.key);
             it = pieces.erase(it);
           }
+        }
+        // Lane bearingwall (owner 2026-12-14, a 施工の慣行 added to docs/452's G-2/G-6: one upright each side of a
+        // window, the sash frame fixed to it; 2026-12-14 again: no two uprights side by side under the window either): a
+        // stud nearer to the upright than half the studs' spacing is taken into it - its part from the base (土台・床梁の
+        // 上, where the 窓台受け stands from) up to the lintel's top goes; its part over the lintel stays, as it always
+        // did (no upright stands there). The spacing is the generator's own: one stud in the middle of each grid bay (verticals()), so half
+        // the bay the stud stands in (module / 2 on a grid line). A secondary grid line (secondary_axes: no column of its own,
+        // a 半間 line drawn for one wall) does not end a bay here: the studs on both sides of it stand a whole bay apart.
+        {
+          const auto& axes = alongX ? grid.x : grid.y;
+          const auto& secondary = alongX ? secondaryX : secondaryY;
+          const auto spacingAt = [&](double at) {
+            double lo = -1e300, hi = 1e300;
+            for (std::size_t k = 0; k < axes.size(); ++k) {
+              if (secondary.count(static_cast<int>(k))) continue;
+              if (axes[k].offset < at - 1) lo = std::max(lo, axes[k].offset);
+              if (axes[k].offset > at + 1) hi = std::min(hi, axes[k].offset);
+            }
+            return lo > -1e299 && hi < 1e299 ? (hi - lo) / 2 : module / 2;
+          };
+          const double from = base;
+          json merged = json::array();
+          std::vector<Piece> kept;
+          for (auto it = pieces.begin(); it != pieces.end();) {
+            Piece& p = *it;
+            const double d = p.hardware.empty() && p.role == "stud" && !p.attributes.count("opening_jack") && onLine(p.from)
+                                 ? std::abs(station(p.from) - t)
+                                 : 1e300;
+            const double low = std::min(p.from.Z(), p.to.Z()), high = std::max(p.from.Z(), p.to.Z());
+            if (d >= spacingAt(station(p.from)) / 2 - 1e-6 || high <= from + 1 || low >= clear - 1) {
+              ++it;
+              continue;
+            }
+            merged.push_back(p.key);
+            if (high > clear + 1) {  // its part over the lintel
+              Piece over = p;
+              over.key = p.key + "/over";
+              (over.from.Z() <= over.to.Z() ? over.from : over.to).SetZ(clear);
+              kept.push_back(std::move(over));
+            }
+            if (low < from - 1) {  // a part under the base (none made so: kept as it was)
+              (p.from.Z() >= p.to.Z() ? p.from : p.to).SetZ(from);
+              ++it;
+            } else {
+              keys.erase(p.key);
+              it = pieces.erase(it);
+            }
+          }
+          for (auto& q : kept) add(std::move(q));
+          if (!merged.empty()) mergedStuds.push_back({{"opening", what}, {"side", side == 0 ? "start" : "end"}, {"studs", merged}});
         }
         const bool twice = std::any_of(pieces.begin(), pieces.end(), [&](const Piece& p) {
           return p.hardware.empty() && p.attributes.count("opening_jack") && onLine(p.from) &&
@@ -5149,6 +5215,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"opening_alignment", plan.alignmentNotes},    // lane opening-columns: told only
              {"kept_upper_columns", plan.upperNotes},       // lane opening-columns: through_column_upper_in_openings
              {"opening_framing", plan.openingFramingNotes},      // lane framegen (G-1〜G-3): lintels, sills, their uprights
+             {"merged_studs", plan.mergedStuds},                 // lane bearingwall: studs taken into an opening's upright
              {"opening_columns", plan.openingColumnNotes},       // lane framegen (G-5, G-6): columns kept in / beside openings
              {"interior_brace_columns", plan.interiorBraceColumns},  // lane framegen (G-4)
              {"brace_heads", plan.braceHeadNotes},               // lane framegen (G-7)

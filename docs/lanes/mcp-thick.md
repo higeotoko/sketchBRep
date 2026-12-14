@@ -83,6 +83,7 @@
 | set_structural_specs | structural_spec_table | 形が違う（表） |
 | set_joint_products | used_hardware_table | 形が違う（使用金物一覧） |
 | set_frame_joints | frame_joints | 同じキー（input の roles・members）に、表と選んだ部材の今の行（レーン frame238） |
+| add_bearing_wall・remove_bearing_wall | bearing_walls | 形が違う（レーン bearingwall）。入れた耐力壁ごとに、書いた時のキー（id・kind・kind2・verified・height_mm・from・to）と、今の架構の筋かい（端の柱・横架材）・端の柱の接合（N値）・壁量への効き（倍率×長さ、数えたか・数えない理由、その階・方向の存在／必要） |
 | set_interior_materials | interior_material_table | 形が違う（表） |
 | set_fire_envelope | fire_envelope | 前から（chosen に選んだ物、options・延焼の部分の外壁・段階10 の行） |
 | set_fire_compartment_boundary・set_fire_compartment_equipment | fire_compartment_review | 前から（mark, kind, requirement, source / 機器は equipment, reference。行の表の形） |

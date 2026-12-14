@@ -1,0 +1,21 @@
+{
+  "version": "bearing-walls-1",
+  "source": {
+    "name": "レーン bearingwall（M-5 耐力壁を 1 か所入れる命令）の、壁の倍率の表の行と架構の部材の対応",
+    "date": "2026-12-14",
+    "url": "https://github.com/higeotoko/sketchBRep/blob/claude/sketchbrep-modeler-spec-4wnp0b/docs/lanes/bearingwall.md"
+  },
+  "normative": "specification",
+  "basis": "壁の倍率は壁量の表（wall_tables.json、昭56建告1100号 令6国交告447号改正 別表第一・第二）の行のまま。ここは、その行の名前が書く筋かいの断面と片掛け・たすき掛けを、架構の部材（generate_frame の braces）にするための対応だけ。筋かいの端の決まりは 建築基準法施行令 第45条第1項〜第3項（e-Gov 法令 API 325CO0000000338、2026-12-14 に読んだ：引張の筋かいは厚 1.5 cm・幅 9 cm 以上の木材、圧縮の筋かいは厚 3 cm・幅 9 cm 以上の木材、両端を柱か横架材に金物で緊結し、どちらか一方は柱と横架材の仕口）。",
+  "kinds": {
+    "brace_30x90": {"brace_section": "TIMBER-30x90", "pattern": "single"},
+    "brace_45x90": {"brace_section": "TIMBER-45x90", "pattern": "single"},
+    "brace_90x90": {"brace_section": "TIMBER-90x90", "pattern": "single"},
+    "brace_cross_45x90": {"brace_section": "TIMBER-45x90", "pattern": "cross"},
+    "plywood_n50_150": {"panel": true}
+  },
+  "notes": [
+    "面材（panel）の行は、架構に部材を作らない（面材を架構の部材として持つのは M-7）。端の柱と壁量の壁だけを入れる。",
+    "表に無い行（自分の表の行など）で筋かいの行は、brace_section（roles.json の筋かいの断面）と pattern（single / cross）を命令に渡す。"
+  ]
+}

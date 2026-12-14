@@ -39,6 +39,7 @@
 #include "sbr/doc/Roofing.h"     // docs/lanes/smallrules.md
 #include "sbr/OpeningSymbols.h"
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
+#include "sbr/BearingWall.h"  // lane bearingwall (M-5)
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
@@ -530,12 +531,69 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         break;
       }
   };
+  // Lane bearingwall (M-5): a wall (or two columns of the timber frame) selected: 耐力壁を入れる - the interval between
+  // the columns on it, the kind (a row of the wall calculation's table) and whether the specification was checked.
+  const auto bearingWallRow = [&] {
+    const doc::Document& d = modeler.document();
+    if (selection.empty() || selection.size() > 2) return;
+    for (const auto& sid : selection) {
+      const doc::Object* so = d.find(sid);
+      if (!so || !so->attributes.count("kind")) return;
+      const std::string& k = so->attributes.at("kind");
+      if (selection.size() == 1 && k != "wall") return;
+      if (selection.size() == 2 && k != "column" && k != "through_column") return;
+    }
+    const nlohmann::json choices = construction::bearingWallChoices(modeler, selection);
+    if (choices.at("intervals").empty() && !choices.contains("problem")) return;
+    auto* title = new QLabel(tr("<b>耐力壁を入れる</b>"));
+    title->setObjectName(QStringLiteral("partTitle"));
+    form_->addRow(title);
+    if (choices.at("intervals").empty()) {
+      auto* hint = new QLabel(QString::fromStdString(choices.at("problem").get<std::string>()));
+      hint->setObjectName(QStringLiteral("bearingWallProblem"));
+      hint->setWordWrap(true);
+      form_->addRow(hint);
+      return;
+    }
+    auto* interval = new QComboBox;
+    interval->setObjectName(QStringLiteral("bearingWallInterval"));
+    for (const auto& i : choices.at("intervals")) {
+      QString label = QString::fromStdString(i.at("label").get<std::string>());
+      if (i.contains("blocked")) label += tr("（%1）").arg(QString::fromStdString(i.at("blocked").get<std::string>()));
+      interval->addItem(label, QString::fromStdString(i.at("args").dump()));
+    }
+    interval->setToolTip(tr("柱と柱の間（通り芯の交点の間）。開口のある区間には入りません"));
+    form_->addRow(tr("区間"), interval);
+    auto* kind = new QComboBox;
+    kind->setObjectName(QStringLiteral("bearingWallKind"));
+    for (const auto& k : choices.at("kinds"))
+      kind->addItem(tr("%1（倍率 %2）").arg(QString::fromStdString(k.at("name").get<std::string>())).arg(k.value("ratio", 0.0)),
+                    QString::fromStdString(k.at("id").get<std::string>()));
+    if (const int at = kind->findData(QStringLiteral("brace_45x90")); at >= 0) kind->setCurrentIndex(at);
+    kind->setToolTip(tr("壁量の表の行（告示1100号の壁の倍率）。筋かいは架構に部材を入れ、面材は端の柱と壁量の壁だけ"));
+    form_->addRow(tr("種類"), kind);
+    auto* verified = new QCheckBox(tr("壁の仕様（施工・断面・接合）を確かめた"));
+    verified->setObjectName(QStringLiteral("bearingWallVerified"));
+    verified->setToolTip(tr("確かめるまで壁量には数えません（形からは決めません）"));
+    form_->addRow(verified);
+    auto* apply = new QPushButton(tr("耐力壁を入れる"));
+    apply->setObjectName(QStringLiteral("bearingWallApply"));
+    apply->setToolTip(tr("筋かい・端の柱・柱頭柱脚の接合（N値）・壁量の壁を一度に入れます（Ctrl+Z で 1 回で戻せます）"));
+    form_->addRow(apply);
+    connect(apply, &QPushButton::clicked, this, [this, interval, kind, verified] {
+      nlohmann::json args = nlohmann::json::parse(interval->currentData().toString().toStdString());
+      args["kind"] = kind->currentData().toString().toStdString();
+      args["verified"] = verified->isChecked();
+      emit bearingWallRequested(QString::fromStdString(args.dump()));
+    });
+  };
   if (selection.size() != 1) {
     QString text = selection.empty() ? tr("未選択") : tr("%1 個のオブジェクト").arg(selection.size());
     if (!elementSummary.isEmpty()) text = tr("選択: %1").arg(elementSummary) + QStringLiteral("\n") + text;
     form_->addRow(new QLabel(text));
     floorPostRow();
     jointRow();
+    bearingWallRow();
     return;
   }
   const doc::Document& document = modeler.document();
@@ -544,6 +602,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   const doc::ObjectId id = o->id;
   floorPostRow();  // docs/lanes/permit-gaps.md: a steel floor post: its product first
   jointRow();      // lane frame238 (B): a member's joint / a brace's cross reinforcement
+  bearingWallRow();  // lane bearingwall (M-5): a wall: 耐力壁を入れる
 
   // ===== A roof (docs/90 G-08): kind, storey, reference, sizes - the same order as other parts.
   if (const auto kind = o->attributes.find("kind"); kind != o->attributes.end() && kind->second == "roof") {
