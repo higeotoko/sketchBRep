@@ -39,6 +39,8 @@ Use::~Use() {
   ++s.run;
 }
 
+Borrow::Borrow(Store* store) : outer_(tStore) { tStore = store; }
+Borrow::~Borrow() { tStore = outer_; }
 Pause::Pause() : outer_(tStore) { tStore = nullptr; }
 Pause::~Pause() { tStore = outer_; }
 

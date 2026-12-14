@@ -376,6 +376,27 @@ struct DrawingsKept {
   int papersMade = 0, papersKept = 0;
 };
 DrawingsKept drawingsKept(const ViewCache& cache);
+// Lane perfdrawings3 (docs/lanes/perfdrawings3.md): the views that will be asked for, made now with their hidden lines (the
+// heavy part of makeView) worked out at once, and kept: makeView, asked for them after, gives them as kept. Only while a
+// ViewReplay of `document` is alive on this thread (where they are kept). The views are made one at a time, in the order
+// given, as makeView makes them (each on a thread of its own, while this one waits; never two at once), but each hands its
+// hidden lines to a worker process (sbr_cli --hlr-worker) and the next starts meanwhile: several are worked out at once.
+// A job's bodies go to the worker as bytes and are read back from the same bytes in either process, so the lines are
+// every bit those of the view made alone. Gives how many hidden lines were worked out. Nothing is done (each view is made
+// when asked for, one after another, as before) with drawingThreads() 1 or no worker program.
+int prepareHiddenLines(const doc::Document& document, const std::vector<ViewSpec>& specs);
+// How many at once: set (setDrawingThreads, 0: not set), else the environment's SBR_DRAWING_THREADS, else the cores less
+// one (at most 16). 1: one after another (no worker is started). The workers: this less one.
+int drawingThreads();
+void setDrawingThreads(int threads);
+// The program run for the hidden lines in processes of their own (`<it> --hlr-worker`): set here ("" : none), else the
+// environment's SBR_HLR_WORKER, else sbr_cli beside the running program. OCCT's hidden line removal cannot be run on two
+// threads of one process at once and give the same lines (docs/lanes/perfdrawings3.md §2): processes share nothing.
+void setHiddenLineWorker(const std::string& path);
+// The worker's side: the job in file `in` worked out, its lines written to `out` (0: written; sbr_cli --hlr-job in out).
+int runHiddenLineJob(const std::string& in, const std::string& out);
+// The worker kept running (sbr_cli --hlr-worker): jobs read as `in<TAB>out` lines, each answered "SBRHLR <code>".
+int runHiddenLineWorkerLoop();
 // docs/334: a device's symbol as the MLIT manual's plan legend draws it, centred at `at`, its air going along
 // `airflow` (unit; ignored by the kinds without), `unit` the length of 1 mm on paper in the coordinates of `at`.
 std::vector<Item> deviceSymbol(const std::string& kind, const gp_Pnt2d& at, const gp_Vec2d& airflow, double unit);

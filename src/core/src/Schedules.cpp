@@ -8342,6 +8342,26 @@ Result<DrawingSetSheet> drawingSetSheet(const Document& document, const DrawingS
   return whole();
 }
 
+// The kind of sheet a planned drawing's scale is chosen by (SheetScales.h; lane hfinish), "" : none.
+static std::string scaleKindOf(const draw::ViewSpec& v) {
+  return v.kind == draw::ViewKind::SitePlan    ? "site"
+         : v.kind == draw::ViewKind::Elevation ? "elevation"
+         : v.kind == draw::ViewKind::Section   ? (v.insulation ? "insulation" : "section")
+         : !v.bracingFloor.empty()             ? "bracing"
+         : v.columnJoints                      ? "column_joints"
+         : v.insulation                        ? "insulation"
+         : v.kind == draw::ViewKind::Plan && v.framingPreset.empty() ? "plan"
+                                                                     : "";
+}
+
+// A planned drawing as laid out at a paper scale: the words placed and the hatching drawn for that scale (docs/219).
+static draw::ViewSpec viewAtScale(const draw::ViewSpec& view, double scale) {
+  draw::ViewSpec hatched = view;
+  hatched.hatchScale = hatched.insulation ? 0.0 : scale;  // docs/173 (docs/216: not under the insulation marks)
+  hatched.paperScale = scale;  // docs/219
+  return hatched;
+}
+
 static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given, const std::string* planKey, OnlySheet* only) {
   const auto placements = labelPlacementsOf(document);  // docs/365
   const auto labelEdits = labelEditsOf(document);  // lane f6
@@ -8402,6 +8422,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     if (groundTableApart) v.siteGroundTable.reset();  // docs/378
   };
   std::vector<Planned> planned;
+  std::set<std::string> preparedEarly;  // lane perfdrawings3: the drawings whose hidden lines were worked out while planning
   // Sections (docs/132).
   struct Cut {
     std::string label, name;
@@ -8585,6 +8606,25 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     view.heightDims = true;  // docs/296
     view.roadSlant = roadSlant;  // docs/317
     planned.push_back({view.title, view, std::nullopt, {}});
+  }
+  // Lane perfdrawings3: the hidden lines of the plans, sections and elevations (and of the site plan), the heaviest of the
+  // set, worked out at once now: the drawings made on the way below look the same way at the same bodies (the 見付面積算定図
+  // as the elevations, the 地盤面算出表 as the site plan) and are given them.
+  if (!only) {
+    // Each at the scale it will be laid out at (chosen below the same way), so the views made now are the ones given.
+    const auto atItsScale = [&](const draw::ViewSpec& v, const std::string& name) {
+      const std::string kind = scaleKindOf(v);
+      return viewAtScale(v, kind.empty() ? spec.scale : sheetScaleFor(chosenScales, kind, name, spec.scale, nullptr));
+    };
+    std::vector<draw::ViewSpec> early;
+    for (const Planned& p : planned)
+      if (p.view) early.push_back(atItsScale(*p.view, p.name)), preparedEarly.insert(p.view->title);
+    if (document.settings().siteBoundary) {
+      auto site = draw::sitePlanView();
+      site.title = sitePlanTitle(document).title;
+      early.push_back(atItsScale(site, site.title));
+    }
+    draw::prepareHiddenLines(document, early);
   }
   // A6-6 (docs/lanes/kanabakari.md): the 矩計図 after the elevations, at 1:30 or 1:50, its build-ups beside it.
   if (!enough())
@@ -9064,15 +9104,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // kind's default (the site plan 1:200); the words stay their size on the paper (paperScale, docs/219).
   for (Planned& p : planned) {
     if (!p.view) continue;
-    const draw::ViewSpec& v = *p.view;
-    p.scaleKind = v.kind == draw::ViewKind::SitePlan    ? "site"
-                  : v.kind == draw::ViewKind::Elevation ? "elevation"
-                  : v.kind == draw::ViewKind::Section   ? (v.insulation ? "insulation" : "section")
-                  : !v.bracingFloor.empty()             ? "bracing"
-                  : v.columnJoints                      ? "column_joints"
-                  : v.insulation                        ? "insulation"
-                  : v.kind == draw::ViewKind::Plan && v.framingPreset.empty() ? "plan"
-                                                                              : "";
+    p.scaleKind = scaleKindOf(*p.view);
     if (p.scaleKind.empty()) continue;
     p.chosenScale = sheetScaleFor(chosenScales, p.scaleKind, p.name, spec.scale, &p.scaleGiven);
     if (std::abs(p.chosenScale - spec.scale) > 1e-9) p.scale = p.chosenScale;
@@ -9081,6 +9113,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (memoStore && !only) memoStore->full = true;  // everything kept was asked for: what was not ages
   }  // lane perfdrawings2: planned
   if (only && std::none_of(planned.begin(), planned.end(), [&](const Planned& p) { return p.name == only->name; })) return giveUp();
+  {  // Lane perfdrawings3: the hidden lines of the drawings laid out below (as viewAt asks for them), on several cores.
+    std::vector<draw::ViewSpec> toLay;
+    for (const Planned& p : planned)
+      if (p.view && !preparedEarly.count(p.view->title)) toLay.push_back(viewAtScale(*p.view, p.scale > 0 ? p.scale : spec.scale));
+    draw::prepareHiddenLines(document, toLay);
+  }
   DrawingSet out;
   std::vector<draw::Sheet> sheets;
   std::vector<std::string> names;
@@ -9130,10 +9168,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     }
     // A view made for its scale: the words placed and the hatching drawn for that paper scale (docs/219).
     const auto viewAt = [&](double scale) -> std::optional<draw::View> {
-      draw::ViewSpec hatched = *p.view;
-      hatched.hatchScale = hatched.insulation ? 0.0 : scale;  // docs/173 (docs/216: not under the insulation marks)
-      hatched.paperScale = scale;  // docs/219
-      const auto view = draw::makeView(document, hatched);
+      const auto view = draw::makeView(document, viewAtScale(*p.view, scale));
       if (!view) {
         out.notes.push_back(p.name + ": " + view.error());
         return std::nullopt;

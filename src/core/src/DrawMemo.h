@@ -111,6 +111,18 @@ class Use {
   std::shared_ptr<Store> store_;
   Store* outer_ = nullptr;
 };
+// Lane perfdrawings3: `store` is this thread's while alive, as it is another's (a view made on a thread of its own for the
+// thread that uses the store, while that one waits: prepareHiddenLines). Nothing else of the store is changed.
+class Borrow {
+ public:
+  explicit Borrow(Store* store);
+  ~Borrow();
+  Borrow(const Borrow&) = delete;
+  Borrow& operator=(const Borrow&) = delete;
+
+ private:
+  Store* outer_ = nullptr;
+};
 // No store on this thread while alive (a step that must not keep or be given anything).
 class Pause {
  public:

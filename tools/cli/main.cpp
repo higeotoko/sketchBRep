@@ -29,6 +29,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/api/McpServer.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/draw/Drawing.h"
 
 namespace {
 
@@ -70,6 +71,9 @@ int main(int argc, char** argv) {
   _setmode(_fileno(stdout), _O_BINARY);
 #endif
   const std::vector<std::string> args = utf8Arguments(argc, argv);
+  // Lane perfdrawings3: a worker of the drawing set (one view's hidden lines, in a process of its own). Not for people.
+  if (argc == 4 && args[1] == "--hlr-job") return sbr::draw::runHiddenLineJob(args[2], args[3]);
+  if (argc == 2 && args[1] == "--hlr-worker") return sbr::draw::runHiddenLineWorkerLoop();
   std::string openPath, savePath, scriptPath;
   bool schema = false, mcp = false;
   for (int i = 1; i < argc; ++i) {
