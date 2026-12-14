@@ -43,6 +43,7 @@
 #include "FenceTool.h"       // lane smallfix6
 #include "PileTool.h"        // lane pile3
 #include "TrimTools.h"       // lane trimedit
+#include "MirrorTools.h"      // lane mirror
 #include <QTemporaryDir>
 
 #include <algorithm>
@@ -246,6 +247,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   pileTool_ = std::make_unique<PileTool>(*this);  // lane pile3 (docs/lanes/pile3.md)
   edgePointTool_ = std::make_unique<EdgePointTool>(*this);  // lane trimedit
   trimTool_ = std::make_unique<TrimTool>(*this);            // lane trimedit
+  mirrorTool_ = std::make_unique<MirrorTool>(*this);  // lane mirror
+  arrayTool_ = std::make_unique<ArrayTool>(*this);    // lane mirror
   protractorTool_ = std::make_unique<ProtractorTool>(*this);
   pasteTool_ = std::make_unique<PasteTool>(*this);
   polygonTool_ = std::make_unique<PolygonTool>(*this);
@@ -2191,6 +2194,9 @@ void MainWindow::buildMenus() {
       {tr("オフセット"), QStringLiteral("F"), ToolId::Offset, CursorKind::Offset},
       {tr("トリム・延長"), QStringLiteral("X"), ToolId::Trim, CursorKind::Trim},          // lane trimedit
       {tr("辺に点"), QStringLiteral("Shift+X"), ToolId::EdgePoint, CursorKind::EdgePoint},  // lane trimedit
+      // lane mirror: Shift+M (鏡 goes with move) and Shift+A (配列). Not x, *, / or digits (typed values).
+      {tr("鏡像"), QStringLiteral("Shift+M"), ToolId::Mirror, CursorKind::Mirror},
+      {tr("配列"), QStringLiteral("Shift+A"), ToolId::Array, CursorKind::Array},
       {tr("曲線"), QStringLiteral("N"), ToolId::Curve, CursorKind::Curve},
       {tr("回転体"), QStringLiteral("V"), ToolId::Revolve, CursorKind::Revolve},
       {tr("フォローミー"), QStringLiteral("Shift+F"), ToolId::FollowMe, CursorKind::FollowMe},
@@ -2225,6 +2231,13 @@ void MainWindow::buildMenus() {
     drawing->addAction(a);
     palette->tools()->addTool(a);
     toolActions_[static_cast<int>(id)] = a;
+  }
+  {  // lane mirror: whether the mirror turns doors and windows over with their walls (on by default)
+    QAction* hands = drawing->addAction(tr("鏡像で建具の左右も反転"));
+    hands->setObjectName(QStringLiteral("mirrorFlipHandsAction"));
+    hands->setCheckable(true);
+    hands->setChecked(MirrorTool::flipHands());
+    connect(hands, &QAction::toggled, this, [](bool on) { MirrorTool::setFlipHands(on); });
   }
 
   connect(expanded, &QAction::toggled, this, [palette](bool on) {
@@ -3678,7 +3691,8 @@ void MainWindow::buildAiBridge() {
         {"member", ToolId::Member}, {"room", ToolId::Room}, {"roof", ToolId::Roof}, {"stair", ToolId::Stair},
         {"door_swing", ToolId::DoorSwing}, {"site_north", ToolId::SiteNorth}, {"device", ToolId::Device},
         {"fixture", ToolId::Fixture}, {"fence", ToolId::Fence}, {"pile", ToolId::Pile},
-        {"edge_point", ToolId::EdgePoint}, {"trim", ToolId::Trim} /* lane trimedit */};
+        {"edge_point", ToolId::EdgePoint}, {"trim", ToolId::Trim} /* lane trimedit */,
+        {"mirror", ToolId::Mirror}, {"array", ToolId::Array} /* lane mirror */};
     const std::string name = a.value("tool", std::string());
     const auto it = tools.find(name);
     if (it == tools.end()) {
@@ -4249,6 +4263,8 @@ void MainWindow::activateTool(ToolId id) {
     case ToolId::Pile: active_ = pileTool_.get(); break;  // lane pile3
     case ToolId::EdgePoint: active_ = edgePointTool_.get(); break;  // lane trimedit
     case ToolId::Trim: active_ = trimTool_.get(); break;            // lane trimedit
+    case ToolId::Mirror: active_ = mirrorTool_.get(); break;  // lane mirror
+    case ToolId::Array: active_ = arrayTool_.get(); break;    // lane mirror
     case ToolId::WorkAxis: active_ = workAxisTool_.get(); break;  // C9-1 段4 (docs/lanes/ux4.md)
     case ToolId::Roof: active_ = roofTool_.get(); break;
     case ToolId::Stair: active_ = stairTool_.get(); break;

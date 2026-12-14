@@ -54,6 +54,7 @@ add_library(sbr_ui STATIC
   MaterialEditor.cpp MaterialEditor.h
   Tools.cpp Tools.h
   TrimTools.cpp TrimTools.h  # lane trimedit (docs/lanes/trimedit.md)
+  MirrorTools.cpp MirrorTools.h  # lane mirror (docs/lanes/mirror.md)
   Viewport.cpp Viewport.h
   WheelZoom.cpp WheelZoom.h
   Cursors.cpp Cursors.h Branding.h

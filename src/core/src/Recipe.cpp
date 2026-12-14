@@ -19,6 +19,8 @@
 #include <TopLoc_Location.hxx>
 #include <TopExp_Explorer.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
+#include <Standard_Failure.hxx>
+#include <gp_Ax2.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS.hxx>
 
@@ -515,6 +517,22 @@ Result<TopoDS_Shape> regenerate(const Recipe& recipe, const RegenContext& contex
               for (TopoDS_Edge& e : imprinted) e = TopoDS::Edge(BRepBuilderAPI_Transform(e, t, true).Shape());
               return scaled.Shape();
             },
+            [&](const MirrorOp& op) -> Result<TopoDS_Shape> {  // lane mirror (G-E)
+              gp_Trsf t;
+              t.SetMirror(gp_Ax2(op.point, op.normal));
+              try {
+                BRepBuilderAPI_Transform mirrored(shape, t, true);
+                if (!mirrored.IsDone()) return Result<TopoDS_Shape>::failure("Mirroring failed");
+                for (geom::Segment& s : splitLines) {
+                  s.first.Transform(t);
+                  s.second.Transform(t);
+                }
+                for (TopoDS_Edge& e : imprinted) e = TopoDS::Edge(BRepBuilderAPI_Transform(e, t, true).Shape());
+                return mirrored.Shape();
+              } catch (const Standard_Failure&) {
+                return Result<TopoDS_Shape>::failure("Mirroring failed");
+              }
+            },
             [&](const RemoveFaceOp& op) -> Result<TopoDS_Shape> {
               auto face = op.plane ? op.plane->resolve(shape, splitLines)
                           : op.surface ? op.surface->resolve(shape)
@@ -686,6 +704,7 @@ std::vector<Parameter> parameters(const Recipe& recipe) {
                      if (op.distance > 0) out.push_back({opKey(i), "Move " + std::to_string(i) + " distance", op.distance, true});
                    },
                    [&](const ScaleOp& op) { out.push_back({scaleKey(i), "Scale", op.factor, false}); },
+                   [&](const MirrorOp&) {},  // lane mirror
                    [&](const StretchOp&) {},
                    [&](const OffsetFaceOp& op) {
                      out.push_back({opKey(i), "Push/Pull " + std::to_string(i) + " distance",
@@ -815,7 +834,7 @@ Status setParameter(Recipe& recipe, const std::string& key, double value) {
     }
     if (key != opKey(i)) continue;
     bool found = false;
-    std::visit(Overloaded{[&](RevolveOp&) {}, [&](SplitOp&) {}, [&](HoleOp&) {}, [&](ScaleOp&) {}, [&](StretchOp&) {},
+    std::visit(Overloaded{[&](RevolveOp&) {}, [&](SplitOp&) {}, [&](HoleOp&) {}, [&](ScaleOp&) {}, [&](MirrorOp&) {}, [&](StretchOp&) {},
                           [&](RemoveFaceOp&) {}, [&](CapHolesOp&) {}, [&](ReverseOp&) {}, [&](MergeAcrossOp&) {}, [&](CurveIntervalOp&) {}, [&](ImprintOp&) {},
                           [&](auto& op) {
                             op.distance = value;
@@ -878,6 +897,7 @@ std::string describe(const Recipe& recipe) {
                    [&](const PushPullOp& op) { out << " > Push/Pull " << op.distance; },
                    [&](const SplitOp&) { out << " > Split face"; },
                    [&](const ScaleOp& op) { out << " > Scale x" << op.factor; },
+                   [&](const MirrorOp&) { out << " > Mirror"; },  // lane mirror
                    [&](const StretchOp& op) { out << " > Scale " << op.fx << " x " << op.fy << " x " << op.fz; },
                    [&](const HoleOp&) { out << " > Hole"; },
                    [&](const RemoveFaceOp&) { out << " > Delete face"; },

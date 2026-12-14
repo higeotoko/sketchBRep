@@ -1631,6 +1631,48 @@ class Modeler {
   static constexpr std::size_t kMaxObjectsPerStep = 200000;
   Result<std::vector<ObjectId>> copy(const std::vector<ObjectId>& ids, const gp_Trsf& worldDelta,
                                      int count = 1);
+
+  // --- lane mirror (G-E, docs/lanes/mirror.md) ---------------------------------------------
+  // Mirrors the objects across the plane through `point` normal to `normal` (world), in place or
+  // (copy) as a mirrored copy, the originals kept. Exact; one undo step; nothing changes when
+  // any of them cannot be mirrored (the reason names it). Each keeps what it is:
+  //  - a wall (wall tool) stays a wall: drawn the other way so its outside stays outside, its
+  //    openings where the mirror puts them; with flipHands (default) its doors / windows are
+  //    turned over too (hinge, slide, fold: left <-> right), as a mirrored plan wants;
+  //  - a member keeps its section (a section with a left and a right, an angle or a channel,
+  //    is refused: mirrored it would be another section), its anchor across mirrored;
+  //  - a stair is laid out mirrored (it turns the other way, goes up the mirrored way; its
+  //    handrails and side boards change sides); a fixture is turned over (fixture_mirror);
+  //    a device, a room's name, texts, dimensions and guides go to their mirrored places;
+  //  - a slab's outline (and its holes) mirrored; component placements mirrored (their
+  //    definitions shared); other solids, faces and lines mirrored exactly (MirrorOp / their
+  //    points). Groups: their contents.
+  // Walls, slabs, stairs, fixtures and devices need an upright mirror plane (normal level).
+  // Refused: roofs and other things whose sizes the mirror would break, images, grids.
+  struct MirrorReport {
+    std::vector<ObjectId> ids;  // the mirrored objects (copy: the new ones)
+    int handsFlipped = 0;       // openings whose hands were turned over
+    int fixturesFlipped = 0;
+  };
+  Result<MirrorReport> mirror(const std::vector<ObjectId>& ids, const gp_Pnt& point, const gp_Dir& normal,
+                              bool copy = false, bool flipHands = true);
+  // The same across the plane of a flat face (world); refused for a curved face.
+  Result<MirrorReport> mirrorAcrossFace(const std::vector<ObjectId>& ids, const TopoDS_Face& worldFace, bool copy = false,
+                                        bool flipHands = true);
+  // The upright plane through the line p -> q in plan (refused for an upright line).
+  static Result<std::pair<gp_Pnt, gp_Dir>> mirrorPlaneOfLine(const gp_Pnt& p, const gp_Pnt& q);
+  // Copies of the objects, one per placement (world transforms applied to the originals), in
+  // one undo step (the same as copy: groups whole, wall joints and overlaps settled).
+  Result<std::vector<ObjectId>> copyPlaced(const std::vector<ObjectId>& ids, const std::vector<gp_Trsf>& placements,
+                                           const std::string& commandName);
+  // Distribute (分布): copies of the objects from `from` to `to`, evenly: `count` copies, the
+  // last one at `to` (the originals stay at `from`). One undo step.
+  Result<std::vector<ObjectId>> distribute(const std::vector<ObjectId>& ids, const gp_Pnt& from, const gp_Pnt& to,
+                                           int count);
+  // A two-way array (2 次元配列): nx along `xStep` by ny along `yStep`, the originals counted
+  // as the first (so nx * ny - 1 copies). One undo step.
+  Result<std::vector<ObjectId>> arrayGrid(const std::vector<ObjectId>& ids, const gp_Vec& xStep, int nx,
+                                          const gp_Vec& yStep, int ny);
   // Clipboard: a snapshot of the objects (with their subtrees) that stays
   // valid while the model changes. Roots carry their world placement.
   struct Clipboard {

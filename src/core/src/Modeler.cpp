@@ -17097,4 +17097,492 @@ std::optional<TrimWallInfo> trimWallInfo(const Document& document, const ObjectI
   return info;
 }
 
+// ---- lane mirror (G-E, docs/lanes/mirror.md): mirror, distribute, two-way array ----------------
+namespace {
+
+gp_Trsf mirrorAcross(const gp_Pnt& p, const gp_Dir& n) {
+  gp_Trsf t;
+  t.SetMirror(gp_Ax2(p, n));
+  return t;
+}
+
+std::string swapHand(const std::string& v) { return v == "left" ? "right" : v == "right" ? "left" : v; }
+
+// A wall's doors and windows turned over (hinge, slide, fold: left <-> right). How many changed.
+int flipOpeningHands(Object& o) {
+  const auto it = o.attributes.find("opening_fittings");
+  if (it == o.attributes.end()) return 0;
+  nlohmann::json all = nlohmann::json::parse(it->second, nullptr, false);
+  if (!all.is_object()) return 0;
+  int flipped = 0;
+  for (auto& [key, fitting] : all.items()) {
+    (void)key;
+    if (!fitting.is_object()) continue;
+    bool any = false;
+    for (const char* hand : {"hinge", "slide", "fold"}) {
+      if (!fitting.contains(hand) || !fitting.at(hand).is_string()) continue;
+      const std::string was = fitting.at(hand).get<std::string>(), now = swapHand(was);
+      if (now != was) {
+        fitting[hand] = now;
+        any = true;
+      }
+    }
+    if (any) ++flipped;
+  }
+  it->second = all.dump();
+  return flipped;
+}
+
+// An outline the same mirrored across its y axis (x -> -x): H, box and round tubes are; angles
+// and channels are not.
+bool outlineSymmetric(const geom::SectionOutline& outline) {
+  auto key = [](double ax, double ay, double bx, double by, double bulge) {
+    auto r = [](double v) { return std::llround(v * 1000.0); };
+    return std::to_string(r(ax)) + "," + std::to_string(r(ay)) + ">" + std::to_string(r(bx)) + "," + std::to_string(r(by)) +
+           ":" + std::to_string(r(bulge));
+  };
+  std::multiset<std::string> before, after;
+  for (const auto& loop : outline.loops) {
+    for (std::size_t i = 0; i < loop.size(); ++i) {
+      const auto& a = loop[i];
+      const auto& b = loop[(i + 1) % loop.size()];
+      before.insert(key(a[0], a[1], b[0], b[1], a[2]));
+      // Mirrored and run the other way round: from b' to a', the same bulge.
+      after.insert(key(-b[0], b[1], -a[0], a[1], a[2]));
+    }
+  }
+  return before == after;
+}
+
+std::string mirrorWhy(const Object& o, const std::string& why) { return "'" + o.name + "' " + why; }
+
+// One object mirrored across `across` (world), in place: `world` is where it stands now and
+// `parentWorld` its parent's placement (a copy's clone is mirrored with its original's).
+// `o` is changed (its placement stays rigid); a refusal leaves the reason.
+Status mirrorObjectForLane(Object& o, const gp_Trsf& parentWorld, const gp_Trsf& world, const gp_Trsf& across,
+                           bool upright, bool flipHands, const RegenContext& context, int& hands, int& fixtures) {
+  const std::string kind = attributeOf(o, "kind");
+  const gp_Trsf toParent = parentWorld.Inverted();
+  // The mirror in the object's own coordinates (the placement kept).
+  const gp_Trsf local = world.Inverted() * across * world;
+  // A placement for a shape `symmetry` (a mirror in own coordinates) leaves as it is.
+  auto placeWith = [&](const gp_Trsf& symmetry) { o.transform = rigid(toParent * across * world * symmetry); };
+  if (std::holds_alternative<GroupNode>(o.recipe.base)) return Status::success();  // its contents are mirrored
+  if (o.attributes.count("grid_axis") || o.attributes.count("grid_part"))
+    return Status::failure(mirrorWhy(o, "is a grid line: grids are set out by their spacings (mirror the grid by its own settings)"));
+  if (std::holds_alternative<ImageUnderlay>(o.recipe.base))
+    return Status::failure(mirrorWhy(o, "is an image: images are not mirrored"));
+  const bool needsUpright = kind == "wall" || kind == "slab" || kind == "stair" || kind == "fixture" || kind == "device";
+  if (needsUpright && !upright)
+    return Status::failure(mirrorWhy(o, "is a " + kind + ": it is mirrored across an upright plane only (a line in plan)"));
+
+  if (auto* instance = std::get_if<ComponentInstance>(&o.recipe.base)) {
+    // The placement mirrored as mirrorPlacement does: the definition mirror, then its own stretches
+    // turned over with it.
+    instance->mirrored = !instance->mirrored;
+    const gp_Trsf m = componentMirror();
+    for (StretchOp& s : instance->stretches) {
+      s.center.Transform(m);
+      s.xDir.Transform(m);
+      s.yDir.Transform(m);
+    }
+    placeWith(m);
+    o.faceMaterials.clear();
+    o.hiddenEdges.clear();
+    return rebuild(o, context);
+  }
+
+  if (kind == "wall") {
+    if (o.attributes.count(kWallGridPin))
+      return Status::failure(mirrorWhy(o, "is pinned to the grid: unpin it first (it follows its grid lines)"));
+    if (!o.recipe.modifiers.empty())
+      return Status::failure(mirrorWhy(o, "is no longer the wall its tool made (its shape was edited): it cannot be mirrored as a wall"));
+    // The band: the rectangle pushed up under the openings (and corner pieces), and its frame.
+    std::vector<Recipe*> levels;  // the Booleans from the top down (copies written back below)
+    gp_Trsf frame;
+    const Recipe* recipe = &o.recipe;
+    std::vector<gp_Trsf> levelFrames;
+    while (const auto* cut = std::get_if<BooleanFeature>(&recipe->base)) {
+      if (!recipe->modifiers.empty() || cut->operands.empty() || !cut->operands.front().recipe)
+        return Status::failure(mirrorWhy(o, "is no longer the wall its tool made: it cannot be mirrored as a wall"));
+      levelFrames.push_back(frame);
+      frame = frame * cut->operands.front().placement;
+      recipe = cut->operands.front().recipe.get();
+    }
+    const auto* rect = std::get_if<RectangleProfile>(&recipe->base);
+    if (!rect || recipe->modifiers.size() != 1 || !std::holds_alternative<ExtrudeOp>(recipe->modifiers.front()) ||
+        rect->width <= 0 || rect->height <= 0)
+      return Status::failure(mirrorWhy(o, "is no longer the wall its tool made: it cannot be mirrored as a wall"));
+    // The band is the same turned end for end: the wall is drawn the other way, so its left (its
+    // outside) stays on the mirrored outside.
+    const gp_Trsf ends = mirrorAcross(rect->plane.toWorld(rect->width / 2, 0).Transformed(frame),
+                                      rect->plane.xDir.Transformed(frame));
+    // Every other operand (openings, corner pieces) goes where the mirror puts it.
+    std::function<Status(Recipe&, const gp_Trsf&)> walk = [&](Recipe& r, const gp_Trsf& at) -> Status {
+      auto* cut = std::get_if<BooleanFeature>(&r.base);
+      if (!cut) return Status::success();
+      const gp_Trsf here = at.Inverted() * ends * at;  // `ends` in this level's coordinates
+      for (std::size_t i = 1; i < cut->operands.size(); ++i) {
+        BooleanOperand& op = cut->operands[i];
+        if (!op.recipe) return Status::failure(mirrorWhy(o, "has an opening that cannot be read"));
+        const Recipe& inner = *op.recipe;
+        if (const auto* opening = std::get_if<RectangleProfile>(&inner.base)) {
+          for (const Modifier& m : inner.modifiers)
+            if (!std::holds_alternative<ExtrudeOp>(m))
+              return Status::failure(mirrorWhy(o, "has an opening edited by hand: it cannot be mirrored as a wall"));
+          // The opening is the same turned about its own middle: placed so.
+          const gp_Trsf own = mirrorAcross(opening->plane.toWorld(opening->width / 2, 0), opening->plane.xDir);
+          op.placement = rigid(here * op.placement * own);
+        } else if (const auto* piece = std::get_if<ImportedShape>(&inner.base); piece && inner.modifiers.empty()) {
+          Recipe mirrored = inner;
+          std::get<ImportedShape>(mirrored.base).shape =
+              BRepBuilderAPI_Transform(piece->shape.Moved(TopLoc_Location(op.placement)), here, Standard_True).Shape();
+          op.recipe = std::make_shared<const Recipe>(std::move(mirrored));
+          op.placement = gp_Trsf();
+        } else {
+          return Status::failure(mirrorWhy(o, "has a cut that is not an opening: it cannot be mirrored as a wall"));
+        }
+      }
+      if (cut->operands.front().recipe) {
+        Recipe below = *cut->operands.front().recipe;
+        if (const Status s = walk(below, at * cut->operands.front().placement); !s) return s;
+        cut->operands.front().recipe = std::make_shared<const Recipe>(std::move(below));
+      }
+      return Status::success();
+    };
+    if (const Status s = walk(o.recipe, gp_Trsf()); !s) return s;
+    placeWith(ends);
+    if (flipHands) hands += flipOpeningHands(o);
+    if (const auto it = o.attributes.find("opening_side"); it != o.attributes.end()) it->second = swapHand(it->second);
+    o.hiddenEdges.clear();
+    return rebuild(o, context);
+  }
+
+  if (auto* member = std::get_if<LinearMember>(&o.recipe.base)) {
+    if (!o.recipe.modifiers.empty())
+      return Status::failure(mirrorWhy(o, "was edited after it was made (push/pull, holes...): its sizes would no longer be read"));
+    if (member->section.kind == geom::Section::Kind::Profile &&
+        (!member->section.outline || !outlineSymmetric(*member->section.outline)))
+      return Status::failure(mirrorWhy(o, "has a section with a left and a right (an angle, a channel...): mirrored it would be "
+                                          "another section. Turn it (roll) or choose the section again after a copy"));
+    const auto frame = geom::memberFrame(member->start, member->end, member->up, member->roll);
+    if (!frame) return Status::failure(mirrorWhy(o, frame.error()));
+    member->anchor.across = -member->anchor.across;
+    placeWith(mirrorAcross(member->start, frame->XDirection()));
+    o.faceMaterials.clear();
+    o.hiddenEdges.clear();
+    return rebuild(o, context);
+  }
+
+  if (kind == "stair") {
+    const auto text = o.attributes.find("stair_spec");
+    if (text == o.attributes.end() || !std::holds_alternative<ImportedShape>(o.recipe.base) || !o.recipe.modifiers.empty())
+      return Status::failure(mirrorWhy(o, "was reshaped by hand: its stair sizes could no longer be read"));
+    auto spec = stairSpecFrom(text->second);
+    if (!spec) return Status::failure(mirrorWhy(o, "its stair sizes cannot be read"));
+    const gp_Trsf own = mirrorAcross(gp::Origin(), gp::DX());
+    for (gp_Pnt& p : spec->path) p.Transform(own);
+    if (spec->shape == "spiral") spec->sweep = -spec->sweep;
+    spec->handrail = swapHand(spec->handrail);
+    spec->stringer = swapHand(spec->stringer);
+    const auto stair = geom::makeStair(*spec);
+    if (!stair) return Status::failure(mirrorWhy(o, stair.error()));
+    o.recipe.base = ImportedShape{stair->solid, "stair"};
+    o.attributes["stair_spec"] = stairSpecText(*spec);
+    o.faceMaterials.clear();
+    o.hiddenEdges.clear();
+    placeWith(own);
+    return rebuild(o, context);
+  }
+
+  if (kind == "slab") {
+    // Its outline (and holes) mirrored where they are; the placement kept.
+    const Recipe* core = slabCore(o.recipe);
+    const auto* outline = core ? std::get_if<PolygonProfile>(&core->base) : nullptr;
+    if (!outline) return Status::failure(mirrorWhy(o, "is no longer the slab its tool made: it cannot be mirrored as a slab"));
+    Recipe newCore = *core;
+    auto& points = std::get<PolygonProfile>(newCore.base).points;
+    for (gp_Pnt& p : points) p.Transform(local);
+    std::reverse(points.begin(), points.end());  // the same way round seen from above
+    if (auto* cut = std::get_if<BooleanFeature>(&o.recipe.base)) {
+      for (std::size_t i = 1; i < cut->operands.size(); ++i) {
+        BooleanOperand& op = cut->operands[i];
+        const auto* piece = op.recipe ? std::get_if<ImportedShape>(&op.recipe->base) : nullptr;
+        if (!piece || !op.recipe->modifiers.empty())
+          return Status::failure(mirrorWhy(o, "has an opening that cannot be mirrored"));
+        Recipe mirrored = *op.recipe;
+        std::get<ImportedShape>(mirrored.base).shape =
+            BRepBuilderAPI_Transform(piece->shape.Moved(TopLoc_Location(op.placement)), local, Standard_True).Shape();
+        op.recipe = std::make_shared<const Recipe>(std::move(mirrored));
+        op.placement = gp_Trsf();
+      }
+    }
+    setSlabCore(o.recipe, std::move(newCore));
+    o.faceMaterials.clear();
+    o.hiddenEdges.clear();
+    return rebuild(o, context);
+  }
+
+  if (auto* note = std::get_if<TextNote>(&o.recipe.base)) {
+    if (kind == "fixture" || kind == "device") {
+      // Moved and turned rigidly about its own point (its front / airflow in the mirror plane's
+      // reflection); a fixture is turned over as well.
+      const char* key = kind == "fixture" ? "fixture_front" : "device_airflow";
+      double x = 1, y = 0;
+      bool has = false;
+      if (const auto it = o.attributes.find(key); it != o.attributes.end())
+        has = std::sscanf(it->second.c_str(), "%lf %lf", &x, &y) == 2 && std::hypot(x, y) > 1e-9;
+      if (!has && kind == "fixture") x = 0, y = -1;
+      const gp_Dir along(x, y, 0);
+      placeWith(mirrorAcross(note->position, gp::DZ().Crossed(along)));
+      if (kind == "fixture") {
+        const bool was = attributeOf(o, "fixture_mirror") == "1";
+        if (was) o.attributes.erase("fixture_mirror");
+        else o.attributes["fixture_mirror"] = "1";
+        ++fixtures;
+      }
+      return rebuild(o, context);
+    }
+    // Texts, a room's name: to the mirrored place.
+    note->position.Transform(local);
+    if (note->target) note->target->Transform(local);
+    return rebuild(o, context);
+  }
+  if (!kind.empty() && kind != "unclassified" && kind != "member" && kind != "column" && kind != "beam" &&
+      kind != "brace" && kind != "room")
+    return Status::failure(mirrorWhy(o, "is a " + kind + ": its sizes are kept by its own tool and the mirror would break them "
+                                        "(roofs, balconies, foundations... are refused)"));
+  if (auto* guide = std::get_if<GuideLine>(&o.recipe.base)) {
+    guide->point.Transform(local);
+    guide->direction.Transform(local);
+    return rebuild(o, context);
+  }
+  if (auto* d = std::get_if<LinearDimension>(&o.recipe.base)) {
+    d->start.Transform(local);
+    d->end.Transform(local);
+    d->offset.Transform(local);
+    return rebuild(o, context);
+  }
+  if (o.recipe.modifiers.empty()) {
+    // Lines and flat outlines keep their points (other tools read them).
+    if (auto* line = std::get_if<PolylineCurve>(&o.recipe.base)) {
+      for (gp_Pnt& p : line->points) p.Transform(local);
+      return rebuild(o, context);
+    }
+    if (auto* curve = std::get_if<InterpolatedCurve>(&o.recipe.base)) {
+      for (gp_Pnt& p : curve->points) p.Transform(local);
+      return rebuild(o, context);
+    }
+    if (auto* arc = std::get_if<ArcCurve>(&o.recipe.base)) {
+      arc->start.Transform(local);
+      arc->end.Transform(local);
+      arc->normal.Transform(local);
+      arc->bulge = -arc->bulge;
+      return rebuild(o, context);
+    }
+    if (auto* polygon = std::get_if<PolygonProfile>(&o.recipe.base)) {
+      for (gp_Pnt& p : polygon->points) p.Transform(local);
+      std::reverse(polygon->points.begin(), polygon->points.end());
+      for (FaceMaterial& fm : o.faceMaterials) {
+        if (fm.plane) fm.plane = fm.plane->transformed(local);
+        if (fm.surface) fm.surface->point.Transform(local);
+      }
+      return rebuild(o, context);
+    }
+  }
+  // Any other shape: the exact mirror as the last step, its parameters kept.
+  const gp_Pnt at = gp::Origin().Transformed(local).XYZ() * 0.5;  // a point of the local mirror plane
+  gp_Dir normal = gp::DX();
+  {
+    // The local mirror's normal: the direction it turns round.
+    for (const gp_Dir& d : {gp::DX(), gp::DY(), gp::DZ()}) {
+      const gp_Vec moved = gp_Vec(d).Transformed(local) - gp_Vec(d);
+      if (moved.Magnitude() > 1e-6) {
+        normal = gp_Dir(moved);
+        break;
+      }
+    }
+  }
+  o.recipe.modifiers.push_back(MirrorOp{at, normal});
+  for (FaceMaterial& fm : o.faceMaterials) {
+    if (fm.plane) fm.plane = fm.plane->transformed(local);
+    if (fm.surface) fm.surface->point.Transform(local);
+  }
+  for (EdgeMark& mark : o.hiddenEdges) {
+    mark.point.Transform(local);
+    mark.direction.Transform(local);
+  }
+  return rebuild(o, context);
+}
+
+}  // namespace
+
+Result<Modeler::MirrorReport> Modeler::mirror(const std::vector<ObjectId>& ids, const gp_Pnt& point, const gp_Dir& normal,
+                                              bool copy, bool flipHands) {
+  using R = Result<MirrorReport>;
+  const std::vector<ObjectId> roots = topmost(ids);
+  if (roots.empty()) return R::failure("Nothing selected");
+  for (const ObjectId& id : roots) {
+    const Object* o = document_.find(id);
+    if (!o) return R::failure("Object not found: " + id);
+    if (!copy && o->locked) return R::failure("'" + o->name + "' is locked");
+  }
+  const gp_Trsf across = mirrorAcross(point, normal);
+  const bool upright = std::abs(normal.Z()) < 1e-9;
+  const RegenContext context = document_.regenContext();
+  ChangeSet changes(document_);
+  MirrorReport report;
+  std::map<ObjectId, ObjectId> copyOf;
+  std::vector<ObjectId> made;
+  std::size_t total = 0;
+  for (const ObjectId& id : roots) total += document_.subtree(id).size();
+  if (copy) {
+    const std::size_t spent = history_.groupObjectChanges();
+    if (total > (spent < kMaxObjectsPerStep ? kMaxObjectsPerStep - spent : 0))
+      return R::failure("The copy would make more objects than one step may; nothing was changed");
+  }
+  for (const ObjectId& root : roots) {
+    std::vector<Object> clones;
+    std::map<ObjectId, ObjectId> mine;
+    if (copy) {
+      clones = cloneSubtree(root, document_.find(root)->parent, &mine);
+      made.push_back(clones.front().id);
+      copyOf.insert(mine.begin(), mine.end());
+    }
+    std::map<ObjectId, std::size_t> cloneAt;
+    for (std::size_t i = 0; i < clones.size(); ++i) cloneAt[clones[i].id] = i;
+    for (const ObjectId& id : document_.subtree(root)) {
+      const Object* original = document_.find(id);
+      if (!original) continue;
+      Object o = *original;
+      if (copy) {
+        const auto c = mine.find(id);
+        if (c == mine.end() || !cloneAt.count(c->second)) continue;
+        o = clones[cloneAt.at(c->second)];
+      }
+      const gp_Trsf world = document_.worldTransform(*original), parentWorld = document_.parentTransform(*original);
+      if (const Status s = mirrorObjectForLane(o, parentWorld, world, across, upright, flipHands, context, report.handsFlipped,
+                                               report.fixturesFlipped);
+          !s)
+        return R::failure(s.message());
+      if (copy) clones[cloneAt.at(o.id)] = o;
+      else changes.modify(o);
+    }
+    for (const Object& c : clones) changes.add(c);
+  }
+  refitWallsToRoofs(document_, changes, context);
+  refitStairOpenings(document_, changes, context);
+  if (!copy)
+    if (const Status settled = settleMoves(document_, changes, context); !settled) return R::failure(settled.message());
+  const char* name = copy ? "Mirror Copy" : "Mirror";
+  history_.beginGroup(name);
+  history_.execute(changes.build(name));
+  if (copy) refollowCopies(copyOf, made);
+  auto settled = settleOverlaps(copy ? made : roots);
+  if (!settled) {
+    history_.abortGroup();
+    return R::failure(settled.error());
+  }
+  history_.endGroup();
+  report.ids = settledIds(copy ? made : roots, *settled);
+  return report;
+}
+
+Result<Modeler::MirrorReport> Modeler::mirrorAcrossFace(const std::vector<ObjectId>& ids, const TopoDS_Face& worldFace,
+                                                        bool copy, bool flipHands) {
+  if (worldFace.IsNull()) return Result<MirrorReport>::failure("No face");
+  const BRepAdaptor_Surface surface(worldFace);
+  if (surface.GetType() != GeomAbs_Plane) return Result<MirrorReport>::failure("The mirror face must be flat");
+  const gp_Pln plane = surface.Plane();
+  return mirror(ids, plane.Location(), plane.Axis().Direction(), copy, flipHands);
+}
+
+Result<std::pair<gp_Pnt, gp_Dir>> Modeler::mirrorPlaneOfLine(const gp_Pnt& p, const gp_Pnt& q) {
+  const gp_Vec along(q.X() - p.X(), q.Y() - p.Y(), 0.0);
+  if (along.Magnitude() < tolerance::kMinDimension)
+    return Result<std::pair<gp_Pnt, gp_Dir>>::failure("The mirror line must not be upright or of no length (two points apart in plan)");
+  return std::make_pair(p, gp_Dir(-along.Y(), along.X(), 0.0));
+}
+
+Result<std::vector<ObjectId>> Modeler::copyPlaced(const std::vector<ObjectId>& ids, const std::vector<gp_Trsf>& placements,
+                                                  const std::string& commandName) {
+  using R = Result<std::vector<ObjectId>>;
+  const std::vector<ObjectId> roots = topmost(ids);
+  if (roots.empty()) return R::failure("Nothing selected");
+  if (placements.empty()) return R::failure("No copies to make");
+  if (placements.size() > 10000) return R::failure("At most 10000 copies in one step");
+  std::size_t perCopy = 0;
+  for (const ObjectId& id : roots) {
+    if (!document_.find(id)) return R::failure("Object not found: " + id);
+    perCopy += document_.subtree(id).size();
+  }
+  const std::size_t spent = history_.groupObjectChanges();
+  const std::size_t room = spent < kMaxObjectsPerStep ? kMaxObjectsPerStep - spent : 0;
+  if (perCopy * placements.size() > room)
+    return R::failure("The copies would make " + std::to_string(perCopy * placements.size()) + " objects, more than the " +
+                      std::to_string(room) + " one step may still make; nothing was changed");
+  ChangeSet changes(document_);
+  std::vector<ObjectId> created;
+  std::vector<std::pair<std::map<ObjectId, ObjectId>, std::vector<ObjectId>>> copies;
+  for (const gp_Trsf& at : placements) {
+    if (landsOnItself(at)) continue;
+    copies.emplace_back();
+    for (const ObjectId& id : roots) {
+      std::vector<Object> clones = cloneSubtree(id, document_.find(id)->parent, &copies.back().first);
+      Object& root = clones.front();
+      root.transform = localDelta(document_.parentTransform(root), at) * root.transform;
+      created.push_back(root.id);
+      copies.back().second.push_back(root.id);
+      for (const Object& c : clones) changes.add(c);
+    }
+  }
+  if (created.empty()) return R::failure("Every copy would land on the original");
+  history_.beginGroup(commandName);
+  history_.execute(changes.build(commandName));
+  for (const auto& [copyOf, made] : copies) refollowCopies(copyOf, made);
+  auto settled = settleOverlaps(created);
+  if (!settled) {
+    history_.abortGroup();
+    return R::failure(settled.error());
+  }
+  history_.endGroup();
+  return settledIds(created, *settled);
+}
+
+Result<std::vector<ObjectId>> Modeler::distribute(const std::vector<ObjectId>& ids, const gp_Pnt& from, const gp_Pnt& to,
+                                                  int count) {
+  if (count < 1 || count > 10000) return Result<std::vector<ObjectId>>::failure("count must be between 1 and 10000");
+  const gp_Vec whole(from, to);
+  if (whole.Magnitude() < tolerance::kMinDimension) return Result<std::vector<ObjectId>>::failure("The two points are the same");
+  std::vector<gp_Trsf> placements;
+  for (int k = 1; k <= count; ++k) {
+    gp_Trsf t;
+    t.SetTranslation(whole * (static_cast<double>(k) / count));
+    placements.push_back(t);
+  }
+  return copyPlaced(ids, placements, "Distribute");
+}
+
+Result<std::vector<ObjectId>> Modeler::arrayGrid(const std::vector<ObjectId>& ids, const gp_Vec& xStep, int nx,
+                                                 const gp_Vec& yStep, int ny) {
+  using R = Result<std::vector<ObjectId>>;
+  if (nx < 1 || ny < 1 || nx > 1000 || ny > 1000) return R::failure("Each count is 1 to 1000");
+  if (nx * ny < 2) return R::failure("The array needs more than one place (nx x ny at least 2)");
+  if (nx > 1 && xStep.Magnitude() < tolerance::kMinDimension) return R::failure("The first step has no length");
+  if (ny > 1 && yStep.Magnitude() < tolerance::kMinDimension) return R::failure("The second step has no length");
+  if (nx > 1 && ny > 1 && xStep.Crossed(yStep).Magnitude() < 1e-6 * xStep.Magnitude() * yStep.Magnitude())
+    return R::failure("The two steps go the same way: the copies would lie on one line");
+  std::vector<gp_Trsf> placements;
+  for (int j = 0; j < ny; ++j) {
+    for (int i = 0; i < nx; ++i) {
+      if (i == 0 && j == 0) continue;
+      gp_Trsf t;
+      t.SetTranslation(xStep * i + yStep * j);
+      placements.push_back(t);
+    }
+  }
+  return copyPlaced(ids, placements, "Array");
+}
+
+
 }  // namespace sbr::doc

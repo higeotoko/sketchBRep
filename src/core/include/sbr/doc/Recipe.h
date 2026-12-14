@@ -365,6 +365,15 @@ struct ScaleOp {
   double factor = 1.0;
 };
 
+// Lane mirror (G-E, docs/lanes/mirror.md): the shape mirrored across the plane through `point`
+// normal to `normal` (object coordinates). Exact (planes stay planes, arcs arcs); the steps before
+// it keep their parameters. Objects whose meaning is read from their recipe (walls, members,
+// stairs, slabs) are mirrored through their own parameters instead and never get this step.
+struct MirrorOp {
+  gp_Pnt point;
+  gp_Dir normal{1, 0, 0};
+};
+
 // A face taken out (SketchUp: select a face, Delete): the solid becomes an
 // open shell that can still be drawn on, painted and filled again.
 struct RemoveFaceOp {
@@ -432,7 +441,7 @@ struct InsetOp {
 
 using Modifier = std::variant<ExtrudeOp, PushPullOp, OffsetOp, RevolveOp, SplitOp, OffsetFaceOp, HoleOp, ScaleOp,
                               RemoveFaceOp, CapHolesOp, ReverseOp, MoveVerticesOp, InsetOp, StretchOp,
-                              MergeAcrossOp, CurveIntervalOp, ImprintOp, FilletOp, ShellOp>;
+                              MergeAcrossOp, CurveIntervalOp, ImprintOp, FilletOp, ShellOp, MirrorOp>;
 
 struct Recipe {
   BaseFeature base;

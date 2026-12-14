@@ -670,6 +670,9 @@ json modifierToJson(const Modifier& m) {
           [](const ScaleOp& op) {
             return json{{"type", "scale"}, {"center", toJson(op.center)}, {"factor", op.factor}};
           },
+          [](const MirrorOp& op) {  // lane mirror (G-E)
+            return json{{"type", "mirror"}, {"point", toJson(op.point)}, {"normal", toJson(op.normal)}};
+          },
           [](const RemoveFaceOp& op) {
             json j = {{"type", "removeface"}};
             if (op.plane) j["face"] = faceRefToJson(*op.plane);
@@ -754,6 +757,7 @@ Modifier modifierFrom(const json& j) {
     return op;
   }
   if (type == "scale") return ScaleOp{pointFrom(j.at("center")), j.at("factor").get<double>()};
+  if (type == "mirror") return MirrorOp{pointFrom(j.at("point")), dirFrom(j.at("normal"))};  // lane mirror
   if (type == "stretch") {
     StretchOp op;
     op.center = pointFrom(j.at("center"));
