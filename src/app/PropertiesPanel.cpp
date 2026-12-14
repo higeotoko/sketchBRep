@@ -587,6 +587,26 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       emit bearingWallRequested(QString::fromStdString(args.dump()));
     });
   };
+  // Lane wallframe (M-6): walls selected: 架構を作る (the timber frame from the walls drawn, generate_frame from_walls).
+  const auto wallFrameRow = [&] {
+    if (selection.empty()) return;
+    for (const auto& sid : selection) {
+      const doc::Object* so = modeler.document().find(sid);
+      if (!so || !so->attributes.count("kind") || so->attributes.at("kind") != "wall") return;
+    }
+    bool framed = false;
+    for (const auto& o : modeler.document().objects())
+      if (const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) framed = true;
+    auto* title = new QLabel(tr("<b>架構</b>"));
+    title->setObjectName(QStringLiteral("partTitle"));
+    form_->addRow(title);
+    auto* make = new QPushButton(framed ? tr("壁から架構を作り直す") : tr("壁から架構を作る"));
+    make->setObjectName(QStringLiteral("wallFrameApply"));
+    make->setToolTip(tr("描いた壁の線・角・T 字・十字・開口から、柱・間柱・土台・横架材・まぐさ・窓台・受けを作ります"
+                        "（通り芯が無くても作れます。AI の generate_frame {from_walls} と同じ。Ctrl+Z で 1 回で戻せます）"));
+    form_->addRow(make);
+    connect(make, &QPushButton::clicked, this, [this] { emit wallFrameRequested(); });
+  };
   if (selection.size() != 1) {
     QString text = selection.empty() ? tr("未選択") : tr("%1 個のオブジェクト").arg(selection.size());
     if (!elementSummary.isEmpty()) text = tr("選択: %1").arg(elementSummary) + QStringLiteral("\n") + text;
@@ -594,6 +614,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     floorPostRow();
     jointRow();
     bearingWallRow();
+    wallFrameRow();
     return;
   }
   const doc::Document& document = modeler.document();
@@ -603,6 +624,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   floorPostRow();  // docs/lanes/permit-gaps.md: a steel floor post: its product first
   jointRow();      // lane frame238 (B): a member's joint / a brace's cross reinforcement
   bearingWallRow();  // lane bearingwall (M-5): a wall: 耐力壁を入れる
+  wallFrameRow();    // lane wallframe (M-6): a wall: 架構を作る
 
   // ===== A roof (docs/90 G-08): kind, storey, reference, sizes - the same order as other parts.
   if (const auto kind = o->attributes.find("kind"); kind != o->attributes.end() && kind->second == "roof") {

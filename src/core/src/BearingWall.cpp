@@ -124,7 +124,7 @@ Frame frameOf(const doc::Modeler& m, const std::string& wanted) {
     f.root = roots.front();
   } else if (roots.empty()) {
     refuse("FRAME", "木造架構がありません（耐力壁は架構の筋かい・柱と一緒に入れます）",
-           "generate_frame で架構を作ってから入れます（壁から架構を作る命令は M-6 で足す予定）");
+           "generate_frame {from_walls: true}（画面は壁を選んで「壁から架構を作る」）で描いた壁から架構を作るか、generate_frame で架構を作ってから入れます");
   } else {
     refuse("FRAME", "木造架構が " + std::to_string(roots.size()) + " つあります", "frame に架構のグループの id を渡します");
   }
