@@ -896,7 +896,9 @@ Handle(AIS_Shape) Viewport::makeDisplay(const doc::Object& object, Entry& entry)
   entry.builtLocation = entry.canonicalWorld.Location();
   entry.shown = gp_Trsf();
   const TopoDS_Shape& local = object.shape;
-  if (local.Location().IsIdentity()) {
+  // Lane intersect: softened edges shade smooth on the object's own display copy (not shared with other placements).
+  const std::vector<int> soft = doc::softEdgeIndices(object);
+  if (local.Location().IsIdentity() && soft.empty()) {
     // Same local shape (e.g. every placement of a component): one display
     // copy and tessellation, placed per entry.
     const ProtoKey key{local.TShape().get(), static_cast<int>(local.Orientation())};
@@ -909,6 +911,7 @@ Handle(AIS_Shape) Viewport::makeDisplay(const doc::Object& object, Entry& entry)
         world.Form() == gp_Identity ? proto.display : proto.display.Moved(TopLoc_Location(world));
   } else {
     entry.displayShape = display::makeDisplayCopy(entry.canonicalWorld);
+    if (!soft.empty()) display::smoothAcrossSoftEdges(entry.displayShape, soft, quality_);  // lane intersect
   }
   entry.displayFaces.Clear();
   entry.canonicalFaces.Clear();

@@ -1,6 +1,13 @@
 #include "sbr/display/DisplayMesh.h"
 
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
+#include <cmath>
+#include <functional>
+#include <map>
+#include <set>
+#include <tuple>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRep_Tool.hxx>
@@ -13,6 +20,110 @@
 #include <TopoDS.hxx>
 
 namespace sbr::display {
+
+int smoothAcrossSoftEdges(const TopoDS_Shape& display, const std::vector<int>& softEdges, const DisplayQuality& quality) {
+  if (display.IsNull() || softEdges.empty()) return 0;
+  TopTools_IndexedMapOfShape edges, faces;
+  TopExp::MapShapes(display, TopAbs_EDGE, edges);
+  TopExp::MapShapes(display, TopAbs_FACE, faces);
+  TopTools_IndexedDataMapOfShapeListOfShape edgeFaces;
+  TopExp::MapShapesAndAncestors(display, TopAbs_EDGE, TopAbs_FACE, edgeFaces);
+  // Faces joined across soft edges: one smooth group each.
+  std::vector<int> group(faces.Extent() + 1);
+  for (int i = 0; i <= faces.Extent(); ++i) group[i] = i;
+  const std::function<int(int)> root = [&](int i) { return group[i] == i ? i : group[i] = root(group[i]); };
+  std::vector<bool> smooth(faces.Extent() + 1, false);
+  for (int e : softEdges) {
+    if (e < 1 || e > edges.Extent()) continue;
+    const int k = edgeFaces.FindIndex(edges(e));
+    if (k == 0) continue;
+    int first = 0;
+    for (const TopoDS_Shape& f : edgeFaces(k)) {
+      const int i = faces.FindIndex(f);
+      if (i == 0) continue;
+      smooth[i] = true;
+      if (first == 0) first = i;
+      else group[root(i)] = root(first);
+    }
+  }
+  BRepMesh_IncrementalMesh mesher(display, quality.linearDeflection, Standard_False, quality.angularDeflection,
+                                  Standard_True);
+  // The faces' outward normals at their nodes, summed per group where they meet (one per face at a point).
+  using Key = std::tuple<long long, long long, long long>;
+  const auto keyOf = [](const gp_Pnt& p) {
+    return Key{std::llround(p.X() * 100), std::llround(p.Y() * 100), std::llround(p.Z() * 100)};
+  };
+  struct Node {
+    std::vector<gp_Dir> normals;  // outward, world
+    std::vector<Key> keys;
+  };
+  std::map<int, Node> nodes;  // by face
+  std::map<std::pair<int, Key>, gp_Vec> sums;
+  for (int i = 1; i <= faces.Extent(); ++i) {
+    if (!smooth[i]) continue;
+    const TopoDS_Face face = TopoDS::Face(faces(i));
+    TopLoc_Location location;
+    const Handle(Poly_Triangulation) tri = BRep_Tool::Triangulation(face, location);
+    if (tri.IsNull() || tri->NbNodes() == 0) continue;
+    const gp_Trsf trsf = location.Transformation();
+    BRepAdaptor_Surface surface(face, Standard_False);
+    // Per node: the surface's normal (outward), else the triangles'.
+    std::vector<gp_Vec> fromTriangles(tri->NbNodes() + 1, gp_Vec(0, 0, 0));
+    for (int t = 1; t <= tri->NbTriangles(); ++t) {
+      int a, b, c;
+      tri->Triangle(t).Get(a, b, c);
+      const gp_Pnt pa = tri->Node(a), pb = tri->Node(b), pc = tri->Node(c);
+      const gp_Vec n = gp_Vec(pa, pb).Crossed(gp_Vec(pa, pc));
+      fromTriangles[a] += n;
+      fromTriangles[b] += n;
+      fromTriangles[c] += n;
+    }
+    Node node;
+    std::set<Key> mine;
+    for (int n = 1; n <= tri->NbNodes(); ++n) {
+      gp_Vec normal(0, 0, 0);
+      if (tri->HasUVNodes()) {
+        const gp_Pnt2d uv = tri->UVNode(n);
+        gp_Pnt p;
+        gp_Vec du, dv;
+        surface.D1(uv.X(), uv.Y(), p, du, dv);
+        normal = du.Crossed(dv);  // the surface's own way, in the face's frame (without its location)
+        if (normal.Magnitude() > 1e-12 && face.Orientation() == TopAbs_REVERSED) normal.Reverse();
+        if (normal.Magnitude() > 1e-12) normal.Transform(trsf);
+      }
+      if (normal.Magnitude() < 1e-12) {
+        normal = fromTriangles[n];
+        if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
+        normal.Transform(trsf);
+      }
+      if (normal.Magnitude() < 1e-12) normal = gp_Vec(0, 0, 1);
+      const gp_Dir outward(normal);
+      const Key key = keyOf(tri->Node(n).Transformed(trsf));
+      node.normals.push_back(outward);
+      node.keys.push_back(key);
+      if (mine.insert(key).second) sums[{root(i), key}] += gp_Vec(outward);
+    }
+    nodes[i] = std::move(node);
+  }
+  int done = 0;
+  for (auto& [i, node] : nodes) {
+    const TopoDS_Face face = TopoDS::Face(faces(i));
+    TopLoc_Location location;
+    const Handle(Poly_Triangulation) tri = BRep_Tool::Triangulation(face, location);
+    const gp_Trsf back = location.Transformation().Inverted();
+    tri->AddNormals();
+    for (int n = 1; n <= tri->NbNodes(); ++n) {
+      gp_Vec v = sums[{root(i), node.keys[n - 1]}];
+      if (v.Magnitude() < 1e-12) v = gp_Vec(node.normals[n - 1]);
+      // Stored the surface's own way in the triangulation's frame: the viewer turns reversed faces' round.
+      if (face.Orientation() == TopAbs_REVERSED) v.Reverse();
+      v.Transform(back);
+      tri->SetNormal(n, gp_Dir(v));
+    }
+    ++done;
+  }
+  return done;
+}
 
 TopoDS_Shape makeDisplayCopy(const TopoDS_Shape& canonical) {
   if (canonical.IsNull()) return canonical;

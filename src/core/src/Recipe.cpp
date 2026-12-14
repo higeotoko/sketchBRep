@@ -550,9 +550,10 @@ Result<TopoDS_Shape> regenerate(const Recipe& recipe, const RegenContext& contex
               // would go through every face the ones before made.
               std::vector<TopoDS_Edge> edges;
               std::size_t j = i;
+              const bool anyFace = std::get<ImprintOp>(recipe.modifiers[i]).anyFace;  // lane intersect
               for (; j < recipe.modifiers.size(); ++j) {
                 const auto* op = std::get_if<ImprintOp>(&recipe.modifiers[j]);
-                if (!op) break;
+                if (!op || op->anyFace != anyFace) break;
                 if (!op->edges.recipe) return Result<TopoDS_Shape>::failure("Curved-face line missing");
                 auto drawn = regenerateShared(op->edges.recipe, context);
                 if (!drawn) return Result<TopoDS_Shape>::failure(drawn.error());
@@ -561,7 +562,7 @@ Result<TopoDS_Shape> regenerate(const Recipe& recipe, const RegenContext& contex
               }
               i = j - 1;
               imprinted.insert(imprinted.end(), edges.begin(), edges.end());
-              return geom::imprintEdges(shape, edges);
+              return geom::imprintEdges(shape, edges, anyFace);
             },
             [&](const CurveIntervalOp& op) -> Result<TopoDS_Shape> {
               TopTools_IndexedMapOfShape edges;
@@ -882,7 +883,7 @@ std::string describe(const Recipe& recipe) {
                    [&](const RemoveFaceOp&) { out << " > Delete face"; },
                    [&](const CapHolesOp&) { out << " > Fill holes"; },
                    [&](const MergeAcrossOp&) { out << " > Erase line"; },
-                   [&](const ImprintOp&) { out << " > Divide curved face"; },
+                   [&](const ImprintOp& op) { out << (op.anyFace ? " > Intersect faces" : " > Divide curved face"); },
                    [&](const CurveIntervalOp&) { out << " > Curve interval"; },
                    [&](const ReverseOp&) { out << " > Reverse faces"; },
                    [&](const MoveVerticesOp& op) {

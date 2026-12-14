@@ -128,4 +128,15 @@ std::vector<int> hiddenEdgeIndices(const Object& object) {
   return out;
 }
 
+std::vector<int> softEdgeIndices(const Object& object) {
+  bool any = false;
+  for (const EdgeMark& mark : object.hiddenEdges) any = any || mark.soft;
+  if (!any || object.shape.IsNull()) return {};
+  Object probe;
+  probe.shape = object.shape;
+  for (const EdgeMark& mark : object.hiddenEdges)
+    if (mark.soft) probe.hiddenEdges.push_back(mark);
+  return hiddenEdgeIndices(probe);
+}
+
 }  // namespace sbr::doc

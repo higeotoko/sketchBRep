@@ -681,8 +681,10 @@ json modifierToJson(const Modifier& m) {
             return json{{"type", "mergeacross"}, {"point", toJson(op.point)}, {"direction", toJson(op.direction)}};
           },
           [](const ImprintOp& op) {
-            return json{{"type", "imprint"},
-                        {"edges", {{"name", op.edges.name}, {"placement", toJson(op.edges.placement)}, sharedRecipe(op.edges.recipe)}}};
+            json j{{"type", "imprint"},
+                   {"edges", {{"name", op.edges.name}, {"placement", toJson(op.edges.placement)}, sharedRecipe(op.edges.recipe)}}};
+            if (op.anyFace) j["any_face"] = true;  // lane intersect
+            return j;
           },
           [](const CurveIntervalOp& op) {
             return json{{"type", "curveinterval"}, {"edge", op.edge}, {"edge_count", op.edgeCount},
@@ -802,7 +804,8 @@ Modifier modifierFrom(const json& j) {
   }
   if (type == "imprint") {
     const json& e = j.at("edges");
-    return ImprintOp{BooleanOperand{sharedRecipeFrom(e), trsfFrom(e.at("placement")), e.value("name", std::string())}};
+    return ImprintOp{BooleanOperand{sharedRecipeFrom(e), trsfFrom(e.at("placement")), e.value("name", std::string())},
+                     j.value("any_face", false)};
   }
   throw std::runtime_error("unknown modifier type: " + type);
 }
@@ -958,7 +961,11 @@ json objectToJson(const Object& o, const Color& shown, ShapeTable& shapes) {
   }
   if (!o.hiddenEdges.empty()) {
     json edges = json::array();
-    for (const EdgeMark& e : o.hiddenEdges) edges.push_back({{"point", toJson(e.point)}, {"direction", toJson(e.direction)}});
+    for (const EdgeMark& e : o.hiddenEdges) {
+      json mark{{"point", toJson(e.point)}, {"direction", toJson(e.direction)}};
+      if (e.soft) mark["soft"] = true;  // lane intersect
+      edges.push_back(std::move(mark));
+    }
     j["hiddenEdges"] = edges;
   }
   if (!o.attributes.empty()) j["attributes"] = o.attributes;
@@ -1010,7 +1017,8 @@ Object objectFrom(const json& j, const RegenContext& context, std::vector<std::s
     }
   }
   if (j.contains("hiddenEdges")) {
-    for (const json& e : j.at("hiddenEdges")) o.hiddenEdges.push_back({pointFrom(e.at("point")), dirFrom(e.at("direction"))});
+    for (const json& e : j.at("hiddenEdges"))
+      o.hiddenEdges.push_back({pointFrom(e.at("point")), dirFrom(e.at("direction")), e.value("soft", false)});
   }
   if (j.contains("transform")) o.transform = trsfFrom(j.at("transform"));
   if (j.contains("attributes")) o.attributes = j.at("attributes").get<std::map<std::string, std::string>>();

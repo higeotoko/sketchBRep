@@ -1779,6 +1779,9 @@ void MainWindow::buildMenus() {
     }
     report(modeler_.showHiddenEdges(ids));
   });
+  edit->addSeparator();
+  addIntersectSoftenActions(edit);  // lane intersect
+  edit->addSeparator();
   edit->addAction(tr("すべて選択"), QKeySequence::SelectAll, this, &MainWindow::selectAll);
   edit->addAction(tr("選択を非表示"), QKeySequence(tr("Ctrl+H")), this, [this] {
     const std::vector<doc::ObjectId> ids = selection();
@@ -7733,6 +7736,8 @@ QMenu* MainWindow::buildContextMenu(const QPoint& pos) {
       }
       menu->addSeparator();
     }
+    addIntersectSoftenActions(menu);  // lane intersect: 面の交差・柔らかく
+    menu->addSeparator();
     menu->addAction(tr("グループ化"), this, &MainWindow::groupSelection);
     menu->addAction(tr("コンポーネントを作成"), this, &MainWindow::makeComponent);
     // Following (docs/42): only when asked, the first one picked the host.

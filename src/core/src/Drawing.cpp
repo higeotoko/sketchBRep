@@ -1869,6 +1869,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   };
   std::vector<SeenPart> seenParts;
   bool anySeen = false;
+  // Lane intersect (G-C): the bodies' hidden (softened) edges, not their outline here: left out of the seen lines.
+  std::vector<std::vector<gp_Pnt2d>> hiddenEdgeLines2d;
   std::vector<Item> cut, fills, loose, layerLines, hatches, compartmentLines;
   const bool compartmentView = (spec.kind == ViewKind::Plan || spec.kind == ViewKind::Section) &&
       spec.within.empty() && spec.framingPreset.empty() && !spec.insulation && spec.bracingFloor.empty() && !spec.memberLabels;
@@ -2001,6 +2003,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     const bool beyondDepth = !sitePlan && uz1 < -keepDepth;
     if (gone || beyondDepth) continue;
     const bool across = cutting && uz1 > kOnPlane;
+    if (body && !o.hiddenEdges.empty()) {  // lane intersect
+      for (const auto& l : doc::hiddenEdgeLines(o, document.worldTransform(o), n)) {
+        std::vector<gp_Pnt2d> flat;
+        for (const gp_Pnt& p : l) flat.push_back(proj.uv(p));
+        hiddenEdgeLines2d.push_back(std::move(flat));
+      }
+    }
     try {
       if (curve) {
         needWorld();
@@ -2456,6 +2465,33 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       } catch (const Standard_Failure& e) {
         view.notes.push_back("Hidden lines could not be worked out: " + kernelMessage(e));
       }
+    }
+    if (!hiddenEdgeLines2d.empty()) {  // lane intersect: softened / hidden edges are not lines on the drawing
+      const auto onHiddenEdge = [&](const Item& item) {
+        const std::vector<gp_Pnt2d> at = samples(item);
+        if (at.empty()) return false;
+        const double tol = std::max(0.5, deflection);
+        for (const auto& l : hiddenEdgeLines2d) {
+          bool all = true;
+          for (const gp_Pnt2d& p : at) {
+            double best = 1e300;
+            for (std::size_t k = 1; k < l.size(); ++k) {
+              const gp_Vec2d ab(l[k - 1], l[k]), ap(l[k - 1], p);
+              const double len2 = ab.SquareMagnitude();
+              const double t = len2 > 0 ? std::clamp(ap.Dot(ab) / len2, 0.0, 1.0) : 0.0;
+              best = std::min(best, p.Distance(gp_Pnt2d(l[k - 1].XY() + ab.XY() * t)));
+            }
+            if (best > tol) {
+              all = false;
+              break;
+            }
+          }
+          if (all) return true;
+        }
+        return false;
+      };
+      visible.erase(std::remove_if(visible.begin(), visible.end(), onHiddenEdge), visible.end());
+      hidden.erase(std::remove_if(hidden.begin(), hidden.end(), onHiddenEdge), hidden.end());
     }
   }
   if (sitePlan) {

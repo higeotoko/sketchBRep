@@ -756,6 +756,7 @@ json describeObject(const doc::Modeler& m, const doc::Object& o, bool withFaces)
   if (!o.parent.empty()) j["parent"] = o.parent;
   if (o.locked) j["locked"] = true;  // docs/lanes/mcp-thick.md: set_locked's read-back
   if (!o.hiddenEdges.empty()) j["hidden_edges"] = doc::hiddenEdgeIndices(o);  // set_edges_hidden's (edge numbers)
+  if (const auto soft = doc::softEdgeIndices(o); !soft.empty()) j["soft_edges"] = soft;  // lane intersect: soften_edges'
   if (!o.attributes.empty()) j["attributes"] = o.attributes;
   if (const doc::GridSpec* grid = m.gridSpec(o.id)) j["grid"] = gridJson(*grid);
   if (o.gridPin) {
@@ -2266,6 +2267,57 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          must(m.showHiddenEdges(ids(a, "ids")));
          return idsResult(ids(a, "ids"));
+       }},
+      // Lane intersect (G-C, docs/lanes/intersect.md).
+      {"intersect_faces",
+       "Intersect Faces, as in SketchUp: where the objects meet, their faces are divided along the lines they meet "
+       "in; the form does not change, and each piece can then be pushed / pulled, painted or deleted on its own "
+       "(get_object lists the faces). with = \"selection\" (default: the objects with each other, 2 or more) or "
+       "\"model\" (the objects with everything visible). Groups count as what they hold. Only solids, faces and "
+       "open shapes made by drawing are divided: walls, floors, roofs, members and other building elements (their "
+       "parameters make their form, which a division could not keep), components and locked objects are not - they "
+       "still divide the others; 'skipped' gives each one's reason. preview = true: what would be divided, nothing "
+       "changes. One undo step; nothing changes on a failure (also when nothing meets).",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}},
+               "with": {"type": "string", "enum": ["selection", "model"]}, "preview": {"type": "boolean"}},
+               "required": ["ids"]}),
+       [](doc::Modeler& m, const json& a) {
+         const std::string with = a.value("with", std::string("selection"));
+         if (with != "selection" && with != "model") throw ApiError("'with' is selection or model");
+         const bool preview = a.value("preview", false);
+         const auto outcome = m.intersectFaces(ids(a, "ids"), with == "model", preview);
+         if (!outcome) throw ApiError(outcome.error());
+         json divided = json::array(), skipped = json::array();
+         for (const auto& d : outcome->divided)
+           divided.push_back({{"id", d.id}, {"faces_before", d.facesBefore}, {"faces_after", d.facesAfter},
+                              {"lines", d.lines}});
+         for (const auto& [id, why] : outcome->skipped) skipped.push_back({{"id", id}, {"reason", why}});
+         return json{{"divided", divided}, {"skipped", skipped}, {"preview", preview}};
+       }},
+      {"soften_edges",
+       "Soften Edges, as in SketchUp: the edges of the objects (and of what they hold) where the faces on both "
+       "sides meet at 'angle' degrees or less (default 20; their normals turning by at most that) are hidden and "
+       "shaded smooth across; edges softened before above the angle are shown again. Lines dividing a flat face "
+       "stay. Display only: the faces and the shape stay, and a softened edge is not drawn on drawings except where "
+       "it is the outline. angle 0 unsoftens. Read back with get_object (soft_edges, hidden_edges). One undo step.",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}},
+               "angle": {"type": "number"}}, "required": ["ids"]}),
+       [](doc::Modeler& m, const json& a) {
+         const auto outcome = m.softenEdges(ids(a, "ids"), a.value("angle", 20.0));
+         if (!outcome) throw ApiError(outcome.error());
+         json skipped = json::array();
+         for (const auto& [id, why] : outcome->skipped) skipped.push_back({{"id", id}, {"reason", why}});
+         return json{{"changed", outcome->objects}, {"soft_edges", outcome->softened}, {"skipped", skipped}};
+       }},
+      {"unsoften_edges",
+       "Unsoften: the softened edges of the objects (and of what they hold) are shown again and shaded sharp; "
+       "edges hidden by hand (set_edges_hidden) stay hidden. One undo step.",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}},
+               "required": ["ids"]}),
+       [](doc::Modeler& m, const json& a) {
+         const auto outcome = m.unsoftenEdges(ids(a, "ids"));
+         if (!outcome) throw ApiError(outcome.error());
+         return json{{"changed", outcome->objects}};
        }},
       {"erase_line",
        "The eraser on a line, as in SketchUp: on a loose line / arc only the piece between its neighbouring "
@@ -8874,7 +8926,8 @@ const std::map<std::string, std::string>& readBacks() {
       {"sweep2", "get_object"}, {"edge_surface", "get_object"}, {"patch", "get_object"},
       {"fillet_edges", "get_object"}, {"chamfer_edges", "get_object"}, {"fillet_corners", "get_object"},
       {"fillet_lines", "get_object"}, {"add_edge_points", "get_object"}, {"trim", "get_object"},
-      {"extend", "get_object"} /* lane trimedit */, {"shell", "get_object"}, {"group", "list_objects"}, {"ungroup", "list_objects"},
+      {"extend", "get_object"} /* lane trimedit */, {"intersect_faces", "get_object"},
+      {"soften_edges", "get_object"}, {"unsoften_edges", "get_object"} /* lane intersect */, {"shell", "get_object"}, {"group", "list_objects"}, {"ungroup", "list_objects"},
       {"make_component", "get_object"}, {"set_definition_parameter", "placement_parameters"},
       {"set_placement_parameter", "placement_parameters"}, {"clear_placement_parameters", "placement_parameters"},
       {"make_unique", "get_object"}, {"mirror_placement", "get_object"}, {"set_component_axes", "get_object"},
