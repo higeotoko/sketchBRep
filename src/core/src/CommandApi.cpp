@@ -54,6 +54,7 @@
 #include "sbr/ConstructionFrame.h"
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/BearingWall.h"  // lane bearingwall (M-5)
+#include "sbr/WallFrame.h"  // lane wallframe (M-6)
 #include "sbr/KernelError.h"
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
@@ -1395,7 +1396,49 @@ json changesSince(const doc::Modeler& m, const json& a) {
 json runPlaceOnGrid(doc::Modeler& m, const json& args);
 
 // generate_frame's run (preview or apply), shared with set_frame_member_sections (lane frameinputs).
-json generateFrameCommand(doc::Modeler& m, const json& a) {
+json generateFrameCommand(doc::Modeler& m, const json& given) {
+  // Lane wallframe (M-6, docs/lanes/wallframe.md): from_walls: the inputs read from the walls drawn (the grid, the plans,
+  // the columns, sills and openings); inputs given beside it win key by key. The record of what was read from which wall
+  // is kept in the frame's inputs (from_walls) and answered with the members found on each wall.
+  json a = given;
+  json fromWalls = nullptr;
+  if (a.contains("from_walls") && !a.at("from_walls").is_null() && a.at("from_walls") != false) {
+    json derived;
+    try {
+      derived = construction::wallFrameInputs(m, a.at("from_walls"), a.value("replace", std::string()));
+    } catch (const std::runtime_error& e) {
+      throw ApiError(e.what());
+    }
+    json inputs = derived.at("inputs");
+    json report = derived.at("report");
+    json own = json::array();
+    const json givenInputs = a.value("inputs", json::object());  // not a temporary in the loop
+    for (const auto& [k, v] : givenInputs.items()) {
+      // columns and interior_sills given are added to those read from the walls (a 棟持ち柱, a sill under a future
+      // wall); every other key given replaces the one read
+      if ((k == "columns" || k == "interior_sills") && v.is_array() && inputs.contains(k) && inputs.at(k).is_array())
+        for (const auto& e : v) inputs[k].push_back(e);
+      else
+        inputs[k] = v;
+      own.push_back(k);
+    }
+    report["inputs_given"] = own;
+    a["inputs"] = inputs;
+    a.erase("from_walls");
+    if (!report.value("upper_columns_on_beams", json::array()).empty() || !report.value("upper_walls_over_rooms", json::array()).empty())
+      construction::sizeWallFrameBeams(m, a, report);
+    a["inputs"]["from_walls"] = report;
+    fromWalls = report;
+  }
+  const auto wallsAnswer = [&](const doc::Document& after, json& result) {
+    if (fromWalls.is_null()) return;
+    json r = fromWalls;
+    r.erase("decided");
+    r["members"] = construction::wallFrameMembers(after, result.value("frame", std::string()), fromWalls);
+    r["inputs"] = a.at("inputs");
+    r["inputs"].erase("from_walls");
+    result["from_walls"] = r;
+  };
   // docs/lanes/smallfix4.md: made again (replace), the frame's sills are new objects and a foundation plan made
   // from them asks to be made again (stage 8). Said in the answer with the command to do it; never done here.
   const std::string replacing = a.value("replace", std::string());
@@ -1439,6 +1482,7 @@ json generateFrameCommand(doc::Modeler& m, const json& a) {
     json result=json::parse(must(scratch.generateFrame(trial.dump())));
     if (!movedLevels.is_null()) result["moved_levels"] = movedLevels;
     foundations(scratch.document(), result);
+    wallsAnswer(scratch.document(), result);
     result["preview"]=true;result["revision"]=m.history().revision();
     result["apply"]={{"preview",false},{"expected_revision",m.history().revision()}};
     return result;
@@ -1454,6 +1498,7 @@ json generateFrameCommand(doc::Modeler& m, const json& a) {
       m.history().endGroup();
       result["moved_levels"] = movedLevels;
       foundations(m.document(), result);
+      wallsAnswer(m.document(), result);
       result["preview"] = false;
       return result;
     } catch (...) {
@@ -1463,6 +1508,7 @@ json generateFrameCommand(doc::Modeler& m, const json& a) {
   }
   json result=json::parse(must(m.generateFrame(a.dump())));
   foundations(m.document(), result);
+  wallsAnswer(m.document(), result);
   result["preview"]=false;return result;
 }
 
@@ -7254,13 +7300,40 @@ const std::vector<CommandDef>& commands() {
        "(docs/lanes/smallfix4.md: by frame|sources|pads, status after, regenerable, args for generate_foundation) and a "
        "warning tells each one to make again (stage 8 says 土台が変わりました); the foundation is never remade here: "
        "ask the person, then generate_foundation {replace} with the same inputs. "
-       "No section safety or wall-quantity evaluation.",
+       "No section safety or wall-quantity evaluation. "
+       "from_walls (lane wallframe, M-6): true or {walls:[ids] (default every wall), opening_side_columns, module (default 910, or 1000 when "
+       "more of the walls' lines fall on it), column_pitch (interior walls' columns no farther apart, default 2 modules: "
+       "慣行・要確認), interior_sills:true, size_beams:true, grid:id}: the frame is made from the walls drawn - no grid "
+       "needed. The inputs are read from them: the grid (an existing grid when the walls stand on its lines, else the "
+       "walls' lines and free ends filled at the module), first_floor (the cells the first storey's walls close), "
+       "second_floor (a rectangle inside it), storeys, columns at interior corners / T / crosses / free ends and along "
+       "long interior walls, a first-storey column under a second-storey column over a wall, no_first_storey_columns "
+       "(the second storey's outline over a room: its column stands on the floor beam), interior_sills under the "
+       "first storey's interior walls, opening_hosts with omit_columns_in_openings (opening_side_columns only when given in from_walls) (the "
+       "rules G-1〜G-7 and one upright each side of a window, as from a grid), levels (the model's …1FL/2FL/桁天端 "
+       "levels, else the walls' bottoms and top), ridge_axis. inputs given beside from_walls win key by key (roof, "
+       "braces, roof_framing...; columns and interior_sills given are added to those read). The beams carrying a second storey's column over a room take the next deeper "
+       "section of their role's table while check_upper_column_beams says over (needs set_beam_timber), else 要確認. "
+       "The result's from_walls tells what was read from which wall and the members made on each (members by role); "
+       "refused (nothing changed) with the reason and the fix when the walls do not close, the second storey is not "
+       "a rectangle inside the first, or there are three storeys. Then add_bearing_wall puts the bearing walls in. "
+       "Read back with frame_from_walls.",
        SCHEMA({"type":"object","properties":{"system":{"type":"string","enum":["timber"]},
          "recipe":{"type":"string","enum":["post_beam_2storey"]},"inputs":{"type":"object"},
          "preview":{"type":"boolean"},"expected_revision":{"type":"integer"},"replace":{"type":"string"},
          "on_modified":{"type":"string","enum":["ask","preserve"]},"name":{"type":"string"},
-         "move_levels":{"type":"boolean"}}}),
+         "move_levels":{"type":"boolean"},"from_walls":{"type":["boolean","object"]}}}),
        [](doc::Modeler& m, const json& a) { return generateFrameCommand(m, a); }},
+      {"frame_from_walls",
+       "Lane wallframe (M-6): read back each timber frame made with generate_frame {from_walls}: its record (the grid read "
+       "- each line's name, place and whether from a wall, a free end or the module fill -, the storeys' plans, the "
+       "walls read with their storey, line, place outline|interior and openings, the walls skipped and why, the columns "
+       "asked for at interior corners / T / crosses / ends / pitch, the second storey's columns standing on beams, the "
+       "second storey's walls over rooms and what carries them, the beams sized from the table or 要確認, the levels), "
+       "the members on each wall now (by role) and stale: whether the walls still read as they did (changed: which "
+       "inputs). Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return construction::frameFromWalls(m); }},
       {"set_frame_member_sections",
        "Lane frameinputs (例題I 抜-2): give some pieces of a generated timber frame their own section (梁ごとのせい: "
        "小屋梁 105x210 / 105x180 / 105x150 among 105x240, a 母屋 105x135), kept when the frame is made again. "
@@ -8945,6 +9018,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
       "site_info", "fire_spread_conditions", "list_devices", "get_section",
       "bearing_walls",  // lane bearingwall (M-5)
+      "frame_from_walls",  // lane wallframe (M-6)
       "wall_setback",  // lane sitedraw
       "site_region",  // docs/lanes/region-layers.md
       "site_ordinance",  // docs/lanes/region2.md

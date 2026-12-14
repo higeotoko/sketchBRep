@@ -849,6 +849,27 @@ struct Plan {
       need(std::abs(gridWorld.Value(3, 1)) < 1e-8 && std::abs(gridWorld.Value(3, 2)) < 1e-8 &&
                std::abs(gridWorld.Value(3, 3) - 1) < 1e-8 && std::abs(gridWorld.ScaleFactor() - 1) < 1e-8,
            "The recipe needs a horizontal, unscaled grid");
+    } else if (inputs.contains("axes") && !inputs.at("axes").is_null()) {
+      // Lane wallframe (M-6, docs/lanes/wallframe.md): grid lines at given offsets from the origin (an uneven grid read
+      // from the walls drawn): {x: [0, 910, 1820, 2275, ...], y: [...]}, each increasing, from 0. Named X1.., Y1...
+      const json& axes = inputs.at("axes");
+      need(axes.is_object() && axes.contains("x") && axes.contains("y"), "axes must be {x: [offsets], y: [offsets]}");
+      const gp_Pnt origin = point3(inputs.value("origin", json::array({0, 0, 0})));
+      gridWorld.SetTranslation(gp_Vec(origin.XYZ()));
+      for (const char* family : {"x", "y"}) {
+        const json& list = axes.at(family);
+        need(list.is_array() && list.size() >= 2 && list.size() <= 41, "axes needs 2 to 41 offsets in each direction");
+        auto& out = family[0] == 'x' ? grid.x : grid.y;
+        double last = -1e300;
+        for (std::size_t n = 0; n < list.size(); ++n) {
+          need(list[n].is_number(), "axes offsets must be numbers (mm)");
+          const double v = list[n].get<double>();
+          need(v > last + 10, "axes offsets must increase by more than 10 mm");
+          last = v;
+          const std::string letter = family[0] == 'x' ? "X" : "Y";
+          out.push_back({std::string(family) + std::to_string(n), letter + std::to_string(n + 1), v});
+        }
+      }
     } else {
       nx = integer(inputs, "x_bays", defaults.at("x_bays"), 1, 40);
       ny = integer(inputs, "y_bays", defaults.at("y_bays"), 1, 40);
@@ -1017,7 +1038,9 @@ struct Plan {
       for (int i = upper.x0; i <= upper.x1; ++i)
         for (int j = upper.y0; j <= upper.y1; ++j)
           // Lane gridframe: not where a secondary grid line crosses a side (no column of its own stands there).
-          if (upper.boundary(i, j) && !onSecondaryCrossing(Region::of(upper), i, j)) throughPoints.emplace(i, j);
+          if (upper.boundary(i, j) && !onSecondaryCrossing(Region::of(upper), i, j) &&
+              !(upperOnly.count({i, j}) && !full.boundary(i, j) && !braceEnds[1].count({i, j})))
+            throughPoints.emplace(i, j);
     } else if (spec.is_string() && spec.get<std::string>() == "corners") {
       for (int i : {upper.x0, upper.x1})
         for (int j : {upper.y0, upper.y1}) throughPoints.emplace(i, j);
@@ -1093,7 +1116,20 @@ struct Plan {
   std::map<std::pair<int, int>, bool> braceInnerAlongX[3];
   std::set<int> secondaryX, secondaryY;
   json columnFreeBays = json::array(), secondaryNotes = json::array();
+  // Lane wallframe (M-6): no_first_storey_columns: [[i, j], ...]: points of the second floor's outline over a room of
+  // the first (no wall of the first storey there): the second storey's column stands on the floor beam (胴差・床梁)
+  // there, with no first-storey column under it and no through column (a column in the room would stand where no wall
+  // is). A brace's end in the first storey keeps its column.
+  std::set<std::pair<int, int>> upperOnly;
+  void readUpperOnly() {
+    for (const auto& node : inputs.value("no_first_storey_columns", json::array())) {
+      need(node.is_array() && node.size() == 2 && node[0].is_number_integer() && node[1].is_number_integer(),
+           "no_first_storey_columns needs grid index pairs [i, j]");
+      upperOnly.emplace(node[0].get<int>(), node[1].get<int>());
+    }
+  }
   void braceBays() {
+    readUpperOnly();
     for (const auto& brace : inputs.value("braces", json::array())) {
       if (!brace.is_object() || !brace.contains("from") || !brace.contains("to")) continue;  // braces() says what is wrong
       const int floor = integer(brace, "storey", 1, 1, storeys);
@@ -1189,7 +1225,11 @@ struct Plan {
         if (!outer && !upperEdge) continue;
         // Lane gridframe: a secondary grid line's crossing of a straight side carries no column of its own.
         const bool own = (outer && !onSecondaryCrossing(full, i, j)) || (upperEdge && !onSecondaryCrossing(Region::of(upper), i, j));
-        if (own || braceEnds[1].count({i, j}) || braceEnds[2].count({i, j})) points.emplace(i, j), asked[{i, j}] = 3;
+        if (own || braceEnds[1].count({i, j}) || braceEnds[2].count({i, j})) {
+          points.emplace(i, j);
+          // Lane wallframe (M-6): over a room of the first storey, the second storey's column only.
+          asked[{i, j}] = !outer && upperOnly.count({i, j}) && !braceEnds[1].count({i, j}) && !given.count({i, j}) ? 2 : 3;
+        }
         else if (given.count({i, j})) points.emplace(i, j);
         else secondaryNotes.push_back(pointName(i, j));
       }

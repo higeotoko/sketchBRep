@@ -379,6 +379,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   // told with its reasons and fixes. The dialog takes the selected wall or two columns.
   bool putBearingWall(const std::string& argsJson);
   void showBearingWallDialog();
+  // Lane wallframe (M-6): the timber frame from the walls drawn (WallFrameUi.cpp): generate_frame {from_walls}, the
+  // frame there made again (replace, keeping hand edits), previewed then applied as one undo step.
+  bool makeFrameFromWalls();
   void editMaterialDialog(const std::string& id);  // "" = new material
   void startSession();
   void clearRecovery();
