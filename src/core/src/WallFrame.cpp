@@ -22,7 +22,7 @@
 //   first-storey column under it; over a room (no wall of the first storey there) it stands on the floor beam
 //   (no_first_storey_columns for the second storey's outline).
 // - Under the first storey's interior walls, sills (interior_sills); the openings of every wall (opening_hosts,
-//   omit_columns_in_openings, opening_side_columns auto: the generator's G-1〜G-7).
+//   omit_columns_in_openings: the generator's G-1〜G-7; opening_side_columns only when asked).
 // - Levels: the model's levels named …GL, …基礎天端, …土台天端, …1FL, …2FL, …桁天端 when there (a frame's), else the walls'
 //   bottoms (1FL, 2FL) and the lowest top of the top storey's outer walls (桁天端).
 #include "sbr/WallFrame.h"
@@ -660,7 +660,10 @@ struct Reader {
     if (!hosts.empty()) {
       inputs["opening_hosts"] = hosts;
       inputs["omit_columns_in_openings"] = true;
-      inputs["opening_side_columns"] = "auto";
+      // the generator's default: the uprights beside each opening are 受け (G-2), its columns stay where they stand (G-6).
+      // A column on each side of a wide opening (auto) stands on the half module, off the grid crossings, which
+      // check_frame's MOD-01 fails today: asked for only (from_walls.opening_side_columns).
+      if (options.contains("opening_side_columns")) inputs["opening_side_columns"] = options.at("opening_side_columns");
     }
     // levels
     json levels = json::object();
