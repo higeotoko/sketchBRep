@@ -1838,6 +1838,8 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("chamferAction"));
   solid->addAction(tr("シェル（厚みを残してくり抜く）"), this, [this] { activateTool(ToolId::Shell); })
       ->setObjectName(QStringLiteral("shellAction"));
+  solid->addSeparator();
+  addInterferenceMenu(this, solid);  // lane smalltools: 干渉検査 (the Tools menu stays at 10 groups)
 
   // --- Freeform (Phase 3)
   QMenu* freeform = menuBar()->addMenu(tr("曲面(&U)"));
@@ -2417,7 +2419,6 @@ void MainWindow::buildMenus() {
     alignMenu->addAction(tr("%1 最大").arg(a), this, [this, axis] { alignSelection(axis, 1); });
     if (axis < 2) alignMenu->addSeparator();
   }
-  addInterferenceMenu(this, tools);  // lane smalltools: 干渉検査
 
   buildArchitectureToolbar(view);
 

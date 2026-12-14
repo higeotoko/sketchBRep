@@ -170,8 +170,8 @@ void addSelectionMenu(MainWindow* w, QMenu* edit) {
   fillSavedMenu(w, saved);
 }
 
-void addInterferenceMenu(MainWindow* w, QMenu* tools) {
-  tools->addAction(tr("干渉検査（立体の重なり）..."), w, [w] { showInterferenceCheck(w); })
+void addInterferenceMenu(MainWindow* w, QMenu* menu) {
+  menu->addAction(tr("干渉検査（立体の重なり）..."), w, [w] { showInterferenceCheck(w); })
       ->setObjectName(QStringLiteral("interferenceCheckAction"));
 }
 
