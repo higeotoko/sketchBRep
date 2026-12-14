@@ -405,6 +405,9 @@ class Modeler {
   Status setDistrictPlan(const std::string& json);
   // Lane frame238 (B): the joints' form and fastening (FrameJoints.h frameJointsText's text, checked there). One undo step.
   Status setFrameJointsText(const std::string& text);
+  // Lane smalltools (docs/lanes/smalltools.md): the selections kept under a name (SelectionTools.h savedSelectionsWith's
+  // text). One undo step.
+  Status setSavedSelectionsText(const std::string& text);
   // docs/311: the structural specifications for the 構造詳細図 (ColumnCheck.h); empty takes them away.
   Status setStructuralSpecs(const StructuralSpecs& specs);
   // docs/lanes/fire.md (A7-1・A8-7): the fire construction of the outer walls, eaves and roof and the kitchens'

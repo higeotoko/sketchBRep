@@ -156,6 +156,7 @@ add_executable(sbr_core_tests
   test_mirror.cpp  # lane mirror: mirror, distribute, two-way array (docs/lanes/mirror.md)
   test_intersect.cpp  # lane intersect: intersect faces, soften edges (docs/lanes/intersect.md)
   test_mcp_thick.cpp  # read-backs, place_openings at a point, list_devices (docs/lanes/mcp-thick.md)
+  test_smalltools.cpp  # lane smalltools: interference check, selection helpers (docs/lanes/smalltools.md)
   test_energy_shading_rooms.cpp
   test_envelope_inputs.cpp  # docs/lanes/energy1.md
   test_envelope_performance.cpp  # docs/lanes/energy2b.md
@@ -607,6 +608,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_intersect_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_intersect COMMAND sbr_intersect_gui_tests)
   set_tests_properties(gui_intersect PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_smalltools_gui_tests test_smalltools_gui.cpp)  # lane smalltools (docs/lanes/smalltools.md)
+  set_target_properties(sbr_smalltools_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_smalltools_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_smalltools COMMAND sbr_smalltools_gui_tests)
+  set_tests_properties(gui_smalltools PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_snaps_gui_tests test_snaps_gui.cpp)  # lane snaps (docs/lanes/snaps.md)
   set_target_properties(sbr_snaps_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_snaps_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

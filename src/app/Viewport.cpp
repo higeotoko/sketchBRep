@@ -4093,6 +4093,13 @@ void Viewport::fitObjects(const std::vector<doc::ObjectId>& ids) {
   redraw();
 }
 
+void Viewport::fitBox(const Bnd_Box& box) {  // lane smalltools
+  if (view_.IsNull() || box.IsVoid()) return;
+  view_->FitAll(box, 0.15, Standard_False);
+  view_->ZFitAll();
+  redraw();
+}
+
 void Viewport::storeCamera(doc::CameraState& state) const {
   if (view_.IsNull()) return;
   const Handle(Graphic3d_Camera)& c = view_->Camera();

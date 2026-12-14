@@ -109,6 +109,7 @@
 | soften_edges・unsoften_edges（レーン intersect） | get_object `soft_edges`（柔らかくした辺の番号。レーン intersect で足した）と `hidden_edges`（柔らかくした辺も入る） |
 | mirror・distribute・array_grid（レーン mirror、docs/lanes/mirror.md） | mirror は get_object（鏡に映した物。`history` に「Mirror」。壁は member_info で長さ・壁のまま、建具の左右は list_openings、階段は stair_info の `path`・`handrail`、器具は list_fixtures の `mirrored`）。返事に `ids`・`hands_flipped`・`fixtures_flipped`。distribute・array_grid は list_objects（返事の `ids` が新しいコピー） |
 | set_locked | get_object `locked`（今回足した） |
+| save_selection・remove_saved_selection（レーン smalltools、docs/lanes/smalltools.md） | saved_selections | 同じキー（name, ids）＋ count・missing（消した物の数）。モデルと一緒に保存し、Undo できる |
 | set_edges_hidden・show_hidden_edges | get_object `hidden_edges`（今回足した。隠した線の番号） |
 | copy_array・group・ungroup・delete・unhide_all・clear_guides | list_objects |
 | set_definition_parameter・set_placement_parameter・clear_placement_parameters | placement_parameters |
@@ -120,6 +121,7 @@
 | undo・redo・batch・edit_each | get_changes |
 
 - ファイルの命令（save・open・import_*・export_* など、`external_io`）と、画面の命令（select・set_view・ui_* など、`view_write`）は、モデルを書かないので表に入れない。
+- レーン smalltools：読むだけの `check_interference`（干渉検査）・`saved_selections` を足した。画面の命令 `select_similar`・`invert_selection`・`select_saved` は `view_write`（選んだ結果は get_selection で読める）。
 
 ### 読むだけなのに「書く」になっていた命令（今回「読む」にした）
 
