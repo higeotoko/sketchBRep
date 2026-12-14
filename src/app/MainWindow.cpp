@@ -2232,13 +2232,6 @@ void MainWindow::buildMenus() {
     palette->tools()->addTool(a);
     toolActions_[static_cast<int>(id)] = a;
   }
-  {  // lane mirror: whether the mirror turns doors and windows over with their walls (on by default)
-    QAction* hands = drawing->addAction(tr("鏡像で建具の左右も反転"));
-    hands->setObjectName(QStringLiteral("mirrorFlipHandsAction"));
-    hands->setCheckable(true);
-    hands->setChecked(MirrorTool::flipHands());
-    connect(hands, &QAction::toggled, this, [](bool on) { MirrorTool::setFlipHands(on); });
-  }
 
   connect(expanded, &QAction::toggled, this, [palette](bool on) {
     palette->tools()->setShowLabels(on);
@@ -2415,6 +2408,13 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("elementTypesAction"));
   settingsMenu->addAction(tr("選んだ壁・床・屋根の断熱..."), this, &MainWindow::showInsulationDialog)
       ->setObjectName(QStringLiteral("insulationAction"));  // docs/215
+  {  // lane mirror: whether the mirror tool turns doors and windows over with their walls (on by default)
+    QAction* hands = settingsMenu->addAction(tr("鏡像で建具の左右も反転"));
+    hands->setObjectName(QStringLiteral("mirrorFlipHandsAction"));
+    hands->setCheckable(true);
+    hands->setChecked(MirrorTool::flipHands());
+    connect(hands, &QAction::toggled, this, [](bool on) { MirrorTool::setFlipHands(on); });
+  }
   QMenu* alignMenu = tools->addMenu(tr("整列（最初に選んだ物に揃える）"));
   const char* axisNames[] = {"X", "Y", "Z"};
   for (int axis = 0; axis < 3; ++axis) {

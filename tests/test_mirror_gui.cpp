@@ -110,7 +110,9 @@ class MirrorGui : public QObject {
     auto* hands = s.window.findChild<QAction*>(QStringLiteral("mirrorFlipHandsAction"));
     QVERIFY(hands);
     QVERIFY(hands->isCheckable());
-    QVERIFY(menu->actions().contains(hands));
+    auto* settings = s.window.findChild<QMenu*>(QStringLiteral("toolSettingsMenu"));
+    QVERIFY(settings && settings->actions().contains(hands));
+    QVERIFY(!menu->actions().contains(hands));  // the drawing menu holds the palette's tools only
     auto* palette = s.window.findChild<QDockWidget*>(QStringLiteral("toolsPalette"));
     QVERIFY(palette);
     int found = 0;
