@@ -84,6 +84,7 @@
 | set_joint_products | used_hardware_table | 形が違う（使用金物一覧） |
 | set_frame_joints | frame_joints | 同じキー（input の roles・members）に、表と選んだ部材の今の行（レーン frame238） |
 | add_bearing_wall・remove_bearing_wall | bearing_walls | 形が違う（レーン bearingwall）。入れた耐力壁ごとに、書いた時のキー（id・kind・kind2・verified・height_mm・from・to）と、今の架構の筋かい（端の柱・横架材）・端の柱の接合（N値）・壁量への効き（倍率×長さ、数えたか・数えない理由、その階・方向の存在／必要） |
+| generate_frame {from_walls} | frame_from_walls | 形が違う（レーン wallframe、M-6）。壁から作った架構ごとに、読んだ記録（通り芯の線と出どころ（壁・壁の端・モジュールの埋め）・補助の通り芯、階の範囲、読んだ壁（階・通り・外周か内部・開口の数）、読まなかった壁と理由、内部の壁の柱と理由、梁に立つ 2 階の柱、下に 1 階の壁が無い 2 階の壁と受ける物、梁の断面（表から選んだか要確認）、レベル）、今の壁ごとの部材（役割ごとの本数）、壁が作った時から変わったか（stale・changed） |
 | set_interior_materials | interior_material_table | 形が違う（表） |
 | set_fire_envelope | fire_envelope | 前から（chosen に選んだ物、options・延焼の部分の外壁・段階10 の行） |
 | set_fire_compartment_boundary・set_fire_compartment_equipment | fire_compartment_review | 前から（mark, kind, requirement, source / 機器は equipment, reference。行の表の形） |
