@@ -8378,6 +8378,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // Lane nobori6 (例題N C7): the sheets of one plan read over one another (the split 小屋伏図): laid out at one scale,
     // the smallest any of them needs.
     std::string scaleGroup;
+    // Lane drawmarks (§11): the paper of this sheet when not the set's (a framing plan that does not fit at its scale).
+    std::string paper;
   };
   const auto chosenScales = sheetScalesOf(document);  // lane hfinish
   // docs/lanes/sheetnotes.md: the stairs' figures and the rooms with fire under a storey's plan; the finishes under the
@@ -8794,15 +8796,32 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     const double chosen = sheetScaleFor(chosenScales, "framing", framing->title, spec.scale, &given);
     draw::ViewSpec at = *framing;
     if (given) at.paperScale = chosen;
-    if (const auto made = draw::makeView(document, at)) {
-      Planned p{framing->title, std::nullopt, std::nullopt, {}, *made, chosen};
-      p.scaleKind = "framing";
-      p.chosenScale = chosen;
-      p.scaleGiven = given;
-      // Lane hfinish (docs/438): the member marks that crowd the grid's marks and dimensions, as symbols with a table.
-      memberMarksAsTable(p.made, p.beside, chosen, spec.paper);
-      if (auto table = draw::detail::slopedBeamTable(document, at); !table.rows.empty()) p.beside.push_back(std::move(table));  // lane nobori3
-      planned.push_back(std::move(p));
+    if (const auto first = draw::makeView(document, at)) {
+      // Lane drawmarks (§11, the owner's answer「1:50 にそろえて」): at its scale always; cut into parts at grid lines (or
+      // on a larger paper) when it does not fit the set's paper, never made smaller.
+      const std::vector<FramingPart> parts = framingParts(document, at, *first, chosen, spec.paper);
+      for (std::size_t k = 0; k < parts.size(); ++k) {
+        const FramingPart& part = parts[k];
+        std::optional<draw::View> made;
+        if (parts.size() == 1) {
+          made = *first;
+        } else if (const auto cut = draw::makeView(document, part.spec)) {
+          made = *cut;
+        } else {
+          continue;
+        }
+        if (!part.note.empty()) made->calculationNotes.push_back(part.note);
+        Planned p{framing->title + part.suffix, std::nullopt, std::nullopt, {}, made, chosen};
+        p.scaleKind = "framing";
+        p.chosenScale = chosen;
+        p.scaleGiven = given;
+        p.paper = part.paper;
+        // Lane hfinish (docs/438): the member marks that crowd the grid's marks and dimensions, as symbols with a table.
+        memberMarksAsTable(p.made, p.beside, chosen, part.paper.empty() ? spec.paper : part.paper);
+        if (k + 1 == parts.size())
+          if (auto table = draw::detail::slopedBeamTable(document, at); !table.rows.empty()) p.beside.push_back(std::move(table));  // lane nobori3
+        planned.push_back(std::move(p));
+      }
     }
     // Lane pile2 (docs/lanes/pile2.md): the 杭位置図 right after the 基礎・土台伏図, only when a foundation plan has piles:
     // the foundation's concrete, the piles' marks with their numbers and distances from the grid lines, with the 杭の仕様表
@@ -9097,7 +9116,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     const Planned p = planned[pi];
     draw::SheetSpec sheetSpec;
     sheetSpec.scale = p.scale > 0 ? p.scale : spec.scale;
-    sheetSpec.paper = spec.paper;
+    sheetSpec.paper = p.paper.empty() ? spec.paper : p.paper;  // lane drawmarks (§11)
     sheetSpec.title = spec.title;
     sheetSpec.labelPlacements = placements;  // docs/365
     sheetSpec.labelEdits = labelEdits;  // lane f6
@@ -9290,7 +9309,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     const Planned* p = plannedOf(i);
     draw::SheetSpec sheetSpec;
     sheetSpec.scale = spec.scale;
-    sheetSpec.paper = p && p->table && !fixedPaper ? "auto" : spec.paper;
+    sheetSpec.paper = p && p->table && !fixedPaper ? "auto" : p && !p->paper.empty() ? p->paper : spec.paper;  // lane drawmarks (§11)
     sheetSpec.title = spec.title;
     sheetSpec.labelPlacements = placements;  // docs/365
     sheetSpec.labelEdits = labelEdits;  // lane f6

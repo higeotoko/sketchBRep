@@ -1,6 +1,9 @@
 #include "sbr/doc/SheetParts.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
 #include <cctype>
 #include <map>
 #include <set>
@@ -132,6 +135,100 @@ draw::Table memberMarkTable(draw::View& view) {
   for (const std::string& key : order) t.rows.push_back({key, rows.at(key)});
   t.notes = {"図の部材符号が通り芯の符号・寸法と重なるので、図には符号だけを書き、断面（幅×せい）と間隔（@）をこの表にまとめました。"};
   return t;
+}
+
+std::vector<FramingPart> framingParts(const Document& document, const draw::ViewSpec& spec, const draw::View& made, double scale,
+                                      const std::string& paper) {
+  std::vector<FramingPart> whole{{spec, "", "", ""}};
+  if (paper == "auto") return whole;
+  // As the set will lay it: its member marks as symbols (with their table on a sheet of its own) when they crowd.
+  const auto fits = [&](const draw::View& given, const std::string& on) {
+    std::optional<draw::View> shortened = given;
+    std::vector<draw::Table> unused;
+    memberMarksAsTable(shortened, unused, scale, on);
+    const draw::View& view = *shortened;
+    draw::SheetSpec probe;
+    probe.scale = scale;
+    probe.paper = on;
+    probe.title.drawing = spec.title;
+    const auto laid = draw::layoutSheet(view, probe);
+    return laid && !laid->overflows;
+  };
+  if (fits(made, paper)) return whole;
+  char scaleText[32];
+  std::snprintf(scaleText, sizeof scaleText, "1:%.0f", scale);
+  // The grid lines across each way (u: the X lines, v: the Y lines), with their names.
+  std::vector<std::pair<double, std::string>> lines[2];
+  for (const draw::GridMark& g : made.grids) {
+    const bool upright = std::abs(g.direction.Y()) > std::abs(g.direction.X());
+    lines[upright ? 0 : 1].push_back({upright ? g.point.X() : g.point.Y(), g.name});
+  }
+  for (auto& l : lines) {
+    std::sort(l.begin(), l.end());
+    l.erase(std::unique(l.begin(), l.end(), [](const auto& a, const auto& b) { return std::abs(a.first - b.first) < 1.0; }), l.end());
+  }
+  // A part reaches a little past its grid lines (the members on the line drawn in both, with their marks).
+  constexpr double kPast = 300.0;
+  const auto tryCut = [&](int axis, int count) -> std::vector<FramingPart> {
+    const auto& l = lines[axis];
+    if (static_cast<int>(l.size()) < count + 1) return {};
+    const double lo = axis == 0 ? made.minU : made.minV, hi = axis == 0 ? made.maxU : made.maxV;
+    // The cuts: the grid lines nearest the even divisions, inner ones only, each once.
+    std::vector<std::size_t> at;
+    for (int k = 1; k < count; ++k) {
+      const double want = lo + (hi - lo) * k / count;
+      std::size_t best = 0;
+      for (std::size_t i = 1; i + 1 < l.size(); ++i)
+        if (best == 0 || std::abs(l[i].first - want) < std::abs(l[best].first - want)) best = i;
+      if (best == 0 || (!at.empty() && best <= at.back())) return {};
+      at.push_back(best);
+    }
+    std::vector<FramingPart> parts;
+    for (int k = 0; k < count; ++k) {
+      const std::size_t a = k == 0 ? 0 : at[k - 1], b = k + 1 == count ? l.size() - 1 : at[k];
+      // Within the members' own extent (and a little past it): the grid lines beyond the members this plan frames are
+      // left out of a part (a 2階床伏図 smaller than the building's grid drew the whole grid on each part).
+      const double from = k == 0 ? lo - kPast : l[a].first - kPast, to = k + 1 == count ? hi + kPast : l[b].first + kPast;
+      const double olo = (axis == 0 ? made.minV : made.minU) - kPast, ohi = (axis == 0 ? made.maxV : made.maxU) + kPast;
+      FramingPart part{spec, "", "", ""};
+      part.spec.window = axis == 0 ? std::array<double, 4>{from, olo, to, ohi} : std::array<double, 4>{olo, from, ohi, to};
+      // Its own name (the caption, the title block, its 部材符号表): which part of the plan it is.
+      part.suffix = "（" + std::to_string(k + 1) + "/" + std::to_string(count) + "：" + l[a].second + "〜" + l[b].second + "）";
+      part.spec.title = spec.title + part.suffix;
+      const auto view = draw::makeView(document, part.spec);
+      if (!view || !fits(*view, paper)) return {};
+      parts.push_back(std::move(part));
+    }
+    std::string where;
+    for (const std::size_t i : at) where += (where.empty() ? "" : "・") + l[i].second;
+    for (FramingPart& part : parts)
+      part.note = scaleText + std::string(" で ") + paper + " に入らないため、縮尺を下げずに " + where + " 通りで " +
+                  std::to_string(count) + " つの区画に分けました（境の通りの部材は両方の紙に描いています）。";
+    return parts;
+  };
+  // The longer way first (its parts the more even), two parts, then three, four.
+  const int longer = made.maxU - made.minU >= made.maxV - made.minV ? 0 : 1;
+  for (int count = 2; count <= 4; ++count)
+    for (const int axis : {longer, 1 - longer})
+      if (auto parts = tryCut(axis, count); !parts.empty()) return parts;
+  // Not in four parts either: the whole on a larger paper.
+  static const char* larger[] = {"A4", "A3", "A2", "A1"};
+  bool past = false;
+  for (const char* p : larger) {
+    if (!past) {
+      past = paper == p;
+      continue;
+    }
+    if (fits(made, p)) {
+      whole.front().paper = p;
+      whole.front().note = scaleText + std::string(" で ") + paper + " に入らず、区画に分けても入らないため、縮尺を下げずに " + p +
+                           " の紙にしました。";
+      return whole;
+    }
+  }
+  // Not on A1 either: as before (the set makes it smaller), and the sheet says so.
+  whole.front().note = scaleText + std::string(" では区画に分けても A1 にも入らないため、縮尺を下げました（縮尺は図の名前の横）。");
+  return whole;
 }
 
 bool memberMarksAsTable(std::optional<draw::View>& made, std::vector<draw::Table>& beside, double scale, const std::string& paper) {

@@ -433,6 +433,29 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
   return spec.tags.empty() || std::find(spec.tags.begin(), spec.tags.end(), o.layer) != spec.tags.end();
 }
 
+// Lane drawmarks (M-8): the convex hull of points (anticlockwise; fewer than 3 points: none).
+std::vector<gp_Pnt2d> convexHull(std::vector<gp_Pnt2d> p) {
+  std::sort(p.begin(), p.end(), [](const gp_Pnt2d& a, const gp_Pnt2d& b) { return a.X() < b.X() || (a.X() == b.X() && a.Y() < b.Y()); });
+  p.erase(std::unique(p.begin(), p.end(), [](const gp_Pnt2d& a, const gp_Pnt2d& b) { return a.Distance(b) < 1e-6; }), p.end());
+  if (p.size() < 3) return {};
+  const auto cross = [](const gp_Pnt2d& o, const gp_Pnt2d& a, const gp_Pnt2d& b) {
+    return (a.X() - o.X()) * (b.Y() - o.Y()) - (a.Y() - o.Y()) * (b.X() - o.X());
+  };
+  std::vector<gp_Pnt2d> h(2 * p.size());
+  std::size_t k = 0;
+  for (std::size_t i = 0; i < p.size(); ++i) {
+    while (k >= 2 && cross(h[k - 2], h[k - 1], p[i]) <= 1e-9) --k;
+    h[k++] = p[i];
+  }
+  for (std::size_t i = p.size() - 1, t = k + 1; i-- > 0;) {
+    while (k >= t && cross(h[k - 2], h[k - 1], p[i]) <= 1e-9) --k;
+    h[k++] = p[i];
+  }
+  h.resize(k - 1);
+  if (h.size() < 3) return {};
+  return h;
+}
+
 struct Projection {
   gp_Ax3 frame;
   gp_Trsf toLocal;
@@ -1250,6 +1273,14 @@ void clipToWindow(View& view, const std::array<double, 4>& w) {
     const bool upright = std::abs(g.direction.Y()) > std::abs(g.direction.X());
     return upright ? (g.point.X() < w[0] || g.point.X() > w[2]) : (g.point.Y() < w[1] || g.point.Y() > w[3]);
   }), view.grids.end());
+  // Lane drawmarks (§11): on a plan cut into parts (a framing plan's 区画), a grid line's point (where the layout starts its
+  // line and puts its bubble from) brought into the window: the bubbles at the part's own edge, not at the building's.
+  if (view.spec.kind == ViewKind::Plan)
+    for (GridMark& g : view.grids) {
+      const bool upright = std::abs(g.direction.Y()) > std::abs(g.direction.X());
+      if (upright) g.point.SetY(std::clamp(g.point.Y(), w[1], w[3]));
+      else g.point.SetX(std::clamp(g.point.X(), w[0], w[2]));
+    }
   view.levels.erase(std::remove_if(view.levels.begin(), view.levels.end(), [&](const LevelMark& l) { return l.v < w[1] || l.v > w[3]; }), view.levels.end());
   view.dimensions.erase(std::remove_if(view.dimensions.begin(), view.dimensions.end(), [&](const DimensionMark& d) { return !inWindow(d.a, w) || !inWindow(d.b, w); }), view.dimensions.end());
   view.members.erase(std::remove_if(view.members.begin(), view.members.end(), [&](const View::MemberMark& m) { return !inWindow(m.at, w); }), view.members.end());
@@ -4673,6 +4704,35 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const auto& at = part.at("position");
       const gp_Pnt p(at[0].get<double>(), at[1].get<double>(), at[2].get<double>());
       const double depth = proj.local(p).Z();
+      // Lane drawmarks (M-8): its outline as seen here (the convex hull of its corners), for its leader and words; and
+      // where the view's plane cuts it, the cut's corners (its straight edges through the plane).
+      std::vector<gp_Pnt2d> body, cut;
+      if (const doc::Object* o = document.find(part.at("id").get<std::string>()); o && !o->shape.IsNull()) {
+        const TopoDS_Shape shape = document.worldShape(*o);
+        std::vector<gp_Pnt2d> corners;
+        for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next())
+          corners.push_back(proj.uv(BRep_Tool::Pnt(TopoDS::Vertex(v.Current()))));
+        body = convexHull(std::move(corners));
+        if (cutting && spec.kind == ViewKind::Section)
+          for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
+            TopoDS_Vertex v0, v1;
+            TopExp::Vertices(TopoDS::Edge(e.Current()), v0, v1);
+            if (v0.IsNull() || v1.IsNull()) continue;
+            const gp_Pnt a = proj.local(BRep_Tool::Pnt(v0)), b = proj.local(BRep_Tool::Pnt(v1));
+            if (a.Z() * b.Z() >= 0) continue;
+            const double t = a.Z() / (a.Z() - b.Z());
+            cut.emplace_back(a.X() + (b.X() - a.X()) * t, a.Y() + (b.Y() - a.Y()) * t);
+          }
+      }
+      // Lane drawmarks (M-8, the 「冂」 of framerules §3): a member the 軸組図's plane cuts (a 梁・桁・母屋・垂木 crossing
+      // the grid line) is drawn as its cut, which with no fill was a bare box (例題F Y1 at X12: the 下屋's 105 square,
+      // its lower side under a mark's blank, read 「冂」). It is drawn as a cut structural timber is (the crossed square,
+      // as the plans' 管柱 of docs/340 and the 構造材 of the usual drawing symbols), told in the legend.
+      if (cut = convexHull(std::move(cut)); cut.size() == 4) {
+        view.items.push_back(line(Pen::Cut, cut[0], cut[2]));
+        view.items.push_back(line(Pen::Cut, cut[1], cut[3]));
+        view.symbols.insert("member_cut");
+      }
       if (cutting && (depth > kOnPlane || depth < -keepDepth)) continue;
       const std::string mark = part.at("mark").get<std::string>();
       const std::string role = part.value("role", std::string());
@@ -4681,7 +4741,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         while (!letters.empty() && std::isdigit(static_cast<unsigned char>(letters.back()))) letters.pop_back();
         openingLetters[letters] = part.value("role_name", role);
       }
-      view.members.push_back({proj.uv(p), mark + " " + part.at("section").get<std::string>()});
+      view.members.push_back({proj.uv(p), mark + " " + part.at("section").get<std::string>(), std::move(body)});
     }
     if (!openingLetters.empty()) {
       std::string legend;

@@ -25,6 +25,20 @@ Result<draw::Sheet> coverSheet(const Document& document, const draw::SheetSpec& 
 draw::Table coverTable(const Document& document, const std::string& project, const std::string& date, std::size_t sheets,
                        const std::string& listNumber);
 
+// Lane drawmarks (§11, the owner's answer 2026-12-14「1:50 にそろえて」): a framing plan (伏図) is drawn at its scale (1:50,
+// or the one the person chose) and never made smaller to fit. When it does not fit `paper` at that scale, it is cut into
+// parts (区画) at grid lines, each a sheet of its own at that scale (`suffix` 「（1/2：X1〜X5）」), as large framing plans
+// are drawn; when even four parts do not fit, the whole on the next larger paper (`paper`). `note` says which, for the
+// sheet's notes. "auto" paper, or a plan that fits: the plan as it is (one part, no note).
+struct FramingPart {
+  draw::ViewSpec spec;
+  std::string suffix;
+  std::string note;
+  std::string paper;  // empty: the set's paper
+};
+std::vector<FramingPart> framingParts(const Document& document, const draw::ViewSpec& spec, const draw::View& made, double scale,
+                                      const std::string& paper);
+
 // When the drawing's member marks crowd at `scale` on `paper` (the layout's note), the marks as symbols and the table
 // of the symbols put in `beside`. Returns whether it did.
 bool memberMarksAsTable(std::optional<draw::View>& made, std::vector<draw::Table>& beside, double scale, const std::string& paper);

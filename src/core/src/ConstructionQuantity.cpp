@@ -297,10 +297,28 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
     json rows = json::array();
     std::map<std::string, int> counters;
     std::map<std::string, std::string> marks;
+    // Lane drawmarks (M-8, B-05「どこから見ても同じ物」): the marks are numbered over the whole model, so a member has
+    // the same mark on every drawing and table whatever each one shows (a 伏図 takes one tag, a 軸組図 six: before,
+    // each numbered its own members from 01, and a beam was B03 on one and B07 on the other). A take-off of a part
+    // of the model takes its members' marks from the whole one (with the same stock length).
+    std::map<std::string, std::string> wholeMarks;  // id -> mark
+    if (!tags.empty() || !within.empty() || visibleOnly) {
+      json whole = json::object();
+      if (options.contains("stock_length")) whole["stock_length"] = options.at("stock_length");
+      if (const auto made = takeOff(d, whole.dump())) {
+        const auto report = json::parse(*made);
+        for (const auto& part : report.at("parts"))
+          wholeMarks[part.at("id").get<std::string>()] = part.at("mark").get<std::string>();
+      }
+    }
     for (auto& [key, row] : grouped) {
       const auto code = prefix(row.at("role"), roles);
       std::ostringstream mark;
       mark << code << std::setfill('0') << std::setw(2) << ++counters[code];
+      if (!wholeMarks.empty() && !row.at("ids").empty())
+        if (const auto it = wholeMarks.find(row.at("ids").front().get<std::string>()); it != wholeMarks.end()) {
+          mark.str(it->second);
+        }
       row["mark"] = mark.str();
       marks[key] = mark.str();
       row["stock_equivalent"] = nullptr;
