@@ -39,7 +39,10 @@ std::vector<TopoDS_Edge> curvePortionsAcross(const TopoDS_Face& face, const Topo
 // The edges drawn into the faces of `shape` they lie on, dividing them
 // (exact; a solid stays one valid solid). Edges dividing nothing: the shape
 // unchanged.
-Result<TopoDS_Shape> imprintEdges(const TopoDS_Shape& shape, const std::vector<TopoDS_Edge>& edges);
+// Lane intersect (G-C): with `anyFace`, edges lying on any face (flat ones too) are drawn in - the lines where
+// other things meet this shape (Intersect Faces). A single face divided becomes an open shell of its pieces.
+Result<TopoDS_Shape> imprintEdges(const TopoDS_Shape& shape, const std::vector<TopoDS_Edge>& edges,
+                                  bool anyFace = false);
 
 // Faces (and open shells) meeting edge to edge round a volume, joined into
 // one closed solid facing outwards. Refused - with the reason - when there

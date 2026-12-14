@@ -606,6 +606,40 @@ class Modeler {
   Status setEdgesHidden(const ObjectId& id, const std::vector<TopoDS_Edge>& worldEdges, bool hidden);
   // Shows every hidden edge of the objects (and of what they contain).
   Status showHiddenEdges(const std::vector<ObjectId>& ids);
+  // Lane intersect (G-C, docs/lanes/intersect.md; IntersectSoften.cpp).
+  // Intersect Faces (SketchUp): where the objects meet, their faces are divided along the lines they meet in; the
+  // form never changes, each piece can then be pushed / pulled, painted or deleted on its own. `withModel` false:
+  // the objects with each other; true: the objects with everything visible. Groups count as what they hold. Only
+  // solids, faces and open shapes made by drawing are divided: building elements (walls, floors, roofs, members,
+  // stairs, ...) whose form their parameters make, components (shared) and locked objects are not - they still
+  // divide the others, and `skipped` gives each one's reason. One undo step (none with `preview`); nothing changes on
+  // a failure (also when nothing would be divided: the reason says why).
+  struct IntersectOutcome {
+    struct Divided {
+      ObjectId id;
+      int facesBefore = 0, facesAfter = 0;
+      int lines = 0;  // lines drawn into it
+    };
+    std::vector<Divided> divided;
+    std::vector<std::pair<ObjectId, std::string>> skipped;
+  };
+  Result<IntersectOutcome> intersectFaces(const std::vector<ObjectId>& ids, bool withModel, bool preview = false);
+  // Soften Edges (SketchUp): every edge of the objects (and of what they hold) where the faces on both sides meet at
+  // `angleDegrees` or less (normals turning by at most that) is hidden and shaded smooth across; edges softened
+  // before above the angle come back (the angle is a setting, as SketchUp's slider). Lines dividing a flat face
+  // (both sides on one plane) stay. Display only - the faces, the shape and the drawings' outlines stay: a softened
+  // edge is not drawn on drawings, except where it is the outline in that view. 0 (or below): unsoften. One undo
+  // step (none when nothing changes). Components (shared) are left as they are (`skipped`).
+  struct SoftenOutcome {
+    std::vector<ObjectId> objects;  // changed
+    int softened = 0;               // soft edges now, in all
+    std::vector<std::pair<ObjectId, std::string>> skipped;
+  };
+  Result<SoftenOutcome> softenEdges(const std::vector<ObjectId>& ids, double angleDegrees);
+  // Unsoften: the softened edges of the objects (and of what they hold) are shown again; edges hidden by hand stay.
+  Result<SoftenOutcome> unsoftenEdges(const std::vector<ObjectId>& ids);
+  // Why an object is never divided by Intersect Faces ("" : it may be).
+  std::string intersectRefusal(const ObjectId& id) const;
   // The object a line would split (cheap check for the "split here" hint).
   std::optional<ObjectId> splitTarget(const std::vector<gp_Pnt>& worldPoints) const;
   // If the curve closes a loop with other loose open curves (lines, arcs,

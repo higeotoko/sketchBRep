@@ -36,4 +36,10 @@ TopoDS_Shape makeDisplayCopy(const TopoDS_Shape& canonical);
 // Tessellates a copy of `canonical` and extracts triangles and edge polylines.
 DisplayMesh buildDisplayMesh(const TopoDS_Shape& canonical, const DisplayQuality& quality);
 
+// Lane intersect (G-C, docs/lanes/intersect.md): a display copy shaded smooth across its softened edges
+// (`softEdges`: 1-based in TopExp::MapShapes(display, EDGE) order). The copy is tessellated at `quality` and the faces
+// joined by soft edges get normals averaged where they meet (stored in their triangulations, which the viewer uses).
+// Returns the number of faces given smooth normals.
+int smoothAcrossSoftEdges(const TopoDS_Shape& display, const std::vector<int>& softEdges, const DisplayQuality& quality);
+
 }  // namespace sbr::display

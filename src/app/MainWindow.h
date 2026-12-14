@@ -154,6 +154,13 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showFoundationPilesPanel(const doc::ObjectId& plan = {});
   void startPilePlacing(const doc::ObjectId& plan = {});
   void addPileMenuActions(QMenu* menu, const doc::Object* single);
+  // Lane intersect (G-C, docs/lanes/intersect.md, IntersectMenu.cpp): 面の交差 and 柔らかく in the Edit menu and the
+  // right-click menu (the angle in one small box under 柔らかく).
+  void addIntersectSoftenActions(QMenu* menu);
+  void intersectSelection(bool withModel);
+  void softenSelection(int angle);
+  void unsoftenSelection();
+  int softenAngle_ = 20;
   bool deleteChosenPile();
   void addPileToolbarButton(class QToolBar* bar);  // lane ifix: the 杭 button on the architecture toolbar
   QString pileSummary(const doc::ObjectId& plan) const;

@@ -36,6 +36,8 @@ const char* toString(ObjectKind kind);
 struct EdgeMark {
   gp_Pnt point;
   gp_Dir direction;
+  // Lane intersect (G-C): softened (Soften Edges) - hidden and shaded smooth across, as SketchUp's soft edge.
+  bool soft = false;
 };
 std::optional<EdgeMark> edgeMark(const TopoDS_Edge& localEdge);
 
@@ -127,5 +129,12 @@ FaceMaterialMap resolveFaceMaterials(const Object& object);
 // Hidden edges of the current shape: 1-based indices in
 // TopExp::MapShapes(shape, EDGE) order.
 std::vector<int> hiddenEdgeIndices(const Object& object);
+// Lane intersect (G-C): those of them softened (EdgeMark::soft), the same numbering.
+std::vector<int> softEdgeIndices(const Object& object);
+// Lane intersect (G-C): the hidden edges (by hand or softened) as world polylines, for drawings to leave out -
+// except those that are the outline seen from `towardViewer` (one face beside it turned to the viewer, the other
+// away): an outline is drawn even where its edge is hidden. `toWorld`: the object's placement.
+std::vector<std::vector<gp_Pnt>> hiddenEdgeLines(const Object& object, const gp_Trsf& toWorld,
+                                                 const gp_Dir& towardViewer);
 
 }  // namespace sbr::doc

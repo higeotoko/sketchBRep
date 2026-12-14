@@ -331,7 +331,7 @@ std::vector<TopoDS_Edge> curvePortionsAcross(const TopoDS_Face& face, const Topo
   return out;
 }
 
-Result<TopoDS_Shape> imprintEdges(const TopoDS_Shape& shape, const std::vector<TopoDS_Edge>& edges) {
+Result<TopoDS_Shape> imprintEdges(const TopoDS_Shape& shape, const std::vector<TopoDS_Edge>& edges, bool anyFace) {
   using R = Result<TopoDS_Shape>;
   if (edges.empty()) return shape;
   try {
@@ -341,7 +341,7 @@ Result<TopoDS_Shape> imprintEdges(const TopoDS_Shape& shape, const std::vector<T
     std::vector<std::pair<TopoDS_Face, Bnd_Box>> curved;
     for (TopExp_Explorer e(shape, TopAbs_FACE); e.More(); e.Next()) {
       const TopoDS_Face f = TopoDS::Face(e.Current());
-      if (!isCylinderOrCone(f)) continue;
+      if (!anyFace && !isCylinderOrCone(f)) continue;  // lane intersect: any face
       Bnd_Box box;
       BRepBndLib::Add(f, box);
       box.Enlarge(1e-3);
@@ -376,6 +376,16 @@ Result<TopoDS_Shape> imprintEdges(const TopoDS_Shape& shape, const std::vector<T
     TopoDS_Shape result;
     int found = 0;
     for (TopExp_Explorer e(splitter.Shape(), kind); e.More(); e.Next(), ++found) result = e.Current();
+    if (anyFace && kind == TopAbs_FACE && found > 1) {
+      // Lane intersect: a loose face divided - its pieces (sharing the new edges) as one open shell.
+      BRep_Builder shellBuilder;
+      TopoDS_Shell shell;
+      shellBuilder.MakeShell(shell);
+      for (TopExp_Explorer e(splitter.Shape(), TopAbs_FACE); e.More(); e.Next()) shellBuilder.Add(shell, e.Current());
+      shell.Closed(Standard_False);
+      result = shell;
+      found = 1;
+    }
     if (found != 1) return R::failure("Drawing the lines into the faces broke the shape apart");
     int before = 0, after = 0;
     for (TopExp_Explorer e(shape, TopAbs_FACE); e.More(); e.Next()) ++before;

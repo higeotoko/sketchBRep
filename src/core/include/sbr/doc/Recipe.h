@@ -413,6 +413,9 @@ struct CurveIntervalOp {
 // longer on a curved face (a parameter edited since) are left out.
 struct ImprintOp {
   BooleanOperand edges;
+  // Lane intersect (G-C, docs/lanes/intersect.md): Intersect Faces - the lines where other things meet the shape,
+  // drawn into every face they lie on (flat ones too), not only cylinders and cones. The form never changes.
+  bool anyFace = false;
 };
 
 // All faces turned over (front <-> back) - for open shells and profiles.
