@@ -21,9 +21,11 @@ std::string attr(const Object& o, const std::string& key) {
   return it == o.attributes.end() ? "" : it->second;
 }
 bool post(const std::string& role) { return role == "column" || role == "through_column"; }
+// 横架材 (令1条3号: はり、けたその他これらに類する横架材). Lane frame238b: the 母屋・棟木 too (a 登り梁's 棟持ち柱 is
+// headed by the 棟木, and the brace beside it ends there: 例題N's Y=3640).
 bool horizontal(const std::string& role) {
   static const std::set<std::string> roles = {"sill",       "floor_beam", "rim_beam", "eave_beam", "roof_beam",
-                                              "floor_girder", "beam",     "girder"};
+                                              "floor_girder", "beam",     "girder",   "purlin",    "ridge"};
   return roles.count(role) > 0;
 }
 bool touches(const TopoDS_Shape& shape, const gp_Pnt& p) {

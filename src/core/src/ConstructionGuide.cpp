@@ -155,19 +155,31 @@ void validate(const json& data) {
     const auto& allowances = data.at("checks").at("clash_allowances");
     require(allowances.contains("entries") && allowances.at("entries").is_array(), "clash_allowances: entries must be a list");
     const auto& roles = data.at("roles").at("entries");
+    // Lane frame238b: roles a member may carry that roles.json does not list (a 梁 not split into 胴差・床梁…), each
+    // with what it is.
+    const json extra = allowances.value("extra_roles", json::object());
+    require(extra.is_object(), "clash_allowances: extra_roles must be an object");
+    for (const auto& [name, what] : extra.items())
+      require(what.is_string() && what.get<std::string>().size(), "clash_allowances: extra role " + name + " needs what it is");
+    std::set<std::string> ids;
     for (const auto& e : allowances.at("entries")) {
       require(e.is_object() && e.value("id", std::string()).size() && e.value("name", std::string()).size(),
               "clash_allowances: entries need id and name");
+      require(ids.insert(e.at("id").get<std::string>()).second, e.at("id").get<std::string>() + ": the same id twice");
       const std::string id = e.at("id");
       require(e.contains("roles") && e.at("roles").is_array() && e.at("roles").size() == 2, id + ": roles must be two");
       for (const auto& side : e.at("roles")) {
         const json names = side.is_array() ? side : json::array({side});
         require(!names.empty(), id + ": roles must name roles");
-        for (const auto& r : names) require(r.is_string() && roles.contains(r.get<std::string>()), id + ": unknown role");
+        for (const auto& r : names)
+          require(r.is_string() && (roles.contains(r.get<std::string>()) || extra.contains(r.get<std::string>())),
+                  id + ": unknown role");
       }
       const std::string kind = e.value("kind", std::string()), status = e.value("status", std::string());
-      require(kind == "end_in_member" || kind == "notch_crossing" || kind == "coplanar_crossing",
-              id + ": kind must be end_in_member, notch_crossing or coplanar_crossing");
+      require(kind == "end_in_member" || kind == "notch_crossing" || kind == "coplanar_crossing" || kind == "seat_on_support",
+              id + ": kind must be end_in_member, notch_crossing, coplanar_crossing or seat_on_support");
+      require(!e.contains("either_end") || (e.at("either_end").is_boolean() && kind == "end_in_member"),
+              id + ": either_end is a yes/no of an end_in_member entry");
       require(status == "end_connection" || status == "cut" || status == "not_evaluated",
               id + ": status must be end_connection, cut or not_evaluated");
       require(status != "not_evaluated" || (e.value("reason", std::string()).size() && e.value("message", std::string()).size()),

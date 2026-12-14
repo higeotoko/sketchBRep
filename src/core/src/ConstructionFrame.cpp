@@ -4402,7 +4402,21 @@ struct Plan {
           column = &p;
       if (!column) continue;
       const double top = std::max(column->from.Z(), column->to.Z());
-      if (top > ceiling + 1 || std::abs(top - head.Z()) < 0.5) continue;
+      if (std::abs(top - head.Z()) < 0.5) continue;
+      if (top > ceiling + 1) {
+        // Lane frame238b: a column rising past the storey's ceiling. Where a 横架材 meets it between the brace's foot
+        // and its top (a through column with the 胴差 framed into its side) the head stays as before. With none (a
+        // 登り梁's 棟持ち柱: the line under the 棟木・母屋 has no 桁 at the eaves, 例題N's Y=3640), the head goes to the
+        // column's top, under the 横架材 that heads it (令45条3項: the end at a 柱と横架材の仕口). With none there either,
+        // the brace is left and told (BRC-01 fails: the frame has no 横架材 for it).
+        if (horizontalAt(head, foot + 1, top - 1)) continue;
+        gp_Pnt columnTop = head;
+        columnTop.SetZ(top);
+        if (!horizontalAt(columnTop, 0, 0, true)) {
+          headlessBraces.push_back(b.key);
+          continue;
+        }
+      }
       braceHeadNotes.push_back({{"brace", b.key}, {"column", column->key}, {"head_before", std::round(head.Z())}, {"head", std::round(top)}});
       head.SetZ(top);
       if (Piece* plate = pieceByKey(b.key + "/head")) {
@@ -4413,6 +4427,32 @@ struct Plan {
     if (!braceHeadNotes.empty())
       warnings.push_back("筋かいの頭 " + std::to_string(braceHeadNotes.size()) +
                          " 本を、その位置の柱の頭（柱の頭を決めた横架材の下端）にそろえました（平12建告1460号 第一号：柱と横架材の仕口に留める）。");
+    if (!headlessBraces.empty()) {
+      std::string keys;
+      for (const auto& k : headlessBraces) keys += (keys.empty() ? "" : "、") + k;
+      warnings.push_back("筋かい " + keys +
+                         " の頭に横架材がありません（階の高さにも、柱の頭にも）。令45条3項：筋かいの端は柱と横架材の仕口に留めます。その壁の上に横架材を入れるか、筋かいを横架材のある壁へ移してください（check_frame BRC-01）。");
+    }
+  }
+  // Lane frame238b: a level 横架材 of the plan over the point in plan (the point within its section: a beam along the
+  // wall line, or one crossing over the column there) whose height range [underside, top] overlaps [low, high], or
+  // with `underside`, whose underside is at the point's height (within 1 mm).
+  std::vector<std::string> headlessBraces;
+  bool horizontalAt(const gp_Pnt& p, double low, double high, bool underside = false) const {
+    static const std::set<std::string> roles = {"sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam",
+                                                "purlin", "ridge", "beam", "girder"};
+    for (const auto& h : pieces) {
+      if (!h.hardware.empty() || !roles.count(h.role) || std::abs(h.from.Z() - h.to.Z()) > 1) continue;
+      const double bottom = h.from.Z() - (h.anchorUp + 1) * h.section.depth / 2;
+      if (underside ? std::abs(bottom - p.Z()) > 1 : (bottom > high || bottom + h.section.depth < low)) continue;
+      const double dx = h.to.X() - h.from.X(), dy = h.to.Y() - h.from.Y(), length = std::hypot(dx, dy);
+      if (length < 1) continue;
+      const double along = ((p.X() - h.from.X()) * dx + (p.Y() - h.from.Y()) * dy) / length;
+      const double across = std::abs((p.X() - h.from.X()) * dy - (p.Y() - h.from.Y()) * dx) / length;
+      const double half = h.section.width / 2;
+      if (along >= -half - 1 && along <= length + half + 1 && across <= half + 1) return true;
+    }
+    return false;
   }
   // Lane framegen (G-5, G-6; docs/lanes/framerules.md §5.1): which columns an opening takes, storey by storey.
   // - G-6: an opening whose edge lies within a column's section (wider than the columns' clear span by less than half

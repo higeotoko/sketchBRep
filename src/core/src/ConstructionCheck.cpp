@@ -2,6 +2,7 @@
 
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepBndLib.hxx>
+#include <Bnd_OBB.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
@@ -23,6 +24,7 @@
 #include "sbr/ConstructionFrame.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionWall.h"
+#include "sbr/ConvexOverlap.h"
 #include "sbr/FrameBraces.h"
 #include "sbr/FrameJoints.h"
 #include "sbr/KernelError.h"
@@ -72,7 +74,8 @@ bool includesPoint(const TopoDS_Shape& shape, const gp_Pnt& p, double tol) {
   return false;
 }
 
-// Lane roofdraw: a rafter (垂木・隅木・谷木) seated on a level member under it: the rafters' underside is the plane
+// Lane roofdraw (lane frame238b: the kind seat_on_support of checks.json clash_allowances, no longer an exclusion of
+// its own): a rafter (垂木・隅木・谷木) seated on a level member under it: the rafters' underside is the plane
 // through the middle of their supports' tops (the roof's underside), so each cuts the uphill edge of a support's
 // top by the slope's rise across half its width; a 隅木 / 谷木 hangs below the rafters' line into the 桁's corner
 // and the purlins' ends. That wedge is the seat (小返り・垂木欠き, not modelled), not two timbers in one place:
@@ -99,27 +102,6 @@ bool rafterSeat(const Member& a, const Member& b, const Bnd_Box& overlap) {
   return z1 >= sz1 - 1 && z1 <= sz1 + 1 && z1 - z0 <= deepest + 1;
 }
 
-bool localConnection(const Member& a, const Member& b, const Bnd_Box& overlap) {
-  if (!a.recipe || !b.recipe || a.edited || b.edited) return false;
-  gp_Vec da(a.a, a.b), db(b.a, b.b);
-  if (da.Crossed(db).Magnitude() < 1e-6 * da.Magnitude() * db.Magnitude()) return false;
-  // Exclude only a small end connection, never parallel duplicates or a
-  // crossing at both members' middles. Detailed joint adequacy stays unknown.
-  double x0, y0, z0, x1, y1, z1;
-  overlap.Get(x0, y0, z0, x1, y1, z1);
-  const double radius = std::max({a.recipe->section.width, a.recipe->section.depth, b.recipe->section.width,
-                                  b.recipe->section.depth}) *
-                        1.5;
-  for (const auto& p : {a.a, a.b, b.a, b.b}) {
-    const double dx = std::max(std::abs(x0 - p.X()), std::abs(x1 - p.X()));
-    const double dy = std::max(std::abs(y0 - p.Y()), std::abs(y1 - p.Y()));
-    const double dz = std::max(std::abs(z0 - p.Z()), std::abs(z1 - p.Z()));
-    const double far = std::sqrt(dx * dx + dy * dy + dz * dz);
-    if (far <= radius) return true;
-  }
-  return false;
-}
-
 // Lane frame238: the vertices of the shared solid of two members.
 std::vector<gp_Pnt> sharedPoints(const TopoDS_Shape& common) {
   std::vector<gp_Pnt> out;
@@ -130,7 +112,8 @@ std::vector<gp_Pnt> sharedPoints(const TopoDS_Shape& common) {
 double diagonal(const Member& m) { return std::hypot(m.recipe->section.width, m.recipe->section.depth); }
 // Lane frame238: an end of `m` that stops inside `o` (a 仕口: a brace's end in the column at the column-beam
 // joint, 令45条3項; a member framed into another's side), read from the real shared solid, not its box. The far-point
-// test of localConnection() measures the box's corners from the end: a steep member (a 筋かい of one bay, ~71°) runs
+// test used before (localConnection, removed in lane frame238b) measured the box's corners from the end: a steep
+// member (a 筋かい of one bay, ~71°) runs
 // through a column's half-width over a long stretch of its own axis, so its end connection was counted as a clash.
 // Here: the end lies in `o`, and every point of the shared solid lies along m's axis within the stretch where m can be
 // inside `o` from that end (a point s along the axis from the end is at least s·sinθ − (its half-diagonal) from the
@@ -196,8 +179,56 @@ bool roleIn(const json& side, const std::string& role) {
     if (r == role) return true;
   return false;
 }
+// Lane frame238b: the pairs of members (i < j, at least one selected) whose axis-aligned boxes overlap by more than
+// the linear tolerance on every axis (the same test as before), found by a sweep along X over the boxes sorted by
+// their low X instead of trying every pair. Sorted (i, j) so the rows come in the same order as before.
+std::vector<std::pair<std::size_t, std::size_t>> boxOverlapPairs(const std::vector<Member>& members) {
+  struct Span {
+    std::size_t index;
+    double x0, y0, z0, x1, y1, z1;
+  };
+  std::vector<Span> spans;
+  spans.reserve(members.size());
+  for (std::size_t k = 0; k < members.size(); ++k) {
+    if (members[k].bounds.IsVoid()) continue;
+    Span s{k};
+    members[k].bounds.Get(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1);
+    spans.push_back(s);
+  }
+  std::sort(spans.begin(), spans.end(), [](const Span& a, const Span& b) { return a.x0 < b.x0; });
+  std::vector<std::pair<std::size_t, std::size_t>> out;
+  for (std::size_t p = 0; p < spans.size(); ++p) {
+    const Span& a = spans[p];
+    for (std::size_t q = p + 1; q < spans.size() && spans[q].x0 < a.x1 - tolerance::kLinear; ++q) {
+      const Span& b = spans[q];
+      if (!members[a.index].selected && !members[b.index].selected) continue;
+      const double x = std::max(a.x0, b.x0), y = std::max(a.y0, b.y0), z = std::max(a.z0, b.z0),
+                   X = std::min(a.x1, b.x1), Y = std::min(a.y1, b.y1), Z = std::min(a.z1, b.z1);
+      if (X - x <= tolerance::kLinear || Y - y <= tolerance::kLinear || Z - z <= tolerance::kLinear) continue;
+      out.emplace_back(std::min(a.index, b.index), std::max(a.index, b.index));
+    }
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+// Lane frame238b: the oriented box of a member's real shape (from its vertices: the members are planar-faced solids,
+// so the box holds the whole solid), shrunk by half the linear tolerance on each side, as the axis-aligned test
+// ignores an overlap no deeper than the tolerance. Two such boxes apart cannot share a solid.
+Bnd_OBB orientedBox(const TopoDS_Shape& shape) {
+  Bnd_OBB box;
+  try {
+    BRepBndLib::AddOBB(shape, box, false, true, false);
+  } catch (...) {
+    return Bnd_OBB();
+  }
+  if (box.IsVoid()) return box;
+  const double e = tolerance::kLinear / 2;
+  return Bnd_OBB(gp_Pnt(box.Center()), gp_Dir(box.XDirection()), gp_Dir(box.YDirection()), gp_Dir(box.ZDirection()),
+                 std::max(0.0, box.XHSize() - e), std::max(0.0, box.YHSize() - e), std::max(0.0, box.ZHSize() - e));
+}
 // The first entry of the table that the pair's roles and shape fit, or none (then the overlap is a clash).
-const json* clashAllowance(const json& entries, const Member& a, const Member& b, const std::vector<gp_Pnt>& shared) {
+const json* clashAllowance(const json& entries, const Member& a, const Member& b, const std::vector<gp_Pnt>& shared,
+                           const Bnd_Box& overlap) {
   for (const auto& e : entries) {
     const auto& roles = e.at("roles");
     for (const auto& [p, q] : {std::pair<const Member*, const Member*>{&a, &b}, std::pair<const Member*, const Member*>{&b, &a}}) {
@@ -207,8 +238,11 @@ const json* clashAllowance(const json& entries, const Member& a, const Member& b
         excluded = excluded || !attr(*p->object, key.get<std::string>()).empty();
       if (excluded) continue;
       const std::string kind = e.at("kind");
-      if ((kind == "end_in_member" && endStopsInside(*p, *q, shared)) || (kind == "notch_crossing" && notchFits(*p, *q, shared)) ||
-          (kind == "coplanar_crossing" && coplanar(*p, *q)))
+      // end_in_member: p's end stops inside q; with either_end (lane frame238b), q's end inside p counts too.
+      if ((kind == "end_in_member" &&
+           (endStopsInside(*p, *q, shared) || (e.value("either_end", false) && endStopsInside(*q, *p, shared)))) ||
+          (kind == "notch_crossing" && notchFits(*p, *q, shared)) || (kind == "coplanar_crossing" && coplanar(*p, *q)) ||
+          (kind == "seat_on_support" && rafterSeat(*p, *q, overlap)))  // lane frame238b
         return &e;
     }
   }
@@ -1106,71 +1140,118 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
     }
     bool complete = true;
     if (wanted.count("COM-01") && selectedCount > 0) {
-      int pairs = 0, hits = 0, exempt = 0, unknown = 0, seats = 0, opens = 0;
+      int hits = 0, exempt = 0, unknown = 0, nonSolid = 0, seats = 0, opens = 0;
       // Lane frame238: the table of overlaps read as a 納まり (checks.json clash_allowances), and how many each took.
       const json& allowances = table.at("clash_allowances").at("entries");
       std::map<std::string, int> allowedBy, resolvedBy;
       for (const auto& m : members)
         if (m.selected && !TopExp_Explorer(m.shape, TopAbs_SOLID).More()) {
           ++unknown;
+          ++nonSolid;
           emit("COM-01", {m.object->id}, "not_evaluated", "non_solid_geometry",
                "閉じた立体でないため、体積によるぶつかりを評価できません");
         }
-      const int budget = options.value("pair_budget", 2000);
-      if (budget < 1 || budget > 20000) throw std::runtime_error("pair_budget must be 1 to 20000");
-      for (std::size_t i = 0; i < members.size(); ++i) {
+      // Lane frame238b: every pair is looked at, by default with no cap. Speed comes from narrowing, never from leaving
+      // pairs out: (1) the pairs whose boxes overlap, found by a sweep along X over the boxes sorted by their low X
+      // (not every pair of members); (2) of those, the pairs whose oriented boxes (Bnd_OBB of the real shape: tight
+      // around a sloped 筋かい・垂木, whose axis-aligned box spans the whole wall or roof) are apart cannot share a
+      // solid and skip it; (3) only the rest get their shared solid: clipped when both are convex (ConvexOverlap.h),
+      // else the Boolean. An optional pair_budget caps (3); the pairs past it, or whose Boolean fails, are told as not
+      // evaluated with their count, never dropped silently.
+      const auto collisionStarted = std::chrono::steady_clock::now();
+      std::optional<long long> budget;
+      if (options.contains("pair_budget")) {
+        if (!options.at("pair_budget").is_number_integer() || options.at("pair_budget").get<long long>() < 1)
+          throw std::runtime_error("pair_budget must be a whole number of 1 or more");
+        budget = options.at("pair_budget").get<long long>();
+      }
+      const auto candidates = boxOverlapPairs(members);
+      std::vector<std::optional<Bnd_OBB>> oriented(members.size());
+      const auto orientedOf = [&](std::size_t k) -> const Bnd_OBB& {
+        if (!oriented[k]) oriented[k] = orientedBox(members[k].shape);
+        return *oriented[k];
+      };
+      std::vector<std::optional<std::optional<ConvexSolid>>> convex(members.size());
+      const auto convexOf = [&](std::size_t k) -> const std::optional<ConvexSolid>& {
+        if (!convex[k]) convex[k] = convexSolid(members[k].shape);
+        return *convex[k];
+      };
+      long long apart = 0, solids = 0, unchecked = 0, clipped = 0;
+      std::map<std::string, long long> uncheckedRoles;
+      std::vector<std::string> uncheckedSample;
+      const auto rolePair = [](const Member& a, const Member& b) {
+        return a.role < b.role ? a.role + "×" + b.role : b.role + "×" + a.role;
+      };
+      // A pair whose Boolean failed: told on its own row (not evaluated), not only counted.
+      const auto failedPair = [&](const Member& a, const Member& b) {
+        emit("COM-01", {a.object->id, b.object->id}, "not_evaluated", "solid_check_failed",
+             "この 2 材の重なりの形状演算ができませんでした。ぶつかりは未評価です", {{"roles", rolePair(a, b)}});
+      };
+      for (const auto& [i, j] : candidates) {
         stop();
-        for (std::size_t j = i + 1; j < members.size(); ++j) {
+        {
           const auto& a = members[i];
           const auto& b = members[j];
-          if (!a.selected && !b.selected) continue;
-          if (a.bounds.IsVoid() || b.bounds.IsVoid() || a.bounds.IsOut(b.bounds)) continue;
-          double ax, ay, az, aX, aY, aZ, bx, by, bz, bX, bY, bZ;
-          a.bounds.Get(ax, ay, az, aX, aY, aZ);
-          b.bounds.Get(bx, by, bz, bX, bY, bZ);
-          const double x = std::max(ax, bx), y = std::max(ay, by), z = std::max(az, bz), X = std::min(aX, bX),
-                       Y = std::min(aY, bY), Z = std::min(aZ, bZ);
-          if (X - x <= tolerance::kLinear || Y - y <= tolerance::kLinear || Z - z <= tolerance::kLinear)
-            continue;
-          if (++pairs > budget) {
-            complete = false;
-            break;
+          {
+            const Bnd_OBB& oa = orientedOf(i);
+            const Bnd_OBB& ob = orientedOf(j);
+            if (!oa.IsVoid() && !ob.IsVoid() && oa.IsOut(ob)) {
+              ++apart;
+              continue;
+            }
           }
+          if (budget && solids >= *budget) {
+            ++unchecked;
+            ++uncheckedRoles[rolePair(a, b)];
+            if (uncheckedSample.size() < 20) uncheckedSample.push_back(a.object->id + "/" + b.object->id);
+            continue;
+          }
+          ++solids;
           try {
-            TopTools_ListOfShape arguments, tools;
-            arguments.Append(a.shape);
-            tools.Append(b.shape);
-            BRepAlgoAPI_Common common;
-            common.SetArguments(arguments);
-            common.SetTools(tools);
-            common.SetNonDestructive(true);
-            common.Build();
-            if (!common.IsDone() || common.HasErrors()) {
-              ++unknown;
-              continue;
-            }
-            GProp_GProps props;
-            BRepGProp::VolumeProperties(common.Shape(), props);
-            const double volume = std::abs(props.Mass());
-            // Decide "local end connection" from the real shared solid, not the two members'
-            // axis-aligned boxes: for sloped members (rafters meeting at the ridge) the boxes
-            // overlap over the whole roof height even when the contact is at their ends.
+            // The shared solid: its volume, its vertices and their box. Two convex planar solids (the members as
+            // generated) are clipped one by the other (ConvexOverlap.h); anything else gets the Boolean as before.
+            double volume = 0;
+            std::vector<gp_Pnt> shared;
             Bnd_Box overlap;
-            BRepBndLib::AddOptimal(common.Shape(), overlap, false, false);
-            if (volume > 1.0 && !overlap.IsVoid() && rafterSeat(a, b, overlap)) {
-              ++seats;
-              continue;
+            const auto& ca = convexOf(i);
+            const auto& cb = convexOf(j);
+            if (ca && cb) {
+              ++clipped;
+              auto o = convexOverlap(*ca, *cb);
+              volume = o.volume;
+              shared = std::move(o.points);
+              for (const auto& p : shared) overlap.Add(p);
+            } else {
+              TopTools_ListOfShape arguments, tools;
+              arguments.Append(a.shape);
+              tools.Append(b.shape);
+              BRepAlgoAPI_Common common;
+              common.SetArguments(arguments);
+              common.SetTools(tools);
+              common.SetNonDestructive(true);
+              common.Build();
+              if (!common.IsDone() || common.HasErrors()) {
+                ++unknown;
+                failedPair(a, b);
+                continue;
+              }
+              GProp_GProps props;
+              BRepGProp::VolumeProperties(common.Shape(), props);
+              volume = std::abs(props.Mass());
+              shared = sharedPoints(common.Shape());
+              BRepBndLib::AddOptimal(common.Shape(), overlap, false, false);
             }
-            if (volume > 1.0 && !overlap.IsVoid() && localConnection(a, b, overlap)) {
-              ++exempt;
-              continue;
-            }
+            // The table reads the real shared solid, not the two members' axis-aligned boxes: for sloped members
+            // (rafters meeting at the ridge) the boxes overlap over the whole roof height even when the contact is at
+            // their ends.
             // Lane frame238: an overlap the table (checks.json clash_allowances) takes as a 納まり, by the pair's roles and
-            // the range its shape allows; nothing else is excused here.
-            if (volume > 1.0) {
-              if (const json* allowed = clashAllowance(allowances, a, b, sharedPoints(common.Shape()))) {
+            // the range its shape allows; nothing else is excused here (lane frame238b: the 垂木の載せ掛け and the end
+            // joints that were general exclusions before are rows of the table too).
+            if (volume > 1.0 && !overlap.IsVoid()) {
+              if (const json* allowed = clashAllowance(allowances, a, b, shared, overlap)) {
                 std::string status = allowed->at("status");
                 ++allowedBy[allowed->at("id").get<std::string>()];
+                if (allowed->at("kind") == "seat_on_support") ++seats;
                 // Lane frame238 (B): an entry a chosen row resolves (たすき掛けの補強 on either brace, joint_specs).
                 if (allowed->contains("resolved_by") && status == "not_evaluated") {
                   const std::string use = allowed->at("resolved_by");
@@ -1212,17 +1293,19 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
             if (volume > 1.0) {
               ++hits;
               emit("COM-01", {a.object->id, b.object->id}, "fail", "solid_intersection",
-                   "局所的な端部接合を除いた木材どうしに体積の重なりがあります",
+                   "表（clash_allowances）の納まり（仕口・欠き込み・載せ掛け）に当たらない木材どうしに体積の重なりがあります",
                    {{"intersection_volume", volume}, {"unit", "mm3"}},
                    {{"minimum_volume", 1.0}, {"unit", "mm3"}});
             }
           } catch (...) {
             ++unknown;
+            failedPair(a, b);
           }
         }
-        if (!complete) break;
       }
-      if (unknown) complete = false;
+      if (unknown || unchecked) complete = false;
+      const double collisionMs =
+          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - collisionStarted).count();
       json taken = json::object();
       std::string told;
       for (const auto& e : allowances)
@@ -1248,17 +1331,30 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
            : exempt  ? "end_connection_specification_missing"
            : opens   ? "allowance_not_evaluated"
                      : "no_collision_found",
-           !complete ? "ぶつかり検査が完了していません。上限または形状演算の未完了があります"
-                     : "木材の実形状を検査しました。局所的な端部接合の範囲は除外し、その接合仕様・耐力は評価"
+           !complete ? "ぶつかり検査が完了していません（" +
+                           (unchecked ? "上限 pair_budget " + std::to_string(*budget) + " 組を超えて見ていない組 " +
+                                            std::to_string(unchecked) + "、"
+                                      : std::string()) +
+                           "形状演算ができなかった組 " + std::to_string(unknown - nonSolid) + "、閉じた立体でない部材 " +
+                           std::to_string(nonSolid) + "）。見ていない組のぶつかりは未評価です" + told
+                     : "木材の実形状を検査しました（重なりの候補 " + std::to_string(candidates.size()) + " 組を全部見ました）。表（clash_allowances）の納まりの範囲は除外し、その接合仕様・耐力は評価"
                        "しません" + told,
-           {{"candidate_pairs", std::min(pairs, budget)},
+           {{"candidate_pairs", candidates.size()},  // lane frame238b: the pairs whose boxes overlap, all of them
+            {"oriented_boxes_apart", apart},          // of those, apart by their oriented boxes (no Boolean needed)
+            {"solid_checks", solids},                 // the shared solids computed
+            {"convex_clips", clipped},                // of those, by clipping two convex solids (the rest: Boolean)
+            {"unchecked_pairs", unchecked},           // past pair_budget: not evaluated, by role pair below
+            {"unchecked_by_roles", uncheckedRoles},
+            {"unchecked_sample", uncheckedSample},
+            {"elapsed_ms", collisionMs},
             {"collisions", hits},
             {"excluded_end_connections", exempt},
             {"rafter_seats", seats},  // lane roofdraw
             {"allowances", taken},  // lane frame238: by the table's id
             {"reinforced", resolved},  // lane frame238 (B): by the joint_specs row chosen
-            {"geometry_failures", unknown}},
-           {{"pair_budget", budget}});
+            {"geometry_failures", unknown - nonSolid},
+            {"non_solid_members", nonSolid}},
+           {{"pair_budget", budget ? json(*budget) : json(nullptr)}});
     }
     emit("TMB-04", {}, "not_evaluated", "spacing_reference_missing", "柱間隔の目安と出典の表が未登録です");
     if (wanted.count("LAT-01") || wanted.count("LAT-02")) {
@@ -1368,7 +1464,7 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
           if (off > tol) gap = "（柱の" + std::string(&e == &b.high ? "頭" : "脚") + "まで " + std::to_string(std::llround(off)) + " mm）";
           emit("BRC-01", targets, "fail", "brace_end_without_horizontal",
                "筋かい " + b.name + " の" + (&e == &b.low ? "下端 " : "上端 ") + where(e.at) +
-                   " が土台・胴差・梁・桁に届いていません" + gap + "（令45条3項：柱と横架材の仕口）。直し方：筋かいの端を横架材の面に合わせます",
+                   " が土台・胴差・梁・桁・母屋・棟木に届いていません" + gap + "（令45条3項：柱と横架材の仕口）。直し方：筋かいの端を横架材の面に合わせます",
                measured, required);
         } else
           emit("BRC-01", targets, "pass", "brace_ends_on_columns",

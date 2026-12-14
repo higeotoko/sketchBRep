@@ -13,6 +13,7 @@ add_library(sbr_core STATIC
   src/ConstructionCheck.cpp
   src/ConstructionDiagnostics.cpp
   src/FrameBraces.cpp
+  src/ConvexOverlap.cpp  # docs/lanes/frame238b.md
   src/FrameJoints.cpp  # lane frame238 (B)
   src/ConstructionAssist.cpp
   src/OpeningSymbols.cpp
