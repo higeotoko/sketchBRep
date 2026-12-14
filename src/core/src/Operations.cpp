@@ -87,6 +87,8 @@
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
+#include <algorithm>
+#include <map>
 
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Progress.h"
@@ -1364,12 +1366,15 @@ Result<TopoDS_Shape> moveVertices(const TopoDS_Shape& shape, const std::vector<g
   using R = Result<TopoDS_Shape>;
   if (shape.IsNull()) return R::failure("Nothing to reshape");
   if (points.empty()) return R::failure("No points to move");
-  if (delta.Magnitude() < Precision::Confusion()) return R::failure("Distance must be non-zero");
   constexpr double kMatch = 1e-3;  // mm: points come snapped from the shape itself
   constexpr double kFlat = 1e-3;   // mm: how far a corner may sit off its face's plane
 
   TopTools_IndexedMapOfShape vertices;
   TopExp::MapShapes(shape, TopAbs_VERTEX, vertices);
+  TopTools_IndexedMapOfShape edgeMap;
+  TopExp::MapShapes(shape, TopAbs_EDGE, edgeMap);
+  // Lane trimedit (G-D): points inside a straight edge, per edge.
+  std::map<int, std::vector<gp_Pnt>> inserts;
   std::vector<bool> moved(vertices.Extent() + 1, false);
   for (const gp_Pnt& p : points) {
     bool found = false;
@@ -1379,8 +1384,23 @@ Result<TopoDS_Shape> moveVertices(const TopoDS_Shape& shape, const std::vector<g
         found = true;
       }
     }
-    if (!found) return R::failure("The point to move is not a corner of the shape (any more)");
+    if (found) continue;
+    for (int i = 1; i <= edgeMap.Extent(); ++i) {
+      const TopoDS_Edge edge = TopoDS::Edge(edgeMap(i));
+      if (BRepAdaptor_Curve(edge).GetType() != GeomAbs_Line) continue;
+      const gp_Pnt a = BRep_Tool::Pnt(TopExp::FirstVertex(edge)), b = BRep_Tool::Pnt(TopExp::LastVertex(edge));
+      const gp_Vec ab(a, b);
+      if (ab.Magnitude() < kMatch) continue;
+      const double t = gp_Vec(a, p).Dot(ab) / ab.SquareMagnitude();
+      if (t <= 0 || t >= 1) continue;
+      if (a.Translated(ab * t).Distance(p) >= kMatch) continue;
+      auto& list = inserts[i];
+      if (std::none_of(list.begin(), list.end(), [&](const gp_Pnt& q) { return q.Distance(p) < kMatch; })) list.push_back(p);
+      found = true;
+    }
+    if (!found) return R::failure("The point to move is not a corner of the shape (any more), nor on one of its straight edges");
   }
+  if (delta.Magnitude() < Precision::Confusion() && inserts.empty()) return R::failure("Distance must be non-zero");
   auto position = [&](const TopoDS_Vertex& v) {
     const gp_Pnt p = BRep_Tool::Pnt(v);
     return moved[vertices.FindIndex(v)] ? p.Translated(delta) : p;
@@ -1409,8 +1429,19 @@ Result<TopoDS_Shape> moveVertices(const TopoDS_Shape& shape, const std::vector<g
     for (const TopoDS_Wire& wire : wires) {
       std::vector<gp_Pnt> b, a;
       for (BRepTools_WireExplorer x(wire, face); x.More(); x.Next()) {
-        b.push_back(BRep_Tool::Pnt(x.CurrentVertex()));
+        const gp_Pnt from = BRep_Tool::Pnt(x.CurrentVertex());
+        b.push_back(from);
         a.push_back(position(x.CurrentVertex()));
+        // Lane trimedit: new corners inside this edge, in the order walked.
+        const auto in = inserts.find(edgeMap.FindIndex(x.Current()));
+        if (in == inserts.end()) continue;
+        std::vector<gp_Pnt> extra = in->second;
+        std::sort(extra.begin(), extra.end(),
+                  [&](const gp_Pnt& p, const gp_Pnt& q) { return from.Distance(p) < from.Distance(q); });
+        for (const gp_Pnt& p : extra) {
+          b.push_back(p);
+          a.push_back(p.Translated(delta));
+        }
       }
       if (a.size() < 3) return R::failure("Only shapes with straight edges can be reshaped by moving corners");
       for (std::size_t i = 0; i < a.size(); ++i) {
@@ -1492,22 +1523,68 @@ Result<TopoDS_Shape> moveVertices(const TopoDS_Shape& shape, const std::vector<g
       };
       std::vector<gp_Pnt> core;
       for (std::size_t i : still) core.push_back(a[i]);
-      if (still.size() >= 3 && newellNormal(core).Magnitude() > 1e-9) {
-        // The corners that stay put keep their face on the old plane; each
-        // run of moved corners between two of them becomes its own pieces.
-        pieces.push_back(core);
-        for (std::size_t k = 0; k < still.size(); ++k) {
-          const std::size_t from = still[k], to = still[(k + 1) % still.size()];
-          if ((from + 1) % n == to) continue;
-          std::vector<gp_Pnt> run;
-          for (std::size_t i = from;; i = (i + 1) % n) {
-            run.push_back(a[i]);
-            if (i == to) break;
+      auto coreFold = [&]() {
+        pieces.clear();
+        if (still.size() >= 3 && newellNormal(core).Magnitude() > 1e-9) {
+          // The corners that stay put keep their face on the old plane; each
+          // run of moved corners between two of them becomes its own pieces.
+          pieces.push_back(core);
+          for (std::size_t k = 0; k < still.size(); ++k) {
+            const std::size_t from = still[k], to = still[(k + 1) % still.size()];
+            if ((from + 1) % n == to) continue;
+            std::vector<gp_Pnt> run;
+            for (std::size_t i = from;; i = (i + 1) % n) {
+              run.push_back(a[i]);
+              if (i == to) break;
+            }
+            fold(run);
           }
-          fold(run);
+        } else {
+          fold(a);
         }
-      } else {
-        fold(a);
+      };
+      // Lane trimedit (G-D): a piece standing square to the face (a run of
+      // moved corners that went straight out of it, e.g. the middle of a
+      // box's top edge lifted) would lie on the side face beyond that edge:
+      // the solid would have no thickness there. Then the face is folded
+      // otherwise: in two along a line between two moved corners (a ridge),
+      // or as a fan from a moved corner (a tent).
+      auto upright = [&]() {
+        for (const auto& piece : pieces) {
+          const gp_Vec pn = newellNormal(piece);
+          if (piece.size() < 3 || pn.Magnitude() < 1e-9) return true;
+          if (std::abs(pn.Normalized().Dot(gp_Vec(n0).Normalized())) < 1e-6) return true;
+          if (!flat(piece, nullptr)) return true;
+        }
+        return false;
+      };
+      coreFold();
+      if (upright()) {
+        bool found = false;
+        auto movedAt = [&](std::size_t i) { return a[i].Distance(b[i]) >= kMatch; };
+        for (std::size_t i = 0; i < n && !found; ++i) {
+          for (std::size_t j = i + 2; j < n && !found; ++j) {
+            if ((j + 1) % n == i || !movedAt(i) || !movedAt(j)) continue;
+            std::vector<gp_Pnt> h1(a.begin() + static_cast<std::ptrdiff_t>(i), a.begin() + static_cast<std::ptrdiff_t>(j) + 1);
+            std::vector<gp_Pnt> h2(a.begin() + static_cast<std::ptrdiff_t>(j), a.end());
+            h2.insert(h2.end(), a.begin(), a.begin() + static_cast<std::ptrdiff_t>(i) + 1);
+            pieces = {h1, h2};
+            found = !upright();
+          }
+        }
+        // A fan from a moved corner first, then from one that stays (other points on the same edge as the
+        // moved one would make a fan from it lie on that edge's side face).
+        for (int pass = 0; pass < 2 && !found; ++pass) {
+          for (std::size_t i = 0; i < n && !found; ++i) {
+            if (movedAt(i) != (pass == 0)) continue;
+            std::vector<gp_Pnt> turned(a.begin() + static_cast<std::ptrdiff_t>(i), a.end());
+            turned.insert(turned.end(), a.begin(), a.begin() + static_cast<std::ptrdiff_t>(i));
+            pieces.clear();
+            fold(turned);
+            found = !upright();
+          }
+        }
+        if (!found) coreFold();  // as before: refused below if it cannot stand
       }
       for (const auto& piece : pieces) {
         gp_Pln pln;
@@ -1564,6 +1641,20 @@ Result<TopoDS_Shape> moveVertices(const TopoDS_Shape& shape, const std::vector<g
   analyzer.Perform();
   if (analyzer.HasFaulty()) return R::failure("The solid would cross itself");
   return result;
+}
+
+bool onStraightEdge(const TopoDS_Shape& shape, const gp_Pnt& p, double tolerance) {
+  for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
+    const TopoDS_Edge edge = TopoDS::Edge(e.Current());
+    if (BRepAdaptor_Curve(edge).GetType() != GeomAbs_Line) continue;
+    const gp_Pnt a = BRep_Tool::Pnt(TopExp::FirstVertex(edge)), b = BRep_Tool::Pnt(TopExp::LastVertex(edge));
+    const gp_Vec ab(a, b);
+    if (ab.Magnitude() < tolerance) continue;
+    if (a.Distance(p) < tolerance || b.Distance(p) < tolerance) continue;
+    const double t = gp_Vec(a, p).Dot(ab) / ab.SquareMagnitude();
+    if (t > 0 && t < 1 && a.Translated(ab * t).Distance(p) < tolerance) return true;
+  }
+  return false;
 }
 
 }  // namespace sbr::geom

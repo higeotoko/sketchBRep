@@ -42,6 +42,7 @@
 #include "WorkAxisTool.h"    // C9-1 段4 (docs/lanes/ux4.md)
 #include "FenceTool.h"       // lane smallfix6
 #include "PileTool.h"        // lane pile3
+#include "TrimTools.h"       // lane trimedit
 #include <QTemporaryDir>
 
 #include <algorithm>
@@ -243,6 +244,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     refreshPanels();
   });
   pileTool_ = std::make_unique<PileTool>(*this);  // lane pile3 (docs/lanes/pile3.md)
+  edgePointTool_ = std::make_unique<EdgePointTool>(*this);  // lane trimedit
+  trimTool_ = std::make_unique<TrimTool>(*this);            // lane trimedit
   protractorTool_ = std::make_unique<ProtractorTool>(*this);
   pasteTool_ = std::make_unique<PasteTool>(*this);
   polygonTool_ = std::make_unique<PolygonTool>(*this);
@@ -2187,6 +2190,8 @@ void MainWindow::buildMenus() {
       {tr("回転"), QStringLiteral("Q"), ToolId::Rotate, CursorKind::Rotate},
       {tr("尺度"), QStringLiteral("S"), ToolId::Scale, CursorKind::Scale},
       {tr("オフセット"), QStringLiteral("F"), ToolId::Offset, CursorKind::Offset},
+      {tr("トリム・延長"), QStringLiteral("X"), ToolId::Trim, CursorKind::Trim},          // lane trimedit
+      {tr("辺に点"), QStringLiteral("Shift+X"), ToolId::EdgePoint, CursorKind::EdgePoint},  // lane trimedit
       {tr("曲線"), QStringLiteral("N"), ToolId::Curve, CursorKind::Curve},
       {tr("回転体"), QStringLiteral("V"), ToolId::Revolve, CursorKind::Revolve},
       {tr("フォローミー"), QStringLiteral("Shift+F"), ToolId::FollowMe, CursorKind::FollowMe},
@@ -3676,7 +3681,8 @@ void MainWindow::buildAiBridge() {
         {"scale", ToolId::Scale}, {"wall", ToolId::Wall}, {"slab", ToolId::Slab}, {"opening", ToolId::Opening},
         {"member", ToolId::Member}, {"room", ToolId::Room}, {"roof", ToolId::Roof}, {"stair", ToolId::Stair},
         {"door_swing", ToolId::DoorSwing}, {"site_north", ToolId::SiteNorth}, {"device", ToolId::Device},
-        {"fixture", ToolId::Fixture}, {"fence", ToolId::Fence}, {"pile", ToolId::Pile}};
+        {"fixture", ToolId::Fixture}, {"fence", ToolId::Fence}, {"pile", ToolId::Pile},
+        {"edge_point", ToolId::EdgePoint}, {"trim", ToolId::Trim} /* lane trimedit */};
     const std::string name = a.value("tool", std::string());
     const auto it = tools.find(name);
     if (it == tools.end()) {
@@ -4245,6 +4251,8 @@ void MainWindow::activateTool(ToolId id) {
     case ToolId::Fixture: active_ = fixtureTool_.get(); break;  // docs/lanes/fixtures.md
     case ToolId::Fence: active_ = fenceTool_.get(); break;  // lane smallfix6
     case ToolId::Pile: active_ = pileTool_.get(); break;  // lane pile3
+    case ToolId::EdgePoint: active_ = edgePointTool_.get(); break;  // lane trimedit
+    case ToolId::Trim: active_ = trimTool_.get(); break;            // lane trimedit
     case ToolId::WorkAxis: active_ = workAxisTool_.get(); break;  // C9-1 段4 (docs/lanes/ux4.md)
     case ToolId::Roof: active_ = roofTool_.get(); break;
     case ToolId::Stair: active_ = stairTool_.get(); break;
