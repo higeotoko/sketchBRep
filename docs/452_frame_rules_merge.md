@@ -161,3 +161,11 @@ COM-01（部材のぶつかり）は 4 例題とも 0。
 - 柱が縁に近い時に柱を受けとして使う扱いは変えない。
 - 面材の継ぎ目：まとめる間柱は開口のあるマスの物で、耐力壁の区間には無い（例題 E・F・G・H の写しで 37 本とも確かめた）。
 - 詳しくは docs/lanes/bearingwall.md §12。
+
+## 追記その 3：M-5・M-6・M-8・frame238b の取り込み（2026-12-14〜15、6807264）
+
+- 取り込んだ順：drawmarks（M-8）・bearingwall（M-5）・trimedit（G-D）→ 026bf56、frame238b → 28cb3f1、drawmarks の直し → 7177dbf、trimedit の K キー・intersect（G-C）→ 9b5524a、wallframe（M-6）→ 6807264。
+- 確かめ（6807264）：golden 通る、core 1627 件成功。GUI は 279 件成功・8 件失敗で、前からの 6 件と、この PC のクリップボードが使えない時に落ちる 2 件（chatGptConnectionDialogControlsBridge・helpWindowAndCrashLog。PowerShell からもクリップボードに書けない事を確かめた。CI では通る）。
+- 例題 E・F・G・FB・GB・H の通しの照合は 7177dbf と同じ。図面の枚数は符号表と 1:50 で増えた（E 93→98、F 99→107、G 104→122、H 112→131）。
+- 残り：G の A-62 基礎・土台伏図（2/2）で符号「B27」に見えがかり線が通る（図面の点検 1 件、次の図面のレーンで記号の置き場所の決まりとして直す）。例題 N の架構の作り直しと保存はまとめ役。
+- 決まった事は docs/406 その 27。
