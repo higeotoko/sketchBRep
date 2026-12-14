@@ -50,6 +50,8 @@ add_library(sbr_core STATIC
   src/ShadowRegulation.cpp  # docs/lanes/height2.md
   src/RoadZones.cpp  # docs/lanes/height2.md
   src/HeightTwoApi.cpp  # docs/lanes/height2.md
+  src/Interference.cpp  # lane smalltools (docs/lanes/smalltools.md)
+  src/SelectionTools.cpp  # lane smalltools
   src/RegionalRules.cpp
   src/SiteDrainage.cpp
   src/SiteFence.cpp

@@ -3,6 +3,7 @@
 #include "WallQuantityDialog.h"
 #include "WallBaysDialog.h"
 #include "FoundationSupportsDialog.h"
+#include "SelectionUi.h"  // lane smalltools (docs/lanes/smalltools.md)
 #include "FrameCheckPanel.h"
 #include "StructureDiagnosticsPanel.h"
 #include "OverlayPanel.h"  // lane visual1
@@ -1784,6 +1785,7 @@ void MainWindow::buildMenus() {
     report(modeler_.showHiddenEdges(ids));
   });
   edit->addAction(tr("すべて選択"), QKeySequence::SelectAll, this, &MainWindow::selectAll);
+  addSelectionMenu(this, edit);  // lane smalltools: 反転・似た物・名前を付けた選択
   edit->addAction(tr("選択を非表示"), QKeySequence(tr("Ctrl+H")), this, [this] {
     const std::vector<doc::ObjectId> ids = selection();
     if (ids.empty()) {
@@ -2415,6 +2417,7 @@ void MainWindow::buildMenus() {
     alignMenu->addAction(tr("%1 最大").arg(a), this, [this, axis] { alignSelection(axis, 1); });
     if (axis < 2) alignMenu->addSeparator();
   }
+  addInterferenceMenu(this, tools);  // lane smalltools: 干渉検査
 
   buildArchitectureToolbar(view);
 
@@ -3275,6 +3278,7 @@ void MainWindow::buildAiBridge() {
     setSelection(ids);
     return json{{"ids", ids}}.dump();
   };
+  addSelectionCommands(this, handlers);  // lane smalltools: select_similar, invert_selection, select_saved
   handlers["set_view"] = [this](const std::string& args) {
     const json a = json::parse(args);
     const std::string v = a.at("view");
@@ -7876,6 +7880,8 @@ QMenu* MainWindow::buildContextMenu(const QPoint& pos) {
       menu->addAction(tr("ロック解除"), this, [this] { report(modeler_.setLocked(selection_, false)); });
     }
   }
+  // Lane smalltools: 似た物を選ぶ・選択を反転・名前を付けた選択・干渉を調べる (the ones not above).
+  addSelectionContextActions(this, menu, !ids.empty());
   menu->addSeparator();
   if (!modeler_.activeGroup().empty()) menu->addAction(tr("グループ・コンポーネントの編集を終了"), this, [this] { exitGroup(); });
   menu->addAction(tr("全体表示"), this, [this] { viewport_->fitAll(); });

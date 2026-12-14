@@ -153,6 +153,7 @@ add_executable(sbr_core_tests
   test_height2.cpp  # 令132条の区域・日影規制の対象 (docs/lanes/height2.md)
   test_trimedit.cpp  # lane trimedit: points on edges, trim / extend (docs/lanes/trimedit.md)
   test_mcp_thick.cpp  # read-backs, place_openings at a point, list_devices (docs/lanes/mcp-thick.md)
+  test_smalltools.cpp  # lane smalltools: interference check, selection helpers (docs/lanes/smalltools.md)
   test_energy_shading_rooms.cpp
   test_envelope_inputs.cpp  # docs/lanes/energy1.md
   test_envelope_performance.cpp  # docs/lanes/energy2b.md
@@ -589,6 +590,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_trimedit_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_trimedit COMMAND sbr_trimedit_gui_tests)
   set_tests_properties(gui_trimedit PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_smalltools_gui_tests test_smalltools_gui.cpp)  # lane smalltools (docs/lanes/smalltools.md)
+  set_target_properties(sbr_smalltools_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_smalltools_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_smalltools COMMAND sbr_smalltools_gui_tests)
+  set_tests_properties(gui_smalltools PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_snaps_gui_tests test_snaps_gui.cpp)  # lane snaps (docs/lanes/snaps.md)
   set_target_properties(sbr_snaps_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_snaps_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

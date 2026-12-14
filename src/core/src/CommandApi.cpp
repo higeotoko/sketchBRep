@@ -29,6 +29,8 @@
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/IntakeSheets.h"
 #include "HeightTwoApi.h"  // docs/lanes/height2.md
+#include "sbr/Interference.h"  // lane smalltools
+#include "sbr/doc/SelectionTools.h"  // lane smalltools
 #include "PointRef.h"  // docs/lanes/pointref.md
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
@@ -8029,6 +8031,50 @@ const std::vector<CommandDef>& commands() {
        "an agent can keep its picture of a large model current. full: true means re-query.",
        SCHEMA({"type": "object", "properties": {"since": {"type": "integer"}}, "required": ["since"]}),
        [](doc::Modeler& m, const json& a) { return changesSince(m, a); }},
+      // ---- lane smalltools (docs/lanes/smalltools.md): the interference check and the selections kept by name
+      {"check_interference",
+       "Read-only: where solids overlap (share a volume), between 'ids' (groups: what is in them) or over the whole "
+       "model. With one object, or against: \"model\", it is checked against everything else. Timber frame members "
+       "against each other are left to check_structure COM-01 (covered_by_com01); pairs drawn overlapping on purpose "
+       "(a wall and the members in it, hardware in the wood, a foundation's layers, ...) are left out by the table in "
+       "'allowed' (each row with its reason and how many pairs it took). Each clash: a, b (ids, names, kinds), "
+       "volume_mm3, center, bounds {min, max} of the overlap (sorted by volume). Overlaps below min_volume (mm3, "
+       "default 1000) are touches. Hidden objects only with include_hidden. A pair whose Boolean fails is in "
+       "not_evaluated. Shape only: not a structural approval.",
+       SCHEMA({"type": "object", "properties": {"ids": {}, "against": {"enum": ["selection", "model"]},
+               "include_hidden": {"type": "boolean"}, "min_volume": {"type": "number"}, "limit": {"type": "integer"}}}),
+       [](doc::Modeler& m, const json& a) {
+         try {
+           return interference::checkInterference(m.document(), interference::optionsFromJson(a));
+         } catch (const std::runtime_error& e) {
+           throw ApiError(e.what());
+         }
+       }},
+      {"saved_selections",
+       "The selections kept under a name (save_selection; saved with the model): name, ids (those that still exist), "
+       "count, missing (ids of objects since deleted). In the app select_saved selects one.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json{{"selections", doc::savedSelectionsJson(m.document())}}; }},
+      {"save_selection",
+       "Keep 'ids' under 'name' (one line, up to 60 characters) in the model; the same name is replaced. One undo "
+       "step. Returns the list as saved_selections.",
+       SCHEMA({"type": "object", "properties": {"name": {"type": "string"}, "ids": {}}, "required": ["name", "ids"]}),
+       [](doc::Modeler& m, const json& a) {
+         const auto chosen = ids(a, "ids");
+         if (chosen.empty()) throw ApiError("'ids' is empty (to remove a selection use remove_saved_selection)");
+         const auto next = doc::savedSelectionsWith(m.document(), text(a, "name"), chosen);
+         if (!next) throw ApiError(next.error());
+         must(m.setSavedSelectionsText(*next));
+         return json{{"selections", doc::savedSelectionsJson(m.document())}};
+       }},
+      {"remove_saved_selection", "Remove the selection kept under 'name'. One undo step.",
+       SCHEMA({"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}),
+       [](doc::Modeler& m, const json& a) {
+         const auto next = doc::savedSelectionsWith(m.document(), text(a, "name"), {});
+         if (!next) throw ApiError(next.error());
+         must(m.setSavedSelectionsText(*next));
+         return json{{"selections", doc::savedSelectionsJson(m.document())}};
+       }},
       {"list_tags", "List tags (layers) in use and whether each is visible.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
@@ -8915,7 +8961,8 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "envelope_performance",  // docs/lanes/energy2b.md
       "energy_document_review",  // docs/lanes/energy3.md
       "energy_web_info",  // docs/lanes/energy4.md
-      "energy_house_info"};  // docs/lanes/energy5.md
+      "energy_house_info",  // docs/lanes/energy5.md
+      "check_interference", "saved_selections"};  // lane smalltools
   if (reads.count(name)) return E::Read;
   if (isFileCommand(name)) return E::ExternalIo;
   return E::ModelWrite;
@@ -9020,6 +9067,7 @@ const std::map<std::string, std::string>& readBacks() {
       // drawings
       {"set_drawing_pen", "set_drawing_pen"}, {"set_text_heights", "text_heights"}, {"set_drawing_choices", "drawing_choices"}, {"set_detail_drawings", "detail_drawings"},
       {"set_label_position", "drawing_labels"},
+      {"save_selection", "saved_selections"}, {"remove_saved_selection", "saved_selections"},  // lane smalltools
   };
   return table;
 }
@@ -9492,6 +9540,27 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
       {"select", "Select objects in the app (shows the user what you mean).",
        R"({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}},
            "required": ["ids"]})",
+       nullptr, Effect::ViewWrite},
+      // Lane smalltools (docs/lanes/smalltools.md): the Edit menu's 選択 items.
+      {"select_similar",
+       "Select in the app the objects like 'ids' (default: what is selected now) by 'by': kind (wall, slab, column, ... "
+       "else the shape's kind), type (the component, the floor / roof type, the wall type, a member's section), "
+       "material (what it shows as a whole) or tag. 'scope': level (default: among the seeds' siblings, the level the "
+       "app selects at) or model (every object, nested ones too). Hidden objects are left out. Returns ids, count, "
+       "matched (the values), seeds_without (seeds with no such value).",
+       R"({"type": "object", "properties": {"by": {"enum": ["kind", "type", "material", "tag"]},
+           "ids": {"type": "array", "items": {"type": "string"}}, "scope": {"enum": ["level", "model"]}},
+           "required": ["by"]})",
+       nullptr, Effect::ViewWrite},
+      {"invert_selection",
+       "Select in the app the visible objects at the level being edited that are not selected now (and deselect "
+       "these). Returns ids and count.",
+       R"({"type": "object", "properties": {}})", nullptr, Effect::ViewWrite},
+      {"select_saved",
+       "Select in the app the selection kept under 'name' (saved_selections; objects since deleted are skipped). "
+       "'add': true adds it to what is selected now. Returns ids, count, missing.",
+       R"({"type": "object", "properties": {"name": {"type": "string"}, "add": {"type": "boolean"}},
+           "required": ["name"]})",
        nullptr, Effect::ViewWrite},
       {"set_view", "Change the camera: iso, top, front, right, back, left, or fit (optionally to 'ids').",
        R"({"type": "object", "properties": {

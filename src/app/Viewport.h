@@ -368,6 +368,8 @@ class Viewport : public QWidget {
   std::optional<gp_Pnt> lastWheelAnchor() const;
   QString lastWheelAnchorSource() const { return QString::fromLatin1(wheel_.source); }
   void fitObjects(const std::vector<doc::ObjectId>& ids);
+  // Lane smalltools: the view fitted to a box (the interference check goes to an overlap).
+  void fitBox(const Bnd_Box& box);
   void storeCamera(doc::CameraState& state) const;
   void restoreCamera(const doc::CameraState& state);
 

@@ -3,6 +3,7 @@
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/DistrictPlan.h"  // lane district
+#include "sbr/doc/SelectionTools.h"  // lane smalltools
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/VentilationBasis.h"
@@ -4517,6 +4518,14 @@ Status Modeler::setFrameJointsText(const std::string& text) {
   if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("継手の形・緊結の入力が読めません");
   if (text == document_.settings().frameJoints) return Status::success();
   editSettings(document_, history_, "Frame joints", [&](PersistentSettings& s) { s.frameJoints = text; });
+  return Status::success();
+}
+
+// Lane smalltools (docs/lanes/smalltools.md): selections kept under a name.
+Status Modeler::setSavedSelectionsText(const std::string& text) {
+  if (!savedSelectionsTextValid(text)) return Status::failure("名前を付けた選択の入力が読めません");
+  if (text == document_.settings().savedSelections) return Status::success();
+  editSettings(document_, history_, "Saved selection", [&](PersistentSettings& s) { s.savedSelections = text; });
   return Status::success();
 }
 
