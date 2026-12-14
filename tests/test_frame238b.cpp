@@ -385,3 +385,62 @@ TEST_F(Frame238b, ALeanTosRidgeStopsAtTheUpperWallBetweenItsColumns) {
     }
   EXPECT_EQ(told, 1);
 }
+
+// The owner (2026-12-14): a brace that reaches past its storey's 横架材 height (here to the 棟木) is told 要確認 (BRC-02
+// not evaluated) with the fix of a 横架材 at the eaves; the wall quantity counts it as before. A brace of the usual
+// height in the same frame stays a pass.
+TEST_F(Frame238b, ABraceAboveItsStoreyIsToldToReview) {
+  json inputs = {{"x_bays", 8}, {"y_bays", 6}, {"storeys", 1}, {"roof", "gable"}, {"ridge_axis", "x"},
+                 {"columns", json::array({{2, 3}, {3, 3}, {4, 3}, {6, 3}})},
+                 {"braces", json::array({{{"storey", 1}, {"from", {2, 3}}, {"to", {3, 3}}},
+                                         {{"storey", 1}, {"from", {0, 0}}, {"to", {1, 0}}}})}};
+  const json made = frame(inputs);
+  const std::string eaveId = made.at("levels").at("eave_top");
+  double eaveTop = 0;
+  for (const auto& l : m.levels())
+    if (l.id == eaveId) eaveTop = l.elevation;
+  call("create_roof", {{"outline", json::array({{0, 0}, {8 * M, 0}, {8 * M, 6 * M}, {0, 6 * M}})},
+                       {"kind", "gable"}, {"height", eaveTop}, {"pitch", 4}, {"eave", 600}, {"gable_eave", 450}});
+  json result = frame({{"roof_framing", "noboribari"}});
+  for (const auto& z : result.value("noboribari", json::array()))
+    if (z.contains("roof_adjust") && z.at("roof_adjust").is_object()) call("change_roof", z.at("roof_adjust").at("change_roof"));
+  frame();
+  const Object* tall = byKey("brace/0");
+  const Object* usual = byKey("brace/1");
+  ASSERT_TRUE(tall && usual);
+  const auto report = check({{"rules", {"BRC-01", "BRC-02"}}});
+  int told = 0, plain = 0;
+  for (const auto& r : report.at("results")) {
+    if (r.at("rule") != "BRC-02" || r.at("targets").empty()) continue;
+    if (r.at("targets")[0] == tall->id) {
+      EXPECT_EQ(r.at("status"), "not_evaluated") << r.dump();
+      EXPECT_EQ(r.at("reason_code"), "brace_above_storey_height");
+      EXPECT_NE(r.at("message").get<std::string>().find("横架材（梁）を足す"), std::string::npos);
+      EXPECT_EQ(r.at("required").at("basis").at("type"), "practice");
+      EXPECT_GT(r.at("measured").at("above_storey").get<double>(), 0);
+      ++told;
+    }
+    if (r.at("targets")[0] == usual->id) {
+      EXPECT_EQ(r.at("status"), "pass") << r.dump();
+      ++plain;
+    }
+  }
+  EXPECT_EQ(told, 1);
+  EXPECT_EQ(plain, 1);
+  EXPECT_EQ(count(report, "BRC-01", "fail"), 0);
+}
+
+// A two-storey frame's braces of the usual height (the upper storey's feet on the floor beam, under the floor board,
+// a little under 2FL) are not told as tall.
+TEST_F(Frame238b, BracesOfTheUsualHeightInTwoStoreysAreNotTall) {
+  frame({{"x_bays", 6}, {"y_bays", 4}, {"storeys", 2},
+         {"braces", json::array({{{"storey", 1}, {"from", {0, 0}}, {"to", {1, 0}}}, {{"storey", 2}, {"from", {0, 0}}, {"to", {1, 0}}}})}});
+  const auto report = check({{"rules", {"BRC-02"}}});
+  int braces = 0;
+  for (const auto& r : report.at("results"))
+    if (r.at("rule") == "BRC-02" && !r.at("targets").empty()) {
+      ++braces;
+      EXPECT_EQ(r.at("status"), "pass") << r.dump();
+    }
+  EXPECT_EQ(braces, 2);
+}

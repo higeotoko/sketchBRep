@@ -1510,7 +1510,39 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
                    std::to_string(std::llround(gap)) + " mm " + (upper ? "上" : "下");
         }
         if (gaps.empty()) continue;  // no column at either end: BRC-01 tells it
-        if (off.empty())
+        // Lane frame238b (owner, 2026-12-14: "要確認で出して"): a brace whose upper end is above its storey's 横架材 height
+        // (the frame's own level: the 桁天端 eave_top on the top storey, 2FL second_fl under it) — it runs up to a
+        // 棟木・母屋 that heads its columns (a 登り梁's 棟持ち柱 line: braceHeads()). Its ends are on their columns; the
+        // wall quantity counts it as before. Whether so tall a brace is read by the wall multiplier as it stands is not in
+        // the law's text read (令45条: no height or proportion of a brace): 慣行・要確認. Told as not evaluated, with the
+        // fix of a 横架材 at the eaves for a brace of the usual height. No number of its own: the frame's levels decide.
+        std::optional<double> storeyTop;
+        for (const auto& mm : members)
+          if (mm.object->id == b.id) {
+            const auto second = level(mm, "second_fl"), eave = level(mm, "eave_top");
+            // the storey it stands in: its middle under 2FL (its foot is on the floor beam, under the floor board)
+            const bool lowerStorey = second && (b.low.at.Z() + b.high.at.Z()) / 2 < *second;
+            storeyTop = lowerStorey ? second : eave;
+            break;
+          }
+        if (off.empty() && storeyTop && b.high.at.Z() > *storeyTop + tol) {
+          const double above = b.high.at.Z() - *storeyTop;
+          const double height = b.high.at.Z() - b.low.at.Z(), width = xyDistance(b.low.at, b.high.at);
+          emit("BRC-02", targets, "not_evaluated", "brace_above_storey_height",
+               "要確認：筋かい " + b.name + " の上端 " + where(b.high.at) + " が、その階の横架材の高さ（Z=" +
+                   std::to_string(std::llround(*storeyTop)) + "）より " + std::to_string(std::llround(above)) +
+                   " mm 上にあります（棟木・母屋まで伸びた背の高い筋かい、高さ " + std::to_string(std::llround(height)) + " mm・幅 " +
+                   std::to_string(std::llround(width)) +
+                   " mm）。壁量には今のまま数えています。この高さの筋かいを壁倍率どおりに見てよいかは法の字に無く、慣行・要確認です。"
+                   "直し方：その壁の軒の高さ（Z=" + std::to_string(std::llround(*storeyTop)) +
+                   "）に横架材（梁）を足すと、筋かいは普通の高さになります（架構を作り直すと、筋かいの頭はその横架材の下にそろいます）",
+               {{"ends", gaps}, {"height", std::round(height)}, {"width", std::round(width)}, {"above_storey", std::round(above)},
+                {"storey_top", std::round(*storeyTop)}, {"unit", "mm"}},
+               {{"rule", "上端が、その階の横架材の高さ（最上階は桁天端 eave_top、下の階は 2FL second_fl）を超える筋かい"},
+                {"basis", {{"type", "practice"},
+                           {"text", "令45条（e-Gov、2026-12-12 に読んだ）に筋かいの高さ・縦横の比の決まりは無い。壁倍率がこの高さの筋かいをどう扱うかは慣行・要確認（オーナーの答え 2026-12-14：要確認で出す）"}}},
+                {"contact_tolerance", tol}, {"unit", "mm"}});
+        } else if (off.empty())
           emit("BRC-02", targets, "pass", "brace_ends_on_column_heights", "筋かい " + b.name + " の端は柱の高さの中にあります",
                {{"ends", gaps}, {"unit", "mm"}}, {{"contact_tolerance", tol}, {"unit", "mm"}});
         else
