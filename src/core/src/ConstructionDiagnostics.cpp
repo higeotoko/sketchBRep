@@ -56,6 +56,7 @@ struct ItemOf {
 ItemOf itemOf(const std::string& rule) {
   if (rule == "BRC-01") return {"筋かいの端の柱と横架材", 0};
   if (rule == "BRC-02") return {"筋かいの端の高さ", 1};
+  if (rule == "PNL-01" || rule == "PNL-02") return {"面材の継ぎ目と周りの受け", 1};  // lane facepanel (M-7)
   if (rule == "COM-02" || rule == "TMB-02") return {"横架材・柱の受け（梁・まぐさ・窓台・柱脚）", 2};
   if (rule == "TMB-01") return {"上の階の柱の下の支え", 3};
   if (rule == "TMB-03") return {"通し柱", 4};

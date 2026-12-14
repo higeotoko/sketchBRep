@@ -4820,6 +4820,252 @@ struct Plan {
   // (column_on_beam_over_opening) with the column and the beam as targets. The beam's size is not evaluated.
   // inputs.through_column_upper_in_openings: "keep" (the default) or "drop" (as before: the whole through column
   // goes). Listed in kept_upper_columns.
+  // Lane facepanel (M-7, docs/lanes/facepanel.md): the 面材 of a bearing wall as frame parts, inputs.panels
+  // [{storey, from: [i, j], to: [u, v], wall, item, material, material_name, thickness_mm, nail, edge_spacing_mm,
+  //   field_spacing_mm, exterior, grade, side, sheet_width_mm, sheet_height_mm}] (add_bearing_wall writes them):
+  // - the sheets (wall_panel), one part each, on the face of the frame (outside on the outline; side positive /
+  //   negative across an inner line), from the start of the interval in sheet widths and from the foot in sheet
+  //   heights; each carries its material, thickness, nail and spacing (告示1100号 別表第二 (ろ)欄) as attributes;
+  // - 告示1100号 第一第二号 (read 2026-12-15): a joint of the sheets lies on a 柱・間柱・はり・けた・胴差 or a 胴つなぎ set
+  //   to back it. A vertical joint with no column or stud under it gets a stud of the joint section (both sheets are
+  //   nailed to it: 45×105, 慣行・要確認); a sheet with more than field_support_max (500, 慣行) between its supports gets
+  //   a stud in the middle (the その他の部分 is nailed to 柱及び間柱); a horizontal joint off the 横架材 gets 受け材
+  //   (panel_blocking, 胴つなぎ) between the uprights.
+  // - The foot: on the outline the 土台 (or the 胴差 for the second storey, from its middle); over a floor on an inner
+  //   line, the floor's top (床勝ち: the frame does not judge it, check_frame PNL-02 says so). The head: the middle of
+  //   the 胴差 / 床梁 over the first storey of two (the second storey's sheets start there), the middle of the 桁 at the
+  //   top (the rafters' seat cuts the 桁's top edge).
+  json panelNotes = json::array();
+  void panels() {
+    const json given = inputs.value("panels", json::array());
+    need(given.is_array(), "panels must be an array");
+    static const std::set<std::string> uprights = {"column", "through_column", "stud"};
+    static const std::set<std::string> beams = {"sill", "rim_beam", "floor_beam", "eave_beam", "roof_beam"};
+    static const std::set<std::string> floorParts = {"joist", "floor_sheathing", "floor_girder"};
+    int n = 0;
+    for (const auto& e : given) {
+      need(e.is_object() && e.contains("from") && e.contains("to"), "panels needs {storey, from: [i, j], to: [u, v]}");
+      const int floor = integer(e, "storey", 1, 1, storeys);
+      const json a = e.at("from"), b = e.at("to");
+      need(a.is_array() && b.is_array() && a.size() == 2 && b.size() == 2, "panel endpoints need grid index pairs");
+      const int i = a[0], j = a[1], u = b[0], v = b[1];
+      need(full.contains(i, j) && full.contains(u, v) && (i == u || j == v) && (i != u || j != v), "panel must be on one grid line");
+      const bool alongX = j == v;
+      const Region plan = floor == 1 ? full : Region::of(upper);
+      const std::string wall = e.value("wall", "panel" + std::to_string(n));
+      const std::string key0 = "panel/" + wall;
+      ++n;
+      const double line = alongX ? y(j) : x(i);
+      const double lo = alongX ? x(std::min(i, u)) : y(std::min(j, v)), hi = alongX ? x(std::max(i, u)) : y(std::max(j, v));
+      const auto pt = [&](double s, double off, double z) { return alongX ? gp_Pnt(s, line + off, z) : gp_Pnt(line + off, s, z); };
+      const auto alongOf = [&](const gp_Pnt& p) { return alongX ? p.X() : p.Y(); };
+      const auto acrossOf = [&](const gp_Pnt& p) { return alongX ? p.Y() - line : p.X() - line; };
+      // The side: the outline's outside, or the one asked for.
+      bool outline = true, outsideNegative = false, outsideKnown = false;
+      for (int k = (alongX ? std::min(i, u) : std::min(j, v)); k < (alongX ? std::max(i, u) : std::max(j, v)); ++k) {
+        const int bay = alongX ? plan.bayX(k, j) : plan.bayY(i, k);
+        need(bay > 0, "panel is outside the plan of storey " + std::to_string(floor));
+        if (bay != 1) outline = false;
+        else if (!outsideKnown) {
+          outsideKnown = true;
+          outsideNegative = alongX ? plan.cell(k, j) : plan.cell(i, k);  // the cell on the + side is inside
+        }
+      }
+      const std::string side = e.value("side", std::string("outside"));
+      need(side == "outside" || side == "inside" || side == "positive" || side == "negative",
+           "panel side must be outside, inside, positive or negative");
+      double sign = 1;
+      if (outline) sign = (side == "inside") == outsideNegative ? 1 : -1;
+      else sign = side == "negative" ? -1 : 1;
+      if (outline && (side == "positive" || side == "negative")) sign = side == "negative" ? -1 : 1;
+      const double t = num(e, "thickness_mm", 9);
+      need(t >= 3 && t <= 50, "panel thickness_mm must be 3 to 50");
+      const double width = num(e, "sheet_width_mm", 910), tall = num(e, "sheet_height_mm", 3030);
+      need(width >= 300 && width <= 3000 && tall >= 600 && tall <= 4000, "panel sheet size must be 300-3000 x 600-4000 mm");
+      // The parts on this line, in this interval (index: pieces grow below).
+      const auto onLine = [&](const Piece& p) {
+        if (!p.hardware.empty()) return false;
+        if (std::abs(acrossOf(p.from)) > 1 || std::abs(acrossOf(p.to)) > 1) return false;
+        const double s0 = std::min(alongOf(p.from), alongOf(p.to)), s1 = std::max(alongOf(p.from), alongOf(p.to));
+        return s1 >= lo - 1 && s0 <= hi + 1;
+      };
+      const auto zRange = [&](const Piece& p) {
+        if (std::abs(p.from.Z() - p.to.Z()) > 1e-6) return std::make_pair(std::min(p.from.Z(), p.to.Z()), std::max(p.from.Z(), p.to.Z()));
+        const double d = p.section.depth;
+        return p.anchorUp == 1 ? std::make_pair(p.from.Z() - d, p.from.Z()) : std::make_pair(p.from.Z() - d / 2, p.from.Z() + d / 2);
+      };
+      const std::string base = floor == 1 ? "sill_top" : "second_fl", top = floor == 1 && storeys == 2 ? "second_fl" : "eave_top";
+      const std::string stage = floor == 1 ? "1階軸組" : "2階軸組";
+      // The uprights' foot and head (as verticals() makes the studs).
+      const double footZ = height(base), beamFoot = floor == 1 ? height("sill_top") : supportTop("second_fl"), headZ = supportTop(top) - section(top == "second_fl" ? "floor_beam" : "eave_beam").depth;
+      // The 横架材 under and over: the beams on the line whose top is at the foot / underside at the head.
+      double bottom = 0, topZ = 0, half = 0;
+      bool haveBottom = false, haveTop = false;
+      for (const auto& p : pieces) {
+        if (!onLine(p) || std::abs(p.from.Z() - p.to.Z()) > 1e-6) continue;
+        if (!beams.count(p.role)) continue;
+        const auto [z0, z1] = zRange(p);
+        half = std::max(half, p.section.width / 2);
+        if (std::abs(z1 - beamFoot) < 5 && !haveBottom) {
+          haveBottom = true;
+          bottom = floor == 1 ? z0 : (z0 + z1) / 2;
+        }
+        if (std::abs(z0 - headZ) < 5 && !haveTop) {
+          haveTop = true;
+          topZ = (z0 + z1) / 2;
+        }
+      }
+      for (const auto& p : pieces)
+        if (onLine(p) && uprights.count(p.role)) half = std::max(half, std::max(p.section.width, p.section.depth) / 2);
+      if (!haveBottom) {
+        bottom = floor == 1 ? footZ - section("sill").depth : footZ - section("floor_beam").depth / 2;
+        warnings.push_back("面材 " + wall + "：足元の横架材（土台・胴差）が見つかりません。面材の下端は推定です（check_frame PNL-02 で確かめます）");
+      }
+      if (!haveTop) {
+        topZ = headZ + section(top == "second_fl" ? "floor_beam" : "eave_beam").depth / 2;
+        warnings.push_back("面材 " + wall + "：頭の横架材（胴差・梁・桁）が見つかりません。面材の上端は推定です（check_frame PNL-02 で確かめます）");
+      }
+      if (half <= 0) half = section("column").depth / 2;
+      const double off = sign * (half + t / 2);
+      // Over a floor on that side (an inner line): the sheet stands on the floor (床勝ち).
+      bool onFloor = false;
+      const double faceLo = sign > 0 ? half : -half - t, faceHi = sign > 0 ? half + t : -half;
+      for (const auto& p : pieces) {
+        if (!p.hardware.empty() || !floorParts.count(p.role)) continue;
+        // its box in plan and height
+        const double w = p.section.width / 2;
+        const double ax0 = std::min(alongOf(p.from), alongOf(p.to)), ax1 = std::max(alongOf(p.from), alongOf(p.to));
+        const double cx0 = std::min(acrossOf(p.from), acrossOf(p.to)), cx1 = std::max(acrossOf(p.from), acrossOf(p.to));
+        const bool runsAlong = std::abs(alongOf(p.from) - alongOf(p.to)) > std::abs(acrossOf(p.from) - acrossOf(p.to));
+        const double s0 = runsAlong ? ax0 : ax0 - w, s1 = runsAlong ? ax1 : ax1 + w;
+        const double c0 = runsAlong ? cx0 - w : cx0, c1 = runsAlong ? cx1 + w : cx1;
+        if (s1 <= lo + 1 || s0 >= hi - 1 || c1 <= faceLo + 0.5 || c0 >= faceHi - 0.5) continue;
+        const auto [z0, z1] = zRange(p);
+        if (z1 <= bottom + 0.5 || z0 >= topZ - 0.5) continue;
+        bottom = std::max(bottom, z1);
+        onFloor = true;
+      }
+      need(topZ - bottom > 300, "panel " + wall + " has no height between its 横架材");
+      // The sheets: columns along from lo, rows up from the bottom.
+      std::vector<double> cols{lo}, rows{bottom};
+      while (cols.back() < hi - 1) cols.push_back(std::min(hi, cols.back() + width));
+      if (hi - cols[cols.size() - 2] < 1) cols.pop_back();
+      while (rows.back() < topZ - 1) rows.push_back(std::min(topZ, rows.back() + tall));
+      // The uprights now on the line (index, along, half width along).
+      struct Up { double s, w; };
+      const auto uprightsNow = [&]() {
+        std::vector<Up> out;
+        for (const auto& p : pieces) {
+          if (!onLine(p) || !uprights.count(p.role) || std::abs(alongOf(p.from) - alongOf(p.to)) > 1) continue;
+          const double z0 = std::min(p.from.Z(), p.to.Z()), z1 = std::max(p.from.Z(), p.to.Z());
+          if (std::min(z1, topZ) - std::max(z0, bottom) < 0.5 * (topZ - bottom)) continue;  // a short part (under a window)
+          const bool deepAcross = std::abs(p.roll) < 1e-9 ? alongX : !alongX;  // roll 0: width along X
+          out.push_back({alongOf(p.from), (deepAcross ? p.section.width : p.section.depth) / 2});
+        }
+        return out;
+      };
+      json note = {{"wall", wall}, {"storey", floor}, {"from", pointName(i, j)}, {"to", pointName(u, v)},
+                   {"side", outline ? ((sign < 0) == outsideNegative ? "outside" : "inside") : (sign > 0 ? "positive" : "negative")},
+                   {"outline", outline}, {"bottom", std::round(bottom)}, {"top", std::round(topZ)},
+                   {"sheets", (cols.size() - 1) * (rows.size() - 1)}, {"columns", cols.size() - 1}, {"rows", rows.size() - 1},
+                   {"joint_studs", json::array()}, {"field_studs", json::array()}, {"blocking", json::array()}};
+      if (onFloor) note["on_floor"] = true;
+      const geom::Section jointSec = construction::section("TIMBER-45x105", patch);
+      const auto studAt = [&](double s, const std::string& key, std::optional<geom::Section> sec) {
+        // A stud crossing it gives way (the new one takes its place).
+        const double w = (sec ? sec->width : section("stud").width) / 2;
+        for (auto it = pieces.begin(); it != pieces.end();)
+          if (it->role == "stud" && it->hardware.empty() && onLine(*it) && std::abs(alongOf(it->from) - alongOf(it->to)) < 1 &&
+              std::abs(alongOf(it->from) - s) < w + it->section.width / 2 && std::min(it->from.Z(), it->to.Z()) < topZ &&
+              std::max(it->from.Z(), it->to.Z()) > bottom) {
+            note["studs_replaced"].push_back(it->key);
+            keys.erase(it->key);
+            it = pieces.erase(it);
+          } else
+            ++it;
+        member("stud", key, pt(s, 0, footZ), pt(s, 0, headZ), base, top, stage, 0, sec, alongX ? 0.0 : M_PI / 2);
+        pieces.back().attributes["bearing_wall"] = wall;
+        pieces.back().attributes["panel_support"] = sec ? "joint" : "field";
+      };
+      // Joints between the columns of sheets.
+      for (std::size_t k = 1; k + 1 < cols.size(); ++k) {
+        bool held = false;
+        for (const auto& up : uprightsNow()) held |= std::abs(up.s - cols[k]) <= up.w - 1;
+        if (held) continue;
+        const std::string key = "stud/" + std::to_string(floor) + "/" + key0 + "/joint/" + std::to_string(k);
+        studAt(cols[k], key, jointSec);
+        note["joint_studs"].push_back(key);
+      }
+      // A support in each sheet's field at most field_support_max apart.
+      const double fieldMax = 500;
+      for (std::size_t k = 0; k + 1 < cols.size(); ++k)
+        for (int guard = 0; guard < 8; ++guard) {
+          std::vector<double> at{cols[k], cols[k + 1]};
+          for (const auto& up : uprightsNow())
+            if (up.s > cols[k] + 1 && up.s < cols[k + 1] - 1) at.push_back(up.s);
+          std::sort(at.begin(), at.end());
+          double gap = 0, mid = 0;
+          for (std::size_t q = 0; q + 1 < at.size(); ++q)
+            if (at[q + 1] - at[q] > gap) gap = at[q + 1] - at[q], mid = (at[q] + at[q + 1]) / 2;
+          if (gap <= fieldMax + 1) break;
+          const std::string key = "stud/" + std::to_string(floor) + "/" + key0 + "/field/" + std::to_string(k) + "/" + std::to_string(guard);
+          studAt(mid, key, std::nullopt);
+          note["field_studs"].push_back(key);
+        }
+      // Horizontal joints off a 横架材: 受け材 between the uprights.
+      for (std::size_t r = 1; r + 1 < rows.size(); ++r) {
+        bool onBeam = false;
+        for (const auto& p : pieces)
+          if (onLine(p) && beams.count(p.role) && std::abs(p.from.Z() - p.to.Z()) < 1e-6) {
+            const auto [z0, z1] = zRange(p);
+            onBeam |= rows[r] >= z0 + 15 && rows[r] <= z1 - 15;
+          }
+        if (onBeam) continue;
+        auto ups = uprightsNow();
+        std::sort(ups.begin(), ups.end(), [](const Up& p, const Up& q) { return p.s < q.s; });
+        for (std::size_t q = 0; q + 1 < ups.size(); ++q) {
+          const double s0 = ups[q].s + ups[q].w, s1 = ups[q + 1].s - ups[q + 1].w;
+          if (s1 - s0 < 10 || ups[q + 1].s < lo - 1 || ups[q].s > hi + 1) continue;
+          const std::string key = "blocking/" + std::to_string(floor) + "/" + key0 + "/" + std::to_string(r) + "/" + std::to_string(q);
+          member("panel_blocking", key, pt(s0, 0, rows[r]), pt(s1, 0, rows[r]), base, top, stage, 0, std::nullopt, M_PI / 2);
+          pieces.back().attributes["bearing_wall"] = wall;
+          note["blocking"].push_back(key);
+        }
+      }
+      // The sheets.
+      for (std::size_t r = 0; r + 1 < rows.size(); ++r)
+        for (std::size_t k = 0; k + 1 < cols.size(); ++k) {
+          geom::Section s;
+          s.width = cols[k + 1] - cols[k];
+          s.depth = t;
+          const double mid = (cols[k] + cols[k + 1]) / 2;
+          const std::string key = key0 + "/" + std::to_string(floor) + "/" + std::to_string(r) + "/" + std::to_string(k);
+          member("wall_panel", key, pt(mid, off, rows[r]), pt(mid, off, rows[r + 1]), base, top, stage, 0, s,
+                 alongX ? 0.0 : M_PI / 2);
+          Piece& sheet = pieces.back();
+          sheet.attributes["bearing_wall"] = wall;
+          sheet.attributes["panel_sheet"] = std::to_string(r) + "," + std::to_string(k);
+          for (const char* k2 : {"item", "material", "material_name", "nail", "grade", "row"})
+            if (e.contains(k2) && e.at(k2).is_string()) sheet.attributes[std::string("panel_") + k2] = e.at(k2).get<std::string>();
+          for (const char* k2 : {"thickness_mm", "edge_spacing_mm", "field_spacing_mm"})
+            if (e.contains(k2) && e.at(k2).is_number()) sheet.attributes[std::string("panel_") + k2] = keyNumber(e.at(k2).get<double>());
+          sheet.attributes["panel_exterior"] = e.value("exterior", outline) ? "true" : "false";
+          if (onFloor) sheet.attributes["panel_on_floor"] = "true";
+          // The sheet's face line on the grid line (its two lower and upper corners), in world mm for the checker.
+          sheet.marks["panel_start"] = pt(cols[k], 0, rows[r]);
+          sheet.marks["panel_end"] = pt(cols[k + 1], 0, rows[r + 1]);
+          // Nails (an estimate: the perimeter at the edge spacing, the inner uprights at the field spacing).
+          const double edge = num(e, "edge_spacing_mm", 150), field = num(e, "field_spacing_mm", 150);
+          int inner = 0;
+          for (const auto& up : uprightsNow())
+            if (up.s > cols[k] + 1 && up.s < cols[k + 1] - 1) ++inner;
+          const double h = rows[r + 1] - rows[r];
+          const long nails = std::lround(std::ceil(2 * (s.width + h) / edge) + inner * std::ceil(h / field));
+          sheet.attributes["panel_nails_estimate"] = std::to_string(nails);
+        }
+      panelNotes.push_back(note);
+    }
+  }
   json upperNotes = json::array();
   void keepUpperColumns(const std::set<std::string>& omitted) {
     const std::string mode = inputs.value("through_column_upper_in_openings", std::string("keep"));
@@ -5025,6 +5271,8 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     plan.followMemberSections();
     // Lane framegen (G-7): the braces' heads at their columns' tops, once every post has its final height.
     plan.braceHeads();
+    // Lane facepanel (M-7): the 面材 of the bearing walls, once every upright is final (the joints find them).
+    plan.panels();
     if (!keep.empty() && !plan.openings.empty())
       plan.warnings.push_back("保持した手編集部材と開口の関係は未評価です。生成計画の競合警告とは別に確認してください。");
     Object root;
@@ -5368,6 +5616,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"sill_packing", plan.packing},                     // lane frameinputs (抜-1)
              {"member_sections", plan.memberSectionNotes},       // lane frameinputs (抜-2): the posts that followed
              {"noboribari", plan.noboriNotes},                   // lane nobori1: the 登り梁 zones
+             {"panels", plan.panelNotes},                        // lane facepanel (M-7): the 面材 sheets, joint studs, 受け材
              {"generation_ms",
               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()}};
     if (const json note = plan.planNote(); !note.is_null()) resultJson["first_floor"] = note;  // lane lshape

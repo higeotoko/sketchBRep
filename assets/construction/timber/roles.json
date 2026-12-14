@@ -83,7 +83,8 @@
         "TIMBER-27x105",
         "TIMBER-30x105",
         "TIMBER-33x105",
-        "TIMBER-30x120"
+        "TIMBER-30x120",
+        "TIMBER-45x105"
       ],
       "note": "",
       "jointless": true
@@ -386,6 +387,28 @@
       ],
       "note": "形を作るための仮の断面。戸（下端が床の高さ）には作らない。両端は開口の脇の柱か、窓台受け（間柱の断面）の芯まで（docs/lanes/framegen.md G-1〜G-3）。符号の頭文字は MD（窓台。業界で決まった字は無く、オーナーの決め 2026-12-11。set_construction_overrides で図面ごとに選べる）。",
       "mark_prefix": "MD"
+    },
+    "wall_panel": {
+      "name": "面材（耐力壁）",
+      "default_section": "PANEL-9",
+      "sections": [
+        "PANEL-9",
+        "PANEL-12"
+      ],
+      "note": "面材の耐力壁の板（構造用合板等、告示1100号 第一第二号・別表第二）。1 枚ずつの部材で、材料・厚さ・くぎの種類と間隔・継ぎ目を属性に持つ（docs/lanes/facepanel.md、M-7）。厚さは命令の面材の仕様（壁の型の面材の層）で決まる。",
+      "jointless": true,
+      "mark_prefix": "PN"
+    },
+    "panel_blocking": {
+      "name": "受け材（胴つなぎ）",
+      "default_section": "TIMBER-45x105",
+      "sections": [
+        "TIMBER-45x90",
+        "TIMBER-45x105"
+      ],
+      "note": "面材の横の継ぎ目の受け（告示1100号 第一第二号：継手を補強するために設けた胴つなぎ）。断面 45×105 は慣行・要確認（告示に寸法は無い）。",
+      "jointless": true,
+      "mark_prefix": "DT"
     }
   }
 }

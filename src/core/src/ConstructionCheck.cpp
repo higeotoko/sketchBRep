@@ -39,7 +39,9 @@ const std::vector<std::string> kRules = {"COM-01", "COM-02", "COM-03", "MOD-01",
                                          // lane nobori2: the 登り梁
                                          "NOB-01", "NOB-02", "NOB-03", "NOB-04", "NOB-05", "NOB-06",
                                          // lane framecheck: the brace's ends (令45条3項・平12建告1460号 第一号)
-                                         "BRC-01", "BRC-02"};
+                                         "BRC-01", "BRC-02",
+                                         // lane facepanel (M-7): the 面材's joints and edges (告示1100号 第一第二号)
+                                         "PNL-01", "PNL-02"};
 std::string attr(const Object& o, const std::string& key) {
   const auto it = o.attributes.find(key);
   return it == o.attributes.end() ? "" : it->second;
@@ -1549,6 +1551,159 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
           emit("BRC-02", targets, "fail", "brace_end_past_column",
                "筋かい " + b.name + " の" + off + "にあります（横架材の中に入っています）。柱と横架材の仕口に届く高さにします。直し方：筋かいの端をその位置の横架材の下端に合わせます",
                {{"ends", gaps}, {"unit", "mm"}}, {{"contact_tolerance", tol}, {"unit", "mm"}});
+      }
+    }
+    // Lane facepanel (M-7, docs/lanes/facepanel.md): the 面材 of the bearing walls (wall_panel), sheet by sheet.
+    // 告示1100号 第一第二号 (令6国交告447号 新旧対照表 p.3, read 2026-12-15): 別表第二(い)欄の材料を(ろ)欄の方法で柱及び
+    // 間柱並びにはり、けた、土台その他の横架材の片面に打ち付けた壁; 継ぎ合わせる時は、その継手を柱、間柱、はり、けた若しくは
+    // 胴差又は当該継手を補強するために設けた胴つなぎその他これらに類するものの部分に設けたものに限る.
+    // PNL-01: each sheet's two side edges (the vertical joints and the wall's ends) lie on a column or stud standing
+    //   through the sheet (the edge within the upright's width).
+    // PNL-02: each sheet's top and bottom edges (the horizontal joints and the ends at the 横架材) lie on a 土台・胴差・
+    //   梁・桁 or a 受け材 (胴つなぎ) along the whole width of the sheet, the member reaching 15 mm into the sheet at least
+    //   (慣行). A sheet standing on the floor (床勝ち, an inner line over a floor) is not judged at its foot.
+    // Geometry only: the nailing itself and the strength are not evaluated. Fails, not not_evaluated: the shape lacks
+    // the member. The spec of the 面材 (材料・厚さ・くぎ・間隔) against the notice's row is the wall quantity's
+    // (check_wall_quantity: a wall whose 面材 does not meet its row is not counted).
+    const bool anyPanel = std::any_of(members.begin(), members.end(), [](const Member& m) { return m.role == "wall_panel"; });
+    // A frame without 面材 reads as before: the PNL rules only when asked for by name.
+    if (!anyPanel && !options.contains("rules"))
+      for (auto it = wanted.begin(); it != wanted.end();) it = it->rfind("PNL-", 0) == 0 ? wanted.erase(it) : std::next(it);
+    if (anyPanel && (wanted.count("PNL-01") || wanted.count("PNL-02"))) {
+      static const std::set<std::string> uprightRoles = {"column", "through_column", "stud"};
+      static const std::set<std::string> beamRoles = {"sill", "rim_beam", "floor_beam", "eave_beam", "roof_beam",
+                                                      "floor_girder", "panel_blocking"};
+      const auto mark = [&](const Member& m, const char* key) -> std::optional<gp_Pnt> {
+        const std::string v = attr(*m.object, key);
+        double x = 0, y = 0, z = 0;
+        if (v.empty() || std::sscanf(v.c_str(), "%lf,%lf,%lf", &x, &y, &z) != 3) return std::nullopt;
+        return gp_Pnt(x, y, z);
+      };
+      struct Gap {
+        json at;
+        std::string what;
+      };
+      std::map<std::string, std::vector<std::string>> sheetsOf;  // by bearing wall
+      std::map<std::string, std::vector<Gap>> sides, ends;
+      std::map<std::string, int> onFloor;
+      std::map<std::string, std::set<std::string>> supportIds;
+      const json noticeRequired = {{"law", "昭56建告1100号 第一第二号（令6国交告447号改正）：継手は柱・間柱・はり・けた・胴差・胴つなぎ等の部分に設ける。面材は柱・間柱・横架材に打ち付ける"},
+                                   {"source", "https://www.mlit.go.jp/jutakukentiku/build/content/001753395.pdf p.3"},
+                                   {"checked_on", "2026-12-15"},
+                                   {"bite_mm", 15},
+                                   {"bite_basis", "慣行・要確認（横架材が板の中に入る長さ。告示に数は無い）"}};
+      for (const auto& p : members) {
+        if (p.role != "wall_panel" || !p.selected) continue;
+        stop();
+        const std::string wall = attr(*p.object, "bearing_wall").empty() ? p.object->id : attr(*p.object, "bearing_wall");
+        sheetsOf[wall].push_back(p.object->id);
+        const auto s = mark(p, "panel_start"), e = mark(p, "panel_end");
+        if (!s || !e || p.edited) {
+          sides[wall].push_back({json(nullptr), "編集した面材、または位置の記録（panel_start・panel_end）の無い面材は未対応です"});
+          continue;
+        }
+        gp_Vec dir(e->X() - s->X(), e->Y() - s->Y(), 0);
+        const double length = dir.Magnitude();
+        if (length < 1) continue;
+        dir /= length;
+        const double z0 = s->Z(), z1 = e->Z();
+        const auto alongOf = [&](const gp_Pnt& q) { return (q.X() - s->X()) * dir.X() + (q.Y() - s->Y()) * dir.Y(); };
+        const auto acrossOf = [&](const gp_Pnt& q) { return std::abs((q.X() - s->X()) * dir.Y() - (q.Y() - s->Y()) * dir.X()); };
+        const auto halfAlong = [&](const Member& m) {
+          double x0, y0, q0, x1, y1, q1;
+          m.bounds.Get(x0, y0, q0, x1, y1, q1);
+          return 0.5 * (std::abs(dir.X()) * (x1 - x0) + std::abs(dir.Y()) * (y1 - y0));
+        };
+        // the uprights standing through the sheet, and the 横架材 on its line
+        struct Up { double s, h; std::string id; };
+        std::vector<Up> ups;
+        struct Beam { double s0, s1, z0, z1; std::string id; };
+        std::vector<Beam> horizontals;
+        for (const auto& m : members) {
+          if (!m.recipe || m.bounds.IsVoid()) continue;
+          double x0, y0, q0, x1, y1, q1;
+          m.bounds.Get(x0, y0, q0, x1, y1, q1);
+          if (uprightRoles.count(m.role) && xyDistance(m.a, m.b) < 1) {
+            if (acrossOf(m.a) > 1) continue;
+            if (std::min(q1, z1) - std::max(q0, z0) < 0.5 * (z1 - z0)) continue;
+            ups.push_back({alongOf(m.a), halfAlong(m), m.object->id});
+          } else if (beamRoles.count(m.role) && std::abs(m.a.Z() - m.b.Z()) < 1) {
+            if (acrossOf(m.a) > 1 || acrossOf(m.b) > 1) continue;
+            const double a0 = std::min(alongOf(m.a), alongOf(m.b)), a1 = std::max(alongOf(m.a), alongOf(m.b));
+            if (a1 < -1 || a0 > length + 1) continue;
+            horizontals.push_back({a0, a1, q0, q1, m.object->id});
+          }
+        }
+        const auto where = [&](double along, double z) {
+          return json::array({std::round(s->X() + dir.X() * along), std::round(s->Y() + dir.Y() * along), std::round(z)});
+        };
+        // PNL-01: the side edges
+        for (const double edge : {0.0, length}) {
+          const Up* on = nullptr;
+          for (const auto& u : ups)
+            if (std::abs(u.s - edge) <= u.h - 1) on = &u;
+          if (on) supportIds[wall].insert(on->id);
+          else sides[wall].push_back({where(edge, (z0 + z1) / 2), edge == 0 ? "板の端（始め）" : "板の端（終わり）"});
+        }
+        // PNL-02: the top and bottom edges
+        const bool floorFoot = attr(*p.object, "panel_on_floor") == "true";
+        if (floorFoot) ++onFloor[wall];
+        for (const bool foot : {true, false}) {
+          if (foot && floorFoot) continue;
+          const double z = foot ? z0 : z1;
+          std::vector<std::pair<double, double>> got;
+          for (const auto& b : horizontals) {
+            const bool holds = foot ? (z >= b.z0 - 0.5 && b.z1 >= z + 15 - 0.5) : (z <= b.z1 + 0.5 && b.z0 <= z - 15 + 0.5);
+            if (!holds) continue;
+            got.emplace_back(b.s0, b.s1);
+            supportIds[wall].insert(b.id);
+          }
+          for (const auto& u : ups) got.emplace_back(u.s - u.h, u.s + u.h);
+          std::sort(got.begin(), got.end());
+          double reach = 1;
+          for (const auto& [a0, a1] : got)
+            if (a0 <= reach + 0.5) reach = std::max(reach, a1);
+          bool beamAtAll = false;
+          for (const auto& b : horizontals)
+            beamAtAll |= foot ? (z >= b.z0 - 0.5 && b.z1 >= z + 15 - 0.5) : (z <= b.z1 + 0.5 && b.z0 <= z - 15 + 0.5);
+          if (reach < length - 1 || !beamAtAll)
+            ends[wall].push_back({where(std::min(reach, length), z), foot ? "板の下端" : "板の上端"});
+        }
+      }
+      for (const auto& [wall, sheets] : sheetsOf) {
+        std::vector<std::string> targets = sheets;
+        json measured = {{"sheets", sheets.size()}, {"supports", supportIds[wall]}, {"unit", "mm"}};
+        const auto list = [](const std::vector<Gap>& gaps) {
+          json out = json::array();
+          for (const auto& g : gaps) out.push_back({{"at", g.at}, {"what", g.what}});
+          return out;
+        };
+        if (sides[wall].empty())
+          emit("PNL-01", targets, "pass", "panel_edges_on_uprights",
+               "面材の耐力壁 " + wall + "（" + std::to_string(sheets.size()) + " 枚）の縦の継ぎ目と端は、どれも柱・間柱の上にあります（形の確かめ。くぎ打ちと耐力は未評価）",
+               measured, noticeRequired);
+        else {
+          measured["gaps"] = list(sides[wall]);
+          emit("PNL-01", targets, "fail", "panel_joint_without_upright",
+               "面材の耐力壁 " + wall + " の縦の継ぎ目・端 " + std::to_string(sides[wall].size()) +
+                   " か所に、柱・間柱がありません（告示1100号 第一第二号：継手は柱・間柱等の部分に設ける）。直し方：継ぎ目の所に間柱を入れます（generate_frame の panels で作り直すと入ります）",
+               measured, noticeRequired);
+        }
+        json m2 = {{"sheets", sheets.size()}, {"unit", "mm"}};
+        if (onFloor[wall] > 0) m2["on_floor"] = onFloor[wall];
+        if (!ends[wall].empty()) {
+          m2["gaps"] = list(ends[wall]);
+          emit("PNL-02", targets, "fail", "panel_joint_without_backing",
+               "面材の耐力壁 " + wall + " の横の継ぎ目・上下の端 " + std::to_string(ends[wall].size()) +
+                   " か所が、土台・胴差・梁・桁・受け材（胴つなぎ）に載っていません（告示1100号 第一第二号）。直し方：継ぎ目の所に受け材（胴つなぎ）を入れるか、板の端を横架材に掛けます",
+               m2, noticeRequired);
+        } else if (onFloor[wall] > 0)
+          emit("PNL-02", targets, "not_evaluated", "panel_on_floor",
+               "面材の耐力壁 " + wall + " は内側の床の上に立つ面材（床勝ち）です。足元の受材の仕様（告示1100号 第一の別の号・別表）は判定していません。上端と横の継ぎ目は横架材・受け材の上にあります",
+               m2, noticeRequired);
+        else
+          emit("PNL-02", targets, "pass", "panel_edges_on_horizontals",
+               "面材の耐力壁 " + wall + " の横の継ぎ目と上下の端は、土台・胴差・梁・桁・受け材の上にあります（形の確かめ）", m2, noticeRequired);
       }
     }
     emit("LAT-03", {}, "not_evaluated", "joint_match_not_implemented",

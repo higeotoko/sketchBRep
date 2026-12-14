@@ -262,6 +262,18 @@
       "thickness": 28,
       "material_class": "timber"
     },
+    "PANEL-9": {
+      "name": "壁の面材 厚9",
+      "kind": "sheet",
+      "thickness": 9,
+      "material_class": "timber"
+    },
+    "PANEL-12": {
+      "name": "壁の面材 厚12",
+      "kind": "sheet",
+      "thickness": 12,
+      "material_class": "timber"
+    },
     "STEEL-POST-UNSELECTED": {
       "name": "鋼製束（製品未選定）",
       "kind": "unselected",
