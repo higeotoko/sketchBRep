@@ -10,7 +10,10 @@
 #include <set>
 #include <string>
 
+#include <gp.hxx>
+
 #include "sbr/BearingWall.h"
+#include "sbr/ConstructionCheck.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 
@@ -329,4 +332,70 @@ TEST_F(BearingWall, WithoutAFoundationYetTheSillWaitsForIt) {
   ASSERT_EQ(r.at("status"), "ok") << r.dump().substr(0, 1500);
   EXPECT_FALSE(r.at("effect").at("foundation_needed").empty());
   EXPECT_TRUE(r.at("effect").at("foundations_remade").empty());
+}
+
+// Lane bearingwall (owner 2026-12-14, a 施工の慣行 added to docs/452's G-2/G-6): one upright each side of a window. A stud
+// nearer to the まぐさ受け・窓台受け than half the studs' spacing (455 / 2 on a 910 grid: one stud in the middle of each
+// bay) is taken into it over the window's height; its part under the window sill (腰壁) and over the lintel stay. A stud
+// farther than that stays whole. A column at the edge is still the upright (unchanged).
+TEST(WindowSideUprights, OneUprightEachSideOfTheWindow) {
+  Modeler m;
+  api::CommandApi api{m};
+  const auto call = [&](const std::string& c, json a) {
+    const json r = json::parse(api.execute(json{{"command", c}, {"args", a}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << c << ": " << r.dump().substr(0, 800);
+    return r.value("result", json::object());
+  };
+  json made = call("generate_frame", {{"inputs", {{"x_bays", 8}, {"y_bays", 4}}}, {"preview", false}, {"expected_revision", 0}});
+  double fl = 0;
+  for (const auto& l : m.document().settings().levels)
+    if (l.id == made.at("levels").at("first_fl")) fl = l.elevation;
+  const auto walls = m.createWalls({{0, 0, fl}, {7280, 0, fl}}, 120, 2400);
+  ASSERT_TRUE(walls) << walls.error();
+  // W1 500-1,300: the studs at 455 (30 from its upright at 485) and 1,365 (50 from 1,315) are near. W2 2,540-3,100: the
+  // stud at 2,275 is 250 from its upright at 2,525 (kept), the one at 3,185 70 from 3,115 (near).
+  for (const auto& [centre, width] : {std::pair{900.0, 800.0}, {2820.0, 560.0}})
+    ASSERT_TRUE(m.placeOpeningAt(walls->front(), gp::DY().Reversed(), gp_Pnt(centre, 0, fl + 900 + 550), width, 1100, 900));
+  const json r = call("generate_frame", {{"replace", made.at("frame")}, {"preview", false}, {"expected_revision", m.history().revision()},
+                                         {"inputs", {{"opening_hosts", {walls->front()}}, {"omit_columns_in_openings", true}}}});
+  EXPECT_EQ(r.at("merged_studs").size(), 3u) << r.at("merged_studs").dump();
+  struct Up { std::string key; double x, z0, z1; };
+  std::vector<Up> ups;
+  for (const auto& o : m.document().objects()) {
+    const auto k = o.attributes.find("kind");
+    if (k == o.attributes.end() || (k->second != "stud" && k->second != "column" && k->second != "through_column")) continue;
+    double a, b, c, d, e, f;
+    m.document().worldBounds(o).Get(a, b, c, d, e, f);
+    if (std::abs((b + e) / 2) > 1) continue;  // on the south wall (y = 0)
+    ups.push_back({o.attributes.at("frame_key"), (a + d) / 2, c, f});
+  }
+  // the uprights within 455/2 of an edge, through the window's height
+  const auto within = [&](double edge) {
+    int n = 0;
+    for (const auto& u : ups)
+      if (std::abs(u.x - edge) < 227.5 && u.z0 < fl + 900 + 10 && u.z1 > fl + 2000 - 10) ++n;
+    return n;
+  };
+  EXPECT_EQ(within(500), 1);
+  EXPECT_EQ(within(1300), 1);
+  EXPECT_EQ(within(3100), 1);
+  EXPECT_EQ(within(2540), 1);
+  // the stud at 2,275 (250 from the upright at 2,525) is not near: it stays whole
+  bool whole = false;
+  for (const auto& u : ups) whole = whole || (std::abs(u.x - 2275) < 1 && u.z0 < fl + 100 && u.z1 > fl + 2100);
+  EXPECT_TRUE(whole);
+  // the stud at 455: its 腰壁 part under the window sill and its part over the lintel stay
+  bool under = false, over = false;
+  for (const auto& u : ups) {
+    if (std::abs(u.x - 455) > 1 || u.key.rfind("stud/", 0) != 0) continue;
+    under = under || (u.z0 < fl + 100 && u.z1 < fl + 900);
+    over = over || u.z0 > fl + 2000;
+  }
+  EXPECT_TRUE(under);
+  EXPECT_TRUE(over);
+  // every lintel / sill end still bears; nothing new fails COM-02 on them
+  const auto checked = construction::checkFrame(m.document(), json{{"rules", {"COM-02"}}}.dump());
+  ASSERT_TRUE(checked);
+  for (const auto& row : json::parse(*checked).at("results"))
+    if (row.at("status") == "fail") ADD_FAILURE() << row.dump();
 }

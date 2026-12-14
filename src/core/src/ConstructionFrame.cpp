@@ -4277,6 +4277,7 @@ struct Plan {
   // How the lintel and the sill are joined and what their sections should be is not in the public sources read
   // (framerules §4.3): no value is made; the sections are the roles' (the guide's, as before).
   json openingFramingNotes = json::array();
+  json mergedStuds = json::array();  // lane bearingwall: the studs taken into an opening's upright (one each side)
   bool isDoor(const Opening& o) const { return o.bottom <= height(o.storey == 2 ? "second_fl" : "first_fl") + 1; }
   void openingFraming() {
     const auto lintelSec = section("lintel");
@@ -4352,6 +4353,50 @@ struct Plan {
             keys.erase(p.key);
             it = pieces.erase(it);
           }
+        }
+        // Lane bearingwall (owner 2026-12-14, a 施工の慣行 added to docs/452's G-2/G-6: one upright each side of a
+        // window, the sash frame fixed to it): a stud nearer to the upright than half the studs' spacing is taken into
+        // it - its part over the opening's height (from the window sill's underside, a door's from the base, up to the
+        // lintel's top) goes; its part under the window sill (腰壁) and over the lintel stay, as the part over the lintel
+        // always did. The spacing is the generator's own: one stud in the middle of each grid bay (verticals()), so half
+        // the bay the stud stands in (module / 2 on a grid line).
+        {
+          const auto& axes = alongX ? grid.x : grid.y;
+          const auto spacingAt = [&](double at) {
+            for (std::size_t k = 0; k + 1 < axes.size(); ++k)
+              if (at > axes[k].offset + 1 && at < axes[k + 1].offset - 1) return (axes[k + 1].offset - axes[k].offset) / 2;
+            return module / 2;
+          };
+          const double from = door ? base : o.bottom - sillDepth;
+          json merged = json::array();
+          std::vector<Piece> kept;
+          for (auto it = pieces.begin(); it != pieces.end();) {
+            Piece& p = *it;
+            const double d = p.hardware.empty() && p.role == "stud" && !p.attributes.count("opening_jack") && onLine(p.from)
+                                 ? std::abs(station(p.from) - t)
+                                 : 1e300;
+            const double low = std::min(p.from.Z(), p.to.Z()), high = std::max(p.from.Z(), p.to.Z());
+            if (d >= spacingAt(station(p.from)) / 2 - 1e-6 || high <= from + 1 || low >= clear - 1) {
+              ++it;
+              continue;
+            }
+            merged.push_back(p.key);
+            if (high > clear + 1) {  // its part over the lintel
+              Piece over = p;
+              over.key = p.key + "/over";
+              (over.from.Z() <= over.to.Z() ? over.from : over.to).SetZ(clear);
+              kept.push_back(std::move(over));
+            }
+            if (low < from - 1) {  // its part under the window sill (腰壁)
+              (p.from.Z() >= p.to.Z() ? p.from : p.to).SetZ(from);
+              ++it;
+            } else {
+              keys.erase(p.key);
+              it = pieces.erase(it);
+            }
+          }
+          for (auto& q : kept) add(std::move(q));
+          if (!merged.empty()) mergedStuds.push_back({{"opening", what}, {"side", side == 0 ? "start" : "end"}, {"studs", merged}});
         }
         const bool twice = std::any_of(pieces.begin(), pieces.end(), [&](const Piece& p) {
           return p.hardware.empty() && p.attributes.count("opening_jack") && onLine(p.from) &&
@@ -5164,6 +5209,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"opening_alignment", plan.alignmentNotes},    // lane opening-columns: told only
              {"kept_upper_columns", plan.upperNotes},       // lane opening-columns: through_column_upper_in_openings
              {"opening_framing", plan.openingFramingNotes},      // lane framegen (G-1〜G-3): lintels, sills, their uprights
+             {"merged_studs", plan.mergedStuds},                 // lane bearingwall: studs taken into an opening's upright
              {"opening_columns", plan.openingColumnNotes},       // lane framegen (G-5, G-6): columns kept in / beside openings
              {"interior_brace_columns", plan.interiorBraceColumns},  // lane framegen (G-4)
              {"brace_heads", plan.braceHeadNotes},               // lane framegen (G-7)
