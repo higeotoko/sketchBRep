@@ -4355,19 +4355,25 @@ struct Plan {
           }
         }
         // Lane bearingwall (owner 2026-12-14, a 施工の慣行 added to docs/452's G-2/G-6: one upright each side of a
-        // window, the sash frame fixed to it): a stud nearer to the upright than half the studs' spacing is taken into
-        // it - its part over the opening's height (from the window sill's underside, a door's from the base, up to the
-        // lintel's top) goes; its part under the window sill (腰壁) and over the lintel stay, as the part over the lintel
-        // always did. The spacing is the generator's own: one stud in the middle of each grid bay (verticals()), so half
-        // the bay the stud stands in (module / 2 on a grid line).
+        // window, the sash frame fixed to it; 2026-12-14 again: no two uprights side by side under the window either): a
+        // stud nearer to the upright than half the studs' spacing is taken into it - its part from the base (土台・床梁の
+        // 上, where the 窓台受け stands from) up to the lintel's top goes; its part over the lintel stays, as it always
+        // did (no upright stands there). The spacing is the generator's own: one stud in the middle of each grid bay (verticals()), so half
+        // the bay the stud stands in (module / 2 on a grid line). A secondary grid line (secondary_axes: no column of its own,
+        // a 半間 line drawn for one wall) does not end a bay here: the studs on both sides of it stand a whole bay apart.
         {
           const auto& axes = alongX ? grid.x : grid.y;
+          const auto& secondary = alongX ? secondaryX : secondaryY;
           const auto spacingAt = [&](double at) {
-            for (std::size_t k = 0; k + 1 < axes.size(); ++k)
-              if (at > axes[k].offset + 1 && at < axes[k + 1].offset - 1) return (axes[k + 1].offset - axes[k].offset) / 2;
-            return module / 2;
+            double lo = -1e300, hi = 1e300;
+            for (std::size_t k = 0; k < axes.size(); ++k) {
+              if (secondary.count(static_cast<int>(k))) continue;
+              if (axes[k].offset < at - 1) lo = std::max(lo, axes[k].offset);
+              if (axes[k].offset > at + 1) hi = std::min(hi, axes[k].offset);
+            }
+            return lo > -1e299 && hi < 1e299 ? (hi - lo) / 2 : module / 2;
           };
-          const double from = door ? base : o.bottom - sillDepth;
+          const double from = base;
           json merged = json::array();
           std::vector<Piece> kept;
           for (auto it = pieces.begin(); it != pieces.end();) {
@@ -4387,7 +4393,7 @@ struct Plan {
               (over.from.Z() <= over.to.Z() ? over.from : over.to).SetZ(clear);
               kept.push_back(std::move(over));
             }
-            if (low < from - 1) {  // its part under the window sill (腰壁)
+            if (low < from - 1) {  // a part under the base (none made so: kept as it was)
               (p.from.Z() >= p.to.Z() ? p.from : p.to).SetZ(from);
               ++it;
             } else {

@@ -336,8 +336,8 @@ TEST_F(BearingWall, WithoutAFoundationYetTheSillWaitsForIt) {
 
 // Lane bearingwall (owner 2026-12-14, a 施工の慣行 added to docs/452's G-2/G-6): one upright each side of a window. A stud
 // nearer to the まぐさ受け・窓台受け than half the studs' spacing (455 / 2 on a 910 grid: one stud in the middle of each
-// bay) is taken into it over the window's height; its part under the window sill (腰壁) and over the lintel stay. A stud
-// farther than that stays whole. A column at the edge is still the upright (unchanged).
+// bay) is taken into it from the base up to the lintel (under the window too: the 窓台受け stands from the base); its
+// part over the lintel stays. A stud farther than that stays whole. A column at the edge is still the upright (unchanged).
 TEST(WindowSideUprights, OneUprightEachSideOfTheWindow) {
   Modeler m;
   api::CommandApi api{m};
@@ -369,13 +369,20 @@ TEST(WindowSideUprights, OneUprightEachSideOfTheWindow) {
     if (std::abs((b + e) / 2) > 1) continue;  // on the south wall (y = 0)
     ups.push_back({o.attributes.at("frame_key"), (a + d) / 2, c, f});
   }
-  // the uprights within 455/2 of an edge, through the window's height
+  // the uprights within 455/2 of an edge, through the window's height, and under the window (at mid height of the 腰壁)
   const auto within = [&](double edge) {
     int n = 0;
     for (const auto& u : ups)
       if (std::abs(u.x - edge) < 227.5 && u.z0 < fl + 900 + 10 && u.z1 > fl + 2000 - 10) ++n;
     return n;
   };
+  const auto under = [&](double edge) {
+    int n = 0;
+    for (const auto& u : ups)
+      if (std::abs(u.x - edge) < 227.5 && u.z0 < fl + 400 && u.z1 > fl + 500) ++n;
+    return n;
+  };
+  for (const double edge : {500.0, 1300.0, 3100.0, 2540.0}) EXPECT_EQ(under(edge), 1) << edge;
   EXPECT_EQ(within(500), 1);
   EXPECT_EQ(within(1300), 1);
   EXPECT_EQ(within(3100), 1);
@@ -384,14 +391,14 @@ TEST(WindowSideUprights, OneUprightEachSideOfTheWindow) {
   bool whole = false;
   for (const auto& u : ups) whole = whole || (std::abs(u.x - 2275) < 1 && u.z0 < fl + 100 && u.z1 > fl + 2100);
   EXPECT_TRUE(whole);
-  // the stud at 455: its 腰壁 part under the window sill and its part over the lintel stay
-  bool under = false, over = false;
+  // the stud at 455: nothing of it under the window stays (the 窓台受け is the upright there); its part over the lintel stays
+  bool low = false, over = false;
   for (const auto& u : ups) {
     if (std::abs(u.x - 455) > 1 || u.key.rfind("stud/", 0) != 0) continue;
-    under = under || (u.z0 < fl + 100 && u.z1 < fl + 900);
+    low = low || u.z0 < fl + 900;
     over = over || u.z0 > fl + 2000;
   }
-  EXPECT_TRUE(under);
+  EXPECT_FALSE(low);
   EXPECT_TRUE(over);
   // every lintel / sill end still bears; nothing new fails COM-02 on them
   const auto checked = construction::checkFrame(m.document(), json{{"rules", {"COM-02"}}}.dump());
