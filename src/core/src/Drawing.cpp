@@ -1273,6 +1273,14 @@ void clipToWindow(View& view, const std::array<double, 4>& w) {
     const bool upright = std::abs(g.direction.Y()) > std::abs(g.direction.X());
     return upright ? (g.point.X() < w[0] || g.point.X() > w[2]) : (g.point.Y() < w[1] || g.point.Y() > w[3]);
   }), view.grids.end());
+  // Lane drawmarks (§11): on a plan cut into parts (a framing plan's 区画), a grid line's point (where the layout starts its
+  // line and puts its bubble from) brought into the window: the bubbles at the part's own edge, not at the building's.
+  if (view.spec.kind == ViewKind::Plan)
+    for (GridMark& g : view.grids) {
+      const bool upright = std::abs(g.direction.Y()) > std::abs(g.direction.X());
+      if (upright) g.point.SetY(std::clamp(g.point.Y(), w[1], w[3]));
+      else g.point.SetX(std::clamp(g.point.X(), w[0], w[2]));
+    }
   view.levels.erase(std::remove_if(view.levels.begin(), view.levels.end(), [&](const LevelMark& l) { return l.v < w[1] || l.v > w[3]; }), view.levels.end());
   view.dimensions.erase(std::remove_if(view.dimensions.begin(), view.dimensions.end(), [&](const DimensionMark& d) { return !inWindow(d.a, w) || !inWindow(d.b, w); }), view.dimensions.end());
   view.members.erase(std::remove_if(view.members.begin(), view.members.end(), [&](const View::MemberMark& m) { return !inWindow(m.at, w); }), view.members.end());

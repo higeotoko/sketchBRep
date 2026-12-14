@@ -21,6 +21,7 @@
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
 #include "sbr/draw/Drawing.h"
 
 using namespace sbr;
@@ -312,4 +313,74 @@ TEST_F(DrawMarksFrame, AMemberHasOneMarkWhateverTheFilter) {
     EXPECT_TRUE(there.count(mark)) << mk.text << " at " << mk.at.X() << "," << mk.at.Y() << ": " << *there.begin();
   }
   EXPECT_GT(compared, 3);
+}
+
+// §11 (the owner's answer 2026-12-14「1:50 にそろえて」): a framing plan (伏図) keeps its scale (1:50, or the one the person
+// chose) on the set's paper: one too large for A3 at 1:50 is cut into parts at a grid line, each a sheet at 1:50 with a
+// note saying so; it is never made smaller without a word. A plan the person chose 1:100 for is drawn at 1:100 whole.
+namespace {
+struct LongFrame : testing::Test {
+  Modeler m;
+  api::CommandApi api{m};
+  json run(const std::string& command, const json& args) {
+    const auto r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 800);
+    return r.value("result", json::object());
+  }
+  // 24 x 4 bays of 910 (21.84 m: 437 mm at 1:50, longer than an A3), two storeys.
+  void SetUp() override {
+    run("generate_frame", {{"preview", false}, {"expected_revision", m.history().revision()},
+                           {"inputs", {{"x_bays", 24}, {"y_bays", 4}, {"roof", "gable"}, {"ridge_axis", "x"}}}});
+  }
+  struct Framing {
+    std::string name;
+    double scale = 0;
+    std::string paper;
+    bool noted = false;
+  };
+  std::vector<Framing> framings() const {
+    doc::DrawingSetSpec spec;
+    spec.paper = "A3";
+    const auto set = doc::drawingSet(m.document(), spec);
+    EXPECT_TRUE(set) << set.error();
+    std::vector<Framing> out;
+    if (!set) return out;
+    for (std::size_t k = 0; k < set->sheets.size(); ++k) {
+      const std::string& name = set->names[k];
+      if (name.find("伏図") == std::string::npos || name.find("部材符号表") != std::string::npos || name.find("杭") != std::string::npos)
+        continue;
+      Framing f{name, set->sheets[k].scale, set->sheets[k].paper};
+      for (const auto& i : set->sheets[k].items)
+        if (i.kind == draw::Item::Kind::Text && i.text.find("縮尺を下げずに") != std::string::npos) f.noted = true;
+      out.push_back(f);
+    }
+    return out;
+  }
+};
+}  // namespace
+
+TEST_F(LongFrame, FramingPlansStayAtTheirScaleInParts) {
+  const auto all = framings();
+  ASSERT_FALSE(all.empty());
+  int parts = 0;
+  for (const auto& f : all) {
+    EXPECT_DOUBLE_EQ(f.scale, 50.0) << f.name;
+    EXPECT_EQ(f.paper, "A3") << f.name;
+    if (f.name.find("（1/") != std::string::npos || f.name.find("（2/") != std::string::npos) {
+      ++parts;
+      EXPECT_TRUE(f.noted) << f.name << ": the note says it was cut, not made smaller";
+    }
+  }
+  EXPECT_GE(parts, 2) << "a plan of 21.84 m is cut into parts at 1:50 on A3";
+}
+
+TEST_F(LongFrame, TheScaleThePersonChoseComesFirst) {
+  run("set_sheet_scales", {{"scales", {{"framing", 100}}}});
+  const auto all = framings();
+  ASSERT_FALSE(all.empty());
+  for (const auto& f : all) {
+    EXPECT_DOUBLE_EQ(f.scale, 100.0) << f.name;
+    EXPECT_EQ(f.name.find("（1/"), std::string::npos) << f.name << ": whole at the scale chosen";
+    EXPECT_FALSE(f.noted) << f.name;
+  }
 }
