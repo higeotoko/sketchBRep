@@ -197,6 +197,10 @@ class Viewport : public QWidget {
   bool heightDistrictVisible() const { return heightDistrictVisible_; }
   void setCombinedHeightSurface(const doc::HeightLimitPreview& preview);
   static QColor combinedHeightColor(std::size_t index);
+  // The characters a typed value can begin with: digits, signs, and "x" / "*" / "/" (after a move
+  // or copy, "x4" makes an array and "/4" divides). A tool's one-key shortcut must not be one of
+  // these, or the shortcut takes the key before the value does (lane trimedit: X was the trim tool).
+  static QString valueLeadingChars() { return QStringLiteral("0123456789.,;-+*/xX"); }
   bool combinedHeightVisible() const { return !combinedHeightOverlays_.empty(); }
   bool combinedHeightLayerVisible(std::size_t index) const {
     return index < combinedHeightOverlays_.size() && !combinedHeightOverlays_[index].IsNull();

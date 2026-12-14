@@ -91,8 +91,10 @@ class TrimEditGui : public QObject {
     QAction* point = toolAction(s.window, QStringLiteral("辺に点"));
     QVERIFY(trim);
     QVERIFY(point);
-    QCOMPARE(trim->shortcut(), QKeySequence(QStringLiteral("X")));
-    QCOMPARE(point->shortcut(), QKeySequence(QStringLiteral("Shift+X")));
+    QCOMPARE(trim->shortcut(), QKeySequence(QStringLiteral("K")));
+    QCOMPARE(point->shortcut(), QKeySequence(QStringLiteral("Shift+K")));
+    QVERIFY(trim->toolTip().contains(QStringLiteral("(K)")));
+    QVERIFY(point->toolTip().contains(QStringLiteral("(Shift+K)")));
     auto* menu = s.window.findChild<QMenu*>(QStringLiteral("drawingToolsMenu"));
     QVERIFY(menu);
     QVERIFY(menu->actions().contains(trim));
@@ -107,6 +109,38 @@ class TrimEditGui : public QObject {
     QVERIFY(s.window.statusText().contains(QStringLiteral("トリム")));
     point->trigger();
     QVERIFY(s.window.statusText().contains(QStringLiteral("点")));
+  }
+
+  // No one-key shortcut (a key alone or with Shift) on a character a typed value can begin with:
+  // "x4" / "*4" after a copy, "/4" after a move, digits and signs. The trim tool sat on X once and
+  // took the x of "x4" (GuiPhase1::moveCopyAndArray). Every action of the window is checked, then
+  // each of those characters is typed into the view: the tool in use must stay the same.
+  void oneKeyShortcutsLeaveTypedValuesAlone() {
+    Scene s;
+    QVERIFY(s.setUp(gp_Pnt(-3000, -8000, 6000), gp_Pnt(500, 500, 0), 6000));
+    const QString leading = Viewport::valueLeadingChars();
+    for (QAction* a : s.window.findChildren<QAction*>()) {
+      for (const QKeySequence& seq : a->shortcuts()) {
+        if (seq.isEmpty()) continue;
+        const QKeyCombination k = seq[0];
+        if (k.keyboardModifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) continue;
+        const int key = int(k.key());
+        if (key <= 0 || key > 0xffff) continue;
+        const QChar c(static_cast<char16_t>(key));
+        QVERIFY2(!leading.contains(c) && !leading.contains(c.toLower()),
+                 qPrintable(QStringLiteral("「%1」の %2 が数の入力の字とぶつかる").arg(a->text(), seq.toString())));
+      }
+    }
+    QAction* move = toolAction(s.window, QStringLiteral("移動"));
+    QVERIFY(move);
+    for (const QChar c : leading) {
+      move->trigger();
+      QVERIFY(move->isChecked());
+      s.vp->setFocus();
+      QTest::keyClick(s.vp, c.toLatin1());
+      QVERIFY2(move->isChecked(), qPrintable(QStringLiteral("「%1」で道具が変わった").arg(c)));
+      QTest::keyClick(s.vp, Qt::Key_Escape);
+    }
   }
 
   // A point clicked on the front top edge of a box, then "/4": three points instead (one undo step).
