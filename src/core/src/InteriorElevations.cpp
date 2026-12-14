@@ -164,7 +164,10 @@ void move(draw::View& view, double du, double dv) {
     shift(d.a);
     shift(d.b);
   }
-  for (auto& m : view.members) shift(m.at);
+  for (auto& m : view.members) {
+    shift(m.at);
+    for (auto& p : m.body) shift(p);
+  }
   for (auto& m : view.bracingMarks) shift(m.at);
   for (auto& b : view.blanks) {
     shift(b.first);

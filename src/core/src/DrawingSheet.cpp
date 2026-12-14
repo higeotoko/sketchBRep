@@ -653,6 +653,139 @@ bool crossesAny(const gp_Pnt2d& p, const gp_Pnt2d& q, const std::vector<std::pai
   return false;
 }
 
+// Lane drawmarks (M-8, docs/lanes/drawmarks.md): the members' lines a member mark's leader must not cross (MK-1): the
+// seen, cut and hidden lines of the view (not the grid, levels, dimensions or words), each with its box, so a leader is
+// tried against the few near it.
+struct MemberLines {
+  MemberLines() = default;
+  explicit MemberLines(const std::vector<Item>& items);
+  // Whether p→q crosses one of them: its part inside `body` (its own member) and `root` from p not counted.
+  bool crosses(const gp_Pnt2d& p, const gp_Pnt2d& q, const std::vector<gp_Pnt2d>& body, double root) const;
+  std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> segments;
+};
+MemberLines::MemberLines(const std::vector<Item>& items) {
+  for (const Item& i : items) {
+    if (i.pen != Pen::Visible && i.pen != Pen::Cut && i.pen != Pen::Hidden) continue;
+    if (i.kind != Item::Kind::Line && i.kind != Item::Kind::Polyline) continue;
+    const auto add = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) { segments.push_back({a, b}); };
+    for (std::size_t k = 0; k + 1 < i.points.size(); ++k) add(i.points[k], i.points[k + 1]);
+    if (i.kind == Item::Kind::Polyline && i.closed && i.points.size() > 2) add(i.points.back(), i.points.front());
+  }
+}
+// How far along p→q the segment stays inside the convex outline `body` from p (0 when p is outside it).
+bool withinOutline(const gp_Pnt2d& p, const std::vector<gp_Pnt2d>& body, double grow);
+double insideFrom(const gp_Pnt2d& p, const gp_Pnt2d& q, const std::vector<gp_Pnt2d>& body) {
+  if (body.size() < 3) return 0.0;
+  const auto cross = [](const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Pnt2d& c) {
+    return (b.X() - a.X()) * (c.Y() - a.Y()) - (b.Y() - a.Y()) * (c.X() - a.X());
+  };
+  // Inside: on one side of every edge (either winding).
+  int sign = 0;
+  for (std::size_t k = 0; k < body.size(); ++k) {
+    const double c = cross(body[k], body[(k + 1) % body.size()], p);
+    if (std::abs(c) < 1e-9) continue;
+    const int here = c > 0 ? 1 : -1;
+    if (sign != 0 && here != sign) return 0.0;
+    sign = here;
+  }
+  // The last crossing of p→q with an edge (the way out).
+  double out = 1.0;
+  bool any = false;
+  const double dx = q.X() - p.X(), dy = q.Y() - p.Y();
+  for (std::size_t k = 0; k < body.size(); ++k) {
+    const gp_Pnt2d& a = body[k];
+    const gp_Pnt2d& b = body[(k + 1) % body.size()];
+    const double ex = b.X() - a.X(), ey = b.Y() - a.Y();
+    const double d = dx * ey - dy * ex;
+    if (std::abs(d) < 1e-12) continue;
+    const double t = ((a.X() - p.X()) * ey - (a.Y() - p.Y()) * ex) / d;
+    const double u = ((a.X() - p.X()) * dy - (a.Y() - p.Y()) * dx) / d;
+    if (t > 1e-9 && u >= -1e-9 && u <= 1 + 1e-9) {
+      out = any ? std::max(out, std::min(t, 1.0)) : std::min(t, 1.0);
+      any = true;
+    }
+  }
+  // No way out past p: the whole of it inside (q inside too), or it leaves from p itself (p on the outline, as a
+  // member's mark at the middle of its top face: a lintel's, a joist's).
+  if (!any) return withinOutline(q, body, 0.0) ? p.Distance(q) : 0.0;
+  return out * p.Distance(q);
+}
+bool MemberLines::crosses(const gp_Pnt2d& p, const gp_Pnt2d& q, const std::vector<gp_Pnt2d>& body, double root) const {
+  // The part inside its own member, and `root` beyond (its outline where the leader leaves it), are not counted.
+  const double skip = std::max(root, insideFrom(p, q, body) + (body.size() >= 3 ? root * 0.5 : 0.0));
+  const double length = p.Distance(q);
+  if (length <= skip) return false;
+  const gp_Pnt2d from(p.XY() + (q.XY() - p.XY()) * (skip / length));
+  const double x0 = std::min(from.X(), q.X()), x1 = std::max(from.X(), q.X()), y0 = std::min(from.Y(), q.Y()), y1 = std::max(from.Y(), q.Y());
+  const auto orient = [](const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Pnt2d& c) {
+    return (b.X() - a.X()) * (c.Y() - a.Y()) - (b.Y() - a.Y()) * (c.X() - a.X());
+  };
+  for (const auto& [a, b] : segments) {
+    if (std::max(a.X(), b.X()) < x0 || std::min(a.X(), b.X()) > x1 || std::max(a.Y(), b.Y()) < y0 || std::min(a.Y(), b.Y()) > y1) continue;
+    if (orient(from, q, a) * orient(from, q, b) < 0 && orient(a, b, from) * orient(a, b, q) < 0) return true;
+  }
+  return false;
+}
+// Whether p is inside the convex outline `body` or within `grow` of it.
+bool withinOutline(const gp_Pnt2d& p, const std::vector<gp_Pnt2d>& body, double grow) {
+  if (body.size() < 3) return false;
+  int sign = 0;
+  bool in = true;
+  for (std::size_t k = 0; k < body.size() && in; ++k) {
+    const gp_Pnt2d& a = body[k];
+    const gp_Pnt2d& b = body[(k + 1) % body.size()];
+    const double c = (b.X() - a.X()) * (p.Y() - a.Y()) - (b.Y() - a.Y()) * (p.X() - a.X());
+    if (std::abs(c) < 1e-9) continue;
+    const int here = c > 0 ? 1 : -1;
+    if (sign != 0 && here != sign) in = false;
+    sign = here;
+  }
+  if (in) return true;
+  for (std::size_t k = 0; k < body.size(); ++k) {
+    const gp_Pnt2d& a = body[k];
+    const gp_Pnt2d& b = body[(k + 1) % body.size()];
+    const gp_Vec2d ab(a, b), ap(a, p);
+    const double t = std::clamp(ab.Dot(ap) / std::max(ab.SquareMagnitude(), 1e-12), 0.0, 1.0);
+    if (gp_Pnt2d(a.XY() + ab.XY() * t).Distance(p) <= grow) return true;
+  }
+  return false;
+}
+// Lane drawmarks (M-8, MK-2): the middles to try for words written on the member itself: its middle first, then along
+// its length (the body's longer side) both ways, 2 mm on paper apart, while the words' middle stays on it.
+std::vector<gp_Pnt2d> placesOnMember(const View::MemberMark& mark, double width, double height, double s) {
+  std::vector<gp_Pnt2d> out;
+  if (mark.body.size() < 3) return out;
+  // The body's longest side gives the way along; its extent along that way the length.
+  gp_Vec2d along(1, 0);
+  double longest = 0.0;
+  for (std::size_t k = 0; k < mark.body.size(); ++k) {
+    const gp_Vec2d side(mark.body[k], mark.body[(k + 1) % mark.body.size()]);
+    if (side.Magnitude() > longest) {
+      longest = side.Magnitude();
+      along = side;
+    }
+  }
+  if (longest < 1e-9) return out;
+  along.Normalize();
+  if (along.X() < -1e-9 || (std::abs(along.X()) <= 1e-9 && along.Y() < 0)) along.Reverse();
+  double lo = 0.0, hi = 0.0;
+  for (const gp_Pnt2d& p : mark.body) {
+    const double t = gp_Vec2d(mark.at, p).Dot(along);
+    lo = std::min(lo, t);
+    hi = std::max(hi, t);
+  }
+  // The words keep within the member's length where they can (a beam), else their middle does (a stud under them).
+  const double half = std::abs(along.X()) * width / 2 + std::abs(along.Y()) * height / 2;
+  double from = lo + half, to = hi - half;
+  if (from > to) from = to = (lo + hi) / 2;
+  const double step = 2.0 * s;
+  out.push_back(mark.at.Translated(along * std::clamp(0.0, from, to)));
+  for (double d = step; d <= std::max(to, -from) + 1e-9; d += step)
+    for (const double t : {d, -d})
+      if (t >= from - 1e-9 && t <= to + 1e-9) out.push_back(mark.at.Translated(along * t));
+  return out;
+}
+
 // Lane f6 (docs/428 F6「どの字も動かせる」): every word of the drawing that has no key yet is given one, so the person can
 // move it, break it, and (for a word moved away from where it was written) ask for a leader back to there. `byPlace`:
 // the key from where the word is written (a drawing's own words, in the drawing's own millimetres: the same word when
@@ -1040,6 +1173,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("through_column")) hatches.push_back({3, "通し柱"});  // docs/327: a ringed column
   if (symbols.count("column_cut")) hatches.push_back({13, "管柱"});         // docs/340: a crossed square
   if (symbols.count("stud_cut")) hatches.push_back({14, "間柱"});           // docs/340: one diagonal
+  if (symbols.count("member_cut")) hatches.push_back({13, "切断した構造材（直交する梁・桁・母屋など）"});  // lane drawmarks
   // docs/334: the devices drawn, each kind (and note) a row: the symbol and the manual's words with the note.
   std::vector<std::string> deviceKinds;
   // docs/lanes/smallfix4.md (A2-4): the detectors' rows name the region's fire prevention ordinance (横浜市火災予防条例
@@ -1789,6 +1923,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   bool crowded = false;
   // Lane layout: the members' leaders as the other words' (bentLeader, the project's angle).
   const double cotAngle = 1.0 / std::tan(view.leaderAngle * M_PI / 180.0);
+  // Lane drawmarks (M-8): the members' lines (seen, cut, hidden) no member's leader may cross (rule MK-1).
+  const MemberLines memberLines = view.members.empty() ? MemberLines{} : MemberLines(items);
   for (const auto& mark : view.members) {
     const auto pushBent = [&](Item words) {
       breakWords(words, spec.labelEdits);  // lane f6
@@ -1877,25 +2013,64 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       const gp_Pnt2d start(right ? at.X() - 1.0 * s : at.X() + width + 1.0 * s, middle);
       return !crossesAny(mark.at, knee, siteLines, 0.8 * s) && !crossesAny(knee, start, siteLines, 0.0);
     };
+    // Lane drawmarks (M-8, docs/lanes/drawmarks.md): the leader keeps off the other members' lines (MK-1): it may run
+    // inside its own member only (its `body`), and from its root a little (the member's own outline at the point).
+    // Only a member's own mark (a take-off's member, with its outline): a 矩計図's callouts point into the layers they name.
+    const bool memberRule = !sitePlan && mark.body.size() >= 3;
+    const auto offMembers = [&] {
+      if (!memberRule) return true;  // the site plan's own rule (crossesNone); a callout as before
+      const double middle = at.Y() + height * s / 2;
+      const gp_Pnt2d knee(mark.at.X() + (right ? 1.0 : -1.0) * std::abs(middle - mark.at.Y()) * cotAngle, middle);
+      const gp_Pnt2d start(right ? at.X() - 1.0 * s : at.X() + width + 1.0 * s, middle);
+      return !memberLines.crosses(mark.at, knee, mark.body, 0.8 * s) && !memberLines.crosses(knee, start, mark.body, 0.0);
+    };
     for (int attempt = 0; attempt < 32 && !found; ++attempt)
-      found = clear = place(attempt) && crossesNone() && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap) &&
-                      leaderClear();
+      found = clear = place(attempt) && crossesNone() && offMembers() &&
+                      textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap) && leaderClear();
     // docs/lanes/gfix.md (例題G 7): next, clear of every word already written (a dimension's value, another member's
     // words) and of the marks that cannot stop at it (the ● of a column or bolt, a circle), over lines only, which stop
     // at its box: a crowded roof framing plan put "B09 120×240" on a "910".
-    if (!found) {
-      std::vector<Item> words;
+    // Lane drawmarks (M-8): and of the cut sections (the cut pen): a word's blank over one took its side away (the 「冂」).
+    std::vector<Item> wordsAndCuts;
+    if (!found)
       for (const Item& i : items)
-        if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Fill || i.kind == Item::Kind::Arc) words.push_back(i);
-      for (int attempt = 0; attempt < 48 && !found; ++attempt)
-        found = place(attempt) && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), words, s, kLabelGap) && leaderClear();
+        if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Fill || i.kind == Item::Kind::Arc || (i.pen == Pen::Cut && memberRule))
+          wordsAndCuts.push_back(i);
+    // Lane drawmarks (M-8, MK-2): no place beside the member lets the leader keep off the others' lines: the words are
+    // written on the member itself, with no leader (as a 軸組図 writes "B03" on its beam), the lines under them broken.
+    bool onMember = false;
+    if (!found && memberRule) {
+      // Its own cut (a joist, a purlin seen end on: the crossed square) is what the words are written on.
+      std::vector<Item> others;
+      for (const Item& i : wordsAndCuts)
+        if (i.pen != Pen::Cut || !std::all_of(i.points.begin(), i.points.end(), [&](const gp_Pnt2d& p) {
+              return withinOutline(p, mark.body, 0.3 * s);
+            }))
+          others.push_back(i);
+      for (const gp_Pnt2d& middle : placesOnMember(mark, width, height * s, s)) {
+        at = gp_Pnt2d(middle.X() - width / 2, middle.Y() - height * s / 2);
+        box = {at.X() - s, at.Y() - s, at.X() + width + s, at.Y() + height * s + s};
+        const bool free = std::none_of(labels.begin(), labels.end(), [&](const Box& b) {
+          return box.x0 < b.x1 && box.x1 > b.x0 && box.y0 < b.y1 && box.y1 > b.y0;
+        });
+        if (free && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), others, s, kLabelGap)) {
+          found = onMember = true;
+          break;
+        }
+      }
     }
+    for (int attempt = 0; attempt < 48 && !found; ++attempt)
+      found = place(attempt) && offMembers() && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), wordsAndCuts, s, kLabelGap) &&
+              leaderClear();
     // Where it is that crowded, as before (clear of the other labels only), and the lines under it stop at its
     // box, as if it were written on white (docs/333's blanks).
     // Lane frame-roof: as far as the sixteenth ring before two labels are written over each other (a 寄棟's roof
     // framing plan: "B26 120×240" on "C03 90×90").
+    // Lane drawmarks (M-8): this place breaks MK-1 (its leader may cross a member's line): told as crowded, so the drawing
+    // set writes the marks short (the symbol only, with the 部材符号表 beside it) and lays them again.
+    const bool beyondRule = !found && memberRule;
     for (int attempt = 0; attempt < 64 && !found; ++attempt) found = place(attempt);
-    crowded |= !found;
+    crowded |= beyondRule;
     labels.push_back(box);
     if (!clear) blanks.push_back({gp_Pnt2d(at.X() - 0.5 * s, at.Y() - 0.5 * s),
                                   gp_Pnt2d(at.X() + width + 0.5 * s, at.Y() + (height + 0.5) * s)});
@@ -1904,6 +2079,11 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     Item words = text(Pen::Text, at, mark.text, height, 0, 0);
     words.labelKey = key;  // docs/365
     words.labelAnchor = mark.at;
+    if (onMember) {  // lane drawmarks (MK-2): on the member, no leader
+      breakWords(words, spec.labelEdits);
+      items.push_back(std::move(words));
+      continue;
+    }
     pushBent(words);
   }
   // docs/333: lines stop at the view's blank boxes (as if the marks there were drawn on white). A polyline is

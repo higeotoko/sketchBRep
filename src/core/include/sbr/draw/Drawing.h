@@ -272,7 +272,14 @@ struct View {
   // And the building's outlines (壁芯, each storey's): a value kept inside the site is not taken into them (it read as one
   // of the building's own sizes: lane hdraw #5).
   std::vector<std::vector<gp_Pnt2d>> dimensionKeepOut;
-  struct MemberMark { gp_Pnt2d at; std::string text; };
+  // Lane drawmarks (M-8): `body` the member's outline seen in the view (the convex hull of its corners, view mm; empty
+  // when not known): its leader may run inside it, and its words may be written on it (no leader) when no place beside
+  // it lets the leader keep off the other members' lines.
+  struct MemberMark {
+    gp_Pnt2d at;
+    std::string text;
+    std::vector<gp_Pnt2d> body = {};
+  };
   std::vector<MemberMark> members;
   // Words placed on the sheet where they are clear (a leader back to `at` when moved). `opening`: an opening's mark
   // (docs/353): a smaller clearance, looked for close by only, and left where it is when nothing near is clear.

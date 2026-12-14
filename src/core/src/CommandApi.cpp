@@ -7056,7 +7056,7 @@ const std::vector<CommandDef>& commands() {
        "Read-only timber quantities grouped by role, section and design length. Counts placements (not shared definitions or solids). "
        "within scopes a group, tags filters leaf tags, visible_only defaults false. stock_length overrides the reference length. "
        "Unknown or edited member sizes remain not_evaluated/null. Design volume and actual shape volume are separate. "
-       "Stock equivalents/lower bounds are not cutting or procurement plans. include_csv returns UTF-8 CSV. Marks match a drawing with identical filters.",
+       "Stock equivalents/lower bounds are not cutting or procurement plans. include_csv returns UTF-8 CSV. Marks are numbered over the whole model (lane drawmarks, B-05): a member has the same mark on every drawing and in every take-off, whatever its filters.",
        SCHEMA({"type":"object","properties":{"system":{"type":"string","enum":["timber"]},"within":{"type":"string"},
          "tags":{"type":"array","items":{"type":"string"}},"visible_only":{"type":"boolean"},
          "stock_length":{"type":"number","exclusiveMinimum":0},"include_csv":{"type":"boolean"}}}),

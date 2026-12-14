@@ -211,8 +211,8 @@ inline void add(Hasher& h, const View::CutLine& x) {
   addAll(h, point, along, look, label, sheet);
 }
 inline void add(Hasher& h, const View::MemberMark& x) {
-  const auto& [at, text] = x;
-  addAll(h, at, text);
+  const auto& [at, text, body] = x;
+  addAll(h, at, text, body);
 }
 inline void add(Hasher& h, const View::BracingMark& x) {
   const auto& [at, text, height, opening, room, beside, lo, hi, within, nearOnly] = x;
