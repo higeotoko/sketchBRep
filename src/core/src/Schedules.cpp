@@ -8811,6 +8811,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           continue;
         }
         if (!part.note.empty()) made->calculationNotes.push_back(part.note);
+        made->keyPlan = part.keyPlan;  // lane drawmarks §12: the key plan, in the sheet's corner
         Planned p{framing->title + part.suffix, std::nullopt, std::nullopt, {}, made, chosen};
         p.scaleKind = "framing";
         p.chosenScale = chosen;
