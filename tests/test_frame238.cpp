@@ -261,22 +261,23 @@ TEST_F(Frame238, StockCheckTellsTheJointMarksPieces) {
 }
 
 // The overlaps read as a 納まり come only from the table (checks.json clash_allowances): the same steep member ending in
-// a column, given a role pair the table does not name (a 方づえ-like "beam"), is a clash; every entry says its kind, the
-// range its shape allows and its basis (law, or practice to be confirmed).
+// a column, given a role pair the table does not name (a 転び止め: lane frame238b, a "beam" framed into a column is the
+// table's row horizontal_end_in_member now), is a clash; every entry says its kind, the range its shape allows and its
+// basis (law, or practice to be confirmed).
 TEST_F(Frame238, OnlyTheTablesRolePairsAreExcused) {
   column(0);
   column(M);
-  member({0, 0, 0}, {M, 0, 2700}, "beam", 90, 45, gp_Dir(0, 1, 0));
+  member({0, 0, 0}, {M, 0, 2700}, "blocking", 90, 45, gp_Dir(0, 1, 0));
   EXPECT_FALSE(rows(check(), "fail", "solid_intersection").empty());
 
   const json guide = json::parse(construction::guideData("timber", "{}"));
   const auto& entries = guide.at("checks").at("clash_allowances").at("entries");
-  ASSERT_EQ(entries.size(), 4u);
+  ASSERT_EQ(entries.size(), 11u);  // frame238's 4 and the 7 rows lane frame238b moved in
   for (const auto& e : entries) {
     EXPECT_FALSE(e.at("range").get<std::string>().empty()) << e.dump();
     EXPECT_FALSE(e.at("basis").at("text").get<std::string>().empty()) << e.dump();
     const std::string type = e.at("basis").at("type");
-    EXPECT_TRUE(type == "law" || type == "law_and_practice") << e.dump();
+    EXPECT_TRUE(type == "law" || type == "law_and_practice" || type == "practice") << e.dump();
   }
 }
 

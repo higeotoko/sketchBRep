@@ -41,6 +41,7 @@ add_executable(sbr_core_tests
   test_drawmarks.cpp  # docs/lanes/drawmarks.md
   test_frame238.cpp  # docs/lanes/frame238.md
   test_bearingwall.cpp  # docs/lanes/bearingwall.md (M-5)
+  test_frame238b.cpp  # docs/lanes/frame238b.md
   test_frame_through_columns.cpp
   test_frame_lshape.cpp
   test_frame_roof_fit.cpp

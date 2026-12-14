@@ -92,7 +92,10 @@ struct SupportScan {
     const auto guide = json::parse(guideData("timber", patch == d.settings().constructionOverrides.end() ? "{}" : patch->second));
     tolerance = guide.at("checks").at("tolerance_mm").get<double>();
     if (!std::isfinite(tolerance) || tolerance <= 0) throw std::runtime_error("Member detection tolerance must be positive");
-    const std::set<std::string> horizontals{"sill", "beam", "girder", "rim_beam", "floor_beam", "floor_girder", "eave_beam", "roof_beam"};
+    // 横架材 (令1条3号). Lane frame238b: the 母屋・棟木 too, as check_frame BRC-01 (a 登り梁's 棟持ち柱 is headed by the
+    // 棟木, and a wall on that line has it over its bays).
+    const std::set<std::string> horizontals{"sill", "beam", "girder", "rim_beam", "floor_beam", "floor_girder", "eave_beam", "roof_beam",
+                                            "purlin", "ridge"};
     for (const auto& o : d.objects()) {
       const auto attribute = [&](const std::string& key) -> std::string {
         const auto own = o.attributes.find(key);

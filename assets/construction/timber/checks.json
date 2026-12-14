@@ -10,7 +10,7 @@
   "entries": {
     "COM-01": {
       "name": "木材のぶつかり",
-      "scope": "実形状の体積交差。非平行材の局所的な端部接合候補は衝突と区別し、接合仕様が未確認なら未評価。接合耐力は評価しない。そのほかに納まりとみなす重なりは、下の clash_allowances の表の役割の組と、形から決まる範囲だけ（表に無い組は不合格。各行に根拠。レーン frame238）。"
+      "scope": "実形状の体積交差。納まり（仕口・欠き込み・載せ掛け）とみなす重なりは、下の clash_allowances の表の役割の組と、形から決まる範囲だけ（表に無い組は不合格。各行に根拠。レーン frame238。前の一般の除外：断面の 1.5 倍の端部接合の候補と垂木の載せ掛けも、レーン frame238b で表の行に移した）。仕口の行は、接合仕様が未確認なので未評価。接合耐力は評価しない。重なりの候補の組は上限なしで全部見る（見られなかった組は未評価として件数を出す。レーン frame238b）。"
     },
     "COM-02": {
       "name": "柱脚・梁端の支え",
@@ -86,16 +86,81 @@
     },
     "BRC-01": {
       "name": "筋かいの両端の柱と横架材",
-      "scope": "建築基準法施行令 第45条第3項（両端を柱又は横架材に金物で緊結し、一方の端部は柱と横架材の仕口）・平12建告1460号 第一号（筋かい端部の仕口は柱及び横架材に緊結）。未編集の筋かいの軸の両端に、その階を通る柱（平面で柱の断面の中）と、端が接する土台・胴差・梁・桁があるか。両端とも柱が無い・片端だけ無い、どちらも不合格。形の確かめで、金物・仕口の耐力は評価しない。e-Gov・国交省 告示データベースで 2026-12-11 に読んだ。"
+      "scope": "建築基準法施行令 第45条第3項（両端を柱又は横架材に金物で緊結し、一方の端部は柱と横架材の仕口）・平12建告1460号 第一号（筋かい端部の仕口は柱及び横架材に緊結）。未編集の筋かいの軸の両端に、その階を通る柱（平面で柱の断面の中）と、端が接する土台・胴差・梁・桁（レーン frame238b：母屋・棟木も。令1条3号の横架材）があるか。両端とも柱が無い・片端だけ無い、どちらも不合格。形の確かめで、金物・仕口の耐力は評価しない。e-Gov・国交省 告示データベースで 2026-12-11 に読んだ。"
     },
     "BRC-02": {
       "name": "筋かいの端と柱の高さ",
-      "scope": "柱のある端で、筋かいの上端が柱の頭（その上の横架材の下端）より上、下端が柱の脚より下にないか（横架材の中に入っていないか）。形の確かめ。"
+      "scope": "柱のある端で、筋かいの上端が柱の頭（その上の横架材の下端）より上、下端が柱の脚より下にないか（横架材の中に入っていないか）。形の確かめ。レーン frame238b（オーナーの答え 2026-12-14）：上端が、その階の横架材の高さ（最上階は桁天端 eave_top、下の階は 2FL second_fl）を超える筋かい（棟木・母屋まで伸びた背の高い筋かい）は、要確認（未評価、brace_above_storey_height）。新しい数は使わず、架構の階の高さで決める。根拠：令45条に筋かいの高さ・縦横の比の決まりは無く、壁倍率どおりに見てよいかは慣行・要確認。壁量には今のまま数える。直し方は軒の高さに横架材を足す。"
     }
   },
   "clash_allowances": {
-    "note": "レーン frame238：COM-01 で、部材の重なりを正しい納まり（仕口・欠き取り）とみなす役割の組の表。照合はこの表だけを見て、表に無い組は今までどおり不合格。重なってよい範囲は形から決める（数の許容は足さない）。前からの一般の除外（端部接合の候補：断面の 1.5 倍、垂木の載せ掛け）は表の外で、変えていない。",
+    "note": "レーン frame238：COM-01 で、部材の重なりを正しい納まり（仕口・欠き取り）とみなす役割の組の表。照合はこの表だけを見て、表に無い組は今までどおり不合格。重なってよい範囲は形から決める（数の許容は足さない）。上から順に見て、最初に合った行を使う。レーン frame238b：前からの一般の除外（端部接合の候補：役割を問わず断面の 1.5 倍、垂木の載せ掛け）も、この表の行（rafter_seat〜floor_layer_cut）に移した。",
+    "extra_roles": {"beam": "梁（胴差・床梁などに分けていない梁。place_members_on_grid などが作る）", "girder": "大梁（役割を分けていない梁）"},
     "entries": [
+      {
+        "id": "rafter_seat",
+        "name": "垂木・隅木・谷木・登り梁の載せ掛け（垂木欠き・小返り）",
+        "roles": [["rafter", "hip_rafter", "valley_rafter", "sloped_beam"], ["eave_beam", "roof_beam", "purlin", "ridge", "beam", "girder"]],
+        "kind": "seat_on_support",
+        "range": "載せる材（桁・小屋梁・母屋・棟木：水平の材）の上端の所で、重なりの上端が支えの上端に合い、深さが、垂木・登り梁は勾配 × 支えの幅の半分、隅木・谷木は自分のせい × √(1 + 勾配²) の内",
+        "status": "cut",
+        "basis": {"type": "practice", "text": "垂木の下端を支えの上端の中心を通る面に置くので、支えの上端の山側の角が勾配の分だけ垂木に入る。これは垂木欠き・小返り（形は描いていない）の所で、2 材が同じ場所にあるのではない（レーン roofdraw の除外を表に移した。慣行・要確認。垂木の留め付け（くら金物・ひねり金物など）は評価していない）"}
+      },
+      {
+        "id": "column_end_in_member",
+        "name": "柱・束の頭と脚の仕口（ほぞ）",
+        "roles": [["column", "through_column", "roof_post", "floor_post"], ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "beam", "girder", "rafter", "hip_rafter", "valley_rafter", "sloped_beam"]],
+        "kind": "end_in_member",
+        "range": "柱・束の端が相手の材の中にあり、重なりの頂点がすべて、その端から相手の断面を通り抜ける長さ（2 材の断面の対角の和 ÷ 2 材の軸のなす角の sin）の内",
+        "status": "end_connection",
+        "basis": {"type": "law", "text": "建築基準法施行令 第47条第1項（構造耐力上主要な部分である継手又は仕口は、その部分の存在応力を伝えるように緊結）と平12建告1460号 第二号（柱の柱脚・柱頭の仕口）。仕口の形（ほぞ）は描いていない。緊結（金物・N値）は評価していない", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第二号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
+      },
+      {
+        "id": "horizontal_end_in_member",
+        "name": "横架材・登り梁の端の仕口（柱・横架材への差し口・大入れ・渡りあご、まぐさ・窓台・火打梁の端、登り梁の上の階の壁への取り付き）",
+        "roles": [["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "lintel", "window_sill", "horizontal_brace", "beam", "girder", "sloped_beam"], ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "lintel", "window_sill", "horizontal_brace", "beam", "girder", "column", "through_column", "roof_post"]],
+        "kind": "end_in_member",
+        "range": "横架材・登り梁の端が相手の材の中にあり、重なりの頂点がすべて、その端から相手の断面を通り抜ける長さの内（平行な材は除く：継手はここで許さない）",
+        "status": "end_connection",
+        "basis": {"type": "law", "text": "建築基準法施行令 第47条第1項（構造耐力上主要な部分である継手又は仕口は、その部分の存在応力を伝えるように緊結）と平12建告1460号 第三号（その他の継手・仕口：ボルト締、かすがい打、込み栓打その他）。仕口の形は描いていない。緊結は評価していない（登り梁の端の金物は NOB-05 で見る）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12", "notice": "平成12年建設省告示第1460号（木造の継手及び仕口の構造方法を定める件）第三号", "notice_url": "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006504.pdf", "notice_read": "2026-12-12"}
+      },
+      {
+        "id": "brace_end_in_horizontal",
+        "name": "筋かいの端部の仕口（横架材の中で止まる端）",
+        "roles": ["brace", ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "beam", "girder"]],
+        "kind": "end_in_member",
+        "range": "筋かいの端が横架材の中にあり、重なりの頂点がすべて、その端から横架材の断面を通り抜ける長さの内",
+        "status": "end_connection",
+        "basis": {"type": "law", "text": "建築基準法施行令 第45条第3項（筋かいの端部は柱・横架材に金物で緊結し、一方は柱と横架材の仕口の部分）", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      },
+      {
+        "id": "rafter_ends_meet",
+        "name": "垂木・隅木・谷木の端の取り合い（棟での突付け、隅木・谷木への配付け）",
+        "roles": [["rafter", "hip_rafter", "valley_rafter", "sloped_beam"], ["rafter", "hip_rafter", "valley_rafter", "sloped_beam"]],
+        "kind": "end_in_member",
+        "range": "一方の端が他方の中にあり、重なりの頂点がすべて、その端から相手の断面を通り抜ける長さの内",
+        "status": "end_connection",
+        "basis": {"type": "law_and_practice", "text": "小屋組は構造耐力上主要な部分（建築基準法施行令 第1条第3号）で、その仕口は第47条第1項の緊結が要る。取り合いの形（突付け・配付け）は描いていない。緊結（釘・金物）は評価していない。形は慣行・要確認", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
+      },
+      {
+        "id": "rafter_end_in_upper_wall",
+        "name": "下屋の垂木の上端（上の階の壁の柱・間柱の中で止まる端）",
+        "roles": [["rafter", "hip_rafter", "valley_rafter"], ["column", "through_column", "stud"]],
+        "kind": "end_in_member",
+        "range": "垂木の端が柱・間柱の中にあり、重なりの頂点がすべて、その端から相手の断面を通り抜ける長さの内。壁の筋かいを横切る垂木は含まない（筋かいは欠き込めない：第45条第4項）",
+        "status": "end_connection",
+        "basis": {"type": "practice", "text": "下屋の垂木の上端は上の階の壁に取り付ける（垂木掛けなど）。生成は垂木の上端を壁の芯まで伸ばしていて、垂木掛けは描いていない。取り付けの形と緊結は慣行・要確認（評価していない）"}
+      },
+      {
+        "id": "floor_layer_cut",
+        "name": "床下地合板・根太の欠き込み（柱・間柱・筋かい・窓台・火打梁の所）",
+        "roles": [["floor_sheathing", "joist"], ["column", "through_column", "stud", "brace", "window_sill", "horizontal_brace", "roof_post", "floor_post"]],
+        "kind": "end_in_member",
+        "either_end": true,
+        "range": "どちらかの材の端が他方の中にあり、重なりの頂点がすべて、その端から相手の断面を通り抜ける長さの内（柱の脚・筋かいの端が床の層に入る、合板・根太の端が柱に当たる）",
+        "status": "cut",
+        "basis": {"type": "practice", "text": "床下地合板・根太は、柱・間柱・筋かい・火打梁の端の所で欠き込む（または切る）。形は描いていない。欠き込みの大きさは慣行・要確認"}
+      },
       {
         "id": "brace_end_in_column",
         "name": "筋かいの端部の仕口（柱の中で止まる端）",

@@ -7353,9 +7353,12 @@ const std::vector<CommandDef>& commands() {
        "measured.points (world mm) to show where; the GUI lights the targets in 3D when a row is clicked. "
        "Returns four outcomes, reason codes, measurements/units, provenance and checker version. "
        "Optional frame scopes the diagnosis to one generated group; rules filters IDs or prefixes with *. "
+       "COM-01 looks at every pair of members whose boxes overlap (lane frame238b: narrowed by a sweep and by the members' "
+       "oriented boxes, no cap by default); an optional pair_budget caps the solid tests and the pairs past it are not_evaluated, "
+       "counted in measured.unchecked_pairs. "
        "Geometry contact does not establish connection capacity or structural safety. No model changes, no undo.",
        SCHEMA({"type":"object","properties":{"system":{"type":"string","enum":["timber"]},"frame":{"type":"string"},
-         "rules":{"type":"array","items":{"type":"string"}},"pair_budget":{"type":"integer","minimum":1,"maximum":20000}}}),
+         "rules":{"type":"array","items":{"type":"string"}},"pair_budget":{"type":"integer","minimum":1}}}),
        [](doc::Modeler& m, const json& a) {
          json result=json::parse(must(construction::checkFrame(m.document(),a.dump())));
          result["revision"]=m.history().revision(); return result;

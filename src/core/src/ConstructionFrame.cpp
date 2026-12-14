@@ -2282,6 +2282,83 @@ struct Plan {
       if (std::abs(dy) > 1e-6)
         for (const auto& g : grid.y) offer((g.offset - a.Y()) / dy);
     };
+    // Along the upper storey's wall (a lean-to's top): the rafters end on the wall there (its 胴差 and columns; the
+    // ledger on their face, 垂木掛け, is not modelled), so no purlin runs through the columns.
+    const auto alongUpperWall = [&](const gp_Pnt& a, const gp_Pnt& b) {
+      if (!zone.lower) return false;
+      const double x0 = x(upper.x0), x1 = x(upper.x1), y0 = y(upper.y0), y1 = y(upper.y1);
+      for (const double wall : {x0, x1})
+        if (std::abs(a.X() - wall) < 1 && std::abs(b.X() - wall) < 1 && std::max(a.Y(), b.Y()) > y0 + 1 &&
+            std::min(a.Y(), b.Y()) < y1 - 1)
+          return true;
+      for (const double wall : {y0, y1})
+        if (std::abs(a.Y() - wall) < 1 && std::abs(b.Y() - wall) < 1 && std::max(a.X(), b.X()) > x0 + 1 &&
+            std::min(a.X(), b.X()) < x1 - 1)
+          return true;
+      return false;
+    };
+    // A column standing through the place of a post (the upper storey's, at the wall): it carries what is there.
+    const auto columnAt = [&](double px, double py, double from, double to) {
+      for (const auto& s : pieces)
+        if (s.hardware.empty() && (s.role == "column" || s.role == "through_column") &&
+            std::hypot(s.from.X() - px, s.from.Y() - py) <= 1 && std::min(s.from.Z(), s.to.Z()) < to - 1 &&
+            std::max(s.from.Z(), s.to.Z()) > from + 1)
+          return true;
+      return false;
+    };
+    // Lane frame238b: the upper storey's wall's half-thickness (its columns' and studs'), and the place where a member's
+    // end lies on that wall's line (a lean-to's 垂木・棟木・母屋・隅木・谷木 running up to the wall). There the end
+    // stops at the wall's face (the ledger or hanger on it, 垂木掛け・受け材, is not modelled): drawn to the wall's
+    // centre line it went through the wall's studs and, between its columns, through its braces (令45条4項: a brace is
+    // not notched; examples F・N・H, COM-01). A 棟木・母屋・隅木・谷木 whose end meets a column there keeps it in the
+    // column (the 仕口 into its side, as before); a 垂木 always stops at the face.
+    double wallHalf = section("stud").depth / 2;
+    for (const char* role : {"column", "through_column"})
+      wallHalf = std::max(wallHalf, std::max(section(role).width, section(role).depth) / 2);
+    const auto wallAxisAt = [&](const gp_Pnt& p) -> int {  // 1: a wall x = const, 2: y = const, 0: none
+      if (!zone.lower) return 0;
+      const double x0 = x(upper.x0), x1 = x(upper.x1), y0 = y(upper.y0), y1 = y(upper.y1);
+      for (const double wall : {x0, x1})
+        if (std::abs(p.X() - wall) < 1 && p.Y() > y0 + 1 && p.Y() < y1 - 1) return 1;
+      for (const double wall : {y0, y1})
+        if (std::abs(p.Y() - wall) < 1 && p.X() > x0 + 1 && p.X() < x1 - 1) return 2;
+      return 0;
+    };
+    // The member a-b (its section's depth `depth`) with its ends on the wall moved back along it to the wall's face
+    // (`keepAtColumns`: not where a column of the wall stands at the end); a sloped one by the rise of its end cut's
+    // end cut's corner too (the cut is square to its axis), so no corner stays in the wall. Returns which ends moved (1: a,
+    // 2: b), told on the part (upper_wall_end) for check_frame COM-02: its 受け on the wall is not modelled.
+    int wallStops = 0;
+    const auto stopAtUpperWall = [&](gp_Pnt& a, gp_Pnt& b, bool keepAtColumns, double depth) {
+      int moved = 0;
+      for (gp_Pnt* end : {&a, &b}) {
+        const gp_Pnt& other = end == &a ? b : a;
+        const int axis = wallAxisAt(*end);
+        if (!axis) continue;
+        const double across = axis == 1 ? std::abs(other.X() - end->X()) : std::abs(other.Y() - end->Y());
+        const double run = std::hypot(other.X() - end->X(), other.Y() - end->Y());
+        if (across < wallHalf + 1 || run < 1) continue;  // along the wall, or too short to stop
+        if (keepAtColumns && columnAt(end->X(), end->Y(), std::min(a.Z(), b.Z()) - 1, std::max(a.Z(), b.Z()) + 1)) continue;
+        const double slope = std::abs(other.Z() - end->Z()) / run;
+        // in plan, along the member: the end cut's far corner, the whole depth off the axis (it is the section's top
+        // or its middle, whichever the member is drawn on)
+        const double corner = depth * slope / std::sqrt(1 + slope * slope);
+        const double f = (wallHalf + corner * across / run) / across;
+        end->SetCoord(end->X() + (other.X() - end->X()) * f, end->Y() + (other.Y() - end->Y()) * f,
+                      end->Z() + (other.Z() - end->Z()) * f);
+        moved |= end == &a ? 1 : 2;
+        ++wallStops;
+      }
+      return moved;
+    };
+    const auto markWallEnds = [&](const std::string& key, int moved) {
+      if (!moved) return;
+      for (auto it = pieces.rbegin(); it != pieces.rend(); ++it)
+        if (it->key == key && it->hardware.empty()) {
+          it->attributes["upper_wall_end"] = moved == 3 ? "both" : moved == 1 ? "start" : "end";
+          break;
+        }
+    };
     // 棟木 on the level lines; 隅木・谷木 on the falling ones, their underside on the line (they sit on the ends
     // of the purlins and on the 桁's corner, as the rafters sit on the purlins).
     int ridges = 0, hips = 0, valleys = 0;
@@ -2289,8 +2366,12 @@ struct Plan {
       const double run = std::hypot(l.to.X() - l.from.X(), l.to.Y() - l.from.Y());
       if (run < 100) continue;
       if (l.kind == construction::RoofFitLine::Kind::Ridge) {
-        member("ridge", prefix + "/ridge/" + std::to_string(ridges++), l.from, l.to, ref, ref, stage);
-        carried(l.from, l.to, ridge.depth);
+        gp_Pnt a = l.from, b = l.to;
+        const std::string key = prefix + "/ridge/" + std::to_string(ridges++);
+        const int moved = stopAtUpperWall(a, b, true, ridge.depth);  // lane frame238b
+        member("ridge", key, a, b, ref, ref, stage);
+        markWallEnds(key, moved);
+        carried(a, b, ridge.depth);
         continue;
       }
       const bool hip = l.kind == construction::RoofFitLine::Kind::Hip;
@@ -2316,10 +2397,11 @@ struct Plan {
             fall = std::max(fall, std::abs(plane.a * -(l.to.Y() - l.from.Y()) + plane.b * (l.to.X() - l.from.X())) / run * s.width / 2);
           }
       const double up = flush < 1e299 ? flush - fall : drop;
-      const gp_Pnt a = l.from.Translated(gp_Vec(0, 0, up)), b = l.to.Translated(gp_Vec(0, 0, up));
-      member(hip ? "hip_rafter" : "valley_rafter",
-             prefix + (hip ? "/hip/" + std::to_string(hips++) : "/valley/" + std::to_string(valleys++)), a, b, ref, ref,
-             stage);
+      gp_Pnt a = l.from.Translated(gp_Vec(0, 0, up)), b = l.to.Translated(gp_Vec(0, 0, up));
+      const std::string key = prefix + (hip ? "/hip/" + std::to_string(hips++) : "/valley/" + std::to_string(valleys++));
+      const int moved = stopAtUpperWall(a, b, true, s.depth);  // lane frame238b
+      member(hip ? "hip_rafter" : "valley_rafter", key, a, b, ref, ref, stage);
+      markWallEnds(key, moved);
       carried(a, b, drop);
     }
     const auto onRidge = [&](const gp_Pnt& p) {
@@ -2329,30 +2411,6 @@ struct Plan {
         const double t = std::clamp(to.Dot(along) / along.SquareMagnitude(), 0.0, 1.0);
         if (p.Distance(l.from.Translated(along * t)) < 1) return true;
       }
-      return false;
-    };
-    // Along the upper storey's wall (a lean-to's top): the rafters end on the wall there (its 胴差 and columns; the
-    // ledger on their face, 垂木掛け, is not modelled), so no purlin runs through the columns.
-    const auto alongUpperWall = [&](const gp_Pnt& a, const gp_Pnt& b) {
-      if (!zone.lower) return false;
-      const double x0 = x(upper.x0), x1 = x(upper.x1), y0 = y(upper.y0), y1 = y(upper.y1);
-      for (const double wall : {x0, x1})
-        if (std::abs(a.X() - wall) < 1 && std::abs(b.X() - wall) < 1 && std::max(a.Y(), b.Y()) > y0 + 1 &&
-            std::min(a.Y(), b.Y()) < y1 - 1)
-          return true;
-      for (const double wall : {y0, y1})
-        if (std::abs(a.Y() - wall) < 1 && std::abs(b.Y() - wall) < 1 && std::max(a.X(), b.X()) > x0 + 1 &&
-            std::min(a.X(), b.X()) < x1 - 1)
-          return true;
-      return false;
-    };
-    // A column standing through the place of a post (the upper storey's, at the wall): it carries what is there.
-    const auto columnAt = [&](double px, double py, double from, double to) {
-      for (const auto& s : pieces)
-        if (s.hardware.empty() && (s.role == "column" || s.role == "through_column") &&
-            std::hypot(s.from.X() - px, s.from.Y() - py) <= 1 && std::min(s.from.Z(), s.to.Z()) < to - 1 &&
-            std::max(s.from.Z(), s.to.Z()) > from + 1)
-          return true;
       return false;
     };
     const int divisions = integer(inputs, "rafter_divisions", defaults.at("rafter_divisions"), 1, 12);
@@ -2385,12 +2443,13 @@ struct Plan {
         int part = 0;
         for (const auto& [t0, t1] : plane.clip(ox, oy, -gy, gx)) {
           if (t1 - t0 < 100) continue;
-          const gp_Pnt a(ox - gy * t0, oy + gx * t0, zp), b(ox - gy * t1, oy + gx * t1, zp);
+          gp_Pnt a(ox - gy * t0, oy + gx * t0, zp), b(ox - gy * t1, oy + gx * t1, zp);
           if (onRidge(gp_Pnt((a.XYZ() + b.XYZ()) / 2)) || alongUpperWall(a, b)) continue;  // the 棟木 / the wall is there
-          member("purlin",
-                 prefix + "/purlin/" + std::to_string(k) + "/" + std::to_string(index) +
-                     (part ? "/" + std::to_string(part) : std::string()),
-                 a, b, ref, ref, stage);
+          const std::string key = prefix + "/purlin/" + std::to_string(k) + "/" + std::to_string(index) +
+                                  (part ? "/" + std::to_string(part) : std::string());
+          const int moved = stopAtUpperWall(a, b, true, purlin.depth);  // lane frame238b
+          member("purlin", key, a, b, ref, ref, stage);
+          markWallEnds(key, moved);
           ++part;
           carried(a, b, purlin.depth);
         }
@@ -2406,9 +2465,7 @@ struct Plan {
       // (it ran through the wall's columns, studs and braces: COM-01). The wall's half-thickness: its columns' and studs'.
       double inset0 = 0, inset1 = 0;
       if (zone.lower) {
-        double half = section("stud").depth / 2;
-        for (const char* role : {"column", "through_column"})
-          half = std::max(half, std::max(section(role).width, section(role).depth) / 2);
+        const double half = wallHalf;
         const auto onWall = [&](double u) {
           for (const auto& [t0, t1] : plane.clip(-gy * u, gx * u, gx, gy))
             if (t1 - t0 >= 100 &&
@@ -2427,10 +2484,11 @@ struct Plan {
           gp_Pnt a(-gy * u + gx * t0, gx * u + gy * t0, 0), b(-gy * u + gx * t1, gx * u + gy * t1, 0);
           a.SetZ(plane.z(a.X(), a.Y()) + lift);
           b.SetZ(plane.z(b.X(), b.Y()) + lift);
-          member("rafter",
-                 prefix + "/rafter/" + std::to_string(k) + "/" + std::to_string(index) +
-                     (part ? "/" + std::to_string(part) : std::string()),
-                 a, b, ref, ref, stage);
+          const std::string key = prefix + "/rafter/" + std::to_string(k) + "/" + std::to_string(index) +
+                                  (part ? "/" + std::to_string(part) : std::string());
+          const int moved = stopAtUpperWall(a, b, false, rafter.depth);  // lane frame238b: every 垂木 at the wall's face
+          member("rafter", key, a, b, ref, ref, stage);
+          markWallEnds(key, moved);
           pieces.back().stagger = prefix + "/rafter/" + std::to_string(k);
           ++part;
         }
@@ -2444,6 +2502,10 @@ struct Plan {
       member("roof_post", prefix + "/post/" + keyNumber(px) + "," + keyNumber(py), gp_Pnt(px, py, *base),
              gp_Pnt(px, py, top), ref, ref, stage, 0);
     }
+    if (wallStops)
+      warnings.push_back("下屋の垂木・棟木などの端 " + std::to_string(wallStops) +
+                         " か所を、上の階の壁の外の面で止めました（壁の柱・間柱・筋かいの中に入れない。筋かいは欠き込めません：令45条4項）。"
+                         "壁に留める垂木掛け・受け材は描いていません。納まりと緊結は設計で確かめてください（慣行）。");
     json counts = json::object();
     for (std::size_t n = first; n < pieces.size(); ++n)
       if (pieces[n].hardware.empty()) counts[pieces[n].role] = counts.value(pieces[n].role, 0) + 1;
@@ -4468,7 +4530,21 @@ struct Plan {
           column = &p;
       if (!column) continue;
       const double top = std::max(column->from.Z(), column->to.Z());
-      if (top > ceiling + 1 || std::abs(top - head.Z()) < 0.5) continue;
+      if (std::abs(top - head.Z()) < 0.5) continue;
+      if (top > ceiling + 1) {
+        // Lane frame238b: a column rising past the storey's ceiling. Where a 横架材 meets it between the brace's foot
+        // and its top (a through column with the 胴差 framed into its side) the head stays as before. With none (a
+        // 登り梁's 棟持ち柱: the line under the 棟木・母屋 has no 桁 at the eaves, 例題N's Y=3640), the head goes to the
+        // column's top, under the 横架材 that heads it (令45条3項: the end at a 柱と横架材の仕口). With none there either,
+        // the brace is left and told (BRC-01 fails: the frame has no 横架材 for it).
+        if (horizontalAt(head, foot + 1, top - 1)) continue;
+        gp_Pnt columnTop = head;
+        columnTop.SetZ(top);
+        if (!horizontalAt(columnTop, 0, 0, true)) {
+          headlessBraces.push_back(b.key);
+          continue;
+        }
+      }
       braceHeadNotes.push_back({{"brace", b.key}, {"column", column->key}, {"head_before", std::round(head.Z())}, {"head", std::round(top)}});
       head.SetZ(top);
       if (Piece* plate = pieceByKey(b.key + "/head")) {
@@ -4479,6 +4555,32 @@ struct Plan {
     if (!braceHeadNotes.empty())
       warnings.push_back("筋かいの頭 " + std::to_string(braceHeadNotes.size()) +
                          " 本を、その位置の柱の頭（柱の頭を決めた横架材の下端）にそろえました（平12建告1460号 第一号：柱と横架材の仕口に留める）。");
+    if (!headlessBraces.empty()) {
+      std::string keys;
+      for (const auto& k : headlessBraces) keys += (keys.empty() ? "" : "、") + k;
+      warnings.push_back("筋かい " + keys +
+                         " の頭に横架材がありません（階の高さにも、柱の頭にも）。令45条3項：筋かいの端は柱と横架材の仕口に留めます。その壁の上に横架材を入れるか、筋かいを横架材のある壁へ移してください（check_frame BRC-01）。");
+    }
+  }
+  // Lane frame238b: a level 横架材 of the plan over the point in plan (the point within its section: a beam along the
+  // wall line, or one crossing over the column there) whose height range [underside, top] overlaps [low, high], or
+  // with `underside`, whose underside is at the point's height (within 1 mm).
+  std::vector<std::string> headlessBraces;
+  bool horizontalAt(const gp_Pnt& p, double low, double high, bool underside = false) const {
+    static const std::set<std::string> roles = {"sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam",
+                                                "purlin", "ridge", "beam", "girder"};
+    for (const auto& h : pieces) {
+      if (!h.hardware.empty() || !roles.count(h.role) || std::abs(h.from.Z() - h.to.Z()) > 1) continue;
+      const double bottom = h.from.Z() - (h.anchorUp + 1) * h.section.depth / 2;
+      if (underside ? std::abs(bottom - p.Z()) > 1 : (bottom > high || bottom + h.section.depth < low)) continue;
+      const double dx = h.to.X() - h.from.X(), dy = h.to.Y() - h.from.Y(), length = std::hypot(dx, dy);
+      if (length < 1) continue;
+      const double along = ((p.X() - h.from.X()) * dx + (p.Y() - h.from.Y()) * dy) / length;
+      const double across = std::abs((p.X() - h.from.X()) * dy - (p.Y() - h.from.Y()) * dx) / length;
+      const double half = h.section.width / 2;
+      if (along >= -half - 1 && along <= length + half + 1 && across <= half + 1) return true;
+    }
+    return false;
   }
   // Lane framegen (G-5, G-6; docs/lanes/framerules.md §5.1): which columns an opening takes, storey by storey.
   // - G-6: an opening whose edge lies within a column's section (wider than the columns' clear span by less than half
