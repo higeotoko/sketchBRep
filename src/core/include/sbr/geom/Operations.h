@@ -72,8 +72,15 @@ Result<TopoDS_Shape> pushPullOpenFace(const TopoDS_Shape& shape, const TopoDS_Fa
 // needed); faces that stay flat are not divided. Only convex faces without
 // holes are folded (others are refused with the reason). Refused anyway
 // when a face would fold over, collapse, or the solid would cross itself.
+// Lane trimedit (G-D): a point that is not a corner but lies inside a
+// straight edge becomes a new corner there first (the edge is divided, in
+// every face it bounds) and moves with the others; with only such points a
+// zero `delta` just adds them (the shape keeps its form).
 Result<TopoDS_Shape> moveVertices(const TopoDS_Shape& shape, const std::vector<gp_Pnt>& points, const gp_Vec& delta,
                                   bool autofold = false);
+// Lane trimedit: whether `p` lies inside a straight edge of `shape` (not at
+// its ends), within `tolerance`.
+bool onStraightEdge(const TopoDS_Shape& shape, const gp_Pnt& p, double tolerance = 1e-3);
 
 // True if the face lies on a plane; optionally returns the plane.
 bool isPlanarFace(const TopoDS_Face& face, gp_Pln* planeOut = nullptr);

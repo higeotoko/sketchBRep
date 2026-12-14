@@ -681,7 +681,8 @@ std::vector<Parameter> parameters(const Recipe& recipe) {
                    [&](const CurveIntervalOp&) {},
                    [&](const ReverseOp&) {},
                    [&](const MoveVerticesOp& op) {
-                     out.push_back({opKey(i), "Move " + std::to_string(i) + " distance", op.distance, true});
+                     // Lane trimedit: points only added (a move of 0) have no direction to move in.
+                     if (op.distance > 0) out.push_back({opKey(i), "Move " + std::to_string(i) + " distance", op.distance, true});
                    },
                    [&](const ScaleOp& op) { out.push_back({scaleKey(i), "Scale", op.factor, false}); },
                    [&](const StretchOp&) {},
@@ -885,6 +886,10 @@ std::string describe(const Recipe& recipe) {
                    [&](const CurveIntervalOp&) { out << " > Curve interval"; },
                    [&](const ReverseOp&) { out << " > Reverse faces"; },
                    [&](const MoveVerticesOp& op) {
+                     if (op.distance <= 0) {  // lane trimedit
+                       out << " > Add " << op.points.size() << (op.points.size() == 1 ? " point" : " points");
+                       return;
+                     }
                      out << " > Move " << op.points.size() << (op.points.size() == 1 ? " corner " : " corners ")
                          << op.distance;
                    },

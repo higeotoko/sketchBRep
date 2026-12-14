@@ -591,8 +591,15 @@ class Modeler {
   // when a face would fold over or collapse, a face with holes or a
   // concave one would need folding, or the solid would cross itself.
   // Painted faces keep their materials (both pieces of a folded one).
+  // Lane trimedit (G-D): a world point inside a straight edge (not a corner) may be given too: the
+  // edge gets a corner there first, which then moves with the others.
   Status moveVertices(const ObjectId& id, const std::vector<gp_Pnt>& worldPoints, const gp_Vec& worldDelta,
                       bool autofold = true);
+  // Lane trimedit (G-D): new corners at world points inside straight edges of a solid, face or open
+  // shape (the edges are divided there; the form stays). A neighbour in the same group sharing the
+  // edge gets them too. Points not inside an edge are refused. One undo step; the step is a move of
+  // 0 (its distance can be set later as a parameter).
+  Status insertEdgePoints(const ObjectId& id, const std::vector<gp_Pnt>& worldPoints);
   // Hides (or shows again) the lines of edges of a solid, face or open
   // shape: display only, the faces stay split (SketchUp's hidden edge,
   // e.g. the line that divides a wall for two materials). One undo step.
@@ -1708,6 +1715,40 @@ class Modeler {
     gp_Pnt clicked;
   };
   Result<std::optional<ObjectId>> filletLines(const LinePick& a, const LinePick& b, double size, bool chamfer);
+  // --- trim / extend (lane trimedit, G-D; docs/lanes/trimedit.md) -------------------------
+  // A boundary: a whole object (its faces and edges), or one edge / face of it (world shapes).
+  struct TrimBoundary {
+    ObjectId id;
+    std::optional<TopoDS_Shape> part;  // an edge or face of the object (world); none: all of it
+  };
+  // What is cut or lengthened: a straight line (a line object's segment), a wall drawn by the wall
+  // tool (its line), or a linear member (its axis). `clicked` (world) says which part / end: trim
+  // takes away the part between the crossings either side of it (or up to the end), extend moves
+  // the end nearer to it out to the first boundary beyond it. Boundaries empty: every visible
+  // object at this level (AutoCAD's quick mode).
+  struct TrimRequest {
+    ObjectId id;
+    gp_Pnt clicked;
+    std::vector<TrimBoundary> boundaries;
+    bool extend = false;
+    std::optional<std::size_t> segment;  // a line's segment (default: the one nearest `clicked`)
+  };
+  struct TrimPlan {
+    std::string target;              // line, wall, member
+    std::string action;              // "shorten", "lengthen", "split" (a line's middle taken away)
+    std::string end;                 // start / end (which end moves), "" for split
+    gp_Pnt from, to;                 // the end before and after (split: the part taken away)
+    std::optional<ObjectId> boundary;  // the object reached
+    double change = 0.0;             // length added (+) or taken away (-)
+  };
+  // Nothing changes; the reason when it cannot be done (also for walls whose joints would break).
+  Result<TrimPlan> planTrim(const TrimRequest& request) const;
+  // Done as planned, one undo step. Returns the plan and, when a line was split, the new line's id.
+  struct TrimResult {
+    TrimPlan plan;
+    std::optional<ObjectId> made;
+  };
+  Result<TrimResult> trim(const TrimRequest& request);
   // The solid hollowed, these faces (world) left open; returns the
   // thickness's parameter key. One undo step.
   Result<std::string> shellSolid(const ObjectId& id, const std::vector<TopoDS_Face>& worldFaces, double thickness);
@@ -1810,6 +1851,9 @@ class Modeler {
   Result<ObjectId> addObject(Object object, const std::string& commandName);
   // The member object for `spec` (named, not built or added).
   Result<Object> memberObject(const MemberSpec& spec);
+  // Lane trimedit: moveVertices / insertEdgePoints as one undo step named `commandName`.
+  Status reshapeVertices(const ObjectId& id, const std::vector<gp_Pnt>& worldPoints, const gp_Vec& worldDelta,
+                         bool autofold, const std::string& commandName);
   Status commitModified(Object object, const std::string& commandName);
   Status commitWallChange(Object object, const std::string& commandName);
   // docs/lanes/corners.md: push/pull on a wall's end, side or top face changes its length (at

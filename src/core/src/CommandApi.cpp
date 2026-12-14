@@ -894,6 +894,52 @@ TopoDS_Edge selectEdge(const doc::Modeler& m, const ObjectId& id, const json& se
   return TopoDS::Edge(edges(scored.front().second));
 }
 
+// Lane trimedit (G-D): trim / extend from the command API.
+json trimCommand(doc::Modeler& m, const json& a, bool extend) {
+  doc::Modeler::TrimRequest r;
+  r.id = text(a, "id");
+  r.clicked = gp_Pnt(xyz(arg(a, "at"), "at"));
+  r.extend = extend;
+  if (a.contains("segment")) {
+    if (!a.at("segment").is_number_integer() || a.at("segment").get<int>() < 0) throw ApiError("'segment' is 0 or more");
+    r.segment = a.at("segment").get<std::size_t>();
+  }
+  if (a.contains("boundaries")) {
+    if (!a.at("boundaries").is_array()) throw ApiError("'boundaries' must be an array");
+    for (const json& b : a.at("boundaries")) {
+      if (b.is_string()) {
+        object(m, b.get<std::string>());
+        r.boundaries.push_back({b.get<std::string>(), std::nullopt});
+        continue;
+      }
+      const ObjectId id = text(b, "id");
+      object(m, id);
+      doc::Modeler::TrimBoundary boundary{id, std::nullopt};
+      if (b.contains("edge")) boundary.part = TopoDS_Shape(selectEdge(m, id, b.at("edge")));
+      else if (b.contains("face")) boundary.part = TopoDS_Shape(selectFace(m, id, b.at("face")));
+      r.boundaries.push_back(std::move(boundary));
+    }
+  }
+  auto pointJson = [](const gp_Pnt& p) { return json::array({p.X(), p.Y(), p.Z()}); };
+  auto planJson = [&](const doc::Modeler::TrimPlan& p) {
+    json j{{"id", r.id}, {"target", p.target}, {"action", p.action}, {"from", pointJson(p.from)},
+           {"to", pointJson(p.to)}, {"change", p.change}};
+    if (!p.end.empty()) j["end"] = p.end;
+    if (p.boundary) j["boundary"] = *p.boundary;
+    return j;
+  };
+  if (a.value("preview", false)) {
+    json j = planJson(must(m.planTrim(r)));
+    j["preview"] = true;
+    return j;
+  }
+  const auto done = must(m.trim(r));
+  json j = planJson(done.plan);
+  if (done.made) j["made"] = *done.made;
+  if (done.plan.target == "wall") j["joined_walls"] = json::object();  // nothing carried: joined ends are refused
+  return j;
+}
+
 // A curve input: an object id (the whole curve) or {"id", "edge"} for one edge of it.
 doc::Modeler::CurvePick curvePick(const doc::Modeler& m, const json& item) {
   if (item.is_string()) return {item.get<std::string>(), std::nullopt};
@@ -2161,11 +2207,16 @@ const std::vector<CommandDef>& commands() {
        "collapse, or the solid would cross itself; nothing changes then. Or pass edge (index or "
        "{\"near\": [x,y,z]}) instead of points to move that edge, or 'vertices': corner numbers from "
        "get_object.corners. The move is 'delta', or 'from' and 'to' (points or references: to - from, e.g. "
-       "from the corner to a grid crossing). One undo step; the distance becomes a parameter (opN.distance).",
+       "from the corner to a grid crossing). One undo step; the distance becomes a parameter (opN.distance). "
+       "Lane trimedit (G-D): a point inside a straight edge (not a corner) becomes a corner there and moves: "
+       "points may be [x,y,z] on an edge or {\"id\", \"edge\": n, \"t\": 0..1}; or give edge with 't' "
+       "(0..1 along it, 0.5 the middle) to move that one point of the edge instead of the whole edge, e.g. "
+       "{\"id\": box, \"edge\": 6, \"t\": 0.5, \"delta\": [0, 0, 1500]} lifts the middle of a box's top edge "
+       "into a gable. Read back with get_object (corners).",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"},
-               "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
+               "points": {"type": "array", "items": {}},
                "vertices": {"type": "array", "items": {"type": "integer"}},
-               "edge": {}, "delta": {"type": "array", "items": {"type": "number"}}, "from": {"type": "array"},
+               "edge": {}, "t": {"type": "number"}, "delta": {"type": "array", "items": {"type": "number"}}, "from": {"type": "array"},
                "to": {"type": "array"}, "autofold": {"type": "boolean"}},
                "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
@@ -2178,8 +2229,15 @@ const std::vector<CommandDef>& commands() {
            const TopoDS_Edge edge = selectEdge(m, id, a.at("edge"));
            TopoDS_Vertex v1, v2;
            TopExp::Vertices(edge, v1, v2);
-           corners.push_back(BRep_Tool::Pnt(v1));
-           corners.push_back(BRep_Tool::Pnt(v2));
+           if (a.contains("t")) {  // lane trimedit: one point of the edge
+             const double t = number(a, "t");
+             if (!(t > 0 && t < 1)) throw ApiError("'t' must be between 0 and 1 (0 and 1 are its corners: use vertices)");
+             const gp_Pnt p1 = BRep_Tool::Pnt(v1), p2 = BRep_Tool::Pnt(v2);
+             corners.push_back(p1.Translated(gp_Vec(p1, p2) * t));
+           } else {
+             corners.push_back(BRep_Tool::Pnt(v1));
+             corners.push_back(BRep_Tool::Pnt(v2));
+           }
          }
          if (a.contains("points")) {
            const std::vector<gp_Pnt> more = points(a, "points");
@@ -2512,6 +2570,77 @@ const std::vector<CommandDef>& commands() {
                                                a.value("chamfer", false)));
          return joint ? json{{"id", *joint}} : json{{"id", nullptr}};
        }},
+      // ---- lane trimedit (G-D, docs/lanes/trimedit.md)
+      {"add_edge_points",
+       "Points on an edge (SketchUp: a point on a line): new corners inside a straight edge of a solid, face or "
+       "open shape; the form stays, and each new corner can then be moved (move_vertices) to reshape it. "
+       "edge = index or {\"near\": [x,y,z]}; where: 't' (0..1, 0.5 = middle), 'ts' (several), 'divisions' n "
+       "(n equal parts: n - 1 points), or 'distance' mm from the edge's first corner (get_object.edges 'start'). "
+       "Or 'points': [x,y,z] / references on edges. A neighbour in the same group sharing the edge gets the "
+       "points too. One undo step. Returns the points added (world); read back with get_object (corners).",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "edge": {}, "t": {"type": "number"},
+               "ts": {"type": "array", "items": {"type": "number"}}, "divisions": {"type": "integer"},
+               "distance": {"type": "number"}, "points": {"type": "array", "items": {}}},
+               "required": ["id"]}),
+       [](doc::Modeler& m, const json& a) {
+         const ObjectId id = text(a, "id");
+         std::vector<gp_Pnt> pts;
+         if (a.contains("edge")) {
+           const TopoDS_Edge edge = selectEdge(m, id, a.at("edge"));
+           if (BRepAdaptor_Curve(edge).GetType() != GeomAbs_Line) throw ApiError("points are added on straight edges only");
+           const gp_Pnt p1 = BRep_Tool::Pnt(TopExp::FirstVertex(edge)), p2 = BRep_Tool::Pnt(TopExp::LastVertex(edge));
+           const double length = p1.Distance(p2);
+           std::vector<double> ts;
+           if (a.contains("t")) ts.push_back(number(a, "t"));
+           for (double t : numbersOr(a, "ts")) ts.push_back(t);
+           if (a.contains("divisions")) {
+             const json& n = a.at("divisions");
+             if (!n.is_number_integer() || n.get<int>() < 2 || n.get<int>() > 100) throw ApiError("'divisions' is 2 to 100");
+             for (int i = 1; i < n.get<int>(); ++i) ts.push_back(static_cast<double>(i) / n.get<int>());
+           }
+           if (a.contains("distance")) ts.push_back(number(a, "distance") / std::max(length, 1e-9));
+           if (ts.empty()) throw ApiError("say where on the edge: t, ts, divisions or distance");
+           for (double t : ts) {
+             if (!(t > 0 && t < 1)) throw ApiError("a point must lie inside the edge (t between 0 and 1, distance between 0 and its length)");
+             pts.push_back(p1.Translated(gp_Vec(p1, p2) * t));
+           }
+         }
+         if (a.contains("points")) {
+           const std::vector<gp_Pnt> more = points(a, "points");
+           pts.insert(pts.end(), more.begin(), more.end());
+         }
+         if (pts.empty()) throw ApiError("give edge (with t, ts, divisions or distance) or points");
+         must(m.insertEdgePoints(id, pts));
+         json added = json::array();
+         for (const gp_Pnt& p : pts) added.push_back({p.X(), p.Y(), p.Z()});
+         return json{{"id", id}, {"points", added}};
+       }},
+      {"trim",
+       "AutoCAD's trim (quick mode): cut a straight line, a wall (drawn by the wall tool) or a member (beam, "
+       "column, brace) back at the boundaries crossing it. 'at' = a point on the part to take away (or a "
+       "reference such as {\"id\", \"edge\": n, \"t\": 0.9}): that part goes, up to the nearest boundary "
+       "either side (or the end). boundaries (optional, default every visible object): ids, or "
+       "{\"id\", \"edge\": n | {near}} / {\"id\", \"face\": n | {normal, near}} for one edge / face. A line's "
+       "middle taken away parts it in two (returns 'made', the new line). A wall or member stops at the face of "
+       "the boundary on the side kept; it is trimmed at its ends only. Refused (nothing changes) where a wall's "
+       "joint would break: the end is joined to another wall (corner / T; change_member {length, fixed_end} "
+       "carries the corner along instead), another wall is joined to the part that would go, the wall is pinned "
+       "to the grid, an opening would be left outside. 'preview': true says what would happen and changes "
+       "nothing. One undo step. Read back with get_object (a line) or member_info (a wall or member).",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "at": {}, "boundaries": {"type": "array"},
+               "segment": {"type": "integer"}, "preview": {"type": "boolean"}}, "required": ["id", "at"]}),
+       [](doc::Modeler& m, const json& a) { return trimCommand(m, a, false); }},
+      {"extend",
+       "AutoCAD's extend: lengthen a straight line, a wall (drawn by the wall tool) or a member to the first "
+       "boundary beyond its end. 'at' = a point near the end to lengthen (or {\"id\", \"edge\": n, \"t\": "
+       "0.9}); boundaries as for trim (default every visible object). A wall or member reaches the near face of "
+       "what it meets (a wall then butts against it: a T joint). A line extends at its free ends only. Refused "
+       "(nothing changes) when nothing lies beyond the end, the wall's end is joined to another wall, the wall or "
+       "the member's end is pinned to the grid. 'preview': true changes nothing. One undo step. Read back with "
+       "get_object (a line) or member_info (a wall or member).",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "at": {}, "boundaries": {"type": "array"},
+               "segment": {"type": "integer"}, "preview": {"type": "boolean"}}, "required": ["id", "at"]}),
+       [](doc::Modeler& m, const json& a) { return trimCommand(m, a, true); }},
       {"shell",
        "Rhino's Shell: hollow a solid to walls 'thickness' mm thick, the faces in 'open' (face indices or "
        "{\"normal\": [...]} / {\"near\": [...]} selectors) left open. Returns the parameter key.",
@@ -8744,7 +8873,8 @@ const std::map<std::string, std::string>& readBacks() {
       {"revolve", "get_object"}, {"loft", "get_object"}, {"follow_me", "get_object"}, {"sweep", "get_object"},
       {"sweep2", "get_object"}, {"edge_surface", "get_object"}, {"patch", "get_object"},
       {"fillet_edges", "get_object"}, {"chamfer_edges", "get_object"}, {"fillet_corners", "get_object"},
-      {"fillet_lines", "get_object"}, {"shell", "get_object"}, {"group", "list_objects"}, {"ungroup", "list_objects"},
+      {"fillet_lines", "get_object"}, {"add_edge_points", "get_object"}, {"trim", "get_object"},
+      {"extend", "get_object"} /* lane trimedit */, {"shell", "get_object"}, {"group", "list_objects"}, {"ungroup", "list_objects"},
       {"make_component", "get_object"}, {"set_definition_parameter", "placement_parameters"},
       {"set_placement_parameter", "placement_parameters"}, {"clear_placement_parameters", "placement_parameters"},
       {"make_unique", "get_object"}, {"mirror_placement", "get_object"}, {"set_component_axes", "get_object"},
@@ -9391,7 +9521,7 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
       {"ui_tool",
        "docs/252, the AI on this PC only: choose a drawing tool as a person would ('tool': select, line, rectangle, "
        "push_pull, move, rotate, offset, measure, circle, paint, eraser, arc, dimension, text, section, polygon, scale, "
-       "wall, slab, opening, member, room, roof, stair, door_swing, site_north, fixture, fence).",
+       "wall, slab, opening, member, room, roof, stair, door_swing, site_north, fixture, fence, pile, edge_point, trim).",
        R"({"type": "object", "properties": {"tool": {"type": "string"}}, "required": ["tool"]})", nullptr, Effect::ViewWrite},
       {"ui_view_click",
        "docs/252, the AI on this PC only: click in the 3D view at model points as the view shows them now ('at' "

@@ -1,4 +1,5 @@
 #include "sbr/doc/Modeler.h"
+#include "TrimWall.h"  // lane trimedit
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/DistrictPlan.h"  // lane district
@@ -1485,8 +1486,9 @@ Result<Object> Modeler::movedVertices(const Object& current, const std::vector<g
     }
   }
   const gp_Vec delta = worldDelta.Transformed(toLocal);
-  op.direction = gp_Dir(delta);
-  op.distance = delta.Magnitude();
+  // Lane trimedit (G-D): no move at all only adds points on edges (insertEdgePoints).
+  op.direction = delta.Magnitude() < 1e-12 ? gp::DZ() : gp_Dir(delta);
+  op.distance = delta.Magnitude() < 1e-12 ? 0.0 : delta.Magnitude();
   op.autofold = autofold;
 
   Object object = current;
@@ -1503,11 +1505,16 @@ Result<Object> Modeler::movedVertices(const Object& current, const std::vector<g
     for (TopExp_Explorer e(object.shape, TopAbs_FACE); e.More(); e.Next()) after.push_back(TopoDS::Face(e.Current()));
     std::vector<FaceMaterial> carried;
     for (const auto& [index, material] : resolveFaceMaterials(current).faces) {
-      std::vector<gp_Pnt> corners = cornersOf(TopoDS::Face(before(index)));
+      const TopoDS_Face beforeFace = TopoDS::Face(before(index));
+      std::vector<gp_Pnt> corners = cornersOf(beforeFace);
       for (gp_Pnt& c : corners) {
         if (std::any_of(op.points.begin(), op.points.end(), [&](const gp_Pnt& q) { return q.Distance(c) < 1e-3; })) {
           c.Translate(delta);
         }
+      }
+      // Lane trimedit: points added on the face's edges are its corners now.
+      for (const gp_Pnt& q : op.points) {
+        if (geom::onStraightEdge(beforeFace, q)) corners.push_back(q.Translated(delta));
       }
       for (const TopoDS_Face& f : after) {
         const std::vector<gp_Pnt> mine = cornersOf(f);
@@ -1528,9 +1535,28 @@ Result<Object> Modeler::movedVertices(const Object& current, const std::vector<g
 
 Status Modeler::moveVertices(const ObjectId& id, const std::vector<gp_Pnt>& worldPoints, const gp_Vec& worldDelta,
                              bool autofold) {
+  if (worldDelta.Magnitude() < tolerance::kMinDimension) return Status::failure("Distance must be non-zero");
+  return reshapeVertices(id, worldPoints, worldDelta, autofold, worldPoints.size() == 1 ? "Move Corner" : "Move Edge");
+}
+
+Status Modeler::insertEdgePoints(const ObjectId& id, const std::vector<gp_Pnt>& worldPoints) {
   const Object* current = document_.find(id);
   if (!current || current->shape.IsNull()) return Status::failure("Object not found");
-  if (worldDelta.Magnitude() < tolerance::kMinDimension) return Status::failure("Distance must be non-zero");
+  if (worldPoints.empty()) return Status::failure("No points to add");
+  const TopoDS_Shape world = document_.worldShape(*current);
+  for (const gp_Pnt& p : worldPoints) {
+    if (!geom::onStraightEdge(world, p)) {
+      return Status::failure("A point to add is not inside a straight edge of the shape (a corner is there already, "
+                             "or the point is off its edges)");
+    }
+  }
+  return reshapeVertices(id, worldPoints, gp_Vec(0, 0, 0), false, worldPoints.size() == 1 ? "Add Point" : "Add Points");
+}
+
+Status Modeler::reshapeVertices(const ObjectId& id, const std::vector<gp_Pnt>& worldPoints, const gp_Vec& worldDelta,
+                                bool autofold, const std::string& commandName) {
+  const Object* current = document_.find(id);
+  if (!current || current->shape.IsNull()) return Status::failure("Object not found");
   auto moved = movedVertices(*current, worldPoints, worldDelta, autofold);
   if (!moved) return moved.status();
   ChangeSet changes(document_);
@@ -1572,12 +1598,12 @@ Status Modeler::moveVertices(const ObjectId& id, const std::vector<gp_Pnt>& worl
     TopExp::MapShapes(world, TopAbs_VERTEX, vertices);
     std::vector<gp_Pnt> mine;
     for (const gp_Pnt& p : worldPoints) {
-      for (int i = 1; i <= vertices.Extent(); ++i) {
-        if (BRep_Tool::Pnt(TopoDS::Vertex(vertices(i))).Distance(p) < 1e-3) {
-          mine.push_back(p);
-          break;
-        }
+      bool corner = false;
+      for (int i = 1; i <= vertices.Extent() && !corner; ++i) {
+        corner = BRep_Tool::Pnt(TopoDS::Vertex(vertices(i))).Distance(p) < 1e-3;
       }
+      // Lane trimedit: a point added inside an edge it shares is added to it too.
+      if (corner || geom::onStraightEdge(world, p)) mine.push_back(p);
     }
     if (mine.empty()) continue;
     auto follow = movedVertices(o, mine, worldDelta, autofold);
@@ -1587,7 +1613,7 @@ Status Modeler::moveVertices(const ObjectId& id, const std::vector<gp_Pnt>& worl
     changes.modify(follow.value());
     ++followers;
   }
-  history_.execute(changes.build(worldPoints.size() == 1 ? "Move Corner" : "Move Edge"));
+  history_.execute(changes.build(commandName));
   return Status::success();
 }
 
@@ -17038,6 +17064,37 @@ Status Modeler::setActiveGroup(const ObjectId& groupId) {
 
 std::vector<Modeler::InsulationArea> Modeler::insulationAreas(const Document& document, double z) {
   return insulationAreasOf(document, z);  // docs/221
+}
+
+// Lane trimedit (G-D): a wall and its joints as trim / extend reads them (TrimWall.h).
+std::optional<TrimWallInfo> trimWallInfo(const Document& document, const ObjectId& id) {
+  const std::vector<WallBand> walls = allWallBands(document);
+  std::size_t k = walls.size();
+  for (std::size_t i = 0; i < walls.size(); ++i)
+    if (walls[i].object->id == id) k = i;
+  if (k == walls.size()) return std::nullopt;
+  const auto ends = wallEnds(walls);
+  const WallBand& w = walls[k];
+  TrimWallInfo info;
+  info.start = w.start;
+  info.dir = w.dir;
+  info.left = w.left;
+  info.length = w.length;
+  info.z0 = w.z0;
+  info.z1 = w.z1;
+  info.pinned = w.object->attributes.count(kWallGridPin) > 0;
+  for (std::size_t end = 0; end < 2; ++end) {
+    const WallEnd& e = ends[k][end];
+    if ((e.joined || e.atNode) && e.partner) info.joined[end] = walls[*e.partner].object->name;
+  }
+  for (std::size_t i = 0; i < walls.size(); ++i) {
+    if (i == k) continue;
+    for (std::size_t end = 0; end < 2; ++end) {
+      const WallEnd& e = ends[i][end];
+      if ((e.joined || e.atNode) && e.partner && *e.partner == k) info.joinedHere.emplace_back(walls[i].object->name, e.onPartner);
+    }
+  }
+  return info;
 }
 
 }  // namespace sbr::doc

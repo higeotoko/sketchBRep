@@ -4768,9 +4768,17 @@ bool MoveTool::grabCorners(const ToolEvent& e) {
       return true;  // handled: nothing grabbed
     }
     grabbed.object = element->objectId;
+    const TopoDS_Shape picked = host_.viewport().elementShape(*element);
+    const bool straight = element->type == TopAbs_EDGE && !picked.IsNull() && picked.ShapeType() == TopAbs_EDGE &&
+                          BRepAdaptor_Curve(TopoDS::Edge(picked)).GetType() == GeomAbs_Line;
     if (r.kind == snap::SnapKind::Endpoint) {
       grabbed.points = {r.point};
       grabbed.what = QObject::tr("角");
+    } else if (straight && r.kind == snap::SnapKind::OnEdge && geom::onStraightEdge(picked, r.point, 1e-3)) {
+      // Lane trimedit (G-D): a point inside the edge (not its middle, which takes the whole edge): a corner is
+      // made there and moves (the owner's 点を打って move).
+      grabbed.points = {r.point};
+      grabbed.what = QObject::tr("辺の途中の点");
     } else {
       cornersOf(host_.viewport().elementShape(*element), grabbed.points);
       grabbed.what = element->type == TopAbs_EDGE ? QObject::tr("辺") : QObject::tr("面");

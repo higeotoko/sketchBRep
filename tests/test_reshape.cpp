@@ -100,8 +100,8 @@ TEST(Reshape, MovesThatWouldBendOrFoldAreRefused) {
   EXPECT_NE(corner.message().find("no longer be flat"), std::string::npos) << corner.message();
   // The top edge pushed through the bottom (with Autofold too).
   EXPECT_FALSE(m.moveVertices(box, {gp_Pnt(0, 0, 1000), gp_Pnt(1000, 0, 1000)}, gp_Vec(0, 0, -1500)).ok());
-  // Not a corner.
-  EXPECT_FALSE(m.moveVertices(box, {gp_Pnt(500, 0, 1000)}, gp_Vec(0, 0, 100)).ok());
+  // Not a corner, nor on an edge (lane trimedit: a point inside an edge is made a corner and moves).
+  EXPECT_FALSE(m.moveVertices(box, {gp_Pnt(500, 500, 1000)}, gp_Vec(0, 0, 100)).ok());
   EXPECT_EQ(m.history().undoCount(), steps);
   EXPECT_NEAR(volume(m, box), 1e9, 1e-3);
 }

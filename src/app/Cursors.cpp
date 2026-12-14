@@ -111,6 +111,12 @@ QPainterPath symbol(CursorKind kind) {
     case CursorKind::Fillet:  // a corner rounded off
       p.moveTo(4, 21); p.lineTo(4, 13); p.quadTo(4, 4, 13, 4); p.lineTo(21, 4);
       p.moveTo(4, 9); p.lineTo(4, 4); p.lineTo(9, 4); break;
+    case CursorKind::EdgePoint:  // lane trimedit: a point on an edge, lifted
+      p.moveTo(3, 19); p.lineTo(21, 19); p.addEllipse(QPointF(12, 19), 2, 2);
+      p.moveTo(12, 15); p.lineTo(12, 4); arrow(p, {12, 4}, {12, 10}); break;
+    case CursorKind::Trim:  // lane trimedit: a line cut at a boundary, the rest crossed out
+      p.moveTo(14, 3); p.lineTo(14, 21); p.moveTo(3, 12); p.lineTo(14, 12);
+      p.moveTo(17, 9); p.lineTo(21, 15); p.moveTo(21, 9); p.lineTo(17, 15); break;
   }
   return p;
 }
