@@ -117,6 +117,14 @@ QPainterPath symbol(CursorKind kind) {
     case CursorKind::Trim:  // lane trimedit: a line cut at a boundary, the rest crossed out
       p.moveTo(14, 3); p.lineTo(14, 21); p.moveTo(3, 12); p.lineTo(14, 12);
       p.moveTo(17, 9); p.lineTo(21, 15); p.moveTo(21, 9); p.lineTo(17, 15); break;
+    case CursorKind::Mirror:  // lane mirror: a flag and its image across a dashed line
+      p.moveTo(12, 2); p.lineTo(12, 5); p.moveTo(12, 8); p.lineTo(12, 11); p.moveTo(12, 14); p.lineTo(12, 17);
+      p.moveTo(12, 20); p.lineTo(12, 22);
+      p.moveTo(9, 6); p.lineTo(3, 12); p.lineTo(9, 18); p.closeSubpath();
+      p.moveTo(15, 6); p.lineTo(21, 12); p.lineTo(15, 18); p.closeSubpath(); break;
+    case CursorKind::Array:  // lane mirror: squares in rows and columns
+      p.addRect(3, 3, 5, 5); p.addRect(10, 3, 5, 5); p.addRect(17, 3, 5, 5);
+      p.addRect(3, 11, 5, 5); p.addRect(10, 11, 5, 5); p.addRect(17, 11, 5, 5); break;
   }
   return p;
 }

@@ -107,6 +107,7 @@
 | add_edge_points・trim・extend（レーン trimedit、docs/lanes/trimedit.md） | get_object（線の点・形の `corners`）。壁・部材の長さは member_info。trim・extend は `preview: true` で何も変えずに結果を返す |
 | intersect_faces（レーン intersect、docs/lanes/intersect.md） | get_object（`faces`：分けた面に番号が付く。`history` に「Intersect faces」）。`preview: true` で何も変えずに、分ける物（`divided`：面の数の前後）と分けない物（`skipped`：理由）を返す |
 | soften_edges・unsoften_edges（レーン intersect） | get_object `soft_edges`（柔らかくした辺の番号。レーン intersect で足した）と `hidden_edges`（柔らかくした辺も入る） |
+| mirror・distribute・array_grid（レーン mirror、docs/lanes/mirror.md） | mirror は get_object（鏡に映した物。`history` に「Mirror」。壁は member_info で長さ・壁のまま、建具の左右は list_openings、階段は stair_info の `path`・`handrail`、器具は list_fixtures の `mirrored`）。返事に `ids`・`hands_flipped`・`fixtures_flipped`。distribute・array_grid は list_objects（返事の `ids` が新しいコピー） |
 | set_locked | get_object `locked`（今回足した） |
 | set_edges_hidden・show_hidden_edges | get_object `hidden_edges`（今回足した。隠した線の番号） |
 | copy_array・group・ungroup・delete・unhide_all・clear_guides | list_objects |

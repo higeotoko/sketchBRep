@@ -2740,6 +2740,80 @@ const std::vector<CommandDef>& commands() {
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "at": {}, "boundaries": {"type": "array"},
                "segment": {"type": "integer"}, "preview": {"type": "boolean"}}, "required": ["id", "at"]}),
        [](doc::Modeler& m, const json& a) { return trimCommand(m, a, true); }},
+      // ---- lane mirror (G-E, docs/lanes/mirror.md)
+      {"mirror",
+       "Mirror objects ('ids') across a plane, in place or ('copy': true) as a mirrored copy with the originals kept "
+       "(Rhino's Mirror; a mirrored plan in one step). The plane: 'line': [p, q] (points or references) = the upright "
+       "plane through that line in plan (the usual case); or 'point' + 'normal'; or 'face': {\"id\", \"face\": index or "
+       "{\"normal\"/\"near\"}} = the plane of that flat face. Each thing keeps what it is: walls stay walls (drawn the "
+       "other way so the outside stays outside; their openings go with the mirror) and 'flip_hands' (default true) turns "
+       "their doors / windows over (hinge, slide, fold: left <-> right; false keeps the hands as they were); fixtures are "
+       "turned over (left / right); stairs are laid out mirrored (they turn and go up the mirrored way, handrails and side "
+       "boards change sides); members and frames take the mirrored place (sections unchanged; a section with a left and a "
+       "right, an angle or a channel, is refused); slabs, rooms, devices, texts, dimensions, guides, lines and solids "
+       "mirrored exactly. Walls, slabs, stairs, fixtures and devices need an upright plane. Refused with the reason "
+       "(nothing changes): roofs, balconies and other things whose sizes the mirror would break, images, grid lines, walls "
+       "pinned to the grid or edited by hand. One undo step. Returns ids (with copy: the new ones), hands_flipped, "
+       "fixtures_flipped. Read back with get_object / list_objects (member_info, stair_info, list_openings for the hands).",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}},
+               "line": {"type": "array", "minItems": 2, "maxItems": 2}, "point": {}, "normal": {"type": "array"},
+               "face": {"type": "object"}, "copy": {"type": "boolean"}, "flip_hands": {"type": "boolean"}},
+               "required": ["ids"]}),
+       [](doc::Modeler& m, const json& a) {
+         const bool copy = a.value("copy", false), hands = a.value("flip_hands", true);
+         const std::vector<ObjectId> objects = ids(a, "ids");
+         std::optional<doc::Modeler::MirrorReport> done;
+         if (a.contains("face")) {
+           const json& f = arg(a, "face");
+           done = must(m.mirrorAcrossFace(objects, selectFace(m, text(f, "id"), arg(f, "face")), copy, hands));
+         } else if (a.contains("line")) {
+           const json& line = arg(a, "line");
+           if (!line.is_array() || line.size() != 2) throw ApiError("'line' is two points [p, q]");
+           const json p{{"line_start", line[0]}}, q{{"line_end", line[1]}};
+           const auto plane = must(doc::Modeler::mirrorPlaneOfLine(point(p, "line_start"), point(q, "line_end")));
+           done = must(m.mirror(objects, plane.first, plane.second, copy, hands));
+         } else if (a.contains("point") && a.contains("normal")) {
+           done = must(m.mirror(objects, point(a, "point"), direction(a, "normal", gp::DX()), copy, hands));
+         } else {
+           throw ApiError("give the mirror plane: 'line' [p, q], 'point' + 'normal', or 'face' {id, face}");
+         }
+         return json{{"ids", done->ids}, {"copy", copy}, {"hands_flipped", done->handsFlipped},
+                     {"fixtures_flipped", done->fixturesFlipped}};
+       }},
+      {"distribute",
+       "Distribute (等間隔に並べる): copies of 'ids' evenly from 'from' to 'to' (points or references): 'count' copies, the "
+       "last one at 'to' (the originals stay where they are, at 'from'); or 'spacing' mm apart, as many as fit up to 'to'. "
+       "The same as moving a copy from 'from' to 'to' and typing /count. One undo step. Returns ids (the new copies). Read "
+       "back with list_objects.",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "from": {},
+               "to": {}, "count": {"type": "integer"}, "spacing": {"type": "number"}},
+               "required": ["ids", "from", "to"]}),
+       [](doc::Modeler& m, const json& a) {
+         const gp_Pnt from = point(a, "from"), to = point(a, "to");
+         int count = a.value("count", 0);
+         if (a.contains("spacing")) {
+           if (a.contains("count")) throw ApiError("give 'count' or 'spacing', not both");
+           const double spacing = number(a, "spacing");
+           if (!(spacing > 0)) throw ApiError("'spacing' must be positive");
+           count = static_cast<int>(std::floor(from.Distance(to) / spacing + 1e-9));
+           if (count < 1) throw ApiError("not even one copy fits: 'spacing' is longer than from -> to");
+           const gp_Vec unit = gp_Vec(from, to).Normalized();
+           return idsResult(must(m.distribute(ids(a, "ids"), from, from.Translated(unit * spacing * count), count)));
+         }
+         if (count < 1) throw ApiError("give 'count' (copies, 1 to 10000) or 'spacing'");
+         return idsResult(must(m.distribute(ids(a, "ids"), from, to, count)));
+       }},
+      {"array_grid",
+       "A two-way array (2 次元配列): 'ids' repeated 'nx' times along 'x_step' and 'ny' times along 'y_step' ([dx, dy, dz] "
+       "mm each), the originals counted as the first place, so nx * ny - 1 copies. One undo step. Returns ids (the new "
+       "copies). Read back with list_objects.",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}},
+               "x_step": {"type": "array"}, "nx": {"type": "integer"}, "y_step": {"type": "array"},
+               "ny": {"type": "integer"}}, "required": ["ids", "x_step", "nx", "y_step", "ny"]}),
+       [](doc::Modeler& m, const json& a) {
+         return idsResult(must(m.arrayGrid(ids(a, "ids"), gp_Vec(xyz(arg(a, "x_step"), "x_step")), a.value("nx", 1),
+                                           gp_Vec(xyz(arg(a, "y_step"), "y_step")), a.value("ny", 1))));
+       }},
       {"shell",
        "Rhino's Shell: hollow a solid to walls 'thickness' mm thick, the faces in 'open' (face indices or "
        "{\"normal\": [...]} / {\"near\": [...]} selectors) left open. Returns the parameter key.",
@@ -9067,7 +9141,8 @@ const std::map<std::string, std::string>& readBacks() {
       {"sweep2", "get_object"}, {"edge_surface", "get_object"}, {"patch", "get_object"},
       {"fillet_edges", "get_object"}, {"chamfer_edges", "get_object"}, {"fillet_corners", "get_object"},
       {"fillet_lines", "get_object"}, {"add_edge_points", "get_object"}, {"trim", "get_object"},
-      {"extend", "get_object"} /* lane trimedit */, {"intersect_faces", "get_object"},
+      {"extend", "get_object"} /* lane trimedit */, {"mirror", "get_object"}, {"distribute", "list_objects"},
+      {"array_grid", "list_objects"} /* lane mirror */, {"intersect_faces", "get_object"},
       {"soften_edges", "get_object"}, {"unsoften_edges", "get_object"} /* lane intersect */, {"shell", "get_object"}, {"group", "list_objects"}, {"ungroup", "list_objects"},
       {"make_component", "get_object"}, {"set_definition_parameter", "placement_parameters"},
       {"set_placement_parameter", "placement_parameters"}, {"clear_placement_parameters", "placement_parameters"},
@@ -9717,7 +9792,7 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
       {"ui_tool",
        "docs/252, the AI on this PC only: choose a drawing tool as a person would ('tool': select, line, rectangle, "
        "push_pull, move, rotate, offset, measure, circle, paint, eraser, arc, dimension, text, section, polygon, scale, "
-       "wall, slab, opening, member, room, roof, stair, door_swing, site_north, fixture, fence, pile, edge_point, trim).",
+       "wall, slab, opening, member, room, roof, stair, door_swing, site_north, fixture, fence, pile, edge_point, trim, mirror, array).",
        R"({"type": "object", "properties": {"tool": {"type": "string"}}, "required": ["tool"]})", nullptr, Effect::ViewWrite},
       {"ui_view_click",
        "docs/252, the AI on this PC only: click in the 3D view at model points as the view shows them now ('at' "

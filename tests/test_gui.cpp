@@ -11643,7 +11643,7 @@ void GuiPhase1::toolsPaletteShowsAllAndFloats() {
   QVERIFY(palette->features().testFlag(QDockWidget::DockWidgetFloatable));
   QVERIFY(palette->features().testFlag(QDockWidget::DockWidgetMovable));
   auto buttons = palette->findChildren<QToolButton*>();
-  QCOMPARE(buttons.size(), 29);  // lane trimedit: トリム・延長, 辺に点
+  QCOMPARE(buttons.size(), 31);  // lane trimedit: トリム・延長, 辺に点; lane mirror: 鏡像, 配列
   auto* expanded = f.window.findChild<QAction*>(QStringLiteral("expandedToolsAction"));
   QVERIFY(expanded);
   expanded->setChecked(true);
