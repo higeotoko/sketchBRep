@@ -56,6 +56,19 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
                      .arg(QString::fromStdString(r.value("to", std::string())))
                      .arg(QString::fromStdString(r.value("kind_name", std::string())));
   if (!r.value("columns_added", json::array()).empty()) text += tr("。端の柱を %1 本足しました").arg(r.at("columns_added").size());
+  // Lane facepanel (M-7): the 面材's sheets and the studs / 受け材 under their joints.
+  if (r.contains("panel_frame")) {
+    const json& f = r.at("panel_frame");
+    text += tr("。面材 %1 枚（%2・%3）").arg(f.value("sheets", 0))
+                .arg(QString::fromStdString(r.at("panel").value("material_name", r.at("panel").value("material", std::string()))))
+                .arg(QString::fromStdString(r.at("panel").value("nail", std::string())));
+    const auto studs = f.value("joint_studs", json::array()).size() + f.value("field_studs", json::array()).size();
+    if (studs > 0) text += tr("、継ぎ目・板の中の間柱 %1 本").arg(studs);
+    if (!f.value("blocking", json::array()).empty()) text += tr("、受け材 %1 本").arg(f.at("blocking").size());
+  }
+  if (!r.value("panel_problems", json::array()).empty())
+    text += tr("（面材の仕様が告示1100号 別表第二の行に合わないので壁量に数えません：%1）")
+                .arg(QString::fromStdString(r.at("panel_problems")[0].get<std::string>()));
   const json after = r.value("effect", json::object()).value("wall_quantity_after", json::object()).value("row", json::object());
   if (after.value("existing_m", json()).is_number() && after.value("required_m", json()).is_number())
     text += tr("。壁量 %1 m／必要 %2 m").arg(after.at("existing_m").get<double>(), 0, 'f', 2).arg(after.at("required_m").get<double>(), 0, 'f', 2);

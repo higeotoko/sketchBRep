@@ -18,6 +18,8 @@
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/FrameBraces.h"
+#include "sbr/PanelWalls.h"
+#include "sbr/WallTypes.h"
 #include "sbr/doc/Modeler.h"
 
 namespace sbr::embedded {
@@ -423,24 +425,44 @@ const json& kindsData() {
 struct KindPlan {
   std::string spec, spec2, braceSection, pattern;  // pattern "" for no brace
   json entry, entry2;
+  // Lane facepanel (M-7): the 面材 row (kind or kind2) and its 別表第二 item, "" when none; the rows the model's table
+  // snapshot lacks (taken from the current table, added to the snapshot with the wall).
+  std::string panelSpec, panelItem;
+  json added = json::object();
 };
 KindPlan kindOf(const json& table, const json& a) {
   KindPlan k;
   if (!a.contains("kind") || !a.at("kind").is_string())
     refuse("INPUT", "kind（壁の倍率の表の行）がありません", "get_construction_guide の wall_tables か check_wall_quantity の table_snapshot の行（例 brace_45x90）を渡します");
   const auto& entries = table.at("entries");
+  // Lane facepanel (M-7): a row the model's saved table lacks but the current table has (the 面材 rows (一)(二)(三)(五)
+  // added 2026-12-15) is taken from the current table and added to the saved one with the wall (told).
+  static const json current = json::parse(wallTables());
+  const auto rowOf = [&](const std::string& id, json& out) {
+    if (entries.contains(id)) {
+      out = entries.at(id);
+      return true;
+    }
+    if (current.at("entries").contains(id)) {
+      out = current.at("entries").at(id);
+      k.added[id] = out;
+      return true;
+    }
+    return false;
+  };
   k.spec = a.at("kind");
-  if (!entries.contains(k.spec))
-    refuse("KIND", "kind「" + k.spec + "」は壁量の表の行にありません", "表の行（例 brace_45x90・brace_cross_45x90・plywood_n50_150）から選びます");
-  k.entry = entries.at(k.spec);
+  if (!rowOf(k.spec, k.entry))
+    refuse("KIND", "kind「" + k.spec + "」は壁量の表の行にありません", "表の行（例 brace_45x90・brace_cross_45x90・plywood_n50_150・plywood_cn50_75_9）から選びます");
   if (a.contains("kind2") && a.at("kind2").is_string()) {
     k.spec2 = a.at("kind2");
-    if (!entries.contains(k.spec2)) refuse("KIND", "kind2「" + k.spec2 + "」は壁量の表の行にありません", "表の行から選びます");
-    k.entry2 = entries.at(k.spec2);
+    if (!rowOf(k.spec2, k.entry2)) refuse("KIND", "kind2「" + k.spec2 + "」は壁量の表の行にありません", "表の行から選びます");
     if (k.entry.value("brace", false) == k.entry2.value("brace", false))
       refuse("KIND", "併用は、筋かいの行 1 つと面材等の行 1 つです（告示1100号 第三）", "kind か kind2 の片方を面材等の行にします");
   }
   const std::string braceSpec = k.entry.value("brace", false) ? k.spec : (!k.spec2.empty() && k.entry2.value("brace", false) ? k.spec2 : "");
+  // the 面材 row and its item of 告示1100号 別表第二 (the frame makes its sheets only for (一)〜(五))
+  k.panelSpec = !k.entry.value("brace", false) ? k.spec : (!k.spec2.empty() && !k.entry2.value("brace", false) ? k.spec2 : "");
+  if (!k.panelSpec.empty()) k.panelItem = panelItemOf(k.panelSpec == k.spec ? k.entry : k.entry2, k.panelSpec);
   if (braceSpec.empty()) return k;
   const auto& kinds = kindsData().at("kinds");
   std::string section = a.value("brace_section", std::string()), pattern = a.value("pattern", std::string());
@@ -470,7 +492,21 @@ struct Plan {
   json wallInputs;    // the whole wall calculation after
   json columnsAdded = json::array(), sillsAdded = json::array();
   std::vector<std::string> notes;
+  json panel;                                 // lane facepanel (M-7): the 面材's spec (null: none)
+  std::vector<std::string> panelProblems;     // what in it does not meet the notice's row
 };
+
+// Lane facepanel (M-7): the drawn wall the interval lies on (its type's layers: the 面材), when none was passed.
+const Object* wallUnder(const Document& d, const gp_Pnt& pa, const gp_Pnt& pb, double z0, double z1) {
+  const gp_Pnt mid((pa.X() + pb.X()) / 2, (pa.Y() + pb.Y()) / 2, (z0 + z1) / 2);
+  for (const auto& o : d.objects()) {
+    if (attr(o, "kind") != "wall") continue;
+    double x0, y0, q0, x1, y1, q1;
+    d.worldBounds(o).Get(x0, y0, q0, x1, y1, q1);
+    if (mid.X() > x0 - 1 && mid.X() < x1 + 1 && mid.Y() > y0 - 1 && mid.Y() < y1 + 1 && mid.Z() > q0 && mid.Z() < q1) return &o;
+  }
+  return nullptr;
+}
 
 bool sameRun(const json& e, int storey, const std::pair<int, int>& p, const std::pair<int, int>& q, bool overlapOnly) {
   if (!e.is_object() || !e.contains("from") || !e.contains("to")) return false;
@@ -573,6 +609,38 @@ Plan plan(const doc::Modeler& m, const json& a) {
     sills.push_back({{"from", {iv.from.first, iv.from.second}}, {"to", {iv.to.first, iv.to.second}}, {"if_inside", true}, {"wall", p.id}});
     p.frameInputs["interior_sills"] = sills;
   }
+  // Lane facepanel (M-7): the 面材 as frame parts (generate_frame's panels): its spec from what is given, the drawn
+  // wall's 面材 layer (the wall type's 構造用合板), else the row's own; checked against 告示1100号 別表第二.
+  if (!p.kind.panelSpec.empty()) {
+    if (a.contains("panel") && !a.at("panel").is_object()) refuse("INPUT", "panel は面材の仕様（オブジェクト）です", "{material, thickness_mm, nail, edge_spacing_mm, field_spacing_mm} を渡します");
+    if (p.kind.panelItem.empty())
+      p.notes.push_back("面材の行「" + p.kind.panelSpec + "」は告示1100号 別表第二 (一)〜(五) のどれでもないので、面材の板は作りません（壁量の壁だけ）");
+    else {
+      const Object* host = p.where.wall ? p.where.wall : wallUnder(d, pa, pb, f.base(iv.storey), f.top(iv.storey));
+      json layers = json::array();
+      bool exterior = false;
+      if (host) {
+        layers = json::parse(attr(*host, "wall_layers").empty() ? "[]" : attr(*host, "wall_layers"), nullptr, false);
+        if (layers.is_discarded()) layers = json::array();
+        if (const auto type = construction::wallType(attr(*host, "wall_type")); type) exterior = type->exterior;
+      }
+      p.panel = completePanel(p.kind.panelItem, a.value("panel", json::object()), layers, exterior);
+      if (host) p.panel["host"] = host->id;
+      p.panelProblems = panelProblems(p.kind.panelItem, p.panel);
+      json panels = f.inputs.value("panels", json::array());
+      json entry = p.panel;
+      entry.erase("defaults");
+      entry.erase("layer");
+      entry.erase("host");
+      entry.erase("ratio");
+      entry["storey"] = iv.storey;
+      entry["from"] = {iv.from.first, iv.from.second};
+      entry["to"] = {iv.to.first, iv.to.second};
+      entry["wall"] = p.id;
+      panels.push_back(entry);
+      p.frameInputs["panels"] = panels;
+    }
+  }
   // The wall calculation's wall: its interval in world mm, its height between the 横架材 (measured later on the frame).
   json entry = {{"id", p.id},
                 {"floor", p.floor},
@@ -584,6 +652,7 @@ Plan plan(const doc::Modeler& m, const json& a) {
                 {"verified", a.value("verified", false)}};
   if (!p.kind.spec2.empty()) entry["spec2"] = p.kind.spec2;
   if (!p.kind.pattern.empty()) entry["bay_mm"] = hi - lo;
+  if (p.panel.is_object()) entry["panel"] = p.panel;
   entry["bearing_wall"] = {{"frame", f.root->id}, {"storey", iv.storey}, {"from", a0}, {"to", b0},
                            {"columns_added", p.columnsAdded}};
   if (!p.kind.pattern.empty()) {
@@ -593,6 +662,12 @@ Plan plan(const doc::Modeler& m, const json& a) {
   if (p.where.wall) entry["bearing_wall"]["host"] = p.where.wall->id;
   p.wallEntry = entry;
   p.wallInputs = wallIn;
+  for (const auto& [id, row] : p.kind.added.items()) {
+    if (!p.wallInputs.contains("table_snapshot") || !p.wallInputs.at("table_snapshot").is_object())
+      p.wallInputs["table_snapshot"] = json::parse(wallTables());
+    p.wallInputs["table_snapshot"]["entries"][id] = row;
+    p.notes.push_back("壁量の表（保存した表）に行「" + id + "」（" + row.value("name", id) + "）を今の表から足しました");
+  }
   return p;
 }
 
@@ -826,10 +901,22 @@ json describe(const Trial& t) {
               {"status", t.refusals.empty() ? "ok" : "refused"},
               {"refused", refusalsJson(t.refusals)}};
   if (!p.kind.spec2.empty()) out["kind2"] = p.kind.spec2;
-  if (p.kind.pattern.empty())
-    out["notes"] = json::array({"面材の耐力壁は、架構に面材の部材を作りません（面材を架構の部材として持つのは M-7）。端の柱・土台と壁量の壁を入れます。"});
+  for (const auto& n : p.notes) out["notes"].push_back(n);
+  if (p.panel.is_object()) {
+    out["panel"] = p.panel;
+    out["panel_problems"] = p.panelProblems;
+    out["panel_basis"] = {{"rule", panelData().at("joint_rule")},
+                          {"combination", panelData().at("combination_rule")},
+                          {"source", panelData().at("source")},
+                          {"layout", panelData().at("layout").at("note")}};
+    if (!p.panelProblems.empty())
+      out["warnings"].push_back("面材の仕様が告示1100号 別表第二の行に合わないので、壁量に数えません（未評価）。理由は panel_problems");
+    if (t.frameResult.is_object())
+      for (const auto& n : t.frameResult.value("panels", json::array()))
+        if (n.value("wall", std::string()) == p.id) out["panel_frame"] = n;
+  }
   if (!p.wallEntry.value("verified", false))
-    out["warnings"] = json::array({"verified が false なので、壁量には数えません（施工・断面・接合を含む壁の仕様を確かめたら verified: true で入れます。形からは決めません）。"});
+    out["warnings"].push_back("verified が false なので、壁量には数えません（施工・断面・接合を含む壁の仕様を確かめたら verified: true で入れます。形からは決めません）。");
   if (t.frameResult.is_object() && t.frameResult.contains("warnings"))
     for (const auto& w : t.frameResult.at("warnings")) out["frame_warnings"].push_back(w);
   out["basis"] = {{"brace_ends", "建築基準法施行令 第45条第3項（両端を柱か横架材に金物で緊結、一方は柱と横架材の仕口）・平12建告1460号 第一号"},
@@ -924,7 +1011,7 @@ nlohmann::json removeBearingWall(doc::Modeler& m, const nlohmann::json& a) {
     throw std::runtime_error(refusalText(r.list));
   }
   json inputs = json::object();
-  for (const char* key : {"braces", "columns", "interior_sills"}) {
+  for (const char* key : {"braces", "columns", "interior_sills", "panels"}) {  // panels: lane facepanel (M-7)
     json kept = json::array();
     bool changed = false;
     for (const auto& e : f.inputs.value(key, json::array()))
@@ -986,6 +1073,32 @@ nlohmann::json bearingWalls(const doc::Modeler& m) {
                         {"low_horizontals", fb.low.horizontals}, {"high_horizontals", fb.high.horizontals}});
     }
     row["frame_braces"] = braces;
+    // Lane facepanel (M-7): the 面材's spec, what in it does not meet the notice's row, and its frame parts now (the
+    // sheets with their material, thickness, nail and spacing; the studs under the joints; the 受け材).
+    if (w.contains("panel")) {
+      json panel = w.at("panel");
+      row["panel"] = panel;
+      row["panel_problems"] = panelProblems(panel.value("item", std::string()), panel);
+      json sheets = json::array(), studs = json::array(), blocks = json::array();
+      for (const auto& o : d.objects()) {
+        if (attr(o, "bearing_wall") != row["id"].get<std::string>()) continue;
+        const std::string kind = attr(o, "kind");
+        if (kind == "wall_panel") {
+          json sheet = {{"id", o.id}, {"key", attr(o, "frame_key")}, {"sheet", attr(o, "panel_sheet")}};
+          for (const char* k : {"panel_material", "panel_material_name", "panel_thickness_mm", "panel_nail", "panel_edge_spacing_mm",
+                                "panel_field_spacing_mm", "panel_grade", "panel_exterior", "panel_nails_estimate", "panel_on_floor"})
+            if (!attr(o, k).empty()) sheet[std::string(k).substr(6)] = attr(o, k);
+          sheets.push_back(sheet);
+        } else if (kind == "stud") {
+          studs.push_back({{"id", o.id}, {"key", attr(o, "frame_key")}, {"for", attr(o, "panel_support")}});
+        } else if (kind == "panel_blocking") {
+          blocks.push_back({{"id", o.id}, {"key", attr(o, "frame_key")}});
+        }
+      }
+      row["panel_sheets"] = sheets;
+      row["panel_studs"] = studs;
+      row["panel_blocking"] = blocks;
+    }
     // its share of the wall quantity, and its storey and direction's row
     for (const auto& r : report.value("walls", json::array()))
       if (r.value("id", std::string()) == row["id"]) {
@@ -1016,11 +1129,16 @@ nlohmann::json bearingWallChoices(const doc::Modeler& m, const std::vector<doc::
   const Document& d = m.document();
   json out = {{"intervals", json::array()}, {"kinds", json::array()}};
   const json in = savedWalls(d);
-  const json table = tableOf(in);
+  json table = tableOf(in);
+  // Lane facepanel (M-7): the current table's rows the saved one lacks are offered too (added with the wall).
+  for (const auto& [id, e] : json::parse(wallTables()).at("entries").items())
+    if (!table.at("entries").contains(id)) table["entries"][id] = e;
   for (const auto& [id, e] : table.at("entries").items()) {
     if (e.contains("combined")) continue;
-    out["kinds"].push_back({{"id", id}, {"name", e.value("name", id)}, {"ratio", e.value("ratio", json())},
-                            {"brace", e.value("brace", false)}});
+    json kind = {{"id", id}, {"name", e.value("name", id)}, {"ratio", e.value("ratio", json())}, {"brace", e.value("brace", false)}};
+    if (!e.value("brace", false))
+      if (const std::string item = panelItemOf(e, id); !item.empty()) kind["panel"] = panelChoices(item);
+    out["kinds"].push_back(kind);
   }
   if (selection.empty()) return out;
   try {

@@ -263,12 +263,21 @@ TEST_F(BearingWall, APanelWallAndItsRemoval) {
   const json r = add({{"wall", interior}, {"from", "X4/Y3"}, {"to", "X4/Y4"}, {"kind", "plywood_n50_150"}, {"verified", true}});
   ASSERT_EQ(r.at("preview"), false) << r.dump().substr(0, 1500);
   EXPECT_EQ(r.at("pattern"), "panel");
-  EXPECT_TRUE(braces(r.at("id")).empty());
+  // lane facepanel (M-7): no brace; the 面材 is made as frame parts (the sheets, the studs in its field)
+  bool brace = false, sheet = false;
+  for (const auto* o : braces(r.at("id"))) {
+    brace |= o->attributes.at("kind") == "brace";
+    sheet |= o->attributes.at("kind") == "wall_panel";
+  }
+  EXPECT_FALSE(brace);
+  EXPECT_TRUE(sheet);
   EXPECT_EQ(columnsAt(3 * M, 2 * M, sill + 10, fl2 - 300), 1);
   EXPECT_EQ(columnsAt(3 * M, 3 * M, sill + 10, fl2 - 300), 1);
   const json listed = ok("bearing_walls");
   ASSERT_EQ(listed.at("count"), 1);
-  EXPECT_EQ(listed.at("walls")[0].at("wall_quantity").at("counted"), true) << listed.dump().substr(0, 1500);
+  // lane facepanel (M-7): inside over the first floor the sheets stand on the floor (床勝ち: another 構造方法 of 告示1100号
+  // 第一, not judged): not counted, with the reason (docs/lanes/facepanel.md §9 問い 2). Before M-7 it was counted.
+  EXPECT_EQ(listed.at("walls")[0].at("wall_quantity").at("counted"), false) << listed.dump().substr(0, 1500);
   // two columns name the interval
   std::vector<std::string> ends;
   for (const auto& o : m.document().objects()) {

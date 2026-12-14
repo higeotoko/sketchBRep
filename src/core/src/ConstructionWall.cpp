@@ -3,11 +3,13 @@
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/BeamCheck.h"  // lane colsize: 告示1452号 rows for the 柱の小径 Fc
 #include "sbr/FrameBraces.h"    // lane framecheck: the frame's braces under the walls
+#include "sbr/PanelWalls.h"     // lane facepanel (M-7): the 面材 against the notice's row
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <optional>
 #include <ctime>
 #include <iomanip>
@@ -609,7 +611,9 @@ std::string normalizeWallInputs(const std::string& input) {
   require(in.at("walls").is_array() && in.at("walls").size() <= 2000, "耐力壁は2000区間以下です");
   for (const auto& w : in.at("walls")) {
     keys(w, {"id", "floor", "direction", "start", "end", "height_mm", "spec", "spec2", "verified", "grid",
-             "start_axes", "end_axes", "bay_mm", "semi", "bearing_wall"});
+             "start_axes", "end_axes", "bay_mm", "semi", "bearing_wall", "panel"});
+    // Lane facepanel (M-7): the 面材's spec (material, thickness, nail, spacing ...), PanelWalls.h; checked when counted.
+    if (w.contains("panel")) require(w.at("panel").is_object(), "panel は面材の仕様（オブジェクト）です");
     // Lane bearingwall (M-5): a wall put in by add_bearing_wall, with the frame's parts made for it (BearingWall.h).
     if (w.contains("bearing_wall")) {
       const auto& b = w.at("bearing_wall");
@@ -833,6 +837,22 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
           wall.result["conditions"] = spec.at("conditions").get<std::string>() + "／" + second->at("conditions").get<std::string>();
         } else
           wall.result["conditions"] = spec.at("conditions");
+        // Lane facepanel (M-7): a wall with its 面材's spec given (add_bearing_wall) is counted only when the spec meets
+        // the row of 告示1100号 別表第二 (材料・厚さ・屋外壁等の等級・くぎの種類・外周とその他の間隔); else 未評価 with why.
+        if (w.contains("panel")) {
+          const json* own = !spec.at("brace").get<bool>() ? &spec : second && !second->at("brace").get<bool>() ? second : nullptr;
+          const std::string ownId = !own ? std::string() : (own == &spec ? w.at("spec").get<std::string>() : w.at("spec2").get<std::string>());
+          const std::string item = !own ? std::string() : panelItemOf(*own, ownId);
+          json panel = w.at("panel");
+          if (!own)
+            wall.result["reasons"].push_back("面材の仕様（panel）がありますが、壁の仕様に面材の行がありません");
+          else if (item.empty())
+            wall.result["reasons"].push_back("面材の行「" + ownId + "」が告示1100号 別表第二の (一)〜(五) のどれか分かりません（table2_item）");
+          else
+            for (const auto& why : panelProblems(item, panel)) wall.result["reasons"].push_back("面材の仕様が告示に合いません：" + why);
+          panel.erase("defaults");
+          wall.result["panel"] = panel;
+        }
         const bool anyBrace = spec.at("brace").get<bool>() || (second && second->at("brace").get<bool>());
         double factor = 1;
         if (anyBrace) {
@@ -941,6 +961,29 @@ Result<std::string> checkWallQuantity(const doc::Document& d, const std::string&
         }
         return false;
       };
+      // Lane facepanel (M-7): a wall whose 面材 the frame was asked to make (add_bearing_wall: its panel and bearing_wall
+      // record) is counted only as the frame has it: its sheets (wall_panel, bearing_wall = its id).
+      {
+        std::map<std::string, int> sheets, onFloor;
+        for (const auto& o : d.objects())
+          if (o.attributes.count("kind") && o.attributes.at("kind") == "wall_panel" && o.attributes.count("bearing_wall")) {
+            ++sheets[o.attributes.at("bearing_wall")];
+            if (o.attributes.count("panel_on_floor") && o.attributes.at("panel_on_floor") == "true") ++onFloor[o.attributes.at("bearing_wall")];
+          }
+        std::size_t k = 0;
+        for (const auto& w : in.at("walls")) {
+          Wall& wall = walls[k++];
+          if (!w.contains("panel") || !w.contains("bearing_wall")) continue;
+          const std::string id = w.at("id");
+          wall.result["frame_panels"] = sheets.count(id) ? sheets.at(id) : 0;
+          if (!sheets.count(id))
+            wall.result["reasons"].push_back("架構に、この壁の面材の板がありません（壁量は架構の面材と照らして数えます。add_bearing_wall で入れ直します）");
+          // A sheet standing on the floor inside the house (床勝ち: its foot on the floor, not on the 土台・胴差): the notice
+          // writes it as another 構造方法 with its own 受材 (告示1100号 第一の別の号), not read here: not counted.
+          if (onFloor.count(id))
+            wall.result["reasons"].push_back("面材の足元が床の上です（床勝ち。受材の仕様は告示1100号 第一の別の号で、今は判定していません。未評価）");
+        }
+      }
       std::size_t index = 0;
       for (const auto& w : in.at("walls")) {
         Wall& wall = walls[index++];

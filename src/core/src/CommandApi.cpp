@@ -6135,8 +6135,9 @@ const std::vector<CommandDef>& commands() {
        "its 横架材上端間 height measured on the frame). Where: 'wall' (a wall drawn; its storey) and 'from'/'to' (grid "
        "crossings \"X6/Y1\" of the frame's grid, column ids, or [x, y]), or 'columns' [id, id]; 'wall' alone takes the "
        "whole wall; 'storey' (1|2) when no wall says it. 'kind': a row of the wall calculation's table (brace_30x90, "
-       "brace_45x90, brace_90x90, brace_cross_45x90, plywood_n50_150 ...; a 面材 row makes no member yet: M-7), 'kind2' a "
-       "面材 row with a brace row (併用), 'brace_section' / 'pattern' single|cross for a brace row the app does not know; "
+       "brace_45x90, brace_90x90, brace_cross_45x90, 面材 rows of 告示1100号 別表第二: pb_mdf_n50_75 (一) 4.3, plywood_cn50_75_9 (二) 3.7, "
+       "osb_n50_75_9 (三) 3.7, plywood_n50_150 (四) 2.5, particleboard_n50_150 (五) 2.5), 'kind2' a "
+       "面材 row with a brace row (併用: the sum, 7 at most, 告示1100号 第二第十三号), 'brace_section' / 'pattern' single|cross for a brace row the app does not know; "
        "a single brace's foot is at 'from'. 'verified' true when the person checked the wall's specification "
        "(construction, section, joints): false registers it uncounted. 'id' the wall's id (default bw1, bw2...), "
        "'height_mm' instead of the measured one, 'frame' when there are two frames. Refused, nothing changed, with "
@@ -6145,6 +6146,18 @@ const std::vector<CommandDef>& commands() {
        "a kind not in the table, an end column that cannot stand (G-4), and every new fail of check_structure (check_frame "
        "BRC-01/02 brace ends, COM-02/TMB-02 bearing, TMB-01 an upper column held by nothing, LAT-01 wall quantity, SUPPORT) "
        "the wall would bring (fails that making the frame again alone brings are told apart: fails_from_regeneration). "
+       "Lane facepanel (M-7, docs/lanes/facepanel.md): a 面材 row makes the 面材 as frame parts (generate_frame panels): the "
+       "sheets (wall_panel, sheet_width_mm x sheet_height_mm from the interval's start, 910x3030 by default) carrying "
+       "material, thickness, nail and spacing; a stud (45x105) under each vertical joint with no column or stud (告示1100号 "
+       "第一第二号: the joints on 柱・間柱・横架材・胴つなぎ), a stud in a sheet's field over 500 mm between supports, 受け材 "
+       "(panel_blocking) under a horizontal joint off the 横架材. 'panel' {material (structural_plywood, "
+       "decorative_structural_plywood, structural_panel, structural_particleboard, structural_mdf, particleboard), "
+       "thickness_mm, grade (特類 ...), exterior, nail (N50, NZ50, CN50, CNZ50), edge_spacing_mm (外周), field_spacing_mm "
+       "(その他), side (outside|inside on the outline, positive|negative inside), sheet_width_mm, sheet_height_mm}: "
+       "what is not given comes from the drawn wall's 面材 layer (the wall type's 構造用合板 9 mm; exterior from the wall "
+       "type), else the row's own. A spec that does not meet the row (別表第二 (い)(ろ)欄) is put in but not counted "
+       "(panel_problems; check_wall_quantity 未評価 with the reasons). check_frame PNL-01 / PNL-02 check the joints and "
+       "edges lie on columns / studs / 横架材 / 受け材. "
        "preview defaults true (a scratch copy: status ok|refused, braces, columns_added, the wall entry, effect "
        "{wall_quantity_before/after (the storey and direction's row and the wall's own), hardware (the end columns' "
        "joints), fails_fixed}); apply with preview:false and expected_revision from preview. on_modified as "
@@ -6155,7 +6168,12 @@ const std::vector<CommandDef>& commands() {
                    "brace_section": {"type": "string"}, "pattern": {"type": "string", "enum": ["single", "cross"]},
                    "verified": {"type": "boolean"}, "id": {"type": "string"}, "height_mm": {"type": "number"},
                    "frame": {"type": "string"}, "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"},
-                   "on_modified": {"type": "string", "enum": ["ask", "preserve"]}},
+                   "on_modified": {"type": "string", "enum": ["ask", "preserve"]},
+                   "panel": {"type": "object", "properties": {
+                       "material": {"type": "string"}, "thickness_mm": {"type": "number"}, "grade": {"type": "string"},
+                       "exterior": {"type": "boolean"}, "nail": {"type": "string"}, "edge_spacing_mm": {"type": "number"},
+                       "field_spacing_mm": {"type": "number"}, "side": {"type": "string", "enum": ["outside", "inside", "positive", "negative"]},
+                       "sheet_width_mm": {"type": "number"}, "sheet_height_mm": {"type": "number"}}}},
                "required": ["kind"]}),
        [](doc::Modeler& m, const json& a) {
          try {

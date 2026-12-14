@@ -40,6 +40,7 @@
 #include "sbr/OpeningSymbols.h"
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/BearingWall.h"  // lane bearingwall (M-5)
+#include <memory>  // lane facepanel
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
@@ -570,8 +571,40 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       kind->addItem(tr("%1（倍率 %2）").arg(QString::fromStdString(k.at("name").get<std::string>())).arg(k.value("ratio", 0.0)),
                     QString::fromStdString(k.at("id").get<std::string>()));
     if (const int at = kind->findData(QStringLiteral("brace_45x90")); at >= 0) kind->setCurrentIndex(at);
-    kind->setToolTip(tr("壁量の表の行（告示1100号の壁の倍率）。筋かいは架構に部材を入れ、面材は端の柱と壁量の壁だけ"));
+    kind->setToolTip(tr("壁量の表の行（告示1100号の壁の倍率）。筋かいは架構に筋かいを、面材は架構に面材の板・継ぎ目の間柱・受け材を入れます"));
     form_->addRow(tr("種類"), kind);
+    // Lane facepanel (M-7): for a 面材 row, the material and the nail (with its spacing) of 告示1100号 別表第二's row.
+    // The thickness comes from the wall type's 面材 layer (構造用合板 9 mm).
+    auto* panelMaterial = new QComboBox;
+    panelMaterial->setObjectName(QStringLiteral("bearingWallPanelMaterial"));
+    panelMaterial->setToolTip(tr("面材の材料（告示1100号 別表第二の(い)欄）。厚さは壁の型の面材の層から"));
+    auto* panelNail = new QComboBox;
+    panelNail->setObjectName(QStringLiteral("bearingWallPanelNail"));
+    panelNail->setToolTip(tr("くぎの種類と間隔（外周／その他。告示1100号 別表第二の(ろ)欄）。表に合わない仕様は壁量に数えません"));
+    form_->addRow(tr("面材"), panelMaterial);
+    form_->addRow(tr("くぎ"), panelNail);
+    const auto kinds = std::make_shared<nlohmann::json>(choices.at("kinds"));
+    const auto fillPanel = [kinds, kind, panelMaterial, panelNail] {
+      panelMaterial->clear();
+      panelNail->clear();
+      const std::string id = kind->currentData().toString().toStdString();
+      nlohmann::json panel;
+      for (const auto& k : *kinds)
+        if (k.value("id", std::string()) == id && k.contains("panel")) panel = k.at("panel");
+      panelMaterial->setEnabled(panel.is_object());
+      panelNail->setEnabled(panel.is_object());
+      if (!panel.is_object()) return;
+      for (const auto& mat : panel.at("materials"))
+        panelMaterial->addItem(QString::fromStdString(mat.at("name").get<std::string>()), QString::fromStdString(mat.at("id").get<std::string>()));
+      const double edge = panel.at("edge_spacing_max_mm").get<double>(), field = panel.at("field_spacing_max_mm").get<double>();
+      for (const auto& n : panel.at("nails")) {
+        const nlohmann::json spec = {{"nail", n}, {"edge_spacing_mm", edge}, {"field_spacing_mm", field}};
+        panelNail->addItem(QObject::tr("%1 @外周 %2・その他 %3 mm").arg(QString::fromStdString(n.get<std::string>())).arg(edge).arg(field),
+                           QString::fromStdString(spec.dump()));
+      }
+    };
+    fillPanel();
+    connect(kind, qOverload<int>(&QComboBox::currentIndexChanged), this, [fillPanel](int) { fillPanel(); });
     auto* verified = new QCheckBox(tr("壁の仕様（施工・断面・接合）を確かめた"));
     verified->setObjectName(QStringLiteral("bearingWallVerified"));
     verified->setToolTip(tr("確かめるまで壁量には数えません（形からは決めません）"));
@@ -580,10 +613,15 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     apply->setObjectName(QStringLiteral("bearingWallApply"));
     apply->setToolTip(tr("筋かい・端の柱・柱頭柱脚の接合（N値）・壁量の壁を一度に入れます（Ctrl+Z で 1 回で戻せます）"));
     form_->addRow(apply);
-    connect(apply, &QPushButton::clicked, this, [this, interval, kind, verified] {
+    connect(apply, &QPushButton::clicked, this, [this, interval, kind, verified, panelMaterial, panelNail] {
       nlohmann::json args = nlohmann::json::parse(interval->currentData().toString().toStdString());
       args["kind"] = kind->currentData().toString().toStdString();
       args["verified"] = verified->isChecked();
+      if (panelMaterial->isEnabled() && panelMaterial->count() > 0) {
+        nlohmann::json panel = nlohmann::json::parse(panelNail->count() > 0 ? panelNail->currentData().toString().toStdString() : "{}");
+        panel["material"] = panelMaterial->currentData().toString().toStdString();
+        args["panel"] = panel;
+      }
       emit bearingWallRequested(QString::fromStdString(args.dump()));
     });
   };
