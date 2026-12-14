@@ -198,6 +198,15 @@
         "basis": {"type": "law_and_practice", "text": "建築基準法施行令 第45条第4項（筋かいには欠込みをしてはならない）から、交わる所は間柱を欠き取る。欠き取る深さ（筋かいの厚さ分）は慣行・要確認", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
       },
       {
+        "id": "panel_notch",
+        "name": "面材の欠き込み（面材の側から横架材に取り付く床梁・根太などの所）",
+        "roles": ["wall_panel", ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "beam", "girder", "joist", "horizontal_brace"]],
+        "kind": "sheet_notch",
+        "range": "横架材が面材の厚さを横切り（面材の向きの重なりが面材の幅の 1/10 以下）、壁の長さの向きの重なりがその横架材の幅以内で、面材がその向きに残る物。面材の面に沿って重なる材は不合格のまま。レーン facepanel（M-7）",
+        "status": "cut",
+        "basis": {"type": "practice", "text": "面材の釘打ちする横架材に、面材の側から床梁・根太などが取り付く所では、面材をその材の形に欠き込む。形は描いていない。欠き込みの所の釘打ち（外周の釘の間隔）と耐力への影響は評価していない。慣行・要確認"}
+      },
+      {
         "id": "cross_brace",
         "name": "たすき掛けの筋かいの交差",
         "roles": ["brace", "brace"],

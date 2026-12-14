@@ -176,8 +176,9 @@ void validate(const json& data) {
                   id + ": unknown role");
       }
       const std::string kind = e.value("kind", std::string()), status = e.value("status", std::string());
-      require(kind == "end_in_member" || kind == "notch_crossing" || kind == "coplanar_crossing" || kind == "seat_on_support",
-              id + ": kind must be end_in_member, notch_crossing, coplanar_crossing or seat_on_support");
+      require(kind == "end_in_member" || kind == "notch_crossing" || kind == "coplanar_crossing" || kind == "seat_on_support" ||
+                  kind == "sheet_notch",
+              id + ": kind must be end_in_member, notch_crossing, coplanar_crossing, seat_on_support or sheet_notch");
       require(!e.contains("either_end") || (e.at("either_end").is_boolean() && kind == "end_in_member"),
               id + ": either_end is a yes/no of an end_in_member entry");
       require(status == "end_connection" || status == "cut" || status == "not_evaluated",

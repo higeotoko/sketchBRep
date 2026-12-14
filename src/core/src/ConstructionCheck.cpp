@@ -167,6 +167,21 @@ bool notchFits(const Member& p, const Member& q, const std::vector<gp_Pnt>& shar
   const auto [q0, q1] = extent(shapePoints(q.shape), n);
   return c1 - c0 <= q1 - q0 + 1 && c1 - c0 < p1 - p0 - 1;
 }
+// Lane facepanel (M-7) sheet_notch: `p` is a sheet (a 面材) and `q` passes through its thickness (a floor beam framing
+// into the beam the sheet is nailed to, on the sheet's side): the sheet is cut around `q` there. As notch_crossing, and
+// `q` runs across the sheet, not along it: the sheet's extent along `q`'s axis is a tenth of its width or less (a
+// member lying along the sheet's face is a clash, never a notch).
+bool sheetNotchFits(const Member& p, const Member& q, const std::vector<gp_Pnt>& shared) {
+  if (!notchFits(p, q, shared)) return false;
+  gp_Vec n = gp_Vec(p.a, p.b).Crossed(gp_Vec(q.a, q.b));
+  gp_Vec u(q.a, q.b);
+  n.Normalize();
+  u.Normalize();
+  const auto points = shapePoints(p.shape);
+  const auto [w0, w1] = extent(points, n);
+  const auto [t0, t1] = extent(points, u);
+  return t1 - t0 <= (w1 - w0) / 10;
+}
 // coplanar_crossing: two members whose axes lie in one plane (two braces of one wall: たすき掛け).
 bool coplanar(const Member& p, const Member& q) {
   if (!p.recipe || !q.recipe) return false;
@@ -244,6 +259,7 @@ const json* clashAllowance(const json& entries, const Member& a, const Member& b
       if ((kind == "end_in_member" &&
            (endStopsInside(*p, *q, shared) || (e.value("either_end", false) && endStopsInside(*q, *p, shared)))) ||
           (kind == "notch_crossing" && notchFits(*p, *q, shared)) || (kind == "coplanar_crossing" && coplanar(*p, *q)) ||
+          (kind == "sheet_notch" && sheetNotchFits(*p, *q, shared)) ||  // lane facepanel (M-7)
           (kind == "seat_on_support" && rafterSeat(*p, *q, overlap)))  // lane frame238b
         return &e;
     }
