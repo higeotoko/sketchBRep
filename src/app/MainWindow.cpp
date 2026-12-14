@@ -2186,8 +2186,10 @@ void MainWindow::buildMenus() {
       {tr("回転"), QStringLiteral("Q"), ToolId::Rotate, CursorKind::Rotate},
       {tr("尺度"), QStringLiteral("S"), ToolId::Scale, CursorKind::Scale},
       {tr("オフセット"), QStringLiteral("F"), ToolId::Offset, CursorKind::Offset},
-      {tr("トリム・延長"), QStringLiteral("X"), ToolId::Trim, CursorKind::Trim},          // lane trimedit
-      {tr("辺に点"), QStringLiteral("Shift+X"), ToolId::EdgePoint, CursorKind::EdgePoint},  // lane trimedit
+      // lane trimedit: K (切る) and Shift+K. Not X: "x4" after a copy is an array, and a tool on X
+      // took the x before the value did (Viewport::valueLeadingChars).
+      {tr("トリム・延長"), QStringLiteral("K"), ToolId::Trim, CursorKind::Trim},
+      {tr("辺に点"), QStringLiteral("Shift+K"), ToolId::EdgePoint, CursorKind::EdgePoint},
       {tr("曲線"), QStringLiteral("N"), ToolId::Curve, CursorKind::Curve},
       {tr("回転体"), QStringLiteral("V"), ToolId::Revolve, CursorKind::Revolve},
       {tr("フォローミー"), QStringLiteral("Shift+F"), ToolId::FollowMe, CursorKind::FollowMe},
