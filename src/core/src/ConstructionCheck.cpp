@@ -711,6 +711,34 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
                vertical ? std::vector<gp_Pnt>{base} : std::vector<gp_Pnt>{m.bottomA, m.bottomB}) {
             const auto found = support(m, p, vertical);
             const bool side = found.known.empty() && found.unknown.empty() && !found.side.empty();
+            // Lane frame238b: an end the generator stopped at the upper storey's wall's face (a lean-to's 棟木・母屋 between
+            // the wall's columns: in the wall it ran through the wall's brace). What carries it there, a 受け材 on the
+            // wall, is not modelled and has no input: not evaluated (never a pass, nor a cantilever's).
+            if (!vertical && found.known.empty() && found.unknown.empty() && !side) {
+              const std::string wallEnd = attr(*m.object, "upper_wall_end");
+              const bool atStart = p.Distance(m.bottomA) < p.Distance(m.bottomB);
+              // The other end stopped at the wall and one support between: this end runs out past that support, a
+              // cantilever whose other support (the 受け材 on the wall) is not modelled: not evaluated either.
+              if (wallEnd == (atStart ? "end" : "start")) {
+                if (!held) held = supportsUnder(m);
+                if (held->size() == 1) {
+                  emit(rule, ids, "not_evaluated", "upper_wall_support_not_modelled",
+                       "持ち出しの端です。反対の端は上の階の壁の外の面で止めてあり、その受け材（棟木受けなど）を描いていないので、支えは未評価です",
+                       {{"at", point(p)}, {"supports", json::array()}, {"unclassified", json::array()}, {"side_joints", json::array()},
+                        {"unit", "mm"}},
+                       {{"contact_tolerance", tol}, {"unit", "mm"}, {"law", "令3章3節（木造）の横架材の支え：形の確かめ"}});
+                  continue;
+                }
+              }
+              if (wallEnd == "both" || wallEnd == (atStart ? "start" : "end")) {
+                emit(rule, ids, "not_evaluated", "upper_wall_support_not_modelled",
+                     "上の階の壁の外の面で止めた端です。壁に留める受け材（棟木受け・垂木掛けなど）は描いておらず入力も無いので、受けは未評価です",
+                     {{"at", point(p)}, {"supports", json::array()}, {"unclassified", json::array()}, {"side_joints", json::array()},
+                      {"unit", "mm"}},
+                     {{"contact_tolerance", tol}, {"unit", "mm"}, {"law", "令3章3節（木造）の横架材の支え：形の確かめ"}});
+                continue;
+              }
+            }
             // Lane nobori7 (nobori5 §4 B'5): an end with nothing under it, past the outermost of two or more supports
             // along the member (a 棟木・母屋 run out to the verge, a 桁 out to the eave): a cantilever (片持ち), whose end
             // needs no support. Its overhang and the span inside it are told for reference (no law value: the section

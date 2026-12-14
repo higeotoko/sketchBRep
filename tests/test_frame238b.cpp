@@ -32,6 +32,7 @@
 
 #include "sbr/ConstructionCheck.h"
 #include "sbr/ConstructionGuide.h"
+#include "sbr/ConstructionWall.h"
 #include "sbr/ConvexOverlap.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
@@ -295,4 +296,92 @@ TEST_F(Frame238b, ABraceUnderTheRidgeOfASlopedBeamRoofEndsAtTheRidge) {
   EXPECT_EQ(count(report, "BRC-01", "pass"), 1);
   EXPECT_EQ(count(report, "BRC-02", "fail"), 0);
   EXPECT_EQ(count(report, "COM-01", "fail"), 0) << report.dump().substr(0, 3000);
+}
+
+// list_wall_bays reads the 母屋・棟木 as 横架材 too (as BRC-01): a wall under a 棟木 (a 登り梁's 棟持ち柱 line) has it over
+// its bay.
+TEST_F(Frame238b, AWallBayUnderARidgeHasItsTop) {
+  ASSERT_TRUE(m.createWalls({{0, 0, 0}, {M, 0, 0}}, 120, 3000));
+  member({0, 0, 0}, {0, 0, 3000}, "column", 105, 105, gp_Dir(0, 1, 0));
+  member({M, 0, 0}, {M, 0, 3000}, "column", 105, 105, gp_Dir(0, 1, 0));
+  member({-200, 0, -52.5}, {M + 200, 0, -52.5}, "sill");          // top at the wall's foot
+  member({-200, 0, 3052.5}, {M + 200, 0, 3052.5}, "ridge");       // underside at the wall's top
+  const auto result = construction::wallBayCandidates(m);
+  ASSERT_TRUE(result) << result.error();
+  const auto bays = json::parse(*result).at("bays");
+  ASSERT_EQ(bays.size(), 1u) << bays.dump();
+  const auto& supports = bays[0].at("supports");
+  EXPECT_EQ(supports.at("top").at("status"), "detected") << supports.dump();
+  EXPECT_EQ(supports.at("bottom").at("status"), "detected") << supports.dump();
+}
+
+// A lean-to (下屋) against the upper storey's wall, with a brace in that wall: every rafter's upper end stops at the
+// wall's face (it ran to the wall's centre line, through the brace: 例題F・N), and is told on the part; the 2-storey
+// frame has no clash.
+TEST_F(Frame238b, LeanToRaftersStopAtTheUpperWallsFace) {
+  const json made = frame({{"x_bays", 8}, {"y_bays", 6}, {"storeys", 2}, {"roof", "gable"}, {"ridge_axis", "x"},
+                           {"second_floor", {{"x", {0, 8}}, {"y", {0, 4}}}},
+                           {"braces", json::array({{{"storey", 2}, {"from", {2, 4}}, {"to", {3, 4}}},
+                                                   {{"storey", 2}, {"from", {5, 4}}, {"to", {6, 4}}}})}});
+  const std::string fl2 = made.at("levels").at("second_fl");
+  double low = 0;
+  for (const auto& l : m.levels())
+    if (l.id == fl2) low = l.elevation;
+  call("create_roof", {{"outline", json::array({{0, 4 * M}, {8 * M, 4 * M}, {8 * M, 6 * M}, {0, 6 * M}})}, {"kind", "shed"},
+                       {"height", low}, {"pitch", 4}, {"eave", 600}, {"gable_eave", 450}, {"fall", json::array({0, 1})},
+                       {"wall_sides", json::array({0})}});
+  frame();
+  int rafters = 0, stopped = 0;
+  for (const auto& o : m.document().objects()) {
+    if (!o.attributes.count("kind") || o.attributes.at("kind") != "rafter" || o.attributes.count("display_only")) continue;
+    if (o.attributes.at("frame_key").rfind("roof/fit/", 0) != 0) continue;
+    double x0, y0, z0, x1, y1, z1;
+    m.document().worldBounds(o).Get(x0, y0, z0, x1, y1, z1);
+    if (x1 <= 0 || x0 >= 8 * M) continue;  // in the gable's overhang, past the wall's ends: no wall there
+    ++rafters;
+    EXPECT_GE(y0, 4 * M + 60 - 1) << o.attributes.at("frame_key") << " is in the wall";  // the wall's face: its columns' half
+    stopped += o.attributes.count("upper_wall_end") && o.attributes.at("upper_wall_end") != "";
+  }
+  EXPECT_GT(rafters, 10);
+  EXPECT_EQ(stopped, rafters);
+  const auto report = check({{"rules", {"COM-01"}}});
+  EXPECT_EQ(count(report, "COM-01", "fail"), 0) << report.dump().substr(0, 3000);
+  EXPECT_TRUE(report.at("complete").get<bool>());
+}
+
+// 例題H's shape: a gable lean-to whose 棟木 runs into the upper storey's wall between its columns, where the wall has a
+// brace. The 棟木 stops at the wall's face (it ran through the brace, and its 束 stood in the wall); what carries that
+// end, a 受け材 on the wall, is not modelled: COM-02 tells it not evaluated (never a pass), no clash.
+TEST_F(Frame238b, ALeanTosRidgeStopsAtTheUpperWallBetweenItsColumns) {
+  const json made = frame({{"x_bays", 9}, {"y_bays", 14}, {"storeys", 2}, {"roof", "gable"}, {"ridge_axis", "x"},
+                           {"second_floor", {{"x", {0, 9}}, {"y", {0, 4}}}},
+                           {"braces", json::array({{{"storey", 2}, {"from", {4, 4}}, {"to", {5, 4}}}})}});
+  const std::string fl2 = made.at("levels").at("second_fl");
+  double low = 0;
+  for (const auto& l : m.levels())
+    if (l.id == fl2) low = l.elevation;
+  call("create_roof", {{"outline", json::array({{0, 4 * M}, {9 * M, 4 * M}, {9 * M, 14 * M}, {0, 14 * M}})}, {"kind", "gable"},
+                       {"height", low}, {"pitch", 4}, {"eave", 600}, {"gable_eave", 450}, {"wall_sides", json::array({0})}});
+  frame();
+  const Object* ridge = nullptr;
+  for (const auto& o : m.document().objects())
+    if (o.attributes.count("kind") && o.attributes.at("kind") == "ridge" && !o.attributes.count("display_only") &&
+        o.attributes.at("frame_key").rfind("roof/fit/", 0) == 0)
+      ridge = &o;
+  ASSERT_NE(ridge, nullptr);
+  double x0, y0, z0, x1, y1, z1;
+  m.document().worldBounds(*ridge).Get(x0, y0, z0, x1, y1, z1);
+  ASSERT_LT(x1 - x0, 200) << "the ridge runs across the wall";
+  EXPECT_GE(y0, 4 * M + 60 - 1);  // at the wall's face
+  ASSERT_TRUE(ridge->attributes.count("upper_wall_end"));
+  const auto report = check({{"rules", {"COM-01", "COM-02"}}});
+  EXPECT_EQ(count(report, "COM-01", "fail"), 0) << report.dump().substr(0, 3000);
+  int told = 0;
+  for (const auto& r : report.at("results"))
+    if (r.at("rule") == "COM-02" && r.at("targets").size() == 1 && r.at("targets")[0] == ridge->id &&
+        r.at("measured").at("at")[1].get<double>() < 4 * M + 200) {  // the end at the wall (the other may run out: a pass)
+      EXPECT_EQ(r.at("status"), "not_evaluated") << r.dump();
+      told += r.at("reason_code") == "upper_wall_support_not_modelled";
+    }
+  EXPECT_EQ(told, 1);
 }
