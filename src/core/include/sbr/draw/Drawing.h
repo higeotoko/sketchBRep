@@ -335,6 +335,10 @@ struct View {
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> blanks;
   std::optional<gp_Dir2d> trueNorth;
   std::optional<Table> siteGroundTable;
+  // Lane drawmarks (§12): a key plan (キープラン) for a drawing that is a part of a larger one (a framing plan in 区画):
+  // paper mm, its top right corner at (0, 0). The layout puts it in the drawing area's top right corner (left of the north
+  // mark) and keeps the drawing out of its width.
+  std::vector<Item> keyPlan;
 };
 
 // The view of the visible model. Heavy for large models (hidden lines):

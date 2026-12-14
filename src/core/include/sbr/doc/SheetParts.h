@@ -35,6 +35,7 @@ struct FramingPart {
   std::string suffix;
   std::string note;
   std::string paper;  // empty: the set's paper
+  std::vector<draw::Item> keyPlan;  // lane drawmarks §12: a part's key plan (view mm), added to its drawing
 };
 std::vector<FramingPart> framingParts(const Document& document, const draw::ViewSpec& spec, const draw::View& made, double scale,
                                       const std::string& paper);

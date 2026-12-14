@@ -1,10 +1,18 @@
 #include "sbr/doc/SheetParts.h"
 
+#include <Bnd_Box.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
+
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
-#include <cctype>
+#include <optional>
+#include <variant>
+
+#include <nlohmann/json.hpp>
 #include <map>
 #include <set>
 #include <tuple>
@@ -137,6 +145,94 @@ draw::Table memberMarkTable(draw::View& view) {
   return t;
 }
 
+namespace {
+// Lane drawmarks (§12): the openings a framing plan's parts are not cut through (see framingParts).
+std::vector<std::array<double, 4>> planOpenings(const Document& document, const std::string& preset) {
+  std::vector<std::array<double, 4>> out;
+  const int storey = preset == "first_floor" ? 1 : preset == "second_floor" ? 2 : 0;
+  if (storey == 0) return out;
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (storey == 2 && kind != o.attributes.end() && kind->second == "stair" && !o.shape.IsNull()) {
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      double x0, y0, z0, x1, y1, z1;
+      b.Get(x0, y0, z0, x1, y1, z1);
+      out.push_back({x0, y0, x1, y1});
+    }
+    const auto* node = std::get_if<GroupNode>(&o.recipe.base);
+    if (!node || node->constructionFrame.empty()) continue;
+    const auto manifest = nlohmann::json::parse(node->constructionFrame, nullptr, false);
+    if (!manifest.is_object() || !manifest.contains("inputs") || !manifest.contains("grid")) continue;
+    const auto& wanted = manifest.at("inputs").value("floor_openings", nlohmann::json::array());
+    const Object* gridObject = manifest.at("grid").is_string() ? document.find(manifest.at("grid").get<std::string>()) : nullptr;
+    const auto* gridNode = gridObject ? std::get_if<GroupNode>(&gridObject->recipe.base) : nullptr;
+    if (!gridNode || !gridNode->grid || !wanted.is_array()) continue;
+    const auto& grid = *gridNode->grid;
+    const gp_Trsf w = document.worldTransform(*gridObject);
+    for (const auto& r : wanted) {
+      if (!r.is_object() || r.value("storey", 2) != storey || !r.contains("x") || !r.contains("y")) continue;
+      const auto offset = [](const std::vector<GridAxis>& axes, const nlohmann::json& i) -> std::optional<double> {
+        if (!i.is_number_integer() || i.get<int>() < 0 || i.get<std::size_t>() >= axes.size()) return std::nullopt;
+        return axes[i.get<std::size_t>()].offset;
+      };
+      const auto x0 = offset(grid.x, r.at("x")[0]), x1 = offset(grid.x, r.at("x")[1]);
+      const auto y0 = offset(grid.y, r.at("y")[0]), y1 = offset(grid.y, r.at("y")[1]);
+      if (!x0 || !x1 || !y0 || !y1) continue;
+      const gp_Pnt a = gp_Pnt(*x0, *y0, 0).Transformed(w), b = gp_Pnt(*x1, *y1, 0).Transformed(w);
+      out.push_back({std::min(a.X(), b.X()), std::min(a.Y(), b.Y()), std::max(a.X(), b.X()), std::max(a.Y(), b.Y())});
+    }
+  }
+  return out;
+}
+
+// Lane drawmarks (§12, the convention of a plan drawn in parts): the key plan (キープラン) in the part's corner: the whole
+// plan's outline small (its long side 40 mm on paper), every part's frame in it, this part's in a thick line, the others'
+// names (「1/2」); headed 「キープラン」. Paper mm, its top right corner at (0, 0) (View::keyPlan).
+std::vector<draw::Item> keyPlanItems(const draw::View& whole, int axis, const std::vector<std::pair<double, double>>& spans,
+                                     std::size_t index) {
+  std::vector<draw::Item> out;
+  const double w = whole.maxU - whole.minU, h = whole.maxV - whole.minV;
+  if (w <= 0 || h <= 0) return out;
+  const double k = 40.0 / std::max(w, h);  // paper mm per view mm
+  const double left = -w * k, top = -5.0;  // under its heading
+  const auto at = [&](double u, double v) { return gp_Pnt2d(left + (u - whole.minU) * k, top - (whole.maxV - v) * k); };
+  const auto box = [&](double u0, double v0, double u1, double v1, draw::Pen pen) {
+    draw::Item i;
+    i.kind = draw::Item::Kind::Polyline;
+    i.pen = pen;
+    i.closed = true;
+    i.points = {at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)};
+    out.push_back(std::move(i));
+  };
+  const auto words = [&](const gp_Pnt2d& p, const std::string& text, double height, int hAlign, int vAlign) {
+    draw::Item i;
+    i.kind = draw::Item::Kind::Text;
+    i.pen = draw::Pen::Text;
+    i.points = {p};
+    i.text = text;
+    i.height = height;
+    i.hAlign = hAlign;
+    i.vAlign = vAlign;
+    out.push_back(std::move(i));
+  };
+  box(whole.minU, whole.minV, whole.maxU, whole.maxV, draw::Pen::Visible);
+  for (std::size_t n = 0; n < spans.size(); ++n) {
+    const auto [s0, s1] = spans[n];
+    const double u0 = axis == 0 ? s0 : whole.minU, u1 = axis == 0 ? s1 : whole.maxU;
+    const double v0 = axis == 0 ? whole.minV : s0, v1 = axis == 0 ? whole.maxV : s1;
+    if (n == index) {
+      box(u0, v0, u1, v1, draw::Pen::Cut);
+      continue;
+    }
+    box(u0, v0, u1, v1, draw::Pen::Visible);
+    words(at((u0 + u1) / 2, (v0 + v1) / 2), std::to_string(n + 1) + "/" + std::to_string(spans.size()), 2.5, 1, 1);
+  }
+  words(gp_Pnt2d(0, -3.5), "キープラン（太線がこの紙の区画）", 2.5, 2, 0);
+  return out;
+}
+}  // namespace
+
 std::vector<FramingPart> framingParts(const Document& document, const draw::ViewSpec& spec, const draw::View& made, double scale,
                                       const std::string& paper) {
   std::vector<FramingPart> whole{{spec, "", "", ""}};
@@ -163,26 +259,52 @@ std::vector<FramingPart> framingParts(const Document& document, const draw::View
     const bool upright = std::abs(g.direction.Y()) > std::abs(g.direction.X());
     lines[upright ? 0 : 1].push_back({upright ? g.point.X() : g.point.Y(), g.name});
   }
+  // Only the lines over this plan's own members (a 2階床伏図 smaller than the building's grid: its parts named and cut by
+  // its own lines, 「X7～X11」, not the building's first line).
+  for (int axis : {0, 1}) {
+    const double lo = axis == 0 ? made.minU : made.minV, hi = axis == 0 ? made.maxU : made.maxV;
+    auto& l = lines[axis];
+    l.erase(std::remove_if(l.begin(), l.end(), [&](const auto& g) { return g.first < lo - 1.0 || g.first > hi + 1.0; }), l.end());
+  }
   for (auto& l : lines) {
     std::sort(l.begin(), l.end());
     l.erase(std::unique(l.begin(), l.end(), [](const auto& a, const auto& b) { return std::abs(a.first - b.first) < 1.0; }), l.end());
   }
   // A part reaches a little past its grid lines (the members on the line drawn in both, with their marks).
   constexpr double kPast = 300.0;
-  const auto tryCut = [&](int axis, int count) -> std::vector<FramingPart> {
+  // Lane drawmarks (§12, the convention of a plan drawn in parts): a cut does not run through a stairwell or a void
+  // (吹抜け). Their plan rectangles (view mm: a framing plan sees the plan from above, u = x, v = y): the stairs (kind
+  // stair) on the 2階床伏図 (the floor a stair comes up through), and the frame's floor_openings of the plan's storey.
+  const auto openings = planOpenings(document, spec.framingPreset);
+  const auto crosses = [&](int axis, double at) {
+    for (const auto& o : openings)
+      if ((axis == 0 ? o[0] : o[1]) + 1.0 < at && at < (axis == 0 ? o[2] : o[3]) - 1.0) return true;
+    return false;
+  };
+  const auto tryCut = [&](int axis, int count, bool avoid) -> std::vector<FramingPart> {
     const auto& l = lines[axis];
     if (static_cast<int>(l.size()) < count + 1) return {};
     const double lo = axis == 0 ? made.minU : made.minV, hi = axis == 0 ? made.maxU : made.maxV;
-    // The cuts: the grid lines nearest the even divisions, inner ones only, each once.
+    // The cuts: the grid lines nearest the even divisions, inner ones only, each once; with `avoid`, the nearest that
+    // runs through no opening (else none: the next way is tried).
     std::vector<std::size_t> at;
+    std::vector<std::string> through;  // the cuts that run through an opening (with avoid false)
     for (int k = 1; k < count; ++k) {
       const double want = lo + (hi - lo) * k / count;
       std::size_t best = 0;
-      for (std::size_t i = 1; i + 1 < l.size(); ++i)
+      for (std::size_t i = 1; i + 1 < l.size(); ++i) {
+        if (!at.empty() && i <= at.back()) continue;
+        if (avoid && crosses(axis, l[i].first)) continue;
         if (best == 0 || std::abs(l[i].first - want) < std::abs(l[best].first - want)) best = i;
-      if (best == 0 || (!at.empty() && best <= at.back())) return {};
+      }
+      if (best == 0) return {};
+      if (crosses(axis, l[best].first)) through.push_back(l[best].second);
       at.push_back(best);
     }
+    // The parts' extents along the cut way (the grid lines between them; the drawing's ends at the ends), for the key plan.
+    std::vector<std::pair<double, double>> spans;
+    for (int k = 0; k < count; ++k)
+      spans.push_back({k == 0 ? lo : l[at[k - 1]].first, k + 1 == count ? hi : l[at[k]].first});
     std::vector<FramingPart> parts;
     for (int k = 0; k < count; ++k) {
       const std::size_t a = k == 0 ? 0 : at[k - 1], b = k + 1 == count ? l.size() - 1 : at[k];
@@ -193,24 +315,37 @@ std::vector<FramingPart> framingParts(const Document& document, const draw::View
       FramingPart part{spec, "", "", ""};
       part.spec.window = axis == 0 ? std::array<double, 4>{from, olo, to, ohi} : std::array<double, 4>{olo, from, ohi, to};
       // Its own name (the caption, the title block, its 部材符号表): which part of the plan it is.
-      part.suffix = "（" + std::to_string(k + 1) + "/" + std::to_string(count) + "：" + l[a].second + "〜" + l[b].second + "）";
+      // 「～」 (U+FF5E: Shift_JIS has it; the wave dash U+301C was written 「?」 in the DXF).
+      part.suffix = "（" + std::to_string(k + 1) + "/" + std::to_string(count) + "：" + l[a].second + "～" + l[b].second + "）";
       part.spec.title = spec.title + part.suffix;
-      const auto view = draw::makeView(document, part.spec);
-      if (!view || !fits(*view, paper)) return {};
+      const auto cut = draw::makeView(document, part.spec);
+      if (!cut) return {};
+      draw::View view = *cut;
+      part.keyPlan = keyPlanItems(made, axis, spans, static_cast<std::size_t>(k));
+      view.keyPlan = part.keyPlan;
+      if (!fits(view, paper)) return {};
       parts.push_back(std::move(part));
     }
     std::string where;
     for (const std::size_t i : at) where += (where.empty() ? "" : "・") + l[i].second;
-    for (FramingPart& part : parts)
+    for (FramingPart& part : parts) {
       part.note = scaleText + std::string(" で ") + paper + " に入らないため、縮尺を下げずに " + where + " 通りで " +
-                  std::to_string(count) + " つの区画に分けました（境の通りの部材は両方の紙に描いています）。";
+                  std::to_string(count) + " つの区画に分けました（境の通りの部材は両方の紙に描いています。区画は右上のキープラン）。";
+      if (!through.empty()) {
+        std::string names;
+        for (const std::string& n : through) names += (names.empty() ? "" : "・") + n;
+        part.note += names + " 通りは階段・吹抜けの開口を横切りますが、近くに開口を避けて入る通りが無いため、そのまま分けました。";
+      }
+    }
     return parts;
   };
-  // The longer way first (its parts the more even), two parts, then three, four.
+  // The longer way first (its parts the more even), two parts, then three, four; first with the cuts off the openings,
+  // then (none of those fits) through them, told.
   const int longer = made.maxU - made.minU >= made.maxV - made.minV ? 0 : 1;
-  for (int count = 2; count <= 4; ++count)
-    for (const int axis : {longer, 1 - longer})
-      if (auto parts = tryCut(axis, count); !parts.empty()) return parts;
+  for (const bool avoid : {true, false})
+    for (int count = 2; count <= 4; ++count)
+      for (const int axis : {longer, 1 - longer})
+        if (auto parts = tryCut(axis, count, avoid); !parts.empty()) return parts;
   // Not in four parts either: the whole on a larger paper.
   static const char* larger[] = {"A4", "A3", "A2", "A1"};
   bool past = false;

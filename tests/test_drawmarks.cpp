@@ -327,16 +327,22 @@ struct LongFrame : testing::Test {
     EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 800);
     return r.value("result", json::object());
   }
-  // 24 x 4 bays of 910 (21.84 m: 437 mm at 1:50, longer than an A3), two storeys.
-  void SetUp() override {
-    run("generate_frame", {{"preview", false}, {"expected_revision", m.history().revision()},
-                           {"inputs", {{"x_bays", 24}, {"y_bays", 4}, {"roof", "gable"}, {"ridge_axis", "x"}}}});
+  // 24 x 4 bays of 910 (21.84 m: 437 mm at 1:50, longer than an A3), two storeys; `more` inputs (floor_openings).
+  json frame;
+  void make(json more = json::object()) {
+    json inputs = {{"x_bays", 24}, {"y_bays", 4}, {"roof", "gable"}, {"ridge_axis", "x"}};
+    inputs.update(more);
+    json args = {{"preview", false}, {"expected_revision", m.history().revision()}, {"inputs", inputs}};
+    if (frame.contains("frame")) args["replace"] = frame.at("frame");
+    frame = run("generate_frame", args);
   }
+  void SetUp() override { make(); }
   struct Framing {
     std::string name;
     double scale = 0;
     std::string paper;
     bool noted = false;
+    std::vector<std::string> words;  // the sheet's words
   };
   std::vector<Framing> framings() const {
     doc::DrawingSetSpec spec;
@@ -351,7 +357,10 @@ struct LongFrame : testing::Test {
         continue;
       Framing f{name, set->sheets[k].scale, set->sheets[k].paper};
       for (const auto& i : set->sheets[k].items)
-        if (i.kind == draw::Item::Kind::Text && i.text.find("縮尺を下げずに") != std::string::npos) f.noted = true;
+        if (i.kind == draw::Item::Kind::Text) {
+          f.words.push_back(i.text);
+          if (i.text.find("縮尺を下げずに") != std::string::npos) f.noted = true;
+        }
       out.push_back(f);
     }
     return out;
@@ -383,4 +392,51 @@ TEST_F(LongFrame, TheScaleThePersonChoseComesFirst) {
     EXPECT_EQ(f.name.find("（1/"), std::string::npos) << f.name << ": whole at the scale chosen";
     EXPECT_FALSE(f.noted) << f.name;
   }
+}
+
+// §12 (the convention of a plan drawn in parts): each part has a key plan (the whole outline, this part in a thick line, the
+// others named); a cut does not run through a void (吹抜け, the frame's floor_openings) when a grid line near it does not.
+namespace {
+bool says(const std::vector<std::string>& words, const std::string& text) {
+  return std::any_of(words.begin(), words.end(), [&](const std::string& w) { return w.find(text) != std::string::npos; });
+}
+}  // namespace
+
+TEST_F(LongFrame, EachPartHasAKeyPlan) {
+  int parts = 0;
+  for (const auto& f : framings()) {
+    if (f.name.find("（1/") == std::string::npos && f.name.find("（2/") == std::string::npos) continue;
+    ++parts;
+    EXPECT_TRUE(says(f.words, "キープラン")) << f.name;
+    // The other part's name in it: 「2/2」 on the first part, 「1/2」 on the second.
+    const std::string other = f.name.find("（1/") != std::string::npos ? "2/" : "1/";
+    EXPECT_TRUE(std::any_of(f.words.begin(), f.words.end(), [&](const std::string& w) { return w.rfind(other, 0) == 0 && w.size() <= 5; }))
+        << f.name;
+  }
+  EXPECT_GE(parts, 2);
+}
+
+TEST_F(LongFrame, ACutGoesRoundAVoid) {
+  // A void across the middle grid line (X13, index 12) of the second floor: the 2階床伏図 is cut at a grid line beside it.
+  make({{"floor_openings", {{{"storey", 2}, {"x", {11, 13}}, {"y", {1, 3}}}}}});
+  int seen = 0;
+  for (const auto& f : framings()) {
+    if (f.name.find("2階床伏図") == std::string::npos || f.name.find("（1/") == std::string::npos) continue;
+    ++seen;
+    EXPECT_EQ(f.name.find("X13）"), std::string::npos) << f.name << ": not cut through the void";
+    EXPECT_FALSE(says(f.words, "開口を横切りますが")) << f.name;
+  }
+  EXPECT_EQ(seen, 1);
+}
+
+TEST_F(LongFrame, ACutThroughAVoidIsTold) {
+  // A void over nearly the whole length: no grid line off it gives parts that fit; cut through it, with the note.
+  make({{"floor_openings", {{{"storey", 2}, {"x", {1, 23}}, {"y", {1, 3}}}}}});
+  int seen = 0;
+  for (const auto& f : framings()) {
+    if (f.name.find("2階床伏図") == std::string::npos || f.name.find("（1/") == std::string::npos) continue;
+    ++seen;
+    EXPECT_TRUE(says(f.words, "開口を横切りますが")) << f.name;
+  }
+  EXPECT_EQ(seen, 1);
 }

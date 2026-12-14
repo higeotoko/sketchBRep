@@ -2436,9 +2436,16 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   // column on the right instead (from the top down to the title block): example H's site plan's 22 lines of notes took a
   // third of an A3's height and put it at 1:300.
   double besideW = 0.0;
+  // Lane drawmarks (§12): a key plan's width (and the north mark's beside it) kept clear at the right of the drawing area.
+  double keyPlanW = 0.0;
+  if (frame && !spec.compactDiagram && !view.keyPlan.empty()) {
+    Box kp;
+    for (const Item& i : view.keyPlan) extentOf(i, 1.0, kp);
+    if (!kp.empty()) keyPlanW = kp.x1 - kp.x0 + 30.0;
+  }
   auto areaOf = [&](const Paper& p, double& x0, double& y0, double& x1, double& y1) {
     x0 = frame ? kLeftMargin : kMargin;
-    x1 = p.w - kMargin - (besideW > 0 ? besideW + 6 : 0.0);
+    x1 = p.w - kMargin - (besideW > 0 ? besideW + 6 : 0.0) - keyPlanW;
     y0 = frame ? kMargin + kTitleH + 4 : kMargin;
     y1 = p.h - kMargin - (besideW > 0 ? 0.0 : calculationLines.size() * 4.0);
   };
@@ -2511,8 +2518,16 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
                                            : P(kLeftMargin + 2, paper->h - kMargin - 3 - i * 4.0),
                          calculationLines[i], spec.compactDiagram ? 2.8 : view.noteTextHeight, 0, 0));  // lane hdraw
   if (!spec.compactDiagram && spec.north && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
-    appendNorthMark(items, P(ax1 - 15, ay1 - 16), s, view.trueNorth);
+    appendNorthMark(items, P(ax1 + keyPlanW - 15, ay1 - 16), s, view.trueNorth);
   }
+  // Lane drawmarks (§12): the key plan, its top right corner left of the north mark, below the notes.
+  if (keyPlanW > 0)
+    for (Item i : view.keyPlan) {
+      const auto place = [&](gp_Pnt2d& q) { q = P(ax1 + keyPlanW - 28 + q.X(), ay1 - 6 + q.Y()); };
+      for (gp_Pnt2d& q : i.points) place(q);
+      place(i.centre);
+      items.push_back(std::move(i));
+    }
   sheet.hatchPatterns = view.hatchPatterns;  // docs/326
   sheet.symbols = view.symbols;              // docs/327
   if (frame && !spec.compactDiagram && view.spec.framingPreset.empty())
@@ -2966,6 +2981,19 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
   if (spec.north && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
     const std::size_t first = items.size();
     appendNorthMark(items, gp_Pnt2d(box.x1 + 14 * s, box.y1 - 8 * s), s, view.trueNorth);
+    for (std::size_t i = first; i < items.size(); ++i) extentOf(items[i], s, box);
+  }
+  // Lane drawmarks (§12): the key plan beside the drawing (its top right under the north mark), as layoutSheet puts it in
+  // the corner when the drawing is alone on its paper.
+  if (!view.keyPlan.empty()) {
+    const std::size_t first = items.size();
+    Box kp;
+    for (const Item& i : view.keyPlan) extentOf(i, 1.0, kp);
+    const gp_Pnt2d corner(box.x1 + ((kp.empty() ? 0.0 : kp.x1 - kp.x0) + 6.0) * s, box.y1 - 20 * s);
+    for (Item i : view.keyPlan) {
+      for (gp_Pnt2d& q : i.points) q = gp_Pnt2d(corner.X() + q.X() * s, corner.Y() + q.Y() * s);
+      items.push_back(std::move(i));
+    }
     for (std::size_t i = first; i < items.size(); ++i) extentOf(items[i], s, box);
   }
   const double dW = (box.x1 - box.x0) / s, dH = (box.y1 - box.y0) / s;
