@@ -105,6 +105,7 @@
 | create_rectangle・create_circle・create_regular_polygon・create_arc・create_dimension・create_guide・create_text・set_text・create_polygon・create_curve・create_box・extrude・push_pull・face_from_loop・create_line・split_face・delete_faces・fill_holes・reverse_faces・erase_edge・move_vertices・erase_line・set_parameter・offset・move・rotate・scale・boolean・revolve・loft・follow_me・sweep・sweep2・edge_surface・patch・fillet_edges・chamfer_edges・fillet_corners・fillet_lines・shell・make_component・make_unique・mirror_placement・set_component_axes・rename・set_tag・hide・set_attribute・set_follow・align・assign_levels・attach_to_levels・place_on_grid・pin_to_grid・unpin_from_grid・create_grid・set_grid・paint・assign_material | get_object |
 | add_edge_points・trim・extend（レーン trimedit、docs/lanes/trimedit.md） | get_object（線の点・形の `corners`）。壁・部材の長さは member_info。trim・extend は `preview: true` で何も変えずに結果を返す |
 | set_locked | get_object `locked`（今回足した） |
+| save_selection・remove_saved_selection（レーン smalltools、docs/lanes/smalltools.md） | saved_selections | 同じキー（name, ids）＋ count・missing（消した物の数）。モデルと一緒に保存し、Undo できる |
 | set_edges_hidden・show_hidden_edges | get_object `hidden_edges`（今回足した。隠した線の番号） |
 | copy_array・group・ungroup・delete・unhide_all・clear_guides | list_objects |
 | set_definition_parameter・set_placement_parameter・clear_placement_parameters | placement_parameters |
@@ -116,6 +117,7 @@
 | undo・redo・batch・edit_each | get_changes |
 
 - ファイルの命令（save・open・import_*・export_* など、`external_io`）と、画面の命令（select・set_view・ui_* など、`view_write`）は、モデルを書かないので表に入れない。
+- レーン smalltools：読むだけの `check_interference`（干渉検査）・`saved_selections` を足した。画面の命令 `select_similar`・`invert_selection`・`select_saved` は `view_write`（選んだ結果は get_selection で読める）。
 
 ### 読むだけなのに「書く」になっていた命令（今回「読む」にした）
 
