@@ -1546,13 +1546,15 @@ struct Plan {
     };
     for (const auto& s : inputs.value("interior_sills", json::array())) {
       need(s.is_object() && s.contains("from") && s.contains("to"), "interior_sills entries need from and to");
-      run(s.at("from"), s.at("to"), true);
+      // Lane bearingwall (M-5): add_bearing_wall's run (if_inside) is a sill where its bays are inside the plan only.
+      run(s.at("from"), s.at("to"), !s.value("if_inside", false));
     }
     const bool underBraces = inputs.value("sills_under_braces", false);
     std::size_t missing = 0;
     for (const auto& brace : inputs.value("braces", json::array())) {
       if (integer(brace, "storey", 1, 1, storeys) != 1) continue;
-      if (underBraces) { run(brace.at("from"), brace.at("to"), false); continue; }
+      // Lane bearingwall (M-5): a brace put in by add_bearing_wall (sill: true) has its sill like sills_under_braces.
+      if (underBraces || brace.value("sill", false)) { run(brace.at("from"), brace.at("to"), false); continue; }
       const json a = brace.at("from"), b = brace.at("to");
       const int i = a[0], j = a[1], u = b[0], v = b[1];
       // Lane lshape: the bays on the outline stand on the perimeter sill; the others need an interior one.
@@ -3507,7 +3509,20 @@ struct Plan {
                                             : supportTop("second_fl") - section(outer ? "rim_beam" : "floor_beam").depth;
       const auto from = at(i, j, bottom), to = at(u, v, head);
       const std::string key = "brace/" + std::to_string(k++);
-      member("brace", key, from, to, base, top, stage, 0);
+      // Lane bearingwall (M-5): a brace of its own section (one of roles.json brace's sections: add_bearing_wall's kind
+      // 30×90 / 45×90 / 90×90) over sections.brace, and the bearing wall it belongs to (wall: the wall calculation's id).
+      std::optional<geom::Section> own;
+      if (brace.contains("section") && !brace.at("section").is_null()) {
+        need(brace.at("section").is_string(), "brace section must be a section id such as TIMBER-45x90");
+        const std::string id = brace.at("section");
+        const auto& allowed = data.at("roles").at("entries").at("brace").at("sections");
+        need(std::find(allowed.begin(), allowed.end(), json(id)) != allowed.end(),
+             "brace section " + id + " is not one of the brace sections (roles.json brace)");
+        own = construction::section(id, patch);
+      }
+      member("brace", key, from, to, base, top, stage, 0, own);
+      if (brace.contains("wall") && brace.at("wall").is_string())
+        pieces.back().attributes["bearing_wall"] = brace.at("wall").get<std::string>();
       hardware("brace_plate", key + "/foot", from, base, stage);
       hardware("brace_plate", key + "/head", to, top, stage);
     }

@@ -609,7 +609,13 @@ std::string normalizeWallInputs(const std::string& input) {
   require(in.at("walls").is_array() && in.at("walls").size() <= 2000, "耐力壁は2000区間以下です");
   for (const auto& w : in.at("walls")) {
     keys(w, {"id", "floor", "direction", "start", "end", "height_mm", "spec", "spec2", "verified", "grid",
-             "start_axes", "end_axes", "bay_mm", "semi"});
+             "start_axes", "end_axes", "bay_mm", "semi", "bearing_wall"});
+    // Lane bearingwall (M-5): a wall put in by add_bearing_wall, with the frame's parts made for it (BearingWall.h).
+    if (w.contains("bearing_wall")) {
+      const auto& b = w.at("bearing_wall");
+      require(b.is_object(), "bearing_wall は耐力壁を入れる命令の記録（オブジェクト）です");
+      keys(b, {"frame", "storey", "from", "to", "pattern", "brace_section", "columns_added", "sills_added", "host"});
+    }
     // docs/339: a 準耐力壁等 (告示1100号 別表第十): its boards / laths on one or both faces, the heights they are put to,
     // the clear height between the horizontal members (横架材間内法寸法) and, for a 腰壁・垂れ壁, whether its two end
     // posts each go on into a wall of the same material on the same side at least 8/10 of that height.

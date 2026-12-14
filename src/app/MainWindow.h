@@ -368,6 +368,10 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showTakeOffDialog();
   void showWallQuantityDialog();
   void showWallBaysDialog();
+  // Lane bearingwall (M-5): add_bearing_wall from the screen (BearingWallUi.cpp): previewed, then applied; a refusal is
+  // told with its reasons and fixes. The dialog takes the selected wall or two columns.
+  bool putBearingWall(const std::string& argsJson);
+  void showBearingWallDialog();
   void editMaterialDialog(const std::string& id);  // "" = new material
   void startSession();
   void clearRecovery();

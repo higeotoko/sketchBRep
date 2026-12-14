@@ -53,6 +53,7 @@
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionFrame.h"
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
+#include "sbr/BearingWall.h"  // lane bearingwall (M-5)
 #include "sbr/KernelError.h"
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
@@ -6079,6 +6080,68 @@ const std::vector<CommandDef>& commands() {
          if (const auto done = m.setFrameJointsText(*joints); !done) throw ApiError(done.message());
          return construction::frameJointsReport(m.document(), {});
        }},
+      {"add_bearing_wall",
+       "Lane bearingwall (M-5, docs/lanes/bearingwall.md): put one bearing wall (耐力壁) in, as one undo step: the 筋かい of "
+       "the kind (one brace, or two for たすき掛け) in the timber frame, the columns at its two ends where there are none "
+       "(a brace's end always has one; on the first storey inside the plan a 土台 under it: 横架材 to 横架材), the end "
+       "columns' 柱頭・柱脚 joints read by the N value (column_n_values: 告示1460号 表三, and 第二号's 表一・表二 as "
+       "table_way; never a product) and the wall calculation's wall (set_wall_calculation walls, tagged bearing_wall, "
+       "its 横架材上端間 height measured on the frame). Where: 'wall' (a wall drawn; its storey) and 'from'/'to' (grid "
+       "crossings \"X6/Y1\" of the frame's grid, column ids, or [x, y]), or 'columns' [id, id]; 'wall' alone takes the "
+       "whole wall; 'storey' (1|2) when no wall says it. 'kind': a row of the wall calculation's table (brace_30x90, "
+       "brace_45x90, brace_90x90, brace_cross_45x90, plywood_n50_150 ...; a 面材 row makes no member yet: M-7), 'kind2' a "
+       "面材 row with a brace row (併用), 'brace_section' / 'pattern' single|cross for a brace row the app does not know; "
+       "a single brace's foot is at 'from'. 'verified' true when the person checked the wall's specification "
+       "(construction, section, joints): false registers it uncounted. 'id' the wall's id (default bw1, bw2...), "
+       "'height_mm' instead of the measured one, 'frame' when there are two frames. Refused, nothing changed, with "
+       "{rule, reason, fix}: no frame or no wall calculation floors, an opening in the interval (G-1〜G-3, G-5: まぐさ・"
+       "窓台 there), the interval not on one grid line or not on the wall, a brace or a wall-quantity wall already on it, "
+       "a kind not in the table, an end column that cannot stand (G-4), and every new fail of check_structure (check_frame "
+       "BRC-01/02 brace ends, COM-02/TMB-02 bearing, TMB-01 an upper column held by nothing, LAT-01 wall quantity, SUPPORT) "
+       "the wall would bring (fails that making the frame again alone brings are told apart: fails_from_regeneration). "
+       "preview defaults true (a scratch copy: status ok|refused, braces, columns_added, the wall entry, effect "
+       "{wall_quantity_before/after (the storey and direction's row and the wall's own), hardware (the end columns' "
+       "joints), fails_fixed}); apply with preview:false and expected_revision from preview. on_modified as "
+       "generate_frame. Read back with bearing_walls; remove_bearing_wall takes it out.",
+       SCHEMA({"type": "object", "properties": {
+                   "wall": {"type": "string"}, "from": {}, "to": {}, "columns": {"type": "array", "items": {"type": "string"}},
+                   "storey": {"type": "integer"}, "kind": {"type": "string"}, "kind2": {"type": "string"},
+                   "brace_section": {"type": "string"}, "pattern": {"type": "string", "enum": ["single", "cross"]},
+                   "verified": {"type": "boolean"}, "id": {"type": "string"}, "height_mm": {"type": "number"},
+                   "frame": {"type": "string"}, "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"},
+                   "on_modified": {"type": "string", "enum": ["ask", "preserve"]}},
+               "required": ["kind"]}),
+       [](doc::Modeler& m, const json& a) {
+         try {
+           return construction::addBearingWall(m, a);
+         } catch (const std::runtime_error& e) {
+           throw ApiError(e.what());
+         }
+       }},
+      {"remove_bearing_wall",
+       "Lane bearingwall (M-5): take out a bearing wall put in by add_bearing_wall ('id'): its wall-quantity wall, the "
+       "frame's braces, the columns and sills asked for it (a brace end's own column goes with its brace), the frame made "
+       "again; one undo step. preview defaults true; apply with preview:false and expected_revision. on_modified as "
+       "generate_frame. Braces after it are numbered again (brace/k): a joint choice or section kept by such a key "
+       "(set_frame_joints, member_sections) may need choosing again.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "preview": {"type": "boolean"},
+                   "expected_revision": {"type": "integer"}, "on_modified": {"type": "string", "enum": ["ask", "preserve"]}},
+               "required": ["id"]}),
+       [](doc::Modeler& m, const json& a) {
+         try {
+           return construction::removeBearingWall(m, a);
+         } catch (const std::runtime_error& e) {
+           throw ApiError(e.what());
+         }
+       }},
+      {"bearing_walls",
+       "Lane bearingwall (M-5): read back the bearing walls put in by add_bearing_wall: per wall its id, storey, from/to "
+       "(grid crossings), start/end, kind (kind2), pattern single|cross|panel, brace_section, columns_added, verified, "
+       "height_mm, the frame's braces made for it now (with the columns and 横架材 at their ends), wall_quantity (ratio, "
+       "length, effective_m, counted or the reasons) and storey_row (existing / required / status of its storey and "
+       "direction), and hardware (the end columns' 柱頭・柱脚 joints by the N value, products not chosen). Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return construction::bearingWalls(m); }},
       {"check_upper_column_beams",
        "docs/lanes/beamcheck.md: a reference check (参考値: not a 構造計算書, never a pass) of each beam that carries an upper "
        "storey's column between supports (check_foundation_supports status on_beam): the column's load (the roof nearest "
@@ -8697,6 +8760,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "list_fitting_types", "layer_quantities", "opening_schedule", "room_schedule", "list_equipment", "fire_envelope",
       "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
       "site_info", "fire_spread_conditions", "list_devices", "get_section",
+      "bearing_walls",  // lane bearingwall (M-5)
       "wall_setback",  // lane sitedraw
       "site_region",  // docs/lanes/region-layers.md
       "site_ordinance",  // docs/lanes/region2.md
@@ -8808,6 +8872,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},
       {"set_floor_post_products", "floor_post_products"}, {"set_floor_post_product", "floor_post_products"},
       {"set_frame_joints", "frame_joints"},  // lane frame238 (B)
+      {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"},  // lane bearingwall (M-5)
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
       {"set_home_fire_alarm_exemption", "home_fire_alarms"},  // docs/lanes/smallfix4.md
       {"set_beam_timber", "beam_timber"},  // docs/lanes/beamcheck.md
@@ -9188,7 +9253,8 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
     return Effect::ModelWrite;
   }
   const std::string name = request["command"].get<std::string>();
-  if (name == "generate_frame" || name == "generate_foundation" || name == "set_frame_member_sections") {
+  if (name == "generate_frame" || name == "generate_foundation" || name == "set_frame_member_sections" ||
+      name == "add_bearing_wall" || name == "remove_bearing_wall") {  // lane bearingwall: a preview only reads
     const json a = request.value("args", json::object());
     return a.is_object() && (!a.contains("preview") || a["preview"] == true) ? Effect::Read
                                                                              : Effect::ModelWrite;

@@ -14,6 +14,7 @@ add_library(sbr_core STATIC
   src/ConstructionDiagnostics.cpp
   src/FrameBraces.cpp
   src/FrameJoints.cpp  # lane frame238 (B)
+  src/BearingWall.cpp  # lane bearingwall (M-5)
   src/ConstructionAssist.cpp
   src/OpeningSymbols.cpp
   src/RoomRegions.cpp
@@ -158,7 +159,7 @@ add_custom_command(
   COMMENT "Embedding the section catalog")
 target_sources(sbr_core PRIVATE ${SBR_STEEL_CATALOG_CPP})
 
-foreach(table IN ITEMS sections roles presets recipes hardware checks outputs wall_tables)
+foreach(table IN ITEMS sections roles presets recipes hardware checks outputs wall_tables bearing_walls)
   set(input ${PROJECT_SOURCE_DIR}/assets/construction/timber/${table}.json)
   set(output ${CMAKE_CURRENT_BINARY_DIR}/Timber_${table}.cpp)
   add_custom_command(OUTPUT ${output}

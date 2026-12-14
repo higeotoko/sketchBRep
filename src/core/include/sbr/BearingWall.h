@@ -1,0 +1,39 @@
+#pragma once
+// Lane bearingwall (M-5, docs/lanes/framerules.md §5.5.2, docs/452 決まり 6 案 A, docs/406 その 25): put one bearing
+// wall (耐力壁) in, on a wall drawn in the model, between two grid crossings or two columns of the timber frame, as one
+// undo step:
+// - the 筋かい (generate_frame's braces, with the kind's section, single or cross) or, for a 面材 kind, no member (M-7);
+// - the columns at its two ends (a brace's end always has one, G-4; a 面材 wall's ends get columns asked for), and on
+//   the first storey inside the plan a 土台 under it (横架材 to 横架材);
+// - the 柱頭・柱脚 joints of those columns read by the N value / 告示1460号 第二号's tables (column_n_values: never a
+//   product);
+// - the wall calculation's wall (set_wall_calculation's walls, tagged bearing_wall).
+// What does not stand as a bearing wall is refused with the reason and how to put it right, nothing changed: an opening
+// in the interval (G-1〜G-3, G-5), a brace or a wall already there, a kind the table has not, and every new fail that
+// check_structure (check_frame's rows, the wall quantity) would show after it.
+#include <nlohmann/json.hpp>
+#include <string>
+#include <vector>
+
+#include "sbr/doc/Document.h"
+
+namespace sbr::doc { class Modeler; }
+
+namespace sbr::construction {
+// The kinds (rows of the wall calculation's table, with how the frame makes them): bearing_walls.json.
+const nlohmann::json& bearingWallKinds();
+// add_bearing_wall: args {wall?, from, to | columns:[id,id], storey?, kind, kind2?, verified?, id?, height_mm?,
+// brace_section?, pattern?, frame?, preview (default true), expected_revision, on_modified}. Preview: what would be
+// made and its effect (status ok | refused, refused [{rule, reason, fix}]); apply: the same, or throws the refusal.
+nlohmann::json addBearingWall(doc::Modeler& m, const nlohmann::json& args);
+// remove_bearing_wall: args {id, preview, expected_revision, on_modified}: the wall, its braces, the columns and sills
+// asked for it, in one undo step.
+nlohmann::json removeBearingWall(doc::Modeler& m, const nlohmann::json& args);
+// bearing_walls (read back): each wall put in by add_bearing_wall: its interval, kind, the frame's braces and end
+// columns found now, the end columns' joints (N value) and its share of the wall quantity (ratio x length, counted or
+// why not, and its storey and direction's row).
+nlohmann::json bearingWalls(const doc::Modeler& m);
+// For the properties panel: the intervals a selected wall (or two selected columns) offers, and the kinds.
+// {intervals: [{from, to, storey, length_mm, label, taken?}], kinds: [{id, name, ratio}], problem?}
+nlohmann::json bearingWallChoices(const doc::Modeler& m, const std::vector<doc::ObjectId>& selection);
+}  // namespace sbr::construction

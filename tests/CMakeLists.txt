@@ -39,6 +39,7 @@ add_executable(sbr_core_tests
   test_frame_opening_side_columns.cpp  # A1-11 (docs/lanes/opening-columns.md)
   test_framegen.cpp  # docs/lanes/framegen.md
   test_frame238.cpp  # docs/lanes/frame238.md
+  test_bearingwall.cpp  # docs/lanes/bearingwall.md (M-5)
   test_frame_through_columns.cpp
   test_frame_lshape.cpp
   test_frame_roof_fit.cpp
@@ -508,6 +509,11 @@ if(SBR_BUILD_APP)
   set_target_properties(sbr_loads_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_loads_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_loads COMMAND sbr_loads_gui_tests)
+  add_executable(sbr_bearingwall_gui_tests test_bearingwall_gui.cpp)  # docs/lanes/bearingwall.md (M-5)
+  set_target_properties(sbr_bearingwall_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_bearingwall_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_bearingwall COMMAND sbr_bearingwall_gui_tests)
+  set_tests_properties(gui_bearingwall PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_frame238_gui_tests test_frame238_gui.cpp)  # docs/lanes/frame238.md (B)
   set_target_properties(sbr_frame238_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_frame238_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
