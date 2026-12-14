@@ -138,6 +138,7 @@ add_library(sbr_core STATIC
   src/DrawingLayout.cpp
   src/Drawing.cpp
   src/DrawMemo.cpp  # lane perfdrawings2 (docs/lanes/perfdrawings2.md)
+  src/DrawHiddenJobs.cpp  # lane perfdrawings3 (docs/lanes/perfdrawings3.md)
   src/DrawingSheet.cpp
   src/SheetCheck.cpp
   src/DrawingDxf.cpp

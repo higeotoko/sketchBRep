@@ -8,6 +8,7 @@
 #include "sbr/draw/Drawing.h"
 
 #include "DrawMemo.h"  // lane perfdrawings2
+#include "DrawHiddenJobs.h"  // lane perfdrawings3
 #include "DrawingInternal.h"  // lane sitedraw
 #include "sbr/draw/SheetCheck.h"
 #include <map>
@@ -43,6 +44,13 @@
 #include "sbr/geom/Stair.h"
 
 #include <algorithm>
+#include <atomic>  // lane perfdrawings3
+#include <condition_variable>
+#include <cstdlib>
+#include <filesystem>
+#include <mutex>
+#include <sstream>
+#include <thread>
 #include <cmath>
 #include <set>
 #include <tuple>
@@ -74,6 +82,7 @@
 #include <Bnd_Box.hxx>
 #include <GCPnts_QuasiUniformDeflection.hxx>
 #include <HLRAlgo_Projector.hxx>
+#include <BinTools.hxx>  // lane perfdrawings3
 #include <HLRBRep_Algo.hxx>
 #include <HLRBRep_HLRToShape.hxx>
 #include <Standard_Failure.hxx>
@@ -1303,6 +1312,154 @@ struct ViewCache {
   std::shared_ptr<memo::Store> store = std::make_shared<memo::Store>();
 };
 static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& spec);
+
+// Lane perfdrawings3 (docs/lanes/perfdrawings3.md): the hidden lines of a view as a job of its own (DrawHiddenJobs.h). It
+// reads nothing but its copies of the bodies (made on the thread that makes the view) and the way they are looked at: no
+// document, no store, no shape of the model. So the jobs of several views can be worked out at once (prepareHiddenLines),
+// each giving what it gives on the view's own thread.
+using detail::HiddenJob;
+namespace {
+// OCCT's HLRBRep_Algo::Update (the bodies' edges and outlines read in) is not safe on two threads at once: run so, on
+// copies of their own, it gave lines a last digit apart from the same job on one thread (the trial PerfDrawings3.HlrThreads:
+// some jobs in each run on 16 threads; none with Update one at a time, nor with one worker thread alone). So in one
+// process Update is done one at a time; the jobs worked out at once are worked out in processes of their own.
+std::mutex gHlrUpdate;
+}  // namespace
+memo::HiddenLines detail::hiddenLinesOf(const HiddenJob& job) {
+  memo::HiddenLines out;
+  TopoDS_Shape seen;
+  {
+    std::istringstream in(job.bodies, std::ios::in | std::ios::binary);
+    BinTools::Read(seen, in);
+  }
+  if (seen.IsNull()) throw Standard_Failure("the bodies could not be read back");
+  Handle(HLRBRep_Algo) hlr = new HLRBRep_Algo();
+  {
+    std::lock_guard<std::mutex> oneAtATime(gHlrUpdate);
+    hlr->Add(seen);
+    hlr->Projector(HLRAlgo_Projector(job.axes));
+    hlr->Update();
+  }
+  hlr->Hide();
+  HLRBRep_HLRToShape lines(hlr);
+  addLocalEdges(lines.VCompound(), Pen::Visible, job.deflection, out.visible);
+  addLocalEdges(lines.OutLineVCompound(), Pen::Visible, job.deflection, out.visible);
+  if (job.hidden) {
+    addLocalEdges(lines.HCompound(), Pen::Hidden, job.deflection, out.hidden);
+    addLocalEdges(lines.OutLineHCompound(), Pen::Hidden, job.deflection, out.hidden);
+  }
+  return out;
+}
+namespace {
+using detail::hiddenLinesOf;
+
+// prepareHiddenLines: the views of a batch, each made on a thread of its own, one at a time, in the batch's order (the
+// baton): a view's first part (up to its hidden lines) while the ones before it wait for theirs; then, its hidden lines
+// given to a worker process, it hands the baton on; when all have, each in the same order makes the rest of it with its
+// lines. Never two of them at once: the document, the store and OCCT in this process are used as by one thread (only
+// the hand-over point is new, and there the view holds nothing of the store or the document it reads after). The
+// hidden lines of several views are worked out at once, in processes of their own.
+class Baton {
+ public:
+  explicit Baton(std::size_t views) : views_(views) {}
+  void waitFor(std::size_t turn) {
+    std::unique_lock<std::mutex> l(lock_);
+    wake_.wait(l, [&] { return turn_ == turn; });
+  }
+  void pass(std::size_t to) {
+    {
+      std::lock_guard<std::mutex> l(lock_);
+      turn_ = to;
+    }
+    wake_.notify_all();
+  }
+  std::size_t views() const { return views_; }
+
+ private:
+  std::mutex lock_;
+  std::condition_variable wake_;
+  std::size_t turn_ = 0, views_ = 0;
+};
+// The view a thread makes in a batch: where its turns are, and the workers its hidden lines go to.
+struct InBatch {
+  Baton* baton = nullptr;
+  detail::WorkerPool* pool = nullptr;
+  std::size_t index = 0;
+  bool handedOver = false;  // its first turn ended at its hidden lines (its second turn is its own)
+  // At the hidden lines: the job to the workers, the baton on, and back with its lines (none: not given; worked out here,
+  // in the view's second turn, as without a batch).
+  std::optional<memo::HiddenLines> handOver(const detail::HiddenJob& job) {
+    if (handedOver) {  // a second view made inside the first (a plan's cut marks): as without a batch
+      return std::nullopt;
+    }
+    auto lines = pool->submit(job);
+    handedOver = true;
+    baton->pass(index + 1);
+    lines.wait();
+    baton->waitFor(baton->views() + index);
+    return lines.get();
+  }
+};
+thread_local InBatch* tBatch = nullptr;
+
+std::atomic<int> gDrawingThreads{0};  // 0: not set (the environment's SBR_DRAWING_THREADS, else the cores)
+int defaultDrawingThreads() {
+  if (const char* given = std::getenv("SBR_DRAWING_THREADS"))
+    if (const int n = std::atoi(given); n > 0) return std::min(n, 64);
+  const unsigned cores = std::thread::hardware_concurrency();
+  // One core left to the window (the set is made on a thread of its own while the person works), at most 16.
+  return cores <= 2 ? 1 : static_cast<int>(std::min(16u, cores - 1));
+}
+}  // namespace
+
+int drawingThreads() {
+  const int n = gDrawingThreads.load();
+  return n > 0 ? n : defaultDrawingThreads();
+}
+void setDrawingThreads(int threads) { gDrawingThreads.store(std::max(0, threads)); }
+
+int prepareHiddenLines(const doc::Document& document, const std::vector<ViewSpec>& specs) {
+  memo::Store* const store = memo::current();
+  const int threads = drawingThreads();
+  if (threads <= 1 || specs.empty() || !store || store->document != &document || tBatch) return 0;
+  const std::string worker = detail::hiddenLineWorker();
+  if (worker.empty()) return 0;  // none: each view as ever, one after another
+  // The views not kept, each once, in the order given.
+  std::vector<const ViewSpec*> batch;
+  std::set<keys::Key> asked;
+  for (const ViewSpec& spec : specs) {
+    const keys::Key key = keys::keyOf("view", store->model, spec);
+    if (store->views.find(key, store->run) || !asked.insert(key).second) continue;
+    batch.push_back(&spec);
+  }
+  if (batch.size() < 2) return 0;
+  const int madeBefore = store->counts.hiddenLinesMade;
+  detail::WorkerPool pool(worker, std::min<int>(threads - 1, static_cast<int>(batch.size())));
+  if (!pool.usable()) return 0;
+  Baton baton(batch.size());
+  std::vector<std::thread> views;
+  for (std::size_t k = 0; k < batch.size(); ++k)
+    views.emplace_back([&, k] {
+      memo::Borrow borrowed(store);
+      InBatch mine{&baton, &pool, k};
+      tBatch = &mine;
+      baton.waitFor(k);
+      try {
+        (void)makeView(document, *batch[k]);  // kept in the store as ever (asked for again below, it is given)
+      } catch (...) {
+        // Not kept: made again where it is asked for, and fails there as it would have.
+      }
+      tBatch = nullptr;
+      if (!mine.handedOver) {  // made whole in its first turn (its hidden lines kept, or none): its second turn is empty
+        baton.pass(k + 1);
+        baton.waitFor(batch.size() + k);
+      }
+      baton.pass(batch.size() + k + 1);
+    });
+  for (std::thread& t : views) t.join();
+  return store->counts.hiddenLinesMade - madeBefore;
+}
+
 // Section cut marks (docs/132), plans only: the marks of spec.cutMarks on the view. Nothing else of a view is made of
 // the cut marks (they are added to it, and left out again of a view cut to a window: clipToWindow).
 static void addCutLines(const ViewSpec& spec, View& view) {
@@ -2471,27 +2628,28 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       hidden = before->hidden;
     } else {
       try {
+        // Lane perfdrawings3: the bodies as copies of their own (the model's shapes, and the parts and fittings kept
+        // for other views too, are not touched by the hidden lines), so the work can be done on another thread.
+        HiddenJob job;
+        job.axes = gp_Ax2(spec.frame.Location(), n, spec.frame.XDirection());
+        job.deflection = deflection;
+        job.hidden = spec.hidden;
+        // The model's own shapes copied first, as before this lane: a shape put in a compound is marked as not free (OCCT),
+        // and the model's shapes are not to be changed (their saved form would be).
         BRep_Builder builder;
         TopoDS_Compound seen;
         builder.MakeCompound(seen);
         for (const SeenPart& part : seenParts)
           builder.Add(seen, part.shape.IsNull() ? BRepBuilderAPI_Copy(part.source, true, false).Shape() : part.shape);
-        Handle(HLRBRep_Algo) hlr = new HLRBRep_Algo();
-        hlr->Add(seen);
-        hlr->Projector(HLRAlgo_Projector(gp_Ax2(spec.frame.Location(), n, spec.frame.XDirection())));
-        hlr->Update();
-        hlr->Hide();
-        HLRBRep_HLRToShape out(hlr);
-        const auto faces = out.VCompound(), silhouette = out.OutLineVCompound();
-        addLocalEdges(faces, Pen::Visible, deflection, visible);
-        addLocalEdges(silhouette, Pen::Visible, deflection, visible);
-        if (spec.hidden) {
-          addLocalEdges(out.HCompound(), Pen::Hidden, deflection, hidden);
-          addLocalEdges(out.OutLineHCompound(), Pen::Hidden, deflection, hidden);
-        }
+        job.bodies = detail::bodiesOf(seen);
+        // Lane perfdrawings3: a view of a batch (prepareHiddenLines) hands the job to a worker process and waits for its turn.
+        std::optional<memo::HiddenLines> given = tBatch ? tBatch->handOver(job) : std::nullopt;
+        memo::HiddenLines made = given ? std::move(*given) : hiddenLinesOf(job);
+        visible = made.visible;
+        hidden = made.hidden;
         if (hiddenKey) {
           ++store->counts.hiddenLinesMade;
-          store->hiddenLines.put(*hiddenKey, memo::HiddenLines{visible, hidden}, store->run);
+          store->hiddenLines.put(*hiddenKey, std::move(made), store->run);
         }
       } catch (const Standard_Failure& e) {
         view.notes.push_back("Hidden lines could not be worked out: " + kernelMessage(e));
