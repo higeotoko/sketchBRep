@@ -3550,6 +3550,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       view.bracingMarks.push_back(mark);
     }
   }
+  std::string dimensionBasis;  // lane drawfix2 (D-11)
   if (spec.heightDims && (spec.kind == ViewKind::Elevation || spec.kind == ViewKind::Section)) {
     // docs/296: heights from the ground as the submitted elevations and sections give them.
     std::optional<double> ground;
@@ -3683,11 +3684,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                    "軒の高さ " + grouped(eave - *ground)});
       view.dimensions.push_back({gp_Pnt2d(side, at(*ground)), gp_Pnt2d(side, at(top)), gp_Vec2d(outward * 26.0 * sp, 0),
                                  "最高の高さ " + grouped(top - *ground)});
-      // Lane drawfix2 (docs/453 D-11): how the heights and overhangs are taken, the same on every sheet (the 矩計図 too).
-      view.calculationNotes.push_back(std::string("寸法の取り方：高さは") + (groundName.empty() ? std::string("地盤面") : groundName) + "から。" +
-                                      (doc::eaveBeamTopZ(document) ? "軒の高さは軒桁（敷桁）の上端まで（令2条1項7号）。"
-                                                                   : "軒の高さは屋根を支える壁の上端（屋根が載る所）まで。") +
-                                      "軒の出・けらばの出は外壁の芯（屋根が載る線）から。矩計図も同じ取り方。");
+      // Lane drawfix2 (docs/453 D-11): how the 軒の高さ and the overhangs are taken, the same on every sheet (the 矩計図 too):
+      // written after the ±0's words (one line more put an elevation at 1:150).
+      dimensionBasis = std::string(doc::eaveBeamTopZ(document) ? "軒の高さは軒桁の上端（令2条1項7号）" : "軒の高さは屋根を支える壁の上端") +
+                       "、軒の出は壁芯から";
       if (groundName == "平均地盤面") {
         LevelMark m;
         m.v = at(*ground);
@@ -4294,10 +4294,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           framePrefixes.insert(o.name + " ");
     // Lane hdraw (例題H の最後の比べ #6): one ±0 for the set: when the site's ground gives its datum's height in the model, the
     // levels are written from that datum, as the site plan's points are (熊本の作成例 0-7: GL+400 over the road's ±0).
+    const std::string basis = dimensionBasis.empty() ? std::string() : "。" + dimensionBasis;  // lane drawfix2 (D-11)
     if (doc::drawingChoices(document).levelDatum == "building_gl")  // lane layout (docs/406 その 14 の 2)
-      view.calculationNotes.push_back("高さの ±0：建物の周りの GL");
+      view.calculationNotes.push_back("高さの ±0：建物の周りの GL" + basis);
     else if (const auto& site = document.settings().siteBoundary; site && site->ground && site->ground->datumZ)
-      view.calculationNotes.push_back("高さの ±0：" + (site->ground->datum.empty() ? std::string("敷地の基準点") : site->ground->datum) + "（配置図と同じ）");
+      view.calculationNotes.push_back("高さの ±0：" + (site->ground->datum.empty() ? std::string("敷地の基準点") : site->ground->datum) + "（配置図と同じ）" + basis);
+    else if (!dimensionBasis.empty())
+      view.calculationNotes.push_back(dimensionBasis);
     for (const doc::FloorLevel& l : document.settings().levels) {
       LevelMark m;
       m.v = proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), l.elevation)).Y();
@@ -4828,6 +4831,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       double x0, y0, z0, x1, y1, z1;
       b.Get(x0, y0, z0, x1, y1, z1);
       if (cutZ < z0 || cutZ > z1) continue;
+      // lane drawfix2 (D-9): not on a wall of the storey below left out of this plan (fitted up to a 下屋 past the cut)
+      if (storeyFloor && detail::lowerStoreyPart(document, *host, *storeyFloor) == detail::LowerStoreyPart::LeftOut) continue;
       gp_Dir outward = row.normal;
       gp_Pnt face(row.center.X(), row.center.Y(), cutZ);
       bool cutFromOutside = true;

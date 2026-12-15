@@ -231,7 +231,7 @@ TEST_F(DrawFix2, KanabakariTakesHeightsAndOverhangsAsTheElevations) {
   ASSERT_TRUE(view) << view.error();
   bool same = false, words = false;
   for (const auto& d : view->dimensions) same |= d.text == "軒の高さ 3,250";
-  for (const auto& n : view->calculationNotes) words |= n.find("軒の出・けらばの出は外壁の芯") != std::string::npos;
+  for (const auto& n : view->calculationNotes) words |= n.find("軒の高さは軒桁の上端（令2条1項7号）、軒の出は壁芯から") != std::string::npos;
   EXPECT_TRUE(same);
   EXPECT_TRUE(words);
 }

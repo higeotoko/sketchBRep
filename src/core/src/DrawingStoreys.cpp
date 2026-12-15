@@ -127,6 +127,9 @@ LowerStoreyPart lowerStoreyPart(const doc::Document& document, const doc::Object
   box.Get(x0, y0, z0, x1, y1, z1);
   if (z0 >= floor.floorZ - 1.0) return LowerStoreyPart::AsBefore;  // the storey's own (or higher)
   if (k == "roof") return LowerStoreyPart::SeenFromAbove;  // its eaves under this floor: a roof of a storey below
+  // Nothing tells where this storey's floor is (no floor boards, slabs nor walls of its own): the walls are as before (a
+  // wall drawn through two storeys).
+  if (floor.faces.empty() && !floor.box) return LowerStoreyPart::AsBefore;
   // A wall of a storey below reaching up past this floor (fitted up to a 下屋's roof): left out where this storey has no
   // floor over it. Read along its line (the middle and the quarters): a wall standing under this floor is kept (a wall
   // through two storeys, 吹抜け's walls).

@@ -335,11 +335,13 @@ TEST_F(PaperByHand, ADrawingIsMovedOnItsPaperAndPutInOrder) {
     if (views >= 2 && !both) both = &sheet;
   }
   ASSERT_NE(both, nullptr) << "no sheet with two drawings";
-  // In the order they are read: the rows from the top, each from the left.
+  // In the order they are read: the two plans side by side, from the left. (Lane drawfix2: not by the captions' rows: the
+  // upper storey's plan, the roof seen from above, is not as tall as the ground floor's, and its caption under it stood
+  // higher in the same row.)
   const auto reading = [&](const draw::Sheet& sheet) {
     std::vector<std::pair<std::pair<double, double>, std::string>> captions;
     for (const auto& [k, item] : words(sheet))
-      if (kindOf(k) == "view") captions.push_back({{-std::round(item->points.front().Y() / sheet.scale / 20.0), item->points.front().X()}, k});
+      if (kindOf(k) == "view") captions.push_back({{0.0, item->points.front().X()}, k});
     std::sort(captions.begin(), captions.end());
     std::vector<std::string> keys;
     for (const auto& c : captions) keys.push_back(c.second);
