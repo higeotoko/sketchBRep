@@ -17595,3 +17595,41 @@ Result<std::vector<ObjectId>> Modeler::arrayGrid(const std::vector<ObjectId>& id
 
 
 }  // namespace sbr::doc
+
+// ---- lane stretch (G-F, docs/lanes/stretch.md): what StretchRegion.cpp reads of walls and slabs ----
+namespace sbr::doc {
+
+std::map<ObjectId, TrimWallInfo> stretchWallInfos(const Document& document) {
+  std::map<ObjectId, TrimWallInfo> out;
+  const std::vector<WallBand> walls = allWallBands(document);
+  const auto ends = wallEnds(walls);
+  for (std::size_t k = 0; k < walls.size(); ++k) {
+    const WallBand& w = walls[k];
+    TrimWallInfo info;
+    info.start = w.start;
+    info.dir = w.dir;
+    info.left = w.left;
+    info.length = w.length;
+    info.z0 = w.z0;
+    info.z1 = w.z1;
+    info.pinned = w.object->attributes.count(kWallGridPin) > 0;
+    for (std::size_t end = 0; end < 2; ++end) {
+      const WallEnd& e = ends[k][end];
+      if ((e.joined || e.atNode) && e.partner) info.joined[end] = walls[*e.partner].object->id;
+    }
+    for (std::size_t i = 0; i < walls.size(); ++i) {
+      if (i == k) continue;
+      for (std::size_t end = 0; end < 2; ++end) {
+        const WallEnd& e = ends[i][end];
+        if ((e.joined || e.atNode) && e.partner && *e.partner == k) info.joinedHere.emplace_back(walls[i].object->id, e.onPartner);
+      }
+    }
+    out.emplace(w.object->id, std::move(info));
+  }
+  return out;
+}
+
+const Recipe* stretchSlabCore(const Recipe& recipe) { return slabCore(recipe); }
+void stretchSetSlabCore(Recipe& recipe, Recipe core) { setSlabCore(recipe, std::move(core)); }
+
+}  // namespace sbr::doc

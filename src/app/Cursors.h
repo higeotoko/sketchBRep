@@ -7,7 +7,7 @@
 
 namespace sbr::app {
 
-enum class CursorKind { Select, Pencil, Rectangle, Curve, PushPull, Move, Rotate, Offset, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, RotatedRectangle, Member, SectionPlanes, SectionCuts, SectionFill, Fillet, EdgePoint, Trim, Mirror, Array };
+enum class CursorKind { Select, Pencil, Rectangle, Curve, PushPull, Move, Rotate, Offset, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, RotatedRectangle, Member, SectionPlanes, SectionCuts, SectionFill, Fillet, EdgePoint, Trim, Mirror, Array, Stretch };
 
 QCursor toolCursor(CursorKind kind);
 // Theme-aware vector icon, independent of the cursor pointer and hotspot.

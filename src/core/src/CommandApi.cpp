@@ -945,6 +945,52 @@ json trimCommand(doc::Modeler& m, const json& a, bool extend) {
   return j;
 }
 
+// Lane stretch (G-F, docs/lanes/stretch.md): stretch from the command API.
+json stretchCommand(doc::Modeler& m, const json& a) {
+  doc::Modeler::StretchRequest r;
+  const json& region = arg(a, "region");
+  if (!region.is_object())
+    throw ApiError("'region' is {\"min\": p, \"max\": q} or {\"outline\": [[x, y], ...], \"z\": [lo, hi]}");
+  if (region.contains("min") || region.contains("max")) {
+    r.region.box = std::make_pair(point(region, "min"), point(region, "max"));
+  } else if (region.contains("outline")) {
+    const json& outline = region.at("outline");
+    if (!outline.is_array() || outline.size() < 3) throw ApiError("'outline' is three plan points [x, y] or more");
+    for (const json& p : outline) r.region.outline.push_back(planAt(p, "outline", "'outline' points are [x, y] (or references)"));
+    if (region.contains("z")) {
+      const json& z = region.at("z");
+      if (!z.is_array() || z.size() != 2 || !z[0].is_number() || !z[1].is_number()) throw ApiError("'z' is [lowest, highest]");
+      r.region.zMin = std::min(z[0].get<double>(), z[1].get<double>());
+      r.region.zMax = std::max(z[0].get<double>(), z[1].get<double>());
+    }
+  } else {
+    throw ApiError("'region' needs 'min' and 'max' (a box) or 'outline' (a polygon in plan)");
+  }
+  r.delta = vectorArg(a, "vector");
+  if (a.contains("ids")) r.ids = ids(a, "ids");
+  auto planJson = [](const doc::Modeler::StretchPlan& p) {
+    json items = json::array(), refused = json::array(), left = json::array();
+    for (const auto& i : p.items) {
+      json j{{"id", i.id}, {"name", i.name}, {"target", i.target}, {"action", i.action}, {"points", i.points}};
+      if (!i.end.empty()) j["end"] = i.end;
+      if (i.action == "length" || i.action == "height") j["change"] = i.change;
+      if (!i.openings.empty()) j["openings"] = i.openings;
+      items.push_back(j);
+    }
+    for (const auto& [id, why] : p.refused) refused.push_back(json{{"id", id}, {"why", why}});
+    for (const auto& id : p.left) left.push_back(id);
+    return json{{"items", items}, {"refused", refused}, {"left", left}};
+  };
+  if (a.value("preview", false)) {
+    json j = planJson(must(m.planStretch(r)));
+    j["preview"] = true;
+    return j;
+  }
+  json j = planJson(must(m.stretchRegion(r)));
+  j["done"] = true;
+  return j;
+}
+
 // A curve input: an object id (the whole curve) or {"id", "edge"} for one edge of it.
 doc::Modeler::CurvePick curvePick(const doc::Modeler& m, const json& item) {
   if (item.is_string()) return {item.get<std::string>(), std::nullopt};
@@ -2816,6 +2862,29 @@ const std::vector<CommandDef>& commands() {
          return idsResult(must(m.arrayGrid(ids(a, "ids"), gp_Vec(xyz(arg(a, "x_step"), "x_step")), a.value("nx", 1),
                                            gp_Vec(xyz(arg(a, "y_step"), "y_step")), a.value("ny", 1))));
        }},
+      // ---- lane stretch (G-F, docs/lanes/stretch.md)
+      {"stretch",
+       "AutoCAD's STRETCH (SketchUp: corners picked by a window, then moved): the points inside 'region' move by "
+       "'vector' (or 'from' -> 'to', points or references); the rest stay, so what the region cuts across grows or "
+       "shrinks. region: {\"min\": p, \"max\": q} (a world box) or {\"outline\": [[x, y], ...], \"z\": [lo, hi]} (a "
+       "polygon in plan; z optional). 'ids' (optional) limits it to those objects; default every visible object (in the "
+       "group being edited). Wholly inside: moved. Lines and curves through points: their points inside move. Solids, "
+       "faces, shells: their corners inside move (a face that would bend is folded). A wall (wall tool) with one end "
+       "inside: its length changes (the vector must run along the wall); with only its top inside and a vector straight "
+       "up / down: its height; its openings whose middle is inside move with the vector. A member (beam, column, brace): "
+       "its end inside moves. A slab: its outline corners inside move (level vectors only). A dimension: its end inside "
+       "moves. Wall joints are kept as trim / extend keeps them: a moving wall end joined to a wall the region leaves, or "
+       "a wall joined to the part that would go, is refused. Refused with the reason (nothing changes): roofs, stairs, "
+       "balconies and other things whose sizes their own tool keeps, groups and components, arcs cut across by the "
+       "region, walls edited by hand, locked things, ends pinned to the grid. Grids, guides and images are left as they "
+       "are ('left'). Returns items [{id, name, target: wall|member|slab|line|curve|dimension|shape|object, action: "
+       "move|length|height|points|openings, end, change (mm), points, openings}], refused [{id, why}], left. 'preview': "
+       "true changes nothing and lists the refusals too. One undo step. Read back with get_object, member_info (walls, "
+       "members) and list_openings.",
+       SCHEMA({"type": "object", "properties": {"region": {"type": "object"}, "vector": {"type": "array"},
+               "from": {}, "to": {}, "ids": {"type": "array", "items": {"type": "string"}},
+               "preview": {"type": "boolean"}}, "required": ["region"]}),
+       [](doc::Modeler& m, const json& a) { return stretchCommand(m, a); }},
       {"shell",
        "Rhino's Shell: hollow a solid to walls 'thickness' mm thick, the faces in 'open' (face indices or "
        "{\"normal\": [...]} / {\"near\": [...]} selectors) left open. Returns the parameter key.",
@@ -9207,7 +9276,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"fillet_edges", "get_object"}, {"chamfer_edges", "get_object"}, {"fillet_corners", "get_object"},
       {"fillet_lines", "get_object"}, {"add_edge_points", "get_object"}, {"trim", "get_object"},
       {"extend", "get_object"} /* lane trimedit */, {"mirror", "get_object"}, {"distribute", "list_objects"},
-      {"array_grid", "list_objects"} /* lane mirror */, {"intersect_faces", "get_object"},
+      {"array_grid", "list_objects"} /* lane mirror */, {"stretch", "get_object"} /* lane stretch */, {"intersect_faces", "get_object"},
       {"soften_edges", "get_object"}, {"unsoften_edges", "get_object"} /* lane intersect */, {"shell", "get_object"}, {"group", "list_objects"}, {"ungroup", "list_objects"},
       {"make_component", "get_object"}, {"set_definition_parameter", "placement_parameters"},
       {"set_placement_parameter", "placement_parameters"}, {"clear_placement_parameters", "placement_parameters"},
@@ -9879,7 +9948,7 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
       {"ui_tool",
        "docs/252, the AI on this PC only: choose a drawing tool as a person would ('tool': select, line, rectangle, "
        "push_pull, move, rotate, offset, measure, circle, paint, eraser, arc, dimension, text, section, polygon, scale, "
-       "wall, slab, opening, member, room, roof, stair, door_swing, site_north, fixture, fence, pile, edge_point, trim, mirror, array).",
+       "wall, slab, opening, member, room, roof, stair, door_swing, site_north, fixture, fence, pile, edge_point, trim, mirror, array, stretch).",
        R"({"type": "object", "properties": {"tool": {"type": "string"}}, "required": ["tool"]})", nullptr, Effect::ViewWrite},
       {"ui_view_click",
        "docs/252, the AI on this PC only: click in the 3D view at model points as the view shows them now ('at' "

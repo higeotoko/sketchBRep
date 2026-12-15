@@ -125,6 +125,9 @@ QPainterPath symbol(CursorKind kind) {
     case CursorKind::Array:  // lane mirror: squares in rows and columns
       p.addRect(3, 3, 5, 5); p.addRect(10, 3, 5, 5); p.addRect(17, 3, 5, 5);
       p.addRect(3, 11, 5, 5); p.addRect(10, 11, 5, 5); p.addRect(17, 11, 5, 5); break;
+    case CursorKind::Stretch:  // lane stretch: a dashed window and an arrow pulling out of it
+      p.addRect(3, 6, 10, 12); p.moveTo(10, 12); p.lineTo(21, 12);
+      p.moveTo(17, 8); p.lineTo(21, 12); p.lineTo(17, 16); break;
   }
   return p;
 }
