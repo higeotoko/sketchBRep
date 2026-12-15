@@ -85,6 +85,7 @@ add_executable(sbr_core_tests
   test_perfdrawings.cpp  # lane perfdrawings (docs/lanes/perfdrawings.md)
   test_perfdrawings2.cpp  # lane perfdrawings2 (docs/lanes/perfdrawings2.md)
   test_perfdrawings3.cpp  # lane perfdrawings3 (docs/lanes/perfdrawings3.md)
+  test_wallmove.cpp  # lane wallmove (docs/lanes/wallmove.md)
   test_pointref.cpp  # lane pointref (docs/lanes/pointref.md)
   test_hlast.cpp  # lane hlast (例題H の 3 回目の比べ)
   test_ifix.cpp  # lane ifix (例題I の 1 回目の比べの誤り)

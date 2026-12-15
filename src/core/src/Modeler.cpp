@@ -34,6 +34,7 @@
 #include <ctime>
 #include <limits>
 #include <map>
+#include <atomic>
 #include <set>
 
 #include <BRepBndLib.hxx>
@@ -109,6 +110,7 @@ bool faceCentroid(const TopoDS_Shape& face, gp_Pnt& centroid) {
 class ChangeSet {
  public:
   explicit ChangeSet(const Document& document) : document_(document) {}
+  const Document& document() const { return document_; }
 
   void modify(const Object& object) {
     for (ObjectDelta& d : modified_) {
@@ -166,6 +168,23 @@ class ChangeSet {
     return m.id;
   }
 
+  // Lane wallmove: the object as this change set leaves it, changed or added here, to be finished in place (null: not
+  // changed or added here).
+  Object* writable(const ObjectId& id) {
+    for (auto* list : {&modified_, &added_})
+      for (ObjectDelta& d : *list)
+        if (d.id == id && d.after) return &*d.after;
+    return nullptr;
+  }
+  // Lane wallmove: back to what `other` (of the same document) held.
+  void restore(const ChangeSet& other) {
+    modified_ = other.modified_;
+    added_ = other.added_;
+    removed_ = other.removed_;
+    definitions_ = other.definitions_;
+    materials_ = other.materials_;
+  }
+
   Command build(const std::string& name) {
     // Undo applies deltas in reverse: removals must come back in ascending
     // index order, so store them descending.
@@ -187,6 +206,82 @@ class ChangeSet {
   std::vector<DefinitionDelta> definitions_;
   std::vector<MaterialDelta> materials_;
 };
+
+// --- walls made once (lane wallmove, docs/lanes/wallmove.md) ------------------------------------------------------
+// An edit that moves walls sets, stage after stage, what the walls that follow are to be: joined walls longer or shorter
+// (followWallJoins), up to the roof (fitWallToRoof), their corners (refitWallCorners), their skirts (refitWallSkirts).
+// Each stage used to make the wall's shape (its Booleans) again, so one wall was made three or four times in one edit.
+// In a batch, a stage sets the wall's recipe and leaves its shape as it was; at the end every such wall is made once
+// from its last recipe, which is the recipe the last stage made it from before. Between the stages a wall's shape is
+// read only for its height (wallBand: z0, z1; for which storey it is on), which the stages do not change but by the
+// roof's cut at its top. A wall that cannot be made at the end (no solid left): the whole batch is done again stage
+// after stage, as before, so that what an edit that fails a stage makes stays what it was.
+// (SBR_BATCHED_WALLS=0 in the environment: off from the start, for comparing a whole run.)
+std::atomic<bool> gBatchedWalls{[] {
+  const char* given = std::getenv("SBR_BATCHED_WALLS");
+  return !(given && std::string(given) == "0");
+}()};
+
+struct WallBatch {
+  std::set<ObjectId> stale;  // walls whose recipe was set in this batch, their shapes not made yet
+  struct Heights {           // a storey asked of two walls (apartInHeight), one of them or both not made yet
+    ObjectId a, b;
+    bool staleA, staleB;
+    double a0, a1, b0, b1;   // their heights as read
+  };
+  std::vector<Heights> heights;
+};
+std::atomic<long long> gBatchesRedone{0};
+thread_local WallBatch* tWallBatch = nullptr;
+thread_local bool tStageAfterStage = false;  // a batch being done again as before: no batch inside it either
+
+// For a wall a stage has set, before its rebuild(): in a batch, left to be made at its end (true: the stage goes on as
+// if it was made); else false, and the stage makes it now, as before.
+bool deferWall(const Object& wall) {
+  if (!tWallBatch) return false;
+  tWallBatch->stale.insert(wall.id);
+  return true;
+}
+
+// After a batch's walls are made: whether every storey asked of a wall not made yet (apartInHeight) is answered so of
+// the walls as made, and not within a hair of the line (below).
+bool heightsHold(ChangeSet& changes, const WallBatch& batch);
+
+// `work` (which adds to `changes`; it may be done twice, so it starts over from what it is given) done as one batch:
+// the walls it set made once at the end. Inside a batch already: part of that one.
+void batchedWalls(ChangeSet& changes, const RegenContext& context, const std::function<void()>& work) {
+  if (tWallBatch || tStageAfterStage || !gBatchedWalls.load()) {
+    work();
+    return;
+  }
+  const ChangeSet before = changes;
+  WallBatch batch;
+  {
+    struct Scope {
+      explicit Scope(WallBatch* b) { tWallBatch = b; }
+      ~Scope() { tWallBatch = nullptr; }
+    } scope(&batch);
+    work();
+  }
+  SBR_PROBE("walls made once");
+  bool made = true;
+  for (const ObjectId& id : batch.stale) {
+    Object* wall = changes.writable(id);
+    if (!wall) continue;  // set, then not kept by its stage
+    if (!rebuild(*wall, context) || wall->shape.IsNull() || !TopExp_Explorer(wall->shape, TopAbs_SOLID).More()) {
+      made = false;
+      break;
+    }
+  }
+  if (made && heightsHold(changes, batch)) return;
+  ++gBatchesRedone;
+  changes.restore(before);
+  struct Again {
+    Again() { tStageAfterStage = true; }
+    ~Again() { tStageAfterStage = false; }
+  } again;
+  work();
+}
 
 bool sameTrsf(const gp_Trsf& a, const gp_Trsf& b) {
   for (int r = 1; r <= 3; ++r) {
@@ -338,6 +433,10 @@ Modeler::Modeler() : history_(document_) {
     followRoofCuts(step);
   });
 }
+
+void Modeler::setBatchedWallRebuilds(bool on) { gBatchedWalls.store(on); }
+bool Modeler::batchedWallRebuilds() { return gBatchedWalls.load(); }
+long long Modeler::batchedWallsRedone() { return gBatchesRedone.load(); }
 
 std::string Modeler::uniqueName(const std::string& base) const {
   // Names taken, gathered once (each candidate checked against every object
@@ -6271,6 +6370,8 @@ Status Modeler::transform(const std::vector<ObjectId>& ids, const gp_Trsf& world
     o.transform = localDelta(document_.parentTransform(o), worldDelta) * o.transform;
     changes.modify(o);
   }
+  // Lane wallmove: the walls that follow (joined, split, up to roofs, corners, skirts) made once, at the end.
+  batchedWalls(changes, document_.regenContext(), [&] {
   lastJoins_ = JoinFollow{};
   if (keepWallJoins_ && worldDelta.Form() == gp_Translation) {
     SBR_PROBE("followWallJoins");
@@ -6294,6 +6395,7 @@ Status Modeler::transform(const std::vector<ObjectId>& ids, const gp_Trsf& world
     SBR_PROBE("transform refitWallsToRoofs");
     refitWallsToRoofs(document_, changes, document_.regenContext());
   }
+  });
   {
     SBR_PROBE("refitStairOpenings");
     refitStairOpenings(document_, changes, document_.regenContext());
@@ -8228,7 +8330,64 @@ struct WallBand {
   double length = 0.0;            // the rectangle's length along the line
   double right = 0.0, leftExt = 0.0;  // band: from -right to +leftExt across the line
   double z0 = 0.0, z1 = 0.0;
+  bool stale = false;  // lane wallmove: z0, z1 read from the shape it had before a batch set it anew (not made yet)
 };
+
+// Lane wallmove: whether two walls stand on different storeys (they share less than 1 mm of height). Asked of a wall
+// whose shape is not made yet in a batch, the answer is noted, to be asked again of the walls as they are made.
+bool apartInHeight(const WallBand& a, const WallBand& b) {
+  const double overlap = std::min(a.z1, b.z1) - std::max(a.z0, b.z0);
+  if (tWallBatch && (a.stale || b.stale))
+    tWallBatch->heights.push_back({a.object->id, b.object->id, a.stale, b.stale, a.z0, a.z1, b.z0, b.z1});
+  return overlap < 1.0;
+}
+
+std::optional<WallBand> wallBand(const Document& document, const Object& o);
+
+// A wall's height, as read when its shape was not made yet, against its height as made. The stages one after another
+// would have read the height of the shape made after each stage: taken to lie between the height read and the height
+// made, give or take 10 mm (the corner pieces and skirts a later stage adds); a height the same but for the last
+// digits of how the box round a solid is found (1e-6 mm) is the height read. The storey asked (apartInHeight) holds
+// when every height in those spans gives the same answer; else the batch is done again stage after stage.
+bool heightsHold(ChangeSet& changes, const WallBatch& batch) {
+  if (batch.heights.empty()) return true;
+  const Document& document = changes.document();
+  std::map<ObjectId, std::optional<std::pair<double, double>>> made;
+  auto heightOf = [&](const ObjectId& id) -> std::optional<std::pair<double, double>> {
+    const auto it = made.find(id);
+    if (it != made.end()) return it->second;
+    const Object* o = changes.writable(id);
+    if (!o) o = document.find(id);
+    std::optional<std::pair<double, double>> z;
+    if (o)
+      if (const auto band = wallBand(document, *o)) z = std::make_pair(band->z0, band->z1);
+    made[id] = z;
+    return z;
+  };
+  // The span a height may have had: [lo, hi].
+  auto span = [](double read, double now) {
+    const double slack = std::abs(now - read) <= 1e-6 ? 1e-6 : 10.0;
+    return std::make_pair(std::min(read, now) - slack, std::max(read, now) + slack);
+  };
+  for (const WallBatch::Heights& h : batch.heights) {
+    double a0 = h.a0, a1 = h.a1, b0 = h.b0, b1 = h.b1;
+    if (h.staleA) {
+      const auto z = heightOf(h.a);
+      if (!z) return false;
+      std::tie(a0, a1) = *z;
+    }
+    if (h.staleB) {
+      const auto z = heightOf(h.b);
+      if (!z) return false;
+      std::tie(b0, b1) = *z;
+    }
+    const auto sa0 = span(h.a0, a0), sa1 = span(h.a1, a1), sb0 = span(h.b0, b0), sb1 = span(h.b1, b1);
+    const double least = std::min(sa1.first, sb1.first) - std::max(sa0.second, sb0.second);
+    const double most = std::min(sa1.second, sb1.second) - std::max(sa0.first, sb0.first);
+    if (least < 1.0 && most >= 1.0) return false;
+  }
+  return true;
+}
 
 std::optional<WallBand> wallBand(const Document& document, const Object& o) {
   const auto kind = o.attributes.find("kind");
@@ -8277,6 +8436,7 @@ std::optional<WallBand> wallBand(const Document& document, const Object& o) {
   w.z1 = box.CornerMax().Z();
   // Lane sillwall: a wall with its skirt past the sill: its foot is where it was drawn, not the skirt's.
   if (o.attributes.count("sill_skirt")) w.z0 = std::max(w.z0, w.start.Z());
+  w.stale = tWallBatch && tWallBatch->stale.count(o.id) > 0;
   return w;
 }
 
@@ -8321,7 +8481,7 @@ std::vector<std::array<WallEnd, 2>> wallEnds(const std::vector<WallBand>& walls)
       for (std::size_t i = 0; i < walls.size(); ++i) {
         if (i == k) continue;
         const WallBand& o = walls[i];
-        if (std::min(w.z1, o.z1) - std::max(w.z0, o.z0) < 1.0) continue;  // another storey
+        if (apartInHeight(w, o)) continue;  // another storey
         const auto m = meet(w.start, w.dir, o.start, o.dir);
         if (!m) continue;
         const double reach = o.right + o.leftExt + std::max(w.right + w.leftExt, 1.0) + 1.0;
@@ -8359,7 +8519,7 @@ std::vector<std::array<WallEnd, 2>> wallEnds(const std::vector<WallBand>& walls)
       for (std::size_t i = 0; i < walls.size() && !e.joined; ++i) {
         if (i == k) continue;
         const WallBand& o = walls[i];
-        if (std::min(w.z1, o.z1) - std::max(w.z0, o.z0) < 1.0) continue;
+        if (apartInHeight(w, o)) continue;
         const double sine = std::abs(gp_Vec(w.dir).Crossed(gp_Vec(o.dir)).Z());
         if (sine < 0.25 || sine > 1.0 - 1e-6) continue;
         const auto m = meet(w.start, w.dir, o.start, o.dir);
@@ -8402,7 +8562,7 @@ std::vector<std::array<WallEnd, 2>> wallEnds(const std::vector<WallBand>& walls)
       for (std::size_t i = 0; i < walls.size() && !e.joined; ++i) {
         if (i == k) continue;
         const WallBand& o = walls[i];
-        if (std::min(w.z1, o.z1) - std::max(w.z0, o.z0) < 1.0) continue;
+        if (apartInHeight(w, o)) continue;
         if (std::abs(gp_Vec(w.dir).Crossed(gp_Vec(o.dir)).Z()) >= 0.25) continue;
         for (int other = 0; other < 2; ++other) {
           const gp_Pnt theirs = endPoint(i, other);
@@ -8508,6 +8668,7 @@ bool reshapeWallBand(const Document& document, const WallBand& w, double s0, dou
     const double a = gp_Vec(p0.XYZ()).Dot(u), b = gp_Vec(p1.XYZ()).Dot(u);
     if (e.u0 < std::min(a, b) - tolerance::kLinear || e.u1 > std::max(a, b) + tolerance::kLinear) return false;
   }
+  if (deferWall(object)) return true;  // lane wallmove: made once, at the end of the batch
   return static_cast<bool>(rebuild(object, context));
 }
 
@@ -8643,7 +8804,7 @@ void settleWallJoins(const Document& document, ChangeSet& changes, const RegenCo
       const double a = gp_Vec(p0.XYZ()).Dot(u), b = gp_Vec(p1.XYZ()).Dot(u);
       inside &= e.u0 >= std::min(a, b) - tolerance::kLinear && e.u1 <= std::max(a, b) + tolerance::kLinear;
     }
-    if (!inside || !rebuild(object, context)) {
+    if (!inside || (!deferWall(object) && !rebuild(object, context))) {  // (lane wallmove: in a batch, made at its end)
       stays();
       continue;
     }
@@ -9895,7 +10056,7 @@ void splitWallsAcross(const Document& document, ChangeSet& changes, const RegenC
     };
     std::vector<Hit> hits;
     for (const WallBand& w : standing) {
-      if (std::min(w.z1, band->z1) - std::max(w.z0, band->z0) < 1.0) continue;
+      if (apartInHeight(w, *band)) continue;
       const double sine = std::abs(gp_Vec(band->dir).Crossed(gp_Vec(w.dir)).Z());
       if (sine < 0.25) continue;
       const auto m = meet(band->start, band->dir, w.start, w.dir);
@@ -9986,6 +10147,7 @@ void splitWallsAcross(const Document& document, ChangeSet& changes, const RegenC
     for (std::size_t i = 1; i < made.size(); ++i) {
       made[i].id = generateObjectId();
       made[i].name = newName();
+      if (tWallBatch) deferWall(made[i]);  // lane wallmove: made at the end of the batch, under its own id
       changes.add(made[i]);
       report.splitIds.push_back(made[i].id);
     }
@@ -10856,6 +11018,7 @@ bool applyWallSkirt(const Document& document, Object& wall, const RegenContext& 
   setCornerPieces(wall, *band, fills, trims);
   wall.faceMaterials.clear();
   wall.hiddenEdges.clear();
+  if (deferWall(wall)) return true;  // lane wallmove
   return rebuild(wall, context) && !wall.shape.IsNull();
 }
 
@@ -11079,7 +11242,8 @@ int refitWallCorners(const Document& document, ChangeSet& changes, const RegenCo
     if (plan.made.empty()) wall.attributes.erase(kMitreMade);
     else wall.attributes[kMitreMade] = plan.made;
     wall.hiddenEdges.clear();
-    if (!rebuild(wall, context) || wall.shape.IsNull() || !TopExp_Explorer(wall.shape, TopAbs_SOLID).More()) continue;
+    if (!deferWall(wall) && (!rebuild(wall, context) || wall.shape.IsNull() || !TopExp_Explorer(wall.shape, TopAbs_SOLID).More()))
+      continue;  // (lane wallmove: in a batch, made at its end)
     changes.modify(wall);
   }
   laps("walls made again");
@@ -11170,6 +11334,7 @@ bool fitWallToRoof(const Document& document, Object& o, const RoofCut& cut, cons
   }
   o.faceMaterials.clear();
   o.hiddenEdges.clear();
+  if (deferWall(o)) return true;  // lane wallmove: made once, at the end of the batch
   if (!rebuild(o, context) || o.shape.IsNull()) return false;
   return TopExp_Explorer(o.shape, TopAbs_SOLID).More();
 }
@@ -11408,7 +11573,7 @@ void reflashRoofs(const Document& document, ChangeSet& changes, const RegenConte
   }
 }
 
-void refitWallsToRoofs(const Document& document, ChangeSet& changes, const RegenContext& context) {
+void refitWallsToRoofsNow(const Document& document, ChangeSet& changes, const RegenContext& context) {
   {
     SBR_PROBE("rejoinRoofs");
     rejoinRoofs(document, changes, context);  // roofs joined to a roof that changed: before the walls under them
@@ -11449,6 +11614,11 @@ void refitWallsToRoofs(const Document& document, ChangeSet& changes, const Regen
   }
   SBR_PROBE("refitWallSkirts");
   refitWallSkirts(document, changes, context);  // lane sillwall: and the skirts past the sills
+}
+
+// The walls up to roofs, their corners and skirts after `changes` (above), each wall made once (lane wallmove).
+void refitWallsToRoofs(const Document& document, ChangeSet& changes, const RegenContext& context) {
+  batchedWalls(changes, context, [&] { refitWallsToRoofsNow(document, changes, context); });
 }
 
 geom::RoofSpec roofInFrame(geom::RoofSpec s, const gp_Trsf& t) {
