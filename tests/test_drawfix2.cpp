@@ -233,7 +233,7 @@ TEST_F(DrawFix2, KanabakariTakesHeightsAndOverhangsAsTheElevations) {
   for (const auto& row : k.table.rows)
     if (!row.empty() && row[0] == "軒の出") overhang = row[1] + " " + row[3];
   EXPECT_EQ(eave, "軒高 3,250") << "2,800 over GL -450 (the beam's top), not the wall's top where the roof bears";
-  EXPECT_EQ(overhang, "600 外壁の芯（通り芯）から");
+  EXPECT_EQ(overhang, "600 外壁の通り芯（屋根が載る線）から");
   // The south elevation: the same 軒の高さ and the words how the heights and overhangs are taken.
   draw::ViewSpec spec = draw::elevationView(m.document(), 0);
   spec.heightDims = true;

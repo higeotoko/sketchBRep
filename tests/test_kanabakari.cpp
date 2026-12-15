@@ -151,7 +151,8 @@ TEST_F(Kanabakari, DrawnFromTheModelThroughTheWallTheProgramPicks) {
   EXPECT_EQ(std::count_if(d.view.dimensions.begin(), d.view.dimensions.end(), [](const auto& m) { return m.text == "腰高 900"; }), 2);
   EXPECT_EQ(std::count_if(d.view.dimensions.begin(), d.view.dimensions.end(), [](const auto& m) { return m.text == "内法高 1,100"; }), 2);
   EXPECT_TRUE(hasWords(d.view, "屋根勾配 4/10"));
-  // The eaves: 600 from the outline (the walls' line), less the wall's half outside it.
+  // The eaves: 600 from the outline (the walls' line). Lane drawfix2 (docs/453 D-11): taken from that line, as the
+  // elevations give it (it was from the wall's outer face, less the wall's half outside it).
   // (the one level dimension of the drawing; its figure alone, its name is in the table)
   const auto overhang = std::find_if(d.view.dimensions.begin(), d.view.dimensions.end(),
                                      [](const auto& m) { return std::abs(m.a.Y() - m.b.Y()) < 1e-6 && std::abs(m.a.X() - m.b.X()) > 1.0; });
@@ -159,8 +160,7 @@ TEST_F(Kanabakari, DrawnFromTheModelThroughTheWallTheProgramPicks) {
   EXPECT_NEAR(std::abs(overhang->a.X() - overhang->b.X()), std::stod(overhang->text), 0.6);
   ASSERT_NE(row(d.table, "軒の出"), nullptr);
   EXPECT_EQ((*row(d.table, "軒の出"))[1], overhang->text);
-  EXPECT_LT(std::abs(overhang->a.X() - overhang->b.X()), 600.0);
-  EXPECT_GT(std::abs(overhang->a.X() - overhang->b.X()), 450.0);
+  EXPECT_NEAR(std::abs(overhang->a.X() - overhang->b.X()), 600.0, 0.5);
   // The level marks: the model's levels and the eaves.
   const auto level = [&](const std::string& name) {
     return std::any_of(d.view.levels.begin(), d.view.levels.end(), [&](const auto& l) { return l.name.find(name) != std::string::npos; });
