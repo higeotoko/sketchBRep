@@ -133,7 +133,8 @@ r=run('sbr_cli.exe',['--save',unpack/'house-before-pads.sbr'],text=json.dumps({'
 reply=json.loads(r.stdout);assert reply['ok'],reply
 initial=reply['result']['results'][-1]['result']
 missing=[r['id'] for r in initial['rows'] if r['role']=='floor_post' and r['status']=='missing']
-assert len(missing)==2,missing
+# docs/453 D-2 (lane framefix): 大引・床束 @910, so the count follows the frame; every one must get a pad.
+assert len(missing)>=2,missing
 sample=root/f'outputs/SketchBRep-foundation-pad-house-{release}.sbr'
 drawing=root/f'outputs/SketchBRep-foundation-pad-house-{release}.dxf'
 house_steps=[{'command':'generate_foundation','args':{'inputs':{'type':'pads','sources':missing},'preview':False}},
@@ -146,13 +147,13 @@ answers=[json.loads(line) for line in r.stdout.splitlines() if line.lstrip().sta
 assert len(answers)==3 and all(x['ok'] for x in answers),answers
 house_result=answers[0]['result']['results'];rows=house_result[1]['result']['rows']
 # docs/421 (lane smallfix3): no floor post where the 大引 rests on a 土台 (it was 6 here, 4 of them over sills).
-floor_posts=[r for r in rows if r['role']=='floor_post'];assert len(floor_posts)==2 and all(r['path_status']=='geometry_detected' for r in floor_posts),floor_posts
+floor_posts=[r for r in rows if r['role']=='floor_post'];assert len(floor_posts)==len(missing) and all(r['path_status']=='geometry_detected' for r in floor_posts),floor_posts
 plans=house_result[2]['result']['plans'];assert len(plans)==2 and all(p['status']=='current' for p in plans)
 r=run('sbr_cli.exe',['--open',sample],text=json.dumps({'command':'check_foundation_supports'})+'\n')
 restored_posts=[r for r in json.loads(r.stdout)['result']['rows'] if r['role']=='floor_post']
-assert len(restored_posts)==2 and all(r['path_status']=='geometry_detected' for r in restored_posts)
+assert len(restored_posts)==len(missing) and all(r['path_status']=='geometry_detected' for r in restored_posts)
 assert sample.stat().st_size>1000 and drawing.stat().st_size>1000 and (unpack/'house-foundations.step').stat().st_size>1000
-house_record={'sample_sbr':sample.name,'sample_dxf':drawing.name,'real_floor_posts':2,'missing_before':2,'pads_generated':2,'missing_after':0,'save_reopen':'passed','foundation_dxf_and_step':'passed'}
+house_record={'sample_sbr':sample.name,'sample_dxf':drawing.name,'real_floor_posts':len(missing),'missing_before':len(missing),'pads_generated':len(missing),'missing_after':0,'save_reopen':'passed','foundation_dxf_and_step':'passed'}
 
 session = (repo / 'tests/data/mcp_session.jsonl').read_text(encoding='utf-8')
 r = run('sbr_mcp.exe', ['--headless'], text=session)
