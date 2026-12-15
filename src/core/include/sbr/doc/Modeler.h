@@ -996,6 +996,13 @@ class Modeler {
   // Whether moves keep wall joints (on by default; a setting of the session, not saved).
   void setKeepWallJoins(bool on) { keepWallJoins_ = on; }
   bool keepWallJoins() const { return keepWallJoins_; }
+  // Lane wallmove (docs/lanes/wallmove.md): the walls that follow an edit (joined walls, walls up to a roof, their
+  // corners and skirts) get their shapes made once, after every stage has set what they are to be, not once a stage.
+  // On by default; off: stage after stage, as before (for comparing the two; a setting of the process).
+  static void setBatchedWallRebuilds(bool on);
+  static bool batchedWallRebuilds();
+  // How many batches were done again stage after stage (a wall not made at the end, or a storey asked near its line).
+  static long long batchedWallsRedone();
   // Walls made from now on (createWalls, createTypedWalls) get mitred corners (docs/159) in the
   // same undo step as they are made (docs/177): the wall tool's default. Off unless set.
   void setMitreNewWalls(bool on) { mitreNewWalls_ = on; }
