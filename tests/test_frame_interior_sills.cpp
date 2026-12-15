@@ -78,8 +78,9 @@ TEST_F(FrameInteriorSills, GirderOnTheSameLineGivesWayAndLosesItsPostsThere) {
   frame(json::object());
   EXPECT_EQ(countAtY(centres("floor_girder"), 910), 1);
   const int postsBefore = countAtY(centres("floor_post"), 910);
-  // docs/lanes/smallfix3.md: x = 1820 only; the girder's ends rest on the perimeter sills (no post at x = 0, 3640).
-  EXPECT_EQ(postsBefore, 1);
+  // docs/lanes/smallfix3.md: the girder's ends rest on the perimeter sills (no post at x = 0, 3640); lane framefix (D-2):
+  // a post a module apart, x = 910, 1820, 2730.
+  EXPECT_EQ(postsBefore, 3);
   ASSERT_TRUE(m.undo());
   frame({{"interior_sills", {{{"from", {0, 1}}, {"to", {2, 1}}}}}});
   const auto girders = centres("floor_girder");
@@ -87,8 +88,9 @@ TEST_F(FrameInteriorSills, GirderOnTheSameLineGivesWayAndLosesItsPostsThere) {
   // Lane frame238: the run starts at the sill's end face (x = 1820 + 60: the sill reaches past the grid point under the
   // column there), not 60 mm inside the sill's end; it ends on the perimeter sill at x = 3640.
   for (const auto& g : girders) if (std::abs(g.Y() - 910) < 1) EXPECT_NEAR(g.X(), (1880 + 3640) / 2.0, 1);
-  // The post at x=1820 touches the sill bays; the run's other end (x=3640) rests on the perimeter sill.
-  EXPECT_EQ(countAtY(centres("floor_post"), 910), 0);
+  // The post at x=1820 touches the sill bays; the run's other end (x=3640) rests on the perimeter sill; x = 2730 keeps its
+  // post (lane framefix D-2).
+  EXPECT_EQ(countAtY(centres("floor_post"), 910), 1);
   EXPECT_EQ(countAtY(centres("sill"), 910), 1);  // docs/362: the two bays as one piece
 }
 

@@ -155,8 +155,11 @@ TEST_F(RimEaveRuns, EaveJointsAvoidABayWhereABeamFramesInBetweenColumns) {
   ASSERT_TRUE(cut);
   const auto made = frame({{"x_bays", 9}, {"y_bays", 2}, {"storeys", 1}, {"opening_hosts", {*cut}},
                            {"omit_columns_in_openings", true}});
-  EXPECT_EQ(made["counts"]["column"], 20);  // 22 less the 2 in the window
-  EXPECT_EQ(joints("roof/main/eaves/0,0-9,0", true), (std::vector<double>{1970, 5610}));
+  // 22 less the 2 in the window, and a 窓柱 each side of it (lane framefix D-1)
+  EXPECT_EQ(made["counts"]["column"], 22);
+  // Lane framefix: the 窓柱 split the bay X4-X7: X4 to the first 窓柱 receives no beam, so the joint 150 past X4 (2,880)
+  // is there now; none goes between the 窓柱, where the ties at X5 and X6 frame in.
+  EXPECT_EQ(joints("roof/main/eaves/0,0-9,0", true), (std::vector<double>{2880, 6520}));
 }
 
 // 梁端の金物: at the two ends of each piece, so at the corners and on both sides of each through column (the

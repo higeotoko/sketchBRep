@@ -4720,6 +4720,35 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     for (Item& i : doc::foundationPassageMarks(document, spec, proj.toLocal)) view.items.push_back(std::move(i));  // docs/lanes/rebarloft.md
     for (Item& i : doc::foundationOutdoorMarks(document, spec, proj.toLocal, view.calculationNotes)) view.items.push_back(std::move(i));  // docs/lanes/porch2.md
   }
+  // Lane framefix (D-2, docs/453 §4.2): the floor posts (床束) on the 基礎・土台伏図 and the 1階床伏図, each as the usual
+  // symbol (a circle with a cross, 1.2 mm radius on paper): a 鋼製束 is a mark of the frame (its tag 金物, left out of the
+  // framing plan's tags), so the plans showed no post at all. A timber post is marked the same way over its own lines.
+  if (spec.kind == ViewKind::Plan && (spec.framingPreset == "foundation" || spec.framingPreset == "first_floor") && !spec.pilePlan) {
+    const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
+    int posts = 0;
+    for (const doc::Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || kind->second != "floor_post" || !o.attributes.count("frame_key")) continue;
+      if (!spec.includeHidden && !document.isVisible(o.id)) continue;
+      if (!spec.within.empty() && o.id != spec.within && !document.isAncestor(spec.within, o.id)) continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      double x0, y0, z0, x1, y1, z1;
+      b.Get(x0, y0, z0, x1, y1, z1);
+      const gp_Pnt2d c = proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z1));
+      const double r = 1.2 * paper, d = r * std::sqrt(0.5);
+      Item circle;
+      circle.kind = Item::Kind::Polyline;
+      circle.pen = Pen::Visible;
+      circle.closed = true;
+      for (int k = 0; k < 24; ++k) circle.points.push_back(c.Translated(gp_Vec2d(r * std::cos(k * M_PI / 12), r * std::sin(k * M_PI / 12))));
+      view.items.push_back(std::move(circle));
+      view.items.push_back(line(Pen::Visible, c.Translated(gp_Vec2d(-d, -d)), c.Translated(gp_Vec2d(d, d))));
+      view.items.push_back(line(Pen::Visible, c.Translated(gp_Vec2d(-d, d)), c.Translated(gp_Vec2d(d, -d))));
+      ++posts;
+    }
+    if (posts > 0) view.symbols.insert("floor_post");
+  }
   // docs/335: openings given as 防火設備: 防 in a small box just outside the wall by the opening, as the MLIT manual's
   // plan marks them, on the plan of the storey whose walls the cut passes; the legend names their specification.
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation) {
