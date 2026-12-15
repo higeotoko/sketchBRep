@@ -10,6 +10,7 @@
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Shape.hxx>
 #include <optional>
 
 #include "sbr/draw/Drawing.h"
@@ -116,6 +117,9 @@ LowerStoreyPart lowerStoreyPart(const doc::Document& document, const doc::Object
 // above): two bodies meeting make no edge of either, so the hidden lines had none. Those seen from the viewer, in world.
 std::vector<std::pair<gp_Pnt, gp_Pnt>> roofWallMeetLines(const doc::Document& document, const gp_Dir& towardsViewer,
                                                          double deflection);
+// D-10: the lines (world) of the edges of `shape` over the plane z = cutZ: a stair's treads and sides past its break line.
+std::vector<std::pair<gp_Pnt, gp_Pnt>> partOverCutLines(const TopoDS_Shape& shape, double cutZ);
+inline constexpr const char* kStairOverCutLegend = "切断位置より上の階段";
 // The legend words of the openings of the storey the cut does not pass through (drawn in the hidden pen).
 inline constexpr const char* kBeyondCutLegend = "平面の切断位置より上・下の建具（腰高窓・高窓・地窓）";
 

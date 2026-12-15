@@ -165,3 +165,36 @@ TEST_F(DrawFix2, ElevationDrawsWhereTheLeanToMeetsTheWall) {
   EXPECT_GT(covered, 3900) << "the meeting line across the middle of the wall";
   EXPECT_FALSE(foot) << "the upper wall's foot is behind the lean-to's roof";
 }
+
+// D-10: one stair, the same on both storeys' plans: the storey it starts on draws it up to the break line and past it (over
+// the cut) in the hidden pen, to its top, as the storey above draws it whole; its 「上」 stays by it.
+TEST_F(DrawFix2, StairIsTheSameOnBothPlans) {
+  house();
+  ok("create_slab", {{"outline", {{0, 0}, {7280, 0}, {7280, 5460}, {0, 5460}}}, {"top", 2900}, {"thickness", 24}});
+  const std::string stair = ok("create_stair", {{"path", {{1000, 4500}, {4500, 4500}}}, {"rise", 2900}, {"width", 780}})["id"];
+  call("open_floor_for_stair", {{"id", stair}});
+  const auto ground = draw::makeView(m.document(), plan(0));
+  ASSERT_TRUE(ground) << ground.error();
+  double over = -1e9;
+  for (const draw::Item& i : ground->items)
+    if (i.legend == "切断位置より上の階段") {
+      EXPECT_EQ(i.pen, draw::Pen::Hidden);
+      for (const auto& p : i.points) over = std::max(over, p.X());
+    }
+  EXPECT_NEAR(over, 4500, 30) << "the stair over the cut drawn to its top (x 4,500)";
+  bool up = false;
+  for (const auto& b : ground->bracingMarks)
+    if (b.text == "上") {
+      up = true;
+      EXPECT_TRUE(b.within && b.nearOnly);
+      EXPECT_LE(b.lo.X(), 1000 - 500);
+      EXPECT_GE(b.hi.X(), 4500 + 500);
+      EXPECT_LE(b.lo.Y(), 4500 - 390 - 500);
+      EXPECT_GE(b.hi.Y(), 4500 + 390 + 500);
+    }
+  EXPECT_TRUE(up);
+  // The storey above: the same stair (no part of it over its cut), its 「下」.
+  const auto upper = draw::makeView(m.document(), plan(2900));
+  ASSERT_TRUE(upper);
+  EXPECT_TRUE(std::none_of(upper->items.begin(), upper->items.end(), [](const draw::Item& i) { return i.legend == "切断位置より上の階段"; }));
+}

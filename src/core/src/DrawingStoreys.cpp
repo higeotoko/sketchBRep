@@ -7,7 +7,9 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Section.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepClass_FaceClassifier.hxx>
@@ -195,6 +197,38 @@ std::vector<std::pair<gp_Pnt, gp_Pnt>> roofWallMeetLines(const doc::Document& do
         continue;
       }
     }
+  }
+  return out;
+}
+
+std::vector<std::pair<gp_Pnt, gp_Pnt>> partOverCutLines(const TopoDS_Shape& shape, double cutZ) {
+  std::vector<std::pair<gp_Pnt, gp_Pnt>> out;
+  try {
+    Bnd_Box b;
+    BRepBndLib::Add(shape, b);
+    if (b.IsVoid()) return out;
+    double x0, y0, z0, x1, y1, z1;
+    b.Get(x0, y0, z0, x1, y1, z1);
+    if (z1 <= cutZ + 1.0) return out;
+    const TopoDS_Shape above =
+        BRepPrimAPI_MakeBox(gp_Pnt(x0 - 10, y0 - 10, cutZ), gp_Pnt(x1 + 10, y1 + 10, z1 + 10)).Shape();
+    BRepAlgoAPI_Common common(shape, above);
+    common.SetNonDestructive(Standard_True);
+    common.Build();
+    if (!common.IsDone()) return out;
+    for (TopExp_Explorer e(common.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
+      BRepAdaptor_Curve c(TopoDS::Edge(e.Current()));
+      GCPnts_QuasiUniformDeflection points(c, 1.0);
+      if (!points.IsDone() || points.NbPoints() < 2) continue;
+      for (int i = 2; i <= points.NbPoints(); ++i) {
+        const gp_Pnt p = points.Value(i - 1), q = points.Value(i);
+        // The cut's own face (z = cutZ) is the break line's side: drawn already.
+        if (std::abs(p.Z() - cutZ) < 0.5 && std::abs(q.Z() - cutZ) < 0.5) continue;
+        if (std::hypot(p.X() - q.X(), p.Y() - q.Y()) < 1.0) continue;  // upright: a point seen from above
+        out.emplace_back(p, q);
+      }
+    }
+  } catch (const Standard_Failure&) {
   }
   return out;
 }

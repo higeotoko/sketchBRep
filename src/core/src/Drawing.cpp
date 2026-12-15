@@ -2871,13 +2871,34 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       for (const auto& [a, b] : marks->arrow) view.items.push_back(line(Pen::Visible, uv(a), uv(b)));
       for (std::size_t i = 1; i < marks->breakLine.size(); ++i)
         view.items.push_back(line(Pen::Visible, uv(marks->breakLine[i - 1]), uv(marks->breakLine[i])));
+      // Lane drawfix2 (docs/453 D-10): the stair past the break line (over the cut) in the hidden pen, its treads and
+      // sides, so the storey's plan shows the whole stair where the storey above shows it (the same place, width and
+      // turns), as plans draw what is over the cut.
+      if (stair->base < symbols.z && symbols.z < stair->base + stair->rise) {
+        const std::size_t from = view.items.size();
+        for (const auto& [a, b] : detail::partOverCutLines(document.worldShape(o), symbols.z))
+          if (uv(a).Distance(uv(b)) > 1.0) view.items.push_back(line(Pen::Hidden, uv(a), uv(b)));
+        for (std::size_t i = from; i < view.items.size(); ++i) view.items[i].legend = detail::kStairOverCutLegend;
+      }
       if (spec.annotations) {
         Item up;
         up.kind = Item::Kind::Text;
         up.pen = Pen::Text;
         up.points = {uv(marks->label)};
         // docs/369: close by where clear (over the treads it ran through their lines), as an opening's mark
-        view.bracingMarks.push_back({up.points.front(), "上", 2.5, true});
+        View::BracingMark mark{up.points.front(), "上", 2.5, true};
+        // lane drawfix2 (D-10): by its own stair (within 600 of its plan), not wherever a clear place is (例題N: over
+        // the bath next to it).
+        const Bnd_Box box = document.worldBounds(o);
+        if (!box.IsVoid()) {
+          double x0, y0, z0, x1, y1, z1;
+          box.Get(x0, y0, z0, x1, y1, z1);
+          const gp_Pnt2d a = uv(gp_Pnt(x0 - 600, y0 - 600, 0)), b = uv(gp_Pnt(x1 + 600, y1 + 600, 0));
+          mark.lo = gp_Pnt2d(std::min(a.X(), b.X()), std::min(a.Y(), b.Y()));
+          mark.hi = gp_Pnt2d(std::max(a.X(), b.X()), std::max(a.Y(), b.Y()));
+          mark.within = mark.nearOnly = true;
+        }
+        view.bracingMarks.push_back(mark);
       }
     }
     // Their marks, the same as in the door and window schedule (docs/104), beside the
