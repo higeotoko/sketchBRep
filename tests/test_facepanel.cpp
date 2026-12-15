@@ -12,6 +12,7 @@
 #include <string>
 
 #include "sbr/BearingWall.h"
+#include "sbr/ConstructionCheck.h"
 #include "sbr/PanelWalls.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
@@ -330,4 +331,59 @@ TEST_F(FacePanel, ChoicesCarryTheMaterialsAndNails) {
       EXPECT_FALSE(k.at("panel").at("nails").empty());
     }
   EXPECT_EQ(panels, 5) << c.dump().substr(0, 2000);
+}
+
+// After the merge of lane frame238b (COM-01 reads only the table checks.json clash_allowances): a floor beam framing
+// into the beam a 面材 is nailed to, from the sheet's side, passes through the sheet's thickness. The sheet is cut
+// around it there (the row panel_notch): counted, not failed. A member lying along the sheet's face is still a clash.
+namespace {
+struct SheetNotch : testing::Test {
+  Modeler m;
+  void member(gp_Pnt a, gp_Pnt b, const std::string& role, double width, double depth, gp_Dir up) {
+    Modeler::MemberSpec spec;
+    spec.start = a;
+    spec.end = b;
+    spec.section.width = width;
+    spec.section.depth = depth;
+    spec.up = up;
+    spec.role = role;
+    spec.materialClass = "timber";
+    ASSERT_TRUE(m.createMember(spec));
+  }
+  json check() {
+    const auto r = construction::checkFrame(m.document(), json{{"rules", {"COM-01"}}}.dump());
+    EXPECT_TRUE(r) << r.error();
+    return r ? json::parse(*r) : json::object();
+  }
+  static int fails(const json& report) {
+    int n = 0;
+    for (const auto& r : report.at("results"))
+      n += r.at("rule") == "COM-01" && r.at("status") == "fail" && r.value("reason_code", std::string()) == "solid_intersection";
+    return n;
+  }
+  static int notches(const json& report) {
+    for (const auto& r : report.at("results"))
+      if (r.at("rule") == "COM-01" && r.at("targets").empty())
+        return r.at("measured").at("allowances").value("panel_notch", 0);
+    return -1;
+  }
+};
+}  // namespace
+
+TEST_F(SheetNotch, AFloorBeamThroughTheSheetIsANotch) {
+  // a sheet 910 wide, 9 thick (across Y), on the face y = -60 .. -51 of a wall along X
+  member({455, -55.5, 0}, {455, -55.5, 2700}, "wall_panel", 910, 9, gp_Dir(0, 1, 0));
+  member({455, -800, 2600}, {455, 0, 2600}, "floor_beam", 105, 150, gp_Dir(0, 0, 1));
+  const json report = check();
+  EXPECT_EQ(fails(report), 0) << report.dump().substr(0, 1500);
+  EXPECT_EQ(notches(report), 1);
+}
+
+TEST_F(SheetNotch, AMemberAlongTheSheetFaceIsStillAClash) {
+  member({455, -55.5, 0}, {455, -55.5, 2700}, "wall_panel", 910, 9, gp_Dir(0, 1, 0));
+  // a beam along the wall, sunk into the sheet's face
+  member({0, -100, 2600}, {910, -100, 2600}, "floor_beam", 105, 150, gp_Dir(0, 0, 1));
+  const json report = check();
+  EXPECT_EQ(fails(report), 1) << report.dump().substr(0, 1500);
+  EXPECT_EQ(notches(report), 0);
 }
