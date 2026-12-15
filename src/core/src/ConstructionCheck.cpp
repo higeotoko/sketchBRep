@@ -1,5 +1,7 @@
 #include "sbr/ConstructionCheck.h"
 
+#include "CheckMemo.h"  // lane bwspeed
+
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepBndLib.hxx>
 #include <Bnd_OBB.hxx>
@@ -48,10 +50,11 @@ std::string attr(const Object& o, const std::string& key) {
 }
 bool column(const std::string& role) { return role == "column" || role == "through_column"; }
 bool beam(const std::string& role) {
-  return std::set<std::string>{"floor_beam", "rim_beam", "eave_beam", "roof_beam", "floor_girder",
-                               "lintel",     "beam",     "girder",    "purlin",    "ridge",
-                               "sloped_beam"}  // lane nobori2: 登り梁 (its own supports: NOB-01)
-      .count(role);
+  // lane bwspeed: made once (it was made on every call: the supports' loops ask it of every member for every end)
+  static const std::set<std::string> beams = {"floor_beam", "rim_beam", "eave_beam", "roof_beam", "floor_girder",
+                                              "lintel",     "beam",     "girder",    "purlin",    "ridge",
+                                              "sloped_beam"};  // lane nobori2: 登り梁 (its own supports: NOB-01)
+  return beams.count(role) > 0;
 }
 struct Member {
   const Object* object;
@@ -63,10 +66,11 @@ struct Member {
   TopoDS_Shape shape;
   bool edited = false;
   bool selected = true;
+  mutable std::optional<std::string> memoKey;  // lane bwspeed: its shape's key in CheckMemo.h, made once
 };
 json point(const gp_Pnt& p) { return {p.X(), p.Y(), p.Z()}; }
 double xyDistance(const gp_Pnt& a, const gp_Pnt& b) { return std::hypot(a.X() - b.X(), a.Y() - b.Y()); }
-bool includesPoint(const TopoDS_Shape& shape, const gp_Pnt& p, double tol) {
+bool includesPointNow(const TopoDS_Shape& shape, const gp_Pnt& p, double tol) {
   for (TopExp_Explorer ex(shape, TopAbs_SOLID); ex.More(); ex.Next()) {
     BRepClass3d_SolidClassifier classifier(ex.Current(), p, tol);
     if (classifier.State() == TopAbs_IN || classifier.State() == TopAbs_ON) return true;
@@ -74,6 +78,20 @@ bool includesPoint(const TopoDS_Shape& shape, const gp_Pnt& p, double tol) {
     if (distance.IsDone() && distance.Value() <= tol) return true;
   }
   return false;
+}
+// Lane bwspeed: the same answer, kept by the shape's content and placement and the point's and tolerance's numbers
+// (CheckMemo.h): a check after an edit asks OCCT again only about the members that changed.
+const std::string& memoKeyOf(const Member& m) {
+  if (!m.memoKey) m.memoKey = checkmemo::shapeKey(m.shape);
+  return *m.memoKey;
+}
+bool includesPoint(const Member& m, const gp_Pnt& p, double tol) {
+  std::string key;
+  if (checkmemo::enabled()) {
+    key = memoKeyOf(m);
+    if (!key.empty()) key += checkmemo::bits({p.X(), p.Y(), p.Z(), tol});
+  }
+  return checkmemo::remember("inside", key, std::function<bool()>([&] { return includesPointNow(m.shape, p, tol); }));
 }
 
 // Lane roofdraw (lane frame238b: the kind seat_on_support of checks.json clash_allowances, no longer an exclusion of
@@ -130,7 +148,7 @@ bool endStopsInside(const Member& m, const Member& o, const std::vector<gp_Pnt>&
   if (sine < 1e-3) return false;  // parallel: never an end connection
   const double reach = (diagonal(m) + diagonal(o)) / sine;
   for (const auto& [end, inward] : {std::pair{m.a, u}, std::pair{m.b, -u}}) {
-    if (!includesPoint(o.shape, end, diagonal(m) / 2)) continue;
+    if (!includesPoint(o, end, diagonal(m) / 2)) continue;
     bool local = true;
     for (const auto& q : shared) {
       const double s = gp_Vec(end, q).Dot(inward);
@@ -268,8 +286,9 @@ const json* clashAllowance(const json& entries, const Member& a, const Member& b
 }
 }  // namespace
 
-Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
-                               const std::atomic<bool>* cancelled) {
+static Result<std::string> checkFrameMade(const doc::Document& d, const std::string& text,
+                                          const std::atomic<bool>* cancelled) {
+  const checkmemo::Pass pass;  // lane bwspeed
   try {
     const auto started = std::chrono::steady_clock::now();
     const json options = json::parse(text);
@@ -421,11 +440,11 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
         if (z0 >= p.Z() - tol) {
           // Not bearing from below. A beam end framed into the side of another beam at the
           // same level is still a connection, whose joint (仕口) is not evaluated here.
-          if (!belowColumn && beam(other.role) && z1 > p.Z() + tol && includesPoint(other.shape, p, tol))
+          if (!belowColumn && beam(other.role) && z1 > p.Z() + tol && includesPoint(other, p, tol))
             supports.side.push_back(other.object->id);
           continue;
         }
-        if (includesPoint(other.shape, p, tol))
+        if (includesPoint(other, p, tol))
           (roleKnown ? supports.known : supports.unknown).push_back(other.object->id);
       }
       return supports;
@@ -451,15 +470,27 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
         if (other.bounds.IsOut(line)) continue;
         double x0, y0, z0, x1, y1, z1;
         other.bounds.Get(x0, y0, z0, x1, y1, z1);
-        double lo = 1e300, hi = -1e300;
-        for (int k = 0; k <= steps; ++k) {
-          const double s = length * k / steps;
-          const gp_Pnt at = p.Translated(unit * s);
-          if (at.X() < x0 - tol || at.X() > x1 + tol || at.Y() < y0 - tol || at.Y() > y1 + tol || at.Z() < z0 - tol ||
-              at.Z() > z1 + tol)
-            continue;
-          if (includesPoint(other.shape, at, tol)) lo = std::min(lo, s), hi = std::max(hi, s);
-        }
+        // Lane bwspeed: the stretch kept by everything it is worked out of - the other member's shape (key), its box,
+        // the line and the tolerance (CheckMemo.h).
+        std::string key;
+        if (checkmemo::enabled() && !memoKeyOf(other).empty())
+          key = memoKeyOf(other) + checkmemo::bits({x0, y0, z0, x1, y1, z1, p.X(), p.Y(), p.Z(), q.X(), q.Y(), q.Z(), tol});
+        const auto stretch = checkmemo::remember("contact", key, std::function<checkmemo::Shared()>([&] {
+          double lo = 1e300, hi = -1e300;
+          for (int k = 0; k <= steps; ++k) {
+            const double s = length * k / steps;
+            const gp_Pnt at = p.Translated(unit * s);
+            if (at.X() < x0 - tol || at.X() > x1 + tol || at.Y() < y0 - tol || at.Y() > y1 + tol || at.Z() < z0 - tol ||
+                at.Z() > z1 + tol)
+              continue;
+            if (includesPointNow(other.shape, at, tol)) lo = std::min(lo, s), hi = std::max(hi, s);
+          }
+          checkmemo::Shared o;
+          o.volume = lo;  // the stretch along the line: from
+          o.extra = hi;   // to
+          return o;
+        }));
+        const double lo = stretch.volume, hi = stretch.extra;
         if (lo <= hi) out.push_back({&other, lo, hi});
       }
       return out;
@@ -862,8 +893,14 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
         Bnd_Box box = a.bounds;
         box.Enlarge(tol);
         if (box.IsOut(b.bounds)) return false;
-        BRepExtrema_DistShapeShape distance(a.shape, b.shape);
-        return distance.IsDone() && distance.Value() <= tol;
+        // lane bwspeed: kept by the two shapes' keys and the tolerance (CheckMemo.h)
+        std::string key;
+        if (checkmemo::enabled() && !memoKeyOf(a).empty() && !memoKeyOf(b).empty())
+          key = memoKeyOf(a) + "|" + memoKeyOf(b) + checkmemo::bits({tol});
+        return checkmemo::remember("touching", key, std::function<bool()>([&] {
+          BRepExtrema_DistShapeShape distance(a.shape, b.shape);
+          return distance.IsDone() && distance.Value() <= tol;
+        }));
       };
       const auto attribute = [](const Member& m, const char* key) { return attr(*m.object, key); };
       std::map<std::string, std::set<const Member*>> carriers;  // 棟木・母屋 under the 登り梁, per frame
@@ -895,9 +932,23 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
                 box.IsOut(other.bounds) ||
                 std::any_of(found.begin(), found.end(), [&](const Contact& c) { return c.other == &other; }))
               continue;
-            BRepExtrema_DistShapeShape distance(m.shape, other.shape);
-            if (!distance.IsDone() || distance.NbSolution() < 1 || distance.Value() > tol) continue;
-            const double s = std::clamp(gp_Vec(low, distance.PointOnShape1(1)).Dot(unit), 0.0, length);
+            // lane bwspeed: the distance and its first point on m, kept by the two shapes' keys (CheckMemo.h)
+            std::string key;
+            if (checkmemo::enabled() && !memoKeyOf(m).empty() && !memoKeyOf(other).empty())
+              key = memoKeyOf(m) + "|" + memoKeyOf(other);
+            const auto nearest = checkmemo::remember("distance", key, std::function<checkmemo::Shared()>([&] {
+              checkmemo::Shared o;
+              BRepExtrema_DistShapeShape distance(m.shape, other.shape);
+              if (!distance.IsDone() || distance.NbSolution() < 1) {
+                o.failed = true;
+                return o;
+              }
+              o.volume = distance.Value();
+              o.points.push_back(distance.PointOnShape1(1));
+              return o;
+            }));
+            if (nearest.failed || nearest.volume > tol) continue;
+            const double s = std::clamp(gp_Vec(low, nearest.points.front()).Dot(unit), 0.0, length);
             found.push_back({&other, s, s});
           }
         }
@@ -1214,7 +1265,11 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
       const auto candidates = boxOverlapPairs(members);
       std::vector<std::optional<Bnd_OBB>> oriented(members.size());
       const auto orientedOf = [&](std::size_t k) -> const Bnd_OBB& {
-        if (!oriented[k]) oriented[k] = orientedBox(members[k].shape);
+        if (!oriented[k]) {
+          // lane bwspeed: kept by the shape's key (CheckMemo.h)
+          const std::string key = checkmemo::enabled() ? memoKeyOf(members[k]) : std::string();
+          oriented[k] = checkmemo::remember("obb", key, std::function<Bnd_OBB()>([&] { return orientedBox(members[k].shape); }));
+        }
         return *oriented[k];
       };
       std::vector<std::optional<std::optional<ConvexSolid>>> convex(members.size());
@@ -1256,37 +1311,58 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
           try {
             // The shared solid: its volume, its vertices and their box. Two convex planar solids (the members as
             // generated) are clipped one by the other (ConvexOverlap.h); anything else gets the Boolean as before.
-            double volume = 0;
-            std::vector<gp_Pnt> shared;
-            Bnd_Box overlap;
-            const auto& ca = convexOf(i);
-            const auto& cb = convexOf(j);
-            if (ca && cb) {
-              ++clipped;
-              auto o = convexOverlap(*ca, *cb);
-              volume = o.volume;
-              shared = std::move(o.points);
-              for (const auto& p : shared) overlap.Add(p);
-            } else {
-              TopTools_ListOfShape arguments, tools;
-              arguments.Append(a.shape);
-              tools.Append(b.shape);
-              BRepAlgoAPI_Common common;
-              common.SetArguments(arguments);
-              common.SetTools(tools);
-              common.SetNonDestructive(true);
-              common.Build();
-              if (!common.IsDone() || common.HasErrors()) {
-                ++unknown;
-                failedPair(a, b);
-                continue;
+            // Lane bwspeed: kept by the two shapes' content and placement (CheckMemo.h); what OCCT could not work out
+            // (not done, or thrown) is kept as failed and told the same way.
+            const std::string pairKey = checkmemo::enabled() && !memoKeyOf(a).empty() && !memoKeyOf(b).empty()
+                                              ? memoKeyOf(a) + "|" + memoKeyOf(b)
+                                              : std::string();
+            const checkmemo::Shared found = checkmemo::remember("com01", pairKey, std::function<checkmemo::Shared()>([&] {
+              checkmemo::Shared o;
+              try {
+                const auto& ca = convexOf(i);
+                const auto& cb = convexOf(j);
+                if (ca && cb) {
+                  o.clipped = true;
+                  auto c = convexOverlap(*ca, *cb);
+                  o.volume = c.volume;
+                  o.points = std::move(c.points);
+                  for (const auto& p : o.points) o.box.Add(p);
+                } else {
+                  TopTools_ListOfShape arguments, tools;
+                  arguments.Append(a.shape);
+                  tools.Append(b.shape);
+                  BRepAlgoAPI_Common common;
+                  common.SetArguments(arguments);
+                  common.SetTools(tools);
+                  common.SetNonDestructive(true);
+                  common.Build();
+                  if (!common.IsDone() || common.HasErrors()) {
+                    o.failed = true;
+                    return o;
+                  }
+                  GProp_GProps props;
+                  BRepGProp::VolumeProperties(common.Shape(), props);
+                  o.volume = std::abs(props.Mass());
+                  o.points = sharedPoints(common.Shape());
+                  BRepBndLib::AddOptimal(common.Shape(), o.box, false, false);
+                }
+              } catch (...) {
+                const bool clippedBefore = o.clipped;  // counted before the clip threw, as before
+                o = checkmemo::Shared();
+                o.failed = true;
+                o.clipped = clippedBefore;
               }
-              GProp_GProps props;
-              BRepGProp::VolumeProperties(common.Shape(), props);
-              volume = std::abs(props.Mass());
-              shared = sharedPoints(common.Shape());
-              BRepBndLib::AddOptimal(common.Shape(), overlap, false, false);
+              return o;
+            }));
+            if (found.clipped) ++clipped;
+            if (found.failed) {
+              ++unknown;
+              failedPair(a, b);
+              continue;
             }
+            const double volume = found.volume;
+            const std::vector<gp_Pnt>& shared = found.points;
+            const Bnd_Box& overlap = found.box;
             // The table reads the real shared solid, not the two members' axis-aligned boxes: for sloped members
             // (rafters meeting at the ridge) the boxes overlap over the whole roof height even when the contact is at
             // their ends.
@@ -1763,5 +1839,12 @@ Result<std::string> checkFrame(const doc::Document& d, const std::string& text,
   } catch (const std::exception& e) {
     return Result<std::string>::failure(e.what());
   }
+}
+// Lane bwspeed: worked out once while the document stays the same (Document::kept: its changes counted, its settings and
+// the day), as check_structure, the wall quantity's rows and add_bearing_wall ask it again of the same state. A check that
+// can be cancelled is worked out every time (a cancelled one is not kept).
+Result<std::string> checkFrame(const doc::Document& d, const std::string& text, const std::atomic<bool>* cancelled) {
+  if (cancelled) return checkFrameMade(d, text, cancelled);
+  return d.kept<Result<std::string>>("check_frame:" + text, [&] { return checkFrameMade(d, text, nullptr); });
 }
 }  // namespace sbr::construction

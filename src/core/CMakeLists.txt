@@ -11,6 +11,7 @@ add_library(sbr_core STATIC
   src/Loads.cpp
   src/BeamCheck.cpp
   src/ConstructionCheck.cpp
+  src/CheckMemo.cpp  # lane bwspeed (docs/lanes/bwspeed.md)
   src/ConstructionDiagnostics.cpp
   src/FrameBraces.cpp
   src/ConvexOverlap.cpp  # docs/lanes/frame238b.md

@@ -144,7 +144,7 @@ std::optional<double> correction(const Side& l, const Side& r, std::string& why)
 double heightFactor(double mm) { return (mm <= 3200 + 1e-6 ? 2700.0 : mm) / 2700.0; }
 }  // namespace
 
-Result<std::string> columnNValues(const doc::Document& d) {
+static Result<std::string> columnNValuesMade(const doc::Document& d) {
   using R = Result<std::string>;
   try {
     json out{{"basis",
@@ -697,5 +697,11 @@ Result<std::string> columnNValues(const doc::Document& d) {
   } catch (const std::exception& e) {
     return R::failure(std::string("N値計算：") + e.what());
   }
+}
+// Lane bwspeed: worked out once while the document stays the same (Document::kept: its changes counted, its settings and
+// the day the table's age is read on), as check_structure, check_frame's LAT rows, the N values and add_bearing_wall ask
+// it again of the same state.
+Result<std::string> columnNValues(const doc::Document& d) {
+  return d.kept<Result<std::string>>("column_n_values", [&] { return columnNValuesMade(d); });
 }
 }  // namespace sbr::construction
