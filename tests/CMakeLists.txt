@@ -39,6 +39,7 @@ add_executable(sbr_core_tests
   test_frame_opening_side_columns.cpp  # A1-11 (docs/lanes/opening-columns.md)
   test_framegen.cpp  # docs/lanes/framegen.md
   test_drawmarks.cpp  # docs/lanes/drawmarks.md
+  test_drawfix2.cpp  # docs/lanes/drawfix2.md
   test_drawsmall2.cpp  # docs/lanes/drawsmall2.md
   test_frame238.cpp  # docs/lanes/frame238.md
   test_bearingwall.cpp  # docs/lanes/bearingwall.md (M-5)
