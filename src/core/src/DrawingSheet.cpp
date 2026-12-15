@@ -1003,7 +1003,11 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       }
       label.points.front() = mark.at;
     }
-    const bool clear = !toMargin && (isClear(label) || findNearbyPosition(label, scale, mark.opening ? 4 : 12, isClear));
+    // Lane drawsmall2 (OM-1, docs/lanes/drawsmall2.md): an opening's mark with no clear place within four steps of its
+    // opening is looked for as far as the other marks (twelve) before it is written on its opening over the lines there
+    // (例題H A-08: 「WD2」 over a line when the 上がり框 beside it took its near place). A leader goes back to it.
+    const bool clear = !toMargin && (isClear(label) || findNearbyPosition(label, scale, mark.opening ? 4 : 12, isClear) ||
+                                     (mark.opening && findNearbyPosition(label, scale, 12, isClear)));
     // Lane layout: nothing clear near it: in the margin's column (laid when every word in the drawing is placed); before,
     // a line over the drawing at the point's x. An opening's mark stays by its opening.
     if (!clear && !mark.opening) {
@@ -2069,6 +2073,12 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     // Lane drawmarks (M-8): this place breaks MK-1 (its leader may cross a member's line): told as crowded, so the drawing
     // set writes the marks short (the symbol only, with the 部材符号表 beside it) and lays them again.
     const bool beyondRule = !found && memberRule;
+    // Lane drawsmall2 (MK-4, docs/lanes/drawsmall2.md): past MK-1 and MK-2, a member's words are still never written over
+    // what cannot stop at them: other words and the marks (the ● of a bolt or a column, a circle) and the cut sections.
+    // The lines under them stop at them, as before; only the leader may now cross a member's line. Out to the sixteenth
+    // ring, before the words go anywhere clear of the other labels only (例題G A-62: 「B27」 on a bolt's ●).
+    for (int attempt = 0; attempt < 64 && !found && memberRule; ++attempt)
+      found = place(attempt) && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), wordsAndCuts, s, kLabelGap) && leaderClear();
     for (int attempt = 0; attempt < 64 && !found; ++attempt) found = place(attempt);
     crowded |= beyondRule;
     labels.push_back(box);
