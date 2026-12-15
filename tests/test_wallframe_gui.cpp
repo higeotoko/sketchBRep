@@ -5,6 +5,7 @@
 // nothing changed.
 #include <QtTest/QtTest>
 #include <QAction>
+#include <QCheckBox>
 #include <QApplication>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -27,6 +28,14 @@ int frames(const doc::Modeler& m) {
   for (const auto& o : m.document().objects())
     if (const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) ++n;
   return n;
+}
+// the row's widget now shown (a panel rebuilt leaves the old one until it is deleted)
+template <typename T>
+T* shown(QWidget& w, const QString& name) {
+  T* last = nullptr;  // the newest of those shown
+  for (auto* c : w.findChildren<T*>(name))
+    if (c->isVisible()) last = c;
+  return last;
 }
 int columns(const doc::Modeler& m) {
   int n = 0;
@@ -86,6 +95,68 @@ class WallFrameGui : public QObject {
     QVERIFY(m.undo());
     QVERIFY(m.undo());
     QCOMPARE(frames(m), 0);
+  }
+
+  // Lane wallframe2: the row's choices - 内部の壁に間柱 (on by default) and 幅 910 を超える開口の脇に柱 (off) - go into the
+  // command, are shown again from the frame made, and the menu makes it again with them.
+  void theRowsChoicesGoIntoTheFrame() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    const json outer = call(api, "create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})},
+                                                 {"type", "exterior_siding"}, {"height", 2700}, {"base", 600}});
+    const std::string south = outer.at("ids")[3];
+    call(api, "place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"at", {1.5 * M, 0, 600 + 1000}},
+                                 {"width", 1300}, {"height", 2000}, {"sill", 0}});
+    const json inner = call(api, "create_wall", {{"points", json::array({{3 * M, 0}, {3 * M, 4 * M}})}, {"type", "interior_board"},
+                                                 {"height", 2700}, {"base", 600}});
+    const auto innerStuds = [&] {
+      int n = 0;
+      for (const auto& o : m.document().objects())
+        if (o.attributes.count("kind") && o.attributes.at("kind") == "stud" && o.attributes.count("frame_key") &&
+            o.attributes.at("frame_key").find("/inner/") != std::string::npos)
+          ++n;
+      return n;
+    };
+    const auto sideColumns = [&] {
+      int n = 0;
+      for (const auto& o : m.document().objects()) n += o.attributes.count("opening_side") > 0;
+      return n;
+    };
+    w.setSelection({inner.at("ids")[0].get<std::string>()});
+    QApplication::processEvents();
+    QTest::qWait(50);
+    auto* studs = shown<QCheckBox>(w, QStringLiteral("wallFrameInteriorStuds"));
+    auto* sides = shown<QCheckBox>(w, QStringLiteral("wallFrameOpeningSideColumns"));
+    QVERIFY(studs && sides);
+    QVERIFY(studs->isChecked());
+    QVERIFY(!sides->isChecked());
+    sides->setChecked(true);
+    shown<QPushButton>(w, QStringLiteral("wallFrameApply"))->click();
+    QTRY_COMPARE(frames(m), 1);
+    QVERIFY(innerStuds() > 0);
+    QCOMPARE(sideColumns(), 2);
+    // shown again as made; without the studs this time
+    w.setSelection({south});
+    QApplication::processEvents();
+    QTest::qWait(50);
+    studs = shown<QCheckBox>(w, QStringLiteral("wallFrameInteriorStuds"));
+    sides = shown<QCheckBox>(w, QStringLiteral("wallFrameOpeningSideColumns"));
+    QVERIFY(studs && sides && sides->isChecked());
+    studs->setChecked(false);
+    const auto steps = m.history().undoCount();
+    shown<QPushButton>(w, QStringLiteral("wallFrameApply"))->click();
+    QTRY_COMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY2(innerStuds() == 0, "after the button");
+    QCOMPARE(sideColumns(), 2);
+    // the menu keeps the choices the frame was made with
+    w.findChild<QAction*>(QStringLiteral("wallFrameAction"))->trigger();
+    QTRY_COMPARE(m.history().undoCount(), steps + 2);
+    QVERIFY2(innerStuds() == 0, "after the menu");
+    QCOMPARE(sideColumns(), 2);
+    QCOMPARE(frames(m), 1);
   }
 
   void wallsThatDoNotCloseAreRefusedWithTheFix() {

@@ -381,7 +381,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showBearingWallDialog();
   // Lane wallframe (M-6): the timber frame from the walls drawn (WallFrameUi.cpp): generate_frame {from_walls}, the
   // frame there made again (replace, keeping hand edits), previewed then applied as one undo step.
-  bool makeFrameFromWalls();
+  // Lane wallframe2: options (from_walls options as JSON) from the properties panel; none: those the frame was made with.
+  bool makeFrameFromWalls(const QString& options = QString());
   void editMaterialDialog(const std::string& id);  // "" = new material
   void startSession();
   void clearRecovery();

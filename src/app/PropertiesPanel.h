@@ -85,8 +85,9 @@ class PropertiesPanel : public QWidget {
   // (wholeRole) every member of their roles.
   // Lane bearingwall (M-5): 耐力壁を入れる for the selected wall's interval (or two columns): add_bearing_wall's args.
   void bearingWallRequested(const QString& args);
-  // Lane wallframe (M-6): 壁から架構を作る for the walls drawn (generate_frame from_walls).
-  void wallFrameRequested();
+  // Lane wallframe (M-6): 壁から架構を作る for the walls drawn (generate_frame from_walls); lane wallframe2: with the
+  // choices of the row (from_walls options as JSON: interior_studs, opening_side_columns).
+  void wallFrameRequested(const QString& options);
   void frameJointChosen(const std::vector<doc::ObjectId>& ids, const QString& spec, const QString& product,
                         const QString& source, bool wholeRole);
   // A slab's / roof's type name typed in, and the others of its name made like it (docs/134).

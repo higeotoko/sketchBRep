@@ -1689,6 +1689,19 @@ struct Plan {
           if (inner && (floor != 1 || n % 2 == 1)) floorLines.push_back(i);
           ++n;
         }
+        // Lane wallframe2: a second-storey wall along Y over a room of the first (upper_wall_beams, from_walls writes
+        // them) on a line with no floor beam of its own (a secondary line, a 半間 line drawn for that wall) gets one, as
+        // the other lines have: rim to rim, the cross beams framing into its sides (horizontal_end_in_member).
+        if (floor == 2)
+          for (const auto& w : inputs.value("upper_wall_beams", json::array())) {
+            need(w.is_object() && w.contains("from") && w.contains("to") && w.at("from").is_array() && w.at("to").is_array() &&
+                     w.at("from").size() == 2 && w.at("to").size() == 2,
+                 "upper_wall_beams entries need from:[i,j] and to:[i,j]");
+            const int i = w.at("from")[0], u = w.at("to")[0];
+            if (i != u || i <= area.x0 || i >= area.x1) continue;  // along X: the cross beams; on the rim: the rim beam
+            if (std::find(floorLines.begin(), floorLines.end(), i) == floorLines.end()) floorLines.push_back(i);
+          }
+        std::sort(floorLines.begin(), floorLines.end());
       }
       for (const int i : floorLines) {
         const auto role = floor == 1 ? "floor_girder" : "floor_beam";
@@ -1899,11 +1912,18 @@ struct Plan {
       }
       // Second-floor cross beams frame into the floor beams one bay at a time (they end at
       // the beams instead of crossing them at the same height).
-      if (floor == 2)
+      // Lane wallframe2: a cross beam ends only at a line that has a floor beam (or at the rim): across a line with
+      // none (a secondary line) it goes on, so its end is never left on nothing - and the wall over it is carried from
+      // beam to beam. With no secondary line the bays and keys are as before.
+      if (floor == 2) {
+        std::vector<int> ends{area.x0};
+        for (const int i : floorLines) ends.push_back(i);
+        ends.push_back(area.x1);
         for (int j = area.y0 + 1; j < area.y1; ++j)
-          for (int i = area.x0; i < area.x1; ++i)
-            member("floor_beam", "floor2/cross/" + std::to_string(j) + "/" + std::to_string(i), at(i, j, beamZ),
-                   at(i + 1, j, beamZ), ref, ref, stage);
+          for (std::size_t n = 0; n + 1 < ends.size(); ++n)
+            member("floor_beam", "floor2/cross/" + std::to_string(j) + "/" + std::to_string(ends[n]), at(ends[n], j, beamZ),
+                   at(ends[n + 1], j, beamZ), ref, ref, stage);
+      }
       for (std::size_t n = 0; n < zones.size(); ++n) {
         ring(zones[n].area, "floor_girder", ref,
              height(ref) - finish - (zones[n].mode == "joistless" ? ply : section("joist").depth), stage,
@@ -3700,6 +3720,97 @@ struct Plan {
     floorOpenings();
     roofParts();
     braces();
+    interiorStuds();  // lane wallframe2: once the beams over and under the walls are planned
+  }
+  // Lane wallframe2 (docs/lanes/wallframe2.md): the studs (間柱) of the interior walls, inputs.interior_studs:
+  // [{storey, from: [i, j], to: [u, v]}] (generate_frame {from_walls} writes the interior walls' runs). As on the outline
+  // (verticals()): one stud in the middle of each grid bay of the run, cut round the openings (stud()), the openings'
+  // uprights taking the studs near them later (openingFraming(): one upright each side, docs/452 の補足). A stud stands
+  // on what is under the wall - on the first storey a sill (an interior sill: interior_sills), on the second a
+  // second-floor beam - and reaches the underside of the lowest level beam over it. A bay with nothing under it gets no
+  // stud (told); one with no beam over it stops at the storey's usual head height (told: 要確認). The stud's spacing
+  // (one per bay) is the generator's as on the outline (慣行, not a law value).
+  json interiorStudNotes = json::object();
+  void interiorStuds() {
+    const auto& list = inputs.value("interior_studs", json::array());
+    if (list.empty()) return;
+    need(list.is_array(), "interior_studs must be a list of {storey, from, to}");
+    const std::set<std::string> overRoles = {"rim_beam", "floor_beam", "eave_beam", "roof_beam"};
+    int made = 0;
+    json runs = json::array(), noBase = json::array(), noHead = json::array();
+    for (const auto& s : list) {
+      need(s.is_object() && s.contains("from") && s.contains("to"), "interior_studs entries need storey, from and to");
+      const int floor = integer(s, "storey", 1, 1, storeys);
+      const json from = s.at("from"), to = s.at("to");
+      need(from.is_array() && to.is_array() && from.size() == 2 && to.size() == 2 && from[0].is_number_integer() &&
+               from[1].is_number_integer() && to[0].is_number_integer() && to[1].is_number_integer(),
+           "interior_studs need grid index pairs from:[i,j], to:[i,j]");
+      int i = from[0], j = from[1], u = to[0], v = to[1];
+      need(full.contains(i, j) && full.contains(u, v) && (i == u || j == v) && (i != u || j != v),
+           "An interior stud run must lie on one grid line inside the frame");
+      const bool alongX = j == v;
+      if (alongX && i > u) std::swap(i, u);
+      if (!alongX && j > v) std::swap(j, v);
+      const Region area = floor == 1 ? full : Region::of(upper);
+      const std::string base = floor == 1 ? "sill_top" : "second_fl",
+                        top = floor == 1 && storeys == 2 ? "second_fl" : "eave_top";
+      const double usualHead = supportTop(top) - section(top == "second_fl" ? "floor_beam" : "eave_beam").depth;
+      json note = {{"storey", floor}, {"from", pointName(i, j)}, {"to", pointName(u, v)}, {"studs", json::array()}};
+      for (int k = alongX ? i : j; k < (alongX ? u : v); ++k) {
+        // the outline's bays have their studs (verticals())
+        if ((alongX ? area.bayX(k, j) : area.bayY(i, k)) != 2) continue;
+        const gp_Pnt mid = alongX ? gp_Pnt((x(k) + x(k + 1)) / 2, y(j), 0) : gp_Pnt(x(i), (y(k) + y(k + 1)) / 2, 0);
+        const std::string where = alongX ? pointName(k, j) + "〜" + pointName(k + 1, j) : pointName(i, k) + "〜" + pointName(i, k + 1);
+        // what it stands on
+        std::optional<double> foot;
+        for (const auto& p : pieces) {
+          if (!p.hardware.empty() || std::abs(p.from.Z() - p.to.Z()) > 1e-6 || !onSegment(p, mid)) continue;
+          if (floor == 1 ? p.role == "sill" : (p.stage == "2階床組" && (p.role == "floor_beam" || p.role == "rim_beam")))
+            foot = floor == 1 ? height("sill_top") : std::max(foot.value_or(-1e300), p.from.Z());
+        }
+        if (!foot) {
+          noBase.push_back({{"storey", floor}, {"bay", where}});
+          continue;
+        }
+        // what is over it
+        std::optional<double> head;
+        for (const auto& p : pieces) {
+          if (!p.hardware.empty() || !overRoles.count(p.role) || std::abs(p.from.Z() - p.to.Z()) > 1e-6 || !onSegment(p, mid))
+            continue;
+          const double underside = p.from.Z() - p.section.depth;
+          if (underside > *foot + 300 && (!head || underside < *head)) head = underside;
+        }
+        if (!head) noHead.push_back({{"storey", floor}, {"bay", where}});
+        const double h = head.value_or(usualHead);
+        if (h <= *foot + 300) continue;
+        // a column or a stud standing there already
+        const bool taken = std::any_of(pieces.begin(), pieces.end(), [&](const Piece& p) {
+          if (!p.hardware.empty() || (p.role != "column" && p.role != "through_column" && p.role != "stud")) return false;
+          if (std::abs(p.from.X() - p.to.X()) > 1e-6 || std::abs(p.from.Y() - p.to.Y()) > 1e-6) return false;
+          const double d = alongX ? std::abs(p.from.X() - mid.X()) + 1e3 * std::abs(p.from.Y() - mid.Y())
+                                  : std::abs(p.from.Y() - mid.Y()) + 1e3 * std::abs(p.from.X() - mid.X());
+          const double low = std::min(p.from.Z(), p.to.Z()), high = std::max(p.from.Z(), p.to.Z());
+          return d < (p.section.width + section("stud").width) / 2 && low < h - 1 && high > *foot + 1;
+        });
+        if (taken) continue;
+        const std::string key = "stud/" + std::to_string(floor) + "/inner/" + (alongX ? "x/" : "y/") +
+                                std::to_string(alongX ? k : i) + "/" + std::to_string(alongX ? j : k);
+        const auto before = pieces.size();
+        gp_Pnt at = mid;
+        at.SetZ(*foot);
+        stud(at, floor, base, top, *foot, h, key, alongX ? 0.0 : M_PI / 2);
+        made += static_cast<int>(pieces.size() - before);
+        note["studs"].push_back(key);
+      }
+      runs.push_back(note);
+    }
+    if (!noBase.empty())
+      warnings.push_back("内部の壁の " + std::to_string(noBase.size()) + " 区間は、下に" +
+                         "土台・2階の床梁が無いので間柱を立てていません（1 階は interior_sills で土台を入れると立ちます）。");
+    if (!noHead.empty())
+      warnings.push_back("要確認：内部の壁の " + std::to_string(noHead.size()) +
+                         " 区間は、間柱の頭に横架材がありません（階の上の横架材の高さで止めました。頭つなぎ・梁を設計で確かめてください）。");
+    interiorStudNotes = {{"runs", runs}, {"made", made}, {"no_base", noBase}, {"no_head", noHead}};
   }
   // A1-15: joint marks placed from the supports, once every member is planned (docs/research/
   // joint_positions_jhf_spec.md, 木造住宅工事仕様書 2025年版; not law):
@@ -4089,6 +4200,26 @@ struct Plan {
     const std::string ref = levelKey(m.startLevel), stage = role == "floor_beam" ? "2階床組" : "小屋組";
     member(role, key, at(a.first, a.second, top), at(b.first, b.second, top), ref, ref, stage);
     pieceByKey(key)->attributes["beam_support"] = m.key;
+    // Lane wallframe2: a stud of the wall under it (the interior walls' studs, interior_studs) stops at its underside,
+    // as every stud stops under the beam over it; a part left too short to stand goes.
+    {
+      const Piece beam = *pieceByKey(key);
+      for (auto it = pieces.begin(); it != pieces.end();) {
+        const double low = std::min(it->from.Z(), it->to.Z()), high = std::max(it->from.Z(), it->to.Z());
+        if (!it->hardware.empty() || it->role != "stud" || std::hypot(it->from.X() - it->to.X(), it->from.Y() - it->to.Y()) > 1e-6 ||
+            !onSegment(beam, it->from) || high <= bottom + 1e-6 || low >= top - 1e-6) {
+          ++it;
+          continue;
+        }
+        if (bottom - low > 300) {
+          (it->from.Z() >= it->to.Z() ? it->from : it->to).SetZ(bottom);
+          ++it;
+        } else {
+          keys.erase(it->key);
+          it = pieces.erase(it);
+        }
+      }
+    }
     supportNotes.push_back({{"kind", "beam"}, {"role", role}, {"key", key}, {"at", pointName(a.first, a.second) + "-" + pointName(b.first, b.second)},
                             {"storey", storey}, {"over", o->host}, {"for", m.key}});
     for (int side = 0; side < 2; ++side) {
@@ -4289,6 +4420,14 @@ struct Plan {
         b.SetZ(top->first);
         member("column", key, a, b, baseRef, topRef, stage, 0);
         pieces.back().attributes["opening_side"] = what;
+        // Lane wallframe2: on the half module, off the grid crossings by design. No law sets where a column stands
+        // (令43条 its size, 令45条・告示1460号 its joints); a column at the half module beside an opening is common
+        // practice (半間の柱). So check_frame's MOD-01 (柱芯と通り芯) takes it as the designed exception, with this reason,
+        // instead of failing what the generator itself made. A column on a grid line's crossing needs none.
+        if (std::none_of(axes.begin(), axes.end(), [&](const GridAxis& a) { return std::abs(a.offset - t) < 1; }))
+          pieces.back().attributes["module_exception"] =
+              "開口の脇の柱（opening_side_columns）：開口の縁から柱の断面が外れる最初の半モジュール（" + mm(step) +
+              "）の位置。柱の位置を通り芯の交点に限る法の決まりは無く、半間の柱は慣行";
         hardware("column_connection", connection + "/foot", a, baseRef, stage);
         hardware("column_connection", connection + "/head", b, topRef, stage);
         sideColumnNotes.push_back({{"key", key},
@@ -5617,6 +5756,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"member_sections", plan.memberSectionNotes},       // lane frameinputs (抜-2): the posts that followed
              {"noboribari", plan.noboriNotes},                   // lane nobori1: the 登り梁 zones
              {"panels", plan.panelNotes},                        // lane facepanel (M-7): the 面材 sheets, joint studs, 受け材
+             {"interior_studs", plan.interiorStudNotes},         // lane wallframe2: the studs of the interior walls
              {"generation_ms",
               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()}};
     if (const json note = plan.planNote(); !note.is_null()) resultJson["first_floor"] = note;  // lane lshape
