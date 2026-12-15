@@ -690,7 +690,7 @@ std::string normalizeWallInputs(const std::string& input) {
   return in.dump();
 }
 
-Result<std::string> checkWallQuantity(const doc::Document& d, const std::string& options) {
+static Result<std::string> checkWallQuantityMade(const doc::Document& d, const std::string& options) {
   try {
     const json opt = json::parse(options);
     keys(opt, {"inputs", "as_of", "frame", "include_csv"});
@@ -1266,5 +1266,11 @@ std::string wallQuantityCsv(const std::string& report) {
   for (const auto& row : r.at("rows")) write(row, false);
   for (const auto& row : r.at("walls")) write(row, true);
   return out.str();
+}
+// Lane bwspeed: worked out once while the document stays the same (Document::kept: its changes counted, its settings and
+// the day the table's age is read on), as check_structure, check_frame's LAT rows, the N values and add_bearing_wall ask
+// it again of the same state.
+Result<std::string> checkWallQuantity(const doc::Document& d, const std::string& options) {
+  return d.kept<Result<std::string>>("wall_quantity:" + options, [&] { return checkWallQuantityMade(d, options); });
 }
 }  // namespace sbr::construction

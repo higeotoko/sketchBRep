@@ -1,3 +1,4 @@
+#include "CheckMemo.h"  // lane bwspeed
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionFrame.h"
 #include "sbr/Codec.h"
@@ -8,6 +9,7 @@
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
+#include <functional>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRep_Builder.hxx>
 #include <TopExp_Explorer.hxx>
@@ -161,6 +163,7 @@ json reference(const Member& m) {
 }
 
 static Result<std::string> foundationSupportsMade(const doc::Document& d,const std::string& options) {
+  const checkmemo::Pass pass;  // lane bwspeed
   try {
     const auto opt=json::parse(options);
     if(!opt.is_object()) throw std::runtime_error("objectが必要です");
@@ -255,24 +258,38 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
         if(gap < -depth || gap>depth || !xyOverlap(own.bounds,target.bounds)) continue;
         if(tested>=budget) {exhausted=true;row["reason"]="形状比較の上限に達しました。対象を絞って再確認してください";return row;}
         ++tested;
-        gp_Trsf shift;shift.SetTranslation(gp_Vec(0,0,gap));
-        const auto aligned=BRepBuilderAPI_Transform(target.top,shift,true).Shape();
-        TopTools_ListOfShape arguments,tools;arguments.Append(own.bottom);tools.Append(aligned);
-        BRepAlgoAPI_Common common;common.SetArguments(arguments);common.SetTools(tools);
-        // These faces share topology with the document. Boolean defaults can add
-        // pcurves to input edges; inspection must leave native B-reps unchanged.
-        common.SetNonDestructive(true);common.Build();
-        if(!common.IsDone()) {row["reason"]="下面と支持面の交差を計算できません";return row;}
-        double overlap=geom::area(common.Shape());
-        // Lane rebarloft: the part of the base over a 人通口 of this stem (the sill spans it).
-        double bridged=0;
-        if(!target.passageTop.IsNull()) {
-          const auto opening=BRepBuilderAPI_Transform(target.passageTop,shift,true).Shape();
-          TopTools_ListOfShape a2,t2;a2.Append(own.bottom);t2.Append(opening);
-          BRepAlgoAPI_Common over;over.SetArguments(a2);over.SetTools(t2);over.SetNonDestructive(true);over.Build();
-          if(over.IsDone()) bridged=geom::area(over.Shape());
-          overlap+=bridged;
+        // Lane bwspeed: the areas kept by the faces' content and placement and the gap (CheckMemo.h).
+        std::string key;
+        if(checkmemo::enabled()) {
+          const auto a=checkmemo::shapeKey(own.bottom),b=checkmemo::shapeKey(target.top);
+          if(!a.empty() && !b.empty()) key=a+"|"+b+"|"+checkmemo::shapeKey(target.passageTop)+"|"+checkmemo::bits({gap});
         }
+        const auto areas=checkmemo::remember("support_top",key,std::function<checkmemo::Shared()>([&] {
+          checkmemo::Shared out;
+          gp_Trsf shift;shift.SetTranslation(gp_Vec(0,0,gap));
+          const auto aligned=BRepBuilderAPI_Transform(target.top,shift,true).Shape();
+          TopTools_ListOfShape arguments,tools;arguments.Append(own.bottom);tools.Append(aligned);
+          BRepAlgoAPI_Common common;common.SetArguments(arguments);common.SetTools(tools);
+          // These faces share topology with the document. Boolean defaults can add
+          // pcurves to input edges; inspection must leave native B-reps unchanged.
+          common.SetNonDestructive(true);common.Build();
+          if(!common.IsDone()) {out.failed=true;return out;}
+          double overlap=geom::area(common.Shape());
+          // Lane rebarloft: the part of the base over a 人通口 of this stem (the sill spans it).
+          double bridged=0;
+          if(!target.passageTop.IsNull()) {
+            const auto opening=BRepBuilderAPI_Transform(target.passageTop,shift,true).Shape();
+            TopTools_ListOfShape a2,t2;a2.Append(own.bottom);t2.Append(opening);
+            BRepAlgoAPI_Common over;over.SetArguments(a2);over.SetTools(t2);over.SetNonDestructive(true);over.Build();
+            if(over.IsDone()) bridged=geom::area(over.Shape());
+            overlap+=bridged;
+          }
+          out.volume=overlap;out.extra=bridged;
+          return out;
+        }));
+        if(areas.failed) {row["reason"]="下面と支持面の交差を計算できません";return row;}
+        double overlap=areas.volume;
+        const double bridged=areas.extra;
         if(overlap<=1e-4) continue;
         nearest=std::min(nearest,gap);
         auto c=reference(target);c["gap_mm"]=gap;c["overlap_mm2"]=overlap;c["coverage_ratio"]=std::min(1.0,overlap/own.area);

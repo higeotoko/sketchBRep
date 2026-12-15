@@ -43,6 +43,7 @@ add_executable(sbr_core_tests
   test_bearingwall.cpp  # docs/lanes/bearingwall.md (M-5)
   test_frame238b.cpp  # docs/lanes/frame238b.md
   test_facepanel.cpp  # docs/lanes/facepanel.md (M-7)
+  test_bwspeed.cpp  # docs/lanes/bwspeed.md
   test_wallframe.cpp  # docs/lanes/wallframe.md (M-6)
   test_frame_through_columns.cpp
   test_frame_lshape.cpp
