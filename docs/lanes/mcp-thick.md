@@ -108,6 +108,7 @@
 | intersect_faces（レーン intersect、docs/lanes/intersect.md） | get_object（`faces`：分けた面に番号が付く。`history` に「Intersect faces」）。`preview: true` で何も変えずに、分ける物（`divided`：面の数の前後）と分けない物（`skipped`：理由）を返す |
 | soften_edges・unsoften_edges（レーン intersect） | get_object `soft_edges`（柔らかくした辺の番号。レーン intersect で足した）と `hidden_edges`（柔らかくした辺も入る） |
 | mirror・distribute・array_grid（レーン mirror、docs/lanes/mirror.md） | mirror は get_object（鏡に映した物。`history` に「Mirror」。壁は member_info で長さ・壁のまま、建具の左右は list_openings、階段は stair_info の `path`・`handrail`、器具は list_fixtures の `mirrored`）。返事に `ids`・`hands_flipped`・`fixtures_flipped`。distribute・array_grid は list_objects（返事の `ids` が新しいコピー） |
+| stretch（レーン stretch、docs/lanes/stretch.md） | get_object（点・角を動かした物）、壁・部材は member_info の `length`・`height`、動いた開口は list_openings の `center`。返事に `items`（物ごとの `action`：move・length・height・points・openings と `change`）・`refused`・`left`。`preview: true` で何も変えずに同じ返事 |
 | set_locked | get_object `locked`（今回足した） |
 | save_selection・remove_saved_selection（レーン smalltools、docs/lanes/smalltools.md） | saved_selections | 同じキー（name, ids）＋ count・missing（消した物の数）。モデルと一緒に保存し、Undo できる |
 | set_edges_hidden・show_hidden_edges | get_object `hidden_edges`（今回足した。隠した線の番号） |

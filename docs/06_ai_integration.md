@@ -79,6 +79,7 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 - 形の変形: `move_vertices {id, points | vertices | edge, delta | from+to}`（面を平らに保てない動きは拒否、docs/15_reshape.md）
 - 線の非表示: `set_edges_hidden {id, edges, hidden}`, `show_hidden_edges {ids}`（表示だけ、面は分かれたまま）
 - 面の交差・柔らかく（レーン intersect、docs/lanes/intersect.md）: `intersect_faces {ids, with: "selection"|"model", preview}`（交わる線で面を分ける。形は変えない。建築の物は分けず `skipped` に理由）、`soften_edges {ids, angle}`（角度以下の辺を隠して滑らかに。0 で戻す）、`unsoften_edges {ids}`。読み返しは get_object（`faces`・`soft_edges`）
+- 範囲で伸縮（レーン stretch、docs/lanes/stretch.md）: `stretch {region: {min, max} | {outline: [[x, y]…], z?: [lo, hi]}, vector | from+to, ids?, preview?}`（範囲の中の点だけ動かす。丸ごと入った物は移動、壁は片端が入れば長さ（壁に沿う向きだけ）・上だけなら高さ、部材は端、線・立体は点、床は外形の角、開口は中心が入れば一緒に動く。壁のつながりが切れる・屋根などを横切る時は理由を返して何も変えない）。読み返しは get_object・member_info・list_openings
 - 消しゴム（線）: `erase_line {id, edge}`（区間だけ消す / 面の外周なら面を消して線を残す / ソリッドの角なら 2 面を消して開いた形に）
 - 表示状態: `hide` / `unhide_all`（非表示は描画・吸着・出力の対象外）, `set_section`（断面。平面図・断面図の切断）, `list_tags`, `set_tag_visible`
 - 3DM: `export_3dm` / `import_3dm`（ファイル系なのでアプリ経由では無効、`sbr_cli` 等で使用）
