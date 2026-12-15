@@ -24,6 +24,7 @@ add_library(sbr_core STATIC
   src/WallJunctions.cpp
   src/TrimExtend.cpp  # lane trimedit
   src/IntersectSoften.cpp  # lane intersect
+  src/StretchRegion.cpp  # lane stretch
   src/Roof.cpp
   src/RoofCut.cpp
   src/RoofFlashing.cpp

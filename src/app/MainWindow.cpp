@@ -45,6 +45,7 @@
 #include "PileTool.h"        // lane pile3
 #include "TrimTools.h"       // lane trimedit
 #include "MirrorTools.h"      // lane mirror
+#include "StretchTools.h"     // lane stretch
 #include <QTemporaryDir>
 
 #include <algorithm>
@@ -250,6 +251,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   trimTool_ = std::make_unique<TrimTool>(*this);            // lane trimedit
   mirrorTool_ = std::make_unique<MirrorTool>(*this);  // lane mirror
   arrayTool_ = std::make_unique<ArrayTool>(*this);    // lane mirror
+  stretchTool_ = std::make_unique<StretchTool>(*this);  // lane stretch
   protractorTool_ = std::make_unique<ProtractorTool>(*this);
   pasteTool_ = std::make_unique<PasteTool>(*this);
   polygonTool_ = std::make_unique<PolygonTool>(*this);
@@ -2209,6 +2211,8 @@ void MainWindow::buildMenus() {
       // lane mirror: Shift+M (鏡 goes with move) and Shift+A (配列). Not x, *, / or digits (typed values).
       {tr("鏡像"), QStringLiteral("Shift+M"), ToolId::Mirror, CursorKind::Mirror},
       {tr("配列"), QStringLiteral("Shift+A"), ToolId::Array, CursorKind::Array},
+      // lane stretch: Shift+N (伸 = nobi). Not S (尺度) and not x, *, / or digits (typed values).
+      {tr("伸縮"), QStringLiteral("Shift+N"), ToolId::Stretch, CursorKind::Stretch},
       {tr("曲線"), QStringLiteral("N"), ToolId::Curve, CursorKind::Curve},
       {tr("回転体"), QStringLiteral("V"), ToolId::Revolve, CursorKind::Revolve},
       {tr("フォローミー"), QStringLiteral("Shift+F"), ToolId::FollowMe, CursorKind::FollowMe},
@@ -3711,7 +3715,8 @@ void MainWindow::buildAiBridge() {
         {"door_swing", ToolId::DoorSwing}, {"site_north", ToolId::SiteNorth}, {"device", ToolId::Device},
         {"fixture", ToolId::Fixture}, {"fence", ToolId::Fence}, {"pile", ToolId::Pile},
         {"edge_point", ToolId::EdgePoint}, {"trim", ToolId::Trim} /* lane trimedit */,
-        {"mirror", ToolId::Mirror}, {"array", ToolId::Array} /* lane mirror */};
+        {"mirror", ToolId::Mirror}, {"array", ToolId::Array} /* lane mirror */,
+        {"stretch", ToolId::Stretch} /* lane stretch */};
     const std::string name = a.value("tool", std::string());
     const auto it = tools.find(name);
     if (it == tools.end()) {
@@ -4284,6 +4289,7 @@ void MainWindow::activateTool(ToolId id) {
     case ToolId::Trim: active_ = trimTool_.get(); break;            // lane trimedit
     case ToolId::Mirror: active_ = mirrorTool_.get(); break;  // lane mirror
     case ToolId::Array: active_ = arrayTool_.get(); break;    // lane mirror
+    case ToolId::Stretch: active_ = stretchTool_.get(); break;  // lane stretch
     case ToolId::WorkAxis: active_ = workAxisTool_.get(); break;  // C9-1 段4 (docs/lanes/ux4.md)
     case ToolId::Roof: active_ = roofTool_.get(); break;
     case ToolId::Stair: active_ = stairTool_.get(); break;

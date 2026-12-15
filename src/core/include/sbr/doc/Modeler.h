@@ -1828,6 +1828,52 @@ class Modeler {
     std::optional<ObjectId> made;
   };
   Result<TrimResult> trim(const TrimRequest& request);
+  // --- stretch by a region (lane stretch, G-F; docs/lanes/stretch.md; StretchRegion.cpp) -----
+  // AutoCAD's STRETCH / SketchUp's move of corners picked by a window: the points inside a region
+  // move by `delta`, the rest stay, so the things the region cuts across grow or shrink.
+  //  - wholly inside: moved (any object);
+  //  - a line / curve through points / face / solid / shell: its points (corners) inside move
+  //    (solids and faces through moveVertices, folded where a face would bend);
+  //  - a wall (wall tool): one end inside -> its length (change_member {length, fixed_end}), the
+  //    delta along its line only; its top only inside, a delta straight up / down -> its height;
+  //    openings whose middle is inside move with the delta;
+  //  - a member: its end inside moves (its length and direction change);
+  //  - a slab: its outline corners inside move (level only); a dimension: its end inside moves.
+  // Wall joints (docs/90 B-04) as trim / extend keeps them: a moving wall end joined to a wall
+  // that stays, a wall joined to a part that would go: refused with the reason. Things whose
+  // sizes their own tool keeps (roofs, stairs, balconies, ...), groups and components cut across
+  // by the region are refused; grids, guides and images are left as they are.
+  struct StretchRegion {
+    std::optional<std::pair<gp_Pnt, gp_Pnt>> box;  // world min / max corners
+    std::vector<gp_Pnt> outline;                     // or a polygon in plan (x, y) ...
+    double zMin = -1.0e12, zMax = 1.0e12;            // ... between these heights
+    std::function<bool(const gp_Pnt&)> test;         // or any test (a view's screen rectangle)
+    bool contains(const gp_Pnt& world) const;
+  };
+  struct StretchRequest {
+    StretchRegion region;
+    gp_Vec delta;
+    std::vector<ObjectId> ids;  // only these (whole objects); empty: every visible object here
+  };
+  struct StretchItem {
+    ObjectId id;
+    std::string name;
+    std::string target;  // wall, member, slab, line, curve, dimension, shape, object
+    std::string action;  // move, length, height, points, openings
+    std::string end;     // the end that moves (start / end) for a length
+    double change = 0.0;  // length / height added (+) or taken away (-), mm
+    int points = 0;       // points / corners that move
+    std::vector<std::string> openings;  // ids of openings moving with the delta
+  };
+  struct StretchPlan {
+    std::vector<StretchItem> items;
+    std::vector<std::pair<ObjectId, std::string>> refused;  // id, why
+    std::vector<ObjectId> left;  // cut across but left as they are (grids, guides, images)
+  };
+  // Nothing changes: what the stretch would do and what it would refuse.
+  Result<StretchPlan> planStretch(const StretchRequest& request) const;
+  // Done as planned, one undo step; nothing changes when anything is refused (the reason names it).
+  Result<StretchPlan> stretchRegion(const StretchRequest& request);
   // The solid hollowed, these faces (world) left open; returns the
   // thickness's parameter key. One undo step.
   Result<std::string> shellSolid(const ObjectId& id, const std::vector<TopoDS_Face>& worldFaces, double thickness);
