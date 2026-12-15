@@ -221,8 +221,15 @@ TEST_F(EarthFloors, APartOfARoom) {
   EXPECT_EQ(r.at("whole"), false);
   EXPECT_EQ(r.at("frames")[0].at("status"), "remade");
   EXPECT_EQ(r.at("foundations")[0].at("status"), "remade");
-  ASSERT_EQ(r.at("steps").size(), 2u) << r.dump();  // the two sides inside the room
-  for (const auto& s : r.at("steps")) EXPECT_NEAR(s.at("length").get<double>(), 2 * M, 1.0);
+  // The two sides inside the room (lane drawsmall2: between the posts at their ends, a little shorter; split where a
+  // post stands in a side).
+  ASSERT_GE(r.at("steps").size(), 2u) << r.dump();
+  double along = 0;
+  for (const auto& s : r.at("steps")) {
+    EXPECT_LE(s.at("length").get<double>(), 2 * M + 1.0);
+    along += s.at("length").get<double>();
+  }
+  EXPECT_GT(along, 2 * 2 * M - 4 * 150.0) << r.dump();
   EXPECT_TRUE(sillAt(4 * M, M));
   EXPECT_TRUE(sillAt(5 * M, 2 * M));
   const auto concrete = ofKind("foundation_earth_floor");
@@ -240,6 +247,39 @@ TEST_F(EarthFloors, APartOfARoom) {
   EXPECT_EQ(whole.at("whole"), true);
   EXPECT_TRUE(ofKind("entrance_step").empty());
   EXPECT_NEAR(*roomFinishOf(*m.document().find(room)).floorOffset, -180, 1e-9);
+}
+
+// Lane drawsmall2 (SF-1, SF-2): the steps take no room of the raised floor (the floor made by the slab tool, the frame's
+// joists and sheathing) nor of the posts: the interference check finds nothing with them. Their tops stay at the FL,
+// their back faces at or past the earth floor's sides (towards the earth floor), and they still run most of each side.
+TEST_F(EarthFloors, StepsTakeNoRoomOfTheRaisedFloorOrThePosts) {
+  house();
+  const std::string room = ok("create_room", {{"at", {2 * M, 2 * M}}, {"base", fl}, {"name", "玄関ホール"}}).at("id");
+  const json outline = json::array({{4 * M, 0}, {6 * M, 0}, {6 * M, 2 * M}, {4 * M, 2 * M}});
+  const json r = ok("make_earth_floor", {{"room", room}, {"outline", outline}, {"floor_offset", -180}});
+  const auto steps = ofKind("entrance_step");
+  ASSERT_FALSE(steps.empty()) << r.dump();
+  double west = 0, north = 0;
+  for (const auto& id : steps) {
+    const auto b = box(id);
+    EXPECT_NEAR(b[5], fl, 1e-6);
+    const bool alongY = b[4] - b[1] > b[3] - b[0];
+    if (alongY) {
+      EXPECT_GE(b[0], 4 * M - 1.0) << "the west side's step stands in the raised floor";
+      west += b[4] - b[1];
+    } else {
+      EXPECT_LE(b[4], 2 * M + 1.0) << "the north side's step stands in the raised floor";
+      north += b[3] - b[0];
+    }
+    const json c = ok("check_interference", {{"ids", {id}}, {"against", "model"}, {"include_hidden", true}});
+    EXPECT_EQ(c.at("count"), 0) << c.at("clashes").dump().substr(0, 600);
+  }
+  EXPECT_GT(west, 2 * M - 300);
+  EXPECT_GT(north, 2 * M - 300);
+  // Said how they were put.
+  bool told = false;
+  for (const auto& n : r.at("notes")) told |= n.get<std::string>().find("柱・間柱・筋かいの所では框を分けました") != std::string::npos;
+  EXPECT_TRUE(told) << r.at("notes").dump();
 }
 
 // An outline off the frame's grid: told, not refused; the floor is still opened and the concrete made.

@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/ConstructionFoundation.h"
+#include "sbr/Interference.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 
@@ -281,6 +282,117 @@ std::vector<StepRun> stepRuns(const Document& d, const RoomInfo& room, const Ear
       }
     }
   }
+  return out;
+}
+
+// Lane drawsmall2: a step put where nothing else is. Before, it was drawn centred on the earth floor's side, so its back
+// half stood in the raised floor (the floor, the edge joist, the sheathing) and its ends in the posts (例題E 13・G 14・
+// H 5 overlaps in the interference check). The rule (SF-1, SF-2):
+//  SF-1 Its back face goes to the raised floor's edge: what lies along the run in the step's height (the floor, a joist,
+//       the sheathing; an overlap at least 300 mm and twice as long as it is deep across, or half the piece) pushes the step towards the earth floor, to just past
+//       its reach. The step keeps its width and depth.
+//  SF-2 What stands across it (a post, a stud, a brace, a joist end at a corner) splits it: the step runs between them,
+//       as a 上がり框 is fitted between the posts. Pieces under 100 mm are left out.
+// The overlaps are read from the interference check (the shapes, not their boxes: a wall's box holds its doorway), up to
+// six rounds; whatever still overlaps then is kept and told, and a run left with no piece is told too.
+struct StepPiece {
+  ObjectId id;
+  double length = 0;
+};
+struct StepFit {
+  std::vector<StepPiece> pieces;
+  bool moved = false;  // pushed back or split
+  bool left = false;   // something still overlaps
+  bool none = false;   // no piece is left (all of it stood in something)
+};
+StepFit fitStep(Modeler& m, const StepRun& run, Modeler::MemberSpec spec, double floorZ, const ObjectId& roomId) {
+  StepFit out;
+  const double len = std::hypot(run.b.X() - run.a.X(), run.b.Y() - run.a.Y());
+  if (len < 1e-6) return out;
+  const double ux = (run.b.X() - run.a.X()) / len, uy = (run.b.Y() - run.a.Y()) / len;
+  const double nx = -uy, ny = ux;  // towards the earth floor (the outline is counter-clockwise: its inside on the left)
+  const double width = spec.section.width;
+  double back = -width / 2;  // the back face across the run (towards the earth floor positive): centred, as before
+  std::vector<std::pair<double, double>> pieces{{0.0, len}};
+  constexpr double kShortest = 100.0;
+  std::vector<ObjectId> made;
+  const auto make = [&] {
+    made.clear();
+    const double middle = back + width / 2;
+    for (const auto& [lo, hi] : pieces) {
+      spec.start = gp_Pnt(run.a.X() + ux * lo + nx * middle, run.a.Y() + uy * lo + ny * middle, floorZ);
+      spec.end = gp_Pnt(run.a.X() + ux * hi + nx * middle, run.a.Y() + uy * hi + ny * middle, floorZ);
+      const auto id = m.createMember(spec);
+      if (!id) throw std::runtime_error("上がり框を作れません: " + id.error());
+      if (const Status st = m.setAttribute({*id}, kStepRoom, roomId); !st) throw std::runtime_error(st.message());
+      made.push_back(*id);
+    }
+  };
+  make();
+  for (int round = 0; round < 6; ++round) {
+    bool changed = false, overlaps = false;
+    double nextBack = back;
+    std::vector<std::pair<double, double>> next;
+    for (std::size_t k = 0; k < made.size(); ++k) {
+      interference::Options options;
+      options.ids = {made[k]};
+      options.againstModel = true;
+      options.includeHidden = true;
+      const json found = interference::checkInterference(m.document(), options);
+      const auto [lo, hi] = pieces[k];
+      std::vector<std::pair<double, double>> cuts;
+      for (const auto& clash : found.value("clashes", json::array())) {
+        const auto& lo3 = clash.at("bounds").at("min");
+        const auto& hi3 = clash.at("bounds").at("max");
+        double s0 = 1e300, s1 = -1e300, c0 = 1e300, c1 = -1e300;
+        for (const double x : {lo3[0].get<double>(), hi3[0].get<double>()})
+          for (const double y : {lo3[1].get<double>(), hi3[1].get<double>()}) {
+            const double dx = x - run.a.X(), dy = y - run.a.Y();
+            const double along = dx * ux + dy * uy, across = dx * nx + dy * ny;
+            s0 = std::min(s0, along);
+            s1 = std::max(s1, along);
+            c0 = std::min(c0, across);
+            c1 = std::max(c1, across);
+          }
+        overlaps = true;
+        // Lies along it: long beside its width (a joist, the floor; a sheathing panel of one bay too, 910 x 60 under
+        // the step), or most of a short piece. A post, a stud, a brace or a joist's end crosses it on a short length.
+        const double along = s1 - s0, across = c1 - c0;
+        if (along >= std::max(300.0, 2.0 * across) || along >= 0.5 * (hi - lo)) nextBack = std::max(nextBack, c1);  // SF-1
+        else cuts.push_back({s0, s1});                                                                                 // SF-2
+      }
+      // The piece less what stands across it.
+      std::sort(cuts.begin(), cuts.end());
+      double from = lo;
+      for (const auto& [x0, x1] : cuts) {
+        if (x0 > from) next.push_back({from, std::min(x0, hi)});
+        from = std::max(from, x1);
+      }
+      if (from < hi) next.push_back({from, hi});
+      changed |= !cuts.empty();
+    }
+    if (!overlaps) break;
+    if (nextBack > back + 1e-6) {
+      // Pushed back first: what stands across it is looked at again where it then is (a cut made before the push could
+      // split it at a post it no longer reaches).
+      back = nextBack;
+      next = pieces;
+      changed = true;
+    }
+    if (!changed || round == 5) {
+      out.left = true;
+      break;
+    }
+    next.erase(std::remove_if(next.begin(), next.end(), [&](const auto& p) { return p.second - p.first < kShortest; }), next.end());
+    pieces = std::move(next);
+    out.moved = true;
+    if (const Status st = m.remove(made); !st) throw std::runtime_error(st.message());
+    made.clear();
+    if (pieces.empty()) break;
+    make();
+  }
+  for (std::size_t k = 0; k < made.size(); ++k) out.pieces.push_back({made[k], pieces[k].second - pieces[k].first});
+  out.none = out.pieces.empty();
   return out;
 }
 
@@ -570,29 +682,39 @@ Result<std::string> makeEarthFloor(Modeler& m, const std::string& argsJson) {
     if (s.step && s.floorOffset < -1.0) {
       const std::vector<RoomInfo> now = m.rooms();
       const RoomInfo* r = findRoom(now, roomId);
+      bool fitted = false, unfitted = false, ran = false;
+      std::vector<std::string> lost;
       for (const StepRun& run : r ? stepRuns(m.document(), *r, s) : std::vector<StepRun>()) {
         double sillTop = 0, sillWidth = 0;
         const bool sill = sillUnder(m.document(), (run.a.X() + run.b.X()) / 2, (run.a.Y() + run.b.Y()) / 2, s.floorZ, sillTop, sillWidth);
         Modeler::MemberSpec spec;
-        spec.start = gp_Pnt(run.a.X(), run.a.Y(), s.floorZ);
-        spec.end = gp_Pnt(run.b.X(), run.b.Y(), s.floorZ);
         const auto tidy = [](double v) { return std::round(v * 10) / 10; };  // the bounds are a hair off the sizes
         spec.section.width = tidy(run.width > 1.0 ? run.width : sill ? sillWidth : 120.0);
         spec.section.depth = tidy(sill && s.floorZ - sillTop > 5.0 ? std::min(s.floorZ - sillTop, -s.floorOffset) : std::min(40.0, -s.floorOffset));
         spec.anchor.up = 1;  // drawn on its top edge: the raised floor's FL
         spec.role = kStepKind;
         spec.name = "上がり框";
-        const auto made = m.createMember(spec);
-        if (!made) throw std::runtime_error("上がり框を作れません: " + made.error());
-        fail(m.setAttribute({*made}, kStepRoom, roomId));
-        result["steps"].push_back({{"id", *made}, {"where", run.where}, {"length", std::round(run.a.Distance(run.b))},
-                                   {"width", std::round(spec.section.width * 10) / 10}, {"depth", std::round(spec.section.depth * 10) / 10}});
+        const StepFit fit = fitStep(m, run, spec, s.floorZ, roomId);
+        ran = true;
+        fitted |= fit.moved;
+        unfitted |= fit.left;
+        if (fit.none) lost.push_back(run.where);
+        for (const StepPiece& piece : fit.pieces)
+          result["steps"].push_back({{"id", piece.id}, {"where", run.where}, {"length", std::round(piece.length)},
+                                     {"width", std::round(spec.section.width * 10) / 10}, {"depth", std::round(spec.section.depth * 10) / 10}});
       }
-      if (result["steps"].empty())
+      if (!ran)
         result["notes"].push_back("上がり框は作っていません：土間の辺に、室の中の辺も、内壁の戸もありません（外壁の戸だけの土間）。");
-      else
+      for (const std::string& where : lost)
+        result["notes"].push_back("上がり框（" + where + "）は、床組・柱と重ならずに置ける所が無く、作っていません。");
+      if (!result["steps"].empty())
         result["notes"].push_back("上がり框は、段差の所の床の端の材を箱で描いた物です（天端は FL、見込みは下の土台の幅か壁の厚さ、成は床の厚さ）。"
                                   "寸法は描くための目安で、製品・仕様書の寸法ではありません。");
+      if (fitted)
+        result["notes"].push_back("上がり框は、上がる側の床（床・根太・床板）の端の外に置き（後ろの面を床組の端に合わせて土間の側へ寄せた）、"
+                                  "柱・間柱・筋かいの所では框を分けました（框が床組や柱と同じ所を占めないように）。");
+      if (unfitted)
+        result["notes"].push_back("上がり框の一部は、床組・柱と重ならない置き方が見つからず、重なったままです（干渉検査で場所が分かります）。");
     }
   } catch (const std::exception& e) {
     m.history().abortGroup();
