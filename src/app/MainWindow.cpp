@@ -1319,7 +1319,9 @@ void MainWindow::buildUi() {
     QTimer::singleShot(0, this, [this, args] { putBearingWall(args.toStdString()); });
   });
   // Lane wallframe (M-6): 壁から架構を作る from the properties panel (walls selected).
-  connect(panel_, &PropertiesPanel::wallFrameRequested, this, [this] { QTimer::singleShot(0, this, [this] { makeFrameFromWalls(); }); });
+  connect(panel_, &PropertiesPanel::wallFrameRequested, this, [this](const QString& options) {
+    QTimer::singleShot(0, this, [this, options] { makeFrameFromWalls(options); });
+  });
   // Lane frame238 (B): the joint (継手の形・緊結) or the cross brace's reinforcement for the selected members.
   connect(panel_, &PropertiesPanel::frameJointChosen, this,
           [this](const std::vector<doc::ObjectId>& ids, const QString& spec, const QString& product, const QString& source,

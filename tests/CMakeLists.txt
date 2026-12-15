@@ -44,6 +44,7 @@ add_executable(sbr_core_tests
   test_frame238b.cpp  # docs/lanes/frame238b.md
   test_facepanel.cpp  # docs/lanes/facepanel.md (M-7)
   test_wallframe.cpp  # docs/lanes/wallframe.md (M-6)
+  test_wallframe2.cpp  # docs/lanes/wallframe2.md (M-6 の残り)
   test_frame_through_columns.cpp
   test_frame_lshape.cpp
   test_frame_roof_fit.cpp

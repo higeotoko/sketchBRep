@@ -633,8 +633,16 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       if (!so || !so->attributes.count("kind") || so->attributes.at("kind") != "wall") return;
     }
     bool framed = false;
+    nlohmann::json made = nlohmann::json::object();  // lane wallframe2: the options the frame was made with
     for (const auto& o : modeler.document().objects())
-      if (const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) framed = true;
+      if (const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) {
+        framed = true;
+        const auto manifest = nlohmann::json::parse(g->constructionFrame, nullptr, false);
+        if (manifest.is_object() && manifest.contains("inputs") && manifest.at("inputs").contains("from_walls") &&
+            manifest.at("inputs").at("from_walls").is_object())
+          made = manifest.at("inputs").at("from_walls").value("options", nlohmann::json::object());
+      }
+    if (!made.is_object()) made = nlohmann::json::object();
     auto* title = new QLabel(tr("<b>架構</b>"));
     title->setObjectName(QStringLiteral("partTitle"));
     form_->addRow(title);
@@ -642,8 +650,24 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     make->setObjectName(QStringLiteral("wallFrameApply"));
     make->setToolTip(tr("描いた壁の線・角・T 字・十字・開口から、柱・間柱・土台・横架材・まぐさ・窓台・受けを作ります"
                         "（通り芯が無くても作れます。AI の generate_frame {from_walls} と同じ。Ctrl+Z で 1 回で戻せます）"));
+    // Lane wallframe2: what goes in besides the columns, sills and beams (the same as from_walls' options).
+    auto* studs = new QCheckBox(tr("内部の壁に間柱"));
+    studs->setObjectName(QStringLiteral("wallFrameInteriorStuds"));
+    studs->setChecked(made.value("interior_studs", true));
+    studs->setToolTip(tr("内部の壁にも、外周と同じに 1 マスの真ん中に間柱を立てます（窓の脇の縦材は片側 1 本のまま）"));
+    auto* sides = new QCheckBox(tr("幅 910 を超える開口の脇に柱"));
+    sides->setObjectName(QStringLiteral("wallFrameOpeningSideColumns"));
+    sides->setChecked(made.value("opening_side_columns", std::string("none")) == "auto");
+    sides->setToolTip(tr("開口の縁から柱が外れる最初の半モジュール（455）に柱を立てます。既定は立てずに受けで受けます"
+                         "（照合 MOD-01 はこの柱を「開口の脇の柱」として対象外にします）"));
+    form_->addRow(studs);
+    form_->addRow(sides);
     form_->addRow(make);
-    connect(make, &QPushButton::clicked, this, [this] { emit wallFrameRequested(); });
+    connect(make, &QPushButton::clicked, this, [this, studs, sides] {
+      nlohmann::json options = {{"interior_studs", studs->isChecked()},
+                                {"opening_side_columns", sides->isChecked() ? "auto" : "none"}};
+      emit wallFrameRequested(QString::fromStdString(options.dump()));
+    });
   };
   if (selection.size() != 1) {
     QString text = selection.empty() ? tr("未選択") : tr("%1 個のオブジェクト").arg(selection.size());

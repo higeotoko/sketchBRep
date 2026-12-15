@@ -619,19 +619,25 @@ struct Reader {
       if (!upperOnly.empty()) inputs["no_first_storey_columns"] = upperOnly;
       report["upper_columns_on_beams"] = names;
       // the second storey's walls with no wall of the first under them
-      json over = json::array();
+      // Lane wallframe2: each has a beam under it. Along Y: the floor beam of its line (one is made on a line that has
+      // none of its own: upper_wall_beams); along X: the cross beams of its line, from floor beam to floor beam (the
+      // generator runs them on across a line with no floor beam). On the second storey's outline: the 胴差.
+      json over = json::array(), beamsUnder = json::array();
       for (const auto& [key, list] : walled) {
         const auto& [s, fam, k, a] = key;
         if (s != 2 || walled.count({1, fam, k, a})) continue;
         const bool alongX = fam == 1;
         const auto from = alongX ? name(a, k) : name(k, a), to = alongX ? name(a + 1, k) : name(k, a + 1);
-        std::string carried;
-        if (!alongX && !ax[k].secondary) carried = "床梁・胴差（" + std::string("X") + std::to_string(k + 1) + " 通り）";
-        else if (alongX && (plan[2].bayX(a, k) == 1)) carried = "胴差（Y" + std::to_string(k + 1) + " 通り）";
-        else carried = "直交する床梁（要確認：壁の下に梁がありません）";
+        const bool rim = alongX ? plan[2].bayX(a, k) == 1 : plan[2].bayY(k, a) == 1;
+        std::string carried, line = std::string(alongX ? "Y" : "X") + std::to_string(k + 1);
+        if (rim) carried = "胴差（" + line + " 通り）";
+        else if (!alongX) carried = std::string("床梁（") + line + " 通り" + (ax[k].secondary ? "。この壁のために足す" : "") + "）";
+        else carried = "床梁（" + line + " 通り、直交する床梁から床梁まで）";
         over.push_back({{"wall", walls[list.front()].o->id}, {"from", from}, {"to", to}, {"carried_by", carried}});
+        if (!rim) beamsUnder.push_back(alongX ? json{{"from", {a, k}}, {"to", {a + 1, k}}} : json{{"from", {k, a}}, {"to", {k, a + 1}}});
       }
       report["upper_walls_over_rooms"] = over;
+      inputs["upper_wall_beams"] = beamsUnder;  // always (empty too), as interior_studs
     }
     // interior sills under the first storey's interior walls
     if (options.value("interior_sills", true)) {
@@ -652,6 +658,32 @@ struct Reader {
           }
       }
       if (!sills.empty()) inputs["interior_sills"] = sills;
+    }
+    // Lane wallframe2: the studs of the interior walls, storey by storey (the generator puts one in the middle of each
+    // bay, as on the outline; the openings' uprights take the studs near them).
+    // Always written (empty when asked not to): made again over a frame (replace), the frame's inputs are taken first and
+    // a key not written would keep the studs made before.
+    {
+      json studs = json::array();
+      for (int s = 1; s <= storeys; ++s)
+        for (int fam = 0; fam < 2; ++fam) {
+          const bool alongX = fam == 1;
+          const int lines = alongX ? ny() : nx(), bays = alongX ? nx() : ny();
+          for (int k = 0; k <= lines; ++k)
+            for (int a = 0; a < bays;) {
+              const auto interior = [&](int b) {
+                return wallBay(s, alongX, k, b) && (alongX ? plan[s].bayX(b, k) : plan[s].bayY(k, b)) == 2;
+              };
+              if (!interior(a)) { ++a; continue; }
+              int b = a;
+              while (b < bays && interior(b)) ++b;
+              json run = alongX ? json{{"from", {a, k}}, {"to", {b, k}}} : json{{"from", {k, a}}, {"to", {k, b}}};
+              run["storey"] = s;
+              studs.push_back(run);
+              a = b;
+            }
+        }
+      inputs["interior_studs"] = options.value("interior_studs", true) ? studs : json::array();
     }
     // openings
     json hosts = json::array();

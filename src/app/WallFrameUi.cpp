@@ -12,12 +12,22 @@
 namespace sbr::app {
 using json = nlohmann::json;
 
-bool MainWindow::makeFrameFromWalls() {
+bool MainWindow::makeFrameFromWalls(const QString& options) {
   json args = {{"from_walls", true}, {"preview", true}};
   std::string frame;
   int frames = 0;
+  json made = json::object();  // lane wallframe2: the options the frame there was made with (kept from the menu)
   for (const auto& o : modeler_.document().objects())
-    if (const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) frame = o.id, ++frames;
+    if (const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) {
+      frame = o.id, ++frames;
+      const json manifest = json::parse(g->constructionFrame, nullptr, false);
+      if (manifest.is_object() && manifest.contains("inputs") && manifest.at("inputs").contains("from_walls") &&
+          manifest.at("inputs").at("from_walls").is_object())
+        made = manifest.at("inputs").at("from_walls").value("options", json::object());
+    }
+  // Lane wallframe2: the panel's choices, else those the frame was made with.
+  json chosen = options.isEmpty() ? made : json::parse(options.toStdString(), nullptr, false);
+  if (chosen.is_object() && !chosen.empty()) args["from_walls"] = chosen;
   if (frames > 1) {
     reportError(tr("木造架構が %1 つあります。作り直す架構を 1 つにしてから使います（AI なら generate_frame の replace）").arg(frames));
     return false;
