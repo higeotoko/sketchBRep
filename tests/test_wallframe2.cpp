@@ -198,15 +198,17 @@ TEST_F(WallFrame2, StudsInTheInteriorWalls) {
   EXPECT_EQ(ruleFails(f, {"COM-01", "COM-02"}), 0) << json(f).dump();
 }
 
-// A window in an interior wall: one upright each side (the 受け), no interior stud left beside it (docs/452 の補足).
+// A window in an interior wall: one upright each side (lane framefix D-1: a 窓柱 of the columns' section where no column
+// stands there; a 受け only where none can stand), no interior stud left beside it (docs/452 の補足).
 TEST_F(WallFrame2, OneUprightEachSideOfAnInteriorWindow) {
   house();
   ok("place_openings", {{"host", lowerY}, {"face_normal", {1, 0, 0}}, {"at", {3 * M, 1.5 * M, FL1 + 800 + 550}},
                         {"width", 780}, {"height", 1100}, {"sill", 800}});
   const json made = make();
   std::vector<double> jacks;
-  for (const auto& p : parts("stud"))
-    if (std::abs((p.x0 + p.x1) / 2 - 3 * M) < 30 && m.document().find(p.id)->attributes.count("opening_jack"))
+  for (const auto& p : parts())
+    if (std::abs((p.x0 + p.x1) / 2 - 3 * M) < 30 && (m.document().find(p.id)->attributes.count("opening_jack") ||
+                                                     m.document().find(p.id)->attributes.count("opening_post")))
       jacks.push_back((p.y0 + p.y1) / 2);
   ASSERT_FALSE(jacks.empty());
   for (const auto& p : parts("stud")) {

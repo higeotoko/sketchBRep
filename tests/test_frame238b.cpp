@@ -261,10 +261,11 @@ TEST_F(Frame238b, TheOldExclusionsAreRowsOfTheTable) {
   EXPECT_EQ(count(report, "COM-01", "fail", "solid_intersection"), 1) << report.dump();
 }
 
-// 例題N's BRC-01: a 登り梁 house's braced wall on the line under the 棟木. Its columns rise to the 棟木 and nothing runs
-// along the wall at the eaves: the brace's head goes to the columns' top, under the 棟木 that heads them (令45条3項), and
-// BRC-01 counts the 棟木 as the 横架材 there.
-TEST_F(Frame238b, ABraceUnderTheRidgeOfASlopedBeamRoofEndsAtTheRidge) {
+// 例題N's BRC-01: a 登り梁 house's braced wall on the line under the 棟木. Its columns rise to the 棟木. Lane framefix
+// (D-4, docs/453 §4.2; the owner's pick of wallframe2 問い 2 案 B): a 頭つなぎ runs along the braced wall at the 桁's
+// height, cut at those columns, and the brace runs from the sill to it (横架材 to 横架材), no longer up to the 棟木
+// (frame238b's rule, kept for a column rising with no 横架材 at all: BRC-01 counts the 棟木 as the 横架材 there).
+TEST_F(Frame238b, ABraceUnderTheRidgeOfASlopedBeamRoofEndsAtTheHeadTie) {
   json inputs = {{"x_bays", 8}, {"y_bays", 6}, {"storeys", 1}, {"roof", "gable"}, {"ridge_axis", "x"},
                  {"columns", json::array({{2, 3}, {3, 3}, {4, 3}, {6, 3}})},
                  {"braces", json::array({{{"storey", 1}, {"from", {2, 3}}, {"to", {3, 3}}}})}};
@@ -290,7 +291,16 @@ TEST_F(Frame238b, ABraceUnderTheRidgeOfASlopedBeamRoofEndsAtTheRidge) {
   double bx, by, bz, bX, bY, bZ;
   m.document().worldBounds(*brace).Get(bx, by, bz, bX, bY, bZ);
   EXPECT_GT(rz, eaveTop);  // the 棟木 is above the eaves: the columns under it rise past the storey
-  EXPECT_NEAR(bZ, rz, 30) << "the brace's head reaches the 棟木's underside";
+  ASSERT_FALSE(result.value("head_ties", json::array()).empty()) << result.value("warnings", json()).dump().substr(0, 1500);
+  double tieUnder = 1e300;
+  for (const auto& o : m.document().objects())
+    if (o.attributes.count("head_tie") && !o.attributes.count("display_only")) {
+      double tx, ty, tz, tX, tY, tZ;
+      m.document().worldBounds(o).Get(tx, ty, tz, tX, tY, tZ);
+      EXPECT_NEAR(tZ, eaveTop, 1) << "the 頭つなぎ's top with the 桁's";
+      tieUnder = std::min(tieUnder, tz);
+    }
+  EXPECT_NEAR(bZ, tieUnder, 30) << "the brace's head at the 頭つなぎ's underside";
   const auto report = check({{"rules", {"BRC-01", "BRC-02", "COM-01"}}});
   EXPECT_EQ(count(report, "BRC-01", "fail"), 0) << report.dump().substr(0, 2000);
   EXPECT_EQ(count(report, "BRC-01", "pass"), 1);
@@ -388,9 +398,10 @@ TEST_F(Frame238b, ALeanTosRidgeStopsAtTheUpperWallBetweenItsColumns) {
 
 // The owner (2026-12-14): a brace that reaches past its storey's 横架材 height (here to the 棟木) is told 要確認 (BRC-02
 // not evaluated) with the fix of a 横架材 at the eaves; the wall quantity counts it as before. A brace of the usual
-// height in the same frame stays a pass.
+// height in the same frame stays a pass. (Lane framefix: the generator now puts that 横架材, a 頭つなぎ, under such a
+// wall; head_ties: false leaves it out, as a frame edited by hand may be.)
 TEST_F(Frame238b, ABraceAboveItsStoreyIsToldToReview) {
-  json inputs = {{"x_bays", 8}, {"y_bays", 6}, {"storeys", 1}, {"roof", "gable"}, {"ridge_axis", "x"},
+  json inputs = {{"x_bays", 8}, {"y_bays", 6}, {"storeys", 1}, {"roof", "gable"}, {"ridge_axis", "x"}, {"head_ties", false},
                  {"columns", json::array({{2, 3}, {3, 3}, {4, 3}, {6, 3}})},
                  {"braces", json::array({{{"storey", 1}, {"from", {2, 3}}, {"to", {3, 3}}},
                                          {{"storey", 1}, {"from", {0, 0}}, {"to", {1, 0}}}})}};

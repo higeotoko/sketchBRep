@@ -1208,7 +1208,8 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   // docs/364: the 基礎・土台伏図's marks.
   if (symbols.count("anchor_bolt")) hatches.push_back({15, "アンカーボルト M12（継手の上木側・耐力壁の両端・間隔2.7 m以下）"});
   if (symbols.count("sill_joint")) hatches.push_back({16, "土台の継手"});
-  if (symbols.count("foundation_pile")) hatches.push_back({20, "杭（基礎ぐい）の中心。番号・位置は杭位置図、仕様は杭の仕様表"});  // lane pile2
+  if (symbols.count("floor_post")) hatches.push_back({21, "床束（大引の下。鋼製束の製品は接合金物の一覧）"});  // lane framefix (D-2)
+  if (symbols.count("foundation_pile")) hatches.push_back({20,"杭（基礎ぐい）の中心。番号・位置は杭位置図、仕様は杭の仕様表"});  // lane pile2
   for (const std::string& symbol : symbols)  // docs/lanes/struct2 (A7-2): the 床下の換気孔 (令22条)
     if (symbol.rfind("underfloor_vent|", 0) == 0) hatches.push_back({18, "床下の換気孔（令第22条）　" + symbol.substr(16)});
   // docs/331: the MLIT manual's legend words for the brace marks.
@@ -1268,6 +1269,19 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       const double y0 = y - 1.4, y1 = y + 1.4;
       if (hatches[h].first == 20) {  // lane pile2: the pile's mark as drawn (⊕)
         for (Item& i : doc::pileMark(P(x + sample / 2, y), s)) items.push_back(std::move(i));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 21) {  // lane framefix (D-2): the floor post's mark as drawn (a circle with a cross)
+        const double cx = x + sample / 2, r = 1.2, d = r * std::sqrt(0.5);
+        Item circle;
+        circle.kind = Item::Kind::Polyline;
+        circle.pen = Pen::Visible;
+        circle.closed = true;
+        for (int k = 0; k < 24; ++k) circle.points.push_back(P(cx + r * std::cos(k * M_PI / 12), y + r * std::sin(k * M_PI / 12)));
+        items.push_back(std::move(circle));
+        items.push_back(line(Pen::Visible, P(cx - d, y - d), P(cx + d, y + d)));
+        items.push_back(line(Pen::Visible, P(cx - d, y + d), P(cx + d, y - d)));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -2544,7 +2558,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     appendLegend(items, paper, s, view.hatchPatterns, view.symbols);
   // docs/364: a framing plan names only its marks (the bolts and joints of the 基礎・土台伏図), above its notes.
   if (frame && !spec.compactDiagram && !view.spec.framingPreset.empty() &&
-      (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") ||
+      (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") || view.symbols.count("floor_post") ||
        view.symbols.count("sloped_beam")))  // lane nobori3: the 登り梁's ridge line and fall arrows
     appendLegend(items, paper, s, {}, view.symbols, false);
   if (frame) frameAndTitle(items, paper, spec, title, s);
@@ -3072,7 +3086,7 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
   sheet.symbols = view.symbols;              // docs/327
   if (spec.frame && view.spec.framingPreset.empty()) appendLegend(items, paper, s, view.hatchPatterns, view.symbols);
   if (spec.frame && !view.spec.framingPreset.empty() &&
-      (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") ||
+      (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") || view.symbols.count("floor_post") ||
        view.symbols.count("sloped_beam")))  // lane nobori3
     appendLegend(items, paper, s, {}, view.symbols, false);  // docs/364
   if (spec.frame) frameAndTitle(items, paper, spec, sheetName, s);

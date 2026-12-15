@@ -291,7 +291,7 @@ TEST_F(Frames, OpeningConflictsWarnAndKeepStructuralColumnsAndBraces) {
   ASSERT_TRUE(cut);
   const auto made = frame({{"x_bays", 3}, {"y_bays", 2}, {"storeys", 1}, {"opening_hosts", {*cut}},
                            {"braces", json::array({{{"storey", 1}, {"from", {1, 0}}, {"to", {2, 0}}}})}});
-  EXPECT_EQ(made["counts"]["column"], 10);
+  EXPECT_EQ(made["counts"]["column"], 12);  // lane framefix (D-1): and a 窓柱 each side of the window
   EXPECT_EQ(made["counts"]["brace"], 1);
   int columns = 0, braces = 0;
   for (const auto& object : m.document().objects()) {
@@ -419,7 +419,8 @@ TEST_F(Frames, ColumnsInOpeningsCanBeLeftOut) {
   const auto made = frame({{"x_bays", 3}, {"y_bays", 2}, {"storeys", 1}, {"opening_hosts", {*cut}}, {"omit_columns_in_openings", true},
                            {"braces", json::array({{{"storey", 1}, {"from", {1, 0}}, {"to", {2, 0}}}})}});
   // Lane framegen (G-5): the two columns in the opening are the brace's ends: they stay (told); the brace stays flagged.
-  EXPECT_EQ(made["counts"]["column"], 10);
+  // Lane framefix (D-1): and a 窓柱 each side of the window (2 more, with their 4 connections).
+  EXPECT_EQ(made["counts"]["column"], 12);
   int flaggedColumns = 0, flaggedBraces = 0, connections = 0;
   for (const auto& object : m.document().objects()) {
     const auto kind = object.attributes.find("kind");
@@ -437,12 +438,12 @@ TEST_F(Frames, ColumnsInOpeningsCanBeLeftOut) {
   };
   EXPECT_EQ(count(made, "開口の中の柱を省きました"), 0);
   EXPECT_EQ(count(made, "開口と筋かいの競合"), 2);
-  EXPECT_EQ(made["counts"]["column_connection"], 20);
-  EXPECT_EQ(connections, 20);
+  EXPECT_EQ(made["counts"]["column_connection"], 24);
+  EXPECT_EQ(connections, 24);
   // With no brace there, the two columns in the opening are left out (docs/343), with their connections.
   ASSERT_TRUE(m.undo());
   const auto plain = frame({{"x_bays", 3}, {"y_bays", 2}, {"storeys", 1}, {"opening_hosts", {*cut}}, {"omit_columns_in_openings", true}});
-  EXPECT_EQ(plain["counts"]["column"], 8);  // 10 less the 2 in the opening
+  EXPECT_EQ(plain["counts"]["column"], 10);  // 10 less the 2 in the opening, and the 2 窓柱 (lane framefix D-1)
   EXPECT_EQ(count(plain, "開口の中の柱を省きました"), 2);
-  EXPECT_EQ(plain["counts"]["column_connection"], 16);  // 8 columns' feet and heads: the left-out ones' went with them
+  EXPECT_EQ(plain["counts"]["column_connection"], 20);  // 10 columns' feet and heads: the left-out ones' went with them
 }

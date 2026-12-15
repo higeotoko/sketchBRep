@@ -134,7 +134,7 @@ TEST_F(SideColumns, WideOpeningsGetAColumnEachSide) {
   const auto none = regenerate(first, hosts, json::object());
   EXPECT_TRUE(none.at("added_side_columns").empty());
   const int studs = studsAt(1365), collisionsBefore = collisions();
-  EXPECT_GT(studs, 0);
+  EXPECT_EQ(studs, 0);  // lane framefix (D-1): without the side columns, the 窓柱 (1,397.5) stands there
   const auto r = regenerate(first, hosts, {{"opening_side_columns", "auto"}});
   const auto& added = r.at("added_side_columns");
   ASSERT_EQ(added.size(), 4u) << added.dump() << r.at("warnings").dump();
@@ -178,7 +178,7 @@ TEST_F(SideColumns, NoneAddsNothing) {
   const auto r = regenerate(first, hosts, {{"opening_side_columns", "none"}});
   EXPECT_TRUE(r.at("added_side_columns").empty());
   EXPECT_EQ(columnsOnY0(), before);
-  EXPECT_GT(studsAt(1365), 0);
+  EXPECT_EQ(studsAt(1365), 0);  // lane framefix (D-1): the 窓柱 beside the window (1,397.5) takes the stud's place
   for (const auto& [key, o] : byKey()) EXPECT_EQ(key.find("/side/"), std::string::npos) << key;
 }
 
@@ -321,7 +321,9 @@ TEST_F(SideColumns, ExampleFEaveJointWarningGoes) {
   json old = regen;
   old["inputs"]["through_column_upper_in_openings"] = "drop";
   const auto dropped = frame(old);
-  ASSERT_EQ(jointWarnings(dropped).size(), 1u) << jointWarnings(dropped).dump();
+  // Lane framefix (D-1): the 窓柱 beside the windows carry the 桁 there, so its joint finds a support with no side column
+  // asked for: the warning is gone already.
+  ASSERT_EQ(jointWarnings(dropped).size(), 0u) << jointWarnings(dropped).dump();
   const int collisionsDropped = collisions();
   regen["replace"] = dropped.at("frame");
   regen["inputs"]["through_column_upper_in_openings"] = "keep";  // the default (the inputs are kept with the frame)
@@ -338,8 +340,7 @@ TEST_F(SideColumns, ExampleFEaveJointWarningGoes) {
   // docs/406 その 2 の 5: the upper parts of the through columns in the first-storey openings stay (on the 胴差).
   EXPECT_EQ(kept, (std::set<std::string>{"X1Y7", "X8Y1", "X9Y3", "X9Y6"}));
   const auto warnBefore = jointWarnings(before);
-  ASSERT_EQ(warnBefore.size(), 1u) << warnBefore.dump();
-  EXPECT_NE(warnBefore[0].get<std::string>().find("桁の継手 1 か所"), std::string::npos);
+  ASSERT_EQ(warnBefore.size(), 0u) << warnBefore.dump();  // (lane framefix D-1: the 窓柱, as above)
   EXPECT_TRUE(before.at("added_side_columns").empty());
   const int collisionsBefore = collisions();
   // With the side columns.

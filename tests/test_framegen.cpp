@@ -168,7 +168,16 @@ TEST_F(FrameGen, LintelsAndSillsBearOnUprights) {
   // The interior door: a まぐさ受け on each side, its face on the opening's edge (975 / 1,755), from the sill's top to
   // the door's head.
   std::set<std::string> made;
+  int posts = 0;
   for (const auto& [key, p] : all) {
+    // Lane framefix (D-1): the south door's sides are 戸の柱 of the columns' section (a sill under them, the 胴差 over
+    // them); the interior door has no sill under it here (no interior_sills): 受け, as before (told).
+    if (p.o->attributes.count("opening_post")) {
+      made.insert(p.o->id);
+      ++posts;
+      EXPECT_EQ(p.kind, "column") << key;
+      continue;
+    }
     if (!p.o->attributes.count("opening_jack")) continue;
     made.insert(p.o->id);
     // A jack names its opening in opening_jack_of; opening_side stays for the optional side columns
@@ -190,8 +199,10 @@ TEST_F(FrameGen, LintelsAndSillsBearOnUprights) {
   for (const auto& row : rows("COM-01", ours)) ADD_FAILURE() << row.dump();
   for (const auto& row : rows("COM-02", ours)) EXPECT_NE(row.at("status"), "fail") << row.dump();
   EXPECT_TRUE(warns(r, "まぐさ受け・窓台受け")) << r.at("warnings").dump();
-  // A1-11 案 A: the 1,650 window wider than 910 has columns at neither side (X3・X4 are left out in it): 要確認.
-  EXPECT_TRUE(warns(r, "要確認（未評価）：幅 910 を超える開口")) << r.at("warnings").dump();
+  EXPECT_GT(posts, 0);
+  EXPECT_TRUE(warns(r, "開口の脇に柱が無い所に、柱と同じ断面の窓柱・戸の柱")) << r.at("warnings").dump();
+  // A1-11 案 A told a window wider than 910 with no column at its sides; lane framefix (D-1): its sides are 窓柱 now.
+  EXPECT_FALSE(warns(r, "要確認（未評価）：幅 910 を超える開口")) << r.at("warnings").dump();
 }
 
 // G-4: braces on interior lines, in the first storey (Y3, X3-X4) and the second (Y3, X5-X6): a column of that storey at
