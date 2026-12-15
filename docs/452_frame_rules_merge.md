@@ -177,3 +177,18 @@ COM-01（部材のぶつかり）は 4 例題とも 0。
 - 取り込みで出た失敗：frame238b の COM-01 が許す重なりを clash_allowances から読むようになり、面材の板と床梁の重なりが表に無かったため、耐力壁の命令が下見で止まった（core 2 件）。表に 1 行足して直した（docs/lanes/facepanel.md §11）。
 - 確かめ（51eb0b3）：golden 通る、core 1657 件成功、GUI 281 件成功・6 件失敗（前からの 6 件）。例題 E・F・G・FB・GB・H の通しの照合は 6807264 と同じ（陰線の並列化でも図は変わらない）。
 - 決まった事は docs/406 その 28。
+
+## 追記その 5：M-6 の続き・小物の図面・伸縮・速さ 2 本・2 階の形の取り込み（2026-12-15、2541c04）
+
+- 取り込んだ順：wallframe2（M-6 の残り）・drawsmall2（符号が印を避ける・上がり框）・stretch（G-F 範囲で伸縮）→ 86af536、drawsmall2 の直し 429a23c6・bwspeed（耐力壁を入れる時の照合を差分に）・upperfree（L 字・凹凸・張り出しの 2 階）・wallmove（壁を動かした時の作り直しを 1 回に）→ 2541c04、upperfree の記録 edfec73f。衝突は無し。
+- レーンの CI は 3 本とも、facepanel の直しの前の main から引き継いだ 2 件（BearingWall.APanelWallAndItsRemoval・FacePanel.OnTheFloorInsideIsNotEvaluated）だけで落ちていた。main では 4de8cda3 で直っていて、取り込み後は通る。
+- 取り込みで見つけた後退：例題 F の延焼の判定で 2FL 壁 16 の距離が 3124 → 3285 mm になった。drawsmall2 が上がり框の試しの部材を消す時に壁を全部屋根に合わせ直していたため。429a23c6 で直し、3124 に戻った。
+- 確かめ（2541c04）：golden 通る、core 1679 件成功、GUI 287 件成功・失敗 0。
+- 例題の差（51eb0b3 と比べて）：
+  - G・GB：図面の点検 1 → 0（A-62 の B27、drawsmall2）。
+  - H：図面 131 → 130 枚（2 階床伏図 2/2 の符号表が要らなくなった、wallframe2 の意図した変化）。
+  - N：軒桁 15 → 7 本（2 階の壁の線の上に重なっていた下屋の桁 8 本を作らない、upperfree の意図した直し）。
+  - E・F・FB は同じ。
+- wallmove はオーナーの条件（法規の結果・図面・形が同じ）で、例題 E・F・G・H の照合が同じ事、N は upperfree の変化以外が同じ事を確かめた。形と図面の細かい比べはレーンの記録（docs/lanes/wallmove.md）。
+- 例題 G・H・N をこの版で保存し直した（前の物は _1215前.sbr）。
+- 次の波へ：同じ家で土間を 2 回作ると壁 16 が 3285 mm になる（前の版から。壁の角の作り直し docs/159 が原因。docs/lanes/drawsmall2.md）。
