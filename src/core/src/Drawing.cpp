@@ -3683,6 +3683,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                    "軒の高さ " + grouped(eave - *ground)});
       view.dimensions.push_back({gp_Pnt2d(side, at(*ground)), gp_Pnt2d(side, at(top)), gp_Vec2d(outward * 26.0 * sp, 0),
                                  "最高の高さ " + grouped(top - *ground)});
+      // Lane drawfix2 (docs/453 D-11): how the heights and overhangs are taken, the same on every sheet (the 矩計図 too).
+      view.calculationNotes.push_back(std::string("寸法の取り方：高さは") + (groundName.empty() ? std::string("地盤面") : groundName) + "から。" +
+                                      (doc::eaveBeamTopZ(document) ? "軒の高さは軒桁（敷桁）の上端まで（令2条1項7号）。"
+                                                                   : "軒の高さは屋根を支える壁の上端（屋根が載る所）まで。") +
+                                      "軒の出・けらばの出は外壁の芯（屋根が載る線）から。矩計図も同じ取り方。");
       if (groundName == "平均地盤面") {
         LevelMark m;
         m.v = at(*ground);

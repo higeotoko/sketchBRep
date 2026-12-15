@@ -11,6 +11,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SectionDetails.h"
 #include "sbr/draw/Drawing.h"
 
 using namespace sbr;
@@ -197,4 +198,40 @@ TEST_F(DrawFix2, StairIsTheSameOnBothPlans) {
   const auto upper = draw::makeView(m.document(), plan(2900));
   ASSERT_TRUE(upper);
   EXPECT_TRUE(std::none_of(upper->items.begin(), upper->items.end(), [](const draw::Item& i) { return i.legend == "切断位置より上の階段"; }));
+}
+
+// D-11: the 矩計図 takes the 軒高 and the 軒の出 as the elevations do: the 軒高 to the eave beam's top over its wall (令2条1項7号,
+// as lane nobori6 records it), not where a roof raised over it bears; the 軒の出 from the wall's centre line (the roof's
+// outline on the walls' lines, eaves 600: 600, not 540 from the outer face). The elevation says how they are taken.
+TEST_F(DrawFix2, KanabakariTakesHeightsAndOverhangsAsTheElevations) {
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -450}}, {{"name", "1FL"}, {"elevation", 0}}}}});
+  ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 5460}, {0, 5460}, {0, 0}}}, {"thickness", 120}, {"base", 0}, {"height", 2900}});
+  opening(3640, 0, 1000, {0, -1, 0}, 1600, 1100, 900, "sliding_double");
+  ok("create_roof", {{"outline", {{0, 0}, {7280, 0}, {7280, 5460}, {0, 5460}}}, {"kind", "gable"}, {"height", 3100}, {"pitch", 4}, {"eave", 600}});
+  // An eave beam (軒桁) over each long wall, its top at 2,800 (the roof stands raised over it).
+  for (const double y : {0.0, 5460.0}) {
+    const std::string beam = ok("create_box", {{"origin", {-60, y - 60, 2560}}, {"width", 7400}, {"depth", 120}, {"height", 240}})["id"];
+    ok("set_attribute", {{"ids", {beam}}, {"key", "kind"}, {"value", "eave_beam"}});
+  }
+  const auto drawings = kanabakariDrawings(m.document());
+  ASSERT_FALSE(drawings.empty());
+  const auto& k = drawings.front();
+  std::string eave, overhang;
+  for (const auto& d : k.view.dimensions)
+    if (d.text.rfind("軒高 ", 0) == 0) eave = d.text;
+  for (const auto& row : k.table.rows)
+    if (!row.empty() && row[0] == "軒の出") overhang = row[1] + " " + row[3];
+  EXPECT_EQ(eave, "軒高 3,250") << "2,800 over GL -450 (the beam's top), not the wall's top where the roof bears";
+  EXPECT_EQ(overhang, "600 外壁の芯（通り芯）から");
+  // The south elevation: the same 軒の高さ and the words how the heights and overhangs are taken.
+  draw::ViewSpec spec = draw::elevationView(m.document(), 0);
+  spec.heightDims = true;
+  spec.paperScale = 100;
+  const auto view = draw::makeView(m.document(), spec);
+  ASSERT_TRUE(view) << view.error();
+  bool same = false, words = false;
+  for (const auto& d : view->dimensions) same |= d.text == "軒の高さ 3,250";
+  for (const auto& n : view->calculationNotes) words |= n.find("軒の出・けらばの出は外壁の芯") != std::string::npos;
+  EXPECT_TRUE(same);
+  EXPECT_TRUE(words);
 }
