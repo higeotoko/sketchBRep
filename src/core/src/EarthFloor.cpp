@@ -305,6 +305,16 @@ struct StepFit {
   bool left = false;   // something still overlaps
   bool none = false;   // no piece is left (all of it stood in something)
 };
+// The trial pieces taken away again as a plain removal in the earth floor's undo step. Modeler::remove() would also
+// fit every wall to its roof and make their corners again (docs/159): a step touches no wall, and that refit changed
+// the walls of a model whose corners were made before its roof (例題F: wall 16 lost its mitres, its distance in the
+// fire-spread check went from 3,124 to 3,285).
+void dropTrial(Modeler& m, const std::vector<ObjectId>& ids) {
+  Command command{"Earth Floor", {}, {}, {}, std::nullopt};
+  for (const ObjectId& id : ids)
+    if (const Object* o = m.document().find(id)) command.deltas.push_back({id, *o, std::nullopt, std::nullopt});
+  if (!command.deltas.empty()) m.history().execute(std::move(command));
+}
 StepFit fitStep(Modeler& m, const StepRun& run, Modeler::MemberSpec spec, double floorZ, const ObjectId& roomId) {
   StepFit out;
   const double len = std::hypot(run.b.X() - run.a.X(), run.b.Y() - run.a.Y());
@@ -386,7 +396,7 @@ StepFit fitStep(Modeler& m, const StepRun& run, Modeler::MemberSpec spec, double
     next.erase(std::remove_if(next.begin(), next.end(), [&](const auto& p) { return p.second - p.first < kShortest; }), next.end());
     pieces = std::move(next);
     out.moved = true;
-    if (const Status st = m.remove(made); !st) throw std::runtime_error(st.message());
+    dropTrial(m, made);
     made.clear();
     if (pieces.empty()) break;
     make();
