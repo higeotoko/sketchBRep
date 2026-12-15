@@ -2099,6 +2099,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     }
     insideRoofs = construction::raftersInsideRoofs(document, roofsShown);
   }
+  // Lane drawfix2 (docs/453 D-9): the drawing set's plan of a storey over another (wallsBelow its floor): what of the
+  // storeys below reaches past its floor outside it (a 下屋's roof and the walls fitted up to it) is not cut on it: the
+  // roof is seen from above whole (細線), those walls are under it.
+  std::optional<detail::StoreyFloor> storeyFloor;
+  std::vector<const doc::Object*> lowerRoofs;  // seen from above whole: their fall marked (below)
+  if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && !std::isnan(spec.wallsBelow) && spec.framingPreset.empty() &&
+      spec.bracingFloor.empty())
+    storeyFloor = detail::storeyFloorOf(document, spec.wallsBelow, spec.frame.Location().Z());
   for (const doc::Object& o : document.objects()) {
     if (o.shape.IsNull() || !selected(document, o, spec)) continue;
     if (o.gridPin) gridIds.insert(o.gridPin->grid);
@@ -2111,6 +2119,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                       kind == doc::ObjectKind::Face || kind == doc::ObjectKind::Instance;
     const bool curve = kind == doc::ObjectKind::Curve;
     if (!body && !curve) continue;
+    const detail::LowerStoreyPart lower =
+        storeyFloor && body ? detail::lowerStoreyPart(document, o, *storeyFloor) : detail::LowerStoreyPart::AsBefore;  // lane drawfix2
+    if (lower == detail::LowerStoreyPart::LeftOut) continue;
+    if (lower == detail::LowerStoreyPart::SeenFromAbove) lowerRoofs.push_back(&o);
     // Where it lies: in front of the cut (gone), behind (kept whole), or across.
     Bnd_Box local;
     // Even read-only OCCT algorithms can change topology bookkeeping flags.
@@ -2187,10 +2199,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     };
     double ux0, uy0, uz0, ux1, uy1, uz1;
     local.Get(ux0, uy0, uz0, ux1, uy1, uz1);
-    const bool gone = cutting && uz0 > kOnPlane;
+    const bool gone = cutting && uz0 > kOnPlane && lower != detail::LowerStoreyPart::SeenFromAbove;
     const bool beyondDepth = !sitePlan && uz1 < -keepDepth;
     if (gone || beyondDepth) continue;
-    const bool across = cutting && uz1 > kOnPlane;
+    const bool across = cutting && uz1 > kOnPlane && lower != detail::LowerStoreyPart::SeenFromAbove;
     if (body && !o.hiddenEdges.empty()) {  // lane intersect
       for (const auto& l : doc::hiddenEdgeLines(o, document.worldTransform(o), n)) {
         std::vector<gp_Pnt2d> flat;
@@ -2752,6 +2764,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     if ((cut.empty() || !onCut(v)) && !onSeam(v)) view.items.push_back(std::move(v));
   }
   for (Item& h : hidden) view.items.push_back(std::move(h));
+  // Lane drawfix2 (docs/453 D-9): where a roof runs into a wall standing over it (a 下屋 against the storey above): the
+  // two bodies make no edge there, so the roofing read as the wall; the line where they meet, as seen.
+  if (spec.kind == ViewKind::Elevation && spec.within.empty())
+    for (const auto& [a, b] : detail::roofWallMeetLines(document, spec.frame.Direction(), deflection))
+      view.items.push_back(line(Pen::Visible, proj.uv(a), proj.uv(b)));
   for (Item& l : loose) view.items.push_back(std::move(l));
   for (Item& l : layerLines) {  // over the fills
     if (spec.layerLineWidth > 0.0 && l.kind == Item::Kind::Line && l.pen == Pen::Visible) l.width = spec.layerLineWidth;  // rooflayers
@@ -2766,6 +2783,22 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     symbols.only = &drawn;
     for (const TopoDS_Edge& e : openingSymbols(document, symbols))
       addLocalEdge(TopoDS::Edge(e.Moved(TopLoc_Location(proj.toLocal))), Pen::Visible, deflection, view.items);
+    // Lane drawfix2 (docs/453 D-8): every opening of the storey is on its plan. The ones the cut does not pass through
+    // (a 腰高窓 or 高窓 whose sill is over FL+1100, a 地窓 under it) are drawn where they are in the wall in the hidden
+    // pen (破線), as plans draw what is over the cut, with their own legend row; their marks as the others'.
+    SymbolOptions beyond = symbols;
+    beyond.beyondCut = true;
+    {
+      const auto [bottom, top] = detail::storeyOfCut(document, symbols.z, spec.depth);
+      beyond.storeyBottom = bottom;
+      beyond.storeyTop = top;
+    }
+    {
+      const std::size_t from = view.items.size();
+      for (const TopoDS_Edge& e : openingSymbols(document, beyond))
+        addLocalEdge(TopoDS::Edge(e.Moved(TopLoc_Location(proj.toLocal))), Pen::Hidden, deflection, view.items);
+      for (std::size_t i = from; i < view.items.size(); ++i) view.items[i].legend = detail::kBeyondCutLegend;
+    }
     // Where the layers of walls of a build-up meet, in the cut (docs/124): thin lines.
     for (const auto& [a, b] : doc::Modeler::wallLayerLines(document, symbols.z, drawn))
       view.items.push_back(line(Pen::Visible, proj.uv(a), proj.uv(b)));
@@ -2838,20 +2871,43 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       for (const auto& [a, b] : marks->arrow) view.items.push_back(line(Pen::Visible, uv(a), uv(b)));
       for (std::size_t i = 1; i < marks->breakLine.size(); ++i)
         view.items.push_back(line(Pen::Visible, uv(marks->breakLine[i - 1]), uv(marks->breakLine[i])));
+      // Lane drawfix2 (docs/453 D-10): the stair past the break line (over the cut) in the hidden pen, its treads and
+      // sides, so the storey's plan shows the whole stair where the storey above shows it (the same place, width and
+      // turns), as plans draw what is over the cut.
+      if (stair->base < symbols.z && symbols.z < stair->base + stair->rise) {
+        const std::size_t from = view.items.size();
+        for (const auto& [a, b] : detail::partOverCutLines(document.worldShape(o), symbols.z))
+          if (uv(a).Distance(uv(b)) > 1.0) view.items.push_back(line(Pen::Hidden, uv(a), uv(b)));
+        for (std::size_t i = from; i < view.items.size(); ++i) view.items[i].legend = detail::kStairOverCutLegend;
+      }
       if (spec.annotations) {
         Item up;
         up.kind = Item::Kind::Text;
         up.pen = Pen::Text;
         up.points = {uv(marks->label)};
         // docs/369: close by where clear (over the treads it ran through their lines), as an opening's mark
-        view.bracingMarks.push_back({up.points.front(), "上", 2.5, true});
+        View::BracingMark mark{up.points.front(), "上", 2.5, true};
+        // lane drawfix2 (D-10): by its own stair (within 600 of its plan), not wherever a clear place is (例題N: over
+        // the bath next to it).
+        const Bnd_Box box = document.worldBounds(o);
+        if (!box.IsVoid()) {
+          double x0, y0, z0, x1, y1, z1;
+          box.Get(x0, y0, z0, x1, y1, z1);
+          const gp_Pnt2d a = uv(gp_Pnt(x0 - 600, y0 - 600, 0)), b = uv(gp_Pnt(x1 + 600, y1 + 600, 0));
+          mark.lo = gp_Pnt2d(std::min(a.X(), b.X()), std::min(a.Y(), b.Y()));
+          mark.hi = gp_Pnt2d(std::max(a.X(), b.X()), std::max(a.Y(), b.Y()));
+          mark.within = mark.nearOnly = true;
+        }
+        view.bracingMarks.push_back(mark);
       }
     }
     // Their marks, the same as in the door and window schedule (docs/104), beside the
     // opening on the side it was cut from.
     if (spec.annotations) {
       for (const doc::OpeningRow& r : doc::openingSchedule(document).rows) {
-        if (!drawn.count(r.host) || symbols.z < r.bottom || symbols.z >= r.bottom + r.height) continue;
+        const bool cut = !(symbols.z < r.bottom || symbols.z >= r.bottom + r.height);
+        // lane drawfix2 (D-8): and the storey's openings over or under the cut (drawn in the hidden pen above)
+        if (!drawn.count(r.host) || (!cut && (r.bottom < beyond.storeyBottom - 1.0 || r.bottom >= beyond.storeyTop - 1.0))) continue;
         Item mark;
         mark.kind = Item::Kind::Text;
         mark.pen = Pen::Text;
@@ -2866,6 +2922,37 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       }
     }
   }
+  // Lane drawfix2 (docs/453 D-9): a roof of a storey below seen from above (a 下屋): an arrow down its fall in the middle
+  // of its outline and its pitch (寸勾配), as plans mark the roofs they look down on.
+  if (spec.annotations)
+    for (const doc::Object* roof : lowerRoofs) {
+      const auto stored = roof->attributes.find("roof_spec");
+      if (stored == roof->attributes.end()) continue;
+      const auto j = nlohmann::json::parse(stored->second, nullptr, false);
+      if (!j.is_object() || !j.contains("outline") || !j.at("outline").is_array() || j.at("outline").empty()) continue;
+      const auto fall = j.value("fall", std::vector<double>{});
+      const double pitch = j.value("pitch", 0.0);
+      if (fall.size() < 2 || std::hypot(fall[0], fall[1]) < 1e-9 || !(pitch > 0)) continue;
+      double cx = 0, cy = 0;
+      std::size_t count = 0;
+      for (const auto& p : j.at("outline"))
+        if (p.is_array() && p.size() >= 2 && p[0].is_number() && p[1].is_number()) cx += p[0].get<double>(), cy += p[1].get<double>(), ++count;
+      if (!count) continue;
+      cx /= static_cast<double>(count), cy /= static_cast<double>(count);
+      const double z = spec.frame.Location().Z(), paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
+      const gp_Vec2d down = [&] {
+        const gp_Pnt2d a = proj.uv(gp_Pnt(cx, cy, z)), b = proj.uv(gp_Pnt(cx + fall[0], cy + fall[1], z));
+        return gp_Vec2d(a, b).Normalized();
+      }();
+      const gp_Pnt2d mid = proj.uv(gp_Pnt(cx, cy, z));
+      const double len = 6.0 * paper;
+      const gp_Pnt2d tail = mid.Translated(-down * (len / 2)), tip = mid.Translated(down * (len / 2));
+      view.items.push_back(line(Pen::Visible, tail, tip));
+      for (const double turn : {0.45, -0.45}) view.items.push_back(line(Pen::Visible, tip, tip.Translated(down.Rotated(turn).Reversed() * (1.5 * paper))));
+      char words[48];
+      std::snprintf(words, sizeof words, "勾配 %g/10", pitch);
+      view.bracingMarks.push_back({tail.Translated(gp_Vec2d(-down.Y(), down.X()) * (2.0 * paper)), words, 2.5, true});
+    }
   if (sitePlan || (spec.kind == ViewKind::Plan && spec.framingPreset.empty() &&
                    !spec.memberLabels && spec.bracingFloor.empty() && !spec.insulation && spec.within.empty())) {
     const auto fire = doc::fireSpreadStudy(document, true, false);
@@ -3463,6 +3550,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       view.bracingMarks.push_back(mark);
     }
   }
+  std::string dimensionBasis;  // lane drawfix2 (D-11)
   if (spec.heightDims && (spec.kind == ViewKind::Elevation || spec.kind == ViewKind::Section)) {
     // docs/296: heights from the ground as the submitted elevations and sections give them.
     std::optional<double> ground;
@@ -3596,6 +3684,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                    "軒の高さ " + grouped(eave - *ground)});
       view.dimensions.push_back({gp_Pnt2d(side, at(*ground)), gp_Pnt2d(side, at(top)), gp_Vec2d(outward * 26.0 * sp, 0),
                                  "最高の高さ " + grouped(top - *ground)});
+      // Lane drawfix2 (docs/453 D-11): how the 軒の高さ and the overhangs are taken, the same on every sheet (the 矩計図 too):
+      // written after the ±0's words (one line more put an elevation at 1:150).
+      dimensionBasis = std::string(doc::eaveBeamTopZ(document) ? "軒の高さは軒桁の上端（令2条1項7号）" : "軒の高さは屋根を支える壁の上端") +
+                       "、軒の出は壁芯から";
       if (groundName == "平均地盤面") {
         LevelMark m;
         m.v = at(*ground);
@@ -4202,10 +4294,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           framePrefixes.insert(o.name + " ");
     // Lane hdraw (例題H の最後の比べ #6): one ±0 for the set: when the site's ground gives its datum's height in the model, the
     // levels are written from that datum, as the site plan's points are (熊本の作成例 0-7: GL+400 over the road's ±0).
+    const std::string basis = dimensionBasis.empty() ? std::string() : "。" + dimensionBasis;  // lane drawfix2 (D-11)
     if (doc::drawingChoices(document).levelDatum == "building_gl")  // lane layout (docs/406 その 14 の 2)
-      view.calculationNotes.push_back("高さの ±0：建物の周りの GL");
+      view.calculationNotes.push_back("高さの ±0：建物の周りの GL" + basis);
     else if (const auto& site = document.settings().siteBoundary; site && site->ground && site->ground->datumZ)
-      view.calculationNotes.push_back("高さの ±0：" + (site->ground->datum.empty() ? std::string("敷地の基準点") : site->ground->datum) + "（配置図と同じ）");
+      view.calculationNotes.push_back("高さの ±0：" + (site->ground->datum.empty() ? std::string("敷地の基準点") : site->ground->datum) + "（配置図と同じ）" + basis);
+    else if (!dimensionBasis.empty())
+      view.calculationNotes.push_back(dimensionBasis);
     for (const doc::FloorLevel& l : document.settings().levels) {
       LevelMark m;
       m.v = proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), l.elevation)).Y();
@@ -4765,6 +4860,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       double x0, y0, z0, x1, y1, z1;
       b.Get(x0, y0, z0, x1, y1, z1);
       if (cutZ < z0 || cutZ > z1) continue;
+      // lane drawfix2 (D-9): not on a wall of the storey below left out of this plan (fitted up to a 下屋 past the cut)
+      if (storeyFloor && detail::lowerStoreyPart(document, *host, *storeyFloor) == detail::LowerStoreyPart::LeftOut) continue;
       gp_Dir outward = row.normal;
       gp_Pnt face(row.center.X(), row.center.Y(), cutZ);
       bool cutFromOutside = true;

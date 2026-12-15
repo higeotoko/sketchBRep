@@ -537,6 +537,19 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       if (const auto bearing = Modeler::roofBearingZ(document, r->second)) top = std::min(top, *bearing);
     eave = std::max(eave, top);
   }
+  // Lane drawfix2 (docs/453 D-11): the 軒高 as the elevations, the sections and the rows measure the 軒の高さ (lane nobori6,
+  // 令2条1項7号: the 敷桁・軒桁's top when the frame has one): the top of the eave beam over this wall, not where a roof
+  // raised over it (a 登り梁 roof) bears. The 矩計図 of 例題N wrote 6,405, its elevations 6,200.
+  bool eaveFromBeam = false;
+  for (const Object& o : document.objects()) {
+    if (kindOf(o) != "eave_beam" || !document.isVisible(o.id)) continue;
+    const auto b = boxOf(document, o);
+    if (!b) continue;
+    const double x = cut.point.X(), y = cut.point.Y(), reachOver = 300.0;
+    if (x < b->x0 - reachOver || x > b->x1 + reachOver || y < b->y0 - reachOver || y > b->y1 + reachOver) continue;
+    if (!eaveFromBeam || b->z1 > eave) eave = b->z1;
+    eaveFromBeam = true;
+  }
   double highest = -1e300;
   for (const Object& o : document.objects()) {
     if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
@@ -649,11 +662,28 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     const auto b = boxOf(document, *roof->roof);
     double edge = wall.outer;
     for (const gp_Pnt& c : b->planCorners()) edge = std::max(edge, gp_Vec(cut.point, c).Dot(outward));
-    overhang = edge - wall.outer;
+    // Lane drawfix2 (docs/453 D-11): from the line the roof bears on (its outline: the walls' 通り芯), as the elevations
+    // give the 軒の出 (docs/301); it was from the outer face here (例題N 505 for the elevations' 600). Without an outline:
+    // the wall's centre.
+    double centre = (wall.outer + wall.inner) / 2;
+    if (const auto stored = roof->roof->attributes.find("roof_spec"); stored != roof->roof->attributes.end()) {
+      const auto j = nlohmann::json::parse(stored->second, nullptr, false);
+      if (j.is_object() && j.contains("outline") && j.at("outline").is_array()) {
+        const gp_Trsf w = document.worldTransform(*roof->roof);
+        double best = -1e300;
+        for (const auto& corner : j.at("outline"))
+          if (corner.is_array() && corner.size() >= 2 && corner[0].is_number() && corner[1].is_number()) {
+            const gp_Pnt p = gp_Pnt(corner[0].get<double>(), corner[1].get<double>(), 0).Transformed(w);
+            best = std::max(best, gp_Vec(cut.point, gp_Pnt(p.X(), p.Y(), cut.point.Z())).Dot(outward));
+          }
+        if (best > -1e299 && best <= edge) centre = best;
+      }
+    }
+    overhang = edge - centre;
     // The overhang's figure alone under the eaves (its name is in the table: with it the words ran through the wall).
     if (overhang > 1.0 && edge <= reach) {
       const double v = at(b->z0);
-      view.dimensions.push_back({gp_Pnt2d(across(edge), v), gp_Pnt2d(across(wall.outer), v), gp_Vec2d(0, -5.0 * sp), mm(overhang)});
+      view.dimensions.push_back({gp_Pnt2d(across(edge), v), gp_Pnt2d(across(centre), v), gp_Vec2d(0, -5.0 * sp), mm(overhang)});
     }
     if (std::abs(roof->rise) > 0.005) {
       const double z = roof->z + roof->rise * 800.0;  // roof->z is the roof's top 300 inside the wall's inner face
@@ -679,7 +709,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     t.rows.push_back({"屋根ふき材の種別", roofing.text, "", roofing.state == "要確認" ? "要確認：" + roofing.note : ""});
     t.rows.push_back({"屋根勾配", oneDecimal(roof->pitch * 10.0) + "/10", "",
                       std::abs(roof->rise) > 0.005 ? "" : "この断面は流れに直交（妻側）"});
-    t.rows.push_back({"軒の出", mm(overhang), "", "外壁の外面から"});
+    t.rows.push_back({"軒の出", mm(overhang), "", "外壁の通り芯（屋根が載る線）から"});
   } else {
     t.rows.push_back({"屋根", "この断面に屋根がありません", "", ""});
   }
@@ -766,8 +796,10 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   }
   t.notes = {"矩計図は、モデルを" + wallWords + "の所で切った断面" +
                  (cut.throughWindow ? "（窓を通る位置）" : "") + "。高さ・層・仕上げはモデルの値で、モデルに無い物は「未入力」か、描いていません。",
-             ground ? std::string("高さは地盤面（地盤面算出表の平均地盤面、無ければ GL）から。軒高はこの断面の外壁の上端（屋根が載る高さ）、"
-                                  "最高の高さは建物全体の値です。")
+             ground ? std::string("高さは地盤面（地盤面算出表の平均地盤面、無ければ GL）から。") +
+                          (eaveFromBeam ? "軒高はこの外壁の上の軒桁（敷桁）の上端（令2条1項7号、立面図・断面図と同じ取り方）、"
+                                        : "軒高はこの断面の外壁の上端（屋根が載る高さ。架構の軒桁が無い時）、") +
+                          "軒の出は外壁の通り芯（屋根が載る線）から、最高の高さは建物全体の値です。"
                     : std::string("地盤面（地盤面算出表、または GL のレベル）がモデルに無いので、地盤面からの高さ（軒高・最高の高さ）は書いていません。"
                                   "レベルの印の軒高は、この断面の外壁の上端（屋根が載る高さ）です。"),
              "記載事項は、国土交通省「建築工事設計図書作成基準（令和2年改定）」と同資料 (11) 矩計図 に倣っています。"};

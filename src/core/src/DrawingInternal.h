@@ -4,16 +4,21 @@
 #include <array>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
+#include <TopoDS_Face.hxx>
+#include <TopoDS_Shape.hxx>
+#include <optional>
 
 #include "sbr/draw/Drawing.h"
 
 class Bnd_Box;
 namespace sbr::doc {
 class Document;
+struct Object;
 }
 
 namespace sbr::draw::detail {
@@ -90,5 +95,32 @@ const std::vector<std::string>& roofPlaneRoles();
 std::vector<ViewSpec> roofFramingSheets(const doc::Document& document, const ViewSpec& roof);
 // The 登り梁の表 (符号・断面・本数・材長・勾配・両端の天端・受け) beside a 小屋伏図 that draws them; no rows: none.
 Table slopedBeamTable(const doc::Document& document, const ViewSpec& spec);
+
+// Lane drawfix2 (DrawingStoreys.cpp, docs/453 D-8): the storey a plan cut at `cutZ` draws: from the highest floor level
+// (…FL) at or under the cut to the next one over it. Without a floor level under it, `depth` under the cut (1500 when 0);
+// without one over it, 3000 over the cut.
+std::pair<double, double> storeyOfCut(const doc::Document& document, double cutZ, double depth);
+// D-9: the floor of the storey a plan draws (its floor boards and slabs within 400 under `floorZ`; without any, the box of
+// the storey's own walls), and what a body of a storey below is on that plan: a roof whose eaves are under the floor is
+// seen from above whole (a 下屋, not cut), a wall reaching up past the floor where the storey has no floor over it (fitted
+// up to a 下屋) is left out.
+struct StoreyFloor {
+  double floorZ = 0.0;
+  std::vector<TopoDS_Face> faces;
+  std::optional<std::array<double, 4>> box;  // x0 y0 x1 y1
+  bool covers(double x, double y) const;
+};
+StoreyFloor storeyFloorOf(const doc::Document& document, double floorZ, double cutZ);
+enum class LowerStoreyPart { AsBefore, SeenFromAbove, LeftOut };
+LowerStoreyPart lowerStoreyPart(const doc::Document& document, const doc::Object& o, const StoreyFloor& floor);
+// D-9: elevations: the lines where a roof's upper faces run into the walls standing over it (a 下屋 against the storey
+// above): two bodies meeting make no edge of either, so the hidden lines had none. Those seen from the viewer, in world.
+std::vector<std::pair<gp_Pnt, gp_Pnt>> roofWallMeetLines(const doc::Document& document, const gp_Dir& towardsViewer,
+                                                         double deflection);
+// D-10: the lines (world) of the edges of `shape` over the plane z = cutZ: a stair's treads and sides past its break line.
+std::vector<std::pair<gp_Pnt, gp_Pnt>> partOverCutLines(const TopoDS_Shape& shape, double cutZ);
+inline constexpr const char* kStairOverCutLegend = "切断位置より上の階段";
+// The legend words of the openings of the storey the cut does not pass through (drawn in the hidden pen).
+inline constexpr const char* kBeyondCutLegend = "平面の切断位置より上・下の建具（腰高窓・高窓・地窓）";
 
 }  // namespace sbr::draw::detail

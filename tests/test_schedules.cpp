@@ -130,16 +130,17 @@ TEST_F(Schedules, OpeningsOfOneKindSizeAndFittingShareAMark) {
   EXPECT_EQ(drawn["AW2"], 1);
   EXPECT_EQ(drawn["AD1"], 1);
   EXPECT_EQ(drawn["O1"], 1);
-  // A plan under the sills (the plain opening kept its 900 too) cuts the door only.
+  // A plan under the sills (the plain opening kept its 900 too) cuts the door only; lane drawfix2 (docs/453 D-8): the
+  // storey's openings over the cut are on it too (in the hidden pen), with their marks: every mark of the schedule.
   const auto low = sbr::draw::makeView(modeler.document(), sbr::draw::planView(500));
   ASSERT_TRUE(low);
   drawn.clear();
   for (const auto& item : low->items)
     if (item.kind == sbr::draw::Item::Kind::Text) ++drawn[item.text];
   for (const auto& mark : low->bracingMarks) ++drawn[mark.text];
-  EXPECT_EQ(drawn["AW1"], 0);
+  EXPECT_EQ(drawn["AW1"], 2);
   EXPECT_EQ(drawn["AD1"], 1);
-  EXPECT_EQ(drawn["O1"], 0);
+  EXPECT_EQ(drawn["O1"], 1);
 
   // A window made as wide as the others' kind changes: marks are read again from the model.
   ok("set_opening_fittings", {{"host", north}, {"openings", {1}}, {"fitting", {{"type", "sliding_double"}}}});
