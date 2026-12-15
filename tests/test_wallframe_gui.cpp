@@ -97,6 +97,44 @@ class WallFrameGui : public QObject {
     QCOMPARE(frames(m), 0);
   }
 
+  // Lane upperfree: a second storey drawn as an L reaching out past the first storey (an overhang) is made from the
+  // walls by the same button (before: refused, "2 階の外周が長方形ではありません"), one undo step, its overhang told.
+  void anLShapedOverhangingSecondStoreyIsMade() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    const json outer = call(api, "create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})},
+                                                 {"type", "exterior_siding"}, {"height", 2900}, {"base", 600}});
+    call(api, "create_wall", {{"points", json::array({{0, 0}, {0, 5 * M}, {3 * M, 5 * M}, {3 * M, 2 * M}, {6 * M, 2 * M}, {6 * M, 0}, {0, 0}})},
+                              {"type", "exterior_siding"}, {"height", 2700}, {"base", 3500}});
+    const std::string south = outer.at("ids")[3];
+    w.setSelection({south});
+    QApplication::processEvents();
+    auto* make = w.findChild<QPushButton*>(QStringLiteral("wallFrameApply"));
+    QVERIFY(make);
+    const auto steps = m.history().undoCount();
+    make->click();
+    QTRY_COMPARE(frames(m), 1);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY(columns(m) > 10);
+    // a column of the second storey at the overhang's tip (0, 5M), none under it
+    bool upper = false, lower = false;
+    for (const auto& o : m.document().objects()) {
+      if (!o.attributes.count("kind") || (o.attributes.at("kind") != "column" && o.attributes.at("kind") != "through_column")) continue;
+      double a, b, c, d, e, f;
+      m.document().worldBounds(o).Get(a, b, c, d, e, f);
+      if (std::abs((a + d) / 2) > 5 || std::abs((b + e) / 2 - 5 * M) > 5) continue;
+      upper = upper || (c < 4500 && f > 4500);
+      lower = lower || (c < 1600 && f > 1600);
+    }
+    QVERIFY(upper);
+    QVERIFY(!lower);
+    QVERIFY(m.undo());
+    QCOMPARE(frames(m), 0);
+  }
+
   // Lane wallframe2: the row's choices - 内部の壁に間柱 (on by default) and 幅 910 を超える開口の脇に柱 (off) - go into the
   // command, are shown again from the frame made, and the menu makes it again with them.
   void theRowsChoicesGoIntoTheFrame() {

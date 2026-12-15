@@ -14,8 +14,9 @@
 //   crosses the outline).
 // - A storey's plan is the cells its walls close: from outside the grid, every cell reached without crossing a wall
 //   bay is outside. A bay is a wall's when the walls on its line cover half its length or more (a wall stopping at the
-//   face of the one it meets, a T, still covers its bay). The second storey must be a rectangle inside the first
-//   (generate_frame's second_floor).
+//   face of the one it meets, a T, still covers its bay). The second storey's plan is any such plan (lane upperfree: a
+//   rectangle, an L, a plan with notches) standing on the first: its bays may reach out past the first storey's outline
+//   (an overhang, 跳ね出し: generate_frame carries it on the second floor's beams run out over the first storey's wall).
 // - Columns (generate_frame puts one on each grid point of an outline): at the interior walls' corners, T and cross
 //   junctions and free ends, and along a long interior wall no farther apart than column_pitch (default two modules,
 //   1,820: 慣行・要確認, not a law value), never in an opening. A second storey's column over a wall of the first has a
@@ -112,6 +113,7 @@ struct Reader {
   std::string gridId;  // an existing grid used
   double ox = 0, oy = 0;
   int storeys = 1;
+  int overhangBays = 0;  // lane upperfree: the second storey's bays out past the first storey
   double base[3] = {0, 0, 0};
   Plan plan[3];
   // walled[s][family][line][bay]: the walls covering that bay (family 0: x lines, bays along y; 1: y lines)
@@ -393,18 +395,24 @@ struct Reader {
                "外周の壁を角でつないで描きます（壁の端どうしが 200 mm 以内で会えば、つながっていると読みます）");
     }
     if (storeys == 2) {
-      int x0 = 1 << 30, x1 = -1, y0 = 1 << 30, y1 = -1, n = 0;
+      // Lane upperfree: an L, notches and an overhang are made; the second storey only has to stand on the first.
+      bool on = false;
+      for (int i = 0; i < nx() && !on; ++i)
+        for (int j = 0; j < ny() && !on; ++j) on = plan[2].cell(i, j) && plan[1].cell(i, j);
+      if (!on)
+        refuse("2 階の床の下に 1 階がありません（2 階が 1 階の外周の外だけにあります）",
+               "2 階の壁を 1 階の上に描きます（張り出しは、2 階の一部が 1 階の上にあれば作れます）");
+      int out = 0;
+      std::string where;
       for (int i = 0; i < nx(); ++i)
         for (int j = 0; j < ny(); ++j)
-          if (plan[2].cell(i, j)) {
-            x0 = std::min(x0, i), x1 = std::max(x1, i + 1), y0 = std::min(y0, j), y1 = std::max(y1, j + 1), ++n;
-            if (!plan[1].cell(i, j))
-              refuse("2 階の床が 1 階の外周の外に出ています（" + name(i, j) + " のあたり）",
-                     "2 階の壁を 1 階の外周の中に描きます（オーバーハングは今は作れません）");
+          if (plan[2].cell(i, j) && !plan[1].cell(i, j)) {
+            if (!out++) where = name(i, j) + "〜" + name(i + 1, j + 1);
           }
-      if (n != (x1 - x0) * (y1 - y0))
-        refuse("2 階の外周が長方形ではありません（generate_frame は 2 階を長方形で作ります）",
-               "2 階の外周を長方形に描くか、inputs.second_floor で 2 階の範囲を渡します");
+      overhangBays = out;
+      if (out)
+        warnings.push_back("2 階が 1 階の外へ " + std::to_string(out) + " マス張り出しています（" + where + (out > 1 ? " ほか" : "") +
+                           "）。床梁・胴差を 1 階の壁の上から持ち出して受けます。持ち出しの梁の断面は要確認です");
     }
   }
 
@@ -466,15 +474,13 @@ struct Reader {
     inputs["storeys"] = storeys;
     // the first storey's plan
     const auto rect = [](int x0, int x1, int y0, int y1) { return json{{"x", {x0, x1}}, {"y", {y0, y1}}}; };
-    {
-      const Plan& p = plan[1];
+    const auto planJson = [&](const Plan& p) -> json {
       int x0 = 1 << 30, x1 = -1, y0 = 1 << 30, y1 = -1, n = 0;
       for (int i = 0; i < p.nx; ++i)
         for (int j = 0; j < p.ny; ++j)
           if (p.cell(i, j)) x0 = std::min(x0, i), x1 = std::max(x1, i + 1), y0 = std::min(y0, j), y1 = std::max(y1, j + 1), ++n;
-      if (n == (x1 - x0) * (y1 - y0)) {
-        inputs["first_floor"] = rect(x0, x1, y0, y1);
-      } else {
+      if (n == (x1 - x0) * (y1 - y0)) return rect(x0, x1, y0, y1);
+      {
         // rows of cells, joined upward where they are the same
         std::vector<std::array<int, 4>> rects;
         for (int j = 0; j < p.ny; ++j)
@@ -489,17 +495,16 @@ struct Reader {
           }
         json list = json::array();
         for (const auto& r : rects) list.push_back(rect(r[0], r[1], r[2], r[3]));
-        inputs["first_floor"] = {{"rectangles", list}};
+        return json{{"rectangles", list}};
       }
-      report["first_floor"] = inputs["first_floor"];
-    }
+    };
+    inputs["first_floor"] = planJson(plan[1]);
+    report["first_floor"] = inputs["first_floor"];
     if (storeys == 2) {
-      int x0 = 1 << 30, x1 = -1, y0 = 1 << 30, y1 = -1;
-      for (int i = 0; i < nx(); ++i)
-        for (int j = 0; j < ny(); ++j)
-          if (plan[2].cell(i, j)) x0 = std::min(x0, i), x1 = std::max(x1, i + 1), y0 = std::min(y0, j), y1 = std::max(y1, j + 1);
-      inputs["second_floor"] = rect(x0, x1, y0, y1);
+      // lane upperfree: a rectangle as before, else its rectangles as the first storey's
+      inputs["second_floor"] = planJson(plan[2]);
       report["second_floor"] = inputs["second_floor"];
+      if (overhangBays) report["overhang_bays"] = overhangBays;
     }
     // the ridge along the longer side of the top storey
     {
@@ -813,10 +818,12 @@ void sizeWallFrameBeams(const doc::Modeler& m, json& args, json& report) {
     for (const auto& row : checks.value("beams", json::array())) {
       std::vector<std::string> keys;
       std::string catalog;
+      bool reachesOut = false;  // lane upperfree: a beam of an overhang
       for (const auto& id : row.value("beams", json::array())) {
         const Object* o = scratch.document().find(id.get<std::string>());
         if (!o || !mine.count(o->id)) continue;
         if (const auto k = attr(*o, "frame_key"); !k.empty()) keys.push_back(k);
+        reachesOut = reachesOut || !attr(*o, "overhang").empty();
       }
       if (keys.empty()) continue;
       const std::string role = row.value("role", std::string());
@@ -825,6 +832,14 @@ void sizeWallFrameBeams(const doc::Modeler& m, json& args, json& report) {
                     {"section", row.value("section", json())}, {"check", status}, {"text", row.value("text", std::string())}};
       if (givenUp.count(keys.front())) {
         beams.push_back(givenUp.at(keys.front()));
+        continue;
+      }
+      // Lane upperfree: a beam reaching out past the first storey (跳ね出し梁) or carried out there: the check reckons a
+      // beam held at both ends only, and no table gives a cantilever's section: it keeps its section, 要確認.
+      if (reachesOut) {
+        entry["status"] = "要確認";
+        entry["why"] = "跳ね出し梁（またはその先の梁）です。参考値の計算は両端で支えた梁だけで、表にも持ち出しの断面が無いので、断面は元のままです。設計で決めます";
+        beams.push_back(entry);
         continue;
       }
       if (status == "over" && roles.contains(role)) {

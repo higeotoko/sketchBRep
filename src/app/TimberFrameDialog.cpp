@@ -606,7 +606,8 @@ void MainWindow::showTimberFrameDialog() {
   const auto* selectedGrid = grid.empty() ? nullptr : modeler_.gridSpec(grid);
   limits[1]->setValue(selectedGrid ? static_cast<int>(selectedGrid->x.size()) - 1 : x->value());
   limits[3]->setValue(selectedGrid ? static_cast<int>(selectedGrid->y.size()) - 1 : y->value());
-  if (initial.contains("second_floor")) {
+  // lane upperfree: a second floor of rectangles (an L, an overhang: made from the walls) is not shown as one range
+  if (initial.contains("second_floor") && initial.at("second_floor").is_object() && initial.at("second_floor").contains("x")) {
     const auto& r = initial.at("second_floor");
     limits[0]->setValue(r.at("x").at(0));
     limits[1]->setValue(r.at("x").at(1));
