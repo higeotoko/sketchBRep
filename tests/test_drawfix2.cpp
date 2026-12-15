@@ -138,7 +138,18 @@ TEST_F(DrawFix2, UpperPlanSeesTheLeanToFromAbove) {
   EXPECT_EQ(cutEast, 0) << "no cut of the ground floor's walls nor of the lean-to's roof on the upper plan";
   EXPECT_GT(seenEast, 0) << "the lean-to's roof seen from above";
   EXPECT_TRUE(std::any_of(view->bracingMarks.begin(), view->bracingMarks.end(), [](const auto& b) { return b.text == "勾配 4/10"; }));
-  // The ground floor's plan as before: the lean-to's walls cut.
+  // The ground floor's plan as before: the lean-to's walls cut (and walls standing from the 土台 under the 1FL, as the frame's
+  // walls do: the storey's own, not a storey below's).
+  {
+    // The ground floor's boards between the walls (their centres outside it), 180 over the walls' foot.
+    ok("create_slab", {{"outline", {{60, 60}, {10860, 60}, {10860, 5400}, {60, 5400}}}, {"top", 180}, {"thickness", 24}});
+    draw::ViewSpec raised = plan(180);
+    const auto view = draw::makeView(m.document(), raised);
+    ASSERT_TRUE(view);
+    EXPECT_TRUE(std::any_of(view->items.begin(), view->items.end(), [](const draw::Item& i) {
+      return i.pen == draw::Pen::Cut && !i.points.empty() && i.points[0].X() > 10800;
+    })) << "walls from 180 under the floor are cut on its plan";
+  }
   const auto ground = draw::makeView(m.document(), plan(0));
   ASSERT_TRUE(ground);
   EXPECT_TRUE(std::any_of(ground->items.begin(), ground->items.end(), [](const draw::Item& i) {
@@ -234,4 +245,26 @@ TEST_F(DrawFix2, KanabakariTakesHeightsAndOverhangsAsTheElevations) {
   for (const auto& n : view->calculationNotes) words |= n.find("軒の高さは軒桁の上端（令2条1項7号）、軒の出は壁芯から") != std::string::npos;
   EXPECT_TRUE(same);
   EXPECT_TRUE(words);
+}
+
+// The marks reach the drawing set's sheet (the stair's 「上」 kept by its stair does not take the openings' marks away).
+TEST_F(DrawFix2, MarksAreOnTheSheetWithAStair) {
+  house();
+  ok("create_slab", {{"outline", {{0, 0}, {7280, 0}, {7280, 5460}, {0, 5460}}}, {"top", 2900}, {"thickness", 24}});
+  const std::string stair = ok("create_stair", {{"path", {{1000, 4500}, {4500, 4500}}}, {"rise", 2900}, {"width", 780}})["id"];
+  call("open_floor_for_stair", {{"id", stair}});
+  const auto set = drawingSet(m.document(), DrawingSetSpec{});
+  ASSERT_TRUE(set) << set.error();
+  for (std::size_t i = 0; i < set->names.size(); ++i) {
+    if (set->names[i].find("1FL 平面図") == std::string::npos) continue;
+    std::map<std::string, int> texts;
+    for (const draw::Item& item : set->sheets[i].items)
+      if (item.kind == draw::Item::Kind::Text) ++texts[item.text];
+    std::string all;
+    for (const auto& [t, n] : texts) all += t + "×" + std::to_string(n) + " ";
+    const auto schedule = openingSchedule(m.document());
+    for (const OpeningRow& r : schedule.rows)
+      if (r.bottom < 2900 - 1) EXPECT_GT(texts[r.mark], 0) << r.mark << " | " << all;
+    EXPECT_GT(texts["上"], 0) << all;
+  }
 }
