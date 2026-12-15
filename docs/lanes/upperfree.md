@@ -118,6 +118,7 @@ core 全件（`sbr.py test core`、このレーンのビルド）：1,676 件（
 ## 6. まとめ役へ
 
 - golden：変わらないはず（例題 E・F・G・H・N の作り直しが部材まで同じ。例題は屋根を描いてあるので下屋の直しも効かない）。屋根を描かず、2 階が 1 階より小さい長方形の架構を作り直すと、下屋の桁・母屋・束・垂木が変わる（2 階の壁の線に沿う物が無くなる）。
+  - 例題 N の台本（tools/examples/example_n_calls.json）の 3 手目 `generate_frame`（まだ屋根を描く前。2 階は X0〜8、東の X8〜12 が下屋）がこれに当たる：counts の eave_beam 15 → 7、beam_end_plate 262 → 246。消えたのは `roof/lower/0/eaves/8,0-8,1`〜`8,7-8,8` の 8 本（X8 通り、2 階の東の壁の線の上にあった下屋の高い側の桁）。f0039ef4 のビルドではこの時点の check_frame に COM-01 の不合格が 61 件あり、このレーンでは 0 件（2026-12-15 に確かめた）。意図した直しで、後退ではない。台本の counts を見る所があれば、新しい数に合わせる。
 - 結果に `overhang`（空の配列）がどの架構にも足される。
 - 触った所：`src/core/src/ConstructionFrame.cpp`（2 階の範囲 `upper` を Region に、`planRegion()`、`overhangRoot()`・`upperCorners()`、`throughColumns()`・`verticals()`・`braceBays()`・`braces()`・`interiorStuds()`・`panels` の範囲、`floors()` の 2 階の床梁と直交する床梁（`upperBeamRuns()`・`crossBeamRuns()`・`crossSupport()`）、`cantilevers()`（新）、`roofArea()` の下屋の壁際、`roofOutline()` の下屋、`lowerParts()`（新）、`onUpperSide()`・`alongUpperSide()`（frame238b の 2 階の壁の読みを一般の形に）、結果の `overhang`）、`src/core/src/WallFrame.cpp`（2 階の範囲を断らず `rectangles` で渡す、張り出しの知らせ、梁の断面の選びで張り出しの梁を要確認）、`src/app/TimberFrameDialog.cpp`（2 行）、テスト（`tests/test_upperfree.cpp`（新）、`tests/test_wallframe_gui.cpp` に 1 件、`tests/test_wallframe.cpp`・`tests/test_frame_lshape.cpp` の断る期待、`tests/test_frame_roof_fit.cpp` の屋根を描く前の下屋の垂木の期待、`tests/CMakeLists.txt` に 1 行）。
 - 照合のコード（ConstructionCheck.cpp・BeamCheck.cpp）は触っていない。`CommandApi.cpp` は触っていない（generate_frame の説明に `second_floor` の新しい形を書くなら、マージの時に 1 行）。
