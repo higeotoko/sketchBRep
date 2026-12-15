@@ -361,10 +361,12 @@ TEST_F(RoofFitTest, AShedLeanToStopsAtTheWall) {
   const json in = {{"x_bays", 12}, {"y_bays", 8}, {"storeys", 2}, {"second_floor", {{"x", {0, 8}}, {"y", {0, 8}}}}};
   const json first = frame(in);
   const double fl2 = level(first, "second_fl");
-  // As before: the strip's rafters go on 600 past the wall line (into the upper storey).
+  // With no roof drawn, the strip's rafters stop at the wall's face (lane upperfree, wallframe.md §10: they went on 600
+  // past the wall line into the upper storey, through its columns and studs: COM-01).
   double reach = 1e9;
   for (const auto* o : parts("roof/lower/0/rafter/", "rafter")) reach = std::min(reach, box(*o)[0]);
-  EXPECT_LT(reach, 8 * M - 500);
+  EXPECT_LT(reach, 1e8);
+  EXPECT_GT(reach, 8 * M + 1);
   const std::string roof = call("create_roof", {{"outline", json::array({{8 * M, 0}, {12 * M, 0}, {12 * M, 8 * M}, {8 * M, 8 * M}})},
                                                 {"kind", "shed"}, {"height", fl2}, {"pitch", 4}, {"eave", 600}, {"gable_eave", 450},
                                                 {"fall", {1, 0}}, {"wall_sides", json::array({3})}}).at("id");
