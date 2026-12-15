@@ -47,6 +47,7 @@ add_executable(sbr_core_tests
   test_bwspeed.cpp  # docs/lanes/bwspeed.md
   test_wallframe.cpp  # docs/lanes/wallframe.md (M-6)
   test_wallframe2.cpp  # docs/lanes/wallframe2.md (M-6 の残り)
+  test_upperfree.cpp  # docs/lanes/upperfree.md (L 字・張り出しの 2 階)
   test_frame_through_columns.cpp
   test_frame_lshape.cpp
   test_frame_roof_fit.cpp

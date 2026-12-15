@@ -332,7 +332,7 @@ TEST_F(WallFrame, RefusesWallsThatDoNotClose) {
   EXPECT_FALSE(r.value("ok", true));
   EXPECT_NE(r.value("error", std::string()).find("閉じていません"), std::string::npos) << r.dump();
   EXPECT_NE(r.value("error", std::string()).find("直し方"), std::string::npos);
-  // a second storey that is an L
+  // a second storey wholly off the first (lane upperfree: an L and an overhang are made, test_upperfree.cpp)
   Modeler other;
   api::CommandApi otherApi{other};
   const auto call = [&](const std::string& c, json a) {
@@ -340,11 +340,11 @@ TEST_F(WallFrame, RefusesWallsThatDoNotClose) {
   };
   call("create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})},
                        {"type", "exterior_siding"}, {"base", FL1}, {"height", FL2 - FL1}});
-  call("create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {3 * M, 4 * M}, {3 * M, 2 * M}, {6 * M, 2 * M}, {6 * M, 0}, {0, 0}})},
+  call("create_wall", {{"points", json::array({{6 * M, 0}, {6 * M, 4 * M}, {8 * M, 4 * M}, {8 * M, 0}, {6 * M, 0}})},
                        {"type", "exterior_siding"}, {"base", FL2}, {"height", PLATE - FL2}});
   const json l = call("generate_frame", {{"from_walls", true}});
   EXPECT_FALSE(l.value("ok", true));
-  EXPECT_NE(l.value("error", std::string()).find("長方形"), std::string::npos) << l.dump();
+  EXPECT_NE(l.value("error", std::string()).find("1 階がありません"), std::string::npos) << l.dump();
 }
 
 // The inputs given beside from_walls win; frame_from_walls tells when the walls changed since.
