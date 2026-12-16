@@ -244,7 +244,8 @@ TEST_F(FrameGen, InteriorBraceEndsGetColumns) {
 // Now only their second-storey part goes: the first-storey part stays a 管柱 under the 胴差, told.
 TEST_F(FrameGen, ThroughColumnInASecondStoreyWindowKeepsItsLowerPart) {
   const ObjectId upper = wallX(0, 0, 7280, 2, {{{2275, 1650, 1100, 900}}});
-  const auto r = regenerate({upper}, {{"braces", {{{"from", {2, 0}}, {"to", {3, 0}}, {"storey", 1}}}}});
+  const auto r = regenerate({upper}, {{"braces", json::array({{{"from", {2, 0}}, {"to", {3, 0}}, {"storey", 1}}})},
+                                      {"through_columns", "perimeter"}});  // lane posts (D-15): the through columns as before (the default is key now)
   const auto all = parts();
   const double fl2 = elevation(r, "second_fl");
   for (const char* key : {"column/2/0/1", "column/3/0/1"}) {
@@ -282,7 +283,7 @@ TEST_F(FrameGen, BraceEndColumnsInAnOpeningStay) {
 // their centres.
 TEST_F(FrameGen, DoorAlittleWiderThanTheClearSpanKeepsItsSideColumns) {
   const ObjectId south = wallX(0, 0, 7280, 1, {{{4095, 924, 2000, 0}}});
-  const auto r = regenerate({south});
+  const auto r = regenerate({south}, {{"through_columns", "perimeter"}});  // lane posts (D-15): the through columns as before (the default is key now) (120 角の通し柱)
   const auto all = parts();
   EXPECT_TRUE(all.count("column/4/0/1") && all.count("column/5/0/1")) << r.at("warnings").dump();
   EXPECT_TRUE(warns(r, "開口の幅が柱の内法を超えます")) << r.at("warnings").dump();
@@ -308,7 +309,7 @@ TEST_F(FrameGen, DoorAlittleWiderThanTheClearSpanKeepsItsSideColumns) {
 // whose centre is outside it: told too (example E's Y1 window), as the plan stage's 開口の縁がかかる柱 row lists it.
 TEST_F(FrameGen, WindowOffTheMiddleReachingIntoAColumnIsTold) {
   const ObjectId south = wallX(0, 0, 7280, 1, {{{1405, 780, 1100, 900}}});
-  const auto r = regenerate({south});
+  const auto r = regenerate({south}, {{"through_columns", "perimeter"}});  // lane posts (D-15): the through columns as before (the default is key now) (120 角の通し柱)
   const auto all = parts();
   ASSERT_TRUE(all.count("column/2/0/1"));
   EXPECT_TRUE(all.at("column/2/0/1").o->attributes.count("opening_edge_in_column"));

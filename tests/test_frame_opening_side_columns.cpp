@@ -223,7 +223,7 @@ TEST_F(SideColumns, AlignmentIsProposedNotMade) {
 TEST_F(SideColumns, UpperPartOfAThroughColumnInAWindowStaysOnTheRimBeam) {
   std::vector<ObjectId> hosts;
   const auto first = southWalls(hosts, {{2730, 1650}}, {});  // 1,905-3,555: X4 (2,730, a through column) in it
-  const auto r = regenerate(first, hosts, json::object());
+  const auto r = regenerate(first, hosts, {{"through_columns", "perimeter"}});  // lane posts (D-15): the through columns as before (the default is key now)
   const auto& notes = r.at("kept_upper_columns");
   ASSERT_EQ(notes.size(), 1u) << notes.dump();
   EXPECT_EQ(notes[0].at("at"), "X4Y1");
@@ -320,6 +320,7 @@ TEST_F(SideColumns, ExampleFEaveJointWarningGoes) {
   // As before this lane (the upper parts of the through columns in the first-storey windows dropped): for the record.
   json old = regen;
   old["inputs"]["through_column_upper_in_openings"] = "drop";
+  old["inputs"]["through_columns"] = "perimeter";  // lane posts (D-15): the through columns as before (the default is key now) (the example as it was made)
   const auto dropped = frame(old);
   // Lane framefix (D-1): the 窓柱 beside the windows carry the 桁 there, so its joint finds a support with no side column
   // asked for: the warning is gone already.

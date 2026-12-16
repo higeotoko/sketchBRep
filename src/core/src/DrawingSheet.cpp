@@ -1219,6 +1219,8 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("sill_joint")) hatches.push_back({16, "土台の継手"});
   if (symbols.count("member_joint")) hatches.push_back({16, "継手（土台・大引・胴差・床梁・桁・棟木など。定尺を超える所）"});  // lane floorfound (D-18)
   if (symbols.count("floor_plan_sill")) hatches.push_back({22, "土台（外形。符号は基礎・土台伏図）"});  // lane floorfound (D-24)
+  if (symbols.count("upper_column")) hatches.push_back({24, "上階柱（下に1階の柱が無く、梁で受ける2階の柱）・受け梁"});  // lane posts (D-5)
+  if (symbols.count("through_column_elevation")) hatches.push_back({25, "通し柱（土台から桁まで1本。胴差・床梁は柱の横に差す）"});  // lane posts (D-15)
   if (symbols.count("floor_post")) hatches.push_back({21, "床束（大引の下。鋼製束の製品は接合金物の一覧）"});  // lane framefix (D-2)
   if (symbols.count("roof_post")) hatches.push_back({22, "小屋束（母屋・棟木・登り梁の下）"});  // lane roofframe (D-21)
   if (symbols.count("foundation_pile")) hatches.push_back({20,"杭（基礎ぐい）の中心。番号・位置は杭位置図、仕様は杭の仕様表"});  // lane pile2
@@ -1291,6 +1293,30 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         box.closed = true;
         box.points = {P(x, y - 0.6), P(x + sample, y - 0.6), P(x + sample, y + 0.6), P(x, y + 0.6)};
         items.push_back(std::move(box));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 24) {  // lane posts (D-5): the 上階柱 as the 2階床伏図 draws it (its square, a ▼ in it)
+        const double cx = x + sample / 2;
+        Item box;
+        box.kind = Item::Kind::Polyline;
+        box.pen = Pen::Visible;
+        box.closed = true;
+        box.points = {P(cx - 1.2, y - 1.2), P(cx + 1.2, y - 1.2), P(cx + 1.2, y + 1.2), P(cx - 1.2, y + 1.2)};
+        items.push_back(std::move(box));
+        Item down;
+        down.kind = Item::Kind::Fill;
+        down.points = {P(cx - 0.8, y + 0.6), P(cx + 0.8, y + 0.6), P(cx, y - 0.8)};
+        items.push_back(std::move(down));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 25) {  // lane posts (D-15): a through column's sides drawn on across a beam's band
+        const double cx = x + sample / 2;
+        items.push_back(line(Pen::Visible, P(x, y - 0.5), P(x + sample, y - 0.5)));
+        items.push_back(line(Pen::Visible, P(x, y + 0.5), P(x + sample, y + 0.5)));
+        items.push_back(line(Pen::Visible, P(cx - 0.6, y - 1.4), P(cx - 0.6, y + 1.4)));
+        items.push_back(line(Pen::Visible, P(cx + 0.6, y - 1.4), P(cx + 0.6, y + 1.4)));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }

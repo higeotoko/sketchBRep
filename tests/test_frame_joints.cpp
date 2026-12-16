@@ -202,7 +202,7 @@ TEST_F(FrameJoints, GeneratedThroughColumnsPassTheStockCheck) {
       EXPECT_EQ(row["status"], "pass") << row.dump();
       EXPECT_EQ(row["reason_code"], "long_member_within_choices") << row.dump();
     }
-  EXPECT_EQ(through, 36);
+  EXPECT_EQ(through, 4);  // lane posts (D-15): the default through columns are the corners (36 with perimeter)
 }
 
 namespace {

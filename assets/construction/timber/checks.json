@@ -92,6 +92,10 @@
       "name": "筋かいの端と柱の高さ",
       "scope": "柱のある端で、筋かいの上端が柱の頭（その上の横架材の下端）より上、下端が柱の脚より下にないか（横架材の中に入っていないか）。形の確かめ。レーン frame238b（オーナーの答え 2026-12-14）：上端が、その階の横架材の高さ（最上階は桁天端 eave_top、下の階は 2FL second_fl）を超える筋かい（棟木・母屋まで伸びた背の高い筋かい）は、要確認（未評価、brace_above_storey_height）。新しい数は使わず、架構の階の高さで決める。根拠：令45条に筋かいの高さ・縦横の比の決まりは無く、壁倍率どおりに見てよいかは慣行・要確認。壁量には今のまま数える。直し方は軒の高さに横架材を足す。"
     },
+    "BRC-03": {
+      "name": "上の階の耐力壁の下の耐力壁・梁",
+      "scope": "レーン posts（docs/453 D-5）。2 階の筋かいの下（同じ通り、平面の長さの半分以上）に 1 階の筋かい・面材があれば合格（上下がそろう）。無ければ要確認（未評価）：胴差・床梁が筋かいの幅を受けていれば bearing_wall_on_beam、梁も無ければ bearing_wall_over_nothing。上下の耐力壁をそろえるのは慣行（直下率）で、法に数の決まりは無い。形の確かめで、力の流れ・梁の大きさは評価しない。"
+    },
     "PNL-01": {
       "name": "面材の縦の継ぎ目と端の柱・間柱",
       "scope": "昭56建告1100号 第一第二号（令6国交告447号改正、国交省の新旧対照表 p.3、2026-12-15 に読んだ）：面材は柱及び間柱並びに横架材に打ち付け、継手は柱・間柱・はり・けた・胴差・胴つなぎ等の部分に設ける。面材の板（wall_panel）ごとに、両側の縁がその板を通して立つ柱・間柱の幅の中にあるか。形の確かめで、くぎ打ちと耐力は評価しない。面材の無い架構では、名前で頼んだ時だけ。"
@@ -126,7 +130,7 @@
       {
         "id": "horizontal_end_in_member",
         "name": "横架材・登り梁の端の仕口（柱・横架材への差し口・大入れ・渡りあご、まぐさ・窓台・火打梁の端、登り梁の上の階の壁への取り付き）",
-        "roles": [["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "lintel", "window_sill", "horizontal_brace", "beam", "girder", "sloped_beam"], ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "lintel", "window_sill", "horizontal_brace", "beam", "girder", "column", "through_column", "roof_post"]],
+        "roles": [["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "lintel", "window_sill", "horizontal_brace", "beam", "girder", "sloped_beam", "bracket"], ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "purlin", "ridge", "lintel", "window_sill", "horizontal_brace", "beam", "girder", "column", "through_column", "roof_post"]],
         "kind": "end_in_member",
         "range": "横架材・登り梁の端が相手の材の中にあり、重なりの頂点がすべて、その端から相手の断面を通り抜ける長さの内（平行な材は除く：継手はここで許さない）",
         "status": "end_connection",
