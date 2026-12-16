@@ -1155,7 +1155,8 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   std::vector<Named> named;
   for (const Item& i : items)
     if (i.kind == Item::Kind::Line || i.kind == Item::Kind::Polyline || i.kind == Item::Kind::Arc) {
-      if (!i.legend.empty()) {
+      // (lane draftfix: an earth floor's pattern needs no row: the floor is named 土間 on it)
+      if (!i.legend.empty() && !isFloorPattern(i)) {
         if (std::none_of(named.begin(), named.end(), [&](const Named& n) { return n.words == i.legend; }))
           named.push_back({i.pen, i.dash, i.rgb, i.width, i.legend});
         continue;
@@ -1567,15 +1568,30 @@ static void placeTieredValues(std::vector<Item>& items, const View& view, const 
   };
   const std::vector<gp_Pnt2d>& zone = view.dimensionZone;
   // `led`: taken out on a leader, it may go into the building (the leader says whose value it is).
-  const auto onItsSide = [&](const Item& value, int keep, bool led = false) {
+  // Lane draftfix (B-2): `offSite`: a distance's value taken out past the site's edge (on a leader), still not in the
+  // building, where the crowded yard had no clear place.
+  const auto onItsSide = [&](const Item& value, int keep, bool led = false, bool offSite = false) {
     if (keep == 0) return true;
     const auto c = wordCorners(value, s);
-    for (const gp_Pnt2d& p : c)
-      if (insideOutline(p, zone) != (keep > 0)) return false;
+    if (!(offSite && keep > 0))
+      for (const gp_Pnt2d& p : c)
+        if (insideOutline(p, zone) != (keep > 0)) return false;
     if (keep > 0 && !led) {
       const gp_Pnt2d middle((c[0].XY() + c[2].XY()) / 2);
+      // Lane draftfix (B-2): the outlines are the rooms' (壁芯), with the walls between them not in any: a point within
+      // 300 mm of one is in the building too (例題H「面 1,745」 was put between two rooms' outlines, on the roof).
+      const auto near = [](const gp_Pnt2d& p, const std::vector<gp_Pnt2d>& out) {
+        if (insideOutline(p, out)) return true;
+        for (std::size_t i = 0, j = out.size() - 1; i < out.size(); j = i++) {
+          const gp_Vec2d e(out[j], out[i]), w(out[j], p);
+          const double l2 = e.SquareMagnitude();
+          const double u = l2 > 1e-12 ? std::clamp(w.Dot(e) / l2, 0.0, 1.0) : 0.0;
+          if (p.Distance(gp_Pnt2d(out[j].XY() + e.XY() * u)) < 300.0) return true;
+        }
+        return false;
+      };
       for (const auto& out : view.dimensionKeepOut)
-        if (out.size() >= 3 && (insideOutline(middle, out) || std::any_of(c.begin(), c.end(), [&](const gp_Pnt2d& p) { return insideOutline(p, out); })))
+        if (out.size() >= 3 && (near(middle, out) || std::any_of(c.begin(), c.end(), [&](const gp_Pnt2d& p) { return near(p, out); })))
           return false;
     }
     return true;
@@ -1584,87 +1600,123 @@ static void placeTieredValues(std::vector<Item>& items, const View& view, const 
     const std::size_t index = values[k].first, first = firsts[k];
     const DimensionMark& d = *values[k].second;
     Item& value = items[index];
-    // The lines and words in the way: every word but its own; the lines that do not stop at words; every dimension's
-    // lines (its own too: a value wider than its dimension runs through its extension lines).
-    std::vector<Item> others, lines;
-    for (std::size_t i = 0; i < items.size(); ++i) {
-      if (i == index) continue;
-      const Item& it = items[i];
-      if (it.kind == Item::Kind::Text) others.push_back(it);
-      else if (it.pen == Pen::Dimension) {
-        // Its own dimension line and ticks stand under its value (1 mm), not in the way where it was put.
-        if (i >= first && i < index && i >= first + (d.offset.Magnitude() > 1e-9 ? 2 : 0)) continue;
-        lines.push_back(it);
-      } else if (!stopsAtWords(it.pen)) others.push_back(it);
-    }
-    std::vector<Item> all = others;
-    all.insert(all.end(), lines.begin(), lines.end());
-    if (textIsClear(value, others, s, 0.3) && textIsClear(value, lines, s, 0.0)) continue;
-    for (std::size_t i = first; i < index; ++i) all.push_back(items[i]);  // and its own line, moved off it
-    const gp_Pnt2d da(d.a.XY() + d.offset.XY()), db(d.b.XY() + d.offset.XY());
-    const double length = da.Distance(db);
-    if (length < 1e-9) continue;
-    const gp_Vec2d along = gp_Vec2d(da, db) / length;
-    const gp_Vec2d up(-std::sin(value.angle), std::cos(value.angle));
+    // Lane draftfix (製図レビュー B-1・B-2): two passes. The first counts in the way the roof's dashed lines and the 延焼ライン
+    // too (they stop short of words, but a value on them read as one with them: 例題H「面 1,745」 on the roof's ridge) and
+    // the places the points' marks will take, and never takes a value into the building on a leader. Only when nothing
+    // is clear so, the second pass, as before (those lines not counted, a leader into the building). In both, a value
+    // stays where it is only on its own side (a distance's value not in the building).
     const gp_Pnt2d original = value.points.front();
-    const double halfText = textWidth(value.text, value.height) * s / 2;
-    const gp_Pnt2d mid((da.XY() + db.XY()) / 2);
-    std::vector<gp_Pnt2d> candidates{gp_Pnt2d(mid.XY() - up.XY() * ((1.0 + value.height + 0.6) * s))};  // under the line
-    for (const double lift : {0.0, value.height + 0.8})
-      for (const double further : {1.5, 4.0, 6.5})
-        for (const double side : {1.0, -1.0})
-          candidates.emplace_back(original.XY() + along.XY() * (side * (length / 2 + halfText + further * s)) + up.XY() * (lift * s));
-    bool placed = false;
-    for (const gp_Pnt2d& at : candidates) {
-      value.points.front() = at;
-      if (onItsSide(value, d.keep) && textIsClear(value, all, s, 0.3)) {
-        placed = true;
-        break;
-      }
-    }
-    if (placed) continue;
-    value.points.front() = original;
-    // 3. Taken out: rings 2.5 mm apart about the middle of its line (8 ways each), the leader across no word. Not where
-    // the person put it by hand (docs/392 draws that one's leader).
-    if (spec.labelPlacements.count(labelKey(view.spec.title, "dimension", value.text, mid))) continue;
-    std::vector<const Item*> words;
-    for (const Item& o : others)
-      if (o.kind == Item::Kind::Text) words.push_back(&o);
-    const double step = 2.5 * s;
-    std::optional<gp_Pnt2d> leaderEnd;
-    // First in the yard near by (8 rings 2.5 mm apart), then into the building too (12 rings): the leader says whose value it is. Each
-    // place on the value's own slant, then level (a value taken out is written level: an upright one did not fit the
-    // narrow yard by the road, 例題H's 面 1,280).
     const double ownAngle = value.angle;
-    const auto search = [&](int rings, bool intoBuilding) {
-      for (int ring = 1; ring <= rings && !leaderEnd; ++ring)
-        for (int a = 0; a < 32 && !leaderEnd; ++a) {
-          const double t = (a / 2) * M_PI / 8;
-          value.angle = a % 2 == 0 ? ownAngle : 0.0;
-          if (a % 2 == 1 && std::abs(ownAngle) < 1e-9) continue;
-          value.points.front() = original.Translated(gp_Vec2d(std::cos(t) * ring * step, std::sin(t) * ring * step));
-          if (!onItsSide(value, d.keep, intoBuilding) || !textIsClear(value, all, s, 0.3)) continue;
-          // The leader to the middle of the word's side nearest its line.
-          const auto c = wordCorners(value, s);
-          const std::array<gp_Pnt2d, 4> sides{gp_Pnt2d((c[0].XY() + c[1].XY()) / 2), gp_Pnt2d((c[1].XY() + c[2].XY()) / 2),
-                                              gp_Pnt2d((c[2].XY() + c[3].XY()) / 2), gp_Pnt2d((c[3].XY() + c[0].XY()) / 2)};
-          gp_Pnt2d near = sides[0];
-          for (const gp_Pnt2d& m : sides)
-            if (m.Distance(mid) < near.Distance(mid)) near = m;
-          const auto parts = clearOfText(mid, near, words, s, 0.3);
-          if (parts.size() != 1 || parts.front().first.Distance(mid) > 1e-6 || parts.front().second.Distance(near) > 1e-6) continue;
-          leaderEnd = near;
-        }
-    };
-    search(8, false);
-    if (!leaderEnd) search(12, true);
-    if (!leaderEnd) {
+    bool done = false;
+    for (int pass = 0; pass < 2 && !done; ++pass) {
+      const bool strict = pass == 0;
       value.points.front() = original;
       value.angle = ownAngle;
-      continue;
+      // The lines and words in the way: every word but its own; the lines that do not stop at words; every dimension's
+      // lines (its own too: a value wider than its dimension runs through its extension lines).
+      std::vector<Item> others, lines;
+      for (std::size_t i = 0; i < items.size(); ++i) {
+        if (i == index) continue;
+        const Item& it = items[i];
+        if (it.kind == Item::Kind::Text) others.push_back(it);
+        else if (it.pen == Pen::Dimension) {
+          // Its own dimension line and ticks stand under its value (1 mm), not in the way where it was put.
+          if (i >= first && i < index && i >= first + (d.offset.Magnitude() > 1e-9 ? 2 : 0)) continue;
+          lines.push_back(it);
+        } else if (!stopsAtWords(it.pen) ||
+                   (strict && (it.pen == Pen::Hidden || it.pen == Pen::FireLimit3 || it.pen == Pen::FireLimit5)))
+          others.push_back(it);
+      }
+      // The first pass keeps off where the points' marks will be written (P4 +0.400 by its point: placed after the values,
+      // they were put on 例題H's 「面 1,280」).
+      if (strict)
+        for (const View::MemberMark& mark : view.members) others.push_back(text(Pen::Text, mark.at, mark.text, 2.5, 1, 1));
+      std::vector<Item> all = others;
+      all.insert(all.end(), lines.begin(), lines.end());
+      // Where it is only when that is on its side (a distance's value not in the building: 例題H「面 1,745」 stayed on the roof).
+      if (textIsClear(value, others, s, 0.3) && textIsClear(value, lines, s, 0.0) && onItsSide(value, d.keep)) {
+        done = true;
+        break;
+      }
+      for (std::size_t i = first; i < index; ++i) all.push_back(items[i]);  // and its own line, moved off it
+      const gp_Pnt2d da(d.a.XY() + d.offset.XY()), db(d.b.XY() + d.offset.XY());
+      const double length = da.Distance(db);
+      if (length < 1e-9) break;
+      const gp_Vec2d along = gp_Vec2d(da, db) / length;
+      const gp_Vec2d up(-std::sin(value.angle), std::cos(value.angle));
+      const double halfText = textWidth(value.text, value.height) * s / 2;
+      const gp_Pnt2d mid((da.XY() + db.XY()) / 2);
+      std::vector<gp_Pnt2d> candidates{gp_Pnt2d(mid.XY() - up.XY() * ((1.0 + value.height + 0.6) * s))};  // under the line
+      for (const double lift : {0.0, value.height + 0.8})
+        for (const double further : {1.5, 4.0, 6.5})
+          for (const double side : {1.0, -1.0})
+            candidates.emplace_back(original.XY() + along.XY() * (side * (length / 2 + halfText + further * s)) + up.XY() * (lift * s));
+      bool placed = false;
+      for (const gp_Pnt2d& at : candidates) {
+        value.points.front() = at;
+        if (onItsSide(value, d.keep) && textIsClear(value, all, s, 0.3)) {
+          placed = true;
+          break;
+        }
+      }
+      if (placed) {
+        done = true;
+        break;
+      }
+      value.points.front() = original;
+      // 3. Taken out: rings 2.5 mm apart about the middle of its line (8 ways each), the leader across no word. Not where
+      // the person put it by hand (docs/392 draws that one's leader).
+      if (spec.labelPlacements.count(labelKey(view.spec.title, "dimension", value.text, mid))) {
+        done = true;
+        break;
+      }
+      std::vector<const Item*> words;
+      for (const Item& o : others)
+        if (o.kind == Item::Kind::Text) words.push_back(&o);
+      const double step = 2.5 * s;
+      std::optional<gp_Pnt2d> leaderEnd;
+      // First in the yard near by (8 rings 2.5 mm apart), then into the building too (12 rings): the leader says whose value it is. Each
+      // place on the value's own slant, then level (a value taken out is written level: an upright one did not fit the
+      // narrow yard by the road, 例題H's 面 1,280).
+      const auto search = [&](int rings, bool intoBuilding, bool offSite = false) {
+        for (int ring = 1; ring <= rings && !leaderEnd; ++ring)
+          for (int a = 0; a < 32 && !leaderEnd; ++a) {
+            const double t = (a / 2) * M_PI / 8;
+            value.angle = a % 2 == 0 ? ownAngle : 0.0;
+            if (a % 2 == 1 && std::abs(ownAngle) < 1e-9) continue;
+            value.points.front() = original.Translated(gp_Vec2d(std::cos(t) * ring * step, std::sin(t) * ring * step));
+            if (!onItsSide(value, d.keep, intoBuilding, offSite) || !textIsClear(value, all, s, 0.3)) continue;
+            // The leader to the middle of the word's side nearest its line.
+            const auto c = wordCorners(value, s);
+            const std::array<gp_Pnt2d, 4> sides{gp_Pnt2d((c[0].XY() + c[1].XY()) / 2), gp_Pnt2d((c[1].XY() + c[2].XY()) / 2),
+                                                gp_Pnt2d((c[2].XY() + c[3].XY()) / 2), gp_Pnt2d((c[3].XY() + c[0].XY()) / 2)};
+            gp_Pnt2d near = sides[0];
+            for (const gp_Pnt2d& m : sides)
+              if (m.Distance(mid) < near.Distance(mid)) near = m;
+            const auto parts = clearOfText(mid, near, words, s, 0.3);
+            if (parts.size() != 1 || parts.front().first.Distance(mid) > 1e-6 || parts.front().second.Distance(near) > 1e-6) continue;
+            leaderEnd = near;
+          }
+      };
+      // Lane draftfix: the first pass in the yard only, never into the building.
+      // The second: then further out of the building (a long leader reads better than a value on the roof: 例題H's
+      // 「面 1,745」 and 「1,397」 had no place within 8 rings), and only then into the building.
+      if (strict) search(8, false);
+      else {
+        search(8, false);
+        if (!leaderEnd && d.keep > 0) search(20, false);
+        if (!leaderEnd && d.keep > 0) search(20, false, true);
+        if (!leaderEnd) search(12, true);
+      }
+      if (!leaderEnd) {
+        value.points.front() = original;
+        value.angle = ownAngle;
+        continue;  // the second pass; after it, it stays over its line (the sheet check names it)
+      }
+      Item leader = line(Pen::Text, mid, *leaderEnd);
+      items.push_back(std::move(leader));
+      done = true;
     }
-    Item leader = line(Pen::Text, mid, *leaderEnd);
-    items.push_back(std::move(leader));
   }
 }
 
@@ -1689,7 +1741,144 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   // reference line); they were 10 mm, larger than the drawings submitted give them.
   const double bubble = 3.0 * s, margin = 6.0 * s;
   std::map<int, std::vector<std::pair<double, std::string>>> spans;  // family -> (coordinate, name)
-  double gridLow = model.y0, gridLeft = model.x0;
+  // Lane draftfix (docs/lanes/draftfix.md, 製図レビュー A-2・A-3・A-4・A-5): the grid lines and their dimensions are laid
+  // out from the building, not from everything on the view (the 延焼ライン, a road's slant line, the site's lines ran the
+  // grid lines over the whole paper: a plan's grid twice the house, an elevation's lines 3 m over the roof).
+  //  - `building`: what is drawn of the building (its cut, seen and hidden lines and its fills; not the words, nor the
+  //    reference, limit and boundary lines); `storey`: on a plan, what the plan cuts (this storey's walls and columns).
+  //  - A floor plan (平面図: View::floorPlan): on each side the three tiers the drawings submitted give, from the building
+  //    out: the openings (開口: the outer walls' openings facing that side, with the grid lines by them), the spans
+  //    between the grid lines and the whole; each only of the grid lines this storey stands on (an upper storey set back
+  //    is dimensioned as it is, not as the storey under it), then the bubbles (under and on the left). The grid lines
+  //    run from the bubbles to 2 mm past the outermost tier on the other side.
+  //  - An elevation or a section: the lines from the bubbles under the ground up to a little over the building's top (棟
+  //    の少し上); the spans and then the whole under the drawing, by the ground, over the bubbles.
+  //  - Other plans (伏図 and the like) as before.
+  Box building, storey;
+  for (const Item& i : view.items) {
+    if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Image) continue;
+    if (i.pen == Pen::Cut) extentOf(i, s, storey);
+    // (A floor plan's hidden lines are over the cut, the roof's eaves: the dimensions stand off the walls, not off them.)
+    if (i.pen == Pen::Cut || i.pen == Pen::Visible || (i.pen == Pen::Hidden && !view.floorPlan) || i.pen == Pen::Fill)
+      extentOf(i, s, building);
+  }
+  if (building.empty()) building = model;
+  if (storey.empty()) storey = building;
+  const bool anyInPlan = std::any_of(view.grids.begin(), view.grids.end(), [](const GridMark& g) { return g.inPlan; });
+  const bool tiers = view.floorPlan && anyInPlan;  // a floor plan's tiers
+  const bool upright = !view.grids.empty() && !anyInPlan;  // an elevation's or a section's grid lines
+  constexpr double kFirstTier = 4.0, kTierStep = 6.0, kPastTier = 2.0;  // paper mm
+  // A floor plan: the grid lines this storey stands on (within a wall's half of its cut), per family.
+  std::array<std::vector<double>, 2> own;
+  if (tiers) {
+    for (int family = 0; family < 2; ++family) {
+      std::vector<double> all;
+      for (const GridMark& g : view.grids)
+        if (g.inPlan && g.family == family) all.push_back(family == 1 ? g.point.Y() : g.point.X());
+      std::sort(all.begin(), all.end());
+      all.erase(std::unique(all.begin(), all.end(), [](double a, double b) { return std::abs(a - b) < 1e-6; }), all.end());
+      const double lo = family == 1 ? storey.y0 : storey.x0, hi = family == 1 ? storey.y1 : storey.x1;
+      for (const double c : all)
+        if (c >= lo - 300.0 && c <= hi + 300.0) own[family].push_back(c);
+      if (own[family].size() < 2) own[family] = all;  // the storey on one line or none: all of them
+    }
+  }
+  // Each grid line of a floor plan runs over the walls it meets: how far along it this storey's cut reaches (its walls on
+  // the line, or crossing it, within 200 mm), per family and grid line. A line that does not reach the building's far side
+  // (an L-shaped house: Y8..Y11 of 例題G stop at the wing's wall X7) stops 2 mm past its last wall, not across the empty
+  // corner (製図レビュー A-5); the far side's tiers are of the lines that reach it.
+  std::array<std::map<double, std::pair<double, double>>, 2> along;
+  if (tiers) {
+    std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> segments;
+    for (const Item& i : view.items) {
+      if (i.pen != Pen::Cut || i.kind == Item::Kind::Text || i.kind == Item::Kind::Image || i.kind == Item::Kind::Arc) continue;
+      const auto loop = [&](const std::vector<gp_Pnt2d>& pts, bool closed) {
+        for (std::size_t k = 0; k + 1 < pts.size(); ++k) segments.push_back({pts[k], pts[k + 1]});
+        if (closed && pts.size() > 2) segments.push_back({pts.back(), pts.front()});
+      };
+      loop(i.points, i.closed || i.kind == Item::Kind::Fill);
+      for (const auto& h : i.holes) loop(h, true);
+    }
+    for (int family = 0; family < 2; ++family)
+      for (const double c : own[family]) {
+        double lo = 1e300, hi = -1e300;
+        for (const auto& [a, b] : segments) {
+          const double pa = family == 0 ? a.X() : a.Y(), pb = family == 0 ? b.X() : b.Y();
+          if (std::max(pa, pb) < c - 200.0 || std::min(pa, pb) > c + 200.0) continue;
+          const double qa = family == 0 ? a.Y() : a.X(), qb = family == 0 ? b.Y() : b.X();
+          lo = std::min({lo, qa, qb});
+          hi = std::max({hi, qa, qb});
+        }
+        if (lo <= hi) along[family][c] = {lo, hi};
+      }
+  }
+  // A line reaches the far side when its walls go as far as the furthest line's, or nearly: what stands out from a face by
+  // 1.5 m or less (a porch's posts, a bay window) is of that face; a wing set back further (例題G's X1..X7 wing, 4.5 m
+  // longer than the rest) is a face of its own.
+  std::array<double, 2> furthest{-1e300, -1e300};
+  for (int family = 0; family < 2; ++family)
+    for (const auto& [c, range] : along[family]) furthest[family] = std::max(furthest[family], range.second);
+  const auto reachesFar = [&](int family, double c) {
+    const auto it = along[family].find(c);
+    if (it == along[family].end()) return true;
+    return it->second.second >= furthest[family] - 1500.0;
+  };
+  // The chains of each side (0 under, 1 left, 2 over, 3 right), innermost first.
+  std::array<std::vector<std::vector<double>>, 4> chains;
+  if (tiers) {
+    for (int side = 0; side < 4; ++side) {
+      const int family = side % 2 == 0 ? 0 : 1;
+      // Under and on the left every grid line of the storey (they run to their bubbles there); over and on the right the
+      // ones that reach that side.
+      std::vector<double> axes;
+      for (const double c : own[family])
+        if (side < 2 || reachesFar(family, c)) axes.push_back(c);
+      std::vector<double> edges;
+      for (const View::WallOpening& o : view.outerOpenings) {
+        // The way out of the wall: the opening's face may be the wall's inner one (its normal into the room). A point
+        // 300 mm along it in a room's floor turns it round; with no rooms, it is turned away from the storey's middle.
+        gp_Vec2d out = o.out;
+        const gp_Pnt2d mid((o.a.XY() + o.b.XY()) / 2);
+        const gp_Pnt2d probe = mid.Translated(out * 300.0);
+        if (std::any_of(view.roomAreas.begin(), view.roomAreas.end(), [&](const auto& area) { return insidePolygon(probe, area); }))
+          out.Reverse();
+        else if (view.roomAreas.empty() &&
+                 gp_Vec2d(mid, gp_Pnt2d((storey.x0 + storey.x1) / 2, (storey.y0 + storey.y1) / 2)).Dot(out) > 0)
+          out.Reverse();
+        const double facing = side == 0 ? -out.Y() : side == 1 ? -out.X() : side == 2 ? out.Y() : out.X();
+        if (facing < 0.7) continue;
+        // Over and on the right, only within the grid lines that reach that side (a set-back wall's openings are not
+        // dimensioned from a side it is not on).
+        const double at = family == 0 ? mid.X() : mid.Y();
+        if (side >= 2 && (axes.empty() || at < axes.front() - 1.0 || at > axes.back() + 1.0)) continue;
+        edges.push_back(family == 0 ? o.a.X() : o.a.Y());
+        edges.push_back(family == 0 ? o.b.X() : o.b.Y());
+      }
+      if (!edges.empty()) {
+        std::vector<double> chain = edges;
+        for (const double c : axes) {
+          const bool near = std::any_of(edges.begin(), edges.end(), [&](double e) { return std::abs(e - c) < 4.0 * s; });
+          if (!near || c == axes.front() || c == axes.back()) chain.push_back(c);
+        }
+        std::sort(chain.begin(), chain.end());
+        chain.erase(std::unique(chain.begin(), chain.end(), [](double a, double b) { return std::abs(a - b) < 1.0; }), chain.end());
+        if (chain.size() >= 2) chains[side].push_back(chain);
+      }
+      if (axes.size() >= 2) chains[side].push_back(axes);
+      if (axes.size() >= 3) chains[side].push_back({axes.front(), axes.back()});
+    }
+  }
+  // How far out from the building each side's grid lines reach (paper mm times s).
+  const auto reach = [&](int side) {
+    if (!tiers) return margin;
+    const std::size_t n = chains[side].size();
+    // On the left and over the plan the values stand on the outer side of their lines (1 mm off, 2.5 mm high): the grid
+    // lines end past them, not in the outermost value.
+    const double values = side == 1 || side == 2 ? 3.5 : 0.0;
+    return n == 0 ? margin : (kFirstTier + kTierStep * static_cast<double>(n - 1) + kPastTier + values) * s;
+  };
+  // An elevation's tiers under the drawing: the spans, then the whole.
+  const double uprightLow = model.y0 - (kFirstTier + kTierStep + kPastTier) * s;
   // Lane gridframe (docs/lanes/gridframe.md, 例題H の抜け 4): grid lines closer than a bubble is wide (a 半間 line, 455 at
   // 1/100 = 4.55 mm, between two 910 lines) had their bubbles on one another: the circles ran through the neighbours'
   // names. Such a bubble steps out to the next row beyond the ones it would touch (a thin line from the grid line's
@@ -1697,7 +1886,6 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   // where they were.
   const double rowStep = 2.0 * bubble + 0.5 * s;
   std::vector<int> bubbleRow(view.grids.size(), 0);
-  int bubbleRows = 0;
   for (int side = 0; side < 2; ++side) {
     std::vector<std::pair<double, std::size_t>> order;
     for (std::size_t n = 0; n < view.grids.size(); ++n) {
@@ -1714,25 +1902,46 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       if (row == last.size()) last.push_back(coordinate);
       else last[row] = coordinate;
       bubbleRow[n] = static_cast<int>(row);
-      bubbleRows = std::max(bubbleRows, static_cast<int>(row));
     }
   }
+  Box gridBox;  // what the grids drew (lines, bubbles, dimensions): the section cuts' ends go beyond it
   std::size_t gridIndex = 0;
   for (const GridMark& g : view.grids) {
     const int row = bubbleRow[gridIndex++];
     const gp_Vec2d d(g.direction.X(), g.direction.Y());
+    // The box the line runs over (its ends on the box's sides).
+    Box over;
+    if (tiers) {
+      over.add(building.x0 - reach(1), building.y0 - reach(0));
+      over.add(building.x1 + reach(3), building.y1 + reach(2));
+    } else if (upright) {
+      over.add(model.x0, uprightLow);
+      over.add(model.x1, building.y1 + kFirstTier * s);
+    } else {
+      over.add(model.x0 - margin, model.y0 - margin);
+      over.add(model.x1 + margin, model.y1 + margin);
+    }
     double t0 = 1e300, t1 = -1e300;
-    for (const gp_Pnt2d& c : {gp_Pnt2d(model.x0, model.y0), gp_Pnt2d(model.x1, model.y0), gp_Pnt2d(model.x0, model.y1),
-                              gp_Pnt2d(model.x1, model.y1)}) {
+    for (const gp_Pnt2d& c : {gp_Pnt2d(over.x0, over.y0), gp_Pnt2d(over.x1, over.y0), gp_Pnt2d(over.x0, over.y1), gp_Pnt2d(over.x1, over.y1)}) {
       const double t = gp_Vec2d(g.point, c).Dot(d);
       t0 = std::min(t0, t);
       t1 = std::max(t1, t);
     }
-    gp_Pnt2d e0(g.point.XY() + d.XY() * (t0 - margin)), e1(g.point.XY() + d.XY() * (t1 + margin));
+    // Lines at right angles to the box's sides: its ends on them (the corners' projections are the same two values).
+    gp_Pnt2d e0(g.point.XY() + d.XY() * t0), e1(g.point.XY() + d.XY() * t1);
     // The bubble at the bottom (X axes, and every axis in sections) or the left (Y axes).
     const bool byLeft = g.inPlan && g.family == 1;
     const bool swap = byLeft ? e1.X() < e0.X() : e1.Y() < e0.Y();
     if (swap) std::swap(e0, e1);
+    if (tiers && g.inPlan) {  // lane draftfix (A-5): stopping by its last wall when it does not reach the far side
+      const double c = byLeft ? g.point.Y() : g.point.X();
+      const auto it = along[g.family].find(c);
+      if (it != along[g.family].end() && !reachesFar(g.family, c)) {
+        const double end = it->second.second + kPastTier * s;
+        e1 = byLeft ? gp_Pnt2d(end, e1.Y()) : gp_Pnt2d(e1.X(), end);
+      }
+    }
+    const std::size_t lineFirst = items.size();
     items.push_back(line(Pen::Grid, e0, e1));
     const gp_Vec2d away(e1, e0);
     const gp_Pnt2d c(e0.XY() + away.Normalized().XY() * (bubble + row * rowStep));
@@ -1753,36 +1962,51 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         items.push_back(line(Pen::Grid, e0, centre.Translated(toEnd.Normalized() * bubble)));
       }
     }
+    for (std::size_t i = lineFirst; i < items.size(); ++i) extentOf(items[i], s, gridBox);
     const double coord = byLeft ? g.point.Y() : g.point.X();
     spans[byLeft ? 1 : 0].push_back({coord, g.name});
-    if (byLeft) gridLeft = std::min(gridLeft, e0.X());
-    else gridLow = std::min(gridLow, e0.Y());
   }
-  for (auto& [family, axes] : spans) {
-    std::sort(axes.begin(), axes.end());
-    // The spans between the drawing and the bubbles; the whole length on the other side, as the submitted
-    // plans give both (docs/296). Neither lengthens the grid lines (the paper size stays).
-    // docs/349: under the drawing the values stand over their line, towards the drawing: the line goes 4 mm out
-    // (1 mm gap + 2.5 mm value + 0.5 mm), so the values stay clear of what is outermost (an opening's mark, a
-    // balcony); half way to the bubbles (3 mm) put "910" on the AD2 and the balcony's edge. On the left the values
-    // stand on the line's outer side, so half way stays.
-    const double near = family == 0 ? model.y0 - 4.0 * s : (model.x0 + gridLeft) / 2;
-    const double far = family == 0 ? model.y1 + 3.5 * s : model.x1 + 3.5 * s;
-    const auto put = [&](double a, double b, double at) {
-      // Lane gridframe: a span shorter than its value is wide (455 at 1/100) has the value written smaller, to stay
-      // between its own ticks and off the bubbles beside it; a span as long as its value or longer is as before.
-      const std::string value = mmGrouped(b - a);
-      const double wide = textWidth(value, 1.0);
-      const double height = wide > 1e-9 ? std::clamp(((b - a) / s - 0.6) / wide, kSmallestTextMm, 2.5) : 2.5;
-      if (family == 0) dimension(items, gp_Pnt2d(a, at), gp_Pnt2d(b, at), gp_Vec2d(0, 0), value, s, height);
-      else dimension(items, gp_Pnt2d(at, a), gp_Pnt2d(at, b), gp_Vec2d(0, 0), value, s, height);
-    };
-    for (std::size_t k = 0; k + 1 < axes.size(); ++k) {
-      const double a = axes[k].first, b = axes[k + 1].first;
-      if (b - a < 1e-6) continue;
-      put(a, b, near);
+  const auto put = [&](int family, double a, double b, double at) {
+    // Lane gridframe: a span shorter than its value is wide (455 at 1/100) has the value written smaller, to stay
+    // between its own ticks and off the bubbles beside it; a span as long as its value or longer is as before.
+    const std::string value = mmGrouped(b - a);
+    const double wide = textWidth(value, 1.0);
+    const double height = wide > 1e-9 ? std::clamp(((b - a) / s - 0.6) / wide, kSmallestTextMm, 2.5) : 2.5;
+    const std::size_t first = items.size();
+    if (family == 0) dimension(items, gp_Pnt2d(a, at), gp_Pnt2d(b, at), gp_Vec2d(0, 0), value, s, height);
+    else dimension(items, gp_Pnt2d(at, a), gp_Pnt2d(at, b), gp_Vec2d(0, 0), value, s, height);
+    for (std::size_t i = first; i < items.size(); ++i) extentOf(items[i], s, gridBox);
+  };
+  if (tiers) {
+    for (int side = 0; side < 4; ++side) {
+      const int family = side % 2 == 0 ? 0 : 1;
+      for (std::size_t k = 0; k < chains[side].size(); ++k) {
+        const double out = (kFirstTier + kTierStep * static_cast<double>(k)) * s;
+        const double at = side == 0 ? building.y0 - out : side == 1 ? building.x0 - out : side == 2 ? building.y1 + out : building.x1 + out;
+        const std::vector<double>& chain = chains[side][k];
+        for (std::size_t i = 0; i + 1 < chain.size(); ++i)
+          if (chain[i + 1] - chain[i] > 1e-6) put(family, chain[i], chain[i + 1], at);
+      }
     }
-    if (axes.size() >= 3 && axes.back().first - axes.front().first > 1e-6) put(axes.front().first, axes.back().first, far);
+  } else {
+    for (auto& [family, axes] : spans) {
+      std::sort(axes.begin(), axes.end());
+      // The spans between the drawing and the bubbles; the whole length on the other side, as the submitted
+      // plans give both (docs/296). Neither lengthens the grid lines (the paper size stays).
+      // docs/349: under the drawing the values stand over their line, towards the drawing: the line goes 4 mm out
+      // (1 mm gap + 2.5 mm value + 0.5 mm), so the values stay clear of what is outermost (an opening's mark, a
+      // balcony); half way to the bubbles (3 mm) put "910" on the AD2 and the balcony's edge. On the left the values
+      // stand on the line's outer side, so half way stays.
+      // Lane draftfix (A-2): an elevation's or a section's whole under its spans (by the ground), not over the roof.
+      const double near = family == 0 ? model.y0 - kFirstTier * s : model.x0 - margin / 2;
+      const double far = upright ? model.y0 - (kFirstTier + kTierStep) * s : family == 0 ? model.y1 + 3.5 * s : model.x1 + 3.5 * s;
+      for (std::size_t k = 0; k + 1 < axes.size(); ++k) {
+        const double a = axes[k].first, b = axes[k + 1].first;
+        if (b - a < 1e-6) continue;
+        put(family, a, b, near);
+      }
+      if (axes.size() >= 3 && axes.back().first - axes.front().first > 1e-6) put(family, axes.front().first, axes.back().first, far);
+    }
   }
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> roomBlanks;  // docs/356
   std::vector<View::BracingMark> marks = view.bracingMarks;  // docs/357: and the room names written outside
@@ -1791,9 +2015,12 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   // looks, the label and (under it) the sheet it is on.
   for (const View::CutLine& c : view.cuts) {
     const gp_Vec2d d(c.along.X(), c.along.Y()), look(c.look.X(), c.look.Y());
+    // Lane draftfix: over the model and what the grids drew (their tiers and bubbles may reach past the model now).
+    Box reachBox = model;
+    if (!gridBox.empty()) reachBox.add(gridBox.x0, gridBox.y0), reachBox.add(gridBox.x1, gridBox.y1);
     double t0 = 1e300, t1 = -1e300;
-    for (const gp_Pnt2d& corner : {gp_Pnt2d(model.x0, model.y0), gp_Pnt2d(model.x1, model.y0), gp_Pnt2d(model.x0, model.y1),
-                                   gp_Pnt2d(model.x1, model.y1)}) {
+    for (const gp_Pnt2d& corner : {gp_Pnt2d(reachBox.x0, reachBox.y0), gp_Pnt2d(reachBox.x1, reachBox.y0), gp_Pnt2d(reachBox.x0, reachBox.y1),
+                                   gp_Pnt2d(reachBox.x1, reachBox.y1)}) {
       const double t = gp_Vec2d(c.point, corner).Dot(d);
       t0 = std::min(t0, t);
       t1 = std::max(t1, t);
@@ -1801,7 +2028,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     // docs/255: with grids, the cut's ends go beyond the grid bubbles (a cut on a grid line put its
     // "A" / "B" on the bubble of Y1 / X1: the hands-on run's sheet check).
     // Lane gridframe: and beyond the bubbles' further rows, where there are any.
-    const double cutMargin = view.grids.empty() ? margin : margin + 2.0 * bubble + 3.0 * s + bubbleRows * rowStep;
+    // Lane draftfix: 3 mm past the bubbles and tiers (they are in reachBox), as before past the outermost row.
+    const double cutMargin = view.grids.empty() ? margin : 3.0 * s;
     const gp_Pnt2d e0(c.point.XY() + d.XY() * (t0 - cutMargin)), e1(c.point.XY() + d.XY() * (t1 + cutMargin));
     // docs/250: the label below an end is written up from its baseline 4 mm beyond the end, so it
     // reaches 1 mm back over the end: there the line stops 1.5 mm short (the sheet check found the
@@ -2360,6 +2588,13 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       if (i.kind == Item::Kind::Text && i.pen != Pen::GridLabel && !i.text.empty()) values.push_back(i);
     std::vector<const Item*> words;
     for (const Item& i : values) words.push_back(&i);
+    // Lane draftfix (A-5): the lines other than the grid lines stop at the bubbles' names too (with the grid kept to the
+    // building, the 延焼ライン 3 m out ran through X1's name). The grid lines keep clear of them as before.
+    std::vector<Item> names;
+    for (const Item& i : items)
+      if (i.kind == Item::Kind::Text && i.pen == Pen::GridLabel && !i.text.empty()) names.push_back(i);
+    std::vector<const Item*> wordsAndNames = words;
+    for (const Item& i : names) wordsAndNames.push_back(&i);
     std::vector<Item> kept;
     kept.reserve(items.size());
     for (Item& item : items) {
@@ -2393,28 +2628,41 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       }
       // docs/356: and the leaders (notes' lines): one ran through another member's label on the framing elevations.
       // docs/369: and the fire spread lines (延焼ライン): one ran through a smoke detector's 煙 on a plan.
+      // Lane draftfix: and an earth floor's pattern (tile joints, hatch), cleared round the words written on it.
       const bool stopping = item.pen == Pen::Grid || item.pen == Pen::Level || item.pen == Pen::Text ||
-                            item.pen == Pen::FireLimit3 || item.pen == Pen::FireLimit5;
+                            item.pen == Pen::FireLimit3 || item.pen == Pen::FireLimit5 || isFloorPattern(item);
       // docs/lanes/gfix.md (例題G 2): an open polyline in those pens (the 本管 of the site's drainage, drawn as the centre
       // lines are) stops short of the words too, piece by piece: one ran through a road's width "4,000".
-      if (stopping && item.kind == Item::Kind::Polyline && !item.closed && item.points.size() >= 2 && !words.empty()) {
+      // Lane draftfix (A-5): and a closed one of the fire spread lines (the 延焼ライン round the building), and those stop at
+      // the bubbles' names as well.
+      const bool fire = item.pen == Pen::FireLimit3 || item.pen == Pen::FireLimit5;
+      const std::vector<const Item*>& stopAt = item.pen == Pen::Grid ? words : wordsAndNames;
+      if (stopping && item.kind == Item::Kind::Polyline && (!item.closed || fire) && item.points.size() >= 2 && !stopAt.empty()) {
         std::vector<std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>>> pieces;
         bool crossed = false;
-        for (std::size_t k = 0; k + 1 < item.points.size(); ++k) {
-          pieces.push_back(clearOfText(item.points[k], item.points[k + 1], words, s, 0.8));
-          crossed = crossed || pieces.back().size() != 1 || !pieces.back().front().first.IsEqual(item.points[k], 1e-9) ||
-                    !pieces.back().front().second.IsEqual(item.points[k + 1], 1e-9);
+        std::vector<gp_Pnt2d> pts = item.points;
+        if (item.closed) pts.push_back(pts.front());
+        for (std::size_t k = 0; k + 1 < pts.size(); ++k) {
+          pieces.push_back(clearOfText(pts[k], pts[k + 1], stopAt, s, 0.8));
+          crossed = crossed || pieces.back().size() != 1 || !pieces.back().front().first.IsEqual(pts[k], 1e-9) ||
+                    !pieces.back().front().second.IsEqual(pts[k + 1], 1e-9);
         }
         if (!crossed) {
           kept.push_back(std::move(item));
           continue;
         }
-        const Pen pen = item.pen;
         for (const auto& side : pieces)
-          for (const auto& [p, q] : side) kept.push_back(line(pen, p, q));
+          for (const auto& [p, q] : side) {
+            Item piece = line(item.pen, p, q);
+            piece.dash = item.dash;
+            piece.legend = item.legend;
+            piece.rgb = item.rgb;
+            piece.width = item.width;
+            kept.push_back(std::move(piece));
+          }
         continue;
       }
-      if (item.kind != Item::Kind::Line || !stopping || item.points.size() != 2 || words.empty()) {
+      if (item.kind != Item::Kind::Line || !stopping || item.points.size() != 2 || stopAt.empty()) {
         kept.push_back(std::move(item));
         continue;
       }
@@ -2432,7 +2680,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         }
         continue;
       }
-      for (const auto& [p, q] : clearOfText(item.points[0], item.points[1], words, s, 0.8)) {
+      for (const auto& [p, q] : clearOfText(item.points[0], item.points[1], stopAt, s, 0.8)) {
         Item piece = line(pen, p, q);
         piece.dash = item.dash;  // lane nobori3: its own dashes and legend row kept (the 登り梁's ridge line)
         piece.legend = item.legend;

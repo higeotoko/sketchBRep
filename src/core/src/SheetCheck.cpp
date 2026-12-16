@@ -119,6 +119,7 @@ bool markFill(const Item& item, double scale) {
 
 std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> segmentsOf(const Item& item, double scale) {
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> out;
+  if (isFloorPattern(item)) return out;  // lane draftfix: an earth floor's pattern is under the words
   if (item.kind == Item::Kind::Line || item.kind == Item::Kind::Polyline || markFill(item, scale)) {
     // docs/364: a mark's fill too (a ● under a word hides it as a line does).
     for (std::size_t i = 0; i + 1 < item.points.size(); ++i) out.emplace_back(item.points[i], item.points[i + 1]);

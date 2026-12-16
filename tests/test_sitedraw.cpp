@@ -105,7 +105,9 @@ TEST_F(SiteDraw, TheOutlineHasTheZoningRowsOfTheKumamotoExample) {
   ok("set_project_outline", {{"items", {{"designated_coverage", "50"}, {"designated_far", "100"}, {"height_limit", "10"},
                                         {"wall_setback", "1.0"}, {"scenic_district", "指定なし"}, {"supply_gas", "都市ガス13A"}}}});
   EXPECT_EQ(outlineCell("用途地域・高度地区・風致"), "第一種低層住居専用地域／指定なし／指定なし");
-  EXPECT_EQ(outlineCell("指定建蔽率・容積率"), "50 %／100 %");
+  // Lane draftfix (A-6): the plan's ratio and the designated one (計画／指定), a row each.
+  EXPECT_NE(outlineCell("建蔽率／容積率（計画と指定）").find(" 50 %／"), std::string::npos) << outlineCell("建蔽率／容積率（計画と指定）");
+  EXPECT_NE(outlineCell("建蔽率／容積率（計画と指定）").find(" 100 %"), std::string::npos);
   EXPECT_EQ(outlineCell("高さの限度・外壁後退・日影").rfind("10 m／1.0 m／", 0), 0u);
   {
     const draw::Table t = doc::scheduleTable(m.document(), 10);

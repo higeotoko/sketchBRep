@@ -112,6 +112,11 @@ struct Item {
 };
 // Lane hlast: the dashes an item is drawn with (its own `dash`, else its pen's), mm on paper.
 std::vector<double> itemDashes(const Item& item);
+// Lane draftfix (the owner 2026-12-16「下の梁が見えてる？」): the pattern over an earth floor on a plan (tile joints, a light
+// hatch) is a surface's pattern, not a line words keep off: its lines carry a legend starting so, and the words are
+// placed over it (the sheet check does not count it either).
+inline constexpr const char* kFloorPatternLegend = "土間の表現：";
+inline bool isFloorPattern(const Item& item) { return item.legend.rfind(kFloorPatternLegend, 0) == 0; }
 
 // docs/365: the key of a movable word: the drawing's title, the kind of word (member, mark, room), the words and the
 // point it names (model mm in the view, rounded), so it is the same word when the drawing is made again.
@@ -349,6 +354,16 @@ struct View {
   // paper mm, its top right corner at (0, 0). The layout puts it in the drawing area's top right corner (left of the north
   // mark) and keeps the drawing out of its width.
   std::vector<Item> keyPlan;
+  // Lane draftfix (docs/lanes/draftfix.md, 製図レビュー A-3〜A-5): a floor plan (平面図: not a framing, bracing, insulation
+  // or pile plan), laid out with the three tiers of dimensions on each side (openings, grid spans, whole) and its grid
+  // lines kept to the building; and the openings in its outer walls (their edges along the wall, view units, and the way
+  // out of the wall), for the openings' tier.
+  bool floorPlan = false;
+  struct WallOpening {
+    gp_Pnt2d a, b;
+    gp_Vec2d out;
+  };
+  std::vector<WallOpening> outerOpenings;
 };
 
 // The view of the visible model. Heavy for large models (hidden lines):

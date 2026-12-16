@@ -344,3 +344,52 @@ TEST_F(EarthFloors, FrameInputEarthFloors) {
                                                   {"earth_floors", json::array({{{"x", {2, 4}}, {"y", {1, 3}}}, {{"x", {3, 5}}, {"y", {2, 4}}}})}}},
                                       {"preview", true}}).value("ok", true));  // overlapping
 }
+
+// Lane draftfix (the owner 2026-12-16「下の梁が見えてる？」, 例題G の玄関): on a plan at 1:100 the 上がり框 is one line, the
+// step's edge on the earth floor's side (its 120 mm, seen from above as two lines, read as a beam or a sill showing); the
+// earth floor carries its finish's tile joints (300角 here) or a light hatch, under the words.
+#include "sbr/draw/Drawing.h"
+TEST_F(EarthFloors, APlanDrawsTheStepAsOneLineAndTheEarthFloorPatterned) {
+  house();
+  const std::string room = ok("create_room", {{"at", {2 * M, 2 * M}}, {"base", fl}, {"name", "玄関ホール"}}).at("id");
+  const json outline = json::array({{4 * M, 0}, {6 * M, 0}, {6 * M, 2 * M}, {4 * M, 2 * M}});
+  ok("make_earth_floor", {{"room", room}, {"outline", outline}, {"floor_offset", -180}});
+  ASSERT_FALSE(ofKind("entrance_step").empty());
+  const auto plan = [&](double scale) {
+    draw::ViewSpec spec = draw::planView(fl + 1100);
+    spec.depth = 1500;
+    spec.paperScale = scale;
+    const auto view = draw::makeView(m.document(), spec);
+    EXPECT_TRUE(view) << view.error();
+    return view ? *view : draw::View{};
+  };
+  // The lines of the view along x = c (plan), from y0 to y1 at least, in the visible pen.
+  const auto linesAlongX = [](const draw::View& v, double c) {
+    int n = 0;
+    for (const draw::Item& i : v.items)
+      if (i.kind == draw::Item::Kind::Line && i.pen == draw::Pen::Visible && i.points.size() == 2 && !draw::isFloorPattern(i) &&
+          std::abs(i.points[0].X() - c) < 1.0 && std::abs(i.points[1].X() - c) < 1.0)
+        ++n;
+    return n;
+  };
+  // The west side's step: 4M .. 4M + its width; its far side (x = 4M) is not drawn at 1:100, its edge (x = 4M + w) is.
+  double far = 0, edge = 0;
+  for (const auto& id : ofKind("entrance_step")) {
+    const auto b = box(id);
+    if (b[4] - b[1] > b[3] - b[0]) far = b[0], edge = b[3];
+  }
+  ASSERT_GT(edge, far);
+  const draw::View at100 = plan(100), at20 = plan(20);
+  EXPECT_GT(linesAlongX(at100, edge), 0);
+  EXPECT_GT(linesAlongX(at20, edge) + linesAlongX(at20, far), linesAlongX(at100, edge) + linesAlongX(at100, far));
+  // No finish given: a light hatch; 磁器質タイル 300角: the tile joints.
+  const auto pattern = [](const draw::View& v) {
+    std::string legend;
+    for (const draw::Item& i : v.items)
+      if (draw::isFloorPattern(i)) legend = i.legend;
+    return legend;
+  };
+  EXPECT_NE(pattern(at100).find("網掛け"), std::string::npos) << pattern(at100);
+  ok("set_room_finish", {{"id", room}, {"floor", "磁器質タイル 300角"}});
+  EXPECT_NE(pattern(plan(100)).find("タイル目地 300 角"), std::string::npos) << pattern(plan(100));
+}
