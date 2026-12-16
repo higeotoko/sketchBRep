@@ -383,6 +383,28 @@ std::optional<SeenRoad> roadSeenAcross(const doc::Document& document, const View
   return fallback;
 }
 
+// Lane roofframe (D-21): a 垂木 drawn on a 小屋伏図: the first ones (by number) of its run. The keys are
+// ".../rafter/<n>[/left|/right]" (the frame's own roof) or "roof/fit/<roof>/rafter/<plane>/<n>[/<part>]" (a roof drawn).
+bool rafterShown(const std::string& key) {
+  const auto at = key.rfind("/rafter/");
+  if (at == std::string::npos) return true;
+  std::vector<std::string> parts;
+  std::size_t from = at + 8;
+  while (from <= key.size()) {
+    const auto slash = key.find('/', from);
+    parts.push_back(key.substr(from, slash == std::string::npos ? std::string::npos : slash - from));
+    if (slash == std::string::npos) break;
+    from = slash + 1;
+  }
+  const std::size_t n = key.rfind("roof/fit/", 0) == 0 ? 1 : 0;
+  if (parts.size() <= n) return true;
+  try {
+    return std::stoi(parts[n]) < kRaftersShown;
+  } catch (...) {
+    return true;
+  }
+}
+
 bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec) {
   if (!spec.includeHidden && !d.isVisible(o.id)) return false;
   if (!spec.roles.empty()) {  // lane nobori3: the split 小屋伏図 (roofFramingSheets): by the member's role
@@ -398,6 +420,20 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
     if (listed == spec.withoutRoles) return false;
   }
   if (!spec.within.empty() && o.id != spec.within && !d.isAncestor(spec.within, o.id)) return false;
+  // Lane roofframe (D-21, docs/453 §4.2): on a 小屋伏図 the 下屋 apart (roofZone), and the 垂木 only in part: each run of
+  // them (a roof plane's, a side's) is drawn by its first few (rafterShown), so the 母屋・束 under them read.
+  if (spec.framingPreset == "roof") {
+    std::string role, key, zone;
+    for (const doc::Object* p = &o; p && (role.empty() || key.empty()); p = p->parent.empty() ? nullptr : d.find(p->parent)) {
+      if (const auto it = p->attributes.find("kind"); it != p->attributes.end() && role.empty()) role = it->second;
+      if (const auto it = p->attributes.find("frame_key"); it != p->attributes.end() && key.empty()) {
+        key = it->second;
+        if (const auto z = p->attributes.find("roof_zone"); z != p->attributes.end()) zone = z->second;
+      }
+    }
+    if (!spec.roofZone.empty() && !key.empty() && (zone == "lower") != (spec.roofZone == "lower")) return false;
+    if (role == "rafter" && !key.empty() && !rafterShown(key)) return false;
+  }
   // docs/260 (owner 2026-11-22 "書かないようにする"): a plan at 1:50 or larger (1:20...) leaves out
   // the site's outline: drawn, it took the paper (at 1:20 the drawing did not fit A1).
   // docs/406 3A (owner 2026-12-02): every scale larger than 1:100 (1:75, 1:60, 1:50, 1:20 ...) shows the building's
@@ -4844,6 +4880,45 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     }
     if (posts > 0) view.symbols.insert("floor_post");
   }
+  // Lane roofframe (D-21, docs/453 §4.2): on a 小屋伏図 / 下屋伏図 each 小屋束 (roof_post) as a circle (1.2 mm radius on
+  // paper) at its plan centre: seen from above it is under the 母屋・棟木 it carries and was not read at all. The 垂木 are
+  // drawn in part (selected(): the first few of each run), told under the drawing.
+  if (spec.kind == ViewKind::Plan && spec.framingPreset == "roof") {
+    const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
+    int posts = 0, rafters = 0, hidden = 0;
+    for (const doc::Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || !o.attributes.count("frame_key")) continue;
+      if (kind->second == "rafter") {
+        if (!spec.includeHidden && !document.isVisible(o.id)) continue;
+        if (!spec.within.empty() && o.id != spec.within && !document.isAncestor(spec.within, o.id)) continue;
+        if (const auto z = o.attributes.find("roof_zone");
+            !spec.roofZone.empty() && (z != o.attributes.end() && z->second == "lower") != (spec.roofZone == "lower"))
+          continue;
+        ++rafters;
+        hidden += !rafterShown(o.attributes.at("frame_key"));
+        continue;
+      }
+      if (kind->second != "roof_post" || !selected(document, o, spec)) continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      double x0, y0, z0, x1, y1, z1;
+      b.Get(x0, y0, z0, x1, y1, z1);
+      const gp_Pnt2d c = proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z1));
+      const double r = 1.2 * paper;
+      Item circle;
+      circle.kind = Item::Kind::Polyline;
+      circle.pen = Pen::Visible;
+      circle.closed = true;
+      for (int k = 0; k < 24; ++k) circle.points.push_back(c.Translated(gp_Vec2d(r * std::cos(k * M_PI / 12), r * std::sin(k * M_PI / 12))));
+      view.items.push_back(std::move(circle));
+      ++posts;
+    }
+    if (posts > 0) view.symbols.insert("roof_post");
+    if (hidden > 0)
+      view.calculationNotes.push_back("垂木は屋根面ごとに端の " + std::to_string(kRaftersShown) + " 本だけを描いています（全 " +
+                                      std::to_string(rafters) + " 本。ほかも同じ間隔で全面に入ります。間隔は部材符号表）。");
+  }
   // docs/335: openings given as 防火設備: 防 in a small box just outside the wall by the opening, as the MLIT manual's
   // plan marks them, on the plan of the storey whose walls the cut passes; the legend names their specification.
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation) {
@@ -5056,7 +5131,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (cutting && (depth > kOnPlane || depth < -keepDepth)) continue;
       const std::string mark = part.at("mark").get<std::string>();
       const std::string role = part.value("role", std::string());
-      if (role == "lintel" || role == "window_sill") {
+      if (role == "lintel" || role == "window_sill" || role == "hip_rafter" || role == "valley_rafter" ||
+          role == "rafter_hanger") {  // lane roofframe (D-14, D-7): SG・TG・TK too
         std::string letters = mark;
         while (!letters.empty() && std::isdigit(static_cast<unsigned char>(letters.back()))) letters.pop_back();
         openingLetters[letters] = part.value("role_name", role);

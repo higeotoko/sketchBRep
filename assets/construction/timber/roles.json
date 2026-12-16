@@ -296,6 +296,18 @@
       "note": "",
       "joint_at": "support"
     },
+    "rafter_hanger": {
+      "name": "垂木掛け",
+      "default_section": "TIMBER-45x105",
+      "sections": [
+        "TIMBER-45x90",
+        "TIMBER-45x105",
+        "TIMBER-105x105"
+      ],
+      "note": "下屋の垂木の上の端を受ける材。2 階の壁の外の面（柱・間柱）に留め、垂木はその上に載る（docs/lanes/roofframe.md、D-7）。断面 45×105 は慣行・要確認（法令に寸法は無い）。留め方（ボルト・釘）は描いていない。符号の頭文字は TK（垂木掛け。梁の B と分ける）。",
+      "jointless": true,
+      "mark_prefix": "TK"
+    },
     "hip_rafter": {
       "name": "隅木",
       "default_section": "TIMBER-105x105",
@@ -311,8 +323,9 @@
         "TIMBER-105x300",
         "TIMBER-120x240"
       ],
-      "note": "形を作るための仮の断面（母屋と同じ）。屋根の物（寄棟の隅棟）に合わせて作る時だけ出ます。断面照査は未実施。",
-      "joint_at": "past_support"
+      "note": "形を作るための仮の断面（母屋と同じ）。屋根の物（寄棟の隅棟）に合わせて作る時だけ出ます。断面照査は未実施。符号の頭文字は SG（隅木。母屋・梁の B、垂木の R と分ける、docs/lanes/roofframe.md D-14。set_construction_overrides で図面ごとに選べる）。",
+      "joint_at": "past_support",
+      "mark_prefix": "SG"
     },
     "valley_rafter": {
       "name": "谷木",
@@ -329,8 +342,9 @@
         "TIMBER-105x300",
         "TIMBER-120x240"
       ],
-      "note": "形を作るための仮の断面（母屋と同じ）。屋根の物（谷）に合わせて作る時だけ出ます。断面照査は未実施。",
-      "joint_at": "past_support"
+      "note": "形を作るための仮の断面（母屋と同じ）。屋根の物（谷）に合わせて作る時だけ出ます。断面照査は未実施。符号の頭文字は TG（谷木。母屋・梁の B、垂木の R と分ける、docs/lanes/roofframe.md D-14。set_construction_overrides で図面ごとに選べる）。",
+      "joint_at": "past_support",
+      "mark_prefix": "TG"
     },
     "sloped_beam": {
       "name": "登り梁",

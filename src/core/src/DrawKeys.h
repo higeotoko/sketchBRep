@@ -200,11 +200,11 @@ inline void add(Hasher& h, const ViewSpec& x) {
   const auto& [kind, frame, hidden, fill, grid, levels, annotations, title, depth, sectionDepth, window, tags, excludeTags,
                heightDims, wallsBelow, roadSlant, heightEnvelope, within, includeHidden, memberLabels, framingPreset, pilePlan,
                bracingFloor, columnJoints, insulation, paperScale, cutMarks, hatchScale, layerLineWidth, roles, withoutRoles,
-               rolesInKeys] = x;
+               rolesInKeys, roofZone] = x;
   addAll(h, kind, frame, hidden, fill, grid, levels, annotations, title, depth, sectionDepth, window, tags, excludeTags,
          heightDims, wallsBelow, roadSlant, heightEnvelope, within, includeHidden, memberLabels, framingPreset, pilePlan,
          bracingFloor, columnJoints, insulation, paperScale, cutMarks, hatchScale, layerLineWidth, roles, withoutRoles,
-         rolesInKeys);
+         rolesInKeys, roofZone);
 }
 inline void add(Hasher& h, const View::CutLine& x) {
   const auto& [point, along, look, label, sheet] = x;

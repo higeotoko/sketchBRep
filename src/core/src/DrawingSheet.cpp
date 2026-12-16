@@ -1209,6 +1209,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("anchor_bolt")) hatches.push_back({15, "アンカーボルト M12（継手の上木側・耐力壁の両端・間隔2.7 m以下）"});
   if (symbols.count("sill_joint")) hatches.push_back({16, "土台の継手"});
   if (symbols.count("floor_post")) hatches.push_back({21, "床束（大引の下。鋼製束の製品は接合金物の一覧）"});  // lane framefix (D-2)
+  if (symbols.count("roof_post")) hatches.push_back({22, "小屋束（母屋・棟木・登り梁の下）"});  // lane roofframe (D-21)
   if (symbols.count("foundation_pile")) hatches.push_back({20,"杭（基礎ぐい）の中心。番号・位置は杭位置図、仕様は杭の仕様表"});  // lane pile2
   for (const std::string& symbol : symbols)  // docs/lanes/struct2 (A7-2): the 床下の換気孔 (令22条)
     if (symbol.rfind("underfloor_vent|", 0) == 0) hatches.push_back({18, "床下の換気孔（令第22条）　" + symbol.substr(16)});
@@ -1282,6 +1283,17 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         items.push_back(std::move(circle));
         items.push_back(line(Pen::Visible, P(cx - d, y - d), P(cx + d, y + d)));
         items.push_back(line(Pen::Visible, P(cx - d, y + d), P(cx + d, y - d)));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 22) {  // lane roofframe (D-21): the 小屋束's mark as drawn (a circle)
+        const double cx = x + sample / 2, r = 1.2;
+        Item circle;
+        circle.kind = Item::Kind::Polyline;
+        circle.pen = Pen::Visible;
+        circle.closed = true;
+        for (int k = 0; k < 24; ++k) circle.points.push_back(P(cx + r * std::cos(k * M_PI / 12), y + r * std::sin(k * M_PI / 12)));
+        items.push_back(std::move(circle));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }

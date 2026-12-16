@@ -204,7 +204,14 @@ struct ViewSpec {
   // Lane nobori6 (例題N C9): with `roles`, a member counts as listed only when its frame key (frame_key) starts with one of
   // these too (the 登り梁's roofs "roof/fit/<roof>/": a 和小屋 下屋's 垂木・母屋 stay on the 桁の高さ's sheet). Empty: any.
   std::vector<std::string> rolesInKeys;
+  // Lane roofframe (D-21, docs/453 §4.2): a 小屋伏図 of one roof zone: "main" (the roof over the top storey: the 小屋伏図)
+  // or "lower" (the 下屋 round the second storey: the 下屋伏図), by the frame's members' roof_zone; frame members of the
+  // other zone are left out. Empty: both (as before, when a frame has no 下屋).
+  std::string roofZone;
 };
+
+// Lane roofframe (D-21): how many 垂木 of each run a 小屋伏図 draws (the rest are told in a note).
+constexpr int kRaftersShown = 4;
 
 // The usual views. Plans: cut at `cutZ`, seen from above. Sections: cut on
 // the plane through `point` across `towardsViewer` (horizontal), seen from

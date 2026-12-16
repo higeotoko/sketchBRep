@@ -449,8 +449,44 @@ Table slopedBeamTable(const doc::Document& document, const ViewSpec& spec) {
   return t;
 }
 
+// Lane roofframe (D-21, docs/453 §4.2): the 小屋伏図 of a frame with a 下屋 (its members told roof_zone "lower") is two
+// sheets: the 小屋伏図 (the roof over the top storey) and the 下屋伏図 - they lay over one another on one sheet (例題E・G・N),
+// the 下屋's 垂木 running under the upper roof's eaves. Each is split again for 登り梁 when chosen (splitForSlopedBeams).
+static std::vector<ViewSpec> splitForSlopedBeams(const doc::Document& document, const ViewSpec& roof);
 std::vector<ViewSpec> roofFramingSheets(const doc::Document& document, const ViewSpec& roof) {
+  if (roof.framingPreset != "roof") return {roof};
+  bool lower = false;
+  for (const doc::Object& o : document.objects())
+    if (const auto z = o.attributes.find("roof_zone"); z != o.attributes.end() && z->second == "lower" && o.attributes.count("frame_key") &&
+                                                       (roof.includeHidden || document.isVisible(o.id))) {
+      lower = true;
+      break;
+    }
+  if (!lower) return splitForSlopedBeams(document, roof);
+  ViewSpec top = roof, low = roof;
+  top.roofZone = "main";
+  low.roofZone = "lower";
+  low.title = "下屋伏図";
+  std::vector<ViewSpec> out = splitForSlopedBeams(document, top);
+  for (const ViewSpec& v : splitForSlopedBeams(document, low)) out.push_back(v);
+  return out;
+}
+
+static std::vector<ViewSpec> splitForSlopedBeams(const doc::Document& document, const ViewSpec& roof) {
   if (roof.framingPreset != "roof" || doc::drawingChoices(document).roofFramingSheets != "split") return {roof};
+  if (!roof.roofZone.empty()) {  // lane roofframe: only a zone that has 登り梁
+    bool any = false;
+    for (const doc::Object& o : document.objects()) {
+      const auto k = o.attributes.find("kind");
+      if (k == o.attributes.end() || k->second != "sloped_beam") continue;
+      const auto z = o.attributes.find("roof_zone");
+      if ((z != o.attributes.end() && z->second == "lower") == (roof.roofZone == "lower")) {
+        any = true;
+        break;
+      }
+    }
+    if (!any) return {roof};
+  }
   // Lane nobori6 (例題N C9): by the roof (区域) the 登り梁 are in, not by role alone: the roofs of 登り梁 ("roof/fit/<roof>/"),
   // a 和小屋 下屋's 垂木・母屋 left on the 桁の高さ's sheet.
   const std::set<std::string> roofs = slopedBeamRoofs(document);
