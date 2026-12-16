@@ -21,6 +21,7 @@
 #include <nlohmann/json.hpp>
 
 #include "AiBridge.h"
+#include "FrameWave1Rows.h"  // lane gui2
 #include "MainWindow.h"
 #include "RoofFramingEditor.h"  // lane nobori1
 #include "sbr/ConstructionFoundation.h"  // docs/lanes/smallfix4.md
@@ -515,6 +516,8 @@ void MainWindow::showTimberFrameDialog() {
   sheathing->setCurrentIndex(sheathingIndex);
   sheathing->setToolTip(tr("根太レスの床の下地合板の厚さ。床の高さ（1FL・2FL から下の梁の天端）と、拾い出し・仕様表の寸法に効きます。"));
   form->addRow(tr("根太レスの床の合板"),sheathing);
+  // Lane gui2 (docs/455 §6): wave 1's inputs - 小屋の火打梁・浴室の床組・2 階の大梁と小梁・小梁の断面.
+  const FrameWave1Rows wave1 = FrameWave1Rows::add(form, nullptr, initial, guide, storeys);
   // Lane lshape (C2-5): the first floor's plan, a rectangle or an L (the box with one corner left out, so many bays
   // along X and along Y). The input first_floor is its outline (grid indices); one given by the AI in another form
   // is kept as it is.
@@ -892,6 +895,7 @@ void MainWindow::showTimberFrameDialog() {
   const auto selectedSheathing=sheathing->currentData().toString().toStdString();
   if(selectedSheathing!=initialSheathing || initial.value("sections",json::object()).contains("floor_sheathing")) inputs["sections"]["floor_sheathing"]=selectedSheathing;
   framing.write(inputs, replacing->isChecked());  // lane nobori1
+  wave1.write(inputs, replacing->isChecked());     // lane gui2
   // Lane nobori2 (nobori1 の聞く事 5): a changed mark letter goes into the project's overrides with the frame.
   frameOverrides_.clear();
   if (const std::string letters = framing.markPrefix();

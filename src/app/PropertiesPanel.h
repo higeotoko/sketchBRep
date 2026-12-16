@@ -88,6 +88,9 @@ class PropertiesPanel : public QWidget {
   // Lane wallframe (M-6): 壁から架構を作る for the walls drawn (generate_frame from_walls); lane wallframe2: with the
   // choices of the row (from_walls options as JSON: interior_studs, opening_side_columns).
   void wallFrameRequested(const QString& options);
+  // Lane gui2 (docs/453 §2.3): 耐力壁を外す - the bearing wall `id` (remove_bearing_wall: its braces, 面材, end columns
+  // and sills, one undo step).
+  void bearingWallRemoveRequested(const QString& id);
   void frameJointChosen(const std::vector<doc::ObjectId>& ids, const QString& spec, const QString& product,
                         const QString& source, bool wholeRole);
   // A slab's / roof's type name typed in, and the others of its name made like it (docs/134).
@@ -174,6 +177,17 @@ class PropertiesPanel : public QWidget {
  private:
   // docs/lanes/smallfix4.md (A2-4): the 「警報器の免除」 rows of a room or a stair.
   void addAlarmExemptionRows(const doc::Modeler& modeler, const doc::Object& o);
+  // Lane gui2 (docs/453 §2.3, PanelFrameRows.cpp): a timber frame's members selected: what they were made with that
+  // asks to be looked at (no_head, the beams under the second storey's columns), the bearing wall they were made for
+  // with 「耐力壁を外す」, and a frame made from walls that the walls no longer match with 「作り直す」.
+  void addFrameMemberRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
+  // A drawn wall selected: the bearing walls put in on it, each with 「耐力壁を外す」.
+  void addHostedBearingWallRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
+  // A frame made from walls that no longer match them: the row saying so (with the button to make it again when
+  // `button`). Returns whether it was stale.
+  bool addWallFrameStaleRow(const doc::Modeler& modeler, const doc::ObjectId& frame, bool button);
+  // Walls selected and a frame made from walls they no longer match: said first (above the wall's other rows).
+  void addWallsStaleRow(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
   void rebuildForm(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection,
                    const QString& elementSummary);
   std::size_t focusOpening_ = 0;  // see refresh

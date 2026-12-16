@@ -149,6 +149,13 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
     form->addRow(passagesLabel,passages);form->addRow(passageSizeLabel,passageSize);}
   else {for(QWidget* w:std::initializer_list<QWidget*>{slabLabel,slabThickness,edgeLabel,edgeWidth,edgeDepth,innerLabel,innerWidth,innerDepth,
                                                       passagesLabel,passages,passageSizeLabel,passageWidth,passageHeight,stemHeightLabel}) w->hide();}
+  // Lane gui2 (docs/455 §6, docs/lanes/floorfound.md D-13): 人通口 added on the interior stems until every underfloor
+  // compartment is reached (generate_foundation's passages_auto, default true; the added ones are marked auto).
+  auto* passagesAuto=new QCheckBox(tr("床下の区画が全部つながるまで、内部の立上りに人通口を自動で足す"),&dialog);
+  passagesAuto->setObjectName(QStringLiteral("foundationPassagesAuto"));passagesAuto->setChecked(true);
+  passagesAuto->setToolTip(tr("上で入れた人通口のほかに、床下のどの区画にも入れるよう、内部の立上りに人通口を足します（既定）。"
+                              "足した物は結果の underfloor_passages に auto で出ます。外すと足しません（AI の generate_foundation の passages_auto）"));
+  if(!pads) form->addRow(passagesAuto); else passagesAuto->hide();
   // docs/lanes/porch2.md (例題I 抜-6・抜-7・抜-8): the interior stems' own size, and the porches' post footings and terraces.
   auto* innerStemWidth=number("foundationInnerStemWidth",0,0,600);innerStemWidth->setSpecialValueText(tr("外周と同じ"));
   auto* innerStemHeight=number("foundationInnerStemHeight",0,0,10000);innerStemHeight->setSpecialValueText(tr("外周と同じ"));
@@ -264,6 +271,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
         }
         passages->setText(points.join(QStringLiteral("; ")));
       }
+      passagesAuto->setChecked(in.value("passages_auto",true));  // lane gui2
       if(isMat) {
         slabThickness->setValue(in["slab_thickness"]);
         edgeWidth->setValue(in.value("edge_width",300.0));edgeDepth->setValue(in.value("edge_depth",150.0));
@@ -327,6 +335,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
       ?json{{"post",{{"width",postFootWidth->value()},{"depth",postFootDepth->value()}}},
             {"terrace",{{"thickness",terraceThick->value()},{"edge_depth",terraceEdge->value()}}}}:json();
   }
+  if(!pads) inputs["passages_auto"]=passagesAuto->isChecked()?json():json(false);  // lane gui2: the default is not written
   const auto source=frames->currentData().toString().toStdString();
   if(pads) inputs={{"type","pads"},{"width",footWidth->value()},{"depth",padDepth->value()},{"height",footHeight->value()}};
   if(pads) inputs["sources"]=frames->currentIndex()==0?initialSources:selectedSources;
