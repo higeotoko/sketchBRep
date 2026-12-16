@@ -112,6 +112,11 @@ struct Item {
 };
 // Lane hlast: the dashes an item is drawn with (its own `dash`, else its pen's), mm on paper.
 std::vector<double> itemDashes(const Item& item);
+// Lane draftfix (the owner 2026-12-16「下の梁が見えてる？」): the pattern over an earth floor on a plan (tile joints, a light
+// hatch) is a surface's pattern, not a line words keep off: its lines carry a legend starting so, and the words are
+// placed over it (the sheet check does not count it either).
+inline constexpr const char* kFloorPatternLegend = "土間の表現：";
+inline bool isFloorPattern(const Item& item) { return item.legend.rfind(kFloorPatternLegend, 0) == 0; }
 
 // docs/365: the key of a movable word: the drawing's title, the kind of word (member, mark, room), the words and the
 // point it names (model mm in the view, rounded), so it is the same word when the drawing is made again.

@@ -6093,9 +6093,10 @@ TEST(PermitIntake, EavesStayAtTheRoofsBearingWhenWallsAreFitted) {
   }
 }
 
-// docs/354: a room's tag stays in its room where it fits (居間); a room too small for it (a WC of 910 square) has its
-// lines written as one on the sheet, with a leader to its marker, nothing left out.
-TEST_F(Schedules, RoomTagsTooBigForTheirRoomGoOutWithALeader) {
+// docs/354: a room's tag stays in its room where it fits (居間). Lane draftfix (製図レビュー A-11, the owner 2026-12-16): a
+// room too small for its three lines (a WC of 910 square) keeps its name in it, alone (its area and ceiling height are in
+// the room table, a note names the room); it is not written outside on a leader across its wall.
+TEST_F(Schedules, RoomTagsTooBigForTheirRoomKeepTheirNameInIt) {
   ok("create_wall", {{"points", {{6000, 4000}, {6910, 4000}, {6910, 4910}, {6000, 4910}, {6000, 4000}}},
                      {"thickness", 100}, {"height", 3000}});
   ok("create_room", {{"at", {6455, 4455}}, {"name", "WC"}});
@@ -6103,47 +6104,22 @@ TEST_F(Schedules, RoomTagsTooBigForTheirRoomGoOutWithALeader) {
   spec.paperScale = 100;
   const auto view = sbr::draw::makeView(modeler.document(), spec);
   ASSERT_TRUE(view) << view.error();
-  bool living = false, wcInRoom = false;
+  bool living = false;
+  const sbr::draw::Item* wc = nullptr;
   for (const auto& i : view->items) {
     living = living || (i.kind == sbr::draw::Item::Kind::Text && i.text == "居間");
-    wcInRoom = wcInRoom || (i.kind == sbr::draw::Item::Kind::Text && i.text == "WC");
+    if (i.kind == sbr::draw::Item::Kind::Text && i.text == "WC") wc = &i;
   }
   EXPECT_TRUE(living);
-  EXPECT_FALSE(wcInRoom);
-  int out = 0;
-  for (const auto& m : view->bracingMarks)
-    if (m.room) {
-      ++out;
-      EXPECT_EQ(m.text.rfind("WC (", 0), 0u) << m.text;
-      EXPECT_NE(m.text.find("m²)"), std::string::npos) << m.text;
-      EXPECT_NEAR(m.at.X(), 6455, 1e-6);
-      EXPECT_NEAR(m.at.Y(), 4455, 1e-6);
-    }
-  EXPECT_EQ(out, 1);
-  // On the sheet: the one line and its leader.
-  sbr::draw::SheetSpec sheetSpec;
-  sheetSpec.scale = 100;
-  const auto sheet = sbr::draw::layoutSheet(*view, sheetSpec);
-  ASSERT_TRUE(sheet) << sheet.error();
-  int written = 0;
-  for (const auto& i : sheet->items) written += i.kind == sbr::draw::Item::Kind::Text && i.text.rfind("WC (", 0) == 0;
-  EXPECT_EQ(written, 1);
-  // docs/366 (A6-1): written outside every room's floor (not on the 居間's): the plan keeps the floors, and the words'
-  // place, taken back to the view (by its anchor, the room's marker), is in none of them.
-  ASSERT_GE(view->roomAreas.size(), 2u);
-  for (const auto& i : sheet->items)
-    if (i.kind == sbr::draw::Item::Kind::Text && i.text.rfind("WC (", 0) == 0) {
-      const gp_Vec2d back(i.labelAnchor, gp_Pnt2d(6455, 4455));
-      const gp_Pnt2d c = i.points.front().Translated(back);
-      for (const auto& area : view->roomAreas) {
-        bool in = false;
-        for (std::size_t k = 0, j = area.size() - 1; k < area.size(); j = k++)
-          if ((area[k].Y() > c.Y()) != (area[j].Y() > c.Y()) &&
-              c.X() < (area[j].X() - area[k].X()) * (c.Y() - area[k].Y()) / (area[j].Y() - area[k].Y()) + area[k].X())
-            in = !in;
-        EXPECT_FALSE(in) << c.X() << "," << c.Y();
-      }
-    }
+  ASSERT_NE(wc, nullptr);
+  EXPECT_GT(wc->points.front().X(), 6050);  // in the room (inside its walls)
+  EXPECT_LT(wc->points.front().X(), 6860);
+  EXPECT_GT(wc->points.front().Y(), 4050);
+  EXPECT_LT(wc->points.front().Y(), 4860);
+  for (const auto& m : view->bracingMarks) EXPECT_FALSE(m.room) << m.text;  // nothing written outside
+  EXPECT_TRUE(std::any_of(view->calculationNotes.begin(), view->calculationNotes.end(), [](const std::string& n) {
+    return n.rfind("室名だけを書いた室（面積・天井高は室の表）：", 0) == 0 && n.find("WC") != std::string::npos;
+  }));
 }
 
 // docs/355: a road slant whose height at the site-side road boundary is given at or under the site's ground (the

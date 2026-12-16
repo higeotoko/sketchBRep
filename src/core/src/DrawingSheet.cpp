@@ -1155,7 +1155,8 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   std::vector<Named> named;
   for (const Item& i : items)
     if (i.kind == Item::Kind::Line || i.kind == Item::Kind::Polyline || i.kind == Item::Kind::Arc) {
-      if (!i.legend.empty()) {
+      // (lane draftfix: an earth floor's pattern needs no row: the floor is named 土間 on it)
+      if (!i.legend.empty() && !isFloorPattern(i)) {
         if (std::none_of(named.begin(), named.end(), [&](const Named& n) { return n.words == i.legend; }))
           named.push_back({i.pen, i.dash, i.rgb, i.width, i.legend});
         continue;
@@ -2601,8 +2602,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       }
       // docs/356: and the leaders (notes' lines): one ran through another member's label on the framing elevations.
       // docs/369: and the fire spread lines (延焼ライン): one ran through a smoke detector's 煙 on a plan.
+      // Lane draftfix: and an earth floor's pattern (tile joints, hatch), cleared round the words written on it.
       const bool stopping = item.pen == Pen::Grid || item.pen == Pen::Level || item.pen == Pen::Text ||
-                            item.pen == Pen::FireLimit3 || item.pen == Pen::FireLimit5;
+                            item.pen == Pen::FireLimit3 || item.pen == Pen::FireLimit5 || isFloorPattern(item);
       // docs/lanes/gfix.md (例題G 2): an open polyline in those pens (the 本管 of the site's drainage, drawn as the centre
       // lines are) stops short of the words too, piece by piece: one ran through a road's width "4,000".
       // Lane draftfix (A-5): and a closed one of the fire spread lines (the 延焼ライン round the building), and those stop at

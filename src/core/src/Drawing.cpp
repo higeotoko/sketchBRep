@@ -12,6 +12,7 @@
 #include "DrawingInternal.h"  // lane sitedraw
 #include "sbr/draw/SheetCheck.h"
 #include <map>
+#include <regex>
 #include <functional>
 #include <optional>
 
@@ -406,6 +407,10 @@ bool rafterShown(const std::string& key) {
   }
 }
 
+// Lane draftfix: the 上がり框 drawn as one line (the step's edge), as plans at 1:50 and 1:100 draw it.
+bool stepAsOneLine(const ViewSpec& spec) {
+  return spec.kind == ViewKind::Plan && spec.framingPreset.empty() && (spec.paperScale <= 0 || spec.paperScale > 30.0);
+}
 bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec) {
   if (!spec.includeHidden && !d.isVisible(o.id)) return false;
   if (!spec.roles.empty()) {  // lane nobori3: the split 小屋伏図 (roofFramingSheets): by the member's role
@@ -442,6 +447,12 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
   if (spec.kind == ViewKind::Plan && spec.paperScale > 0 && spec.paperScale < 100) {
     const auto& boundary = d.settings().siteBoundary;
     if (boundary && (o.id == boundary->outline || (boundary->ground && o.id == boundary->ground->outline))) return false;
+  }
+  // Lane draftfix (the owner 2026-12-16): a plan at 1:50 or smaller (1:100) does not draw the 上がり框 as it is seen (its
+  // 120 mm read as a beam or a sill showing): the step's edge is one line (addEarthFloors). 1:30 and larger draw it.
+  if (stepAsOneLine(spec)) {
+    const auto kind = o.attributes.find("kind");
+    if (kind != o.attributes.end() && kind->second == "entrance_step") return false;
   }
   if (spec.kind == ViewKind::SitePlan) {
     const auto& boundary = d.settings().siteBoundary;
@@ -622,6 +633,87 @@ void addPileMarks(const doc::Document& document, const ViewSpec& spec, const Pro
   }
 }
 
+// Lane draftfix (the owner 2026-12-16「下の梁が見えてる？」, 例題G 玄関): each 上がり框 of the earth floor as the line where the
+// floor drops to it: of the step's plan box, the long side nearer the earth floor's middle (the other side meets the floor
+// at its own height: no line there).
+void addStepEdges(const doc::Document& document, const EarthFloorOnPlan& e, const Projection& proj, View& view) {
+  gp_XY middle(0, 0);
+  for (const gp_Pnt& p : e.shape.outline) middle += gp_XY(p.X(), p.Y());
+  if (e.shape.outline.empty()) return;
+  middle /= static_cast<double>(e.shape.outline.size());
+  for (const doc::Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind"), of = o.attributes.find("earth_floor_room");
+    if (kind == o.attributes.end() || kind->second != "entrance_step" || of == o.attributes.end() || of->second != e.shape.room ||
+        !document.isVisible(o.id))
+      continue;
+    const Bnd_Box b = document.worldBounds(o);
+    if (b.IsVoid()) continue;
+    double x0, y0, z0, x1, y1, z1;
+    b.Get(x0, y0, z0, x1, y1, z1);
+    const double z = e.shape.floorZ;
+    gp_Pnt a, c;
+    if (x1 - x0 >= y1 - y0) {
+      const double y = std::abs(y0 - middle.Y()) < std::abs(y1 - middle.Y()) ? y0 : y1;
+      a = gp_Pnt(x0, y, z), c = gp_Pnt(x1, y, z);
+    } else {
+      const double x = std::abs(x0 - middle.X()) < std::abs(x1 - middle.X()) ? x0 : x1;
+      a = gp_Pnt(x, y0, z), c = gp_Pnt(x, y1, z);
+    }
+    view.items.push_back(line(Pen::Visible, proj.uv(a), proj.uv(c)));
+  }
+}
+// Lane draftfix (the owner 2026-12-16): an earth floor told from the floor round it, as plans draw it: its finish's tile
+// joints when its room's floor is given as タイル (the tile's size from 「300角」 and the like, else 300), else a light
+// hatch (thin lines at 45°, 2 mm apart on paper), within its outline. Under the words (kFloorPatternLegend).
+void addFloorPattern(const doc::Document& document, const EarthFloorOnPlan& e, double sp, View& view) {
+  if (e.outline.size() < 3) return;
+  std::string finish;
+  if (const doc::Object* marker = document.find(e.shape.room)) finish = doc::roomFinishOf(*marker).floor;
+  const bool tile = finish.find("タイル") != std::string::npos;
+  double size = 300.0;
+  if (tile) {
+    std::smatch m;
+    if (std::regex_search(finish, m, std::regex("([0-9]{2,4})\\s*(mm)?\\s*(角|□)"))) size = std::stod(m[1].str());
+  }
+  double u0 = 1e300, v0 = 1e300, u1 = -1e300, v1 = -1e300;
+  for (const gp_Pnt2d& p : e.outline) u0 = std::min(u0, p.X()), v0 = std::min(v0, p.Y()), u1 = std::max(u1, p.X()), v1 = std::max(v1, p.Y());
+  // The parts of the line p + t d inside the outline (even-odd).
+  const auto clip = [&](const gp_Pnt2d& p, const gp_Vec2d& d) {
+    std::vector<double> ts;
+    for (std::size_t i = 0, j = e.outline.size() - 1; i < e.outline.size(); j = i++) {
+      const gp_Vec2d s(e.outline[j], e.outline[i]);
+      const double den = d.Crossed(s);
+      if (std::abs(den) < 1e-12) continue;
+      const gp_Vec2d w(p, e.outline[j]);
+      const double t = w.Crossed(s) / den, k = w.Crossed(d) / den;
+      if (k >= 0 && k < 1) ts.push_back(t);
+    }
+    std::sort(ts.begin(), ts.end());
+    std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> parts;
+    for (std::size_t i = 0; i + 1 < ts.size(); i += 2)
+      if (ts[i + 1] - ts[i] > 1e-6) parts.push_back({p.Translated(d * ts[i]), p.Translated(d * ts[i + 1])});
+    return parts;
+  };
+  const std::string legend = std::string(kFloorPatternLegend) +
+                             (tile ? "タイル目地 " + std::to_string(static_cast<int>(std::lround(size))) + " 角（床の仕上げから）" : "網掛け（土間）");
+  const auto put = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
+    Item l = line(Pen::Visible, a, b);
+    l.legend = legend;
+    l.rgb = 0x8C8C8C;
+    l.width = 0.09;
+    view.items.push_back(std::move(l));
+  };
+  if (tile) {
+    for (double u = u0 + size; u < u1 - 1.0; u += size)
+      for (const auto& [a, b] : clip(gp_Pnt2d(u, v0 - 1), gp_Vec2d(0, 1))) put(a, b);
+    for (double v = v0 + size; v < v1 - 1.0; v += size)
+      for (const auto& [a, b] : clip(gp_Pnt2d(u0 - 1, v), gp_Vec2d(1, 0))) put(a, b);
+    return;
+  }
+  const double gap = 2.0 * sp * std::sqrt(2.0);  // along u between lines 2 mm apart at 45°
+  for (double c = u0 - (v1 - v0); c < u1; c += gap)
+    for (const auto& [a, b] : clip(gp_Pnt2d(c, v0), gp_Vec2d(1, 1))) put(a, b);
+}
 void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const Projection& proj, View& view) {
   const bool foundation = spec.framingPreset == "foundation";
   const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
@@ -641,8 +733,14 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
     } else if (!e.shape.whole) {
       lines = {"土間", "(" + earthFloorLevelText(e.shape.floorOffset) + ")"};
     }
-    if (lines.empty()) continue;
+    // Lane draftfix (the owner 2026-12-16): the 上がり框's edge on the earth floor's side, one line (stepAsOneLine).
+    if (!foundation && stepAsOneLine(spec)) addStepEdges(document, e, proj, view);
+    if (lines.empty()) {
+      if (!foundation) addFloorPattern(document, e, sp, view);
+      continue;
+    }
     const double step = 3.0 * sp;
+    const std::vector<std::string> given = lines;
     const auto block = [&](const gp_Pnt2d& at) {
       std::vector<Item> out;
       for (std::size_t k = 0; k < lines.size(); ++k) {
@@ -669,6 +767,13 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
     }
     std::vector<Item> chosen = block(e.middle);
     bool placed = false;
+    // Lane draftfix: first as clear of the lines as the sheet check asks (0.8 mm: the 上がり框's one line by 「(FL-180)」 in
+    // 例題H), its two lines, then as one line (「土間 (FL-180)」, a small earth floor); then as close as before (0.3 mm).
+    std::string joined;
+    for (const std::string& l : given) joined += (joined.empty() ? "" : " ") + l;
+    for (int attempt = 0; attempt < 3 && !placed; ++attempt) {
+    const double gap = attempt < 2 ? 0.8 : 0.3;
+    lines = attempt == 1 ? std::vector<std::string>{joined} : given;
     for (int ring = 0; ring <= 12 && !placed; ++ring)
       for (int i = -ring; i <= ring && !placed; ++i)
         for (int j = -ring; j <= ring && !placed; ++j) {
@@ -677,12 +782,14 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
           if (at.X() < u0 || at.X() > u1 || at.Y() < v0 || at.Y() > v1) continue;
           std::vector<Item> tried = block(at);
           bool clear = true;
-          for (const Item& t : tried) clear = clear && textFitsInside(t, e.outline, sp, 0.3) && textIsClear(t, view.items, sp, 0.3);
+          for (const Item& t : tried) clear = clear && textFitsInside(t, e.outline, sp, 0.3) && textIsClear(t, view.items, sp, gap);
           if (!clear) continue;
           chosen = std::move(tried);
           placed = true;
         }
+    }
     for (Item& t : chosen) view.items.push_back(std::move(t));
+    if (!foundation) addFloorPattern(document, e, sp, view);
   }
 }
 void addUnderfloorVents(const doc::Document& document, const ViewSpec& spec, const Projection& proj, View& view) {
@@ -4615,10 +4722,40 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             }
         if (placed) continue;
         std::string one;
-        for (std::size_t k = b.first; k < b.first + b.count; ++k) {
-          one += (one.empty() ? "" : " ") + view.items[k].text;
-          view.items[k].text.clear();  // written once, on the sheet
+        for (std::size_t k = b.first; k < b.first + b.count; ++k) one += (one.empty() ? "" : " ") + view.items[k].text;
+        // Lane draftfix (製図レビュー A-11, the owner 2026-12-16 玄関): the name stays in its room, as plans write it: its
+        // lines as one line where that fits (a low room), else the name alone (the area and the ceiling height are in the
+        // room table, and a note says which rooms). Only a room too small for its name too is named outside, close by
+        // (a short leader; the margin's column after that).
+        if (known && b.count > 1) {
+          const auto tryAs = [&](const std::string& words) {
+            Item probe = view.items[b.first];
+            probe.text = words;
+            for (int ring = 0; ring <= 16; ++ring)
+              for (int i = -ring; i <= ring; ++i)
+                for (int j = -ring; j <= ring; ++j) {
+                  if (std::max(std::abs(i), std::abs(j)) != ring) continue;
+                  Item moved = probe;
+                  moved.points.front().SetCoord(probe.points.front().X() + i * step, probe.points.front().Y() + j * step);
+                  if (!textFitsInside(moved, outline->second, sp, 0.3) || !textIsClear(moved, others, sp, 0.8)) continue;
+                  view.items[b.first] = moved;
+                  for (std::size_t k = b.first + 1; k < b.first + b.count; ++k) view.items[k].text.clear();
+                  return true;
+                }
+            return false;
+          };
+          if (tryAs(one)) continue;
+          const std::string name = view.items[b.first].text;
+          if (tryAs(name)) {
+            const std::string note = "室名だけを書いた室（面積・天井高は室の表）：";
+            auto it = std::find_if(view.calculationNotes.begin(), view.calculationNotes.end(),
+                                   [&](const std::string& n) { return n.rfind(note, 0) == 0; });
+            if (it == view.calculationNotes.end()) view.calculationNotes.push_back(note + name);
+            else if (it->find(name) == std::string::npos) *it += "・" + name;
+            continue;
+          }
         }
+        for (std::size_t k = b.first; k < b.first + b.count; ++k) view.items[k].text.clear();  // written once, on the sheet
         view.bracingMarks.push_back({b.at, one, 2.5, false, true});
       }
     };
