@@ -1631,6 +1631,11 @@ static void placeTieredValues(std::vector<Item>& items, const View& view, const 
       // they were put on 例題H's 「面 1,280」).
       if (strict)
         for (const View::MemberMark& mark : view.members) others.push_back(text(Pen::Text, mark.at, mark.text, 2.5, 1, 1));
+      // And the points the notes are led to (the leaders are drawn after the values: 例題H's 「4,000」 sat on the dot of the
+      // 公共汚水桝's leader): a small box about each, in the first pass.
+      if (strict)
+        for (const View::BracingMark& mark : view.bracingMarks)
+          if (!mark.room) others.push_back(text(Pen::Text, mark.at, "○", 1.5, 1, 1));
       std::vector<Item> all = others;
       all.insert(all.end(), lines.begin(), lines.end());
       // Where it is only when that is on its side (a distance's value not in the building: 例題H「面 1,745」 stayed on the roof).

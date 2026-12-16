@@ -265,20 +265,50 @@ void placeAirflows(std::vector<Item>& items, const View& view, const std::map<st
     } else {
       // Where it runs through words (a room's name in the way of the air), aside by 2.5 mm steps, this side then the
       // other, as far as 15 mm; where nothing is clear, where it was made.
+      // Lane draftfix: the whole arrow, its head too (例題H: the shaft kept off 「(FL-180)」, its head ran through it); where
+      // nothing is clear, the place where the fewest of its lines run through words.
       const gp_Vec2d side(-along.Y(), along.X());
-      const auto clear = [&](const gp_Vec2d& shift) {
-        const gp_Pnt2d a = from.Translated(shift), b = to.Translated(shift);
-        return std::none_of(words.begin(), words.end(), [&](const WordBox& w) { return crosses(a, b, w); });
+      const auto crossings = [&](const gp_Vec2d& shift) {
+        int n = 0;
+        for (const Item& part : arrow)
+          for (std::size_t k = 0; k + 1 < part.points.size(); ++k) {
+            const gp_Pnt2d a = part.points[k].Translated(shift), b = part.points[k + 1].Translated(shift);
+            n += static_cast<int>(std::count_if(words.begin(), words.end(), [&](const WordBox& w) { return crosses(a, b, w); }));
+          }
+        return n;
       };
-      for (int step = 0; step <= 6; ++step) {
-        if (clear(side * (step * 2.5 * scale))) {
-          by = side * (step * 2.5 * scale);
-          break;
+      int fewest = crossings(by);
+      for (int step = 1; step <= 6 && fewest > 0; ++step)
+        for (const double sign : {1.0, -1.0}) {
+          const gp_Vec2d shift = side * (sign * step * 2.5 * scale);
+          const int n = crossings(shift);
+          if (n < fewest) {
+            fewest = n;
+            by = shift;
+          }
+          if (fewest == 0) break;
         }
-        if (step > 0 && clear(side * (-step * 2.5 * scale))) {
-          by = side * (-step * 2.5 * scale);
-          break;
-        }
+      // Lane draftfix: still through words: the arrow shorter, from its head's end, then its tail's (to half its length at
+      // most), where it was put, as the air's way from room to room reads as well so.
+      if (fewest > 0) {
+        const gp_Vec2d whole(from, to);
+        for (int cut = 1; cut <= 5 && fewest > 0; ++cut)
+          for (const bool head : {true, false}) {
+            const double f = 0.1 * cut;
+            const gp_Pnt2d a = head ? from : from.Translated(whole * f), b = head ? to.Translated(-whole * f) : to;
+            std::vector<Item> shorter = airflowArrow(a, b, scale);
+            if (shorter.empty()) continue;
+            std::swap(arrow, shorter);
+            const int n = crossings(by);
+            if (n < fewest) {
+              fewest = n;
+              arrow.front().labelKey = key;
+              arrow.front().labelAnchor = from;
+              if (fewest == 0) break;
+            } else {
+              std::swap(arrow, shorter);
+            }
+          }
       }
     }
     for (Item& i : arrow)
