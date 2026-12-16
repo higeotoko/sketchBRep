@@ -115,12 +115,17 @@ TEST_F(RoofFrame, EveryCornerOfTheRoofAndTheFloorsHasAHorizontalBrace) {
     EXPECT_EQ(near, 1) << corner[0] << "," << corner[1];
   }
   EXPECT_EQ(parts("horizontal_brace", "floor/1/").size(), 4u);
-  EXPECT_EQ(parts("horizontal_brace", "floor/2/").size(), 4u) << "the corner in the stair's opening keeps its brace";
-  bool told = false;
-  for (const auto& w : made.at("warnings")) told = told || w.get<std::string>().find("床の隅の火打梁") != std::string::npos;
-  EXPECT_TRUE(told);
+  EXPECT_TRUE(parts("horizontal_brace", "floor/2/").empty()) << "the second floor is a 剛床 (joistless): none (lane ownerans1)";
   const auto report = check();
   EXPECT_EQ(count(report, "COM-01", "fail"), 0) << fails(report);
+  // a joist second floor has them, the corner in the stair's opening too (told)
+  const json joist = frame({{"x_bays", 6}, {"y_bays", 4}, {"storeys", 2}, {"roof", "gable"}, {"ridge_axis", "x"},
+                            {"second_floor_system", "joist"},
+                            {"floor_openings", json::array({{{"storey", 2}, {"x", {0, 2}}, {"y", {0, 1}}}})}});
+  EXPECT_EQ(parts("horizontal_brace", "floor/2/").size(), 4u) << "the corner in the stair's opening keeps its brace";
+  bool told = false;
+  for (const auto& w : joist.at("warnings")) told = told || w.get<std::string>().find("床の隅の火打梁") != std::string::npos;
+  EXPECT_TRUE(told);
   frame({{"x_bays", 6}, {"y_bays", 4}, {"storeys", 2}, {"roof", "gable"}, {"ridge_axis", "x"}, {"roof_braces", false}});
   EXPECT_TRUE(parts("horizontal_brace", "roof/").empty());
 }

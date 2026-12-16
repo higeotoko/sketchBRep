@@ -1114,7 +1114,13 @@ void MainWindow::changeFrameMemberSections(const std::vector<doc::ObjectId>& pie
   auto* choice = new QComboBox(&dialog);
   choice->setObjectName(QStringLiteral("frameMemberSection"));
   const std::string fallback = roles.contains(role) ? roles.at(role).value("default_section", std::string()) : std::string();
-  choice->addItem(tr("役割の既定に戻す（%1）").arg(QString::fromStdString(sections.contains(fallback) ? sections.at(fallback).value("name", fallback) : fallback)), QString());
+  // Lane ownerans1: a 2 階床の小梁 (floor_beam_grade 小梁) has its own default (sections.floor_secondary_beam, else the
+  // beams' width × 150), not the 床梁's.
+  const bool secondary = role == "floor_beam" && first->attributes.count("floor_beam_grade") && first->attributes.at("floor_beam_grade") == "小梁";
+  if (secondary)
+    choice->addItem(tr("床小梁の既定に戻す（架構の入力 sections.floor_secondary_beam、無ければ梁の幅×150）"), QString());
+  else
+    choice->addItem(tr("役割の既定に戻す（%1）").arg(QString::fromStdString(sections.contains(fallback) ? sections.at(fallback).value("name", fallback) : fallback)), QString());
   std::vector<std::string> ids;
   if (roles.contains(role)) for (const auto& s : roles.at(role).at("sections")) ids.push_back(s.get<std::string>());
   for (const auto& [id, entry] : sections.items())  // the other timber sizes after the role's own
@@ -1128,6 +1134,7 @@ void MainWindow::changeFrameMemberSections(const std::vector<doc::ObjectId>& pie
     }
   const auto current = first->attributes.find("section_override");
   if (current != first->attributes.end()) choice->setCurrentIndex(std::max(0, choice->findData(QString::fromStdString(current->second))));
+  else if (secondary) choice->setCurrentIndex(0);
   else if (const int index = choice->findData(QString::fromStdString(fallback)); index > 0) choice->setCurrentIndex(index);
   auto* form = new QFormLayout;
   form->addRow(tr("断面（幅×せい mm）"), choice);

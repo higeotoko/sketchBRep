@@ -135,7 +135,7 @@ TEST_F(Nobori2Test, ASlopedBeamIsOneSixMetrePiece) {
         EXPECT_LT(row.at("measured").at("length").get<double>(), 6000);
       }
   }
-  EXPECT_EQ(sloped, 26);
+  EXPECT_EQ(sloped, 26 + 4);  // lane ownerans1: + the 4 けらばの登り梁 (the verges at both gable ends, both slopes)
   const json t = call("take_off", json::object());
   bool seen = false;
   for (const auto& row : t.at("rows"))
@@ -177,11 +177,11 @@ TEST_F(Nobori2Test, AGableHouseIsChecked) {
   roof(house(8, 6), 8, 6, "gable");
   const json made = nobori();
   EXPECT_EQ(roofBraces().size(), 4u);  // the roof's, at the 桁's corners
-  EXPECT_EQ(ofKind("blocking").size(), 24u);  // 8 bays × 2 eaves + 8 over the 棟木
+  EXPECT_EQ(ofKind("blocking").size(), 24u + 6);  // 8 bays × 2 eaves + 8 over the 棟木 (lane ownerans1: + the verges' 3 bays a side)
   const json r = check({"NOB-*"});
   const auto ends = rows(r, "NOB-01");
-  EXPECT_EQ(ends.size(), 18u);
-  EXPECT_EQ(rows(r, "NOB-01", "pass").size(), 18u) << say(r);
+  EXPECT_EQ(ends.size(), 18u + 4);  // lane ownerans1: and the 4 けらばの登り梁, carried at both ends too
+  EXPECT_EQ(rows(r, "NOB-01", "pass").size(), 18u + 4) << say(r);
   const auto ridge = rows(r, "NOB-02");
   ASSERT_EQ(ridge.size(), 1u) << say(r);
   // nobori7: the 棟木 spans 7,280 between the gable 束, longer than 令84条's もや table (4 m): not evaluated; the
@@ -284,7 +284,7 @@ TEST_F(Nobori2Test, ChoicesAndEditsAreRead) {
   json r = check({"NOB-03", "NOB-04"});
   EXPECT_EQ(rowsWith(r, "NOB-03", "roof_sheathing_equivalence_not_evaluated").size(), 1u) << say(r);
   ASSERT_EQ(rowsWith(r, "NOB-04", "blocking_missing").size(), 1u);
-  EXPECT_EQ(rowsWith(r, "NOB-04", "blocking_missing")[0].at("targets").size(), 18u);
+  EXPECT_EQ(rowsWith(r, "NOB-04", "blocking_missing")[0].at("targets").size(), 18u + 4);  // lane ownerans1: + the 4 けらばの登り梁 (the verges at both gable ends, both slopes)
   // wrong choices are refused, nothing changes
   const auto before = m.history().revision();
   json bad = {{"inputs", {{"noboribari", {{"diaphragm", "plywood"}}}}}, {"preview", false}, {"replace", frameId}};

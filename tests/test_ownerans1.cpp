@@ -8,11 +8,13 @@
 #include <algorithm>
 #include <cmath>
 #include <nlohmann/json.hpp>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "sbr/ConstructionGuide.h"
+#include "sbr/ConstructionQuantity.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SectionDetails.h"
@@ -51,6 +53,36 @@ struct OwnerAns1 : testing::Test {
       if (l.id == id) return l.elevation;
     ADD_FAILURE() << key;
     return 0;
+  }
+  struct Box {
+    std::string key, id;
+    double x0, y0, z0, x1, y1, z1;
+    std::map<std::string, std::string> attributes;
+  };
+  std::vector<Box> parts(const std::string& kind, const std::string& prefix = "") {
+    std::vector<Box> out;
+    for (const auto& o : m.document().objects()) {
+      const auto k = o.attributes.find("kind");
+      if (k == o.attributes.end() || k->second != kind || !o.attributes.count("frame_key") || o.attributes.count("display_only")) continue;
+      if (o.attributes.at("frame_key").rfind(prefix, 0) != 0) continue;
+      Box b{o.attributes.at("frame_key"), o.id};
+      m.document().worldBounds(o).Get(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1);
+      b.attributes = o.attributes;
+      out.push_back(b);
+    }
+    return out;
+  }
+  // the check_frame failures of a rule (touching one of `only` when given)
+  int fails(const std::string& rule, const std::set<std::string>& only = {}) {
+    const json r = ok("check_frame");
+    int n = 0;
+    for (const auto& x : r.at("results")) {
+      if (x.value("rule", std::string()) != rule || x.value("status", std::string()) != "fail") continue;
+      bool touches = only.empty();
+      for (const auto& t : x.value("targets", json::array())) touches |= t.is_string() && only.count(t.get<std::string>());
+      n += touches;
+    }
+    return n;
   }
   // the top of the frame's members of a kind (the highest), and their lowest bottom
   std::pair<double, double> span(const std::string& kind) {
@@ -216,4 +248,140 @@ TEST_F(OwnerAns1, MarksFollowTheStructuralDrawingsLetters) {
   if (lettersOf.count("roof_beam")) EXPECT_EQ(lettersOf.at("roof_beam"), std::set<std::string>{"G"});
   // every role has its letters in roles.json
   for (const auto& [role, entry] : roles.items()) EXPECT_TRUE(entry.contains("mark_prefix")) << role;
+}
+
+// 5 (the owner: 「どっちがよく使うかで決めておいて。後で変えられる入口はある認識で OK？」): 隅木・谷木 are 105×150 by default
+// (the usual size, 慣行の目安); each of the three ways in changes them: generate_frame sections.*, a piece's own section
+// (member_sections: set_frame_member_sections and the screen's 断面 both write it) - its top kept on the roof's line - and
+// the 小梁's sections.floor_secondary_beam / its own.
+TEST_F(OwnerAns1, HipsValleysAndSecondaryBeamsHaveUsualSectionsAndTheirWaysIn) {
+  const json made = frame({{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1}, {"roof", "gable"}, {"ridge_axis", "x"}}}});
+  ok("create_roof", {{"outline", json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}})}, {"kind", "hip"},
+                     {"height", level(made, "eave_top")}, {"pitch", 4}, {"eave", 600}});
+  json again = frame({{"replace", made.at("frame")}});
+  auto hips = parts("hip_rafter");
+  ASSERT_EQ(hips.size(), 4u);
+  std::map<std::string, double> tops;
+  for (const auto& h : hips) tops[h.key] = h.z1;
+  const auto depthOf = [&](const std::string& key) {
+    for (const auto& o : m.document().objects())
+      if (o.attributes.count("frame_key") && o.attributes.at("frame_key") == key && !o.attributes.count("display_only")) {
+        const auto r = json::parse(*construction::takeOff(m.document(), "{}"));
+        for (const auto& p : r.at("parts"))
+          if (p.at("id") == o.id) return p.value("depth_mm", 0.0);
+      }
+    return 0.0;
+  };
+  EXPECT_NEAR(depthOf(hips[0].key), 150, 1e-6);
+  EXPECT_EQ(fails("COM-01"), 0);
+  // the whole frame's (sections.hip_rafter)
+  again = frame({{"replace", made.at("frame")}, {"inputs", {{"sections", {{"hip_rafter", "TIMBER-105x180"}}}}}});
+  EXPECT_NEAR(depthOf(hips[0].key), 180, 1e-6);
+  // one piece's own (member_sections, as set_frame_member_sections writes): deeper, its top where it was
+  again = frame({{"replace", made.at("frame")}, {"inputs", {{"sections", nullptr}, {"member_sections", {{hips[0].key, "TIMBER-105x240"}}}}}});
+  EXPECT_NEAR(depthOf(hips[0].key), 240, 1e-6);
+  for (const auto& h : parts("hip_rafter")) EXPECT_NEAR(h.z1, tops.at(h.key), 1.0) << h.key << ": its top on the roof's line";
+  EXPECT_EQ(fails("COM-01"), 0);
+  ok("delete", {{"ids", json::array({made.at("frame")})}});
+
+  // the 小梁: 105 × 150 by default, sections.floor_secondary_beam, and one's own
+  const json two = frame({{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 2}}}});
+  std::string one;
+  for (const auto& b : parts("floor_beam"))
+    if (b.attributes.count("floor_beam_grade") && b.attributes.at("floor_beam_grade") == "小梁") {
+      EXPECT_NEAR(b.z1 - b.z0, 150, 1) << b.key;
+      one = b.key;
+    }
+  ASSERT_FALSE(one.empty());
+  frame({{"replace", two.at("frame")}, {"inputs", {{"sections", {{"floor_secondary_beam", "TIMBER-105x180"}}}}}});
+  for (const auto& b : parts("floor_beam"))
+    if (b.attributes.count("floor_beam_grade")) EXPECT_NEAR(b.z1 - b.z0, 180, 1) << b.key;
+  frame({{"replace", two.at("frame")}, {"inputs", {{"member_sections", {{one, "TIMBER-105x240"}}}}}});
+  for (const auto& b : parts("floor_beam"))
+    if (b.key == one) EXPECT_NEAR(b.z1 - b.z0, 240, 1) << b.key;
+}
+
+// 6 (the owner: 「剛床ならいらないよね」): a 剛床 (the joistless floor's thick board) has no 火打梁 at its corners; a joist
+// floor keeps them. One rule from how the floor is made; told in floor_braces (要確認 against 告示691号 二).
+TEST_F(OwnerAns1, ARigidFloorHasNoHorizontalBraces) {
+  const json made = frame({{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 2}}}});  // 1F joists, 2F joistless (28)
+  EXPECT_EQ(parts("horizontal_brace", "floor/1/").size(), 4u);
+  EXPECT_TRUE(parts("horizontal_brace", "floor/2/").empty());
+  const json braces = made.at("floor_braces");
+  ASSERT_EQ(braces.size(), 2u);
+  EXPECT_EQ(braces[0].at("kept"), 4);
+  EXPECT_EQ(braces[1].at("omitted_rigid"), 4);
+  EXPECT_NE(braces[1].at("text").get<std::string>().find("要確認"), std::string::npos);
+  const json joist = frame({{"replace", made.at("frame")}, {"inputs", {{"second_floor_system", "joist"}, {"first_floor_system", "joistless"}}}});
+  EXPECT_TRUE(parts("horizontal_brace", "floor/1/").empty());
+  EXPECT_EQ(parts("horizontal_brace", "floor/2/").size(), 4u);
+  (void)joist;
+}
+
+// 7 (the owner: 「参考図面に準じて」; the reference drawings read have no 登り梁 roof, so the usual way): a 登り梁 roof's
+// verge past its gable wall is carried by a 登り梁 on the verge's edge from the 出し桁 (the 桁 run out under it) to the
+// 棟木's end; nothing clashes, every 登り梁 sits on something.
+TEST_F(OwnerAns1, ASlopedBeamRoofsVergeIsCarried) {
+  const json made = frame({{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1}, {"roof", "gable"}, {"ridge_axis", "x"},
+                                       {"roof_framing", "noboribari"}}}});
+  const std::string roof = ok("create_roof", {{"outline", json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}})}, {"kind", "gable"},
+                                              {"height", level(made, "eave_top")}, {"pitch", 4}, {"eave", 600}, {"gable_eave", 450}}).at("id");
+  // the roof raised to where the 登り梁 sit on the 桁 (as the examples do: the preview's roof_adjust)
+  const json preview = ok("generate_frame", {{"replace", made.at("frame")}, {"preview", true}});
+  ok("change_roof", {{"id", roof}, {"height", preview.at("noboribari")[0].at("roof_adjust").at("change_roof").at("height")}});
+  const json again = frame({{"replace", made.at("frame")}});
+  const json verges = again.at("verges");
+  ASSERT_EQ(verges.size(), 4u) << verges.dump();
+  for (const auto& v : verges) {
+    EXPECT_EQ(v.at("status"), "made") << v.dump();
+    EXPECT_NE(v.at("basis").get<std::string>().find("参考図面に無し"), std::string::npos);
+  }
+  int edge = 0;
+  for (const auto& b : parts("sloped_beam"))
+    if (b.attributes.count("verge")) {
+      ++edge;
+      EXPECT_TRUE(b.x0 < -400 || b.x1 > 6 * M + 400) << b.key << ": on the verge";
+    }
+  EXPECT_EQ(edge, 4);
+  int out = 0;
+  for (const auto& e : parts("eave_beam"))
+    if (e.attributes.count("verge_eave")) {
+      ++out;
+      EXPECT_TRUE(e.x0 < -400 || e.x1 > 6 * M + 400) << e.key;
+    }
+  EXPECT_EQ(out, 4);
+  std::set<std::string> mine;
+  for (const auto& b : parts("sloped_beam")) if (b.attributes.count("verge")) mine.insert(b.id);
+  for (const auto& e : parts("eave_beam")) if (e.attributes.count("verge_eave")) mine.insert(e.id);
+  EXPECT_EQ(fails("COM-01", mine), 0);
+  EXPECT_EQ(fails("COM-02", mine), 0);
+  EXPECT_EQ(fails("NOB-01", mine), 0);
+}
+
+// 8 (the owner: 「慣習に合わせて組付けて」): a 洗面・浴室 of one room with no unit bath: its bathroom the usual 1 坪 in the corner
+// with the most outer wall, its floor framing out and sills round it.
+TEST_F(OwnerAns1, ASharedWashroomAndBathroomGetsItsBathroomInTheOuterCorner) {
+  ok("create_wall", {{"points", json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}, {0, 0}})},
+                     {"type", "exterior_siding"}, {"base", 600}, {"height", 2400}});
+  ok("create_wall", {{"points", json::array({{0, 2 * M}, {3 * M, 2 * M}, {3 * M, 4 * M}})}, {"type", "interior_board"},
+                     {"base", 600}, {"height", 2400}});
+  const json first = frame({{"from_walls", true}});
+  ok("create_room", {{"at", {1.5 * M, 3 * M}}, {"base", 600}, {"name", "洗面・浴室"}});
+  const json made = frame({{"replace", first.at("frame")}});
+  ASSERT_EQ(made.at("bath_floors").size(), 1u) << made.at("bath_floors").dump();
+  const json b = made.at("bath_floors")[0];
+  EXPECT_EQ(b.at("status"), "made") << b.dump();
+  EXPECT_EQ(b.value("rule", std::string()), "shared_room_corner");
+  EXPECT_EQ(b.at("x"), json::array({0, 2}));
+  EXPECT_EQ(b.at("y"), json::array({2, 4}));
+  // no floor framing inside it; the 洗面's part (x 2..3) keeps its joists
+  bool inBath = false, inWash = false;
+  for (const auto& p : parts("joist")) {
+    const auto over = [&](double a, double b, double c, double d) { return p.x1 > a + 60 && p.x0 < b - 60 && p.y1 > c + 60 && p.y0 < d - 60; };
+    inBath |= over(0, 2 * M, 2 * M, 4 * M);
+    inWash |= over(2 * M, 3 * M, 2 * M, 4 * M);
+  }
+  EXPECT_FALSE(inBath);
+  EXPECT_TRUE(inWash);
+  EXPECT_EQ(fails("COM-01"), 0);
 }

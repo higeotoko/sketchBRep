@@ -1892,10 +1892,56 @@ struct Plan {
       if (!says(r.name, words) && !says(use, words)) continue;
       json note = {{"room", r.id}, {"name", r.name}};
       if (says(r.name, shared)) {
-        note["status"] = "shared_room";
-        note["text"] = "「" + r.name + "」は洗面・脱衣と浴室が一つの室で、ユニットバスも置かれていないので、どこの床組を抜くか決められません。"
-                       "ユニットバスを置く（place_fixture）か、間仕切りで浴室を分けるか、bath_floors に通り芯の番号で入れてください";
+        // Lane ownerans1 (the owner's answer 2026-12-16: 「慣習に合わせて組付けて」): a 洗面・浴室 of one room with no unit
+        // bath placed: its bathroom is the usual 1 坪 (1,820 square: the 1616 unit bath's room, 住宅の慣行) in the corner of
+        // the room with the most of its sides on the outer walls (a bathroom by the outer wall for its window, its vent and
+        // its drain; the 洗面 left by the corridor), first in the order 左下・右下・左上・右上 when they tie; the 洗面's part
+        // keeps at least one bay. The bathroom's floor framing taken out and sills round it, as for a unit bath.
+        double rx0, ry0, rx1, ry1;
+        boxOf(r.centre, rx0, ry0, rx1, ry1);
+        int i0, i1, j0, j1;
+        const bool onGrid = span(grid.x, rx0, rx1, i0, i1) && span(grid.y, ry0, ry1, j0, j1) &&
+                            std::abs(grid.x[i0].offset - rx0) < 1 && std::abs(grid.x[i1].offset - rx1) < 1 &&
+                            std::abs(grid.y[j0].offset - ry0) < 1 && std::abs(grid.y[j1].offset - ry1) < 1;
+        // bays from one end reaching 1,820 (or the whole side)
+        const auto reach = [](const auto& axes, int a0, int a1, bool fromLow) {
+          for (int k = 1; k <= a1 - a0; ++k) {
+            const double len = fromLow ? axes[a0 + k].offset - axes[a0].offset : axes[a1].offset - axes[a1 - k].offset;
+            if (len >= 1820 - 1) return k;
+          }
+          return a1 - a0;
+        };
+        std::optional<Rect> best;
+        double bestOuter = -1;
+        if (onGrid)
+          for (const auto& [low, bottom] : {std::pair{true, true}, std::pair{false, true}, std::pair{true, false}, std::pair{false, false}}) {
+            const int bx = reach(grid.x, i0, i1, low), by = reach(grid.y, j0, j1, bottom);
+            if (bx >= i1 - i0 && by >= j1 - j0) continue;  // the whole room: no 洗面 left
+            const Rect b{low ? i0 : i1 - bx, low ? i0 + bx : i1, bottom ? j0 : j1 - by, bottom ? j0 + by : j1};
+            double outer = 0;
+            for (int k = b.x0; k < b.x1; ++k)
+              for (int j : {b.y0, b.y1}) outer += full.bayX(k, j) == 1 ? x(k + 1) - x(k) : 0;
+            for (int k = b.y0; k < b.y1; ++k)
+              for (int i : {b.x0, b.x1}) outer += full.bayY(i, k) == 1 ? y(k + 1) - y(k) : 0;
+            if (outer > bestOuter + 1 && full.covers(b) && clear(b)) bestOuter = outer, best = b;
+          }
+        if (!best) {
+          note["status"] = "shared_room";
+          note["text"] = "「" + r.name + "」は洗面・脱衣と浴室が一つの室で、ユニットバスも置かれていません。室が通り芯の長方形でないか、"
+                         "1 坪（1,820 角）の浴室と洗面を分けるだけの広さが無いので、床組を抜いていません。ユニットバスを置く（place_fixture）か、"
+                         "bath_floors に通り芯の番号で入れてください";
+          bathNotes.push_back(note);
+          continue;
+        }
+        note["status"] = "made";
+        note["rule"] = "shared_room_corner";
+        note["x"] = {best->x0, best->x1};
+        note["y"] = {best->y0, best->y1};
+        note["text"] = "「" + r.name + "」は洗面・脱衣と浴室が一つの室なので、外壁に面する隅に浴室 1 坪（" + grid.x[best->x0].name + "〜" +
+                       grid.x[best->x1].name + "・" + grid.y[best->y0].name + "〜" + grid.y[best->y1].name +
+                       "）を取り、床組を抜いて周りに土台を入れました（住宅の慣行の目安。ユニットバスを置くとその位置で決め直します）";
         bathNotes.push_back(note);
+        out.push_back({*best, r.id, r.name});
         continue;
       }
       double area = 0;
@@ -2267,6 +2313,7 @@ struct Plan {
                             {"notes", notes},
                             {"text", text}};
     if (!buildupType.empty()) out["floor_buildup"]["floor_type"] = buildupType;
+    out["floor_braces"] = floorBraceNotes;  // lane ownerans1: the floors' 火打梁 (none on a 剛床)
     return out;
   }
   void floors() {
@@ -2592,20 +2639,44 @@ struct Plan {
                            " mm（同じ計画FL）。");
       }
       const double d = std::min({module, x(area.x1) - x(area.x0), y(area.y1) - y(area.y0)}) * .7;
-      int k = 0;
+      int k = 0, omitted = 0, kept = 0;
       // At each outer corner (出隅), across the corner inside (lane lshape: an L's five as a rectangle's four; the
       // 入隅 gets none, its inside is three bays round).
+      // Lane ownerans1 (the owner's answer 2026-12-16: 「剛床ならいらないよね」): a corner whose floor is a 剛床 (the
+      // joistless floor: its 24 / 28 mm board nailed to the beams, the floor's diaphragm) gets no 火打梁; a joist floor
+      // keeps them. One rule from how the floor is made (the corner's cell's system: the floor's, or its zone's).
+      // 令46条3項 asks the floor to be held by boards nailed as the Minister's rule (平28国交告691号) says: 一 the 火打
+      // at the corners, 二 boards of 30 × 180 on 根太・はり 500 apart or the like strength. Whether this board is "the
+      // like" of 二 is not judged here (told, 要確認).
+      const auto rigidAt = [&](int ci, int cj) {
+        std::string mode = system;
+        for (const auto& z : zones)
+          if (ci >= z.area.x0 && ci < z.area.x1 && cj >= z.area.y0 && cj < z.area.y1) mode = z.mode;
+        return mode == "joistless" && ply >= 24 - 1e-9;
+      };
       for (int i = area.x0; i <= area.x1; ++i)
         for (int j = area.y0; j <= area.y1; ++j) {
           if (!area.convexCorner(i, j)) continue;
           const double sx = area.cell(i, j) || area.cell(i, j - 1) ? 1 : -1,
                        sy = area.cell(i, j) || area.cell(i - 1, j) ? 1 : -1;
+          if (rigidAt(sx > 0 ? i : i - 1, sy > 0 ? j : j - 1)) {
+            ++omitted;
+            continue;
+          }
+          ++kept;
           member("horizontal_brace",
                  "floor/" + std::to_string(floor) + "/horizontal_brace/" + std::to_string(k++),
                  gp_Pnt(x(i) + sx * d, y(j), beamZ), gp_Pnt(x(i), y(j) + sy * d, beamZ), ref, ref, stage);
         }
+      floorBraceNotes.push_back(
+          {{"floor", floor}, {"kept", kept}, {"omitted_rigid", omitted}, {"board_mm", ply},
+           {"text", omitted == 0 ? std::string(floor == 1 ? "1階" : "2階") + "の床組の出隅に火打梁（根太の床）"
+                                 : std::string(floor == 1 ? "1階" : "2階") + "の床は剛床（根太レス・厚物合板 " + keyNumber(ply) +
+                                       " mm）なので、出隅の火打梁を省きました（" + std::to_string(omitted) +
+                                       " か所）。令46条3項・平28国交告691号 二（根太・はりに板材を打ち付ける基準）と同等以上かは要確認（未評価）"}});
     }
   }
+  json floorBraceNotes = json::array();  // lane ownerans1
   void floorOpenings() {
     const auto requested = inputs.value("floor_openings", json::array());
     need(requested.is_array() && requested.size() <= 100, "floor_openings needs at most 100 rectangles");
@@ -3156,7 +3227,10 @@ struct Plan {
         continue;
       }
       const bool hip = l.kind == construction::RoofFitLine::Kind::Hip;
-      const geom::Section s = section(hip ? "hip_rafter" : "valley_rafter");
+      // Lane ownerans1: its own section (member_sections, set_frame_member_sections / the screen's 断面) sets its seat and
+      // the posts under it too (they took the role's before, so a deeper 隅木 chosen for one piece hung through them).
+      const std::string key = prefix + (hip ? "/hip/" + std::to_string(hips) : "/valley/" + std::to_string(valleys));
+      const geom::Section s = memberSection(hip ? "hip_rafter" : "valley_rafter", key).value_or(section(hip ? "hip_rafter" : "valley_rafter"));
       // Lane roofdraw: their top on the line of the rafters' tops (the two planes' rafters meet over it), so they
       // lie in the roof's 垂木 layer too; a deeper one hangs below the line (its seat on the 桁's corner and the
       // purlins' ends is not modelled). They stood with their underside on the line, through the roof's top.
@@ -3179,7 +3253,7 @@ struct Plan {
           }
       const double up = flush < 1e299 ? flush - fall : drop;
       gp_Pnt a = l.from.Translated(gp_Vec(0, 0, up)), b = l.to.Translated(gp_Vec(0, 0, up));
-      const std::string key = prefix + (hip ? "/hip/" + std::to_string(hips++) : "/valley/" + std::to_string(valleys++));
+      ++(hip ? hips : valleys);
       const int moved = stopAtUpperWall(a, b, true, s.depth);  // lane frame238b
       member(hip ? "hip_rafter" : "valley_rafter", key, a, b, ref, ref, stage);
       markWallEnds(key, moved);
@@ -3858,7 +3932,9 @@ struct Plan {
       const double run = std::hypot(l.to.X() - l.from.X(), l.to.Y() - l.from.Y());
       if (run < 100 || l.kind == construction::RoofFitLine::Kind::Ridge) continue;
       const bool hip = l.kind == construction::RoofFitLine::Kind::Hip;
-      const geom::Section s = noboriSection(hip ? "hip_rafter" : "valley_rafter");
+      const std::string key = prefix + (hip ? "/hip/" + std::to_string(hips) : "/valley/" + std::to_string(valleys));
+      const geom::Section s =  // lane ownerans1: its own section (member_sections) for its seat too
+          memberSection(hip ? "hip_rafter" : "valley_rafter", key).value_or(noboriSection(hip ? "hip_rafter" : "valley_rafter"));
       double fall = 0;
       if (hip)
         for (const int k : l.planes)
@@ -3868,8 +3944,8 @@ struct Plan {
           }
       const double dx = (l.to.X() - l.from.X()) / run, dy = (l.to.Y() - l.from.Y()) / run;
       const double slope = (l.to.Z() - l.from.Z()) / run;
-      sloped(hip ? "hip_rafter" : "valley_rafter",
-             prefix + (hip ? "/hip/" + std::to_string(hips++) : "/valley/" + std::to_string(valleys++)), l.from.X(),
+      ++(hip ? hips : valleys);
+      sloped(hip ? "hip_rafter" : "valley_rafter", key, l.from.X(),
              l.from.Y(), dx, dy, l.from.Z() - fall, slope, 0, run, s, true, true, ref, hipSeats, conflicts);
       lineMembers.push_back({&l, s.width});
     }
@@ -4098,6 +4174,50 @@ struct Plan {
         const int parts = std::max(1, static_cast<int>(std::ceil((b - a) / opt.spacing - 1e-6)));
         for (int m = 0; m <= parts; ++m) us.push_back(a + (b - a) * m / parts);
       }
+      // Lane ownerans1 (the owner's answer 2026-12-16 to roofframe 問い 2, 「参考図面に準じて」: the reference drawings
+      // read have no 登り梁 roof, so the usual way, 慣行): a verge (けらば) past the gable wall by 100 mm or more is carried
+      // by a 登り梁 on its edge (けらばの登り梁, its outer face on the verge) from the 出し桁 (the 桁 run out past the gable
+      // wall along the eave, under it) to the 棟木 (which runs out to the verge already). Both made here; told in verges.
+      std::set<long> vergeUs;
+      {
+        double zMin = 1e300;
+        for (const auto& face : plane.faces)
+          for (const auto& loop : face)
+            for (const auto& q : loop) zMin = std::min(zMin, plane.z(q.x, q.y));
+        const bool eaveOnBeam = zMin <= fit.bearing + 1;
+        for (const int side : {0, 1}) {
+          const double edge = side == 0 ? u0 : u1, wall = side == 0 ? outlineU0 : outlineU1;
+          if ((side == 0 ? wall - edge : edge - wall) < 100) continue;
+          const double uv = side == 0 ? edge + beam.width / 2 : edge - beam.width / 2;
+          // only where its upper end is on the 棟木 (a 片流れ against a wall or a high 桁 has nothing there: told as before)
+          {
+            const double vx = -gy * uv, vy = gx * uv;
+            bool onRidge = false;
+            for (const auto& [t0, t1] : plane.clip(vx, vy, gx, gy)) {
+              (void)t0;
+              if (const auto* lm = onLine(vx + gx * t1, vy + gy * t1)) onRidge |= lm->line->kind == construction::RoofFitLine::Kind::Ridge;
+            }
+            if (!onRidge) continue;
+          }
+          us.push_back(uv);
+          vergeUs.insert(std::lround(uv * 10));
+          json note = {{"roof", fit.name}, {"zone", zone.name}, {"plane", k}, {"side", side == 0 ? "start" : "end"},
+                       {"projection", std::round(side == 0 ? wall - edge : edge - wall)}, {"status", "made"},
+                       {"form", "出し桁＋けらばの登り梁"}, {"basis", "参考図面に無し、慣行（要確認）"}};
+          if (eaveOnBeam) {
+            const double c = plane.z(-gy * wall, gx * wall), tb = (fit.bearing - c) / s;
+            const auto at = [&](double u) { return gp_Pnt(-gy * u + gx * tb, gx * u + gy * tb, zRing); };
+            const std::string key = prefix + "/verge_eave/" + std::to_string(k) + "/" + std::to_string(side);
+            member("eave_beam", key, at(wall), at(edge), ref, ref, "小屋組");
+            for (auto& q : pieces)
+              if (q.key == key && q.hardware.empty()) q.attributes["verge_eave"] = "true";
+            note["verge_eave"] = key;
+          } else {
+            note["status"] = "made_without_eave_beam";
+          }
+          vergeNotes.push_back(note);
+        }
+      }
       std::sort(us.begin(), us.end());
       us.erase(std::unique(us.begin(), us.end(), [](double p, double q) { return q - p < 1; }), us.end());
       const double plumb = beam.depth * std::sqrt(1 + s * s);
@@ -4154,6 +4274,7 @@ struct Plan {
           auto& placed = pieces.back().key == key ? pieces.back() : *std::find_if(pieces.begin(), pieces.end(), [&](const Piece& p) { return p.key == key; });
           placed.attributes["eave_joint"] = opt.eaveJoint;
           placed.attributes["ridge_joint"] = opt.ridgeJoint;
+          if (vergeUs.count(std::lround(u * 10))) placed.attributes["verge"] = "true";  // lane ownerans1
           if (!opt.eaveHardware.empty()) placed.attributes["eave_hardware"] = opt.eaveHardware;
           if (!opt.ridgeHardware.empty()) placed.attributes["ridge_hardware"] = opt.ridgeHardware;
           placed.attributes["low_end"] = z0 + s * t0 <= fit.bearing + 1 ? "eave" : onLine(ox + gx * t0, oy + gy * t0) ? "valley" : "edge";
