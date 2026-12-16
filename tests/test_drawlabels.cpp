@@ -112,6 +112,19 @@ TEST_F(DrawLabels, ColumnNumbersKeepClearOfEachOtherAndOfTheLines) {
     EXPECT_EQ(static_cast<int>(numbers.size()), columns);
     for (int k = 1; k <= columns; ++k) EXPECT_EQ(numbers.count(std::to_string(k)), 1u) << k;
     EXPECT_TRUE(view->symbols.count("column_box_leader")) << "the 窓柱's number on a leader";
+    // The leader, from the 窓柱 (by its small square) out, 1 mm at least on paper, in a pen that is not cut back at words.
+    bool leader = false;
+    for (const auto& o : m.document().objects()) {
+      if (!o.attributes.count("opening_post")) continue;
+      double x0, y0, z0, x1, y1, z1;
+      m.document().worldBounds(o).Get(x0, y0, z0, x1, y1, z1);
+      const gp_Pnt2d c((x0 + x1) / 2, (y0 + y1) / 2);
+      for (const auto& i : view->items)
+        if (i.kind == draw::Item::Kind::Line && i.pen == draw::Pen::Visible && i.points.size() == 2 &&
+            i.points[0].Distance(c) < 80.0 && i.points[0].Distance(i.points[1]) >= 100.0)
+          leader = true;
+    }
+    EXPECT_TRUE(leader);
 
     const auto sheet = draw::layoutSheet(*view, draw::SheetSpec{});
     ASSERT_TRUE(sheet) << sheet.error();

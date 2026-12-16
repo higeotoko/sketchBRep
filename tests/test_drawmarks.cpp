@@ -194,7 +194,8 @@ TEST(DrawMarks, LeadersStayInTheirBaysOrTheWordsGoOnTheMember) {
   const Findings g = look(*again, shortMarks, 50);
   EXPECT_EQ(g.marks, static_cast<int>(view.members.size()));
   EXPECT_GT(g.withLeader, 0);
-  EXPECT_GT(g.onMember, 0);  // the beam's, within it
+  // (lane drawlabels D-27: words on a member only within its outline - the beam's, when no place beside it is clear;
+  // look() checks every such word lies within its member)
   // Lane drawlabels (docs/453 D-27): words are no longer written over a narrow member's sides (a column's, the lines white
   // under them); where no place in a bay is clear the leader may cross a member, and the sheet says it is crowded.
   EXPECT_TRUE(g.crossings.empty() || crowdedNote(*again)) << g.crossings.size() << " e.g. " << (g.crossings.empty() ? "" : g.crossings.front());

@@ -124,7 +124,15 @@ void placeColumnTags(View& view, std::vector<ColumnTag> tags, double sp) {
       for (int j = -16; j <= 16; ++j) {
         const gp_Pnt2d c(t.at.X() + i * step, t.at.Y() + j * step);
         const double d = t.at.Distance(c);
-        if (d < hw + hh) continue;  // off the column's own small square
+        // off the column's own small square, with a leader of 1 mm at least between them (shorter, it was not seen)
+        gp_Vec2d dir(t.at, c);
+        if (dir.Magnitude() < 1e-9) continue;
+        dir.Normalize();
+        const double toEdge = std::min(std::abs(dir.X()) > 1e-9 ? hw / std::abs(dir.X()) : 1e300,
+                                       std::abs(dir.Y()) > 1e-9 ? hh / std::abs(dir.Y()) : 1e300);
+        const double fromMark = std::min(std::abs(dir.X()) > 1e-9 ? mark / std::abs(dir.X()) : 1e300,
+                                         std::abs(dir.Y()) > 1e-9 ? mark / std::abs(dir.Y()) : 1e300);
+        if (d - toEdge - fromMark < 1.0 * sp) continue;
         candidates.push_back({d, c});
       }
     std::stable_sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -217,7 +225,7 @@ void placeColumnTags(View& view, std::vector<ColumnTag> tags, double sp) {
     if (length - toEdge <= fromMark) continue;
     Item leader;
     leader.kind = Item::Kind::Line;
-    leader.pen = Pen::Text;
+    leader.pen = Pen::Visible;  // (the text pen's lines are cut back at the words: a short one was taken away whole)
     leader.points = {t.at.Translated(dir * fromMark), c.Translated(-dir * toEdge)};
     view.items.push_back(std::move(leader));
     view.symbols.insert(t.through ? "through_column_box" : "column_box");

@@ -473,6 +473,11 @@ bool memberMarksAsTable(std::optional<draw::View>& made, std::vector<draw::Table
   if (!crowded) return false;
   draw::Table table = memberMarkTable(*made);
   if (table.rows.empty()) return false;
+  // Lane drawlabels (D-19): the table's 名称 says what each symbol's letters are; the drawing's line of them goes (one
+  // line more cut 例題F's 小屋伏図 in two).
+  made->calculationNotes.erase(std::remove_if(made->calculationNotes.begin(), made->calculationNotes.end(),
+                                              [](const std::string& n) { return n.rfind("部材符号の頭の字", 0) == 0; }),
+                               made->calculationNotes.end());
   made->calculationNotes.push_back("部材符号の断面・間隔は「" + table.title + "」に書きました。");
   beside.push_back(std::move(table));
   return true;

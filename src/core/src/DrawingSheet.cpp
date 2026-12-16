@@ -2094,7 +2094,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     // Lane drawmarks (M-8, MK-2): no place beside the member lets the leader keep off the others' lines: the words are
     // written on the member itself, with no leader (as a 軸組図 writes "B03" on its beam) - lane drawlabels: inside it.
     bool onMember = false;
-    if (!found && memberRule) {
+    const auto writeOnMember = [&](bool within) {
+      if (found || !memberRule) return;
       // Its own cut (a joist, a purlin seen end on: the crossed square) is what the words are written on.
       std::vector<Item> others;
       for (const Item& i : wordsAndCuts)
@@ -2110,21 +2111,34 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         });
         // Lane drawlabels (D-27): only within the member's own outline (a beam deep enough for them), so no line of a
         // member is broken for the words (they were written over a column's sides, the lines white under them).
-        if (free && textFitsInside(text(Pen::Text, at, mark.text, height, 0, 0), mark.body, s, 0.2) &&
+        if (free && (!within || textFitsInside(text(Pen::Text, at, mark.text, height, 0, 0), mark.body, s, 0.2)) &&
             textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), others, s, kLabelGap)) {
           found = onMember = true;
           break;
         }
       }
-    }
+    };
+    writeOnMember(true);
     // Lane drawlabels (docs/453 D-27「文字の白抜きで部材の線が消える」): before the words go on a member with the lines
     // under them broken, a place clear of every line and word further out (to the twelfth ring), its leader allowed to
     // cross the other members' lines: a member's line is never broken for words while such a place is found.
     // Its leader across a member breaks MK-1: told as crowded, so the set writes the marks short and lays them again.
+    // Within the drawing's own extent: words led out past it widened the drawing past its paper (例題F's 小屋伏図 was cut
+    // in two for its beams' marks out to the side).
     bool acrossMembers = false;
-    for (int attempt = 0; attempt < 48 && !found && memberRule; ++attempt)
-      if ((found = clear = place(attempt) && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap) && leaderClear()))
+    const auto withinDrawing = [&] { return box.x0 >= model.x0 && box.x1 <= model.x1 && box.y0 >= model.y0 && box.y1 <= model.y1; };
+    // Near only (to the sixth ring, about 23 mm): further out the leaders ran long across the 軸組図 (例題F Y1); such a
+    // mark is written as before (lane drawlabels, オーナーへの問い).
+    for (int attempt = 0; attempt < 24 && !found && memberRule; ++attempt)
+      if ((found = clear = place(attempt) && withinDrawing() &&
+                           textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap) && leaderClear()))
         acrossMembers = !offMembers();
+    // Nothing near: on the member as before (MK-2, the lines under the words broken; ask the owner, docs/lanes/drawlabels.md
+    // §8-1), rather than over other words (例題E's 火打 HU01 went on a 「910」).
+    // Told as crowded too (the set then writes the marks short with the 部材符号表 and lays them again).
+    const bool wasFound = found;
+    writeOnMember(false);
+    acrossMembers = acrossMembers || (!wasFound && found);
     for (int attempt = 0; attempt < 48 && !found; ++attempt)
       found = place(attempt) && offMembers() && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), wordsAndCuts, s, kLabelGap) &&
               leaderClear();

@@ -9355,6 +9355,20 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       if (!q.scaleGroup.empty()) groupScale[q.scaleGroup] = std::max(groupScale[q.scaleGroup], q.scale > 0 ? q.scale : spec.scale);
     for (Planned& q : planned)
       if (!q.scaleGroup.empty()) q.scale = groupScale.at(q.scaleGroup);
+    // Lane drawlabels (docs/453 D-25): a framing plan drawn smaller than its scale (1:50, or the one chosen) says so and
+    // why, unless a note of its own already gives its scale (例題N's 小屋伏図 at 1:75 with no word).
+    for (Planned& q : planned) {
+      if (q.scaleKind != "framing" || !q.made || q.chosenScale <= 0 || q.scale <= q.chosenScale + 0.5) continue;
+      char now[32];
+      std::snprintf(now, sizeof now, "1:%.0f", q.scale);
+      if (std::any_of(q.made->calculationNotes.begin(), q.made->calculationNotes.end(),
+                      [&](const std::string& n) { return n.find(now) != std::string::npos; }))
+        continue;
+      char words[256];
+      std::snprintf(words, sizeof words, "1:%.0f では %s に入らないため、%s で描いています", q.chosenScale,
+                    (q.paper.empty() ? spec.paper : q.paper).c_str(), now);
+      q.made->calculationNotes.push_back(std::string(words) + (q.scaleGroup.empty() ? "。" : "（同じ伏図の紙と縮尺をそろえています）。"));
+    }
   }
   // Numbers: the list is 01, the drawings 02, 03, ...
   auto number = [&](std::size_t k) {
