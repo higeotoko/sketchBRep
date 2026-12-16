@@ -601,8 +601,12 @@ std::vector<PermitCheck> foundationRebarChecks(const Document& document) {
   return out;
 }
 
-std::vector<draw::Item> foundationPassageMarks(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal) {
+std::vector<draw::Item> foundationPassageMarks(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal,
+                                               std::vector<std::string>* notes) {
   std::vector<draw::Item> out;
+  // Lane structdraw (A-9): the reinforcements of all the passages drawn (said once when they are alike).
+  std::set<std::string> reinforcements;
+  std::vector<std::pair<std::size_t, std::string>> words;  // the text items and their reinforcement's words
   if (spec.kind != draw::ViewKind::Plan || spec.framingPreset != "foundation") return out;
   const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
   for (const Object& root : document.objects()) {
@@ -648,12 +652,24 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
       }
       t.text = "人通口 W" + fmt(w);
       // Lane ownerans1: its reinforcement read on the plan (the added ones carry one too), the bars in the 構造詳細図.
+      std::string rfWords;
       if (const json rf = p.value("reinforcement", json()); rf.is_object() && !rf.empty())
-        t.text += rf.contains("bar") ? "（補強 " + rf.at("bar").get<std::string>() + "）" : std::string("（補強）");
-      t.points = {at};
+        rfWords = rf.contains("bar") ? "補強 " + rf.at("bar").get<std::string>() : std::string("補強");
+      reinforcements.insert(rfWords);
+      // Lane structdraw (A-9): the words' point on the opening (the stem's gap): placed clear on the sheet, their leader
+      // ends there, not in the bay beside the stem.
+      (void)at;
+      t.points = {uv(gp_Pnt(x, y, z))};
+      words.emplace_back(out.size(), rfWords);
       out.push_back(std::move(t));
     }
   }
+  // One reinforcement for all (or none): said once; else each passage says its own.
+  const bool alike = reinforcements.size() <= 1 && notes;
+  for (const auto& [k, rf] : words)
+    if (!alike && !rf.empty()) out[k].text += "（" + rf + "）";
+  if (alike && !reinforcements.empty() && !reinforcements.begin()->empty())
+    notes->push_back("人通口の補強：" + *reinforcements.begin() + "（各人通口。配筋は構造詳細図「人通口まわりの補強」）。");
   return out;
 }
 
