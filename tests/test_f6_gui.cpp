@@ -57,11 +57,14 @@ class F6Gui : public QObject {
     QVERIFY(list && list->count() > 3);
     QWidget* canvas = dialog.canvas();
 
-    // A closet's name in the margin's column: lit under the pointer, dragged 40 px right and 30 px up.
+    // A closet's name led out of its room (lane drawlabels D-28: close by, not necessarily in the margin's column): lit
+    // under the pointer, dragged 40 px right and 30 px up.
     std::string key;
     for (const draw::Item& i : dialog.sheet()->items)
-      if (i.kind == draw::Item::Kind::Text && i.text.find("物入2") != std::string::npos && i.aside) key = i.labelKey;
-    QVERIFY2(!key.empty(), "物入2 is not in the margin's column");
+      if (key.empty() && i.kind == draw::Item::Kind::Text && i.text.find("物入") != std::string::npos && !i.labelKey.empty() &&
+          i.labelAnchor.Distance(i.points.front()) > 2.0 * dialog.sheet()->scale)
+        key = i.labelKey;
+    QVERIFY2(!key.empty(), "no closet's name led out of its room");
     const auto at = dialog.wordOnCanvas(key);
     QVERIFY(at.has_value());
     {

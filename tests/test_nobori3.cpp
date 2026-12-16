@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -286,7 +287,11 @@ TEST_F(Nobori3Test, SplitByRoofWithBlockingAndColumns) {
   const auto lean = draw::makeView(m.document(), sheets[2]);
   ASSERT_TRUE(plates && upper && lean);
   const auto has = [](const draw::View& v, const char* letter) {
-    return std::any_of(v.members.begin(), v.members.end(), [&](const auto& k) { return k.text.rfind(letter, 0) == 0; });
+    // the letters and then the number (lane drawlabels D-19: 「KG01」 the 桁's is not a 「K」 転び止め)
+    const std::size_t n = std::string(letter).size();
+    return std::any_of(v.members.begin(), v.members.end(), [&](const auto& k) {
+      return k.text.rfind(letter, 0) == 0 && k.text.size() > n && std::isdigit(static_cast<unsigned char>(k.text[n]));
+    });
   };
   bool lowerRafters = false;
   for (const auto& o : m.document().objects())

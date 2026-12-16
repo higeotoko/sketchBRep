@@ -202,7 +202,9 @@ TEST(MemberMarks, SymbolsAndTheirTable) {
   EXPECT_EQ(t.rows[1][0], "B02");
   EXPECT_EQ(t.rows[2][0], "B10");  // by number, not as text
   EXPECT_EQ(t.rows[3][0], "J01");
-  EXPECT_EQ(t.rows[3][1], "45×60 @455");
+  // lane drawlabels (D-19): 符号・名称・断面・樹種等・間隔 (the pitch in a column of its own)
+  EXPECT_EQ(t.rows[3][2], "45×60");
+  EXPECT_EQ(t.rows[3][4], "@455");
   EXPECT_EQ(t.rows[4][0], "R05ほか");
   EXPECT_EQ(view.members[0].text, "B01");
   EXPECT_EQ(view.members[2].text, "R05ほか");

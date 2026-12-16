@@ -7108,7 +7108,7 @@ draw::Table scheduleTable(const Document& document, int which) {
     // docs/358: 柱頭柱脚金物算定表 (the MLIT manual's N値計算表, 10-1): a row per column and direction.
     t.title = "柱頭柱脚金物算定表";
     t.headers = {"階", "柱番号", "位置 (mm)", "出隅", "方向", "壁倍率 左／右", "筋かい 左／右", "補正値", "A1", "B1", "H1/2.7",
-                 "A2", "B2", "H2/2.7", "L", "N", "決定 N", "柱頭", "柱脚", "表の道"};
+                 "A2", "B2", "H2/2.7", "L", "N", "決定 N", "柱頭", "柱脚", "告示の表による仕口（参考）"};  // lane drawlabels (D-28): not 「表の道」
     const auto made = construction::columnNValues(document);
     if (!made) return t;
     const nlohmann::json n = nlohmann::json::parse(*made);
@@ -7576,7 +7576,12 @@ draw::Table scheduleTable(const Document& document, int which) {
         const nlohmann::json floor = floors.count(id) ? floors.at(id) : nlohmann::json::object();
         t.rows.push_back({row.value("name", id), direction, num(floor, "area_m2", 2), num(row, "earthquake_cm_m2", 1), cm(row, "earthquake_m"),
                           num(floor, direction == "X" ? "wind_x_m2" : "wind_y_m2", 2), windCoefficient, cm(row, "wind_m"),
-                          cm(row, "required_m"), cm(row, "existing_m"), state(row.value("status", std::string())), reasons(row)});
+                          cm(row, "required_m"), cm(row, "existing_m"), state(row.value("status", std::string())),
+                          // Lane drawlabels (D-28「理由が空欄」): what the 照合 is, when no reason was given.
+                          !reasons(row).empty()                              ? reasons(row)
+                          : row.value("status", std::string()) == "pass"     ? std::string("存在壁量 ≧ 必要壁量（地震・風の大きい方）")
+                          : row.value("status", std::string()) == "fail"     ? std::string("存在壁量が必要壁量に足りない")
+                                                                              : std::string("入力が足りず照合していない")});
         // Lane gridframe: Lw given as it is (the person's value and its source), said under the table once per storey.
         if (row.value("lw_given", false) && direction == "X")
           t.notes.push_back(row.value("name", id) + "：" + row.value("lw_basis", std::string()));
@@ -8843,7 +8848,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       for (std::size_t k = 0; k < parts.size(); ++k) {
         const FramingPart& part = parts[k];
         std::optional<draw::View> made;
-        if (parts.size() == 1) {
+        if (parts.size() == 1 && !part.spec.window) {  // lane drawlabels (D-25): one part within its own extent is made
           made = *first;
         } else if (const auto cut = draw::makeView(document, part.spec)) {
           made = *cut;
@@ -9140,7 +9145,45 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     for (const auto& n : t.notes) s += '' + n;
     return s;
   };
+  // Lane drawlabels (docs/453 D-19「数行の表を別の紙に」): the marks are the whole model's (a member has one mark on every
+  // drawing, lane drawmarks MK-3), so the 部材符号表 that do not fit beside their drawings go into one table of the
+  // whole set, after the last drawing that has one, not each on a sheet of its own (例題G: 16 sheets of a few rows).
+  const std::string kAllMarks = "部材符号表";
+  {
+    std::size_t last = planned.size();
+    for (std::size_t k = 0; k < planned.size(); ++k)
+      for (const draw::Table& t : planned[k].beside)
+        if (t.title.rfind(kAllMarks + "（", 0) == 0) last = k;
+    if (fixedPaper && last < planned.size() &&
+        std::none_of(planned.begin(), planned.end(), [&](const Planned& q) { return q.name == kAllMarks; })) {
+      draw::Table all;
+      all.title = kAllMarks;
+      planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(last) + 1, Planned{kAllMarks, std::nullopt, all, {}});
+    }
+  }
+  const auto allMarksTable = [&]() -> draw::Table* {
+    for (Planned& q : planned)
+      if (q.name == kAllMarks && q.table && !q.view && !q.made) return &*q.table;
+    return nullptr;
+  };
   for (std::size_t pi = 0; pi < planned.size(); ++pi) {
+    // Lane drawlabels (D-19): the whole set's 部材符号表, its rows by symbol; none: no sheet.
+    if (planned[pi].name == kAllMarks && planned[pi].table && !planned[pi].view && !planned[pi].made) {
+      draw::Table& all = *planned[pi].table;
+      if (all.rows.empty()) {
+        planned.erase(planned.begin() + static_cast<std::ptrdiff_t>(pi));
+        --pi;
+        continue;
+      }
+      const auto split = [](const std::string& s) {
+        std::size_t i = 0;
+        while (i < s.size() && std::isalpha(static_cast<unsigned char>(s[i]))) ++i;
+        std::size_t j = i;
+        while (j < s.size() && std::isdigit(static_cast<unsigned char>(s[j]))) ++j;
+        return std::make_tuple(s.substr(0, i), j > i ? std::stoi(s.substr(i, j - i)) : 0, s.substr(j));
+      };
+      std::stable_sort(all.rows.begin(), all.rows.end(), [&](const auto& a, const auto& b) { return split(a[0]) < split(b[0]); });
+    }
     if (fixedPaper && planned[pi].table && !planned[pi].view && !planned[pi].made) {
       draw::SheetSpec pageSpec;
       pageSpec.paper = spec.paper;
@@ -9190,6 +9233,25 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         // A sheet of its own (once for a table that is beside several drawings), under a name no other sheet has
         // (the drawing may be named after its table).
         const auto apart = [&](const draw::Table& t) {
+          // Lane drawlabels (D-19): a 部材符号表 into the set's one, its rows once by symbol (the pitches joined).
+          if (t.title.rfind(kAllMarks + "（", 0) == 0)
+            if (draw::Table* all = allMarksTable()) {
+              if (all->headers.empty()) all->headers = t.headers;
+              for (const auto& row : t.rows) {
+                auto same = std::find_if(all->rows.begin(), all->rows.end(), [&](const auto& r) { return r[0] == row[0]; });
+                if (same == all->rows.end()) {
+                  all->rows.push_back(row);
+                } else if (row.size() == same->size() && !row.back().empty() && same->back().find(row.back()) == std::string::npos) {
+                  same->back() += (same->back().empty() ? "" : "・") + row.back();
+                }
+              }
+              for (const std::string& n : t.notes)
+                if (std::find(all->notes.begin(), all->notes.end(), n) == all->notes.end()) all->notes.push_back(n);
+              for (std::string& n : named->calculationNotes)
+                if (const auto at = n.find("「" + t.title + "」"); at != std::string::npos)
+                  n.replace(at, t.title.size() + std::string("「」").size(), "「" + kAllMarks + "」");
+              return;
+            }
           if (!apartTables.insert(signature(t)).second) return;
           // A drawing named after its table (地盤面算出表) is named as the drawing; the table keeps the name.
           if (t.title == planned[pi].name) planned[pi].name += "（図）";
@@ -9231,6 +9293,23 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         laid = draw::layoutSheetWithTables(*named, planned[pi].beside, sheetSpec);
       }
       if (!named) continue;
+      // Lane drawlabels (docs/453 D-25): a note that says the scale was kept says what was done when it was not (made
+      // smaller here, or laid at the scale of the sheets read with it).
+      {
+        bool told = false;
+        for (std::string& note : named->calculationNotes)
+          if (const auto at = note.find("縮尺を下げずに "); at != std::string::npos &&
+              std::abs(std::atof(note.substr(note.rfind("1:", at) == std::string::npos ? 0 : note.rfind("1:", at) + 2).c_str()) -
+                       sheetSpec.scale) > 0.5) {
+            char now[96];
+            std::snprintf(now, sizeof now, "が、この紙は 1:%.0f に下げて描いています", sheetSpec.scale);
+            note.erase(at, std::string("縮尺を下げずに ").size());
+            if (const auto end = note.find("つの区画に分けました"); end != std::string::npos)
+              note.insert(end + std::string("つの区画に分けました").size(), now);
+            told = true;
+          }
+        if (told) laid = draw::layoutSheetWithTables(*named, planned[pi].beside, sheetSpec);
+      }
     } else if (p.table) {
       if (!fixedPaper) sheetSpec.paper = "auto";
       laid = draw::tableSheet(*p.table, sheetSpec);
@@ -9276,6 +9355,20 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       if (!q.scaleGroup.empty()) groupScale[q.scaleGroup] = std::max(groupScale[q.scaleGroup], q.scale > 0 ? q.scale : spec.scale);
     for (Planned& q : planned)
       if (!q.scaleGroup.empty()) q.scale = groupScale.at(q.scaleGroup);
+    // Lane drawlabels (docs/453 D-25): a framing plan drawn smaller than its scale (1:50, or the one chosen) says so and
+    // why, unless a note of its own already gives its scale (例題N's 小屋伏図 at 1:75 with no word).
+    for (Planned& q : planned) {
+      if (q.scaleKind != "framing" || !q.made || q.chosenScale <= 0 || q.scale <= q.chosenScale + 0.5) continue;
+      char now[32];
+      std::snprintf(now, sizeof now, "1:%.0f", q.scale);
+      if (std::any_of(q.made->calculationNotes.begin(), q.made->calculationNotes.end(),
+                      [&](const std::string& n) { return n.find(now) != std::string::npos; }))
+        continue;
+      char words[256];
+      std::snprintf(words, sizeof words, "1:%.0f では %s に入らないため、%s で描いています", q.chosenScale,
+                    (q.paper.empty() ? spec.paper : q.paper).c_str(), now);
+      q.made->calculationNotes.push_back(std::string(words) + (q.scaleGroup.empty() ? "。" : "（同じ伏図の紙と縮尺をそろえています）。"));
+    }
   }
   // Numbers: the list is 01, the drawings 02, 03, ...
   auto number = [&](std::size_t k) {

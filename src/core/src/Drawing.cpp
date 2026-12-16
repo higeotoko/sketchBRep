@@ -19,6 +19,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/ShadowRegulation.h"  // lane nobori6: eaveBeamTopZ
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetParts.h"  // lane drawlabels (D-22)
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
@@ -3085,6 +3086,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     for (auto& item : compartmentLines) view.items.push_back(std::move(item));
   }
 
+  std::vector<detail::ColumnTag> columnTags;  // lane drawlabels
   // docs/208: the bracing walls of one storey of the wall calculation and its quarter division.
   if (spec.kind == ViewKind::Plan && !spec.bracingFloor.empty()) {
     const auto made = construction::checkWallQuantity(document);
@@ -3123,6 +3125,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       struct Column {
         gp_Pnt2d at;
         bool through;
+        int rank;  // lane drawlabels: which keeps its number on it when two stand close (through, column, 窓柱・戸の柱)
       };
       std::vector<Column> columns;
       for (const doc::Object& o : document.objects()) {
@@ -3137,7 +3140,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         double x0, y0, z0, x1, y1, z1;
         box.Get(x0, y0, z0, x1, y1, z1);
         if (z < z0 || z > z1) continue;
-        columns.push_back({proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z)), kind->second == "through_column"});
+        const bool through = kind->second == "through_column";
+        columns.push_back({proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z)), through,
+                           through ? 0 : o.attributes.count("opening_post") ? 2 : 1});
       }
       std::sort(columns.begin(), columns.end(), [](const Column& l, const Column& r) {
         const long long ly = std::llround(l.at.Y()), ry = std::llround(r.at.Y());
@@ -3167,42 +3172,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             written > 0 ? "柱の横の（い）〜（ぬ）：N値計算による柱頭・柱脚の接合方法（告示1460号 表三）。番号と値は柱頭柱脚金物算定表による。"
                         : "N値計算の結果がありません（柱頭柱脚金物算定表を参照）");
       }
-      for (std::size_t i = 0; i < columns.size(); ++i) {
-        const std::string number = std::to_string(i + 1);
-        const double half = std::max(1.2, 0.5 * static_cast<double>(number.size()) + 0.4) * paperScale;
-        const gp_Pnt2d& c = columns[i].at;
-        Item square;
-        square.kind = Item::Kind::Polyline;
-        square.pen = Pen::Visible;
-        square.closed = true;
-        const double h = 1.2 * paperScale;
-        square.points = {gp_Pnt2d(c.X() - half, c.Y() - h), gp_Pnt2d(c.X() + half, c.Y() - h), gp_Pnt2d(c.X() + half, c.Y() + h),
-                         gp_Pnt2d(c.X() - half, c.Y() + h)};
-        view.items.push_back(std::move(square));
-        view.blanks.push_back({gp_Pnt2d(c.X() - half, c.Y() - h), gp_Pnt2d(c.X() + half, c.Y() + h)});
-        Item label;
-        label.kind = Item::Kind::Text;
-        label.pen = Pen::Text;
-        label.points = {c};
-        label.text = number;
-        label.height = 1.8;
-        label.hAlign = 1;
-        label.vAlign = 1;
-        view.items.push_back(std::move(label));
-        if (columns[i].through) {
-          Item ring;
-          ring.kind = Item::Kind::Arc;
-          ring.pen = Pen::Visible;
-          ring.centre = c;
-          ring.radius = std::hypot(half, h) * 1.1;
-          ring.start = 0;
-          ring.sweep = 2 * M_PI;
-          view.items.push_back(std::move(ring));
-          view.symbols.insert("through_column_box");
-        } else {
-          view.symbols.insert("column_box");
-        }
-      }
+      // Lane drawlabels (docs/454 §3): the numbers are written once the drawing is finished (DrawingColumnTags.cpp):
+      // two close columns' squares were written on each other, and over the ring of a through column beside them.
+      for (std::size_t i = 0; i < columns.size(); ++i)
+        columnTags.push_back({columns[i].at, std::to_string(i + 1), columns[i].through, columns[i].rank});
     }
     if (report.is_object()) {
       // Lane hdraw (例題H の最後の比べ #2): a 耐力壁 and a 準耐力壁等 on the same interval (熊本の作成例 0-10's A and a on one
@@ -4808,6 +4781,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // frame generator placed (docs/362: MLIT manual 本編 p.122 図3-41). The bolts are drawn as the sheet shows them,
   // not as their small model (a 12 mm cylinder under the sill would be lost at 1:50).
   if (spec.kind == ViewKind::Plan && spec.framingPreset == "foundation") addPileMarks(document, spec, proj, view);  // lane pile2
+  doc::addFloorHoleMarks(document, spec, proj.toLocal, view);  // lane drawlabels (D-22): the stairwell crossed and named
   detail::addSlopedBeamMarks(document, spec, drawn, view);  // lane nobori3: the 登り梁's fall, ridge line, tops and pitch
   detail::addFloorFramingMarks(document, spec, drawn, view);  // lane floorfound (D-18・D-24): sills, columns, joints
   if (spec.kind == ViewKind::Plan && spec.framingPreset == "foundation" && !spec.pilePlan) {
@@ -4849,7 +4823,12 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     }
     addUnderfloorVents(document, spec, proj, view);  // docs/lanes/struct2 (A7-2)
     addEarthFloors(document, spec, proj, view);  // docs/lanes/doma.md
-    detail::addPassageMarks(doc::foundationPassageMarks(document, spec, proj.toLocal), spec, view);  // docs/lanes/rebarloft.md; lane floorfound: words clear of lines
+    for (Item& i : doc::foundationPassageMarks(document, spec, proj.toLocal)) {  // docs/lanes/rebarloft.md
+      // Lane drawlabels (docs/454 §3, 例題H「人通口 W600」 on the next stem's lines): the words placed where they are clear
+      // on the sheet, as the other marks (a leader back when moved).
+      if (i.kind == Item::Kind::Text && !i.points.empty()) view.bracingMarks.push_back({i.points.front(), i.text, i.height});
+      else view.items.push_back(std::move(i));
+    }
     for (Item& i : doc::foundationOutdoorMarks(document, spec, proj.toLocal, view.calculationNotes)) view.items.push_back(std::move(i));  // docs/lanes/porch2.md
   }
   // Lane framefix (D-2, docs/453 §4.2): the floor posts (床束) on the 基礎・土台伏図 and the 1階床伏図, each as the usual
@@ -5093,8 +5072,17 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     if (!quantities) return R::failure(quantities.error());
     const auto report = nlohmann::json::parse(*quantities);
     // Lane framegen (M-8, framerules §5.4): the letters of the lintels' and the window sills' marks (roles.json
-    // mark_prefix, MG・MD) are not the usual ones, so the drawing says what they are.
+    // mark_prefix, MG・MD) are not the usual ones, so the drawing says what they are. Lane drawlabels (D-19): every
+    // role has letters of its own now (DD 土台, DS 胴差 ...: ConstructionQuantity.cpp), so the drawing says them all.
     std::map<std::string, std::string> openingLetters;
+    const auto materials = doc::Modeler::structuralMaterialsOf(document);
+    const auto materialOf = [&](const std::string& role) {
+      for (const auto& m : materials)
+        if (m.role == role) return m.material;
+      for (const auto& m : materials)
+        if (m.role == "default") return m.material;
+      return std::string();
+    };
     for (const auto& part : report.at("parts")) {
       if (!drawn.count(part.at("id").get<std::string>())) continue;
       const auto& at = part.at("position");
@@ -5132,13 +5120,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (cutting && (depth > kOnPlane || depth < -keepDepth)) continue;
       const std::string mark = part.at("mark").get<std::string>();
       const std::string role = part.value("role", std::string());
-      if (role == "lintel" || role == "window_sill" || role == "hip_rafter" || role == "valley_rafter" ||
-          role == "rafter_hanger") {  // lane roofframe (D-14, D-7): SG・TG・TK too
+      {
         std::string letters = mark;
         while (!letters.empty() && std::isdigit(static_cast<unsigned char>(letters.back()))) letters.pop_back();
         openingLetters[letters] = part.value("role_name", role);
       }
-      view.members.push_back({proj.uv(p), mark + " " + part.at("section").get<std::string>(), std::move(body)});
+      view.members.push_back({proj.uv(p), mark + " " + part.at("section").get<std::string>(), std::move(body), role,
+                              part.value("role_name", role), materialOf(role)});
     }
     if (!openingLetters.empty()) {
       std::string legend;
@@ -5150,9 +5138,50 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // docs/307: a row of the same member at an even pitch (joists, rafters, studs) is marked once, in
     // the middle of the row, with its pitch ("J01 45×60 @455"), as framing plans write it; the members
     // are all still drawn. Rows of 3 or more, side by side along one direction, the same distance apart.
+    // Lane drawlabels (D-19): the 「@」 only for the members that are set out in rows (根太・垂木・間柱・大引・床束・
+    // 母屋・小屋束・登り梁・転び止め): columns side by side keep a mark each (例題F Y1「C05 105×105 @910」), and the
+    // pieces of one member laid end to end (a 胴差 or a 土台 between columns) are one member with one mark, no 「@」
+    // (「B20 120×240 @910」).
     std::vector<View::MemberMark> marks = std::move(view.members);
     view.members.clear();
     std::vector<bool> done(marks.size(), false);
+    // A vertical member's mark (a column, a stud) is put in the middle of the longest part of it clear of the level
+    // members across it: a through column's middle is at the 2FL, where the 胴差's mark is (D-19「2FL の帯に 2 符号」).
+    {
+      struct Span {
+        double u0, u1, v0, v1;
+      };
+      const auto spanOf = [](const View::MemberMark& m) -> std::optional<Span> {
+        if (m.body.size() < 3) return std::nullopt;
+        Span s{1e300, -1e300, 1e300, -1e300};
+        for (const gp_Pnt2d& p : m.body) {
+          s.u0 = std::min(s.u0, p.X()), s.u1 = std::max(s.u1, p.X());
+          s.v0 = std::min(s.v0, p.Y()), s.v1 = std::max(s.v1, p.Y());
+        }
+        return s;
+      };
+      std::vector<Span> level;
+      for (const auto& m : marks)
+        if (const auto s = spanOf(m); s && s->u1 - s->u0 > 3 * (s->v1 - s->v0)) level.push_back(*s);
+      for (auto& m : marks) {
+        const auto s = spanOf(m);
+        if (!s || s->v1 - s->v0 < 3 * (s->u1 - s->u0)) continue;
+        std::vector<std::pair<double, double>> under;
+        for (const Span& l : level)
+          if (l.u0 < s->u1 && l.u1 > s->u0 && l.v1 > s->v0 && l.v0 < s->v1) under.push_back({l.v0, l.v1});
+        if (under.empty()) continue;
+        std::sort(under.begin(), under.end());
+        double from = s->v0, best = -1, at = m.at.Y();
+        for (const auto& [a, b] : under) {
+          if (a - from > best) best = a - from, at = (from + a) / 2;
+          from = std::max(from, b);
+        }
+        if (s->v1 - from > best) best = s->v1 - from, at = (from + s->v1) / 2;
+        if (best > 0) m.at.SetY(at);
+      }
+    }
+    static const std::set<std::string> kInRows = {"joist", "rafter", "stud", "floor_girder", "floor_post", "purlin",
+                                                  "roof_post", "sloped_beam", "blocking", "floor_sheathing"};
     for (const int axis : {0, 1}) {
       const auto along = [&](std::size_t k) { return axis == 0 ? marks[k].at.X() : marks[k].at.Y(); };
       const auto across = [&](std::size_t k) { return axis == 0 ? marks[k].at.Y() : marks[k].at.X(); };
@@ -5166,7 +5195,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           const double step = along(row[start + 1]) - along(row[start]);
           std::size_t end = start + 1;
           while (end + 1 < row.size() && std::abs(along(row[end + 1]) - along(row[end]) - step) < 1.0) ++end;
-          if (step > 1.0 && end - start >= 2) {
+          // side by side: each narrower along the row than the step (pieces end to end are one member, below)
+          bool sideBySide = true;
+          for (std::size_t k = start; k <= end && sideBySide; ++k) {
+            double lo = 1e300, hi = -1e300;
+            for (const gp_Pnt2d& p : marks[row[k]].body) lo = std::min(lo, axis == 0 ? p.X() : p.Y()), hi = std::max(hi, axis == 0 ? p.X() : p.Y());
+            sideBySide = marks[row[k]].body.empty() || hi - lo < step - 1.0;
+          }
+          if (step > 1.0 && end - start >= 2 && sideBySide && kInRows.count(marks[row[start]].role)) {
             View::MemberMark one = marks[row[(start + end) / 2]];
             char pitch[32];
             std::snprintf(pitch, sizeof pitch, " @%.0f", step);
@@ -5177,6 +5213,46 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           } else {
             ++start;
           }
+        }
+      }
+    }
+    // (after the rows at a pitch: two rafters meeting at the ridge are each in their rows)
+    // The pieces of one member laid end to end along their length (each reaching the next, the same mark): one mark in
+    // the middle of the run.
+    for (const int axis : {0, 1}) {
+      const auto lohi = [&](std::size_t k, int a) {
+        double lo = 1e300, hi = -1e300;
+        for (const gp_Pnt2d& p : marks[k].body) lo = std::min(lo, a == 0 ? p.X() : p.Y()), hi = std::max(hi, a == 0 ? p.X() : p.Y());
+        return std::make_pair(lo, hi);
+      };
+      std::map<std::pair<std::string, long long>, std::vector<std::size_t>> rows;
+      for (std::size_t k = 0; k < marks.size(); ++k) {
+        if (done[k] || marks[k].body.size() < 3) continue;
+        const auto [lo, hi] = lohi(k, axis);
+        const auto [clo, chi] = lohi(k, 1 - axis);
+        if (hi - lo < 3 * (chi - clo)) continue;  // not long this way
+        rows[{marks[k].text, std::llround(axis == 0 ? marks[k].at.Y() : marks[k].at.X())}].push_back(k);
+      }
+      for (auto& [key, row] : rows) {
+        std::sort(row.begin(), row.end(), [&](std::size_t x, std::size_t y) { return lohi(x, axis).first < lohi(y, axis).first; });
+        std::size_t start = 0;
+        while (start < row.size()) {
+          std::size_t end = start;
+          double reach = lohi(row[start], axis).second;
+          while (end + 1 < row.size() && lohi(row[end + 1], axis).first <= reach + 1.0) reach = std::max(reach, lohi(row[++end], axis).second);
+          if (end > start) {
+            // on the piece nearest the run's middle (at that piece's own point: the mark names what is there)
+            const double mid = (lohi(row[start], axis).first + reach) / 2;
+            std::size_t best = start;
+            for (std::size_t k = start; k <= end; ++k) {
+              const auto [lo, hi] = lohi(row[k], axis);
+              const auto [blo, bhi] = lohi(row[best], axis);
+              if (std::abs((lo + hi) / 2 - mid) < std::abs((blo + bhi) / 2 - mid)) best = k;
+            }
+            view.members.push_back(marks[row[best]]);
+            for (std::size_t k = start; k <= end; ++k) done[row[k]] = true;
+          }
+          start = end + 1;
         }
       }
     }
@@ -5269,6 +5345,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     if (spec.framingPreset == "foundation")
       view.notes.push_back("選択タグの形状だけを描きます。基礎形状の有無・寸法は別途確認してください");
   }
+  // Lane drawlabels (docs/454 §3): the columns' numbers, clear of each other and of the finished drawing's lines.
+  detail::placeColumnTags(view, std::move(columnTags), spec.paperScale > 0 ? spec.paperScale : 100.0);
   // Lane hdraw (例題H の最後の比べ #14): the room tags looked at once more, the drawing finished (the lines drawn after they
   // were placed, a counter's or a stair's, the openings' marks, ran through a name or an area left where it was).
   if (placeRoomTags) placeRoomTags();

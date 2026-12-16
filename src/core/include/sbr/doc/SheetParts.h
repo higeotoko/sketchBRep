@@ -46,4 +46,10 @@ bool memberMarksAsTable(std::optional<draw::View>& made, std::vector<draw::Table
 // The same on a view: the symbols' table (empty when there are no marks); the marks are left as their symbols.
 draw::Table memberMarkTable(draw::View& view);
 
+// Lane drawlabels (docs/453 D-22): on a floor framing plan (first_floor / second_floor), each hole in the floor - the
+// frame's floor_openings of that storey, else (the 2階床伏図) the stairs' extent - crossed (×) and named at its middle
+// (「階段」 where a stair is in it, else 「吹抜」), as framing plans mark a hole; the crossing lines stop at the word.
+// `toLocal` the view's transform (its u, v the local x, y).
+void addFloorHoleMarks(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal, draw::View& view);
+
 }  // namespace sbr::doc

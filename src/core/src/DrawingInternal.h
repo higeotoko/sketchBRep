@@ -23,6 +23,16 @@ struct Object;
 
 namespace sbr::draw::detail {
 
+// Lane drawlabels (docs/454 §3, DrawingColumnTags.cpp): the bracing plans' column numbers (□n, a through column's ringed),
+// written on their columns; where two stand too close, the main one's (rank 0 through, 1 column, 2 窓柱・戸の柱) stays and
+// the other's goes out on a leader to a place clear of the drawing's lines and words. `sp`: model mm per paper mm.
+struct ColumnTag {
+  gp_Pnt2d at;
+  std::string number;
+  bool through = false;
+  int rank = 1;
+};
+void placeColumnTags(View& view, std::vector<ColumnTag> tags, double sp);
 // A fill (outer loop and holes) as triangles.
 std::vector<std::array<gp_Pnt2d, 3>> triangulate(const Item& fill);
 // An arc's point at angle a.
@@ -92,9 +102,6 @@ void addSlopedBeamMarks(const doc::Document& document, const ViewSpec& spec, con
 // 1階床伏図's sills (outlined) and the columns on them; every 床伏図・小屋伏図's joints (継手) of the horizontal members it drew.
 void addFloorFramingMarks(const doc::Document& document, const ViewSpec& spec, const std::set<std::string>& drawn, View& view);
 std::set<std::string> floorFramingRolesMarked();
-// The 人通口's marks (two bars across the stem, then its words) put on the view, each one's words where they cross no line
-// drawn (its side of the stem, the other side, or moved along the stem), else where they were.
-void addPassageMarks(std::vector<Item> marks, const ViewSpec& spec, View& view);
 // The roof plane's members (登り梁・棟木・母屋・隅木・谷木・垂木): the 登り梁's sheet of a split 小屋伏図.
 const std::vector<std::string>& roofPlaneRoles();
 // The 小屋伏図 as one sheet, or (drawing choice roof_framing_sheets: split, and the frame has 登り梁) two: the 桁の高さ (the

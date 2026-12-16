@@ -95,29 +95,29 @@ TEST_F(MarginLayout, WordsWithNoPlaceStandInTheMarginsColumn) {
   for (int k = 1; k <= 4; ++k)
     for (const draw::Item* t : textsWith(plan, "物入" + std::to_string(k))) closets.push_back(t);
   ASSERT_GE(closets.size(), 3u) << "the closets' names are on the sheet";
-  int outside = 0;
-  std::vector<double> columnX;
-  for (const draw::Item* t : closets)
-    if (t->points.front().X() < x0 || t->points.front().X() > x1) {
-      ++outside;
-      columnX.push_back(t->points.front().X());
-    }
-  EXPECT_GE(outside, 3) << "the names that have no place in their rooms are laid in the margin";
-  // One column: the words of a side start at one x.
-  std::sort(columnX.begin(), columnX.end());
-  int sameColumn = 0;
-  for (std::size_t k = 1; k < columnX.size(); ++k) sameColumn += std::abs(columnX[k] - columnX[k - 1]) < 1e-6;
-  EXPECT_GE(sameColumn, 2);
+  // Lane drawlabels (docs/453 D-28「室名の引出線が建物の外へ長い」): the names that have no place in their rooms are
+  // written close by, just outside the north wall (their leaders short), the margin's column only when nothing near is
+  // clear: none is far from the building.
+  double y0 = 1e300, y1 = -1e300;
+  for (const draw::Item& i : plan.items)
+    if (i.pen == draw::Pen::Cut)
+      for (const gp_Pnt2d& p : i.points) y0 = std::min(y0, p.Y()), y1 = std::max(y1, p.Y());
+  const double near = 25.0 * plan.scale;
+  for (const draw::Item* t : closets) {
+    const gp_Pnt2d& p = t->points.front();
+    EXPECT_TRUE(p.X() > x0 - near && p.X() < x1 + near && p.Y() > y0 - near && p.Y() < y1 + near) << t->text << " far from its room";
+  }
   // The leaders (thin text lines): none crosses another.
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> leaders;
   for (const draw::Item& i : plan.items)
     if (i.kind == draw::Item::Kind::Line && i.pen == draw::Pen::Text && i.points.size() == 2) leaders.emplace_back(i.points[0], i.points[1]);
-  int slants45 = 0;
+  // each slanted leader at the project's 45° (lane drawlabels: the names close by may need none, or a short one)
+  int otherSlants = 0;
   for (const auto& [a, b] : leaders) {
     const double dx = std::abs(b.X() - a.X()), dy = std::abs(b.Y() - a.Y());
-    if (dx > 1e-6 && dy > 1e-6 && std::abs(dy / dx - 1.0) < 1e-6) ++slants45;
+    if (dx > 1e-6 && dy > 1e-6 && std::abs(dy / dx - 1.0) > 1e-6) ++otherSlants;
   }
-  EXPECT_GE(slants45, 3) << "each leader's slant at 45°";
+  EXPECT_EQ(otherSlants, 0) << "each leader's slant at 45°";
   for (std::size_t i = 0; i < leaders.size(); ++i)
     for (std::size_t j = i + 1; j < leaders.size(); ++j)
       EXPECT_FALSE(crosses(leaders[i].first, leaders[i].second, leaders[j].first, leaders[j].second))

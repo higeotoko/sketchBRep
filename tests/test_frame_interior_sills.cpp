@@ -367,14 +367,19 @@ TEST_F(FrameInteriorSills, MemberMarkMovedByHandStaysWhereItWasPut) {
   const auto moved = draw::layoutSheet(*view, sheetSpec);
   ASSERT_TRUE(moved);
   bool there = false, leader = false;
-  const gp_Pnt2d expected = anchor.Translated(gp_Vec2d(-30.0 * 50, 25.0 * 50));
+  // (lane drawlabels: the member on the moved sheet, which may stand elsewhere on its paper when its notes differ: a
+  // sheet told crowded has one line more)
+  gp_Pnt2d anchorNow = anchor;
+  for (const auto& item : moved->items)
+    if (item.labelKey == key) anchorNow = item.labelAnchor;
+  const gp_Pnt2d expected = anchorNow.Translated(gp_Vec2d(-30.0 * 50, 25.0 * 50));
   for (const auto& item : moved->items) {
     if (item.labelKey == key) there = item.points.front().Distance(expected) < 1e-6;
     // Lane layout: the bent leader (￣＼): its slant from the member up and to the left to the knee, at the words' middle
     // height (the words left of the member and above it), the straight part on to the words' right end.
     if (item.kind == draw::Item::Kind::Line && item.pen == draw::Pen::Text && item.points.size() == 2 &&
-        item.points[0].Distance(anchor) < 1e-6)
-      leader = leader || (item.points[1].X() < anchor.X() && item.points[1].Y() > anchor.Y() &&
+        item.points[0].Distance(anchorNow) < 1e-6)
+      leader = leader || (item.points[1].X() < anchorNow.X() && item.points[1].Y() > anchorNow.Y() &&
                           item.points[1].Y() <= expected.Y() + 2.5 * 50 + 1e-6);
   }
   EXPECT_TRUE(there);

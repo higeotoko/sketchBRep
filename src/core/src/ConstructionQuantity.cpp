@@ -31,13 +31,27 @@ std::string prefix(const std::string& role, const json& roles) {
   // Lane nobori1: a role's own letters (roles.json mark_prefix; the 登り梁's G, chosen per drawing set).
   if (roles.contains(role) && roles.at(role).contains("mark_prefix")) return roles.at(role).at("mark_prefix").get<std::string>();
   if (role == "through_column") return "TC";
-  if (role == "column" || role == "roof_post" || role == "floor_post") return "C";
+  // Lane drawlabels (docs/453 D-19): each role letters of its own (one letter for a 土台 and a 梁, or a 管柱 and a
+  // 小屋束, read as the same member): the drawings say what each are (部材符号の頭の字, the 部材符号表's 名称).
+  if (role == "column") return "C";
+  if (role == "sill") return "DD";            // 土台（「DO」は「D0」と読み違える）
+  if (role == "floor_girder") return "OB";    // 大引
+  if (role == "floor_post") return "YT";      // 床束
+  if (role == "rim_beam") return "DS";        // 胴差
+  if (role == "eave_beam") return "KG";       // 桁（軒桁・敷桁）
+  if (role == "roof_beam") return "KB";       // 小屋梁
+  if (role == "roof_post") return "KT";       // 小屋束
+  if (role == "purlin") return "MY";          // 母屋
+  if (role == "ridge") return "MN";           // 棟木
+  if (role == "hip_rafter") return "SM";      // 隅木
+  if (role == "valley_rafter") return "TN";   // 谷木
+  if (role == "horizontal_brace") return "HU";  // 火打梁
   if (role == "joist") return "J";
   if (role == "rafter") return "R";
   if (role == "floor_sheathing") return "P";
   if (role == "stud") return "S";
-  if (role == "brace" || role == "horizontal_brace") return "D";
-  return "B";
+  if (role == "brace") return "D";
+  return "B";  // 床梁 and the other beams
 }
 std::string csv(const std::string& s) {
   std::string out = "\"";
