@@ -43,8 +43,10 @@ std::string prefix(const std::string& role, const json& roles) {
   if (role == "roof_post") return "KT";       // 小屋束
   if (role == "purlin") return "MY";          // 母屋
   if (role == "ridge") return "MN";           // 棟木
-  if (role == "hip_rafter") return "SM";      // 隅木
-  if (role == "valley_rafter") return "TN";   // 谷木
+  // (隅木・谷木・垂木掛け: roles.json mark_prefix SG・TG・TK, lane roofframe D-14・D-7; the fallbacks say the same)
+  if (role == "hip_rafter") return "SG";      // 隅木
+  if (role == "valley_rafter") return "TG";   // 谷木
+  if (role == "rafter_hanger") return "TK";   // 垂木掛け
   if (role == "horizontal_brace") return "HU";  // 火打梁
   if (role == "joist") return "J";
   if (role == "rafter") return "R";

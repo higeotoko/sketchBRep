@@ -80,7 +80,8 @@ reply = cli(['--open', frame_file, '--save', house_file], {'command': 'batch', '
 assert reply['ok'], reply
 inner = reply['result']['results'][0]['result']['id']
 sill_ids = [s['id'] for s in sources] + [inner]
-reply = cli(['--open', house_file], {'command': 'generate_foundation', 'args': {'inputs': {'type': 'mat', 'sources': sill_ids}}})[0]
+# (lane floorfound: 人通口 are added on their own unless passages_auto is false; the plain plan is without any)
+reply = cli(['--open', house_file], {'command': 'generate_foundation', 'args': {'inputs': {'type': 'mat', 'sources': sill_ids, 'passages_auto': False}}})[0]
 assert reply['ok'], reply
 plain_volume = reply['result']['generated_parts_volume_m3']
 chosen = [lo_x + (hi_x - lo_x) / 4, mid_y]

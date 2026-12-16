@@ -265,7 +265,9 @@ TEST_F(RoofFitTest, ALeanToFollowsTheLShapedHipRoof) {
     ranged += mark.text.find(" ほか ") != std::string::npos && mark.text.find(" @") != std::string::npos;
     rafterMarks += mark.text.rfind("R", 0) == 0;
   }
-  EXPECT_GE(ranged, 4);
+  // (wave 1 merge: roofframe D-21 draws only the first rafters of each run and the 下屋 on its own sheet; with drawlabels
+  // D-19 the rows left are 3)
+  EXPECT_GE(ranged, 3);
   // (lane drawlabels D-19: rafters in line along their own length are no longer one 「@」 row - only side by side ones)
   EXPECT_LT(rafterMarks, 40);
   const json take = call("take_off", {{"system", "timber"}});
