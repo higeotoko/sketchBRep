@@ -444,6 +444,13 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
             supports.side.push_back(other.object->id);
           continue;
         }
+        // Lane floorfound (D-17): a shallower beam (a 床小梁) framed into the side of a deeper one with their tops flush: its
+        // underside is inside the deeper beam, not on it - a framed-in joint (仕口) as above, not bearing from below.
+        if (!belowColumn && beam(m.role) && beam(other.role) && !m.bounds.IsVoid() &&
+            std::abs(z1 - m.bounds.CornerMax().Z()) <= tol && z0 < p.Z() - tol && includesPoint(other, p, tol)) {
+          supports.side.push_back(other.object->id);
+          continue;
+        }
         if (includesPoint(other, p, tol))
           (roleKnown ? supports.known : supports.unknown).push_back(other.object->id);
       }

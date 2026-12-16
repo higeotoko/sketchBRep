@@ -17,6 +17,7 @@
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionRoofFit.h"
 #include "sbr/KernelError.h"
+#include "sbr/doc/Fixtures.h"  // lane floorfound (D-24): the unit baths
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/geom/Measure.h"
@@ -535,6 +536,7 @@ struct Plan {
   // First floor, joist system: subfloor board on the joists (mm, 0 = none). Joistless floors
   // already have their 24 mm board.
   double board1 = 0;
+  std::string floorBuildup = "as_given";  // lane floorfound (D-26)
   bool axisX = true;
   bool regenerating = false;
   std::string roof;
@@ -980,6 +982,16 @@ struct Plan {
     const double ply = sheathingThickness();
     board1 = num(inputs, "first_floor_board", 0);
     need(board1 >= 0 && board1 <= 50, "first_floor_board must be 0 to 50 mm (0 = no board on the joists)");
+    // Lane floorfound (D-26, docs/453 §4.2): floor_buildup "standard": the floor's layers stacked to the FL when they
+    // are not given: on the joists a 12 mm board (下地合板), and a 12 mm finish (フローリング) on every floor. Usual sizes
+    // of a house's floor (住宅の仕様の慣行, not law values). "as_given" (the default for now: it moves no level of a frame
+    // made before; the owner decides, docs/lanes/floorfound.md): the inputs as they are (0 when not given).
+    floorBuildup = inputs.value("floor_buildup", std::string("as_given"));
+    need(floorBuildup == "as_given" || floorBuildup == "standard", "floor_buildup must be as_given or standard");
+    if (floorBuildup == "standard") {
+      if (!inputs.contains("first_floor_board")) board1 = 12;
+      if (!inputs.contains("finish_thickness")) finish = 12;
+    }
     if (floor1 != "joist") board1 = 0;
     addLevel("first_fl", "1FL",
              height("sill_top") + (floor1 == "joist" ? section("joist").depth + board1 : ply) + finish);
@@ -1463,6 +1475,56 @@ struct Plan {
     int line, a, b;
     std::string prefix;
   };
+  // Lane floorfound (D-12, docs/453 §4.2): where an entrance door (玄関ドア: a door of the first storey in an outer wall, its
+  // bottom at the floor level or lower; in an inner wall, its bottom under the FL) on a sill run opens onto an earth floor (土間, inputs.earth_floors: the earth floor's
+  // side on that run's line, the door's middle within it), the sill is cut over the door's width (土台を切る), so no sill
+  // runs under the 土間's threshold. The pieces either side end at the door's edges (the door posts stand on them,
+  // attribute entrance_cut), each end held by an anchor bolt 200 mm in; the foundation made from these sills lowers its
+  // stem there to the earth floor's top (ConstructionFoundation.cpp). Along the run's own coordinate (x along X, y
+  // along Y), the door's [from, to].
+  json entranceNotes = json::array();
+  std::vector<std::pair<double, double>> entranceGaps(const SillRun& r) {
+    std::vector<std::pair<double, double>> out;
+    const auto earth = earthFloors();
+    if (earth.empty()) return out;
+    const double line = r.alongX ? y(r.line) : x(r.line);
+    const double lo = r.alongX ? x(r.a) : y(r.a), hi = r.alongX ? x(r.b) : y(r.b);
+    // an outer wall's door (a run on the outline), or an inner wall's door standing on the earth floor's level (its bottom
+    // under the FL): an inner door at the FL (into a room off the 土間) keeps its sill (the raised floor's edge is on it)
+    const bool outer = r.prefix.rfind("sill/inner/", 0) != 0;
+    for (const Opening& o : openings) {
+      if (o.storey != 1 || !isDoor(o)) continue;
+      if (!outer && o.bottom > height("first_fl") - 50) continue;
+      if (std::abs(r.alongX ? o.along.Y() : o.along.X()) > 1e-3) continue;  // not along this run
+      const double across = r.alongX ? o.center.Y() : o.center.X(), at = r.alongX ? o.center.X() : o.center.Y();
+      if (std::abs(across - line) > 200 || at < lo || at > hi) continue;
+      for (const Rect& e : earth) {
+        const bool onSide = r.alongX ? (e.y0 == r.line || e.y1 == r.line) : (e.x0 == r.line || e.x1 == r.line);
+        const double e0 = r.alongX ? x(e.x0) : y(e.y0), e1 = r.alongX ? x(e.x1) : y(e.y1);
+        if (!onSide || at < e0 - 1 || at > e1 + 1) continue;
+        double g0 = at - o.width / 2, g1 = at + o.width / 2;
+        // a column standing over the door's edge (a grid column the door's edge runs into: it stays as the door's side
+        // column, G-6) keeps the sill under it: the cut stops at its face
+        for (const Piece& c : pieces) {
+          if (!c.hardware.empty() || (c.role != "column" && c.role != "through_column")) continue;
+          if (std::abs((r.alongX ? c.from.Y() : c.from.X()) - line) > 1 || std::abs(c.from.Z() - height("sill_top")) > 1) continue;
+          const double cc = r.alongX ? c.from.X() : c.from.Y(), h = c.section.width / 2;
+          if (cc - h < g0 + 1 && cc + h > g0) g0 = cc + h;
+          if (cc - h < g1 && cc + h > g1 - 1) g1 = cc - h;
+        }
+        if (g1 - g0 < 300) break;
+        out.push_back({g0, g1});
+        entranceNotes.push_back({{"run", r.prefix},
+                                 {"host", o.host},
+                                 {"opening", o.index},
+                                 {"from", std::round(g0)},
+                                 {"to", std::round(g1)},
+                                 {"text", "玄関の戸（幅 " + keyNumber(std::round(o.width)) + "）の下で土台を切りました。基礎はそこで土間の高さまで下げます（基礎を作り直してください）"}});
+        break;
+      }
+    }
+    return out;
+  }
   void sillRuns(const std::vector<SillRun>& given) {
     // docs/370 (A1-14): where two sills cross (each passing through the other's grid point), the one along X runs
     // through and the one along Y is cut there and butts against it, as at a T: two sills passing through each
@@ -1539,12 +1601,39 @@ struct Plan {
       std::vector<double> cuts{from};
       cuts.insert(cuts.end(), joints.begin(), joints.end());
       cuts.push_back(to);
-      for (std::size_t n = 0; n + 1 < cuts.size(); ++n)
-        member("sill", r.prefix + "/" + std::to_string(n), point(cuts[n]), point(cuts[n + 1]), "sill_top", "sill_top", "基礎・土台");
+      // Lane floorfound (D-12): the sill is cut at an entrance door (玄関): the door's width, where it opens onto an earth floor.
+      const auto gaps = entranceGaps(r);
+      const auto inGap = [&](double t, double margin) {
+        for (const auto& [g0, g1] : gaps)
+          if (t > g0 - margin && t < g1 + margin) return true;
+        return false;
+      };
+      for (std::size_t n = 0; n + 1 < cuts.size(); ++n) {
+        std::vector<std::pair<double, double>> parts{{cuts[n], cuts[n + 1]}};
+        for (const auto& [g0, g1] : gaps) {
+          std::vector<std::pair<double, double>> left;
+          for (const auto& [a, b] : parts) {
+            if (g1 <= a || g0 >= b) { left.push_back({a, b}); continue; }
+            if (g0 > a + 1) left.push_back({a, g0});
+            if (g1 < b - 1) left.push_back({g1, b});
+          }
+          parts = std::move(left);
+        }
+        for (std::size_t k = 0; k < parts.size(); ++k) {
+          const std::string key = r.prefix + "/" + std::to_string(n) + (k == 0 ? std::string() : "/entrance/" + std::to_string(k));
+          const std::size_t made = pieces.size();
+          member("sill", key, point(parts[k].first), point(parts[k].second), "sill_top", "sill_top", "基礎・土台");
+          for (const auto& [g0, g1] : gaps) {
+            if (std::abs(parts[k].second - g0) < 1) pieces[made].attributes["entrance_cut"] = "end";
+            if (std::abs(parts[k].first - g1) < 1) pieces[made].attributes["entrance_cut"] = "start";
+          }
+        }
+      }
       for (std::size_t n = 0; n < joints.size(); ++n)
-        hardware("joint", r.prefix + "/joint/" + std::to_string(n), point(joints[n]), "sill_top", "基礎・土台");
+        if (!inGap(joints[n], 0)) hardware("joint", r.prefix + "/joint/" + std::to_string(n), point(joints[n]), "sill_top", "基礎・土台");
       // The bolts.
       std::vector<double> bolts{first + 200, last - 200};
+      for (const auto& [g0, g1] : gaps) bolts.push_back(g0 - 200), bolts.push_back(g1 + 200);  // the cut ends: 端部
       for (const double j : joints) bolts.push_back(j + 200 <= last ? j + 200 : j - 200);  // the later piece is the 上木
       for (int k = r.a; k < r.b; ++k)
         if (braced.count({r.alongX, r.line, k})) {
@@ -1573,6 +1662,7 @@ struct Plan {
             break;
           }
       }
+      kept.erase(std::remove_if(kept.begin(), kept.end(), [&](double t) { return inGap(t, 100); }), kept.end());
       for (std::size_t n = 0; n < kept.size(); ++n)
         hardware("anchor_bolt", r.prefix + "/bolt/" + std::to_string(n), point(kept[n]), "sill_top", "基礎・土台");
     }
@@ -1599,7 +1689,158 @@ struct Plan {
     }
     return out;
   }
+  // Lane floorfound (D-24, docs/453 §4.2): the first storey's bathrooms (ユニットバス: it stands on its own legs on the
+  // foundation's concrete, under the floor's level). No floor framing inside (girders, joists, boards, floor posts: cut
+  // as an earth floor's, no boundary girder), and a sill on each of its sides inside the plan (the foundation's stems
+  // stand round it, as a bathroom's foundation is made). inputs.bath_floors: absent or "auto" (the default): the rooms
+  // of the first storey whose name or use says 浴室・ユニットバス・風呂・バスルーム, when their outline lies on the grid
+  // (an outline off it is told, not used); a list [{x:[i0,i1], y:[j0,j1]}] (grid indices) as given; false or []: none.
+  struct BathFloor {
+    Rect area;
+    std::string room, name;
+  };
+  mutable std::optional<std::vector<BathFloor>> bathCache;
+  mutable json bathNotes = json::array();
+  const std::vector<BathFloor>& bathFloors() const {
+    if (bathCache) return *bathCache;
+    bathCache.emplace();
+    auto& out = *bathCache;
+    const json asked = inputs.contains("bath_floors") ? inputs.at("bath_floors") : json("auto");
+    const auto clear = [&](const Rect& rect) {
+      for (const Rect& e : earthFloors())
+        if (std::max(rect.x0, e.x0) < std::min(rect.x1, e.x1) && std::max(rect.y0, e.y0) < std::min(rect.y1, e.y1)) return false;
+      for (const auto& b : out)
+        if (std::max(rect.x0, b.area.x0) < std::min(rect.x1, b.area.x1) && std::max(rect.y0, b.area.y0) < std::min(rect.y1, b.area.y1))
+          return false;
+      return true;
+    };
+    if (asked.is_boolean() && !asked.get<bool>()) return out;
+    if (asked.is_array()) {
+      need(asked.size() <= 20, "bath_floors needs at most 20 rectangles");
+      for (const auto& entry : asked) {
+        const Rect rect = rectangle(entry, nx, ny);
+        need(full.covers(rect), "A bath floor is outside the first storey");
+        need(clear(rect), "bath_floors must not overlap each other or an earth floor");
+        out.push_back({rect, entry.is_object() ? entry.value("room", std::string()) : std::string(), std::string()});
+      }
+      return out;
+    }
+    need(asked.is_string() && asked.get<std::string>() == "auto", "bath_floors must be \"auto\", false or a list of {x, y}");
+    const gp_Trsf toGrid = gridWorld.Inverted();
+    const double firstTop = storeys == 2 ? height("second_fl") - 300 : height("eave_top");
+    // the grid lines' indices of the smallest grid rectangle holding [lo, hi] (each side within 1 mm, or the next line out)
+    const auto span = [](const auto& axes, double lo, double hi, int& i0, int& i1) {
+      i0 = i1 = -1;
+      for (std::size_t i = 0; i < axes.size(); ++i) {
+        if (axes[i].offset <= lo + 1.0) i0 = static_cast<int>(i);
+        if (i1 < 0 && axes[i].offset >= hi - 1.0) i1 = static_cast<int>(i);
+      }
+      return i0 >= 0 && i1 > i0;
+    };
+    const auto boxOf = [&](const std::vector<gp_Pnt>& outline, double& x0, double& y0, double& x1, double& y1) {
+      x0 = y0 = 1e300, x1 = y1 = -1e300;
+      for (const gp_Pnt& p : outline) {
+        const gp_Pnt q = gp_Pnt(p.X(), p.Y(), 0).Transformed(toGrid);
+        x0 = std::min(x0, q.X()), y0 = std::min(y0, q.Y()), x1 = std::max(x1, q.X()), y1 = std::max(y1, q.Y());
+      }
+    };
+    const auto take = [&](json note, const std::string& what, const std::vector<gp_Pnt>& outline, const std::string& room,
+                          const std::string& name, bool exact) {
+      double x0, y0, x1, y1;
+      boxOf(outline, x0, y0, x1, y1);
+      int i0, i1, j0, j1;
+      const bool on = span(grid.x, x0, x1, i0, i1) && span(grid.y, y0, y1, j0, j1) &&
+                      (!exact || (std::abs(grid.x[i0].offset - x0) < 1 && std::abs(grid.x[i1].offset - x1) < 1 &&
+                                  std::abs(grid.y[j0].offset - y0) < 1 && std::abs(grid.y[j1].offset - y1) < 1));
+      if (!on) {
+        note["status"] = "off_grid";
+        note["text"] = what + "が通り芯の長方形に合わないので、床組を抜いていません（bath_floors に通り芯の番号で入れられます）";
+        bathNotes.push_back(note);
+        return;
+      }
+      const Rect rect{i0, i1, j0, j1};
+      if (!full.covers(rect) || !clear(rect)) {
+        note["status"] = "skipped";
+        note["text"] = what + "は 1 階の範囲の外か、土間・ほかの浴室と重なるので、床組を抜いていません";
+        bathNotes.push_back(note);
+        return;
+      }
+      note["status"] = "made";
+      note["x"] = {i0, i1};
+      note["y"] = {j0, j1};
+      bathNotes.push_back(note);
+      out.push_back({rect, room, name});
+    };
+    // 1. the unit baths placed (place_fixture, kind unit_bath) on the first storey: the grid bays round each
+    std::set<std::string> roomsWithBath;
+    const auto rooms = modeler.rooms();
+    const auto inside = [](const std::vector<gp_Pnt>& poly, double x, double y) {
+      bool in = false;
+      for (std::size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++)
+        if ((poly[i].Y() > y) != (poly[j].Y() > y) &&
+            x < (poly[j].X() - poly[i].X()) * (y - poly[i].Y()) / (poly[j].Y() - poly[i].Y()) + poly[i].X())
+          in = !in;
+      return in;
+    };
+    for (const auto& f : doc::fixturesIn(modeler.document())) {
+      if (f.kind != "unit_bath" || f.position.Z() > firstTop || f.position.Z() < height("gl") - 1000) continue;
+      std::string roomId, roomName;
+      for (const auto& r : rooms)
+        if (r.closed && r.centre.size() >= 3 && std::abs(r.at.Z() - f.position.Z()) < 300 && inside(r.centre, f.position.X(), f.position.Y())) {
+          roomId = r.id, roomName = r.name;
+          break;
+        }
+      if (!roomId.empty()) roomsWithBath.insert(roomId);
+      take({{"fixture", f.id}, {"room", roomId}, {"name", roomName}}, "ユニットバス（" + roomName + "）", f.outline(), roomId,
+           roomName.empty() ? std::string("ユニットバス") : roomName, false);
+    }
+    // 2. a room that is a bathroom alone (its name or use says 浴室・ユニットバス・風呂・バスルーム and not 洗面・脱衣),
+    //    with no unit bath placed in it: the room, when its outline is a grid rectangle
+    static const char* words[] = {"浴室", "ユニットバス", "風呂", "バスルーム"};
+    static const char* shared[] = {"洗面", "脱衣", "洗濯"};
+    const auto says = [&](const std::string& text, const auto& list) {
+      for (const char* w : list)
+        if (text.find(w) != std::string::npos) return true;
+      return false;
+    };
+    for (const auto& r : rooms) {
+      if (!r.closed || r.centre.size() < 4 || r.at.Z() > firstTop || r.at.Z() < height("gl") - 1000 || roomsWithBath.count(r.id)) continue;
+      std::string use;
+      if (const auto* marker = modeler.document().find(r.id)) use = doc::roomFinishOf(*marker).use;
+      if (!says(r.name, words) && !says(use, words)) continue;
+      json note = {{"room", r.id}, {"name", r.name}};
+      if (says(r.name, shared)) {
+        note["status"] = "shared_room";
+        note["text"] = "「" + r.name + "」は洗面・脱衣と浴室が一つの室で、ユニットバスも置かれていないので、どこの床組を抜くか決められません。"
+                       "ユニットバスを置く（place_fixture）か、間仕切りで浴室を分けるか、bath_floors に通り芯の番号で入れてください";
+        bathNotes.push_back(note);
+        continue;
+      }
+      double area = 0;
+      for (std::size_t k = 0; k < r.centre.size(); ++k)
+        area += r.centre[k].X() * r.centre[(k + 1) % r.centre.size()].Y() - r.centre[(k + 1) % r.centre.size()].X() * r.centre[k].Y();
+      double x0, y0, x1, y1;
+      boxOf(r.centre, x0, y0, x1, y1);
+      if (std::abs(std::abs(area) / 2 - (x1 - x0) * (y1 - y0)) > 1000.0) {
+        note["status"] = "off_grid";
+        note["text"] = "浴室「" + r.name + "」の外形が長方形でないので、床組を抜いていません（bath_floors に通り芯の番号で入れられます）";
+        bathNotes.push_back(note);
+        continue;
+      }
+      take(note, "浴室「" + r.name + "」の外形", r.centre, r.id, r.name, true);
+    }
+    return out;
+  }
   void interiorSills() {
+    for (const auto& b : bathFloors()) {  // lane floorfound (D-24): a sill round the bathroom, as round an earth floor
+      const Rect& r = b.area;
+      for (int k = r.x0; k < r.x1; ++k)
+        for (int j : {r.y0, r.y1})
+          if (full.bayX(k, j) == 2) innerSills.insert({k, j, k + 1, j});
+      for (int k = r.y0; k < r.y1; ++k)
+        for (int i : {r.x0, r.x1})
+          if (full.bayY(i, k) == 2) innerSills.insert({i, k, i, k + 1});
+    }
     for (const Rect& r : earthFloors()) {
       for (int k = r.x0; k < r.x1; ++k)
         for (int j : {r.y0, r.y1})
@@ -1811,6 +2052,115 @@ struct Plan {
     need(v == "module" || v == "two_modules", "girder_spacing must be module or two_modules");
     return v;
   }
+  // Lane floorfound (D-17, docs/453 §4.2): the second floor's beams. "main_and_secondary" (the default): 大梁 along Y on
+  // every second line (@1,820) and on every line a wall stands on, 小梁 along X between them on every row (@910, the
+  // floor's board on them), the rows of a wall 大梁. "grid": as before (beams of one section both ways on every line).
+  std::string floorBeamLayout() const {
+    const std::string v = inputs.value("floor_beams", std::string("main_and_secondary"));
+    need(v == "main_and_secondary" || v == "grid", "floor_beams must be main_and_secondary or grid");
+    return v;
+  }
+  std::pair<int, int> beamLayoutCount{0, 0};  // 大梁・小梁 across (along X) made
+  // The 小梁's section: inputs.sections.floor_secondary_beam, else the beams' width × 150 (住宅の床小梁の慣行の目安, not a
+  // law value; told 要確認 in the result).
+  geom::Section secondaryBeamSection() const {
+    const json chosen = inputs.value("sections", json::object());
+    if (chosen.is_object() && chosen.contains("floor_secondary_beam"))
+      return construction::section(chosen.at("floor_secondary_beam").get<std::string>(), patch);
+    const geom::Section main = section("floor_beam");
+    const std::string id = "TIMBER-" + keyNumber(main.width) + "x150";
+    if (data.at("sections").at("entries").contains(id)) return construction::section(id, patch);
+    geom::Section s = main;
+    s.depth = 150;
+    s.catalog.clear();
+    s.label.clear();
+    return s;
+  }
+  // The walls the second floor's beams are laid out from, as bays: (along X?, line, first index). From the inputs that
+  // name walls: interior sills (walls of the first storey), braces (both storeys), interior_studs (from_walls' interior
+  // walls, both storeys), upper_wall_beams, and the columns asked for (a column stands on a 大梁's row).
+  std::set<std::tuple<bool, int, int>> wallBays;
+  bool wallBaysRead = false;
+  void readWallBays() {
+    if (wallBaysRead) return;
+    wallBaysRead = true;
+    const auto run = [&](const json& from, const json& to) {
+      if (!from.is_array() || !to.is_array() || from.size() != 2 || to.size() != 2 || !from[0].is_number_integer() ||
+          !from[1].is_number_integer() || !to[0].is_number_integer() || !to[1].is_number_integer())
+        return;
+      const int i = from[0], j = from[1], u = to[0], v = to[1];
+      if (j == v && i != u)
+        for (int k = std::min(i, u); k < std::max(i, u); ++k) wallBays.insert({true, j, k});
+      else if (i == u && j != v)
+        for (int k = std::min(j, v); k < std::max(j, v); ++k) wallBays.insert({false, i, k});
+    };
+    for (const char* list : {"interior_sills", "braces", "interior_studs", "upper_wall_beams"})
+      for (const auto& e : inputs.value(list, json::array()))
+        if (e.is_object() && e.contains("from") && e.contains("to")) run(e.at("from"), e.at("to"));
+    for (const auto& node : inputs.value("columns", json::array())) {
+      const json& pair = node.is_object() && node.contains("at") ? node.at("at") : node;
+      if (!pair.is_array() || pair.size() != 2 || !pair[0].is_number_integer() || !pair[1].is_number_integer()) continue;
+      const int i = pair[0], j = pair[1];
+      wallBays.insert({true, j, i - 1});
+      wallBays.insert({true, j, i});
+    }
+    // a second-floor opening (a stairwell): its sides are 大梁 (the trimmers of the hole frame into them; a 240 deep
+    // trimmer would hang off a 小梁's side)
+    for (const auto& e : inputs.value("floor_openings", json::array())) {
+      if (!e.is_object() || e.value("storey", 2) != 2 || !e.contains("x") || !e.contains("y")) continue;
+      const json x = e.at("x"), y = e.at("y");
+      if (!x.is_array() || !y.is_array() || x.size() != 2 || y.size() != 2) continue;
+      const int x0 = x[0], x1 = x[1], y0 = y[0], y1 = y[1];
+      for (int k = x0; k < x1; ++k) wallBays.insert({true, y0, k}), wallBays.insert({true, y1, k});
+      for (int k = y0; k < y1; ++k) wallBays.insert({false, x0, k}), wallBays.insert({false, x1, k});
+    }
+  }
+  bool wallBeamLineX(int i) {
+    readWallBays();
+    for (const auto& [alongX, line, k] : wallBays)
+      if (!alongX && line == i) return true;
+    return false;
+  }
+  bool wallBeamRow(int j, int from, int to) {
+    readWallBays();
+    for (int k = from; k < to; ++k)
+      if (wallBays.count({true, j, k})) return true;
+    return false;
+  }
+  // Lane floorfound: what the result tells of the floor framing and the sills (D-12・D-17・D-24・D-26).
+  json floorFoundNotes() const {
+    json out;
+    out["entrance_cuts"] = entranceNotes;
+    out["bath_floors"] = bathNotes;
+    if (storeys == 2)
+      out["floor_beams"] = {{"layout", floorBeamLayout()},
+                            {"cross_main", beamLayoutCount.first},
+                            {"cross_secondary", beamLayoutCount.second},
+                            {"secondary_section", geom::sectionName(secondaryBeamSection())},
+                            {"text", floorBeamLayout() == "grid"
+                                         ? "2 階の床梁は前の並び（両方向に通り芯ごと、同じ断面）です"
+                                         : "2 階の床梁：Y 方向の大梁は 1 本おき（@1,820）と壁の通り、X 方向は小梁（@910、床板を受ける）で、壁の通りは大梁。"
+                                           "小梁の断面は住宅の慣行の目安（要確認、sections.floor_secondary_beam で変えられます）"}};
+    const auto floor1 = inputs.value("first_floor_system", data.at("presets").at("entries").at("first_floor_system").at("value").get<std::string>());
+    json layers = json::array();
+    if (floor1 == "joist") {
+      layers.push_back({{"layer", "根太"}, {"mm", section("joist").depth}});
+      layers.push_back({{"layer", "下地合板"}, {"mm", board1}});
+    } else {
+      layers.push_back({{"layer", "床下地合板（根太レス）"}, {"mm", sheathingThickness()}});
+    }
+    layers.push_back({{"layer", "仕上げ"}, {"mm", finish}});
+    const double over = height("first_fl") - height("sill_top");
+    const bool complete = finish > 0 && (floor1 != "joist" || board1 > 0);
+    out["floor_buildup"] = {{"mode", floorBuildup},
+                            {"sill_top_to_first_fl", std::round(over * 10) / 10},
+                            {"layers", layers},
+                            {"complete", complete},
+                            {"text", complete ? "1FL は土台天端の上に、床組・床板・仕上げを積んだ高さです"
+                                              : "1FL は土台天端＋床組だけで、床板（下地合板）か仕上げの厚みが 0 です。floor_buildup: standard で "
+                                                "合板 12・仕上げ 12 を積みます（1FL・2FL・軒高が上がります。要確認）"}};
+    return out;
+  }
   void floors() {
     interiorSills();
     const double ply = sheathingThickness();
@@ -1836,6 +2186,7 @@ struct Plan {
       // as a house's floor is usually framed (住宅の仕様の慣行: 大引・床束 @910 程度; not a law value). Before, every second
       // line (1,820): the joists spanned 1,820. inputs.girder_spacing "two_modules" keeps the old layout.
       const bool girderEveryLine = girderSpacing() == "module";
+      const bool gridBeams = floorBeamLayout() == "grid";  // lane floorfound (D-17): the old layout, both ways on every line
       std::vector<int> floorLines;
       {
         const auto& skip = floor == 1 ? secondaryY : secondaryX;
@@ -1843,7 +2194,10 @@ struct Plan {
         for (int i = (floor == 1 ? area.y0 : area.x0); i <= (floor == 1 ? area.y1 : area.x1); ++i) {
           if (skip.count(i)) continue;
           const bool inner = i > (floor == 1 ? area.y0 : area.x0) && i < (floor == 1 ? area.y1 : area.x1);
-          if (inner && (floor != 1 || girderEveryLine || n % 2 == 1)) floorLines.push_back(i);
+          // Lane floorfound (D-17): the second floor's beams along Y (大梁) on every second line (@1,820) and on the
+          // lines of a wall (beamLayout "main_and_secondary"); the beams across them are the 小梁 (one direction).
+          const bool upperMain = floor == 2 && !gridBeams && (n % 2 == 1 || wallBeamLineX(i));
+          if (inner && (floor == 1 ? (girderEveryLine || n % 2 == 1) : (gridBeams || upperMain))) floorLines.push_back(i);
           ++n;
         }
         // Lane wallframe2: a second-storey wall along Y over a room of the first (upper_wall_beams, from_walls writes
@@ -1969,8 +2323,10 @@ struct Plan {
       std::set<std::pair<int, int>> sheeted;
       if (!secondaryX.empty() || !secondaryY.empty()) {
         std::vector<Rect> holes;
-        if (floor == 1)
+        if (floor == 1) {
           for (const Rect& r : earthFloors()) holes.push_back(r);
+          for (const auto& b : bathFloors()) holes.push_back(b.area);  // lane floorfound (D-24)
+        }
         for (const auto& entry : inputs.value("floor_openings", json::array()))
           if (entry.is_object() && integer(entry, "storey", 2, 1, storeys) == floor) holes.push_back(rectangle(entry, nx, ny));
         const auto lines = [&](int lo, int hi, const std::set<int>& skip) {
@@ -2086,11 +2442,26 @@ struct Plan {
         // floor beam; over a line of the first storey's outline under the second storey's floor (the support of an
         // overhang along Y) it does not end but runs on out: a cantilever (跳ね出し梁), the floor beam on that line cut
         // at it. A rectangle with no overhang: the bays and keys as before.
-        for (int j = area.y0 + 1; j < area.y1; ++j)
+        // Lane floorfound (D-17): the beams across (along X) are the 小梁 (floor beams of a smaller section, the floor's
+        // board on them a module apart), from 大梁 to 大梁; on a row where a wall stands (a wall along X over or under the
+        // floor, a column of the second storey, an interior sill) they are 大梁 of the beams' section. No beam on a
+        // secondary row (a 半間 line) but where a wall stands. The old layout (floor_beams "grid"): every row, one section.
+        for (int j = area.y0 + 1; j < area.y1; ++j) {
+          if (!gridBeams && secondaryY.count(j) && !wallBeamRow(j, area.x0, area.x1)) continue;
           for (const auto& ends : crossBeamRuns(area, j, floorLines))
-            for (std::size_t n = 0; n + 1 < ends.size(); ++n)
-              member("floor_beam", "floor2/cross/" + std::to_string(j) + "/" + std::to_string(ends[n]), at(ends[n], j, beamZ),
-                     at(ends[n + 1], j, beamZ), ref, ref, stage);
+            for (std::size_t n = 0; n + 1 < ends.size(); ++n) {
+              const std::string key = "floor2/cross/" + std::to_string(j) + "/" + std::to_string(ends[n]);
+              const bool main = gridBeams || wallBeamRow(j, ends[n], ends[n + 1]);
+              if (main) {
+                member("floor_beam", key, at(ends[n], j, beamZ), at(ends[n + 1], j, beamZ), ref, ref, stage);
+              } else {
+                const std::size_t made = pieces.size();
+                member("floor_beam", key, at(ends[n], j, beamZ), at(ends[n + 1], j, beamZ), ref, ref, stage, 1, secondaryBeamSection());
+                pieces[made].attributes["floor_beam_grade"] = "小梁";
+              }
+              ++(main ? beamLayoutCount.first : beamLayoutCount.second);
+            }
+        }
         cantilevers(beamZ);
       }
       for (std::size_t n = 0; n < zones.size(); ++n) {
@@ -2123,9 +2494,11 @@ struct Plan {
       int storey;
       Rect area;
       bool earth = false;  // lane doma: an earth floor (no boundary girder: sills stand on its sides)
+      std::string bath;    // lane floorfound (D-24): a bathroom's (its name), as an earth floor
     };
     std::vector<Void> holes;
     for (const Rect& r : earthFloors()) holes.push_back({1, r, true});
+    for (const auto& b : bathFloors()) holes.push_back({1, b.area, true, b.name.empty() ? std::string("浴室") : b.name});
     for (const auto& entry : requested) {
       const int floor = integer(entry, "storey", 2, 1, storeys);
       const Rect rect = rectangle(entry, nx, ny);
@@ -2217,6 +2590,13 @@ struct Plan {
     // The openings keep their numbers in the keys ("floor/opening/<storey>/<n>") as before the earth floors.
     for (std::size_t m = 0, n = 0; m < holes.size(); ++m) {
       const auto& hole = holes[m];
+      if (hole.earth && !hole.bath.empty()) {
+        warnings.push_back("浴室「" + hole.bath + "」（1階 X" + std::to_string(hole.area.x0) + "〜" + std::to_string(hole.area.x1) + "・Y" +
+                           std::to_string(hole.area.y0) + "〜" + std::to_string(hole.area.y1) +
+                           "）：ユニットバスとして床組（大引・根太・床板・床束）を抜き、周りに土台を入れました。ユニットバスの脚は基礎の"
+                           "コンクリートに載ります（製品の据え付けの条件は確かめていません）。在来の浴室にするには bath_floors: false。");
+        continue;
+      }
       if (hole.earth) {
         warnings.push_back("土間（1階 X" + std::to_string(hole.area.x0) + "〜" + std::to_string(hole.area.x1) + "・Y" +
                            std::to_string(hole.area.y0) + "〜" + std::to_string(hole.area.y1) +
@@ -6298,6 +6678,8 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"generation_ms",
               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()}};
     if (const json note = plan.planNote(); !note.is_null()) resultJson["first_floor"] = note;  // lane lshape
+    const json floorFound = plan.floorFoundNotes();  // lane floorfound (kept in a local: items() of a temporary dangles)
+    for (const auto& [key, value] : floorFound.items()) resultJson[key] = value;
     const std::string result = resultJson.dump();
     history_.execute(std::move(command));
     return result;

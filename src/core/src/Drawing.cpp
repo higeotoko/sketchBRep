@@ -4773,6 +4773,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // not as their small model (a 12 mm cylinder under the sill would be lost at 1:50).
   if (spec.kind == ViewKind::Plan && spec.framingPreset == "foundation") addPileMarks(document, spec, proj, view);  // lane pile2
   detail::addSlopedBeamMarks(document, spec, drawn, view);  // lane nobori3: the 登り梁's fall, ridge line, tops and pitch
+  detail::addFloorFramingMarks(document, spec, drawn, view);  // lane floorfound (D-18・D-24): sills, columns, joints
   if (spec.kind == ViewKind::Plan && spec.framingPreset == "foundation" && !spec.pilePlan) {
     const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
     for (const doc::Object& o : document.objects()) {
@@ -4812,7 +4813,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     }
     addUnderfloorVents(document, spec, proj, view);  // docs/lanes/struct2 (A7-2)
     addEarthFloors(document, spec, proj, view);  // docs/lanes/doma.md
-    for (Item& i : doc::foundationPassageMarks(document, spec, proj.toLocal)) view.items.push_back(std::move(i));  // docs/lanes/rebarloft.md
+    detail::addPassageMarks(doc::foundationPassageMarks(document, spec, proj.toLocal), spec, view);  // docs/lanes/rebarloft.md; lane floorfound: words clear of lines
     for (Item& i : doc::foundationOutdoorMarks(document, spec, proj.toLocal, view.calculationNotes)) view.items.push_back(std::move(i));  // docs/lanes/porch2.md
   }
   // Lane framefix (D-2, docs/453 §4.2): the floor posts (床束) on the 基礎・土台伏図 and the 1階床伏図, each as the usual

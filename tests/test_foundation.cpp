@@ -58,7 +58,9 @@ TEST_F(Foundation, RingUsesNetVolumesAndOneUndo) {
 TEST_F(Foundation, TeeAndReversedDuplicateHaveNoDoubleVolume) {
   ring(); sill({0,1000,540},{3000,1000,540}); sill({3000,1000,540},{0,1000,540});
   const auto r=generate();
-  EXPECT_NEAR(r["generated_parts_volume_m3"].get<double>(),2.003625,1e-8);
+  // lane floorfound (D-13): the interior run parts the underfloor in two: one 人通口 (600 × 330 from the top) joins them
+  EXPECT_NEAR(r["generated_parts_volume_m3"].get<double>(),2.003625-.6*.15*.33,1e-8);
+  EXPECT_EQ(r["underfloor_passages"]["added"].size(),1u);
 }
 
 TEST_F(Foundation, PreviewIsReadOnlyApplyNeedsRevisionAndBatchUndoesTogether) {

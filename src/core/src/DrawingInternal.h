@@ -88,6 +88,13 @@ double levelDatumZ(const doc::Document& document);
 // section (軸組図・断面図・矩計図) seeing one along its length: the tops at its two ends, its pitch, the overhang from the 桁,
 // and the tops of the 桁・棟木・母屋 it cuts across. Nothing for a frame without 登り梁.
 void addSlopedBeamMarks(const doc::Document& document, const ViewSpec& spec, const std::set<std::string>& drawn, View& view);
+// Lane floorfound (DrawingFloorFraming.cpp, docs/453 D-18・D-24): the framing plans' marks besides their own members: the
+// 1階床伏図's sills (outlined) and the columns on them; every 床伏図・小屋伏図's joints (継手) of the horizontal members it drew.
+void addFloorFramingMarks(const doc::Document& document, const ViewSpec& spec, const std::set<std::string>& drawn, View& view);
+std::set<std::string> floorFramingRolesMarked();
+// The 人通口's marks (two bars across the stem, then its words) put on the view, each one's words where they cross no line
+// drawn (its side of the stem, the other side, or moved along the stem), else where they were.
+void addPassageMarks(std::vector<Item> marks, const ViewSpec& spec, View& view);
 // The roof plane's members (登り梁・棟木・母屋・隅木・谷木・垂木): the 登り梁's sheet of a split 小屋伏図.
 const std::vector<std::string>& roofPlaneRoles();
 // The 小屋伏図 as one sheet, or (drawing choice roof_framing_sheets: split, and the frame has 登り梁) two: the 桁の高さ (the

@@ -56,7 +56,7 @@ TEST_F(TimberWorkflow, StairwellRemovesSheetsAndCrossingMembersAndKeepsRecipesEd
   }
   EXPECT_EQ(sheets, 20);
   // The grid beams already bound this aperture, so adding another ring would
-  // double both geometry and material quantities.
+  // double both geometry and material quantities. (Lane floorfound D-17: the sides of a second-floor opening are 大梁.)
   EXPECT_EQ(trimmers, 0);
   EXPECT_TRUE(quantity()["complete"]);
   ASSERT_TRUE(m.undo());

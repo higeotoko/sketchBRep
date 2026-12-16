@@ -57,8 +57,9 @@ class FrameBeamSupportsGui : public QObject {
     auto& m = w.modeler();
     QString boxes;
     failOnMessageBoxes(&boxes);
+    // lane floorfound (D-17): the old layout of the second floor's beams (a beam on every line), whose supports this is about
     const auto made = m.generateFrame(
-        R"({"inputs":{"x_bays":8,"y_bays":8,"roof":"gable","ridge_axis":"x","interior_sills":[{"from":[0,4],"to":[8,4]}]}})");
+        R"({"inputs":{"x_bays":8,"y_bays":8,"roof":"gable","ridge_axis":"x","floor_beams":"grid","interior_sills":[{"from":[0,4],"to":[8,4]}]}})");
     QVERIFY2(made, made.error().c_str());
     const std::string frame = json::parse(*made).at("frame");
     const auto inputs = [&] {

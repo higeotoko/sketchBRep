@@ -20,6 +20,7 @@
 #include <TopoDS.hxx>
 #include <TopTools_ListOfShape.hxx>
 #include <algorithm>
+#include <functional>
 #include <cmath>
 #include <map>
 #include <optional>
@@ -74,6 +75,11 @@ struct Sources {
   std::vector<Sill> lines;
   std::vector<PadSite> sites;
   std::vector<Passage> passages;
+  // Lane floorfound (D-12): the entrance gaps (a sill cut at a 玄関 door, the frame's attribute entrance_cut) as runs of
+  // their own (ids "entrance:<sill>"): the outline, the footing and the slab go on under them; the stem is lowered there to
+  // the earth floor's top (entranceTop()).
+  std::set<ObjectId> entranceRuns;
+  json passageNotes=json::array();  // D-13: the passages added so every underfloor compartment is reached
   std::string type="strip";
   bool pads=false, mat=false;
   double padWidth=0,padDepth=0,padHeight=0;
@@ -254,10 +260,10 @@ struct Sources {
       return;
     }
     if (mat) allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "slab_thickness", "edge_width", "edge_depth", "inner_width", "inner_depth",
-                              "packing_mm", "top_z", "passages", "earth_floors", "rebar", "piles",
+                              "packing_mm", "top_z", "passages", "passages_auto", "earth_floors", "rebar", "piles",
                               "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings"});  // lane porch2
     else allowed(inputs, {"type", "frame", "sources", "stem_width", "stem_height", "footing_width", "footing_thickness", "packing_mm", "top_z",
-                          "damp_proof_thickness", "earth_floors", "passages", "rebar", "piles",
+                          "damp_proof_thickness", "earth_floors", "passages", "passages_auto", "rebar", "piles",
                           "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings"});  // lane porch2
     readPiles();
     need(inputs.contains("frame") != inputs.contains("sources"), "frameまたはsources（土台ID）のどちらか一つを指定してください");
@@ -306,6 +312,29 @@ struct Sources {
                      {"sill_bottom_z", bottom}, {"stamp", construction::frameFingerprint(own)}});
     }
     need(highest-lowest < .001, "高さの異なる土台が混在しています。段差基礎は未対応です。対象を分けてください");
+    // Lane floorfound (D-12): a sill piece ending at a 玄関 door (entrance_cut "end") and the next piece on its line
+    // starting past the door (entrance_cut "start"): the gap between them is a run of its own, a lowered stem.
+    {
+      std::vector<Sill> gaps;
+      for (const auto& a : lines) {
+        const auto* o = d.find(a.id);
+        if (!o || attr(*o, d, "entrance_cut") != "end") continue;
+        const gp_Vec u(a.a, a.b);
+        if (u.Magnitude() < 1) continue;
+        const gp_Dir along(u);
+        const Sill* next = nullptr; double best = 1e300;
+        for (const auto& b : lines) {
+          const auto* q = d.find(b.id);
+          if (!q || attr(*q, d, "entrance_cut") != "start") continue;
+          const gp_Vec v(a.b, b.a);
+          const double ahead = v.Dot(gp_Vec(along)), off = v.Crossed(gp_Vec(along)).Magnitude();
+          if (off > 1 || ahead < 100 || ahead > 4000 || !gp_Vec(b.a, b.b).IsParallel(u, 1e-6)) continue;
+          if (ahead < best) { best = ahead; next = &b; }
+        }
+        if (next) gaps.push_back({"entrance:" + a.id, a.b, next->a, a.bottom, a.width});
+      }
+      for (auto& g : gaps) { entranceRuns.insert(g.id); lines.push_back(std::move(g)); }
+    }
     // Mat: the stem stands on the slab, so its default height is the rise above the slab top.
     stemWidth = dimension(inputs, "stem_width", 150); stemHeight = dimension(inputs, "stem_height", mat ? 400 : 600);
     packing = dimension(inputs, "packing_mm", defaultPacking(d, ids), true);
@@ -314,7 +343,8 @@ struct Sources {
       need(inputs["passages"].is_array() && inputs["passages"].size() <= 20, "passagesは20個までの配列です");
       json normalized = json::array();
       for (const auto& p : inputs["passages"]) {
-        allowed(p, {"at", "width", "height", "from", "reinforcement", "along"});
+        allowed(p, {"at", "width", "height", "from", "reinforcement", "along", "auto"});
+        if (p.value("auto", false)) continue;  // lane floorfound (D-13): made again each time from the stems
         need(p.contains("at") && p["at"].is_array() && p["at"].size() == 2 && p["at"][0].is_number() && p["at"][1].is_number(),
              "人通口のatは平面の点[x,y]（mm）です");
         Passage passage{p["at"][0].get<double>(), p["at"][1].get<double>(), dimension(p, "width", 600), dimension(p, "height", 330)};
@@ -387,6 +417,24 @@ struct Sources {
     signature = codec::sha256Hex(rows.dump());
   }
   double siteTop(const PadSite& site) const {return inputs.contains("top_z")?top:site.bottom;}
+  // Lane floorfound (D-12): the top of the stem under a 玄関 door: the underside of the earth floor's concrete there (土間天端
+  // less its thickness; the earth floor whose outline is nearest the door, within a stem's width and 300 mm), so the 土間
+  // コンクリート goes on over the stem to the threshold and no sill or stem stands up in the doorway (玄関は基礎を下げる);
+  // without an earth floor in this plan, 150 under the foundation's top (told in the result).
+  double entranceTop(const Sill& line) const {
+    const gp_Pnt mid((line.a.X()+line.b.X())/2,(line.a.Y()+line.b.Y())/2,0);
+    double best=1e300, at=top-150;
+    for (const auto& f : earthFloors) {
+      for (std::size_t i=0;i<f.outline.size();++i) {
+        const gp_Pnt a=f.outline[i], b=f.outline[(i+1)%f.outline.size()];
+        const gp_Vec ab(a,b); const double len2=ab.SquareMagnitude(); if (len2<1e-9) continue;
+        const double t=std::clamp(gp_Vec(a,mid).Dot(ab)/len2,0.0,1.0);
+        const double dist=mid.Distance(a.Translated(ab*t));
+        if (dist<best && dist<=stemWidth+300) { best=dist; at=f.top-f.thickness; }
+      }
+    }
+    return std::clamp(at, top-stemHeight+100, top);
+  }
 };
 std::string rootStamp(const Object& root, const Document& d) {
   Object world = root; world.attributes.erase(kManifest); world.transform = d.worldTransform(root);
@@ -459,11 +507,20 @@ Recipe unionOf(const std::vector<Sill>& lines, double width, double base, double
 }
 Recipe unionOf(const Sources& plan, double width, double base, double height) { return unionOf(plan.lines, width, base, height, plan.lines); }
 // Lane porch2: the stems, the interior runs at their own width and height (on the same base); `grow` widens both.
-Recipe stemsOf(const Sources& plan, double base, double outerHeight, double innerHeight, double grow=0) {
-  if (plan.innerRuns.empty() || !plan.innerDiffers()) return unionOf(plan, plan.stemWidth+grow, base, outerHeight);
+// Lane floorfound (D-12): `lowered`: the stems as made (the entrance runs at their own lowered top); else (a cutter, an
+// outline) every run at the height given.
+Recipe stemsOf(const Sources& plan, double base, double outerHeight, double innerHeight, double grow=0, bool lowered=false) {
+  const bool low=lowered && !plan.entranceRuns.empty();
+  if (!low && (plan.innerRuns.empty() || !plan.innerDiffers())) return unionOf(plan, plan.stemWidth+grow, base, outerHeight);
   std::vector<Sill> outer, inner;
-  for (const auto& line : plan.lines) (plan.innerRuns.count(line.id) ? inner : outer).push_back(line);
   BooleanFeature both; both.kind=BooleanKind::Union;
+  for (const auto& line : plan.lines) {
+    if (low && plan.entranceRuns.count(line.id)) {
+      both.operands.push_back(operand(band(line, plan.stemWidth+grow, base, std::max(plan.entranceTop(line)-base, 1.0), plan.lines)));
+      continue;
+    }
+    (plan.innerDiffers() && plan.innerRuns.count(line.id) ? inner : outer).push_back(line);
+  }
   if (!outer.empty()) both.operands.push_back(operand(unionOf(outer, plan.stemWidth+grow, base, outerHeight, plan.lines)));
   if (!inner.empty()) both.operands.push_back(operand(unionOf(inner, plan.innerWidthOf()+grow, base, innerHeight, plan.lines)));
   return both.operands.size()==1 ? *both.operands[0].recipe : Recipe{both,{}};
@@ -480,7 +537,7 @@ Object network(const Document& d, const Sources& plan, const ObjectId& root, boo
   const double width = footing ? plan.footWidth : plan.stemWidth;
   const double height = footing ? plan.footHeight : plan.stemHeight;
   const double base = stemBase(plan)-(footing ? plan.footHeight : 0);
-  if (!footing) return part(d, root, "foundation_stem", "基礎立上り（計画）", stemsOf(plan, base, plan.stemHeight, plan.innerHeightOf()));
+  if (!footing) return part(d, root, "foundation_stem", "基礎立上り（計画）", stemsOf(plan, base, plan.stemHeight, plan.innerHeightOf(), 0, true));
   return part(d, root, footing ? "foundation_footing" : "foundation_stem",
               footing ? "基礎底盤（計画）" : "基礎立上り（計画）", unionOf(plan, width, base, height));
 }
@@ -556,7 +613,7 @@ std::vector<Object> earthFloorParts(const Document& d, const Sources& plan, cons
       Recipe prism; prism.base=PolygonProfile{points}; prism.modifiers.push_back(ExtrudeOp{height});
       BooleanFeature cut; cut.kind=BooleanKind::Subtract;
       cut.operands.push_back(operand(std::move(prism)));
-      cut.operands.push_back(operand(stemsOf(plan, base, height, height)));
+      cut.operands.push_back(operand(stemsOf(plan, base, height, height, 0, true)));  // lane floorfound: over a lowered stem
       return Recipe{cut,{}};
     };
     const double bottom=f.top-f.thickness;
@@ -669,7 +726,7 @@ std::optional<Object> groundBeams(const Document& d, const Sources& plan, const 
 // outer run, on a junction or off every run is refused (nothing is moved).
 // Lane rebarloft: a strip foundation's stems too (`loop` null when its outline cannot be read: no outer-run check).
 Object matStems(const Document& d, const Sources& plan, const ObjectId& root, const std::vector<gp_Pnt>* loop) {
-  Recipe stems=stemsOf(plan, stemBase(plan), plan.stemHeight, plan.innerHeightOf());  // lane porch2: interior runs their own
+  Recipe stems=stemsOf(plan, stemBase(plan), plan.stemHeight, plan.innerHeightOf(), 0, true);  // lane porch2: interior runs their own
   if (plan.passages.empty()) return part(d, root, "foundation_stem", "基礎立上り（計画）", std::move(stems));
   BooleanFeature cut; cut.kind=BooleanKind::Subtract; cut.operands.push_back(operand(std::move(stems)));
   std::vector<TopoDS_Shape> boxes;
@@ -716,6 +773,147 @@ Object matStems(const Document& d, const Sources& plan, const ObjectId& root, co
     cut.operands.push_back(operand(std::move(cutter)));
   }
   return part(d, root, "foundation_stem", "基礎立上り（計画）", Recipe{cut,{}});
+}
+// Lane floorfound (D-13, docs/453 §4.2): the underfloor compartments (床下の区画: the floor's area inside the outer stems,
+// parted by the interior stems; an earth floor's area is no underfloor) all reached through 人通口. The compartments are
+// found on a 50 mm raster of the plan; each interior run divides the two it lies between. Starting from the passages
+// given (inputs.passages), passages are added on interior runs (one for each pair of compartments still apart, as few as
+// join them all: a spanning tree, the longest shared runs first) until every compartment is joined to the others. Each
+// added passage: the size of the first given one (else 600 wide, 330 high, the planning size the plan already uses), in
+// the middle of the longest stretch of its run between the stems crossing it and the columns standing on it (50 mm
+// clear of a column's face, the passage's width plus 100 mm each side from a crossing stem), marked "auto": true (made
+// again each time; passages_auto: false leaves them out). A pair with no such stretch is told (not joined).
+// The plan's size of a passage and its places are not a law's values (告示1347号 has no rule for 人通口).
+void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& loop) {
+  if (plan.inputs.contains("passages_auto") && plan.inputs["passages_auto"].is_null()) plan.inputs.erase("passages_auto");
+  if (plan.inputs.contains("passages_auto")) {
+    need(plan.inputs["passages_auto"].is_boolean(),"passages_autoはtrue/falseです");
+    if (!plan.inputs["passages_auto"].get<bool>()) return;
+  }
+  if (loop.size()<3) return;
+  double x0=1e300,y0=1e300,x1=-1e300,y1=-1e300;
+  for (const auto& p : loop) { x0=std::min(x0,p.X()); y0=std::min(y0,p.Y()); x1=std::max(x1,p.X()); y1=std::max(y1,p.Y()); }
+  const double c=50.0;
+  const int W=static_cast<int>(std::ceil((x1-x0)/c)), H=static_cast<int>(std::ceil((y1-y0)/c));
+  if (W<=0 || H<=0 || static_cast<long long>(W)*H>4000000) return;
+  const auto widthOf=[&](const Sill& l){ return plan.innerDiffers() && plan.innerRuns.count(l.id) ? plan.innerWidthOf() : plan.stemWidth; };
+  const auto toSegment=[](double x,double y,const gp_Pnt& a,const gp_Pnt& b){
+    const double dx=b.X()-a.X(), dy=b.Y()-a.Y(), l2=dx*dx+dy*dy;
+    const double t=l2>0?std::clamp(((x-a.X())*dx+(y-a.Y())*dy)/l2,0.0,1.0):0.0;
+    return std::hypot(x-(a.X()+t*dx),y-(a.Y()+t*dy));
+  };
+  const auto inEarth=[&](double x,double y){
+    for (const auto& f : plan.earthFloors) if (insideOutline(f.outline,x,y)) return true;
+    return false;
+  };
+  // -1 blocked (a stem, outside, an earth floor), else the compartment's number
+  std::vector<int> label(static_cast<std::size_t>(W)*H,-2);
+  const auto at=[&](int i,int j)->int&{ return label[static_cast<std::size_t>(j)*W+i]; };
+  for (int j=0;j<H;++j) for (int i=0;i<W;++i) {
+    const double x=x0+(i+.5)*c, y=y0+(j+.5)*c;
+    bool blocked=!insideOutline(loop,x,y) || inEarth(x,y);
+    for (std::size_t k=0;k<plan.lines.size() && !blocked;++k) blocked=toSegment(x,y,plan.lines[k].a,plan.lines[k].b)<=widthOf(plan.lines[k])/2+1;
+    at(i,j)=blocked?-1:-2;
+  }
+  int count=0; std::vector<double> area;
+  for (int j=0;j<H;++j) for (int i=0;i<W;++i) {
+    if (at(i,j)!=-2) continue;
+    std::vector<std::pair<int,int>> stack{{i,j}}; at(i,j)=count; double cells=0;
+    while (!stack.empty()) {
+      const auto [a,b]=stack.back(); stack.pop_back(); ++cells;
+      const int nb[4][2]={{a+1,b},{a-1,b},{a,b+1},{a,b-1}};
+      for (const auto& n : nb) if (n[0]>=0 && n[0]<W && n[1]>=0 && n[1]<H && at(n[0],n[1])==-2) { at(n[0],n[1])=count; stack.push_back({n[0],n[1]}); }
+    }
+    area.push_back(cells*c*c); ++count;
+  }
+  const auto compartment=[&](double x,double y){
+    const int i=static_cast<int>(std::floor((x-x0)/c)), j=static_cast<int>(std::floor((y-y0)/c));
+    if (i<0 || i>=W || j<0 || j>=H) return -1;
+    const int l=at(i,j); return l>=0 && area[static_cast<std::size_t>(l)]>=0.25e6 ? l : -1;  // a sliver under 0.25 m²: none
+  };
+  int real=0; for (double a : area) real+=a>=0.25e6;
+  if (real<=1) return;
+  std::vector<int> parent(static_cast<std::size_t>(count)); for (int k=0;k<count;++k) parent[static_cast<std::size_t>(k)]=k;
+  std::function<int(int)> root=[&](int k){ return parent[static_cast<std::size_t>(k)]==k?k:parent[static_cast<std::size_t>(k)]=root(parent[static_cast<std::size_t>(k)]); };
+  const auto sides=[&](const Sill& line,double s,int& l,int& r){
+    const gp_Vec u(line.a,line.b); const double len=u.Magnitude(); const gp_Dir along(u), normal=gp::DZ().Crossed(along);
+    const gp_Pnt p=line.a.Translated(gp_Vec(along)*std::clamp(s,0.0,len));
+    const double off=widthOf(line)/2+60;
+    const gp_Pnt a=p.Translated(gp_Vec(normal)*off), b=p.Translated(-gp_Vec(normal)*off);
+    l=compartment(a.X(),a.Y()); r=compartment(b.X(),b.Y());
+  };
+  // the given passages join theirs
+  const double width=plan.passages.empty()?600.0:plan.passages.front().width, height=plan.passages.empty()?330.0:plan.passages.front().height;
+  for (const auto& p : plan.passages)
+    for (const auto& line : plan.lines) {
+      const gp_Vec u(line.a,line.b); const double len=u.Magnitude(); if (len<1) continue;
+      const double s=gp_Vec(line.a,gp_Pnt(p.x,p.y,line.a.Z())).Dot(u)/len;
+      if (s<0 || s>len || toSegment(p.x,p.y,line.a,line.b)>widthOf(line)/2+1) continue;
+      int l,r; sides(line,s,l,r);
+      if (l>=0 && r>=0 && l!=r) parent[static_cast<std::size_t>(root(l))]=root(r);
+    }
+  // the columns standing on the sills (their plan centres)
+  std::vector<gp_Pnt> columns;
+  for (const auto& o : d.objects()) {
+    const std::string kind=attr(o,d,"kind");
+    if ((kind!="column" && kind!="through_column") || o.shape.IsNull()) continue;
+    const auto b=d.worldBounds(o); if (b.IsVoid()) continue;
+    if (std::abs(b.CornerMin().Z()-plan.lines.front().bottom)>600) continue;
+    columns.emplace_back((b.CornerMin().X()+b.CornerMax().X())/2,(b.CornerMin().Y()+b.CornerMax().Y())/2,0);
+  }
+  struct Stretch { int l,r; const Sill* line; double s0,s1; };
+  std::vector<Stretch> stretches;
+  for (const auto& line : plan.lines) {
+    if (plan.entranceRuns.count(line.id) || outerRun(plan,line,loop)) continue;
+    const gp_Vec u(line.a,line.b); const double len=u.Magnitude(); if (len<width) continue;
+    const gp_Dir along(u);
+    std::vector<double> stops;  // where a passage may not be (a column's place, with its clearance)
+    for (const auto& col : columns) {
+      const gp_Pnt q(col.X(),col.Y(),line.a.Z());
+      if (toSegment(q.X(),q.Y(),line.a,line.b)>widthOf(line)/2+1) continue;
+      stops.push_back(gp_Vec(line.a,q).Dot(gp_Vec(along)));
+    }
+    int curL=-2,curR=-2; double start=0;
+    const auto close=[&](double end){
+      if (curL>=0 && curR>=0 && curL!=curR) {
+        // the free parts of [start+100, end-100] between the columns
+        std::vector<double> cuts{start+100}; for (double t : stops) if (t>start && t<end) cuts.push_back(t);
+        cuts.push_back(end-100); std::sort(cuts.begin(),cuts.end());
+        for (std::size_t k=0;k+1<cuts.size();++k) {
+          const double a=cuts[k]+(k==0?0.0:52.5+50), b=cuts[k+1]-(k+2==cuts.size()?0.0:52.5+50);
+          if (b-a>=width) stretches.push_back({std::min(curL,curR),std::max(curL,curR),&line,a,b});
+        }
+      }
+    };
+    for (double s=0;s<=len;s+=25) {
+      int l,r; sides(line,s,l,r);
+      if (l!=curL || r!=curR) { close(s); curL=l; curR=r; start=s; }
+    }
+    close(len);
+  }
+  std::stable_sort(stretches.begin(),stretches.end(),[](const Stretch& a,const Stretch& b){ return a.s1-a.s0>b.s1-b.s0; });
+  json added=json::array(); json passages=plan.inputs.contains("passages")?plan.inputs["passages"]:json::array();
+  for (const auto& st : stretches) {
+    if (root(st.l)==root(st.r)) continue;
+    parent[static_cast<std::size_t>(root(st.l))]=root(st.r);
+    const gp_Dir along(gp_Vec(st.line->a,st.line->b));
+    const gp_Pnt centre=st.line->a.Translated(gp_Vec(along)*((st.s0+st.s1)/2));
+    Passage p{centre.X(),centre.Y(),width,height,!plan.mat};
+    if (plan.innerDiffers() && plan.innerRuns.count(st.line->id)) p.height=std::min(p.height,plan.innerHeightOf()-50);
+    plan.passages.push_back(p);
+    json row={{"at",{std::round(p.x*10)/10,std::round(p.y*10)/10}},{"width",p.width},{"height",p.height},
+              {"along",{std::round(along.X()*1e6)/1e6,std::round(along.Y()*1e6)/1e6}},{"auto",true}};
+    passages.push_back(row); added.push_back(row);
+  }
+  std::set<int> apart; for (int k=0;k<count;++k) if (area[static_cast<std::size_t>(k)]>=0.25e6) apart.insert(root(k));
+  if (!added.empty()) plan.inputs["passages"]=passages;
+  plan.passageNotes={{"compartments",real},{"added",added},{"joined",apart.size()<=1}};
+  if (apart.size()>1)
+    plan.passageNotes["text"]="床下の区画 "+std::to_string(real)+" のうち、人通口でつなげない区画があります（内部の立上りに柱を避けた幅 "+
+                              std::to_string(std::lround(width))+" の場所がありません）。人通口の位置を指定してください";
+  else
+    plan.passageNotes["text"]="床下の区画 "+std::to_string(real)+" を人通口でつなぎました（足した人通口 "+std::to_string(added.size())+
+                              "。位置は内部の立上りの柱を避けた区間の中ほど。補強は入力の値だけ）";
 }
 std::vector<Object> padObjects(const Document& d,const Sources& plan,const ObjectId& root,json& sourceTops) {
   std::vector<Object> out;std::map<std::string,std::size_t> positions;
@@ -1036,6 +1234,11 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       throw std::runtime_error("requires_decision: 同じ土台の基礎計画があります。replaceで作り直してください: "+candidate.id);
     }
     if(old) for(const auto& site:plan.sites) need(!document_.isAncestor(old->id,site.id),"基礎内の床束・柱は置換前に外へ移してください");
+    if(!plan.pads) {  // lane floorfound (D-13): every underfloor compartment reached through 人通口
+      std::optional<std::vector<gp_Pnt>> loop;
+      try { loop=outline(document_,plan); } catch(const std::exception&) {}
+      if(loop) autoPassages(document_,plan,*loop);
+    }
     Object root; root.id=old?old->id:generateObjectId();
     root.name=args.value("name",old?old->name:std::string(plan.pads?"束石・独立基礎計画":plan.mat?"べた基礎計画":"布基礎計画"));
     root.recipe.base=GroupNode{}; root.layer="基礎・土台"; root.attributes["kind"]="foundation_plan";
@@ -1105,6 +1308,12 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       manifest["inner_top_z"]=stemBase(plan)+plan.innerHeightOf();
     }
     if(!plan.outdoorRows.empty()) { manifest["outdoor"]=plan.outdoorRows; manifest["outdoor_signature"]=plan.outdoorSignature; }
+    if(!plan.entranceRuns.empty()) {  // lane floorfound (D-12): for the drawings
+      json rows=json::array();
+      for(const auto& line:plan.lines) if(plan.entranceRuns.count(line.id))
+        rows.push_back({{"from",point(line.a)},{"to",point(line.b)},{"stem_top_z",plan.entranceTop(line)}});
+      manifest["entrances"]=rows;
+    }
     if(plan.pads) {manifest["source_tops"]=sourceTops;for(const auto& value:sourceTops) if(std::abs(value.get<double>()-plan.top)>.000001) manifest["top_z"]=nullptr;}
     for(const auto& part:parts) {manifest["roles"][part.id]=part.attributes.at("kind");Object bare=part;bare.attributes.erase("insulation");bare.attributes.erase("envelope");  // as modified() compares them
       manifest["parts"][part.id]=construction::frameFingerprint(bare);}
@@ -1162,6 +1371,14 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       r["piles"]=piles;
       for(const auto& w:kPileWarnings) r["warnings"].push_back(w);
       for(const auto& w:pileWarnings) r["warnings"].push_back(w);
+    }
+    if(!plan.passageNotes.empty()) r["underfloor_passages"]=plan.passageNotes;  // lane floorfound (D-13)
+    if(!plan.entranceRuns.empty()) {  // lane floorfound (D-12)
+      json rows=json::array();
+      for(const auto& line:plan.lines) if(plan.entranceRuns.count(line.id))
+        rows.push_back({{"from",point(line.a)},{"to",point(line.b)},{"stem_top_z",plan.entranceTop(line)}});
+      r["entrances"]=rows;
+      r["warnings"].push_back("玄関の戸の下は、土台を切った所の立上りを土間の上端まで下げました（下がりの寸法・沓摺の納まり・防水・断熱は確認していません）。");
     }
     const auto result=r.dump();
     history_.execute(std::move(command));
