@@ -1422,11 +1422,11 @@
      0
     ],
     [
-     11830,
+     5460,
      0
     ],
     [
-     11830,
+     5460,
      5460
     ],
     [
@@ -1442,19 +1442,20 @@
      9100
     ]
    ],
-   "kind": "hip",
+   "kind": "shed",
    "height": 3500,
    "pitch": 4,
-   "eave": 600
+   "eave": 600,
+   "gable_eave": 450,
+   "fall": [
+    -1,
+    0
+   ],
+   "wall_sides": [
+    1
+   ]
   },
   "save": "roof1"
- },
- {
-  "tool": "cut_roof_by_upper_storey",
-  "args": {
-   "id": "$roof1.id"
-  },
-  "save": "cut"
  },
  {
   "tool": "roof_info",
