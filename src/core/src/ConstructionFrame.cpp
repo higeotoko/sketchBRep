@@ -540,7 +540,12 @@ struct Plan {
   // First floor, joist system: subfloor board on the joists (mm, 0 = none). Joistless floors
   // already have their 24 mm board.
   double board1 = 0;
-  std::string floorBuildup = "as_given";  // lane floorfound (D-26)
+  std::string floorBuildup = "standard";  // lane floorfound (D-26); the default since lane ownerans1 (2026-12-16)
+  // Lane ownerans1: where the build-up's layers came from (inputs / floor_type / standard / as_given), how the levels
+  // took it (first_fl_from_layers / foundation_follows_first_fl / levels_held) and what did not fit (mm).
+  std::string buildupSource = "as_given", buildupLevels = "first_fl_from_layers", buildupType;
+  double buildupShortfall = 0, buildupWanted = 0;
+  json buildupNotes = json::array();
   bool axisX = true;
   bool regenerating = false;
   std::string roof;
@@ -945,6 +950,8 @@ struct Plan {
                            "〜" + grid.x[upper.x1].name + "・" + grid.y[upper.y0].name + "〜" +
                            grid.y[upper.y1].name + " を2階にしました。");
     }
+    for (const char* key : {"first_floor_board", "finish_thickness", "floor_type", "floor_buildup"})  // lane ownerans1: null = not given
+      if (inputs.contains(key) && inputs.at(key).is_null()) inputs.erase(key);
     finish = num(inputs, "finish_thickness", defaults.at("finish_thickness"));
     need(finish >= 0 && finish < 1000, "finish_thickness must be nonnegative and below 1000");
     stock = num(inputs, "stock_length", preset("stock_length"));
@@ -965,40 +972,115 @@ struct Plan {
     gableOver = num(inputs, "gable_projection", preset("gable_projection"));
     need(over >= 0 && over <= 10000 && gableOver >= 0 && gableOver <= 10000,
          "Roof projections must be 0 to 10000 mm, measured from column axes");
-    addLevel("gl", "GL", gridWorld.TranslationPart().Z());
-    addLevel("foundation_top", "基礎天端",
-             height("gl") + num(inputs, "foundation_top", preset("foundation_top")));
-    addLevel("sill_top", "土台天端",
-             height("foundation_top") + sillPacking() + section("sill").depth);
-    // Lane frameinputs (抜-1): made again on its levels, the frame's sills stay on the 土台天端 level, so the packing
-    // is the gap the levels leave; one asked for that differs is told (moved with レベル編集 / set_levels).
-    if (const double gap = height("sill_top") - height("foundation_top") - section("sill").depth;
-        std::abs(gap - packing) > 0.5) {
-      if (inputs.contains("sill_packing"))
-        warnings.push_back("基礎パッキン " + keyNumber(packing) + " mm は、今のレベル（土台天端−基礎天端−土台せい＝" +
-                           keyNumber(gap) + " mm）と違います。土台はレベルの高さのままです。変えるには レベル編集 / set_levels で土台天端を動かしてください。");
-      packing = gap;
-    }
+    // Lane ownerans1 (D-26, the owner's answer 2026-12-16: 「通常の収まりとして上げるのが普通なら上げて」): the floor's
+    // build-up on the 土台天端 is one rule for a joist floor (根太工法: 根太＋下地合板＋仕上げ) and a joistless one (根太レス:
+    // the frame's thick board＋仕上げ). Its layers, in this order: the inputs (first_floor_board, finish_thickness), the
+    // floor type named (inputs.floor_type: a registered floor type with layers, define_type docs/151: the layers over
+    // the frame's own members), else the usual sizes (floor_buildup "standard", the default: a 12 mm 下地合板 on the
+    // joists and a 12 mm finish; 住宅の仕様の慣行の目安, not a law value), or none ("as_given": 0 when not given).
+    // The levels: GL → 基礎天端 → 土台天端 → 1FL is the order a house's section is set out in (the foundation's height
+    // first: 告示1347号 第一 第3項三号 and 第4項一号, 立上りの地上部分 30 cm 以上), so the 1FL is the 土台天端 plus the
+    // build-up (it rises with it). A 1FL the designer gave (inputs.levels.first_fl) stays where it is: the foundation
+    // follows it down (基礎天端 = 1FL − build-up − 土台 − パッキン; its rise over GL told against the 30 cm), unless the
+    // foundation's or the sill's height is given too. A frame made again stands on its levels (nothing moves): the
+    // usual layers that no longer fit are left out, and what is short is told (move the levels with レベル編集).
     const auto floor1 = inputs.value(
         "first_floor_system",
         data.at("presets").at("entries").at("first_floor_system").at("value").get<std::string>());
     need(floor1 == "joist" || floor1 == "joistless", "first_floor_system must be joist or joistless");
     const double ply = sheathingThickness();
+    const bool boardGiven = inputs.contains("first_floor_board"), finishGiven = inputs.contains("finish_thickness");
     board1 = num(inputs, "first_floor_board", 0);
     need(board1 >= 0 && board1 <= 50, "first_floor_board must be 0 to 50 mm (0 = no board on the joists)");
-    // Lane floorfound (D-26, docs/453 §4.2): floor_buildup "standard": the floor's layers stacked to the FL when they
-    // are not given: on the joists a 12 mm board (下地合板), and a 12 mm finish (フローリング) on every floor. Usual sizes
-    // of a house's floor (住宅の仕様の慣行, not law values). "as_given" (the default for now: it moves no level of a frame
-    // made before; the owner decides, docs/lanes/floorfound.md): the inputs as they are (0 when not given).
-    floorBuildup = inputs.value("floor_buildup", std::string("as_given"));
+    floorBuildup = inputs.value("floor_buildup", std::string("standard"));
     need(floorBuildup == "as_given" || floorBuildup == "standard", "floor_buildup must be as_given or standard");
-    if (floorBuildup == "standard") {
-      if (!inputs.contains("first_floor_board")) board1 = 12;
-      if (!inputs.contains("finish_thickness")) finish = 12;
+    double layerBoard = 0, layerFinish = 0;
+    bool fromType = false;
+    if (inputs.contains("floor_type") && !inputs.at("floor_type").is_null()) {
+      need(inputs.at("floor_type").is_string(), "floor_type must be the name of a registered floor type (define_type)");
+      buildupType = inputs.at("floor_type").get<std::string>();
+      const auto types = modeler.elementTypes();
+      const auto t = std::find_if(types.begin(), types.end(), [&](const auto& d) { return d.name == buildupType; });
+      need(t != types.end() && t->part == "floor", "floor_type: no registered floor type of that name: " + buildupType);
+      need(!t->layers.empty(), "floor_type: the floor type has no layers (define_type layers): " + buildupType);
+      // The layers over the frame's members (top down, until a layer named as a frame member).
+      static const char* const frameWords[] = {"根太", "大引", "梁", "土台", "束", "胴差", "桁"};
+      std::vector<doc::Modeler::TypeLayer> over;
+      for (const auto& l : t->layers) {
+        bool member = false;
+        for (const char* w : frameWords) member = member || l.name.find(w) != std::string::npos;
+        if (member) break;
+        over.push_back(l);
+      }
+      const auto boardName = [](const std::string& n) {
+        return n.find("合板") != std::string::npos || n.find("下地") != std::string::npos || n.find("ボード") != std::string::npos;
+      };
+      if (!over.empty() && (over.size() >= 2 || boardName(over.back().name))) {
+        const auto lowest = over.back();
+        over.pop_back();
+        if (floor1 == "joist") layerBoard = lowest.thickness;
+        else if (std::abs(lowest.thickness - ply) > 0.5)
+          buildupNotes.push_back("床の種類「" + buildupType + "」の " + lowest.name + " " + keyNumber(lowest.thickness) +
+                                 " mm は、架構の根太レスの合板 " + keyNumber(ply) + " mm と違います。架構の合板の厚みで積みました");
+      }
+      for (const auto& l : over) layerFinish += l.thickness;
+      need(layerBoard <= 50 && layerFinish < 1000, "floor_type: its layers over the frame are too thick: " + buildupType);
+      fromType = true;
     }
-    if (floor1 != "joist") board1 = 0;
-    addLevel("first_fl", "1FL",
-             height("sill_top") + (floor1 == "joist" ? section("joist").depth + board1 : ply) + finish);
+    // what the layers would be (not yet the levels: a held 1FL may leave the usual ones out)
+    double wantBoard = boardGiven ? board1 : fromType ? layerBoard : floorBuildup == "standard" ? 12 : 0;
+    double wantFinish = finishGiven ? finish : fromType ? layerFinish : floorBuildup == "standard" ? 12 : finish;
+    if (floor1 != "joist") wantBoard = 0;
+    buildupSource = boardGiven && finishGiven ? "inputs"
+                    : fromType               ? "floor_type"
+                    : floorBuildup == "standard" ? "standard" : "as_given";
+    const double structure = floor1 == "joist" ? section("joist").depth : ply;
+    // the 1FL the designer gave (a number, or a level by id or name); a frame made again binds every level
+    const json spec = inputs.value("levels", json::object());
+    std::optional<double> heldFl;
+    if (spec.contains("first_fl")) {
+      if (spec.at("first_fl").is_string()) {
+        const std::string wanted = spec.at("first_fl");
+        for (const auto& l : levels)
+          if (l.id == wanted || l.name == wanted) heldFl = l.elevation;
+      } else {
+        heldFl = num(spec, "first_fl", 0);
+      }
+    }
+    addLevel("gl", "GL", gridWorld.TranslationPart().Z());
+    const bool follows = heldFl && !spec.contains("foundation_top") && !spec.contains("sill_top") &&
+                         !inputs.contains("foundation_top") && !regenerating;
+    const double sillDepth = section("sill").depth, gap = sillPacking();
+    double foundation = height("gl") + num(inputs, "foundation_top", preset("foundation_top"));
+    if (follows) {
+      foundation = *heldFl - (structure + wantBoard + wantFinish) - sillDepth - gap;
+      buildupLevels = "foundation_follows_first_fl";
+    }
+    addLevel("foundation_top", "基礎天端", foundation);
+    addLevel("sill_top", "土台天端", height("foundation_top") + gap + sillDepth);
+    // Lane frameinputs (抜-1): made again on its levels, the frame's sills stay on the 土台天端 level, so the packing
+    // is the gap the levels leave; one asked for that differs is told (moved with レベル編集 / set_levels).
+    if (const double now = height("sill_top") - height("foundation_top") - sillDepth; std::abs(now - packing) > 0.5) {
+      if (inputs.contains("sill_packing"))
+        warnings.push_back("基礎パッキン " + keyNumber(packing) + " mm は、今のレベル（土台天端−基礎天端−土台せい＝" +
+                           keyNumber(now) + " mm）と違います。土台はレベルの高さのままです。変えるには レベル編集 / set_levels で土台天端を動かしてください。");
+      packing = now;
+    }
+    board1 = wantBoard;
+    finish = wantFinish;
+    buildupWanted = structure + wantBoard + wantFinish;
+    if (heldFl && !follows) {
+      buildupLevels = "levels_held";
+      // the levels stay: the layers not given (the usual sizes, a floor type's) are left out when they do not fit
+      const double room = *heldFl - height("sill_top");
+      if (room + 0.5 < buildupWanted && !(boardGiven && finishGiven)) {
+        buildupShortfall = buildupWanted - room;
+        if (!boardGiven) board1 = 0;
+        if (!finishGiven) finish = num(inputs, "finish_thickness", defaults.at("finish_thickness"));
+        if (floor1 != "joist") board1 = 0;
+      }
+    }
+    addLevel("first_fl", "1FL", height("sill_top") + structure + board1 + finish);
     if (storeys == 2)
       addLevel("second_fl", "2FL",
                height("first_fl") + num(inputs, "storey_height", preset("storey_height")));
@@ -1844,10 +1926,56 @@ struct Plan {
       if (!says(r.name, words) && !says(use, words)) continue;
       json note = {{"room", r.id}, {"name", r.name}};
       if (says(r.name, shared)) {
-        note["status"] = "shared_room";
-        note["text"] = "「" + r.name + "」は洗面・脱衣と浴室が一つの室で、ユニットバスも置かれていないので、どこの床組を抜くか決められません。"
-                       "ユニットバスを置く（place_fixture）か、間仕切りで浴室を分けるか、bath_floors に通り芯の番号で入れてください";
+        // Lane ownerans1 (the owner's answer 2026-12-16: 「慣習に合わせて組付けて」): a 洗面・浴室 of one room with no unit
+        // bath placed: its bathroom is the usual 1 坪 (1,820 square: the 1616 unit bath's room, 住宅の慣行) in the corner of
+        // the room with the most of its sides on the outer walls (a bathroom by the outer wall for its window, its vent and
+        // its drain; the 洗面 left by the corridor), first in the order 左下・右下・左上・右上 when they tie; the 洗面's part
+        // keeps at least one bay. The bathroom's floor framing taken out and sills round it, as for a unit bath.
+        double rx0, ry0, rx1, ry1;
+        boxOf(r.centre, rx0, ry0, rx1, ry1);
+        int i0, i1, j0, j1;
+        const bool onGrid = span(grid.x, rx0, rx1, i0, i1) && span(grid.y, ry0, ry1, j0, j1) &&
+                            std::abs(grid.x[i0].offset - rx0) < 1 && std::abs(grid.x[i1].offset - rx1) < 1 &&
+                            std::abs(grid.y[j0].offset - ry0) < 1 && std::abs(grid.y[j1].offset - ry1) < 1;
+        // bays from one end reaching 1,820 (or the whole side)
+        const auto reach = [](const auto& axes, int a0, int a1, bool fromLow) {
+          for (int k = 1; k <= a1 - a0; ++k) {
+            const double len = fromLow ? axes[a0 + k].offset - axes[a0].offset : axes[a1].offset - axes[a1 - k].offset;
+            if (len >= 1820 - 1) return k;
+          }
+          return a1 - a0;
+        };
+        std::optional<Rect> best;
+        double bestOuter = -1;
+        if (onGrid)
+          for (const auto& [low, bottom] : {std::pair{true, true}, std::pair{false, true}, std::pair{true, false}, std::pair{false, false}}) {
+            const int bx = reach(grid.x, i0, i1, low), by = reach(grid.y, j0, j1, bottom);
+            if (bx >= i1 - i0 && by >= j1 - j0) continue;  // the whole room: no 洗面 left
+            const Rect b{low ? i0 : i1 - bx, low ? i0 + bx : i1, bottom ? j0 : j1 - by, bottom ? j0 + by : j1};
+            double outer = 0;
+            for (int k = b.x0; k < b.x1; ++k)
+              for (int j : {b.y0, b.y1}) outer += full.bayX(k, j) == 1 ? x(k + 1) - x(k) : 0;
+            for (int k = b.y0; k < b.y1; ++k)
+              for (int i : {b.x0, b.x1}) outer += full.bayY(i, k) == 1 ? y(k + 1) - y(k) : 0;
+            if (outer > bestOuter + 1 && full.covers(b) && clear(b)) bestOuter = outer, best = b;
+          }
+        if (!best) {
+          note["status"] = "shared_room";
+          note["text"] = "「" + r.name + "」は洗面・脱衣と浴室が一つの室で、ユニットバスも置かれていません。室が通り芯の長方形でないか、"
+                         "1 坪（1,820 角）の浴室と洗面を分けるだけの広さが無いので、床組を抜いていません。ユニットバスを置く（place_fixture）か、"
+                         "bath_floors に通り芯の番号で入れてください";
+          bathNotes.push_back(note);
+          continue;
+        }
+        note["status"] = "made";
+        note["rule"] = "shared_room_corner";
+        note["x"] = {best->x0, best->x1};
+        note["y"] = {best->y0, best->y1};
+        note["text"] = "「" + r.name + "」は洗面・脱衣と浴室が一つの室なので、外壁に面する隅に浴室 1 坪（" + grid.x[best->x0].name + "〜" +
+                       grid.x[best->x1].name + "・" + grid.y[best->y0].name + "〜" + grid.y[best->y1].name +
+                       "）を取り、床組を抜いて周りに土台を入れました（住宅の慣行の目安。ユニットバスを置くとその位置で決め直します）";
         bathNotes.push_back(note);
+        out.push_back({*best, r.id, r.name});
         continue;
       }
       double area = 0;
@@ -2186,13 +2314,40 @@ struct Plan {
     layers.push_back({{"layer", "仕上げ"}, {"mm", finish}});
     const double over = height("first_fl") - height("sill_top");
     const bool complete = finish > 0 && (floor1 != "joist" || board1 > 0);
+    // Lane ownerans1: where the layers came from, how the levels took them; the foundation's rise over GL beside the
+    // notice's 30 cm (告示1347号 第一 第3項三号, 布基礎は第4項一号で同じ: 立上り部分の高さは地上部分で三十センチメートル以上;
+    // the rise of the 基礎天端 over GL, a plan value: the ground's own height is the site's, so it is told, not judged).
+    const double rise = height("foundation_top") - height("gl");
+    std::string text = complete ? "1FL は土台天端の上に、床組・床板・仕上げを積んだ高さです"
+                                : "1FL は土台天端＋床組だけで、床板（下地合板）か仕上げの厚みが 0 です。floor_buildup: standard で "
+                                  "合板 12・仕上げ 12 を積みます（要確認）";
+    if (buildupLevels == "foundation_follows_first_fl")
+      text += "。1FL は与えられた高さのまま、基礎天端をその下に合わせました（基礎天端 GL+" + keyNumber(rise) + "）";
+    if (buildupShortfall > 0.5)
+      text = "1FL・土台天端のレベルが決まっていて、床の積み上げ（" + keyNumber(buildupWanted) + " mm）が " +
+             keyNumber(buildupShortfall) + " mm 入りません。入らない標準の層（合板・仕上げ）は積んでいません。レベル編集で 1FL を上げるか、"
+             "基礎天端・土台天端を下げてください（基礎の立上りは地上 30 cm 以上：告示1347号 第一 第3項三号）";
+    json notes = buildupNotes;
+    if (rise < 300 - 0.5)
+      notes.push_back("基礎天端が GL+" + keyNumber(rise) + " mm です。告示1347号 第一 第3項三号（布基礎は第4項一号）は立上り部分の高さを"
+                             "地上部分で 30 cm 以上としています。地盤面の高さと合わせて確かめてください");
+    const char* sourceName = buildupSource == "inputs" ? "入力の値" : buildupSource == "floor_type" ? "床の種類の層"
+                             : buildupSource == "standard" ? "標準の積み上げ（住宅の仕様の慣行の目安：根太の上の下地合板 12・仕上げ 12）"
+                                                           : "入力のまま（無い層は 0）";
     out["floor_buildup"] = {{"mode", floorBuildup},
+                            {"source", buildupSource},
+                            {"source_text", sourceName},
+                            {"levels", buildupLevels},
                             {"sill_top_to_first_fl", std::round(over * 10) / 10},
+                            {"wanted_mm", std::round(buildupWanted * 10) / 10},
+                            {"shortfall_mm", std::round(buildupShortfall * 10) / 10},
+                            {"foundation_rise_mm", std::round(rise * 10) / 10},
                             {"layers", layers},
-                            {"complete", complete},
-                            {"text", complete ? "1FL は土台天端の上に、床組・床板・仕上げを積んだ高さです"
-                                              : "1FL は土台天端＋床組だけで、床板（下地合板）か仕上げの厚みが 0 です。floor_buildup: standard で "
-                                                "合板 12・仕上げ 12 を積みます（1FL・2FL・軒高が上がります。要確認）"}};
+                            {"complete", complete && buildupShortfall <= 0.5},
+                            {"notes", notes},
+                            {"text", text}};
+    if (!buildupType.empty()) out["floor_buildup"]["floor_type"] = buildupType;
+    out["floor_braces"] = floorBraceNotes;  // lane ownerans1: the floors' 火打梁 (none on a 剛床)
     return out;
   }
   void floors() {
@@ -2419,13 +2574,24 @@ struct Plan {
             member("floor_sheathing", key + "/ply", gp_Pnt(mid, y(j), height(ref) - finish),
                    gp_Pnt(mid, y(j + 1), height(ref) - finish), ref, ref, stage, 1, s);
           } else if (board > 0) {
-            // The subfloor board on the joists, one sheet per grid cell like the joistless floor.
+            // The subfloor board on the joists, one sheet per grid cell like the joistless floor. Lane ownerans1 (the
+            // board stacked by default now): on a joist floor the board is laid between the walls (壁勝ち: 根太工法の
+            // 下地合板は柱・間柱の際で切る), so a side on a sill's line (the outline, an interior sill) stops at the
+            // sill's face (half its width in from the line): the studs on the wall no longer run through it.
+            const double half = floor == 1 ? section("sill").width / 2 : 0;
+            const auto onSill = [&](int a0, int b0, int a1, int b1, bool alongX) {
+              if (floor != 1) return false;
+              const int n = alongX ? full.bayX(a0, b0) : full.bayY(a0, b0);
+              return n == 1 || innerSills.count({a0, b0, a1, b1}) > 0;
+            };
+            const double left = onSill(i, j, i, j + 1, false) ? half : 0, right = onSill(i + 1, j, i + 1, j + 1, false) ? half : 0;
+            const double front = onSill(i, j, i + 1, j, true) ? half : 0, back = onSill(i, j + 1, i + 1, j + 1, true) ? half : 0;
             geom::Section s;
-            s.width = x(i + 1) - x(i);
+            s.width = x(i + 1) - x(i) - left - right;
             s.depth = board;
-            const double mid = (x(i) + x(i + 1)) / 2;
-            member("floor_sheathing", key + "/board", gp_Pnt(mid, y(j), height(ref) - finish),
-                   gp_Pnt(mid, y(j + 1), height(ref) - finish), ref, ref, stage, 1, s);
+            const double mid = (x(i) + left + x(i + 1) - right) / 2;
+            member("floor_sheathing", key + "/board", gp_Pnt(mid, y(j) + front, height(ref) - finish),
+                   gp_Pnt(mid, y(j + 1) - back, height(ref) - finish), ref, ref, stage, 1, s);
           }
         }
       auto cellMode = [&](int i, int j) {
@@ -2507,20 +2673,44 @@ struct Plan {
                            " mm（同じ計画FL）。");
       }
       const double d = std::min({module, x(area.x1) - x(area.x0), y(area.y1) - y(area.y0)}) * .7;
-      int k = 0;
+      int k = 0, omitted = 0, kept = 0;
       // At each outer corner (出隅), across the corner inside (lane lshape: an L's five as a rectangle's four; the
       // 入隅 gets none, its inside is three bays round).
+      // Lane ownerans1 (the owner's answer 2026-12-16: 「剛床ならいらないよね」): a corner whose floor is a 剛床 (the
+      // joistless floor: its 24 / 28 mm board nailed to the beams, the floor's diaphragm) gets no 火打梁; a joist floor
+      // keeps them. One rule from how the floor is made (the corner's cell's system: the floor's, or its zone's).
+      // 令46条3項 asks the floor to be held by boards nailed as the Minister's rule (平28国交告691号) says: 一 the 火打
+      // at the corners, 二 boards of 30 × 180 on 根太・はり 500 apart or the like strength. Whether this board is "the
+      // like" of 二 is not judged here (told, 要確認).
+      const auto rigidAt = [&](int ci, int cj) {
+        std::string mode = system;
+        for (const auto& z : zones)
+          if (ci >= z.area.x0 && ci < z.area.x1 && cj >= z.area.y0 && cj < z.area.y1) mode = z.mode;
+        return mode == "joistless" && ply >= 24 - 1e-9;
+      };
       for (int i = area.x0; i <= area.x1; ++i)
         for (int j = area.y0; j <= area.y1; ++j) {
           if (!area.convexCorner(i, j)) continue;
           const double sx = area.cell(i, j) || area.cell(i, j - 1) ? 1 : -1,
                        sy = area.cell(i, j) || area.cell(i - 1, j) ? 1 : -1;
+          if (rigidAt(sx > 0 ? i : i - 1, sy > 0 ? j : j - 1)) {
+            ++omitted;
+            continue;
+          }
+          ++kept;
           member("horizontal_brace",
                  "floor/" + std::to_string(floor) + "/horizontal_brace/" + std::to_string(k++),
                  gp_Pnt(x(i) + sx * d, y(j), beamZ), gp_Pnt(x(i), y(j) + sy * d, beamZ), ref, ref, stage);
         }
+      floorBraceNotes.push_back(
+          {{"floor", floor}, {"kept", kept}, {"omitted_rigid", omitted}, {"board_mm", ply},
+           {"text", omitted == 0 ? std::string(floor == 1 ? "1階" : "2階") + "の床組の出隅に火打梁（根太の床）"
+                                 : std::string(floor == 1 ? "1階" : "2階") + "の床は剛床（根太レス・厚物合板 " + keyNumber(ply) +
+                                       " mm）なので、出隅の火打梁を省きました（" + std::to_string(omitted) +
+                                       " か所）。令46条3項・平28国交告691号 二（根太・はりに板材を打ち付ける基準）と同等以上かは要確認（未評価）"}});
     }
   }
+  json floorBraceNotes = json::array();  // lane ownerans1
   void floorOpenings() {
     const auto requested = inputs.value("floor_openings", json::array());
     need(requested.is_array() && requested.size() <= 100, "floor_openings needs at most 100 rectangles");
@@ -3071,7 +3261,10 @@ struct Plan {
         continue;
       }
       const bool hip = l.kind == construction::RoofFitLine::Kind::Hip;
-      const geom::Section s = section(hip ? "hip_rafter" : "valley_rafter");
+      // Lane ownerans1: its own section (member_sections, set_frame_member_sections / the screen's 断面) sets its seat and
+      // the posts under it too (they took the role's before, so a deeper 隅木 chosen for one piece hung through them).
+      const std::string key = prefix + (hip ? "/hip/" + std::to_string(hips) : "/valley/" + std::to_string(valleys));
+      const geom::Section s = memberSection(hip ? "hip_rafter" : "valley_rafter", key).value_or(section(hip ? "hip_rafter" : "valley_rafter"));
       // Lane roofdraw: their top on the line of the rafters' tops (the two planes' rafters meet over it), so they
       // lie in the roof's 垂木 layer too; a deeper one hangs below the line (its seat on the 桁's corner and the
       // purlins' ends is not modelled). They stood with their underside on the line, through the roof's top.
@@ -3094,7 +3287,7 @@ struct Plan {
           }
       const double up = flush < 1e299 ? flush - fall : drop;
       gp_Pnt a = l.from.Translated(gp_Vec(0, 0, up)), b = l.to.Translated(gp_Vec(0, 0, up));
-      const std::string key = prefix + (hip ? "/hip/" + std::to_string(hips++) : "/valley/" + std::to_string(valleys++));
+      ++(hip ? hips : valleys);
       const int moved = stopAtUpperWall(a, b, true, s.depth);  // lane frame238b
       member(hip ? "hip_rafter" : "valley_rafter", key, a, b, ref, ref, stage);
       markWallEnds(key, moved);
@@ -3773,7 +3966,9 @@ struct Plan {
       const double run = std::hypot(l.to.X() - l.from.X(), l.to.Y() - l.from.Y());
       if (run < 100 || l.kind == construction::RoofFitLine::Kind::Ridge) continue;
       const bool hip = l.kind == construction::RoofFitLine::Kind::Hip;
-      const geom::Section s = noboriSection(hip ? "hip_rafter" : "valley_rafter");
+      const std::string key = prefix + (hip ? "/hip/" + std::to_string(hips) : "/valley/" + std::to_string(valleys));
+      const geom::Section s =  // lane ownerans1: its own section (member_sections) for its seat too
+          memberSection(hip ? "hip_rafter" : "valley_rafter", key).value_or(noboriSection(hip ? "hip_rafter" : "valley_rafter"));
       double fall = 0;
       if (hip)
         for (const int k : l.planes)
@@ -3783,8 +3978,8 @@ struct Plan {
           }
       const double dx = (l.to.X() - l.from.X()) / run, dy = (l.to.Y() - l.from.Y()) / run;
       const double slope = (l.to.Z() - l.from.Z()) / run;
-      sloped(hip ? "hip_rafter" : "valley_rafter",
-             prefix + (hip ? "/hip/" + std::to_string(hips++) : "/valley/" + std::to_string(valleys++)), l.from.X(),
+      ++(hip ? hips : valleys);
+      sloped(hip ? "hip_rafter" : "valley_rafter", key, l.from.X(),
              l.from.Y(), dx, dy, l.from.Z() - fall, slope, 0, run, s, true, true, ref, hipSeats, conflicts);
       lineMembers.push_back({&l, s.width});
     }
@@ -4013,6 +4208,50 @@ struct Plan {
         const int parts = std::max(1, static_cast<int>(std::ceil((b - a) / opt.spacing - 1e-6)));
         for (int m = 0; m <= parts; ++m) us.push_back(a + (b - a) * m / parts);
       }
+      // Lane ownerans1 (the owner's answer 2026-12-16 to roofframe 問い 2, 「参考図面に準じて」: the reference drawings
+      // read have no 登り梁 roof, so the usual way, 慣行): a verge (けらば) past the gable wall by 100 mm or more is carried
+      // by a 登り梁 on its edge (けらばの登り梁, its outer face on the verge) from the 出し桁 (the 桁 run out past the gable
+      // wall along the eave, under it) to the 棟木 (which runs out to the verge already). Both made here; told in verges.
+      std::set<long> vergeUs;
+      {
+        double zMin = 1e300;
+        for (const auto& face : plane.faces)
+          for (const auto& loop : face)
+            for (const auto& q : loop) zMin = std::min(zMin, plane.z(q.x, q.y));
+        const bool eaveOnBeam = zMin <= fit.bearing + 1;
+        for (const int side : {0, 1}) {
+          const double edge = side == 0 ? u0 : u1, wall = side == 0 ? outlineU0 : outlineU1;
+          if ((side == 0 ? wall - edge : edge - wall) < 100) continue;
+          const double uv = side == 0 ? edge + beam.width / 2 : edge - beam.width / 2;
+          // only where its upper end is on the 棟木 (a 片流れ against a wall or a high 桁 has nothing there: told as before)
+          {
+            const double vx = -gy * uv, vy = gx * uv;
+            bool onRidge = false;
+            for (const auto& [t0, t1] : plane.clip(vx, vy, gx, gy)) {
+              (void)t0;
+              if (const auto* lm = onLine(vx + gx * t1, vy + gy * t1)) onRidge |= lm->line->kind == construction::RoofFitLine::Kind::Ridge;
+            }
+            if (!onRidge) continue;
+          }
+          us.push_back(uv);
+          vergeUs.insert(std::lround(uv * 10));
+          json note = {{"roof", fit.name}, {"zone", zone.name}, {"plane", k}, {"side", side == 0 ? "start" : "end"},
+                       {"projection", std::round(side == 0 ? wall - edge : edge - wall)}, {"status", "made"},
+                       {"form", "出し桁＋けらばの登り梁"}, {"basis", "参考図面に無し、慣行（要確認）"}};
+          if (eaveOnBeam) {
+            const double c = plane.z(-gy * wall, gx * wall), tb = (fit.bearing - c) / s;
+            const auto at = [&](double u) { return gp_Pnt(-gy * u + gx * tb, gx * u + gy * tb, zRing); };
+            const std::string key = prefix + "/verge_eave/" + std::to_string(k) + "/" + std::to_string(side);
+            member("eave_beam", key, at(wall), at(edge), ref, ref, "小屋組");
+            for (auto& q : pieces)
+              if (q.key == key && q.hardware.empty()) q.attributes["verge_eave"] = "true";
+            note["verge_eave"] = key;
+          } else {
+            note["status"] = "made_without_eave_beam";
+          }
+          vergeNotes.push_back(note);
+        }
+      }
       std::sort(us.begin(), us.end());
       us.erase(std::unique(us.begin(), us.end(), [](double p, double q) { return q - p < 1; }), us.end());
       const double plumb = beam.depth * std::sqrt(1 + s * s);
@@ -4069,6 +4308,7 @@ struct Plan {
           auto& placed = pieces.back().key == key ? pieces.back() : *std::find_if(pieces.begin(), pieces.end(), [&](const Piece& p) { return p.key == key; });
           placed.attributes["eave_joint"] = opt.eaveJoint;
           placed.attributes["ridge_joint"] = opt.ridgeJoint;
+          if (vergeUs.count(std::lround(u * 10))) placed.attributes["verge"] = "true";  // lane ownerans1
           if (!opt.eaveHardware.empty()) placed.attributes["eave_hardware"] = opt.eaveHardware;
           if (!opt.ridgeHardware.empty()) placed.attributes["ridge_hardware"] = opt.ridgeHardware;
           placed.attributes["low_end"] = z0 + s * t0 <= fit.bearing + 1 ? "eave" : onLine(ox + gx * t0, oy + gy * t0) ? "valley" : "edge";

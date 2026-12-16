@@ -8633,8 +8633,19 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   }
   // A6-6 (docs/lanes/kanabakari.md): the 矩計図 after the elevations, at 1:30 or 1:50, its build-ups beside it.
   if (!enough())
-  for (auto& k : kanabakariDrawings(document, spec.paper))
-    planned.push_back({k.name, std::nullopt, std::nullopt, {k.table}, std::move(k.view), k.scale});
+  for (auto& k : kanabakariDrawings(document, spec.paper)) {
+    if (!k.tableApart) {
+      planned.push_back({k.name, std::nullopt, std::nullopt, {k.table}, std::move(k.view), k.scale});
+      continue;
+    }
+    // lane ownerans1: the drawing at 1:30 on its sheet (on a larger paper when it does not fit the set's), its table on the
+    // next
+    const std::string tableName = k.table.title.find(k.name) != std::string::npos ? k.table.title : k.name + "（" + k.table.title + "）";
+    Planned drawingSheet{k.name, std::nullopt, std::nullopt, {}, std::move(k.view), k.scale};
+    drawingSheet.paper = k.paper;
+    planned.push_back(std::move(drawingSheet));
+    planned.push_back({tableName, std::nullopt, std::move(k.table), {}});
+  }
   if (!enough())
   for (auto& e : interiorElevationDrawings(document, spec.paper))  // the 展開図 of the rooms asked for
     planned.push_back({e.name, std::nullopt, std::nullopt, {e.table}, std::move(e.view), e.scale});

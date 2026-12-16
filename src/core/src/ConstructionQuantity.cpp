@@ -27,33 +27,30 @@ std::string attr(const Object& o, const std::string& key) {
 }
 double rounded(double v) { return std::round(v * 1000) / 1000; }
 json xyz(const gp_Pnt& p) { return {p.X(), p.Y(), p.Z()}; }
-std::string prefix(const std::string& role, const json& roles) {
-  // Lane nobori1: a role's own letters (roles.json mark_prefix; the 登り梁's G, chosen per drawing set).
-  if (roles.contains(role) && roles.at(role).contains("mark_prefix")) return roles.at(role).at("mark_prefix").get<std::string>();
-  if (role == "through_column") return "TC";
-  // Lane drawlabels (docs/453 D-19): each role letters of its own (one letter for a 土台 and a 梁, or a 管柱 and a
-  // 小屋束, read as the same member): the drawings say what each are (部材符号の頭の字, the 部材符号表's 名称).
-  if (role == "column") return "C";
-  if (role == "sill") return "DD";            // 土台（「DO」は「D0」と読み違える）
-  if (role == "floor_girder") return "OB";    // 大引
-  if (role == "floor_post") return "YT";      // 床束
-  if (role == "rim_beam") return "DS";        // 胴差
-  if (role == "eave_beam") return "KG";       // 桁（軒桁・敷桁）
-  if (role == "roof_beam") return "KB";       // 小屋梁
-  if (role == "roof_post") return "KT";       // 小屋束
-  if (role == "purlin") return "MY";          // 母屋
-  if (role == "ridge") return "MN";           // 棟木
-  // (隅木・谷木・垂木掛け: roles.json mark_prefix SG・TG・TK, lane roofframe D-14・D-7; the fallbacks say the same)
-  if (role == "hip_rafter") return "SG";      // 隅木
-  if (role == "valley_rafter") return "TG";   // 谷木
-  if (role == "rafter_hanger") return "TK";   // 垂木掛け
-  if (role == "horizontal_brace") return "HU";  // 火打梁
-  if (role == "joist") return "J";
-  if (role == "rafter") return "R";
-  if (role == "floor_sheathing") return "P";
-  if (role == "stud") return "S";
-  if (role == "brace") return "D";
-  return "B";  // 床梁 and the other beams
+// Lane ownerans1 (the owner's answer 2026-12-16: 符号の頭文字は「慣習的なわかりやすいものを」): one rule, roles.json
+// mark_prefix (the same letters here when a project's table has none): the letters every structural drawing reads the
+// same (RC・S 造の構造図の凡例の字, used in timber structural drawings too): C 柱, G 梁 (大梁: 床梁・小屋梁・登り梁), B 小梁
+// (the 2 階床の小梁, floor_beam_grade 小梁: roles.json secondary_mark_prefix); the members a timber frame has of its own,
+// which have no such letters, by their names' romaji (DD 土台 ...: two letters, so 「DO」 is not read 「D0」), and the
+// small members' one letters as before (J 根太・R 垂木・S 間柱・D 筋かい・P 合板・K 転び止め). The drawings say every
+// letter's name (「部材符号の頭の字」, the 部材符号表's 名称).
+std::string prefix(const std::string& role, const json& roles, bool secondary = false) {
+  if (roles.contains(role)) {
+    const auto& r = roles.at(role);
+    if (secondary && r.contains("secondary_mark_prefix")) return r.at("secondary_mark_prefix").get<std::string>();
+    if (r.contains("mark_prefix")) return r.at("mark_prefix").get<std::string>();
+  }
+  static const std::map<std::string, std::string> letters = {
+      {"column", "C"},       {"through_column", "TC"}, {"floor_beam", "G"},       {"roof_beam", "G"},
+      {"sloped_beam", "G"},  {"sill", "DD"},          {"floor_girder", "OB"},    {"floor_post", "YT"},
+      {"rim_beam", "DS"},    {"eave_beam", "KG"},     {"roof_post", "KT"},       {"purlin", "MY"},
+      {"ridge", "MN"},       {"hip_rafter", "SG"},    {"valley_rafter", "TG"},   {"rafter_hanger", "TK"},
+      {"horizontal_brace", "HU"}, {"lintel", "MG"},   {"window_sill", "MD"},     {"wall_panel", "PN"},
+      {"panel_blocking", "DT"}, {"joist", "J"},       {"rafter", "R"},           {"floor_sheathing", "P"},
+      {"stud", "S"},         {"brace", "D"},          {"blocking", "K"}};
+  if (secondary && role == "floor_beam") return "B";
+  const auto it = letters.find(role);
+  return it == letters.end() ? "B" : it->second;  // the other beams
 }
 std::string csv(const std::string& s) {
   std::string out = "\"";
@@ -155,7 +152,11 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
       const auto* member = std::get_if<LinearMember>(&expanded.recipe.base);
       const bool measured = member && expanded.recipe.modifiers.empty();
       const std::string role = attr(semantic, "kind").empty() ? "unclassified" : attr(semantic, "kind");
-      const std::string roleName = roles.contains(role) ? roles.at(role).at("name").get<std::string>()
+      // Lane ownerans1: a 2 階床の小梁 (floor_beam_grade 小梁, lane floorfound) is marked B, its name 床小梁.
+      const bool secondary = role == "floor_beam" && attr(semantic, "floor_beam_grade") == "小梁";
+      const std::string roleName = secondary && roles.contains(role) && roles.at(role).contains("secondary_name")
+                                       ? roles.at(role).at("secondary_name").get<std::string>()
+                                   : roles.contains(role) ? roles.at(role).at("name").get<std::string>()
                                    : role == "unclassified"
                                        ? (assembly ? "複合部品・内訳未評価" : "用途未分類")
                                        : role;
@@ -184,6 +185,7 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
         throw std::runtime_error("stock_length must be finite and positive");
       json part = {{"id", o.id},
                    {"role", role},
+                   {"secondary", secondary},
                    {"role_name", roleName},
                    {"tag", o.layer},
                    {"count", 1},
@@ -267,6 +269,7 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
           part["section"] = geom::sectionName(member->section) + " (" + section.str() + ")";
         key = json{{"section_shape", sectionKey},
                    {"role", role},
+                   {"secondary", secondary},
                    {"kind", geom::toString(member->section.kind)},
                    {"catalog", member->section.catalog},
                    {"width", rounded(width)},
@@ -328,7 +331,7 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
       }
     }
     for (auto& [key, row] : grouped) {
-      const auto code = prefix(row.at("role"), roles);
+      const auto code = prefix(row.at("role"), roles, row.value("secondary", false));
       std::ostringstream mark;
       mark << code << std::setfill('0') << std::setw(2) << ++counters[code];
       if (!wholeMarks.empty() && !row.at("ids").empty())

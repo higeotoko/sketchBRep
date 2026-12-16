@@ -145,17 +145,19 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
   auto* passagesLabel=new QLabel(tr("人通口の位置"),&dialog);
   auto* passageSizeLabel=new QLabel(tr("人通口の幅・高さ mm"),&dialog);
   auto* passageSize=new QHBoxLayout;passageSize->addWidget(passageWidth);passageSize->addWidget(passageHeight);
-  if(!pads) {form->addRow(slabLabel,slabThickness);form->addRow(edgeLabel,edgeSize);form->addRow(innerLabel,innerSize);
-    form->addRow(passagesLabel,passages);form->addRow(passageSizeLabel,passageSize);}
-  else {for(QWidget* w:std::initializer_list<QWidget*>{slabLabel,slabThickness,edgeLabel,edgeWidth,edgeDepth,innerLabel,innerWidth,innerDepth,
-                                                      passagesLabel,passages,passageSizeLabel,passageWidth,passageHeight,stemHeightLabel}) w->hide();}
-  // Lane gui2 (docs/455 §6, docs/lanes/floorfound.md D-13): 人通口 added on the interior stems until every underfloor
-  // compartment is reached (generate_foundation's passages_auto, default true; the added ones are marked auto).
-  auto* passagesAuto=new QCheckBox(tr("床下の区画が全部つながるまで、内部の立上りに人通口を自動で足す"),&dialog);
+  // Lane ownerans1 (the owner's answer 2026-12-16, 人通口「必要なら入れて」): the passages added so every underfloor
+  // compartment is reached (passages_auto, on by default), each with the reinforcement of the ones given by hand (else the
+  // default: 横筋 D13 両側 550・斜め筋 D10 定着 400, a practice's value: 告示1347号 has none for a 人通口).
+  auto* passagesAuto=new QCheckBox(tr("床下の区画が全部つながるまで人通口を足す（足した人通口にも補強を入れる）"),&dialog);
   passagesAuto->setObjectName(QStringLiteral("foundationPassagesAuto"));passagesAuto->setChecked(true);
-  passagesAuto->setToolTip(tr("上で入れた人通口のほかに、床下のどの区画にも入れるよう、内部の立上りに人通口を足します（既定）。"
-                              "足した物は結果の underfloor_passages に auto で出ます。外すと足しません（AI の generate_foundation の passages_auto）"));
-  if(!pads) form->addRow(passagesAuto); else passagesAuto->hide();
+  passagesAuto->setToolTip(tr("内部の立上りで仕切られた床下の区画を、点検で回れるように人通口でつなぎます（柱を避けた区間の中ほど、幅・高さは上の値）。\n"
+                              "足した人通口の補強は、手で入れた人通口の補強と同じ（無ければ 横筋 D13 両側 550・斜め筋 D10 定着 400：慣行の目安。告示1347号に人通口の値はありません）。\n"
+                              "切ると、上の位置の人通口だけになります"));
+  if(!pads) {form->addRow(slabLabel,slabThickness);form->addRow(edgeLabel,edgeSize);form->addRow(innerLabel,innerSize);
+    form->addRow(passagesLabel,passages);form->addRow(passageSizeLabel,passageSize);form->addRow(passagesAuto);}
+  else {passagesAuto->hide();for(QWidget* w:std::initializer_list<QWidget*>{slabLabel,slabThickness,edgeLabel,edgeWidth,edgeDepth,innerLabel,innerWidth,innerDepth,
+                                                      passagesLabel,passages,passageSizeLabel,passageWidth,passageHeight,stemHeightLabel}) w->hide();}
+  // (lane gui2 placed this choice too: one check box, above, since the merge of lane ownerans1)
   // docs/lanes/porch2.md (例題I 抜-6・抜-7・抜-8): the interior stems' own size, and the porches' post footings and terraces.
   auto* innerStemWidth=number("foundationInnerStemWidth",0,0,600);innerStemWidth->setSpecialValueText(tr("外周と同じ"));
   auto* innerStemHeight=number("foundationInnerStemHeight",0,0,10000);innerStemHeight->setSpecialValueText(tr("外周と同じ"));
@@ -265,13 +267,14 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
       {
         QStringList points;
         loadedPassages=in.value("passages",json::array());
+        passagesAuto->setChecked(in.value("passages_auto",true));
         for(const auto& p:loadedPassages) {
+          if(p.value("auto",false)) continue;  // lane ownerans1: an added one is made again from the stems, not kept as given
           points<<QStringLiteral("%1,%2").arg(p["at"][0].get<double>()).arg(p["at"][1].get<double>());
           passageWidth->setValue(p["width"]);passageHeight->setValue(p["height"]);
         }
         passages->setText(points.join(QStringLiteral("; ")));
       }
-      passagesAuto->setChecked(in.value("passages_auto",true));  // lane gui2
       if(isMat) {
         slabThickness->setValue(in["slab_thickness"]);
         edgeWidth->setValue(in.value("edge_width",300.0));edgeDepth->setValue(in.value("edge_depth",150.0));
@@ -328,6 +331,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
             {"inner_width",innerWidth->value()},{"inner_depth",innerDepth->value()},
             {"packing_mm",packing->value()},{"passages",list}};
   }
+  if(!pads) inputs["passages_auto"]=passagesAuto->isChecked()?json():json(false);  // lane ownerans1 (null: the default, on)
   if(!pads) {  // docs/lanes/porch2.md: 0 / unticked removes them (merge-patch null)
     inputs["inner_stem_width"]=innerStemWidth->value()>0?json(innerStemWidth->value()):json();
     inputs["inner_stem_height"]=innerStemHeight->value()>0?json(innerStemHeight->value()):json();
@@ -335,7 +339,6 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
       ?json{{"post",{{"width",postFootWidth->value()},{"depth",postFootDepth->value()}}},
             {"terrace",{{"thickness",terraceThick->value()},{"edge_depth",terraceEdge->value()}}}}:json();
   }
-  if(!pads) inputs["passages_auto"]=passagesAuto->isChecked()?json():json(false);  // lane gui2: the default is not written
   const auto source=frames->currentData().toString().toStdString();
   if(pads) inputs={{"type","pads"},{"width",footWidth->value()},{"depth",padDepth->value()},{"height",footHeight->value()}};
   if(pads) inputs["sources"]=frames->currentIndex()==0?initialSources:selectedSources;

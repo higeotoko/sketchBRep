@@ -194,7 +194,8 @@ TEST_F(ThroughColumns, TheStandardFrameWithCorners) {
   // lane floorfound (D-17): the second floor's 大梁 along Y every second line (4 of 9), the 小梁 across them from 大梁 to
   // 大梁 (5 a row): 208 before (a beam on every line, the cross beams a bay each). lane roofframe (D-6): + the 小屋ばり組's
   // 4 corner 火打梁, 2 each.
-  EXPECT_EQ(counts.value("beam_end_plate", 0), 152);
+  // lane ownerans1: the second floor (joistless, a 剛床) has no 火打梁: 4 × 2 fewer.
+  EXPECT_EQ(counts.value("beam_end_plate", 0), 152 - 8);
   int joints = 0;
   for (const auto& [key, o] : byKey())
     if (key.rfind("floor2/rim/", 0) == 0 && key.find("/joint/") != std::string::npos) {

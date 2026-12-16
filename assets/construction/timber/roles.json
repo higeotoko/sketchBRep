@@ -9,6 +9,7 @@
   "entries": {
     "sill": {
       "name": "土台",
+      "mark_prefix": "DD",
       "default_section": "TIMBER-120x120",
       "sections": [
         "TIMBER-105x105",
@@ -18,6 +19,7 @@
     },
     "floor_girder": {
       "name": "大引",
+      "mark_prefix": "OB",
       "default_section": "TIMBER-90x90",
       "sections": [
         "TIMBER-90x90",
@@ -28,6 +30,7 @@
     },
     "floor_post": {
       "name": "床束",
+      "mark_prefix": "YT",
       "default_section": "STEEL-POST-UNSELECTED",
       "sections": [
         "TIMBER-90x90",
@@ -38,6 +41,7 @@
     },
     "joist": {
       "name": "根太",
+      "mark_prefix": "J",
       "default_section": "TIMBER-45x60",
       "sections": [
         "TIMBER-45x45",
@@ -48,6 +52,7 @@
     },
     "floor_sheathing": {
       "name": "床下地合板",
+      "mark_prefix": "P",
       "default_section": "PLYWOOD-28",
       "sections": [
         "PLYWOOD-24",
@@ -58,6 +63,7 @@
     },
     "through_column": {
       "name": "通し柱",
+      "mark_prefix": "TC",
       "default_section": "TIMBER-120x120",
       "sections": [
         "TIMBER-105x105",
@@ -68,6 +74,7 @@
     },
     "column": {
       "name": "管柱",
+      "mark_prefix": "C",
       "default_section": "TIMBER-105x105",
       "sections": [
         "TIMBER-105x105",
@@ -78,6 +85,7 @@
     },
     "stud": {
       "name": "間柱",
+      "mark_prefix": "S",
       "default_section": "TIMBER-30x105",
       "sections": [
         "TIMBER-27x105",
@@ -91,6 +99,7 @@
     },
     "rim_beam": {
       "name": "胴差",
+      "mark_prefix": "DS",
       "default_section": "TIMBER-105x240",
       "sections": [
         "TIMBER-105x105",
@@ -123,6 +132,9 @@
     },
     "floor_beam": {
       "name": "床梁",
+      "mark_prefix": "G",
+      "secondary_mark_prefix": "B",
+      "secondary_name": "床小梁",
       "default_section": "TIMBER-105x240",
       "sections": [
         "TIMBER-105x105",
@@ -154,6 +166,7 @@
     },
     "eave_beam": {
       "name": "桁",
+      "mark_prefix": "KG",
       "default_section": "TIMBER-105x240",
       "sections": [
         "TIMBER-105x105",
@@ -187,6 +200,7 @@
     },
     "roof_beam": {
       "name": "小屋梁",
+      "mark_prefix": "G",
       "default_section": "TIMBER-105x240",
       "sections": [
         "TIMBER-105x105",
@@ -218,6 +232,7 @@
     },
     "horizontal_brace": {
       "name": "火打梁",
+      "mark_prefix": "HU",
       "default_section": "TIMBER-90x90",
       "sections": [
         "TIMBER-90x90",
@@ -227,6 +242,7 @@
     },
     "brace": {
       "name": "筋かい",
+      "mark_prefix": "D",
       "default_section": "TIMBER-45x90",
       "sections": [
         "TIMBER-30x90",
@@ -237,6 +253,7 @@
     },
     "roof_post": {
       "name": "小屋束",
+      "mark_prefix": "KT",
       "default_section": "TIMBER-90x90",
       "sections": [
         "TIMBER-90x90",
@@ -247,6 +264,7 @@
     },
     "purlin": {
       "name": "母屋",
+      "mark_prefix": "MY",
       "default_section": "TIMBER-105x105",
       "sections": [
         "TIMBER-90x90",
@@ -266,6 +284,7 @@
     },
     "ridge": {
       "name": "棟木",
+      "mark_prefix": "MN",
       "default_section": "TIMBER-105x105",
       "sections": [
         "TIMBER-90x90",
@@ -285,6 +304,7 @@
     },
     "rafter": {
       "name": "垂木",
+      "mark_prefix": "R",
       "default_section": "TIMBER-45x60",
       "sections": [
         "TIMBER-45x45",
@@ -298,6 +318,7 @@
     },
     "rafter_hanger": {
       "name": "垂木掛け",
+      "mark_prefix": "TK",
       "default_section": "TIMBER-45x105",
       "sections": [
         "TIMBER-45x90",
@@ -305,12 +326,12 @@
         "TIMBER-105x105"
       ],
       "note": "下屋の垂木の上の端を受ける材。2 階の壁の外の面（柱・間柱）に留め、垂木はその上に載る（docs/lanes/roofframe.md、D-7）。断面 45×105 は慣行・要確認（法令に寸法は無い）。留め方（ボルト・釘）は描いていない。符号の頭文字は TK（垂木掛け。梁の B と分ける）。",
-      "jointless": true,
-      "mark_prefix": "TK"
+      "jointless": true
     },
     "hip_rafter": {
       "name": "隅木",
-      "default_section": "TIMBER-105x105",
+      "mark_prefix": "SG",
+      "default_section": "TIMBER-105x150",
       "sections": [
         "TIMBER-90x90",
         "TIMBER-105x105",
@@ -323,13 +344,13 @@
         "TIMBER-105x300",
         "TIMBER-120x240"
       ],
-      "note": "形を作るための仮の断面（母屋と同じ）。屋根の物（寄棟の隅棟）に合わせて作る時だけ出ます。断面照査は未実施。符号の頭文字は SG（隅木。母屋・梁の B、垂木の R と分ける、docs/lanes/roofframe.md D-14。set_construction_overrides で図面ごとに選べる）。",
-      "joint_at": "past_support",
-      "mark_prefix": "SG"
+      "note": "既定 105×150（住宅の隅木でよく使う断面、慣行の目安。レーン ownerans1、オーナーの答え 2026-12-16「どっちがよく使うかで」。母屋と同じ 105×105 では両側の垂木を受けるせいが足りない事が多い）。スパン・荷重から決めていない（断面照査は未実施）。屋根の物（寄棟の隅棟）に合わせて作る時だけ出ます。変える入口：generate_frame の sections.hip_rafter（架構全部）、set_frame_member_sections・画面の「架構の部材の断面」（1 本ずつ）。符号の頭文字は SG（set_construction_overrides で図面ごとに選べる）。",
+      "joint_at": "past_support"
     },
     "valley_rafter": {
       "name": "谷木",
-      "default_section": "TIMBER-105x105",
+      "mark_prefix": "TG",
+      "default_section": "TIMBER-105x150",
       "sections": [
         "TIMBER-90x90",
         "TIMBER-105x105",
@@ -342,12 +363,12 @@
         "TIMBER-105x300",
         "TIMBER-120x240"
       ],
-      "note": "形を作るための仮の断面（母屋と同じ）。屋根の物（谷）に合わせて作る時だけ出ます。断面照査は未実施。符号の頭文字は TG（谷木。母屋・梁の B、垂木の R と分ける、docs/lanes/roofframe.md D-14。set_construction_overrides で図面ごとに選べる）。",
-      "joint_at": "past_support",
-      "mark_prefix": "TG"
+      "note": "既定 105×150（住宅の谷木でよく使う断面、慣行の目安。レーン ownerans1、オーナーの答え 2026-12-16「どっちがよく使うかで」。母屋と同じ 105×105 では両側の垂木を受けるせいが足りない事が多い）。スパン・荷重から決めていない（断面照査は未実施）。屋根の物（谷）に合わせて作る時だけ出ます。変える入口：generate_frame の sections.valley_rafter（架構全部）、set_frame_member_sections・画面の「架構の部材の断面」（1 本ずつ）。符号の頭文字は TG（set_construction_overrides で図面ごとに選べる）。",
+      "joint_at": "past_support"
     },
     "sloped_beam": {
       "name": "登り梁",
+      "mark_prefix": "G",
       "default_section": "TIMBER-105x240",
       "sections": [
         "TIMBER-105x150",
@@ -365,11 +386,11 @@
       "note": "桁から棟木（柱・束で受ける）へ屋根の勾配なりに架ける梁（docs/406 その 22）。せい240は形を作る仮の値。スパンから自動決定しない。断面照査は未実施。",
       "joint_at": "past_support",
       "stock_length": 6000,
-      "stock_note": "登り梁は一本物で使う事が多いので、既定の定尺を 6 m 材にする（docs/406 その 22、nobori1 の聞く事 4 のまとめ役の決め）。斜めの長さがこれを超える時だけ継手の目印を置き、check_frame COM-03 が継手の行を出す。市場の長さで法の値ではない。",
-      "mark_prefix": "G"
+      "stock_note": "登り梁は一本物で使う事が多いので、既定の定尺を 6 m 材にする（docs/406 その 22、nobori1 の聞く事 4 のまとめ役の決め）。斜めの長さがこれを超える時だけ継手の目印を置き、check_frame COM-03 が継手の行を出す。市場の長さで法の値ではない。"
     },
     "blocking": {
       "name": "転び止め",
+      "mark_prefix": "K",
       "default_section": "TIMBER-45x105",
       "sections": [
         "TIMBER-45x90",
@@ -377,11 +398,11 @@
         "TIMBER-105x105"
       ],
       "note": "登り梁の振れ止め（令46条3項）。登り梁が載る桁・棟木・母屋の上で、隣り合う登り梁の間に入れる（docs/lanes/nobori2.md）。符号の頭文字は K（転び止め。梁の B と分ける、docs/lanes/nobori6.md。set_construction_overrides で図面ごとに選べる）。",
-      "jointless": true,
-      "mark_prefix": "K"
+      "jointless": true
     },
     "lintel": {
       "name": "まぐさ",
+      "mark_prefix": "MG",
       "default_section": "TIMBER-105x105",
       "sections": [
         "TIMBER-105x105",
@@ -389,18 +410,17 @@
         "TIMBER-105x240",
         "TIMBER-120x240"
       ],
-      "note": "形を作るための仮の断面。開口幅による断面照査は未実施。両端は開口の脇の柱か、まぐさ受け（間柱の断面）の芯まで（docs/lanes/framegen.md G-1・G-2）。符号の頭文字は MG（まぐさ。梁の B と分ける。業界で決まった字は無く、オーナーの決め 2026-12-11。set_construction_overrides で図面ごとに選べる）。",
-      "mark_prefix": "MG"
+      "note": "形を作るための仮の断面。開口幅による断面照査は未実施。両端は開口の脇の柱か、まぐさ受け（間柱の断面）の芯まで（docs/lanes/framegen.md G-1・G-2）。符号の頭文字は MG（まぐさ。梁の B と分ける。業界で決まった字は無く、オーナーの決め 2026-12-11。set_construction_overrides で図面ごとに選べる）。"
     },
     "window_sill": {
       "name": "窓台",
+      "mark_prefix": "MD",
       "default_section": "TIMBER-105x105",
       "sections": [
         "TIMBER-105x105",
         "TIMBER-120x120"
       ],
-      "note": "形を作るための仮の断面。戸（下端が床の高さ）には作らない。両端は開口の脇の柱か、窓台受け（間柱の断面）の芯まで（docs/lanes/framegen.md G-1〜G-3）。符号の頭文字は MD（窓台。業界で決まった字は無く、オーナーの決め 2026-12-11。set_construction_overrides で図面ごとに選べる）。",
-      "mark_prefix": "MD"
+      "note": "形を作るための仮の断面。戸（下端が床の高さ）には作らない。両端は開口の脇の柱か、窓台受け（間柱の断面）の芯まで（docs/lanes/framegen.md G-1〜G-3）。符号の頭文字は MD（窓台。業界で決まった字は無く、オーナーの決め 2026-12-11。set_construction_overrides で図面ごとに選べる）。"
     },
     "bracket": {
       "name": "持ち出し材（腕木）",
@@ -414,25 +434,25 @@
     },
     "wall_panel": {
       "name": "面材（耐力壁）",
+      "mark_prefix": "PN",
       "default_section": "PANEL-9",
       "sections": [
         "PANEL-9",
         "PANEL-12"
       ],
       "note": "面材の耐力壁の板（構造用合板等、告示1100号 第一第二号・別表第二）。1 枚ずつの部材で、材料・厚さ・くぎの種類と間隔・継ぎ目を属性に持つ（docs/lanes/facepanel.md、M-7）。厚さは命令の面材の仕様（壁の型の面材の層）で決まる。",
-      "jointless": true,
-      "mark_prefix": "PN"
+      "jointless": true
     },
     "panel_blocking": {
       "name": "受け材（胴つなぎ）",
+      "mark_prefix": "DT",
       "default_section": "TIMBER-45x105",
       "sections": [
         "TIMBER-45x90",
         "TIMBER-45x105"
       ],
       "note": "面材の横の継ぎ目の受け（告示1100号 第一第二号：継手を補強するために設けた胴つなぎ）。断面 45×105 は慣行・要確認（告示に寸法は無い）。",
-      "jointless": true,
-      "mark_prefix": "DT"
+      "jointless": true
     }
   }
 }

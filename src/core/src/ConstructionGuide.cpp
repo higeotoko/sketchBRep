@@ -141,8 +141,9 @@ void validate(const json& data) {
     require(!role.contains("stock_note") || role.at("stock_note").is_string(), id + ": stock_note must be text");
     // Lane nobori1 (docs/406 その 22-1): the letters a role's marks start with (登り梁 G01…), chosen per drawing set
     // with set_construction_overrides ({"roles":{"entries":{"sloped_beam":{"mark_prefix":"T"}}}}).
-    if (role.contains("mark_prefix")) {
-      const auto& m = role.at("mark_prefix");
+    for (const char* field : {"mark_prefix", "secondary_mark_prefix"}) {  // lane ownerans1: and a 小梁's (B)
+      if (!role.contains(field)) continue;
+      const auto& m = role.at(field);
       bool letters = m.is_string() && !m.get<std::string>().empty() && m.get<std::string>().size() <= 3;
       if (letters)
         for (const char c : m.get<std::string>()) letters = letters && c >= 'A' && c <= 'Z';

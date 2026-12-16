@@ -130,7 +130,7 @@ TEST_F(Kanabakari, DrawnFromTheModelThroughTheWallTheProgramPicks) {
   EXPECT_EQ(d.name, "矩計図");
   EXPECT_TRUE(d.view.notes.empty());
   ASSERT_TRUE(d.view.spec.window);
-  EXPECT_TRUE(d.scale == 30.0 || d.scale == 50.0);
+  EXPECT_EQ(d.scale, 30.0);  // lane ownerans1: a 矩計図 is 1:30 (its table on a sheet of its own when they do not fit)
   // The chain from the ground: GL to 1FL 500, the storey 2800, 2FL to the eaves 2600; the eaves 5900 over the ground.
   EXPECT_TRUE(hasDimension(d.view, "500"));
   EXPECT_TRUE(hasDimension(d.view, "2,800"));
@@ -219,9 +219,18 @@ TEST_F(Kanabakari, InTheDrawingSetAfterTheElevations) {
   EXPECT_EQ(set->names[i - 1], "西立面図");
   const auto& sheet = set->sheets[i];
   dump(sheet, "kanabakari");
-  EXPECT_EQ(sheet.paper, "A3");
+  // lane ownerans1 (the owner: 「慣習に則って」): always 1:30; its table on the next sheet when they do not fit together,
+  // and a drawing that does not fit the set's A3 by itself on the next larger paper (never made smaller)
+  EXPECT_TRUE(sheet.paper == "A3" || sheet.paper == "A2") << sheet.paper;
   EXPECT_FALSE(sheet.overflows);
-  EXPECT_TRUE(sheet.scale == 30.0 || sheet.scale == 50.0) << sheet.scale;
+  EXPECT_EQ(sheet.scale, 30.0) << sheet.scale;
+  if (sheet.paper != "A3") {
+    bool told = false;
+    for (const auto& item : sheet.items) told |= item.kind == Item::Kind::Text && item.text.find("1:30 のまま") != std::string::npos;
+    EXPECT_TRUE(told) << "the larger paper is told";
+  }
+  ASSERT_LT(i + 1, set->names.size());
+  EXPECT_NE(set->names[i + 1].find("各部の構成・仕上げ"), std::string::npos) << set->names[i + 1];
   for (const auto& f : sbr::draw::checkSheet(sheet)) ADD_FAILURE() << f.kind << " " << f.text << " / " << f.other;
   // The 矩計図 the program picks is not marked on the plans (they stay as they were).
   for (std::size_t k = 0; k < set->names.size(); ++k)
@@ -370,3 +379,4 @@ TEST(KanabakariTie, TheSameWindowWhetherTheCornersAreButtedOrMitred) {
   EXPECT_LT(xs[0], 4000.0);  // the west window (居間 in the golden's house), as the set was recorded
   EXPECT_LT(xs[1], 4000.0);  // mitred: the same window
 }
+

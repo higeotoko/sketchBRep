@@ -93,7 +93,7 @@ struct Nobori3Test : testing::Test {
 // ridge line for both slopes; the 登り梁の表 with the take-off's marks, counts and lengths.
 TEST_F(Nobori3Test, AGablePlanMarksItsRowsAndRidge) {
   house(8, 6, "gable", "noboribari");
-  ASSERT_EQ(beams(), 18);
+  ASSERT_EQ(beams(), 18 + 4);  // lane ownerans1: + the 4 けらばの登り梁 (the verges at both gable ends, both slopes)
   const draw::View v = roofPlan();
   EXPECT_EQ(legendLines(v, "登り梁の流れの向き（矢の先が軒の側）"), 2 * 3);
   EXPECT_EQ(legendLines(v, "棟ライン"), 1);
@@ -121,7 +121,7 @@ TEST_F(Nobori3Test, AGablePlanMarksItsRowsAndRidge) {
     // 材長: longer than the plan's run from the eave's edge to the ridge (3 bays + 600) times nothing less than 1
     EXPECT_GT(std::stod([&] { std::string s = row.at(3); s.erase(std::remove(s.begin(), s.end(), ','), s.end()); return s; }()), 3 * M);
   }
-  EXPECT_EQ(count, 18);
+  EXPECT_EQ(count, 18 + 4);  // lane ownerans1: + the 4 けらばの登り梁
   EXPECT_EQ(draw::detail::roofFramingSheets(m.document(), *spec).size(), 1u);  // one sheet unless chosen
 }
 

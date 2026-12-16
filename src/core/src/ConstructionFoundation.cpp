@@ -343,7 +343,7 @@ struct Sources {
       need(inputs["passages"].is_array() && inputs["passages"].size() <= 20, "passagesは20個までの配列です");
       json normalized = json::array();
       for (const auto& p : inputs["passages"]) {
-        allowed(p, {"at", "width", "height", "from", "reinforcement", "along", "auto"});
+        allowed(p, {"at", "width", "height", "from", "reinforcement", "along", "auto", "reinforcement_from"});
         if (p.value("auto", false)) continue;  // lane floorfound (D-13): made again each time from the stems
         need(p.contains("at") && p["at"].is_array() && p["at"].size() == 2 && p["at"][0].is_number() && p["at"][1].is_number(),
              "人通口のatは平面の点[x,y]（mm）です");
@@ -844,6 +844,16 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
   };
   // the given passages join theirs
   const double width=plan.passages.empty()?600.0:plan.passages.front().width, height=plan.passages.empty()?330.0:plan.passages.front().height;
+  // Lane ownerans1 (the owner's answer 2026-12-16: 人通口「必要なら入れて」): an added passage is reinforced as the ones
+  // given by hand are: the first given one's reinforcement, else the default below. 告示1347号 第一 has no value for a
+  // 人通口 (第3項五号ニ asks bars of 9 mm or more only round a 換気口): the default is the usual practice's
+  // (慣行の目安: 横筋 D13 を開口の上下に、両側へ 550 延ばす、斜め筋 D10 定着 400), the designer's to change.
+  json reinforcement={{"bar","D13"},{"extend",550},{"diagonal","D10"},{"anchorage",400}};
+  std::string reinforcementFrom="default";
+  for (const auto& p : plan.inputs.value("passages",json::array()))
+    if (!p.value("auto",false) && p.contains("reinforcement") && p.at("reinforcement").is_object() && !p.at("reinforcement").empty()) {
+      reinforcement=p.at("reinforcement"); reinforcementFrom="given"; break;
+    }
   for (const auto& p : plan.passages)
     for (const auto& line : plan.lines) {
       const gp_Vec u(line.a,line.b); const double len=u.Magnitude(); if (len<1) continue;
@@ -902,18 +912,20 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
     if (plan.innerDiffers() && plan.innerRuns.count(st.line->id)) p.height=std::min(p.height,plan.innerHeightOf()-50);
     plan.passages.push_back(p);
     json row={{"at",{std::round(p.x*10)/10,std::round(p.y*10)/10}},{"width",p.width},{"height",p.height},
-              {"along",{std::round(along.X()*1e6)/1e6,std::round(along.Y()*1e6)/1e6}},{"auto",true}};
+              {"along",{std::round(along.X()*1e6)/1e6,std::round(along.Y()*1e6)/1e6}},{"auto",true},
+              {"reinforcement",reinforcement},{"reinforcement_from",reinforcementFrom}};
     passages.push_back(row); added.push_back(row);
   }
   std::set<int> apart; for (int k=0;k<count;++k) if (area[static_cast<std::size_t>(k)]>=0.25e6) apart.insert(root(k));
   if (!added.empty()) plan.inputs["passages"]=passages;
-  plan.passageNotes={{"compartments",real},{"added",added},{"joined",apart.size()<=1}};
+  plan.passageNotes={{"compartments",real},{"added",added},{"joined",apart.size()<=1},{"reinforcement",reinforcement},{"reinforcement_from",reinforcementFrom}};
   if (apart.size()>1)
     plan.passageNotes["text"]="床下の区画 "+std::to_string(real)+" のうち、人通口でつなげない区画があります（内部の立上りに柱を避けた幅 "+
                               std::to_string(std::lround(width))+" の場所がありません）。人通口の位置を指定してください";
   else
     plan.passageNotes["text"]="床下の区画 "+std::to_string(real)+" を人通口でつなぎました（足した人通口 "+std::to_string(added.size())+
-                              "。位置は内部の立上りの柱を避けた区間の中ほど。補強は入力の値だけ）";
+                              "。位置は内部の立上りの柱を避けた区間の中ほど。足した人通口の補強は"+
+                              (reinforcementFrom=="given"?std::string("手で入れた人通口と同じ"):std::string("既定（横筋 D13 両側 550・斜め筋 D10 定着 400、慣行の目安。告示1347号に人通口の値は無し）"))+"）";
 }
 std::vector<Object> padObjects(const Document& d,const Sources& plan,const ObjectId& root,json& sourceTops) {
   std::vector<Object> out;std::map<std::string,std::size_t> positions;

@@ -144,7 +144,7 @@ TEST_F(NoboriTest, AGableRoofOfSlopedBeams) {
   json r = frame({{"roof_framing", "noboribari"}});
   json z = zone(r, "main");
   ASSERT_FALSE(z.empty()) << r.dump().substr(0, 2000);
-  EXPECT_EQ(z.at("sloped_beams"), 18);  // the grid lines X0..X8 on each slope
+  EXPECT_EQ(z.at("sloped_beams"), 18 + 4);  // the grid lines X0..X8 on each slope (lane ownerans1: + the 4 on the verges)
   ASSERT_TRUE(z.at("roof_adjust").is_object());
   const double plumb = 240 * std::sqrt(1 + .4 * .4);
   EXPECT_NEAR(z.at("roof_adjust").at("height_needed").get<double>(), std::ceil(eave + plumb - .4 * 105 / 2 - 1e-6), 1e-6);
@@ -161,7 +161,7 @@ TEST_F(NoboriTest, AGableRoofOfSlopedBeams) {
   EXPECT_EQ(posts.size(), 2u);  // under the 棟木 on the gable walls' 桁
   ASSERT_EQ(ofKind("ridge").size(), 1u);
   const auto beams = ofKind("sloped_beam");
-  ASSERT_EQ(beams.size(), 18u);
+  ASSERT_EQ(beams.size(), 18u + 4);  // lane ownerans1: + the 4 けらばの登り梁 (the verges at both gable ends, both slopes)
   const auto roofs = construction::roofsToFit(m.document(), gp_Trsf());
   ASSERT_EQ(roofs.size(), 1u);
   const auto& fit = roofs.front();
@@ -340,7 +340,7 @@ TEST_F(NoboriTest, RegenerationSaveAndUndoKeepThem) {
   roof(eave, 8, 6, "gable");
   raiseAndRemake(frame({{"roof_framing", "noboribari"}, {"noboribari", {{"spacing", 455}}}}));
   const std::size_t count = ofKind("sloped_beam").size();
-  EXPECT_EQ(count, 34u);  // @455 over 8 bays, both slopes
+  EXPECT_EQ(count, 34u + 4);  // @455 over 8 bays, both slopes (lane ownerans1: + the 4 on the verges)
   // one 登り梁's own section (lane frameinputs) stays through a regeneration
   const std::string one = ofKind("sloped_beam").front()->id, oneKey = ofKind("sloped_beam").front()->attributes.at("frame_key");
   call("set_frame_member_sections", {{"members", json::array({one})}, {"section", "TIMBER-105x300"}, {"preview", false},
@@ -373,7 +373,7 @@ TEST_F(NoboriTest, ReadBackAndMarks) {
   roof(eave, 6, 4, "gable");
   raiseAndRemake(frame({{"roof_framing", "noboribari"}, {"noboribari", {{"ridge_hardware", "棟金物 B"}}}}));
   json read = call("sloped_beams", json::object());
-  EXPECT_EQ(read.at("count"), 14);
+  EXPECT_EQ(read.at("count"), 14 + 4);  // lane ownerans1: + the 4 けらばの登り梁 (the verges at both gable ends, both slopes)
   EXPECT_EQ(read.at("mark_prefix"), "G");
   ASSERT_EQ(read.at("frames").size(), 1u);
   const json& first = read.at("frames")[0].at("sloped_beams")[0];
@@ -383,7 +383,7 @@ TEST_F(NoboriTest, ReadBackAndMarks) {
   EXPECT_TRUE(first.at("low_end_top").is_array());
   EXPECT_EQ(read.at("frames")[0].at("roof_framing"), "noboribari");
   // by one part of the frame
-  EXPECT_EQ(call("sloped_beams", {{"frame", first.at("id")}}).at("count"), 14);
+  EXPECT_EQ(call("sloped_beams", {{"frame", first.at("id")}}).at("count"), 14 + 4);
   // take_off: the marks start with G, then with the letters chosen for the drawing set
   const auto marks = [&] {
     std::vector<std::string> out;

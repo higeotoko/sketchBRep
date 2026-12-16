@@ -265,9 +265,10 @@ TEST_F(FloorFound, NoFloorFramingUnderTheBathroom) {
 }
 
 // D-26: the floor's build-up: told in the result (sill top to 1FL, the layers); floor_buildup "standard" stacks a 12 mm
-// board and a 12 mm finish on the joists (1FL 24 mm higher); "as_given" (the default) leaves the levels as they were.
+// board and a 12 mm finish on the joists (1FL 24 mm higher); "as_given" leaves the levels as they were (lane ownerans1:
+// "standard" is the default now, docs/lanes/ownerans1.md).
 TEST_F(FloorFound, TheFloorBuildUpIsStacked) {
-  const json given = frame({{"inputs", {{"x_bays", 4}, {"y_bays", 3}, {"storeys", 1}}}});
+  const json given = frame({{"inputs", {{"x_bays", 4}, {"y_bays", 3}, {"storeys", 1}, {"floor_buildup", "as_given"}}}});
   const double sill = level(given, "sill_top"), fl = level(given, "first_fl");
   EXPECT_NEAR(fl - sill, 60, 1e-6);
   EXPECT_FALSE(given.at("floor_buildup").at("complete").get<bool>());

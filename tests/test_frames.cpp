@@ -71,7 +71,9 @@ TEST_F(Frames, StandardFramePreviewApplyAndOneUndo) {
   EXPECT_TRUE(m.levels().empty());
   const auto made = frame();
   EXPECT_EQ(made["counts"]["through_column"], 4);  // lane posts (D-15): the default is the corners and key points (36 before)
-  EXPECT_EQ(made["counts"]["floor_sheathing"], 80);
+  // lane ownerans1: the floor's build-up stacked by default: the 1st floor's joists carry a 12 mm board (one a cell) as well
+  // as the 2nd floor's 28 mm sheets, and the levels from the 1FL up are 24 mm higher (12 board + 12 finish)
+  EXPECT_EQ(made["counts"]["floor_sheathing"], 160);
   EXPECT_EQ(made["counts"]["rafter"], 46);
   EXPECT_LT(made["new_definitions"].get<int>(), made["parts"].get<int>() / 10);
   ASSERT_EQ(m.levels().size(), 6u);
@@ -81,7 +83,7 @@ TEST_F(Frames, StandardFramePreviewApplyAndOneUndo) {
   const auto through = role("through_column");
   ASSERT_EQ(through.size(), 4u);
   EXPECT_NEAR(endpoint(through[0], false).Z(), 540, 1e-6);
-  EXPECT_NEAR(endpoint(through[0], true).Z(), 5960, 1e-6);
+  EXPECT_NEAR(endpoint(through[0], true).Z(), 5960 + 24, 1e-6);
   const auto first = std::get<ComponentInstance>(m.document().find(through[0])->recipe.base).definitionId;
   const auto next = std::get<ComponentInstance>(m.document().find(through[1])->recipe.base).definitionId;
   EXPECT_EQ(first, next);
@@ -104,19 +106,19 @@ TEST_F(Frames, LevelsStretchSharedColumnsAndMoveRoofWithOneUndo) {
              beamBefore = endpoint(beam, false);
   moveLevel(made["levels"]["eave_top"], 300);
   EXPECT_NEAR(endpoint(column, false).Z(), columnFoot.Z(), 1e-6);
-  EXPECT_NEAR(endpoint(column, true).Z(), 6260, 1e-6);
+  EXPECT_NEAR(endpoint(column, true).Z(), 6260 + 24, 1e-6);  // lane ownerans1: +24, the floor's build-up
   EXPECT_NEAR(endpoint(rafter, true).Z(), roofBefore.Z() + 300, 1e-6);
   EXPECT_NEAR(endpoint(beam, false).Z(), beamBefore.Z(), 1e-6);
   const auto ref = std::get<ComponentInstance>(m.document().find(column)->recipe.base);
   EXPECT_FALSE(ref.overrides.empty());
   const auto* def = m.document().findDefinition(ref.definitionId);
-  EXPECT_NEAR(std::get<LinearMember>(def->objects[0].recipe.base).end.Z(), 5420, 1e-6);
+  EXPECT_NEAR(std::get<LinearMember>(def->objects[0].recipe.base).end.Z(), 5420 + 24, 1e-6);
   ASSERT_TRUE(m.undo());
-  EXPECT_NEAR(endpoint(column, true).Z(), 5960, 1e-6);
+  EXPECT_NEAR(endpoint(column, true).Z(), 5960 + 24, 1e-6);
   ASSERT_TRUE(m.redo());
   const auto regenerated = m.generateFrame(json{{"replace", made["frame"]}}.dump());
   ASSERT_TRUE(regenerated) << regenerated.error();
-  EXPECT_NEAR(endpoint(role("through_column").front(), true).Z(), 6260, 1e-6);
+  EXPECT_NEAR(endpoint(role("through_column").front(), true).Z(), 6260 + 24, 1e-6);
 }
 
 TEST_F(Frames, ReopenedFrameRegeneratesAndSharesDefinitions) {

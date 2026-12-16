@@ -126,7 +126,7 @@ class NoboriGui : public QObject {
     std::string one;
     for (const auto& o : m.document().objects())
       if (o.attributes.count("kind") && o.attributes.at("kind") == "sloped_beam") ++beams, one = o.id;
-    QCOMPARE(beams, 14);
+    QCOMPARE(beams, 14 + 4);  // lane ownerans1: + the 4 けらばの登り梁 (both verges, both slopes)
     const double height = call("roof_info", {{"id", roof}}).at("result").at("height").get<double>();
     QVERIFY2(height > eave + 200, qPrintable(QString::number(height)));
     if (const QByteArray shots = qgetenv("SBR_NOBORI_SHOTS"); !shots.isEmpty()) {

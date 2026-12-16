@@ -213,7 +213,7 @@ TEST_F(Rebar, StripFootingBarsOnlyOverTwoHundredFortyAndPassagesCutFromTheTop) {
   gp_Trsf toLocal;
   toLocal.SetTransformation(spec.frame);
   bool marked = false;
-  for (const auto& i : foundationPassageMarks(m.document(), spec, toLocal)) marked |= i.text == "人通口 W600";
+  for (const auto& i : foundationPassageMarks(m.document(), spec, toLocal)) marked |= i.text.rfind("人通口 W600", 0) == 0;  // lane ownerans1: and its reinforcement
   EXPECT_TRUE(marked);
   // An outer stem is refused.
   EXPECT_FALSE(m.generateFoundation(json{{"replace", plan}, {"inputs", {{"passages", {{{"at", {1500, 0}}}}}}}}.dump()));

@@ -1010,17 +1010,42 @@ std::vector<KanabakariDrawing> kanabakariDrawings(const Document& document, cons
   const auto cuts = cutsOf(document, m, detailDrawingsOf(document));
   for (std::size_t i = 0; i < cuts.size(); ++i) {
     const std::string name = cuts.size() > 1 ? "矩計図 " + std::to_string(i + 1) : "矩計図";
-    // 1:30 when the drawing and its table fit the paper so (作成基準 4.2: 1/30 又は 1/50), else 1:50.
+    // Lane ownerans1 (the owner's answer 2026-12-16: 「慣習に則って」): a 矩計図 is drawn at 1:30 (the usual 1:20〜1:30;
+    // 1:50 is a 断面図's scale, and before this one that did not fit with its table fell to it). When the drawing and its
+    // table do not fit the paper together, the table goes on a sheet of its own after it (the drawing stays 1:30).
+    // The drawing that does not fit by itself either goes on the next larger paper that holds it (never made smaller,
+    // as the framing plans), told in its notes.
     KanabakariDrawing drawing = drawingOf(document, m, cuts[i], name, 30.0);
-    bool fits = paper == "auto";
-    if (!fits && drawing.view.notes.empty()) {
+    if (paper != "auto") {
       draw::SheetSpec sheet;
       sheet.scale = 30.0;
       sheet.paper = paper;
       const auto laid = draw::layoutSheetWithTables(drawing.view, {drawing.table}, sheet);
-      fits = laid && !laid->overflows;
+      drawing.tableApart = !laid || laid->overflows;
+      if (drawing.tableApart) {
+        // the notes say how the drawing was cut and measured: they stay with the drawing
+        for (std::string& n : drawing.table.notes) drawing.view.calculationNotes.push_back(std::move(n));
+        drawing.table.notes.clear();
+        const auto alone = draw::layoutSheetWithTables(drawing.view, {}, sheet);
+        if (!alone || alone->overflows) {
+          static const char* const papers[] = {"A4", "A3", "A2", "A1"};
+          bool past = false;
+          for (const char* larger : papers) {
+            if (past) {
+              sheet.paper = larger;
+              const auto there = draw::layoutSheetWithTables(drawing.view, {}, sheet);
+              if (there && !there->overflows) {
+                drawing.paper = larger;
+                drawing.view.calculationNotes.push_back("矩計図は慣習の縮尺（1:20〜1:30）の 1:30 のまま描くため、" + std::string(larger) +
+                                                        " の紙にしています（" + paper + " には入りません）");
+                break;
+              }
+            }
+            past = past || paper == larger;
+          }
+        }
+      }
     }
-    if (!fits) drawing = drawingOf(document, m, cuts[i], name, 50.0);
     out.push_back(std::move(drawing));
   }
   return out;

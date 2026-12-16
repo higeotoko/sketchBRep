@@ -14,7 +14,9 @@ SBR_AI_BRIDGE_NAME をレーン専用の名前にして、その名前でアプ�
 - 1階は L 字（通り芯 13×10 間の箱から、北東の 8×4 間を欠く）。帯（南）は 13×6 間（11,830×5,460）、袖（北西）は 5×4 間（4,550×3,640）。
   generate_frame の first_floor.outline で作る（docs/lanes/lshape.md）。
 - 2階は帯の東の 7×6 間（6,370×5,460）だけ。帯の西の 6 間と袖は平屋（下屋）。
-- 屋根：1階の L 字の外周に寄棟を描き（入隅に谷）、上の階の形で切る（cut_roof_by_upper_storey）。残った L 字の屋根が下屋。
+- 屋根：下屋（帯の西の 6 間と袖の L 字）は、2 階の西の外壁（X7）に上端が取り付き西へ下がる片流れ（レーン ownerans1、オーナーの答え
+  2026-12-16「参考図面に準じて」：熊本県の作成例の下屋と同じ形。下屋の垂木の上端が 2 階の壁に来て、垂木掛けで受ける）。
+  前は L 字の外周に寄棟を描いて上の階の形で切っていた（下屋の棟が 2 階の壁に突き当たり、垂木掛けが付かなかった）。
   2階の上は切妻（棟は東西）。屋根の構成は両方とも「屋根 金属板 立平葺き」（set_roof_type metal_standing_seam）。
 - 敷地：20 m×15 m、東に幅員 4 m の道路 1 本。法22条区域（防火・準防火地域の指定なし）、第一種住居地域、横浜市 第5種高度地区。
 
@@ -133,6 +135,9 @@ FRAME_BASE = {
                        {"from": [0, 6], "to": [5, 6]}, {"from": [3, 6], "to": [3, 10]}],
     # 階段（ホール・階段の北の端、西から東へ上がる）の上の 2 階の床を開ける。
     "floor_openings": [{"storey": 2, "x": [6, 10], "y": [5, 6]}],
+    # 1FL は設計で決めた FL1（壁・室・設備と同じ高さ）。床の積み上げ（標準：根太＋合板 12＋仕上げ 12、レーン ownerans1）は
+    # 1FL を動かさず、基礎天端の方で合わせる（基礎天端 GL+376。告示1347号の立上り 30 cm 以上は満たす）。
+    "levels": {"first_fl": FL1},
 }
 
 SLIDE = {"type": "sliding_double"}
@@ -289,6 +294,8 @@ FIXTURES = [
 SX, SY, SW, SD = SITE
 SITE_PTS = [[SX, SY, 0], [SX + SW, SY, 0], [SX + SW, SY + SD, 0], [SX, SY + SD, 0]]
 L_MM = [[x(i), x(j)] for i, j in L_OUTLINE]
+# 下屋の外形（帯の西の 6 間と袖）：辺 1（X7、2 階の西の外壁）が上端。
+LOWER_MM = [[0, 0], [X2, 0], [X2, YB], [XA, YB], [XA, D], [0, D]]
 
 
 def dev(kind, pos, air=None, note=None, mount=None):
@@ -358,11 +365,14 @@ def build(path: str) -> list[dict]:
         # 5. 階段（ホール・階段の北の端、西から東へ上がる）
         call("create_stair", {"path": [[X2 + 260, x(5) + 455], [X2 + 260 + 2940, x(5) + 455]], "base": FL1, "top": FL2,
                               "width": 780, "risers": 15, "handrail": "both"}),
-        # 6. 屋根：2階の上は切妻（棟は東西）。1階は L 字の外周全部に寄棟（入隅に谷）を描き、上の階の形で切る。
+        # 6. 屋根：2階の上は切妻（棟は東西）。下屋は L 字（帯の西・袖）の片流れ、上端（X7）が 2 階の西の外壁に取り付く
+        #    （辺 1 = X7 が壁の辺）。西へ下がる。熊本県の作成例の下屋と同じ形（レーン ownerans1）。
         call("create_roof", {"outline": [[X2, 0], [W, 0], [W, YB], [X2, YB]], "kind": "gable", "height": PLATE, "pitch": 4,
                              "eave": 600, "gable_eave": 450, "gable_sides": [1, 3]}, save="roof2"),
-        call("create_roof", {"outline": L_MM, "kind": "hip", "height": FL2, "pitch": 4, "eave": 600}, save="roof1"),
-        call("cut_roof_by_upper_storey", {"id": "$roof1.id"}, save="cut"),
+        # 勾配 1.5 寸：下屋の奥行き 6 間（5,460）を 2 階の壁まで上がるので、4 寸だと壁での高さが FL2＋約 2,180 になり、主寝室の
+        # 西の窓（腰 1,200）が屋根の下に隠れる。1.5 寸で壁の所 FL2＋約 820（金属板の立平葺きの勾配の範囲）。
+        call("create_roof", {"outline": LOWER_MM, "kind": "shed", "height": FL2, "pitch": 1.5, "eave": 600, "gable_eave": 450,
+                             "fall": [-1, 0], "wall_sides": [1]}, save="roof1"),
         call("roof_info", {"id": "$roof1.id"}),
         call("fit_walls_to_roof", {"roof": "$roof2.id"}),
         # 下屋の下の外壁（西・袖の北・袖の東・帯の北の下屋の分・南の下屋の分）を下屋の屋根まで立ち上げる。

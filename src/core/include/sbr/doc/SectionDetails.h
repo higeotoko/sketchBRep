@@ -67,7 +67,13 @@ struct KanabakariDrawing {
   KanabakariCut cut;
   draw::View view;     // made for `scale`
   draw::Table table;   // 各部の構成・仕上げ
-  double scale = 50.0;  // 30 when the drawing with its table fits `paper` at 1:30, else 50
+  // Lane ownerans1 (the owner's answer 2026-12-16: 矩計図の縮尺は「慣習に則って」, 1:20〜1:30; 1:50 is a 断面図's): always 30.
+  // When the drawing and its table do not fit `paper` together, the table goes on a sheet of its own (tableApart).
+  // When the drawing alone does not fit `paper` at 1:30 either, it is drawn on the next larger paper that holds it (as the
+  // framing plans, the owner's answer of docs/lanes/drawmarks.md §11: never made smaller): `paper` ("" = the set's).
+  double scale = 30.0;
+  bool tableApart = false;
+  std::string paper;
 };
 // The 矩計図 of the set (empty: turned off, or no wall): the model's section across the wall, a strip from past the
 // eaves' edge to 1.8 m inside the wall and from under the foundation to the roof, with the heights (the ground, the
