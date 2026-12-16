@@ -226,15 +226,19 @@ inline void add(Hasher& h, const View::Airflow& x) {
   const auto& [a, b, room] = x;
   addAll(h, a, b, room);
 }
+inline void add(Hasher& h, const View::WallOpening& x) {  // lane draftfix
+  const auto& [a, b, out] = x;
+  addAll(h, a, b, out);
+}
 inline void add(Hasher& h, const View& x) {
   const auto& [items, grids, cuts, levels, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,
                levelValueHeight, dimensionTextHeight, noteTextHeight, leaderAngle, roomTags, roomAreas, airflows, minU, minV,
                maxU, maxV, frameExtent, spec, objects, notes, calculationNotes, hatchPatterns, symbols, blanks, trueNorth,
-               siteGroundTable, keyPlan] = x;
+               siteGroundTable, keyPlan, floorPlan, outerOpenings] = x;
   addAll(h, items, grids, cuts, levels, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,
          levelValueHeight, dimensionTextHeight, noteTextHeight, leaderAngle, roomTags, roomAreas, airflows, minU, minV, maxU,
          maxV, frameExtent, spec, objects, notes, calculationNotes, hatchPatterns, symbols, blanks, trueNorth, siteGroundTable,
-         keyPlan);
+         keyPlan, floorPlan, outerOpenings);  // lane draftfix
 }
 inline void add(Hasher& h, const TitleBlock& x) {
   const auto& [project, drawing, number, author, date] = x;

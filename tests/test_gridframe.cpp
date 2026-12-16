@@ -110,8 +110,9 @@ TEST_F(GridFrame, HalfModuleGridLinesAreDrawnApart) {
       if (i.text == "455") { ++small; EXPECT_LT(i.height, 2.5); EXPECT_GE(i.height, draw::kSmallestTextMm); }
       if (i.text == "910") { ++full; EXPECT_NEAR(i.height, 2.5, 1e-9); }
     }
-  EXPECT_EQ(small, 4);
-  EXPECT_EQ(full, 5);
+  // Lane draftfix (A-3): a floor plan's spans on the four sides (under and over, left and right).
+  EXPECT_EQ(small, 8);
+  EXPECT_EQ(full, 10);
 
   // A long name (X3.5: wider than the bubble at 2.5 mm) is written to fit in its circle.
   ok("set_grid", {{"grid", grid}, {"x", json::array({{{"name", "X1"}, {"position", 0}}, {{"name", "X2"}, {"position", 910}}, {{"name", "X3"}, {"position", 1820}},

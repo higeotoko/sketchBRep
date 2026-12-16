@@ -3867,9 +3867,11 @@ TEST_F(Schedules, ProjectOutlineReadsTheSiteAndTheAreas) {
   ok("set_site_zone", {{"zone", "residential"}, {"source", "架空の都市計画図"}});
   outline = sbr::doc::scheduleTable(modeler.document(), 10);
   EXPECT_EQ(rowOf(outline, "敷地面積")[1].substr(0, 6), "192.00");  // 16 m x 12 m
-  // Lane sitedraw: in the zoning rows (one sheet): the 採光 zone in the 用途地域 row's note, the ratio in 指定建蔽率・容積率's.
+  // Lane sitedraw: in the zoning rows (one sheet): the 採光 zone in the 用途地域 row's note.
   EXPECT_NE(rowOf(outline, "用途地域・高度地区・風致")[2].find("採光の区分 住居系"), std::string::npos);
-  EXPECT_NE(rowOf(outline, "指定建蔽率・容積率")[2].find("建蔽率 25.00 %"), std::string::npos);  // 48 / 192
+  // Lane draftfix (A-6): the plan's ratio in the content beside the designated one; not given: 未入力 and where to enter it.
+  EXPECT_EQ(rowOf(outline, "建蔽率／容積率（計画と指定）")[1], "25.00 %（指定 未入力）／25.00 %（指定 未入力）");  // 48 / 192
+  EXPECT_NE(rowOf(outline, "建蔽率／容積率（計画と指定）")[2].find("set_project_outline"), std::string::npos);
   sbr::doc::DrawingSetSpec spec;
   spec.title.project = "架空の家";
   const auto set = sbr::doc::drawingSet(modeler.document(), spec);

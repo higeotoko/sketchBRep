@@ -8405,8 +8405,14 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     std::string scaleGroup;
     // Lane drawmarks (§11): the paper of this sheet when not the set's (a framing plan that does not fit at its scale).
     std::string paper;
+    // Lane draftfix (製図レビュー A-1): an elevation whose road slant (道路斜線) is drawn on a sheet of its own, that sheet's
+    // name (the elevation keeps its scale); empty: none.
+    std::string slantSheet;
   };
+  // Lane draftfix (A-1): the sheets of the road slant put apart from their elevations start with this.
+  static const std::string kSlantSheet = "道路斜線の検討図";
   const auto chosenScales = sheetScalesOf(document);  // lane hfinish
+  std::vector<Planned> planned;  // lane draftfix: before finishView, which reads it
   // docs/lanes/sheetnotes.md: the stairs' figures and the rooms with fire under a storey's plan; the finishes under the
   // elevations. Lane hdraw: one place for both layouts (the first, and the second with the sheet numbers: the notes were
   // added to the first only, so the sheets of the set had none of them).
@@ -8425,8 +8431,19 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     markDetailDrawings(document, v);  // A6-6 (docs/lanes/kanabakari.md): the 展開記号 and 矩計図 cuts on the plans
     addSheetNotes(name, spec, v);
     if (groundTableApart) v.siteGroundTable.reset();  // docs/378
+    // Lane draftfix (A-1): an elevation tells where its road slant is drawn, and that the four are at one scale.
+    for (const Planned& q : planned) {
+      if (q.name != name || spec.kind != draw::ViewKind::Elevation) continue;
+      if (!q.slantSheet.empty())
+        v.calculationNotes.push_back("道路斜線は、4 面の立面図の縮尺をそろえるため、この図には描かず「" + q.slantSheet + "」に描いています。");
+      const double chosen = q.chosenScale > 0 ? q.chosenScale : 0.0;
+      if (q.scaleGroup == "立面図" && chosen > 0 && q.scale > chosen + 0.5) {
+        char words[200];
+        std::snprintf(words, sizeof words, "1:%.0f では紙に入らない面があるため、4 面の立面図をそろえて 1:%.0f で描いています。", chosen, q.scale);
+        v.calculationNotes.push_back(words);
+      }
+    }
   };
-  std::vector<Planned> planned;
   std::set<std::string> preparedEarly;  // lane perfdrawings3: the drawings whose hidden lines were worked out while planning
   // Sections (docs/132).
   struct Cut {
@@ -8611,6 +8628,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     view.heightDims = true;  // docs/296
     view.roadSlant = roadSlant;  // docs/317
     planned.push_back({view.title, view, std::nullopt, {}});
+    planned.back().scaleGroup = "立面図";  // lane draftfix (A-1): the four at one scale (製図の慣行)
   }
   // Lane perfdrawings3: the hidden lines of the plans, sections and elevations (and of the site plan), the heaviest of the
   // set, worked out at once now: the drawings made on the way below look the same way at the same bodies (the 見付面積算定図
@@ -9195,7 +9213,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(pi), split.begin(), split.end());
       }
     }
-    const Planned p = planned[pi];
+    Planned p = planned[pi];  // lane draftfix: its road slant may be put apart below
     draw::SheetSpec sheetSpec;
     sheetSpec.scale = p.scale > 0 ? p.scale : spec.scale;
     sheetSpec.paper = p.paper.empty() ? spec.paper : p.paper;  // lane drawmarks (§11)
@@ -9278,6 +9296,29 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         planned[pi].beside.clear();
         planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(pi) + 1, moved.begin(), moved.end());
         laid = draw::layoutSheetWithTables(*named, {}, sheetSpec);
+      }
+      // Lane draftfix (製図レビュー A-1): an elevation that runs off its paper with its road slant keeps its scale (the four
+      // elevations read side by side at one scale): the slant goes to a sheet of its own right after it, the same
+      // elevation with the slant (道路斜線の検討図, put smaller to fit where it must: it is a study of the heights, not the
+      // elevation), and the elevation is drawn without it, saying where it is.
+      if (fixedPaper && laid && laid->overflows && p.view && p.view->kind == draw::ViewKind::Elevation && p.view->roadSlant &&
+          p.name.rfind(kSlantSheet, 0) != 0) {
+        Planned study;
+        study.name = kSlantSheet + "（" + p.name.substr(0, p.name.rfind("立面図")) + "）";
+        study.view = *p.view;
+        study.view->title = study.name;
+        study.scaleKind = p.scaleKind;
+        study.chosenScale = p.chosenScale;
+        study.scale = p.scale;
+        planned[pi].view->roadSlant.reset();
+        planned[pi].slantSheet = study.name;
+        p = planned[pi];
+        if (auto without = viewAt(sheetSpec.scale)) {
+          named = std::move(without);
+          laid = draw::layoutSheetWithTables(*named, planned[pi].beside, sheetSpec);
+          planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(pi) + 1, std::move(study));
+          if (only && !planKept) onlyApartNames.insert(planned[pi + 1].name);
+        }
       }
       // docs/378: a drawing that still runs off, at the next smaller scale: made again for it, so its words are
       // placed where they are clear at that scale.

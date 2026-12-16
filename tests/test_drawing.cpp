@@ -1582,7 +1582,7 @@ TEST(Drawing, GridSpansKeepClearOfTheOutermostWords) {
     ++whole;
     EXPECT_TRUE(textIsClear(i, gridLines, 100, 0.0));
   }
-  EXPECT_EQ(whole, 1);
+  EXPECT_EQ(whole, 2);  // lane draftfix (A-3): a floor plan's whole under and over it
   EXPECT_EQ(named, 1);
 }
 

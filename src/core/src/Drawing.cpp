@@ -2815,6 +2815,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // Door / window symbols of the openings this plan cuts through, to their real width and
   // the wall's thickness (OpeningSymbols.h).
   if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9) {
+    // Lane draftfix (A-3〜A-5): a floor plan (平面図) is laid out with its three tiers of dimensions (DrawingSheet.cpp).
+    view.floorPlan = spec.annotations && spec.grid && !spec.window && spec.framingPreset.empty() && !spec.memberLabels &&
+                     spec.bracingFloor.empty() && !spec.columnJoints && !spec.insulation && !spec.pilePlan && spec.roles.empty() &&
+                     spec.within.empty() && spec.roofZone.empty();
     SymbolOptions symbols;
     symbols.z = spec.frame.Location().Z();
     symbols.only = &drawn;
@@ -2956,6 +2960,18 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // docs/353: placed on the sheet, where it is clear of the lines and words there (a door's swing, an
         // undercut's arrow, a detector's symbol): an interior door's "WD1" sat on them.
         view.bracingMarks.push_back({mark.points.front(), mark.text, mark.height, true});
+        // Lane draftfix (A-3): an outer wall's opening, for the floor plan's openings' tier (its edges along the wall).
+        if (!r.inner && r.width > 0) {
+          const gp_Vec along = gp_Vec(r.normal).Crossed(gp_Vec(0, 0, 1));
+          if (along.Magnitude() > 1e-9) {
+            const gp_Pnt c(r.center.X(), r.center.Y(), symbols.z);
+            const gp_Vec half = along.Normalized() * (r.width / 2);
+            const gp_Pnt2d mid = proj.uv(c), outer = proj.uv(c.Translated(gp_Vec(r.normal)));
+            const gp_Vec2d out(mid, outer);
+            if (out.Magnitude() > 1e-9)
+              view.outerOpenings.push_back({proj.uv(c.Translated(-half)), proj.uv(c.Translated(half)), out.Normalized()});
+          }
+        }
       }
     }
   }

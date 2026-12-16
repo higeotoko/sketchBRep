@@ -349,6 +349,16 @@ struct View {
   // paper mm, its top right corner at (0, 0). The layout puts it in the drawing area's top right corner (left of the north
   // mark) and keeps the drawing out of its width.
   std::vector<Item> keyPlan;
+  // Lane draftfix (docs/lanes/draftfix.md, 製図レビュー A-3〜A-5): a floor plan (平面図: not a framing, bracing, insulation
+  // or pile plan), laid out with the three tiers of dimensions on each side (openings, grid spans, whole) and its grid
+  // lines kept to the building; and the openings in its outer walls (their edges along the wall, view units, and the way
+  // out of the wall), for the openings' tier.
+  bool floorPlan = false;
+  struct WallOpening {
+    gp_Pnt2d a, b;
+    gp_Vec2d out;
+  };
+  std::vector<WallOpening> outerOpenings;
 };
 
 // The view of the visible model. Heavy for large models (hidden lines):

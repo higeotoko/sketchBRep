@@ -514,26 +514,30 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
                       (value("scenic_district").empty() ? missing : value("scenic_district")),
                   "高さ制限の条件・入力した項目"});
   // 指定建蔽率・容積率 (the 容積率 also from the 日影規制's conditions when not given here), with the site's as 参考.
+  // Lane draftfix (製図レビュー A-6): the plan's ratios in the content with the designated ones (27.64 % ≦ 60 %), as the
+  // 申請書 and the area tables write them: the content read 「未入力／未入力」 with the plan's ratios only in the note as 参考.
+  // A designated value not given reads 「（指定 未入力）」 and the note says where it is entered. One row, its cells no
+  // wider than the others' (a wider one split the 計画概要 onto two sheets).
   {
     std::string coverage = value("designated_coverage"), far = value("designated_far");
     const ShadowConditions shadow = shadowConditions(document);
     if (far.empty() && shadow.farPercent > 0) far = std::to_string(shadow.farPercent);
-    // The site's own ratios (as the sheet had them in rows of their own, 熊本 0-1's 建ぺい率・容積率), compared as 参考.
-    std::string note;
-    const auto compare = [&](const std::string& limit, std::optional<double> actual, const char* name) {
-      if (!actual) return;
-      note += std::string(note.empty() ? "" : "・") + name + " " + fixed(*actual, 2) + " %";
+    const auto cell = [&](const std::string& limit, std::optional<double> actual) {
       double l = 0;
       try {
         l = limit.empty() ? 0 : std::stod(limit);
       } catch (...) {
       }
-      if (l > 0) note += std::string(*actual <= l + 1e-9 ? " ≦ " : " ＞ ") + fixed(l, 0) + " %";
+      const std::string plan = actual ? fixed(*actual, 2) + " %" : "未計算";
+      if (limit.empty()) return plan + "（指定 " + missing + "）";
+      const std::string designated = (l > 0 ? fixed(l, 0) : limit) + " %";
+      if (!actual || !(l > 0)) return plan + "（指定 " + designated + "）";
+      return plan + (*actual <= l + 1e-9 ? " ≦ " : " ＞ ") + designated;
     };
-    compare(coverage, coveragePercent, "建蔽率");
-    compare(far, floorAreaRatioPercent, "容積率");
-    note += note.empty() ? "入力した項目" : "（参考。緩和は見ていない）";
-    rows.push_back({"指定建蔽率・容積率", (coverage.empty() ? missing : coverage + " %") + "／" + (far.empty() ? missing : far + " %"), note});
+    const std::string basis = coverage.empty() || far.empty() ? "指定は未入力：計画概要に入れる（set_project_outline）"
+                              : !coveragePercent || !floorAreaRatioPercent ? "未計算：敷地の境界・面積の表から出せない"
+                                                                           : "面積 ÷ 敷地面積（参考。緩和は見ていない）";
+    rows.push_back({"建蔽率／容積率（計画と指定）", cell(coverage, coveragePercent) + "／" + cell(far, floorAreaRatioPercent), basis});
   }
   const ShadowRegulationResult shadow = shadowRegulationCheck(document);
   const ShadowMeasure& m = shadow.measure;
