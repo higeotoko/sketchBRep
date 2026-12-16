@@ -42,6 +42,8 @@ const std::vector<std::string> kRules = {"COM-01", "COM-02", "COM-03", "MOD-01",
                                          "NOB-01", "NOB-02", "NOB-03", "NOB-04", "NOB-05", "NOB-06",
                                          // lane framecheck: the brace's ends (令45条3項・平12建告1460号 第一号)
                                          "BRC-01", "BRC-02",
+                                         // lane posts (D-5): a second-storey bearing wall over the first storey's
+                                         "BRC-03",
                                          // lane facepanel (M-7): the 面材's joints and edges (告示1100号 第一第二号)
                                          "PNL-01", "PNL-02"};
 std::string attr(const Object& o, const std::string& key) {
@@ -1650,6 +1652,76 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
           emit("BRC-02", targets, "fail", "brace_end_past_column",
                "筋かい " + b.name + " の" + off + "にあります（横架材の中に入っています）。柱と横架材の仕口に届く高さにします。直し方：筋かいの端をその位置の横架材の下端に合わせます",
                {{"ends", gaps}, {"unit", "mm"}}, {{"contact_tolerance", tol}, {"unit", "mm"}});
+      }
+    }
+    // Lane posts (D-5, docs/453 §4.2): BRC-03, a brace of an upper storey over the storey below: a brace (or a 面材 of a
+    // bearing wall, wall_panel) of the storey below on the same line under at least half of it: pass (上下の耐力壁がそろう).
+    // Else a beam (胴差・床梁) under its whole width: 要確認 (not_evaluated: the wall's forces go down through the beam to
+    // the columns at its ends, which is not evaluated; 慣行 places a bearing wall over one, 2 階の耐力壁の直下率). Neither:
+    // 要確認 too (BRC-01 tells the end without a 横架材). Geometry only; no law value is used.
+    if (wanted.count("BRC-03")) {
+      const auto braces = frameBraces(d, scope);
+      double lowest = 1e300;
+      for (const auto& b : braces)
+        if (b.evaluable) lowest = std::min(lowest, b.low.at.Z());
+      struct Wall {
+        gp_Pnt a, b;
+        double z;
+      };
+      std::vector<Wall> below;  // the bearing walls of the storey below (plan segments) and the beams
+      std::vector<Bnd_Box> beams;
+      for (const auto& b : braces)
+        if (b.evaluable) below.push_back({b.low.at, b.high.at, b.low.at.Z()});
+      for (const auto& m : members) {
+        if (m.role == "rim_beam" || m.role == "floor_beam") beams.push_back(m.bounds);
+        if (m.role == "wall_panel" && !m.bounds.IsVoid()) {
+          double x0, y0, z0, x1, y1, z1;
+          m.bounds.Get(x0, y0, z0, x1, y1, z1);
+          if (x1 - x0 >= y1 - y0) below.push_back({gp_Pnt(x0, (y0 + y1) / 2, z0), gp_Pnt(x1, (y0 + y1) / 2, z0), z0});
+          else below.push_back({gp_Pnt((x0 + x1) / 2, y0, z0), gp_Pnt((x0 + x1) / 2, y1, z0), z0});
+        }
+      }
+      for (const auto& b : braces) {
+        stop();
+        if (!b.evaluable || b.low.at.Z() < lowest + 1500) continue;  // the lowest storey's
+        const gp_Pnt p(b.low.at.X(), b.low.at.Y(), 0), q(b.high.at.X(), b.high.at.Y(), 0);
+        const double length = p.Distance(q);
+        if (length < 1) continue;
+        const gp_Vec dir(p, q);
+        const gp_Vec u = dir / length;
+        double under = 0;
+        for (const auto& w : below) {
+          if (w.z > b.low.at.Z() - 1500) continue;  // not of the storey below
+          const gp_Pnt a(w.a.X(), w.a.Y(), 0), e(w.b.X(), w.b.Y(), 0);
+          const auto off = [&](const gp_Pnt& r) { return std::abs(gp_Vec(p, r).Crossed(u).Z()); };
+          if (off(a) > 120 || off(e) > 120) continue;
+          const double t0 = gp_Vec(p, a).Dot(u), t1 = gp_Vec(p, e).Dot(u);
+          under += std::max(0.0, std::min(length, std::max(t0, t1)) - std::max(0.0, std::min(t0, t1)));
+        }
+        const json measured = {{"from", point(b.low.at)}, {"to", point(b.high.at)}, {"plan_length", std::round(length)},
+                               {"under_bearing_walls", std::round(std::min(under, length))}, {"unit", "mm"}};
+        const json required = {{"rule", "上の階の耐力壁（筋かい）の下に、下の階の耐力壁（筋かい・面材）が同じ通りに半分以上ある"},
+                               {"basis", {{"type", "practice"},
+                                          {"text", "上下の耐力壁をそろえる（直下率）のは慣行。法に数の決まりは無い。そろわない所は、受ける梁と下の柱へ力が流れるかを構造の検討で確かめる（要確認）"}}}};
+        if (under >= length / 2) {
+          emit("BRC-03", {b.id}, "pass", "bearing_wall_below", "筋かい " + b.name + " の下に、下の階の耐力壁があります（上下がそろっています）",
+               measured, required);
+          continue;
+        }
+        bool onBeam = false;
+        for (const auto& box : beams) {
+          if (box.IsVoid()) continue;
+          double x0, y0, z0, x1, y1, z1;
+          box.Get(x0, y0, z0, x1, y1, z1);
+          if (z1 < b.low.at.Z() - 400 || z0 > b.low.at.Z() + 50) continue;
+          const auto inside = [&](const gp_Pnt& r) { return r.X() >= x0 - 60 && r.X() <= x1 + 60 && r.Y() >= y0 - 60 && r.Y() <= y1 + 60; };
+          if (inside(p) && inside(q)) onBeam = true;
+        }
+        emit("BRC-03", {b.id}, "not_evaluated", onBeam ? "bearing_wall_on_beam" : "bearing_wall_over_nothing",
+             "要確認：2階の筋かい " + b.name + " の下に、1階の耐力壁がありません" +
+                 (onBeam ? "（胴差・床梁が受けます）。筋かいの力が梁から下の柱へ流れるか（梁の大きさ・下の柱）を構造の検討で確かめるか、1階の同じ通りに耐力壁を足します"
+                         : "（下で受ける梁もありません）。耐力壁の位置を見直すか、受ける梁を足してください"),
+             measured, required);
       }
     }
     // Lane facepanel (M-7, docs/lanes/facepanel.md): the 面材 of the bearing walls (wall_panel), sheet by sheet.

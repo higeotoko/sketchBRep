@@ -102,6 +102,9 @@ void addSlopedBeamMarks(const doc::Document& document, const ViewSpec& spec, con
 // 1階床伏図's sills (outlined) and the columns on them; every 床伏図・小屋伏図's joints (継手) of the horizontal members it drew.
 void addFloorFramingMarks(const doc::Document& document, const ViewSpec& spec, const std::set<std::string>& drawn, View& view);
 std::set<std::string> floorFramingRolesMarked();
+// Lane posts (DrawingPosts.cpp, docs/453 D-5・D-15・D-16): the 2階床伏図's and the 軸組図's 上階柱 and 受け梁 (a second-storey
+// column on a beam), a 軸組図's through columns drawn on past the beams framing into them, the 床伏図's 跳ね出し梁・持ち出し材.
+void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& view);
 // The roof plane's members (登り梁・棟木・母屋・隅木・谷木・垂木): the 登り梁's sheet of a split 小屋伏図.
 const std::vector<std::string>& roofPlaneRoles();
 // The 小屋伏図 as one sheet, or (drawing choice roof_framing_sheets: split, and the frame has 登り梁) two: the 桁の高さ (the

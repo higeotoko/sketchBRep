@@ -59,6 +59,7 @@ ItemOf itemOf(const std::string& rule) {
   if (rule == "PNL-01" || rule == "PNL-02") return {"面材の継ぎ目と周りの受け", 1};  // lane facepanel (M-7)
   if (rule == "COM-02" || rule == "TMB-02") return {"横架材・柱の受け（梁・まぐさ・窓台・柱脚）", 2};
   if (rule == "TMB-01") return {"上の階の柱の下の支え", 3};
+  if (rule == "BRC-03") return {"上の階の耐力壁の下の耐力壁・梁", 3};  // lane posts (D-5)
   if (rule == "TMB-03") return {"通し柱", 4};
   if (rule == "LAT-01") return {"壁量", 5};
   if (rule == "LAT-02") return {"釣り合い（四分割法）", 6};

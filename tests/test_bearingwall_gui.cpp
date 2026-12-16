@@ -101,12 +101,14 @@ class BearingWallGui : public QObject {
     QCOMPARE(m.history().undoCount(), before);
     QCOMPARE(construction::bearingWalls(m).at("count").get<int>(), 0);
 
-    // Two columns of the frame selected: the interval between them.
+    // Two columns of the frame selected: the interval between them. Lane posts (D-15): the default through columns are the
+    // corners only, so X6Y1 is a 管柱 pair now: the first storey's column there (a 管柱 or a through column) is taken.
     std::vector<doc::ObjectId> ends;
     for (const auto& o : m.document().objects()) {
-      if (!o.attributes.count("kind") || o.attributes.at("kind") != "through_column") continue;
+      if (!o.attributes.count("kind") || (o.attributes.at("kind") != "through_column" && o.attributes.at("kind") != "column")) continue;
       double a, b, c, d, e, f;
       m.document().worldBounds(o).Get(a, b, c, d, e, f);
+      if (c > fl1 + 100 || f < fl1 + 100) continue;  // not standing through the first storey
       if (std::abs((b + e) / 2) < 1 && (std::abs((a + d) / 2 - 5 * M) < 1 || std::abs((a + d) / 2 - 6 * M) < 1)) ends.push_back(o.id);
     }
     QCOMPARE(ends.size(), std::size_t(2));

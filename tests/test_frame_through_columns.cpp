@@ -77,14 +77,25 @@ struct ThroughColumns : testing::Test {
 };
 }  // namespace
 
-// The default stays as it was: every column on the second floor's outline is a through column.
-TEST_F(ThroughColumns, PerimeterIsTheDefault) {
+// Lane posts (D-15): the default is key, the second floor's corners and the first storey's corners on its outline
+// (a rectangle: the four corners); the other outline columns are 管柱 pairs and the 胴差 runs from corner to corner.
+// perimeter keeps every outline column a through column, as the default was before.
+TEST_F(ThroughColumns, KeyIsTheDefault) {
   const auto r = frame({{"x_bays", 4}, {"y_bays", 4}});
+  EXPECT_EQ(members("through_column").size(), 4u);
+  EXPECT_EQ(kind("column/2/0/1"), "column");
+  EXPECT_EQ(kind("column/2/0/2"), "column");
+  EXPECT_EQ(members("rim_beam", "floor2/rim/").size(), 4u);
+  EXPECT_FALSE(warns(r, "2階の隅柱"));  // the corners are through columns
+  EXPECT_TRUE(warns(r, "隅柱に準ずる柱"));  // the rest is told not evaluated
+}
+TEST_F(ThroughColumns, PerimeterAsTheDefaultWasBefore) {
+  const auto p = frame({{"x_bays", 4}, {"y_bays", 4}, {"through_columns", "perimeter"}});
   EXPECT_EQ(members("through_column").size(), 16u);
   EXPECT_EQ(kind("column/2/0/1"), "through_column");
   EXPECT_EQ(kind("column/2/0/2"), "");
   EXPECT_EQ(members("rim_beam", "floor2/rim/").size(), 16u);
-  EXPECT_FALSE(warns(r, "令第43条第5項"));
+  EXPECT_FALSE(warns(p, "令第43条第5項"));
 }
 
 // "corners": the second floor's four corners are through columns; the other columns on its outline are 管柱 (one
