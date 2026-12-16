@@ -741,6 +741,7 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
     }
     const double step = 3.0 * sp;
     const std::vector<std::string> given = lines;
+    double wordHeight = 2.5;  // lane draftfix: 2 mm as the last try in a crowded small earth floor
     const auto block = [&](const gp_Pnt2d& at) {
       std::vector<Item> out;
       for (std::size_t k = 0; k < lines.size(); ++k) {
@@ -749,7 +750,7 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
         text.pen = Pen::Text;
         text.hAlign = 1;
         text.vAlign = 1;
-        text.height = foundation ? 2.0 : 2.5;
+        text.height = foundation ? 2.0 : wordHeight;
         text.text = lines[k];
         text.points = {gp_Pnt2d(at.X(), at.Y() + step * (static_cast<double>(lines.size()) - 1) / 2 - step * static_cast<double>(k))};
         out.push_back(std::move(text));
@@ -771,18 +772,25 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
     // 例題H), its two lines, then as one line (「土間 (FL-180)」, a small earth floor); then as close as before (0.3 mm).
     std::string joined;
     for (const std::string& l : given) joined += (joined.empty() ? "" : " ") + l;
-    for (int attempt = 0; attempt < 3 && !placed; ++attempt) {
-    const double gap = attempt < 2 ? 0.8 : 0.3;
-    lines = attempt == 1 ? std::vector<std::string>{joined} : given;
-    for (int ring = 0; ring <= 12 && !placed; ++ring)
+    // Then (例題H: a small 土間 with a brace's mark in it, 「(FL-180)」 left on its middle over the mark) clear with no margin,
+    // as the sheet check measures, one line then two; still in the earth floor (never out of it on a long leader).
+    // Last, finer steps (0.5 mm) and the words 2 mm high (a 1-bay 土間 with a brace's mark in it, 例題H). Where none is
+    // clear, its middle, as before (the sheet check names it); never out of the earth floor on a leader.
+    for (int attempt = 0; attempt < 7 && !placed; ++attempt) {
+    const double gap = attempt < 2 ? 0.8 : attempt == 2 ? 0.3 : 0.0;
+    lines = attempt == 1 || attempt == 3 || attempt == 5 ? std::vector<std::string>{joined} : given;
+    wordHeight = attempt >= 5 ? 2.0 : 2.5;
+    const double stepMm = attempt >= 3 ? 0.5 : 1.5;
+    const int rings = attempt >= 3 ? 36 : 12;
+    for (int ring = 0; ring <= rings && !placed; ++ring)
       for (int i = -ring; i <= ring && !placed; ++i)
         for (int j = -ring; j <= ring && !placed; ++j) {
           if (std::max(std::abs(i), std::abs(j)) != ring) continue;
-          const gp_Pnt2d at(e.middle.X() + i * 1.5 * sp, e.middle.Y() + j * 1.5 * sp);
+          const gp_Pnt2d at(e.middle.X() + i * stepMm * sp, e.middle.Y() + j * stepMm * sp);
           if (at.X() < u0 || at.X() > u1 || at.Y() < v0 || at.Y() > v1) continue;
           std::vector<Item> tried = block(at);
           bool clear = true;
-          for (const Item& t : tried) clear = clear && textFitsInside(t, e.outline, sp, 0.3) && textIsClear(t, view.items, sp, gap);
+          for (const Item& t : tried) clear = clear && textFitsInside(t, e.outline, sp, std::min(0.3, gap)) && textIsClear(t, view.items, sp, gap);
           if (!clear) continue;
           chosen = std::move(tried);
           placed = true;
