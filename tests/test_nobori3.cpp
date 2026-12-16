@@ -278,10 +278,13 @@ TEST_F(Nobori3Test, SplitByRoofWithBlockingAndColumns) {
   const auto spec = draw::framingView(m.document(), "roof");
   ASSERT_TRUE(spec);
   const auto sheets = draw::detail::roofFramingSheets(m.document(), *spec);
-  ASSERT_EQ(sheets.size(), 2u);
+  // lane roofframe (D-21): the 下屋 on a sheet of its own (下屋伏図), after the upper roof's two
+  ASSERT_EQ(sheets.size(), 3u);
+  EXPECT_EQ(sheets[2].title, "下屋伏図");
   const auto plates = draw::makeView(m.document(), sheets[0]);
   const auto upper = draw::makeView(m.document(), sheets[1]);
-  ASSERT_TRUE(plates && upper);
+  const auto lean = draw::makeView(m.document(), sheets[2]);
+  ASSERT_TRUE(plates && upper && lean);
   const auto has = [](const draw::View& v, const char* letter) {
     return std::any_of(v.members.begin(), v.members.end(), [&](const auto& k) { return k.text.rfind(letter, 0) == 0; });
   };
@@ -290,7 +293,8 @@ TEST_F(Nobori3Test, SplitByRoofWithBlockingAndColumns) {
     lowerRafters |= o.attributes.count("frame_key") && o.attributes.at("frame_key").rfind("roof/lower/", 0) == 0 &&
                     o.attributes.at("kind") == "rafter";
   if (lowerRafters) {
-    EXPECT_TRUE(has(*plates, "R"));   // the 下屋's 垂木 on the 桁の高さ's sheet
+    EXPECT_TRUE(has(*lean, "R"));     // the 下屋's 垂木 on the 下屋伏図 (lane roofframe; before: the 桁の高さ's sheet)
+    EXPECT_FALSE(has(*plates, "R"));
     EXPECT_FALSE(has(*upper, "R"));  // not with the 登り梁
   }
   bool blocking = false;

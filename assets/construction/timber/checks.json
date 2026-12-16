@@ -108,9 +108,9 @@
       {
         "id": "rafter_seat",
         "name": "垂木・隅木・谷木・登り梁の載せ掛け（垂木欠き・小返り）",
-        "roles": [["rafter", "hip_rafter", "valley_rafter", "sloped_beam"], ["eave_beam", "roof_beam", "purlin", "ridge", "beam", "girder"]],
+        "roles": [["rafter", "hip_rafter", "valley_rafter", "sloped_beam"], ["eave_beam", "roof_beam", "purlin", "ridge", "beam", "girder", "rafter_hanger", "horizontal_brace"]],
         "kind": "seat_on_support",
-        "range": "載せる材（桁・小屋梁・母屋・棟木：水平の材）の上端の所で、重なりの上端が支えの上端に合い、深さが、垂木・登り梁は勾配 × 支えの幅の半分、隅木・谷木は自分のせい × √(1 + 勾配²) の内",
+        "range": "載せる材（桁・小屋梁・母屋・棟木、レーン roofframe で垂木掛け・桁の高さの火打梁：水平の材）の上端の所で、重なりの上端が支えの上端に合い、深さが、垂木・登り梁は勾配 × 支えの幅の半分、隅木・谷木は自分のせい × √(1 + 勾配²) の内",
         "status": "cut",
         "basis": {"type": "practice", "text": "垂木の下端を支えの上端の中心を通る面に置くので、支えの上端の山側の角が勾配の分だけ垂木に入る。これは垂木欠き・小返り（形は描いていない）の所で、2 材が同じ場所にあるのではない（レーン roofdraw の除外を表に移した。慣行・要確認。垂木の留め付け（くら金物・ひねり金物など）は評価していない）"}
       },

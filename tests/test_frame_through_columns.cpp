@@ -180,7 +180,7 @@ TEST_F(ThroughColumns, TheStandardFrameWithCorners) {
   EXPECT_EQ(counts.value("column", 0), 64);
   EXPECT_EQ(counts.value("rim_beam", 0), 4);
   EXPECT_EQ(counts.value("column_connection", 0), 136);
-  EXPECT_EQ(counts.value("beam_end_plate", 0), 208);
+  EXPECT_EQ(counts.value("beam_end_plate", 0), 216);  // lane roofframe (D-6): + the 小屋ばり組's 4 corner 火打梁, 2 each
   int joints = 0;
   for (const auto& [key, o] : byKey())
     if (key.rfind("floor2/rim/", 0) == 0 && key.find("/joint/") != std::string::npos) {

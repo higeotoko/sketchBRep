@@ -60,7 +60,7 @@ struct Nobori2Test : testing::Test {
     std::vector<const Object*> out;
     for (const auto& o : m.document().objects())
       if (o.attributes.count("frame_key") && o.attributes.count("kind") && o.attributes.at("kind") == role &&
-          !o.attributes.count("display_only"))
+          !o.attributes.count("display_only") && !o.attributes.count("gable_wall"))  // lane roofframe: not the 妻小屋束
         out.push_back(&o);
     return out;
   }

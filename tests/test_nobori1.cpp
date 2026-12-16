@@ -63,10 +63,13 @@ struct NoboriTest : testing::Test {
       if (o.attributes.count("frame_key")) out[o.attributes.at("frame_key")] = &o;
     return out;
   }
+  // (lane roofframe D-23: the gable walls' 妻小屋束・間柱, told gable_wall, are not the 束 these tests count)
   std::vector<const Object*> ofKind(const std::string& role) const {
     std::vector<const Object*> out;
     for (const auto& [key, o] : byKey())
-      if (o->attributes.count("kind") && o->attributes.at("kind") == role && !o->attributes.count("display_only")) out.push_back(o);
+      if (o->attributes.count("kind") && o->attributes.at("kind") == role && !o->attributes.count("display_only") &&
+          !o->attributes.count("gable_wall"))
+        out.push_back(o);
     return out;
   }
   std::map<std::string, std::array<double, 6>> places() const {

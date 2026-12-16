@@ -2179,14 +2179,25 @@ struct Plan {
     pieces.clear();
     keys.clear();
     std::set<std::string> clipped;
+    // Lane roofframe (D-6, docs/453 §4.2): a corner's 火打梁 is on the outline's beams (胴差・桁・土台), not on the floor's
+    // own: over an opening or an earth floor at the corner it stays whole (it was dropped, so a floor had 3 corners of 4),
+    // told so its height over the stair or the 土間 is looked at.
+    std::vector<std::string> bracesOverHoles;
     for (const auto& p : original) {
       if (!floorOf(p) || (!p.hardware.empty() && p.role != "floor_post")) continue;
       const auto spans = intervals(p);
-      if (spans.size() != 1 || spans[0].first != 0 || spans[0].second != 1) clipped.insert(p.key);
+      if (spans.size() != 1 || spans[0].first != 0 || spans[0].second != 1) {
+        if (p.role == "horizontal_brace") bracesOverHoles.push_back(p.key);
+        else clipped.insert(p.key);
+      }
     }
+    if (!bracesOverHoles.empty())
+      warnings.push_back("床の隅の火打梁 " + std::to_string(bracesOverHoles.size()) +
+                         " 本が床の開口（階段）・土間にかかります。外まわりの梁・土台に掛けたまま残しました（隅の火打は全部の隅に入れる）。"
+                         "階段の頭上・土間の納まりを確かめてください（要確認）。");
     for (const auto& p : original) {
       if (clipped.count(p.key)) {
-        if (p.role == "horizontal_brace" || !p.hardware.empty()) continue;
+        if (!p.hardware.empty()) continue;
         int n = 0;
         for (const auto& span : intervals(p)) {
           Piece segment = p;
@@ -2776,7 +2787,8 @@ struct Plan {
     if (wallStops)
       warnings.push_back("下屋の垂木・棟木などの端 " + std::to_string(wallStops) +
                          " か所を、上の階の壁の外の面で止めました（壁の柱・間柱・筋かいの中に入れない。筋かいは欠き込めません：令45条4項）。"
-                         "壁に留める垂木掛け・受け材は描いていません。納まりと緊結は設計で確かめてください（慣行）。");
+                         "垂木の端は壁に付けた垂木掛けで受けます（rafter_hangers）。棟木・母屋・隅木・谷木の端の受け材（棟木受けなど）は"
+                         "描いていません。納まりと緊結は設計で確かめてください（慣行）。");
     json counts = json::object();
     for (std::size_t n = first; n < pieces.size(); ++n)
       if (pieces[n].hardware.empty()) counts[pieces[n].role] = counts.value(pieces[n].role, 0) + 1;
@@ -2840,7 +2852,10 @@ struct Plan {
       ++n;
     }
   }
+  std::set<std::string> lowerRoofPrefixes = {"roof/lower/"};  // lane roofframe (D-21): the 下屋's parts' keys
   void fitZone(const RoofZone& zone, const std::vector<const construction::RoofFit*>& roofs) {
+    if (zone.lower)
+      for (const auto* roof : roofs) lowerRoofPrefixes.insert("roof/fit/" + roof->id + "/");
     const double z = height(zone.ref);
     // Lane nobori1: a 登り梁 zone has no 小屋梁 across it (only over a column that has nothing else on it).
     const bool nobori = framingOf(zone.name) == "noboribari";
@@ -2851,6 +2866,7 @@ struct Plan {
     for (const auto* roof : roofs) {
       const json counts = nobori ? fitRoofNobori(*roof, zone) : fitRoof(*roof, zone);
       if (nobori) noboriBraces(*roof, zone);  // lane nobori2
+      if (nobori) vergeNote(*roof, zone);     // lane roofframe (D-23)
       // The roof's underside in plan and along its slopes (overhangs included): what a load per roof surface is
       // multiplied by (told only; no load is worked out here).
       double plan = 0, slope = 0;
@@ -2898,6 +2914,45 @@ struct Plan {
                             {"bays_without_roof", bare},
                             {"text", zone.label + "の小屋組を、屋根" + names + "の形に合わせました" +
                                          (nobori ? "（登り梁）。" : "。")}});
+  }
+
+  // Lane roofframe (D-23): a 登り梁 roof's verge (けらば) past its gable wall: the 和小屋's 母屋・棟木 run out under it
+  // (出し母屋), but with 登り梁 only the 棟木 does, and nothing carries the roof's edge between the eaves and the ridge.
+  // Which form carries it (a けらば垂木 on 出し桁 and the 棟木, はね木 from the second 登り梁, ...) is the designer's: told,
+  // with the side and how far out, never made up.
+  json vergeNotes = json::array();
+  void vergeNote(const construction::RoofFit& fit, const RoofZone& zone) {
+    const Rect box = zone.area.box();
+    const double bx0 = x(box.x0), bx1 = x(box.x1), by0 = y(box.y0), by1 = y(box.y1);
+    double rx0 = 1e300, rx1 = -1e300, ry0 = 1e300, ry1 = -1e300;
+    for (const auto& plane : fit.planes)
+      for (const auto& face : plane.faces)
+        for (const auto& loop : face)
+          for (const auto& q : loop) {
+            rx0 = std::min(rx0, q.x), rx1 = std::max(rx1, q.x), ry0 = std::min(ry0, q.y), ry1 = std::max(ry1, q.y);
+          }
+    if (rx0 > rx1) return;
+    const auto outside = [&](int side) {  // a 登り梁 or 垂木 of this roof lying past that side
+      for (const auto& p : pieces) {
+        if (!p.hardware.empty() || (p.role != "sloped_beam" && p.role != "rafter") || p.key.rfind("roof/fit/" + fit.id + "/", 0) != 0) continue;
+        // its farthest end out on that side
+        const double a = side == 0 ? -std::min(p.from.X(), p.to.X()) : side == 1 ? std::max(p.from.X(), p.to.X())
+                       : side == 2 ? -std::min(p.from.Y(), p.to.Y()) : std::max(p.from.Y(), p.to.Y());
+        const double edge = side == 0 ? -bx0 : side == 1 ? bx1 : side == 2 ? -by0 : by1;
+        if (a > edge + 50) return true;
+      }
+      return false;
+    };
+    const double overs[4] = {bx0 - rx0, rx1 - bx1, by0 - ry0, ry1 - by1};
+    const std::string names[4] = {grid.x[box.x0].name, grid.x[box.x1].name, grid.y[box.y0].name, grid.y[box.y1].name};
+    for (int side = 0; side < 4; ++side) {
+      if (overs[side] < 100 || outside(side)) continue;
+      vergeNotes.push_back({{"roof", fit.name}, {"zone", zone.name}, {"wall", names[side]}, {"projection", std::round(overs[side])},
+                            {"status", "not_made"}});
+      warnings.push_back("屋根「" + fit.name + "」の " + names[side] + " 通りのけらばの出 " + mm(overs[side]) +
+                         " mm を受ける材（けらば垂木と出し桁、はね木など）は作っていません。登り梁の屋根では、棟木だけがけらばまで出ます。"
+                         "受け方を設計で決めてください（要確認）。");
+    }
   }
 
   // ---- Lane nobori2 (令46条3項・平28国交告691号 一): the 火打ち of a 登り梁 zone ----
@@ -4005,6 +4060,305 @@ struct Plan {
       fitZone(low, lowerRoofs);
     }
   }
+  // Lane roofframe (D-6, docs/453 §4.2): the 小屋ばり組 of a 和小屋 had no 火打梁 (the floors and a 登り梁 zone had them):
+  // at each outer corner (出隅) of each roof zone - the roof over the top storey (a one-storey house's roof) and the
+  // 下屋 round the second storey - a 火打梁 at the 桁's top across the corner inside, as the floors' (令46条3項・平28国交告691号
+  // 一: 隅角に火打ち材; the same form NOB-03 looks for in a 登り梁 zone, which noboriBraces() makes). The 入隅 gets none,
+  // as the floors. A 登り梁 zone keeps its own (noboriBraces). inputs.roof_braces: false leaves them out (told).
+  json roofBraceNotes = json::array();
+  void roofBraces() {
+    const json asked = inputs.value("roof_braces", json(true));
+    need(asked.is_boolean(), "roof_braces must be true or false (小屋ばり組の隅の火打梁)");
+    if (!asked.get<bool>()) {
+      warnings.push_back("小屋ばり組の隅の火打梁を作っていません（roof_braces: false）。水平構面（平28国交告691号）は設計で確かめてください。");
+      return;
+    }
+    Region lowerArea;
+    lowerArea.rect = false;
+    if (storeys == 2)
+      for (int i = full.x0; i < full.x1; ++i)
+        for (int j = full.y0; j < full.y1; ++j)
+          if (full.cell(i, j) && !upper.cell(i, j)) lowerArea.cells.emplace(i, j);
+    if (!lowerArea.cells.empty()) {
+      lowerArea.x0 = lowerArea.y0 = 1 << 20;
+      lowerArea.x1 = lowerArea.y1 = -1;
+      for (const auto& [i, j] : lowerArea.cells) {
+        lowerArea.x0 = std::min(lowerArea.x0, i), lowerArea.x1 = std::max(lowerArea.x1, i + 1);
+        lowerArea.y0 = std::min(lowerArea.y0, j), lowerArea.y1 = std::max(lowerArea.y1, j + 1);
+      }
+    }
+    struct Zone {
+      const Region* area;
+      std::string ref, prefix, name;
+    };
+    const Region& mainArea = storeys == 2 ? upper : full;
+    std::vector<Zone> zones{{&mainArea, "eave_top", "roof/main", "main"}};
+    if (!lowerArea.cells.empty()) zones.push_back({&lowerArea, "second_fl", "roof/lower", "lower"});
+    for (const auto& zone : zones) {
+      if (framingOf(zone.name) == "noboribari") continue;  // noboriBraces()
+      const Region& area = *zone.area;
+      const double z = height(zone.ref);
+      const double d = std::min({module, x(area.x1) - x(area.x0), y(area.y1) - y(area.y0)}) * .7;
+      int made = 0;
+      for (int i = area.x0; i <= area.x1; ++i)
+        for (int j = area.y0; j <= area.y1; ++j) {
+          if (!area.convexCorner(i, j)) continue;
+          const double sx = area.cell(i, j) || area.cell(i, j - 1) ? 1 : -1,
+                       sy = area.cell(i, j) || area.cell(i - 1, j) ? 1 : -1;
+          member("horizontal_brace", zone.prefix + "/horizontal_brace/" + std::to_string(i) + "/" + std::to_string(j),
+                 gp_Pnt(x(i) + sx * d, y(j), z), gp_Pnt(x(i), y(j) + sy * d, z), zone.ref, zone.ref, "小屋組");
+          ++made;
+        }
+      roofBraceNotes.push_back({{"zone", zone.name}, {"corners", made}, {"level", zone.ref}});
+    }
+  }
+  // Lane roofframe (D-7, docs/453 §4.2): a 下屋's 垂木 stopped at the face of the second storey's wall with nothing under
+  // its top end (the 垂木掛け was "not modelled"). Now a 垂木掛け (role rafter_hanger, 45×105 by default: 慣行・要確認) runs
+  // along that wall's outer face, under the top ends of the rafters that stop there: its inner face on the wall's face
+  // (the columns' and studs' half-thickness off the wall's line), its top on the rafters' underside at its outer face (so
+  // they sit on it), from the grid line at or before the first of them to the one at or after the last (it is fixed to
+  // the wall's columns), within the wall's side. One per wall side and roof plane height (a step in the rafters' tops
+  // starts another). The fixing (ボルト・釘) is not modelled.
+  json hangerNotes = json::array();
+  void rafterHangers() {
+    if (storeys != 2) return;
+    double wallHalf = section("stud").depth / 2;
+    for (const char* role : {"column", "through_column"})
+      wallHalf = std::max(wallHalf, std::max(section(role).width, section(role).depth) / 2);
+    const auto sides = upper.sides();
+    struct Group {
+      std::size_t side;
+      int sign;
+      std::string prefix, ref;
+      double top;
+      double lo = 1e300, hi = -1e300;
+      int rafters = 0;
+    };
+    std::vector<Group> groups;
+    std::vector<std::pair<std::size_t, std::size_t>> seated;  // rafter index, group
+    for (std::size_t n = 0; n < pieces.size(); ++n) {
+      const Piece& r = pieces[n];
+      if (!r.hardware.empty() || r.role != "rafter") continue;
+      const auto told = r.attributes.find("upper_wall_end");
+      if (told == r.attributes.end()) continue;
+      const std::size_t cut = r.key.rfind("/rafter/");
+      if (cut == std::string::npos) continue;
+      for (const bool atEnd : {false, true}) {
+        if (told->second != "both" && told->second != (atEnd ? "end" : "start")) continue;
+        const gp_Pnt e = atEnd ? r.to : r.from, o = atEnd ? r.from : r.to;
+        const double run = std::hypot(o.X() - e.X(), o.Y() - e.Y());
+        if (run < 1) continue;
+        const double slope = std::abs(o.Z() - e.Z()) / run;
+        for (std::size_t k = 0; k < sides.size(); ++k) {
+          const auto& s = sides[k];
+          const double w = s.alongX ? y(s.line) : x(s.line);
+          const double de = (s.alongX ? e.Y() : e.X()) - w, d0 = (s.alongX ? o.Y() : o.X()) - w;
+          const double along = s.alongX ? e.X() : e.Y();
+          const double lo = s.alongX ? x(s.from) : y(s.from), hi = s.alongX ? x(s.to) : y(s.to);
+          if (std::abs(de) < wallHalf - 1 || std::abs(de) > wallHalf + r.section.depth + 5 || along < lo - 1 || along > hi + 1 ||
+              std::abs(d0) <= std::abs(de) || (de > 0) != (d0 > 0))
+            continue;
+          // its underside where the hanger's outer face is
+          const double reach = wallHalf + section("rafter_hanger").width;
+          const double t = (reach - std::abs(de)) / (std::abs(d0) - std::abs(de));
+          const double under = e.Z() + (o.Z() - e.Z()) * t - r.section.depth * std::sqrt(1 + slope * slope);
+          const int sign = de > 0 ? 1 : -1;
+          const std::string prefix = r.key.substr(0, cut);
+          auto g = std::find_if(groups.begin(), groups.end(), [&](const Group& q) {
+            return q.side == k && q.sign == sign && q.prefix == prefix && std::abs(q.top - under) < 2;
+          });
+          if (g == groups.end()) {
+            groups.push_back({k, sign, prefix, "second_fl", under});
+            g = groups.end() - 1;
+          }
+          g->top = std::min(g->top, under);
+          g->lo = std::min(g->lo, along - r.section.width / 2);
+          g->hi = std::max(g->hi, along + r.section.width / 2);
+          ++g->rafters;
+          seated.emplace_back(n, static_cast<std::size_t>(g - groups.begin()));
+          break;
+        }
+      }
+    }
+    std::map<std::string, int> numbers;
+    std::vector<std::string> groupKeys;
+    for (const auto& g : groups) {
+      const auto& s = sides[g.side];
+      const auto& lines = s.alongX ? grid.x : grid.y;
+      const double lo = s.alongX ? x(s.from) : y(s.from), hi = s.alongX ? x(s.to) : y(s.to);
+      double a = lo, b = hi;
+      for (const auto& axis : lines) {
+        if (axis.offset <= g.lo + 1e-6 && axis.offset >= lo - 1e-6) a = std::max(a, axis.offset);
+        if (axis.offset >= g.hi - 1e-6 && axis.offset <= hi + 1e-6) b = std::min(b, axis.offset);
+      }
+      if (b - a < 100) {
+        groupKeys.emplace_back();
+        continue;
+      }
+      const double w = (s.alongX ? y(s.line) : x(s.line)) + g.sign * (wallHalf + section("rafter_hanger").width / 2);
+      const std::string key = g.prefix + "/rafter_hanger/" + std::to_string(numbers[g.prefix]++);
+      // in lengths of the stock (定尺) at most, jointed at grid lines (on the wall's columns): from a, the farthest grid line
+      // within the stock, and so on
+      std::vector<double> cuts{a};
+      while (b - cuts.back() > stock + 1e-6) {
+        double next = cuts.back();
+        for (const auto& axis : lines)
+          if (axis.offset > cuts.back() + 1 && axis.offset < b - 1 && axis.offset <= cuts.back() + stock + 1e-6) next = std::max(next, axis.offset);
+        if (next <= cuts.back() + 1) break;  // no grid line within the stock: one piece (told by COM-03)
+        cuts.push_back(next);
+      }
+      cuts.push_back(b);
+      for (std::size_t n = 0; n + 1 < cuts.size(); ++n) {
+        const double u = cuts[n], v = cuts[n + 1];
+        const gp_Pnt pa = s.alongX ? gp_Pnt(u, w, g.top) : gp_Pnt(w, u, g.top), pb = s.alongX ? gp_Pnt(v, w, g.top) : gp_Pnt(w, v, g.top);
+        member("rafter_hanger", cuts.size() == 2 ? key : key + "/" + std::to_string(n), pa, pb, "second_fl", "second_fl", "小屋組");
+        pieces.back().attributes["rafter_hanger_run"] = key;
+      }
+      groupKeys.push_back(key);
+      const auto name = [&](double v) {
+        for (const auto& axis : lines)
+          if (std::abs(axis.offset - v) < 1) return axis.name;
+        return mm(v);
+      };
+      hangerNotes.push_back({{"key", key},
+                             {"wall", (s.alongX ? grid.y[s.line].name : grid.x[s.line].name)},
+                             {"from", name(a)},
+                             {"to", name(b)},
+                             {"top", std::round(g.top * 10) / 10},
+                             {"rafters", g.rafters},
+                             {"pieces", cuts.size() - 1},
+                             {"section", section("rafter_hanger").catalog}});
+    }
+    for (const auto& [n, g] : seated)
+      if (!groupKeys[g].empty()) pieces[n].attributes["rafter_hanger"] = groupKeys[g];
+    if (!hangerNotes.empty())
+      warnings.push_back("下屋の垂木の上の端を、2 階の壁の外の面に付けた垂木掛け（" + std::to_string(hangerNotes.size()) +
+                         " 本）で受けました。垂木掛けの留め方（柱へのボルト・釘）は描いていません。断面は慣行の値です（要確認）。");
+  }
+  // Lane roofframe (D-23, docs/453 §4.2): the triangle of a gable wall (妻壁) over its 桁 - up to the roof's underside, or
+  // the 登り梁 lying along the wall - had nothing in it but the 束 under the 棟木 / 母屋 (and under a 登り梁 roof not even
+  // those): its sheathing had nothing to be nailed to and the 母屋・登り梁 over it nothing under them. Now, along each side
+  // of each roof zone's outline (not a 下屋's side on the upper storey's wall), at each grid line a 妻小屋束 (roof_post) and
+  // between two lines a 間柱 (stud) - @455 on a 910 grid - stand on the 桁 and reach the underside of what is over them
+  // (the 登り梁, the 棟木・母屋, a 垂木), or where nothing is, the roof's underside (the line through the 母屋' tops and the
+  // 垂木' undersides on both sides). Where the triangle is under 100 mm high (the eaves' sides), nothing; where a column or
+  // a 束 already stands (the 棟持ち柱, the 母屋's 束), nothing more.
+  json gableNotes = json::array();
+  void gableFill() {
+    static const std::set<std::string> overRoles = {"rafter", "sloped_beam", "purlin", "ridge", "hip_rafter", "valley_rafter"};
+    Region lowerArea;
+    lowerArea.rect = false;
+    if (storeys == 2)
+      for (int i = full.x0; i < full.x1; ++i)
+        for (int j = full.y0; j < full.y1; ++j)
+          if (full.cell(i, j) && !upper.cell(i, j)) lowerArea.cells.emplace(i, j);
+    if (!lowerArea.cells.empty()) {
+      lowerArea.x0 = lowerArea.y0 = 1 << 20;
+      lowerArea.x1 = lowerArea.y1 = -1;
+      for (const auto& [i, j] : lowerArea.cells) {
+        lowerArea.x0 = std::min(lowerArea.x0, i), lowerArea.x1 = std::max(lowerArea.x1, i + 1);
+        lowerArea.y0 = std::min(lowerArea.y0, j), lowerArea.y1 = std::max(lowerArea.y1, j + 1);
+      }
+    }
+    struct Zone {
+      const Region* area;
+      std::string ref, prefix;
+      bool lower;
+    };
+    const Region& mainArea = storeys == 2 ? upper : full;
+    std::vector<Zone> zones{{&mainArea, "eave_top", "roof/main", false}};
+    if (!lowerArea.cells.empty()) zones.push_back({&lowerArea, "second_fl", "roof/lower", true});
+    const std::size_t made0 = pieces.size();
+    for (const auto& zone : zones) {
+      const double z = height(zone.ref);
+      const auto sides = zone.area->sides();
+      for (std::size_t k = 0; k < sides.size(); ++k) {
+        const auto& s = sides[k];
+        const double w = s.alongX ? y(s.line) : x(s.line);
+        const auto at2 = [&](double t) { return s.alongX ? gp_Pnt(t, w, 0) : gp_Pnt(w, t, 0); };
+        if (zone.lower && alongUpperSide(at2(s.alongX ? x(s.from) : y(s.from)), at2(s.alongX ? x(s.to) : y(s.to)))) continue;
+        // the positions: each grid line inside the side (a 束), and the middle of each bay (a 間柱)
+        std::vector<std::pair<double, bool>> spots;  // along, at a grid line
+        for (int g = s.from; g < s.to; ++g) {
+          const double a = s.alongX ? x(g) : y(g), b = s.alongX ? x(g + 1) : y(g + 1);
+          if (g > s.from) spots.emplace_back(a, true);
+          if (b - a > module * .75) spots.emplace_back((a + b) / 2, false);
+        }
+        // what is over each: the lowest underside of a roof member across the spot, and the roof's underside there
+        struct Over {
+          std::optional<double> under, line;
+        };
+        std::vector<Over> over(spots.size());
+        for (std::size_t n = 0; n < spots.size(); ++n) {
+          const gp_Pnt p = at2(spots[n].first);
+          for (const auto& q : pieces) {
+            if (!q.hardware.empty() || !overRoles.count(q.role)) continue;
+            const double dx = q.to.X() - q.from.X(), dy = q.to.Y() - q.from.Y(), run2 = dx * dx + dy * dy;
+            if (run2 < 1) continue;
+            const double t = ((p.X() - q.from.X()) * dx + (p.Y() - q.from.Y()) * dy) / run2;
+            if (t < -1e-6 || t > 1 + 1e-6) continue;
+            if (std::hypot(p.X() - q.from.X() - t * dx, p.Y() - q.from.Y() - t * dy) > q.section.width / 2 + 1) continue;
+            const double slope = std::abs(q.to.Z() - q.from.Z()) / std::sqrt(run2);
+            const double top = q.from.Z() + t * (q.to.Z() - q.from.Z());
+            const double under = top - (q.anchorUp == 1 ? q.section.depth * std::sqrt(1 + slope * slope) : q.section.depth / 2);
+            if (top < z + 1) continue;  // under the 桁's top: not over the triangle
+            over[n].under = std::min(over[n].under.value_or(1e300), under);
+            const double line = q.role == "purlin" || q.role == "ridge" ? top : under;
+            over[n].line = std::min(over[n].line.value_or(1e300), line);
+          }
+        }
+        int number = 0;
+        for (std::size_t n = 0; n < spots.size(); ++n) {
+          const int index = number++;
+          std::optional<double> head = over[n].under;
+          if (!head) {  // nothing over it: the roof's underside, between what is on both sides
+            std::optional<std::pair<double, double>> before, after;
+            for (std::size_t m = n; m-- > 0;)
+              if (over[m].line) { before = std::make_pair(spots[m].first, *over[m].line); break; }
+            for (std::size_t m = n + 1; m < spots.size(); ++m)
+              if (over[m].line) { after = std::make_pair(spots[m].first, *over[m].line); break; }
+            // the side's ends: on the 桁 (an eave's corner), but not an end on the upper storey's wall (a 下屋's high end)
+            const auto anchor = [&](int g) -> std::optional<std::pair<double, double>> {
+              const int i = s.alongX ? g : s.line, j = s.alongX ? s.line : g;
+              if (zone.lower && upper.contains(i, j)) return std::nullopt;
+              return std::make_pair(s.alongX ? x(g) : y(g), z);
+            };
+            if (!before) before = anchor(s.from);
+            if (!after) after = anchor(s.to);
+            if (!before || !after) continue;
+            const double f = (spots[n].first - before->first) / (after->first - before->first);
+            head = before->second + f * (after->second - before->second);
+          }
+          if (*head - z < 100) continue;
+          const gp_Pnt p = at2(spots[n].first);
+          const bool taken = std::any_of(pieces.begin(), pieces.end(), [&](const Piece& c) {
+            return c.hardware.empty() &&
+                   (c.role == "column" || c.role == "through_column" || c.role == "roof_post" || c.role == "stud") &&
+                   std::hypot(c.from.X() - p.X(), c.from.Y() - p.Y()) < 60 && std::max(c.from.Z(), c.to.Z()) > z + 1 &&
+                   std::min(c.from.Z(), c.to.Z()) < *head - 1;
+          });
+          if (taken) continue;
+          const std::string key = zone.prefix + "/gable/" + std::to_string(k) + "/" + std::to_string(index);
+          if (spots[n].second) {
+            member("roof_post", key, gp_Pnt(p.X(), p.Y(), z), gp_Pnt(p.X(), p.Y(), *head), zone.ref, zone.ref, "小屋組", 0);
+          } else {
+            // a stud's top cut level: under the lower of its two edges' heights
+            member("stud", key, gp_Pnt(p.X(), p.Y(), z), gp_Pnt(p.X(), p.Y(), *head - section("stud").width / 2 * pitch), zone.ref,
+                   zone.ref, "小屋組", 0, std::nullopt, s.alongX ? 0.0 : M_PI / 2);
+          }
+          pieces.back().attributes["gable_wall"] = s.alongX ? grid.y[s.line].name : grid.x[s.line].name;
+        }
+      }
+    }
+    std::map<std::string, std::pair<int, int>> byWall;
+    for (std::size_t n = made0; n < pieces.size(); ++n)
+      if (pieces[n].hardware.empty()) {
+        auto& c = byWall[pieces[n].attributes["gable_wall"]];
+        (pieces[n].role == "roof_post" ? c.first : c.second)++;
+      }
+    for (const auto& [wall, c] : byWall)
+      gableNotes.push_back({{"wall", wall}, {"posts", c.first}, {"studs", c.second}});
+  }
   void braces() {
     int k = 0;
     for (const auto& brace : inputs.value("braces", json::array())) {
@@ -4126,6 +4480,14 @@ struct Plan {
     floors();
     floorOpenings();
     roofParts();
+    roofBraces();     // lane roofframe (D-6)
+    rafterHangers();  // lane roofframe (D-7)
+    gableFill();      // lane roofframe (D-23)
+    // Lane roofframe (D-21): the 下屋's 小屋組 told on its parts, so the 小屋伏図 and the 下屋伏図 are drawn apart.
+    for (auto& p : pieces)
+      if (p.stage == "小屋組" && std::any_of(lowerRoofPrefixes.begin(), lowerRoofPrefixes.end(),
+                                              [&](const std::string& k) { return p.key.rfind(k, 0) == 0; }))
+        p.attributes["roof_zone"] = "lower";
     braces();
     interiorStuds();  // lane wallframe2: once the beams over and under the walls are planned
   }
@@ -6294,6 +6656,10 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"interior_studs", plan.interiorStudNotes},         // lane wallframe2: the studs of the interior walls
              {"head_ties", plan.headTieNotes},                    // lane framefix (D-4): the 頭つなぎ under a 登り梁 roof
              {"opening_posts_not_made", plan.postNotes},          // lane framefix (D-1): where a 窓柱 could not stand
+             {"roof_braces", plan.roofBraceNotes},                // lane roofframe (D-6): the 小屋ばり組's corner 火打梁
+             {"rafter_hangers", plan.hangerNotes},                // lane roofframe (D-7): the 垂木掛け on the upper walls
+             {"gable_walls", plan.gableNotes},                    // lane roofframe (D-23): the 妻小屋束・間柱 of the gable walls
+             {"verges", plan.vergeNotes},                         // lane roofframe (D-23): a 登り梁 roof's verge not carried
              {"overhang", plan.overhangNotes},                   // lane upperfree: the beams reaching out past the 1st storey
              {"generation_ms",
               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()}};
