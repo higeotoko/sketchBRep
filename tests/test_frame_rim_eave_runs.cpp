@@ -74,7 +74,7 @@ struct RimEaveRuns : testing::Test {
 // is cut at each through column (a 胴差 frames into a 通し柱's side; through it, the two would collide): in a
 // generated frame every column on the upper floor's outline is a through column, so the rim stays a piece per bay.
 TEST_F(RimEaveRuns, EaveBeamsAreCornerToCornerRunsAndTheRimStopsAtThroughColumns) {
-  frame();
+  frame({{"through_columns", "perimeter"}});  // lane posts (D-15): the through columns as before (the default is key now)
   EXPECT_EQ(members("eave_beam", "roof/main/eaves/"),
             (std::set<std::string>{"roof/main/eaves/0,0-10,0", "roof/main/eaves/0,8-10,8", "roof/main/eaves/0,0-0,8",
                                    "roof/main/eaves/10,0-10,8"}));
@@ -165,7 +165,7 @@ TEST_F(RimEaveRuns, EaveJointsAvoidABayWhereABeamFramesInBetweenColumns) {
 // 梁端の金物: at the two ends of each piece, so at the corners and on both sides of each through column (the
 // 胴差's 仕口 to it); none where the beam runs over a column standing under it (that column's head connection).
 TEST_F(RimEaveRuns, BeamEndPlatesAtRunEndsAndThroughColumns) {
-  frame();
+  frame({{"through_columns", "perimeter"}});  // lane posts (D-15): the through columns as before (the default is key now)
   int rim = 0, eave = 0;
   for (const auto& [key, o] : byKey()) {
     if (kind(*o) != "beam_end_plate") continue;

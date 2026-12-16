@@ -28,6 +28,7 @@ class QMenu;
 class QTabBar;
 class QTableWidget;
 class QListWidget;
+class QPushButton;  // lane gui2
 
 namespace sbr::app {
 
@@ -378,6 +379,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Lane bearingwall (M-5): add_bearing_wall from the screen (BearingWallUi.cpp): previewed, then applied; a refusal is
   // told with its reasons and fixes. The dialog takes the selected wall or two columns.
   bool putBearingWall(const std::string& argsJson);
+  // Lane gui2 (docs/453 §2.3): remove_bearing_wall through the AI bridge (previewed, then one undo step).
+  bool removeBearingWall(const std::string& id);
   void showBearingWallDialog();
   // Lane wallframe (M-6): the timber frame from the walls drawn (WallFrameUi.cpp): generate_frame {from_walls}, the
   // frame there made again (replace, keeping hand edits), previewed then applied as one undo step.
@@ -513,6 +516,12 @@ class MainWindow : public QMainWindow, public ToolHost {
   // typed replaces it whole, wherever the cursor is.
   bool measurementFresh_ = false;
   QLabel* constraintLabel_ = nullptr;
+  // Lane gui2 (docs/453 §2.3, WallFrameUi.cpp): the status bar's 「⚠ 架構が壁と合っていません」 (a frame made from walls
+  // the walls no longer match; frame_from_walls' stale), checked a moment after an edit; pressed: made again.
+  QPushButton* wallFrameStaleChip_ = nullptr;
+  QTimer* wallFrameStaleTimer_ = nullptr;
+  void setUpWallFrameStaleChip();
+  void checkWallFrameStale();
   QLabel* contextLabel_ = nullptr;
   QLineEdit* measurement_ = nullptr;
   bool userTyping_ = false;

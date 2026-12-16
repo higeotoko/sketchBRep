@@ -231,7 +231,7 @@ TEST_F(LShape, RectanglesMakeTheSameL) {
 // A second floor that is not on the L is refused. (Lane upperfree: one partly on it, reaching out over the notch, is an
 // overhang, made with its beams run out over the first storey's wall: test_upperfree.cpp.)
 TEST_F(LShape, TheSecondFloorDefaultsToTheLargestRectangleAndMustSitOnTheL) {
-  const json r = frame(lInputs());
+  const json r = frame(lInputs({{"through_columns", "perimeter"}}));  // lane posts (D-15): the through columns as before (the default is key now)
   EXPECT_TRUE(warns(r, "一番大きい長方形 X1〜X5・Y1〜Y7")) << r.dump();
   EXPECT_EQ(kind("floor2/rim/3,0-4,0"), "rim_beam");  // cut at each through column (perimeter)
   EXPECT_EQ(kind("floor2/rim/4,5-4,6"), "rim_beam");

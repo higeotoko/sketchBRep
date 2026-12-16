@@ -614,6 +614,10 @@ TEST_F(Quantities, BracingPlansNumberTheColumns) {
   for (const auto& o : m.document().objects()) {
     const auto k = o.attributes.find("kind");
     if (k == o.attributes.end()) continue;
+    // lane posts (D-15): the columns the plan's cut (z 1000) passes; a 管柱 pair's second-storey part is not on it
+    double x0, y0, z0, x1, y1, z1;
+    m.document().worldBounds(o).Get(x0, y0, z0, x1, y1, z1);
+    if (z0 > 1000 || z1 < 1000) continue;
     if (k->second == "column" || k->second == "through_column") ++columns;
     if (k->second == "through_column") ++through;
   }

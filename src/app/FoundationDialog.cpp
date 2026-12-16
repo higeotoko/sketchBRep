@@ -157,6 +157,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
     form->addRow(passagesLabel,passages);form->addRow(passageSizeLabel,passageSize);form->addRow(passagesAuto);}
   else {passagesAuto->hide();for(QWidget* w:std::initializer_list<QWidget*>{slabLabel,slabThickness,edgeLabel,edgeWidth,edgeDepth,innerLabel,innerWidth,innerDepth,
                                                       passagesLabel,passages,passageSizeLabel,passageWidth,passageHeight,stemHeightLabel}) w->hide();}
+  // (lane gui2 placed this choice too: one check box, above, since the merge of lane ownerans1)
   // docs/lanes/porch2.md (例題I 抜-6・抜-7・抜-8): the interior stems' own size, and the porches' post footings and terraces.
   auto* innerStemWidth=number("foundationInnerStemWidth",0,0,600);innerStemWidth->setSpecialValueText(tr("外周と同じ"));
   auto* innerStemHeight=number("foundationInnerStemHeight",0,0,10000);innerStemHeight->setSpecialValueText(tr("外周と同じ"));

@@ -18,6 +18,7 @@ add_library(sbr_core STATIC
   src/FrameJoints.cpp  # lane frame238 (B)
   src/BearingWall.cpp  # lane bearingwall (M-5)
   src/WallFrame.cpp  # lane wallframe (M-6)
+  src/FrameMemberNotes.cpp  # lane gui2 (docs/453 §2.3)
   src/PanelWalls.cpp  # lane facepanel (M-7)
   src/ConstructionAssist.cpp
   src/OpeningSymbols.cpp
@@ -83,6 +84,7 @@ add_library(sbr_core STATIC
   src/DrawingColumnTags.cpp  # lane drawlabels
   src/DrawingSlopedBeams.cpp  # lane nobori3
   src/DrawingFloorFraming.cpp  # lane floorfound
+  src/DrawingPosts.cpp  # lane posts
   src/EnvelopePerformance.cpp  # docs/lanes/energy2b.md
   src/EnergyDocuments.cpp  # docs/lanes/energy3.md
   src/EnergyWeb.cpp  # docs/lanes/energy4.md

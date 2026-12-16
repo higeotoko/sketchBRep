@@ -249,3 +249,25 @@ TEST_F(WallFrame2, OpeningSideColumnsAndModuleCheck) {
   EXPECT_EQ(exception, 2);
 }
 
+
+// Lane gui2 (docs/453 §2.3): a stud told no_head is kept by its frame key, and member_info answers why (frame_notes) -
+// the same the properties panel shows when it is clicked; a stud with a beam over it has no note.
+TEST_F(WallFrame2, NoHeadStudsAreToldWhenClicked) {
+  house();
+  const json made = make();
+  const json noHead = made.at("interior_studs").at("no_head");
+  json keyed = json::array();
+  for (const auto& n : noHead)
+    if (n.contains("key")) keyed.push_back(n.at("key"));
+  ASSERT_FALSE(keyed.empty()) << noHead.dump();
+  for (const auto& p : parts("stud")) {
+    if (p.key.find("/inner/") == std::string::npos) continue;
+    const json info = ok("member_info", {{"id", p.id}});
+    bool told = false;
+    for (const auto& n : info.value("frame_notes", json::object()).value("notes", json::array()))
+      told = told || n.value("code", std::string()) == "no_head";
+    bool listed = false;
+    for (const auto& k : keyed) listed = listed || p.key.rfind(k.get<std::string>() + "/", 0) == 0;  // its pieces: key/0...
+    EXPECT_EQ(told, listed) << p.key << " " << info.value("frame_notes", json()).dump();
+  }
+}

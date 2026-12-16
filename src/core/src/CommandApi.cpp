@@ -57,6 +57,7 @@
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/BearingWall.h"  // lane bearingwall (M-5)
 #include "sbr/WallFrame.h"  // lane wallframe (M-6)
+#include "sbr/FrameMemberNotes.h"  // lane gui2
 #include "sbr/KernelError.h"
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
@@ -7439,7 +7440,7 @@ const std::vector<CommandDef>& commands() {
        "floor_openings:[{storey:2,x:[2,4],y:[1,3]}] omits flooring/joists/beams inside grid-aligned apertures "
        "and adds missing boundary beams. Columns stay; support/joints/finished clear size unassessed. "
        "roof_fit:auto|off (auto, the default: where a roof made by create_roof stands over the frame (切妻・寄棟・片流れ, an L with its valley, a lean-to cut by the upper storey) the rafters, purlins, ridges, 隅木 (hip_rafter), 谷木 (valley_rafter) and posts follow its planes, the 桁 stay on the frame's levels; draw the roofs, then make the frame again. The result's roof_fit lists per zone (main, lower) the status fitted|same|no_roof|off, the roofs followed with their member counts and areas, and a text; what does not fit (a roof bearing at another height, bays with no roof) is in warnings), "
-       "through_columns:perimeter|corners|[[i,j]] (which second-floor outline columns are 通し柱; the others are 管柱 and the 胴差 runs over them; a corner left out warns, 令43条5項), "
+       "through_columns:key|perimeter|corners|[[i,j]] (which second-floor outline columns are 通し柱; the others are 管柱 and the 胴差 runs over them; a corner left out warns, 令43条5項. key, the default: the second floor's corners 出隅・入隅 and the first storey's corners on the second floor's outline; perimeter: every outline column, the default before), "
        "beam_joint_offset_mm:150 (beam joints past a support), beam_supports:auto|none (auto: a long floor/roof beam with nowhere to be joined within stock_length gets a column on a sill / on a held beam, or a 受け梁 over a door; listed in added_supports), stock_length, sill_joint_offset_mm, "
        "opening_hosts:[id] (omit_columns_in_openings:true then leaves out the columns standing in those openings, docs/343; "
        "but not a brace's end in that storey, nor a column the opening's edge only cuts into; a through column loses only "
@@ -8122,9 +8123,17 @@ const std::vector<CommandDef>& commands() {
        "basis, editable, note}] for length (measured along the axis after other edits: basis shape), "
        "width, depth (H: web, flange, radius) and roll. Values are what it is now, never the original "
        "sizes after edits. Walls (create_wall) give length, thickness, height; slabs (create_slab) "
-       "thickness and top. Other objects: an error (their shape stays editable).",
+       "thickness and top. Other objects: an error (their shape stays editable). A timber frame's member also gives "
+       "frame_notes {frame, key, bearing_wall?, notes [{code, status, text}]} (lane gui2: no_head - an interior "
+       "wall's stud with no 横架材 over it; upper_beam - a beam under a second storey's column or wall, sized from the "
+       "table or 要確認 and why; bearing_wall - made for that bearing wall), the same the properties panel shows.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
-       [](doc::Modeler& m, const json& a) { return memberInfoJson(must(m.memberInfo(text(a, "id")))); }},
+       [](doc::Modeler& m, const json& a) {
+         json r = memberInfoJson(must(m.memberInfo(text(a, "id"))));
+         const json notes = construction::frameMemberNotes(m.document(), {text(a, "id")});  // lane gui2
+         if (!notes.empty()) r["frame_notes"] = notes.front();
+         return r;
+       }},
       {"change_member",
        "Basic member edits in one step, checked together: 'section' (a whole new section as in create_member: "
        "a catalog id or {kind: rectangle|circle|h, ...}; axis, anchor and roll kept), 'catalog' (another catalog section; anchor, "

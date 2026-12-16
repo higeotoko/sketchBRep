@@ -224,7 +224,8 @@ struct DrawMarksFrame : testing::Test {
   }
   // 8 x 4 bays of 910, two storeys; the south wall of the first storey with a window and a door, framed again with them.
   void SetUp() override {
-    made = frame({{"inputs", {{"x_bays", 8}, {"y_bays", 4}, {"roof", "gable"}, {"ridge_axis", "x"}}}});
+    made = frame({{"inputs", {{"x_bays", 8}, {"y_bays", 4}, {"roof", "gable"}, {"ridge_axis", "x"},
+                              {"through_columns", "perimeter"}}}});  // lane posts (D-15): the through columns as before (the default is key now)
     const double fl = elevation("first_fl");
     const auto walls = m.createWalls({{0, 0, fl}, {7280, 0, fl}}, 120, 2400);
     ASSERT_TRUE(walls) << walls.error();

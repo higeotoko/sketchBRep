@@ -70,7 +70,7 @@ TEST_F(Frames, StandardFramePreviewApplyAndOneUndo) {
   EXPECT_TRUE(m.document().definitions().empty());
   EXPECT_TRUE(m.levels().empty());
   const auto made = frame();
-  EXPECT_EQ(made["counts"]["through_column"], 36);
+  EXPECT_EQ(made["counts"]["through_column"], 4);  // lane posts (D-15): the default is the corners and key points (36 before)
   // lane ownerans1: the floor's build-up stacked by default: the 1st floor's joists carry a 12 mm board (one a cell) as well
   // as the 2nd floor's 28 mm sheets, and the levels from the 1FL up are 24 mm higher (12 board + 12 finish)
   EXPECT_EQ(made["counts"]["floor_sheathing"], 160);
@@ -81,7 +81,7 @@ TEST_F(Frames, StandardFramePreviewApplyAndOneUndo) {
   const auto count = m.document().objects().size(), defs = m.document().definitions().size();
   EXPECT_GT(defs, 0u);
   const auto through = role("through_column");
-  ASSERT_EQ(through.size(), 36u);
+  ASSERT_EQ(through.size(), 4u);
   EXPECT_NEAR(endpoint(through[0], false).Z(), 540, 1e-6);
   EXPECT_NEAR(endpoint(through[0], true).Z(), 5960 + 24, 1e-6);
   const auto first = std::get<ComponentInstance>(m.document().find(through[0])->recipe.base).definitionId;

@@ -21,6 +21,7 @@
 #include <nlohmann/json.hpp>
 
 #include "AiBridge.h"
+#include "FrameWave1Rows.h"  // lane gui2
 #include "MainWindow.h"
 #include "RoofFramingEditor.h"  // lane nobori1
 #include "sbr/ConstructionFoundation.h"  // docs/lanes/smallfix4.md
@@ -300,29 +301,36 @@ void MainWindow::showTimberFrameDialog() {
   // generate_frame (docs/381). The points are grid indices on the second floor's outline.
   auto* through = new QComboBox(settings);
   through->setObjectName(QStringLiteral("timberThroughColumns"));
-  through->addItem(tr("2階の外周の柱を全部（既定）"), QStringLiteral("perimeter"));
+  // Lane posts (D-15): the default is now the corners and the key points (key); perimeter is still chosen here.
+  through->addItem(tr("隅と要所（既定）"), QStringLiteral("key"));
   through->setItemData(0,
-                       tr("2階の外周にある柱を全部、土台から軒桁までの通し柱にします。いちばん安全側の選び方で、"
-                          "今までの既定です。"),
+                       tr("2階の隅（出隅・入隅）と、1階の隅が2階の外周に来る所だけを通し柱にします。ほかの外周の柱は"
+                          " 1 階・2 階の管柱で、胴差がその上を通ります（慣行の目安・要確認）。令第43条第5項の隅柱は満たします。"),
+                       Qt::ToolTipRole);
+  through->addItem(tr("2階の外周の柱を全部"), QStringLiteral("perimeter"));
+  through->setItemData(1,
+                       tr("2階の外周にある柱を全部、土台から軒桁までの通し柱にします。前の既定です。"),
                        Qt::ToolTipRole);
   through->addItem(tr("2階の隅の 4 本だけ"), QStringLiteral("corners"));
-  through->setItemData(1,
+  through->setItemData(2,
                        tr("2階の四隅の柱だけを通し柱にし、ほかの外周の柱は 1 階・2 階の管柱にします（胴差はその上を通ります）。"
                           "令第43条第5項の隅柱は満たします。「隅柱に準ずる柱」に当たる柱があるかは未評価です。"),
                        Qt::ToolTipRole);
   through->addItem(tr("通り芯の点を指定"), QStringLiteral("points"));
-  through->setItemData(2,
+  through->setItemData(3,
                        tr("下の表の通り芯の交点（番号、先頭は0）だけを通し柱にします。点は2階の外周の上に置きます。"
                           "隅を外すと令第43条第5項の警告が出ます（接合部の補強は未評価）。"),
                        Qt::ToolTipRole);
   through->setToolTip(tr("通し柱（土台から2階の軒桁まで 1 本で通す柱）の選び方。\n"
-                         "・外周を全部（既定）：2階の外周の柱を全部通し柱。安全側。\n"
+                         "・隅と要所（既定）：2階の隅と、1階の隅が2階の外周に来る所。\n"
+                         "・外周を全部：2階の外周の柱を全部通し柱（前の既定）。\n"
                          "・隅の 4 本だけ：2階の四隅だけ。ほかは管柱で、胴差がその上を通る。\n"
                          "・点を指定：表の交点だけ。隅を外すと令第43条第5項の警告。\n"
                          "平屋では使いません。"));
-  const json initialThrough = initial.value("through_columns", json("perimeter"));
-  through->setCurrentIndex(initialThrough.is_array()                ? 2
-                           : initialThrough == json("corners")      ? 1
+  const json initialThrough = initial.value("through_columns", json("key"));
+  through->setCurrentIndex(initialThrough.is_array()                ? 3
+                           : initialThrough == json("corners")      ? 2
+                           : initialThrough == json("perimeter")    ? 1
                                                                    : 0);
   form->addRow(tr("通し柱"), through);
   auto* throughPoints = new QTableWidget(settings);
@@ -331,7 +339,7 @@ void MainWindow::showTimberFrameDialog() {
   throughPoints->setHorizontalHeaderLabels({tr("X"), tr("Y")});
   throughPoints->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
   throughPoints->setMaximumHeight(140);
-  throughPoints->setToolTip(through->itemData(2, Qt::ToolTipRole).toString());
+  throughPoints->setToolTip(through->itemData(3, Qt::ToolTipRole).toString());
   auto addThroughPoint = [throughPoints, xNames, yNames](int i, int j) {
     const int row = throughPoints->rowCount();
     throughPoints->insertRow(row);
@@ -372,6 +380,15 @@ void MainWindow::showTimberFrameDialog() {
   connect(addThrough, &QPushButton::clicked, &dialog, [=] { addThroughPoint(0, 0); });
   connect(removeThrough, &QPushButton::clicked, &dialog,
           [=] { throughPoints->removeRow(throughPoints->currentRow()); });
+  // Lane posts (D-16): the members carrying the balconies and the bay windows drawn in the model (跳ね出し梁・持ち出し材), on by
+  // default. The input is overhang_members (auto | off), the same the AI gives generate_frame.
+  auto* overhangMembers = new QCheckBox(tr("バルコニー・出窓を受ける材を作る（跳ね出し梁・持ち出し材）"), settings);
+  overhangMembers->setObjectName(QStringLiteral("timberOverhangMembers"));
+  overhangMembers->setChecked(initial.value("overhang_members", std::string("auto")) != "off");
+  overhangMembers->setToolTip(tr("モデルに描いたバルコニー（2階の外周）の下に、2階の床梁を外へ延ばした跳ね出し梁と先の梁を作り、"
+                                 "出窓の台の下に、開口の両脇の柱から持ち出し材（腕木）を作ります。\n"
+                                 "跳ね出し梁の引き込みは跳ね出しの 2 倍以上を目安にします（慣行の目安・要確認）。断面・仕口は設計で決めます。"));
+  form->addRow(overhangMembers);
   // Lane frame-roof (C2-5): the 小屋組 follows the roofs drawn in the model (on by default), and what is there now
   // is said under it. The input is roof_fit (auto | off), the same the AI gives generate_frame.
   auto* roofFit = new QCheckBox(tr("屋根に合わせる（モデルに描いた屋根の形で、小屋組を作る）"), settings);
@@ -543,6 +560,8 @@ void MainWindow::showTimberFrameDialog() {
   sheathing->setCurrentIndex(sheathingIndex);
   sheathing->setToolTip(tr("根太レスの床の下地合板の厚さ。床の高さ（1FL・2FL から下の梁の天端）と、拾い出し・仕様表の寸法に効きます。"));
   form->addRow(tr("根太レスの床の合板"),sheathing);
+  // Lane gui2 (docs/455 §6): wave 1's inputs - 小屋の火打梁・浴室の床組・2 階の大梁と小梁・小梁の断面.
+  const FrameWave1Rows wave1 = FrameWave1Rows::add(form, nullptr, initial, guide, storeys);
   // Lane lshape (C2-5): the first floor's plan, a rectangle or an L (the box with one corner left out, so many bays
   // along X and along Y). The input first_floor is its outline (grid indices); one given by the AI in another form
   // is kept as it is.
@@ -926,6 +945,7 @@ void MainWindow::showTimberFrameDialog() {
   const auto selectedSheathing=sheathing->currentData().toString().toStdString();
   if(selectedSheathing!=initialSheathing || initial.value("sections",json::object()).contains("floor_sheathing")) inputs["sections"]["floor_sheathing"]=selectedSheathing;
   framing.write(inputs, replacing->isChecked());  // lane nobori1
+  wave1.write(inputs, replacing->isChecked());     // lane gui2
   // Lane nobori2 (nobori1 の聞く事 5): a changed mark letter goes into the project's overrides with the frame.
   frameOverrides_.clear();
   if (const std::string letters = framing.markPrefix();
@@ -1036,6 +1056,10 @@ void MainWindow::showTimberFrameDialog() {
   inputs["beam_supports"] = beamSupports->isChecked() ? "auto" : "none";
   inputs["opening_side_columns"] = sideColumns->isChecked() ? "auto" : "none";  // lane opening-columns
   // Lane frame-roof: auto is the default and is not written (on regeneration a given off is taken back to it).
+  if (!overhangMembers->isChecked())  // lane posts (D-16)
+    inputs["overhang_members"] = "off";
+  else if (replacing->isChecked())
+    inputs["overhang_members"] = nullptr;
   if (!roofFit->isChecked())
     inputs["roof_fit"] = "off";
   else if (replacing->isChecked())
@@ -1045,14 +1069,14 @@ void MainWindow::showTimberFrameDialog() {
     inputs["columns"].push_back({qobject_cast<QSpinBox*>(columns->cellWidget(r, 0))->value(),
                                  qobject_cast<QSpinBox*>(columns->cellWidget(r, 1))->value()});
   for (const auto& kept : storeyColumns) inputs["columns"].push_back(kept);  // lane gridframe
-  // Lane owner-small (A1-16): perimeter is the default and is not written (an older frame's inputs stay as they were;
-  // on regeneration a given value is taken back to it).
+  // Lane owner-small (A1-16): the default is not written (on regeneration a given value is taken back to it). Lane posts
+  // (D-15): the default is key now; perimeter is written when chosen.
   {
     const QString mode = through->currentData().toString();
-    if (storeys->currentData().toInt() != 2 || mode == QStringLiteral("perimeter")) {
+    if (storeys->currentData().toInt() != 2 || mode == QStringLiteral("key")) {
       if (replacing->isChecked()) inputs["through_columns"] = nullptr;
-    } else if (mode == QStringLiteral("corners")) {
-      inputs["through_columns"] = "corners";
+    } else if (mode == QStringLiteral("corners") || mode == QStringLiteral("perimeter")) {
+      inputs["through_columns"] = mode.toStdString();
     } else {
       inputs["through_columns"] = json::array();
       for (int r = 0; r < throughPoints->rowCount(); ++r)

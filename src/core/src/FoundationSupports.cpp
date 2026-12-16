@@ -10,6 +10,7 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <functional>
+#include <optional>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRep_Builder.hxx>
 #include <TopExp_Explorer.hxx>
@@ -385,11 +386,17 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
         return out;
       }
       const double x=(own.bounds.CornerMin().X()+own.bounds.CornerMax().X())/2,y=(own.bounds.CornerMin().Y()+own.bounds.CornerMax().Y())/2;
+      // Lane posts (D-5): every beam its foot touches is tried, the first that reaches the foundation taken (a foot on a 胴差
+      // over the end of a 床梁 framing into it: the 床梁 alone is held on one side only). None: the first one's answer.
+      std::optional<Reach> first;
       for(std::size_t b=0;b<beams.size();++b)
         if(inPlan(beams[b].box,x,y,1) && std::abs(own.low-beams[b].box.CornerMax().Z())<=touch) {
           std::set<std::size_t> stack;
-          return beamReach(b,x,y,index,stack,level+1);
+          Reach r=beamReach(b,x,y,index,stack,level+1);
+          if(r.ok) return r;
+          if(!first) first=r;
         }
+      if(first) return *first;
       for(std::size_t k=0;k<members.size();++k) {  // standing on another column (no beam between)
         const auto& lower=members[k];
         if(k==index || (lower.role!="column" && lower.role!="through_column") || lower.bounds.IsVoid()) continue;

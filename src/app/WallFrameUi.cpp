@@ -3,11 +3,14 @@
 // {from_walls: true}, through the AI bridge: previewed, then applied as one undo step). A frame already there is made
 // again from the walls (replace, hand edits kept). What cannot be made is told with the reason and how to put it right;
 // nothing is changed then.
+#include <QPushButton>
+#include <QStatusBar>
 #include <QString>
 #include <nlohmann/json.hpp>
 
 #include "AiBridge.h"
 #include "MainWindow.h"
+#include "sbr/FrameMemberNotes.h"  // lane gui2
 
 namespace sbr::app {
 using json = nlohmann::json;
@@ -65,5 +68,49 @@ bool MainWindow::makeFrameFromWalls(const QString& options) {
   setStatus(text + tr("。耐力壁は壁を選んで「耐力壁を入れる」。Ctrl+Z で戻せます"));
   refreshPanels();
   return true;
+}
+
+// Lane gui2 (docs/453 §2.3): a frame made from walls that the walls changed since is told in the status bar, wherever
+// the person is looking, with the way to make it again (the same as the panel's 「壁から架構を作り直す」 and the AI's
+// generate_frame {from_walls, replace}). Read 0.7 s after the last edit (frame_from_walls' stale, kept while the
+// document stays the same), only when a frame was made from walls.
+void MainWindow::setUpWallFrameStaleChip() {
+  wallFrameStaleChip_ = new QPushButton(this);
+  wallFrameStaleChip_->setObjectName(QStringLiteral("wallFrameStaleChip"));
+  wallFrameStaleChip_->setFlat(true);
+  wallFrameStaleChip_->setCursor(Qt::PointingHandCursor);
+  wallFrameStaleChip_->setStyleSheet(QStringLiteral("QPushButton { color: #b35900; font-weight: bold; padding: 0 6px; }"));
+  wallFrameStaleChip_->setText(tr("⚠ 架構が壁と合っていません（押すと作り直す）"));
+  wallFrameStaleChip_->hide();
+  statusBar()->addPermanentWidget(wallFrameStaleChip_);
+  connect(wallFrameStaleChip_, &QPushButton::clicked, this, [this] { makeFrameFromWalls(); });
+  wallFrameStaleTimer_ = new QTimer(this);
+  wallFrameStaleTimer_->setSingleShot(true);
+  wallFrameStaleTimer_->setInterval(700);
+  connect(wallFrameStaleTimer_, &QTimer::timeout, this, &MainWindow::checkWallFrameStale);
+}
+
+void MainWindow::checkWallFrameStale() {
+  if (!wallFrameStaleChip_) return;
+  json state;
+  try {
+    state = construction::wallFramesStale(modeler_);
+  } catch (const std::exception&) {
+    wallFrameStaleChip_->hide();
+    return;
+  }
+  QStringList told;
+  for (const auto& f : state.value("frames", json::array()))
+    if (f.value("stale", false)) {
+      QStringList parts;
+      for (const auto& k : f.value("changed", json::array()))
+        if (const auto p = QString::fromStdString(construction::frameInputPartName(k.get<std::string>())); !parts.contains(p)) parts << p;
+      told << tr("%1：壁が架構を作った時から変わっています（%2）")
+                  .arg(QString::fromStdString(f.value("name", std::string())))
+                  .arg(parts.isEmpty() ? QString::fromStdString(f.value("text", std::string())) : parts.join(QStringLiteral("・")));
+    }
+  wallFrameStaleChip_->setVisible(!told.isEmpty());
+  wallFrameStaleChip_->setToolTip(told.join(QStringLiteral("\n")) +
+                                  tr("\n押すと、架構を作った時と同じ選び方で今の壁から作り直します（手で直した部材は残します。Ctrl+Z で 1 回で戻せます）"));
 }
 }  // namespace sbr::app

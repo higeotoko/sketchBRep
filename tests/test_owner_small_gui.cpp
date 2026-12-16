@@ -1,9 +1,10 @@
 // Lane owner-small (A1-16, docs/406 1A, docs/lanes/owner-small.md): the timber frame dialog shows how the through columns
-// (通し柱) are chosen, right under 階数: 2階の外周の柱を全部 (perimeter, the default), 2階の隅の 4 本だけ (corners) or
+// (通し柱) are chosen, right under 階数: 隅と要所 (key, the default since lane posts), 2階の外周の柱を全部 (perimeter), 2階の隅の 4 本だけ (corners) or
 // 通り芯の点を指定 (a table of grid points), each with what it means as its tooltip. The input is through_columns, the
 // same the AI gives generate_frame. Reopened, the dialog shows what is stored; back to the default, the input goes.
 #include <QtTest/QtTest>
 #include <QAction>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QMessageBox>
@@ -72,7 +73,9 @@ class OwnerSmallGui : public QObject {
           return o.attributes.at("kind");
       return std::string();
     };
-    QCOMPARE(kindOf("column/2/0/1"), std::string("through_column"));  // perimeter: the middle of the south side too
+    // lane posts (D-15): the default is key, the corners only on a rectangle; the middle of the south side is a 管柱 pair
+    QCOMPARE(kindOf("column/2/0/1"), std::string("column"));
+    QCOMPARE(kindOf("column/0/0/1"), std::string("through_column"));
     auto* action = w.findChild<QAction*>(QStringLiteral("timberFrameAction"));
     QVERIFY(action);
     const auto run = [&](std::function<bool(QDialog*)> step) {
@@ -102,8 +105,8 @@ class OwnerSmallGui : public QObject {
     QVERIFY2(run([&](QDialog* d) {
                auto [through, points, storeys] = widgets(d);
                if (!through || !points || !storeys) return false;
-               bool good = through->currentData().toString() == QStringLiteral("perimeter") && through->isEnabled() &&
-                           !points->isEnabled() && through->count() == 3 && !through->toolTip().isEmpty();
+               bool good = through->currentData().toString() == QStringLiteral("key") && through->isEnabled() &&
+                           !points->isEnabled() && through->count() == 4 && !through->toolTip().isEmpty();
                for (int i = 0; i < through->count(); ++i)
                  good = good && !through->itemData(i, Qt::ToolTipRole).toString().isEmpty();
                storeys->setCurrentIndex(storeys->findData(1));
@@ -139,7 +142,7 @@ class OwnerSmallGui : public QObject {
     QCOMPARE(given.size(), std::size_t(3));
     QCOMPARE(kindOf("column/4/0/1"), std::string("column"));
 
-    // 3. Reopened, the points shown; back to the default: the input goes and the outline is through columns again.
+    // 3. Reopened, the points shown; perimeter (written: it is not the default now): the outline is through columns.
     QVERIFY2(run([&](QDialog* d) {
                auto [through, points, storeys] = widgets(d);
                const std::set<std::pair<int, int>> three{{0, 0}, {4, 3}, {0, 3}};
@@ -148,9 +151,39 @@ class OwnerSmallGui : public QObject {
                return !points->isEnabled();
              }),
              qPrintable(w.lastError() + boxes));
-    QVERIFY(!inputs().contains("through_columns"));
+    QCOMPARE(inputs().at("through_columns"), json("perimeter"));
     QCOMPARE(kindOf("column/2/0/1"), std::string("through_column"));
     QCOMPARE(kindOf("column/4/0/1"), std::string("through_column"));
+
+    // 4. Back to the default (key): the input goes, the corners only.
+    QVERIFY2(run([&](QDialog* d) {
+               auto [through, points, storeys] = widgets(d);
+               if (through->currentData().toString() != QStringLiteral("perimeter")) return false;
+               through->setCurrentIndex(through->findData(QStringLiteral("key")));
+               return !points->isEnabled();
+             }),
+             qPrintable(w.lastError() + boxes));
+    QVERIFY(!inputs().contains("through_columns"));
+    QCOMPARE(kindOf("column/2/0/1"), std::string("column"));
+    QCOMPARE(kindOf("column/4/0/1"), std::string("through_column"));
+
+    // 5. Lane posts (D-16): the members under the balconies and bay windows, on by default; off is written, on again removes it.
+    QVERIFY2(run([&](QDialog* d) {
+               auto* box = d->findChild<QCheckBox*>(QStringLiteral("timberOverhangMembers"));
+               if (!box || !box->isChecked() || box->toolTip().isEmpty()) return false;
+               box->setChecked(false);
+               return true;
+             }),
+             qPrintable(w.lastError() + boxes));
+    QCOMPARE(inputs().at("overhang_members"), json("off"));
+    QVERIFY2(run([&](QDialog* d) {
+               auto* box = d->findChild<QCheckBox*>(QStringLiteral("timberOverhangMembers"));
+               if (!box || box->isChecked()) return false;
+               box->setChecked(true);
+               return true;
+             }),
+             qPrintable(w.lastError() + boxes));
+    QVERIFY(!inputs().contains("overhang_members"));
     QVERIFY2(boxes.isEmpty(), qPrintable(boxes));
     w.close();
   }

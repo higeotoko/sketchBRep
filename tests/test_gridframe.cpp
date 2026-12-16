@@ -155,7 +155,7 @@ TEST_F(GridFrame, ALongBracedBayHasNoColumnInIt) {
   const json braces = json::array({{{"storey", 1}, {"from", {0, 0}}, {"to", {2, 0}}},     // 1,820 on Y1, first storey
                                    {{"storey", 2}, {"from", {2, 3}}, {"to", {0, 3}}},     // 1,820 on Y4, second storey
                                    {{"storey", 1}, {"from", {4, 0}}, {"to", {4, 1}}}});   // one bay: as before
-  const json made = frame({{"x_bays", 4}, {"y_bays", 3}, {"braces", braces}});
+  const json made = frame({{"x_bays", 4}, {"y_bays", 3}, {"braces", braces}, {"through_columns", "perimeter"}});  // lane posts (D-15): the through columns as before (the default is key now)
   const auto k = kinds();
   // First storey, Y1: no column at X2 (index 1), a stud there; its second-storey part stays, a 管柱 on the 胴差.
   EXPECT_FALSE(k.count("column/1/0/1"));
@@ -236,7 +236,8 @@ TEST_F(GridFrame, ALongBracedBayHasNoColumnInIt) {
 
 // A frame with no long brace and no secondary line is the frame as before (the same members).
 TEST_F(GridFrame, AFrameWithoutLongBracesIsAsBefore) {
-  const json made = frame({{"x_bays", 4}, {"y_bays", 3}, {"braces", json::array({{{"storey", 1}, {"from", {0, 0}}, {"to", {1, 0}}}})}});
+  const json made = frame({{"x_bays", 4}, {"y_bays", 3}, {"braces", json::array({{{"storey", 1}, {"from", {0, 0}}, {"to", {1, 0}}}})},
+                           {"through_columns", "perimeter"}});  // lane posts (D-15): the through columns as before (the default is key now)
   EXPECT_TRUE(made["column_free_bays"].empty());
   EXPECT_TRUE(made["secondary_axis_points"].empty());
   const auto k = kinds();
@@ -286,7 +287,7 @@ TEST_F(GridFrame, SecondaryGridLinesCarryNoColumnOfTheirOwn) {
   // either storey.
   ASSERT_TRUE(m.undo());
   ASSERT_TRUE(m.undo());
-  frame({{"grid", grid}, {"secondary_axes", {{"x", json::array({"X4"})}}}});
+  frame({{"grid", grid}, {"secondary_axes", {{"x", json::array({"X4"})}}}, {"through_columns", "perimeter"}});  // lane posts (D-15): the through columns as before (the default is key now)
   k = kinds();
   EXPECT_FALSE(k.count("column/3/0/1"));
   EXPECT_FALSE(k.count("column/3/0/2"));

@@ -50,6 +50,7 @@ add_library(sbr_ui STATIC
   WallBaysDialog.cpp WallBaysDialog.h
   BearingWallUi.cpp  # docs/lanes/bearingwall.md (M-5)
   WallFrameUi.cpp  # docs/lanes/wallframe.md (M-6)
+  PanelFrameRows.cpp  # docs/lanes/gui2.md (docs/453 §2.3)
   DwgConverter.cpp DwgConverter.h
   PropertiesPanel.cpp PropertiesPanel.h
   MaterialsPanel.cpp MaterialsPanel.h

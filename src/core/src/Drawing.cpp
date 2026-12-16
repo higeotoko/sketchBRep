@@ -4784,6 +4784,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   doc::addFloorHoleMarks(document, spec, proj.toLocal, view);  // lane drawlabels (D-22): the stairwell crossed and named
   detail::addSlopedBeamMarks(document, spec, drawn, view);  // lane nobori3: the 登り梁's fall, ridge line, tops and pitch
   detail::addFloorFramingMarks(document, spec, drawn, view);  // lane floorfound (D-18・D-24): sills, columns, joints
+  detail::addPostMarks(document, spec, view);  // lane posts (D-5・D-15・D-16): 上階柱・受け梁, through columns, 跳ね出し
   if (spec.kind == ViewKind::Plan && spec.framingPreset == "foundation" && !spec.pilePlan) {
     const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
     for (const doc::Object& o : document.objects()) {

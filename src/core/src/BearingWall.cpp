@@ -1182,4 +1182,30 @@ nlohmann::json bearingWallChoices(const doc::Modeler& m, const std::vector<doc::
   }
   return out;
 }
+
+// Lane gui2 (docs/453 §2.3): the bearing walls a drawn wall holds (add_bearing_wall's host), or the one `id` names,
+// read from the wall calculation alone (cheap: for the properties panel's 「耐力壁を外す」).
+nlohmann::json bearingWallsHosted(const doc::Document& d, const doc::ObjectId& wall, const std::string& id) {
+  json out = json::array();
+  const json in = savedWalls(d);
+  if (!in.is_object()) return out;
+  const json table = tableOf(in);
+  const auto nameOf = [&](const std::string& kind) {
+    const json entries = table.value("entries", json::object());
+    return entries.contains(kind) ? entries.at(kind).value("name", kind) : kind;
+  };
+  for (const auto& w : in.value("walls", json::array())) {
+    if (!w.contains("bearing_wall")) continue;
+    const json& b = w.at("bearing_wall");
+    const std::string wid = w.value("id", std::string());
+    const bool hosted = !wall.empty() && b.value("host", json()).is_string() && b.at("host").get<std::string>() == wall;
+    if (!hosted && (id.empty() || wid != id)) continue;
+    json row = {{"id", wid}, {"kind", w.value("spec", std::string())}, {"kind_name", nameOf(w.value("spec", std::string()))},
+                {"storey", b.value("storey", 1)}, {"from", b.value("from", std::string())}, {"to", b.value("to", std::string())},
+                {"verified", w.value("verified", false)}};
+    if (w.contains("spec2")) row["kind2_name"] = nameOf(w.at("spec2").get<std::string>());
+    out.push_back(row);
+  }
+  return out;
+}
 }  // namespace sbr::construction

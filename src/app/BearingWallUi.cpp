@@ -14,6 +14,7 @@
 #include <nlohmann/json.hpp>
 
 #include "AiBridge.h"
+#include "BearingWallKindRows.h"  // lane gui2
 #include "MainWindow.h"
 #include "sbr/BearingWall.h"
 
@@ -104,16 +105,11 @@ void MainWindow::showBearingWallDialog() {
     if (i.contains("blocked")) label += tr("（%1）").arg(QString::fromStdString(i.at("blocked").get<std::string>()));
     interval->addItem(label, QString::fromStdString(i.at("args").dump()));
   }
-  auto* kind = new QComboBox(&dialog);
-  kind->setObjectName(QStringLiteral("bearingWallDialogKind"));
-  for (const auto& k : choices.at("kinds"))
-    kind->addItem(tr("%1（倍率 %2）").arg(QString::fromStdString(k.at("name").get<std::string>())).arg(k.value("ratio", 0.0)),
-                  QString::fromStdString(k.at("id").get<std::string>()));
-  if (const int at = kind->findData(QStringLiteral("brace_45x90")); at >= 0) kind->setCurrentIndex(at);
   auto* verified = new QCheckBox(tr("壁の仕様（施工・断面・接合）を確かめた（壁量に数える）"), &dialog);
   verified->setObjectName(QStringLiteral("bearingWallDialogVerified"));
   form->addRow(tr("区間"), interval);
-  form->addRow(tr("種類"), kind);
+  // Lane gui2 (docs/453 §2.3): the kind and, for a 面材 row, its material and nail - the same rows as the panel's.
+  const BearingWallKindRows rows = BearingWallKindRows::add(form, &dialog, choices.at("kinds"), QStringLiteral("bearingWallDialog"));
   form->addRow(verified);
   layout->addLayout(form);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
@@ -123,8 +119,38 @@ void MainWindow::showBearingWallDialog() {
   layout->addWidget(buttons);
   if (dialog.exec() != QDialog::Accepted) return;
   json args = json::parse(interval->currentData().toString().toStdString());
-  args["kind"] = kind->currentData().toString().toStdString();
+  rows.write(args);
   args["verified"] = verified->isChecked();
   putBearingWall(args.dump());
+}
+
+// Lane gui2 (docs/453 §2.3): 耐力壁を外す on the screen (the properties panel, on a member made for the bearing wall or on
+// the wall it is in): remove_bearing_wall through the AI bridge, previewed, then applied as one undo step.
+bool MainWindow::removeBearingWall(const std::string& id) {
+  json args = {{"id", id}, {"preview", true}};
+  const json preview = json::parse(aiBridge_->execute(json{{"command", "remove_bearing_wall"}, {"args", args}}.dump()));
+  if (!preview.value("ok", false)) {
+    reportError(tr("耐力壁を外せません（何も変えていません）\n%1").arg(QString::fromStdString(preview.value("error", std::string()))));
+    return false;
+  }
+  args["preview"] = false;
+  args["expected_revision"] = preview.at("result").at("revision");
+  const json done = json::parse(aiBridge_->execute(json{{"command", "remove_bearing_wall"}, {"args", args}}.dump()));
+  if (!done.value("ok", false)) {
+    reportError(tr("耐力壁を外せません（何も変えていません）\n%1").arg(QString::fromStdString(done.value("error", std::string()))));
+    return false;
+  }
+  const json& r = done.at("result");
+  QString text = tr("耐力壁 %1 を外しました").arg(QString::fromStdString(id));
+  const json wall = r.value("wall", json::object());
+  if (wall.contains("bearing_wall"))
+    text = tr("耐力壁 %1（%2 階 %3〜%4）を外しました")
+               .arg(QString::fromStdString(id))
+               .arg(wall.at("bearing_wall").value("storey", 1))
+               .arg(QString::fromStdString(wall.at("bearing_wall").value("from", std::string())))
+               .arg(QString::fromStdString(wall.at("bearing_wall").value("to", std::string())));
+  setStatus(text + tr("（筋かい・面材・入れた時に足した柱と土台・壁量の壁も）。Ctrl+Z で戻せます"));
+  refreshPanels();
+  return true;
 }
 }  // namespace sbr::app
