@@ -7456,7 +7456,7 @@ const std::vector<CommandDef>& commands() {
        "lane floorfound (docs/lanes/floorfound.md): a 玄関 door in a wall over an earth floor's side cuts the sill there (result entrance_cuts); "
        "bath_floors \"auto\" (default: the unit baths placed, else a room that is a bathroom alone) | false | [{x,y}] (no floor framing inside, a sill round it; result bath_floors); "
        "floor_beams main_and_secondary (default: 2nd-floor 大梁 along Y every second line and on wall lines, 小梁 across them, sections.floor_secondary_beam) | grid (the old layout); "
-       "floor_buildup as_given (default) | standard (a 12 board and a 12 finish on the joists: 1FL higher; result floor_buildup), "
+       "floor_buildup standard (default since lane ownerans1: the floor's layers on the 土台天端, joist or joistless, from first_floor_board / finish_thickness, else floor_type (a registered floor type's layers over the frame), else a 12 board on the joists and a 12 finish; the 1FL rises with them; a 1FL given in levels.first_fl stays and the foundation follows it; a frame made again keeps its levels and tells what does not fit) | as_given (0 when not given); result floor_buildup ""{source, levels, wanted_mm, shortfall_mm, foundation_rise_mm, layers, notes}), floor_type (name, define_type), "
        "interior_sills:[{from:[i,j],to:[i,j]}] (interior grid runs; one sill per bay; a first-floor girder on the same "
        "line gives way there), sills_under_braces:true adds sills under first-storey braces on interior lines, "
        "spacing:{joist/rafter:{mode:equal_division|fixed_pitch,divisions:2,pitch:455}},sections:{role:catalog_id}, "
@@ -8917,7 +8917,7 @@ const std::vector<CommandDef>& commands() {
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return textHeightsJson(m.document()); }},
       {"set_detail_drawings",  // A6-6 (docs/lanes/kanabakari.md)
-       "Which 矩計図 (the wall section from the foundation to the eaves, 1:30 or 1:50, after the elevations) the drawing set "
+       "Which 矩計図 (the wall section from the foundation to the eaves, 1:30 (lane ownerans1: its table on a sheet of its own when they do not fit together), after the elevations) the drawing set "
        "has, kept with the project (one undo step). 'kanabakari' false: none; true (default): drawn. 'kanabakari_walls': "
        "the ids of the walls to cut across, one 矩計図 each (straight walls made by create_wall; candidates from "
        "detail_drawings); [] : one, through the outer wall the program picks. 'elevation_rooms': the ids of the rooms "

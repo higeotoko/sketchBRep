@@ -179,7 +179,7 @@ TEST_F(FrameInteriorSills, BracesRunFromMemberTopToMemberBottom) {
     }
     return r;
   };
-  const auto sill = range("sill", ""), rim = range("rim_beam", ""), board = range("floor_sheathing", ""), eave = range("eave_beam", "");
+  const auto sill = range("sill", ""), rim = range("rim_beam", ""), board = range("floor_sheathing", "floor/2/"), eave = range("eave_beam", "");
   std::vector<std::pair<double, double>> braces;
   for (const auto& o : m.document().objects())
     if (o.attributes.count("kind") && o.attributes.at("kind") == "brace") {
@@ -220,13 +220,13 @@ TEST_F(FrameInteriorSills, FirstFloorBoardOnJoistsIsSelectable) {
       }
     return z;
   };
-  frame(json::object());
+  frame({{"floor_buildup", "as_given"}});  // lane ownerans1: the old default (nothing stacked; "standard" is the default now)
   int boards = 0;
   for (const auto& o : m.document().objects()) boards += o.attributes.count("kind") && o.attributes.at("kind") == "floor_sheathing";
   EXPECT_EQ(boards, 0);  // one storey, joist floor, no board by default
   const double joistTop = zOf("joist", true), girderTop = zOf("floor_girder", true);
   ASSERT_TRUE(m.undo());
-  frame({{"first_floor_board", 12}});
+  frame({{"first_floor_board", 12}, {"floor_buildup", "as_given"}});
   EXPECT_NEAR(zOf("joist", true), joistTop, 1e-6);
   EXPECT_NEAR(zOf("floor_girder", true), girderTop, 1e-6);
   EXPECT_NEAR(zOf("floor_sheathing", false), joistTop, 1e-6);

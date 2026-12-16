@@ -471,10 +471,13 @@ void MainWindow::showTimberFrameDialog() {
   // Subfloor board on the first-floor joists (joist floor only): none, or a thickness.
   auto* board = new QComboBox;
   board->setObjectName(QStringLiteral("timberFirstFloorBoard"));
+  // Lane ownerans1: first, the board the floor's build-up gives (the standard 12, a floor type's layer): not written.
+  board->addItem(tr("床の積み上げに従う"), -1.0);
   board->addItem(tr("なし"), 0.0);
   for (double mm : {12.0, 15.0, 24.0, 28.0}) board->addItem(tr("合板 %1 mm").arg(mm), mm);
   {
-    const double current = initial.value("first_floor_board", 0.0);
+    const double current = initial.contains("first_floor_board") && initial.at("first_floor_board").is_number()
+                               ? initial.at("first_floor_board").get<double>() : -1.0;
     int index = board->findData(current);
     if (index < 0) { board->addItem(tr("合板 %1 mm").arg(current), current); index = board->count() - 1; }
     board->setCurrentIndex(index);
@@ -484,6 +487,31 @@ void MainWindow::showTimberFrameDialog() {
   QObject::connect(first, qOverload<int>(&QComboBox::currentIndexChanged), board, syncBoard);
   syncBoard();
   form->addRow(tr("1階の根太の上の床下地"), board);
+  // Lane ownerans1 (D-26, the owner's answer 2026-12-16): the floor's build-up on the 土台天端 (the layers not chosen
+  // above): the standard (a 12 board on the joists and a 12 finish, the default), a registered floor type's layers
+  // (define_type, docs/151), or none. The 1FL is the 土台天端 plus it; a frame made again keeps its levels.
+  auto* buildup = new QComboBox;
+  buildup->setObjectName(QStringLiteral("timberFloorBuildup"));
+  buildup->addItem(tr("標準の積み上げ（根太の上の合板 12・仕上げ 12）"), QStringLiteral("standard"));
+  buildup->addItem(tr("入力のまま（無い層は 0）"), QStringLiteral("as_given"));
+  for (const auto& t : modeler_.elementTypes())
+    if (t.part == "floor" && !t.layers.empty())
+      buildup->addItem(tr("床の種類「%1」の層").arg(QString::fromStdString(t.name)), QStringLiteral("type:") + QString::fromStdString(t.name));
+  {
+    QString current = QString::fromStdString(initial.value("floor_buildup", std::string("standard")));
+    if (initial.contains("floor_type") && initial.at("floor_type").is_string())
+      current = QStringLiteral("type:") + QString::fromStdString(initial.at("floor_type").get<std::string>());
+    int index = buildup->findData(current);
+    if (index < 0 && current.startsWith(QStringLiteral("type:"))) {
+      buildup->addItem(tr("床の種類「%1」の層（見つかりません）").arg(current.mid(5)), current);
+      index = buildup->count() - 1;
+    }
+    buildup->setCurrentIndex(std::max(index, 0));
+  }
+  buildup->setToolTip(tr("土台天端の上の床の積み上げ（根太・合板・仕上げ、根太レスは厚い合板・仕上げ）。1FL は土台天端＋この厚み（新しく作る時）。\n"
+                         "標準：根太の上に合板 12・仕上げ 12（住宅の仕様の慣行の目安）。床の種類：登録した床の種類（define_type の層）のうち、"
+                         "床組より上の層。\n作り直す時はレベルを動かしません（入らない時は結果で知らせます。レベル編集で動かせます）"));
+  form->addRow(tr("床の積み上げ"), buildup);
   form->addRow(tr("2階の床"), second);
   auto* floorPost=new QComboBox;
   floorPost->setObjectName(QStringLiteral("timberFloorPostSection"));
@@ -878,7 +906,13 @@ void MainWindow::showTimberFrameDialog() {
                  {"gable_projection", gable->value()},
                  {"first_floor_system", first->currentData().toString().toStdString()},
                  {"second_floor_system", second->currentData().toString().toStdString()},
-                 {"first_floor_board", board->isEnabled() ? board->currentData().toDouble() : 0.0}};
+                 {"first_floor_board", !board->isEnabled() ? json(0.0)
+                                       : board->currentData().toDouble() < 0 ? json() : json(board->currentData().toDouble())}};
+  {  // lane ownerans1: the floor's build-up (null takes a former choice off when made again)
+    const QString b = buildup->currentData().toString();
+    inputs["floor_buildup"] = b == QStringLiteral("as_given") ? "as_given" : "standard";
+    inputs["floor_type"] = b.startsWith(QStringLiteral("type:")) ? json(b.mid(5).toStdString()) : json();
+  }
   if (useGrid->isChecked())
     inputs["grid"] = grid;
   else {

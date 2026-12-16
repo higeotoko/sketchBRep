@@ -73,15 +73,23 @@ TEST_F(Quantities, SharedPlacementsAndSheetsAreNotDefinitionCounts) {
   const auto r = report();
   EXPECT_EQ(r["totals"]["count"].get<int>(), made["parts"].get<int>() - made["hardware"].get<int>());
   EXPECT_GT(r["totals"]["count"].get<int>(), static_cast<int>(m.document().definitions().size()));
-  int sheets = 0;
+  // lane ownerans1: the 2nd floor's 28 mm sheets (one per cell); the 1st floor's joists carry the 12 mm board of the
+  // floor's build-up stacked by default (cut at the sills' faces, so of several sizes)
+  int sheets = 0, boards = 0;
   for (const auto& row : r["rows"])
     if (row["role"] == "floor_sheathing") {
-      sheets += row["count"].get<int>();
       EXPECT_TRUE(row["stock_equivalent"].is_null());
       EXPECT_EQ(row["unit"], "枚");
-      EXPECT_NEAR(row["design_volume_m3"].get<double>(), .910 * .910 * .028 * row["count"].get<int>(), 1e-12);
+      if (std::abs(row["depth_mm"].get<double>() - 28) < 1e-9) {
+        sheets += row["count"].get<int>();
+        EXPECT_NEAR(row["design_volume_m3"].get<double>(), .910 * .910 * .028 * row["count"].get<int>(), 1e-12);
+      } else {
+        EXPECT_NEAR(row["depth_mm"].get<double>(), 12, 1e-9);
+        boards += row["count"].get<int>();
+      }
     }
   EXPECT_EQ(sheets, 4);
+  EXPECT_EQ(boards, 4);
   EXPECT_TRUE(r["complete"]);
 }
 TEST_F(Quantities, UniformScaleAndMirroredSharedMembersKeepTheirOwnSizes) {
@@ -178,7 +186,7 @@ TEST_F(Quantities, ReadOnlyApiCsvAndSaveReopenAgree) {
   EXPECT_EQ(m.history().revision(), rev);
   const std::string csv = result["result"]["csv"];
   EXPECT_EQ(csv.substr(0, 3), "\xef\xbb\xbf");
-  EXPECT_NE(csv.find("B01"), std::string::npos);
+  EXPECT_NE(csv.find("G01"), std::string::npos);  // lane ownerans1: a 梁 is G
   Document restored;
   ASSERT_TRUE(deserializeDocument(serializeDocument(m.document()), restored));
   const auto reopened = construction::takeOff(restored);
@@ -247,7 +255,7 @@ TEST_F(Quantities, FramingDxfAndJwwRoundTripTheirGeometryAndWriteMarks) {
   EXPECT_GT(jwReport.omitted["text"], 0);
   std::ifstream input(dxf, std::ios::binary);
   const std::string content((std::istreambuf_iterator<char>(input)), {});
-  EXPECT_NE(content.find("P01"), std::string::npos);
+  EXPECT_NE(content.find("P0"), std::string::npos);  // the 2nd floor's sheets' marks (P01 may be the 1st floor's board)
   input.close();
   std::filesystem::remove(dxf);
   std::filesystem::remove(jww);

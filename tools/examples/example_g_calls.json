@@ -129,7 +129,10 @@
        6
       ]
      }
-    ]
+    ],
+    "levels": {
+     "first_fl": 600
+    }
    },
    "preview": true
   },
@@ -249,7 +252,10 @@
        6
       ]
      }
-    ]
+    ],
+    "levels": {
+     "first_fl": 600
+    }
    },
    "preview": false,
    "expected_revision": "$pv.revision"
@@ -1606,6 +1612,9 @@
       ]
      }
     ],
+    "levels": {
+     "first_fl": 600
+    },
     "braces": [
      {
       "storey": 1,
@@ -2735,6 +2744,9 @@
       ]
      }
     ],
+    "levels": {
+     "first_fl": 600
+    },
     "braces": [
      {
       "storey": 1,

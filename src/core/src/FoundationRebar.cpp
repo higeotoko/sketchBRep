@@ -331,18 +331,35 @@ void addFoundationRebarRows(const Document& document, const json& in, const std:
     }
     rows.push_back({part, "配筋のまとめ", summaryOf(r, mat), "仕様表・構造詳細図（基礎）に書く行", ""});
   }
-  // 人通口: the notice has no rule; the reinforcement is shown as given.
+  // 人通口: the notice has no rule (告示1347号 第一: 第3項五号ニ asks bars of 9 mm or more round a 換気口 only); the
+  // reinforcement as given, and (lane ownerans1) the one the added passages carry (the given one's, else the default).
   const json passages = in.value("passages", json::array());
   if (!passages.empty()) {
-    int reinforced = 0;
-    std::string widths;
+    int reinforced = 0, added = 0, byDefault = 0;
+    std::string widths, bars;
+    std::set<std::string> seen;  // each width once (11 passages of 600 are 「幅 600」)
     for (const auto& p : passages) {
-      widths += (widths.empty() ? "" : "・") + fmt(p.value("width", 600.0));
-      if (p.contains("reinforcement") && p.at("reinforcement").is_object() && !p.at("reinforcement").empty()) ++reinforced;
+      if (const std::string w = fmt(p.value("width", 600.0)); seen.insert(w).second) widths += (widths.empty() ? "" : "・") + w;
+      added += p.value("auto", false);
+      if (p.contains("reinforcement") && p.at("reinforcement").is_object() && !p.at("reinforcement").empty()) {
+        ++reinforced;
+        byDefault += p.value("reinforcement_from", std::string()) == "default";
+        if (bars.empty()) {
+          const json& rf = p.at("reinforcement");
+          bars = "横筋 " + rf.value("bar", std::string("—")) + "（両側 " + fmt(rf.value("extend", 0.0)) + "）・斜め筋 " +
+                 rf.value("diagonal", std::string("—")) + "（定着 " + fmt(rf.value("anchorage", 0.0)) + "）";
+        }
+      }
     }
-    rows.push_back({part, "人通口",
-                    std::to_string(passages.size()) + " か所（幅 " + widths + " mm）、補強の入力 " + std::to_string(reinforced) + " か所",
-                    "告示に決まり無し（補強は設計の選び。審査マニュアル 図3-35 の例）", ""});
+    std::string text = std::to_string(passages.size()) + " か所（幅 " + widths + " mm" +
+                       (added ? "、うち床下の区画をつなぐため足した物 " + std::to_string(added) : std::string()) + "）、補強 " +
+                       std::to_string(reinforced) + " か所";
+    if (!bars.empty()) text += "：" + bars;
+    if (byDefault) text += "（" + std::to_string(byDefault) + " か所は既定の補強）";
+    rows.push_back({part, "人通口", text,
+                    "告示1347号 第一に人通口の値は無し（第3項五号ニは換気口の周りの径 9 mm 以上の補強筋だけ）。補強は設計の選び・慣行の目安"
+                    "（審査マニュアル 図3-35 の例）",
+                    ""});
   }
 }
 
@@ -630,6 +647,9 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
         t.vAlign = ay > 0 ? 0 : 2;
       }
       t.text = "人通口 W" + fmt(w);
+      // Lane ownerans1: its reinforcement read on the plan (the added ones carry one too), the bars in the 構造詳細図.
+      if (const json rf = p.value("reinforcement", json()); rf.is_object() && !rf.empty())
+        t.text += rf.contains("bar") ? "（補強 " + rf.at("bar").get<std::string>() + "）" : std::string("（補強）");
       t.points = {at};
       out.push_back(std::move(t));
     }

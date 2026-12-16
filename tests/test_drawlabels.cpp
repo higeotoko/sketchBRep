@@ -154,7 +154,15 @@ TEST_F(DrawLabels, EachMemberHasOneMarkOfItsOwnLetters) {
     rolesOfLetters[letters].insert(part.at("role").get<std::string>());
     lettersOfRole[part.at("role").get<std::string>()] = letters;
   }
-  for (const auto& [letters, roles] : rolesOfLetters) EXPECT_EQ(roles.size(), 1u) << letters << " for " << json(roles).dump();
+  // lane ownerans1 (the owner: 「慣習的なわかりやすいものを」): G is the structural drawings' 梁 for every beam (床梁・小屋梁・
+  // 登り梁); every other letter is one role's
+  for (const auto& [letters, roles] : rolesOfLetters) {
+    if (letters == "G") {
+      for (const auto& r : roles) EXPECT_TRUE(r == "floor_beam" || r == "roof_beam" || r == "sloped_beam") << r;
+      continue;
+    }
+    EXPECT_EQ(roles.size(), 1u) << letters << " for " << json(roles).dump();
+  }
   ASSERT_TRUE(lettersOfRole.count("sill")) << json(lettersOfRole).dump();
   EXPECT_EQ(lettersOfRole.at("sill"), "DD");
   if (lettersOfRole.count("roof_post")) EXPECT_EQ(lettersOfRole.at("roof_post"), "KT");

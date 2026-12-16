@@ -5074,7 +5074,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // Lane framegen (M-8, framerules §5.4): the letters of the lintels' and the window sills' marks (roles.json
     // mark_prefix, MG・MD) are not the usual ones, so the drawing says what they are. Lane drawlabels (D-19): every
     // role has letters of its own now (DD 土台, DS 胴差 ...: ConstructionQuantity.cpp), so the drawing says them all.
-    std::map<std::string, std::string> openingLetters;
+    // Lane ownerans1: one letter may stand for several roles (G: 床梁・小屋梁・登り梁), each name said once.
+    std::map<std::string, std::vector<std::string>> openingLetters;
     const auto materials = doc::Modeler::structuralMaterialsOf(document);
     const auto materialOf = [&](const std::string& role) {
       for (const auto& m : materials)
@@ -5123,14 +5124,20 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       {
         std::string letters = mark;
         while (!letters.empty() && std::isdigit(static_cast<unsigned char>(letters.back()))) letters.pop_back();
-        openingLetters[letters] = part.value("role_name", role);
+        auto& names = openingLetters[letters];
+        const std::string name = part.value("role_name", role);
+        if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
       }
       view.members.push_back({proj.uv(p), mark + " " + part.at("section").get<std::string>(), std::move(body), role,
                               part.value("role_name", role), materialOf(role)});
     }
     if (!openingLetters.empty()) {
       std::string legend;
-      for (const auto& [letters, name] : openingLetters) legend += (legend.empty() ? "" : "　") + letters + "：" + name;
+      for (const auto& [letters, names] : openingLetters) {
+        std::string joined;
+        for (const auto& n : names) joined += (joined.empty() ? "" : "・") + n;
+        legend += (legend.empty() ? "" : "　") + letters + "：" + joined;
+      }
       view.calculationNotes.push_back("部材符号の頭の字　" + legend);
     }
     if (!report.at("complete").get<bool>())

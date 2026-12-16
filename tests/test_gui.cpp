@@ -13014,9 +13014,11 @@ void GuiPhase1::timberStairwellRegenerationMatchesDialogAndExports() {
     QCOMPARE(inputs.at("floor_openings")[0].at("x")[1].get<int>(), 5);
     QCOMPARE(inputs.at("braces").size(), std::size_t(1));
     QCOMPARE(inputs.at("columns").size(), std::size_t(1));
-    int sheets = 0;
+    int sheets = 0;  // lane ownerans1: the joistless floors' sheets (the 1st floor's joists carry the stacked 12 mm board too)
     for (const auto& o : m.document().objects())
-      if (o.attributes.count("kind") && o.attributes.at("kind") == "floor_sheathing") ++sheets;
+      if (o.attributes.count("kind") && o.attributes.at("kind") == "floor_sheathing" && o.attributes.count("frame_key") &&
+          o.attributes.at("frame_key").size() > 4 && o.attributes.at("frame_key").compare(o.attributes.at("frame_key").size() - 4, 4, "/ply") == 0)
+        ++sheets;
     QCOMPARE(sheets, 42);
     const auto spec = draw::framingView(m.document(), "second_floor");
     QVERIFY(spec);
