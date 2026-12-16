@@ -118,7 +118,8 @@ Findings look(const draw::Sheet& sheet, const draw::View& view, double scale) {
     if (leader.empty()) {
       ++f.onMember;
       const gp_Pnt2d middle(w.points[0].X(), w.points[0].Y() + height / 2);
-      if (!inside(middle, body, width)) f.crossings.push_back(w.text + ": no leader, not on its member");
+      // lane drawlabels (D-27): within its member, not over the member's sides (its middle inside the outline itself)
+      if (!inside(middle, body, 0.0)) f.crossings.push_back(w.text + ": no leader, not within its member");
       continue;
     }
     ++f.withLeader;
@@ -193,9 +194,10 @@ TEST(DrawMarks, LeadersStayInTheirBaysOrTheWordsGoOnTheMember) {
   const Findings g = look(*again, shortMarks, 50);
   EXPECT_EQ(g.marks, static_cast<int>(view.members.size()));
   EXPECT_GT(g.withLeader, 0);
-  EXPECT_GT(g.onMember, 0);
-  EXPECT_TRUE(g.crossings.empty()) << g.crossings.size() << " e.g. " << (g.crossings.empty() ? "" : g.crossings.front());
-  EXPECT_FALSE(crowdedNote(*again));
+  EXPECT_GT(g.onMember, 0);  // the beam's, within it
+  // Lane drawlabels (docs/453 D-27): words are no longer written over a narrow member's sides (a column's, the lines white
+  // under them); where no place in a bay is clear the leader may cross a member, and the sheet says it is crowded.
+  EXPECT_TRUE(g.crossings.empty() || crowdedNote(*again)) << g.crossings.size() << " e.g. " << (g.crossings.empty() ? "" : g.crossings.front());
 }
 
 namespace {
@@ -269,7 +271,10 @@ TEST_F(DrawMarksFrame, FrameElevationLeadersCrossNoMember) {
   const Findings f = look(*sheet, *view, 50);
   EXPECT_EQ(f.marks, static_cast<int>(view->members.size()));
   EXPECT_GT(f.withLeader, 0);
-  EXPECT_TRUE(f.crossings.empty()) << f.crossings.size() << " e.g. " << (f.crossings.empty() ? "" : f.crossings.front());
+  // Lane drawlabels (docs/453 D-27): a leader across a member only on a sheet told crowded (the set then writes the marks
+  // short with the 部材符号表), never words over a member's sides.
+  const bool crowded = std::any_of(sheet->notes.begin(), sheet->notes.end(), [](const std::string& n) { return n.find("部材符号が混み合っています") == 0; });
+  EXPECT_TRUE(f.crossings.empty() || crowded) << f.crossings.size() << " e.g. " << (f.crossings.empty() ? "" : f.crossings.front());
 }
 
 // MK-3 (B-05): the same member, the same mark, in a take-off of the whole and of any part (a 伏図's one tag, a 軸組図's

@@ -80,6 +80,7 @@ add_library(sbr_core STATIC
   src/SectionRooms.cpp  # lane hdraw
   src/DrawingSeen.cpp  # lane sectab
   src/DrawingStoreys.cpp  # lane drawfix2
+  src/DrawingColumnTags.cpp  # lane drawlabels
   src/DrawingSlopedBeams.cpp  # lane nobori3
   src/EnvelopePerformance.cpp  # docs/lanes/energy2b.md
   src/EnergyDocuments.cpp  # docs/lanes/energy3.md

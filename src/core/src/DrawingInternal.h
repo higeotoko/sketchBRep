@@ -23,6 +23,16 @@ struct Object;
 
 namespace sbr::draw::detail {
 
+// Lane drawlabels (docs/454 §3, DrawingColumnTags.cpp): the bracing plans' column numbers (□n, a through column's ringed),
+// written on their columns; where two stand too close, the main one's (rank 0 through, 1 column, 2 窓柱・戸の柱) stays and
+// the other's goes out on a leader to a place clear of the drawing's lines and words. `sp`: model mm per paper mm.
+struct ColumnTag {
+  gp_Pnt2d at;
+  std::string number;
+  bool through = false;
+  int rank = 1;
+};
+void placeColumnTags(View& view, std::vector<ColumnTag> tags, double sp);
 // A fill (outer loop and holes) as triangles.
 std::vector<std::array<gp_Pnt2d, 3>> triangulate(const Item& fill);
 // An arc's point at angle a.

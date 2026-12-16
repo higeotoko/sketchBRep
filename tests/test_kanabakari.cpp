@@ -149,7 +149,9 @@ TEST_F(Kanabakari, DrawnFromTheModelThroughTheWallTheProgramPicks) {
   EXPECT_TRUE(hasDimension(d.view, "CH=2,400"));
   EXPECT_TRUE(hasDimension(d.view, "CH=2,350"));
   EXPECT_EQ(std::count_if(d.view.dimensions.begin(), d.view.dimensions.end(), [](const auto& m) { return m.text == "腰高 900"; }), 2);
-  EXPECT_EQ(std::count_if(d.view.dimensions.begin(), d.view.dimensions.end(), [](const auto& m) { return m.text == "内法高 1,100"; }), 2);
+  // lane drawlabels (docs/453 D-20): the window's own height is its 窓高; 内法高 is floor to head (900 + 1,100)
+  EXPECT_EQ(std::count_if(d.view.dimensions.begin(), d.view.dimensions.end(), [](const auto& m) { return m.text == "窓高 1,100"; }), 2);
+  EXPECT_EQ(std::count_if(d.view.dimensions.begin(), d.view.dimensions.end(), [](const auto& m) { return m.text == "内法高 2,000"; }), 2);
   EXPECT_TRUE(hasWords(d.view, "屋根勾配 4/10"));
   // The eaves: 600 from the outline (the walls' line). Lane drawfix2 (docs/453 D-11): taken from that line, as the
   // elevations give it (it was from the wall's outer face, less the wall's half outside it).
@@ -192,7 +194,7 @@ TEST_F(Kanabakari, DrawnFromTheModelThroughTheWallTheProgramPicks) {
   EXPECT_EQ((*row(t, "床（2FL）"))[1], "種類：F2");
   EXPECT_TRUE(std::any_of(t.rows.begin(), t.rows.end(), [](const auto& r) { return r[1] == "フローリング" && r[2] == "12"; }));
   ASSERT_NE(row(t, "床（1FL）"), nullptr);
-  EXPECT_NE((*row(t, "床（1FL）"))[1].find("層の入力なし（厚さ 150）"), std::string::npos);
+  EXPECT_NE((*row(t, "床（1FL）"))[1].find("層は未入力（壁・屋根・床の種類に層を入れると描きます）（厚さ 150）"), std::string::npos);  // lane drawlabels (D-20)
   ASSERT_NE(row(t, "仕上げ（居間・1FL）"), nullptr);
   const auto living = static_cast<std::size_t>(row(t, "仕上げ（居間・1FL）") - t.rows.data());
   ASSERT_LT(living + 2, t.rows.size());
@@ -330,7 +332,7 @@ TEST(KanabakariBare, WithoutGroundRoofOrRooms) {
   bool noRoof = false, noLayers = false;
   for (const auto& r : d.table.rows) {
     noRoof = noRoof || (r[0] == "屋根" && r[1] == "この断面に屋根がありません");
-    noLayers = noLayers || (r[0] == "外壁" && r[1].find("層の入力なし") != std::string::npos);
+    noLayers = noLayers || (r[0] == "外壁" && r[1].find("層は未入力") != std::string::npos);  // lane drawlabels (D-20)
   }
   EXPECT_TRUE(noRoof);
   EXPECT_TRUE(noLayers);

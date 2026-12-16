@@ -111,7 +111,7 @@ TEST_F(Struct2, TableWayStandsBesideTheNValue) {
   // The schedule (柱頭柱脚金物算定表) has the column, and stage 7 says it.
   const auto table = doc::scheduleTable(m.document(), 15);
   ASSERT_FALSE(table.headers.empty());
-  EXPECT_EQ(table.headers.back(), "表の道");
+  EXPECT_EQ(table.headers.back(), "告示の表による仕口（参考）");  // lane drawlabels (D-28): the column named for a reader
   bool cell = false;
   for (const auto& row : table.rows) cell = cell || row.back() == "表一(は)";
   EXPECT_TRUE(cell);

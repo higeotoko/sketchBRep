@@ -186,7 +186,9 @@ TEST_F(Tenkaizu, InTheDrawingSetWithItsMarkOnThePlan) {
   ASSERT_NE(at, set->names.end());
   const std::size_t i = static_cast<std::size_t>(at - set->names.begin());
   ASSERT_GT(i, 0u);
-  EXPECT_EQ(set->names[i - 1], "矩計図");
+  // (lane drawlabels D-20: the 矩計図 names its members and layers, and its table may go on a sheet of its own after it)
+  EXPECT_TRUE(set->names[i - 1] == "矩計図" || (i > 1 && set->names[i - 2] == "矩計図" && set->names[i - 1] == "矩計図　各部の構成・仕上げ"))
+      << set->names[i - 1];
   ASSERT_LT(i + 1, set->names.size());
   EXPECT_EQ(set->names[i + 1], "展開図（寝室）");
   for (std::size_t k : {i, i + 1}) {

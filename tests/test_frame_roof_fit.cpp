@@ -266,7 +266,8 @@ TEST_F(RoofFitTest, ALeanToFollowsTheLShapedHipRoof) {
     rafterMarks += mark.text.rfind("R", 0) == 0;
   }
   EXPECT_GE(ranged, 4);
-  EXPECT_LT(rafterMarks, 30);
+  // (lane drawlabels D-19: rafters in line along their own length are no longer one 「@」 row - only side by side ones)
+  EXPECT_LT(rafterMarks, 40);
   const json take = call("take_off", {{"system", "timber"}});
   bool hip = false, valley = false;
   for (const auto& row : take.value("rows", json::array())) {

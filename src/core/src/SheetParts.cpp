@@ -107,9 +107,17 @@ draw::Table memberMarkTable(draw::View& view) {
   draw::Table t;
   if (view.members.empty()) return t;
   t.title = "部材符号表（" + view.spec.title + "）";
-  t.headers = {"符号", "断面 (mm)・間隔"};
-  std::map<std::string, std::string> rows;  // symbol -> the rest; ordered as the symbols (letters, then number)
+  // Lane drawlabels (docs/453 D-19): a row per symbol with its name and material (樹種等) as framing drawings' 部材符号表
+  // have them; the pitch (@) in a column of its own, so a symbol marked once as a row (「S08 30×105 @910」) and once
+  // alone (「S08 30×105」) is one row, not two.
+  t.headers = {"符号", "名称", "断面 (mm)", "樹種等", "間隔"};
+  struct Row {
+    std::string name, section, material;
+    std::vector<std::string> pitches;
+  };
+  std::map<std::string, Row> rows;  // symbol -> its row; ordered as the symbols (letters, then number)
   std::vector<std::string> order;
+  bool noMaterial = false;
   for (draw::View::MemberMark& m : view.members) {
     const std::size_t space = m.text.find(' ');
     if (space == std::string::npos) continue;  // a symbol only already
@@ -121,13 +129,19 @@ draw::Table memberMarkTable(draw::View& view) {
       rest = rest.substr(others.size());
       while (!rest.empty() && rest.front() == ' ') rest.erase(rest.begin());
     }
-    // The same symbol with another section (not expected: take_off's marks are per section): told apart by the rest.
-    std::string key = symbol;
-    if (const auto it = rows.find(key); it != rows.end() && it->second != rest) key = symbol + "（" + rest + "）";
-    if (!rows.count(key)) {
-      rows[key] = rest;
-      order.push_back(key);
+    std::string pitch;
+    if (const std::size_t at = rest.find(" @"); at != std::string::npos) {
+      pitch = rest.substr(at + 1);
+      rest = rest.substr(0, at);
     }
+    // The same symbol with another section (not expected: take_off's marks are per section): told apart by the section.
+    std::string key = symbol;
+    if (const auto it = rows.find(key); it != rows.end() && it->second.section != rest) key = symbol + "（" + rest + "）";
+    auto [it, fresh] = rows.try_emplace(key, Row{m.name, rest, m.material, {}});
+    if (fresh) order.push_back(key);
+    if (!pitch.empty() && std::find(it->second.pitches.begin(), it->second.pitches.end(), pitch) == it->second.pitches.end())
+      it->second.pitches.push_back(pitch);
+    noMaterial = noMaterial || m.material.empty();
     m.text = symbol;
   }
   std::sort(order.begin(), order.end(), [](const std::string& a, const std::string& b) {
@@ -140,8 +154,14 @@ draw::Table memberMarkTable(draw::View& view) {
     };
     return split(a) < split(b);
   });
-  for (const std::string& key : order) t.rows.push_back({key, rows.at(key)});
-  t.notes = {"図の部材符号が通り芯の符号・寸法と重なるので、図には符号だけを書き、断面（幅×せい）と間隔（@）をこの表にまとめました。"};
+  for (const std::string& key : order) {
+    const Row& r = rows.at(key);
+    std::string pitches;
+    for (const std::string& p : r.pitches) pitches += (pitches.empty() ? "" : "・") + p;
+    t.rows.push_back({key, r.name, r.section, r.material.empty() ? "未入力" : r.material, pitches});
+  }
+  t.notes = {"図の部材符号が通り芯の符号・寸法と重なるので、図には符号だけを書き、名称・断面（幅×せい）・樹種等・間隔（@）をこの表にまとめました。"};
+  if (noMaterial) t.notes.push_back("樹種等の「未入力」：構造・材料の入力（使用構造材料）にその部位の材料がありません。");
   return t;
 }
 
@@ -186,6 +206,58 @@ std::vector<std::array<double, 4>> planOpenings(const Document& document, const 
   return out;
 }
 
+}  // namespace
+
+void addFloorHoleMarks(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal, draw::View& view) {
+  if (spec.kind != draw::ViewKind::Plan || (spec.framingPreset != "first_floor" && spec.framingPreset != "second_floor")) return;
+  const auto all = planOpenings(document, spec.framingPreset);
+  // planOpenings gives the stairs first (as they come in the document) and the frame's holes; told apart here.
+  std::vector<std::array<double, 4>> stairs, holes;
+  const int storey = spec.framingPreset == "first_floor" ? 1 : 2;
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (storey != 2 || kind == o.attributes.end() || kind->second != "stair" || o.shape.IsNull()) continue;
+    const Bnd_Box b = document.worldBounds(o);
+    if (b.IsVoid()) continue;
+    double x0, y0, z0, x1, y1, z1;
+    b.Get(x0, y0, z0, x1, y1, z1);
+    stairs.push_back({x0, y0, x1, y1});
+  }
+  for (const auto& r : all)
+    if (std::find(stairs.begin(), stairs.end(), r) == stairs.end()) holes.push_back(r);
+  if (holes.empty()) holes = stairs;  // no holes given to the frame: the stairs' extent
+  const double sp = spec.paperScale > 0 ? spec.paperScale : 50.0;
+  for (const auto& h : holes) {
+    bool stair = false;
+    for (const auto& s : stairs) stair = stair || (s[0] < h[2] - 1 && s[2] > h[0] + 1 && s[1] < h[3] - 1 && s[3] > h[1] + 1);
+    const auto uv = [&](double x, double y) {
+      const gp_Pnt l = gp_Pnt(x, y, 0).Transformed(toLocal);
+      return gp_Pnt2d(l.X(), l.Y());
+    };
+    const gp_Pnt2d a = uv(h[0], h[1]), b = uv(h[2], h[1]), c = uv(h[2], h[3]), d = uv(h[0], h[3]);
+    draw::Item word;
+    word.kind = draw::Item::Kind::Text;
+    word.pen = draw::Pen::Text;
+    word.text = stair ? "階段" : "吹抜";
+    word.height = 3.0;
+    word.hAlign = 1;
+    word.vAlign = 1;
+    word.points = {gp_Pnt2d((a.X() + c.X()) / 2, (a.Y() + c.Y()) / 2)};
+    const std::vector<const draw::Item*> words{&word};
+    for (const auto& [p, q] : {std::make_pair(a, c), std::make_pair(b, d)})
+      for (const auto& [from, to] : draw::clearOfText(p, q, words, sp, 0.8)) {
+        draw::Item cross;
+        cross.kind = draw::Item::Kind::Line;
+        cross.pen = draw::Pen::Visible;
+        cross.points = {from, to};
+        view.items.push_back(std::move(cross));
+      }
+    view.items.push_back(std::move(word));
+    view.symbols.insert(stair ? "floor_hole_stair" : "floor_hole");
+  }
+}
+
+namespace {
 // Lane drawmarks (§12, the convention of a plan drawn in parts): the key plan (キープラン) in the part's corner: the whole
 // plan's outline small (its long side 40 mm on paper), every part's frame in it, this part's in a thick line, the others'
 // names (「1/2」); headed 「キープラン」. Paper mm, its top right corner at (0, 0) (View::keyPlan).
@@ -272,6 +344,14 @@ std::vector<FramingPart> framingParts(const Document& document, const draw::View
   }
   // A part reaches a little past its grid lines (the members on the line drawn in both, with their marks).
   constexpr double kPast = 300.0;
+  // Lane drawlabels (docs/453 D-25): the whole plan within its own members' extent first (as a part is), one sheet: a
+  // 2階床伏図 smaller than the building's grid ran off with the whole grid drawn and was cut in two (例題G X7～X14), though
+  // its own members fit the paper.
+  if (made.maxU > made.minU && made.maxV > made.minV) {
+    FramingPart own{spec, "", "", ""};
+    own.spec.window = std::array<double, 4>{made.minU - kPast, made.minV - kPast, made.maxU + kPast, made.maxV + kPast};
+    if (const auto cut = draw::makeView(document, own.spec); cut && fits(*cut, paper)) return {own};
+  }
   // Lane drawmarks (§12, the convention of a plan drawn in parts): a cut does not run through a stairwell or a void
   // (吹抜け). Their plan rectangles (view mm: a framing plan sees the plan from above, u = x, v = y): the stairs (kind
   // stair) on the 2階床伏図 (the floor a stair comes up through), and the frame's floor_openings of the plan's storey.
@@ -305,6 +385,18 @@ std::vector<FramingPart> framingParts(const Document& document, const draw::View
     std::vector<std::pair<double, double>> spans;
     for (int k = 0; k < count; ++k)
       spans.push_back({k == 0 ? lo : l[at[k - 1]].first, k + 1 == count ? hi : l[at[k]].first});
+    // Lane drawlabels (docs/453 D-25): the parts' note, as it will be on them, is in the drawing when it is tried (the
+    // note was added after: 例題N's 小屋伏図（登り梁） fitted at 1:50 without it, ran off with it and was laid at 1:75 under
+    // 「縮尺を下げずに」).
+    std::string where;
+    for (const std::size_t i : at) where += (where.empty() ? "" : "・") + l[i].second;
+    std::string note = scaleText + std::string(" で ") + paper + " に入らないため、縮尺を下げずに " + where + " 通りで " +
+                       std::to_string(count) + " つの区画に分けました（境の通りの部材は両方の紙に描いています。区画は右上のキープラン）。";
+    if (!through.empty()) {
+      std::string names;
+      for (const std::string& n : through) names += (names.empty() ? "" : "・") + n;
+      note += names + " 通りは階段・吹抜けの開口を横切りますが、近くに開口を避けて入る通りが無いため、そのまま分けました。";
+    }
     std::vector<FramingPart> parts;
     for (int k = 0; k < count; ++k) {
       const std::size_t a = k == 0 ? 0 : at[k - 1], b = k + 1 == count ? l.size() - 1 : at[k];
@@ -323,19 +415,10 @@ std::vector<FramingPart> framingParts(const Document& document, const draw::View
       draw::View view = *cut;
       part.keyPlan = keyPlanItems(made, axis, spans, static_cast<std::size_t>(k));
       view.keyPlan = part.keyPlan;
+      view.calculationNotes.push_back(note);
       if (!fits(view, paper)) return {};
+      part.note = note;
       parts.push_back(std::move(part));
-    }
-    std::string where;
-    for (const std::size_t i : at) where += (where.empty() ? "" : "・") + l[i].second;
-    for (FramingPart& part : parts) {
-      part.note = scaleText + std::string(" で ") + paper + " に入らないため、縮尺を下げずに " + where + " 通りで " +
-                  std::to_string(count) + " つの区画に分けました（境の通りの部材は両方の紙に描いています。区画は右上のキープラン）。";
-      if (!through.empty()) {
-        std::string names;
-        for (const std::string& n : through) names += (names.empty() ? "" : "・") + n;
-        part.note += names + " 通りは階段・吹抜けの開口を横切りますが、近くに開口を避けて入る通りが無いため、そのまま分けました。";
-      }
     }
     return parts;
   };

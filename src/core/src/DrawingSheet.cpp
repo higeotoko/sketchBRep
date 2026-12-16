@@ -1006,8 +1006,12 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     // Lane drawsmall2 (OM-1, docs/lanes/drawsmall2.md): an opening's mark with no clear place within four steps of its
     // opening is looked for as far as the other marks (twelve) before it is written on its opening over the lines there
     // (例題H A-08: 「WD2」 over a line when the 上がり框 beside it took its near place). A leader goes back to it.
-    const bool clear = !toMargin && (isClear(label) || findNearbyPosition(label, scale, mark.opening ? 4 : 12, isClear) ||
-                                     (mark.opening && findNearbyPosition(label, scale, 12, isClear)));
+    // Lane drawlabels (docs/453 D-28「室名の引出線が建物の外へ長い」): a room's name with no place in its room is looked
+    // for close by first (six steps, about 2 cm on paper: just outside its wall, off the other rooms' floors), its leader
+    // short; only then the margin's column (its leader ran across the drawing, out of the building).
+    const bool clear = toMargin ? findNearbyPosition(label, scale, 6, isClear)
+                                : (isClear(label) || findNearbyPosition(label, scale, mark.opening ? 4 : 12, isClear) ||
+                                   (mark.opening && findNearbyPosition(label, scale, 12, isClear)));
     // Lane layout: nothing clear near it: in the margin's column (laid when every word in the drawing is placed); before,
     // a line over the drawing at the point's x. An opening's mark stays by its opening.
     if (!clear && !mark.opening) {
@@ -1205,6 +1209,11 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("semi_bearing_wall")) hatches.push_back({17, "準耐力壁等（腰壁・垂れ壁を含む）"});  // docs/397
   if (symbols.count("column_box")) hatches.push_back({9, "柱"});
   if (symbols.count("through_column_box")) hatches.push_back({10, "通し柱"});
+  // Lane drawlabels (docs/454 §3): a column standing close to another, its number taken out on a leader.
+  if (symbols.count("column_box_leader")) hatches.push_back({22, "柱（近接する柱は小さい□、番号は引出線の先）"});
+  // Lane drawlabels (D-22): the floor's holes as the framing plan marks them.
+  if (symbols.count("floor_hole_stair")) hatches.push_back({23, "床の開口（階段）"});
+  if (symbols.count("floor_hole")) hatches.push_back({23, "床の開口（吹抜）"});
   // docs/364: the 基礎・土台伏図's marks.
   if (symbols.count("anchor_bolt")) hatches.push_back({15, "アンカーボルト M12（継手の上木側・耐力壁の両端・間隔2.7 m以下）"});
   if (symbols.count("sill_joint")) hatches.push_back({16, "土台の継手"});
@@ -1355,6 +1364,34 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       if (hatches[h].first == 17) {  // docs/397: the 準耐力壁等 as the bracing plan draws it (thick, ticks across)
         items.push_back(line(Pen::Cut, P(x + 2, y), P(x + sample - 2, y)));
         for (double t = x + 3.5; t < x + sample - 2; t += 3.0) items.push_back(line(Pen::Visible, P(t, y - 0.8), P(t, y + 0.8)));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 23) {  // lane drawlabels: the hole crossed
+        Item box;
+        box.kind = Item::Kind::Polyline;
+        box.pen = Pen::Visible;
+        box.closed = true;
+        box.points = {P(x + 2, y - 1.4), P(x + sample - 2, y - 1.4), P(x + sample - 2, y + 1.4), P(x + 2, y + 1.4)};
+        items.push_back(box);
+        items.push_back(line(Pen::Visible, P(x + 2, y - 1.4), P(x + sample - 2, y + 1.4)));
+        items.push_back(line(Pen::Visible, P(x + 2, y + 1.4), P(x + sample - 2, y - 1.4)));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 22) {  // lane drawlabels: the small square on the column, the leader to its number
+        const double cx = x + 2.5, nx = x + sample - 2.5;
+        Item small;
+        small.kind = Item::Kind::Polyline;
+        small.pen = Pen::Visible;
+        small.closed = true;
+        small.points = {P(cx - 0.5, y - 0.5), P(cx + 0.5, y - 0.5), P(cx + 0.5, y + 0.5), P(cx - 0.5, y + 0.5)};
+        items.push_back(small);
+        items.push_back(line(Pen::Text, P(cx + 0.5, y), P(nx - 1.2, y)));
+        Item square = small;
+        square.points = {P(nx - 1.2, y - 1.2), P(nx + 1.2, y - 1.2), P(nx + 1.2, y + 1.2), P(nx - 1.2, y + 1.2)};
+        items.push_back(square);
+        items.push_back(text(Pen::Text, P(nx, y), "n", 1.8, 1, 1));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -2055,7 +2092,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Fill || i.kind == Item::Kind::Arc || (i.pen == Pen::Cut && memberRule))
           wordsAndCuts.push_back(i);
     // Lane drawmarks (M-8, MK-2): no place beside the member lets the leader keep off the others' lines: the words are
-    // written on the member itself, with no leader (as a 軸組図 writes "B03" on its beam), the lines under them broken.
+    // written on the member itself, with no leader (as a 軸組図 writes "B03" on its beam) - lane drawlabels: inside it.
     bool onMember = false;
     if (!found && memberRule) {
       // Its own cut (a joist, a purlin seen end on: the crossed square) is what the words are written on.
@@ -2071,12 +2108,23 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         const bool free = std::none_of(labels.begin(), labels.end(), [&](const Box& b) {
           return box.x0 < b.x1 && box.x1 > b.x0 && box.y0 < b.y1 && box.y1 > b.y0;
         });
-        if (free && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), others, s, kLabelGap)) {
+        // Lane drawlabels (D-27): only within the member's own outline (a beam deep enough for them), so no line of a
+        // member is broken for the words (they were written over a column's sides, the lines white under them).
+        if (free && textFitsInside(text(Pen::Text, at, mark.text, height, 0, 0), mark.body, s, 0.2) &&
+            textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), others, s, kLabelGap)) {
           found = onMember = true;
           break;
         }
       }
     }
+    // Lane drawlabels (docs/453 D-27「文字の白抜きで部材の線が消える」): before the words go on a member with the lines
+    // under them broken, a place clear of every line and word further out (to the twelfth ring), its leader allowed to
+    // cross the other members' lines: a member's line is never broken for words while such a place is found.
+    // Its leader across a member breaks MK-1: told as crowded, so the set writes the marks short and lays them again.
+    bool acrossMembers = false;
+    for (int attempt = 0; attempt < 48 && !found && memberRule; ++attempt)
+      if ((found = clear = place(attempt) && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap) && leaderClear()))
+        acrossMembers = !offMembers();
     for (int attempt = 0; attempt < 48 && !found; ++attempt)
       found = place(attempt) && offMembers() && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), wordsAndCuts, s, kLabelGap) &&
               leaderClear();
@@ -2094,7 +2142,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     for (int attempt = 0; attempt < 64 && !found && memberRule; ++attempt)
       found = place(attempt) && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), wordsAndCuts, s, kLabelGap) && leaderClear();
     for (int attempt = 0; attempt < 64 && !found; ++attempt) found = place(attempt);
-    crowded |= beyondRule;
+    crowded |= beyondRule || acrossMembers;
     labels.push_back(box);
     if (!clear) blanks.push_back({gp_Pnt2d(at.X() - 0.5 * s, at.Y() - 0.5 * s),
                                   gp_Pnt2d(at.X() + width + 0.5 * s, at.Y() + (height + 0.5) * s)});

@@ -211,12 +211,14 @@ TEST_F(PaperByHand, TheBentLeadersAngleAndSideAreChosen) {
   const DrawingSet before = set();
   const draw::Sheet* plan = sheetNamed(before, "1FL 平面図");
   ASSERT_NE(plan, nullptr);
-  // A closet's name, laid in the margin's column with a bent leader (lane layout).
+  // A closet's name, laid out of its room with a bent leader (lane layout; lane drawlabels D-28: close by, not
+  // necessarily in the margin's column).
   std::string key;
   const draw::Item* name = nullptr;
   for (const auto& [k, item] : words(*plan))
-    if (item->text.find("物入2") != std::string::npos && item->aside) key = k, name = item;
-  ASSERT_NE(name, nullptr) << "物入2 is not in the margin's column";
+    if (!name && item->text.find("物入") != std::string::npos && item->labelAnchor.Distance(item->points.front()) > 2.0 * plan->scale)
+      key = k, name = item;
+  ASSERT_NE(name, nullptr) << "no closet's name led out of its room";
   const gp_Pnt2d point = name->labelAnchor;
   const double s = plan->scale;
   // The slanted part of the leader from the point named: its angle from the horizontal, in degrees.
