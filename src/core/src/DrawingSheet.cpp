@@ -1208,6 +1208,8 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   // docs/364: the 基礎・土台伏図's marks.
   if (symbols.count("anchor_bolt")) hatches.push_back({15, "アンカーボルト M12（継手の上木側・耐力壁の両端・間隔2.7 m以下）"});
   if (symbols.count("sill_joint")) hatches.push_back({16, "土台の継手"});
+  if (symbols.count("member_joint")) hatches.push_back({16, "継手（土台・大引・胴差・床梁・桁・棟木など。定尺を超える所）"});  // lane floorfound (D-18)
+  if (symbols.count("floor_plan_sill")) hatches.push_back({22, "土台（外形。符号は基礎・土台伏図）"});  // lane floorfound (D-24)
   if (symbols.count("floor_post")) hatches.push_back({21, "床束（大引の下。鋼製束の製品は接合金物の一覧）"});  // lane framefix (D-2)
   if (symbols.count("roof_post")) hatches.push_back({22, "小屋束（母屋・棟木・登り梁の下）"});  // lane roofframe (D-21)
   if (symbols.count("foundation_pile")) hatches.push_back({20,"杭（基礎ぐい）の中心。番号・位置は杭位置図、仕様は杭の仕様表"});  // lane pile2
@@ -1270,6 +1272,16 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       const double y0 = y - 1.4, y1 = y + 1.4;
       if (hatches[h].first == 20) {  // lane pile2: the pile's mark as drawn (⊕)
         for (Item& i : doc::pileMark(P(x + sample / 2, y), s)) items.push_back(std::move(i));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 22) {  // lane floorfound (D-24): the 1階床伏図's sill outline (a long thin box)
+        Item box;
+        box.kind = Item::Kind::Polyline;
+        box.pen = Pen::Visible;
+        box.closed = true;
+        box.points = {P(x, y - 0.6), P(x + sample, y - 0.6), P(x + sample, y + 0.6), P(x, y + 0.6)};
+        items.push_back(std::move(box));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -2569,16 +2581,22 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   if (frame && !spec.compactDiagram && view.spec.framingPreset.empty())
     appendLegend(items, paper, s, view.hatchPatterns, view.symbols);
   // docs/364: a framing plan names only its marks (the bolts and joints of the 基礎・土台伏図), above its notes.
+  bool framingLegend = false;  // lane floorfound: the framing plan's notes then go over the legend (its rows reach down)
   if (frame && !spec.compactDiagram && !view.spec.framingPreset.empty() &&
       (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") || view.symbols.count("floor_post") ||
-       view.symbols.count("sloped_beam")))  // lane nobori3: the 登り梁's ridge line and fall arrows
+       view.symbols.count("member_joint") || view.symbols.count("floor_plan_sill") ||  // lane floorfound
+       view.symbols.count("sloped_beam"))) {  // lane nobori3: the 登り梁's ridge line and fall arrows
     appendLegend(items, paper, s, {}, view.symbols, false);
+    framingLegend = true;
+  }
   if (frame) frameAndTitle(items, paper, spec, title, s);
   if (!view.spec.framingPreset.empty() && !view.symbols.count("foundation_pile")) {  // lane pile2: with the piles, in the notes
+    // Lane floorfound: with a legend, over its title (凡例) instead of under its rows (the 1階床伏図's five rows ran into them).
+    const double noteY = framingLegend ? kMargin + kTitleH + 3 : kMargin + 4;
     items.push_back(
-        text(Pen::Text, P(kLeftMargin + 2, kMargin + 4), "概略検討用／断面・接合未照査", 2.5, 0, 0));
+        text(Pen::Text, P(kLeftMargin + 2, noteY), "概略検討用／断面・接合未照査", 2.5, 0, 0));
     if (view.spec.framingPreset == "foundation")
-      items.push_back(text(Pen::Text, P(kLeftMargin + 2, kMargin + 9),
+      items.push_back(text(Pen::Text, P(kLeftMargin + 2, noteY + 5),
                            view.spec.pilePlan ? "杭の支持力・杭頭の接合は未照査（杭の仕様表）" : "基礎形状の有無・寸法は別途確認", 2.5, 0, 0));
   }
   finishWords(items, title, "note", spec, s);  // lane f6
@@ -3099,6 +3117,7 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
   if (spec.frame && view.spec.framingPreset.empty()) appendLegend(items, paper, s, view.hatchPatterns, view.symbols);
   if (spec.frame && !view.spec.framingPreset.empty() &&
       (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") || view.symbols.count("floor_post") ||
+       view.symbols.count("member_joint") || view.symbols.count("floor_plan_sill") ||  // lane floorfound
        view.symbols.count("sloped_beam")))  // lane nobori3
     appendLegend(items, paper, s, {}, view.symbols, false);  // docs/364
   if (spec.frame) frameAndTitle(items, paper, spec, sheetName, s);

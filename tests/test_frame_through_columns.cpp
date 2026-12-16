@@ -180,7 +180,10 @@ TEST_F(ThroughColumns, TheStandardFrameWithCorners) {
   EXPECT_EQ(counts.value("column", 0), 64);
   EXPECT_EQ(counts.value("rim_beam", 0), 4);
   EXPECT_EQ(counts.value("column_connection", 0), 136);
-  EXPECT_EQ(counts.value("beam_end_plate", 0), 216);  // lane roofframe (D-6): + the 小屋ばり組's 4 corner 火打梁, 2 each
+  // lane floorfound (D-17): the second floor's 大梁 along Y every second line (4 of 9), the 小梁 across them from 大梁 to
+  // 大梁 (5 a row): 208 before (a beam on every line, the cross beams a bay each). lane roofframe (D-6): + the 小屋ばり組's
+  // 4 corner 火打梁, 2 each.
+  EXPECT_EQ(counts.value("beam_end_plate", 0), 152);
   int joints = 0;
   for (const auto& [key, o] : byKey())
     if (key.rfind("floor2/rim/", 0) == 0 && key.find("/joint/") != std::string::npos) {

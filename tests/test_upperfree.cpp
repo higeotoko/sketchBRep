@@ -176,7 +176,8 @@ TEST_F(UpperFree, AnOverhangToTheNorth) {
       EXPECT_GE(n.value("back_mm", 0.0), n.value("over_mm", 0.0)) << n.dump();
     }
   }
-  EXPECT_GE(cantilevers, 5) << notes.dump();  // the 胴差 on X1 and X5, the floor beams on X2..X4
+  // the 胴差 on X1 and X5, the 大梁 on X2 and X4 (lane floorfound D-17: 大梁 every second line; X3 has none)
+  EXPECT_GE(cantilevers, 4) << notes.dump();
   // the beams' sizing leaves them as they are (要確認)
   for (const auto& b : made.at("from_walls").value("beams", json::array()))
     for (const auto& k : b.value("beams", json::array()))

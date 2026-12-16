@@ -528,11 +528,16 @@ TEST_F(Quantities, PlansCircleTheThroughColumns) {
              std::abs(item.sweep - 2 * M_PI) < 1e-9;
   EXPECT_EQ(rings, through);
   EXPECT_TRUE(view->symbols.count("through_column"));
-  // A framing plan (the members drawn as they are) does not ring them.
+  // A framing plan (the members drawn as they are) does not ring them by its cut; lane floorfound (D-24): the 1階床伏図
+  // marks the columns standing on the sills (the through columns in their ring), the 2階床伏図 none.
   spec.framingPreset = "first_floor";
   const auto framing = draw::makeView(m.document(), spec);
   ASSERT_TRUE(framing);
-  EXPECT_FALSE(framing->symbols.count("through_column"));
+  EXPECT_TRUE(framing->symbols.count("through_column"));
+  spec.framingPreset = "second_floor";
+  const auto upper = draw::makeView(m.document(), spec);
+  ASSERT_TRUE(upper);
+  EXPECT_FALSE(upper->symbols.count("through_column"));
 }
 
 // docs/329: the corners of the columns' plan positions; a corner without a through column is to be checked.

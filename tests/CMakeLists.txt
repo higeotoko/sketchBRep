@@ -50,6 +50,7 @@ add_executable(sbr_core_tests
   test_wallframe2.cpp  # docs/lanes/wallframe2.md (M-6 の残り)
   test_framefix.cpp  # docs/lanes/framefix.md (docs/453 D-1〜D-4)
   test_roofframe.cpp  # docs/lanes/roofframe.md (docs/453 D-6・D-7・D-14・D-21・D-23)
+  test_floorfound.cpp  # docs/lanes/floorfound.md (docs/453 D-12・D-13・D-17・D-18・D-24・D-26)
   test_upperfree.cpp  # docs/lanes/upperfree.md (L 字・張り出しの 2 階)
   test_frame_through_columns.cpp
   test_frame_lshape.cpp

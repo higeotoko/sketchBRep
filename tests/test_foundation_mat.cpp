@@ -82,7 +82,8 @@ TEST_F(FoundationMat, RingMakesStemsOnASlabFillingTheOutlineInOneUndo) {
 TEST_F(FoundationMat, InteriorSillAddsAStemButNotSlab) {
   ring(); sill({0,1000,540},{3000,1000,540});
   const auto r=generate();
-  EXPECT_NEAR(r["quantities"]["foundation_stem"]["volume_m3"].get<double>(),(1.5+2.85*.15)*.4,1e-8);
+  // lane floorfound (D-13): one 人通口 (600 × 330 from the slab) through the interior run joins the two underfloors
+  EXPECT_NEAR(r["quantities"]["foundation_stem"]["volume_m3"].get<double>(),(1.5+2.85*.15)*.4-.6*.15*.33,1e-8);
   EXPECT_NEAR(r["quantities"]["foundation_slab"]["volume_m3"].get<double>(),3.15*2.15*.15,1e-8);
   // The inner run is not outer: no 根入れ部 under it.
   EXPECT_NEAR(r["quantities"]["foundation_edge_footing"]["volume_m3"].get<double>(),10*.3*.15,1e-8);

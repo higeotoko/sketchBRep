@@ -136,6 +136,9 @@ Member member(const Object& o,const Document& d,const std::vector<Bnd_Box>& gird
         if(polygon.IsDone()) {builder.Add(tops,BRepBuilderAPI_MakeFace(polygon.Wire(),true).Face());any=true;}
       }
       if(any) out.passageTop=tops;
+      // lane floorfound (D-12): a 玄関's lowered stem (no sill over it) is a top of its own, not a step under a sill
+      for(const auto& e:manifest.is_object()?manifest.value("entrances",nlohmann::json::array()):nlohmann::json::array())
+        if(e.contains("stem_top_z") && e["stem_top_z"].is_number()) notches.push_back(e["stem_top_z"].get<double>());
     }
   }
   if(out.rc) for(TopExp_Explorer e(shape,TopAbs_FACE);e.More();e.Next()) {

@@ -165,7 +165,8 @@ TEST_F(Rebar, BadBarsAndWrongPartsAreRefusedWithNothingChanged) {
 TEST_F(Rebar, StripFootingBarsOnlyOverTwoHundredFortyAndPassagesCutFromTheTop) {
   ring();
   // 240 mm wide: 第4項三号 does not apply.
-  generate({{"sources", ids}, {"footing_width", 240}, {"rebar", kumamoto(false)}});
+  // lane floorfound: no 人通口 added (the passage given below is the one measured)
+  generate({{"sources", ids}, {"footing_width", 240}, {"rebar", kumamoto(false)}, {"passages_auto", false}});
   EXPECT_EQ(results()["底盤の補強筋"], "対象外");
   std::string plan;
   for (const auto& o : m.document().objects())

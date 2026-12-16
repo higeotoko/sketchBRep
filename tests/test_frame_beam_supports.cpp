@@ -93,8 +93,10 @@ struct BeamSupports : testing::Test {
 };
 const std::string kNoPlace = "定尺の長さの中に継ぐ所";
 // 8 x 8 bays, two storeys, an interior bearing wall line Y5 (j = 4) with a sill under it.
+// Lane floorfound (D-17): the second floor's beams of the old layout (floor_beams "grid": a beam on every line), whose
+// supports these tests are about; the 大梁・小梁 layout is test_floorfound's.
 json overSill(const json& more = json::object()) {
-  json inputs = {{"x_bays", 8}, {"y_bays", 8}, {"roof", "gable"}, {"ridge_axis", "x"},
+  json inputs = {{"x_bays", 8}, {"y_bays", 8}, {"roof", "gable"}, {"ridge_axis", "x"}, {"floor_beams", "grid"},
                  {"interior_sills", json::array({json{{"from", {0, 4}}, {"to", {8, 4}}}})}};
   inputs.update(more);
   return inputs;
@@ -152,7 +154,7 @@ TEST_F(BeamSupports, NoneLeavesTheBeamsAndWarns) {
 // (hardware marks, STEEL-POST-UNSELECTED) used to be taken for supports of the second-floor beams over them (their
 // joints were at 2,880 and 6,520): now the beams over them are joined at the stock length.
 TEST_F(BeamSupports, NoSillNoColumnAndFloorPostMarksHoldNothingUpstairs) {
-  const auto r = make({{"x_bays", 10}, {"y_bays", 8}, {"roof", "gable"}, {"ridge_axis", "x"}});
+  const auto r = make({{"x_bays", 10}, {"y_bays", 8}, {"roof", "gable"}, {"ridge_axis", "x"}, {"floor_beams", "grid"}});  // lane floorfound
   EXPECT_TRUE(added(r).empty()) << r.at("added_supports").dump();
   EXPECT_TRUE(warns(r, kNoPlace));
   EXPECT_EQ(joints("floor/2/beam/2"), std::vector<double>{4000});
