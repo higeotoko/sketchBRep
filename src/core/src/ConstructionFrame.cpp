@@ -4951,6 +4951,8 @@ struct Plan {
         at.SetZ(*foot);
         stud(at, floor, base, top, *foot, h, key, alongX ? 0.0 : M_PI / 2);
         made += static_cast<int>(pieces.size() - before);
+        // lane gui2 (docs/453 §2.3): the stud with no 横架材 over it, by its key (the frame's member_notes)
+        if (!head && pieces.size() > before) noHead.back()["key"] = key;
         note["studs"].push_back(key);
       }
       runs.push_back(note);
@@ -6946,6 +6948,20 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
                      {"keys", json::object()},
                      {"suppressed_keys", skipKeys}};
     if (!plan.noboriCorners.empty()) manifest["nobori_corners"] = plan.noboriCorners;  // lane nobori2: check_frame NOB-03
+    // Lane gui2 (docs/453 §2.3): what a member was made with that asks to be looked at, by frame key, so that clicking
+    // the member shows why (frame_member_notes, the properties panel's 「この部材の知らせ」).
+    {
+      json notes = json::object();
+      for (const auto& n : plan.interiorStudNotes.value("no_head", json::array()))
+        if (n.contains("key"))
+          notes[n.at("key").get<std::string>()].push_back(
+              {{"code", "no_head"},
+               {"status", "要確認"},
+               {"text", "内部の壁の間柱で、頭に横架材がありません（" + std::to_string(n.value("storey", 1)) + " 階 " +
+                            n.value("bay", std::string()) +
+                            "。階の上の横架材の高さで止めました）。頭つなぎ・梁を設計で確かめてください"}});
+      if (!notes.empty()) manifest["member_notes"] = notes;
+    }
     manifest["objects"][root.id] = construction::frameFingerprint(root);
     for (const auto& o : created) {
       // Preserved edits stay foreign to this generation, so another rebuild

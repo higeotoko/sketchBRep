@@ -619,6 +619,7 @@ void MainWindow::buildUi() {
   constraintLabel_->setToolTip(tr("今かかっている固定（対象・作業面・方向ロック）"));
   constraintLabel_->hide();
   statusBar()->addPermanentWidget(constraintLabel_);
+  setUpWallFrameStaleChip();  // lane gui2
   // Lane snaps (docs/lanes/snaps.md, owner 2026-12-11): one small スナップ button (all on / off; ▾ the kinds), kept
   // as an app setting; the view snaps only to the kinds left on.
   snaps_ = std::make_shared<SnapSwitches>();
@@ -1319,6 +1320,10 @@ void MainWindow::buildUi() {
   // Lane bearingwall (M-5): 耐力壁を入れる from the properties panel (the selected wall's interval or two columns).
   connect(panel_, &PropertiesPanel::bearingWallRequested, this, [this](const QString& args) {
     QTimer::singleShot(0, this, [this, args] { putBearingWall(args.toStdString()); });
+  });
+  // Lane gui2 (docs/453 §2.3): 耐力壁を外す from the properties panel (a member made for it, or the wall it is on).
+  connect(panel_, &PropertiesPanel::bearingWallRemoveRequested, this, [this](const QString& id) {
+    QTimer::singleShot(0, this, [this, id] { removeBearingWall(id.toStdString()); });
   });
   // Lane wallframe (M-6): 壁から架構を作る from the properties panel (walls selected).
   connect(panel_, &PropertiesPanel::wallFrameRequested, this, [this](const QString& options) {
@@ -4558,6 +4563,7 @@ QString MainWindow::elementSummary() const {
 
 void MainWindow::onDocumentChanged() {
   if (frameCheckPanel_) frameCheckPanel_->invalidate();
+  if (wallFrameStaleTimer_) wallFrameStaleTimer_->start();  // lane gui2: is a frame made from walls still theirs?
   if (structurePanel_) structurePanel_->invalidate();
   if (overlayPanel_) overlayPanel_->invalidate();  // lane visual1
   static_cast<GuiProgress*>(progress_.get())->finish();

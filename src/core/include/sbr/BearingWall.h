@@ -36,4 +36,8 @@ nlohmann::json bearingWalls(const doc::Modeler& m);
 // For the properties panel: the intervals a selected wall (or two selected columns) offers, and the kinds.
 // {intervals: [{from, to, storey, length_mm, label, taken?}], kinds: [{id, name, ratio}], problem?}
 nlohmann::json bearingWallChoices(const doc::Modeler& m, const std::vector<doc::ObjectId>& selection);
+// Lane gui2 (docs/453 §2.3): the bearing walls on the drawn wall `wall` (put in on it), and the one called `id`:
+// [{id, kind, kind_name, kind2_name?, storey, from, to, verified}], read from the wall calculation only (cheap), for the
+// properties panel's 「耐力壁を外す」 (remove_bearing_wall).
+nlohmann::json bearingWallsHosted(const doc::Document& d, const doc::ObjectId& wall, const std::string& id = {});
 }  // namespace sbr::construction

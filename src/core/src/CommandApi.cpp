@@ -57,6 +57,7 @@
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/BearingWall.h"  // lane bearingwall (M-5)
 #include "sbr/WallFrame.h"  // lane wallframe (M-6)
+#include "sbr/FrameMemberNotes.h"  // lane gui2
 #include "sbr/KernelError.h"
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
@@ -8122,9 +8123,17 @@ const std::vector<CommandDef>& commands() {
        "basis, editable, note}] for length (measured along the axis after other edits: basis shape), "
        "width, depth (H: web, flange, radius) and roll. Values are what it is now, never the original "
        "sizes after edits. Walls (create_wall) give length, thickness, height; slabs (create_slab) "
-       "thickness and top. Other objects: an error (their shape stays editable).",
+       "thickness and top. Other objects: an error (their shape stays editable). A timber frame's member also gives "
+       "frame_notes {frame, key, bearing_wall?, notes [{code, status, text}]} (lane gui2: no_head - an interior "
+       "wall's stud with no 横架材 over it; upper_beam - a beam under a second storey's column or wall, sized from the "
+       "table or 要確認 and why; bearing_wall - made for that bearing wall), the same the properties panel shows.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
-       [](doc::Modeler& m, const json& a) { return memberInfoJson(must(m.memberInfo(text(a, "id")))); }},
+       [](doc::Modeler& m, const json& a) {
+         json r = memberInfoJson(must(m.memberInfo(text(a, "id"))));
+         const json notes = construction::frameMemberNotes(m.document(), {text(a, "id")});  // lane gui2
+         if (!notes.empty()) r["frame_notes"] = notes.front();
+         return r;
+       }},
       {"change_member",
        "Basic member edits in one step, checked together: 'section' (a whole new section as in create_member: "
        "a catalog id or {kind: rectangle|circle|h, ...}; axis, anchor and roll kept), 'catalog' (another catalog section; anchor, "
