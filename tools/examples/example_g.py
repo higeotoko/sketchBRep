@@ -369,7 +369,9 @@ def build(path: str) -> list[dict]:
         #    （辺 1 = X7 が壁の辺）。西へ下がる。熊本県の作成例の下屋と同じ形（レーン ownerans1）。
         call("create_roof", {"outline": [[X2, 0], [W, 0], [W, YB], [X2, YB]], "kind": "gable", "height": PLATE, "pitch": 4,
                              "eave": 600, "gable_eave": 450, "gable_sides": [1, 3]}, save="roof2"),
-        call("create_roof", {"outline": LOWER_MM, "kind": "shed", "height": FL2, "pitch": 4, "eave": 600, "gable_eave": 450,
+        # 勾配 1.5 寸：下屋の奥行き 6 間（5,460）を 2 階の壁まで上がるので、4 寸だと壁での高さが FL2＋約 2,180 になり、主寝室の
+        # 西の窓（腰 1,200）が屋根の下に隠れる。1.5 寸で壁の所 FL2＋約 820（金属板の立平葺きの勾配の範囲）。
+        call("create_roof", {"outline": LOWER_MM, "kind": "shed", "height": FL2, "pitch": 1.5, "eave": 600, "gable_eave": 450,
                              "fall": [-1, 0], "wall_sides": [1]}, save="roof1"),
         call("roof_info", {"id": "$roof1.id"}),
         call("fit_walls_to_roof", {"roof": "$roof2.id"}),

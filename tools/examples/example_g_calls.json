@@ -1444,7 +1444,7 @@
    ],
    "kind": "shed",
    "height": 3500,
-   "pitch": 4,
+   "pitch": 1.5,
    "eave": 600,
    "gable_eave": 450,
    "fall": [
