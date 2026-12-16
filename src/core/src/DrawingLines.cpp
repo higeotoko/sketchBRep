@@ -251,7 +251,13 @@ void placeAirflows(std::vector<Item>& items, const View& view, const std::map<st
     along /= length;
     // Clear of the symbols at its ends (the vents' and fans' are about 3 mm across), a quarter of it at most each.
     const double trim = std::min(3.0 * scale, length * 0.25);
-    const gp_Pnt2d from = flow.a.Translated(along * trim), to = flow.b.Translated(-along * trim);
+    // Lane draftfix2 (製図レビュー A-12, 製図の慣行): a short arrow (12 mm on paper at most) into where the air leaves the
+    // room (the undercut, the fan), not a line across the whole room: the long ones ran over the plan's names and walls
+    // and were read as the plan's own lines.
+    constexpr double kLongest = 12.0;  // paper mm
+    const gp_Pnt2d to = flow.b.Translated(-along * trim);
+    const double drawn = std::min(length - 2 * trim, kLongest * scale);
+    const gp_Pnt2d from = to.Translated(-along * drawn);
     std::vector<Item> arrow = airflowArrow(from, to, scale);
     if (arrow.empty()) continue;
     // Movable as a whole by its line (docs/365): kept as the offset of its start from where it was made.

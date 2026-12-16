@@ -324,7 +324,8 @@ void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, 
                             {4, "壁の下地", &RoomRow::wallBase}, {3, "巾木", &RoomRow::skirting}, {3, "床の下地", &RoomRow::floorBase}};
   bool added = false;
   for (const Column& c : columns) {
-    if (std::none_of(rooms.rows.begin(), rooms.rows.end(), [&](const RoomRow& r) { return !(r.*c.field).empty(); })) continue;
+    // Lane draftfix2 (製図レビュー A-10, 製図の慣行): every column always (a 仕上げ表 shows each finish with what it is on and
+    // its 巾木・廻り縁; one not entered reads 「―」, as the schedule's other blanks).
     table.headers.insert(table.headers.begin() + static_cast<std::ptrdiff_t>(c.after) + 1, c.header);
     for (std::size_t i = 0; i < rooms.rows.size(); ++i)
       table.rows[i].insert(table.rows[i].begin() + static_cast<std::ptrdiff_t>(c.after) + 1, rooms.rows[i].*c.field);
@@ -334,7 +335,7 @@ void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, 
   if (!restricted.empty()) {
     table.headers.push_back("内装制限");
     for (std::size_t i = 0; i < rooms.rows.size(); ++i)
-      table.rows[i].push_back(restricted.count(rooms.rows[i].id) ? "準不燃" : "");
+      table.rows[i].push_back(restricted.count(rooms.rows[i].id) ? "準不燃" : "対象外");  // lane draftfix2: no blank
     table.notes.push_back("内装制限「準不燃」：階数が2以上の住宅の最上階以外の階で火を使用する室。壁・天井の室内に面する部分を準不燃材料"
                           "（不燃材料を含む）でする（令第128条の4第4項・第128条の5第6項）。照合は段階4 の「内装制限（火を使用する室）」。");
   }
@@ -469,27 +470,38 @@ struct ExteriorFinishes {
   bool hasRoof = false, hasPorch = false, hasBalcony = false;
 };
 
+// An outside wall's finish (its outermost layer's name and thickness) or a roof's roofing; empty for anything else.
+std::string outsideFinishOf(const Object& o) {
+  const std::string kind = attr(o, "kind");
+  if (kind == "roof") {
+    if (const construction::RoofType* t = roofTypeOf(o)) return t->roofing;
+    return {};
+  }
+  if (kind != "wall") return {};
+  const std::string type = attr(o, "wall_type");
+  const auto preset = type.empty() ? Result<construction::WallType>::failure("") : construction::wallType(type);
+  if (preset && !preset->exterior) return {};
+  const json layers = json::parse(attr(o, "wall_layers"), nullptr, false);
+  if (!layers.is_array() || layers.empty() || !layers.front().is_object()) return {};
+  const json& outer = layers.front();
+  if (outer.value("role", std::string()) != "finish") return {};
+  if (!preset) {
+    // A type of the person's own: an outside wall when its build-up has insulation or a board on the outside of the core.
+    const std::string name = attr(o, "wall_type_name");
+    if (name.find("外壁") == std::string::npos) return {};
+  }
+  return outer.value("name", std::string()) + " t" + fixed(outer.value("thickness", 0.0), 0);
+}
+
 ExteriorFinishes exteriorFinishesOf(const Document& document) {
   ExteriorFinishes out;
   for (const Object& o : document.objects()) {
     const std::string kind = attr(o, "kind");
     if (kind == "roof") {
       out.hasRoof = true;
-      if (const construction::RoofType* t = roofTypeOf(o)) out.roofs.add(t->roofing);
+      if (const std::string f = outsideFinishOf(o); !f.empty()) out.roofs.add(f);
     } else if (kind == "wall") {
-      const std::string type = attr(o, "wall_type");
-      const auto preset = type.empty() ? Result<construction::WallType>::failure("") : construction::wallType(type);
-      if (preset && !preset->exterior) continue;
-      const json layers = json::parse(attr(o, "wall_layers"), nullptr, false);
-      if (!layers.is_array() || layers.empty() || !layers.front().is_object()) continue;
-      const json& outer = layers.front();
-      if (outer.value("role", std::string()) != "finish") continue;
-      if (!preset) {
-        // A type of the person's own: an outside wall when its build-up has insulation or a board on the outside of the core.
-        const std::string name = attr(o, "wall_type_name");
-        if (name.find("外壁") == std::string::npos) continue;
-      }
-      out.walls.add(outer.value("name", std::string()) + " t" + fixed(outer.value("thickness", 0.0), 0));
+      if (const std::string f = outsideFinishOf(o); !f.empty()) out.walls.add(f);
     } else if (kind == "balcony") {
       out.hasBalcony = true;
     }
@@ -552,6 +564,8 @@ std::string elevationFinishNote(const Document& document) {
   }
   return out.empty() ? out : "仕上げ：" + out;
 }
+
+std::string outsideFinish(const Object& object) { return outsideFinishOf(object); }  // lane draftfix2
 
 std::vector<std::string> coverNotes(const Document& document) {
   std::vector<std::string> out;

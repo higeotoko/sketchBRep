@@ -1678,6 +1678,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   view.levelValueHeight = heights.levelValue;
   view.dimensionTextHeight = heights.dimension;
   view.noteTextHeight = heights.note;
+  view.markTextHeight = heights.mark;  // lane draftfix2 (A-7)
   view.leaderAngle = doc::leaderAngle(document);
   const bool sitePlan = spec.kind == ViewKind::SitePlan;
   std::vector<std::pair<Item, std::vector<gp_Pnt2d>>> zoneLabels;  // docs/lanes/height2.md: placed at the end, where clear
@@ -1982,7 +1983,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         std::string text = doc::drainageRouteName(route.kind);
         if (!route.pipe.empty()) text += " " + route.pipe;
         if (!route.slope.empty()) text += " i=" + route.slope;
-        view.bracingMarks.push_back({at.Translated(left * (2.0 * sp)), text, 2.0});
+        view.bracingMarks.push_back({at.Translated(left * (2.0 * sp)), text, view.markTextHeight});  // lane draftfix2 (A-7)
       }
       for (const auto& point : drainage.points) {
         const gp_Pnt2d c = uv(point.at);
@@ -2006,7 +2007,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (point.kind == "public_basin" || point.kind == "manhole")
           text = doc::drainagePointName(point.kind) + (point.name.empty() ? std::string() : " " + point.name);
         if (!point.note.empty()) text += " " + point.note;
-        view.bracingMarks.push_back({c.Translated(gp_Vec2d(r * 2.5, r * 1.5)), text, 2.0});
+        view.bracingMarks.push_back({c.Translated(gp_Vec2d(r * 2.5, r * 1.5)), text, view.markTextHeight});  // lane draftfix2 (A-7)
       }
       std::string legend = "排水：";
       std::set<std::string> kinds;
@@ -3683,7 +3684,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       View::BracingMark mark{gp_Pnt2d(r.u1, (r.v0 + r.v1) / 2),
                              r.metres == 3 ? "延焼のおそれのある部分（1階 3 m、延焼ラインから）"
                                            : "延焼のおそれのある部分（2階以上 5 m、延焼ラインから）",
-                             2.0};
+                             view.markTextHeight};  // lane draftfix2 (A-7)
       mark.beside = true;
       mark.lo = gp_Pnt2d(r.u0, r.v0);
       mark.hi = gp_Pnt2d(r.u1, r.v1);
@@ -3824,6 +3825,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                    "軒の高さ " + grouped(eave - *ground)});
       view.dimensions.push_back({gp_Pnt2d(side, at(*ground)), gp_Pnt2d(side, at(top)), gp_Vec2d(outward * 26.0 * sp, 0),
                                  "最高の高さ " + grouped(top - *ground)});
+      // Lane draftfix2 (A-13): the openings' heights on the building's other side (the height dimensions' extension lines
+      // ran through them beyond).
+      if (spec.annotations) detail::addElevationOpeningMarks(document, spec, view, roadRight ? right : leftEdge, -outward);
       // Lane drawfix2 (docs/453 D-11): how the 軒の高さ and the overhangs are taken, the same on every sheet (the 矩計図 too):
       // written after the ±0's words (one line more put an elevation at 1:150).
       dimensionBasis = std::string(doc::eaveBeamTopZ(document) ? "軒の高さは軒桁の上端（令2条1項7号）" : "軒の高さは屋根を支える壁の上端") +

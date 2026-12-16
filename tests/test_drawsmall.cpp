@@ -159,7 +159,10 @@ TEST_F(DrawSmall, AirflowArrowsFollowTheVentilationPath) {
   ASSERT_EQ(lines.size(), 2u);
   for (const Item* l : lines) {
     EXPECT_EQ(l->kind, Item::Kind::Line);
-    EXPECT_GT(l->points[0].Distance(l->points[1]), 20.0 * 100);  // most of the 3.8 m across the room
+    // Lane draftfix2 (製図レビュー A-12): a short arrow into where the air leaves the room (12 mm on paper at most), not a line
+    // across the room (it was most of the 3.8 m).
+    EXPECT_GT(l->points[0].Distance(l->points[1]), 5.0 * 100);
+    EXPECT_LE(l->points[0].Distance(l->points[1]), 12.0 * 100 + 1e-6);
     // The vents are on the rooms' middle line (y 3000), where their names are: the arrow goes aside, clear of them.
     EXPECT_GE(std::abs(l->points[0].Y() - l->labelAnchor.Y()), 2.5 * 100 - 1e-6);
   }

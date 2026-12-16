@@ -5016,7 +5016,7 @@ Status Modeler::setInsulationLinePen(std::optional<std::pair<int, double>> pen) 
 Status Modeler::setTextHeights(const std::map<std::string, double>& heights, bool reset) {  // lane hdraw
   for (const auto& [key, value] : heights) {
     if (std::isnan(textHeightOf(TextHeights{}, key)))
-      return Status::failure("字の種類は room・level・level_value・dimension・note のどれかです（" + key + "）");
+      return Status::failure("字の種類は room・level・level_value・dimension・note・mark のどれかです（" + key + "）");
     if (!std::isnan(value) && (!std::isfinite(value) || value < kTextMinHeight || value > kTextMaxHeight))
       return Status::failure("字の高さは紙の上で 1.8〜7.0 mm です（" + key + "）");
   }
