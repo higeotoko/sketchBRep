@@ -190,17 +190,10 @@ void addFloorFramingMarks(const doc::Document& document, const ViewSpec& spec, c
     // the joint on the member's centre line, at its top
     const gp_Pnt centre(alongX ? (x0 + x1) / 2 : (mx0 + mx1) / 2, alongX ? (my0 + my1) / 2 : (y0 + y1) / 2, mz1);
     const gp_Pnt2d c = proj.uv(centre);
-    const gp_Vec2d side = alongX ? gp_Vec2d(0, 1) : gp_Vec2d(-1, 0);
+    // Lane structdraw (A-4): on the member, a short line across it and a small ▼ by it (the ▽ beside it floated in the bays,
+    // its words cut by the next mark).
     const double half = 0.5 * (alongX ? my1 - my0 : mx1 - mx0);
-    const double s = 1.2 * paper, gap = half + 60;
-    const gp_Pnt2d tip = c.Translated(side * gap), back = tip.Translated(side * (2 * s));
-    const gp_Vec2d across(side.Y(), -side.X());
-    Item mark;
-    mark.kind = Item::Kind::Polyline;
-    mark.pen = Pen::Visible;
-    mark.closed = true;
-    mark.points = {tip, back.Translated(across * s), back.Translated(-across * s)};
-    view.items.push_back(std::move(mark));
+    detail::jointTick(view, c, alongX ? gp_Vec2d(1, 0) : gp_Vec2d(0, 1), half, paper);
     ++marked;
   }
   if (marked > 0) view.symbols.insert("member_joint");

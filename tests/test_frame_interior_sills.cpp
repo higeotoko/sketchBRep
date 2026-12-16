@@ -305,7 +305,7 @@ TEST_F(FrameInteriorSills, CornerTeeAndFreeEndColumnsStandWhollyOnOneSill) {
   EXPECT_GT(columns, 20);
 }
 
-// docs/364: the 基礎・土台伏図 marks every anchor bolt (●) and every sill joint (▽), with their legend.
+// docs/364: the 基礎・土台伏図 marks every anchor bolt (●) and every sill joint (lane structdraw: a tick and ▼ on it), with their legend.
 TEST_F(FrameInteriorSills, FoundationPlanMarksTheBoltsAndJoints) {
   frame({{"x_bays", 8}});
   int bolts = 0, joints = 0;
@@ -326,7 +326,8 @@ TEST_F(FrameInteriorSills, FoundationPlanMarksTheBoltsAndJoints) {
   int dots = 0, triangles = 0;
   for (const auto& item : view->items) {
     dots += item.kind == draw::Item::Kind::Fill && item.points.size() == 16;
-    triangles += item.kind == draw::Item::Kind::Polyline && item.closed && item.points.size() == 3;
+    // lane structdraw (A-4): the joint is a short line across the sill and a small solid ▼ by it
+    triangles += item.kind == draw::Item::Kind::Fill && item.closed && item.points.size() == 3;
   }
   EXPECT_EQ(dots, bolts);
   EXPECT_EQ(triangles, joints);

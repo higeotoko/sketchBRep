@@ -7,6 +7,12 @@
 
 #include <Bnd_Box.hxx>
 
+#include <map>
+#include <set>
+
+#include <nlohmann/json.hpp>
+
+#include "sbr/ConstructionQuantity.h"  // lane structdraw (A-10)
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FireEnvelope.h"
@@ -99,6 +105,45 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   EnvelopeDetail out;
   out.view = std::move(*made);
   out.view.spec.title = "構造詳細図（外壁・軒先の断面）";
+  // Lane structdraw (A-10): a detail says what it draws (詳細図の慣行): the wall's centre line (通り芯), the eaves' reach from
+  // it, the frame's members it cuts by their names and sections (as the 矩計図 names them), and that the wall goes on below.
+  {
+    draw::View& view = out.view;
+    const double core = (wallBox.y0 + wallBox.y1) / 2;
+    const double low = std::min(eaveZ, wallBox.z1) - 1100, high = std::max(eaveZ, wallBox.z1) + 800;
+    draw::Item axis;
+    axis.kind = draw::Item::Kind::Line;
+    axis.pen = draw::Pen::Grid;
+    axis.points = {uv(core, low), uv(core, high)};
+    view.items.push_back(axis);
+    view.bracingMarks.push_back({uv(core, high).Translated(gp_Vec2d(0, 3.0 * 20)), "外壁の通り芯", 2.5});
+    if (core - roofBox.y0 > 1.0)
+      view.dimensions.push_back({uv(roofBox.y0, eaveZ), uv(core, eaveZ), gp_Vec2d(0, -std::max(0.0, eaveZ - low) * 0.5),
+                                 "軒の出 " + mm(core - roofBox.y0)});
+    std::map<std::string, std::pair<double, std::pair<gp_Pnt2d, std::string>>> nearest;
+    static const std::set<std::string> kNamed = {"eave_beam", "rafter", "purlin", "roof_beam", "sloped_beam", "rim_beam",
+                                                 "floor_beam", "column", "through_column", "stud"};
+    if (const auto taken = construction::takeOff(document)) {
+      const auto report = nlohmann::json::parse(*taken, nullptr, false);
+      for (const auto& part : report.is_object() ? report.value("parts", nlohmann::json::array()) : nlohmann::json::array()) {
+        const std::string role = part.value("role", std::string());
+        if (!kNamed.count(role)) continue;
+        const Object* o = document.find(part.value("id", std::string()));
+        if (!o || !document.isVisible(o->id)) continue;
+        const auto b = boxOf(document, *o);
+        if (!b || b->x0 > x + 1 || b->x1 < x - 1) continue;  // not cut here
+        if (b->y1 < roofBox.y0 - 300 || b->y0 > wallBox.y1 + 1500 || b->z1 < low || b->z0 > high) continue;
+        const double y = std::clamp((b->y0 + b->y1) / 2, roofBox.y0, wallBox.y1 + 1500),
+                     z = std::clamp((b->z0 + b->z1) / 2, low + 100, high - 100);
+        const double distance = std::abs(y - core) + std::abs(z - eaveZ) * 0.5;
+        const std::string words = part.value("role_name", role) + " " + part.value("section", std::string());
+        auto it = nearest.find(role);
+        if (it == nearest.end() || distance < it->second.first) nearest[role] = {distance, {uv(y, z), words}};
+      }
+    }
+    for (const auto& [role, found] : nearest) view.members.push_back({found.second.first, found.second.second});
+    view.calculationNotes.push_back("外壁の下は省略（全体は矩計図）。軒の出は外壁の通り芯から屋根の端まで。");
+  }
 
   // The table of the build-ups.
   draw::Table& t = out.table;
