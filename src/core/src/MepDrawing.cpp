@@ -361,10 +361,49 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
   };
   const double unit = spec.paperScale > 0 ? spec.paperScale : 100.0;
   int drawn = 0;
+    // The boxes of the words on the plan (paper mm × unit; a character about its height wide) and of the services'
+    // symbols with letters: the runs' lines stop at them.
+    std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> wordBoxes;
+    for (const draw::Item& i : view.items) {
+      if (i.kind != draw::Item::Kind::Text || i.points.empty() || i.text.empty()) continue;
+      std::size_t chars = 0;
+      for (unsigned char ch : i.text) chars += (ch & 0xC0) != 0x80;
+      std::size_t wide = 0;
+      for (std::size_t k = 0; k < i.text.size(); ++k) wide += static_cast<unsigned char>(i.text[k]) >= 0xE0;
+      const double h = i.height * unit, w = (static_cast<double>(chars - wide) * 0.6 + static_cast<double>(wide)) * h;
+      const double x0 = i.points[0].X() - (i.hAlign == 1 ? w / 2 : i.hAlign == 2 ? w : 0.0);
+      const double y0 = i.points[0].Y() - (i.vAlign == 1 ? h / 2 : i.vAlign == 2 ? h : 0.0);
+      const double pad = 0.4 * unit;
+      wordBoxes.push_back({gp_Pnt2d(x0 - pad, y0 - pad), gp_Pnt2d(x0 + w + pad, y0 + h + pad)});
+    }
+    for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
+      if (!isMepDeviceKind(d.kind) || d.position.Z() < lowest || d.position.Z() >= nextFloor) continue;
+      const auto [hw, hh] = draw::mepSymbolClear(d.kind);
+      if (hw <= 0) continue;
+      const gp_Pnt2d c = uv(d.position);
+      wordBoxes.push_back({gp_Pnt2d(c.X() - hw * unit, c.Y() - hh * unit), gp_Pnt2d(c.X() + hw * unit, c.Y() + hh * unit)});
+    }
   for (const FixturePlumbing& f : fixturePlumbing(document)) {
     if (f.position.Z() < lowest || f.position.Z() >= nextFloor) continue;
-    const gp_Pnt2d at = uv(f.position);
-    // The taps and the drain side by side at the fixture's centre (the fixture's own symbol is drawn by the plan).
+    gp_Pnt2d at = uv(f.position);
+    // The taps and the drain side by side at the fixture's centre (the fixture's own symbol is drawn by the plan); moved
+    // off the words there (例題I: the bath's marks on the room's name 浴室), the first place near that is clear.
+    {
+      const double x0 = -2.4, x1 = 2.2, y0 = f.reheat ? -2.3 : -1.1, y1 = 1.1;
+      const auto clear = [&](const gp_Pnt2d& c) {
+        return std::none_of(wordBoxes.begin(), wordBoxes.end(), [&](const auto& b) {
+          return c.X() + x1 * unit > b.first.X() && c.X() + x0 * unit < b.second.X() && c.Y() + y1 * unit > b.first.Y() &&
+                 c.Y() + y0 * unit < b.second.Y();
+        });
+      };
+      for (const auto& [dx, dy] : std::vector<std::pair<double, double>>{{0, 0}, {0, -3.5}, {0, 3.5}, {-6, 0}, {6, 0}, {0, -6},
+                                                                          {0, 6}, {-6, -3.5}, {6, -3.5}, {-6, 3.5}, {6, 3.5}})
+        if (const gp_Pnt2d c(at.X() + dx * unit, at.Y() + dy * unit); clear(c)) {
+          at = c;
+          break;
+        }
+      wordBoxes.push_back({gp_Pnt2d(at.X() + x0 * unit, at.Y() + y0 * unit), gp_Pnt2d(at.X() + x1 * unit, at.Y() + y1 * unit)});
+    }
     const std::string tap = f.hot ? "mep_mark:mixed_tap" : "mep_mark:tap";
     for (draw::Item& i : draw::mepSymbol(tap, gp_Pnt2d(at.X() - 1.3 * unit, at.Y()), unit)) view.items.push_back(std::move(i));
     for (draw::Item& i : draw::mepSymbol("mep_mark:drain", gp_Pnt2d(at.X() + 1.3 * unit, at.Y()), unit)) view.items.push_back(std::move(i));
@@ -403,28 +442,6 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
         }
       return material.empty() ? words : words + "　" + material;
     };
-    // The boxes of the words on the plan (paper mm × unit; a character about its height wide) and of the services'
-    // symbols with letters: the runs' lines stop at them.
-    std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> wordBoxes;
-    for (const draw::Item& i : view.items) {
-      if (i.kind != draw::Item::Kind::Text || i.points.empty() || i.text.empty()) continue;
-      std::size_t chars = 0;
-      for (unsigned char ch : i.text) chars += (ch & 0xC0) != 0x80;
-      std::size_t wide = 0;
-      for (std::size_t k = 0; k < i.text.size(); ++k) wide += static_cast<unsigned char>(i.text[k]) >= 0xE0;
-      const double h = i.height * unit, w = (static_cast<double>(chars - wide) * 0.6 + static_cast<double>(wide)) * h;
-      const double x0 = i.points[0].X() - (i.hAlign == 1 ? w / 2 : i.hAlign == 2 ? w : 0.0);
-      const double y0 = i.points[0].Y() - (i.vAlign == 1 ? h / 2 : i.vAlign == 2 ? h : 0.0);
-      const double pad = 0.4 * unit;
-      wordBoxes.push_back({gp_Pnt2d(x0 - pad, y0 - pad), gp_Pnt2d(x0 + w + pad, y0 + h + pad)});
-    }
-    for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
-      if (!isMepDeviceKind(d.kind) || d.position.Z() < lowest || d.position.Z() >= nextFloor) continue;
-      const auto [hw, hh] = draw::mepSymbolClear(d.kind);
-      if (hw <= 0) continue;
-      const gp_Pnt2d c = uv(d.position);
-      wordBoxes.push_back({gp_Pnt2d(c.X() - hw * unit, c.Y() - hh * unit), gp_Pnt2d(c.X() + hw * unit, c.Y() + hh * unit)});
-    }
     int runs = 0;
     for (const PipeRun& r : pipeRunsIn(document)) {
       draw::Item style;
@@ -529,6 +546,20 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     const gp_Pnt2d c = uv(d.position);
     view.blanks.push_back({gp_Pnt2d(c.X() - hw * unit, c.Y() - hh * unit), gp_Pnt2d(c.X() + hw * unit, c.Y() + hh * unit)});
   }
+  // The legend names what this sheet is for (lane mep1, the coordinator 2026-12-18: 例題G の設備図の凡例が断熱材・筋かいの行
+  // まで持って伸び、図の題に重なった): the services' symbols, the fixtures' marks and the runs' lines only; the plan's
+  // building marks (columns, braces, insulation, fire equipment …) are not explained here (the 平面図 does), and the
+  // insulation line (断熱ライン) is not drawn.
+  for (auto it = view.symbols.begin(); it != view.symbols.end();) {
+    const std::string& k = *it;
+    const bool services = k.rfind("mep_mark:", 0) == 0 || k == "mep_runs" ||
+                          (k.rfind("device:", 0) == 0 && !mepSystemOf(k.substr(7, k.find('|') - 7)).empty());
+    it = services ? std::next(it) : view.symbols.erase(it);
+  }
+  view.hatchPatterns.clear();
+  view.items.erase(std::remove_if(view.items.begin(), view.items.end(),
+                                  [](const draw::Item& i) { return i.pen == draw::Pen::Insulation; }),
+                   view.items.end());
   if (drawn == 0) view.notes.push_back("この階に衛生器具はありません");
 }
 
