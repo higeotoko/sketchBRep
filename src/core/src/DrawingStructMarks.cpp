@@ -199,8 +199,9 @@ void addRoofPlanMarks(const doc::Document& document, const ViewSpec& spec, View&
         const bool ridge = std::abs(p.Z() - z1) < 1.0 && std::abs(q.Z() - z1) < 1.0;
         if ((eave || ridge) && p.Distance(q) > 1.0) view.items.push_back(segment(uv(p), uv(q), Pen::Hidden));
       }
-      // the fall: an arrow down the slope from the face's middle, its pitch by it
-      const gp_Vec2d fall(-n.X(), -n.Y());
+      // the fall: an arrow down the slope from the face's middle, its pitch by it. Lane persona3a (K-13): the upper face's
+      // normal leans the way the face falls (it was taken the other way: the arrows pointed up the slope).
+      const gp_Vec2d fall(n.X(), n.Y());
       if (fall.Magnitude() < 1e-9) continue;
       gp_Vec2d d = fall.Normalized();
       const gp_Pnt mid((x0 + x1) / 2, (y0 + y1) / 2, z1);

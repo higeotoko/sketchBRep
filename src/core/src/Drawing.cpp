@@ -3204,6 +3204,27 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // Their marks, the same as in the door and window schedule (docs/104), beside the
     // opening on the side it was cut from.
     if (spec.annotations) {
+      // Lane persona3a (K-14): which side of an outer wall's opening is out, by this storey's rooms (the sheet's room areas
+      // are every storey's: a 2F window over a 下屋's room was turned round, its dimension put on the far side).
+      std::optional<std::vector<doc::RoomInfo>> storeyRooms;
+      const auto inStoreyRoom = [&](const gp_Pnt& p) {
+        if (!storeyRooms) {
+          storeyRooms.emplace();
+          for (doc::RoomInfo& room : doc::Modeler::roomsIn(document))
+            if (room.closed && room.centre.size() >= 3 && room.at.Z() >= beyond.storeyBottom - 1.0 && room.at.Z() < beyond.storeyTop - 1.0)
+              storeyRooms->push_back(std::move(room));
+        }
+        for (const doc::RoomInfo& room : *storeyRooms) {
+          bool inside = false;
+          for (std::size_t i = 0, j = room.centre.size() - 1; i < room.centre.size(); j = i++) {
+            const gp_Pnt& a = room.centre[i];
+            const gp_Pnt& b = room.centre[j];
+            if ((a.Y() > p.Y()) != (b.Y() > p.Y()) && p.X() < (b.X() - a.X()) * (p.Y() - a.Y()) / (b.Y() - a.Y()) + a.X()) inside = !inside;
+          }
+          if (inside) return true;
+        }
+        return false;
+      };
       for (const doc::OpeningRow& r : doc::openingSchedule(document).rows) {
         const bool cut = !(symbols.z < r.bottom || symbols.z >= r.bottom + r.height);
         // lane drawfix2 (D-8): and the storey's openings over or under the cut (drawn in the hidden pen above)
@@ -3225,10 +3246,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           if (along.Magnitude() > 1e-9) {
             const gp_Pnt c(r.center.X(), r.center.Y(), symbols.z);
             const gp_Vec half = along.Normalized() * (r.width / 2);
-            const gp_Pnt2d mid = proj.uv(c), outer = proj.uv(c.Translated(gp_Vec(r.normal)));
+            const gp_Vec away = gp_Vec(r.normal) * (r.depth / 2 + 300.0);
+            const bool ahead = inStoreyRoom(c.Translated(away)), behind = inStoreyRoom(c.Translated(-away));
+            const bool known = ahead != behind;  // a room of the storey on one side only: that side is in
+            const gp_Pnt2d mid = proj.uv(c), outer = proj.uv(c.Translated(gp_Vec(r.normal) * (known && ahead ? -1.0 : 1.0)));
             const gp_Vec2d out(mid, outer);
             if (out.Magnitude() > 1e-9)
-              view.outerOpenings.push_back({proj.uv(c.Translated(-half)), proj.uv(c.Translated(half)), out.Normalized()});
+              view.outerOpenings.push_back({proj.uv(c.Translated(-half)), proj.uv(c.Translated(half)), out.Normalized(), known});
           }
         }
       }

@@ -2002,7 +2002,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         gp_Vec2d out = o.out;
         const gp_Pnt2d mid((o.a.XY() + o.b.XY()) / 2);
         const gp_Pnt2d probe = mid.Translated(out * 300.0);
-        if (std::any_of(view.roomAreas.begin(), view.roomAreas.end(), [&](const auto& area) { return insidePolygon(probe, area); }))
+        if (o.outKnown) {
+          // lane persona3a (K-14): turned by the storey's own rooms already (the room areas here are every storey's)
+        } else if (std::any_of(view.roomAreas.begin(), view.roomAreas.end(), [&](const auto& area) { return insidePolygon(probe, area); }))
           out.Reverse();
         else if (view.roomAreas.empty() &&
                  gp_Vec2d(mid, gp_Pnt2d((storey.x0 + storey.x1) / 2, (storey.y0 + storey.y1) / 2)).Dot(out) > 0)

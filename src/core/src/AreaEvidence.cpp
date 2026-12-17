@@ -313,6 +313,12 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
       table.notes.push_back("既存の面積計算が未評価の階です。図は計算可能な範囲を示します。");
     }
     if (floor.assumedFloor) table.notes.push_back("スラブがない階は、壁芯で囲まれた全面を床と仮定しています。");
+    if (!floor.roomsWithoutFloor.empty()) {  // lane persona3a (K-02)
+      std::string names;
+      for (const auto& n : floor.roomsWithoutFloor) names += (names.empty() ? "" : "・") + n;
+      table.notes.push_back(names + "：床（スラブ）が無いが室があるので、壁芯で囲まれた全部を床として入れた（床の無い階と同じ扱い）。"
+                                     "吹抜けなら室を外し、床ならスラブを描いてください。");
+    }
     if (floor.balconyMm2 > 0)
       table.rows.push_back({"", "バルコニー加算", "面積表の加算値。算入範囲の図示は未評価", sqm(floor.balconyMm2)});
     // Lane porch (docs/lanes/porch.md): the porches counted as floor on this storey, each with its rule; the others

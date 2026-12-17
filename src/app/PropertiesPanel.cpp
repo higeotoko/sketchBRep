@@ -1217,6 +1217,25 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
              tr("法の床面積。自動では、通達（昭和 61 年 住指発第 115 号）どおり：開放の高さが 1.1 m 以上かつ天井の高さの 1/2 以上なら、"
                 "壁の中心線から 2 m までは入れず、その先だけ入れます。足りなければ全部入れます。特定行政庁の取扱いが違う時は、手で選び直してください。"
                 "建築面積は、壁の中心線から 1 m 以上出た分を、端（先と両側。建物に付く側を除く）から 1 m 下がった線の内側まで自動で入れます"));
+      // Lane persona3a (K-11): its waterproofing and drainage, as words (the plans' note; stage 6 asks for them).
+      auto words = [&](const QString& label, const char* key, const std::string& current, const QString& example, const QString& tip) {
+        auto* edit = new QLineEdit(QString::fromStdString(current));
+        edit->setObjectName(QStringLiteral("balcony_") + QLatin1String(key));
+        edit->setPlaceholderText(example);
+        edit->setToolTip(tip);
+        edit->setMaxLength(120);
+        edit->setEnabled(!o->locked);
+        const QString k = QLatin1String(key);
+        const QString was = QString::fromStdString(current);
+        connect(edit, &QLineEdit::editingFinished, this, [this, id, edit, k, was] {
+          if (edit->text().trimmed() != was) emit balconyEdited(id, k, 0.0, edit->text().trimmed());
+        });
+        form_->addRow(label, edit);
+      };
+      words(tr("防水"), "waterproof", spec->waterproof, tr("例：FRP防水 2層"),
+            tr("バルコニーの床の防水の仕様。平面図のバルコニーの注に出ます。入れるまで、申請の流れの段階 6 が「未入力」と言います"));
+      words(tr("排水"), "drain", spec->drain, tr("例：ドレン・オーバーフロー管"),
+            tr("バルコニーの床の排水（ドレン・オーバーフロー管など）。平面図のバルコニーの注に出ます"));
     }
   }
 

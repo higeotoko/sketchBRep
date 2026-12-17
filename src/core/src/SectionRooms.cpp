@@ -392,6 +392,9 @@ void addBalconyWords(const Document& document, const draw::ViewSpec& spec, const
                         (offset == 0 ? std::string("±0") : (offset > 0 ? "+" : "-") + std::to_string(std::llabs(offset)));
     const std::string rail = j.value("rail", std::string("wall"));
     if (rail != "none") words += " 手すり H" + grouped(j.value("rail_height", 1100.0));
+    // Lane persona3a (K-11): its waterproofing and drainage, as given.
+    if (const std::string w = j.value("waterproof", std::string()); !w.empty()) words += " " + w;
+    if (const std::string d = j.value("drain", std::string()); !d.empty()) words += " " + d;
     double u0 = 1e300, v0 = 1e300, u1 = -1e300, v1 = -1e300;
     for (const double x : {x0, x1})
       for (const double y : {y0, y1}) {
