@@ -14,6 +14,7 @@
 
 namespace sbr::doc {
 class Document;
+struct Object;
 
 // 18・19: the lines written under a storey's plan (its floor at `floorZ`): each stair starting on it (有効幅・蹴上・踏面・
 // 回り段・段数・手すり, from the stair's own figures), and each 火気使用室 on it (V＝N·K·Q against the hoods and fans, as the
@@ -47,6 +48,9 @@ draw::Table ventilationVolumeTable(const Document& document);
 draw::Table exteriorFinishTable(const Document& document);
 // 14: one line for the elevations (仕上げ：屋根 …／外壁 …／軒天 …), empty when nothing is known.
 std::string elevationFinishNote(const Document& document);
+// Lane draftfix2 (製図レビュー A-13): an outside wall's finish (「窯業系サイディング t16」: its outermost layer) or a roof's
+// roofing (「金属板（立平葺き）」), as the 外部仕上表 names them; empty for anything else or when not given.
+std::string outsideFinish(const Object& object);
 // 14: the 表紙's words (目的・凡例) for the sheet list, from the project outline and the model.
 std::vector<std::string> coverNotes(const Document& document);
 

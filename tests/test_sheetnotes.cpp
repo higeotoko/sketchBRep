@@ -122,11 +122,12 @@ TEST_F(SheetNotes, PlanNotesForStairsAndTheRoomWithFire) {
   (void)kitchen;
 }
 
+// Lane draftfix2 (製図レビュー A-10): the 下地・巾木・廻り縁 always (they were only when some room had one), 「―」 when not given.
 TEST_F(SheetNotes, FinishScheduleColumnsOnlyWhenGiven) {
   const std::string room = house();
   auto t = sbr::doc::scheduleTable(modeler.document(), 3);
   const auto before = t.headers;
-  EXPECT_EQ(std::count(before.begin(), before.end(), "巾木"), 0);
+  EXPECT_EQ(std::count(before.begin(), before.end(), "巾木"), 1);
   ok("set_room_finish", {{"id", room}, {"floor", "フローリング t15"}, {"floor_base", "構造用合板 t24"}, {"skirting", "木製 H60"},
                          {"cornice", "塩ビ製"}});
   t = sbr::doc::scheduleTable(modeler.document(), 3);
@@ -134,10 +135,11 @@ TEST_F(SheetNotes, FinishScheduleColumnsOnlyWhenGiven) {
   ASSERT_LT(static_cast<std::size_t>(at("床の下地")), t.headers.size());
   EXPECT_EQ(at("床の下地"), at("床") + 1);
   EXPECT_EQ(at("巾木"), at("床の下地") + 1);
-  EXPECT_EQ(at("廻り縁"), at("天井") + 1);
-  EXPECT_EQ(std::count(t.headers.begin(), t.headers.end(), "壁の下地"), 0);  // nobody gave one
+  EXPECT_EQ(at("廻り縁"), at("天井の下地") + 1) << testing::PrintToString(t.headers);
+  ASSERT_EQ(std::count(t.headers.begin(), t.headers.end(), "壁の下地"), 1);  // nobody gave one: shown, 「未入力」
   ASSERT_NE(row(t, "台所"), nullptr);
   EXPECT_EQ((*row(t, "台所"))[static_cast<std::size_t>(at("巾木"))], "木製 H60");
+  EXPECT_EQ((*row(t, "台所"))[static_cast<std::size_t>(at("壁の下地"))], "未入力");
 }
 
 TEST_F(SheetNotes, WholeHouseVentilationTable) {

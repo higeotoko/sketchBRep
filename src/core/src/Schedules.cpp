@@ -1,5 +1,6 @@
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/DraftTables.h"  // lane draftfix2
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include <ctime>
@@ -6720,7 +6721,8 @@ bool tableHasContent(const draw::Table& table, int which) {
   if (which == 3) {
     bool any = false;
     for (const auto& row : table.rows)
-      for (std::size_t c = 2; c < row.size(); ++c) any |= !row[c].empty();
+      for (std::size_t c = 2; c < row.size(); ++c)
+        any |= !row[c].empty() && row[c] != "―" && row[c] != "未入力" && row[c] != "対象外";  // lane draftfix2: written for blanks
     return any;  // no finishes given: nothing
   }
   return true;
@@ -7207,6 +7209,8 @@ draw::Table scheduleTable(const Document& document, int which) {
     t.rows.push_back({"合計", "", "", "", "", std::to_string(total), "", "", "", ""});
     t.notes = {"寸法は mm。符号は、手で決めたものはそのまま、ほかは種類・建具・幅・高さ・防火設備が同じ開口に同じものを付けています。",
                "平面図の開口の横の符号と同じです。モデルから読んだ今の値です。"};
+    // Lane draftfix2 (製図レビュー A-10): no blank cell; 品番・注 only when some opening has one, the 防火設備 always.
+    tidyTableCells(t, {"防火設備"}, {"品番"});  // 防火設備・注: 「―」 (none); 品番 not chosen: 「未入力」
   } else if (which == 1) {
     const RoomSchedule s = roomSchedule(document);
     t.title = "室の表";
@@ -7790,8 +7794,11 @@ draw::Table scheduleTable(const Document& document, int which) {
     for (const RoomRow& r : s.rows)
       t.rows.push_back({r.name, r.level, r.use, r.floor, r.wall, r.ceiling, r.ceilingHeight > 0 ? number(r.ceilingHeight, 0) : "",
                         floorText(r.floorOffset)});
-    t.notes = {"室ごとに入れた用途・仕上げ・天井高・床高です（空欄：まだ入れていない）。天井高は床から mm、床高は階の FL から mm。"};
+    t.notes = {"室ごとに入れた用途・仕上げ・天井高・床高です。天井高は床から mm、床高は階の FL から mm。"};  // lane draftfix2: no blank cell now
     finishScheduleColumns(document, s, t);  // lane sheetnotes: 下地・巾木・廻り縁・内装制限 (SheetNotes.cpp)
+    // Lane draftfix2 (製図レビュー A-10): the 下地・巾木・廻り縁 always (a 仕上げ表 shows the finish with what it is on), no
+    // blank cell, the 床高 only when some room has one.
+    tidyTableCells(t, {"床の下地", "巾木", "壁の下地", "天井の下地", "廻り縁"}, {"*"}, "室のプロパティ");
   } else {
     const AreaTable a = areaTable(document);
     t.title = "面積の表";
@@ -7805,7 +7812,8 @@ draw::Table scheduleTable(const Document& document, int which) {
       t.rows.push_back({r.level.empty() ? "（レベルなし）" : r.level, r.enclosedKnown ? cut(r.enclosedArea) : "",
                         std::to_string(r.rooms), r.enclosedKnown ? std::to_string(r.regionsWithoutRoom) : "",
                         cut(r.roomCentre), r.innerMissing == 0 ? cut(r.roomInner) : "未評価",
-                        cut(r.slabArea), !r.enclosedKnown ? "" : r.legalKnown ? permitArea(document, r.legalFloor, false) : "未評価"});
+                        r.slabArea > 0 ? cut(r.slabArea) : std::string("―"),  // lane draftfix2: no slab, not 「0.00」
+                        !r.enclosedKnown ? "" : r.legalKnown ? permitArea(document, r.legalFloor, false) : "未評価"});
       if (r.enclosedKnown) enclosedWritten += permitAreaValue(document, r.enclosedArea);
       centreWritten += permitAreaValue(document, r.roomCentre);
       slabWritten += permitAreaValue(document, r.slabArea);
@@ -7822,6 +7830,8 @@ draw::Table scheduleTable(const Document& document, int which) {
     t.rows.push_back({"容積率の算定の延べ面積", "", "", "", "", "", "",
                       !a.ratioKnown ? "未評価" : allKnown && std::abs(a.ratioTotal - a.legalTotal) < 1.0 ? number(written, 2) : permitArea(document, a.ratioTotal, false)});
     t.rows.push_back({"建築面積", "", "", "", "", "", "", a.buildingKnown ? permitArea(document, a.buildingArea, false) : "未評価"});
+    // Lane draftfix2 (製図レビュー A-6・A-10): the site's area and the plan's ratios against the designated ones, as the 計画概要.
+    addSiteRatioRows(document, a.buildingKnown, a.buildingArea, a.ratioKnown, a.ratioTotal, t);
     t.notes = {"モデルから測った面積です。法の床面積・延べ面積・建築面積は、下の決まりで出しました（確認申請に使う時は、特定行政庁・確認検査機関の取扱いを確かめてください）。法の床面積の列は申請の紙の値（" + permitAreaRule(document) + "、延べ面積は各階の和）。"};
     // On a sheet a note is one line: long ones are broken after a 。 or a 、 (about 100 characters a line).
     for (const std::string& n : a.legalNotes) {
@@ -7845,7 +7855,10 @@ draw::Table scheduleTable(const Document& document, int which) {
       }
       if (!line.empty()) t.notes.push_back(line);
     }
+    tidyTableCells(t, {}, {}, {}, false);  // lane draftfix2 (A-10): the totals' rows' other cells (「―」 says itself: no note)
   }
+  // Lane draftfix2 (製図レビュー C): one unit, m², on the 建具表・室の表・面積の表・仕上げ表 (the structural tables are another lane's).
+  if (which >= 0 && which <= 3) squareMetres(t);
   return t;
 }
 
@@ -9581,7 +9594,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     }
     out.sheets.push_back(laid ? *laid : sheets[i]);
     // Lane hfinish: a sheet put at a smaller scale than the one chosen for it says so (the site plan's 1:200 too).
-    if (p && !p->scaleKind.empty() && (p->scaleGiven || p->scaleKind == "site"))
+    // Lane draftfix2 (A-8): the site plan's own scale is the largest that fits (sheetScaleKinds), said only when chosen.
+    if (p && !p->scaleKind.empty() && p->scaleGiven)
       if (std::string note = sheetScaleNote(p->scaleKind, p->chosenScale, out.sheets.back().scale, out.sheets.back().paper); !note.empty())
         out.sheets.back().notes.push_back(std::move(note));
     out.numbers.push_back(number(sheetOf[i] + 2));
@@ -9669,14 +9683,33 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   listSpec.labelPlacements = placements;  // docs/392: the list (a table) may be moved by hand too
   listSpec.labelEdits = labelEdits;  // lane f6
   // docs/378: the list in pages on a fixed paper, each numbered as the list (01).
-  const auto listPages = fixedPaper ? draw::fitTable(list, listSpec) : std::vector<draw::Table>{list};
+  // Lane draftfix2 (製図レビュー A-14, 製図の慣行): the entries in two columns side by side (they took the left quarter of an
+  // A3, on 4 pages), when that keeps the table within the paper's width; each page its own number (A-01-1, A-01-2: the
+  // sheets after the list keep theirs, which the plans' cut marks and the cover name).
+  auto listPages = fixedPaper ? draw::fitTable(list, listSpec) : std::vector<draw::Table>{list};
+  if (fixedPaper && listPages.size() > 1) {
+    draw::Table two = list;
+    const std::size_t half = (list.rows.size() + 1) / 2;
+    two.headers.insert(two.headers.end(), list.headers.begin(), list.headers.end());
+    two.rows.clear();
+    for (std::size_t i = 0; i < half; ++i) {
+      std::vector<std::string> row = list.rows[i];
+      if (i + half < list.rows.size()) row.insert(row.end(), list.rows[i + half].begin(), list.rows[i + half].end());
+      else row.resize(two.headers.size());
+      two.rows.push_back(std::move(row));
+    }
+    auto twoPages = draw::fitTable(two, listSpec);
+    if (!twoPages.empty() && twoPages.front().headers.size() == two.headers.size() && twoPages.size() < listPages.size())
+      listPages = std::move(twoPages);
+  }
   for (std::size_t k = listPages.size(); k-- > 0;) {
+    const std::string pageNumber = listPages.size() > 1 ? number(1) + "-" + std::to_string(k + 1) : number(1);  // lane draftfix2
     listSpec.title.drawing = listPages[k].title;
-    listSpec.title.number = number(1);
+    listSpec.title.number = pageNumber;
     auto listSheet = draw::tableSheet(listPages[k], listSpec);
     if (!listSheet) return R::failure(listSheet.error());
     out.sheets.insert(out.sheets.begin(), std::move(*listSheet));
-    out.numbers.insert(out.numbers.begin(), number(1));
+    out.numbers.insert(out.numbers.begin(), pageNumber);
     out.names.insert(out.names.begin(), listPages[k].title);
   }
   // Lane hfinish (docs/406 その 11 の 2): the cover first (熊本県's example 0-0), numbered 00.

@@ -320,7 +320,8 @@ struct View {
   };
   std::vector<BracingMark> bracingMarks;
   // Lane hdraw: the words' heights the project chose (doc::textHeights), for the sheet's layout (mm on paper).
-  double levelTextHeight = 2.5, levelValueHeight = 2.0, dimensionTextHeight = 2.5, noteTextHeight = 2.2;
+  double levelTextHeight = 2.5, levelValueHeight = 2.5, dimensionTextHeight = 2.5, noteTextHeight = 2.5;
+  double markTextHeight = 2.5;  // lane draftfix2 (A-7): a mark's words (an opening's 符号, a basin's name)
   int leaderAngle = 45;  // the leaders' slant, degrees (doc::leaderAngle)
   struct RoomTag { std::size_t item; std::vector<gp_Pnt2d> outline; };
   std::vector<RoomTag> roomTags;  // room tags movable within their room on a bracing plan

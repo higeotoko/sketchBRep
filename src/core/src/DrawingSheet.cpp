@@ -516,8 +516,10 @@ bool placeWithinBox(Item& label, const View::BracingMark& mark, const std::vecto
     extentOf(i, scale, b);
     if (!b.empty() && b.x1 >= bx0 - 2 * w && b.x0 <= bx1 + 2 * w && b.y1 >= by0 - 2 * h && b.y0 <= by1 + 2 * h) near.push_back(i);
   }
-  // At its height, then (as a plan's room name, docs/356) a little smaller, never under 2.0 mm.
-  for (const double height : {label.height, std::min(label.height, 2.0)}) {
+  // At its height, then (as a plan's room name, docs/356) a little smaller, never under 2.5 mm (lane draftfix2, A-7: it
+  // was 2.0).
+  const double smallest = std::min(label.height, doc::kReadableTextHeight);
+  for (const double height : {label.height, smallest}) {
     Item l = label;
     l.height = height;
     const double lw = textWidth(l.text, height) * scale / 2 + 0.5 * scale, lh = height * scale / 2 + 0.5 * scale;
@@ -537,7 +539,7 @@ bool placeWithinBox(Item& label, const View::BracingMark& mark, const std::vecto
       label.points.front() = *best;
       return true;
     }
-    if (height == std::min(label.height, 2.0)) break;
+    if (height == smallest) break;
   }
   label.points.front() = start;
   return false;
@@ -2023,15 +2025,30 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const double coord = byLeft ? g.point.Y() : g.point.X();
     spans[byLeft ? 1 : 0].push_back({coord, g.name});
   }
-  const auto put = [&](int family, double a, double b, double at) {
+  // Lane draftfix2 (A-7): the values too narrow for their span, placed once every span's value is (below).
+  struct Narrow {
+    std::size_t item;
+    int family;
+    double a, b, before, after, fit;
+  };
+  std::vector<Narrow> narrow;
+  const auto put = [&](int family, double a, double b, double at, double before = 0.0, double after = 0.0) {
     // Lane gridframe: a span shorter than its value is wide (455 at 1/100) has the value written smaller, to stay
     // between its own ticks and off the bubbles beside it; a span as long as its value or longer is as before.
+    // Lane draftfix2 (製図レビュー A-7, 製図の慣行): never under the readable height (2.5 mm): a span too narrow for its value
+    // at that height (an opening's end 65 mm from a grid line) has the value written beside the span, past the end that
+    // has the longer span next to it (`before` / `after`: the spans' lengths on either side, 0 none), else past the other
+    // end, as drafters write a narrow dimension's value outside its ticks; where neither is clear of the other values (two
+    // narrow spans side by side), smaller between its ticks as before (placed below, once every value is there).
     const std::string value = mmGrouped(b - a);
     const double wide = textWidth(value, 1.0);
-    const double height = wide > 1e-9 ? std::clamp(((b - a) / s - 0.6) / wide, kSmallestTextMm, 2.5) : 2.5;
+    const double fit = wide > 1e-9 ? ((b - a) / s - 0.6) / wide : 2.5;
+    const double height = std::clamp(fit, std::min(doc::kReadableTextHeight, 2.5), 2.5);
     const std::size_t first = items.size();
     if (family == 0) dimension(items, gp_Pnt2d(a, at), gp_Pnt2d(b, at), gp_Vec2d(0, 0), value, s, height);
     else dimension(items, gp_Pnt2d(at, a), gp_Pnt2d(at, b), gp_Vec2d(0, 0), value, s, height);
+    if (fit < height - 1e-9 && items.size() > first && items.back().kind == Item::Kind::Text && !items.back().points.empty())
+      narrow.push_back({items.size() - 1, family, a, b, before, after, std::max(fit, kSmallestTextMm)});
     for (std::size_t i = first; i < items.size(); ++i) extentOf(items[i], s, gridBox);
   };
   if (tiers) {
@@ -2042,7 +2059,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         const double at = side == 0 ? building.y0 - out : side == 1 ? building.x0 - out : side == 2 ? building.y1 + out : building.x1 + out;
         const std::vector<double>& chain = chains[side][k];
         for (std::size_t i = 0; i + 1 < chain.size(); ++i)
-          if (chain[i + 1] - chain[i] > 1e-6) put(family, chain[i], chain[i + 1], at);
+          if (chain[i + 1] - chain[i] > 1e-6)
+            put(family, chain[i], chain[i + 1], at, i > 0 ? chain[i] - chain[i - 1] : 0.0, i + 2 < chain.size() ? chain[i + 2] - chain[i + 1] : 0.0);
       }
     }
   } else {
@@ -2060,10 +2078,42 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       for (std::size_t k = 0; k + 1 < axes.size(); ++k) {
         const double a = axes[k].first, b = axes[k + 1].first;
         if (b - a < 1e-6) continue;
-        put(family, a, b, near);
+        put(family, a, b, near, k > 0 ? a - axes[k - 1].first : 0.0, k + 2 < axes.size() ? axes[k + 2].first - b : 0.0);
       }
       if (axes.size() >= 3 && axes.back().first - axes.front().first > 1e-6) put(family, axes.front().first, axes.back().first, far);
     }
+  }
+  // Lane draftfix2 (A-7): the narrow spans' values, beside their span where clear of every other word.
+  for (const Narrow& n : narrow) {
+    Item& v = items[n.item];
+    const gp_Pnt2d middle = v.points.front();
+    const double half = textWidth(v.text, v.height) * s / 2 + 1.0 * s;
+    const auto clearAt = [&](const gp_Pnt2d& p) {
+      Item moved = v;
+      moved.points.front() = p;
+      Box mine;
+      extentOf(moved, s, mine);
+      mine.x0 -= kLabelGap * s, mine.x1 += kLabelGap * s, mine.y0 -= kLabelGap * s, mine.y1 += kLabelGap * s;  // as the sheet check
+      for (std::size_t k = 0; k < items.size(); ++k) {
+        if (k == n.item || items[k].kind != Item::Kind::Text || items[k].text.empty()) continue;
+        Box other;
+        extentOf(items[k], s, other);
+        if (other.empty() || other.x1 < mine.x0 || other.x0 > mine.x1 || other.y1 < mine.y0 || other.y0 > mine.y1) continue;
+        return false;
+      }
+      return true;
+    };
+    bool placed = false;
+    for (const bool afterEnd : {n.after >= n.before, n.after < n.before}) {
+      const double along = afterEnd ? n.b + half : n.a - half;
+      const gp_Pnt2d p = n.family == 0 ? gp_Pnt2d(along, middle.Y()) : gp_Pnt2d(middle.X(), along);
+      if (clearAt(p)) {
+        v.points.front() = p;
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) v.height = n.fit;  // between its ticks, smaller (as before)
   }
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> roomBlanks;  // docs/356
   std::vector<View::BracingMark> marks = view.bracingMarks;  // docs/357: and the room names written outside
@@ -2812,7 +2862,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     };
     const auto lineCount = [&](const std::vector<std::string>& notes) {
       std::size_t n = 0;
-      for (const auto& note : notes) n += 1 + static_cast<std::size_t>(textWidth(note, 2.2) / (90 * 2.2 * 0.95));
+      for (const auto& note : notes) n += 1 + static_cast<std::size_t>(textWidth(note, view.noteTextHeight) / (90 * view.noteTextHeight * 0.95));
       return n;
     };
     Box core;
@@ -2901,18 +2951,24 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     bool fits = width / s <= x1 - x0 - 2 * kPad && height / s <= y1 - y0 - 2 * kPad;
     // docs/439 (lane hdraw): every drawing with notes, not the site plan only (a plan, a bracing plan with its side parts'
     // lines kept its scale only by going smaller).
-    if (!fits && spec.paper != "auto" && frame && !spec.compactDiagram && !calculationLines.empty()) {
-      std::vector<std::string> lines = wrapped(44);
+    // Lane draftfix2 (製図レビュー A-8, 製図の慣行): a site plan's notes always in that column (at the right, from the top down to
+    // the title block), on every site plan alike: they were above the drawing on one and beside it on another, and above
+    // it they took the height the site needs to be drawn large.
+    const bool sideColumn = view.spec.kind == ViewKind::SitePlan;
+    if ((!fits || sideColumn) && spec.paper != "auto" && frame && !spec.compactDiagram && !calculationLines.empty()) {
+      // Lane draftfix2 (A-8): a site plan's column narrower (30 characters), so the site is drawn a scale larger.
+      std::vector<std::string> lines = wrapped(sideColumn ? 30 : 44);
       double w = 0.0;
-      for (const std::string& l : lines) w = std::max(w, textWidth(l, 2.2));
+      for (const std::string& l : lines) w = std::max(w, textWidth(l, view.noteTextHeight));  // lane draftfix2
       const bool room = lines.size() * 4.0 + 3 <= p.h - 2 * kMargin - kTitleH - 4;
       const double saved = besideW;
       besideW = w * 1.1 + 4;  // the estimate runs short of what the PDF writes (half-width figures)
       double bx0, by0, bx1, by1;
       areaOf(p, bx0, by0, bx1, by1);
-      if (room && width / s <= bx1 - bx0 - 2 * kPad && height / s <= by1 - by0 - 2 * kPad) {
+      const bool fitsBeside = width / s <= bx1 - bx0 - 2 * kPad && height / s <= by1 - by0 - 2 * kPad;
+      if (room && (fitsBeside || sideColumn)) {  // a site plan: the column, the scale made smaller when it does not fit
         calculationLines = std::move(lines);
-        fits = true;
+        fits = fitsBeside;
       } else {
         besideW = saved;
       }

@@ -8859,7 +8859,8 @@ const std::vector<CommandDef>& commands() {
       {"set_text_heights",  // lane hdraw (docs/406 その 12 の 2)
        "Lane hdraw: the words' heights on the drawings by kind, mm on paper (1.8 to 7.0), kept with the project's drawing "
        "style (one undo step; the screen: 図面のペン). 'heights' {room: 室名 (3.0), level: レベルの名前 (2.5), level_value: "
-       "its height after it (2.0), dimension: 寸法の値 and a room's area / ceiling height (2.5), note: 図の上の注 (2.2)}; a "
+       "its height after it (2.5), dimension: 寸法の値 and a room's area / ceiling height (2.5), note: 図の上の注・凡例 (2.5), "
+       "mark: 符号・記号の名前 (an opening's mark on an elevation, a basin's name, a range's name: 2.5)}; a "
        "kind given null goes back to its default; 'default' true puts all back. 'leader_angle': the slant of the leaders' "
        "bent lines (引出線の折れ線の角度, degrees from the horizontal: 15, 30, 45 (default), 60 or 75; 0 the default). With "
        "none: what they are now. Returns every kind with its label, height and whether it was given, and the angle.",

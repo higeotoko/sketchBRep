@@ -49,7 +49,8 @@ LinePen insulationLinePen(const Document& document) {
 const std::vector<std::pair<std::string, std::string>>& textHeightKinds() {
   static const std::vector<std::pair<std::string, std::string>> kinds = {
       {"room", "室名（平面図）"}, {"level", "レベルの名前（立面図・断面図）"}, {"level_value", "レベルの高さの値"},
-      {"dimension", "寸法の値"}, {"note", "図の上の注"}};
+      {"dimension", "寸法の値"}, {"note", "図の上の注・凡例"},
+      {"mark", "符号・記号の名前（開口の符号・桝・範囲の名前）"}};
   return kinds;
 }
 
@@ -59,6 +60,7 @@ double textHeightOf(const TextHeights& h, const std::string& key) {
   if (key == "level_value") return h.levelValue;
   if (key == "dimension") return h.dimension;
   if (key == "note") return h.note;
+  if (key == "mark") return h.mark;
   return std::nan("");
 }
 
@@ -134,6 +136,7 @@ TextHeights textHeights(const Document& document) {
     else if (key == "level_value") h.levelValue = v;
     else if (key == "dimension") h.dimension = v;
     else if (key == "note") h.note = v;
+    else if (key == "mark") h.mark = v;
   }
   return h;
 }

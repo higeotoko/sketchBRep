@@ -64,14 +64,14 @@ TEST_F(House, SitePlanAtTwoHundredAndScalesChosenPerSheet) {
   ASSERT_TRUE(set) << set.error();
   const std::size_t site = index(*set, "配置図");
   ASSERT_LT(site, set->names.size());
-  EXPECT_EQ(set->sheets[site].scale, 200.0);  // docs/406 その 11 の 1
+  EXPECT_EQ(set->sheets[site].scale, 100.0);  // lane draftfix2 (A-8): the largest that fits (it was 1:200, docs/406 その 11 の 1)
   const std::size_t plan = index(*set, "1FL 平面図");
   ASSERT_LT(plan, set->names.size());
   EXPECT_EQ(set->sheets[plan].scale, 100.0);
   // The list writes each sheet's scale.
   const std::size_t list = index(*set, "図面リスト");
   ASSERT_LT(list, set->names.size());
-  EXPECT_TRUE(hasText(set->sheets[list], "1:200"));
+  EXPECT_TRUE(hasText(set->sheets[list], "1:100"));
 
   // Chosen by kind and by a sheet's name (one undo step each), read back.
   json now = ok("set_sheet_scales", {{"scales", {{"site", 300}, {"elevation", 50}, {"1FL 平面図", 50}}}});
@@ -96,7 +96,7 @@ TEST_F(House, SitePlanAtTwoHundredAndScalesChosenPerSheet) {
   EXPECT_EQ(ok("sheet_scales", json::object()).at("sheets").at("1FL 平面図"), 50);
   // null: back to the default; default: all back.
   ok("set_sheet_scales", {{"scales", {{"site", nullptr}}}});
-  EXPECT_EQ(sheetScaleFor(sheetScalesOf(m.document()), "site", "", 100.0), 200.0);
+  EXPECT_EQ(sheetScaleFor(sheetScalesOf(m.document()), "site", "", 100.0), 100.0);
   ok("set_sheet_scales", {{"default", true}});
   EXPECT_TRUE(sheetScalesOf(m.document()).empty());
   // Undo brings the choices back.

@@ -92,6 +92,10 @@ inline constexpr const char* kDistrictWallLimitLegend = "壁面の位置の限�
 // their short name, not their whole words a second time).
 void addDistrictElevationMarks(const doc::Document& document, const ViewSpec& spec, View& view, const std::vector<bool>& named);
 void addDistrictSectionNotes(const ViewSpec& spec, View& view);
+// Lane draftfix2 (DrawingElevationMarks.cpp, 製図レビュー A-13): an elevation's openings' marks (under each opening seen in
+// an outside wall), its outside finishes named on leaders, and the openings' heights as a chain of dimensions from the
+// building's side at `chainU` (the side other than the height dimensions'), 10 mm out (`outward` ±1).
+void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spec, View& view, double chainU, double outward);
 // Lane nobori6 (例題N C8): the model height of the levels' ±0 on the sheets (the site plan's datum, or the GL as chosen):
 // one ladder of heights for the level marks and the 登り梁's tops.
 double levelDatumZ(const doc::Document& document);

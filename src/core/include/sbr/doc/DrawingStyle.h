@@ -31,14 +31,21 @@ Result<int> rgbFromText(const std::string& text);
 // Lane hdraw (docs/406 その 12 の 2): the words' heights on the drawings by kind (mm on paper), the person's choice kept in
 // the drawing style ("text_heights"). The levels' names and heights smaller than before (3.5 / 2.5 mm: 「文字がでかすぎる」);
 // the others as they were until they are looked at again (docs/lanes/hdraw.md 「次」).
+// Lane draftfix2 (製図レビュー A-7, 製図の慣行): the words read on a printed A3 are 2.5 mm at least — notes, legends, marks,
+// dimensions and levels' heights (they were 2.0–2.2: unreadable on a copy made smaller); a room's name 3 mm, a drawing's
+// name 5 mm (the sheet's caption), a table's cells 3 mm (tableSheet). Smaller only the words inside a symbol (a detector's
+// 煙・熱 in its 3.4 mm ring), drawn as the symbol, and the structural sheets' own numbers (the bracing plans' column numbers).
 struct TextHeights {
   double room = 3.0;        // a room's name on a plan (its area and ceiling height under it: dimension's size)
   double level = 2.5;       // a level's name on an elevation or a section (▽1FL)
-  double levelValue = 2.0;  // its height after the name (+630)
+  double levelValue = 2.5;  // its height after the name (+630)
   double dimension = 2.5;   // a dimension's value
-  double note = 2.2;        // the notes above a drawing
+  double note = 2.5;        // the notes above a drawing (and the legends' words)
+  double mark = 2.5;        // lane draftfix2: a mark's words on a drawing (an opening's 符号, a basin's name, a range's name)
 };
-// key, label, for the screen and the AI: room, level, level_value, dimension, note.
+// Lane draftfix2: the smallest height a word read on a sheet is written at by the rules (A-7).
+constexpr double kReadableTextHeight = 2.5;
+// key, label, for the screen and the AI: room, level, level_value, dimension, note, mark.
 const std::vector<std::pair<std::string, std::string>>& textHeightKinds();
 // Heights the person may give: from the sheet check's smallest (tiny_text, 1.8 mm) to 7 mm.
 constexpr double kTextMinHeight = 1.8, kTextMaxHeight = 7.0;

@@ -51,6 +51,18 @@ draw::Table coverTable(const Document& document, const std::string& project, con
   std::string designer = designerOnDrawings(document);
   if (designer.empty()) designer = valueOf(outline, "designer");
   row("設計者", designer);
+  // Lane draftfix2 (製図レビュー A-15, 製図の慣行): the project at a glance, as covers write it: its use, zoning, structure and
+  // storeys, and the areas, the same words as the 計画概要 (its rows, by their names).
+  {
+    const draw::Table outlineTable = scheduleTable(document, 10);
+    for (const char* label : {"主要用途", "防火地域", "用途地域・高度地区・風致", "構造", "階数", "敷地面積", "建築面積", "延べ面積",
+                              "建蔽率／容積率（計画と指定）", "最高の高さ・軒の高さ"})
+      for (const auto& r : outlineTable.rows)
+        if (r.size() >= 2 && r[0] == label) {
+          t.rows.push_back({r[0], r[1]});
+          break;
+        }
+  }
   row("図面", "図面リスト（" + listNumber + "）ほか 全 " + std::to_string(sheets) + " 枚");
   row("作成日", date);
   t.notes = coverNotes(document);  // docs/lanes/sheetnotes.md: 目的・凡例 (were the list's notes)
