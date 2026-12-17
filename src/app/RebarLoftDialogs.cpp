@@ -6,6 +6,7 @@
 //   selected gives a row's outline and floor height), applied with doc::setAtticStorages (one undo step); the checks
 //   (住指発第682号、地域の取扱い、告示1100号 第三 第2項) shown under it.
 // The AI does the same with generate_foundation (inputs.rebar / passages) and set_attic_storages.
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "MainWindow.h"
 #include "Messages.h"
 
@@ -52,7 +53,7 @@ QComboBox* barBox(QWidget* parent, const QString& name) {
 }
 QDoubleSpinBox* numberBox(QWidget* parent, const QString& name, double value, double low, double high, const QString& suffix,
                           int decimals = 0) {
-  auto* spin = new QDoubleSpinBox(parent);
+  auto* spin = new NumberSpinBox(NumberSpinBox::Kind::Plain, parent);
   spin->setObjectName(name);
   spin->setRange(low, high);
   spin->setDecimals(decimals);

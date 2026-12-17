@@ -1,3 +1,5 @@
+#include "NumberFields.h"  // lane persona1b (G-06)
+#include "WindowFit.h"  // lane persona1b
 #include "SiteInputDialogs.h"  // lane persona1b
 #include "TakeOffDialog.h"
 #include "EnergyWebClient.h"  // docs/lanes/energy4.md
@@ -2363,6 +2365,24 @@ void MainWindow::buildMenus() {
   datums->setObjectName(QStringLiteral("datumsMenu"));
   datums->addAction(tr("通り芯を作成..."), this, &MainWindow::showGridDialog)
       ->setObjectName(QStringLiteral("createGridAction"));
+  // Lane persona1b (U-10): the grid's own windows were only on the right-click menu. Here too: the grid selected, else the
+  // model's only grid; with several and none selected, the person is told to pick one.
+  const auto gridToEdit = [this]() -> std::optional<doc::ObjectId> {
+    if (const auto grid = selectedGrid()) return grid;
+    std::vector<doc::ObjectId> grids;
+    for (const doc::Object& o : modeler_.document().objects())
+      if (const auto* group = std::get_if<doc::GroupNode>(&o.recipe.base); group && group->grid) grids.push_back(o.id);
+    if (grids.size() == 1) return grids.front();
+    reportError(grids.empty() ? tr("通り芯がまだありません（ツール › 通り芯・レベル › 通り芯を作成...）")
+                              : tr("通り芯が %1 組あります。直す通り芯をクリックで選んでから開いてください").arg(grids.size()));
+    return std::nullopt;
+  };
+  datums->addAction(tr("通り芯を編集（間隔・名前・本数）..."), this, [this, gridToEdit] {
+    if (const auto id = gridToEdit()) showGridEditDialog(*id);
+  })->setObjectName(QStringLiteral("editGridMenuAction"));
+  datums->addAction(tr("通り芯に柱・梁を配置..."), this, [this, gridToEdit] {
+    if (const auto id = gridToEdit()) showGridMembersDialog(*id);
+  })->setObjectName(QStringLiteral("gridMembersMenuAction"));
   datums->addAction(tr("レベル（GL・FL）を編集..."), this, &MainWindow::showLevelsEditDialog)
       ->setObjectName(QStringLiteral("editLevelsAction"));
   datums->addAction(tr("階を割り当て..."), this, &MainWindow::showLevelsDialog);
@@ -4246,9 +4266,11 @@ void MainWindow::buildAiBridge() {
               // docs/254: a person's actions done by the AI (ui_*) and reads leave the tool's own words
               // in the status bar (they were covered by "AI: ui_type" and the like).
               if (effect == api::CommandApi::Effect::Read || command.startsWith(QStringLiteral("ui_"))) return;
-              setStatus(tr("AI: %1").arg(command));
+              setTransientStatus(tr("AI: %1").arg(command), 6000);  // lane persona1b (U-13): not left behind
             } else {
-              setStatus(tr("AI: %1 は失敗しました（%2）").arg(command, error));
+              // Lane persona1b (U-05・U-13): in words, short-lived; the program's message (English) on the tooltip only.
+              setTransientStatus(tr("AI の操作が 1 つ通りませんでした（画面とモデルは変わっていません）"), 8000,
+                                 tr("%1：%2").arg(command, error));
             }
           });
   connect(aiBridge_.get(), &AiBridge::clientCountChanged, this, [this](int count) {
@@ -4447,7 +4469,21 @@ void MainWindow::activateTool(ToolId id) {
 
 void MainWindow::setStatus(const QString& text) {
   status_->setText(text);
+  status_->setToolTip(QString());
   refreshConstraints();  // tools report on (nearly) every input
+}
+
+// Lane persona1b (U-13): a word that goes away by itself after `ms` when nothing else was said since (an AI command's
+// name, a fetch under way): the status bar no longer keeps an old notice until the next action.
+void MainWindow::setTransientStatus(const QString& text, int ms, const QString& detail) {
+  setStatus(text);
+  status_->setToolTip(detail);
+  QTimer::singleShot(ms, this, [this, text] {
+    if (status_->text() == text) {
+      status_->clear();
+      status_->setToolTip(QString());
+    }
+  });
 }
 
 WorkGridUiHost MainWindow::workGridUiHost() {  // C9-1 (docs/lanes/ux4.md)
@@ -4935,7 +4971,7 @@ bool MainWindow::createGrid(const QString& xSpacings, const QString& ySpacings) 
     return false;
   }
   setSelection({grid->grid});
-  setStatus(tr("通り芯を作成しました（X %1 本・Y %2 本）。右クリックで間隔の編集、柱・梁の配置ができます")
+  setStatus(tr("通り芯を作成しました（X %1 本・Y %2 本）。間隔の編集、柱・梁の配置は ツール › 通り芯・レベル か右クリックから")
                 .arg(xs->size() + 1)
                 .arg(ys->size() + 1));
   return true;
@@ -4990,7 +5026,12 @@ void MainWindow::showLevelsEditDialog() {
     auto* item = new QTableWidgetItem(name);
     item->setData(Qt::UserRole, id);
     t->setItem(row, 0, item);
-    t->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(units::formatLength(elevation, 0))));
+    // Lane persona1b (G-11): the height as given (500.4 stays 500.4), the value kept beside the words: a row not changed
+    // is taken back as it was, not rounded to what is shown.
+    auto* z = new QTableWidgetItem(QString::fromStdString(units::formatLength(elevation, std::abs(elevation - std::round(elevation)) > 1e-9 ? 1 : 0)));
+    z->setData(Qt::UserRole, elevation);
+    z->setData(Qt::UserRole + 1, z->text());
+    t->setItem(row, 1, z);
   };
   // Highest first, as drawn in a section; a start when there are none.
   const auto& levels = modeler_.levels();
@@ -5039,9 +5080,17 @@ void MainWindow::showLevelsEditDialog() {
   std::vector<doc::FloorLevel> next;
   for (int r = 0; r < t->rowCount(); ++r) {
     const QTableWidgetItem* name = t->item(r, 0);
-    const auto z = t->item(r, 1) ? units::parseLength(t->item(r, 1)->text().toStdString()) : std::nullopt;
+    // Lane persona1b (G-11・G-06): an untouched height is the value it had; a typed one takes full-width digits and m.
+    const QTableWidgetItem* zItem = t->item(r, 1);
+    std::optional<double> z;
+    if (zItem && zItem->data(Qt::UserRole).isValid() && zItem->text() == zItem->data(Qt::UserRole + 1).toString())
+      z = zItem->data(Qt::UserRole).toDouble();
+    else if (zItem)
+      z = lengthFromText(zItem->text());
     if (!name || name->text().trimmed().isEmpty() || !z) {
-      reportError(tr("%1 行目：名前と高さを入力してください").arg(r + 1));
+      reportError(zItem && !zItem->text().trimmed().isEmpty() && !z
+                      ? tr("%1 行目の高さ「%2」は数値として読めません（例：3150、3.15m）").arg(r + 1).arg(zItem->text().trimmed())
+                      : tr("%1 行目：名前と高さを入力してください").arg(r + 1));
       return;
     }
     doc::FloorLevel level{name->data(Qt::UserRole).toString().toStdString(), name->text().trimmed().toStdString(), *z};
@@ -5049,6 +5098,16 @@ void MainWindow::showLevelsEditDialog() {
     for (const doc::FloorLevel& old : levels)
       if (!level.id.empty() && old.id == level.id) level.basement = old.basement, level.groundZone = old.groundZone;
     next.push_back(level);
+  }
+  // Lane persona1b (G-11): nothing changed, nothing done (no step to undo).
+  bool same = next.size() == levels.size();
+  for (std::size_t i = 0; same && i < next.size(); ++i) {
+    const auto old = std::find_if(levels.begin(), levels.end(), [&](const doc::FloorLevel& l) { return l.id == next[i].id; });
+    same = !next[i].id.empty() && old != levels.end() && old->name == next[i].name && std::abs(old->elevation - next[i].elevation) < 1e-9;
+  }
+  if (same) {
+    setStatus(tr("レベルは変わっていません"));
+    return;
   }
   if (report(modeler_.setLevels(next))) setStatus(tr("レベルを %1 つにしました").arg(next.size()));
 }
@@ -5179,7 +5238,7 @@ void MainWindow::showGridEditDialog(const doc::ObjectId& gridId) {
     for (int row = 0; row < t->rowCount(); ++row) {
       const QTableWidgetItem* name = t->item(row, 0);
       const QTableWidgetItem* value = t->item(row, 1);
-      const auto length = value ? units::parseLength(value->text().toStdString()) : std::nullopt;
+      const auto length = value ? lengthFromText(value->text()) : std::nullopt;
       if (!name || name->text().trimmed().isEmpty() || !length || (row > 0 && *length <= 0)) {
         reportError(tr("%1 行目：名前と、正の間隔を入力してください").arg(row + 1));
         return false;
@@ -6091,7 +6150,7 @@ void MainWindow::showWheelZoomDialog() {
   QDialog dialog(this);
   dialog.setWindowTitle(tr("ホイールズームの設定"));
   auto* form = new QFormLayout(&dialog);
-  auto* ratio = new QDoubleSpinBox(&dialog);
+  auto* ratio = new NumberSpinBox(NumberSpinBox::Kind::Plain, &dialog);
   ratio->setRange(1.05, 2.0);
   ratio->setSingleStep(0.05);
   ratio->setDecimals(2);
@@ -6542,7 +6601,7 @@ void MainWindow::showRoofSettingsDialog() {
   kind->setObjectName(QStringLiteral("roofToolKind"));
   for (const char* k : {"gable", "hip", "shed"}) kind->addItem(RoofTool::kindText(k), QString::fromLatin1(k));
   kind->setCurrentIndex(std::max(0, kind->findData(QString::fromStdString(current.kind))));
-  auto* pitch = new QDoubleSpinBox(&dialog);
+  auto* pitch = new NumberSpinBox(NumberSpinBox::Kind::Plain, &dialog);
   pitch->setObjectName(QStringLiteral("roofToolPitch"));
   pitch->setRange(0.1, 30.0);
   pitch->setDecimals(2);
@@ -6893,7 +6952,7 @@ void MainWindow::showStairSettingsDialog() {
   shape->addItem(tr("歩く線（直線・曲がり角）"), false);
   shape->addItem(tr("らせん（中心 → 上がり始め）"), true);
   shape->setCurrentIndex(current.spiral ? 1 : 0);
-  auto* sweep = new QDoubleSpinBox(&dialog);
+  auto* sweep = new NumberSpinBox(NumberSpinBox::Kind::Plain, &dialog);
   sweep->setObjectName(QStringLiteral("stairToolSweep"));
   sweep->setRange(-720, 720);
   sweep->setDecimals(1);
@@ -7036,7 +7095,7 @@ void MainWindow::showPermitSubmission() {
 int MainWindow::saveDrawingSet(const QString& path, bool tablesWithPlan, bool combineViews) {
   QString tilesMessage;
   if (doc::vicinityMapOf(modeler_.document())) {
-    setStatus(tr("付近見取図の地図タイルを国土地理院から取っています..."));
+    setTransientStatus(tr("付近見取図の地図タイルを国土地理院から取っています..."), 20000);  // lane persona1b (U-13)
     QApplication::processEvents();
   }
   doc::DrawingSetSpec spec = drawingSetSpecFor(modeler_.document(), tablesWithPlan, &tilesMessage);
@@ -8521,7 +8580,7 @@ void MainWindow::exportStl(const QString& path) {
   auto* form = new QFormLayout(&dialog);
   form->addRow(new QLabel(selection_.empty() ? tr("出力範囲：表示中のモデル全体") :
       tr("出力範囲：選択したオブジェクト %1 個").arg(selection_.size()), &dialog));
-  auto* tolerance = new QDoubleSpinBox(&dialog);
+  auto* tolerance = new NumberSpinBox(NumberSpinBox::Kind::Plain, &dialog);
   tolerance->setDecimals(3); tolerance->setRange(0.001,1000); tolerance->setValue(0.1);
   tolerance->setSuffix(tr(" mm")); tolerance->setSingleStep(0.05);
   form->addRow(tr("曲面の近似精度（小さいほど細かい）"), tolerance);
@@ -8819,7 +8878,7 @@ void MainWindow::showSiteRoadDialog() {
   auto* source = new QLineEdit(QString::fromStdString(road.source));
   source->setObjectName(QStringLiteral("siteRoadSource"));
   auto addLength = [&](const QString& label, const char* name, double valueMm) {
-    auto* field = new QDoubleSpinBox;
+    auto* field = new NumberSpinBox(NumberSpinBox::Kind::Plain);
     field->setObjectName(QString::fromLatin1(name));
     field->setDecimals(3);
     field->setRange(0, 10000);
@@ -9270,10 +9329,9 @@ void MainWindow::showPermitWorkflow() {
   }, dock);
   dock->setWidget(panel);
   dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
-  addDockWidget(Qt::RightDockWidgetArea, dock);
-  resizeDocks({dock}, {560}, Qt::Horizontal);
-  resizeDocks({dock}, {420}, Qt::Vertical);
-  dock->show();
+  // Lane persona1b (U-01・U-02): a column of its own beside the properties (not stacked under them), its content
+  // scrolling, the window kept on the screen.
+  placeReviewDock(this, dock, findChild<QDockWidget*>(QStringLiteral("propertiesDock")), 560);
 }
 
 // docs/214: one line per item of the project outline; fixed lists as choices. OK gives what changed
@@ -9287,9 +9345,25 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
   auto* note = new QLabel(tr("申請書に転記する計画の条件と連絡先を登録します。既存の担当者メモも参照できます。"));
   note->setWordWrap(true);
   layout->addWidget(note);
+  // Lane persona1b (U-13): what is not given yet, as the energy window shows it: the count, the list (a double click goes
+  // to the field), a red ● on the field's name; they follow what is typed. Fields that not every project has are left out.
+  auto* unfilledLabel = new QLabel;
+  unfilledLabel->setObjectName(QStringLiteral("projectOutlineUnfilled"));
+  auto* unfilledList = new QListWidget;
+  unfilledList->setObjectName(QStringLiteral("projectOutlineUnfilledList"));
+  unfilledList->setMaximumHeight(96);
+  layout->addWidget(unfilledLabel);
+  layout->addWidget(unfilledList);
   auto* tabs = new QTabWidget;
   tabs->setObjectName(QStringLiteral("projectOutlineTabs"));
   layout->addWidget(tabs);
+  struct Needed {
+    QString label;
+    int section;
+    QWidget* editor;
+    QLabel* name;
+  };
+  auto needed = std::make_shared<std::vector<Needed>>();
   QFormLayout* sections[7];
   const QString names[] = {tr("計画"), tr("建築主"), tr("代理者"), tr("設計者"), tr("工事監理者"), tr("工事施工者"), tr("建築物")};
   const std::string prefixes[] = {"form_client_", "form_agent_", "form_designer_", "form_supervisor_", "form_contractor_", "form_building_"};
@@ -9328,13 +9402,41 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
         f.key == "supervisor" ? 4 : f.key == "contractor" ? 5 : 0;
     for (int i = 0; i < 6; ++i)
       if (f.key.compare(0, prefixes[i].size(), prefixes[i]) == 0) section = i + 1;
-    sections[section]->addRow(QString::fromStdString(f.label), editor);
+    auto* name = new QLabel(QString::fromStdString(f.label));
+    sections[section]->addRow(name, editor);
     editors.emplace_back(f.key, editor);
+    if (!f.optional) needed->push_back({QString::fromStdString(f.label), section, editor, name});
     if (!focusKey.isEmpty() && focusKey == QString::fromStdString(f.key)) {
       tabs->setCurrentIndex(section);
       QTimer::singleShot(0, editor, [editor] { editor->setFocus(); });
     }
   }
+  const auto refreshUnfilled = [needed, unfilledLabel, unfilledList, names] {
+    unfilledList->clear();
+    for (std::size_t i = 0; i < needed->size(); ++i) {
+      const Needed& n = (*needed)[i];
+      const auto* box = qobject_cast<QComboBox*>(n.editor);
+      const bool empty = box ? box->currentData().toString().isEmpty() : qobject_cast<QLineEdit*>(n.editor)->text().trimmed().isEmpty();
+      n.name->setText(empty ? n.label + QStringLiteral(" <span style='color:#d03030'>●</span>") : n.label);
+      if (!empty) continue;
+      auto* item = new QListWidgetItem(QObject::tr("%1（%2）").arg(n.label, names[n.section]), unfilledList);
+      item->setData(Qt::UserRole, static_cast<int>(i));
+    }
+    const int count = unfilledList->count();
+    unfilledLabel->setText(count == 0 ? QObject::tr("未入力はありません（任意の欄を除く）")
+                                      : QObject::tr("<b>未入力 %1 件</b>（任意の欄を除く。ダブルクリックでその欄へ）").arg(count));
+    unfilledList->setVisible(count > 0);
+  };
+  for (const Needed& n : *needed) {
+    if (auto* box = qobject_cast<QComboBox*>(n.editor)) connect(box, &QComboBox::currentIndexChanged, &dialog, refreshUnfilled);
+    else connect(qobject_cast<QLineEdit*>(n.editor), &QLineEdit::textChanged, &dialog, refreshUnfilled);
+  }
+  connect(unfilledList, &QListWidget::itemDoubleClicked, &dialog, [needed, tabs](QListWidgetItem* item) {
+    const Needed& n = (*needed)[static_cast<std::size_t>(item->data(Qt::UserRole).toInt())];
+    tabs->setCurrentIndex(n.section);
+    n.editor->setFocus();
+  });
+  refreshUnfilled();
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -10175,9 +10277,7 @@ void MainWindow::showFireSpreadReview() {
     overlay();
   });
   dock->setWidget(panel);
-  addDockWidget(Qt::RightDockWidgetArea, dock);
-  dock->show();
-  dock->raise();
+  placeReviewDock(this, dock, findChild<QDockWidget*>(QStringLiteral("propertiesDock")));  // lane persona1b (U-02)
   refresh();
 }
 
@@ -11030,12 +11130,12 @@ void MainWindow::showVicinityMapDialog() {
   const auto current = doc::vicinityMapOf(modeler_.document());
   auto* form = new QFormLayout;
   layout->addLayout(form);
-  auto* lat = new QDoubleSpinBox;
+  auto* lat = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   lat->setObjectName(QStringLiteral("vicinityLat"));
   lat->setRange(20.0, 46.0);
   lat->setDecimals(6);
   lat->setValue(current ? current->lat : 35.681236);
-  auto* lon = new QDoubleSpinBox;
+  auto* lon = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   lon->setObjectName(QStringLiteral("vicinityLon"));
   lon->setRange(122.0, 154.0);
   lon->setDecimals(6);
@@ -11066,8 +11166,8 @@ void MainWindow::showVicinityMapDialog() {
   form->addRow(tr("目標物"), marks);
   // A6-4 (docs/lanes/intake.md): the map with the site on it; dragging the site moves it onto the right place.
   auto* preview = new VicinityMapPreview;
-  auto* moveEast = new QDoubleSpinBox;
-  auto* moveNorth = new QDoubleSpinBox;
+  auto* moveEast = new NumberSpinBox(NumberSpinBox::Kind::Plain);
+  auto* moveNorth = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   moveEast->setObjectName(QStringLiteral("vicinityMoveEast"));
   moveNorth->setObjectName(QStringLiteral("vicinityMoveNorth"));
   for (auto* spin : {moveEast, moveNorth}) {
@@ -11321,13 +11421,13 @@ void MainWindow::showInsulationDialog() {
   material->setObjectName(QStringLiteral("insulationMaterial"));
   material->setMaxLength(60);
   material->setPlaceholderText(tr("例：グラスウール 16K"));
-  auto* thickness = new QDoubleSpinBox;
+  auto* thickness = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   thickness->setObjectName(QStringLiteral("insulationThickness"));
   thickness->setRange(0.0, 1000.0);
   thickness->setDecimals(1);
   thickness->setSuffix(QStringLiteral(" mm"));
   thickness->setValue(now.value("thickness_mm", 0.0));
-  auto* conductivity = new QDoubleSpinBox;
+  auto* conductivity = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   conductivity->setObjectName(QStringLiteral("insulationConductivity"));
   conductivity->setRange(0.0, 10.0);
   conductivity->setDecimals(3);
@@ -11335,7 +11435,7 @@ void MainWindow::showInsulationDialog() {
   conductivity->setSpecialValueText(tr("未入力"));
   conductivity->setSuffix(QStringLiteral(" W/(m·K)"));
   conductivity->setValue(now.value("conductivity", 0.0));
-  auto* resistance = new QDoubleSpinBox;
+  auto* resistance = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   resistance->setObjectName(QStringLiteral("insulationResistance"));
   resistance->setRange(0.0, 100.0);
   resistance->setDecimals(2);
@@ -11473,7 +11573,7 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   auto* layout = new QVBoxLayout(&dialog);
   auto* form = new QFormLayout;
   layout->addLayout(form);
-  auto* u = new QDoubleSpinBox;
+  auto* u = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   u->setObjectName(QStringLiteral("openingUValue"));
   u->setRange(-0.01, 10.0);
   u->setDecimals(2);
@@ -11481,7 +11581,7 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   u->setSpecialValueText(tr("未入力（消す）"));
   u->setSuffix(QStringLiteral(" W/(m²·K)"));
   u->setValue(row && row->uValue >= 0 ? row->uValue : -0.01);
-  auto* eta = new QDoubleSpinBox;  // docs/227
+  auto* eta = new NumberSpinBox(NumberSpinBox::Kind::Plain);  // docs/227
   eta->setObjectName(QStringLiteral("openingSolarGain"));
   eta->setRange(-0.01, 1.0);
   eta->setDecimals(2);
@@ -11497,7 +11597,7 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   source->setMaxLength(100);
   source->setPlaceholderText(tr("カタログ・性能表示など"));
   // docs/396 (A3-3): the other ways of the solar shading (告示第266号 1(3)ロ): the glass's η and 付属部材.
-  auto* glassEta = new QDoubleSpinBox;
+  auto* glassEta = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   glassEta->setObjectName(QStringLiteral("openingGlassSolarGain"));
   glassEta->setRange(-0.01, 1.0);
   glassEta->setDecimals(2);
@@ -11572,7 +11672,7 @@ void MainWindow::showSheetLayoutDialog(int arrangement) {  // lane f6 (docs/428 
   noteActivity(QStringLiteral("sheet layout dialog"));
   QString tilesMessage;
   if (doc::vicinityMapOf(modeler_.document())) {
-    setStatus(tr("付近見取図の地図タイルを国土地理院から取っています..."));
+    setTransientStatus(tr("付近見取図の地図タイルを国土地理院から取っています..."), 20000);  // lane persona1b (U-13)
     QApplication::processEvents();
   }
   doc::DrawingSetSpec spec = drawingSetSpecFor(modeler_.document(), false, &tilesMessage);

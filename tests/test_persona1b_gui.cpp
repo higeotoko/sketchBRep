@@ -1,12 +1,18 @@
 // Lane persona1b (docs/lanes/persona1b.md): the screen fixes the persona check (若手・平屋) asked for.
 // F-02: a room's name typed right after it is placed takes the letters too (LDK), not the tools' shortcuts.
+// G-06: a number field takes 1.69m (1690), full-width digits, and refuses what it cannot read or is out of range.
+// U-01・U-02: the window stays on the screen; a review panel opens beside the properties, not over them.
 #include <QtTest/QtTest>
 #include <QApplication>
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QStandardPaths>
 #include <nlohmann/json.hpp>
+#include <QDockWidget>
+#include <QScreen>
 #include "MainWindow.h"
+#include "NumberFields.h"
+#include "WindowFit.h"
 #include "Tools.h"
 #include "Viewport.h"
 #include "sbr/doc/Modeler.h"
@@ -80,6 +86,76 @@ class Persona1b : public QObject {
     QCOMPARE(QString::fromStdString(h.window.modeler().rooms().front().name), QStringLiteral("LDK"));
     QCOMPARE(h.window.activeTool()->name(), QStringLiteral("室"));
     QVERIFY(!h.window.activeTool()->waitsForWords());
+  }
+
+  // G-06: the length field of the properties (an opening's width).
+  void lengthFieldTakesUnitsAndRefuses() {
+    QWidget host;
+    auto* field = sbr::app::makeLengthField(1650, &host);
+    field->setRange(1, 100000);
+    host.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&host));
+    const auto type = [&](const QString& text) {
+      field->setFocus();
+      field->selectAll();
+      QTest::keyClicks(field, text);
+      QTest::keyClick(field, Qt::Key_Return);
+      QTest::qWait(20);
+    };
+    type(QStringLiteral("1.69m"));
+    QCOMPARE(field->value(), 1690.0);
+    // Full-width, as the input method commits it (QTest types ASCII only).
+    field->setFocus();
+    field->selectAll();
+    {
+      QKeyEvent press(QEvent::KeyPress, Qt::Key_unknown, Qt::NoModifier, QString::fromUtf8("１８２０"));
+      QApplication::sendEvent(field, &press);
+    }
+    QTest::keyClick(field, Qt::Key_Return);
+    QTest::qWait(20);
+    QCOMPARE(field->value(), 1820.0);
+    type(QStringLiteral("169cm"));
+    QCOMPARE(field->value(), 1690.0);
+    // Words it cannot read: the value stays, the field says why (not a width of 1 mm).
+    field->setFocus();
+    field->selectAll();
+    QTest::keyClicks(field, QStringLiteral("abc"));
+    field->clearFocus();  // leaving the field ends the edit
+    QTest::qWait(20);
+    QCOMPARE(field->value(), 1690.0);
+    QVERIFY(!field->refusal().isEmpty());
+    // Out of range: refused too, not clamped to the least value.
+    field->setFocus();
+    field->selectAll();
+    QTest::keyClicks(field, QStringLiteral("0.5"));
+    field->clearFocus();
+    QTest::qWait(20);
+    QCOMPARE(field->value(), 1690.0);
+    QVERIFY(field->refusal().contains(QStringLiteral("範囲")));
+    QCOMPARE(*sbr::app::numberFromText(QString::fromUtf8("４００％")), 400.0);
+  }
+
+  // U-01・U-02.
+  void windowOnScreenAndReviewBesideProperties() {
+    MainWindow window;
+    window.resize(5000, 4000);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    sbr::app::fitWindowToScreen(&window);
+    QTest::qWait(30);
+    const QRect area = window.screen()->availableGeometry();
+    QVERIFY2(area.contains(window.frameGeometry()), qPrintable(QStringLiteral("%1,%2 %3x%4").arg(window.frameGeometry().x()).arg(window.frameGeometry().y()).arg(window.frameGeometry().width()).arg(window.frameGeometry().height())));
+    auto* properties = window.findChild<QDockWidget*>(QStringLiteral("propertiesDock"));
+    QVERIFY(properties);
+    const int before = properties->height();
+    window.showPermitWorkflow();
+    QTest::qWait(100);
+    auto* workflow = window.findChild<QDockWidget*>(QStringLiteral("permitWorkflowDock"));
+    QVERIFY(workflow && workflow->isVisible());
+    QVERIFY(window.tabifiedDockWidgets(properties).indexOf(workflow) < 0);
+    // A column beside the properties: they keep their height (it was cut to a few rows when stacked).
+    QVERIFY2(properties->height() >= before * 9 / 10, qPrintable(QStringLiteral("%1 -> %2").arg(before).arg(properties->height())));
+    QVERIFY(area.contains(window.frameGeometry()));
   }
 };
 

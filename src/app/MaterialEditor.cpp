@@ -1,3 +1,4 @@
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "MaterialEditor.h"
 
 #include <algorithm>
@@ -134,7 +135,7 @@ MaterialEditor::MaterialEditor(QWidget* parent) : QWidget(parent) {
   fileRow->addWidget(browse_);
   textureLayout->addRow(tr("画像"), fileRow);
   auto lengthSpin = [] {
-    auto* s = new QDoubleSpinBox;
+    auto* s = new NumberSpinBox(NumberSpinBox::Kind::Plain);
     s->setRange(1, 1e6);
     s->setDecimals(0);
     s->setSuffix(QStringLiteral(" mm"));

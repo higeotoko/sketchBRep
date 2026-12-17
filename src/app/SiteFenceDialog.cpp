@@ -3,6 +3,7 @@
 // and choose its structure, status and heights (and, for a block fence, thickness, buttresses, bars and footing) below;
 // the comparison with 令第62条の8 / 令第61条 shows as the values are typed. Kept with Modeler::setSiteFences (one undo
 // step); the AI does the same with set_site_fences.
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "MainWindow.h"
 #include "TableColumns.h"
 
@@ -170,7 +171,7 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
   auto* baseExisting = new QCheckBox(tr("CB の部分は既存（上のフェンスだけ新設）"));
   baseExisting->setObjectName(QStringLiteral("siteFenceBaseExisting"));
   const auto size = [](const char* name, double max) {
-    auto* box = new QDoubleSpinBox;
+    auto* box = new NumberSpinBox(NumberSpinBox::Kind::Plain);
     box->setObjectName(QString::fromLatin1(name));
     box->setRange(0, max);
     box->setDecimals(0);

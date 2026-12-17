@@ -56,6 +56,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   doc::Modeler& modeler() override { return modeler_; }
   Viewport& viewport() override { return *viewport_; }
   void setStatus(const QString& text) override;
+  // Lane persona1b (U-13): said for `ms`, then cleared if nothing else was said; `detail` on the tooltip.
+  void setTransientStatus(const QString& text, int ms, const QString& detail = QString());
   void setMeasurement(const QString& label, const QString& value) override;
   void reportError(const QString& text) override;
   void setSelection(const std::vector<doc::ObjectId>& ids) override;

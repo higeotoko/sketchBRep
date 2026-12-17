@@ -1,4 +1,5 @@
 // Lane visual1 (docs/lanes/visual1.md): 表示 › 重ねて見せる.
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "OverlayPanel.h"
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -45,7 +46,7 @@ OverlayPanel::OverlayPanel(MainWindow* window)
   for (const auto& [key, name] : doc::overlayKinds()) kind_->addItem(text(name), text(key));
   top->addWidget(kind_, 1);
   top->addWidget(new QLabel(tr("「少ない」は 必要÷今 が"), content));
-  lowFrom_ = new QDoubleSpinBox(content);
+  lowFrom_ = new NumberSpinBox(NumberSpinBox::Kind::Plain, content);
   lowFrom_->setObjectName(QStringLiteral("overlayLowFrom"));
   lowFrom_->setRange(0.5, 1.0);
   lowFrom_->setSingleStep(0.05);
@@ -57,7 +58,7 @@ OverlayPanel::OverlayPanel(MainWindow* window)
   layout->addLayout(top);
   auto* nearRow = new QHBoxLayout;
   nearRow->addWidget(new QLabel(tr("高さ制限・延焼：「近い」は"), content));
-  nearMm_ = new QDoubleSpinBox(content);
+  nearMm_ = new NumberSpinBox(NumberSpinBox::Kind::Plain, content);
   nearMm_->setObjectName(QStringLiteral("overlayNearMm"));
   nearMm_->setRange(100, 5000);
   nearMm_->setSingleStep(100);

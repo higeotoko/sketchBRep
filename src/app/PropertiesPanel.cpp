@@ -1,3 +1,4 @@
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "PropertiesPanel.h"
 #include "ListNames.h"  // lane guifix4
 #include "Messages.h"
@@ -119,7 +120,7 @@ void adjustForKey(QDoubleSpinBox* spin, const std::string& key) {
 }
 
 QDoubleSpinBox* lengthSpin(double value) {
-  auto* spin = new QDoubleSpinBox;
+  auto* spin = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   spin->setRange(-1e9, 1e9);
   spin->setDecimals(3);
   spin->setSuffix(QObject::tr(" mm"));
@@ -766,7 +767,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       reference->setWordWrap(true);
       form_->addRow(tr("基準"), reference);
       auto size = [&](const QString& label, const char* key, double value, bool length, const QString& tip) {
-        auto* spin = length ? lengthSpin(value) : new QDoubleSpinBox;
+        auto* spin = length ? lengthSpin(value) : new NumberSpinBox(NumberSpinBox::Kind::Plain);
         if (!length) {
           spin->setDecimals(2);
           spin->setSingleStep(0.5);
@@ -1307,7 +1308,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       size(tr("段鼻の出"), "nosing", stair->spec.nosing, 0, tr("踏板が前の縁から前へ出る長さ（0〜50）。踏面の寸法（法の照合）には入れません"));
       if (stair->spec.shape == "spiral") {
         // docs/139: how far it turns (degrees, + counter-clockwise going up).
-        auto* sweep = new QDoubleSpinBox;
+        auto* sweep = new NumberSpinBox(NumberSpinBox::Kind::Plain);
         sweep->setObjectName(QStringLiteral("stairSweep"));
         sweep->setRange(-720, 720);
         sweep->setDecimals(1);
@@ -1669,7 +1670,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           joined->setCurrentIndex(std::max(0, joined->findData(joined0)));
           joined->setToolTip(tr("ふすま・障子など、随時開けられるもので仕切られた相手の室（建築基準法 第 28 条 4 項）。"
                                 "2 室を一室として、床面積と採光・換気の面積を合わせて照らします。相手の室にも入ります"));
-          auto* fan = new QDoubleSpinBox;
+          auto* fan = new NumberSpinBox(NumberSpinBox::Kind::Plain);
           fan->setObjectName(QStringLiteral("roomFanAirflow"));
           fan->setRange(0.0, 100000.0);
           fan->setDecimals(1);
@@ -1781,7 +1782,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                                "第1：天井高 2.7m 以上で必要有効換気量 Vr＝nAh（n は天井高で 0.6〜0.1）。内装の表で 0.7 回以上に相当。"
                                "第2一：天井高 2.9m 以上で n 0.4〜0.1。第2二：外気に常時開放された開口部等の換気上有効な面積が床面積の 15/10000 以上なら"
                                "機械換気は要りません。第2三 は住宅等の居室では家具等の売場だけ。第2四：真壁造の条件。この室だけに入ります"));
-          auto* openArea = new QDoubleSpinBox;
+          auto* openArea = new NumberSpinBox(NumberSpinBox::Kind::Plain);
           openArea->setObjectName(QStringLiteral("roomHchoOpenArea"));
           openArea->setRange(-1.0, 100.0);
           openArea->setDecimals(4);
@@ -2429,7 +2430,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       z->setToolTip(tr("高さ（Z）。換気扇・給気口・レンジフードは FL+2100、感知器は FL+2300 などで置いています"));
       QDoubleSpinBox* angle = nullptr;
       if (info.airflow) {
-        angle = new QDoubleSpinBox;
+        angle = new NumberSpinBox(NumberSpinBox::Kind::Plain);
         angle->setObjectName(QStringLiteral("deviceAirflow"));
         angle->setRange(-180, 180);
         angle->setDecimals(1);
@@ -2490,7 +2491,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           fuel->addItem(tr("灯油"), QStringLiteral("kerosene"));
           fuel->addItem(tr("電気（IH など）"), QStringLiteral("electric"));
           fuel->setCurrentIndex(std::max(0, fuel->findData(QString::fromStdString(info.fuel))));
-          heat = new QDoubleSpinBox;
+          heat = new NumberSpinBox(NumberSpinBox::Kind::Plain);
           heat->setObjectName(QStringLiteral("deviceHeat"));
           heat->setRange(0, 999);
           heat->setDecimals(2);
@@ -2516,7 +2517,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
             hood->setToolTip(tr("昭和45年建設省告示第1826号 第三 四：排気フードの形で必要換気量の N が決まります"));
             form_->addRow(tr("フードの形"), hood);
           }
-          flow = new QDoubleSpinBox;
+          flow = new NumberSpinBox(NumberSpinBox::Kind::Plain);
           flow->setObjectName(QStringLiteral("deviceFlow"));
           flow->setRange(0, 100000);
           flow->setDecimals(1);
@@ -2568,7 +2569,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           emit fixtureEdited(id, QStringLiteral("{\"product\": \"%1\"}").arg(chosen));
       });
       form_->addRow(tr("製品・サイズ"), product);
-      auto* angle = new QDoubleSpinBox;
+      auto* angle = new NumberSpinBox(NumberSpinBox::Kind::Plain);
       angle->setObjectName(QStringLiteral("fixtureFront"));
       angle->setRange(-180, 180);
       angle->setDecimals(1);
@@ -3077,7 +3078,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       lh->setContentsMargins(0, 0, 0, 0);
       const double f0 = scheduled ? scheduled->daylightFactor : -1.0, v0 = scheduled ? scheduled->ventilationM2 : -1.0;
       const QString b0 = scheduled ? QString::fromStdString(scheduled->daylightBasis) : QString();
-      auto* factor = new QDoubleSpinBox;
+      auto* factor = new NumberSpinBox(NumberSpinBox::Kind::Plain);
       factor->setObjectName(QStringLiteral("openingDaylightFactor%1").arg(index));
       factor->setRange(-0.01, 3.0);
       factor->setDecimals(2);
@@ -3091,7 +3092,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       basis->setObjectName(QStringLiteral("openingDaylightBasis%1").arg(index));
       basis->setPlaceholderText(tr("係数の根拠"));
       basis->setMaxLength(100);
-      auto* ventArea = new QDoubleSpinBox;
+      auto* ventArea = new NumberSpinBox(NumberSpinBox::Kind::Plain);
       ventArea->setObjectName(QStringLiteral("openingVentilation%1").arg(index));
       ventArea->setRange(-0.01, 100.0);
       ventArea->setDecimals(2);

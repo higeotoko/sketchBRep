@@ -19,6 +19,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "MainWindow.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Region.h"
@@ -36,7 +37,7 @@ QComboBox* choices(QWidget* parent, const char* name, std::initializer_list<std:
   return box;
 }
 QDoubleSpinBox* metresBox(QWidget* parent, const char* name, double max) {
-  auto* box = new QDoubleSpinBox(parent);
+  auto* box = new NumberSpinBox(NumberSpinBox::Kind::Plain, parent);
   box->setObjectName(QString::fromLatin1(name));
   box->setRange(0, max);
   box->setDecimals(2);
@@ -186,7 +187,7 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   auto* valuesGroup = new QGroupBox(tr("地域の値（省エネの地域の区分・垂直積雪量）"), page);
   valuesGroup->setObjectName(QStringLiteral("siteOrdinanceValuesGroup"));
   auto* valuesForm = new QFormLayout(valuesGroup);
-  auto* elevation = new QDoubleSpinBox(valuesGroup);
+  auto* elevation = new NumberSpinBox(NumberSpinBox::Kind::Plain, valuesGroup);
   elevation->setObjectName(QStringLiteral("siteOrdinanceElevation"));
   elevation->setRange(-1, 4000);
   elevation->setDecimals(1);

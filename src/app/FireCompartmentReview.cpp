@@ -1,3 +1,4 @@
+#include "WindowFit.h"  // lane persona1b
 #include "MainWindow.h"
 
 #include "PanelDock.h"
@@ -282,9 +283,7 @@ void MainWindow::showFireCompartmentReview() {
     dialog.exec();
   });
   dock->setWidget(panel);
-  addDockWidget(Qt::RightDockWidgetArea, dock);
-  dock->show();
-  dock->raise();
+  placeReviewDock(this, dock, findChild<QDockWidget*>(QStringLiteral("propertiesDock")));  // lane persona1b (U-02)
   refresh();
 }
 }  // namespace sbr::app

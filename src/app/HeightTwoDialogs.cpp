@@ -26,6 +26,7 @@
 
 #include <cmath>
 
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "MainWindow.h"
 #include "Viewport.h"
 #include "sbr/doc/Modeler.h"
@@ -328,14 +329,14 @@ void MainWindow::showRoadZonesDialog() {
         level->setEnabled(r.index != 0);
         if (r.index == 0) level->setToolTip(tr("道路1 の高さは道路斜線の値（合成する条件）から決まります"));
         roadsTable->setCellWidget(row, 1, level);
-        auto* setback = new QDoubleSpinBox(roadsTable);
+        auto* setback = new NumberSpinBox(NumberSpinBox::Kind::Plain, roadsTable);
         setback->setObjectName(QStringLiteral("roadZonesSetback_%1").arg(r.index + 1));
         setback->setRange(0, 50);
         setback->setDecimals(2);
         setback->setValue(r.setbackMm / 1000);
         setback->setEnabled(r.index != 0);
         roadsTable->setCellWidget(row, 2, setback);
-        auto* parkWidth = new QDoubleSpinBox(roadsTable);
+        auto* parkWidth = new NumberSpinBox(NumberSpinBox::Kind::Plain, roadsTable);
         parkWidth->setObjectName(QStringLiteral("roadZonesPark_%1").arg(r.index + 1));
         parkWidth->setRange(0, 200);
         parkWidth->setDecimals(2);

@@ -3,6 +3,7 @@
 // opens this window: its kind, sizes, height, steps, posts and wing walls, enclosure and the canopy over it. OK runs
 // doc::makePorch / doc::changePorch (one undo step; a canopy asked for is made in the same step) and says how it counts
 // (floor area and building area, with their sources).
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "MainWindow.h"
 #include "Messages.h"
 
@@ -31,7 +32,7 @@ namespace {
 using json = nlohmann::json;
 
 QDoubleSpinBox* lengthBox(double value, double low, double high, QWidget* parent) {
-  auto* s = new QDoubleSpinBox(parent);
+  auto* s = new NumberSpinBox(NumberSpinBox::Kind::Plain, parent);
   s->setDecimals(0);
   s->setRange(low, high);
   s->setSingleStep(10);
@@ -311,7 +312,7 @@ void MainWindow::showSlopeDialog(const doc::ObjectId& id) {
   offset->setObjectName(QStringLiteral("slopeOffset"));
   offset->setToolTip(tr("右・左へ：壁の面からスロープの手前の縁まで。前へ：ポーチの中心からのずれ"));
   form->addRow(tr("壁の面から（前へ：ずれ）"), offset);
-  auto* gradient = new QDoubleSpinBox(&dialog);
+  auto* gradient = new NumberSpinBox(NumberSpinBox::Kind::Plain, &dialog);
   gradient->setObjectName(QStringLiteral("slopeGradient"));
   gradient->setRange(1.0, 50.0);
   gradient->setDecimals(1);

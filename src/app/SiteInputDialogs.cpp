@@ -1,3 +1,4 @@
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "SiteInputDialogs.h"
 
 #include <algorithm>
@@ -69,7 +70,7 @@ std::optional<SourcedValue> askChoiceWithSource(QWidget* parent, const QString& 
 std::optional<SourcedValue> askNumberWithSource(QWidget* parent, const QString& title, const QString& what, const QString& valueLabel,
                                                 double value, double min, double max, int decimals, const QString& suffix,
                                                 const QString& sourceLabel, const QString& previousSource, bool needSource) {
-  auto* spin = new QDoubleSpinBox;
+  auto* spin = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   spin->setObjectName(QStringLiteral("sourcedValueNumber"));
   spin->setRange(min, max);
   spin->setDecimals(decimals);

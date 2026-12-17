@@ -24,6 +24,7 @@
 #include <map>
 #include <set>
 
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "MainWindow.h"
 #include "Messages.h"
 #include "TableColumns.h"  // docs/lanes/uifix.md
@@ -242,21 +243,21 @@ void MainWindow::showStructureInputsDialog(int tab) {
   auto* drainPipe = new QLineEdit(q(specs.drainPipe));
   drainPipe->setObjectName(QStringLiteral("specDrainPipe"));
   drainPipe->setPlaceholderText(tr("例：硬質塩化ビニル管 勾配 1/100 以上、塩ビ製桝"));
-  auto* ventSpacing = new QDoubleSpinBox;
+  auto* ventSpacing = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   ventSpacing->setObjectName(QStringLiteral("specVentSpacing"));
   ventSpacing->setRange(0, 100000);
   ventSpacing->setDecimals(0);
   ventSpacing->setSuffix(tr(" mm"));
   ventSpacing->setSpecialValueText(tr("未入力"));
   ventSpacing->setValue(specs.ventSpacingMm);
-  auto* ventArea = new QDoubleSpinBox;
+  auto* ventArea = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   ventArea->setObjectName(QStringLiteral("specVentArea"));
   ventArea->setRange(0, 100000);
   ventArea->setDecimals(0);
   ventArea->setSuffix(tr(" cm²"));
   ventArea->setSpecialValueText(tr("未入力"));
   ventArea->setValue(specs.ventAreaCm2);
-  auto* packing = new QDoubleSpinBox;
+  auto* packing = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   packing->setObjectName(QStringLiteral("specPackingArea"));
   packing->setRange(0, 100000);
   packing->setDecimals(0);

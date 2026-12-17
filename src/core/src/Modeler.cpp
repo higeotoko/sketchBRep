@@ -32,6 +32,7 @@
 #include <unordered_set>
 #include <deque>
 #include <cmath>
+#include <optional>  // lane persona1b
 #include <ctime>
 #include <limits>
 #include <map>
@@ -4307,6 +4308,47 @@ Status Modeler::setSiteHeightConditions(const std::string& zone, const std::stri
   return Status::success();
 }
 
+namespace {
+// Lane persona1b (G-08): a number field of the outline (its label ends in （%） or （m）): full-width digits and signs to
+// ASCII, the unit written after it left out (「４００」「80%」「7.32m」 → 400, 80, 7.32); none when it is not a number.
+std::optional<std::string> outlineNumber(const std::string& value) {
+  std::string s;
+  for (std::size_t i = 0; i < value.size();) {
+    const unsigned char c = static_cast<unsigned char>(value[i]);
+    if (c == 0xEF && i + 2 < value.size() && static_cast<unsigned char>(value[i + 1]) == 0xBC) {
+      const unsigned char d = static_cast<unsigned char>(value[i + 2]);
+      if (d >= 0x90 && d <= 0x99) s += static_cast<char>('0' + (d - 0x90));  // ０-９
+      else if (d == 0x8E) s += '.';                                          // ．
+      else if (d == 0x8D) s += '-';                                          // －
+      else if (d == 0x85) s += '%';                                          // ％
+      else if (d == 0x8B) s += '+';                                          // ＋
+      else s += value.substr(i, 3);
+      i += 3;
+      continue;
+    }
+    if (c == 0xEF && i + 2 < value.size() && static_cast<unsigned char>(value[i + 1]) == 0xBD &&
+        static_cast<unsigned char>(value[i + 2]) == 0x8D) {  // ｍ
+      s += 'm';
+      i += 3;
+      continue;
+    }
+    if (c != ' ' && c != ',') s += value[i];
+    ++i;
+  }
+  while (!s.empty() && (s.back() == '%' || s.back() == 'm')) s.pop_back();
+  if (s.empty()) return std::nullopt;
+  char* end = nullptr;
+  const double v = std::strtod(s.c_str(), &end);
+  if (end != s.c_str() + s.size() || !std::isfinite(v)) return std::nullopt;
+  return s;
+}
+bool numberField(const std::string& label) {
+  for (const std::string unit : {"（%）", "（m）"})
+    if (label.size() >= unit.size() && label.compare(label.size() - unit.size(), unit.size(), unit) == 0) return true;
+  return false;
+}
+}  // namespace
+
 Status Modeler::setProjectOutline(const std::map<std::string, std::string>& items) {
   nlohmann::json all = nlohmann::json::parse(document_.settings().projectOutline, nullptr, false);
   if (!all.is_object()) all = nlohmann::json::object();
@@ -4318,8 +4360,15 @@ Status Modeler::setProjectOutline(const std::map<std::string, std::string>& item
     if (!value.empty() && !field->choices.empty() &&
         std::none_of(field->choices.begin(), field->choices.end(), [&](const auto& c) { return c.first == value; }))
       return Status::failure(field->label + " は決まった値から選びます");
-    if (value.empty()) all.erase(key);
-    else all[key] = value;
+    // Lane persona1b (G-08): a number field takes the number only; words it cannot read are refused, naming the field.
+    std::string stored = value;
+    if (!value.empty() && numberField(field->label)) {
+      const auto number = outlineNumber(value);
+      if (!number) return Status::failure(field->label + " は数値で入れます（「" + value + "」は読めません）");
+      stored = *number;
+    }
+    if (stored.empty()) all.erase(key);
+    else all[key] = stored;
   }
   const std::string text = all.dump();
   editSettings(document_, history_, "Project Outline", [&](PersistentSettings& s) { s.projectOutline = text; });

@@ -1,3 +1,4 @@
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "PermitSubmission.h"
 #include "PermitApplicationArea.h"
 #include "PermitForms.h"
@@ -159,8 +160,8 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
   feeDetail->setWordWrap(true);
   layout->addWidget(feeDetail);
   auto* changeRow = new QHBoxLayout;
-  auto* changeArea = new QDoubleSpinBox;
-  auto* changeAdded = new QDoubleSpinBox;
+  auto* changeArea = new NumberSpinBox(NumberSpinBox::Kind::Plain);
+  auto* changeAdded = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   changeArea->setObjectName(QStringLiteral("permitSubmissionChangeArea"));
   changeAdded->setObjectName(QStringLiteral("permitSubmissionChangeAdded"));
   for (auto* spin : {changeArea, changeAdded}) {

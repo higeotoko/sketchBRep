@@ -95,3 +95,20 @@ TEST(Persona1bGuide, HelpGuideHasNoMakersWords) {
   // The AI's guide keeps its words (its own readers).
   EXPECT_NE(sbr::construction::guideMarkdown("timber").find("generate_frame"), std::string::npos);
 }
+
+// G-08: the outline's number fields (指定建蔽率・容積率（%）, 高さ（m）) take full-width digits and the unit, and refuse
+// words, naming the field.
+TEST_F(Persona1b, OutlineNumbersAreNumbers) {
+  ok("set_project_outline", {{"items", {{"designated_far", "４００"}, {"designated_coverage", "80%"}, {"form_building_height", "7.32m"}}}});
+  const auto outline = sbr::doc::projectOutline(modeler.document());
+  EXPECT_EQ(outline.at("designated_far"), "400");
+  EXPECT_EQ(outline.at("designated_coverage"), "80");
+  EXPECT_EQ(outline.at("form_building_height"), "7.32");
+  const json r = call("set_project_outline", {{"items", {{"designated_far", "二百"}}}});
+  EXPECT_FALSE(r.value("ok", true));
+  EXPECT_NE(r.dump().find("指定容積率"), std::string::npos) << r.dump();
+  EXPECT_EQ(sbr::doc::projectOutline(modeler.document()).at("designated_far"), "400");  // nothing changed
+  // A words field is as typed.
+  ok("set_project_outline", {{"items", {{"project_name", "Ｓ邸 新築工事"}}}});
+  EXPECT_EQ(sbr::doc::projectOutline(modeler.document()).at("project_name"), "Ｓ邸 新築工事");
+}

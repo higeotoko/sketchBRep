@@ -1,3 +1,4 @@
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "MainWindow.h"
 #include "AiBridge.h"
 #include "sbr/ConstructionFoundation.h"
@@ -97,7 +98,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
   doc::ObjectId pilesFor;
   connect(pileOpen,&QPushButton::clicked,&dialog,[&]{ pilesFor=plans->currentData().toString().toStdString();dialog.reject(); });
   auto number=[&](const QString& name,double value,double minimum,double maximum) {
-    auto* spin=new QDoubleSpinBox(&dialog);spin->setObjectName(name);spin->setRange(minimum,maximum);spin->setDecimals(1);spin->setValue(value);return spin;
+    auto* spin=new NumberSpinBox(NumberSpinBox::Kind::Plain, &dialog);spin->setObjectName(name);spin->setRange(minimum,maximum);spin->setDecimals(1);spin->setValue(value);return spin;
   };
   auto* stemWidth=number("foundationStemWidth",150,1,10000);
   auto* stemHeight=number("foundationStemHeight",600,1,10000);

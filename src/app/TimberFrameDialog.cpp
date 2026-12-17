@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <nlohmann/json.hpp>
 
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "AiBridge.h"
 #include "FrameWave1Rows.h"  // lane gui2
 #include "MainWindow.h"
@@ -283,7 +284,7 @@ void MainWindow::showTimberFrameDialog() {
   form->addRow(tr("X方向のマス数"), x);
   form->addRow(tr("Y方向のマス数"), y);
   auto numeric = [&](const char* id, double initial, double minimum, double maximum, const QString& suffix) {
-    auto* spin = new QDoubleSpinBox;
+    auto* spin = new NumberSpinBox(NumberSpinBox::Kind::Plain);
     spin->setObjectName(QString::fromLatin1(id));
     spin->setRange(minimum, maximum);
     spin->setDecimals(1);

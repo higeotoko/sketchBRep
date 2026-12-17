@@ -1,4 +1,5 @@
 #include <QApplication>
+#include "WindowFit.h"  // lane persona1b
 #include "sbr/KernelError.h"
 #include <QIcon>
 #include <QByteArray>
@@ -91,6 +92,7 @@ int main(int argc, char** argv) {
   };
   window.resize(1400, 900);
   window.show();
+  sbr::app::fitWindowToScreen(&window);  // lane persona1b (U-01): at 175 % 1400x900 was larger than the screen
 
   QStringList args = QApplication::arguments();
   // docs/244: --ai: AI access on from the start (sbr_mcp starts the app this way when an AI asks for

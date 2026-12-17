@@ -3,6 +3,7 @@
 // how far it stands out, its walls, roof, what is under it, its windows and the room's ceiling. While the values change
 // it says how the bay would count (住指発第115号 1(10) イ・ロ・ハ, 神奈川県取扱基準 1-2-10). OK runs doc::makeBayWindow /
 // doc::changeBayWindow (one undo step) and says how it counts.
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "MainWindow.h"
 #include "Messages.h"
 
@@ -29,7 +30,7 @@ namespace {
 using json = nlohmann::json;
 
 QDoubleSpinBox* lengthBox(double value, double low, double high, QWidget* parent) {
-  auto* s = new QDoubleSpinBox(parent);
+  auto* s = new NumberSpinBox(NumberSpinBox::Kind::Plain, parent);
   s->setDecimals(0);
   s->setRange(low, high);
   s->setSingleStep(10);

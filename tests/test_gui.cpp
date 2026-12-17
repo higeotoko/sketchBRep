@@ -616,7 +616,7 @@ void GuiPhase1::sitePlanFromASelectedBoundary() {
     auto* source = dialog->findChild<QLineEdit*>(QStringLiteral("siteRoadSource"));
     if (!source) return dialog->reject();
     source->setText(QStringLiteral("架空の道路台帳"));
-    dialog->findChild<QLineEdit*>(QStringLiteral("siteRoadKind"))->setText(QStringLiteral("検討用道路"));
+    dialog->findChild<QComboBox*>(QStringLiteral("siteRoadKind"))->setEditText(QStringLiteral("検討用道路"));  // lane persona1b: a combo with 法42条
     dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteRoadWidth"))->setValue(5.2);
     dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteRoadFrontage"))->setValue(9.4);
     dialog->accept();

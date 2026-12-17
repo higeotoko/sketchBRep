@@ -1,6 +1,7 @@
 // A6-2 (docs/lanes/drawsmall.md): 図面のペン on the screen. The 断熱ライン's colour and width (the line the 断熱範囲図 draw
 // along the insulation, unbroken): a colour button and its #RRGGBB, the width in mm on paper, a sample drawn as it will
 // print. OK keeps it with the project (Modeler::setInsulationLinePen, one undo step); 既定に戻す puts the default back.
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "MainWindow.h"
 
 #include <QColorDialog>
@@ -47,7 +48,7 @@ void MainWindow::showDrawingPenDialog() {
   colorRow->addWidget(colorButton);
   colorRow->addWidget(colorText);
   form->addRow(tr("色"), colorRow);
-  auto* width = new QDoubleSpinBox(&dialog);
+  auto* width = new NumberSpinBox(NumberSpinBox::Kind::Plain, &dialog);
   width->setObjectName(QStringLiteral("drawingPenWidth"));
   width->setRange(doc::kLinePenMinWidth, doc::kLinePenMaxWidth);
   width->setDecimals(2);
@@ -63,7 +64,7 @@ void MainWindow::showDrawingPenDialog() {
   const doc::TextHeights heightsNow = doc::textHeights(modeler_.document());
   std::vector<std::pair<std::string, QDoubleSpinBox*>> heightBoxes;
   for (const auto& [key, label] : doc::textHeightKinds()) {
-    auto* box = new QDoubleSpinBox(&dialog);
+    auto* box = new NumberSpinBox(NumberSpinBox::Kind::Plain, &dialog);
     box->setObjectName(QStringLiteral("textHeight_%1").arg(QString::fromStdString(key)));
     box->setRange(doc::kTextMinHeight, doc::kTextMaxHeight);
     box->setDecimals(1);
