@@ -316,10 +316,12 @@ TEST_F(Energy3Model, EnergyDocumentsAndTheEquipmentTable) {
   EXPECT_EQ(ok("list_equipment")["items"].size(), 4u);
   ok("set_equipment", {{"items", {{{"kind", "water_saving"}, {"name", "節湯水栓"}, {"location", "台所・洗面"}}}}});
   EXPECT_EQ(rowOf(ok("energy_document_review"), "機器表", "節湯器具")["state"], "shown");
-  // 仕様基準: no stage 9 row, the review says no 適判 is needed; the 機器表 without the columns when none is given
+  // 仕様基準: no stage 9 row, the review says no 適判 is needed. Lane energydoc: the 機器表 keeps 位置・制御方法 (規則第1条の3
+  // 表二（八十五の二）asks the 仕様基準's 機器表 for them too), 「未入力」 when not given.
   ok("set_energy_route", {{"route", "spec"}, {"region", 6}, {"source", "架空の案内"}});
   EXPECT_FALSE(stage9().count("省エネ適判の図書（規則第3条）"));
   EXPECT_FALSE(ok("energy_document_review")["required"].get<bool>());
   ok("set_equipment", {{"items", {{{"kind", "heating_cooling"}, {"name", "ルームエアコン"}}}}});
-  EXPECT_EQ(equipmentTable(modeler.document()).headers.size(), 5u);
+  EXPECT_EQ(equipmentTable(modeler.document()).headers.size(), 7u);
+  EXPECT_EQ(equipmentTable(modeler.document()).rows.at(0).at(4), "未入力");
 }

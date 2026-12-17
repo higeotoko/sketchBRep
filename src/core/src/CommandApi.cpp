@@ -6597,7 +6597,9 @@ const std::vector<CommandDef>& commands() {
       // docs/lanes/sheetnotes.md: the tables the drawing set gained (熊本県 作成例 の形), read as the sheets have them.
       {"sheet_note_tables",
        "docs/lanes/sheetnotes.md: the drawing set's tables added for the permit sheets: 'law_specification' (仕様表（建築基準法関係）: 令22・39・129条の2の3・2の4・法40), 'energy_checklist' (省エネ基準適否"
-       "チェックリスト, 仕様基準 告示第266号: 断熱材の熱抵抗・開口部・設備機器 each 適/不適/要確認/該当なし), 'ventilation_volume' "
+       "チェックリスト, 仕様基準 告示第266号: 断熱材の熱抵抗・開口部・設備機器 each 適/不適/要確認/該当なし), 'energy_design_statement' (設計内容説明書（省エネ基準・仕様基準）, 規則第1条の3 表二（八十五の二）: "
+       "基本情報・断熱仕様 7 部位・窓・ドア・設備仕様 as 国交省 仕様表作成ツール's C 仕様表, 未入力 where not given; only with the 仕様基準 route), "
+       "'ventilation_volume' "
        "(必要換気量の計算（全体）: 気積・必要有効換気量・設計換気量・0.5 回/h、機器の品番・電源周波数), 'exterior_finishes' (外部仕上表), "
        "'cover' (表紙の目的・凡例 on the sheet list), 'plan_notes' (per storey: the stairs' 有効幅・蹴上・踏面・手すり and the rooms with "
        "fire: V＝N·K·Q and 内装制限, written under the plans), 'elevation_note' (仕上げ under the elevations). Each table: headers, "
@@ -6616,6 +6618,7 @@ const std::vector<CommandDef>& commands() {
          }
          return json{{"law_specification", table(doc::specificationLawTable(m.document()))},
                      {"energy_checklist", table(doc::energySpecChecklist(m.document()))},
+                     {"energy_design_statement", table(doc::energyDesignStatement(m.document()))},  // lane energydoc
                      {"ventilation_volume", table(doc::ventilationVolumeTable(m.document()))},
                      {"exterior_finishes", table(doc::exteriorFinishTable(m.document()))},
                      {"cover", doc::coverNotes(m.document())},

@@ -2180,10 +2180,10 @@ draw::Table equipmentTable(const Document& document) {
   t.headers = {"部位", "仕様又は使用材料等", "性能値", "数", "資料"};
   const auto& kinds = Modeler::equipmentKinds();
   const auto items = Modeler::equipmentOf(document);
-  // docs/lanes/energy3.md: 規則第3条 表（は）の機器表は位置と制御方法も示す。The columns come with the 性能基準 (省エネ適判)
-  // or once one is given, so the 仕様基準's sheets stay as they were.
-  const bool placed = envelopeRoute(document) != "spec" ||
-                      std::any_of(items.begin(), items.end(), [](const auto& e) { return !e.location.empty() || !e.control.empty(); });
+  // docs/lanes/energy3.md: 規則第3条 表（は）の機器表は位置と制御方法も示す。
+  // Lane energydoc: 建築基準法施行規則 第1条の3 表二（八十五の二）(the 仕様基準, no 適判; e-Gov 2026-12-17) asks the 機器表 for the
+  // same 種別、位置、仕様、数及び制御方法: the columns are there whatever the route.
+  const bool placed = true;
   if (placed) t.headers = {"部位", "仕様又は使用材料等", "性能値", "位置", "制御方法", "数", "資料"};
   for (const auto& [key, label] : kinds)
     for (const auto& e : items)
@@ -8693,6 +8693,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       draw::Table extra = which == 3 ? exteriorFinishTable(document) : which == 14 ? ventilationVolumeTable(document)
                                      : which == 11 ? energySpecChecklist(document) : draw::Table{};
       if (!extra.rows.empty()) planned.push_back({extra.title, std::nullopt, extra, {}});
+      // Lane energydoc: the 設計内容説明書 (仕様基準) after the checklist; a 提出用 sheet (規則 表二（八十五の二）).
+      if (which == 11)
+        if (draw::Table statement = energyDesignStatement(document); !statement.rows.empty())
+          planned.push_back({statement.title, std::nullopt, std::move(statement), {}});
       if (which == 7)
         for (auto& w : windAreaDrawings(document)) planned.push_back({w.name, std::nullopt, std::nullopt, {}, std::move(w.view), spec.scale});
     };
