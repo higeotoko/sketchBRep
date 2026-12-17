@@ -7074,6 +7074,23 @@ struct Plan {
           }
           if (!r.index) {
             // the row inside it ends on: the nearest at least twice the reach back, else the plan's far side
+            // Lane bugfix1 (the coordinator's 例題H, 2026-12-17): its inner end on a row that carries it, a 大梁 or the rim
+            // crossing the line there (not a 小梁: the 2nd floor's 大梁 laid by distance (R7) may leave the line without
+            // one, and a cantilever's back end on a 小梁's side had nothing under it: COM-02/TMB-02 long_cantilever with
+            // no support). None such: the plan's far side as before.
+            const auto carried = [&](double v) {
+              for (const auto& p : pieces) {
+                if (!p.hardware.empty() || p.stage != "2階床組" || std::abs(p.from.Z() - beamZ) > 1e-6 || std::abs(p.to.Z() - beamZ) > 1e-6)
+                  continue;
+                if (p.role != "rim_beam" && p.role != "floor_beam") continue;
+                if (const auto g = p.attributes.find("floor_beam_grade"); g != p.attributes.end() && g->second == "小梁") continue;
+                const double line0 = side->alongX ? p.from.Y() : p.from.X(), line1 = side->alongX ? p.to.Y() : p.to.X();
+                if (std::abs(line0 - v) > 1 || std::abs(line1 - v) > 1) continue;  // not along the row there
+                const double a = side->alongX ? p.from.X() : p.from.Y(), b = side->alongX ? p.to.X() : p.to.Y();
+                if (along >= std::min(a, b) - 1 && along <= std::max(a, b) + 1) return true;
+              }
+              return false;
+            };
             const int rows = side->alongX ? ny : nx;
             std::optional<double> best;
             double far = wallAt;
@@ -7081,7 +7098,7 @@ struct Plan {
               const double v = side->alongX ? y(j) : x(j);
               const double back = (wallAt - v) * side->out;  // inward is against `out`
               const bool inPlan = side->alongX ? upper.contains(k, j) : upper.contains(j, k);
-              if (back <= 1 || !inPlan) continue;
+              if (back <= 1 || !inPlan || !carried(v)) continue;
               if (back > std::abs(far - wallAt)) far = v;
               if (back >= 2 * reach - 1 && (!best || back < std::abs(*best - wallAt))) best = v;
             }
