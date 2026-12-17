@@ -85,6 +85,7 @@ add_executable(sbr_core_tests
   test_framecheck.cpp  # docs/lanes/framecheck.md
   test_baywindow.cpp  # docs/lanes/baywindow.md
   test_sheetnotes.cpp  # docs/lanes/sheetnotes.md
+  test_energydoc.cpp  # docs/lanes/energydoc.md
   test_sitedraw.cpp  # docs/lanes/sitedraw.md
   test_rebarloft.cpp  # docs/lanes/rebarloft.md
   test_hfinish.cpp  # lane hfinish
