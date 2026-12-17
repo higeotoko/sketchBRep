@@ -1,0 +1,430 @@
+// Lane gui3 (docs/lanes/gui3.md, docs/90 §3「開口・建具」): a door / window taken on the screen by the select tool
+// itself, in a plan and in 3D. A press on it picks the opening (all of its hole's faces) and dragging slides it along
+// its wall (move_opening); its ends' grips change the width with the other end kept (set_opening_size and
+// move_opening in one step). One drag is one undo step; a value typed right after revises it. And the properties have
+// the column: the materials and tags are tabs beside them, the object tree folds away.
+#include <QtTest/QtTest>
+#include <QApplication>
+#include <QComboBox>
+#include <QDockWidget>
+#include <QTableWidget>
+#include <QLabel>
+#include <QPushButton>
+#include <nlohmann/json.hpp>
+#include <QMouseEvent>
+#include <QScrollArea>
+#include <QSplitter>
+#include <QStandardPaths>
+#include <QToolButton>
+#include <QTreeWidget>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include "MainWindow.h"
+#include "Viewport.h"
+#include "WallQuantityDialog.h"
+#include "StepNames.h"
+#include "sbr/api/CommandApi.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/geom/Measure.h"
+#include "sbr/geom/Operations.h"
+using namespace sbr;
+using app::MainWindow;
+using app::Viewport;
+
+namespace {
+void send(QWidget* w, QEvent::Type type, const QPoint& pos, Qt::MouseButton button, Qt::MouseButtons buttons) {
+  QMouseEvent event(type, QPointF(pos), QPointF(w->mapToGlobal(pos)), button, buttons, Qt::NoModifier);
+  QApplication::sendEvent(w, &event);
+}
+void hover(QWidget* w, const QPoint& pos) { send(w, QEvent::MouseMove, pos, Qt::NoButton, Qt::NoButton); }
+// Press at `from`, move there in steps (as a hand does), release.
+void drag(QWidget* w, const QPoint& from, const QPoint& to) {
+  hover(w, from);
+  send(w, QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+  for (int i = 1; i <= 8; ++i) {
+    const QPoint at = from + (to - from) * i / 8;
+    send(w, QEvent::MouseMove, at, Qt::NoButton, Qt::LeftButton);
+  }
+  send(w, QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton);
+  QTest::qWait(30);
+}
+void click(QWidget* w, const QPoint& at) { drag(w, at, at); }
+void type(QWidget* w, const QString& text) {
+  QTest::keyClicks(w, text);
+  QTest::keyClick(w, Qt::Key_Return);
+  QTest::qWait(50);
+}
+
+struct House {
+  MainWindow window;
+  Viewport* vp = nullptr;
+  doc::ObjectId wall;
+  bool setUp(bool plan) {
+    window.resize(1280, 860);
+    window.show();
+    if (!QTest::qWaitForWindowExposed(&window)) return false;
+    vp = &window.viewport();
+    auto& m = window.modeler();
+    const auto walls = m.createTypedWalls({gp_Pnt(0, 0, 0), gp_Pnt(6000, 0, 0)}, 3000, "exterior_siding", 105, false);
+    if (!walls) return false;
+    wall = walls->front();
+    if (!m.placeOpenings(wall, gp_Dir(0, -1, 0), 1, 1600, 1200, 900, std::nullopt, R"({"type":"sliding_double"})"))
+      return false;
+    doc::CameraState cam;
+    if (plan) {
+      cam.eye = {3000, 0, 12000};
+      cam.target = {3000, 0, 0};
+      cam.up = {0, 1, 0};
+    } else {
+      cam.eye = {3000 - 5000, -8000, 5000};
+      cam.target = {3000, 0, 1500};
+      cam.up = {0, 0, 1};
+    }
+    cam.perspective = false;
+    cam.scale = 8000;
+    vp->restoreCamera(cam);
+    if (plan) {
+      vp->lockView(Viewport::StandardView::Top);
+      vp->setPlanCut(1500.0);
+    }
+    window.activateTool(MainWindow::ToolId::Select);
+    vp->syncNow();
+    QTest::qWait(50);
+    return true;
+  }
+  doc::Modeler::OpeningInfo opening() {
+    const auto list = window.modeler().openings(wall);
+    return list && !list->empty() ? list->front() : doc::Modeler::OpeningInfo();
+  }
+  // the middle of the hole's sill (the face inside the hole that looks up)
+  gp_Pnt sill() {
+    auto& m = window.modeler();
+    const TopoDS_Shape world = m.document().worldShape(*m.document().find(wall));
+    for (TopExp_Explorer e(world, TopAbs_FACE); e.More(); e.Next()) {
+      const TopoDS_Face face = TopoDS::Face(e.Current());
+      const auto normal = geom::planarFaceNormal(face);
+      if (!normal || normal->Z() < 0.9 || !m.openingOfFace(wall, face)) continue;
+      const auto box = geom::exactBounds(face);
+      return gp_Pnt((box.CornerMin().XYZ() + box.CornerMax().XYZ()) / 2);
+    }
+    return gp_Pnt(0, 0, -1);
+  }
+  // one end of the opening, where its grip is: in the middle of the wall at the plan's cut (or half its height)
+  gp_Pnt end(int side, double z) {
+    const auto o = opening();
+    return gp_Pnt(o.center.X() + side * o.along / 2, 0, z);
+  }
+};
+// The hands-on run (2026-12-17): a house of one storey's walls and a floor, on levels 1FL 550 / 2FL 3450.
+struct Storey {
+  MainWindow window;
+  std::vector<doc::ObjectId> walls;
+  doc::ObjectId room;
+  bool setUp() {
+    window.resize(1280, 860);
+    window.show();
+    if (!QTest::qWaitForWindowExposed(&window)) return false;
+    auto& m = window.modeler();
+    if (!m.setLevels({{"", "1FL", 550}, {"", "2FL", 3450}})) return false;
+    api::CommandApi api{m};
+    const auto ok = [&](const std::string& command, const nlohmann::json& args) {
+      const auto r = nlohmann::json::parse(api.execute(nlohmann::json{{"command", command}, {"args", args}}.dump()));
+      if (!r.value("ok", false)) qWarning("%s", r.dump().c_str());
+      return r.value("result", nlohmann::json());
+    };
+    const auto made = ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 6370}, {0, 6370}, {0, 0}}},
+                                        {"type", "exterior_siding"}, {"base", 550}, {"height", 3000}});
+    for (const auto& id : made.value("ids", nlohmann::json::array())) walls.push_back(id.get<std::string>());
+    ok("create_slab", {{"outline", {{0, 0}, {7280, 0}, {7280, 6370}, {0, 6370}}}, {"top", 550}, {"thickness", 200}});
+    room = ok("create_room", {{"at", {3640, 3185}}, {"base", 550}, {"name", "居間"}}).value("id", std::string());
+    doc::CameraState cam;
+    cam.eye = {3640, 3185, 20000};
+    cam.target = {3640, 3185, 0};
+    cam.up = {0, 1, 0};
+    cam.perspective = false;
+    cam.scale = 12000;
+    window.viewport().restoreCamera(cam);
+    window.viewport().lockView(Viewport::StandardView::Top);
+    window.viewport().setPlanCut(550 + 1100);
+    window.viewport().setWorkOffset(550);
+    window.activateTool(MainWindow::ToolId::Select);
+    window.viewport().syncNow();
+    QTest::qWait(50);
+    return walls.size() == 4 && !room.empty();
+  }
+};
+}  // namespace
+
+class Gui3 : public QObject {
+  Q_OBJECT
+ private slots:
+  void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+  void dragAnOpeningAndItsEndsInAPlan() {
+    House h;
+    QVERIFY(h.setUp(true));
+    auto& m = h.window.modeler();
+    Viewport* vp = h.vp;
+    const double offset0 = h.opening().offset;
+    const std::string id = h.opening().id;
+    const auto steps = m.history().undoCount();
+    // A press on the window's place in the plan and a drag to the right: it slides along its wall, one step, and stays
+    // selected (all of its hole: the properties show the opening).
+    const QPoint at = vp->toWidget(gp_Pnt(3000, 0, 1500));
+    drag(vp, at, vp->toWidget(gp_Pnt(3400, 0, 1500)));
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY2(std::abs(h.opening().offset - (offset0 + 400)) < 25,
+             qPrintable(QStringLiteral("offset %1 -> %2").arg(offset0).arg(h.opening().offset)));
+    QCOMPARE(h.opening().id, id);
+    QVERIFY(std::abs(h.opening().width - 1600) < 1e-6 && std::abs(h.opening().sill - 900) < 1e-6);
+    QCOMPARE(h.window.selectedOpening(), std::size_t(1));
+    QVERIFY(h.window.elementSelection().size() > 1);
+    QVERIFY(h.window.statusText().contains(QStringLiteral("動かしました")));
+    // A distance typed right after: exactly that, the same step.
+    type(vp, QStringLiteral("500"));
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    QVERIFY(std::abs(h.opening().offset - (offset0 + 500)) < 1e-6);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QCOMPARE(h.window.selectedOpening(), std::size_t(1));
+
+    // The selected opening's grips: the right end dragged 300 to the right: wider, the left end kept, one step.
+    vp->syncNow();
+    const double left = h.opening().offset;
+    const QPoint right = vp->toWidget(h.end(1, 1500));
+    hover(vp, right);
+    QCOMPARE(vp->gripCount(), std::size_t(2));
+    drag(vp, right, vp->toWidget(h.end(1, 1500).Translated(gp_Vec(300, 0, 0))));
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    QCOMPARE(m.history().undoCount(), steps + 2);
+    QVERIFY2(std::abs(h.opening().width - 1900) < 25, qPrintable(QStringLiteral("width %1").arg(h.opening().width)));
+    QVERIFY2(std::abs(h.opening().offset - left) < 1e-6,
+             qPrintable(QStringLiteral("left end %1 -> %2").arg(left).arg(h.opening().offset)));
+    QVERIFY(std::abs(h.opening().height - 1200) < 1e-6 && std::abs(h.opening().sill - 900) < 1e-6);
+    QCOMPARE(h.opening().id, id);
+    QVERIFY(h.window.statusText().contains(QStringLiteral("幅")));
+    // A width typed right after: that width, the left end kept, the same step.
+    type(vp, QStringLiteral("2000"));
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    QVERIFY(std::abs(h.opening().width - 2000) < 1e-6);
+    QVERIFY(std::abs(h.opening().offset - left) < 1e-6);
+    QCOMPARE(m.history().undoCount(), steps + 2);
+    // One Ctrl+Z takes the whole change of width back.
+    QVERIFY(m.undo());
+    QVERIFY(std::abs(h.opening().width - 1600) < 1e-6);
+    QVERIFY(std::abs(h.opening().offset - left) < 1e-6);
+
+    // The left end dragged 200 to the left: wider, the right end kept.
+    h.window.setElementSelection({});
+    vp->syncNow();
+    click(vp, vp->toWidget(gp_Pnt(h.opening().center.X(), 0, 1500)));
+    QCOMPARE(h.window.selectedOpening(), std::size_t(1));
+    const double rightEnd = h.opening().offset + h.opening().width;
+    const QPoint leftGrip = vp->toWidget(h.end(-1, 1500));
+    hover(vp, leftGrip);
+    drag(vp, leftGrip, vp->toWidget(h.end(-1, 1500).Translated(gp_Vec(-200, 0, 0))));
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    QVERIFY2(std::abs(h.opening().width - 1800) < 25, qPrintable(QStringLiteral("width %1").arg(h.opening().width)));
+    QVERIFY2(std::abs(h.opening().offset + h.opening().width - rightEnd) < 1e-6,
+             qPrintable(QStringLiteral("right end %1 -> %2").arg(rightEnd).arg(h.opening().offset + h.opening().width)));
+
+    // Past the wall's end: refused and said, nothing changes.
+    const auto before = m.history().undoCount();
+    const double width = h.opening().width, offset = h.opening().offset;
+    vp->syncNow();
+    const QPoint rightGrip = vp->toWidget(h.end(1, 1500));
+    hover(vp, rightGrip);
+    drag(vp, rightGrip, vp->toWidget(h.end(1, 1500).Translated(gp_Vec(4000, 0, 0))));
+    QVERIFY(!h.window.lastError().isEmpty());
+    h.window.clearLastError();
+    QCOMPARE(m.history().undoCount(), before);
+    QVERIFY(std::abs(h.opening().width - width) < 1e-6 && std::abs(h.opening().offset - offset) < 1e-6);
+    if (const QByteArray png = qgetenv("SBR_GUI3_PNG"); !png.isEmpty()) h.window.grab().save(QString::fromLocal8Bit(png) + "-plan.png");
+  }
+
+  void clickAndDragAnOpeningIn3D() {
+    House h;
+    QVERIFY(h.setUp(false));
+    auto& m = h.window.modeler();
+    Viewport* vp = h.vp;
+    const double offset0 = h.opening().offset;
+    const auto steps = m.history().undoCount();
+    // A click on the sill inside the hole: the whole opening (every face of its hole), not one face.
+    const gp_Pnt at = h.sill();
+    QVERIFY(at.Z() > 0);
+    click(vp, vp->toWidget(at));
+    QCOMPARE(h.window.selectedOpening(), std::size_t(1));
+    QVERIFY(h.window.elementSelection().size() > 1);
+    QCOMPARE(m.history().undoCount(), steps);
+    // Its grips at both ends.
+    hover(vp, vp->toWidget(at.Translated(gp_Vec(0, 0, 300))));
+    QCOMPARE(vp->gripCount(), std::size_t(2));
+    // Dragged along the wall (the cursor's height does not matter): one step.
+    drag(vp, vp->toWidget(at), vp->toWidget(at.Translated(gp_Vec(-600, 0, 200))));
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY2(std::abs(h.opening().offset - (offset0 - 600)) < 25,
+             qPrintable(QStringLiteral("offset %1 -> %2").arg(offset0).arg(h.opening().offset)));
+    QVERIFY(std::abs(h.opening().sill - 900) < 1e-6);
+    // The move tool takes the opening selected so (the whole hole) as the opening too.
+    h.window.activateTool(MainWindow::ToolId::Move);
+    vp->syncNow();
+    const gp_Pnt now = h.sill();
+    click(vp, vp->toWidget(now));
+    hover(vp, vp->toWidget(now.Translated(gp_Vec(300, 0, 0))));
+    type(vp, QStringLiteral("200"));
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    QCOMPARE(m.history().undoCount(), steps + 2);
+    QVERIFY(std::abs(h.opening().width - 1600) < 1e-6);
+    if (const QByteArray png = qgetenv("SBR_GUI3_PNG"); !png.isEmpty()) h.window.grab().save(QString::fromLocal8Bit(png) + "-3d.png");
+  }
+
+  void propertiesHaveTheColumn() {
+    House h;
+    QVERIFY(h.setUp(true));
+    auto* properties = h.window.findChild<QDockWidget*>(QStringLiteral("propertiesDock"));
+    auto* materials = h.window.findChild<QDockWidget*>(QStringLiteral("materialsDock"));
+    auto* tags = h.window.findChild<QDockWidget*>(QStringLiteral("tagsDock"));
+    QVERIFY(properties && materials && tags);
+    // The tags and materials are tabs beside the properties (not under them); the properties in front.
+    const auto beside = h.window.tabifiedDockWidgets(properties);
+    QVERIFY(beside.contains(materials) && beside.contains(tags));
+    QVERIFY(!properties->visibleRegion().isEmpty() && materials->visibleRegion().isEmpty());
+    auto* scroll = properties->findChild<QScrollArea*>(QStringLiteral("attributesScroll"));
+    auto* split = properties->findChild<QSplitter*>(QStringLiteral("propertiesSplit"));
+    auto* toggle = properties->findChild<QToolButton*>(QStringLiteral("objectTreeToggle"));
+    auto* tree = properties->findChild<QTreeWidget*>();
+    QVERIFY(scroll && split && toggle && tree);
+    QTest::qWait(50);
+    // The attributes take most of the column at first (three parts of four with the tree).
+    const int column = properties->height();
+    QVERIFY2(scroll->height() > column / 2, qPrintable(QStringLiteral("attributes %1 of %2").arg(scroll->height()).arg(column)));
+    // The tree folded: the attributes have nearly all of it.
+    const int open = scroll->height();
+    toggle->click();
+    QTest::qWait(50);
+    QVERIFY(!tree->isVisible());
+    QVERIFY2(scroll->height() > open, qPrintable(QStringLiteral("%1 -> %2").arg(open).arg(scroll->height())));
+    QVERIFY(scroll->height() > column * 3 / 4);
+    toggle->click();
+    QTest::qWait(50);
+    QVERIFY(tree->isVisible());
+    // Painting brings the materials to the front; a selection the properties again.
+    h.window.activateTool(MainWindow::ToolId::Select);
+    h.window.showMaterials();
+    QTest::qWait(30);
+    QVERIFY(!materials->visibleRegion().isEmpty() && properties->visibleRegion().isEmpty());
+    h.window.setSelection({h.wall});
+    QTest::qWait(30);
+    QVERIFY(!properties->visibleRegion().isEmpty());
+    if (const QByteArray png = qgetenv("SBR_GUI3_PNG"); !png.isEmpty()) h.window.grab().save(QString::fromLocal8Bit(png) + "-panel.png");
+  }
+  void putAWallOnTheGridFromItsProperties() {
+    // docs/90 §3 B-02: a wall drawn before the grid is put on it (and let go) from its 基準 in the properties.
+    House h;
+    QVERIFY(h.setUp(true));
+    auto& m = h.window.modeler();
+    api::CommandApi api{m};
+    const auto r = nlohmann::json::parse(api.execute(nlohmann::json{
+        {"command", "create_grid"}, {"args", {{"origin", {0, 0, 0}}, {"x_spacings", {3000, 3000}}, {"y_spacings", {3000}}}}}.dump()));
+    QVERIFY2(r.value("ok", false), r.dump().c_str());
+    h.window.setSelection({h.wall});
+    QApplication::processEvents();
+    auto* button = h.window.findChild<QPushButton*>(QStringLiteral("partGridPinButton"));
+    auto* state = h.window.findChild<QLabel*>(QStringLiteral("partGridPin"));
+    QVERIFY(button && state);
+    QVERIFY2(button->text().contains(QStringLiteral("付ける")), qPrintable(button->text()));
+    const auto steps = m.history().undoCount();
+    button->click();
+    QTest::qWait(50);
+    QApplication::processEvents();
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY(m.document().find(h.wall)->attributes.count("wall_grid_pin"));
+    h.window.setSelection({h.wall});
+    QApplication::processEvents();
+    button = h.window.findChildren<QPushButton*>(QStringLiteral("partGridPinButton")).back();
+    state = h.window.findChildren<QLabel*>(QStringLiteral("partGridPin")).back();
+    QVERIFY2(state->text().contains(QStringLiteral("X1/Y1")) && state->text().contains(QStringLiteral("X3/Y1")), qPrintable(state->text()));
+    QVERIFY(button->text().contains(QStringLiteral("外す")));
+    button->click();
+    QTest::qWait(50);
+    QApplication::processEvents();
+    QCOMPARE(m.history().undoCount(), steps + 2);
+    QVERIFY(!m.document().find(h.wall)->attributes.count("wall_grid_pin"));
+  }
+  void wallsTogetherOnTheUpperLevel() {
+    Storey s;
+    QVERIFY(s.setUp());
+    auto& m = s.window.modeler();
+    double top = 0;
+    for (const auto& id : s.walls) top = std::max(top, geom::exactBounds(m.document().worldShape(*m.document().find(id))).CornerMax().Z());
+    QVERIFY2(std::abs(top - 3550) < 1, qPrintable(QString::number(top)));
+    // The four walls selected: their levels in the properties, chosen once for all of them.
+    s.window.setSelection(s.walls);
+    QApplication::processEvents();
+    auto* level = s.window.findChildren<QComboBox*>(QStringLiteral("wallsLevelTop")).value(0);
+    QVERIFY(level);
+    const int at = level->findText(QStringLiteral("2FL"), Qt::MatchStartsWith);
+    QVERIFY(at > 0);
+    const auto steps = m.history().undoCount();
+    level->setCurrentIndex(at);
+    emit level->activated(at);
+    QTest::qWait(50);
+    QApplication::processEvents();
+    QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    // Every wall, its corner pieces too, ends at the 2FL (nothing standing 100 above it).
+    for (const auto& id : s.walls) {
+      const double z = geom::exactBounds(m.document().worldShape(*m.document().find(id))).CornerMax().Z();
+      QVERIFY2(std::abs(z - 3450) < 1, qPrintable(QStringLiteral("%1: top %2").arg(QString::fromStdString(id)).arg(z)));
+      QVERIFY(m.document().find(id)->attributes.count("top_level"));
+    }
+    // The undo step said in Japanese.
+    QCOMPARE(app::stepName(m.history().undoName()), QStringLiteral("レベルの取り付け"));
+    QCOMPARE(app::stepName("Move Edge"), QStringLiteral("辺の移動"));
+    QCOMPARE(app::stepName("Move Opening"), QStringLiteral("開口の移動"));
+  }
+
+  void aRoomPickedInThePlan() {
+    Storey s;
+    QVERIFY(s.setUp());
+    Viewport* vp = &s.window.viewport();
+    // A click in the room (not on its label): the room, so its name can be given again in the properties.
+    click(vp, vp->toWidget(gp_Pnt(1500, 1500, 1650)));
+    QCOMPARE(s.window.selection(), std::vector<doc::ObjectId>{s.room});
+    // The room tool on a room already there: the room picked and its name typed again (not refused).
+    s.window.activateTool(MainWindow::ToolId::Room);
+    const auto steps = s.window.modeler().history().undoCount();
+    click(vp, vp->toWidget(gp_Pnt(5000, 4000, 1650)));
+    QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
+    QCOMPARE(s.window.selection(), std::vector<doc::ObjectId>{s.room});
+    // (the name box has the keys: letters typed into the view would choose tools)
+    QWidget* box = QApplication::focusWidget();
+    QVERIFY(box && box != vp);
+    type(box, QStringLiteral("LDK"));
+    QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
+    QCOMPARE(s.window.modeler().history().undoCount(), steps + 1);
+    bool renamed = false;
+    for (const auto& r : s.window.modeler().rooms()) renamed |= r.id == s.room && r.name == "LDK";
+    QVERIFY(renamed);
+  }
+
+  void wallQuantityFloorsFromTheModel() {
+    Storey s;
+    QVERIFY(s.setUp());
+    auto& m = s.window.modeler();
+    const std::string before = m.document().settings().wallCalculation;
+    app::WallQuantityDialog dialog(&s.window);
+    dialog.show();
+    QTest::qWait(30);
+    auto* floors = dialog.findChild<QTableWidget*>(QStringLiteral("wallFloors"));
+    QVERIFY(floors);
+    QVERIFY(floors->rowCount() >= 1);
+    QVERIFY2(floors->item(0, 2) && !floors->item(0, 2)->text().isEmpty(), "the floor area from the model");
+    QCOMPARE(m.document().settings().wallCalculation, before);  // not saved until the person saves it
+  }
+};
+
+QTEST_MAIN(Gui3)
+#include "test_gui3_gui.moc"

@@ -13753,6 +13753,9 @@ Status Modeler::attachToLevels(const std::vector<ObjectId>& ids, std::optional<s
                              "foot, or it is no longer the wall its tool made (nothing was changed)");
     changes.modify(o);
   }
+  // Lane gui3 (hands-on report 2-2): the walls' corner pieces (mitres, T joints) made again to their new height, in the
+  // same step (they stayed at the old top, standing 100 above the 2FL).
+  refitWallCorners(document_, changes, document_.regenContext());
   history_.execute(changes.build("Attach To Levels"));
   return Status::success();
 }

@@ -25,6 +25,7 @@ class QKeyEvent;
 
 namespace sbr::app {
 struct FacePick;
+class OpeningGrips;  // lane gui3 (OpeningGrips.h)
 
 class Viewport;
 struct ElementRef;
@@ -177,6 +178,9 @@ class SelectTool : public Tool {
   bool mouseDoubleClick(const ToolEvent& e) override;
   void mouseRelease(const ToolEvent& e) override;
   void cancel() override;
+  void deactivate() override;
+  // Lane gui3: a distance / width typed right after dragging a door / window.
+  void applyMeasurement(const QString& text) override;
 
   // Windows SketchUp: no key replaces the selection, Ctrl adds only, Shift
   // toggles, Ctrl+Shift removes only - for clicks and boxes alike.
@@ -204,6 +208,9 @@ class SelectTool : public Tool {
   doc::ObjectId target(const doc::ObjectId& leaf) const;
   QElapsedTimer sinceDoubleClick_;
   QPoint doubleClickPos_;
+  // Lane gui3: a door / window dragged along its wall, its ends' grips (made when first needed).
+  std::shared_ptr<OpeningGrips> openingGrips_;
+  OpeningGrips& openingGrips();
 };
 
 // Shared inference handling (Shift lock, arrow-key axis locks).
@@ -735,6 +742,8 @@ class RoomTool : public DrawingTool {
  private:
   // The point on the floor under the cursor.
   std::optional<gp_Pnt> floorPoint(const ToolEvent& e);
+  // Lane gui3 (hands-on report 4-1): a room already there, clicked: its name typed next renames it (a step of its own).
+  std::optional<doc::ObjectId> renaming_;
   std::optional<doc::ObjectId> lastCreated_;
 };
 
@@ -762,6 +771,8 @@ class DeviceTool : public DrawingTool {
 
  private:
   std::optional<gp_Pnt> floorPoint(const ToolEvent& e);
+  // Lane gui3 (hands-on report 4-1): a room already there, clicked: its name typed next renames it (a step of its own).
+  std::optional<doc::ObjectId> renaming_;
   void place(const gp_Pnt& at, const std::optional<gp_Dir>& airflow);
   std::string kind_ = "supply_vent", note_;
   std::optional<gp_Pnt> pressed_;
@@ -784,6 +795,8 @@ class FixtureTool : public DrawingTool {
 
  private:
   std::optional<gp_Pnt> floorPoint(const ToolEvent& e);
+  // Lane gui3 (hands-on report 4-1): a room already there, clicked: its name typed next renames it (a step of its own).
+  std::optional<doc::ObjectId> renaming_;
   std::string product_;
 };
 

@@ -1,5 +1,6 @@
 #include "sbr/ConstructionGuide.h"
 #include "Tools.h"
+#include "OpeningGrips.h"  // lane gui3
 #include "sbr/WallTypes.h"
 #include <nlohmann/json.hpp>
 #include "sbr/OpeningSymbols.h"
@@ -191,7 +192,20 @@ void SelectTool::activate() {
                               "Ctrl で追加・Shift で切替・Ctrl+Shift で除外"));
 }
 
+OpeningGrips& SelectTool::openingGrips() {
+  if (!openingGrips_) openingGrips_ = std::make_shared<OpeningGrips>(host_, recent_);
+  return *openingGrips_;
+}
+
+void SelectTool::deactivate() {
+  cancel();
+  openingGrips().clear();
+}
+
+void SelectTool::applyMeasurement(const QString& text) { openingGrips().applyMeasurement(text); }
+
 void SelectTool::mouseMove(const ToolEvent& e) {
+  if (openingGrips().mouseMove(e)) return;  // lane gui3: dragging a door / window (or its end); else its grips
   if (boxStart_) {
     if (!boxOverElement_ || (e.pos - *boxStart_).manhattanLength() >= 5) {
       host_.viewport().setRubberBand(QRect(*boxStart_, e.pos).normalized());
@@ -309,16 +323,18 @@ void SelectTool::mousePress(const ToolEvent& e) {
   // Lane handfix: in a plan, a click on a door / window's place picks that opening (its hole's faces), before
   // the frame's joists drawn over it, so its row in the properties (ポーチ・段・出窓・庇) is one click away.
   // Alt picks what lies there as before.
+  // Lane gui3: the same in 3D (a face of the hole or its outline picks the whole opening), and a press on an opening
+  // without Ctrl / Shift also takes it to drag along its wall; on a grip of the selected one, to drag that end.
+  openingGrips().cancel();
   if (!(e.modifiers & Qt::AltModifier)) {
-    if (const auto under = planOpeningAt(host_, e.pos)) {
-      std::vector<ElementRef> hole;
-      const doc::Modeler& m = host_.modeler();
-      for (const ElementRef& r : host_.viewport().allElements(under->first)) {
-        if (r.type != TopAbs_FACE) continue;
-        const TopoDS_Shape face = host_.viewport().elementShape(r);
-        if (face.IsNull() || face.ShapeType() != TopAbs_FACE) continue;
-        if (const auto index = m.openingOfFace(r.objectId, TopoDS::Face(face)); index && *index == under->second)
-          hole.push_back(r);
+    if (mode == Mode::Replace && openingGrips().pressGrip(e)) return;
+    if (const auto under = openingUnderCursor(host_, e)) {
+      const std::vector<ElementRef> hole = openingHoleFaces(host_, under->first, under->second);
+      if (!hole.empty() && mode == Mode::Replace) {
+        if (selectedOpeningOf(host_) != under) host_.setElementSelection(hole);
+        sinceDoubleClick_.invalidate();
+        openingGrips().armMove(e, under->first, under->second);
+        return;
       }
       if (!hole.empty()) {
         beforeElements_ = host_.elementSelection();
@@ -333,6 +349,32 @@ void SelectTool::mousePress(const ToolEvent& e) {
     }
   }
   const auto picked = host_.viewport().pickElement(e.pos);
+  // Lane gui3 (hands-on report 4-1): in a plan, a click in a room (on nothing, its floor, a grid line or its marker)
+  // picks the room, so its name and finishes are one click away (the grid's lines run over the rooms' labels).
+  if (!(e.modifiers & Qt::AltModifier) && host_.viewport().planCut()) {
+    bool background = !picked;
+    if (picked) {
+      const doc::Modeler& m = host_.modeler();
+      const doc::ObjectId root = m.document().rootOf(picked->objectId);
+      const doc::Object* leaf = m.document().find(picked->objectId);
+      std::string kind;
+      if (leaf)
+        if (const auto it = leaf->attributes.find("kind"); it != leaf->attributes.end()) kind = it->second;
+      background = m.gridSpec(root) != nullptr || kind == "slab" || kind == "room";
+    }
+    if (background) {
+      if (const auto room = planRoomAt(host_, e.pos)) {
+        beforeElements_ = host_.elementSelection();
+        beforeWhole_ = host_.wholeSelection();
+        boxStart_ = e.pos;
+        boxMode_ = mode;
+        boxOverElement_ = true;
+        sinceDoubleClick_.invalidate();
+        apply({}, {*room}, mode);
+        return;
+      }
+    }
+  }
   if (!picked) {
     // Empty space: a click clears the selection, a drag selects a box.
     boxStart_ = e.pos;
@@ -374,11 +416,13 @@ void SelectTool::mousePress(const ToolEvent& e) {
 }
 
 void SelectTool::cancel() {
+  openingGrips().cancel();
   boxStart_.reset();
   host_.viewport().setRubberBand(std::nullopt);
 }
 
 void SelectTool::mouseRelease(const ToolEvent& e) {
+  if (openingGrips().mouseRelease(e)) return;
   if (!boxStart_) return;
   const QPoint start = *boxStart_;
   boxStart_.reset();
@@ -2723,6 +2767,7 @@ QString RoomTool::name() const { return QObject::tr("室"); }
 QCursor RoomTool::cursor() const { return toolCursor(CursorKind::Text); }
 
 void RoomTool::activate() {
+  renaming_.reset();
   resetTracking();
   resetLock();
   lastCreated_.reset();
@@ -2733,6 +2778,7 @@ void RoomTool::activate() {
 }
 
 void RoomTool::cancel() {
+  renaming_.reset();
   host_.viewport().clearPreview();
   host_.viewport().hideSnap();
 }
@@ -2772,6 +2818,26 @@ void RoomTool::mousePress(const ToolEvent& e) {
     host_.reportError(QObject::tr("ここには室を置けません: %1").arg(roomProblemText(room)));
     return;
   }
+  renaming_.reset();
+  // Lane gui3 (hands-on report 4-1): a room already there (a marker in the same region, as createRoom asks): picked,
+  // its name ready to be typed again (not refused).
+  std::optional<doc::RoomInfo> there;
+  for (const doc::RoomInfo& other : m.rooms()) {
+    if (!other.closed || other.id.empty() || std::abs(other.at.Z() - p->Z()) > 1.0 || other.centre.size() != room.centre.size())
+      continue;
+    bool same = std::abs(other.centreArea - room.centreArea) < 1.0;
+    for (std::size_t i = 0; same && i < room.centre.size(); ++i) same = other.centre[i].Distance(room.centre[i]) < 1.0;
+    if (same) there = other;
+  }
+  if (there) {
+    const QString was = QString::fromStdString(there->name);
+    renaming_ = there->id;
+    host_.viewport().clearPreview();
+    host_.setSelection({there->id});
+    host_.setStatus(QObject::tr("ここには室「%1」があります。室名を入力して Enter で付け替え（属性パネルの名前でも直せます）").arg(was));
+    host_.beginTextEntry(QObject::tr("室名"), was);
+    return;
+  }
   const QString name = QObject::tr("室%1").arg(m.rooms().size() + 1);
   recent_.begin(m);
   const auto id = m.createRoom(*p, name.toStdString());
@@ -2788,6 +2854,12 @@ void RoomTool::mousePress(const ToolEvent& e) {
 }
 
 void RoomTool::applyMeasurement(const QString& text) {
+  if (renaming_) {
+    const Status s = host_.modeler().setAnnotationText(*renaming_, text.trimmed().toStdString());
+    if (!s) host_.reportError(userMessage(QString::fromStdString(s.message())));
+    else host_.setStatus(QObject::tr("室名を「%1」にしました（Ctrl+Z で戻せます）").arg(text.trimmed()));
+    return;
+  }
   if (!lastCreated_ || !recent_.fresh(host_.modeler())) {
     host_.reportError(QObject::tr("先に室を置いてください"));
     return;
@@ -4535,6 +4607,9 @@ std::optional<MoveTool::OpeningGrab> MoveTool::openingAt(const ToolEvent& e) {
   }
   doc::ObjectId hostId;
   std::optional<std::size_t> index;
+  // Lane gui3: the whole hole selected (a click on a door / window in a plan or 3D) is that opening too.
+  if (elements.size() > 1)
+    if (const auto chosen = selectedOpeningOf(host_)) hostId = chosen->first, index = chosen->second;
   if (element && !faces.empty() &&
       addressedIn(m.document(), element->objectId, host_.editingGroup()) == element->objectId) {
     for (const ElementRef& candidate : faces) {
@@ -4813,7 +4888,9 @@ void MoveTool::mousePress(const ToolEvent& e) {
     // (ARR-01, SEL-01); the owners are not moved or copied whole.
     captureTargets();
     lastOpening_.reset();
-    if (grabCorners(e)) return;
+    // Lane gui3 (hands-on report 3-1): a door / window selected (its hole's faces) is moved as the opening, never by
+    // its hole's corners (that reshaped the wall: it was a wall no longer and its openings were lost).
+    if (!selectedOpeningOf(host_) && grabCorners(e)) return;
     // A face inside an opening of a wall stands for the opening: it moves within the wall.
     if (auto grabbed = openingAt(e)) {
       const snap::SnapResult r = snapAt(e, std::nullopt, std::nullopt);
