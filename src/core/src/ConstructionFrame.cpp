@@ -6619,8 +6619,11 @@ struct Plan {
       if (outline) sign = (side == "inside") == outsideNegative ? 1 : -1;
       else sign = side == "negative" ? -1 : 1;
       if (outline && (side == "positive" || side == "negative")) sign = side == "negative" ? -1 : 1;
-      const double t = num(e, "thickness_mm", 9);
-      need(t >= 3 && t <= 50, "panel thickness_mm must be 3 to 50");
+      // Lane wallrates: a ラスシート's 角波亜鉛鉄板 is 0.4 mm (告示1100号 別表第二 (十四)): taken as given (the sheet's
+      // attributes), drawn 3 mm thick at least (a solid that thin is not a part the checks can read).
+      const double given = num(e, "thickness_mm", 9);
+      need(given > 0 && given <= 50, "panel thickness_mm must be over 0 and 50 at most");
+      const double t = std::max(3.0, given);
       const double width = num(e, "sheet_width_mm", 910), tall = num(e, "sheet_height_mm", 3030);
       need(width >= 300 && width <= 3000 && tall >= 600 && tall <= 4000, "panel sheet size must be 300-3000 x 600-4000 mm");
       // The parts on this line, in this interval (index: pieces grow below).
@@ -6786,9 +6789,9 @@ struct Plan {
           Piece& sheet = pieces.back();
           sheet.attributes["bearing_wall"] = wall;
           sheet.attributes["panel_sheet"] = std::to_string(r) + "," + std::to_string(k);
-          for (const char* k2 : {"item", "material", "material_name", "nail", "grade", "row"})
+          for (const char* k2 : {"item", "material", "material_name", "nail", "grade", "row", "class"})  // class: lane wallrates
             if (e.contains(k2) && e.at(k2).is_string()) sheet.attributes[std::string("panel_") + k2] = e.at(k2).get<std::string>();
-          for (const char* k2 : {"thickness_mm", "edge_spacing_mm", "field_spacing_mm"})
+          for (const char* k2 : {"thickness_mm", "edge_spacing_mm", "field_spacing_mm", "lath_thickness_mm"})
             if (e.contains(k2) && e.at(k2).is_number()) sheet.attributes[std::string("panel_") + k2] = keyNumber(e.at(k2).get<double>());
           sheet.attributes["panel_exterior"] = e.value("exterior", outline) ? "true" : "false";
           if (onFloor) sheet.attributes["panel_on_floor"] = "true";

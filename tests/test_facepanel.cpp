@@ -330,7 +330,7 @@ TEST_F(FacePanel, ChoicesCarryTheMaterialsAndNails) {
       EXPECT_FALSE(k.at("panel").at("materials").empty());
       EXPECT_FALSE(k.at("panel").at("nails").empty());
     }
-  EXPECT_EQ(panels, 5) << c.dump().substr(0, 2000);
+  EXPECT_EQ(panels, 14) << c.dump().substr(0, 2000);  // lane wallrates: 別表第二 (一)〜(十四)
 }
 
 // After the merge of lane frame238b (COM-01 reads only the table checks.json clash_allowances): a floor beam framing

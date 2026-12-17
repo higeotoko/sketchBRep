@@ -1,6 +1,7 @@
 #include "sbr/BearingWall.h"
 
 #include <algorithm>
+#include <tuple>
 #include <chrono>
 #include <cmath>
 #include <map>
@@ -460,7 +461,7 @@ KindPlan kindOf(const json& table, const json& a) {
       refuse("KIND", "併用は、筋かいの行 1 つと面材等の行 1 つです（告示1100号 第三）", "kind か kind2 の片方を面材等の行にします");
   }
   const std::string braceSpec = k.entry.value("brace", false) ? k.spec : (!k.spec2.empty() && k.entry2.value("brace", false) ? k.spec2 : "");
-  // the 面材 row and its item of 告示1100号 別表第二 (the frame makes its sheets only for (一)〜(五))
+  // the 面材 row and its item of 告示1100号 別表第二 (the frame makes its sheets only for (一)〜(十四), lane wallrates)
   k.panelSpec = !k.entry.value("brace", false) ? k.spec : (!k.spec2.empty() && !k.entry2.value("brace", false) ? k.spec2 : "");
   if (!k.panelSpec.empty()) k.panelItem = panelItemOf(k.panelSpec == k.spec ? k.entry : k.entry2, k.panelSpec);
   if (braceSpec.empty()) return k;
@@ -476,7 +477,7 @@ KindPlan kindOf(const json& table, const json& a) {
   static const json roles = json::parse(guideData("timber")).at("roles");
   const auto& allowed = roles.at("entries").at("brace").at("sections");
   if (std::find(allowed.begin(), allowed.end(), json(section)) == allowed.end())
-    refuse("KIND", "筋かいの断面「" + section + "」は筋かいの断面の表（roles.json brace）にありません", "TIMBER-30x90・TIMBER-45x90・TIMBER-90x90 から選びます");
+    refuse("KIND", "筋かいの断面「" + section + "」は筋かいの断面の表（roles.json brace）にありません", "TIMBER-15x90・TIMBER-30x90・TIMBER-45x90・TIMBER-90x90 から選びます");
   k.braceSection = section;
   k.pattern = pattern;
   return k;
@@ -613,8 +614,11 @@ Plan plan(const doc::Modeler& m, const json& a) {
   // wall's 面材 layer (the wall type's 構造用合板), else the row's own; checked against 告示1100号 別表第二.
   if (!p.kind.panelSpec.empty()) {
     if (a.contains("panel") && !a.at("panel").is_object()) refuse("INPUT", "panel は面材の仕様（オブジェクト）です", "{material, thickness_mm, nail, edge_spacing_mm, field_spacing_mm} を渡します");
-    if (p.kind.panelItem.empty())
-      p.notes.push_back("面材の行「" + p.kind.panelSpec + "」は告示1100号 別表第二 (一)〜(五) のどれでもないので、面材の板は作りません（壁量の壁だけ）");
+    const json& kinds = kindsData().at("kinds");
+    if (p.kind.panelItem.empty() && kinds.contains(p.kind.panelSpec) && kinds.at(p.kind.panelSpec).contains("note"))
+      p.notes.push_back("「" + p.kind.panelSpec + "」：" + kinds.at(p.kind.panelSpec).at("note").get<std::string>());  // lane wallrates (木ずり)
+    else if (p.kind.panelItem.empty())
+      p.notes.push_back("面材の行「" + p.kind.panelSpec + "」は告示1100号 別表第二 (一)〜(十四) のどれでもないので、面材の板は作りません（壁量の壁だけ）");
     else {
       const Object* host = p.where.wall ? p.where.wall : wallUnder(d, pa, pb, f.base(iv.storey), f.top(iv.storey));
       json layers = json::array();
@@ -1133,13 +1137,32 @@ nlohmann::json bearingWallChoices(const doc::Modeler& m, const std::vector<doc::
   // Lane facepanel (M-7): the current table's rows the saved one lacks are offered too (added with the wall).
   for (const auto& [id, e] : json::parse(wallTables()).at("entries").items())
     if (!table.at("entries").contains(id)) table["entries"][id] = e;
+  // Lane wallrates: in the notice's order: the braces (片掛け, then たすき掛け, by section), 別表第一's 木ずり, 別表第二
+  // (一)〜(十四), then the rows of the person's own table.
+  std::vector<std::pair<std::tuple<int, double, std::string>, json>> kinds;
   for (const auto& [id, e] : table.at("entries").items()) {
     if (e.contains("combined")) continue;
     json kind = {{"id", id}, {"name", e.value("name", id)}, {"ratio", e.value("ratio", json())}, {"brace", e.value("brace", false)}};
+    std::string item;
     if (!e.value("brace", false))
-      if (const std::string item = panelItemOf(e, id); !item.empty()) kind["panel"] = panelChoices(item);
-    out["kinds"].push_back(kind);
+      if (item = panelItemOf(e, id); !item.empty()) kind["panel"] = panelChoices(item);
+    const auto bw = kindsData().at("kinds");
+    int group = 9;
+    double order = 0;
+    if (e.value("brace", false) && bw.contains(id)) {
+      group = bw.at(id).value("pattern", std::string()) == "cross" ? 1 : 0;
+      order = e.value("ratio", 0.0);
+    } else if (e.contains("table1_item")) {
+      group = 2;
+      order = e.value("ratio", 0.0);
+    } else if (!item.empty()) {
+      group = 3;
+      order = std::stod(item);
+    }
+    kinds.push_back({{group, order, id}, kind});
   }
+  std::stable_sort(kinds.begin(), kinds.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  for (auto& [key, kind] : kinds) out["kinds"].push_back(std::move(kind));
   if (selection.empty()) return out;
   try {
     const Frame f = frameOf(m, "");

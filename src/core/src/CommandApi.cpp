@@ -6208,7 +6208,9 @@ const std::vector<CommandDef>& commands() {
        "docs/310: 構造詳細図（柱の小径・有効細長比）: the timber columns (take_off column / through_column) grouped by "
        "section and the vertical distance between the horizontal members they meet, with smaller side / distance and the "
        "effective slenderness ratio against 令第43条第6項 (150 以下). The ratio of 令第43条第1項 is set by a notice and "
-       "is not compared (未評価). Rows, notes and CSV. Read only.",
+       "is not compared (未評価). Rows, notes and CSV. Lane wallrates: article43 {paragraph2 (令第43条第2項: 地階を除く階数 > 2 "
+       "の 1 階の柱 13.5 cm 以上; the ただし書き not evaluated), paragraph4 (第4項: each row's 所要断面積 and its 1/3; the "
+       "notches are not in the model: not_evaluated unless set_wall_calculation column_size.notch_checked + notch_basis)}. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
          const auto route = doc::columnSizeRouteOf(m.document());
@@ -6217,7 +6219,24 @@ const std::vector<CommandDef>& commands() {
          json way = {{"route", route.route}, {"ae_m2", route.aeM2 ? json(*route.aeM2) : json()}, {"ae_source", route.aeSource},
                      {"fc_n_mm2", route.fcNmm2 ? json(*route.fcNmm2) : json()}, {"fc_source", route.fcSource}, {"fc_row", route.fcRow},
                      {"fc_from_materials", route.fcFromMaterials}};
-         return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}, {"column_size", way}, {"csv", doc::tableCsv(t)}};
+         // Lane wallrates: 令第43条第2項 (3 階建ての 1 階 13.5 cm) and 第4項 (所要断面積の 1/3 の欠き取り).
+         const auto art = doc::columnArticle43(m.document());
+         json notches = json::array();
+         for (const auto& n : art.notchRows)
+           notches.push_back({{"storey", n.storey}, {"role", n.role}, {"section", n.section}, {"count", n.count},
+                              {"required_mm", n.requiredMm ? json(*n.requiredMm) : json()},
+                              {"required_area_mm2", n.areaMm2 ? json(*n.areaMm2) : json()},
+                              {"third_mm2", n.thirdMm2 ? json(*n.thirdMm2) : json()}});
+         const json article43 = {
+             {"paragraph2", {{"applies", art.secondApplies}, {"storeys_above_ground", art.storeys}, {"ground_storey", art.groundStorey},
+                             {"under_135", art.under135}, {"rows_under_135", art.under},
+                             {"status", !art.secondApplies ? "not_applicable" : art.under135 > 0 ? "fail" : "pass"},
+                             {"proviso", "ボルト締等で緊結し大臣の基準の構造計算で確かめた場合を除く（評価していない）"}}},
+             {"paragraph4", {{"checked", art.notchChecked}, {"basis", art.notchBasis}, {"rows", notches}, {"through_columns", art.through},
+                             {"status", art.notchChecked ? "given" : "not_evaluated"},
+                             {"note", "欠き込みの形はモデルに無い。所要断面積（必要な小径の 2 乗）の 1/3 以上を欠き取る所は補強（令第43条第4項）"}}}};
+         return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}, {"column_size", way}, {"article43", article43},
+                     {"csv", doc::tableCsv(t)}};
        }},
       {"structural_material_table",
        "docs/291: 使用構造材料一覧表: the timber members by role and section with their count (from take_off) and "
@@ -6464,8 +6483,14 @@ const std::vector<CommandDef>& commands() {
        "its 横架材上端間 height measured on the frame). Where: 'wall' (a wall drawn; its storey) and 'from'/'to' (grid "
        "crossings \"X6/Y1\" of the frame's grid, column ids, or [x, y]), or 'columns' [id, id]; 'wall' alone takes the "
        "whole wall; 'storey' (1|2) when no wall says it. 'kind': a row of the wall calculation's table (brace_30x90, "
-       "brace_45x90, brace_90x90, brace_cross_45x90, 面材 rows of 告示1100号 別表第二: pb_mdf_n50_75 (一) 4.3, plywood_cn50_75_9 (二) 3.7, "
-       "osb_n50_75_9 (三) 3.7, plywood_n50_150 (四) 2.5, particleboard_n50_150 (五) 2.5), 'kind2' a "
+       "brace_45x90, brace_90x90, brace_cross_45x90; lane wallrates: brace_15x90 (別表第一 (二) 1.0), brace_cross_15x90 2.0, "
+       "brace_cross_30x90 3.0, brace_cross_90x90 5.0, lath_one_side 0.5 / lath_both_sides 1.0 (木ずり等, (一)(二): the wall "
+       "quantity's wall only, no frame part), 面材 rows of 告示1100号 別表第二: pb_mdf_n50_75 (一) 4.3, plywood_cn50_75_9 (二) 3.7, "
+       "osb_n50_75_9 (三) 3.7, plywood_n50_150 (四) 2.5, particleboard_n50_150 (五) 2.5, hardboard_n50_150 (六) 2.0, "
+       "cement_board_n50_150 (七) 2.0, magnesium_board_gnf40_150 (八) 2.0, pulp_cement_gnf40_150 (九) 1.5, "
+       "gypsum_structural_a_150 (十) 1.7, gypsum_structural_b_150 (十一) 1.2, gypsum_board_150 (十二) 0.9 (せっこうボード: "
+       "屋外壁等以外 only; on an outer wall the inside face by default), sheathing_sn40_100 (十三) 1.0, lath_sheet_n38_150 (十四) "
+       "1.0 (panel.lath_thickness_mm the メタルラス), panel.class the JIS 区分 of (六)(七)), 'kind2' a "
        "面材 row with a brace row (併用: the sum, 7 at most, 告示1100号 第二第十三号), 'brace_section' / 'pattern' single|cross for a brace row the app does not know; "
        "a single brace's foot is at 'from'. 'verified' true when the person checked the wall's specification "
        "(construction, section, joints): false registers it uncounted. 'id' the wall's id (default bw1, bw2...), "
@@ -7620,7 +7645,13 @@ const std::vector<CommandDef>& commands() {
        "the 柱の小径 by 告示1349号 第一第1項 (notice, the default) or 第2項 (actual_load: 国住指第147号's buckling formula with Ae, "
        "the column's load-bearing area m2, with ae_source, and Fc N/mm2 - a 告示1452号 row id as beam_timber lists them, e.g. "
        "ungraded/sugi, or a value with fc_source; neither: the row the 構造材料 (column / through_column / default) names exactly, "
-       "else 未入力). Whether the load is the 実況 is the person's call. column_table reads it back as column_size),"
+       "else 未入力). Whether the load is the 実況 is the person's call. column_table reads it back as column_size; lane "
+       "wallrates: notch_checked + notch_basis, the person's word on 令第43条第4項 (所要断面積の 1/3 以上の欠き取りは補強; "
+       "the notches are not in the model)),"
+       "eccentricity?:{checked,basis,rows:[{floor,direction:X|Y,ratio}]} (lane wallrates: 告示1100号 第四 ただし書き: the "
+       "偏心率 the person's structural calculation by 令第82条の6第2号ロ found, with basis; every storey both ways at 0.3 or "
+       "less: the 四分割法 does not apply (quarter_balance rows pass with exempt and the basis; their side parts kept for "
+       "reference); else as before with eccentricity_note. The app does not work 偏心率 out),"
        "walls:[{id,floor,direction:X|Y,spec,verified,height_mm,bay_mm?,start:[x,y],end:[x,y]}],table_snapshot?,"
        "ratio_rounding?:floor|round} (ratio_rounding, lane sectab: each wall's effective ratio cut (floor, the default) or "
        "rounded to 2 decimals, as the tables write it, before it is multiplied by its length; no law gives a rule). "

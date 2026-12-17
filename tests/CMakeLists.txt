@@ -58,6 +58,7 @@ add_executable(sbr_core_tests
   test_bugfix1_examples.cpp  # docs/lanes/bugfix1.md (no unsupported 2nd-floor beam on the examples F・G・H・N)
   test_ownerans1.cpp  # docs/lanes/ownerans1.md (the owner's answers of 2026-12-16 to docs/455 §5)
   test_upperfree.cpp  # docs/lanes/upperfree.md (L 字・張り出しの 2 階)
+  test_wallrates.cpp  # docs/lanes/wallrates.md (告示1100号 別表第一・第二の欠けた行、第四ただし書き、令43条2項・4項)
   test_frame_through_columns.cpp
   test_frame_lshape.cpp
   test_frame_roof_fit.cpp
@@ -557,6 +558,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_facepanel_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_facepanel COMMAND sbr_facepanel_gui_tests)
   set_tests_properties(gui_facepanel PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_wallrates_gui_tests test_wallrates_gui.cpp)  # docs/lanes/wallrates.md
+  set_target_properties(sbr_wallrates_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_wallrates_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_wallrates COMMAND sbr_wallrates_gui_tests)
+  set_tests_properties(gui_wallrates PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_wallframe_gui_tests test_wallframe_gui.cpp)  # docs/lanes/wallframe.md (M-6)
   set_target_properties(sbr_wallframe_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_wallframe_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
