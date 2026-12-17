@@ -294,6 +294,10 @@ struct View {
     // Lane drawlabels (D-19): the member's role (roles.json), its name (土台, 胴差 ...) and material (樹種等, the
     // structural materials given; empty: not given), for the 部材符号表's 名称・樹種 columns.
     std::string role = {}, name = {}, material = {};
+    // Lane structdraw (C-2): the mark's lengths (mm, "3640・1820"), its count in the model and the grade given (等級).
+    std::string lengths = {};
+    int count = 0;
+    std::string grade = {};
   };
   std::vector<MemberMark> members;
   // Words placed on the sheet where they are clear (a leader back to `at` when moved). `opening`: an opening's mark

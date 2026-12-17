@@ -366,21 +366,24 @@ void columnsUnder(const doc::Document& document, const ViewSpec& spec, View& vie
     if (z1 < *plate - 600.0) continue;  // a column of a storey below the roof's
     const gp_Pnt2d c00 = proj.uv(gp_Pnt(x0, y0, z1)), c11 = proj.uv(gp_Pnt(x1, y1, z1)), c01 = proj.uv(gp_Pnt(x0, y1, z1)),
                    c10 = proj.uv(gp_Pnt(x1, y0, z1));
-    for (const auto& [p, q] : {std::pair{c00, c10}, std::pair{c10, c11}, std::pair{c11, c01}, std::pair{c01, c00}, std::pair{c00, c11},
-                               std::pair{c01, c10}})
-      view.items.push_back(lineItem(Pen::Visible, p, q));
+    // Lane structdraw (S3 日本住宅・木材技術センター「確認申請図書の作成例（構造図）」の凡例): the columns of the storey
+    // below the plan a cross; a through column's in its large ring.
+    for (const auto& [p, q] : {std::pair{c00, c11}, std::pair{c01, c10}}) view.items.push_back(lineItem(Pen::Visible, p, q));
+    if (kind == "through_column")  // its □ in its ring (a through column is below and above)
+      for (const auto& [p, q] : {std::pair{c00, c10}, std::pair{c10, c11}, std::pair{c11, c01}, std::pair{c01, c00}})
+        view.items.push_back(lineItem(Pen::Visible, p, q));
+    view.symbols.insert(kind == "through_column" ? "column_both" : "lower_column");
     if (kind == "through_column") {
+      const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
       Item ring;
       ring.kind = Item::Kind::Arc;
       ring.pen = Pen::Visible;
       ring.centre = proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z1));
-      ring.radius = 0.5 * std::hypot(x1 - x0, y1 - y0) * 1.08;
+      ring.radius = std::max(0.5 * std::hypot(x1 - x0, y1 - y0) * 1.3, 1.5 * paper);
       ring.start = 0;
       ring.sweep = 2 * std::acos(-1.0);
       view.items.push_back(std::move(ring));
-      view.symbols.insert("through_column");
-    } else {
-      view.symbols.insert("column_cut");
+      view.symbols.insert("frame_through");
     }
     if (z1 > *plate + 50.0) markOnce(view, proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z1)), "棟持ち柱");
   }

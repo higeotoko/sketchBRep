@@ -419,6 +419,26 @@ std::string foundationType(const Document& document) {
   return {};
 }
 
+// Lane structdraw (C-5): the foundation named with its sizes as the plan gives them (立上り・底盤 / 耐圧盤), the bars in the
+// foundation's detail.
+std::string foundationWords(const Document& document) {
+  for (const Object& root : document.objects()) {
+    const auto stored = root.attributes.find("foundation_plan");
+    if (stored == root.attributes.end()) continue;
+    const json manifest = json::parse(stored->second, nullptr, false);
+    if (!manifest.is_object() || !manifest.contains("inputs") || !manifest.at("inputs").is_object()) continue;
+    const json& in = manifest.at("inputs");
+    const std::string type = in.value("type", std::string("strip"));
+    if (type == "pads") return "独立基礎";
+    const double sw = in.value("stem_width", 150.0), sh = in.value("stem_height", type == "mat" ? 400.0 : 600.0);
+    std::string words = (type == "mat" ? "べた基礎" : "布基礎") + std::string("　立上り 幅 ") + mm(sw) + "・高さ " + mm(sh);
+    if (type == "mat") words += "　耐圧盤 厚 " + mm(in.value("slab_thickness", 150.0));
+    else words += "　底盤 幅 " + mm(in.value("footing_width", 450.0)) + "・厚 " + mm(in.value("footing_thickness", 150.0));
+    return words;
+  }
+  return "基礎";
+}
+
 draw::Item textItem(const gp_Pnt2d& at, const std::string& words, double height, double angle = 0.0) {
   draw::Item i;
   i.kind = draw::Item::Kind::Text;
@@ -441,7 +461,8 @@ void layerRows(const Document& document, const Object& o, const std::string& par
     std::string size;
     if (b && kindOf(o) == "slab") size = "（厚さ " + mm(b->z1 - b->z0) + "）";
     // Lane drawlabels (D-20): what to do, not a bare 「層の入力なし」.
-    t.rows.push_back({part, "層は未入力（壁・屋根・床の種類に層を入れると描きます）" + size, "", insulation});
+    // Lane structdraw (C-5): the drawing's words, not the app's guidance.
+    t.rows.push_back({part, "構成 未入力" + size, "", insulation});
     return;
   }
   // The type's name on a row of its own (a long name beside the first layer ran into the next column).
@@ -685,6 +706,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     RoomFinish finish;
     std::optional<double> ceiling;  // world z of the ceiling's underside
     std::optional<double> slopedHere;  // lane nobori4: a sloped ceiling's underside over the cut (world z)
+    bool ceilingBody = false;          // lane structdraw (C-5): a ceiling body drawn (else its line is drawn here)
   };
   std::vector<Storey> storeys;
   const gp_Pnt inside = cut.point.Translated(outward * (wall.inner - 600.0));
@@ -707,7 +729,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         if (kindOf(o) != "ceiling" || !document.isVisible(o.id)) continue;
         const auto room = o.attributes.find("room");
         if (room == o.attributes.end() || room->second != st.room->id) continue;
-        if (const auto b = boxOf(document, o)) st.ceiling = b->z0;
+        if (const auto b = boxOf(document, o)) st.ceiling = b->z0, st.ceilingBody = true;
       }
       if (!st.ceiling && st.finish.ceilingHeight > 0) st.ceiling = st.floor + st.finish.ceilingHeight;
       st.slopedHere = slopedCeilingHere(document, *st.room, st.finish, inside);  // lane nobori4
@@ -939,14 +961,25 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
                       it->ceiling ? "天井高 " + mm(*it->ceiling - it->floor) : "天井高 未入力"});
     t.rows.push_back({"", "壁：" + word(f.wall), "", ""});
     t.rows.push_back({"", "天井：" + word(f.ceiling), "", ""});
-    if (it->ceiling) callout(face + 600.0, *it->ceiling, "天井");
+    if (it->ceiling) {
+      // Lane structdraw (C-5): with no ceiling body (its height only from the finish), its line drawn (the 「天井」 leader
+      // pointed at nothing).
+      if (!it->ceilingBody) {
+        draw::Item ceilingLine;
+        ceilingLine.kind = draw::Item::Kind::Line;
+        ceilingLine.pen = draw::Pen::Visible;
+        ceilingLine.points = {gp_Pnt2d(face, at(*it->ceiling)), gp_Pnt2d(across(wall.inner - kInside), at(*it->ceiling))};
+        view.items.push_back(std::move(ceilingLine));
+      }
+      callout(face + 600.0, *it->ceiling, "天井");
+    }
   }
   if (const std::string type = foundationType(document); !type.empty()) {
     std::string note;
     if (baseTop && ground) note = "天端：地盤面 +" + mm(*baseTop - *ground);
     t.rows.push_back({"基礎", type, "", note});
     t.rows.push_back({"", "寸法・配筋は基礎伏図と基礎の断面詳細図による", "", ""});
-    if (baseTop) callout(core, *baseTop - 150.0, "基礎");
+    if (baseTop) callout(core, *baseTop - 150.0, foundationWords(document));  // lane structdraw (C-5): with its sizes
   }
   // Lane sectab (例題H の 2 回目の比べ 見2): the wall named as a reader finds it (its side, by the true north when given), not
   // by the app's own name for it (「Wall 27」) or its id; a name the person gave is kept.

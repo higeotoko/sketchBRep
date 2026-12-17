@@ -104,6 +104,13 @@ struct Figures {
   }
   // A leader from a part to its words, written left-aligned at the leader's end.
   void label(double u, double v, double tu, double tv, const std::string& words) {
+    // Lane structdraw (C-7): words to the left of their part end at the leader (right-aligned); the leader's end was left
+    // as a dot before words written rightwards from it (「･柱」).
+    if (tu < u) {
+      line(Pen::Text, u, v, tu + 20, tv);
+      text(tu, tv, words, 2.5, 2);
+      return;
+    }
     line(Pen::Text, u, v, tu - 20, tv);
     text(tu, tv, words);
   }
@@ -120,6 +127,15 @@ struct Figures {
     }
   }
 };
+
+// Lane structdraw (C-7): the hardware of the marks, by their abbreviations (告示1460号 表三 as the N value calculation
+// names them: CP-L, VP, HD-B20 ...).
+std::string hardwareOf(const std::map<std::string, int>& marks) {
+  std::string s;
+  for (const auto& j : construction::jointMethods())
+    if (marks.count(j.mark)) s += (s.empty() ? "" : "・") + j.abbreviation;
+  return s.empty() ? std::string("金物") : s;
+}
 
 std::string joinMarks(const std::map<std::string, int>& marks) {
   std::string s;
@@ -166,7 +182,15 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   const Section sill = section({"sill"}, {120, 120}, &knownSill);
   const Section column = section({"column", "through_column"}, {120, 120}, &knownColumn);
   const Section beam = section({"rim_beam", "eave_beam", "floor_beam"}, {120, 240}, &knownBeam);
-  const Section girder = section({"floor_beam", "rim_beam"}, {120, 240}, &knownGirder);
+  Section girder = section({"floor_beam", "rim_beam"}, {120, 240}, &knownGirder);
+  // Lane structdraw (C-7): the beam's end on a member at least as deep (the 小梁 120×150 drawn under a 120×240 beam read
+  // upside down): the deeper of the two carries the other.
+  Section endBeam = section({"floor_beam", "rim_beam"}, {120, 240});
+  {
+    const Section rim = section({"rim_beam", "eave_beam", "floor_beam"}, {120, 240});
+    girder = rim.d >= endBeam.d ? rim : endBeam;
+    if (rim.d < endBeam.d) endBeam = rim;
+  }
   const Section brace = section({"brace"}, {45, 90}, &knownBrace);
   double jointOffset = 150;
   for (const Object& o : document.objects())
@@ -246,8 +270,8 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     if (hold) {
       f.box(Pen::Visible, -column.w / 2 - 8, sill.d + 60, -column.w / 2, sill.d + 460);
       f.line(Pen::Hidden, -column.w / 2 - 40, stemTop - 330, -column.w / 2 - 40, sill.d + 100);
-      f.label(-column.w / 2 - 8, sill.d + 400, -half - 1100, sill.d + 400, "引き寄せ金物（記号）");
-      f.label(-column.w / 2 - 40, stemTop - 250, -half - 1100, stemTop - 250, "ホールダウン用アンカーボルト（記号）");
+      f.label(-column.w / 2 - 8, sill.d + 400, -half - 1100, sill.d + 400, "引き寄せ金物 " + hardwareOf(holdDown(feet)));
+      f.label(-column.w / 2 - 40, stemTop - 250, -half - 1100, stemTop - 250, "ホールダウン用アンカーボルト");
     }
     f.label(bolt, stemTop - 200, half + 150, stemTop - 200, "アンカーボルト");
     f.label(half - 100, sill.d / 2, half + 150, sill.d / 2 + 60, "土台 " + mm(sill.w) + "×" + mm(sill.d));
@@ -272,7 +296,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     f.label(half - 100, top - beam.d / 2, half + 150, top - beam.d / 2, "横架材 " + mm(beam.w) + "×" + mm(beam.d));
     f.label(-column.w / 2, top - beam.d - 600, half + 150, top - beam.d - 600, "柱");
     if (!heads.empty())
-      f.label(column.w / 2 + 8, top - beam.d - 200, half + 150, top - beam.d - 300, "金物（記号）");
+      f.label(column.w / 2 + 8, top - beam.d - 200, half + 150, top - beam.d - 300, "柱頭金物 " + hardwareOf(heads));
     std::vector<std::string> lines{"N値の接合方法（柱頭）：" + (heads.empty() ? std::string("求めた柱なし") : joinMarks(heads))};
     if (open > 0) lines.push_back("N値を求められない柱 " + std::to_string(open) + "（柱頭柱脚金物算定表）");
     f.caption(-half, top - beam.d - 1000 - 250, "2 柱頭（横架材）", lines);
@@ -293,15 +317,31 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     const double len = 1050;
     const gp_Vec2d w = across * (brace.d / 2);
     const gp_Pnt2d a(0 + brace.d / 2 / std::sin(ang), 0), b = a.Translated(along * len);
+    // Lane structdraw (C-7): the brace's end cut at the sill's top and the column's face (it lay over both), as it is fitted
+    // (the band from before the corner, kept where u >= 0 and v >= 0).
+    std::vector<gp_Pnt2d> band{a.Translated(-along * 400 - w), a.Translated(-along * 400 + w), b.Translated(w), b.Translated(-w)};
+    for (int side = 0; side < 2; ++side) {
+      std::vector<gp_Pnt2d> kept;
+      const auto in = [&](const gp_Pnt2d& p) { return side == 0 ? p.X() >= 0 : p.Y() >= 0; };
+      for (std::size_t k = 0; k < band.size(); ++k) {
+        const gp_Pnt2d& p = band[k];
+        const gp_Pnt2d& q = band[(k + 1) % band.size()];
+        if (in(p)) kept.push_back(p);
+        if (in(p) != in(q)) {
+          const double t = side == 0 ? p.X() / (p.X() - q.X()) : p.Y() / (p.Y() - q.Y());
+          kept.emplace_back(p.X() + (q.X() - p.X()) * t, p.Y() + (q.Y() - p.Y()) * t);
+        }
+      }
+      band = std::move(kept);
+    }
     Item br;
     br.kind = Item::Kind::Polyline;
     br.pen = Pen::Visible;
     br.closed = true;
-    br.points = {f.P(a.X() - w.X(), a.Y() - w.Y()), f.P(a.X() + w.X(), a.Y() + w.Y()), f.P(b.X() + w.X(), b.Y() + w.Y()),
-                 f.P(b.X() - w.X(), b.Y() - w.Y())};
+    for (const gp_Pnt2d& p : band) br.points.push_back(f.P(p.X(), p.Y()));
     f.view.items.push_back(br);
-    if (count("brace_plate") > 0) f.box(Pen::Visible, 0, 0, 160, 260);  // 筋かい端金物（記号）
-    f.label(160, 200, 700, 300, "筋かい端金物（記号）");
+    if (count("brace_plate") > 0) f.box(Pen::Visible, 0, 0, 160, 260);  // 筋かい端金物
+    f.label(160, 200, 700, 300, "筋かい端金物（筋かいプレート等）");
     f.label(b.X() * 0.7, b.Y() * 0.7, 700, 900, "筋かい " + mm(brace.w) + "×" + mm(brace.d));
     f.label(-column.w / 2, 950, 700, 1050, "柱");
     f.label(1100, -sill.d / 2, 1450, -sill.d / 2, "土台");
@@ -342,14 +382,14 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   {
     const double half = 900;
     f.box(Pen::Visible, -half, -girder.w / 2, half, girder.w / 2);
-    f.box(Pen::Visible, -beam.w / 2, girder.w / 2, beam.w / 2, girder.w / 2 + 800);
+    f.box(Pen::Visible, -endBeam.w / 2, girder.w / 2, endBeam.w / 2, girder.w / 2 + 800);
     if (count("beam_end_plate") > 0) {
-      f.box(Pen::Visible, beam.w / 2, -girder.w / 2 + 20, beam.w / 2 + 8, girder.w / 2 + 350);  // 梁端金物（記号）
-      f.circle(Pen::Visible, beam.w / 2 + 4, girder.w / 2 + 250, 8);
+      f.box(Pen::Visible, endBeam.w / 2, -girder.w / 2 + 20, endBeam.w / 2 + 8, girder.w / 2 + 350);  // 梁端金物
+      f.circle(Pen::Visible, endBeam.w / 2 + 4, girder.w / 2 + 250, 8);
     }
-    f.label(beam.w / 2 + 8, girder.w / 2 + 200, 500, girder.w / 2 + 500, "梁端金物（記号）");
+    f.label(endBeam.w / 2 + 8, girder.w / 2 + 200, 500, girder.w / 2 + 500, "梁端金物（羽子板ボルト等）");
     f.label(half - 100, 0, half + 150, 0, "受け材 " + mm(girder.w) + "×" + mm(girder.d));
-    f.label(0, girder.w / 2 + 700, 500, girder.w / 2 + 800, "梁 " + mm(beam.w) + "×" + mm(beam.d));
+    f.label(0, girder.w / 2 + 700, 500, girder.w / 2 + 800, "梁 " + mm(endBeam.w) + "×" + mm(endBeam.d));
     f.caption(-half, -girder.w / 2 - 300, "5 梁端（平面）",
               {"梁端金物 " + std::to_string(count("beam_end_plate")) + " か所（製品未選定）",
                "継手・仕口の構造方法：" + (specs.joints.empty() ? std::string("未入力（構造の仕様）") : specs.joints)});

@@ -202,7 +202,7 @@ TEST_F(DrawLabels, EachMemberHasOneMarkOfItsOwnLetters) {
   const draw::Table t = doc::memberMarkTable(copy);
   ASSERT_GE(t.headers.size(), 5u);
   EXPECT_EQ(t.headers[1], "名称");
-  EXPECT_EQ(t.headers[3], "樹種等");
+  EXPECT_EQ(t.headers[5], "樹種等");  // lane structdraw (C-2): after 長さ・本数
   std::set<std::string> symbols;
   for (const auto& row : t.rows) {
     EXPECT_TRUE(symbols.insert(row[0]).second) << "two rows of " << row[0];

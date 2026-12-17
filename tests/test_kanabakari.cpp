@@ -194,7 +194,7 @@ TEST_F(Kanabakari, DrawnFromTheModelThroughTheWallTheProgramPicks) {
   EXPECT_EQ((*row(t, "床（2FL）"))[1], "種類：F2");
   EXPECT_TRUE(std::any_of(t.rows.begin(), t.rows.end(), [](const auto& r) { return r[1] == "フローリング" && r[2] == "12"; }));
   ASSERT_NE(row(t, "床（1FL）"), nullptr);
-  EXPECT_NE((*row(t, "床（1FL）"))[1].find("層は未入力（壁・屋根・床の種類に層を入れると描きます）（厚さ 150）"), std::string::npos);  // lane drawlabels (D-20)
+  EXPECT_NE((*row(t, "床（1FL）"))[1].find("構成 未入力（厚さ 150）"), std::string::npos);  // lane drawlabels (D-20), structdraw (C-5)
   ASSERT_NE(row(t, "仕上げ（居間・1FL）"), nullptr);
   const auto living = static_cast<std::size_t>(row(t, "仕上げ（居間・1FL）") - t.rows.data());
   ASSERT_LT(living + 2, t.rows.size());
@@ -341,7 +341,7 @@ TEST(KanabakariBare, WithoutGroundRoofOrRooms) {
   bool noRoof = false, noLayers = false;
   for (const auto& r : d.table.rows) {
     noRoof = noRoof || (r[0] == "屋根" && r[1] == "この断面に屋根がありません");
-    noLayers = noLayers || (r[0] == "外壁" && r[1].find("層は未入力") != std::string::npos);  // lane drawlabels (D-20)
+    noLayers = noLayers || (r[0] == "外壁" && r[1].find("構成 未入力") != std::string::npos);  // lane drawlabels (D-20), structdraw (C-5)
   }
   EXPECT_TRUE(noRoof);
   EXPECT_TRUE(noLayers);

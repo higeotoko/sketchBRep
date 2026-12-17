@@ -1137,7 +1137,8 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
 // Lane structdraw (A-5): a framing plan's own marks that its legend names (the columns, the 小屋束, the 上階柱, the
 // hold-down anchors): the legend is on every framing plan that draws one (some sheets had it, some not).
 bool framingMarks(const std::set<std::string>& symbols) {
-  for (const char* k : {"column_cut", "through_column", "lower_column", "upper_column", "roof_post", "hold_down_anchor", "floor_hole",
+  for (const char* k : {"joist_dashed", "frame_column", "frame_through", "upper_column_box", "column_both", "roof_fall", "foundation_section_mark",
+                        "column_cut", "through_column", "lower_column", "upper_column", "roof_post", "hold_down_anchor", "floor_hole",
                         "floor_hole_stair"})
     if (symbols.count(k)) return true;
   return false;
@@ -1214,9 +1215,12 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
     }
   // docs/326: the cut layers' hatching drawn on the sheet: a small cut box hatched the same way, after the lines.
   std::vector<std::pair<int, std::string>> hatches;
-  if (hatchPatterns.count(2)) hatches.push_back({2, "構造用の木材の切り口（柱・間柱・土台など）"});
-  if (hatchPatterns.count(1)) hatches.push_back({1, "合板・野地板・面材の切り口"});
-  if (hatchPatterns.count(3)) hatches.push_back({29, "断熱材（充填・板状）"});  // lane structdraw (A-6)
+  if (hatchPatterns.count(2)) hatches.push_back({2, "構造用の木材の切り口（柱・間柱の層）"});
+  if (hatchPatterns.count(5)) hatches.push_back({38, "構造材の切り口（柱・梁・桁・土台など）"});  // lane structdraw (建築工事標準詳細図 p.3)
+  if (hatchPatterns.count(4)) hatches.push_back({39, "補助構造材の切り口（間柱・根太・垂木など）"});
+  if (hatchPatterns.count(1)) hatches.push_back({1, "合板・野地板・面材の切り口（積層の線）"});
+  if (hatchPatterns.count(3)) hatches.push_back({29, "断熱材（繊維系）"});  // lane structdraw (A-6)
+  if (hatchPatterns.count(6)) hatches.push_back({40, "断熱材（発泡系。材料名は引出線の字）"});
   if (symbols.count("through_column")) hatches.push_back({3, "通し柱"});  // docs/327: a ringed column
   if (symbols.count("column_cut")) hatches.push_back({13, "管柱"});         // docs/340: a crossed square
   if (symbols.count("stud_cut")) hatches.push_back({14, "間柱"});           // docs/340: one diagonal
@@ -1255,17 +1259,25 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("floor_hole_stair")) hatches.push_back({23, "床の開口（階段）"});
   if (symbols.count("floor_hole")) hatches.push_back({23, "床の開口（吹抜）"});
   // docs/364: the 基礎・土台伏図's marks.
-  if (symbols.count("anchor_bolt")) hatches.push_back({15, "アンカーボルト M12（継手の上木側・耐力壁の両端・間隔2.7 m以下）"});
+  if (symbols.count("anchor_bolt")) hatches.push_back({15, "アンカーボルト M12（土台緊結用。継手の上木側・耐力壁の両端・間隔2.7 m以下）"});
   if (symbols.count("sill_joint")) hatches.push_back({16, "土台の継手"});
   if (symbols.count("member_joint")) hatches.push_back({16, "継手（土台・大引・胴差・床梁・桁・棟木など。定尺を超える所）"});  // lane floorfound (D-18)
   if (symbols.count("floor_plan_sill")) hatches.push_back({22, "土台（外形。符号は基礎・土台伏図）"});  // lane floorfound (D-24)
-  if (symbols.count("upper_column")) hatches.push_back({24, "上階柱（□▼：下に1階の柱が無く、梁で受ける2階の柱）・受け梁（太線）"});  // lane posts (D-5), structdraw (A-4)
-  if (symbols.count("lower_column")) hatches.push_back({13, "下階の柱（1階の管柱。この階の梁を受ける）"});  // lane structdraw (A-2)
+  if (symbols.count("upper_column")) hatches.push_back({24, "受け梁（太線：下に柱の無い上の階の柱を受ける梁）"});  // lane posts (D-5), structdraw
+  // lane structdraw: the framing plans' columns as the S3 example (日本住宅・木材技術センター) draws them
+  if (symbols.count("frame_column")) hatches.push_back({33, "柱（この階の柱、□）"});
+  if (symbols.count("lower_column")) hatches.push_back({34, "下の階の柱（×）"});
+  if (symbols.count("joist_dashed")) hatches.push_back({41, "根太（破線）"});  // lane structdraw (S3 の凡例)
+  if (symbols.count("upper_column_box")) hatches.push_back({35, "上の階の柱（二重の□）"});
+  if (symbols.count("column_both")) hatches.push_back({36, "上下の階の柱が重なる所（□に×）"});
+  if (symbols.count("frame_through")) hatches.push_back({37, "通し柱（柱の□を囲む大きい○）"});
+  if (symbols.count("roof_fall")) hatches.push_back({31, "屋根の流れ（矢印は下り）・勾配、軒先・棟（破線）"});  // lane structdraw (C-4)
+  if (symbols.count("foundation_section_mark")) hatches.push_back({32, "基礎の断面記号（F1：構造詳細図）"});  // lane structdraw (C-6)
   if (symbols.count("hold_down_anchor"))  // lane structdraw (A-1)
-    hatches.push_back({26, "ホールダウン用アンカーボルト（柱脚に引き寄せ金物（へ）〜（ぬ）の要る1階の柱。柱頭柱脚金物算定表）"});
+    hatches.push_back({26, "アンカーボルト M16（引き寄せ金物用。柱脚に（へ）〜（ぬ）の要る1階の柱）"});
   if (symbols.count("through_column_elevation")) hatches.push_back({25, "通し柱（土台から桁まで1本。胴差・床梁は柱の横に差す）"});  // lane posts (D-15)
   if (symbols.count("floor_post")) hatches.push_back({21, "床束（大引の下。鋼製束の製品は接合金物の一覧）"});  // lane framefix (D-2)
-  if (symbols.count("roof_post")) hatches.push_back({27, "小屋束（■。母屋・棟木・登り梁の下）"});  // lane roofframe (D-21), structdraw (A-5)
+  if (symbols.count("roof_post")) hatches.push_back({27, "小屋束（小さい○。母屋・棟木・登り梁の下）"});  // lane roofframe (D-21), structdraw
   if (symbols.count("foundation_pile")) hatches.push_back({20,"杭（基礎ぐい）の中心。番号・位置は杭位置図、仕様は杭の仕様表"});  // lane pile2
   for (const std::string& symbol : symbols)  // docs/lanes/struct2 (A7-2): the 床下の換気孔 (令22条)
     if (symbol.rfind("underfloor_vent|", 0) == 0) hatches.push_back({18, "床下の換気孔（令第22条）　" + symbol.substr(16)});
@@ -1339,20 +1351,8 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
-      if (hatches[h].first == 24) {  // lane posts (D-5): the 上階柱 as the 2階床伏図 draws it (its square, a ▼ in it)
-        const double cx = x + sample / 2;
-        Item box;
-        box.kind = Item::Kind::Polyline;
-        box.pen = Pen::Visible;
-        box.closed = true;
-        box.points = {P(cx - 1.2, y - 1.2), P(cx + 1.2, y - 1.2), P(cx + 1.2, y + 1.2), P(cx - 1.2, y + 1.2)};
-        items.push_back(std::move(box));
-        Item down;
-        down.kind = Item::Kind::Fill;
-        down.points = {P(cx - 0.8, y + 0.6), P(cx + 0.8, y + 0.6), P(cx, y - 0.8)};
-        items.push_back(std::move(down));
-        // lane structdraw (A-4): the 受け梁's thick line beside it
-        items.push_back(line(Pen::Cut, P(cx + 2.2, y), P(x + sample, y)));
+      if (hatches[h].first == 24) {  // lane posts (D-5), structdraw: the 受け梁's thick line
+        items.push_back(line(Pen::Cut, P(x + 1, y), P(x + sample - 1, y)));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -1378,31 +1378,25 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
-      if (hatches[h].first == 27) {  // lane structdraw (A-5): the 小屋束's mark as drawn (a solid small square)
-        const double cx = x + sample / 2, r = 0.7;
-        Item square;
-        square.kind = Item::Kind::Fill;
-        square.pen = Pen::Visible;
-        square.closed = true;
-        square.points = {P(cx - r, y - r), P(cx + r, y - r), P(cx + r, y + r), P(cx - r, y + r)};
-        items.push_back(std::move(square));
-        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
-        continue;
-      }
-      if (hatches[h].first == 26) {  // lane structdraw (A-1): the hold-down anchor bolt (◎: a ring round the bolt's ●)
-        const double cx = x + sample / 2;
+      if (hatches[h].first == 27) {  // lane structdraw: the 小屋束's mark as drawn (a small open ring)
+        const double cx = x + sample / 2, r = 0.6;
         Item ring;
         ring.kind = Item::Kind::Polyline;
         ring.pen = Pen::Visible;
         ring.closed = true;
-        Item dot = ring;
-        dot.kind = Item::Kind::Fill;
-        for (int k = 0; k < 24; ++k) {
-          ring.points.push_back(P(cx + 1.2 * std::cos(k * M_PI / 12), y + 1.2 * std::sin(k * M_PI / 12)));
-          dot.points.push_back(P(cx + 0.6 * std::cos(k * M_PI / 12), y + 0.6 * std::sin(k * M_PI / 12)));
-        }
+        for (int k = 0; k < 24; ++k) ring.points.push_back(P(cx + r * std::cos(k * M_PI / 12), y + r * std::sin(k * M_PI / 12)));
         items.push_back(std::move(ring));
-        items.push_back(std::move(dot));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 26) {  // lane structdraw: the M16 anchor bolt (△, open)
+        const double cx = x + sample / 2;
+        Item tri;
+        tri.kind = Item::Kind::Polyline;
+        tri.pen = Pen::Visible;
+        tri.closed = true;
+        tri.points = {P(cx, y + 1.1), P(cx - 0.95, y - 0.55), P(cx + 0.95, y - 0.55)};
+        items.push_back(std::move(tri));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -1410,14 +1404,15 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         const double cx = x + sample / 2;
         Item mark;
         if (hatches[h].first == 15) {
-          mark.kind = Item::Kind::Fill;
-          for (int k = 0; k < 16; ++k) mark.points.push_back(P(cx + std::cos(k * M_PI / 8), y + std::sin(k * M_PI / 8)));
+          mark.kind = Item::Kind::Polyline;  // lane structdraw: ○ (open)
+          mark.closed = true;
+          for (int k = 0; k < 16; ++k) mark.points.push_back(P(cx + 0.8 * std::cos(k * M_PI / 8), y + 0.8 * std::sin(k * M_PI / 8)));
         } else {
           // lane structdraw (A-4): as drawn: a member (two lines), the short line across it and the small ▼ by it
           items.push_back(line(Pen::Visible, P(x, y - 0.6), P(x + sample, y - 0.6)));
           items.push_back(line(Pen::Visible, P(x, y + 0.6), P(x + sample, y + 0.6)));
           items.push_back(line(Pen::Visible, P(cx, y - 1.2), P(cx, y + 1.2)));
-          mark.kind = Item::Kind::Fill;
+          mark.kind = Item::Kind::Polyline;  // ▽ open
           mark.closed = true;
           mark.points = {P(cx, y + 1.2), P(cx - 0.5, y + 2.2), P(cx + 0.5, y + 2.2)};
         }
@@ -1495,6 +1490,30 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
+      if (hatches[h].first >= 33 && hatches[h].first <= 37) {  // lane structdraw: the framing plans' columns
+        const double cx = x + sample / 2, hw = 1.0;
+        const int code = hatches[h].first;
+        const gp_Pnt2d a = P(cx - hw, y - hw), b = P(cx + hw, y - hw), c = P(cx + hw, y + hw), d = P(cx - hw, y + hw);
+        if (code != 34) {
+          Item sq;
+          sq.kind = Item::Kind::Polyline;
+          sq.pen = Pen::Visible;
+          sq.closed = true;
+          sq.points = {a, b, c, d};
+          items.push_back(sq);
+          if (code == 35) {
+            sq.points = {P(cx - hw - 0.4, y - hw - 0.4), P(cx + hw + 0.4, y - hw - 0.4), P(cx + hw + 0.4, y + hw + 0.4), P(cx - hw - 0.4, y + hw + 0.4)};
+            items.push_back(sq);
+          }
+        }
+        if (code == 34 || code == 36) {
+          items.push_back(line(Pen::Visible, a, c));
+          items.push_back(line(Pen::Visible, d, b));
+        }
+        if (code == 37) items.push_back(circle(Pen::Visible, P(cx, y), 1.5 * s));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
       if (hatches[h].first == 28) {  // lane drawlabels: the small square on the column, the leader to its number
         const double cx = x + 2.5, nx = x + sample - 2.5;
         Item small;
@@ -1515,9 +1534,9 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         const int code = hatches[h].first;
         const double cx = x + sample / 2;
         if (code == 6) items.push_back(line(Pen::Visible, P(x + 2, y), P(x + sample - 2, y)));
-        if (code == 7) {
-          items.push_back(line(Pen::Visible, P(x + 2, y - 0.5), P(x + sample - 2, y - 0.5)));
-          items.push_back(line(Pen::Visible, P(x + 2, y + 0.5), P(x + sample - 2, y + 0.5)));
+        if (code == 7) {  // lane structdraw (D-3): as drawn, 0.8 each side
+          items.push_back(line(Pen::Visible, P(x + 2, y - 0.8), P(x + sample - 2, y - 0.8)));
+          items.push_back(line(Pen::Visible, P(x + 2, y + 0.8), P(x + sample - 2, y + 0.8)));
         }
         if (code == 8) items.push_back(line(Pen::Cut, P(x + 2, y), P(x + sample - 2, y)));
         if (code == 9 || code == 10) {
@@ -1530,6 +1549,58 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
           items.push_back(text(Pen::Text, P(cx, y), "n", 1.8, 1, 1));
           if (code == 10) items.push_back(circle(Pen::Visible, P(cx, y), 1.2 * std::sqrt(2.0) * 1.1 * s));
         }
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 41) {  // lane structdraw: the joist as drawn (two dashed lines)
+        items.push_back(line(Pen::Hidden, P(x, y - 0.5), P(x + sample, y - 0.5)));
+        items.push_back(line(Pen::Hidden, P(x, y + 0.5), P(x + sample, y + 0.5)));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 31) {  // lane structdraw (C-4): the fall's arrow and a dashed line
+        items.push_back(line(Pen::Visible, P(x + 1, y + 0.8), P(x + sample - 3, y + 0.8)));
+        Item head;
+        head.kind = Item::Kind::Polyline;
+        head.pen = Pen::Visible;
+        head.closed = true;
+        head.points = {P(x + sample - 1, y + 0.8), P(x + sample - 3, y + 1.4), P(x + sample - 3, y + 0.2)};
+        items.push_back(std::move(head));
+        items.push_back(line(Pen::Hidden, P(x + 1, y - 0.9), P(x + sample - 1, y - 0.9)));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 32) {  // lane structdraw (C-6): the section mark across a stem
+        items.push_back(line(Pen::Visible, P(x + 2, y - 0.5), P(x + sample - 2, y - 0.5)));
+        items.push_back(line(Pen::Visible, P(x + 2, y + 0.5), P(x + sample - 2, y + 0.5)));
+        items.push_back(line(Pen::Cut, P(x + sample / 2, y - 1.6), P(x + sample / 2, y + 1.6)));
+        items.push_back(text(Pen::Text, P(x + sample / 2 + 1.2, y + 1.6), "F1", 1.8, 0, 1));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 38 || hatches[h].first == 39 || hatches[h].first == 40 || hatches[h].first == 1) {
+        // lane structdraw: × over a cut, one diagonal, a diagonal grid, the stacked lines of a sheet
+        const double hw = hatches[h].first == 1 || hatches[h].first == 40 ? sample / 2 : 1.4;
+        const double cx = x + sample / 2;
+        Item box;
+        box.kind = Item::Kind::Polyline;
+        box.pen = Pen::Cut;
+        box.closed = true;
+        box.points = {P(cx - hw, y0), P(cx + hw, y0), P(cx + hw, y1), P(cx - hw, y1)};
+        items.push_back(box);
+        if (hatches[h].first == 38 || hatches[h].first == 39) items.push_back(line(Pen::Visible, P(cx - hw, y0), P(cx + hw, y1)));
+        if (hatches[h].first == 38) items.push_back(line(Pen::Visible, P(cx - hw, y1), P(cx + hw, y0)));
+        if (hatches[h].first == 1)
+          for (const double f : {1.0 / 3.0, 2.0 / 3.0}) items.push_back(line(Pen::Visible, P(cx - hw, y0 + (y1 - y0) * f), P(cx + hw, y0 + (y1 - y0) * f)));
+        if (hatches[h].first == 40)
+          for (double u = cx - hw - 3.0; u < cx + hw; u += 1.0) {
+            for (const double sgn : {1.0, -1.0}) {
+              const double ua = std::max(u, cx - hw), ub = std::min(u + (y1 - y0), cx + hw);
+              if (ub <= ua) continue;
+              const double va = sgn > 0 ? y0 + (ua - u) : y1 - (ua - u), vb = sgn > 0 ? y0 + (ub - u) : y1 - (ub - u);
+              items.push_back(line(Pen::Visible, P(ua, va), P(ub, vb)));
+            }
+          }
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -3074,7 +3145,11 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const double noteY = framingLegend ? kMargin + kTitleH + 3 : kMargin + 4;
     items.push_back(
         text(Pen::Text, P(kLeftMargin + 2, noteY), "概略検討用／断面・接合未照査", 2.5, 0, 0));
-    if (view.spec.framingPreset == "foundation")
+    // lane structdraw (C-1): the foundation's 「別途確認」 only when the plan says it (no foundation plan in the model)
+    const bool unknownFoundation = std::any_of(view.notes.begin(), view.notes.end(), [](const std::string& n) {
+      return n.find("基礎形状の有無") != std::string::npos;
+    });
+    if (view.spec.framingPreset == "foundation" && (view.spec.pilePlan || unknownFoundation))
       items.push_back(text(Pen::Text, P(kLeftMargin + 2, noteY + 5),
                            view.spec.pilePlan ? "杭の支持力・杭頭の接合は未照査（杭の仕様表）" : "基礎形状の有無・寸法は別途確認", 2.5, 0, 0));
   }

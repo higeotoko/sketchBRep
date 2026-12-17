@@ -450,8 +450,13 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
     line(Pen::Ground, P(u0, *gl), P(u1, *gl));
     for (double u = u0 + 60; u + 80 < -sw / 2 - 100; u += 160) line(Pen::Visible, P(u + 80, *gl), P(u, *gl - 80));
     note(P(u0, *gl + 60), "GL", 0);
-    dim(P(-sw / 2, *gl), P(-sw / 2, top), gp_Vec2d(-600, 0));       // 立上りの地上部分
-    dim(P(-sw / 2, *gl), P(-sw / 2, bottom), gp_Vec2d(-600, 0));    // 根入れ
+    // Lane structdraw (C-6): named (a bare 「374」 read as nothing in particular).
+    // (S4 熊本県の作成例 p.14 の名前「地上高さ」「根入れ深さ」; the values as the other dimensions, no unit)
+    char above[48], below[48];
+    std::snprintf(above, sizeof above, "地上高さ %.0f", top - *gl);
+    std::snprintf(below, sizeof below, "根入れ深さ %.0f", *gl - bottom);
+    view.dimensions.push_back({P(-sw / 2, *gl), P(-sw / 2, top), gp_Vec2d(-600, 0), above});
+    view.dimensions.push_back({P(-sw / 2, *gl), P(-sw / 2, bottom), gp_Vec2d(-600, 0), below});
   }
   // Lane pile2 (docs/lanes/pile2.md): the pile's head under the section, when the plan has piles: a pipe of the diameter
   // given from the concrete's bottom over it (up into the concrete by spec.embed_mm when given), cut off by a break line
@@ -508,6 +513,8 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
   else
     view.calculationNotes.push_back("基礎計画（generate_foundation）の寸法と配筋の入力から描いた断面です。");
   view.calculationNotes.push_back("各寸法と平成12年建設省告示第1347号の数値との照合は、基礎・地盤説明書に示します。");
+  // Lane structdraw (C-6): the section's mark, as the 基礎・土台伏図 marks where it is cut.
+  view.calculationNotes.push_back("断面記号 F1：外周の立上り（基礎・土台伏図の F1 の所）。内部の立上りはこの紙の右の図。");
   return view;
 }
 
