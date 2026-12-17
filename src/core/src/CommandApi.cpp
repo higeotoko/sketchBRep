@@ -6068,13 +6068,14 @@ const std::vector<CommandDef>& commands() {
        "docs/397 (令22条): underfloor_vent (vents: 換気孔 / packing: 基礎パッキン), vent_spacing_mm, vent_area_cm2, "
        "packing_cm2_per_m (the product's effective area per metre), rodent_guard (ねずみの侵入を防ぐ設備); airtight: 気密パッキン "
        "(基礎断熱, no vents). Lane sheetnotes: rafter_tie (垂木と軒桁の留め付け, e.g. ひねり金物 ST-15: 接合金物の一覧), water_heater "
-       "(給湯設備の転倒防止, 令129条の2の3), supply_pipe (給水・給湯管の材料), drain_pipe (排水管・桝の材料, 勾配): 仕様表 (令129条の2の4).",
+       "(給湯設備の転倒防止, 令129条の2の3), supply_pipe (給水・給湯管の材料), drain_pipe (排水管・桝の材料, 勾配): 仕様表 (令129条の2の4). "
+       "Lane structdraw: floor_nailing (床下地合板のくぎと間隔, e.g. N75 @150: the 床伏図's note with the sheathing's kind and thickness).",
        SCHEMA({"type": "object", "properties": {"roofing": {"type": "string"}, "frame_method": {"type": "string"},
                "joints": {"type": "string"}, "wall_base": {"type": "string"}, "decay": {"type": "string"},
                "source": {"type": "string"}, "underfloor_vent": {"type": "string"}, "vent_spacing_mm": {"type": "number"},
                "vent_area_cm2": {"type": "number"}, "packing_cm2_per_m": {"type": "number"},
                "rodent_guard": {"type": "boolean"}, "rafter_tie": {"type": "string"}, "water_heater": {"type": "string"},
-               "supply_pipe": {"type": "string"}, "drain_pipe": {"type": "string"}}}),
+               "supply_pipe": {"type": "string"}, "drain_pipe": {"type": "string"}, "floor_nailing": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          doc::StructuralSpecs s;
          s.roofing = a.value("roofing", std::string());
@@ -6092,6 +6093,7 @@ const std::vector<CommandDef>& commands() {
          s.waterHeater = a.value("water_heater", std::string());
          s.supplyPipe = a.value("supply_pipe", std::string());
          s.drainPipe = a.value("drain_pipe", std::string());
+         s.floorNailing = a.value("floor_nailing", std::string());  // lane structdraw
          if (const auto done = m.setStructuralSpecs(s); !done) throw ApiError(done.message());
          return json{{"ok", true}};
        }},

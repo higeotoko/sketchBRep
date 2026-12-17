@@ -216,6 +216,10 @@ void MainWindow::showStructureInputsDialog(int tab) {
   auto* rafterTie = new QLineEdit(q(specs.rafterTie));
   rafterTie->setObjectName(QStringLiteral("specRafterTie"));
   rafterTie->setPlaceholderText(tr("例：ひねり金物 ST-15（垂木ごと）"));
+  // Lane structdraw: the 床伏図's note of the floor sheathing (its kind and thickness from the materials and the frame).
+  auto* floorNailing = new QLineEdit(q(specs.floorNailing));
+  floorNailing->setObjectName(QStringLiteral("specFloorNailing"));
+  floorNailing->setPlaceholderText(tr("例：N75 @150（外周・その他とも）"));
   auto* waterHeater = new QLineEdit(q(specs.waterHeater));
   waterHeater->setObjectName(QStringLiteral("specWaterHeater"));
   waterHeater->setPlaceholderText(tr("例：貯湯タンクをアンカーボルトで基礎に固定（製品の据付説明書による）"));
@@ -265,6 +269,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     form->addRow(tr("基礎パッキンの有効換気面積"), packing);
     form->addRow(QString(), rodent);
     form->addRow(tr("垂木と軒桁の留め付け"), rafterTie);
+    form->addRow(tr("床下地合板のくぎと間隔"), floorNailing);
     form->addRow(tr("給湯設備の転倒防止（令129条の2の3）"), waterHeater);
     form->addRow(tr("給水・給湯管（令129条の2の4）"), supplyPipe);
     form->addRow(tr("排水管・排水桝（令129条の2の4）"), drainPipe);
@@ -592,6 +597,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     sp.packingCm2PerM = packing->value();
     sp.rodentGuard = rodent->isChecked();
     sp.rafterTie = s(rafterTie->text());  // lane sheetnotes
+    sp.floorNailing = s(floorNailing->text());  // lane structdraw
     sp.waterHeater = s(waterHeater->text());
     sp.supplyPipe = s(supplyPipe->text());
     sp.drainPipe = s(drainPipe->text());
@@ -629,7 +635,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
                            specsBefore.ventAreaCm2 == sp.ventAreaCm2 && specsBefore.packingCm2PerM == sp.packingCm2PerM &&
                            specsBefore.rodentGuard == sp.rodentGuard && specsBefore.rafterTie == sp.rafterTie &&
                            specsBefore.waterHeater == sp.waterHeater && specsBefore.supplyPipe == sp.supplyPipe &&
-                           specsBefore.drainPipe == sp.drainPipe;
+                           specsBefore.drainPipe == sp.drainPipe && specsBefore.floorNailing == sp.floorNailing;
     Status status = Status::success();
     if (status && !sameMaterials()) status = modeler_.setStructuralMaterials(givenMaterials);
     if (status && !sameInterior()) status = modeler_.setInteriorMaterials(givenInterior);
