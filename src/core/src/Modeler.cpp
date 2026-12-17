@@ -12446,7 +12446,11 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
   const auto stored = storedRoof(document_, roofId);
   if (!stored) return out;
   const geom::RoofSpec roof = roofInFrame(stored->first, stored->second);
-  // Within the outline grown a little (walls stand on its lines).
+  // Lane persona1a (F-13, ペルソナ点検 若手・平屋): by default only the walls on the roof's outline (the outer walls and the
+  // gable-end walls, their line within 300 mm of an outline side) stand up to the roof; the partitions inside stay at
+  // their height (a ceiling's height, not up through the attic). An inner wall is fitted when named (fit_walls_to_roof
+  // walls). Before, every wall inside the outline was.
+  // On the outline grown a little (walls stand on its lines).
   auto within = [&](const gp_Pnt& p) {
     bool in = false;
     double nearest = 1e300;
@@ -12459,7 +12463,8 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
       const double t = ab.SquareMagnitude() < 1e-12 ? 0.0 : std::clamp(ap.Dot(ab) / ab.SquareMagnitude(), 0.0, 1.0);
       nearest = std::min(nearest, gp_Pnt(p.X(), p.Y(), 0).Distance(a.Translated(ab * t)));
     }
-    return in || nearest < 300.0;
+    (void)in;
+    return nearest < 300.0;
   };
   // The storey under the roof (docs/158): the highest level below its bearing height. Walls of
   // the storeys further down are not "under" it (fitted, they would stand up through the storeys

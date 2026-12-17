@@ -3941,8 +3941,9 @@ const std::vector<CommandDef>& commands() {
        }},
       {"fit_walls_to_roof",
        "Walls made by create_wall stand up to the underside of 'roof' (create_roof): made tall enough, then cut "
-       "to it (gable-end walls get their triangle). 'walls': ids, or omit for every wall under the roof (its line "
-       "within the roof's outline, starting below its bearing height). They stay walls (length, type, openings "
+       "to it (gable-end walls get their triangle). 'walls': ids, or omit for the walls on the roof's outline (lane "
+       "persona1a: the outer and gable-end walls, their line within 300 mm of an outline side, starting below its bearing "
+       "height; the partitions inside stay at their height unless named). They stay walls (length, type, openings "
        "editable) and are fitted again when the roof or the wall changes or moves. Refused, with nothing "
        "changed, for a wall reshaped by hand or wholly above the roof. One undo step.",
        SCHEMA({"type": "object", "properties": {"roof": {"type": "string"}, "walls": {"type": "array", "items": {"type": "string"}}},

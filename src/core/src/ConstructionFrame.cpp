@@ -552,6 +552,7 @@ struct Plan {
   std::vector<FloorLevel> levels;
   std::map<std::string, std::string> levelIds;
   std::map<std::string, double> heights;
+  bool levelsFromModel = false;  // lane persona1a (F-10): the frame stands on the model's GL / 1FL / 2FL
   json warnings = json::array(), spacing = json::array();
   std::vector<Opening> openings;
   std::set<std::string> keys;
@@ -1055,6 +1056,43 @@ struct Plan {
                     : fromType               ? "floor_type"
                     : floorBuildup == "standard" ? "standard" : "as_given";
     const double structure = floor1 == "joist" ? section("joist").depth : ply;
+    // Lane persona1a (F-10, ペルソナ点検 若手・平屋): a new frame on a model that already has its storeys' levels (named
+    // exactly GL, 1FL, 2FL: レベル編集, the walls and rooms drawn on them) stands on them: its 1FL is the model's 1FL (the
+    // foundation follows it down, as a 1FL given by the designer does), its GL the model's GL, a two-storey frame's 2FL the
+    // model's 2FL. Before, the frame added levels of its own (「木造架構 1 1FL」 +624 beside the model's 1FL +500): the
+    // storeys were counted twice (地上 2 階・延べ面積 2 倍・同じ平面図 2 枚). Only when the sill and the floor fit under the
+    // model's 1FL over its GL; else the frame makes its own as before and says the two 1FL apart. Given levels win.
+    if (!regenerating) {
+      json given = inputs.value("levels", json::object());
+      const auto named = [&](const char* title) -> const FloorLevel* {
+        for (const auto& l : levels)
+          if (l.name == title) return &l;
+        return nullptr;
+      };
+      const FloorLevel* fl = named("1FL");
+      const bool open = given.is_object() && !given.contains("first_fl") && !given.contains("foundation_top") &&
+                        !given.contains("sill_top") && !inputs.contains("foundation_top");
+      if (open && fl) {
+        const FloorLevel* g = given.contains("gl") ? nullptr : named("GL");
+        const double glZ = g ? g->elevation : gridWorld.TranslationPart().Z();
+        const double foot = fl->elevation - (structure + wantBoard + wantFinish) - section("sill").depth - sillPacking();
+        if (foot >= glZ - 1e-6) {
+          given["first_fl"] = fl->id;
+          if (g) given["gl"] = g->id;
+          if (const FloorLevel* f2 = storeys == 2 && !given.contains("second_fl") ? named("2FL") : nullptr;
+              f2 && f2->elevation > fl->elevation + 1)
+            given["second_fl"] = f2->id;
+          inputs["levels"] = given;
+          levelsFromModel = true;
+          warnings.push_back("架構は、モデルの階のレベル（1FL +" + keyNumber(fl->elevation) + (given.contains("second_fl") ? "・2FL" : "") +
+                             "）に合わせて組みました（基礎天端・土台天端をその下に合わせ、架構の 1FL を別に作りません）");
+        } else {
+          warnings.push_back("モデルの 1FL（+" + keyNumber(fl->elevation) + "）の下に、土台と床（" + keyNumber(structure + wantBoard + wantFinish) +
+                             " mm と土台・パッキン）が GL の上で組めないので、架構は自分の 1FL を作りました。階として数える 1FL が 2 つになります。"
+                             "レベル編集で 1FL を上げてから作り直すか、架構の levels.first_fl を渡してください");
+        }
+      }
+    }
     // the 1FL the designer gave (a number, or a level by id or name); a frame made again binds every level
     const json spec = inputs.value("levels", json::object());
     std::optional<double> heldFl;
@@ -2366,6 +2404,7 @@ struct Plan {
     const char* sourceName = buildupSource == "inputs" ? "入力の値" : buildupSource == "floor_type" ? "床の種類の層"
                              : buildupSource == "standard" ? "標準の積み上げ（住宅の仕様の慣行の目安：根太の上の下地合板 12・仕上げ 12）"
                                                            : "入力のまま（無い層は 0）";
+    out["levels_from_model"] = levelsFromModel;  // lane persona1a (F-10)
     out["floor_buildup"] = {{"mode", floorBuildup},
                             {"source", buildupSource},
                             {"source_text", sourceName},
@@ -7890,3 +7929,55 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
   }
 }
 }  // namespace sbr::doc
+
+namespace sbr::construction {
+nlohmann::json frameStartFromModel(const doc::Modeler& modeler, const std::string& pickedGrid) {
+  using json = nlohmann::json;
+  const doc::Document& d = modeler.document();
+  json out = {{"opening_hosts", json::array()}, {"notes", json::array()}};
+  std::string grid = pickedGrid;
+  if (grid.empty()) {
+    std::vector<std::string> grids;
+    for (const doc::Object& o : d.objects())
+      if (modeler.gridSpec(o.id)) grids.push_back(o.id);
+    if (grids.size() == 1) {
+      grid = grids.front();
+      out["notes"].push_back("モデルの通り芯（1 つ）を使います");
+    } else if (grids.size() > 1) {
+      out["notes"].push_back("通り芯が " + std::to_string(grids.size()) + " つあります。使う通り芯を選んでから開きます");
+    }
+  }
+  if (const auto* g = grid.empty() ? nullptr : modeler.gridSpec(grid)) {
+    out["grid"] = grid;
+    out["x_bays"] = static_cast<int>(g->x.size()) - 1;
+    out["y_bays"] = static_cast<int>(g->y.size()) - 1;
+  }
+  // The model's own floor levels (a frame's are named "<frame> 1FL": with a space).
+  std::vector<const doc::FloorLevel*> floors;
+  for (const doc::FloorLevel& l : d.settings().levels)
+    if (l.name.find(' ') == std::string::npos && l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0 &&
+        l.basement != "yes")
+      floors.push_back(&l);
+  std::sort(floors.begin(), floors.end(), [](const auto* a, const auto* b) { return a->elevation < b->elevation; });
+  if (floors.size() == 1 || floors.size() == 2) {
+    out["storeys"] = static_cast<int>(floors.size());
+    const double top = floors.back()->elevation;
+    for (const doc::FloorLevel& l : d.settings().levels)
+      if (l.name.find(' ') == std::string::npos && (l.name.find("軒高") != std::string::npos || l.name.find("桁天端") != std::string::npos) &&
+          l.elevation > top + 100) {
+        out["eave_height"] = l.elevation - top;
+        out["notes"].push_back("最上階FL→桁天端 は、レベル「" + l.name + "」と「" + floors.back()->name + "」の差");
+        break;
+      }
+  }
+  for (const doc::Object& o : d.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "wall") continue;
+    const auto list = modeler.openings(o.id);
+    if (list.ok() && !list->empty()) out["opening_hosts"].push_back(o.id);
+  }
+  // as frame_from_walls: a column standing in a door or window is left out (G-6; one at a brace's end stays, G-5)
+  if (!out.at("opening_hosts").empty()) out["omit_columns_in_openings"] = true;
+  return out;
+}
+}  // namespace sbr::construction
