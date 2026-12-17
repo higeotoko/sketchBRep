@@ -69,6 +69,31 @@ struct CornerColumns {
   int through = 0;          // of them with a through column
 };
 CornerColumns cornerColumns(const Document& document);
+// Lane wallrates (docs/lanes/wallrates.md): 令第43条第2項 (地階を除く階数が 2 を超える建築物の 1 階の柱の小径は 13.5 cm
+// 以上; ただし書き: ボルト締等で緊結し大臣の基準の構造計算で確かめた場合) and 第4項 (前三項の柱の小径に基づく所要断面積の
+// 1/3 以上を欠き取る場合は補強), e-Gov 325CO0000000338 read 2026-12-17. The storeys: the floor levels not marked a
+// basement (FloorLevel::basement "yes"). The notches are not in the model: 第4項 is 未評価 with each row's 1/3 of the
+// 所要断面積 (the required 小径 squared), or the person's word (column_size.notch_checked + notch_basis).
+struct ColumnArticle43 {
+  int storeys = 0;              // 地階を除く階数
+  int groundStorey = 1;         // ColumnRow::storey of the first storey above ground
+  bool secondApplies = false;   // 第2項: storeys > 2
+  int groundRows = 0, under135 = 0;
+  std::vector<std::string> under;  // the first storey's rows with a side under 135 mm ("1階 柱 105×105（12 本）")
+  bool notchChecked = false;
+  std::string notchBasis;
+  struct NotchRow {
+    int storey = 0, count = 0;
+    std::string role, section;
+    std::optional<double> requiredMm, areaMm2, thirdMm2;  // the required 小径, its square, a third of it
+  };
+  std::vector<NotchRow> notchRows;
+  int through = 0;  // through columns (counted once, by their ground storey part), where the 胴差・床梁 frame into them
+};
+ColumnArticle43 columnArticle43(const Document& document);
+struct PermitCheck;
+// The rows of permit_checks stage 7: 第2項 when it applies, 第4項 when there are columns.
+void addPermitColumnArticle43Checks(const Document& document, std::vector<PermitCheck>& out);
 // docs/315: the longest vertical distance between horizontal members of the columns standing in [z0, z1)
 // (a column's part whose middle is in the range; through columns split at the storeys' floor levels), for
 // 第五面 ニ (横架材間の垂直距離). Empty when no column stands there.
@@ -97,10 +122,16 @@ struct StructuralSpecs {
   // Lane structdraw (the owner's answer: 床伏図 は割付を描かず仕様の注記だけ): the floor sheathing's nails and their spacing
   // (床下地合板のくぎと間隔, e.g. "N75 @150 外周・@150 その他"), for the 床伏図's note (the 床倍率 is read from it).
   std::string floorNailing;
+  // Lane submitset (docs/lanes/submitset.md): for the 仕様表 when the framing plans and the 軸組図 are not attached
+  // (審査マニュアル 1-8): 横架材の欠き込み (令第44条), 筋かいの欠き込み (令第45条第4項), 床組・小屋ばり組・小屋組の振れ止め
+  // (令第46条第3項), each one line as given.
+  std::string beamNotch, braceNotch, floorBracing;
+  std::string columnNotch;  // 柱の欠き取り（令第43条第4項）, lane submitset
   bool empty() const {
     return roofing.empty() && frameMethod.empty() && joints.empty() && wallBase.empty() && decay.empty() && source.empty() &&
            underfloorVent.empty() && rafterTie.empty() && waterHeater.empty() && supplyPipe.empty() && drainPipe.empty() &&
-           floorNailing.empty();
+           floorNailing.empty() && beamNotch.empty() && braceNotch.empty() && floorBracing.empty() &&
+           columnNotch.empty();
   }
 };
 // docs/397: the underfloor ventilation as one line for the tables ("" when not given).

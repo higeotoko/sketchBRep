@@ -3,6 +3,7 @@
 #include "sbr/doc/RegionOrdinances.h"  // docs/lanes/region2.md
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
+#include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/SheetScales.h"  // lane hfinish
 #include "sbr/doc/LabelEdits.h"   // lane f6
@@ -91,6 +92,7 @@
 #include <TopoDS.hxx>
 
 #include "sbr/doc/ChangeSummary.h"
+#include "sbr/doc/SubmissionSet.h"  // lane submitset
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include "sbr/geom/FaceRef.h"
@@ -1845,7 +1847,8 @@ json devicesJson(const doc::Document& document) {
               {"airflow", d.airflow ? json::array({d.airflow->X(), d.airflow->Y()}) : json(nullptr)},
               {"note", d.note}, {"mount", d.mount}, {"fuel", d.fuel},
               {"heat", d.heat ? json(*d.heat) : json(nullptr)}, {"sealed", d.sealed}, {"hood", d.hood},
-              {"flow_m3h", d.flowM3h ? json(*d.flowM3h) : json(nullptr)}, {"flow_source", d.flowSource}};
+              {"flow_m3h", d.flowM3h ? json(*d.flowM3h) : json(nullptr)}, {"flow_source", d.flowSource},
+              {"system", doc::mepSystemOf(d.kind)}};  // lane mep1: electrical / plumbing / gas, "" for the others
     json room = nullptr;
     for (const Room& r : rooms)
       if (d.position.Z() >= r.z0 && d.position.Z() < r.z1 && inside(r.info.centre, d.position.X(), d.position.Y())) {
@@ -2075,9 +2078,15 @@ const std::vector<CommandDef>& commands() {
        "(fans and range hoods: out; supply vents: in; undercuts: through the door) and an optional one-line 'note' for the "
        "legend (\"100φ・防火覆い付 FL+2100\"). Drawn on the plan of its storey with the MLIT manual's symbols. "
        "A detector's 'mount': ceiling (天井付け: 壁・はりから 0.6 m 以上) or wall (壁付け: 天井から下へ 0.15〜0.5 m; its z "
-       "the detector's centre), as stage 3 looks at its place (docs/lanes/smallfix.md).",
+       "the detector's centre), as stage 3 looks at its place (docs/lanes/smallfix.md). Lane mep1 (docs/lanes/mep1.md): the "
+       "building services' points for the 給排水衛生・電気設備図 (規則1条の3 第4項 表一（五）（十）): service_point (受電点), "
+       "power_meter (電力量計), distribution_board (分電盤), water_meter (水道メーター), stop_valve (止水弁), outdoor_tap "
+       "(屋外水栓), drain_stack (排水立て管; an upper storey's fixtures drain to the nearest), vent_pipe (通気管), trap "
+       "(排水トラップ outside a fixture), cleanout (掃除口), gas_meter, gas_cock; drawn on the services plans only "
+       "(plumbing_info reads the connections).",
        SCHEMA({"type": "object", "properties": {
-         "kind": {"type": "string", "enum": ["smoke_detector", "heat_detector", "exhaust_fan", "range_hood", "supply_vent", "water_heater", "floor_hatch", "undercut", "cooking_appliance"]},
+         "kind": {"type": "string", "enum": ["smoke_detector", "heat_detector", "exhaust_fan", "range_hood", "supply_vent", "water_heater", "floor_hatch", "undercut", "cooking_appliance",
+                                             "service_point", "power_meter", "distribution_board", "water_meter", "stop_valve", "outdoor_tap", "drain_stack", "vent_pipe", "trap", "cleanout", "gas_meter", "gas_cock"]},
          "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
          "airflow": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
          "note": {"type": "string"},
@@ -5712,8 +5721,8 @@ const std::vector<CommandDef>& commands() {
        "docs/286: the Yokohama intake forms held up against the model. 'rows': each 図書の種類 of 様式1-2 "
        "(意匠・設備受付チェックシート, section 4) and 様式2 (構造受付チェックシート, table 2/3) with form, group "
        "(表1（い） ...), kind, need (必要 / 該当時 / 特定木造建築物を除き必要 / 構造の規定・ルートによる / 添付の協力依頼), "
-       "state (図面あり / 要確認 / 図面一式にない / 該当時に確認 / アプリ外 / 図面一式を確認できない), sheets "
-       "(\"A-04 1FL 平面図\" ... from the drawing set made now), note. 'fee' (様式3): with 'whole_floor_for_fee' true "
+       "state (図面あり / 要確認 / 図面一式にない / 該当時に確認 / アプリ外 / 図面一式を確認できない / 添付不要: a 特定木造建築物's framing plans and 軸組図, lane submitset), sheets "
+       "(\"A-04 1FL 平面図\" ... from the drawing set made now; 'purpose' all / submit / keep as export_drawing_set, lane submitset), note. 'fee' (様式3): with 'whole_floor_for_fee' true "
        "(the person says a single new building's whole floor area is the application part, 第三面 11 欄イ) the "
        "area (m2, 2 decimals), the bracket and the fee in yen (①, the route-2 addition ② not included), state 未選択 / "
        "工事種別を確認 / 床面積を確認 / 候補 / 区分の境界を確認. Names matched, not contents: the sheets' boxes stay the "
@@ -5731,10 +5740,13 @@ const std::vector<CommandDef>& commands() {
        "citation}; set the class and the 建築士 with set_project_outline building_class (1/2/3) and architect_designed "
        "(yes/no): never guess them. The rows of those kinds carry it in their note.",
        SCHEMA({"type": "object", "properties": {"whole_floor_for_fee": {"type": "boolean"}, "scale": {"type": "number"},
-               "change_area_m2": {"type": "number"}, "change_added_m2": {"type": "number"}}}),
+               "change_area_m2": {"type": "number"}, "change_added_m2": {"type": "number"},
+               "purpose": {"enum": ["all", "submit", "keep"]}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
+         setSpec.purpose = textOr(a, "purpose", "all");  // lane submitset: the sheet numbers of the set chosen
+         if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
          const auto review = doc::intakeReview(m.document(), set ? &*set : nullptr, set ? std::string() : set.error(),
@@ -5788,12 +5800,15 @@ const std::vector<CommandDef>& commands() {
        "application form's value, the drawing set's sheets), state (一致 / 記入 / 食い違い / 未記入 / 要確認), note, fix "
        "{screen, key, command, label}: where to put it right (command set_project_outline with key, set_site_region, "
        "area_table, permit_intake_review ...)}; counts mismatches / missing / to_check. 'whole_floor_for_fee' and "
-       "'scale' as permit_intake_review (the same fee and rows). A region without the forms in its data gives one 要確認 "
+       "'scale' and 'purpose' (all / submit / keep: the sheet numbers of that set, lane submitset) as permit_intake_review (the same fee and rows). A region without the forms in its data gives one 要確認 "
        "entry and the fee fields. Never a legal judgement: the forms' boxes stay the designer's.",
-       SCHEMA({"type": "object", "properties": {"whole_floor_for_fee": {"type": "boolean"}, "scale": {"type": "number"}}}),
+       SCHEMA({"type": "object", "properties": {"whole_floor_for_fee": {"type": "boolean"}, "scale": {"type": "number"},
+               "purpose": {"enum": ["all", "submit", "keep"]}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
+         setSpec.purpose = textOr(a, "purpose", "all");  // lane submitset
+         if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
          const auto sheets = doc::intakeSheets(m.document(), set ? &*set : nullptr, set ? std::string() : set.error(),
@@ -6070,13 +6085,17 @@ const std::vector<CommandDef>& commands() {
        "packing_cm2_per_m (the product's effective area per metre), rodent_guard (ねずみの侵入を防ぐ設備); airtight: 気密パッキン "
        "(基礎断熱, no vents). Lane sheetnotes: rafter_tie (垂木と軒桁の留め付け, e.g. ひねり金物 ST-15: 接合金物の一覧), water_heater "
        "(給湯設備の転倒防止, 令129条の2の3), supply_pipe (給水・給湯管の材料), drain_pipe (排水管・桝の材料, 勾配): 仕様表 (令129条の2の4). "
-       "Lane structdraw: floor_nailing (床下地合板のくぎと間隔, e.g. N75 @150: the 床伏図's note with the sheathing's kind and thickness).",
+       "Lane structdraw: floor_nailing (床下地合板のくぎと間隔, e.g. N75 @150: the 床伏図's note with the sheathing's kind and thickness). "
+       "Lane submitset (the 仕様表 in place of the framing plans, 審査マニュアル 1-8): beam_notch (横架材の欠き込み, 令44条), "
+       "brace_notch (筋かいの欠き込み, 令45条4項), floor_bracing (床組・小屋ばり組・小屋組の振れ止め, 令46条3項), column_notch (柱の欠き取り, 令43条4項).",
        SCHEMA({"type": "object", "properties": {"roofing": {"type": "string"}, "frame_method": {"type": "string"},
                "joints": {"type": "string"}, "wall_base": {"type": "string"}, "decay": {"type": "string"},
                "source": {"type": "string"}, "underfloor_vent": {"type": "string"}, "vent_spacing_mm": {"type": "number"},
                "vent_area_cm2": {"type": "number"}, "packing_cm2_per_m": {"type": "number"},
                "rodent_guard": {"type": "boolean"}, "rafter_tie": {"type": "string"}, "water_heater": {"type": "string"},
-               "supply_pipe": {"type": "string"}, "drain_pipe": {"type": "string"}, "floor_nailing": {"type": "string"}}}),
+               "supply_pipe": {"type": "string"}, "drain_pipe": {"type": "string"}, "floor_nailing": {"type": "string"},
+               "beam_notch": {"type": "string"}, "brace_notch": {"type": "string"}, "floor_bracing": {"type": "string"},
+               "column_notch": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          doc::StructuralSpecs s;
          s.roofing = a.value("roofing", std::string());
@@ -6095,6 +6114,10 @@ const std::vector<CommandDef>& commands() {
          s.supplyPipe = a.value("supply_pipe", std::string());
          s.drainPipe = a.value("drain_pipe", std::string());
          s.floorNailing = a.value("floor_nailing", std::string());  // lane structdraw
+         s.beamNotch = a.value("beam_notch", std::string());  // lane submitset
+         s.braceNotch = a.value("brace_notch", std::string());
+         s.floorBracing = a.value("floor_bracing", std::string());
+         s.columnNotch = a.value("column_notch", std::string());
          if (const auto done = m.setStructuralSpecs(s); !done) throw ApiError(done.message());
          return json{{"ok", true}};
        }},
@@ -6209,7 +6232,9 @@ const std::vector<CommandDef>& commands() {
        "docs/310: 構造詳細図（柱の小径・有効細長比）: the timber columns (take_off column / through_column) grouped by "
        "section and the vertical distance between the horizontal members they meet, with smaller side / distance and the "
        "effective slenderness ratio against 令第43条第6項 (150 以下). The ratio of 令第43条第1項 is set by a notice and "
-       "is not compared (未評価). Rows, notes and CSV. Read only.",
+       "is not compared (未評価). Rows, notes and CSV. Lane wallrates: article43 {paragraph2 (令第43条第2項: 地階を除く階数 > 2 "
+       "の 1 階の柱 13.5 cm 以上; the ただし書き not evaluated), paragraph4 (第4項: each row's 所要断面積 and its 1/3; the "
+       "notches are not in the model: not_evaluated unless set_wall_calculation column_size.notch_checked + notch_basis)}. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
          const auto route = doc::columnSizeRouteOf(m.document());
@@ -6218,7 +6243,24 @@ const std::vector<CommandDef>& commands() {
          json way = {{"route", route.route}, {"ae_m2", route.aeM2 ? json(*route.aeM2) : json()}, {"ae_source", route.aeSource},
                      {"fc_n_mm2", route.fcNmm2 ? json(*route.fcNmm2) : json()}, {"fc_source", route.fcSource}, {"fc_row", route.fcRow},
                      {"fc_from_materials", route.fcFromMaterials}};
-         return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}, {"column_size", way}, {"csv", doc::tableCsv(t)}};
+         // Lane wallrates: 令第43条第2項 (3 階建ての 1 階 13.5 cm) and 第4項 (所要断面積の 1/3 の欠き取り).
+         const auto art = doc::columnArticle43(m.document());
+         json notches = json::array();
+         for (const auto& n : art.notchRows)
+           notches.push_back({{"storey", n.storey}, {"role", n.role}, {"section", n.section}, {"count", n.count},
+                              {"required_mm", n.requiredMm ? json(*n.requiredMm) : json()},
+                              {"required_area_mm2", n.areaMm2 ? json(*n.areaMm2) : json()},
+                              {"third_mm2", n.thirdMm2 ? json(*n.thirdMm2) : json()}});
+         const json article43 = {
+             {"paragraph2", {{"applies", art.secondApplies}, {"storeys_above_ground", art.storeys}, {"ground_storey", art.groundStorey},
+                             {"under_135", art.under135}, {"rows_under_135", art.under},
+                             {"status", !art.secondApplies ? "not_applicable" : art.under135 > 0 ? "fail" : "pass"},
+                             {"proviso", "ボルト締等で緊結し大臣の基準の構造計算で確かめた場合を除く（評価していない）"}}},
+             {"paragraph4", {{"checked", art.notchChecked}, {"basis", art.notchBasis}, {"rows", notches}, {"through_columns", art.through},
+                             {"status", art.notchChecked ? "given" : "not_evaluated"},
+                             {"note", "欠き込みの形はモデルに無い。所要断面積（必要な小径の 2 乗）の 1/3 以上を欠き取る所は補強（令第43条第4項）"}}}};
+         return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}, {"column_size", way}, {"article43", article43},
+                     {"csv", doc::tableCsv(t)}};
        }},
       {"structural_material_table",
        "docs/291: 使用構造材料一覧表: the timber members by role and section with their count (from take_off) and "
@@ -6465,8 +6507,14 @@ const std::vector<CommandDef>& commands() {
        "its 横架材上端間 height measured on the frame). Where: 'wall' (a wall drawn; its storey) and 'from'/'to' (grid "
        "crossings \"X6/Y1\" of the frame's grid, column ids, or [x, y]), or 'columns' [id, id]; 'wall' alone takes the "
        "whole wall; 'storey' (1|2) when no wall says it. 'kind': a row of the wall calculation's table (brace_30x90, "
-       "brace_45x90, brace_90x90, brace_cross_45x90, 面材 rows of 告示1100号 別表第二: pb_mdf_n50_75 (一) 4.3, plywood_cn50_75_9 (二) 3.7, "
-       "osb_n50_75_9 (三) 3.7, plywood_n50_150 (四) 2.5, particleboard_n50_150 (五) 2.5), 'kind2' a "
+       "brace_45x90, brace_90x90, brace_cross_45x90; lane wallrates: brace_15x90 (別表第一 (二) 1.0), brace_cross_15x90 2.0, "
+       "brace_cross_30x90 3.0, brace_cross_90x90 5.0, lath_one_side 0.5 / lath_both_sides 1.0 (木ずり等, (一)(二): the wall "
+       "quantity's wall only, no frame part), 面材 rows of 告示1100号 別表第二: pb_mdf_n50_75 (一) 4.3, plywood_cn50_75_9 (二) 3.7, "
+       "osb_n50_75_9 (三) 3.7, plywood_n50_150 (四) 2.5, particleboard_n50_150 (五) 2.5, hardboard_n50_150 (六) 2.0, "
+       "cement_board_n50_150 (七) 2.0, magnesium_board_gnf40_150 (八) 2.0, pulp_cement_gnf40_150 (九) 1.5, "
+       "gypsum_structural_a_150 (十) 1.7, gypsum_structural_b_150 (十一) 1.2, gypsum_board_150 (十二) 0.9 (せっこうボード: "
+       "屋外壁等以外 only; on an outer wall the inside face by default), sheathing_sn40_100 (十三) 1.0, lath_sheet_n38_150 (十四) "
+       "1.0 (panel.lath_thickness_mm the メタルラス), panel.class the JIS 区分 of (六)(七)), 'kind2' a "
        "面材 row with a brace row (併用: the sum, 7 at most, 告示1100号 第二第十三号), 'brace_section' / 'pattern' single|cross for a brace row the app does not know; "
        "a single brace's foot is at 'from'. 'verified' true when the person checked the wall's specification "
        "(construction, section, joints): false registers it uncounted. 'id' the wall's id (default bw1, bw2...), "
@@ -6598,7 +6646,9 @@ const std::vector<CommandDef>& commands() {
       // docs/lanes/sheetnotes.md: the tables the drawing set gained (熊本県 作成例 の形), read as the sheets have them.
       {"sheet_note_tables",
        "docs/lanes/sheetnotes.md: the drawing set's tables added for the permit sheets: 'law_specification' (仕様表（建築基準法関係）: 令22・39・129条の2の3・2の4・法40), 'energy_checklist' (省エネ基準適否"
-       "チェックリスト, 仕様基準 告示第266号: 断熱材の熱抵抗・開口部・設備機器 each 適/不適/要確認/該当なし), 'ventilation_volume' "
+       "チェックリスト, 仕様基準 告示第266号: 断熱材の熱抵抗・開口部・設備機器 each 適/不適/要確認/該当なし), 'energy_design_statement' (設計内容説明書（省エネ基準・仕様基準）, 規則第1条の3 表二（八十五の二）: "
+       "基本情報・断熱仕様 7 部位・窓・ドア・設備仕様 as 国交省 仕様表作成ツール's C 仕様表, 未入力 where not given; only with the 仕様基準 route), "
+       "'ventilation_volume' "
        "(必要換気量の計算（全体）: 気積・必要有効換気量・設計換気量・0.5 回/h、機器の品番・電源周波数), 'exterior_finishes' (外部仕上表), "
        "'cover' (表紙の目的・凡例 on the sheet list), 'plan_notes' (per storey: the stairs' 有効幅・蹴上・踏面・手すり and the rooms with "
        "fire: V＝N·K·Q and 内装制限, written under the plans), 'elevation_note' (仕上げ under the elevations). Each table: headers, "
@@ -6617,6 +6667,7 @@ const std::vector<CommandDef>& commands() {
          }
          return json{{"law_specification", table(doc::specificationLawTable(m.document()))},
                      {"energy_checklist", table(doc::energySpecChecklist(m.document()))},
+                     {"energy_design_statement", table(doc::energyDesignStatement(m.document()))},  // lane energydoc
                      {"ventilation_volume", table(doc::ventilationVolumeTable(m.document()))},
                      {"exterior_finishes", table(doc::exteriorFinishTable(m.document()))},
                      {"cover", doc::coverNotes(m.document())},
@@ -6937,6 +6988,96 @@ const std::vector<CommandDef>& commands() {
        "参考値内 / 要確認 / 目安より狭い / 未評価, text, room_inner. stale: the catalog no longer has its product. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::fixturesJson(m.document())); }},
+      // Lane mep1 (docs/lanes/mep1.md): the building services drawings' inputs and their review.
+      {"set_pipe_materials",
+       "Lane mep1: the 配管設備の使用材料表 (規則1条の3 第4項 表一（十）「配管設備に用いる材料の種別」), the whole list "
+       "replaced ([] takes all away): 'rows' [{system: service (引込み管) / water (給水管) / hot_water (給湯管) / drain "
+       "(排水管) / vent (通気管) / gas (ガス管), material (材料の種別, required, e.g. 硬質ポリ塩化ビニル管), place (部位: "
+       "屋外埋設・床下 …), diameter (\"20φ\"), measure (保温・防露・防食), source}], one line each. Only what the person "
+       "said: never a guessed material. One undo step. Drawn as the set's 配管設備の使用材料表. plumbing_info reads it.",
+       SCHEMA({"type": "object", "properties": {"rows": {"type": "array", "items": {"type": "object", "properties": {
+                   "system": {"type": "string", "enum": ["service", "water", "hot_water", "drain", "vent", "gas"]},
+                   "material": {"type": "string"}, "place": {"type": "string"}, "diameter": {"type": "string"},
+                   "measure": {"type": "string"}, "source": {"type": "string"}}, "required": ["system", "material"]}}},
+               "required": ["rows"]}),
+       [](doc::Modeler& m, const json& a) {
+         std::vector<doc::PipeMaterial> rows;
+         const json& list = a.at("rows");
+         if (!list.is_array()) throw ApiError("'rows' is a list");
+         for (const json& r : list) {
+           if (!r.is_object()) throw ApiError("each row is an object");
+           rows.push_back({r.value("system", std::string()), r.value("place", std::string()), r.value("material", std::string()),
+                           r.value("diameter", std::string()), r.value("measure", std::string()), r.value("source", std::string())});
+         }
+         if (const Status done = doc::setPipeMaterials(m, rows); !done) throw ApiError(done.message());
+         return json::parse(doc::plumbingInfoJson(m.document()));
+       }},
+      {"set_plumbing_spec",
+       "Lane mep1: the 配管設備の仕様書 (規則1条の3 第4項 表一（十）), its nine items as the person writes them: 'items' "
+       "{key: text} with keys corrosion (腐食防止の措置), safety_device (圧力タンク・給湯設備の安全装置の種別), backflow "
+       "(水栓の逆流防止の措置), freeze (給水管の防凍の措置), tank_rust (金属製の給水タンク等のさび止め), water_hammer "
+       "(ウォーターハンマー防止の措置), gas_joint (ガス栓の接合方法), gas_overflow (ガスの過流出の停止機構の種別), trap "
+       "(排水トラップの深さ及び付着・沈殿しない措置). Keys given change (\"\" takes one away), the rest stay; one line, up to "
+       "200 characters; an item that does not apply is written so (「該当なし（直結給水のため）」). No default is filled in "
+       "(plumbing_info's spec_items show the manual's example words). One undo step.",
+       SCHEMA({"type": "object", "properties": {"items": {"type": "object", "additionalProperties": {"type": "string"}}},
+               "required": ["items"]}),
+       [](doc::Modeler& m, const json& a) {
+         const json& items = a.at("items");
+         if (!items.is_object()) throw ApiError("'items' is an object {key: text}");
+         std::map<std::string, std::string> given;
+         for (const auto& [key, value] : items.items()) {
+           if (!value.is_string()) throw ApiError("'" + key + "' is a text");
+           given[key] = value.get<std::string>();
+         }
+         if (const Status done = doc::setPlumbingSpec(m, given); !done) throw ApiError(done.message());
+         return json::parse(doc::plumbingInfoJson(m.document()));
+       }},
+      {"set_electrical_service",
+       "Lane mep1: the electricity's supply as the person gives it (規則1条の3 第4項 表一（五）「常用の電源…の種類」): "
+       "'supply' (e.g. 単相3線式 100V/200V), 'service' (how it comes in: 架空引込み・地中引込み), 'note', 'source' (the "
+       "power company's papers …); the whole replaced (none given: taken away). The places are place_device's "
+       "service_point / power_meter / distribution_board. Drawn on the services plans and the 電気設備の構造詳細図. One "
+       "undo step.",
+       SCHEMA({"type": "object", "properties": {"supply": {"type": "string"}, "service": {"type": "string"},
+               "note": {"type": "string"}, "source": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         const doc::ElectricalService s{textOr(a, "supply", {}), textOr(a, "service", {}), textOr(a, "note", {}),
+                                        textOr(a, "source", {})};
+         if (const Status done = doc::setElectricalService(m, s); !done) throw ApiError(done.message());
+         return json::parse(doc::plumbingInfoJson(m.document()));
+       }},
+      {"set_fixture_plumbing",
+       "Lane mep1: where a sanitary fixture ('id', list_fixtures) drains to and whether it has hot water: 'drain_to' auto "
+       "(the nearest 汚水ます; an upper storey's fixture: the nearest drain_stack) / basin:N (the N-th point of "
+       "set_site_drainage, from 1; not a 雨水ます) / a drain_stack's id; 'hot' auto (by its kind: a unit bath, washbasin and "
+       "kitchen have hot water, a toilet and a washing machine pan not) / yes / no. Keys not given stay. One undo step. "
+       "plumbing_info reads the fixtures' connections and the system.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "drain_to": {"type": "string"},
+               "hot": {"type": "string", "enum": ["auto", "yes", "no"]}}, "required": ["id"]}),
+       [](doc::Modeler& m, const json& a) {
+         std::optional<std::string> drain, hot;
+         if (a.contains("drain_to")) drain = text(a, "drain_to");
+         if (a.contains("hot")) hot = text(a, "hot");
+         if (const Status done = doc::setFixturePlumbing(m, text(a, "id"), drain, hot); !done) throw ApiError(done.message());
+         return json::parse(doc::plumbingInfoJson(m.document()));
+       }},
+      {"plumbing_info",
+       "Read only (lane mep1): what the services drawings are made of: 'materials' (set_pipe_materials), 'spec' and "
+       "'spec_items' [{key, words (表一's), value or null, example (the MLIT manual's 作成例 words; never filled in)}] "
+       "(set_plumbing_spec), 'electrical' (set_electrical_service), 'fixtures' [{id, kind, label, room, level, hot, "
+       "hot_given, reheat, drain_to, drain_name, drain_given, drain_missing}] (set_fixture_plumbing), 'basins' (the "
+       "drainage points a fixture may drain to, key basin:N), 'system' {supply, drain, electrical: [{id, parent, kind, "
+       "label, note, hot}], end (配管設備の末端の連結先), notes (what is missing)}, 'point_kinds' (place_device's services "
+       "kinds) and 'pipe_systems'. The routes of the pipes are not modelled (stage 2).",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::plumbingInfoJson(m.document())); }},
+      {"mep_review",
+       "Read only (lane mep1): the building services drawings' 明示すべき事項 (規則1条の3 第4項 表一（三）（五）（十）, the "
+       "MLIT manual's checklist 11-1〜11-5) with what is given: rows [{number, item, drawing, state 未入力 / 入力不足 / "
+       "入力済み / 要確認 / 未評価, details}]. Never a pass: what the permit office accepts is theirs to say.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::mepReviewJson(m.document())); }},
       // docs/lanes/region2.md: the region's rules on the site's shape and place, as stage 1 (and 3, 10) show them.
       {"site_ordinance",
        "docs/lanes/region2.md: the region's rules that need the site's shape or address, checked as the permit rows show "
@@ -7621,7 +7762,13 @@ const std::vector<CommandDef>& commands() {
        "the 柱の小径 by 告示1349号 第一第1項 (notice, the default) or 第2項 (actual_load: 国住指第147号's buckling formula with Ae, "
        "the column's load-bearing area m2, with ae_source, and Fc N/mm2 - a 告示1452号 row id as beam_timber lists them, e.g. "
        "ungraded/sugi, or a value with fc_source; neither: the row the 構造材料 (column / through_column / default) names exactly, "
-       "else 未入力). Whether the load is the 実況 is the person's call. column_table reads it back as column_size),"
+       "else 未入力). Whether the load is the 実況 is the person's call. column_table reads it back as column_size; lane "
+       "wallrates: notch_checked + notch_basis, the person's word on 令第43条第4項 (所要断面積の 1/3 以上の欠き取りは補強; "
+       "the notches are not in the model)),"
+       "eccentricity?:{checked,basis,rows:[{floor,direction:X|Y,ratio}]} (lane wallrates: 告示1100号 第四 ただし書き: the "
+       "偏心率 the person's structural calculation by 令第82条の6第2号ロ found, with basis; every storey both ways at 0.3 or "
+       "less: the 四分割法 does not apply (quarter_balance rows pass with exempt and the basis; their side parts kept for "
+       "reference); else as before with eccentricity_note. The app does not work 偏心率 out),"
        "walls:[{id,floor,direction:X|Y,spec,verified,height_mm,bay_mm?,start:[x,y],end:[x,y]}],table_snapshot?,"
        "ratio_rounding?:floor|round} (ratio_rounding, lane sectab: each wall's effective ratio cut (floor, the default) or "
        "rounded to 2 decimals, as the tables write it, before it is multiplied by its length; no law gives a rule). "
@@ -8694,6 +8841,7 @@ const std::vector<CommandDef>& commands() {
        "them: lines on the roofing in elevations and the site plan; text, roof, members, most_mm) and wall_above_sill "
        "(outer walls over a sill not carried down past it: the sill is bare in elevations; text, walls), counted in total. "
        "'sheet': only that one (number such as A-15, "
+<<<<<<< HEAD
        "1-based index, or name); 'limit' per sheet (default 50). The vicinity map's picture is not fetched here. Lane drawcheck "
        "(docs/lanes/drawcheck.md): each finding has 'severity' (error / warning) and, for the kinds below, 'basis' (where the rule "
        "comes from); more kinds per sheet: mark_not_in_legend (a mark drawn on a structural sheet with no sample of its shape in the "
@@ -8705,9 +8853,17 @@ const std::vector<CommandDef>& commands() {
        "'errors' and 'warnings' count them. 'content' false: only the words' checks of before.",
        SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "limit": {"type": "integer"},
                "scale": {"type": "number"}, "content": {"type": "boolean"}}}),
+=======
+       "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep) as export_drawing_set. "
+       "The vicinity map's picture is not fetched here.",
+       SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "limit": {"type": "integer"},
+               "scale": {"type": "number"}, "purpose": {"enum": ["all", "submit", "keep"]}}}),
+>>>>>>> origin/claude/sketchbrep-modeler-spec-4wnp0b
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
+         setSpec.purpose = textOr(a, "purpose", "all");  // lane submitset
+         if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes  // docs/250
          const auto set = doc::drawingSet(m.document(), setSpec);
          if (!set) throw ApiError(set.error());
@@ -9104,14 +9260,18 @@ const std::vector<CommandDef>& commands() {
        "storeys' plans on one sheet and the elevations and sections on another, side by side. 'sections' (default true, docs/132): "
        "sections after the plans, one per active vertical section plane (set_section) or else A-A (cut east-west, seen "
        "from the south) and B-B (cut north-south, seen from the east) through the middle; the plans mark where they are "
-       "cut, with the sections' sheet numbers. Files that are there are not replaced: "
+       "cut, with the sections' sheet numbers. Lane submitset: 'purpose' all (default: every sheet), submit (the documents "
+       "attached to the 確認申請: a 特定木造建築物's framing plans and 軸組図 left out, per 施行規則 第1条の3 第1項第1号イ(2), when "
+       "set_project_outline structural_method is specification and the structure is timber; a 新3号 building's documents not to "
+       "attach; numbered anew) or keep (every sheet, the list's 区分 column saying 提出 / 保存のみ). Files that are there are not replaced: "
        "refused, nothing written (a set of the same prefix in the folder is refused before the set is made). (One PDF of all the sheets: from the app's File menu.) 'format' layout (docs/185): "
        "one LayOut document '<prefix>drawings.layout' in 'folder', a page per sheet named by its number and name "
        "(needs the LayOut part of the SketchUp SDK).",
        SCHEMA({"type": "object", "properties": {"folder": {"type": "string"}, "format": {"enum": ["dxf", "jww", "layout"]},
                "scale": {"type": "number"}, "paper": {"type": "string"}, "prefix": {"type": "string"},
                "project": {"type": "string"}, "author": {"type": "string"}, "date": {"type": "string"},
-               "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"}, "sections": {"type": "boolean"}},
+               "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"}, "sections": {"type": "boolean"},
+               "purpose": {"enum": ["all", "submit", "keep"]}},
                "required": ["folder"]}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec spec;
@@ -9124,6 +9284,8 @@ const std::vector<CommandDef>& commands() {
          spec.tablesWithPlan = a.value("tables_with_plan", false);
          spec.combineViews = a.value("combine_views", false);
          spec.sections = a.value("sections", true);
+         spec.purpose = textOr(a, "purpose", "all");  // lane submitset
+         if (!doc::validDrawingSetPurpose(spec.purpose)) throw ApiError("'purpose': all, submit or keep");
          const std::string format = textOr(a, "format", "dxf");
          if (format != "dxf" && format != "jww" && format != "layout") throw ApiError("'format': dxf, jww or layout");
          // Lane perfdrawings: the folder looked at before the set is made (making it takes a minute or more): a set of
@@ -9287,6 +9449,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "district_plan",  // lane district
       "sash_catalog", "opening_sashes",  // docs/lanes/sash.md
       "fixture_catalog", "list_fixtures",  // docs/lanes/fixtures.md
+      "plumbing_info", "mep_review",  // lane mep1
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
       "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
@@ -9366,6 +9529,8 @@ const std::map<std::string, std::string>& readBacks() {
       {"generate_frame", "check_frame"}, {"set_frame_member_sections", "check_frame"}, {"generate_foundation", "check_foundation"}, {"set_foundation_piles", "foundation_piles"},  // docs/lanes/pile1.md
       {"place_device", "list_devices"}, {"change_device", "list_devices"},
       {"place_fixture", "list_fixtures"}, {"change_fixture", "list_fixtures"},  // docs/lanes/fixtures.md
+      {"set_pipe_materials", "plumbing_info"}, {"set_plumbing_spec", "plumbing_info"},  // lane mep1
+      {"set_electrical_service", "plumbing_info"}, {"set_fixture_plumbing", "plumbing_info"},
       // openings
       {"place_openings", "list_openings"}, {"set_opening_size", "list_openings"}, {"copy_opening", "list_openings"},
       {"move_opening", "list_openings"}, {"delete_openings", "list_openings"}, {"point_opening_fitting", "list_openings"},
@@ -9940,10 +10105,11 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        "app's own under the temporary folder (emptied each time). Returns the paths, each sheet's number, name, "
        "paper and notes (e.g. does not fit), and the set's notes. 'sheet' (a number such as A-15, the 1-based "
        "index, or the drawing's name such as 断熱範囲図（1FL）) also returns that sheet's picture; with 'texts': true, "
-       "also every text on it (docs/246), to check what it says. 'scale' (default 100, docs/250): e.g. 20. With 'sheet', only that sheet is pictured and no PDF is written unless 'pdf': true. Lane perfdrawings2: asked for by its number or name (not its index), that sheet alone is made where its place in the set can be known without the rest (the drawings before it are made once, the ones after it are not): 'sheets' then lists it alone and 'partial' is true (call without 'sheet' for the list of all the sheets). 'tables_with_plan' and 'combine_views' as in export_drawing_set. With a vicinity "
+       "also every text on it (docs/246), to check what it says. 'scale' (default 100, docs/250): e.g. 20. With 'sheet', only that sheet is pictured and no PDF is written unless 'pdf': true. Lane perfdrawings2: asked for by its number or name (not its index), that sheet alone is made where its place in the set can be known without the rest (the drawings before it are made once, the ones after it are not): 'sheets' then lists it alone and 'partial' is true (call without 'sheet' for the list of all the sheets). 'tables_with_plan', 'combine_views' and 'purpose' (all / submit / keep, lane submitset) as in export_drawing_set. With a vicinity "
        "map set, its tiles come from 国土地理院 (cache, else fetched), as the File menu does.",
        R"({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]},
            "texts": {"type": "boolean"}, "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"},
+           "purpose": {"enum": ["all", "submit", "keep"]},
            "scale": {"type": "number"},
            "pdf": {"type": "boolean"}}})",
        nullptr, Effect::Read},

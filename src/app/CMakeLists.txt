@@ -25,6 +25,7 @@ add_library(sbr_ui STATIC
   FoundationDialog.cpp
   SiteDrainageDialog.cpp
   SiteFenceDialog.cpp
+  MepDialog.cpp  # docs/lanes/mep1.md
   VentilationCalcDialog.cpp
   EnvelopeInputDialog.cpp  # docs/lanes/energy1.md
   EnergyDocumentDialog.cpp  # docs/lanes/energy3.md
@@ -56,6 +57,9 @@ add_library(sbr_ui STATIC
   MaterialsPanel.cpp MaterialsPanel.h
   MaterialEditor.cpp MaterialEditor.h
   Tools.cpp Tools.h
+  OpeningGrips.cpp OpeningGrips.h  # lane gui3 (docs/lanes/gui3.md)
+  StepNames.cpp StepNames.h  # lane gui3
+  ListNames.cpp ListNames.h  # lane guifix4 (docs/lanes/guifix4.md)
   TrimTools.cpp TrimTools.h  # lane trimedit (docs/lanes/trimedit.md)
   MirrorTools.cpp MirrorTools.h  # lane mirror (docs/lanes/mirror.md)
   StretchTools.cpp StretchTools.h  # lane stretch (docs/lanes/stretch.md)

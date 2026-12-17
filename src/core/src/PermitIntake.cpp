@@ -1,6 +1,7 @@
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/Region.h"
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
+#include "sbr/doc/SubmissionSet.h"  // lane submitset
 
 #include <algorithm>
 #include <cmath>
@@ -249,6 +250,16 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
       if (const ExemptDocument* d = exemptDocument(out.exemption, row.kind); d && d->state != "添付が要る")
         row.note = std::string(out.exemption.state == "候補" ? "【新3号の候補】" : "【新3号・建築士の設計】") + d->state + "（" +
                    d->basis + "）" + (row.note.empty() ? "" : "。" + row.note);
+
+  // Lane submitset: a 特定木造建築物 (施行規則 第1条の3 第1項第1号イ(2)・表二（一）) attaches no framing plans nor 軸組図: not
+  // missing from the application's set (提出用), and said so in the other sets too.
+  if (const SpecificTimberReading timber = specificTimberReading(document); timber.applies())
+    for (IntakeRow& row : out.rows)
+      if (row.kind == "基礎伏図" || row.kind == "各階床伏図" || row.kind == "小屋伏図" || row.kind == "2面以上の軸組図") {
+        if (row.state == "図面一式にない") row.state = "添付不要";
+        row.note = "【特定木造建築物】添付不要（施行規則 第1条の3 第1項第1号イ(2)・表二（一）。事項は仕様表に）" +
+                   (row.note.empty() ? std::string() : "。" + row.note);
+      }
 
   // The drawing list (横浜市: 様式1-2 別紙「図面リストの記載例」): each sheet with the kinds of documents it stands for.
   if (set)

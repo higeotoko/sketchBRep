@@ -5,6 +5,7 @@
 #include "sbr/KernelError.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/FoundationRebar.h"
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -126,7 +127,7 @@ Member member(const Object& o,const Document& d,const std::vector<Bnd_Box>& gird
       const bool mat=in.value("type",std::string("strip"))=="mat";
       const double width=in.value("stem_width",150.0)+2;
       BRep_Builder builder;TopoDS_Compound tops;builder.MakeCompound(tops);bool any=false;
-      for(const auto& p:in.value("passages",nlohmann::json::array())) {
+      for(const auto& p:doc::foundationPassageRows(manifest)) {  // lane bugfix1: the added ones too
         if(p.value("from",std::string(mat?"bottom":"top"))!="top" || !p.contains("along") || !p.contains("at")) continue;
         notches.push_back(out.high-p.value("height",330.0));
         const gp_Vec along(p["along"][0].get<double>(),p["along"][1].get<double>(),0),across(-along.Y(),along.X(),0);

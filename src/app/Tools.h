@@ -25,6 +25,7 @@ class QKeyEvent;
 
 namespace sbr::app {
 struct FacePick;
+class OpeningGrips;  // lane gui3 (OpeningGrips.h)
 
 class Viewport;
 struct ElementRef;
@@ -136,6 +137,8 @@ class Tool {
   // Returns true if the double click was consumed.
   virtual bool mouseDoubleClick(const ToolEvent&) { return false; }
   virtual bool keyPress(QKeyEvent*) { return false; }
+  // Lane guifix4: the measurement box takes words (a room's name): the view passes the input method's text to it.
+  virtual bool takesText() const { return false; }
   virtual bool keyRelease(QKeyEvent*) { return false; }
   // Value typed into the measurement box (VCB) and confirmed with Enter.
   virtual void applyMeasurement(const QString&) {}
@@ -177,6 +180,9 @@ class SelectTool : public Tool {
   bool mouseDoubleClick(const ToolEvent& e) override;
   void mouseRelease(const ToolEvent& e) override;
   void cancel() override;
+  void deactivate() override;
+  // Lane gui3: a distance / width typed right after dragging a door / window.
+  void applyMeasurement(const QString& text) override;
 
   // Windows SketchUp: no key replaces the selection, Ctrl adds only, Shift
   // toggles, Ctrl+Shift removes only - for clicks and boxes alike.
@@ -204,6 +210,9 @@ class SelectTool : public Tool {
   doc::ObjectId target(const doc::ObjectId& leaf) const;
   QElapsedTimer sinceDoubleClick_;
   QPoint doubleClickPos_;
+  // Lane gui3: a door / window dragged along its wall, its ends' grips (made when first needed).
+  std::shared_ptr<OpeningGrips> openingGrips_;
+  OpeningGrips& openingGrips();
 };
 
 // Shared inference handling (Shift lock, arrow-key axis locks).
@@ -329,8 +338,14 @@ class WallTool : public PlanPolylineTool {
     double core = 105.0;        // column width
     bool outsideRight = false;  // the outside on the right of the line (default left)
     bool mitre = true;          // corners mitred from the start (docs/177)
+    // Lane guifix4 (hands-on 2-1, docs/90 G-02): the top on the level just above the foot (the walls reach up to it
+    // and follow it); `height` when there is none above.
+    bool topToNextLevel = true;
   };
   using PlanPolylineTool::PlanPolylineTool;
+  // The height a wall drawn with its foot at `z` gets, and the level its top reaches ("" none): the level just above
+  // (topToNextLevel), else the settings' height.
+  std::pair<double, QString> heightAt(double z) const;
   QString name() const override;
   QCursor cursor() const override;
   void setSettings(const Settings& s) { settings_ = s; }
@@ -344,6 +359,9 @@ class WallTool : public PlanPolylineTool {
   TopoDS_Shape previewShape(const std::vector<gp_Pnt>& points) const override;
 
  private:
+  // The foot's height: the first point's, else the plan's floor (the level drawn on), else the work plane's.
+  double planZ() const;
+  QString heightText() const;
   Settings settings_;
 };
 
@@ -431,6 +449,8 @@ class SlabTool : public PlanPolylineTool {
  private:
   double thickness_ = 200.0;
   std::string typeName_;
+  // Lane guifix4 (hands-on 4-2): stairs below the last slab that it was opened for (open_floor_for_stair).
+  std::size_t stairsOpened_ = 0;
 };
 
 // Roof (docs/90 G-08): the outline of the walls it bears on, drawn on the level of their
@@ -445,6 +465,9 @@ class RoofTool : public PlanPolylineTool {
     std::string typeName;  // a registered roof type (docs/150): each roof drawn gets it
     // Lane modeler-c (C1-1): drawn over a storey that stands higher, the roof is cut by it at once.
     bool cutByUpperStorey = true;
+    // Lane guifix4 (hands-on 5-1): the walls under it (wall tool walls) fitted to its underside at once (the gable
+    // triangles closed), in the same undo step: fit_walls_to_roof.
+    bool fitWalls = true;
   };
   using PlanPolylineTool::PlanPolylineTool;
   QString name() const override;
@@ -465,6 +488,9 @@ class RoofTool : public PlanPolylineTool {
   geom::RoofSpec spec(const std::vector<gp_Pnt>& points) const;
   Settings settings_;
   std::size_t cut_ = 0;  // how many roofs the last one became when it was cut (0: not cut)
+  // Lane guifix4: the walls fitted to the last roof, and why they were not when they could not be.
+  std::size_t fitted_ = 0;
+  QString notFitted_;
 };
 
 // Stairs (docs/90 G-09, docs/103): click the walking line in plan (the middle of the width),
@@ -731,10 +757,13 @@ class RoomTool : public DrawingTool {
   void mousePress(const ToolEvent& e) override;
   void mouseMove(const ToolEvent& e) override;
   void applyMeasurement(const QString& text) override;
+  bool takesText() const override { return true; }
 
  private:
   // The point on the floor under the cursor.
   std::optional<gp_Pnt> floorPoint(const ToolEvent& e);
+  // Lane gui3 (hands-on report 4-1): a room already there, clicked: its name typed next renames it (a step of its own).
+  std::optional<doc::ObjectId> renaming_;
   std::optional<doc::ObjectId> lastCreated_;
 };
 
@@ -762,6 +791,8 @@ class DeviceTool : public DrawingTool {
 
  private:
   std::optional<gp_Pnt> floorPoint(const ToolEvent& e);
+  // Lane gui3 (hands-on report 4-1): a room already there, clicked: its name typed next renames it (a step of its own).
+  std::optional<doc::ObjectId> renaming_;
   void place(const gp_Pnt& at, const std::optional<gp_Dir>& airflow);
   std::string kind_ = "supply_vent", note_;
   std::optional<gp_Pnt> pressed_;
@@ -784,6 +815,8 @@ class FixtureTool : public DrawingTool {
 
  private:
   std::optional<gp_Pnt> floorPoint(const ToolEvent& e);
+  // Lane gui3 (hands-on report 4-1): a room already there, clicked: its name typed next renames it (a step of its own).
+  std::optional<doc::ObjectId> renaming_;
   std::string product_;
 };
 

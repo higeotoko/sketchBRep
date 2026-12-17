@@ -1,6 +1,7 @@
 #include "WallQuantityDialog.h"
 #include "MainWindow.h"
 #include "sbr/ConstructionWall.h"
+#include "sbr/ConstructionAssist.h"  // lane gui3: the floors from the model
 #include "sbr/doc/BeamCheck.h"    // lane colsize: 告示1452号 rows (Fc)
 #include "sbr/doc/ColumnCheck.h"  // lane colsize: the 柱の小径
 
@@ -737,6 +738,25 @@ void WallQuantityDialog::reload() {
   floors_->setRowCount(0);
   walls_->setRowCount(0);
   for (const auto& f : in.at("floors")) addFloor(f.dump());
+  // Lane gui3 (hands-on report 2026-12-17): with no floors given yet, the rows start from what the model tells (the
+  // floor areas, the plan's extent and the wind's 見付面積 as structure_assist's suggested_wall_floors reads them), not
+  // empty: the person checks and overwrites them, and nothing is saved until 「入力をモデルに保存」.
+  bool fromModel = false;
+  if (in.at("floors").empty()) {
+    try {
+      const auto assist = construction::structureAssist(*snapshot_);
+      const json suggested = assist ? json::parse(assist.value()).value("suggested_wall_floors", json::array()) : json::array();
+      int n = 0;
+      for (json f : suggested) {
+        if (++n > 2) break;  // the wall calculation's two storeys
+        f["id"] = std::to_string(n);
+        if (!f.contains("name")) f["name"] = std::to_string(n) + "階";
+        addFloor(f.dump());
+        fromModel = true;
+      }
+    } catch (const std::exception&) {
+    }
+  }
   for (const auto& w : in.at("walls")) addWall(w.dump());
   semiBrittle_->setChecked(in.value("semi_brittle_checked", false));  // docs/393
   ratioRounding_->setCurrentIndex(in.value("ratio_rounding", std::string("floor")) == "round" ? 1 : 0);  // lane sectab
@@ -769,6 +789,10 @@ void WallQuantityDialog::reload() {
   }
   filling_ = false;
   refreshNow();
+  if (fromModel)
+    status_->setText(tr("階の行は、モデルから読んだ床面積・平面の範囲・見付面積で埋めました（まだ保存していません）。"
+                        "確かめて、荷重・下屋などを足し、「入力をモデルに保存」を押します。") +
+                     QStringLiteral("\n") + status_->text());
 }
 std::string WallQuantityDialog::inputs() const {
   json in = {{"height_m", numeric(height_->text())},

@@ -790,7 +790,10 @@ TEST_F(Quantities, SpecificationTableGathersFoundationMembersAndOpenings) {
   EXPECT_NE(column()[2].get<std::string>().find("すぎ　E70"), std::string::npos) << column().dump();
   const auto set = doc::drawingSet(m.document(), {});
   ASSERT_TRUE(set) << set.error();
-  EXPECT_NE(std::find(set->names.begin(), set->names.end(), std::string("仕様表")), set->names.end());
+  // Lane submitset: with the framing's rows (令第44条〜第47条) it may run over pages (仕様表（1/2）).
+  EXPECT_TRUE(std::any_of(set->names.begin(), set->names.end(), [](const std::string& n) {
+    return n == "仕様表" || (n.rfind("仕様表（", 0) == 0 && n.find('/') != std::string::npos);
+  }));
   ASSERT_TRUE(m.setProjectOutline({{"address", "横浜市架空区1-2-3"}}));  // docs/391: the region's forms
   const auto r = call("permit_intake_review", json::object());
   ASSERT_TRUE(r["ok"]);

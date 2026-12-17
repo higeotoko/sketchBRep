@@ -1,0 +1,73 @@
+#pragma once
+
+// Lane submitset (docs/lanes/submitset.md): the drawing set for the application (提出用: the documents attached to the
+// 確認申請) and the set kept by the office (保存用: everything made). What is left out of the application is only what the
+// regulations leave out, as read on e-Gov (2026-12-17):
+//  - 建築基準法施行規則 第1条の3 第1項第1号イ(2): a 特定木造建築物 (a timber building not checked by a structural
+//    calculation) attaches no 基礎伏図・各階床伏図・小屋伏図 (表一（は）); 表二（一）lists them and the 二面以上の軸組図 only in
+//    the rows 「特定木造建築物を除く」, and in the rows 「特定木造建築物に限る」 a 仕様表 instead.
+//  - 同 第5項第2号 表二 (lane smallfix7, AttachmentExemption.h): a 新3号 building designed by a 建築士.
+// Whether the building was checked by a structural calculation is the person's input (計画概要 structural_method),
+// never read from the model: not given, nothing is left out (the sheets stay in the application set, and it says so).
+
+#include "sbr/doc/Schedules.h"
+
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace sbr::doc {
+
+// "all" (every sheet, as before), "submit" (the application's), "keep" (every sheet, each marked 提出 / 保存のみ).
+bool validDrawingSetPurpose(const std::string& purpose);
+
+// 特定木造建築物 (施行規則 第1条の3 第1項第1号イ(2)) as the inputs tell it.
+struct SpecificTimberReading {
+  // 該当: timber and no structural calculation / 該当しない: a structural calculation, or not timber /
+  // 未入力: the way it was checked not given / 要確認: partly timber, or the structure not known.
+  std::string state;
+  std::string reason;  // in words, for the list's note and the AI
+  bool applies() const { return state == "該当"; }
+};
+SpecificTimberReading specificTimberReading(const Document& document);
+
+// A framing plan (基礎・土台伏図, 床伏図, 小屋伏図, 下屋伏図) or a 軸組図 of the set, by its name.
+bool framingSheetName(const std::string& name);
+
+// Why one sheet goes only into the kept set ("" : it is in the application set too).
+struct SheetUse {
+  bool keepOnly = false;
+  std::string basis;  // the rule (short)
+};
+// Worked out once for a set (the inputs read once), then asked per sheet name.
+class SubmissionRules {
+ public:
+  explicit SubmissionRules(const Document& document);
+  SheetUse use(const std::string& sheetName) const;
+  const SpecificTimberReading& timber() const { return timber_; }
+  // The 図面リスト's notes for the purpose, given the sheets left out of the application ("A-07 基礎伏図" ...) and the
+  // sheets that would be left out if the input were given (none: nothing said).
+  std::vector<std::string> listNotes(const std::string& purpose, const std::vector<std::string>& leftOut,
+                                     bool framingSheets) const;
+
+ private:
+  SpecificTimberReading timber_;
+  // 新3号・建築士の設計 (AttachmentExemption, state 適用): each 図書の種類 and its state (添付不要 ...).
+  std::vector<std::pair<std::string, std::string>> exemptDocs_;
+};
+
+// The 図面リスト's title and the cover's words for the purpose.
+std::string drawingListTitle(const std::string& purpose);
+std::string coverPurposeWords(const std::string& purpose);
+
+// The 仕様表's rows that stand for the framing plans and the 軸組図 when they are not attached (審査マニュアル 1-8:
+// 令第44条〜第47条 「基礎伏図、各階床伏図、小屋伏図、2面以上の軸組図から転記」): the 横架材's notches (令第44条), the
+// braces' section, notches and ends (令第45条), the floor and roof framing's 火打 (令第46条第3項), the wall quantity
+// (令第46条第4項) and the roof's joints (令第47条). Rows of 5 cells: 区分・事項・内容・状態・詳しくは. None without a timber
+// frame.
+std::vector<std::vector<std::string>> framingSpecificationRows(const Document& document);
+
+// The sources read for the notes (e-Gov law revisions).
+extern const char* const kSubmissionCitation;
+
+}  // namespace sbr::doc

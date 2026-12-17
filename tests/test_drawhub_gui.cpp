@@ -261,6 +261,49 @@ class DrawHubGui : public QObject {
     if (!shots.isEmpty()) dialog.grab().save(shots + QStringLiteral("/drawhub-3-combined.png"));
   }
 
+  // Lane submitset (docs/lanes/submitset.md): 「出す範囲」 beside まとめ方. A timber house checked by the specification rules
+  // (特定木造建築物): the application's set (提出用) has no framing plan nor 軸組図; the kept set (保存用) has every sheet.
+  void thePurposeChoosesTheSheets() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    const json made = json::parse(api.execute(json{{"command", "generate_frame"},
+                                                   {"args", {{"preview", false}, {"expected_revision", m.history().revision()},
+                                                             {"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"roof", "gable"}, {"ridge_axis", "x"}}}}}}
+                                                  .dump()));
+    QVERIFY2(made.value("ok", false), made.dump().substr(0, 400).c_str());
+    QVERIFY(m.setProjectOutline({{"structural_method", "specification"}, {"structure", "木造"}}));
+    app::SheetLayoutDialog dialog(m, doc::DrawingSetSpec{}, &w);
+    dialog.resize(1440, 900);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    auto* purpose = dialog.findChild<QComboBox*>(QStringLiteral("sheetLayoutPurpose"));
+    QVERIFY(purpose);
+    QCOMPARE(purpose->count(), 3);
+    QCOMPARE(QString::fromStdString(dialog.purpose()), QStringLiteral("all"));  // as before
+    dialog.refreshNow();
+    const int whole = dialog.pages();
+    QVERIFY(whole > 10);
+    // Chosen on the screen as a person would: made again with fewer sheets.
+    purpose->setCurrentIndex(purpose->findData(QStringLiteral("submit")));
+    QCOMPARE(QString::fromStdString(dialog.purpose()), QStringLiteral("submit"));
+    dialog.refreshNow();
+    QVERIFY2(dialog.pages() < whole, qPrintable(QStringLiteral("%1 / %2").arg(dialog.pages()).arg(whole)));
+    auto* list = dialog.findChild<QListWidget*>(QStringLiteral("sheetLayoutSheets"));
+    QVERIFY(list);
+    for (int k = 0; k < list->count(); ++k) {
+      const QString text = list->item(k)->text();
+      QVERIFY2(!text.contains(QStringLiteral("床伏図")) && !text.contains(QStringLiteral("軸組図")), qPrintable(text));
+    }
+    // The kept set: every sheet again.
+    dialog.setPurpose("keep");
+    QCOMPARE(purpose->currentData().toString(), QStringLiteral("keep"));
+    dialog.refreshNow();
+    QCOMPARE(dialog.pages(), whole);
+  }
+
   // For looking at a real project (not run unless SBR_DRAWHUB_EXAMPLE names a copy of one, and SBR_DRAWHUB_SHOTS a folder):
   // the window on it, the first mark taken; nothing saved.
   void anExampleIsLookedAt() {

@@ -1,0 +1,213 @@
+// Lane submitset (docs/lanes/submitset.md): the drawing set for the 確認申請 (提出用) and the set kept by the office
+// (保存用). A 特定木造建築物 (timber, no structural calculation: 施行規則 第1条の3 第1項第1号イ(2)) attaches no framing
+// plans nor 軸組図; whether there was a calculation is the person's input, and without it nothing is left out.
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#include "sbr/api/CommandApi.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
+#include "sbr/doc/SubmissionSet.h"
+
+#include <algorithm>
+
+using json = nlohmann::json;
+using sbr::api::CommandApi;
+namespace doc = sbr::doc;
+
+namespace {
+bool has(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }
+
+bool framing(const std::string& name) {
+  return has(name, "床伏図") || has(name, "小屋伏図") || has(name, "基礎伏図") || has(name, "土台伏図") || has(name, "下屋伏図") ||
+         has(name, "軸組図");
+}
+
+std::vector<std::string> words(const doc::DrawingSet& set, std::size_t sheet) {
+  std::vector<std::string> out;
+  for (const auto& i : set.sheets[sheet].items)
+    if (i.kind == sbr::draw::Item::Kind::Text) out.push_back(i.text);
+  return out;
+}
+
+bool anyWord(const doc::DrawingSet& set, std::size_t sheet, const std::string& part) {
+  const auto w = words(set, sheet);
+  return std::any_of(w.begin(), w.end(), [&](const std::string& t) { return has(t, part); });
+}
+
+struct SubmitSet : testing::Test {
+  doc::Modeler m;
+  CommandApi api{m};
+  std::shared_ptr<doc::DrawingSetCache> cache = doc::newDrawingSetCache();  // the views made once for the three sets
+  json call(const std::string& command, json args = json::object()) {
+    return json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+  }
+  json ok(const std::string& command, json args = json::object()) {
+    json r = call(command, args);
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 800);
+    return r.value("result", json());
+  }
+  // A two-storey timber house of 6 x 4 bays (gable): framing plans and 軸組図 in its set.
+  void house() {
+    ok("generate_frame", {{"preview", false}, {"expected_revision", m.history().revision()},
+                          {"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"roof", "gable"}, {"ridge_axis", "x"}}}});
+  }
+  doc::DrawingSet set(const std::string& purpose) {
+    doc::DrawingSetSpec spec;
+    spec.purpose = purpose;
+    spec.cache = cache;
+    const auto made = doc::drawingSet(m.document(), spec);
+    EXPECT_TRUE(made) << made.error();
+    return made ? *made : doc::DrawingSet{};
+  }
+  // The list's sheets (図面リスト..., after the cover).
+  std::vector<std::size_t> listSheets(const doc::DrawingSet& s) {
+    std::vector<std::size_t> out;
+    for (std::size_t k = 0; k < s.names.size(); ++k)
+      if (s.names[k].rfind("図面リスト", 0) == 0) out.push_back(k);
+    return out;
+  }
+  bool listSays(const doc::DrawingSet& s, const std::string& part) {
+    for (std::size_t k : listSheets(s))
+      if (anyWord(s, k, part)) return true;
+    return false;
+  }
+};
+}  // namespace
+
+TEST(SubmitSetRules, SpecificTimberIsThePersonsWord) {
+  doc::Modeler m;
+  // Nothing given: 未入力, nothing applies.
+  auto r = doc::specificTimberReading(m.document());
+  EXPECT_EQ(r.state, "未入力");
+  EXPECT_FALSE(r.applies());
+  ASSERT_TRUE(m.setProjectOutline({{"structural_method", "specification"}, {"structure", "木造"}}));
+  r = doc::specificTimberReading(m.document());
+  EXPECT_EQ(r.state, "該当");
+  EXPECT_TRUE(r.applies());
+  EXPECT_TRUE(has(r.reason, "第1条の3 第1項第1号イ(2)")) << r.reason;
+  // A structural calculation: not a 特定木造建築物.
+  ASSERT_TRUE(m.setProjectOutline({{"structural_method", "calculation"}, {"structure", "木造"}}));
+  EXPECT_EQ(doc::specificTimberReading(m.document()).state, "該当しない");
+  // Not timber, or partly not: not left out.
+  ASSERT_TRUE(m.setProjectOutline({{"structural_method", "specification"}, {"structure", "鉄骨造"}}));
+  EXPECT_EQ(doc::specificTimberReading(m.document()).state, "該当しない");
+  ASSERT_TRUE(m.setProjectOutline({{"structural_method", "specification"}, {"structure", "木造、一部鉄骨造"}}));
+  EXPECT_EQ(doc::specificTimberReading(m.document()).state, "要確認");
+  // The structure not given and no timber frame in the model: 要確認.
+  ASSERT_TRUE(m.setProjectOutline({{"structural_method", "specification"}, {"structure", ""}}));  // given items are merged
+  EXPECT_EQ(doc::specificTimberReading(m.document()).state, "要確認");
+  // The sheets by name: the framing plans and the 軸組図, not the 屋根伏図 nor the 杭位置図.
+  ASSERT_TRUE(m.setProjectOutline({{"structural_method", "specification"}, {"structure", "木造"}}));
+  const doc::SubmissionRules rules(m.document());
+  for (const char* name : {"基礎・土台伏図", "2階床伏図", "小屋伏図", "下屋伏図", "Y1通り軸組図", "1階床伏図（1/2）"})
+    EXPECT_TRUE(rules.use(name).keepOnly) << name;
+  for (const char* name : {"屋根伏図", "杭位置図", "1FL 平面図", "仕様表", "壁量計算表", "柱頭柱脚金物算定表（1/2）", "構造詳細図（仕様）"})
+    EXPECT_FALSE(rules.use(name).keepOnly) << name;
+  EXPECT_TRUE(doc::validDrawingSetPurpose("submit"));
+  EXPECT_FALSE(doc::validDrawingSetPurpose("submission"));
+}
+
+TEST_F(SubmitSet, ASpecificTimberHousesApplicationLeavesTheFramingOut) {
+  house();
+  // Without the input: the application's set is the whole set, and it says why.
+  const doc::DrawingSet whole = set("all");
+  ASSERT_GT(std::count_if(whole.names.begin(), whole.names.end(), framing), 3);
+  const doc::DrawingSet unknown = set("submit");
+  EXPECT_EQ(unknown.names.size(), whole.names.size());
+  EXPECT_TRUE(listSays(unknown, "未入力")) << "the list should say the input is missing";
+  EXPECT_FALSE(listSays(whole, "保存のみ")) << "no 区分 column when nothing is kept only";
+
+  ASSERT_TRUE(m.setProjectOutline({{"structural_method", "specification"}, {"structure", "木造"}}));
+  const doc::DrawingSet all = set("all");
+  const doc::DrawingSet submit = set("submit");
+  const doc::DrawingSet keep = set("keep");
+  const auto framingCount = std::count_if(all.names.begin(), all.names.end(), framing);
+  ASSERT_GT(framingCount, 3);
+  // The application: no framing plan, no 軸組図; numbered anew from 00 without gaps; the list says what was left out.
+  EXPECT_EQ(std::count_if(submit.names.begin(), submit.names.end(), framing), 0);
+  EXPECT_LE(submit.names.size() + static_cast<std::size_t>(framingCount), all.names.size());
+  std::vector<std::string> numbers;
+  for (const auto& n : submit.numbers)
+    if (n.size() == 4) numbers.push_back(n);  // A-00, A-02 ... (the list's pages are A-01-1 ...)
+  for (std::size_t k = 1; k < numbers.size(); ++k) EXPECT_LT(numbers[k - 1], numbers[k]);
+  ASSERT_FALSE(listSheets(submit).empty());
+  EXPECT_EQ(submit.names[listSheets(submit).front()].rfind("図面リスト（提出用）", 0), 0u) << submit.names[listSheets(submit).front()];
+  EXPECT_TRUE(listSays(submit, "添付しない図面を外しました"));
+  EXPECT_TRUE(listSays(submit, "仕様表"));
+  EXPECT_TRUE(anyWord(submit, 0, "確認申請の提出用")) << "the cover names the set";
+  // The kept set: every sheet, the list's 区分 saying which are kept only.
+  EXPECT_EQ(keep.names.size(), all.names.size());
+  EXPECT_EQ(keep.names[listSheets(keep).front()].rfind("図面リスト（保存用）", 0), 0u);
+  EXPECT_TRUE(listSays(keep, "保存のみ"));
+  EXPECT_TRUE(listSays(keep, "建築士法 第24条の4"));
+  EXPECT_TRUE(anyWord(keep, 0, "保存用"));
+  // The whole set as before, with the column when some sheets are kept only.
+  EXPECT_TRUE(listSays(all, "保存のみ"));
+  // The application's plans show the beams over each storey (dashed, with their sections); the whole set's do not.
+  const auto beamsOn = [](const doc::DrawingSet& s, const std::string& plan) {
+    int n = 0;
+    for (std::size_t k = 0; k < s.names.size(); ++k)
+      if (s.names[k].size() >= plan.size() && s.names[k].compare(s.names[k].size() - plan.size(), plan.size(), plan) == 0)
+        for (const auto& i : s.sheets[k].items)
+          if (i.legend == "上部の床梁・小屋梁（破線）") ++n;
+    return n;
+  };
+  for (const char* plan : {"1FL 平面図", "2FL 平面図"}) {
+    EXPECT_GT(beamsOn(submit, plan), 0) << plan;
+    EXPECT_EQ(beamsOn(all, plan), 0) << plan;
+  }
+  // A sheet of the application set by its name: a framing plan is not one.
+  doc::DrawingSetSpec spec;
+  spec.purpose = "submit";
+  spec.cache = cache;
+  const auto framingName = *std::find_if(all.names.begin(), all.names.end(), framing);
+  EXPECT_FALSE(doc::drawingSetSheet(m.document(), spec, framingName)) << framingName;
+}
+
+TEST_F(SubmitSet, AStructuralCalculationAttachesTheFraming) {
+  house();
+  ASSERT_TRUE(m.setProjectOutline({{"structural_method", "calculation"}, {"structure", "木造"}}));
+  const doc::DrawingSet submit = set("submit");
+  EXPECT_GT(std::count_if(submit.names.begin(), submit.names.end(), framing), 3);
+  EXPECT_TRUE(listSays(submit, "構造計算で安全性を確かめた"));
+}
+
+TEST_F(SubmitSet, TheSpecificationTableStandsForTheFraming) {
+  house();
+  auto table = doc::specificationTable(m.document());
+  const auto row = [&](const std::string& item) -> const std::vector<std::string>* {
+    for (const auto& r : table.rows)
+      if (r.size() >= 4 && has(r[1], item)) return &r;
+    return nullptr;
+  };
+  for (const char* item : {"令第44条", "令第45条第1項", "令第45条第4項", "令第46条第3項", "令第46条第4項", "小屋組の接合"})
+    EXPECT_TRUE(row(item)) << item;
+  for (const char* item : {"令第42条第1項", "令第42条第2項", "令第43条第1項", "令第43条第4項", "令第43条第5項", "令第43条第6項"})
+    EXPECT_TRUE(row(item)) << item;
+  ASSERT_TRUE(row("令第44条"));
+  EXPECT_EQ((*row("令第44条"))[3], "未入力");
+  EXPECT_TRUE(has((*row("令第45条第1項"))[2], "筋かい")) << (*row("令第45条第1項"))[2];
+  // Given by the person: the rows say so.
+  ok("set_structural_specs", {{"beam_notch", "中央部付近の下側に欠き込みなし"}, {"brace_notch", "欠き込みなし"},
+                              {"floor_bracing", "床組 構造用合板 24、小屋ばり組 火打ちばり、振れ止めあり"}, {"rafter_tie", "ひねり金物 ST-15"},
+                              {"source", "特記仕様書"}});
+  table = doc::specificationTable(m.document());
+  EXPECT_EQ((*row("令第44条"))[3], "入力済み");
+  EXPECT_EQ((*row("令第45条第4項"))[2], "欠き込みなし");
+  EXPECT_TRUE(has((*row("令第46条第3項"))[2], "構造用合板 24"));
+  EXPECT_EQ((*row("小屋組の接合"))[3], "入力済み");
+  // Read back as given.
+  const auto specs = doc::structuralSpecsOf(m.document());
+  EXPECT_EQ(specs.beamNotch, "中央部付近の下側に欠き込みなし");
+  EXPECT_EQ(specs.braceNotch, "欠き込みなし");
+}
+
+TEST_F(SubmitSet, TheCommandsTakeThePurpose) {
+  const json bad = call("export_drawing_set", {{"folder", "."}, {"purpose", "submission"}});
+  EXPECT_FALSE(bad.value("ok", true));
+  const json badCheck = call("check_drawing_set", {{"purpose", "x"}});
+  EXPECT_FALSE(badCheck.value("ok", true));
+  // The outline's field is one of the form's choices.
+  EXPECT_FALSE(m.setProjectOutline({{"structural_method", "maybe"}}));
+}

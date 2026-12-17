@@ -639,6 +639,7 @@ struct SheetLayoutDialog::Impl {
   std::vector<int> thumbsToPaint;
   QTimer* thumbTimer = nullptr;
   QComboBox* arrangementBox = nullptr;
+  QComboBox* purposeBox = nullptr;  // lane submitset
   QLabel* pageLabel = nullptr;
   QPushButton* prevPage = nullptr;
   QPushButton* nextPage = nullptr;
@@ -1144,6 +1145,13 @@ struct SheetLayoutDialog::Impl {
     start();
   }
   int arrangement() const { return spec.combineViews ? 2 : spec.tablesWithPlan ? 1 : 0; }
+  // Lane submitset: which sheets (all / submit / keep), made again.
+  void setPurpose(const std::string& p) {
+    spec.purpose = p;
+    firstTotal = -1;
+    currentIssue = -1;
+    start();
+  }
   void showCurrent(bool keep) {
     const int i = index();
     if (i < 0) {
@@ -1320,6 +1328,19 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   d->arrangementBox->addItem(QStringLiteral("平面図・立面図と断面図をそれぞれ 1 枚にまとめる"), 2);
   d->arrangementBox->setToolTip(QStringLiteral("書き出す時も、このまとめ方で書き出します"));
   bar->addWidget(d->arrangementBox);
+  // Lane submitset (docs/lanes/submitset.md): the application's sheets or the office's.
+  bar->addWidget(new QLabel(QStringLiteral("出す範囲")));
+  d->purposeBox = new QComboBox;
+  d->purposeBox->setObjectName(QStringLiteral("sheetLayoutPurpose"));
+  d->purposeBox->addItem(QStringLiteral("全部"), QStringLiteral("all"));
+  d->purposeBox->addItem(QStringLiteral("提出用（確認申請に添付する図面）"), QStringLiteral("submit"));
+  d->purposeBox->addItem(QStringLiteral("保存用（全部。提出か保存のみかを図面リストに）"), QStringLiteral("keep"));
+  d->purposeBox->setCurrentIndex(std::max(0, d->purposeBox->findData(QString::fromStdString(d->spec.purpose))));
+  d->purposeBox->setToolTip(QStringLiteral(
+      "提出用：構造計算をしない木造（特定木造建築物）は、基礎伏図・床伏図・小屋伏図・軸組図を外して図番を振り直します"
+      "（施行規則 第1条の3 第1項第1号イ(2)）。構造計算をしたかどうかは、計画概要の「構造の確かめ方」で入れます。\n"
+      "保存用：作った図面の全部。建築士事務所は設計図書を15年間保存します（建築士法 第24条の4）。"));
+  bar->addWidget(d->purposeBox);
   auto* pdf = new QPushButton(QStringLiteral("PDF で書き出す..."));
   pdf->setObjectName(QStringLiteral("sheetLayoutPdf"));
   pdf->setToolTip(QStringLiteral("いま見ている図面一式を、1 つの PDF に書き出します（手直しも入ります）"));
@@ -1602,6 +1623,12 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   d->thumbTimer->setInterval(15);
   connect(d->thumbTimer, &QTimer::timeout, this, [this] { d->paintThumbs(); });
   connect(pdf, &QPushButton::clicked, this, [this] { d->askPdf(); });
+  connect(d->purposeBox, &QComboBox::currentIndexChanged, this, [this](int) {
+    d->setPurpose(d->purposeBox->currentData().toString().toStdString());
+    d->say(d->spec.purpose == "submit" ? QStringLiteral("提出用の図面一式を作っています（添付しない図面を外して、図番を振り直します）")
+           : d->spec.purpose == "keep" ? QStringLiteral("保存用の図面一式を作っています（全部の図面。図面リストに提出か保存のみか）")
+                                       : QStringLiteral("全部の図面を作っています"));
+  });
   connect(d->arrangementBox, &QComboBox::currentIndexChanged, this, [this](int) {
     d->setArrangement(d->arrangementBox->currentData().toInt());
     d->say(QStringLiteral("まとめ方を変えました。描き直しています"));
@@ -1770,6 +1797,12 @@ void SheetLayoutDialog::setArrangement(int arrangement) {
   d->arrangementBox->setCurrentIndex(row);  // made again
 }
 int SheetLayoutDialog::arrangement() const { return d->arrangement(); }
+void SheetLayoutDialog::setPurpose(const std::string& purpose) {
+  const int row = d->purposeBox->findData(QString::fromStdString(purpose));
+  if (row < 0 || row == d->purposeBox->currentIndex()) return;
+  d->purposeBox->setCurrentIndex(row);  // made again
+}
+std::string SheetLayoutDialog::purpose() const { return d->spec.purpose; }
 Result<int> SheetLayoutDialog::exportPdf(const QString& path) { return d->writePdf(path); }
 Result<int> SheetLayoutDialog::exportFiles(const QString& folder, const QString& format) { return d->writeFiles(folder, format); }
 int SheetLayoutDialog::issuesOnSheet() const { return d->issuesHere(); }

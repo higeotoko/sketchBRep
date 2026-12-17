@@ -38,6 +38,7 @@ add_library(sbr_core STATIC
   src/FireEnvelope.cpp
   src/PermitIntake.cpp
   src/AttachmentExemption.cpp  # lane smallfix7
+  src/SubmissionSet.cpp  # lane submitset
   src/IntakeSheets.cpp  # A5-3 (docs/lanes/intake.md)
   src/DaylightKindGuess.cpp  # A3-5 (docs/lanes/intake.md)
   src/GroundLevel.cpp
@@ -87,10 +88,12 @@ add_library(sbr_core STATIC
   src/DrawingSlopedBeams.cpp  # lane nobori3
   src/DrawingFloorFraming.cpp  # lane floorfound
   src/DrawingPosts.cpp  # lane posts
+  src/DrawingPlanBeams.cpp  # lane submitset
   src/DrawingStructMarks.cpp  # lane structdraw
   src/DrawingSetCheck.cpp  # lane drawcheck
   src/EnvelopePerformance.cpp  # docs/lanes/energy2b.md
   src/EnergyDocuments.cpp  # docs/lanes/energy3.md
+  src/EnergyDesignStatement.cpp  # docs/lanes/energydoc.md
   src/EnergyWeb.cpp  # docs/lanes/energy4.md
   src/EnergyHouse.cpp  # docs/lanes/energy5.md
   src/DrawingLines.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)
@@ -145,6 +148,8 @@ add_library(sbr_core STATIC
   src/RegionOrdinances.cpp  # docs/lanes/region2.md
   src/SashCatalog.cpp  # docs/lanes/sash.md
   src/Fixtures.cpp  # docs/lanes/fixtures.md
+  src/Mep.cpp  # docs/lanes/mep1.md
+  src/MepDrawing.cpp
   src/Skp.cpp
   src/DrawingLayout.cpp
   src/Drawing.cpp

@@ -55,8 +55,11 @@ add_executable(sbr_core_tests
   test_structdraw.cpp  # docs/lanes/structdraw.md
   test_drawcheck.cpp  # docs/lanes/drawcheck.md
   test_posts.cpp  # docs/lanes/posts.md (docs/453 D-5・D-15・D-16)
+  test_bugfix1.cpp  # docs/lanes/bugfix1.md (the week's review, handson 9)
+  test_bugfix1_examples.cpp  # docs/lanes/bugfix1.md (no unsupported 2nd-floor beam on the examples F・G・H・N)
   test_ownerans1.cpp  # docs/lanes/ownerans1.md (the owner's answers of 2026-12-16 to docs/455 §5)
   test_upperfree.cpp  # docs/lanes/upperfree.md (L 字・張り出しの 2 階)
+  test_wallrates.cpp  # docs/lanes/wallrates.md (告示1100号 別表第一・第二の欠けた行、第四ただし書き、令43条2項・4項)
   test_frame_through_columns.cpp
   test_frame_lshape.cpp
   test_frame_roof_fit.cpp
@@ -83,6 +86,7 @@ add_executable(sbr_core_tests
   test_framecheck.cpp  # docs/lanes/framecheck.md
   test_baywindow.cpp  # docs/lanes/baywindow.md
   test_sheetnotes.cpp  # docs/lanes/sheetnotes.md
+  test_energydoc.cpp  # docs/lanes/energydoc.md
   test_sitedraw.cpp  # docs/lanes/sitedraw.md
   test_rebarloft.cpp  # docs/lanes/rebarloft.md
   test_hfinish.cpp  # lane hfinish
@@ -168,6 +172,7 @@ add_executable(sbr_core_tests
   test_regionhiro.cpp  # 広島県・庄原市、省エネの地域区分・積雪の式・がけの上下 (docs/lanes/regionhiro.md)
   test_sash.cpp  # サッシのカタログ (docs/lanes/sash.md)
   test_fixtures.cpp  # 衛生器具 (docs/lanes/fixtures.md)
+  test_mep.cpp  # 設備図 段 1 (docs/lanes/mep1.md)
   test_intake_lane.cpp  # 受付票・手数料算定表、付近見取図、採光の区分の推し (docs/lanes/intake.md)
   test_height2.cpp  # 令132条の区域・日影規制の対象 (docs/lanes/height2.md)
   test_trimedit.cpp  # lane trimedit: points on edges, trim / extend (docs/lanes/trimedit.md)
@@ -190,6 +195,7 @@ add_executable(sbr_core_tests
   test_smallfix9.cpp  # lane smallfix9 (docs/lanes/smallfix9.md)
   test_visual1.cpp  # lane visual1 (docs/lanes/visual1.md)
   test_attachment_exemption.cpp  # 新3号の添付を要しない図書 (docs/lanes/smallfix7.md)
+  test_submitset.cpp  # 提出用・保存用の図面一式 (docs/lanes/submitset.md)
   test_closing_faces.cpp
   test_follow_me.cpp
   test_ux_gate1.cpp
@@ -201,6 +207,8 @@ set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
   COMPILE_DEFINITIONS SBR_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 set_source_files_properties(test_frame_opening_side_columns.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_mep.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane mep1
 target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_json GTest::gtest_main)
 # Lane perfdrawings3: the hidden lines worked out in processes of their own (sbr_cli --hlr-job), when sbr_cli is built.
 if(TARGET sbr_cli)
@@ -555,6 +563,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_facepanel_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_facepanel COMMAND sbr_facepanel_gui_tests)
   set_tests_properties(gui_facepanel PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_wallrates_gui_tests test_wallrates_gui.cpp)  # docs/lanes/wallrates.md
+  set_target_properties(sbr_wallrates_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_wallrates_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_wallrates COMMAND sbr_wallrates_gui_tests)
+  set_tests_properties(gui_wallrates PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_wallframe_gui_tests test_wallframe_gui.cpp)  # docs/lanes/wallframe.md (M-6)
   set_target_properties(sbr_wallframe_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_wallframe_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
@@ -565,6 +578,16 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_gui2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_gui2 COMMAND sbr_gui2_gui_tests)
   set_tests_properties(gui_gui2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_gui3_gui_tests test_gui3_gui.cpp)  # docs/lanes/gui3.md
+  set_target_properties(sbr_gui3_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_gui3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_gui3 COMMAND sbr_gui3_gui_tests)
+  set_tests_properties(gui_gui3 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_guifix4_gui_tests test_guifix4_gui.cpp)  # docs/lanes/guifix4.md
+  set_target_properties(sbr_guifix4_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_guifix4_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_guifix4 COMMAND sbr_guifix4_gui_tests)
+  set_tests_properties(gui_guifix4 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_frame238_gui_tests test_frame238_gui.cpp)  # docs/lanes/frame238.md (B)
   set_target_properties(sbr_frame238_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_frame238_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

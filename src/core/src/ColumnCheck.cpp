@@ -362,6 +362,10 @@ StructuralSpecs structuralSpecsOf(const Document& document) {
   s.supplyPipe = j.value("supply_pipe", std::string());
   s.drainPipe = j.value("drain_pipe", std::string());
   s.floorNailing = j.value("floor_nailing", std::string());  // lane structdraw
+  s.beamNotch = j.value("beam_notch", std::string());  // lane submitset
+  s.braceNotch = j.value("brace_notch", std::string());
+  s.floorBracing = j.value("floor_bracing", std::string());
+  s.columnNotch = j.value("column_notch", std::string());
   return s;
 }
 
@@ -430,4 +434,110 @@ draw::Table structuralSpecTable(const Document& document) {
   return t;
 }
 
+}  // namespace sbr::doc
+
+namespace sbr::doc {
+// Lane wallrates (docs/lanes/wallrates.md): 令第43条第2項・第4項 (e-Gov 325CO0000000338, 版 _20261124_508CO0000000355,
+// read 2026-12-17):
+// 2 「地階を除く階数が二を超える建築物の一階の構造耐力上主要な部分である柱の張り間方向及び桁行方向の小径は、十三・五センチ
+//   メートルを下回つてはならない。ただし、当該柱と土台又は基礎及び当該柱とはり、桁その他の横架材とをそれぞれボルト締その他
+//   これに類する構造方法により緊結し、かつ、国土交通大臣が定める基準に従つた構造計算によつて構造耐力上安全であることが確か
+//   められた場合においては、この限りでない。」
+// 4 「前三項の規定による柱の小径に基づいて算定した柱の所要断面積の三分の一以上を欠き取る場合においては、その部分を補強しな
+//   ければならない。」
+ColumnArticle43 columnArticle43(const Document& document) {
+  ColumnArticle43 out;
+  std::vector<double> floors, above;
+  for (const FloorLevel& l : document.settings().levels) {
+    if (!isFloorLevelName(l.name)) continue;
+    floors.push_back(l.elevation);
+    if (l.basement != "yes") above.push_back(l.elevation);
+  }
+  std::sort(floors.begin(), floors.end());
+  floors.erase(std::unique(floors.begin(), floors.end(), [](double a, double b) { return std::abs(a - b) < 1.0; }), floors.end());
+  std::sort(above.begin(), above.end());
+  above.erase(std::unique(above.begin(), above.end(), [](double a, double b) { return std::abs(a - b) < 1.0; }), above.end());
+  out.storeys = static_cast<int>(above.size());
+  // The first storey above ground: its place among all the floor levels (ColumnRow::storey counts them all).
+  if (!above.empty())
+    for (std::size_t i = 0; i < floors.size(); ++i)
+      if (std::abs(floors[i] - above.front()) < 1.0) out.groundStorey = static_cast<int>(i) + 1;
+  out.secondApplies = out.storeys > 2;
+  const auto wall = nlohmann::json::parse(document.settings().wallCalculation, nullptr, false);
+  if (wall.is_object() && wall.contains("column_size") && wall.at("column_size").is_object()) {
+    out.notchChecked = wall.at("column_size").value("notch_checked", false);
+    out.notchBasis = wall.at("column_size").value("notch_basis", std::string());
+  }
+  char text[160];
+  for (const ColumnRow& r : columnRows(document)) {
+    std::snprintf(text, sizeof text, "%.0f×%.0f", r.widthMm, r.depthMm);
+    const std::string section = text;
+    const bool ground = r.storey == out.groundStorey;
+    if (out.secondApplies && ground) {
+      ++out.groundRows;
+      if (std::min(r.widthMm, r.depthMm) < 135.0 - 1e-9) {
+        out.under135 += r.count;
+        out.under.push_back(std::to_string(r.storey) + "階 " + r.role + " " + section + "（" + std::to_string(r.count) + " 本）");
+      }
+    }
+    if (r.role == "通し柱" && ground) out.through += r.count;  // each through column once (its ground storey part)
+    // 第4項: the 小径 by 第1項〜第3項 (第3項: a 条例's, not in the app): 第1項's required value, 13.5 cm on the ground
+    // storey when 第2項 applies; the 所要断面積 its square (the 張り間・桁行 小径 alike).
+    ColumnArticle43::NotchRow n;
+    n.storey = r.storey;
+    n.count = r.count;
+    n.role = r.role;
+    n.section = section;
+    std::optional<double> need = r.requiredMm;
+    if (out.secondApplies && ground) need = std::max(need.value_or(0.0), 135.0);
+    if (need) {
+      n.requiredMm = *need;
+      n.areaMm2 = *need * *need;
+      n.thirdMm2 = *n.areaMm2 / 3.0;
+    }
+    out.notchRows.push_back(n);
+  }
+  return out;
+}
+
+void addPermitColumnArticle43Checks(const Document& document, std::vector<PermitCheck>& out) {
+  const ColumnArticle43 a = columnArticle43(document);
+  if (a.notchRows.empty()) return;  // no timber column
+  const std::string article = std::string("令第43条の本文：") + kColumnArticleSource + "（2026-12-17 確認）";
+  if (a.secondApplies) {
+    std::string details = "地階を除く階数 " + std::to_string(a.storeys) + "（床の高さ …FL のうち地階と言った物を除いた数）。" +
+                          std::to_string(a.groundStorey) + " 階の柱の張り間方向・桁行方向の小径は 13.5 cm 以上。";
+    if (a.under135 > 0) {
+      details += "\n13.5 cm 未満の柱 " + std::to_string(a.under135) + " 本：";
+      for (std::size_t i = 0; i < a.under.size(); ++i) details += (i ? "、" : "") + a.under[i];
+    } else {
+      details += "\n" + std::to_string(a.groundStorey) + " 階の柱は全部 13.5 cm 以上です。";
+    }
+    details += "\nただし書き（柱と土台又は基礎・横架材をボルト締等で緊結し、国土交通大臣が定める基準の構造計算で確かめた場合）は"
+               "評価していません。壁量の計算・四分割法は 2 階建てまでです（3 階建ては範囲外）。\n" + article;
+    out.push_back({"柱の小径 13.5 cm（令第43条第2項）", a.under135 > 0 ? "規定外" : "規定内", details, {}, a.under135 > 0});
+  }
+  std::string details =
+      "前三項の柱の小径に基づく所要断面積（必要な小径の 2 乗）の 1/3 以上を欠き取る所は、その部分を補強します。"
+      "欠き込み（仕口・差し口・ボルト穴など）の形はモデルに無いので、照合していません。";
+  char line[200];
+  for (const auto& n : a.notchRows) {
+    if (n.thirdMm2)
+      std::snprintf(line, sizeof line, "\n%d階 %s %s（%d 本）：必要な小径 %.1f mm → 所要断面積 %.0f mm²、その 1/3 = %.0f mm²", n.storey,
+                    n.role.c_str(), n.section.c_str(), n.count, *n.requiredMm, *n.areaMm2, *n.thirdMm2);
+    else
+      std::snprintf(line, sizeof line, "\n%d階 %s %s（%d 本）：必要な小径が未入力（Wd が無い）なので 1/3 も出せません", n.storey,
+                    n.role.c_str(), n.section.c_str(), n.count);
+    details += line;
+  }
+  if (a.through > 0)
+    details += "\n通し柱 " + std::to_string(a.through) + " 本（上の階の床の高さで胴差・床梁が差さる所）は欠き込みが大きくなりやすいので、特に確かめます。";
+  if (a.notchChecked)
+    details += "\n確かめた事（入力）：" + a.notchBasis;
+  else
+    details += "\nすること：仕口の寸法で欠き取りが 1/3 未満か、1/3 以上なら補強を確かめて、壁量の計算の「柱の小径」に書きます"
+               "（AI は set_wall_calculation の column_size.notch_checked・notch_basis）。";
+  details += "\n" + article;
+  out.push_back({"柱の欠き取り（令第43条第4項）", a.notchChecked ? "入力済み" : "未評価", details, {}, false});
+}
 }  // namespace sbr::doc

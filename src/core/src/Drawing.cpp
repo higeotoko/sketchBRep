@@ -24,6 +24,7 @@
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
+#include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include "sbr/doc/SectionRooms.h"  // lane hdraw
@@ -4740,6 +4741,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           if (const auto ceiling = doc::ceilingOver(roomCeilingList, p); ceiling && p.Z() > *ceiling + 1.0) continue;
           const auto device = o.attributes.find("device");
           if (device == o.attributes.end()) continue;
+          // Lane mep1: the services' points on the services plans (with the water heater), the others on the plans.
+          if (spec.mep ? doc::mepSystemOf(device->second).empty() : doc::isMepDeviceKind(device->second)) continue;
           gp_Vec2d airflow(1, 0);
           if (const auto a = o.attributes.find("device_airflow"); a != o.attributes.end()) {
             double x = 0, y = 0;
@@ -5444,6 +5447,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // Lane hdraw (例題H の最後の比べ #3): the sections' rooms, their names and ceiling heights (規則 第1条の3 表一).
   doc::addBalconyWords(document, spec, proj.toLocal, view.bracingMarks);  // lane hdraw (#13)
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && placeRoomTags) placeRoomTags();
+  detail::addBeamsAbove(document, spec, view);  // lane submitset
   if (spec.memberLabels) {
     const auto quantities = construction::takeOff(
         document,
@@ -5780,6 +5784,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       view.levels.erase(std::remove_if(view.levels.begin(), view.levels.end(), [&](const LevelMark& l) { return l.v > top + 100.0; }),
                         view.levels.end());
   }
+  if (spec.mep && spec.kind == ViewKind::Plan) doc::addMepPlanMarks(document, spec, view);  // lane mep1
   if (spec.window) clipToWindow(view, *spec.window);  // docs/383
   if (view.items.empty() && view.grids.empty()) {
     return R::failure(cutting ? "Nothing on this side of the cut: check the cut height or the side looked at"
@@ -5869,6 +5874,8 @@ std::vector<Item> deviceSymbol(const std::string& kind, const gp_Pnt2d& at, cons
     box(1.5, 1.5);
     seg(P(-1.5, -1.5), P(1.5, 1.5));
     seg(P(-1.5, 1.5), P(1.5, -1.5));
+  } else {
+    for (Item& i : mepSymbol(kind, at, unit)) out.push_back(std::move(i));  // lane mep1
   }
   return out;
 }

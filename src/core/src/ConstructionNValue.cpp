@@ -205,6 +205,16 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
                                                                                               : std::string()};
       }
     }
+    // Lane bugfix1: 準耐力壁等 count 0 in the 柱頭・柱脚 check only when, on every storey both ways, the 準耐力壁等 counted
+    // in the 存在壁量 are 1/2 of the 必要壁量 or less (国住指第147号 第4 3、p.7〜8、read 2026-12-17: 「各階・各方向いずれも
+    // ２分の１以下である場合は…壁倍率は０とすることが選択できる」; over it: 「存在壁量に算入した全ての準耐力壁等を含めて」).
+    // The 必要壁量 is the 告示1100号 第三第一号's (the earthquake's), as the 1/2 rule of the wall quantity reads it.
+    bool semiAsZero = true;
+    for (const auto& r : report.value("rows", json::array())) {
+      const json semiM = r.value("semi_m", json()), need = r.value("earthquake_m", json());
+      if (semiM.is_number() && need.is_number() && semiM.get<double>() > need.get<double>() / 2 + 1e-10) semiAsZero = false;
+    }
+    out["semi_walls_as_zero"] = semiAsZero;  // lane bugfix1
     std::vector<WallPart> walls;
     int unevaluated = 0;
     for (const auto& w : report.value("walls", json::array())) {
@@ -225,7 +235,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
       const bool semi = w.value("kind", std::string()) == "semi";
       // docs/lanes/smallrules.md (A1-5): the ratios after the reduction for height (αh, 筋かい only: 「必要な壁量等の基準に関する
       // 補足資料」: N値計算法等においても低減後の壁倍率), not capped at 7 (国住指第147号).
-      if (semi) p.otherRatio = ratio > 1.5 + 1e-9 ? ratio : 0.0;
+      if (semi) p.otherRatio = !semiAsZero || ratio > 1.5 + 1e-9 ? ratio : 0.0;
       else if (w.contains("brace_ratio") || w.contains("other_ratio")) {
         p.braceRatio = w.value("brace_ratio", 0.0);
         p.otherRatio = w.value("other_ratio", 0.0);
@@ -684,7 +694,8 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
         "使えない（N値計算による）。";
     out["notes"] = {"一つの柱で X・Y 両方向の N値を求め、大きい方で接合方法を選ぶ（マニュアル図3-19）。",
                     "壁倍率は壁量の計算の仕様の倍率で、筋かいには高さによる低減（αh）を掛けた後の値（国交省「必要な壁量等の基準に関する"
-                    "補足資料」：N値計算法等においても低減後の壁倍率）。準耐力壁等は倍率 1.5 以下を 0 とする（同 p.101 ※）。",
+                    "補足資料」：N値計算法等においても低減後の壁倍率）。準耐力壁等は、存在壁量に入れた準耐力壁等が各階・各方向とも必要壁量（地震）の 1/2 以下の時だけ倍率 1.5 以下を 0 とし（同 p.101 ※・国住指第147号 第4 3）、"
+                    "どこかで 1/2 を超える時は全部の準耐力壁等を入れる（国住指第147号 第4 3）。",
                     "面材と筋かいの併用の壁（壁に 2 つの仕様、または表の combined）は、筋かいの差に補正値を足し、面材の差を足して A とした（告示1460号・"
                     "審査マニュアルに併用の一文は無い。金物製造者の技術資料の計算例と同じ形）。倍率は 7 を超えても実態の値（国住指第147号）。"
                     "筋かいの倍率が柱の両側で同じ時は、面材の差の向きを決められないので、大きい方（|補正値|＋|面材の差|）。",

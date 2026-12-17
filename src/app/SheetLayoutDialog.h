@@ -50,6 +50,9 @@ class SheetLayoutDialog : public QDialog {
   // sheet and the elevations and sections on another), made again.
   void setArrangement(int arrangement);
   int arrangement() const;
+  // Lane submitset: which sheets: "all", "submit" (the 確認申請's) or "keep" (every sheet, marked), made again.
+  void setPurpose(const std::string& purpose);
+  std::string purpose() const;
   // The sheets as made now (waits for the making), written as one PDF or as a file per sheet (dxf / jww) in a folder
   // (files that are there are not replaced: nothing written). How many sheets were written.
   Result<int> exportPdf(const QString& path);

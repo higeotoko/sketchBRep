@@ -14,6 +14,14 @@
       "depth": 105,
       "material_class": "timber"
     },
+    "TIMBER-15x90": {
+      "name": "15×90",
+      "kind": "rectangle",
+      "width": 15,
+      "depth": 90,
+      "material_class": "timber",
+      "note": "筋かい（昭56建告1100号 別表第一 (二)：厚さ1.5cm以上で幅9cm以上の木材。レーン wallrates）"
+    },
     "TIMBER-30x90": {
       "name": "30×90",
       "kind": "rectangle",

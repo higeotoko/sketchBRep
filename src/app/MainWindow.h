@@ -75,6 +75,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void beginTextEntry(const QString& label, const QString& text) override;
   void materialPicked(const std::string& id) override;
   void showMaterials() override;
+  // Lane gui3: the properties tab to the front when something is selected (the tags and materials are its neighbours).
+  void showPropertiesTab();
 
   // Used by tests and the command line.
   bool openFile(const QString& path);
@@ -124,6 +126,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showSiteDrainageDialog();  // docs/369 (A8-4)
   // docs/lanes/fence.md: 塀（線・構造・高さ）. Lane smallfix6: `drawn` (the 塀 tool's line) in place of the selected lines.
   void showSiteFenceDialog(const std::vector<std::vector<std::pair<double, double>>>& drawn = {});
+  void showPlumbingDialog();  // lane mep1 (MepDialog.cpp)
   void showVentilationCalcDialog(const doc::ObjectId& room);  // A2-6 (docs/lanes/vent3.md): 換気能力の計算
   void showSheetScaleDialog();  // lane hfinish (docs/406 その 11 の 1): 図面一式の縮尺
   void showDrawingPenDialog();  // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン's pen
