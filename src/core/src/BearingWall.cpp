@@ -572,7 +572,14 @@ Plan plan(const doc::Modeler& m, const json& a) {
   }
   p.id = a.value("id", std::string());
   if (p.id.empty()) {
-    for (int n = 1;; ++n)
+    // Lane guifix4 (hands-on 7-2): on from the highest number there now, so a number below it that was taken away is
+    // not handed out again (the highest one taken away can be: nothing keeps it, docs/lanes/guifix4.md §4).
+    int last = 0;
+    for (const std::string& id : ids)
+      if (id.size() > 2 && id.rfind("bw", 0) == 0 && id.find_first_not_of("0123456789", 2) == std::string::npos &&
+          id.size() < 11)
+        last = std::max(last, std::stoi(id.substr(2)));
+    for (int n = last + 1;; ++n)
       if (!ids.count("bw" + std::to_string(n))) {
         p.id = "bw" + std::to_string(n);
         break;
@@ -765,7 +772,8 @@ json quantityOf(const Document& d, const std::string& floor, const std::string& 
   const json report = json::parse(*r);
   for (const auto& row : report.value("rows", json::array()))
     if (row.value("floor", std::string()) == floor && row.value("direction", std::string()) == direction)
-      out["row"] = {{"floor", floor}, {"direction", direction}, {"existing_m", row.value("existing_m", json())},
+      out["row"] = {{"floor", floor}, {"name", row.value("name", floor)}, {"direction", direction},
+                    {"existing_m", row.value("existing_m", json())},
                     {"required_m", row.value("required_m", json())}, {"status", row.value("status", json())},
                     {"reasons", row.value("reasons", json::array())}};
   if (!id.empty())

@@ -96,6 +96,7 @@
 #endif
 
 #include "Tools.h"
+#include <QInputMethodEvent>
 #include "sbr/Units.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
@@ -671,6 +672,30 @@ void Viewport::logWheel(const QWheelEvent* event, double notches) {
   wheelLog_->flush();
 }
 
+void Viewport::setTool(Tool* tool) {
+  tool_ = tool;
+  typing_ = false;
+  setAttribute(Qt::WA_InputMethodEnabled, tool && tool->takesText());
+}
+
+void Viewport::inputMethodEvent(QInputMethodEvent* event) {
+  // The text made with the input method goes to the measurement box (the room's name); what is being composed is
+  // shown by the input method's own window.
+  if (tool_ && tool_->takesText() && !event->commitString().isEmpty()) {
+    typing_ = true;
+    emit measurementText(event->commitString());
+  }
+  event->accept();
+}
+
+QVariant Viewport::inputMethodQuery(Qt::InputMethodQuery query) const {
+  // The input method's window by the cursor.
+  if (query == Qt::ImCursorRectangle || query == Qt::ImInputItemClipRectangle)
+    return QRect(mapFromGlobal(QCursor::pos()), QSize(1, 16));
+  if (query == Qt::ImEnabled) return tool_ && tool_->takesText();
+  return QWidget::inputMethodQuery(query);
+}
+
 void Viewport::keyPressEvent(QKeyEvent* event) {
   if (event->key() == Qt::Key_Escape) {
     typing_ = false;
@@ -693,6 +718,13 @@ void Viewport::keyPressEvent(QKeyEvent* event) {
     default: break;
   }
   const QString text = event->text();
+  // Lane guifix4: a tool that takes words gets any text that is not a plain letter key (those stay shortcuts): kana and
+  // kanji typed without the input method window, for example.
+  if (tool_ && tool_->takesText() && !text.isEmpty() && text.at(0).isPrint() && text.at(0).unicode() >= 0x80) {
+    typing_ = true;
+    emit measurementText(text);
+    return;
+  }
   if (text.size() == 1) {
     const QChar c = text.at(0);
     if (c.isDigit() || QStringLiteral(".,;-+ mcMCxX*/sS").contains(c)) {
@@ -2868,7 +2900,7 @@ void Viewport::setGhost(const std::vector<doc::ObjectId>& ids, const gp_Trsf& de
   }
 }
 
-void Viewport::showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> anchor) {
+void Viewport::showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> anchor, const QString& label) {
   shownSnap_ = result;
   if (view_.IsNull()) return;
   if (!snapMarker_.IsNull()) context_->Remove(snapMarker_, Standard_False);
@@ -2915,7 +2947,7 @@ void Viewport::showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> an
     }
   }
   // The label: the name of this very result, next to the cursor.
-  const QString text = result.valid() ? snapLabel(result.kind) : QString();
+  const QString text = !result.valid() ? QString() : !label.isEmpty() ? label : snapLabel(result.kind);
   if (text.isEmpty()) {
     hideSnapTip();
   } else {

@@ -644,6 +644,12 @@ void MainWindow::buildUi() {
     measurementFresh_ = false;
     measurement_->insert(QString(c));
   });
+  connect(viewport_, &Viewport::measurementText, this, [this](const QString& text) {
+    if (!userTyping_ || measurementFresh_) measurement_->clear();
+    userTyping_ = true;
+    measurementFresh_ = false;
+    measurement_->insert(text);
+  });
   connect(viewport_, &Viewport::measurementBackspace, this, [this] {
     if (measurementFresh_) {
       measurement_->clear();
@@ -5312,6 +5318,12 @@ void MainWindow::showWallSettingsDialog() {
   form->addRow(tr("柱の幅"), core);
   form->addRow(tr("外側"), outside);
   form->addRow(tr("厚さ"), thickness);
+  // Lane guifix4 (hands-on 2-1): the top on the level just above, the height only where there is none.
+  auto* topToLevel = new QCheckBox(tr("上端をすぐ上のレベルに付ける（上のレベルが無い時は下の高さ）"), &dialog);
+  topToLevel->setObjectName(QStringLiteral("wallSettingsTopToLevel"));
+  topToLevel->setChecked(current.topToNextLevel);
+  topToLevel->setToolTip(tr("1FL の平面で描くと 2FL まで、2FL では軒（上のレベル）まで。レベルの高さを変えると壁も伸び縮みします"));
+  form->addRow(tr("上端"), topToLevel);
   form->addRow(tr("高さ"), height);
   form->addRow(tr("基準線"), justification);
   form->addRow(tr("角"), mitre);
@@ -5332,6 +5344,7 @@ void MainWindow::showWallSettingsDialog() {
   next.core = core->currentIndex() == 1 ? 120.0 : 105.0;
   next.outsideRight = outside->currentIndex() == 1;
   next.mitre = mitre->isChecked();
+  next.topToNextLevel = topToLevel->isChecked();
   wallTool_->setSettings(next);
   if (auto* bar = findChild<QComboBox*>(QStringLiteral("architectureWallType")))
     bar->setCurrentIndex(std::max(0, bar->findData(QString::fromStdString(next.type))));
@@ -6498,6 +6511,13 @@ void MainWindow::showRoofSettingsDialog() {
                           "後から上の階の壁を動かす・消すと、屋根を切り直します。外すと、描いた外周どおりの屋根になります"
                           "（後からでも、屋根のプロパティの「上の階の形で切る」で切れます）"));
   form->addRow(cutUpper);
+  // Lane guifix4 (hands-on 5-1).
+  auto* fitWalls = new QCheckBox(tr("下の壁の上端を屋根に合わせる（妻の三角を閉じる）"), &dialog);
+  fitWalls->setObjectName(QStringLiteral("roofToolFitWalls"));
+  fitWalls->setChecked(current.fitWalls);
+  fitWalls->setToolTip(tr("屋根を描いた時に、その下の壁（壁ツールで描いた壁）の上端を屋根の下面まで伸ばします（屋根と同じ 1 回の元に戻す）。"
+                          "後からでも、屋根のプロパティの「壁」の「合わせる」「外す」で変えられます"));
+  form->addRow(fitWalls);
   auto* note = new QLabel(tr("屋根の下面が、描いた外周の線の上を、描いた平面の高さで通ります。片流れは、最初に描いた辺の側へ下ります。"), &dialog);
   note->setWordWrap(true);
   form->addRow(note);
@@ -6521,6 +6541,7 @@ void MainWindow::showRoofSettingsDialog() {
   next.thickness = *t;
   next.typeName = chooser->currentData().toString().toStdString();
   next.cutByUpperStorey = cutUpper->isChecked();
+  next.fitWalls = fitWalls->isChecked();
   roofTool_->setSettings(next);
   setStatus(roofTool_->settingsText());
 }
@@ -7335,8 +7356,8 @@ void MainWindow::showSchedulesDialog() {
         table->setItem(row, c, new QTableWidgetItem(QString::fromStdString(form.rows[static_cast<std::size_t>(row)][static_cast<std::size_t>(c)])));
     table->resizeColumnsToContents();
     QString text = !form.rows.empty() ? QString()
-                   : which == 11      ? tr("断熱・建具の性能がまだ入っていません（AI の set_insulation・set_opening_performance）。\n")
-                   : which == 14      ? tr("給気口・換気扇がまだ置かれていません（AI の place_device）。\n")
+                   : which == 11      ? tr("断熱・建具の性能がまだ入っていません（壁・床・屋根を選んで ツール › 設定 › 選んだ壁・床・屋根の断熱...、窓を選んで属性の開口の「性能...」。AI は set_insulation・set_opening_performance）。\n")
+                   : which == 14      ? tr("給気口・換気扇がまだ置かれていません（建築のツールバーの「機器」で平面に置きます。AI は place_device）。\n")
                    : which == 15      ? tr("N値の計算の結果がありません（木造架構と、壁量の計算の入力）。\n")
                    : which == 16      ? tr("換気能力の計算の入力がありません（室のプロパティの「能力の計算…」、AI の set_ventilation_calc）。\n")
                    : which == 17      ? tr("外皮の部位（外壁・床・天井・屋根）がまだありません。\n")

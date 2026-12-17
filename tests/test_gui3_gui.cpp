@@ -32,8 +32,13 @@ using app::MainWindow;
 using app::Viewport;
 
 namespace {
+// Lane guifix4: drags snap (455, grid lines, column faces, other openings' ends); Shift holds them where the hand puts
+// them, for the tests that move by an exact distance.
+Qt::KeyboardModifiers g_modifiers = Qt::NoModifier;
 void send(QWidget* w, QEvent::Type type, const QPoint& pos, Qt::MouseButton button, Qt::MouseButtons buttons) {
-  QMouseEvent event(type, QPointF(pos), QPointF(w->mapToGlobal(pos)), button, buttons, Qt::NoModifier);
+  // Shift while dragging only (on the press it would add to / take from the selection).
+  const Qt::KeyboardModifiers modifiers = type == QEvent::MouseMove && buttons ? g_modifiers : Qt::NoModifier;
+  QMouseEvent event(type, QPointF(pos), QPointF(w->mapToGlobal(pos)), button, buttons, modifiers);
   QApplication::sendEvent(w, &event);
 }
 void hover(QWidget* w, const QPoint& pos) { send(w, QEvent::MouseMove, pos, Qt::NoButton, Qt::NoButton); }
@@ -161,6 +166,8 @@ class Gui3 : public QObject {
   void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
   void dragAnOpeningAndItsEndsInAPlan() {
+    g_modifiers = Qt::ShiftModifier;  // exact distances (lane guifix4: no snapping)
+    const auto unshift = qScopeGuard([] { g_modifiers = Qt::NoModifier; });
     House h;
     QVERIFY(h.setUp(true));
     auto& m = h.window.modeler();
