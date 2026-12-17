@@ -205,3 +205,17 @@ TEST_F(StructDraw, KanabakariNamesTheFoundationWithItsSizes) {
   for (const auto& mk : drawings.front().view.members) named |= mk.text.rfind("布基礎　立上り 幅 ", 0) == 0;
   EXPECT_TRUE(named);
 }
+
+// The coordinator's decision (S3 の凡例「根太」): the 1階床伏図 draws the joists dashed and thin, and still marks them (the
+// 部材符号表 and the take-off as before).
+TEST_F(StructDraw, FloorPlanDrawsTheJoistsDashed) {
+  house();
+  const draw::View v = plan("first_floor");
+  if (!v.symbols.count("joist_dashed")) GTEST_SKIP() << "no 根太 in this frame (a 根太レス floor)";
+  int dashed = 0;
+  for (const auto& i : v.items) dashed += i.kind == draw::Item::Kind::Polyline && i.pen == draw::Pen::Hidden && i.closed && i.points.size() == 4;
+  EXPECT_GT(dashed, 0);
+  bool marked = false;
+  for (const auto& mk : v.members) marked |= mk.role == "joist";
+  EXPECT_TRUE(marked) << "the joists keep their marks";
+}

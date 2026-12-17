@@ -1135,7 +1135,7 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
 // Lane structdraw (A-5): a framing plan's own marks that its legend names (the columns, the 小屋束, the 上階柱, the
 // hold-down anchors): the legend is on every framing plan that draws one (some sheets had it, some not).
 bool framingMarks(const std::set<std::string>& symbols) {
-  for (const char* k : {"frame_column", "frame_through", "upper_column_box", "column_both", "roof_fall", "foundation_section_mark",
+  for (const char* k : {"joist_dashed", "frame_column", "frame_through", "upper_column_box", "column_both", "roof_fall", "foundation_section_mark",
                         "column_cut", "through_column", "lower_column", "upper_column", "roof_post", "hold_down_anchor", "floor_hole",
                         "floor_hole_stair"})
     if (symbols.count(k)) return true;
@@ -1239,6 +1239,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   // lane structdraw: the framing plans' columns as the S3 example (日本住宅・木材技術センター) draws them
   if (symbols.count("frame_column")) hatches.push_back({33, "柱（この階の柱、□）"});
   if (symbols.count("lower_column")) hatches.push_back({34, "下の階の柱（×）"});
+  if (symbols.count("joist_dashed")) hatches.push_back({41, "根太（破線）"});  // lane structdraw (S3 の凡例)
   if (symbols.count("upper_column_box")) hatches.push_back({35, "上の階の柱（二重の□）"});
   if (symbols.count("column_both")) hatches.push_back({36, "上下の階の柱が重なる所（□に×）"});
   if (symbols.count("frame_through")) hatches.push_back({37, "通し柱（柱の□を囲む大きい○）"});
@@ -1520,6 +1521,12 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
           items.push_back(text(Pen::Text, P(cx, y), "n", 1.8, 1, 1));
           if (code == 10) items.push_back(circle(Pen::Visible, P(cx, y), 1.2 * std::sqrt(2.0) * 1.1 * s));
         }
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 41) {  // lane structdraw: the joist as drawn (two dashed lines)
+        items.push_back(line(Pen::Hidden, P(x, y - 0.5), P(x + sample, y - 0.5)));
+        items.push_back(line(Pen::Hidden, P(x, y + 0.5), P(x + sample, y + 0.5)));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }

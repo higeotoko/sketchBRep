@@ -301,12 +301,34 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
     // A-3 (the owner's answer 2026-12-17, 製図の慣行): a permit's 床伏図 does not draw the sheathing's layout (割付); it says
     // its specification once: the kind (構造・材料の入力), the thickness (the frame's sheets), the nails and their spacing
     // (構造の仕様) - what the 床倍率 is read from. What is not given is said 未入力, never guessed.
+    gp_Trsf local;
+    local.SetTransformation(spec.frame);
     std::set<long> thick;
     for (const doc::Object& o : document.objects()) {
       if (attribute(o, "kind") != "floor_sheathing" || !inScope(document, spec, o)) continue;
       if (!spec.tags.empty() && std::find(spec.tags.begin(), spec.tags.end(), o.layer) == spec.tags.end()) continue;
       if (const auto b = boxOf(document, o)) thick.insert(std::lround(b->z1 - b->z0));
     }
+    // the joists, dashed and thin (S3 の凡例「根太」): their outlines at their tops
+    int joists = 0;
+    for (const doc::Object& o : document.objects()) {
+      if (attribute(o, "kind") != "joist" || !inScope(document, spec, o)) continue;
+      if (!spec.tags.empty() && std::find(spec.tags.begin(), spec.tags.end(), o.layer) == spec.tags.end()) continue;
+      const auto b = boxOf(document, o);
+      if (!b) continue;
+      const auto uv = [&](double x, double y) {
+        const gp_Pnt l = gp_Pnt(x, y, b->z1).Transformed(local);
+        return gp_Pnt2d(l.X(), l.Y());
+      };
+      Item box;
+      box.kind = Item::Kind::Polyline;
+      box.pen = Pen::Hidden;
+      box.closed = true;
+      box.points = {uv(b->x0, b->y0), uv(b->x1, b->y0), uv(b->x1, b->y1), uv(b->x0, b->y1)};
+      view.items.push_back(std::move(box));
+      ++joists;
+    }
+    if (joists > 0) view.symbols.insert("joist_dashed");
     if (!thick.empty()) {
       std::string kind;
       for (const auto& m : doc::Modeler::structuralMaterialsOf(document))

@@ -2375,6 +2375,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     storeyFloor = detail::storeyFloorOf(document, spec.wallsBelow, spec.frame.Location().Z());
   for (const doc::Object& o : document.objects()) {
     if (o.shape.IsNull() || !selected(document, o, spec)) continue;
+    // Lane structdraw (the coordinator's decision, S3 日本住宅・木材技術センター「確認申請図書の作成例（構造図）」pp.2-3 凡例
+    // 「根太」): a 床伏図 draws the joists dashed and thin (DrawingStructMarks.cpp), not as bodies over the girders; they stay
+    // members of the plan (their marks, the 部材符号表 and the take-off as before).
+    if ((spec.framingPreset == "first_floor" || spec.framingPreset == "second_floor") && o.attributes.count("kind") &&
+        o.attributes.at("kind") == "joist") {
+      drawn.insert(o.id);
+      continue;
+    }
     if (o.gridPin) gridIds.insert(o.gridPin->grid);
     if (o.attributes.count("grid_part")) continue;  // drawn from the grid itself
     // docs/333: a bracing plan (耐力壁図) is the MLIT manual's diagram: the walls as lines, the columns as
