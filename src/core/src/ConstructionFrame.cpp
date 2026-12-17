@@ -2333,7 +2333,7 @@ struct Plan {
                             {"secondary_section", geom::sectionName(secondaryBeamSection())},
                             {"text", floorBeamLayout() == "grid"
                                          ? "2 階の床梁は前の並び（両方向に通り芯ごと、同じ断面）です"
-                                         : "2 階の床梁：Y 方向の大梁は 1 本おき（@1,820）と壁の通り、X 方向は小梁（@910、床板を受ける）で、壁の通りは大梁。"
+                                         : "2 階の床梁：Y 方向の大梁は壁の通りと、前の大梁から 1,820 以内の最後の通り芯（910 の格子では 1 本おき）、X 方向は小梁（@910、床板を受ける）で、壁の通りは大梁。"
                                            "小梁の断面は住宅の慣行の目安（要確認、sections.floor_secondary_beam で変えられます）"}};
     const auto floor1 = inputs.value("first_floor_system", data.at("presets").at("entries").at("first_floor_system").at("value").get<std::string>());
     json layers = json::array();
