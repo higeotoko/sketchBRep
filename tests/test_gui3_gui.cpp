@@ -9,6 +9,7 @@
 #include <QDockWidget>
 #include <QTableWidget>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <nlohmann/json.hpp>
 #include <QMouseEvent>
@@ -406,9 +407,12 @@ class Gui3 : public QObject {
     click(vp, vp->toWidget(gp_Pnt(5000, 4000, 1650)));
     QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
     QCOMPARE(s.window.selection(), std::vector<doc::ObjectId>{s.room});
-    // (the name box has the keys: letters typed into the view would choose tools)
-    QWidget* box = QApplication::focusWidget();
-    QVERIFY(box && box != vp);
+    // (the name box has the keys: letters typed into the view would choose tools). The window's own focus child, not
+    // QApplication::focusWidget(): under Xvfb (Linux CI, no window manager) the window may not be active, and then no
+    // widget of the application has the focus although the box was given it.
+    QWidget* box = s.window.focusWidget();
+    QVERIFY2(box && box != vp, box ? box->metaObject()->className() : "none");
+    QCOMPARE(box, static_cast<QWidget*>(s.window.measurementBox()));
     type(box, QStringLiteral("LDK"));
     QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
     QCOMPARE(s.window.modeler().history().undoCount(), steps + 1);

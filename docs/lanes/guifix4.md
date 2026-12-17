@@ -131,3 +131,8 @@
 - コア：`--filter '*Bearing*:*bearing*:*Schedule*:*schedule*:*Opening*:*Level*:*Stair*:*Roof*:*WallQuantity*:*Envelope*:*Equipment*:*Interior*:*Structural*'` 462 本 通る。全件はこのPCで 30 分の時間切れになり、流し切れていない（gui3 と同じ。CI が正）。
 - CI：push したが、結果は待っていない（見ていないので「CI 済み」とは書かない）。
 - golden（図面）は流していない。表の注記・基礎・地盤説明書の文を直したので、その紙の golden は変わる。まとめ役が作り直す時に見る。
+
+## 7. 追加（まとめ役の依頼、2026-12-17）
+
+- **lane/gui3 の Linux CI の `Gui3::aRoomPickedInThePlan`（404 行 `box && box != vp`）**：原因はテストの読み方。室名の欄には `setFocus()` で入力が渡っているが、Xvfb（ウィンドウマネージャが無い）では窓が「前の窓」にならないことがあり、その時 `QApplication::focusWidget()` は null になる。テストは窓自身の `focusWidget()`（最後に `setFocus` を受けた子）で読み、それが数値・名前の欄（`measurementBox()`）であることまで確かめるように直した。本体のコードは変えていない（Windows では今まで通り通る：gui3 9 本）。Linux では CI で確かめる。
+- **木造架構の窓の「2 階の床梁」の説明（`FrameWave1Rows.h`）**：lane/bugfix1 R7 に合わせ「Y 方向の大梁を、壁の通りと、前の大梁から 1,820 mm 以内の最後の通り芯に（910 の格子では 1 本おき＝@1,820）、その間に X 方向の小梁を @910」。bugfix1 のコードには階段の穴の縁に大梁を置く決まりが無いので、それは書いていない。
