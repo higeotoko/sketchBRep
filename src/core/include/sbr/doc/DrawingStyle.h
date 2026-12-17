@@ -79,6 +79,10 @@ struct DrawingChoices {
   // Lane nobori3 (docs/406 その 22, 西ノ島町 S-17・S-18): a frame with 登り梁: the 小屋伏図 as "one" sheet (default) or "split"
   // into the 桁の高さ's and the 登り梁's (with the roof plane's 棟木・母屋・隅木・谷木・垂木).
   std::string roofFramingSheets = "one";
+  // Lane submitset (ペルソナ点検 F-20): which sheets the drawing set gives, kept with the project so the screen (図面一式の窓) and
+  // the AI's commands (render / export / check_drawing_set, permit_intake_review) give the same set: "all" (default), "submit"
+  // (the application's), "keep" (every sheet, marked). A command's own 'purpose' comes first.
+  std::string drawingSetPurpose = "all";
 };
 // key, label, the values with their labels: for the screen and the AI.
 struct DrawingChoiceKind {

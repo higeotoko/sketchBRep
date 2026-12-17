@@ -5745,7 +5745,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
-         setSpec.purpose = textOr(a, "purpose", "all");  // lane submitset: the sheet numbers of the set chosen
+         setSpec.purpose = textOr(a, "purpose", doc::drawingChoices(m.document()).drawingSetPurpose);  // lane submitset (F-20: the project's choice by default): the sheet numbers of the set chosen
          if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
@@ -5807,7 +5807,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
-         setSpec.purpose = textOr(a, "purpose", "all");  // lane submitset
+         setSpec.purpose = textOr(a, "purpose", doc::drawingChoices(m.document()).drawingSetPurpose);  // lane submitset (F-20: the project's choice by default)
          if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
@@ -8945,7 +8945,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
-         setSpec.purpose = textOr(a, "purpose", "all");  // lane submitset
+         setSpec.purpose = textOr(a, "purpose", doc::drawingChoices(m.document()).drawingSetPurpose);  // lane submitset (F-20: the project's choice by default)
          if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes  // docs/250
          const auto set = doc::drawingSet(m.document(), setSpec);
@@ -9201,11 +9201,15 @@ const std::vector<CommandDef>& commands() {
        "'roof_framing_sheets' (lane nobori3, docs/406 その 22): a frame with 登り梁 (generate_frame roof_framing): the 小屋伏図 as "
        "'one' sheet (default) or 'split' into 小屋伏図（桁の高さ） (the members other than the roof plane's) and 小屋伏図（登り梁） "
        "(登り梁・棟木・母屋・隅木・谷木・垂木), as 西ノ島町 S-17・S-18; a frame without 登り梁 keeps one. "
+       "'drawing_set_purpose' (lane submitset): the drawing set the project gives, 'all' (default), 'submit' or 'keep' (as "
+       "export_drawing_set's 'purpose'): the screen's 図面一式 and the AI's render / export / check_drawing_set and "
+       "permit_intake_review / intake_sheets give it when they are not told one. "
        "null or \"\" puts one back to its default. With none: what they are now. Returns "
        "drawing_choices.",
        SCHEMA({"type": "object", "properties": {"site_outline_dims": {"type": ["string", "null"]},
                "level_datum": {"type": ["string", "null"]}, "area_rounding": {"type": ["string", "null"]},
-               "daylight_height": {"type": ["string", "null"]}, "roof_framing_sheets": {"type": ["string", "null"]}}}),
+               "daylight_height": {"type": ["string", "null"]}, "roof_framing_sheets": {"type": ["string", "null"]},
+               "drawing_set_purpose": {"type": ["string", "null"]}}}),
        [](doc::Modeler& m, const json& a) {
          std::map<std::string, std::string> given;
          for (const auto& [key, value] : a.items()) {
@@ -9408,7 +9412,7 @@ const std::vector<CommandDef>& commands() {
          spec.tablesWithPlan = a.value("tables_with_plan", false);
          spec.combineViews = a.value("combine_views", false);
          spec.sections = a.value("sections", true);
-         spec.purpose = textOr(a, "purpose", "all");  // lane submitset
+         spec.purpose = textOr(a, "purpose", doc::drawingChoices(m.document()).drawingSetPurpose);  // lane submitset (F-20: the project's choice by default)
          if (!doc::validDrawingSetPurpose(spec.purpose)) throw ApiError("'purpose': all, submit or keep");
          const std::string format = textOr(a, "format", "dxf");
          if (format != "dxf" && format != "jww" && format != "layout") throw ApiError("'format': dxf, jww or layout");

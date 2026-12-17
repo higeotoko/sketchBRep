@@ -7,6 +7,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/SubmissionSet.h"
 
 #include <algorithm>
@@ -245,4 +246,46 @@ TEST_F(SubmitSet, TheCommandsTakeThePurpose) {
   EXPECT_FALSE(badCheck.value("ok", true));
   // The outline's field is one of the form's choices.
   EXPECT_FALSE(m.setProjectOutline({{"structural_method", "maybe"}}));
+}
+
+// Lane submitset (ペルソナ点検 F-24): a 新3号 building (平屋、延べ 200 ㎡以下) designed by a 建築士 attaches none of the structural
+// documents (施行規則 第1条の3 第5項第2号 表二: 表一 の付近見取図・配置図・各階平面図以外、表二の令第10条第3号イ〜ハの規定に係る
+// 図書; 法第20条 is of イ): its application set has none of the wall quantity's, N value's and joints' sheets either.
+TEST_F(SubmitSet, AClassThreeHouseByAnArchitectAttachesNoStructuralSheets) {
+  ok("generate_frame", {{"preview", false}, {"expected_revision", m.history().revision()},
+                        {"inputs", {{"x_bays", 8}, {"y_bays", 6}, {"storeys", 1}, {"roof", "gable"}, {"ridge_axis", "x"}}}});
+  ASSERT_TRUE(m.setProjectOutline({{"building_class", "3"}, {"architect_designed", "yes"}, {"main_use", "一戸建ての住宅"},
+                                   {"fire_zone", "article22"}, {"city_planning", "urbanization"}, {"structural_method", "specification"},
+                                   {"structure", "木造"}}));
+  const doc::DrawingSet submit = set("submit");
+  const doc::DrawingSet all = set("all");
+  const auto structural = [](const std::string& n) {
+    for (const char* w : {"構造詳細図", "仕様表", "構造材料", "地盤説明", "壁量", "耐力壁", "柱頭柱脚", "金物", "伏図", "軸組図"})
+      if (has(n, w) && !has(n, "建築基準法関係")) return true;
+    return false;
+  };
+  EXPECT_GT(std::count_if(all.names.begin(), all.names.end(), structural), 5);
+  for (const auto& n : submit.names) EXPECT_FALSE(structural(n)) << n;
+  for (const char* kept : {"平面図", "立面図"})
+    EXPECT_TRUE(std::any_of(submit.names.begin(), submit.names.end(), [&](const std::string& n) { return has(n, kept); })) << kept;
+}
+
+// Lane submitset (ペルソナ点検 F-20): the set the project chose (図面一式の窓 keeps it in the drawing choices) is what the AI's
+// commands give when they are not told one: the screen and the AI see the same sheets and the same words left to decide.
+TEST_F(SubmitSet, TheProjectsChoiceIsTheCommandsDefault) {
+  house();
+  ASSERT_TRUE(m.setProjectOutline({{"structural_method", "specification"}, {"structure", "木造"}}));
+  const json whole = ok("check_drawing_set", {{"limit", 1}});
+  EXPECT_EQ(whole.value("unfinished", -1), 0);
+  ok("set_drawing_choices", {{"drawing_set_purpose", "submit"}});
+  EXPECT_EQ(doc::drawingChoices(m.document()).drawingSetPurpose, "submit");
+  const json chosen = ok("check_drawing_set", {{"limit", 1}});
+  EXPECT_LT(chosen.at("sheets").size(), whole.at("sheets").size());
+  EXPECT_GT(chosen.value("unfinished", 0), 0);
+  // Told one, the command gives it.
+  const json told = ok("check_drawing_set", {{"limit", 1}, {"purpose", "all"}});
+  EXPECT_EQ(told.at("sheets").size(), whole.at("sheets").size());
+  // One undo step.
+  ASSERT_TRUE(m.undo());
+  EXPECT_EQ(doc::drawingChoices(m.document()).drawingSetPurpose, "all");
 }

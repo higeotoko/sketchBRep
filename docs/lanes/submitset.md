@@ -279,3 +279,50 @@ drawcheck §9-1 は「通り芯と切断線が家の外へ 4〜5 m、外構の�
 - コア全件 1779 件成功・16 件飛ばし・失敗 0（GoldenSheets も成功）。`SubmitSetRules.SubmittedWordsSayWhatTheSheetShows`（書き換えの決まり）、`SubmitSet.ASpecificTimberHousesApplicationLeavesTheFramingOut` に未完・伏図の参照・判定の注の確かめを足した。
 - GUI：`sbr_drawhub_gui_tests`（「未入力が残る時は書き出さない」を入れると PDF を書かない、外すと書く）・`sbr_f6_gui_tests`・`sbr_perfdrawings2_gui_tests`・`sbr_intake_lane_gui_tests`・`sbr_gridframe_gui_tests` 全件、`sbr_gui_tests` の図面一式の用紙・構造の入力・計画概要、成功。CI は見ていない。Windows 実機（人の操作）はまだ。
 - コード `9008d174`。
+
+## 12. 5 回目：ペルソナ点検（若手・平屋）の F-20・F-21・F-24（2026-12-18）
+
+土台：本線 `a119ae3d`（921856e9 を含む）を merge（`024fc0e0`）。所見は `persona_1_wakate.md`。
+
+### F-20 AI の render / check が窓の「提出用」でなく「全部」を出す
+
+- 決まり：**出す範囲をモデル（案件）に持つ**。図面の描き方の選び（`set_drawing_choices`／`drawing_choices`）に `drawing_set_purpose`（all 既定／submit／keep、「図面一式の出す範囲」）を足した。
+- 図面一式の窓は、開く時にこの選びから始め、窓で選び直すとモデルに書く（元に戻す 1 回分）。
+- AI の `render_drawing_set`・`export_drawing_set`・`check_drawing_set`・`permit_intake_review`・`intake_sheets` は、`purpose` を渡さない時はこの選びを使う。渡せばそちら。これで窓と AI が同じ紙・同じ未入力の数を見る。
+- 出す範囲を変えても図を作り直さない（描画のキャッシュの鍵から、この選びだけ外した）。
+- テスト：`SubmitSet.TheProjectsChoiceIsTheCommandsDefault`、`MarginLayout.DrawingChoicesForTheAi`（選びの数 5→6）。
+
+### F-21 「PDF で書き出す」が OS のファイルの窓で、AI から先へ進めない
+
+- 決め：AI から書き出す道は、画面と同じ紙の **`render_drawing_set {pdf: true}`（PDF、アプリの一時フォルダ）と `export_drawing_set`（DXF・JWW、AI が渡したフォルダ）**。F-20 で、どちらも窓の出す範囲になった。
+- ファイルの窓を Qt の窓に替えて ui_* で入れられるようにはしていない（人が使う OS の窓の見た目が変わる。render_drawing_set はアプリが決めたフォルダにだけ書く、docs/241 の決まりもそのまま）。要れば問い 9。
+
+### F-24 新3号（平屋・建築士の設計）でも構造の紙が 20 枚近く残る
+
+- e-Gov の本文（施行規則 `325M50004000040_20261124_508M60000800088`、2026-12-18 取得）第1条の3 第5項第2号 表二：令第10条第3号の一戸建ての住宅（第4号の建築物も同じ形）は、（ろ）「第一項の表一に掲げる図書のうち付近見取図、配置図及び各階平面図以外の図書」と「第一項の表二及び表五並びに第四項の表一に掲げる図書のうち令第十条第三号イからハまでに定める規定に係る図書」を添えることを要しない。レーン smallfix7 の読みと同じ（法第20条は令第10条第3号イ・第4号イにある＝構造の図書は添えない）。
+- 原因：決まり（AttachmentExemption）はあったが、紙の名前から図書の種類を読む表（PermitIntake.cpp の `sheetMatches`）で、「構造計算書（壁量計算等を含む）」が「壁量計算表」「耐力壁配置図」しか拾っておらず、存在壁量の算定・耐力壁の一覧・耐力壁仕様一覧・見付面積算定図・四分割・柱頭柱脚金物算定表と平面図・使用金物一覧・接合金物の一覧・基礎の配筋表・登り梁の表・部材符号表が、どの図書にも当たらない紙として提出用に残っていた。
+- 直し：この表の「構造計算書（壁量計算等を含む）」に、壁量・耐力壁・見付面積・四分割・柱頭柱脚金物・使用金物一覧・接合金物の一覧・基礎の配筋・登り梁の表・部材符号表を足した（どれも表二（一）法第20条・令第42条〜第47条の確認の図書）。受付の照合（permit_intake_review）の図面の対応にも同じく出る。
+- 新3号の判定が「適用」（区分 3・建築士の設計を入力、モデルの区分と合う）でない時は、今までどおり何も外さない（候補・要確認は図面リストの注だけ）。
+- 立面図・断面図・床面積求積図・使用建築材料表などの「一部添付不要」は残す（法第52条・第56条などの図書として要る）。仕様表（建築基準法関係）は「仕様表」の種類で外れる（令第22条・第39条・令第129条の2の3〜4 は令第10条第3号ロ。法第40条の条例の行は特定行政庁の規則によるので、問い 10）。
+- テスト：`SubmitSet.AClassThreeHouseByAnArchitectAttachesNoStructuralSheets`（平屋 8×6 間、区分 3・建築士・一戸建て・法22条区域：提出用に構造の紙が 0、平面図・立面図は残る）。
+
+### 12.1 オーナーへの問い（追加）
+
+9. **F-21 の PDF**：AI からは render_drawing_set の PDF（アプリの一時フォルダ）を写す道にした。AI が保存先を渡して PDF を書けるようにしたいか（docs/241 の「AI からパスを受けない」を変えることになる）。
+10. **新3号の仕様表（建築基準法関係）の法第40条の行**：条例の制限は令第10条第3号ハ（特定行政庁が規則で定める物）だけが添付不要。今は仕様表ごと外している。条例の行だけ残す別の紙にするか。
+
+### 12.2 確かめた事
+
+| 例題 | 全部（紙・error・warning） | 提出用 | 保存用 |
+|---|---|---|---|
+| E | 105・0・3 | 95・0・2 | 105・0・3 |
+| F | 112・0・3 | 99・0・2 | 113・0・3 |
+| G | 124・0・7 | 102・0・6 | 124・0・7 |
+| H | 127・0・19 | 103・0・18 | 127・0・19 |
+| N | 116・0・7 | 100・0・2 | 116・0・7 |
+
+- 例題の写し（構造の確かめ方＝仕様規定をメモリで入れた。保存していない）。紙の数が前より多いのは本線（mep1 の設備図など）を取り込んだため。warning は small_text と N の legend_sample_unused（drawcheck の新しい点検）だけで、error 0・前からの点検 0。例題 E〜N は新3号ではないので F-24 の直しで紙は変わらない。例題I は写しが無い。
+- コア全件 1798 件成功・18 件飛ばし・失敗 0。
+- GUI：今回は流していない。ペルソナ点検がアプリと MCP の橋を使っているため、まとめ役の「空いた」を待つ。offscreen は Windows では止まった（drawhub が fatal error、ほかは進まない）ので、結果に数えていない。流す時は `sbr_drawhub_gui_tests`（出す範囲の窓とモデルの選び）・`sbr_layout_gui_tests`（図面の描き方の選びの行が 1 つ増える）・`sbr_nobori3_gui_tests`・`sbr_f6_gui_tests`・`sbr_intake_lane_gui_tests`。
+- CI は見ていない。コード `e90cb555`。
+- GUI（2026-12-18、まとめ役の「空いた」の後、実の画面で。土台 `e90cb555`）：`sbr_drawhub_gui_tests` 5 件（1 件は例題の環境変数が無く飛ばし）・`sbr_f6_gui_tests` 3・`sbr_layout_gui_tests` 4・`sbr_nobori3_gui_tests` 3・`sbr_intake_lane_gui_tests` 5・`sbr_perfdrawings2_gui_tests` 4・`sbr_gridframe_gui_tests` 3、`sbr_gui_tests` の図面一式の用紙・構造の入力・計画概要。全部成功。

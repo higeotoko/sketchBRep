@@ -145,6 +145,7 @@
 #include "sbr/Units.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/SubmissionSet.h"  // lane submitset
+#include "sbr/doc/DrawingStyle.h"  // lane submitset (F-20)
 #include "sbr/geom/FaceRef.h"
 #include "sbr/geom/Measure.h"
 
@@ -3493,7 +3494,7 @@ void MainWindow::buildAiBridge() {
     }
     if (a.contains("scale")) spec.scale = a["scale"].get<double>();  // docs/250: e.g. 20 to look at corners
     spec.combineViews = a.value("combine_views", false);  // docs/306
-    spec.purpose = a.value("purpose", std::string("all"));  // lane submitset
+    spec.purpose = a.value("purpose", doc::drawingChoices(modeler_.document()).drawingSetPurpose);  // lane submitset (F-20)
     if (!doc::validDrawingSetPurpose(spec.purpose)) throw std::runtime_error("'purpose': all, submit or keep");
     // Lane perfdrawings2 (docs/lanes/perfdrawings2.md): one sheet asked for by its number or name (no PDF): that sheet
     // alone is made where its place in the set can be known without the rest (doc::drawingSetSheet: the drawings before
@@ -7001,6 +7002,7 @@ doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tables
   if (const auto map = doc::vicinityMapOf(document)) spec.vicinity = fetchVicinityPicture(*map, tilesMessage);
   // Lane perfdrawings: the app's one cache: what F6 made is what is written, and written again while nothing changed.
   spec.cache = doc::sharedDrawingSetCache();
+  spec.purpose = doc::drawingChoices(document).drawingSetPurpose;  // lane submitset (F-20): the project's choice
   return spec;
 }
 }  // namespace
