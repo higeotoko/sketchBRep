@@ -20,7 +20,8 @@ class Document;
 
 // The cover: `spec` gives the paper, the title block (its number and name are set by the set) and `sheets` how many
 // sheets the set has after it; `listNumber` the sheet list's number.
-Result<draw::Sheet> coverSheet(const Document& document, const draw::SheetSpec& spec, std::size_t sheets, const std::string& listNumber);
+Result<draw::Sheet> coverSheet(const Document& document, const draw::SheetSpec& spec, std::size_t sheets, const std::string& listNumber,
+                               const std::string& heading = "図面一式");  // lane submitset: 提出用・保存用
 // The words of the cover's table (項目, 内容) and its notes (目的・凡例), for the AI and the tests.
 draw::Table coverTable(const Document& document, const std::string& project, const std::string& date, std::size_t sheets,
                        const std::string& listNumber);

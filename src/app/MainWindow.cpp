@@ -141,6 +141,7 @@
 #include "Viewport.h"
 #include "sbr/Units.h"
 #include "sbr/doc/NativeFormat.h"
+#include "sbr/doc/SubmissionSet.h"  // lane submitset
 #include "sbr/geom/FaceRef.h"
 #include "sbr/geom/Measure.h"
 
@@ -3371,6 +3372,8 @@ void MainWindow::buildAiBridge() {
     }
     if (a.contains("scale")) spec.scale = a["scale"].get<double>();  // docs/250: e.g. 20 to look at corners
     spec.combineViews = a.value("combine_views", false);  // docs/306
+    spec.purpose = a.value("purpose", std::string("all"));  // lane submitset
+    if (!doc::validDrawingSetPurpose(spec.purpose)) throw std::runtime_error("'purpose': all, submit or keep");
     // Lane perfdrawings2 (docs/lanes/perfdrawings2.md): one sheet asked for by its number or name (no PDF): that sheet
     // alone is made where its place in the set can be known without the rest (doc::drawingSetSheet: the drawings before
     // it are made once, the ones after it are not); 'sheets' then lists it alone and 'partial' is true. Otherwise the

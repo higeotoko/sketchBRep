@@ -69,7 +69,8 @@ draw::Table coverTable(const Document& document, const std::string& project, con
   return t;
 }
 
-Result<draw::Sheet> coverSheet(const Document& document, const draw::SheetSpec& spec, std::size_t sheets, const std::string& listNumber) {
+Result<draw::Sheet> coverSheet(const Document& document, const draw::SheetSpec& spec, std::size_t sheets, const std::string& listNumber,
+                               const std::string& heading) {
   const draw::Table table = coverTable(document, spec.title.project, spec.title.date, sheets, listNumber);
   // The table's own items (drawn first, before the frame and the title block) are moved down under the heading.
   draw::SheetSpec bare = spec;
@@ -103,7 +104,7 @@ Result<draw::Sheet> coverSheet(const Document& document, const draw::SheetSpec& 
   };
   const double top = sheet.paperHeight - 10.0;  // the frame's top
   words(table.rows.front()[1] == "未入力" ? std::string("（工事名 未入力）") : table.rows.front()[1], top - 14.0, 9.0);
-  words("図面一式", top - 28.0, 6.0);
+  words(heading, top - 28.0, 6.0);
   // Whether it still fits (the table is short; a long one on a small paper).
   double lowest = sheet.paperHeight;
   for (std::size_t k = 0; k < own; ++k)

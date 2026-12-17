@@ -38,6 +38,7 @@ add_library(sbr_core STATIC
   src/FireEnvelope.cpp
   src/PermitIntake.cpp
   src/AttachmentExemption.cpp  # lane smallfix7
+  src/SubmissionSet.cpp  # lane submitset
   src/IntakeSheets.cpp  # A5-3 (docs/lanes/intake.md)
   src/DaylightKindGuess.cpp  # A3-5 (docs/lanes/intake.md)
   src/GroundLevel.cpp
