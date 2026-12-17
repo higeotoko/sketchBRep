@@ -290,7 +290,7 @@ CI：push したが、結果は待っていない。
   - `balconyStaysSelected`：属性でバルコニーの幅を変えても選んだまま、属性の欄も残る（K-18 は画面からは起きない事を確かめた）。
   - `northInDegreesAndMinutes`：全角の「西へ５°１５′」が −5.25 になり、欄は「西へ 5°15′」と出る。
   - `wallQuantityWindowButtons`：ボタンが 保存して閉じる｜保存｜キャンセル。既定のボタンは「保存して閉じる」だけ。入力を変えて閉じると聞き、「戻る」で窓は開いたまま。変えていなければ聞かずに閉じる。
-  - 前の `lengthFieldTakesUnitsAndRefuses` は、テストの窓がアクティブでない時（ほかのアプリが前にいる時）に欄を離れたことにならず落ちた。テストで窓をアクティブにしてから試すように直した（アプリの直しではない）。
+  - 前の `lengthFieldTakesUnitsAndRefuses` は、テストの窓がアクティブでない時（ほかのアプリが前にいる時、CI の Xvfb）に clearFocus() だけでは欄に FocusOut が届かず落ちた。本線 6ba9ae7 と同じ形（`leave()`：FocusOut を直に送ってから clearFocus）に合わせた（アプリの直しではない）。欄を離れる確かめは、これからもこの形で。
 - `sbr_gui_tests --match` で壁量・道路・レベル・計画概要・架構・開口・屋根・重ねて見せる・図面一式・真北・AI・属性・バルコニー・平面の名前の物：105 本のうち 101 本 通る、2 本は飛ばし。落ちた 2 本 `selectionOutlineOnOnePlacementOnly`・`paintedFaceFollowsItsMaterial` は、どちらもこのPCの環境で落ちる 8 本の物。
 - レーンの GUI テスト 18 本（gridframe・frameinputs・frame238・roof_layers・height2・district・perfdrawings・perfdrawings2・drawhub・intake_lane・gui2・gui3・guifix4・loads・wallrates・owner_small・snaps・table_columns）：全部 終了コード 0。
 - 画面写しでの見た目の確かめ（MCP の橋）は、今回はしていない。
