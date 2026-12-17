@@ -32,8 +32,8 @@ struct DrawingSetFinding {
 };
 
 // What is wrong across the set (every sheet). Kinds:
-//   mark_not_in_legend      (error; a bare □ a warning: a post's own outline looks so) a mark drawn on a structural
-//                                     sheet with no sample of its shapes in the legend (or no legend)
+//   mark_not_in_legend      (error)   a mark drawn on a structural sheet with no sample of its shapes in the legend (or
+//                                     no legend); a bare □ is not told (a member's own outline seen from above looks so)
 //   legend_sample_differs   (warning) a mark whose shapes a sample has only a part of (a ○ with a □ in it, the sample a
 //                                     bare ○), or two marks drawn on one another
 //   legend_sample_unused    (warning) a legend's sample drawn nowhere on its sheet (not asked of a split drawing's pages)

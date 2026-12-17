@@ -538,6 +538,9 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     const auto sampleWith = [&](const auto& pred) { return std::any_of(samples.begin(), samples.end(), pred); };
     for (const auto& [key, marks] : byKey) {
       const Mark& m = *marks.front();
+      // a bare □ is not told: a member's own outline seen from above (a post, a 転び止め between 登り梁: 例題N's
+      // 小屋伏図（登り梁）, which draws no column) is one too, and the sheet cannot tell them from a symbol
+      if (key == "□") continue;
       if (sampleWith([&](const Mark& x) { return x.key == key; })) continue;
       const std::string count = std::to_string(marks.size());
       std::string part;
