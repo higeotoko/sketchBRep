@@ -1143,6 +1143,32 @@ bool framingMarks(const std::set<std::string>& symbols) {
   return false;
 }
 
+// Lane draftfix2 (the coordinator 2026-12-17, 例題E 1FL 平面図): a legend of many rows grows up from the title block's
+// height into the drawing's margin (docs/344); with more rows (and the words 2.5 mm) it reached the drawing's caption. The
+// drawing (items [0, drawingEnd): its lines, words and caption) is moved up clear of it (2 mm), as far as the paper's top
+// margin and the words over the drawing (items [drawingEnd, legendFirst) above its middle: the notes) let it; a drawing
+// with no room over it stays (the sheet check says so).
+void liftOverLegend(std::vector<Item>& items, std::size_t drawingEnd, std::size_t legendFirst, const Paper* paper, double s) {
+  if (legendFirst >= items.size() || drawingEnd == 0 || drawingEnd > legendFirst) return;
+  Box drawing, legend;
+  for (std::size_t k = 0; k < drawingEnd; ++k) extentOf(items[k], s, drawing);
+  for (std::size_t k = legendFirst; k < items.size(); ++k) extentOf(items[k], s, legend);
+  if (drawing.empty() || legend.empty()) return;
+  if (legend.x1 < drawing.x0 || legend.x0 > drawing.x1) return;  // not under it
+  const double need = legend.y1 + 2.0 * s - drawing.y0;
+  if (need <= 0) return;
+  double ceiling = (paper->h - kMargin - 1.0) * s;
+  const double middle = (drawing.y0 + drawing.y1) / 2;
+  for (std::size_t k = drawingEnd; k < legendFirst; ++k) {
+    Box b;
+    extentOf(items[k], s, b);
+    if (!b.empty() && b.y0 > middle && b.x1 >= drawing.x0 && b.x0 <= drawing.x1) ceiling = std::min(ceiling, b.y0 - 1.0 * s);
+  }
+  const double by = std::min(need, ceiling - drawing.y1);
+  if (by <= 0) return;
+  for (std::size_t k = 0; k < drawingEnd; ++k) translate(items[k], 0, by);
+}
+
 void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const std::set<int>& hatchPatterns = {},
                   const std::set<std::string>& symbols = {}, bool pens = true) {
   auto P = [&](double x, double y) { return gp_Pnt2d(x * s, y * s); };
@@ -3005,6 +3031,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   items.back().labelKey = viewKey(title);
   items.back().labelAnchor = items.back().points.front();
   if (frame) moveViewByHand(items, 0, items.size(), spec, s);
+  const std::size_t drawingEnd = items.size();  // lane draftfix2: the drawing and its caption
 
   auto P = [&](double x, double y) { return gp_Pnt2d(x * s, y * s); };  // paper mm -> sheet
   for (std::size_t i = 0; i < calculationLines.size(); ++i)
@@ -3027,6 +3054,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     }
   sheet.hatchPatterns = view.hatchPatterns;  // docs/326
   sheet.symbols = view.symbols;              // docs/327
+  const std::size_t legendFirst = items.size();  // lane draftfix2
   if (frame && !spec.compactDiagram && view.spec.framingPreset.empty())
     appendLegend(items, paper, s, view.hatchPatterns, view.symbols);
   // docs/364: a framing plan names only its marks (the bolts and joints of the 基礎・土台伏図), above its notes.
@@ -3039,6 +3067,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     appendLegend(items, paper, s, {}, view.symbols, false);
     framingLegend = true;
   }
+  if (frame && !spec.compactDiagram) liftOverLegend(items, drawingEnd, legendFirst, paper, s);  // lane draftfix2
   if (frame) frameAndTitle(items, paper, spec, title, s);
   if (!view.spec.framingPreset.empty() && !view.symbols.count("foundation_pile")) {  // lane pile2: with the piles, in the notes
     // Lane floorfound: with a legend, over its title (凡例) instead of under its rows (the 1階床伏図's five rows ran into them).
