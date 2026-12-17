@@ -1,7 +1,8 @@
 // Lane structdraw (docs/lanes/structdraw.md): the structure's drawings drawn as framing plans and 矩計図 are drawn by hand
 // (製図の慣行), on a small house of these tests' own (not an example's), so the rules hold for any house:
 // - A-1 the 基礎・土台伏図 draws the columns on the sills (and the hold-down anchors, or says why there are none);
-// - A-2 the 2階床伏図 draws the columns of the storey below; A-3 its sheathing does not hide the beams (its layout dashed);
+// - A-2 the 2階床伏図 draws the columns of the storey below; A-3 its sheathing does not hide the beams, its layout not
+//   drawn, its specification said once (kind, thickness, nails and spacing);
 // - A-4 the 上階柱・受け梁 by their symbols, not words floating in the bays; the joints on their members;
 // - A-5 the 小屋束 a solid square (the ring is the through column's), its legend sample the same;
 // - A-6 the 矩計図's insulation filled in a wall a zigzag, not the timber's cross.
@@ -104,8 +105,17 @@ TEST_F(StructDraw, SecondFloorPlanDrawsTheColumnsBelowAndTheBeamsOverTheSheathin
   }
   for (const auto& l : m.document().settings().levels) boxes += l.name + "=" + std::to_string(l.elevation) + " ";
   EXPECT_TRUE(v.symbols.count("lower_column") || v.symbols.count("through_column")) << "the columns below: " << boxes.substr(0, 1500);
-  EXPECT_TRUE(v.symbols.count("sheathing_layout"));
-  EXPECT_TRUE(says(v, "床下地合板"));
+  // the owner's answer: no layout drawn; its specification once (kind, thickness, nails and spacing), 未入力 when not given
+  EXPECT_FALSE(v.symbols.count("sheathing_layout"));
+  EXPECT_TRUE(says(v, "床下地合板：")) << "its note";
+  EXPECT_TRUE(says(v, "くぎ・間隔 未入力"));
+  ok("set_structural_materials", {{"items", json::array({{{"role", "floor_sheathing"}, {"material", "構造用合板"}, {"grade", "特類 2級"},
+                                                          {"source", "test"}}})}});
+  ok("set_structural_specs", {{"floor_nailing", "N75 @150"}, {"source", "test"}});
+  const draw::View given = plan("second_floor");
+  EXPECT_TRUE(says(given, "構造用合板 特類 2級")) << "the kind";
+  EXPECT_TRUE(says(given, "くぎ・間隔 N75 @150")) << "the nails";
+  EXPECT_TRUE(says(given, "厚 ")) << "the thickness";
   int visible = 0, hidden = 0;
   for (const auto& i : v.items)
     if (i.kind == draw::Item::Kind::Line) {

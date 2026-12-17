@@ -1135,7 +1135,7 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
 // Lane structdraw (A-5): a framing plan's own marks that its legend names (the columns, the 小屋束, the 上階柱, the
 // hold-down anchors): the legend is on every framing plan that draws one (some sheets had it, some not).
 bool framingMarks(const std::set<std::string>& symbols) {
-  for (const char* k : {"sheathing_layout", "column_cut", "through_column", "lower_column", "upper_column", "roof_post", "hold_down_anchor", "floor_hole",
+  for (const char* k : {"column_cut", "through_column", "lower_column", "upper_column", "roof_post", "hold_down_anchor", "floor_hole",
                         "floor_hole_stair"})
     if (symbols.count(k)) return true;
   return false;
@@ -1231,7 +1231,6 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("sill_joint")) hatches.push_back({16, "土台の継手"});
   if (symbols.count("member_joint")) hatches.push_back({16, "継手（土台・大引・胴差・床梁・桁・棟木など。定尺を超える所）"});  // lane floorfound (D-18)
   if (symbols.count("floor_plan_sill")) hatches.push_back({22, "土台（外形。符号は基礎・土台伏図）"});  // lane floorfound (D-24)
-  if (symbols.count("sheathing_layout")) hatches.push_back({30, "床下地合板の割付（破線）"});  // lane structdraw (A-3)
   if (symbols.count("upper_column")) hatches.push_back({24, "上階柱（□▼：下に1階の柱が無く、梁で受ける2階の柱）・受け梁（太線）"});  // lane posts (D-5), structdraw (A-4)
   if (symbols.count("lower_column")) hatches.push_back({13, "下階の柱（1階の管柱。この階の梁を受ける）"});  // lane structdraw (A-2)
   if (symbols.count("hold_down_anchor"))  // lane structdraw (A-1)
@@ -1503,11 +1502,6 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
           items.push_back(text(Pen::Text, P(cx, y), "n", 1.8, 1, 1));
           if (code == 10) items.push_back(circle(Pen::Visible, P(cx, y), 1.2 * std::sqrt(2.0) * 1.1 * s));
         }
-        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
-        continue;
-      }
-      if (hatches[h].first == 30) {  // lane structdraw (A-3): the sheathing's layout, dashed
-        items.push_back(line(Pen::Hidden, P(x, y), P(x + sample, y)));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }

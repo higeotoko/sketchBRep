@@ -23,6 +23,8 @@
 #include "DrawingInternal.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::draw::detail {
@@ -160,32 +162,25 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
   if (spec.kind != ViewKind::Plan || spec.pilePlan) return;
   const std::string& preset = spec.framingPreset;
   if (preset == "first_floor" || preset == "second_floor") {
-    // A-3: the sheathing's layout (割付), thin and dashed, under the framing in weight; its build-up said once.
-    gp_Trsf local;
-    local.SetTransformation(spec.frame);
-    std::map<std::string, int> sheets;  // section -> count
+    // A-3 (the owner's answer 2026-12-17, 製図の慣行): a permit's 床伏図 does not draw the sheathing's layout (割付); it says
+    // its specification once: the kind (構造・材料の入力), the thickness (the frame's sheets), the nails and their spacing
+    // (構造の仕様) - what the 床倍率 is read from. What is not given is said 未入力, never guessed.
+    std::set<long> thick;
     for (const doc::Object& o : document.objects()) {
       if (attribute(o, "kind") != "floor_sheathing" || !inScope(document, spec, o)) continue;
       if (!spec.tags.empty() && std::find(spec.tags.begin(), spec.tags.end(), o.layer) == spec.tags.end()) continue;
-      const auto b = boxOf(document, o);
-      if (!b) continue;
-      const auto uv = [&](double x, double y) {
-        const gp_Pnt l = gp_Pnt(x, y, b->z1).Transformed(local);
-        return gp_Pnt2d(l.X(), l.Y());
-      };
-      Item box;
-      box.kind = Item::Kind::Polyline;
-      box.pen = Pen::Hidden;
-      box.closed = true;
-      box.points = {uv(b->x0, b->y0), uv(b->x1, b->y0), uv(b->x1, b->y1), uv(b->x0, b->y1)};
-      view.items.push_back(std::move(box));
-      ++sheets["厚 " + std::to_string(std::lround(b->z1 - b->z0))];
+      if (const auto b = boxOf(document, o)) thick.insert(std::lround(b->z1 - b->z0));
     }
-    if (!sheets.empty()) {
-      std::string which;
-      for (const auto& [section, n] : sheets) which += (which.empty() ? "" : "・") + section;
-      view.calculationNotes.push_back("床下地合板（" + which + "）：床の全面に張る。破線は割付（符号は部材符号表）。");
-      view.symbols.insert("sheathing_layout");
+    if (!thick.empty()) {
+      std::string kind;
+      for (const auto& m : doc::Modeler::structuralMaterialsOf(document))
+        if (m.role == "floor_sheathing") kind = m.material + (m.grade.empty() ? "" : " " + m.grade);
+      std::string t;
+      for (const long v : thick) t += (t.empty() ? "" : "・") + std::to_string(v);
+      const std::string nails = doc::structuralSpecsOf(document).floorNailing;
+      view.calculationNotes.push_back("床下地合板：" + (kind.empty() ? std::string("種類 未入力（構造・材料の入力）") : kind) + "　厚 " + t +
+                                      " mm　くぎ・間隔 " + (nails.empty() ? std::string("未入力（構造の仕様）") : nails) +
+                                      "　床の全面に張る（割付は描いていない。符号は部材符号表）。");
     }
     if (preset == "first_floor") return;
   }
