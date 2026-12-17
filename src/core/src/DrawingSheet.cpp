@@ -2114,6 +2114,10 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     }
   }
   Box gridBox;  // what the grids drew (lines, bubbles, dimensions): the section cuts' ends go beyond it
+  // Lane submitset (drawcheck §9-1, 例題H): the grid lines and the tiers without the bubbles, and each bubble (centre and
+  // the end of its line), so a cut goes past the bubbles in its way only, not past every row of them.
+  Box gridLinesBox;
+  std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> bubbleAt;  // (centre, the line's end it hangs from)
   std::size_t gridIndex = 0;
   for (const GridMark& g : view.grids) {
     const int row = bubbleRow[gridIndex++];
@@ -2152,11 +2156,13 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     }
     const std::size_t lineFirst = items.size();
     items.push_back(line(Pen::Grid, e0, e1));
+    extentOf(items.back(), s, gridLinesBox);  // lane submitset
     const gp_Vec2d away(e1, e0);
     const gp_Pnt2d c(e0.XY() + away.Normalized().XY() * (bubble + row * rowStep));
     if (row > 0) items.push_back(line(Pen::Grid, e0, gp_Pnt2d(e0.XY() + away.Normalized().XY() * (row * rowStep))));
     const std::size_t bubbleFirst = items.size();
     items.push_back(circle(Pen::GridLabel, c, bubble));
+    bubbleAt.push_back({c, e0});  // lane submitset
     // Lane gridframe: a name wider than the bubble (X3.5, Y10.5: 4 letters or more) is written smaller, to fit in it
     // (it stood out of the circle, on the spans' values beside it); never under the smallest height a sheet may carry.
     const double nameWide = textWidth(g.name, 1.0);
@@ -2199,7 +2205,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     else dimension(items, gp_Pnt2d(at, a), gp_Pnt2d(at, b), gp_Vec2d(0, 0), value, s, height);
     if (fit < height - 1e-9 && items.size() > first && items.back().kind == Item::Kind::Text && !items.back().points.empty())
       narrow.push_back({items.size() - 1, family, a, b, before, after, std::max(fit, kSmallestTextMm)});
-    for (std::size_t i = first; i < items.size(); ++i) extentOf(items[i], s, gridBox);
+    for (std::size_t i = first; i < items.size(); ++i) extentOf(items[i], s, gridBox), extentOf(items[i], s, gridLinesBox);
   };
   if (tiers) {
     for (int side = 0; side < 4; ++side) {
@@ -2274,7 +2280,23 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const gp_Vec2d d(c.along.X(), c.along.Y()), look(c.look.X(), c.look.Y());
     // Lane draftfix: over the model and what the grids drew (their tiers and bubbles may reach past the model now).
     Box reachBox = model;
-    if (!gridBox.empty()) reachBox.add(gridBox.x0, gridBox.y0), reachBox.add(gridBox.x1, gridBox.y1);
+    // Lane submitset (drawcheck §9-1): over the grid lines and tiers, and past the bubbles the cut (with its label, 4 mm
+    // either side) would run into: a cut between two bubbles stops past the tiers and the bubble row it passes through
+    // is not counted (例題H's B-B went on past the second row of X3.5 and X7.5, off the cut, and the plan lost its 1:100).
+    if (!gridLinesBox.empty()) reachBox.add(gridLinesBox.x0, gridLinesBox.y0), reachBox.add(gridLinesBox.x1, gridLinesBox.y1);
+    {
+      const gp_Vec2d across(-d.Y(), d.X());
+      for (const auto& [centre, from] : bubbleAt) {
+        const double off = std::abs(gp_Vec2d(c.point, centre).Dot(across));
+        if (off > bubble + 4.0 * s) continue;  // not in the cut's (and its label's) way
+        reachBox.add(centre.X() - bubble, centre.Y() - bubble), reachBox.add(centre.X() + bubble, centre.Y() + bubble);
+        reachBox.add(from.X(), from.Y());
+      }
+    }
+    if (gridBox.empty() || gridLinesBox.empty()) {
+      reachBox = model;
+      if (!gridBox.empty()) reachBox.add(gridBox.x0, gridBox.y0), reachBox.add(gridBox.x1, gridBox.y1);
+    }
     double t0 = 1e300, t1 = -1e300;
     for (const gp_Pnt2d& corner : {gp_Pnt2d(reachBox.x0, reachBox.y0), gp_Pnt2d(reachBox.x1, reachBox.y0), gp_Pnt2d(reachBox.x0, reachBox.y1),
                                    gp_Pnt2d(reachBox.x1, reachBox.y1)}) {
@@ -3107,19 +3129,23 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const bool sideColumn = view.spec.kind == ViewKind::SitePlan;
     if ((!fits || sideColumn) && spec.paper != "auto" && frame && !spec.compactDiagram && !calculationLines.empty()) {
       // Lane draftfix2 (A-8): a site plan's column narrower (30 characters), so the site is drawn a scale larger.
-      std::vector<std::string> lines = wrapped(sideColumn ? 30 : 44);
-      double w = 0.0;
-      for (const std::string& l : lines) w = std::max(w, textWidth(l, view.noteTextHeight));  // lane draftfix2
-      const bool room = lines.size() * 4.0 + 3 <= p.h - 2 * kMargin - kTitleH - 4;
-      const double saved = besideW;
-      besideW = w * 1.1 + 4;  // the estimate runs short of what the PDF writes (half-width figures)
-      double bx0, by0, bx1, by1;
-      areaOf(p, bx0, by0, bx1, by1);
-      const bool fitsBeside = width / s <= bx1 - bx0 - 2 * kPad && height / s <= by1 - by0 - 2 * kPad;
-      if (room && (fitsBeside || sideColumn)) {  // a site plan: the column, the scale made smaller when it does not fit
-        calculationLines = std::move(lines);
-        fits = fitsBeside;
-      } else {
+      // Lane submitset (drawcheck §9-1, 例題H の 1FL 平面図): a drawing too wide for the column of 44 characters tries the
+      // column of 30 before its scale is made smaller (the plans of one set keep one scale).
+      for (const int chars : sideColumn ? std::vector<int>{30} : std::vector<int>{44, 30}) {
+        std::vector<std::string> lines = wrapped(chars);
+        double w = 0.0;
+        for (const std::string& l : lines) w = std::max(w, textWidth(l, view.noteTextHeight));  // lane draftfix2
+        const bool room = lines.size() * 4.0 + 3 <= p.h - 2 * kMargin - kTitleH - 4;
+        const double saved = besideW;
+        besideW = w * 1.1 + 4;  // the estimate runs short of what the PDF writes (half-width figures)
+        double bx0, by0, bx1, by1;
+        areaOf(p, bx0, by0, bx1, by1);
+        const bool fitsBeside = width / s <= bx1 - bx0 - 2 * kPad && height / s <= by1 - by0 - 2 * kPad;
+        if (room && (fitsBeside || sideColumn)) {  // a site plan: the column, the scale made smaller when it does not fit
+          calculationLines = std::move(lines);
+          fits = fitsBeside;
+          break;
+        }
         besideW = saved;
       }
     }
