@@ -3512,7 +3512,7 @@ void MainWindow::buildAiBridge() {
       }
     }
     if (!wanted.empty() && picked.empty()) throw std::runtime_error("no sheet '" + wanted + "' in the set");
-    json out = {{"sheets", sheets}, {"notes", set->notes}};
+    json out = {{"sheets", sheets}, {"notes", set->notes}, {"unfinished", set->unfinished}, {"unfinished_sheets", set->unfinishedSheets}};
     if (all) out["pdf"] = QDir::toNativeSeparators(pdf).toStdString();
     if (!tilesMessage.isEmpty()) out["tiles"] = tilesMessage.toStdString();
     if (!picked.empty()) {

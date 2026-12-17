@@ -105,6 +105,7 @@
 #include <mutex>                      // lane f6 (DrawingSetCache)
 #include "sbr/doc/SheetParts.h"       // lane hfinish
 #include "sbr/doc/SubmissionSet.h"    // lane submitset
+#include <type_traits>                // lane submitset
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
 #include "sbr/geom/Stair.h"
@@ -8449,6 +8450,31 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // Lane hdraw: what is put on a made view before it is laid out, in one place: the set lays each drawing out twice (to choose
   // its scale and paper, then again with the sheet numbers and the cut marks), and a step put in one of the two only (the
   // sheet notes, before) was not on the sheets of the set. Both layouts call this.
+  // Lane submitset (模擬審査 S-4・S-6): the words of a sheet of the application set: no pointer to a framing plan left out (a
+  // 特定木造建築物), the calculation notes as the designer's (SubmissionSet.h). Other sets: as they are.
+  const SubmissionRules submission(document);
+  const bool submitting = given.purpose == "submit";
+  const auto submitted = [&](const std::string& t) {
+    return asSubmittedCalculation(submission.timber().applies() ? withoutFramingSheets(t) : t);
+  };
+  const auto submittedList = [&](std::vector<std::string>& list) {
+    for (auto& n : list) n = submitted(n);
+    list.erase(std::remove_if(list.begin(), list.end(), [](const std::string& n) { return n.empty(); }), list.end());
+  };
+  const auto asSubmitted = [&](auto& thing) {
+    if (!submitting) return;
+    if constexpr (std::is_same_v<std::decay_t<decltype(thing)>, draw::Table>) {
+      for (auto& row : thing.rows)
+        for (auto& cell : row) cell = submitted(cell);
+      submittedList(thing.notes);
+    } else {
+      submittedList(thing.calculationNotes);
+      submittedList(thing.notes);
+      for (auto& i : thing.items)
+        if (i.kind == draw::Item::Kind::Text) i.text = submitted(i.text);
+      for (auto& m : thing.bracingMarks) m.text = submitted(m.text);
+    }
+  };
   const auto finishView = [&](const std::string& name, const draw::ViewSpec& spec, bool groundTableApart, draw::View& v) {
     v.spec.title = spec.title;  // the drawing's own name in its caption; the sheet's (with its tables) in the title block
     markDetailDrawings(document, v);  // A6-6 (docs/lanes/kanabakari.md): the 展開記号 and 矩計図 cuts on the plans
@@ -8466,6 +8492,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         v.calculationNotes.push_back(words);
       }
     }
+    asSubmitted(v);  // lane submitset
   };
   std::set<std::string> preparedEarly;  // lane perfdrawings3: the drawings whose hidden lines were worked out while planning
   // Sections (docs/132).
@@ -9171,7 +9198,6 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   }  // lane perfdrawings2: planned
   // Lane submitset (SubmissionSet.h): the sheets not attached to the 確認申請 marked, and left out of the application set.
   if (!validDrawingSetPurpose(spec.purpose)) return R::failure("出す範囲（purpose）は all・submit・keep のどれかです");
-  const SubmissionRules submission(document);
   std::vector<std::string> leftOut;
   bool framingSheets = false;
   for (Planned& p : planned) {
@@ -9196,6 +9222,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           kept.push_back(Planned{t.title, std::nullopt, std::move(t), {}});
     }
     planned = std::move(kept);
+    // Lane submitset (模擬審査 S-4・S-6): the sheets kept do not point at the framing plans left out, and their calculation
+    // notes are the designer's (SubmissionSet.h); the views made below are written so in finishView.
+    for (Planned& p : planned) {
+      if (p.table) asSubmitted(*p.table);
+      for (draw::Table& t : p.beside) asSubmitted(t);
+      if (p.made) asSubmitted(*p.made);
+    }
     // A 特定木造建築物's plans in its application set: the beams over each storey, up to the next storey's cut
     // (表二（一）の各階平面図: 構造耐力上主要な部分である部材の位置及び寸法; DrawingPlanBeams.cpp). With the framing plans
     // in the set (全部・保存用), the plans stay as they were: the beams are the 伏図's.
@@ -9306,6 +9339,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     sheetSpec.scale = p.scale > 0 ? p.scale : spec.scale;
     sheetSpec.paper = p.paper.empty() ? spec.paper : p.paper;  // lane drawmarks (§11)
     sheetSpec.title = spec.title;
+    sheetSpec.forSubmission = spec.purpose == "submit";  // lane submitset
     sheetSpec.labelPlacements = placements;  // docs/365
     sheetSpec.labelEdits = labelEdits;  // lane f6
     sheetSpec.title.drawing = p.name;
@@ -9571,6 +9605,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     sheetSpec.scale = spec.scale;
     sheetSpec.paper = p && p->table && !fixedPaper ? "auto" : p && !p->paper.empty() ? p->paper : spec.paper;  // lane drawmarks (§11)
     sheetSpec.title = spec.title;
+    sheetSpec.forSubmission = spec.purpose == "submit";  // lane submitset
     sheetSpec.labelPlacements = placements;  // docs/365
     sheetSpec.labelEdits = labelEdits;  // lane f6
     sheetSpec.title.drawing = names[i];
@@ -9706,6 +9741,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       sheetSpec.scale = spec.scale;
       sheetSpec.paper = spec.paper;
       sheetSpec.title = spec.title;
+      sheetSpec.forSubmission = spec.purpose == "submit";  // lane submitset
+    sheetSpec.forSubmission = spec.purpose == "submit";  // lane submitset
       sheetSpec.labelPlacements = placements;  // docs/365
       sheetSpec.labelEdits = labelEdits;  // lane f6
       sheetSpec.title.drawing = name;
@@ -9729,8 +9766,20 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   }
   // Cut marks and their sheet numbers can change which paper a plan needs.
   // Build the index from the final layouts.
+  // Lane submitset (模擬審査 S-1): the application set says what is left to decide (未入力・要確認), on its list and cover.
+  std::vector<std::string> unfinishedShort;
+  if (spec.purpose == "submit")
+    for (std::size_t i = 0; i < out.sheets.size(); ++i) {
+      const auto [missing, check] = unfinishedWords(out.sheets[i]);
+      if (missing + check == 0) continue;
+      out.unfinished += missing + check;
+      out.unfinishedSheets.push_back(out.numbers[i] + " " + out.names[i] + "：" +
+                                     (missing ? "未入力 " + std::to_string(missing) : std::string()) +
+                                     (missing && check ? "・" : "") + (check ? "要確認 " + std::to_string(check) : std::string()));
+      unfinishedShort.push_back(out.numbers[i] + "（" + std::to_string(missing + check) + "）");
+    }
   draw::Table list;
-  list.title = drawingListTitle(spec.purpose);  // lane submitset
+  list.title = drawingListTitle(spec.purpose) + (out.unfinished > 0 ? "（未完）" : "");  // lane submitset
   list.headers = {"図番", "図面名", "縮尺", "用紙"};
   // Lane submitset: which of the sheets go to the application (a column when some do not, or for the kept set).
   std::vector<std::string> keptOnly;
@@ -9755,6 +9804,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   list.notes = {"モデルから作った図面です。図面を変えた時は、もう一度書き出してください。表紙（" + number(0) + "）に目的・凡例があります。"};
   // Lane smallfix7: 新3号・建築士の設計 (given): the documents not to attach (AttachmentExemption.cpp).
   if (auto exempt = attachmentExemptionListNote(document, out.numbers, out.names); !exempt.empty()) list.notes.push_back(exempt);
+  if (out.unfinished > 0) list.notes.push_back(unfinishedListNote(out.unfinished, unfinishedShort));  // lane submitset (S-1)
   for (auto& n : submission.listNotes(spec.purpose, spec.purpose == "submit" ? leftOut : keptOnly, framingSheets))
     list.notes.push_back(std::move(n));  // lane submitset
   draw::SheetSpec listSpec;
@@ -9801,7 +9851,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     coverSpec.labelEdits = labelEdits;  // lane f6
     coverSpec.title.drawing = "表紙";
     coverSpec.title.number = number(0);
-    auto cover = coverSheet(document, coverSpec, out.sheets.size() + 1, number(1), coverPurposeWords(spec.purpose));
+    auto cover = coverSheet(document, coverSpec, out.sheets.size() + 1, number(1),
+                            out.unfinished > 0 ? unfinishedCoverWords(out.unfinished) : coverPurposeWords(spec.purpose));
     if (!cover) return R::failure(cover.error());
     out.sheets.insert(out.sheets.begin(), std::move(*cover));
     out.numbers.insert(out.numbers.begin(), number(0));

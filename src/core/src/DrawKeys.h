@@ -249,8 +249,8 @@ inline void add(Hasher& h, const LabelEdit& x) {
   addAll(h, text, angle, side, leader, order);
 }
 inline void add(Hasher& h, const SheetSpec& x) {
-  const auto& [scale, paper, frame, title, north, compactDiagram, labelPlacements, labelEdits] = x;
-  addAll(h, scale, paper, frame, title, north, compactDiagram, labelPlacements, labelEdits);
+  const auto& [scale, paper, frame, title, north, compactDiagram, forSubmission, labelPlacements, labelEdits] = x;
+  addAll(h, scale, paper, frame, title, north, compactDiagram, forSubmission, labelPlacements, labelEdits);
 }
 inline void add(Hasher& h, const Sheet& x) {
   const auto& [items, scale, paper, paperWidth, paperHeight, title, notes, overflows, hatchPatterns, symbols] = x;

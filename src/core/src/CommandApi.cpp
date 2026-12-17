@@ -8799,7 +8799,8 @@ const std::vector<CommandDef>& commands() {
              ++total;
            }
          }
-         return json{{"sheets", sheets}, {"model", model}, {"total", total}, {"errors", errors}, {"warnings", warnings}};
+         return json{{"sheets", sheets}, {"model", model}, {"total", total}, {"errors", errors}, {"warnings", warnings},
+                     {"unfinished", set->unfinished}, {"unfinished_sheets", set->unfinishedSheets}};  // lane submitset (S-1)
        }},
       {"drawing_labels",
        "docs/365 (U4), 392 (U5): the words on the drawing set that can be moved by hand (members' marks, bracing and "
@@ -9125,7 +9126,9 @@ const std::vector<CommandDef>& commands() {
        "cut, with the sections' sheet numbers. Lane submitset: 'purpose' all (default: every sheet), submit (the documents "
        "attached to the 確認申請: a 特定木造建築物's framing plans and 軸組図 left out, per 施行規則 第1条の3 第1項第1号イ(2), when "
        "set_project_outline structural_method is specification and the structure is timber; a 新3号 building's documents not to "
-       "attach; numbered anew) or keep (every sheet, the list's 区分 column saying 提出 / 保存のみ). Files that are there are not replaced: "
+       "attach; numbered anew) or keep (every sheet, the list's 区分 column saying 提出 / 保存のみ). With submit the words still 未入力 / "
+       "要確認 are counted ('unfinished', 'unfinished_sheets'; the cover and the list say 未完), and 'stop_when_unfinished' true "
+       "writes nothing then (default false: written, told). Files that are there are not replaced: "
        "refused, nothing written (a set of the same prefix in the folder is refused before the set is made). (One PDF of all the sheets: from the app's File menu.) 'format' layout (docs/185): "
        "one LayOut document '<prefix>drawings.layout' in 'folder', a page per sheet named by its number and name "
        "(needs the LayOut part of the SketchUp SDK).",
@@ -9133,7 +9136,7 @@ const std::vector<CommandDef>& commands() {
                "scale": {"type": "number"}, "paper": {"type": "string"}, "prefix": {"type": "string"},
                "project": {"type": "string"}, "author": {"type": "string"}, "date": {"type": "string"},
                "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"}, "sections": {"type": "boolean"},
-               "purpose": {"enum": ["all", "submit", "keep"]}},
+               "purpose": {"enum": ["all", "submit", "keep"]}, "stop_when_unfinished": {"type": "boolean"}},
                "required": ["folder"]}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec spec;
@@ -9170,6 +9173,13 @@ const std::vector<CommandDef>& commands() {
            }
          spec.cache = apiDrawingSetCache();  // lane perfdrawings: the set made once for the app
          const auto set = must(doc::drawingSet(m.document(), spec));
+         // Lane submitset (模擬審査 S-1): the application set with words still 未入力・要確認 is written (its cover and list say
+         // 未完) unless the person asks to stop then.
+         if (a.value("stop_when_unfinished", false) && set.unfinished > 0) {
+           std::string where;
+           for (const auto& s : set.unfinishedSheets) where += (where.empty() ? "" : "／") + s;
+           throw ApiError("「未入力」「要確認」が " + std::to_string(set.unfinished) + " か所残っているので書き出しません（何も書いていません）：" + where);
+         }
          if (format == "layout") {
            const std::filesystem::path& file = layoutFile;
            if (std::filesystem::exists(file, error)) throw ApiError("'" + file.filename().u8string() + "' is there already (nothing was written)");
@@ -9180,7 +9190,8 @@ const std::vector<CommandDef>& commands() {
              pages.push_back({{"number", set.numbers[i]}, {"name", set.names[i]}, {"paper", set.sheets[i].paper}});
            }
            must(draw::writeLayout(set.sheets, names, file.u8string()));
-           return json{{"path", file.u8string()}, {"pages", pages}, {"notes", set.notes}};
+           return json{{"path", file.u8string()}, {"pages", pages}, {"notes", set.notes}, {"unfinished", set.unfinished},
+                       {"unfinished_sheets", set.unfinishedSheets}};
          }
          std::vector<std::filesystem::path> paths;
          for (std::size_t i = 0; i < set.sheets.size(); ++i) {
@@ -9196,7 +9207,7 @@ const std::vector<CommandDef>& commands() {
            must(format == "jww" ? draw::writeJww(set.sheets[i], path) : draw::writeDxf(set.sheets[i], path));
            files.push_back({{"number", set.numbers[i]}, {"name", set.names[i]}, {"path", path}, {"paper", set.sheets[i].paper}});
          }
-         return json{{"sheets", files}, {"notes", set.notes}};
+         return json{{"sheets", files}, {"notes", set.notes}, {"unfinished", set.unfinished}, {"unfinished_sheets", set.unfinishedSheets}};
        }},
       {"import_dae",
        "Import a COLLADA (.dae) file (e.g. exported from SketchUp Pro): each mesh an object, triangles joined "

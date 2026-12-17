@@ -1687,7 +1687,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         // docs/328: the column's cut crossed (structural timber) and the circle just round it.
         items.push_back(line(Pen::Visible, P(cx - half, y - half), P(cx + half, y + half)));
         items.push_back(line(Pen::Visible, P(cx - half, y + half), P(cx + half, y - half)));
-        items.push_back(circle(Pen::Visible, P(cx, y), half * std::sqrt(2.0) * 1.08 * s));
+        items.push_back(circle(Pen::Visible, P(cx, y), 1.5 * s));  // lane submitset: as the plans' ring (1.5 mm, as the structure drawings)
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -3219,7 +3219,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   }
   if (frame && !spec.compactDiagram) liftOverLegend(items, drawingEnd, legendFirst, paper, s);  // lane draftfix2
   if (frame) frameAndTitle(items, paper, spec, title, s);
-  if (!view.spec.framingPreset.empty() && !view.symbols.count("foundation_pile")) {  // lane pile2: with the piles, in the notes
+  if (!view.spec.framingPreset.empty() && !view.symbols.count("foundation_pile") && !spec.forSubmission) {  // lane pile2: with the piles, in the notes; lane submitset
     // Lane floorfound: with a legend, over its title (凡例) instead of under its rows (the 1階床伏図's five rows ran into them).
     const double noteY = framingLegend ? kMargin + kTitleH + 3 : kMargin + 4;
     items.push_back(
