@@ -4,7 +4,7 @@
 // - A-2 the 2階床伏図 draws the columns of the storey below; A-3 its sheathing does not hide the beams, its layout not
 //   drawn, its specification said once (kind, thickness, nails and spacing);
 // - A-4 the 上階柱・受け梁 by their symbols, not words floating in the bays; the joints on their members;
-// - A-5 the 小屋束 a solid square (the ring is the through column's), its legend sample the same;
+// - A-5 the 小屋束 a small open ring, the through column the □ in a large ring (S3 の凡例); nothing filled;
 // - A-6 the 矩計図's insulation filled in a wall a zigzag, not the timber's cross.
 #include <gtest/gtest.h>
 
@@ -19,6 +19,8 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SectionDetails.h"
+#include "sbr/doc/SheetParts.h"
+#include "sbr/doc/SheetScales.h"
 #include "sbr/draw/Drawing.h"
 
 using namespace sbr;
@@ -82,8 +84,9 @@ struct StructDraw : testing::Test {
 TEST_F(StructDraw, FoundationPlanDrawsTheColumnsAndTheHoldDowns) {
   house();
   const draw::View v = plan("foundation");
-  EXPECT_TRUE(v.symbols.count("column_cut")) << "the 管柱 on the sills";
-  EXPECT_TRUE(v.symbols.count("through_column")) << "the 通し柱 at the corners";
+  EXPECT_TRUE(v.symbols.count("frame_column")) << "the 管柱 on the sills (□)";
+  EXPECT_TRUE(v.symbols.count("frame_through")) << "the 通し柱 at the corners (□ in a large ○)";
+  for (const auto& i : v.items) EXPECT_NE(i.kind, draw::Item::Kind::Fill) << "nothing filled (官庁営繕 作成基準 p.5)";
   EXPECT_TRUE(v.symbols.count("hold_down_anchor") || says(v, "ホールダウン用アンカーボルト")) << "the hold-downs, or why none";
   int rings = 0;
   for (const auto& i : v.items) rings += i.kind == draw::Item::Kind::Arc;
@@ -104,7 +107,9 @@ TEST_F(StructDraw, SecondFloorPlanDrawsTheColumnsBelowAndTheBeamsOverTheSheathin
     boxes += k->second + " " + std::to_string(c) + ".." + std::to_string(f) + (m.document().isVisible(o.id) ? "" : " hidden") + "; ";
   }
   for (const auto& l : m.document().settings().levels) boxes += l.name + "=" + std::to_string(l.elevation) + " ";
-  EXPECT_TRUE(v.symbols.count("lower_column") || v.symbols.count("through_column")) << "the columns below: " << boxes.substr(0, 1500);
+  EXPECT_TRUE(v.symbols.count("lower_column") || v.symbols.count("column_both")) << "the columns below: " << boxes.substr(0, 1500);
+  EXPECT_TRUE(v.symbols.count("upper_column_box") || v.symbols.count("column_both")) << "the columns above";
+  EXPECT_TRUE(v.symbols.count("frame_through"));
   // the owner's answer: no layout drawn; its specification once (kind, thickness, nails and spacing), 未入力 when not given
   EXPECT_FALSE(v.symbols.count("sheathing_layout"));
   EXPECT_TRUE(says(v, "床下地合板：")) << "its note";
@@ -133,14 +138,18 @@ TEST_F(StructDraw, SecondFloorPlanDrawsTheColumnsBelowAndTheBeamsOverTheSheathin
   EXPECT_EQ(sheathingMarks, 0);
 }
 
-// A-5: the 小屋束 a solid square; the legend's sample for it is a square, not the 1階床伏図's sill outline.
-TEST_F(StructDraw, RoofPostsAreSolidSquaresNotRings) {
+// A-5: the 小屋束 a small open ring (S3 p.4), the through column the large one; nothing filled.
+TEST_F(StructDraw, RoofPostsAreSmallOpenRings) {
   house();
   const draw::View v = plan("roof");
   if (!v.symbols.count("roof_post")) GTEST_SKIP() << "no 小屋束 in this frame";
-  int fills = 0;
-  for (const auto& i : v.items) fills += i.kind == draw::Item::Kind::Fill && i.points.size() == 4;
-  EXPECT_GT(fills, 0);
+  // a small open ring (S3 p.4 凡例「小屋束」), nothing filled
+  int rings = 0;
+  for (const auto& i : v.items) {
+    rings += i.kind == draw::Item::Kind::Polyline && i.closed && i.points.size() == 24;
+    EXPECT_NE(i.kind, draw::Item::Kind::Fill);
+  }
+  EXPECT_GT(rings, 0);
 }
 
 // A-6: a wall whose insulation is filled (充填) has its core cut drawn as insulation (a zigzag, pattern 3) in the 矩計図,
@@ -151,4 +160,48 @@ TEST_F(StructDraw, KanabakariDrawsFilledInsulationNotTimber) {
   const auto drawings = doc::kanabakariDrawings(m.document());
   ASSERT_FALSE(drawings.empty());
   EXPECT_TRUE(drawings.front().view.hatchPatterns.count(3)) << "the insulation's pattern";
+}
+
+// C-4: the 小屋伏図 says the roof it carries (each plane's fall and pitch, the eaves and ridge) and draws the columns under
+// its beams.
+TEST_F(StructDraw, RoofPlanSaysTheFallAndTheColumnsUnderIt) {
+  house();
+  const draw::View v = plan("roof");
+  EXPECT_TRUE(v.symbols.count("roof_fall")) << "the falls and pitches";
+  EXPECT_TRUE(v.symbols.count("lower_column") || v.symbols.count("frame_through")) << "the columns under the beams";
+  bool pitch = false;
+  for (const auto& b : v.bracingMarks) pitch |= b.text == "4/10";
+  EXPECT_TRUE(pitch);
+}
+
+// C-1・C-2・C-3: a 伏図 carries no wall-quantity notes; the 部材符号表 says the marks' lengths, counts and grade; the
+// foundation's sections are marked F1 on the 基礎・土台伏図.
+TEST_F(StructDraw, FramingPlansSayWhatTheyDrawAndTheMarkTableTellsTheMarksApart) {
+  house();
+  draw::View v = plan("foundation");
+  EXPECT_FALSE(says(v, "壁量")) << "the wall quantity's notes are the bracing plans'";
+  EXPECT_TRUE(v.symbols.count("foundation_section_mark"));
+  bool f1 = false;
+  for (const auto& b : v.bracingMarks) f1 |= b.text == "F1";
+  EXPECT_TRUE(f1);
+  draw::View floor = plan("second_floor");
+  const draw::Table t = doc::memberMarkTable(floor);
+  ASSERT_FALSE(t.rows.empty());
+  EXPECT_EQ(t.headers, (std::vector<std::string>{"符号", "名称", "断面 (mm)", "長さ (mm)", "本数", "樹種等", "等級", "間隔"}));
+  for (const auto& r : t.rows) {
+    EXPECT_FALSE(r[3].empty()) << r[0] << ": its length";
+    EXPECT_FALSE(r[4].empty()) << r[0] << ": its count";
+  }
+  // A-8: the 柱頭柱脚金物算定平面図 has its own scale kind (the set's scale by default, chosen apart from the 耐力壁配置図)
+  EXPECT_DOUBLE_EQ(doc::sheetScaleDefault("column_joints", 100.0), 100.0);
+}
+
+// C-5: the 矩計図 names the foundation with its sizes.
+TEST_F(StructDraw, KanabakariNamesTheFoundationWithItsSizes) {
+  house();
+  const auto drawings = doc::kanabakariDrawings(m.document());
+  ASSERT_FALSE(drawings.empty());
+  bool named = false;
+  for (const auto& mk : drawings.front().view.members) named |= mk.text.rfind("布基礎　立上り 幅 ", 0) == 0;
+  EXPECT_TRUE(named);
 }

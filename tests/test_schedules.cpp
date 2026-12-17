@@ -2309,7 +2309,20 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
     EXPECT_GE(y0, -95.5 + 16 + 18 - 1e-6) << "the batten (18) and the siding (16) are not hatched";
   }
   EXPECT_GT(core, 20);
-  EXPECT_GT(ply, 20);
+  // lane structdraw (建築工事標準詳細図 p.3: the diagonal is the 化粧材's): the plywood as stacked lines along it, no diagonal
+  EXPECT_EQ(ply, 0);
+  {
+    sbr::draw::ViewSpec spec = sbr::draw::planView(1100);
+    spec.hatchScale = 20;
+    const auto view = sbr::draw::makeView(modeler.document(), spec);
+    ASSERT_TRUE(view);
+    int stacked = 0;
+    for (const auto& item : view->items)
+      if (item.kind == sbr::draw::Item::Kind::Line && item.pen == sbr::draw::Pen::Visible &&
+          std::abs(item.points[0].Y() - item.points[1].Y()) < 1e-6 && item.points[0].Y() < -52.5 - 1 && item.points[0].Y() > -61.5 + 1)
+        ++stacked;
+    EXPECT_GE(stacked, 2) << "the plywood's stacked lines (9 mm outside the core)";
+  }
   // 1:50: the same pattern, 2.5 times as far apart.
   const auto coarse = diagonals(sbr::draw::planView(1100), 50);
   EXPECT_LT(coarse.size() * 2, plan.size());
@@ -2329,7 +2342,7 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
     int named = 0;
     for (const auto& item : sheet->items)
       named += item.kind == sbr::draw::Item::Kind::Text &&
-               (item.text.rfind("構造用の木材の切り口", 0) == 0 || item.text == "合板・野地板・面材の切り口");  // lane structdraw: 面材 too
+               (item.text.rfind("構造用の木材の切り口", 0) == 0 || item.text == "合板・野地板・面材の切り口（積層の線）");  // lane structdraw
     EXPECT_EQ(named, 2);
   }
   // A section across the floor, looking east: the joists (z -144..-39) crossed, the plywood
@@ -2348,7 +2361,7 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
     }
   }
   EXPECT_GT(joists, 20);
-  EXPECT_GT(plywood, 20);
+  EXPECT_EQ(plywood, 0);  // lane structdraw: the plywood's stacked lines, not diagonals
 }
 
 // docs/125: a set of drawings with sheet numbers.

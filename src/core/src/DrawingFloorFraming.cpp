@@ -139,21 +139,20 @@ void addFloorFramingMarks(const doc::Document& document, const ViewSpec& spec, c
         if (z0 < sillTop - 300.0 || z0 > sillTop + 300.0) continue;  // not a first-storey column on a sill
         const gp_Pnt2d c00 = proj.uv(gp_Pnt(x0, y0, z0)), c10 = proj.uv(gp_Pnt(x1, y0, z0)), c11 = proj.uv(gp_Pnt(x1, y1, z0)),
                        c01 = proj.uv(gp_Pnt(x0, y1, z0));
-        for (const auto& [p, q] : {std::pair{c00, c10}, std::pair{c10, c11}, std::pair{c11, c01}, std::pair{c01, c00},
-                                   std::pair{c00, c11}, std::pair{c01, c10}})
+        // Lane structdraw (S3 の凡例「1階柱」): a square; a through column's in its large ring.
+        for (const auto& [p, q] : {std::pair{c00, c10}, std::pair{c10, c11}, std::pair{c11, c01}, std::pair{c01, c00}})
           view.items.push_back(segment(p, q));
+        view.symbols.insert("frame_column");
         if (kind == "through_column") {
           Item ring;
           ring.kind = Item::Kind::Arc;
           ring.pen = Pen::Visible;
           ring.centre = proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z0));
-          ring.radius = 0.5 * std::hypot(x1 - x0, y1 - y0) * 1.08;
+          ring.radius = std::max(0.5 * std::hypot(x1 - x0, y1 - y0) * 1.3, 1.5 * paper);
           ring.start = 0;
           ring.sweep = 2 * std::acos(-1.0);
           view.items.push_back(std::move(ring));
-          view.symbols.insert("through_column");
-        } else {
-          view.symbols.insert("column_cut");
+          view.symbols.insert("frame_through");
         }
       }
     }

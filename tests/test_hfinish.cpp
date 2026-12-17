@@ -204,7 +204,7 @@ TEST(MemberMarks, SymbolsAndTheirTable) {
   EXPECT_EQ(t.rows[3][0], "J01");
   // lane drawlabels (D-19): 符号・名称・断面・樹種等・間隔 (the pitch in a column of its own)
   EXPECT_EQ(t.rows[3][2], "45×60");
-  EXPECT_EQ(t.rows[3][4], "@455");
+  EXPECT_EQ(t.rows[3][7], "@455");  // lane structdraw (C-2): 符号・名称・断面・長さ・本数・樹種等・等級・間隔
   EXPECT_EQ(t.rows[4][0], "R05ほか");
   EXPECT_EQ(view.members[0].text, "B01");
   EXPECT_EQ(view.members[2].text, "R05ほか");

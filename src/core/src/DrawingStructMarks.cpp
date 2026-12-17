@@ -14,7 +14,16 @@
 #include <string>
 #include <vector>
 
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepBndLib.hxx>
+#include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
@@ -60,7 +69,7 @@ Item segment(const gp_Pnt2d& a, const gp_Pnt2d& b, Pen pen = Pen::Visible) {
   return i;
 }
 
-Item ringAt(const gp_Pnt2d& c, double r, bool fill = false) {
+[[maybe_unused]] Item ringAt(const gp_Pnt2d& c, double r, bool fill = false) {
   Item i;
   i.kind = fill ? Item::Kind::Fill : Item::Kind::Polyline;
   i.pen = Pen::Visible;
@@ -69,29 +78,156 @@ Item ringAt(const gp_Pnt2d& c, double r, bool fill = false) {
   return i;
 }
 
-// A column's plan symbol at height z (the plans' symbols, docs/340・docs/327): a crossed square, a through column's ringed.
-void columnSymbol(View& view, const gp_Trsf& toLocal, const Box3& b, double z, bool through, const char* symbol = "column_cut") {
+// A column's symbol on a framing plan at height z, as the S3 example (日本住宅・木材技術センター「確認申請図書の作成例
+// （構造図）」 pp.1-4) draws them: the 1階 / this storey's column a square (Box), a column of the storey below a cross (Cross),
+// one of the storey above a double square (Upper), where a column below and above meet the crossed square (Both); a through
+// column's square in a large ring (larger than the 小屋束's small ring). Nothing filled (官庁営繕 作成基準 p.5).
+enum class ColumnStyle { Box, Cross, Upper, Both };
+void columnSymbol(View& view, const gp_Trsf& toLocal, const Box3& b, double z, bool through, ColumnStyle style, double paper) {
   const auto uv = [&](double x, double y) {
     const gp_Pnt l = gp_Pnt(x, y, z).Transformed(toLocal);
     return gp_Pnt2d(l.X(), l.Y());
   };
   const gp_Pnt2d c00 = uv(b.x0, b.y0), c10 = uv(b.x1, b.y0), c11 = uv(b.x1, b.y1), c01 = uv(b.x0, b.y1);
-  for (const auto& [p, q] : {std::pair{c00, c10}, std::pair{c10, c11}, std::pair{c11, c01}, std::pair{c01, c00}, std::pair{c00, c11},
-                             std::pair{c01, c10}})
-    view.items.push_back(segment(p, q));
-  if (!through) {
-    view.symbols.insert(symbol);
-    return;
+  if (through && style == ColumnStyle::Cross) style = ColumnStyle::Both;  // a through column is below and above: its □ (in its ring)
+  if (style != ColumnStyle::Cross)
+    for (const auto& [p, q] : {std::pair{c00, c10}, std::pair{c10, c11}, std::pair{c11, c01}, std::pair{c01, c00}})
+      view.items.push_back(segment(p, q));
+  if (style == ColumnStyle::Cross || style == ColumnStyle::Both) {
+    view.items.push_back(segment(c00, c11));
+    view.items.push_back(segment(c01, c10));
   }
+  if (style == ColumnStyle::Upper) {  // the second square, 0.4 mm out
+    const double g = 0.4 * paper;
+    const gp_Pnt2d m((c00.X() + c11.X()) / 2, (c00.Y() + c11.Y()) / 2);
+    const double hx = std::abs(c11.X() - c00.X()) / 2 + g, hy = std::abs(c11.Y() - c00.Y()) / 2 + g;
+    Item outer;
+    outer.kind = Item::Kind::Polyline;
+    outer.pen = Pen::Visible;
+    outer.closed = true;
+    outer.points = {gp_Pnt2d(m.X() - hx, m.Y() - hy), gp_Pnt2d(m.X() + hx, m.Y() - hy), gp_Pnt2d(m.X() + hx, m.Y() + hy),
+                    gp_Pnt2d(m.X() - hx, m.Y() + hy)};
+    view.items.push_back(std::move(outer));
+  }
+  view.symbols.insert(style == ColumnStyle::Box ? "frame_column" : style == ColumnStyle::Cross ? "lower_column"
+                      : style == ColumnStyle::Upper ? "upper_column_box" : "column_both");
+  if (!through) return;
   Item ring;
   ring.kind = Item::Kind::Arc;
   ring.pen = Pen::Visible;
   ring.centre = uv((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
-  ring.radius = 0.5 * std::hypot(b.x1 - b.x0, b.y1 - b.y0) * 1.08;
+  ring.radius = std::max(0.5 * std::hypot(b.x1 - b.x0, b.y1 - b.y0) * 1.3, 1.5 * paper);
   ring.start = 0;
   ring.sweep = 2 * M_PI;
   view.items.push_back(std::move(ring));
-  view.symbols.insert("through_column");
+  view.symbols.insert("frame_through");
+}
+
+// C-4 (製図の慣行): a 小屋伏図 / 下屋伏図 reads the roof it carries: each roof plane's fall (an arrow down the slope) and pitch
+// (「4/10」), the eaves' and the ridges' lines (破線), and the columns under its beams (the storey's 管柱 ⊠, 通し柱 ○). A
+// frame of 登り梁 has these from its own marks (DrawingSlopedBeams.cpp).
+void addRoofPlanMarks(const doc::Document& document, const ViewSpec& spec, View& view) {
+  gp_Trsf toLocal;
+  toLocal.SetTransformation(spec.frame);
+  const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
+  const auto uv = [&](const gp_Pnt& p) {
+    const gp_Pnt l = p.Transformed(toLocal);
+    return gp_Pnt2d(l.X(), l.Y());
+  };
+  // The beams' zone: the 下屋 (roof_zone lower) apart from the main roof.
+  const auto inZone = [&](const doc::Object& o) {
+    if (spec.roofZone.empty()) return true;
+    return (attribute(o, "roof_zone") == "lower") == (spec.roofZone == "lower");
+  };
+  std::vector<Box3> beams;
+  for (const doc::Object& o : document.objects()) {
+    const std::string k = attribute(o, "kind");
+    if ((k != "eave_beam" && k != "roof_beam") || !inScope(document, spec, o) || !inZone(o)) continue;
+    // the split 小屋伏図 (roofFramingSheets): only the sheet that draws these beams
+    if (!spec.roles.empty() && (std::find(spec.roles.begin(), spec.roles.end(), k) != spec.roles.end()) == spec.withoutRoles) continue;
+    if (!spec.tags.empty() && std::find(spec.tags.begin(), spec.tags.end(), o.layer) == spec.tags.end()) continue;
+    if (const auto b = boxOf(document, o)) beams.push_back(*b);
+  }
+  if (beams.empty()) return;
+  double beamLow = 1e300, beamHigh = -1e300;
+  for (const Box3& b : beams) beamLow = std::min(beamLow, b.z0), beamHigh = std::max(beamHigh, b.z1);
+  // the columns under the beams (their tops at a beam's underside, their middle under it); a 登り梁 frame's are drawn by
+  // its own marks (DrawingSlopedBeams.cpp columnsUnder)
+  const bool slopedFrame = view.symbols.count("sloped_beam") > 0;
+  for (const doc::Object& o : document.objects()) {
+    if (slopedFrame) break;
+    const std::string kind = attribute(o, "kind");
+    if ((kind != "column" && kind != "through_column") || !inScope(document, spec, o)) continue;
+    const auto c = boxOf(document, o);
+    if (!c) continue;
+    const double cx = (c->x0 + c->x1) / 2, cy = (c->y0 + c->y1) / 2;
+    bool under = false;
+    for (const Box3& b : beams)
+      under = under || (cx >= b.x0 - 1 && cx <= b.x1 + 1 && cy >= b.y0 - 1 && cy <= b.y1 + 1 && std::abs(c->z1 - b.z0) < 60.0);
+    if (under) columnSymbol(view, toLocal, *c, c->z1, kind == "through_column", ColumnStyle::Cross, paper);
+  }
+  if (view.symbols.count("sloped_beam")) return;  // the 登り梁's own marks say the roof
+  // the roofs over these beams: their upper faces' falls and pitches, their eaves' and ridges' lines
+  int planes = 0;
+  for (const doc::Object& o : document.objects()) {
+    if (attribute(o, "kind") != "roof" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    const auto rb = boxOf(document, o);
+    if (!rb || rb->z0 > beamHigh + 1500.0 || rb->z1 < beamLow) continue;  // not over these beams
+    bool over = false;
+    for (const Box3& b : beams) over = over || (b.x1 > rb->x0 && b.x0 < rb->x1 && b.y1 > rb->y0 && b.y0 < rb->y1 && b.z1 <= rb->z1);
+    if (!over) continue;
+    const TopoDS_Shape shape = document.worldShape(o);
+    for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
+      const TopoDS_Face face = TopoDS::Face(f.Current());
+      BRepAdaptor_Surface s(face);
+      if (s.GetType() != GeomAbs_Plane) continue;
+      gp_Dir n = s.Plane().Axis().Direction();
+      if (face.Orientation() == TopAbs_REVERSED) n.Reverse();
+      if (n.Z() < 0.05 || n.Z() > 0.999) continue;  // not an upper sloping face
+      Bnd_Box fb;
+      BRepBndLib::Add(face, fb);
+      if (fb.IsVoid()) continue;
+      double x0, y0, z0, x1, y1, z1;
+      fb.Get(x0, y0, z0, x1, y1, z1);
+      // the eaves (the face's lowest edges) and the ridge (its highest), dashed
+      for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+        TopoDS_Vertex v0, v1;
+        TopExp::Vertices(TopoDS::Edge(e.Current()), v0, v1);
+        if (v0.IsNull() || v1.IsNull()) continue;
+        const gp_Pnt p = BRep_Tool::Pnt(v0), q = BRep_Tool::Pnt(v1);
+        const bool eave = std::abs(p.Z() - z0) < 1.0 && std::abs(q.Z() - z0) < 1.0;
+        const bool ridge = std::abs(p.Z() - z1) < 1.0 && std::abs(q.Z() - z1) < 1.0;
+        if ((eave || ridge) && p.Distance(q) > 1.0) view.items.push_back(segment(uv(p), uv(q), Pen::Hidden));
+      }
+      // the fall: an arrow down the slope from the face's middle, its pitch by it
+      const gp_Vec2d fall(-n.X(), -n.Y());
+      if (fall.Magnitude() < 1e-9) continue;
+      gp_Vec2d d = fall.Normalized();
+      const gp_Pnt mid((x0 + x1) / 2, (y0 + y1) / 2, z1);
+      const gp_Pnt2d c = uv(mid);
+      // the direction on the sheet
+      const gp_Pnt2d ahead = uv(gp_Pnt(mid.X() + d.X(), mid.Y() + d.Y(), mid.Z()));
+      gp_Vec2d dir(c, ahead);
+      if (dir.Magnitude() < 1e-9) continue;
+      dir.Normalize();
+      const double len = 8.0 * paper, head = 1.2 * paper;
+      const gp_Pnt2d tail = c.Translated(-dir * (len / 2)), tip = c.Translated(dir * (len / 2));
+      view.items.push_back(segment(tail, tip));
+      const gp_Vec2d side(-dir.Y(), dir.X());
+      Item arrow;
+      arrow.kind = Item::Kind::Polyline;  // open (官庁営繕 作成基準 p.5)
+      arrow.pen = Pen::Visible;
+      arrow.closed = true;
+      arrow.points = {tip, tip.Translated(-dir * head + side * (head * 0.4)), tip.Translated(-dir * head - side * (head * 0.4))};
+      view.items.push_back(std::move(arrow));
+      const double pitch = std::hypot(n.X(), n.Y()) / n.Z() * 10.0;
+      char words[32];
+      std::snprintf(words, sizeof words, "%g/10", std::round(pitch * 10.0) / 10.0);
+      view.bracingMarks.push_back({c.Translated(side * (2.0 * paper)), words, 2.5});
+      ++planes;
+    }
+  }
+  if (planes > 0) view.symbols.insert("roof_fall");
 }
 
 bool holdDownMark(const std::string& mark) {
@@ -151,7 +287,7 @@ void jointTick(View& view, const gp_Pnt2d& c, const gp_Vec2d& along, double half
   const gp_Pnt2d tip = c.Translated(across * reach);
   const double s = 0.5 * paper;
   Item flag;
-  flag.kind = Item::Kind::Fill;
+  flag.kind = Item::Kind::Polyline;  // open (官庁営繕 作成基準 p.5: no fills; S3 凡例「継手」 ▽)
   flag.pen = Pen::Visible;
   flag.closed = true;
   flag.points = {tip, tip.Translated(across * (2 * s) + a * s), tip.Translated(across * (2 * s) - a * s)};
@@ -184,6 +320,10 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
     }
     if (preset == "first_floor") return;
   }
+  if (preset == "roof") {
+    addRoofPlanMarks(document, spec, view);  // C-4
+    return;
+  }
   if (preset != "foundation" && preset != "second_floor") return;
   gp_Trsf toLocal;
   toLocal.SetTransformation(spec.frame);
@@ -200,6 +340,33 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       }
     }
     if (sills.empty()) return;
+    // C-6: where the foundation's section (構造詳細図 F1) is cut: across the southmost outer sill's stem, at its middle.
+    bool strip = false;
+    for (const doc::Object& o : document.objects())
+      if (const auto f = o.attributes.find("foundation_plan"); f != o.attributes.end()) {
+        const auto m = nlohmann::json::parse(f->second, nullptr, false);
+        strip = strip || (m.is_object() && m.contains("inputs") && m.at("inputs").is_object() &&
+                          m.at("inputs").value("type", std::string("strip")) != "pads");
+      }
+    if (strip) {
+      const Box3* south = nullptr;
+      for (const Box3& s : sills)
+        if (s.x1 - s.x0 > s.y1 - s.y0 && (!south || s.y0 < south->y0 - 1 || (s.y0 < south->y0 + 1 && s.x1 - s.x0 > south->x1 - south->x0)))
+          south = &s;
+      if (south) {
+        const double x = (south->x0 + south->x1) / 2 + 455.0 * 0.5;
+        const auto uv = [&](double px, double py) {
+          const gp_Pnt l = gp_Pnt(px, py, sillTop).Transformed(toLocal);
+          return gp_Pnt2d(l.X(), l.Y());
+        };
+        const gp_Pnt2d a = uv(x, south->y0 - 2.5 * paper), b = uv(x, south->y1 + 1.0 * paper);
+        view.items.push_back(segment(a, uv(x, south->y0 - 0.5 * paper), Pen::Cut));
+        view.items.push_back(segment(uv(x, south->y1 + 0.2 * paper), b, Pen::Cut));
+        // its point within the drawing (a point past the stem was cut off with a split sheet's window), the words placed clear
+        view.bracingMarks.push_back({uv(x, (south->y0 + south->y1) / 2), "F1", 2.5});
+        view.symbols.insert("foundation_section_mark");
+      }
+    }
     struct Standing {
       Box3 box;
       bool through;
@@ -210,7 +377,7 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       if ((kind != "column" && kind != "through_column") || !inScope(document, spec, o)) continue;
       const auto b = boxOf(document, o);
       if (!b || b->z0 < sillTop - 300.0 || b->z0 > sillTop + 300.0) continue;
-      columnSymbol(view, toLocal, *b, b->z0, kind == "through_column");
+      columnSymbol(view, toLocal, *b, b->z0, kind == "through_column", ColumnStyle::Box, paper);
       standing.push_back({*b, kind == "through_column"});
     }
     // The hold-down anchor bolts: at the first storey's columns whose foot takes an 引き寄せ金物, beside the column on the
@@ -248,8 +415,14 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       if (!spot) spot = gp_Pnt(cx + ways.front().X() * off, cy + ways.front().Y() * off, sillTop);
       const gp_Pnt l = spot->Transformed(toLocal);
       const gp_Pnt2d c(l.X(), l.Y());
-      view.items.push_back(ringAt(c, 1.2 * paper));
-      view.items.push_back(ringAt(c, 0.6 * paper, true));
+      // S3 p.1 凡例: △ M16 アンカーボルト（柱緊結用＝引き寄せ金物用）, open
+      Item tri;
+      tri.kind = Item::Kind::Polyline;
+      tri.pen = Pen::Visible;
+      tri.closed = true;
+      const double r = 1.1 * paper;
+      tri.points = {c.Translated(gp_Vec2d(0, r)), c.Translated(gp_Vec2d(-r * 0.87, -r * 0.5)), c.Translated(gp_Vec2d(r * 0.87, -r * 0.5))};
+      view.items.push_back(std::move(tri));
       ++drawn;
     }
     if (drawn > 0) view.symbols.insert("hold_down_anchor");
@@ -274,16 +447,51 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       break;
     }
   if (floor2 < -1e299) return;
+  // the columns below (tops at this floor), above (feet on it) and through it; where one below and one above stand at the
+  // same place, the crossed square
+  struct Seen {
+    Box3 box;
+    bool below = false, above = false, through = false;
+  };
+  std::vector<Seen> seen;
+  const auto at = [&](const Box3& b) -> Seen& {
+    const double cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+    for (Seen& s : seen)
+      if (std::abs((s.box.x0 + s.box.x1) / 2 - cx) < 1.0 && std::abs((s.box.y0 + s.box.y1) / 2 - cy) < 1.0) return s;
+    seen.push_back({b});
+    return seen.back();
+  };
+  // this floor's beams (the plan's own members): a column below is drawn where it carries one (a 1階 column under a 下屋's
+  // roof is not under this floor)
+  std::vector<Box3> floorBeams;
+  for (const doc::Object& o : document.objects()) {
+    const std::string k = attribute(o, "kind");
+    if ((k != "rim_beam" && k != "floor_beam") || !inScope(document, spec, o)) continue;
+    if (!spec.tags.empty() && std::find(spec.tags.begin(), spec.tags.end(), o.layer) == spec.tags.end()) continue;
+    if (const auto b = boxOf(document, o)) floorBeams.push_back(*b);
+  }
+  const auto underFloor = [&](const Box3& c) {
+    const double cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2;
+    for (const Box3& b : floorBeams)
+      if (cx >= b.x0 - 1 && cx <= b.x1 + 1 && cy >= b.y0 - 1 && cy <= b.y1 + 1 && b.z0 < c.z1 + 60.0 && b.z1 > c.z1 - 60.0) return true;
+    return false;
+  };
   for (const doc::Object& o : document.objects()) {
     const std::string kind = attribute(o, "kind");
     if ((kind != "column" && kind != "through_column") || !inScope(document, spec, o)) continue;
-    if (!attribute(o, "upper_column_on_beam").empty()) continue;  // the 上階柱 (lane posts)
     const auto b = boxOf(document, o);
-    if (!b || b->z0 > floor2 - 500.0) continue;  // not of the storey below
-    const bool through = kind == "through_column" && b->z1 > floor2 + 500.0;
-    if (!through && (b->z1 < floor2 - 700.0 || b->z1 > floor2 + 50.0)) continue;  // its top not at this floor
-    columnSymbol(view, toLocal, *b, std::min(b->z1, floor2), through, "lower_column");
+    if (!b) continue;
+    if (kind == "through_column" && b->z0 < floor2 - 500.0 && b->z1 > floor2 + 500.0) {
+      Seen& s = at(*b);
+      s.through = s.below = s.above = true;
+      continue;
+    }
+    if (b->z0 < floor2 - 500.0 && b->z1 >= floor2 - 700.0 && b->z1 <= floor2 + 50.0 && underFloor(*b)) at(*b).below = true;
+    else if (b->z0 >= floor2 - 700.0 && b->z0 <= floor2 + 300.0) at(*b).above = true;
   }
+  for (const Seen& s : seen)
+    columnSymbol(view, toLocal, s.box, floor2, s.through,
+                 s.below && s.above ? ColumnStyle::Both : s.below ? ColumnStyle::Cross : ColumnStyle::Upper, paper);
 }
 
 }  // namespace sbr::draw::detail

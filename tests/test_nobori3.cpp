@@ -308,8 +308,9 @@ TEST_F(Nobori3Test, SplitByRoofWithBlockingAndColumns) {
     EXPECT_TRUE(has(*upper, "K"));
     EXPECT_FALSE(has(*plates, "K"));
   }
-  EXPECT_TRUE(plates->symbols.count("column_cut") || plates->symbols.count("through_column"));
-  EXPECT_FALSE(upper->symbols.count("column_cut"));
+  // lane structdraw (S3 の凡例): the columns below the 小屋伏図 a cross, a through column's in its large ring
+  EXPECT_TRUE(plates->symbols.count("lower_column") || plates->symbols.count("frame_through"));
+  EXPECT_FALSE(upper->symbols.count("lower_column"));
   for (const draw::View* v : {&*plates, &*upper})
     EXPECT_TRUE(std::any_of(v->calculationNotes.begin(), v->calculationNotes.end(),
                             [](const std::string& n) { return n.rfind("高さ（", 0) == 0 && n.find("桁天端 +") != std::string::npos; }));

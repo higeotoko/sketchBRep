@@ -415,7 +415,7 @@ bool drawFoundationRebar(draw::View& view, const json& in, double top, double ba
     view.items.push_back(std::move(l));
   };
   const auto label = [&](double u, double v, const std::string& text) {
-    view.bracingMarks.push_back({gp_Pnt2d(u, v), text, 2.0});
+    view.bracingMarks.push_back({gp_Pnt2d(u, v), text, 2.5});  // lane structdraw (C-6): 2.5 mm as the other words
   };
   const std::string grade;
   // The base under the stem: the slab's (mat, its edge footing when deeper) or the footing's bottom.

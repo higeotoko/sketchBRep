@@ -631,7 +631,7 @@ void addPileMarks(const doc::Document& document, const ViewSpec& spec, const Pro
   // The framing plan's two notes go up with the others: at the foot of the sheet they met the legend's third row (the
   // pile's) (DrawingSheet leaves them out there when the pile's mark is drawn).
   view.calculationNotes.push_back("概略検討用／断面・接合未照査");
-  view.calculationNotes.push_back(spec.pilePlan ? "杭の支持力・杭頭の接合は未照査（杭の仕様表）" : "基礎形状の有無・寸法は別途確認");
+  if (spec.pilePlan) view.calculationNotes.push_back("杭の支持力・杭頭の接合は未照査（杭の仕様表）");  // lane structdraw (C-1): the 基礎 is drawn
   if (spec.pilePlan) {
     view.calculationNotes.push_back("杭の位置は基礎の計画の入力（杭の中心）。通り芯に乗らない杭は一番近い通り芯からの寸法を示します。");
     view.calculationNotes.push_back("杭の仕様は杭の仕様表、照合は基礎・地盤説明書の基礎ぐいの行によります。");
@@ -1245,10 +1245,32 @@ void hatchFace(const Item& fill, double a0, double au, double av, const std::vec
       }
     }
   }
+  // the main member's × and the auxiliary's one diagonal over the whole cut (its box's diagonals, kept in the cut)
   for (const HatchBand& band : bands) {
-    if (band.pattern == 0 || band.pattern == 3) continue;
-    const double step = band.pattern == 2 ? spacing * 2 : spacing;
-    for (const double angle : band.pattern == 2 ? std::vector<double>{M_PI / 4, -M_PI / 4} : std::vector<double>{M_PI / 4}) {
+    if (band.pattern != 4 && band.pattern != 5) continue;
+    clipToFill(loops, gp_Pnt2d(x0, y0), gp_Pnt2d(x1, y1), out);
+    if (band.pattern == 5) clipToFill(loops, gp_Pnt2d(x0, y1), gp_Pnt2d(x1, y0), out);
+  }
+  // plywood: the stacked lines along it (two inside its band), not a diagonal
+  if (g > 1e-9) {
+    const gp_Vec2d gn(au / g, av / g), alongP(-av / g, au / g);
+    double t0 = 1e300, t1 = -1e300;
+    for (const gp_Pnt2d& q : fill.points) {
+      const double t = alongP.X() * q.X() + alongP.Y() * q.Y();
+      t0 = std::min(t0, t), t1 = std::max(t1, t);
+    }
+    const auto at = [&](double v, double t) { return gp_Pnt2d(gn.X() * (v - a0) / g + alongP.X() * t, gn.Y() * (v - a0) / g + alongP.Y() * t); };
+    for (const HatchBand& band : bands)
+      if (band.pattern == 1)
+        for (const double f : {1.0 / 3.0, 2.0 / 3.0}) {
+          const double v = band.lo + (band.hi - band.lo) * f;
+          clipToFill(loops, at(v, t0 - 1), at(v, t1 + 1), out);
+        }
+  }
+  for (const HatchBand& band : bands) {
+    if (band.pattern == 0 || band.pattern == 1 || band.pattern == 3 || band.pattern == 4 || band.pattern == 5) continue;
+    const double step = band.pattern == 2 ? spacing * 2 : band.pattern == 6 ? spacing * 0.8 : spacing;
+    for (const double angle : band.pattern == 2 || band.pattern == 6 ? std::vector<double>{M_PI / 4, -M_PI / 4} : std::vector<double>{M_PI / 4}) {
       const gp_Vec2d d(std::cos(angle), std::sin(angle)), n(-d.Y(), d.X());
       // The lines n . p = c, c over the face's extent, on a grid through the origin (so that
       // neighbouring faces' lines line up).
@@ -1301,18 +1323,31 @@ void hatchFace(const Item& fill, double a0, double au, double av, const std::vec
 // zigzag (3); a structural layer the insulation is filled in (`filled`: the wall's, floor's or roof's insulation is 充填)
 // the insulation too: at the cut it is the insulation between the studs or rafters, the members themselves being drawn
 // where they are cut (矩計図の慣行: 構造材だけ木材の切り口).
-int hatchPattern(const std::string& name, const std::string& role, bool filled = false) {
-  for (const char* word : {"断熱", "グラスウール", "ロックウール", "ウール", "フォーム", "ポリスチレン", "ウレタン", "セルロース"})
-    if (name.find(word) != std::string::npos) return 3;
+// Lane structdraw (the research of 2026-12-17): 6 foam insulation (発泡系: a diagonal grid, 官庁営繕 作成基準 p.17), 3 fibre
+// (繊維系: the zigzag, 品確法 住宅仕様書 図7-2); `filled` the pattern of the insulation filled in (0 none).
+int insulationPatternOf(const std::string& words) {
+  for (const char* word : {"フォーム", "ポリスチレン", "ウレタン", "フェノール", "発泡"})
+    if (words.find(word) != std::string::npos) return 6;
+  for (const char* word : {"断熱", "グラスウール", "ロックウール", "ウール", "セルロース"})
+    if (words.find(word) != std::string::npos) return 3;
+  return 0;
+}
+int hatchPattern(const std::string& name, const std::string& role, int filled = 0) {
+  if (const int p = insulationPatternOf(name)) return p;
   bool timber = role == "core";
   for (const char* word : {"柱", "間柱", "根太", "垂木", "大引", "梁", "土台"})
     timber = timber || name.find(word) != std::string::npos;
-  if (timber) return filled ? 3 : 2;
+  if (timber) return filled ? filled : 2;
   for (const char* word : {"合板", "野地板", "面材"})
     if (name.find(word) != std::string::npos) return 1;
   return 0;
 }
-bool filledInsulation(const doc::Object& o) { return doc::Modeler::insulationText(o).find("充填") != std::string::npos; }
+int filledInsulation(const doc::Object& o) {
+  const std::string text = doc::Modeler::insulationText(o);
+  if (text.find("充填") == std::string::npos) return 0;
+  const int p = insulationPatternOf(text);
+  return p ? p : 3;
+}
 
 std::string formatMm(double v) {
   char b[32];
@@ -2699,8 +2734,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                                           "roof_beam", "rafter", "purlin", "ridge", "sloped_beam", "column",
                                                           "through_column", "stud", "roof_post", "hip_rafter", "valley_rafter"};
             if (kTimber.count(k->second)) {
+              // the main members a × over the cut (5), the auxiliary ones one diagonal (4) (建築工事標準詳細図 p.3)
+              static const std::set<std::string> kAuxiliary = {"stud", "joist", "rafter", "blocking", "roof_post"};
               acrossOf = [](const gp_Pnt&) { return 0.0; };
-              bands.push_back({-1.0, 1.0, 2});
+              bands.push_back({-1.0, 1.0, kAuxiliary.count(k->second) ? 4 : 5});
             }
           }
         }
@@ -2723,7 +2760,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               std::vector<HatchBand> drawnBands = bands;  // lane structdraw (A-6)
               if (spec.insulation)
                 for (HatchBand& b : drawnBands)
-                  if (b.pattern == 3) b.pattern = 0;
+                  if (b.pattern == 3 || b.pattern == 6) b.pattern = 0;
               hatchFace(faceFill.front(), c0, cu, cv, drawnBands, 1.5 * spec.hatchScale, hatches);
               for (const HatchBand& band : bands)
                 if (band.pattern != 0) view.hatchPatterns.insert(band.pattern);  // docs/326: for the legend
@@ -3340,7 +3377,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       }
       gp_Vec2d across(a, b);
       across.Normalize();
-      across = gp_Vec2d(-across.Y(), across.X()) * (0.5 * paperScale);
+      across = gp_Vec2d(-across.Y(), across.X()) * (0.8 * paperScale);  // lane structdraw (D-3): 0.5 read as one line
       view.items.push_back(line(Pen::Visible, a.Translated(across), b.Translated(across)));
       view.items.push_back(line(Pen::Visible, a.Translated(-across), b.Translated(-across)));
       view.symbols.insert("wall_opening");
@@ -3419,17 +3456,21 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                         : "N値計算の結果がありません（柱頭柱脚金物算定表を参照）");
         // Lane structdraw (A-8): what each mark on this plan is (the table 表三 as the N value calculation uses it).
         double below = -1e300;
+        std::string legend;
         for (const auto& j : construction::jointMethods()) {
           if (used.count(j.mark)) {
             char range[64];
             if (below < -1e299) std::snprintf(range, sizeof range, "N≦%g", j.upTo);
             else std::snprintf(range, sizeof range, "%g＜N≦%g", below, j.upTo);
             std::string r = range;
-            view.calculationNotes.push_back("記号 " + j.mark + "　" + r + "　" + j.name + "（" + j.abbreviation + "）");
+            legend += (legend.empty() ? "" : "　") + j.mark + " " + r + " " + j.abbreviation;
           }
           below = j.upTo;
         }
-        if (holdDowns) view.calculationNotes.push_back("太い□の柱：柱頭・柱脚に引き寄せ金物（（へ）〜（ぬ））の要る柱。");
+        // one line (wrapped on the sheet): a row each pushed the drawing down to a smaller scale (例題G 1:100 → 1:150)
+        if (!legend.empty())
+          view.calculationNotes.push_back("記号　" + legend + "（接合方法の名前は柱頭柱脚金物算定表）" +
+                                          (holdDowns ? "。太い□の柱：引き寄せ金物（（へ）〜（ぬ））の要る柱" : ""));
       }
       // Lane drawlabels (docs/454 §3): the numbers are written once the drawing is finished (DrawingColumnTags.cpp):
       // two close columns' squares were written on each other, and over the ring of a through column beside them.
@@ -3541,7 +3582,12 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           char buf[128];
           std::snprintf(buf, sizeof buf, "%s 側端 必要%s 存在%s", row.value("direction", std::string()).c_str(),
                         metresOf("required_m").c_str(), metresOf("existing_m").c_str());
-          view.bracingMarks.push_back({proj.uv(gp_Pnt(ax, ay, z)), buf, 2.0});
+          // Lane structdraw (A-8): its result by it (存在 ≧ 必要: 充足), 2.5 mm as the other words.
+          std::string words = buf;
+          if (strip.contains("required_m") && strip.at("required_m").is_number() && strip.contains("existing_m") &&
+              strip.at("existing_m").is_number())
+            words += strip.at("existing_m").get<double>() + 1e-9 >= strip.at("required_m").get<double>() ? "　充足" : "　不足";
+          view.bracingMarks.push_back({proj.uv(gp_Pnt(ax, ay, z)), words, 2.0});
           // docs/lanes/struct2 (A1-9): the ground of the side part's floor area (its 区画 and the formula) and of its need.
           if (strip.contains("area_basis"))
             view.calculationNotes.push_back("四分割 " + row.value("direction", std::string()) + " " +
@@ -5094,7 +5140,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       mark.kind = Item::Kind::Fill;
       mark.pen = Pen::Visible;
       if (bolt) {
+        // Lane structdraw (S3 p.1 凡例: ○ M12 アンカーボルト（土台緊結用）; open per 官庁営繕 作成基準 p.5)
         const double r = 0.8 * paper;
+        mark.kind = Item::Kind::Polyline;
+        mark.closed = true;
         for (int k = 0; k < 16; ++k)
           mark.points.push_back(c.Translated(gp_Vec2d(r * std::cos(k * M_PI / 8), r * std::sin(k * M_PI / 8))));
         view.symbols.insert("anchor_bolt");
@@ -5175,13 +5224,15 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const gp_Pnt2d c = proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z1));
       // Lane structdraw (A-5): a solid small square (■), its own size or 1.2 mm at least: the ring (○) is the through
       // column's alone (例題N's 小屋伏図 read a corner's 通し柱 and a 小屋束 alike).
-      const double h = std::max(0.6 * paper, 0.5 * std::max(x1 - x0, y1 - y0));
-      Item square;
-      square.kind = Item::Kind::Fill;
-      square.pen = Pen::Visible;
-      square.closed = true;
-      square.points = {c.Translated(gp_Vec2d(-h, -h)), c.Translated(gp_Vec2d(h, -h)), c.Translated(gp_Vec2d(h, h)), c.Translated(gp_Vec2d(-h, h))};
-      view.items.push_back(std::move(square));
+      // (the research of 2026-12-17: S3 p.4 凡例「小屋束」 a small ○, nothing filled per 官庁営繕 作成基準 p.5; the through
+      // column's ring is the large one round its square)
+      const double r = 0.6 * paper;
+      Item ring;
+      ring.kind = Item::Kind::Polyline;
+      ring.pen = Pen::Visible;
+      ring.closed = true;
+      for (int k = 0; k < 24; ++k) ring.points.push_back(c.Translated(gp_Vec2d(r * std::cos(k * M_PI / 12), r * std::sin(k * M_PI / 12))));
+      view.items.push_back(std::move(ring));
       ++posts;
     }
     if (posts > 0) view.symbols.insert("roof_post");
@@ -5374,6 +5425,20 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (m.role == "default") return m.material;
       return std::string();
     };
+    // Lane structdraw (C-2): each mark's count and lengths from the take-off's rows (the marks differ by length).
+    std::map<std::string, std::pair<int, std::set<long>>> markRows;
+    for (const auto& part : report.at("parts")) {
+      auto& r = markRows[part.value("mark", std::string())];
+      ++r.first;
+      if (part.contains("length_mm") && part.at("length_mm").is_number()) r.second.insert(std::lround(part.at("length_mm").get<double>()));
+    }
+    const auto gradeOf = [&](const std::string& role) {
+      for (const auto& m : materials)
+        if (m.role == role) return m.grade;
+      for (const auto& m : materials)
+        if (m.role == "default") return m.grade;
+      return std::string();
+    };
     for (const auto& part : report.at("parts")) {
       if (!drawn.count(part.at("id").get<std::string>())) continue;
       const auto& at = part.at("position");
@@ -5420,6 +5485,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       }
       view.members.push_back({proj.uv(p), mark + " " + part.at("section").get<std::string>(), std::move(body), role,
                               part.value("role_name", role), materialOf(role)});
+      {  // lane structdraw (C-2)
+        const auto& r = markRows[mark];
+        std::string lengths;
+        for (const long v : r.second) lengths += (lengths.empty() ? "" : "・") + std::to_string(v);
+        view.members.back().lengths = lengths;
+        view.members.back().count = r.first;
+        view.members.back().grade = gradeOf(role);
+      }
     }
     if (!openingLetters.empty()) {
       std::string legend;
@@ -5625,8 +5698,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // docs/344: the wall quantity's notice on the drawings of the structure only (bracing plans, framing plans and
   // elevations), not on every plan, section and elevation. Lane ifix (例題I 誤-4): not on the 杭位置図 either (its notes are
   // the piles' only: addPileMarks).
-  if (!sitePlan && !spec.pilePlan && document.settings().wallCalculation != "{}" &&
-      (!spec.bracingFloor.empty() || !spec.framingPreset.empty())) {
+  // Lane structdraw (C-1): not on the framing plans (伏図): the 壁量 is the bracing plans' and the tables' (it filled the top
+  // of every 伏図 and split them into parts).
+  if (!sitePlan && !spec.pilePlan && document.settings().wallCalculation != "{}" && !spec.bracingFloor.empty()) {
     const auto wall = construction::checkWallQuantity(document);
     if (wall) {
       const auto report = nlohmann::json::parse(*wall);
@@ -5639,7 +5713,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (!spec.framingPreset.empty() && !spec.pilePlan) {  // lane ifix (誤-4): the 杭位置図 has the piles' notes only
     view.notes.push_back(
         "意匠・概略の検討用。断面・接合の照査は行っていません。符号は同じ対象条件の拾い出し表に対応します");
-    if (spec.framingPreset == "foundation")
+    // Lane structdraw (C-1): only when there is no foundation plan (its shape and sizes are drawn and detailed otherwise).
+    bool foundationPlan = false;
+    for (const doc::Object& o : document.objects()) foundationPlan = foundationPlan || o.attributes.count("foundation_plan");
+    if (spec.framingPreset == "foundation" && !foundationPlan)
       view.notes.push_back("選択タグの形状だけを描きます。基礎形状の有無・寸法は別途確認してください");
   }
   // Lane drawlabels (docs/454 §3): the columns' numbers, clear of each other and of the finished drawing's lines.
@@ -5653,6 +5730,16 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     std::vector<Item> ceilings;
     doc::addSectionRooms(document, spec, proj.toLocal, view.items, view.dimensions, view.dimensionTextHeight, view.bracingMarks, ceilings);
     for (Item& i : ceilings) view.items.push_back(std::move(i));
+  }
+  // Lane structdraw (D-2): a 軸組図's levels are the ones within its members' height (and one step over: the 桁天端 of a
+  // storey drawn); the levels of a storey not on this line are left off.
+  if (spec.kind == ViewKind::Section && spec.memberLabels && !view.members.empty()) {
+    double top = -1e300;
+    for (const View::MemberMark& mk : view.members)
+      for (const gp_Pnt2d& p : mk.body) top = std::max(top, p.Y());
+    if (top > -1e299)
+      view.levels.erase(std::remove_if(view.levels.begin(), view.levels.end(), [&](const LevelMark& l) { return l.v > top + 100.0; }),
+                        view.levels.end());
   }
   if (spec.window) clipToWindow(view, *spec.window);  // docs/383
   if (view.items.empty() && view.grids.empty()) {

@@ -22,6 +22,8 @@ const std::vector<SheetScaleKind>& sheetScaleKinds() {
       {"elevation", "立面図", 0.0, false},
       {"section", "断面図", 0.0, false},
       {"bracing", "耐力壁配置図", 0.0, false},
+      // Lane structdraw (A-8): its own kind now (it was decided as the 耐力壁配置図's), the set's scale by default: 1:50 by
+      // default put the examples' sheets at 1:75・1:100・1:150 (the notes and the joints' words do not fit A3 at 1:50).
       {"column_joints", "柱頭柱脚金物算定平面図", 0.0, false},
       {"insulation", "断熱範囲図", 0.0, false},
       {"framing", "伏図", 50.0, true},
