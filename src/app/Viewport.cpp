@@ -718,6 +718,13 @@ void Viewport::keyPressEvent(QKeyEvent* event) {
     default: break;
   }
   const QString text = event->text();
+  // Lane persona1b (F-02): the tool waits for a name: every typed character goes to the box (a letter, a space).
+  if (tool_ && tool_->waitsForWords() && !text.isEmpty() && text.at(0).isPrint() &&
+      !(event->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) {
+    typing_ = true;
+    emit measurementText(text);
+    return;
+  }
   // Lane guifix4: a tool that takes words gets any text that is not a plain letter key (those stay shortcuts): kana and
   // kanji typed without the input method window, for example.
   if (tool_ && tool_->takesText() && !text.isEmpty() && text.at(0).isPrint() && text.at(0).unicode() >= 0x80) {
@@ -741,6 +748,11 @@ bool Viewport::event(QEvent* event) {
     auto* key = static_cast<QKeyEvent*>(event);
     const QString text = key->text();
     const bool plain = !(key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier));
+    // Lane persona1b (F-02): while a tool waits for words, a letter is not a tool's shortcut.
+    if (plain && tool_ && tool_->waitsForWords() && !text.isEmpty() && text.at(0).isPrint()) {
+      event->accept();
+      return true;
+    }
     if (plain && text.size() == 1) {
       const QChar c = text.at(0);
       // Digits and signs always go to the value; letters only after a digit

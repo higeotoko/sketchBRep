@@ -1,3 +1,4 @@
+#include "NumberFields.h"  // lane persona1b (G-13)
 #include "WallQuantityDialog.h"
 #include "MainWindow.h"
 #include "sbr/ConstructionWall.h"
@@ -48,12 +49,37 @@ QString reasons(const json& values) {
   for (const auto& value : values) result << display(value);
   return result.join(QStringLiteral("／"));
 }
-json numeric(const QString& text) {
-  if (text.trimmed().isEmpty()) return nullptr;
-  bool ok = false;
-  const double v = text.toDouble(&ok);
-  if (!ok || !std::isfinite(v)) throw std::runtime_error("数値の欄に数値以外が入力されています");
-  return v;
+// Lane persona1b (G-13): which field it was, and the one rule of the number fields (NumberFields.h): full-width digits,
+// and the field's unit written after the number (「7.32m」「41.41㎡」「1,820mm」). A field in m takes 「7320mm」 too.
+json numeric(const QString& text, const QString& where = QString(), const char* unit = "") {
+  const QString n = normalizedNumberText(text);
+  if (n.isEmpty()) return nullptr;
+  std::optional<double> v;
+  const QString u = QString::fromLatin1(unit);
+  if (u == QStringLiteral("mm")) {
+    v = lengthFromText(n);
+  } else if (u == QStringLiteral("m") && n.endsWith(QStringLiteral("mm"))) {
+    if (const auto mm = lengthFromText(n)) v = *mm / 1000.0;
+  } else {
+    QString s = n;
+    for (const QString& w : {QStringLiteral("cm/m2"), QStringLiteral("N/mm2"), QStringLiteral("kN"), QStringLiteral("kn"),
+                             QStringLiteral("m2"), QStringLiteral("m")})
+      if (s.endsWith(w)) {
+        s.chop(w.size());
+        break;
+      }
+    v = numberFromText(s);
+  }
+  if (!v || !std::isfinite(*v))
+    throw std::runtime_error((where.isEmpty() ? QObject::tr("数値の欄に数値として読めない「%1」が入っています").arg(text.trimmed())
+                                              : QObject::tr("「%1」に数値として読めない「%2」が入っています").arg(where, text.trimmed()))
+                                 .toStdString());
+  return *v;
+}
+// The place of a table's cell for the message: 「階の表 2 行目の 算定用床面積」.
+QString place(const QTableWidget* t, int r, int c, const QString& table) {
+  const auto* head = t->horizontalHeaderItem(c);
+  return QObject::tr("%1 %2 行目の %3").arg(table).arg(r + 1).arg(head ? head->text() : QString::number(c + 1));
 }
 void setup(QTableWidget* t, const QStringList& labels) {
   t->setColumnCount(labels.size());
@@ -795,8 +821,8 @@ void WallQuantityDialog::reload() {
                      QStringLiteral("\n") + status_->text());
 }
 std::string WallQuantityDialog::inputs() const {
-  json in = {{"height_m", numeric(height_->text())},
-             {"wind_coefficient_cm_m2", numeric(wind_->text())},
+  json in = {{"height_m", numeric(height_->text(), tr("建物の高さ m"), "m")},
+             {"wind_coefficient_cm_m2", numeric(wind_->text(), tr("風係数 cm/m²"))},
              {"co_designated", co_->currentIndex() == 0 ? json() : json(co_->currentIndex() == 2)},
              {"input_basis", basis_->text().toStdString()},
              {"table_snapshot", json::parse(table_)},
@@ -807,13 +833,13 @@ std::string WallQuantityDialog::inputs() const {
   // Lane colsize: the 柱の小径's way (nothing written for 第1項 with nothing else given).
   if (columnRoute_ && (columnRoute_->currentIndex() == 1 || !columnAe_->text().trimmed().isEmpty())) {
     json c = {{"route", columnRoute_->currentData().toString().toStdString()}};
-    if (const auto ae = numeric(columnAe_->text()); !ae.is_null()) {
+    if (const auto ae = numeric(columnAe_->text(), tr("荷重負担面積 Ae m²")); !ae.is_null()) {
       c["ae_m2"] = ae;
       c["ae_source"] = columnAeSource_->text().trimmed().toStdString();
     }
     const QString row = columnFcRow_->currentData().toString();
     if (row == QStringLiteral("own")) {
-      if (const auto fc = numeric(columnFc_->text()); !fc.is_null()) {
+      if (const auto fc = numeric(columnFc_->text(), tr("自分の値 Fc N/mm²")); !fc.is_null()) {
         c["fc_n_mm2"] = fc;
         c["fc_source"] = columnFcSource_->text().trimmed().toStdString();
       }
@@ -837,28 +863,28 @@ std::string WallQuantityDialog::inputs() const {
     for (const auto* shown : {"plan", "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source", "wd_n_m2", "wd_source"}) f.erase(shown);
     f.update(json{{"id", cell(floors_, r, 0).toStdString()},
                   {"name", cell(floors_, r, 1).toStdString()},
-                  {"area_m2", numeric(cell(floors_, r, 2))},
-                  {"weight_kn", numeric(cell(floors_, r, 3))},
-                  {"wind_x_m2", numeric(cell(floors_, r, 4))},
-                  {"wind_y_m2", numeric(cell(floors_, r, 5))},
+                  {"area_m2", numeric(cell(floors_, r, 2), place(floors_, r, 2, tr("階の表")))},
+                  {"weight_kn", numeric(cell(floors_, r, 3), place(floors_, r, 3, tr("階の表")))},
+                  {"wind_x_m2", numeric(cell(floors_, r, 4), place(floors_, r, 4, tr("階の表")))},
+                  {"wind_y_m2", numeric(cell(floors_, r, 5), place(floors_, r, 5, tr("階の表")))},
                   {"walls_complete", floors_->item(r, 6)->checkState() == Qt::Checked}});
     // The plan (for 四分割法) only when all four edges are entered.
     json edges[4];
     int given = 0;
     for (int k = 0; k < 4; ++k) {
-      edges[k] = numeric(floors_->item(r, 7 + k) ? floors_->item(r, 7 + k)->text() : QString());
+      edges[k] = numeric(floors_->item(r, 7 + k) ? floors_->item(r, 7 + k)->text() : QString(), place(floors_, r, 7 + k, tr("階の表")), "mm");
       given += !edges[k].is_null();
     }
     if (given == 4) f["plan"] = {{"x", {edges[0], edges[1]}}, {"y", {edges[2], edges[3]}}};
     else if (given) throw std::runtime_error("平面の範囲は4つとも入力してください（四分割法）");
-    if (const auto leanTo = numeric(cell(floors_, r, 11)); !leanTo.is_null()) f["lean_to_cm_m2"] = leanTo;  // docs/393
-    if (const auto weight = numeric(cell(floors_, r, 12)); !weight.is_null()) f["lean_to_weight_kn"] = weight;
-    if (const auto area = numeric(cell(floors_, r, 13)); !area.is_null()) f["lean_to_area_m2"] = area;
-    if (const auto lw = numeric(cell(floors_, r, 14)); !lw.is_null()) {  // lane gridframe
+    if (const auto leanTo = numeric(cell(floors_, r, 11), place(floors_, r, 11, tr("階の表"))); !leanTo.is_null()) f["lean_to_cm_m2"] = leanTo;  // docs/393
+    if (const auto weight = numeric(cell(floors_, r, 12), place(floors_, r, 12, tr("階の表"))); !weight.is_null()) f["lean_to_weight_kn"] = weight;
+    if (const auto area = numeric(cell(floors_, r, 13), place(floors_, r, 13, tr("階の表"))); !area.is_null()) f["lean_to_area_m2"] = area;
+    if (const auto lw = numeric(cell(floors_, r, 14), place(floors_, r, 14, tr("階の表"))); !lw.is_null()) {  // lane gridframe
       f["lw_cm_m2"] = lw;
       f["lw_source"] = cell(floors_, r, 15).trimmed().toStdString();
     }
-    if (const auto wd = numeric(cell(floors_, r, 16)); !wd.is_null()) {  // lane hfinish
+    if (const auto wd = numeric(cell(floors_, r, 16), place(floors_, r, 16, tr("階の表"))); !wd.is_null()) {  // lane hfinish
       f["wd_n_m2"] = wd;
       f["wd_source"] = cell(floors_, r, 17).trimmed().toStdString();
     }
@@ -869,10 +895,10 @@ std::string WallQuantityDialog::inputs() const {
     json w = {{"id", cell(walls_, r, 0).toStdString()},
               {"floor", cell(walls_, r, 1).toStdString()},
               {"direction", cell(walls_, r, 2).toStdString()},
-              {"height_mm", numeric(cell(walls_, r, 7))},
+              {"height_mm", numeric(cell(walls_, r, 7), place(walls_, r, 7, tr("壁の表")), "mm")},
               {"spec", combo->currentData().toString().toStdString()},
               {"verified", walls_->item(r, 9)->checkState() == Qt::Checked}};
-    if (const auto bay = numeric(cell(walls_, r, 10)); !bay.is_null()) w["bay_mm"] = bay;
+    if (const auto bay = numeric(cell(walls_, r, 10), place(walls_, r, 10, tr("壁の表")), "mm"); !bay.is_null()) w["bay_mm"] = bay;
     if (const auto* second = qobject_cast<QComboBox*>(walls_->cellWidget(r, 12)); second && !second->currentData().toString().isEmpty())
       w["spec2"] = second->currentData().toString().toStdString();  // docs/lanes/smallfix3.md
     if (const auto semi = walls_->item(r, 11) ? walls_->item(r, 11)->data(Qt::UserRole).toString() : QString(); !semi.isEmpty())
@@ -884,7 +910,7 @@ std::string WallQuantityDialog::inputs() const {
     } else {
       for (int c : {3, 5}) {
         if (!cell(walls_, r, c).isEmpty() && !cell(walls_, r, c + 1).isEmpty())
-          w[c == 3 ? "start" : "end"] = {numeric(cell(walls_, r, c)), numeric(cell(walls_, r, c + 1))};
+          w[c == 3 ? "start" : "end"] = {numeric(cell(walls_, r, c), place(walls_, r, c, tr("壁の表")), "mm"), numeric(cell(walls_, r, c + 1), place(walls_, r, c + 1, tr("壁の表")), "mm")};
       }
     }
     in["walls"].push_back(w);

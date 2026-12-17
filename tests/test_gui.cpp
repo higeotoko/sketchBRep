@@ -616,7 +616,7 @@ void GuiPhase1::sitePlanFromASelectedBoundary() {
     auto* source = dialog->findChild<QLineEdit*>(QStringLiteral("siteRoadSource"));
     if (!source) return dialog->reject();
     source->setText(QStringLiteral("架空の道路台帳"));
-    dialog->findChild<QLineEdit*>(QStringLiteral("siteRoadKind"))->setText(QStringLiteral("検討用道路"));
+    dialog->findChild<QComboBox*>(QStringLiteral("siteRoadKind"))->setEditText(QStringLiteral("検討用道路"));  // lane persona1b: a combo with 法42条
     dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteRoadWidth"))->setValue(5.2);
     dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteRoadFrontage"))->setValue(9.4);
     dialog->accept();
@@ -1716,7 +1716,8 @@ void GuiPhase1::aiReadsPreserveToolStatus() {
   QCOMPARE(f.window.statusText(), prompt);
 
   QVERIFY(!run(R"({"command":"get_object","args":{"id":"missing"}})")["ok"].get<bool>());
-  QVERIFY(f.window.statusText().startsWith(QStringLiteral("AI: get_object")));
+  // Lane persona1b (U-05): a failure in words; the command and the program's message are on the tooltip.
+  QVERIFY(f.window.statusText().startsWith(QStringLiteral("AI の操作が 1 つ通りませんでした")));
   QVERIFY(run(R"({"command":"create_line","args":{"points":[[0,0,0],[1000,0,0]]}})")["ok"].get<bool>());
   QCOMPARE(f.window.statusText(), QStringLiteral("AI: create_line"));
 }
@@ -12899,7 +12900,9 @@ void GuiPhase1::helpWindowAndCrashLog() {
   help->search(QString());
   QCOMPARE(help->visibleTopicCount(), 9);
   QVERIFY(help->showTopic(QStringLiteral("construction_timber")));
-  QVERIFY(text->toPlainText().contains(QStringLiteral("TIMBER-105x105")));
+  // Lane persona1b (F-04): the help's guide names the sections (105×105), not their ids (TIMBER-105x105).
+  QVERIFY(text->toPlainText().contains(QStringLiteral("105×105")));
+  QVERIFY(!text->toPlainText().contains(QStringLiteral("TIMBER-105x105")));
   QVERIFY(text->toPlainText().contains(QStringLiteral("目安")));
   QVERIFY(text->toPlainText().contains(QStringLiteral("2900")));
   const std::string patch = R"({"source":{"name":"GUI test","version":"1","date":"2026-11-04","url":"https://example.org"},"normative":"user","presets":{"entries":{"module":{"value":987}}}})";

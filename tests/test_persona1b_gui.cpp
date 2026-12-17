@@ -1,0 +1,163 @@
+// Lane persona1b (docs/lanes/persona1b.md): the screen fixes the persona check (若手・平屋) asked for.
+// F-02: a room's name typed right after it is placed takes the letters too (LDK), not the tools' shortcuts.
+// G-06: a number field takes 1.69m (1690), full-width digits, and refuses what it cannot read or is out of range.
+// U-01・U-02: the window stays on the screen; a review panel opens beside the properties, not over them.
+#include <QtTest/QtTest>
+#include <QApplication>
+#include <QLineEdit>
+#include <QMouseEvent>
+#include <QStandardPaths>
+#include <nlohmann/json.hpp>
+#include <QDockWidget>
+#include <QScreen>
+#include "MainWindow.h"
+#include "NumberFields.h"
+#include "WindowFit.h"
+#include "Tools.h"
+#include "Viewport.h"
+#include "sbr/doc/Modeler.h"
+using namespace sbr;
+using app::MainWindow;
+using app::Viewport;
+
+namespace {
+void send(QWidget* w, QEvent::Type type, const QPoint& pos, Qt::MouseButton button, Qt::MouseButtons buttons) {
+  QMouseEvent event(type, QPointF(pos), QPointF(w->mapToGlobal(pos)), button, buttons, Qt::NoModifier);
+  QApplication::sendEvent(w, &event);
+}
+void click(QWidget* w, const QPoint& at) {
+  send(w, QEvent::MouseMove, at, Qt::NoButton, Qt::NoButton);
+  send(w, QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::LeftButton);
+  send(w, QEvent::MouseButtonRelease, at, Qt::LeftButton, Qt::NoButton);
+  QTest::qWait(30);
+}
+
+// A closed box of walls 6000 x 4000 on 1FL 500, seen from above.
+struct House {
+  MainWindow window;
+  Viewport* vp = nullptr;
+  bool setUp() {
+    window.resize(1280, 860);
+    window.show();
+    if (!QTest::qWaitForWindowExposed(&window)) return false;
+    vp = &window.viewport();
+    auto& m = window.modeler();
+    if (!m.setLevels({{"", "1FL", 500}, {"", "軒高", 3200}})) return false;
+    if (!m.createTypedWalls({gp_Pnt(0, 0, 500), gp_Pnt(6000, 0, 500), gp_Pnt(6000, 4000, 500), gp_Pnt(0, 4000, 500), gp_Pnt(0, 0, 500)},
+                            2700, "exterior_siding", 105, false))
+      return false;
+    doc::CameraState cam;
+    cam.eye = {3000, 2000, 20000};
+    cam.target = {3000, 2000, 0};
+    cam.up = {0, 1, 0};
+    cam.perspective = false;
+    cam.scale = 10000;
+    vp->restoreCamera(cam);
+    vp->lockView(Viewport::StandardView::Top);
+    vp->setPlanCut(1600);
+    vp->setWorkOffset(500);
+    vp->syncNow();
+    QTest::qWait(50);
+    return true;
+  }
+  QPoint at(double x, double y) { return vp->toWidget(gp_Pnt(x, y, 500)); }
+};
+}  // namespace
+
+class Persona1b : public QObject {
+  Q_OBJECT
+ private slots:
+  void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+  // F-02: 「LDK」 typed after the room is placed becomes its name; the tool stays the room tool. After Enter the letters
+  // are shortcuts again.
+  void roomNameTakesLetters() {
+    House h;
+    QVERIFY(h.setUp());
+    h.window.activateTool(MainWindow::ToolId::Room);
+    h.vp->setFocus();
+    click(h.vp, h.at(3000, 2000));
+    QCOMPARE(h.window.modeler().rooms().size(), std::size_t(1));
+    QVERIFY(h.window.activeTool() && h.window.activeTool()->waitsForWords());
+    QTest::keyClicks(h.vp, QStringLiteral("LDK"));
+    QCOMPARE(h.window.measurementBox()->text(), QStringLiteral("LDK"));
+    QTest::keyClick(h.vp, Qt::Key_Return);
+    QTest::qWait(30);
+    QCOMPARE(QString::fromStdString(h.window.modeler().rooms().front().name), QStringLiteral("LDK"));
+    QCOMPARE(h.window.activeTool()->name(), QStringLiteral("室"));
+    QVERIFY(!h.window.activeTool()->waitsForWords());
+  }
+
+  // G-06: the length field of the properties (an opening's width).
+  void lengthFieldTakesUnitsAndRefuses() {
+    QWidget host;
+    auto* field = sbr::app::makeLengthField(1650, &host);
+    field->setRange(1, 100000);
+    host.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&host));
+    const auto type = [&](const QString& text) {
+      field->setFocus();
+      field->selectAll();
+      QTest::keyClicks(field, text);
+      QTest::keyClick(field, Qt::Key_Return);
+      QTest::qWait(20);
+    };
+    type(QStringLiteral("1.69m"));
+    QCOMPARE(field->value(), 1690.0);
+    // Full-width, as the input method commits it (QTest types ASCII only).
+    field->setFocus();
+    field->selectAll();
+    {
+      QKeyEvent press(QEvent::KeyPress, Qt::Key_unknown, Qt::NoModifier, QString::fromUtf8("１８２０"));
+      QApplication::sendEvent(field, &press);
+    }
+    QTest::keyClick(field, Qt::Key_Return);
+    QTest::qWait(20);
+    QCOMPARE(field->value(), 1820.0);
+    type(QStringLiteral("169cm"));
+    QCOMPARE(field->value(), 1690.0);
+    // Words it cannot read: the value stays, the field says why (not a width of 1 mm).
+    field->setFocus();
+    field->selectAll();
+    QTest::keyClicks(field, QStringLiteral("abc"));
+    field->clearFocus();  // leaving the field ends the edit
+    QTest::qWait(20);
+    QCOMPARE(field->value(), 1690.0);
+    QVERIFY(!field->refusal().isEmpty());
+    // Out of range: refused too, not clamped to the least value.
+    field->setFocus();
+    field->selectAll();
+    QTest::keyClicks(field, QStringLiteral("0.5"));
+    field->clearFocus();
+    QTest::qWait(20);
+    QCOMPARE(field->value(), 1690.0);
+    QVERIFY(field->refusal().contains(QStringLiteral("範囲")));
+    QCOMPARE(*sbr::app::numberFromText(QString::fromUtf8("４００％")), 400.0);
+  }
+
+  // U-01・U-02.
+  void windowOnScreenAndReviewBesideProperties() {
+    MainWindow window;
+    window.resize(5000, 4000);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    sbr::app::fitWindowToScreen(&window);
+    QTest::qWait(30);
+    const QRect area = window.screen()->availableGeometry();
+    QVERIFY2(area.contains(window.frameGeometry()), qPrintable(QStringLiteral("%1,%2 %3x%4").arg(window.frameGeometry().x()).arg(window.frameGeometry().y()).arg(window.frameGeometry().width()).arg(window.frameGeometry().height())));
+    auto* properties = window.findChild<QDockWidget*>(QStringLiteral("propertiesDock"));
+    QVERIFY(properties);
+    const int before = properties->height();
+    window.showPermitWorkflow();
+    QTest::qWait(100);
+    auto* workflow = window.findChild<QDockWidget*>(QStringLiteral("permitWorkflowDock"));
+    QVERIFY(workflow && workflow->isVisible());
+    QVERIFY(window.tabifiedDockWidgets(properties).indexOf(workflow) < 0);
+    // A column beside the properties: they keep their height (it was cut to a few rows when stacked).
+    QVERIFY2(properties->height() >= before * 9 / 10, qPrintable(QStringLiteral("%1 -> %2").arg(before).arg(properties->height())));
+    QVERIFY(area.contains(window.frameGeometry()));
+  }
+};
+
+QTEST_MAIN(Persona1b)
+#include "test_persona1b_gui.moc"

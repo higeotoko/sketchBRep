@@ -88,6 +88,7 @@ add_executable(sbr_core_tests
   test_baywindow.cpp  # docs/lanes/baywindow.md
   test_sheetnotes.cpp  # docs/lanes/sheetnotes.md
   test_energydoc.cpp  # docs/lanes/energydoc.md
+  test_persona1b.cpp  # docs/lanes/persona1b.md
   test_sitedraw.cpp  # docs/lanes/sitedraw.md
   test_rebarloft.cpp  # docs/lanes/rebarloft.md
   test_hfinish.cpp  # lane hfinish
@@ -595,6 +596,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_guifix4_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_guifix4 COMMAND sbr_guifix4_gui_tests)
   set_tests_properties(gui_guifix4 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_persona1b_gui_tests test_persona1b_gui.cpp)  # docs/lanes/persona1b.md
+  set_target_properties(sbr_persona1b_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_persona1b_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_persona1b COMMAND sbr_persona1b_gui_tests)
+  set_tests_properties(gui_persona1b PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_frame238_gui_tests test_frame238_gui.cpp)  # docs/lanes/frame238.md (B)
   set_target_properties(sbr_frame238_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_frame238_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

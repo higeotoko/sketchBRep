@@ -1,3 +1,4 @@
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "SunDialog.h"
 
 #include <cmath>
@@ -42,7 +43,7 @@ const Place kPlaces[] = {
     {"熊本", 32.79, 130.74},           {"大分", 33.24, 131.61},         {"宮崎", 31.91, 131.42},
     {"鹿児島", 31.56, 130.56},         {"沖縄（那覇）", 26.21, 127.68}};
 QDoubleSpinBox* spin(double min, double max, int decimals, const QString& suffix) {
-  auto* s = new QDoubleSpinBox;
+  auto* s = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   s->setRange(min, max);
   s->setDecimals(decimals);
   s->setSuffix(suffix);

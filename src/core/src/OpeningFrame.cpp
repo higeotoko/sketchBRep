@@ -61,6 +61,7 @@ OpeningFrameProbe::OpeningFrameProbe(const Document& document, const ObjectId& w
       u1_ = std::max(u1_, along(p));
     }
   if (u1_ - u0_ < 1.0) return;
+  readGridLines(document);  // lane persona1b (F-16)
   // The band of the wall at the opening's height (a little beyond the face's ends: a corner column).
   const double margin = 300.0;
   const gp_Pnt origin = gp_Pnt(0, 0, 0)
@@ -146,6 +147,27 @@ void OpeningFrameProbe::foretell(const Document& document, double middle, double
   foretold_ = !members_.empty();
 }
 
+// Lane persona1b (F-16): every structural grid's lines that cross the face's run (not along it), where they cross it.
+void OpeningFrameProbe::readGridLines(const Document& document) {
+  for (const Object& o : document.objects()) {
+    const auto* group = std::get_if<GroupNode>(&o.recipe.base);
+    if (!group || !group->grid) continue;
+    const gp_Trsf world = document.worldTransform(o);
+    for (int family = 0; family < 2; ++family)
+      for (const GridAxis& a : family == 0 ? group->grid->x : group->grid->y) {
+        const gp_Pnt p = (family == 0 ? gp_Pnt(a.offset, 0, 0) : gp_Pnt(0, a.offset, 0)).Transformed(world);
+        const gp_Vec d = (family == 0 ? gp_Vec(0, 1, 0) : gp_Vec(1, 0, 0)).Transformed(world);
+        const double across = d.Dot(gp_Vec(u_));
+        // Only lines square to the wall (a 910 grid's lines across it); a line along the wall or slanting is not a mark.
+        if (std::abs(across) > 1e-3 * d.Magnitude()) continue;
+        const double s = along(p);
+        if (s < u0_ - 1.0 || s > u1_ + 1.0) continue;
+        gridLines_.emplace_back(s, a.name);
+      }
+  }
+  std::sort(gridLines_.begin(), gridLines_.end());
+}
+
 double OpeningFrameProbe::along(const gp_Pnt& p) const { return gp_Vec(p.XYZ()).Dot(gp_Vec(u_)); }
 
 std::string OpeningFrameProbe::directionName() const {
@@ -191,6 +213,14 @@ OpeningFrameCheck OpeningFrameProbe::check(double centre, double width, const st
   if (foretold_) {  // lane gridframe: said as a forecast
     std::string names;
     for (const OpeningFrameMember& m : out.inOpening) names += (names.empty() ? "" : "・") + m.key;
+    if (!out.shift) {
+      // Lane persona1b (F-15): every place on this wall has a grid line in the opening (the grid is narrower than the
+      // opening, as a 910 grid is): moving it does not help, so it is not a warning on each hover (a person took it for a
+      // wrong place). Said once, by the tool, in words that say what it means.
+      out.narrowGridNote = "通り芯の間隔（" + names + " など）が開口の幅より狭いので、どこに置いても開口の中を通り芯が通ります。"
+                           "架構を作ると外周の通り芯の交点に柱が立つので、開口の中の柱は架構の「柱を自動で立てない通り芯」で外します。";
+      return out;
+    }
     out.text = "通り芯 " + names + " がこの開口の中を通ります（架構を作ると、外周の通り芯の交点には柱が立ちます）。";
     if (out.shift) {
       const double s = *out.shift * axisSign();
@@ -246,7 +276,8 @@ std::string openingFrameNotes(const Document& document, const ObjectId& host, st
     if (c.inOpening.empty()) continue;
     nlohmann::json members = nlohmann::json::array();
     for (const OpeningFrameMember& m : c.inOpening) members.push_back({{"id", m.id}, {"kind", m.kind}, {"key", m.key}});
-    nlohmann::json row{{"opening", o.index}, {"id", o.id}, {"members_in_opening", members}, {"text", c.text}};
+    nlohmann::json row{{"opening", o.index}, {"id", o.id}, {"members_in_opening", members},
+                       {"text", c.text.empty() ? c.narrowGridNote : c.text}};  // lane persona1b: the AI is told either way
     if (probe.foretold()) row["foretold_from_grid"] = true;  // lane gridframe: no frame yet
     if (c.shift) {
       const auto& bay = c.bays.front();

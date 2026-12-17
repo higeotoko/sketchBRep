@@ -40,6 +40,9 @@ struct OpeningFrameCheck {
   std::vector<std::pair<double, double>> bays;
   std::optional<double> shift;               // the least move of the centre into a clear bay (0: already in one)
   std::string text;                          // what to tell (empty when nothing runs through it)
+  // Lane persona1b (F-15): the grid's columns-to-be (before the frame is made) run through it and no bay of this wall is
+  // wide enough (a 910 grid and a 1690 window): no place is better, so `text` is empty and this says it once, quietly.
+  std::string narrowGridNote;
 };
 
 class OpeningFrameProbe {
@@ -54,6 +57,9 @@ class OpeningFrameProbe {
   // Lane gridframe: the members are foretold from the grid (no frame in the model yet).
   bool foretold() const { return foretold_; }
   const std::vector<OpeningFrameMember>& members() const { return members_; }
+  // Lane persona1b (F-16): the grid lines crossing the face (u along it, the line's name), sorted by u, whether or not
+  // the wall stands on a grid line and whether or not a frame is made: the opening tool snaps to them.
+  const std::vector<std::pair<double, std::string>>& gridLines() const { return gridLines_; }
   double faceFrom() const { return u0_; }
   double faceTo() const { return u1_; }
   // The direction along the face named for the text ("X 方向に", "Y 方向に", or "壁に沿って").
@@ -63,6 +69,8 @@ class OpeningFrameProbe {
 
  private:
   void foretell(const Document& document, double middle, double half);
+  void readGridLines(const Document& document);
+  std::vector<std::pair<double, std::string>> gridLines_;
   gp_Dir normal_, u_;
   double u0_ = 0.0, u1_ = 0.0;
   std::vector<OpeningFrameMember> members_;

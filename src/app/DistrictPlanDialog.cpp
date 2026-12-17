@@ -25,6 +25,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "MainWindow.h"
 #include "sbr/doc/DistrictPlan.h"
 #include "sbr/doc/Modeler.h"
@@ -42,7 +43,7 @@ QComboBox* combo(QWidget* parent, const char* name, std::initializer_list<std::p
   return box;
 }
 QDoubleSpinBox* spin(QWidget* parent, const char* name, double max, int decimals, const QString& suffix) {
-  auto* box = new QDoubleSpinBox(parent);
+  auto* box = new NumberSpinBox(NumberSpinBox::Kind::Plain, parent);
   box->setObjectName(QString::fromLatin1(name));
   box->setRange(0, max);
   box->setDecimals(decimals);

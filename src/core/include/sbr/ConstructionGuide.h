@@ -9,6 +9,9 @@
 namespace sbr::construction {
 std::string guideData(const std::string& system, const std::string& overrides = "{}");
 std::string guideMarkdown(const std::string& system, const std::string& overrides = "{}");
+// Lane persona1b (F-04): the same tables for the help: the roles' and sections' names, notes without the makers' words
+// (records' places, lanes, ids, the AI's tools) and without the AI's instructions.
+std::string guideMarkdownForPeople(const std::string& system, const std::string& overrides = "{}");
 // Overrides are a merge patch of the sections / roles / presets tables;
 // each table's entries are keyed by stable ids. Source metadata is required.
 void validateOverrides(const std::string& system, const std::string& overrides);

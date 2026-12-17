@@ -158,6 +158,14 @@ struct RoomOpeningInput {
   // docs/203: from the candidates and what was given for them. Areas in mm2.
   double daylightArea = 0.0;      // Σ width × height × daylight factor
   int factorsMissing = 0;         // candidates with no daylight factor given
+  // Lane persona1b (F-17): the factors worked out from the model (docs/205) for the candidates with none given: the
+  // daylight area with them (given + worked out) and the candidates neither has. For the text only: not a pass.
+  double estimatedDaylight = 0.0;
+  int estimatesMissing = 0;
+  // Lane persona1b (F-16): the area open for ventilation counted with the 引違い windows given none as one side of two
+  // (width x height / 2); the candidates neither has. For the text only: not a pass.
+  double estimatedVentilation = 0.0;
+  int ventilationEstimatesMissing = 0;
   double ventilationArea = 0.0;   // Σ areas open for ventilation
   int ventilationMissing = 0;     // candidates with no such area given
   // docs/211: the room joined to it (法 28 条 4 項), its floor area and the sums of its candidates;

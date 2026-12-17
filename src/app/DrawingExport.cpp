@@ -1,3 +1,4 @@
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionQuantity.h"
 #include <nlohmann/json.hpp>
@@ -287,7 +288,7 @@ DrawingDialog::DrawingDialog(const doc::Document& document, QWidget* parent, boo
     level_->addItem(QString::fromStdString(l.name), l.elevation);
   }
   if (level_->count() == 0) level_->addItem(tr("GL（0）"), 0.0);
-  cutHeight_ = new QDoubleSpinBox;
+  cutHeight_ = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   cutHeight_->setObjectName(QStringLiteral("drawingCutHeight"));
   cutHeight_->setRange(-100000, 100000);
   cutHeight_->setDecimals(0);

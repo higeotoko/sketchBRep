@@ -1,3 +1,4 @@
+#include "NumberFields.h"  // lane persona1b (G-06)
 #include "PropertiesPanel.h"
 #include "ListNames.h"  // lane guifix4
 #include "Messages.h"
@@ -119,7 +120,7 @@ void adjustForKey(QDoubleSpinBox* spin, const std::string& key) {
 }
 
 QDoubleSpinBox* lengthSpin(double value) {
-  auto* spin = new QDoubleSpinBox;
+  auto* spin = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   spin->setRange(-1e9, 1e9);
   spin->setDecimals(3);
   spin->setSuffix(QObject::tr(" mm"));
@@ -766,7 +767,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       reference->setWordWrap(true);
       form_->addRow(tr("基準"), reference);
       auto size = [&](const QString& label, const char* key, double value, bool length, const QString& tip) {
-        auto* spin = length ? lengthSpin(value) : new QDoubleSpinBox;
+        auto* spin = length ? lengthSpin(value) : new NumberSpinBox(NumberSpinBox::Kind::Plain);
         if (!length) {
           spin->setDecimals(2);
           spin->setSingleStep(0.5);
@@ -1326,7 +1327,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       size(tr("段鼻の出"), "nosing", stair->spec.nosing, 0, tr("踏板が前の縁から前へ出る長さ（0〜50）。踏面の寸法（法の照合）には入れません"));
       if (stair->spec.shape == "spiral") {
         // docs/139: how far it turns (degrees, + counter-clockwise going up).
-        auto* sweep = new QDoubleSpinBox;
+        auto* sweep = new NumberSpinBox(NumberSpinBox::Kind::Plain);
         sweep->setObjectName(QStringLiteral("stairSweep"));
         sweep->setRange(-720, 720);
         sweep->setDecimals(1);
@@ -1521,6 +1522,15 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       auto* title = new QLabel(tr("<b>室</b>"));
       title->setObjectName(QStringLiteral("partTitle"));
       form_->addRow(title);
+      // Lane persona1b (F-18): the room's 40-odd fields under headings that say what each group is for (the stage of the
+      // permit workflow that reads it), so a person sees which ones move the work on.
+      int headings = 0;
+      const auto heading = [this, &headings](const QString& text) {
+        auto* label = new QLabel(QStringLiteral("<b>") + text + QStringLiteral("</b>"));
+        label->setObjectName(QStringLiteral("roomHeading%1").arg(++headings));
+        label->setContentsMargins(0, 8, 0, 0);
+        form_->addRow(label);
+      };
       QString level = tr("なし（レベルの高さにありません）");
       for (const doc::FloorLevel& l : modeler.levels())
         if (l.id == room.level) level = QString::fromStdString(doc::levelLabel(modeler.document(), l.name));
@@ -1564,6 +1574,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           });
           form_->addRow(label, edit);
         };
+        heading(tr("■ 用途と室の種類（面積・省エネの区分）"));  // lane persona1b (F-18)
         word(tr("用途"), "use", finish.use, tr("例：居間"));
         {
           // A3-5 (docs/lanes/energy2.md): the room's kind for the energy rules; by default guessed from its name and use.
@@ -1659,6 +1670,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           };
           connect(kind, qOverload<int>(&QComboBox::activated), this, changed);
           connect(vent, qOverload<int>(&QComboBox::activated), this, changed);
+          heading(tr("■ 採光・換気（申請図の工程 4）"));  // lane persona1b (F-18)
           form_->addRow(tr("居室の区分"), kind);
           form_->addRow(tr("換気"), vent);
           // docs/213: the room it is one with (docs/211) and the airflow of its mechanical ventilation.
@@ -1677,7 +1689,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           joined->setCurrentIndex(std::max(0, joined->findData(joined0)));
           joined->setToolTip(tr("ふすま・障子など、随時開けられるもので仕切られた相手の室（建築基準法 第 28 条 4 項）。"
                                 "2 室を一室として、床面積と採光・換気の面積を合わせて照らします。相手の室にも入ります"));
-          auto* fan = new QDoubleSpinBox;
+          auto* fan = new NumberSpinBox(NumberSpinBox::Kind::Plain);
           fan->setObjectName(QStringLiteral("roomFanAirflow"));
           fan->setRange(0.0, 100000.0);
           fan->setDecimals(1);
@@ -1708,6 +1720,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
             if (unit->text().trimmed() != unit0) emit roomFanUnitEdited(id, unit->text().trimmed());
           });
           form_->addRow(tr("一続きの室"), joined);
+          heading(tr("■ 24 時間換気・シックハウス（工程 4）"));  // lane persona1b (F-18)
           form_->addRow(tr("換気設備"), unit);
           form_->addRow(tr("機械換気の量"), fan);
           // A2-3: the kind, 告示274号 第1 三 (air pressure) and 第1 一 (capacity) with its basis. Each goes to every
@@ -1788,7 +1801,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                                "第1：天井高 2.7m 以上で必要有効換気量 Vr＝nAh（n は天井高で 0.6〜0.1）。内装の表で 0.7 回以上に相当。"
                                "第2一：天井高 2.9m 以上で n 0.4〜0.1。第2二：外気に常時開放された開口部等の換気上有効な面積が床面積の 15/10000 以上なら"
                                "機械換気は要りません。第2三 は住宅等の居室では家具等の売場だけ。第2四：真壁造の条件。この室だけに入ります"));
-          auto* openArea = new QDoubleSpinBox;
+          auto* openArea = new NumberSpinBox(NumberSpinBox::Kind::Plain);
           openArea->setObjectName(QStringLiteral("roomHchoOpenArea"));
           openArea->setRange(-1.0, 100.0);
           openArea->setDecimals(4);
@@ -1821,6 +1834,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           form_->addRow(tr("告示273号"), route);
           form_->addRow(tr("開口部等の換気の面積"), openArea);
           form_->addRow(tr("真壁造の条件"), shinkabe);
+          heading(tr("■ 火を使う室・家全体の換気"));  // lane persona1b (F-18)
           form_->addRow(tr("火を使用する室"), fireRoom);
           // Lane hdraw (docs/439): in the whole house's ventilation table or not (a room that is not a 居室).
           const QString whole0 = stored("whole_house");
@@ -1836,6 +1850,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           });
           form_->addRow(tr("全体の換気の計算"), whole);
         }
+        heading(tr("■ 仕上げ（仕上げ表・内装）"));  // lane persona1b (F-18)
         word(tr("床"), "floor", finish.floor, tr("例：フローリング t15"));
         // Lane sheetnotes: the boards under each finish and the 巾木・廻り縁 (the finish schedule's columns).
         word(tr("床の下地"), "floor_base", finish.floorBase, tr("例：構造用合板 t24"));
@@ -1860,6 +1875,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         });
         // Lane handfix (handson-pre §3 の 18): with a sloped ceiling this field is the height above which it is flat, said so.
         if (finish.slopedCeiling) height->setSpecialValueText(tr("なし（屋根なりのまま）"));
+        heading(tr("■ 天井高・床の高さ（気積・天井高の確認）"));  // lane persona1b (F-18)
         form_->addRow(finish.slopedCeiling ? tr("水平にする高さ") : tr("天井高"), height);
         // Lane nobori4 (docs/406 その 22): 水平 or 勾配 (along the roof: under the 登り梁, or the roof's underside).
         {
@@ -2287,7 +2303,12 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   connect(name, &QLineEdit::editingFinished, this, [this, id, name] {
     emit renameRequested(id, name->text());
   });
-  form_->addRow(tr("名前"), name);
+  // Lane persona1b (F-18): a room has two names on the panel: the one of the list and the AI, and the one on the drawings.
+  const bool roomMarker = [&] {
+    const auto k = o->attributes.find("kind");
+    return k != o->attributes.end() && k->second == "room";
+  }();
+  form_->addRow(roomMarker ? tr("名前（一覧・AI）") : tr("名前"), name);
   if (!elementSummary.isEmpty()) form_->addRow(tr("選択"), new QLabel(elementSummary));
   // docs/215: the insulation of a wall, slab or roof (docs/210), shown and given in its dialog.
   if (const auto kind = o->attributes.find("kind");
@@ -2428,7 +2449,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       z->setToolTip(tr("高さ（Z）。換気扇・給気口・レンジフードは FL+2100、感知器は FL+2300 などで置いています"));
       QDoubleSpinBox* angle = nullptr;
       if (info.airflow) {
-        angle = new QDoubleSpinBox;
+        angle = new NumberSpinBox(NumberSpinBox::Kind::Plain);
         angle->setObjectName(QStringLiteral("deviceAirflow"));
         angle->setRange(-180, 180);
         angle->setDecimals(1);
@@ -2489,7 +2510,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           fuel->addItem(tr("灯油"), QStringLiteral("kerosene"));
           fuel->addItem(tr("電気（IH など）"), QStringLiteral("electric"));
           fuel->setCurrentIndex(std::max(0, fuel->findData(QString::fromStdString(info.fuel))));
-          heat = new QDoubleSpinBox;
+          heat = new NumberSpinBox(NumberSpinBox::Kind::Plain);
           heat->setObjectName(QStringLiteral("deviceHeat"));
           heat->setRange(0, 999);
           heat->setDecimals(2);
@@ -2515,7 +2536,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
             hood->setToolTip(tr("昭和45年建設省告示第1826号 第三 四：排気フードの形で必要換気量の N が決まります"));
             form_->addRow(tr("フードの形"), hood);
           }
-          flow = new QDoubleSpinBox;
+          flow = new NumberSpinBox(NumberSpinBox::Kind::Plain);
           flow->setObjectName(QStringLiteral("deviceFlow"));
           flow->setRange(0, 100000);
           flow->setDecimals(1);
@@ -2567,7 +2588,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           emit fixtureEdited(id, QStringLiteral("{\"product\": \"%1\"}").arg(chosen));
       });
       form_->addRow(tr("製品・サイズ"), product);
-      auto* angle = new QDoubleSpinBox;
+      auto* angle = new NumberSpinBox(NumberSpinBox::Kind::Plain);
       angle->setObjectName(QStringLiteral("fixtureFront"));
       angle->setRange(-180, 180);
       angle->setDecimals(1);
@@ -2703,7 +2724,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       text->setPlaceholderText(label ? tr("自動: %1").arg(QString::fromStdString(label->text)) : QString());
     }
     connect(text, &QLineEdit::editingFinished, this, [this, id, text] { emit annotationTextEdited(id, text->text()); });
-    form_->addRow(tr("テキスト"), text);
+    form_->addRow(roomMarker ? tr("室名（図面）") : tr("テキスト"), text);
   }
 
   auto addParameter = [&](QFormLayout* target, const doc::Parameter& p) {
@@ -3076,7 +3097,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       lh->setContentsMargins(0, 0, 0, 0);
       const double f0 = scheduled ? scheduled->daylightFactor : -1.0, v0 = scheduled ? scheduled->ventilationM2 : -1.0;
       const QString b0 = scheduled ? QString::fromStdString(scheduled->daylightBasis) : QString();
-      auto* factor = new QDoubleSpinBox;
+      auto* factor = new NumberSpinBox(NumberSpinBox::Kind::Plain);
       factor->setObjectName(QStringLiteral("openingDaylightFactor%1").arg(index));
       factor->setRange(-0.01, 3.0);
       factor->setDecimals(2);
@@ -3090,7 +3111,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       basis->setObjectName(QStringLiteral("openingDaylightBasis%1").arg(index));
       basis->setPlaceholderText(tr("係数の根拠"));
       basis->setMaxLength(100);
-      auto* ventArea = new QDoubleSpinBox;
+      auto* ventArea = new NumberSpinBox(NumberSpinBox::Kind::Plain);
       ventArea->setObjectName(QStringLiteral("openingVentilation%1").arg(index));
       ventArea->setRange(-0.01, 100.0);
       ventArea->setDecimals(2);

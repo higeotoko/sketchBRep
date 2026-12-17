@@ -563,6 +563,17 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
   std::vector<bool> matched(out.openings.size(), false);
   std::map<ObjectId, std::vector<std::size_t>> byWall;
   for (std::size_t i = 0; i < out.openings.size(); ++i) byWall[out.openings[i].host].push_back(i);
+  // Lane persona1b (F-17): the factors the model gives (docs/205), read only when an opening has none given.
+  std::optional<std::map<std::string, double>> estimated;
+  const auto estimateOf = [&](const OpeningRow& o) -> double {
+    if (!estimated) {
+      estimated.emplace();
+      for (const DaylightFactorEstimate& e : daylightFactorEstimates(document))
+        if (e.factor >= 0.0) (*estimated)[e.openingId] = e.factor;
+    }
+    const auto it = estimated->find(o.openingId);
+    return it == estimated->end() ? -1.0 : it->second;
+  };
   for (const auto& room : rooms) {
     RoomOpeningInput row{makeRoomRow(document, room), {}};
     if (row.room.counted) {
@@ -594,8 +605,17 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
         if (!o.noDaylight.empty()) row.noDaylightIndices.push_back(i);  // smallfix5: no daylight through it
         else if (o.daylightFactor >= 0.0) row.daylightArea += o.width * o.height * o.daylightFactor;
         else ++row.factorsMissing;
+        if (o.noDaylight.empty()) {  // lane persona1b (F-17)
+          const double f = o.daylightFactor >= 0.0 ? o.daylightFactor : estimateOf(o);
+          if (f >= 0.0) row.estimatedDaylight += o.width * o.height * std::min(f, 3.0);
+          else ++row.estimatesMissing;
+        }
         if (o.ventilationM2 >= 0.0) row.ventilationArea += o.ventilationM2 * 1e6;
         else ++row.ventilationMissing;
+        // Lane persona1b (F-16): a 引違い (two sashes) opens one side: half its area, as a reference until one is given.
+        if (o.ventilationM2 >= 0.0) row.estimatedVentilation += o.ventilationM2 * 1e6;
+        else if (o.fitting.rfind("引違い", 0) == 0) row.estimatedVentilation += o.width * o.height / 2.0;
+        else ++row.ventilationEstimatesMissing;
       }
     }
     out.rooms.push_back(std::move(row));
@@ -762,6 +782,15 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
     out.daylightState = "未評価";
     out.daylightText = candidates + " のうち、採光補正係数が無い開口 " + std::to_string(factorsMissing) +
                        "。開口ごとに、隣地境界線などまでの距離から求めた係数（令 20 条）と根拠を入れます" + noDaylight + "。";
+    // Lane persona1b (F-17): what the factors the model gives come to (the same values the 避難施設 row uses): the
+    // person sees where the room stands, and that one button puts them in (the stage's row 「採光補正係数（モデルから）」).
+    if (!paired && input.estimatesMissing == 0) {
+      const double required = floor / 7.0;
+      out.daylightText += "参考：モデルから求めた係数（令 20 条、上限 3.0）で、採光に有効な面積 " + m2(input.estimatedDaylight) +
+                          "／床面積 " + m2(floor) + " の 1/7 = " + m2(required) +
+                          (input.estimatedDaylight + 1e-6 >= required ? "（足りる見込み）" : "（足りない見込み）") +
+                          "。申請図の工程 4 の「採光補正係数（モデルから）」の行の「計算した係数を開口に入れる」で入り、確かめた係数で判定します。";
+    }
   } else {
     const double required = floor / 7.0;
     out.daylightState = daylight + 1e-6 >= required ? "参考値内" : "参考値を外れる";
@@ -776,6 +805,14 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
     out.ventilationState = "未評価";
     out.ventilationText = candidates + " のうち、換気に有効な面積が無い開口 " + std::to_string(ventilationMissing) +
                           "。開けられる部分の面積（引違いなら片側分など）を入れます。";
+    // Lane persona1b (F-16): with the 引違い windows counted as one side, where the room would stand.
+    if (!paired && input.ventilationEstimatesMissing == 0) {
+      const double required = floor / 20.0;
+      out.ventilationText += "参考：引違いの窓を片側分（幅×高さ÷2）で数えると、換気に有効な面積 " + m2(input.estimatedVentilation) +
+                             "／床面積 " + m2(floor) + " の 1/20 = " + m2(required) +
+                             (input.estimatedVentilation + 1e-6 >= required ? "（足りる見込み）" : "（足りない見込み）") +
+                             "。確かめた面積を開口の「換気」に入れると判定します。";
+    }
   } else {
     const double required = floor / 20.0;
     out.ventilationState = ventilationArea + 1e-6 >= required ? "参考値内" : "参考値を外れる";

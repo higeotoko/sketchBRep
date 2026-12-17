@@ -45,7 +45,7 @@ HelpWindow::HelpWindow(QWidget* parent) : QDialog(parent) {
       if (!f.open(QIODevice::ReadOnly)) continue;
       markdown = QString::fromUtf8(f.readAll());
     } else {
-      markdown = QString::fromStdString(construction::guideMarkdown("timber"));
+      markdown = QString::fromStdString(construction::guideMarkdownForPeople("timber"));  // lane persona1b (F-04)
     }
     Topic topic{QString::fromLatin1(t.id), {}, markdown};
     // The title is the first heading.
@@ -94,7 +94,7 @@ HelpWindow::HelpWindow(QWidget* parent) : QDialog(parent) {
 
 void HelpWindow::setConstructionOverrides(const std::string& patch) {
   if (patch == constructionPatch_) return;
-  const QString markdown = QString::fromStdString(construction::guideMarkdown("timber", patch));
+  const QString markdown = QString::fromStdString(construction::guideMarkdownForPeople("timber", patch));
   constructionPatch_ = patch;
   for (Topic& t : topics_) {
     if (t.id != QLatin1String("construction_timber")) continue;
