@@ -4281,9 +4281,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const double room = std::abs(ub - ua) / sp - 1.0;  // paper mm between the boundaries, a little clear
             if (!road.kind.empty() && paperWidth(name.text, name.height) > room) {
               Item kind = name;
-              // lane drawcheck: a kind with its own brackets (「…道路（架空）」) is not put in brackets again (roadName): 「種別：」
-              // before it (about as wide, so it is broken into lines as before; read 「（架空））」 when nested)
-              kind.text = road.kind.find("（") != std::string::npos || road.kind.find("(") != std::string::npos ? "種別：" + road.kind
+              // lane drawcheck: a kind with its own brackets (「…道路（架空）」) in 〔〕, not in （） again: nested, its last line
+              // read 「（架空））」. As wide as before, so it is broken into lines as before.
+              kind.text = road.kind.find("（") != std::string::npos || road.kind.find("(") != std::string::npos ? "〔" + road.kind + "〕"
                                                                                                                  : "（" + road.kind + "）";
               kind.height = std::clamp(room / std::max(paperWidth(kind.text, 1.0), 1e-9), 2.0, 3.0);
               name.text = "前面道路";
