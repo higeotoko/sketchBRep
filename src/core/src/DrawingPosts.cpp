@@ -88,21 +88,9 @@ void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& vie
       if (!b) continue;
       const gp_Pnt2d c00 = uv(gp_Pnt(b->x0, b->y0, b->z0)), c10 = uv(gp_Pnt(b->x1, b->y0, b->z0)),
                      c11 = uv(gp_Pnt(b->x1, b->y1, b->z0)), c01 = uv(gp_Pnt(b->x0, b->y1, b->z0));
-      Item square;
-      square.kind = Item::Kind::Polyline;
-      square.pen = Pen::Visible;
-      square.closed = true;
-      square.points = {c00, c10, c11, c01};
-      view.items.push_back(square);
-      // a ▼ in it: the load goes down onto the beam
-      const gp_Pnt2d mid((c00.X() + c11.X()) / 2, (c00.Y() + c11.Y()) / 2);
-      const double r = std::max(std::abs(c11.X() - c00.X()), std::abs(c11.Y() - c00.Y())) / 2;
-      Item down;
-      down.kind = Item::Kind::Fill;
-      down.pen = Pen::Visible;
-      down.points = {gp_Pnt2d(mid.X() - r * .7, mid.Y() + r * .5), gp_Pnt2d(mid.X() + r * .7, mid.Y() + r * .5),
-                     gp_Pnt2d(mid.X(), mid.Y() - r * .7)};
-      view.items.push_back(down);
+      // Lane structdraw: drawn as every column of the storey above (a double square, S3 の凡例「2階柱」) by
+      // addStructureColumnMarks; its beam is the 受け梁 (the thick line below).
+      (void)c00, (void)c10, (void)c11, (void)c01;
       // Lane structdraw (A-4): no words by it (the legend names the symbol; the words floated in the bays).
       view.symbols.insert("upper_column");
     }

@@ -222,7 +222,8 @@ TEST_F(FloorFound, TheFramingPlansMarkJointsSillsAndColumns) {
     EXPECT_TRUE(view->symbols.count("member_joint")) << preset;
     if (std::string(preset) == "first_floor") {
       EXPECT_TRUE(view->symbols.count("floor_plan_sill"));
-      EXPECT_TRUE(view->symbols.count("column_cut") || view->symbols.count("through_column"));
+      // lane structdraw (S3 の凡例): the 1階柱 a square, a through column's in its large ring
+      EXPECT_TRUE(view->symbols.count("frame_column") || view->symbols.count("frame_through"));
     } else {
       EXPECT_FALSE(view->symbols.count("floor_plan_sill")) << preset;
     }

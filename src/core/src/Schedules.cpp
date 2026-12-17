@@ -8366,8 +8366,8 @@ static std::string scaleKindOf(const draw::ViewSpec& v) {
   return v.kind == draw::ViewKind::SitePlan    ? "site"
          : v.kind == draw::ViewKind::Elevation ? "elevation"
          : v.kind == draw::ViewKind::Section   ? (v.insulation ? "insulation" : "section")
+         : v.columnJoints                      ? "column_joints"  // lane structdraw: before 耐力壁配置図 (it has a floor too)
          : !v.bracingFloor.empty()             ? "bracing"
-         : v.columnJoints                      ? "column_joints"
          : v.insulation                        ? "insulation"
          : v.kind == draw::ViewKind::Plan && v.framingPreset.empty() ? "plan"
                                                                      : "";
