@@ -1,6 +1,7 @@
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/DrawingSetCheck.h"  // lane drawcheck §12: siteOverhangs
+#include "sbr/Units.h"  // lane persona1b (G-18): the north in degrees and minutes
 #include "sbr/doc/DraftTables.h"  // lane draftfix2
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
@@ -5060,8 +5061,8 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
                               : std::string("断面ツールで決めた所はありません。図面一式では建物の真ん中を通る 2 つの断面（A-A 東西・B-B 南北）を出します（docs/132）。必要な位置は断面ツールで決めます。"),
                  {}});
   if (settings.siteNorth)
-    out.push_back({"立面の向き", "入力済み", "真北はモデルの +Y から時計回り " + number(settings.siteNorth->angle, 1) +
-                                               "°。立面図の名前（南・東・北・西）はモデルの軸に沿った向きです。真北に対して斜めの面の呼び方は確かめます。",
+    out.push_back({"立面の向き", "入力済み", "真北は図面の上から " + units::formatBearing(settings.siteNorth->angle) +
+                                               "。立面図の名前（南・東・北・西）はモデルの軸に沿った向きです。真北に対して斜めの面の呼び方は確かめます。",
                    {}});
   else
     out.push_back({"立面の向き", "要確認", "真北が未入力です。立面図の名前（南・東・北・西）はモデルの軸に沿った向きで出ます。", {}, true});
@@ -5409,9 +5410,10 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
        {{"urbanization", "都市計画区域内（市街化区域）"}, {"control", "都市計画区域内（市街化調整区域）"},
         {"non_divided", "都市計画区域内（区域区分非設定）"}, {"quasi", "準都市計画区域内"},
         {"outside", "都市計画区域及び準都市計画区域外"}}},
-      {"fire_zone", "防火地域", "（第三面 4。法 22 条区域は「その他の区域」に書く）",
+      // Lane persona1b (U-18): one way for a 法22条区域 - chosen here, it is written in 第三面 5 as well (PermitForms).
+      {"fire_zone", "防火地域", "（第三面 4。法 22 条区域は「指定なし（法 22 条区域）」を選びます。第三面 5「その他の区域」にも自動で書きます）",
        {{"fire", "防火地域"}, {"quasi_fire", "準防火地域"}, {"none", "指定なし"}, {"article22", "指定なし（法 22 条区域）"}}},
-      {"other_zones", "その他の区域、地域、地区又は街区", "例：法 22 条区域、景観地区（第三面 5）", {}, true},
+      {"other_zones", "その他の区域、地域、地区又は街区", "例：景観地区（第三面 5。法 22 条区域は防火地域の欄で選ぶと自動で入ります）", {}, true},
       // Lane sitedraw (例題H の抜け 1・2, 熊本県 作成例 0-1 の行): the city plan's values, as the person reads them (never guessed).
       {"designated_coverage", "指定建蔽率（%）", "都市計画で定めた建蔽率（例：50）。角地などの緩和は入れない", {}, true},
       {"designated_far", "指定容積率（%）", "都市計画で定めた容積率（例：100）", {}, true},
@@ -7584,7 +7586,7 @@ draw::Table scheduleTable(const Document& document, int which) {
       t.rows.push_back({"道路", missing, "配置図の道路・接道情報"});
     }
     // Lane hdraw (#21): in the words of the sheets (the plans' up is the model's +Y), not the model's axis.
-    t.rows.push_back({"真北", settings.siteNorth ? "図面の上から東へ " + number(settings.siteNorth->angle, 1) + "°" : missing,
+    t.rows.push_back({"真北", settings.siteNorth ? (units::formatBearing(settings.siteNorth->angle) == "0°" ? std::string("図面の上（0°）") : "図面の上から" + units::formatBearing(settings.siteNorth->angle)) : missing,
                       settings.siteNorth ? "確認資料 " + settings.siteNorth->source : ""});
     if (areas.buildingKnown) {
       t.rows.push_back({"建築面積", permitArea(document, areas.buildingArea), "建築面積求積図（令 2 条 1 項 2 号）"});

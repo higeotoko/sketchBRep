@@ -21,6 +21,8 @@ class WallQuantityDialog : public QDialog {
   void reload();
   Status applyInputs();
   Status exportCsv(const QString& path);
+  // Lane persona1b (U-03): closing with inputs not saved asks first (保存して閉じる / 保存しないで閉じる / 戻る).
+  void reject() override;
   const std::string& reportJson() const { return report_; }
 
  private:
@@ -52,5 +54,7 @@ class WallQuantityDialog : public QDialog {
   QTextBrowser* notice_;
   QTimer *debounce_, *poll_;
   std::string table_, frame_, report_;
+  std::string savedInputs_;  // lane persona1b (U-03): the inputs as last read or saved
+  void fitResults();          // lane persona1b (U-03): the result tables as tall as their rows
 };
 }  // namespace sbr::app

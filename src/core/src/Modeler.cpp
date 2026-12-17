@@ -16423,6 +16423,7 @@ Status Modeler::load(const std::string& path, std::vector<std::string>* warnings
   const Status status = loadDocument(loaded, path, warnings, verifyRecipes && warnings);
   laps("read");
   if (!status) return status;
+  loadedPath_ = path;
   activeGroup_.clear();
   history_.clear();
   document_.clear();

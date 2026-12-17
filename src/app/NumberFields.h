@@ -24,7 +24,9 @@ std::optional<double> numberFromText(const QString& text);
 class NumberSpinBox : public QDoubleSpinBox {
   Q_OBJECT
  public:
-  enum class Kind { Length, Plain };
+  // Bearing (G-18): degrees clockwise from the drawing's up, as a survey gives them: 「5°15′」「西へ 5°15′」「-5.25」; shown
+  // as 「東へ 5°15′」 / 「西へ 5°15′」.
+  enum class Kind { Length, Plain, Bearing };
   explicit NumberSpinBox(Kind kind, QWidget* parent = nullptr);
   Kind kind() const { return kind_; }
   // Why the last text was not taken (empty when it was).
@@ -33,6 +35,7 @@ class NumberSpinBox : public QDoubleSpinBox {
  protected:
   QValidator::State validate(QString& input, int& pos) const override;
   double valueFromText(const QString& text) const override;
+  QString textFromValue(double value) const override;
   void fixup(QString& input) const override;
   void focusInEvent(QFocusEvent* event) override;
   // G-17: Ctrl+Z / Ctrl+Y with nothing typed since the value was taken go to the model's undo, not the field's.

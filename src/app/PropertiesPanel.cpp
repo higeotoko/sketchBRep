@@ -56,6 +56,7 @@
 #include "sbr/doc/Porch.h"           // docs/lanes/porch.md
 #include "sbr/doc/BayWindow.h"       // docs/lanes/baywindow.md
 #include "sbr/doc/RegionalRules.h"   // docs/lanes/smallfix4.md
+#include "sbr/doc/OpeningFrame.h"    // lane persona1b (G-12)
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Validation.h"
 
@@ -305,8 +306,14 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   tree_->setHeaderLabels({tr("名前"), tr("種類"), tr("タグ")});
   tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
   tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-  tree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-  tree_->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+  // Lane persona1b (U-15): the kind and tag columns as wide as a few words (they took the width as their longest entry,
+  // and the names were cut to 「s...」 at 175%); widened by dragging, the names get the rest.
+  tree_->header()->setStretchLastSection(false);
+  tree_->header()->setSectionResizeMode(1, QHeaderView::Interactive);
+  tree_->header()->setSectionResizeMode(2, QHeaderView::Interactive);
+  tree_->header()->resizeSection(1, tree_->fontMetrics().horizontalAdvance(QStringLiteral("コンポーネン")) + 16);
+  tree_->header()->resizeSection(2, tree_->fontMetrics().horizontalAdvance(QStringLiteral("標準 (Def")) + 16);
+  tree_->setTextElideMode(Qt::ElideMiddle);
   tree_->setMinimumHeight(60);
   split->addWidget(tree_);
 
@@ -314,7 +321,11 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   attributes->setObjectName(QStringLiteral("attributesArea"));
   auto* attributesLayout = new QVBoxLayout(attributes);
   attributesLayout->setContentsMargins(0, 0, 0, 0);
-  attributesLayout->addWidget(new QLabel(tr("<b>属性・パラメータ</b>")));
+  attributesHeading_ = new QLabel(tr("<b>属性・パラメータ</b>"));
+  attributesHeading_->setObjectName(QStringLiteral("attributesHeading"));
+  attributesHeading_->setTextFormat(Qt::RichText);
+  attributesHeading_->setWordWrap(true);
+  attributesLayout->addWidget(attributesHeading_);
   formHost_ = new QWidget;
   form_ = new QFormLayout(formHost_);
   form_->setContentsMargins(0, 0, 0, 0);
@@ -437,6 +448,14 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                                   const std::vector<doc::ObjectId>& selection,
                                   const QString& elementSummary) {
   while (form_->rowCount() > 0) form_->removeRow(0);
+  // Lane persona1b (U-12): the heading names what is selected (「室「LDK」」), which was 40 rows down at 「名前」.
+  if (attributesHeading_) {
+    const doc::Object* one = selection.size() == 1 ? modeler.document().find(selection.front()) : nullptr;
+    attributesHeading_->setText(
+        one ? tr("<b>属性：%1「%2」</b>").arg(kindLabel(one->kind()), listName(modeler.document(), *one).toHtmlEscaped())
+        : selection.size() > 1 ? tr("<b>属性：%1 個を選択中</b>").arg(selection.size())
+                               : tr("<b>属性・パラメータ</b>"));
+  }
   // docs/lanes/permit-gaps.md: steel floor posts (one or many selected): their 鋼製束 product, chosen together.
   const auto floorPostRow = [&] {
     const doc::Document& d = modeler.document();
@@ -754,6 +773,30 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         emit roofEdited(id, QStringLiteral("kind"), 0.0, kinds->currentData().toString());
       });
       form_->addRow(tr("種類"), kinds);
+      // Lane persona1b (K-06): a 片流れ's way down, on the screen (it was the AI's change_roof fall only).
+      if (roof->spec.kind == "shed") {
+        auto* fall = new QComboBox;
+        fall->setObjectName(QStringLiteral("roofFall"));
+        const std::pair<QString, QString> ways[] = {{tr("図面の下へ（−Y）"), QStringLiteral("0,-1")},
+                                                    {tr("図面の上へ（＋Y）"), QStringLiteral("0,1")},
+                                                    {tr("図面の右へ（＋X）"), QStringLiteral("1,0")},
+                                                    {tr("図面の左へ（−X）"), QStringLiteral("-1,0")}};
+        for (const auto& [words, code] : ways) fall->addItem(words, code);
+        const double fx = roof->spec.fallX, fy = roof->spec.fallY;
+        int at = -1;
+        if (std::abs(fx) < 1e-6 && fy < -1e-6) at = 0;
+        else if (std::abs(fx) < 1e-6 && fy > 1e-6) at = 1;
+        else if (std::abs(fy) < 1e-6 && fx > 1e-6) at = 2;
+        else if (std::abs(fy) < 1e-6 && fx < -1e-6) at = 3;
+        if (at < 0) fall->addItem(tr("斜め（%1, %2）").arg(fx, 0, 'f', 2).arg(fy, 0, 'f', 2), QStringLiteral("%1,%2").arg(fx).arg(fy));
+        fall->setCurrentIndex(at < 0 ? fall->count() - 1 : at);
+        fall->setToolTip(tr("片流れの下がる向き。高い側の辺が壁に付く時は、その反対へ下げます"));
+        fall->setEnabled(!o->locked);
+        connect(fall, &QComboBox::activated, this, [this, id, fall] {
+          emit roofEdited(id, QStringLiteral("fall"), 0.0, fall->currentData().toString());
+        });
+        form_->addRow(tr("流れの向き"), fall);
+      }
       addRoofBuildUpRow(this, form_, *o, modeler.document());  // docs/lanes/rooflayers.md (A8-6)
       QString level = tr("なし（レベルの高さにありません）");
       for (const doc::FloorLevel& l : modeler.levels())
@@ -2873,6 +2916,9 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       ht->setRange(1, 1e9);
       w->setPrefix(tr("幅 "));
       ht->setPrefix(tr("高さ "));
+      // Lane persona1b (G-20): named, as the other fields of the opening (the AI and the tests find them by name).
+      w->setObjectName(QStringLiteral("openingWidth%1").arg(op.index));
+      ht->setObjectName(QStringLiteral("openingHeight%1").arg(op.index));
       h->addWidget(w);
       h->addWidget(ht);
       const int index = static_cast<int>(op.index);
@@ -3059,6 +3105,41 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       connect(remove, &QToolButton::clicked, this, [this, id, index] { emit openingRemoved(id, index); });
       ph->addWidget(remove);
       place->setObjectName(QStringLiteral("openingPlace%1").arg(index));
+      // Lane persona1b (G-12): where it sits set out from a grid line, as on the drawings (「通り芯 Y4 から中心まで」): the
+      // left end above is the wall's with its finish, which no drawing gives. Shown when a grid line crosses the wall.
+      QWidget* fromGrid = nullptr;
+      if (const auto lines = doc::openingGridDistances(modeler.document(), id, op.center, op.normal, op.bottom, op.height, op.offset);
+          !lines.empty()) {
+        fromGrid = new QWidget;
+        fromGrid->setObjectName(QStringLiteral("openingFromGrid%1").arg(index));
+        auto* gh = new QHBoxLayout(fromGrid);
+        gh->setContentsMargins(0, 0, 0, 0);
+        auto* line = new QComboBox;
+        line->setObjectName(QStringLiteral("openingGridLine%1").arg(index));
+        for (const auto& l : lines) line->addItem(tr("通り芯 %1").arg(QString::fromStdString(l.line)));
+        line->setToolTip(tr("この壁を横切る通り芯（近い順）"));
+        auto* distance = lengthSpin(lines.front().fromLine);
+        distance->setObjectName(QStringLiteral("openingGridDistance%1").arg(index));
+        distance->setPrefix(tr("から中心まで "));
+        distance->setToolTip(tr("選んだ通り芯から開口の中心まで。＋は開口をあけた面の側から見て右、－は左。"
+                                "幅を変えても中心はここのまま。上の「左端から」は壁の仕上げの端からです"));
+        distance->setEnabled(!o->locked);
+        line->setEnabled(!o->locked);
+        gh->addWidget(line);
+        gh->addWidget(distance, 1);
+        connect(line, &QComboBox::currentIndexChanged, this, [distance, lines](int i) {
+          if (i < 0 || i >= static_cast<int>(lines.size())) return;
+          const QSignalBlocker quiet(distance);
+          distance->setValue(lines[static_cast<std::size_t>(i)].fromLine);
+        });
+        connect(distance, &QDoubleSpinBox::editingFinished, this, [this, id, index, line, distance, lines, sill] {
+          const int i = line->currentIndex();
+          if (i < 0 || i >= static_cast<int>(lines.size())) return;
+          const auto& l = lines[static_cast<std::size_t>(i)];
+          if (std::abs(distance->value() - l.fromLine) < 1e-6) return;
+          emit openingPlaced(id, index, l.offsetFor(distance->value()), sill->value());
+        });
+      }
       // Its mark and product number (docs/109): typed in, they stay whatever else changes;
       // left empty, the mark is worked out from kind and size (shown greyed).
       auto* tag = new QWidget;
@@ -3190,6 +3271,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       lines->addWidget(tag);
       lines->addWidget(light);
       lines->addWidget(place);
+      if (fromGrid) lines->addWidget(fromGrid);
       // docs/147: a canopy over it.
       if (focusOpening_ > 0) {
         auto* canopy = new QToolButton;

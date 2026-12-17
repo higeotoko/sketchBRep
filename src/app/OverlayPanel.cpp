@@ -18,6 +18,9 @@
 #include "MainWindow.h"
 #include "Viewport.h"
 
+#include <QKeySequence>
+#include <QShortcut>
+
 namespace sbr::app {
 namespace {
 QString text(const std::string& s) { return QString::fromStdString(s); }
@@ -126,6 +129,10 @@ OverlayPanel::OverlayPanel(MainWindow* window)
     else draw();
   });
   setWidget(content);
+  // Lane persona1b (U-14): closed with Esc, as the windows are.
+  auto* escape = new QShortcut(QKeySequence(Qt::Key_Escape), content);
+  escape->setContext(Qt::WidgetWithChildrenShortcut);
+  connect(escape, &QShortcut::activated, this, &QWidget::hide);
   setFloating(true);
   resize(820, 620);
 }

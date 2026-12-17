@@ -1236,6 +1236,15 @@ void Viewport::syncLabel(const doc::ObjectId& id) {
   const auto kindOf = o->attributes.find("kind");
   const bool room = kindOf != o->attributes.end() && kindOf->second == "room";
   gp_Pnt at = label->position.Transformed(modeler_.document().worldTransform(*o));
+  // Lane persona1b (K-19): a plan of an upper storey hides the storey below, and its rooms' and things' names with it
+  // (「ガスメーター」「洗濯機パン」 of the 1st floor lay over the 2nd floor's plan).
+  // The lowest storey's plan keeps what lies under its floor (a gas meter on the ground).
+  if (planFloorZ_ && (room || labelOfAThing(*o)) && at.Z() < *planFloorZ_ - planFloorDepth_) {
+    bool storeyUnder = false;
+    for (const doc::FloorLevel& l : modeler_.document().settings().levels)
+      storeyUnder |= l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0 && l.elevation < *planFloorZ_ - planFloorDepth_;
+    if (storeyUnder) return;
+  }
   // docs/256: a room's tag a little above its floor, so the floor does not cover it where it lies.
   if (room) at.SetZ(at.Z() + 100.0);
   text->SetPosition(at);
@@ -3773,6 +3782,8 @@ void Viewport::resyncForPlanFloor(std::optional<double> before, double depthBefo
     guidesChanged |= syncObject(o.id);
   }
   if (guidesChanged) pushGuides();
+  for (const doc::Object& o : document.objects())  // lane persona1b (K-19): the names of the storey below
+    if (o.kind() == doc::ObjectKind::Annotation) syncLabel(o.id);
   syncOpeningSymbols();
   syncWallCuts();
   syncWallOutlines();

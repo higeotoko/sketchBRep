@@ -206,6 +206,7 @@ class PropertiesPanel : public QWidget {
   const doc::Document* treeDocument_ = nullptr;
   QWidget* formHost_ = nullptr;
   QFormLayout* form_ = nullptr;
+  QLabel* attributesHeading_ = nullptr;  // lane persona1b (U-12): what is selected, by kind and name
   bool updating_ = false;
   bool detailsExpanded_ = false;  // remembered across selections
   bool placementOnly_ = false;    // component dimensions: this placement only

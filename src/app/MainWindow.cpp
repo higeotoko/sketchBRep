@@ -1064,6 +1064,13 @@ void MainWindow::buildUi() {
               }
               geom::RoofSpec spec = info->spec;
               if (key == QStringLiteral("kind")) spec.kind = kind.toStdString();
+              else if (key == QStringLiteral("fall")) {  // lane persona1b (K-06): "x,y"
+                const QStringList xy = kind.split(QLatin1Char(','));
+                if (xy.size() == 2) {
+                  spec.fallX = xy[0].toDouble();
+                  spec.fallY = xy[1].toDouble();
+                }
+              }
               else if (key == QStringLiteral("pitch")) spec.pitch = value;
               else if (key == QStringLiteral("eave")) spec.eave = value;
               else if (key == QStringLiteral("gable_eave")) spec.gableEave = value;
@@ -2217,16 +2224,20 @@ void MainWindow::buildMenus() {
     const auto& settings = modeler_.document().settings();
     // Lane persona1b (F-06): the angle and its source in one window (OK only with the source, as before).
     const auto& north = settings.siteNorth;
-    const auto given = askNumberWithSource(this, tr("敷地の真北"), QString(), tr("モデルの＋Yから時計回り（度）"),
-                                           std::remainder(settings.sun.northAngle, 360.0), -360.0, 360.0, 3, tr(" °"),
-                                           tr("確認に使った資料（測量図など）"), north ? QString::fromStdString(north->source) : QString(), true);
+    // Lane persona1b (G-18): as the survey gives it, in degrees and minutes and by its side (東へ / 西へ).
+    const auto given = askNumberWithSource(this, tr("敷地の真北"),
+                                           tr("図面の上（モデルの＋Y）から真北までの角度。測量図のまま「西へ 5°15′」「5度15分」でも、"
+                                              "10 進の度（-5.25）でも入ります。＋が東へ、－が西へ"),
+                                           tr("図面の上から"), std::remainder(settings.sun.northAngle, 360.0), -180.0, 180.0, 6,
+                                           QString(), tr("確認に使った資料（測量図など）"),
+                                           north ? QString::fromStdString(north->source) : QString(), true, true);
     if (!given) return;
     const double angle = given->number;
     const QString source = given->source;
     const Status s = modeler_.setSiteNorth(
         {angle, source.toStdString(), QDate::currentDate().toString(Qt::ISODate).toStdString()});
     if (!s) reportError(QString::fromStdString(s.message()));
-    else setStatus(tr("敷地の真北を設定しました"));
+    else setStatus(tr("敷地の真北を設定しました（図面の上から %1）").arg(QString::fromStdString(units::formatBearing(angle))));
   })->setObjectName(QStringLiteral("siteNorthByAngleAction"));
   focusOnDoubleClick_ = view->addAction(tr("中ボタンのダブルクリックでフォーカス"));
   focusOnDoubleClick_->setCheckable(true);
@@ -2611,10 +2622,13 @@ void MainWindow::buildMenus() {
   ai->addAction(tr("AI 連携について"), this, [this] {
     QMessageBox::information(
         this, tr("AI 連携"),
-        tr("「外部 AI からの操作を許可」を ON にすると、このパソコン上の AI クライアントが "
-           "sbr_mcp（MCP サーバー）経由でモデルを操作できます。<br><br>"
-           "・AI の操作も GUI と同じコマンドで実行され、形状チェック・失敗時の取り消し・Ctrl+Z が効きます<br>"
-           "・AI はファイルを開く・上書き保存・書き出しはできません（保存はあなたが行います）。"
+        // Lane persona1b (U-20): what each switch of this menu allows, as they are now.
+        tr("「外部 AI からの操作を許可」を ON にすると、このパソコン上の AI クライアント（Claude など）が "
+           "モデルを操作できます。<br><br>"
+           "・AI の操作も画面と同じ道で行われ、形のチェック・失敗した時の取り消し・元に戻す（Ctrl+Z）が効きます<br>"
+           "・「この PC の AI にファイル操作と画面操作を許す」が ON（初めは ON）の時は、ファイルを開く・保存・書き出しと、"
+           "メニュー・窓の操作（入力・ボタン）もできます。AI が開いたファイルは窓の題に出ます<br>"
+           "・それが OFF の時、AI はファイルを開く・上書き保存・書き出しはできません。"
            "「AI に別名保存を許可」が ON の時だけ、新しい名前の .sbr ファイルに写しを保存できます（すでにあるファイルには書きません）<br>"
            "・通常のMCP接続は同じユーザーのローカルプロセスのみです。リモートMCP接続を開始した場合は専用URLからも操作できます<br><br>"
            "AIクライアントは利用者が選べます。特定のAIモデルや有料AI API、OpenAI APIキーは必須ではありません。<br>設定: ローカルMCPは sbr_mcp を各クライアントの手順で登録し、外部クライアントは「リモートMCP接続...」を使います。操作の可否はサービス・プラン・環境に依存します。"));
@@ -4266,6 +4280,11 @@ void MainWindow::buildAiBridge() {
                       [this] { if (active_) active_->activate(); });
   connect(aiBridge_.get(), &AiBridge::commandExecuted, this,
           [this](const QString& command, bool ok, const QString& error, api::CommandApi::Effect effect) {
+            if (ok && command == QStringLiteral("open")) {
+              // Lane persona1b (K-20): opened by the AI, the window says which file it is (it stayed 「無題」).
+              currentPath_ = QString::fromStdString(modeler_.loadedPath());
+              updateTitle();
+            }
             if (ok) {
               // docs/254: a person's actions done by the AI (ui_*) and reads leave the tool's own words
               // in the status bar (they were covered by "AI: ui_type" and the like).
@@ -5024,6 +5043,9 @@ void MainWindow::showLevelsEditDialog() {
   t->setHorizontalHeaderLabels({tr("名前"), tr("高さ（Z）")});
   t->horizontalHeader()->setStretchLastSection(true);
   t->verticalHeader()->hide();
+  // Lane persona1b (U-15): the names whole (「木造架構 1 土台天端」 was cut at 175%), every row without scrolling.
+  t->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+  t->setSizeAdjustPolicy(QAbstractScrollArea::AdjustToContents);
   auto addRow = [t](const QString& name, double elevation, const QString& id) {
     const int row = t->rowCount();
     t->insertRow(row);
@@ -5074,8 +5096,11 @@ void MainWindow::showLevelsEditDialog() {
   row->addStretch();
   layout->addLayout(row);
   layout->addWidget(new QLabel(tr("高さは地面（Z=0）から。単位 m も可。立面では横の一点鎖線で出て、吸着できます。\n"
-                                  "平面の「作業面 ▾」から、そのレベルの高さで描けます"),
+                                  "平面の「作業面 ▾」から、そのレベルの高さで描けます。\n"
+                                  "階として数えるのは、名前が「FL」で終わるレベル（1FL・2FL）だけです。"
+                                  "平屋の屋根の載る高さは「軒高」「桁上」などの名前にします"),
                                &dialog));
+  dialog.resize(std::max(dialog.sizeHint().width(), 640), dialog.sizeHint().height());
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -8929,17 +8954,30 @@ void MainWindow::showSiteRoadDialog() {
   });
   // docs/369: take the road on this edge away (the next road, if any, becomes the first).
   bool remove = false;
+  QPushButton* roadRemoveButton = nullptr;
   if (onEdge) {
-    auto* removeButton = buttons->addButton(tr("この辺の道路を外す"), QDialogButtonBox::DestructiveRole);
+    // Lane persona1b (U-14): taking the road away sits apart at the left, not between OK and キャンセル.
+    auto* removeButton = new QPushButton(tr("この辺の道路を外す..."));
     removeButton->setObjectName(QStringLiteral("siteRoadRemove"));
+    removeButton->setAutoDefault(false);
+    roadRemoveButton = removeButton;
     connect(removeButton, &QPushButton::clicked, &dialog, [&dialog, &remove] {
+      if (QMessageBox::question(&dialog, tr("道路を外す"), tr("この辺の道路の入力（種別・幅員・接道長・確認資料）を外しますか？"
+                                                             "（編集 › 元に戻す で戻せます）")) != QMessageBox::Yes)
+        return;
       remove = true;
       dialog.accept();
     });
   }
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-  form->addRow(buttons);
+  {
+    auto* row = new QHBoxLayout;
+    if (roadRemoveButton) row->addWidget(roadRemoveButton);
+    row->addStretch(1);
+    row->addWidget(buttons);
+    form->addRow(row);
+  }
   if (dialog.exec() != QDialog::Accepted) return;
   if (remove) {
     if (report(modeler_.clearSiteRoadAt(*edge))) setStatus(tr("道路を外しました"));
@@ -9428,6 +9466,24 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
         f.key == "supervisor" ? 4 : f.key == "contractor" ? 5 : 0;
     for (int i = 0; i < 6; ++i)
       if (f.key.compare(0, prefixes[i].size(), prefixes[i]) == 0) section = i + 1;
+    // Lane persona1b (U-18): the 計画 tab's 43 rows under headings, as the form's parts.
+    if (section == 0) {
+      static const std::map<std::string, const char*> headings = {
+          {"project_name", QT_TR_NOOP("申請書 第二面：名前・関わる人・手続き")},
+          {"energy_web_result", QT_TR_NOOP("省エネの結果（Web プログラム）")},
+          {"review_exception", QT_TR_NOOP("審査の特例・建物の区分")},
+          {"address", QT_TR_NOOP("申請書 第三面：敷地（1〜7）")},
+          {"supply_water", QT_TR_NOOP("設備概要")},
+          {"main_use", QT_TR_NOOP("申請書 第三面：建物と工事（8〜18）")},
+          {"source", QT_TR_NOOP("確認資料")},
+          {"power_frequency", QT_TR_NOOP("図面の表に書く物（換気設備の表・外部仕上表）")}};
+      if (const auto h = headings.find(f.key); h != headings.end()) {
+        auto* heading = new QLabel(QStringLiteral("<b>%1</b>").arg(tr(h->second)));
+        heading->setObjectName(QStringLiteral("projectOutlineHeading_") + QString::fromStdString(f.key));
+        heading->setContentsMargins(0, sections[0]->rowCount() ? 8 : 0, 0, 0);
+        sections[0]->addRow(heading);
+      }
+    }
     auto* name = new QLabel(QString::fromStdString(f.label));
     sections[section]->addRow(name, editor);
     editors.emplace_back(f.key, editor);
@@ -9587,8 +9643,12 @@ void MainWindow::showRoadHeightPlaneDialog() {
   auto* datumButton = new QPushButton(tr("路面と地盤から算定"));
   datumButton->setObjectName(QStringLiteral("roadHeightDatumButton"));
   heightLayout->addWidget(datumButton);
-  form->addRow(tr("敷地側の道路境界での高さ（後退前・mm）"), heightFields);
-  height->setPlaceholderText(tr("モデルZの値"));
+  // Lane persona1b (G-15): what this height is, said where it is typed (a road's surface, 0, was put here): the slant
+  // line's height over the site-side boundary, the road's datum + its width × the slope.
+  form->addRow(tr("敷地側の道路境界での斜線の高さ（後退前・mm）"), heightFields);
+  height->setPlaceholderText(tr("路面ではなく、路面の基準の高さ＋幅員×勾配（右のボタンで算定）"));
+  height->setToolTip(tr("道路斜線が敷地側の道路境界線の上を通る高さ（モデルの Z、mm）。路面の高さそのものではありません。"
+                        "「路面と地盤から算定」で、路面の基準の高さ＋道路幅員×勾配を入れます"));
   form->addRow(tr("敷地内へ上がる勾配"), slope);
   form->addRow(tr("採用する道路幅員（m）"), roadWidth);
   auto* distanceFields = new QWidget;
@@ -10341,13 +10401,13 @@ void MainWindow::showBoundaryHeightDialog(BoundaryHeightStudy study) {
     QString text = QString::fromStdString(rule->name) +
         (rule->heightCapMm > 0 ? tr("　最高高さ %1 m").arg(rule->heightCapMm / 1000) : tr("　最高高さ なし"));
     if (rule->northRiseMm)
-      text += tr("　北側斜線 %1\n確認した隣地辺を図か一覧で選びます。真北は +Y から時計回り %2°。")
-          .arg(QString::fromStdString(doc::slantText(rule->slant))).arg(angle);
+      text += tr("　北側斜線 %1\n確認した隣地辺を図か一覧で選びます。真北は図面の上から %2。")
+          .arg(QString::fromStdString(doc::slantText(rule->slant))).arg(QString::fromStdString(units::formatBearing(angle)));
     if (rule->northRiseMm && rule->roadOppositeSide) text += tr("\n北側が道路の時は、道路の反対側の境界線から測ります。");
     instructions->setText(text);
   } else {
     instructions->setText(north
-        ? tr("確認した隣地辺を選び、地盤面と立上りを入力します。真北はモデルの +Y から時計回り %1°。").arg(angle)
+        ? tr("確認した隣地辺を選び、地盤面と立上りを入力します。真北は図面の上から %1。").arg(QString::fromStdString(units::formatBearing(angle)))
         : tr("確認した隣地の境界辺を選び、地盤面・立上り・勾配を入力します。"));
   }
   instructions->setWordWrap(true);
@@ -10677,7 +10737,7 @@ void MainWindow::showCombinedHeightDialog() {
   northRise->addItem(tr("5 m"), 5000);
   northRise->addItem(tr("10 m"), 10000);
   northForm->addRow(tr("採用する立上り"), northRise);
-  northForm->addRow(new QLabel(trueNorth ? tr("登録真北 %1°").arg(trueNorth->angle) : tr("工程1で真北を登録してください。")));
+  northForm->addRow(new QLabel(trueNorth ? tr("登録真北：図面の上から %1").arg(QString::fromStdString(units::formatBearing(trueNorth->angle))) : tr("工程1で真北を登録してください。")));
 
   auto* districtBox = group(tr("高度地区（地域のデータ）"), QStringLiteral("combinedDistrictRule"), 1, 1);  // docs/391
   auto* districtForm = new QFormLayout(districtBox);
@@ -11765,7 +11825,12 @@ void MainWindow::fillRecentFilesMenu(QMenu* menu) {
   }
   int n = 1;
   for (const QString& p : files) {
-    const QString label = QStringLiteral("&%1 %2").arg(n % 10).arg(QFileInfo(p).fileName());
+    // Lane persona1b (U-21): two files of one name say which folder each is in.
+    int same = 0;
+    for (const QString& q : files) same += QFileInfo(q).fileName() == QFileInfo(p).fileName() ? 1 : 0;
+    const QString shown = same > 1 ? tr("%1（%2）").arg(QFileInfo(p).fileName(), QDir::toNativeSeparators(QFileInfo(p).absolutePath()))
+                                   : QFileInfo(p).fileName();
+    const QString label = QStringLiteral("&%1 %2").arg(n % 10).arg(shown);
     QAction* a = menu->addAction(label, this, [this, p] {
       if (maybeSave()) openFile(p);
     });
