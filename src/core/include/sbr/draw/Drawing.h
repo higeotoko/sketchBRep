@@ -213,6 +213,10 @@ struct ViewSpec {
   // or "lower" (the 下屋 round the second storey: the 下屋伏図), by the frame's members' roof_zone; frame members of the
   // other zone are left out. Empty: both (as before, when a frame has no 下屋).
   std::string roofZone;
+  // Lane submitset (DrawingPlanBeams.cpp): a plan of the application's set of a 特定木造建築物 (its framing plans not
+  // attached): the 床梁・小屋梁・登り梁 over the cut and under this height (the next storey's cut), dashed, with their
+  // sections. None: not drawn (the plans of a set with the framing plans).
+  std::optional<double> beamsAboveTo;
 };
 
 // Lane roofframe (D-21): how many 垂木 of each run a 小屋伏図 draws (the rest are told in a note).

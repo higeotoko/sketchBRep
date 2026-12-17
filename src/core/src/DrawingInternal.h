@@ -111,6 +111,8 @@ std::set<std::string> floorFramingRolesMarked();
 // Lane posts (DrawingPosts.cpp, docs/453 D-5・D-15・D-16): the 2階床伏図's and the 軸組図's 上階柱 and 受け梁 (a second-storey
 // column on a beam), a 軸組図's through columns drawn on past the beams framing into them, the 床伏図's 跳ね出し梁・持ち出し材.
 void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& view);
+// Lane submitset (DrawingPlanBeams.cpp): the beams over a plan's storey (ViewSpec::beamsAboveTo), dashed, with sections.
+void addBeamsAbove(const doc::Document& document, const ViewSpec& spec, View& view);
 // Lane structdraw (DrawingStructMarks.cpp, the structure drawings' review A-1・A-2・A-4・A-8): the columns whose joints the
 // N value calculation gives an 引き寄せ金物 ((へ)〜(ぬ), 告示1460号 表三): at a foot, at a head; `firstStorey` the lowest
 // storey's rows. `evaluated`: whether the calculation gave any column a value.

@@ -572,7 +572,7 @@ def build(path: str) -> list[dict]:
             # 熊本 0-1 は「その他の指定 なし」＋防火地域「指定なし」で、法22条区域は 0-3 の欄の見出しにある）。
             "other_zones": "法第22条区域",
             "city_planning": "urbanization", "fire_zone": "article22", "main_use": "一戸建ての住宅", "use_code": "08010",
-            "work_kind": "new", "structure": "木造", "start_date": "2027-06-01", "finish_date": "2027-12-20",
+            "work_kind": "new", "structure": "木造", "structural_method": "specification", "start_date": "2027-06-01", "finish_date": "2027-12-20",
             "form_building_above": "2", "form_building_below": "0", "form_building_other": "0",
             "source": "例題H の敷地の決め（架空の登記事項証明書・都市計画図）",
             "form_supervisor_name": "架空 監理者H", "form_supervisor_grade": "first",

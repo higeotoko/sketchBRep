@@ -5417,6 +5417,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // Lane hdraw (例題H の最後の比べ #3): the sections' rooms, their names and ceiling heights (規則 第1条の3 表一).
   doc::addBalconyWords(document, spec, proj.toLocal, view.bracingMarks);  // lane hdraw (#13)
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && placeRoomTags) placeRoomTags();
+  detail::addBeamsAbove(document, spec, view);  // lane submitset
   if (spec.memberLabels) {
     const auto quantities = construction::takeOff(
         document,

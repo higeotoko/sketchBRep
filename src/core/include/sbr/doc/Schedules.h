@@ -849,6 +849,11 @@ struct DrawingSetSpec {
   // docs/319: the app's live height study (else the one kept with the model) for the sections' limits.
   std::optional<HeightLimitStudy> heightStudy;
   std::shared_ptr<DrawingSetCache> cache;  // lane f6: kept by the caller between makings; none: everything made anew
+  // Lane submitset (SubmissionSet.h): which sheets: "all" (every sheet, as before), "submit" (the documents attached to the
+  // 確認申請: the framing plans and the 軸組図 of a 特定木造建築物, and a 新3号 building's documents not to attach, left
+  // out, the rest numbered in order) or "keep" (every sheet, the list saying which are 保存のみ). The list and the cover say
+  // which set it is.
+  std::string purpose = "all";
   // Lane perfdrawings2: each drawing's sheet as it is finished (its number, name and the sheet as it will be in the
   // set), in the set's order, on the thread that makes the set: the window puts the sheets made again in place of the
   // old ones one by one. Not called when the set kept is given (nothing is made), for the list and the cover (made

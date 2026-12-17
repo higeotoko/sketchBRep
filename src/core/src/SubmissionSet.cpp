@@ -1,0 +1,258 @@
+#include "sbr/doc/SubmissionSet.h"
+
+#include "sbr/doc/AttachmentExemption.h"
+#include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/PermitIntake.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <map>
+
+// Lane submitset (docs/lanes/submitset.md). Read on e-Gov 法令 API on 2026-12-17:
+//   建築基準法施行規則 325M50004000040_20261124_508M60000800088 第1条の3 第1項第1号イ(2)、表一（は）、表二（一）
+//     イ(2): 特定木造建築物（木造の建築物で、構造計算によつて安全性を確かめたものを除く）は、表一（は）の図書のうち
+//     基礎伏図、各階床伏図及び小屋伏図を除く。
+//     表二（一）令第3章第2節・第3節：「特定木造建築物に限る」行は各階平面図・二面以上の立面図・二面以上の断面図・仕様表・
+//     構造詳細図・使用構造材料一覧表 ほか。「特定木造建築物を除く」行に基礎伏図・各階床伏図・小屋伏図・二面以上の軸組図。
+//   建築基準法施行令 325CO0000000338_20261124_508CO0000000355 第44条、第45条第3項・第4項、第46条第3項・第4項、第47条
+//   建築士法 325AC1000000202_20260731_508AC1000000074 第24条の4第2項、
+//   建築士法施行規則 325M50004000038_20250601_507M60000800060 第21条第4項第1号・第5項（15年間の保存）
+// 国土交通省「確認申請・審査マニュアル」本編（https://www.mlit.go.jp/common/001845811.pdf、2026-12-17 取得）PDF p.32
+// 「必要事項を仕様表に記載することで、基礎伏図、各階床伏図、小屋伏図及び軸組図の添付を省略する」、PDF p.35 仕様表
+// チェックリスト 1-8（令第44条から第47条、[基礎伏図、各階床伏図、小屋伏図、2面以上の軸組図から転記]）。
+
+namespace sbr::doc {
+namespace {
+
+bool contains(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }
+
+// The framing plans and the 軸組図 of the set (DrawingFloorFraming, the 軸組図 sheets): not the 屋根伏図 (the roof's shape,
+// a drawing of the architecture), not the 杭位置図 (the piles' places, which the 基礎・地盤説明書 asks for).
+bool framingSheetOf(const std::string& name) {
+  static const char* const kinds[] = {"基礎伏図", "土台伏図", "床伏図", "小屋伏図", "下屋伏図", "軸組図"};
+  return std::any_of(std::begin(kinds), std::end(kinds), [&](const char* k) { return contains(name, k); });
+}
+
+constexpr const char* kTimberBasis =
+    "特定木造建築物：伏図・軸組図は添付しない（施行規則 第1条の3 第1項第1号イ(2)・表二（一））。必要な事項は仕様表に";
+
+}  // namespace
+
+const char* const kSubmissionCitation =
+    "建築基準法施行規則 第1条の3 第1項第1号イ(2)・表二（一）（e-Gov 法令 API、2026-12-17 取得、"
+    "325M50004000040_20261124_508M60000800088）、建築士法 第24条の4第2項・同法施行規則 第21条第4項・第5項（同、"
+    "325AC1000000202_20260731_508AC1000000074、325M50004000038_20250601_507M60000800060）";
+
+bool framingSheetName(const std::string& name) { return framingSheetOf(name); }
+
+bool validDrawingSetPurpose(const std::string& purpose) { return purpose == "all" || purpose == "submit" || purpose == "keep"; }
+
+SpecificTimberReading specificTimberReading(const Document& document) {
+  SpecificTimberReading r;
+  const auto outline = projectOutline(document);
+  const auto value = [&](const char* key) {
+    const auto it = outline.find(key);
+    return it == outline.end() ? std::string() : it->second;
+  };
+  const std::string method = value("structural_method"), structure = value("structure");
+  if (method.empty()) {
+    r.state = "未入力";
+    r.reason = "構造の確かめ方（計画概要の「構造の確かめ方」：仕様規定か構造計算か）が未入力";
+    return r;
+  }
+  if (method == "calculation") {
+    r.state = "該当しない";
+    r.reason = "構造計算で安全性を確かめた建築物（特定木造建築物でない）：伏図・軸組図も添付する（表二（一）「特定木造建築物を除く」）";
+    return r;
+  }
+  // 仕様規定: 特定木造建築物 when it is timber.
+  static const char* const others[] = {"鉄骨", "鉄筋コンクリート", "コンクリートブロック", "組積", "ＲＣ", "RC", "Ｓ造"};
+  const bool otherStructure = std::any_of(std::begin(others), std::end(others), [&](const char* k) { return contains(structure, k); });
+  bool timberFrame = false;
+  if (structure.empty()) timberFrame = !structuralMaterialTable(document).rows.empty();
+  if (contains(structure, "木造") && !otherStructure) {
+    r.state = "該当";
+    r.reason = "木造で構造計算をしない（仕様規定）：特定木造建築物（施行規則 第1条の3 第1項第1号イ(2)）";
+  } else if (contains(structure, "木造")) {
+    r.state = "要確認";
+    r.reason = "構造が「" + structure + "」：木造でない部分の伏図・軸組図は要る。どの図を外すかは設計者が決める（伏図・軸組図は提出に入れた）";
+  } else if (structure.empty() && timberFrame) {
+    r.state = "該当";
+    r.reason = "構造は未入力、モデルは木造の架構だけ・仕様規定：特定木造建築物（施行規則 第1条の3 第1項第1号イ(2)）";
+  } else if (structure.empty()) {
+    r.state = "要確認";
+    r.reason = "構造（計画概要）が未入力で、モデルに木造の架構が無い";
+  } else {
+    r.state = "該当しない";
+    r.reason = "構造が「" + structure + "」：木造でないので特定木造建築物でない";
+  }
+  return r;
+}
+
+SubmissionRules::SubmissionRules(const Document& document) : timber_(specificTimberReading(document)) {
+  const AttachmentExemption e = attachmentExemption(document);
+  if (e.state == "適用")
+    for (const ExemptDocument& d : e.documents) exemptDocs_.push_back({d.kind, d.state});
+}
+
+SheetUse SubmissionRules::use(const std::string& sheetName) const {
+  if (timber_.applies() && framingSheetName(sheetName)) return {true, kTimberBasis};
+  // 新3号・建築士の設計: a sheet that stands only for documents not to attach (as attachmentExemptionListNote does).
+  DrawingSet one;
+  one.names = {sheetName};
+  one.numbers = {""};
+  bool any = false, all = true;
+  for (const auto& [kind, state] : exemptDocs_) {
+    if (sheetsStandingFor(one, kind).empty()) continue;
+    any = true;
+    if (state != "添付不要") all = false;
+  }
+  if (any && all) return {true, "新3号・建築士の設計：添付を要しない（施行規則 第1条の3 第5項第2号）"};
+  return {};
+}
+
+std::vector<std::string> SubmissionRules::listNotes(const std::string& purpose, const std::vector<std::string>& leftOut,
+                                                    bool framingSheets) const {
+  std::vector<std::string> notes;
+  if (purpose == "all") {
+    if (!leftOut.empty())
+      notes.push_back("「区分」が保存のみの紙は、確認申請に添付しない図面です（図面一式の「出す範囲」で提出用を選ぶと外れます）。");
+    return notes;
+  }
+  if (purpose == "submit") {
+    std::string sheets;
+    for (const std::string& s : leftOut) sheets += (sheets.empty() ? "" : "・") + s;
+    if (!leftOut.empty())
+      notes.push_back("提出用：確認申請に添付しない図面を外しました（" + std::to_string(leftOut.size()) + " 枚：" + sheets +
+                      "）。外した図面は保存用の図面一式にあります。");
+    if (timber_.applies() && framingSheets)
+      notes.push_back(timber_.reason + "。基礎伏図・各階床伏図・小屋伏図・軸組図に代えて、仕様表に部材（接合部を含む）の寸法・構造方法・"
+                      "材料の種別と開口部の形状・寸法を書いています（表二（一））。");
+    else if (!timber_.applies() && framingSheets)
+      notes.push_back(timber_.reason + "。伏図・軸組図も提出用に入れています。");
+    notes.push_back(std::string("根拠：") + kSubmissionCitation + "。審査で求められる図書は確認検査機関・特定行政庁が決めます。");
+    return notes;
+  }
+  // keep
+  notes.push_back("保存用：作った図面の全部です。「区分」が保存のみの紙は確認申請に添付しない図面です。建築士事務所は、作った設計図書の"
+                  "うち配置図・各階平面図・立面図・断面図・基礎伏図・各階床伏図・小屋伏図・構造詳細図と、令第46条第4項・第47条第1項に"
+                  "適合することを確かめた図書（壁量・N値計算など）を、作った日から15年間保存します（建築士法 第24条の4第2項、同法施行規則 "
+                  "第21条第4項・第5項）。");
+  if (framingSheets && !timber_.applies()) notes.push_back(timber_.reason + "。伏図・軸組図も提出に入れています。");
+  return notes;
+}
+
+std::string drawingListTitle(const std::string& purpose) {
+  return purpose == "submit" ? "図面リスト（提出用）" : purpose == "keep" ? "図面リスト（保存用）" : "図面リスト";
+}
+
+std::string coverPurposeWords(const std::string& purpose) {
+  return purpose == "submit" ? "図面一式（確認申請の提出用）" : purpose == "keep" ? "図面一式（保存用）" : "図面一式";
+}
+
+std::vector<std::vector<std::string>> framingSpecificationRows(const Document& document) {
+  std::vector<std::vector<std::string>> out;
+  const draw::Table materials = structuralMaterialTable(document);
+  if (materials.rows.empty()) return out;
+  const StructuralSpecs specs = structuralSpecsOf(document);
+  const auto givenIn = [&](const std::string& group, const std::string& item, const std::string& text, const std::string& where,
+                           const std::string& key) {
+    out.push_back({group, item, text.empty() ? "未入力（構造の仕様の「" + key + "」）" : text, text.empty() ? "未入力" : "入力済み", where});
+  };
+  // 令第42条・第43条 (審査マニュアル 1-5・1-6: 仕様表の記入例にもある。構造詳細図と同じ値).
+  {
+    const std::string sill = "土台・柱（令第42条・第43条）";
+    std::string sills;
+    for (const auto& r : materials.rows)
+      if (r.size() >= 4 && contains(r[0], "土台")) sills += (sills.empty() ? "" : "、") + r[0] + " " + r[1] + " mm " + r[3];
+    out.push_back({sill, "土台の設置（令第42条第1項）", sills.empty() ? std::string("モデルに土台がありません") : sills,
+                   sills.empty() ? "要確認" : "モデルの値", "使用構造材料一覧表"});
+    std::string bolts;
+    for (const auto& r : jointHardwareTable(document).rows)
+      if (r.size() >= 4 && contains(r[1], "アンカーボルト")) bolts = r[1] + " " + r[2] + " 本（" + r[3] + "）";
+    out.push_back({sill, "土台と基礎の緊結（令第42条第2項）",
+                   bolts.empty() ? std::string("モデルにアンカーボルトがありません") : bolts + "。配置の決まりは接合金物の一覧",
+                   bolts.empty() ? "要確認" : "モデルの値", "接合金物の一覧・構造詳細図"});
+    // One row per storey, the longest distance of each role and section (rows of every column ran off an A3 paper).
+    struct Worst {
+      double distance = 0, required = -1;
+      bool open = false;
+    };
+    std::map<int, std::map<std::string, Worst>> worst;  // storey -> "柱 105×105" -> the longest distance
+    double slender = 0;
+    for (const ColumnRow& c : columnRows(document)) {
+      slender = std::max(slender, c.slenderness);
+      char name[96];
+      std::snprintf(name, sizeof name, "%s %.0f×%.0f", c.role.c_str(), c.widthMm, c.depthMm);
+      Worst& w = worst[c.storey][name];
+      const double de = std::min(c.widthMm, c.depthMm);
+      if (!c.requiredMm || de + 1e-6 < *c.requiredMm) w.open = true;
+      if (c.distanceMm > w.distance) w.distance = c.distanceMm, w.required = c.requiredMm ? *c.requiredMm : -1;
+    }
+    std::map<int, std::string> perStorey;
+    std::map<int, bool> openOf;
+    for (const auto& [storey, roles] : worst)
+      for (const auto& [name, w] : roles) {
+        char line[160];
+        if (w.required >= 0) std::snprintf(line, sizeof line, "%s（横架材間 %.0f・必要 %.1f）", name.c_str(), w.distance, w.required);
+        else std::snprintf(line, sizeof line, "%s（横架材間 %.0f）", name.c_str(), w.distance);
+        perStorey[storey] += (perStorey[storey].empty() ? "" : "、") + std::string(line);
+        openOf[storey] = openOf[storey] || w.open;
+      }
+    if (perStorey.empty())
+      out.push_back({sill, "柱の小径（令第43条第1項）", "モデルに柱がありません", "要確認", "構造詳細図（柱の小径・有効細長比）"});
+    for (const auto& [storey, t] : perStorey)
+      out.push_back({sill, "柱の小径（令第43条第1項）" + (storey > 0 ? std::to_string(storey) + "階" : std::string()), t,
+                     openOf[storey] ? "要確認" : "計算値", "構造詳細図（柱の小径・有効細長比）"});
+    givenIn(sill, "柱の欠き取り（令第43条第4項）", specs.columnNotch, "", "柱の欠き取り");
+    const CornerColumns corners = cornerColumns(document);
+    if (corners.applies)
+      out.push_back({sill, "隅柱（令第43条第5項）",
+                     "隅 " + std::to_string(corners.corners) + " か所のうち通し柱 " + std::to_string(corners.through) + " か所" +
+                         (corners.through < corners.corners ? "。通し柱でない隅は接合部を通し柱と同等以上に（N値計算）" : ""),
+                     corners.through < corners.corners ? "要確認" : "モデルの値", "構造詳細図・柱頭柱脚金物算定表"});
+    if (slender > 0) {
+      char text[96];
+      std::snprintf(text, sizeof text, "最大 %.1f（150 以下）", slender);
+      out.push_back({sill, "柱の有効細長比（令第43条第6項）", text, slender <= 150.0 ? "計算値" : "要確認", "構造詳細図（柱の小径・有効細長比）"});
+    }
+  }
+  const std::string part = "部材（伏図・軸組図の事項、令第44条〜第47条）";
+  const auto given = [&](const std::string& item, const std::string& text, const std::string& where, const std::string& key) {
+    givenIn(part, item, text, where, key);
+  };
+  // 令第44条: no notch harmful to strength near the middle of a 横架材's underside.
+  given("横架材の欠き込み（令第44条）", specs.beamNotch, "", "横架材の欠き込み");
+  // 令第45条: the braces' sections (from the model), their notches (第4項) and their ends (第3項).
+  std::string sections;
+  for (const auto& r : materials.rows)
+    if (r.size() >= 4 && contains(r[0], "筋かい")) sections += (sections.empty() ? "" : "、") + r[0] + " " + r[1] + " mm " + r[3];
+  out.push_back({part, "筋かいの断面（令第45条第1項・第2項）", sections.empty() ? std::string("モデルに筋かいがありません") : sections,
+                 sections.empty() ? "" : "モデルの値", "使用構造材料一覧表"});
+  given("筋かいの欠き込み（令第45条第4項）", specs.braceNotch, "", "筋かいの欠き込み");
+  std::string ends;
+  const draw::Table hardware = jointHardwareTable(document);
+  for (const auto& r : hardware.rows)
+    if (r.size() >= 3 && (contains(r[0], "筋かい") || contains(r[1], "筋かい"))) ends += (ends.empty() ? "" : "、") + r[1] + " " + r[2];
+  if (!sections.empty())
+    out.push_back({part, "筋かいの端部の緊結（令第45条第3項）", ends.empty() ? std::string("モデルに筋かいの端部の金物がありません") : ends,
+                   ends.empty() ? "未入力" : "モデルの値", "接合金物の一覧"});
+  // 令第46条第3項: 床組・小屋ばり組 (木板その他これに類するもの), 小屋組の振れ止め; the model's 火打 members told beside.
+  std::string braces = specs.floorBracing;
+  std::string modelBraces;
+  for (const auto& r : materials.rows)
+    if (r.size() >= 3 && contains(r[0], "火打")) modelBraces += (modelBraces.empty() ? "" : "、") + r[0] + " " + r[1] + " mm " + r[2] + " 本";
+  if (!specs.floorNailing.empty()) braces += (braces.empty() ? "" : "。") + std::string("床下地合板のくぎ：") + specs.floorNailing;
+  out.push_back({part, "床組・小屋ばり組・小屋組の振れ止め（令第46条第3項）",
+                 braces.empty() ? (modelBraces.empty() ? std::string("未入力（構造の仕様の「床組・小屋ばり組」）")
+                                                       : "モデルの" + modelBraces + "。床組・小屋ばり組の仕様は未入力")
+                                : braces + (modelBraces.empty() ? std::string() : "（モデルの" + modelBraces + "）"),
+                 specs.floorBracing.empty() ? (modelBraces.empty() ? "未入力" : "要確認") : "入力済み", ""});
+  // 令第46条第4項: the walls' quantity, on the sheets that show it.
+  out.push_back({part, "軸組の量と配置（令第46条第4項）", "壁量計算表・存在壁量の算定・耐力壁配置図のとおり", "", "壁量計算表・耐力壁配置図"});
+  // 令第47条: the joints (the row above), the roof's.
+  given("小屋組の接合（令第47条）", specs.rafterTie, "接合金物の一覧", "垂木と軒桁の留め付け");
+  return out;
+}
+
+}  // namespace sbr::doc

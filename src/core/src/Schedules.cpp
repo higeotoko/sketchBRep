@@ -104,6 +104,7 @@
 #include "sbr/doc/LabelEdits.h"       // lane f6
 #include <mutex>                      // lane f6 (DrawingSetCache)
 #include "sbr/doc/SheetParts.h"       // lane hfinish
+#include "sbr/doc/SubmissionSet.h"    // lane submitset
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
 #include "sbr/geom/Stair.h"
@@ -5232,6 +5233,11 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
        {{"new", "新築"}, {"extension", "増築"}, {"rebuild", "改築"}, {"relocation", "移転"}, {"use_change", "用途変更"},
         {"major_repair", "大規模の修繕"}, {"major_remodel", "大規模の模様替"}}},
       {"structure", "構造", "例：木造、一部鉄骨造（第三面 13 ハ）", {}},
+      // Lane submitset: whether the building was checked by a structural calculation (the person's word, never read from
+      // the model): a timber building without one is a 特定木造建築物 (施行規則 第1条の3 第1項第1号イ(2)).
+      {"structural_method", "構造の確かめ方",
+       "木造で構造計算をしない（仕様規定）時は特定木造建築物：提出用の図面一式から伏図・軸組図を外し、仕様表に書きます",
+       {{"specification", "仕様規定（構造計算をしない）"}, {"calculation", "構造計算で安全性を確かめた"}}, true},
       {"permissions", "許可・認定等", "（第三面 14。無い時は空のまま）", {}, true},
       {"start_date", "工事着手予定年月日", "例：2027-04-01（第三面 15）", {}},
       {"finish_date", "工事完了予定年月日", "例：2027-10-31（第三面 16）", {}},
@@ -8192,7 +8198,7 @@ PersistentSettings settingsForDrawings(const Document& document) {
 std::string wholeKeyOf(const DrawingSetCache::Entry& c, const Document& document, const DrawingSetSpec& given) {
   return std::to_string(c.generation) + "|" + document.settings().labelPlacements + "|" + given.title.project + "|" +
          given.title.author + "|" + given.title.date + "|" + given.title.drawing + "|" + given.title.number + "|" +
-         vicinityKey(given);
+         vicinityKey(given) + "|" + given.purpose;  // lane submitset
 }
 std::shared_ptr<DrawingSetCache::Entry> entryOf(DrawingSetCache& cache, const std::string& specKey, bool make) {
   std::lock_guard<std::mutex> lock(cache.entries);
@@ -8422,6 +8428,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // Lane draftfix (製図レビュー A-1): an elevation whose road slant (道路斜線) is drawn on a sheet of its own, that sheet's
     // name (the elevation keeps its scale); empty: none.
     std::string slantSheet;
+    // Lane submitset: a sheet that goes only into the kept set (not attached to the 確認申請), and why.
+    bool keepOnly = false;
+    std::string keepBasis;
   };
   // Lane draftfix (A-1): the sheets of the road slant put apart from their elevations start with this.
   static const std::string kSlantSheet = "道路斜線の検討図";
@@ -9160,6 +9169,49 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (planStore && !only) planStore->others.put(planMemoKey, std::any(std::make_shared<const PlanKept>(PlanKept{planned, cuts})), planStore->run);
   if (memoStore && !only) memoStore->full = true;  // everything kept was asked for: what was not ages
   }  // lane perfdrawings2: planned
+  // Lane submitset (SubmissionSet.h): the sheets not attached to the 確認申請 marked, and left out of the application set.
+  if (!validDrawingSetPurpose(spec.purpose)) return R::failure("出す範囲（purpose）は all・submit・keep のどれかです");
+  const SubmissionRules submission(document);
+  std::vector<std::string> leftOut;
+  bool framingSheets = false;
+  for (Planned& p : planned) {
+    const SheetUse use = submission.use(p.name);
+    p.keepOnly = use.keepOnly;
+    p.keepBasis = use.basis;
+    framingSheets |= framingSheetName(p.name);
+  }
+  // A table beside a drawing left out (登り梁の表: the members' sizes) stays, on a sheet of its own in the drawing's
+  // place; the drawing's 部材符号表 (its marks, read only on the drawing) goes with it.
+  const auto marksOnly = [](const draw::Table& t) { return t.title.rfind("部材符号表", 0) == 0; };
+  if (spec.purpose == "submit") {
+    std::vector<Planned> kept;
+    for (Planned& p : planned) {
+      if (!p.keepOnly) {
+        kept.push_back(std::move(p));
+        continue;
+      }
+      leftOut.push_back(p.name);
+      for (draw::Table& t : p.beside)
+        if (!marksOnly(t) && std::none_of(kept.begin(), kept.end(), [&](const Planned& q) { return q.name == t.title; }))
+          kept.push_back(Planned{t.title, std::nullopt, std::move(t), {}});
+    }
+    planned = std::move(kept);
+    // A 特定木造建築物's plans in its application set: the beams over each storey, up to the next storey's cut
+    // (表二（一）の各階平面図: 構造耐力上主要な部分である部材の位置及び寸法; DrawingPlanBeams.cpp). With the framing plans
+    // in the set (全部・保存用), the plans stay as they were: the beams are the 伏図's.
+    if (submission.timber().applies()) {
+      std::vector<Planned*> plans;
+      for (Planned& p : planned)
+        if (p.view && p.view->kind == draw::ViewKind::Plan && p.view->framingPreset.empty() && p.view->bracingFloor.empty() &&
+            !p.view->insulation && !p.view->pilePlan && p.view->excludeTags == planExcludedTags())
+          plans.push_back(&p);
+      std::stable_sort(plans.begin(), plans.end(), [](const Planned* a, const Planned* b) {
+        return a->view->frame.Location().Z() < b->view->frame.Location().Z();
+      });
+      for (std::size_t k = 0; k < plans.size(); ++k)
+        plans[k]->view->beamsAboveTo = k + 1 < plans.size() ? plans[k + 1]->view->frame.Location().Z() : 1e9;
+    }
+  }
   if (only && std::none_of(planned.begin(), planned.end(), [&](const Planned& p) { return p.name == only->name; })) return giveUp();
   {  // Lane perfdrawings3: the hidden lines of the drawings laid out below (as viewAt asks for them), on several cores.
     std::vector<draw::ViewSpec> toLay;
@@ -9201,7 +9253,14 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         std::none_of(planned.begin(), planned.end(), [&](const Planned& q) { return q.name == kAllMarks; })) {
       draw::Table all;
       all.title = kAllMarks;
-      planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(last) + 1, Planned{kAllMarks, std::nullopt, all, {}});
+      Planned marks{kAllMarks, std::nullopt, all, {}};
+      // Lane submitset: kept only when every drawing whose marks it holds is.
+      marks.keepOnly = true;
+      for (const Planned& q : planned)
+        for (const draw::Table& t : q.beside)
+          if (t.title.rfind(kAllMarks + "（", 0) == 0 && !q.keepOnly) marks.keepOnly = false;
+      if (marks.keepOnly) marks.keepBasis = "伏図・軸組図の部材符号表";
+      planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(last) + 1, std::move(marks));
     }
   }
   const auto allMarksTable = [&]() -> draw::Table* {
@@ -9233,7 +9292,11 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       auto pages = draw::fitTable(*planned[pi].table, pageSpec);
       if (pages.size() > 1) {
         std::vector<Planned> split;
-        for (auto& page : pages) split.push_back({page.title, std::nullopt, page, {}});
+        for (auto& page : pages) {
+          split.push_back({page.title, std::nullopt, page, {}});
+          split.back().keepOnly = planned[pi].keepOnly;  // lane submitset
+          split.back().keepBasis = planned[pi].keepBasis;
+        }
         planned.erase(planned.begin() + static_cast<std::ptrdiff_t>(pi));
         planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(pi), split.begin(), split.end());
       }
@@ -9311,6 +9374,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           // the same whatever the name, but a sheet asked for by such a name is given from the whole set.
           if (only && !planKept) onlyApartNames.insert(name);
           moved.push_back(Planned{name, std::nullopt, renamed, {}});
+          moved.back().keepOnly = planned[pi].keepOnly && marksOnly(t);  // lane submitset: the marks with their drawing
+          if (moved.back().keepOnly) moved.back().keepBasis = planned[pi].keepBasis;
         };
         if (named->siteGroundTable) {
           apart(*named->siteGroundTable);
@@ -9665,19 +9730,33 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // Cut marks and their sheet numbers can change which paper a plan needs.
   // Build the index from the final layouts.
   draw::Table list;
-  list.title = "図面リスト";
+  list.title = drawingListTitle(spec.purpose);  // lane submitset
   list.headers = {"図番", "図面名", "縮尺", "用紙"};
-  list.rows.push_back({number(0), "表紙", "", ""});  // lane hfinish (docs/406 その 11 の 2)
-  list.rows.push_back({number(1), list.title, "", ""});
+  // Lane submitset: which of the sheets go to the application (a column when some do not, or for the kept set).
+  std::vector<std::string> keptOnly;
+  for (std::size_t i = 0; i < out.sheets.size(); ++i)
+    for (const Planned& q : planned)
+      if (q.name == out.names[i] && q.keepOnly) keptOnly.push_back(out.numbers[i] + " " + out.names[i]);
+  const bool useColumn = spec.purpose == "keep" || (spec.purpose == "all" && !keptOnly.empty());
+  if (useColumn) list.headers.push_back("区分");
+  const auto listRow = [&](std::vector<std::string> row, bool keep) {
+    if (useColumn) row.push_back(keep ? "保存のみ" : "提出");
+    list.rows.push_back(std::move(row));
+  };
+  listRow({number(0), "表紙", "", ""}, false);  // lane hfinish (docs/406 その 11 の 2)
+  listRow({number(1), list.title, "", ""}, false);
   for (std::size_t i = 0; i < out.sheets.size(); ++i) {
     char scale[32];
     std::snprintf(scale, sizeof scale, "1:%g", out.sheets[i].scale);
-    list.rows.push_back({out.numbers[i], out.names[i], tableOnly[i] ? "" : scale, out.sheets[i].paper});
+    const bool keep = std::find(keptOnly.begin(), keptOnly.end(), out.numbers[i] + " " + out.names[i]) != keptOnly.end();
+    listRow({out.numbers[i], out.names[i], tableOnly[i] ? "" : scale, out.sheets[i].paper}, keep);
   }
   // Lane hfinish (docs/406 その 11 の 2): the purpose and the legend are on the cover now.
   list.notes = {"モデルから作った図面です。図面を変えた時は、もう一度書き出してください。表紙（" + number(0) + "）に目的・凡例があります。"};
   // Lane smallfix7: 新3号・建築士の設計 (given): the documents not to attach (AttachmentExemption.cpp).
   if (auto exempt = attachmentExemptionListNote(document, out.numbers, out.names); !exempt.empty()) list.notes.push_back(exempt);
+  for (auto& n : submission.listNotes(spec.purpose, spec.purpose == "submit" ? leftOut : keptOnly, framingSheets))
+    list.notes.push_back(std::move(n));  // lane submitset
   draw::SheetSpec listSpec;
   listSpec.title = spec.title;
   listSpec.paper = spec.paper;
@@ -9722,7 +9801,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     coverSpec.labelEdits = labelEdits;  // lane f6
     coverSpec.title.drawing = "表紙";
     coverSpec.title.number = number(0);
-    auto cover = coverSheet(document, coverSpec, out.sheets.size() + 1, number(1));
+    auto cover = coverSheet(document, coverSpec, out.sheets.size() + 1, number(1), coverPurposeWords(spec.purpose));
     if (!cover) return R::failure(cover.error());
     out.sheets.insert(out.sheets.begin(), std::move(*cover));
     out.numbers.insert(out.numbers.begin(), number(0));
@@ -9942,12 +10021,20 @@ draw::Table specificationTable(const Document& document) {
       for (const auto& [mark, n] : counts) s += (s.empty() ? "" : "、") + mark + " " + std::to_string(n);
       return s.empty() ? std::string("なし") : s;
     };
-    std::string text = evaluated == 0 ? std::string("求めた柱がありません")
-                                      : "柱頭：" + list(heads) + "／柱脚：" + list(feet) + "（柱 " + std::to_string(evaluated) + " 本）";
-    if (open > 0) text += "。求められない柱 " + std::to_string(open) + " 本";
-    t.rows.push_back({joints, "柱頭・柱脚の接合方法（N値計算）", text,
-                      open > 0 || evaluated == 0 ? "要確認" : "計算値", "柱頭柱脚金物算定表"});
+    // Lane submitset: the heads and the feet on rows of their own (one row ran off an A3 paper's table: 例題F・H).
+    const std::string state = open > 0 || evaluated == 0 ? "要確認" : "計算値";
+    if (evaluated == 0) {
+      t.rows.push_back({joints, "柱頭・柱脚の接合方法（N値計算）", "求めた柱がありません", state, "柱頭柱脚金物算定表"});
+    } else {
+      const std::string more = open > 0 ? "。求められない柱 " + std::to_string(open) + " 本" : std::string();
+      t.rows.push_back({joints, "柱頭の接合方法（N値計算）", list(heads) + "（柱 " + std::to_string(evaluated) + " 本）" + more, state,
+                        "柱頭柱脚金物算定表"});
+      t.rows.push_back({joints, "柱脚の接合方法（N値計算）", list(feet), state, "柱頭柱脚金物算定表"});
+    }
   }
+  // Lane submitset: the framing plans' and the 軸組図's matters (審査マニュアル 1-8, 令第44条〜第47条), so the 仕様表 can stand
+  // for them when they are not attached (特定木造建築物).
+  for (auto& row : framingSpecificationRows(document)) t.rows.push_back(std::move(row));
   // 4. The openings: one row per mark of the 建具表.
   const std::string openings = "開口部の形状・寸法";
   const OpeningSchedule schedule = openingSchedule(document);

@@ -191,6 +191,7 @@ add_executable(sbr_core_tests
   test_smallfix9.cpp  # lane smallfix9 (docs/lanes/smallfix9.md)
   test_visual1.cpp  # lane visual1 (docs/lanes/visual1.md)
   test_attachment_exemption.cpp  # 新3号の添付を要しない図書 (docs/lanes/smallfix7.md)
+  test_submitset.cpp  # 提出用・保存用の図面一式 (docs/lanes/submitset.md)
   test_closing_faces.cpp
   test_follow_me.cpp
   test_ux_gate1.cpp

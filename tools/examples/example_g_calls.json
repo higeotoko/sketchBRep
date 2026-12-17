@@ -4275,6 +4275,7 @@
     "use_code": "08010",
     "work_kind": "new",
     "structure": "木造",
+    "structural_method": "specification",
     "start_date": "2027-06-01",
     "finish_date": "2027-12-20",
     "form_building_above": "2",

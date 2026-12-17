@@ -90,6 +90,7 @@
 #include <TopoDS.hxx>
 
 #include "sbr/doc/ChangeSummary.h"
+#include "sbr/doc/SubmissionSet.h"  // lane submitset
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include "sbr/geom/FaceRef.h"
@@ -5711,8 +5712,8 @@ const std::vector<CommandDef>& commands() {
        "docs/286: the Yokohama intake forms held up against the model. 'rows': each 図書の種類 of 様式1-2 "
        "(意匠・設備受付チェックシート, section 4) and 様式2 (構造受付チェックシート, table 2/3) with form, group "
        "(表1（い） ...), kind, need (必要 / 該当時 / 特定木造建築物を除き必要 / 構造の規定・ルートによる / 添付の協力依頼), "
-       "state (図面あり / 要確認 / 図面一式にない / 該当時に確認 / アプリ外 / 図面一式を確認できない), sheets "
-       "(\"A-04 1FL 平面図\" ... from the drawing set made now), note. 'fee' (様式3): with 'whole_floor_for_fee' true "
+       "state (図面あり / 要確認 / 図面一式にない / 該当時に確認 / アプリ外 / 図面一式を確認できない / 添付不要: a 特定木造建築物's framing plans and 軸組図, lane submitset), sheets "
+       "(\"A-04 1FL 平面図\" ... from the drawing set made now; 'purpose' all / submit / keep as export_drawing_set, lane submitset), note. 'fee' (様式3): with 'whole_floor_for_fee' true "
        "(the person says a single new building's whole floor area is the application part, 第三面 11 欄イ) the "
        "area (m2, 2 decimals), the bracket and the fee in yen (①, the route-2 addition ② not included), state 未選択 / "
        "工事種別を確認 / 床面積を確認 / 候補 / 区分の境界を確認. Names matched, not contents: the sheets' boxes stay the "
@@ -5730,10 +5731,13 @@ const std::vector<CommandDef>& commands() {
        "citation}; set the class and the 建築士 with set_project_outline building_class (1/2/3) and architect_designed "
        "(yes/no): never guess them. The rows of those kinds carry it in their note.",
        SCHEMA({"type": "object", "properties": {"whole_floor_for_fee": {"type": "boolean"}, "scale": {"type": "number"},
-               "change_area_m2": {"type": "number"}, "change_added_m2": {"type": "number"}}}),
+               "change_area_m2": {"type": "number"}, "change_added_m2": {"type": "number"},
+               "purpose": {"enum": ["all", "submit", "keep"]}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
+         setSpec.purpose = textOr(a, "purpose", "all");  // lane submitset: the sheet numbers of the set chosen
+         if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
          const auto review = doc::intakeReview(m.document(), set ? &*set : nullptr, set ? std::string() : set.error(),
@@ -5787,12 +5791,15 @@ const std::vector<CommandDef>& commands() {
        "application form's value, the drawing set's sheets), state (一致 / 記入 / 食い違い / 未記入 / 要確認), note, fix "
        "{screen, key, command, label}: where to put it right (command set_project_outline with key, set_site_region, "
        "area_table, permit_intake_review ...)}; counts mismatches / missing / to_check. 'whole_floor_for_fee' and "
-       "'scale' as permit_intake_review (the same fee and rows). A region without the forms in its data gives one 要確認 "
+       "'scale' and 'purpose' (all / submit / keep: the sheet numbers of that set, lane submitset) as permit_intake_review (the same fee and rows). A region without the forms in its data gives one 要確認 "
        "entry and the fee fields. Never a legal judgement: the forms' boxes stay the designer's.",
-       SCHEMA({"type": "object", "properties": {"whole_floor_for_fee": {"type": "boolean"}, "scale": {"type": "number"}}}),
+       SCHEMA({"type": "object", "properties": {"whole_floor_for_fee": {"type": "boolean"}, "scale": {"type": "number"},
+               "purpose": {"enum": ["all", "submit", "keep"]}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
+         setSpec.purpose = textOr(a, "purpose", "all");  // lane submitset
+         if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
          const auto sheets = doc::intakeSheets(m.document(), set ? &*set : nullptr, set ? std::string() : set.error(),
@@ -6069,13 +6076,17 @@ const std::vector<CommandDef>& commands() {
        "packing_cm2_per_m (the product's effective area per metre), rodent_guard (ねずみの侵入を防ぐ設備); airtight: 気密パッキン "
        "(基礎断熱, no vents). Lane sheetnotes: rafter_tie (垂木と軒桁の留め付け, e.g. ひねり金物 ST-15: 接合金物の一覧), water_heater "
        "(給湯設備の転倒防止, 令129条の2の3), supply_pipe (給水・給湯管の材料), drain_pipe (排水管・桝の材料, 勾配): 仕様表 (令129条の2の4). "
-       "Lane structdraw: floor_nailing (床下地合板のくぎと間隔, e.g. N75 @150: the 床伏図's note with the sheathing's kind and thickness).",
+       "Lane structdraw: floor_nailing (床下地合板のくぎと間隔, e.g. N75 @150: the 床伏図's note with the sheathing's kind and thickness). "
+       "Lane submitset (the 仕様表 in place of the framing plans, 審査マニュアル 1-8): beam_notch (横架材の欠き込み, 令44条), "
+       "brace_notch (筋かいの欠き込み, 令45条4項), floor_bracing (床組・小屋ばり組・小屋組の振れ止め, 令46条3項), column_notch (柱の欠き取り, 令43条4項).",
        SCHEMA({"type": "object", "properties": {"roofing": {"type": "string"}, "frame_method": {"type": "string"},
                "joints": {"type": "string"}, "wall_base": {"type": "string"}, "decay": {"type": "string"},
                "source": {"type": "string"}, "underfloor_vent": {"type": "string"}, "vent_spacing_mm": {"type": "number"},
                "vent_area_cm2": {"type": "number"}, "packing_cm2_per_m": {"type": "number"},
                "rodent_guard": {"type": "boolean"}, "rafter_tie": {"type": "string"}, "water_heater": {"type": "string"},
-               "supply_pipe": {"type": "string"}, "drain_pipe": {"type": "string"}, "floor_nailing": {"type": "string"}}}),
+               "supply_pipe": {"type": "string"}, "drain_pipe": {"type": "string"}, "floor_nailing": {"type": "string"},
+               "beam_notch": {"type": "string"}, "brace_notch": {"type": "string"}, "floor_bracing": {"type": "string"},
+               "column_notch": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          doc::StructuralSpecs s;
          s.roofing = a.value("roofing", std::string());
@@ -6094,6 +6105,10 @@ const std::vector<CommandDef>& commands() {
          s.supplyPipe = a.value("supply_pipe", std::string());
          s.drainPipe = a.value("drain_pipe", std::string());
          s.floorNailing = a.value("floor_nailing", std::string());  // lane structdraw
+         s.beamNotch = a.value("beam_notch", std::string());  // lane submitset
+         s.braceNotch = a.value("brace_notch", std::string());
+         s.floorBracing = a.value("floor_bracing", std::string());
+         s.columnNotch = a.value("column_notch", std::string());
          if (const auto done = m.setStructuralSpecs(s); !done) throw ApiError(done.message());
          return json{{"ok", true}};
        }},
@@ -8693,12 +8708,15 @@ const std::vector<CommandDef>& commands() {
        "them: lines on the roofing in elevations and the site plan; text, roof, members, most_mm) and wall_above_sill "
        "(outer walls over a sill not carried down past it: the sill is bare in elevations; text, walls), counted in total. "
        "'sheet': only that one (number such as A-15, "
-       "1-based index, or name); 'limit' per sheet (default 50). The vicinity map's picture is not fetched here.",
+       "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep) as export_drawing_set. "
+       "The vicinity map's picture is not fetched here.",
        SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "limit": {"type": "integer"},
-               "scale": {"type": "number"}}}),
+               "scale": {"type": "number"}, "purpose": {"enum": ["all", "submit", "keep"]}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
+         setSpec.purpose = textOr(a, "purpose", "all");  // lane submitset
+         if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes  // docs/250
          const auto set = doc::drawingSet(m.document(), setSpec);
          if (!set) throw ApiError(set.error());
@@ -9075,14 +9093,18 @@ const std::vector<CommandDef>& commands() {
        "storeys' plans on one sheet and the elevations and sections on another, side by side. 'sections' (default true, docs/132): "
        "sections after the plans, one per active vertical section plane (set_section) or else A-A (cut east-west, seen "
        "from the south) and B-B (cut north-south, seen from the east) through the middle; the plans mark where they are "
-       "cut, with the sections' sheet numbers. Files that are there are not replaced: "
+       "cut, with the sections' sheet numbers. Lane submitset: 'purpose' all (default: every sheet), submit (the documents "
+       "attached to the 確認申請: a 特定木造建築物's framing plans and 軸組図 left out, per 施行規則 第1条の3 第1項第1号イ(2), when "
+       "set_project_outline structural_method is specification and the structure is timber; a 新3号 building's documents not to "
+       "attach; numbered anew) or keep (every sheet, the list's 区分 column saying 提出 / 保存のみ). Files that are there are not replaced: "
        "refused, nothing written (a set of the same prefix in the folder is refused before the set is made). (One PDF of all the sheets: from the app's File menu.) 'format' layout (docs/185): "
        "one LayOut document '<prefix>drawings.layout' in 'folder', a page per sheet named by its number and name "
        "(needs the LayOut part of the SketchUp SDK).",
        SCHEMA({"type": "object", "properties": {"folder": {"type": "string"}, "format": {"enum": ["dxf", "jww", "layout"]},
                "scale": {"type": "number"}, "paper": {"type": "string"}, "prefix": {"type": "string"},
                "project": {"type": "string"}, "author": {"type": "string"}, "date": {"type": "string"},
-               "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"}, "sections": {"type": "boolean"}},
+               "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"}, "sections": {"type": "boolean"},
+               "purpose": {"enum": ["all", "submit", "keep"]}},
                "required": ["folder"]}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec spec;
@@ -9095,6 +9117,8 @@ const std::vector<CommandDef>& commands() {
          spec.tablesWithPlan = a.value("tables_with_plan", false);
          spec.combineViews = a.value("combine_views", false);
          spec.sections = a.value("sections", true);
+         spec.purpose = textOr(a, "purpose", "all");  // lane submitset
+         if (!doc::validDrawingSetPurpose(spec.purpose)) throw ApiError("'purpose': all, submit or keep");
          const std::string format = textOr(a, "format", "dxf");
          if (format != "dxf" && format != "jww" && format != "layout") throw ApiError("'format': dxf, jww or layout");
          // Lane perfdrawings: the folder looked at before the set is made (making it takes a minute or more): a set of
@@ -9911,10 +9935,11 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        "app's own under the temporary folder (emptied each time). Returns the paths, each sheet's number, name, "
        "paper and notes (e.g. does not fit), and the set's notes. 'sheet' (a number such as A-15, the 1-based "
        "index, or the drawing's name such as 断熱範囲図（1FL）) also returns that sheet's picture; with 'texts': true, "
-       "also every text on it (docs/246), to check what it says. 'scale' (default 100, docs/250): e.g. 20. With 'sheet', only that sheet is pictured and no PDF is written unless 'pdf': true. Lane perfdrawings2: asked for by its number or name (not its index), that sheet alone is made where its place in the set can be known without the rest (the drawings before it are made once, the ones after it are not): 'sheets' then lists it alone and 'partial' is true (call without 'sheet' for the list of all the sheets). 'tables_with_plan' and 'combine_views' as in export_drawing_set. With a vicinity "
+       "also every text on it (docs/246), to check what it says. 'scale' (default 100, docs/250): e.g. 20. With 'sheet', only that sheet is pictured and no PDF is written unless 'pdf': true. Lane perfdrawings2: asked for by its number or name (not its index), that sheet alone is made where its place in the set can be known without the rest (the drawings before it are made once, the ones after it are not): 'sheets' then lists it alone and 'partial' is true (call without 'sheet' for the list of all the sheets). 'tables_with_plan', 'combine_views' and 'purpose' (all / submit / keep, lane submitset) as in export_drawing_set. With a vicinity "
        "map set, its tiles come from 国土地理院 (cache, else fetched), as the File menu does.",
        R"({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]},
            "texts": {"type": "boolean"}, "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"},
+           "purpose": {"enum": ["all", "submit", "keep"]},
            "scale": {"type": "number"},
            "pdf": {"type": "boolean"}}})",
        nullptr, Effect::Read},

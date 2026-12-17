@@ -454,7 +454,7 @@ def build(path: str) -> list[dict]:
             "review_exception": "no",  # A5-3 (docs/lanes/intake.md): 第四面 11 イ
             "energy_plan": "not_required", "address": "横浜市西区架空町2番3", "city_planning": "urbanization",
             "fire_zone": "quasi_fire", "main_use": "一戸建ての住宅", "use_code": "08010", "work_kind": "new",
-            "structure": "木造", "start_date": "2027-05-01", "finish_date": "2027-11-30",
+            "structure": "木造", "structural_method": "specification", "start_date": "2027-05-01", "finish_date": "2027-11-30",
             "form_building_above": "2", "form_building_below": "0", "form_building_other": "0",
             "source": "架空の登記事項証明書・都市計画図（例題N）",
             "form_supervisor_name": "架空 監理者F", "form_supervisor_grade": "second",
