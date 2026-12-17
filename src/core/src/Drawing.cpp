@@ -411,6 +411,14 @@ bool rafterShown(const std::string& key) {
 bool stepAsOneLine(const ViewSpec& spec) {
   return spec.kind == ViewKind::Plan && spec.framingPreset.empty() && (spec.paperScale <= 0 || spec.paperScale > 30.0);
 }
+// The road's name on a drawing: 「前面道路（法42条1項1号道路）」. Lane drawcheck: a kind with its own brackets (「…道路（架空）」)
+// is put after a colon, not in brackets: nested, its wrapped last line read 「（架空））」 (例題G's 道路斜線の検討図).
+std::string roadName(const std::string& kind) {
+  if (kind.empty()) return "前面道路";
+  if (kind.find("（") != std::string::npos || kind.find("(") != std::string::npos) return "前面道路：" + kind;
+  return "前面道路（" + kind + "）";
+}
+
 bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec) {
   if (!spec.includeHidden && !d.isVisible(o.id)) return false;
   if (!spec.roles.empty()) {  // lane nobori3: the split 小屋伏図 (roofFramingSheets): by the member's role
@@ -755,7 +763,7 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
         text.pen = Pen::Text;
         text.hAlign = 1;
         text.vAlign = 1;
-        text.height = foundation ? 2.0 : wordHeight;
+        text.height = wordHeight;  // lane drawcheck: the 基礎・土台伏図 as the plans: 2.5 mm, 2 mm only where crowded (was 2.0 always)
         text.text = lines[k];
         text.points = {gp_Pnt2d(at.X(), at.Y() + step * (static_cast<double>(lines.size()) - 1) / 2 - step * static_cast<double>(k))};
         out.push_back(std::move(text));
@@ -800,6 +808,12 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
           chosen = std::move(tried);
           placed = true;
         }
+    }
+    // lane drawcheck: on the 基礎・土台伏図 with no clear place, its middle at 2 mm as before (2.5 mm there crossed the lines)
+    if (!placed && foundation) {
+      wordHeight = 2.0;
+      lines = given;
+      chosen = block(e.middle);
     }
     for (Item& t : chosen) view.items.push_back(std::move(t));
     if (!foundation) addFloorPattern(document, e, sp, view);
@@ -1899,7 +1913,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           Item name;
           name.kind = Item::Kind::Text;
           name.pen = Pen::Text;
-          name.text = "前面道路" + (road.kind.empty() ? std::string() : "（" + road.kind + "）");
+          name.text = roadName(road.kind);
           name.height = 3.0;
           name.hAlign = 1;
           name.vAlign = 1;
@@ -2381,6 +2395,16 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // members of the plan (their marks, the 部材符号表 and the take-off as before).
     if ((spec.framingPreset == "first_floor" || spec.framingPreset == "second_floor") && o.attributes.count("kind") &&
         o.attributes.at("kind") == "joist") {
+      drawn.insert(o.id);
+      continue;
+    }
+    // Lane drawcheck (S3 p.1〜4 凡例「小屋束」「床束」): a 小屋束 on a 小屋伏図 and a 床束 on a 基礎・土台伏図 / 1階床伏図 are
+    // drawn as their marks alone (the small open ○; the ring with its cross: DrawingStructMarks / below), not as bodies:
+    // their own squares in the marks read 「○の中に□」, unlike the legend's samples and like a through column's □ in its
+    // ring. They stay members of the plan (their marks, the 部材符号表).
+    if (o.attributes.count("kind") &&
+        ((spec.framingPreset == "roof" && o.attributes.at("kind") == "roof_post") ||
+         ((spec.framingPreset == "foundation" || spec.framingPreset == "first_floor") && o.attributes.at("kind") == "floor_post"))) {
       drawn.insert(o.id);
       continue;
     }
@@ -3457,7 +3481,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const bool headThrough = head.find("通し柱") != std::string::npos, footThrough = foot.find("通し柱") != std::string::npos;
             text = headThrough ? "柱脚" + foot : footThrough ? "柱頭" + head : head == foot ? head : "柱頭" + head + "・柱脚" + foot;
           }
-          view.bracingMarks.push_back({gp_Pnt2d(at.X() - 1.5 * paperScale, at.Y() + 2.0 * paperScale), text, 2.0});
+          view.bracingMarks.push_back({gp_Pnt2d(at.X() - 1.5 * paperScale, at.Y() + 2.0 * paperScale), text, 2.5});  // lane drawcheck: 2.5 mm (was 2.0)
           ++written;
         }
         view.calculationNotes.push_back(
@@ -3596,7 +3620,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           if (strip.contains("required_m") && strip.at("required_m").is_number() && strip.contains("existing_m") &&
               strip.at("existing_m").is_number())
             words += strip.at("existing_m").get<double>() + 1e-9 >= strip.at("required_m").get<double>() ? "　充足" : "　不足";
-          view.bracingMarks.push_back({proj.uv(gp_Pnt(ax, ay, z)), words, 2.0});
+          view.bracingMarks.push_back({proj.uv(gp_Pnt(ax, ay, z)), words, 2.5});  // lane drawcheck: 2.5 mm (was 2.0)
           // docs/lanes/struct2 (A1-9): the ground of the side part's floor area (its 区画 and the formula) and of its need.
           if (strip.contains("area_basis"))
             view.calculationNotes.push_back("四分割 " + row.value("direction", std::string()) + " " +
@@ -4238,7 +4262,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             Item name;
             name.kind = Item::Kind::Text;
             name.pen = Pen::Text;
-            name.text = "前面道路" + (road.kind.empty() ? std::string() : "（" + road.kind + "）");
+            name.text = roadName(road.kind);
             name.height = 3.0;
             name.hAlign = 1;
             name.vAlign = 0;
@@ -4257,7 +4281,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const double room = std::abs(ub - ua) / sp - 1.0;  // paper mm between the boundaries, a little clear
             if (!road.kind.empty() && paperWidth(name.text, name.height) > room) {
               Item kind = name;
-              kind.text = "（" + road.kind + "）";
+              // lane drawcheck: a kind with its own brackets (「…道路（架空）」) in 〔〕, not in （） again: nested, its last line
+              // read 「（架空））」. As wide as before, so it is broken into lines as before.
+              kind.text = road.kind.find("（") != std::string::npos || road.kind.find("(") != std::string::npos ? "〔" + road.kind + "〕"
+                                                                                                                 : "（" + road.kind + "）";
               kind.height = std::clamp(room / std::max(paperWidth(kind.text, 1.0), 1e-9), 2.0, 3.0);
               name.text = "前面道路";
               // docs/lanes/gfix.md (例題G 5): still too wide at 2 mm (a 4 m road at 1:150 with a long kind): the kind

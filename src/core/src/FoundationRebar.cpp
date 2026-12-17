@@ -549,7 +549,7 @@ std::optional<draw::View> foundationPassageDetailView(const Document& document) 
         line(Pen::Visible, P(-w / 2 - extend, v), P(w / 2 + extend, v));
         dim(P(-w / 2 - extend, v), P(-w / 2, v), gp_Vec2d(0, fromTop ? -180 : 180));
         dim(P(w / 2, v), P(w / 2 + extend, v), gp_Vec2d(0, fromTop ? -180 : 180));
-        view.bracingMarks.push_back({P(w / 2 + extend / 2, v), "横筋 " + rf.value("bar", std::string()) + "（" + fmt(extend) + "＋幅＋" + fmt(extend) + "）", 2.0});
+        view.bracingMarks.push_back({P(w / 2 + extend / 2, v), "横筋 " + rf.value("bar", std::string()) + "（" + fmt(extend) + "＋幅＋" + fmt(extend) + "）", 2.5});  // lane drawcheck: 2.5 mm (was 2.0)
       }
       if (rf.contains("diagonal")) {
         // At the opening's corners in the concrete, at 45°, `anchorage` each way from the corner.
@@ -558,7 +558,7 @@ std::optional<draw::View> foundationPassageDetailView(const Document& document) 
         const double s = fromTop ? -1 : 1;  // into the concrete
         line(Pen::Visible, P(-w / 2 - a, vc + s * (cover - a) ), P(-w / 2 + a, vc + s * (cover + a)));
         line(Pen::Visible, P(w / 2 + a, vc + s * (cover - a)), P(w / 2 - a, vc + s * (cover + a)));
-        view.bracingMarks.push_back({P(-w / 2, vc + s * cover), "斜め筋 " + rf.value("diagonal", std::string()) + "（定着 " + fmt(anchorage) + "）", 2.0});
+        view.bracingMarks.push_back({P(-w / 2, vc + s * cover), "斜め筋 " + rf.value("diagonal", std::string()) + "（定着 " + fmt(anchorage) + "）", 2.5});  // lane drawcheck: 2.5 mm (was 2.0)
       }
       dim(P(-w / 2, fromTop ? sh : 0), P(w / 2, fromTop ? sh : 0), gp_Vec2d(0, fromTop ? 250 : -250));
       dim(P(w / 2, o0), P(w / 2, o1), gp_Vec2d(250, 0));

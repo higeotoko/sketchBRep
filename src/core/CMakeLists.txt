@@ -90,6 +90,7 @@ add_library(sbr_core STATIC
   src/DrawingPosts.cpp  # lane posts
   src/DrawingPlanBeams.cpp  # lane submitset
   src/DrawingStructMarks.cpp  # lane structdraw
+  src/DrawingSetCheck.cpp  # lane drawcheck
   src/EnvelopePerformance.cpp  # docs/lanes/energy2b.md
   src/EnergyDocuments.cpp  # docs/lanes/energy3.md
   src/EnergyWeb.cpp  # docs/lanes/energy4.md
