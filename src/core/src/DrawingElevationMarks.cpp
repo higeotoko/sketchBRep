@@ -2,8 +2,8 @@
 // - each window and door seen in an outside wall has its mark (AW2: the 建具表's and the plans'), under it;
 // - each outside finish seen (the walls' outermost layer, the roofs' roofing) is named once on a leader to a place of it
 //   that is seen (not on an opening): 「外壁 窯業系サイディング t16」「屋根 金属板（立平葺き）」;
-// - the openings' heights: one chain of dimensions beyond the height dimensions, from each storey's FL to the sills and
-//   heads of the openings seen on it (the 建具表's 腰高・高さ read on the drawing), on the building's side other than the
+// - the openings' heights: per storey, from its FL to the representative 窓高 (the sill most of its windows seen have) and
+//   内法高 (the head most of its openings seen have), the others in the 建具表, on the building's side other than the
 //   height dimensions' (their extension lines ran through the values beyond them).
 #include "DrawingInternal.h"
 
@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <optional>
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRep_Tool.hxx>
@@ -146,25 +147,48 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
   for (const doc::FloorLevel& l : document.settings().levels)
     if (doc::isFloorLevelName(l.name)) floors.push_back(l.elevation);
   std::sort(floors.begin(), floors.end());
-  std::vector<double> chain;
+  // The coordinator's decision (2026-12-17, 製図の慣行 of the permit's elevations): not every opening's sill and head (a row
+  // of 100s and 200s where the windows differ), but per storey its representative ones only: the 内法高 (FL to the head
+  // most openings seen on it have) and the 窓高 (FL to the sill most of its windows have: openings whose sill is above the
+  // FL). The most frequent (to 10 mm), the lower on a tie.
+  const auto mostCommon = [](const std::vector<double>& values) {
+    std::map<long long, int> count;
+    for (double v : values) ++count[std::llround(v / 10.0)];
+    long long best = 0;
+    int n = 0;
+    for (const auto& [v, c] : count)
+      if (c > n) best = v, n = c;
+    return n > 0 ? std::optional<double>(best * 10.0) : std::nullopt;
+  };
+  std::map<double, std::pair<std::vector<double>, std::vector<double>>> storeys;  // FL -> (sills over FL, heads over FL)
   for (std::size_t i = 0; i < sills.size(); ++i) {
     // The storey the opening is on: the highest FL at or under its sill (a door's sill at the FL).
     double fl = std::nan("");
     for (double f : floors)
       if (f <= sills[i] + 1.0) fl = f;
-    if (!std::isnan(fl)) chain.push_back(fl);
-    chain.push_back(sills[i]);
-    chain.push_back(heads[i]);
+    if (std::isnan(fl)) continue;
+    auto& [s, h] = storeys[fl];
+    if (sills[i] - fl > 50.0) s.push_back(sills[i] - fl);  // a window (a door stands on the FL)
+    h.push_back(heads[i] - fl);
   }
-  std::sort(chain.begin(), chain.end());
-  chain.erase(std::unique(chain.begin(), chain.end(), [](double a, double b) { return b - a < 5.0; }), chain.end());
-  if (chain.size() < 2) return;
   const auto vAt = [&](double z) { return uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), z)).Y(); };
   (void)toWorld;
-  for (std::size_t i = 0; i + 1 < chain.size(); ++i)
-    view.dimensions.push_back({gp_Pnt2d(chainU, vAt(chain[i])), gp_Pnt2d(chainU, vAt(chain[i + 1])),
-                               gp_Vec2d(outward * 10.0 * sp, 0), grouped(chain[i + 1] - chain[i])});
-  view.calculationNotes.push_back("開口の高さ：外側の寸法は、各階の FL から見える開口の下端・上端まで（建具表の腰高・高さ）。開口の下の符号は建具表と同じ。");
+  bool any = false;
+  for (const auto& [fl, sh] : storeys) {
+    std::vector<double> chain{fl};
+    const auto sill = mostCommon(sh.first);
+    const auto head = mostCommon(sh.second);
+    if (sill && (!head || *sill < *head - 5.0)) chain.push_back(fl + *sill);
+    if (head) chain.push_back(fl + *head);
+    for (std::size_t i = 0; i + 1 < chain.size(); ++i) {
+      view.dimensions.push_back({gp_Pnt2d(chainU, vAt(chain[i])), gp_Pnt2d(chainU, vAt(chain[i + 1])),
+                                 gp_Vec2d(outward * 10.0 * sp, 0), grouped(chain[i + 1] - chain[i])});
+      any = true;
+    }
+  }
+  if (any)
+    view.calculationNotes.push_back("開口の高さ：外側の寸法は、各階の FL から代表の窓の下端（窓高）と開口の上端（内法高）まで。"
+                                    "ほかの開口は建具表の腰高・高さ。開口の下の符号は建具表と同じ。");
 }
 
 }  // namespace sbr::draw::detail

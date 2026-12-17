@@ -325,7 +325,7 @@ void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, 
   bool added = false;
   for (const Column& c : columns) {
     // Lane draftfix2 (製図レビュー A-10, 製図の慣行): every column always (a 仕上げ表 shows each finish with what it is on and
-    // its 巾木・廻り縁; one not entered reads 「―」, as the schedule's other blanks).
+    // its 巾木・廻り縁; one not entered reads 「未入力」, as the schedule's other blanks).
     table.headers.insert(table.headers.begin() + static_cast<std::ptrdiff_t>(c.after) + 1, c.header);
     for (std::size_t i = 0; i < rooms.rows.size(); ++i)
       table.rows[i].insert(table.rows[i].begin() + static_cast<std::ptrdiff_t>(c.after) + 1, rooms.rows[i].*c.field);

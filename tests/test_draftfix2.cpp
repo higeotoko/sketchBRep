@@ -76,15 +76,19 @@ TEST_F(DraftFix2, ATableHasNoBlankCellAndNoColumnEmptyOnEveryRow) {
   draw::Table t;
   t.headers = {"符号", "品番", "防火設備", "注", "幅"};
   t.rows = {{"AW1", "", "", "", "740"}, {"AW2", "", "", "", ""}, {"合計", "", "", "", ""}};
-  tidyTableCells(t, {"防火設備"}, "なし");
+  tidyTableCells(t, {"防火設備"}, {"幅"});
   EXPECT_EQ(t.headers, (std::vector<std::string>{"符号", "防火設備", "幅"}));
   for (const auto& row : t.rows) {
     ASSERT_EQ(row.size(), 3u);
     for (const std::string& cell : row) EXPECT_FALSE(cell.empty());
   }
-  EXPECT_EQ(t.rows[1][2], "―");
-  ASSERT_FALSE(t.notes.empty());
-  EXPECT_EQ(t.notes.back(), "―：なし。");
+  // 該当なし 「―」, 未入力 「未入力」 (a total's row: 「―」), each said in the notes.
+  EXPECT_EQ(t.rows[1][1], "―");
+  EXPECT_EQ(t.rows[1][2], "未入力");
+  EXPECT_EQ(t.rows[2][2], "―");
+  ASSERT_EQ(t.notes.size(), 2u);
+  EXPECT_EQ(t.notes[0], "―：該当なし。");
+  EXPECT_EQ(t.notes[1], "未入力：値をまだ入れていない。");
 }
 
 TEST_F(DraftFix2, TheFinishScheduleAndTheAreaTableAreFilledIn) {

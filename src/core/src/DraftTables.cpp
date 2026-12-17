@@ -24,7 +24,8 @@ void replaceAll(std::string& s, const std::string& from, const std::string& to) 
 }
 }  // namespace
 
-void tidyTableCells(draw::Table& table, const std::set<std::string>& keep, const std::string& dashMeaning) {
+void tidyTableCells(draw::Table& table, const std::set<std::string>& keep, const std::set<std::string>& unentered,
+                    const std::string& unenteredWhere, bool dashNote) {
   // The columns empty on every row (of the headers' width), right to left so the places hold.
   for (std::size_t c = table.headers.size(); c-- > 1;) {
     if (keep.count(table.headers[c])) continue;
@@ -37,13 +38,24 @@ void tidyTableCells(draw::Table& table, const std::set<std::string>& keep, const
     for (auto& row : table.rows)
       if (row.size() == n) row.erase(row.begin() + static_cast<std::ptrdiff_t>(c));
   }
-  bool dashed = false;
+  bool dashed = false, missing = false;
   for (auto& row : table.rows) {
     if (row.size() != table.headers.size()) continue;
-    for (std::string& cell : row)
-      if (cell.empty()) cell = kDash, dashed = true;
+    const bool total = !row.empty() && row.front().rfind("合計", 0) == 0;
+    for (std::size_t c = 0; c < row.size(); ++c) {
+      if (!row[c].empty()) continue;
+      if (!total && (unentered.count("*") || unentered.count(table.headers[c]))) {
+        row[c] = "未入力";
+        missing = true;
+      } else {
+        row[c] = kDash;
+        dashed = true;
+      }
+    }
   }
-  if (dashed && !dashMeaning.empty()) table.notes.push_back(std::string(kDash) + "：" + dashMeaning + "。");
+  if (dashed && dashNote) table.notes.push_back(std::string(kDash) + "：該当なし。");
+  if (missing)
+    table.notes.push_back(std::string("未入力：値をまだ入れていない") + (unenteredWhere.empty() ? "" : "（" + unenteredWhere + "で入れる）") + "。");
 }
 
 void squareMetres(draw::Table& table) {

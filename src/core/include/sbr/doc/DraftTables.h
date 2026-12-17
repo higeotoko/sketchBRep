@@ -11,11 +11,15 @@
 namespace sbr::doc {
 class Document;
 
-// The table's empty cells written 「―」 and a note saying what 「―」 means (`dashMeaning`, e.g. 「未入力」; no note when
-// empty or nothing was dashed). Before that, a column empty on every row is taken out, unless its header is in `keep`
-// (a column the table must show: the 仕上げ表's 下地・巾木・廻り縁, the 建具表's 防火設備). The first column is never
-// taken out. Rows of other lengths than the headers are left as they are.
-void tidyTableCells(draw::Table& table, const std::set<std::string>& keep, const std::string& dashMeaning);
+// The table's empty cells written, as drafters tell them apart (the coordinator's decision 2026-12-17): 「未入力」 where a
+// value is to be entered and is not (the columns in `unentered`; "*" every column), 「―」 where nothing applies (the
+// other columns, and every cell of a total's row, its first cell starting 合計). The notes say what each means, when it
+// was written (`unenteredWhere`: where it is entered, e.g. 「室のプロパティ」; `dashNote` false: no note for 「―」).
+// Before that, a column empty on every row is taken out, unless its header is in `keep` (a column the table must show:
+// the 仕上げ表's 下地・巾木・廻り縁, the 建具表's 防火設備). The first column is never taken out. Rows of other lengths
+// than the headers are left as they are.
+void tidyTableCells(draw::Table& table, const std::set<std::string>& keep, const std::set<std::string>& unentered,
+                    const std::string& unenteredWhere = {}, bool dashNote = true);
 
 // 「m2」 in the table's headers, cells and notes written 「m²」 (one unit on every sheet).
 void squareMetres(draw::Table& table);

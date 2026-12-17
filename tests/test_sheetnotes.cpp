@@ -136,10 +136,10 @@ TEST_F(SheetNotes, FinishScheduleColumnsOnlyWhenGiven) {
   EXPECT_EQ(at("床の下地"), at("床") + 1);
   EXPECT_EQ(at("巾木"), at("床の下地") + 1);
   EXPECT_EQ(at("廻り縁"), at("天井の下地") + 1) << testing::PrintToString(t.headers);
-  ASSERT_EQ(std::count(t.headers.begin(), t.headers.end(), "壁の下地"), 1);  // nobody gave one: shown, 「―」
+  ASSERT_EQ(std::count(t.headers.begin(), t.headers.end(), "壁の下地"), 1);  // nobody gave one: shown, 「未入力」
   ASSERT_NE(row(t, "台所"), nullptr);
   EXPECT_EQ((*row(t, "台所"))[static_cast<std::size_t>(at("巾木"))], "木製 H60");
-  EXPECT_EQ((*row(t, "台所"))[static_cast<std::size_t>(at("壁の下地"))], "―");
+  EXPECT_EQ((*row(t, "台所"))[static_cast<std::size_t>(at("壁の下地"))], "未入力");
 }
 
 TEST_F(SheetNotes, WholeHouseVentilationTable) {

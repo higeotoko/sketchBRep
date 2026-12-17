@@ -6722,7 +6722,7 @@ bool tableHasContent(const draw::Table& table, int which) {
     bool any = false;
     for (const auto& row : table.rows)
       for (std::size_t c = 2; c < row.size(); ++c)
-        any |= !row[c].empty() && row[c] != "―" && row[c] != "対象外";  // lane draftfix2: the cells written for blanks
+        any |= !row[c].empty() && row[c] != "―" && row[c] != "未入力" && row[c] != "対象外";  // lane draftfix2: written for blanks
     return any;  // no finishes given: nothing
   }
   return true;
@@ -7210,7 +7210,7 @@ draw::Table scheduleTable(const Document& document, int which) {
     t.notes = {"寸法は mm。符号は、手で決めたものはそのまま、ほかは種類・建具・幅・高さ・防火設備が同じ開口に同じものを付けています。",
                "平面図の開口の横の符号と同じです。モデルから読んだ今の値です。"};
     // Lane draftfix2 (製図レビュー A-10): no blank cell; 品番・注 only when some opening has one, the 防火設備 always.
-    tidyTableCells(t, {"防火設備"}, "なし・未入力");
+    tidyTableCells(t, {"防火設備"}, {"品番"});  // 防火設備・注: 「―」 (none); 品番 not chosen: 「未入力」
   } else if (which == 1) {
     const RoomSchedule s = roomSchedule(document);
     t.title = "室の表";
@@ -7798,7 +7798,7 @@ draw::Table scheduleTable(const Document& document, int which) {
     finishScheduleColumns(document, s, t);  // lane sheetnotes: 下地・巾木・廻り縁・内装制限 (SheetNotes.cpp)
     // Lane draftfix2 (製図レビュー A-10): the 下地・巾木・廻り縁 always (a 仕上げ表 shows the finish with what it is on), no
     // blank cell, the 床高 only when some room has one.
-    tidyTableCells(t, {"床の下地", "巾木", "壁の下地", "天井の下地", "廻り縁"}, "未入力（室のプロパティで入れる）");
+    tidyTableCells(t, {"床の下地", "巾木", "壁の下地", "天井の下地", "廻り縁"}, {"*"}, "室のプロパティ");
   } else {
     const AreaTable a = areaTable(document);
     t.title = "面積の表";
@@ -7855,7 +7855,7 @@ draw::Table scheduleTable(const Document& document, int which) {
       }
       if (!line.empty()) t.notes.push_back(line);
     }
-    tidyTableCells(t, {}, "");  // lane draftfix2 (A-10): the totals' rows' other cells (「―」 says itself: no note)
+    tidyTableCells(t, {}, {}, {}, false);  // lane draftfix2 (A-10): the totals' rows' other cells (「―」 says itself: no note)
   }
   // Lane draftfix2 (製図レビュー C): one unit, m², on the 建具表・室の表・面積の表・仕上げ表 (the structural tables are another lane's).
   if (which >= 0 && which <= 3) squareMetres(t);
