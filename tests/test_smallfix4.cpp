@@ -280,9 +280,25 @@ TEST_F(Alarms, ThePlansLegendNamesTheOrdinance) {
     spec.paper = "A3";
     const auto sheet = sbr::draw::layoutSheet(*made, spec);
     EXPECT_TRUE(sheet);
+    // lane drawcheck: a long legend row is written on two lines, the second right under the first: read as one row
+    const auto opened = [](const std::string& t) {
+      int depth = 0;
+      for (std::size_t k = 0; k < t.size(); ++k) {
+        if (t.compare(k, 3, "（") == 0) ++depth;
+        if (t.compare(k, 3, "）") == 0) --depth;
+      }
+      return depth > 0;
+    };
     std::string out;
     for (const auto& i : sheet->items)
-      if (i.text.find("住宅用防災機器（煙式感知器）") == 0) out = i.text;
+      if (i.text.find("住宅用防災機器（煙式感知器）") == 0 && !i.points.empty()) {
+        out = i.text;
+        for (const auto& j : sheet->items)
+          if (&j != &i && j.kind == sbr::draw::Item::Kind::Text && !j.points.empty() &&
+              std::abs(j.points[0].X() - i.points[0].X()) < 1e-6 && std::abs(i.points[0].Y() - j.points[0].Y() - 5.0 * sheet->scale) < 1e-6 &&
+              opened(out))  // broken in its brackets: the next line goes on
+            out += j.text;
+      }
     return out;
   };
   ok("set_project_outline", {{"items", {{"region", "none"}}}});
