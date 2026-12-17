@@ -532,9 +532,9 @@ TEST_F(Quantities, PlansCircleTheThroughColumns) {
   ASSERT_TRUE(view) << view.error();
   int rings = 0;
   for (const auto& item : view->items)
-    rings += item.kind == draw::Item::Kind::Arc && item.pen == draw::Pen::Visible && item.radius > 30.0 && item.radius < 120.0 &&  // docs/362: not the anchor bolts (M12) beside the columns
-               // docs/328: round the column (about its half diagonal), not larger
-             std::abs(item.sweep - 2 * M_PI) < 1e-9;
+    rings += item.kind == draw::Item::Kind::Arc && item.pen == draw::Pen::Visible && item.radius > 30.0 && item.radius < 200.0 &&  // docs/362: not the anchor bolts (M12) beside the columns
+               // lane submitset (模擬審査 S-2): the structure drawings' ring, 1.5 mm on paper (150 at 1:100), not the 0.9 mm of docs/328
+             item.radius >= 150.0 - 1e-6 && std::abs(item.sweep - 2 * M_PI) < 1e-9;
   EXPECT_EQ(rings, through);
   EXPECT_TRUE(view->symbols.count("through_column"));
   // A framing plan (the members drawn as they are) does not ring them by its cut; lane floorfound (D-24): the 1階床伏図
