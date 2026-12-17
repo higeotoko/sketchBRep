@@ -3,6 +3,7 @@
 #include "sbr/doc/DraftTables.h"  // lane draftfix2
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
+#include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include <ctime>
 #include <regex>  // lane hlast
 #include "sbr/doc/DrawingStyle.h"  // lane hlast: the areas' rounding
@@ -8830,6 +8831,35 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         onSheet = true;
       }
     if (!onSheet && !equipment.rows.empty()) planned.push_back({equipment.title, std::nullopt, equipment, {}});  // docs/224
+  }
+  // Lane mep1 (docs/lanes/mep1.md): the building services drawings (規則第1条の3 第4項 表一), when the model has any of
+  // them: a 給排水衛生・電気設備図 per storey (the storey's plan, cut and seen as it is), the 配管設備の系統図, the 電気設備の
+  // 構造詳細図 and the two tables. Lane submitset: each is of the 提出用 set (isMepSheet / mepSheetPurpose).
+  if (!enough())
+  if (hasMepInput(document)) {
+    std::vector<Planned> services;
+    const std::string planWords = " 平面図";
+    for (const Planned& p : planned) {
+      if (!p.view || p.view->kind != draw::ViewKind::Plan || !p.view->framingPreset.empty() || !p.view->bracingFloor.empty() ||
+          p.view->insulation || p.view->columnJoints || p.view->pilePlan)
+        continue;
+      std::string storey;
+      if (p.name.size() > planWords.size() && p.name.compare(p.name.size() - planWords.size(), planWords.size(), planWords) == 0)
+        storey = p.name.substr(0, p.name.size() - planWords.size());
+      else if (p.name != "平面図")
+        continue;
+      Planned q{mepPlanTitle(storey), p.view, std::nullopt, {}};
+      q.view->mep = true;
+      q.view->title = q.name;
+      services.push_back(std::move(q));
+    }
+    for (Planned& q : services) planned.push_back(std::move(q));
+    planned.push_back({kPlumbingSystemTitle, std::nullopt, std::nullopt, {}, plumbingSystemView(document, spec.scale), spec.scale});
+    planned.push_back({kElectricalDetailTitle, std::nullopt, std::nullopt, {}, electricalDetailView(document, spec.scale), spec.scale});
+    const draw::Table materials = pipeMaterialTable(document);
+    planned.push_back({materials.title, std::nullopt, materials, {}});
+    const draw::Table specification = plumbingSpecTable(document);
+    planned.push_back({specification.title, std::nullopt, specification, {}});
   }
   if (document.settings().siteBoundary) {
     auto site = draw::sitePlanView();

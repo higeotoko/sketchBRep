@@ -144,6 +144,8 @@ add_library(sbr_core STATIC
   src/RegionOrdinances.cpp  # docs/lanes/region2.md
   src/SashCatalog.cpp  # docs/lanes/sash.md
   src/Fixtures.cpp  # docs/lanes/fixtures.md
+  src/Mep.cpp  # docs/lanes/mep1.md
+  src/MepDrawing.cpp
   src/Skp.cpp
   src/DrawingLayout.cpp
   src/Drawing.cpp

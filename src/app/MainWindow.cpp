@@ -21,6 +21,7 @@
 #include <QTabWidget>
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
+#include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/KernelError.h"
 #include "DrawingExport.h"
@@ -754,6 +755,16 @@ void MainWindow::buildUi() {
     QTimer::singleShot(0, this, [this, id, change] {
       const nlohmann::json a = nlohmann::json::parse(change.toStdString(), nullptr, false);
       if (!a.is_object()) return;
+      if (a.contains("drain_to") || a.contains("hot")) {  // lane mep1: where it drains, hot water
+        std::optional<std::string> drain, hot;
+        if (a.contains("drain_to") && a.at("drain_to").is_string()) drain = a.at("drain_to").get<std::string>();
+        if (a.contains("hot") && a.at("hot").is_string()) hot = a.at("hot").get<std::string>();
+        const Status s = doc::setFixturePlumbing(modeler_, id, drain, hot);
+        if (!s) reportError(tr("器具を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+        else setStatus(tr("器具の配管のつながりを変えました（配管設備の系統図に出ます。Ctrl+Z で戻せます）"));
+        refreshPanels();
+        return;
+      }
       doc::FixtureChange c;
       if (a.contains("product") && a.at("product").is_string()) c.product = a.at("product").get<std::string>();
       if (a.contains("front") && a.at("front").is_array() && a.at("front").size() == 2)
@@ -2971,6 +2982,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
                           "クリックで置く。空気の向きがある物は、押して空気の向きへドラッグ"));
     auto* kinds = new QMenu(button);
     for (const auto& [key, label] : doc::Modeler::deviceKinds()) {
+      if (doc::isMepDeviceKind(key)) continue;  // lane mep1: under 設備
       const std::string kind = key;
       kinds->addAction(QString::fromStdString(label), this, [this, kind] { chooseDevice(kind); })
           ->setObjectName(QStringLiteral("deviceKind_") + QString::fromStdString(kind));
@@ -3024,6 +3036,33 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
       }
     }
     button->setMenu(kinds);
+    bar->addWidget(button);
+  }
+  {
+    // Lane mep1 (docs/lanes/mep1.md): the building services' points (電気・給排水・ガス), put with a click like the devices
+    // (the 機器 tool), and the 配管設備's tables. The fixtures drain to the nearest basin by themselves.
+    auto* button = new QToolButton(bar);
+    button->setObjectName(QStringLiteral("architectureServices"));
+    button->setText(tr("設備"));
+    button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    button->setPopupMode(QToolButton::InstantPopup);
+    button->setToolTip(tr("設備：分電盤・受電点・水道メーター・止水弁・通気管・ガス栓など（給排水衛生・電気設備図に出ます）。"
+                          "種類を選んでクリックで置きます。器具の排水は最寄りの汚水ますへ自動でつながります"));
+    auto* menu = new QMenu(button);
+    menu->setObjectName(QStringLiteral("servicesMenu"));
+    for (const char* system : {"electrical", "plumbing", "gas"}) {
+      menu->addSection(QString::fromStdString(doc::mepSystemLabel(system)));
+      for (const doc::MepDeviceKind& k : doc::mepDeviceKinds()) {
+        if (k.system != system) continue;
+        const std::string kind = k.key;
+        menu->addAction(QString::fromStdString(k.label), this, [this, kind] { chooseDevice(kind); })
+            ->setObjectName(QStringLiteral("serviceKind_") + QString::fromStdString(kind));
+      }
+    }
+    menu->addSeparator();
+    menu->addAction(tr("配管設備の使用材料表・仕様書・電源の種類..."), this, [this] { showPlumbingDialog(); })
+        ->setObjectName(QStringLiteral("plumbingDialogAction"));
+    button->setMenu(menu);
     bar->addWidget(button);
   }
   {
@@ -3501,6 +3540,7 @@ void MainWindow::buildAiBridge() {
         {"site_road", [this] { showSiteRoadDialog(); }},
         {"site_drainage", [this] { showSiteDrainageDialog(); }},
         {"site_fence", [this] { showSiteFenceDialog(); }},  // docs/lanes/fence.md
+        {"plumbing", [this] { showPlumbingDialog(); }},  // lane mep1
         // docs/lanes/porch.md: {"id": a porch} or {"host": a wall, "index": its door's number, "type": canopy / ground}.
         // docs/lanes/baywindow.md: {"id": a bay window} or {"host": a wall, "index": its window's number}.
         {"bay_window", [this, a] { showBayWindowDialog(a.value("id", a.value("host", std::string())), a.value("index", 0)); }},

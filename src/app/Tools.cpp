@@ -6,6 +6,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SashCatalog.h"
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
+#include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 
 #include "Messages.h"
 
@@ -2814,6 +2815,7 @@ bool DeviceTool::flows(const std::string& kind) {
 }
 
 double DeviceTool::heightFor(const std::string& kind) {
+  if (doc::isMepDeviceKind(kind)) return doc::mepDeviceHeight(kind);  // lane mep1
   if (kind == "exhaust_fan" || kind == "range_hood" || kind == "supply_vent") return 2100.0;
   if (kind == "smoke_detector" || kind == "heat_detector") return 2300.0;
   if (kind == "cooking_appliance") return 850.0;

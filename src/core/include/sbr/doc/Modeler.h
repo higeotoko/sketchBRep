@@ -401,6 +401,8 @@ class Modeler {
   Status setSiteDrainage(const std::string& json);
   // docs/lanes/fence.md: the site's fences (SiteFence.h), as JSON; "{}" takes them away. One undo step.
   Status setSiteFences(const std::string& json);
+  // Lane mep1 (docs/lanes/mep1.md): the services' tables and supply as given (Mep.h, normalizePlumbing); one undo step.
+  Status setPlumbing(const std::string& json, const std::string& name = "Plumbing");
   // Lane district: 地区計画・建築協定 as kept (DistrictPlan.h normalizeDistrictPlan), one undo step.
   Status setDistrictPlan(const std::string& json);
   // Lane frame238 (B): the joints' form and fastening (FrameJoints.h frameJointsText's text, checked there). One undo step.

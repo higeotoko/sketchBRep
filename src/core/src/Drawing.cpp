@@ -24,6 +24,7 @@
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
+#include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include "sbr/doc/SectionRooms.h"  // lane hdraw
@@ -4659,6 +4660,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           if (const auto ceiling = doc::ceilingOver(roomCeilingList, p); ceiling && p.Z() > *ceiling + 1.0) continue;
           const auto device = o.attributes.find("device");
           if (device == o.attributes.end()) continue;
+          // Lane mep1: the services' points on the services plans (with the water heater), the others on the plans.
+          if (spec.mep ? doc::mepSystemOf(device->second).empty() : doc::isMepDeviceKind(device->second)) continue;
           gp_Vec2d airflow(1, 0);
           if (const auto a = o.attributes.find("device_airflow"); a != o.attributes.end()) {
             double x = 0, y = 0;
@@ -5658,6 +5661,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     doc::addSectionRooms(document, spec, proj.toLocal, view.items, view.dimensions, view.dimensionTextHeight, view.bracingMarks, ceilings);
     for (Item& i : ceilings) view.items.push_back(std::move(i));
   }
+  if (spec.mep && spec.kind == ViewKind::Plan) doc::addMepPlanMarks(document, spec, view);  // lane mep1
   if (spec.window) clipToWindow(view, *spec.window);  // docs/383
   if (view.items.empty() && view.grids.empty()) {
     return R::failure(cutting ? "Nothing on this side of the cut: check the cut height or the side looked at"
@@ -5747,6 +5751,8 @@ std::vector<Item> deviceSymbol(const std::string& kind, const gp_Pnt2d& at, cons
     box(1.5, 1.5);
     seg(P(-1.5, -1.5), P(1.5, 1.5));
     seg(P(-1.5, 1.5), P(1.5, -1.5));
+  } else {
+    for (Item& i : mepSymbol(kind, at, unit)) out.push_back(std::move(i));  // lane mep1
   }
   return out;
 }

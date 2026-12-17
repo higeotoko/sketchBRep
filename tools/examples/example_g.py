@@ -514,6 +514,42 @@ def build(path: str) -> list[dict]:
     # クリックするのと同じ置き方（front を渡さない）。キッチンは左右反転（シンクを南の端に。こんろは機器のこんろ等が北の端）。
     c += [call("place_fixture", {"product": p, "position": [px, py, FL1], **({"mirrored": True} if m else {})})
           for p, (px, py), m in FIXTURES]
+    # 10c. 設備図（docs/lanes/mep1.md、規則1条の3 第4項 表一（五）（十））：点（受電点・電力量計・分電盤・水道メーター・止水弁・
+    # 通気管・ガス）、配管設備の使用材料表・仕様書、電源の種類。器具の排水は最寄りの汚水ますへ自動でつながる。位置も値も架空。
+    MEP_F = "架空（例題）"
+    c += [
+        dev("water_meter", [15500, 6500, 0], note="20φ（架空）"),
+        dev("stop_valve", [15000, 6500, 0], note="20φ（架空）"),
+        dev("service_point", [W + 400, 6000, FL2 + 1700], note="架空引込み（架空）"),
+        dev("power_meter", [W + 400, 6500, FL1 + 1500]),
+        dev("distribution_board", [x(10), 5300, FL1 + 1800], note="主幹 50A（架空）"),
+        dev("vent_pipe", [5000, 9000, FL1], note="VP50（架空）"),
+        dev("vent_pipe", [11600, 2900, FL1], note="VP50（架空）"),
+        dev("gas_meter", [-400, 5000, 0], note="都市ガス（架空）"),
+        dev("gas_cock", [500, 4150, FL1 + 600]),
+        call("set_pipe_materials", {"rows": [
+            {"system": "service", "place": "屋外埋設", "material": "水道用ポリエチレン二層管", "diameter": "20φ", "source": MEP_F},
+            {"system": "water", "place": "床下・壁内", "material": "架橋ポリエチレン管", "diameter": "13・16φ",
+             "measure": "保温材付き（防露）", "source": MEP_F},
+            {"system": "hot_water", "place": "床下・壁内", "material": "架橋ポリエチレン管", "diameter": "13・16φ",
+             "measure": "保温材付き", "source": MEP_F},
+            {"system": "drain", "place": "屋外埋設", "material": "硬質ポリ塩化ビニル管（VU）", "diameter": "100φ", "source": MEP_F},
+            {"system": "drain", "place": "床下", "material": "硬質ポリ塩化ビニル管（VP）", "diameter": "40・50・75φ", "source": MEP_F},
+            {"system": "vent", "place": "壁内", "material": "硬質ポリ塩化ビニル管（VP）", "diameter": "50φ", "source": MEP_F},
+            {"system": "gas", "place": "屋外・床下", "material": "ガス用ポリエチレン管・フレキ管（ガス事業者の指定品）", "source": MEP_F}]}),
+        call("set_plumbing_spec", {"items": {
+            "corrosion": "地中埋設の金属管なし（樹脂管）（架空：例題）",
+            "safety_device": "給湯器に逃し弁・過熱防止装置（製品の標準）（架空：例題）",
+            "backflow": "水栓は有効な吐水口空間を確保する（架空：例題）",
+            "freeze": "屋外露出部の給水管に保温材を巻く（架空：例題）",
+            "tank_rust": "該当なし（給水タンクを設けない直結給水のため）（架空：例題）",
+            "water_hammer": "給水管にはウォーターハンマー防止措置を行う（水撃防止器）（架空：例題）",
+            "gas_joint": "ねじ接合（ガス事業者の施工）（架空：例題）",
+            "gas_overflow": "マイコンメーター（ガスメーター）による（架空：例題）",
+            "trap": "器具トラップの封水深 50〜100 mm（製品）（架空：例題）"}}),
+        call("set_electrical_service", {"supply": "単相3線式 100V/200V", "service": "架空引込み", "source": MEP_F}),
+        call("mep_review", stop=False),
+    ]
     # 11. 開口の採光・換気・省エネ（法22条区域なので、外壁開口部の防火設備は求められない＝入れない）
     win_hosts = [S1, S1L, E1, NB, W1_, NA, S2, E2, N2, W2_]
     c.append(call("set_room_ventilation", {"id": "$rSEN.id", "fan_m3h": 100, "fan_unit": "浴室換気扇（架空）"}))

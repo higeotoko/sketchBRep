@@ -167,6 +167,7 @@ add_executable(sbr_core_tests
   test_regionhiro.cpp  # 広島県・庄原市、省エネの地域区分・積雪の式・がけの上下 (docs/lanes/regionhiro.md)
   test_sash.cpp  # サッシのカタログ (docs/lanes/sash.md)
   test_fixtures.cpp  # 衛生器具 (docs/lanes/fixtures.md)
+  test_mep.cpp  # 設備図 段 1 (docs/lanes/mep1.md)
   test_intake_lane.cpp  # 受付票・手数料算定表、付近見取図、採光の区分の推し (docs/lanes/intake.md)
   test_height2.cpp  # 令132条の区域・日影規制の対象 (docs/lanes/height2.md)
   test_trimedit.cpp  # lane trimedit: points on edges, trim / extend (docs/lanes/trimedit.md)
@@ -200,6 +201,7 @@ set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
   COMPILE_DEFINITIONS SBR_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 set_source_files_properties(test_frame_opening_side_columns.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_mep.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane mep1
 target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_json GTest::gtest_main)
 # Lane perfdrawings3: the hidden lines worked out in processes of their own (sbr_cli --hlr-job), when sbr_cli is built.
 if(TARGET sbr_cli)

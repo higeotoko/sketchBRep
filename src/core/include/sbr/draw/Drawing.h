@@ -213,6 +213,9 @@ struct ViewSpec {
   // or "lower" (the 下屋 round the second storey: the 下屋伏図), by the frame's members' roof_zone; frame members of the
   // other zone are left out. Empty: both (as before, when a frame has no 下屋).
   std::string roofZone;
+  // Lane mep1 (docs/lanes/mep1.md): a plan of the building services (給排水衛生・電気設備図): the services' points (and
+  // the water heater) instead of the other devices, and each fixture's taps, drain and where it drains to (Mep.h).
+  bool mep = false;
 };
 
 // Lane roofframe (D-21): how many 垂木 of each run a 小屋伏図 draws (the rest are told in a note).

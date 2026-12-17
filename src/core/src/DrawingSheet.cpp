@@ -20,6 +20,7 @@
 #include "sbr/doc/DrawingStyle.h"  // lane hdraw
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
+#include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::draw {
@@ -1236,6 +1237,11 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       std::string words = note.empty() ? label : label + "　" + note;
       if (!alarmLaw.empty() && (key == "smoke_detector" || key == "heat_detector")) words += "（" + alarmLaw + "）";
       hatches.push_back({1000 + static_cast<int>(deviceKinds.size()) - 1, words});
+    }
+  for (const auto& [key, label] : mepMarkKinds())  // lane mep1: the fixtures' taps and drains on a services plan
+    if (symbols.count(key)) {
+      deviceKinds.push_back(key);
+      hatches.push_back({1000 + static_cast<int>(deviceKinds.size()) - 1, label});
     }
   if (symbols.count("airflow")) hatches.push_back({19, "空気の流れ（給気口から排気まで、換気経路の表の経路）"});  // A2-2
   // docs/335: the 防火設備 drawn, a row per specification.

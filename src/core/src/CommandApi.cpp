@@ -3,6 +3,7 @@
 #include "sbr/doc/RegionOrdinances.h"  // docs/lanes/region2.md
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
+#include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/SheetScales.h"  // lane hfinish
 #include "sbr/doc/LabelEdits.h"   // lane f6
@@ -1844,7 +1845,8 @@ json devicesJson(const doc::Document& document) {
               {"airflow", d.airflow ? json::array({d.airflow->X(), d.airflow->Y()}) : json(nullptr)},
               {"note", d.note}, {"mount", d.mount}, {"fuel", d.fuel},
               {"heat", d.heat ? json(*d.heat) : json(nullptr)}, {"sealed", d.sealed}, {"hood", d.hood},
-              {"flow_m3h", d.flowM3h ? json(*d.flowM3h) : json(nullptr)}, {"flow_source", d.flowSource}};
+              {"flow_m3h", d.flowM3h ? json(*d.flowM3h) : json(nullptr)}, {"flow_source", d.flowSource},
+              {"system", doc::mepSystemOf(d.kind)}};  // lane mep1: electrical / plumbing / gas, "" for the others
     json room = nullptr;
     for (const Room& r : rooms)
       if (d.position.Z() >= r.z0 && d.position.Z() < r.z1 && inside(r.info.centre, d.position.X(), d.position.Y())) {
@@ -2074,9 +2076,15 @@ const std::vector<CommandDef>& commands() {
        "(fans and range hoods: out; supply vents: in; undercuts: through the door) and an optional one-line 'note' for the "
        "legend (\"100φ・防火覆い付 FL+2100\"). Drawn on the plan of its storey with the MLIT manual's symbols. "
        "A detector's 'mount': ceiling (天井付け: 壁・はりから 0.6 m 以上) or wall (壁付け: 天井から下へ 0.15〜0.5 m; its z "
-       "the detector's centre), as stage 3 looks at its place (docs/lanes/smallfix.md).",
+       "the detector's centre), as stage 3 looks at its place (docs/lanes/smallfix.md). Lane mep1 (docs/lanes/mep1.md): the "
+       "building services' points for the 給排水衛生・電気設備図 (規則1条の3 第4項 表一（五）（十）): service_point (受電点), "
+       "power_meter (電力量計), distribution_board (分電盤), water_meter (水道メーター), stop_valve (止水弁), outdoor_tap "
+       "(屋外水栓), drain_stack (排水立て管; an upper storey's fixtures drain to the nearest), vent_pipe (通気管), trap "
+       "(排水トラップ outside a fixture), cleanout (掃除口), gas_meter, gas_cock; drawn on the services plans only "
+       "(plumbing_info reads the connections).",
        SCHEMA({"type": "object", "properties": {
-         "kind": {"type": "string", "enum": ["smoke_detector", "heat_detector", "exhaust_fan", "range_hood", "supply_vent", "water_heater", "floor_hatch", "undercut", "cooking_appliance"]},
+         "kind": {"type": "string", "enum": ["smoke_detector", "heat_detector", "exhaust_fan", "range_hood", "supply_vent", "water_heater", "floor_hatch", "undercut", "cooking_appliance",
+                                             "service_point", "power_meter", "distribution_board", "water_meter", "stop_valve", "outdoor_tap", "drain_stack", "vent_pipe", "trap", "cleanout", "gas_meter", "gas_cock"]},
          "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
          "airflow": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
          "note": {"type": "string"},
@@ -6936,6 +6944,96 @@ const std::vector<CommandDef>& commands() {
        "参考値内 / 要確認 / 目安より狭い / 未評価, text, room_inner. stale: the catalog no longer has its product. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::fixturesJson(m.document())); }},
+      // Lane mep1 (docs/lanes/mep1.md): the building services drawings' inputs and their review.
+      {"set_pipe_materials",
+       "Lane mep1: the 配管設備の使用材料表 (規則1条の3 第4項 表一（十）「配管設備に用いる材料の種別」), the whole list "
+       "replaced ([] takes all away): 'rows' [{system: service (引込み管) / water (給水管) / hot_water (給湯管) / drain "
+       "(排水管) / vent (通気管) / gas (ガス管), material (材料の種別, required, e.g. 硬質ポリ塩化ビニル管), place (部位: "
+       "屋外埋設・床下 …), diameter (\"20φ\"), measure (保温・防露・防食), source}], one line each. Only what the person "
+       "said: never a guessed material. One undo step. Drawn as the set's 配管設備の使用材料表. plumbing_info reads it.",
+       SCHEMA({"type": "object", "properties": {"rows": {"type": "array", "items": {"type": "object", "properties": {
+                   "system": {"type": "string", "enum": ["service", "water", "hot_water", "drain", "vent", "gas"]},
+                   "material": {"type": "string"}, "place": {"type": "string"}, "diameter": {"type": "string"},
+                   "measure": {"type": "string"}, "source": {"type": "string"}}, "required": ["system", "material"]}}},
+               "required": ["rows"]}),
+       [](doc::Modeler& m, const json& a) {
+         std::vector<doc::PipeMaterial> rows;
+         const json& list = a.at("rows");
+         if (!list.is_array()) throw ApiError("'rows' is a list");
+         for (const json& r : list) {
+           if (!r.is_object()) throw ApiError("each row is an object");
+           rows.push_back({r.value("system", std::string()), r.value("place", std::string()), r.value("material", std::string()),
+                           r.value("diameter", std::string()), r.value("measure", std::string()), r.value("source", std::string())});
+         }
+         if (const Status done = doc::setPipeMaterials(m, rows); !done) throw ApiError(done.message());
+         return json::parse(doc::plumbingInfoJson(m.document()));
+       }},
+      {"set_plumbing_spec",
+       "Lane mep1: the 配管設備の仕様書 (規則1条の3 第4項 表一（十）), its nine items as the person writes them: 'items' "
+       "{key: text} with keys corrosion (腐食防止の措置), safety_device (圧力タンク・給湯設備の安全装置の種別), backflow "
+       "(水栓の逆流防止の措置), freeze (給水管の防凍の措置), tank_rust (金属製の給水タンク等のさび止め), water_hammer "
+       "(ウォーターハンマー防止の措置), gas_joint (ガス栓の接合方法), gas_overflow (ガスの過流出の停止機構の種別), trap "
+       "(排水トラップの深さ及び付着・沈殿しない措置). Keys given change (\"\" takes one away), the rest stay; one line, up to "
+       "200 characters; an item that does not apply is written so (「該当なし（直結給水のため）」). No default is filled in "
+       "(plumbing_info's spec_items show the manual's example words). One undo step.",
+       SCHEMA({"type": "object", "properties": {"items": {"type": "object", "additionalProperties": {"type": "string"}}},
+               "required": ["items"]}),
+       [](doc::Modeler& m, const json& a) {
+         const json& items = a.at("items");
+         if (!items.is_object()) throw ApiError("'items' is an object {key: text}");
+         std::map<std::string, std::string> given;
+         for (const auto& [key, value] : items.items()) {
+           if (!value.is_string()) throw ApiError("'" + key + "' is a text");
+           given[key] = value.get<std::string>();
+         }
+         if (const Status done = doc::setPlumbingSpec(m, given); !done) throw ApiError(done.message());
+         return json::parse(doc::plumbingInfoJson(m.document()));
+       }},
+      {"set_electrical_service",
+       "Lane mep1: the electricity's supply as the person gives it (規則1条の3 第4項 表一（五）「常用の電源…の種類」): "
+       "'supply' (e.g. 単相3線式 100V/200V), 'service' (how it comes in: 架空引込み・地中引込み), 'note', 'source' (the "
+       "power company's papers …); the whole replaced (none given: taken away). The places are place_device's "
+       "service_point / power_meter / distribution_board. Drawn on the services plans and the 電気設備の構造詳細図. One "
+       "undo step.",
+       SCHEMA({"type": "object", "properties": {"supply": {"type": "string"}, "service": {"type": "string"},
+               "note": {"type": "string"}, "source": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         const doc::ElectricalService s{textOr(a, "supply", {}), textOr(a, "service", {}), textOr(a, "note", {}),
+                                        textOr(a, "source", {})};
+         if (const Status done = doc::setElectricalService(m, s); !done) throw ApiError(done.message());
+         return json::parse(doc::plumbingInfoJson(m.document()));
+       }},
+      {"set_fixture_plumbing",
+       "Lane mep1: where a sanitary fixture ('id', list_fixtures) drains to and whether it has hot water: 'drain_to' auto "
+       "(the nearest 汚水ます; an upper storey's fixture: the nearest drain_stack) / basin:N (the N-th point of "
+       "set_site_drainage, from 1; not a 雨水ます) / a drain_stack's id; 'hot' auto (by its kind: a unit bath, washbasin and "
+       "kitchen have hot water, a toilet and a washing machine pan not) / yes / no. Keys not given stay. One undo step. "
+       "plumbing_info reads the fixtures' connections and the system.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "drain_to": {"type": "string"},
+               "hot": {"type": "string", "enum": ["auto", "yes", "no"]}}, "required": ["id"]}),
+       [](doc::Modeler& m, const json& a) {
+         std::optional<std::string> drain, hot;
+         if (a.contains("drain_to")) drain = text(a, "drain_to");
+         if (a.contains("hot")) hot = text(a, "hot");
+         if (const Status done = doc::setFixturePlumbing(m, text(a, "id"), drain, hot); !done) throw ApiError(done.message());
+         return json::parse(doc::plumbingInfoJson(m.document()));
+       }},
+      {"plumbing_info",
+       "Read only (lane mep1): what the services drawings are made of: 'materials' (set_pipe_materials), 'spec' and "
+       "'spec_items' [{key, words (表一's), value or null, example (the MLIT manual's 作成例 words; never filled in)}] "
+       "(set_plumbing_spec), 'electrical' (set_electrical_service), 'fixtures' [{id, kind, label, room, level, hot, "
+       "hot_given, reheat, drain_to, drain_name, drain_given, drain_missing}] (set_fixture_plumbing), 'basins' (the "
+       "drainage points a fixture may drain to, key basin:N), 'system' {supply, drain, electrical: [{id, parent, kind, "
+       "label, note, hot}], end (配管設備の末端の連結先), notes (what is missing)}, 'point_kinds' (place_device's services "
+       "kinds) and 'pipe_systems'. The routes of the pipes are not modelled (stage 2).",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::plumbingInfoJson(m.document())); }},
+      {"mep_review",
+       "Read only (lane mep1): the building services drawings' 明示すべき事項 (規則1条の3 第4項 表一（三）（五）（十）, the "
+       "MLIT manual's checklist 11-1〜11-5) with what is given: rows [{number, item, drawing, state 未入力 / 入力不足 / "
+       "入力済み / 要確認 / 未評価, details}]. Never a pass: what the permit office accepts is theirs to say.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::mepReviewJson(m.document())); }},
       // docs/lanes/region2.md: the region's rules on the site's shape and place, as stage 1 (and 3, 10) show them.
       {"site_ordinance",
        "docs/lanes/region2.md: the region's rules that need the site's shape or address, checked as the permit rows show "
@@ -9258,6 +9356,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "district_plan",  // lane district
       "sash_catalog", "opening_sashes",  // docs/lanes/sash.md
       "fixture_catalog", "list_fixtures",  // docs/lanes/fixtures.md
+      "plumbing_info", "mep_review",  // lane mep1
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
       "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
@@ -9337,6 +9436,8 @@ const std::map<std::string, std::string>& readBacks() {
       {"generate_frame", "check_frame"}, {"set_frame_member_sections", "check_frame"}, {"generate_foundation", "check_foundation"}, {"set_foundation_piles", "foundation_piles"},  // docs/lanes/pile1.md
       {"place_device", "list_devices"}, {"change_device", "list_devices"},
       {"place_fixture", "list_fixtures"}, {"change_fixture", "list_fixtures"},  // docs/lanes/fixtures.md
+      {"set_pipe_materials", "plumbing_info"}, {"set_plumbing_spec", "plumbing_info"},  // lane mep1
+      {"set_electrical_service", "plumbing_info"}, {"set_fixture_plumbing", "plumbing_info"},
       // openings
       {"place_openings", "list_openings"}, {"set_opening_size", "list_openings"}, {"copy_opening", "list_openings"},
       {"move_opening", "list_openings"}, {"delete_openings", "list_openings"}, {"point_opening_fitting", "list_openings"},
