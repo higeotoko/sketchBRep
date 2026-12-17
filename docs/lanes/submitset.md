@@ -325,3 +325,4 @@ drawcheck §9-1 は「通り芯と切断線が家の外へ 4〜5 m、外構の�
 - コア全件 1798 件成功・18 件飛ばし・失敗 0。
 - GUI：今回は流していない。ペルソナ点検がアプリと MCP の橋を使っているため、まとめ役の「空いた」を待つ。offscreen は Windows では止まった（drawhub が fatal error、ほかは進まない）ので、結果に数えていない。流す時は `sbr_drawhub_gui_tests`（出す範囲の窓とモデルの選び）・`sbr_layout_gui_tests`（図面の描き方の選びの行が 1 つ増える）・`sbr_nobori3_gui_tests`・`sbr_f6_gui_tests`・`sbr_intake_lane_gui_tests`。
 - CI は見ていない。コード `e90cb555`。
+- GUI（2026-12-18、まとめ役の「空いた」の後、実の画面で。土台 `e90cb555`）：`sbr_drawhub_gui_tests` 5 件（1 件は例題の環境変数が無く飛ばし）・`sbr_f6_gui_tests` 3・`sbr_layout_gui_tests` 4・`sbr_nobori3_gui_tests` 3・`sbr_intake_lane_gui_tests` 5・`sbr_perfdrawings2_gui_tests` 4・`sbr_gridframe_gui_tests` 3、`sbr_gui_tests` の図面一式の用紙・構造の入力・計画概要。全部成功。
