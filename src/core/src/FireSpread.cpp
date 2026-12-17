@@ -196,10 +196,25 @@ void reviewOpenings(const Document& document, FireSpreadStudy& study) {
     const auto floor = std::find_if(study.floors.begin(), study.floors.end(), [&](const auto& f) {
       return attr(*host, "base_level") == f.id;
     });
+    // Lane drawcheck §12 (ペルソナ 2 G-05): a storey is all its levels of one name (1FL and a frame's 「木造架構 1 1FL」 124 mm
+    // over it): the opening from the lowest of its storey to the lowest of the next storey. The next level of any name was
+    // taken: every opening of a house with a frame was 「開口の所属階を確認」, its distance and 防火設備 left out.
+    const auto storeyOf = [](const std::string& name) {
+      const auto space = name.find_last_of(' ');
+      return space == std::string::npos ? name : name.substr(space + 1);
+    };
+    double from = 0, to = std::numeric_limits<double>::infinity();
+    if (floor != study.floors.end()) {
+      const std::string storey = storeyOf(floor->name);
+      from = floor->z;
+      for (const auto& f : study.floors) {
+        if (storeyOf(f.name) == storey) from = std::min(from, f.z);
+        else if (f.z > floor->z && f.z < to) to = f.z;
+      }
+    }
     if (study.changed || references.empty()) result.note = "基準線を確認";
     else if (!normal || std::abs(normal->Dot(row.normal)) < 1 - 1e-6) result.note = "壁種と外側を確認";
-    else if (floor == study.floors.end() || row.bottom < floor->z - tolerance::kLinear ||
-             (std::next(floor) != study.floors.end() && row.bottom + row.height > std::next(floor)->z + tolerance::kLinear))
+    else if (floor == study.floors.end() || row.bottom < from - tolerance::kLinear || row.bottom + row.height > to + tolerance::kLinear)
       result.note = "開口の所属階を確認";
     else {
       TopoDS_Shape opening = BRepBuilderAPI_MakeEdge(flat(a), flat(b)).Edge();
@@ -228,8 +243,10 @@ void reviewOpenings(const Document& document, FireSpreadStudy& study) {
           if (applies && !row.fireSpec.empty())
             result.note = "防火設備として入力：" + row.fireSpec +
                           (row.fireCertification.empty() ? std::string() : "（" + row.fireCertification + "）") + "。製品資料で照合";
-          else if (applies)
-            result.note = "防火設備が未入力（set_opening_fire_equipment）。防火戸・防火サッシの仕様を照合";
+          else if (applies) {
+            result.status = State::EquipmentMissing;
+            result.note = "防火設備が未入力（法第61条：延焼のおそれのある部分の開口。開口の防火設備で入れる、set_opening_fire_equipment）";
+          }
         } else {
           result.status = State::BeyondStudiedLines;
           result.note = "基準線の網羅と個別条件を確認";
@@ -344,7 +361,8 @@ FireSpreadStudy fireSpreadStudy(const Document& document, bool contours, bool op
 
 std::string fireSpreadStatus(FireSpreadStudy::Status status) {
   switch (status) {
-    case FireSpreadStudy::Status::EquipmentReview: return "防火設備を照合";
+    case FireSpreadStudy::Status::EquipmentMissing: return "防火設備が未入力";
+    case FireSpreadStudy::Status::EquipmentReview: return "防火設備（入力済み）を照合";
     case FireSpreadStudy::Status::InRange: return "延焼範囲内";
     case FireSpreadStudy::Status::BeyondStudiedLines: return "登録線の範囲外";
     case FireSpreadStudy::Status::Unchecked: return "要確認";

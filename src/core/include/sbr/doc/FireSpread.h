@@ -25,7 +25,10 @@ struct FireSpreadStudy {
     double z = 0;
     int metres = 0;
   };
-  enum class Status { EquipmentReview, InRange, BeyondStudiedLines, Unchecked };
+  // Lane drawcheck §12 (ペルソナ 2 G-05): EquipmentMissing — in a 防火地域 / 準防火地域, an opening in the 延焼のおそれのある
+  // 部分 with no 防火設備 given (法第61条); EquipmentReview — one given, to be compared with the product's papers. Both read
+  // 「防火設備を照合」 before.
+  enum class Status { EquipmentMissing, EquipmentReview, InRange, BeyondStudiedLines, Unchecked };
   struct Opening {
     OpeningRow row;
     Status status = Status::Unchecked;

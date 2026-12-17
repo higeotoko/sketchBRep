@@ -446,3 +446,46 @@ TEST(DrawCheck, NarrowSpansSideBySideKeepTheReadableHeight) {
   put(set, "1FL 平面図", *sheet);
   EXPECT_TRUE(found(set, "small_text").empty());
 }
+
+// Lane drawcheck §12 (ペルソナ 2 G-02): a part past the site's boundary: on the road's side an error (法第44条第1項), on a
+// neighbour's a warning, with how far; in stage 6 too; nothing when within.
+TEST(DrawCheck, PartsPastTheSiteBoundaryAreTold) {
+  Modeler m;
+  api::CommandApi api{m};
+  const auto ok = [&](const std::string& command, json args) {
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 600);
+    return r.value("result", json::object());
+  };
+  const std::string site = ok("create_polygon", {{"points", {{0, 0, 0}, {10000, 0, 0}, {10000, 12000, 0}, {0, 12000, 0}}}})["id"];
+  ok("set_site_boundary", {{"outline", site}, {"source", "測量図"}});
+  ok("set_site_road", {{"start", {0, 0, 0}}, {"end", {10000, 0, 0}}, {"source", "道路台帳"}, {"width_m", 6}});
+  ok("create_wall", {{"points", {{2000, 3000}, {8000, 3000}}}, {"thickness", 120}, {"height", 2700}});
+  EXPECT_TRUE(siteOverhangs(m.document()).empty());
+  ok("create_wall", {{"points", {{-400, 6000}, {3000, 6000}}}, {"thickness", 120}, {"height", 2700}});  // 400 past the west side
+  ok("create_wall", {{"points", {{5000, -300}, {5000, 2000}}}, {"thickness", 120}, {"height", 2700}});  // 300 into the road
+  const auto over = siteOverhangs(m.document());
+  ASSERT_EQ(over.size(), 2u);
+  int road = 0, neighbour = 0;
+  for (const auto& o : over) {
+    if (o.road) {
+      ++road;
+      EXPECT_NEAR(o.overMm, 300, 1.0);
+      EXPECT_NE(siteOverhangText(o).find("第44条"), std::string::npos);
+    } else {
+      ++neighbour;
+      EXPECT_NEAR(o.overMm, 400, 1.0);
+    }
+  }
+  EXPECT_EQ(road, 1);
+  EXPECT_EQ(neighbour, 1);
+  int inStage6 = 0;
+  const json stage6 = ok("permit_checks", {{"stage", 6}});
+  for (const auto& r : stage6["rows"])
+    if (r.value("item", std::string()).rfind("敷地境界を越える部分", 0) == 0) {
+      ++inStage6;
+      EXPECT_TRUE(r["state"] == "規定外" || r["state"] == "要確認") << r.dump();
+    }
+  EXPECT_EQ(inStage6, 2);
+  EXPECT_EQ(drawingFindingSeverity("over_site_boundary"), "error");
+}

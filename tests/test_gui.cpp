@@ -2687,7 +2687,7 @@ void GuiPhase1::fireSpreadReviewShowsTheOpeningAndInvalidatesChangedBasis() {
   QVERIFY(saved);
   QTRY_COMPARE(table->rowCount(), 1);
   QCOMPARE(table->item(0, 0)->text(), QStringLiteral("AW1"));
-  QCOMPARE(table->item(0, 3)->text(), QStringLiteral("防火設備を照合"));
+  QCOMPARE(table->item(0, 3)->text(), QStringLiteral("防火設備が未入力"));  // lane drawcheck §12 (G-05): none given yet
   QTRY_VERIFY(f.vp->fireSpreadShapeCount() >= 4);
   table->setCurrentCell(0, 0);
   QCOMPARE(f.window.selection(), std::vector<doc::ObjectId>{host});

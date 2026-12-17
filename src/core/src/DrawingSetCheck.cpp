@@ -18,6 +18,10 @@
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
 
+#include <BRep_Tool.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+
 namespace sbr::doc {
 
 namespace {
@@ -328,10 +332,70 @@ std::string sheetBaseName(const std::string& name) {
   return out;
 }
 
+std::vector<SiteOverhang> siteOverhangs(const Document& document) {
+  std::vector<SiteOverhang> out;
+  const auto& site = document.settings().siteBoundary;
+  if (!site) return out;
+  const auto geometry = document.siteBoundaryGeometry(site->outline);
+  if (!geometry || geometry->vertices.size() < 3) return out;
+  const std::vector<gp_Pnt>& v = geometry->vertices;
+  const std::size_t n = v.size();
+  const auto roads = document.siteRoadEdges(*geometry);
+  const auto isRoad = [&](std::size_t k) {
+    const gp_Pnt &a = v[k], &b = v[(k + 1) % n];
+    return std::any_of(roads.begin(), roads.end(), [&](const SiteRoadEdge& r) {
+      const auto near = [](const gp_Pnt& p, const gp_Pnt& q) { return std::hypot(p.X() - q.X(), p.Y() - q.Y()) < 1.0; };
+      return (near(r.edge[0], a) && near(r.edge[1], b)) || (near(r.edge[0], b) && near(r.edge[1], a));
+    });
+  };
+  const auto inside = [&](double x, double y) {
+    bool in = false;
+    for (std::size_t i = 0, j = n - 1; i < n; j = i++)
+      if ((v[i].Y() > y) != (v[j].Y() > y) && x < (v[j].X() - v[i].X()) * (y - v[i].Y()) / (v[j].Y() - v[i].Y()) + v[i].X()) in = !in;
+    return in;
+  };
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || o.id == site->outline || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    const std::string& k = kind->second;
+    if (k != "roof" && k != "canopy" && k != "balcony" && k != "baywindow" && k != "wall") continue;
+    std::map<std::size_t, double> furthest;  // by edge
+    const TopoDS_Shape shape = document.worldShape(o);
+    for (TopExp_Explorer e(shape, TopAbs_VERTEX); e.More(); e.Next()) {
+      const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(e.Current()));
+      if (inside(p.X(), p.Y())) continue;
+      double best = 1e300;
+      std::size_t edge = 0;
+      for (std::size_t i = 0; i < n; ++i) {
+        const gp_Pnt &a = v[i], &b = v[(i + 1) % n];
+        const double dx = b.X() - a.X(), dy = b.Y() - a.Y(), l2 = dx * dx + dy * dy;
+        const double t = l2 > 1e-9 ? std::clamp(((p.X() - a.X()) * dx + (p.Y() - a.Y()) * dy) / l2, 0.0, 1.0) : 0.0;
+        const double d = std::hypot(p.X() - (a.X() + t * dx), p.Y() - (a.Y() + t * dy));
+        if (d < best) best = d, edge = i;
+      }
+      if (best > 1.0) furthest[edge] = std::max(furthest[edge], best);
+    }
+    for (const auto& [edge, over] : furthest)
+      out.push_back({o.id, o.name, k, edge, isRoad(edge), over});
+  }
+  return out;
+}
+
+std::string siteOverhangText(const SiteOverhang& s) {
+  const std::string what = s.kind == "roof" ? "屋根" : s.kind == "canopy" ? "庇" : s.kind == "balcony" ? "バルコニー" : s.kind == "baywindow" ? "出窓" : "壁";
+  char mm[32];
+  std::snprintf(mm, sizeof mm, "%.0f", s.overMm);
+  return what + "「" + s.name + "」が" + (s.road ? "道路境界線" : "隣地境界線") + "（敷地の辺 " + std::to_string(s.edge + 1) + "）を " + mm +
+         " mm 越えています" +
+         (s.road ? "。建築物は道路に突き出して建築できません（建築基準法 第44条第1項）。軒の出・位置を直します。"
+                 : "。敷地（令第1条第一号：建築物のある一団の土地）の外、隣地の上に出ています。軒の出・位置を直すか、扱いを審査機関に確かめます。");
+}
+
 std::string drawingFindingSeverity(const std::string& kind) {
   static const std::set<std::string> errors = {
       "off_paper",          "does_not_fit",      "tiny_text",         "text_on_text",     "frame_through_roof",
-      "mark_not_in_legend", "structure_missing", "statement_missing", "drawing_off_paper", "height_mismatch"};
+      "mark_not_in_legend", "structure_missing", "statement_missing", "drawing_off_paper", "height_mismatch",
+      "over_site_boundary"};  // lane drawcheck §12: a road's side (a neighbour's: warning, given with the finding)
   return errors.count(kind) ? "error" : "warning";
 }
 

@@ -1,5 +1,6 @@
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/DrawingSetCheck.h"  // lane drawcheck §12: siteOverhangs
 #include "sbr/doc/DraftTables.h"  // lane draftfix2
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
@@ -1513,6 +1514,10 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
     }
   }
   if (roofs == 0) out.push_back({"屋根", "未入力", "屋根ツールで外周を描き、勾配と軒の出を入れます。", {}, true});
+  // Lane drawcheck §12 (ペルソナ 2 G-02): a roof (its eaves), a canopy, a balcony past the site's boundary: 規定外 on a road's
+  // side (法第44条第1項), 要確認 on a neighbour's.
+  for (const SiteOverhang& o : siteOverhangs(document))
+    out.push_back({"敷地境界を越える部分（" + o.name + "）", o.road ? "規定外" : "要確認", siteOverhangText(o), {o.part}, true});
 
   std::vector<ObjectId> canopies;
   std::string canopyDetails;
