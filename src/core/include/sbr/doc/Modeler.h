@@ -401,6 +401,14 @@ class Modeler {
   Status setSiteDrainage(const std::string& json);
   // docs/lanes/fence.md: the site's fences (SiteFence.h), as JSON; "{}" takes them away. One undo step.
   Status setSiteFences(const std::string& json);
+  // Lane mep1 (docs/lanes/mep1.md): the services' tables and supply as given (Mep.h, normalizePlumbing); one undo step.
+  Status setPlumbing(const std::string& json, const std::string& name = "Plumbing");
+  // Lane mep1 段 2 (MepRun.cpp): a polyline (world points) carrying attributes (a pipe or a cable's run), made or changed
+  // as one undo step. setTaggedPolyline: points given replace the line's; an attribute given "" is taken away.
+  Result<ObjectId> createTaggedPolyline(const std::vector<gp_Pnt>& points, const std::string& name, const std::string& layer,
+                                        const std::map<std::string, std::string>& attributes, const std::string& undoName);
+  Status setTaggedPolyline(const ObjectId& id, const std::optional<std::vector<gp_Pnt>>& points,
+                           const std::map<std::string, std::string>& attributes, const std::string& undoName);
   // Lane district: 地区計画・建築協定 as kept (DistrictPlan.h normalizeDistrictPlan), one undo step.
   Status setDistrictPlan(const std::string& json);
   // Lane frame238 (B): the joints' form and fastening (FrameJoints.h frameJointsText's text, checked there). One undo step.

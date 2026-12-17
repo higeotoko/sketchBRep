@@ -664,6 +664,51 @@ def build(path: str) -> list[dict]:
     ]
     c += [call("place_fixture", {"product": p, "position": list(pos), **({"mirrored": True} if m else {})})
           for p, pos, m in FIXTURES]
+    # 10c. 設備図（docs/lanes/mep1.md、規則1条の3 第4項 表一（五）（十））。熊本 0-1・0-13：給水 VP20A、量水器は北東、都市ガス
+    # 13A（厨房用）、電力・弱電は架空引込で受電点は西。位置は目視の概略、ほかの値は架空（例題）。2 階の便所は排水立て管（PS）へ。
+    MEP_K = K + " 0-1・0-13（位置は目視）"
+    MEP_F = "架空（例題）"
+    c += [
+        dev("water_meter", [7300, 12500, 0], note="20A（" + MEP_K + "）"),
+        dev("stop_valve", [7000, 12100, 0], note="20A（架空）"),
+        dev("service_point", [-400, 6000, FL2 + 1700], note="電力・弱電 架空引込（" + MEP_K + "）"),
+        dev("power_meter", [-400, 6500, FL1 + 1500]),
+        dev("distribution_board", [1200, 7000, FL1 + 1800], note="（架空）"),
+        dev("drain_stack", [455, 3400, FL1], note="PS1（架空）"),
+        dev("vent_pipe", [7100, 9300, FL1], note="VP50（架空）"),
+        dev("vent_pipe", [455, 3200, FL2], note="伸頂通気 VP50（架空）"),
+        dev("gas_meter", [W + 300, 5500, 0], note="都市ガス 13A（" + MEP_K + "）"),
+        dev("gas_cock", [6680, 5150, FL1 + 600]),
+        call("set_pipe_materials", {"rows": [
+            {"system": "service", "place": "屋外埋設", "material": "硬質ポリ塩化ビニル管（VP）", "diameter": "20A", "source": MEP_K},
+            {"system": "water", "place": "床下・壁内", "material": "架橋ポリエチレン管", "diameter": "13・16A",
+             "measure": "保温材付き（防露）", "source": MEP_F},
+            {"system": "hot_water", "place": "床下・壁内", "material": "架橋ポリエチレン管", "diameter": "13・16A",
+             "measure": "保温材付き", "source": MEP_F},
+            {"system": "drain", "place": "屋外埋設", "material": "硬質ポリ塩化ビニル管（VU）", "diameter": "100φ", "source": K + " 0-4"},
+            {"system": "drain", "place": "床下・PS", "material": "硬質ポリ塩化ビニル管（VP）", "diameter": "40・50・75φ", "source": MEP_F},
+            {"system": "vent", "place": "PS・壁内", "material": "硬質ポリ塩化ビニル管（VP）", "diameter": "50φ", "source": MEP_F},
+            {"system": "gas", "place": "屋外・床下", "material": "ガス用ポリエチレン管・フレキ管（都市ガス 13A、ガス事業者の指定品）",
+             "source": MEP_F}]}),
+        call("set_plumbing_spec", {"items": {
+            "corrosion": "地中埋設の金属管なし（樹脂管）（架空：例題）",
+            "safety_device": "給湯機（エコキュート）の逃し弁・減圧弁（製品の標準）（架空：例題）",
+            "backflow": "水栓は有効な吐水口空間を確保する（架空：例題）",
+            "freeze": "屋外露出部の給水管に保温材を巻く（架空：例題）",
+            "tank_rust": "該当なし（給水タンクを設けない直結給水のため）（架空：例題）",
+            "water_hammer": "給水管にはウォーターハンマー防止措置を行う（水撃防止器）（架空：例題）",
+            "gas_joint": "ねじ接合（ガス事業者の施工）（架空：例題）",
+            "gas_overflow": "マイコンメーター（ガスメーター）による（架空：例題）",
+            "trap": "器具トラップの封水深 50〜100 mm（製品）（架空：例題）"}}),
+        call("set_electrical_service", {"supply": "単相3線式 100V/200V（架空）", "service": "架空引込み", "source": MEP_K}),
+        # 段 2：経路の案（器具・メーター・ますのつながりから。直交・床下・勾配なし）と、排水の算出の基準。政令・告示
+        # （令129条の2の4、昭50建告1597号）に管径・勾配の数値が無いので、基準は人が採る物。ここは架空の仮の値。
+        call("apply_pipe_routes"),
+        call("set_drain_basis", {"name": "例題の仮の基準（架空。実際は申請先・自治体の排水設備の指針による）", "source": MEP_F,
+                                 "slopes": [{"max_diameter": 75, "min_slope": "1/50"}, {"max_diameter": 150, "min_slope": "1/100"}]}),
+        call("list_pipe_runs", stop=False),
+        call("mep_review", stop=False),
+    ]
     # 11. 開口の採光・換気・省エネ
     c.append(call("set_room_ventilation", {"id": "$rBATH.id", "fan_m3h": 100, "fan_unit": "浴室換気乾燥暖房機（常時換気機能付）"}))
     for key, unit, m3h in (("rLD", "1階 第3種換気（トイレの排気機 80 m³/h）", 80), ("rWA", "1階 第3種換気（トイレの排気機 80 m³/h）", 80),

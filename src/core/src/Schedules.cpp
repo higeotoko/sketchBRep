@@ -3,6 +3,7 @@
 #include "sbr/doc/DraftTables.h"  // lane draftfix2
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
+#include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include <ctime>
 #include <regex>  // lane hlast
 #include "sbr/doc/DrawingStyle.h"  // lane hlast: the areas' rounding
@@ -1747,6 +1748,7 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
                                  : "構造詳細図（柱の小径・有効細長比）の表のとおり（" + way + "）。",
                      {}, unknown > 0 || outside > 0});
   }
+  addPermitColumnArticle43Checks(document, out);  // lane wallrates: 令第43条第2項・第4項
   std::string open;
   for (const auto& u : report.value("unassessed", nlohmann::json::array()))
     if (u.is_string()) open += (open.empty() ? "" : "、") + u.get<std::string>();
@@ -2182,10 +2184,10 @@ draw::Table equipmentTable(const Document& document) {
   t.headers = {"部位", "仕様又は使用材料等", "性能値", "数", "資料"};
   const auto& kinds = Modeler::equipmentKinds();
   const auto items = Modeler::equipmentOf(document);
-  // docs/lanes/energy3.md: 規則第3条 表（は）の機器表は位置と制御方法も示す。The columns come with the 性能基準 (省エネ適判)
-  // or once one is given, so the 仕様基準's sheets stay as they were.
-  const bool placed = envelopeRoute(document) != "spec" ||
-                      std::any_of(items.begin(), items.end(), [](const auto& e) { return !e.location.empty() || !e.control.empty(); });
+  // docs/lanes/energy3.md: 規則第3条 表（は）の機器表は位置と制御方法も示す。
+  // Lane energydoc: 建築基準法施行規則 第1条の3 表二（八十五の二）(the 仕様基準, no 適判; e-Gov 2026-12-17) asks the 機器表 for the
+  // same 種別、位置、仕様、数及び制御方法: the columns are there whatever the route.
+  const bool placed = true;
   if (placed) t.headers = {"部位", "仕様又は使用材料等", "性能値", "位置", "制御方法", "数", "資料"};
   for (const auto& [key, label] : kinds)
     for (const auto& e : items)
@@ -8729,6 +8731,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       draw::Table extra = which == 3 ? exteriorFinishTable(document) : which == 14 ? ventilationVolumeTable(document)
                                      : which == 11 ? energySpecChecklist(document) : draw::Table{};
       if (!extra.rows.empty()) planned.push_back({extra.title, std::nullopt, extra, {}});
+      // Lane energydoc: the 設計内容説明書 (仕様基準) after the checklist; a 提出用 sheet (規則 表二（八十五の二）).
+      if (which == 11)
+        if (draw::Table statement = energyDesignStatement(document); !statement.rows.empty())
+          planned.push_back({statement.title, std::nullopt, std::move(statement), {}});
       if (which == 7)
         for (auto& w : windAreaDrawings(document)) planned.push_back({w.name, std::nullopt, std::nullopt, {}, std::move(w.view), spec.scale});
     };
@@ -8866,6 +8872,37 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         onSheet = true;
       }
     if (!onSheet && !equipment.rows.empty()) planned.push_back({equipment.title, std::nullopt, equipment, {}});  // docs/224
+  }
+  // Lane mep1 (docs/lanes/mep1.md): the building services drawings (規則第1条の3 第4項 表一), when the model has any of
+  // them: a 給排水衛生・電気設備図 per storey (the storey's plan, cut and seen as it is), the 配管設備の系統図, the 電気設備の
+  // 構造詳細図 and the two tables. Lane submitset: each is of the 提出用 set (isMepSheet / mepSheetPurpose).
+  if (!enough())
+  if (hasMepInput(document)) {
+    std::vector<Planned> services;
+    const std::string planWords = " 平面図";
+    for (const Planned& p : planned) {
+      if (!p.view || p.view->kind != draw::ViewKind::Plan || !p.view->framingPreset.empty() || !p.view->bracingFloor.empty() ||
+          p.view->insulation || p.view->columnJoints || p.view->pilePlan)
+        continue;
+      std::string storey;
+      if (p.name.size() > planWords.size() && p.name.compare(p.name.size() - planWords.size(), planWords.size(), planWords) == 0)
+        storey = p.name.substr(0, p.name.size() - planWords.size());
+      else if (p.name != "平面図")
+        continue;
+      Planned q{mepPlanTitle(storey), p.view, std::nullopt, {}};
+      q.view->mep = true;
+      q.view->title = q.name;
+      services.push_back(std::move(q));
+    }
+    for (Planned& q : services) planned.push_back(std::move(q));
+    planned.push_back({kPlumbingSystemTitle, std::nullopt, std::nullopt, {}, plumbingSystemView(document, spec.scale), spec.scale});
+    planned.push_back({kElectricalDetailTitle, std::nullopt, std::nullopt, {}, electricalDetailView(document, spec.scale), spec.scale});
+    const draw::Table materials = pipeMaterialTable(document);
+    planned.push_back({materials.title, std::nullopt, materials, {}});
+    const draw::Table specification = plumbingSpecTable(document);
+    planned.push_back({specification.title, std::nullopt, specification, {}});
+    const draw::Table drainCalc = drainCalculationTable(document);  // lane mep1 段 2
+    planned.push_back({drainCalc.title, std::nullopt, drainCalc, {}});
   }
   if (document.settings().siteBoundary) {
     auto site = draw::sitePlanView();

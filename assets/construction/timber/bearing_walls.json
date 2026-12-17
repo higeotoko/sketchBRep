@@ -1,29 +1,102 @@
 {
-  "version": "bearing-walls-2",
+  "version": "bearing-walls-3",
   "source": {
-    "name": "レーン bearingwall（M-5 耐力壁を 1 か所入れる命令）・レーン facepanel（M-7 面材の耐力壁を架構の部材として持つ）の、壁の倍率の表の行と架構の部材の対応",
-    "date": "2026-12-15",
+    "name": "レーン bearingwall（M-5 耐力壁を 1 か所入れる命令）・レーン facepanel（M-7 面材の耐力壁を架構の部材として持つ）の、壁の倍率の表の行と架構の部材の対応・レーン wallrates（別表第一・第二の欠けた行）",
+    "date": "2026-12-17",
     "url": "https://github.com/higeotoko/sketchBRep/blob/claude/sketchbrep-modeler-spec-4wnp0b/docs/lanes/facepanel.md"
   },
   "normative": "specification",
   "basis": "壁の倍率は壁量の表（wall_tables.json、昭56建告1100号 令6国交告447号改正 別表第一・第二）の行のまま。ここは、その行の名前が書く筋かいの断面と片掛け・たすき掛けを、架構の部材（generate_frame の braces）にするための対応と、面材の行の告示の仕様（別表第二 (い)欄の材料・厚さ、(ろ)欄のくぎ・間隔）。筋かいの端の決まりは 建築基準法施行令 第45条第1項〜第3項（e-Gov 法令 API 325CO0000000338、2026-12-14 に読んだ）。令46条第4項（e-Gov、2026-12-15 に読んだ）は倍率の表を持たず、大臣が定めた構造方法（告示1100号）による。",
   "kinds": {
-    "brace_30x90": {"brace_section": "TIMBER-30x90", "pattern": "single"},
-    "brace_45x90": {"brace_section": "TIMBER-45x90", "pattern": "single"},
-    "brace_90x90": {"brace_section": "TIMBER-90x90", "pattern": "single"},
-    "brace_cross_45x90": {"brace_section": "TIMBER-45x90", "pattern": "cross"},
-    "plywood_n50_150": {"panel": true},
-    "particleboard_n50_150": {"panel": true},
-    "plywood_cn50_75_9": {"panel": true},
-    "osb_n50_75_9": {"panel": true},
-    "pb_mdf_n50_75": {"panel": true}
+    "brace_30x90": {
+      "brace_section": "TIMBER-30x90",
+      "pattern": "single"
+    },
+    "brace_45x90": {
+      "brace_section": "TIMBER-45x90",
+      "pattern": "single"
+    },
+    "brace_90x90": {
+      "brace_section": "TIMBER-90x90",
+      "pattern": "single"
+    },
+    "brace_cross_45x90": {
+      "brace_section": "TIMBER-45x90",
+      "pattern": "cross"
+    },
+    "plywood_n50_150": {
+      "panel": true
+    },
+    "particleboard_n50_150": {
+      "panel": true
+    },
+    "plywood_cn50_75_9": {
+      "panel": true
+    },
+    "osb_n50_75_9": {
+      "panel": true
+    },
+    "pb_mdf_n50_75": {
+      "panel": true
+    },
+    "brace_15x90": {
+      "brace_section": "TIMBER-15x90",
+      "pattern": "single"
+    },
+    "brace_cross_15x90": {
+      "brace_section": "TIMBER-15x90",
+      "pattern": "cross"
+    },
+    "brace_cross_30x90": {
+      "brace_section": "TIMBER-30x90",
+      "pattern": "cross"
+    },
+    "brace_cross_90x90": {
+      "brace_section": "TIMBER-90x90",
+      "pattern": "cross"
+    },
+    "hardboard_n50_150": {
+      "panel": true
+    },
+    "cement_board_n50_150": {
+      "panel": true
+    },
+    "magnesium_board_gnf40_150": {
+      "panel": true
+    },
+    "pulp_cement_gnf40_150": {
+      "panel": true
+    },
+    "gypsum_structural_a_150": {
+      "panel": true
+    },
+    "gypsum_structural_b_150": {
+      "panel": true
+    },
+    "gypsum_board_150": {
+      "panel": true
+    },
+    "sheathing_sn40_100": {
+      "panel": true
+    },
+    "lath_sheet_n38_150": {
+      "panel": true
+    },
+    "lath_one_side": {
+      "panel": false,
+      "note": "木ずり等（別表第一）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "lath_both_sides": {
+      "panel": false,
+      "note": "木ずり等（別表第一）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    }
   },
   "panels": {
     "source": {
-      "name": "昭56建告1100号（令6国交告447号改正、令和7年4月1日施行）第一第二号・第二第二号・第二第十三号・別表第二 (一)〜(五)",
+      "name": "昭56建告1100号（令6国交告447号改正、令和7年4月1日施行）第一第二号・第二第二号・第二第十三号・別表第二 (一)〜(十四)",
       "url": "https://www.mlit.go.jp/jutakukentiku/build/content/001753395.pdf",
-      "pages": "3（第一第二号）、7〜8（第二）、14〜15（別表第二 (一)〜(五)）",
-      "read_on": "2026-12-15",
+      "pages": "3（第一第二号）、7〜8（第二）、14〜18（別表第二 (一)〜(十四)）、19（表の注一：くぎ・ねじの JIS）",
+      "read_on": "2026-12-15（(一)〜(五)）、2026-12-17（(六)〜(十四)、レーン wallrates。https://www.mlit.go.jp/common/001746169.pdf も同じ表）",
       "how": "国交省の新旧対照表の PDF（告示の現行の全文は e-Gov・国交省 告示 DB に無い）を絵にして改正後の欄を目で読んだ。PDF はリポジトリに入れない。"
     },
     "joint_rule": "告示1100号 第一第二号：別表第二(い)欄の材料を(ろ)欄の方法で柱及び間柱並びにはり、けた、土台その他の横架材の片面に打ち付けた壁を設けた軸組（材料を継ぎ合わせて打ち付ける場合には、その継手を構造耐力上支障が生じないように柱、間柱、はり、けた若しくは胴差又は当該継手を補強するために設けた胴つなぎその他これらに類するものの部分に設けたものに限る）。",
@@ -32,10 +105,19 @@
       "1": {
         "row": "pb_mdf_n50_75",
         "materials": [
-          {"id": "structural_particleboard", "name": "構造用パーティクルボード（JIS A5908）"},
-          {"id": "structural_mdf", "name": "構造用MDF（JIS A5905）"}
+          {
+            "id": "structural_particleboard",
+            "name": "構造用パーティクルボード（JIS A5908）"
+          },
+          {
+            "id": "structural_mdf",
+            "name": "構造用MDF（JIS A5905）"
+          }
         ],
-        "nails": ["N50", "NZ50"],
+        "nails": [
+          "N50",
+          "NZ50"
+        ],
         "edge_spacing_max_mm": 75,
         "field_spacing_max_mm": 150,
         "ratio": 4.3,
@@ -44,10 +126,23 @@
       "2": {
         "row": "plywood_cn50_75_9",
         "materials": [
-          {"id": "structural_plywood", "name": "構造用合板（JAS）", "min_thickness_mm": 9, "exterior_grade": "特類"},
-          {"id": "decorative_structural_plywood", "name": "化粧ばり構造用合板（JAS）", "min_thickness_mm": 9, "exterior_grade": "特類"}
+          {
+            "id": "structural_plywood",
+            "name": "構造用合板（JAS）",
+            "min_thickness_mm": 9,
+            "exterior_grade": "特類"
+          },
+          {
+            "id": "decorative_structural_plywood",
+            "name": "化粧ばり構造用合板（JAS）",
+            "min_thickness_mm": 9,
+            "exterior_grade": "特類"
+          }
         ],
-        "nails": ["CN50", "CNZ50"],
+        "nails": [
+          "CN50",
+          "CNZ50"
+        ],
         "edge_spacing_max_mm": 75,
         "field_spacing_max_mm": 150,
         "ratio": 3.7,
@@ -56,9 +151,16 @@
       "3": {
         "row": "osb_n50_75_9",
         "materials": [
-          {"id": "structural_panel", "name": "構造用パネル（JAS。OSB 等）", "min_thickness_mm": 9}
+          {
+            "id": "structural_panel",
+            "name": "構造用パネル（JAS。OSB 等）",
+            "min_thickness_mm": 9
+          }
         ],
-        "nails": ["N50", "NZ50"],
+        "nails": [
+          "N50",
+          "NZ50"
+        ],
         "edge_spacing_max_mm": 75,
         "field_spacing_max_mm": 150,
         "ratio": 3.7,
@@ -67,11 +169,26 @@
       "4": {
         "row": "plywood_n50_150",
         "materials": [
-          {"id": "structural_plywood", "name": "構造用合板（JAS）", "min_thickness_mm": 5, "min_thickness_exterior_mm": 7.5, "exterior_grade": "特類",
-           "exterior_note": "屋外壁等で表面単板をフェノール樹脂加工した場合等（耐候措置）は 7.5 mm の下限の例外。この例外は判定に入れていない（屋外壁等は 7.5 mm 以上で見る）"},
-          {"id": "decorative_structural_plywood", "name": "化粧ばり構造用合板（JAS）", "min_thickness_mm": 5, "min_thickness_exterior_mm": 7.5, "exterior_grade": "特類"}
+          {
+            "id": "structural_plywood",
+            "name": "構造用合板（JAS）",
+            "min_thickness_mm": 5,
+            "min_thickness_exterior_mm": 7.5,
+            "exterior_grade": "特類",
+            "exterior_note": "屋外壁等で表面単板をフェノール樹脂加工した場合等（耐候措置）は 7.5 mm の下限の例外。この例外は判定に入れていない（屋外壁等は 7.5 mm 以上で見る）"
+          },
+          {
+            "id": "decorative_structural_plywood",
+            "name": "化粧ばり構造用合板（JAS）",
+            "min_thickness_mm": 5,
+            "min_thickness_exterior_mm": 7.5,
+            "exterior_grade": "特類"
+          }
         ],
-        "nails": ["N50", "NZ50"],
+        "nails": [
+          "N50",
+          "NZ50"
+        ],
         "edge_spacing_max_mm": 150,
         "field_spacing_max_mm": 150,
         "ratio": 2.5,
@@ -80,16 +197,245 @@
       "5": {
         "row": "particleboard_n50_150",
         "materials": [
-          {"id": "particleboard", "name": "パーティクルボード（JIS A5908。曲げ強さの区分が 8 タイプの物を除く）", "min_thickness_mm": 12, "excluded_note": "8 タイプは除く"},
-          {"id": "structural_particleboard", "name": "構造用パーティクルボード（JIS A5908）"},
-          {"id": "structural_mdf", "name": "構造用MDF（JIS A5905）"},
-          {"id": "structural_panel", "name": "構造用パネル（JAS）"}
+          {
+            "id": "particleboard",
+            "name": "パーティクルボード（JIS A5908。曲げ強さの区分が 8 タイプの物を除く）",
+            "min_thickness_mm": 12,
+            "excluded_note": "8 タイプは除く"
+          },
+          {
+            "id": "structural_particleboard",
+            "name": "構造用パーティクルボード（JIS A5908）"
+          },
+          {
+            "id": "structural_mdf",
+            "name": "構造用MDF（JIS A5905）"
+          },
+          {
+            "id": "structural_panel",
+            "name": "構造用パネル（JAS）"
+          }
         ],
-        "nails": ["N50", "NZ50"],
+        "nails": [
+          "N50",
+          "NZ50"
+        ],
         "edge_spacing_max_mm": 150,
         "field_spacing_max_mm": 150,
         "ratio": 2.5,
         "page": "15〜16"
+      },
+      "6": {
+        "row": "hardboard_n50_150",
+        "materials": [
+          {
+            "id": "hardboard",
+            "name": "ハードボード（JIS A5907-1977 硬質繊維板）",
+            "min_thickness_mm": 5,
+            "default_thickness_mm": 5,
+            "classes": [
+              "450",
+              "350"
+            ],
+            "class_name": "区分"
+          }
+        ],
+        "nails": [
+          "N50",
+          "NZ50"
+        ],
+        "edge_spacing_max_mm": 150,
+        "field_spacing_max_mm": 150,
+        "ratio": 2.0,
+        "page": 16,
+        "cells": "くぎの種類・間隔のセルは (四)〜(七) 項で 1 つ（N50 又は NZ50・15 cm 以下。p.15〜16 の罫線）。倍率のセルは (六)〜(八) 項で 1 つ（2）"
+      },
+      "7": {
+        "row": "cement_board_n50_150",
+        "materials": [
+          {
+            "id": "cement_wood_board",
+            "name": "硬質木片セメント板（JIS A5417-1985 木片セメント板）",
+            "min_thickness_mm": 12,
+            "default_thickness_mm": 12,
+            "classes": [
+              "0.9C"
+            ],
+            "class_name": "区分"
+          }
+        ],
+        "nails": [
+          "N50",
+          "NZ50"
+        ],
+        "edge_spacing_max_mm": 150,
+        "field_spacing_max_mm": 150,
+        "ratio": 2.0,
+        "page": 16,
+        "cells": "くぎの種類・間隔のセルは (四)〜(七) 項で 1 つ（N50 又は NZ50・15 cm 以下。p.15〜16 の罫線）。倍率のセルは (六)〜(八) 項で 1 つ（2）"
+      },
+      "8": {
+        "row": "magnesium_board_gnf40_150",
+        "materials": [
+          {
+            "id": "magnesium_carbonate_board",
+            "name": "炭酸マグネシウム板（JIS A6701-1983）",
+            "min_thickness_mm": 12,
+            "default_thickness_mm": 12
+          }
+        ],
+        "nails": [
+          "GNF40",
+          "GNC40"
+        ],
+        "edge_spacing_max_mm": 150,
+        "field_spacing_max_mm": 150,
+        "ratio": 2.0,
+        "page": 16,
+        "cells": "くぎの種類のセルは (八)(九) 項で 1 つ（GNF40 又は GNC40）、間隔のセルは (四)〜(十二) 項で 1 つ（15 cm 以下。p.15〜18 の罫線）。倍率のセルは (六)〜(八) 項で 1 つ（2）。前の調べ（docs/research/wood_walls_columns_2025.md）の 1.5 は (九) 項の値"
+      },
+      "9": {
+        "row": "pulp_cement_gnf40_150",
+        "materials": [
+          {
+            "id": "pulp_cement_board",
+            "name": "パルプセメント板（JIS A5414-1988）",
+            "min_thickness_mm": 8,
+            "default_thickness_mm": 8
+          }
+        ],
+        "nails": [
+          "GNF40",
+          "GNC40"
+        ],
+        "edge_spacing_max_mm": 150,
+        "field_spacing_max_mm": 150,
+        "ratio": 1.5,
+        "page": 16,
+        "cells": "くぎの種類のセルは (八)(九) 項で 1 つ（GNF40 又は GNC40）、間隔のセルは (四)〜(十二) 項で 1 つ（15 cm 以下。p.15〜18 の罫線）"
+      },
+      "10": {
+        "row": "gypsum_structural_a_150",
+        "materials": [
+          {
+            "id": "structural_gypsum_a",
+            "name": "構造用せっこうボードA種（JIS A6901-2005）",
+            "min_thickness_mm": 12,
+            "default_thickness_mm": 12,
+            "interior_only": true
+          }
+        ],
+        "nails": [
+          "GNF40",
+          "GNC40",
+          "WSN",
+          "DTSN"
+        ],
+        "edge_spacing_max_mm": 150,
+        "field_spacing_max_mm": 150,
+        "ratio": 1.7,
+        "page": 17,
+        "cells": "くぎ・ねじの種類のセルは (十)〜(十二) 項で 1 つ（GNF40、GNC40、WSN 又は DTSN）、間隔のセルは (四)〜(十二) 項で 1 つ（15 cm 以下）。WSN・DTSN は表の注一（p.19：WSN は JIS B1112 十字穴付き木ねじの呼び径 3.8・長さ 32 mm 以上、DTSN は JIS B1125 ドリリングタッピンねじのトランペット頭・呼び径 4.2・長さ 30 mm 以上）"
+      },
+      "11": {
+        "row": "gypsum_structural_b_150",
+        "materials": [
+          {
+            "id": "structural_gypsum_b",
+            "name": "構造用せっこうボードB種（JIS A6901-2005）",
+            "min_thickness_mm": 12,
+            "default_thickness_mm": 12,
+            "interior_only": true
+          }
+        ],
+        "nails": [
+          "GNF40",
+          "GNC40",
+          "WSN",
+          "DTSN"
+        ],
+        "edge_spacing_max_mm": 150,
+        "field_spacing_max_mm": 150,
+        "ratio": 1.2,
+        "page": 17,
+        "cells": "くぎ・ねじの種類のセルは (十)〜(十二) 項で 1 つ（GNF40、GNC40、WSN 又は DTSN）、間隔のセルは (四)〜(十二) 項で 1 つ（15 cm 以下）。WSN・DTSN は表の注一（p.19：WSN は JIS B1112 十字穴付き木ねじの呼び径 3.8・長さ 32 mm 以上、DTSN は JIS B1125 ドリリングタッピンねじのトランペット頭・呼び径 4.2・長さ 30 mm 以上）"
+      },
+      "12": {
+        "row": "gypsum_board_150",
+        "materials": [
+          {
+            "id": "gypsum_board",
+            "name": "せっこうボード（JIS A6901-2005）",
+            "min_thickness_mm": 12,
+            "default_thickness_mm": 12,
+            "interior_only": true
+          },
+          {
+            "id": "reinforced_gypsum_board",
+            "name": "強化せっこうボード（JIS A6901-2005）",
+            "min_thickness_mm": 12,
+            "default_thickness_mm": 12,
+            "interior_only": true
+          }
+        ],
+        "nails": [
+          "GNF40",
+          "GNC40",
+          "WSN",
+          "DTSN"
+        ],
+        "edge_spacing_max_mm": 150,
+        "field_spacing_max_mm": 150,
+        "ratio": 0.9,
+        "page": "17〜18",
+        "cells": "くぎ・ねじの種類のセルは (十)〜(十二) 項で 1 つ（GNF40、GNC40、WSN 又は DTSN）、間隔のセルは (四)〜(十二) 項で 1 つ（15 cm 以下）。WSN・DTSN は表の注一（p.19：WSN は JIS B1112 十字穴付き木ねじの呼び径 3.8・長さ 32 mm 以上、DTSN は JIS B1125 ドリリングタッピンねじのトランペット頭・呼び径 4.2・長さ 30 mm 以上）"
+      },
+      "13": {
+        "row": "sheathing_sn40_100",
+        "materials": [
+          {
+            "id": "sheathing_board",
+            "name": "シージングボード（JIS A5905-1979 軟質繊維板のシージングインシュレーションボード）",
+            "min_thickness_mm": 12,
+            "default_thickness_mm": 12
+          }
+        ],
+        "nails": [
+          "SN40"
+        ],
+        "edge_spacing_max_mm": 100,
+        "field_spacing_max_mm": 200,
+        "ratio": 1.0,
+        "page": 18,
+        "cells": "倍率のセルは (十三)(十四) 項で 1 つ（1）"
+      },
+      "14": {
+        "row": "lath_sheet_n38_150",
+        "materials": [
+          {
+            "id": "lath_sheet",
+            "name": "ラスシート（JIS A5524-1977 角波亜鉛鉄板ラス）",
+            "min_thickness_mm": 0.4,
+            "default_thickness_mm": 0.4,
+            "thickness_name": "角波亜鉛鉄板の厚さ",
+            "also": [
+              {
+                "key": "lath_thickness_mm",
+                "name": "メタルラスの厚さ",
+                "min_mm": 0.6
+              }
+            ]
+          }
+        ],
+        "nails": [
+          "N38",
+          "NZ38"
+        ],
+        "edge_spacing_max_mm": 150,
+        "field_spacing_max_mm": 150,
+        "ratio": 1.0,
+        "page": 18,
+        "cells": "倍率のセルは (十三)(十四) 項で 1 つ（1）"
       }
     },
     "layout": {
@@ -101,7 +447,8 @@
       "blocking_section": "TIMBER-45x105",
       "field_support_max_mm": 500,
       "edge_bite_min_mm": 30
-    }
+    },
+    "interior_only_rule": "告示1100号 別表第二 (十)〜(十二)：屋外壁等（屋外に面する壁又は常時湿潤の状態となるおそれのある壁、(二)項の字）以外に用いる場合に限る。外壁の室内側の面に張る面材は屋外壁等として扱わない（レーン wallrates の読み。オーナーへの問い：docs/lanes/wallrates.md §9）。"
   },
   "notes": [
     "面材（panel）の行は、架構に面材の板（wall_panel）・継ぎ目の間柱・受け材（panel_blocking）を作る（M-7、generate_frame の panels）。端の柱と壁量の壁も入れる。",

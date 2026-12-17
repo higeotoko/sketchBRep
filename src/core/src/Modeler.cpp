@@ -2,6 +2,7 @@
 #include "TrimWall.h"  // lane trimedit
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
+#include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/SelectionTools.h"  // lane smalltools
 #include "sbr/doc/Schedules.h"
@@ -4368,7 +4369,13 @@ const std::vector<std::pair<std::string, std::string>>& Modeler::deviceKinds() {
       {"water_heater", "給湯器"},
       {"floor_hatch", "床下点検口"},
       {"cooking_appliance", "こんろ等（火を使用する設備器具）"}};
-  return kinds;
+  // Lane mep1 (docs/lanes/mep1.md): the services' points (Mep.h) after these.
+  static const std::vector<std::pair<std::string, std::string>> all = [] {
+    auto out = kinds;
+    for (const MepDeviceKind& k : mepDeviceKinds()) out.push_back({k.key, k.label});
+    return out;
+  }();
+  return all;
 }
 
 namespace {
@@ -4386,7 +4393,8 @@ Result<ObjectId> Modeler::placeDevice(const std::string& kind, const gp_Pnt& pos
   const auto& kinds = deviceKinds();
   const auto found = std::find_if(kinds.begin(), kinds.end(), [&](const auto& k) { return k.first == kind; });
   if (found == kinds.end())
-    return Result<ObjectId>::failure("device kind: smoke_detector, heat_detector, exhaust_fan, range_hood, supply_vent, water_heater, floor_hatch, undercut or cooking_appliance");
+    return Result<ObjectId>::failure("device kind: smoke_detector, heat_detector, exhaust_fan, range_hood, supply_vent, water_heater, floor_hatch, undercut, cooking_appliance"
+                                     " or (lane mep1) service_point, power_meter, distribution_board, water_meter, stop_valve, outdoor_tap, drain_stack, vent_pipe, trap, cleanout, gas_meter, gas_cock");
   if (const std::string problem = deviceMountProblem(kind, mount); !problem.empty()) return Result<ObjectId>::failure(problem);
   // docs/337: a cooking appliance is shown with its kind and heat output (規則第1条の3 表1: かまど、こんろその他設備器具の
   // 位置、種別及び発熱量), which its note carries.
@@ -4594,6 +4602,47 @@ Status Modeler::setSiteDrainage(const std::string& json) {
   if (*normalized == document_.settings().siteDrainage) return Status::success();
   editSettings(document_, history_, "Site Drainage", [&](PersistentSettings& s) { s.siteDrainage = *normalized; });
   return Status::success();
+}
+
+Status Modeler::setPlumbing(const std::string& json, const std::string& name) {  // lane mep1
+  const auto normalized = normalizePlumbing(json);
+  if (!normalized) return Status::failure(normalized.error());
+  if (*normalized == document_.settings().plumbing) return Status::success();
+  editSettings(document_, history_, name, [&](PersistentSettings& s) { s.plumbing = *normalized; });
+  return Status::success();
+}
+
+Result<ObjectId> Modeler::createTaggedPolyline(const std::vector<gp_Pnt>& points, const std::string& name,
+                                               const std::string& layer, const std::map<std::string, std::string>& attributes,
+                                               const std::string& undoName) {  // lane mep1 段 2
+  if (points.size() < 2) return Result<ObjectId>::failure("2 点以上が要ります");
+  Object o;
+  o.name = uniqueName(name);
+  if (!layer.empty()) o.layer = layer;
+  o.recipe.base = PolylineCurve{points};
+  for (const auto& [key, value] : attributes)
+    if (!value.empty()) o.attributes[key] = value;
+  return addObject(std::move(o), undoName);
+}
+
+Status Modeler::setTaggedPolyline(const ObjectId& id, const std::optional<std::vector<gp_Pnt>>& points,
+                                  const std::map<std::string, std::string>& attributes, const std::string& undoName) {
+  const Object* current = document_.find(id);
+  if (!current || !std::holds_alternative<PolylineCurve>(current->recipe.base)) return Status::failure("線ではありません: " + id);
+  Object object = *current;
+  if (points) {
+    if (points->size() < 2) return Status::failure("2 点以上が要ります");
+    const gp_Trsf toLocal = document_.worldTransform(*current).Inverted();
+    std::vector<gp_Pnt> local;
+    for (const gp_Pnt& p : *points) local.push_back(p.Transformed(toLocal));
+    std::get<PolylineCurve>(object.recipe.base).points = local;
+  }
+  for (const auto& [key, value] : attributes) {
+    if (value.empty()) object.attributes.erase(key);
+    else object.attributes[key] = value;
+  }
+  if (!points && object.attributes == current->attributes) return Status::success();
+  return commitModified(std::move(object), undoName);
 }
 
 Status Modeler::setSiteFences(const std::string& json) {  // docs/lanes/fence.md

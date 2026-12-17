@@ -152,6 +152,32 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
   const bool wholeA = atticInput.sideParts == "whole";
   json out = json::array();
   const auto& floors = in.at("floors");
+  // Lane wallrates: 告示1100号 第四 ただし書き (令6国交告447号 新旧対照表 p.11, read 2026-12-17): 「令第八十二条の六第二号ロに
+  // 定めるところにより構造計算を行い、各階につき、張り間方向及び桁行方向の偏心率が〇・三以下であることを確認した場合においては、
+  // この限りでない」. The app does not work out 偏心率: the person's calculation (eccentricity {checked, basis, rows
+  // [{floor, direction, ratio}]}); every storey both ways at 0.3 or less, else the side parts as before (told why).
+  std::map<std::pair<std::string, std::string>, double> eccentricity;
+  std::string eccentricityBasis, eccentricityMissing;
+  bool exempt = false;
+  if (in.contains("eccentricity") && in.at("eccentricity").value("checked", false)) {
+    const json& e = in.at("eccentricity");
+    eccentricityBasis = e.value("basis", std::string());
+    for (const auto& r : e.value("rows", json::array()))
+      eccentricity[{r.at("floor").get<std::string>(), r.at("direction").get<std::string>()}] = r.at("ratio").get<double>();
+    for (const auto& f : floors)
+      for (const std::string direction : {"X", "Y"}) {
+        const std::string name = f.value("name", f.at("id").get<std::string>()) + " " + direction;
+        const auto it = eccentricity.find({f.at("id").get<std::string>(), direction});
+        char text[96];
+        if (it == eccentricity.end())
+          eccentricityMissing += (eccentricityMissing.empty() ? "" : "、") + name + " の偏心率がありません";
+        else if (it->second > 0.3 + 1e-10) {
+          std::snprintf(text, sizeof text, " の偏心率 %.3g が 0.3 を超えます", it->second);
+          eccentricityMissing += (eccentricityMissing.empty() ? "" : "、") + name + text;
+        }
+      }
+    exempt = eccentricityMissing.empty();
+  }
   auto rect = [](const json& f) -> std::optional<std::array<double, 4>> {
     if (!f.contains("plan")) return std::nullopt;
     const auto& p = f.at("plan");
@@ -383,6 +409,21 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
           row["basis"] = bothOver ? "両側端の壁量充足率が1を超える" : "壁率比が0.5以上か";
         }
       }
+      // Lane wallrates: 第四 ただし書き (偏心率 0.3 以下): the side parts stay as information, the rule does not apply.
+      if (exempt) {
+        const double ratio = eccentricity.at({f.at("id").get<std::string>(), direction});
+        char text[64];
+        std::snprintf(text, sizeof text, "%.3g", ratio);
+        row["exempt"] = {{"by", "eccentricity"}, {"ratio", ratio}, {"basis", eccentricityBasis},
+                         {"status_without", row.at("status")}, {"reasons_without", row.at("reasons")}};
+        row["status"] = "pass";
+        row["reasons"] = json::array();
+        row["basis"] = std::string("偏心率 ") + text + " ≦ 0.3（令第82条の6第2号ロの構造計算：" + eccentricityBasis +
+                       "）。告示1100号 第四ただし書きにより四分割法によらない（側端部分の数字は参考）";
+      } else if (!eccentricityMissing.empty()) {
+        row["eccentricity_note"] = "告示1100号 第四ただし書き（偏心率 0.3 以下）は使えません：" + eccentricityMissing +
+                                   "（各階の張り間方向・桁行方向とも 0.3 以下を確かめた時だけ）";
+      }
       out.push_back(std::move(row));
     }
   }
@@ -498,12 +539,38 @@ std::string wallTables() {
 std::string normalizeWallInputs(const std::string& input) {
   json in = json::parse(input);
   keys(in, {"schema_version", "frame", "height_m", "co_designated", "wind_coefficient_cm_m2", "input_basis",
-            "floors", "walls", "table_snapshot", "semi_brittle_checked", "semi_brittle_basis", "ratio_rounding", "column_size"});
+            "floors", "walls", "table_snapshot", "semi_brittle_checked", "semi_brittle_basis", "ratio_rounding", "column_size",
+            "eccentricity"});
+  // Lane wallrates: 告示1100号 第四 ただし書き: the 偏心率 the person's structural calculation (令第82条の6第2号ロ) found.
+  if (in.contains("eccentricity")) {
+    const auto& e = in.at("eccentricity");
+    require(e.is_object(), "eccentricity は偏心率の確認 {checked, basis, rows: [{floor, direction, ratio}]} です");
+    keys(e, {"checked", "basis", "rows"});
+    require(!e.contains("checked") || e.at("checked").is_boolean(), "eccentricity.checked は真偽値です");
+    require(!e.contains("basis") || e.at("basis").is_string(), "eccentricity.basis は文字列です");
+    if (e.value("checked", false))
+      require(e.contains("basis") && !e.at("basis").get<std::string>().empty(),
+              "偏心率を確かめた構造計算（令第82条の6第2号ロ）の根拠（eccentricity.basis：計算書の名前・頁など）が必要です");
+    require(!e.contains("rows") || e.at("rows").is_array(), "eccentricity.rows は [{floor, direction, ratio}] です");
+    for (const auto& r : e.value("rows", json::array())) {
+      require(r.is_object(), "eccentricity.rows の行は {floor, direction, ratio} です");
+      keys(r, {"floor", "direction", "ratio"});
+      require(r.contains("floor") && r.at("floor").is_string(), "eccentricity.rows の floor は階の id です");
+      require(r.contains("direction") && (r.at("direction") == "X" || r.at("direction") == "Y"), "eccentricity.rows の direction は X か Y です");
+      require(number(r, "ratio") && r.at("ratio").get<double>() >= 0, "eccentricity.rows の ratio は偏心率（0 以上の数）です");
+    }
+  }
   // Lane colsize (docs/406 その 19): the 柱の小径's way, 告示1349号 第一第1項 (notice) or 第2項 (actual_load) with Ae and Fc.
   if (in.contains("column_size")) {
     auto& c = in.at("column_size");
     require(c.is_object(), "column_size は柱の小径の道（オブジェクト）です");
-    keys(c, {"route", "ae_m2", "ae_source", "fc_row", "fc_n_mm2", "fc_source"});
+    keys(c, {"route", "ae_m2", "ae_source", "fc_row", "fc_n_mm2", "fc_source", "notch_checked", "notch_basis"});
+    // Lane wallrates: 令第43条第4項 (所要断面積の 1/3 以上の欠き取りは補強): the person's word, with what it rests on.
+    require(!c.contains("notch_checked") || c.at("notch_checked").is_boolean(), "column_size.notch_checked は真偽値です");
+    require(!c.contains("notch_basis") || c.at("notch_basis").is_string(), "column_size.notch_basis は文字列です");
+    if (c.value("notch_checked", false))
+      require(c.contains("notch_basis") && !c.at("notch_basis").get<std::string>().empty(),
+              "柱の欠き取り（令第43条第4項）を確かめた根拠（column_size.notch_basis：仕口の寸法・補強の仕様など）が必要です");
     require(!c.contains("route") || (c.at("route").is_string() && (c.at("route") == "notice" || c.at("route") == "actual_load")),
             "柱の小径の道（route）は notice（告示1349号 第一第1項）か actual_load（第2項：荷重の実況に応じた計算）です");
     if (number(c, "ae_m2"))
@@ -847,7 +914,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           if (!own)
             wall.result["reasons"].push_back("面材の仕様（panel）がありますが、壁の仕様に面材の行がありません");
           else if (item.empty())
-            wall.result["reasons"].push_back("面材の行「" + ownId + "」が告示1100号 別表第二の (一)〜(五) のどれか分かりません（table2_item）");
+            wall.result["reasons"].push_back("面材の行「" + ownId + "」が告示1100号 別表第二の (一)〜(十四) のどれか分かりません（table2_item）");
           else
             for (const auto& why : panelProblems(item, panel)) wall.result["reasons"].push_back("面材の仕様が告示に合いません：" + why);
           panel.erase("defaults");
@@ -1223,7 +1290,9 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
                  {{"source", "昭和56年建設省告示第1100号 第四（令和6年国土交通省告示第447号で平成12年告示1352号から移行、令和7年4月施行）"},
                   {"url", "https://www.mlit.go.jp/common/001746169.pdf"},
                   {"note", "告示1100号 第四の本文（447号 新旧対照表 p.11）で確認（2026-12-01）：側端部分の存在壁量（準耐力壁等は脆性的な破壊を確かめたものだけ）÷ 側端部分の床面積×単位面積当たりの必要壁量、壁率比 0.5 以上（両側の壁量充足率がいずれも1を超えれば除く）。"
-                           "下屋（上の階が載らない側端部分）は平屋としての値、一部でも上の階が載る側端部分はその階（2階建ての1階）の値（国交省 審査マニュアル 第3版 p.99 図3-18：https://www.mlit.go.jp/common/001845811.pdf 、告示の本文には階数の数え方の定めが無い）。αhの低減は四分割法にも適用（447号 p.10）。"}}},
+                           "下屋（上の階が載らない側端部分）は平屋としての値、一部でも上の階が載る側端部分はその階（2階建ての1階）の値（国交省 審査マニュアル 第3版 p.99 図3-18：https://www.mlit.go.jp/common/001845811.pdf 、告示の本文には階数の数え方の定めが無い）。αhの低減は四分割法にも適用（447号 p.10）。"},
+                  // lane wallrates
+                  {"proviso", "告示1100号 第四ただし書き（447号 新旧対照表 p.11、2026-12-17 に読んだ）：令第82条の6第2号ロの構造計算で、各階の張り間方向・桁行方向の偏心率が 0.3 以下を確かめた時は、四分割法によらない。アプリは偏心率を計算しない（入力：set_wall_calculation の eccentricity）。"}}},
                 {"notice", notice},
                 {"stale_table", stale},
                 {"complete", complete},

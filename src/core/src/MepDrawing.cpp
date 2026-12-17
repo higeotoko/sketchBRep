@@ -1,0 +1,566 @@
+// Lane mep1 (docs/lanes/mep1.md): the building services on paper (Mep.h): the points' symbols, the fixtures' marks on
+// the services plans, the 配管設備の系統図 and the 電気設備の構造詳細図 (connections only, no routes), and the tables.
+//
+// The symbols: the manual's 作成例 legend (確認申請・審査マニュアル 本編 p.58 凡例: 受電点 ⚡, 分電盤 the box half black,
+// 給湯器 the box crossed, 混合水栓・水栓 the bow tie, 排水 ○, 追焚き □, 引込み管の M) where it has one; the others in the
+// usual forms (JIS C 0303 / SHASE-S 001 not read: their shapes are not claimed to be theirs). Each one drawn is named
+// in the legend.
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <map>
+#include <set>
+
+#include "sbr/doc/Document.h"
+#include "sbr/doc/Fixtures.h"
+#include "sbr/doc/Mep.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
+
+namespace sbr::draw {
+
+namespace {
+struct Pen2 {
+  std::vector<Item>& out;
+  gp_Pnt2d at;
+  double unit;
+  gp_Pnt2d P(double x, double y) const { return gp_Pnt2d(at.X() + x * unit, at.Y() + y * unit); }
+  void seg(double x0, double y0, double x1, double y1) {
+    Item i;
+    i.kind = Item::Kind::Line;
+    i.pen = Pen::Visible;
+    i.points = {P(x0, y0), P(x1, y1)};
+    out.push_back(i);
+  }
+  void poly(std::vector<std::pair<double, double>> pts, bool closed) {
+    Item i;
+    i.kind = Item::Kind::Polyline;
+    i.pen = Pen::Visible;
+    i.closed = closed;
+    for (const auto& [x, y] : pts) i.points.push_back(P(x, y));
+    out.push_back(i);
+  }
+  void fill(std::vector<std::pair<double, double>> pts) {
+    Item i;
+    i.kind = Item::Kind::Fill;
+    i.pen = Pen::Visible;
+    for (const auto& [x, y] : pts) i.points.push_back(P(x, y));
+    out.push_back(i);
+  }
+  void box(double w, double h) { poly({{-w, -h}, {w, -h}, {w, h}, {-w, h}}, true); }
+  void ring(double cx, double cy, double r) {
+    Item i;
+    i.kind = Item::Kind::Arc;
+    i.pen = Pen::Visible;
+    i.centre = P(cx, cy);
+    i.radius = r * unit;
+    i.start = 0;
+    i.sweep = 2 * M_PI;
+    out.push_back(i);
+  }
+  void word(const std::string& w, double height) {
+    Item i;
+    i.kind = Item::Kind::Text;
+    i.pen = Pen::Text;
+    i.points = {at};
+    i.text = w;
+    i.height = height;
+    i.hAlign = 1;
+    i.vAlign = 1;
+    out.push_back(i);
+  }
+  void bowTie(double w, double h, bool filled) {
+    const std::vector<std::pair<double, double>> left = {{-w, -h}, {0, 0}, {-w, h}}, right = {{w, -h}, {0, 0}, {w, h}};
+    if (filled) {
+      fill(left);
+      fill(right);
+    }
+    poly(left, true);
+    poly(right, true);
+  }
+};
+}  // namespace
+
+const std::vector<std::pair<std::string, std::string>>& mepMarkKinds() {
+  static const std::vector<std::pair<std::string, std::string>> kinds = {
+      {"mep_mark:mixed_tap", "混合水栓（給湯・給水）"},
+      {"mep_mark:tap", "水栓（給水）"},
+      {"mep_mark:drain", "排水（器具の排水口・器具トラップ）"},
+      {"mep_mark:reheat", "追焚き"}};
+  return kinds;
+}
+
+// The box (paper mm, half sizes) the symbols with words in them keep clear of the plan's lines (docs/333's blanks), so a
+// wall line does not run through 「Wh」 (例題H: the meter on the outer wall); 0: none.
+std::pair<double, double> mepSymbolClear(const std::string& kind) {
+  if (kind == "power_meter") return {2.0, 1.4};
+  if (kind == "water_meter" || kind == "gas_cock") return {1.4, 1.4};
+  if (kind == "gas_meter") return {2.2, 1.4};
+  if (kind == "drain_stack" || kind == "cleanout") return {2.0, 2.0};
+  if (kind == "vent_pipe" || kind == "trap") return {1.6, 1.6};
+  return {0.0, 0.0};
+}
+
+std::vector<Item> mepSymbol(const std::string& kind, const gp_Pnt2d& at, double unit) {
+  std::vector<Item> out;
+  Pen2 p{out, at, unit};
+  if (kind == "service_point") {  // the manual's 受電点: a bolt
+    p.poly({{-0.9, 1.6}, {0.5, 0.15}, {-0.5, -0.15}, {0.9, -1.6}}, false);
+    p.seg(0.9, -1.6, 0.85, -0.85);
+    p.seg(0.9, -1.6, 0.25, -1.35);
+  } else if (kind == "power_meter") {
+    p.box(2.0, 1.4);
+    p.word("Wh", 2.0);
+  } else if (kind == "distribution_board") {  // the manual's 分電盤: a box, its lower right half black
+    p.box(1.8, 0.9);
+    p.fill({{-1.8, -0.9}, {1.8, -0.9}, {1.8, 0.9}});
+  } else if (kind == "water_meter") {  // the manual's 引込み管の M in its box
+    p.box(1.4, 1.4);
+    p.word("M", 2.0);
+  } else if (kind == "stop_valve") {  // a valve: the bow tie with its handle
+    p.bowTie(1.0, 0.7, false);
+    p.seg(0, 0, 0, 1.2);
+    p.seg(-0.5, 1.2, 0.5, 1.2);
+  } else if (kind == "outdoor_tap") {
+    p.bowTie(0.9, 0.6, false);
+    p.ring(0, 0, 1.4);
+  } else if (kind == "drain_stack") {
+    p.ring(0, 0, 2.0);
+    p.word("PS", 2.0);
+  } else if (kind == "vent_pipe") {
+    p.ring(0, 0, 1.6);
+    p.word("V", 2.0);
+  } else if (kind == "trap") {
+    p.ring(0, 0, 1.6);
+    p.word("T", 2.0);
+  } else if (kind == "cleanout") {
+    p.ring(0, 0, 2.0);
+    p.word("CO", 1.9);
+  } else if (kind == "gas_meter") {
+    p.box(2.2, 1.4);
+    p.word("GM", 2.0);
+  } else if (kind == "gas_cock") {  // the manual's ガス管 G in its box, small
+    p.box(1.4, 1.4);
+    p.word("G", 2.0);
+  } else if (kind == "mep_mark:mixed_tap") {  // the manual's 混合水栓: the bow tie, black, on a ring
+    p.ring(0, 0, 1.0);
+    p.bowTie(0.7, 0.55, true);
+  } else if (kind == "mep_mark:tap") {  // 水栓: the bow tie, white
+    p.ring(0, 0, 1.0);
+    p.bowTie(0.7, 0.55, false);
+  } else if (kind == "mep_mark:drain") {  // 排水 ○
+    p.ring(0, 0, 0.8);
+  } else if (kind == "mep_mark:reheat") {  // 追焚き □
+    p.box(0.6, 0.6);
+  }
+  return out;
+}
+
+}  // namespace sbr::draw
+
+namespace sbr::doc {
+
+const char* const kPlumbingSystemTitle = "配管設備の系統図";
+const char* const kElectricalDetailTitle = "電気設備の構造詳細図（受電設備の配線）";
+const char* const kPipeMaterialTitle = "配管設備の使用材料表";
+const char* const kPlumbingSpecTitle = "配管設備の仕様書";
+
+namespace {
+const char* const kPlanSuffix = " 給排水衛生・電気設備図";
+const char* const kBasis = "建築基準法施行規則 第1条の3 第4項 表一（e-Gov、2026-11-24 施行の版、2026-12-17 確認）";
+}  // namespace
+
+std::string mepPlanTitle(const std::string& storey) { return storey.empty() ? std::string(kPlanSuffix + 1) : storey + kPlanSuffix; }
+
+bool isMepSheet(const std::string& name) {
+  const std::string suffix = kPlanSuffix + 1;
+  if (name.size() >= suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0) return true;
+  for (const char* t : {kPlumbingSystemTitle, kElectricalDetailTitle, kPipeMaterialTitle, kPlumbingSpecTitle, kDrainCalcTitle})
+    if (name.rfind(t, 0) == 0) return true;  // a table's pages are "…（2/3）"
+  return false;
+}
+
+std::string mepSheetPurpose(const std::string& name) { return isMepSheet(name) ? "submission" : std::string(); }
+
+draw::Table pipeMaterialTable(const Document& document) {
+  draw::Table t;
+  t.title = kPipeMaterialTitle;
+  t.headers = {"系統", "部位", "材料の種別", "管径", "措置（保温・防露・防食など）", "資料"};
+  const PlumbingData d = plumbingOf(document);
+  for (const auto& [key, label] : pipeSystems())
+    for (const PipeMaterial& r : d.materials)
+      if (r.system == key)
+        t.rows.push_back({label, r.place.empty() ? "―" : r.place, r.material, r.diameter.empty() ? "―" : r.diameter,
+                          r.measure.empty() ? "―" : r.measure, r.source.empty() ? "―" : r.source});
+  if (t.rows.empty())
+    for (const char* key : {"water", "hot_water", "drain", "vent"}) t.rows.push_back({pipeSystemLabel(key), "―", "未入力", "―", "―", "―"});
+  t.notes.push_back(std::string("配管設備に用いる材料の種別（") + kBasis + "（十）「配管設備の使用材料表」）。人が入れた値のまま。");
+  t.notes.push_back("材料・管径の適否は照らしていません（令第129条の2の4・告示の構造方法は設計者が確かめる）。");
+  return t;
+}
+
+draw::Table plumbingSpecTable(const Document& document) {
+  draw::Table t;
+  t.title = kPlumbingSpecTitle;
+  t.headers = {"明示すべき事項（表一（十））", "内容", "状態"};
+  const PlumbingData d = plumbingOf(document);
+  for (const PlumbingSpecItem& i : plumbingSpecItems()) {
+    const auto it = d.spec.find(i.key);
+    t.rows.push_back({i.words, it == d.spec.end() ? "未入力" : it->second, it == d.spec.end() ? "未入力" : "入力済み"});
+  }
+  t.notes.push_back(std::string(kBasis) + "（十）「配管設備の仕様書」の 9 項目。該当しない項目は「該当なし（理由）」と書く。");
+  t.notes.push_back("内容は人が入れた値のまま（既定値は入れない）。審査の合否ではありません。");
+  return t;
+}
+
+namespace {
+// A tree list: each node a row, its children under it and to the right; the lines from a node down its left and over
+// to each child. Coordinates in mm on paper times `scale`. Returns the rows' bottom (paper mm, negative).
+double drawTree(draw::View& view, const std::vector<SystemNode>& nodes, double x0, double y0, double scale,
+                const std::string& heading) {
+  const double row = 7.0, indent = 9.0, h = 2.5;
+  const auto P = [&](double x, double y) { return gp_Pnt2d(x * scale, y * scale); };
+  const auto text = [&](double x, double y, const std::string& w, double height, int hAlign = 0) {
+    draw::Item i;
+    i.kind = draw::Item::Kind::Text;
+    i.pen = draw::Pen::Text;
+    i.points = {P(x, y)};
+    i.text = w;
+    i.height = height;
+    i.hAlign = hAlign;
+    i.vAlign = 1;
+    view.items.push_back(i);
+  };
+  const auto line = [&](double xa, double ya, double xb, double yb, bool hot) {
+    draw::Item i;
+    i.kind = draw::Item::Kind::Line;
+    i.pen = hot ? draw::Pen::Hidden : draw::Pen::Visible;
+    i.points = {P(xa, ya), P(xb, yb)};
+    view.items.push_back(i);
+  };
+  text(x0, y0, heading, 3.5);
+  double y = y0 - row * 1.3;
+  std::map<std::string, std::pair<double, double>> placed;  // id -> (x, y) of its mark
+  std::set<std::string> ids;
+  for (const SystemNode& n : nodes) ids.insert(n.id);
+  // Depth-first from the roots (a node whose parent is not in the list is a root).
+  std::function<void(const std::string&, int)> visit = [&](const std::string& id, int depth) {
+    for (const SystemNode& n : nodes) {
+      if (n.id != id) continue;
+      const double x = x0 + depth * indent;
+      if (!n.parent.empty() && placed.count(n.parent)) {
+        const auto [px, py] = placed.at(n.parent);
+        line(px, py - 1.2, px, y, n.hot);
+        line(px, y, x - 1.6, y, n.hot);
+      }
+      // The mark: the point's symbol, else a small box.
+      std::string symbol = n.kind == "meter" ? "water_meter" : n.kind == "stop_valve" ? "stop_valve"
+                         : n.kind == "stack" ? "drain_stack" : n.kind == "vent_pipe" ? "vent_pipe"
+                         : n.kind == "trap" ? "trap" : n.kind == "cleanout" ? "cleanout" : "";
+      if (n.kind == "service") symbol = "service_point";
+      if (n.kind == "board") symbol = "distribution_board";
+      if (n.kind == "meter" && n.id != "grid" && n.label.find("電力量計") != std::string::npos) symbol = "power_meter";
+      if (n.kind == "heater") symbol = "";
+      if (n.kind == "fixture" && n.label.find("排水") != std::string::npos) symbol = "mep_mark:drain";
+      if (n.kind == "fixture" && n.label.find("給湯") != std::string::npos) symbol = "mep_mark:mixed_tap";
+      else if (n.kind == "fixture" && n.label.find("給水") != std::string::npos) symbol = "mep_mark:tap";
+      if (n.kind == "tap") symbol = "outdoor_tap";
+      auto items = draw::mepSymbol(symbol, P(x, y), scale);
+      if (items.empty()) {
+        draw::Item b;
+        b.kind = draw::Item::Kind::Polyline;
+        b.pen = draw::Pen::Visible;
+        b.closed = true;
+        b.points = {P(x - 1.2, y - 1.0), P(x + 1.2, y - 1.0), P(x + 1.2, y + 1.0), P(x - 1.2, y + 1.0)};
+        if (n.kind == "heater") view.items.push_back(b), b.kind = draw::Item::Kind::Line, b.points = {P(x - 1.2, y - 1.0), P(x + 1.2, y + 1.0)};
+        items.push_back(b);
+      }
+      for (auto& i : items) view.items.push_back(std::move(i));
+      text(x + 2.4, y, n.note.empty() ? n.label : n.label + "　［" + n.note + "］", h);
+      placed[n.id] = {x, y};
+      y -= row;
+      for (const SystemNode& c : nodes)
+        if (c.parent == n.id) visit(c.id, depth + 1);
+      return;
+    }
+  };
+  for (const SystemNode& n : nodes)
+    if (n.parent.empty() || !ids.count(n.parent)) visit(n.id, 0);
+  return y;
+}
+
+void frame(draw::View& view, double scale, double width, double bottom) {
+  view.minU = -5 * scale;
+  view.maxU = width * scale;
+  view.minV = (bottom - 5) * scale;
+  view.maxV = 10 * scale;
+}
+}  // namespace
+
+draw::View plumbingSystemView(const Document& document, double scale) {
+  draw::View view;
+  view.spec.title = kPlumbingSystemTitle;
+  const PlumbingSystem s = plumbingSystem(document);
+  double bottom = 0;
+  bottom = std::min(bottom, drawTree(view, s.supply, 0, 0, scale, "給水・給湯（水道 → メーター → 止水弁 → 器具）"));
+  bottom = std::min(bottom, drawTree(view, s.drain, 140, 0, scale, "排水（器具 → ます → 末端の連結先。下から上へ流れる）"));
+  // The gas, when there is any.
+  std::vector<SystemNode> gas;
+  for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document))
+    if (d.kind == "gas_meter" || d.kind == "gas_cock") {
+      std::string label;
+      for (const auto& [key, words] : Modeler::deviceKinds())
+        if (key == d.kind) label = words;
+      gas.push_back({d.id, "", d.kind, d.note.empty() ? label : label + "（" + d.note + "）", "", false});
+    }
+  if (!gas.empty()) {
+    std::string meter;
+    for (const SystemNode& n : gas)
+      if (n.kind == "gas_meter" && meter.empty()) meter = n.id;
+    for (SystemNode& n : gas)
+      if (n.kind == "gas_cock") n.parent = meter;
+    bottom = std::min(drawTree(view, gas, 0, bottom - 10, scale, "ガス（ガスメーター → ガス栓）"), bottom);
+  }
+  frame(view, scale, 280, bottom);
+  view.calculationNotes.push_back(std::string("配管設備の系統図（") + kBasis +
+                                  "（十））：配管設備の種類・末端の連結先・給水管の止水弁・排水トラップ・通気管の位置を、"
+                                  "器具と点の接続の関係から描いた。経路・管径・勾配は描いていない（段 2）。");
+  view.calculationNotes.push_back("給湯の線は破線。器具の排水の行き先は、人が選ばなければ最寄りの汚水ます（2 階以上は最寄りの排水立て管）。");
+  for (const std::string& n : s.notes) view.calculationNotes.push_back("未入力：" + n);
+  return view;
+}
+
+draw::View electricalDetailView(const Document& document, double scale) {
+  draw::View view;
+  view.spec.title = kElectricalDetailTitle;
+  const PlumbingSystem s = plumbingSystem(document);
+  const PlumbingData d = plumbingOf(document);
+  std::vector<SystemNode> nodes = s.electrical;
+  if (nodes.empty()) nodes.push_back({"grid", "", "main", "配電線（電気事業者）", "受電点・電力量計・分電盤 未入力", false});
+  const double bottom = drawTree(view, nodes, 0, 0, scale, "受電設備の電気配線（配電線 → 受電点 → 電力量計 → 分電盤）");
+  frame(view, scale, 200, bottom);
+  view.calculationNotes.push_back(std::string("電気設備の構造詳細図（") + kBasis + "（五））：受電設備の電気配線の状況。"
+                                  "常用の電源の種類：" + (d.electrical.supply.empty() ? "未入力" : d.electrical.supply) +
+                                  (d.electrical.service.empty() ? "" : "／引込み：" + d.electrical.service) + "。");
+  view.calculationNotes.push_back("予備電源・非常用の照明装置は住宅では通常なし（あれば別に描く）。回路・コンセント・照明は段 3。");
+  if (!d.electrical.source.empty()) view.calculationNotes.push_back("資料：" + d.electrical.source);
+  return view;
+}
+
+void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw::View& view) {
+  const double cutZ = spec.frame.Location().Z();
+  double nextFloor = cutZ + 3000.0;
+  for (const FloorLevel& l : document.settings().levels)
+    if (isFloorLevelName(l.name) && l.elevation > cutZ + 1.0) nextFloor = std::min(nextFloor, l.elevation);
+  const double lowest = cutZ - (spec.depth > 0 ? spec.depth : 1500.0);
+  const gp_Pnt o = spec.frame.Location();
+  const gp_Dir xd = spec.frame.XDirection(), yd = spec.frame.YDirection();
+  const auto uv = [&](const gp_Pnt& p) {
+    const gp_Vec v(o, p);
+    return gp_Pnt2d(v.Dot(gp_Vec(xd)), v.Dot(gp_Vec(yd)));
+  };
+  const double unit = spec.paperScale > 0 ? spec.paperScale : 100.0;
+  int drawn = 0;
+    // The boxes of the words on the plan (paper mm × unit; a character about its height wide) and of the services'
+    // symbols with letters: the runs' lines stop at them.
+    std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> wordBoxes;
+    for (const draw::Item& i : view.items) {
+      if (i.kind != draw::Item::Kind::Text || i.points.empty() || i.text.empty()) continue;
+      std::size_t chars = 0;
+      for (unsigned char ch : i.text) chars += (ch & 0xC0) != 0x80;
+      std::size_t wide = 0;
+      for (std::size_t k = 0; k < i.text.size(); ++k) wide += static_cast<unsigned char>(i.text[k]) >= 0xE0;
+      const double h = i.height * unit, w = (static_cast<double>(chars - wide) * 0.6 + static_cast<double>(wide)) * h;
+      const double x0 = i.points[0].X() - (i.hAlign == 1 ? w / 2 : i.hAlign == 2 ? w : 0.0);
+      const double y0 = i.points[0].Y() - (i.vAlign == 1 ? h / 2 : i.vAlign == 2 ? h : 0.0);
+      const double pad = 0.4 * unit;
+      wordBoxes.push_back({gp_Pnt2d(x0 - pad, y0 - pad), gp_Pnt2d(x0 + w + pad, y0 + h + pad)});
+    }
+    for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
+      if (!isMepDeviceKind(d.kind) || d.position.Z() < lowest || d.position.Z() >= nextFloor) continue;
+      const auto [hw, hh] = draw::mepSymbolClear(d.kind);
+      if (hw <= 0) continue;
+      const gp_Pnt2d c = uv(d.position);
+      wordBoxes.push_back({gp_Pnt2d(c.X() - hw * unit, c.Y() - hh * unit), gp_Pnt2d(c.X() + hw * unit, c.Y() + hh * unit)});
+    }
+  for (const FixturePlumbing& f : fixturePlumbing(document)) {
+    if (f.position.Z() < lowest || f.position.Z() >= nextFloor) continue;
+    gp_Pnt2d at = uv(f.position);
+    // The taps and the drain side by side at the fixture's centre (the fixture's own symbol is drawn by the plan); moved
+    // off the words there (例題I: the bath's marks on the room's name 浴室), the first place near that is clear.
+    {
+      const double x0 = -2.4, x1 = 2.2, y0 = f.reheat ? -2.3 : -1.1, y1 = 1.1;
+      const auto clear = [&](const gp_Pnt2d& c) {
+        return std::none_of(wordBoxes.begin(), wordBoxes.end(), [&](const auto& b) {
+          return c.X() + x1 * unit > b.first.X() && c.X() + x0 * unit < b.second.X() && c.Y() + y1 * unit > b.first.Y() &&
+                 c.Y() + y0 * unit < b.second.Y();
+        });
+      };
+      for (const auto& [dx, dy] : std::vector<std::pair<double, double>>{{0, 0}, {0, -3.5}, {0, 3.5}, {-6, 0}, {6, 0}, {0, -6},
+                                                                          {0, 6}, {-6, -3.5}, {6, -3.5}, {-6, 3.5}, {6, 3.5}})
+        if (const gp_Pnt2d c(at.X() + dx * unit, at.Y() + dy * unit); clear(c)) {
+          at = c;
+          break;
+        }
+      wordBoxes.push_back({gp_Pnt2d(at.X() + x0 * unit, at.Y() + y0 * unit), gp_Pnt2d(at.X() + x1 * unit, at.Y() + y1 * unit)});
+    }
+    const std::string tap = f.hot ? "mep_mark:mixed_tap" : "mep_mark:tap";
+    for (draw::Item& i : draw::mepSymbol(tap, gp_Pnt2d(at.X() - 1.3 * unit, at.Y()), unit)) view.items.push_back(std::move(i));
+    for (draw::Item& i : draw::mepSymbol("mep_mark:drain", gp_Pnt2d(at.X() + 1.3 * unit, at.Y()), unit)) view.items.push_back(std::move(i));
+    view.symbols.insert(tap);
+    view.symbols.insert("mep_mark:drain");
+    if (f.reheat) {
+      for (draw::Item& i : draw::mepSymbol("mep_mark:reheat", gp_Pnt2d(at.X(), at.Y() - 1.6 * unit), unit)) view.items.push_back(std::move(i));
+      view.symbols.insert("mep_mark:reheat");
+    }
+    draw::View::BracingMark mark;
+    mark.at = gp_Pnt2d(at.X(), at.Y() + 2.2 * unit);
+    mark.text = "排水→" + (f.drain.key.empty() ? std::string("未入力") : f.drain.name);
+    mark.height = 2.0;
+    view.bracingMarks.push_back(mark);
+    ++drawn;
+  }
+  view.calculationNotes.push_back(std::string("給排水衛生・電気設備図（") + kBasis +
+                                  "（五）（十）、確認申請・審査マニュアル 本編 (11) の作成例にならい給排水と電気を 1 枚に）：器具・"
+                                  "設備の位置と記号、器具の排水の行き先。");
+  if (pipeRunsIn(document).empty())
+    view.calculationNotes.push_back("配管・配線の経路は未入力（設備 ▸ 配管を引く／経路の案を出す）。管の種別と材料は配管設備の使用材料表、つながりは配管設備の系統図。");
+  const PlumbingData d = plumbingOf(document);
+  if (!d.electrical.supply.empty()) view.calculationNotes.push_back("常用の電源の種類：" + d.electrical.supply);
+  // Lane mep1 段 2: the runs of this storey: each system its line (the manual's legend: 給水 一点鎖線に近い二点鎖線、給湯、
+  // 排水 太い実線、ガス 破線…; colour too), the legend's row its pipe and material (使用材料表), a run going up or down
+  // marked ○ (立て管・立上り), and its size and slope written by it.
+  {
+    const PlumbingData given = plumbingOf(document);
+    const auto legendOf = [&](const std::string& system) {
+      std::string words = runSystemLabel(system);
+      std::string material;
+      for (const PipeMaterial& m : given.materials)
+        if (m.system == system) {
+          material += (material.empty() ? "" : "／") + m.material + (m.diameter.empty() ? "" : " " + m.diameter);
+          if (material.size() > 120) break;
+        }
+      return material.empty() ? words : words + "　" + material;
+    };
+    int runs = 0;
+    for (const PipeRun& r : pipeRunsIn(document)) {
+      draw::Item style;
+      style.kind = draw::Item::Kind::Line;
+      style.pen = draw::Pen::Visible;
+      if (r.system == "service") style.dash = 3, style.rgb = 0x0050B0;
+      else if (r.system == "water") style.dash = 1, style.rgb = 0x0050B0;
+      else if (r.system == "hot_water") style.dash = 3, style.rgb = 0xC00000;
+      else if (r.system == "drain") style.width = 0.35;
+      else if (r.system == "vent") style.dash = 2, style.rgb = 0x008000;
+      else if (r.system == "gas") style.pen = draw::Pen::Hidden, style.rgb = 0xA06000;
+      else if (r.system == "power") style.dash = 2, style.rgb = 0x9000A0;
+      style.legend = legendOf(r.system);
+      double longest = 0;
+      gp_Pnt2d mid;
+      bool any = false, riser = false;
+      // The line is broken where words are (a room's name, a symbol's letters), as if they were written on white.
+      const auto writeBroken = [&](const gp_Pnt2d& pa, const gp_Pnt2d& pb) {
+        std::vector<std::pair<double, double>> inside;
+        for (const auto& [lo, hi] : wordBoxes) {
+          double t0 = 0.0, t1 = 1.0;
+          bool hit = true;
+          const double p[4] = {-(pb.X() - pa.X()), pb.X() - pa.X(), -(pb.Y() - pa.Y()), pb.Y() - pa.Y()};
+          const double q[4] = {pa.X() - lo.X(), hi.X() - pa.X(), pa.Y() - lo.Y(), hi.Y() - pa.Y()};
+          for (int k = 0; k < 4 && hit; ++k) {
+            if (std::abs(p[k]) < 1e-12) hit = q[k] > 0;
+            else {
+              const double t = q[k] / p[k];
+              if (p[k] < 0) t0 = std::max(t0, t);
+              else t1 = std::min(t1, t);
+              hit = t0 < t1;
+            }
+          }
+          if (hit) inside.push_back({t0, t1});
+        }
+        std::sort(inside.begin(), inside.end());
+        double from = 0.0;
+        const auto put = [&](double u0, double u1) {
+          if (u1 - u0 < 1e-6) return;
+          draw::Item line = style;
+          line.points = {gp_Pnt2d(pa.X() + (pb.X() - pa.X()) * u0, pa.Y() + (pb.Y() - pa.Y()) * u0),
+                         gp_Pnt2d(pa.X() + (pb.X() - pa.X()) * u1, pa.Y() + (pb.Y() - pa.Y()) * u1)};
+          view.items.push_back(line);
+        };
+        for (const auto& [i0, i1] : inside) {
+          if (i0 > from) put(from, i0);
+          from = std::max(from, i1);
+        }
+        if (from < 1.0) put(from, 1.0);
+      };
+      for (std::size_t i = 1; i < r.points.size(); ++i) {
+        const gp_Pnt& a = r.points[i - 1];
+        const gp_Pnt& b = r.points[i];
+        const bool aIn = a.Z() >= lowest && a.Z() < nextFloor, bIn = b.Z() >= lowest && b.Z() < nextFloor;
+        const gp_Pnt2d pa = uv(a), pb = uv(b);
+        const double length = pa.Distance(pb);
+        if (length < 1.0) {  // up or down: marked where it passes this storey
+          // Not over a symbol with words (the meter, the stack's PS, a vent's V): the symbol says where it is.
+          const bool onSymbol = std::any_of(wordBoxes.begin(), wordBoxes.end(), [&](const auto& box) {
+            const double r = 1.2 * unit;
+            return pa.X() > box.first.X() - r && pa.X() < box.second.X() + r && pa.Y() > box.first.Y() - r && pa.Y() < box.second.Y() + r;
+          });
+          if (onSymbol) continue;
+          if ((aIn || bIn || (std::min(a.Z(), b.Z()) < lowest && std::max(a.Z(), b.Z()) >= nextFloor)) && !riser) {
+            for (draw::Item& i2 : draw::mepSymbol("mep_mark:drain", pa, unit * 1.2)) {
+              i2.rgb = style.rgb;
+              view.items.push_back(std::move(i2));
+            }
+            riser = true;
+            any = true;
+          }
+          continue;
+        }
+        if (!aIn || !bIn) continue;
+        writeBroken(pa, pb);
+        any = true;
+        if (length > longest) longest = length, mid = gp_Pnt2d((pa.X() + pb.X()) / 2, (pa.Y() + pb.Y()) / 2);
+      }
+      if (!any) continue;
+      ++runs;
+      std::string words = r.size;
+      if (!r.slope.empty()) words += (words.empty() ? "" : " ") + std::string("i=") + r.slope;
+      if (!words.empty() && longest > 0) {
+        draw::View::BracingMark mark;
+        mark.at = mid;
+        mark.text = words;
+        mark.height = 2.0;
+        view.bracingMarks.push_back(mark);
+      }
+    }
+    if (runs > 0) {
+      view.symbols.insert("mep_runs");
+      view.calculationNotes.push_back("配管・配線の経路：" + std::to_string(runs) + " 本（線の種類は凡例。○は立て管・立上り。"
+                                      "数字は管径と勾配。材料は配管設備の使用材料表）。");
+    }
+  }
+  // The points with words in their symbols: the plan's lines kept out of them.
+  for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
+    if (!isMepDeviceKind(d.kind) || d.position.Z() < lowest || d.position.Z() >= nextFloor) continue;
+    const auto [hw, hh] = draw::mepSymbolClear(d.kind);
+    if (hw <= 0) continue;
+    const gp_Pnt2d c = uv(d.position);
+    view.blanks.push_back({gp_Pnt2d(c.X() - hw * unit, c.Y() - hh * unit), gp_Pnt2d(c.X() + hw * unit, c.Y() + hh * unit)});
+  }
+  // The legend names what this sheet is for (lane mep1, the coordinator 2026-12-18: 例題G の設備図の凡例が断熱材・筋かいの行
+  // まで持って伸び、図の題に重なった): the services' symbols, the fixtures' marks and the runs' lines only; the plan's
+  // building marks (columns, braces, insulation, fire equipment …) are not explained here (the 平面図 does), and the
+  // insulation line (断熱ライン) is not drawn.
+  for (auto it = view.symbols.begin(); it != view.symbols.end();) {
+    const std::string& k = *it;
+    const bool services = k.rfind("mep_mark:", 0) == 0 || k == "mep_runs" ||
+                          (k.rfind("device:", 0) == 0 && !mepSystemOf(k.substr(7, k.find('|') - 7)).empty());
+    it = services ? std::next(it) : view.symbols.erase(it);
+  }
+  view.hatchPatterns.clear();
+  view.items.erase(std::remove_if(view.items.begin(), view.items.end(),
+                                  [](const draw::Item& i) { return i.pen == draw::Pen::Insulation; }),
+                   view.items.end());
+  if (drawn == 0) view.notes.push_back("この階に衛生器具はありません");
+}
+
+}  // namespace sbr::doc

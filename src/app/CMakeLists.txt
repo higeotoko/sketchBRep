@@ -25,6 +25,8 @@ add_library(sbr_ui STATIC
   FoundationDialog.cpp
   SiteDrainageDialog.cpp
   SiteFenceDialog.cpp
+  MepDialog.cpp  # docs/lanes/mep1.md
+  PipeRunTool.cpp  # docs/lanes/mep1.md 段 2
   VentilationCalcDialog.cpp
   EnvelopeInputDialog.cpp  # docs/lanes/energy1.md
   EnergyDocumentDialog.cpp  # docs/lanes/energy3.md
