@@ -1309,24 +1309,63 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       }
       return out;
     };
+    // Lane drawcheck (例題H の 1FL 平面図): a long row (a device with its note, 「こんろ等（…）　ガスこんろ 都市ガス13A（…）」)
+    // made its whole column as wide, two columns only fitted beside the title block, and the legend grew so tall that the
+    // plan went down to 1:150 (its 2FL stayed 1:100). A row wider than kWrap is written on two lines (broken after a space
+    // or before a bracket), taking two places in its column.
+    constexpr double kWrap = 62.0;
+    std::vector<std::pair<std::string, std::string>> broken(words.size());
+    for (std::size_t k = 0; k < words.size(); ++k) {
+      const std::string& w = words[k];
+      if (widthOf(w) <= kWrap) continue;
+      std::size_t best = std::string::npos, hard = std::string::npos;
+      for (std::size_t i = 0; i < w.size();) {
+        const unsigned char c = static_cast<unsigned char>(w[i]);
+        const std::size_t n = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+        if (i > 0 && widthOf(w.substr(0, i)) <= kWrap) {
+          hard = i;
+          if (w.compare(i, 3, "（") == 0 || w[i - 1] == ' ' || (i >= 3 && w.compare(i - 3, 3, "　") == 0) ||
+              (i >= 3 && w.compare(i - 3, 3, "・") == 0) || (i >= 3 && w.compare(i - 3, 3, "、") == 0))
+            best = i;
+        }
+        i += n;
+      }
+      const std::size_t cut = best != std::string::npos && widthOf(w.substr(0, best)) >= kWrap / 3 ? best : hard;
+      if (cut == std::string::npos || cut == 0 || cut >= w.size()) continue;
+      // the break after a space keeps the space on the first line: the two lines read back as the row's words
+      if (const std::string second = w.substr(cut); !second.empty()) broken[k] = {w.substr(0, cut), second};
+    }
+    const auto lineWidth = [&](std::size_t k) {
+      return broken[k].first.empty() ? widthOf(words[k]) : std::max(widthOf(broken[k].first), widthOf(broken[k].second));
+    };
     const int basePerColumn = static_cast<int>((kTitleH - rowH) / rowH);
     int perColumn = basePerColumn;
     std::vector<double> columnX;
+    std::vector<std::pair<std::size_t, int>> place(words.size());  // each row's column and its place in it
     for (;; ++perColumn) {
       columnX.clear();
-      double x = x0;
-      for (std::size_t k = 0; k < words.size(); k += static_cast<std::size_t>(perColumn)) {
-        columnX.push_back(x);
-        double widest = 0;
-        for (std::size_t j = k; j < std::min(words.size(), k + static_cast<std::size_t>(perColumn)); ++j) widest = std::max(widest, widthOf(words[j]));
-        x += sample + 2 + widest + 6;
+      double x = x0, widest = 0;
+      int used = perColumn;  // places used in the column being filled (a full one at first: start a column)
+      for (std::size_t k = 0; k < words.size(); ++k) {
+        const int need = broken[k].first.empty() ? 1 : 2;
+        if (used + need > perColumn) {
+          if (!columnX.empty()) x += sample + 2 + widest + 6;
+          columnX.push_back(x);
+          widest = 0;
+          used = 0;
+        }
+        place[k] = {columnX.size() - 1, used};
+        used += need;
+        widest = std::max(widest, lineWidth(k));
       }
+      x += sample + 2 + widest + 6;
       if (x - 6 <= x0 + room || perColumn >= 40) break;
     }
     const double top = kMargin + kTitleH - 2 + (perColumn - basePerColumn) * rowH;
     const auto at = [&](std::size_t k) {
-      return std::make_pair(columnX[k / static_cast<std::size_t>(perColumn)], top - (static_cast<double>(k % static_cast<std::size_t>(perColumn)) + 1.5) * rowH);
+      return std::make_pair(columnX[place[k].first], top - (static_cast<double>(place[k].second) + 1.5) * rowH);
     };
+    const std::size_t legendStart = items.size();
     items.push_back(text(Pen::Text, P(x0, top - rowH / 2), "凡例", 3.0, 0, 1));
     for (std::size_t k = 0; k < rows.size(); ++k) {
       const auto [x, y] = at(k);
@@ -1580,7 +1619,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         items.push_back(line(Pen::Visible, P(x + 2, y - 0.5), P(x + sample - 2, y - 0.5)));
         items.push_back(line(Pen::Visible, P(x + 2, y + 0.5), P(x + sample - 2, y + 0.5)));
         items.push_back(line(Pen::Cut, P(x + sample / 2, y - 1.6), P(x + sample / 2, y + 1.6)));
-        items.push_back(text(Pen::Text, P(x + sample / 2 + 1.2, y + 1.6), "F1", 1.8, 0, 1));
+        items.push_back(text(Pen::Text, P(x + sample / 2 + 1.2, y + 1.6), "F1", 2.5, 0, 1));  // lane drawcheck: 2.5 mm (was 1.8)
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -1654,7 +1693,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         // docs/328: the column's cut crossed (structural timber) and the circle just round it.
         items.push_back(line(Pen::Visible, P(cx - half, y - half), P(cx + half, y + half)));
         items.push_back(line(Pen::Visible, P(cx - half, y + half), P(cx + half, y - half)));
-        items.push_back(circle(Pen::Visible, P(cx, y), half * std::sqrt(2.0) * 1.08 * s));
+        items.push_back(circle(Pen::Visible, P(cx, y), 1.5 * s));  // lane submitset: as the plans' ring (1.5 mm, as the structure drawings)
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -1685,6 +1724,20 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         if (hatches[h].first == 2) clipped(u, y1, u + (y1 - y0), y0);
       }
       items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+    }
+    // the rows written on two lines (above): their words as two lines, the second in the place under the first
+    for (std::size_t k = 0; k < words.size(); ++k) {
+      if (broken[k].first.empty()) continue;
+      const std::size_t count = items.size();
+      for (std::size_t i = legendStart; i < count; ++i)
+        if (items[i].kind == Item::Kind::Text && items[i].text == words[k]) {
+          items[i].text = broken[k].first;
+          Item next = items[i];
+          next.text = broken[k].second;
+          for (gp_Pnt2d& q : next.points) q.SetY(q.Y() - rowH * s);
+          items.push_back(std::move(next));
+          break;
+        }
     }
   }
 }
@@ -2069,6 +2122,10 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     }
   }
   Box gridBox;  // what the grids drew (lines, bubbles, dimensions): the section cuts' ends go beyond it
+  // Lane submitset (drawcheck §9-1, 例題H): the grid lines and the tiers without the bubbles, and each bubble (centre and
+  // the end of its line), so a cut goes past the bubbles in its way only, not past every row of them.
+  Box gridLinesBox;
+  std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> bubbleAt;  // (centre, the line's end it hangs from)
   std::size_t gridIndex = 0;
   for (const GridMark& g : view.grids) {
     const int row = bubbleRow[gridIndex++];
@@ -2107,11 +2164,13 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     }
     const std::size_t lineFirst = items.size();
     items.push_back(line(Pen::Grid, e0, e1));
+    extentOf(items.back(), s, gridLinesBox);  // lane submitset
     const gp_Vec2d away(e1, e0);
     const gp_Pnt2d c(e0.XY() + away.Normalized().XY() * (bubble + row * rowStep));
     if (row > 0) items.push_back(line(Pen::Grid, e0, gp_Pnt2d(e0.XY() + away.Normalized().XY() * (row * rowStep))));
     const std::size_t bubbleFirst = items.size();
     items.push_back(circle(Pen::GridLabel, c, bubble));
+    bubbleAt.push_back({c, e0});  // lane submitset
     // Lane gridframe: a name wider than the bubble (X3.5, Y10.5: 4 letters or more) is written smaller, to fit in it
     // (it stood out of the circle, on the spans' values beside it); never under the smallest height a sheet may carry.
     const double nameWide = textWidth(g.name, 1.0);
@@ -2154,7 +2213,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     else dimension(items, gp_Pnt2d(at, a), gp_Pnt2d(at, b), gp_Vec2d(0, 0), value, s, height);
     if (fit < height - 1e-9 && items.size() > first && items.back().kind == Item::Kind::Text && !items.back().points.empty())
       narrow.push_back({items.size() - 1, family, a, b, before, after, std::max(fit, kSmallestTextMm)});
-    for (std::size_t i = first; i < items.size(); ++i) extentOf(items[i], s, gridBox);
+    for (std::size_t i = first; i < items.size(); ++i) extentOf(items[i], s, gridBox), extentOf(items[i], s, gridLinesBox);
   };
   if (tiers) {
     for (int side = 0; side < 4; ++side) {
@@ -2229,7 +2288,23 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const gp_Vec2d d(c.along.X(), c.along.Y()), look(c.look.X(), c.look.Y());
     // Lane draftfix: over the model and what the grids drew (their tiers and bubbles may reach past the model now).
     Box reachBox = model;
-    if (!gridBox.empty()) reachBox.add(gridBox.x0, gridBox.y0), reachBox.add(gridBox.x1, gridBox.y1);
+    // Lane submitset (drawcheck §9-1): over the grid lines and tiers, and past the bubbles the cut (with its label, 4 mm
+    // either side) would run into: a cut between two bubbles stops past the tiers and the bubble row it passes through
+    // is not counted (例題H's B-B went on past the second row of X3.5 and X7.5, off the cut, and the plan lost its 1:100).
+    if (!gridLinesBox.empty()) reachBox.add(gridLinesBox.x0, gridLinesBox.y0), reachBox.add(gridLinesBox.x1, gridLinesBox.y1);
+    {
+      const gp_Vec2d across(-d.Y(), d.X());
+      for (const auto& [centre, from] : bubbleAt) {
+        const double off = std::abs(gp_Vec2d(c.point, centre).Dot(across));
+        if (off > bubble + 4.0 * s) continue;  // not in the cut's (and its label's) way
+        reachBox.add(centre.X() - bubble, centre.Y() - bubble), reachBox.add(centre.X() + bubble, centre.Y() + bubble);
+        reachBox.add(from.X(), from.Y());
+      }
+    }
+    if (gridBox.empty() || gridLinesBox.empty()) {
+      reachBox = model;
+      if (!gridBox.empty()) reachBox.add(gridBox.x0, gridBox.y0), reachBox.add(gridBox.x1, gridBox.y1);
+    }
     double t0 = 1e300, t1 = -1e300;
     for (const gp_Pnt2d& corner : {gp_Pnt2d(reachBox.x0, reachBox.y0), gp_Pnt2d(reachBox.x1, reachBox.y0), gp_Pnt2d(reachBox.x0, reachBox.y1),
                                    gp_Pnt2d(reachBox.x1, reachBox.y1)}) {
@@ -3062,19 +3137,23 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const bool sideColumn = view.spec.kind == ViewKind::SitePlan;
     if ((!fits || sideColumn) && spec.paper != "auto" && frame && !spec.compactDiagram && !calculationLines.empty()) {
       // Lane draftfix2 (A-8): a site plan's column narrower (30 characters), so the site is drawn a scale larger.
-      std::vector<std::string> lines = wrapped(sideColumn ? 30 : 44);
-      double w = 0.0;
-      for (const std::string& l : lines) w = std::max(w, textWidth(l, view.noteTextHeight));  // lane draftfix2
-      const bool room = lines.size() * 4.0 + 3 <= p.h - 2 * kMargin - kTitleH - 4;
-      const double saved = besideW;
-      besideW = w * 1.1 + 4;  // the estimate runs short of what the PDF writes (half-width figures)
-      double bx0, by0, bx1, by1;
-      areaOf(p, bx0, by0, bx1, by1);
-      const bool fitsBeside = width / s <= bx1 - bx0 - 2 * kPad && height / s <= by1 - by0 - 2 * kPad;
-      if (room && (fitsBeside || sideColumn)) {  // a site plan: the column, the scale made smaller when it does not fit
-        calculationLines = std::move(lines);
-        fits = fitsBeside;
-      } else {
+      // Lane submitset (drawcheck §9-1, 例題H の 1FL 平面図): a drawing too wide for the column of 44 characters tries the
+      // column of 30 before its scale is made smaller (the plans of one set keep one scale).
+      for (const int chars : sideColumn ? std::vector<int>{30} : std::vector<int>{44, 30}) {
+        std::vector<std::string> lines = wrapped(chars);
+        double w = 0.0;
+        for (const std::string& l : lines) w = std::max(w, textWidth(l, view.noteTextHeight));  // lane draftfix2
+        const bool room = lines.size() * 4.0 + 3 <= p.h - 2 * kMargin - kTitleH - 4;
+        const double saved = besideW;
+        besideW = w * 1.1 + 4;  // the estimate runs short of what the PDF writes (half-width figures)
+        double bx0, by0, bx1, by1;
+        areaOf(p, bx0, by0, bx1, by1);
+        const bool fitsBeside = width / s <= bx1 - bx0 - 2 * kPad && height / s <= by1 - by0 - 2 * kPad;
+        if (room && (fitsBeside || sideColumn)) {  // a site plan: the column, the scale made smaller when it does not fit
+          calculationLines = std::move(lines);
+          fits = fitsBeside;
+          break;
+        }
         besideW = saved;
       }
     }
@@ -3148,7 +3227,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   }
   if (frame && !spec.compactDiagram) liftOverLegend(items, drawingEnd, legendFirst, paper, s);  // lane draftfix2
   if (frame) frameAndTitle(items, paper, spec, title, s);
-  if (!view.spec.framingPreset.empty() && !view.symbols.count("foundation_pile")) {  // lane pile2: with the piles, in the notes
+  if (!view.spec.framingPreset.empty() && !view.symbols.count("foundation_pile") && !spec.forSubmission) {  // lane pile2: with the piles, in the notes; lane submitset
     // Lane floorfound: with a legend, over its title (凡例) instead of under its rows (the 1階床伏図's five rows ran into them).
     const double noteY = framingLegend ? kMargin + kTitleH + 3 : kMargin + 4;
     items.push_back(

@@ -1,0 +1,412 @@
+// Lane drawcheck (docs/lanes/drawcheck.md): the drawing set's check finds what the two drafting reviews of the week found
+// by eye (the structural sheets: the review's 11 high ones were not found by the words-on-words check), without saying
+// so of a set that is right:
+// - the marks a structural sheet draws have a sample of the same shape in its legend (A-5: the 小屋束 sample was an oblong);
+// - the 基礎・土台伏図 draws the columns and the anchor bolts (A-1), an upper 床伏図 the columns below and the beams'
+//   depths (A-2・A-3), the 小屋伏図 the roofs' falls and pitches (C-4), the 矩計図 the ground line and the foundation (A-7);
+// - the statements the 施行規則 第1条の3 asks the plans and sections for (住宅用防災機器, 階段・手すり, 床高・防湿・換気孔);
+// - the lines inside the paper, one kind of drawing at one scale (the elevations: review 1 A-1), the words' heights.
+// Sheets made by hand here (not an example's), and a small house of the tests' own for the set as the app makes it.
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <nlohmann/json.hpp>
+#include <string>
+#include <vector>
+
+#include "sbr/api/CommandApi.h"
+#include "sbr/doc/DrawingSetCheck.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
+#include "sbr/draw/Drawing.h"
+
+using namespace sbr;
+using namespace sbr::doc;
+using nlohmann::json;
+using draw::Item;
+using draw::Pen;
+
+namespace {
+
+// A sheet of A3 at 1:`scale`: its frame, a legend's heading when asked (the samples added by the test).
+draw::Sheet paper(double scale = 50) {
+  draw::Sheet s;
+  s.scale = scale;
+  s.paper = "A3";
+  Item frame;
+  frame.kind = Item::Kind::Polyline;
+  frame.pen = Pen::Frame;
+  frame.closed = true;
+  frame.points = {{10 * scale, 10 * scale}, {410 * scale, 10 * scale}, {410 * scale, 287 * scale}, {10 * scale, 287 * scale}};
+  s.items.push_back(frame);
+  return s;
+}
+Item words(const std::string& text, double x, double y, double scale, double height = 2.5, Pen pen = Pen::Text) {
+  Item t;
+  t.kind = Item::Kind::Text;
+  t.pen = pen;
+  t.text = text;
+  t.height = height;
+  t.points = {{x * scale, y * scale}};
+  return t;
+}
+// A closed outline on paper (mm), as a mark is drawn: a ring of 24 points, a triangle, a square, an oblong.
+Item mark(const std::string& form, double x, double y, double scale, double size = 1.6) {
+  Item i;
+  i.kind = Item::Kind::Polyline;
+  i.pen = Pen::Visible;
+  i.closed = true;
+  const double r = size / 2;
+  if (form == "ring")
+    for (int k = 0; k < 24; ++k) i.points.push_back({(x + r * std::cos(k * M_PI / 12)) * scale, (y + r * std::sin(k * M_PI / 12)) * scale});
+  else if (form == "triangle")
+    i.points = {{x * scale, (y + r) * scale}, {(x - r * 0.87) * scale, (y - r / 2) * scale}, {(x + r * 0.87) * scale, (y - r / 2) * scale}};
+  else if (form == "square")
+    i.points = {{(x - r) * scale, (y - r) * scale}, {(x + r) * scale, (y - r) * scale}, {(x + r) * scale, (y + r) * scale}, {(x - r) * scale, (y + r) * scale}};
+  else  // oblong
+    i.points = {{(x - r) * scale, (y - r / 3) * scale}, {(x + r) * scale, (y - r / 3) * scale}, {(x + r) * scale, (y + r / 3) * scale}, {(x - r) * scale, (y + r / 3) * scale}};
+  return i;
+}
+// The legend as appendLegend lays it: the heading, then rows of a sample and words; then the frame's title block.
+void legend(draw::Sheet& s, const std::vector<std::pair<std::string, std::string>>& rows) {
+  const double sc = s.scale;
+  s.items.push_back(words("凡例", 30, 60, sc, 3.0));
+  double y = 55;
+  for (const auto& [form, name] : rows) {
+    s.items.push_back(mark(form, 37, y, sc));
+    s.items.push_back(words(name, 46, y, sc));
+    y -= 5;
+  }
+  Item block;
+  block.kind = Item::Kind::Line;
+  block.pen = Pen::TitleBlock;
+  block.points = {{300 * sc, 10 * sc}, {300 * sc, 60 * sc}};
+  s.items.push_back(block);
+}
+
+std::vector<DrawingSetFinding> found(const DrawingSet& set, const std::string& kind, std::size_t sheet = DrawingSetFinding::kWholeSet) {
+  Modeler m;
+  std::vector<DrawingSetFinding> out;
+  for (const auto& f : checkDrawingSetContents(m.document(), set))
+    if (f.kind == kind && (sheet == DrawingSetFinding::kWholeSet || f.sheet == sheet)) out.push_back(f);
+  return out;
+}
+
+void put(DrawingSet& set, const std::string& name, draw::Sheet sheet) {
+  set.numbers.push_back("A-" + std::to_string(set.sheets.size()));
+  set.names.push_back(name);
+  set.sheets.push_back(std::move(sheet));
+}
+
+}  // namespace
+
+// A-5: a mark whose shape no legend sample has (the 小屋束 ○ with an oblong sample), and the oblong sample drawn nowhere.
+TEST(DrawCheck, AMarkTheLegendHasNoSampleOfIsFound) {
+  DrawingSet set;
+  draw::Sheet roof = paper();
+  for (int k = 0; k < 4; ++k) roof.items.push_back(mark("ring", 120 + 20 * k, 200, 50, 1.2));
+  legend(roof, {{"oblong", "小屋束"}});
+  put(set, "小屋伏図", roof);
+  const auto marks = found(set, "mark_not_in_legend");
+  ASSERT_EQ(marks.size(), 1u);
+  EXPECT_EQ(marks[0].severity, "error");
+  EXPECT_NE(marks[0].text.find("4 か所"), std::string::npos) << marks[0].text;
+  EXPECT_EQ(found(set, "legend_sample_unused").size(), 1u) << "the oblong sample";
+  // The legend drawn as the marks: nothing found.
+  DrawingSet right;
+  draw::Sheet same = paper();
+  for (int k = 0; k < 4; ++k) same.items.push_back(mark("ring", 120 + 20 * k, 200, 50, 1.2));
+  legend(same, {{"ring", "小屋束"}});
+  put(right, "小屋伏図", same);
+  EXPECT_TRUE(found(right, "mark_not_in_legend").empty());
+  EXPECT_TRUE(found(right, "legend_sample_unused").empty());
+  // A structural sheet with marks and no legend at all.
+  DrawingSet none;
+  draw::Sheet bare = paper();
+  bare.items.push_back(mark("triangle", 120, 200, 50));
+  put(none, "基礎・土台伏図", bare);
+  const auto noLegend = found(none, "mark_not_in_legend");
+  ASSERT_EQ(noLegend.size(), 1u);
+  EXPECT_NE(noLegend[0].text.find("凡例がありません"), std::string::npos);
+  // A plan's fixtures are not asked for a legend (only the structural sheets' marks).
+  DrawingSet plan;
+  draw::Sheet p = paper(100);
+  p.items.push_back(mark("square", 120, 200, 100));
+  put(plan, "1FL 平面図", p);
+  EXPECT_TRUE(found(plan, "mark_not_in_legend").empty());
+}
+
+// A-1・A-2・A-3・C-4・A-7: each structural sheet without what it must show, and with it.
+TEST(DrawCheck, TheStructuralSheetsShowWhatTheyMust) {
+  DrawingSet set;
+  put(set, "基礎・土台伏図（1/2：Y1～Y6）", paper());
+  put(set, "基礎・土台伏図（2/2：Y6～Y11）", paper());
+  draw::Sheet floor2 = paper();
+  floor2.items.push_back(words("G06", 100, 100, 50));
+  floor2.items.push_back(words("B02 150", 120, 100, 50));
+  put(set, "2階床伏図", floor2);
+  put(set, "小屋伏図", paper());
+  put(set, "矩計図", paper(30));
+  const auto missing = found(set, "structure_missing");
+  const auto on = [&](std::size_t sheet, const std::string& what) {
+    return std::count_if(missing.begin(), missing.end(), [&](const DrawingSetFinding& f) { return f.sheet == sheet && f.other.find(what) != std::string::npos; });
+  };
+  EXPECT_EQ(on(0, "柱"), 1) << "the columns, once for the two pages";
+  EXPECT_EQ(on(0, "M12"), 1);
+  EXPECT_EQ(on(0, "M16"), 1);
+  EXPECT_EQ(on(1, "柱"), 0) << "said on the first page only";
+  EXPECT_EQ(on(2, "下の階の柱"), 1);
+  EXPECT_EQ(on(2, "G06"), 1) << "the beam with no depth";
+  EXPECT_EQ(on(2, "B02"), 0) << "the beam with its depth";
+  EXPECT_EQ(on(3, "流れの矢印"), 1);
+  EXPECT_EQ(on(4, "地盤面"), 1);
+  EXPECT_EQ(on(4, "基礎の高さ"), 1);
+  for (const auto& f : missing) EXPECT_EQ(f.severity, "error") << f.text;
+
+  // The same sheets drawing it all: nothing found.
+  DrawingSet right;
+  draw::Sheet found1 = paper();
+  found1.symbols = {"frame_column", "anchor_bolt"};
+  found1.items.push_back(words("ホールダウン用アンカーボルト：1階の柱脚に引き寄せ金物（（へ）〜（ぬ））の要る柱はありません（柱頭柱脚金物算定表）。", 30, 270, 50));
+  put(right, "基礎・土台伏図", found1);
+  draw::Sheet upper = paper();
+  upper.symbols = {"lower_column"};
+  upper.items.push_back(words("G06 240", 100, 100, 50));
+  put(right, "2階床伏図", upper);
+  draw::Sheet roofs = paper();
+  roofs.symbols = {"roof_fall"};
+  roofs.items.push_back(words("4/10", 100, 100, 50));
+  put(right, "小屋伏図（1/2：Y1～Y6）", roofs);
+  put(right, "小屋伏図（2/2：Y6～Y11）", paper());  // read with its first page
+  draw::Sheet kana = paper(30);
+  Item ground;
+  ground.kind = Item::Kind::Line;
+  ground.pen = Pen::Ground;
+  ground.points = {{1500, 3000}, {9000, 3000}};
+  kana.items.push_back(ground);
+  kana.items.push_back(words("▽GL", 20, 100, 30, 2.5, Pen::Level));
+  kana.items.push_back(words("▽基礎天端", 20, 115, 30, 2.5, Pen::Level));
+  put(right, "矩計図", kana);
+  for (const auto& f : found(right, "structure_missing")) ADD_FAILURE() << right.names[f.sheet] << ": " << f.text;
+  // The N値 not worked out: the anchors' absence 未評価, a warning.
+  DrawingSet unknown;
+  draw::Sheet f2 = paper();
+  f2.symbols = {"frame_column", "anchor_bolt"};
+  f2.items.push_back(words("ホールダウン用アンカーボルト：N値計算の結果が無いので描いていません（柱頭柱脚金物算定表）。", 30, 270, 50));
+  put(unknown, "基礎・土台伏図", f2);
+  const auto notEvaluated = found(unknown, "structure_missing");
+  ASSERT_EQ(notEvaluated.size(), 1u);
+  EXPECT_EQ(notEvaluated[0].severity, "warning");
+  EXPECT_NE(notEvaluated[0].text.find("未評価"), std::string::npos);
+}
+
+// Review 1 A-1: the elevations at two scales (an error); a 断面図 apart (a warning); and the sheets at one scale.
+TEST(DrawCheck, OneKindOfDrawingAtOneScale) {
+  DrawingSet set;
+  put(set, "南立面図", paper(150));
+  put(set, "東立面図", paper(100));
+  put(set, "北立面図", paper(100));
+  put(set, "西立面図", paper(100));
+  put(set, "A-A 断面図", paper(100));
+  put(set, "B-B 断面図", paper(50));
+  put(set, "配置図", paper(200));
+  const auto mismatched = found(set, "scale_mismatch");
+  ASSERT_EQ(mismatched.size(), 2u);
+  EXPECT_EQ(mismatched[0].sheet, 0u);
+  EXPECT_EQ(mismatched[0].severity, "error");
+  EXPECT_EQ(mismatched[0].other, "1:150");
+  EXPECT_EQ(mismatched[1].severity, "warning") << "the sections: as many at each, the larger drawing kept";
+}
+
+// The drawing's lines beyond the paper (an error) or the frame (a warning); words under 2.5 mm (a warning), the words of a
+// mark inside it left alone.
+TEST(DrawCheck, LinesOffThePaperAndSmallWords) {
+  DrawingSet set;
+  draw::Sheet s = paper(100);
+  Item through;
+  through.kind = Item::Kind::Line;
+  through.points = {{20000, 20000}, {45000, 20000}};  // 450 mm on paper: past the 420 mm sheet
+  s.items.push_back(through);
+  Item margin;
+  margin.kind = Item::Kind::Line;
+  margin.points = {{500, 20000}, {3000, 20000}};  // 5 mm from the edge: in the margin
+  s.items.push_back(margin);
+  s.items.push_back(words("注記の字", 100, 150, 100, 2.0));
+  s.items.push_back(words("読める字", 100, 160, 100, 2.5));
+  s.items.push_back(mark("ring", 200, 150, 100, 3.4));
+  s.items.push_back(words("煙", 200, 150, 100, 1.9));
+  put(set, "1FL 平面図", s);
+  const auto off = found(set, "drawing_off_paper");
+  ASSERT_EQ(off.size(), 1u);
+  EXPECT_EQ(off[0].severity, "error");
+  ASSERT_EQ(found(set, "drawing_off_frame").size(), 1u);
+  const auto small = found(set, "small_text");
+  ASSERT_EQ(small.size(), 1u);
+  EXPECT_EQ(small[0].other, "注記の字");
+  EXPECT_NE(small[0].text.find("1 か所"), std::string::npos) << small[0].text;
+  EXPECT_EQ(small[0].severity, "warning");
+}
+
+// The statements of 施行規則 第1条の3 (表二 (十六)・(六十五), 表一 (ろ)): asked of a set that has plans; found on any sheet
+// counts (第6項); a table's 「未入力」 does not count.
+TEST(DrawCheck, TheStatementsTheRulesAskFor) {
+  DrawingSet set;
+  put(set, "1FL 平面図", paper(100));
+  put(set, "南立面図", paper(100));
+  put(set, "東立面図", paper(100));
+  draw::Sheet aa = paper(100);
+  for (const char* w : {"▽GL", "▽1FL", "CH 2400", "軒の出 600", "軒高 6,200"}) aa.items.push_back(words(w, 50, 100, 100));
+  put(set, "A-A 断面図", aa);
+  put(set, "B-B 断面図", paper(100));
+  put(set, "1階床伏図", paper(50));
+  draw::Sheet specs = paper(100);
+  specs.items.push_back(words("換気孔 4000 mm ごと・300 cm²・ねずみよけ未入力", 50, 100, 100, 3.0));
+  put(set, "構造詳細図（仕様）", specs);
+  const auto missing = found(set, "statement_missing");
+  std::vector<std::string> what;
+  for (const auto& f : missing) what.push_back(f.other);
+  const auto has = [&](const std::string& w) { return std::find(what.begin(), what.end(), w) != what.end(); };
+  EXPECT_TRUE(has("住宅用防災機器"));
+  EXPECT_TRUE(has("防湿方法"));
+  EXPECT_FALSE(has("換気孔")) << "on the 構造詳細図（仕様）: another drawing counts (第6項)... but the row says ねずみよけ未入力";
+  EXPECT_TRUE(has("ねずみよけ")) << "未入力 is not stated";
+  EXPECT_FALSE(has("地盤面"));
+  EXPECT_FALSE(has("軒の出"));
+  EXPECT_FALSE(has("手すり")) << "no stairs in the model: not asked";
+  for (const auto& f : missing) {
+    EXPECT_EQ(f.severity, "error");
+    EXPECT_NE(f.basis.find("施行規則 第1条の3"), std::string::npos) << f.basis;
+    EXPECT_NE(f.basis.find("e-Gov"), std::string::npos) << "the law's words read on e-Gov";
+  }
+  // A table's row whose 内容 is left 未入力: its title does not say it.
+  {
+    DrawingSet table;
+    put(table, "1FL 平面図", paper(100));
+    put(table, "1階床伏図", paper(50));
+    draw::Sheet rows = paper(100);
+    rows.items.push_back(words("床の高さ・防湿方法", 50, 200, 100, 3.0));
+    rows.items.push_back(words("未入力", 150, 200, 100, 3.0));
+    put(table, "仕様表（建築基準法関係）", rows);
+    bool told = false;
+    for (const auto& f : found(table, "statement_missing")) told = told || f.other == "防湿方法";
+    EXPECT_TRUE(told) << "the row's title alone";
+    table.sheets[2].items[2].text = "木造の床：1FL は GL から 600 mm。防湿フィルム";
+    told = false;
+    for (const auto& f : found(table, "statement_missing")) told = told || f.other == "防湿方法";
+    EXPECT_FALSE(told) << "its 内容 given";
+  }
+  // A detector drawn on a plan: said.
+  set.sheets[0].symbols.insert("device:smoke_detector|");
+  set.sheets[5].items.push_back(words("床下防湿：防湿フィルム 0.1 mm", 100, 100, 50));
+  set.sheets[6].items.push_back(words("・ねずみの侵入を防ぐ設備あり", 50, 90, 100, 3.0));
+  what.clear();
+  for (const auto& f : found(set, "statement_missing")) what.push_back(f.other);
+  EXPECT_FALSE(has("住宅用防災機器"));
+  EXPECT_FALSE(has("防湿方法"));
+  EXPECT_FALSE(has("ねずみよけ"));
+}
+
+// 模擬審査 S-3: the 矩計図 wrote 「地盤面 −37」 (from the model's 0) where the sections and elevations wrote 「平均地盤面 +63」
+// (from the KBM): one level, two heights. A level's name and its height are words of the level's pen on one line; levels
+// at one height share it (「GL・基礎天端」). Told on the sheets of the fewer; the same heights everywhere, nothing.
+TEST(DrawCheck, OneLevelIsAtOneHeightOnEverySheet) {
+  const auto level = [](draw::Sheet& s, const std::string& name, const std::string& height, double y) {
+    s.items.push_back(words(name, 40, y, s.scale, 2.5, Pen::Level));
+    s.items.push_back(words(height, 60, y, s.scale, 2.5, Pen::Level));
+  };
+  const auto sheetOf = [&](double scale, const std::string& ground) {
+    draw::Sheet s = paper(scale);
+    level(s, "平均地盤面", ground, 100);
+    level(s, "GL・基礎天端", "+100", 104);
+    level(s, "1FL", "+700", 120);
+    s.items.push_back(words("+63", 200, 100, scale));  // a dimension's value, not a level's words
+    return s;
+  };
+  DrawingSet set;
+  put(set, "A-A 断面図", sheetOf(100, "+63"));
+  put(set, "南立面図", sheetOf(100, "+63"));
+  put(set, "矩計図", sheetOf(30, "-37"));
+  const auto told = found(set, "height_mismatch");
+  ASSERT_EQ(told.size(), 1u);
+  EXPECT_EQ(told[0].sheet, 2u) << "the 矩計図: the fewer";
+  EXPECT_EQ(told[0].severity, "error");
+  EXPECT_EQ(told[0].other, "地盤面 −37");
+  EXPECT_NE(told[0].text.find("+63"), std::string::npos) << told[0].text;
+  EXPECT_NE(told[0].basis.find("第2条第2項"), std::string::npos);
+  set.sheets[2] = sheetOf(30, "+63");
+  EXPECT_TRUE(found(set, "height_mismatch").empty());
+  // A floor at two heights: told as well (the GL and the floors are compared, the 基礎天端 not).
+  set.sheets[1].items[6].text = "+600";
+  const auto floor = found(set, "height_mismatch");
+  ASSERT_EQ(floor.size(), 1u);
+  EXPECT_EQ(floor[0].other, "1FL +600");
+}
+
+// 模擬審査 S-5: the elevations wrote the 外壁 in the 延焼のおそれのある部分 and not the 軒裏 over it (施行規則 表一（ろ）
+// 立面図「延焼のおそれのある部分の外壁及び軒裏の構造」): an error; written 未入力: a warning (input still to come).
+TEST(DrawCheck, TheElevationsStateTheEaves) {
+  DrawingSet set;
+  put(set, "1FL 平面図", paper(100));
+  draw::Sheet south = paper(100);
+  south.items.push_back(words("延焼のおそれのある部分の外壁：防火構造 （告示1359号 第1第1号ホ(3)(i)(ロ)・(ii)(ト)）", 100, 150, 100));
+  put(set, "南立面図", south);
+  put(set, "北立面図", paper(100));
+  const auto eaves = [&]() {
+    std::vector<DrawingSetFinding> out;
+    for (const auto& f : found(set, "statement_missing"))
+      if (f.other == "軒裏の構造") out.push_back(f);
+    return out;
+  };
+  ASSERT_EQ(eaves().size(), 1u);
+  EXPECT_EQ(eaves()[0].severity, "error");
+  EXPECT_NE(eaves()[0].basis.find("立面図"), std::string::npos);
+  set.sheets[1].items.push_back(words("延焼のおそれのある部分の軒裏の構造：未入力", 100, 180, 100));
+  ASSERT_EQ(eaves().size(), 1u);
+  EXPECT_EQ(eaves()[0].severity, "warning");
+  EXPECT_NE(eaves()[0].text.find("未入力"), std::string::npos);
+  set.sheets[1].items.back().text = "延焼のおそれのある部分の軒裏：防火構造 （告示1359号 第2第3号（ホ(3)(ii)(ロ)））";
+  EXPECT_TRUE(eaves().empty());
+}
+
+// The page's name: 「基礎・土台伏図（1/2：Y1～Y6）」 is the 基礎・土台伏図; 「小屋伏図（桁の高さ）」 keeps its words.
+TEST(DrawCheck, SheetBaseNames) {
+  EXPECT_EQ(sheetBaseName("基礎・土台伏図（1/2：Y1～Y6）"), "基礎・土台伏図");
+  EXPECT_EQ(sheetBaseName("仕様表（建築基準法関係）（1/2）"), "仕様表（建築基準法関係）");
+  EXPECT_EQ(sheetBaseName("小屋伏図（桁の高さ）"), "小屋伏図（桁の高さ）");
+  EXPECT_EQ(sheetBaseName("南立面図"), "南立面図");
+}
+
+// The command: every finding has a severity; the counts of errors and warnings; content false leaves the new kinds out.
+TEST(DrawCheck, TheCommandTellsTheSeverities) {
+  Modeler m;
+  api::CommandApi api{m};
+  const auto run = [&](const std::string& command, json args = json::object()) {
+    return json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+  };
+  run("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 500}}}}});
+  run("create_wall", {{"points", json::array({{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}, {0, 0}})}, {"base", 500}, {"height", 2500}});
+  run("create_slab", {{"outline", json::array({{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}})}, {"top", 500}, {"thickness", 200}});
+  const json r = run("check_drawing_set");
+  ASSERT_TRUE(r.value("ok", false)) << r.dump().substr(0, 500);
+  const json& res = r.at("result");
+  int errors = 0, warnings = 0, statements = 0;
+  for (const auto& s : res.at("sheets"))
+    for (const auto& f : s.at("findings")) {
+      const std::string sev = f.value("severity", std::string());
+      EXPECT_TRUE(sev == "error" || sev == "warning") << f.dump();
+      errors += sev == "error";
+      warnings += sev == "warning";
+      statements += f.value("kind", std::string()) == "statement_missing";
+    }
+  for (const auto& f : res.at("model")) {
+    errors += f.value("severity", std::string()) == "error";
+    warnings += f.value("severity", std::string()) == "warning";
+  }
+  EXPECT_EQ(res.value("errors", -1), errors);
+  EXPECT_EQ(res.value("warnings", -1), warnings);
+  EXPECT_GE(statements, 1) << "no 住宅用防災機器 on the plan";
+  const json words = run("check_drawing_set", {{"content", false}});
+  for (const auto& s : words.at("result").at("sheets"))
+    for (const auto& f : s.at("findings")) EXPECT_NE(f.value("kind", std::string()), "statement_missing");
+}

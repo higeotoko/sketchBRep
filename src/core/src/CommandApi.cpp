@@ -24,6 +24,7 @@
 #include "sbr/doc/EnergyHouse.h"  // docs/lanes/energy5.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
+#include "sbr/doc/DrawingSetCheck.h"
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
 #include "sbr/doc/WorkGrid.h"  // C9-1 (docs/lanes/ux4.md)
 #include "sbr/doc/SectionDetails.h"  // docs/lanes/kanabakari.md
@@ -8946,10 +8947,18 @@ const std::vector<CommandDef>& commands() {
        "wall_inputs_differ, mark_over_products (lane persona3a: the area table, the wall quantity's inputs and the door "
        "schedule against the model), counted in total. "
        "'sheet': only that one (number such as A-15, "
-       "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep) as export_drawing_set. "
-       "The vicinity map's picture is not fetched here.",
+       "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
+       "(docs/lanes/drawcheck.md): each finding has 'severity' (error / warning) and, for the kinds below, 'basis' (where the rule "
+       "comes from); more kinds per sheet: mark_not_in_legend (a mark drawn on a structural sheet with no sample of its shape in the "
+       "legend), legend_sample_unused, structure_missing (the 基礎・土台伏図's columns and anchor bolts M12 / M16, an upper 床伏図's "
+       "columns below and beams' depths, the 小屋伏図's falls and pitches, the 矩計図's ground line and foundation height), "
+       "statement_missing (what 施行規則 第1条の3 asks the plans / sections for: 住宅用防災機器, 階段・手すり, 床高・防湿・換気孔・"
+       "ねずみよけ, 地盤面・各階の高さ・軒の出 ...; found on any sheet counts, 第6項), drawing_off_paper / drawing_off_frame (lines), "
+       "scale_mismatch (one kind of drawing at different scales), small_text (under 2.5 mm, or the person's smaller choice), "
+       "height_mismatch (one level - 地盤面, GL, each FL - at different heights on different sheets). "
+       "'errors' and 'warnings' count them. 'content' false: only the words' checks of before.",
        SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "limit": {"type": "integer"},
-               "scale": {"type": "number"}, "purpose": {"enum": ["all", "submit", "keep"]}}}),
+               "scale": {"type": "number"}, "content": {"type": "boolean"}, "purpose": {"enum": ["all", "submit", "keep"]}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
@@ -8962,14 +8971,30 @@ const std::vector<CommandDef>& commands() {
          if (a.contains("sheet")) wanted = a["sheet"].is_number() ? std::to_string(a["sheet"].get<int>()) : a["sheet"].get<std::string>();
          const std::size_t limit = static_cast<std::size_t>(std::max(1, a.value("limit", 50)));
          json sheets = json::array();
-         std::size_t total = 0;
+         std::size_t total = 0, errors = 0, warnings = 0;
+         // Lane drawcheck: the sheets' contents (marks and legend, the structural sheets, the 施行規則's statements, papers,
+         // scales, words' heights), over the whole set (a scale is compared with the other sheets of its kind).
+         const auto contents = a.value("content", true) ? doc::checkDrawingSetContents(m.document(), *set)
+                                                        : std::vector<doc::DrawingSetFinding>{};
+         const auto tally = [&](const std::string& severity) { ++(severity == "error" ? errors : warnings); };
          for (std::size_t i = 0; i < set->sheets.size(); ++i) {
            if (!wanted.empty() && wanted != set->numbers[i] && wanted != std::to_string(i + 1) && wanted != set->names[i]) continue;
            json findings = json::array(), counts = json::object();
            for (const draw::SheetFinding& f : draw::checkSheet(set->sheets[i], limit)) {
-             findings.push_back({{"kind", f.kind}, {"text", f.text}, {"other", f.other},
+             findings.push_back({{"kind", f.kind}, {"severity", doc::drawingFindingSeverity(f.kind)}, {"text", f.text}, {"other", f.other},
                                  {"at", {std::round(f.at.X()), std::round(f.at.Y())}}, {"height", f.height}});
              counts[f.kind] = counts.value(f.kind, 0) + 1;
+             tally(doc::drawingFindingSeverity(f.kind));
+             ++total;
+           }
+           for (const doc::DrawingSetFinding& f : contents) {
+             if (f.sheet != i || findings.size() >= limit) continue;
+             json row = {{"kind", f.kind}, {"severity", f.severity}, {"text", f.text}, {"other", f.other}, {"basis", f.basis}};
+             if (f.hasAt) row["at"] = {std::round(f.at.X()), std::round(f.at.Y())};
+             if (f.height > 0) row["height"] = f.height;
+             findings.push_back(std::move(row));
+             counts[f.kind] = counts.value(f.kind, 0) + 1;
+             tally(f.severity);
              ++total;
            }
            sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->names[i]}, {"counts", counts},
@@ -8981,8 +9006,9 @@ const std::vector<CommandDef>& commands() {
          json model = json::array();
          if (wanted.empty())
            for (const auto& f : construction::membersThroughRoofs(m.document())) {
-             model.push_back({{"kind", "frame_through_roof"}, {"text", f.text}, {"roof", f.roof}, {"members", f.members},
-                              {"most_mm", std::round(f.most * 10) / 10}});
+             model.push_back({{"kind", "frame_through_roof"}, {"severity", doc::drawingFindingSeverity("frame_through_roof")}, {"text", f.text},
+                              {"roof", f.roof}, {"members", f.members}, {"most_mm", std::round(f.most * 10) / 10}});
+             tally(doc::drawingFindingSeverity("frame_through_roof"));
              ++total;
            }
          // Lane sillwall: outer walls over a sill that do not come down past it: the sill shows in elevations.
@@ -8994,7 +9020,8 @@ const std::vector<CommandDef>& commands() {
              model.push_back({{"kind", "wall_above_sill"},
                               {"text", "外壁 " + std::to_string(open.size()) + " 枚が、下の土台まで下りていません。立面図・断面図で、基礎の上の土台がむき出しに見えます。"
                                        "建築 › 木造 › 「外壁を土台まで下ろす（水切り）」（AI では fit_walls_to_sill）で下ろします"},
-                              {"walls", open}});
+                              {"walls", open}, {"severity", doc::drawingFindingSeverity("wall_above_sill")}});
+             tally(doc::drawingFindingSeverity("wall_above_sill"));
              ++total;
            }
          }
@@ -9004,7 +9031,9 @@ const std::vector<CommandDef>& commands() {
            if (!issues.empty()) {
              std::string joined;
              for (const std::string& t : issues) joined += (joined.empty() ? "" : "\n") + t;
-             model.push_back({{"kind", "earth_floor_not_shaped"}, {"text", joined}, {"count", issues.size()}});
+             model.push_back({{"kind", "earth_floor_not_shaped"}, {"severity", doc::drawingFindingSeverity("earth_floor_not_shaped")},
+                              {"text", joined}, {"count", issues.size()}});
+             tally(doc::drawingFindingSeverity("earth_floor_not_shaped"));
              ++total;
            }
          }
@@ -9016,11 +9045,12 @@ const std::vector<CommandDef>& commands() {
              if (r.roomsWithoutFloor.empty()) continue;
              std::string names;
              for (const auto& n : r.roomsWithoutFloor) names += (names.empty() ? "" : "・") + n;
-             model.push_back({{"kind", "room_without_floor"}, {"level", r.level}, {"rooms", r.roomsWithoutFloor},
+             model.push_back({{"kind", "room_without_floor"}, {"severity", doc::drawingFindingSeverity("room_without_floor")}, {"level", r.level}, {"rooms", r.roomsWithoutFloor},
                               {"area_m2", std::round(r.roomsWithoutFloorArea / 1e4) / 100},
                               {"text", r.level + "：床（スラブ）の無い室 " + names + "。面積の表・求積図・計画概要では床として数えています。"
                                        "床ならスラブツールで床を描き、吹抜けなら室を外します"}});
              ++total;
+             tally("warning");
            }
            if (m.document().settings().wallCalculation != "{}")
              if (const auto made = construction::checkWallQuantity(m.document())) {
@@ -9028,21 +9058,24 @@ const std::vector<CommandDef>& commands() {
                if (report.is_object() && !report.value("model_differs", json::array()).empty()) {
                  std::string text;
                  for (const auto& d : report.at("model_differs")) text += (text.empty() ? "" : "\n") + d.value("text", std::string());
-                 model.push_back({{"kind", "wall_inputs_differ"}, {"differs", report.at("model_differs")},
+                 model.push_back({{"kind", "wall_inputs_differ"}, {"severity", doc::drawingFindingSeverity("wall_inputs_differ")}, {"differs", report.at("model_differs")},
                                   {"text", "壁量の計算の入力がモデルと違います（壁量計算表・見付面積算定図）：\n" + text}});
                  ++total;
+             tally("warning");
                }
              }
            for (const doc::OpeningTypeRow& t : doc::openingSchedule(m.document()).types) {
              if (t.products.empty()) continue;
              std::string list;
              for (const auto& p : t.products) list += (list.empty() ? "" : "・") + p;
-             model.push_back({{"kind", "mark_over_products"}, {"mark", t.mark}, {"products", t.products},
+             model.push_back({{"kind", "mark_over_products"}, {"severity", doc::drawingFindingSeverity("mark_over_products")}, {"mark", t.mark}, {"products", t.products},
                               {"text", t.mark + "：同じ符号に品番の違う開口 " + list + "（建具表には 1 つしか出ません）"}});
              ++total;
+             tally("warning");
            }
          }
-         return json{{"sheets", sheets}, {"model", model}, {"total", total}};
+         return json{{"sheets", sheets}, {"model", model}, {"total", total}, {"errors", errors}, {"warnings", warnings},
+                     {"unfinished", set->unfinished}, {"unfinished_sheets", set->unfinishedSheets}};  // lane submitset (S-1)
        }},
       {"drawing_labels",
        "docs/365 (U4), 392 (U5): the words on the drawing set that can be moved by hand (members' marks, bracing and "
@@ -9368,7 +9401,9 @@ const std::vector<CommandDef>& commands() {
        "cut, with the sections' sheet numbers. Lane submitset: 'purpose' all (default: every sheet), submit (the documents "
        "attached to the 確認申請: a 特定木造建築物's framing plans and 軸組図 left out, per 施行規則 第1条の3 第1項第1号イ(2), when "
        "set_project_outline structural_method is specification and the structure is timber; a 新3号 building's documents not to "
-       "attach; numbered anew) or keep (every sheet, the list's 区分 column saying 提出 / 保存のみ). Files that are there are not replaced: "
+       "attach; numbered anew) or keep (every sheet, the list's 区分 column saying 提出 / 保存のみ). With submit the words still 未入力 / "
+       "要確認 are counted ('unfinished', 'unfinished_sheets'; the cover and the list say 未完), and 'stop_when_unfinished' true "
+       "writes nothing then (default false: written, told). Files that are there are not replaced: "
        "refused, nothing written (a set of the same prefix in the folder is refused before the set is made). (One PDF of all the sheets: from the app's File menu.) 'format' layout (docs/185): "
        "one LayOut document '<prefix>drawings.layout' in 'folder', a page per sheet named by its number and name "
        "(needs the LayOut part of the SketchUp SDK).",
@@ -9376,7 +9411,7 @@ const std::vector<CommandDef>& commands() {
                "scale": {"type": "number"}, "paper": {"type": "string"}, "prefix": {"type": "string"},
                "project": {"type": "string"}, "author": {"type": "string"}, "date": {"type": "string"},
                "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"}, "sections": {"type": "boolean"},
-               "purpose": {"enum": ["all", "submit", "keep"]}},
+               "purpose": {"enum": ["all", "submit", "keep"]}, "stop_when_unfinished": {"type": "boolean"}},
                "required": ["folder"]}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec spec;
@@ -9413,6 +9448,13 @@ const std::vector<CommandDef>& commands() {
            }
          spec.cache = apiDrawingSetCache();  // lane perfdrawings: the set made once for the app
          const auto set = must(doc::drawingSet(m.document(), spec));
+         // Lane submitset (模擬審査 S-1): the application set with words still 未入力・要確認 is written (its cover and list say
+         // 未完) unless the person asks to stop then.
+         if (a.value("stop_when_unfinished", false) && set.unfinished > 0) {
+           std::string where;
+           for (const auto& s : set.unfinishedSheets) where += (where.empty() ? "" : "／") + s;
+           throw ApiError("「未入力」「要確認」が " + std::to_string(set.unfinished) + " か所残っているので書き出しません（何も書いていません）：" + where);
+         }
          if (format == "layout") {
            const std::filesystem::path& file = layoutFile;
            if (std::filesystem::exists(file, error)) throw ApiError("'" + file.filename().u8string() + "' is there already (nothing was written)");
@@ -9423,7 +9465,8 @@ const std::vector<CommandDef>& commands() {
              pages.push_back({{"number", set.numbers[i]}, {"name", set.names[i]}, {"paper", set.sheets[i].paper}});
            }
            must(draw::writeLayout(set.sheets, names, file.u8string()));
-           return json{{"path", file.u8string()}, {"pages", pages}, {"notes", set.notes}};
+           return json{{"path", file.u8string()}, {"pages", pages}, {"notes", set.notes}, {"unfinished", set.unfinished},
+                       {"unfinished_sheets", set.unfinishedSheets}};
          }
          std::vector<std::filesystem::path> paths;
          for (std::size_t i = 0; i < set.sheets.size(); ++i) {
@@ -9439,7 +9482,7 @@ const std::vector<CommandDef>& commands() {
            must(format == "jww" ? draw::writeJww(set.sheets[i], path) : draw::writeDxf(set.sheets[i], path));
            files.push_back({{"number", set.numbers[i]}, {"name", set.names[i]}, {"path", path}, {"paper", set.sheets[i].paper}});
          }
-         return json{{"sheets", files}, {"notes", set.notes}};
+         return json{{"sheets", files}, {"notes", set.notes}, {"unfinished", set.unfinished}, {"unfinished_sheets", set.unfinishedSheets}};
        }},
       {"import_dae",
        "Import a COLLADA (.dae) file (e.g. exported from SketchUp Pro): each mesh an object, triangles joined "

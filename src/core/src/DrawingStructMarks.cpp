@@ -153,7 +153,15 @@ void addRoofPlanMarks(const doc::Document& document, const ViewSpec& spec, View&
   for (const Box3& b : beams) beamLow = std::min(beamLow, b.z0), beamHigh = std::max(beamHigh, b.z1);
   // the columns under the beams (their tops at a beam's underside, their middle under it); a 登り梁 frame's are drawn by
   // its own marks (DrawingSlopedBeams.cpp columnsUnder)
-  const bool slopedFrame = view.symbols.count("sloped_beam") > 0;
+  // Lane drawcheck (例題N's 下屋伏図): a 登り梁 frame of this zone (its 登り梁 in it), not the house's: the legend's mark
+  // "sloped_beam" is on every 小屋伏図 of a house with 登り梁, and the 下屋 of 例題N (a 和小屋 under the 登り梁's roof)
+  // was left with no fall and no pitch.
+  bool slopedFrame = false;
+  for (const doc::Object& o : document.objects())
+    if (attribute(o, "kind") == "sloped_beam" && inScope(document, spec, o) && inZone(o)) {
+      slopedFrame = true;
+      break;
+    }
   for (const doc::Object& o : document.objects()) {
     if (slopedFrame) break;
     const std::string kind = attribute(o, "kind");
@@ -166,7 +174,7 @@ void addRoofPlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       under = under || (cx >= b.x0 - 1 && cx <= b.x1 + 1 && cy >= b.y0 - 1 && cy <= b.y1 + 1 && std::abs(c->z1 - b.z0) < 60.0);
     if (under) columnSymbol(view, toLocal, *c, c->z1, kind == "through_column", ColumnStyle::Cross, paper);
   }
-  if (view.symbols.count("sloped_beam")) return;  // the 登り梁's own marks say the roof
+  if (slopedFrame) return;  // the 登り梁's own marks say the roof
   // the roofs over these beams: their upper faces' falls and pitches, their eaves' and ridges' lines
   int planes = 0;
   for (const doc::Object& o : document.objects()) {
@@ -407,6 +415,16 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
     // sill running from it (the inner side first), as ◎ (a ring round the bolt's ●).
     bool evaluated = false;
     const std::vector<HoldDown> holds = holdDownColumns(document, &evaluated);
+    // Lane drawcheck: the sills' M12 anchor bolts (土台緊結用, at the bearing walls' ends beside the columns): the M16 is
+    // another bolt, drawn clear of them (it was drawn on an M12's very centre: △ and ○ one on the other).
+    std::vector<gp_Pnt2d> bolts;
+    for (const doc::Object& o : document.objects()) {
+      if (attribute(o, "kind") != "anchor_bolt" || o.shape.IsNull() || !document.isVisible(o.id) || !inScope(document, spec, o)) continue;
+      if (const auto b = boxOf(document, o)) bolts.emplace_back((b->x0 + b->x1) / 2, (b->y0 + b->y1) / 2);
+    }
+    const auto clearOfBolts = [&](double x, double y) {
+      return std::none_of(bolts.begin(), bolts.end(), [&](const gp_Pnt2d& b) { return b.Distance(gp_Pnt2d(x, y)) < 2.3 * paper; });
+    };
     int drawn = 0;
     for (const HoldDown& h : holds) {
       if (!h.firstStorey || !h.foot) continue;
@@ -426,14 +444,24 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
         return a.X() * (mx - cx) + a.Y() * (my - cy) > b.X() * (mx - cx) + b.Y() * (my - cy);
       });
       std::optional<gp_Pnt> spot;
-      for (const gp_Vec2d& w : ways) {
-        const double x = cx + w.X() * off, y = cy + w.Y() * off;
-        for (const Box3& s : sills)
-          if (x >= s.x0 - 1 && x <= s.x1 + 1 && y >= s.y0 - 1 && y <= s.y1 + 1) {
+      // on a sill from the column, inward first: the nearest spot clear of the M12 bolts (2.3 mm on paper), stepping out
+      // 1 mm at a time; where none is clear, the spot on a sill farthest from them
+      double best = -1;
+      for (const double step : {0.0, 1.0, 2.0, 3.0, 4.0, 5.0}) {
+        for (const gp_Vec2d& w : ways) {
+          const double x = cx + w.X() * (off + step * paper), y = cy + w.Y() * (off + step * paper);
+          bool onSill = false;
+          for (const Box3& s : sills) onSill = onSill || (x >= s.x0 - 1 && x <= s.x1 + 1 && y >= s.y0 - 1 && y <= s.y1 + 1);
+          if (!onSill) continue;
+          if (clearOfBolts(x, y)) {
             spot = gp_Pnt(x, y, sillTop);
             break;
           }
-        if (spot) break;
+          double nearest = 1e300;
+          for (const gp_Pnt2d& bolt : bolts) nearest = std::min(nearest, bolt.Distance(gp_Pnt2d(x, y)));
+          if (nearest > best) best = nearest, spot = gp_Pnt(x, y, sillTop);
+        }
+        if (spot && clearOfBolts(spot->X(), spot->Y())) break;
       }
       if (!spot) spot = gp_Pnt(cx + ways.front().X() * off, cy + ways.front().Y() * off, sillTop);
       const gp_Pnt l = spot->Transformed(toLocal);

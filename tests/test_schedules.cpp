@@ -5896,9 +5896,14 @@ TEST_F(Schedules, CookingAppliancesCarryKindAndHeatOutput) {
   EXPECT_TRUE(view->symbols.count("device:cooking_appliance|ガスこんろ 都市ガス 10.78kW"));
   const auto sheet = sbr::draw::layoutSheet(*view, sbr::draw::SheetSpec{});
   ASSERT_TRUE(sheet);
+  // lane drawcheck: a long legend row is written on two lines (the second right under the first)
   bool named = false;
+  const std::string row = "こんろ等（火を使用する設備器具）　ガスこんろ 都市ガス 10.78kW";
   for (const auto& i : sheet->items)
-    named = named || (i.kind == sbr::draw::Item::Kind::Text && i.text == "こんろ等（火を使用する設備器具）　ガスこんろ 都市ガス 10.78kW");
+    for (const auto& j : sheet->items)
+      if (i.kind == sbr::draw::Item::Kind::Text && j.kind == sbr::draw::Item::Kind::Text && !i.points.empty() && !j.points.empty())
+        named = named || i.text == row ||
+                (i.text + j.text == row && std::abs(i.points[0].X() - j.points[0].X()) < 1e-6 && j.points[0].Y() < i.points[0].Y());
   EXPECT_TRUE(named);
 }
 
@@ -6060,9 +6065,32 @@ TEST_F(Schedules, LongLegendsKeepClearOfTheTitleBlock) {
   const double s = sheet->scale;
   const double titleLeft = (sheet->paperWidth - 10.0 - 130.0) * s, titleTop = (10.0 + 32.0) * s;  // kMargin, kTitleW, kTitleH (paper mm)
   int legendWords = 0;
-  for (const auto& i : sheet->items) {
-    if (i.kind != sbr::draw::Item::Kind::Text || i.pen != sbr::draw::Pen::Text || i.hAlign != 0) continue;
-    if (i.text.find(note) == std::string::npos && i.text.rfind("防火設備", 0) != 0) continue;
+  // lane drawcheck: a long row is written on two lines, the second right under the first (5 mm): read as one row
+  std::set<std::size_t> second;
+  for (std::size_t a = 0; a < sheet->items.size(); ++a) {
+    const auto& i = sheet->items[a];
+    if (second.count(a) || i.kind != sbr::draw::Item::Kind::Text || i.pen != sbr::draw::Pen::Text || i.hAlign != 0) continue;
+    std::string rowWords = i.text;
+    for (std::size_t b = 0; b < sheet->items.size(); ++b) {
+      const auto& j = sheet->items[b];
+      if (b == a || j.kind != sbr::draw::Item::Kind::Text || j.points.empty() || i.points.empty()) continue;
+      if (std::abs(j.points[0].X() - i.points[0].X()) < 1e-6 && std::abs(i.points[0].Y() - j.points[0].Y() - 5.0 * s) < 1e-6 &&
+          (rowWords + j.text).find(note) != std::string::npos && i.text.find(note) == std::string::npos) {
+        rowWords += j.text;
+        second.insert(b);
+        // its second line is checked against the title block as well
+        double w2 = 0;
+        for (std::size_t k = 0; k < j.text.size();) {
+          const unsigned char c = static_cast<unsigned char>(j.text[k]);
+          const std::size_t n = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+          w2 += (n >= 3 ? 1.0 : 0.6) * j.height;
+          k += n;
+        }
+        EXPECT_FALSE(j.points.front().X() + w2 * s > titleLeft && j.points.front().Y() < titleTop) << j.text;
+        break;
+      }
+    }
+    if (rowWords.find(note) == std::string::npos && rowWords.rfind("防火設備", 0) != 0) continue;
     ++legendWords;
     double w = 0;
     for (std::size_t k = 0; k < i.text.size();) {

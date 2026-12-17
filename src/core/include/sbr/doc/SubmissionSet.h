@@ -56,9 +56,27 @@ class SubmissionRules {
   std::vector<std::pair<std::string, std::string>> exemptDocs_;
 };
 
+// Lane submitset (模擬審査 S-4): the words of a sheet kept in a 特定木造建築物's application set that point at a framing
+// plan left out of it (「基礎・土台伏図の●」「伏図の継手の印」「基礎伏図と…による」), written so the sheet reads on its own
+// (what the plan would show, said here). Words with no such pointer come back as they were.
+std::string withoutFramingSheets(const std::string& text);
+// Lane submitset (模擬審査 S-6): words of a calculation sheet as the designer's calculation in the application set: the
+// sentences that only say the app judges nothing (「…の判定ではありません」「最新の基準を確認してください」「意匠・概略の検討用」
+// 「照査は行っていません」) and the app's menus (「ツール ›」) left out, the basis, version and date kept. The screen and the kept
+// set keep them as they are. Empty when nothing is left.
+std::string asSubmittedCalculation(const std::string& text);
+// Whether words still point at a framing plan or a 軸組図 (for the check and the tests).
+bool pointsAtFramingSheet(const std::string& text);
+
 // The 図面リスト's title and the cover's words for the purpose.
 std::string drawingListTitle(const std::string& purpose);
 std::string coverPurposeWords(const std::string& purpose);
+// Lane submitset (模擬審査 S-1): how many times a sheet's words say 「未入力」 and 「要確認」.
+std::pair<int, int> unfinishedWords(const draw::Sheet& sheet);
+// The words the application set's list and cover add when some are left (`count` in `sheets` sheets), the list's note
+// naming them ("A-19（3）・A-74（1）").
+std::string unfinishedCoverWords(int count);
+std::string unfinishedListNote(int count, const std::vector<std::string>& sheets);
 
 // The 仕様表's rows that stand for the framing plans and the 軸組図 when they are not attached (審査マニュアル 1-8:
 // 令第44条〜第47条 「基礎伏図、各階床伏図、小屋伏図、2面以上の軸組図から転記」): the 横架材's notches (令第44条), the

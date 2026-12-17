@@ -875,6 +875,11 @@ struct DrawingSet {
   std::vector<draw::Sheet> sheets;
   std::vector<std::string> numbers, names;  // per sheet
   std::vector<std::string> notes;
+  // Lane submitset (模擬審査 S-1): the application set's (purpose submit) words still 「未入力」 or 「要確認」: how many in all, and
+  // per sheet ("A-19 矩計図：未入力 3・要確認 1"). The cover and the list then say the set is not finished (未完). Empty for the
+  // other sets.
+  int unfinished = 0;
+  std::vector<std::string> unfinishedSheets;
 };
 Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& spec);
 // Lane perfdrawings2 (docs/lanes/perfdrawings2.md): one sheet of the set, by its number (A-08), its name (1FL 平面図) or

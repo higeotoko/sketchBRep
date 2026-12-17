@@ -518,7 +518,12 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
     view.calculationNotes.push_back("基礎計画（generate_foundation）の寸法と配筋の入力から描いた断面です。");
   view.calculationNotes.push_back("各寸法と平成12年建設省告示第1347号の数値との照合は、基礎・地盤説明書に示します。");
   // Lane structdraw (C-6): the section's mark, as the 基礎・土台伏図 marks where it is cut.
-  view.calculationNotes.push_back("断面記号 F1：外周の立上り（基礎・土台伏図の F1 の所）。内部の立上りはこの紙の右の図。");
+  // Lane submitset (模擬審査 S-4): the interior stems' figure is on this paper only when their size is their own
+  // (addInnerStemDetail); otherwise they are of this section.
+  const bool innerOwn = manifest.is_object() && manifest.contains("inputs") &&
+                        (manifest.at("inputs").contains("inner_stem_width") || manifest.at("inputs").contains("inner_stem_height"));
+  view.calculationNotes.push_back(std::string("断面記号 F1：外周の立上り（基礎・土台伏図の F1 の所）。") +
+                                  (innerOwn ? "内部の立上りはこの紙の右の図。" : "内部の立上りもこの断面と同じ。"));
   return view;
 }
 

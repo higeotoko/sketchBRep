@@ -640,6 +640,7 @@ struct SheetLayoutDialog::Impl {
   QTimer* thumbTimer = nullptr;
   QComboBox* arrangementBox = nullptr;
   QComboBox* purposeBox = nullptr;  // lane submitset
+  QCheckBox* stopUnfinished = nullptr;  // lane submitset (模擬審査 S-1)
   QLabel* pageLabel = nullptr;
   QPushButton* prevPage = nullptr;
   QPushButton* nextPage = nullptr;
@@ -832,6 +833,13 @@ struct SheetLayoutDialog::Impl {
       return;
     }
     set = std::move(*made.set);
+    // Lane submitset (模擬審査 S-1): the application set with words still to decide says so.
+    if (spec.purpose == "submit" && set->unfinished > 0)
+      say(QStringLiteral("提出用ですが「未入力」「要確認」が %1 か所（%2 枚）残っています。表紙と図面リストに「未完」と出ます。最初の紙：%3")
+              .arg(set->unfinished)
+              .arg(static_cast<int>(set->unfinishedSheets.size()))
+              .arg(QString::fromStdString(set->unfinishedSheets.front())),
+          true);
     findings = std::move(made.findings);
     lastFindings().clear();
     for (std::size_t i = 0; i < set->sheets.size() && i < findings.size(); ++i)
@@ -1059,9 +1067,15 @@ struct SheetLayoutDialog::Impl {
   }
 
   // Lane drawhub: the set written out as it is shown.
+  // Lane submitset (模擬審査 S-1): written as shown unless the person chose to stop while 未入力・要確認 are left.
+  std::optional<std::string> stopped() const {
+    if (!set || spec.purpose != "submit" || set->unfinished == 0 || !stopUnfinished || !stopUnfinished->isChecked()) return std::nullopt;
+    return "「未入力」「要確認」が " + std::to_string(set->unfinished) + " か所残っているので書き出しません（何も書いていません）";
+  }
   Result<int> writePdf(const QString& path) {
     if (running) poll(true);
     if (!set) return Result<int>::failure("図面一式がまだできていません");
+    if (const auto why = stopped()) return Result<int>::failure(*why);
     const Status s = writePdfPages(set->sheets, path);
     if (!s) return Result<int>::failure(s.message());
     return static_cast<int>(set->sheets.size());
@@ -1071,6 +1085,7 @@ struct SheetLayoutDialog::Impl {
       return Result<int>::failure("dxf・jww・png のどれかを選んでください");
     if (running) poll(true);
     if (!set) return Result<int>::failure("図面一式がまだできていません");
+    if (const auto why = stopped()) return Result<int>::failure(*why);
     const std::filesystem::path dir = std::filesystem::u8path(folder.toStdString());
     std::error_code error;
     if (!std::filesystem::is_directory(dir, error)) return Result<int>::failure("フォルダがありません");
@@ -1341,6 +1356,10 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
       "（施行規則 第1条の3 第1項第1号イ(2)）。構造計算をしたかどうかは、計画概要の「構造の確かめ方」で入れます。\n"
       "保存用：作った図面の全部。建築士事務所は設計図書を15年間保存します（建築士法 第24条の4）。"));
   bar->addWidget(d->purposeBox);
+  d->stopUnfinished = new QCheckBox(QStringLiteral("未入力が残る時は書き出さない"));
+  d->stopUnfinished->setObjectName(QStringLiteral("sheetLayoutStopUnfinished"));
+  d->stopUnfinished->setToolTip(QStringLiteral("提出用で「未入力」「要確認」が残る時に、PDF・DXF などを書き出しません（入れない時は、表紙と図面リストに「未完」と出して書き出します）"));
+  bar->addWidget(d->stopUnfinished);
   auto* pdf = new QPushButton(QStringLiteral("PDF で書き出す..."));
   pdf->setObjectName(QStringLiteral("sheetLayoutPdf"));
   pdf->setToolTip(QStringLiteral("いま見ている図面一式を、1 つの PDF に書き出します（手直しも入ります）"));

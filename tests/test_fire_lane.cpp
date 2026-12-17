@@ -168,7 +168,13 @@ TEST_F(FireLane, OuterWallsEavesAndRoofByTheFireZone) {
         out.push_back(m.text);
     return out;
   };
-  EXPECT_TRUE(southWords().empty());
+  // Lane drawcheck (模擬審査 S-5): until then, the wall and the eaves over it written 未入力 (施行規則 表一（ろ）立面図
+  // 「延焼のおそれのある部分の外壁及び軒裏の構造」); before, nothing.
+  {
+    const auto blank = southWords();
+    EXPECT_EQ(blank.size(), 2u);
+    for (const auto& w : blank) EXPECT_NE(w.find("の構造：未入力"), std::string::npos) << w;
+  }
   // Refused: a 大臣認定 without its number, a choice without a source, an unknown code; nothing changed.
   EXPECT_FALSE(call("set_fire_envelope", {{"wall", "w_cert_fire"}, {"source", "認定書"}})["ok"]);
   EXPECT_FALSE(call("set_fire_envelope", {{"wall", "w_ho_siding"}})["ok"]);
