@@ -150,16 +150,34 @@ void outline(draw::View& view, const Loop& points, draw::Pen pen) {
   view.items.push_back(std::move(item));
 }
 
+// Lane draftfix2 (製図レビュー A-9, 製図の慣行 of a 求積図): the part's code with its area (F1 41.405 m²), so the drawing
+// is read against the table without it; and the factors of its formula drawn as dimensions inside the part (its width
+// along its lower side, its height at its left side, and at its right side when the part is a trapezoid), written as the
+// formula writes them. A part too small for them (under 12 mm on paper either way) has its code and area only.
 void mark(draw::View& view, const Cell& cell, const std::string& code, double scale) {
-  if (cell.width() < 6.5 * scale || std::min(cell.height0(), cell.height1()) < 3.5 * scale) {
-    view.bracingMarks.push_back({cell.center(), code, 2.5});
+  const std::string words = code + " " + sqm(cell.area()) + " m²";
+  const double wordsW = (0.6 * static_cast<double>(code.size()) + 6.0 * 0.6 + 2.0) * 2.5 + 2.0;  // paper mm, roughly
+  constexpr double kDimIn = 4.0, kRoom = 12.0;  // paper mm
+  const bool dimensioned = cell.width() >= kRoom * scale && std::min(cell.height0(), cell.height1()) >= kRoom * scale;
+  if (dimensioned) {
+    const double base = std::max(cell.lower0, cell.lower1);
+    view.dimensions.push_back({gp_Pnt2d(cell.x0, base), gp_Pnt2d(cell.x1, base), gp_Vec2d(0, kDimIn * scale), mm(cell.width())});
+    view.dimensions.push_back({gp_Pnt2d(cell.x0, cell.lower0), gp_Pnt2d(cell.x0, cell.upper0), gp_Vec2d(kDimIn * scale, 0), mm(cell.height0())});
+    if (std::abs(cell.height0() - cell.height1()) > kTol)
+      view.dimensions.push_back({gp_Pnt2d(cell.x1, cell.lower1), gp_Pnt2d(cell.x1, cell.upper1), gp_Vec2d(-kDimIn * scale, 0), mm(cell.height1())});
+  }
+  // In the middle only when it is clear of the dimensions inside the part (their lines 4 mm in, their values beside them);
+  // else placed where clear, on a leader to the middle.
+  const double aside = dimensioned ? 2 * (kDimIn + 3.5) : 0.0;
+  if (cell.width() < (wordsW + aside) * scale || std::min(cell.height0(), cell.height1()) < (3.5 + aside) * scale) {
+    view.bracingMarks.push_back({cell.center(), words, 2.5});
     return;
   }
   draw::Item label;
   label.kind = draw::Item::Kind::Text;
   label.pen = draw::Pen::Text;
   label.points = {cell.center()};
-  label.text = code;
+  label.text = words;
   label.height = 2.5;
   label.hAlign = label.vAlign = 1;
   view.items.push_back(std::move(label));

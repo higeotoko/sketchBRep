@@ -4820,7 +4820,7 @@ Status Modeler::setSheetScalesText(const std::string& text) {
 
 Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   for (const std::string* text : {&s.roofing, &s.frameMethod, &s.joints, &s.wallBase, &s.decay, &s.source, &s.rafterTie,
-                                  &s.waterHeater, &s.supplyPipe, &s.drainPipe})
+                                  &s.waterHeater, &s.supplyPipe, &s.drainPipe, &s.floorNailing})
     if (!oneLine(*text, 300)) return Status::failure("仕様の欄は1行、100 字までです");
   if (!s.empty() && s.source.empty()) return Status::failure("資料（仕様書・設計図書など）が要ります");
   // docs/397 (A7-2)
@@ -4847,6 +4847,7 @@ Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   put("water_heater", s.waterHeater);
   put("supply_pipe", s.supplyPipe);
   put("drain_pipe", s.drainPipe);
+  put("floor_nailing", s.floorNailing);  // lane structdraw
   // docs/lanes/fire.md: the fire construction kept with them is not one of these fields: it stays.
   if (const auto before = nlohmann::json::parse(document_.settings().structuralSpecs, nullptr, false);
       before.is_object() && before.contains("fire"))
@@ -5016,7 +5017,7 @@ Status Modeler::setInsulationLinePen(std::optional<std::pair<int, double>> pen) 
 Status Modeler::setTextHeights(const std::map<std::string, double>& heights, bool reset) {  // lane hdraw
   for (const auto& [key, value] : heights) {
     if (std::isnan(textHeightOf(TextHeights{}, key)))
-      return Status::failure("字の種類は room・level・level_value・dimension・note のどれかです（" + key + "）");
+      return Status::failure("字の種類は room・level・level_value・dimension・note・mark のどれかです（" + key + "）");
     if (!std::isnan(value) && (!std::isfinite(value) || value < kTextMinHeight || value > kTextMaxHeight))
       return Status::failure("字の高さは紙の上で 1.8〜7.0 mm です（" + key + "）");
   }

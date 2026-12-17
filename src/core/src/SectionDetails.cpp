@@ -523,6 +523,77 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   out.view = std::move(*made);
   draw::View& view = out.view;
   const double sp = scale;  // model mm per paper mm
+  std::set<ObjectId> seenBehind;  // lane structdraw (B-1)
+  {
+    const Object* best = nullptr;
+    double bestDepth = 1e300;
+    for (const Object& o : document.objects()) {
+      if (kindOf(o) != "sloped_beam" || !document.isVisible(o.id) || o.shape.IsNull()) continue;
+      const auto b = boxOf(document, o);
+      if (!b) continue;
+      double outLo = 1e300, outHi = -1e300, behindLo = 1e300, behindHi = -1e300;
+      for (const gp_Pnt& c : b->planCorners()) {
+        const gp_Vec to(cut.point, c);
+        outLo = std::min(outLo, to.Dot(outward)), outHi = std::max(outHi, to.Dot(outward));
+        const double d = -to.Dot(gp_Vec(viewer));  // behind the cut: away from the viewer
+        behindLo = std::min(behindLo, d), behindHi = std::max(behindHi, d);
+      }
+      if (outLo > wall.outer || outHi < wall.inner) continue;  // not over this wall
+      if (behindHi < 0 || behindLo > 1200.0) continue;          // not within a spacing behind the cut
+      if (behindLo <= kDepth) {  // drawn already (within the depth seen)
+        best = nullptr;
+        bestDepth = -1;
+        break;
+      }
+      if (behindLo < bestDepth) best = &o, bestDepth = behindLo;
+    }
+    if (best) {
+      std::vector<gp_Pnt2d> pts;
+      const TopoDS_Shape shape = document.worldShape(*best);
+      for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next()) pts.push_back(uv(BRep_Tool::Pnt(TopoDS::Vertex(v.Current()))));
+      // its outline as seen (the convex hull: a 登り梁 is a straight sloping prism)
+      std::sort(pts.begin(), pts.end(), [](const gp_Pnt2d& a, const gp_Pnt2d& b) { return a.X() != b.X() ? a.X() < b.X() : a.Y() < b.Y(); });
+      std::vector<gp_Pnt2d> hull;
+      const auto cross = [](const gp_Pnt2d& o, const gp_Pnt2d& a, const gp_Pnt2d& b) {
+        return (a.X() - o.X()) * (b.Y() - o.Y()) - (a.Y() - o.Y()) * (b.X() - o.X());
+      };
+      for (int pass = 0; pass < 2; ++pass) {
+        const std::size_t start = hull.size();
+        for (const gp_Pnt2d& p : pts) {
+          while (hull.size() >= start + 2 && cross(hull[hull.size() - 2], hull.back(), p) <= 0) hull.pop_back();
+          hull.push_back(p);
+        }
+        hull.pop_back();
+        std::reverse(pts.begin(), pts.end());
+      }
+      // kept within the drawing's window across (Sutherland-Hodgman on u0 <= u <= u1)
+      for (const int side : {0, 1}) {
+        const double edge = spec.window->at(side == 0 ? 0 : 2);
+        const auto in = [&](const gp_Pnt2d& p) { return side == 0 ? p.X() >= edge : p.X() <= edge; };
+        std::vector<gp_Pnt2d> kept;
+        for (std::size_t k = 0; k < hull.size(); ++k) {
+          const gp_Pnt2d& a = hull[k];
+          const gp_Pnt2d& b = hull[(k + 1) % hull.size()];
+          if (in(a)) kept.push_back(a);
+          if (in(a) != in(b) && std::abs(b.X() - a.X()) > 1e-9) {
+            const double t = (edge - a.X()) / (b.X() - a.X());
+            kept.emplace_back(edge, a.Y() + (b.Y() - a.Y()) * t);
+          }
+        }
+        hull = std::move(kept);
+      }
+      if (hull.size() >= 3) {
+        draw::Item outline;
+        outline.kind = draw::Item::Kind::Polyline;
+        outline.pen = draw::Pen::Visible;
+        outline.closed = true;
+        outline.points = hull;
+        view.items.push_back(std::move(outline));
+        seenBehind.insert(best->id);
+        view.calculationNotes.push_back("登り梁は切断位置の奥に見える物を描いています（見えがかり）。");
+      }
+    }
+  }
 
   // The heights: the ground (the 平均地盤面 of the 地盤面算出表, else GL), the foundation's top, the floor levels, the
   // eaves here (the top of the highest wall on this line, where its roof bears) and the building's highest point.
@@ -576,7 +647,17 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   {
     std::vector<double> chain;
     if (ground) chain.push_back(*ground);
-    if (baseTop && (!ground || *baseTop > *ground + 1.0) && (floors.empty() || *baseTop < floors.front().elevation - 1.0)) {
+    // Lane structdraw (A-7): the GL (the levels' GL) where the 地盤面 is another height: both lines drawn and named, the
+    // chain from the lower through the other (the 基礎's height from the GL, as its detail; the 地盤面's from it).
+    std::optional<double> gl;
+    for (const FloorLevel& l : document.settings().levels)
+      if (isGroundLevelName(l.name)) gl = l.elevation;
+    if (ground && gl && std::abs(*gl - *ground) > 1.0) {
+      addLevel(*ground, "地盤面");
+      if (*gl < *ground) chain.insert(chain.begin(), *gl);
+      else if (!baseTop || *gl < *baseTop - 1.0) chain.push_back(*gl);
+    }
+    if (baseTop && (!ground || *baseTop > chain.back() + 1.0) && (floors.empty() || *baseTop < floors.front().elevation - 1.0)) {
       chain.push_back(*baseTop);
       addLevel(*baseTop, "基礎天端");
     }
@@ -761,7 +842,8 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
           outLo = std::min(outLo, to.Dot(outward));
           outHi = std::max(outHi, to.Dot(outward));
         }
-        if (alongLo > 1.0 || alongHi < -1.0 || outHi < wall.inner - kInside || outLo > wall.outer + 1200.0) continue;
+        if ((!seenBehind.count(o->id) && (alongLo > 1.0 || alongHi < -1.0)) || outHi < wall.inner - kInside || outLo > wall.outer + 1200.0)
+          continue;  // lane structdraw (B-1): or the 登り梁 seen behind the cut
         double mid = (std::max(outLo, wall.inner - kInside) + std::min(outHi, wall.outer)) / 2;
         const double distance = std::abs(mid - (wall.outer + wall.inner) / 2);
         // A member running out past the wall (a 垂木 under the eaves) named there, just outside the wall, at its height

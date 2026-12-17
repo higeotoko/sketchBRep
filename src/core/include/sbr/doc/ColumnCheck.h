@@ -94,9 +94,13 @@ struct StructuralSpecs {
   // 一覧), waterHeater 給湯設備の転倒防止 (令第129条の2の3第二号), supplyPipe 給水・給湯管 and drainPipe 排水管・排水桝
   // (令第129条の2の4) for the 仕様表.
   std::string rafterTie, waterHeater, supplyPipe, drainPipe;
+  // Lane structdraw (the owner's answer: 床伏図 は割付を描かず仕様の注記だけ): the floor sheathing's nails and their spacing
+  // (床下地合板のくぎと間隔, e.g. "N75 @150 外周・@150 その他"), for the 床伏図's note (the 床倍率 is read from it).
+  std::string floorNailing;
   bool empty() const {
     return roofing.empty() && frameMethod.empty() && joints.empty() && wallBase.empty() && decay.empty() && source.empty() &&
-           underfloorVent.empty() && rafterTie.empty() && waterHeater.empty() && supplyPipe.empty() && drainPipe.empty();
+           underfloorVent.empty() && rafterTie.empty() && waterHeater.empty() && supplyPipe.empty() && drainPipe.empty() &&
+           floorNailing.empty();
   }
 };
 // docs/397: the underfloor ventilation as one line for the tables ("" when not given).

@@ -255,7 +255,8 @@ TEST_F(Quantities, FramingDxfAndJwwRoundTripTheirGeometryAndWriteMarks) {
   EXPECT_GT(jwReport.omitted["text"], 0);
   std::ifstream input(dxf, std::ios::binary);
   const std::string content((std::istreambuf_iterator<char>(input)), {});
-  EXPECT_NE(content.find("P0"), std::string::npos);  // the 2nd floor's sheets' marks (P01 may be the 1st floor's board)
+  // lane structdraw (A-3): the 2階床伏図's marks are the beams' (the sheathing is said once in a note, not marked per sheet)
+  EXPECT_TRUE(content.find("DS0") != std::string::npos || content.find("B0") != std::string::npos || content.find("G0") != std::string::npos);
   input.close();
   std::filesystem::remove(dxf);
   std::filesystem::remove(jww);
@@ -537,7 +538,8 @@ TEST_F(Quantities, PlansCircleTheThroughColumns) {
   EXPECT_EQ(rings, through);
   EXPECT_TRUE(view->symbols.count("through_column"));
   // A framing plan (the members drawn as they are) does not ring them by its cut; lane floorfound (D-24): the 1階床伏図
-  // marks the columns standing on the sills (the through columns in their ring), the 2階床伏図 none.
+  // marks the columns standing on the sills (the through columns in their ring); lane structdraw (A-2): the 2階床伏図 the
+  // columns of the storey below and the through columns passing its floor (they carry its beams).
   spec.framingPreset = "first_floor";
   const auto framing = draw::makeView(m.document(), spec);
   ASSERT_TRUE(framing);
@@ -545,7 +547,7 @@ TEST_F(Quantities, PlansCircleTheThroughColumns) {
   spec.framingPreset = "second_floor";
   const auto upper = draw::makeView(m.document(), spec);
   ASSERT_TRUE(upper);
-  EXPECT_FALSE(upper->symbols.count("through_column"));
+  EXPECT_TRUE(upper->symbols.count("through_column"));
 }
 
 // docs/329: the corners of the columns' plan positions; a corner without a through column is to be checked.

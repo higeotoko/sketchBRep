@@ -7181,7 +7181,7 @@ void MainWindow::showSchedulesDialog() {
       if (row >= 0 && row < static_cast<int>(rooms.rows.size())) setSelection({rooms.rows[static_cast<std::size_t>(row)].id});
     });
     box->addWidget(table, 1);
-    box->addWidget(note("finishTableNote", tr("用途・床・壁・天井・天井高は、室を選んでプロパティで入れます。空欄は、まだ入れていない所です。")));
+    box->addWidget(note("finishTableNote", tr("用途・床・壁・天井・天井高・下地・巾木・廻り縁は、室を選んでプロパティで入れます。「未入力」は、まだ入れていない所です。")));
     tabs->addTab(page, tr("仕上げ表"));
   }
   {

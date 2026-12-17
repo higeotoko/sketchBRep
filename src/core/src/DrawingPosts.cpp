@@ -103,7 +103,7 @@ void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& vie
       down.points = {gp_Pnt2d(mid.X() - r * .7, mid.Y() + r * .5), gp_Pnt2d(mid.X() + r * .7, mid.Y() + r * .5),
                      gp_Pnt2d(mid.X(), mid.Y() - r * .7)};
       view.items.push_back(down);
-      view.bracingMarks.push_back({gp_Pnt2d(mid.X() + r + 1.0 * paper, mid.Y() + r + 1.0 * paper), "上階柱", 1.8});
+      // Lane structdraw (A-4): no words by it (the legend names the symbol; the words floated in the bays).
       view.symbols.insert("upper_column");
     }
     for (const doc::Object& o : document.objects()) {
@@ -113,9 +113,14 @@ void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& vie
       const gp_Pnt2d a = uv(gp_Pnt(b->x0, b->y0, b->z1)), c = uv(gp_Pnt(b->x1, b->y1, b->z1));
       const gp_Pnt2d mid((a.X() + c.X()) / 2, (a.Y() + c.Y()) / 2);
       const bool alongU = std::abs(c.X() - a.X()) >= std::abs(c.Y() - a.Y());
-      view.bracingMarks.push_back({alongU ? gp_Pnt2d(mid.X(), std::min(a.Y(), c.Y()) - 2.5 * paper)
-                                          : gp_Pnt2d(std::max(a.X(), c.X()) + 1.5 * paper, mid.Y()),
-                                   "受け梁", 1.8});
+      // Lane structdraw (A-4): the beam itself marked, a thick line along its middle (words beside it read as another
+      // member's), told in the legend.
+      Item thick;
+      thick.kind = Item::Kind::Line;
+      thick.pen = Pen::Cut;
+      thick.points = alongU ? std::vector<gp_Pnt2d>{gp_Pnt2d(std::min(a.X(), c.X()), mid.Y()), gp_Pnt2d(std::max(a.X(), c.X()), mid.Y())}
+                            : std::vector<gp_Pnt2d>{gp_Pnt2d(mid.X(), std::min(a.Y(), c.Y())), gp_Pnt2d(mid.X(), std::max(a.Y(), c.Y()))};
+      view.items.push_back(std::move(thick));
       view.symbols.insert("upper_column");
     }
   }

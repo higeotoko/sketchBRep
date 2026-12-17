@@ -78,6 +78,8 @@ add_library(sbr_core STATIC
   src/OpeningFrame.cpp  # docs/lanes/smallfix6.md
   src/BayWindow.cpp  # docs/lanes/baywindow.md
   src/SheetNotes.cpp  # docs/lanes/sheetnotes.md
+  src/DraftTables.cpp  # lane draftfix2
+  src/DrawingElevationMarks.cpp  # lane draftfix2
   src/SectionRooms.cpp  # lane hdraw
   src/DrawingSeen.cpp  # lane sectab
   src/DrawingStoreys.cpp  # lane drawfix2
@@ -85,6 +87,7 @@ add_library(sbr_core STATIC
   src/DrawingSlopedBeams.cpp  # lane nobori3
   src/DrawingFloorFraming.cpp  # lane floorfound
   src/DrawingPosts.cpp  # lane posts
+  src/DrawingStructMarks.cpp  # lane structdraw
   src/EnvelopePerformance.cpp  # docs/lanes/energy2b.md
   src/EnergyDocuments.cpp  # docs/lanes/energy3.md
   src/EnergyWeb.cpp  # docs/lanes/energy4.md

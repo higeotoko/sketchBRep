@@ -9,6 +9,8 @@
 
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Pnt2d.hxx>
+#include <gp_Vec2d.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
 #include <optional>
@@ -90,6 +92,10 @@ inline constexpr const char* kDistrictWallLimitLegend = "壁面の位置の限�
 // their short name, not their whole words a second time).
 void addDistrictElevationMarks(const doc::Document& document, const ViewSpec& spec, View& view, const std::vector<bool>& named);
 void addDistrictSectionNotes(const ViewSpec& spec, View& view);
+// Lane draftfix2 (DrawingElevationMarks.cpp, 製図レビュー A-13): an elevation's openings' marks (under each opening seen in
+// an outside wall), its outside finishes named on leaders, and the openings' heights as a chain of dimensions from the
+// building's side at `chainU` (the side other than the height dimensions'), 10 mm out (`outward` ±1).
+void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spec, View& view, double chainU, double outward);
 // Lane nobori6 (例題N C8): the model height of the levels' ±0 on the sheets (the site plan's datum, or the GL as chosen):
 // one ladder of heights for the level marks and the 登り梁's tops.
 double levelDatumZ(const doc::Document& document);
@@ -105,6 +111,20 @@ std::set<std::string> floorFramingRolesMarked();
 // Lane posts (DrawingPosts.cpp, docs/453 D-5・D-15・D-16): the 2階床伏図's and the 軸組図's 上階柱 and 受け梁 (a second-storey
 // column on a beam), a 軸組図's through columns drawn on past the beams framing into them, the 床伏図's 跳ね出し梁・持ち出し材.
 void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& view);
+// Lane structdraw (DrawingStructMarks.cpp, the structure drawings' review A-1・A-2・A-4・A-8): the columns whose joints the
+// N value calculation gives an 引き寄せ金物 ((へ)〜(ぬ), 告示1460号 表三): at a foot, at a head; `firstStorey` the lowest
+// storey's rows. `evaluated`: whether the calculation gave any column a value.
+struct HoldDown {
+  double x = 0, y = 0;
+  std::string floorId, mark;
+  bool firstStorey = false, foot = false, head = false;
+};
+std::vector<HoldDown> holdDownColumns(const doc::Document& document, bool* evaluated = nullptr);
+// The 基礎・土台伏図's columns on the sills and hold-down anchor bolts (◎), the 2階床伏図's columns of the storey below.
+void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec, View& view);
+// A member's joint on a framing plan: a short line across the member (half width `halfWidth`, view units) at `c` and a
+// small solid ▼ outside it pointing at it. `paper`: view units per paper mm.
+void jointTick(View& view, const gp_Pnt2d& c, const gp_Vec2d& along, double halfWidth, double paper);
 // The roof plane's members (登り梁・棟木・母屋・隅木・谷木・垂木): the 登り梁's sheet of a split 小屋伏図.
 const std::vector<std::string>& roofPlaneRoles();
 // The 小屋伏図 as one sheet, or (drawing choice roof_framing_sheets: split, and the frame has 登り梁) two: the 桁の高さ (the

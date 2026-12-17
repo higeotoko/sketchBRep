@@ -1,5 +1,5 @@
 // Lane hfinish (docs/406 その 11 の 1): 図面一式の縮尺 on the screen (ファイル › 図面一式... › 紙と縮尺 › 紙ごとの縮尺...; lane drawhub). Per kind of sheet (配置図,
-// 平面図, 立面図 ...) a list of scales with 「既定」 first (the site plan 1:200, the framing plans and frame elevations 1:50,
+// 平面図, 立面図 ...) a list of scales with 「既定」 first (the site plan 1:100 or the largest that fits, lane draftfix2; the framing plans and frame elevations 1:50,
 // the others the set's 1:100), and the sheets chosen by name (the AI's set_sheet_scales may choose one sheet) shown under
 // it. OK keeps it with the project (doc::setSheetScales, one undo step); 全部を既定に puts them all back.
 #include "MainWindow.h"
@@ -27,7 +27,7 @@ void MainWindow::showSheetScaleDialog() {
   dialog.setObjectName(QStringLiteral("sheetScaleDialog"));
   dialog.setWindowTitle(tr("図面一式の縮尺"));
   auto* layout = new QVBoxLayout(&dialog);
-  auto* head = new QLabel(tr("図面一式の紙ごとの縮尺です。「既定」は配置図 1:200、伏図・軸組図 1:50、ほかは 1:100 です。"
+  auto* head = new QLabel(tr("図面一式の紙ごとの縮尺です。「既定」は配置図 1:100（紙に入らなければ 1:150・1:200・1:300 の順に縮める）、伏図・軸組図 1:50、ほかは 1:100 です。"
                              "字・記号は紙の上の大きさで一定です。選んだ縮尺で紙に収まらない図は、次に小さい縮尺で描き、"
                              "その紙の注に書きます。案件に保存され、元に戻せます。"));
   head->setWordWrap(true);
@@ -38,7 +38,7 @@ void MainWindow::showSheetScaleDialog() {
     auto* box = new QComboBox(&dialog);
     box->setObjectName(QStringLiteral("sheetScale_") + QString::fromStdString(k.key));
     const double fallback = doc::sheetScaleDefault(k.key, 100.0);
-    box->addItem(tr("既定（1:%1）").arg(fallback), 0.0);
+    box->addItem(k.key == "site" ? tr("既定（1:%1、入らなければ縮める）").arg(fallback) : tr("既定（1:%1）").arg(fallback), 0.0);
     for (double n : doc::sheetScaleChoices()) box->addItem(QStringLiteral("1:%1").arg(n), n);
     if (const auto it = chosen.find(k.key); it != chosen.end()) {
       const int at = box->findData(it->second);

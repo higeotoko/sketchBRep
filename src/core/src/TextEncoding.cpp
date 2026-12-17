@@ -9,7 +9,11 @@
 
 namespace sbr {
 
-std::string toShiftJis(const std::string& utf8) {
+std::string toShiftJis(const std::string& given) {
+  // Lane draftfix2 (製図レビュー A-10): the dash 「—」 (U+2014, the tables' empty cells, the title block's 縮尺 of a table)
+  // has no code in Shift_JIS (the DXF and JWW files wrote 「?」): written as 「―」 (U+2015), the dash Japanese tables use.
+  std::string utf8 = given;
+  for (std::size_t at = utf8.find("\xE2\x80\x94"); at != std::string::npos; at = utf8.find("\xE2\x80\x94", at + 3)) utf8[at + 2] = '\x95';
   bool ascii = true;
   for (unsigned char c : utf8) ascii = ascii && c < 0x80;
   if (ascii) return utf8;

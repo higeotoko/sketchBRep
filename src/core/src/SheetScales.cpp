@@ -14,10 +14,13 @@ namespace sbr::doc {
 using json = nlohmann::json;
 
 const std::vector<SheetScaleKind>& sheetScaleKinds() {
-  // The site plan 1:200 (docs/406 その 11 の 1); the framing plans and frame elevations 1:50 as before (docs/295, 290:
-  // the member marks crowd at 1:100); the rest the set's own scale.
+  // The site plan from 1:100 (lane draftfix2, 製図レビュー A-8, 製図の慣行: a site plan fills about 6 tenths of its paper at
+  // 1:100–1:150; it was 1:200 (docs/406 その 11 の 1), a quarter of an A3): the drawing set draws it at the largest of
+  // 1:100・1:150・1:200・1:300 it fits its paper at (Schedules.cpp: the steps ×1.5・×2・×3 of the scale asked); the person
+  // may choose one; the framing plans and frame elevations 1:50 as before (docs/295, 290: the member marks crowd at 1:100);
+  // the rest the set's own scale.
   static const std::vector<SheetScaleKind> kinds{
-      {"site", "配置図", 200.0, false},
+      {"site", "配置図", 100.0, false},
       {"plan", "平面図", 0.0, false},
       {"elevation", "立面図", 0.0, false},
       {"section", "断面図", 0.0, false},

@@ -1745,7 +1745,10 @@ TEST_F(Schedules, ARoomCarriesItsFinishesIntoTheFinishSchedule) {
   EXPECT_EQ(finishes.title, "仕上げ表");
   ASSERT_EQ(finishes.rows.size(), 1u);
   EXPECT_EQ(finishes.rows[0][3], "フローリング t15");
-  EXPECT_EQ(finishes.rows[0][6], "2400");
+  // Lane draftfix2 (A-10): the 下地・巾木・廻り縁 always between: the ceiling height by its column's name.
+  const auto heightColumn = static_cast<std::size_t>(std::find(finishes.headers.begin(), finishes.headers.end(), "天井高") - finishes.headers.begin());
+  ASSERT_LT(heightColumn, finishes.headers.size());
+  EXPECT_EQ(finishes.rows[0][heightColumn], "2400");
   EXPECT_NE(sbr::doc::tableCsv(finishes).find("居間,1FL,居間,フローリング t15"), std::string::npos);
   ok("set_room_finish", {{"id", room}, {"wall", ""}});
   EXPECT_EQ(ok("room_schedule")["rooms"][0]["wall"], "");
@@ -2329,7 +2332,7 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
     int named = 0;
     for (const auto& item : sheet->items)
       named += item.kind == sbr::draw::Item::Kind::Text &&
-               (item.text.rfind("構造用の木材の切り口", 0) == 0 || item.text == "合板・野地板の切り口");
+               (item.text.rfind("構造用の木材の切り口", 0) == 0 || item.text == "合板・野地板・面材の切り口");  // lane structdraw: 面材 too
     EXPECT_EQ(named, 2);
   }
   // A section across the floor, looking east: the joists (z -144..-39) crossed, the plywood
@@ -2398,6 +2401,9 @@ TEST_F(Schedules, ASetOfDrawingsCarriesSheetNumbers) {
 // docs/131: the set with its tables beside the 1FL plan instead of sheets of their own.
 TEST_F(Schedules, ASetCanCarryItsTablesOnThePlan) {
   sbr::doc::DrawingSetSpec spec;
+  // Lane draftfix2 (A-6・A-10): the area table has the site's rows now (敷地面積・建蔽率・容積率): with the other two beside
+  // the plan they no longer fit an A3 (they go to sheets of their own then, docs/378): A2 here.
+  spec.paper = "A2";
   const auto apart = sbr::doc::drawingSet(modeler.document(), spec);
   ASSERT_TRUE(apart);
   spec.tablesWithPlan = true;
@@ -2430,7 +2436,7 @@ TEST_F(Schedules, ASetCanCarryItsTablesOnThePlan) {
   const auto dir = std::filesystem::temp_directory_path() / "sbr_drawing_set_tables";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
-  const json files = ok("export_drawing_set", {{"folder", dir.u8string()}, {"tables_with_plan", true}});
+  const json files = ok("export_drawing_set", {{"folder", dir.u8string()}, {"tables_with_plan", true}, {"paper", "A2"}});
   EXPECT_EQ(files["sheets"].size(), set->sheets.size());
   std::filesystem::remove_all(dir);
 }
@@ -5806,10 +5812,12 @@ TEST_F(Schedules, FireEquipmentOpeningsAreMarkedOnThePlan) {
   // docs/336: the schedule gives them a line (and mark) of their own, with the 防火設備 column; the north windows of
   // the same size and fitting are another line.
   const auto table = sbr::doc::scheduleTable(modeler.document(), 0);
-  ASSERT_EQ(table.headers[8], "防火設備");
+  // Lane draftfix2 (A-10): the columns empty on every row (品番・注) are left out: the 防火設備 by its name.
+  const auto fireColumn = static_cast<std::size_t>(std::find(table.headers.begin(), table.headers.end(), "防火設備") - table.headers.begin());
+  ASSERT_LT(fireColumn, table.headers.size());
   int fireLines = 0;
   for (const auto& r : table.rows)
-    if (r[8] == "アルミサッシ＋網入りガラス（EB-9999）") {
+    if (r[fireColumn] == "アルミサッシ＋網入りガラス（EB-9999）") {
       ++fireLines;
       EXPECT_EQ(r[5], "2");
     }

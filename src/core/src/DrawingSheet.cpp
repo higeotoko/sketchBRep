@@ -516,8 +516,10 @@ bool placeWithinBox(Item& label, const View::BracingMark& mark, const std::vecto
     extentOf(i, scale, b);
     if (!b.empty() && b.x1 >= bx0 - 2 * w && b.x0 <= bx1 + 2 * w && b.y1 >= by0 - 2 * h && b.y0 <= by1 + 2 * h) near.push_back(i);
   }
-  // At its height, then (as a plan's room name, docs/356) a little smaller, never under 2.0 mm.
-  for (const double height : {label.height, std::min(label.height, 2.0)}) {
+  // At its height, then (as a plan's room name, docs/356) a little smaller, never under 2.5 mm (lane draftfix2, A-7: it
+  // was 2.0).
+  const double smallest = std::min(label.height, doc::kReadableTextHeight);
+  for (const double height : {label.height, smallest}) {
     Item l = label;
     l.height = height;
     const double lw = textWidth(l.text, height) * scale / 2 + 0.5 * scale, lh = height * scale / 2 + 0.5 * scale;
@@ -537,7 +539,7 @@ bool placeWithinBox(Item& label, const View::BracingMark& mark, const std::vecto
       label.points.front() = *best;
       return true;
     }
-    if (height == std::min(label.height, 2.0)) break;
+    if (height == smallest) break;
   }
   label.points.front() = start;
   return false;
@@ -1132,6 +1134,41 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
 // docs/303: the legend (凡例) of the lines whose meaning is not written beside them, from the pens the
 // sheet uses: a short sample in the pen itself (so it follows the pen table) and its name, in the
 // strip left of the title block (it takes no room from the drawing).
+// Lane structdraw (A-5): a framing plan's own marks that its legend names (the columns, the 小屋束, the 上階柱, the
+// hold-down anchors): the legend is on every framing plan that draws one (some sheets had it, some not).
+bool framingMarks(const std::set<std::string>& symbols) {
+  for (const char* k : {"column_cut", "through_column", "lower_column", "upper_column", "roof_post", "hold_down_anchor", "floor_hole",
+                        "floor_hole_stair"})
+    if (symbols.count(k)) return true;
+  return false;
+}
+
+// Lane draftfix2 (the coordinator 2026-12-17, 例題E 1FL 平面図): a legend of many rows grows up from the title block's
+// height into the drawing's margin (docs/344); with more rows (and the words 2.5 mm) it reached the drawing's caption. The
+// drawing (items [0, drawingEnd): its lines, words and caption) is moved up clear of it (2 mm), as far as the paper's top
+// margin and the words over the drawing (items [drawingEnd, legendFirst) above its middle: the notes) let it; a drawing
+// with no room over it stays (the sheet check says so).
+void liftOverLegend(std::vector<Item>& items, std::size_t drawingEnd, std::size_t legendFirst, const Paper* paper, double s) {
+  if (legendFirst >= items.size() || drawingEnd == 0 || drawingEnd > legendFirst) return;
+  Box drawing, legend;
+  for (std::size_t k = 0; k < drawingEnd; ++k) extentOf(items[k], s, drawing);
+  for (std::size_t k = legendFirst; k < items.size(); ++k) extentOf(items[k], s, legend);
+  if (drawing.empty() || legend.empty()) return;
+  if (legend.x1 < drawing.x0 || legend.x0 > drawing.x1) return;  // not under it
+  const double need = legend.y1 + 2.0 * s - drawing.y0;
+  if (need <= 0) return;
+  double ceiling = (paper->h - kMargin - 1.0) * s;
+  const double middle = (drawing.y0 + drawing.y1) / 2;
+  for (std::size_t k = drawingEnd; k < legendFirst; ++k) {
+    Box b;
+    extentOf(items[k], s, b);
+    if (!b.empty() && b.y0 > middle && b.x1 >= drawing.x0 && b.x0 <= drawing.x1) ceiling = std::min(ceiling, b.y0 - 1.0 * s);
+  }
+  const double by = std::min(need, ceiling - drawing.y1);
+  if (by <= 0) return;
+  for (std::size_t k = 0; k < drawingEnd; ++k) translate(items[k], 0, by);
+}
+
 void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const std::set<int>& hatchPatterns = {},
                   const std::set<std::string>& symbols = {}, bool pens = true) {
   auto P = [&](double x, double y) { return gp_Pnt2d(x * s, y * s); };
@@ -1178,7 +1215,8 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   // docs/326: the cut layers' hatching drawn on the sheet: a small cut box hatched the same way, after the lines.
   std::vector<std::pair<int, std::string>> hatches;
   if (hatchPatterns.count(2)) hatches.push_back({2, "構造用の木材の切り口（柱・間柱・土台など）"});
-  if (hatchPatterns.count(1)) hatches.push_back({1, "合板・野地板の切り口"});
+  if (hatchPatterns.count(1)) hatches.push_back({1, "合板・野地板・面材の切り口"});
+  if (hatchPatterns.count(3)) hatches.push_back({29, "断熱材（充填・板状）"});  // lane structdraw (A-6)
   if (symbols.count("through_column")) hatches.push_back({3, "通し柱"});  // docs/327: a ringed column
   if (symbols.count("column_cut")) hatches.push_back({13, "管柱"});         // docs/340: a crossed square
   if (symbols.count("stud_cut")) hatches.push_back({14, "間柱"});           // docs/340: one diagonal
@@ -1211,7 +1249,8 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("column_box")) hatches.push_back({9, "柱"});
   if (symbols.count("through_column_box")) hatches.push_back({10, "通し柱"});
   // Lane drawlabels (docs/454 §3): a column standing close to another, its number taken out on a leader.
-  if (symbols.count("column_box_leader")) hatches.push_back({22, "柱（近接する柱は小さい□、番号は引出線の先）"});
+  // (lane structdraw: its own sample, 28; 22 is the 1階床伏図's sill outline, drawn first for all three that had it)
+  if (symbols.count("column_box_leader")) hatches.push_back({28, "柱（近接する柱は小さい□、番号は引出線の先）"});
   // Lane drawlabels (D-22): the floor's holes as the framing plan marks them.
   if (symbols.count("floor_hole_stair")) hatches.push_back({23, "床の開口（階段）"});
   if (symbols.count("floor_hole")) hatches.push_back({23, "床の開口（吹抜）"});
@@ -1220,10 +1259,13 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("sill_joint")) hatches.push_back({16, "土台の継手"});
   if (symbols.count("member_joint")) hatches.push_back({16, "継手（土台・大引・胴差・床梁・桁・棟木など。定尺を超える所）"});  // lane floorfound (D-18)
   if (symbols.count("floor_plan_sill")) hatches.push_back({22, "土台（外形。符号は基礎・土台伏図）"});  // lane floorfound (D-24)
-  if (symbols.count("upper_column")) hatches.push_back({24, "上階柱（下に1階の柱が無く、梁で受ける2階の柱）・受け梁"});  // lane posts (D-5)
+  if (symbols.count("upper_column")) hatches.push_back({24, "上階柱（□▼：下に1階の柱が無く、梁で受ける2階の柱）・受け梁（太線）"});  // lane posts (D-5), structdraw (A-4)
+  if (symbols.count("lower_column")) hatches.push_back({13, "下階の柱（1階の管柱。この階の梁を受ける）"});  // lane structdraw (A-2)
+  if (symbols.count("hold_down_anchor"))  // lane structdraw (A-1)
+    hatches.push_back({26, "ホールダウン用アンカーボルト（柱脚に引き寄せ金物（へ）〜（ぬ）の要る1階の柱。柱頭柱脚金物算定表）"});
   if (symbols.count("through_column_elevation")) hatches.push_back({25, "通し柱（土台から桁まで1本。胴差・床梁は柱の横に差す）"});  // lane posts (D-15)
   if (symbols.count("floor_post")) hatches.push_back({21, "床束（大引の下。鋼製束の製品は接合金物の一覧）"});  // lane framefix (D-2)
-  if (symbols.count("roof_post")) hatches.push_back({22, "小屋束（母屋・棟木・登り梁の下）"});  // lane roofframe (D-21)
+  if (symbols.count("roof_post")) hatches.push_back({27, "小屋束（■。母屋・棟木・登り梁の下）"});  // lane roofframe (D-21), structdraw (A-5)
   if (symbols.count("foundation_pile")) hatches.push_back({20,"杭（基礎ぐい）の中心。番号・位置は杭位置図、仕様は杭の仕様表"});  // lane pile2
   for (const std::string& symbol : symbols)  // docs/lanes/struct2 (A7-2): the 床下の換気孔 (令22条)
     if (symbol.rfind("underfloor_vent|", 0) == 0) hatches.push_back({18, "床下の換気孔（令第22条）　" + symbol.substr(16)});
@@ -1309,6 +1351,8 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         down.kind = Item::Kind::Fill;
         down.points = {P(cx - 0.8, y + 0.6), P(cx + 0.8, y + 0.6), P(cx, y - 0.8)};
         items.push_back(std::move(down));
+        // lane structdraw (A-4): the 受け梁's thick line beside it
+        items.push_back(line(Pen::Cut, P(cx + 2.2, y), P(x + sample, y)));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -1334,14 +1378,31 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
-      if (hatches[h].first == 22) {  // lane roofframe (D-21): the 小屋束's mark as drawn (a circle)
-        const double cx = x + sample / 2, r = 1.2;
-        Item circle;
-        circle.kind = Item::Kind::Polyline;
-        circle.pen = Pen::Visible;
-        circle.closed = true;
-        for (int k = 0; k < 24; ++k) circle.points.push_back(P(cx + r * std::cos(k * M_PI / 12), y + r * std::sin(k * M_PI / 12)));
-        items.push_back(std::move(circle));
+      if (hatches[h].first == 27) {  // lane structdraw (A-5): the 小屋束's mark as drawn (a solid small square)
+        const double cx = x + sample / 2, r = 0.7;
+        Item square;
+        square.kind = Item::Kind::Fill;
+        square.pen = Pen::Visible;
+        square.closed = true;
+        square.points = {P(cx - r, y - r), P(cx + r, y - r), P(cx + r, y + r), P(cx - r, y + r)};
+        items.push_back(std::move(square));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 26) {  // lane structdraw (A-1): the hold-down anchor bolt (◎: a ring round the bolt's ●)
+        const double cx = x + sample / 2;
+        Item ring;
+        ring.kind = Item::Kind::Polyline;
+        ring.pen = Pen::Visible;
+        ring.closed = true;
+        Item dot = ring;
+        dot.kind = Item::Kind::Fill;
+        for (int k = 0; k < 24; ++k) {
+          ring.points.push_back(P(cx + 1.2 * std::cos(k * M_PI / 12), y + 1.2 * std::sin(k * M_PI / 12)));
+          dot.points.push_back(P(cx + 0.6 * std::cos(k * M_PI / 12), y + 0.6 * std::sin(k * M_PI / 12)));
+        }
+        items.push_back(std::move(ring));
+        items.push_back(std::move(dot));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -1352,9 +1413,13 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
           mark.kind = Item::Kind::Fill;
           for (int k = 0; k < 16; ++k) mark.points.push_back(P(cx + std::cos(k * M_PI / 8), y + std::sin(k * M_PI / 8)));
         } else {
-          mark.kind = Item::Kind::Polyline;
+          // lane structdraw (A-4): as drawn: a member (two lines), the short line across it and the small ▼ by it
+          items.push_back(line(Pen::Visible, P(x, y - 0.6), P(x + sample, y - 0.6)));
+          items.push_back(line(Pen::Visible, P(x, y + 0.6), P(x + sample, y + 0.6)));
+          items.push_back(line(Pen::Visible, P(cx, y - 1.2), P(cx, y + 1.2)));
+          mark.kind = Item::Kind::Fill;
           mark.closed = true;
-          mark.points = {P(cx, y - 1.2), P(cx - 1.2, y + 1.2), P(cx + 1.2, y + 1.2)};
+          mark.points = {P(cx, y + 1.2), P(cx - 0.5, y + 2.2), P(cx + 0.5, y + 2.2)};
         }
         mark.pen = Pen::Visible;
         items.push_back(std::move(mark));
@@ -1430,7 +1495,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
-      if (hatches[h].first == 22) {  // lane drawlabels: the small square on the column, the leader to its number
+      if (hatches[h].first == 28) {  // lane drawlabels: the small square on the column, the leader to its number
         const double cx = x + 2.5, nx = x + sample - 2.5;
         Item small;
         small.kind = Item::Kind::Polyline;
@@ -1465,6 +1530,21 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
           items.push_back(text(Pen::Text, P(cx, y), "n", 1.8, 1, 1));
           if (code == 10) items.push_back(circle(Pen::Visible, P(cx, y), 1.2 * std::sqrt(2.0) * 1.1 * s));
         }
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 29) {  // lane structdraw (A-6): the insulation's zigzag in its band
+        Item box;
+        box.kind = Item::Kind::Polyline;
+        box.pen = Pen::Cut;
+        box.closed = true;
+        box.points = {P(x, y0), P(x + sample, y0), P(x + sample, y1), P(x, y1)};
+        items.push_back(box);
+        Item zig;
+        zig.kind = Item::Kind::Polyline;
+        zig.pen = Pen::Visible;
+        for (int k = 0; k <= 10; ++k) zig.points.push_back(P(x + sample * k / 10.0, k % 2 == 0 ? y0 + 0.3 : y1 - 0.3));
+        items.push_back(std::move(zig));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -1971,15 +2051,30 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const double coord = byLeft ? g.point.Y() : g.point.X();
     spans[byLeft ? 1 : 0].push_back({coord, g.name});
   }
-  const auto put = [&](int family, double a, double b, double at) {
+  // Lane draftfix2 (A-7): the values too narrow for their span, placed once every span's value is (below).
+  struct Narrow {
+    std::size_t item;
+    int family;
+    double a, b, before, after, fit;
+  };
+  std::vector<Narrow> narrow;
+  const auto put = [&](int family, double a, double b, double at, double before = 0.0, double after = 0.0) {
     // Lane gridframe: a span shorter than its value is wide (455 at 1/100) has the value written smaller, to stay
     // between its own ticks and off the bubbles beside it; a span as long as its value or longer is as before.
+    // Lane draftfix2 (製図レビュー A-7, 製図の慣行): never under the readable height (2.5 mm): a span too narrow for its value
+    // at that height (an opening's end 65 mm from a grid line) has the value written beside the span, past the end that
+    // has the longer span next to it (`before` / `after`: the spans' lengths on either side, 0 none), else past the other
+    // end, as drafters write a narrow dimension's value outside its ticks; where neither is clear of the other values (two
+    // narrow spans side by side), smaller between its ticks as before (placed below, once every value is there).
     const std::string value = mmGrouped(b - a);
     const double wide = textWidth(value, 1.0);
-    const double height = wide > 1e-9 ? std::clamp(((b - a) / s - 0.6) / wide, kSmallestTextMm, 2.5) : 2.5;
+    const double fit = wide > 1e-9 ? ((b - a) / s - 0.6) / wide : 2.5;
+    const double height = std::clamp(fit, std::min(doc::kReadableTextHeight, 2.5), 2.5);
     const std::size_t first = items.size();
     if (family == 0) dimension(items, gp_Pnt2d(a, at), gp_Pnt2d(b, at), gp_Vec2d(0, 0), value, s, height);
     else dimension(items, gp_Pnt2d(at, a), gp_Pnt2d(at, b), gp_Vec2d(0, 0), value, s, height);
+    if (fit < height - 1e-9 && items.size() > first && items.back().kind == Item::Kind::Text && !items.back().points.empty())
+      narrow.push_back({items.size() - 1, family, a, b, before, after, std::max(fit, kSmallestTextMm)});
     for (std::size_t i = first; i < items.size(); ++i) extentOf(items[i], s, gridBox);
   };
   if (tiers) {
@@ -1990,7 +2085,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         const double at = side == 0 ? building.y0 - out : side == 1 ? building.x0 - out : side == 2 ? building.y1 + out : building.x1 + out;
         const std::vector<double>& chain = chains[side][k];
         for (std::size_t i = 0; i + 1 < chain.size(); ++i)
-          if (chain[i + 1] - chain[i] > 1e-6) put(family, chain[i], chain[i + 1], at);
+          if (chain[i + 1] - chain[i] > 1e-6)
+            put(family, chain[i], chain[i + 1], at, i > 0 ? chain[i] - chain[i - 1] : 0.0, i + 2 < chain.size() ? chain[i + 2] - chain[i + 1] : 0.0);
       }
     }
   } else {
@@ -2008,10 +2104,42 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       for (std::size_t k = 0; k + 1 < axes.size(); ++k) {
         const double a = axes[k].first, b = axes[k + 1].first;
         if (b - a < 1e-6) continue;
-        put(family, a, b, near);
+        put(family, a, b, near, k > 0 ? a - axes[k - 1].first : 0.0, k + 2 < axes.size() ? axes[k + 2].first - b : 0.0);
       }
       if (axes.size() >= 3 && axes.back().first - axes.front().first > 1e-6) put(family, axes.front().first, axes.back().first, far);
     }
+  }
+  // Lane draftfix2 (A-7): the narrow spans' values, beside their span where clear of every other word.
+  for (const Narrow& n : narrow) {
+    Item& v = items[n.item];
+    const gp_Pnt2d middle = v.points.front();
+    const double half = textWidth(v.text, v.height) * s / 2 + 1.0 * s;
+    const auto clearAt = [&](const gp_Pnt2d& p) {
+      Item moved = v;
+      moved.points.front() = p;
+      Box mine;
+      extentOf(moved, s, mine);
+      mine.x0 -= kLabelGap * s, mine.x1 += kLabelGap * s, mine.y0 -= kLabelGap * s, mine.y1 += kLabelGap * s;  // as the sheet check
+      for (std::size_t k = 0; k < items.size(); ++k) {
+        if (k == n.item || items[k].kind != Item::Kind::Text || items[k].text.empty()) continue;
+        Box other;
+        extentOf(items[k], s, other);
+        if (other.empty() || other.x1 < mine.x0 || other.x0 > mine.x1 || other.y1 < mine.y0 || other.y0 > mine.y1) continue;
+        return false;
+      }
+      return true;
+    };
+    bool placed = false;
+    for (const bool afterEnd : {n.after >= n.before, n.after < n.before}) {
+      const double along = afterEnd ? n.b + half : n.a - half;
+      const gp_Pnt2d p = n.family == 0 ? gp_Pnt2d(along, middle.Y()) : gp_Pnt2d(middle.X(), along);
+      if (clearAt(p)) {
+        v.points.front() = p;
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) v.height = n.fit;  // between its ticks, smaller (as before)
   }
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> roomBlanks;  // docs/356
   std::vector<View::BracingMark> marks = view.bracingMarks;  // docs/357: and the room names written outside
@@ -2760,7 +2888,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     };
     const auto lineCount = [&](const std::vector<std::string>& notes) {
       std::size_t n = 0;
-      for (const auto& note : notes) n += 1 + static_cast<std::size_t>(textWidth(note, 2.2) / (90 * 2.2 * 0.95));
+      for (const auto& note : notes) n += 1 + static_cast<std::size_t>(textWidth(note, view.noteTextHeight) / (90 * view.noteTextHeight * 0.95));
       return n;
     };
     Box core;
@@ -2849,18 +2977,24 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     bool fits = width / s <= x1 - x0 - 2 * kPad && height / s <= y1 - y0 - 2 * kPad;
     // docs/439 (lane hdraw): every drawing with notes, not the site plan only (a plan, a bracing plan with its side parts'
     // lines kept its scale only by going smaller).
-    if (!fits && spec.paper != "auto" && frame && !spec.compactDiagram && !calculationLines.empty()) {
-      std::vector<std::string> lines = wrapped(44);
+    // Lane draftfix2 (製図レビュー A-8, 製図の慣行): a site plan's notes always in that column (at the right, from the top down to
+    // the title block), on every site plan alike: they were above the drawing on one and beside it on another, and above
+    // it they took the height the site needs to be drawn large.
+    const bool sideColumn = view.spec.kind == ViewKind::SitePlan;
+    if ((!fits || sideColumn) && spec.paper != "auto" && frame && !spec.compactDiagram && !calculationLines.empty()) {
+      // Lane draftfix2 (A-8): a site plan's column narrower (30 characters), so the site is drawn a scale larger.
+      std::vector<std::string> lines = wrapped(sideColumn ? 30 : 44);
       double w = 0.0;
-      for (const std::string& l : lines) w = std::max(w, textWidth(l, 2.2));
+      for (const std::string& l : lines) w = std::max(w, textWidth(l, view.noteTextHeight));  // lane draftfix2
       const bool room = lines.size() * 4.0 + 3 <= p.h - 2 * kMargin - kTitleH - 4;
       const double saved = besideW;
       besideW = w * 1.1 + 4;  // the estimate runs short of what the PDF writes (half-width figures)
       double bx0, by0, bx1, by1;
       areaOf(p, bx0, by0, bx1, by1);
-      if (room && width / s <= bx1 - bx0 - 2 * kPad && height / s <= by1 - by0 - 2 * kPad) {
+      const bool fitsBeside = width / s <= bx1 - bx0 - 2 * kPad && height / s <= by1 - by0 - 2 * kPad;
+      if (room && (fitsBeside || sideColumn)) {  // a site plan: the column, the scale made smaller when it does not fit
         calculationLines = std::move(lines);
-        fits = true;
+        fits = fitsBeside;
       } else {
         besideW = saved;
       }
@@ -2897,6 +3031,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   items.back().labelKey = viewKey(title);
   items.back().labelAnchor = items.back().points.front();
   if (frame) moveViewByHand(items, 0, items.size(), spec, s);
+  const std::size_t drawingEnd = items.size();  // lane draftfix2: the drawing and its caption
 
   auto P = [&](double x, double y) { return gp_Pnt2d(x * s, y * s); };  // paper mm -> sheet
   for (std::size_t i = 0; i < calculationLines.size(); ++i)
@@ -2919,6 +3054,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     }
   sheet.hatchPatterns = view.hatchPatterns;  // docs/326
   sheet.symbols = view.symbols;              // docs/327
+  const std::size_t legendFirst = items.size();  // lane draftfix2
   if (frame && !spec.compactDiagram && view.spec.framingPreset.empty())
     appendLegend(items, paper, s, view.hatchPatterns, view.symbols);
   // docs/364: a framing plan names only its marks (the bolts and joints of the 基礎・土台伏図), above its notes.
@@ -2926,10 +3062,12 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   if (frame && !spec.compactDiagram && !view.spec.framingPreset.empty() &&
       (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") || view.symbols.count("floor_post") ||
        view.symbols.count("member_joint") || view.symbols.count("floor_plan_sill") ||  // lane floorfound
+       framingMarks(view.symbols) ||  // lane structdraw (A-5)
        view.symbols.count("sloped_beam"))) {  // lane nobori3: the 登り梁's ridge line and fall arrows
     appendLegend(items, paper, s, {}, view.symbols, false);
     framingLegend = true;
   }
+  if (frame && !spec.compactDiagram) liftOverLegend(items, drawingEnd, legendFirst, paper, s);  // lane draftfix2
   if (frame) frameAndTitle(items, paper, spec, title, s);
   if (!view.spec.framingPreset.empty() && !view.symbols.count("foundation_pile")) {  // lane pile2: with the piles, in the notes
     // Lane floorfound: with a legend, over its title (凡例) instead of under its rows (the 1階床伏図's five rows ran into them).
@@ -3459,6 +3597,7 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
   if (spec.frame && !view.spec.framingPreset.empty() &&
       (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") || view.symbols.count("floor_post") ||
        view.symbols.count("member_joint") || view.symbols.count("floor_plan_sill") ||  // lane floorfound
+       framingMarks(view.symbols) ||  // lane structdraw (A-5)
        view.symbols.count("sloped_beam")))  // lane nobori3
     appendLegend(items, paper, s, {}, view.symbols, false);  // docs/364
   if (spec.frame) frameAndTitle(items, paper, spec, sheetName, s);

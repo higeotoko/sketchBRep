@@ -6068,13 +6068,14 @@ const std::vector<CommandDef>& commands() {
        "docs/397 (令22条): underfloor_vent (vents: 換気孔 / packing: 基礎パッキン), vent_spacing_mm, vent_area_cm2, "
        "packing_cm2_per_m (the product's effective area per metre), rodent_guard (ねずみの侵入を防ぐ設備); airtight: 気密パッキン "
        "(基礎断熱, no vents). Lane sheetnotes: rafter_tie (垂木と軒桁の留め付け, e.g. ひねり金物 ST-15: 接合金物の一覧), water_heater "
-       "(給湯設備の転倒防止, 令129条の2の3), supply_pipe (給水・給湯管の材料), drain_pipe (排水管・桝の材料, 勾配): 仕様表 (令129条の2の4).",
+       "(給湯設備の転倒防止, 令129条の2の3), supply_pipe (給水・給湯管の材料), drain_pipe (排水管・桝の材料, 勾配): 仕様表 (令129条の2の4). "
+       "Lane structdraw: floor_nailing (床下地合板のくぎと間隔, e.g. N75 @150: the 床伏図's note with the sheathing's kind and thickness).",
        SCHEMA({"type": "object", "properties": {"roofing": {"type": "string"}, "frame_method": {"type": "string"},
                "joints": {"type": "string"}, "wall_base": {"type": "string"}, "decay": {"type": "string"},
                "source": {"type": "string"}, "underfloor_vent": {"type": "string"}, "vent_spacing_mm": {"type": "number"},
                "vent_area_cm2": {"type": "number"}, "packing_cm2_per_m": {"type": "number"},
                "rodent_guard": {"type": "boolean"}, "rafter_tie": {"type": "string"}, "water_heater": {"type": "string"},
-               "supply_pipe": {"type": "string"}, "drain_pipe": {"type": "string"}}}),
+               "supply_pipe": {"type": "string"}, "drain_pipe": {"type": "string"}, "floor_nailing": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          doc::StructuralSpecs s;
          s.roofing = a.value("roofing", std::string());
@@ -6092,6 +6093,7 @@ const std::vector<CommandDef>& commands() {
          s.waterHeater = a.value("water_heater", std::string());
          s.supplyPipe = a.value("supply_pipe", std::string());
          s.drainPipe = a.value("drain_pipe", std::string());
+         s.floorNailing = a.value("floor_nailing", std::string());  // lane structdraw
          if (const auto done = m.setStructuralSpecs(s); !done) throw ApiError(done.message());
          return json{{"ok", true}};
        }},
@@ -8857,7 +8859,8 @@ const std::vector<CommandDef>& commands() {
       {"set_text_heights",  // lane hdraw (docs/406 その 12 の 2)
        "Lane hdraw: the words' heights on the drawings by kind, mm on paper (1.8 to 7.0), kept with the project's drawing "
        "style (one undo step; the screen: 図面のペン). 'heights' {room: 室名 (3.0), level: レベルの名前 (2.5), level_value: "
-       "its height after it (2.0), dimension: 寸法の値 and a room's area / ceiling height (2.5), note: 図の上の注 (2.2)}; a "
+       "its height after it (2.5), dimension: 寸法の値 and a room's area / ceiling height (2.5), note: 図の上の注・凡例 (2.5), "
+       "mark: 符号・記号の名前 (an opening's mark on an elevation, a basin's name, a range's name: 2.5)}; a "
        "kind given null goes back to its default; 'default' true puts all back. 'leader_angle': the slant of the leaders' "
        "bent lines (引出線の折れ線の角度, degrees from the horizontal: 15, 30, 45 (default), 60 or 75; 0 the default). With "
        "none: what they are now. Returns every kind with its label, height and whether it was given, and the angle.",

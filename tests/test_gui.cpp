@@ -15023,9 +15023,13 @@ void GuiPhase1::timberQuantitiesAndFramingExport() {
     const auto matchedCsv = matched.readAll();
     for (const auto& row : floor.at("rows")) {
       const auto mark = row.at("mark").get<std::string>();
+      // Lane structdraw (the owner's decision 2026-12-17): a 床伏図 does not draw the sheathing's layout nor mark each sheet;
+      // it is read from the note (kind, thickness, nails) and its mark is in the take-off (部材符号表, the CSV).
+      const bool sheathing = row.value("role", std::string()) == "floor_sheathing" ||
+                             (mark.size() > 1 && mark[0] == 'P' && std::isdigit(static_cast<unsigned char>(mark[1])));
       bool shown = false;
       for (const auto& item : drawing.sheet()->items)
-        if (item.text.rfind(mark + " ", 0) == 0) shown = true;
+        if (sheathing ? item.text.rfind("床下地合板：", 0) == 0 : item.text.rfind(mark + " ", 0) == 0) shown = true;
       QVERIFY2(shown, mark.c_str());
       QVERIFY(matchedCsv.contains(mark.c_str()));
     }
@@ -16371,7 +16375,20 @@ void GuiPhase1::schedulesAreReadFromTheModelAndTheirMarksShowOnThePlan() {
     height=f.window.findChild<QDoubleSpinBox*>(QStringLiteral("roomFinish_ceiling_height"));QVERIFY(height);
     height->setValue(2400);
     emit height->editingFinished();
-    QTRY_VERIFY(f.window.scheduleCsv(3).contains(QStringLiteral("フローリング t15,,,2400")));
+    // Lane draftfix2 (A-10, 決定 4): the 仕上げ表 has its 下地・巾木・廻り縁 columns always and writes 「未入力」 for what is not
+    // given: the room's row read by the columns' names (床・天井高・床高), not by its places.
+    const auto finishCell=[&](const QString& column){
+      const QStringList lines=f.window.scheduleCsv(3).split(QLatin1Char('\n'));
+      if(lines.size()<2) return QString();
+      QString head=lines[0];
+      if(head.startsWith(QChar(0xFEFF))) head.remove(0,1);
+      const int at=head.trimmed().split(QLatin1Char(',')).indexOf(column);
+      const QStringList cells=lines[1].trimmed().split(QLatin1Char(','));
+      return at>=0&&at<cells.size()?cells[at]:QString();
+    };
+    QTRY_COMPARE(finishCell(QStringLiteral("天井高")),QStringLiteral("2400"));
+    QCOMPARE(finishCell(QStringLiteral("床")),QStringLiteral("フローリング t15"));
+    QCOMPARE(finishCell(QStringLiteral("壁")),QStringLiteral("未入力"));
     QVERIFY2(f.window.statusText().contains(QStringLiteral("仕上げ")),qPrintable(f.window.statusText()));
     // docs/321: the room's floor from the storey's FL, typed in its properties.
     f.window.setSelection({room});
@@ -16380,7 +16397,8 @@ void GuiPhase1::schedulesAreReadFromTheModelAndTheirMarksShowOnThePlan() {
     floorLevel->setText(QStringLiteral("-180"));
     emit floorLevel->editingFinished();
     QTRY_VERIFY(doc::roomFinishOf(*m.document().find(room)).floorOffset==std::optional<double>(-180.0));
-    QTRY_VERIFY(f.window.scheduleCsv(3).contains(QStringLiteral(",2400,-180")));  // docs/322: in the finish schedule
+    QTRY_COMPARE(finishCell(QStringLiteral("床高")),QStringLiteral("-180"));  // docs/322: in the finish schedule
+    QCOMPARE(finishCell(QStringLiteral("天井高")),QStringLiteral("2400"));
     // docs/325: the room's use (code and name in one field), and back to the main use when emptied.
     f.window.setSelection({room});
     QApplication::processEvents();

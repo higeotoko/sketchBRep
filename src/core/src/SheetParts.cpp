@@ -51,6 +51,18 @@ draw::Table coverTable(const Document& document, const std::string& project, con
   std::string designer = designerOnDrawings(document);
   if (designer.empty()) designer = valueOf(outline, "designer");
   row("設計者", designer);
+  // Lane draftfix2 (製図レビュー A-15, 製図の慣行): the project at a glance, as covers write it: its use, zoning, structure and
+  // storeys, and the areas, the same words as the 計画概要 (its rows, by their names).
+  {
+    const draw::Table outlineTable = scheduleTable(document, 10);
+    for (const char* label : {"主要用途", "防火地域", "用途地域・高度地区・風致", "構造", "階数", "敷地面積", "建築面積", "延べ面積",
+                              "建蔽率／容積率（計画と指定）", "最高の高さ・軒の高さ"})
+      for (const auto& r : outlineTable.rows)
+        if (r.size() >= 2 && r[0] == label) {
+          t.rows.push_back({r[0], r[1]});
+          break;
+        }
+  }
   row("図面", "図面リスト（" + listNumber + "）ほか 全 " + std::to_string(sheets) + " 枚");
   row("作成日", date);
   t.notes = coverNotes(document);  // docs/lanes/sheetnotes.md: 目的・凡例 (were the list's notes)
@@ -117,7 +129,7 @@ draw::Table memberMarkTable(draw::View& view) {
   };
   std::map<std::string, Row> rows;  // symbol -> its row; ordered as the symbols (letters, then number)
   std::vector<std::string> order;
-  bool noMaterial = false;
+  bool noMaterial = false, beamDepths = false;
   for (draw::View::MemberMark& m : view.members) {
     const std::size_t space = m.text.find(' ');
     if (space == std::string::npos) continue;  // a symbol only already
@@ -143,6 +155,20 @@ draw::Table memberMarkTable(draw::View& view) {
       it->second.pitches.push_back(pitch);
     noMaterial = noMaterial || m.material.empty();
     m.text = symbol;
+    // Lane structdraw (A-3): on a 伏図 a beam's depth by its mark (「G06 240」), as precut plans write it: the 架構 read
+    // without the table.
+    static const std::set<std::string> kBeams = {"floor_beam", "rim_beam", "eave_beam", "roof_beam", "sloped_beam", "ridge"};
+    if (view.spec.kind == draw::ViewKind::Plan && kBeams.count(m.role)) {
+      const std::string times = "×";
+      if (const std::size_t x = rest.find(times); x != std::string::npos) {
+        std::string depth = rest.substr(x + times.size());
+        if (const std::size_t sp = depth.find(' '); sp != std::string::npos) depth = depth.substr(0, sp);
+        if (!depth.empty() && std::isdigit(static_cast<unsigned char>(depth.front()))) {
+          m.text += " " + depth;
+          beamDepths = true;
+        }
+      }
+    }
   }
   std::sort(order.begin(), order.end(), [](const std::string& a, const std::string& b) {
     const auto split = [](const std::string& s) {
@@ -162,6 +188,7 @@ draw::Table memberMarkTable(draw::View& view) {
   }
   t.notes = {"図の部材符号が通り芯の符号・寸法と重なるので、図には符号だけを書き、名称・断面（幅×せい）・樹種等・間隔（@）をこの表にまとめました。"};
   if (noMaterial) t.notes.push_back("樹種等の「未入力」：構造・材料の入力（使用構造材料）にその部位の材料がありません。");
+  if (beamDepths) t.notes.push_back("伏図の梁・桁の符号の後の数は梁せい（mm）です。");
   return t;
 }
 
