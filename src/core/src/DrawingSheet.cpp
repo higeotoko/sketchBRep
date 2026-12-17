@@ -9,6 +9,7 @@
 #include <map>
 #include <optional>
 #include <regex>
+#include <set>
 #include <tuple>
 #include <utility>
 
@@ -2188,6 +2189,12 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     double a, b, before, after, fit;
   };
   std::vector<Narrow> narrow;
+  // Lane drawcheck §11: the other spans' values, each with its span, to be slid along its line out of a narrow one's way.
+  struct Wide {
+    int family;
+    double a, b;
+  };
+  std::map<std::size_t, Wide> wideValues;
   const auto put = [&](int family, double a, double b, double at, double before = 0.0, double after = 0.0) {
     // Lane gridframe: a span shorter than its value is wide (455 at 1/100) has the value written smaller, to stay
     // between its own ticks and off the bubbles beside it; a span as long as its value or longer is as before.
@@ -2205,6 +2212,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     else dimension(items, gp_Pnt2d(at, a), gp_Pnt2d(at, b), gp_Vec2d(0, 0), value, s, height);
     if (fit < height - 1e-9 && items.size() > first && items.back().kind == Item::Kind::Text && !items.back().points.empty())
       narrow.push_back({items.size() - 1, family, a, b, before, after, std::max(fit, kSmallestTextMm)});
+    else if (items.size() > first && items.back().kind == Item::Kind::Text && !items.back().points.empty())
+      wideValues[items.size() - 1] = {family, a, b};
     for (std::size_t i = first; i < items.size(); ++i) extentOf(items[i], s, gridBox);
   };
   if (tiers) {
@@ -2240,36 +2249,137 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     }
   }
   // Lane draftfix2 (A-7): the narrow spans' values, beside their span where clear of every other word.
-  for (const Narrow& n : narrow) {
+  // Lane drawcheck (§11, small_text): two narrow spans side by side (455・455 between the grid lines, an opening's end 170
+  // by a 448) had no clear place beside, and were written smaller. Still at the readable height: beside its span; then on
+  // the other side of its dimension line (as drafters stagger the values of narrow spans), under its middle, then beside
+  // its span there. Each place clear of every word (the sheet check's gap, the words read on their slant: an upright
+  // value's box was read level, and one was put on its neighbour and a grid bubble, 例題I の耐力壁配置図) and not across
+  // any line that does not stop at words (the ticks of its own span and the next one, at the ends they share, come within
+  // 0.85 mm of the line: lines are measured as the sheet check measures them, with no gap).
+  const auto brokenAtWords = [](Pen pen) {
+    return pen == Pen::Grid || pen == Pen::Level || pen == Pen::Hidden || pen == Pen::Text || pen == Pen::FireLimit3 ||
+           pen == Pen::FireLimit5 || pen == Pen::HeightLimit || pen == Pen::HeightReview;
+  };
+  std::vector<Item> lines;
+  for (const Item& it : items)
+    if (it.kind != Item::Kind::Text && !brokenAtWords(it.pen)) lines.push_back(it);
+  std::set<std::size_t> pending;  // the narrow values not placed yet: they move or shrink after, so are not in the way
+  for (const Narrow& n : narrow) pending.insert(n.item);
+  std::vector<std::vector<gp_Pnt2d>> spotsOf(narrow.size());  // each one's places, for the last pass below
+  std::vector<gp_Pnt2d> middles(narrow.size());
+  std::vector<bool> moved(narrow.size(), false);
+  for (std::size_t ni = 0; ni < narrow.size(); ++ni) {
+    const Narrow& n = narrow[ni];
+    pending.erase(n.item);
     Item& v = items[n.item];
     const gp_Pnt2d middle = v.points.front();
     const double half = textWidth(v.text, v.height) * s / 2 + 1.0 * s;
+    std::vector<std::size_t> words;
+    for (std::size_t k = 0; k < items.size(); ++k)
+      if (k != n.item && !pending.count(k) && items[k].kind == Item::Kind::Text && !items[k].text.empty()) words.push_back(k);
+    // Clear of the lines, and of every word but another span's value that can slide along its own line (within its own
+    // ticks) to a place clear of this one and of everything else (例題I の B-B 断面図: four 455 side by side, the overall
+    // 8,645 under them in the middle of its 86 mm line); those slid when the place is taken.
     const auto clearAt = [&](const gp_Pnt2d& p) {
       Item moved = v;
       moved.points.front() = p;
-      Box mine;
-      extentOf(moved, s, mine);
-      mine.x0 -= kLabelGap * s, mine.x1 += kLabelGap * s, mine.y0 -= kLabelGap * s, mine.y1 += kLabelGap * s;  // as the sheet check
-      for (std::size_t k = 0; k < items.size(); ++k) {
-        if (k == n.item || items[k].kind != Item::Kind::Text || items[k].text.empty()) continue;
-        Box other;
-        extentOf(items[k], s, other);
-        if (other.empty() || other.x1 < mine.x0 || other.x0 > mine.x1 || other.y1 < mine.y0 || other.y0 > mine.y1) continue;
-        return false;
+      if (!textIsClear(moved, lines, s, 0.0)) return false;
+      std::vector<std::pair<std::size_t, gp_Pnt2d>> slides;
+      for (const std::size_t k : words) {
+        if (textIsClear(moved, {items[k]}, s, kLabelGap)) continue;
+        const auto w = wideValues.find(k);
+        if (w == wideValues.end()) return false;
+        Item other = items[k];
+        const gp_Pnt2d from = other.points.front();
+        const double halfOther = textWidth(other.text, other.height) * s / 2 + 0.3 * s;
+        const double lo = w->second.a + halfOther, hi = w->second.b - halfOther;
+        const double at = w->second.family == 0 ? from.X() : from.Y();
+        std::optional<gp_Pnt2d> to;
+        for (int step = 1; step <= 400 && !to; ++step)
+          for (const double sign : {1.0, -1.0}) {
+            const double t = at + sign * step * 0.5 * s;
+            if (t < lo || t > hi) continue;
+            other.points.front() = w->second.family == 0 ? gp_Pnt2d(t, from.Y()) : gp_Pnt2d(from.X(), t);
+            if (!textIsClear(other, {moved}, s, kLabelGap) || !textIsClear(other, lines, s, 0.0)) continue;
+            bool clear = true;
+            for (const std::size_t j : words)
+              if (j != k && !textIsClear(other, {items[j]}, s, kLabelGap)) {
+                clear = false;
+                break;
+              }
+            if (clear) {
+              to = other.points.front();
+              break;
+            }
+          }
+        if (!to) return false;
+        slides.push_back({k, *to});
       }
+      for (const auto& [k, to] : slides) items[k].points.front() = to;
       return true;
     };
+    const gp_Vec2d up(-std::sin(v.angle), std::cos(v.angle));
+    const gp_Vec2d down = up * (-(2.0 * 1.0 + v.height) * s);  // its baseline 1 mm over the line → 1 mm under it
+    // Beside its span; over its middle as it is (wider than its span, but its ticks stop 0.85 mm from the line and the
+    // grid lines at words: only its neighbours' values were in the way, and they go under: the values of a run of narrow
+    // spans alternate over and under the line); under its middle; beside its span under the line.
+    std::vector<gp_Pnt2d> spots;
+    for (const bool under : {false, true}) {
+      const gp_Vec2d shift = under ? down : gp_Vec2d(0, 0);
+      if (under) spots.emplace_back(middle.XY() + shift.XY());
+      for (const bool afterEnd : {n.after >= n.before, n.after < n.before}) {
+        const double along = afterEnd ? n.b + half : n.a - half;
+        spots.push_back(n.family == 0 ? gp_Pnt2d(along, middle.Y() + shift.Y()) : gp_Pnt2d(middle.X() + shift.X(), along));
+      }
+      if (!under) spots.push_back(middle);
+    }
     bool placed = false;
-    for (const bool afterEnd : {n.after >= n.before, n.after < n.before}) {
-      const double along = afterEnd ? n.b + half : n.a - half;
-      const gp_Pnt2d p = n.family == 0 ? gp_Pnt2d(along, middle.Y()) : gp_Pnt2d(middle.X(), along);
+    for (const gp_Pnt2d& p : spots)
       if (clearAt(p)) {
         v.points.front() = p;
         placed = true;
         break;
       }
-    }
+    spotsOf[ni] = spots;
+    middles[ni] = middle;
+    moved[ni] = placed;
     if (!placed) v.height = n.fit;  // between its ticks, smaller (as before)
+  }
+  // The last pass: a value written smaller where it is (no place found) may lie under one placed before it, which did
+  // not count it (it was not placed yet: 例題H の 1FL 平面図 1:150, 「1,100」 over its middle on 「1,127」「740」). That one
+  // takes the first of its places clear of every word now; else it too is written smaller over its own middle, which may
+  // lie under another one placed before (例題G の 2FL 平面図: 435 back in its middle under the 305 put beside its span), so
+  // again until nothing changes.
+  bool changed = true;
+  for (int round = 0; changed && round < 8; ++round) {
+  changed = false;
+  for (std::size_t ni = 0; ni < narrow.size(); ++ni) {
+    if (moved[ni]) continue;
+    const Item& small = items[narrow[ni].item];
+    for (std::size_t mi = 0; mi < narrow.size(); ++mi) {
+      if (!moved[mi] || textIsClear(small, {items[narrow[mi].item]}, s, 0.3)) continue;
+      Item& v = items[narrow[mi].item];
+      std::vector<Item> words;
+      for (std::size_t k = 0; k < items.size(); ++k)
+        if (k != narrow[mi].item && items[k].kind == Item::Kind::Text && !items[k].text.empty()) words.push_back(items[k]);
+      bool placed = false;
+      for (const gp_Pnt2d& p : spotsOf[mi]) {
+        Item tried = v;
+        tried.points.front() = p;
+        if (textIsClear(tried, words, s, kLabelGap) && textIsClear(tried, lines, s, 0.0)) {
+          v.points.front() = p;
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) {
+        v.points.front() = middles[mi];
+        v.height = narrow[mi].fit;
+        moved[mi] = false;
+      }
+      changed = true;
+    }
+  }
   }
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> roomBlanks;  // docs/356
   std::vector<View::BracingMark> marks = view.bracingMarks;  // docs/357: and the room names written outside
@@ -2496,10 +2606,49 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       for (const double further : {1.5, 4.0, 6.5})
         for (const double side : {1.0, -1.0})
           candidates.emplace_back(original.XY() + along.XY() * (side * (length / 2 + halfText + further * s)) + up.XY() * (lift * s));
+    bool placed = false;
     for (const gp_Pnt2d& at : candidates) {
       value.points.front() = at;
-      if (textIsClear(value, others, s, 0.3)) break;
+      if (textIsClear(value, others, s, 0.3)) {
+        placed = true;
+        break;
+      }
       value.points.front() = original;
+    }
+    // Lane drawcheck §11 (例題I の杭位置図「170」「70」: a pile 70 mm off its grid line, 1.4 mm on paper at 1:50, its value
+    // over its own extension lines and the pile's mark): where none of those is clear, taken out (引き出し) on a leader from
+    // the middle of its line to the nearest clear place, as the site plan's tiered values (placeTieredValues, step 3): rings
+    // 2.5 mm apart, 16 ways each, on its own slant then level, the leader across no word. Not where the person put it by
+    // hand (the leader is drawn below).
+    if (!placed && !spec.labelPlacements.count(labelKey(view.spec.title, "dimension", value.text, mid))) {
+      std::vector<const Item*> words;
+      for (const Item& o : others)
+        if (o.kind == Item::Kind::Text) words.push_back(&o);
+      const double ownAngle = value.angle;
+      std::optional<gp_Pnt2d> leaderEnd;
+      for (int ring = 1; ring <= 8 && !leaderEnd; ++ring)
+        for (int a = 0; a < 32 && !leaderEnd; ++a) {
+          const double t = (a / 2) * M_PI / 8;
+          value.angle = a % 2 == 0 ? ownAngle : 0.0;
+          if (a % 2 == 1 && std::abs(ownAngle) < 1e-9) continue;
+          value.points.front() = original.Translated(gp_Vec2d(std::cos(t) * ring * 2.5 * s, std::sin(t) * ring * 2.5 * s));
+          if (!textIsClear(value, others, s, 0.3)) continue;
+          const auto c = wordCorners(value, s);
+          const std::array<gp_Pnt2d, 4> sides{gp_Pnt2d((c[0].XY() + c[1].XY()) / 2), gp_Pnt2d((c[1].XY() + c[2].XY()) / 2),
+                                              gp_Pnt2d((c[2].XY() + c[3].XY()) / 2), gp_Pnt2d((c[3].XY() + c[0].XY()) / 2)};
+          gp_Pnt2d near = sides[0];
+          for (const gp_Pnt2d& m : sides)
+            if (m.Distance(mid) < near.Distance(mid)) near = m;
+          const auto parts = clearOfText(mid, near, words, s, 0.3);
+          if (parts.size() != 1 || parts.front().first.Distance(mid) > 1e-6 || parts.front().second.Distance(near) > 1e-6) continue;
+          leaderEnd = near;
+        }
+      if (leaderEnd) {
+        items.push_back(line(Pen::Text, mid, *leaderEnd));
+      } else {
+        value.points.front() = original;
+        value.angle = ownAngle;
+      }
     }
   }
   if (tiered) placeTieredValues(items, view, tieredValues, dimensionFirsts, spec, s);

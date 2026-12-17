@@ -12,6 +12,7 @@
 #include <set>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
@@ -361,6 +362,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
   };
   const double unit = spec.paperScale > 0 ? spec.paperScale : 100.0;
   int drawn = 0;
+  const double markHeight = textHeights(document).mark;
     // The boxes of the words on the plan (paper mm × unit; a character about its height wide) and of the services'
     // symbols with letters: the runs' lines stop at them.
     std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> wordBoxes;
@@ -416,7 +418,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     draw::View::BracingMark mark;
     mark.at = gp_Pnt2d(at.X(), at.Y() + 2.2 * unit);
     mark.text = "排水→" + (f.drain.key.empty() ? std::string("未入力") : f.drain.name);
-    mark.height = 2.0;
+    mark.height = markHeight;  // lane drawcheck §11: a mark's words at the project's height (2.5 mm: the readable height), not 2.0
     view.bracingMarks.push_back(mark);
     ++drawn;
   }
@@ -528,7 +530,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
         draw::View::BracingMark mark;
         mark.at = mid;
         mark.text = words;
-        mark.height = 2.0;
+        mark.height = markHeight;
         view.bracingMarks.push_back(mark);
       }
     }

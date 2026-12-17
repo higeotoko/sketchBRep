@@ -103,11 +103,13 @@ TEST_F(GridFrame, HalfModuleGridLinesAreDrawnApart) {
   // Y: Y3 (the half line between Y2 and Y4) one row further left.
   EXPECT_NEAR(b.centre.at("Y4").X(), b.centre.at("Y1").X(), 1e-6);
   EXPECT_NEAR(b.centre.at("Y3").X(), b.centre.at("Y1").X() - 650, 1e-6);
-  // The short spans' values are smaller than 2.5 mm (they fit between their ticks), the 910s' as before.
+  // The short spans' values: lane drawcheck §11 (small_text), at the readable height as the 910s' (beside their span, or over
+  // and under their line by turns; the sheet check above finds nothing on anything); they were written smaller to fit
+  // between their ticks.
   int small = 0, full = 0;
   for (const draw::Item& i : sheet->items)
     if (i.kind == draw::Item::Kind::Text && i.pen == draw::Pen::Dimension) {
-      if (i.text == "455") { ++small; EXPECT_LT(i.height, 2.5); EXPECT_GE(i.height, draw::kSmallestTextMm); }
+      if (i.text == "455") { ++small; EXPECT_NEAR(i.height, 2.5, 1e-9); }
       if (i.text == "910") { ++full; EXPECT_NEAR(i.height, 2.5, 1e-9); }
     }
   // Lane draftfix (A-3): a floor plan's spans on the four sides (under and over, left and right).
