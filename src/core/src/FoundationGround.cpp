@@ -212,7 +212,11 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
       rows.push_back({part, "底盤の幅", mm(width), rule, result});
     }
     // Lane rebarloft: the rebar as given against 第3項五号・第4項三号 (FoundationRebar.cpp), and the 人通口.
-    addFoundationRebarRows(document, in, part, rows);
+    {
+      json all = in;  // lane bugfix1 (review 1): with the added 人通口 (the plan's record, not its inputs)
+      if (const json passages = foundationPassageRows(manifest); !passages.empty()) all["passages"] = passages;
+      addFoundationRebarRows(document, all, part, rows);
+    }
     addFoundationOutdoorRows(document, manifest, part, rows);  // lane porch2
     if (piles) addPileRows(*piles, part, rows);  // lane pile2
   }

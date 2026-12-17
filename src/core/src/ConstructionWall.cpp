@@ -1183,9 +1183,11 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         if (row["reasons"].empty() && !row["required_m"].is_null() && !row["existing_m"].is_null()) {
           row["status"] = existing + 1e-10 >= row["required_m"].get<double>() ? "pass" : "fail";
           // docs/339: 告示1100号 第三第一号: the 耐力壁 other than 準耐力壁等 give half the required quantity at least,
-          // unless the 準耐力壁等 are confirmed not to fail brittle (柱の折損等).
+          // unless the 準耐力壁等 are confirmed not to fail brittle (柱の折損等). Lane bugfix1: that 必要壁量 is the one the
+          // 第一号 defines (「以下この号において「必要壁量」という」: 床面積 × 単位面積当たりの必要壁量, the earthquake's),
+          // not the larger of it and the wind's (第三第1項第一号; 令6国交告447号 新旧対照表 p.9、read 2026-12-17).
           if (semi > 0 && !in.value("semi_brittle_checked", false)) {
-            const bool half = bearing + 1e-10 >= row["required_m"].get<double>() / 2;
+            const bool half = bearing + 1e-10 >= row["earthquake_m"].get<double>() / 2;
             row["semi_rule"] = half ? "耐力壁だけで必要壁量の1/2以上" : "耐力壁だけでは必要壁量の1/2未満";
             if (!half) row["status"] = "fail";
           }

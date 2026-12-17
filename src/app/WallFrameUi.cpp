@@ -65,6 +65,8 @@ bool MainWindow::makeFrameFromWalls(const QString& options) {
                      .arg(columns);
   if (asked > 0) text += tr("。2 階の柱を受ける梁 %1 本は要確認（梁の材料を set_beam_timber で入れると表から選びます）").arg(asked);
   if (!walls.value("skipped", json::array()).empty()) text += tr("。読まなかった壁 %1 枚").arg(walls.at("skipped").size());
+  // lane bugfix1: a frame made before the defaults changed is told which it took and how to have the old layout back
+  if (r.contains("defaults_changed")) text += QStringLiteral("。") + QString::fromStdString(r.at("defaults_changed").value("text", std::string()));
   setStatus(text + tr("。耐力壁は壁を選んで「耐力壁を入れる」。Ctrl+Z で戻せます"));
   refreshPanels();
   return true;

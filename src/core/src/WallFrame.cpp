@@ -37,6 +37,10 @@
 #include <stdexcept>
 
 #include <Bnd_Box.hxx>
+#include <ElCLib.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
+#include <Standard_Failure.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
 
 #include "sbr/ConstructionFrame.h"
@@ -76,6 +80,10 @@ struct Wall {
   bool alongX = true;  // runs along X (its 芯 is a line of the y family)
   double c = 0;        // across: y for alongX, x otherwise
   double s0 = 0, s1 = 0, z0 = 0, z1 = 0;
+  // Lane bugfix1 (handson 9-2): the top on its 芯 (reference line). A wall fitted up to a roof (top_roof) has a sloping
+  // top across its thickness; its box's top is the inner face's, above the roof's bearing on the 芯 by the slope × the
+  // half thickness: the 桁 set there stood that much over the 垂木's seat (COM-01 on every 垂木). Else its box's top.
+  double axisTop = 0;
   int storey = 0;
   std::vector<std::pair<double, double>> gaps;  // openings, along
   int openings = 0;
@@ -160,6 +168,20 @@ struct Reader {
       double x0, y0, z0, x1, y1, z1;
       d.worldBounds(o).Get(x0, y0, z0, x1, y1, z1);
       w.z0 = z0, w.z1 = z1;
+      w.axisTop = z1;
+      if (!attr(o, "top_roof").empty()) {
+        try {
+          const gp_Lin axis(*line);
+          const gp_Pnt on = ElCLib::Value(ElCLib::Parameter(axis, gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, axis.Location().Z())), axis);
+          IntCurvesFace_ShapeIntersector cut;
+          cut.Load(d.worldShape(o), 1e-6);
+          cut.Perform(gp_Lin(gp_Pnt(on.X(), on.Y(), z0 - 1000), gp::DZ()), -1e9, 1e9);
+          double top = -1e300;
+          for (int k = 1; k <= cut.NbPnt(); ++k) top = std::max(top, cut.Pnt(k).Z());
+          if (top > z0 + kStoreyWall - 1 && top <= z1 + 1e-6) w.axisTop = top;
+        } catch (const Standard_Failure&) {
+        }
+      }
       if (z1 - z0 < kStoreyWall) {
         skipped.push_back({{"wall", o.id}, {"name", label}, {"why", "高さ " + mm(z1 - z0) + " mm の低い壁（手すり壁・腰壁）は階の壁として読みません"}});
         continue;
@@ -728,8 +750,8 @@ struct Reader {
     if (!levels.contains("eave_top")) {
       double top = 1e300;
       for (const auto& w : walls)
-        if (w.storey == storeys && w.outer) top = std::min(top, w.z1);
-      if (top < 1e299) levels["eave_top"] = top, levelReport["eave_top"] = {{"z", top}, {"from", "最上階の外周の壁の上端の低い方"}};
+        if (w.storey == storeys && w.outer) top = std::min(top, w.axisTop);
+      if (top < 1e299) levels["eave_top"] = top, levelReport["eave_top"] = {{"z", top}, {"from", "最上階の外周の壁の上端（芯の所）の低い方"}};
     }
     inputs["levels"] = levels;
     double glZ = gl ? gl->elevation : (fl1 ? fl1->elevation : base[1]) - 600;

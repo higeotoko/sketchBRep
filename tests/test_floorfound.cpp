@@ -158,11 +158,14 @@ TEST_F(FloorFound, EveryUnderfloorCompartmentIsReached) {
   const std::string plan = f.at("foundation");
   const json again = foundation({{"replace", plan}});
   EXPECT_EQ(again.at("underfloor_passages").at("added").size(), 2u);
-  EXPECT_EQ(again.at("inputs").at("passages").size(), 2u) << again.at("inputs").dump().substr(0, 800);
+  // lane bugfix1 (review 1): the added ones are the plan's record (auto_passages), not its inputs
+  EXPECT_FALSE(again.at("inputs").contains("passages")) << again.at("inputs").dump().substr(0, 800);
+  EXPECT_EQ(again.at("auto_passages").size(), 2u);
   // a passage given on X4 joins two: one more is added
   const json given = foundation({{"replace", plan}, {"inputs", {{"passages", json::array({{{"at", {3 * M, 3 * M}}}})}}}});
   EXPECT_EQ(given.at("underfloor_passages").at("added").size(), 1u) << given.at("underfloor_passages").dump();
-  EXPECT_EQ(given.at("inputs").at("passages").size(), 2u);
+  EXPECT_EQ(given.at("inputs").at("passages").size(), 1u);
+  EXPECT_EQ(given.at("auto_passages").size(), 1u);
   // none added when asked so
   const json off = foundation({{"replace", plan}, {"inputs", {{"passages_auto", false}}}});
   EXPECT_FALSE(off.contains("underfloor_passages"));

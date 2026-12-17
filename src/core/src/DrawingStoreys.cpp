@@ -126,7 +126,16 @@ LowerStoreyPart lowerStoreyPart(const doc::Document& document, const doc::Object
   double x0, y0, z0, x1, y1, z1;
   box.Get(x0, y0, z0, x1, y1, z1);
   if (z0 >= floor.floorZ - 1.0) return LowerStoreyPart::AsBefore;  // the storey's own (or higher)
-  if (k == "roof") return LowerStoreyPart::SeenFromAbove;  // its eaves under this floor: a roof of a storey below
+  if (k == "roof") {
+    // its eaves under this floor: a roof of a storey below (a 下屋), seen from above whole. Lane bugfix1 (review 8): but
+    // a roof lying over this storey's floor (one sheet from over the second storey down to the first storey's eaves) is
+    // this storey's own too: cut as before. Read over its plan (the quarters both ways).
+    if (!floor.faces.empty() || floor.box)
+      for (const double fx : {0.25, 0.5, 0.75})
+        for (const double fy : {0.25, 0.5, 0.75})
+          if (floor.covers(x0 + (x1 - x0) * fx, y0 + (y1 - y0) * fy)) return LowerStoreyPart::AsBefore;
+    return LowerStoreyPart::SeenFromAbove;
+  }
   // A wall standing from under its storey's floor (the 土台, 180 under the 1FL of 例題N) is the storey's own: a wall of a
   // storey below stands a storey's height under this floor (1,000 at least).
   if (z0 >= floor.floorZ - 1000.0) return LowerStoreyPart::AsBefore;

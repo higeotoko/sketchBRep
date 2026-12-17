@@ -27,10 +27,16 @@ QString outcome(const std::string& s) {
   if (s == "not_evaluated") return QStringLiteral("未評価");
   return QStringLiteral("対象外");
 }
+// Lane bugfix1 (handson 9-1): a row lacking a key the line wants is drawn with what it has (a list it lacks counts 0, a
+// number it lacks is 「—」), never thrown out of: one such row emptied the whole table before.
+int countOf(const json& j, const char* key) {
+  return j.is_object() && j.contains(key) && j.at(key).is_array() ? static_cast<int>(j.at(key).size()) : 0;
+}
 QString measures(const json& row) {
-  const auto& m = row.at("measured");
-  const auto& r = row.at("required");
-  auto number = [](const json& v) { return QString::number(v.get<double>(), 'f', 1); };
+  static const json none = json::object();
+  const json& m = row.contains("measured") && row.at("measured").is_object() ? row.at("measured") : none;
+  const json& r = row.contains("required") && row.at("required").is_object() ? row.at("required") : none;
+  auto number = [](const json& v) { return v.is_number() ? QString::number(v.get<double>(), 'f', 1) : QStringLiteral("—"); };
   if (m.contains("length"))
     return QStringLiteral("長さ %1 mm ／ 定尺 %2 mm")
         .arg(number(m.at("length")), number(r.at("stock_length")));
@@ -48,7 +54,7 @@ QString measures(const json& row) {
     const auto& at = m.at("at");
     return QStringLiteral("端部 (%1, %2, %3) mm ／ 受け材 %4件")
         .arg(number(at[0]), number(at[1]), number(at[2]))
-        .arg(m.at("supports").size());
+        .arg(countOf(m, "supports"));
   }
   if (m.contains("start_z"))
     return QStringLiteral("柱 %1〜%2 mm ／ 1FL %3・2FL %4 mm")
@@ -59,12 +65,12 @@ QString measures(const json& row) {
     if (m.contains("max_span"))
       return QStringLiteral("支点間 最大 %1 mm ／ 支点 %2 か所 ／ 支点の間の柱の無い交点 %3 か所")
           .arg(number(m.at("max_span")))
-          .arg(m.at("supports").size())
-          .arg(m.at("crossings_between").size());
+          .arg(countOf(m, "supports"))
+          .arg(countOf(m, "crossings_between"));
     if (m.contains("unsupported_ends"))
-      return QStringLiteral("受け %1 か所 ／ 受けの無い端 %2").arg(m.at("supports").size()).arg(m.at("unsupported_ends").size());
+      return QStringLiteral("受け %1 か所 ／ 受けの無い端 %2").arg(countOf(m, "supports")).arg(countOf(m, "unsupported_ends"));
     if (m.contains("lacking"))
-      return QStringLiteral("火打ち %1 か所 ／ 無い隅角 %2 か所").arg(m.at("corners").size()).arg(m.at("lacking").size());
+      return QStringLiteral("火打ち %1 か所 ／ 無い隅角 %2 か所").arg(countOf(m, "corners")).arg(countOf(m, "lacking"));
     if (m.contains("without"))
       return QStringLiteral("登り梁 %1 本 ／ 転び止めの無い物 %2 本").arg(m.at("sloped_beams").get<int>()).arg(m.at("without").get<int>());
     if (m.contains("hardware"))
@@ -245,8 +251,14 @@ void FrameCheckPanel::populate() {
       } else
         names << (object ? string(object->name) : string(id));
     }
-    const QStringList fields = {outcome(state), string(r.at("rule")), names.join(QStringLiteral(" / ")),
-                                string(r.at("message")), measures(r)};
+    QString measured;
+    try {
+      measured = measures(r);
+    } catch (const std::exception&) {  // lane bugfix1 (handson 9-1): the row stays, its figures as the tooltip has them
+      measured = QStringLiteral("—");
+    }
+    const QStringList fields = {outcome(state), string(r.value("rule", std::string())), names.join(QStringLiteral(" / ")),
+                                string(r.value("message", std::string())), measured};
     const int row = table_->rowCount();
     table_->insertRow(row);
     for (int col = 0; col < fields.size(); ++col) {

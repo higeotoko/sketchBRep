@@ -584,7 +584,8 @@ std::vector<WindAreaDrawing> windAreaDrawings(const Document& document) {
   std::vector<WindAreaDrawing> out;
   const json calc = json::parse(document.settings().wallCalculation, nullptr, false);
   if (!calc.is_object() || !calc.contains("floors") || !calc.at("floors").is_array() || calc.at("floors").empty()) return out;
-  // The model's own estimate (the same 1,350 mm cut as 令第46条第4項 表3: the part above FL+1.35 m).
+  // The model's own estimate (the same 1,350 mm cut as 昭56建告1100号 第三第1項第二号 (since 2025-04-01; 令第46条第4項 表3
+  // before): the part above FL+1.35 m).
   json assist;
   if (const auto made = construction::structureAssist(document)) assist = json::parse(*made, nullptr, false);
   if (!assist.is_object() || !assist.contains("storeys")) return out;
@@ -653,7 +654,7 @@ std::vector<WindAreaDrawing> windAreaDrawings(const Document& document) {
     }
     view.calculationNotes.push_back(std::string(direction) +
                                     " 方向の風を受ける面（" + viewer + "に投影）。各階の床面から 1.35 m 以下の部分を除いた見付面積で、"
-                                    "壁量計算（令第46条第4項 表3）に使う。概算はモデルの見える形を投影した面積（" +
+                                    "壁量計算（昭56建告1100号 第三第1項第二号）に使う。概算はモデルの見える形を投影した面積（" +
                                     assist.value("wind_basis", std::string()) + "）。");
     out.push_back({spec.title, std::move(view)});
   }

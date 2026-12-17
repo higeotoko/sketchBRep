@@ -49,6 +49,10 @@ std::optional<RebarBar> parseRebarBar(const std::string& text);
 //   vent {bar}                                      換気口の周辺（五号ニ）
 //   grade, concrete_fc (N/mm2), slump (cm), cover_stem / cover_base (mm), lap (×径), anchorage (×径), source
 nlohmann::json normalizeFoundationRebar(const nlohmann::json& rebar, bool mat);
+// Lane bugfix1 (review 1): a strip or mat plan's 人通口 rows from its record (manifest): the given ones (inputs.passages)
+// and the ones added so every underfloor compartment is reached (manifest auto_passages; a plan saved before kept them
+// among inputs.passages, "auto": true). addedOnly: the added ones only.
+nlohmann::json foundationPassageRows(const nlohmann::json& manifest, bool addedOnly = false);
 // inputs.passages[].reinforcement: {bar, extend (mm each side), diagonal, anchorage (mm)} (designer's choice).
 nlohmann::json normalizePassageReinforcement(const nlohmann::json& reinforcement);
 
