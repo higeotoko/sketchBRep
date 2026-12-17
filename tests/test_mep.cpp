@@ -14,6 +14,7 @@
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
 
+#include <cctype>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
@@ -461,5 +462,74 @@ TEST(MepExamples, ExamplesGAndHHaveTheServicesSheets) {
       std::cout << "\n    " << first << "\n";
     }
     EXPECT_GE(sheets, 6) << name;
+  }
+}
+
+// The coordinator's check (2026-12-18): every sheet of the examples' drawing sets looked over (check_drawing_set's
+// findings), E loaded from its file (SBR_EXAMPLE_E), F・G・H・I・N replayed. Only with SBR_MEP_ALL=1 (slow).
+namespace {
+json replayCalls(doc::Modeler& modeler, const std::string& file) {
+  std::ifstream in(file);
+  if (!in) return json();
+  const json calls = json::parse(in);
+  CommandApi api{modeler};
+  std::map<std::string, json> saved;
+  const std::function<json(const json&)> resolve = [&](const json& v) -> json {
+    if (v.is_string() && !v.get<std::string>().empty() && v.get<std::string>()[0] == '$') {
+      std::stringstream path(v.get<std::string>().substr(1));
+      std::string part;
+      std::getline(path, part, '.');
+      if (!saved.count(part)) return v;
+      json at = saved.at(part);
+      while (std::getline(path, part, '.')) at = at.is_array() ? at.at(std::stoul(part)) : at.at(part);
+      return at;
+    }
+    if (v.is_array() || v.is_object()) {
+      json out = v;
+      for (auto& [k, item] : out.items()) item = resolve(item);
+      return out;
+    }
+    return v;
+  };
+  for (const auto& c : calls) {
+    const std::string tool = c.at("tool");
+    if (tool == "save" || tool == "open" || tool.rfind("ui_", 0) == 0 || tool == "render_drawing_set" || tool == "check_drawing_set" ||
+        tool.rfind("export_", 0) == 0 || tool.rfind("capture", 0) == 0 || tool == "permit_checks")
+      continue;
+    const json r = json::parse(api.execute(json{{"command", tool}, {"args", resolve(c.value("args", json::object()))}}.dump()));
+    if (r.value("ok", false) && c.contains("save")) saved[c.at("save").get<std::string>()] = r.at("result");
+  }
+  return calls;
+}
+}  // namespace
+
+TEST(MepExamples, AllExamplesSheetCheck) {
+  if (std::getenv("SBR_MEP_ALL") == nullptr) GTEST_SKIP() << "SBR_MEP_ALL=1 to check the examples' drawing sets";
+  std::vector<std::string> names = {"E", "F", "G", "H", "I", "N"};
+  for (const std::string& name : names) {
+    doc::Modeler modeler;
+    if (name == "E") {
+      const char* path = std::getenv("SBR_EXAMPLE_E");
+      if (!path || !modeler.load(path)) {
+        std::cout << "E: not loaded\n";
+        continue;
+      }
+    } else {
+      std::string lower = name;
+      lower[0] = static_cast<char>(std::tolower(lower[0]));
+      replayCalls(modeler, std::string(SBR_SOURCE_DIR "/tools/examples/example_") + lower + "_calls.json");
+    }
+    const auto set = doc::drawingSet(modeler.document(), doc::DrawingSetSpec{});
+    ASSERT_TRUE(set) << name << set.error();
+    int total = 0;
+    for (std::size_t i = 0; i < set->sheets.size(); ++i) {
+      const auto findings = draw::checkSheet(set->sheets[i], 50);
+      total += static_cast<int>(findings.size());
+      if (findings.empty()) continue;
+      std::cout << "  " << name << " " << set->numbers[i] << " " << set->names[i] << ":";
+      for (const auto& f : findings) std::cout << " " << f.kind << "「" << f.text.substr(0, 40) << "」(" << f.other << ")";
+      std::cout << "\n";
+    }
+    std::cout << name << ": " << set->sheets.size() << " sheets, " << total << " findings\n";
   }
 }

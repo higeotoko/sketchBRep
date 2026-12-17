@@ -529,6 +529,20 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     const gp_Pnt2d c = uv(d.position);
     view.blanks.push_back({gp_Pnt2d(c.X() - hw * unit, c.Y() - hh * unit), gp_Pnt2d(c.X() + hw * unit, c.Y() + hh * unit)});
   }
+  // The legend names what this sheet is for (lane mep1, the coordinator 2026-12-18: 例題G の設備図の凡例が断熱材・筋かいの行
+  // まで持って伸び、図の題に重なった): the services' symbols, the fixtures' marks and the runs' lines only; the plan's
+  // building marks (columns, braces, insulation, fire equipment …) are not explained here (the 平面図 does), and the
+  // insulation line (断熱ライン) is not drawn.
+  for (auto it = view.symbols.begin(); it != view.symbols.end();) {
+    const std::string& k = *it;
+    const bool services = k.rfind("mep_mark:", 0) == 0 || k == "mep_runs" ||
+                          (k.rfind("device:", 0) == 0 && !mepSystemOf(k.substr(7, k.find('|') - 7)).empty());
+    it = services ? std::next(it) : view.symbols.erase(it);
+  }
+  view.hatchPatterns.clear();
+  view.items.erase(std::remove_if(view.items.begin(), view.items.end(),
+                                  [](const draw::Item& i) { return i.pen == draw::Pen::Insulation; }),
+                   view.items.end());
   if (drawn == 0) view.notes.push_back("この階に衛生器具はありません");
 }
 
