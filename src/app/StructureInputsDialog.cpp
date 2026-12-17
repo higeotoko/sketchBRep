@@ -230,6 +230,9 @@ void MainWindow::showStructureInputsDialog(int tab) {
   auto* floorBracing = new QLineEdit(q(specs.floorBracing));
   floorBracing->setObjectName(QStringLiteral("specFloorBracing"));
   floorBracing->setPlaceholderText(tr("例：床組 構造用合板 24、小屋ばり組 火打ちばり、小屋組 振れ止めあり"));
+  auto* columnNotch = new QLineEdit(q(specs.columnNotch));
+  columnNotch->setObjectName(QStringLiteral("specColumnNotch"));
+  columnNotch->setPlaceholderText(tr("例：所要断面積の 1/3 以上の欠き取りなし（ある時は補強）"));
   auto* waterHeater = new QLineEdit(q(specs.waterHeater));
   waterHeater->setObjectName(QStringLiteral("specWaterHeater"));
   waterHeater->setPlaceholderText(tr("例：貯湯タンクをアンカーボルトで基礎に固定（製品の据付説明書による）"));
@@ -280,6 +283,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     form->addRow(QString(), rodent);
     form->addRow(tr("垂木と軒桁の留め付け"), rafterTie);
     form->addRow(tr("床下地合板のくぎと間隔"), floorNailing);
+    form->addRow(tr("柱の欠き取り（令43条4項）"), columnNotch);
     form->addRow(tr("横架材の欠き込み（令44条）"), beamNotch);
     form->addRow(tr("筋かいの欠き込み（令45条4項）"), braceNotch);
     form->addRow(tr("床組・小屋ばり組・振れ止め（令46条3項）"), floorBracing);
@@ -614,6 +618,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     sp.beamNotch = s(beamNotch->text());  // lane submitset
     sp.braceNotch = s(braceNotch->text());
     sp.floorBracing = s(floorBracing->text());
+    sp.columnNotch = s(columnNotch->text());
     sp.waterHeater = s(waterHeater->text());
     sp.supplyPipe = s(supplyPipe->text());
     sp.drainPipe = s(drainPipe->text());
@@ -653,7 +658,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
                            specsBefore.waterHeater == sp.waterHeater && specsBefore.supplyPipe == sp.supplyPipe &&
                            specsBefore.drainPipe == sp.drainPipe && specsBefore.floorNailing == sp.floorNailing &&
                            specsBefore.beamNotch == sp.beamNotch && specsBefore.braceNotch == sp.braceNotch &&
-                           specsBefore.floorBracing == sp.floorBracing;
+                           specsBefore.floorBracing == sp.floorBracing && specsBefore.columnNotch == sp.columnNotch;
     Status status = Status::success();
     if (status && !sameMaterials()) status = modeler_.setStructuralMaterials(givenMaterials);
     if (status && !sameInterior()) status = modeler_.setInteriorMaterials(givenInterior);

@@ -5712,8 +5712,8 @@ const std::vector<CommandDef>& commands() {
        "docs/286: the Yokohama intake forms held up against the model. 'rows': each 図書の種類 of 様式1-2 "
        "(意匠・設備受付チェックシート, section 4) and 様式2 (構造受付チェックシート, table 2/3) with form, group "
        "(表1（い） ...), kind, need (必要 / 該当時 / 特定木造建築物を除き必要 / 構造の規定・ルートによる / 添付の協力依頼), "
-       "state (図面あり / 要確認 / 図面一式にない / 該当時に確認 / アプリ外 / 図面一式を確認できない), sheets "
-       "(\"A-04 1FL 平面図\" ... from the drawing set made now), note. 'fee' (様式3): with 'whole_floor_for_fee' true "
+       "state (図面あり / 要確認 / 図面一式にない / 該当時に確認 / アプリ外 / 図面一式を確認できない / 添付不要: a 特定木造建築物's framing plans and 軸組図, lane submitset), sheets "
+       "(\"A-04 1FL 平面図\" ... from the drawing set made now; 'purpose' all / submit / keep as export_drawing_set, lane submitset), note. 'fee' (様式3): with 'whole_floor_for_fee' true "
        "(the person says a single new building's whole floor area is the application part, 第三面 11 欄イ) the "
        "area (m2, 2 decimals), the bracket and the fee in yen (①, the route-2 addition ② not included), state 未選択 / "
        "工事種別を確認 / 床面積を確認 / 候補 / 区分の境界を確認. Names matched, not contents: the sheets' boxes stay the "
@@ -5731,10 +5731,13 @@ const std::vector<CommandDef>& commands() {
        "citation}; set the class and the 建築士 with set_project_outline building_class (1/2/3) and architect_designed "
        "(yes/no): never guess them. The rows of those kinds carry it in their note.",
        SCHEMA({"type": "object", "properties": {"whole_floor_for_fee": {"type": "boolean"}, "scale": {"type": "number"},
-               "change_area_m2": {"type": "number"}, "change_added_m2": {"type": "number"}}}),
+               "change_area_m2": {"type": "number"}, "change_added_m2": {"type": "number"},
+               "purpose": {"enum": ["all", "submit", "keep"]}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
+         setSpec.purpose = textOr(a, "purpose", "all");  // lane submitset: the sheet numbers of the set chosen
+         if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
          const auto review = doc::intakeReview(m.document(), set ? &*set : nullptr, set ? std::string() : set.error(),
@@ -5788,12 +5791,15 @@ const std::vector<CommandDef>& commands() {
        "application form's value, the drawing set's sheets), state (一致 / 記入 / 食い違い / 未記入 / 要確認), note, fix "
        "{screen, key, command, label}: where to put it right (command set_project_outline with key, set_site_region, "
        "area_table, permit_intake_review ...)}; counts mismatches / missing / to_check. 'whole_floor_for_fee' and "
-       "'scale' as permit_intake_review (the same fee and rows). A region without the forms in its data gives one 要確認 "
+       "'scale' and 'purpose' (all / submit / keep: the sheet numbers of that set, lane submitset) as permit_intake_review (the same fee and rows). A region without the forms in its data gives one 要確認 "
        "entry and the fee fields. Never a legal judgement: the forms' boxes stay the designer's.",
-       SCHEMA({"type": "object", "properties": {"whole_floor_for_fee": {"type": "boolean"}, "scale": {"type": "number"}}}),
+       SCHEMA({"type": "object", "properties": {"whole_floor_for_fee": {"type": "boolean"}, "scale": {"type": "number"},
+               "purpose": {"enum": ["all", "submit", "keep"]}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
+         setSpec.purpose = textOr(a, "purpose", "all");  // lane submitset
+         if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
          const auto sheets = doc::intakeSheets(m.document(), set ? &*set : nullptr, set ? std::string() : set.error(),
@@ -6072,14 +6078,15 @@ const std::vector<CommandDef>& commands() {
        "(給湯設備の転倒防止, 令129条の2の3), supply_pipe (給水・給湯管の材料), drain_pipe (排水管・桝の材料, 勾配): 仕様表 (令129条の2の4). "
        "Lane structdraw: floor_nailing (床下地合板のくぎと間隔, e.g. N75 @150: the 床伏図's note with the sheathing's kind and thickness). "
        "Lane submitset (the 仕様表 in place of the framing plans, 審査マニュアル 1-8): beam_notch (横架材の欠き込み, 令44条), "
-       "brace_notch (筋かいの欠き込み, 令45条4項), floor_bracing (床組・小屋ばり組・小屋組の振れ止め, 令46条3項).",
+       "brace_notch (筋かいの欠き込み, 令45条4項), floor_bracing (床組・小屋ばり組・小屋組の振れ止め, 令46条3項), column_notch (柱の欠き取り, 令43条4項).",
        SCHEMA({"type": "object", "properties": {"roofing": {"type": "string"}, "frame_method": {"type": "string"},
                "joints": {"type": "string"}, "wall_base": {"type": "string"}, "decay": {"type": "string"},
                "source": {"type": "string"}, "underfloor_vent": {"type": "string"}, "vent_spacing_mm": {"type": "number"},
                "vent_area_cm2": {"type": "number"}, "packing_cm2_per_m": {"type": "number"},
                "rodent_guard": {"type": "boolean"}, "rafter_tie": {"type": "string"}, "water_heater": {"type": "string"},
                "supply_pipe": {"type": "string"}, "drain_pipe": {"type": "string"}, "floor_nailing": {"type": "string"},
-               "beam_notch": {"type": "string"}, "brace_notch": {"type": "string"}, "floor_bracing": {"type": "string"}}}),
+               "beam_notch": {"type": "string"}, "brace_notch": {"type": "string"}, "floor_bracing": {"type": "string"},
+               "column_notch": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          doc::StructuralSpecs s;
          s.roofing = a.value("roofing", std::string());
@@ -6101,6 +6108,7 @@ const std::vector<CommandDef>& commands() {
          s.beamNotch = a.value("beam_notch", std::string());  // lane submitset
          s.braceNotch = a.value("brace_notch", std::string());
          s.floorBracing = a.value("floor_bracing", std::string());
+         s.columnNotch = a.value("column_notch", std::string());
          if (const auto done = m.setStructuralSpecs(s); !done) throw ApiError(done.message());
          return json{{"ok", true}};
        }},

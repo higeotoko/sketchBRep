@@ -9180,10 +9180,37 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     p.keepBasis = use.basis;
     framingSheets |= framingSheetName(p.name);
   }
+  // A table beside a drawing left out (登り梁の表: the members' sizes) stays, on a sheet of its own in the drawing's
+  // place; the drawing's 部材符号表 (its marks, read only on the drawing) goes with it.
+  const auto marksOnly = [](const draw::Table& t) { return t.title.rfind("部材符号表", 0) == 0; };
   if (spec.purpose == "submit") {
-    for (const Planned& p : planned)
-      if (p.keepOnly) leftOut.push_back(p.name);
-    planned.erase(std::remove_if(planned.begin(), planned.end(), [](const Planned& p) { return p.keepOnly; }), planned.end());
+    std::vector<Planned> kept;
+    for (Planned& p : planned) {
+      if (!p.keepOnly) {
+        kept.push_back(std::move(p));
+        continue;
+      }
+      leftOut.push_back(p.name);
+      for (draw::Table& t : p.beside)
+        if (!marksOnly(t) && std::none_of(kept.begin(), kept.end(), [&](const Planned& q) { return q.name == t.title; }))
+          kept.push_back(Planned{t.title, std::nullopt, std::move(t), {}});
+    }
+    planned = std::move(kept);
+    // A 特定木造建築物's plans in its application set: the beams over each storey, up to the next storey's cut
+    // (表二（一）の各階平面図: 構造耐力上主要な部分である部材の位置及び寸法; DrawingPlanBeams.cpp). With the framing plans
+    // in the set (全部・保存用), the plans stay as they were: the beams are the 伏図's.
+    if (submission.timber().applies()) {
+      std::vector<Planned*> plans;
+      for (Planned& p : planned)
+        if (p.view && p.view->kind == draw::ViewKind::Plan && p.view->framingPreset.empty() && p.view->bracingFloor.empty() &&
+            !p.view->insulation && !p.view->pilePlan && p.view->excludeTags == planExcludedTags())
+          plans.push_back(&p);
+      std::stable_sort(plans.begin(), plans.end(), [](const Planned* a, const Planned* b) {
+        return a->view->frame.Location().Z() < b->view->frame.Location().Z();
+      });
+      for (std::size_t k = 0; k < plans.size(); ++k)
+        plans[k]->view->beamsAboveTo = k + 1 < plans.size() ? plans[k + 1]->view->frame.Location().Z() : 1e9;
+    }
   }
   if (only && std::none_of(planned.begin(), planned.end(), [&](const Planned& p) { return p.name == only->name; })) return giveUp();
   {  // Lane perfdrawings3: the hidden lines of the drawings laid out below (as viewAt asks for them), on several cores.
@@ -9347,8 +9374,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           // the same whatever the name, but a sheet asked for by such a name is given from the whole set.
           if (only && !planKept) onlyApartNames.insert(name);
           moved.push_back(Planned{name, std::nullopt, renamed, {}});
-          moved.back().keepOnly = planned[pi].keepOnly;  // lane submitset: with its drawing
-          moved.back().keepBasis = planned[pi].keepBasis;
+          moved.back().keepOnly = planned[pi].keepOnly && marksOnly(t);  // lane submitset: the marks with their drawing
+          if (moved.back().keepOnly) moved.back().keepBasis = planned[pi].keepBasis;
         };
         if (named->siteGroundTable) {
           apart(*named->siteGroundTable);
@@ -9994,11 +10021,16 @@ draw::Table specificationTable(const Document& document) {
       for (const auto& [mark, n] : counts) s += (s.empty() ? "" : "、") + mark + " " + std::to_string(n);
       return s.empty() ? std::string("なし") : s;
     };
-    std::string text = evaluated == 0 ? std::string("求めた柱がありません")
-                                      : "柱頭：" + list(heads) + "／柱脚：" + list(feet) + "（柱 " + std::to_string(evaluated) + " 本）";
-    if (open > 0) text += "。求められない柱 " + std::to_string(open) + " 本";
-    t.rows.push_back({joints, "柱頭・柱脚の接合方法（N値計算）", text,
-                      open > 0 || evaluated == 0 ? "要確認" : "計算値", "柱頭柱脚金物算定表"});
+    // Lane submitset: the heads and the feet on rows of their own (one row ran off an A3 paper's table: 例題F・H).
+    const std::string state = open > 0 || evaluated == 0 ? "要確認" : "計算値";
+    if (evaluated == 0) {
+      t.rows.push_back({joints, "柱頭・柱脚の接合方法（N値計算）", "求めた柱がありません", state, "柱頭柱脚金物算定表"});
+    } else {
+      const std::string more = open > 0 ? "。求められない柱 " + std::to_string(open) + " 本" : std::string();
+      t.rows.push_back({joints, "柱頭の接合方法（N値計算）", list(heads) + "（柱 " + std::to_string(evaluated) + " 本）" + more, state,
+                        "柱頭柱脚金物算定表"});
+      t.rows.push_back({joints, "柱脚の接合方法（N値計算）", list(feet), state, "柱頭柱脚金物算定表"});
+    }
   }
   // Lane submitset: the framing plans' and the 軸組図's matters (審査マニュアル 1-8, 令第44条〜第47条), so the 仕様表 can stand
   // for them when they are not attached (特定木造建築物).

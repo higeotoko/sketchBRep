@@ -4821,7 +4821,7 @@ Status Modeler::setSheetScalesText(const std::string& text) {
 Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   for (const std::string* text : {&s.roofing, &s.frameMethod, &s.joints, &s.wallBase, &s.decay, &s.source, &s.rafterTie,
                                   &s.waterHeater, &s.supplyPipe, &s.drainPipe, &s.floorNailing, &s.beamNotch, &s.braceNotch,
-                                  &s.floorBracing})
+                                  &s.floorBracing, &s.columnNotch})
     if (!oneLine(*text, 300)) return Status::failure("仕様の欄は1行、100 字までです");
   if (!s.empty() && s.source.empty()) return Status::failure("資料（仕様書・設計図書など）が要ります");
   // docs/397 (A7-2)
@@ -4852,6 +4852,7 @@ Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   put("beam_notch", s.beamNotch);  // lane submitset
   put("brace_notch", s.braceNotch);
   put("floor_bracing", s.floorBracing);
+  put("column_notch", s.columnNotch);
   // docs/lanes/fire.md: the fire construction kept with them is not one of these fields: it stays.
   if (const auto before = nlohmann::json::parse(document_.settings().structuralSpecs, nullptr, false);
       before.is_object() && before.contains("fire"))

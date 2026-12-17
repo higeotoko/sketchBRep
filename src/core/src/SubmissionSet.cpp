@@ -5,6 +5,8 @@
 #include "sbr/doc/PermitIntake.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <map>
 
 // Lane submitset (docs/lanes/submitset.md). Read on e-Gov 法令 API on 2026-12-17:
 //   建築基準法施行規則 325M50004000040_20261124_508M60000800088 第1条の3 第1項第1号イ(2)、表一（は）、表二（一）
@@ -153,9 +155,71 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
   const draw::Table materials = structuralMaterialTable(document);
   if (materials.rows.empty()) return out;
   const StructuralSpecs specs = structuralSpecsOf(document);
+  const auto givenIn = [&](const std::string& group, const std::string& item, const std::string& text, const std::string& where,
+                           const std::string& key) {
+    out.push_back({group, item, text.empty() ? "未入力（構造の仕様の「" + key + "」）" : text, text.empty() ? "未入力" : "入力済み", where});
+  };
+  // 令第42条・第43条 (審査マニュアル 1-5・1-6: 仕様表の記入例にもある。構造詳細図と同じ値).
+  {
+    const std::string sill = "土台・柱（令第42条・第43条）";
+    std::string sills;
+    for (const auto& r : materials.rows)
+      if (r.size() >= 4 && contains(r[0], "土台")) sills += (sills.empty() ? "" : "、") + r[0] + " " + r[1] + " mm " + r[3];
+    out.push_back({sill, "土台の設置（令第42条第1項）", sills.empty() ? std::string("モデルに土台がありません") : sills,
+                   sills.empty() ? "要確認" : "モデルの値", "使用構造材料一覧表"});
+    std::string bolts;
+    for (const auto& r : jointHardwareTable(document).rows)
+      if (r.size() >= 4 && contains(r[1], "アンカーボルト")) bolts = r[1] + " " + r[2] + " 本（" + r[3] + "）";
+    out.push_back({sill, "土台と基礎の緊結（令第42条第2項）",
+                   bolts.empty() ? std::string("モデルにアンカーボルトがありません") : bolts + "。配置の決まりは接合金物の一覧",
+                   bolts.empty() ? "要確認" : "モデルの値", "接合金物の一覧・構造詳細図"});
+    // One row per storey, the longest distance of each role and section (rows of every column ran off an A3 paper).
+    struct Worst {
+      double distance = 0, required = -1;
+      bool open = false;
+    };
+    std::map<int, std::map<std::string, Worst>> worst;  // storey -> "柱 105×105" -> the longest distance
+    double slender = 0;
+    for (const ColumnRow& c : columnRows(document)) {
+      slender = std::max(slender, c.slenderness);
+      char name[96];
+      std::snprintf(name, sizeof name, "%s %.0f×%.0f", c.role.c_str(), c.widthMm, c.depthMm);
+      Worst& w = worst[c.storey][name];
+      const double de = std::min(c.widthMm, c.depthMm);
+      if (!c.requiredMm || de + 1e-6 < *c.requiredMm) w.open = true;
+      if (c.distanceMm > w.distance) w.distance = c.distanceMm, w.required = c.requiredMm ? *c.requiredMm : -1;
+    }
+    std::map<int, std::string> perStorey;
+    std::map<int, bool> openOf;
+    for (const auto& [storey, roles] : worst)
+      for (const auto& [name, w] : roles) {
+        char line[160];
+        if (w.required >= 0) std::snprintf(line, sizeof line, "%s（横架材間 %.0f・必要 %.1f）", name.c_str(), w.distance, w.required);
+        else std::snprintf(line, sizeof line, "%s（横架材間 %.0f）", name.c_str(), w.distance);
+        perStorey[storey] += (perStorey[storey].empty() ? "" : "、") + std::string(line);
+        openOf[storey] = openOf[storey] || w.open;
+      }
+    if (perStorey.empty())
+      out.push_back({sill, "柱の小径（令第43条第1項）", "モデルに柱がありません", "要確認", "構造詳細図（柱の小径・有効細長比）"});
+    for (const auto& [storey, t] : perStorey)
+      out.push_back({sill, "柱の小径（令第43条第1項）" + (storey > 0 ? std::to_string(storey) + "階" : std::string()), t,
+                     openOf[storey] ? "要確認" : "計算値", "構造詳細図（柱の小径・有効細長比）"});
+    givenIn(sill, "柱の欠き取り（令第43条第4項）", specs.columnNotch, "", "柱の欠き取り");
+    const CornerColumns corners = cornerColumns(document);
+    if (corners.applies)
+      out.push_back({sill, "隅柱（令第43条第5項）",
+                     "隅 " + std::to_string(corners.corners) + " か所のうち通し柱 " + std::to_string(corners.through) + " か所" +
+                         (corners.through < corners.corners ? "。通し柱でない隅は接合部を通し柱と同等以上に（N値計算）" : ""),
+                     corners.through < corners.corners ? "要確認" : "モデルの値", "構造詳細図・柱頭柱脚金物算定表"});
+    if (slender > 0) {
+      char text[96];
+      std::snprintf(text, sizeof text, "最大 %.1f（150 以下）", slender);
+      out.push_back({sill, "柱の有効細長比（令第43条第6項）", text, slender <= 150.0 ? "計算値" : "要確認", "構造詳細図（柱の小径・有効細長比）"});
+    }
+  }
   const std::string part = "部材（伏図・軸組図の事項、令第44条〜第47条）";
   const auto given = [&](const std::string& item, const std::string& text, const std::string& where, const std::string& key) {
-    out.push_back({part, item, text.empty() ? "未入力（構造の仕様の「" + key + "」）" : text, text.empty() ? "未入力" : "入力済み", where});
+    givenIn(part, item, text, where, key);
   };
   // 令第44条: no notch harmful to strength near the middle of a 横架材's underside.
   given("横架材の欠き込み（令第44条）", specs.beamNotch, "", "横架材の欠き込み");

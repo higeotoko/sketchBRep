@@ -144,6 +144,19 @@ TEST_F(SubmitSet, ASpecificTimberHousesApplicationLeavesTheFramingOut) {
   EXPECT_TRUE(anyWord(keep, 0, "保存用"));
   // The whole set as before, with the column when some sheets are kept only.
   EXPECT_TRUE(listSays(all, "保存のみ"));
+  // The application's plans show the beams over each storey (dashed, with their sections); the whole set's do not.
+  const auto beamsOn = [](const doc::DrawingSet& s, const std::string& plan) {
+    int n = 0;
+    for (std::size_t k = 0; k < s.names.size(); ++k)
+      if (s.names[k].size() >= plan.size() && s.names[k].compare(s.names[k].size() - plan.size(), plan.size(), plan) == 0)
+        for (const auto& i : s.sheets[k].items)
+          if (i.legend == "上部の床梁・小屋梁（破線）") ++n;
+    return n;
+  };
+  for (const char* plan : {"1FL 平面図", "2FL 平面図"}) {
+    EXPECT_GT(beamsOn(submit, plan), 0) << plan;
+    EXPECT_EQ(beamsOn(all, plan), 0) << plan;
+  }
   // A sheet of the application set by its name: a framing plan is not one.
   doc::DrawingSetSpec spec;
   spec.purpose = "submit";
@@ -169,6 +182,8 @@ TEST_F(SubmitSet, TheSpecificationTableStandsForTheFraming) {
     return nullptr;
   };
   for (const char* item : {"令第44条", "令第45条第1項", "令第45条第4項", "令第46条第3項", "令第46条第4項", "小屋組の接合"})
+    EXPECT_TRUE(row(item)) << item;
+  for (const char* item : {"令第42条第1項", "令第42条第2項", "令第43条第1項", "令第43条第4項", "令第43条第5項", "令第43条第6項"})
     EXPECT_TRUE(row(item)) << item;
   ASSERT_TRUE(row("令第44条"));
   EXPECT_EQ((*row("令第44条"))[3], "未入力");
