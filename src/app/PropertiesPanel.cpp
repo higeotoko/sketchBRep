@@ -756,7 +756,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       addRoofBuildUpRow(this, form_, *o, modeler.document());  // docs/lanes/rooflayers.md (A8-6)
       QString level = tr("なし（レベルの高さにありません）");
       for (const doc::FloorLevel& l : modeler.levels())
-        if (l.id == roof->level) level = tr("%1 に付いています").arg(QString::fromStdString(l.name));
+        if (l.id == roof->level) level = tr("%1 に付いています").arg(QString::fromStdString(doc::levelLabel(modeler.document(), l.name)));
       auto* storey = new QLabel(level);
       storey->setObjectName(QStringLiteral("partStorey"));
       storey->setToolTip(tr("レベルの高さで作った屋根は、そのレベルの高さを変えると付いてきます"));
@@ -1234,7 +1234,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     } else {
       auto levelName = [&](const std::string& levelId) {
         for (const doc::FloorLevel& l : modeler.levels())
-          if (l.id == levelId) return QString::fromStdString(l.name);
+          if (l.id == levelId) return QString::fromStdString(doc::levelLabel(modeler.document(), l.name));  // lane persona1a (U-16)
         return tr("レベルなし");
       };
       auto* storey = new QLabel(tr("%1 から %2 へ").arg(levelName(stair->baseLevel), levelName(stair->topLevel)));
@@ -1504,7 +1504,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       form_->addRow(title);
       QString level = tr("なし（レベルの高さにありません）");
       for (const doc::FloorLevel& l : modeler.levels())
-        if (l.id == room.level) level = QString::fromStdString(l.name);
+        if (l.id == room.level) level = QString::fromStdString(doc::levelLabel(modeler.document(), l.name));
       auto* storey = new QLabel(level);
       storey->setObjectName(QStringLiteral("partStorey"));
       form_->addRow(tr("階"), storey);
@@ -2020,7 +2020,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     // 階: the levels its ends stand on (set when placed on a grid with levels, docs/45).
     auto levelName = [&](const std::string& levelId) {
       for (const doc::FloorLevel& l : modeler.levels())
-        if (l.id == levelId) return QString::fromStdString(l.name);
+        if (l.id == levelId) return QString::fromStdString(doc::levelLabel(modeler.document(), l.name));  // lane persona1a (U-16)
       return levelId.empty() ? tr("なし") : tr("（削除されたレベル）");
     };
     auto* storey = new QLabel(o->gridPin ? tr("下端 %1 ／ 上端 %2").arg(levelName(o->gridPin->startLevel), levelName(o->gridPin->endLevel))

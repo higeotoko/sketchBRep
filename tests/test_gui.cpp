@@ -13748,7 +13748,7 @@ void GuiPhase1::timberInteriorSillsFromDialog() {
     auto* braces=dialog->findChild<QCheckBox*>(QStringLiteral("timberSillsUnderBraces"));
     auto* preview=dialog->findChild<QPushButton*>(QStringLiteral("timberPreview"));
     if(!table || !add || !braces || !preview) { dialog->reject();return; }
-    seen=table->rowCount()==0 && !braces->isChecked();
+    seen=table->rowCount()==0 && braces->isChecked();  // lane persona1a (K-03): on by default
     add->click();seen=seen && table->rowCount()==1;
     const int values[]={0,2,4,2};
     for(int c=0;c<4;++c) qobject_cast<QSpinBox*>(table->cellWidget(0,c))->setValue(values[c]);
@@ -13770,7 +13770,7 @@ void GuiPhase1::timberInteriorSillsFromDialog() {
   QVERIFY(inputs.at("sills_under_braces").get<bool>());
   QCOMPARE(inputs.at("stock_length").get<int>(),6000);  // docs/366
   QCOMPARE(inputs.at("sill_joint_offset_mm").get<int>(),200);
-  QCOMPARE(sills(),before+1+1);  // docs/362: the run (4 bays, one piece within the stock) and the one under the interior brace
+  QCOMPARE(sills(),before+1);  // docs/362: the run (4 bays, one piece within the stock); lane persona1a (K-03): the one under the interior brace was there from the first frame (on by default)
   // Reopening shows the stored run and the option.
   seen=false;
   QTimer::singleShot(100,[&] {

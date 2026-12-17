@@ -1154,10 +1154,32 @@ std::vector<PermitCheck> permitGridChecks(const Document& document) {
   if (levels.empty()) {
     out.push_back({"階（レベル）", "未入力", "階の名前と床の高さ（1FL 0、2FL 2900 など）を設定します。", {}, true});
   } else {
+    // Lane persona1a (F-25): the levels are not the storeys. A level counts as a storey when its name ends in FL (isFloorLevelName,
+    // as the area table and the storeys count them); the others (GL, 基礎天端, 軒高 ...) are heights. Two levels of one storey's
+    // name (1FL and 「木造架構 1 1FL」) count the storey twice (F-10): told.
     std::string list;
-    for (const FloorLevel& l : levels)
+    int storeys = 0;
+    std::map<std::string, std::vector<const FloorLevel*>> byStorey;  // "1FL" -> the levels of that name
+    for (const FloorLevel& l : levels) {
       list += (list.empty() ? "" : "　") + l.name + " " + number(l.elevation, 0);
-    out.push_back({"階（レベル）", "入力済み", std::to_string(levels.size()) + " 階　" + list + "（mm）", {}});
+      if (!isFloorLevelName(l.name)) continue;
+      ++storeys;
+      const auto space = l.name.rfind(' ');
+      byStorey[space == std::string::npos ? l.name : l.name.substr(space + 1)].push_back(&l);
+    }
+    out.push_back({"階（レベル）", "入力済み",
+                   "レベル " + std::to_string(levels.size()) + " つ（うち階として数える物 " + std::to_string(storeys) +
+                       "：名前が FL で終わるレベル）　" + list + "（mm）",
+                   {}});
+    for (const auto& [storey, same] : byStorey) {
+      if (same.size() < 2) continue;
+      std::string names;
+      for (const FloorLevel* l : same) names += (names.empty() ? "" : "・") + l->name + " +" + number(l->elevation, 0);
+      out.push_back({"同じ階のレベルが 2 つ以上", "要確認",
+                     "階の名前「" + storey + "」のレベルが " + std::to_string(same.size()) + " つあります（" + names +
+                         "）。どちらも階に数えられ、階数・延べ面積・平面図が重なります。レベル編集で 1 つにします（架構の 1FL なら、架構をモデルの 1FL に合わせて作り直します）。",
+                     {}, true});
+    }
   }
 
   std::vector<ObjectId> grids, walls, wallsOffLevel, wallsOffGrid, members, membersOffGrid;
@@ -1374,7 +1396,8 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
         out.push_back({"開口を通る柱・間柱・筋かい", "要確認",
                        "壁の開口の中を通る柱・間柱・筋かい " + std::to_string(through.size()) + " 本（" + where +
                            "）。架構を開口より先に作った時や、開口を後から動かした時に残ります。\n"
-                           "開口のある壁を opening_hosts に入れて架構を作り直す（間柱は開口で切られ、まぐさ・窓台が入る）か、柱の位置を見直します。",
+                           "木造 › 木造架構を作成・作り直し で架構を作り直すと、開口のある壁を全部見て組み直します（間柱は開口で切られ、まぐさ・窓台が入る。"
+                           "AI は generate_frame の opening_hosts に開口のある壁）。または柱の位置を見直します。",
                        through, true});
       }
     }
@@ -8571,7 +8594,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // docs/295: the timber frame's floor and roof framing are the framing plans' (伏図); the columns stay.
     view.excludeTags = planExcludedTags();
     view.wallsBelow = levels[i].elevation;  // docs/298: the storey below's walls
-    view.title = levels[i].name + " 平面図";
+    view.title = levelLabel(document, levels[i].name) + " 平面図";  // lane persona1a (U-16)
     planned.push_back({view.title, view, std::nullopt, {}});
   }
   if (levels.empty()) {
@@ -10156,6 +10179,18 @@ draw::Table specificationTable(const Document& document) {
 }
 
 bool isFloorLevelName(const std::string& name) { return name.size() >= 2 && name.compare(name.size() - 2, 2, "FL") == 0; }
+
+std::string levelLabel(const Document& document, const std::string& name) {
+  const auto space = name.rfind(' ');
+  if (space == std::string::npos || space == 0 || space + 1 >= name.size()) return name;
+  const std::string prefix = name.substr(0, space), bare = name.substr(space + 1);
+  for (const FloorLevel& l : document.settings().levels)
+    if (l.name == bare) return name;  // the label is another level's name: kept apart
+  for (const Object& o : document.objects())
+    if (o.name == prefix)
+      if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) return bare;
+  return name;
+}
 
 std::string permitArea(double mm2, bool unit) {
   const double cut = std::floor(mm2 / 1e6 * 100.0 + 1e-7) / 100.0;

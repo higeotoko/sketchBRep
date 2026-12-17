@@ -3941,8 +3941,9 @@ const std::vector<CommandDef>& commands() {
        }},
       {"fit_walls_to_roof",
        "Walls made by create_wall stand up to the underside of 'roof' (create_roof): made tall enough, then cut "
-       "to it (gable-end walls get their triangle). 'walls': ids, or omit for every wall under the roof (its line "
-       "within the roof's outline, starting below its bearing height). They stay walls (length, type, openings "
+       "to it (gable-end walls get their triangle). 'walls': ids, or omit for the walls on the roof's outline (lane "
+       "persona1a: the outer and gable-end walls, their line within 300 mm of an outline side, starting below its bearing "
+       "height; the partitions inside stay at their height unless named). They stay walls (length, type, openings "
        "editable) and are fitted again when the roof or the wall changes or moves. Refused, with nothing "
        "changed, for a wall reshaped by hand or wholly above the roof. One undo step.",
        SCHEMA({"type": "object", "properties": {"roof": {"type": "string"}, "walls": {"type": "array", "items": {"type": "string"}}},
@@ -7689,7 +7690,7 @@ const std::vector<CommandDef>& commands() {
        "floor_beams main_and_secondary (default: 2nd-floor 大梁 along Y every second line and on wall lines, 小梁 across them, sections.floor_secondary_beam) | grid (the old layout); "
        "floor_buildup standard (default since lane ownerans1: the floor's layers on the 土台天端, joist or joistless, from first_floor_board / finish_thickness, else floor_type (a registered floor type's layers over the frame), else a 12 board on the joists and a 12 finish; the 1FL rises with them; a 1FL given in levels.first_fl stays and the foundation follows it; a frame made again keeps its levels and tells what does not fit) | as_given (0 when not given); result floor_buildup ""{source, levels, wanted_mm, shortfall_mm, foundation_rise_mm, layers, notes}), floor_type (name, define_type), "
        "interior_sills:[{from:[i,j],to:[i,j]}] (interior grid runs; one sill per bay; a first-floor girder on the same "
-       "line gives way there), sills_under_braces:true adds sills under first-storey braces on interior lines, "
+       "line gives way there), sills_under_braces (default true since lane persona1a K-03: sills under first-storey braces on interior lines; false leaves them out, told), "
        "spacing:{joist/rafter:{mode:equal_division|fixed_pitch,divisions:2,pitch:455}},sections:{role:catalog_id}, "
        "roof_framing:wagoya|noboribari or {main:…,lower:…} (lane nobori1, docs/406 その 22: per roof zone - main: the roof over the top storey, lower: the 下屋 - the 小屋組 is 和小屋 (wagoya, the default: 小屋梁・小屋束・母屋・垂木) or 登り梁 (noboribari: no 小屋梁 across and no 小屋束; 登り梁, role sloped_beam, along each roof plane's fall with their tops on the roof's underside, from the 桁 to the 棟木, the 棟木 on 束 over the 桁 at the walls and on the columns under it, raised to it; needs a roof made by create_roof over the zone, else 和小屋 and a warning). "
        "head_ties:true|false (lane framefix D-4: in a noboribari zone, the top storey's interior wall on a line across the fall (under the 棟木) with no "

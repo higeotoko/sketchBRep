@@ -299,7 +299,7 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
     const auto at = geometry.floors.find(row.level);
     if (!row.enclosedKnown || at == geometry.floors.end() || at->second.enclosed.IsNull()) continue;
     const auto& floor = at->second;
-    auto page = pageFor(document, row.level + " 床面積求積図");
+    auto page = pageFor(document, levelLabel(document, row.level) + " 床面積求積図");  // lane persona1a (U-16)
     auto& table = page.tables.front();
     areaParts(page.view, table, floor.counted, "F", "算入", true, scale);
     if (row.legalKnown) {

@@ -12446,7 +12446,11 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
   const auto stored = storedRoof(document_, roofId);
   if (!stored) return out;
   const geom::RoofSpec roof = roofInFrame(stored->first, stored->second);
-  // Within the outline grown a little (walls stand on its lines).
+  // Lane persona1a (F-13, ペルソナ点検 若手・平屋): by default only the walls on the roof's outline (the outer walls and the
+  // gable-end walls, their line within 300 mm of an outline side) stand up to the roof; the partitions inside stay at
+  // their height (a ceiling's height, not up through the attic). An inner wall is fitted when named (fit_walls_to_roof
+  // walls). Before, every wall inside the outline was.
+  // On the outline grown a little (walls stand on its lines).
   auto within = [&](const gp_Pnt& p) {
     bool in = false;
     double nearest = 1e300;
@@ -12459,7 +12463,27 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
       const double t = ab.SquareMagnitude() < 1e-12 ? 0.0 : std::clamp(ap.Dot(ab) / ab.SquareMagnitude(), 0.0, 1.0);
       nearest = std::min(nearest, gp_Pnt(p.X(), p.Y(), 0).Distance(a.Translated(ab * t)));
     }
-    return in || nearest < 300.0;
+    (void)in;
+    return nearest < 300.0;
+  };
+  // Lane persona1a (K-05, ペルソナ点検 工務店): nor a wall with the upper storey's wall standing on it (a lean-to's roof
+  // meeting the upper wall: the wall under that side carries the upper storey, its top is that storey's floor).
+  std::vector<WallBand> bands;
+  for (const Object& o : document_.objects())
+    if (auto band = wallBand(document_, o)) bands.push_back(*band);
+  const auto carriesAWall = [&](const WallBand& w) {
+    const gp_Pnt a = w.start, b = w.start.Translated(gp_Vec(w.dir) * w.length);
+    for (const WallBand& u : bands) {
+      if (u.object == w.object || std::abs(u.z0 - w.z1) > 60.0) continue;  // standing on its top
+      if (std::abs(u.dir.Dot(w.dir)) < 0.999) continue;                     // the same line's direction
+      const gp_Vec across(w.start, u.start);
+      if (std::abs(across.Dot(gp_Vec(w.left))) > 150.0) continue;           // on the same line (within 150 mm)
+      const double s0 = gp_Vec(a, u.start).Dot(gp_Vec(w.dir));
+      const double s1 = gp_Vec(a, u.start.Translated(gp_Vec(u.dir) * u.length)).Dot(gp_Vec(w.dir));
+      const double overlap = std::min(std::max(s0, s1), a.Distance(b)) - std::max(std::min(s0, s1), 0.0);
+      if (overlap > 0.5 * std::min(w.length, u.length)) return true;
+    }
+    return false;
   };
   // The storey under the roof (docs/158): the highest level below its bearing height. Walls of
   // the storeys further down are not "under" it (fitted, they would stand up through the storeys
@@ -12474,7 +12498,7 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
     if (foot.Z() >= roof.height - 1.0) continue;  // stands on or above the bearing height: another storey
     if (storey && foot.Z() < *storey - 1.0 && band->z1 < roof.height - 1.0) continue;  // a storey further down
     const gp_Pnt mid = band->start.Translated(gp_Vec(band->dir) * (band->length / 2));
-    if (within(mid)) out.push_back(o.id);
+    if (within(mid) && !carriesAWall(*band)) out.push_back(o.id);
   }
   return out;
 }

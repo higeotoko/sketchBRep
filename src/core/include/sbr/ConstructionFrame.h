@@ -5,6 +5,10 @@
 #include <vector>
 #include "sbr/doc/Document.h"
 
+namespace sbr::doc {
+class Modeler;
+}
+
 namespace sbr::construction {
 // World reference line of a known wall-tool recipe (including subtracts).
 // Unknown edited recipes are not inferred from their bounding box.
@@ -38,4 +42,11 @@ std::string slopedBeams(const doc::Document& document, const std::string& frame)
 // world endpoint displacements and this placement's current world frame.
 Status moveFrameInstance(doc::Object& object, const doc::Document& document, const gp_Trsf& world,
                          const gp_Vec& start, const gp_Vec& end);
+// Lane persona1a (F-11・F-12, ペルソナ点検 若手・平屋): what the window 木造 › 木造架構を作成 starts a new frame from,
+// read off the model: the grid (the model's only grid, when none is picked) and its bays, the storeys (the model's own
+// floor levels named …FL, not a frame's: 1 → 平屋), the 最上階FL→桁天端 (a level named 軒高 / 桁天端 over the top floor
+// level), and opening_hosts (the walls with openings, so the frame cuts its studs there and puts in まぐさ・窓台, as the
+// AI's frame_from_walls does, with omit_columns_in_openings). {grid?, x_bays?, y_bays?, storeys?, eave_height?,
+// opening_hosts: [...], omit_columns_in_openings?, notes: [...]}.
+nlohmann::json frameStartFromModel(const doc::Modeler& modeler, const std::string& pickedGrid);
 }  // namespace sbr::construction

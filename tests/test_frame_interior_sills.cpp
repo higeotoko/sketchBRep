@@ -96,11 +96,12 @@ TEST_F(FrameInteriorSills, GirderOnTheSameLineGivesWayAndLosesItsPostsThere) {
 
 TEST_F(FrameInteriorSills, BracesOnInteriorLinesWarnOrGetSills) {
   const json braces = {{{"storey", 1}, {"from", {1, 2}}, {"to", {2, 2}}}, {{"storey", 1}, {"from", {0, 0}}, {"to", {1, 0}}}};
-  auto made = frame({{"braces", braces}});
+  // lane persona1a (K-03): sills_under_braces is on by default; false leaves the interior brace without one (told).
+  auto made = frame({{"braces", braces}, {"sills_under_braces", false}});
   EXPECT_TRUE(warned(made, "内部の筋かい壁 1 か所"));
   const auto before = centres("sill").size();
   ASSERT_TRUE(m.undo());
-  made = frame({{"braces", braces}, {"sills_under_braces", true}});
+  made = frame({{"braces", braces}});
   EXPECT_FALSE(warned(made, "筋かい壁"));
   EXPECT_EQ(centres("sill").size(), before + 1);  // the perimeter brace already has its sill
 }

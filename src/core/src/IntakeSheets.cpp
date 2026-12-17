@@ -78,7 +78,7 @@ IntakeSheets intakeSheets(const Document& document, const DrawingSet* set, const
       std::snprintf(number, sizeof number, "%.3f", row.legalFloor / 1e6);
       bool found = false, written = false;
       for (std::size_t i = 0; i < set->names.size() && !found; ++i)
-        if (set->names[i] == row.level + " 床面積求積図") {
+        if (set->names[i] == levelLabel(document, row.level) + " 床面積求積図") {  // lane persona1a (U-16)
           found = true;
           written = contains(sheetWords(set->sheets[i]), number);
           areaSheet += (areaSheet.empty() ? "" : "・") + set->numbers[i] + " " + row.level + " " + number + "㎡";

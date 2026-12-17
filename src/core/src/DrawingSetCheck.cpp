@@ -900,18 +900,33 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       long most = byHeight.begin()->first;
       for (const auto& [h, sheets] : byHeight)
         if (sheets.size() > byHeight.at(most).size()) most = h;
-      std::string where;
-      std::size_t listed = 0;
-      for (std::size_t sheet : byHeight.at(most))
-        if (++listed <= 3) where += (where.empty() ? "" : "・") + set.numbers[sheet] + " " + set.names[sheet];
-      if (listed > 3) where += " ほか";
+      // Lane persona1a (F-22): a sheet that writes the level at two heights itself has two levels of that name (the
+      // model's 1FL and a frame's 「木造架構 1 1FL」): said so, not against itself; the others name the other sheets only.
+      std::map<std::size_t, std::vector<long>> onSheet;
+      for (const auto& [h, sheets] : byHeight)
+        for (std::size_t sheet : sheets) onSheet[sheet].push_back(h);
       for (const auto& [h, sheets] : byHeight) {
         if (h == most) continue;
-        for (std::size_t sheet : sheets)
+        for (std::size_t sheet : sheets) {
+          if (onSheet.at(sheet).size() > 1) {
+            std::string both;
+            for (long v : onSheet.at(sheet)) both += (both.empty() ? "" : "・") + signedMm(v);
+            add(sheet, "height_mismatch",
+                set.names[sheet] + "に「" + key + "」の高さが " + std::to_string(onSheet.at(sheet).size()) + " つ（" + both +
+                    "）書かれています。同じ名前「" + key + "」のレベルがモデルに 2 つ以上あります（架構の 1FL など）。レベル編集で 1 つにします。",
+                key + " " + signedMm(h), std::string(kTable1Section) + "・立面図。建築基準法施行令 第2条第2項（地盤面）");
+            continue;
+          }
+          std::string where;
+          std::size_t listed = 0;
+          for (std::size_t other : byHeight.at(most))
+            if (other != sheet && ++listed <= 3) where += (where.empty() ? "" : "・") + set.numbers[other] + " " + set.names[other];
+          if (listed > 3) where += " ほか";
           add(sheet, "height_mismatch",
               set.names[sheet] + "の「" + key + "」の高さ " + signedMm(h) + " が、" + where + "の " + signedMm(most) +
                   " と違います。高さの基準（±0）と値を図面どうしでそろえてください。",
               key + " " + signedMm(h), std::string(kTable1Section) + "・立面図。建築基準法施行令 第2条第2項（地盤面）");
+        }
       }
     }
   }
