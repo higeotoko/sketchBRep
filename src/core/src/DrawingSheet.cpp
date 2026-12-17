@@ -1309,24 +1309,63 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       }
       return out;
     };
+    // Lane drawcheck (例題H の 1FL 平面図): a long row (a device with its note, 「こんろ等（…）　ガスこんろ 都市ガス13A（…）」)
+    // made its whole column as wide, two columns only fitted beside the title block, and the legend grew so tall that the
+    // plan went down to 1:150 (its 2FL stayed 1:100). A row wider than kWrap is written on two lines (broken after a space
+    // or before a bracket), taking two places in its column.
+    constexpr double kWrap = 62.0;
+    std::vector<std::pair<std::string, std::string>> broken(words.size());
+    for (std::size_t k = 0; k < words.size(); ++k) {
+      const std::string& w = words[k];
+      if (widthOf(w) <= kWrap) continue;
+      std::size_t best = std::string::npos, hard = std::string::npos;
+      for (std::size_t i = 0; i < w.size();) {
+        const unsigned char c = static_cast<unsigned char>(w[i]);
+        const std::size_t n = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+        if (i > 0 && widthOf(w.substr(0, i)) <= kWrap) {
+          hard = i;
+          if (w.compare(i, 3, "（") == 0 || w[i - 1] == ' ' || (i >= 3 && w.compare(i - 3, 3, "　") == 0) ||
+              (i >= 3 && w.compare(i - 3, 3, "・") == 0) || (i >= 3 && w.compare(i - 3, 3, "、") == 0))
+            best = i;
+        }
+        i += n;
+      }
+      const std::size_t cut = best != std::string::npos && widthOf(w.substr(0, best)) >= kWrap / 3 ? best : hard;
+      if (cut == std::string::npos || cut == 0 || cut >= w.size()) continue;
+      // the break after a space keeps the space on the first line: the two lines read back as the row's words
+      if (const std::string second = w.substr(cut); !second.empty()) broken[k] = {w.substr(0, cut), second};
+    }
+    const auto lineWidth = [&](std::size_t k) {
+      return broken[k].first.empty() ? widthOf(words[k]) : std::max(widthOf(broken[k].first), widthOf(broken[k].second));
+    };
     const int basePerColumn = static_cast<int>((kTitleH - rowH) / rowH);
     int perColumn = basePerColumn;
     std::vector<double> columnX;
+    std::vector<std::pair<std::size_t, int>> place(words.size());  // each row's column and its place in it
     for (;; ++perColumn) {
       columnX.clear();
-      double x = x0;
-      for (std::size_t k = 0; k < words.size(); k += static_cast<std::size_t>(perColumn)) {
-        columnX.push_back(x);
-        double widest = 0;
-        for (std::size_t j = k; j < std::min(words.size(), k + static_cast<std::size_t>(perColumn)); ++j) widest = std::max(widest, widthOf(words[j]));
-        x += sample + 2 + widest + 6;
+      double x = x0, widest = 0;
+      int used = perColumn;  // places used in the column being filled (a full one at first: start a column)
+      for (std::size_t k = 0; k < words.size(); ++k) {
+        const int need = broken[k].first.empty() ? 1 : 2;
+        if (used + need > perColumn) {
+          if (!columnX.empty()) x += sample + 2 + widest + 6;
+          columnX.push_back(x);
+          widest = 0;
+          used = 0;
+        }
+        place[k] = {columnX.size() - 1, used};
+        used += need;
+        widest = std::max(widest, lineWidth(k));
       }
+      x += sample + 2 + widest + 6;
       if (x - 6 <= x0 + room || perColumn >= 40) break;
     }
     const double top = kMargin + kTitleH - 2 + (perColumn - basePerColumn) * rowH;
     const auto at = [&](std::size_t k) {
-      return std::make_pair(columnX[k / static_cast<std::size_t>(perColumn)], top - (static_cast<double>(k % static_cast<std::size_t>(perColumn)) + 1.5) * rowH);
+      return std::make_pair(columnX[place[k].first], top - (static_cast<double>(place[k].second) + 1.5) * rowH);
     };
+    const std::size_t legendStart = items.size();
     items.push_back(text(Pen::Text, P(x0, top - rowH / 2), "凡例", 3.0, 0, 1));
     for (std::size_t k = 0; k < rows.size(); ++k) {
       const auto [x, y] = at(k);
@@ -1580,7 +1619,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         items.push_back(line(Pen::Visible, P(x + 2, y - 0.5), P(x + sample - 2, y - 0.5)));
         items.push_back(line(Pen::Visible, P(x + 2, y + 0.5), P(x + sample - 2, y + 0.5)));
         items.push_back(line(Pen::Cut, P(x + sample / 2, y - 1.6), P(x + sample / 2, y + 1.6)));
-        items.push_back(text(Pen::Text, P(x + sample / 2 + 1.2, y + 1.6), "F1", 1.8, 0, 1));
+        items.push_back(text(Pen::Text, P(x + sample / 2 + 1.2, y + 1.6), "F1", 2.5, 0, 1));  // lane drawcheck: 2.5 mm (was 1.8)
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -1685,6 +1724,20 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         if (hatches[h].first == 2) clipped(u, y1, u + (y1 - y0), y0);
       }
       items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+    }
+    // the rows written on two lines (above): their words as two lines, the second in the place under the first
+    for (std::size_t k = 0; k < words.size(); ++k) {
+      if (broken[k].first.empty()) continue;
+      const std::size_t count = items.size();
+      for (std::size_t i = legendStart; i < count; ++i)
+        if (items[i].kind == Item::Kind::Text && items[i].text == words[k]) {
+          items[i].text = broken[k].first;
+          Item next = items[i];
+          next.text = broken[k].second;
+          for (gp_Pnt2d& q : next.points) q.SetY(q.Y() - rowH * s);
+          items.push_back(std::move(next));
+          break;
+        }
     }
   }
 }

@@ -53,6 +53,7 @@ add_executable(sbr_core_tests
   test_roofframe.cpp  # docs/lanes/roofframe.md (docs/453 D-6・D-7・D-14・D-21・D-23)
   test_floorfound.cpp  # docs/lanes/floorfound.md (docs/453 D-12・D-13・D-17・D-18・D-24・D-26)
   test_structdraw.cpp  # docs/lanes/structdraw.md
+  test_drawcheck.cpp  # docs/lanes/drawcheck.md
   test_posts.cpp  # docs/lanes/posts.md (docs/453 D-5・D-15・D-16)
   test_bugfix1.cpp  # docs/lanes/bugfix1.md (the week's review, handson 9)
   test_bugfix1_examples.cpp  # docs/lanes/bugfix1.md (no unsupported 2nd-floor beam on the examples F・G・H・N)
