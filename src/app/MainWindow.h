@@ -75,6 +75,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void beginTextEntry(const QString& label, const QString& text) override;
   void materialPicked(const std::string& id) override;
   void showMaterials() override;
+  // Lane gui3: the properties tab to the front when something is selected (the tags and materials are its neighbours).
+  void showPropertiesTab();
 
   // Used by tests and the command line.
   bool openFile(const QString& path);

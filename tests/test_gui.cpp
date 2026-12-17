@@ -15679,11 +15679,13 @@ void GuiPhase1::roomToolPlacesARoomWhoseAreaFollowsTheWalls() {
   QCOMPARE(QString::fromStdString(m.rooms().front().name),QStringLiteral("LDK"));
   QCOMPARE(m.history().undoCount(),steps+1);
   const doc::ObjectId room=m.rooms().front().id;
-  // A second room in the same place is refused.
+  // A second room in the same place is not made: lane gui3 (hands-on report 4-1) - the room there is picked, its name
+  // ready to be typed again (no step until a name is typed).
   click(f.vp,f.vp->toWidget(gp_Pnt(1500,1500,0)));
-  QVERIFY(!f.window.lastError().isEmpty());
-  f.window.clearLastError();
+  QVERIFY2(f.window.lastError().isEmpty(),qPrintable(f.window.lastError()));
   QCOMPARE(m.rooms().size(),std::size_t(1));
+  QCOMPARE(f.window.selection(),std::vector<doc::ObjectId>{room});
+  QCOMPARE(m.history().undoCount(),steps+1);
   // The properties: the areas as the walls are.
   auto label=[&](const char* name){auto* l=f.window.findChild<QLabel*>(QLatin1String(name));return l?l->text():QString();};
   f.window.activateTool(MainWindow::ToolId::Select);

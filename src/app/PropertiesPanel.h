@@ -151,6 +151,8 @@ class PropertiesPanel : public QWidget {
   // A wall's foot (top = false) or a wall's / slab's top put on the level `level` (its id;
   // empty: let go of its level).
   void levelAttachmentEdited(const doc::ObjectId& id, bool top, const QString& level);
+  // Lane gui3: walls selected together, put on a level together (one undo step).
+  void levelsAttachmentEdited(const std::vector<doc::ObjectId>& ids, bool top, const QString& level);
   // A wall's or a slab's own size (length / thickness / height) typed in the part section.
   void partSizeEdited(const doc::ObjectId& id, const QString& key, double value);
   // A roof's size (docs/90 G-08): key = kind (then `kind`), pitch, eave, gable_eave, thickness, height.
@@ -163,6 +165,8 @@ class PropertiesPanel : public QWidget {
   // Walls up to a roof (docs/97 N-05): `id` is a roof (fit / release the walls under it) or a
   // wall (release it).
   void roofWallsRequested(const doc::ObjectId& id, bool fit);
+  // Lane gui3: a column / beam or a drawn wall put on the grid (pin) or let go of it (pin_to_grid / unpin_from_grid).
+  void gridPinRequested(const doc::ObjectId& id, bool pin);
   void lockToggled(const doc::ObjectId& id, bool locked);
   // The object's material picked from the library ("" = inherit).
   void materialAssigned(const doc::ObjectId& id, const std::string& materialId);

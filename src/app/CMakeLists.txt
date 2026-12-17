@@ -56,6 +56,8 @@ add_library(sbr_ui STATIC
   MaterialsPanel.cpp MaterialsPanel.h
   MaterialEditor.cpp MaterialEditor.h
   Tools.cpp Tools.h
+  OpeningGrips.cpp OpeningGrips.h  # lane gui3 (docs/lanes/gui3.md)
+  StepNames.cpp StepNames.h  # lane gui3
   TrimTools.cpp TrimTools.h  # lane trimedit (docs/lanes/trimedit.md)
   MirrorTools.cpp MirrorTools.h  # lane mirror (docs/lanes/mirror.md)
   StretchTools.cpp StretchTools.h  # lane stretch (docs/lanes/stretch.md)

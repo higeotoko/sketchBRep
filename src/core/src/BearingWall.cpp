@@ -126,7 +126,7 @@ Frame frameOf(const doc::Modeler& m, const std::string& wanted) {
     f.root = roots.front();
   } else if (roots.empty()) {
     refuse("FRAME", "木造架構がありません（耐力壁は架構の筋かい・柱と一緒に入れます）",
-           "generate_frame {from_walls: true}（画面は壁を選んで「壁から架構を作る」）で描いた壁から架構を作るか、generate_frame で架構を作ってから入れます");
+           "壁を選んで属性パネルの「壁から架構を作る」か、木造 › 木造架構を作成・作り直し... で架構を作ってから入れます（AI は generate_frame）");
   } else {
     refuse("FRAME", "木造架構が " + std::to_string(roots.size()) + " つあります", "frame に架構のグループの id を渡します");
   }
@@ -135,7 +135,7 @@ Frame frameOf(const doc::Modeler& m, const std::string& wanted) {
   const std::string gridId = f.manifest.value("grid", std::string());
   const auto* spec = m.gridSpec(gridId);
   const auto* gridObject = d.find(gridId);
-  if (!spec || !gridObject) refuse("FRAME", "架構の通り芯が見つかりません", "generate_frame で架構を作り直します");
+  if (!spec || !gridObject) refuse("FRAME", "架構の通り芯が見つかりません", "木造 › 木造架構を作成・作り直し... で架構を作り直します（AI は generate_frame）");
   f.grid = *spec;
   const auto order = [](auto& list) {
     std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.offset < b.offset; });
@@ -149,7 +149,7 @@ Frame frameOf(const doc::Modeler& m, const std::string& wanted) {
     for (const auto& l : d.settings().levels)
       if (id.is_string() && l.id == id.get<std::string>()) f.level[key] = l.elevation;
   for (const char* key : {"sill_top", "eave_top"})
-    if (!f.level.count(key)) refuse("FRAME", "架構の高さ（" + std::string(key) + "）が見つかりません", "generate_frame で架構を作り直します");
+    if (!f.level.count(key)) refuse("FRAME", "架構の高さ（" + std::string(key) + "）が見つかりません", "木造 › 木造架構を作成・作り直し... で架構を作り直します（AI は generate_frame）");
   f.storeys = f.level.count("second_fl") ? 2 : 1;
   return f;
 }
@@ -531,10 +531,10 @@ Plan plan(const doc::Modeler& m, const json& a) {
   const json wallIn = savedWalls(d);
   if (!wallIn.is_object() || !wallIn.contains("floors") || !wallIn.at("floors").is_array() || wallIn.at("floors").empty())
     refuse("WALLS", "壁量の計算の入力（階の床面積・荷重）がありません（耐力壁は壁量の壁としても入れます）",
-           "set_wall_calculation で floors（階ごとの床面積・荷重）を入れてから入れます");
+           "木造 › 木造の壁量... の窓で、階ごとの床面積・荷重を入れてから入れます（モデルから読める値は入っています。AI は set_wall_calculation の floors）");
   const auto& floors = wallIn.at("floors");
   if (static_cast<int>(floors.size()) < iv.storey)
-    refuse("WALLS", "壁量の計算に " + std::to_string(iv.storey) + " 階がありません", "set_wall_calculation の floors に、その階を下から順に入れます");
+    refuse("WALLS", "壁量の計算に " + std::to_string(iv.storey) + " 階がありません", "木造 › 木造の壁量... の窓で、その階を下から順に入れます（AI は set_wall_calculation の floors）");
   p.floor = floors.at(iv.storey - 1).at("id").get<std::string>();
   const json table = tableOf(wallIn);
   p.kind = kindOf(table, a);
@@ -545,14 +545,14 @@ Plan plan(const doc::Modeler& m, const json& a) {
     for (const auto& o : open) list += (list.empty() ? "" : "、") + o;
     refuse("G-1〜G-3・G-5", "区間 " + a0 + "〜" + b0 + " に開口があります：" + list +
                               "。耐力壁は、開口の無い、横架材から横架材までの壁です（開口の上下は まぐさ・窓台、脇は受けで、筋かいも面材も入りません）",
-           "開口の無い区間を選ぶか、開口を動かして（move_opening）から入れます");
+           "開口の無い区間を選ぶか、開口を壁に沿って動かして（選択の道具で開口をドラッグ。AI は move_opening）から入れます");
   }
   // A brace already there (the frame's braces) on that run.
   for (const auto& b : f.inputs.value("braces", json::array()))
     if (sameRun(b, iv.storey, iv.from, iv.to, true))
       refuse("EXISTS", "区間 " + a0 + "〜" + b0 + "（" + std::to_string(iv.storey) + " 階）には、もう筋かいがあります" +
                            (b.contains("wall") ? "（耐力壁 " + b.at("wall").get<std::string>() + "）" : ""),
-             "別の区間を選ぶか、先に remove_bearing_wall（generate_frame の braces）で外します");
+             "別の区間を選ぶか、先にその筋かいを外します（筋かいか壁を選んで属性パネルの「耐力壁を外す」。AI は remove_bearing_wall）");
   // A wall of the wall calculation already on it (the same interval is not counted twice, 告示1100号).
   const std::string direction = iv.alongX ? "X" : "Y";
   const gp_Pnt pa = f.at(iv.from.first, iv.from.second), pb = f.at(iv.to.first, iv.to.second);
@@ -568,7 +568,7 @@ Plan plan(const doc::Modeler& m, const json& a) {
     if (std::min(s.b, hi) - std::max(s.a, lo) <= 1) continue;
     if (w.contains("semi")) continue;  // a 準耐力壁等 on the same interval is counted with it (告示1100号 第二)
     refuse("EXISTS", "区間 " + a0 + "〜" + b0 + " に、壁量の壁「" + s.id + "」（" + w.value("spec", std::string()) + "）が重なっています（同じ区間は 2 度数えません）",
-           "別の区間を選ぶか、set_wall_calculation で「" + s.id + "」を外してから入れます");
+           "別の区間を選ぶか、木造 › 木造の壁量... の窓で壁「" + s.id + "」を外してから入れます（AI は set_wall_calculation）");
   }
   p.id = a.value("id", std::string());
   if (p.id.empty()) {
@@ -813,7 +813,7 @@ Trial trial(const doc::Modeler& m, const json& a) {
     if (const auto h = measuredHeight(scratch.document(), p.id)) p.wallEntry["height_mm"] = *h;
   p.wallInputs["walls"].push_back(p.wallEntry);
   if (const auto done = scratch.setWallCalculation(p.wallInputs.dump()); !done)
-    refuse("WALLS", "壁量の壁を入れられません：" + done.message(), "壁量の計算の入力（set_wall_calculation）を確かめます");
+    refuse("WALLS", "壁量の壁を入れられません：" + done.message(), "木造 › 木造の壁量... の窓で入力を確かめます（AI は set_wall_calculation）");
   lap("frame_ms");
   // The end columns now: a brace's end always has one (G-4); a 2nd storey's needs what holds it (TMB-01 below).
   const Document& after = scratch.document();

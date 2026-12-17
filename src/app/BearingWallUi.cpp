@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <nlohmann/json.hpp>
 
@@ -31,7 +32,22 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
       lines << tr("・%1\n　直し方：%2")
                    .arg(QString::fromStdString(r.value("reason", std::string())))
                    .arg(QString::fromStdString(r.value("fix", std::string())));
-    reportError(tr("耐力壁を入れられません（何も変えていません）\n%1").arg(lines.isEmpty() ? fallback : lines.join(QStringLiteral("\n"))));
+    const QString text = tr("耐力壁を入れられません（何も変えていません）\n%1").arg(lines.isEmpty() ? fallback : lines.join(QStringLiteral("\n")));
+    reportError(text);
+    // Lane gui3 (hands-on report 2026-12-17): the status bar's notice goes in seconds and named only the AI's command.
+    // A refusal the wall calculation's window puts right stays on the screen, with the button that opens that window.
+    bool wallInputs = false;
+    for (const auto& r : list) wallInputs |= r.value("rule", std::string()) == "WALLS";
+    if (!wallInputs) return;
+    auto* box = new QMessageBox(QMessageBox::Information, tr("耐力壁を入れられません"), text, QMessageBox::NoButton, this);
+    box->setObjectName(QStringLiteral("bearingWallRefusedBox"));
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setWindowModality(Qt::NonModal);
+    QPushButton* open = box->addButton(tr("木造の壁量を開く..."), QMessageBox::AcceptRole);
+    open->setObjectName(QStringLiteral("bearingWallOpenWallQuantity"));
+    box->addButton(tr("閉じる"), QMessageBox::RejectRole);
+    connect(open, &QPushButton::clicked, this, [this] { QTimer::singleShot(0, this, [this] { showWallQuantityDialog(); }); });
+    box->show();
   };
   if (!preview.value("ok", false)) {
     refused(json::array(), QString::fromStdString(preview.value("error", std::string())));
