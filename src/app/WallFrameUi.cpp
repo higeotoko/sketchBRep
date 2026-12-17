@@ -59,7 +59,7 @@ bool MainWindow::makeFrameFromWalls(const QString& options) {
     if (b.value("status", std::string()) == "要確認") ++asked;
   QString text = tr("壁 %1 枚から架構を%2しました（%3 階建て、壁の上の柱 %5 本、通り芯は%4）")
                      .arg(walls.value("walls", json::array()).size())
-                     .arg(frames == 1 ? tr("作り直") : tr("作"))
+                     .arg(frames == 1 ? tr("作り直") : tr("作成"))
                      .arg(walls.value("storeys", 1))
                      .arg(walls.value("grid", json::object()).value("from", std::string()) == "grid" ? tr("今の通り芯") : tr("壁から読んだ物"))
                      .arg(columns);
