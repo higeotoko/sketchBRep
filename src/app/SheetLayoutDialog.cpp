@@ -1643,7 +1643,12 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   connect(d->thumbTimer, &QTimer::timeout, this, [this] { d->paintThumbs(); });
   connect(pdf, &QPushButton::clicked, this, [this] { d->askPdf(); });
   connect(d->purposeBox, &QComboBox::currentIndexChanged, this, [this](int) {
-    d->setPurpose(d->purposeBox->currentData().toString().toStdString());
+    const std::string chosen = d->purposeBox->currentData().toString().toStdString();
+    // Lane submitset (F-20): kept with the project (one undo step), so the AI's commands give the same set.
+    if (doc::drawingChoices(d->modeler.document()).drawingSetPurpose != chosen)
+      if (const Status kept = d->modeler.setDrawingChoices({{"drawing_set_purpose", chosen}}); !kept)
+        d->say(QString::fromStdString(kept.message()), true);
+    d->setPurpose(chosen);
     d->say(d->spec.purpose == "submit" ? QStringLiteral("提出用の図面一式を作っています（添付しない図面を外して、図番を振り直します）")
            : d->spec.purpose == "keep" ? QStringLiteral("保存用の図面一式を作っています（全部の図面。図面リストに提出か保存のみか）")
                                        : QStringLiteral("全部の図面を作っています"));

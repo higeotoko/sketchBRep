@@ -91,6 +91,8 @@ const std::vector<DrawingChoiceKind>& drawingChoiceKinds() {  // lane layout (do
        {{"top", "直上の部分の上端（屋根の上面。安全側）"}, {"underside", "直上の部分（屋根・軒・ひさし）の下端"}}},
       {"roof_framing_sheets", "登り梁の小屋伏図",  // lane nobori3 (docs/406 その 22)
        {{"one", "1 枚（桁と登り梁を一緒に）"}, {"split", "桁の高さと登り梁の 2 枚に分ける"}}},
+      {"drawing_set_purpose", "図面一式の出す範囲",  // lane submitset (F-20)
+       {{"all", "全部"}, {"submit", "提出用（確認申請に添付する図面）"}, {"keep", "保存用（全部。提出か保存のみかを図面リストに）"}}},
   };
   return kinds;
 }
@@ -101,6 +103,7 @@ std::string drawingChoiceOf(const DrawingChoices& c, const std::string& key) {
   if (key == "area_rounding") return c.areaRounding;
   if (key == "daylight_height") return c.daylightHeight;
   if (key == "roof_framing_sheets") return c.roofFramingSheets;
+  if (key == "drawing_set_purpose") return c.drawingSetPurpose;
   return {};
 }
 
@@ -118,6 +121,7 @@ DrawingChoices drawingChoices(const Document& document) {
         else if (kind.key == "area_rounding") c.areaRounding = v;
         else if (kind.key == "daylight_height") c.daylightHeight = v;
         else if (kind.key == "roof_framing_sheets") c.roofFramingSheets = v;
+        else if (kind.key == "drawing_set_purpose") c.drawingSetPurpose = v;
       }
   }
   return c;

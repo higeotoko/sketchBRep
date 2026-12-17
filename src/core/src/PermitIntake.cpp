@@ -52,7 +52,12 @@ const std::map<std::string, SheetMatch>& sheetMatches() {
       {"使用構造材料一覧表", {{"構造材料"}, {}, 1}},
       {"基礎・地盤説明書", {{"地盤説明"}, {}, 1}},
       {"施工方法等計画書", {{"施工方法"}, {}, 1}},
-      {"構造計算書（壁量計算等を含む）", {{"壁量計算表", "耐力壁配置図"}, {}, 1}},
+      // Lane submitset (ペルソナ点検 F-24): every sheet of the wall quantity, the N value and the joints (表二（一）法第20条・
+      // 令第42条〜第47条の確認に必要な図書), not only the two the forms name: a 新3号 building's application set left them in.
+      {"構造計算書（壁量計算等を含む）",
+       {{"壁量", "耐力壁", "見付面積", "四分割", "柱頭柱脚金物", "使用金物一覧", "接合金物の一覧", "基礎の配筋", "登り梁の表", "部材符号表"},
+        {},
+        1}},
   };
   return matches;
 }

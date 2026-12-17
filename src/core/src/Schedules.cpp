@@ -8196,6 +8196,12 @@ std::string specKeyOf(const Document& document, const DrawingSetSpec& given) {
 PersistentSettings settingsForDrawings(const Document& document) {
   PersistentSettings now = PersistentSettings::of(document.settings());
   now.labelPlacements = "{}";
+  // Lane submitset (F-20): the set's purpose kept with the drawing choices is the spec's (DrawingSetSpec::purpose), not
+  // what the views are made of: choosing another set does not make them again.
+  if (auto style = nlohmann::json::parse(now.drawingStyle, nullptr, false); style.is_object() && style.contains("drawing_set_purpose")) {
+    style.erase("drawing_set_purpose");
+    now.drawingStyle = style.dump();
+  }
   return now;
 }
 std::string wholeKeyOf(const DrawingSetCache::Entry& c, const Document& document, const DrawingSetSpec& given) {
