@@ -332,8 +332,8 @@ void MainWindow::showStructureInputsDialog(int tab) {
     combo->addItem(tr("未入力"), QString());
     for (const auto& o : doc::fireSpecOptions())
       if (o.part == part) {
-        const QString level = o.level == "fire" ? tr("防火構造") : o.level == "quasi" ? tr("準防火構造") : QString();
-        combo->addItem((level.isEmpty() ? QString() : level + QStringLiteral("｜")) + q(o.label), q(o.code));
+        // lane drawcheck §12 (ペルソナ 2 G-04): what the option is first (準耐火構造 as itself, not 「防火構造｜準耐火構造」)
+        combo->addItem(q(doc::fireSpecChoiceName(o)), q(o.code));
         combo->setItemData(combo->count() - 1, q(o.basis), Qt::ToolTipRole);
       }
     combo->setCurrentIndex(std::max(0, combo->findData(q(current))));
@@ -344,6 +344,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
   auto* fireWall = specCombo("fireWallSpec", "wall", fireBefore.wall);
   auto* fireEave = specCombo("fireEaveSpec", "eave", fireBefore.eave);
   auto* fireRoof = specCombo("fireRoofSpec", "roof", fireBefore.roof);
+  auto* fireBuilding = specCombo("fireBuildingSpec", "building", fireBefore.building);  // lane drawcheck §12 (G-03)
   auto* fireWallCert = new QLineEdit(q(fireBefore.wallCert));
   fireWallCert->setObjectName(QStringLiteral("fireWallCert"));
   auto* fireEaveCert = new QLineEdit(q(fireBefore.eaveCert));
@@ -380,8 +381,11 @@ void MainWindow::showStructureInputsDialog(int tab) {
     auto* page = new QWidget;
     auto* form = new QFormLayout(page);
     form->addRow(note(tr("延焼のおそれのある部分の外壁・軒裏と屋根の防火の構造（告示の仕様か大臣認定）。設計で選んだ物だけを入れてください。"
-                         "壁の層から自動では決めません。申請の工程 10 で防火の指定（法22条・法23条・準防火地域）と照らし、立面図の延焼の"
-                         "おそれのある部分の外壁に書き込みます。")));
+                         "壁の層から自動では決めません。申請の工程 10 で防火の指定（防火地域・準防火地域・法22条区域）と照らし、立面図の延焼の"
+                         "おそれのある部分の外壁・軒裏に書き込みます。")));
+    form->addRow(tr("建築物の防火上の構造（防火・準防火地域、令第136条の2）"), fireBuilding);
+    form->addRow(note(tr("防火地域・準防火地域で令第136条の2第一号・第二号に当たる建物（号は階数と延べ面積から工程 10 が出します）の、"
+                         "主要構造部と外壁開口部設備の構造です。第三号・第四号の建物では選ばなくてかまいません。")));
     form->addRow(tr("外壁"), fireWall);
     form->addRow(tr("外壁の認定番号"), fireWallCert);
     form->addRow(tr("軒裏"), fireEave);
@@ -682,6 +686,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
       e.wall = fireWall->currentData().toString().toStdString();
       e.eave = fireEave->currentData().toString().toStdString();
       e.roof = fireRoof->currentData().toString().toStdString();
+      e.building = fireBuilding->currentData().toString().toStdString();
       e.wallCert = s(fireWallCert->text());
       e.eaveCert = s(fireEaveCert->text());
       e.roofCert = s(fireRoofCert->text());

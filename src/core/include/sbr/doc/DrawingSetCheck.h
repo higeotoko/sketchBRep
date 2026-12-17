@@ -13,6 +13,8 @@
 
 #include <gp_Pnt2d.hxx>
 
+#include "sbr/doc/Object.h"  // ObjectId
+
 namespace sbr::doc {
 
 class Document;
@@ -51,6 +53,21 @@ struct DrawingSetFinding {
 // statement_missing also tells the elevations that mark the 外壁 in the 延焼のおそれのある部分 without the 軒裏 over it
 // (模擬審査 S-5; a warning when written 未入力).
 std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document, const DrawingSet& set);
+
+// Lane drawcheck §12 (ペルソナ 2 G-02): the parts of the building (roofs, eaves of a canopy, balconies, bay windows, walls)
+// whose plan outline goes past the site's boundary: per part and boundary edge, how far (mm, the furthest of its corners),
+// and whether that edge is a road's (法第44条第1項: no building 道路に突き出して — an error) or a neighbour's (the 敷地 of
+// 令第1条第一号 is the land the building stands on; the part over the next land is not ruled on here — a warning). Nothing
+// without a site boundary. check_drawing_set's 'model' (over_site_boundary) and stage 6 tell them.
+struct SiteOverhang {
+  ObjectId part;
+  std::string name, kind;
+  std::size_t edge = 0;  // the boundary's edge (its first vertex, 0-based)
+  bool road = false;
+  double overMm = 0;
+};
+std::vector<SiteOverhang> siteOverhangs(const Document& document);
+std::string siteOverhangText(const SiteOverhang& overhang);  // one line, Japanese
 
 // The severity of a finding's kind, including draw::checkSheet's kinds and the model's (check_drawing_set's 'model').
 std::string drawingFindingSeverity(const std::string& kind);

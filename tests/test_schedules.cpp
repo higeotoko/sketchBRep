@@ -3466,7 +3466,8 @@ TEST_F(Schedules, FireSpreadUsesTheRoadCenterAndExteriorFaceWithDifferentDistanc
   ASSERT_NE(at(lower), study.openings.end());
   ASSERT_NE(at(upper), study.openings.end());
   EXPECT_EQ(at(lower)->status, FireSpreadStudy::Status::BeyondStudiedLines) << at(lower)->note;
-  EXPECT_EQ(at(upper)->status, FireSpreadStudy::Status::EquipmentReview) << at(upper)->note;
+  // lane drawcheck §12 (G-05): no 防火設備 given on it: 未入力, told apart from one given
+  EXPECT_EQ(at(upper)->status, FireSpreadStudy::Status::EquipmentMissing) << at(upper)->note;
   ASSERT_TRUE(at(upper)->distance.has_value());
   const auto& row = at(upper)->row;
   EXPECT_NEAR(*at(upper)->distance, row.center.Y() - row.depth + 2500, 1e-6);
@@ -3508,7 +3509,7 @@ TEST_F(Schedules, FireSpreadUsesTheRoadCenterAndExteriorFaceWithDifferentDistanc
     ASSERT_NE(entry, boundaryStudy.openings.end());
     ASSERT_TRUE(entry->distance.has_value());
     EXPECT_NEAR(*entry->distance, 5000 + delta * 500, 1e-6);
-    EXPECT_EQ(entry->status, delta == 0 ? FireSpreadStudy::Status::EquipmentReview : FireSpreadStudy::Status::BeyondStudiedLines);
+    EXPECT_EQ(entry->status, delta == 0 ? FireSpreadStudy::Status::EquipmentMissing : FireSpreadStudy::Status::BeyondStudiedLines);
   }
 }
 

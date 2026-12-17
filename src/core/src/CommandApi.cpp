@@ -6706,10 +6706,13 @@ const std::vector<CommandDef>& commands() {
        "smoke exhaust; out of the rule but always 要確認; 'source' required), stove_zone: the finish within the こんろ zone, a name on the interior "
        "materials (set_interior_materials)}}. Never chosen from the wall's layers by guess. One undo step. permit_checks "
        "stage 10 compares them by the fire zone (法22条・法23条・法61条/令136条の2・法62条) and the elevations write them on "
-       "the outer walls in the 延焼のおそれのある部分.",
+       "the outer walls in the 延焼のおそれのある部分. 'building' (lane drawcheck §12): in a 防火地域 / 準防火地域, the building's "
+       "construction by 令第136条の2 (a code of part building: b_107 / b_108_4 第一号イ, b_107_2 / b_109_3 第二号イ, b_time 各号ロ "
+       "延焼防止時間); stage 10's row 建築物の防火上の構造 compares it with the 号 the storeys and the 延べ面積 give.",
        SCHEMA({"type": "object", "properties": {"wall": {"type": "string"}, "wall_cert": {"type": "string"},
                "eave": {"type": "string"}, "eave_cert": {"type": "string"}, "roof": {"type": "string"},
-               "roof_cert": {"type": "string"}, "source": {"type": "string"}, "kitchens": {"type": "object"}}}),
+               "roof_cert": {"type": "string"}, "source": {"type": "string"}, "kitchens": {"type": "object"},
+               "building": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          doc::FireEnvelope e;
          e.wall = a.value("wall", std::string());
@@ -6719,6 +6722,7 @@ const std::vector<CommandDef>& commands() {
          e.roof = a.value("roof", std::string());
          e.roofCert = a.value("roof_cert", std::string());
          e.source = a.value("source", std::string());
+         e.building = a.value("building", std::string());
          if (a.contains("kitchens")) {
            if (!a.at("kitchens").is_object()) throw ApiError("kitchens is an object {room id: {method, stove_zone}}");
            for (const auto& [room, k] : a.at("kitchens").items()) {
@@ -8931,7 +8935,10 @@ const std::vector<CommandDef>& commands() {
        "statement_missing (what 施行規則 第1条の3 asks the plans / sections for: 住宅用防災機器, 階段・手すり, 床高・防湿・換気孔・"
        "ねずみよけ, 地盤面・各階の高さ・軒の出 ...; found on any sheet counts, 第6項), drawing_off_paper / drawing_off_frame (lines), "
        "scale_mismatch (one kind of drawing at different scales), small_text (under 2.5 mm, or the person's smaller choice), "
-       "height_mismatch (one level - 地盤面, GL, each FL - at different heights on different sheets). "
+       "height_mismatch (one level - 地盤面, GL, each FL - at different heights on different sheets). 'model' also has "
+       "over_site_boundary (a roof, canopy, balcony, bay window or wall past the site's boundary: error on a road's side, 法第44条第1項; "
+       "warning on a neighbour's; part, edge, over_mm), fire_equipment_missing (warning: in a 防火地域 / 準防火地域, openings in the "
+       "延焼のおそれのある部分 with no 防火設備 given, 法第61条) and fire_opening_unread (openings whose storey could not be read). "
        "'errors' and 'warnings' count them. 'content' false: only the words' checks of before.",
        SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "limit": {"type": "integer"},
                "scale": {"type": "number"}, "content": {"type": "boolean"}, "purpose": {"enum": ["all", "submit", "keep"]}}}),
@@ -9010,6 +9017,44 @@ const std::vector<CommandDef>& commands() {
              model.push_back({{"kind", "earth_floor_not_shaped"}, {"severity", doc::drawingFindingSeverity("earth_floor_not_shaped")},
                               {"text", joined}, {"count", issues.size()}});
              tally(doc::drawingFindingSeverity("earth_floor_not_shaped"));
+             ++total;
+           }
+         }
+         // Lane drawcheck §12 (ペルソナ 2 G-02): a roof, a canopy, a balcony past the site's boundary (法第44条 on a road's side).
+         if (wanted.empty())
+           for (const doc::SiteOverhang& o : doc::siteOverhangs(m.document())) {
+             const std::string severity = o.road ? "error" : "warning";
+             model.push_back({{"kind", "over_site_boundary"}, {"severity", severity}, {"text", doc::siteOverhangText(o)},
+                              {"part", o.part}, {"edge", o.edge + 1}, {"road", o.road}, {"over_mm", std::round(o.overMm)},
+                              {"basis", o.road ? "建築基準法 第44条第1項（道路内の建築制限）" : "建築基準法施行令 第1条第一号（敷地）"}});
+             tally(severity);
+             ++total;
+           }
+         // Lane drawcheck §12 (ペルソナ 2 G-05): in a 防火地域 / 準防火地域, the openings in the 延焼のおそれのある部分 with no
+         // 防火設備 given (法第61条), and those whose storey could not be read (not compared at all).
+         if (wanted.empty()) {
+           const auto fire = doc::fireSpreadStudy(m.document(), false, true);
+           json missing = json::array(), unread = json::array();
+           for (const auto& r : fire.openings) {
+             if (r.status == doc::FireSpreadStudy::Status::EquipmentMissing) missing.push_back(r.row.mark.empty() ? r.row.host : r.row.mark);
+             if (r.status == doc::FireSpreadStudy::Status::Unchecked && r.note == "開口の所属階を確認")
+               unread.push_back(r.row.mark.empty() ? r.row.host : r.row.mark);
+           }
+           if (!missing.empty()) {
+             model.push_back({{"kind", "fire_equipment_missing"}, {"severity", "warning"},
+                              {"text", "延焼のおそれのある部分の外壁の開口 " + std::to_string(missing.size()) +
+                                           " か所に防火設備が未入力です（防火地域・準防火地域：建築基準法 第61条）。開口を選んで防火設備を入れます"
+                                           "（AI では set_opening_fire_equipment）。表「外壁・軒裏・開口部の延焼確認」に「防火設備が未入力」と出ています。"},
+                              {"openings", missing}, {"basis", "建築基準法 第61条"}});
+             tally("warning");
+             ++total;
+           }
+           if (!unread.empty()) {
+             model.push_back({{"kind", "fire_opening_unread"}, {"severity", "warning"},
+                              {"text", "開口 " + std::to_string(unread.size()) + " か所の階を読めず、延焼のおそれのある部分の照合をしていません"
+                                       "（開口が載る壁の階と、開口の高さを確かめます）。"},
+                              {"openings", unread}});
+             tally("warning");
              ++total;
            }
          }

@@ -10123,7 +10123,8 @@ void MainWindow::showFireSpreadReview() {
       TopoDS_Compound highlighted;
       builder.MakeCompound(highlighted);
       for (const auto& entry : study->openings)
-        if (entry.status == doc::FireSpreadStudy::Status::EquipmentReview && !entry.marker.IsNull())
+        if ((entry.status == doc::FireSpreadStudy::Status::EquipmentReview ||
+             entry.status == doc::FireSpreadStudy::Status::EquipmentMissing) && !entry.marker.IsNull())
           builder.Add(highlighted, entry.marker);
       if (highlighted.NbChildren() > 0) shapes.emplace_back(highlighted, openingColor);
     }
