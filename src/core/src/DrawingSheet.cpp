@@ -2274,6 +2274,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   std::vector<std::vector<gp_Pnt2d>> spotsOf(narrow.size());  // each one's places, for the last pass below
   std::vector<gp_Pnt2d> middles(narrow.size());
   std::vector<bool> moved(narrow.size(), false);
+  std::set<std::size_t> led;  // taken out on a leader (§13)
   for (std::size_t ni = 0; ni < narrow.size(); ++ni) {
     const Narrow& n = narrow[ni];
     pending.erase(n.item);
@@ -2346,10 +2347,57 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         placed = true;
         break;
       }
+    // Lane drawcheck §13 (例題H の耐力壁配置図・金物算定平面図・断熱範囲図: 455・455 on the side the values face the grid
+    // bubbles; one went under the line, the other's places all touched the bubble at its span's end): taken out (引き出し)
+    // on a leader from the middle of its dimension line to the nearest clear place, as drafters lead out a value with no
+    // room (and as the other dimensions' values, placeTieredValues step 3): rings 2.5 mm apart, 16 ways, on its own slant
+    // then level; clear of every word (the narrow values not placed yet counted where they would be written smaller) and
+    // of every line that does not stop at words; the leader across no word. Only where that fails, smaller as before.
+    std::optional<gp_Pnt2d> leaderFrom, leaderTo;
+    if (!placed) {
+      std::vector<Item> obstacles;
+      for (std::size_t k : words) obstacles.push_back(items[k]);
+      for (std::size_t mj = ni + 1; mj < narrow.size(); ++mj) {
+        Item later = items[narrow[mj].item];
+        later.height = narrow[mj].fit;
+        obstacles.push_back(later);
+      }
+      std::vector<const Item*> wordPointers;
+      for (const Item& o : obstacles) wordPointers.push_back(&o);
+      const gp_Pnt2d from(middle.XY() - up.XY() * (1.0 * s));  // the middle of its dimension line
+      const double ownAngle = v.angle;
+      Item tried = v;
+      for (int ring = 1; ring <= 6 && !leaderTo; ++ring)
+        for (int a = 0; a < 32 && !leaderTo; ++a) {
+          tried.angle = a % 2 == 0 ? ownAngle : 0.0;
+          if (a % 2 == 1 && std::abs(ownAngle) < 1e-9) continue;
+          const double t = (a / 2) * M_PI / 8;
+          tried.points.front() = middle.Translated(gp_Vec2d(std::cos(t) * ring * 2.5 * s, std::sin(t) * ring * 2.5 * s));
+          if (!textIsClear(tried, obstacles, s, kLabelGap) || !textIsClear(tried, lines, s, 0.0)) continue;
+          const auto c = wordCorners(tried, s);
+          const std::array<gp_Pnt2d, 4> sides{gp_Pnt2d((c[0].XY() + c[1].XY()) / 2), gp_Pnt2d((c[1].XY() + c[2].XY()) / 2),
+                                              gp_Pnt2d((c[2].XY() + c[3].XY()) / 2), gp_Pnt2d((c[3].XY() + c[0].XY()) / 2)};
+          gp_Pnt2d near = sides[0];
+          for (const gp_Pnt2d& q : sides)
+            if (q.Distance(from) < near.Distance(from)) near = q;
+          const auto parts = clearOfText(from, near, wordPointers, s, 0.3);
+          if (parts.size() != 1 || parts.front().first.Distance(from) > 1e-6 || parts.front().second.Distance(near) > 1e-6) continue;
+          leaderFrom = from;
+          leaderTo = near;
+          v.points.front() = tried.points.front();
+          v.angle = tried.angle;
+          placed = true;
+        }
+    }
     spotsOf[ni] = spots;
     middles[ni] = middle;
     moved[ni] = placed;
     if (!placed) v.height = n.fit;  // between its ticks, smaller (as before)
+    if (leaderTo) {
+      led.insert(ni);  // fixed: the last pass does not move it (no shrunk value can come on it, counted above)
+      // A leader under 1 mm says nothing (the value moved a little along its own line, still over its span): none then.
+      if (leaderFrom->Distance(*leaderTo) >= 1.0 * s) items.push_back(line(Pen::Text, *leaderFrom, *leaderTo));  // (v not used after)
+    }
   }
   // The last pass: a value written smaller where it is (no place found) may lie under one placed before it, which did
   // not count it (it was not placed yet: 例題H の 1FL 平面図 1:150, 「1,100」 over its middle on 「1,127」「740」). That one
@@ -2363,7 +2411,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     if (moved[ni]) continue;
     const Item& small = items[narrow[ni].item];
     for (std::size_t mi = 0; mi < narrow.size(); ++mi) {
-      if (!moved[mi] || textIsClear(small, {items[narrow[mi].item]}, s, 0.3)) continue;
+      if (!moved[mi] || led.count(mi) || textIsClear(small, {items[narrow[mi].item]}, s, 0.3)) continue;
       Item& v = items[narrow[mi].item];
       std::vector<Item> words;
       for (std::size_t k = 0; k < items.size(); ++k)
