@@ -15023,9 +15023,13 @@ void GuiPhase1::timberQuantitiesAndFramingExport() {
     const auto matchedCsv = matched.readAll();
     for (const auto& row : floor.at("rows")) {
       const auto mark = row.at("mark").get<std::string>();
+      // Lane structdraw (the owner's decision 2026-12-17): a 床伏図 does not draw the sheathing's layout nor mark each sheet;
+      // it is read from the note (kind, thickness, nails) and its mark is in the take-off (部材符号表, the CSV).
+      const bool sheathing = row.value("role", std::string()) == "floor_sheathing" ||
+                             (mark.size() > 1 && mark[0] == 'P' && std::isdigit(static_cast<unsigned char>(mark[1])));
       bool shown = false;
       for (const auto& item : drawing.sheet()->items)
-        if (item.text.rfind(mark + " ", 0) == 0) shown = true;
+        if (sheathing ? item.text.rfind("床下地合板：", 0) == 0 : item.text.rfind(mark + " ", 0) == 0) shown = true;
       QVERIFY2(shown, mark.c_str());
       QVERIFY(matchedCsv.contains(mark.c_str()));
     }

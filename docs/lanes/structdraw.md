@@ -100,3 +100,10 @@ C-1〜C-7、D-1〜D-3 は手を付けていない。とくに C-1（伏図の注
 - 確かめ：ビルド ok（sbr_core_tests・sbr_cli・SketchBRep。画面の入力欄も足したので本体もビルドした）。関係のテスト StructDraw・Posts・Quantities・GoldenSheets・FrameInteriorSills・DrawLabels・WallLayerLines・Schedules ほか 189 本が通過。golden は変わらない。
 - 例題の写し（G・H・N）：`check_drawing_set` は 0 のまま。紙の数 G 116・H 118・N 109。G の 2階床伏図の注記は「床下地合板：構造用合板 特類 2級 t28　厚 28 mm　くぎ・間隔 未入力（構造の仕様）…」。例題にはくぎの入力が無いので「未入力」と出る（推測しない）。
 - 気付いた事：G の 1階床伏図は「構造用合板 特類 2級 t28　厚 12 mm」と出る。構造・材料の入力の床下地合板の行（t28）は 1 つで、1 階（根太＋合板 12、docs/458 の決定）と 2 階（28）の両方に掛かるため。注記は模型の厚さをそのまま書いているので、等級の「t28」は例題の入力の側で直す（材料の行から厚さを外す）のがよい。
+
+## 9. 追加：GUI のテスト（本線の確かめで落ちた 1 件）
+
+- `GuiPhase1::timberQuantitiesAndFramingExport`：2階床組の拾い出しの符号が全部、伏図の紙に「符号 ＋空白」で出る前提だった（P02 で落ちた）。決定 3 で合板は符号を図に書かないので、合板の行（役割 floor_sheathing、または P＋数字）は、紙に「床下地合板：」の注記があることと、書き出した CSV（部材符号表と同じ拾い出し）に符号があることを確かめるようにした。ほかの材は前のとおり。
+- 合板・小屋束・柱の記号・伏図・構造の仕様の画面を見ている GUI テストを探して流した（Windows の実表示、このレーンのビルド）：
+  - `sbr_gui_tests`：timberQuantitiesAndFramingExport・timberStairwellRegenerationMatchesDialogAndExports・drawingWordDraggedOnPreview・gridBubbleDraggedOnPreview・structureInputsFromTheScreen・jointProductsFromTheScreen・steelFloorPostProductsFromTheScreen：全部通過。
+  - bearingwall・frame_beam_supports・gridframe・owner_small・wallframe・kanabakari・hdraw・drawhub・layout・f6・table_columns・fire_lane・rules_fire の GUI テスト：全部通過（drawhub 1 件は前から飛ばし）。
