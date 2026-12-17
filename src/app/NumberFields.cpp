@@ -43,8 +43,11 @@ NumberSpinBox::NumberSpinBox(Kind kind, QWidget* parent) : QDoubleSpinBox(parent
   setCorrectionMode(QAbstractSpinBox::CorrectToPreviousValue);
   connect(lineEdit(), &QLineEdit::textEdited, this, [this] { typed_ = true; });
   connect(this, &QAbstractSpinBox::editingFinished, this, [this] { typed_ = false; });
-  setToolTip(kind == Kind::Length ? tr("mm で入れます。「1.69m」「169cm」のように単位を付けても、全角の数字でも入ります")
-                                  : tr("全角の数字でも入ります"));
+  setToolTip(kind == Kind::Length    ? tr("mm で入れます。「1.69m」「169cm」のように単位を付けても、全角の数字でも入ります")
+             : kind == Kind::Bearing ? tr("度分秒（5°15′30″、5度15分）でも、10 進の度（5.25）でも入ります。"
+                                          "向きは「東へ」「西へ」か符号（＋が東へ）で")
+                                     : tr("全角の数字でも入ります"));
+  if (kind == Kind::Bearing) setDecimals(6);  // a second is 0.00028°
 }
 
 std::optional<double> NumberSpinBox::read(const QString& text) const {
@@ -52,6 +55,7 @@ std::optional<double> NumberSpinBox::read(const QString& text) const {
   if (!prefix().isEmpty() && s.startsWith(prefix())) s.remove(0, prefix().size());
   const QString suffixWords = suffix().trimmed();
   QString n = normalizedNumberText(s);
+  if (kind_ == Kind::Bearing) return units::parseBearing(n.toStdString());
   if (kind_ == Kind::Length || suffixWords == QStringLiteral("mm")) {
     // The field's own suffix (" mm") is the default unit: 「1650 mm」 is 1650. A unit typed before it (「1.69m mm」, the
     // suffix left in the field) is the one meant.
@@ -74,6 +78,11 @@ QValidator::State NumberSpinBox::validate(QString& input, int& pos) const {
   return QValidator::Acceptable;
 }
 
+QString NumberSpinBox::textFromValue(double value) const {
+  if (kind_ == Kind::Bearing) return QString::fromStdString(units::formatBearing(value));
+  return QDoubleSpinBox::textFromValue(value);
+}
+
 double NumberSpinBox::valueFromText(const QString& text) const {
   const auto v = read(text);
   return v ? *v : value();
@@ -81,7 +90,9 @@ double NumberSpinBox::valueFromText(const QString& text) const {
 
 void NumberSpinBox::fixup(QString& input) const {
   const auto v = read(input);
-  const QString unit = kind_ == Kind::Length ? tr("（例：1690、1.69m）") : QString();
+  const QString unit = kind_ == Kind::Length    ? tr("（例：1690、1.69m）")
+                       : kind_ == Kind::Bearing ? tr("（例：西へ 5°15′、5°15′30″、-5.25）")
+                                                : QString();
   if (!v) refuse(tr("「%1」は数値として読めません%2。元の値 %3 のままです").arg(input.trimmed(), unit, textFromValue(value())));
   else
     refuse(tr("%1 は、この欄の範囲（%2〜%3）の外です。元の値 %4 のままです")

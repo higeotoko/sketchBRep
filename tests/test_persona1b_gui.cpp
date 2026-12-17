@@ -10,8 +10,16 @@
 #include <nlohmann/json.hpp>
 #include <QDockWidget>
 #include <QScreen>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QLabel>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QTableWidget>
 #include "MainWindow.h"
 #include "NumberFields.h"
+#include "WallQuantityDialog.h"
+#include "sbr/api/CommandApi.h"
 #include "WindowFit.h"
 #include "Tools.h"
 #include "Viewport.h"
@@ -95,6 +103,9 @@ class Persona1b : public QObject {
     field->setRange(1, 100000);
     host.show();
     QVERIFY(QTest::qWaitForWindowExposed(&host));
+    // Leaving the field (clearFocus) ends the edit only in the active window (another program in front: no focus out).
+    host.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&host));
     const auto type = [&](const QString& text) {
       field->setFocus();
       field->selectAll();
@@ -156,6 +167,136 @@ class Persona1b : public QObject {
     // A column beside the properties: they keep their height (it was cut to a few rows when stacked).
     QVERIFY2(properties->height() >= before * 9 / 10, qPrintable(QStringLiteral("%1 -> %2").arg(before).arg(properties->height())));
     QVERIFY(area.contains(window.frameGeometry()));
+  }
+
+  // G-12・U-12 (§8): an opening set out from a grid line in the properties; the heading names what is selected.
+  void openingFromAGridLineAndTheHeading() {
+    House h;
+    QVERIFY(h.setUp());
+    auto& m = h.window.modeler();
+    sbr::api::CommandApi api(m);
+    const auto made = nlohmann::json::parse(api.execute(nlohmann::json{
+        {"command", "create_grid"},
+        {"args", {{"origin", {0, 0, 0}}, {"x_spacings", {910, 910, 910, 910, 910, 910}}, {"y_spacings", {4000}}}}}.dump()));
+    QVERIFY2(made.value("ok", false), made.dump().c_str());
+    doc::ObjectId wall;
+    for (const auto& o : m.document().objects())
+      if (const auto list = doc::Modeler::openingsIn(m.document(), o.id); list && o.attributes.count("kind") &&
+          o.attributes.at("kind") == "wall" && m.document().worldBounds(o).CornerMax().Y() < 200)
+        wall = o.id;
+    QVERIFY(!wall.empty());
+    const auto placed = m.placeOpenings(wall, gp_Dir(0, -1, 0), 1, 780, 1100, 900);
+    QVERIFY(placed);
+    wall = *placed;
+    h.window.setSelection({wall});
+    QTest::qWait(50);
+    auto* heading = h.window.findChild<QLabel*>(QStringLiteral("attributesHeading"));
+    QVERIFY(heading);
+    QVERIFY2(heading->text().contains(QStringLiteral("属性：")), qPrintable(heading->text()));
+    auto* line = h.window.findChild<QComboBox*>(QStringLiteral("openingGridLine1"));
+    auto* distance = h.window.findChild<QDoubleSpinBox*>(QStringLiteral("openingGridDistance1"));
+    QVERIFY(line && distance);
+    const int x3 = line->findText(QStringLiteral("通り芯 X3"));
+    QVERIFY(x3 >= 0);
+    line->setCurrentIndex(x3);
+    distance->setFocus();
+    distance->selectAll();
+    QTest::keyClicks(distance, QStringLiteral("0"));
+    QTest::keyClick(distance, Qt::Key_Return);
+    QTest::qWait(80);
+    const auto now = m.openings(wall);
+    QVERIFY(now && now->size() == 1);
+    QVERIFY2(std::abs(now->front().center.X() - 1820.0) < 0.5, qPrintable(QString::number(now->front().center.X())));
+  }
+
+  // K-18 (§8): a balcony changed in the properties stays selected (it is made again with a new id).
+  void balconyStaysSelected() {
+    House h;
+    QVERIFY(h.setUp());
+    auto& m = h.window.modeler();
+    doc::ObjectId wall;
+    for (const auto& o : m.document().objects())
+      if (o.attributes.count("kind") && o.attributes.at("kind") == "wall" && m.document().worldBounds(o).CornerMax().Y() < 200) wall = o.id;
+    QVERIFY(!wall.empty());
+    const auto spec = m.defaultBalcony(wall);
+    if (!spec) QSKIP(qPrintable(QString::fromStdString(spec.error())));
+    const auto made = m.createBalcony(*spec);
+    if (!made) QSKIP(qPrintable(QString::fromStdString(made.error())));
+    h.window.setSelection({*made});
+    QTest::qWait(50);
+    auto* width = h.window.findChild<QDoubleSpinBox*>(QStringLiteral("balconySize_width"));
+    QVERIFY(width);
+    width->setFocus();
+    width->selectAll();
+    QTest::keyClicks(width, QString::number(spec->width + 910));
+    QTest::keyClick(width, Qt::Key_Return);
+    QTest::qWait(100);
+    const auto selected = h.window.selection();
+    QCOMPARE(selected.size(), std::size_t(1));
+    const auto now = m.balconySpec(selected.front());
+    QVERIFY(now);
+    QCOMPARE(now->width, spec->width + 910);
+    QVERIFY(h.window.findChild<QDoubleSpinBox*>(QStringLiteral("balconySize_width")));
+    int balconies = 0;
+    for (const auto& o : m.document().objects()) balconies += o.attributes.count("kind") && o.attributes.at("kind") == "balcony";
+    QCOMPARE(balconies, 1);
+  }
+
+  // G-18 (§8): the north field takes degrees and minutes and its side, and says it by the side.
+  void northInDegreesAndMinutes() {
+    QWidget host;
+    auto* field = new sbr::app::NumberSpinBox(sbr::app::NumberSpinBox::Kind::Bearing, &host);
+    field->setRange(-180, 180);
+    field->setValue(0);
+    host.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&host));
+    // Leaving the field (clearFocus) ends the edit only in the active window (another program in front: no focus out).
+    host.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&host));
+    field->setFocus();
+    field->selectAll();
+    {
+      QKeyEvent press(QEvent::KeyPress, Qt::Key_unknown, Qt::NoModifier, QString::fromUtf8("西へ５°１５′"));
+      QApplication::sendEvent(field, &press);
+    }
+    QTest::keyClick(field, Qt::Key_Return);
+    QTest::qWait(20);
+    QVERIFY2(std::abs(field->value() + 5.25) < 1e-6, qPrintable(QString::number(field->value())));
+    QCOMPARE(field->text(), QString::fromUtf8("西へ 5°15′"));
+  }
+
+  // U-03 (§8): the wall quantity window - 保存して閉じる｜保存｜キャンセル, no default button, the results as tall as their rows,
+  // and closing with inputs not saved asks first.
+  void wallQuantityWindowButtons() {
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    sbr::app::WallQuantityDialog dialog(&window);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    auto* box = dialog.findChild<QDialogButtonBox*>(QStringLiteral("wallQuantityButtons"));
+    QVERIFY(box && box->button(QDialogButtonBox::Ok) && box->button(QDialogButtonBox::Apply) && box->button(QDialogButtonBox::Cancel));
+    // Only 保存して閉じる may be the default (the button box makes its accept button so, as in the other windows); never
+    // 階を追加 or another button of the window.
+    for (auto* b : dialog.findChildren<QPushButton*>())
+      if (b != box->button(QDialogButtonBox::Ok)) QVERIFY2(!b->isDefault(), qPrintable(b->text()));
+    auto* wind = dialog.findChild<QLineEdit*>(QStringLiteral("wallWindCoefficient"));
+    QVERIFY(wind);
+    wind->setText(QStringLiteral("60"));
+    bool asked = false;
+    QTimer::singleShot(100, [&] {
+      if (auto* ask = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+        asked = ask->objectName() == QStringLiteral("wallQuantityUnsaved");
+        ask->button(QMessageBox::Cancel)->click();  // 戻る
+      }
+    });
+    dialog.reject();
+    QVERIFY(asked);
+    QVERIFY(dialog.isVisible());  // 戻る: still open
+    wind->setText(QString());
+    dialog.reload();
+    dialog.reject();  // nothing changed: closes without asking
+    QVERIFY(!dialog.isVisible());
   }
 };
 

@@ -14,6 +14,8 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
+#include <QScrollBar>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSpinBox>
@@ -484,24 +486,38 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   setup(results_, {tr("階"), tr("方向"), tr("存在 m"), tr("地震必要 m"), tr("風必要 m"), tr("必要 m"),
                    tr("評価・理由")});
   results_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-  results_->setMaximumHeight(165);
+  results_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);  // lane persona1b (U-03): as tall as its rows
   layout->addWidget(results_);
   quarter_ = new QTableWidget(this);
   quarter_->setObjectName(QStringLiteral("wallQuarterResults"));
   setup(quarter_, {tr("階"), tr("方向"), tr("側端（低い側）充足率"), tr("側端（高い側）充足率"), tr("壁率比"),
                    tr("四分割法の評価・理由")});
   quarter_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-  quarter_->setMaximumHeight(140);
+  quarter_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   layout->addWidget(quarter_);
   status_ = new QLabel(this);
   status_->setWordWrap(true);
   status_->setObjectName(QStringLiteral("wallQuantityStatus"));
   layout->addWidget(status_);
-  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
-  auto* apply = buttons->addButton(tr("入力をモデルに保存（Undo可）"), QDialogButtonBox::ActionRole);
-  auto* reloadButton = buttons->addButton(tr("モデルから再読込"), QDialogButtonBox::ActionRole);
-  auto* exportButton = buttons->addButton(tr("比較表CSV..."), QDialogButtonBox::ActionRole);
-  layout->addWidget(buttons);
+  // Lane persona1b (U-03・U-14): as the other windows - the main ones at the right (保存して閉じる｜保存｜キャンセル),
+  // reading again and the CSV apart at the left; no button of the window as the default (Enter in a field adds no storey); the box makes 保存して閉じる so, as the other windows' OK.
+  auto* bottom = new QHBoxLayout;
+  auto* reloadButton = new QPushButton(tr("モデルから読み直す"), this);
+  reloadButton->setToolTip(tr("モデルに保存した入力を読み直します（ここで変えて保存していない入力は消えます）"));
+  auto* exportButton = new QPushButton(tr("比較表CSV..."), this);
+  bottom->addWidget(reloadButton);
+  bottom->addWidget(exportButton);
+  bottom->addStretch(1);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Apply | QDialogButtonBox::Cancel, this);
+  buttons->setObjectName(QStringLiteral("wallQuantityButtons"));
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("保存して閉じる"));
+  auto* apply = buttons->button(QDialogButtonBox::Apply);
+  apply->setText(tr("保存"));
+  apply->setToolTip(tr("入力をモデルに保存します（編集 › 元に戻す で戻せます）。窓は開いたまま"));
+  buttons->button(QDialogButtonBox::Cancel)->setText(tr("キャンセル"));
+  buttons->button(QDialogButtonBox::Cancel)->setToolTip(tr("保存しないで閉じます（変えた入力がある時は聞きます）"));
+  bottom->addWidget(buttons);
+  layout->addLayout(bottom);
   debounce_ = new QTimer(this);
   debounce_->setInterval(150);
   debounce_->setSingleShot(true);
@@ -514,7 +530,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
       results_->setRowCount(0);
       if (quarter_) quarter_->setRowCount(0);
       status_->setText(tr(
-          "モデルが変更されました。再読込で最新のモデルを取得してください（入力中の変更は破棄されます）。"));
+          "モデルが変わりました。「モデルから読み直す」で今のモデルを読みます（ここで変えて保存していない入力は消えます）。"));
     }
   });
   poll_->start();
@@ -638,6 +654,15 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
     }
   });
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+  connect(buttons, &QDialogButtonBox::accepted, this, [this] {
+    const auto s = applyInputs();
+    if (!s) status_->setText(QString::fromStdString(s.message()));
+    else QDialog::accept();
+  });
+  for (auto* b : findChildren<QPushButton*>()) {
+    b->setAutoDefault(false);
+    b->setDefault(false);
+  }
   reload();
 }
 void WallQuantityDialog::addFloor(const std::string& value) {
@@ -815,9 +840,10 @@ void WallQuantityDialog::reload() {
   }
   filling_ = false;
   refreshNow();
+  savedInputs_ = inputs();
   if (fromModel)
     status_->setText(tr("階の行は、モデルから読んだ床面積・平面の範囲・見付面積で埋めました（まだ保存していません）。"
-                        "確かめて、荷重・下屋などを足し、「入力をモデルに保存」を押します。") +
+                        "確かめて、荷重・下屋などを足し、「保存」を押します。") +
                      QStringLiteral("\n") + status_->text());
 }
 std::string WallQuantityDialog::inputs() const {
@@ -931,7 +957,7 @@ void WallQuantityDialog::refreshNow() {
   results_->setRowCount(0);
       if (quarter_) quarter_->setRowCount(0);
   if (window_->modeler().history().revision() != revision_) {
-    status_->setText(tr("モデルが変更されました。再読込が必要です。"));
+    status_->setText(tr("モデルが変わりました。「モデルから読み直す」を押します。"));
     return;
   }
   try {
@@ -987,9 +1013,10 @@ void WallQuantityDialog::refreshNow() {
       results_->setItem(r++, c, new QTableWidgetItem(status));
     }
     showColumns();  // lane colsize
+    fitResults();
     status_->setText(
-        tr("開いた時点のモデル・編集中の入力による比較。入力をモデルに保存すると、保存・Undo・架構チェックに"
-           "反映されます。"));
+        tr("開いた時のモデルと、ここの入力での比較です。「保存」でモデルに入り、ファイルの保存・元に戻す・架構チェックに"
+           "効きます。"));
   } catch (const std::exception& e) {
     status_->setText(QString::fromUtf8(e.what()));
   }
@@ -1017,6 +1044,38 @@ void WallQuantityDialog::showColumns() {
     // The status line says what is wrong with the inputs.
   }
 }
+void WallQuantityDialog::fitResults() {
+  for (QTableWidget* t : {results_, quarter_}) {
+    if (!t) continue;
+    // The header, every row, and room for the sideways bar (the reasons are long): nothing scrolls up and down.
+    int h = t->horizontalHeader()->sizeHint().height() + 2 * t->frameWidth() + t->horizontalScrollBar()->sizeHint().height();
+    for (int r = 0; r < t->rowCount(); ++r) h += t->rowHeight(r);
+    t->setFixedHeight(h + (t->rowCount() ? 0 : t->verticalHeader()->defaultSectionSize()));
+  }
+}
+
+void WallQuantityDialog::reject() {
+  if (inputs() != savedInputs_) {
+    QMessageBox ask(QMessageBox::Question, tr("木造の壁量"), tr("変えた入力をモデルに保存していません。保存しますか？"),
+                    QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
+    ask.setObjectName(QStringLiteral("wallQuantityUnsaved"));
+    ask.button(QMessageBox::Save)->setText(tr("保存して閉じる"));
+    ask.button(QMessageBox::Discard)->setText(tr("保存しないで閉じる"));
+    ask.button(QMessageBox::Cancel)->setText(tr("戻る"));
+    ask.setDefaultButton(QMessageBox::Cancel);
+    const int answer = ask.exec();
+    if (answer == QMessageBox::Cancel) return;
+    if (answer == QMessageBox::Save) {
+      const auto s = applyInputs();
+      if (!s) {
+        status_->setText(QString::fromStdString(s.message()));
+        return;
+      }
+    }
+  }
+  QDialog::reject();
+}
+
 Status WallQuantityDialog::applyInputs() {
   refreshNow();
   if (report_.empty()) return Status::failure(status_->text().toStdString());

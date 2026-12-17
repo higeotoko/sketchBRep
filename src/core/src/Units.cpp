@@ -152,4 +152,74 @@ std::string formatLength(double mm, int decimals) {
   return stream.str();
 }
 
+std::optional<double> parseBearing(std::string_view text) {
+  std::string s(trim(text));
+  double side = 1.0;
+  bool sided = false;
+  for (const auto& [word, sign] : {std::pair<std::string_view, double>{"東へ", 1.0}, {"西へ", -1.0}, {"東", 1.0}, {"西", -1.0}})
+    if (s.compare(0, word.size(), word) == 0) {
+      side = sign;
+      sided = true;
+      s.erase(0, word.size());
+      break;
+    }
+  std::string_view rest = trim(s);
+  double sign = 1.0;
+  if (!rest.empty() && (rest.front() == '-' || rest.front() == '+')) {
+    if (sided) return std::nullopt;  // 「西へ -5」: one way of saying the side
+    sign = rest.front() == '-' ? -1.0 : 1.0;
+    rest.remove_prefix(1);
+  }
+  // Up to three numbers, each with its unit or (without one) degrees, minutes, seconds in turn.
+  double parts[3] = {0.0, 0.0, 0.0};
+  bool given[3] = {false, false, false};
+  int next = 0;
+  auto startsWith = [&rest](std::string_view w) { return rest.substr(0, w.size()) == w; };
+  while (true) {
+    rest = trim(rest);
+    if (rest.empty()) break;
+    std::size_t n = 0;
+    while (n < rest.size() && (std::isdigit(static_cast<unsigned char>(rest[n])) || rest[n] == '.')) ++n;
+    if (n == 0) return std::nullopt;
+    std::istringstream number{std::string(rest.substr(0, n))};
+    number.imbue(std::locale::classic());
+    double v = 0.0;
+    if (!(number >> v) || !number.eof()) return std::nullopt;
+    rest.remove_prefix(n);
+    rest = trim(rest);
+    int slot = next;
+    for (const auto& [unit, which] :
+         {std::pair<std::string_view, int>{"°", 0}, {"度", 0}, {"″", 2}, {"′′", 2}, {"''", 2}, {"\"", 2}, {"秒", 2},
+          {"′", 1}, {"'", 1}, {"分", 1}})
+      if (startsWith(unit)) {
+        slot = which;
+        rest.remove_prefix(unit.size());
+        break;
+      }
+    if (slot > 2 || slot < next || given[slot]) return std::nullopt;
+    parts[slot] = v;
+    given[slot] = true;
+    next = slot + 1;
+  }
+  if (!given[0] && !given[1] && !given[2]) return std::nullopt;
+  if (parts[1] >= 60.0 || parts[2] >= 60.0) return std::nullopt;
+  if ((given[1] || given[2]) && parts[0] != std::floor(parts[0])) return std::nullopt;  // 5.5°30′
+  return side * sign * (parts[0] + parts[1] / 60.0 + parts[2] / 3600.0);
+}
+
+std::string formatDegreesDms(double degrees) {
+  long long seconds = std::llround(std::abs(degrees) * 3600.0);
+  const long long d = seconds / 3600, m = seconds / 60 % 60, s = seconds % 60;
+  std::string out = std::to_string(d) + "°";
+  if (m || s) out += std::to_string(m) + "′";
+  if (s) out += std::to_string(s) + "″";
+  return out;
+}
+
+std::string formatBearing(double degrees) {
+  const double a = std::remainder(degrees, 360.0);
+  if (std::llround(std::abs(a) * 3600.0) == 0) return "0°";
+  return (a > 0 ? "東へ " : "西へ ") + formatDegreesDms(a);
+}
+
 }  // namespace sbr::units

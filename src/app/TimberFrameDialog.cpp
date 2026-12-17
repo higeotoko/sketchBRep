@@ -212,6 +212,25 @@ void MainWindow::showTimberFrameDialog() {
     for (const auto& a : g->x) xNames << QString::fromStdString(a.name);
     for (const auto& a : g->y) yNames << QString::fromStdString(a.name);
   }
+  // Lane persona1b (U-17): a frame made without a grid chosen keeps its own grid inside it (例題 G): its names then, so the
+  // points read 「X7・Y1」 as on the screen, not 「6, 0」 counted from 0. Or the model's only grid.
+  if (xNames.isEmpty()) {
+    const doc::Document& d = modeler_.document();
+    std::vector<const doc::Object*> grids;
+    for (const doc::Object& o : d.objects()) {
+      const auto* group = std::get_if<doc::GroupNode>(&o.recipe.base);
+      if (group && group->grid) grids.push_back(&o);
+    }
+    const doc::Object* chosen = grids.size() == 1 ? grids.front() : nullptr;
+    for (const doc::Object* g : grids)
+      for (const doc::Object* p = g; p && !frame.empty(); p = p->parent.empty() ? nullptr : d.find(p->parent))
+        if (p->id == frame) chosen = g;
+    if (chosen) {
+      const auto& spec = *std::get<doc::GroupNode>(chosen->recipe.base).grid;
+      for (const auto& a : spec.x) xNames << QString::fromStdString(a.name);
+      for (const auto& a : spec.y) yNames << QString::fromStdString(a.name);
+    }
+  }
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("timberFrameDialog"));
   const QString frameName = frame.empty() ? QString() : QString::fromStdString(modeler_.document().find(frame)->name);
@@ -322,7 +341,7 @@ void MainWindow::showTimberFrameDialog() {
                        Qt::ToolTipRole);
   through->addItem(tr("通り芯の点を指定"), QStringLiteral("points"));
   through->setItemData(3,
-                       tr("下の表の通り芯の交点（番号、先頭は0）だけを通し柱にします。点は2階の外周の上に置きます。"
+                       tr("下の表の通り芯の交点（X7・Y1 のように通り芯の名前で）だけを通し柱にします。点は2階の外周の上に置きます。"
                           "隅を外すと令第43条第5項の警告が出ます（接合部の補強は未評価）。"),
                        Qt::ToolTipRole);
   through->setToolTip(tr("通し柱（土台から2階の軒桁まで 1 本で通す柱）の選び方。\n"

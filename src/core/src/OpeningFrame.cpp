@@ -37,7 +37,7 @@ std::string mmText(double v) {
 }  // namespace
 
 OpeningFrameProbe::OpeningFrameProbe(const Document& document, const ObjectId& wall, const gp_Dir& normal, double bottom,
-                                     double top)
+                                     double top, bool members)
     : normal_(normal.X(), normal.Y(), 0.0), u_(gp::DZ().Crossed(gp_Dir(normal.X(), normal.Y(), 0.0))) {
   const Object* host = document.find(wall);
   if (!host || top - bottom < 1.0) return;
@@ -62,6 +62,7 @@ OpeningFrameProbe::OpeningFrameProbe(const Document& document, const ObjectId& w
     }
   if (u1_ - u0_ < 1.0) return;
   readGridLines(document);  // lane persona1b (F-16)
+  if (!members) return;
   // The band of the wall at the opening's height (a little beyond the face's ends: a corner column).
   const double margin = 300.0;
   const gp_Pnt origin = gp_Pnt(0, 0, 0)
@@ -248,6 +249,17 @@ OpeningFrameCheck OpeningFrameProbe::check(double centre, double width, const st
   } else {
     out.text += "この壁には、この幅が入る柱・筋かいの無い区画がありません。";
   }
+  return out;
+}
+
+std::vector<OpeningGridDistance> openingGridDistances(const Document& document, const ObjectId& host, const gp_Pnt& centre,
+                                                      const gp_Dir& normal, double bottom, double height, double offset) {
+  std::vector<OpeningGridDistance> out;
+  const OpeningFrameProbe probe(document, host, normal, bottom, bottom + std::max(height, 2.0), false);
+  const double c = probe.along(centre);
+  for (const auto& [u, name] : probe.gridLines()) out.push_back({name, c - u, u, c, offset});
+  std::stable_sort(out.begin(), out.end(),
+                   [](const OpeningGridDistance& a, const OpeningGridDistance& b) { return std::abs(a.fromLine) < std::abs(b.fromLine); });
   return out;
 }
 

@@ -48,7 +48,9 @@ struct OpeningFrameCheck {
 class OpeningFrameProbe {
  public:
   // The wall's face facing `normal` (horizontal) and the opening's height from `bottom` to `top` (world Z).
-  OpeningFrameProbe(const Document& document, const ObjectId& wall, const gp_Dir& normal, double bottom, double top);
+  // `members` false: the face and its grid lines only (no member is read: quick, for the properties).
+  OpeningFrameProbe(const Document& document, const ObjectId& wall, const gp_Dir& normal, double bottom, double top,
+                    bool members = true);
   // u of a point along the face (left to right seen from outside: Z x normal).
   double along(const gp_Pnt& p) const;
   // An opening `width` wide centred at u = `centre`. `taken`: other openings along u (a bay over one is not clear).
@@ -76,6 +78,21 @@ class OpeningFrameProbe {
   std::vector<OpeningFrameMember> members_;
   bool foretold_ = false;
 };
+
+// Lane persona1b (G-12): an opening's centre measured from the grid lines crossing its wall's face, as a person sets it
+// out from the drawings (「通り芯 Y4 から窓の中心まで」), not from the wall's end with its finish. `fromLine`: along the face,
+// + to the right seen from the face the opening was cut from (the side its offset is measured from), from the line to the
+// opening's centre. offsetFor: the offset (from the wall's left end, as Modeler::placeOpening takes it) that puts the
+// centre `distance` from the line.
+struct OpeningGridDistance {
+  std::string line;
+  double fromLine = 0.0;
+  double lineAlong = 0.0, centreAlong = 0.0, offset = 0.0;
+  double offsetFor(double distance) const { return offset + (lineAlong + distance - centreAlong); }
+};
+// `centre`, `normal`, `bottom`, `height`, `offset`: the opening's (Modeler::OpeningInfo). Nearest line first.
+std::vector<OpeningGridDistance> openingGridDistances(const Document& document, const ObjectId& host, const gp_Pnt& centre,
+                                                      const gp_Dir& normal, double bottom, double height, double offset);
 
 // For place_openings' answer: a JSON array (text), one row per opening of `host` from index `first` (1-based) on -
 // members_in_opening, clear_bay (shift_mm etc.), text - where the frame has something to say; "[]" otherwise.

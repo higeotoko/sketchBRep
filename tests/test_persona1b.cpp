@@ -12,6 +12,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/OpeningFrame.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/Units.h"
 
 using json = nlohmann::json;
 using sbr::api::CommandApi;
@@ -111,4 +112,85 @@ TEST_F(Persona1b, OutlineNumbersAreNumbers) {
   // A words field is as typed.
   ok("set_project_outline", {{"items", {{"project_name", "Ｓ邸 新築工事"}}}});
   EXPECT_EQ(sbr::doc::projectOutline(modeler.document()).at("project_name"), "Ｓ邸 新築工事");
+}
+
+// G-12: an opening set out from a grid line: the distance from each line crossing the wall to its centre, and the
+// offset that puts the centre where the person says (the wall's end has its finish, which no drawing gives).
+TEST_F(Persona1b, OpeningSetOutFromAGridLine) {
+  ok("create_grid", {{"origin", {0, 0, 0}}, {"x_spacings", {910, 910, 910, 910}}, {"y_spacings", {3640}}});
+  const std::string first =
+      ok("create_wall", {{"points", {{-95.5, 0}, {3735.5, 0}}}, {"thickness", 191}, {"height", 2800}, {"mitre", false}})["ids"][0];
+  const auto placed = modeler.placeOpeningAt(first, gp_Dir(0, -1, 0), gp_Pnt(1500, -95.5, 900), 780, 1100, 900);
+  ASSERT_TRUE(placed);
+  const std::string wall = *placed;
+  const auto list = modeler.openings(wall);
+  ASSERT_TRUE(list);
+  ASSERT_EQ(list->size(), 1u);
+  const auto& op = list->front();
+  const auto lines = sbr::doc::openingGridDistances(modeler.document(), wall, op.center, op.normal, op.bottom, op.height, op.offset);
+  ASSERT_EQ(lines.size(), 5u);
+  // The nearest line first; the distance along the face from it to the centre.
+  const auto& near = lines.front();
+  EXPECT_NEAR(std::abs(near.fromLine), std::abs(op.center.X() - 1820.0), 1.0) << near.line;
+  // Put the centre on X2 (910): the offset from the left end, given to place.
+  const sbr::doc::OpeningGridDistance* x2 = nullptr;
+  for (const auto& l : lines)
+    if (l.line == "X2") x2 = &l;
+  ASSERT_NE(x2, nullptr);
+  ASSERT_TRUE(modeler.placeOpening(wall, op.index, x2->offsetFor(0.0), op.sill));
+  const auto moved = modeler.openings(wall);
+  ASSERT_TRUE(moved);
+  EXPECT_NEAR(moved->front().center.X(), 910.0, 0.5);
+  // And 455 to the right of X3 (seen from the face it was cut from).
+  const auto again = sbr::doc::openingGridDistances(modeler.document(), wall, moved->front().center, moved->front().normal,
+                                                    moved->front().bottom, moved->front().height, moved->front().offset);
+  for (const auto& l : again)
+    if (l.line == "X3") {
+      ASSERT_TRUE(modeler.placeOpening(wall, op.index, l.offsetFor(455.0), op.sill));
+      const auto there = modeler.openings(wall);
+      const double expected = l.lineAlong + 455.0;
+      const sbr::doc::OpeningFrameProbe probe(modeler.document(), wall, there->front().normal, there->front().bottom,
+                                              there->front().bottom + there->front().height, false);
+      EXPECT_NEAR(probe.along(there->front().center), expected, 0.5);
+    }
+}
+
+// G-18: the north as a survey gives it, and said by its side.
+TEST(Persona1bUnits, BearingInDegreesAndMinutes) {
+  using sbr::units::formatBearing;
+  using sbr::units::parseBearing;
+  EXPECT_NEAR(*parseBearing("5°15′"), 5.25, 1e-9);
+  EXPECT_NEAR(*parseBearing("5°15'30\""), 5.0 + 15.0 / 60 + 30.0 / 3600, 1e-9);
+  EXPECT_NEAR(*parseBearing("西へ 5°15′"), -5.25, 1e-9);
+  EXPECT_NEAR(*parseBearing("東5度15分"), 5.25, 1e-9);
+  EXPECT_NEAR(*parseBearing("-5.25"), -5.25, 1e-9);
+  EXPECT_NEAR(*parseBearing("5 15 30"), 5.0 + 15.0 / 60 + 30.0 / 3600, 1e-9);
+  EXPECT_FALSE(parseBearing("5°75′"));
+  EXPECT_FALSE(parseBearing("西へ -5"));
+  EXPECT_FALSE(parseBearing("北"));
+  EXPECT_FALSE(parseBearing(""));
+  EXPECT_EQ(formatBearing(-5.25), "西へ 5°15′");
+  EXPECT_EQ(formatBearing(5.0 + 15.0 / 60 + 30.0 / 3600), "東へ 5°15′30″");
+  EXPECT_EQ(formatBearing(12.0), "東へ 12°");
+  EXPECT_EQ(formatBearing(0.0), "0°");
+}
+
+// G-18・F-25: the outline says the north by its side; stage 2 counts the levels and the storeys apart.
+TEST_F(Persona1b, NorthBySideAndLevelsApartFromStoreys) {
+  ASSERT_TRUE(modeler.setSiteNorth({-5.25, "測量図", "2026-12-18"}));
+  ASSERT_TRUE(modeler.setLevels({{"", "GL", 0}, {"", "1FL", 500}, {"", "軒高", 3200}}));
+  bool north = false;
+  for (const auto& row : sbr::doc::scheduleTable(modeler.document(), 10).rows)
+    if (row.size() > 1 && row[0] == "真北") {
+      north = true;
+      EXPECT_EQ(row[1], "図面の上から西へ 5°15′");
+    }
+  EXPECT_TRUE(north);
+  bool levels = false;
+  for (const auto& c : sbr::doc::permitGridChecks(modeler.document()))
+    if (c.item == "階（レベル）") {
+      levels = true;
+      EXPECT_NE(c.details.find("レベル 3 つ（階 1）"), std::string::npos) << c.details;
+    }
+  EXPECT_TRUE(levels);
 }

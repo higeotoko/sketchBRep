@@ -35,7 +35,8 @@ std::optional<SourcedValue> askChoiceWithSource(QWidget* parent, const QString& 
 // A number (`min`..`max`, `decimals`, `suffix`).
 std::optional<SourcedValue> askNumberWithSource(QWidget* parent, const QString& title, const QString& what, const QString& valueLabel,
                                                 double value, double min, double max, int decimals, const QString& suffix,
-                                                const QString& sourceLabel, const QString& previousSource, bool needSource);
+                                                const QString& sourceLabel, const QString& previousSource, bool needSource,
+                                                bool bearing = false);
 
 // F-08: the road kinds of 建築基準法 第42条 (第1項第1号〜第5号, 第2項), as written in the 配置図 and the forms. A 2項 road under
 // 4 m has its setback line drawn (docs/304: the kind holds 「2項」).

@@ -1912,6 +1912,9 @@ class Modeler {
   // verifyRecipes = false opens with the stored geometry only (fast for
   // large models); verify later with verifyRecipes(cursor, budget).
   Status load(const std::string& path, std::vector<std::string>* warnings = nullptr, bool verifyRecipes = true);
+  // Lane persona1b (K-20): the file the model was last opened from (empty for a new one): the window's title follows an
+  // open by the AI as it does the person's.
+  const std::string& loadedPath() const { return loadedPath_; }
   // Checks up to `budget` objects from `cursor` on (advanced); returns the
   // warnings found. Done when cursor reaches the object count.
   std::vector<std::string> verifyRecipes(std::size_t& cursor, std::size_t budget) const;
@@ -1976,6 +1979,7 @@ class Modeler {
   std::vector<ObjectId> topmost(const std::vector<ObjectId>& ids) const;
 
  private:
+  std::string loadedPath_;  // lane persona1b (K-20)
   // Those of `ids` that are slabs take `change`'s thickness, roofs its values; no group of its own.
   Status applyElementValues(const std::vector<ObjectId>& ids, const ElementTypeChange& change);
   // Push/pull with the starting face kept, on an open shape: a new solid

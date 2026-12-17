@@ -43,6 +43,7 @@
 #include <functional>
 #include <future>
 #include <map>
+#include <atomic>
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <utility>
@@ -592,6 +593,7 @@ struct Fresh {
   };
   std::mutex mutex;
   std::vector<One> sheets;
+  std::atomic<int> made{0};  // lane persona1b (U-19): sheets drawn so far, for the window to say how far it is
 };
 
 // A sheet's fingerprint: its small picture is painted again only when this changes.
@@ -654,6 +656,7 @@ struct SheetLayoutDialog::Impl {
   QToolButton* singleButton = nullptr;
   QLabel* barIssues = nullptr;
   bool running = false, dirty = false, keepView = false;
+  int shownMade = -1;  // lane persona1b (U-19)
   // Lane perfdrawings: the sheets shown are of the model as it was (shown while they are made again).
   bool stale = false;
   QTimer* timer = nullptr;
@@ -711,7 +714,16 @@ struct SheetLayoutDialog::Impl {
       lines << QStringLiteral("【古い図】描き直しています…（描き直した図から順に入れ替えています：%1 枚。その間も続けて動かせます）").arg(replacedNow);
     else if (running && stale)
       lines << QStringLiteral("【古い図】いま出ているのは前に作った図です。描き直しています…（描き終わると入れ替わります。その間も続けて動かせます）");
-    else if (running) lines << QStringLiteral("図面を描き直しています…（その間も続けて動かせます）");
+    else if (running) {
+      // Lane persona1b (U-19): how far it is (a minute and more with an empty list said nothing).
+      const int made = fresh ? fresh->made.load() : 0;
+      lines << (made > 0 ? QStringLiteral("図面を描いています…（%1 枚 描けました。その間も続けて動かせます）").arg(made)
+                         : QStringLiteral("図面を描いています…（その間も続けて動かせます）"));
+      if (progress && !set) {
+        progress->setRange(0, 0);  // the count of sheets is not known before they are made: a busy bar
+        progress->setFormat(QStringLiteral("描いています（%1 枚）").arg(made));
+      }
+    }
     if (!message.isEmpty()) lines << message;
     if (const draw::Sheet* s = sheet()) {
       lines << QStringLiteral("%1 横・1:%2　手で仕上げた字：%3").arg(QString::fromStdString(s->paper)).arg(s->scale).arg(byHand(*s));
@@ -762,6 +774,7 @@ struct SheetLayoutDialog::Impl {
         checked[number + "|" + name] = found;
         std::lock_guard<std::mutex> lock(fresh->mutex);
         fresh->sheets.push_back({number, name, sheet, std::move(found)});
+        ++fresh->made;
       };
       auto s = doc::drawingSet(*snapshot, making);
       if (!s) {
@@ -814,6 +827,10 @@ struct SheetLayoutDialog::Impl {
     if (!running) return;
     if (!wait && job.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
       takeFresh(true);
+      if (fresh && fresh->made.load() != shownMade) {  // lane persona1b (U-19)
+        shownMade = fresh->made.load();
+        showStatus();
+      }
       return;
     }
     auto made = job.get();
