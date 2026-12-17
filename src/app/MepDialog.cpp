@@ -161,4 +161,24 @@ void MainWindow::showPlumbingDialog() {
   }
 }
 
+// Lane mep1 段 2: 設備 ▸ 経路の案を出す: the routes from the connections written (one undo step; the app's earlier
+// proposal replaced, the person's runs kept); what could not be proposed is said.
+void MainWindow::proposePipeRoutes() {
+  const doc::RouteProposal proposal = doc::proposePipeRoutes(modeler_.document());
+  if (proposal.runs.empty()) {
+    reportError(tr("経路の案がありません：器具・水道メーター（止水弁）・ます・分電盤などを先に置きます"));
+    return;
+  }
+  const auto made = doc::applyPipeRoutes(modeler_, proposal);
+  if (!made) {
+    reportError(tr("経路の案を入れられません: %1").arg(QString::fromStdString(made.error())));
+    return;
+  }
+  setSelection(made.value());
+  QString notes;
+  for (const std::string& n : proposal.notes) notes += QStringLiteral("／") + QString::fromStdString(n);
+  setStatus(tr("経路の案を %1 本引きました（選んで直せます。Ctrl+Z で消せます）%2").arg(made.value().size()).arg(notes));
+  refreshPanels();
+}
+
 }  // namespace sbr::app

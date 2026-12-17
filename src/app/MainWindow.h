@@ -79,7 +79,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Used by tests and the command line.
   bool openFile(const QString& path);
   bool saveFile(const QString& path);
-  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Pile, EdgePoint, Trim, Mirror, Array, Stretch, Count };
+  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Pile, EdgePoint, Trim, Mirror, Array, Stretch, PipeRun, Count };
   void activateTool(ToolId id);
   // Component placement commands on the instances among `ids`: "unique",
   // "reset", "mirror0".."mirror2" (red / green / blue) or "axes" (tool).
@@ -125,6 +125,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // docs/lanes/fence.md: 塀（線・構造・高さ）. Lane smallfix6: `drawn` (the 塀 tool's line) in place of the selected lines.
   void showSiteFenceDialog(const std::vector<std::vector<std::pair<double, double>>>& drawn = {});
   void showPlumbingDialog();  // lane mep1 (MepDialog.cpp)
+  void proposePipeRoutes();   // lane mep1 段 2: 設備 ▸ 経路の案を出す
   void showVentilationCalcDialog(const doc::ObjectId& room);  // A2-6 (docs/lanes/vent3.md): 換気能力の計算
   void showSheetScaleDialog();  // lane hfinish (docs/406 その 11 の 1): 図面一式の縮尺
   void showDrawingPenDialog();  // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン's pen
@@ -576,6 +577,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::unique_ptr<DeviceTool> deviceTool_;  // docs/367
   std::unique_ptr<FixtureTool> fixtureTool_;  // docs/lanes/fixtures.md
   std::unique_ptr<class FenceTool> fenceTool_;  // lane smallfix6 (FenceTool.h)
+  std::unique_ptr<class PipeRunTool> pipeRunTool_;  // lane mep1 段 2 (PipeRunTool.h)
   std::unique_ptr<class PileTool> pileTool_;  // lane pile3 (PileTool.h)
   std::unique_ptr<class EdgePointTool> edgePointTool_;  // lane trimedit (TrimTools.h)
   std::unique_ptr<class TrimTool> trimTool_;            // lane trimedit

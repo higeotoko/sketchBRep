@@ -52,6 +52,8 @@ class PropertiesPanel : public QWidget {
                                double flowM3h, const QString& flowSource);
   // docs/lanes/fixtures.md: a sanitary fixture changed: JSON with change_fixture's keys (product, front, mirrored, refit).
   void fixtureEdited(const doc::ObjectId& id, const QString& change);
+  // Lane mep1 段 2: a pipe's or a cable's run: {"system"|"size"|"place"|"slope": "..."}.
+  void pipeRunEdited(const doc::ObjectId& id, const QString& change);
   // docs/lanes/smallfix.md (A2-4): a detector's mount ("ceiling", "wall", empty: not given).
   void deviceMountEdited(const doc::ObjectId& id, const QString& mount);
   // docs/lanes/smallfix4.md (A2-4): a room's or a stair's 住宅用防災機器 exemption (equipment code, "" none; source).

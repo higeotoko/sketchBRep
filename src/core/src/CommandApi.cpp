@@ -7018,6 +7018,88 @@ const std::vector<CommandDef>& commands() {
          if (const Status done = doc::setFixturePlumbing(m, text(a, "id"), drain, hot); !done) throw ApiError(done.message());
          return json::parse(doc::plumbingInfoJson(m.document()));
        }},
+      // Lane mep1 段 2: the runs of the pipes and the cables.
+      {"set_pipe_run",
+       "Lane mep1 段 2: a run of a pipe or a cable (給排水衛生・電気設備図の「配管設備の種別及び配置」). Without 'id': a new run: "
+       "'system' service (引込み管) / water (給水管) / hot_water (給湯管) / drain (排水管) / vent (通気管) / gas (ガス管) / power "
+       "(電気配線), 'points' [[x,y,z]…] (world mm, 2 or more; a pipe under the floor is usually FL−300 on the lowest "
+       "storey; a fall from the first point to the last is the drain's slope as drawn), and optional 'size' (\"100φ\"), "
+       "'place' (床下・壁内 …), 'slope' (\"1/100\"), 'note', 'from' / 'to' (a fixture's or a device's id, or basin:N; not "
+       "given: what is within 400 mm of the line's ends). With 'id': the keys given change (the run is then the person's, "
+       "no longer a proposal). One undo step. Drawn on the services plans only. list_pipe_runs reads them.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"},
+               "system": {"type": "string", "enum": ["service", "water", "hot_water", "drain", "vent", "gas", "power"]},
+               "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
+               "size": {"type": "string"}, "place": {"type": "string"}, "slope": {"type": "string"}, "note": {"type": "string"},
+               "from": {"type": "string"}, "to": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         if (!a.contains("id")) {
+           doc::PipeRunInput r;
+           r.system = text(a, "system");
+           r.points = points(a, "points");
+           r.size = textOr(a, "size", {});
+           r.place = textOr(a, "place", {});
+           r.slope = textOr(a, "slope", {});
+           r.note = textOr(a, "note", {});
+           r.from = textOr(a, "from", {});
+           r.to = textOr(a, "to", {});
+           return idResult(must(doc::addPipeRun(m, r)));
+         }
+         doc::PipeRunChange c;
+         for (const auto& [key, field] : std::vector<std::pair<const char*, std::optional<std::string>*>>{
+                  {"system", &c.system}, {"size", &c.size}, {"place", &c.place}, {"slope", &c.slope}, {"note", &c.note},
+                  {"from", &c.from}, {"to", &c.to}})
+           if (a.contains(key)) *field = text(a, key);
+         if (a.contains("points")) c.points = points(a, "points");
+         if (const Status done = doc::changePipeRun(m, text(a, "id"), c); !done) throw ApiError(done.message());
+         return idResult(text(a, "id"));
+       }},
+      {"propose_pipe_routes",
+       "Read only (lane mep1 段 2): the routes the app would draw from the connections (plumbing_info's system): each "
+       "fixture's drain to its stack or basin, a stack down and out, the water from the stop valve and the hot water from "
+       "the heater to each fixture, the gas to each gas cock, the electricity to each board; square to the axes, level, "
+       "under the floor. 'systems' (optional) the ones wanted. Returns runs [{system, from, to, size, points}] and notes. "
+       "apply_pipe_routes writes them.",
+       SCHEMA({"type": "object", "properties": {"systems": {"type": "array", "items": {"type": "string"}}}}),
+       [](doc::Modeler& m, const json& a) {
+         std::vector<std::string> systems;
+         if (a.contains("systems")) systems = a.at("systems").get<std::vector<std::string>>();
+         return json::parse(doc::routeProposalJson(doc::proposePipeRoutes(m.document(), systems)));
+       }},
+      {"apply_pipe_routes",
+       "Lane mep1 段 2: propose_pipe_routes written as runs (one undo step); the runs proposed before and not changed "
+       "since are taken away first (the person's stay). 'systems' as propose_pipe_routes. Returns the ids and notes.",
+       SCHEMA({"type": "object", "properties": {"systems": {"type": "array", "items": {"type": "string"}}}}),
+       [](doc::Modeler& m, const json& a) {
+         std::vector<std::string> systems;
+         if (a.contains("systems")) systems = a.at("systems").get<std::vector<std::string>>();
+         const doc::RouteProposal p = doc::proposePipeRoutes(m.document(), systems);
+         const auto ids = must(doc::applyPipeRoutes(m, p));
+         return json{{"ids", ids}, {"notes", p.notes}};
+       }},
+      {"set_drain_basis",
+       "Lane mep1 段 2: the basis the person takes for the drain's sizes and slopes (令第129条の2の4 第3項 and 昭50建告第1597号 "
+       "give no figure): 'name' (e.g. the city's 排水設備の指針), 'source' (where, which edition; required with slopes), "
+       "'slopes' [{max_diameter (mm), min_slope \"1/50\"}] (each size up to max_diameter needs at least min_slope). "
+       "Empty: taken away. One undo step. list_pipe_runs' drain_calculation compares each drain run (the "
+       "排水のための配管設備の容量及び傾斜の計算書 of the drawing set).",
+       SCHEMA({"type": "object", "properties": {"name": {"type": "string"}, "source": {"type": "string"},
+               "slopes": {"type": "array", "items": {"type": "object", "properties": {"max_diameter": {"type": "number"},
+                         "min_slope": {"type": "string"}}, "required": ["max_diameter", "min_slope"]}}}}),
+       [](doc::Modeler& m, const json& a) {
+         doc::DrainBasis b{textOr(a, "name", {}), textOr(a, "source", {}), {}};
+         if (a.contains("slopes"))
+           for (const json& s : a.at("slopes")) b.slopes.push_back({s.value("max_diameter", 0.0), s.value("min_slope", std::string())});
+         if (const Status done = doc::setDrainBasis(m, b); !done) throw ApiError(done.message());
+         return json::parse(doc::pipeRunsJson(m.document()));
+       }},
+      {"list_pipe_runs",
+       "Read only (lane mep1 段 2): the runs (set_pipe_run / apply_pipe_routes): id, system, label, size, place, slope, "
+       "note, from, to, proposed, points, length_mm, drop_mm; 'drain_calculation' (each drain run: section, size, slope, "
+       "slope_drawn, fixtures draining through it, the basis's required slope, state 入力した基準の値内 / 入力した基準より"
+       "緩い / 未入力 / 未評価) and 'drain_basis' (set_drain_basis).",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::pipeRunsJson(m.document())); }},
       {"plumbing_info",
        "Read only (lane mep1): what the services drawings are made of: 'materials' (set_pipe_materials), 'spec' and "
        "'spec_items' [{key, words (表一's), value or null, example (the MLIT manual's 作成例 words; never filled in)}] "
@@ -9356,7 +9438,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "district_plan",  // lane district
       "sash_catalog", "opening_sashes",  // docs/lanes/sash.md
       "fixture_catalog", "list_fixtures",  // docs/lanes/fixtures.md
-      "plumbing_info", "mep_review",  // lane mep1
+      "plumbing_info", "mep_review", "list_pipe_runs", "propose_pipe_routes",  // lane mep1
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
       "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
@@ -9438,6 +9520,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"place_fixture", "list_fixtures"}, {"change_fixture", "list_fixtures"},  // docs/lanes/fixtures.md
       {"set_pipe_materials", "plumbing_info"}, {"set_plumbing_spec", "plumbing_info"},  // lane mep1
       {"set_electrical_service", "plumbing_info"}, {"set_fixture_plumbing", "plumbing_info"},
+      {"set_pipe_run", "list_pipe_runs"}, {"apply_pipe_routes", "list_pipe_runs"}, {"set_drain_basis", "list_pipe_runs"},  // 段 2
       // openings
       {"place_openings", "list_openings"}, {"set_opening_size", "list_openings"}, {"copy_opening", "list_openings"},
       {"move_opening", "list_openings"}, {"delete_openings", "list_openings"}, {"point_opening_fitting", "list_openings"},

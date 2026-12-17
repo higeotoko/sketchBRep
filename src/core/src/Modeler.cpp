@@ -4612,6 +4612,39 @@ Status Modeler::setPlumbing(const std::string& json, const std::string& name) { 
   return Status::success();
 }
 
+Result<ObjectId> Modeler::createTaggedPolyline(const std::vector<gp_Pnt>& points, const std::string& name,
+                                               const std::string& layer, const std::map<std::string, std::string>& attributes,
+                                               const std::string& undoName) {  // lane mep1 段 2
+  if (points.size() < 2) return Result<ObjectId>::failure("2 点以上が要ります");
+  Object o;
+  o.name = uniqueName(name);
+  if (!layer.empty()) o.layer = layer;
+  o.recipe.base = PolylineCurve{points};
+  for (const auto& [key, value] : attributes)
+    if (!value.empty()) o.attributes[key] = value;
+  return addObject(std::move(o), undoName);
+}
+
+Status Modeler::setTaggedPolyline(const ObjectId& id, const std::optional<std::vector<gp_Pnt>>& points,
+                                  const std::map<std::string, std::string>& attributes, const std::string& undoName) {
+  const Object* current = document_.find(id);
+  if (!current || !std::holds_alternative<PolylineCurve>(current->recipe.base)) return Status::failure("線ではありません: " + id);
+  Object object = *current;
+  if (points) {
+    if (points->size() < 2) return Status::failure("2 点以上が要ります");
+    const gp_Trsf toLocal = document_.worldTransform(*current).Inverted();
+    std::vector<gp_Pnt> local;
+    for (const gp_Pnt& p : *points) local.push_back(p.Transformed(toLocal));
+    std::get<PolylineCurve>(object.recipe.base).points = local;
+  }
+  for (const auto& [key, value] : attributes) {
+    if (value.empty()) object.attributes.erase(key);
+    else object.attributes[key] = value;
+  }
+  if (!points && object.attributes == current->attributes) return Status::success();
+  return commitModified(std::move(object), undoName);
+}
+
 Status Modeler::setSiteFences(const std::string& json) {  // docs/lanes/fence.md
   const auto normalized = normalizeSiteFences(json);
   if (!normalized) return Status::failure(normalized.error());

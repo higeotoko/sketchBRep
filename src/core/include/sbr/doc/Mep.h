@@ -83,11 +83,23 @@ struct ElectricalService {
   bool empty() const { return supply.empty() && service.empty() && note.empty() && source.empty(); }
 };
 
+// Lane mep1 段 2: the basis the person takes for the drain's sizes and slopes (none in 令第129条の2の4 nor 昭50建告第1597号).
+struct DrainSlopeRule {
+  double maxDiameter = 0;  // mm: the rule holds for sizes up to this
+  std::string minSlope;    // "1/50"
+};
+struct DrainBasis {
+  std::string name, source;
+  std::vector<DrainSlopeRule> slopes;
+  bool empty() const { return name.empty() && source.empty() && slopes.empty(); }
+};
+
 struct PlumbingData {
   std::vector<PipeMaterial> materials;
   std::map<std::string, std::string> spec;  // key of plumbingSpecItems() -> as given
   ElectricalService electrical;
-  bool empty() const { return materials.empty() && spec.empty() && electrical.empty(); }
+  DrainBasis drainBasis;  // lane mep1 段 2
+  bool empty() const { return materials.empty() && spec.empty() && electrical.empty() && drainBasis.empty(); }
 };
 PlumbingData plumbingOf(const Document& document);
 PlumbingData plumbingFromJson(const std::string& json);
@@ -202,3 +214,80 @@ const std::vector<std::pair<std::string, std::string>>& mepMarkKinds();
 // The half sizes (paper mm) of the box a symbol with words in it keeps clear of the plan's lines; {0, 0}: none.
 std::pair<double, double> mepSymbolClear(const std::string& kind);
 }  // namespace sbr::draw
+
+// ---- Lane mep1 段 2 (docs/lanes/mep1.md §10): the runs of the pipes and the cables (MepRun.cpp)
+namespace sbr::doc {
+
+// A run is a polyline (world mm) with kind=pipe_run and its system, size, place, slope and the two things it joins
+// (from: upstream / the supply's side; to: downstream / the fixture's side for a supply). Drawn only on the services
+// plans; not part of any area, wall or frame.
+struct PipeRun {
+  ObjectId id;
+  std::string system;            // runSystems()
+  std::string size, place, slope, note;
+  std::string from, to;          // a fixture's / device's id, "basin:N", or "" (not joined)
+  std::vector<gp_Pnt> points;    // world
+  bool proposed = false;         // made by proposePipeRoutes and not changed since
+  double length = 0;             // mm along the line
+  double run = 0, drop = 0;      // horizontal length and the fall from the first point to the last (mm)
+};
+// pipeSystems() and power (電気配線).
+const std::vector<std::pair<std::string, std::string>>& runSystems();
+std::string runSystemLabel(const std::string& system);
+std::vector<PipeRun> pipeRunsIn(const Document& document);
+bool isPipeRun(const Object& object);
+
+struct PipeRunInput {
+  std::string system;
+  std::vector<gp_Pnt> points;
+  std::string size, place, slope, note, from, to;
+  bool proposed = false;
+};
+// A run drawn (or proposed); its ends joined to what is within 400 mm of them in plan when from / to are not given.
+// One undo step. Refused in words.
+Result<ObjectId> addPipeRun(Modeler& modeler, const PipeRunInput& run);
+struct PipeRunChange {
+  std::optional<std::string> system, size, place, slope, note, from, to;
+  std::optional<std::vector<gp_Pnt>> points;
+};
+// One undo step; the run is no longer a proposal (the person's).
+Status changePipeRun(Modeler& modeler, const ObjectId& id, const PipeRunChange& change);
+
+// The routes the app proposes from the connections (plumbingSystem): each fixture's drain to its stack or basin, a
+// stack down and out to its basin, the water from the stop valve (else the meter) and the hot water from the heater
+// to each fixture, the gas from the meter to each gas cock, the electricity from the service point to the meter and
+// the board. Square to the axes (x first, then y), under the floor (FL−300 on the lowest storey, FL−150 above) for the
+// pipes, at FL+2,400 for the cables. Level (no fall): the slope is the person's (set it, or draw the fall).
+// `systems`: the ones wanted (empty: all). Nothing is written.
+struct RouteProposal {
+  std::vector<PipeRunInput> runs;
+  std::vector<std::string> notes;
+};
+RouteProposal proposePipeRoutes(const Document& document, const std::vector<std::string>& systems = {});
+// The proposal written (one undo step): the runs proposed before and not changed since are taken away first.
+Result<std::vector<ObjectId>> applyPipeRoutes(Modeler& modeler, const RouteProposal& proposal);
+
+// The drain's calculation sheet (表一（十）「排水のための配管設備の容量及び傾斜並びにそれらの算出方法」). Neither 令第
+// 129条の2の4 第3項 第一号 (「排出すべき雨水又は汚水の量及び水質に応じ有効な容量、傾斜及び材質を有すること」) nor 昭50建告
+// 第1597号 第2 gives a size or a slope; so each drain run is set against the basis the person gives (its name, source
+// and minimum slopes by size, e.g. a city's 排水設備の指針), else 未評価.
+DrainBasis drainBasisOf(const Document& document);
+Status setDrainBasis(Modeler& modeler, const DrainBasis& basis);
+struct DrainCalcRow {
+  ObjectId run;
+  std::string section, level, size, slope;  // as given
+  std::optional<double> diameter;           // read from size (mm)
+  std::optional<double> slopeGiven;         // read from slope (fall / run)
+  std::optional<double> slopeDrawn;         // the line's own fall / run when it falls
+  int fixtures = 0;                         // the fixtures that drain through it
+  std::string fixtureNames;
+  std::string required;                     // the basis's minimum slope for its size
+  std::string state, details;               // 入力した基準の値内 / 入力した基準より緩い / 未入力 / 未評価
+};
+std::vector<DrainCalcRow> drainCalculation(const Document& document);
+draw::Table drainCalculationTable(const Document& document);
+extern const char* const kDrainCalcTitle;  // 排水のための配管設備の容量及び傾斜の計算書
+std::string pipeRunsJson(const Document& document);
+std::string routeProposalJson(const RouteProposal& proposal);
+
+}  // namespace sbr::doc

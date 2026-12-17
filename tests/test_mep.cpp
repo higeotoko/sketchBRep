@@ -240,7 +240,7 @@ TEST_F(Mep, TheSystemAndTheReviewFollowTheConnections) {
   EXPECT_EQ(review("排水トラップ、阻集器及び通気管の位置").state, "入力済み");
   // Without the routes, the pipes' 配置 is for the person to confirm, never 入力済み; the calculation is not made.
   EXPECT_EQ(review("配管設備の種類、配置及び構造").state, "要確認");
-  EXPECT_EQ(review("排水のための配管設備の容量及び傾斜並びにそれらの算出方法").state, "未評価");
+  EXPECT_EQ(review("排水のための配管設備の容量及び傾斜並びにそれらの算出方法").state, "未入力");  // no drain run yet
   for (const auto& r : doc::mepReview(modeler.document())) EXPECT_EQ(r.state.find("合格"), std::string::npos);
   const json back = ok("mep_review");
   EXPECT_GE(back["rows"].size(), 10u);
@@ -286,6 +286,97 @@ TEST(MepEmpty, AModelWithoutServicesHasNoServicesSheets) {
   const auto set = doc::drawingSet(modeler.document(), doc::DrawingSetSpec{});
   ASSERT_TRUE(set) << set.error();
   EXPECT_TRUE(std::none_of(set->names.begin(), set->names.end(), [](const std::string& n) { return doc::isMepSheet(n); }));
+}
+
+// Lane mep1 段 2: the runs. Proposed from the connections (square, under the floor, from / to joined), written as one
+// undo step and replaced when proposed again (the person's stay); drawn by hand with their ends joined; changed (no
+// longer a proposal); drawn on the services plans only, with the legend's words from the 使用材料表; the drain's
+// calculation against the basis the person gives (none: 未評価; the law gives no figure).
+TEST_F(Mep, RunsAreProposedDrawnAndCalculated) {
+  drainage();
+  ok("place_device", {{"kind", "water_meter"}, {"position", {7600, -800, 0}}});
+  ok("place_device", {{"kind", "stop_valve"}, {"position", {7400, -600, 0}}});
+  const std::string stack = ok("place_device", {{"kind", "drain_stack"}, {"position", {2000, 300, 0}}})["id"];
+  ok("set_pipe_materials", {{"rows", {{{"system", "drain"}, {"material", "硬質ポリ塩化ビニル管（VP）"}, {"diameter", "75φ"}}}}});
+  const json proposal = ok("propose_pipe_routes", {{"systems", {"drain"}}});
+  // 4 fixtures (2FL's down the stack) and the stack itself.
+  ASSERT_EQ(proposal["runs"].size(), 5u) << proposal.dump();
+  for (const json& r : proposal["runs"]) {
+    EXPECT_EQ(r["system"], "drain");
+    EXPECT_EQ(r["size"], "75φ");  // the 使用材料表's
+    const json& pts = r["points"];
+    for (std::size_t i = 1; i < pts.size(); ++i) {  // square to the axes
+      const int moved = (std::abs(pts[i][0].get<double>() - pts[i - 1][0].get<double>()) > 1) +
+                        (std::abs(pts[i][1].get<double>() - pts[i - 1][1].get<double>()) > 1) +
+                        (std::abs(pts[i][2].get<double>() - pts[i - 1][2].get<double>()) > 1);
+      EXPECT_EQ(moved, 1) << r.dump();
+    }
+  }
+  EXPECT_TRUE(ok("list_pipe_runs")["runs"].empty());  // proposing writes nothing
+  const int before = modeler.history().undoCount();
+  ok("apply_pipe_routes", {{"systems", {"drain", "water"}}});
+  EXPECT_EQ(modeler.history().undoCount(), before + 1);
+  json runs = ok("list_pipe_runs")["runs"];
+  ASSERT_EQ(runs.size(), 5u + 1u + 4u) << runs.dump();  // drain 5, the meter to the valve, the valve to 4 fixtures
+  int toStack = 0;
+  for (const json& r : runs)
+    if (r["system"] == "drain" && r["to"] == stack) ++toStack;
+  EXPECT_EQ(toStack, 1);  // 2FL's toilet
+  // Proposed again: the old proposal goes, nothing doubles.
+  ok("apply_pipe_routes", {{"systems", {"drain", "water"}}});
+  EXPECT_EQ(ok("list_pipe_runs")["runs"].size(), 10u);
+  // A run drawn by hand from the kitchen to the No.2 basin, its ends joined; then changed: the person's from then on.
+  const std::string mine = ok("set_pipe_run", {{"system", "drain"}, {"points", {{5000, 5000, -300}, {7800, 5000, -300}, {7800, 5200, -300}}},
+                                               {"size", "75φ"}})["id"];
+  runs = ok("list_pipe_runs")["runs"];
+  json drawn;
+  for (const json& r : runs)
+    if (r["id"] == mine) drawn = r;
+  EXPECT_EQ(drawn["from"], kitchen);
+  EXPECT_EQ(drawn["to"], "basin:3");
+  EXPECT_FALSE(drawn["proposed"].get<bool>());
+  EXPECT_NE(refused("set_pipe_run", {{"system", "steam"}, {"points", {{0, 0, 0}, {1000, 0, 0}}}}).find("系統"), std::string::npos);
+  refused("set_pipe_run", {{"system", "drain"}, {"points", {{0, 0, 0}}}});
+  refused("set_pipe_run", {{"id", mine}, {"slope", "急"}});
+  // The calculation: no basis -> 未評価; with the basis, the slope compared (75φ needs 1/50 here, a made-up basis).
+  for (const auto& c : doc::drainCalculation(modeler.document())) EXPECT_EQ(c.state, "未評価");
+  ok("set_drain_basis", {{"name", "例題の基準（架空）"}, {"source", "架空（例題）"},
+                         {"slopes", {{{"max_diameter", 75}, {"min_slope", "1/50"}}, {{"max_diameter", 150}, {"min_slope", "1/100"}}}}});
+  refused("set_drain_basis", {{"slopes", {{{"max_diameter", 75}, {"min_slope", "1/50"}}}}});  // no name, no source
+  ok("set_pipe_run", {{"id", mine}, {"slope", "1/100"}});
+  ok("set_pipe_run", {{"id", mine}, {"points", {{5000, 5000, -300}, {7800, 5000, -340}, {7800, 5200, -344}}}});
+  const json calc = ok("list_pipe_runs")["drain_calculation"];
+  json row;
+  for (const json& c : calc)
+    if (c["run"] == mine) row = c;
+  EXPECT_EQ(row["state"], "入力した基準より緩い") << row.dump();  // 1/100 given, 1/50 needed for 75φ
+  EXPECT_EQ(row["required"], "1/50");
+  EXPECT_EQ(row["slope_drawn"], "1/68");  // 44 mm over 3,000 mm drawn
+  EXPECT_EQ(row["fixtures"], 1);
+  ok("set_pipe_run", {{"id", mine}, {"slope", "1/50"}});
+  for (const json& c : ok("list_pipe_runs")["drain_calculation"])
+    if (c["run"] == mine) EXPECT_EQ(c["state"], "入力した基準の値内");
+  EXPECT_EQ(review("配管設備の種類、配置及び構造").state, "入力済み");
+  // On the services plan only: the drain's lines with the legend's words; the ordinary plan has none.
+  draw::ViewSpec plan = draw::planView(1100);
+  plan.depth = 1500;
+  const auto ordinary = draw::makeView(modeler.document(), plan);
+  ASSERT_TRUE(ordinary);
+  const auto legend = [](const draw::View& v, const std::string& words) {
+    return std::any_of(v.items.begin(), v.items.end(), [&](const draw::Item& i) { return i.legend.rfind(words, 0) == 0; });
+  };
+  EXPECT_FALSE(legend(*ordinary, "排水管"));
+  plan.mep = true;
+  const auto services = draw::makeView(modeler.document(), plan);
+  ASSERT_TRUE(services);
+  EXPECT_TRUE(legend(*services, "排水管　硬質ポリ塩化ビニル管（VP） 75φ"));
+  EXPECT_TRUE(legend(*services, "給水管"));
+  EXPECT_TRUE(std::any_of(services->bracingMarks.begin(), services->bracingMarks.end(),
+                          [](const auto& m) { return m.text == "75φ i=1/50"; }));
+  // The drawing set has the calculation sheet.
+  const auto table = doc::drainCalculationTable(modeler.document());
+  EXPECT_EQ(table.title, std::string(doc::kDrainCalcTitle));
+  EXPECT_TRUE(doc::isMepSheet(doc::kDrainCalcTitle));
 }
 
 // The examples G and H (tools/examples/example_*_calls.json) replayed in the process (no app), with the services added
@@ -351,6 +442,19 @@ TEST(MepExamples, ExamplesGAndHHaveTheServicesSheets) {
       for (const draw::SheetFinding& f : draw::checkSheet(set->sheets[i], 50)) {
         ++counts[f.kind];
         if (first.size() < 600) first += f.kind + "「" + f.text + "」(" + f.other + ") ";
+        if (f.kind == "line_through_text")  // which lines (pen, dash, colour, legend, ends) are near the words
+          for (const draw::Item& it : set->sheets[i].items)
+            if (it.kind == draw::Item::Kind::Line && it.points.size() == 2) {
+              const gp_Pnt2d& a = it.points[0];
+              const gp_Pnt2d& b = it.points[1];
+              const double dx = b.X() - a.X(), dy = b.Y() - a.Y(), len2 = dx * dx + dy * dy;
+              const double t = len2 > 0 ? std::clamp(((f.at.X() - a.X()) * dx + (f.at.Y() - a.Y()) * dy) / len2, 0.0, 1.0) : 0.0;
+              const double d = std::hypot(a.X() + dx * t - f.at.X(), a.Y() + dy * t - f.at.Y());
+              if (d < 2.5)
+                std::cout << "    near「" << f.text << "」 at " << f.at.X() << "," << f.at.Y() << ": pen " << static_cast<int>(it.pen)
+                          << " dash " << it.dash << " rgb " << it.rgb << " legend 「" << it.legend << "」 " << a.X() << ","
+                          << a.Y() << " -> " << b.X() << "," << b.Y() << "\n";
+            }
       }
       std::cout << "  " << set->numbers[i] << " " << set->names[i] << ":";
       for (const auto& [k, n] : counts) std::cout << " " << k << "=" << n;

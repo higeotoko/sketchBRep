@@ -8860,6 +8860,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     planned.push_back({materials.title, std::nullopt, materials, {}});
     const draw::Table specification = plumbingSpecTable(document);
     planned.push_back({specification.title, std::nullopt, specification, {}});
+    const draw::Table drainCalc = drainCalculationTable(document);  // lane mep1 段 2
+    planned.push_back({drainCalc.title, std::nullopt, drainCalc, {}});
   }
   if (document.settings().siteBoundary) {
     auto site = draw::sitePlanView();

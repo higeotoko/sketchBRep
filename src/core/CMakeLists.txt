@@ -146,6 +146,7 @@ add_library(sbr_core STATIC
   src/Fixtures.cpp  # docs/lanes/fixtures.md
   src/Mep.cpp  # docs/lanes/mep1.md
   src/MepDrawing.cpp
+  src/MepRun.cpp
   src/Skp.cpp
   src/DrawingLayout.cpp
   src/Drawing.cpp
