@@ -506,6 +506,10 @@ json replayCalls(doc::Modeler& modeler, const std::string& file) {
 TEST(MepExamples, AllExamplesSheetCheck) {
   if (std::getenv("SBR_MEP_ALL") == nullptr) GTEST_SKIP() << "SBR_MEP_ALL=1 to check the examples' drawing sets";
   std::vector<std::string> names = {"E", "F", "G", "H", "I", "N"};
+  if (const std::string only = std::getenv("SBR_MEP_ALL"); only != "1") {  // e.g. SBR_MEP_ALL=GI: those only
+    names.clear();
+    for (char c : only) names.push_back(std::string(1, c));
+  }
   for (const std::string& name : names) {
     doc::Modeler modeler;
     if (name == "E") {
