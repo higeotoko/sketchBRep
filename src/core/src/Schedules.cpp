@@ -7798,7 +7798,8 @@ draw::Table scheduleTable(const Document& document, int which) {
     finishScheduleColumns(document, s, t);  // lane sheetnotes: 下地・巾木・廻り縁・内装制限 (SheetNotes.cpp)
     // Lane draftfix2 (製図レビュー A-10): the 下地・巾木・廻り縁 always (a 仕上げ表 shows the finish with what it is on), no
     // blank cell, the 床高 only when some room has one.
-    tidyTableCells(t, {"床の下地", "巾木", "壁の下地", "天井の下地", "廻り縁"}, {"*"}, "室のプロパティ");
+    // The finishes' own columns (床・壁・天井 with their 下地, 巾木・廻り縁, 天井高) always, 「未入力」 where not given.
+    tidyTableCells(t, {"用途", "床", "床の下地", "巾木", "壁", "壁の下地", "天井", "天井の下地", "廻り縁", "天井高"}, {"*"}, "室のプロパティ");
   } else {
     const AreaTable a = areaTable(document);
     t.title = "面積の表";
