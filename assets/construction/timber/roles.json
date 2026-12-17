@@ -245,6 +245,7 @@
       "mark_prefix": "D",
       "default_section": "TIMBER-45x90",
       "sections": [
+        "TIMBER-15x90",
         "TIMBER-30x90",
         "TIMBER-45x90",
         "TIMBER-90x90"

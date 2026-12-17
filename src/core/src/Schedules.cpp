@@ -1747,6 +1747,7 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
                                  : "構造詳細図（柱の小径・有効細長比）の表のとおり（" + way + "）。",
                      {}, unknown > 0 || outside > 0});
   }
+  addPermitColumnArticle43Checks(document, out);  // lane wallrates: 令第43条第2項・第4項
   std::string open;
   for (const auto& u : report.value("unassessed", nlohmann::json::array()))
     if (u.is_string()) open += (open.empty() ? "" : "、") + u.get<std::string>();
