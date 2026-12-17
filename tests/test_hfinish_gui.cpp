@@ -49,7 +49,7 @@ class HfinishGui : public QObject {
         return;
       }
       // 「既定」 first, saying the default.
-      seen = site->currentIndex() == 0 && site->currentText().contains(QStringLiteral("1:200"));
+      seen = site->currentIndex() == 0 && site->currentText().contains(QStringLiteral("1:100"));  // lane draftfix2: the site plan from 1:100
       site->setCurrentIndex(site->findData(300.0));
       plan->setCurrentIndex(plan->findData(50.0));
       seen = seen && site->currentData().toDouble() == 300.0;
