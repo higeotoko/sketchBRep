@@ -69,6 +69,9 @@ std::optional<draw::View> foundationPassageDetailView(const Document& document);
 std::vector<PermitCheck> foundationRebarChecks(const Document& document);
 
 // The 基礎・土台伏図: each 人通口 (two short lines across the stem at its ends, 人通口 and its width).
-std::vector<draw::Item> foundationPassageMarks(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal);
+// Lane structdraw (A-9): the words' point is the opening's middle on the stem (a leader then ends on the opening); the
+// reinforcement is said once in `notes` when every 人通口 has the same, else with each.
+std::vector<draw::Item> foundationPassageMarks(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal,
+                                               std::vector<std::string>* notes = nullptr);
 
 }  // namespace sbr::doc

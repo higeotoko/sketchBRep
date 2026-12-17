@@ -2332,7 +2332,7 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
     int named = 0;
     for (const auto& item : sheet->items)
       named += item.kind == sbr::draw::Item::Kind::Text &&
-               (item.text.rfind("構造用の木材の切り口", 0) == 0 || item.text == "合板・野地板の切り口");
+               (item.text.rfind("構造用の木材の切り口", 0) == 0 || item.text == "合板・野地板・面材の切り口");  // lane structdraw: 面材 too
     EXPECT_EQ(named, 2);
   }
   // A section across the floor, looking east: the joists (z -144..-39) crossed, the plywood

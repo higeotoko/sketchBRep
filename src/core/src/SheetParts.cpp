@@ -129,7 +129,7 @@ draw::Table memberMarkTable(draw::View& view) {
   };
   std::map<std::string, Row> rows;  // symbol -> its row; ordered as the symbols (letters, then number)
   std::vector<std::string> order;
-  bool noMaterial = false;
+  bool noMaterial = false, beamDepths = false;
   for (draw::View::MemberMark& m : view.members) {
     const std::size_t space = m.text.find(' ');
     if (space == std::string::npos) continue;  // a symbol only already
@@ -155,6 +155,20 @@ draw::Table memberMarkTable(draw::View& view) {
       it->second.pitches.push_back(pitch);
     noMaterial = noMaterial || m.material.empty();
     m.text = symbol;
+    // Lane structdraw (A-3): on a 伏図 a beam's depth by its mark (「G06 240」), as precut plans write it: the 架構 read
+    // without the table.
+    static const std::set<std::string> kBeams = {"floor_beam", "rim_beam", "eave_beam", "roof_beam", "sloped_beam", "ridge"};
+    if (view.spec.kind == draw::ViewKind::Plan && kBeams.count(m.role)) {
+      const std::string times = "×";
+      if (const std::size_t x = rest.find(times); x != std::string::npos) {
+        std::string depth = rest.substr(x + times.size());
+        if (const std::size_t sp = depth.find(' '); sp != std::string::npos) depth = depth.substr(0, sp);
+        if (!depth.empty() && std::isdigit(static_cast<unsigned char>(depth.front()))) {
+          m.text += " " + depth;
+          beamDepths = true;
+        }
+      }
+    }
   }
   std::sort(order.begin(), order.end(), [](const std::string& a, const std::string& b) {
     const auto split = [](const std::string& s) {
@@ -174,6 +188,7 @@ draw::Table memberMarkTable(draw::View& view) {
   }
   t.notes = {"図の部材符号が通り芯の符号・寸法と重なるので、図には符号だけを書き、名称・断面（幅×せい）・樹種等・間隔（@）をこの表にまとめました。"};
   if (noMaterial) t.notes.push_back("樹種等の「未入力」：構造・材料の入力（使用構造材料）にその部位の材料がありません。");
+  if (beamDepths) t.notes.push_back("伏図の梁・桁の符号の後の数は梁せい（mm）です。");
   return t;
 }
 

@@ -87,6 +87,7 @@ add_library(sbr_core STATIC
   src/DrawingSlopedBeams.cpp  # lane nobori3
   src/DrawingFloorFraming.cpp  # lane floorfound
   src/DrawingPosts.cpp  # lane posts
+  src/DrawingStructMarks.cpp  # lane structdraw
   src/EnvelopePerformance.cpp  # docs/lanes/energy2b.md
   src/EnergyDocuments.cpp  # docs/lanes/energy3.md
   src/EnergyWeb.cpp  # docs/lanes/energy4.md

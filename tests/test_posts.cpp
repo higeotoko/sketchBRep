@@ -182,9 +182,11 @@ TEST_F(Posts, AnUpperColumnOverAnOpeningIsToldAndDrawn) {
   const auto planView = draw::makeView(m.document(), *plan);
   ASSERT_TRUE(planView.ok());
   EXPECT_TRUE(planView->symbols.count("upper_column"));
-  int words = 0;
-  for (const auto& b : planView->bracingMarks) words += b.text == "上階柱" || b.text == "受け梁";
-  EXPECT_GE(words, 2);
+  // lane structdraw (A-4): on the plan the 上階柱 is its symbol and the 受け梁 a thick line on the beam (no floating words)
+  int thick = 0;
+  for (const auto& i : planView->items) thick += i.kind == draw::Item::Kind::Line && i.pen == draw::Pen::Cut;
+  EXPECT_GE(thick, 1);
+  for (const auto& b : planView->bracingMarks) EXPECT_TRUE(b.text != "上階柱" && b.text != "受け梁") << b.text;
   draw::ViewSpec s = draw::sectionView(gp_Pnt(3 * M, -150, 0), gp_Dir(0, -1, 0));
   s.sectionDepth = 300;
   s.tags = {"基礎・土台", "1階床組", "1階軸組", "2階床組", "2階軸組", "小屋組"};

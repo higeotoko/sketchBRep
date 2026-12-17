@@ -361,6 +361,7 @@ StructuralSpecs structuralSpecsOf(const Document& document) {
   s.waterHeater = j.value("water_heater", std::string());
   s.supplyPipe = j.value("supply_pipe", std::string());
   s.drainPipe = j.value("drain_pipe", std::string());
+  s.floorNailing = j.value("floor_nailing", std::string());  // lane structdraw
   return s;
 }
 
