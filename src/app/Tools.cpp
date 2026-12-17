@@ -1938,7 +1938,7 @@ std::optional<OpeningTool::Target> OpeningTool::targetAt(const ToolEvent& e) {
   }
   // Lane persona1b (F-16): the grid lines crossing the wall: the opening centred on one, its end on one, or centred
   // between two that it fits between (a 1690 window between X2 and X4 of a 910 grid). The positions said in the plan's
-  // dimensions are then whole (they were 609・611・604...). Put first: at a tie the grid wins.
+  // dimensions are then whole (they were 609・611・604...). Put last: at a tie the marks above (the frame's bays) win.
   {
     const auto& lines = frame.gridLines();
     std::vector<Candidate> onGrid;
@@ -1956,7 +1956,7 @@ std::optional<OpeningTool::Target> OpeningTool::targetAt(const ToolEvent& e) {
         }
     }
     for (const Candidate& c : onGrid)
-      if (c.centre - w / 2 >= u0 - 1.0 && c.centre + w / 2 <= u1 + 1.0) candidates.insert(candidates.begin(), c);
+      if (c.centre - w / 2 >= u0 - 1.0 && c.centre + w / 2 <= u1 + 1.0) candidates.push_back(c);
   }
   const double here = gp_Vec(t.at.XYZ()).Dot(u);
   const auto cursor = vp.project(t.at);
