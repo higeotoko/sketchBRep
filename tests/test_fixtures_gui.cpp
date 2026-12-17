@@ -6,6 +6,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -212,6 +213,52 @@ class FixturesGui : public QObject {
     QCOMPARE(QString::fromStdString(doc::fixturePlumbing(m.document()).front().drain.key), QStringLiteral("basin:2"));
     QVERIFY(m.undo());
     QCOMPARE(QString::fromStdString(doc::fixturePlumbing(m.document()).front().drain.key), QStringLiteral("basin:1"));
+
+    // Lane mep1 段 2: 設備 ▸ 配管を引く ▸ 排水管: clicks from the toilet to No.1 and Enter: one run under the floor,
+    // joined at both ends (one undo step); its slope typed in the properties; 経路の案を出す adds the app's runs (one step).
+    QMenu* pipes = services->menu()->findChild<QMenu*>(QStringLiteral("pipeRunMenu"));
+    QVERIFY(pipes);
+    QAction* drainRun = nullptr;
+    for (QAction* a : pipes->actions())
+      if (a->objectName() == QStringLiteral("pipeRun_drain")) drainRun = a;
+    QVERIFY(drainRun);
+    drainRun->trigger();
+    vp->syncNow();
+    QTest::qWait(50);
+    const int beforeRun = m.history().undoCount();
+    clickAt(vp, vp->toWidget(gp_Pnt(600, 500, 0)));
+    clickAt(vp, vp->toWidget(gp_Pnt(-600, 500, 0)));
+    clickAt(vp, vp->toWidget(gp_Pnt(-600, 300, 0)));
+    QTest::keyClick(vp, Qt::Key_Return);
+    QTest::qWait(50);
+    QVERIFY2(w.lastError().isEmpty(), qPrintable(w.lastError()));
+    QCOMPARE(m.history().undoCount(), beforeRun + 1);
+    auto runs = doc::pipeRunsIn(m.document());
+    QCOMPARE(runs.size(), std::size_t(1));
+    QCOMPARE(QString::fromStdString(runs.front().system), QStringLiteral("drain"));
+    QCOMPARE(QString::fromStdString(runs.front().from), QString::fromStdString(toilet));
+    QCOMPARE(QString::fromStdString(runs.front().to), QStringLiteral("basin:1"));
+    QVERIFY(std::abs(runs.front().points.front().Z() + 300) < 1e-6);  // FL−300 under the lowest floor
+    const doc::ObjectId run = runs.front().id;
+    w.activateTool(app::MainWindow::ToolId::Select);
+    w.setSelection({run});
+    QApplication::processEvents();
+    auto* slope = w.findChild<QLineEdit*>(QStringLiteral("pipeRun_slope"));
+    QVERIFY(slope);
+    slope->setText(QStringLiteral("1/50"));
+    emit slope->editingFinished();
+    QTest::qWait(50);
+    QApplication::processEvents();
+    QCOMPARE(QString::fromStdString(doc::pipeRunsIn(m.document()).front().slope), QStringLiteral("1/50"));
+    QAction* propose = services->menu()->findChild<QAction*>(QStringLiteral("proposePipeRoutesAction"));
+    QVERIFY(propose);
+    const int beforeProposal = m.history().undoCount();
+    propose->trigger();
+    QTest::qWait(50);
+    QCOMPARE(m.history().undoCount(), beforeProposal + 1);
+    QVERIFY(doc::pipeRunsIn(m.document()).size() > 1);  // the app's drain run and the person's
+    QVERIFY(m.undo());
+    QCOMPARE(doc::pipeRunsIn(m.document()).size(), std::size_t(1));
   }
 };
 QTEST_MAIN(FixturesGui)

@@ -44,6 +44,7 @@
 #include "SnapUi.h"  // lane snaps (docs/lanes/snaps.md)
 #include "WorkAxisTool.h"    // C9-1 段4 (docs/lanes/ux4.md)
 #include "FenceTool.h"       // lane smallfix6
+#include "PipeRunTool.h"     // lane mep1 段 2
 #include "PileTool.h"        // lane pile3
 #include "TrimTools.h"       // lane trimedit
 #include "MirrorTools.h"      // lane mirror
@@ -250,6 +251,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     refreshPanels();
   });
   pileTool_ = std::make_unique<PileTool>(*this);  // lane pile3 (docs/lanes/pile3.md)
+  pipeRunTool_ = std::make_unique<PipeRunTool>(*this);  // lane mep1 段 2
   edgePointTool_ = std::make_unique<EdgePointTool>(*this);  // lane trimedit
   trimTool_ = std::make_unique<TrimTool>(*this);            // lane trimedit
   mirrorTool_ = std::make_unique<MirrorTool>(*this);  // lane mirror
@@ -789,6 +791,21 @@ void MainWindow::buildUi() {
       if (!s) reportError(tr("器具を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
       else setStatus(said.empty() ? tr("器具を変えました（Ctrl+Z で戻せます）")
                                   : tr("器具を置き直しました：%1（Ctrl+Z で戻せます）").arg(QString::fromStdString(said)));
+      refreshPanels();
+    });
+  });
+  // Lane mep1 段 2: a run's system, size, place or slope from the properties.
+  connect(panel_, &PropertiesPanel::pipeRunEdited, this, [this](const doc::ObjectId& id, const QString& change) {
+    QTimer::singleShot(0, this, [this, id, change] {
+      const nlohmann::json a = nlohmann::json::parse(change.toStdString(), nullptr, false);
+      if (!a.is_object()) return;
+      doc::PipeRunChange c;
+      for (const auto& [key, field] : std::vector<std::pair<const char*, std::optional<std::string>*>>{
+               {"system", &c.system}, {"size", &c.size}, {"place", &c.place}, {"slope", &c.slope}})
+        if (a.contains(key) && a.at(key).is_string()) *field = a.at(key).get<std::string>();
+      const Status s = doc::changePipeRun(modeler_, id, c);
+      if (!s) reportError(tr("経路を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+      else setStatus(tr("経路を変えました（Ctrl+Z で戻せます）"));
       refreshPanels();
     });
   });
@@ -3112,6 +3129,19 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
             ->setObjectName(QStringLiteral("serviceKind_") + QString::fromStdString(kind));
       }
     }
+    // Lane mep1 段 2: the runs: drawn by hand (the system chosen), or proposed from the connections.
+    menu->addSection(tr("配管・配線の経路"));
+    auto* draw = menu->addMenu(tr("配管を引く"));
+    draw->setObjectName(QStringLiteral("pipeRunMenu"));
+    for (const auto& [key, label] : doc::runSystems()) {
+      const std::string system = key;
+      draw->addAction(QString::fromStdString(label), this, [this, system] {
+        pipeRunTool_->setSystem(system);
+        activateTool(ToolId::PipeRun);
+      })->setObjectName(QStringLiteral("pipeRun_") + QString::fromStdString(system));
+    }
+    menu->addAction(tr("経路の案を出す（器具・メーター・ますのつながりから）"), this, [this] { proposePipeRoutes(); })
+        ->setObjectName(QStringLiteral("proposePipeRoutesAction"));
     menu->addSeparator();
     menu->addAction(tr("配管設備の使用材料表・仕様書・電源の種類..."), this, [this] { showPlumbingDialog(); })
         ->setObjectName(QStringLiteral("plumbingDialogAction"));
@@ -3815,7 +3845,7 @@ void MainWindow::buildAiBridge() {
         {"scale", ToolId::Scale}, {"wall", ToolId::Wall}, {"slab", ToolId::Slab}, {"opening", ToolId::Opening},
         {"member", ToolId::Member}, {"room", ToolId::Room}, {"roof", ToolId::Roof}, {"stair", ToolId::Stair},
         {"door_swing", ToolId::DoorSwing}, {"site_north", ToolId::SiteNorth}, {"device", ToolId::Device},
-        {"fixture", ToolId::Fixture}, {"fence", ToolId::Fence}, {"pile", ToolId::Pile},
+        {"fixture", ToolId::Fixture}, {"fence", ToolId::Fence}, {"pile", ToolId::Pile}, {"pipe_run", ToolId::PipeRun},
         {"edge_point", ToolId::EdgePoint}, {"trim", ToolId::Trim} /* lane trimedit */,
         {"mirror", ToolId::Mirror}, {"array", ToolId::Array} /* lane mirror */,
         {"stretch", ToolId::Stretch} /* lane stretch */};
@@ -4386,6 +4416,7 @@ void MainWindow::activateTool(ToolId id) {
     case ToolId::Device: active_ = deviceTool_.get(); break;  // docs/367
     case ToolId::Fixture: active_ = fixtureTool_.get(); break;  // docs/lanes/fixtures.md
     case ToolId::Fence: active_ = fenceTool_.get(); break;  // lane smallfix6
+    case ToolId::PipeRun: active_ = pipeRunTool_.get(); break;  // lane mep1 段 2
     case ToolId::Pile: active_ = pileTool_.get(); break;  // lane pile3
     case ToolId::EdgePoint: active_ = edgePointTool_.get(); break;  // lane trimedit
     case ToolId::Trim: active_ = trimTool_.get(); break;            // lane trimedit
@@ -7654,7 +7685,7 @@ void MainWindow::commitMeasurement() {
   // Enter without typing finishes a wall run / slab outline (the box only
   // shows the current length then).
   if (!typed && (active_ == wallTool_.get() || active_ == slabTool_.get() || active_ == roofTool_.get() || active_ == stairTool_.get() ||
-                 active_ == memberTool_.get() || active_ == fenceTool_.get() ||
+                 active_ == memberTool_.get() || active_ == fenceTool_.get() || active_ == pipeRunTool_.get() ||
                  dynamic_cast<SurfaceTool*>(active_))) {
     viewport_->toolCall([&] { active_->applyMeasurement(QString()); });
     viewport_->setFocus();

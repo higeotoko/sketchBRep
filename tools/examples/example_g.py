@@ -548,6 +548,12 @@ def build(path: str) -> list[dict]:
             "gas_overflow": "マイコンメーター（ガスメーター）による（架空：例題）",
             "trap": "器具トラップの封水深 50〜100 mm（製品）（架空：例題）"}}),
         call("set_electrical_service", {"supply": "単相3線式 100V/200V", "service": "架空引込み", "source": MEP_F}),
+        # 段 2：経路の案（器具・メーター・ますのつながりから。直交・床下・勾配なし）と、排水の算出の基準。政令・告示
+        # （令129条の2の4、昭50建告1597号）に管径・勾配の数値が無いので、基準は人が採る物。ここは架空の仮の値。
+        call("apply_pipe_routes"),
+        call("set_drain_basis", {"name": "例題の仮の基準（架空。実際は申請先・自治体の排水設備の指針による）", "source": MEP_F,
+                                 "slopes": [{"max_diameter": 75, "min_slope": "1/50"}, {"max_diameter": 150, "min_slope": "1/100"}]}),
+        call("list_pipe_runs", stop=False),
         call("mep_review", stop=False),
     ]
     # 11. 開口の採光・換気・省エネ（法22条区域なので、外壁開口部の防火設備は求められない＝入れない）
