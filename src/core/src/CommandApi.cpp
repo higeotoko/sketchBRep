@@ -8841,8 +8841,7 @@ const std::vector<CommandDef>& commands() {
        "them: lines on the roofing in elevations and the site plan; text, roof, members, most_mm) and wall_above_sill "
        "(outer walls over a sill not carried down past it: the sill is bare in elevations; text, walls), counted in total. "
        "'sheet': only that one (number such as A-15, "
-<<<<<<< HEAD
-       "1-based index, or name); 'limit' per sheet (default 50). The vicinity map's picture is not fetched here. Lane drawcheck "
+       "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
        "(docs/lanes/drawcheck.md): each finding has 'severity' (error / warning) and, for the kinds below, 'basis' (where the rule "
        "comes from); more kinds per sheet: mark_not_in_legend (a mark drawn on a structural sheet with no sample of its shape in the "
        "legend), legend_sample_unused, structure_missing (the 基礎・土台伏図's columns and anchor bolts M12 / M16, an upper 床伏図's "
@@ -8852,13 +8851,7 @@ const std::vector<CommandDef>& commands() {
        "scale_mismatch (one kind of drawing at different scales), small_text (under 2.5 mm, or the person's smaller choice). "
        "'errors' and 'warnings' count them. 'content' false: only the words' checks of before.",
        SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "limit": {"type": "integer"},
-               "scale": {"type": "number"}, "content": {"type": "boolean"}}}),
-=======
-       "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep) as export_drawing_set. "
-       "The vicinity map's picture is not fetched here.",
-       SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "limit": {"type": "integer"},
-               "scale": {"type": "number"}, "purpose": {"enum": ["all", "submit", "keep"]}}}),
->>>>>>> origin/claude/sketchbrep-modeler-spec-4wnp0b
+               "scale": {"type": "number"}, "content": {"type": "boolean"}, "purpose": {"enum": ["all", "submit", "keep"]}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
