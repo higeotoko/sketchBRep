@@ -8848,7 +8848,8 @@ const std::vector<CommandDef>& commands() {
        "columns below and beams' depths, the 小屋伏図's falls and pitches, the 矩計図's ground line and foundation height), "
        "statement_missing (what 施行規則 第1条の3 asks the plans / sections for: 住宅用防災機器, 階段・手すり, 床高・防湿・換気孔・"
        "ねずみよけ, 地盤面・各階の高さ・軒の出 ...; found on any sheet counts, 第6項), drawing_off_paper / drawing_off_frame (lines), "
-       "scale_mismatch (one kind of drawing at different scales), small_text (under 2.5 mm, or the person's smaller choice). "
+       "scale_mismatch (one kind of drawing at different scales), small_text (under 2.5 mm, or the person's smaller choice), "
+       "height_mismatch (one level - 地盤面, GL, each FL - at different heights on different sheets). "
        "'errors' and 'warnings' count them. 'content' false: only the words' checks of before.",
        SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "limit": {"type": "integer"},
                "scale": {"type": "number"}, "content": {"type": "boolean"}, "purpose": {"enum": ["all", "submit", "keep"]}}}),

@@ -505,8 +505,11 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
   const FireEnvelope e = fireEnvelopeOf(document);
   const FireSpecOption* wall = fireSpecOption(e.wall);
   const FireSpecOption* eave = fireSpecOption(e.eave);
-  if (!wall && !eave) return out;
   const FireSpreadWalls spread = fireSpreadWalls(document);
+  // Lane drawcheck (模擬審査 S-5): the 軒裏 over the walls in the 延焼のおそれのある部分 is written whatever the zone asks of it
+  // (施行規則 第1条の3 表一（ろ）二面以上の立面図「延焼のおそれのある部分の外壁及び軒裏の構造」, e-Gov 2026-12-18), 未入力 when
+  // none is chosen (法22条区域 too: 法第23条 asks the 外壁 only, the 立面図 still states the 軒裏). Before: nothing.
+  if (!wall && !eave && spread.walls.empty()) return out;
   struct Seen {
     const Object* o;
     Bnd_Box box;
@@ -540,10 +543,13 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
     if (wall)
       once({mid, std::string("延焼のおそれのある部分の外壁：") + (wall->level == "fire" ? "防火構造 " : "準防火構造 ") +
                      name(*wall, e.wallCert)});
-    if (eave && hi.Z() >= highest - 1.0)
+    else
+      once({mid, "延焼のおそれのある部分の外壁の構造：未入力"});  // lane drawcheck (S-5): as the 軒裏
+    if (hi.Z() >= highest - 1.0)
       once({gp_Pnt(mid.X(), mid.Y(), hi.Z() - 300.0),
-                     eave->level == "shielded" ? std::string("軒裏：外壁で小屋裏と遮る（告示1359号 第2 の除外）")
-                                               : "延焼のおそれのある部分の軒裏：防火構造 " + name(*eave, e.eaveCert)});
+            !eave                       ? std::string("延焼のおそれのある部分の軒裏の構造：未入力")
+            : eave->level == "shielded" ? std::string("軒裏：外壁で小屋裏と遮る（告示1359号 第2 の除外）")
+                                        : "延焼のおそれのある部分の軒裏：防火構造 " + name(*eave, e.eaveCert)});
   }
   return out;
 }
@@ -876,6 +882,14 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
   if (compared(eaveRow))
     rows.push_back({"軒裏", "", "延焼のおそれのある部分の軒裏", spec(e.eave, e.eaveCert), "", "", eaveRow->state,
                     what(*eaveRow, e.eave)});
+  else if (eaveRow)
+    // Lane drawcheck (模擬審査 S-5): no rule of the zone for the 軒裏 here (法22条区域: 法第23条 is of the 外壁), but the walls
+    // in the 延焼のおそれのある部分 have eaves whose 構造 the 立面図 states (施行規則 第1条の3 表一（ろ）): the row stays, 未入力
+    // when none is chosen. The table's title says 軒裏 (it had no row for it).
+    rows.push_back({"軒裏", "", "延焼のおそれのある部分の軒裏", spec(e.eave, e.eaveCert), "", "",
+                    fireSpecOption(e.eave) ? eaveRow->state : std::string("未入力"),
+                    fireSpecOption(e.eave) ? what(*eaveRow, e.eave)
+                                           : std::string("構造の仕様（防火）で選ぶ（立面図に明示：施行規則 第1条の3 表一（ろ））")});
   table.rows.insert(table.rows.begin(), rows.begin(), rows.end());
   table.title = "外壁・軒裏・開口部の延焼確認";
   table.headers = {"部位・符号", "階", "壁", "仕様・品番", "距離 (m)", "基準線", "状態", "確認事項"};
@@ -885,7 +899,7 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
     return o ? std::string(part) + "の仕様　" + o->label : std::string();
   };
   if (compared(wallRow) && !words("外壁", e.wall).empty()) notes.push_back(words("外壁", e.wall));
-  if (compared(eaveRow) && !words("軒裏", e.eave).empty()) notes.push_back(words("軒裏", e.eave));
+  if (eaveRow && !words("軒裏", e.eave).empty()) notes.push_back(words("軒裏", e.eave));
   notes.push_back("外壁・軒裏は構造の仕様（防火）で選んだ仕様。段階10「外壁の防火」「軒裏の防火」と同じ照合。");
   notes.push_back("外壁は階ごと（掛かる枚数・一番近い外壁の距離）。どの壁かは段階10「外壁の防火」の行で選ぶ。");
   table.notes.insert(table.notes.begin(), notes.begin(), notes.end());

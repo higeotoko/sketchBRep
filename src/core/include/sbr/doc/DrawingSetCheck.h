@@ -46,6 +46,10 @@ struct DrawingSetFinding {
 //   scale_mismatch          (error for the elevations and the floor plans, else warning) sheets of one kind at
 //                                     different scales
 //   small_text              (warning) words smaller than their use's height (2.5 mm, or the person's smaller choice)
+//   height_mismatch         (error)   one level (地盤面・GL・each FL) written at different heights on different sheets
+//                                     (模擬審査 S-3: the 矩計図's 地盤面 −37 for the sections' +63); told on the fewer
+// statement_missing also tells the elevations that mark the 外壁 in the 延焼のおそれのある部分 without the 軒裏 over it
+// (模擬審査 S-5; a warning when written 未入力).
 std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document, const DrawingSet& set);
 
 // The severity of a finding's kind, including draw::checkSheet's kinds and the model's (check_drawing_set's 'model').

@@ -331,7 +331,7 @@ std::string sheetBaseName(const std::string& name) {
 std::string drawingFindingSeverity(const std::string& kind) {
   static const std::set<std::string> errors = {
       "off_paper",          "does_not_fit",      "tiny_text",         "text_on_text",     "frame_through_roof",
-      "mark_not_in_legend", "structure_missing", "statement_missing", "drawing_off_paper"};
+      "mark_not_in_legend", "structure_missing", "statement_missing", "drawing_off_paper", "height_mismatch"};
   return errors.count(kind) ? "error" : "warning";
 }
 
@@ -759,6 +759,96 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       if (!exempt && !says(everySheet, {"ねずみ", "気密パッキン"}))
         statement(firstSection, "ねずみの侵入を防ぐための設備（令第22条）の設置状況が、どの紙にもありません（未入力を含む）。", "ねずみよけ",
                   std::string(kTable2Floor) + "。" + kOtherDrawing);
+    }
+  }
+
+  // 表一（ろ）二面以上の立面図「延焼のおそれのある部分の外壁及び軒裏の構造」(模擬審査 S-5): elevations that mark the walls
+  // in the 延焼のおそれのある部分 state the 軒裏 over them too; written 未入力, it is the person's input still to come (a
+  // warning: the drawing says what is missing), not written at all, an error.
+  if (!elevations.empty()) {
+    const auto elevationSheets = sheetPointers(elevations);
+    bool walls = false;  // the walls in the 延焼のおそれのある部分 marked (their construction given or 未入力)
+    for (const draw::Sheet* sh : elevationSheets)
+      for (const Item* t : wordsOf(*sh)) walls = walls || contains(t->text, "延焼のおそれのある部分の外壁");
+    if (walls && !says(elevationSheets, {"延焼のおそれのある部分の軒裏", "軒裏："})) {
+      bool blank = false;
+      for (const draw::Sheet* sh : elevationSheets)
+        for (const Item* t : wordsOf(*sh)) blank = blank || (contains(t->text, "軒裏") && contains(t->text, "未入力"));
+      add(elevations.front(), "statement_missing",
+          blank ? "立面図の延焼のおそれのある部分の軒裏の構造が未入力です（構造の仕様（防火）で選んでください）。"
+                : "立面図に延焼のおそれのある部分の軒裏の構造がありません（外壁だけ）。",
+          "軒裏の構造", kTable1Elevation, std::nullopt, 0.0, blank ? "warning" : "");
+    }
+  }
+
+  // ---- 7. the heights of one level, the same on every sheet (模擬審査 S-3) ----
+  // A level mark is its name and its height on one line (▽ then 「平均地盤面 +63」: the name's words, then the height's
+  // words, both of the level's pen, at the same height on the paper). The 地盤面 (平均地盤面 or 地盤面), the GL and each
+  // floor (1FL, 2FL ...) are compared over the sheets; a level written at two heights is told on the sheets of the fewer.
+  // The 基礎天端 and the 軒高 are not (a 矩計図's 軒高 is of its one wall).
+  {
+    static const std::regex value(R"(^(±0|[+-]?[0-9][0-9,]*|−[0-9][0-9,]*)$)");
+    static const std::regex floorName(R"(^([0-9]+|R)FL$)");
+    const auto keyOf = [](const std::string& name) -> std::string {
+      if (contains(name, "地盤面")) return "地盤面";
+      if (isGroundLevelName(name)) return "GL";
+      return std::regex_match(name, floorName) ? name : std::string();
+    };
+    const auto heightOf = [](std::string v) -> double {
+      if (v == "±0") return 0.0;
+      double sign = 1.0;
+      if (startsWith(v, "−")) sign = -1.0, v.erase(0, std::string("−").size());
+      else if (!v.empty() && (v[0] == '-' || v[0] == '+')) sign = v[0] == '-' ? -1.0 : 1.0, v.erase(0, 1);
+      v.erase(std::remove(v.begin(), v.end(), ','), v.end());
+      return sign * std::stod(v);
+    };
+    // key -> height (rounded mm) -> the sheets that write it
+    std::map<std::string, std::map<long, std::vector<std::size_t>>> heights;
+    for (std::size_t i = 0; i < n; ++i) {
+      std::vector<const Item*> levelWords;
+      for (const Item* t : wordsOf(set.sheets[i]))
+        if (t->pen == Pen::Level) levelWords.push_back(t);
+      std::set<std::pair<std::string, long>> seen;
+      for (const Item* v : levelWords) {
+        if (!std::regex_match(v->text, value)) continue;
+        const gp_Pnt2d& at = v->points.front();
+        const Item* name = nullptr;
+        for (const Item* w : levelWords) {
+          if (w == v || std::regex_match(w->text, value)) continue;
+          const gp_Pnt2d& p = w->points.front();
+          if (std::abs(p.Y() - at.Y()) > 0.3 || p.X() >= at.X()) continue;
+          if (!name || p.X() > name->points.front().X()) name = w;
+        }
+        if (!name) continue;
+        const long h = std::lround(heightOf(v->text));
+        for (std::size_t from = 0; from <= name->text.size();) {  // 「GL・基礎天端」: levels at one height share a line
+          const std::size_t end = std::min(name->text.find("・", from), name->text.size());
+          const std::string key = keyOf(name->text.substr(from, end - from));
+          if (!key.empty() && seen.insert({key, h}).second) heights[key][h].push_back(i);
+          from = end + std::string("・").size();
+        }
+      }
+    }
+    const auto signedMm = [](long h) { return h == 0 ? std::string("±0") : (h > 0 ? "+" : "−") + std::to_string(std::labs(h)); };
+    for (const auto& [key, byHeight] : heights) {
+      if (byHeight.size() < 2) continue;
+      // The height most sheets write; the others are told, each with the sheets of the others' heights.
+      long most = byHeight.begin()->first;
+      for (const auto& [h, sheets] : byHeight)
+        if (sheets.size() > byHeight.at(most).size()) most = h;
+      std::string where;
+      std::size_t listed = 0;
+      for (std::size_t sheet : byHeight.at(most))
+        if (++listed <= 3) where += (where.empty() ? "" : "・") + set.numbers[sheet] + " " + set.names[sheet];
+      if (listed > 3) where += " ほか";
+      for (const auto& [h, sheets] : byHeight) {
+        if (h == most) continue;
+        for (std::size_t sheet : sheets)
+          add(sheet, "height_mismatch",
+              set.names[sheet] + "の「" + key + "」の高さ " + signedMm(h) + " が、" + where + "の " + signedMm(most) +
+                  " と違います。高さの基準（±0）と値を図面どうしでそろえてください。",
+              key + " " + signedMm(h), std::string(kTable1Section) + "・立面図。建築基準法施行令 第2条第2項（地盤面）");
+      }
     }
   }
   return out;

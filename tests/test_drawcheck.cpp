@@ -307,6 +307,68 @@ TEST(DrawCheck, TheStatementsTheRulesAskFor) {
   EXPECT_FALSE(has("ねずみよけ"));
 }
 
+// 模擬審査 S-3: the 矩計図 wrote 「地盤面 −37」 (from the model's 0) where the sections and elevations wrote 「平均地盤面 +63」
+// (from the KBM): one level, two heights. A level's name and its height are words of the level's pen on one line; levels
+// at one height share it (「GL・基礎天端」). Told on the sheets of the fewer; the same heights everywhere, nothing.
+TEST(DrawCheck, OneLevelIsAtOneHeightOnEverySheet) {
+  const auto level = [](draw::Sheet& s, const std::string& name, const std::string& height, double y) {
+    s.items.push_back(words(name, 40, y, s.scale, 2.5, Pen::Level));
+    s.items.push_back(words(height, 60, y, s.scale, 2.5, Pen::Level));
+  };
+  const auto sheetOf = [&](double scale, const std::string& ground) {
+    draw::Sheet s = paper(scale);
+    level(s, "平均地盤面", ground, 100);
+    level(s, "GL・基礎天端", "+100", 104);
+    level(s, "1FL", "+700", 120);
+    s.items.push_back(words("+63", 200, 100, scale));  // a dimension's value, not a level's words
+    return s;
+  };
+  DrawingSet set;
+  put(set, "A-A 断面図", sheetOf(100, "+63"));
+  put(set, "南立面図", sheetOf(100, "+63"));
+  put(set, "矩計図", sheetOf(30, "-37"));
+  const auto told = found(set, "height_mismatch");
+  ASSERT_EQ(told.size(), 1u);
+  EXPECT_EQ(told[0].sheet, 2u) << "the 矩計図: the fewer";
+  EXPECT_EQ(told[0].severity, "error");
+  EXPECT_EQ(told[0].other, "地盤面 −37");
+  EXPECT_NE(told[0].text.find("+63"), std::string::npos) << told[0].text;
+  EXPECT_NE(told[0].basis.find("第2条第2項"), std::string::npos);
+  set.sheets[2] = sheetOf(30, "+63");
+  EXPECT_TRUE(found(set, "height_mismatch").empty());
+  // A floor at two heights: told as well (the GL and the floors are compared, the 基礎天端 not).
+  set.sheets[1].items[6].text = "+600";
+  const auto floor = found(set, "height_mismatch");
+  ASSERT_EQ(floor.size(), 1u);
+  EXPECT_EQ(floor[0].other, "1FL +600");
+}
+
+// 模擬審査 S-5: the elevations wrote the 外壁 in the 延焼のおそれのある部分 and not the 軒裏 over it (施行規則 表一（ろ）
+// 立面図「延焼のおそれのある部分の外壁及び軒裏の構造」): an error; written 未入力: a warning (input still to come).
+TEST(DrawCheck, TheElevationsStateTheEaves) {
+  DrawingSet set;
+  put(set, "1FL 平面図", paper(100));
+  draw::Sheet south = paper(100);
+  south.items.push_back(words("延焼のおそれのある部分の外壁：防火構造 （告示1359号 第1第1号ホ(3)(i)(ロ)・(ii)(ト)）", 100, 150, 100));
+  put(set, "南立面図", south);
+  put(set, "北立面図", paper(100));
+  const auto eaves = [&]() {
+    std::vector<DrawingSetFinding> out;
+    for (const auto& f : found(set, "statement_missing"))
+      if (f.other == "軒裏の構造") out.push_back(f);
+    return out;
+  };
+  ASSERT_EQ(eaves().size(), 1u);
+  EXPECT_EQ(eaves()[0].severity, "error");
+  EXPECT_NE(eaves()[0].basis.find("立面図"), std::string::npos);
+  set.sheets[1].items.push_back(words("延焼のおそれのある部分の軒裏の構造：未入力", 100, 180, 100));
+  ASSERT_EQ(eaves().size(), 1u);
+  EXPECT_EQ(eaves()[0].severity, "warning");
+  EXPECT_NE(eaves()[0].text.find("未入力"), std::string::npos);
+  set.sheets[1].items.back().text = "延焼のおそれのある部分の軒裏：防火構造 （告示1359号 第2第3号（ホ(3)(ii)(ロ)））";
+  EXPECT_TRUE(eaves().empty());
+}
+
 // The page's name: 「基礎・土台伏図（1/2：Y1～Y6）」 is the 基礎・土台伏図; 「小屋伏図（桁の高さ）」 keeps its words.
 TEST(DrawCheck, SheetBaseNames) {
   EXPECT_EQ(sheetBaseName("基礎・土台伏図（1/2：Y1～Y6）"), "基礎・土台伏図");

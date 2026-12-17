@@ -25,6 +25,7 @@
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
 #include "sbr/doc/Document.h"
+#include "sbr/doc/DrawingStyle.h"  // lane drawcheck (模擬審査 S-3)
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -37,6 +38,19 @@ std::optional<double> slopedCeilingHere(const Document& document, const RoomInfo
   if (!finish.slopedCeiling) return std::nullopt;
   const auto c = slopedCeiling(document, room, finish);
   return c ? slopedCeilingZ(*c, at.X(), at.Y()) : std::nullopt;
+}
+// Lane drawcheck (模擬審査 S-3): the model height of the set's one ±0, as the elevations and sections write their levels
+// (Drawing.cpp siteDatumZ): the site ground's datum (KBM) when its height in the model is given, or the building's GL when
+// the person chose it, else the model's 0. The 矩計図 wrote its 地盤面・基礎天端・軒高 from the model's 0 (例題G 地盤面 -37
+// for the sections' 平均地盤面 +63).
+double levelDatumZ(const Document& document) {
+  if (drawingChoices(document).levelDatum == "building_gl") {
+    for (const FloorLevel& l : document.settings().levels)
+      if (isGroundLevelName(l.name)) return l.elevation;
+    return 0.0;
+  }
+  const auto& site = document.settings().siteBoundary;
+  return site && site->ground && site->ground->datumZ ? *site->ground->datumZ : 0.0;
 }
 }  // namespace
 namespace {
@@ -619,9 +633,10 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   // The heights: the ground (the 平均地盤面 of the 地盤面算出表, else GL), the foundation's top, the floor levels, the
   // eaves here (the top of the highest wall on this line, where its roof bears) and the building's highest point.
   std::optional<double> ground;
+  std::string groundName = "地盤面";  // lane drawcheck (S-3): named as the elevations and sections name it
   {
     const auto study = groundLevelStudy(document);
-    if (study.state == "算出" && study.levelZ) ground = *study.levelZ;
+    if (study.state == "算出" && study.levelZ) ground = *study.levelZ, groundName = "平均地盤面";
     else
       for (const FloorLevel& l : document.settings().levels)
         if (isGroundLevelName(l.name)) ground = l.elevation;
@@ -655,13 +670,14 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   }
   const auto floors = floorLevels(document);
   const auto baseTop = foundationTop(document);
+  const double datum = levelDatumZ(document);  // lane drawcheck (S-3): the set's one ±0
   const auto addLevel = [&](double z, const std::string& levelName) {
     for (const draw::LevelMark& l : view.levels)
-      if (std::abs(l.elevation - z) < 0.5 && l.name.find(levelName) != std::string::npos) return;
+      if (std::abs(l.elevation - (z - datum)) < 0.5 && l.name.find(levelName) != std::string::npos) return;
     draw::LevelMark mark;
     mark.v = at(z);
     mark.name = levelName;
-    mark.elevation = z;
+    mark.elevation = z - datum;
     view.levels.push_back(mark);
   };
   const double left = spec.window->at(0);
@@ -674,7 +690,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     for (const FloorLevel& l : document.settings().levels)
       if (isGroundLevelName(l.name)) gl = l.elevation;
     if (ground && gl && std::abs(*gl - *ground) > 1.0) {
-      addLevel(*ground, "地盤面");
+      addLevel(*ground, groundName);
       if (*gl < *ground) chain.insert(chain.begin(), *gl);
       else if (!baseTop || *gl < *baseTop - 1.0) chain.push_back(*gl);
     }
