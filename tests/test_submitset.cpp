@@ -75,6 +75,18 @@ struct SubmitSet : testing::Test {
 };
 }  // namespace
 
+TEST(SubmitSetRules, SubmittedWordsSayWhatTheSheetShows) {
+  EXPECT_EQ(doc::withoutFramingSheets("位置は基礎・土台伏図の●"), "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）");
+  EXPECT_FALSE(doc::pointsAtFramingSheet(doc::withoutFramingSheets("寸法・配筋は基礎伏図と基礎の断面詳細図による")));
+  EXPECT_EQ(doc::withoutFramingSheets("床の構成"), "床の構成");
+  // The notice of the wall calculation: the basis kept, the disclaimers left out.
+  const std::string notice = "意匠・概略の検討用。入力した耐力壁と荷重による壁量比較で、建物全体の安全・法適合の判定ではありません。"
+                             "壁量の根拠: 告示1100号／施行 2025-04-01／版 1。最新の基準を確認してください。四分割法は別欄に計算。";
+  EXPECT_EQ(doc::asSubmittedCalculation(notice), "壁量の根拠: 告示1100号／施行 2025-04-01／版 1。四分割法は別欄に計算。");
+  EXPECT_EQ(doc::asSubmittedCalculation("概略検討用／断面・接合未照査"), "");
+  EXPECT_EQ(doc::asSubmittedCalculation("1階 X 方向 存在 54.60 m"), "1階 X 方向 存在 54.60 m");
+}
+
 TEST(SubmitSetRules, SpecificTimberIsThePersonsWord) {
   doc::Modeler m;
   // Nothing given: 未入力, nothing applies.
@@ -157,6 +169,29 @@ TEST_F(SubmitSet, ASpecificTimberHousesApplicationLeavesTheFramingOut) {
     EXPECT_GT(beamsOn(submit, plan), 0) << plan;
     EXPECT_EQ(beamsOn(all, plan), 0) << plan;
   }
+  // Lane submitset (模擬審査 S-1): words still 未入力・要確認 counted, the cover and the list say 未完; the other sets not.
+  EXPECT_GT(submit.unfinished, 0);
+  EXPECT_FALSE(submit.unfinishedSheets.empty());
+  EXPECT_TRUE(anyWord(submit, 0, "未完"));
+  EXPECT_NE(submit.names[listSheets(submit).front()].find("未完"), std::string::npos);
+  EXPECT_EQ(all.unfinished, 0);
+  EXPECT_FALSE(anyWord(all, 0, "未完"));
+  // S-4: no sheet of the application set but its list points at a framing plan left out; S-6: its calculation notes are the
+  // designer's (no 「判定ではありません」「最新の基準を確認」); the whole set keeps both.
+  const auto saysOn = [&](const doc::DrawingSet& s, const std::string& part, bool listsToo) {
+    int n = 0;
+    for (std::size_t k = 0; k < s.names.size(); ++k) {
+      if (!listsToo && (k == 0 || s.names[k].rfind("図面リスト", 0) == 0)) continue;
+      for (const auto& w : words(s, k))
+        if (has(w, part)) ++n;
+    }
+    return n;
+  };
+  for (const char* pointer : {"基礎伏図", "土台伏図", "伏図の", "軸組図"}) EXPECT_EQ(saysOn(submit, pointer, false), 0) << pointer;
+  EXPECT_GT(saysOn(all, "土台伏図", false), 0);
+  for (const char* disclaimer : {"判定ではありません", "最新の基準を確認", "概略検討用", "概略の検討用"})
+    EXPECT_EQ(saysOn(submit, disclaimer, true), 0) << disclaimer;
+  EXPECT_GT(saysOn(all, "概略検討用", true), 0);  // the framing plans' stamp (this house has no wall calculation's notes)
   // A sheet of the application set by its name: a framing plan is not one.
   doc::DrawingSetSpec spec;
   spec.purpose = "submit";

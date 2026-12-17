@@ -5135,6 +5135,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                      c10 = proj.uv(gp_Pnt(x1, y0, cutZ));
       view.items.push_back(line(Pen::Visible, c00, c11));
       if (!stud) view.items.push_back(line(Pen::Visible, c01, c10));
+      // Lane submitset (模擬審査 S-2: 平面図に柱・通し柱が読めない): the column's square drawn too, as the structure drawings'
+      // ⊠ (DrawingStructMarks.cpp columnSymbol): inside a wall's thick cut lines the crossing alone did not read.
+      if (!stud)
+        for (const auto& [p, q] : {std::pair{c00, c10}, std::pair{c10, c11}, std::pair{c11, c01}, std::pair{c01, c00}})
+          view.items.push_back(line(Pen::Visible, p, q));
       if (stud) {
         view.symbols.insert("stud_cut");
         continue;
@@ -5147,9 +5152,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       ring.kind = Item::Kind::Arc;
       ring.pen = Pen::Visible;
       ring.centre = proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, cutZ));
-      // Round the column's cut, just outside its corners (as drawn by hand: the square in its circle).
-      ring.radius = 0.5 * std::hypot(x1 - x0, y1 - y0) * 1.08;
-      (void)paper;
+      // Lane submitset (模擬審査 S-2, 施行規則 第1条の3 表一（い）「通し柱…の位置」): as the structure drawings ring it (the
+      // large ○ round the □, at least 1.5 mm on paper; DrawingStructMarks.cpp), not just round its corners (docs/328): at
+      // 1:100 a ring 0.9 mm round a 120 column lay under the wall's cut lines and the plan had no 通し柱 to read.
+      ring.radius = std::max(0.5 * std::hypot(x1 - x0, y1 - y0) * 1.3, 1.5 * paper);
       ring.start = 0;
       ring.sweep = 2 * M_PI;
       view.items.push_back(std::move(ring));

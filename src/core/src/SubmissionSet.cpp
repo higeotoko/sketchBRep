@@ -142,6 +142,84 @@ std::vector<std::string> SubmissionRules::listNotes(const std::string& purpose, 
   return notes;
 }
 
+std::string withoutFramingSheets(const std::string& text) {
+  // Whole sentences as the sheets write them (SectionDetails.cpp, FoundationGround.cpp, JointDetails.cpp, Schedules.cpp
+  // jointHardwareTable, DrawingSlopedBeams.cpp), each said without the plan.
+  static const std::pair<const char*, const char*> sentences[] = {
+      {"寸法・配筋は基礎伏図と基礎の断面詳細図による", "寸法・配筋は基礎の断面詳細図と仕様表（基礎の構造方法・寸法）による"},
+      {"断面記号 F1：外周の立上り（基礎・土台伏図の F1 の所）。", "断面記号 F1：外周の立上り（建物の外周の全長）。"},
+      {"数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。",
+       "数と位置は、接合金物の一覧・柱頭柱脚金物算定平面図と同じモデルによります。"},
+      {"位置は基礎・土台伏図の●", "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）"},
+      {"定尺を超える所。位置は伏図の継手の印", "横架材の定尺を超える所に設ける（方法は仕様表の継手・仕口の構造方法）"},
+      {"符号は伏図の符号・拾い出しと同じ。", "符号は拾い出しの符号と同じ。"},
+  };
+  std::string out = text;
+  for (const auto& [from, to] : sentences)
+    for (std::size_t at = out.find(from); at != std::string::npos; at = out.find(from, at + std::string(to).size()))
+      out.replace(at, std::string(from).size(), to);
+  return out;
+}
+
+std::string asSubmittedCalculation(const std::string& text) {
+  static const char* const disclaimers[] = {"判定ではありません", "最新の基準を確認してください", "意匠・概略の検討用", "概略検討用",
+                                            "照査は行っていません", "判定・保証しません", "ツール ›"};
+  if (std::none_of(std::begin(disclaimers), std::end(disclaimers), [&](const char* d) { return contains(text, d); })) return text;
+  // Sentence by sentence (。 and line feeds end one); the stamp 「概略検討用／断面・接合未照査」 is one sentence.
+  std::string out, sentence;
+  const auto flush = [&](const std::string& end) {
+    const bool drop = std::any_of(std::begin(disclaimers), std::end(disclaimers), [&](const char* d) { return contains(sentence, d); });
+    if (!drop) out += sentence + end;
+    else if (end == "\n" && !out.empty() && out.back() != '\n') out += end;
+    sentence.clear();
+  };
+  const std::string stop = "。";
+  for (std::size_t i = 0; i < text.size();) {
+    if (text.compare(i, stop.size(), stop) == 0) {
+      flush(stop);
+      i += stop.size();
+    } else if (text[i] == '\n') {
+      flush("\n");
+      ++i;
+    } else {
+      sentence += text[i++];
+    }
+  }
+  if (!sentence.empty()) flush("");
+  while (!out.empty() && (out.back() == '\n' || out.back() == ' ')) out.pop_back();
+  while (!out.empty() && (out.front() == '\n' || out.front() == ' ')) out.erase(out.begin());
+  return out;
+}
+
+bool pointsAtFramingSheet(const std::string& text) {
+  static const char* const words[] = {"基礎伏図", "土台伏図", "床伏図", "小屋伏図", "下屋伏図", "軸組図", "伏図の"};
+  return std::any_of(std::begin(words), std::end(words), [&](const char* w) { return contains(text, w); });
+}
+
+std::pair<int, int> unfinishedWords(const draw::Sheet& sheet) {
+  std::pair<int, int> n{0, 0};
+  const auto count = [](const std::string& text, const std::string& word) {
+    int k = 0;
+    for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + word.size())) ++k;
+    return k;
+  };
+  for (const draw::Item& i : sheet.items)
+    if (i.kind == draw::Item::Kind::Text) n.first += count(i.text, "未入力"), n.second += count(i.text, "要確認");
+  return n;
+}
+
+std::string unfinishedCoverWords(int count) {
+  return "図面一式（確認申請の提出用・未完：未入力・要確認 " + std::to_string(count) + " か所）";
+}
+
+std::string unfinishedListNote(int count, const std::vector<std::string>& sheets) {
+  std::string list;
+  for (const std::string& s : sheets) list += (list.empty() ? "" : "・") + s;
+  return "未完：「未入力」「要確認」が " + std::to_string(count) + " か所（" + std::to_string(sheets.size()) +
+         " 枚）残っています。申請図書に明示すべき事項（施行規則 第1条の3 第1項 表一・表二）なので、確定してから申請に使ってください：" +
+         list + "。";
+}
+
 std::string drawingListTitle(const std::string& purpose) {
   return purpose == "submit" ? "図面リスト（提出用）" : purpose == "keep" ? "図面リスト（保存用）" : "図面リスト";
 }
@@ -217,7 +295,7 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
       out.push_back({sill, "柱の有効細長比（令第43条第6項）", text, slender <= 150.0 ? "計算値" : "要確認", "構造詳細図（柱の小径・有効細長比）"});
     }
   }
-  const std::string part = "部材（伏図・軸組図の事項、令第44条〜第47条）";
+  const std::string part = "部材の構造方法（令第44条〜第47条）";
   const auto given = [&](const std::string& item, const std::string& text, const std::string& where, const std::string& key) {
     givenIn(part, item, text, where, key);
   };
