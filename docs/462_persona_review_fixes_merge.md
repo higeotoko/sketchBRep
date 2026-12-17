@@ -20,7 +20,7 @@
 - 例題 E・F・G・H・FB・GB は error 0。warning は G 記載事項 1（軒裏が例題に未入力）、H 小さい字 3＋記載事項 1。小さい字は 921856e の E 3・F 3・G 7・H 19 から E 0・F 0・G 0・H 3 に。
 - 紙の数 E 105・F 115・G 123・H 127。F の +2 は「構造詳細図（柱の小径・有効細長比）」と図面リストの 3 枚目。F の求積図の題は「木造架構 1 1FL 床面積求積図」→「1FL 床面積求積図」（U-16）。
 - レーンで：コア全件 drawcheck 1,801・persona1a 1,825・persona3a 1,804・submitset 1,798 とも失敗 0（既定を変えたテストは期待を直した）。実表示の GUI：persona1a 16 関数、persona1b 新 3 本と関係 70 本（環境で落ちる 2 本を除き成功）、persona3a 新 3 件＋関係 3 件、submitset 7 本＋3 件。
-- CI：`lane/check-7b8bb89`（結果は下に足す）。
+- CI：`lane/check-7b8bb89` は Persona1b::lengthFieldTakesUnitsAndRefuses だけ落ちた（Xvfb では clearFocus で FocusOut が届かない。テストを直に FocusOut を送る形に直した 6ba9ae7）。`lane/check-6ba9ae7` は全件成功。
 - アプリ 7b8bb89 を C:\Apps\SketchBrep に入れた。
 
 ## 3. オーナーへの問い（朝にまとめて聞く。どれもおすすめの案で進めてある）
