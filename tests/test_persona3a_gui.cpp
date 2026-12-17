@@ -8,6 +8,7 @@
 #include <QPushButton>
 #include <QStandardPaths>
 #include <QTimer>
+#include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
 #include "MainWindow.h"
 #include "sbr/api/CommandApi.h"
@@ -50,8 +51,11 @@ class Persona3aGui : public QObject {
       const auto spec = m.balconySpec(made);
       return spec && spec->waterproof == "FRP防水 2層";
     }());
-    auto* drain = w.findChild<QLineEdit*>(QStringLiteral("balcony_drain"));
-    QTRY_VERIFY(drain && drain->isVisible());
+    // the panel is made again for the balcony made again: its fields found anew
+    QLineEdit* drain = nullptr;
+    QTRY_VERIFY((drain = w.findChild<QLineEdit*>(QStringLiteral("balcony_drain"))) != nullptr &&
+                drain->text().isEmpty() && w.findChild<QLineEdit*>(QStringLiteral("balcony_waterproof")) &&
+                w.findChild<QLineEdit*>(QStringLiteral("balcony_waterproof"))->text() == QStringLiteral("FRP防水 2層"));
     drain->setText(QStringLiteral("ドレン・オーバーフロー管"));
     emit drain->editingFinished();
     QTRY_VERIFY([&] {
@@ -62,8 +66,15 @@ class Persona3aGui : public QObject {
     }());
 
     // The schedule's button fixes the marks (one undo step).
-    ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"at", {1500, -60, 3900}}, {"width", 1650}, {"height", 1100}, {"sill", 900}});
-    ok("set_opening_fittings", {{"host", south}, {"fitting", {{"type", "sliding_double"}}}});
+    std::string north;  // the wall along y 6000
+    for (const auto& id : walls.at("ids")) {
+      const doc::Object* o = m.document().find(id.get<std::string>());
+      const Bnd_Box box = o ? m.document().worldBounds(*o) : Bnd_Box();
+      if (!box.IsVoid() && box.CornerMin().Y() > 5000 && box.CornerMax().X() - box.CornerMin().X() > 7000) north = id;
+    }
+    QVERIFY(!north.empty());
+    ok("place_openings", {{"host", north}, {"face_normal", {0, 1, 0}}, {"at", {1500, 6060, 3900}}, {"width", 1650}, {"height", 1100}, {"sill", 900}});
+    ok("set_opening_fittings", {{"host", north}, {"fitting", {{"type", "sliding_double"}}}});
     const auto undoBefore = m.history().undoCount();
     bool pressed = false;
     QTimer::singleShot(300, &w, [&] {

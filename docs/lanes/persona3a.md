@@ -146,7 +146,7 @@
   - `Persona3a.ABalconysWaterproofingAndDrainAreAskedFor`：未入力 → 入れると消える。作り直しても残る。
 - `StructDraw.RoofPlanSaysTheFallAndTheColumnsUnderIt` に、切妻の 2 本の矢印が棟から離れる向き（下り）を足した。
   前のコードでは落ちる向きの確かめ。
-- コアのテスト全部：1793 件成功（skip 39 は前からの bench・例題・SDK・探り）、GoldenSheets も成功。コード：このコミットの前の作業の状態。
+- コアのテスト全部：本線 a18b5a8b を重ねた後に 1804 件成功（重ねる前は 1793 件成功）（skip 39 は前からの bench・例題・SDK・探り）、GoldenSheets も成功。コード：このコミットの前の作業の状態。
 - 例題 E〜N の図面一式の点検（SBR_MEP_ALL=1、E は配った E の写し）：E 0・F 0・G 0・H 0・N 0・I 12。I の 12 は前と
   同じ内訳（A-08 土間・(FL-240)、A-10/12/14 道路境界線、A-47 天井断熱、A-53、A-61 杭位置図）。増えた物は無い。
 - ペルソナの写し（自分の作業フォルダに写した物。配る例題・ペルソナの保存物は開いて読んだだけで、保存していない）：
@@ -160,14 +160,20 @@
   | 建具の符号 | AW1〜4・AD1 924・AD2 1650・WD1 778（5）〜WD4 | ― | **同じ符号**（前は AD1 が AD2 に、WD1 が WD2 に繰り下がった）。足した戸は WD1 に入る（6 か所、勝手違い） |
   | 品番の混ざり | なし | ― | AW2（品番なし 1・07809 7）、AW4（なし 1・16511 2） |
 
-### GUI 自動確認
+### GUI 自動確認（このPC の実表示、本線 a18b5a8b を重ねた c7ab1576 の上で）
 
-- アプリ（SketchBRep）・sbr_gui_tests・sbr_persona3a_gui_tests はビルド成功。
-- 新しい GUI テスト（tests/test_persona3a_gui.cpp）の中身：
+- 本線 a18b5a8b をレーンに merge した（rebase・force-push はしない）。
+  - ぶつかったのは check_drawing_set の 1 か所。本線の「severity・errors・warnings」に合わせて、このレーンの 3 つ
+    （room_without_floor・wall_inputs_differ・mark_over_products）も warning として数える。
+- `sbr_persona3a_gui_tests`：3 件成功。
   - バルコニーの属性で防水・排水を入れると、作り直しても残る。
   - 建具表の「今の符号を固定する」は Ctrl+Z 1 回分で、AW1 が固定になる。
-- **まだ走らせていない**。offscreen では窓が出る前に止まった（CLAUDE.md の注どおり）。実表示での実行は、ペルソナ点検のアプリが
-  空くのを待つ（まとめ役の指示）。
+  - offscreen では窓が出る前に止まる（CLAUDE.md の注どおり）。なので実表示で回した。
+- `sbr_gui_tests` の関わる 3 件が成功：
+  - schedulesAreReadFromTheModelAndTheirMarksShowOnThePlan
+  - areaEvidenceShowsFloorAndBuildingSheets
+  - roomToolPlacesARoomWhoseAreaFollowsTheWalls
+- MCP の橋（C:\Apps\SketchBrep の配った版）では確かめていない。配った版はこのレーンのコードを含まないから。
 
 ### Windows 実機確認（人の操作）
 
