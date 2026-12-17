@@ -817,7 +817,7 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
       continue;
     }
     if (zone.empty()) {
-      e.problem = "用途地域の区分が未入力です（set_site_zone）";
+      e.problem = "用途地域の区分が未入力です（ファイル › 敷地・配置図 › 用途地域の区分...。AI は set_site_zone）";
       out.push_back(e);
       continue;
     }
@@ -1398,7 +1398,7 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
     out.push_back(homeFireAlarmCheck(document));  // docs/lanes/rules-fire.md (A2-4)
     if (supply + exhaust == 0)
       out.push_back({"給気口・排気機の位置", "未入力",
-                     "給気口・換気扇の位置がありません（place_device）。平面図に給気機又は給気口、排気機又は排気口の位置を書きます"
+                     "給気口・換気扇の位置がありません（建築のツールバーの「機器」で平面に置きます。AI は place_device）。平面図に給気機又は給気口、排気機又は排気口の位置を書きます"
                      "（法第28条の2・令第20条の8、規則第1条の3 表1）。",
                      {}, true});
     else
@@ -1606,7 +1606,7 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
     const std::string status = row.value("status", std::string("not_evaluated"));
     if (floor.empty()) {
       out.push_back({"壁量の入力", "未入力",
-                     "壁量の計算に使う階・荷重・耐力壁の仕様がまだありません（AI の set_wall_calculation、構造の入力）。" + reasons(row),
+                     "壁量の計算に使う階・荷重・耐力壁の仕様がまだありません（ツール › 木造 › 木造の壁量... で入れます。AI は set_wall_calculation）。" + reasons(row),
                      {}, true});
       continue;
     }
@@ -1792,7 +1792,7 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
       if (piles.value("length_unknown", 0) < piles.value("count", 0))
         details += "・長さの計 " + number(piles.value("total_length_mm", 0.0) / 1000.0, 2) + " m";
       if (piles.value("length_unknown", 0) > 0) details += "（長さ未入力 " + std::to_string(piles.value("length_unknown", 0)) + " 本）";
-      details += "。照合の行は foundation_piles";
+      details += "。照合の行は ツール › 基礎 › 杭（基礎ぐい）を置く・仕様... の表（AI は foundation_piles）";
     }
     addOpen(plan.value("unassessed", nlohmann::json::array()));
     std::vector<ObjectId> targets;
@@ -2166,7 +2166,7 @@ draw::Table materialTableOf(const Document& document) {
   }
   t.notes = {"部位・断面・数は木造架構の部材（拾い出し）から。材料・等級・規格・含水率・防腐防蟻は入力した値で、品質の確認はしていません。"
              "含水率・防腐防蟻の空欄は未入力です（地面から 1 m 以内の防腐・防蟻の措置は、構造詳細図（仕様）にも書きます）。"};
-  if (missing > 0) t.notes.push_back("材料が未入力の部位が " + std::to_string(missing) + " 行あります（set_structural_materials）。");
+  if (missing > 0) t.notes.push_back("材料が未入力の部位が " + std::to_string(missing) + " 行あります（ファイル › 構造・材料の入力... の「使用構造材料」で入れます）。");
   return t;
 }
 
@@ -2383,8 +2383,8 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
     }
   if (route.empty() || region.empty()) {
     out.push_back({"適用ルート・地域", "未入力",
-                   "どの基準・計算の方法で出すか（仕様基準・性能基準など）と、地域の区分（1〜8）を入れます（AI の set_energy_route、"
-                   "敷地境界が要ります）。" +
+                   "どの基準・計算の方法で出すか（仕様基準・性能基準など）と、地域の区分（1〜8）を入れます（ファイル › 敷地・配置図 › 省エネの適用ルート・地域...。"
+                   "AI は set_energy_route。敷地境界が要ります）。" +
                        (route.empty() ? std::string() : "\n適用ルート：入力済み") + (region.empty() ? std::string() : "\n地域：" + region + " 地域"),
                    {}, true});
   } else {
@@ -2440,7 +2440,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
       out.push_back({"壁の仕様：" + b.name, "対象外", details, b.walls, false});
       continue;
     }
-    if (!all) details += "\n断熱の入っていない壁 " + std::to_string(b.walls.size() - b.insulated) + " 枚（AI の set_insulation で入れます）";
+    if (!all) details += "\n断熱の入っていない壁 " + std::to_string(b.walls.size() - b.insulated) + " 枚（壁を選んで ツール › 設定（壁・部材・スラブ・開口） › 選んだ壁・床・屋根の断熱... で入れます。AI は set_insulation）";
     out.push_back({"壁の仕様：" + b.name, all ? "入力済み" : "未入力", details, b.walls, !all});
   }
   if (!plain.empty())
@@ -2484,7 +2484,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
   if (!openings.empty())
     out.push_back({"建具の性能", rated == static_cast<int>(openings.size()) ? "入力済み" : "未入力",
                    "外皮の開口 " + std::to_string(openings.size()) + " 件のうち、熱貫流率を入れた物 " + std::to_string(rated) +
-                       "（AI の set_opening_performance）。" +
+                       "（窓を選んで属性の開口の「性能...」で入れます。AI は set_opening_performance）。" +
                        (inner > 0 ? "間仕切り（内壁）の開口 " + std::to_string(inner) + " 件は外皮でないので数えません。"
                                   : std::string()),
                    hosts, rated != static_cast<int>(openings.size())});
@@ -2511,7 +2511,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
     std::string listed;
     for (const auto& e : items) listed += (listed.empty() ? "" : "、") + e.name;
     if (items.empty())
-      out.push_back({"設備", "未入力", "暖冷房・換気・給湯・照明の機器を入れます（AI の set_equipment）。機器表になり、断熱範囲図の紙に載ります。", {}, true});
+      out.push_back({"設備", "未入力", "暖冷房・換気・給湯・照明の機器を入れます（ファイル › 敷地・配置図 › 設備の機器...。AI は set_equipment）。機器表になり、断熱範囲図の紙に載ります。", {}, true});
     else if (!missing.empty()) {
       std::string text = "入れた機器：" + listed + "\n入っていない種類：";
       for (std::size_t i = 0; i < missing.size(); ++i) text += (i ? "・" : "") + missing[i];
@@ -2525,7 +2525,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
       if (e.kind == "ventilation" && e.model.empty()) unnamed += (unnamed.empty() ? "" : "、") + e.name;
     if (!unnamed.empty())
       out.push_back({"換気設備の品番", "未入力",
-                     "品番の無い換気の機器：" + unnamed + "\nすること：機器の品番を入れます（AI は set_equipment の model）。"
+                     "品番の無い換気の機器：" + unnamed + "\nすること：ファイル › 敷地・配置図 › 設備の機器... で機器の品番を入れます（AI は set_equipment の model）。"
                      "必要換気量の計算（全体）の表に「品番 未入力」と出ています。",
                      {}, true});
   }
@@ -2545,7 +2545,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
     if (anyFinish && !without.empty())
       out.push_back({"建具の材料（令第20条の7）", "未入力",
                      "建具の室内側の材料が無い室：" + without + "\nすること：室のプロパティの「建具」に材料を入れ、その区分を 内装の材料 で入れます"
-                     "（AI は set_room_finish の fittings と set_interior_materials）。使用建築材料表に「未入力」と出ています。",
+                     "（室を選んで属性の仕上げ、と ファイル › 構造・材料の入力... の「内装材の区分」。AI は set_room_finish の fittings と set_interior_materials）。使用建築材料表に「未入力」と出ています。",
                      targets, true});
   }
   for (PermitCheck& c : envelopeInputChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy1.md
@@ -4929,7 +4929,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
     out.push_back({"高さ制限との照合", "条件変更", status.issue, {}, true});
   } else if (!study) {
     out.push_back({"高さ制限との照合", "未入力",
-                   "高さの検討（道路斜線・隣地斜線・北側斜線・高度地区の値、set_height_study）を入れると、建物の部分ごとに制限と比べます。", {}, true});
+                   "高さの検討（道路斜線・隣地斜線・北側斜線・高度地区の値。ファイル › 申請図の工程 の段階10「高さ制限の合成」で保存）を入れると、建物の部分ごとに制限と比べます。", {}, true});
   } else {
     std::vector<ObjectId> parts;
     for (const Object& o : document.objects()) {
@@ -7184,7 +7184,7 @@ draw::Table scheduleTable(const Document& document, int which) {
       t.rows.push_back({r.level, r.name, r.habitable ? "居室" : "", std::to_string(r.supply), std::to_string(r.exhaust),
                         r.path.empty() ? "なし" : path, required, unit, note.empty() ? "経路あり" : "要確認：" + note});
     }
-    t.notes = {"平面図に置いた給気口・換気扇・レンジフード・アンダーカット等（place_device）から読んだ経路です。室は壁芯の輪郭で、その階の床から上の階の床まで。",
+    t.notes = {"平面図に置いた給気口・換気扇・レンジフード・アンダーカット等（建築のツールバーの「機器」で置いた物）から読んだ経路です。室は壁芯の輪郭で、その階の床から上の階の床まで。",
                "アンダーカット等は、その向きの手前の室から先の室への空気の道として数えています。",
                "必要換気量は居室の 換気回数（住宅等の居室 0.5、その他 0.3）×床面積×天井高（施行令 第 20 条の 8、e-Gov 2026-11-21 確認）。"
                "換気設備と有効換気量は室に入れた値（室のプロパティの「換気設備」「機械換気の量」）。同じ名前の室は 1 台として合計で比べます。"
@@ -7629,7 +7629,7 @@ draw::Table scheduleTable(const Document& document, int which) {
       }
     }
     if (report.is_object()) t.notes.push_back(report.value("notice", std::string()));
-    t.notes.push_back("建物全体の安全・法適合の判定ではありません。入力は壁量の計算の入力（set_wall_calculation）のとおりです。");
+    t.notes.push_back("建物全体の安全・法適合の判定ではありません。入力は壁量の計算の入力（ツール › 木造 › 木造の壁量...）のとおりです。");
   } else if (which == 6) {
     // docs/207: daylight and ventilation of the rooms (法 28 条, 令 19・20 条; docs/203, 205).
     const RoomOpeningInputs inputs = roomOpeningInputs(document);
@@ -9899,7 +9899,7 @@ draw::Table specificationTable(const Document& document) {
   // 1. The foundation: its rows of the 基礎・地盤説明書 (the ground's own rows stay there).
   const std::string base = "基礎の構造方法・寸法・材料";
   if (!foundation)
-    t.rows.push_back({base, "種類", "モデルに基礎の計画がありません（generate_foundation）", "未入力", "基礎・地盤説明書"});
+    t.rows.push_back({base, "種類", "モデルに基礎の計画がありません（ツール › 基礎 › 布基礎計画・べた基礎計画で作ります）", "未入力", "基礎・地盤説明書"});
   for (const FoundationRow& r : study.rows) {
     if (r.part == "地盤") continue;
     t.rows.push_back({base, r.part + "　" + r.item, r.value, r.result, "基礎・地盤説明書・基礎断面詳細図"});
@@ -10069,7 +10069,7 @@ draw::Table interiorMaterialTable(const Document& document) {
         without += (without.empty() ? "" : "・") + r.name;
     if (!without.empty()) t.notes.push_back("建具の室内側の材料が未入力の室：" + without + "（室のプロパティの「建具」）。");
   }
-  if (missing > 0) t.notes.push_back("区分が未入力の行が " + std::to_string(missing) + " 行あります（set_interior_materials）。");
+  if (missing > 0) t.notes.push_back("区分が未入力の行が " + std::to_string(missing) + " 行あります（ファイル › 構造・材料の入力... の「内装材の区分」で入れます）。");
   if (forbidden > 0) t.notes.push_back("第一種の材料を使う行が " + std::to_string(forbidden) + " 行あります。居室の内装には使えません。");
   if (limited > 0)
     t.notes.push_back("第二種・第三種の材料の面積は「ホルムアルデヒド発散建築材料の使用面積」の表で照合します。");

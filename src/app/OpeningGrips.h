@@ -60,7 +60,22 @@ class OpeningGrips {
     QPoint pressed;
     bool dragging = false;
     double t = 0.0;  // how far along `along` the cursor has gone (mm)
+    // Lane guifix4: what the ends snap to, along `along` from `center` (mm): grid lines crossing the wall, the faces
+    // of the columns in it, the ends of its other openings, and the 455 mm module from `moduleOrigin` (the grid line
+    // nearest the opening, or the wall's left end). `snapped`: what it holds to now ("" none).
+    struct Target {
+      double s = 0.0;
+      QString name;
+    };
+    std::vector<Target> targets;
+    double moduleOrigin = 0.0;
+    QString snapped;
   };
+  // The targets of `g` (lane guifix4).
+  void collectTargets(Grab& g) const;
+  // `t` held to the nearest target within reach on screen (the module when no other is in reach); `off` (Shift):
+  // as it is. Shows the point snapped to (a marker, a dashed line up the wall and its name) or hides it.
+  double snapT(Grab& g, double t, bool off) const;
   std::optional<Grab> grabAt(const doc::ObjectId& hostId, std::size_t index, int end, const ToolEvent& e) const;
   std::optional<double> alongAt(const Grab& g, const QPoint& pos) const;
   void preview(const Grab& g);

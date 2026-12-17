@@ -46,7 +46,7 @@ void MainWindow::setEnvelopeTableTips(QTableWidget* table, int which) {
       {QStringLiteral("階・方位"), QStringLiteral("部位の階と、外へ向く面の向き（真北から 8 方位、上面・下面）")},
       {QStringLiteral("ηH・ηC"),
        QStringLiteral("暖房期・冷房期の日射熱取得率（一般部位・ドアは 0.034×U、窓は f×ηd で f は軒・ひさしの y1・y2・z から）。"
-                      "同じ値なら一つ。方位係数は AI の envelope_performance に")},
+                      "同じ値なら一つ。方位係数はこの表に出していません（AI の envelope_performance で読めます）")},
       {QStringLiteral("求め方・未評価"), QStringLiteral("値の出し方。足りない値があれば「未評価：」の後に何が足りないか")}};
   for (int c = 0; c < table->columnCount(); ++c)
     if (QTableWidgetItem* h = table->horizontalHeaderItem(c)) {

@@ -8,6 +8,7 @@
 #include <QLineF>
 
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <Bnd_Box.hxx>
 #include <TopoDS.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
@@ -28,6 +29,8 @@ namespace {
 constexpr int kGripReach = 10;   // logical pixels from a grip's centre that take it
 constexpr int kDragStart = 5;    // pixels the cursor goes before a press becomes a drag
 constexpr double kMinWidth = 100.0;  // narrower than this an opening is not made by dragging an end
+constexpr double kSnapReach = 8.0;  // lane guifix4: logical pixels within which an end holds to a target
+constexpr double kModule = 455.0;   // half of the 910 module of a timber house
 
 QString mm0(double v) { return QString::fromStdString(units::formatLength(std::round(v), 0)); }
 
@@ -57,6 +60,14 @@ TopoDS_Shape openingBox(const gp_Pnt& center, const gp_Dir& normal, const gp_Dir
   }
 }
 
+}  // namespace
+
+namespace {
+// What the drag holds to, for the status line (lane guifix4).
+QString snapNote(const QString& snapped) {
+  return snapped.isEmpty() ? QObject::tr("。ドラッグ中に Shift で吸い付きを切る")
+                             : QObject::tr("。%1 に吸い付き（ドラッグ中に Shift で切る）").arg(snapped);
+}
 }  // namespace
 
 std::vector<ElementRef> openingHoleFaces(ToolHost& host, const doc::ObjectId& hostId, std::size_t index) {
@@ -208,7 +219,149 @@ std::optional<OpeningGrips::Grab> OpeningGrips::grabAt(const doc::ObjectId& host
   const auto s = alongAt(g, e.pos);
   if (!s) return std::nullopt;
   g.s0 = *s;
+  collectTargets(g);
   return g;
+}
+
+void OpeningGrips::collectTargets(Grab& g) const {
+  const doc::Modeler& m = host_.modeler();
+  const doc::Document& d = m.document();
+  const gp_Pnt c(g.center.X(), g.center.Y(), 0.0);
+  const gp_Vec u(g.along.X(), g.along.Y(), 0.0);
+  const gp_Vec n(-u.Y(), u.X(), 0.0);  // across the wall, level
+  const double top = g.bottom + g.height;
+  // Where a level line (point p, direction v) crosses the wall's line, along it from the centre.
+  auto crossing = [&](const gp_Pnt& p, const gp_Vec& v) -> std::optional<double> {
+    const double den = u.X() * v.Y() - u.Y() * v.X();
+    if (std::abs(den) < 1e-6) return std::nullopt;
+    const double dx = p.X() - c.X(), dy = p.Y() - c.Y();
+    return (dx * v.Y() - dy * v.X()) / den;
+  };
+  std::optional<double> nearestGrid;
+  for (const doc::Object& o : d.objects()) {
+    const doc::GridSpec* grid = m.gridSpec(o.id);
+    if (!grid || !o.visible) continue;
+    const gp_Trsf at = d.worldTransform(o);
+    auto add = [&](const doc::GridAxis& axis, bool xLine) {
+      gp_Pnt p = xLine ? gp_Pnt(axis.offset, 0, 0) : gp_Pnt(0, axis.offset, 0);
+      gp_Vec v = xLine ? gp_Vec(0, 1, 0) : gp_Vec(1, 0, 0);
+      p.Transform(at);
+      v.Transform(at);
+      const auto s = crossing(p, v);
+      if (!s || std::abs(*s) > 50000.0) return;
+      g.targets.push_back({*s, QObject::tr("通り芯 %1").arg(QString::fromStdString(axis.name))});
+      if (!nearestGrid || std::abs(*s) < std::abs(*nearestGrid)) nearestGrid = *s;
+    };
+    for (const doc::GridAxis& a : grid->x) add(a, true);
+    for (const doc::GridAxis& a : grid->y) add(a, false);
+  }
+  // Columns standing in the wall (their plan within the wall's thickness, beside the opening's height).
+  for (const doc::Object& o : d.objects()) {
+    if (o.isContainer() || o.shape.IsNull() || !o.visible) continue;
+    auto attr = [&](const char* key) {
+      const auto it = o.attributes.find(key);
+      return it == o.attributes.end() ? std::string() : it->second;
+    };
+    const std::string kind = attr("kind"), role = attr("role");
+    const bool column = kind == "column" || kind == "through_column" || role == "column";
+    if (!column) continue;
+    const Bnd_Box b = d.worldBounds(o);
+    if (b.IsVoid() || b.CornerMax().Z() < g.bottom + 1.0 || b.CornerMin().Z() > top - 1.0) continue;
+    double lo = 1e300, hi = -1e300, across = 1e300, acrossHi = -1e300;
+    for (double x : {b.CornerMin().X(), b.CornerMax().X()})
+      for (double y : {b.CornerMin().Y(), b.CornerMax().Y()}) {
+        const gp_Vec w(c, gp_Pnt(x, y, 0.0));
+        lo = std::min(lo, w.Dot(u)), hi = std::max(hi, w.Dot(u));
+        across = std::min(across, w.Dot(n)), acrossHi = std::max(acrossHi, w.Dot(n));
+      }
+    // In the wall: its plan reaches the wall's band (the wall's thickness behind the face cut from).
+    const double faceAcross = 0.0, backAcross = gp_Vec(g.normal.X(), g.normal.Y(), 0).Dot(n) * -g.depth;
+    const double bandLo = std::min(faceAcross, backAcross) - 1.0, bandHi = std::max(faceAcross, backAcross) + 1.0;
+    if (acrossHi < bandLo || across > bandHi || hi - lo > 1000.0) continue;
+    g.targets.push_back({lo, QObject::tr("柱の面")});
+    g.targets.push_back({hi, QObject::tr("柱の面")});
+  }
+  // The ends of the wall's other openings, and of the openings in the walls parallel to it (across the room, the storey
+  // above or below), within 20 m across.
+  for (const doc::Object& o : d.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "wall" || !o.visible) continue;
+    const auto list = m.openings(o.id);
+    if (!list) continue;
+    const bool same = o.id == g.host;
+    for (const doc::Modeler::OpeningInfo& op : *list) {
+      if ((same && op.index == g.index) || std::abs(op.normal.Z()) > 1e-6) continue;
+      if (std::abs(gp_Vec(op.normal.X(), op.normal.Y(), 0).Dot(n)) < 0.999) continue;  // not parallel
+      const gp_Vec to(c, gp_Pnt(op.center.X(), op.center.Y(), 0.0));
+      if (same && std::abs(to.Dot(n)) > g.depth + 1.0) continue;
+      if (!same && std::abs(to.Dot(n)) > 20000.0) continue;
+      const double mid = to.Dot(u);
+      const QString name = same ? QObject::tr("開口 %1 の端").arg(op.index) : QObject::tr("ほかの壁の開口の端");
+      g.targets.push_back({mid - op.along / 2, name});
+      g.targets.push_back({mid + op.along / 2, name});
+    }
+  }
+  // The module from the grid line nearest the opening, or (no grid) from the wall's left end.
+  g.moduleOrigin = nearestGrid ? *nearestGrid : -g.width / 2 - [&] {
+    const auto info = infoOf(m, g.host, g.index);
+    return info ? info->offset : 0.0;
+  }();
+}
+
+double OpeningGrips::snapT(Grab& g, double t, bool off) const {
+  Viewport& vp = host_.viewport();
+  g.snapped.clear();
+  if (off) {
+    vp.hideSnap();
+    return t;
+  }
+  // The ends that hold: both for a move, the one dragged for a width.
+  std::vector<double> ends;
+  if (g.end <= 0) ends.push_back(-g.width / 2);
+  if (g.end >= 0) ends.push_back(g.width / 2);
+  // Pixels per millimetre along the wall here: the reach is the same on screen at any zoom.
+  const QPointF a = vp.toWidget(g.center), b = vp.toWidget(g.center.Translated(gp_Vec(g.along) * 1000.0));
+  const double perMm = QLineF(a, b).length() / 1000.0;
+  if (perMm <= 1e-9) {
+    vp.hideSnap();
+    return t;
+  }
+  const double reach = kSnapReach / perMm;
+  std::optional<double> best;
+  double bestEnd = 0.0, bestGap = reach;
+  QString name;
+  for (double e : ends)
+    for (const Grab::Target& target : g.targets) {
+      const double gap = std::abs(e + t - target.s);
+      if (gap <= bestGap) bestGap = gap, best = target.s - e, bestEnd = e, name = target.name;
+    }
+  if (!best) {
+    // The module (455): only when nothing else is in reach.
+    bestGap = reach;
+    for (double e : ends) {
+      const double s = e + t;
+      const double k = std::round((s - g.moduleOrigin) / kModule);
+      const double at = g.moduleOrigin + k * kModule;
+      if (std::abs(s - at) <= bestGap)
+        bestGap = std::abs(s - at), best = at - e, bestEnd = e, name = QObject::tr("モジュール %1").arg(mm0(kModule));
+    }
+  }
+  if (!best) {
+    vp.hideSnap();
+    return t;
+  }
+  g.snapped = name;
+  // The point snapped to: the end on the wall's face, at the top of the opening, a dashed line down to its sill.
+  gp_Pnt p = g.center.Translated(gp_Vec(g.along) * (bestEnd + *best));
+  p.SetZ(g.bottom + g.height);
+  gp_Pnt foot = p;
+  foot.SetZ(g.bottom);
+  snap::SnapResult shown;
+  shown.kind = snap::SnapKind::Endpoint;
+  shown.point = p;
+  shown.axis = gp::DZ();
+  vp.showSnap(shown, foot, name);
+  return *best;
 }
 
 std::optional<double> OpeningGrips::alongAt(const Grab& g, const QPoint& pos) const {
@@ -235,6 +388,7 @@ void OpeningGrips::armMove(const ToolEvent& e, const doc::ObjectId& hostId, std:
 
 void OpeningGrips::cancel() {
   if (grab_ && grab_->dragging) {
+    host_.viewport().hideSnap();
     host_.viewport().setPreview(TopoDS_Shape());
     host_.setMeasurement(QString(), QString());
   }
@@ -255,15 +409,15 @@ void OpeningGrips::preview(const Grab& g) {
                                                           : m.canMoveOpening(g.host, g.index, gp_Vec(g.along) * g.t);
     const double offset = info ? info->offset + g.t : g.t;
     host_.setMeasurement(QObject::tr("距離"), mm0(std::abs(g.t)));
-    host_.setStatus(can ? QObject::tr("%1 を壁に沿って %2 mm 動かす（壁の端から %3）。離すと決まります。Esc でやめる")
-                              .arg(name, mm0(g.t), mm0(offset))
+    host_.setStatus(can ? QObject::tr("%1 を壁に沿って %2 動かす（壁の端から %3）%4。離すと決まります。Esc でやめる")
+                              .arg(name, mm0(g.t), mm0(offset), snapNote(g.snapped))
                         : QObject::tr("%1 はそこへは動かせません：%2")
                               .arg(name, userMessage(QString::fromStdString(can.message()))));
   } else {
     const double width = g.width + (g.end < 0 ? -g.t : g.t);
     host_.setMeasurement(QObject::tr("幅"), mm0(width));
-    host_.setStatus(QObject::tr("%1 の幅 %2 → %3 mm（%4の端を動かし、反対の端はそのまま）。離すと決まります。Esc でやめる")
-                        .arg(name, mm0(g.width), mm0(width), g.end < 0 ? QObject::tr("左") : QObject::tr("右")));
+    host_.setStatus(QObject::tr("%1 の幅 %2 → %3（%4の端を動かし、反対の端はそのまま）%5。離すと決まります。Esc でやめる")
+                        .arg(name, mm0(g.width), mm0(width), g.end < 0 ? QObject::tr("左") : QObject::tr("右"), snapNote(g.snapped)));
   }
 }
 
@@ -280,6 +434,7 @@ bool OpeningGrips::mouseMove(const ToolEvent& e) {
   }
   if (const auto s = alongAt(*grab_, e.pos)) {
     double t = std::round(*s - grab_->s0);  // whole millimetres
+    t = snapT(*grab_, t, e.modifiers.testFlag(Qt::ShiftModifier));
     if (grab_->end != 0) {
       // An end does not pass the other one: the opening keeps at least kMinWidth.
       const double width = grab_->width + (grab_->end < 0 ? -t : t);
@@ -338,6 +493,7 @@ bool OpeningGrips::mouseRelease(const ToolEvent& e) {
   grab_.reset();
   if (!g.dragging) return true;  // a click: the opening stays selected
   host_.viewport().setPreview(TopoDS_Shape());
+  host_.viewport().hideSnap();
   if (std::abs(g.t) < 0.5) {
     host_.setMeasurement(QString(), QString());
     refresh();
@@ -357,12 +513,12 @@ bool OpeningGrips::mouseRelease(const ToolEvent& e) {
   reselect(g.host, g.id);
   if (g.end == 0) {
     host_.setMeasurement(QObject::tr("距離"), mm0(std::abs(g.t)));
-    host_.setStatus(QObject::tr("開口 %1 を壁に沿って %2 mm 動かしました。続けて数値を打つと、その距離に直します（Ctrl+Z 1 回で戻る）")
+    host_.setStatus(QObject::tr("開口 %1 を壁に沿って %2 動かしました。続けて数値を打つと、その距離に直します（Ctrl+Z 1 回で戻る）")
                         .arg(g.index).arg(mm0(g.t)));
   } else {
     const double width = g.width + (g.end < 0 ? -g.t : g.t);
     host_.setMeasurement(QObject::tr("幅"), mm0(width));
-    host_.setStatus(QObject::tr("開口 %1 の幅を %2 mm にしました（反対の端はそのまま）。続けて数値を打つと、その幅に直します（Ctrl+Z 1 回で戻る）")
+    host_.setStatus(QObject::tr("開口 %1 の幅を %2 にしました（反対の端はそのまま）。続けて数値を打つと、その幅に直します（Ctrl+Z 1 回で戻る）")
                         .arg(g.index).arg(mm0(width)));
   }
   refresh();
@@ -384,7 +540,7 @@ bool OpeningGrips::applyMeasurement(const QString& text) {
     t = std::copysign(1.0, g.t) * *value;
   } else {
     if (*value < kMinWidth) {
-      host_.reportError(QObject::tr("幅は %1 mm 以上にしてください").arg(mm0(kMinWidth)));
+      host_.reportError(QObject::tr("幅は %1 以上にしてください").arg(mm0(kMinWidth)));
       return true;
     }
     t = g.end < 0 ? g.width - *value : *value - g.width;
@@ -397,9 +553,9 @@ bool OpeningGrips::applyMeasurement(const QString& text) {
   last_->t = t;
   reselect(g.host, g.id);
   if (g.end == 0)
-    host_.setStatus(QObject::tr("開口 %1 を壁に沿って %2 mm 動かしました（直した値）").arg(g.index).arg(mm0(t)));
+    host_.setStatus(QObject::tr("開口 %1 を壁に沿って %2 動かしました（直した値）").arg(g.index).arg(mm0(t)));
   else
-    host_.setStatus(QObject::tr("開口 %1 の幅を %2 mm にしました（直した値。反対の端はそのまま）").arg(g.index).arg(mm0(*value)));
+    host_.setStatus(QObject::tr("開口 %1 の幅を %2 にしました（直した値。反対の端はそのまま）").arg(g.index).arg(mm0(*value)));
   shownFor_.reset();
   refresh();
   return true;

@@ -1274,15 +1274,44 @@ QString WallTool::settingsText() const {
   if (!settings_.type.empty()) {
     const auto type = construction::wallType(settings_.type, settings_.core);
     if (type) {
-      return QObject::tr("%1（柱心から外 %2・内 %3、厚さ %4）/ 高さ %5 / 外側＝進む向きの%6")
+      return QObject::tr("%1（柱心から外 %2・内 %3、厚さ %4）/ %5 / 外側＝進む向きの%6")
           .arg(QString::fromStdString(type->name), mm(type->outside()), mm(type->inside()), mm(type->thickness()),
-               mm(settings_.height), settings_.outsideRight ? QObject::tr("右") : QObject::tr("左"));
+               heightText(), settings_.outsideRight ? QObject::tr("右") : QObject::tr("左"));
     }
   }
   const QString just = settings_.justification < 0   ? QObject::tr("線の左")
                        : settings_.justification > 0 ? QObject::tr("線の右")
                                                       : QObject::tr("中心");
-  return QObject::tr("厚さ %1 / 高さ %2 / %3").arg(mm(settings_.thickness), mm(settings_.height), just);
+  return QObject::tr("厚さ %1 / %2 / %3").arg(mm(settings_.thickness), heightText(), just);
+}
+
+std::pair<double, QString> WallTool::heightAt(double z) const {
+  if (settings_.topToNextLevel) {
+    // The next floor level (…FL) above, else the next level of any kind (軒, 最高高さ ...): a frame's own levels in
+    // between (土台天端, 胴差天端 ...) are not where a storey's walls end.
+    for (const bool floorsOnly : {true, false}) {
+      const doc::FloorLevel* above = nullptr;
+      for (const doc::FloorLevel& l : host_.modeler().levels())
+        if (l.elevation > z + 100.0 && (!floorsOnly || doc::isFloorLevelName(l.name)) &&
+            (!above || l.elevation < above->elevation))
+          above = &l;
+      if (above) return {above->elevation - z, QString::fromStdString(above->name)};
+    }
+  }
+  return {settings_.height, QString()};
+}
+
+double WallTool::planZ() const {
+  if (!points_.empty()) return points_.front().Z();
+  if (const auto floor = host_.viewport().planFloor()) return *floor;
+  return host_.viewport().workOffset();  // the work plane's height (0 on the ground)
+}
+
+QString WallTool::heightText() const {
+  // Where the plan is drawn now: its level (the foot), else the work plane's height.
+  const auto [height, level] = heightAt(planZ());
+  return level.isEmpty() ? QObject::tr("高さ %1").arg(mm(height))
+                         : QObject::tr("上端 %1（高さ %2）").arg(level, mm(height));
 }
 
 // --- DoorSwingTool (docs/188) -------------------------------------------------------------
@@ -1410,9 +1439,11 @@ Result<std::size_t> WallTool::commit(const std::vector<gp_Pnt>& points, bool clo
   doc::Modeler& modeler = host_.modeler();
   const bool was = modeler.mitreNewWalls();
   modeler.setMitreNewWalls(settings_.mitre);
+  // Lane guifix4: up to the level just above (createWalls puts the top on the level it reaches).
+  const double height = heightAt(pts.front().Z()).first;
   auto walls = settings_.type.empty()
-                   ? host_.modeler().createWalls(pts, settings_.thickness, settings_.height, settings_.justification)
-                   : host_.modeler().createTypedWalls(pts, settings_.height, settings_.type, settings_.core,
+                   ? host_.modeler().createWalls(pts, settings_.thickness, height, settings_.justification)
+                   : host_.modeler().createTypedWalls(pts, height, settings_.type, settings_.core,
                                                       settings_.outsideRight);
   modeler.setMitreNewWalls(was);
   if (!walls) return Result<std::size_t>::failure(walls.error());
@@ -1444,7 +1475,7 @@ TopoDS_Shape WallTool::previewShape(const std::vector<gp_Pnt>& pts) const {
     plane.origin = pts[i].Translated(gp_Vec(gp::DZ().Crossed(plane.xDir)) * o);
     auto band = geom::makeRectangleFace(plane, along.Magnitude(), t);
     if (!band) continue;
-    builder.Add(preview, BRepPrimAPI_MakePrism(band.value(), gp_Vec(0, 0, settings_.height)).Shape());
+    builder.Add(preview, BRepPrimAPI_MakePrism(band.value(), gp_Vec(0, 0, heightAt(pts[i].Z()).first)).Shape());
   }
   return preview;
 }
@@ -1680,10 +1711,39 @@ QString SlabTool::startText() const {
   return QObject::tr("スラブの角をクリック（地面、または壁の上端で 2 階の床）");
 }
 
-QString SlabTool::finishedText(std::size_t) const { return QObject::tr("スラブを作成しました（Ctrl+Z で戻せます）"); }
+QString SlabTool::finishedText(std::size_t) const {
+  if (stairsOpened_ > 0)
+    return QObject::tr("スラブを作成し、下の階段 %1 か所の上に開口をあけました（Ctrl+Z 1 回で両方戻ります。"
+                       "ふさぐ時は階段を選んで属性の「ふさぐ」）")
+        .arg(stairsOpened_);
+  return QObject::tr("スラブを作成しました（Ctrl+Z で戻せます）");
+}
 
 Result<std::size_t> SlabTool::commit(const std::vector<gp_Pnt>& points, bool) {
-  return madeAndNamed(host_.modeler(), typeName_, [&] { return host_.modeler().createSlab(points, points.front().Z(), thickness_); });
+  doc::Modeler& m = host_.modeler();
+  stairsOpened_ = 0;
+  // Lane guifix4 (hands-on 4-2): a floor drawn over a stair is opened for it in the same step, as the stair tool does
+  // for a floor already there (open_floor_for_stair: only where a tread lacks the headroom under this slab).
+  m.history().beginGroup("Slab");
+  std::optional<doc::ObjectId> slab;
+  const auto made = madeAndNamed(m, typeName_, [&] {
+    auto id = m.createSlab(points, points.front().Z(), thickness_);
+    if (id) slab = *id;
+    return id;
+  });
+  if (!made || !slab) {
+    m.history().abortGroup();
+    return made ? Result<std::size_t>::failure("The slab could not be made") : made;
+  }
+  std::vector<doc::ObjectId> stairs;
+  for (const doc::Object& o : m.document().objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind != o.attributes.end() && kind->second == "stair" && !o.locked) stairs.push_back(o.id);
+  }
+  for (const doc::ObjectId& stair : stairs)
+    if (const auto opened = m.openFloorForStair(stair, {*slab}); opened && !opened->empty()) ++stairsOpened_;
+  m.history().endGroup();
+  return made;
 }
 
 TopoDS_Shape SlabTool::previewShape(const std::vector<gp_Pnt>& pts) const {
@@ -2667,12 +2727,19 @@ QString RoofTool::startText() const {
 }
 
 QString RoofTool::finishedText(std::size_t) const {
-  if (cut_ == 0) return QObject::tr("屋根を作成しました（Ctrl+Z で戻せます。勾配などはプロパティで直せます）");
+  // Lane guifix4 (hands-on 5-1): what became of the walls under it.
+  QString walls;
+  if (fitted_ > 0)
+    walls = QObject::tr("下の壁 %1 枚の上端を屋根の下面に合わせました（妻の三角も閉じます。元の高さに戻す時は、屋根を選んで属性の「壁」の「外す」）。")
+                .arg(fitted_);
+  else if (!notFitted_.isEmpty())
+    walls = QObject::tr("下の壁を屋根に合わせられませんでした（%1）。屋根を選んで属性の「壁」の「合わせる」で、もう一度試せます。").arg(notFitted_);
+  if (cut_ == 0) return QObject::tr("屋根を作成しました。%1（Ctrl+Z で戻せます。勾配などはプロパティで直せます）").arg(walls);
   // Lane modeler-c: cut by the upper storey at once.
   const QString parts = cut_ > 1 ? QObject::tr("%1 つの屋根に分かれました。").arg(cut_) : QString();
-  return QObject::tr("屋根を作成し、上の階の形で切りました（切った所は「壁に付く辺」。上の階の壁を動かすと切り直します）。%1"
+  return QObject::tr("屋根を作成し、上の階の形で切りました（切った所は「壁に付く辺」。上の階の壁を動かすと切り直します）。%1%2"
                      "切りたくない時は Ctrl+Z で戻し、ツールバーの「屋根の設定」で「上の階の形で切る」を外します")
-      .arg(parts);
+      .arg(parts, walls);
 }
 
 namespace {
@@ -2726,9 +2793,31 @@ geom::RoofSpec RoofTool::spec(const std::vector<gp_Pnt>& points) const {
 
 Result<std::size_t> RoofTool::commit(const std::vector<gp_Pnt>& points, bool) {
   cut_ = 0;
-  return madeAndNamed(host_.modeler(), settings_.typeName, [&] {
-    return settings_.cutByUpperStorey ? host_.modeler().createRoofCutByUpperStorey(spec(points), &cut_) : host_.modeler().createRoof(spec(points));
+  fitted_ = 0;
+  notFitted_.clear();
+  doc::Modeler& m = host_.modeler();
+  // Lane guifix4 (hands-on 5-1): the roof and the walls under it fitted to it, one undo step (fit_walls_to_roof). A
+  // roof cut into several by the upper storey is left for the person (which walls go to which part is theirs).
+  m.history().beginGroup("Roof");
+  std::optional<doc::ObjectId> roof;
+  const auto made = madeAndNamed(m, settings_.typeName, [&] {
+    auto id = settings_.cutByUpperStorey ? m.createRoofCutByUpperStorey(spec(points), &cut_) : m.createRoof(spec(points));
+    if (id) roof = *id;
+    return id;
   });
+  if (!made) {
+    m.history().abortGroup();
+    return made;
+  }
+  if (settings_.fitWalls && roof && cut_ <= 1) {
+    const std::vector<doc::ObjectId> walls = m.wallsUnderRoof(*roof);
+    if (!walls.empty()) {
+      if (const Status s = m.fitWallsToRoof(walls, *roof)) fitted_ = walls.size();
+      else notFitted_ = userMessage(QString::fromStdString(s.message()));
+    }
+  }
+  m.history().endGroup();
+  return made;
 }
 
 TopoDS_Shape RoofTool::previewShape(const std::vector<gp_Pnt>& pts) const {

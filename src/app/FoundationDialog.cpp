@@ -166,7 +166,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
   innerStemLabel->setToolTip(tr("外周でない立上り（家の中を仕切る立上り）の幅と高さ。0 は外周と同じ。べた基礎の高さは耐圧盤の上から"));
   auto* porchFootings=new QCheckBox(tr("ポーチ・スロープの柱の基礎とテラス基礎も作る"),&dialog);
   porchFootings->setObjectName(QStringLiteral("foundationPorchFootings"));
-  porchFootings->setToolTip(tr("ポーチ・スロープ（make_porch・make_slope）の独立柱の下に独立基礎、床の下にテラス基礎を作ります。杭をその下に置けます"));
+  porchFootings->setToolTip(tr("ポーチ・スロープ（戸を選んで属性の「この扉にポーチを付ける...」で作った物）の独立柱の下に独立基礎、床の下にテラス基礎を作ります。杭をその下に置けます"));
   auto* postFootWidth=number("foundationPostFootingWidth",600,150,3000);auto* postFootDepth=number("foundationPostFootingDepth",400,100,3000);
   auto* postFootSize=new QHBoxLayout;postFootSize->addWidget(postFootWidth);postFootSize->addWidget(postFootDepth);
   auto* postFootLabel=new QLabel(tr("独立柱の基礎 幅・GL からの深さ mm"),&dialog);

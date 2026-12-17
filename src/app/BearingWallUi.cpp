@@ -88,7 +88,12 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
                 .arg(QString::fromStdString(r.at("panel_problems")[0].get<std::string>()));
   const json after = r.value("effect", json::object()).value("wall_quantity_after", json::object()).value("row", json::object());
   if (after.value("existing_m", json()).is_number() && after.value("required_m", json()).is_number())
-    text += tr("。壁量 %1 m／必要 %2 m").arg(after.at("existing_m").get<double>(), 0, 'f', 2).arg(after.at("required_m").get<double>(), 0, 'f', 2);
+    // Lane guifix4 (hands-on 7-2): which storey and direction the figures are of.
+    text += tr("。%1 %2 方向の壁量 %3 m／必要 %4 m")
+                .arg(QString::fromStdString(after.value("name", after.value("floor", std::string()))),
+                     QString::fromStdString(after.value("direction", std::string())))
+                .arg(after.at("existing_m").get<double>(), 0, 'f', 2)
+                .arg(after.at("required_m").get<double>(), 0, 'f', 2);
   if (!r.value("wall", json::object()).value("verified", false)) text += tr("（仕様を確かめるまで壁量に数えません）");
   setStatus(text + tr("。Ctrl+Z で戻せます"));
   refreshPanels();

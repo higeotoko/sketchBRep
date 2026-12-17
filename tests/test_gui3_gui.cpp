@@ -9,6 +9,7 @@
 #include <QDockWidget>
 #include <QTableWidget>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <nlohmann/json.hpp>
 #include <QMouseEvent>
@@ -32,8 +33,13 @@ using app::MainWindow;
 using app::Viewport;
 
 namespace {
+// Lane guifix4: drags snap (455, grid lines, column faces, other openings' ends); Shift holds them where the hand puts
+// them, for the tests that move by an exact distance.
+Qt::KeyboardModifiers g_modifiers = Qt::NoModifier;
 void send(QWidget* w, QEvent::Type type, const QPoint& pos, Qt::MouseButton button, Qt::MouseButtons buttons) {
-  QMouseEvent event(type, QPointF(pos), QPointF(w->mapToGlobal(pos)), button, buttons, Qt::NoModifier);
+  // Shift while dragging only (on the press it would add to / take from the selection).
+  const Qt::KeyboardModifiers modifiers = type == QEvent::MouseMove && buttons ? g_modifiers : Qt::NoModifier;
+  QMouseEvent event(type, QPointF(pos), QPointF(w->mapToGlobal(pos)), button, buttons, modifiers);
   QApplication::sendEvent(w, &event);
 }
 void hover(QWidget* w, const QPoint& pos) { send(w, QEvent::MouseMove, pos, Qt::NoButton, Qt::NoButton); }
@@ -161,6 +167,8 @@ class Gui3 : public QObject {
   void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
   void dragAnOpeningAndItsEndsInAPlan() {
+    g_modifiers = Qt::ShiftModifier;  // exact distances (lane guifix4: no snapping)
+    const auto unshift = qScopeGuard([] { g_modifiers = Qt::NoModifier; });
     House h;
     QVERIFY(h.setUp(true));
     auto& m = h.window.modeler();
@@ -399,9 +407,12 @@ class Gui3 : public QObject {
     click(vp, vp->toWidget(gp_Pnt(5000, 4000, 1650)));
     QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
     QCOMPARE(s.window.selection(), std::vector<doc::ObjectId>{s.room});
-    // (the name box has the keys: letters typed into the view would choose tools)
-    QWidget* box = QApplication::focusWidget();
-    QVERIFY(box && box != vp);
+    // (the name box has the keys: letters typed into the view would choose tools). The window's own focus child, not
+    // QApplication::focusWidget(): under Xvfb (Linux CI, no window manager) the window may not be active, and then no
+    // widget of the application has the focus although the box was given it.
+    QWidget* box = s.window.focusWidget();
+    QVERIFY2(box && box != vp, box ? box->metaObject()->className() : "none");
+    QCOMPARE(box, static_cast<QWidget*>(s.window.measurementBox()));
     type(box, QStringLiteral("LDK"));
     QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
     QCOMPARE(s.window.modeler().history().undoCount(), steps + 1);

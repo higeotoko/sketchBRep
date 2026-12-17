@@ -1,4 +1,5 @@
 #include "PropertiesPanel.h"
+#include "ListNames.h"  // lane guifix4
 #include "Messages.h"
 
 #include <QSignalBlocker>
@@ -367,7 +368,7 @@ void PropertiesPanel::refresh(const doc::Modeler& modeler,
       for (const doc::ObjectId& id : *changed) {
         const doc::Object* o = document.find(id);
         QTreeWidgetItem* item = treeItems_.at(id);
-        item->setText(0, QString::fromStdString(o->name));
+        item->setText(0, listName(document, *o));  // lane guifix4: a room by its name
         item->setText(1, kindLabel(o->kind()));
         item->setText(2, QString::fromStdString(o->layer));
         item->setCheckState(0, o->visible ? Qt::Checked : Qt::Unchecked);
@@ -401,7 +402,7 @@ void PropertiesPanel::refresh(const doc::Modeler& modeler,
           }
         }
         auto* item = parentItem ? new QTreeWidgetItem(parentItem) : new QTreeWidgetItem(tree_);
-        item->setText(0, QString::fromStdString(o->name));
+        item->setText(0, listName(modeler.document(), *o));  // lane guifix4: a room by its name
         item->setText(1, kindLabel(o->kind()));
         item->setText(2, QString::fromStdString(o->layer));
         item->setData(0, Qt::UserRole, QString::fromStdString(o->id));
@@ -2723,9 +2724,17 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
 
   // Openings cut into this object (walls): width x height, editable.
   if (const auto openings = modeler.openings(id); openings && !openings->empty()) {
+    // Their marks as the schedule has them (docs/104, docs/109): one's own, or worked out.
+    std::map<std::string, const doc::OpeningRow*> marks;
+    const doc::OpeningSchedule schedule = doc::openingSchedule(modeler.document());
+    for (const doc::OpeningRow& r : schedule.rows)
+      if (r.host == id) marks[r.openingId] = &r;
     if (const std::size_t focusOpening = focusOpening_; focusOpening > 0) {
-      // One opening picked by a face of its hole: it alone (docs/110).
-      auto* heading = new QLabel(tr("<b>開口 %1 を選んでいます</b>").arg(focusOpening));
+      // One opening picked by a face of its hole: it alone (docs/110), by its mark too (lane guifix4).
+      std::string focusMark;
+      for (const auto& [openingId, r] : marks)
+        if (r->index == focusOpening) focusMark = r->mark;
+      auto* heading = new QLabel(tr("<b>%1 を選んでいます</b>").arg(openingLabel(focusOpening, focusMark)));
       heading->setObjectName(QStringLiteral("openingFocus"));
       form_->addRow(heading);
       auto* hint = new QLabel(tr("Delete でふさぐ。移動ツールで穴をつかむと動かせます（Ctrl でコピー）。壁全体はトリプルクリックで選べます"));
@@ -2745,11 +2754,6 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     // opening was made from, 内 = the other side; left / right as seen from the side it opens to.
     std::vector<std::pair<QString, std::string>> kinds;
     for (const auto& c : draw::fittingChoices()) kinds.emplace_back(QString::fromStdString(c.label), c.fitting);
-    // Their marks as the schedule has them (docs/104, docs/109): one's own, or worked out.
-    std::map<std::string, const doc::OpeningRow*> marks;
-    const doc::OpeningSchedule schedule = doc::openingSchedule(modeler.document());
-    for (const doc::OpeningRow& r : schedule.rows)
-      if (r.host == id) marks[r.openingId] = &r;
     for (const doc::Modeler::OpeningInfo& op : *openings) {
       if (focusOpening_ > 0 && op.index != focusOpening_) continue;
       auto* row = new QWidget;
@@ -3160,7 +3164,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           lines->addWidget(match);
         }
       }
-      form_->addRow(tr("開口 %1").arg(index), cell);
+      form_->addRow(openingLabel(index, scheduled ? scheduled->mark : std::string()), cell);
     }
   }
 
