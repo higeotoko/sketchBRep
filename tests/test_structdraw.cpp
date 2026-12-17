@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <nlohmann/json.hpp>
 #include <set>
@@ -172,6 +173,18 @@ TEST_F(StructDraw, RoofPlanSaysTheFallAndTheColumnsUnderIt) {
   bool pitch = false;
   for (const auto& b : v.bracingMarks) pitch |= b.text == "4/10";
   EXPECT_TRUE(pitch);
+  // Lane persona3a (K-13): the arrows go down the slope (凡例「矢印は下り」): the gable's two arrows point away from its
+  // ridge, so each head's tip is further from the two arrows' middle than the head's back.
+  std::vector<std::array<gp_Pnt2d, 3>> heads;
+  for (const auto& i : v.items)
+    if (i.kind == draw::Item::Kind::Polyline && i.closed && i.points.size() == 3 && i.pen == draw::Pen::Visible &&
+        std::abs(i.points[0].Distance(gp_Pnt2d((i.points[1].XY() + i.points[2].XY()) / 2)) - 1.2 * 50) < 1.0)
+      heads.push_back({i.points[0], i.points[1], i.points[2]});
+  ASSERT_EQ(heads.size(), 2u) << "one arrow on each plane of the gable";
+  gp_XY middle(0, 0);
+  for (const auto& h : heads) middle += h[0].XY() / 2;
+  for (const auto& h : heads)
+    EXPECT_GT(h[0].Distance(gp_Pnt2d(middle)), gp_Pnt2d((h[1].XY() + h[2].XY()) / 2).Distance(gp_Pnt2d(middle))) << "down the slope";
 }
 
 // C-1・C-2・C-3: a 伏図 carries no wall-quantity notes; the 部材符号表 says the marks' lengths, counts and grade; the

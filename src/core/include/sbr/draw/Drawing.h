@@ -374,6 +374,7 @@ struct View {
   struct WallOpening {
     gp_Pnt2d a, b;
     gp_Vec2d out;
+    bool outKnown = false;  // lane persona3a (K-14): `out` read from the storey's own rooms (the layout keeps it)
   };
   std::vector<WallOpening> outerOpenings;
 };

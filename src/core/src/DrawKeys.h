@@ -227,8 +227,8 @@ inline void add(Hasher& h, const View::Airflow& x) {
   addAll(h, a, b, room);
 }
 inline void add(Hasher& h, const View::WallOpening& x) {  // lane draftfix
-  const auto& [a, b, out] = x;
-  addAll(h, a, b, out);
+  const auto& [a, b, out, outKnown] = x;  // lane persona3a: outKnown
+  addAll(h, a, b, out, outKnown);
 }
 inline void add(Hasher& h, const View& x) {
   const auto& [items, grids, cuts, levels, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,

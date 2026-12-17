@@ -8357,6 +8357,47 @@ Status Modeler::setOpeningMarks(const ObjectId& hostId, const std::vector<std::s
   return Status::success();
 }
 
+Result<int> Modeler::fixOpeningMarks(bool release) {
+  const OpeningSchedule schedule = openingSchedule(document_);
+  std::map<ObjectId, std::vector<const OpeningRow*>> byHost;
+  for (const OpeningRow& r : schedule.rows)
+    if (release ? r.fixedMark : !r.ownMark && !r.mark.empty()) byHost[r.host].push_back(&r);
+  ChangeSet changes(document_);
+  int changed = 0;
+  for (const auto& [hostId, rows] : byHost) {
+    const Object* host = document_.find(hostId);
+    if (!host) continue;
+    Object object = *host;
+    ensureOpeningIds(object);
+    nlohmann::json all = nlohmann::json::object();
+    if (const auto stored = object.attributes.find("opening_marks"); stored != object.attributes.end()) {
+      const nlohmann::json parsed = nlohmann::json::parse(stored->second, nullptr, false);
+      if (parsed.is_object()) all = parsed;
+    }
+    const std::vector<OpeningRef> refs = rectangularOpenings(object);
+    for (const OpeningRow* r : rows) {
+      const auto it = std::find_if(refs.begin(), refs.end(), [&](const OpeningRef& o) { return o.index == r->index; });
+      if (it == refs.end()) continue;
+      const std::string key = openingKey(*it);
+      if (release) {
+        if (!all.contains(key) || !all.at(key).is_object() || !all.at(key).value("fixed", false)) continue;  // joined, not stored
+        const std::string product = all.at(key).value("product", std::string());
+        if (product.empty()) all.erase(key);
+        else all[key] = {{"mark", ""}, {"product", product}};
+      } else {
+        all[key] = {{"mark", r->mark}, {"product", r->product}, {"fixed", true}};
+      }
+      ++changed;
+    }
+    if (all.empty()) object.attributes.erase("opening_marks");
+    else object.attributes["opening_marks"] = all.dump();
+    changes.modify(object);
+  }
+  if (changed == 0) return changed;
+  history_.execute(changes.build(release ? "Release Opening Marks" : "Fix Opening Marks"));
+  return changed;
+}
+
 namespace {
 // Mitred corners (docs/159): the wall's own rectangle is united with "corner-fill" pieces and
 // "corner-trim" pieces are taken from it, innermost of all its cuts. The rectangle stays the
@@ -13115,7 +13156,7 @@ nlohmann::json pointsJson(const Poly& p) {
 
 std::string balconyText(const Modeler::BalconySpec& s, const BalconyPlace& at, const Bnd_Box& box, double postBase, const BalconyPlan& plan,
                         double within2m) {
-  return nlohmann::json{{"wrap", s.wrap}, {"wrap_length", s.wrapLength}, {"outline", pointsJson(plan.floor)}, {"counted", pointsJson(plan.counted)},
+  nlohmann::json j = nlohmann::json{{"wrap", s.wrap}, {"wrap_length", s.wrapLength}, {"outline", pointsJson(plan.floor)}, {"counted", pointsJson(plan.counted)},
                         {"plan_area", std::abs(polyArea2(plan.floor)) / 2}, {"within_2m_area", within2m},
                         {"along", s.along}, {"side", s.side >= 0 ? 1 : -1}, {"width", s.width}, {"depth", s.depth},
                         {"top", s.top}, {"thickness", s.thickness}, {"rail_height", s.railHeight}, {"rail", s.rail},
@@ -13123,8 +13164,10 @@ std::string balconyText(const Modeler::BalconySpec& s, const BalconyPlace& at, c
                         // As made: where it stands out from (for the building area, and to tell whether it was moved by hand).
                         {"face", {at.face.X(), at.face.Y()}}, {"out", {at.n.X(), at.n.Y()}}, {"behind", at.behind},
                         {"min", {box.CornerMin().X(), box.CornerMin().Y(), box.CornerMin().Z()}},
-                        {"max", {box.CornerMax().X(), box.CornerMax().Y(), box.CornerMax().Z()}}}
-      .dump();
+                        {"max", {box.CornerMax().X(), box.CornerMax().Y(), box.CornerMax().Z()}}};
+  if (!s.waterproof.empty()) j["waterproof"] = s.waterproof;  // lane persona3a (K-11)
+  if (!s.drain.empty()) j["drain"] = s.drain;
+  return j.dump();
 }
 }  // namespace
 
@@ -13212,6 +13255,8 @@ Result<Modeler::BalconySpec> Modeler::balconySpec(const ObjectId& id) const {
   spec.postSize = j.value("post_size", spec.postSize);
   spec.wrap = j.value("wrap", std::string());
   spec.wrapLength = j.value("wrap_length", spec.wrapLength);
+  spec.waterproof = j.value("waterproof", std::string());  // lane persona3a (K-11)
+  spec.drain = j.value("drain", std::string());
   return spec;
 }
 

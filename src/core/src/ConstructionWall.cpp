@@ -4,6 +4,8 @@
 #include "sbr/doc/BeamCheck.h"  // lane colsize: 告示1452号 rows for the 柱の小径 Fc
 #include "sbr/FrameBraces.h"    // lane framecheck: the frame's braces under the walls
 #include "sbr/PanelWalls.h"     // lane facepanel (M-7): the 面材 against the notice's row
+#include "sbr/ConstructionAssist.h"  // lane persona3a (K-04): the model's 見付面積
+#include "sbr/doc/Schedules.h"       // lane persona3a (K-04): the model's floor areas
 
 #include <algorithm>
 #include <array>
@@ -1263,6 +1265,73 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         rows.push_back(std::move(row));
       }
     }
+    // Lane persona3a (K-04): the inputs kept as they were when the house is changed (a 下屋 added). The floor area against
+    // the area table's 法の床面積 of the storey (exact): said on the storey's rows (input_differs) and as model_differs, to be
+    // looked at (要確認), not passed; the person's values are still the ones used. The 見付面積 against the projection
+    // structure_assist works out (a rough estimate, cells of 100 mm and every visible thing): said beside them only
+    // (input_notes, wind_estimates), as the 見付面積算定図 does.
+    json differs = json::array(), windNotes = json::array();
+    {
+      const doc::AreaTable areas = doc::areaTable(d);
+      std::vector<const doc::AreaRow*> storeys;
+      for (const doc::AreaRow& r : areas.rows)
+        if (r.enclosedKnown && r.legalKnown && !r.level.empty() && !r.basement) storeys.push_back(&r);
+      std::optional<json> wind;  // the model's 見付面積, worked out only when a storey gives them
+      for (std::size_t i = 0; i < floors.size(); ++i) {
+        const json& f = floors[i];
+        const std::string id = f.at("id").is_string() ? f.at("id").get<std::string>() : f.at("id").dump();
+        const std::string name = f.value("name", id);
+        const doc::AreaRow* storey = nullptr;
+        for (const doc::AreaRow* r : storeys)
+          if (r->level == name) storey = r;
+        if (!storey && storeys.size() == floors.size()) storey = storeys[i];
+        if (storey && f.contains("area_m2") && f.at("area_m2").is_number()) {
+          const double given = f.at("area_m2").get<double>(), model = std::round(storey->legalFloor / 1e4) / 100;
+          // the attic storages' 小屋裏面積 are added by the calculation itself, not in area_m2
+          if (std::abs(given - model) >= 0.1)
+            differs.push_back({{"floor", id}, {"name", name}, {"key", "area_m2"}, {"given", given}, {"model", model},
+                               {"text", name + " の床面積 " + json(given).dump() + " m²（入力）／" + json(model).dump() + " m²" +
+                                            "（モデルの法の床面積、" + storey->level + "）"}});
+        }
+        for (const auto* key : {"wind_x_m2", "wind_y_m2"}) {
+          if (!f.contains(key) || !f.at(key).is_number()) continue;
+          if (!wind) {
+            wind = json::array();
+            const std::string made = d.kept<std::string>("wall_quantity_wind", [&] {
+              const auto r = structureAssist(d);
+              return r ? *r : std::string();
+            });
+            const json assist = json::parse(made.empty() ? std::string("{}") : made, nullptr, false);
+            if (assist.is_object() && assist.contains("wind") && assist.contains("storeys"))
+              for (std::size_t k = 0; k < assist.at("storeys").size() && k < assist.at("wind").size(); ++k)
+                wind->push_back({{"name", assist.at("storeys")[k].value("name", std::string())}, {"wind", assist.at("wind")[k]}});
+          }
+          const json* model = nullptr;
+          for (const auto& w : *wind)
+            if (w.value("name", std::string()) == name || (storey && w.value("name", std::string()) == storey->level)) model = &w.at("wind");
+          if (!model && wind->size() == floors.size()) model = &(*wind)[i].at("wind");
+          if (!model || !model->contains(key) || !model->at(key).is_number()) continue;
+          const double given = f.at(key).get<double>(), m = model->at(key).get<double>();
+          // as the 見付面積算定図 says it (SheetNotes.cpp): more than 1 m² and a tenth apart
+          if (std::abs(given - m) > std::max(1.0, 0.1 * given))
+            windNotes.push_back({{"floor", id}, {"name", name}, {"key", key}, {"given", given}, {"model", m},
+                               {"text", name + " の" + (std::string(key) == "wind_x_m2" ? "X" : "Y") + " 方向の見付面積 " + json(given).dump() +
+                                            " m²（入力）／約 " + json(m).dump() + " m²（モデルの形からの概算）"}});
+        }
+      }
+      for (auto& row : rows) {
+        for (const auto& one : differs)
+          if (one.at("floor") == row.at("floor")) {
+            if (!row.contains("input_differs")) row["input_differs"] = json::array();
+            row["input_differs"].push_back(one.at("text"));
+          }
+        for (const auto& one : windNotes)
+          if (one.at("floor") == row.at("floor") && (one.at("key") == "wind_x_m2") == (row.at("direction") == "X")) {
+            if (!row.contains("input_notes")) row["input_notes"] = json::array();
+            row["input_notes"].push_back(one.at("text"));
+          }
+      }
+    }
     if (rows.empty())
       rows.push_back({{"floor", ""},
                       {"direction", ""},
@@ -1295,6 +1364,8 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
                   {"proviso", "告示1100号 第四ただし書き（447号 新旧対照表 p.11、2026-12-17 に読んだ）：令第82条の6第2号ロの構造計算で、各階の張り間方向・桁行方向の偏心率が 0.3 以下を確かめた時は、四分割法によらない。アプリは偏心率を計算しない（入力：set_wall_calculation の eccentricity）。"}}},
                 {"notice", notice},
                 {"stale_table", stale},
+                {"model_differs", differs},  // lane persona3a (K-04)
+                {"wind_estimates", windNotes},
                 {"complete", complete},
                 {"comparison_tolerance_m", 1e-10},
                 {"unassessed", {"準耐力壁等の脆性的な破壊の確認（入力の確認のみ）", "下屋の重さ・平屋としての必要壁量（入力の値のまま）", "断面", "基礎"}}};

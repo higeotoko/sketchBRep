@@ -11,6 +11,7 @@ struct AreaGeometry {
     double porchMm2 = 0.0;  // lane porch: porches counted as floor (Porch.h)
     double bayMm2 = 0.0;    // lane baywindow: bay windows counted as floor (BayWindow.h)
     bool assumedFloor = false;
+    std::vector<std::string> roomsWithoutFloor;  // lane persona3a (K-02): counted as floor, said on the sheet
   };
   std::map<std::string, Floor> floors;
   TopoDS_Shape building, storeys;

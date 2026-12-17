@@ -28,6 +28,7 @@ struct OpeningRow {
   std::string mark;
   bool ownMark = false; // given by hand (Modeler::setOpeningMarks): it stays whatever is added or changed
   std::string product;  // product number given by hand, if any
+  bool fixedMark = false;  // lane persona3a (K-08): its mark fixed by Modeler::fixOpeningMarks (or joined to one)
   std::string kind;     // window | door | opening (no fitting)
   bool inner = false;   // in a wall of an inner build-up (interior_*): WD / WW; else AD / AW
   std::string fitting;  // the fitting's name for people ("引違い"); empty for a plain opening
@@ -72,6 +73,10 @@ struct OpeningTypeRow {
   // Openings given this mark by hand differ in kind, fitting, size or product number: the line
   // shows the first one's, and says so (nothing is made the same silently).
   bool mixed = false;
+  // Lane persona3a (K-09): a worked-out mark over openings of different product numbers (one of them empty, too): the
+  // products among them as "product (count)", empty when they are the same. Said by the permit checks (stage 11).
+  std::vector<std::string> products;
+  bool fixedMark = false;  // lane persona3a (K-08): the mark was fixed (Modeler::fixOpeningMarks), new openings join it
   std::vector<double> sills;  // the different sill heights among them, ascending
   std::string fireSpec, fireCertification;  // docs/336: as given on its openings (Modeler::setOpeningFireEquipment)
 };
@@ -626,6 +631,12 @@ struct AreaRow {
   // this storey and the stairs arriving at it); every enclosed part when the storey has no slab.
   bool legalKnown = false;
   double legalFloor = 0.0;  // mm2
+  // Lane persona3a (K-02): rooms standing where the storey (which has floors elsewhere) has no floor at all: counted as
+  // floor, as a storey without any floor is (the same rule on every storey), and said to be looked at; their names and
+  // the area so counted (mm2). voidArea: the rest within the wall lines without floor (吹抜け), not counted (mm2).
+  std::vector<std::string> roomsWithoutFloor;
+  double roomsWithoutFloorArea = 0.0;
+  double voidArea = 0.0;
   // docs/166: a basement (令 1 条 2 号: its floor below the ground, the ground 1/3 or more of its
   // ceiling height above the floor), the ground being the level named GL. `ceiling`: the rooms'
   // ceiling heights averaged by area when all have one, else the height up to the next level.

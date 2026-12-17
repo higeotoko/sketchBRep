@@ -311,12 +311,16 @@ void balconyArgs(const doc::Modeler& m, const json& a, doc::Modeler::BalconySpec
   if (a.contains("post_size")) s.postSize = number(a, "post_size");
   if (a.contains("wrap")) s.wrap = text(a, "wrap");
   if (a.contains("wrap_length")) s.wrapLength = number(a, "wrap_length");
+  if (a.contains("waterproof")) s.waterproof = text(a, "waterproof");  // lane persona3a (K-11)
+  if (a.contains("drain")) s.drain = text(a, "drain");
+  if (s.waterproof.size() > 120 || s.drain.size() > 120) throw ApiError("'waterproof' and 'drain' are at most 120 characters");
 }
 
 json balconyJson(const std::string& id, const doc::Modeler::BalconySpec& s) {
   return json{{"id", id}, {"host", s.host}, {"along", s.along}, {"side", s.side}, {"width", s.width}, {"depth", s.depth}, {"top", s.top},
               {"thickness", s.thickness}, {"rail", s.rail}, {"rail_height", s.railHeight}, {"floor_area", s.floorArea},
-              {"posts", s.posts}, {"post_size", s.postSize}, {"wrap", s.wrap}, {"wrap_length", s.wrapLength}};
+              {"posts", s.posts}, {"post_size", s.postSize}, {"wrap", s.wrap}, {"wrap_length", s.wrapLength},
+              {"waterproof", s.waterproof}, {"drain", s.drain}};  // lane persona3a (K-11)
 }
 
 // The stair sizes given in `a` put into `s` (the others stay).
@@ -4324,6 +4328,16 @@ const std::vector<CommandDef>& commands() {
          must(m.setOpeningMarks(text(a, "host"), which, textOr(a, "mark", ""), textOr(a, "product", "")));
          return json::object();
        }},
+      {"fix_opening_marks",
+       "Lane persona3a (K-08): keep the openings' marks as they are now (drawings already given out): every opening "
+       "without a mark of its own gets its worked-out mark, kept as 'fixed'. Afterwards an opening added that is the same "
+       "as a fixed mark's (kind, inner / outer, size, fitting, fire) takes that mark, other new ones are numbered after "
+       "the fixed ones (nothing already drawn moves). 'release': true takes the fixed marks away again (marks given by "
+       "hand with set_opening_mark stay). Returns the number of openings changed. One undo step.",
+       SCHEMA({"type": "object", "properties": {"release": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) {
+         return json{{"changed", must(m.fixOpeningMarks(a.value("release", false)))}};
+       }},
       {"set_opening_daylight",
        "docs/203: what you worked out for openings of 'host' ('openings': ids or indices, all when omitted): 'factor' "
        "the daylight factor (採光補正係数, 令 20 条, 0 to 3) with 'basis' (one line: how it was worked out), and / or "
@@ -5286,7 +5300,8 @@ const std::vector<CommandDef>& commands() {
        SCHEMA({"type": "object", "properties": {"host": {"type": "string"}, "at": {"type": "array"}, "along": {"type": "number"},
                "side": {"type": "integer"}, "width": {"type": "number"}, "depth": {"type": "number"}, "top": {"type": "number"},
                "thickness": {"type": "number"}, "rail": {"type": "string"}, "rail_height": {"type": "number"},
-               "floor_area": {"type": "string"}, "posts": {"type": "integer"}, "post_size": {"type": "number"}, "wrap": {"type": "string"}, "wrap_length": {"type": "number"}}, "required": ["host"]}),
+               "floor_area": {"type": "string"}, "posts": {"type": "integer"}, "post_size": {"type": "number"}, "wrap": {"type": "string"}, "wrap_length": {"type": "number"},
+               "waterproof": {"type": "string"}, "drain": {"type": "string"}}, "required": ["host"]}),  // lane persona3a: waterproof, drain
        [](doc::Modeler& m, const json& a) {
          doc::Modeler::BalconySpec spec = must(m.defaultBalcony(text(a, "host")));
          balconyArgs(m, a, spec);
@@ -5295,11 +5310,13 @@ const std::vector<CommandDef>& commands() {
        }},
       {"change_balcony",
        "A balcony made by create_balcony with other sizes or on another place of its wall: any of the words of "
-       "create_balcony but 'host'. It is made again (its name kept): the new id is returned. One undo step.",
+       "create_balcony but 'host'; and (lane persona3a) 'waterproof' (防水, e.g. FRP防水 2層) and 'drain' (排水, e.g. ドレン・"
+       "オーバーフロー管), words as given, said on the plans and by the permit checks' stage 6. It is made again (its name kept): the new id is returned. One undo step.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "at": {"type": "array"}, "along": {"type": "number"},
                "side": {"type": "integer"}, "width": {"type": "number"}, "depth": {"type": "number"}, "top": {"type": "number"},
                "thickness": {"type": "number"}, "rail": {"type": "string"}, "rail_height": {"type": "number"},
-               "floor_area": {"type": "string"}, "posts": {"type": "integer"}, "post_size": {"type": "number"}, "wrap": {"type": "string"}, "wrap_length": {"type": "number"}}, "required": ["id"]}),
+               "floor_area": {"type": "string"}, "posts": {"type": "integer"}, "post_size": {"type": "number"}, "wrap": {"type": "string"}, "wrap_length": {"type": "number"},
+               "waterproof": {"type": "string"}, "drain": {"type": "string"}}, "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          doc::Modeler::BalconySpec spec = must(m.balconySpec(text(a, "id")));
          balconyArgs(m, a, spec);
@@ -5405,6 +5422,9 @@ const std::vector<CommandDef>& commands() {
        "fitting a window. Marks are worked out again each time (they are the ones drawn on plans) unless given "
        "by hand (set_opening_mark: own_mark true; they stay, and worked-out numbers skip them). 'mixed' true: "
        "openings given one mark by hand differ in kind, fitting, size or product (the line shows the first). "
+       "Lane persona3a: 'fixed' marks kept by fix_opening_marks; 'products': a worked-out mark over openings of "
+       "different product numbers (or some without), as 'product (count)'. An outer wall's opening with a room of its "
+       "storey on both sides is inner (WD / WW). "
        "include_csv: true adds UTF-8 CSV (BOM) with Japanese headings.",
        SCHEMA({"type": "object", "properties": {"include_csv": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {
@@ -5414,14 +5434,16 @@ const std::vector<CommandDef>& commands() {
          for (const auto& t : s.types) {
            types.push_back({{"mark", t.mark}, {"kind", t.kind}, {"fitting", t.fitting}, {"width", t.width},
                             {"height", t.height}, {"count", t.count}, {"sills", t.sills}, {"own_mark", t.ownMark},
-                            {"product", t.product}, {"mixed", t.mixed}});
+                            {"product", t.product}, {"mixed", t.mixed},
+                            // lane persona3a: K-08 fixed marks, K-09 the products of a worked-out mark when they differ
+                            {"fixed", t.fixedMark}, {"products", t.products}});
            total += t.count;
          }
          for (const auto& r : s.rows)
            openings.push_back({{"mark", r.mark}, {"kind", r.kind}, {"fitting", r.fitting}, {"width", r.width},
                                {"height", r.height}, {"sill", r.sill}, {"host", r.host}, {"host_name", r.hostName},
                                {"id", r.openingId}, {"index", r.index}, {"level", r.level}, {"own_mark", r.ownMark},
-                               {"product", r.product},
+                               {"product", r.product}, {"fixed", r.fixedMark},
                                {"center", {r.center.X(), r.center.Y(), r.center.Z()}}});
          json result{{"types", types}, {"openings", openings}, {"count", total}};
          if (a.value("include_csv", false)) result["csv"] = doc::openingScheduleCsv(s);
@@ -8926,7 +8948,9 @@ const std::vector<CommandDef>& commands() {
        "the lower left). Estimates to look at, not a judgement. 'model' (the whole set only): what in the model shows "
        "wrongly on the sheets: frame_through_roof (rafters / hips / purlins standing through the top of the roof over "
        "them: lines on the roofing in elevations and the site plan; text, roof, members, most_mm) and wall_above_sill "
-       "(outer walls over a sill not carried down past it: the sill is bare in elevations; text, walls), counted in total. "
+       "(outer walls over a sill not carried down past it: the sill is bare in elevations; text, walls), room_without_floor, "
+       "wall_inputs_differ, mark_over_products (lane persona3a: the area table, the wall quantity's inputs and the door "
+       "schedule against the model), counted in total. "
        "'sheet': only that one (number such as A-15, "
        "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
        "(docs/lanes/drawcheck.md): each finding has 'severity' (error / warning) and, for the kinds below, 'basis' (where the rule "
@@ -9057,6 +9081,43 @@ const std::vector<CommandDef>& commands() {
                               {"openings", unread}});
              tally("warning");
              ++total;
+           }
+         }
+         // Lane persona3a: what the sheets say differently of the same house after it was changed. K-02: rooms without
+         // a floor (counted as floor, the 求積図・計画概要 and stage 3 say it); K-04: the wall quantity's inputs no longer
+         // the model's; K-09: one mark over openings of different product numbers.
+         if (wanted.empty()) {
+           for (const doc::AreaRow& r : doc::areaTable(m.document()).rows) {
+             if (r.roomsWithoutFloor.empty()) continue;
+             std::string names;
+             for (const auto& n : r.roomsWithoutFloor) names += (names.empty() ? "" : "・") + n;
+             model.push_back({{"kind", "room_without_floor"}, {"severity", doc::drawingFindingSeverity("room_without_floor")}, {"level", r.level}, {"rooms", r.roomsWithoutFloor},
+                              {"area_m2", std::round(r.roomsWithoutFloorArea / 1e4) / 100},
+                              {"text", r.level + "：床（スラブ）の無い室 " + names + "。面積の表・求積図・計画概要では床として数えています。"
+                                       "床ならスラブツールで床を描き、吹抜けなら室を外します"}});
+             ++total;
+             tally("warning");
+           }
+           if (m.document().settings().wallCalculation != "{}")
+             if (const auto made = construction::checkWallQuantity(m.document())) {
+               const json report = json::parse(*made, nullptr, false);
+               if (report.is_object() && !report.value("model_differs", json::array()).empty()) {
+                 std::string text;
+                 for (const auto& d : report.at("model_differs")) text += (text.empty() ? "" : "\n") + d.value("text", std::string());
+                 model.push_back({{"kind", "wall_inputs_differ"}, {"severity", doc::drawingFindingSeverity("wall_inputs_differ")}, {"differs", report.at("model_differs")},
+                                  {"text", "壁量の計算の入力がモデルと違います（壁量計算表・見付面積算定図）：\n" + text}});
+                 ++total;
+             tally("warning");
+               }
+             }
+           for (const doc::OpeningTypeRow& t : doc::openingSchedule(m.document()).types) {
+             if (t.products.empty()) continue;
+             std::string list;
+             for (const auto& p : t.products) list += (list.empty() ? "" : "・") + p;
+             model.push_back({{"kind", "mark_over_products"}, {"severity", doc::drawingFindingSeverity("mark_over_products")}, {"mark", t.mark}, {"products", t.products},
+                              {"text", t.mark + "：同じ符号に品番の違う開口 " + list + "（建具表には 1 つしか出ません）"}});
+             ++total;
+             tally("warning");
            }
          }
          return json{{"sheets", sheets}, {"model", model}, {"total", total}, {"errors", errors}, {"warnings", warnings},
@@ -9674,7 +9735,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"move_opening", "list_openings"}, {"delete_openings", "list_openings"}, {"point_opening_fitting", "list_openings"},
       {"set_opening_fittings", "list_openings"}, {"change_opening_type", "list_openings"},
       {"define_fitting_type", "list_fitting_types"}, {"remove_fitting_type", "list_fitting_types"},
-      {"set_opening_mark", "list_openings"}, {"set_opening_daylight", "list_openings"},
+      {"set_opening_mark", "list_openings"}, {"set_opening_daylight", "list_openings"}, {"fix_opening_marks", "opening_schedule"},  // lane persona3a
       {"set_opening_veranda", "list_openings"}, {"set_opening_no_fitting", "list_openings"}, {"set_opening_performance", "list_openings"},
       {"set_opening_fire_equipment", "list_openings"}, {"apply_daylight_factors", "list_openings"},
       // rooms
