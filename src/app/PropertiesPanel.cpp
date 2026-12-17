@@ -1502,6 +1502,15 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       auto* title = new QLabel(tr("<b>室</b>"));
       title->setObjectName(QStringLiteral("partTitle"));
       form_->addRow(title);
+      // Lane persona1b (F-18): the room's 40-odd fields under headings that say what each group is for (the stage of the
+      // permit workflow that reads it), so a person sees which ones move the work on.
+      int headings = 0;
+      const auto heading = [this, &headings](const QString& text) {
+        auto* label = new QLabel(QStringLiteral("<b>") + text + QStringLiteral("</b>"));
+        label->setObjectName(QStringLiteral("roomHeading%1").arg(++headings));
+        label->setContentsMargins(0, 8, 0, 0);
+        form_->addRow(label);
+      };
       QString level = tr("なし（レベルの高さにありません）");
       for (const doc::FloorLevel& l : modeler.levels())
         if (l.id == room.level) level = QString::fromStdString(l.name);
@@ -1545,6 +1554,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           });
           form_->addRow(label, edit);
         };
+        heading(tr("■ 用途と室の種類（面積・省エネの区分）"));  // lane persona1b (F-18)
         word(tr("用途"), "use", finish.use, tr("例：居間"));
         {
           // A3-5 (docs/lanes/energy2.md): the room's kind for the energy rules; by default guessed from its name and use.
@@ -1640,6 +1650,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           };
           connect(kind, qOverload<int>(&QComboBox::activated), this, changed);
           connect(vent, qOverload<int>(&QComboBox::activated), this, changed);
+          heading(tr("■ 採光・換気（申請図の工程 4）"));  // lane persona1b (F-18)
           form_->addRow(tr("居室の区分"), kind);
           form_->addRow(tr("換気"), vent);
           // docs/213: the room it is one with (docs/211) and the airflow of its mechanical ventilation.
@@ -1689,6 +1700,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
             if (unit->text().trimmed() != unit0) emit roomFanUnitEdited(id, unit->text().trimmed());
           });
           form_->addRow(tr("一続きの室"), joined);
+          heading(tr("■ 24 時間換気・シックハウス（工程 4）"));  // lane persona1b (F-18)
           form_->addRow(tr("換気設備"), unit);
           form_->addRow(tr("機械換気の量"), fan);
           // A2-3: the kind, 告示274号 第1 三 (air pressure) and 第1 一 (capacity) with its basis. Each goes to every
@@ -1802,6 +1814,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           form_->addRow(tr("告示273号"), route);
           form_->addRow(tr("開口部等の換気の面積"), openArea);
           form_->addRow(tr("真壁造の条件"), shinkabe);
+          heading(tr("■ 火を使う室・家全体の換気"));  // lane persona1b (F-18)
           form_->addRow(tr("火を使用する室"), fireRoom);
           // Lane hdraw (docs/439): in the whole house's ventilation table or not (a room that is not a 居室).
           const QString whole0 = stored("whole_house");
@@ -1817,6 +1830,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           });
           form_->addRow(tr("全体の換気の計算"), whole);
         }
+        heading(tr("■ 仕上げ（仕上げ表・内装）"));  // lane persona1b (F-18)
         word(tr("床"), "floor", finish.floor, tr("例：フローリング t15"));
         // Lane sheetnotes: the boards under each finish and the 巾木・廻り縁 (the finish schedule's columns).
         word(tr("床の下地"), "floor_base", finish.floorBase, tr("例：構造用合板 t24"));
@@ -1841,6 +1855,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         });
         // Lane handfix (handson-pre §3 の 18): with a sloped ceiling this field is the height above which it is flat, said so.
         if (finish.slopedCeiling) height->setSpecialValueText(tr("なし（屋根なりのまま）"));
+        heading(tr("■ 天井高・床の高さ（気積・天井高の確認）"));  // lane persona1b (F-18)
         form_->addRow(finish.slopedCeiling ? tr("水平にする高さ") : tr("天井高"), height);
         // Lane nobori4 (docs/406 その 22): 水平 or 勾配 (along the roof: under the 登り梁, or the roof's underside).
         {
@@ -2268,7 +2283,12 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   connect(name, &QLineEdit::editingFinished, this, [this, id, name] {
     emit renameRequested(id, name->text());
   });
-  form_->addRow(tr("名前"), name);
+  // Lane persona1b (F-18): a room has two names on the panel: the one of the list and the AI, and the one on the drawings.
+  const bool roomMarker = [&] {
+    const auto k = o->attributes.find("kind");
+    return k != o->attributes.end() && k->second == "room";
+  }();
+  form_->addRow(roomMarker ? tr("名前（一覧・AI）") : tr("名前"), name);
   if (!elementSummary.isEmpty()) form_->addRow(tr("選択"), new QLabel(elementSummary));
   // docs/215: the insulation of a wall, slab or roof (docs/210), shown and given in its dialog.
   if (const auto kind = o->attributes.find("kind");
@@ -2684,7 +2704,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       text->setPlaceholderText(label ? tr("自動: %1").arg(QString::fromStdString(label->text)) : QString());
     }
     connect(text, &QLineEdit::editingFinished, this, [this, id, text] { emit annotationTextEdited(id, text->text()); });
-    form_->addRow(tr("テキスト"), text);
+    form_->addRow(roomMarker ? tr("室名（図面）") : tr("テキスト"), text);
   }
 
   auto addParameter = [&](QFormLayout* target, const doc::Parameter& p) {

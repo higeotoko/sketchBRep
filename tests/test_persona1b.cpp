@@ -1,0 +1,97 @@
+// Lane persona1b (docs/lanes/persona1b.md): the core side of the persona check's fixes (若手・平屋).
+// F-15: a grid narrower than the opening is said once, quietly (no warning text). F-16: the grid lines crossing a wall
+// are known for the opening tool; a 引違い window counts as one side for the reference ventilation area. F-17: the
+// daylight factors the model gives show the reference daylight area. F-04: the help's timber guide has no makers' words.
+#include <gtest/gtest.h>
+
+#include <nlohmann/json.hpp>
+#include <string>
+
+#include "sbr/ConstructionGuide.h"
+#include "sbr/api/CommandApi.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/OpeningFrame.h"
+#include "sbr/doc/Schedules.h"
+
+using json = nlohmann::json;
+using sbr::api::CommandApi;
+
+namespace {
+struct Persona1b : testing::Test {
+  sbr::doc::Modeler modeler;
+  CommandApi api{modeler};
+  json call(const std::string& command, json args = json::object()) {
+    return json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+  }
+  json ok(const std::string& command, json args = json::object()) {
+    json r = call(command, args);
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump();
+    return r.value("result", json());
+  }
+};
+}  // namespace
+
+// F-15・F-16: a 910 grid and a 1690 window on a wall on Y1.
+TEST_F(Persona1b, NarrowGridIsSaidQuietlyAndGridLinesAreKnown) {
+  ok("create_grid", {{"origin", {0, 0, 0}}, {"x_spacings", {910, 910, 910, 910, 910, 910}}, {"y_spacings", {3640}}});
+  const std::string wall =
+      ok("create_wall", {{"points", {{0, 0}, {5460, 0}}}, {"thickness", 120}, {"height", 2800}, {"mitre", false}})["ids"][0];
+  const sbr::doc::OpeningFrameProbe probe(modeler.document(), wall, gp_Dir(0, -1, 0), 900, 2100);
+  ASSERT_TRUE(probe.foretold());
+  // F-16: X1..X7 cross it, in order.
+  ASSERT_EQ(probe.gridLines().size(), 7u);
+  EXPECT_EQ(probe.gridLines()[2].second, "X3");
+  // Sorted along the face.
+  for (std::size_t i = 1; i < probe.gridLines().size(); ++i) EXPECT_LT(probe.gridLines()[i - 1].first, probe.gridLines()[i].first);
+  // F-15: no bay between the columns-to-be holds 1690: no warning, a quiet note that says why.
+  const double centre = probe.along(gp_Pnt(2730, 0, 0));
+  const sbr::doc::OpeningFrameCheck c = probe.check(centre, 1690);
+  EXPECT_FALSE(c.inOpening.empty());
+  EXPECT_TRUE(c.text.empty()) << c.text;
+  EXPECT_NE(c.narrowGridNote.find("開口の幅より狭い"), std::string::npos) << c.narrowGridNote;
+  // A narrow window that fits a bay is still told with the move (as before).
+  const sbr::doc::OpeningFrameCheck small = probe.check(probe.along(gp_Pnt(1000, 0, 0)), 600);
+  EXPECT_NE(small.text.find("がこの開口の中を通ります"), std::string::npos) << small.text;
+  EXPECT_TRUE(small.narrowGridNote.empty());
+  // The AI is told either way (place_openings).
+  const json r = ok("place_openings", {{"host", wall}, {"face_normal", {0, -1, 0}}, {"at", {2730, -60, 900}}, {"width", 1690},
+                                       {"height", 1200}, {"sill", 900}});
+  ASSERT_TRUE(r.contains("members_in_opening")) << r.dump();
+  EXPECT_NE(r["members_in_opening"][0]["text"].get<std::string>().find("開口の幅より狭い"), std::string::npos);
+}
+
+// F-16: the reference ventilation area of a 引違い window with none given (one side of two); still 未評価.
+TEST_F(Persona1b, SlidingWindowsGiveTheReferenceVentilationArea) {
+  ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}}));
+  const json walls = ok("create_wall", {{"points", {{0, 0}, {4000, 0}, {4000, 3000}, {0, 3000}, {0, 0}}}, {"thickness", 120}, {"height", 2800}})["ids"];
+  ok("create_slab", {{"outline", {{0, 0}, {4000, 0}, {4000, 3000}, {0, 3000}}}, {"top", 0}, {"thickness", 200}});
+  const std::string room = ok("create_room", {{"at", {2000, 1500}}, {"name", "洋室"}})["id"];
+  ok("set_room_daylight", {{"id", room}, {"kind", "dwelling"}});
+  ok("place_openings", {{"host", walls[0]}, {"face_normal", {0, -1, 0}}, {"count", 1}, {"width", 1690}, {"height", 1100}, {"sill", 900},
+                        {"fitting", {{"type", "sliding_double"}}}});
+  const auto inputs = sbr::doc::roomOpeningInputs(modeler.document());
+  const sbr::doc::RoomOpeningInput* in = nullptr;
+  for (const auto& r : inputs.rooms)
+    if (r.room.id == room) in = &r;
+  ASSERT_NE(in, nullptr);
+  EXPECT_EQ(in->ventilationMissing, 1);
+  EXPECT_EQ(in->ventilationEstimatesMissing, 0);
+  EXPECT_NEAR(in->estimatedVentilation, 1690.0 * 1100.0 / 2.0, 1.0);
+  const auto check = sbr::doc::roomDaylightCheck(*in);
+  EXPECT_EQ(check.ventilationState, "未評価");
+  EXPECT_NE(check.ventilationText.find("参考：引違いの窓を片側分"), std::string::npos) << check.ventilationText;
+  // 0.93 m2 >= 12 m2 / 20 = 0.6 (the walls' centre lines: 4.0 x 3.0)
+  EXPECT_NE(check.ventilationText.find("足りる見込み"), std::string::npos) << check.ventilationText;
+}
+
+// F-04: the help's guide: role names, no ids of kinds, no records' places, lanes or the AI's tools.
+TEST(Persona1bGuide, HelpGuideHasNoMakersWords) {
+  const std::string md = sbr::construction::guideMarkdownForPeople("timber");
+  EXPECT_NE(md.find("隅木"), std::string::npos);
+  EXPECT_NE(md.find("転び止め"), std::string::npos);
+  for (const char* word : {"docs/", "レーン", "オーナーの答え", "set_construction_overrides", "generate_frame", "eave_beam", "| kind |",
+                           "hip_rafter", "D-16"})
+    EXPECT_EQ(md.find(word), std::string::npos) << word;
+  // The AI's guide keeps its words (its own readers).
+  EXPECT_NE(sbr::construction::guideMarkdown("timber").find("generate_frame"), std::string::npos);
+}

@@ -234,6 +234,24 @@ TEST(Inference, GuidesSnapAlongTheirWholeLengthAndAtCrossings) {
   EXPECT_NE(engine.snap(view.query(502, -298)).kind, SnapKind::Intersection);
 }
 
+// Lane persona1b (F-01・F-14): a grid crossing wins over a shape's end 20 mm beside it (a grid dimension's extension
+// line), which the screen cannot tell apart; an end far enough away on the screen is still taken.
+TEST(Inference, GridCrossingBeforeANearbyEnd) {
+  InferenceEngine engine;
+  // The extension line of a grid dimension, ending at (0, -20).
+  engine.setShapes({BRepBuilderAPI_MakeEdge(gp_Pnt(0, -20, 0), gp_Pnt(0, -800, 0)).Edge()});
+  engine.setGuides({gp_Lin(gp_Pnt(0, 0, 0), gp::DX()), gp_Lin(gp_Pnt(0, 0, 0), gp::DY())});
+  TopView view;  // 1 px = 10 mm: the end is 2 px from the crossing
+  SnapResult r = engine.snap(view.query(0, 2.5));  // the cursor nearer the end than the crossing
+  EXPECT_EQ(r.kind, SnapKind::Intersection);
+  EXPECT_NEAR(r.point.Distance(gp_Pnt(0, 0, 0)), 0, 1e-6);
+  // Zoomed in (1 px = 1 mm): the end is 20 px away, the person aims at it.
+  view.mmPerPixel = 1.0;
+  r = engine.snap(view.query(0, 20));
+  EXPECT_EQ(r.kind, SnapKind::Endpoint);
+  EXPECT_NEAR(r.point.Y(), -20, 1e-6);
+}
+
 TEST(Inference, XRaySeesThroughFaces) {
   InferenceEngine engine;
   engine.setShapes({box()});

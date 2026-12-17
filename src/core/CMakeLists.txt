@@ -93,6 +93,7 @@ add_library(sbr_core STATIC
   src/EnvelopePerformance.cpp  # docs/lanes/energy2b.md
   src/EnergyDocuments.cpp  # docs/lanes/energy3.md
   src/EnergyDesignStatement.cpp  # docs/lanes/energydoc.md
+  src/ConstructionGuidePeople.cpp  # docs/lanes/persona1b.md (F-04)
   src/EnergyWeb.cpp  # docs/lanes/energy4.md
   src/EnergyHouse.cpp  # docs/lanes/energy5.md
   src/DrawingLines.cpp  # A2-2, A6-2 (docs/lanes/drawsmall.md)

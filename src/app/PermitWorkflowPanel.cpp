@@ -835,6 +835,10 @@ void PermitWorkflowPanel::refresh() {
   if (phase < 0) return;
   int selected = phase == previousPhase_ ? checks_->indexOfTopLevelItem(checks_->currentItem()) : -1;
   const QString selectedRoom = selected >= 0 ? rows_[static_cast<std::size_t>(selected)].target : QString();
+  // Lane persona1b (F-05): the row selected was the one still open; once it is done the selection goes on to the next
+  // open one (the words 「次に確認する項目」 and the buttons below agree), as a person reading 「次」 expects.
+  const QString selectedItem = selected >= 0 ? rows_[static_cast<std::size_t>(selected)].item : QString();
+  const bool selectedOpen = selected >= 0 && rows_[static_cast<std::size_t>(selected)].attention;
   previousPhase_ = phase;
   // Lane permitspeed (docs/lanes/permitspeed.md): the stage's rows are read from the document alone: kept with it while it
   // is the same (Document::kept), so going back to a stage, a mark shown again or a refresh with nothing changed does not
@@ -872,6 +876,9 @@ void PermitWorkflowPanel::refresh() {
   } else {
     next_->setText(phase == 0 ? translated("申請条件を確認") : phases_->currentItem()->text());
   }
+  if (selected >= 0 && selectedOpen && next != rows_.end() && !rows_[static_cast<std::size_t>(selected)].attention &&
+      rows_[static_cast<std::size_t>(selected)].item == selectedItem)
+    selected = defaultRow;  // lane persona1b (F-05)
   checks_->setCurrentItem(checks_->topLevelItem(selected >= 0 ? selected : defaultRow));
   preview_->setVisible(phase == 0);
   preview_->setEnabled(canPreview_);

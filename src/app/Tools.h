@@ -139,6 +139,9 @@ class Tool {
   virtual bool keyPress(QKeyEvent*) { return false; }
   // Lane guifix4: the measurement box takes words (a room's name): the view passes the input method's text to it.
   virtual bool takesText() const { return false; }
+  // Lane persona1b (F-02): the tool asked for words right now (a room just placed: 「室名を入力して Enter」): every key
+  // that types a character goes to the measurement box, the letters too (LDK, WIC, UB): no tool shortcut until Enter / Esc.
+  virtual bool waitsForWords() const { return false; }
   virtual bool keyRelease(QKeyEvent*) { return false; }
   // Value typed into the measurement box (VCB) and confirmed with Enter.
   virtual void applyMeasurement(const QString&) {}
@@ -607,6 +610,7 @@ class OpeningTool : public Tool {
     // Lane smallfix6: the frame's columns / braces running through it here (told, not refused), and the text.
     std::vector<doc::ObjectId> frameHits;
     QString frameNote;
+    QString narrowGridNote;  // lane persona1b (F-15): told once per activation
   };
   std::optional<Target> targetAt(const ToolEvent& e);
   std::optional<FacePick> planFaceAt(const ToolEvent& e);
@@ -626,6 +630,8 @@ class OpeningTool : public Tool {
     std::shared_ptr<doc::OpeningFrameProbe> probe;
   };
   std::optional<FrameProbe> frame_;
+  // Lane persona1b (F-15): when the narrow-grid note was first shown (steady clock, ms; -1: not yet since activation).
+  long long narrowGridShownAt_ = -1;
   const doc::OpeningFrameProbe& frameProbe(const doc::ObjectId& host, const gp_Dir& normal, double bottom, double top);
 };
 
@@ -758,8 +764,10 @@ class RoomTool : public DrawingTool {
   void mouseMove(const ToolEvent& e) override;
   void applyMeasurement(const QString& text) override;
   bool takesText() const override { return true; }
+  bool waitsForWords() const override { return awaitingName_; }
 
  private:
+  bool awaitingName_ = false;  // lane persona1b (F-02): a room placed or picked, its name not typed yet
   // The point on the floor under the cursor.
   std::optional<gp_Pnt> floorPoint(const ToolEvent& e);
   // Lane gui3 (hands-on report 4-1): a room already there, clicked: its name typed next renames it (a step of its own).

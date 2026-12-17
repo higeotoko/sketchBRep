@@ -759,6 +759,21 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
         break;
       }
     }
+    // Lane persona1b (F-01・F-14): a grid crossing (guides) comes before a shape's point lying so near it on the screen
+    // (within half the snap distance) that the two cannot be told apart at this zoom: the point the person aims at is
+    // the crossing. A grid dimension's extension line ended 20 mm short of X1/Y1, and the outer walls and the roof drawn
+    // "on the crossing" were 20 mm off it, which nothing on the screen showed. Points further apart are picked as before.
+    if (pointSnap && !fromGuide(*pointSnap)) {
+      const ScreenPoint at = q.project(pointSnap->point);
+      for (const auto& [score, r] : candidates) {
+        if (!fromGuide(r) || r.point.Distance(pointSnap->point) < 1e-6) continue;
+        const ScreenPoint g = q.project(r.point);
+        if (std::hypot(g.x - at.x, g.y - at.y) >= 0.5 * tol) continue;
+        if (!seenThrough(r) && !isVisible(r.point, q.ray)) continue;
+        pointSnap = r;
+        break;
+      }
+    }
     // Lane snaps: points made from edges (crossings, perpendicular feet, tangents) only where no corner, midpoint,
     // centre or guide crossing is there to take: those keep coming first (a wall drawn from a corner's point took a
     // crossing of the corner's edges next to it instead, gui_wall_corners).

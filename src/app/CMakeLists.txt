@@ -5,6 +5,7 @@ set(CMAKE_AUTOMOC ON)
 # UI code as a library so the GUI tests can drive the real main window.
 add_library(sbr_ui STATIC
   MainWindow.cpp MainWindow.h
+  SiteInputDialogs.cpp SiteInputDialogs.h  # lane persona1b (F-06・F-08)
   FireCompartmentReview.cpp
   VicinityMapFetcher.cpp VicinityMapFetcher.h
   VicinityMapPreview.cpp VicinityMapPreview.h  # A6-4 (docs/lanes/intake.md)

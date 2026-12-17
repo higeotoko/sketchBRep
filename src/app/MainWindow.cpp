@@ -1,3 +1,4 @@
+#include "SiteInputDialogs.h"  // lane persona1b
 #include "TakeOffDialog.h"
 #include "EnergyWebClient.h"  // docs/lanes/energy4.md
 #include "WallQuantityDialog.h"
@@ -1712,10 +1713,11 @@ void MainWindow::buildMenus() {
       return;
     }
     const auto& previous = modeler_.document().settings().siteBoundary;
-    bool ok = false;
-    const auto source = QInputDialog::getText(
-        this, tr("敷地境界"), tr("確認に使った資料（測量図など）"), QLineEdit::Normal,
-        previous ? QString::fromStdString(previous->source) : QString(), &ok).trimmed();
+    // Lane persona1b (F-06): the outline's area and the source in one window.
+    const auto given = askSource(this, tr("敷地境界"), tr("選んだ輪郭を敷地境界にします（敷地面積 %1 m²）。").arg(geometry->areaMm2 / 1e6, 0, 'f', 3),
+                                 tr("確認に使った資料（測量図など）"), previous ? QString::fromStdString(previous->source) : QString(), false);
+    const bool ok = given.has_value();
+    const QString source = given ? given->source : QString();
     if (ok && report(modeler_.setSiteBoundary(doc::SiteBoundary{outline, source.toStdString()})))
       setStatus(tr("敷地境界を設定しました。敷地面積 %1 m²").arg(geometry->areaMm2 / 1e6, 0, 'f', 3));
   })->setObjectName(QStringLiteral("setSiteBoundaryAction"));
@@ -1740,19 +1742,14 @@ void MainWindow::buildMenus() {
     const QStringList labels{tr("住居系（第一種・第二種低層住居専用、第一種・第二種中高層住居専用、第一種・第二種住居、準住居、田園住居）"),
                              tr("工業系（準工業、工業、工業専用）"), tr("商業系・指定なし（近隣商業、商業、用途地域の指定のない区域）"),
                              tr("未入力にする")};
-    bool ok = false;
     const int now = std::max(0, static_cast<int>(codes.indexOf(attribute("use_zone"))));
-    const QString picked = QInputDialog::getItem(this, tr("用途地域の区分"),
-                                                 tr("採光補正係数の式（施行令 第 20 条 2 項 1〜3 号）を選ぶ区分"), labels,
-                                                 attribute("use_zone").isEmpty() ? 0 : now, false, &ok);
-    if (!ok) return;
-    const QString zone = codes.at(labels.indexOf(picked));
-    QString source;
-    if (!zone.isEmpty()) {
-      source = QInputDialog::getText(this, tr("用途地域の区分"), tr("確認に使った資料（都市計画図など）"), QLineEdit::Normal,
-                                     attribute("use_zone_source"), &ok).trimmed();
-      if (!ok) return;
-    }
+    // Lane persona1b (F-06): the group and its source in one window.
+    const auto given = askChoiceWithSource(this, tr("用途地域の区分"), tr("採光補正係数の式（施行令 第 20 条 2 項 1〜3 号）を選ぶ区分です。"),
+                                           tr("区分"), labels, attribute("use_zone").isEmpty() ? 0 : now,
+                                           tr("確認に使った資料（都市計画図など）"), attribute("use_zone_source"), false);
+    if (!given) return;
+    const QString zone = codes.at(given->choice);
+    const QString source = zone.isEmpty() ? QString() : given->source;
     if (report(modeler_.setSiteZone(zone.toStdString(), source.toStdString())))
       setStatus(zone.isEmpty() ? tr("用途地域の区分を未入力にしました") : tr("用途地域の区分を決めました（Ctrl+Z で戻せます）"));
   })->setObjectName(QStringLiteral("siteZoneAction"));
@@ -2211,15 +2208,16 @@ void MainWindow::buildMenus() {
     siteNorthTool_->setSource(source);
     activateTool(ToolId::SiteNorth);
   })->setObjectName(QStringLiteral("siteNorthByPointsAction"));
-  siteNorthMenu->addAction(tr("角度を入力..."), this, [this, askNorthSource] {
-    bool ok = false;
+  siteNorthMenu->addAction(tr("角度を入力..."), this, [this] {
     const auto& settings = modeler_.document().settings();
-    const double angle = QInputDialog::getDouble(
-        this, tr("敷地の真北"), tr("モデルの＋Yから時計回り（度）"),
-        std::remainder(settings.sun.northAngle, 360.0), -360.0, 360.0, 3, &ok);
-    if (!ok) return;
-    const QString source = askNorthSource();
-    if (source.isEmpty()) return;
+    // Lane persona1b (F-06): the angle and its source in one window (OK only with the source, as before).
+    const auto& north = settings.siteNorth;
+    const auto given = askNumberWithSource(this, tr("敷地の真北"), QString(), tr("モデルの＋Yから時計回り（度）"),
+                                           std::remainder(settings.sun.northAngle, 360.0), -360.0, 360.0, 3, tr(" °"),
+                                           tr("確認に使った資料（測量図など）"), north ? QString::fromStdString(north->source) : QString(), true);
+    if (!given) return;
+    const double angle = given->number;
+    const QString source = given->source;
     const Status s = modeler_.setSiteNorth(
         {angle, source.toStdString(), QDate::currentDate().toString(Qt::ISODate).toStdString()});
     if (!s) reportError(QString::fromStdString(s.message()));
@@ -8815,7 +8813,8 @@ void MainWindow::showSiteRoadDialog() {
   another->setChecked(current && !onEdge);
   another->setEnabled(current && !onEdge);
   form->addRow(another);
-  auto* kind = new QLineEdit(QString::fromStdString(road.kind));
+  // Lane persona1b (F-08): the kinds of 法第42条 to pick, words of one's own still allowed.
+  auto* kind = roadKindBox(QString::fromStdString(road.kind));
   kind->setObjectName(QStringLiteral("siteRoadKind"));
   auto* source = new QLineEdit(QString::fromStdString(road.source));
   source->setObjectName(QStringLiteral("siteRoadSource"));
@@ -8831,6 +8830,9 @@ void MainWindow::showSiteRoadDialog() {
     return field;
   };
   form->addRow(tr("道路種別"), kind);
+  auto* kindNote = new QLabel(tr("2項道路で幅員 4 m 未満の時は、道路の中心線から 2 m の後退線を配置図に描き、敷地の境界として測ります。"));
+  kindNote->setWordWrap(true);
+  form->addRow(kindNote);
   auto* width = addLength(tr("幅員"), "siteRoadWidth", road.widthMm);
   auto* frontage = addLength(tr("接道長（確認した値）"), "siteRoadFrontage", road.frontageMm);
   form->addRow(tr("確認資料"), source);
@@ -8858,7 +8860,7 @@ void MainWindow::showSiteRoadDialog() {
     if (report(modeler_.clearSiteRoadAt(*edge))) setStatus(tr("道路を外しました"));
     return;
   }
-  road.kind = kind->text().trimmed().toStdString();
+  road.kind = kind->currentText().trimmed().toStdString();
   road.source = source->text().trimmed().toStdString();
   road.widthMm = width->value() * 1000.0;
   road.frontageMm = frontage->value() * 1000.0;

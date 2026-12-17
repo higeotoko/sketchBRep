@@ -2,6 +2,7 @@
 #include "Tools.h"
 #include "OpeningGrips.h"  // lane gui3
 #include "sbr/WallTypes.h"
+#include <chrono>
 #include <nlohmann/json.hpp>
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Schedules.h"
@@ -1777,6 +1778,7 @@ QString OpeningTool::settingsText() const {
 }
 
 void OpeningTool::activate() {
+  narrowGridShownAt_ = -1;  // lane persona1b (F-15)
   host_.viewport().setPickMode(PickMode::Faces);
   host_.setMeasurement(QObject::tr("幅,高さ[,腰]"), QString());
   host_.setStatus(QObject::tr("平面の壁、または3D・立面の壁面をクリック（%1。「1600,1100,900」のように入力で変更）")
@@ -1934,6 +1936,28 @@ std::optional<OpeningTool::Target> OpeningTool::targetAt(const ToolEvent& e) {
       candidates.push_back({b - w / 2, frame.foretold() ? QObject::tr("柱が立つ所に接する") : QObject::tr("柱・筋かいに接する")});
     }
   }
+  // Lane persona1b (F-16): the grid lines crossing the wall: the opening centred on one, its end on one, or centred
+  // between two that it fits between (a 1690 window between X2 and X4 of a 910 grid). The positions said in the plan's
+  // dimensions are then whole (they were 609・611・604...). Put first: at a tie the grid wins.
+  {
+    const auto& lines = frame.gridLines();
+    std::vector<Candidate> onGrid;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+      const auto& [s, name] = lines[i];
+      const QString n = QString::fromStdString(name);
+      onGrid.push_back({s, QObject::tr("中心が通り芯 %1").arg(n)});
+      onGrid.push_back({s + w / 2, QObject::tr("端が通り芯 %1").arg(n)});
+      onGrid.push_back({s - w / 2, QObject::tr("端が通り芯 %1").arg(n)});
+      for (std::size_t j = i + 1; j < lines.size() && j <= i + 4; ++j)
+        if (lines[j].first - s >= w - 1.0) {
+          onGrid.push_back({0.5 * (s + lines[j].first),
+                            QObject::tr("通り芯 %1–%2 の中央").arg(n, QString::fromStdString(lines[j].second))});
+          break;  // the nearest pair it fits between
+        }
+    }
+    for (const Candidate& c : onGrid)
+      if (c.centre - w / 2 >= u0 - 1.0 && c.centre + w / 2 <= u1 + 1.0) candidates.insert(candidates.begin(), c);
+  }
   const double here = gp_Vec(t.at.XYZ()).Dot(u);
   const auto cursor = vp.project(t.at);
   double best = 12.0;  // pixels
@@ -1970,6 +1994,7 @@ std::optional<OpeningTool::Target> OpeningTool::targetAt(const ToolEvent& e) {
     for (const auto& m : check.inOpening)
       if (m.kind != "grid_column") t.frameHits.push_back(m.id);  // lane gridframe: a forecast has no member to show
     t.frameNote = QString::fromStdString(check.text);
+    t.narrowGridNote = QString::fromStdString(check.narrowGridNote);
   }
   return t;
 }
@@ -2067,6 +2092,13 @@ void OpeningTool::mouseMove(const ToolEvent& e) {
   if (hover_->frameHits.empty() && !hover_->frameNote.isEmpty()) {
     // Lane gridframe: before the frame is made, the grid's columns-to-be are said (nothing to show in red).
     status = QObject::tr("注意：%1  ").arg(hover_->frameNote) + status;
+  }
+  // Lane persona1b (F-15): a grid narrower than the opening: said once after the tool is picked, not as a warning.
+  if (hover_->frameNote.isEmpty() && !hover_->narrowGridNote.isEmpty()) {
+    const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                              std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (narrowGridShownAt_ < 0) narrowGridShownAt_ = now;
+    if (now - narrowGridShownAt_ < 8000) status = hover_->narrowGridNote + QStringLiteral("  ") + status;
   }
   if (!hover_->frameHits.empty()) {
     // Lane smallfix6: the frame's columns / braces in the way, in red, and said before the click (placing is not refused).
@@ -2857,6 +2889,7 @@ QString RoomTool::name() const { return QObject::tr("室"); }
 QCursor RoomTool::cursor() const { return toolCursor(CursorKind::Text); }
 
 void RoomTool::activate() {
+  awaitingName_ = false;
   renaming_.reset();
   resetTracking();
   resetLock();
@@ -2868,6 +2901,7 @@ void RoomTool::activate() {
 }
 
 void RoomTool::cancel() {
+  awaitingName_ = false;
   renaming_.reset();
   host_.viewport().clearPreview();
   host_.viewport().hideSnap();
@@ -2909,6 +2943,7 @@ void RoomTool::mousePress(const ToolEvent& e) {
     return;
   }
   renaming_.reset();
+  awaitingName_ = false;
   // Lane gui3 (hands-on report 4-1): a room already there (a marker in the same region, as createRoom asks): picked,
   // its name ready to be typed again (not refused).
   std::optional<doc::RoomInfo> there;
@@ -2924,8 +2959,9 @@ void RoomTool::mousePress(const ToolEvent& e) {
     renaming_ = there->id;
     host_.viewport().clearPreview();
     host_.setSelection({there->id});
-    host_.setStatus(QObject::tr("ここには室「%1」があります。室名を入力して Enter で付け替え（属性パネルの名前でも直せます）").arg(was));
+    host_.setStatus(QObject::tr("ここには室「%1」があります。室名を入力して Enter で付け替え（英字も室名に入ります。Esc でやめる）").arg(was));
     host_.beginTextEntry(QObject::tr("室名"), was);
+    awaitingName_ = true;
     return;
   }
   const QString name = QObject::tr("室%1").arg(m.rooms().size() + 1);
@@ -2939,11 +2975,14 @@ void RoomTool::mousePress(const ToolEvent& e) {
   recent_.mark(m);
   host_.viewport().clearPreview();
   host_.setSelection({id.value()});
-  host_.setStatus(QObject::tr("「%1」を置きました（%2）。室名を入力して Enter で付け替え").arg(name, roomAreaText(room)));
+  host_.setStatus(QObject::tr("「%1」を置きました（%2）。室名を入力して Enter で付け替え（英字も室名に入ります。Esc でやめる）")
+                      .arg(name, roomAreaText(room)));
   host_.beginTextEntry(QObject::tr("室名"), name);
+  awaitingName_ = true;
 }
 
 void RoomTool::applyMeasurement(const QString& text) {
+  awaitingName_ = false;  // lane persona1b: the name is in; the letters are shortcuts again
   if (renaming_) {
     const Status s = host_.modeler().setAnnotationText(*renaming_, text.trimmed().toStdString());
     if (!s) host_.reportError(userMessage(QString::fromStdString(s.message())));
