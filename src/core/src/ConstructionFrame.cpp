@@ -491,6 +491,26 @@ Region planRegion(const json& j, int nx, int ny, const std::string& what) {
   return r;
 }
 Region firstFloor(const json& j, int nx, int ny) { return planRegion(j, nx, ny, "first_floor"); }
+// Lane bugfix1: the version of the defaults a frame is made with (manifest defaults_version; none: 1, before the defaults
+// of the lanes merged in the week of 2026-12-14 changed), and those changes: the input, its name, the layout before (the
+// value that gives it) and the default now (JSON text).
+constexpr int kFrameDefaultsVersion = 2;
+struct FrameDefaultChange {
+  const char *key, *name, *before, *now;
+};
+const std::vector<FrameDefaultChange>& frameDefaultChanges() {
+  static const std::vector<FrameDefaultChange> changes = {
+      {"through_columns", "通し柱（外周の全部 → 隅と要の所）", "\"perimeter\"", "\"key\""},
+      {"floor_beams", "2階の床梁（格子 → 大梁・小梁）", "\"grid\"", "\"main_and_secondary\""},
+      {"girder_spacing", "1階の大引・床束（@1,820 → @910）", "\"two_modules\"", "\"module\""},
+      {"floor_buildup", "床の積み上げ（入力のまま → 標準の積み上げ）", "\"as_given\"", "\"standard\""},
+      {"bath_floors", "浴室の床組（抜かない → 自動で抜く）", "false", "\"auto\""},
+      {"roof_braces", "小屋ばり組の火打梁（無し → 隅に入れる）", "false", "true"},
+      {"head_ties", "登り梁の下の頭つなぎ（無し → 入れる）", "false", "true"},
+      {"overhang_members", "バルコニー・出窓の跳ね出し梁（無し → 自動）", "\"off\"", "\"auto\""},
+  };
+  return changes;
+}
 struct Piece {
   std::string key, role, layer, stage, catalog, hardware, startLevel, endLevel;
   gp_Pnt from, to;
@@ -1739,9 +1759,21 @@ struct Plan {
           const std::string key = r.prefix + "/" + std::to_string(n) + (k == 0 ? std::string() : "/entrance/" + std::to_string(k));
           const std::size_t made = pieces.size();
           member("sill", key, point(parts[k].first), point(parts[k].second), "sill_top", "sill_top", "基礎・土台");
+          // Lane bugfix1 (review 4): a piece between two doors on one line is both a door's "start" and the next one's
+          // "end"; entrance_cut keeps one word (read by plans made before), so the piece ending at a door also tells the
+          // door's width after its end (entrance_gap_after, mm): the foundation takes each door's gap from it, not by
+          // pairing pieces.
           for (const auto& [g0, g1] : gaps) {
-            if (std::abs(parts[k].second - g0) < 1) pieces[made].attributes["entrance_cut"] = "end";
-            if (std::abs(parts[k].first - g1) < 1) pieces[made].attributes["entrance_cut"] = "start";
+            char width[32];
+            std::snprintf(width, sizeof width, "%.1f", g1 - g0);
+            if (std::abs(parts[k].second - g0) < 1) {
+              pieces[made].attributes["entrance_cut"] = "end";
+              pieces[made].attributes["entrance_gap_after"] = width;
+            }
+            if (std::abs(parts[k].first - g1) < 1) {
+              pieces[made].attributes["entrance_cut"] = "start";
+              pieces[made].attributes["entrance_gap_before"] = width;
+            }
           }
         }
       }
@@ -2301,7 +2333,7 @@ struct Plan {
                             {"secondary_section", geom::sectionName(secondaryBeamSection())},
                             {"text", floorBeamLayout() == "grid"
                                          ? "2 階の床梁は前の並び（両方向に通り芯ごと、同じ断面）です"
-                                         : "2 階の床梁：Y 方向の大梁は 1 本おき（@1,820）と壁の通り、X 方向は小梁（@910、床板を受ける）で、壁の通りは大梁。"
+                                         : "2 階の床梁：Y 方向の大梁は壁の通りと、前の大梁から 1,820 以内の最後の通り芯（910 の格子では 1 本おき）、X 方向は小梁（@910、床板を受ける）で、壁の通りは大梁。"
                                            "小梁の断面は住宅の慣行の目安（要確認、sections.floor_secondary_beam で変えられます）"}};
     const auto floor1 = inputs.value("first_floor_system", data.at("presets").at("entries").at("first_floor_system").at("value").get<std::string>());
     json layers = json::array();
@@ -2379,13 +2411,30 @@ struct Plan {
       std::vector<int> floorLines;
       {
         const auto& skip = floor == 1 ? secondaryY : secondaryX;
+        // Lane bugfix1 (review 7): the second floor's 大梁 by distance, not by count: the first line inside, then the last
+        // line within 1,820 of the 大梁 before it (so no 小梁 spans more than 1,820 where the lines allow; a bay wider than
+        // that has a 大梁 on each of its lines). On a 910 grid the same lines as every second one (@1,820).
+        std::vector<int> candidates;
+        for (int i = (floor == 1 ? area.y0 : area.x0); i <= (floor == 1 ? area.y1 : area.x1); ++i)
+          if (!skip.count(i)) candidates.push_back(i);
+        double lastMain = 0;
+        bool anyMain = false;
         int n = 0;
-        for (int i = (floor == 1 ? area.y0 : area.x0); i <= (floor == 1 ? area.y1 : area.x1); ++i) {
-          if (skip.count(i)) continue;
+        for (std::size_t c = 0; c < candidates.size(); ++c) {
+          const int i = candidates[c];
           const bool inner = i > (floor == 1 ? area.y0 : area.x0) && i < (floor == 1 ? area.y1 : area.x1);
           // Lane floorfound (D-17): the second floor's beams along Y (大梁) on every second line (@1,820) and on the
           // lines of a wall (beamLayout "main_and_secondary"); the beams across them are the 小梁 (one direction).
-          const bool upperMain = floor == 2 && !gridBeams && (n % 2 == 1 || wallBeamLineX(i));
+          bool byDistance = false;
+          if (floor == 2 && inner) {
+            const double next = c + 1 < candidates.size() ? x(candidates[c + 1]) : x(i);
+            byDistance = !anyMain || next - lastMain > 1820 + 1;
+          }
+          const bool upperMain = floor == 2 && !gridBeams && (byDistance || wallBeamLineX(i));
+          if (floor == 2 && inner && (gridBeams || upperMain)) {
+            lastMain = x(i);
+            anyMain = true;
+          }
           if (inner && (floor == 1 ? (girderEveryLine || n % 2 == 1) : (gridBeams || upperMain))) floorLines.push_back(i);
           ++n;
         }
@@ -6837,6 +6886,11 @@ struct Plan {
     for (std::size_t n = 0; n < pieces.size(); ++n) {
       Piece& c = pieces[n];
       if (c.role != "column" || !vertical(c)) continue;
+      // Lane bugfix1 (the owner's rule, decided by the usual practice): the uprights beside an opening (D-1's 窓柱・戸の柱)
+      // stand on the 胴差 as such posts usually do: no 上階柱 / 受け梁 marks. The marks are the structural 管柱's (corners,
+      // a bearing wall's ends, a column carrying the storey above) with no first-storey column under them. The beams'
+      // reference check (check_upper_column_beams) still counts every column on a beam, these too.
+      if (c.attributes.count("opening_post")) continue;
       const double foot = std::min(c.from.Z(), c.to.Z());
       if (foot < floor2 - 800) continue;  // a first-storey column
       const gp_Pnt at(c.from.X(), c.from.Y(), foot);
@@ -6950,14 +7004,32 @@ struct Plan {
           double inner, outer, s0, s1;
           int out;  // +1: out toward +, -1: toward -
         };
+        // Lane bugfix1 (review 2): a line is the balcony's wall only when the balcony is out past the outline there: along
+        // its width some bay of the line has the second floor on its inward side and none on its outward side. (A
+        // balcony on the east wall whose width starts at a Y line within 300 was read as on that Y line before.)
+        const auto outside = [&](const Side& s) {
+          const int inward = s.out > 0 ? s.line - 1 : s.line, outward = s.out > 0 ? s.line : s.line - 1;
+          const int count = s.alongX ? nx : ny;
+          for (int k = 0; k < count; ++k) {
+            const double a = s.alongX ? x(k) : y(k), b = s.alongX ? x(k + 1) : y(k + 1);
+            if (b <= s.s0 + 1 || a >= s.s1 - 1) continue;
+            const bool in = s.alongX ? upper.cell(k, inward) : upper.cell(inward, k);
+            const bool out = s.alongX ? upper.cell(k, outward) : upper.cell(outward, k);
+            if (in && !out) return true;
+          }
+          return false;
+        };
         std::optional<Side> side;
+        const auto consider = [&](const Side& s) {
+          if (!side && outside(s)) side = s;
+        };
         for (int j = upper.y0; j <= upper.y1 && !side; ++j) {
-          if (std::abs(y(j) - by1) <= 300 && by0 < y(j)) side = Side{true, j, by1, by0, bx0, bx1, -1};
-          else if (std::abs(y(j) - by0) <= 300 && by1 > y(j)) side = Side{true, j, by0, by1, bx0, bx1, 1};
+          if (std::abs(y(j) - by1) <= 300 && by0 < y(j)) consider(Side{true, j, by1, by0, bx0, bx1, -1});
+          if (std::abs(y(j) - by0) <= 300 && by1 > y(j)) consider(Side{true, j, by0, by1, bx0, bx1, 1});
         }
         for (int i = upper.x0; i <= upper.x1 && !side; ++i) {
-          if (std::abs(x(i) - bx1) <= 300 && bx0 < x(i)) side = Side{false, i, bx1, bx0, by0, by1, -1};
-          else if (std::abs(x(i) - bx0) <= 300 && bx1 > x(i)) side = Side{false, i, bx0, bx1, by0, by1, 1};
+          if (std::abs(x(i) - bx1) <= 300 && bx0 < x(i)) consider(Side{false, i, bx1, bx0, by0, by1, -1});
+          if (std::abs(x(i) - bx0) <= 300 && bx1 > x(i)) consider(Side{false, i, bx0, bx1, by0, by1, 1});
         }
         if (!side) continue;  // not on this frame's walls
         const double wallAt = side->alongX ? y(side->line) : x(side->line);
@@ -7060,6 +7132,14 @@ struct Plan {
           double over = 0;
           if (r.index) {
             Piece& p = pieces[*r.index];
+            // Lane bugfix1 (review 3): a 小梁 (D-17, the beams' width × 150) run out is a cantilever: it takes the floor
+            // beams' (大梁) section and is no 小梁 any more (its mark, its name and the take-off follow).
+            if (const auto grade = p.attributes.find("floor_beam_grade"); grade != p.attributes.end() && grade->second == "小梁") {
+              p.attributes.erase(grade);
+              p.section = section("floor_beam");
+              ++beamLayoutCount.first;
+              --beamLayoutCount.second;
+            }
             gp_Pnt& end = r.atFrom ? p.from : p.to;
             const gp_Pnt was = end;
             if (side->alongX) end.SetY(tipAxis);
@@ -7630,6 +7710,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     Object worldRoot = root;
     worldRoot.transform = rootWorld;
     json manifest = {{"version", 3},
+                     {"defaults_version", kFrameDefaultsVersion},  // lane bugfix1: the defaults it was made with
                      {"allocation", allocation},
                      {"spacing", plan.spacing},
                      {"root_world", construction::frameFingerprint(worldRoot)},
@@ -7758,6 +7839,27 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     if (const json note = plan.planNote(); !note.is_null()) resultJson["first_floor"] = note;  // lane lshape
     const json floorFound = plan.floorFoundNotes();  // lane floorfound (kept in a local: items() of a temporary dangles)
     for (const auto& [key, value] : floorFound.items()) resultJson[key] = value;
+    // Lane bugfix1 (the owner's rule, decided by the usual practice): a frame made before the defaults of the week of
+    // 2026-12-14 changed (its record has no defaults_version) and made again keeps the new defaults, but is told which
+    // of them it took (its saved inputs did not name them) and the inputs that give the layout it had: never silently.
+    if (oldRoot && previous.value("defaults_version", 1) < kFrameDefaultsVersion) {
+      const json given = previous.value("inputs", json::object()), asked = args.value("inputs", json::object());
+      json items = json::array(), back = json::object();
+      std::string names;
+      for (const auto& d : frameDefaultChanges()) {
+        if (given.contains(d.key) || asked.contains(d.key)) continue;  // named by the person: as named
+        const json before = json::parse(d.before), now = json::parse(d.now);
+        items.push_back({{"key", d.key}, {"name", d.name}, {"before", before}, {"now", now}});
+        back[d.key] = before;
+        names += (names.empty() ? "" : "・") + std::string(d.name);
+      }
+      if (!items.empty()) {
+        const std::string text = "前の版から既定が変わった項目 " + std::to_string(items.size()) + " 件（" + names +
+                                 "）を新しい既定で作り直しました。前の並びに戻すには、架構の入力に " + back.dump() + " を入れて作り直してください";
+        resultJson["defaults_changed"] = {{"items", items}, {"restore_inputs", back}, {"text", text}};
+        resultJson["warnings"].push_back(text + "。");
+      }
+    }
     const std::string result = resultJson.dump();
     history_.execute(std::move(command));
     return result;

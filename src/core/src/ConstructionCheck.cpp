@@ -725,13 +725,19 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
             // Lane opening-columns (docs/406 決まった事・その 2 の 5): the upper part of a through column left out in a
             // first-storey opening, kept on the 胴差 over it (not held up under it). 要確認: the column and the beams
             // under it (carries_column) are the targets, to jump to.
+            // Lane bugfix1 (handson 9-1): the measured value carries the beams under it as its supports, as every row
+            // naming a place does (the frame check panel counts them).
             std::vector<std::string> targets = ids;
+            json under = json::array();
             const std::string key = attr(*m.object, "frame_key");
             for (const auto& other : members)
-              if (other.frame == m.frame && !key.empty() && attr(*other.object, "carries_column") == key)
+              if (other.frame == m.frame && !key.empty() && attr(*other.object, "carries_column") == key) {
                 targets.push_back(other.object->id);
+                under.push_back(other.object->id);
+              }
             emit("TMB-01", targets, "not_evaluated", "column_on_beam_over_opening",
-                 "要確認：" + told + "。1階の開口の中で省いた通し柱の2階の部分です", {{"at", point(base)}});
+                 "要確認：" + told + "。1階の開口の中で省いた通し柱の2階の部分です",
+                 {{"at", point(base)}, {"supports", under}, {"unclassified", json::array()}, {"unit", "mm"}});
           }
           else if (!startsUpper && std::min(m.a.Z(), m.b.Z()) < *upper - tol &&
                    std::max(m.a.Z(), m.b.Z()) > *upper + tol)
@@ -1661,9 +1667,22 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
     // 要確認 too (BRC-01 tells the end without a 横架材). Geometry only; no law value is used.
     if (wanted.count("BRC-03")) {
       const auto braces = frameBraces(d, scope);
+      // Lane bugfix1 (review 5): the storey a brace stands in is read from its frame's levels (its middle over 2FL: an
+      // upper storey's), not from the lowest brace: a first storey of 面材 only (no brace) had the second storey's braces
+      // taken for the lowest, and none was told. With no level known, the lowest of the braces and the 面材.
       double lowest = 1e300;
       for (const auto& b : braces)
         if (b.evaluable) lowest = std::min(lowest, b.low.at.Z());
+      for (const auto& m : members)
+        if (m.role == "wall_panel" && !m.bounds.IsVoid()) lowest = std::min(lowest, m.bounds.CornerMin().Z());
+      const auto upperStorey = [&](const auto& b) -> bool {
+        for (const auto& mm : members)
+          if (mm.object->id == b.id) {
+            if (const auto second = level(mm, "second_fl")) return (b.low.at.Z() + b.high.at.Z()) / 2 > *second;
+            break;
+          }
+        return b.low.at.Z() >= lowest + 1500;
+      };
       struct Wall {
         gp_Pnt a, b;
         double z;
@@ -1683,7 +1702,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
       }
       for (const auto& b : braces) {
         stop();
-        if (!b.evaluable || b.low.at.Z() < lowest + 1500) continue;  // the lowest storey's
+        if (!b.evaluable || !upperStorey(b)) continue;  // the lowest storey's
         const gp_Pnt p(b.low.at.X(), b.low.at.Y(), 0), q(b.high.at.X(), b.high.at.Y(), 0);
         const double length = p.Distance(q);
         if (length < 1) continue;

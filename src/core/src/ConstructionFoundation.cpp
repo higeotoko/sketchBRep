@@ -80,6 +80,9 @@ struct Sources {
   // the earth floor's top (entranceTop()).
   std::set<ObjectId> entranceRuns;
   json passageNotes=json::array();  // D-13: the passages added so every underfloor compartment is reached
+  // Lane bugfix1 (review 1): the rows of the passages added (made again each time from the stems): the plan's record
+  // (manifest auto_passages), not the person's inputs.
+  json autoRows=json::array();
   std::string type="strip";
   bool pads=false, mat=false;
   double padWidth=0,padDepth=0,padHeight=0;
@@ -314,7 +317,25 @@ struct Sources {
     need(highest-lowest < .001, "高さの異なる土台が混在しています。段差基礎は未対応です。対象を分けてください");
     // Lane floorfound (D-12): a sill piece ending at a 玄関 door (entrance_cut "end") and the next piece on its line
     // starting past the door (entrance_cut "start"): the gap between them is a run of its own, a lowered stem.
-    {
+    // Lane bugfix1 (review 4): a frame made since tells each door's width on the piece ending at it (entrance_gap_after):
+    // the gap is that piece's end and that width on along its line, one for each door (two doors on one line no longer
+    // pair the first door's piece with the second door's). A frame made before: the pieces paired as before.
+    bool gapsTold = false;
+    for (const auto& a : lines)
+      if (const auto* o = d.find(a.id); o && !attr(*o, d, "entrance_gap_after").empty()) gapsTold = true;
+    if (gapsTold) {
+      std::vector<Sill> gaps;
+      for (const auto& a : lines) {
+        const auto* o = d.find(a.id);
+        const std::string told = o ? attr(*o, d, "entrance_gap_after") : std::string();
+        if (told.empty()) continue;
+        const gp_Vec u(a.a, a.b);
+        const double width = std::atof(told.c_str());
+        if (u.Magnitude() < 1 || !(width > 1 && width < 10000)) continue;
+        gaps.push_back({"entrance:" + a.id, a.b, a.b.Translated(gp_Vec(gp_Dir(u)) * width), a.bottom, a.width});
+      }
+      for (auto& g : gaps) { entranceRuns.insert(g.id); lines.push_back(std::move(g)); }
+    } else {
       std::vector<Sill> gaps;
       for (const auto& a : lines) {
         const auto* o = d.find(a.id);
@@ -340,7 +361,12 @@ struct Sources {
     packing = dimension(inputs, "packing_mm", defaultPacking(d, ids), true);
     if (inputs.contains("passages") && inputs["passages"].is_null()) inputs.erase("passages");
     if (inputs.contains("passages")) {
-      need(inputs["passages"].is_array() && inputs["passages"].size() <= 20, "passagesは20個までの配列です");
+      // Lane bugfix1 (review 1): the 20 are the given ones; added ones read back from a plan saved before (marked "auto")
+      // are not counted (they are made again from the stems, not kept).
+      need(inputs["passages"].is_array(), "passagesは20個までの配列です");
+      std::size_t given = 0;
+      for (const auto& p : inputs["passages"]) given += !(p.is_object() && p.value("auto", false));
+      need(given <= 20, "passagesは20個までの配列です");
       json normalized = json::array();
       for (const auto& p : inputs["passages"]) {
         allowed(p, {"at", "width", "height", "from", "reinforcement", "along", "auto", "reinforcement_from"});
@@ -863,13 +889,16 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
       if (l>=0 && r>=0 && l!=r) parent[static_cast<std::size_t>(root(l))]=root(r);
     }
   // the columns standing on the sills (their plan centres)
-  std::vector<gp_Pnt> columns;
+  // Lane bugfix1 (review 6): each with its half width across the run it stands on (its own section; a 105 角 was assumed)
+  struct Column { gp_Pnt at; double halfX, halfY; };
+  std::vector<Column> columns;
   for (const auto& o : d.objects()) {
     const std::string kind=attr(o,d,"kind");
     if ((kind!="column" && kind!="through_column") || o.shape.IsNull()) continue;
     const auto b=d.worldBounds(o); if (b.IsVoid()) continue;
     if (std::abs(b.CornerMin().Z()-plan.lines.front().bottom)>600) continue;
-    columns.emplace_back((b.CornerMin().X()+b.CornerMax().X())/2,(b.CornerMin().Y()+b.CornerMax().Y())/2,0);
+    columns.push_back({gp_Pnt((b.CornerMin().X()+b.CornerMax().X())/2,(b.CornerMin().Y()+b.CornerMax().Y())/2,0),
+                       (b.CornerMax().X()-b.CornerMin().X())/2,(b.CornerMax().Y()-b.CornerMin().Y())/2});
   }
   struct Stretch { int l,r; const Sill* line; double s0,s1; };
   std::vector<Stretch> stretches;
@@ -877,20 +906,21 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
     if (plan.entranceRuns.count(line.id) || outerRun(plan,line,loop)) continue;
     const gp_Vec u(line.a,line.b); const double len=u.Magnitude(); if (len<width) continue;
     const gp_Dir along(u);
-    std::vector<double> stops;  // where a passage may not be (a column's place, with its clearance)
+    std::map<double,double> stops;  // where a passage may not be (a column's place) and the column's half width along the run
     for (const auto& col : columns) {
-      const gp_Pnt q(col.X(),col.Y(),line.a.Z());
+      const gp_Pnt q(col.at.X(),col.at.Y(),line.a.Z());
       if (toSegment(q.X(),q.Y(),line.a,line.b)>widthOf(line)/2+1) continue;
-      stops.push_back(gp_Vec(line.a,q).Dot(gp_Vec(along)));
+      stops[gp_Vec(line.a,q).Dot(gp_Vec(along))]=std::abs(along.X())*col.halfX+std::abs(along.Y())*col.halfY;
     }
     int curL=-2,curR=-2; double start=0;
     const auto close=[&](double end){
       if (curL>=0 && curR>=0 && curL!=curR) {
         // the free parts of [start+100, end-100] between the columns
-        std::vector<double> cuts{start+100}; for (double t : stops) if (t>start && t<end) cuts.push_back(t);
-        cuts.push_back(end-100); std::sort(cuts.begin(),cuts.end());
+        std::vector<std::pair<double,double>> cuts{{start+100,0.0}};  // (place, clearance: the column's half + 50)
+        for (const auto& [t,half] : stops) if (t>start && t<end) cuts.push_back({t,half+50});
+        cuts.push_back({end-100,0.0}); std::sort(cuts.begin(),cuts.end());
         for (std::size_t k=0;k+1<cuts.size();++k) {
-          const double a=cuts[k]+(k==0?0.0:52.5+50), b=cuts[k+1]-(k+2==cuts.size()?0.0:52.5+50);
+          const double a=cuts[k].first+(k==0?0.0:cuts[k].second), b=cuts[k+1].first-(k+2==cuts.size()?0.0:cuts[k+1].second);
           if (b-a>=width) stretches.push_back({std::min(curL,curR),std::max(curL,curR),&line,a,b});
         }
       }
@@ -902,7 +932,7 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
     close(len);
   }
   std::stable_sort(stretches.begin(),stretches.end(),[](const Stretch& a,const Stretch& b){ return a.s1-a.s0>b.s1-b.s0; });
-  json added=json::array(); json passages=plan.inputs.contains("passages")?plan.inputs["passages"]:json::array();
+  json added=json::array();
   for (const auto& st : stretches) {
     if (root(st.l)==root(st.r)) continue;
     parent[static_cast<std::size_t>(root(st.l))]=root(st.r);
@@ -914,10 +944,10 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
     json row={{"at",{std::round(p.x*10)/10,std::round(p.y*10)/10}},{"width",p.width},{"height",p.height},
               {"along",{std::round(along.X()*1e6)/1e6,std::round(along.Y()*1e6)/1e6}},{"auto",true},
               {"reinforcement",reinforcement},{"reinforcement_from",reinforcementFrom}};
-    passages.push_back(row); added.push_back(row);
+    added.push_back(row);
   }
   std::set<int> apart; for (int k=0;k<count;++k) if (area[static_cast<std::size_t>(k)]>=0.25e6) apart.insert(root(k));
-  if (!added.empty()) plan.inputs["passages"]=passages;
+  plan.autoRows=added;  // lane bugfix1 (review 1): the plan's record, not its inputs
   plan.passageNotes={{"compartments",real},{"added",added},{"joined",apart.size()<=1},{"reinforcement",reinforcement},{"reinforcement_from",reinforcementFrom}};
   if (apart.size()>1)
     plan.passageNotes["text"]="床下の区画 "+std::to_string(real)+" のうち、人通口でつなげない区画があります（内部の立上りに柱を避けた幅 "+
@@ -1075,12 +1105,22 @@ json pileSummary(const json& inputs, const json& ids) {
   r["count_spec"]=spec.contains("count_spec") ? spec["count_spec"] : json();
   return r;
 }
+// Lane bugfix1 (review 1): a plan's inputs without the added passages a plan saved before kept among them ("auto": true;
+// made again from the stems each time): the inputs as the person gave them.
+json withoutAddedPassages(json inputs) {
+  if (!inputs.is_object() || !inputs.contains("passages") || !inputs["passages"].is_array()) return inputs;
+  json given=json::array(); bool dropped=false;
+  for (const auto& p : inputs["passages"]) { if (p.is_object() && p.value("auto",false)) dropped=true; else given.push_back(p); }
+  if (dropped && given.empty()) inputs.erase("passages"); else inputs["passages"]=given;
+  return inputs;
+}
 json report(const Document& d, const Object& root) {
   const auto manifest=json::parse(root.attributes.at(kManifest));
-  json result={{"foundation",root.id},{"name",root.name},{"inputs",manifest.at("inputs")},
+  json result={{"foundation",root.id},{"name",root.name},{"inputs",withoutAddedPassages(manifest.at("inputs"))},
                {"status","current"},{"reasons",json::array()},{"sources",json::array()},
                {"quantities",json::object()}, {"verified",false},
                {"unassessed",{"地盤・支持力・沈下","基礎断面の構造計算","配筋・かぶり・定着","耐力壁と柱の荷重伝達","凍結深度・地形","人通口・配管・換気"}}};
+  if (const json added=doc::foundationPassageRows(manifest,true); !added.empty()) result["auto_passages"]=added;  // lane bugfix1
   const bool mat=manifest.at("inputs").value("type",std::string("strip"))=="mat";
   if (mat) result["unassessed"]={"地盤・支持力・沈下","耐圧盤・立上りの構造計算","配筋・かぶり・定着","耐力壁と柱の荷重伝達",
                                   "地盤面からの根入れ深さ・凍結深度・地形","防湿・断熱・床下換気","人通口の補強・床下の点検経路","配管の貫通"};
@@ -1233,11 +1273,18 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     if(old) need(plan.type==previous.at("inputs").value("type",std::string("strip")),"基礎種別は置換で変更できません。新規計画を作ってください");
     if(old) for(const auto& line:plan.lines)
       need(!document_.isAncestor(old->id,line.id),"置換対象の基礎内にある土台は参照できません。先に外へ移してください");
+    if(!plan.pads) {  // lane floorfound (D-13): every underfloor compartment reached through 人通口
+      // (lane bugfix1: before the plans already there are compared: the added ones are part of what is compared)
+      std::optional<std::vector<gp_Pnt>> loop;
+      try { loop=outline(document_,plan); } catch(const std::exception&) {}
+      if(loop) autoPassages(document_,plan,*loop);
+    }
     if (replace.empty()) for (const auto& candidate:document_.objects()) {
       const auto stored=candidate.attributes.find(kManifest); if(stored==candidate.attributes.end()) continue;
       const auto existing=json::parse(stored->second);
       if(existing.at("source_key")!=plan.key && existing.at("source_signature")!=plan.signature) continue;
-      if(existing.at("source_signature")==plan.signature && existing.at("inputs")==plan.inputs && !modified(candidate,document_,existing)) {
+      if(existing.at("source_signature")==plan.signature && withoutAddedPassages(existing.at("inputs"))==plan.inputs &&
+         doc::foundationPassageRows(existing,true)==plan.autoRows && !modified(candidate,document_,existing)) {
         auto r=report(document_,candidate); r["unchanged"]=true; return r.dump();
       }
       const auto existingType=existing.at("inputs").value("type",std::string("strip"));
@@ -1246,11 +1293,6 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       throw std::runtime_error("requires_decision: 同じ土台の基礎計画があります。replaceで作り直してください: "+candidate.id);
     }
     if(old) for(const auto& site:plan.sites) need(!document_.isAncestor(old->id,site.id),"基礎内の床束・柱は置換前に外へ移してください");
-    if(!plan.pads) {  // lane floorfound (D-13): every underfloor compartment reached through 人通口
-      std::optional<std::vector<gp_Pnt>> loop;
-      try { loop=outline(document_,plan); } catch(const std::exception&) {}
-      if(loop) autoPassages(document_,plan,*loop);
-    }
     Object root; root.id=old?old->id:generateObjectId();
     root.name=args.value("name",old?old->name:std::string(plan.pads?"束石・独立基礎計画":plan.mat?"べた基礎計画":"布基礎計画"));
     root.recipe.base=GroupNode{}; root.layer="基礎・土台"; root.attributes["kind"]="foundation_plan";
@@ -1314,6 +1356,8 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     }
     json manifest={{"version",1},{"inputs",plan.inputs},{"source_key",plan.key},{"source_signature",plan.signature},
                    {"roles",json::object()},{"top_z",plan.top},{"parts",json::object()}};
+    if(!plan.autoRows.empty()) manifest["auto_passages"]=plan.autoRows;  // lane bugfix1 (review 1)
+    if(!plan.pads) manifest["defaults_version"]=2;  // lane bugfix1: made with passages_auto's default true
     // Lane porch2: the interior runs (their own size), the outdoor footings as made and what they were made from.
     if(!plan.innerRuns.empty() && plan.innerDiffers()) {
       manifest["inner_runs"]=plan.innerRuns;
@@ -1385,6 +1429,17 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       for(const auto& w:pileWarnings) r["warnings"].push_back(w);
     }
     if(!plan.passageNotes.empty()) r["underfloor_passages"]=plan.passageNotes;  // lane floorfound (D-13)
+    if(!plan.autoRows.empty()) r["auto_passages"]=plan.autoRows;  // lane bugfix1 (review 1)
+    // Lane bugfix1 (the owner's rule): a plan made before 人通口 were added by default (no defaults_version) and made
+    // again keeps the new default, told with the input that gives the plan it had (never silently).
+    if(old && !plan.pads && previous.value("defaults_version",1)<2 && !previous.at("inputs").contains("passages_auto") &&
+       !(args.contains("inputs") && args["inputs"].is_object() && args["inputs"].contains("passages_auto")) && !plan.autoRows.empty()) {
+      const std::string text="前の版から既定が変わった項目 1 件（人通口の自動（足さない → 床下の区画が全部つながるまで足す））を新しい既定で作り直しました。"
+                             "前の並びに戻すには、基礎の入力に {\"passages_auto\":false} を入れて作り直してください";
+      r["defaults_changed"]={{"items",json::array({{{"key","passages_auto"},{"name","人通口の自動"},{"before",false},{"now",true}}})},
+                             {"restore_inputs",{{"passages_auto",false}}},{"text",text}};
+      r["warnings"].push_back(text+"。");
+    }
     if(!plan.entranceRuns.empty()) {  // lane floorfound (D-12)
       json rows=json::array();
       for(const auto& line:plan.lines) if(plan.entranceRuns.count(line.id))

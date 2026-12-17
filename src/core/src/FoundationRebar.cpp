@@ -68,6 +68,19 @@ struct Plan {
   json inputs;
   bool mat = false;
 };
+}  // namespace
+json foundationPassageRows(const json& manifest, bool addedOnly) {
+  json out = json::array();
+  if (!manifest.is_object()) return out;
+  const json in = manifest.value("inputs", json::object());
+  if (in.is_object() && in.contains("passages") && in.at("passages").is_array())
+    for (const auto& p : in.at("passages"))
+      if (!addedOnly || (p.is_object() && p.value("auto", false))) out.push_back(p);
+  if (manifest.contains("auto_passages") && manifest.at("auto_passages").is_array())
+    for (const auto& p : manifest.at("auto_passages")) out.push_back(p);
+  return out;
+}
+namespace {
 std::vector<Plan> plansOf(const Document& document) {
   std::vector<Plan> out;
   for (const Object& root : document.objects()) {
@@ -78,7 +91,9 @@ std::vector<Plan> plansOf(const Document& document) {
     const json& in = manifest.at("inputs");
     const std::string type = in.value("type", std::string("strip"));
     if (type == "pads") continue;
-    out.push_back({root.name.empty() ? std::string("基礎") : root.name, in, type == "mat"});
+    json all = in;  // lane bugfix1 (review 1): with the added 人通口 (the plan's record)
+    if (const json rows = foundationPassageRows(manifest); !rows.empty()) all["passages"] = rows;
+    out.push_back({root.name.empty() ? std::string("基礎") : root.name, all, type == "mat"});
   }
   return out;
 }
@@ -617,7 +632,7 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
     if (!manifest.is_object() || !manifest.contains("inputs")) continue;
     const json& in = manifest.at("inputs");
     const double sw = in.value("stem_width", 150.0), z = manifest.value("top_z", 0.0);
-    for (const auto& p : in.value("passages", json::array())) {
+    for (const auto& p : foundationPassageRows(manifest)) {  // lane bugfix1: the added ones too
       if (!p.contains("at") || !p.at("at").is_array() || p.at("at").size() != 2 || !p.contains("along")) continue;
       const double x = p.at("at")[0].get<double>(), y = p.at("at")[1].get<double>(), w = p.value("width", 600.0);
       const json& d = p.at("along");

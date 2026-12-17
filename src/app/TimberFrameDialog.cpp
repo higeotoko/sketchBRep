@@ -160,6 +160,9 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
     status += tr("。開口を通り芯に揃える案 %1 件（ほかはプレビューの文のツールチップ）: %2")
                   .arg(static_cast<qulonglong>(aligned.size()))
                   .arg(QString::fromStdString(aligned.front().value("text", std::string())));
+  // lane bugfix1: a frame made before the defaults changed is told which it took and how to have the old layout back
+  if (const json& r = response.at("result"); r.contains("defaults_changed"))
+    status += QStringLiteral("。") + QString::fromStdString(r.at("defaults_changed").value("text", std::string()));
   setStatus(status);
   return true;
 }

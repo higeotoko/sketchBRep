@@ -246,6 +246,7 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
     source->setText(text(r, "source"));
     passages->setRowCount(0);
     for (const auto& p : in.value("passages", json::array())) {
+      if (p.value("auto", false)) continue;  // lane bugfix1: an added one (a plan saved before kept it here) is not given
       const int k = passages->rowCount();
       passages->insertRow(k);
       setCell(k, 0, QString::number(p.at("at")[0].get<double>()));
