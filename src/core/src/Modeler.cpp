@@ -12466,6 +12466,25 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
     (void)in;
     return nearest < 300.0;
   };
+  // Lane persona1a (K-05, ペルソナ点検 工務店): nor a wall with the upper storey's wall standing on it (a lean-to's roof
+  // meeting the upper wall: the wall under that side carries the upper storey, its top is that storey's floor).
+  std::vector<WallBand> bands;
+  for (const Object& o : document_.objects())
+    if (auto band = wallBand(document_, o)) bands.push_back(*band);
+  const auto carriesAWall = [&](const WallBand& w) {
+    const gp_Pnt a = w.start, b = w.start.Translated(gp_Vec(w.dir) * w.length);
+    for (const WallBand& u : bands) {
+      if (u.object == w.object || std::abs(u.z0 - w.z1) > 60.0) continue;  // standing on its top
+      if (std::abs(u.dir.Dot(w.dir)) < 0.999) continue;                     // the same line's direction
+      const gp_Vec across(w.start, u.start);
+      if (std::abs(across.Dot(gp_Vec(w.left))) > 150.0) continue;           // on the same line (within 150 mm)
+      const double s0 = gp_Vec(a, u.start).Dot(gp_Vec(w.dir));
+      const double s1 = gp_Vec(a, u.start.Translated(gp_Vec(u.dir) * u.length)).Dot(gp_Vec(w.dir));
+      const double overlap = std::min(std::max(s0, s1), a.Distance(b)) - std::max(std::min(s0, s1), 0.0);
+      if (overlap > 0.5 * std::min(w.length, u.length)) return true;
+    }
+    return false;
+  };
   // The storey under the roof (docs/158): the highest level below its bearing height. Walls of
   // the storeys further down are not "under" it (fitted, they would stand up through the storeys
   // between), unless they reach the bearing height themselves (walls through several storeys).
@@ -12479,7 +12498,7 @@ std::vector<ObjectId> Modeler::wallsUnderRoof(const ObjectId& roofId) const {
     if (foot.Z() >= roof.height - 1.0) continue;  // stands on or above the bearing height: another storey
     if (storey && foot.Z() < *storey - 1.0 && band->z1 < roof.height - 1.0) continue;  // a storey further down
     const gp_Pnt mid = band->start.Translated(gp_Vec(band->dir) * (band->length / 2));
-    if (within(mid)) out.push_back(o.id);
+    if (within(mid) && !carriesAWall(*band)) out.push_back(o.id);
   }
   return out;
 }

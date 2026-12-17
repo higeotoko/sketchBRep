@@ -2100,7 +2100,16 @@ struct Plan {
         (bay == 2 ? inside : outline) += 1;
       }
       if (inside == 0) {
-        need(!explicitRun, "The perimeter already has sills; give interior grid runs only");
+        // Lane persona1a (K-01, ペルソナ点検 工務店): made again after the plan grew (a 下屋 added), a run kept from the
+        // former frame may now lie on the outline: it has the perimeter sill there, so it is left out and told. A run
+        // given for a new frame on the outline is refused, in words for a person (the English kept for the AI).
+        const std::string where = "通り芯の番号 [" + std::to_string(i) + "," + std::to_string(j) + "]〜[" + std::to_string(u) + "," + std::to_string(v) + "]";
+        if (explicitRun && regenerating) {
+          warnings.push_back("内部の土台の区間（" + where + "）は、今の平面では外周の上なので、外周の土台にしました（内部の土台としては作りません）");
+          return;
+        }
+        need(!explicitRun, "内部の土台の区間（" + where + "）は、どこも外周の上です（外周には土台があります）。内部の区間だけを渡します"
+                           "（The perimeter already has sills; give interior grid runs only）");
         return;
       }
       if (alongX) { for (int k = i; k < u; ++k) if (full.bayX(k, j) == 2) innerSills.insert({k, j, k + 1, j}); }
@@ -2111,12 +2120,32 @@ struct Plan {
       // Lane bearingwall (M-5): add_bearing_wall's run (if_inside) is a sill where its bays are inside the plan only.
       run(s.at("from"), s.at("to"), !s.value("if_inside", false));
     }
-    const bool underBraces = inputs.value("sills_under_braces", false);
+    // Lane persona1a (K-03, ペルソナ点検 工務店): a first-storey brace inside the plan stands on a sill (土台) by default: a
+    // brace runs from 横架材 to 横架材 (令第45条), and an outer wall that became inner (a 下屋 added) kept its braces but
+    // lost its perimeter sill, the braced wall standing on the floor posts. sills_under_braces: false leaves them out (as
+    // before, told).
+    const bool underBraces = inputs.value("sills_under_braces", true);
     std::size_t missing = 0;
     for (const auto& brace : inputs.value("braces", json::array())) {
       if (integer(brace, "storey", 1, 1, storeys) != 1) continue;
       // Lane bearingwall (M-5): a brace put in by add_bearing_wall (sill: true) has its sill like sills_under_braces.
-      if (underBraces || brace.value("sill", false)) { run(brace.at("from"), brace.at("to"), false); continue; }
+      if (brace.value("sill", false)) { run(brace.at("from"), brace.at("to"), false); continue; }
+      if (underBraces) {  // lane persona1a (K-03): the default; a brace with a bay outside the plan is left to its own refusal
+        const json a = brace.at("from"), b = brace.at("to");
+        bool inPlan = a.is_array() && b.is_array() && a.size() == 2 && b.size() == 2;
+        if (inPlan) {
+          const int i = a[0], j = a[1], u = b[0], v = b[1];
+          inPlan = full.contains(i, j) && full.contains(u, v) && (i == u || j == v) && (i != u || j != v);
+          if (inPlan && j == v)
+            for (int k = std::min(i, u); k < std::max(i, u); ++k) inPlan = inPlan && full.bayX(k, j) > 0;
+          else if (inPlan)
+            for (int k = std::min(j, v); k < std::max(j, v); ++k) inPlan = inPlan && full.bayY(i, k) > 0;
+        }
+        if (inPlan) {
+          run(brace.at("from"), brace.at("to"), false);
+          continue;
+        }
+      }
       const json a = brace.at("from"), b = brace.at("to");
       const int i = a[0], j = a[1], u = b[0], v = b[1];
       // Lane lshape: the bays on the outline stand on the perimeter sill; the others need an interior one.
@@ -7309,9 +7338,23 @@ struct Plan {
         front.attributes["overhang_member"] = posts ? "バルコニーの受け梁（受け柱の上）" : "鼻先の梁（バルコニー）";
         note["beams"] = made;
         note["front_beam"] = "balcony/" + o.id + "/front";
-        note["status"] = posts ? "受け柱" : shortBack ? "要確認" : "目安を満たす";
+        // Lane persona1a (K-12, ペルソナ点検 工務店): the balcony's ends past the first / last cantilever (the line at an end on
+        // the house's outline gets none: the side wall's 胴差 and the corner's column are there) are carried by nothing:
+        // told, never 「目安を満たす」. How to carry them (a post, a beam out from the corner column) is the design's.
+        json bare = json::array();
+        if (!posts) {
+          const double first = std::min(runs.front().along, runs.back().along), last = std::max(runs.front().along, runs.back().along);
+          if (first - side->s0 > 100) bare.push_back({{"from_mm", std::round(side->s0)}, {"to_mm", std::round(first)}});
+          if (side->s1 - last > 100) bare.push_back({{"from_mm", std::round(last)}, {"to_mm", std::round(side->s1)}});
+        }
+        if (!bare.empty()) note["unsupported_ends"] = bare;
+        note["status"] = posts ? "受け柱" : (shortBack || !bare.empty()) ? "要確認" : "目安を満たす";
         note["rule"] = "跳ね出し梁の引き込み（家の中へ入る長さ）は、跳ね出しの長さの 2 倍以上（慣行の目安・要確認。法の値はありません）";
         overhangMemberNotes.push_back(note);
+        if (!bare.empty())
+          warnings.push_back("要確認：" + o.name + "：バルコニーの端 " + bare.dump() +
+                             "（mm、壁に沿った位置）は跳ね出し梁・鼻先の梁で受けていません（端の通りが家の外周で、側の胴差と隅の柱がある所です）。"
+                             "受け柱（posts）にするか、隅の柱から持ち出す梁など受け方を設計で決めてください");
         warnings.push_back(std::string(posts ? "" : "要確認：") + o.name + "：2階の床梁 " + std::to_string(runs.size()) + " 本を外へ " +
                            mm(reach) + " 延ばし" + (posts ? "、先の梁を受け柱で受けました" : "て跳ね出し梁にし、先に鼻先の梁を渡しました") +
                            "（胴差は跳ね出し梁で切りました）。" +

@@ -2630,7 +2630,8 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   auto showPlane = [this, level] {
     const bool plan = viewport_->lockedView() == Viewport::StandardView::Top;
     const QString height = QString::fromStdString(units::formatLength(viewport_->workOffset(), 0));
-    const QString name = viewport_->workOffsetName();
+    // lane persona1a (U-16): a frame's own level by its label (「木造架構 1 1FL」 → 「1FL」)
+    const QString name = QString::fromStdString(doc::levelLabel(modeler_.document(), viewport_->workOffsetName().toStdString()));
     QString text = plan ? tr("平面: %1").arg(name.isEmpty() ? height : tr("%1（%2）").arg(name, height)) : tr("平面で描く");
     if (plan && viewport_->planCut())
       text += tr("　FL+%1 で切断").arg(QString::fromStdString(units::formatLength(*viewport_->planCut() - viewport_->workOffset(), 0)));

@@ -1,6 +1,7 @@
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include "sbr/doc/Region.h"
+#include "sbr/doc/Schedules.h"  // lane persona1a: levelLabel
 
 #include <algorithm>
 #include <cmath>
@@ -161,7 +162,7 @@ std::vector<FireSpreadStudy::Floor> floorsIn(const Document& document) {
     const std::string name = space == std::string::npos ? level.name : level.name.substr(space + 1);
     const auto digitsEnd = name.find_first_not_of("0123456789");
     if (digitsEnd == std::string::npos || digitsEnd == 0 || name.front() == '0' || name.substr(digitsEnd) != "FL") continue;
-    floors.push_back({level.id, level.name, level.elevation, name == "1FL" ? 3 : 5});
+    floors.push_back({level.id, levelLabel(document, level.name), level.elevation, name == "1FL" ? 3 : 5});  // lane persona1a (U-16)
   }
   std::sort(floors.begin(), floors.end(), [](const auto& a, const auto& b) { return a.z < b.z; });
   if (!floors.empty() && (floors.front().metres != 3 ||

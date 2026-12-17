@@ -812,7 +812,7 @@ void MainWindow::showTimberFrameDialog() {
   form->addRow(tr("柱を自動で立てない通り芯"), secondary);
   auto* underBraces = new QCheckBox(tr("1階の内部の筋かい壁の下にも土台を入れる"), settings);
   underBraces->setObjectName(QStringLiteral("timberSillsUnderBraces"));
-  underBraces->setChecked(initial.value("sills_under_braces", false));
+  underBraces->setChecked(initial.value("sills_under_braces", true));  // lane persona1a (K-03): on by default
   form->addRow(underBraces);
   // docs/366 (U3): the stock the sills (and beams) are cut from, and how far past a column a sill's joint goes
   // (docs/362: no column stands on a joint; the bolts follow the MLIT manual 図3-41).

@@ -175,3 +175,83 @@ TEST_F(Persona1a, ARoofFitsOnlyTheWallsOnItsOutline) {
   // named, an inner wall is fitted
   ok("fit_walls_to_roof", {{"roof", roof.at("id")}, {"walls", {inner}}});
 }
+
+// G-01 (ペルソナ点検 総 2 階): a two-storey frame on a model with 1FL and 2FL stands on both: two storeys, not four.
+TEST_F(Persona1a, ATwoStoreyFrameStandsOnBothFloorLevels) {
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 500}},
+                                {{"name", "2FL"}, {"elevation", 3400}}}}});
+  grid = ok("create_grid", {{"origin", {0, 0, 0}}, {"x_spacings", {M, M, M, M, M}}, {"y_spacings", {M, M, M, M}}}).value("grid", std::string());
+  ok("create_wall", {{"points", json::array({{0, 0}, {5 * M, 0}, {5 * M, 4 * M}, {0, 4 * M}, {0, 0}})}, {"type", "exterior_siding"},
+                     {"height", 2900}, {"base", 500}});
+  ok("create_wall", {{"points", json::array({{0, 0}, {5 * M, 0}, {5 * M, 4 * M}, {0, 4 * M}, {0, 0}})}, {"type", "exterior_siding"},
+                     {"height", 2900}, {"base", 3400}});
+  const json made = ok("generate_frame", {{"inputs", {{"storeys", 2}, {"grid", grid}}}, {"preview", false},
+                                          {"expected_revision", m.history().revision()}});
+  ASSERT_TRUE(made.contains("frame")) << made.dump().substr(0, 1500);
+  EXPECT_EQ(floorLevels(), (std::vector<std::string>{"1FL", "2FL"}));
+  EXPECT_LT(levelZ("木造架構 1 土台天端"), 500.0);
+  EXPECT_EQ(gridCheck("同じ階のレベルが 2 つ以上"), nullptr);
+  const auto* row = gridCheck("階（レベル）");
+  ASSERT_NE(row, nullptr);
+  EXPECT_NE(row->details.find("うち階として数える物 2"), std::string::npos) << row->details;
+}
+
+// K-03 (ペルソナ点検 工務店): a first-storey brace on an inner line stands on a sill by default (令第45条: 横架材から横架材);
+// sills_under_braces: false leaves it out, told.
+TEST_F(Persona1a, AnInnerBraceStandsOnASill) {
+  house(500);
+  const auto sillsOnX3 = [&] {
+    int n = 0;
+    for (const auto& o : m.document().objects()) {
+      const auto k = o.attributes.find("kind");
+      if (k == o.attributes.end() || k->second != "sill") continue;
+      double x0, y0, z0, x1, y1, z1;
+      m.document().worldBounds(o).Get(x0, y0, z0, x1, y1, z1);
+      if (x0 < 3 * M && x1 > 3 * M && y1 - y0 > 300 && y0 < M && y1 > 1) ++n;
+    }
+    return n;
+  };
+  const json braces = json::array({{{"storey", 1}, {"from", {3, 0}}, {"to", {3, 1}}}});
+  const json made = frame({{"braces", braces}});
+  EXPECT_GT(sillsOnX3(), 0);
+  const json without = ok("generate_frame", {{"replace", made.at("frame")}, {"inputs", {{"storeys", 1}, {"grid", grid}, {"braces", braces},
+                                                                                           {"sills_under_braces", false}}},
+                                             {"preview", false}, {"expected_revision", m.history().revision()}});
+  EXPECT_EQ(sillsOnX3(), 0);
+  bool told = false;
+  for (const auto& w : without.value("warnings", json::array())) told |= w.get<std::string>().find("下に土台がありません") != std::string::npos;
+  EXPECT_TRUE(told);
+}
+
+// K-01 (ペルソナ点検 工務店): a kept interior sill now on the outline (the plan changed) is the perimeter's, told, not refused;
+// one given on the outline for a new frame is refused in words for a person.
+TEST_F(Persona1a, AnInteriorSillOnTheOutlineIsToldInJapanese) {
+  house(500);
+  const json r = run("generate_frame", {{"inputs", {{"storeys", 1}, {"grid", grid}, {"interior_sills", json::array({{{"from", {6, 0}}, {"to", {6, 4}}}})}}},
+                                        {"preview", true}});
+  EXPECT_FALSE(r.value("ok", true));
+  EXPECT_NE(r.value("error", std::string()).find("外周の上"), std::string::npos) << r.dump();
+  // made with an interior sill on X4, then again on a plan of 3 bays across (X4 now the outline): told, made
+  const json first = frame({{"interior_sills", json::array({{{"from", {3, 0}}, {"to", {3, 4}}}})}});
+  ASSERT_TRUE(first.contains("frame")) << first.dump().substr(0, 1500);
+  const json again = run("generate_frame", {{"replace", first.at("frame")}, {"inputs", {{"storeys", 1}, {"grid", grid}, {"first_floor", {{"x", {0, 3}}, {"y", {0, 4}}}}}},
+                                            {"on_modified", "preserve"}, {"preview", true}});
+  ASSERT_TRUE(again.value("ok", false)) << again.dump().substr(0, 1500);
+  bool told = false;
+  for (const auto& w : again.at("result").value("warnings", json::array())) told |= w.get<std::string>().find("外周の土台にしました") != std::string::npos;
+  EXPECT_TRUE(told) << again.at("result").value("warnings", json::array()).dump().substr(0, 2000);
+}
+
+// K-05 (ペルソナ点検 工務店): a lean-to's roof does not fit the first storey's wall that carries the upper storey's wall.
+TEST_F(Persona1a, ALeanToRoofLeavesTheWallUnderTheUpperWall) {
+  ok("set_levels", {{"levels", {{{"name", "1FL"}, {"elevation", 0}}, {{"name", "2FL"}, {"elevation", 3000}}}}});
+  ok("create_wall", {{"points", json::array({{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}, {0, 0}})}, {"thickness", 200}, {"height", 3000}});
+  const std::string under = ok("create_wall", {{"points", json::array({{4000, 0}, {4000, 6000}})}, {"thickness", 200}, {"height", 3000}}).at("ids")[0];
+  ok("create_wall", {{"points", json::array({{0, 0}, {4000, 0}, {4000, 6000}, {0, 6000}, {0, 0}})}, {"thickness", 200}, {"height", 2800},
+                     {"base", 3000}});
+  const json lean = ok("create_roof", {{"outline", json::array({{4000, 0}, {8000, 0}, {8000, 6000}, {4000, 6000}})}, {"kind", "shed"},
+                                       {"height", 3000}, {"pitch", 3}, {"eave", 450}, {"fall", {1, 0}}, {"wall_sides", json::array({3})}});
+  const auto walls = m.wallsUnderRoof(lean.at("id"));
+  EXPECT_EQ(std::find(walls.begin(), walls.end(), under), walls.end()) << "the wall under the upper storey's wall";
+  EXPECT_FALSE(walls.empty());
+}

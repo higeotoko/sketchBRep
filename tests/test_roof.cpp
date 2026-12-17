@@ -632,9 +632,10 @@ TEST_F(WallsUnderRoof, TheLowerStoreysWallsStayAsTheyAre) {
   EXPECT_NEAR(box(upper[1]).z1, 7200, 1e-4);   // the upper gable end wall up to the ridge
   EXPECT_NEAR(box(through).z1, 7200, 1e-4);
   EXPECT_NEAR(box(knee).z1, 7200, 1e-4);       // it runs across under the ridge too
-  // The lower roof of the fixture (bearing at 3000) still takes the walls standing on 1FL, its
-  // storey, on its outline: the four (lane persona1a: not the wall through both storeys inside it).
-  EXPECT_EQ(modeler.wallsUnderRoof(roof).size(), 4u);
+  // The lower roof of the fixture (bearing at 3000): its storey's four walls on its outline carry the upper storey's walls
+  // standing on them here (lane persona1a K-05: such a wall's top is the upper floor, fitted it would run up through the
+  // upper wall), and the wall through both storeys is inside it (F-13): none by default.
+  EXPECT_EQ(modeler.wallsUnderRoof(roof).size(), 0u);
 }
 
 TEST_F(WallsUnderRoof, WhatCannotBeFittedIsRefusedAndNothingChanges) {

@@ -8583,7 +8583,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // docs/295: the timber frame's floor and roof framing are the framing plans' (伏図); the columns stay.
     view.excludeTags = planExcludedTags();
     view.wallsBelow = levels[i].elevation;  // docs/298: the storey below's walls
-    view.title = levels[i].name + " 平面図";
+    view.title = levelLabel(document, levels[i].name) + " 平面図";  // lane persona1a (U-16)
     planned.push_back({view.title, view, std::nullopt, {}});
   }
   if (levels.empty()) {
@@ -10168,6 +10168,18 @@ draw::Table specificationTable(const Document& document) {
 }
 
 bool isFloorLevelName(const std::string& name) { return name.size() >= 2 && name.compare(name.size() - 2, 2, "FL") == 0; }
+
+std::string levelLabel(const Document& document, const std::string& name) {
+  const auto space = name.rfind(' ');
+  if (space == std::string::npos || space == 0 || space + 1 >= name.size()) return name;
+  const std::string prefix = name.substr(0, space), bare = name.substr(space + 1);
+  for (const FloorLevel& l : document.settings().levels)
+    if (l.name == bare) return name;  // the label is another level's name: kept apart
+  for (const Object& o : document.objects())
+    if (o.name == prefix)
+      if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) return bare;
+  return name;
+}
 
 std::string permitArea(double mm2, bool unit) {
   const double cut = std::floor(mm2 / 1e6 * 100.0 + 1e-7) / 100.0;
