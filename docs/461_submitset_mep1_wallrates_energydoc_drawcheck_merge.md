@@ -30,7 +30,7 @@
 
 - 6374f3d2：ビルド ok、golden を作り直して PASS、例題の点検 0 件、紙の数 E 104・F 112・G 123・H 126。
 - a119ae3d：ビルド ok、golden PASS（作り直し不要）、ポータブル版 pads・mat ok、例題 E・F・G・H の点検 0 件、紙の数 105・113・124・127。CI `lane/check-4aa9ce1`・`lane/check-a119ae3` とも全件成功。
-- 921856e9：ビルド ok、golden PASS、ポータブル版 pads・mat ok。例題 E・F・G・H・FB・GB は error 0。warning は新しい点検の分だけ（E・F 小さい字 3、G 小さい字 7＋記載事項 1、H 小さい字 19＋記載事項 1。記載事項は軒裏の構造が例題に未入力の物）。紙の数 105・113・123・127。CI `lane/check-921856e` は回っている。
+- 921856e9：ビルド ok、golden PASS、ポータブル版 pads・mat ok。例題 E・F・G・H・FB・GB は error 0。warning は新しい点検の分だけ（E・F 小さい字 3、G 小さい字 7＋記載事項 1、H 小さい字 19＋記載事項 1。記載事項は軒裏の構造が例題に未入力の物）。紙の数 105・113・123・127。CI `lane/check-921856e` は全件成功。
 - レーンで：drawcheck はコア全件 1,795 通過・失敗 0。submitset はコア全件 1,779 通過・失敗 0、GUI の関係の自動確認も通過。
 
 ## 4. オーナーへの問い（朝にまとめて聞く）
