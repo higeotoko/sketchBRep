@@ -46,7 +46,8 @@
 #include <memory>  // lane facepanel
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
-#include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
+#include "sbr/doc/Fixtures.h"
+#include "sbr/doc/Mep.h"  // docs/lanes/mep1.md  // docs/lanes/fixtures.md
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
@@ -2584,6 +2585,39 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       refit->setToolTip(tr("置く時のクリックと同じ置き方で、今の位置で置き直します"));
       connect(refit, &QPushButton::clicked, this, [this, id] { emit fixtureEdited(id, QStringLiteral("{\"refit\": true}")); });
       form_->addRow(QString(), refit);
+      // Lane mep1 (docs/lanes/mep1.md): where it drains (the nearest 汚水ます unless chosen) and whether it has hot water.
+      for (const doc::FixturePlumbing& p : doc::fixturePlumbing(document)) {
+        if (p.id != id) continue;
+        auto* drain = new QComboBox;
+        drain->setObjectName(QStringLiteral("fixtureDrainTo"));
+        drain->addItem(p.drain.given || p.drain.key.empty() ? tr("自動（最寄りのます）")
+                                                            : tr("自動：%1").arg(QString::fromStdString(p.drain.name)),
+                       QStringLiteral("auto"));
+        for (const doc::DrainBasin& b : doc::drainBasins(document))
+          drain->addItem(QString::fromStdString(b.name), QString::fromStdString("basin:" + std::to_string(b.number)));
+        for (const doc::Modeler::DeviceInfo& d : doc::Modeler::devicesIn(document))
+          if (d.kind == "drain_stack")
+            drain->addItem(tr("排水立て管 %1").arg(QString::fromStdString(d.note)), QString::fromStdString(d.id));
+        if (p.drain.given && !p.drain.missing) drain->setCurrentIndex(std::max(0, drain->findData(QString::fromStdString(p.drain.key))));
+        if (p.drain.missing) drain->insertItem(0, tr("選んだ行き先がありません（選び直す）"), QStringLiteral("auto")), drain->setCurrentIndex(0);
+        drain->setToolTip(tr("この器具の排水の行き先（配管設備の系統図に出ます）。自動は最寄りの汚水ます、2 階以上は最寄りの排水立て管。"
+                             "ますは敷地の排水（配置図）で入れます"));
+        connect(drain, qOverload<int>(&QComboBox::activated), this, [this, id, drain] {
+          emit fixtureEdited(id, QStringLiteral("{\"drain_to\": \"%1\"}").arg(drain->currentData().toString()));
+        });
+        form_->addRow(tr("排水の行き先"), drain);
+        auto* hot = new QComboBox;
+        hot->setObjectName(QStringLiteral("fixtureHot"));
+        hot->addItem(p.hot ? tr("自動（給湯あり）") : tr("自動（給水だけ）"), QStringLiteral("auto"));
+        hot->addItem(tr("給湯あり"), QStringLiteral("yes"));
+        hot->addItem(tr("給水だけ"), QStringLiteral("no"));
+        if (p.hotGiven) hot->setCurrentIndex(p.hot ? 1 : 2);
+        hot->setToolTip(tr("自動は器具の種類から（浴室・洗面・キッチンは給湯あり、便器・洗濯機パンは給水だけ）"));
+        connect(hot, qOverload<int>(&QComboBox::activated), this, [this, id, hot] {
+          emit fixtureEdited(id, QStringLiteral("{\"hot\": \"%1\"}").arg(hot->currentData().toString()));
+        });
+        form_->addRow(tr("給湯"), hot);
+      }
       QString about;
       if (info->product) {
         const doc::FixtureFamily* family = nullptr;

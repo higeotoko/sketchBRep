@@ -263,6 +263,9 @@ struct DocumentSettings {
   // Lane smalltools (docs/lanes/smalltools.md): selections kept under a name (SelectionTools.h):
   // {"selections": [{"name": "...", "ids": [...]}]}.
   std::string savedSelections = "{}";
+  // Lane mep1 (docs/lanes/mep1.md): the 配管設備の使用材料表・仕様書 and the electricity's supply as given (Mep.h):
+  // {"materials": [...], "spec": {...}, "electrical": {...}}.
+  std::string plumbing = "{}";
 };
 
 // The part of the settings that belongs to the model's state (saved, undone
@@ -301,7 +304,8 @@ struct PersistentSettings {
   std::string sheetScales = "{}";        // lane hfinish
   std::string districtPlan = "{}";       // lane district
   std::string frameJoints = "{}";        // lane frame238
-  std::string savedSelections = "{}";    // lane smalltools (last)
+  std::string savedSelections = "{}";    // lane smalltools
+  std::string plumbing = "{}";           // lane mep1 (last)
 
   static PersistentSettings of(const DocumentSettings& s) {
     return {s.scenes,         s.sections, s.sectionDisplay, s.hiddenTags, s.levels, s.constructionOverrides,
@@ -309,7 +313,7 @@ struct PersistentSettings {
             s.projectOutline, s.equipment, s.vicinityMap, s.structuralMaterials, s.interiorMaterials,
             s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage, s.jointProducts,
             s.drawingStyle, s.workGrid, s.floorPostProducts, s.loadInputs, s.beamTimber, s.siteFences, s.atticStorages,
-            s.sheetScales, s.districtPlan, s.frameJoints, s.savedSelections};
+            s.sheetScales, s.districtPlan, s.frameJoints, s.savedSelections, s.plumbing};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -344,6 +348,7 @@ struct PersistentSettings {
     s.districtPlan = districtPlan;
     s.frameJoints = frameJoints;
     s.savedSelections = savedSelections;
+    s.plumbing = plumbing;
     s.drawingStyle = drawingStyle;
     s.workGrid = workGrid;
   }
@@ -362,7 +367,7 @@ struct PersistentSettings {
            siteFences == o.siteFences &&
            atticStorages == o.atticStorages && sheetScales == o.sheetScales &&
            districtPlan == o.districtPlan && frameJoints == o.frameJoints &&
-           savedSelections == o.savedSelections;
+           savedSelections == o.savedSelections && plumbing == o.plumbing;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
 };
