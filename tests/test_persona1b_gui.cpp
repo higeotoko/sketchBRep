@@ -95,6 +95,11 @@ class Persona1b : public QObject {
     field->setRange(1, 100000);
     host.show();
     QVERIFY(QTest::qWaitForWindowExposed(&host));
+    const auto leave = [&] {
+      QFocusEvent out(QEvent::FocusOut, Qt::OtherFocusReason);
+      QApplication::sendEvent(field, &out);
+      field->clearFocus();
+    };
     const auto type = [&](const QString& text) {
       field->setFocus();
       field->selectAll();
@@ -120,7 +125,9 @@ class Persona1b : public QObject {
     field->setFocus();
     field->selectAll();
     QTest::keyClicks(field, QStringLiteral("abc"));
-    field->clearFocus();  // leaving the field ends the edit
+    // Leaving the field ends the edit. Sent as the focus-out itself: under Xvfb without a window manager the window is
+    // never active, so clearFocus() alone sends no focus-out to the field.
+    leave();
     QTest::qWait(20);
     QCOMPARE(field->value(), 1690.0);
     QVERIFY(!field->refusal().isEmpty());
@@ -128,7 +135,7 @@ class Persona1b : public QObject {
     field->setFocus();
     field->selectAll();
     QTest::keyClicks(field, QStringLiteral("0.5"));
-    field->clearFocus();
+    leave();
     QTest::qWait(20);
     QCOMPARE(field->value(), 1690.0);
     QVERIFY(field->refusal().contains(QStringLiteral("範囲")));
