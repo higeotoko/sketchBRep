@@ -2639,6 +2639,40 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       form_->addRow(label);
     }
   }
+  // Lane mep1 段 2: a run of a pipe or a cable: its system, size, place and slope (the drain's: 「1/100」), what it joins.
+  if (doc::isPipeRun(*o)) {
+    for (const doc::PipeRun& r : doc::pipeRunsIn(document)) {
+      if (r.id != id) continue;
+      form_->addRow(new QLabel(tr("<b>配管・配線の経路：%1</b>").arg(QString::fromStdString(doc::runSystemLabel(r.system)).toHtmlEscaped())));
+      auto* system = new QComboBox;
+      system->setObjectName(QStringLiteral("pipeRunSystem"));
+      for (const auto& [key, label] : doc::runSystems()) system->addItem(QString::fromStdString(label), QString::fromStdString(key));
+      system->setCurrentIndex(std::max(0, system->findData(QString::fromStdString(r.system))));
+      connect(system, qOverload<int>(&QComboBox::activated), this, [this, id, system] {
+        emit pipeRunEdited(id, QString::fromStdString(nlohmann::json{{"system", system->currentData().toString().toStdString()}}.dump()));
+      });
+      form_->addRow(tr("系統"), system);
+      for (const auto& [key, label, value, hint] : std::vector<std::tuple<const char*, QString, std::string, QString>>{
+               {"size", tr("管径"), r.size, tr("例：75φ・20A")},
+               {"place", tr("部位"), r.place, tr("例：床下・壁内・屋外埋設")},
+               {"slope", tr("勾配"), r.slope, tr("排水は「1/100」の形（線の落差でも描ける）")}}) {
+        auto* edit = new QLineEdit(QString::fromStdString(value));
+        edit->setObjectName(QStringLiteral("pipeRun_") + QString::fromLatin1(key));
+        edit->setPlaceholderText(hint);
+        const std::string k = key, was = value;
+        connect(edit, &QLineEdit::editingFinished, this, [this, id, edit, k, was] {
+          const std::string now = edit->text().trimmed().toStdString();
+          if (now != was) emit pipeRunEdited(id, QString::fromStdString(nlohmann::json{{k, now}}.dump()));
+        });
+        form_->addRow(label, edit);
+      }
+      auto* about = new QLabel(tr("長さ %1 m・落差 %2 mm%3").arg(r.length / 1000.0, 0, 'f', 2).arg(std::lround(r.drop))
+                                   .arg(r.proposed ? tr("（アプリの案。直すとあなたの経路になります）") : QString()));
+      about->setObjectName(QStringLiteral("pipeRunAbout"));
+      about->setWordWrap(true);
+      form_->addRow(about);
+    }
+  }
   if (o->kind() == doc::ObjectKind::Annotation && !device && !fixture) {
     // Dimensions: empty = measured value.
     const bool dimension = std::holds_alternative<doc::LinearDimension>(o->recipe.base);

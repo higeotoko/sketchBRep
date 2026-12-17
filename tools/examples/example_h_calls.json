@@ -6036,6 +6036,32 @@
   }
  },
  {
+  "tool": "apply_pipe_routes",
+  "args": {}
+ },
+ {
+  "tool": "set_drain_basis",
+  "args": {
+   "name": "例題の仮の基準（架空。実際は申請先・自治体の排水設備の指針による）",
+   "source": "架空（例題）",
+   "slopes": [
+    {
+     "max_diameter": 75,
+     "min_slope": "1/50"
+    },
+    {
+     "max_diameter": 150,
+     "min_slope": "1/100"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_pipe_runs",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
   "tool": "mep_review",
   "args": {},
   "stop_on_error": false

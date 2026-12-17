@@ -129,6 +129,16 @@ PlumbingData plumbingFromJson(const std::string& text) {
     const json& e = j.at("electrical");
     d.electrical = {str(e, "supply"), str(e, "service"), str(e, "note"), str(e, "source")};
   }
+  if (j.contains("drain_basis") && j.at("drain_basis").is_object()) {  // lane mep1 段 2
+    const json& b = j.at("drain_basis");
+    d.drainBasis.name = str(b, "name");
+    d.drainBasis.source = str(b, "source");
+    if (b.contains("slopes") && b.at("slopes").is_array())
+      for (const json& r : b.at("slopes"))
+        if (r.is_object())
+          d.drainBasis.slopes.push_back({r.contains("max_diameter") && r.at("max_diameter").is_number() ? r.at("max_diameter").get<double>() : 0.0,
+                                         str(r, "min_slope")});
+  }
   return d;
 }
 
@@ -161,6 +171,15 @@ std::string plumbingToJson(const PlumbingData& d) {
     if (!d.electrical.source.empty()) e["source"] = d.electrical.source;
     j["electrical"] = std::move(e);
   }
+  if (!d.drainBasis.empty()) {  // lane mep1 段 2
+    json b = json::object();
+    if (!d.drainBasis.name.empty()) b["name"] = d.drainBasis.name;
+    if (!d.drainBasis.source.empty()) b["source"] = d.drainBasis.source;
+    json slopes = json::array();
+    for (const DrainSlopeRule& r : d.drainBasis.slopes) slopes.push_back({{"max_diameter", r.maxDiameter}, {"min_slope", r.minSlope}});
+    if (!slopes.empty()) b["slopes"] = std::move(slopes);
+    j["drain_basis"] = std::move(b);
+  }
   return j.dump();
 }
 
@@ -187,6 +206,18 @@ Status checkPlumbing(const PlumbingData& d) {
   }
   for (const std::string* t : {&d.electrical.supply, &d.electrical.service, &d.electrical.note, &d.electrical.source})
     if (!oneLineText(*t)) return Status::failure("電源の種類・引込み・備考・資料は1行、100 字までです");
+  // Lane mep1 段 2: the drain's basis: a name and a source with any slope, each slope "1/n" for sizes up to a diameter.
+  const DrainBasis& b = d.drainBasis;
+  if (!oneLineText(b.name) || !oneLineText(b.source)) return Status::failure("排水の基準の名前・資料は1行、100 字までです");
+  if (!b.slopes.empty() && (b.name.empty() || b.source.empty()))
+    return Status::failure("排水の基準には名前と資料（どこの何の何年版か）が要ります");
+  if (b.slopes.size() > 20) return Status::failure("排水の基準の勾配は 20 行までです");
+  for (const DrainSlopeRule& r : b.slopes) {
+    if (!(r.maxDiameter > 0 && r.maxDiameter <= 1000)) return Status::failure("排水の基準の管径は 0〜1000 mm です");
+    const auto slash = r.minSlope.find('/');
+    if (slash == std::string::npos || std::atof(r.minSlope.c_str()) <= 0 || std::atof(r.minSlope.c_str() + slash + 1) <= 0)
+      return Status::failure("排水の基準の勾配は「1/50」の形です: " + r.minSlope);
+  }
   return Status::success();
 }
 }  // namespace
@@ -195,8 +226,8 @@ Result<std::string> normalizePlumbing(const std::string& text) {
   const json j = json::parse(text, nullptr, false);
   if (!j.is_object()) return Result<std::string>::failure("配管設備の入力の形が違います（JSON のオブジェクト）");
   for (const auto& [key, value] : j.items())
-    if (key != "materials" && key != "spec" && key != "electrical")
-      return Result<std::string>::failure("配管設備の入力に '" + key + "' はありません（materials・spec・electrical）");
+    if (key != "materials" && key != "spec" && key != "electrical" && key != "drain_basis")
+      return Result<std::string>::failure("配管設備の入力に '" + key + "' はありません（materials・spec・electrical・drain_basis）");
   const PlumbingData d = plumbingFromJson(text);
   if (const Status ok = checkPlumbing(d); !ok) return Result<std::string>::failure(ok.message());
   return Result<std::string>(plumbingToJson(d));
@@ -577,10 +608,18 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
     if (fixtures.empty()) {
       r.state = "未入力", r.details = "衛生器具が置かれていません";
     } else {
-      // The routes are stage 2: the plans show the fixtures and points, not the pipes.
-      r.state = "要確認";
-      r.details = std::to_string(fixtures.size()) + " 個の器具と点の位置・系統（接続の関係）まで。配管の経路の線は描いていない"
-                  "（段 2）。線の無い設備図を申請先が受けるか確かめる";
+      // Lane mep1 段 2: with the drain's and the water's runs drawn, the plans show the pipes' kind and place.
+      std::set<std::string> drawn;
+      for (const PipeRun& run : pipeRunsIn(document)) drawn.insert(run.system);
+      if (drawn.count("drain") && drawn.count("water")) {
+        r.state = "入力済み";
+        r.details = std::to_string(fixtures.size()) + " 個の器具、経路 " + std::to_string(pipeRunsIn(document).size()) +
+                    " 本（系統ごとの線種・管径・勾配）。構造との取り合いは見ていない（段 4）";
+      } else {
+        r.state = "要確認";
+        r.details = std::to_string(fixtures.size()) + " 個の器具と点の位置・系統（接続の関係）まで。排水・給水の経路が未入力"
+                    "（設備 ▸ 経路の案を出す）";
+      }
     }
     out.push_back(r);
   }
@@ -635,8 +674,21 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
     out.push_back(r);
   }
   // 排水の容量・傾斜の計算書.
-  out.push_back({"", "排水のための配管設備の容量及び傾斜並びにそれらの算出方法", "計算書", "未評価",
-                 "計算の式を持たない（基準の本文を読んでから。段 4）。申請先が求めるか確かめる"});
+  {  // Lane mep1 段 2: against the basis the person gives (the law and 昭50建告第1597号 give no figure).
+    MepReviewRow r{"", "排水のための配管設備の容量及び傾斜並びにそれらの算出方法", kDrainCalcTitle, "", ""};
+    const auto rows = drainCalculation(document);
+    const auto count = [&](const char* state) {
+      return std::count_if(rows.begin(), rows.end(), [&](const DrainCalcRow& c) { return c.state == state; });
+    };
+    if (rows.empty()) r.state = "未入力", r.details = "排水の経路が未入力";
+    else if (drainBasisOf(document).slopes.empty())
+      r.state = "未評価", r.details = "算出の基準が未入力（政令・告示に数値なし。set_drain_basis で採る基準と資料を入れる）";
+    else if (count("入力した基準より緩い") > 0) r.state = "要確認", r.details = std::to_string(count("入力した基準より緩い")) + " 区間が基準より緩い";
+    else if (count("未入力") + count("未評価") > 0)
+      r.state = "入力不足", r.details = std::to_string(count("未入力") + count("未評価")) + " 区間の管径・勾配が未入力か基準の範囲外";
+    else r.state = "入力済み", r.details = std::to_string(rows.size()) + " 区間とも入力した基準の値内（容量は比べていない）";
+    out.push_back(r);
+  }
   // 電気設備の構造詳細図.
   {
     MepReviewRow r{"", "受電設備の電気配線の状況", kElectricalDetailTitle, "", ""};

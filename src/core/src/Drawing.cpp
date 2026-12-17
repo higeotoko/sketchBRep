@@ -481,6 +481,8 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
   // elevation their pipes under GL. The 基礎・土台伏図 and the 杭位置図 mark them (addPileMarks); the foundation's
   // section detail draws a pile's head.
   if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "foundation_pile") return false;
+  // Lane mep1 段 2: a pipe's or a cable's run is drawn by the services plans only (addMepPlanMarks, its system's line).
+  if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "pipe_run") return false;
   if (spec.pilePlan) {  // the 杭位置図: the foundation plans' concrete only
     bool part = false;
     for (const doc::Object& root : d.objects())
