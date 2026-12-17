@@ -1,4 +1,5 @@
 #include "PropertiesPanel.h"
+#include "ListNames.h"  // lane guifix4
 #include "Messages.h"
 
 #include <QSignalBlocker>
@@ -25,6 +26,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSplitter>
 #include <QCompleter>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -277,7 +279,25 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(4, 4, 4, 4);
 
-  layout->addWidget(new QLabel(tr("<b>オブジェクト</b>")));
+  // Lane gui3 (docs/lanes/gui2.md §4-2): the attributes get the room. The object tree and the attributes share a
+  // splitter (the line between them can be dragged; the attributes take three parts of four at first), and the tree
+  // folds away under its heading (▾ / ▸), as the browsers of the usual CAD do. The materials and tags are tabs of the
+  // same column (MainWindow::buildUi), not under it.
+  auto* treeToggle = new QToolButton;
+  treeToggle->setObjectName(QStringLiteral("objectTreeToggle"));
+  treeToggle->setText(tr("オブジェクト"));
+  treeToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  treeToggle->setArrowType(Qt::DownArrow);
+  treeToggle->setCheckable(true);
+  treeToggle->setChecked(true);
+  treeToggle->setAutoRaise(true);
+  treeToggle->setStyleSheet(QStringLiteral("QToolButton { font-weight: bold; }"));
+  treeToggle->setToolTip(tr("オブジェクトの一覧を畳む・開く（畳むと属性が広くなる）"));
+  layout->addWidget(treeToggle);
+  auto* split = new QSplitter(Qt::Vertical);
+  split->setObjectName(QStringLiteral("propertiesSplit"));
+  split->setChildrenCollapsible(false);
+  layout->addWidget(split, 1);
   tree_ = new QTreeWidget;
   tree_->setColumnCount(3);
   tree_->setHeaderLabels({tr("名前"), tr("種類"), tr("タグ")});
@@ -285,17 +305,31 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
   tree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
   tree_->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-  layout->addWidget(tree_, 1);
+  tree_->setMinimumHeight(60);
+  split->addWidget(tree_);
 
-  layout->addWidget(new QLabel(tr("<b>属性・パラメータ</b>")));
+  auto* attributes = new QWidget;
+  attributes->setObjectName(QStringLiteral("attributesArea"));
+  auto* attributesLayout = new QVBoxLayout(attributes);
+  attributesLayout->setContentsMargins(0, 0, 0, 0);
+  attributesLayout->addWidget(new QLabel(tr("<b>属性・パラメータ</b>")));
   formHost_ = new QWidget;
   form_ = new QFormLayout(formHost_);
   form_->setContentsMargins(0, 0, 0, 0);
   auto* scroll = new QScrollArea;
+  scroll->setObjectName(QStringLiteral("attributesScroll"));
   scroll->setWidgetResizable(true);
   scroll->setFrameShape(QFrame::NoFrame);
   scroll->setWidget(formHost_);
-  layout->addWidget(scroll, 1);
+  attributesLayout->addWidget(scroll, 1);
+  split->addWidget(attributes);
+  split->setStretchFactor(0, 1);
+  split->setStretchFactor(1, 3);
+  split->setSizes({1000, 3000});  // (stretch alone leaves the tree its size hint)
+  connect(treeToggle, &QToolButton::toggled, this, [this, treeToggle](bool open) {
+    treeToggle->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+    tree_->setVisible(open);
+  });
 
   connect(tree_, &QTreeWidget::itemSelectionChanged, this, [this] {
     if (updating_) return;
@@ -334,7 +368,7 @@ void PropertiesPanel::refresh(const doc::Modeler& modeler,
       for (const doc::ObjectId& id : *changed) {
         const doc::Object* o = document.find(id);
         QTreeWidgetItem* item = treeItems_.at(id);
-        item->setText(0, QString::fromStdString(o->name));
+        item->setText(0, listName(document, *o));  // lane guifix4: a room by its name
         item->setText(1, kindLabel(o->kind()));
         item->setText(2, QString::fromStdString(o->layer));
         item->setCheckState(0, o->visible ? Qt::Checked : Qt::Unchecked);
@@ -368,7 +402,7 @@ void PropertiesPanel::refresh(const doc::Modeler& modeler,
           }
         }
         auto* item = parentItem ? new QTreeWidgetItem(parentItem) : new QTreeWidgetItem(tree_);
-        item->setText(0, QString::fromStdString(o->name));
+        item->setText(0, listName(modeler.document(), *o));  // lane guifix4: a room by its name
         item->setText(1, kindLabel(o->kind()));
         item->setText(2, QString::fromStdString(o->layer));
         item->setData(0, Qt::UserRole, QString::fromStdString(o->id));
@@ -631,6 +665,50 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     QString text = selection.empty() ? tr("未選択") : tr("%1 個のオブジェクト").arg(selection.size());
     if (!elementSummary.isEmpty()) text = tr("選択: %1").arg(elementSummary) + QStringLiteral("\n") + text;
     form_->addRow(new QLabel(text));
+    // Lane gui3 (hands-on report 2-1): walls selected together are put on the levels together (one undo step): the
+    // same 下端・上端のレベル rows as one wall has, blank when they differ.
+    if (selection.size() > 1 && !modeler.levels().empty()) {
+      bool allWalls = true;
+      for (const doc::ObjectId& sid : selection) {
+        const doc::Object* w = modeler.document().find(sid);
+        allWalls &= w && w->attributes.count("kind") && w->attributes.at("kind") == "wall";
+      }
+      if (allWalls) {
+        auto* title = new QLabel(tr("<b>壁 %1 枚</b>").arg(selection.size()));
+        title->setObjectName(QStringLiteral("wallsTitle"));
+        form_->addRow(title);
+        const std::vector<doc::ObjectId> ids = selection;
+        auto row = [&](bool top, const QString& label) {
+          auto* level = new QComboBox;
+          level->setObjectName(top ? QStringLiteral("wallsLevelTop") : QStringLiteral("wallsLevelBase"));
+          level->addItem(tr("（それぞれのまま）"), QStringLiteral("\x01"));
+          level->addItem(tr("なし（レベルに付けない）"), QString());
+          for (const doc::FloorLevel& l : modeler.levels())
+            level->addItem(tr("%1（%2）").arg(QString::fromStdString(l.name),
+                                            QString::fromStdString(units::formatLength(l.elevation))),
+                           QString::fromStdString(l.id));
+          std::set<std::string> values;
+          for (const doc::ObjectId& sid : ids) {
+            const doc::Object* w = modeler.document().find(sid);
+            const auto it = w->attributes.find(top ? "top_level" : "base_level");
+            values.insert(it == w->attributes.end() ? std::string() : it->second);
+          }
+          if (values.size() == 1) {
+            const int at = level->findData(QString::fromStdString(*values.begin()));
+            if (at > 0) level->setCurrentIndex(at);
+          }
+          level->setToolTip(top ? tr("選んだ壁の上端を、まとめてこのレベルに付けます（角・T 字も付け直す。元に戻す 1 回）")
+                                : tr("選んだ壁の足元を、まとめてこのレベルに付けます（元に戻す 1 回）"));
+          connect(level, &QComboBox::activated, this, [this, ids, top, level] {
+            const QString value = level->currentData().toString();
+            if (value != QStringLiteral("\x01")) emit levelsAttachmentEdited(ids, top, value);
+          });
+          form_->addRow(label, level);
+        };
+        row(false, tr("下端のレベル"));
+        row(true, tr("上端のレベル"));
+      }
+    }
     floorPostRow();
     addFrameMemberRows(modeler, selection);  // lane gui2 (docs/453 §2.3): first - what asks to be looked at, 耐力壁を外す
     jointRow();
@@ -2074,6 +2152,55 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                           ? tr("通り芯に付けた部材は、通り芯を動かすと付いてきます")
                           : tr("描いた時の基準。左右は、描いた向きに進んで見た時。外側の入れ替えは建築ツールバーの「外⇄内」"));
     form_->addRow(tr("基準"), label);
+    // Lane gui3 (docs/90 §3 B-02): a column / beam drawn by itself or a drawn wall is put on the grid (or let go of it)
+    // where its 基準 is shown, not only from the level menu: pin_to_grid / unpin_from_grid on this one.
+    if (ownMember || partKind == "wall") {
+      bool anyGrid = false;
+      for (const doc::Object& other : modeler.document().objects()) anyGrid |= modeler.gridSpec(other.id) != nullptr;
+      auto axisName = [&](const std::string& gridId, const std::string& axisId) {
+        if (const doc::GridSpec* grid = modeler.gridSpec(gridId))
+          for (const auto* list : {&grid->x, &grid->y})
+            for (const doc::GridAxis& a : *list)
+              if (a.id == axisId) return QString::fromStdString(a.name);
+        return tr("？");
+      };
+      bool pinned = partKind == "member" && o->gridPin.has_value();
+      QString where;
+      if (partKind == "wall") {
+        const std::string stored = attribute("wall_grid_pin");
+        const nlohmann::json pin = stored.empty() ? nlohmann::json() : nlohmann::json::parse(stored, nullptr, false);
+        if (pin.is_object()) {
+          pinned = true;
+          const std::string grid = pin.value("grid", std::string());
+          QStringList ends;
+          if (pin.contains("ends") && pin.at("ends").is_array())
+            for (const auto& end : pin.at("ends"))
+              if (end.is_array() && end.size() == 2 && end[0].is_string() && end[1].is_string())
+                ends << axisName(grid, end[0].get<std::string>()) + QLatin1Char('/') + axisName(grid, end[1].get<std::string>());
+          where = ends.size() == 2 ? tr("通り芯 %1 〜 %2").arg(ends[0], ends[1]) : tr("通り芯");
+        }
+      }
+      if (pinned || anyGrid) {
+        auto* line = new QWidget;
+        auto* box = new QHBoxLayout(line);
+        box->setContentsMargins(0, 0, 0, 0);
+        auto* state = new QLabel(pinned ? (where.isEmpty() ? tr("付いている") : where) : tr("付いていない"));
+        state->setObjectName(QStringLiteral("partGridPin"));
+        box->addWidget(state, 1);
+        auto* button = new QPushButton(pinned ? tr("通り芯から外す") : tr("通り芯に付ける"));
+        button->setObjectName(QStringLiteral("partGridPinButton"));
+        button->setToolTip(pinned ? tr("その場に残し、通り芯を動かしても付いてこなくします（AI の unpin_from_grid と同じ。Ctrl+Z 1 回で戻る）")
+                                  : partKind == "wall"
+                                        ? tr("壁の線の両端を、壁の厚さの内にある通り芯の交点に付けます。通り芯の間隔を変えると付いてきます"
+                                             "（AI の pin_to_grid と同じ。Ctrl+Z 1 回で戻る）")
+                                        : tr("両端が通り芯の交点（10 mm 以内）にある柱・梁を付けます。通り芯・レベルを動かすと付いてきます"
+                                             "（AI の pin_to_grid と同じ。Ctrl+Z 1 回で戻る）"));
+        const doc::ObjectId target = id;
+        connect(button, &QPushButton::clicked, this, [this, target, pinned] { emit gridPinRequested(target, !pinned); });
+        box->addWidget(button);
+        form_->addRow(tr("通り芯"), line);
+      }
+    }
     // 寸法: the part's own sizes, in its own words (a wall: 長さ・厚さ・高さ).
     if (const auto info = modeler.memberInfo(id)) {
       for (const auto& field : info->fields) {
@@ -2597,9 +2724,17 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
 
   // Openings cut into this object (walls): width x height, editable.
   if (const auto openings = modeler.openings(id); openings && !openings->empty()) {
+    // Their marks as the schedule has them (docs/104, docs/109): one's own, or worked out.
+    std::map<std::string, const doc::OpeningRow*> marks;
+    const doc::OpeningSchedule schedule = doc::openingSchedule(modeler.document());
+    for (const doc::OpeningRow& r : schedule.rows)
+      if (r.host == id) marks[r.openingId] = &r;
     if (const std::size_t focusOpening = focusOpening_; focusOpening > 0) {
-      // One opening picked by a face of its hole: it alone (docs/110).
-      auto* heading = new QLabel(tr("<b>開口 %1 を選んでいます</b>").arg(focusOpening));
+      // One opening picked by a face of its hole: it alone (docs/110), by its mark too (lane guifix4).
+      std::string focusMark;
+      for (const auto& [openingId, r] : marks)
+        if (r->index == focusOpening) focusMark = r->mark;
+      auto* heading = new QLabel(tr("<b>%1 を選んでいます</b>").arg(openingLabel(focusOpening, focusMark)));
       heading->setObjectName(QStringLiteral("openingFocus"));
       form_->addRow(heading);
       auto* hint = new QLabel(tr("Delete でふさぐ。移動ツールで穴をつかむと動かせます（Ctrl でコピー）。壁全体はトリプルクリックで選べます"));
@@ -2619,11 +2754,6 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     // opening was made from, 内 = the other side; left / right as seen from the side it opens to.
     std::vector<std::pair<QString, std::string>> kinds;
     for (const auto& c : draw::fittingChoices()) kinds.emplace_back(QString::fromStdString(c.label), c.fitting);
-    // Their marks as the schedule has them (docs/104, docs/109): one's own, or worked out.
-    std::map<std::string, const doc::OpeningRow*> marks;
-    const doc::OpeningSchedule schedule = doc::openingSchedule(modeler.document());
-    for (const doc::OpeningRow& r : schedule.rows)
-      if (r.host == id) marks[r.openingId] = &r;
     for (const doc::Modeler::OpeningInfo& op : *openings) {
       if (focusOpening_ > 0 && op.index != focusOpening_) continue;
       auto* row = new QWidget;
@@ -3034,7 +3164,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           lines->addWidget(match);
         }
       }
-      form_->addRow(tr("開口 %1").arg(index), cell);
+      form_->addRow(openingLabel(index, scheduled ? scheduled->mark : std::string()), cell);
     }
   }
 

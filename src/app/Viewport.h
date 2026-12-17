@@ -79,10 +79,8 @@ class Viewport : public QWidget {
   // view is made.
   QString graphicsDevice() const;
 
-  void setTool(Tool* tool) {
-    tool_ = tool;
-    typing_ = false;
-  }
+  // Lane guifix4: a tool that takes words (Tool::takesText) has the view take the input method's text (日本語).
+  void setTool(Tool* tool);
 
   // --- document display ---------------------------------------------------
   // Brings the display up to date a slice at a time (the event loop runs
@@ -288,7 +286,8 @@ class Viewport : public QWidget {
   TopoDS_Shape previewShape() const { return preview_.IsNull() ? TopoDS_Shape() : preview_->Shape(); }
   // The marker, guide lines and a small label next to the cursor naming
   // what the point snapped to (SketchUp's ScreenTip), all from `result`.
-  void showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> anchor);
+  // Lane guifix4: `label` (when given) names the point instead of the kind's name ("通り芯 X2").
+  void showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> anchor, const QString& label = QString());
   // docs/256: the point the cursor is held to now (what the marker shows), for the AI.
   const snap::SnapResult& shownSnap() const { return shownSnap_; }
   void hideSnap();
@@ -407,6 +406,8 @@ class Viewport : public QWidget {
 
  signals:
   void measurementChar(QChar c);
+  // Lane guifix4: words from the input method (IME) for a tool that takes text (a room's name).
+  void measurementText(const QString& text);
   void measurementBackspace();
   void measurementCommit();
   void escapePressed();
@@ -425,6 +426,8 @@ class Viewport : public QWidget {
 
  protected:
   void showEvent(QShowEvent* event) override;
+  void inputMethodEvent(QInputMethodEvent* event) override;
+  QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
   void paintEvent(QPaintEvent* event) override;
   void resizeEvent(QResizeEvent* event) override;
   void mousePressEvent(QMouseEvent* event) override;

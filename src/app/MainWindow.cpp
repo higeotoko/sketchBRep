@@ -8,6 +8,7 @@
 #include "StructureDiagnosticsPanel.h"
 #include "OverlayPanel.h"  // lane visual1
 #include "MainWindow.h"
+#include "StepNames.h"  // lane gui3
 #include "sbr/ConstructionFrame.h"  // lane frameinputs
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/doc/Region.h"
@@ -386,8 +387,13 @@ void MainWindow::buildUi() {
   materialsDock_->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable |
                               QDockWidget::DockWidgetClosable);
   addDockWidget(Qt::RightDockWidgetArea, materialsDock_);
-  tabifyDockWidget(tagDock, materialsDock_);
-  materialsDock_->raise();
+  // Lane gui3 (docs/lanes/gui2.md §4-2): the tags and materials are tabs beside the properties, not under them, so the
+  // attributes have the column's height (at 175 % they showed 5 or 6 rows). Painting brings the materials up, a
+  // selection the properties again (showPropertiesTab).
+  tabifyDockWidget(dock, tagDock);
+  tabifyDockWidget(dock, materialsDock_);
+  dock->raise();
+  QTimer::singleShot(0, dock, [dock] { dock->raise(); });  // (the tab bar is made once the window is shown)
   connect(materialsPanel_, &MaterialsPanel::materialChosen, this, [this](const std::string& id) { chooseMaterial(id); });
   connect(materialsPanel_, &MaterialsPanel::presetRequested, this, [this](int i) { addPresetMaterial(i); });
   connect(materialsPanel_, &MaterialsPanel::presetPictureRequested, this,
@@ -638,6 +644,12 @@ void MainWindow::buildUi() {
     userTyping_ = true;
     measurementFresh_ = false;
     measurement_->insert(QString(c));
+  });
+  connect(viewport_, &Viewport::measurementText, this, [this](const QString& text) {
+    if (!userTyping_ || measurementFresh_) measurement_->clear();
+    userTyping_ = true;
+    measurementFresh_ = false;
+    measurement_->insert(text);
   });
   connect(viewport_, &Viewport::measurementBackspace, this, [this] {
     if (measurementFresh_) {
@@ -890,6 +902,31 @@ void MainWindow::buildUi() {
               }
             });
           });
+  // Lane gui3: 通り芯に付ける / 外す for the part selected, from its 基準 (as the level menu's entries for many).
+  connect(panel_, &PropertiesPanel::gridPinRequested, this, [this](const doc::ObjectId& id, bool pin) {
+    QTimer::singleShot(0, this, [this, id, pin] {
+      if (!pin) {
+        const auto freed = modeler_.unpinFromGrid({id});
+        if (!freed) {
+          reportError(tr("通り芯から外せません: %1").arg(userMessage(QString::fromStdString(freed.error()))));
+          return;
+        }
+        setStatus(tr("通り芯から外しました（その場に残り、通り芯を動かしても付いてきません。Ctrl+Z で戻せます）"));
+        return;
+      }
+      const auto pinned = modeler_.pinToGrid({id}, {});
+      if (!pinned) {
+        reportError(tr("通り芯に付けられません: %1").arg(userMessage(QString::fromStdString(pinned.error()))));
+        return;
+      }
+      if (pinned->pinned == 0) {
+        reportError(tr("通り芯に付けられません：両端が通り芯の交点にありません（柱・梁は交点から 10 mm 以内、壁は線の両端が壁の厚さの内）。"
+                       "移動で端を交点に合わせてから、もう一度押します"));
+        return;
+      }
+      setStatus(tr("通り芯に付けました（通り芯・レベルを動かすと付いてきます。Ctrl+Z で戻せます）"));
+    });
+  });
   connect(panel_, &PropertiesPanel::roofWallsRequested, this, [this](const doc::ObjectId& id, bool fit) {
     QTimer::singleShot(0, this, [this, id, fit] {
       const doc::Object* o = modeler_.document().find(id);
@@ -1129,6 +1166,21 @@ void MainWindow::buildUi() {
       refreshPanels();
     });
   });
+  connect(panel_, &PropertiesPanel::levelsAttachmentEdited, this,
+          [this](const std::vector<doc::ObjectId>& ids, bool top, const QString& level) {
+            QTimer::singleShot(0, this, [this, ids, top, level] {
+              const std::optional<std::string> value = level.toStdString();
+              const Status s = top ? modeler_.attachToLevels(ids, std::nullopt, value)
+                                   : modeler_.attachToLevels(ids, value, std::nullopt);
+              if (!s) {
+                reportError(tr("レベルに付けられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+                refreshPanels();
+              } else {
+                setStatus(level.isEmpty() ? tr("壁 %1 枚をレベルから外しました（今の位置のまま）").arg(ids.size())
+                                          : tr("壁 %1 枚をレベルに付けました（元に戻す 1 回）。レベルの高さを変えると付いてきます").arg(ids.size()));
+              }
+            });
+          });
   connect(panel_, &PropertiesPanel::levelAttachmentEdited, this,
           [this](const doc::ObjectId& id, bool top, const QString& level) {
             QTimer::singleShot(0, this, [this, id, top, level] {
@@ -4417,6 +4469,13 @@ void MainWindow::setSelection(const std::vector<doc::ObjectId>& ids) {
   viewport_->setHighlightedElements({});
   viewport_->setSelection(ids);
   refreshPanels();
+  showPropertiesTab();
+}
+
+void MainWindow::showPropertiesTab() {
+  if (selection_.empty() || (paintTool_ && active_ == paintTool_.get())) return;
+  auto* dock = findChild<QDockWidget*>(QStringLiteral("propertiesDock"));
+  if (dock && !dock->isFloating() && !tabifiedDockWidgets(dock).isEmpty()) dock->raise();
 }
 
 // What a selected face / edge index refers to: the object's shape and where
@@ -4435,6 +4494,7 @@ std::string MainWindow::elementBasis(const doc::ObjectId& id) const {
 void MainWindow::setElementSelection(const std::vector<ElementRef>& elements) {
   takeElements(elements);
   refreshPanels();
+  showPropertiesTab();
 }
 
 void MainWindow::takeElements(const std::vector<ElementRef>& elements) {
@@ -4464,6 +4524,7 @@ void MainWindow::setMixedSelection(const std::vector<ElementRef>& elements, cons
   }
   viewport_->setSelection(wholeSelection());
   refreshPanels();
+  showPropertiesTab();
 }
 
 // Selected objects taken whole (none of their faces / edges picked).
@@ -4679,9 +4740,9 @@ void MainWindow::refreshPanels() {
   const auto& h = modeler_.history();
   undoAction_->setEnabled(h.canUndo());
   redoAction_->setEnabled(h.canRedo());
-  undoAction_->setText(h.canUndo() ? tr("元に戻す: %1").arg(QString::fromStdString(h.undoName()))
+  undoAction_->setText(h.canUndo() ? tr("元に戻す: %1").arg(stepName(h.undoName()))
                                    : tr("元に戻す"));
-  redoAction_->setText(h.canRedo() ? tr("やり直し: %1").arg(QString::fromStdString(h.redoName()))
+  redoAction_->setText(h.canRedo() ? tr("やり直し: %1").arg(stepName(h.redoName()))
                                    : tr("やり直し"));
 }
 
@@ -5260,6 +5321,12 @@ void MainWindow::showWallSettingsDialog() {
   form->addRow(tr("柱の幅"), core);
   form->addRow(tr("外側"), outside);
   form->addRow(tr("厚さ"), thickness);
+  // Lane guifix4 (hands-on 2-1): the top on the level just above, the height only where there is none.
+  auto* topToLevel = new QCheckBox(tr("上端をすぐ上のレベルに付ける（上のレベルが無い時は下の高さ）"), &dialog);
+  topToLevel->setObjectName(QStringLiteral("wallSettingsTopToLevel"));
+  topToLevel->setChecked(current.topToNextLevel);
+  topToLevel->setToolTip(tr("1FL の平面で描くと 2FL まで、2FL では軒（上のレベル）まで。レベルの高さを変えると壁も伸び縮みします"));
+  form->addRow(tr("上端"), topToLevel);
   form->addRow(tr("高さ"), height);
   form->addRow(tr("基準線"), justification);
   form->addRow(tr("角"), mitre);
@@ -5280,6 +5347,7 @@ void MainWindow::showWallSettingsDialog() {
   next.core = core->currentIndex() == 1 ? 120.0 : 105.0;
   next.outsideRight = outside->currentIndex() == 1;
   next.mitre = mitre->isChecked();
+  next.topToNextLevel = topToLevel->isChecked();
   wallTool_->setSettings(next);
   if (auto* bar = findChild<QComboBox*>(QStringLiteral("architectureWallType")))
     bar->setCurrentIndex(std::max(0, bar->findData(QString::fromStdString(next.type))));
@@ -6446,6 +6514,13 @@ void MainWindow::showRoofSettingsDialog() {
                           "後から上の階の壁を動かす・消すと、屋根を切り直します。外すと、描いた外周どおりの屋根になります"
                           "（後からでも、屋根のプロパティの「上の階の形で切る」で切れます）"));
   form->addRow(cutUpper);
+  // Lane guifix4 (hands-on 5-1).
+  auto* fitWalls = new QCheckBox(tr("下の壁の上端を屋根に合わせる（妻の三角を閉じる）"), &dialog);
+  fitWalls->setObjectName(QStringLiteral("roofToolFitWalls"));
+  fitWalls->setChecked(current.fitWalls);
+  fitWalls->setToolTip(tr("屋根を描いた時に、その下の壁（壁ツールで描いた壁）の上端を屋根の下面まで伸ばします（屋根と同じ 1 回の元に戻す）。"
+                          "後からでも、屋根のプロパティの「壁」の「合わせる」「外す」で変えられます"));
+  form->addRow(fitWalls);
   auto* note = new QLabel(tr("屋根の下面が、描いた外周の線の上を、描いた平面の高さで通ります。片流れは、最初に描いた辺の側へ下ります。"), &dialog);
   note->setWordWrap(true);
   form->addRow(note);
@@ -6469,6 +6544,7 @@ void MainWindow::showRoofSettingsDialog() {
   next.thickness = *t;
   next.typeName = chooser->currentData().toString().toStdString();
   next.cutByUpperStorey = cutUpper->isChecked();
+  next.fitWalls = fitWalls->isChecked();
   roofTool_->setSettings(next);
   setStatus(roofTool_->settingsText());
 }
@@ -7283,14 +7359,14 @@ void MainWindow::showSchedulesDialog() {
         table->setItem(row, c, new QTableWidgetItem(QString::fromStdString(form.rows[static_cast<std::size_t>(row)][static_cast<std::size_t>(c)])));
     table->resizeColumnsToContents();
     QString text = !form.rows.empty() ? QString()
-                   : which == 11      ? tr("断熱・建具の性能がまだ入っていません（AI の set_insulation・set_opening_performance）。\n")
-                   : which == 14      ? tr("給気口・換気扇がまだ置かれていません（AI の place_device）。\n")
+                   : which == 11      ? tr("断熱・建具の性能がまだ入っていません（壁・床・屋根を選んで ツール › 設定 › 選んだ壁・床・屋根の断熱...、窓を選んで属性の開口の「性能...」。AI は set_insulation・set_opening_performance）。\n")
+                   : which == 14      ? tr("給気口・換気扇がまだ置かれていません（建築のツールバーの「機器」で平面に置きます。AI は place_device）。\n")
                    : which == 15      ? tr("N値の計算の結果がありません（木造架構と、壁量の計算の入力）。\n")
                    : which == 16      ? tr("換気能力の計算の入力がありません（室のプロパティの「能力の計算…」、AI の set_ventilation_calc）。\n")
                    : which == 17      ? tr("外皮の部位（外壁・床・天井・屋根）がまだありません。\n")
                    : which == 18      ? tr("閉じた室がまだありません（室ツール）。\n")
                    : which == 19      ? tr("外皮の部位（外壁・床・天井・屋根）がまだありません。\n")
-                                      : tr("壁量の計算の入力がありません（AI の set_wall_calculation、構造の入力）。\n");
+                                      : tr("壁量の計算の入力がありません（木造 › 木造の壁量... の窓で入れます。AI は set_wall_calculation）。\n");
     for (const std::string& n : form.notes) text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + QString::fromStdString(n);
     box->addWidget(table, 1);
     box->addWidget(note((std::string(name) + "Note").c_str(), text));

@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <nlohmann/json.hpp>
 
@@ -31,7 +32,22 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
       lines << tr("・%1\n　直し方：%2")
                    .arg(QString::fromStdString(r.value("reason", std::string())))
                    .arg(QString::fromStdString(r.value("fix", std::string())));
-    reportError(tr("耐力壁を入れられません（何も変えていません）\n%1").arg(lines.isEmpty() ? fallback : lines.join(QStringLiteral("\n"))));
+    const QString text = tr("耐力壁を入れられません（何も変えていません）\n%1").arg(lines.isEmpty() ? fallback : lines.join(QStringLiteral("\n")));
+    reportError(text);
+    // Lane gui3 (hands-on report 2026-12-17): the status bar's notice goes in seconds and named only the AI's command.
+    // A refusal the wall calculation's window puts right stays on the screen, with the button that opens that window.
+    bool wallInputs = false;
+    for (const auto& r : list) wallInputs |= r.value("rule", std::string()) == "WALLS";
+    if (!wallInputs) return;
+    auto* box = new QMessageBox(QMessageBox::Information, tr("耐力壁を入れられません"), text, QMessageBox::NoButton, this);
+    box->setObjectName(QStringLiteral("bearingWallRefusedBox"));
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setWindowModality(Qt::NonModal);
+    QPushButton* open = box->addButton(tr("木造の壁量を開く..."), QMessageBox::AcceptRole);
+    open->setObjectName(QStringLiteral("bearingWallOpenWallQuantity"));
+    box->addButton(tr("閉じる"), QMessageBox::RejectRole);
+    connect(open, &QPushButton::clicked, this, [this] { QTimer::singleShot(0, this, [this] { showWallQuantityDialog(); }); });
+    box->show();
   };
   if (!preview.value("ok", false)) {
     refused(json::array(), QString::fromStdString(preview.value("error", std::string())));
@@ -72,7 +88,12 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
                 .arg(QString::fromStdString(r.at("panel_problems")[0].get<std::string>()));
   const json after = r.value("effect", json::object()).value("wall_quantity_after", json::object()).value("row", json::object());
   if (after.value("existing_m", json()).is_number() && after.value("required_m", json()).is_number())
-    text += tr("。壁量 %1 m／必要 %2 m").arg(after.at("existing_m").get<double>(), 0, 'f', 2).arg(after.at("required_m").get<double>(), 0, 'f', 2);
+    // Lane guifix4 (hands-on 7-2): which storey and direction the figures are of.
+    text += tr("。%1 %2 方向の壁量 %3 m／必要 %4 m")
+                .arg(QString::fromStdString(after.value("name", after.value("floor", std::string()))),
+                     QString::fromStdString(after.value("direction", std::string())))
+                .arg(after.at("existing_m").get<double>(), 0, 'f', 2)
+                .arg(after.at("required_m").get<double>(), 0, 'f', 2);
   if (!r.value("wall", json::object()).value("verified", false)) text += tr("（仕様を確かめるまで壁量に数えません）");
   setStatus(text + tr("。Ctrl+Z で戻せます"));
   refreshPanels();

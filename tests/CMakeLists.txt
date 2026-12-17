@@ -54,6 +54,8 @@ add_executable(sbr_core_tests
   test_floorfound.cpp  # docs/lanes/floorfound.md (docs/453 D-12・D-13・D-17・D-18・D-24・D-26)
   test_structdraw.cpp  # docs/lanes/structdraw.md
   test_posts.cpp  # docs/lanes/posts.md (docs/453 D-5・D-15・D-16)
+  test_bugfix1.cpp  # docs/lanes/bugfix1.md (the week's review, handson 9)
+  test_bugfix1_examples.cpp  # docs/lanes/bugfix1.md (no unsupported 2nd-floor beam on the examples F・G・H・N)
   test_ownerans1.cpp  # docs/lanes/ownerans1.md (the owner's answers of 2026-12-16 to docs/455 §5)
   test_upperfree.cpp  # docs/lanes/upperfree.md (L 字・張り出しの 2 階)
   test_frame_through_columns.cpp
@@ -201,6 +203,7 @@ set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
   COMPILE_DEFINITIONS SBR_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 set_source_files_properties(test_frame_opening_side_columns.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_json GTest::gtest_main)
 # Lane perfdrawings3: the hidden lines worked out in processes of their own (sbr_cli --hlr-job), when sbr_cli is built.
 if(TARGET sbr_cli)
@@ -565,6 +568,16 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_gui2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_gui2 COMMAND sbr_gui2_gui_tests)
   set_tests_properties(gui_gui2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_gui3_gui_tests test_gui3_gui.cpp)  # docs/lanes/gui3.md
+  set_target_properties(sbr_gui3_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_gui3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_gui3 COMMAND sbr_gui3_gui_tests)
+  set_tests_properties(gui_gui3 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_guifix4_gui_tests test_guifix4_gui.cpp)  # docs/lanes/guifix4.md
+  set_target_properties(sbr_guifix4_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_guifix4_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_guifix4 COMMAND sbr_guifix4_gui_tests)
+  set_tests_properties(gui_guifix4 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_frame238_gui_tests test_frame238_gui.cpp)  # docs/lanes/frame238.md (B)
   set_target_properties(sbr_frame238_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_frame238_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

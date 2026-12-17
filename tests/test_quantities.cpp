@@ -543,11 +543,11 @@ TEST_F(Quantities, PlansCircleTheThroughColumns) {
   spec.framingPreset = "first_floor";
   const auto framing = draw::makeView(m.document(), spec);
   ASSERT_TRUE(framing);
-  EXPECT_TRUE(framing->symbols.count("through_column"));
+  EXPECT_TRUE(framing->symbols.count("frame_through"));  // lane structdraw: the framing plans' own symbols
   spec.framingPreset = "second_floor";
   const auto upper = draw::makeView(m.document(), spec);
   ASSERT_TRUE(upper);
-  EXPECT_TRUE(upper->symbols.count("through_column"));
+  EXPECT_TRUE(upper->symbols.count("frame_through"));
 }
 
 // docs/329: the corners of the columns' plan positions; a corner without a through column is to be checked.

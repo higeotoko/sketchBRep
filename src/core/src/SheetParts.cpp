@@ -123,9 +123,12 @@ draw::Table memberMarkTable(draw::View& view) {
   // Lane drawlabels (docs/453 D-19): a row per symbol with its name and material (樹種等) as framing drawings' 部材符号表
   // have them; the pitch (@) in a column of its own, so a symbol marked once as a row (「S08 30×105 @910」) and once
   // alone (「S08 30×105」) is one row, not two.
-  t.headers = {"符号", "名称", "断面 (mm)", "樹種等", "間隔"};
+  // Lane structdraw (C-2): the marks of one section differ by their length: the lengths and the count say how; the grade
+  // given beside the material (樹種・等級).
+  t.headers = {"符号", "名称", "断面 (mm)", "長さ (mm)", "本数", "樹種等", "等級", "間隔"};
   struct Row {
-    std::string name, section, material;
+    std::string name, section, material, lengths, grade;
+    int count = 0;
     std::vector<std::string> pitches;
   };
   std::map<std::string, Row> rows;  // symbol -> its row; ordered as the symbols (letters, then number)
@@ -150,7 +153,7 @@ draw::Table memberMarkTable(draw::View& view) {
     // The same symbol with another section (not expected: take_off's marks are per section): told apart by the section.
     std::string key = symbol;
     if (const auto it = rows.find(key); it != rows.end() && it->second.section != rest) key = symbol + "（" + rest + "）";
-    auto [it, fresh] = rows.try_emplace(key, Row{m.name, rest, m.material, {}});
+    auto [it, fresh] = rows.try_emplace(key, Row{m.name, rest, m.material, m.lengths, m.grade, m.count, {}});
     if (fresh) order.push_back(key);
     if (!pitch.empty() && std::find(it->second.pitches.begin(), it->second.pitches.end(), pitch) == it->second.pitches.end())
       it->second.pitches.push_back(pitch);
@@ -159,7 +162,7 @@ draw::Table memberMarkTable(draw::View& view) {
     // Lane structdraw (A-3): on a 伏図 a beam's depth by its mark (「G06 240」), as precut plans write it: the 架構 read
     // without the table.
     static const std::set<std::string> kBeams = {"floor_beam", "rim_beam", "eave_beam", "roof_beam", "sloped_beam", "ridge"};
-    if (view.spec.kind == draw::ViewKind::Plan && kBeams.count(m.role)) {
+    if ((view.spec.kind == draw::ViewKind::Plan || view.spec.kind == draw::ViewKind::Section) && kBeams.count(m.role)) {  // C-3
       const std::string times = "×";
       if (const std::size_t x = rest.find(times); x != std::string::npos) {
         std::string depth = rest.substr(x + times.size());
@@ -185,7 +188,8 @@ draw::Table memberMarkTable(draw::View& view) {
     const Row& r = rows.at(key);
     std::string pitches;
     for (const std::string& p : r.pitches) pitches += (pitches.empty() ? "" : "・") + p;
-    t.rows.push_back({key, r.name, r.section, r.material.empty() ? "未入力" : r.material, pitches});
+    t.rows.push_back({key, r.name, r.section, r.lengths, r.count > 0 ? std::to_string(r.count) : std::string(),
+                      r.material.empty() ? "未入力" : r.material, r.grade.empty() ? "未入力" : r.grade, pitches});
   }
   t.notes = {"図の部材符号が通り芯の符号・寸法と重なるので、図には符号だけを書き、名称・断面（幅×せい）・樹種等・間隔（@）をこの表にまとめました。"};
   if (noMaterial) t.notes.push_back("樹種等の「未入力」：構造・材料の入力（使用構造材料）にその部位の材料がありません。");

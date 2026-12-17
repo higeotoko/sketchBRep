@@ -57,8 +57,10 @@ struct FrameWave1Rows {
     r.floorBeams->addItem(QObject::tr("大梁 @1,820 と小梁 @910"), QStringLiteral("main_and_secondary"));
     r.floorBeams->addItem(QObject::tr("格子（どの通りも同じ梁。前の並べ方）"), QStringLiteral("grid"));
     r.floorBeams->setCurrentIndex(initial.value("floor_beams", std::string("main_and_secondary")) == "grid" ? 1 : 0);
-    r.floorBeams->setToolTip(QObject::tr("2 階の床梁の並べ方。既定は Y 方向の大梁を 1 本おき（@1,820）と壁の通りに、その間に X 方向の小梁を"
-                                         "@910 で架けます（AI の generate_frame の floor_beams）"));
+    // lane/bugfix1 (R7): the main beams placed by distance, not every other grid line.
+    r.floorBeams->setToolTip(QObject::tr("2 階の床梁の並べ方。既定は Y 方向の大梁を、壁の通りと、前の大梁から 1,820 mm 以内の最後の通り芯に"
+                                         "（910 の格子では 1 本おき＝@1,820）、その間に X 方向の小梁を @910 で架けます"
+                                         "（AI の generate_frame の floor_beams）"));
     form->addRow(QObject::tr("2 階の床梁"), r.floorBeams);
     r.secondaryBeam = new QComboBox(parent);
     r.secondaryBeam->setObjectName(QStringLiteral("timberSecondaryBeamSection"));

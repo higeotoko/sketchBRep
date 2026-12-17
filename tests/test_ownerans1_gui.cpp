@@ -145,7 +145,9 @@ class OwnerAns1Gui : public QObject {
     QVERIFY2(seen, qPrintable(boxes));
     QVERIFY2(w.hasPendingProposal(), qPrintable(w.lastError() + boxes));
     w.applyProposal();
-    json passages = plan().at("inputs").at("passages");
+    // lane bugfix1 (review 1): the added one is the plan's record (auto_passages), not among its inputs
+    QVERIFY(!plan().at("inputs").contains("passages"));
+    json passages = plan().at("auto_passages");
     QCOMPARE(passages.size(), std::size_t(1));
     QVERIFY(passages[0].value("auto", false));
     QCOMPARE(passages[0].at("reinforcement").at("bar").get<std::string>(), std::string("D13"));

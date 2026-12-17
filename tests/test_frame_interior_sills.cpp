@@ -325,9 +325,9 @@ TEST_F(FrameInteriorSills, FoundationPlanMarksTheBoltsAndJoints) {
   ASSERT_TRUE(view) << view.error();
   int dots = 0, triangles = 0;
   for (const auto& item : view->items) {
-    dots += item.kind == draw::Item::Kind::Fill && item.points.size() == 16;
+    dots += item.kind == draw::Item::Kind::Polyline && item.closed && item.points.size() == 16;  // lane structdraw: ○ open (S3, 官庁営繕 p.5)
     // lane structdraw (A-4): the joint is a short line across the sill and a small solid ▼ by it
-    triangles += item.kind == draw::Item::Kind::Fill && item.closed && item.points.size() == 3;
+    triangles += item.kind == draw::Item::Kind::Polyline && item.closed && item.points.size() == 3;  // ▽ open
   }
   EXPECT_EQ(dots, bolts);
   EXPECT_EQ(triangles, joints);
