@@ -1083,6 +1083,12 @@ class Modeler {
   // mark. Applies to `indices` (1-based, all when empty). One undo step.
   Status setOpeningMarks(const ObjectId& host, const std::vector<std::size_t>& indices, const std::string& mark,
                          const std::string& product);
+  // Lane persona3a (K-08): the marks as they are now kept (each opening without a mark of its own gets its worked-out
+  // mark, marked "fixed" in "opening_marks"), so that drawings already given out keep their marks when the house is
+  // changed: an opening added later that is the same as a fixed mark's takes it, other new ones are numbered after the
+  // fixed ones. `release`: the fixed marks taken away again (back to worked out; marks given by hand stay). The number
+  // of openings changed; one undo step.
+  Result<int> fixOpeningMarks(bool release = false);
   // docs/203: what a person worked out for daylight and ventilation of openings (法 28 条, 令 20 条):
   // the daylight factor (採光補正係数, 0 to 3) with its basis, and the area open for ventilation
   // (m²). Kept by opening id as attribute "opening_daylight" on the host; NaN leaves what is
@@ -1222,6 +1228,9 @@ class Modeler {
     // face from the corner. Empty: straight on its wall.
     std::string wrap;
     double wrapLength = 1820.0;
+    // Lane persona3a (K-11): its waterproofing (防水, e.g. FRP 防水 2 層) and drainage (排水, e.g. ドレン・オーバーフロー管)
+    // as the person gives them, said on the plans and asked for by the permit checks (stage 6). Empty: not given.
+    std::string waterproof, drain;
   };
   // The parts of a balcony as made (docs/167): its floor, its rail and its posts (world; a part
   // it has not is null). Refused when it was moved or reshaped by hand (no longer as made).

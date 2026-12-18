@@ -24,6 +24,7 @@
 #include "sbr/doc/EnergyHouse.h"  // docs/lanes/energy5.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
+#include "sbr/doc/DrawingSetCheck.h"
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
 #include "sbr/doc/WorkGrid.h"  // C9-1 (docs/lanes/ux4.md)
 #include "sbr/doc/SectionDetails.h"  // docs/lanes/kanabakari.md
@@ -310,12 +311,16 @@ void balconyArgs(const doc::Modeler& m, const json& a, doc::Modeler::BalconySpec
   if (a.contains("post_size")) s.postSize = number(a, "post_size");
   if (a.contains("wrap")) s.wrap = text(a, "wrap");
   if (a.contains("wrap_length")) s.wrapLength = number(a, "wrap_length");
+  if (a.contains("waterproof")) s.waterproof = text(a, "waterproof");  // lane persona3a (K-11)
+  if (a.contains("drain")) s.drain = text(a, "drain");
+  if (s.waterproof.size() > 120 || s.drain.size() > 120) throw ApiError("'waterproof' and 'drain' are at most 120 characters");
 }
 
 json balconyJson(const std::string& id, const doc::Modeler::BalconySpec& s) {
   return json{{"id", id}, {"host", s.host}, {"along", s.along}, {"side", s.side}, {"width", s.width}, {"depth", s.depth}, {"top", s.top},
               {"thickness", s.thickness}, {"rail", s.rail}, {"rail_height", s.railHeight}, {"floor_area", s.floorArea},
-              {"posts", s.posts}, {"post_size", s.postSize}, {"wrap", s.wrap}, {"wrap_length", s.wrapLength}};
+              {"posts", s.posts}, {"post_size", s.postSize}, {"wrap", s.wrap}, {"wrap_length", s.wrapLength},
+              {"waterproof", s.waterproof}, {"drain", s.drain}};  // lane persona3a (K-11)
 }
 
 // The stair sizes given in `a` put into `s` (the others stay).
@@ -3940,8 +3945,9 @@ const std::vector<CommandDef>& commands() {
        }},
       {"fit_walls_to_roof",
        "Walls made by create_wall stand up to the underside of 'roof' (create_roof): made tall enough, then cut "
-       "to it (gable-end walls get their triangle). 'walls': ids, or omit for every wall under the roof (its line "
-       "within the roof's outline, starting below its bearing height). They stay walls (length, type, openings "
+       "to it (gable-end walls get their triangle). 'walls': ids, or omit for the walls on the roof's outline (lane "
+       "persona1a: the outer and gable-end walls, their line within 300 mm of an outline side, starting below its bearing "
+       "height; the partitions inside stay at their height unless named). They stay walls (length, type, openings "
        "editable) and are fitted again when the roof or the wall changes or moves. Refused, with nothing "
        "changed, for a wall reshaped by hand or wholly above the roof. One undo step.",
        SCHEMA({"type": "object", "properties": {"roof": {"type": "string"}, "walls": {"type": "array", "items": {"type": "string"}}},
@@ -4321,6 +4327,16 @@ const std::vector<CommandDef>& commands() {
          const std::vector<std::size_t> which = openingNumbers(m, a);
          must(m.setOpeningMarks(text(a, "host"), which, textOr(a, "mark", ""), textOr(a, "product", "")));
          return json::object();
+       }},
+      {"fix_opening_marks",
+       "Lane persona3a (K-08): keep the openings' marks as they are now (drawings already given out): every opening "
+       "without a mark of its own gets its worked-out mark, kept as 'fixed'. Afterwards an opening added that is the same "
+       "as a fixed mark's (kind, inner / outer, size, fitting, fire) takes that mark, other new ones are numbered after "
+       "the fixed ones (nothing already drawn moves). 'release': true takes the fixed marks away again (marks given by "
+       "hand with set_opening_mark stay). Returns the number of openings changed. One undo step.",
+       SCHEMA({"type": "object", "properties": {"release": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) {
+         return json{{"changed", must(m.fixOpeningMarks(a.value("release", false)))}};
        }},
       {"set_opening_daylight",
        "docs/203: what you worked out for openings of 'host' ('openings': ids or indices, all when omitted): 'factor' "
@@ -5284,7 +5300,8 @@ const std::vector<CommandDef>& commands() {
        SCHEMA({"type": "object", "properties": {"host": {"type": "string"}, "at": {"type": "array"}, "along": {"type": "number"},
                "side": {"type": "integer"}, "width": {"type": "number"}, "depth": {"type": "number"}, "top": {"type": "number"},
                "thickness": {"type": "number"}, "rail": {"type": "string"}, "rail_height": {"type": "number"},
-               "floor_area": {"type": "string"}, "posts": {"type": "integer"}, "post_size": {"type": "number"}, "wrap": {"type": "string"}, "wrap_length": {"type": "number"}}, "required": ["host"]}),
+               "floor_area": {"type": "string"}, "posts": {"type": "integer"}, "post_size": {"type": "number"}, "wrap": {"type": "string"}, "wrap_length": {"type": "number"},
+               "waterproof": {"type": "string"}, "drain": {"type": "string"}}, "required": ["host"]}),  // lane persona3a: waterproof, drain
        [](doc::Modeler& m, const json& a) {
          doc::Modeler::BalconySpec spec = must(m.defaultBalcony(text(a, "host")));
          balconyArgs(m, a, spec);
@@ -5293,11 +5310,13 @@ const std::vector<CommandDef>& commands() {
        }},
       {"change_balcony",
        "A balcony made by create_balcony with other sizes or on another place of its wall: any of the words of "
-       "create_balcony but 'host'. It is made again (its name kept): the new id is returned. One undo step.",
+       "create_balcony but 'host'; and (lane persona3a) 'waterproof' (防水, e.g. FRP防水 2層) and 'drain' (排水, e.g. ドレン・"
+       "オーバーフロー管), words as given, said on the plans and by the permit checks' stage 6. It is made again (its name kept): the new id is returned. One undo step.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "at": {"type": "array"}, "along": {"type": "number"},
                "side": {"type": "integer"}, "width": {"type": "number"}, "depth": {"type": "number"}, "top": {"type": "number"},
                "thickness": {"type": "number"}, "rail": {"type": "string"}, "rail_height": {"type": "number"},
-               "floor_area": {"type": "string"}, "posts": {"type": "integer"}, "post_size": {"type": "number"}, "wrap": {"type": "string"}, "wrap_length": {"type": "number"}}, "required": ["id"]}),
+               "floor_area": {"type": "string"}, "posts": {"type": "integer"}, "post_size": {"type": "number"}, "wrap": {"type": "string"}, "wrap_length": {"type": "number"},
+               "waterproof": {"type": "string"}, "drain": {"type": "string"}}, "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          doc::Modeler::BalconySpec spec = must(m.balconySpec(text(a, "id")));
          balconyArgs(m, a, spec);
@@ -5403,6 +5422,9 @@ const std::vector<CommandDef>& commands() {
        "fitting a window. Marks are worked out again each time (they are the ones drawn on plans) unless given "
        "by hand (set_opening_mark: own_mark true; they stay, and worked-out numbers skip them). 'mixed' true: "
        "openings given one mark by hand differ in kind, fitting, size or product (the line shows the first). "
+       "Lane persona3a: 'fixed' marks kept by fix_opening_marks; 'products': a worked-out mark over openings of "
+       "different product numbers (or some without), as 'product (count)'. An outer wall's opening with a room of its "
+       "storey on both sides is inner (WD / WW). "
        "include_csv: true adds UTF-8 CSV (BOM) with Japanese headings.",
        SCHEMA({"type": "object", "properties": {"include_csv": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {
@@ -5412,14 +5434,16 @@ const std::vector<CommandDef>& commands() {
          for (const auto& t : s.types) {
            types.push_back({{"mark", t.mark}, {"kind", t.kind}, {"fitting", t.fitting}, {"width", t.width},
                             {"height", t.height}, {"count", t.count}, {"sills", t.sills}, {"own_mark", t.ownMark},
-                            {"product", t.product}, {"mixed", t.mixed}});
+                            {"product", t.product}, {"mixed", t.mixed},
+                            // lane persona3a: K-08 fixed marks, K-09 the products of a worked-out mark when they differ
+                            {"fixed", t.fixedMark}, {"products", t.products}});
            total += t.count;
          }
          for (const auto& r : s.rows)
            openings.push_back({{"mark", r.mark}, {"kind", r.kind}, {"fitting", r.fitting}, {"width", r.width},
                                {"height", r.height}, {"sill", r.sill}, {"host", r.host}, {"host_name", r.hostName},
                                {"id", r.openingId}, {"index", r.index}, {"level", r.level}, {"own_mark", r.ownMark},
-                               {"product", r.product},
+                               {"product", r.product}, {"fixed", r.fixedMark},
                                {"center", {r.center.X(), r.center.Y(), r.center.Z()}}});
          json result{{"types", types}, {"openings", openings}, {"count", total}};
          if (a.value("include_csv", false)) result["csv"] = doc::openingScheduleCsv(s);
@@ -5744,7 +5768,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
-         setSpec.purpose = textOr(a, "purpose", "all");  // lane submitset: the sheet numbers of the set chosen
+         setSpec.purpose = textOr(a, "purpose", doc::drawingChoices(m.document()).drawingSetPurpose);  // lane submitset (F-20: the project's choice by default): the sheet numbers of the set chosen
          if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
@@ -5806,7 +5830,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
-         setSpec.purpose = textOr(a, "purpose", "all");  // lane submitset
+         setSpec.purpose = textOr(a, "purpose", doc::drawingChoices(m.document()).drawingSetPurpose);  // lane submitset (F-20: the project's choice by default)
          if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
@@ -6705,10 +6729,13 @@ const std::vector<CommandDef>& commands() {
        "smoke exhaust; out of the rule but always 要確認; 'source' required), stove_zone: the finish within the こんろ zone, a name on the interior "
        "materials (set_interior_materials)}}. Never chosen from the wall's layers by guess. One undo step. permit_checks "
        "stage 10 compares them by the fire zone (法22条・法23条・法61条/令136条の2・法62条) and the elevations write them on "
-       "the outer walls in the 延焼のおそれのある部分.",
+       "the outer walls in the 延焼のおそれのある部分. 'building' (lane drawcheck §12): in a 防火地域 / 準防火地域, the building's "
+       "construction by 令第136条の2 (a code of part building: b_107 / b_108_4 第一号イ, b_107_2 / b_109_3 第二号イ, b_time 各号ロ "
+       "延焼防止時間); stage 10's row 建築物の防火上の構造 compares it with the 号 the storeys and the 延べ面積 give.",
        SCHEMA({"type": "object", "properties": {"wall": {"type": "string"}, "wall_cert": {"type": "string"},
                "eave": {"type": "string"}, "eave_cert": {"type": "string"}, "roof": {"type": "string"},
-               "roof_cert": {"type": "string"}, "source": {"type": "string"}, "kitchens": {"type": "object"}}}),
+               "roof_cert": {"type": "string"}, "source": {"type": "string"}, "kitchens": {"type": "object"},
+               "building": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          doc::FireEnvelope e;
          e.wall = a.value("wall", std::string());
@@ -6718,6 +6745,7 @@ const std::vector<CommandDef>& commands() {
          e.roof = a.value("roof", std::string());
          e.roofCert = a.value("roof_cert", std::string());
          e.source = a.value("source", std::string());
+         e.building = a.value("building", std::string());
          if (a.contains("kitchens")) {
            if (!a.at("kitchens").is_object()) throw ApiError("kitchens is an object {room id: {method, stove_zone}}");
            for (const auto& [room, k] : a.at("kitchens").items()) {
@@ -7684,7 +7712,7 @@ const std::vector<CommandDef>& commands() {
        "floor_beams main_and_secondary (default: 2nd-floor 大梁 along Y every second line and on wall lines, 小梁 across them, sections.floor_secondary_beam) | grid (the old layout); "
        "floor_buildup standard (default since lane ownerans1: the floor's layers on the 土台天端, joist or joistless, from first_floor_board / finish_thickness, else floor_type (a registered floor type's layers over the frame), else a 12 board on the joists and a 12 finish; the 1FL rises with them; a 1FL given in levels.first_fl stays and the foundation follows it; a frame made again keeps its levels and tells what does not fit) | as_given (0 when not given); result floor_buildup ""{source, levels, wanted_mm, shortfall_mm, foundation_rise_mm, layers, notes}), floor_type (name, define_type), "
        "interior_sills:[{from:[i,j],to:[i,j]}] (interior grid runs; one sill per bay; a first-floor girder on the same "
-       "line gives way there), sills_under_braces:true adds sills under first-storey braces on interior lines, "
+       "line gives way there), sills_under_braces (default true since lane persona1a K-03: sills under first-storey braces on interior lines; false leaves them out, told), "
        "spacing:{joist/rafter:{mode:equal_division|fixed_pitch,divisions:2,pitch:455}},sections:{role:catalog_id}, "
        "roof_framing:wagoya|noboribari or {main:…,lower:…} (lane nobori1, docs/406 その 22: per roof zone - main: the roof over the top storey, lower: the 下屋 - the 小屋組 is 和小屋 (wagoya, the default: 小屋梁・小屋束・母屋・垂木) or 登り梁 (noboribari: no 小屋梁 across and no 小屋束; 登り梁, role sloped_beam, along each roof plane's fall with their tops on the roof's underside, from the 桁 to the 棟木, the 棟木 on 束 over the 桁 at the walls and on the columns under it, raised to it; needs a roof made by create_roof over the zone, else 和小屋 and a warning). "
        "head_ties:true|false (lane framefix D-4: in a noboribari zone, the top storey's interior wall on a line across the fall (under the 棟木) with no "
@@ -8920,16 +8948,29 @@ const std::vector<CommandDef>& commands() {
        "the lower left). Estimates to look at, not a judgement. 'model' (the whole set only): what in the model shows "
        "wrongly on the sheets: frame_through_roof (rafters / hips / purlins standing through the top of the roof over "
        "them: lines on the roofing in elevations and the site plan; text, roof, members, most_mm) and wall_above_sill "
-       "(outer walls over a sill not carried down past it: the sill is bare in elevations; text, walls), counted in total. "
+       "(outer walls over a sill not carried down past it: the sill is bare in elevations; text, walls), room_without_floor, "
+       "wall_inputs_differ, mark_over_products (lane persona3a: the area table, the wall quantity's inputs and the door "
+       "schedule against the model), counted in total. "
        "'sheet': only that one (number such as A-15, "
-       "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep) as export_drawing_set. "
-       "The vicinity map's picture is not fetched here.",
+       "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
+       "(docs/lanes/drawcheck.md): each finding has 'severity' (error / warning) and, for the kinds below, 'basis' (where the rule "
+       "comes from); more kinds per sheet: mark_not_in_legend (a mark drawn on a structural sheet with no sample of its shape in the "
+       "legend), legend_sample_unused, structure_missing (the 基礎・土台伏図's columns and anchor bolts M12 / M16, an upper 床伏図's "
+       "columns below and beams' depths, the 小屋伏図's falls and pitches, the 矩計図's ground line and foundation height), "
+       "statement_missing (what 施行規則 第1条の3 asks the plans / sections for: 住宅用防災機器, 階段・手すり, 床高・防湿・換気孔・"
+       "ねずみよけ, 地盤面・各階の高さ・軒の出 ...; found on any sheet counts, 第6項), drawing_off_paper / drawing_off_frame (lines), "
+       "scale_mismatch (one kind of drawing at different scales), small_text (under 2.5 mm, or the person's smaller choice), "
+       "height_mismatch (one level - 地盤面, GL, each FL - at different heights on different sheets). 'model' also has "
+       "over_site_boundary (a roof, canopy, balcony, bay window or wall past the site's boundary: error on a road's side, 法第44条第1項; "
+       "warning on a neighbour's; part, edge, over_mm), fire_equipment_missing (warning: in a 防火地域 / 準防火地域, openings in the "
+       "延焼のおそれのある部分 with no 防火設備 given, 法第61条) and fire_opening_unread (openings whose storey could not be read). "
+       "'errors' and 'warnings' count them. 'content' false: only the words' checks of before.",
        SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "limit": {"type": "integer"},
-               "scale": {"type": "number"}, "purpose": {"enum": ["all", "submit", "keep"]}}}),
+               "scale": {"type": "number"}, "content": {"type": "boolean"}, "purpose": {"enum": ["all", "submit", "keep"]}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
-         setSpec.purpose = textOr(a, "purpose", "all");  // lane submitset
+         setSpec.purpose = textOr(a, "purpose", doc::drawingChoices(m.document()).drawingSetPurpose);  // lane submitset (F-20: the project's choice by default)
          if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes  // docs/250
          const auto set = doc::drawingSet(m.document(), setSpec);
@@ -8938,14 +8979,30 @@ const std::vector<CommandDef>& commands() {
          if (a.contains("sheet")) wanted = a["sheet"].is_number() ? std::to_string(a["sheet"].get<int>()) : a["sheet"].get<std::string>();
          const std::size_t limit = static_cast<std::size_t>(std::max(1, a.value("limit", 50)));
          json sheets = json::array();
-         std::size_t total = 0;
+         std::size_t total = 0, errors = 0, warnings = 0;
+         // Lane drawcheck: the sheets' contents (marks and legend, the structural sheets, the 施行規則's statements, papers,
+         // scales, words' heights), over the whole set (a scale is compared with the other sheets of its kind).
+         const auto contents = a.value("content", true) ? doc::checkDrawingSetContents(m.document(), *set)
+                                                        : std::vector<doc::DrawingSetFinding>{};
+         const auto tally = [&](const std::string& severity) { ++(severity == "error" ? errors : warnings); };
          for (std::size_t i = 0; i < set->sheets.size(); ++i) {
            if (!wanted.empty() && wanted != set->numbers[i] && wanted != std::to_string(i + 1) && wanted != set->names[i]) continue;
            json findings = json::array(), counts = json::object();
            for (const draw::SheetFinding& f : draw::checkSheet(set->sheets[i], limit)) {
-             findings.push_back({{"kind", f.kind}, {"text", f.text}, {"other", f.other},
+             findings.push_back({{"kind", f.kind}, {"severity", doc::drawingFindingSeverity(f.kind)}, {"text", f.text}, {"other", f.other},
                                  {"at", {std::round(f.at.X()), std::round(f.at.Y())}}, {"height", f.height}});
              counts[f.kind] = counts.value(f.kind, 0) + 1;
+             tally(doc::drawingFindingSeverity(f.kind));
+             ++total;
+           }
+           for (const doc::DrawingSetFinding& f : contents) {
+             if (f.sheet != i || findings.size() >= limit) continue;
+             json row = {{"kind", f.kind}, {"severity", f.severity}, {"text", f.text}, {"other", f.other}, {"basis", f.basis}};
+             if (f.hasAt) row["at"] = {std::round(f.at.X()), std::round(f.at.Y())};
+             if (f.height > 0) row["height"] = f.height;
+             findings.push_back(std::move(row));
+             counts[f.kind] = counts.value(f.kind, 0) + 1;
+             tally(f.severity);
              ++total;
            }
            sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->names[i]}, {"counts", counts},
@@ -8957,8 +9014,9 @@ const std::vector<CommandDef>& commands() {
          json model = json::array();
          if (wanted.empty())
            for (const auto& f : construction::membersThroughRoofs(m.document())) {
-             model.push_back({{"kind", "frame_through_roof"}, {"text", f.text}, {"roof", f.roof}, {"members", f.members},
-                              {"most_mm", std::round(f.most * 10) / 10}});
+             model.push_back({{"kind", "frame_through_roof"}, {"severity", doc::drawingFindingSeverity("frame_through_roof")}, {"text", f.text},
+                              {"roof", f.roof}, {"members", f.members}, {"most_mm", std::round(f.most * 10) / 10}});
+             tally(doc::drawingFindingSeverity("frame_through_roof"));
              ++total;
            }
          // Lane sillwall: outer walls over a sill that do not come down past it: the sill shows in elevations.
@@ -8970,7 +9028,8 @@ const std::vector<CommandDef>& commands() {
              model.push_back({{"kind", "wall_above_sill"},
                               {"text", "外壁 " + std::to_string(open.size()) + " 枚が、下の土台まで下りていません。立面図・断面図で、基礎の上の土台がむき出しに見えます。"
                                        "建築 › 木造 › 「外壁を土台まで下ろす（水切り）」（AI では fit_walls_to_sill）で下ろします"},
-                              {"walls", open}});
+                              {"walls", open}, {"severity", doc::drawingFindingSeverity("wall_above_sill")}});
+             tally(doc::drawingFindingSeverity("wall_above_sill"));
              ++total;
            }
          }
@@ -8980,11 +9039,89 @@ const std::vector<CommandDef>& commands() {
            if (!issues.empty()) {
              std::string joined;
              for (const std::string& t : issues) joined += (joined.empty() ? "" : "\n") + t;
-             model.push_back({{"kind", "earth_floor_not_shaped"}, {"text", joined}, {"count", issues.size()}});
+             model.push_back({{"kind", "earth_floor_not_shaped"}, {"severity", doc::drawingFindingSeverity("earth_floor_not_shaped")},
+                              {"text", joined}, {"count", issues.size()}});
+             tally(doc::drawingFindingSeverity("earth_floor_not_shaped"));
              ++total;
            }
          }
-         return json{{"sheets", sheets}, {"model", model}, {"total", total}};
+         // Lane drawcheck §12 (ペルソナ 2 G-02): a roof, a canopy, a balcony past the site's boundary (法第44条 on a road's side).
+         if (wanted.empty())
+           for (const doc::SiteOverhang& o : doc::siteOverhangs(m.document())) {
+             const std::string severity = o.road ? "error" : "warning";
+             model.push_back({{"kind", "over_site_boundary"}, {"severity", severity}, {"text", doc::siteOverhangText(o)},
+                              {"part", o.part}, {"edge", o.edge + 1}, {"road", o.road}, {"over_mm", std::round(o.overMm)},
+                              {"basis", o.road ? "建築基準法 第44条第1項（道路内の建築制限）" : "建築基準法施行令 第1条第一号（敷地）"}});
+             tally(severity);
+             ++total;
+           }
+         // Lane drawcheck §12 (ペルソナ 2 G-05): in a 防火地域 / 準防火地域, the openings in the 延焼のおそれのある部分 with no
+         // 防火設備 given (法第61条), and those whose storey could not be read (not compared at all).
+         if (wanted.empty()) {
+           const auto fire = doc::fireSpreadStudy(m.document(), false, true);
+           json missing = json::array(), unread = json::array();
+           for (const auto& r : fire.openings) {
+             if (r.status == doc::FireSpreadStudy::Status::EquipmentMissing) missing.push_back(r.row.mark.empty() ? r.row.host : r.row.mark);
+             if (r.status == doc::FireSpreadStudy::Status::Unchecked && r.note == "開口の所属階を確認")
+               unread.push_back(r.row.mark.empty() ? r.row.host : r.row.mark);
+           }
+           if (!missing.empty()) {
+             model.push_back({{"kind", "fire_equipment_missing"}, {"severity", "warning"},
+                              {"text", "延焼のおそれのある部分の外壁の開口 " + std::to_string(missing.size()) +
+                                           " か所に防火設備が未入力です（防火地域・準防火地域：建築基準法 第61条）。開口を選んで防火設備を入れます"
+                                           "（AI では set_opening_fire_equipment）。表「外壁・軒裏・開口部の延焼確認」に「防火設備が未入力」と出ています。"},
+                              {"openings", missing}, {"basis", "建築基準法 第61条"}});
+             tally("warning");
+             ++total;
+           }
+           if (!unread.empty()) {
+             model.push_back({{"kind", "fire_opening_unread"}, {"severity", "warning"},
+                              {"text", "開口 " + std::to_string(unread.size()) + " か所の階を読めず、延焼のおそれのある部分の照合をしていません"
+                                       "（開口が載る壁の階と、開口の高さを確かめます）。"},
+                              {"openings", unread}});
+             tally("warning");
+             ++total;
+           }
+         }
+         // Lane persona3a: what the sheets say differently of the same house after it was changed. K-02: rooms without
+         // a floor (counted as floor, the 求積図・計画概要 and stage 3 say it); K-04: the wall quantity's inputs no longer
+         // the model's; K-09: one mark over openings of different product numbers.
+         if (wanted.empty()) {
+           for (const doc::AreaRow& r : doc::areaTable(m.document()).rows) {
+             if (r.roomsWithoutFloor.empty()) continue;
+             std::string names;
+             for (const auto& n : r.roomsWithoutFloor) names += (names.empty() ? "" : "・") + n;
+             model.push_back({{"kind", "room_without_floor"}, {"severity", doc::drawingFindingSeverity("room_without_floor")}, {"level", r.level}, {"rooms", r.roomsWithoutFloor},
+                              {"area_m2", std::round(r.roomsWithoutFloorArea / 1e4) / 100},
+                              {"text", r.level + "：床（スラブ）の無い室 " + names + "。面積の表・求積図・計画概要では床として数えています。"
+                                       "床ならスラブツールで床を描き、吹抜けなら室を外します"}});
+             ++total;
+             tally("warning");
+           }
+           if (m.document().settings().wallCalculation != "{}")
+             if (const auto made = construction::checkWallQuantity(m.document())) {
+               const json report = json::parse(*made, nullptr, false);
+               if (report.is_object() && !report.value("model_differs", json::array()).empty()) {
+                 std::string text;
+                 for (const auto& d : report.at("model_differs")) text += (text.empty() ? "" : "\n") + d.value("text", std::string());
+                 model.push_back({{"kind", "wall_inputs_differ"}, {"severity", doc::drawingFindingSeverity("wall_inputs_differ")}, {"differs", report.at("model_differs")},
+                                  {"text", "壁量の計算の入力がモデルと違います（壁量計算表・見付面積算定図）：\n" + text}});
+                 ++total;
+             tally("warning");
+               }
+             }
+           for (const doc::OpeningTypeRow& t : doc::openingSchedule(m.document()).types) {
+             if (t.products.empty()) continue;
+             std::string list;
+             for (const auto& p : t.products) list += (list.empty() ? "" : "・") + p;
+             model.push_back({{"kind", "mark_over_products"}, {"severity", doc::drawingFindingSeverity("mark_over_products")}, {"mark", t.mark}, {"products", t.products},
+                              {"text", t.mark + "：同じ符号に品番の違う開口 " + list + "（建具表には 1 つしか出ません）"}});
+             ++total;
+             tally("warning");
+           }
+         }
+         return json{{"sheets", sheets}, {"model", model}, {"total", total}, {"errors", errors}, {"warnings", warnings},
+                     {"unfinished", set->unfinished}, {"unfinished_sheets", set->unfinishedSheets}};  // lane submitset (S-1)
        }},
       {"drawing_labels",
        "docs/365 (U4), 392 (U5): the words on the drawing set that can be moved by hand (members' marks, bracing and "
@@ -9126,11 +9263,15 @@ const std::vector<CommandDef>& commands() {
        "'roof_framing_sheets' (lane nobori3, docs/406 その 22): a frame with 登り梁 (generate_frame roof_framing): the 小屋伏図 as "
        "'one' sheet (default) or 'split' into 小屋伏図（桁の高さ） (the members other than the roof plane's) and 小屋伏図（登り梁） "
        "(登り梁・棟木・母屋・隅木・谷木・垂木), as 西ノ島町 S-17・S-18; a frame without 登り梁 keeps one. "
+       "'drawing_set_purpose' (lane submitset): the drawing set the project gives, 'all' (default), 'submit' or 'keep' (as "
+       "export_drawing_set's 'purpose'): the screen's 図面一式 and the AI's render / export / check_drawing_set and "
+       "permit_intake_review / intake_sheets give it when they are not told one. "
        "null or \"\" puts one back to its default. With none: what they are now. Returns "
        "drawing_choices.",
        SCHEMA({"type": "object", "properties": {"site_outline_dims": {"type": ["string", "null"]},
                "level_datum": {"type": ["string", "null"]}, "area_rounding": {"type": ["string", "null"]},
-               "daylight_height": {"type": ["string", "null"]}, "roof_framing_sheets": {"type": ["string", "null"]}}}),
+               "daylight_height": {"type": ["string", "null"]}, "roof_framing_sheets": {"type": ["string", "null"]},
+               "drawing_set_purpose": {"type": ["string", "null"]}}}),
        [](doc::Modeler& m, const json& a) {
          std::map<std::string, std::string> given;
          for (const auto& [key, value] : a.items()) {
@@ -9310,7 +9451,9 @@ const std::vector<CommandDef>& commands() {
        "cut, with the sections' sheet numbers. Lane submitset: 'purpose' all (default: every sheet), submit (the documents "
        "attached to the 確認申請: a 特定木造建築物's framing plans and 軸組図 left out, per 施行規則 第1条の3 第1項第1号イ(2), when "
        "set_project_outline structural_method is specification and the structure is timber; a 新3号 building's documents not to "
-       "attach; numbered anew) or keep (every sheet, the list's 区分 column saying 提出 / 保存のみ). Files that are there are not replaced: "
+       "attach; numbered anew) or keep (every sheet, the list's 区分 column saying 提出 / 保存のみ). With submit the words still 未入力 / "
+       "要確認 are counted ('unfinished', 'unfinished_sheets'; the cover and the list say 未完), and 'stop_when_unfinished' true "
+       "writes nothing then (default false: written, told). Files that are there are not replaced: "
        "refused, nothing written (a set of the same prefix in the folder is refused before the set is made). (One PDF of all the sheets: from the app's File menu.) 'format' layout (docs/185): "
        "one LayOut document '<prefix>drawings.layout' in 'folder', a page per sheet named by its number and name "
        "(needs the LayOut part of the SketchUp SDK).",
@@ -9318,7 +9461,7 @@ const std::vector<CommandDef>& commands() {
                "scale": {"type": "number"}, "paper": {"type": "string"}, "prefix": {"type": "string"},
                "project": {"type": "string"}, "author": {"type": "string"}, "date": {"type": "string"},
                "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"}, "sections": {"type": "boolean"},
-               "purpose": {"enum": ["all", "submit", "keep"]}},
+               "purpose": {"enum": ["all", "submit", "keep"]}, "stop_when_unfinished": {"type": "boolean"}},
                "required": ["folder"]}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec spec;
@@ -9331,7 +9474,7 @@ const std::vector<CommandDef>& commands() {
          spec.tablesWithPlan = a.value("tables_with_plan", false);
          spec.combineViews = a.value("combine_views", false);
          spec.sections = a.value("sections", true);
-         spec.purpose = textOr(a, "purpose", "all");  // lane submitset
+         spec.purpose = textOr(a, "purpose", doc::drawingChoices(m.document()).drawingSetPurpose);  // lane submitset (F-20: the project's choice by default)
          if (!doc::validDrawingSetPurpose(spec.purpose)) throw ApiError("'purpose': all, submit or keep");
          const std::string format = textOr(a, "format", "dxf");
          if (format != "dxf" && format != "jww" && format != "layout") throw ApiError("'format': dxf, jww or layout");
@@ -9355,6 +9498,13 @@ const std::vector<CommandDef>& commands() {
            }
          spec.cache = apiDrawingSetCache();  // lane perfdrawings: the set made once for the app
          const auto set = must(doc::drawingSet(m.document(), spec));
+         // Lane submitset (模擬審査 S-1): the application set with words still 未入力・要確認 is written (its cover and list say
+         // 未完) unless the person asks to stop then.
+         if (a.value("stop_when_unfinished", false) && set.unfinished > 0) {
+           std::string where;
+           for (const auto& s : set.unfinishedSheets) where += (where.empty() ? "" : "／") + s;
+           throw ApiError("「未入力」「要確認」が " + std::to_string(set.unfinished) + " か所残っているので書き出しません（何も書いていません）：" + where);
+         }
          if (format == "layout") {
            const std::filesystem::path& file = layoutFile;
            if (std::filesystem::exists(file, error)) throw ApiError("'" + file.filename().u8string() + "' is there already (nothing was written)");
@@ -9365,7 +9515,8 @@ const std::vector<CommandDef>& commands() {
              pages.push_back({{"number", set.numbers[i]}, {"name", set.names[i]}, {"paper", set.sheets[i].paper}});
            }
            must(draw::writeLayout(set.sheets, names, file.u8string()));
-           return json{{"path", file.u8string()}, {"pages", pages}, {"notes", set.notes}};
+           return json{{"path", file.u8string()}, {"pages", pages}, {"notes", set.notes}, {"unfinished", set.unfinished},
+                       {"unfinished_sheets", set.unfinishedSheets}};
          }
          std::vector<std::filesystem::path> paths;
          for (std::size_t i = 0; i < set.sheets.size(); ++i) {
@@ -9381,7 +9532,7 @@ const std::vector<CommandDef>& commands() {
            must(format == "jww" ? draw::writeJww(set.sheets[i], path) : draw::writeDxf(set.sheets[i], path));
            files.push_back({{"number", set.numbers[i]}, {"name", set.names[i]}, {"path", path}, {"paper", set.sheets[i].paper}});
          }
-         return json{{"sheets", files}, {"notes", set.notes}};
+         return json{{"sheets", files}, {"notes", set.notes}, {"unfinished", set.unfinished}, {"unfinished_sheets", set.unfinishedSheets}};
        }},
       {"import_dae",
        "Import a COLLADA (.dae) file (e.g. exported from SketchUp Pro): each mesh an object, triangles joined "
@@ -9584,7 +9735,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"move_opening", "list_openings"}, {"delete_openings", "list_openings"}, {"point_opening_fitting", "list_openings"},
       {"set_opening_fittings", "list_openings"}, {"change_opening_type", "list_openings"},
       {"define_fitting_type", "list_fitting_types"}, {"remove_fitting_type", "list_fitting_types"},
-      {"set_opening_mark", "list_openings"}, {"set_opening_daylight", "list_openings"},
+      {"set_opening_mark", "list_openings"}, {"set_opening_daylight", "list_openings"}, {"fix_opening_marks", "opening_schedule"},  // lane persona3a
       {"set_opening_veranda", "list_openings"}, {"set_opening_no_fitting", "list_openings"}, {"set_opening_performance", "list_openings"},
       {"set_opening_fire_equipment", "list_openings"}, {"apply_daylight_factors", "list_openings"},
       // rooms

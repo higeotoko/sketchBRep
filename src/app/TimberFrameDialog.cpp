@@ -206,6 +206,15 @@ void MainWindow::showTimberFrameDialog() {
     initial.merge_patch(json::parse(state).at("inputs"));
     if (grid.empty() && initial.contains("grid")) grid = initial.at("grid").get<std::string>();
   }
+  // Lane persona1a (F-11・F-12): a new frame starts from the model: its grid (the only one, when none is picked) and its
+  // bays, its storeys, its 軒高; made new or again, the walls with openings go in as opening_hosts (まぐさ・窓台, no column
+  // in an opening).
+  const json start = construction::frameStartFromModel(modeler_, grid);
+  if (frame.empty()) {
+    if (grid.empty() && start.contains("grid")) grid = start.at("grid").get<std::string>();
+    for (const char* key : {"x_bays", "y_bays", "storeys", "eave_height"})
+      if (start.contains(key)) initial[key] = start.at(key);
+  }
   // Lane handfix: the grid's axis names, for the tables given in grid numbers.
   QStringList xNames, yNames;
   if (const auto* g = grid.empty() ? nullptr : modeler_.gridSpec(grid)) {
@@ -241,6 +250,10 @@ void MainWindow::showTimberFrameDialog() {
       : tr("今の架構「%1」を、下の入力で作り直します（入力は今の架構の物）。プレビューしてから確定できます。<br>").arg(frameName);
   if (frame.empty() && frames > 1)
     head += tr("<b>架構が %1 個あります。作り直す時は、その架構を選んでから開いてください（このままでは新しく作ります）。</b><br>").arg(frames);
+  if (frame.empty())  // lane persona1a (F-11)
+    for (const auto& note : start.value("notes", json::array())) head += QString::fromStdString(note.get<std::string>()) + tr("。<br>");
+  if (frame.empty())
+    head += tr("床・基礎は、モデルの 1FL（レベル）の下に組みます（土台と床が入らない時は、その事をプレビューで知らせます）。<br>");
   auto* intro = new QLabel(head + tr("梁せいは仮の値、金物の製品と継手は未選定です。構造の照査は行いません。"));
   intro->setWordWrap(true);
   layout->addWidget(intro);
@@ -819,7 +832,7 @@ void MainWindow::showTimberFrameDialog() {
   form->addRow(tr("柱を自動で立てない通り芯"), secondary);
   auto* underBraces = new QCheckBox(tr("1階の内部の筋かい壁の下にも土台を入れる"), settings);
   underBraces->setObjectName(QStringLiteral("timberSillsUnderBraces"));
-  underBraces->setChecked(initial.value("sills_under_braces", false));
+  underBraces->setChecked(initial.value("sills_under_braces", true));  // lane persona1a (K-03): on by default
   form->addRow(underBraces);
   // docs/366 (U3): the stock the sills (and beams) are cut from, and how far past a column a sill's joint goes
   // (docs/362: no column stands on a joint; the bolts follow the MLIT manual 図3-41).
@@ -1078,6 +1091,15 @@ void MainWindow::showTimberFrameDialog() {
   inputs["beam_joint_offset_mm"] = beamOffset->value();  // lane struct3
   inputs["beam_supports"] = beamSupports->isChecked() ? "auto" : "none";
   inputs["opening_side_columns"] = sideColumns->isChecked() ? "auto" : "none";  // lane opening-columns
+  {  // lane persona1a (F-12): the walls with openings now, with those the frame had
+    json hosts = json::array();
+    for (const auto& h : initial.value("opening_hosts", json::array()))
+      if (h.is_string() && modeler_.document().find(h.get<std::string>())) hosts.push_back(h);  // a wall since erased: left out
+    for (const auto& h : start.value("opening_hosts", json::array()))
+      if (std::find(hosts.begin(), hosts.end(), h) == hosts.end()) hosts.push_back(h);
+    if (!hosts.empty()) inputs["opening_hosts"] = hosts;
+    if (!hosts.empty() && !initial.contains("omit_columns_in_openings")) inputs["omit_columns_in_openings"] = true;
+  }
   // Lane frame-roof: auto is the default and is not written (on regeneration a given off is taken back to it).
   if (!overhangMembers->isChecked())  // lane posts (D-16)
     inputs["overhang_members"] = "off";

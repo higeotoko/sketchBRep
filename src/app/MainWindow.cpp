@@ -148,6 +148,7 @@
 #include "sbr/Units.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/SubmissionSet.h"  // lane submitset
+#include "sbr/doc/DrawingStyle.h"  // lane submitset (F-20)
 #include "sbr/geom/FaceRef.h"
 #include "sbr/geom/Measure.h"
 
@@ -1333,6 +1334,8 @@ void MainWindow::buildUi() {
       else if (key == QStringLiteral("post_size")) spec.postSize = value;
       else if (key == QStringLiteral("wrap")) spec.wrap = text.toStdString();
       else if (key == QStringLiteral("wrap_length")) spec.wrapLength = value;
+      else if (key == QStringLiteral("waterproof")) spec.waterproof = text.toStdString();  // lane persona3a (K-11)
+      else if (key == QStringLiteral("drain")) spec.drain = text.toStdString();
       else return;
       const auto changed = modeler_.changeBalcony(id, spec);
       if (!changed) {
@@ -2662,7 +2665,8 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   auto showPlane = [this, level] {
     const bool plan = viewport_->lockedView() == Viewport::StandardView::Top;
     const QString height = QString::fromStdString(units::formatLength(viewport_->workOffset(), 0));
-    const QString name = viewport_->workOffsetName();
+    // lane persona1a (U-16): a frame's own level by its label (「木造架構 1 1FL」 → 「1FL」)
+    const QString name = QString::fromStdString(doc::levelLabel(modeler_.document(), viewport_->workOffsetName().toStdString()));
     QString text = plan ? tr("平面: %1").arg(name.isEmpty() ? height : tr("%1（%2）").arg(name, height)) : tr("平面で描く");
     if (plan && viewport_->planCut())
       text += tr("　FL+%1 で切断").arg(QString::fromStdString(units::formatLength(*viewport_->planCut() - viewport_->workOffset(), 0)));
@@ -3525,7 +3529,7 @@ void MainWindow::buildAiBridge() {
     }
     if (a.contains("scale")) spec.scale = a["scale"].get<double>();  // docs/250: e.g. 20 to look at corners
     spec.combineViews = a.value("combine_views", false);  // docs/306
-    spec.purpose = a.value("purpose", std::string("all"));  // lane submitset
+    spec.purpose = a.value("purpose", doc::drawingChoices(modeler_.document()).drawingSetPurpose);  // lane submitset (F-20)
     if (!doc::validDrawingSetPurpose(spec.purpose)) throw std::runtime_error("'purpose': all, submit or keep");
     // Lane perfdrawings2 (docs/lanes/perfdrawings2.md): one sheet asked for by its number or name (no PDF): that sheet
     // alone is made where its place in the set can be known without the rest (doc::drawingSetSheet: the drawings before
@@ -3613,7 +3617,7 @@ void MainWindow::buildAiBridge() {
       }
     }
     if (!wanted.empty() && picked.empty()) throw std::runtime_error("no sheet '" + wanted + "' in the set");
-    json out = {{"sheets", sheets}, {"notes", set->notes}};
+    json out = {{"sheets", sheets}, {"notes", set->notes}, {"unfinished", set->unfinished}, {"unfinished_sheets", set->unfinishedSheets}};
     if (all) out["pdf"] = QDir::toNativeSeparators(pdf).toStdString();
     if (!tilesMessage.isEmpty()) out["tiles"] = tilesMessage.toStdString();
     if (!picked.empty()) {
@@ -7083,6 +7087,7 @@ doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tables
   if (const auto map = doc::vicinityMapOf(document)) spec.vicinity = fetchVicinityPicture(*map, tilesMessage);
   // Lane perfdrawings: the app's one cache: what F6 made is what is written, and written again while nothing changed.
   spec.cache = doc::sharedDrawingSetCache();
+  spec.purpose = doc::drawingChoices(document).drawingSetPurpose;  // lane submitset (F-20): the project's choice
   return spec;
 }
 }  // namespace
@@ -7299,7 +7304,9 @@ void MainWindow::showSchedulesDialog() {
       for (double s : t.sills) sills << length(s);
       const QStringList cells{QString::fromStdString(t.mark), kindText(t.kind), QString::fromStdString(t.fitting), length(t.width),
                               length(t.height), QString::number(t.count), sills.join(QStringLiteral(" / ")), QString::fromStdString(t.product),
-                              t.mixed ? tr("種類・建具・大きさ・品番の違う開口が混ざっています") : t.ownMark ? tr("手で決めた符号") : QString()};
+                              t.mixed ? tr("種類・建具・大きさ・品番の違う開口が混ざっています")
+                              : !t.products.empty() ? tr("品番の違う開口が混ざっています（品番なしを含む）")  // lane persona3a (K-09)
+                              : t.fixedMark ? tr("固定した符号") : t.ownMark ? tr("手で決めた符号") : QString()};
       for (int c = 0; c < cells.size(); ++c) types->setItem(row, c, new QTableWidgetItem(cells[c]));
       total += t.count;
     }
@@ -7323,6 +7330,25 @@ void MainWindow::showSchedulesDialog() {
                         tr("合計 %1 か所・符号 %2 種類。符号は、種類・建具・幅・高さが同じ開口に同じものを付けます（W = 窓、D = 扉、O = 建具のない開口）。"
                            "平面に出る符号と同じです。モデルを変えると付け直します。手で決めた符号と品番（壁のプロパティの「開口」で入れる）は、そのまま残ります。")
                             .arg(total).arg(openings.types.size())));
+    // Lane persona3a (K-08): the marks kept as they are (drawings given out), so that openings added later do not move them.
+    const bool anyFixed = std::any_of(openings.rows.begin(), openings.rows.end(), [](const doc::OpeningRow& r) { return r.fixedMark; });
+    auto* fix = new QPushButton(anyFixed ? tr("符号の固定を外す") : tr("今の符号を固定する"));
+    fix->setObjectName(QStringLiteral("fixOpeningMarks"));
+    fix->setToolTip(anyFixed ? tr("固定した符号を外し、モデルから付け直す符号に戻します（手で決めた符号はそのまま）。Ctrl+Z で戻せます")
+                             : tr("図を出した後に開口を足しても、今の符号が動かないようにします。同じ種類・大きさの開口は同じ符号に入り、"
+                                  "新しい物は後ろの番号になります。Ctrl+Z で戻せます"));
+    connect(fix, &QPushButton::clicked, &dialog, [this, &dialog, anyFixed] {
+      const auto changed = modeler_.fixOpeningMarks(anyFixed);
+      if (!changed) {
+        reportError(tr("符号を固定できません: %1").arg(userMessage(QString::fromStdString(changed.error()))));
+        return;
+      }
+      setStatus(anyFixed ? tr("符号の固定を外しました（開口 %1 か所。Ctrl+Z で戻せます）").arg(*changed)
+                         : tr("今の符号を固定しました（開口 %1 か所。Ctrl+Z で戻せます）").arg(*changed));
+      refreshPanels();
+      dialog.accept();
+    });
+    box->addWidget(fix, 0, Qt::AlignLeft);
     tabs->addTab(page, tr("建具表"));
   }
   {
@@ -10287,7 +10313,8 @@ void MainWindow::showFireSpreadReview() {
       TopoDS_Compound highlighted;
       builder.MakeCompound(highlighted);
       for (const auto& entry : study->openings)
-        if (entry.status == doc::FireSpreadStudy::Status::EquipmentReview && !entry.marker.IsNull())
+        if ((entry.status == doc::FireSpreadStudy::Status::EquipmentReview ||
+             entry.status == doc::FireSpreadStudy::Status::EquipmentMissing) && !entry.marker.IsNull())
           builder.Add(highlighted, entry.marker);
       if (highlighted.NbChildren() > 0) shapes.emplace_back(highlighted, openingColor);
     }

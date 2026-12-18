@@ -552,6 +552,7 @@ struct Plan {
   std::vector<FloorLevel> levels;
   std::map<std::string, std::string> levelIds;
   std::map<std::string, double> heights;
+  bool levelsFromModel = false;  // lane persona1a (F-10): the frame stands on the model's GL / 1FL / 2FL
   json warnings = json::array(), spacing = json::array();
   std::vector<Opening> openings;
   std::set<std::string> keys;
@@ -1055,6 +1056,43 @@ struct Plan {
                     : fromType               ? "floor_type"
                     : floorBuildup == "standard" ? "standard" : "as_given";
     const double structure = floor1 == "joist" ? section("joist").depth : ply;
+    // Lane persona1a (F-10, ペルソナ点検 若手・平屋): a new frame on a model that already has its storeys' levels (named
+    // exactly GL, 1FL, 2FL: レベル編集, the walls and rooms drawn on them) stands on them: its 1FL is the model's 1FL (the
+    // foundation follows it down, as a 1FL given by the designer does), its GL the model's GL, a two-storey frame's 2FL the
+    // model's 2FL. Before, the frame added levels of its own (「木造架構 1 1FL」 +624 beside the model's 1FL +500): the
+    // storeys were counted twice (地上 2 階・延べ面積 2 倍・同じ平面図 2 枚). Only when the sill and the floor fit under the
+    // model's 1FL over its GL; else the frame makes its own as before and says the two 1FL apart. Given levels win.
+    if (!regenerating) {
+      json given = inputs.value("levels", json::object());
+      const auto named = [&](const char* title) -> const FloorLevel* {
+        for (const auto& l : levels)
+          if (l.name == title) return &l;
+        return nullptr;
+      };
+      const FloorLevel* fl = named("1FL");
+      const bool open = given.is_object() && !given.contains("first_fl") && !given.contains("foundation_top") &&
+                        !given.contains("sill_top") && !inputs.contains("foundation_top");
+      if (open && fl) {
+        const FloorLevel* g = given.contains("gl") ? nullptr : named("GL");
+        const double glZ = g ? g->elevation : gridWorld.TranslationPart().Z();
+        const double foot = fl->elevation - (structure + wantBoard + wantFinish) - section("sill").depth - sillPacking();
+        if (foot >= glZ - 1e-6) {
+          given["first_fl"] = fl->id;
+          if (g) given["gl"] = g->id;
+          if (const FloorLevel* f2 = storeys == 2 && !given.contains("second_fl") ? named("2FL") : nullptr;
+              f2 && f2->elevation > fl->elevation + 1)
+            given["second_fl"] = f2->id;
+          inputs["levels"] = given;
+          levelsFromModel = true;
+          warnings.push_back("架構は、モデルの階のレベル（1FL +" + keyNumber(fl->elevation) + (given.contains("second_fl") ? "・2FL" : "") +
+                             "）に合わせて組みました（基礎天端・土台天端をその下に合わせ、架構の 1FL を別に作りません）");
+        } else {
+          warnings.push_back("モデルの 1FL（+" + keyNumber(fl->elevation) + "）の下に、土台と床（" + keyNumber(structure + wantBoard + wantFinish) +
+                             " mm と土台・パッキン）が GL の上で組めないので、架構は自分の 1FL を作りました。階として数える 1FL が 2 つになります。"
+                             "レベル編集で 1FL を上げてから作り直すか、架構の levels.first_fl を渡してください");
+        }
+      }
+    }
     // the 1FL the designer gave (a number, or a level by id or name); a frame made again binds every level
     const json spec = inputs.value("levels", json::object());
     std::optional<double> heldFl;
@@ -2062,7 +2100,16 @@ struct Plan {
         (bay == 2 ? inside : outline) += 1;
       }
       if (inside == 0) {
-        need(!explicitRun, "The perimeter already has sills; give interior grid runs only");
+        // Lane persona1a (K-01, ペルソナ点検 工務店): made again after the plan grew (a 下屋 added), a run kept from the
+        // former frame may now lie on the outline: it has the perimeter sill there, so it is left out and told. A run
+        // given for a new frame on the outline is refused, in words for a person (the English kept for the AI).
+        const std::string where = "通り芯の番号 [" + std::to_string(i) + "," + std::to_string(j) + "]〜[" + std::to_string(u) + "," + std::to_string(v) + "]";
+        if (explicitRun && regenerating) {
+          warnings.push_back("内部の土台の区間（" + where + "）は、今の平面では外周の上なので、外周の土台にしました（内部の土台としては作りません）");
+          return;
+        }
+        need(!explicitRun, "内部の土台の区間（" + where + "）は、どこも外周の上です（外周には土台があります）。内部の区間だけを渡します"
+                           "（The perimeter already has sills; give interior grid runs only）");
         return;
       }
       if (alongX) { for (int k = i; k < u; ++k) if (full.bayX(k, j) == 2) innerSills.insert({k, j, k + 1, j}); }
@@ -2073,12 +2120,32 @@ struct Plan {
       // Lane bearingwall (M-5): add_bearing_wall's run (if_inside) is a sill where its bays are inside the plan only.
       run(s.at("from"), s.at("to"), !s.value("if_inside", false));
     }
-    const bool underBraces = inputs.value("sills_under_braces", false);
+    // Lane persona1a (K-03, ペルソナ点検 工務店): a first-storey brace inside the plan stands on a sill (土台) by default: a
+    // brace runs from 横架材 to 横架材 (令第45条), and an outer wall that became inner (a 下屋 added) kept its braces but
+    // lost its perimeter sill, the braced wall standing on the floor posts. sills_under_braces: false leaves them out (as
+    // before, told).
+    const bool underBraces = inputs.value("sills_under_braces", true);
     std::size_t missing = 0;
     for (const auto& brace : inputs.value("braces", json::array())) {
       if (integer(brace, "storey", 1, 1, storeys) != 1) continue;
       // Lane bearingwall (M-5): a brace put in by add_bearing_wall (sill: true) has its sill like sills_under_braces.
-      if (underBraces || brace.value("sill", false)) { run(brace.at("from"), brace.at("to"), false); continue; }
+      if (brace.value("sill", false)) { run(brace.at("from"), brace.at("to"), false); continue; }
+      if (underBraces) {  // lane persona1a (K-03): the default; a brace with a bay outside the plan is left to its own refusal
+        const json a = brace.at("from"), b = brace.at("to");
+        bool inPlan = a.is_array() && b.is_array() && a.size() == 2 && b.size() == 2;
+        if (inPlan) {
+          const int i = a[0], j = a[1], u = b[0], v = b[1];
+          inPlan = full.contains(i, j) && full.contains(u, v) && (i == u || j == v) && (i != u || j != v);
+          if (inPlan && j == v)
+            for (int k = std::min(i, u); k < std::max(i, u); ++k) inPlan = inPlan && full.bayX(k, j) > 0;
+          else if (inPlan)
+            for (int k = std::min(j, v); k < std::max(j, v); ++k) inPlan = inPlan && full.bayY(i, k) > 0;
+        }
+        if (inPlan) {
+          run(brace.at("from"), brace.at("to"), false);
+          continue;
+        }
+      }
       const json a = brace.at("from"), b = brace.at("to");
       const int i = a[0], j = a[1], u = b[0], v = b[1];
       // Lane lshape: the bays on the outline stand on the perimeter sill; the others need an interior one.
@@ -2366,6 +2433,7 @@ struct Plan {
     const char* sourceName = buildupSource == "inputs" ? "入力の値" : buildupSource == "floor_type" ? "床の種類の層"
                              : buildupSource == "standard" ? "標準の積み上げ（住宅の仕様の慣行の目安：根太の上の下地合板 12・仕上げ 12）"
                                                            : "入力のまま（無い層は 0）";
+    out["levels_from_model"] = levelsFromModel;  // lane persona1a (F-10)
     out["floor_buildup"] = {{"mode", floorBuildup},
                             {"source", buildupSource},
                             {"source_text", sourceName},
@@ -7270,9 +7338,23 @@ struct Plan {
         front.attributes["overhang_member"] = posts ? "バルコニーの受け梁（受け柱の上）" : "鼻先の梁（バルコニー）";
         note["beams"] = made;
         note["front_beam"] = "balcony/" + o.id + "/front";
-        note["status"] = posts ? "受け柱" : shortBack ? "要確認" : "目安を満たす";
+        // Lane persona1a (K-12, ペルソナ点検 工務店): the balcony's ends past the first / last cantilever (the line at an end on
+        // the house's outline gets none: the side wall's 胴差 and the corner's column are there) are carried by nothing:
+        // told, never 「目安を満たす」. How to carry them (a post, a beam out from the corner column) is the design's.
+        json bare = json::array();
+        if (!posts) {
+          const double first = std::min(runs.front().along, runs.back().along), last = std::max(runs.front().along, runs.back().along);
+          if (first - side->s0 > 100) bare.push_back({{"from_mm", std::round(side->s0)}, {"to_mm", std::round(first)}});
+          if (side->s1 - last > 100) bare.push_back({{"from_mm", std::round(last)}, {"to_mm", std::round(side->s1)}});
+        }
+        if (!bare.empty()) note["unsupported_ends"] = bare;
+        note["status"] = posts ? "受け柱" : (shortBack || !bare.empty()) ? "要確認" : "目安を満たす";
         note["rule"] = "跳ね出し梁の引き込み（家の中へ入る長さ）は、跳ね出しの長さの 2 倍以上（慣行の目安・要確認。法の値はありません）";
         overhangMemberNotes.push_back(note);
+        if (!bare.empty())
+          warnings.push_back("要確認：" + o.name + "：バルコニーの端 " + bare.dump() +
+                             "（mm、壁に沿った位置）は跳ね出し梁・鼻先の梁で受けていません（端の通りが家の外周で、側の胴差と隅の柱がある所です）。"
+                             "受け柱（posts）にするか、隅の柱から持ち出す梁など受け方を設計で決めてください");
         warnings.push_back(std::string(posts ? "" : "要確認：") + o.name + "：2階の床梁 " + std::to_string(runs.size()) + " 本を外へ " +
                            mm(reach) + " 延ばし" + (posts ? "、先の梁を受け柱で受けました" : "て跳ね出し梁にし、先に鼻先の梁を渡しました") +
                            "（胴差は跳ね出し梁で切りました）。" +
@@ -7890,3 +7972,55 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
   }
 }
 }  // namespace sbr::doc
+
+namespace sbr::construction {
+nlohmann::json frameStartFromModel(const doc::Modeler& modeler, const std::string& pickedGrid) {
+  using json = nlohmann::json;
+  const doc::Document& d = modeler.document();
+  json out = {{"opening_hosts", json::array()}, {"notes", json::array()}};
+  std::string grid = pickedGrid;
+  if (grid.empty()) {
+    std::vector<std::string> grids;
+    for (const doc::Object& o : d.objects())
+      if (modeler.gridSpec(o.id)) grids.push_back(o.id);
+    if (grids.size() == 1) {
+      grid = grids.front();
+      out["notes"].push_back("モデルの通り芯（1 つ）を使います");
+    } else if (grids.size() > 1) {
+      out["notes"].push_back("通り芯が " + std::to_string(grids.size()) + " つあります。使う通り芯を選んでから開きます");
+    }
+  }
+  if (const auto* g = grid.empty() ? nullptr : modeler.gridSpec(grid)) {
+    out["grid"] = grid;
+    out["x_bays"] = static_cast<int>(g->x.size()) - 1;
+    out["y_bays"] = static_cast<int>(g->y.size()) - 1;
+  }
+  // The model's own floor levels (a frame's are named "<frame> 1FL": with a space).
+  std::vector<const doc::FloorLevel*> floors;
+  for (const doc::FloorLevel& l : d.settings().levels)
+    if (l.name.find(' ') == std::string::npos && l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0 &&
+        l.basement != "yes")
+      floors.push_back(&l);
+  std::sort(floors.begin(), floors.end(), [](const auto* a, const auto* b) { return a->elevation < b->elevation; });
+  if (floors.size() == 1 || floors.size() == 2) {
+    out["storeys"] = static_cast<int>(floors.size());
+    const double top = floors.back()->elevation;
+    for (const doc::FloorLevel& l : d.settings().levels)
+      if (l.name.find(' ') == std::string::npos && (l.name.find("軒高") != std::string::npos || l.name.find("桁天端") != std::string::npos) &&
+          l.elevation > top + 100) {
+        out["eave_height"] = l.elevation - top;
+        out["notes"].push_back("最上階FL→桁天端 は、レベル「" + l.name + "」と「" + floors.back()->name + "」の差");
+        break;
+      }
+  }
+  for (const doc::Object& o : d.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "wall") continue;
+    const auto list = modeler.openings(o.id);
+    if (list.ok() && !list->empty()) out["opening_hosts"].push_back(o.id);
+  }
+  // as frame_from_walls: a column standing in a door or window is left out (G-6; one at a brace's end stays, G-5)
+  if (!out.at("opening_hosts").empty()) out["omit_columns_in_openings"] = true;
+  return out;
+}
+}  // namespace sbr::construction

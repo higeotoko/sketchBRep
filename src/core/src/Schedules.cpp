@@ -1,6 +1,7 @@
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "sbr/doc/Schedules.h"
 #include "sbr/Units.h"  // lane persona1b (G-18): the north in degrees and minutes
+#include "sbr/doc/DrawingSetCheck.h"  // lane drawcheck §12: siteOverhangs
 #include "sbr/doc/DraftTables.h"  // lane draftfix2
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
@@ -107,6 +108,7 @@
 #include <mutex>                      // lane f6 (DrawingSetCache)
 #include "sbr/doc/SheetParts.h"       // lane hfinish
 #include "sbr/doc/SubmissionSet.h"    // lane submitset
+#include <type_traits>                // lane submitset
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
 #include "sbr/geom/Stair.h"
@@ -148,6 +150,18 @@ std::string fittingName(const nlohmann::json& fitting) {
 }
 
 long tenths(double v) { return std::lround(v * 10.0); }
+
+// Lane persona3a (K-08): a fitting's name without its hand (左 / 右 吊元, 左 / 右へ引く): doors and windows that differ only
+// in hand are one line of the schedule (勝手違い), as 建具表 have them; the plans show each one's swing.
+std::string handless(std::string name) {
+  for (const char* hand : {"左吊元", "右吊元"}) {
+    for (auto at = name.find(hand); at != std::string::npos; at = name.find(hand)) name.replace(at, std::string(hand).size(), "吊元");
+  }
+  for (const char* hand : {"左へ引く", "右へ引く"}) {
+    for (auto at = name.find(hand); at != std::string::npos; at = name.find(hand)) name.replace(at, std::string(hand).size(), "引く");
+  }
+  return name;
+}
 
 std::string number(double v, int decimals) {
   char text[48];
@@ -252,6 +266,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         row.mark = given->value("mark", std::string());
         row.ownMark = !row.mark.empty();
         row.product = given->value("product", std::string());
+        row.fixedMark = row.ownMark && given->value("fixed", false);  // lane persona3a (K-08)
       }
       if (const auto given = performance.find(op.id); given != performance.end() && given->is_object()) {
         row.uValue = given->value("u", -1.0);
@@ -283,6 +298,25 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
       if (attribute(o, "wall_type").empty()) {
         const gp_Vec away = gp_Vec(op.normal) * (op.depth / 2 + 200.0);
         row.inner = inRoom(op.center.Translated(away)) && inRoom(op.center.Translated(-away));
+      } else if (!row.inner) {
+        // Lane persona3a (K-08): an outer wall with a room of its own storey on both sides of the opening (a 下屋 added
+        // against it) is inside there: a door between rooms is WD, not AD (the rooms of the storey below kept out).
+        const gp_Vec away = gp_Vec(op.normal) * (op.depth / 2 + 200.0);
+        const auto sameStorey = [&](const gp_Pnt& p) {
+          if (!rooms) rooms = Modeler::roomsIn(document);
+          for (const RoomInfo& r : *rooms) {
+            if (!r.closed || r.centre.size() < 3 || r.at.Z() > op.bottom + 1.0 || op.bottom - r.at.Z() > 2500.0) continue;
+            bool inside = false;
+            for (std::size_t i = 0, j = r.centre.size() - 1; i < r.centre.size(); j = i++) {
+              const gp_Pnt& a = r.centre[i];
+              const gp_Pnt& b = r.centre[j];
+              if ((a.Y() > p.Y()) != (b.Y() > p.Y()) && p.X() < (b.X() - a.X()) * (p.Y() - a.Y()) / (b.Y() - a.Y()) + a.X()) inside = !inside;
+            }
+            if (inside) return true;
+          }
+          return false;
+        };
+        row.inner = sameStorey(op.center.Translated(away)) && sameStorey(op.center.Translated(-away));
       }
       row.host = o.id;
       row.hostName = o.name;
@@ -307,8 +341,9 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
   };
   // docs/336: a 防火設備 is another product: openings given one get a line (and mark) of their own.
   auto keyOf = [&](const OpeningRow& r) {
+    const std::string fitting = handless(r.fitting);  // lane persona3a (K-08): 勝手違い in one line
     return Key{groupOf(r), tenths(r.width), tenths(r.height),
-               r.fireSpec.empty() ? r.fitting : r.fitting + "|防火設備|" + r.fireSpec + "|" + r.fireCertification};
+               r.fireSpec.empty() ? fitting : fitting + "|防火設備|" + r.fireSpec + "|" + r.fireCertification};
   };
   auto sill = [](OpeningTypeRow& t, double value) {
     if (std::none_of(t.sills.begin(), t.sills.end(), [&](double s) { return tenths(s) == tenths(value); })) t.sills.push_back(value);
@@ -337,14 +372,48 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
     ++t.count;
     sill(t, r.sill);
   }
+  // Lane persona3a (K-08): marks fixed by Modeler::fixOpeningMarks: an opening added later that is the same as a fixed
+  // mark's (kind, side, size, fitting, fire) takes that mark; other new ones are numbered after the fixed ones, so the
+  // marks already on drawings do not move.
+  std::map<Key, std::string> fixedMarks;
+  int fixedUpTo[5] = {0, 0, 0, 0, 0};
+  {
+    static const char* const prefixes[5] = {"AW", "WW", "AD", "WD", "O"};
+    for (const OpeningRow& r : out.rows) {
+      if (!r.fixedMark || given.count(r.mark) == 0 || given.at(r.mark).mixed) continue;
+      fixedMarks.emplace(keyOf(r), r.mark);
+      for (int k = 0; k < 5; ++k) {
+        const std::string p = prefixes[k];
+        if (r.mark.size() > p.size() && r.mark.compare(0, p.size(), p) == 0 &&
+            std::all_of(r.mark.begin() + static_cast<long>(p.size()), r.mark.end(), [](char c) { return c >= '0' && c <= '9'; }))
+          fixedUpTo[k] = std::max(fixedUpTo[k], std::stoi(r.mark.substr(p.size())));
+      }
+    }
+  }
+  for (OpeningRow& r : out.rows) {
+    if (r.ownMark) continue;
+    const auto fixed = fixedMarks.find(keyOf(r));
+    if (fixed == fixedMarks.end()) continue;
+    r.mark = fixed->second;
+    r.ownMark = r.fixedMark = true;  // in its fixed line from here on
+    OpeningTypeRow& t = given[r.mark];
+    ++t.count;
+    sill(t, r.sill);
+    if (t.product != r.product) t.mixed = true;
+  }
   // The others: worked out, skipping numbers taken by hand.
   std::map<Key, OpeningTypeRow> types;
+  std::map<Key, std::map<std::string, int>> productsOf;  // lane persona3a (K-09)
   for (const OpeningRow& r : out.rows) {
     if (r.ownMark) continue;
+    ++productsOf[keyOf(r)][r.product];
+    const bool first = !types.count(keyOf(r));
     OpeningTypeRow& t = types[keyOf(r)];
     t.kind = r.kind;
     t.inner = r.inner;
-    t.fitting = r.fitting;
+    if (first) t.fitting = r.fitting;
+    else if (t.fitting != r.fitting && t.fitting.find("（勝手違いあり）") == std::string::npos)
+      t.fitting = handless(t.fitting) + "（勝手違いあり）";  // lane persona3a (K-08)
     t.width = r.width;
     t.height = r.height;
     t.fireSpec = r.fireSpec;
@@ -352,18 +421,23 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
     ++t.count;
     sill(t, r.sill);
   }
-  int numbers[5] = {0, 0, 0, 0, 0};
+  int numbers[5] = {fixedUpTo[0], fixedUpTo[1], fixedUpTo[2], fixedUpTo[3], fixedUpTo[4]};
   static const char* const prefixes[5] = {"AW", "WW", "AD", "WD", "O"};
   std::map<Key, std::string> marks;
   std::vector<OpeningTypeRow> lines;
   for (auto& [key, t] : types) {
     const int k = std::get<0>(key);
+    if (const auto& p = productsOf[key]; p.size() > 1)  // lane persona3a (K-09)
+      for (const auto& [product, n] : p) t.products.push_back((product.empty() ? std::string("品番なし") : product) + "（" + std::to_string(n) + " か所）");
     do t.mark = std::string(prefixes[k]) + std::to_string(++numbers[k]);
     while (given.count(t.mark));
     marks[key] = t.mark;
     lines.push_back(t);
   }
-  for (auto& [mark, t] : given) lines.push_back(t);
+  for (auto& [mark, t] : given) {
+    t.fixedMark = std::any_of(out.rows.begin(), out.rows.end(), [&](const OpeningRow& r) { return r.fixedMark && r.mark == mark; });
+    lines.push_back(t);
+  }
   auto order = [](const OpeningTypeRow& t) { return t.kind == "window" ? 0 : t.kind == "door" ? 1 : 2; };
   std::stable_sort(lines.begin(), lines.end(), [&](const OpeningTypeRow& a, const OpeningTypeRow& b) { return order(a) < order(b); });
   for (OpeningTypeRow& t : lines) {
@@ -1190,15 +1264,32 @@ std::vector<PermitCheck> permitGridChecks(const Document& document) {
   if (levels.empty()) {
     out.push_back({"階（レベル）", "未入力", "階の名前と床の高さ（1FL 0、2FL 2900 など）を設定します。", {}, true});
   } else {
+    // Lane persona1a (F-25): the levels are not the storeys. A level counts as a storey when its name ends in FL (isFloorLevelName,
+    // as the area table and the storeys count them); the others (GL, 基礎天端, 軒高 ...) are heights. Two levels of one storey's
+    // name (1FL and 「木造架構 1 1FL」) count the storey twice (F-10): told.
     std::string list;
     int storeys = 0;
+    std::map<std::string, std::vector<const FloorLevel*>> byStorey;  // "1FL" -> the levels of that name
     for (const FloorLevel& l : levels) {
       list += (list.empty() ? "" : "　") + l.name + " " + number(l.elevation, 0);
-      // Lane persona1b (F-25): a storey is a level named …FL (1FL, 2FL), as everywhere else; 軒高・GL are levels only.
-      if (l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0) ++storeys;
+      if (!isFloorLevelName(l.name)) continue;
+      ++storeys;
+      const auto space = l.name.rfind(' ');
+      byStorey[space == std::string::npos ? l.name : l.name.substr(space + 1)].push_back(&l);
     }
     out.push_back({"階（レベル）", "入力済み",
-                   "レベル " + std::to_string(levels.size()) + " つ（階 " + std::to_string(storeys) + "）　" + list + "（mm）", {}});
+                   "レベル " + std::to_string(levels.size()) + " つ（うち階として数える物 " + std::to_string(storeys) +
+                       "：名前が FL で終わるレベル）　" + list + "（mm）",
+                   {}});
+    for (const auto& [storey, same] : byStorey) {
+      if (same.size() < 2) continue;
+      std::string names;
+      for (const FloorLevel* l : same) names += (names.empty() ? "" : "・") + l->name + " +" + number(l->elevation, 0);
+      out.push_back({"同じ階のレベルが 2 つ以上", "要確認",
+                     "階の名前「" + storey + "」のレベルが " + std::to_string(same.size()) + " つあります（" + names +
+                         "）。どちらも階に数えられ、階数・延べ面積・平面図が重なります。レベル編集で 1 つにします（架構の 1FL なら、架構をモデルの 1FL に合わせて作り直します）。",
+                     {}, true});
+    }
   }
 
   std::vector<ObjectId> grids, walls, wallsOffLevel, wallsOffGrid, members, membersOffGrid;
@@ -1279,6 +1370,19 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
       details += "\n内法面積を出せない室 " + std::to_string(row.innerMissing) + "（壁の面が単純な形でない）。";
     if (row.unreadableWalls > 0) {
       details += "\n形を直接変えた壁 " + std::to_string(row.unreadableWalls) + " 枚は壁として読んでいません。";
+      attention = true;
+    }
+    // Lane persona3a (K-02): the floor area the tables and the 求積図 write beside the wall lines' area, and why they differ.
+    if (row.legalKnown) {
+      details += "\n法の床面積 " + m2(row.legalFloor) + "（求積図・計画概要の値）";
+      if (row.voidArea > 0.0) details += "、壁芯の範囲のうち床の無い所 " + m2(row.voidArea) + " は入れていない（吹抜けなど）";
+      details += "。";
+    }
+    if (!row.roomsWithoutFloor.empty()) {
+      std::string names;
+      for (const auto& n : row.roomsWithoutFloor) names += (names.empty() ? "" : "・") + n;
+      details += "\n床（スラブ）の無い室：" + names + "（" + m2(row.roomsWithoutFloorArea) +
+                 "）。床面積には入れた。床ならスラブツールで床を描き、吹抜けなら室を外します。";
       attention = true;
     }
     out.push_back({row.level + " の平面", attention ? "要確認" : "入力済み", details, {}, attention});
@@ -1415,7 +1519,8 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
         out.push_back({"開口を通る柱・間柱・筋かい", "要確認",
                        "壁の開口の中を通る柱・間柱・筋かい " + std::to_string(through.size()) + " 本（" + where +
                            "）。架構を開口より先に作った時や、開口を後から動かした時に残ります。\n"
-                           "開口のある壁を opening_hosts に入れて架構を作り直す（間柱は開口で切られ、まぐさ・窓台が入る）か、柱の位置を見直します。",
+                           "木造 › 木造架構を作成・作り直し で架構を作り直すと、開口のある壁を全部見て組み直します（間柱は開口で切られ、まぐさ・窓台が入る。"
+                           "AI は generate_frame の opening_hosts に開口のある壁）。または柱の位置を見直します。",
                        through, true});
       }
     }
@@ -1555,6 +1660,10 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
     }
   }
   if (roofs == 0) out.push_back({"屋根", "未入力", "屋根ツールで外周を描き、勾配と軒の出を入れます。", {}, true});
+  // Lane drawcheck §12 (ペルソナ 2 G-02): a roof (its eaves), a canopy, a balcony past the site's boundary: 規定外 on a road's
+  // side (法第44条第1項), 要確認 on a neighbour's.
+  for (const SiteOverhang& o : siteOverhangs(document))
+    out.push_back({"敷地境界を越える部分（" + o.name + "）", o.road ? "規定外" : "要確認", siteOverhangText(o), {o.part}, true});
 
   std::vector<ObjectId> canopies;
   std::string canopyDetails;
@@ -1576,12 +1685,22 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
     out.push_back({"庇", "入力済み", details, canopies});
   }
 
-  std::vector<ObjectId> balconies;
-  std::string balconyDetails;
+  std::vector<ObjectId> balconies, balconiesOpen;
+  std::string balconyDetails, balconyMissing;
   for (const Object& o : document.objects()) {
     if (attribute(o, "kind") != "balcony") continue;
     const nlohmann::json b = nlohmann::json::parse(attribute(o, "balcony"), nullptr, false);
     balconies.push_back(o.id);
+    // Lane persona3a (K-11): its waterproofing and drainage, given or not (the plans say them; nothing is assumed).
+    if (b.is_object()) {
+      std::string lacking;
+      if (b.value("waterproof", std::string()).empty()) lacking += "防水";
+      if (b.value("drain", std::string()).empty()) lacking += std::string(lacking.empty() ? "" : "・") + "排水";
+      if (!lacking.empty()) {
+        balconiesOpen.push_back(o.id);
+        balconyMissing += "\n" + o.name + "：" + lacking + "が未入力";
+      }
+    }
     if (!b.is_object() || balconies.size() > 5) continue;
     const std::string how = b.value("floor_area", std::string());
     const std::string floor = how == "count" ? "床面積に入れる（手で選択）" : how == "exclude" ? "床面積に入れない（手で選択）"
@@ -1589,12 +1708,21 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
     balconyDetails += "\n" + o.name + "　出 " + mm(b.value("depth", 0.0)) + "　幅 " + mm(b.value("width", 0.0));
     if (b.value("posts", 0) > 0) balconyDetails += "　柱 " + std::to_string(b.value("posts", 0)) + " 本";
     balconyDetails += "　" + floor;
+    if (!b.value("waterproof", std::string()).empty()) balconyDetails += "　防水 " + b.value("waterproof", std::string());
+    if (!b.value("drain", std::string()).empty()) balconyDetails += "　排水 " + b.value("drain", std::string());
   }
   if (!balconies.empty()) {
     std::string details = "バルコニー " + std::to_string(balconies.size()) + " 個" + balconyDetails;
     if (balconies.size() > 5) details += "\nほか " + std::to_string(balconies.size() - 5) + " 個";
     details += "\n建築面積・床面積への入り方は面積の表の注にあります（docs/163・167・175）。";
     out.push_back({"バルコニー", "入力済み", details, balconies});
+    // Lane persona3a (K-11): the balcony's waterproofing and drainage are on the plans and sections (the app does not
+    // choose them): asked for until given.
+    if (!balconiesOpen.empty())
+      out.push_back({"バルコニーの防水・排水", "未入力",
+                     "バルコニーの防水（例：FRP防水）と排水（例：ドレン・オーバーフロー管）を入れると、平面図の注に出ます："
+                     "バルコニーを選んで属性の「防水」「排水」（AI は change_balcony の waterproof・drain）。" + balconyMissing,
+                     balconiesOpen, true});
   }
 
   for (PermitCheck& c : porchRoofChecks(document)) out.push_back(std::move(c));  // docs/lanes/porch.md
@@ -1660,7 +1788,20 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
                                 // lane gridframe: Lw given as it is (the person's value, its source)
                                 (row.value("lw_given", false) ? "\n" + row.value("lw_basis", std::string()) : std::string());
     const std::string name = row.value("name", floor);  // the storey's name for people (floor: its id)
-    out.push_back({name + " " + directionName(direction) + "の壁量", stateOf(status), details, wallsOf(floor, direction),
+    // Lane persona3a (K-04): the inputs differ from the model (the house changed after they were given): looked at.
+    std::string stale;
+    for (const auto& d : row.value("input_differs", nlohmann::json::array())) stale += "\n" + d.get<std::string>();
+    std::string rough;  // the 見付面積 against the model's rough estimate: said, not judged
+    for (const auto& d : row.value("input_notes", nlohmann::json::array()))
+      rough += "\n参考：" + d.get<std::string>() + "（差が大きい：入力を確かめる。概算は粗いので、これだけでは要確認にしない）";
+    if (!stale.empty() && status == "pass") {
+      out.push_back({name + " " + directionName(direction) + "の壁量", "要確認",
+                     details + "\n入力がモデルと違います（形を変えた後、入れ直していない？）：" + stale +
+                         "\n木造の壁量の窓で値を確かめて入れ直します（AI は structure_assist の suggested_wall_floors を見て set_wall_calculation）。" + rough,
+                     wallsOf(floor, direction), true});
+      continue;
+    }
+    out.push_back({name + " " + directionName(direction) + "の壁量", stateOf(status), details + stale + rough, wallsOf(floor, direction),
                    status != "pass"});
   }
   for (const auto& row : report.value("quarter_balance", nlohmann::json::array())) {
@@ -5072,6 +5213,19 @@ std::vector<PermitCheck> permitSetChecks(const Document& document) {
   std::vector<std::string> mixed;
   for (const OpeningTypeRow& t : openingSchedule(document).types)
     if (t.mixed) mixed.push_back(t.mark);
+  // Lane persona3a (K-09): a worked-out mark over openings of different product numbers (or some without one).
+  std::string products;
+  for (const OpeningTypeRow& t : openingSchedule(document).types) {
+    if (t.products.empty()) continue;
+    std::string list;
+    for (const auto& p : t.products) list += (list.empty() ? "" : "・") + p;
+    products += "\n" + t.mark + "：" + list;
+  }
+  if (!products.empty())
+    out.push_back({"建具の品番", "要確認",
+                   "同じ符号にまとめた開口で、品番が違う（または無い）物があります：" + products +
+                       "\n品番は建具表に 1 つしか出ません。壁のプロパティの「開口」で品番をそろえるか、違う物なら符号を分けて付けます。",
+                   {}, true});
   if (!mixed.empty()) {
     std::string marks;
     for (const auto& m : mixed) marks += (marks.empty() ? "" : "、") + m;
@@ -6140,7 +6294,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   };
   std::vector<std::string> basementsLeftOut, basementsKept;
   std::vector<TopoDS_Shape> storeyPlans;  // within the wall lines, per storey (for the building area)
-  std::vector<std::string> noSlab, voids, noWalls;
+  std::vector<std::string> noSlab, voids, noWalls, withoutFloor;
   bool stairsArriving = false;
   for (const FloorLevel& level : levels) {
     if (&storeyOf(level) != &level) continue;
@@ -6265,14 +6419,52 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
           item.assumedFloor = true;
         }
         noSlab.push_back(level.name);
-      } else if (const auto floor = joined(floorParts)) {
+      } else if (auto floor = joined(floorParts)) {
+        // Lane persona3a (K-02): a closed region with a room (not a 吹抜け) and no floor anywhere in it is floor too, as a
+        // storey with no floor at all is (a room added later, its slab not drawn, was left out of the floor area on 1F
+        // and counted on 2F): counted, and said. A region with some floor keeps its void out (a 吹抜け beside a hall).
+        std::vector<TopoDS_Shape> assumed;
+        for (const auto& outline : Modeler::enclosedOutlines(document, level.elevation)) {
+          std::vector<std::string> names;
+          for (const RoomRow& r : rooms.rows) {
+            if (!r.counted || r.level != level.name || r.name.find("吹抜") != std::string::npos) continue;
+            bool inside = false;
+            for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
+              const gp_Pnt& a = outline[i];
+              const gp_Pnt& b = outline[j];
+              if ((a.Y() > r.at.Y()) != (b.Y() > r.at.Y()) &&
+                  r.at.X() < (b.X() - a.X()) * (r.at.Y() - a.Y()) / (b.Y() - a.Y()) + a.X())
+                inside = !inside;
+            }
+            if (inside) names.push_back(r.name);
+          }
+          if (names.empty()) continue;
+          const auto region = slice(outline);
+          if (!region) continue;
+          BRepAlgoAPI_Common common(*region, *floor);
+          if (!common.IsDone() || common.HasErrors() || geom::volume(common.Shape()) > 1e4) continue;  // some floor in it
+          assumed.push_back(*region);
+          row.roomsWithoutFloorArea += geom::volume(*region);
+          for (auto& n : names) row.roomsWithoutFloor.push_back(std::move(n));
+        }
+        if (!assumed.empty()) {
+          floorParts.insert(floorParts.end(), assumed.begin(), assumed.end());
+          if (const auto more = joined(floorParts)) floor = more;
+          if (evidence) evidence->floors[level.name].roomsWithoutFloor = row.roomsWithoutFloor;
+          std::string names;
+          for (const auto& n : row.roomsWithoutFloor) names += (names.empty() ? "" : "・") + n;
+          withoutFloor.push_back(level.name + "（" + names + "）");
+        }
         const auto both = geom::booleanCombine(geom::BooleanOp::Intersect, {*enclosedSlice, *floor});
         if (both) {
           row.legalFloor = geom::volume(both.value());
           if (evidence) evidence->floors[level.name].counted = *both;
         }
         else row.legalKnown = false;
-        if (both && areaOf(enclosedSlice) - row.legalFloor > 1e4) voids.push_back(level.name);  // more than 0.01 m2 without floor
+        if (both && areaOf(enclosedSlice) - row.legalFloor > 1e4) {  // more than 0.01 m2 without floor
+          voids.push_back(level.name);
+          row.voidArea = areaOf(enclosedSlice) - row.legalFloor;
+        }
       }
     } else if (row.unreadableWalls == 0) {
       // No walls enclose anything on this storey (a floor only, a roof deck): no floor area.
@@ -6550,6 +6742,12 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     std::string names;
     for (const auto& n : noWalls) names += (names.empty() ? "" : "・") + n;
     out.legalNotes.push_back(names + "：床（スラブ）はあるが、壁で囲まれた所が無いので、床面積は 0 とした（屋上・バルコニーなどなら、その扱いは未評価）。");
+  }
+  if (!withoutFloor.empty()) {  // lane persona3a (K-02)
+    std::string names;
+    for (const auto& n : withoutFloor) names += (names.empty() ? "" : "・") + n;
+    out.legalNotes.push_back(names + "：室があるのに床（スラブ）が無いので、壁で囲まれた所を床として数えた（床の無い階と同じ扱い）。"
+                                     "吹抜けなら室を外し、床ならスラブを描く（段階 3 で要確認）。");
   }
   if (!voids.empty()) {
     std::string names;
@@ -7632,12 +7830,18 @@ draw::Table scheduleTable(const Document& document, int which) {
         const nlohmann::json floor = floors.count(id) ? floors.at(id) : nlohmann::json::object();
         t.rows.push_back({row.value("name", id), direction, num(floor, "area_m2", 2), num(row, "earthquake_cm_m2", 1), cm(row, "earthquake_m"),
                           num(floor, direction == "X" ? "wind_x_m2" : "wind_y_m2", 2), windCoefficient, cm(row, "wind_m"),
-                          cm(row, "required_m"), cm(row, "existing_m"), state(row.value("status", std::string())),
+                          cm(row, "required_m"), cm(row, "existing_m"),
+                          // lane persona3a (K-04): inputs that differ from the model are looked at, not 参考値内
+                          row.contains("input_differs") && row.value("status", std::string()) == "pass" ? std::string("要確認")
+                                                                                                         : state(row.value("status", std::string())),
                           // Lane drawlabels (D-28「理由が空欄」): what the 照合 is, when no reason was given.
                           !reasons(row).empty()                              ? reasons(row)
                           : row.value("status", std::string()) == "pass"     ? std::string("存在壁量 ≧ 必要壁量（地震・風の大きい方）")
                           : row.value("status", std::string()) == "fail"     ? std::string("存在壁量が必要壁量に足りない")
                                                                               : std::string("入力が足りず照合していない")});
+        for (const auto& d : row.value("input_differs", nlohmann::json::array()))  // lane persona3a (K-04)
+          if (std::find(t.notes.begin(), t.notes.end(), "要確認：入力がモデルと違う：" + d.get<std::string>()) == t.notes.end())
+            t.notes.push_back("要確認：入力がモデルと違う：" + d.get<std::string>());
         // Lane gridframe: Lw given as it is (the person's value and its source), said under the table once per storey.
         if (row.value("lw_given", false) && direction == "X")
           t.notes.push_back(row.value("name", id) + "：" + row.value("lw_basis", std::string()));
@@ -8239,6 +8443,12 @@ std::string specKeyOf(const Document& document, const DrawingSetSpec& given) {
 PersistentSettings settingsForDrawings(const Document& document) {
   PersistentSettings now = PersistentSettings::of(document.settings());
   now.labelPlacements = "{}";
+  // Lane submitset (F-20): the set's purpose kept with the drawing choices is the spec's (DrawingSetSpec::purpose), not
+  // what the views are made of: choosing another set does not make them again.
+  if (auto style = nlohmann::json::parse(now.drawingStyle, nullptr, false); style.is_object() && style.contains("drawing_set_purpose")) {
+    style.erase("drawing_set_purpose");
+    now.drawingStyle = style.dump();
+  }
   return now;
 }
 std::string wholeKeyOf(const DrawingSetCache::Entry& c, const Document& document, const DrawingSetSpec& given) {
@@ -8495,6 +8705,31 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // Lane hdraw: what is put on a made view before it is laid out, in one place: the set lays each drawing out twice (to choose
   // its scale and paper, then again with the sheet numbers and the cut marks), and a step put in one of the two only (the
   // sheet notes, before) was not on the sheets of the set. Both layouts call this.
+  // Lane submitset (模擬審査 S-4・S-6): the words of a sheet of the application set: no pointer to a framing plan left out (a
+  // 特定木造建築物), the calculation notes as the designer's (SubmissionSet.h). Other sets: as they are.
+  const SubmissionRules submission(document);
+  const bool submitting = given.purpose == "submit";
+  const auto submitted = [&](const std::string& t) {
+    return asSubmittedCalculation(submission.timber().applies() ? withoutFramingSheets(t) : t);
+  };
+  const auto submittedList = [&](std::vector<std::string>& list) {
+    for (auto& n : list) n = submitted(n);
+    list.erase(std::remove_if(list.begin(), list.end(), [](const std::string& n) { return n.empty(); }), list.end());
+  };
+  const auto asSubmitted = [&](auto& thing) {
+    if (!submitting) return;
+    if constexpr (std::is_same_v<std::decay_t<decltype(thing)>, draw::Table>) {
+      for (auto& row : thing.rows)
+        for (auto& cell : row) cell = submitted(cell);
+      submittedList(thing.notes);
+    } else {
+      submittedList(thing.calculationNotes);
+      submittedList(thing.notes);
+      for (auto& i : thing.items)
+        if (i.kind == draw::Item::Kind::Text) i.text = submitted(i.text);
+      for (auto& m : thing.bracingMarks) m.text = submitted(m.text);
+    }
+  };
   const auto finishView = [&](const std::string& name, const draw::ViewSpec& spec, bool groundTableApart, draw::View& v) {
     v.spec.title = spec.title;  // the drawing's own name in its caption; the sheet's (with its tables) in the title block
     markDetailDrawings(document, v);  // A6-6 (docs/lanes/kanabakari.md): the 展開記号 and 矩計図 cuts on the plans
@@ -8512,6 +8747,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         v.calculationNotes.push_back(words);
       }
     }
+    asSubmitted(v);  // lane submitset
   };
   std::set<std::string> preparedEarly;  // lane perfdrawings3: the drawings whose hidden lines were worked out while planning
   // Sections (docs/132).
@@ -8577,7 +8813,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // docs/295: the timber frame's floor and roof framing are the framing plans' (伏図); the columns stay.
     view.excludeTags = planExcludedTags();
     view.wallsBelow = levels[i].elevation;  // docs/298: the storey below's walls
-    view.title = levels[i].name + " 平面図";
+    view.title = levelLabel(document, levels[i].name) + " 平面図";  // lane persona1a (U-16)
     planned.push_back({view.title, view, std::nullopt, {}});
   }
   if (levels.empty()) {
@@ -9252,7 +9488,6 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   }  // lane perfdrawings2: planned
   // Lane submitset (SubmissionSet.h): the sheets not attached to the 確認申請 marked, and left out of the application set.
   if (!validDrawingSetPurpose(spec.purpose)) return R::failure("出す範囲（purpose）は all・submit・keep のどれかです");
-  const SubmissionRules submission(document);
   std::vector<std::string> leftOut;
   bool framingSheets = false;
   for (Planned& p : planned) {
@@ -9277,6 +9512,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           kept.push_back(Planned{t.title, std::nullopt, std::move(t), {}});
     }
     planned = std::move(kept);
+    // Lane submitset (模擬審査 S-4・S-6): the sheets kept do not point at the framing plans left out, and their calculation
+    // notes are the designer's (SubmissionSet.h); the views made below are written so in finishView.
+    for (Planned& p : planned) {
+      if (p.table) asSubmitted(*p.table);
+      for (draw::Table& t : p.beside) asSubmitted(t);
+      if (p.made) asSubmitted(*p.made);
+    }
     // A 特定木造建築物's plans in its application set: the beams over each storey, up to the next storey's cut
     // (表二（一）の各階平面図: 構造耐力上主要な部分である部材の位置及び寸法; DrawingPlanBeams.cpp). With the framing plans
     // in the set (全部・保存用), the plans stay as they were: the beams are the 伏図's.
@@ -9387,6 +9629,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     sheetSpec.scale = p.scale > 0 ? p.scale : spec.scale;
     sheetSpec.paper = p.paper.empty() ? spec.paper : p.paper;  // lane drawmarks (§11)
     sheetSpec.title = spec.title;
+    sheetSpec.forSubmission = spec.purpose == "submit";  // lane submitset
     sheetSpec.labelPlacements = placements;  // docs/365
     sheetSpec.labelEdits = labelEdits;  // lane f6
     sheetSpec.title.drawing = p.name;
@@ -9652,6 +9895,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     sheetSpec.scale = spec.scale;
     sheetSpec.paper = p && p->table && !fixedPaper ? "auto" : p && !p->paper.empty() ? p->paper : spec.paper;  // lane drawmarks (§11)
     sheetSpec.title = spec.title;
+    sheetSpec.forSubmission = spec.purpose == "submit";  // lane submitset
     sheetSpec.labelPlacements = placements;  // docs/365
     sheetSpec.labelEdits = labelEdits;  // lane f6
     sheetSpec.title.drawing = names[i];
@@ -9787,6 +10031,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       sheetSpec.scale = spec.scale;
       sheetSpec.paper = spec.paper;
       sheetSpec.title = spec.title;
+      sheetSpec.forSubmission = spec.purpose == "submit";  // lane submitset
+    sheetSpec.forSubmission = spec.purpose == "submit";  // lane submitset
       sheetSpec.labelPlacements = placements;  // docs/365
       sheetSpec.labelEdits = labelEdits;  // lane f6
       sheetSpec.title.drawing = name;
@@ -9810,8 +10056,20 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   }
   // Cut marks and their sheet numbers can change which paper a plan needs.
   // Build the index from the final layouts.
+  // Lane submitset (模擬審査 S-1): the application set says what is left to decide (未入力・要確認), on its list and cover.
+  std::vector<std::string> unfinishedShort;
+  if (spec.purpose == "submit")
+    for (std::size_t i = 0; i < out.sheets.size(); ++i) {
+      const auto [missing, check] = unfinishedWords(out.sheets[i]);
+      if (missing + check == 0) continue;
+      out.unfinished += missing + check;
+      out.unfinishedSheets.push_back(out.numbers[i] + " " + out.names[i] + "：" +
+                                     (missing ? "未入力 " + std::to_string(missing) : std::string()) +
+                                     (missing && check ? "・" : "") + (check ? "要確認 " + std::to_string(check) : std::string()));
+      unfinishedShort.push_back(out.numbers[i] + "（" + std::to_string(missing + check) + "）");
+    }
   draw::Table list;
-  list.title = drawingListTitle(spec.purpose);  // lane submitset
+  list.title = drawingListTitle(spec.purpose) + (out.unfinished > 0 ? "（未完）" : "");  // lane submitset
   list.headers = {"図番", "図面名", "縮尺", "用紙"};
   // Lane submitset: which of the sheets go to the application (a column when some do not, or for the kept set).
   std::vector<std::string> keptOnly;
@@ -9836,6 +10094,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   list.notes = {"モデルから作った図面です。図面を変えた時は、もう一度書き出してください。表紙（" + number(0) + "）に目的・凡例があります。"};
   // Lane smallfix7: 新3号・建築士の設計 (given): the documents not to attach (AttachmentExemption.cpp).
   if (auto exempt = attachmentExemptionListNote(document, out.numbers, out.names); !exempt.empty()) list.notes.push_back(exempt);
+  if (out.unfinished > 0) list.notes.push_back(unfinishedListNote(out.unfinished, unfinishedShort));  // lane submitset (S-1)
   for (auto& n : submission.listNotes(spec.purpose, spec.purpose == "submit" ? leftOut : keptOnly, framingSheets))
     list.notes.push_back(std::move(n));  // lane submitset
   draw::SheetSpec listSpec;
@@ -9882,7 +10141,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     coverSpec.labelEdits = labelEdits;  // lane f6
     coverSpec.title.drawing = "表紙";
     coverSpec.title.number = number(0);
-    auto cover = coverSheet(document, coverSpec, out.sheets.size() + 1, number(1), coverPurposeWords(spec.purpose));
+    auto cover = coverSheet(document, coverSpec, out.sheets.size() + 1, number(1),
+                            out.unfinished > 0 ? unfinishedCoverWords(out.unfinished) : coverPurposeWords(spec.purpose));
     if (!cover) return R::failure(cover.error());
     out.sheets.insert(out.sheets.begin(), std::move(*cover));
     out.numbers.insert(out.numbers.begin(), number(0));
@@ -10138,6 +10398,18 @@ draw::Table specificationTable(const Document& document) {
 }
 
 bool isFloorLevelName(const std::string& name) { return name.size() >= 2 && name.compare(name.size() - 2, 2, "FL") == 0; }
+
+std::string levelLabel(const Document& document, const std::string& name) {
+  const auto space = name.rfind(' ');
+  if (space == std::string::npos || space == 0 || space + 1 >= name.size()) return name;
+  const std::string prefix = name.substr(0, space), bare = name.substr(space + 1);
+  for (const FloorLevel& l : document.settings().levels)
+    if (l.name == bare) return name;  // the label is another level's name: kept apart
+  for (const Object& o : document.objects())
+    if (o.name == prefix)
+      if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) return bare;
+  return name;
+}
 
 std::string permitArea(double mm2, bool unit) {
   const double cut = std::floor(mm2 / 1e6 * 100.0 + 1e-7) / 100.0;

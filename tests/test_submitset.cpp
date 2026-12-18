@@ -7,6 +7,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/SubmissionSet.h"
 
 #include <algorithm>
@@ -74,6 +75,18 @@ struct SubmitSet : testing::Test {
   }
 };
 }  // namespace
+
+TEST(SubmitSetRules, SubmittedWordsSayWhatTheSheetShows) {
+  EXPECT_EQ(doc::withoutFramingSheets("位置は基礎・土台伏図の●"), "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）");
+  EXPECT_FALSE(doc::pointsAtFramingSheet(doc::withoutFramingSheets("寸法・配筋は基礎伏図と基礎の断面詳細図による")));
+  EXPECT_EQ(doc::withoutFramingSheets("床の構成"), "床の構成");
+  // The notice of the wall calculation: the basis kept, the disclaimers left out.
+  const std::string notice = "意匠・概略の検討用。入力した耐力壁と荷重による壁量比較で、建物全体の安全・法適合の判定ではありません。"
+                             "壁量の根拠: 告示1100号／施行 2025-04-01／版 1。最新の基準を確認してください。四分割法は別欄に計算。";
+  EXPECT_EQ(doc::asSubmittedCalculation(notice), "壁量の根拠: 告示1100号／施行 2025-04-01／版 1。四分割法は別欄に計算。");
+  EXPECT_EQ(doc::asSubmittedCalculation("概略検討用／断面・接合未照査"), "");
+  EXPECT_EQ(doc::asSubmittedCalculation("1階 X 方向 存在 54.60 m"), "1階 X 方向 存在 54.60 m");
+}
 
 TEST(SubmitSetRules, SpecificTimberIsThePersonsWord) {
   doc::Modeler m;
@@ -157,6 +170,29 @@ TEST_F(SubmitSet, ASpecificTimberHousesApplicationLeavesTheFramingOut) {
     EXPECT_GT(beamsOn(submit, plan), 0) << plan;
     EXPECT_EQ(beamsOn(all, plan), 0) << plan;
   }
+  // Lane submitset (模擬審査 S-1): words still 未入力・要確認 counted, the cover and the list say 未完; the other sets not.
+  EXPECT_GT(submit.unfinished, 0);
+  EXPECT_FALSE(submit.unfinishedSheets.empty());
+  EXPECT_TRUE(anyWord(submit, 0, "未完"));
+  EXPECT_NE(submit.names[listSheets(submit).front()].find("未完"), std::string::npos);
+  EXPECT_EQ(all.unfinished, 0);
+  EXPECT_FALSE(anyWord(all, 0, "未完"));
+  // S-4: no sheet of the application set but its list points at a framing plan left out; S-6: its calculation notes are the
+  // designer's (no 「判定ではありません」「最新の基準を確認」); the whole set keeps both.
+  const auto saysOn = [&](const doc::DrawingSet& s, const std::string& part, bool listsToo) {
+    int n = 0;
+    for (std::size_t k = 0; k < s.names.size(); ++k) {
+      if (!listsToo && (k == 0 || s.names[k].rfind("図面リスト", 0) == 0)) continue;
+      for (const auto& w : words(s, k))
+        if (has(w, part)) ++n;
+    }
+    return n;
+  };
+  for (const char* pointer : {"基礎伏図", "土台伏図", "伏図の", "軸組図"}) EXPECT_EQ(saysOn(submit, pointer, false), 0) << pointer;
+  EXPECT_GT(saysOn(all, "土台伏図", false), 0);
+  for (const char* disclaimer : {"判定ではありません", "最新の基準を確認", "概略検討用", "概略の検討用"})
+    EXPECT_EQ(saysOn(submit, disclaimer, true), 0) << disclaimer;
+  EXPECT_GT(saysOn(all, "概略検討用", true), 0);  // the framing plans' stamp (this house has no wall calculation's notes)
   // A sheet of the application set by its name: a framing plan is not one.
   doc::DrawingSetSpec spec;
   spec.purpose = "submit";
@@ -210,4 +246,46 @@ TEST_F(SubmitSet, TheCommandsTakeThePurpose) {
   EXPECT_FALSE(badCheck.value("ok", true));
   // The outline's field is one of the form's choices.
   EXPECT_FALSE(m.setProjectOutline({{"structural_method", "maybe"}}));
+}
+
+// Lane submitset (ペルソナ点検 F-24): a 新3号 building (平屋、延べ 200 ㎡以下) designed by a 建築士 attaches none of the structural
+// documents (施行規則 第1条の3 第5項第2号 表二: 表一 の付近見取図・配置図・各階平面図以外、表二の令第10条第3号イ〜ハの規定に係る
+// 図書; 法第20条 is of イ): its application set has none of the wall quantity's, N value's and joints' sheets either.
+TEST_F(SubmitSet, AClassThreeHouseByAnArchitectAttachesNoStructuralSheets) {
+  ok("generate_frame", {{"preview", false}, {"expected_revision", m.history().revision()},
+                        {"inputs", {{"x_bays", 8}, {"y_bays", 6}, {"storeys", 1}, {"roof", "gable"}, {"ridge_axis", "x"}}}});
+  ASSERT_TRUE(m.setProjectOutline({{"building_class", "3"}, {"architect_designed", "yes"}, {"main_use", "一戸建ての住宅"},
+                                   {"fire_zone", "article22"}, {"city_planning", "urbanization"}, {"structural_method", "specification"},
+                                   {"structure", "木造"}}));
+  const doc::DrawingSet submit = set("submit");
+  const doc::DrawingSet all = set("all");
+  const auto structural = [](const std::string& n) {
+    for (const char* w : {"構造詳細図", "仕様表", "構造材料", "地盤説明", "壁量", "耐力壁", "柱頭柱脚", "金物", "伏図", "軸組図"})
+      if (has(n, w) && !has(n, "建築基準法関係")) return true;
+    return false;
+  };
+  EXPECT_GT(std::count_if(all.names.begin(), all.names.end(), structural), 5);
+  for (const auto& n : submit.names) EXPECT_FALSE(structural(n)) << n;
+  for (const char* kept : {"平面図", "立面図"})
+    EXPECT_TRUE(std::any_of(submit.names.begin(), submit.names.end(), [&](const std::string& n) { return has(n, kept); })) << kept;
+}
+
+// Lane submitset (ペルソナ点検 F-20): the set the project chose (図面一式の窓 keeps it in the drawing choices) is what the AI's
+// commands give when they are not told one: the screen and the AI see the same sheets and the same words left to decide.
+TEST_F(SubmitSet, TheProjectsChoiceIsTheCommandsDefault) {
+  house();
+  ASSERT_TRUE(m.setProjectOutline({{"structural_method", "specification"}, {"structure", "木造"}}));
+  const json whole = ok("check_drawing_set", {{"limit", 1}});
+  EXPECT_EQ(whole.value("unfinished", -1), 0);
+  ok("set_drawing_choices", {{"drawing_set_purpose", "submit"}});
+  EXPECT_EQ(doc::drawingChoices(m.document()).drawingSetPurpose, "submit");
+  const json chosen = ok("check_drawing_set", {{"limit", 1}});
+  EXPECT_LT(chosen.at("sheets").size(), whole.at("sheets").size());
+  EXPECT_GT(chosen.value("unfinished", 0), 0);
+  // Told one, the command gives it.
+  const json told = ok("check_drawing_set", {{"limit", 1}, {"purpose", "all"}});
+  EXPECT_EQ(told.at("sheets").size(), whole.at("sheets").size());
+  // One undo step.
+  ASSERT_TRUE(m.undo());
+  EXPECT_EQ(doc::drawingChoices(m.document()).drawingSetPurpose, "all");
 }

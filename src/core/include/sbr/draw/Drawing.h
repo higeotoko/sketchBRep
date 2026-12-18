@@ -374,6 +374,7 @@ struct View {
   struct WallOpening {
     gp_Pnt2d a, b;
     gp_Vec2d out;
+    bool outKnown = false;  // lane persona3a (K-14): `out` read from the storey's own rooms (the layout keeps it)
   };
   std::vector<WallOpening> outerOpenings;
 };
@@ -474,6 +475,8 @@ struct SheetSpec {
   TitleBlock title;
   bool north = true;          // north mark on plans
   bool compactDiagram = false;  // embedded plan: north beside the drawing and a graphic scale
+  // Lane submitset (模擬審査 S-6): a sheet of the application set (提出用): the framing plans' 「概略検討用」 stamp left off.
+  bool forSubmission = false;
   // docs/365 (U4): words moved by hand: labelKey -> offset from the point they name, in paper mm.
   std::map<std::string, gp_Vec2d> labelPlacements;
   std::map<std::string, LabelEdit> labelEdits;  // lane f6

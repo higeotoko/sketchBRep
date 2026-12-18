@@ -53,11 +53,13 @@ add_executable(sbr_core_tests
   test_roofframe.cpp  # docs/lanes/roofframe.md (docs/453 D-6・D-7・D-14・D-21・D-23)
   test_floorfound.cpp  # docs/lanes/floorfound.md (docs/453 D-12・D-13・D-17・D-18・D-24・D-26)
   test_structdraw.cpp  # docs/lanes/structdraw.md
+  test_drawcheck.cpp  # docs/lanes/drawcheck.md
   test_posts.cpp  # docs/lanes/posts.md (docs/453 D-5・D-15・D-16)
   test_bugfix1.cpp  # docs/lanes/bugfix1.md (the week's review, handson 9)
   test_bugfix1_examples.cpp  # docs/lanes/bugfix1.md (no unsupported 2nd-floor beam on the examples F・G・H・N)
   test_ownerans1.cpp  # docs/lanes/ownerans1.md (the owner's answers of 2026-12-16 to docs/455 §5)
   test_upperfree.cpp  # docs/lanes/upperfree.md (L 字・張り出しの 2 階)
+  test_persona1a.cpp  # docs/lanes/persona1a.md (ペルソナ点検 若手・平屋 F-10〜F-25)
   test_wallrates.cpp  # docs/lanes/wallrates.md (告示1100号 別表第一・第二の欠けた行、第四ただし書き、令43条2項・4項)
   test_frame_through_columns.cpp
   test_frame_lshape.cpp
@@ -173,6 +175,7 @@ add_executable(sbr_core_tests
   test_sash.cpp  # サッシのカタログ (docs/lanes/sash.md)
   test_fixtures.cpp  # 衛生器具 (docs/lanes/fixtures.md)
   test_mep.cpp  # 設備図 段 1 (docs/lanes/mep1.md)
+  test_persona3a.cpp  # lane persona3a (docs/lanes/persona3a.md)
   test_intake_lane.cpp  # 受付票・手数料算定表、付近見取図、採光の区分の推し (docs/lanes/intake.md)
   test_height2.cpp  # 令132条の区域・日影規制の対象 (docs/lanes/height2.md)
   test_trimedit.cpp  # lane trimedit: points on edges, trim / extend (docs/lanes/trimedit.md)
@@ -400,6 +403,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_fixtures_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_fixtures COMMAND sbr_fixtures_gui_tests)
   set_tests_properties(gui_fixtures PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_persona3a_gui_tests test_persona3a_gui.cpp)  # バルコニーの防水・排水、建具の符号の固定 (docs/lanes/persona3a.md)
+  set_target_properties(sbr_persona3a_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_persona3a_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_persona3a COMMAND sbr_persona3a_gui_tests)
+  set_tests_properties(gui_persona3a PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_intake_lane_gui_tests test_intake_lane_gui.cpp)  # 受付票の突き合わせ・付近見取図・採光の推し (docs/lanes/intake.md)
   set_target_properties(sbr_intake_lane_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_intake_lane_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

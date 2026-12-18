@@ -4,6 +4,7 @@
 #include <QtTest/QtTest>
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
@@ -297,6 +298,19 @@ class DrawHubGui : public QObject {
       const QString text = list->item(k)->text();
       QVERIFY2(!text.contains(QStringLiteral("床伏図")) && !text.contains(QStringLiteral("軸組図")), qPrintable(text));
     }
+    // Lane submitset (模擬審査 S-1): words left 未入力 here; with 「未入力が残る時は書き出さない」 nothing is written, without it
+    // the set is written (its cover says 未完).
+    auto* stop = dialog.findChild<QCheckBox*>(QStringLiteral("sheetLayoutStopUnfinished"));
+    QVERIFY(stop);
+    QTemporaryDir out;
+    QVERIFY(out.isValid());
+    stop->setChecked(true);
+    const auto refused = dialog.exportPdf(out.filePath(QStringLiteral("stopped.pdf")));
+    QVERIFY(!refused);
+    QVERIFY(!QFileInfo::exists(out.filePath(QStringLiteral("stopped.pdf"))));
+    stop->setChecked(false);
+    const auto written = dialog.exportPdf(out.filePath(QStringLiteral("written.pdf")));
+    QVERIFY2(written, written ? "" : written.error().c_str());
     // The kept set: every sheet again.
     dialog.setPurpose("keep");
     QCOMPARE(purpose->currentData().toString(), QStringLiteral("keep"));

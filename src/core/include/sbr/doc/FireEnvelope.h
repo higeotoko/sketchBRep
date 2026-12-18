@@ -27,15 +27,32 @@
 namespace sbr::doc {
 class Document;
 
-// One choice of fire construction. part: wall / eave / roof. level: what it meets —
+// One choice of fire construction. part: wall / eave / roof / building. level: what it meets —
 // "fire" 防火構造 (令108条), "quasi" 準防火構造 (令109条の10), "roof" 屋根 (令136条の2の2・令109条の9),
-// "shielded" (an eave shut off from the attic by the wall: 告示1359号 第2 は掛からない).
+// "shielded" (an eave shut off from the attic by the wall: 告示1359号 第2 は掛からない);
+// lane drawcheck §12 (ペルソナ 2 G-03): part "building", the building's construction by 令第136条の2 (防火地域・準防火地域,
+// 法第61条): "fr" its 第一号イ (特定主要構造部 令第107条各号 or 令第108条の4第1項第1号イ・ロ, 外壁開口部設備 令第109条の2),
+// "qfr" its 第二号イ (主要構造部 令第107条の2各号 or 令第109条の3第一号・第二号, 外壁開口部設備 as 第一号イ), "time" 各号ロ
+// (延焼防止時間). Read on e-Gov (令 2026-12-17 取得の本文) 2026-12-18; no time of 準耐火 is written here.
 struct FireSpecOption {
   std::string code, part, level, label, basis;
   bool certified = false;  // 大臣認定: its number is required
 };
 const std::vector<FireSpecOption>& fireSpecOptions();
 const FireSpecOption* fireSpecOption(const std::string& code);
+// Lane drawcheck §12 (ペルソナ 2 G-04): the structure an option is, as the drawings write it: 準耐火構造 for the options that
+// are (告示1359号 第1第1号イ・第2第1号: 準耐火構造 as one way of 防火構造), else 防火構造 / 準防火構造 (and the building's
+// own words). A wall chosen 準耐火構造 was written 「防火構造」 on the elevation, read as the other construction.
+std::string fireSpecStructureName(const FireSpecOption& option);
+// The words of an option in a list to choose from: what it is first (「準耐火構造（防火構造の構造方法の一つ：告示…）」).
+std::string fireSpecChoiceName(const FireSpecOption& option);
+// Lane drawcheck §12: which item (号) of 令第136条の2 the building falls under in a 防火地域 / 準防火地域 by its storeys and
+// 延べ面積 (0: no zone of the two, or not decided: the reason in `why`).
+struct FireDistrictClause {
+  int clause = 0;
+  std::string zone, scale, why;
+};
+FireDistrictClause fireDistrictClause(const Document& document);
 
 // A room with fire: how its walls and ceiling are finished (令128条の5第6項).
 struct KitchenFinish {
@@ -50,10 +67,11 @@ struct KitchenFinish {
 
 struct FireEnvelope {
   std::string wall, wallCert, eave, eaveCert, roof, roofCert, source;
+  std::string building;  // lane drawcheck §12: a "building" option (令第136条の2), "" not chosen
   std::map<std::string, KitchenFinish> kitchens;  // by room id
   bool empty() const {
     return wall.empty() && wallCert.empty() && eave.empty() && eaveCert.empty() && roof.empty() && roofCert.empty() &&
-           source.empty() && kitchens.empty();
+           source.empty() && kitchens.empty() && building.empty();
   }
 };
 FireEnvelope fireEnvelopeOf(const Document& document);

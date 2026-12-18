@@ -800,7 +800,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       addRoofBuildUpRow(this, form_, *o, modeler.document());  // docs/lanes/rooflayers.md (A8-6)
       QString level = tr("なし（レベルの高さにありません）");
       for (const doc::FloorLevel& l : modeler.levels())
-        if (l.id == roof->level) level = tr("%1 に付いています").arg(QString::fromStdString(l.name));
+        if (l.id == roof->level) level = tr("%1 に付いています").arg(QString::fromStdString(doc::levelLabel(modeler.document(), l.name)));
       auto* storey = new QLabel(level);
       storey->setObjectName(QStringLiteral("partStorey"));
       storey->setToolTip(tr("レベルの高さで作った屋根は、そのレベルの高さを変えると付いてきます"));
@@ -1261,6 +1261,25 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
              tr("法の床面積。自動では、通達（昭和 61 年 住指発第 115 号）どおり：開放の高さが 1.1 m 以上かつ天井の高さの 1/2 以上なら、"
                 "壁の中心線から 2 m までは入れず、その先だけ入れます。足りなければ全部入れます。特定行政庁の取扱いが違う時は、手で選び直してください。"
                 "建築面積は、壁の中心線から 1 m 以上出た分を、端（先と両側。建物に付く側を除く）から 1 m 下がった線の内側まで自動で入れます"));
+      // Lane persona3a (K-11): its waterproofing and drainage, as words (the plans' note; stage 6 asks for them).
+      auto words = [&](const QString& label, const char* key, const std::string& current, const QString& example, const QString& tip) {
+        auto* edit = new QLineEdit(QString::fromStdString(current));
+        edit->setObjectName(QStringLiteral("balcony_") + QLatin1String(key));
+        edit->setPlaceholderText(example);
+        edit->setToolTip(tip);
+        edit->setMaxLength(120);
+        edit->setEnabled(!o->locked);
+        const QString k = QLatin1String(key);
+        const QString was = QString::fromStdString(current);
+        connect(edit, &QLineEdit::editingFinished, this, [this, id, edit, k, was] {
+          if (edit->text().trimmed() != was) emit balconyEdited(id, k, 0.0, edit->text().trimmed());
+        });
+        form_->addRow(label, edit);
+      };
+      words(tr("防水"), "waterproof", spec->waterproof, tr("例：FRP防水 2層"),
+            tr("バルコニーの床の防水の仕様。平面図のバルコニーの注に出ます。入れるまで、申請の流れの段階 6 が「未入力」と言います"));
+      words(tr("排水"), "drain", spec->drain, tr("例：ドレン・オーバーフロー管"),
+            tr("バルコニーの床の排水（ドレン・オーバーフロー管など）。平面図のバルコニーの注に出ます"));
     }
   }
 
@@ -1278,7 +1297,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     } else {
       auto levelName = [&](const std::string& levelId) {
         for (const doc::FloorLevel& l : modeler.levels())
-          if (l.id == levelId) return QString::fromStdString(l.name);
+          if (l.id == levelId) return QString::fromStdString(doc::levelLabel(modeler.document(), l.name));  // lane persona1a (U-16)
         return tr("レベルなし");
       };
       auto* storey = new QLabel(tr("%1 から %2 へ").arg(levelName(stair->baseLevel), levelName(stair->topLevel)));
@@ -1557,7 +1576,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       };
       QString level = tr("なし（レベルの高さにありません）");
       for (const doc::FloorLevel& l : modeler.levels())
-        if (l.id == room.level) level = QString::fromStdString(l.name);
+        if (l.id == room.level) level = QString::fromStdString(doc::levelLabel(modeler.document(), l.name));
       auto* storey = new QLabel(level);
       storey->setObjectName(QStringLiteral("partStorey"));
       form_->addRow(tr("階"), storey);
@@ -2079,7 +2098,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     // 階: the levels its ends stand on (set when placed on a grid with levels, docs/45).
     auto levelName = [&](const std::string& levelId) {
       for (const doc::FloorLevel& l : modeler.levels())
-        if (l.id == levelId) return QString::fromStdString(l.name);
+        if (l.id == levelId) return QString::fromStdString(doc::levelLabel(modeler.document(), l.name));  // lane persona1a (U-16)
       return levelId.empty() ? tr("なし") : tr("（削除されたレベル）");
     };
     auto* storey = new QLabel(o->gridPin ? tr("下端 %1 ／ 上端 %2").arg(levelName(o->gridPin->startLevel), levelName(o->gridPin->endLevel))

@@ -412,6 +412,14 @@ bool rafterShown(const std::string& key) {
 bool stepAsOneLine(const ViewSpec& spec) {
   return spec.kind == ViewKind::Plan && spec.framingPreset.empty() && (spec.paperScale <= 0 || spec.paperScale > 30.0);
 }
+// The road's name on a drawing: 「前面道路（法42条1項1号道路）」. Lane drawcheck: a kind with its own brackets (「…道路（架空）」)
+// is put after a colon, not in brackets: nested, its wrapped last line read 「（架空））」 (例題G's 道路斜線の検討図).
+std::string roadName(const std::string& kind) {
+  if (kind.empty()) return "前面道路";
+  if (kind.find("（") != std::string::npos || kind.find("(") != std::string::npos) return "前面道路：" + kind;
+  return "前面道路（" + kind + "）";
+}
+
 bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec) {
   if (!spec.includeHidden && !d.isVisible(o.id)) return false;
   if (!spec.roles.empty()) {  // lane nobori3: the split 小屋伏図 (roofFramingSheets): by the member's role
@@ -758,7 +766,7 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
         text.pen = Pen::Text;
         text.hAlign = 1;
         text.vAlign = 1;
-        text.height = foundation ? 2.0 : wordHeight;
+        text.height = wordHeight;  // lane drawcheck: the 基礎・土台伏図 as the plans: 2.5 mm, 2 mm only where crowded (was 2.0 always)
         text.text = lines[k];
         text.points = {gp_Pnt2d(at.X(), at.Y() + step * (static_cast<double>(lines.size()) - 1) / 2 - step * static_cast<double>(k))};
         out.push_back(std::move(text));
@@ -784,7 +792,8 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
     // as the sheet check measures, one line then two; still in the earth floor (never out of it on a long leader).
     // Last, finer steps (0.5 mm) and the words 2 mm high (a 1-bay 土間 with a brace's mark in it, 例題H). Where none is
     // clear, its middle, as before (the sheet check names it); never out of the earth floor on a leader.
-    for (int attempt = 0; attempt < 7 && !placed; ++attempt) {
+    // Lane drawcheck §11 (small_text): on the 基礎・土台伏図 never 2 mm: with no clear place in it at 2.5 mm, see below.
+    for (int attempt = 0; attempt < (foundation ? 5 : 7) && !placed; ++attempt) {
     const double gap = attempt < 2 ? 0.8 : attempt == 2 ? 0.3 : 0.0;
     lines = attempt == 1 || attempt == 3 || attempt == 5 ? std::vector<std::string>{joined} : given;
     wordHeight = attempt >= 5 ? 2.0 : 2.5;
@@ -803,6 +812,26 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
           chosen = std::move(tried);
           placed = true;
         }
+    }
+    // Lane drawcheck §11 (例題E〜I: a small 玄関's 土間 among the stems and the anchors): no clear place in it at the readable
+    // height. The slab's thickness and top in the sheet's notes (named by its room), and in the slab 「土間」 only, where that
+    // is clear; never 2 mm, and never led out of the slab (a note led far out widened the drawing: its split moved).
+    if (!placed && foundation) {
+      view.calculationNotes.push_back("土間コンクリート（「" + e.shape.name + "」の土間）：" + given.back());
+      lines = {"土間"};
+      wordHeight = doc::kReadableTextHeight;
+      for (int ring = 0; ring <= 36 && !placed; ++ring)
+        for (int i = -ring; i <= ring && !placed; ++i)
+          for (int j = -ring; j <= ring && !placed; ++j) {
+            if (std::max(std::abs(i), std::abs(j)) != ring) continue;
+            const gp_Pnt2d at(e.middle.X() + i * 0.5 * sp, e.middle.Y() + j * 0.5 * sp);
+            if (at.X() < u0 || at.X() > u1 || at.Y() < v0 || at.Y() > v1) continue;
+            std::vector<Item> tried = block(at);
+            if (!textFitsInside(tried[0], e.outline, sp, 0.0) || !textIsClear(tried[0], view.items, sp, 0.0)) continue;
+            chosen = std::move(tried);
+            placed = true;
+          }
+      if (!placed) continue;
     }
     for (Item& t : chosen) view.items.push_back(std::move(t));
     if (!foundation) addFloorPattern(document, e, sp, view);
@@ -1902,7 +1931,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           Item name;
           name.kind = Item::Kind::Text;
           name.pen = Pen::Text;
-          name.text = "前面道路" + (road.kind.empty() ? std::string() : "（" + road.kind + "）");
+          name.text = roadName(road.kind);
           name.height = 3.0;
           name.hAlign = 1;
           name.vAlign = 1;
@@ -2384,6 +2413,16 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // members of the plan (their marks, the 部材符号表 and the take-off as before).
     if ((spec.framingPreset == "first_floor" || spec.framingPreset == "second_floor") && o.attributes.count("kind") &&
         o.attributes.at("kind") == "joist") {
+      drawn.insert(o.id);
+      continue;
+    }
+    // Lane drawcheck (S3 p.1〜4 凡例「小屋束」「床束」): a 小屋束 on a 小屋伏図 and a 床束 on a 基礎・土台伏図 / 1階床伏図 are
+    // drawn as their marks alone (the small open ○; the ring with its cross: DrawingStructMarks / below), not as bodies:
+    // their own squares in the marks read 「○の中に□」, unlike the legend's samples and like a through column's □ in its
+    // ring. They stay members of the plan (their marks, the 部材符号表).
+    if (o.attributes.count("kind") &&
+        ((spec.framingPreset == "roof" && o.attributes.at("kind") == "roof_post") ||
+         ((spec.framingPreset == "foundation" || spec.framingPreset == "first_floor") && o.attributes.at("kind") == "floor_post"))) {
       drawn.insert(o.id);
       continue;
     }
@@ -3204,6 +3243,27 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // Their marks, the same as in the door and window schedule (docs/104), beside the
     // opening on the side it was cut from.
     if (spec.annotations) {
+      // Lane persona3a (K-14): which side of an outer wall's opening is out, by this storey's rooms (the sheet's room areas
+      // are every storey's: a 2F window over a 下屋's room was turned round, its dimension put on the far side).
+      std::optional<std::vector<doc::RoomInfo>> storeyRooms;
+      const auto inStoreyRoom = [&](const gp_Pnt& p) {
+        if (!storeyRooms) {
+          storeyRooms.emplace();
+          for (doc::RoomInfo& room : doc::Modeler::roomsIn(document))
+            if (room.closed && room.centre.size() >= 3 && room.at.Z() >= beyond.storeyBottom - 1.0 && room.at.Z() < beyond.storeyTop - 1.0)
+              storeyRooms->push_back(std::move(room));
+        }
+        for (const doc::RoomInfo& room : *storeyRooms) {
+          bool inside = false;
+          for (std::size_t i = 0, j = room.centre.size() - 1; i < room.centre.size(); j = i++) {
+            const gp_Pnt& a = room.centre[i];
+            const gp_Pnt& b = room.centre[j];
+            if ((a.Y() > p.Y()) != (b.Y() > p.Y()) && p.X() < (b.X() - a.X()) * (p.Y() - a.Y()) / (b.Y() - a.Y()) + a.X()) inside = !inside;
+          }
+          if (inside) return true;
+        }
+        return false;
+      };
       for (const doc::OpeningRow& r : doc::openingSchedule(document).rows) {
         const bool cut = !(symbols.z < r.bottom || symbols.z >= r.bottom + r.height);
         // lane drawfix2 (D-8): and the storey's openings over or under the cut (drawn in the hidden pen above)
@@ -3225,10 +3285,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           if (along.Magnitude() > 1e-9) {
             const gp_Pnt c(r.center.X(), r.center.Y(), symbols.z);
             const gp_Vec half = along.Normalized() * (r.width / 2);
-            const gp_Pnt2d mid = proj.uv(c), outer = proj.uv(c.Translated(gp_Vec(r.normal)));
+            const gp_Vec away = gp_Vec(r.normal) * (r.depth / 2 + 300.0);
+            const bool ahead = inStoreyRoom(c.Translated(away)), behind = inStoreyRoom(c.Translated(-away));
+            const bool known = ahead != behind;  // a room of the storey on one side only: that side is in
+            const gp_Pnt2d mid = proj.uv(c), outer = proj.uv(c.Translated(gp_Vec(r.normal) * (known && ahead ? -1.0 : 1.0)));
             const gp_Vec2d out(mid, outer);
             if (out.Magnitude() > 1e-9)
-              view.outerOpenings.push_back({proj.uv(c.Translated(-half)), proj.uv(c.Translated(half)), out.Normalized()});
+              view.outerOpenings.push_back({proj.uv(c.Translated(-half)), proj.uv(c.Translated(half)), out.Normalized(), known});
           }
         }
       }
@@ -3460,7 +3523,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const bool headThrough = head.find("通し柱") != std::string::npos, footThrough = foot.find("通し柱") != std::string::npos;
             text = headThrough ? "柱脚" + foot : footThrough ? "柱頭" + head : head == foot ? head : "柱頭" + head + "・柱脚" + foot;
           }
-          view.bracingMarks.push_back({gp_Pnt2d(at.X() - 1.5 * paperScale, at.Y() + 2.0 * paperScale), text, 2.0});
+          view.bracingMarks.push_back({gp_Pnt2d(at.X() - 1.5 * paperScale, at.Y() + 2.0 * paperScale), text, 2.5});  // lane drawcheck: 2.5 mm (was 2.0)
           ++written;
         }
         view.calculationNotes.push_back(
@@ -3599,7 +3662,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           if (strip.contains("required_m") && strip.at("required_m").is_number() && strip.contains("existing_m") &&
               strip.at("existing_m").is_number())
             words += strip.at("existing_m").get<double>() + 1e-9 >= strip.at("required_m").get<double>() ? "　充足" : "　不足";
-          view.bracingMarks.push_back({proj.uv(gp_Pnt(ax, ay, z)), words, 2.0});
+          view.bracingMarks.push_back({proj.uv(gp_Pnt(ax, ay, z)), words, 2.5});  // lane drawcheck: 2.5 mm (was 2.0)
           // docs/lanes/struct2 (A1-9): the ground of the side part's floor area (its 区画 and the formula) and of its need.
           if (strip.contains("area_basis"))
             view.calculationNotes.push_back("四分割 " + row.value("direction", std::string()) + " " +
@@ -4119,8 +4182,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             };
             const double height = std::max(top - *gl, 3000.0) * 0.6;
             const double vTop = proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), *gl + height)).Y();
+            std::vector<std::pair<std::size_t, std::size_t>> uprightItems;  // each upright's line and name (lane drawcheck §11)
             const auto upright = [&](double across, Pen pen, const char* label) {
               const double u = uAt(across);
+              uprightItems.push_back({view.items.size(), view.items.size() + 1});
               view.items.push_back(line(pen, gp_Pnt2d(u, v), gp_Pnt2d(u, vTop)));
               Item name;
               name.kind = Item::Kind::Text;
@@ -4241,7 +4306,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             Item name;
             name.kind = Item::Kind::Text;
             name.pen = Pen::Text;
-            name.text = "前面道路" + (road.kind.empty() ? std::string() : "（" + road.kind + "）");
+            name.text = roadName(road.kind);
             name.height = 3.0;
             name.hAlign = 1;
             name.vAlign = 0;
@@ -4260,8 +4325,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const double room = std::abs(ub - ua) / sp - 1.0;  // paper mm between the boundaries, a little clear
             if (!road.kind.empty() && paperWidth(name.text, name.height) > room) {
               Item kind = name;
-              kind.text = "（" + road.kind + "）";
-              kind.height = std::clamp(room / std::max(paperWidth(kind.text, 1.0), 1e-9), 2.0, 3.0);
+              // lane drawcheck: a kind with its own brackets (「…道路（架空）」) in 〔〕, not in （） again: nested, its last line
+              // read 「（架空））」. As wide as before, so it is broken into lines as before.
+              kind.text = road.kind.find("（") != std::string::npos || road.kind.find("(") != std::string::npos ? "〔" + road.kind + "〕"
+                                                                                                                 : "（" + road.kind + "）";
+              // lane drawcheck §11 (small_text): never under the readable height (was 2 mm); a kind still too wide is broken into
+              // lines below, as before.
+              kind.height = std::clamp(room / std::max(paperWidth(kind.text, 1.0), 1e-9), doc::kReadableTextHeight, 3.0);
               name.text = "前面道路";
               // docs/lanes/gfix.md (例題G 5): still too wide at 2 mm (a 4 m road at 1:150 with a long kind): the kind
               // on as many lines as it takes, each within the road (broken between characters, before a "（" where
@@ -4300,6 +4370,24 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 view.items.push_back(std::move(part));
               }
               name.points = {gp_Pnt2d((ua + ub) / 2, v + (above + 0.4) * sp)};
+            }
+            // Lane drawcheck §11 (例題I の B-B 断面図・東・西立面図): the uprights' names written down from their tops reached
+            // the road's words by the ground on a low house (a one-storey's uprights are short, 「道路境界線（向かい側）」 27 mm
+            // long, on the road's side of its line): the uprights stand up so far that each name's foot is 1 mm over the
+            // road's name.
+            {
+              const double wordsTop = name.points.front().Y() + name.height * sp;
+              double lift = 0;
+              for (const auto& [l, t] : uprightItems) {
+                const Item& word = view.items[t];
+                const double foot = word.points.front().Y() - paperWidth(word.text, word.height) * sp;
+                lift = std::max(lift, wordsTop + 1.0 * sp - foot);
+              }
+              if (lift > 0)
+                for (const auto& [l, t] : uprightItems) {
+                  view.items[l].points.back().SetY(view.items[l].points.back().Y() + lift);
+                  view.items[t].points.front().SetY(view.items[t].points.front().Y() + lift);
+                }
             }
             view.items.push_back(std::move(name));
           }
@@ -4960,6 +5048,73 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     };
     placeRoomTags();
   }
+  // Lane drawcheck §11 (例題I の断熱範囲図「天井断熱」 on a brace's mark): the braces' marks are drawn before the ranges' words
+  // are placed (and the zones' names), so those keep off them too; they were drawn after, and the words lay on them.
+  // docs/330, docs/331: the braces (筋かい) the cut passes, as the MLIT manual for timber houses' permit drawings
+  // (改正建築基準法 2階建ての木造一戸建て住宅等の確認申請・審査マニュアル, 耐力壁図 legend) draws them: beside the
+  // wall line, an open right triangle for a single brace, its upright side at the brace's head (柱頭), and an open
+  // isosceles triangle for crossed braces (ダブル). Plans and bracing plans; framing plans draw the members.
+  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty()) {
+    const double cutZ = spec.frame.Location().Z();
+    const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
+    struct BraceEnds {
+      gp_Pnt2d foot, head;
+    };
+    std::vector<BraceEnds> found;
+    for (const doc::Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || kind->second != "brace" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+      if (std::find(spec.excludeTags.begin(), spec.excludeTags.end(), o.layer) != spec.excludeTags.end()) continue;
+      if (!spec.tags.empty() && std::find(spec.tags.begin(), spec.tags.end(), o.layer) == spec.tags.end()) continue;
+      const TopoDS_Shape shape = document.worldShape(o);
+      std::optional<gp_Pnt> low, high;
+      for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next()) {
+        const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+        if (!low || p.Z() < low->Z()) low = p;
+        if (!high || p.Z() > high->Z()) high = p;
+      }
+      if (!low || !high || cutZ < low->Z() || cutZ > high->Z()) continue;
+      const BraceEnds ends{proj.uv(*low), proj.uv(*high)};
+      if (ends.foot.Distance(ends.head) < 1.0) continue;
+      found.push_back(ends);
+    }
+    // Crossed braces: two braces over the same stretch of wall, their foot and head swapped (within 200 mm).
+    const double near = 200.0;
+    std::vector<bool> paired(found.size(), false);
+    const double base = 4.0 * paper, rise = 1.4 * paper, gap = 100.0 + 0.8 * paper;  // the wall's half (about) and a gap
+    const auto triangle = [&](const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Pnt2d& c) {
+      Item outline;
+      outline.kind = Item::Kind::Polyline;
+      outline.pen = Pen::Visible;
+      outline.closed = true;
+      outline.points = {a, b, c};
+      view.items.push_back(std::move(outline));
+    };
+    for (std::size_t i = 0; i < found.size(); ++i) {
+      if (paired[i]) continue;
+      bool crossed = false;
+      for (std::size_t j = i + 1; j < found.size() && !crossed; ++j)
+        if (!paired[j] && found[i].foot.Distance(found[j].head) < near && found[i].head.Distance(found[j].foot) < near)
+          crossed = paired[j] = true;
+      const gp_Pnt2d a = found[i].foot, b = found[i].head;
+      gp_Vec2d along(a, b);
+      along.Normalize();
+      // One side for every mark: the normal of the wall's direction taken along +u (or +v when the wall runs along v).
+      gp_Vec2d wall = along;
+      if (wall.X() < -1e-9 || (std::abs(wall.X()) <= 1e-9 && wall.Y() < 0)) wall.Reverse();
+      const gp_Vec2d side(-wall.Y(), wall.X());
+      const gp_Pnt2d mid((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2);
+      const gp_Pnt2d centre = mid.Translated(side * gap);
+      if (crossed) {
+        triangle(centre.Translated(-wall * (base / 2)), centre.Translated(wall * (base / 2)), centre.Translated(side * rise));
+        view.symbols.insert("brace_double");
+      } else {
+        const gp_Pnt2d footEnd = centre.Translated(-along * (base / 2)), headEnd = centre.Translated(along * (base / 2));
+        triangle(footEnd, headEnd, headEnd.Translated(side * rise));
+        view.symbols.insert("brace");
+      }
+    }
+  }
   // docs/247: each range's words where no line runs through them and no other words lie: tried along
   // the top of the range first (the cross's diagonals are near the corners there), then lower; the
   // first place the sheet check finds clear. The ranges' words one under another when they share it.
@@ -5008,7 +5163,21 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         }
         if (chosen) break;
       }
-      label.points = {chosen ? *chosen : gp_Pnt2d((r.u0 + r.u1) / 2, r.v1 - 0.12 * d)};
+      if (!chosen) {
+        // Lane drawcheck §11 (例題I の断熱範囲図「天井断熱」: a range 17 mm wide, every place in it on its walls' lines): no
+        // clear place in the range, its words beside its box (else further out on a leader), as a range's words are
+        // (DrawingSheet's placeBracingMarks, `beside`), not on the lines in its middle.
+        View::BracingMark mark;
+        mark.at = gp_Pnt2d((r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2);
+        mark.text = r.text;
+        mark.height = label.height;
+        mark.beside = true;
+        mark.lo = gp_Pnt2d(r.u0, r.v0);
+        mark.hi = gp_Pnt2d(r.u1, r.v1);
+        view.bracingMarks.push_back(mark);
+        continue;
+      }
+      label.points = {*chosen};
       probe.items.push_back(label);
       view.items.push_back(label);
     }
@@ -5108,6 +5277,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                      c10 = proj.uv(gp_Pnt(x1, y0, cutZ));
       view.items.push_back(line(Pen::Visible, c00, c11));
       if (!stud) view.items.push_back(line(Pen::Visible, c01, c10));
+      // Lane submitset (模擬審査 S-2: 平面図に柱・通し柱が読めない): the column's square drawn too, as the structure drawings'
+      // ⊠ (DrawingStructMarks.cpp columnSymbol): inside a wall's thick cut lines the crossing alone did not read.
+      if (!stud)
+        for (const auto& [p, q] : {std::pair{c00, c10}, std::pair{c10, c11}, std::pair{c11, c01}, std::pair{c01, c00}})
+          view.items.push_back(line(Pen::Visible, p, q));
       if (stud) {
         view.symbols.insert("stud_cut");
         continue;
@@ -5120,9 +5294,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       ring.kind = Item::Kind::Arc;
       ring.pen = Pen::Visible;
       ring.centre = proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, cutZ));
-      // Round the column's cut, just outside its corners (as drawn by hand: the square in its circle).
-      ring.radius = 0.5 * std::hypot(x1 - x0, y1 - y0) * 1.08;
-      (void)paper;
+      // Lane submitset (模擬審査 S-2, 施行規則 第1条の3 表一（い）「通し柱…の位置」): as the structure drawings ring it (the
+      // large ○ round the □, at least 1.5 mm on paper; DrawingStructMarks.cpp), not just round its corners (docs/328): at
+      // 1:100 a ring 0.9 mm round a 120 column lay under the wall's cut lines and the plan had no 通し柱 to read.
+      ring.radius = std::max(0.5 * std::hypot(x1 - x0, y1 - y0) * 1.3, 1.5 * paper);
       ring.start = 0;
       ring.sweep = 2 * M_PI;
       view.items.push_back(std::move(ring));
@@ -5343,71 +5518,6 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.airflows.push_back({a, b, step.room});
       }
     if (!view.airflows.empty()) view.symbols.insert("airflow");
-  }
-  // docs/330, docs/331: the braces (筋かい) the cut passes, as the MLIT manual for timber houses' permit drawings
-  // (改正建築基準法 2階建ての木造一戸建て住宅等の確認申請・審査マニュアル, 耐力壁図 legend) draws them: beside the
-  // wall line, an open right triangle for a single brace, its upright side at the brace's head (柱頭), and an open
-  // isosceles triangle for crossed braces (ダブル). Plans and bracing plans; framing plans draw the members.
-  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty()) {
-    const double cutZ = spec.frame.Location().Z();
-    const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
-    struct BraceEnds {
-      gp_Pnt2d foot, head;
-    };
-    std::vector<BraceEnds> found;
-    for (const doc::Object& o : document.objects()) {
-      const auto kind = o.attributes.find("kind");
-      if (kind == o.attributes.end() || kind->second != "brace" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
-      if (std::find(spec.excludeTags.begin(), spec.excludeTags.end(), o.layer) != spec.excludeTags.end()) continue;
-      if (!spec.tags.empty() && std::find(spec.tags.begin(), spec.tags.end(), o.layer) == spec.tags.end()) continue;
-      const TopoDS_Shape shape = document.worldShape(o);
-      std::optional<gp_Pnt> low, high;
-      for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next()) {
-        const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
-        if (!low || p.Z() < low->Z()) low = p;
-        if (!high || p.Z() > high->Z()) high = p;
-      }
-      if (!low || !high || cutZ < low->Z() || cutZ > high->Z()) continue;
-      const BraceEnds ends{proj.uv(*low), proj.uv(*high)};
-      if (ends.foot.Distance(ends.head) < 1.0) continue;
-      found.push_back(ends);
-    }
-    // Crossed braces: two braces over the same stretch of wall, their foot and head swapped (within 200 mm).
-    const double near = 200.0;
-    std::vector<bool> paired(found.size(), false);
-    const double base = 4.0 * paper, rise = 1.4 * paper, gap = 100.0 + 0.8 * paper;  // the wall's half (about) and a gap
-    const auto triangle = [&](const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Pnt2d& c) {
-      Item outline;
-      outline.kind = Item::Kind::Polyline;
-      outline.pen = Pen::Visible;
-      outline.closed = true;
-      outline.points = {a, b, c};
-      view.items.push_back(std::move(outline));
-    };
-    for (std::size_t i = 0; i < found.size(); ++i) {
-      if (paired[i]) continue;
-      bool crossed = false;
-      for (std::size_t j = i + 1; j < found.size() && !crossed; ++j)
-        if (!paired[j] && found[i].foot.Distance(found[j].head) < near && found[i].head.Distance(found[j].foot) < near)
-          crossed = paired[j] = true;
-      const gp_Pnt2d a = found[i].foot, b = found[i].head;
-      gp_Vec2d along(a, b);
-      along.Normalize();
-      // One side for every mark: the normal of the wall's direction taken along +u (or +v when the wall runs along v).
-      gp_Vec2d wall = along;
-      if (wall.X() < -1e-9 || (std::abs(wall.X()) <= 1e-9 && wall.Y() < 0)) wall.Reverse();
-      const gp_Vec2d side(-wall.Y(), wall.X());
-      const gp_Pnt2d mid((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2);
-      const gp_Pnt2d centre = mid.Translated(side * gap);
-      if (crossed) {
-        triangle(centre.Translated(-wall * (base / 2)), centre.Translated(wall * (base / 2)), centre.Translated(side * rise));
-        view.symbols.insert("brace_double");
-      } else {
-        const gp_Pnt2d footEnd = centre.Translated(-along * (base / 2)), headEnd = centre.Translated(along * (base / 2));
-        triangle(footEnd, headEnd, headEnd.Translated(side * rise));
-        view.symbols.insert("brace");
-      }
-    }
   }
   // Lane doma (docs/lanes/doma.md): the earth floors' words on a plan, after everything drawn in the rooms (so they
   // keep off it), then the room tags once more: off the bracing marks and the earth floors' words too.

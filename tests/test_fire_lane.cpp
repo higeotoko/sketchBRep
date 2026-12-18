@@ -168,7 +168,13 @@ TEST_F(FireLane, OuterWallsEavesAndRoofByTheFireZone) {
         out.push_back(m.text);
     return out;
   };
-  EXPECT_TRUE(southWords().empty());
+  // Lane drawcheck (模擬審査 S-5): until then, the wall and the eaves over it written 未入力 (施行規則 表一（ろ）立面図
+  // 「延焼のおそれのある部分の外壁及び軒裏の構造」); before, nothing.
+  {
+    const auto blank = southWords();
+    EXPECT_EQ(blank.size(), 2u);
+    for (const auto& w : blank) EXPECT_NE(w.find("の構造：未入力"), std::string::npos) << w;
+  }
   // Refused: a 大臣認定 without its number, a choice without a source, an unknown code; nothing changed.
   EXPECT_FALSE(call("set_fire_envelope", {{"wall", "w_cert_fire"}, {"source", "認定書"}})["ok"]);
   EXPECT_FALSE(call("set_fire_envelope", {{"wall", "w_ho_siding"}})["ok"]);
@@ -227,4 +233,49 @@ TEST_F(FireLane, OuterWallsEavesAndRoofByTheFireZone) {
   for (int i = 0; i < 5; ++i) modeler.undo();  // the four zones and the 準防火構造 choice
   EXPECT_EQ(sbr::doc::fireEnvelopeOf(modeler.document()).wallCert, "PC030BE-0001");
   (void)lower;
+}
+
+// Lane drawcheck §12 (ペルソナ 2 G-03・G-04): in a 防火地域 the 号 of 令第136条の2 by the storeys (a frame's own 1FL・2FL are
+// the same storeys) and the building's construction chosen against it; 準耐火構造 written as itself, not 「防火構造」.
+TEST_F(FireLane, FireDistrictTakesTheClauseAndTheBuildingsConstruction) {
+  ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "木造架構 1 1FL", 124}, {"", "2FL", 3000}, {"", "木造架構 1 2FL", 3124}}));
+  ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 5000}, {0, 5000}, {0, 0}}}, {"thickness", 120}, {"height", 2800}});
+  ASSERT_TRUE(modeler.setProjectOutline({{"fire_zone", "fire"}, {"structure", "木造"}, {"main_use", "一戸建ての住宅"}}));
+  const auto clause = sbr::doc::fireDistrictClause(modeler.document());
+  EXPECT_NE(clause.scale.find("地上 2 階"), std::string::npos) << clause.scale;  // not 4: the frame's levels are 1FL and 2FL
+  const auto rows = [&] { return sbr::doc::fireEnvelopeChecks(modeler.document()); };
+  constexpr const char* kBuilding = "建築物の防火上の構造（令第136条の2）";
+  const std::string number = clause.clause == 1 ? "第一号" : "第二号";
+  auto b = row(rows(), kBuilding);
+  EXPECT_EQ(b.state, "未入力") << b.details;
+  EXPECT_NE(b.details.find("令第136条の2" + number), std::string::npos) << b.details;
+  EXPECT_NE(row(rows(), kWall).details.find("令第136条の2" + number), std::string::npos);
+  // An unknown code, or one of another part, is refused.
+  EXPECT_FALSE(call("set_fire_envelope", {{"building", "w_qfr"}, {"source", "仕様書"}})["ok"]);
+  EXPECT_FALSE(call("set_fire_envelope", {{"building", "b_107_2"}})["ok"]);  // no source
+  const auto stateWith = [&](const char* code) {
+    ok("set_fire_envelope", {{"building", code}, {"source", "仕様書"}});
+    return row(rows(), kBuilding).state;
+  };
+  if (clause.clause == 2) {
+    EXPECT_EQ(stateWith("b_107_2"), "参考値内");
+    EXPECT_EQ(stateWith("b_109_3"), "参考値内");
+    EXPECT_EQ(stateWith("b_107"), "要確認");  // 第二号イ names 令第107条の2・第109条の3 only
+  }
+  EXPECT_EQ(stateWith("b_time"), "要確認");    // 延焼防止時間 not calculated here
+  // A third storey: 第一号 (防火地域 階数 3 以上).
+  ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}, {"", "3FL", 6000}}));
+  EXPECT_EQ(sbr::doc::fireDistrictClause(modeler.document()).clause, 1);
+  EXPECT_EQ(stateWith("b_107_2"), "規定外");
+  EXPECT_EQ(stateWith("b_107"), "参考値内");
+  EXPECT_EQ(sbr::doc::fireEnvelopeOf(modeler.document()).building, "b_107");
+  EXPECT_EQ(ok("fire_envelope")["chosen"]["building"], "b_107");
+  // G-04: the 準耐火構造 options are named as such (on the elevation, the table, the list to choose from).
+  for (const char* code : {"w_qfr", "e_qfr"}) {
+    const auto* o = sbr::doc::fireSpecOption(code);
+    ASSERT_TRUE(o);
+    EXPECT_EQ(sbr::doc::fireSpecStructureName(*o), "準耐火構造");
+    EXPECT_EQ(sbr::doc::fireSpecChoiceName(*o).rfind("準耐火構造", 0), 0u) << sbr::doc::fireSpecChoiceName(*o);
+  }
+  EXPECT_EQ(sbr::doc::fireSpecStructureName(*sbr::doc::fireSpecOption("w_ho_siding")), "防火構造");
 }

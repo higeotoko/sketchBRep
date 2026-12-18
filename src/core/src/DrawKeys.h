@@ -227,8 +227,8 @@ inline void add(Hasher& h, const View::Airflow& x) {
   addAll(h, a, b, room);
 }
 inline void add(Hasher& h, const View::WallOpening& x) {  // lane draftfix
-  const auto& [a, b, out] = x;
-  addAll(h, a, b, out);
+  const auto& [a, b, out, outKnown] = x;  // lane persona3a: outKnown
+  addAll(h, a, b, out, outKnown);
 }
 inline void add(Hasher& h, const View& x) {
   const auto& [items, grids, cuts, levels, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,
@@ -249,8 +249,8 @@ inline void add(Hasher& h, const LabelEdit& x) {
   addAll(h, text, angle, side, leader, order);
 }
 inline void add(Hasher& h, const SheetSpec& x) {
-  const auto& [scale, paper, frame, title, north, compactDiagram, labelPlacements, labelEdits] = x;
-  addAll(h, scale, paper, frame, title, north, compactDiagram, labelPlacements, labelEdits);
+  const auto& [scale, paper, frame, title, north, compactDiagram, forSubmission, labelPlacements, labelEdits] = x;
+  addAll(h, scale, paper, frame, title, north, compactDiagram, forSubmission, labelPlacements, labelEdits);
 }
 inline void add(Hasher& h, const Sheet& x) {
   const auto& [items, scale, paper, paperWidth, paperHeight, title, notes, overflows, hatchPatterns, symbols] = x;

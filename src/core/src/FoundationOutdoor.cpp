@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Porch.h"
 #include "sbr/doc/Schedules.h"
 
@@ -100,7 +101,7 @@ std::vector<draw::Item> foundationOutdoorMarks(const Document& document, const d
       draw::Item t;
       t.kind = draw::Item::Kind::Text;
       t.pen = draw::Pen::Text;
-      t.height = 2.0;
+      t.height = textHeights(document).mark;  // lane drawcheck §11: the readable height (was 2.0)
       t.hAlign = 1;
       t.vAlign = 1;
       const gp_Pnt2d c = uv(x, y, top);

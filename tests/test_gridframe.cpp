@@ -103,11 +103,13 @@ TEST_F(GridFrame, HalfModuleGridLinesAreDrawnApart) {
   // Y: Y3 (the half line between Y2 and Y4) one row further left.
   EXPECT_NEAR(b.centre.at("Y4").X(), b.centre.at("Y1").X(), 1e-6);
   EXPECT_NEAR(b.centre.at("Y3").X(), b.centre.at("Y1").X() - 650, 1e-6);
-  // The short spans' values are smaller than 2.5 mm (they fit between their ticks), the 910s' as before.
+  // The short spans' values: lane drawcheck §11 (small_text), at the readable height as the 910s' (beside their span, or over
+  // and under their line by turns; the sheet check above finds nothing on anything); they were written smaller to fit
+  // between their ticks.
   int small = 0, full = 0;
   for (const draw::Item& i : sheet->items)
     if (i.kind == draw::Item::Kind::Text && i.pen == draw::Pen::Dimension) {
-      if (i.text == "455") { ++small; EXPECT_LT(i.height, 2.5); EXPECT_GE(i.height, draw::kSmallestTextMm); }
+      if (i.text == "455") { ++small; EXPECT_NEAR(i.height, 2.5, 1e-9); }
       if (i.text == "910") { ++full; EXPECT_NEAR(i.height, 2.5, 1e-9); }
     }
   // Lane draftfix (A-3): a floor plan's spans on the four sides (under and over, left and right).
@@ -490,4 +492,36 @@ TEST_F(GridFrame, AColumnInOneStoreyOnly) {
   EXPECT_TRUE(k.count("column/3/3/1"));
   EXPECT_TRUE(k.count("column/3/3/2"));
   EXPECT_NE(refused({{"x_bays", 4}, {"y_bays", 4}, {"storeys", 1}, {"columns", json::array({{{"at", {2, 2}}, {"storey", 2}}})}}).size(), 0u);
+}
+
+// Lane submitset (drawcheck §9-1, 例題H の 1FL 平面図が 1:150): a section cut goes past the grid bubbles in its way only.
+// A cut on X2 (its bubble in the first row) stops past that row, not past the second row the half line X4's bubble is in
+// (例題H's B-B went on past X3.5's and X7.5's row and the plan no longer fitted its A3 at 1:100); a cut on X4 still goes past
+// X4's bubble.
+TEST_F(GridFrame, ASectionCutGoesPastTheBubblesInItsWayOnly) {
+  ok("create_grid", {{"origin", {0, 0, 0}}, {"x_spacings", {910, 910, 455, 455, 910}}, {"y_spacings", {910, 910, 910}}});
+  ok("create_box", {{"origin", {0, 0, 0}}, {"width", 3640}, {"depth", 2730}, {"height", 2700}});
+  const auto lowestLabel = [&](double x, const std::string& label) {
+    draw::ViewSpec spec = draw::planView(1200);
+    spec.title = "1階平面図";
+    spec.cutMarks.push_back({gp_Pnt(x, 1365, 0), gp_Dir(1, 0, 0), label, "A-05"});  // seen from the east: the cut runs along Y
+    const auto view = draw::makeView(m.document(), spec);
+    EXPECT_TRUE(view) << view.error();
+    draw::SheetSpec sheetSpec;
+    sheetSpec.scale = 100;
+    const auto sheet = draw::layoutSheet(*view, sheetSpec);
+    EXPECT_TRUE(sheet) << sheet.error();
+    double low = 1e300;
+    for (const draw::Item& i : sheet->items)
+      if (i.kind == draw::Item::Kind::Text && i.text == label && !i.points.empty()) low = std::min(low, i.points.front().Y());
+    return std::make_pair(low, bubblesOf(*sheet));
+  };
+  const auto [onX2, b] = lowestLabel(910, "B");
+  ASSERT_TRUE(b.centre.count("X4") && b.centre.count("X2"));
+  // Under the first row (X2's bubble), above the second row's bottom (X4's bubble 6.5 mm lower, 3 mm round).
+  EXPECT_LT(onX2, b.centre.at("X2").Y() - 300);
+  EXPECT_GT(onX2, b.centre.at("X4").Y() - 300 - 300);
+  const auto [onX4, b4] = lowestLabel(2275, "C");
+  EXPECT_LT(onX4, b4.centre.at("X4").Y() - 300);  // past the half line's bubble on it
+  EXPECT_LT(onX4, onX2);
 }

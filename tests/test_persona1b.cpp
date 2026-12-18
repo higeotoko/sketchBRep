@@ -190,7 +190,7 @@ TEST_F(Persona1b, NorthBySideAndLevelsApartFromStoreys) {
   for (const auto& c : sbr::doc::permitGridChecks(modeler.document()))
     if (c.item == "階（レベル）") {
       levels = true;
-      EXPECT_NE(c.details.find("レベル 3 つ（階 1）"), std::string::npos) << c.details;
+      EXPECT_NE(c.details.find("レベル 3 つ（うち階として数える物 1"), std::string::npos) << c.details;
     }
   EXPECT_TRUE(levels);
 }
