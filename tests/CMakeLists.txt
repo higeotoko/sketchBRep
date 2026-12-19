@@ -88,6 +88,7 @@ add_executable(sbr_core_tests
   test_baywindow.cpp  # docs/lanes/baywindow.md
   test_sheetnotes.cpp  # docs/lanes/sheetnotes.md
   test_energydoc.cpp  # docs/lanes/energydoc.md
+  test_energyext.cpp  # 床・基礎壁の外気に接する部分 (docs/lanes/energyext.md)
   test_persona1b.cpp  # docs/lanes/persona1b.md
   test_sitedraw.cpp  # docs/lanes/sitedraw.md
   test_rebarloft.cpp  # docs/lanes/rebarloft.md
@@ -408,6 +409,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_persona3a_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_persona3a COMMAND sbr_persona3a_gui_tests)
   set_tests_properties(gui_persona3a PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_energyext_gui_tests test_energyext_gui.cpp)  # 床・基礎壁の外気に接する部分 (docs/lanes/energyext.md)
+  set_target_properties(sbr_energyext_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_energyext_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_energyext COMMAND sbr_energyext_gui_tests)
+  set_tests_properties(gui_energyext PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_intake_lane_gui_tests test_intake_lane_gui.cpp)  # 受付票の突き合わせ・付近見取図・採光の推し (docs/lanes/intake.md)
   set_target_properties(sbr_intake_lane_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_intake_lane_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

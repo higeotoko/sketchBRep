@@ -707,6 +707,7 @@ std::vector<ChecklistRow> checklistRows(const Document& document) {
     Words needs, values;
     for (const auto& r : insulation.rows) {
       if (r.size() < 7 || r[0].rfind(part, 0) != 0) continue;
+      if (r[0] == "床（外気に接する部分）") continue;  // lane energyext: its own row below
       verdicts.push_back(r[6]);
       needs.add(r[5]);
       values.add(r[1] + " " + r[2] + " mm " + r[3]);
@@ -716,15 +717,44 @@ std::vector<ChecklistRow> checklistRows(const Document& document) {
                    checklistVerdict(verdicts)});
   }
   {
-    // 土間床等の外周部分の基礎壁 (外気に接する部分): 告示第266号 1(2)ロ(イ)の表 木造軸組構法 1・2 3.5、3 3.5、4 1.7、5〜7 1.7、8 なし
-    // (国土交通省の告示本文 PDF、最終改正 令和6年告示第975号、2026-12-06 読んだ).
-    const double need = region <= 3 ? 3.5 : region <= 7 ? 1.7 : -1;
+    // Lane energyext: the floors given as 外気に接する部分 (insulation_exposure), their own row of the notice.
+    std::vector<std::string> verdicts;
+    Words needs, values;
+    for (const auto& r : insulation.rows) {
+      if (r.size() < 7 || r[0] != "床（外気に接する部分）") continue;
+      verdicts.push_back(r[6]);
+      needs.add(r[5]);
+      values.add(r[1] + " " + r[2] + " mm " + r[3]);
+    }
+    for (const Object& o : document.objects())  // given as such, without insulation
+      if (attr(o, "kind") == "slab" && attr(o, "insulation_exposure") == "outside_air") {
+        const json j = json::parse(attr(o, "insulation"), nullptr, false);
+        if (j.is_object() && !j.value("material", std::string()).empty()) continue;
+        values.add(o.name + " 断熱材の入力なし");
+        verdicts.push_back("未入力");
+      }
+    if (!values.empty())
+      out.push_back({"1 断熱材の熱抵抗", "床（外気に接する部分）", needs.empty() ? "" : needs.joined("・"), values.joined("、"),
+                     checklistVerdict(verdicts)});
+  }
+  // 土間床等の外周部分の基礎壁: 外気に接する部分 (告示第266号 1(2)ロ(イ)の表 木造軸組構法 1・2 3.5、3 3.5、4 1.7、5〜7 1.7、8 なし;
+  // 国土交通省の告示本文 PDF、最終改正 令和6年告示第975号、2026-12-06 読んだ) and, lane energyext, その他の部分 (同 1・2 1.2、3 1.2、
+  // 4 0.5、5〜7 0.5、8 なし; 同 PDF p.6、2026-12-17 読んだ, docs/lanes/energydoc.md). A stem not given (insulation_exposure) is
+  // 外気に接する部分, as before.
+  for (const bool other : {false, true}) {
+    const double need = other ? (region <= 3 ? 1.2 : region <= 7 ? 0.5 : -1) : (region <= 3 ? 3.5 : region <= 7 ? 1.7 : -1);
     std::vector<std::string> verdicts;
     Words values;
     for (const Object& o : document.objects()) {
       if (attr(o, "kind") != "foundation_stem") continue;
+      if ((attr(o, "insulation_exposure") == "other") != other) continue;
       const json j = json::parse(attr(o, "insulation"), nullptr, false);
-      if (!j.is_object() || j.value("material", std::string()).empty()) continue;
+      if (!j.is_object() || j.value("material", std::string()).empty()) {
+        if (attr(o, "insulation_exposure").empty()) continue;  // not part of the envelope as far as given
+        values.add(o.name + " 断熱材の入力なし");
+        verdicts.push_back("未入力");
+        continue;
+      }
       double r = -1;
       if (j.contains("resistance") && j.at("resistance").is_number() && j.at("resistance").get<double>() > 0) r = j.at("resistance").get<double>();
       else if (j.contains("conductivity") && j.at("conductivity").is_number() && j.at("conductivity").get<double>() > 0)
@@ -733,7 +763,9 @@ std::vector<ChecklistRow> checklistRows(const Document& document) {
                  (r > 0 ? "R=" + fixed(r, 2) : std::string("R 未入力")));
       verdicts.push_back(need < 0 ? "対象外" : r <= 0 ? "未評価" : r + 1e-9 >= need ? "満たす" : "不足");
     }
-    out.push_back({"1 断熱材の熱抵抗", "土間床等の外周部分の基礎壁（外気に接する部分）", need < 0 ? "基準なし" : "R≧" + fixed(need, 1),
+    if (other && values.empty()) continue;  // その他の部分: a row only when some stem is given so
+    out.push_back({"1 断熱材の熱抵抗", std::string("土間床等の外周部分の基礎壁（") + (other ? "その他の部分" : "外気に接する部分") + "）",
+                   need < 0 ? "基準なし" : "R≧" + fixed(need, 1),
                    values.empty() ? "該当部位なし" : values.joined("、"),
                    verdicts.empty() ? "該当なし" : need < 0 ? "該当なし" : checklistVerdict(verdicts)});
   }

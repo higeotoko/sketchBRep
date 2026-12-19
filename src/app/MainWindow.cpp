@@ -11566,6 +11566,30 @@ void MainWindow::showInsulationDialog() {
     form->addRow(tr("位置"), position);
   }
   form->addRow(tr("資料"), source);
+  // Lane energyext: floors and foundation stems: 外気に接する部分 / その他の部分 (告示第266号 1(2)ロ(イ)), for the 仕様基準's
+  // values (設計内容説明書・断熱仕様表).
+  bool floorsOrStems = true;
+  for (const auto& id : ids)
+    if (const doc::Object* o = modeler_.document().find(id);
+        !o || !o->attributes.count("kind") || (o->attributes.at("kind") != "slab" && o->attributes.at("kind") != "foundation_stem"))
+      floorsOrStems = false;
+  QComboBox* exposure = nullptr;
+  if (floorsOrStems) {
+    std::string was;
+    if (const doc::Object* first = modeler_.document().find(ids.front()))
+      if (const auto it = first->attributes.find("insulation_exposure"); it != first->attributes.end()) was = it->second;
+    exposure = new QComboBox;
+    exposure->setObjectName(QStringLiteral("insulationExposure"));
+    exposure->addItem(tr("未入力"), QString());
+    exposure->addItem(tr("外気に接する部分"), QStringLiteral("outside_air"));
+    exposure->addItem(tr("その他の部分"), QStringLiteral("other"));
+    exposure->setCurrentIndex(std::max(0, exposure->findData(QString::fromStdString(was))));
+    exposure->setToolTip(tr("省エネの仕様基準（告示第266号）の部位の分け方。\n"
+                            "床：跳ね出し・ピロティの上など下が外気の床は「外気に接する部分」、床下に面する床は「その他の部分」。\n"
+                            "基礎壁（土間床等の外周部分）：外気に面する基礎壁は「外気に接する部分」、それ以外は「その他の部分」。\n"
+                            "外気に接する床のうち床面積の合計の 5％以下の部分は、その他の部分とみなせます（同告示 備考6）。"));
+    form->addRow(tr("外気に接するか"), exposure);
+  }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -11574,7 +11598,9 @@ void MainWindow::showInsulationDialog() {
   const std::string name = material->text().trimmed().toStdString();
   if (report(modeler_.setInsulation(ids, name, thickness->value(), conductivity->value(), resistance->value(),
                                     placement->currentData().toString().toStdString(), source->text().trimmed().toStdString(),
-                                    position ? position->currentData().toString().toStdString() : std::string())))
+                                    position ? position->currentData().toString().toStdString() : std::string(),
+                                    exposure ? std::optional<std::string>(exposure->currentData().toString().toStdString())
+                                             : std::nullopt)))
     setStatus(name.empty() ? tr("%1 個の断熱を消しました").arg(ids.size())
                            : tr("%1 個に断熱を入れました（Ctrl+Z で戻せます）").arg(ids.size()));
   refreshPanels();
