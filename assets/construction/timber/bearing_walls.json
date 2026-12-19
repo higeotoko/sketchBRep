@@ -1,5 +1,5 @@
 {
-  "version": "bearing-walls-3",
+  "version": "bearing-walls-4",
   "source": {
     "name": "レーン bearingwall（M-5 耐力壁を 1 か所入れる命令）・レーン facepanel（M-7 面材の耐力壁を架構の部材として持つ）の、壁の倍率の表の行と架構の部材の対応・レーン wallrates（別表第一・第二の欠けた行）",
     "date": "2026-12-17",
@@ -93,6 +93,94 @@
     "mud_wall": {
       "panel": false,
       "note": "土塗壁（別表第一 (一)）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "rebar_brace_9": {
+      "frame_member": false,
+      "note": "鉄筋の筋かい（別表第一 (二)）は架構の部材にしない：架構の筋かいと照らさずに壁量に数える（壁と端の柱だけ）"
+    },
+    "rebar_brace_cross_9": {
+      "frame_member": false,
+      "note": "鉄筋の筋かい（別表第一 (二)）は架構の部材にしない：架構の筋かいと照らさずに壁量に数える（壁と端の柱だけ）"
+    },
+    "furring_n32_150": {
+      "panel": false,
+      "note": "胴縁の面材（第一第三号）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "shinkabe_pb_mdf_n50_75": {
+      "panel": false,
+      "note": "真壁の受け材の面材（第一第四号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "shinkabe_plywood_cn50_75_9": {
+      "panel": false,
+      "note": "真壁の受け材の面材（第一第四号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "shinkabe_osb_n50_75_9": {
+      "panel": false,
+      "note": "真壁の受け材の面材（第一第四号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "shinkabe_plywood_n50_150": {
+      "panel": false,
+      "note": "真壁の受け材の面材（第一第四号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "shinkabe_particleboard_n50_150": {
+      "panel": false,
+      "note": "真壁の受け材の面材（第一第四号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "shinkabe_pb_mdf_n50_150": {
+      "panel": false,
+      "note": "真壁の受け材の面材（第一第四号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "shinkabe_lath_board_gnf32_150": {
+      "panel": false,
+      "note": "真壁の受け材の面材（第一第四号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "shinkabe_gypsum_a_150": {
+      "panel": false,
+      "note": "真壁の受け材の面材（第一第四号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "shinkabe_gypsum_b_150": {
+      "panel": false,
+      "note": "真壁の受け材の面材（第一第四号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "shinkabe_gypsum_board_150": {
+      "panel": false,
+      "note": "真壁の受け材の面材（第一第四号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "nuki_plywood_n50_150": {
+      "panel": false,
+      "note": "真壁の貫の面材（第一第五号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "nuki_particleboard_n50_150": {
+      "panel": false,
+      "note": "真壁の貫の面材（第一第五号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "nuki_lath_board_gnf32_150": {
+      "panel": false,
+      "note": "真壁の貫の面材（第一第五号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "nuki_gypsum_a_150": {
+      "panel": false,
+      "note": "真壁の貫の面材（第一第五号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "nuki_gypsum_b_150": {
+      "panel": false,
+      "note": "真壁の貫の面材（第一第五号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "nuki_gypsum_board_150": {
+      "panel": false,
+      "note": "真壁の貫の面材（第一第五号・別表第三）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "mud_wall_both_70": {
+      "panel": false,
+      "note": "土塗壁（第一第七号・別表第五）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "mud_wall_both_55": {
+      "panel": false,
+      "note": "土塗壁（第一第七号・別表第五）は架構の部材にしない（壁量の壁と端の柱だけ）"
+    },
+    "mud_wall_one_55": {
+      "panel": false,
+      "note": "土塗壁（第一第七号・別表第五）は架構の部材にしない（壁量の壁と端の柱だけ）"
     }
   },
   "panels": {

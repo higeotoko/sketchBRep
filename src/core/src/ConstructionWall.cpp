@@ -687,7 +687,9 @@ std::string normalizeWallInputs(const std::string& input) {
     if (w.contains("bearing_wall")) {
       const auto& b = w.at("bearing_wall");
       require(b.is_object(), "bearing_wall は耐力壁を入れる命令の記録（オブジェクト）です");
-      keys(b, {"frame", "storey", "from", "to", "pattern", "brace_section", "columns_added", "sills_added", "host"});
+      keys(b, {"frame", "storey", "from", "to", "pattern", "brace_section", "columns_added", "sills_added", "host", "unframed_brace"});
+      // lane wallrates3: a brace row the frame does not make (鉄筋の筋かい)
+      if (b.contains("unframed_brace")) require(b.at("unframed_brace").is_boolean(), "bearing_wall.unframed_brace は true / false です");
     }
     // docs/339: a 準耐力壁等 (告示1100号 別表第十): its boards / laths on one or both faces, the heights they are put to,
     // the clear height between the horizontal members (横架材間内法寸法) and, for a 腰壁・垂れ壁, whether its two end
@@ -942,6 +944,11 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           }
         }
         wall.result["height_factor"] = factor;
+        // Lane wallrates3: 鉄筋の筋かい (告示1100号 別表第一 (二)) is no part of the frame: counted on the person's word
+        // (verified), not compared with the frame's braces; said with the wall.
+        for (const json* e : {&spec, second})
+          if (e && e->value("brace", false) && !e->value("frame_member", true))
+            wall.result["frame_note"] = "鉄筋の筋かい（告示1100号 別表第一 (二)）は架構の部材にしないので、架構の筋かいと照らさずに数えています（仕様の確かめは人：verified）。N値の筋かいの補正は架構の筋かいが無いので決められません";
         // docs/lanes/smallrules.md (A1-5): the reduction for height is the 筋かい's (告示1100号 別表第一 の筋かい): on a wall
         // of 面材 and 筋かい together it reduces the 筋かい's part only, and the sum is 7 at most. The parts as they are,
         // for the N value (brace_ratio after the reduction, other_ratio).
@@ -1026,7 +1033,9 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           if (!w.contains(key) || !w.at(key).is_string()) continue;
           const auto& entries = table.at("entries");
           const std::string spec = w.at(key);
-          if (entries.contains(spec) && entries.at(spec).value("brace", false)) return true;
+          // lane wallrates3: a brace row the frame does not make (鉄筋の筋かい: frame_member false) is not compared
+          if (entries.contains(spec) && entries.at(spec).value("brace", false) && entries.at(spec).value("frame_member", true))
+            return true;
         }
         return false;
       };

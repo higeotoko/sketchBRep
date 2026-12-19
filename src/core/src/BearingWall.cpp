@@ -430,6 +430,9 @@ struct KindPlan {
   // snapshot lacks (taken from the current table, added to the snapshot with the wall).
   std::string panelSpec, panelItem;
   json added = json::object();
+  // Lane wallrates3: a brace row the frame does not make (鉄筋の筋かい, 告示1100号 別表第一 (二)): the wall and its end
+  // columns only, counted without comparing with the frame's braces (frame_member: false in bearing_walls.json).
+  std::string unframedBrace;
 };
 KindPlan kindOf(const json& table, const json& a) {
   KindPlan k;
@@ -466,6 +469,10 @@ KindPlan kindOf(const json& table, const json& a) {
   if (!k.panelSpec.empty()) k.panelItem = panelItemOf(k.panelSpec == k.spec ? k.entry : k.entry2, k.panelSpec);
   if (braceSpec.empty()) return k;
   const auto& kinds = kindsData().at("kinds");
+  if (kinds.contains(braceSpec) && !kinds.at(braceSpec).value("frame_member", true)) {
+    k.unframedBrace = braceSpec;
+    return k;
+  }
   std::string section = a.value("brace_section", std::string()), pattern = a.value("pattern", std::string());
   if (kinds.contains(braceSpec)) {
     if (section.empty()) section = kinds.at(braceSpec).value("brace_section", std::string());
@@ -619,6 +626,8 @@ Plan plan(const doc::Modeler& m, const json& a) {
   }
   // Lane facepanel (M-7): the 面材 as frame parts (generate_frame's panels): its spec from what is given, the drawn
   // wall's 面材 layer (the wall type's 構造用合板), else the row's own; checked against 告示1100号 別表第二.
+  if (!p.kind.unframedBrace.empty())  // lane wallrates3 (鉄筋の筋かい)
+    p.notes.push_back("「" + p.kind.unframedBrace + "」：" + kindsData().at("kinds").at(p.kind.unframedBrace).value("note", std::string()));
   if (!p.kind.panelSpec.empty()) {
     if (a.contains("panel") && !a.at("panel").is_object()) refuse("INPUT", "panel は面材の仕様（オブジェクト）です", "{material, thickness_mm, nail, edge_spacing_mm, field_spacing_mm} を渡します");
     const json& kinds = kindsData().at("kinds");
@@ -662,10 +671,11 @@ Plan plan(const doc::Modeler& m, const json& a) {
                 {"height_mm", a.contains("height_mm") && a.at("height_mm").is_number() ? a.at("height_mm").get<double>() : z1 - z0},
                 {"verified", a.value("verified", false)}};
   if (!p.kind.spec2.empty()) entry["spec2"] = p.kind.spec2;
-  if (!p.kind.pattern.empty()) entry["bay_mm"] = hi - lo;
+  if (!p.kind.pattern.empty() || !p.kind.unframedBrace.empty()) entry["bay_mm"] = hi - lo;
   if (p.panel.is_object()) entry["panel"] = p.panel;
   entry["bearing_wall"] = {{"frame", f.root->id}, {"storey", iv.storey}, {"from", a0}, {"to", b0},
                            {"columns_added", p.columnsAdded}};
+  if (!p.kind.unframedBrace.empty()) entry["bearing_wall"]["unframed_brace"] = true;
   if (!p.kind.pattern.empty()) {
     entry["bearing_wall"]["pattern"] = p.kind.pattern;
     entry["bearing_wall"]["brace_section"] = p.kind.braceSection;
@@ -1166,6 +1176,11 @@ nlohmann::json bearingWallChoices(const doc::Modeler& m, const std::vector<doc::
     } else if (!item.empty()) {
       group = 3;
       order = std::stod(item);
+    } else if (const std::string no = e.value("notice_item", std::string()); no == "3" || no == "4" || no == "5" || no == "7") {
+      // Lane wallrates3: 告示1100号 第一第三号 (胴縁), 第四号 (真壁の受け材), 第五号 (貫), 第七号 (土塗壁), each by its table's item.
+      group = no == "3" ? 4 : no == "4" ? 5 : no == "5" ? 6 : 7;
+      const std::string n = e.value("table3_item", e.value("table5_item", std::string("0")));
+      order = std::stod(n);
     }
     kinds.push_back({{group, order, id}, kind});
   }

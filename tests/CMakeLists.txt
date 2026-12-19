@@ -61,6 +61,7 @@ add_executable(sbr_core_tests
   test_upperfree.cpp  # docs/lanes/upperfree.md (L 字・張り出しの 2 階)
   test_persona1a.cpp  # docs/lanes/persona1a.md (ペルソナ点検 若手・平屋 F-10〜F-25)
   test_wallrates2.cpp  # docs/lanes/wallrates2.md (告示1100号 第一第六号・別表第四：床勝ちの面材)
+  test_wallrates3.cpp  # docs/lanes/wallrates3.md (告示1100号 第一第三〜五号・第七号、別表第三・第五、鉄筋の筋かい)
   test_wallrates.cpp  # docs/lanes/wallrates.md (告示1100号 別表第一・第二の欠けた行、第四ただし書き、令43条2項・4項)
   test_frame_through_columns.cpp
   test_frame_lshape.cpp
