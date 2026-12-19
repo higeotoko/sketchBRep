@@ -6436,7 +6436,11 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
         for (const auto& outline : Modeler::enclosedOutlines(document, level.elevation)) {
           std::vector<std::string> names;
           for (const RoomRow& r : rooms.rows) {
-            if (!r.counted || r.level != level.name || r.name.find("吹抜") != std::string::npos) continue;
+            // Lane bugfix3 (review 18): a 吹抜け written 「吹き抜け」「ふきぬけ」 is one too (only 「吹抜」 was read).
+            const auto voidWord = [&](const char* w) { return r.name.find(w) != std::string::npos; };
+            if (!r.counted || r.level != level.name || voidWord("吹抜") || voidWord("吹き抜") || voidWord("吹きぬ") ||
+                voidWord("ふきぬけ") || voidWord("フキヌケ"))
+              continue;
             bool inside = false;
             for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
               const gp_Pnt& a = outline[i];

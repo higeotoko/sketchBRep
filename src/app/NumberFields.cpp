@@ -17,7 +17,13 @@ QString normalizedNumberText(const QString& text) {
   QString s = text.normalized(QString::NormalizationForm_KC).trimmed();
   s.replace(QChar(0x2212), QLatin1Char('-'));  // − (minus sign)
   s.replace(QChar(0x30FC), QLatin1Char('-'));  // ー typed for a minus
-  s.remove(QLatin1Char(','));                  // 1,690
+  // Lane bugfix3 (review 28): 「1,690」 is a thousands comma where the point is the decimal point (Japan, the C locale), but in
+  // a place whose decimal point is 「,」 (German...) the field shows 「1690,000 mm」 and 「1,5」 is one and a half: removing it
+  // read 1690,000 as 1,690,000.
+  if (QLocale().decimalPoint() == QLatin1Char(','))
+    s.replace(QLatin1Char(','), QLatin1Char('.'));
+  else
+    s.remove(QLatin1Char(','));  // 1,690
   return s;
 }
 
@@ -71,6 +77,10 @@ std::optional<double> NumberSpinBox::read(const QString& text) const {
 
 QValidator::State NumberSpinBox::validate(QString& input, int& pos) const {
   Q_UNUSED(pos)
+  // Lane bugfix3 (review 21): the text a field shows for its smallest value (setSpecialValueText: 「未入力」「自動」「なし」)
+  // is a whole answer the spin box itself takes; judged as a number it was refused (red frame and 「…は数値として読めません」
+  // on Enter in a field that had not been touched).
+  if (!specialValueText().isEmpty() && input == specialValueText()) return QValidator::Acceptable;
   const auto v = read(input);
   // Anything may be typed on the way (「1.」「1.69m」 before the m): it is judged when the field is left (fixup).
   if (!v) return QValidator::Intermediate;
