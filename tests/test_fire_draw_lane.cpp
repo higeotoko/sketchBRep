@@ -183,7 +183,7 @@ TEST_F(FireDrawLane, LayersAgainstTheChosenConstructionAndTheDetailTable) {
   t = table();
   const std::string own = t["外壁の層と仕様"];
   EXPECT_TRUE(own.rfind("要確認：屋外側 窯業系サイディング 14 mm", 0) == 0 ||
-              own.find("ほかの外壁 1 枚が要確認（申請の工程 段階10「外壁の層と防火の仕様」）") != std::string::npos)
+              own.find("ほかの外壁 1 枚が要確認（申請図の工程 10「外壁の層と防火の仕様」）") != std::string::npos)
       << json(own).dump(-1, ' ', true);
   ASSERT_TRUE(modeler.undo());
   EXPECT_EQ(row(rows(), kLayers).state, "参考値内");

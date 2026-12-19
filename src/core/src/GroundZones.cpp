@@ -138,10 +138,10 @@ Result<std::array<double, 2>> groundZonePoint(const std::vector<gp_Pnt>& vertice
     double number = 0.0, offset = 0.0;
     if (!parseNumber(index, number) || number != std::floor(number) || number < 1 ||
         number > static_cast<double>(vertices.size()))
-      return R::failure("区分の点「" + input + "」：P1〜P" + std::to_string(vertices.size()) + " の測点を指定してください");
+      return R::failure("区分の点「" + input + "」：P1〜P" + std::to_string(vertices.size()) + " の測点を指定します");
     const std::size_t i = static_cast<std::size_t>(number) - 1;
     if (plus != std::string::npos && (!parseNumber(text.substr(plus + 1), offset) || offset < 0))
-      return R::failure("区分の点「" + input + "」：P の後の + には次の測点へ向かう長さ（mm）を入れてください");
+      return R::failure("区分の点「" + input + "」：P の後の + には次の測点へ向かう長さ（mm）を入れます");
     if (offset > perimeter.lengths[i] + kOnPerimeterMm)
       return R::failure("区分の点「" + input + "」：P" + std::to_string(i + 1) + " から次の測点までの長さ " +
                         std::to_string(static_cast<long long>(std::llround(perimeter.lengths[i]))) + " mm を超えています");
@@ -152,7 +152,7 @@ Result<std::array<double, 2>> groundZonePoint(const std::vector<gp_Pnt>& vertice
   const std::size_t comma = inner.find(',');
   double x = 0.0, y = 0.0;
   if (comma == std::string::npos || !parseNumber(inner.substr(0, comma), x) || !parseNumber(inner.substr(comma + 1), y))
-    return R::failure("区分の点「" + input + "」：P3・P2+3000（mm）・(X, Y)（mm）のどれかで入れてください");
+    return R::failure("区分の点「" + input + "」：P3・P2+3000（mm）・(X, Y)（mm）のどれかで入れます");
   if (!perimeter.locate(x, y)) return R::failure("区分の点「" + input + "」が接地外周の上にありません（1 mm 以内）");
   return std::array<double, 2>{x, y};
 }
@@ -169,7 +169,7 @@ Result<std::vector<GroundZoneResult>> groundZones(const SiteGroundReport& report
   const Perimeter perimeter(report.vertices);
   const std::size_t n = report.vertices.size();
   if (n < 3 || report.heightsMm.size() != n || !(perimeter.total > 0)) return R::failure("接地外周の測点がありません");
-  if (zones.size() < 2) return R::failure("区分は 2 つ以上入れてください（1 つなら全体の地盤面と同じです）");
+  if (zones.size() < 2) return R::failure("区分は 2 つ以上入れます（1 つなら全体の地盤面と同じです）");
   const auto heightAt = [&](double s) {
     s = std::fmod(std::fmod(s, perimeter.total) + perimeter.total, perimeter.total);
     const std::size_t i = perimeter.edgeAt(s);
@@ -182,7 +182,7 @@ Result<std::vector<GroundZoneResult>> groundZones(const SiteGroundReport& report
   for (const SiteGroundZone& zone : zones) {
     GroundZoneResult r;
     r.name = trim(zone.name);
-    if (r.name.empty()) return R::failure("区分の名前を入れてください");
+    if (r.name.empty()) return R::failure("区分の名前を入れます");
     if (!names.insert(r.name).second) return R::failure("区分の名前「" + r.name + "」が重なっています");
     if (zone.spans.empty()) return R::failure("区分「" + r.name + "」に接地外周の範囲がありません");
     bool first = true;
@@ -193,7 +193,7 @@ Result<std::vector<GroundZoneResult>> groundZones(const SiteGroundReport& report
       double length = *to - *from;
       if (length <= kJoinMm) length += perimeter.total;
       if (length >= perimeter.total - kJoinMm)
-        return R::failure("区分「" + r.name + "」の範囲が接地外周の全部です。区分の始めと終わりを別の点にしてください");
+        return R::failure("区分「" + r.name + "」の範囲が接地外周の全部です。区分の始めと終わりを別の点にします");
       r.spans.push_back(perimeter.label(*from) + "–" + perimeter.label(*to));
       const double end = *from + length;
       if (end <= perimeter.total) covered.push_back({*from, end});
@@ -226,15 +226,15 @@ Result<std::vector<GroundZoneResult>> groundZones(const SiteGroundReport& report
   for (const auto& [from, to] : covered) {
     if (from > at + kJoinMm)
       return R::failure("どの区分にも入らない接地外周があります（" + perimeter.label(at) + "〜" + perimeter.label(from) +
-                        "）。区分で接地外周を 1 周、重ならずに覆ってください");
+                        "）。区分で接地外周を 1 周、重ならずに覆います");
     if (from < at - kJoinMm)
       return R::failure("区分が重なっています（" + perimeter.label(from) + "〜" + perimeter.label(std::min(at, to)) +
-                        "）。区分で接地外周を 1 周、重ならずに覆ってください");
+                        "）。区分で接地外周を 1 周、重ならずに覆います");
     at = std::max(at, to);
   }
   if (at < perimeter.total - kJoinMm)
     return R::failure("どの区分にも入らない接地外周があります（" + perimeter.label(at) + "〜" + perimeter.label(perimeter.total) +
-                      "）。区分で接地外周を 1 周、重ならずに覆ってください");
+                      "）。区分で接地外周を 1 周、重ならずに覆います");
   return out;
 }
 
@@ -250,7 +250,7 @@ Result<std::vector<SiteGroundZone>> parseGroundZones(const std::vector<gp_Pnt>& 
     if (line.empty()) continue;
     const std::string where = std::to_string(number) + " 行目：";
     const std::size_t colon = line.find(':');
-    if (colon == std::string::npos) return R::failure(where + "「名前: 始めの点 > 終わりの点」の形で入れてください");
+    if (colon == std::string::npos) return R::failure(where + "「名前: 始めの点 > 終わりの点」の形で入れます");
     SiteGroundZone zone{trim(line.substr(0, colon)), {}};
     std::string rest = line.substr(colon + 1);
     std::size_t begin = 0;
@@ -260,14 +260,14 @@ Result<std::vector<SiteGroundZone>> parseGroundZones(const std::vector<gp_Pnt>& 
       begin = semi == std::string::npos ? rest.size() + 1 : semi + 1;
       if (part.empty()) continue;
       const std::size_t arrow = part.find('>');
-      if (arrow == std::string::npos) return R::failure(where + "範囲は「始めの点 > 終わりの点」の形で入れてください");
+      if (arrow == std::string::npos) return R::failure(where + "範囲は「始めの点 > 終わりの点」の形で入れます");
       const auto from = groundZonePoint(vertices, part.substr(0, arrow));
       if (!from) return R::failure(where + from.error());
       const auto to = groundZonePoint(vertices, part.substr(arrow + 1));
       if (!to) return R::failure(where + to.error());
       zone.spans.push_back({(*from)[0], (*from)[1], (*to)[0], (*to)[1]});
     }
-    if (zone.spans.empty()) return R::failure(where + "接地外周の範囲を入れてください");
+    if (zone.spans.empty()) return R::failure(where + "接地外周の範囲を入れます");
     out.push_back(std::move(zone));
   }
   return out;
@@ -326,7 +326,7 @@ void appendGroundZoneRows(const GroundLevelStudy& study, draw::Table& t) {
       t.notes.push_back(line);
     } else {
       t.notes.push_back("区分 " + zone.name + "：区分の高低差が 3 m を超える（" + spans + "、" + range +
-                        "）。この区分の地盤面は算出していません。区分を見直してください");
+                        "）。この区分の地盤面は算出していません。区分を見直します");
     }
   }
   t.notes.push_back("区分（建物の部分の分け方）は設計者の入力。P2+3000 は P2 から次の測点へ 3000 mm の点で、高さは両端の測点の間の直線から。"

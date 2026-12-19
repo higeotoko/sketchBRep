@@ -100,7 +100,7 @@ ShadowConditions shadowConditions(const Document& document) {
 Status setShadowConditions(Modeler& modeler, const ShadowConditions& c) {
   const Document& document = modeler.document();
   const Object* outline = siteOutline(document);
-  if (!outline) return Status::failure("先に敷地境界を登録してください");
+  if (!outline) return Status::failure("先に敷地境界を登録します");
   if (outline->locked) return Status::failure("The object is locked");
   if (c.farPercent < 0 || c.farPercent > 2000) return Status::failure("容積率は 0（未入力）〜2000 % で入れます");
   const auto answer = [](const std::string& a) { return a.empty() || a == "yes" || a == "no"; };

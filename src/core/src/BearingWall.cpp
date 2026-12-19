@@ -864,7 +864,7 @@ Trial trial(const doc::Modeler& m, const json& a) {
     fresh = kept;
   }
   for (const auto& row : fresh)
-    t.refusals.push_back({row.value("rule", std::string()), "入れると新しい不合格が出ます：" + row.value("message", std::string()),
+    t.refusals.push_back({row.value("rule", std::string()), "入れると新しく満たさない所が出ます：" + row.value("message", std::string()),
                           row.value("fix", std::string()).empty() ? "区間・種類を変えます" : row.value("fix", std::string())});
   lap("regeneration_only_ms");
   json fixed = diffFails(now, before);

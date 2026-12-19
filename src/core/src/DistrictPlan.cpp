@@ -393,7 +393,7 @@ PermitCheck ratioRow(const Document& document, const json& d) {
 }
 
 PermitCheck noticeRow(const json& d) {
-  std::string details = sitePrefix(d) + "確認の対象でない事（合格・不合格を付けません）：";
+  std::string details = sitePrefix(d) + "確認の対象でない事（満たす・満たさないを付けません）：";
   bool any = false;
   if (d.contains("notification_only"))
     for (const json& n : d.at("notification_only")) {
@@ -813,7 +813,7 @@ std::vector<PermitCheck> districtSiteChecks(const Document& document) {
   const json a = agreementOf(document);
   const std::string as = a.value("status", std::string("unchecked"));
   const std::string notice = "\n建築協定は確認の対象外（建築基準法 第69条〜第77条の協定で、法6条1項の建築基準関係規定ではない）。"
-                             "協定の基準は協定書・運営委員会に確かめます。合格・不合格は付けません。";
+                             "協定の基準は協定書・運営委員会に確かめます。満たす・満たさないは付けません。";
   if (as == "unchecked") {
     out.push_back({kAgreementItem, "未確認", "敷地が建築協定の区域に入るかを確かめていません。" + notice + "\n入力：敷地 › 地区計画・建築協定…（AI は set_building_agreement）",
                    {}, true});
@@ -1157,7 +1157,7 @@ draw::Table districtCheckTable(const Document& document) {
   }
   t.notes.push_back(districtTitle(document) + "。出典：" + sourceText(d));
   if (d.contains("straddle")) t.notes.push_back(straddleText(d) + "条例第11条（用途・敷地面積は過半の地区の規定を敷地の全部に。ほかの項目は部分ごと：未確定）。");
-  t.notes.push_back("判定は段階1・10 の行と同じ（比べただけで、適合の判断ではありません）。「届出で確認」は計画書にあって条例に無い項目：確認の対象でなく、届出で照らされます。");
+  t.notes.push_back("判定は工程 1・10 の行と同じ（比べただけで、適合の判断ではありません）。「届出で確認」は計画書にあって条例に無い項目：確認の対象でなく、届出で照らされます。");
   for (auto& n : notes) t.notes.push_back(std::move(n));
   t.notes.push_back(kLawBasis);
   return t;

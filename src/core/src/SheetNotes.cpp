@@ -129,7 +129,7 @@ std::vector<std::string> planSheetNotes(const Document& document, double floorZ)
                               : spec->handrail == "both"  ? "両側"
                                                           : "";
     line += "・手すり " + (sides.empty() ? rail : sides + " 高さ " + mm(spec->handrailHeight) + " mm");
-    line += "（令第23条・第25条。段階5 の値）";
+    line += "（令第23条・第25条。工程 5 の値）";
     out.push_back(line);
   }
   // 19: the rooms with fire on this floor: V = N·K·Q against the hoods and fans, and the 内装制限 of their walls and ceiling.
@@ -216,7 +216,7 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
       if (attr(o, "kind") == "foundation_stem" && !attr(o, "insulation").empty()) stemInsulated = true;
     if (stemInsulated) text += "。基礎断熱工法";
     if (const std::string vent = underfloorVentText(specs); !vent.empty()) text += "。" + vent;
-    out.push_back({part, "床の高さ・防湿方法", clip(text, 90), c.state, "段階8・基礎断面詳細図"});
+    out.push_back({part, "床の高さ・防湿方法", clip(text, 90), c.state, "工程 8・基礎断面詳細図"});
   }
   // 令第39条: how the roofing (and the walls' outer boards) are fixed against wind and quakes.
   {
@@ -288,7 +288,7 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
     const std::string fire = fireAreaCheck(document).item;
     for (const PermitCheck& c : siteOrdinanceChecks(document)) {
       if (c.item == fire) continue;
-      out.push_back({"条例による制限の附加（法第40条）", c.item, clip(firstSentence(c.details), 70), c.state, "段階1（敷地）・" + clip(title, 20)});
+      out.push_back({"条例による制限の附加（法第40条）", c.item, clip(firstSentence(c.details), 70), c.state, "工程 1（敷地）・" + clip(title, 20)});
     }
   }
   return out;
@@ -297,7 +297,7 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
 std::vector<std::string> specificationLawNotes() {
   return {"令第22条・第39条・第47条・第129条の2の3・第129条の2の4、法第40条は e-Gov 法令検索の本文（建築基準法施行令 令和8年11月1日"
           "施行版、建築基準法 令和8年11月24日施行版）で確かめた（2026-12-06）。条文が引く告示（建築設備の構造方法など）の本文は照合していない。",
-          "令第22条の行は段階8 の照合、法第40条の行は段階1 の条例の照合の要約です（長い所は「…」で切り、全文は段階の行にあります）。"
+          "令第22条の行は工程 8 の照合、法第40条の行は工程 1 の条例の照合の要約です（長い所は「…」で切り、全文は工程の行にあります）。"
           "令第39条：屋根ふき材は構造部材に取り付け、さび止め・防腐の措置をする（昭和46年告示第109号 第1）。"
           "令第129条の2の3第二号：昇降機以外の建築設備は構造耐力上安全なものとして大臣が定めた構造方法による。"
           "令第129条の2の4：給水・排水の配管設備（第1項・第2項・第3項。排水トラップ・通気管・公共下水道への接続などは設備の図で）。"};
@@ -337,7 +337,7 @@ void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, 
     for (std::size_t i = 0; i < rooms.rows.size(); ++i)
       table.rows[i].push_back(restricted.count(rooms.rows[i].id) ? "準不燃" : "対象外");  // lane draftfix2: no blank
     table.notes.push_back("内装制限「準不燃」：階数が2以上の住宅の最上階以外の階で火を使用する室。壁・天井の室内に面する部分を準不燃材料"
-                          "（不燃材料を含む）でする（令第128条の4第4項・第128条の5第6項）。照合は段階4 の「内装制限（火を使用する室）」。");
+                          "（不燃材料を含む）でする（令第128条の4第4項・第128条の5第6項）。照合は工程 4 の「内装制限（火を使用する室）」。");
   }
 }
 
@@ -835,7 +835,7 @@ draw::Table energySpecChecklist(const Document& document) {
                  " 地域・一戸建て・木造軸組構法の値。床は「その他の部分」、基礎壁は「外気に接する部分」の値で比べています。",
              "設備機器は、機器の種類と効率をカタログで確かめる物です。給湯（5〜7 地域の CO2 冷媒ヒートポンプ）と照明（LED・蛍光灯）は、"
              "入れた名前に機器の種類が書いてある時、給湯（石油・ガス）のモード熱効率と換気の比消費電力は入れた数字が書いてある時だけ"
-             "「適」にしています。設備だけの「要確認」は、段階9 の残りに数えません（カタログで確かめる事）。",
+             "「適」にしています。設備だけの「要確認」は、工程 9 の残りに数えません（カタログで確かめる事）。",
              "参考の照合で、適合の判定（審査）ではありません。"};
   return t;
 }

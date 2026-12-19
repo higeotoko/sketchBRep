@@ -145,7 +145,7 @@ json normalize(const json& piles) {
     any = any || key != "source";
   }
   need(!any || given(spec, "source"),
-       "杭の仕様を入れる時は出典（spec.source：図面の番号・工法の資料・地盤調査の報告書など）を入れてください");
+       "杭の仕様を入れる時は出典（spec.source：図面の番号・工法の資料・地盤調査の報告書など）を入れます");
   if (given(spec, "pipe_d") && given(spec, "pipe_t"))
     need(spec["pipe_t"].get<double>() * 2 < spec["pipe_d"].get<double>(), "鋼管の肉厚は径の半分未満です");
   if (given(spec, "pipe_d") && given(spec, "wing_d"))
@@ -250,7 +250,7 @@ json checks(const doc::Document& document, const json& plan, const std::vector<s
       const long long count = spec["count_spec"].get<long long>();
       row("杭の本数", "モデル " + std::to_string(model) + " 本／図書 " + std::to_string(count) + " 本",
           static_cast<long long>(model) == count ? "一致" : "要確認", "",
-          static_cast<long long>(model) == count ? "" : "モデルの杭の本数と図書の本数が合いません。どちらが正しいかを確かめてください。");
+          static_cast<long long>(model) == count ? "" : "モデルの杭の本数と図書の本数が合いません。どちらが正しいかを確かめます。");
     }
   }
 
@@ -299,7 +299,7 @@ json checks(const doc::Document& document, const json& plan, const std::vector<s
           enough ? "入力済み" : "要確認", basis,
           enough ? "告示の数値以上です（肉厚だけの照合。支持力・材質は見ていません）。"
                  : "告示の数値（第三号ニ）を下回ります。同等以上の支持力を持つ物（第三号の柱書）とする根拠"
-                   "（工法の大臣認定・性能証明、令第38条第4項の構造計算など）を確かめてください。");
+                   "（工法の大臣認定・性能証明、令第38条第4項の構造計算など）を確かめます。");
     }
   }
 
@@ -314,7 +314,7 @@ json checks(const doc::Document& document, const json& plan, const std::vector<s
       const std::string no = text(spec, "approval_no"), by = text(spec, "approval_by");
       row("認定・証明", choice("approval", kind) + (no.empty() ? "" : "　" + no) + (by.empty() ? "" : "（" + by + "）"),
           no.empty() ? "未評価" : "入力済み", "",
-          no.empty() ? "番号が未入力です。認定書・証明書の番号と機関を入れてください。" : "入力の値と出典を写すだけです。認定・証明の中身はアプリが確かめていません。");
+          no.empty() ? "番号が未入力です。認定書・証明書の番号と機関を入れます。" : "入力の値と出典を写すだけです。認定・証明の中身はアプリが確かめていません。");
     }
   }
 
@@ -351,7 +351,7 @@ json checks(const doc::Document& document, const json& plan, const std::vector<s
         }
     }
     row("杭の位置", std::to_string(list.size()) + " 本（立上りの下 " + std::to_string(stem) + " 本）", off ? "要確認" : "入力済み", "",
-        off ? "基礎のコンクリートの下に無い杭があります：" + offs + "。基礎が変わった時は杭の位置を直してください。"
+        off ? "基礎のコンクリートの下に無い杭があります：" + offs + "。基礎が変わった時は杭の位置を直します。"
             : "形の診断だけです（基礎のコンクリートの下にあるか）。荷重の伝わりは見ていません。");
   }
 
@@ -376,10 +376,10 @@ json checks(const doc::Document& document, const json& plan, const std::vector<s
              "新2号の仕様規定の木造では、施工方法等計画書にその措置を書きます（規則第1条の3 表二）。";
     } else if (install == "rotary") {
       state = "要確認";
-      note = "回転貫入（回転圧入）が第5項の「圧力」に当たるかは、条文に工法の名前が無く決まりません。申請先に確かめてください。";
+      note = "回転貫入（回転圧入）が第5項の「圧力」に当たるかは、条文に工法の名前が無く決まりません。申請先に確かめます。";
     } else {
       state = "要確認";
-      note = "第5項の打撃・圧力・振動に当たるかを確かめてください。";
+      note = "第5項の打撃・圧力・振動に当たるかを確かめます。";
     }
     row("打込み等の外力に対する安全", install.empty() ? "未入力" : choice("install", install), state, std::string(kOrder) + "第5項", note);
   }
@@ -391,7 +391,7 @@ json checks(const doc::Document& document, const json& plan, const std::vector<s
     std::string names;
     for (const auto& n : others) names += (names.empty() ? "" : "・") + n;
     row("異なる構造方法の基礎の併用", "杭の無い基礎の計画：" + names, "要確認", std::string(kOrder) + "第2項",
-        "建物の中に杭の無い基礎があります。異なる構造方法の基礎の併用にならないか（同じ建物の一部か、別の構造か）を確かめてください。");
+        "建物の中に杭の無い基礎があります。異なる構造方法の基礎の併用にならないか（同じ建物の一部か、別の構造か）を確かめます。");
   }
 
   // 新3号の扱い（lane smallfix7 の計画概要 building_class・architect_designed を読む）

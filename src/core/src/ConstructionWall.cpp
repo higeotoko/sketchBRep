@@ -52,7 +52,7 @@ bool number(const json& value, const char* key, bool zero = false) {
 }
 bool leap(int y) { return y % 4 == 0 && (y % 100 != 0 || y % 400 == 0); }
 long long day(const std::string& s) {
-  require(s.size() == 10 && s[4] == '-' && s[7] == '-', "日付はYYYY-MM-DDで指定してください");
+  require(s.size() == 10 && s[4] == '-' && s[7] == '-', "日付はYYYY-MM-DDで指定します");
   for (int i : {0, 1, 2, 3, 5, 6, 8, 9}) require(s[i] >= '0' && s[i] <= '9', "日付が不正です");
   const int y = std::stoi(s.substr(0, 4)), m = std::stoi(s.substr(5, 2)), d = std::stoi(s.substr(8, 2));
   static const int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
@@ -117,7 +117,7 @@ void validateTable(const json& t) {
   }
 }
 void point(const json& j) {
-  require(j.is_array() && j.size() == 2, "区間はXY座標2値（mm）で指定してください");
+  require(j.is_array() && j.size() == 2, "区間はXY座標2値（mm）で指定します");
   for (const auto& n : j)
     require(n.is_number() && std::isfinite(n.get<double>()) && std::abs(n.get<double>()) <= 1e9,
             "座標が不正です");
@@ -610,7 +610,7 @@ std::string normalizeWallInputs(const std::string& input) {
   if (in.contains("input_basis")) require(in.at("input_basis").is_string(), "入力の根拠は文字列です");
   number(in, "height_m");
   if (in.contains("co_designated") && !in.at("co_designated").is_null())
-    require(in.at("co_designated").is_boolean(), "C0区域指定はtrue/falseで指定してください");
+    require(in.at("co_designated").is_boolean(), "C0区域指定はtrue/falseで指定します");
   number(in, "wind_coefficient_cm_m2");
   if (!in.contains("table_snapshot")) in["table_snapshot"] = json::parse(wallTables());
   validateTable(in.at("table_snapshot"));
@@ -780,7 +780,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
       notice += "壁量の根拠: " + table.at("basis").get<std::string>() + "／施行 " +
                 table.at("effective_from").get<std::string>() + "／表の確認日 " +
                 table.at("checked_on").get<std::string>() + "／版 " + table.at("version").get<std::string>() +
-                "。最新の基準を確認してください。";
+                "。最新の基準を確認します。";
       if (stale) notice += "表の確認から1年以上たっています。";
       if (future) notice += "表の施行日・確認日が計算日より後です。この日付では未評価です。";
     }

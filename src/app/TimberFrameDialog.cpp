@@ -156,7 +156,7 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
   for (const auto& zone : response.at("result").value("noboribari", json::array()))
     if (zone.value("status", std::string()) == "made") supports += QStringLiteral(" ") + QString::fromStdString(zone.value("text", std::string()));
   const auto aligned = response.at("result").value("opening_alignment", json::array());
-  QString status = tr("木造架構を青色でプレビューしています。寸法・接合は概略値です。確認して「適用」を押してください");
+  QString status = tr("木造架構を青色でプレビューしています。寸法・接合は概略値です。確認して「適用」を押します");
   if (!aligned.empty())
     status += tr("。開口を通り芯に揃える案 %1 件（ほかはプレビューの文のツールチップ）: %2")
                   .arg(static_cast<qulonglong>(aligned.size()))
@@ -249,7 +249,7 @@ void MainWindow::showTimberFrameDialog() {
       ? tr("在来軸組と小屋組（和小屋・登り梁）の概略形を作ります。プレビューしてから確定できます。<br>")
       : tr("今の架構「%1」を、下の入力で作り直します（入力は今の架構の物）。プレビューしてから確定できます。<br>").arg(frameName);
   if (frame.empty() && frames > 1)
-    head += tr("<b>架構が %1 個あります。作り直す時は、その架構を選んでから開いてください（このままでは新しく作ります）。</b><br>").arg(frames);
+    head += tr("<b>架構が %1 個あります。作り直す時は、その架構を選んでから開きます（このままでは新しく作ります）。</b><br>").arg(frames);
   if (frame.empty())  // lane persona1a (F-11)
     for (const auto& note : start.value("notes", json::array())) head += QString::fromStdString(note.get<std::string>()) + tr("。<br>");
   if (frame.empty())
@@ -293,9 +293,9 @@ void MainWindow::showTimberFrameDialog() {
   remakeFoundations->setObjectName(QStringLiteral("timberRemakeFoundation"));
   remakeFoundations->setChecked(false);
   remakeFoundations->setToolTip(
-      tr("架構を作り直すと土台が別の物になり、土台から作った基礎は申請図の工程の段階8 で「土台が変わりました。基礎を作り直します」の要確認になります。"
+      tr("架構を作り直すと土台が別の物になり、土台から作った基礎は申請図の工程 8 で「土台が変わりました。基礎を作り直します」の要確認になります。"
          "チェックすると、架構と一緒に基礎も前と同じ寸法・入力でプレビューします（「適用」も元に戻すも 1 回）。"
-         "チェックしなければ基礎はそのまま残り、あとで段階8 の行の「基礎を同じ入力で作り直す」から作り直せます。"));
+         "チェックしなければ基礎はそのまま残り、あとで工程 8 の行の「基礎を同じ入力で作り直す」から作り直せます。"));
   remakeFoundations->setVisible(!remakeIds.empty());
   form->addRow(remakeFoundations);
   if (!pickedNames.isEmpty()) {
@@ -734,7 +734,7 @@ void MainWindow::showTimberFrameDialog() {
   connect(removeHole, &QPushButton::clicked, &dialog, [&] { apertures->removeRow(apertures->currentRow()); });
   auto* apertureNotice =
       new QLabel(tr("開口内の床材・梁・根太を除き、周囲に受け梁の概略形を置きます。柱は自動削除しません。\n"
-                    "階段・手すり、受け梁の断面・接合、仕上げ後の有効寸法は別途確認してください。"),
+                    "階段・手すり、受け梁の断面・接合、仕上げ後の有効寸法は別途確認します。"),
                  settings);
   apertureNotice->setWordWrap(true);
   form->addRow(apertureNotice);

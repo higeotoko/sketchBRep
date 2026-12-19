@@ -81,7 +81,7 @@ std::string Modeler::intersectRefusal(const ObjectId& id) const {
   if (!o) return "見つかりません";
   if (o->locked) return "ロックされています（物の一覧でロックを外してから）";
   if (o->kind() == ObjectKind::Instance)
-    return "コンポーネントは定義を共有しているので分けません（固有にする、または開いて中の物を選んでください）";
+    return "コンポーネントは定義を共有しているので分けません（固有にする、または開いて中の物を選びます）";
   const auto kind = o->attributes.find("kind");
   const bool building = (kind != o->attributes.end() && buildingKinds().count(kind->second)) ||
                         std::holds_alternative<LinearMember>(o->recipe.base) || memberInfo(id).ok();
@@ -95,7 +95,7 @@ std::string Modeler::intersectRefusal(const ObjectId& id) const {
 Result<Modeler::IntersectOutcome> Modeler::intersectFaces(const std::vector<ObjectId>& ids, bool withModel,
                                                          bool preview) {
   using R = Result<IntersectOutcome>;
-  if (ids.empty()) return R::failure("交差させる物を選んでください");
+  if (ids.empty()) return R::failure("交差させる物を選びます");
   // What was chosen, groups opened up to what they hold (visible things only).
   std::vector<ObjectId> chosen;
   for (const ObjectId& id : ids) {
@@ -118,7 +118,7 @@ Result<Modeler::IntersectOutcome> Modeler::intersectFaces(const std::vector<Obje
       if (std::find(cutters.begin(), cutters.end(), o.id) == cutters.end()) cutters.push_back(o.id);
     }
   }
-  if (!withModel && cutters.size() < 2) return R::failure("選んだ物どうしの交差には、2 つ以上の物を選んでください");
+  if (!withModel && cutters.size() < 2) return R::failure("選んだ物どうしの交差には、2 つ以上の物を選びます");
 
   // World shapes (copies: the section must not touch the model's shared shapes) and boxes, once.
   struct World {
@@ -204,7 +204,7 @@ Result<Modeler::IntersectOutcome> Modeler::intersectFaces(const std::vector<Obje
 
 Result<Modeler::SoftenOutcome> Modeler::softenEdges(const std::vector<ObjectId>& ids, double angleDegrees) {
   using R = Result<SoftenOutcome>;
-  if (ids.empty()) return R::failure("柔らかくする物を選んでください");
+  if (ids.empty()) return R::failure("柔らかくする物を選びます");
   if (!std::isfinite(angleDegrees) || angleDegrees > 180.0) return R::failure("角度は 0〜180 度です");
   const double limit = angleDegrees * 3.14159265358979323846 / 180.0 + 1e-9;
   SoftenOutcome outcome;
@@ -217,7 +217,7 @@ Result<Modeler::SoftenOutcome> Modeler::softenEdges(const std::vector<ObjectId>&
       const Object* current = document_.find(id);
       if (!current || current->shape.IsNull()) continue;
       if (current->kind() == ObjectKind::Instance) {
-        outcome.skipped.emplace_back(id, "コンポーネントは定義を共有しているので、開いて中の物を選んでください");
+        outcome.skipped.emplace_back(id, "コンポーネントは定義を共有しているので、開いて中の物を選びます");
         continue;
       }
       if (!divisible(current->kind())) continue;

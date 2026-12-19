@@ -1010,8 +1010,8 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
   };
   if (compared(wallRow) && !words("外壁", e.wall).empty()) notes.push_back(words("外壁", e.wall));
   if (eaveRow && !words("軒裏", e.eave).empty()) notes.push_back(words("軒裏", e.eave));
-  notes.push_back("外壁・軒裏は構造の仕様（防火）で選んだ仕様。段階10「外壁の防火」「軒裏の防火」と同じ照合。");
-  notes.push_back("外壁は階ごと（掛かる枚数・一番近い外壁の距離）。どの壁かは段階10「外壁の防火」の行で選ぶ。");
+  notes.push_back("外壁・軒裏は構造の仕様（防火）で選んだ仕様。工程 10「外壁の防火」「軒裏の防火」と同じ照合。");
+  notes.push_back("外壁は階ごと（掛かる枚数・一番近い外壁の距離）。どの壁かは工程 10「外壁の防火」の行で選ぶ。");
   table.notes.insert(table.notes.begin(), notes.begin(), notes.end());
   return table;
 }

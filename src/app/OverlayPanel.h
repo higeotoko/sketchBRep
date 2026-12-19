@@ -15,7 +15,7 @@ class MainWindow;
 class Viewport;
 // Lane visual1 (docs/lanes/visual1.md, docs/406 その 20): 表示 › 重ねて見せる. The colours of doc::overlayOf laid over
 // the model (3D and the plan view alike): the kind chosen, the bound of 「少ない」, the legend, the thresholds in words
-// and 「余裕の目安（合格とは言わない）」. A row clicked lights its objects; double-click selects them and brings them
+// and 「余裕の目安（基準を満たすという判定ではない）」. A row clicked lights its objects; double-click selects them and brings them
 // into view. Nothing here edits the model: a model change clears the colours until 更新.
 class OverlayPanel : public PanelDock {
   Q_OBJECT

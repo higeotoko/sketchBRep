@@ -189,7 +189,7 @@ std::string partXml(const EnvelopeHeatRow& r, EnergyWebRow& row, std::set<std::s
 }
 
 constexpr const char* kToTheFile =
-    "Web プログラムで計算するには、「XML を書き出す…」でファイルに保存して残すか、時間をおいてもう一度送ってください。";
+    "Web プログラムで計算するには、「XML を書き出す…」でファイルに保存して残すか、時間をおいてもう一度送ります。";
 
 json optionalNumber(const std::optional<double>& v) { return v ? json(*v) : json(nullptr); }
 
@@ -259,7 +259,7 @@ EnvelopeWebResult parseEnvelopeWebResult(int httpStatus, const std::string& body
   out.httpStatus = httpStatus;
   if (!networkError.empty() || httpStatus == 0) {
     out.error = "国の Web プログラムに届きませんでした（" + (networkError.empty() ? std::string("答えが無い") : networkError) +
-                "）。インターネットにつながっているかを確かめてください。" + kToTheFile;
+                "）。インターネットにつながっているかを確かめます。" + kToTheFile;
     return out;
   }
   if (httpStatus != 200) {
@@ -417,7 +417,7 @@ std::vector<PermitCheck> energyWebChecks(const Document& document) {
     const EnvelopePerformance ref = envelopePerformance(document);
     details += "\n参考計算（今）：UA " + (ref.ua.value ? fixed(*ref.ua.value, 2) : std::string("未評価")) + "・ηAC " +
                (ref.etaAC.value ? fixed(*ref.etaAC.value, 1) : std::string("未評価"));
-    if (!current) details += "\n送った後にモデルが変わりました。送り直すか、XML を書き出してください。";
+    if (!current) details += "\n送った後にモデルが変わりました。送り直すか、XML を書き出します。";
     if (exceeds) details += "\n基準値を超えています（Web プログラムの値）。";
   }
   details += report == outline.end() ? "\n正式な計算書（Web の結果 PDF・適判用 PDF）は人が出します。在りかは計画概要の「省エネ計算書（PDF）の在りか」に。"

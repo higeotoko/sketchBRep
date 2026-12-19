@@ -43,7 +43,7 @@ bool MainWindow::previewFoundation(const std::string& inputs,const std::string& 
   if(!response.value("ok",false)) { lastError_=QString::fromStdString(response.value("error",std::string("プレビューできません")));return false; }
   lastError_.clear();
   proposalLabel_->setText(tr("%1 — コンクリート %2 m³（計画形状）。「適用」／「却下」").arg(title).arg(volume,0,'f',3));
-  setStatus(tr("%1をプレビューしています。地盤・構造・配筋等は未照査です。確認して「適用」を押してください").arg(title));
+  setStatus(tr("%1をプレビューしています。地盤・構造・配筋等は未照査です。確認して「適用」を押します").arg(title));
   return true;
 }
 
@@ -64,7 +64,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
   auto* layout=new QVBoxLayout(&dialog);
   auto* notice=new QLabel(pads?tr("選択した実在する床束・柱の下面から、束石・独立基礎の計画形状を作ります。\n"
       "寸法は仮の計画値です。地盤・支持力・凍結・構造・配筋・アンカー等は未照査です。\n"
-      "未選定の床束の目印は対象外です。既存基礎と重なる配置は避け、支持先一覧で未検出の床束を選んでください。"):
+      "未選定の床束の目印は対象外です。既存基礎と重なる配置は避け、支持先一覧で未検出の床束を選びます。"):
       tr("実在する土台から基礎のコンクリート形状を作ります。布基礎は立上りと底盤、べた基礎は立上りと外周の内側の耐圧盤です。\n"
       "初期寸法は計画用です。地盤・支持力・構造・配筋・凍結深度・防湿・換気は未照査です。\n"
       "対象は指定した土台の下のみ。べた基礎は外周の土台が一周つながっている必要があります。"),&dialog);
@@ -116,7 +116,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
   auto* dampProof=number("foundationDampProof",0,0,1000);
   auto* dampProofLabel=new QLabel(tr("防湿コンクリート（土間）の厚さ mm"),&dialog);
   const auto dampProofTip=tr("布基礎の立上りの内側を、底盤の上から この厚さで埋めます（0 で作りません）。\n"
-                             "鋼製束はこの上に立ちます（段階8「土台・柱の支え」）。下の砕石・防湿フィルム・地盤面との高さは確認していません");
+                             "鋼製束はこの上に立ちます（工程 8「土台・柱の支え」）。下の砕石・防湿フィルム・地盤面との高さは確認していません");
   for(QWidget* w:std::initializer_list<QWidget*>{dampProofLabel,dampProof}) w->setToolTip(dampProofTip);
   auto* passages=new QLineEdit(&dialog);passages->setObjectName(QStringLiteral("foundationPassages"));
   passages->setPlaceholderText(tr("例：1500,1000; 4500,2730（内部立上りの上の点 X,Y mm）"));
@@ -254,7 +254,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
       int index=frames->findData(sourceId);
       if(index<0) {
         const auto* source=modeler_.document().find(in["frame"].get<std::string>());
-        frames->addItem(source?QString::fromStdString(source->name):tr("参照グループなし（対象を選び直してください）"),sourceId);
+        frames->addItem(source?QString::fromStdString(source->name):tr("参照グループなし（対象を選び直します）"),sourceId);
         index=frames->count()-1;
       }
       frames->setCurrentIndex(index);
@@ -307,7 +307,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
     if(!pilesFor.empty()) { showFoundationPilesPanel(pilesFor);startPilePlacing(pilesFor); }  // lane pile3
     return;
   }
-  if(modeler_.history().revision()!=openedRevision) { reportError(tr("モデルが変更されました。基礎の設定を開き直してください"));return; }
+  if(modeler_.history().revision()!=openedRevision) { reportError(tr("モデルが変更されました。基礎の設定を開き直します"));return; }
   json inputs={{"stem_width",stemWidth->value()},{"stem_height",stemHeight->value()},
       {"footing_width",footWidth->value()},{"footing_thickness",footHeight->value()},{"packing_mm",packing->value()}};
   // 0 removes it (merge-patch null), so a plan made before keeps the same inputs when nothing is chosen.
@@ -317,7 +317,7 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
     if(item.trimmed().isEmpty()) continue;
     const auto xy=item.split(QRegularExpression(QStringLiteral("[,\\s]+")),Qt::SkipEmptyParts);
     bool okX=false,okY=false;const double x=xy.value(0).toDouble(&okX),y=xy.value(1).toDouble(&okY);
-    if(xy.size()!=2 || !okX || !okY) { reportError(tr("人通口の位置は「X,Y」をセミコロンで区切って入力してください: %1").arg(item.trimmed()));return; }
+    if(xy.size()!=2 || !okX || !okY) { reportError(tr("人通口の位置は「X,Y」をセミコロンで区切って入力します: %1").arg(item.trimmed()));return; }
     json p={{"at",{x,y}},{"width",passageWidth->value()},{"height",passageHeight->value()}};
     // lane rebarloft: a passage kept where it was keeps its cutting way and its reinforcement (配筋・人通口 の画面の値).
     for(const auto& old:loadedPassages)

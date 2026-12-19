@@ -249,7 +249,7 @@ bool MainWindow::editEnvelopeRow(int which, int row, QWidget* parent) {
         bool okay = true;
         const std::optional<double> value = t.isEmpty() ? std::nullopt : std::optional<double>(t.toDouble(&okay));
         if (!okay) {
-          reportError(tr("土間の高さは数値（mm）で入れてください"));
+          reportError(tr("土間の高さは数値（mm）で入れます"));
           return changed;
         }
         differs = value != offsetBefore;

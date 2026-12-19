@@ -63,7 +63,7 @@ void select(QComboBox* box, const std::string& value) {
 
 void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   if (!modeler_.document().settings().siteBoundary) {
-    reportError(tr("先に敷地境界を指定してください"));
+    reportError(tr("先に敷地境界を指定します"));
     return;
   }
   QDialog dialog(this);
@@ -212,7 +212,7 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   sourceForm->addRow(tr("確認資料"), source);
   layout->addLayout(sourceForm);
   layout->addStretch(1);
-  outer->addWidget(new QLabel(tr("変えるとすぐ照らします（1 回ずつ Ctrl+Z で戻せます）。照合の行は確認申請の段階 1・10 に出ます。"), &dialog));
+  outer->addWidget(new QLabel(tr("変えるとすぐ照らします（1 回ずつ Ctrl+Z で戻せます）。照合の行は確認申請図の工程 1・10 に出ます。"), &dialog));
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   outer->addWidget(buttons);

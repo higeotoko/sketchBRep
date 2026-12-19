@@ -154,7 +154,7 @@ void PileTool::activate() {
   host_.setMeasurement(QObject::tr("位置"), QString());
   if (active_) active_(true);
   if (plan_.empty() || !host_.modeler().document().find(plan_)) {
-    host_.setStatus(QObject::tr("杭：基礎の計画がありません。ツール › 基礎 › 杭（基礎ぐい）で基礎を選んでください"));
+    host_.setStatus(QObject::tr("杭：基礎の計画がありません。ツール › 基礎 › 杭（基礎ぐい）で基礎を選びます"));
     return;
   }
   host_.setStatus(QObject::tr("杭：クリックで置く（薄い丸は候補：立上りの角・交点。通り芯の交点はパネルの切り替えで）。"
@@ -174,7 +174,7 @@ void PileTool::applyMeasurement(const QString& text) {
   bool okX = false, okY = false;
   const double x = xy.value(0).toDouble(&okX), y = xy.value(1).toDouble(&okY);
   if (xy.size() != 2 || !okX || !okY || plan_.empty()) {
-    host_.reportError(QObject::tr("杭の位置は「X, Y」（mm）で入れてください: %1").arg(text));
+    host_.reportError(QObject::tr("杭の位置は「X, Y」（mm）で入れます: %1").arg(text));
     return;
   }
   const int before = static_cast<int>(piles_.size());

@@ -273,12 +273,12 @@ void MainWindow::showEnergyWebDialog() {
     set(2, 2, ref.etaAH.value ? number(ref.etaAH.value, 1) : tr("未評価"));
     set(3, 2, QString::number(ref.aEnv, 'f', 2));
     result->resizeColumnsToContents();
-    if (!record) resultNote->setText(tr("まだ送っていません。結果は計画概要（省エネ計算の結果）と申請図の工程の段階9 に残ります。"));
+    if (!record) resultNote->setText(tr("まだ送っていません。結果は計画概要（省エネ計算の結果）と申請図の工程 9 に残ります。"));
     else
       resultNote->setText(tr("%1\n%2")
                               .arg(QString::fromStdString(doc::energyWebResultLine(*record)))
                               .arg(record->hash == xml.hash ? tr("今のモデルの値で送った結果です。")
-                                                            : tr("送った後にモデルが変わりました（古い結果）。送り直すか、XML を書き出してください。")));
+                                                            : tr("送った後にモデルが変わりました（古い結果）。送り直すか、XML を書き出します。")));
     const auto outline = doc::projectOutline(document);
     const auto it = outline.find("energy_report");
     report->setText(it == outline.end() ? QString() : QString::fromStdString(it->second));
@@ -330,7 +330,7 @@ void MainWindow::showEnergyWebDialog() {
     }
     refresh();
     if (done.result.ok && done.message.empty()) {
-      setStatus(tr("Web プログラムの結果を受け取りました：UA %1・ηAC %2（計画概要・段階9 に残しました）")
+      setStatus(tr("Web プログラムの結果を受け取りました：UA %1・ηAC %2（計画概要・工程 9 に残しました）")
                     .arg(number(done.result.ua, 2), number(done.result.etaAC, 1)));
       return;
     }

@@ -77,7 +77,7 @@ WallBaysDialog::WallBaysDialog(MainWindow* window) : QDialog(window), window_(wi
       table_->setRowCount(0);
       clearSupportButtons();
       window_->viewport().setInspectionMarker({});
-      status_->setText(tr("モデルが変わりました。「モデルから再抽出」で候補を更新してください。"));
+      status_->setText(tr("モデルが変わりました。「モデルから再抽出」で候補を更新します。"));
     }
   });
   poll->start();
@@ -95,7 +95,7 @@ void WallBaysDialog::refresh() {
   json options = json::object();
   if (scope_->currentIndex() == 1) {
     if (window_->viewport().lockedView() != Viewport::StandardView::Top) {
-      status_->setText(tr("平面へ切り替えて高さを選ぶか、「全ての壁」を選んでください。"));
+      status_->setText(tr("平面へ切り替えて高さを選ぶか、「全ての壁」を選びます。"));
       return;
     }
     options["elevation"] = window_->viewport().workOffset();

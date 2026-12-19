@@ -1,6 +1,6 @@
 // Lane rebarloft (docs/lanes/rebarloft.md, docs/428 「致命傷になりうる物」の 2・3):
 // - a foundation plan's rebar compared with 告示1347号 第一 (第3項五号・第4項三号), 令73・74・79 for reference, the 人通口
-//   on a strip foundation with its reinforcement (drawn, not compared), the 仕様表・断面詳細・段階8;
+//   on a strip foundation with its reinforcement (drawn, not compared), the 仕様表・断面詳細・工程 8;
 // - the 小屋裏物置: 住指発第682号 (1.4 m・1/2), 横浜市 (神奈川県取扱基準: 窓 1/20・固定階段), 告示1100号 第三 第2項
 //   (a = h/2.1 × A, to its storey and the ones under it; 1/8 → 0; the side parts by the part over them).
 #include <gtest/gtest.h>

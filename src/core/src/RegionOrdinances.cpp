@@ -525,7 +525,7 @@ std::string siteOrdinanceInputsJson(const SiteOrdinanceInputs& inputs) { return 
 Status setSiteOrdinance(Modeler& modeler, const std::string& patchJson) {
   const Document& document = modeler.document();
   const auto& site = document.settings().siteBoundary;
-  if (!site) return Status::failure("敷地境界を先に登録してください");
+  if (!site) return Status::failure("敷地境界を先に登録します");
   const Object* outline = document.find(site->outline);
   if (!outline) return Status::failure("敷地境界の輪郭が見つかりません");
   if (outline->locked) return Status::failure("The object is locked");

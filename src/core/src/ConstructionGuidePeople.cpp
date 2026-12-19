@@ -154,7 +154,7 @@ std::string guideMarkdownForPeople(const std::string& system, const std::string&
   }
 
   out << "\n## 架構のチェック（木造 › 架構チェック）\n\n"
-         "判定は 合格・不適合・未評価・対象外。形の確かめで、接合の耐力・構造の安全は評価しません。\n\n";
+         "判定は 満たす・満たさない・未評価・対象外。形の確かめで、接合の耐力・構造の安全は評価しません。\n\n";
   for (const auto& [id, rule] : data.at("checks").at("entries").items())
     out << "- **" << id << " " << cell(text(rule.at("name"))) << "**：" << cell(cleaned(text(rule.at("scope")))) << "\n";
 

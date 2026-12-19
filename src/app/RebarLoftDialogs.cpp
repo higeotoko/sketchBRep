@@ -75,7 +75,7 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
     plans.emplace_back(o.id, o.name);
   }
   if (plans.empty()) {
-    reportError(tr("布基礎・べた基礎の計画がありません。先に ツール › 基礎 で基礎を作ってください"));
+    reportError(tr("布基礎・べた基礎の計画がありません。先に ツール › 基礎 で基礎を作ります"));
     return;
   }
   QDialog dialog(this);
@@ -334,7 +334,7 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
       bool okX = false, okY = false;
       const double x = cell(k, 0).toDouble(&okX), y = cell(k, 1).toDouble(&okY);
       if (!okX || !okY) {
-        reportError(tr("人通口 %1 行目の位置（X・Y mm）を数値で入れてください").arg(k + 1));
+        reportError(tr("人通口 %1 行目の位置（X・Y mm）を数値で入れます").arg(k + 1));
         return;
       }
       json p = {{"at", {x, y}}, {"width", cell(k, 2).toDouble()}, {"height", cell(k, 3).toDouble()},
@@ -487,7 +487,7 @@ void MainWindow::showAtticStorageDialog() {
       if (!pts.empty()) break;
     }
     if (pts.size() < 3) {
-      reportError(tr("物置の床に描いた長方形・多角形を選んでから押してください"));
+      reportError(tr("物置の床に描いた長方形・多角形を選んでから押します"));
       return;
     }
     if (table->currentRow() < 0) addRow(nullptr);

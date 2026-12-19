@@ -1,5 +1,5 @@
 // Lane smallfix10 (docs/lanes/smallfix10.md): the 基礎パッキン moving the levels with it (frameinputs 聞く事 2), a
-// section's own normative (frameinputs 聞く事 3), and the examples' ventilation units given a model (段階9).
+// section's own normative (frameinputs 聞く事 3), and the examples' ventilation units given a model (工程 9).
 #include <gtest/gtest.h>
 
 #include <fstream>
@@ -111,7 +111,7 @@ TEST_F(Smallfix10, ASectionHasItsOwnNormative) {
                std::runtime_error);
 }
 
-// 段階9「換気設備の品番」: the examples' ventilation units have a model, written as an example's made-up one.
+// 工程 9「換気設備の品番」: the examples' ventilation units have a model, written as an example's made-up one.
 TEST_F(Smallfix10, ExamplesGiveTheirVentilationAModel) {
   for (const char* file : {"tools/examples/example_e_fan_calls.json", "tools/examples/example_f_calls.json",
                            "tools/examples/example_g_calls.json"}) {

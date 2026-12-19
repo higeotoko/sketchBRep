@@ -192,7 +192,7 @@ Result<std::string> structureAssist(const doc::Document& d, const std::string& o
           break;
         }
       }
-      if (storeys.empty()) notes.push_back("階の床の高さが分かりません（レベル「1FL」「2FL」… がないため）。storeys で指定してください");
+      if (storeys.empty()) notes.push_back("階の床の高さが分かりません（レベル「1FL」「2FL」… がないため）。storeys で指定します");
       else notes.push_back("階の床の高さはレベル「<n>FL」から取りました");
     }
     std::sort(storeys.begin(), storeys.end(), [](const Storey& a, const Storey& b) { return a.fl < b.fl; });
@@ -233,7 +233,7 @@ Result<std::string> structureAssist(const doc::Document& d, const std::string& o
     json out = {{"system", "timber"},
                 {"version", kVersion},
                 {"sequence", d.sequence()},
-                {"notice", "モデルの形から読み取った数値です。設計者が確かめてから壁量計算などに入力してください。"
+                {"notice", "モデルの形から読み取った数値です。設計者が確かめてから壁量計算などに入力します。"
                            "荷重・接合・断面・法適合は評価していません。"},
                 {"notes", notes},
                 {"cell_mm", cell},

@@ -131,7 +131,7 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
   dialog.setWindowTitle(tr("塀"));
   auto* layout = new QVBoxLayout(&dialog);
   layout->addWidget(new QLabel(tr("「塀」の道具で敷地をクリックして描くか、線を描いて選び「選んだ線から足す」で塀にします。一覧で塀を選び、下で構造・高さなどを選びます。\n"
-                                  "高さは塀の足元の低い側の地盤から（擁壁の上は擁壁の天端から）測ります。照合は令第62条の8・令第61条の値との照らし合わせで、構造の合格ではありません。")));
+                                  "高さは塀の足元の低い側の地盤から（擁壁の上は擁壁の天端から）測ります。照合は令第62条の8・令第61条の値との照らし合わせで、構造の安全の判定ではありません。")));
   auto* list = new QTableWidget(0, 4);
   list->setObjectName(QStringLiteral("siteFenceList"));
   list->setHorizontalHeaderLabels({tr("長さ・位置（x,y; x,y …）"), tr("構造"), tr("状態"), tr("照合")});
@@ -417,7 +417,7 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
     json out = json::object();
     for (std::size_t i = 0; i < rows->size(); ++i) {
       if (!(*rows)[i].contains("points") || (*rows)[i]["points"].size() < 2) {
-        message->setText(tr("塀 %1 の位置を x,y; x,y の形で入れてください").arg(i + 1));
+        message->setText(tr("塀 %1 の位置を x,y; x,y の形で入れます").arg(i + 1));
         return;
       }
       out["fences"].push_back((*rows)[i]);
@@ -435,8 +435,8 @@ void MainWindow::showSiteFenceDialog(const std::vector<std::vector<std::pair<dou
   fillList(fromSelection > 0 ? static_cast<int>(rows->size()) - fromSelection : (rows->empty() ? -1 : 0));
   load(list->currentRow());
   if (fromSelection > 0)
-    message->setText(drawn.empty() ? tr("選んだ線 %1 本を新設の塀にしました。構造・高さを選んでください。").arg(fromSelection)
-                                   : tr("描いた線を新設の塀にしました。構造・高さを選んでください。"));
+    message->setText(drawn.empty() ? tr("選んだ線 %1 本を新設の塀にしました。構造・高さを選びます。").arg(fromSelection)
+                                   : tr("描いた線を新設の塀にしました。構造・高さを選びます。"));
   dialog.resize(900, 760);
   if (dialog.exec() == QDialog::Accepted) setStatus(tr("塀を入れました（Ctrl+Z で戻せます）"));
   else setStatus(tr("塀の画面を閉じました（塀は変えていません）"));  // lane handfix: not the drawing tool's old words

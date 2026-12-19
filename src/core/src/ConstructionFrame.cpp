@@ -234,10 +234,10 @@ std::pair<doc::ObjectId, std::vector<std::string>> frameMemberKeys(const doc::Do
         !std::holds_alternative<doc::ComponentInstance>(o->recipe.base))
       throw std::runtime_error("「" + o->name + "」は木造架構で作った部材ではありません（部材の断面は change_member / 部材の断面を変更 で）");
     if (frame.empty()) frame = root->id;
-    if (frame != root->id) throw std::runtime_error("ひとつの架構の部材を選んでください（架構が 2 つ混ざっています）");
+    if (frame != root->id) throw std::runtime_error("ひとつの架構の部材を選びます（架構が 2 つ混ざっています）");
     keys.push_back(key->second);
   }
-  if (keys.empty()) throw std::runtime_error("架構の部材を選んでください");
+  if (keys.empty()) throw std::runtime_error("架構の部材を選びます");
   return {frame, keys};
 }
 }  // namespace sbr::construction
@@ -681,7 +681,7 @@ struct Plan {
     const json asked = inputs.value("member_sections", json::object());
     for (const auto& [key, unused] : asked.items())
       if (!usedMemberSections.count(key))
-        warnings.push_back("member_sections の " + key + " はこの架構にありません（通り芯・範囲を変えた時は選び直してください）");
+        warnings.push_back("member_sections の " + key + " はこの架構にありません（通り芯・範囲を変えた時は選び直します）");
     static const std::set<std::string> posts{"column", "through_column", "stud", "roof_post"};
     auto flatBeam = [](const Piece& b) {
       return b.hardware.empty() && b.anchorUp == 1 && std::abs(b.roll) < 1e-9 && std::abs(b.from.Z() - b.to.Z()) < 1e-6 &&
@@ -1089,7 +1089,7 @@ struct Plan {
         } else {
           warnings.push_back("モデルの 1FL（+" + keyNumber(fl->elevation) + "）の下に、土台と床（" + keyNumber(structure + wantBoard + wantFinish) +
                              " mm と土台・パッキン）が GL の上で組めないので、架構は自分の 1FL を作りました。階として数える 1FL が 2 つになります。"
-                             "レベル編集で 1FL を上げてから作り直すか、架構の levels.first_fl を渡してください");
+                             "レベル編集で 1FL を上げてから作り直すか、架構の levels.first_fl を渡します");
         }
       }
     }
@@ -1121,7 +1121,7 @@ struct Plan {
     if (const double now = height("sill_top") - height("foundation_top") - sillDepth; std::abs(now - packing) > 0.5) {
       if (inputs.contains("sill_packing"))
         warnings.push_back("基礎パッキン " + keyNumber(packing) + " mm は、今のレベル（土台天端−基礎天端−土台せい＝" +
-                           keyNumber(now) + " mm）と違います。土台はレベルの高さのままです。変えるには レベル編集 / set_levels で土台天端を動かしてください。");
+                           keyNumber(now) + " mm）と違います。土台はレベルの高さのままです。変えるには レベル編集 / set_levels で土台天端を動かします。");
       packing = now;
     }
     board1 = wantBoard;
@@ -1257,7 +1257,7 @@ struct Plan {
       for (auto it = throughPoints.begin(); it != throughPoints.end();) {
         if (!braceInner[1].count(*it) && !braceInner[2].count(*it)) { ++it; continue; }
         need(spec.is_string(), "通し柱 " + pointName(it->first, it->second) +
-                                   "（through_columns）は、筋かいの区画の途中にあります。筋かいをその柱で分けるか、通し柱から外してください");
+                                   "（through_columns）は、筋かいの区画の途中にあります。筋かいをその柱で分けるか、通し柱から外します");
         demoted += (demoted.empty() ? "" : "・") + pointName(it->first, it->second);
         it = throughPoints.erase(it);
       }
@@ -1379,7 +1379,7 @@ struct Plan {
         const Region plan = floor == 1 ? full : upper;
         need(!plan.convexCorner(p.first, p.second) && !plan.concaveCorner(p.first, p.second),
              "筋かいの区画（" + pointName(i, j) + "〜" + pointName(u, v) + "）の途中に、外形の出隅・入隅 " +
-                 pointName(p.first, p.second) + " があります。筋かいは隅の柱で分けてください");
+                 pointName(p.first, p.second) + " があります。筋かいは隅の柱で分けます");
         braceInner[floor].insert(p);
         braceInnerAlongX[floor][p] = alongX;
       }
@@ -1443,7 +1443,7 @@ struct Plan {
       // between a brace's ends in one storey only, its part in the other storey is made (a brace's end there).
       const bool first = (mask & 1) && !braceInner[1].count({i, j}), second = (mask & 2) && above && !braceInner[2].count({i, j});
       need(first || second,
-           "columns の柱 " + pointName(i, j) + " は、筋かいの区画の途中にあります。筋かいをその柱で分けるか、columns から外してください");
+           "columns の柱 " + pointName(i, j) + " は、筋かいの区画の途中にあります。筋かいをその柱で分けるか、columns から外します");
       given.emplace(i, j);
       asked[{i, j}] |= mask;
     }
@@ -1693,7 +1693,7 @@ struct Plan {
                                  {"opening", o.index},
                                  {"from", std::round(g0)},
                                  {"to", std::round(g1)},
-                                 {"text", "玄関の戸（幅 " + keyNumber(std::round(o.width)) + "）の下で土台を切りました。基礎はそこで土間の高さまで下げます（基礎を作り直してください）"}});
+                                 {"text", "玄関の戸（幅 " + keyNumber(std::round(o.width)) + "）の下で土台を切りました。基礎はそこで土間の高さまで下げます（基礎を作り直します）"}});
         break;
       }
     }
@@ -2033,7 +2033,7 @@ struct Plan {
           note["status"] = "shared_room";
           note["text"] = "「" + r.name + "」は洗面・脱衣と浴室が一つの室で、ユニットバスも置かれていません。室が通り芯の長方形でないか、"
                          "1 坪（1,820 角）の浴室と洗面を分けるだけの広さが無いので、床組を抜いていません。ユニットバスを置く（place_fixture）か、"
-                         "bath_floors に通り芯の番号で入れてください";
+                         "bath_floors に通り芯の番号で入れます";
           bathNotes.push_back(note);
           continue;
         }
@@ -2304,7 +2304,7 @@ struct Plan {
       ++n;
     }
     warnings.push_back("要確認：2階が 1 階の外へ " + std::to_string(overhangCells()) + " マス張り出しています。床梁・胴差を 1 階の壁の上から持ち出して受けました（跳ね出し梁 " +
-                       std::to_string(n) + " 本）。持ち出しの長さ・梁の断面は表で決まらないので、元の断面のままです。断面を設計で決めてください。");
+                       std::to_string(n) + " 本）。持ち出しの長さ・梁の断面は表で決まらないので、元の断面のままです。断面を設計で決めます。");
   }
   // Lane framefix (D-2): how far apart the first floor's girders and floor posts are: "module" (the default: every grid
   // line that is not secondary) or "two_modules" (every second one, as before).
@@ -2425,11 +2425,11 @@ struct Plan {
     if (buildupShortfall > 0.5)
       text = "1FL・土台天端のレベルが決まっていて、床の積み上げ（" + keyNumber(buildupWanted) + " mm）が " +
              keyNumber(buildupShortfall) + " mm 入りません。入らない標準の層（合板・仕上げ）は積んでいません。レベル編集で 1FL を上げるか、"
-             "基礎天端・土台天端を下げてください（基礎の立上りは地上 30 cm 以上：告示1347号 第一 第3項三号）";
+             "基礎天端・土台天端を下げます（基礎の立上りは地上 30 cm 以上：告示1347号 第一 第3項三号）";
     json notes = buildupNotes;
     if (rise < 300 - 0.5)
       notes.push_back("基礎天端が GL+" + keyNumber(rise) + " mm です。告示1347号 第一 第3項三号（布基礎は第4項一号）は立上り部分の高さを"
-                             "地上部分で 30 cm 以上としています。地盤面の高さと合わせて確かめてください");
+                             "地上部分で 30 cm 以上としています。地盤面の高さと合わせて確かめます");
     const char* sourceName = buildupSource == "inputs" ? "入力の値" : buildupSource == "floor_type" ? "床の種類の層"
                              : buildupSource == "standard" ? "標準の積み上げ（住宅の仕様の慣行の目安：根太の上の下地合板 12・仕上げ 12）"
                                                            : "入力のまま（無い層は 0）";
@@ -2576,7 +2576,7 @@ struct Plan {
         }
         // docs/lanes/smallfix3.md: no floor post where a sill runs under the girder (the outline's sill at the girder's
         // ends, or an interior sill across it): the girder rests on the sill there. A post there stood on the stem just
-        // under the girder (50 mm with the usual packing), out of any steel post's range (段階8「土台・柱の支え」).
+        // under the girder (50 mm with the usual packing), out of any steel post's range (工程 8「土台・柱の支え」).
         auto onSill = [&](int j) {
           for (int k : {i - 1, i})
             if (area.bayY(j, k) == 1 || innerSills.count({j, k, j, k + 1})) return true;
@@ -2908,7 +2908,7 @@ struct Plan {
     if (!bracesOverHoles.empty())
       warnings.push_back("床の隅の火打梁 " + std::to_string(bracesOverHoles.size()) +
                          " 本が床の開口（階段）・土間にかかります。外まわりの梁・土台に掛けたまま残しました（隅の火打は全部の隅に入れる）。"
-                         "階段の頭上・土間の納まりを確かめてください（要確認）。");
+                         "階段の頭上・土間の納まりを確かめます（要確認）。");
     for (const auto& p : original) {
       if (clipped.count(p.key)) {
         if (!p.hardware.empty()) continue;
@@ -2953,7 +2953,7 @@ struct Plan {
         warnings.push_back("土間（1階 X" + std::to_string(hole.area.x0) + "〜" + std::to_string(hole.area.x1) + "・Y" +
                            std::to_string(hole.area.y0) + "〜" + std::to_string(hole.area.y1) +
                            "）：床組（大引・根太・床板・床束）を抜き、周りに土台を入れました。土間コンクリートと立上りは"
-                           "基礎計画で作ります（基礎を作り直してください）。");
+                           "基礎計画で作ります（基礎を作り直します）。");
         continue;
       }
       const std::size_t number = n++;
@@ -3011,7 +3011,7 @@ struct Plan {
       }
       warnings.push_back(std::to_string(hole.storey) +
                          "階の床開口：通り芯間の概略範囲。受け梁の断面・接合・柱への荷重伝達と仕上げ後の有効"
-                         "寸法は未照査。保持した編集部材・柱が開口内に残る場合は別途確認してください。");
+                         "寸法は未照査。保持した編集部材・柱が開口内に残る場合は別途確認します。");
     }
   }
   void roofArea(const Rect& area, const std::string& ref, const std::string& kind, const std::string& prefix,
@@ -3148,7 +3148,7 @@ struct Plan {
                          "（片流れの向き・谷・2階の壁との取り合いは設計で決めて、屋根を描いてから作り直すと、屋根の形に合わせます）。");
     else
       warnings.push_back("L 字の平屋の小屋組は、桁と小屋梁までです。母屋・棟木・小屋束・垂木は作っていません"
-                         "（屋根の形と谷は設計で決めて、屋根を別に作ってください）。");
+                         "（屋根の形と谷は設計で決めて、屋根を別に作ります）。");
   }
   // The cells of a rectangle that are in a region, as rectangles: from the lowest row up, each as wide as its row
   // goes, then as tall as the rows above are as wide (a rectangle wholly in the region is itself).
@@ -3512,7 +3512,7 @@ struct Plan {
       warnings.push_back("下屋の垂木・棟木などの端 " + std::to_string(wallStops) +
                          " か所を、上の階の壁の外の面で止めました（壁の柱・間柱・筋かいの中に入れない。筋かいは欠き込めません：令45条4項）。"
                          "垂木の端は壁に付けた垂木掛けで受けます（rafter_hangers）。棟木・母屋・隅木・谷木の端の受け材（棟木受けなど）は"
-                         "描いていません。納まりと緊結は設計で確かめてください（慣行）。");
+                         "描いていません。納まりと緊結は設計で確かめます（慣行）。");
     json counts = json::object();
     for (std::size_t n = first; n < pieces.size(); ++n)
       if (pieces[n].hardware.empty()) counts[pieces[n].role] = counts.value(pieces[n].role, 0) + 1;
@@ -3610,13 +3610,13 @@ struct Plan {
         warnings.push_back("屋根「" + roof->name + "」の載る高さ（" + mm(roof->bearing) + "）が、架構の" + zone.label + "の桁の天端（" +
                            mm(z) + "）より " + mm(std::abs(roof->bearing - z)) + (roof->bearing > z ? " 高い" : " 低い") +
                            "です。小屋束・母屋・垂木は屋根の面に合わせました。屋根の高さを桁の天端に合わせるか、"
-                           "架構の階高・軒高（レベル）を屋根に合わせてください。");
+                           "架構の階高・軒高（レベル）を屋根に合わせます。");
       if (roof->joined)
         warnings.push_back("屋根「" + roof->name + "」はほかの屋根につないであります。つなぎ目の谷の谷木は作っていません"
                            "（屋根ごとの小屋組です）。");
       if (zone.lower && cellsUnder(upper, *roof, *this) > 0)
         warnings.push_back("屋根「" + roof->name + "」が 2 階の範囲に入っています。屋根を「上の階の形で切る」"
-                           "（cut_roof_by_upper_storey）で切ってから、架構を作り直してください。");
+                           "（cut_roof_by_upper_storey）で切ってから、架構を作り直します。");
     }
     // The bays of the zone with no roof over them: beams only.
     int bare = 0;
@@ -3630,7 +3630,7 @@ struct Plan {
       }
     if (bare)
       warnings.push_back(zone.label + "のうち " + std::to_string(bare) + " マス（" + example + (bare > 1 ? " ほか" : "") +
-                         "）の上に屋根がありません。そこは桁と小屋梁までです。屋根を描いてから、架構を作り直してください。");
+                         "）の上に屋根がありません。そこは桁と小屋梁までです。屋根を描いてから、架構を作り直します。");
     roofFitNotes.push_back({{"zone", zone.name},
                             {"status", "fitted"},
                             {"framing", nobori ? "noboribari" : "wagoya"},  // lane nobori1
@@ -3675,7 +3675,7 @@ struct Plan {
                             {"status", "not_made"}});
       warnings.push_back("屋根「" + fit.name + "」の " + names[side] + " 通りのけらばの出 " + mm(overs[side]) +
                          " mm を受ける材（けらば垂木と出し桁、はね木など）は作っていません。登り梁の屋根では、棟木だけがけらばまで出ます。"
-                         "受け方を設計で決めてください（要確認）。");
+                         "受け方を設計で決めます（要確認）。");
     }
   }
 
@@ -3828,7 +3828,7 @@ struct Plan {
     warnings.push_back(zone.label + "は登り梁（roof_framing: noboribari）ですが、" +
                        (off ? std::string("「屋根に合わせる」を切ってある（roof_fit: off）ので")
                             : std::string("上に屋根の物がまだ無いので")) +
-                       "、和小屋で作りました。登り梁は屋根の面に合わせて架けます。屋根を描いて（create_roof）から作り直してください。");
+                       "、和小屋で作りました。登り梁は屋根の面に合わせて架けます。屋根を描いて（create_roof）から作り直します。");
     noboriNotes.push_back({{"zone", zone.name}, {"status", off ? "roof_fit_off" : "no_roof"}, {"text", warnings.back()}});
   }
   // A sloped member along the plan line (ox, oy) + t (dx, dy) (unit, uphill), its top on z0 + s t, over [tStart, tEnd]:
@@ -4514,16 +4514,16 @@ struct Plan {
                 {"raise_mm", std::round((height - fit.bearing) * 10) / 10},
                 {"change_roof", {{"id", fit.id}, {"height", height}}}};
       warnings.push_back("登り梁が桁に" + std::string(eaveJointName(opt.eaveJoint)) + "で載るには、屋根「" + fit.name +
-                         "」の高さ（外周での屋根の下面）を " + mm(height) + " にしてください（今 " + mm(fit.bearing) + "、" +
+                         "」の高さ（外周での屋根の下面）を " + mm(height) + " にします（今 " + mm(fit.bearing) + "、" +
                          (height > fit.bearing ? "+" : "") + mm(height - fit.bearing) +
-                         " mm）。屋根の編集（change_roof）で高さを直してから、架構を作り直してください。" +
+                         " mm）。屋根の編集（change_roof）で高さを直してから、架構を作り直します。" +
                          (conflicts.empty() ? std::string() : "今は登り梁が桁などに食い込む所（" + std::to_string(conflicts.size()) +
                                                                    " か所）の欠きを作っていません。"));
     }
     // Lane nobori7 (nobori5 §4 B2): a 棟木・母屋 is carried at its supports (a column raised to it, a 束) and spans
     // between them by bending: a crossing between two supports of the same member is a span, not an unsupported
     // point. The spans are told per member, and one longer than 令84条's table (もや 4 m) is warned of, as the loads
-    // (段階8) and check_frame NOB-02 count it.
+    // (工程 8) and check_frame NOB-02 count it.
     json ridgeSpans = json::array();
     {
       std::set<std::pair<long long, long long>> lacking, spanned;
@@ -4559,7 +4559,7 @@ struct Plan {
         if (held.size() >= 2 && widest > 4000 + 1)
           warnings.push_back(std::string(r.role == "ridge" ? "棟木" : "母屋") + " " + r.key + " の支点間が " + mm(widest) +
                              " mm です。令84条の表（もやの支点間 4 m 以下）に行が無く、屋根の重さを決められません。棟木の下に柱（columns、"
-                             "棟持ち柱）か束を足すか、構造計算で確かめてください（check_frame NOB-02）。");
+                             "棟持ち柱）か束を足すか、構造計算で確かめます（check_frame NOB-02）。");
       }
       json still = json::array();
       for (const auto& u : unsupported)
@@ -4586,12 +4586,12 @@ struct Plan {
           list += (list.empty() ? "" : "、") + u.at("column").get<std::string>();
       warnings.push_back("登り梁の区域で、棟木・母屋の下に柱も束も無い通りの交点、上に横架材の無い柱が " +
                          std::to_string(unsupported.size()) + " か所あります（" + list + (n > 4 ? " ほか" : "") +
-                         "）。棟木を受ける柱（columns）を足すか、受け方を確かめてください（支えの照合は未評価）。");
+                         "）。棟木を受ける柱（columns）を足すか、受け方を確かめます（支えの照合は未評価）。");
     }
     if (!kept.empty())
       warnings.push_back("登り梁の区域の中の柱 " + std::to_string(kept.size()) +
                          " 本の上に横架材が無いので、その通りの小屋梁を残しました。勾配天井で梁を見せたくない時は、柱を棟木・母屋の下へ動かすか、"
-                         "柱の位置を見直してください。");
+                         "柱の位置を見直します。");
     if (!shortEaves.empty())
       warnings.push_back("登り梁の軒の持ち出しが屋根の軒先より短い所があります（最大 " +
                          mm(*std::max_element(shortEaves.begin(), shortEaves.end(), [](const json& a, const json& b) {
@@ -4721,7 +4721,7 @@ struct Plan {
         lowFallsAway.push_back(reverse);
       }
     if (!alone.empty())
-      warnings.push_back("下屋のうち " + alone + " は 2 階の壁に接していないので、長い辺の向きの片流れの概略形にしました（屋根の形は設計で決めてください）。");
+      warnings.push_back("下屋のうち " + alone + " は 2 階の壁に接していないので、長い辺の向きの片流れの概略形にしました（屋根の形は設計で決めます）。");
   }
   void roofParts() {
     const std::string mode = inputs.value("roof_fit", std::string("auto"));
@@ -4822,7 +4822,7 @@ struct Plan {
         roofArea(a, "second_fl", "shed", "roof/lower/" + std::to_string(i++), alongX, reverse);
       }
       warnings.push_back(
-          "下屋は区域ごとの片流れの概略形です。上階の壁・屋根との取り合いを調整してください。");
+          "下屋は区域ごとの片流れの概略形です。上階の壁・屋根との取り合いを調整します。");
       note(low, mode == "off" ? "off" : "no_roof",
            mode == "off" ? off
                          : "下屋の上に屋根の物がまだありません。区域ごとの片流れの概略形で作りました。屋根を描いてから"
@@ -4841,7 +4841,7 @@ struct Plan {
     const json asked = inputs.value("roof_braces", json(true));
     need(asked.is_boolean(), "roof_braces must be true or false (小屋ばり組の隅の火打梁)");
     if (!asked.get<bool>()) {
-      warnings.push_back("小屋ばり組の隅の火打梁を作っていません（roof_braces: false）。水平構面（平28国交告691号）は設計で確かめてください。");
+      warnings.push_back("小屋ばり組の隅の火打梁を作っていません（roof_braces: false）。水平構面（平28国交告691号）は設計で確かめます。");
       return;
     }
     Region lowerArea;
@@ -5353,7 +5353,7 @@ struct Plan {
                          "土台・2階の床梁が無いので間柱を立てていません（1 階は interior_sills で土台を入れると立ちます）。");
     if (!noHead.empty())
       warnings.push_back("要確認：内部の壁の " + std::to_string(noHead.size()) +
-                         " 区間は、間柱の頭に横架材がありません（階の上の横架材の高さで止めました。頭つなぎ・梁を設計で確かめてください）。");
+                         " 区間は、間柱の頭に横架材がありません（階の上の横架材の高さで止めました。頭つなぎ・梁を設計で確かめます）。");
     interiorStudNotes = {{"runs", runs}, {"made", made}, {"no_base", noBase}, {"no_head", noHead}};
   }
   // A1-15: joint marks placed from the supports, once every member is planned (docs/research/
@@ -6310,7 +6310,7 @@ struct Plan {
                  std::max(p.from.Z(), p.to.Z()) > base + 1;
         });
         if (twice)
-          warnings.push_back(what + " の" + (side == 0 ? "始め" : "終わり") + "の脇の受けが、隣の開口の受けと重なります。開口の間隔を設計で確かめてください。");
+          warnings.push_back(what + " の" + (side == 0 ? "始め" : "終わり") + "の脇の受けが、隣の開口の受けと重なります。開口の間隔を設計で確かめます。");
         const std::string stem = "opening/" + std::to_string(n) + "/jack/" + std::to_string(side);
         const std::string baseRef = o.storey == 1 ? "sill_top" : "second_fl";
         const double roll = alongX ? 0.0 : M_PI / 2;
@@ -6344,7 +6344,7 @@ struct Plan {
     }
     if (posts)
       warnings.push_back("開口の脇に柱が無い所に、柱と同じ断面の窓柱・戸の柱を " + std::to_string(posts) +
-                         " 本立て（土台・床梁から上の横架材まで）、まぐさ・窓台を柱から柱へ渡しました（片側 1 本。仕口・金物は設計で確かめてください：慣行）。");
+                         " 本立て（土台・床梁から上の横架材まで）、まぐさ・窓台を柱から柱へ渡しました（片側 1 本。仕口・金物は設計で確かめます：慣行）。");
     if (!postNotes.empty()) {
       std::string list;
       for (const auto& p : postNotes) list += (list.empty() ? "" : "、") + p.at("opening").get<std::string>() + "（" + p.at("why").get<std::string>() + "）";
@@ -6352,10 +6352,10 @@ struct Plan {
     }
     if (jacks)
       warnings.push_back("開口の脇に柱が無い所に、まぐさ受け・窓台受け（間柱の断面）を " + std::to_string(jacks) +
-                         " 本立て、まぐさ・窓台をその芯まで伸ばしました。受けの仕口・断面は設計で確かめてください（慣行。公的な資料に寸法の値はありません）。");
+                         " 本立て、まぐさ・窓台をその芯まで伸ばしました。受けの仕口・断面は設計で確かめます（慣行。公的な資料に寸法の値はありません）。");
     if (!wide.empty())
       warnings.push_back("要確認（未評価）：幅 " + std::to_string(std::llround(module)) + " を超える開口 " + wide +
-                         " の脇が柱ではありません（受けで受けています）。脇を柱にするかは設計で確かめてください（opening_side_columns: auto で柱を足せます）。");
+                         " の脇が柱ではありません（受けで受けています）。脇を柱にするかは設計で確かめます（opening_side_columns: auto で柱を足せます）。");
   }
   // Lane framegen (G-7): a brace's head at the underside of the horizontal member that sets the head of the column at
   // that end (the column's top), not at the 胴差's or the floor beam's depth taken for the whole line: a deeper beam
@@ -6405,7 +6405,7 @@ struct Plan {
       std::string keys;
       for (const auto& k : headlessBraces) keys += (keys.empty() ? "" : "、") + k;
       warnings.push_back("筋かい " + keys +
-                         " の頭に横架材がありません（階の高さにも、柱の頭にも）。令45条3項：筋かいの端は柱と横架材の仕口に留めます。その壁の上に横架材を入れるか、筋かいを横架材のある壁へ移してください（check_frame BRC-01）。");
+                         " の頭に横架材がありません（階の高さにも、柱の頭にも）。令45条3項：筋かいの端は柱と横架材の仕口に留めます。その壁の上に横架材を入れるか、筋かいを横架材のある壁へ移します（check_frame BRC-01）。");
     }
   }
   // Lane frame238b: a level 横架材 of the plan over the point in plan (the point within its section: a beam along the
@@ -6465,7 +6465,7 @@ struct Plan {
     std::string text = "2階の開口（" + opening.host + " 開口" + std::to_string(opening.index) + "）にかかる通し柱 " + pointName(i, j) +
                        " は、2階の部分だけを省き、1階の部分を管柱 " + piece.key + " として残しました（omit_columns_in_openings）。";
     if (upperCorner(i, j))
-      text += "2階の隅の柱です。令第43条第5項（2階建ての隅柱は通し柱。接合部を同等以上に補強した時を除く）に当たるので、開口の位置か補強を設計で確かめてください。";
+      text += "2階の隅の柱です。令第43条第5項（2階建ての隅柱は通し柱。接合部を同等以上に補強した時を除く）に当たるので、開口の位置か補強を設計で確かめます。";
     warnings.push_back(text);
     openingColumnNotes.push_back({{"key", piece.key}, {"at", pointName(i, j)}, {"kind", "through_column_lower_kept"},
                                   {"opening", opening.host}, {"index", opening.index}, {"corner", upperCorner(i, j)}});
@@ -6500,7 +6500,7 @@ struct Plan {
             const long long over = std::llround(into);
             warnings.push_back("開口の幅が柱の内法を超えます: " + hostLabel(opening.host) + " 開口" + std::to_string(opening.index) +
                                "（幅 " + std::to_string(std::llround(opening.width)) + "）の縁が柱 " + pointName(ci, cj) + " の断面に " +
-                               std::to_string(over) + " mm かかります。柱は開口の脇の柱として残しました。開口の幅か位置を設計で確かめてください。");
+                               std::to_string(over) + " mm かかります。柱は開口の脇の柱として残しました。開口の幅か位置を設計で確かめます。");
             openingColumnNotes.push_back({{"key", piece.key}, {"at", pointName(ci, cj)}, {"kind", "opening_edge_in_column"},
                                           {"opening", opening.host}, {"index", opening.index}, {"overlap_mm", over}});
             continue;
@@ -6519,12 +6519,12 @@ struct Plan {
             if (omitColumns) {
               warnings.push_back("開口と筋かいの競合: 柱 " + pointName(ci, cj) + "（" + std::to_string(s) + "階）は筋かいの端なので、" +
                                  hostLabel(o->host) + " 開口" + std::to_string(o->index) +
-                                 " の中でも残しました（令45条3項）。開口か筋かいのどちらを動かすかを設計で決めてください。");
+                                 " の中でも残しました（令45条3項）。開口か筋かいのどちらを動かすかを設計で決めます。");
               openingColumnNotes.push_back({{"key", piece.key}, {"at", pointName(ci, cj)}, {"kind", "brace_end_in_opening"},
                                             {"storey", s}, {"opening", o->host}, {"index", o->index}});
             } else if (!told) {
               warnings.push_back("開口と柱・筋かいの設計芯が競合: " + piece.key + " / " + o->host + " 開口" + std::to_string(o->index) +
-                                 "。支持条件を確認してください。部材は自動削除していません。");
+                                 "。支持条件を確認します。部材は自動削除していません。");
             }
             told = true;
           }
@@ -6537,7 +6537,7 @@ struct Plan {
             omitted.insert(piece.key);
             const Opening* o = hit[cs];
             warnings.push_back("開口の中の柱を省きました: " + piece.key + " / " + o->host + " 開口" + std::to_string(o->index) +
-                               "。開口の両側の柱・まぐさの支え方は設計で確かめてください。");
+                               "。開口の両側の柱・まぐさの支え方は設計で確かめます。");
           }
           continue;
         }
@@ -6545,7 +6545,7 @@ struct Plan {
           // The whole through column goes; keepUpperColumns() keeps its second-storey part unless that is taken too.
           omitted.insert(piece.key);
           warnings.push_back("開口の中の柱を省きました: " + piece.key + " / " + hit[1]->host + " 開口" + std::to_string(hit[1]->index) +
-                             "。開口の両側の柱・まぐさの支え方は設計で確かめてください。");
+                             "。開口の両側の柱・まぐさの支え方は設計で確かめます。");
           if (drop2) upperDropped.insert({ci, cj});  // its upper part is in an opening too (G-5: unless a brace's end)
         } else if (drop2) {
           lowerPartOnly(piece, ci, cj, *hit[2]);
@@ -6573,7 +6573,7 @@ struct Plan {
         if (omitColumns && (piece.role == "column" || piece.role == "through_column")) {
           omitted.insert(piece.key);
           warnings.push_back("開口の中の柱を省きました: " + piece.key + " / " + opening.host + " 開口" + std::to_string(opening.index) +
-                             "。開口の両側の柱・まぐさの支え方は設計で確かめてください。");
+                             "。開口の両側の柱・まぐさの支え方は設計で確かめます。");
           break;
         }
         piece.attributes["opening_conflict"] = "design_axis";
@@ -6581,7 +6581,7 @@ struct Plan {
         piece.attributes["opening_index"] = std::to_string(opening.index);
         warnings.push_back("開口と柱・筋かいの設計芯が競合: " + piece.key + " / " + opening.host +
                            " 開口" + std::to_string(opening.index) +
-                           "。支持条件を確認してください。部材は自動削除していません。");
+                           "。支持条件を確認します。部材は自動削除していません。");
         break;
       }
     }
@@ -6597,7 +6597,7 @@ struct Plan {
       std::string list;
       for (const auto& r : gone) list += (list.empty() ? "" : "、") + r.at("column").get<std::string>();
       warnings.push_back("棟木まで伸ばした柱 " + list + " は開口の中にあるので省きました（omit_columns_in_openings）。棟木はそこで受けられません"
-                         "（check_frame NOB-02 で支点間を確かめてください）。");
+                         "（check_frame NOB-02 で支点間を確かめます）。");
     }
     if (!omitted.empty())
       pieces.erase(std::remove_if(pieces.begin(), pieces.end(),
@@ -6923,7 +6923,7 @@ struct Plan {
         note["beams"] = beams;
         warnings.push_back("1階の開口の中で省いた通し柱 " + pointName(i, j) + " の2階の部分を、管柱 " + upper +
                            " として残しました。" + told + "。下で支えられていない所に立つので、梁の大きさ・開口の両側の柱は"
-                           "設計で確かめてください。");
+                           "設計で確かめます。");
       }
       hardware("column_connection", stem + "/foot", at(i, j, *base), "second_fl", "2階軸組");
       hardware("column_connection", stem + "/head", at(i, j, top), "eave_top", "2階軸組");
@@ -7019,7 +7019,7 @@ struct Plan {
       warnings.push_back("2階の柱 " + std::to_string(upperOnBeamNotes.size()) + " 本は、下に1階の柱が無く、胴差・床梁（受け梁）の上に立ちます（1階の開口の上 " +
                          std::to_string(overOpening) + "・1階の室の上 " + std::to_string(overRoom) + "・跳ね出しの上 " +
                          std::to_string(overOverhang) + "）。2階床伏図と軸組図に「上階柱」と「受け梁」を描きます。受け梁の大きさは "
-                         "check_upper_column_beams（参考値）で確かめ、足りなければ梁を大きくする・1階に柱を足す（開口を動かす）を設計で決めてください。");
+                         "check_upper_column_beams（参考値）で確かめ、足りなければ梁を大きくする・1階に柱を足す（開口を動かす）を設計で決めます。");
   }
 
   // D-16: the members carrying a balcony and a bay window, read from the model's parts (kind balcony, bay windows).
@@ -7204,7 +7204,7 @@ struct Plan {
         note["reach_mm"] = std::round(reach);
         if (runs.size() < 2) {
           note["status"] = "要確認";
-          note["why"] = "バルコニーの幅の中に通り芯が 2 本ありません。跳ね出し梁は作っていません（受け柱 posts にするか、跳ね出し梁を設計で決めてください）";
+          note["why"] = "バルコニーの幅の中に通り芯が 2 本ありません。跳ね出し梁は作っていません（受け柱 posts にするか、跳ね出し梁を設計で決めます）";
           warnings.push_back("要確認：" + o.name + "：" + note["why"].get<std::string>() + "。");
           overhangMemberNotes.push_back(note);
           continue;
@@ -7354,13 +7354,13 @@ struct Plan {
         if (!bare.empty())
           warnings.push_back("要確認：" + o.name + "：バルコニーの端 " + bare.dump() +
                              "（mm、壁に沿った位置）は跳ね出し梁・鼻先の梁で受けていません（端の通りが家の外周で、側の胴差と隅の柱がある所です）。"
-                             "受け柱（posts）にするか、隅の柱から持ち出す梁など受け方を設計で決めてください");
+                             "受け柱（posts）にするか、隅の柱から持ち出す梁など受け方を設計で決めます");
         warnings.push_back(std::string(posts ? "" : "要確認：") + o.name + "：2階の床梁 " + std::to_string(runs.size()) + " 本を外へ " +
                            mm(reach) + " 延ばし" + (posts ? "、先の梁を受け柱で受けました" : "て跳ね出し梁にし、先に鼻先の梁を渡しました") +
                            "（胴差は跳ね出し梁で切りました）。" +
                            (posts ? std::string() : "引き込みは跳ね出しの 2 倍以上を目安にしました（慣行・要確認）" +
                                                         std::string(shortBack ? "。目安より短い梁があります" : "") + "。") +
-                           "梁の断面は表で決まらないので、元の断面のまま設計で決めてください。");
+                           "梁の断面は表で決まらないので、元の断面のまま設計で決めます。");
       }
     }
     // ---- bay windows
@@ -7405,7 +7405,7 @@ struct Plan {
     for (const auto& n : overhangMemberNotes) bays += n.value("kind", std::string()) == "bay_window";
     if (bays)
       warnings.push_back("要確認：出窓 " + std::to_string(bays) + " か所の台の下に、開口の両脇の柱から持ち出し材（腕木）を 2 本ずつ入れました"
-                         "（慣行。断面・柱への仕口・金物は設計で確かめてください）。");
+                         "（慣行。断面・柱への仕口・金物は設計で確かめます）。");
   }
 };
 }  // namespace
@@ -7450,7 +7450,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       if (!skipKeys.empty() && !preserve)
         return R::failure(
             "requires_decision: 以前に保持・削除した生成物があります。保持を続けるなら on_modified: preserve "
-            "を指定してください。");
+            "を指定します。");
       for (const auto& id : document_.subtree(replacing)) oldIds.insert(id);
       const auto& snapshots = previous.at("objects");
       for (const auto& [id, stamp] : snapshots.items()) {
@@ -7471,13 +7471,13 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       }
       need(!dirty.count(replacing),
            "requires_decision: 架構全体のコンテナーが編集されています。元の架構を保持して、replace "
-           "を省略し別に生成してください。");
+           "を省略し別に生成します。");
       if (!dirty.empty() && !preserve) {
         json list = json::array();
         for (const auto& id : dirty) list.push_back(id);
         return R::failure(
             "requires_decision: 手で編集・追加・削除された生成物があります。保持するなら on_modified: "
-            "preserve、別に作るなら replace を省略してください。対象=" +
+            "preserve、別に作るなら replace を省略します。対象=" +
             list.dump());
       }
       for (const auto& id : dirty) {
@@ -7568,7 +7568,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     // Lane posts (D-5): every second-storey column with no column under it told and marked 上階柱 on its 受け梁.
     plan.upperColumnsOnBeams();
     if (!keep.empty() && !plan.openings.empty())
-      plan.warnings.push_back("保持した手編集部材と開口の関係は未評価です。生成計画の競合警告とは別に確認してください。");
+      plan.warnings.push_back("保持した手編集部材と開口の関係は未評価です。生成計画の競合警告とは別に確認します。");
     Object root;
     if (oldRoot)
       root = *oldRoot;
@@ -7836,7 +7836,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
                {"status", "要確認"},
                {"text", "内部の壁の間柱で、頭に横架材がありません（" + std::to_string(n.value("storey", 1)) + " 階 " +
                             n.value("bay", std::string()) +
-                            "。階の上の横架材の高さで止めました）。頭つなぎ・梁を設計で確かめてください"}});
+                            "。階の上の横架材の高さで止めました）。頭つなぎ・梁を設計で確かめます"}});
       if (!notes.empty()) manifest["member_notes"] = notes;
     }
     manifest["objects"][root.id] = construction::frameFingerprint(root);
@@ -7957,7 +7957,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       }
       if (!items.empty()) {
         const std::string text = "前の版から既定が変わった項目 " + std::to_string(items.size()) + " 件（" + names +
-                                 "）を新しい既定で作り直しました。前の並びに戻すには、架構の入力に " + back.dump() + " を入れて作り直してください";
+                                 "）を新しい既定で作り直しました。前の並びに戻すには、架構の入力に " + back.dump() + " を入れて作り直します";
         resultJson["defaults_changed"] = {{"items", items}, {"restore_inputs", back}, {"text", text}};
         resultJson["warnings"].push_back(text + "。");
       }

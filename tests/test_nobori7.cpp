@@ -1,7 +1,7 @@
 // Lane nobori7 (docs/lanes/nobori7.md, nobori5 §4 B・B'): the supports of the 登り梁 frame read alike everywhere. A 棟木
 // carried by 棟持ち柱 spans between them (no "unsupported" crossing between two supports); the raised columns are told
 // with their length and section, and their section can be chosen; a raised column left out in an opening is told; a
-// 棟木・母屋 run out past its last support (the verge) is a cantilever, not an end without support; the loads (段階8) count
+// 棟木・母屋 run out past its last support (the verge) is a cantilever, not an end without support; the loads (工程 8) count
 // the same supports as check_frame NOB-02. Houses that are not examples; a 和小屋 frame reads as before.
 #include <gtest/gtest.h>
 
@@ -93,7 +93,7 @@ struct Nobori7Test : testing::Test {
 
 // B2・B'6: 棟持ち柱 at X2・X4・X6: the 棟木 spans 1,820 between its supports. The frame says no crossing is unsupported
 // (X1・X3・X5・X7 are spanned), check_frame NOB-02 passes on the distance between supports (令84条's もや table: 4 m),
-// and the loads (段階8) count the same supports: 1,820.
+// and the loads (工程 8) count the same supports: 1,820.
 TEST_F(Nobori7Test, RidgePostsMakeSpansNotUnsupportedPoints) {
   const json r = gable({{"columns", json::array({{2, 3}, {4, 3}, {6, 3}})}});
   const json z = zone(r);
@@ -116,7 +116,7 @@ TEST_F(Nobori7Test, RidgePostsMakeSpansNotUnsupportedPoints) {
   EXPECT_EQ(rows(c, "NOB-02")[0].at("measured").at("crossings_between").size(), 4u);  // told, not failed
   const auto [purlins, widest] = purlinSupports();
   EXPECT_EQ(purlins, 1);
-  EXPECT_NEAR(widest, 2 * M, 1);  // the 段階8 loads' 支点間, the same as NOB-02's
+  EXPECT_NEAR(widest, 2 * M, 1);  // the 工程 8 loads' 支点間, the same as NOB-02's
 }
 
 // Only the gable walls' 束 under the 棟木: 7,280 between them. No crossing is "unsupported" (the 棟木 spans), but the

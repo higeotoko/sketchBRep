@@ -121,7 +121,7 @@ BasementJudgement judgeBasement(const BasementGrounds& grounds, const FloorLevel
     }
     if (differ) {
       j.reasons.push_back("区分によって判定が違うので、いちばん低い地盤面（" + lowest->ground +
-                          "）で判定した。この階を測る区分を「地階の判定」で選んでください");
+                          "）で判定した。この階を測る区分を「地階の判定」で選びます");
       attention = true;
     }
   }
@@ -201,7 +201,7 @@ DwellingShare dwellingShare(const Document& document, const std::vector<RoomRow>
     if (!kind.empty()) other += r.centreArea, ++otherRooms;
   }
   if (out.mainUse.empty() && !anyNamed) {
-    out.notes.push_back("主要用途が未入力なので、住宅等の部分の床面積は未評価（計画概要の主要用途を入れてください）。");
+    out.notes.push_back("主要用途が未入力なので、住宅等の部分の床面積は未評価（計画概要の主要用途を入れます）。");
     return out;
   }
   out.state = "算出";

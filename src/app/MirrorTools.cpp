@@ -26,16 +26,16 @@ namespace {
 QString mirrorMessage(const std::string& error) {
   static const std::vector<std::pair<const char*, const char*>> table = {
       {"across an upright plane only", "壁・床・階段・器具は、縦の面（平面図の線）でだけ鏡に映せます"},
-      {"pinned to the grid", "通り芯に留めた壁です。先に「通り芯から外す」をしてください"},
+      {"pinned to the grid", "通り芯に留めた壁です。先に「通り芯から外す」をします"},
       {"is no longer the wall its tool made", "形を直接変えた壁なので、壁のまま鏡に映せません"},
       {"has a section with a left and a right", "左右のある断面（山形鋼・溝形鋼など）は、鏡に映すと別の断面になるので映しません"},
       {"was edited after it was made", "作った後に形を変えた部材なので、寸法が読めなくなります。映しません"},
       {"was reshaped by hand", "形を直接変えた階段なので、階段の寸法が読めなくなります。映しません"},
       {"its sizes are kept by its own tool", "屋根・バルコニーなどは寸法で形を作っているので、鏡に映すと寸法が壊れます。映しません"},
-      {"is a grid line", "通り芯は、通り芯の設定で反転してください"},
+      {"is a grid line", "通り芯は、通り芯の設定で反転します"},
       {"is an image", "画像は鏡に映しません"},
-      {"must not be upright", "鏡の線は、平面で長さのある線にしてください（真上に引いた線では面が決まりません）"},
-      {"The mirror face must be flat", "鏡の面は平らな面にしてください"},
+      {"must not be upright", "鏡の線は、平面で長さのある線にします（真上に引いた線では面が決まりません）"},
+      {"The mirror face must be flat", "鏡の面は平らな面にします"},
       {"is locked", "ロックしてある物があります"},
   };
   for (const auto& [core, user] : table)
@@ -100,7 +100,7 @@ bool MirrorTool::stepBack() {
 
 void MirrorTool::showStatus() {
   if (targets_.empty()) {
-    host_.setStatus(QObject::tr("先に鏡に映す物を選んでから、この道具を使ってください"));
+    host_.setStatus(QObject::tr("先に鏡に映す物を選んでから、この道具を使います"));
     return;
   }
   const QString mode = copy_ ? QObject::tr("コピーして映す") : QObject::tr("映す（元は残らない）");
@@ -151,7 +151,7 @@ void MirrorTool::mousePress(const ToolEvent& e) {
   if (targets_.empty()) {
     targets_ = host_.selection();
     if (targets_.empty()) {
-      host_.reportError(QObject::tr("先に鏡に映す物を選んでください"));
+      host_.reportError(QObject::tr("先に鏡に映す物を選びます"));
       return;
     }
   }
@@ -226,7 +226,7 @@ void ArrayTool::activate() {
   targets_ = host_.selection();
   host_.viewport().setPickMode(PickMode::Objects);
   host_.setMeasurement(QObject::tr("数（5・/5）"), QString());
-  host_.setStatus(targets_.empty() ? QObject::tr("先に並べる物を選んでから、この道具を使ってください")
+  host_.setStatus(targets_.empty() ? QObject::tr("先に並べる物を選んでから、この道具を使います")
                                    : QObject::tr("基点をクリック（%1 個を並べる）").arg(targets_.size()));
 }
 
@@ -263,7 +263,7 @@ void ArrayTool::mousePress(const ToolEvent& e) {
   if (targets_.empty()) {
     targets_ = host_.selection();
     if (targets_.empty()) {
-      host_.reportError(QObject::tr("先に並べる物を選んでください"));
+      host_.reportError(QObject::tr("先に並べる物を選びます"));
       return;
     }
   }
@@ -285,7 +285,7 @@ void ArrayTool::mousePress(const ToolEvent& e) {
   }
   if (!y_) {
     if (x_->Crossed(v).Magnitude() < 1e-6 * x_->Magnitude() * v.Magnitude()) {
-      host_.reportError(QObject::tr("2 方向目は 1 方向目と違う向きにしてください"));
+      host_.reportError(QObject::tr("2 方向目は 1 方向目と違う向きにします"));
       return;
     }
     y_ = v;
@@ -303,7 +303,7 @@ void ArrayTool::mousePress(const ToolEvent& e) {
 
 void ArrayTool::applyMeasurement(const QString& text) {
   if (!x_) {
-    host_.reportError(QObject::tr("先に基点と 2 点目をクリックしてください"));
+    host_.reportError(QObject::tr("先に基点と 2 点目をクリックします"));
     return;
   }
   QString typed = text.trimmed();
@@ -311,7 +311,7 @@ void ArrayTool::applyMeasurement(const QString& text) {
   const int n = typed.toInt(&plain);
   std::optional<ArrayRequest> request = plain ? std::optional<ArrayRequest>(ArrayRequest{false, n}) : parseArrayRequest(typed);
   if (!request || request->count < 1 || request->count > 1000) {
-    host_.reportError(QObject::tr("「5」（その間隔で 5 個）か「/5」（5 等分）を入れてください（1〜1000）"));
+    host_.reportError(QObject::tr("「5」（その間隔で 5 個）か「/5」（5 等分）を入れます（1〜1000）"));
     return;
   }
   if (y_) {

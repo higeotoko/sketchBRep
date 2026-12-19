@@ -187,6 +187,10 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showCombinedHeightLegend();
   void showSiteGroundDialog();
   void showPermitWorkflow();
+  // Lane wording (U-11, オーナー 2026-12-18「全部おすすめで」): a new project starts as a house's permit drawings do - the
+  // selection tool (not the rectangle), the wall picker on a timber outer wall, and 申請図の工程 open at 「1 敷地」.
+  // `wallToo`: the wall picker too (at the program's start; 新規 keeps what the person chose).
+  void startNewProject(bool wallToo = true);
   // File > recent files (newest first, those still there; up to 10).
   QStringList recentFiles() const;
   Tool* activeTool() const { return active_; }

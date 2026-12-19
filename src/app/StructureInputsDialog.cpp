@@ -97,7 +97,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
   {
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
-    box->addWidget(note(tr("部材ごとの樹種・等級・規格・含水率・防腐防蟻（使用構造材料一覧表）。分からない物は入れないでください。")));
+    box->addWidget(note(tr("部材ごとの樹種・等級・規格・含水率・防腐防蟻（使用構造材料一覧表）。分からない物は入れません。")));
     box->addWidget(materials, 1);
     auto* add = new QPushButton(tr("行を足す"));
     add->setObjectName(QStringLiteral("structuralMaterialsAdd"));
@@ -160,7 +160,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
     box->addWidget(note(tr("室の仕上げに書いた材料ごとの、ホルムアルデヒド発散建築材料の区分（令20条の7）と防火の性能"
-                           "（内装制限、令128条の5）。製品の表示・資料で確かめた物だけを入れてください。")));
+                           "（内装制限、令128条の5）。製品の表示・資料で確かめた物だけを入れます。")));
     box->addWidget(interior, 1);
     tabs->addTab(page, tr("内装材の区分"));
   }
@@ -182,7 +182,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
   {
     auto* page = new QWidget;
     auto* form = new QFormLayout(page);
-    form->addRow(note(tr("地盤調査の結果（基礎・地盤説明書）。調査の報告書のとおりに入れてください。")));
+    form->addRow(note(tr("地盤調査の結果（基礎・地盤説明書）。調査の報告書のとおりに入れます。")));
     form->addRow(tr("調査の方法"), surveyMethod);
     form->addRow(tr("調査の日"), surveyDate);
     form->addRow(tr("土質・地盤の種類"), soil);
@@ -271,7 +271,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
   {
     auto* page = new QWidget;
     auto* form = new QFormLayout(page);
-    form->addRow(note(tr("構造詳細図（仕様）に書く事。設計で決めた事だけを入れてください。")));
+    form->addRow(note(tr("構造詳細図（仕様）に書く事。設計で決めた事だけを入れます。")));
     form->addRow(tr("屋根ふき材の種別（令39条）"), roofing);
     form->addRow(tr("軸組等の構造方法（令46条）"), frameMethod);
     form->addRow(tr("継手・仕口の構造方法（令47条）"), joints);
@@ -319,7 +319,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
     box->addWidget(note(tr("柱頭・柱脚の接合方法（N値計算、告示1460号 表三）の記号ごとに、使う製品を入れられます（任意）。"
-                           "入れない記号は、使用金物一覧に「又はこれらと同等以上の接合方法」と出ます。製品を入れる時は資料も入れてください。")));
+                           "入れない記号は、使用金物一覧に「又はこれらと同等以上の接合方法」と出ます。製品を入れる時は資料も入れます。")));
     box->addWidget(products, 1);
     tabs->addTab(page, tr("金物の製品（任意）"));
   }
@@ -381,7 +381,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
   {
     auto* page = new QWidget;
     auto* form = new QFormLayout(page);
-    form->addRow(note(tr("延焼のおそれのある部分の外壁・軒裏と屋根の防火の構造（告示の仕様か大臣認定）。設計で選んだ物だけを入れてください。"
+    form->addRow(note(tr("延焼のおそれのある部分の外壁・軒裏と屋根の防火の構造（告示の仕様か大臣認定）。設計で選んだ物だけを入れます。"
                          "壁の層から自動では決めません。申請の工程 10 で防火の指定（防火地域・準防火地域・法22条区域）と照らし、立面図の延焼の"
                          "おそれのある部分の外壁・軒裏に書き込みます。")));
     form->addRow(tr("建築物の防火上の構造（防火・準防火地域、令第136条の2）"), fireBuilding);
@@ -410,7 +410,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
   postProducts->setHorizontalHeaderLabels(
       {tr("製品"), tr("調整できる高さ 最小 mm"), tr("最大 mm"), tr("長期許容圧縮耐力 kN（任意）"), tr("資料（カタログ・認定書など、必須）")});
   postProducts->horizontalHeader()->setStretchLastSection(true);
-  // Lane loads: the value the post's load is compared with (段階8「鋼製束の耐力」).
+  // Lane loads: the value the post's load is compared with (工程 8「鋼製束の耐力」).
   if (auto* header = postProducts->horizontalHeaderItem(3))
     header->setToolTip(tr("製品の資料にある「長期許容圧縮耐力」だけを入れます。床束 1 本の負担（床の荷重×負担面積）と比べます。\n"
                           "「最大圧縮荷重（測定値）」は保証値ではないので、ここには入れません。資料に無い時は空のままにします（未評価になります）。"));
@@ -461,7 +461,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
   }
 
   // 8. Lane loads (docs/lanes/loads.md): which row of 令第84条・第85条's tables each part of the model takes, or a value
-  // of the person's own with its source. Used by the lean-to's weight (段階7) and the steel posts' loads (段階8).
+  // of the person's own with its source. Used by the lean-to's weight (工程 7) and the steel posts' loads (工程 8).
   const nlohmann::json loadsBefore = nlohmann::json::parse(doc::loadInputsReport(document));
   const nlohmann::json loadParts = loadsBefore.value("parts", nlohmann::json::array());
   auto* loadTable = new QTableWidget(static_cast<int>(loadParts.size()), 4);
@@ -500,9 +500,9 @@ void MainWindow::showStructureInputsDialog(int tab) {
   {
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
-    box->addWidget(note(tr("下屋の重さ（段階7 の四分割の下屋の必要壁量）と、鋼製束 1 本の負担（段階8）に使う、面積あたりの荷重です。"
+    box->addWidget(note(tr("下屋の重さ（工程 7 の四分割の下屋の必要壁量）と、鋼製束 1 本の負担（工程 8）に使う、面積あたりの荷重です。"
                            "建築基準法施行令 第84条・第85条の表の行を選ぶか、表に行が無い物（化粧スレート・サイディング・せっこうボードなど）は"
-                           "製品の資料の値と出典を入れます。決まっていない部位がある間は、下屋の重さは積み上げません（足りない物を段階7 に出します）。")));
+                           "製品の資料の値と出典を入れます。決まっていない部位がある間は、下屋の重さは積み上げません（足りない物を工程 7 に出します）。")));
     box->addWidget(loadTable, 1);
     box->addWidget(note(q(loadsBefore.value("basis", std::string()))));
     box->addWidget(note(tr("壁は、軸組（令第84条 150 N/㎡）に両面の仕上げを足します。仕上げが無い面は「自分の値」に 0 と、その事を出典に書きます。"
@@ -511,7 +511,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
   }
 
   // 9. Lane beamcheck (docs/lanes/beamcheck.md): what the beams of each role are made of, for the reference check of
-  // the beams that carry an upper storey's column (段階8): a row of 告示第1452号, or the person's own Fb / Fs with their
+  // the beams that carry an upper storey's column (工程 8): a row of 告示第1452号, or the person's own Fb / Fs with their
   // source; and the Young's modulus (never in the law's text) with its source.
   const nlohmann::json timberBefore = nlohmann::json::parse(doc::beamTimberReport(document));
   const nlohmann::json timberRoles = timberBefore.value("roles", nlohmann::json::array());
@@ -551,7 +551,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
   {
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
-    box->addWidget(note(tr("上の階の柱を受ける梁（胴差・床梁）の、曲げ・せん断・たわみの参考の照合（段階8「上の階の柱を受ける梁（参考）」）に使う、梁の材です。"
+    box->addWidget(note(tr("上の階の柱を受ける梁（胴差・床梁）の、曲げ・せん断・たわみの参考の照合（工程 8「上の階の柱を受ける梁（参考）」）に使う、梁の材です。"
                            "構造計算書ではありません。材の樹種・等級は、名前から決めつけず、ここで選んだ物だけを使います。"
                            "いちばん上の「ほかの梁（まとめて）」に入れると、下で選んでいない役の梁にも使います。")));
     box->addWidget(timberTable, 1);
@@ -603,7 +603,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
       bool good = false;
       const double v = t.toDouble(&good);
       if (!good || !std::isfinite(v)) {
-        message->setText(tr("%1 は数で入れてください").arg(what));
+        message->setText(tr("%1 は数で入れます").arg(what));
         ok = false;
       }
       return good ? std::optional<double>(v) : std::nullopt;

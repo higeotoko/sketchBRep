@@ -111,16 +111,16 @@ std::optional<FireCompartmentBoundary> fireCompartmentBoundary(const Object& obj
 }
 
 Status Modeler::setFireCompartmentBoundary(const std::vector<ObjectId>& ids, const FireCompartmentBoundary& boundary) {
-  if (ids.empty()) return Status::failure("区画に使う壁・床を選択してください");
+  if (ids.empty()) return Status::failure("区画に使う壁・床を選択します");
   const bool clear = boundary.mark.empty() && boundary.kind.empty() && boundary.requirement.empty() && boundary.source.empty();
   if (!clear && (!lineText(boundary.mark, 90) || !lineText(boundary.source, 450) ||
                  fireCompartmentKindName(boundary.kind).empty() || fireCompartmentRequirementName(boundary.requirement).empty()))
-    return Status::failure("区画符号、区画の種類、開口部の条件、適用条項・確認資料を入力してください");
+    return Status::failure("区画符号、区画の種類、開口部の条件、適用条項・確認資料を入力します");
   for (const auto& id : ids) {
     const auto* object = document_.find(id);
     if (!object || object->locked || (!clear &&
         (object->shape.IsNull() || (attr(*object, "kind") != "wall" && attr(*object, "kind") != "slab"))))
-      return Status::failure("ロックされていない壁・床を選択してください");
+      return Status::failure("ロックされていない壁・床を選択します");
   }
   const auto value = clear ? std::string() : Json{{"mark", boundary.mark}, {"kind", boundary.kind},
       {"requirement", boundary.requirement}, {"source", boundary.source}}.dump();
@@ -131,9 +131,9 @@ Status Modeler::setFireCompartmentEquipment(const ObjectId& host, const std::str
                                            const FireCompartmentEquipment& equipment) {
   const auto* object = document_.find(host);
   if (!object || object->locked || !fireCompartmentBoundary(*object))
-    return Status::failure("区画に登録した壁の開口部を選択してください");
+    return Status::failure("区画に登録した壁の開口部を選択します");
   if (opening.find_first_not_of("0123456789") == std::string::npos)
-    return Status::failure("旧形式の開口です。建具を設定し直してから設備を登録してください");
+    return Status::failure("旧形式の開口です。建具を設定し直してから設備を登録します");
   const auto openings = openingSchedule(document_);
   const auto target = std::find_if(openings.rows.begin(), openings.rows.end(), [&](const auto& row) {
     return row.host == host && row.openingId == opening;
@@ -142,7 +142,7 @@ Status Modeler::setFireCompartmentEquipment(const ObjectId& host, const std::str
   if ((equipment.kind.empty() && !equipment.reference.empty()) ||
       (!equipment.kind.empty() && ((equipment.kind != "specific" && equipment.kind != "fire") ||
                                    !lineText(equipment.reference, 450))))
-    return Status::failure("設備種別と認定番号または確認資料を入力してください");
+    return Status::failure("設備種別と認定番号または確認資料を入力します");
   auto value = equipmentRecord(*object);
   if (equipment.kind.empty()) value.erase(opening);
   else value[opening] = {{"kind", equipment.kind}, {"reference", equipment.reference}, {"basis", openingBasis(*object, *target)}};

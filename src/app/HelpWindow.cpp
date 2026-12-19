@@ -168,7 +168,7 @@ BugReportDialog::BugReportDialog(QWidget* parent) : QDialog(parent) {
   setWindowTitle(tr("不具合を報告"));
   auto* layout = new QVBoxLayout(this);
   auto* intro = new QLabel(
-      tr("販売ページの連絡先へ、次を送ってください。<br>"
+      tr("販売ページの連絡先へ、次を送ります。<br>"
          "1. 何をしたら、どうなったか（できれば手順）<br>"
          "2. 下の情報（「報告用の情報をコピー」で写せます）<br>"
          "3. 落ちたときは、記録のフォルダの <code>crash-…txt</code><br>"

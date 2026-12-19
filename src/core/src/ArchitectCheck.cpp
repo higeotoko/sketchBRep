@@ -104,7 +104,7 @@ ArchitectCheck architectCheck(const Document& document) {
     return out;
   }
   if (timber && masonry) {
-    out.problem = "木造と鉄筋コンクリート造等が混ざる構造です。部分ごとの延べ面積・高さで人が確かめてください";
+    out.problem = "木造と鉄筋コンクリート造等が混ざる構造です。部分ごとの延べ面積・高さで人が確かめます";
     return out;
   }
   const bool tall = height && *height > 16000.0;
@@ -121,7 +121,7 @@ ArchitectCheck architectCheck(const Document& document) {
   else if (timber && area > 100.0) out.required = "wood", out.article = "建築士法第3条の3第1項";
   else out.required = "none", out.article = "建築士法第3条〜第3条の3";
   if (!work.empty() && work != "new")
-    out.problem = "新築以外は、増築等に係る部分を新築とみなして当てはめます（第3条第2項）。その部分の面積で確かめてください";
+    out.problem = "新築以外は、増築等に係る部分を新築とみなして当てはめます（第3条第2項）。その部分の面積で確かめます";
   return out;
 }
 

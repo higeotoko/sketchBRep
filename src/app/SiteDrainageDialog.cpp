@@ -300,7 +300,7 @@ void MainWindow::showSiteDrainageDialog() {
     if (noWall->isChecked()) out["no_retaining_wall"] = true;
     if (!source->text().trimmed().isEmpty()) out["source"] = source->text().trimmed().toStdString();
     if (!errors.isEmpty()) {
-      message->setText(tr("x,y; x,y の形で入れてください：%1").arg(errors.join(QStringLiteral("、"))));
+      message->setText(tr("x,y; x,y の形で入れます：%1").arg(errors.join(QStringLiteral("、"))));
       return;
     }
     const auto done = modeler_.setSiteDrainage(out.dump());

@@ -125,7 +125,7 @@ json standingChecks(const doc::Document& d, const json& frame, const json& suppo
       }
       auto [it, fresh] = passGroups.try_emplace(rule, row);
       if (!fresh) it->second["count"] = it->second["count"].get<int>() + 1;
-      it->second["message"] = std::string(item.item) + "：" + std::to_string(it->second["count"].get<int>()) + " 件 合格（形・入力した範囲の確かめ）";
+      it->second["message"] = std::string(item.item) + "：" + std::to_string(it->second["count"].get<int>()) + " 件 満たす（形・入力した範囲の確かめ）";
       it->second["targets"] = json::array();
       it->second["at"] = json::array();
     }
@@ -143,7 +143,7 @@ json standingChecks(const doc::Document& d, const json& frame, const json& suppo
     const json report = json::parse(*n);
     const int done = report.value("evaluated", 0), left = report.value("not_evaluated", 0);
     std::string message = "N値で柱頭・柱脚の接合方法を選んだ柱 " + std::to_string(done) + " 本、未評価 " + std::to_string(left) +
-                          " 本。選んだ接合方法と架構の金物の実物の照合は未実装（合格とは言わない）";
+                          " 本。選んだ接合方法と架構の金物の実物の照合は未実装（満たすという判定ではない）";
     for (const auto& why : report.value("reasons", json::array())) message += "／" + why.get<std::string>();
     add("N-VALUE", "not_evaluated", "joint_match_not_implemented", message, json::array(), json::array());
   }
@@ -179,9 +179,9 @@ json verdictOf(const json& checks) {
     else if (s == "not_evaluated") open += n;
     else pass += n;
   }
-  std::string text = fail > 0  ? "成り立っていない所があります（不合格 " + std::to_string(fail) + " 件）。上から直してください"
-                     : open > 0 ? "不合格はありませんが、未評価が " + std::to_string(open) + " 件あります（合格とは言えません）"
-                                : "計算した項目は合格です（建物全体の安全・法適合の判定ではありません）";
+  std::string text = fail > 0  ? "成り立っていない所があります（満たさない " + std::to_string(fail) + " 件）。上から直します"
+                     : open > 0 ? "満たさない所はありませんが、未評価が " + std::to_string(open) + " 件あります（満たすとは言えません）"
+                                : "計算した項目は満たしています（建物全体の安全・法適合の判定ではありません）";
   json items = json::object();
   for (const auto& [k, v] : failItems) items[k] = v;
   return {{"status", fail > 0 ? "fail" : open > 0 ? "not_evaluated" : "pass"},
@@ -203,7 +203,7 @@ Result<std::string> structuralDiagnostics(const doc::Document& d, const std::str
     json out = {{"version", kVersion},
                 {"sequence", d.sequence()},
                 {"verified", false},
-                {"notice", "診断の表示です。モデルは変えません。「合格」は計算した項目だけの結果で、"
+                {"notice", "診断の表示です。モデルは変えません。「満たす」は計算した項目だけの結果で、"
                            "建物全体の安全・法令への適合・施工できることの判定ではありません。"},
                 {"wall_quantity", json::object()},
                 {"walls", json::array()},

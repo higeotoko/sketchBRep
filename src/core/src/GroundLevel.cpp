@@ -70,7 +70,7 @@ GroundLevelStudy groundLevelStudy(const Document& document) {
       if (zone.state != "算出") over += (over.empty() ? "" : "・") + zone.name;
     }
     out.state = over.empty() ? "区分ごとに算出" : "区分の高低差が 3 m を超える";
-    if (!over.empty()) out.problem = "区分 " + over + " の高低差が 3 m を超えます。区分を見直してください";
+    if (!over.empty()) out.problem = "区分 " + over + " の高低差が 3 m を超えます。区分を見直します";
     return out;
   }
   if (out.state == "区分が必要")

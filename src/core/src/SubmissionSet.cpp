@@ -162,7 +162,7 @@ std::string withoutFramingSheets(const std::string& text) {
 }
 
 std::string asSubmittedCalculation(const std::string& text) {
-  static const char* const disclaimers[] = {"判定ではありません", "最新の基準を確認してください", "意匠・概略の検討用", "概略検討用",
+  static const char* const disclaimers[] = {"判定ではありません", "最新の基準を確認します", "意匠・概略の検討用", "概略検討用",
                                             "照査は行っていません", "判定・保証しません", "ツール ›"};
   if (std::none_of(std::begin(disclaimers), std::end(disclaimers), [&](const char* d) { return contains(text, d); })) return text;
   // Sentence by sentence (。 and line feeds end one); the stamp 「概略検討用／断面・接合未照査」 is one sentence.
@@ -216,7 +216,7 @@ std::string unfinishedListNote(int count, const std::vector<std::string>& sheets
   std::string list;
   for (const std::string& s : sheets) list += (list.empty() ? "" : "・") + s;
   return "未完：「未入力」「要確認」が " + std::to_string(count) + " か所（" + std::to_string(sheets.size()) +
-         " 枚）残っています。申請図書に明示すべき事項（施行規則 第1条の3 第1項 表一・表二）なので、確定してから申請に使ってください：" +
+         " 枚）残っています。申請図書に明示すべき事項（施行規則 第1条の3 第1項 表一・表二）なので、確定してから申請に使います：" +
          list + "。";
 }
 

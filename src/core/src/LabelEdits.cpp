@@ -74,7 +74,7 @@ Status setLabelEdit(Modeler& modeler, const std::string& key, const LabelEditPat
   if (patch.offset) {
     if (const auto& at = *patch.offset) {
       if (!std::isfinite(at->first) || !std::isfinite(at->second) || std::abs(at->first) > 2000 || std::abs(at->second) > 2000)
-        return Status::failure("文字の位置は紙の上で ±2000 mm までの数で指定してください");
+        return Status::failure("文字の位置は紙の上で ±2000 mm までの数で指定します");
       now["o"] = {at->first, at->second};
     } else {
       now.erase("o");
@@ -96,9 +96,9 @@ Status setLabelEdit(Modeler& modeler, const std::string& key, const LabelEditPat
       for (const char c : t)
         if (c != '\r') clean += c;
       if (joined != labelKeyWords(key))
-        return Status::failure("字そのものは変えられません。改行だけを入れてください（元の字：" + labelKeyWords(key) + "）");
+        return Status::failure("字そのものは変えられません。改行だけを入れます（元の字：" + labelKeyWords(key) + "）");
       if (clean.front() == '\n' || clean.back() == '\n' || clean.find("\n\n") != std::string::npos)
-        return Status::failure("改行は字と字の間に 1 つずつ入れてください（空の行は作れません）");
+        return Status::failure("改行は字と字の間に 1 つずつ入れます（空の行は作れません）");
       if (lines > 12) return Status::failure("改行は 11 か所までです");
       if (lines == 1) now.erase("t");
       else now["t"] = clean;
@@ -119,15 +119,15 @@ Status setLabelEdit(Modeler& modeler, const std::string& key, const LabelEditPat
   if (patch.side) {
     if (patch.side->empty()) now.erase("s");
     else if (*patch.side == "left" || *patch.side == "right") now["s"] = *patch.side;
-    else return Status::failure("引出線の出る側は left（字の左の端）・right（字の右の端）で指定してください");
+    else return Status::failure("引出線の出る側は left（字の左の端）・right（字の右の端）で指定します");
   }
   if (patch.leader) {
     if (patch.leader->empty()) now.erase("l");
     else if (*patch.leader == "on" || *patch.leader == "off") now["l"] = *patch.leader;
-    else return Status::failure("引出線の有無は on（引く）・off（引かない）で指定してください");
+    else return Status::failure("引出線の有無は on（引く）・off（引かない）で指定します");
   }
   if (patch.order) {
-    if (*patch.order < 0 || *patch.order > 99) return Status::failure("並べる順は 1〜99 で指定してください");
+    if (*patch.order < 0 || *patch.order > 99) return Status::failure("並べる順は 1〜99 で指定します");
     if (*patch.order == 0) now.erase("r");
     else now["r"] = *patch.order;
   }

@@ -400,7 +400,7 @@ std::string guideMarkdown(const std::string& system, const std::string& override
           << "）。根拠：" << cell(e.at("basis").at("text")) << "\n";
   }
   out << "\ncheck_frame {system: timber, rules: [\"MOD-01\",\"TMB-01\"]} はモデルを変えません。"
-         "判定は合格・不適合・未評価・対象外。画面の架構チェックは編集後に自動更新します。"
+         "判定は 満たす（pass）・満たさない（fail）・未評価・対象外。画面の架構チェックは編集後に自動更新します。"
          "接触は支えの形の確認だけで、接合耐力・構造の安全を評価しません。\n";
   out << "\n## 拾い出し・伏図\n\n";
   sourceText(out, data.at("outputs"));
@@ -438,7 +438,7 @@ std::string guideMarkdown(const std::string& system, const std::string& override
          "gridとstart_axes/end_axesの[X通りID,Y通りID]でも指定できます。"
          "仕様・施工・接合の確認後にverified:true、入力した階の壁が揃ったらwalls_complete:trueにします。"
          "table_snapshotを省略すると同梱表の写し、nullなら表なし、出典付きの表で利用者登録も可能です。"
-         "既存入力を修正する時は保存済みの表を保ち、明示的な版切替だけで表を更新してください。\n";
+         "既存入力を修正する時は保存済みの表を保ち、明示的な版切替だけで表を更新します。\n";
   out << "\n役割は既存属性 kind、材料は material_class を使います。"
          "AI は list_sections {system: timber, role: column} で断面を選び、"
          "create_member の section に返された ID、role に役割を渡します。"

@@ -182,7 +182,7 @@ void MainWindow::showFireCompartmentReview() {
   connect(edit, &QPushButton::clicked, panel, [this] {
     const auto ids = selection_;
     if (ids.empty()) {
-      reportError(tr("先にモデルで区画に使う壁・床を選択してください。"));
+      reportError(tr("先にモデルで区画に使う壁・床を選択します。"));
       return;
     }
     const auto& document = modeler_.document();
@@ -227,7 +227,7 @@ void MainWindow::showFireCompartmentReview() {
     form->addRow(buttons);
     const auto save = [&](const doc::FireCompartmentBoundary& value) {
       if (sequence != document.sequence()) {
-        status->setText(tr("モデルが変わりました。この画面を開き直してください。"));
+        status->setText(tr("モデルが変わりました。この画面を開き直します。"));
         return;
       }
       const auto result = modeler_.setFireCompartmentBoundary(ids, value);
@@ -269,7 +269,7 @@ void MainWindow::showFireCompartmentReview() {
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
       if (sequence != modeler_.document().sequence()) {
-        status->setText(tr("モデルが変わりました。この画面を開き直してください。"));
+        status->setText(tr("モデルが変わりました。この画面を開き直します。"));
         return;
       }
       const auto code = kind->currentData().toString();

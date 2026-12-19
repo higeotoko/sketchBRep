@@ -60,7 +60,7 @@ void MainWindow::showPorchDialog(const doc::ObjectId& id, int openingIndex, cons
   } else {
     const auto kind = object->attributes.find("kind");
     if (kind == object->attributes.end() || kind->second != "wall" || openingIndex < 1) {
-      reportError(tr("扉（開口）を選んでから「ポーチを付ける」を押してください（平面で扉をクリックするか壁を選び、プロパティの開口の行の「この扉に付ける ▾」から）"));
+      reportError(tr("扉（開口）を選んでから「ポーチを付ける」を押します（平面で扉をクリックするか壁を選び、プロパティの開口の行の「この扉に付ける ▾」から）"));
       return;
     }
     base.host = id;
@@ -268,7 +268,7 @@ void MainWindow::showSlopeDialog(const doc::ObjectId& id) {
   const doc::Object* object = document.find(id);
   const auto info = object ? doc::porchOf(document, *object) : std::nullopt;
   if (!info) {
-    reportError(tr("ポーチを選んでから「スロープを付ける」を押してください"));
+    reportError(tr("ポーチを選んでから「スロープを付ける」を押します"));
     return;
   }
   const bool editing = info->slope();
@@ -291,7 +291,7 @@ void MainWindow::showSlopeDialog(const doc::ObjectId& id) {
   dialog.setWindowTitle(editing ? tr("スロープを直す") : tr("スロープを付ける"));
   auto* layout = new QVBoxLayout(&dialog);
   auto* head = new QLabel(tr("ポーチ「%1」（GL+%2）を踊り場にして、地面までスロープを下ろします。勾配は 1/n で、長さは高低差 × n です。"
-                             "寸法は描くための値です。法令（令26条ほか）との照らし合わせは段階10 に出ます。Ctrl+Z 1 回で戻せます。")
+                             "寸法は描くための値です。法令（令26条ほか）との照らし合わせは工程 10 に出ます。Ctrl+Z 1 回で戻せます。")
                               .arg(QString::fromStdString(landing->name))
                               .arg(landing->topZ - landing->groundZ, 0, 'f', 0),
                           &dialog);

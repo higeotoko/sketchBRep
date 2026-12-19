@@ -147,7 +147,7 @@ std::string choiceLabel(const std::string& key, const std::string& value) {
 }
 
 constexpr const char* kToTheFile =
-    "Web プログラムで計算するには、「XML を書き出す…」でファイルに保存して残すか、時間をおいてもう一度送ってください。";
+    "Web プログラムで計算するには、「XML を書き出す…」でファイルに保存して残すか、時間をおいてもう一度送ります。";
 
 }  // namespace
 
@@ -422,7 +422,7 @@ HouseWebResult parseHouseWebResult(int httpStatus, const std::string& body, cons
   out.httpStatus = httpStatus;
   if (!networkError.empty() || httpStatus == 0) {
     out.error = "国の Web プログラムに届きませんでした（" + (networkError.empty() ? std::string("答えが無い") : networkError) +
-                "）。インターネットにつながっているかを確かめてください。" + kToTheFile;
+                "）。インターネットにつながっているかを確かめます。" + kToTheFile;
     return out;
   }
   if (httpStatus != 200) {
@@ -573,7 +573,7 @@ std::vector<PermitCheck> energyHouseChecks(const Document& document) {
     state = !current ? "古い結果" : fails ? "要確認" : "結果あり";
     attention = !current || fails;
     details = "Web プログラム：" + houseWebResultLine(*record);
-    if (!current) details += "\n送った後にモデルか設備の入力が変わりました。送り直すか、XML を書き出してください。";
+    if (!current) details += "\n送った後にモデルか設備の入力が変わりました。送り直すか、XML を書き出します。";
     if (fails) details += "\n省エネ基準に適合していません（Web プログラムの判定）。";
   }
   const auto outline = projectOutline(document);

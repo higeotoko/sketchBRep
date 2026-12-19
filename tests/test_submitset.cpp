@@ -82,7 +82,7 @@ TEST(SubmitSetRules, SubmittedWordsSayWhatTheSheetShows) {
   EXPECT_EQ(doc::withoutFramingSheets("床の構成"), "床の構成");
   // The notice of the wall calculation: the basis kept, the disclaimers left out.
   const std::string notice = "意匠・概略の検討用。入力した耐力壁と荷重による壁量比較で、建物全体の安全・法適合の判定ではありません。"
-                             "壁量の根拠: 告示1100号／施行 2025-04-01／版 1。最新の基準を確認してください。四分割法は別欄に計算。";
+                             "壁量の根拠: 告示1100号／施行 2025-04-01／版 1。最新の基準を確認します。四分割法は別欄に計算。";
   EXPECT_EQ(doc::asSubmittedCalculation(notice), "壁量の根拠: 告示1100号／施行 2025-04-01／版 1。四分割法は別欄に計算。");
   EXPECT_EQ(doc::asSubmittedCalculation("概略検討用／断面・接合未照査"), "");
   EXPECT_EQ(doc::asSubmittedCalculation("1階 X 方向 存在 54.60 m"), "1階 X 方向 存在 54.60 m");

@@ -151,7 +151,7 @@ EnergyDocumentReview energyDocumentReview(const Document& document, const Drawin
   {
     EnergyDocumentRow& r = add("（い）", "設計内容説明書", "エネルギー消費性能が基準に適合するものであることの説明");
     r.state = "outside";
-    r.where = "判定機関の様式で人が作る（段階9 の行・外皮の参考計算の表が材料）";
+    r.where = "判定機関の様式で人が作る（工程 9 の行・外皮の参考計算の表が材料）";
   }
   {
     EnergyDocumentRow& r = add("（い）", "付近見取図", "方位、道路及び目標となる地物");

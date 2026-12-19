@@ -73,7 +73,7 @@ int textsEqual(const draw::View& v, const std::string& text) {
 
 }  // namespace
 
-// 誤-1: a one-storey house with no stair: 段階5「階段」is 対象外, not 未入力 (left to do); with a storey above, 未入力 again.
+// 誤-1: a one-storey house with no stair: 工程 5「階段」is 対象外, not 未入力 (left to do); with a storey above, 未入力 again.
 TEST_F(IFix, StairIsNotApplicableToAOneStoreyHouse) {
   house();
   const auto rows = permitStairChecks(m.document());

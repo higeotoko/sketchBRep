@@ -1845,7 +1845,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   std::optional<DimensionMark> clearance;
   if (sitePlan) {
     const auto& source = document.settings().siteBoundary;
-    if (!source) return R::failure("敷地境界が未入力です。閉じた輪郭を選び、ファイルメニューから指定してください");
+    if (!source) return R::failure("敷地境界が未入力です。閉じた輪郭を選び、ファイルメニューから指定します");
     const auto boundary = document.siteBoundaryGeometry(source->outline);
     if (!boundary) return R::failure(boundary.error());
     Item outline;
@@ -1984,7 +1984,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       }
     }
     if (!document.siteRoadsOnOutline(*boundary)) {
-      view.calculationNotes.push_back("道路側境界を再指定してください（境界の辺が変わりました）");
+      view.calculationNotes.push_back("道路側境界を再指定します（境界の辺が変わりました）");
     } else if (roads.empty()) {
       view.calculationNotes.push_back("道路側境界・道路情報は未入力");
     }
@@ -2028,9 +2028,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       // docs/lanes/heightstale.md: a study kept for other roads (or another site) is not drawn with its old figures.
       const auto status = doc::heightStudyStatus(document);
       if (status.state == doc::HeightStudyState::RoadChanged)
-        view.calculationNotes.push_back("道路の条件が変わりました：保存した高さの検討（道路斜線）は前の道路の物なので描いていません。高さの検討を開き直してください");
+        view.calculationNotes.push_back("道路の条件が変わりました：保存した高さの検討（道路斜線）は前の道路の物なので描いていません。高さの検討を開き直します");
       else if (status.state == doc::HeightStudyState::SiteChanged)
-        view.calculationNotes.push_back("敷地の条件が変わりました：保存した高さの検討は前の敷地の物なので描いていません。高さの検討を開き直してください");
+        view.calculationNotes.push_back("敷地の条件が変わりました：保存した高さの検討は前の敷地の物なので描いていません。高さの検討を開き直します");
     }
     // docs/369 (A8-4): the drainage (basins, pipes and the way the water goes, the public sewer) and the retaining walls,
     // as given (set_site_drainage): 規則第1条の3 表一 配置図 and 表五（三）.
@@ -2268,7 +2268,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (!placement) {
         view.calculationNotes.push_back("接地外周の参考平均は保留。" + placement.message());
       } else if (!report) {
-        view.calculationNotes.push_back("接地外周は未評価。輪郭と測点を確認してください");
+        view.calculationNotes.push_back("接地外周は未評価。輪郭と測点を確認します");
       } else {
         Item contact;
         contact.kind = Item::Kind::Polyline;
@@ -3060,7 +3060,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       view.calculationNotes.push_back("道路側境界から建物上面投影線までの最短距離（参考） " + clearance->text);
       if (!wallDistances && clearance->a.Distance(clearance->b) > tolerance::kLinear) view.dimensions.push_back(*clearance);
     } else if (roadEdge) {
-      view.calculationNotes.push_back("道路側境界からの距離は未評価（建物投影を確認してください）");
+      view.calculationNotes.push_back("道路側境界からの距離は未評価（建物投影を確認します）");
     }
     view.calculationNotes.push_back("法令上の道路・接道は未評価（地盤面は地盤面算出表）");
     for (auto& note : marksNotes) view.calculationNotes.push_back(std::move(note));
@@ -5845,7 +5845,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     bool foundationPlan = false;
     for (const doc::Object& o : document.objects()) foundationPlan = foundationPlan || o.attributes.count("foundation_plan");
     if (spec.framingPreset == "foundation" && !foundationPlan)
-      view.notes.push_back("選択タグの形状だけを描きます。基礎形状の有無・寸法は別途確認してください");
+      view.notes.push_back("選択タグの形状だけを描きます。基礎形状の有無・寸法は別途確認します");
   }
   // Lane drawlabels (docs/454 §3): the columns' numbers, clear of each other and of the finished drawing's lines.
   detail::placeColumnTags(view, std::move(columnTags), spec.paperScale > 0 ? spec.paperScale : 100.0);

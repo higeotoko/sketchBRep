@@ -142,7 +142,7 @@ IntakeSheets intakeSheets(const Document& document, const DrawingSet* set, const
           e.against += "・各階の床面積求積図（" + areaSheet + "）";
           if (!areaOff.empty()) {
             e.state = "食い違い";
-            e.note = "各階の床面積と求積図が合わない階：" + areaOff + "。面積の根拠図と図面一式を見比べてください";
+            e.note = "各階の床面積と求積図が合わない階：" + areaOff + "。面積の根拠図と図面一式を見比べます";
           }
         } else if (set) {
           e.state = "要確認";

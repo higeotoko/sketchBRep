@@ -69,8 +69,8 @@ TopoDS_Shape placed(const TopoDS_Shape& shape, const gp_Trsf& t) {
 Result<SiteBoundaryGeometry> Document::siteBoundaryGeometry(const ObjectId& id) const {
   using R = Result<SiteBoundaryGeometry>;
   const auto* object = find(id);
-  if (!object || object->shape.IsNull()) return R::failure("敷地境界の輪郭が見つかりません。指定し直してください");
-  const char* invalid = "敷地境界には、交差しない閉じた水平の折れ線か、水平面を1つ選んでください";
+  if (!object || object->shape.IsNull()) return R::failure("敷地境界の輪郭が見つかりません。指定し直します");
+  const char* invalid = "敷地境界には、交差しない閉じた水平の折れ線か、水平面を1つ選びます";
   try {
     const TopoDS_Shape shape = BRepBuilderAPI_Copy(worldShape(*object), true, false).Shape();
     TopoDS_Wire wire;
@@ -156,12 +156,12 @@ bool Document::siteRoadsOnOutline(const SiteBoundaryGeometry& geometry) const {
 Result<SiteGroundPlacement> Document::siteGroundBuildingPlacement(const ObjectId& outline, const ObjectId& building) const {
   using R = Result<SiteGroundPlacement>;
   const auto* object = find(building);
-  if (!object) return R::failure("関連付けた建物が見つかりません。建物を選び直してください");
+  if (!object) return R::failure("関連付けた建物が見つかりません。建物を選び直します");
   if (building == outline || (settings().siteBoundary && building == settings().siteBoundary->outline))
-    return R::failure("関連付けには敷地境界・接地外周と別の建物を選んでください");
+    return R::failure("関連付けには敷地境界・接地外周と別の建物を選びます");
   const auto kind = object->kind();
   if (kind != ObjectKind::Group && kind != ObjectKind::Solid && kind != ObjectKind::Shell && kind != ObjectKind::Instance)
-    return R::failure("関連付けには建物のグループ、立体、シェル、コンポーネントを選んでください");
+    return R::failure("関連付けには建物のグループ、立体、シェル、コンポーネントを選びます");
   SiteGroundPlacement placement{building};
   const auto world = worldTransform(*object);
   std::size_t i = 0;
@@ -182,7 +182,7 @@ Status Document::checkSiteGroundPlacement(const SiteGround& ground) const {
   for (std::size_t i = 0; i < current->worldTransform.size(); ++i) {
     const double toleranceMmOrRatio = i % 4 == 3 ? tolerance::kLinear : tolerance::kAngular;
     if (std::abs(current->worldTransform[i] - ground.placement->worldTransform[i]) > toleranceMmOrRatio)
-      return Status::failure("建物の配置が変わりました。接地外周と測点を再照合してください");
+      return Status::failure("建物の配置が変わりました。接地外周と測点を再照合します");
   }
   return Status::success();
 }
@@ -190,18 +190,18 @@ Status Document::checkSiteGroundPlacement(const SiteGround& ground) const {
 Result<SiteGroundReport> Document::siteGroundReport(const SiteGround& ground) const {
   using R = Result<SiteGroundReport>;
   const auto& boundary = settings().siteBoundary;
-  if (!boundary) return R::failure("先に敷地境界を指定してください");
-  if (boundary->outline == ground.outline) return R::failure("建物が地面に接する輪郭を別に選んでください");
-  if (ground.datum.empty() || ground.source.empty()) return R::failure("高さの基準点と確認資料を入力してください");
+  if (!boundary) return R::failure("先に敷地境界を指定します");
+  if (boundary->outline == ground.outline) return R::failure("建物が地面に接する輪郭を別に選びます");
+  if (ground.datum.empty() || ground.source.empty()) return R::failure("高さの基準点と確認資料を入力します");
   const auto geometry = siteBoundaryGeometry(ground.outline);
-  if (!geometry) return R::failure("接地外周には、交差しない閉じた水平の折れ線か水平面を指定してください");
+  if (!geometry) return R::failure("接地外周には、交差しない閉じた水平の折れ線か水平面を指定します");
   const auto& samples = ground.samples;
   const std::size_t n = geometry->vertices.size();
-  const char* mismatch = "接地外周と測点が一致しません。輪郭と高さを確認して再入力してください";
+  const char* mismatch = "接地外周と測点が一致しません。輪郭と高さを確認して再入力します";
   if (samples.size() != n) return R::failure(mismatch);
   for (const auto& row : samples)
     for (double value : row)
-      if (!std::isfinite(value)) return R::failure("すべての測点に有限の座標と高さを入力してください");
+      if (!std::isfinite(value)) return R::failure("すべての測点に有限の座標と高さを入力します");
   const auto matches = [&](std::size_t vertex, std::size_t sample) {
     const auto& p = geometry->vertices[vertex];
     const auto& q = samples[sample];

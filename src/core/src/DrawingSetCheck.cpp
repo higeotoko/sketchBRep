@@ -839,7 +839,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       for (const draw::Sheet* sh : elevationSheets)
         for (const Item* t : wordsOf(*sh)) blank = blank || (contains(t->text, "軒裏") && contains(t->text, "未入力"));
       add(elevations.front(), "statement_missing",
-          blank ? "立面図の延焼のおそれのある部分の軒裏の構造が未入力です（構造の仕様（防火）で選んでください）。"
+          blank ? "立面図の延焼のおそれのある部分の軒裏の構造が未入力です（構造の仕様（防火）で選びます）。"
                 : "立面図に延焼のおそれのある部分の軒裏の構造がありません（外壁だけ）。",
           "軒裏の構造", kTable1Elevation, std::nullopt, 0.0, blank ? "warning" : "");
     }
@@ -924,7 +924,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           if (listed > 3) where += " ほか";
           add(sheet, "height_mismatch",
               set.names[sheet] + "の「" + key + "」の高さ " + signedMm(h) + " が、" + where + "の " + signedMm(most) +
-                  " と違います。高さの基準（±0）と値を図面どうしでそろえてください。",
+                  " と違います。高さの基準（±0）と値を図面どうしでそろえます。",
               key + " " + signedMm(h), std::string(kTable1Section) + "・立面図。建築基準法施行令 第2条第2項（地盤面）");
         }
       }

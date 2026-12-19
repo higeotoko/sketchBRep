@@ -61,7 +61,7 @@ class SubmissionRules {
 // (what the plan would show, said here). Words with no such pointer come back as they were.
 std::string withoutFramingSheets(const std::string& text);
 // Lane submitset (模擬審査 S-6): words of a calculation sheet as the designer's calculation in the application set: the
-// sentences that only say the app judges nothing (「…の判定ではありません」「最新の基準を確認してください」「意匠・概略の検討用」
+// sentences that only say the app judges nothing (「…の判定ではありません」「最新の基準を確認します」「意匠・概略の検討用」
 // 「照査は行っていません」) and the app's menus (「ツール ›」) left out, the basis, version and date kept. The screen and the kept
 // set keep them as they are. Empty when nothing is left.
 std::string asSubmittedCalculation(const std::string& text);
