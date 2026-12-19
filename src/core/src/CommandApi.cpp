@@ -6069,9 +6069,24 @@ const std::vector<CommandDef>& commands() {
        "road, 'retaining_walls' [{points, height_mm, structure, existing, note}] or 'no_retaining_wall': true, and "
        "'source' (下水道台帳・現況測量図など, required with anything). 規則第1条の3 表一 配置図 (擁壁・下水管・ためます・"
        "排出経路) and 表五（三）(法31条: 排水ますと公共下水道の位置). Drawn on the site plan; not a judgement of the "
-       "drainage design. One undo step.",
+       "drainage design. One undo step. Lane septic (docs/lanes/septic.md): 'disposal' public_sewer 公共下水道 / septic "
+       "浄化槽 (法第31条第2項: where the sewage does not go to a public sewer with a treatment plant) and 'septic_tanks' "
+       "[{at [x, y] mm (centre), width_mm, length_mm, name, people 処理対象人員, people_method 算出方法, model 型式・認定番号, "
+       "method 処理方式, bod_removal % / bod_out mg/L / coliform 個/mL (the tank's performance as its papers give it), zone "
+       "special / lenient / other (令第32条第1項の表の区域), volumes 各槽の有効容量, discharge 放流先又は放流方法, structure "
+       "構造詳細図 (the drawing attached), note}] (規則第1条の3 第4項 表一（四）); route kind 'effluent' is the tank's 放流管. "
+       "Given tanks make disposal septic. Read back: plumbing_info.septic (the performance against 令第32条, a reference "
+       "number of people by JIS A 3302-1988) and mep_review (表一（四）の行). Nothing is filled in by guess.",
        SCHEMA({"type": "object", "properties": {"points": {"type": "array"}, "routes": {"type": "array"},
                "sewers": {"type": "array"}, "retaining_walls": {"type": "array"}, "no_retaining_wall": {"type": "boolean"},
+               "disposal": {"type": "string", "enum": ["public_sewer", "septic", ""]},
+               "septic_tanks": {"type": "array", "items": {"type": "object", "properties": {
+                   "at": {"type": "array", "items": {"type": "number"}}, "width_mm": {"type": "number"},
+                   "length_mm": {"type": "number"}, "name": {"type": "string"}, "people": {"type": "number"},
+                   "people_method": {"type": "string"}, "model": {"type": "string"}, "method": {"type": "string"},
+                   "bod_removal": {"type": "number"}, "bod_out": {"type": "number"}, "coliform": {"type": "number"},
+                   "zone": {"type": "string", "enum": ["special", "lenient", "other", ""]}, "volumes": {"type": "string"},
+                   "discharge": {"type": "string"}, "structure": {"type": "string"}, "note": {"type": "string"}}}},
                "source": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          if (const auto done = m.setSiteDrainage(a.dump()); !done) throw ApiError(done.message());

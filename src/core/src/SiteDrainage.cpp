@@ -2,6 +2,8 @@
 
 #include <cmath>
 #include <set>
+#include <tuple>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -16,7 +18,7 @@ const std::set<std::string>& pointKinds() {
   return kinds;
 }
 const std::set<std::string>& routeKinds() {
-  static const std::set<std::string> kinds{"sewage", "rain", "combined"};
+  static const std::set<std::string> kinds{"sewage", "rain", "combined", "effluent"};
   return kinds;
 }
 
@@ -66,6 +68,7 @@ std::string drainageRouteName(const std::string& kind) {
   if (kind == "sewage") return "汚水管";
   if (kind == "rain") return "雨水管";
   if (kind == "combined") return "排水管（合流）";
+  if (kind == "effluent") return "放流管";
   return kind;
 }
 
@@ -74,8 +77,10 @@ SiteDrainageCheck siteDrainageCheck(const Document& document) {
   const std::string law = "（規則第1条の3 表一 配置図・表五（三）法第31条）";
   if (d.empty())
     return {"未入力",
-            "配置図に、排水ます・下水管と流れる向き・公共下水道の位置と、擁壁（無い時は「擁壁なし」）を入れます" + law + "。",
+            "配置図に、排水ます・下水管と流れる向き・公共下水道（または浄化槽）の位置と、擁壁（無い時は「擁壁なし」）を入れます" +
+                law + "。",
             true};
+  const bool septic = d.disposal == "septic";
   int sewage = 0, publicBasin = 0;
   for (const auto& p : d.points) {
     if (p.kind == "sewage_basin") ++sewage;
@@ -84,11 +89,22 @@ SiteDrainageCheck siteDrainageCheck(const Document& document) {
   std::vector<std::string> missing;
   if (d.points.empty()) missing.push_back("ます");
   if (d.routes.empty()) missing.push_back("排水管の経路");
-  if (d.sewers.empty() && publicBasin == 0) missing.push_back("公共下水道（本管または公共ます）");
+  // Lane septic: with a septic tank the sewage goes to it (法第31条第2項), not to a public sewer.
+  if (septic) {
+    if (d.septicTanks.empty()) missing.push_back("浄化槽の位置");
+    for (const SepticTank& t : d.septicTanks)
+      if (t.discharge.empty()) {
+        missing.push_back("浄化槽の放流先又は放流方法");
+        break;
+      }
+  } else if (d.sewers.empty() && publicBasin == 0) {
+    missing.push_back("公共下水道（本管または公共ます）" + std::string(d.disposal.empty() ? "、または浄化槽" : ""));
+  }
   if (d.walls.empty() && !d.noRetainingWall) missing.push_back("擁壁（無い時は「擁壁なし」）");
   std::string details = "ます " + std::to_string(d.points.size()) + "（汚水ます " + std::to_string(sewage) + "・公共ます " +
                         std::to_string(publicBasin) + "）、排水管 " + std::to_string(d.routes.size()) + "、公共下水道の本管 " +
-                        std::to_string(d.sewers.size()) + "、擁壁 " +
+                        std::to_string(d.sewers.size()) +
+                        (septic ? "、浄化槽 " + std::to_string(d.septicTanks.size()) : std::string()) + "、擁壁 " +
                         (d.walls.empty() ? std::string(d.noRetainingWall ? "なし" : "未入力") : std::to_string(d.walls.size())) +
                         "\n確認資料 " + d.source;
   if (!missing.empty()) {
@@ -118,6 +134,33 @@ SiteDrainage siteDrainageOf(const Document& document) {
       d.walls.push_back({*l, w.value("height_mm", 0.0), w.value("structure", std::string()), w.value("existing", false),
                          w.value("note", std::string())});
   d.noRetainingWall = j.value("no_retaining_wall", false);
+  d.disposal = j.value("disposal", std::string());
+  for (const auto& t : j.value("septic_tanks", json::array())) {
+    const auto at = xy(t.value("at", json()));
+    if (!at) continue;
+    SepticTank s;
+    s.at = *at;
+    s.widthMm = t.value("width_mm", 0.0);
+    s.lengthMm = t.value("length_mm", 0.0);
+    s.name = t.value("name", std::string());
+    const auto number = [&](const char* key) -> std::optional<double> {
+      if (t.contains(key) && t.at(key).is_number()) return t.at(key).get<double>();
+      return std::nullopt;
+    };
+    s.people = number("people");
+    s.peopleMethod = t.value("people_method", std::string());
+    s.model = t.value("model", std::string());
+    s.method = t.value("method", std::string());
+    s.bodRemoval = number("bod_removal");
+    s.bodOut = number("bod_out");
+    s.coliform = number("coliform");
+    s.zone = t.value("zone", std::string());
+    s.volumes = t.value("volumes", std::string());
+    s.discharge = t.value("discharge", std::string());
+    s.structure = t.value("structure", std::string());
+    s.note = t.value("note", std::string());
+    d.septicTanks.push_back(std::move(s));
+  }
   d.source = j.value("source", std::string());
   return d;
 }
@@ -148,7 +191,8 @@ Result<std::string> normalizeSiteDrainage(const std::string& text) {
     for (const auto& r : j.at("routes")) {
       if (!r.is_object()) return R::failure("routes の各行は {kind, points, pipe, slope} です");
       const auto kind = r.value("kind", std::string());
-      if (!routeKinds().count(kind)) return R::failure("排水管の種類は sewage（汚水）・rain（雨水）・combined（合流）です");
+      if (!routeKinds().count(kind))
+        return R::failure("排水管の種類は sewage（汚水）・rain（雨水）・combined（合流）・effluent（浄化槽からの放流管）です");
       const auto l = line(r.value("points", json()));
       if (!l) return R::failure("排水管の経路は、上流から下流へ 2 点以上の [x, y]（mm）で入れます");
       if (!oneLine(r, "pipe", 60) || !oneLine(r, "slope", 30)) return R::failure("管の種類・勾配は1行で入れます");
@@ -190,6 +234,53 @@ Result<std::string> normalizeSiteDrainage(const std::string& text) {
     if (out.contains("retaining_walls")) return R::failure("擁壁を入れた時は「擁壁なし」にしません");
     out["no_retaining_wall"] = true;
   }
+  // Lane septic: the public sewer or a septic tank, and the tanks as given.
+  std::string disposal = j.contains("disposal") && j.at("disposal").is_string() ? j.at("disposal").get<std::string>() : "";
+  if (j.contains("disposal") && !j.at("disposal").is_string())
+    return R::failure("汚水の処理 disposal は public_sewer（公共下水道）・septic（浄化槽）・\"\"（未選択）です");
+  if (!disposal.empty() && disposal != "public_sewer" && disposal != "septic")
+    return R::failure("汚水の処理 disposal は public_sewer（公共下水道）・septic（浄化槽）・\"\"（未選択）です");
+  if (j.contains("septic_tanks")) {
+    if (!j.at("septic_tanks").is_array()) return R::failure("septic_tanks は配列で入れます");
+    if (!j.at("septic_tanks").empty() && disposal == "public_sewer")
+      return R::failure("公共下水道（disposal: public_sewer）の時は浄化槽を入れません");
+    if (!j.at("septic_tanks").empty()) disposal = "septic";
+    for (const auto& t : j.at("septic_tanks")) {
+      if (!t.is_object())
+        return R::failure("septic_tanks の各行は {at, width_mm, length_mm, name, people, people_method, model, method, "
+                          "bod_removal, bod_out, coliform, zone, volumes, discharge, structure, note} です");
+      const auto at = xy(t.value("at", json()));
+      if (!at) return R::failure("浄化槽の位置 at は [x, y]（mm、浄化槽の中心）で入れます");
+      json row = {{"at", {(*at)[0], (*at)[1]}}};
+      const auto number = [&](const char* key, double lo, double hi, const char* words) -> std::optional<std::string> {
+        if (!t.contains(key) || t.at(key).is_null()) return std::nullopt;
+        if (!t.at(key).is_number()) return std::string(words) + "は数で入れます";
+        const double v = t.at(key).get<double>();
+        if (!std::isfinite(v) || v < lo || v > hi) return std::string(words) + "の値が範囲の外です";
+        row[key] = v;
+        return std::nullopt;
+      };
+      for (const auto& [key, lo, hi, words] :
+           std::vector<std::tuple<const char*, double, double, const char*>>{
+               {"width_mm", 0, 30000, "浄化槽の幅（mm）"}, {"length_mm", 0, 30000, "浄化槽の長さ（mm）"},
+               {"people", 0.1, 100000, "処理対象人員（人）"}, {"bod_removal", 0, 100, "BOD の除去率（%）"},
+               {"bod_out", 0, 10000, "放流水の BOD（mg/L）"}, {"coliform", 0, 1e9, "放流水の大腸菌数（個/mL）"}})
+        if (const auto error = number(key, lo, hi, words)) return R::failure(*error);
+      if (row.contains("width_mm") && row.at("width_mm").get<double>() <= 0) row.erase("width_mm");
+      if (row.contains("length_mm") && row.at("length_mm").get<double>() <= 0) row.erase("length_mm");
+      const std::string zone = t.value("zone", std::string());
+      if (!zone.empty() && zone != "special" && zone != "lenient" && zone != "other")
+        return R::failure("区域 zone は special（特定行政庁が衛生上特に支障があると認めて規則で指定する区域）・lenient"
+                          "（特に支障がないと認めて指定する区域）・other（その他の区域）です（令第32条第1項の表）");
+      if (!zone.empty()) row["zone"] = zone;
+      for (const char* key : {"name", "people_method", "model", "method", "volumes", "discharge", "structure", "note"}) {
+        if (!oneLine(t, key, 200)) return R::failure(std::string("浄化槽の ") + key + " は 1 行（200 字まで）で入れます");
+        if (!t.value(key, std::string()).empty()) row[key] = t.at(key);
+      }
+      out["septic_tanks"].push_back(row);
+    }
+  }
+  if (!disposal.empty()) out["disposal"] = disposal;
   if (!oneLine(j, "source")) return R::failure("確認資料は1行で入れます");
   const auto source = j.value("source", std::string());
   if (!out.empty() && source.find_first_not_of(" \t") == std::string::npos)

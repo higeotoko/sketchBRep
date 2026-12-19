@@ -13,6 +13,7 @@
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SepticTank.h"
 #include "sbr/doc/SiteDrainage.h"
 
 namespace sbr::doc {
@@ -498,12 +499,26 @@ PlumbingSystem plumbingSystem(const Document& document) {
   const auto basins = drainBasins(document);
   const auto stacks = mepPoints(document, "drain_stack");
   const bool publicBasin = std::any_of(basins.begin(), basins.end(), [](const DrainBasin& b) { return b.kind == "public_basin"; });
-  if (!site.sewers.empty()) s.end = site.sewers.front().label.empty() ? "公共下水道" : site.sewers.front().label;
-  else if (publicBasin) s.end = "公共下水道（公共ますから）";
-  if (!fixtures.empty() || !basins.empty() || !stacks.empty()) {
-    s.drain.push_back({"end", "", "sewer", s.end.empty() ? "末端の連結先（未入力）" : s.end, "", false});
+  // Lane septic: with a septic tank the sewage ends there and its treated water goes where the person said.
+  const bool septic = sewageDisposalOf(document) == "septic";
+  if (septic) {
+    if (!site.septicTanks.empty()) {
+      const SepticTank& t = site.septicTanks.front();
+      s.end = septicTankLabel(t, 0, static_cast<int>(site.septicTanks.size())) + "（放流先：" +
+              (t.discharge.empty() ? std::string("未入力") : t.discharge) + "）";
+    }
+  } else if (!site.sewers.empty()) {
+    s.end = site.sewers.front().label.empty() ? "公共下水道" : site.sewers.front().label;
+  } else if (publicBasin) {
+    s.end = "公共下水道（公共ますから）";
+  }
+  if (!fixtures.empty() || !basins.empty() || !stacks.empty() || (septic && !site.septicTanks.empty())) {
+    s.drain.push_back({"end", "", septic ? "septic" : "sewer", s.end.empty() ? "末端の連結先（未入力）" : s.end, "", false});
     if (s.end.empty())
-      s.notes.push_back("配管設備の末端の連結先が未入力です（敷地の排水：公共ます・公共下水道。浄化槽は段 4）");
+      s.notes.push_back(septic ? "浄化槽の位置が未入力です（敷地の排水：浄化槽）"
+                               : "配管設備の末端の連結先が未入力です（敷地の排水：公共ます・公共下水道、または浄化槽）");
+    else if (septic && site.septicTanks.front().discharge.empty())
+      s.notes.push_back("浄化槽の放流先又は放流方法が未入力です（表一（四）配置図）");
     std::string top = "end";
     for (const DrainBasin& b : basins)
       if (b.kind == "public_basin") {
@@ -586,7 +601,11 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
   {
     MepReviewRow r{"11-1", "排水ます及び公共下水道の位置", "配置図・" + plan, "", ""};
     const bool sewer = !siteDrainageOf(document).sewers.empty();
+    const bool septic = sewageDisposalOf(document) == "septic";  // lane septic
     if (basins.empty()) r.state = "未入力", r.details = "敷地の排水（set_site_drainage）に汚水ます・公共ますを入れる";
+    else if (septic)
+      r.state = "入力済み", r.details = std::to_string(basins.size()) + " 個のます。汚水は浄化槽へ（公共下水道の位置は表一（三）"
+                                       "＝法第31条第1項の便所の行。浄化槽の位置・放流先は下の表一（四）の行）";
     else if (!sewer && std::none_of(basins.begin(), basins.end(), [](const DrainBasin& b) { return b.kind == "public_basin"; }))
       r.state = "入力不足", r.details = "ますはあるが、公共ます・公共下水道が無い";
     else r.state = "入力済み", r.details = std::to_string(basins.size()) + " 個のます";
@@ -628,7 +647,10 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
     MepReviewRow r{"11-4", "配管設備の末端の連結先", kPlumbingSystemTitle, "", ""};
     const int open = static_cast<int>(std::count_if(fixtures.begin(), fixtures.end(),
                                                     [](const FixturePlumbing& f) { return f.drain.key.empty(); }));
-    if (system.end.empty()) r.state = fixtures.empty() ? "未入力" : "入力不足", r.details = "公共ます・公共下水道が未入力";
+    const SiteDrainage site = siteDrainageOf(document);
+    if (system.end.empty()) r.state = fixtures.empty() ? "未入力" : "入力不足", r.details = "公共ます・公共下水道（または浄化槽）が未入力";
+    else if (sewageDisposalOf(document) == "septic" && site.septicTanks.front().discharge.empty())  // lane septic
+      r.state = "入力不足", r.details = "浄化槽の放流先又は放流方法が未入力";
     else if (open > 0) r.state = "入力不足", r.details = std::to_string(open) + " 個の器具の行き先が決まらない";
     else r.state = "入力済み", r.details = system.end;
     out.push_back(r);
@@ -650,6 +672,8 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
                 " 個）／阻集器：住宅では通常なし（あれば構造詳細図、段 4）";
     out.push_back(r);
   }
+  // Lane septic: the sewage's end: the choice of public sewer or septic tank, and the tank's rows (表一（四）).
+  for (MepReviewRow& row : septicReview(document)) out.push_back(std::move(row));
   // 防火区画等の貫通 (表一（十）各階平面図・断面図・系統図).
   out.push_back({"", "給水管、配電管その他の管が防火区画等を貫通する部分の位置及び構造", plan, "未評価",
                  "区画の貫通は段 4（経路が要る）。区画の無い住宅では該当しない"});
@@ -707,6 +731,7 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
 
 bool hasMepInput(const Document& document) {
   if (!plumbingOf(document).empty()) return true;
+  if (const SiteDrainage site = siteDrainageOf(document); site.disposal == "septic" || !site.septicTanks.empty()) return true;
   for (const Object& o : document.objects())
     if (isFixture(o) || (attrOf(o, "kind") == "device" && isMepDeviceKind(attrOf(o, "device")))) return true;
   return false;
@@ -752,6 +777,7 @@ std::string plumbingInfoJson(const Document& document) {
   json systems = json::array();
   for (const auto& [key, label] : pipeSystems()) systems.push_back({{"key", key}, {"label", label}});
   out["pipe_systems"] = std::move(systems);
+  out["septic"] = json::parse(septicInfoJson(document));  // lane septic
   return out.dump();
 }
 
@@ -761,6 +787,7 @@ std::string mepReviewJson(const Document& document) {
     rows.push_back({{"number", r.number}, {"item", r.item}, {"drawing", r.drawing}, {"state", r.state}, {"details", r.details}});
   return json{{"rows", rows},
               {"basis", "建築基準法施行規則 第1条の3 第4項 表一（三）（五）（十）（e-Gov、2026-11-24 施行の版、2026-12-17 確認）、"
+                        "同 表一（四）（十八）と施行令 第32条（浄化槽。2026-12-20 確認）、"
                         "国土交通省「確認申請・審査マニュアル 本編」（11）給排水衛生・電気設備図 チェックリスト 11-1〜11-5"},
               {"note", "入力の有無だけを言います。設計の適否・審査の合否ではありません"}}
       .dump();
