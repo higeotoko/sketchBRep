@@ -474,14 +474,26 @@ FireDistrictClause fireDistrictClause(const Document& document) {
   const bool wood = structure.find("木") != std::string::npos;
   const int floors = static_cast<int>(storeys(document).size());
   const AreaTable areas = areaTable(document);
-  const double total = areas.legalTotal > 0 ? permitTotalFloorArea(document, areas) : areas.legalTotal / 1e6;
+  const bool areaKnown = areas.legalTotal > 0;
+  const double total = areaKnown ? permitTotalFloorArea(document, areas) : areas.legalTotal / 1e6;
   char area[48];
   std::snprintf(area, sizeof area, "%.2f", total);
-  c.scale = "地上 " + std::to_string(floors) + " 階・延べ " + area + " m²・構造 " + (structure.empty() ? "未入力" : structure);
+  c.scale = "地上 " + std::to_string(floors) + " 階・延べ " + (areaKnown ? std::string(area) + " m²" : std::string("未算定")) + "・構造 " +
+            (structure.empty() ? "未入力" : structure);
   // 令第136条の2 (e-Gov の本文): 第一号 防火地域 階数 3 以上 又は 延べ 100 m² 超 / 準防火地域 地階を除く階数 4 以上 又は
   // 1,500 m² 超; 第二号 防火地域 階数 2 以下で 100 m² 以下 / 準防火地域 地階を除く階数 3 で 1,500 m² 以下 若しくは 2 以下で
   // 500 m² 超 1,500 m² 以下; 第三号 準防火地域 2 以下で 500 m² 以下の木造建築物等; 第四号 同じで木造建築物等以外.
   // (The storeys counted are the model's floor levels: 地階 is not told apart here.)
+  // Lane bugfix3 (review 27): with no 延べ面積 (no floor, no room: 0) 「100 m² 以下」 was true, and the 号 became 第二号 (準防火:
+  // 第三号 or 第四号) without a word. Where the storeys alone do not say it, no 号 is chosen and the reason is written.
+  if (!areaKnown && c.zone == "fire" && floors < 3) {
+    c.why = "防火地域：延べ面積が出せない（床のスラブ・室が無い）ので、令第136条の2の第一号（100 m² 超）か第二号（100 m² 以下）かを決められません。";
+    return c;
+  }
+  if (!areaKnown && c.zone == "quasi_fire" && floors < 4) {
+    c.why = "準防火地域：延べ面積が出せない（床のスラブ・室が無い）ので、令第136条の2のどの号かを決められません。";
+    return c;
+  }
   if (c.zone == "fire") c.clause = floors >= 3 || total > 100.0 ? 1 : 2;
   else if (c.zone == "quasi_fire") {
     if (floors >= 4 || total > 1500.0) c.clause = 1;
@@ -506,7 +518,8 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
   const FireEnvelope e = fireEnvelopeOf(document);
   char area[48];
   std::snprintf(area, sizeof area, "%.2f", areas.legalTotal > 0 ? permitTotalFloorArea(document, areas) : total);
-  const std::string scale = "地上 " + std::to_string(floors) + " 階・延べ " + area + " m²・構造 " + (structure.empty() ? "未入力" : structure);
+  const std::string scale = "地上 " + std::to_string(floors) + " 階・延べ " + (areas.legalTotal > 0 ? std::string(area) + " m²" : std::string("未算定")) +
+                            "・構造 " + (structure.empty() ? "未入力" : structure);
 
   // What the walls and eaves must be ("" nothing; "fire" 防火構造; "quasi" 準防火構造; "open" not evaluated here).
   std::string wallNeed, eaveNeed, roofLaw, basis, why;
@@ -516,13 +529,20 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
     wallNeed = eaveNeed = "open";
     roofLaw = "法62条（令136条の2の2）";
     // Lane drawcheck §12 (ペルソナ 2 G-03・G-21): the 号 by the storeys and the 延べ面積, and the row that compares it.
-    why = "防火地域・" + scale + "：令第136条の2第" + std::string(fireDistrictClause(document).clause == 1 ? "一" : "二") +
-          "号（外壁・軒裏はその号の主要構造部の構造による）。行「建築物の防火上の構造（令第136条の2）」で照らします。";
+    if (const FireDistrictClause clause = fireDistrictClause(document); clause.clause == 0) {
+      why = "防火地域・" + scale + "：" + clause.why;  // lane bugfix3: no 号 is chosen without the 延べ面積
+    } else {
+      why = "防火地域・" + scale + "：令第136条の2第" + std::string(clause.clause == 1 ? "一" : "二") +
+            "号（外壁・軒裏はその号の主要構造部の構造による）。行「建築物の防火上の構造（令第136条の2）」で照らします。";
+    }
   } else if (zone == "quasi_fire") {
     roofLaw = "法62条（令136条の2の2）";
     if (!woodKnown) {
       wallNeed = eaveNeed = "unknown";
       why = "準防火地域：構造（計画概要）が未入力で、令第136条の2のどの号かを決められません。";
+    } else if (areas.legalTotal <= 0 && floors < 4) {
+      wallNeed = eaveNeed = "open";  // lane bugfix3 (review 27): no 延べ面積, no 号 (and no 第三号・第四号 by 500 m² or less)
+      why = "準防火地域・" + scale + "：" + fireDistrictClause(document).why;
     } else if (floors >= 4 || total > 1500) {
       wallNeed = eaveNeed = "open";
       why = "準防火地域・" + scale + "：令第136条の2第一号（外壁・軒裏はその号の主要構造部の構造による）。行「建築物の防火上の構造（令第136条の2）」で照らします。";
@@ -662,7 +682,13 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
           else if (d.accepts == "fire") meets = c->level == "fire";
           else if (d.accepts == "roof") meets = true;
           else unsure = true;  // "fr": no option is 耐火構造
-          if (!meets && !unsure && c->certified) unsure = true;  // a 大臣認定: what it certifies is on its paper
+          // A 大臣認定: what it certifies is on its paper. Lane bugfix3 (review 14): but one certified as a lower class than the
+          // demand (準防火構造 for a wall that must be 防火構造 or 準耐火構造; 防火構造 for 準耐火構造) is short, not 「要確認」.
+          if (!meets && !unsure && c->certified) {
+            const auto rank = [](const std::string& level) { return level == "quasi" ? 1 : level == "fire" ? 2 : level == "qfr" ? 3 : 0; };
+            const int asked = d.accepts == "qfr" ? 3 : d.accepts == "fire" ? 2 : 0;
+            if (asked == 0 || rank(c->level) == 0 || rank(c->level) >= asked) unsure = true;
+          }
           details += "　→ 入力：" + c->label + "（" + c->basis + "）";
           if (meets) details += "：足りる";
           else if (unsure) {

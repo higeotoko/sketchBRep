@@ -1055,7 +1055,16 @@ void WallQuantityDialog::fitResults() {
 }
 
 void WallQuantityDialog::reject() {
-  if (inputs() != savedInputs_) {
+  // Lane bugfix3 (docs/lanes/bugfix3.md, review 2): inputs() throws on a cell it cannot read (「2730a」); an exception out
+  // of reject() leaves the event loop and ends the program, with the unsaved model. A table that cannot be read is a table
+  // that was changed: ask the same way (「保存して閉じる」 then says why it cannot be saved, 「保存しないで閉じる」 closes).
+  bool changed = false;
+  try {
+    changed = inputs() != savedInputs_;
+  } catch (const std::exception&) {
+    changed = true;
+  }
+  if (changed) {
     QMessageBox ask(QMessageBox::Question, tr("木造の壁量"), tr("変えた入力をモデルに保存していません。保存しますか？"),
                     QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
     ask.setObjectName(QStringLiteral("wallQuantityUnsaved"));

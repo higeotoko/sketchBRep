@@ -444,9 +444,19 @@ std::string Modeler::uniqueName(const std::string& base) const {
   // Names taken, gathered once (each candidate checked against every object
   // made drawing in a model of thousands ever slower).
   const std::string prefix = base + " ";
+  // Lane bugfix3 (review 20): the app named a wall 「Wall 3」 before it named it 「壁 3」 (isAppDefaultName reads both). A file with
+  // 「Wall 1」〜「Wall 5」 given a new wall made 「壁 3」: two 3s on the same list (the id told them apart, a person did not).
+  // The number of an English-named one is taken too: the new one is 「壁 6」.
+  static const std::map<std::string, std::string> english{
+      {"壁", "Wall"}, {"屋根", "Roof"},   {"階段", "Stair"},   {"床", "Slab"},     {"柱", "Column"},  {"梁", "Beam"},
+      {"バルコニー", "Balcony"}, {"ポーチ", "Porch"}, {"庇", "Canopy"}, {"室", "Room"}, {"天井", "Ceiling"}, {"開口", "Opening"}};
+  const auto english_name = english.find(base);
+  const std::string englishPrefix = english_name == english.end() ? std::string() : english_name->second + " ";
   std::unordered_set<std::string> taken;
   auto note = [&](const std::string& name) {
     if (name.size() > prefix.size() && name.compare(0, prefix.size(), prefix) == 0) taken.insert(name);
+    else if (!englishPrefix.empty() && name.size() > englishPrefix.size() && name.compare(0, englishPrefix.size(), englishPrefix) == 0)
+      taken.insert(prefix + name.substr(englishPrefix.size()));
   };
   for (const Object& o : document_.objects()) note(o.name);
   for (const ComponentDefinition& d : document_.definitions()) note(d.name);

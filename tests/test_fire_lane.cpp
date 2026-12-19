@@ -125,6 +125,10 @@ TEST_F(FireLane, RoomWithFireIsComparedByTheMaterialsFireClassOrNotice225) {
 
 TEST_F(FireLane, OuterWallsEavesAndRoofByTheFireZone) {
   ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}}));
+  // Lane bugfix3 (review 27): the 号 is not chosen without the 延べ面積. The walls below are lines, so a closed room of 9 m² (far
+  // from the road, out of the 延焼のおそれのある部分) gives the house its floor area.
+  ok("create_wall", {{"points", {{6000, 5000}, {9000, 5000}, {9000, 8000}, {6000, 8000}, {6000, 5000}}}, {"thickness", 120}, {"height", 2800},
+                     {"type", "exterior_siding"}});
   const std::string site =
       ok("create_polygon", {{"points", {{-3000, -500, 0}, {11000, -500, 0}, {11000, 12000, 0}, {-3000, 12000, 0}}}})["id"];
   ok("set_site_boundary", {{"outline", site}, {"source", "測量図"}});
@@ -311,9 +315,10 @@ TEST_F(FireLane, QuasiFireproofTakesItsTimesAndNoticeAndComparesTheParts) {
   EXPECT_NE(b.details.find("準耐火構造ではない"), std::string::npos);
   b = with({{"building", "b_107_2"}, {"wall", "w_qfr"}, {"eave", "e_shielded"}, {"roof", "r_qfr"}});
   EXPECT_EQ(b.state, "参考値内") << b.details;
-  // A 大臣認定 says what it certifies on its own paper.
+  // A 大臣認定 says what it certifies on its own paper: asked about when it may be enough, short when its class is below the
+  // demand (lane bugfix3, review 14: a 防火構造 certification for the 準耐火構造 asked here; BugFix3.ACertifiedWall…).
   b = with({{"building", "b_107_2"}, {"wall", "w_cert_fire"}, {"wall_cert", "PC030BE-0000"}, {"eave", "e_qfr"}, {"roof", "r_qfr"}});
-  EXPECT_EQ(b.state, "要確認") << b.details;
+  EXPECT_EQ(b.state, "規定外") << b.details;
   // 令第109条の3第二号: the outer walls 防火構造, the roof 法第22条第1項.
   b = with({{"building", "b_109_3_2"}, {"wall", "w_ho_siding"}, {"roof", "r_noncomb"}});
   EXPECT_EQ(b.state, "参考値内") << b.details;
