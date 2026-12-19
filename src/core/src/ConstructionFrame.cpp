@@ -8093,8 +8093,8 @@ nlohmann::json frameStartFromModel(const doc::Modeler& modeler, const std::strin
     out["y_bays"] = static_cast<int>(g->y.size()) - 1;
   }
   // The model's own floor levels (a frame's are named "<frame> 1FL": with a space). Lane wallrates3 (code review
-  // 2026-12-20, 19): a storey by its number + FL once (floorLevelStorey: not RFL nor B1FL); two levels of one storey: the
-  // lower, told.
+  // 2026-12-20, 19): a storey by its number + FL once (floorLevelStorey: not RFL nor B1FL; lane bugfix4: 「1F」「1階」 too);
+  // two levels of one storey: the lower, told.
   std::map<int, std::vector<const doc::FloorLevel*>> byStorey;
   for (const doc::FloorLevel& l : d.settings().levels)
     if (const int n = doc::floorLevelStorey(l.name); l.name.find(' ') == std::string::npos && n > 0 && l.basement != "yes")

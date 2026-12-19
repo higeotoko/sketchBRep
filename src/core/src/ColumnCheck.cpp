@@ -454,10 +454,11 @@ ColumnArticle43 columnArticle43(const Document& document) {
   // another height, and RFL: 4 storeys or more, and a two-storey house's ground columns all under 13.5 cm 規定外).
   std::vector<double> floors;
   std::map<int, std::vector<double>> above;
+  // Lane bugfix4: the storeys by the one reading (「1F」「1階」 too) whatever the name's ending; the heights ColumnRow::storey
+  // counts (isFloorLevelName) as before.
   for (const FloorLevel& l : document.settings().levels) {
-    if (!isFloorLevelName(l.name)) continue;
-    floors.push_back(l.elevation);
     if (const int n = floorLevelStorey(l.name); n > 0 && l.basement != "yes") above[n].push_back(l.elevation);
+    if (isFloorLevelName(l.name)) floors.push_back(l.elevation);
   }
   std::sort(floors.begin(), floors.end());
   floors.erase(std::unique(floors.begin(), floors.end(), [](double a, double b) { return std::abs(a - b) < 1.0; }), floors.end());

@@ -1278,7 +1278,7 @@ std::vector<PermitCheck> permitGridChecks(const Document& document) {
     // as the area table and the storeys count them); the others (GL, 基礎天端, 軒高 ...) are heights. Two levels of one storey's
     // name (1FL and 「木造架構 1 1FL」) count the storey twice (F-10): told.
     // Lane wallrates3 (§11 1, 2026-12-20): a storey is the number + FL its name ends in (floorLevelStorey, as 令第43条 and
-    // the frame window count them: not RFL), each once.
+    // the frame window count them: not RFL), each once. Lane bugfix4: 「1F」「1階」 too, as the same storey as 「1FL」.
     std::string list;
     std::map<std::string, std::vector<const FloorLevel*>> byStorey;  // "1FL" -> the levels of that name
     for (const FloorLevel& l : levels) {
@@ -1290,7 +1290,7 @@ std::vector<PermitCheck> permitGridChecks(const Document& document) {
     const int storeys = static_cast<int>(byStorey.size());
     out.push_back({"階（レベル）", "入力済み",
                    "レベル " + std::to_string(levels.size()) + " つ（うち階として数える物 " + std::to_string(storeys) +
-                       "：名前の最後が「数字＋FL」のレベル。同じ階の物は 1 つに数える）　" + list + "（mm）",
+                       "：名前の最後が「数字＋FL」「数字＋F」「数字＋階」のレベル。同じ階の物は 1 つに数える）　" + list + "（mm）",
                    {}});
     for (const auto& [storey, same] : byStorey) {
       if (same.size() < 2) continue;
@@ -10417,28 +10417,26 @@ bool isFloorLevelName(const std::string& name) { return name.size() >= 2 && name
 int floorLevelStorey(const std::string& name) {
   const auto space = name.rfind(' ');
   std::string word = space == std::string::npos ? name : name.substr(space + 1);
-  if (word.size() < 3 || word.compare(word.size() - 2, 2, "FL") != 0) return 0;
-  word.resize(word.size() - 2);
-  const bool basement = word[0] == 'B' || word[0] == 'b';
-  if (basement) word.erase(0, 1);
-  if (word.empty() || word.size() > 2 || word.find_first_not_of("0123456789") != std::string::npos) return 0;
-  const int n = std::stoi(word);
-  return n == 0 ? 0 : basement ? -n : n;
-}
-
-std::optional<int> storeyOfLevelName(const std::string& name) {
-  const auto space = name.find_last_of(' ');
-  std::string word = space == std::string::npos ? name : name.substr(space + 1);
   // full-width figures (「１階」) as ASCII
   static const char* const wide[] = {"０", "１", "２", "３", "４", "５", "６", "７", "８", "９"};
   for (int d = 0; d < 10; ++d)
-    for (std::size_t at = word.find(wide[d]); at != std::string::npos; at = word.find(wide[d], at)) word.replace(at, std::string(wide[d]).size(), 1, char('0' + d));
+    for (std::size_t at = word.find(wide[d]); at != std::string::npos; at = word.find(wide[d], at))
+      word.replace(at, std::string(wide[d]).size(), 1, char('0' + d));
+  bool basement = false;
+  if (!word.empty() && (word[0] == 'B' || word[0] == 'b')) {
+    basement = true;
+    word.erase(0, 1);
+  } else if (word.rfind("地下", 0) == 0) {
+    basement = true;
+    word.erase(0, std::string("地下").size());
+  }
   std::size_t digits = 0;
   while (digits < word.size() && word[digits] >= '0' && word[digits] <= '9') ++digits;
-  if (digits == 0 || digits > 2 || word[0] == '0') return std::nullopt;
+  if (digits == 0 || digits > 2 || word[0] == '0') return 0;
   const std::string rest = word.substr(digits);
-  if (rest != "FL" && rest != "F" && rest != "階") return std::nullopt;
-  return std::stoi(word.substr(0, digits));
+  if (rest != "FL" && rest != "F" && rest != "階") return 0;
+  const int n = std::stoi(word.substr(0, digits));
+  return basement ? -n : n;
 }
 
 std::string levelLabel(const Document& document, const std::string& name) {

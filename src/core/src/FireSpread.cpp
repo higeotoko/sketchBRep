@@ -158,10 +158,10 @@ std::vector<FireSpreadStudy::Floor> floorsIn(const Document& document) {
   const auto& levels = document.settings().levels;
   for (const auto& level : levels) {
     // docs/369: a frame's own floor levels too ("木造架構 1 2FL"): the storey is the last word.
-    // Lane bugfix2 (コードレビュー 15): 「1FL」「1F」「1階」 alike (storeyOfLevelName).
-    const auto storey = storeyOfLevelName(level.name);
-    if (!storey) continue;
-    floors.push_back({level.id, levelLabel(document, level.name), level.elevation, *storey == 1 ? 3 : 5});  // lane persona1a (U-16)
+    // Lane bugfix2 (コードレビュー 15): 「1FL」「1F」「1階」 alike (lane bugfix4: floorLevelStorey); not a basement.
+    const int storey = floorLevelStorey(level.name);
+    if (storey <= 0) continue;
+    floors.push_back({level.id, levelLabel(document, level.name), level.elevation, storey == 1 ? 3 : 5});  // lane persona1a (U-16)
   }
   std::sort(floors.begin(), floors.end(), [](const auto& a, const auto& b) { return a.z < b.z; });
   if (!floors.empty() && (floors.front().metres != 3 ||

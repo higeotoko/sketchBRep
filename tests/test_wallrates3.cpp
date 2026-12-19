@@ -395,3 +395,34 @@ TEST(NoticeRowsLevels, TheWindowsStoreysCountTheNumberedFloors) {
   levels({{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 500}}, {{"name", "RFL"}, {"elevation", 3500}}});
   EXPECT_EQ(construction::frameStartFromModel(m, "").value("storeys", 0), 1);
 }
+
+// Lane bugfix4: one reading of a level's storey for every caller (the papers' heights, the fire spread, 令第43条, the frame
+// window, stage 2): 「1FL」「1F」「1階」「１階」 alike, the basements (B1FL・B1F・地下1階) below ground, no storey for GL, RFL,
+// 基礎天端 ...
+TEST(NoticeRowsLevels, OneReadingOfTheStoreys) {
+  for (const char* name : {"1FL", "1F", "1階", "１階", "木造架構 1 1FL"}) EXPECT_EQ(floorLevelStorey(name), 1) << name;
+  for (const char* name : {"2FL", "2F", "2階", "２階", "木造架構 1 2FL"}) EXPECT_EQ(floorLevelStorey(name), 2) << name;
+  for (const char* name : {"B1FL", "B1F", "地下1階", "地下１階"}) EXPECT_EQ(floorLevelStorey(name), -1) << name;
+  for (const char* name : {"GL", "RFL", "基礎天端", "軒高", "0FL", "01FL", "123FL", "床", "1FL上", "R階"})
+    EXPECT_EQ(floorLevelStorey(name), 0) << name;
+  // stage 2 and the frame window count 1階・2階 as 1FL・2FL are counted
+  Modeler m;
+  ASSERT_TRUE(m.setLevels({{"", "GL", 0}, {"", "1階", 500}, {"", "2階", 3400}, {"", "RFL", 6200}}));
+  bool seen = false;
+  for (const auto& c : permitGridChecks(m.document()))
+    if (c.item == "階（レベル）") {
+      seen = true;
+      EXPECT_NE(c.details.find("うち階として数える物 2"), std::string::npos) << c.details;
+    }
+  EXPECT_TRUE(seen);
+  EXPECT_EQ(construction::frameStartFromModel(m, "").value("storeys", 0), 2);
+  // 令第43条: three storeys named 1階・2階・3階 are three (第2項 applies)
+  ASSERT_TRUE(m.setLevels({{"", "GL", 0}, {"", "1階", 500}, {"", "2階", 3400}, {"", "3階", 6300}}));
+  EXPECT_EQ(columnArticle43(m.document()).storeys, 3);
+  EXPECT_TRUE(columnArticle43(m.document()).secondApplies);
+  // 1F and 1FL are one storey at two heights: told as the same storey twice
+  ASSERT_TRUE(m.setLevels({{"", "GL", 0}, {"", "1FL", 500}, {"", "1F", 520}, {"", "2FL", 3400}}));
+  bool twice = false;
+  for (const auto& c : permitGridChecks(m.document())) twice = twice || c.item == "同じ階のレベルが 2 つ以上";
+  EXPECT_TRUE(twice);
+}
