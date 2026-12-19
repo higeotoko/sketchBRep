@@ -117,10 +117,23 @@ const std::vector<FireSpecOption>& fireSpecOptions() {
        "令第136条の2第一号イ"},
       {"b_108_4", "building", "fr", "特定主要構造部が令第108条の4第1項第1号イ・ロの基準、外壁開口部設備が令第109条の2 の基準",
        "令第136条の2第一号イ"},
-      {"b_107_2", "building", "qfr", "主要構造部が令第107条の2各号（準耐火性能）の基準、外壁開口部設備が令第109条の2 の基準",
-       "令第136条の2第二号イ"},
+      // Lane firezone: the times of 令第107条の2 (its table and 第二号・第三号) and the notice of the construction methods.
+      {"b_107_2", "building", "qfr",
+       "主要構造部が令第107条の2各号（準耐火性能：耐力壁・柱・床・はり 45 分、屋根・階段 30 分、外壁・軒裏の遮熱 45 分（延焼の"
+       "おそれのある部分以外の非耐力の外壁・軒裏 30 分））＝準耐火構造（構造方法 平成12年建設省告示第1358号）、外壁開口部設備が"
+       "令第109条の2 の基準",
+       "令第136条の2第二号イ・平12建告1358号"},
+      {"b_109_3_1", "building", "qfr",
+       "主要構造部が令第109条の3第一号の基準（外壁が耐火構造、屋根が法第22条第1項の構造、屋根の延焼のおそれのある部分は屋内の火災"
+       "で 20 分間 屋外に火炎を出さない：国土交通大臣が定めた構造方法又は認定）、外壁開口部設備が令第109条の2 の基準",
+       "令第136条の2第二号イ・令第109条の3第一号"},
+      {"b_109_3_2", "building", "qfr",
+       "主要構造部が令第109条の3第二号の基準（柱・はりが不燃材料、その他の主要構造部が準不燃材料、外壁の延焼のおそれのある部分が"
+       "防火構造、屋根が法第22条第1項の構造、床が準不燃材料（3 階以上の床・その直下の天井は 30 分：平成12年建設省告示第1368号））、"
+       "外壁開口部設備が令第109条の2 の基準",
+       "令第136条の2第二号イ・令第109条の3第二号"},
       {"b_109_3", "building", "qfr", "主要構造部が令第109条の3第一号・第二号の基準、外壁開口部設備が令第109条の2 の基準",
-       "令第136条の2第二号イ"},
+       "令第136条の2第二号イ", false, true},
       {"b_time", "building", "time", "延焼防止時間で確かめる（イに適合すると仮定した時の延焼防止時間以上）", "令第136条の2 各号ロ"},
   };
   return options;
@@ -138,6 +151,47 @@ std::string fireSpecChoiceName(const FireSpecOption& o) {
   if (o.part == "building") return fireSpecStructureName(o) + "｜" + o.label;
   const std::string level = o.level == "fire" ? "防火構造" : o.level == "quasi" ? "準防火構造" : "";
   return (level.empty() ? std::string() : level + "｜") + o.label;
+}
+
+// Lane firezone: the parts each 準耐火 option asks for. Times: 令第107条の2 (its table for 第一号 非損傷性; 第二号 遮熱性
+// of 壁・床・軒裏; 第三号 遮炎性 of 外壁・屋根). The construction methods: 告示1358号 第1（壁：第1号 耐力の間仕切壁・第2号
+// 非耐力の間仕切壁・第3号 耐力の外壁・第4号 非耐力の外壁の延焼のおそれのある部分・第5号 それ以外）・第2（柱）・第3（床）・
+// 第4（はり）・第5（第1号 屋根・第2号 軒裏）・第6（階段）. 令第109条の3: its 第一号 and 第二号 as written; 第二号ハ's
+// notice 1368号 第1. The person's choices are compared only by what they are (準耐火構造・防火構造・屋根の選択).
+std::vector<FireDemand> fireBuildingDemands(const std::string& code) {
+  if (code == "b_107_2")
+    return {
+        {"外壁（耐力壁）", "非損傷 45 分（令第107条の2第一号の表）・遮熱 45 分（第二号）・遮炎 45 分（第三号）", "告示1358号 第1第3号",
+         "wall", "qfr"},
+        {"外壁（非耐力壁）", "延焼のおそれのある部分 遮熱・遮炎 45 分、それ以外 30 分（令第107条の2第二号・第三号）",
+         "告示1358号 第1第4号・第5号", "wall", "qfr"},
+        {"軒裏（外壁で小屋裏・天井裏と防火上有効に遮るものを除く）",
+         "遮熱 45 分（延焼のおそれのある部分以外は 30 分）（令第107条の2第二号）", "告示1358号 第5第2号", "eave", "qfr"},
+        {"屋根（軒裏を除く）", "非損傷 30 分（令第107条の2第一号の表）・遮炎 30 分（第三号）", "告示1358号 第5第1号", "roof", "qfr"},
+        {"間仕切壁", "耐力壁 非損傷・遮熱 45 分、非耐力壁 遮熱 45 分（令第107条の2第一号・第二号）", "告示1358号 第1第1号・第2号", "",
+         ""},
+        {"柱", "非損傷 45 分（令第107条の2第一号の表）", "告示1358号 第2", "", ""},
+        {"床", "非損傷 45 分（令第107条の2第一号の表）・遮熱 45 分（第二号）", "告示1358号 第3", "", ""},
+        {"はり", "非損傷 45 分（令第107条の2第一号の表）", "告示1358号 第4", "", ""},
+        {"階段", "非損傷 30 分（令第107条の2第一号の表）", "告示1358号 第6", "", ""},
+    };
+  if (code == "b_109_3_1")
+    return {
+        {"外壁", "耐火構造（令第109条の3第一号）", "耐火構造（法第2条第7号）", "wall", "fr"},
+        {"屋根", "法第22条第1項に規定する構造（令第109条の3第一号）", "法第22条第1項", "roof", "roof"},
+        {"屋根の延焼のおそれのある部分", "屋内の火災で加熱開始後 20 分間 屋外に火炎を出す原因となるき裂その他の損傷を生じない（令第109条の3第一号）",
+         "国土交通大臣が定めた構造方法又は認定（告示の本文は読めていない）", "", ""},
+    };
+  if (code == "b_109_3_2")
+    return {
+        {"外壁（延焼のおそれのある部分）", "防火構造（令第109条の3第二号イ）", "防火構造（法第2条第8号）", "wall", "fire"},
+        {"屋根", "法第22条第1項に規定する構造（令第109条の3第二号ロ）", "法第22条第1項", "roof", "roof"},
+        {"柱・はり（主要構造部）", "不燃材料（令第109条の3第二号）", "", "", ""},
+        {"その他の主要構造部", "準不燃材料（令第109条の3第二号）", "", "", ""},
+        {"床", "準不燃材料。3 階以上の階の床又はその直下の天井は、屋内の火災で 30 分間 非損傷・遮熱（令第109条の3第二号ハ）",
+         "告示1368号 第1", "", ""},
+    };
+  return {};
 }
 
 const FireSpecOption* fireSpecOption(const std::string& code) {
@@ -578,11 +632,58 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
         if (state == "要確認")
           details += "\n第二号イの本文は令第107条の2・令第109条の3 の基準を挙げています。第一号イの基準（耐火）で第二号に代えることは本文に"
                      "書かれていないので、審査機関に確かめます。";
+        if (o->legacy) {
+          state = "要確認";
+          details += "\n令第109条の3 の第一号か第二号かが選ばれていません（前の版の選択肢）。どちらかを選び直すと、部位ごとの要求と照らします。";
+        }
+      }
+      // Lane firezone: the parts the chosen construction asks for, against the fire construction chosen for the outer
+      // walls, the eaves and the roof (only what the choice is: the construction itself is the person's).
+      if (const auto demands = fireBuildingDemands(o->code); !demands.empty() && state == "参考値内") {
+        bool missing = false, short_ = false, ask = false;
+        details += "\n部位ごとの要求（時間・構造方法）と入力の照合：";
+        for (const FireDemand& d : demands) {
+          details += "\n・" + d.part + "：" + d.need + (d.method.empty() ? std::string() : "　構造方法：" + d.method);
+          if (d.input.empty()) {
+            details += "　→ 入力の項目なし（構造詳細図・仕様書で確かめる）";
+            continue;
+          }
+          const std::string& code = d.input == "wall" ? e.wall : d.input == "eave" ? e.eave : e.roof;
+          const FireSpecOption* c = fireSpecOption(code);
+          const char* where = d.input == "wall" ? "外壁" : d.input == "eave" ? "軒裏" : "屋根";
+          if (!c) {
+            missing = true;
+            details += std::string("　→ ") + where + "の防火の仕様が未入力";
+            continue;
+          }
+          const std::string name = fireSpecStructureName(*c);
+          bool meets = false, unsure = false;
+          if (d.accepts == "qfr") meets = name == "準耐火構造" || (d.input == "eave" && c->level == "shielded");
+          else if (d.accepts == "fire") meets = c->level == "fire";
+          else if (d.accepts == "roof") meets = true;
+          else unsure = true;  // "fr": no option is 耐火構造
+          if (!meets && !unsure && c->certified) unsure = true;  // a 大臣認定: what it certifies is on its paper
+          details += "　→ 入力：" + c->label + "（" + c->basis + "）";
+          if (meets) details += "：足りる";
+          else if (unsure) {
+            ask = true;
+            details += d.accepts == "fr" ? "：耐火構造の選択肢は無いので、構造詳細図・認定書で確かめる" : "：認定の内容で確かめる";
+          } else {
+            short_ = true;
+            details += d.accepts == "qfr" ? "：準耐火構造ではない" : "：防火構造ではない";
+          }
+        }
+        state = short_ ? "規定外" : missing ? "未入力" : ask ? "要確認" : "参考値内";
+        details += "\n照らすのは選んだ仕様の区分（準耐火構造・防火構造など）と要求の突き合わせまで。構造の仕様そのもの（材料・厚さ・取合い）の"
+                   "適否は構造詳細図・仕様書で人が確かめます。";
       }
       if (state == "参考値内") details += "\n選んだ構造による（各部の構造は構造詳細図・仕様書で確かめる）。";
     }
     details += "\n外壁の開口部で延焼のおそれのある部分には防火設備（法第61条）：行「延焼ライン・外壁開口部」と表「外壁・軒裏・開口部の延焼確認」。";
-    details += "\n準耐火構造の時間などの数値は、ここでは書いていません。根拠：建築基準法 第61条・同施行令 第136条の2（e-Gov 法令 API の本文）。";
+    details += std::string("\n根拠：建築基準法 第2条第7号の2・第61条、同施行令 第107条の2・第109条の3・第136条の2（e-Gov 法令 API、") +
+               "2026-12-17 取得の本文）、平成12年建設省告示第1358号（準耐火構造、平成29年国交省告示第203号の改正までの版）・第1368号"
+               "（平成16年国交省告示第1176号の改正までの版）（国交省 告示データ、2026-12-18 確認）。耐火（第一号イ）の時間（令第107条の表）は"
+               "ここでは書いていません。";
     out.push_back({item, state, details, {}, state != "参考値内"});
   }
   out.push_back(row("外壁の防火（延焼のおそれのある部分）", wallNeed, e.wall, e.wallCert, "wall"));

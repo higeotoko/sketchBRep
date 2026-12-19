@@ -332,7 +332,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     combo->setObjectName(QString::fromLatin1(name));
     combo->addItem(tr("未入力"), QString());
     for (const auto& o : doc::fireSpecOptions())
-      if (o.part == part) {
+      if (o.part == part && (!o.legacy || o.code == current)) {  // lane firezone: an old choice only while it is the one kept
         // lane drawcheck §12 (ペルソナ 2 G-04): what the option is first (準耐火構造 as itself, not 「防火構造｜準耐火構造」)
         combo->addItem(q(doc::fireSpecChoiceName(o)), q(o.code));
         combo->setItemData(combo->count() - 1, q(o.basis), Qt::ToolTipRole);
