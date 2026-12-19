@@ -119,6 +119,10 @@ constexpr const char* kSheetTitle = "外壁・軒裏・開口部の延焼確認"
 // stage 10's state, then the openings, in one table; without a zone asking for walls and eaves, the openings' table.
 TEST_F(Smallfix4, TheWallsEavesAndOpeningsOfTheFireSpreadAreOneTable) {
   ASSERT_TRUE(m.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}}));
+  // The 号 of 令第136条の2 is not chosen without the 延べ面積 (lane bugfix3, review 27): a closed room of 9 m², far from the road
+  // and out of the 延焼のおそれのある部分, gives the house its floor area.
+  ok("create_wall", {{"points", {{6000, 5000}, {9000, 5000}, {9000, 8000}, {6000, 8000}, {6000, 5000}}}, {"thickness", 120}, {"height", 2800},
+                     {"type", "exterior_siding"}});
   const std::string site =
       ok("create_polygon", {{"points", {{-3000, -500, 0}, {11000, -500, 0}, {11000, 12000, 0}, {-3000, 12000, 0}}}})["id"];
   ok("set_site_boundary", {{"outline", site}, {"source", "測量図"}});
