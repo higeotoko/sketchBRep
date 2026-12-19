@@ -1033,11 +1033,13 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
       // Lane facepanel (M-7): a wall whose 面材 the frame was asked to make (add_bearing_wall: its panel and bearing_wall
       // record) is counted only as the frame has it: its sheets (wall_panel, bearing_wall = its id).
       {
-        std::map<std::string, int> sheets, onFloor;
+        std::map<std::string, int> sheets, onFloor, received;
         for (const auto& o : d.objects())
           if (o.attributes.count("kind") && o.attributes.at("kind") == "wall_panel" && o.attributes.count("bearing_wall")) {
             ++sheets[o.attributes.at("bearing_wall")];
             if (o.attributes.count("panel_on_floor") && o.attributes.at("panel_on_floor") == "true") ++onFloor[o.attributes.at("bearing_wall")];
+            if (o.attributes.count("panel_floor_receiver") && o.attributes.at("panel_floor_receiver") == "true")
+              ++received[o.attributes.at("bearing_wall")];  // lane wallrates2
           }
         std::size_t k = 0;
         for (const auto& w : in.at("walls")) {
@@ -1047,10 +1049,27 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           wall.result["frame_panels"] = sheets.count(id) ? sheets.at(id) : 0;
           if (!sheets.count(id))
             wall.result["reasons"].push_back("架構に、この壁の面材の板がありません（壁量は架構の面材と照らして数えます。add_bearing_wall で入れ直します）");
-          // A sheet standing on the floor inside the house (床勝ち: its foot on the floor, not on the 土台・胴差): the notice
-          // writes it as another 構造方法 with its own 受材 (告示1100号 第一の別の号), not read here: not counted.
-          if (onFloor.count(id))
-            wall.result["reasons"].push_back("面材の足元が床の上です（床勝ち。受材の仕様は告示1100号 第一の別の号で、今は判定していません。未評価）");
+          // A sheet standing on the floor (床勝ち): lane wallrates2: 告示1100号 第一第六号 (447号 新旧対照表 p.5, 別表第四
+          // pp.24-27, read 2026-12-18): counted at 別表第四's ratio when every such sheet stands on the frame's 受け材 and its
+          // material is in 別表第四; else not counted, told why.
+          if (onFloor.count(id)) {
+            const json& fr = panelData().at("floor_receiver");
+            const std::string item = w.at("panel").value("item", std::string());
+            if (!fr.at("items").contains(item))
+              wall.result["reasons"].push_back("面材の足元が床の上です（床勝ち）。この材料は告示1100号 別表第四（床勝ちの面材：第一第六号）に無いので、耐力壁として数えません");
+            else if ((received.count(id) ? received.at(id) : 0) < onFloor.at(id))
+              wall.result["reasons"].push_back("面材の足元が床の上です（床勝ち）。架構に足元の受け材がありません（告示1100号 第一第六号：床下地材の上から横架材に N75 で打ち付けた受け材。"
+                                               "床の下に土台・胴差・梁が無い所には作りません）。未評価");
+            else {
+              const json& row = fr.at("items").at(item);
+              const double r4 = row.at("ratio").get<double>();
+              const double brace = wall.result.value("brace_ratio", 0.0);
+              wall.result["other_ratio"] = r4;
+              wall.result["ratio"] = std::min(7.0, brace + r4);
+              wall.result["floor_receiver"] = {{"row", "告示1100号 別表第四" + row.at("row").get<std::string>()}, {"ratio", r4},
+                                               {"basis", "第一第六号（床勝ち：床下地材の上から横架材に打ち付けた受け材）。447号 新旧対照表 pp.24-27（2026-12-18 確認）"}};
+            }
+          }
         }
       }
       std::size_t index = 0;

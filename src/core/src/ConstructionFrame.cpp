@@ -23,6 +23,7 @@
 #include "sbr/doc/BayWindow.h"  // lane posts (D-16): the bay windows' 持ち出し材
 #include "sbr/doc/Fixtures.h"  // lane floorfound (D-24): the unit baths
 #include "sbr/doc/Modeler.h"
+#include "sbr/PanelWalls.h"  // lane wallrates2: 別表第四
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/geom/Measure.h"
 
@@ -6844,6 +6845,45 @@ struct Plan {
           note["blocking"].push_back(key);
         }
       }
+      // Lane wallrates2: a sheet standing on the floor (床勝ち) is 告示1100号 第一第六号 (447号 新旧対照表 p.5, 別表第四
+      // pp.24-27, read 2026-12-18): 受け材 of 3 cm × 4 cm at least (6 cm wide for 別表第四 (一)〜(三)) nailed from over the floor
+      // board into the 横架材 under it with N75 / NZ75 (12 / 20 / 30 cm apart at most). Made between the uprights on the floor,
+      // its 30 upright, its width across the wall flush with the uprights' face on the sheet's side (慣行・要確認); only for a
+      // material 別表第四 has and with a 横架材 under the line (else none, told: the wall is not counted).
+      bool received = false;
+      if (onFloor) {
+        const json& fr = construction::panelData().at("floor_receiver");
+        const std::string item = e.value("item", std::string());
+        if (!fr.at("items").contains(item)) {
+          note["floor_receiver"] = "none: 告示1100号 別表第四に無い材料（別表第二 " + item + "）";
+        } else if (!haveBottom) {
+          note["floor_receiver"] = "none: 床の下に横架材（土台・胴差・梁）が無い";
+        } else {
+          const json& rw = fr.at("items").at(item);
+          geom::Section rs;
+          rs.width = rw.at("receiver_width_min_mm").get<double>();
+          rs.depth = fr.at("layout").at("thickness_mm").get<double>();
+          const double across = sign * (half - rs.width / 2), zc = bottom + rs.depth / 2;
+          auto ups = uprightsNow();
+          std::sort(ups.begin(), ups.end(), [](const Up& p, const Up& q) { return p.s < q.s; });
+          json made = json::array();
+          for (std::size_t q = 0; q + 1 < ups.size(); ++q) {
+            const double s0 = ups[q].s + ups[q].w, s1 = ups[q + 1].s - ups[q + 1].w;
+            if (s1 - s0 < 10 || ups[q + 1].s < lo - 1 || ups[q].s > hi + 1) continue;
+            const std::string key = "receiver/" + std::to_string(floor) + "/" + key0 + "/" + std::to_string(q);
+            member("panel_blocking", key, pt(s0, across, zc), pt(s1, across, zc), base, top, stage, 0, rs, 0.0);
+            Piece& rec = pieces.back();
+            rec.attributes["bearing_wall"] = wall;
+            rec.attributes["panel_support"] = "floor_receiver";
+            rec.attributes["receiver_row"] = "告示1100号 別表第四" + rw.at("row").get<std::string>();
+            rec.attributes["receiver_nail"] = fr.at("nails").at(0).get<std::string>();
+            rec.attributes["receiver_nail_spacing_mm"] = keyNumber(rw.at("nail_spacing_max_mm").get<double>());
+            made.push_back(key);
+          }
+          received = !made.empty();
+          note["floor_receivers"] = made;
+        }
+      }
       // The sheets.
       for (std::size_t r = 0; r + 1 < rows.size(); ++r)
         for (std::size_t k = 0; k + 1 < cols.size(); ++k) {
@@ -6863,6 +6903,7 @@ struct Plan {
             if (e.contains(k2) && e.at(k2).is_number()) sheet.attributes[std::string("panel_") + k2] = keyNumber(e.at(k2).get<double>());
           sheet.attributes["panel_exterior"] = e.value("exterior", outline) ? "true" : "false";
           if (onFloor) sheet.attributes["panel_on_floor"] = "true";
+          if (received) sheet.attributes["panel_floor_receiver"] = "true";  // lane wallrates2
           // The sheet's face line on the grid line (its two lower and upper corners), in world mm for the checker.
           sheet.marks["panel_start"] = pt(cols[k], 0, rows[r]);
           sheet.marks["panel_end"] = pt(cols[k + 1], 0, rows[r + 1]);

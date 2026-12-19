@@ -60,6 +60,7 @@ add_executable(sbr_core_tests
   test_ownerans1.cpp  # docs/lanes/ownerans1.md (the owner's answers of 2026-12-16 to docs/455 §5)
   test_upperfree.cpp  # docs/lanes/upperfree.md (L 字・張り出しの 2 階)
   test_persona1a.cpp  # docs/lanes/persona1a.md (ペルソナ点検 若手・平屋 F-10〜F-25)
+  test_wallrates2.cpp  # docs/lanes/wallrates2.md (告示1100号 第一第六号・別表第四：床勝ちの面材)
   test_wallrates.cpp  # docs/lanes/wallrates.md (告示1100号 別表第一・第二の欠けた行、第四ただし書き、令43条2項・4項)
   test_frame_through_columns.cpp
   test_frame_lshape.cpp
