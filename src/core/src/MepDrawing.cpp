@@ -17,6 +17,7 @@
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SepticTank.h"
 
 namespace sbr::draw {
 
@@ -176,7 +177,8 @@ std::string mepPlanTitle(const std::string& storey) { return storey.empty() ? st
 bool isMepSheet(const std::string& name) {
   const std::string suffix = kPlanSuffix + 1;
   if (name.size() >= suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0) return true;
-  for (const char* t : {kPlumbingSystemTitle, kElectricalDetailTitle, kPipeMaterialTitle, kPlumbingSpecTitle, kDrainCalcTitle})
+  for (const char* t : {kPlumbingSystemTitle, kElectricalDetailTitle, kPipeMaterialTitle, kPlumbingSpecTitle, kDrainCalcTitle,
+                        kSepticSpecTitle})  // lane septic
     if (name.rfind(t, 0) == 0) return true;  // a table's pages are "…（2/3）"
   return false;
 }
@@ -429,6 +431,50 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     view.calculationNotes.push_back("配管・配線の経路は未入力（設備 ▸ 配管を引く／経路の案を出す）。管の種別と材料は配管設備の使用材料表、つながりは配管設備の系統図。");
   const PlumbingData d = plumbingOf(document);
   if (!d.electrical.supply.empty()) view.calculationNotes.push_back("常用の電源の種類：" + d.electrical.supply);
+  // Lane septic: on the lowest storey's sheet, the septic tank where it is (when it lies by the plan: the sheet is the
+  // building's, the site plan shows it in any case), with where its water goes.
+  if (const SiteDrainage site = siteDrainageOf(document); sewageDisposalOf(document) == "septic") {
+    double lowestFloor = cutZ;
+    for (const FloorLevel& l : document.settings().levels)
+      if (isFloorLevelName(l.name)) lowestFloor = std::min(lowestFloor, l.elevation);
+    if (cutZ < lowestFloor + 1500.0) {
+      double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+      for (const draw::Item& i : view.items)
+        for (const gp_Pnt2d& p : i.points) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+      const double margin = 3000.0;
+      int shown = 0;
+      const int count = static_cast<int>(site.septicTanks.size());
+      for (int k = 0; k < count; ++k) {
+        const SepticTank& t = site.septicTanks[static_cast<std::size_t>(k)];
+        const gp_Pnt2d c = uv(gp_Pnt(t.at[0], t.at[1], cutZ));
+        if (x0 > x1 || c.X() < x0 - margin || c.X() > x1 + margin || c.Y() < y0 - margin || c.Y() > y1 + margin) continue;
+        const double hw = t.widthMm > 0 ? t.widthMm / 2 : 2.0 * unit, hl = t.lengthMm > 0 ? t.lengthMm / 2 : 1.2 * unit;
+        draw::Item box;
+        box.kind = draw::Item::Kind::Polyline;
+        box.pen = draw::Pen::Visible;
+        box.closed = true;
+        box.points = {gp_Pnt2d(c.X() - hw, c.Y() - hl), gp_Pnt2d(c.X() + hw, c.Y() - hl), gp_Pnt2d(c.X() + hw, c.Y() + hl),
+                      gp_Pnt2d(c.X() - hw, c.Y() + hl)};
+        view.items.push_back(box);
+        draw::Item cross = box;  // the tank's mark: the box crossed
+        cross.kind = draw::Item::Kind::Line;
+        cross.closed = false;
+        cross.points = {box.points[0], box.points[2]};
+        view.items.push_back(cross);
+        cross.points = {box.points[1], box.points[3]};
+        view.items.push_back(cross);
+        draw::View::BracingMark mark;
+        mark.at = gp_Pnt2d(c.X(), c.Y() + hl + 2.5 * unit);
+        mark.text = septicTankLabel(t, k, count) + "→" + (t.discharge.empty() ? std::string("放流先 未入力") : t.discharge);
+        mark.height = markHeight;
+        view.bracingMarks.push_back(mark);
+        ++shown;
+      }
+      view.calculationNotes.push_back(
+          std::string("汚水は浄化槽へ（法第31条第2項）") + (shown > 0 ? "：対角線の四角が浄化槽" : "") +
+          "。位置・放流先は配置図、汚物処理性能・処理対象人員・処理方式・各槽の有効容量は浄化槽の仕様書（表一（四））。");
+    }
+  }
   // Lane mep1 段 2: the runs of this storey: each system its line (the manual's legend: 給水 一点鎖線に近い二点鎖線、給湯、
   // 排水 太い実線、ガス 破線…; colour too), the legend's row its pipe and material (使用材料表), a run going up or down
   // marked ○ (立て管・立上り), and its size and slope written by it.

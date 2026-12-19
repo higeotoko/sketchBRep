@@ -22,6 +22,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetParts.h"  // lane drawlabels (D-22)
 #include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/SepticTank.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
@@ -2155,6 +2156,30 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (!point.note.empty()) text += " " + point.note;
         view.bracingMarks.push_back({c.Translated(gp_Vec2d(r * 2.5, r * 1.5)), text, view.markTextHeight});  // lane draftfix2 (A-7)
       }
+      // Lane septic (docs/lanes/septic.md): the septic tank where it is (its size when given, else a mark), crossed, with
+      // its name, people and where its water goes (表一（四） 配置図「浄化槽の位置及び…放流水の放流先又は放流方法」).
+      const int tanks = static_cast<int>(drainage.septicTanks.size());
+      for (int k = 0; k < tanks; ++k) {
+        const doc::SepticTank& t = drainage.septicTanks[static_cast<std::size_t>(k)];
+        const double hw = t.widthMm > 0 ? t.widthMm / 2 : 2.0 * sp, hl = t.lengthMm > 0 ? t.lengthMm / 2 : 1.2 * sp;
+        Item box;
+        box.kind = Item::Kind::Polyline;
+        box.pen = Pen::Visible;
+        box.closed = true;
+        box.points = {uv({t.at[0] - hw, t.at[1] - hl}), uv({t.at[0] + hw, t.at[1] - hl}), uv({t.at[0] + hw, t.at[1] + hl}),
+                      uv({t.at[0] - hw, t.at[1] + hl})};
+        view.items.push_back(box);
+        view.items.push_back(line(Pen::Visible, box.points[0], box.points[2]));
+        view.items.push_back(line(Pen::Visible, box.points[1], box.points[3]));
+        std::string text = doc::septicTankLabel(t, k, tanks);
+        if (t.people) {
+          char buf[32];
+          std::snprintf(buf, sizeof buf, "%g", std::round(*t.people * 10) / 10);
+          text += std::string("（処理対象人員 ") + buf + " 人）";
+        }
+        text += "→放流先：" + (t.discharge.empty() ? std::string("未入力") : t.discharge);
+        view.bracingMarks.push_back({uv({t.at[0], t.at[1] + hl}).Translated(gp_Vec2d(0, 2.5 * sp)), text, view.markTextHeight});
+      }
       std::string legend = "排水：";
       std::set<std::string> kinds;
       for (const auto& p : drainage.points) kinds.insert(p.kind);
@@ -2165,7 +2190,20 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                      std::string(k) == "public_basin" ? "◎公 " : "○M ") + doc::drainagePointName(k);
       if (!drainage.routes.empty()) legend += "　実線と矢印：排水管と流れる向き";
       if (!drainage.sewers.empty()) legend += "　一点鎖線：公共下水道";
+      if (tanks > 0) legend += "　対角線の四角：浄化槽（法第31条第2項）";
       if (legend != "排水：") view.calculationNotes.push_back(legend);
+      if (drainage.disposal == "septic") {
+        std::string words = "汚水の処理：浄化槽";
+        for (int k = 0; k < tanks; ++k) {
+          const doc::SepticTank& t = drainage.septicTanks[static_cast<std::size_t>(k)];
+          words += (k ? "／" : "　") + doc::septicTankLabel(t, k, tanks) + "の放流先又は放流方法：" +
+                   (t.discharge.empty() ? std::string("未入力") : t.discharge);
+        }
+        if (tanks == 0) words += "（位置が未入力）";
+        view.calculationNotes.push_back(words);
+      } else if (drainage.disposal == "public_sewer") {
+        view.calculationNotes.push_back("汚水の処理：公共下水道");
+      }
       (void)words;
       if (!drainage.walls.empty()) view.calculationNotes.push_back("太線とひげ：擁壁（ひげの側が高い）");
       else if (drainage.noRetainingWall) view.calculationNotes.push_back("擁壁：なし");

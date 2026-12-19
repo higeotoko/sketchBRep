@@ -28,7 +28,7 @@ struct DrainagePoint {
 };
 
 struct DrainageRoute {
-  std::string kind;  // sewage 汚水 / rain 雨水 / combined 合流
+  std::string kind;  // sewage 汚水 / rain 雨水 / combined 合流 / effluent 放流管 (lane septic: from a septic tank)
   std::vector<std::array<double, 2>> points;  // downstream last (the way the water goes)
   std::string pipe;   // e.g. "VUφ100"
   std::string slope;  // e.g. "1/100"
@@ -47,15 +47,42 @@ struct RetainingWall {
   std::string note;
 };
 
+// Lane septic (docs/lanes/septic.md): a septic tank (屎尿浄化槽・合併処理浄化槽, 法第31条第2項) as the person gives it, for
+// 規則第1条の3 第4項 表一（四）: 配置図「浄化槽の位置及び当該浄化槽からの放流水の放流先又は放流方法」, 浄化槽の仕様書
+// 「汚物処理性能」「処理対象人員及びその算出方法」「処理方式」「各槽の有効容量」, 浄化槽の構造詳細図「浄化槽の構造」.
+// Nothing is filled in by guess; the performance is compared with 令第32条第1項の表 only when the area and the figures
+// are given (SepticTank.h).
+struct SepticTank {
+  std::array<double, 2> at{};      // its centre, world X, Y (mm)
+  double widthMm = 0, lengthMm = 0;  // its size in plan (x, y); 0: not given (drawn as a mark)
+  std::string name;                // optional label
+  std::optional<double> people;    // 処理対象人員（人）
+  std::string peopleMethod;        // その算出方法, as given
+  std::string model;               // 型式・認定番号 (国土交通大臣の認定・浄化槽法の型式認定), as given
+  std::string method;              // 処理方式 (e.g. 嫌気ろ床接触ばっ気方式), as given
+  std::optional<double> bodRemoval;  // 生物化学的酸素要求量の除去率 (%)
+  std::optional<double> bodOut;      // 放流水の生物化学的酸素要求量 (mg/L)
+  std::optional<double> coliform;    // 放流水の大腸菌数 (個/mL, コロニー形成単位)
+  std::string zone;                // 令第32条第1項の表の区域: special 特に支障がある区域 / lenient 特に支障がない区域 / other その他の区域 / "" not given
+  std::string volumes;             // 各槽の有効容量, as given
+  std::string discharge;           // 放流先又は放流方法, as given
+  std::string structure;           // 構造詳細図 (the drawing attached: メーカーの図面…), as given
+  std::string note;
+};
+
 struct SiteDrainage {
   std::vector<DrainagePoint> points;
   std::vector<DrainageRoute> routes;
   std::vector<PublicSewer> sewers;
   std::vector<RetainingWall> walls;
   bool noRetainingWall = false;  // the person checked: no retaining wall is needed (擁壁なし)
+  // Lane septic: where the sewage goes: public_sewer 公共下水道 / septic 浄化槽 / "" not chosen.
+  std::string disposal;
+  std::vector<SepticTank> septicTanks;
   std::string source;
   bool empty() const {
-    return points.empty() && routes.empty() && sewers.empty() && walls.empty() && !noRetainingWall && source.empty();
+    return points.empty() && routes.empty() && sewers.empty() && walls.empty() && !noRetainingWall && disposal.empty() &&
+           septicTanks.empty() && source.empty();
   }
 };
 

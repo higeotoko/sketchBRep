@@ -88,7 +88,12 @@ void MainWindow::showSiteDrainageDialog() {
       {QStringLiteral("sewage_basin"), tr("汚水ます")}, {QStringLiteral("rain_basin"), tr("雨水ます")},
       {QStringLiteral("public_basin"), tr("公共ます")}, {QStringLiteral("manhole"), tr("マンホール")}};
   const std::vector<std::pair<QString, QString>> routeKinds = {
-      {QStringLiteral("sewage"), tr("汚水管")}, {QStringLiteral("rain"), tr("雨水管")}, {QStringLiteral("combined"), tr("合流")}};
+      {QStringLiteral("sewage"), tr("汚水管")}, {QStringLiteral("rain"), tr("雨水管")}, {QStringLiteral("combined"), tr("合流")},
+      {QStringLiteral("effluent"), tr("放流管（浄化槽から）")}};
+  // Lane septic: 令第32条第1項の表の区域
+  const std::vector<std::pair<QString, QString>> zones = {
+      {QString(), tr("未入力")}, {QStringLiteral("other"), tr("その他の区域")},
+      {QStringLiteral("special"), tr("特に支障があると指定する区域")}, {QStringLiteral("lenient"), tr("特に支障がないと指定する区域")}};
 
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("siteDrainageDialog"));
@@ -182,6 +187,38 @@ void MainWindow::showSiteDrainageDialog() {
   for (const auto& w : given.value("retaining_walls", json::array()))
     addWall(pointsText(w["points"]), w.value("height_mm", 0.0), QString::fromStdString(w.value("structure", std::string())),
             w.value("existing", false), QString::fromStdString(w.value("note", std::string())));
+  // Lane septic (docs/lanes/septic.md): the septic tanks (規則第1条の3 第4項 表一（四）).
+  auto* tanks = table({tr("x (mm)"), tr("y (mm)"), tr("幅 (mm)"), tr("長さ (mm)"), tr("名前"), tr("処理対象人員"),
+                       tr("算出方法"), tr("型式・認定番号"), tr("処理方式"), tr("BOD 除去率 (%)"), tr("放流水 BOD (mg/L)"),
+                       tr("大腸菌数 (個/mL)"), tr("区域（令32条）"), tr("各槽の有効容量"), tr("放流先又は放流方法"),
+                       tr("構造詳細図（資料）"), tr("注記")},
+                      "siteDrainageSeptic");
+  const auto numberText = [](const json& t, const char* key) {
+    return t.contains(key) && t.at(key).is_number() ? QString::number(t.at(key).get<double>(), 'g', 10) : QString();
+  };
+  const auto addTank = [&](const json& t) {
+    const int row = tanks->rowCount();
+    tanks->insertRow(row);
+    const json at = t.value("at", json::array({0.0, 0.0}));
+    setCell(tanks, row, 0, QString::number(at[0].get<double>(), 'f', 0));
+    setCell(tanks, row, 1, QString::number(at[1].get<double>(), 'f', 0));
+    setCell(tanks, row, 2, numberText(t, "width_mm"));
+    setCell(tanks, row, 3, numberText(t, "length_mm"));
+    setCell(tanks, row, 4, QString::fromStdString(t.value("name", std::string())));
+    setCell(tanks, row, 5, numberText(t, "people"));
+    setCell(tanks, row, 6, QString::fromStdString(t.value("people_method", std::string())));
+    setCell(tanks, row, 7, QString::fromStdString(t.value("model", std::string())));
+    setCell(tanks, row, 8, QString::fromStdString(t.value("method", std::string())));
+    setCell(tanks, row, 9, numberText(t, "bod_removal"));
+    setCell(tanks, row, 10, numberText(t, "bod_out"));
+    setCell(tanks, row, 11, numberText(t, "coliform"));
+    tanks->setCellWidget(row, 12, kindBox(zones, QString::fromStdString(t.value("zone", std::string()))));
+    setCell(tanks, row, 13, QString::fromStdString(t.value("volumes", std::string())));
+    setCell(tanks, row, 14, QString::fromStdString(t.value("discharge", std::string())));
+    setCell(tanks, row, 15, QString::fromStdString(t.value("structure", std::string())));
+    setCell(tanks, row, 16, QString::fromStdString(t.value("note", std::string())));
+  };
+  for (const auto& t : given.value("septic_tanks", json::array())) addTank(t);
   auto* noWall = new QCheckBox(tr("擁壁なし（確認した）"));
   noWall->setObjectName(QStringLiteral("siteDrainageNoWall"));
   noWall->setChecked(given.value("no_retaining_wall", false));
@@ -232,8 +269,27 @@ void MainWindow::showSiteDrainageDialog() {
          for (const auto& line : selectedLines()) addWall(pointsText(line), 0, {}, false, {});
        },
        tr("選んだ線から足す"), noWall);
+  auto* septicNote = new QLabel(tr("人員・型式・性能・容量は型式の認定書・メーカーの資料の値を入れます（空欄は「未入力」のまま）。"
+                                   "性能は令第32条第1項の表（区域と処理対象人員）に照らします。"));
+  septicNote->setWordWrap(true);
+  page(tanks, tr("浄化槽"), [&] { addTank(json::object()); },
+       [&] {  // the centre of each selected line's points
+         for (const auto& line : selectedLines()) {
+           double x = 0, y = 0;
+           for (const auto& p : line) x += p[0].get<double>(), y += p[1].get<double>();
+           addTank(json{{"at", {std::round(x / line.size()), std::round(y / line.size())}}});
+         }
+       },
+       tr("選んだ線の中心に置く"), septicNote);
 
   auto* form = new QFormLayout;
+  // Lane septic: the public sewer or a septic tank (法第31条).
+  auto* disposal = kindBox({{QString(), tr("未選択")}, {QStringLiteral("public_sewer"), tr("公共下水道")},
+                            {QStringLiteral("septic"), tr("浄化槽（法第31条第2項）")}},
+                           QString::fromStdString(given.value("disposal", std::string())));
+  disposal->setObjectName(QStringLiteral("siteDrainageDisposal"));
+  disposal->setToolTip(tr("便所の汚水を終末処理場のある公共下水道へ流すか、浄化槽で処理して放流するか（浄化槽を入れると「浄化槽」になります）"));
+  form->addRow(tr("汚水の処理"), disposal);
   auto* source = new QLineEdit(QString::fromStdString(given.value("source", std::string())));
   source->setObjectName(QStringLiteral("siteDrainageSource"));
   source->setPlaceholderText(tr("下水道台帳・現況測量図など"));
@@ -297,6 +353,36 @@ void MainWindow::showSiteDrainageDialog() {
       if (!cell(walls, r, 4).isEmpty()) row["note"] = cell(walls, r, 4).toStdString();
       out["retaining_walls"].push_back(row);
     }
+    for (int r = 0; r < tanks->rowCount(); ++r) {
+      bool okX = false, okY = false;
+      const double x = cell(tanks, r, 0).toDouble(&okX), y = cell(tanks, r, 1).toDouble(&okY);
+      if (!okX || !okY) {
+        errors << tr("浄化槽 %1 行目の位置").arg(r + 1);
+        continue;
+      }
+      json row = {{"at", {x, y}}};
+      bool bad = false;
+      for (const auto& [column, key] : std::vector<std::pair<int, const char*>>{
+               {2, "width_mm"}, {3, "length_mm"}, {5, "people"}, {9, "bod_removal"}, {10, "bod_out"}, {11, "coliform"}}) {
+        if (cell(tanks, r, column).isEmpty()) continue;
+        bool ok = false;
+        const double v = cell(tanks, r, column).toDouble(&ok);
+        if (!ok) bad = true;
+        else row[key] = v;
+      }
+      if (bad) {
+        errors << tr("浄化槽 %1 行目の数").arg(r + 1);
+        continue;
+      }
+      const QString zone = static_cast<QComboBox*>(tanks->cellWidget(r, 12))->currentData().toString();
+      if (!zone.isEmpty()) row["zone"] = zone.toStdString();
+      for (const auto& [column, key] : std::vector<std::pair<int, const char*>>{
+               {4, "name"}, {6, "people_method"}, {7, "model"}, {8, "method"}, {13, "volumes"}, {14, "discharge"},
+               {15, "structure"}, {16, "note"}})
+        if (!cell(tanks, r, column).isEmpty()) row[key] = cell(tanks, r, column).toStdString();
+      out["septic_tanks"].push_back(row);
+    }
+    if (const QString d = disposal->currentData().toString(); !d.isEmpty()) out["disposal"] = d.toStdString();
     if (noWall->isChecked()) out["no_retaining_wall"] = true;
     if (!source->text().trimmed().isEmpty()) out["source"] = source->text().trimmed().toStdString();
     if (!errors.isEmpty()) {

@@ -24,6 +24,7 @@
 #include "sbr/doc/EnvelopeDetails.h"
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/Region.h"
+#include "sbr/doc/SepticTank.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/DistrictPlan.h"  // lane district
@@ -9163,6 +9164,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     planned.push_back({specification.title, std::nullopt, specification, {}});
     const draw::Table drainCalc = drainCalculationTable(document);  // lane mep1 段 2
     planned.push_back({drainCalc.title, std::nullopt, drainCalc, {}});
+    if (sewageDisposalOf(document) == "septic") {  // lane septic: 表一（四）「浄化槽の仕様書」
+      const draw::Table septic = septicSpecTable(document);
+      planned.push_back({septic.title, std::nullopt, septic, {}});
+    }
   }
   if (document.settings().siteBoundary) {
     auto site = draw::sitePlanView();
